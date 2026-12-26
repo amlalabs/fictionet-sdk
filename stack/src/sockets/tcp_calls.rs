@@ -311,18 +311,23 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     }
 }
 
-/// Whether `remote` is one no connection may be opened to: unspecified, an
-/// IPv4 multicast or limited broadcast address, or an IPv6 multicast
-/// address (RFC 9293 MUST-46).
+/// Whether `remote` is one no connection may be opened to (RFC 9293 MUST-46):
+/// in 0.0.0.0/8 or 127.0.0.0/8, where no datagram may go over the network
+/// (RFC 1122 3.2.1.3 (b) and (g)), IPv4 multicast or limited broadcast, or
+/// the unspecified, the loopback (RFC 4291 2.5.3) or a multicast address of
+/// IPv6.
 const fn bad_remote(remote: Address) -> bool {
     match remote {
         Address::V4(o) => {
             let d = u32::from_be_bytes(o);
-            (d == 0) | ((0xe000_0000 <= d) & (d < 0xf000_0000)) | (d == 0xffff_ffff)
+            (d < 0x0100_0000)
+                | ((0x7f00_0000 <= d) & (d < 0x8000_0000))
+                | ((0xe000_0000 <= d) & (d < 0xf000_0000))
+                | (d == 0xffff_ffff)
         }
         Address::V6(o) => {
             let d = u128::from_be_bytes(o);
-            (d == 0) | (0xff00_0000_0000_0000_0000_0000_0000_0000 <= d)
+            (d <= 1) | (0xff00_0000_0000_0000_0000_0000_0000_0000 <= d)
         }
     }
 }
