@@ -66,16 +66,23 @@ theorem LinkSent.went {state : p.State} {m : PublicModel p} (kept : LinkSent g r
   rw [← read, List.map_map] at among
   exact List.mem_map.mp among
 
-/-- **An IPv4 hop that Link waits for was asked for in a frame that went out.** -/
-theorem LinkSent.asked {state : p.State} {m : PublicModel p} (kept : LinkSent g r) (reached : PublicReached p state m)
-    (records : RecordsOf n m r) (holds : HoldsSettings s m) {hop : List UInt8} (waits : LinkWaits s r hop)
-    (four : hop.length = 4) : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop := by
-  obtain ⟨ether, _, made, asks⟩ := waiting_hop_made waits four kept.refused
+/-- A request for `hop` that Link made on an Ethernet went out. -/
+theorem LinkSent.asks {state : p.State} {m : PublicModel p} (kept : LinkSent g r) (reached : PublicReached p state m)
+    (records : RecordsOf n m r) (holds : HoldsSettings s m) (ether : s.link.bareIp = false)
+    {wire : _root_.Link.Bytes} (made : .frame wire ∈ (linkRules s).madeDown r.linkLog) {hop : List UInt8}
+    (asks : RequestFor wire hop) : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop := by
   obtain ⟨sent, went, rfl⟩ := kept.went reached records made
   have bare := reached.bareIp
   rw [← holds.link, ← holds.medium, ether] at bare
   have medium : s.medium = .Ethernet := by cases is : s.medium <;> simp [is] at bare ⊢
   exact ⟨sent, went, medium ▸ asks.asksFor⟩
+
+/-- **An IPv4 hop that Link waits for was asked for in a frame that went out.** -/
+theorem LinkSent.asked {state : p.State} {m : PublicModel p} (kept : LinkSent g r) (reached : PublicReached p state m)
+    (records : RecordsOf n m r) (holds : HoldsSettings s m) {hop : List UInt8} (waits : LinkWaits s r hop)
+    (four : hop.length = 4) : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop :=
+  let ⟨ether, _, made, asks⟩ := waiting_hop_made waits four kept.refused
+  kept.asks reached records holds ether made asks
 
 #print axioms LinkSent.step
 #print axioms LinkSent.asked

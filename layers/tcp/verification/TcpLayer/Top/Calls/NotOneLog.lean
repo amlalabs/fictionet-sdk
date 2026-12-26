@@ -72,7 +72,7 @@ private theorem TcpRel.add_aside (rel : TcpRel mem laws config key cookieKey dev
   obtain ⟨rel', reads', rows', notBefore', due'⟩ := TcpLayerTopCloseFrame.frame_with laws config inv.toRel reads
     rows notBefore due still
     ⟨sameHost, sameOwed, sameReports, fun _ _ member => List.mem_append_left _ member, allowed.2.2.2.1,
-      by cases aside <;> arrivals_kept⟩
+      by cases aside <;> owed_resets_kept⟩
     (by
       rw [TcpLayerTopCloseLog.latest_append, TcpLayerTopCloseLog.latest_single, time, ← clock]
       exact (Nat.max_self _).symm)
@@ -187,7 +187,7 @@ theorem send_refused_two_logs (rel : TcpRel mem laws config key cookieKey device
   intro t call recorded unrecorded h'
   refine ⟨?_, ?_, ?_⟩
   · obtain ⟨row, isRow⟩ := Option.isSome_iff_exists.mp live
-    have named := rel.host_steps trivial run
+    have named := (rel.host_steps trivial run).1
     simpa only [hostSteps, callSteps, sendSteps, isRow, recordRefused_of is, List.map_cons, List.map_nil] using named
   · have made : inPlaceCall mem s now (.SendWritten nm count urgent, data) = ok ((.Refused te, out), s') := by
       dsimp only [tcpHostApiWithSettleOn] at run
@@ -202,8 +202,9 @@ theorem send_refused_two_logs (rel : TcpRel mem laws config key cookieKey device
           subst member
           cases stamp
           rfl,
+        TcpLayerTopCloseLog.onTime_neutral _ _ (TcpLayerTopCloseLog.neutral_hostRefused _ _ _) rfl (Nat.le_max_right _ _),
         fun _ _ same => nomatch same⟩) run
-    obtain ⟨_, -, after⟩ := named
+    obtain ⟨_, -, _, rfl, after, -⟩ := named
     exact after
   · intro same
     have lengths := congrArg List.length same

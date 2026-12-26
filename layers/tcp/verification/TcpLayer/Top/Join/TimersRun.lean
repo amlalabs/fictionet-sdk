@@ -111,7 +111,7 @@ theorem run_timers_plus {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     rintro at_ current - ⟨es, passed⟩
     obtain ⟨m, countedM, sameM⟩ := passed.counted
     have now_ : current.clock = eff := UScalar.eq_of_val_eq passed.clock
-    obtain ⟨next, more, run, ran⟩ := timers_at passed.kept passed.deferred at_
+    obtain ⟨next, more, run, ran, notOver⟩ := timers_at passed.kept passed.deferred at_
       TcpLayerTopAssemblyDischarges.tickDeferredReceiptPlus
     have clock' : next.clock = current.clock := ran.frame.clock
     have moreAt := ran.atNow
@@ -131,7 +131,7 @@ theorem run_timers_plus {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
       rw [clock']
       by_cases here : i = at_
       · subst here
-        exact ran.notOver row found
+        exact notOver row found
       · obtain ⟨k, countedK, inside, there⟩ := found
         have other : i.val ≠ at_.val := fun same => here (UScalar.eq_of_val_eq same)
         exact passed.notOver i row (by omega)

@@ -5,6 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.Host_source_for6_loop
 public import FictionetLayerIp.Groups.routes_select_source4_loop
 public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

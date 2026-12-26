@@ -24,7 +24,7 @@ theorem OpenResolutionRel.start {s : Tcp M Bf Rn Rw Ow}
     OpenResolutionRel mem laws config key cookieKey deviceMtu s [] [] :=
   ⟨initial, .start fun i row ⟨_, _, _, read⟩ => (untagged i row read).2,
     _, ResolutionTrace.empty, rfl, WaitersAccounted.empty fun i row ⟨_, _, _, read⟩ =>
-      (untagged i row read).1, .nil⟩
+      (untagged i row read).1, .nil, List.forall_mem_nil _⟩
 
 variable {settled : Nat → Nat → Prop}
 
@@ -33,9 +33,9 @@ theorem OpenResolutionRelOf.with_too_big {s : Tcp M Bf Rn Rw Ow}
     (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
     (next : Option fictionet_interface_datagrams.TooBig) :
     OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled { s with too_big := next } log h := by
-  obtain ⟨base, named, waits, trace, agrees, accounted, held⟩ := related
+  obtain ⟨base, named, waits, trace, agrees, accounted, held, lost⟩ := related
   exact ⟨base.with_too_big next, { named with }, waits, trace, agrees,
-    WaitersAccounted.of_same_rows rfl accounted, held.of_same_log (.of_rows rfl)⟩
+    WaitersAccounted.of_same_rows rfl accounted, held.of_same_log (.of_rows rfl), lost⟩
 
 theorem tcp_resolution_failed {s : Tcp M Bf Rn Rw Ow} {h : List LayerEv}
     (now token : U64) (nonzero : token ≠ 0#u64)

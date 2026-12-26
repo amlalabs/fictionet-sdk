@@ -45,7 +45,7 @@ theorem plain_unsent_step
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
     (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h)
-    (f : Nr) (row : conn.Conn Bf Rn) (hslot : SlotSome mem s' at_ row)
+    (f : Nr) (due : f ≠ .NoRoute ∧ f ≠ .Arguments) (row : conn.Conn Bf Rn) (hslot : SlotSome mem s' at_ row)
     (back : Option (conn.Conn Bf Rn) → Rw)
     (backCount : ∀ x, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back (some x)) =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows)
@@ -90,7 +90,8 @@ theorem plain_unsent_step
           (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
-        TcpLayerTopTimersRowUnsentCond.RefusedIn (slotRecordId at_ row) es' := by
+        TcpLayerTopTimersRowUnsentCond.RefusedIn (slotRecordId at_ row) es' ∧
+        TcpLayerTopTimersRowUnsentCond.LossesDue es' := by
   intro r
   have hRows := hRowsP.1
   have rel' := H'.toRel
@@ -158,6 +159,9 @@ theorem plain_unsent_step
       (h ++ [.down (.request hd.requested), .unsent f]) :=
     ⟨hKept'', clock2, queue2, ⟨cs', P.reads, ⟨rows2, records2⟩, notBefore2, due2⟩,
       hnw'', hof''⟩
-  exact ⟨[ev], by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime, .unsentSeg⟩
+  exact ⟨[ev], by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime, .unsentSeg, fun _ here => by
+    obtain rfl := List.mem_singleton.mp here
+    exact ⟨by cases f <;> simp_all [tcpRefusalOf, tcpIpRefusalOf], by cases f <;> simp_all [tcpRefusalOf, tcpIpRefusalOf],
+      P.short⟩⟩
 
 end TcpLayerTopAssemblyDischarges

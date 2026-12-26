@@ -22,7 +22,7 @@ use fictionet_layer_link::SendTo;
 use fictionet_layer_tcp::{Memory as TcpMemory, Tcp, ToIp};
 use fictionet_layer_udp::{Memory as UdpMemory, Udp};
 
-use crate::Stack;
+use crate::{Lookups, Stack};
 
 /// Converts the link's packet capacity to the transport capacity of this packet.
 const fn transport_refusal(why: SendRefusal, ip_header_len: usize) -> SendRefusal {
@@ -350,7 +350,11 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                 })
             }
             Sending::Later => IpStep::DrainLink {
-                retry: self.link.want_retry(now, &unit.requested),
+                retry: if self.puts_off(&unit.requested) {
+                    Some(Retry::OnLowerProgress)
+                } else {
+                    self.link.want_retry(now, &unit.requested)
+                },
             },
             Sending::Never(why) => {
                 self.ip.unsent(now, why);
@@ -359,6 +363,34 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         };
         self.sync_link_due();
         Some(result)
+    }
+
+    /// Whether the lookup of `request`'s next hop is put off, since it would
+    /// take a known neighbour's place while other output may go.
+    #[cold]
+    #[inline(never)]
+    fn puts_off(&mut self, request: &Frame<u32>) -> bool {
+        if matches!(self.lookups, Lookups::Now) || !self.link.takes_known(&request.next_hop) {
+            return false;
+        }
+        self.lookups = Lookups::PutOff;
+        true
+    }
+
+    /// Whether the egress goes on for the lookups put off, now that nothing else
+    /// can go. Once they have had their turn, other output goes first again.
+    pub(crate) const fn lookups_next(&mut self) -> bool {
+        let next = matches!(self.lookups, Lookups::PutOff);
+        self.lookups = if next { Lookups::Now } else { Lookups::Last };
+        next
+    }
+
+    /// The device took no frame: the lookups that had their turn end it, and
+    /// those put off wait on.
+    pub(crate) const fn lookups_stop(&mut self) {
+        if matches!(self.lookups, Lookups::Now) {
+            self.lookups = Lookups::Last;
+        }
     }
 
     /// Emits a prepared IP-layer packet and wraps it with the link header.
@@ -510,7 +542,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     #[cold]
     #[inline(never)]
     fn defer_tcp_eth<M: TcpMemory>(&mut self, tcp: &mut Tcp<M>, now: u64, request: &Frame<u32>) {
-        self.link.want(now, request);
+        if !self.puts_off(request) {
+            self.link.want(now, request);
+        }
         if let Some(hop) = self.link.resolving_v6(request) {
             tcp.waiting_for_v6(hop);
         }
@@ -696,7 +730,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         now: u64,
         request: &Frame<u32>,
     ) {
-        self.link.want(now, request);
+        if !self.puts_off(request) {
+            self.link.want(now, request);
+        }
         if let Some(hop) = self.link.resolving_v6(request) {
             udp.waiting_for_v6(hop);
         }

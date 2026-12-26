@@ -2,12 +2,12 @@ import StackProofs.Top.Accept.CarriedRead
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Glue.PollNetTraceReplay
 
-/-! # Link has no frame of its own as refused
+/-! # Link has no frame as refused by the device
 
 The stack never tells Link that the device refused a frame: it asks the device for room before Link makes
 one. The trace theorem says so of each call (`PublicCall.Valid.frames`): Link counts what the device events
-show, and those have no refusal. So no rule event of the call can be a refused frame of Link's own, since
-such an event takes a refusal from below (`Kept.below`). -/
+show, and those have no refusal. So no event of the call takes a refusal from below (`run_not_refused`), and none is
+a refused frame of Link's own (`run_refusedOwn`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
@@ -45,7 +45,22 @@ private theorem told_of_took {why : StackBoundary.SendRefusal} (done events : Li
     · obtain ⟨told, there⟩ := ih _ later
       exact ⟨told, .tail _ there⟩
 
-/-- **A call puts no refused frame of Link's own on record**, whatever the device refused. -/
+/-- **No event of a call takes a refusal of the device**, whatever the device refused. -/
+theorem run_not_refused {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
+    {seen : List (PublicObservation p)} (reached : PublicReached p before m) (valid : call.Valid p m next seen)
+    (there : PublicReached p after next) {e : LinkConfigEv} (step : e ∈ PublicObservation.linkSteps seen)
+    (why : StackBoundary.SendRefusal) : .deviceRefused why ∉ (linkConfigRfc m.base.linkCfg).below e := by
+  intro takes
+  have before_ := reached.crossed.lower.lower.below
+  have after_ := there.crossed.lower.lower.below
+  rw [valid.follows.base, valid.follows.linkLog, valid.follows.linkEvents, List.flatMap_append, tookBelow_append,
+    List.nil_append, before_] at after_
+  have took := List.append_cancel_left after_
+  rw [m.base.linkRfc] at took
+  obtain ⟨told, crossed⟩ := told_of_took _ _ (took ▸ List.mem_flatMap.mpr ⟨_, step, takes⟩)
+  exact not_told_refused valid.frames told crossed
+
+/-- A call puts no refused frame of Link's own on record. -/
 theorem run_refusedOwn {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
     {seen : List (PublicObservation p)} (reached : PublicReached p before m) (valid : call.Valid p m next seen)
     (there : PublicReached p after next) (items : List UdpItem) (why : StackBoundary.SendRefusal)
@@ -57,17 +72,9 @@ theorem run_refusedOwn {before after : p.State} {call : PublicCall p before afte
     cases e with
     | normal ev => cases ev <;> cases is_; rfl
     | _ => cases is_
-  have before_ := reached.crossed.lower.lower.below
-  have after_ := there.crossed.lower.lower.below
-  rw [valid.follows.base, valid.follows.linkLog, valid.follows.linkEvents, List.flatMap_append, tookBelow_append,
-    List.nil_append, before_] at after_
-  have took := List.append_cancel_left after_
-  rw [m.base.linkRfc] at took
-  have taken : .deviceRefused why ∈ (PublicObservation.linkSteps seen).flatMap (linkConfigRfc m.base.linkCfg).below :=
-    List.mem_flatMap.mpr ⟨_, step, .head _⟩
-  obtain ⟨told, crossed⟩ := told_of_took _ _ (took ▸ taken)
-  exact not_told_refused valid.frames told crossed
+  exact run_not_refused reached valid there step why (.head _)
 
+#print axioms run_not_refused
 #print axioms run_refusedOwn
 
 end StackAccept

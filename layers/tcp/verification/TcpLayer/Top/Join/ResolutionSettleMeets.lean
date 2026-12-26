@@ -84,7 +84,7 @@ theorem tcp_settle_keeps_open_resolution
       OnTime r log [e] (r.clock log now) (r.clock log now) := by
   intro r
   obtain ⟨hk, hBase, baseRel⟩ := related
-  obtain ⟨topInv, named, waits, trace, agrees, accounted, held⟩ := baseRel
+  obtain ⟨topInv, named, waits, trace, agrees, accounted, held, lost⟩ := baseRel
   obtain ⟨did, next, es₀, hrun, _, same, hes, topInv', hOT⟩ := TcpLayerSettle.settle_step at_ topInv
   have hwaits' := TcpLayerSettle.settle_waiters_accounted laws accounted hrun
   have hlatest :
@@ -124,14 +124,14 @@ theorem tcp_settle_keeps_open_resolution
       ⟨kept_append_settle_noop at_ hk, hBase, ?_⟩,
       settle_at_settleNoop _ at_.val, settle_onTime_settleNoop hk.allowed.2 at_.val _⟩
     rw [project_append, project_settleNoop, List.append_nil]
-    exact ⟨ofNil topInv', named.mono (settledBefore_append _), waits, trace, agrees, hwaits', held⟩
+    exact ⟨ofNil topInv', named.mono (settledBefore_append _), waits, trace, agrees, hwaits', held, lost⟩
   | clean read free =>
     refine ⟨true, next, .settleClean at_.val, hrun, .clean read free,
       ⟨kept_append_settle_clean at_ hk, hBase, ?_⟩,
       settle_at_settleClean _ at_.val, settle_onTime_settleClean hk.allowed.2 at_.val _⟩
     rw [project_append, project_settleClean, List.append_nil]
     refine ⟨ofNil topInv', ?_, waits, trace, agrees, hwaits', by
-      simpa only [List.append_nil] using heldAfter (es := []) (by simp)⟩
+      simpa only [List.append_nil] using heldAfter (es := []) (by simp), lost⟩
     simpa only [List.append_nil] using namesAfter (ev := .settleClean at_.val) rfl rfl
   | @flush row read owes =>
     let nm := slotRecordId at_ row
@@ -157,7 +157,8 @@ theorem tcp_settle_keeps_open_resolution
       settle_at_settleFlush _ at_.val t₀ nm, settle_onTime_settleFlush hk.allowed.2 tLe hOT_res⟩
     rw [project_append, project_settleFlush]
     exact ⟨topInv', namesAfter (ev := .settleFlush at_.val t₀ nm) rfl rfl, waits, trace',
-      ResolutionHistoryAgrees.of_kept topInv', hwaits', heldAfter (by simp)⟩
+      ResolutionHistoryAgrees.of_kept topInv', hwaits', heldAfter (by simp),
+      lost.append (by simp [TcpLayerTopTimersRowUnsentCond.LossesDue, TcpLayerTopTimersRowUnsentCond.LossDue])⟩
 
 /-- Ordinary host calls, settlements and report pulls keep the open TCP
 resolution relation. -/
@@ -239,18 +240,8 @@ theorem tcp_meets_open_resolution_with_settle :
           rfl
         · exact ⟨kept_append_addressed_pull kept (open_resolution_kept before) (open_resolution_kept after),
             prior ++ pulled report, by simpa only [project_append, project_addressedReportEvents, settledBefore_append_report] using after⟩
-        · intro event member t ht
-          rcases List.mem_cons.mp member with old | later
-          · cases old
-            cases ht
-          · rw [settle_clock_eq kept.allowed.2]
-            exact settle_at_map_base timed event later t ht
-        · rw [settle_clock_eq kept.allowed.2]
-          intro recover
-          have ok' := settleFlushTimeOk_addressedReportEvents kept.allowed.2 report es
-          rw [settle_recoverable_iff ok', project_append, project_addressedReportEvents,
-            settledBefore_append_report]
-          exact deadline ((settle_recoverable_iff kept.allowed.2 _).mp recover)
+        · rw [settle_clock_eq kept.allowed.2]; exact settle_at_report report timed
+        · rw [settle_clock_eq kept.allowed.2]; exact settle_onTime_report kept.allowed.2 report deadline
   · intro s log h now rel
     have base := each log
     obtain ⟨hk, hBase, baseRel⟩ := rel

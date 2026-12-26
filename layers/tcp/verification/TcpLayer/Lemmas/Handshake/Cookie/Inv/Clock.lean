@@ -118,7 +118,9 @@ theorem seated_clockInv
   · clock_same
     case clockLe => rw [hs'_clk]; omega
     case resets => exact fun before =>
-      before.append (.of_times (time_open synAt synAckAt hrest) (time_of_quiet hquiet))
+      before.append (.append (.of_none rfl) (.of_below (List.flatMap_eq_nil_iff.mp
+        (iface_rest (receiveBytes := config.receive_bytes) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu)
+          hrest).1)))
   · clock_rest
     case clock_lt_far => rw [hs'_clk_t, ht_val]; exact hclk.call_max_lt_far now
     case non_decreasing => exact hnd'

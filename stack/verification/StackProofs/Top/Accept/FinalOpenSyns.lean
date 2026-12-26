@@ -5,8 +5,7 @@ import StackProofs.Top.Accept.FinalStands
 
 NOT PROVED. `syn_gone_at_rest` and `syn_again_at_rest` read these lemmas; nothing else is in this file.
 
-* `limit_passed`: false of the code for a dial within a millisecond.
-* `lost_unsent`: false of the code for a SYN that IP refused for want of a route.
+* `held_syn6`: why a SYN was held back over IPv6. `held_syn4` is the same over IPv4, and proved.
 * `again_due`: what TCP's record says of the timer of the SYN that went last.
 * `waiting_hop6_asked`: false of the code while Link lets a message wait for an IPv6 hop and asks nothing. -/
 
@@ -22,18 +21,12 @@ open StackGlue.Poll StackAccept
 variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program} {r : Records}
   {clock : Int} {d : Dial}
 
-theorem limit_passed (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
-    {pre post : List (Entry fictionet_interface_datagrams.IcmpMessage)} {t : Nat}
-    (current : ConnectionNow codeOffsets s r d.nm fun _ log => entries log = pre ++ .wire (.closed t .timeout) :: post)
-    (late : ∃ e ∈ pre, e.time + 180000 ≤ t ∨ ∃ ms, userTimeoutNow pre = some ms ∧ e.time + ms ≤ t) :
-    d.now + 180000000 ≤ clock ∨ ∃ wait, g.timeout d.handle = some wait ∧ d.now + wait.micros.val ≤ clock := sorry
-
-/-- The connection is not over and has SYNs on record; TCP withheld each, and no frame since the dial carries it. -/
-theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
-    (lost : ConnectionNow codeOffsets s r d.nm fun _ log => ended (proj (entries log)) = false ∧
-      ourSyns (proj (entries log)) ≠ [] ∧ ∀ syn ∈ ourSyns (proj (entries log)),
-        (∀ at_ window, ¬ SynOf s.medium g d at_ syn.header.seq.toNat window) ∧
-        ∃ tx, tx.seg = syn ∧ Withheld d.toFlow.pair tx r.tcpEvents r.tcpLog) :
+/-- Over IPv6, a dial of which TCP has a SYN as sent, and every SYN as held back, has a cause for it. -/
+theorem held_syn6 (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
+    {a : Std.Array U8 16#usize} (six : d.remote.address = .V6 a) {tx : Tx} (syn : tx.seg.isSyn = true)
+    (held : ConnectionNow codeOffsets s r d.nm fun _ log =>
+      ended (proj (entries log)) = false ∧ tx ∈ txs (proj (entries log)) ∧
+        ∀ tx ∈ txs (proj (entries log)), tx.seg.isSyn = true → Withheld (tcpNameId d.nm) d.toFlow.pair tx r.tcpLog) :
     NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := sorry
 
 theorem again_due (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)

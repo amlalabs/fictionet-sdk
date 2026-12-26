@@ -143,6 +143,32 @@ structure LookupFailed (c : Config) (log : List LinkEvent) (x : LinkHost) (hop :
   told : .unreachable hop ∈ x.state.nd.owedUp ∨ ∃ e ∈ log, .unreachable hop ∈ (linkForm c).up e
   asked : c.bareIp = false ∧ ∃ wire, .frame wire ∈ (linkForm c).madeDown log ∧ RequestFor wire hop
 
+/-- What Link owes IP it still owes after an event of its record, or the event handed it up. -/
+private theorem link_owed {c : Config} {q q' : LinkHost} {e : LinkEvent} (step : LinkStep c q e q') {u : Up}
+    (old : u ∈ q.state.nd.owedUp) : u ∈ q'.state.nd.owedUp ∨ u ∈ (linkForm c).up e := by
+  cases e with
+  | rule => obtain ⟨-, _, step, rfl⟩ := step; exact step_owed step old
+  | address4 | address6 =>
+    obtain ⟨_, step, rfl⟩ := step
+    exact .inl ((step_owed step old).resolve_right (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps]))
+  | broadcasts | neighbour | station => cases step; exact .inl old
+  | dropped => obtain ⟨-, rfl⟩ := step; exact .inl old
+
+private theorem made_more {c : Config} {log : List LinkEvent} (e : LinkEvent) {hop : _root_.Link.Bytes}
+    (was : c.bareIp = false ∧ ∃ wire, .frame wire ∈ (linkForm c).madeDown log ∧ RequestFor wire hop) :
+    c.bareIp = false ∧ ∃ wire, .frame wire ∈ (linkForm c).madeDown (log ++ [e]) ∧ RequestFor wire hop := by
+  obtain ⟨ether, wire, made, asks⟩ := was
+  exact ⟨ether, wire, by unfold Machines.Rfc.madeDown; rw [List.flatMap_append]; exact List.mem_append_left _ made, asks⟩
+
+/-- It stays said. -/
+theorem LookupFailed.step {c : Config} {log : List LinkEvent} {q q' : LinkHost} {e : LinkEvent}
+    {hop : _root_.Link.Bytes} (failed : LookupFailed c log q hop) (step : LinkStep c q e q') :
+    LookupFailed c (log ++ [e]) q' hop where
+  four := failed.four
+  told := failed.told.elim (fun owed => (link_owed step owed).imp_right fun up => ⟨e, by simp, up⟩)
+    fun ⟨e, mem, up⟩ => .inr ⟨e, List.mem_append_left _ mem, up⟩
+  asked := made_more e failed.asked
+
 /-- **A hop whose lookup failed was asked for, and IP is told.** -/
 theorem cooled_hop {c : Config} {log : List LinkEvent} {x : LinkHost}
     (runs : Machines.Rfc.Runs (· = LinkHost.first c) (LinkStep c) log x)
@@ -153,32 +179,17 @@ theorem cooled_hop {c : Config} {log : List LinkEvent} {x : LinkHost}
   | @snoc log q q' e ran step ih =>
     have earlier why dropped (mem : .rule (.deviceRefusedOwn why dropped) ∈ log) : False :=
       none_ why dropped (List.mem_append_left _ mem)
-    have asked {hop} (was : c.bareIp = false ∧ ∃ wire, .frame wire ∈ (linkForm c).madeDown log ∧ RequestFor wire hop) :
-        c.bareIp = false ∧ ∃ wire, .frame wire ∈ (linkForm c).madeDown (log ++ [e]) ∧ RequestFor wire hop := by
-      obtain ⟨ether, wire, made, asks⟩ := was
-      exact ⟨ether, wire, by unfold Machines.Rfc.madeDown; rw [List.flatMap_append]; exact List.mem_append_left _ made, asks⟩
-    have old (cools : row ∈ q.state.failed4)
-        (owed : .unreachable row.1 ∈ q.state.nd.owedUp →
-          .unreachable row.1 ∈ q'.state.nd.owedUp ∨ .unreachable row.1 ∈ (linkForm c).up e) :
-        LookupFailed c (log ++ [e]) q' row.1 := by
-      have was := ih earlier cools
-      refine ⟨was.four, was.told.elim (fun here => (owed here).imp_right fun up => ⟨e, by simp, up⟩) ?_, asked was.asked⟩
-      exact fun ⟨e, mem, up⟩ => .inr ⟨e, List.mem_append_left _ mem, up⟩
+    have old (cools : row ∈ q.state.failed4) : LookupFailed c (log ++ [e]) q' row.1 := (ih earlier cools).step step
     cases e with
-    | rule e =>
-      obtain ⟨-, state, step, rfl⟩ := step
-      rcases step_cooled step cools with was | ⟨four, owed, t, open_⟩
-      · exact old was (step_owed step)
-      · exact ⟨four, .inl owed, asked (unanswered_made ran earlier (row := (row.1, t)) open_ four)⟩
-    | address4 | address6 =>
-      obtain ⟨state, step, rfl⟩ := step
-      rcases step_cooled step cools with was | ⟨four, owed, t, open_⟩
-      · refine old was fun here => .inl ((step_owed step here).resolve_right ?_)
-        simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
-      · exact ⟨four, .inl owed, asked (unanswered_made ran earlier (row := (row.1, t)) open_ four)⟩
-    | broadcasts | neighbour => cases step; exact old (List.mem_of_mem_filter cools) .inl
-    | station => cases step; exact old cools .inl
-    | dropped => obtain ⟨-, rfl⟩ := step; exact old cools .inl
+    | rule | address4 | address6 =>
+      obtain ⟨_, stepped, rfl⟩ : ∃ state, _root_.Link.Calls.Step (q.settings c) q.state _ state ∧
+          q' = { q with state } := by first | exact step.2 | exact step
+      rcases step_cooled stepped cools with was | ⟨four, owed, t, open_⟩
+      · exact old was
+      · exact ⟨four, .inl owed, made_more _ (unanswered_made ran earlier (row := (row.1, t)) open_ four)⟩
+    | broadcasts | neighbour => cases step; exact old (List.mem_of_mem_filter cools)
+    | station => cases step; exact old cools
+    | dropped => obtain ⟨-, rfl⟩ := id step; exact old cools
 
 #print axioms cooled_hop
 

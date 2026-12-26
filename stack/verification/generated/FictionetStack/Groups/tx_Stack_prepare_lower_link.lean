@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Host_path_mtu_clock
 public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
 public import FictionetStack.Groups.tx_LinkPlan
 public import FictionetStack.Groups.tx_Stack_prepare_lower_ip
 public import FictionetStack.Groups.tx_Stack_needs_ip_drain

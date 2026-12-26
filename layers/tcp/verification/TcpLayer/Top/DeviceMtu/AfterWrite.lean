@@ -373,7 +373,7 @@ structure DynamicClockInv (mem : memory.Memory M Bf Rn Rw Ow)
     (curMtu : U32) (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : Prop where
   key_eq : s.key = key
   non_decreasing : NonDecreasing l
-  arrivals_dated : ArrivalsDated l
+  owed_resets : OwedResets l
   clock_eq : s.clock.val = (tcpHostForm config.receive_bytes 0#u32 key (tcpCookieTags cookieKey)).latest l
   host_time_le : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ s.clock.val
   owed_cap_pos : 0 < ((owedLaw laws).view s.owed).length

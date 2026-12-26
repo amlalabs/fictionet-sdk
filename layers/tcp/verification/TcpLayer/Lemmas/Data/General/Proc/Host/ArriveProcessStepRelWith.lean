@@ -272,7 +272,9 @@ theorem arrive_process_step_rel_with
     refine hclk.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs'_clk]; omega
-      case resets => exact fun before => before.append (.of_times (time_burst hrest) (time_of_quiet hquiet))
+      case resets => exact fun before => before.append (.cons (.of_none rfl) (.of_below (List.flatMap_eq_nil_iff.mp
+        (iface_rest (receiveBytes := config.receive_bytes) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu)
+          hrest).1)))
     · clock_rest
       case clock_lt_far => rw [hs'_clk_t, ht_val]; exact hclk.call_max_lt_far now
       case non_decreasing => exact hnd'

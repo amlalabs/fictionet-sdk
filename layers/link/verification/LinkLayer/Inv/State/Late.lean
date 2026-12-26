@@ -55,4 +55,10 @@ theorem Late.overdue {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdSta
     (late : Late c n t) (sends : ¬ n.AwaitsTest) : n.Overdue c t :=
   ⟨late.1, late.2.imp_right (Or.imp_right (Or.imp_left fun ⟨a, act, owed, late⟩ => ⟨a, act, owed, sends, late⟩))⟩
 
+/-- Where nothing is late, an event marks no missed deadline. -/
+theorem missedAt_of_not_late {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat}
+    (missed : n.missedDeadline = false) (none_ : ¬ Late c n t) : _root_.Link.Calls.missedAt c n t false := by
+  have settled : ¬ n.Overdue c t := fun over => none_ (.of_overdue over)
+  simp [_root_.Link.Calls.missedAt, missed, settled]
+
 end LinkLayerState

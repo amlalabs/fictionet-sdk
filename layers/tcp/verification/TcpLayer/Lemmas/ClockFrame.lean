@@ -55,7 +55,7 @@ inductive ClockPart where
 
 /-- The fields of `ClockInv`. -/
 inductive ClockFld where
-  | key_eq | non_decreasing | arrivals_dated | clock_eq | host_time_le
+  | key_eq | non_decreasing | owed_resets | clock_eq | host_time_le
   | owed_cap_pos | owed_cap_ok | owed_room | owed_len_le | owed_start_lt
   | turn_bound | deferred_clock | row_now_le | row_ecn_hold_clock | row_fresh_isn
   | clock_lt_far | cookie_key_sync | cookie_ack_mtu_zero | device_mtu_eq | device_mtu_range
@@ -71,7 +71,7 @@ def ClockPart.Same (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg))
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg)) : ClockPart → Prop
   | .key => s'.key = s.key
   | .log => l' = l
-  | .resets => ArrivalsDated l → ArrivalsDated l'
+  | .resets => OwedResets l → OwedResets l'
   | .clock => s'.clock = s.clock
   | .clockLe => s.clock.val ≤ s'.clock.val
   | .owed => s'.owed = s.owed
@@ -92,7 +92,7 @@ def ClockPart.Same (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg))
 def ClockFld.reads : ClockFld → List ClockPart
   | .key_eq => [.key]
   | .non_decreasing => [.log]
-  | .arrivals_dated => [.resets]
+  | .owed_resets => [.resets]
   | .clock_eq => [.log, .clock]
   | .host_time_le => [.log, .clockLe]
   | .owed_cap_pos | .owed_cap_ok | .owed_room => [.owed]
@@ -114,7 +114,7 @@ variable (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U
 def ClockFld.holds (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : ClockFld → Prop
   | .key_eq => s.key = key
   | .non_decreasing => NonDecreasing l
-  | .arrivals_dated => ArrivalsDated l
+  | .owed_resets => OwedResets l
   | .clock_eq => s.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l
   | .host_time_le => ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ s.clock.val
   | .owed_cap_pos => 0 < ((owedLaw laws).view s.owed).length
@@ -151,7 +151,7 @@ theorem ClockInv.field (h : ClockInv mem laws config key cookieKey deviceMtu s l
     ∀ f : ClockFld, f.holds mem laws config key cookieKey deviceMtu s l
   | .key_eq => h.key_eq
   | .non_decreasing => h.non_decreasing
-  | .arrivals_dated => h.arrivals_dated
+  | .owed_resets => h.owed_resets
   | .clock_eq => h.clock_eq
   | .host_time_le => h.host_time_le
   | .owed_cap_pos => h.owed_cap_pos
@@ -174,7 +174,7 @@ theorem ClockInv.ofFields (h : ∀ f : ClockFld, f.holds mem laws config key coo
     ClockInv mem laws config key cookieKey deviceMtu s l where
   key_eq := h .key_eq
   non_decreasing := h .non_decreasing
-  arrivals_dated := h .arrivals_dated
+  owed_resets := h .owed_resets
   clock_eq := h .clock_eq
   host_time_le := h .host_time_le
   owed_cap_pos := h .owed_cap_pos
@@ -203,7 +203,7 @@ theorem ClockFld.frame (f : ClockFld) (hs : ∀ p ∈ f.reads, p.Same mem s l s'
     forall_eq_or_imp, forall_eq, ClockPart.Same] at hs <;> dsimp only [ClockFld.holds] at h ⊢
   case key_eq => rw [hs]; exact h
   case non_decreasing => rw [hs]; exact h
-  case arrivals_dated => exact hs h
+  case owed_resets => exact hs h
   case clock_eq => rw [hs.1, hs.2]; exact h
   case host_time_le =>
     rw [hs.1]
@@ -270,7 +270,7 @@ macro "clock_same" : tactic =>
   `(tactic| (intro p hp; cases p <;>
     first
     | exact absurd hp (by decide)
-    | (clear hp; dsimp only [ClockPart.Same]; try first | with_reducible (first | rfl | assumption) | arrivals_kept)))
+    | (clear hp; dsimp only [ClockPart.Same]; try first | with_reducible (first | rfl | assumption) | owed_resets_kept)))
 
 /-- After `refine hc.frame changed ?_ ?_`, on the second goal: one goal per
 touched field, named by the field, stated as `ClockFld.holds` unfolded. -/

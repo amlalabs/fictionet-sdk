@@ -1466,6 +1466,35 @@ fn an_ip_link_assigns_at_once() {
 }
 
 #[test]
+fn an_address_on_an_ip_link_asks_for_no_poll() {
+    for upward_notices in [0, Config::DEFAULT.upward_notices] {
+        let config = Config {
+            upward_notices,
+            ..Config::DEFAULT
+        };
+        let mut l = Link::new(
+            &config,
+            Arenas::arrays(),
+            Medium::Ip,
+            [0; 6],
+            super::link_sources(7),
+            fictionet_layer_link::MTU,
+        )
+        .expect("the default layout");
+        install(&mut l, ME);
+        if upward_notices > 0 {
+            assert!(matches!(
+                l.pull(0),
+                Pulled::Up(ToIp::Address(AddressReport::Assigned(ME)))
+            ));
+        }
+        assert_eq!(l.wake(), u64::MAX, "nothing waits for the address");
+        assert!(l.prepare(0).is_none());
+        assert_eq!(l.wake(), u64::MAX);
+    }
+}
+
+#[test]
 fn the_link_reports_what_became_of_an_address() {
     let mut l = made(Medium::Ethernet, OURS, 7);
     install(&mut l, ME);

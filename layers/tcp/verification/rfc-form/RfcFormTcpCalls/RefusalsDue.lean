@@ -1,5 +1,5 @@
 import RfcFormTcpCalls.ArrivalEvents
-import RfcFormTcpCalls.ArrivalsDated
+import RfcFormTcpCalls.OwedResets
 import RfcFormTcpCalls.RefusalReadings
 
 /-! # When the answers to all segments PAWS refused are due
@@ -91,7 +91,7 @@ theorem Arrives.time {e : Ev Message} {x : Rx} (arrives : Arrives e x) : e.time 
     | (rename_i call; cases call <;> cases is)
 
 /-- Events at `T` or later take segments at `T` or later. -/
-theorem ArrivalsFrom.of_dated (dated : ArrivalsDated es)
+theorem ArrivalsFrom.of_dated (dated : OwedResets es)
     (times : ∀ e ∈ es, ∀ ta, e.time = some ta → T ≤ ta) : ArrivalsFrom T es := by
   induction es with
   | nil => exact fun _ _ _ inside => nomatch inside
@@ -111,7 +111,7 @@ theorem ArrivalsFrom.of_dated (dated : ArrivalsDated es)
       · exact here x.t arrives.time
       · exact later nm y x inside arrives
     | connRstOwe t n pair r m tx more =>
-      have same := dated t n pair r m tx more List.mem_cons_self
+      have same := (dated t n pair r m tx more List.mem_cons_self).1
       rcases List.mem_cons.mp inside with is | inside
       · cases is
         obtain ⟨entry, is | is, event⟩ := arrives <;> cases is

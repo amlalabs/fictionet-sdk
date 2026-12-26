@@ -386,4 +386,40 @@ theorem build_some_of_fits {B E : Type}
     | .full_none (header_ok := ho) .. => exact hfull _ ho
     | .fallback_none (not_full := hn) .. => rw [hnf] at hn; cases ok_inj hn
 
+/-- The header of a SYN has 20 octets of options at most: the MSS, the window scale, timestamps and SACK-Permitted. -/
+theorem syn_header_le {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {c : conn.Conn B E} {built : output.Built}
+    (built_ok : output.Conn.build iR iM eR eM c built.plan = ok (some built))
+    (syn : built.plan.flags.val.testBit 1 = true) : built.header.val ≤ 40 := by
+  obtain ⟨plan, header, window⟩ := built
+  have flag : plan.flags &&& arrive.SYN ≠ 0#u8 := fun clear => by
+    have := congrArg UScalar.val clear
+    rw [UScalar.val_and, show arrive.SYN.val = 2 ^ 1 by simp [arrive.SYN_eq], Nat.and_two_pow, syn] at this
+    cases this
+  match (TcpEffect.build_effect iR iM eR eM c plan _).mp built_ok with
+  | .fast (not_full := quick) .. | .fallback_some (not_full := quick) .. =>
+    rw [TcpEffect.needs_full_header_val] at quick
+    simp [flag] at quick
+  | .full_some (header_ok := len) .. =>
+    cases (TcpEffect.full_header_len_effect iR iM eR eM c plan window _ _).mp len with
+    | mk made len =>
+      cases (TcpEffect.outgoing_effect iR iM eR eM c plan window _).mp made with
+      | @mk _ _ _ _ opts _ _ _ options =>
+        obtain ⟨_, is, sized⟩ := ok_of_spec
+          (TcpSegmentRfc.header_len_spec c.incarnation.ends.network _ 0#usize (UScalar.cast .Usize plan.text))
+        obtain rfl := ok_inj (is.symm.trans len)
+        have short : (TcpSegmentRfc.optBytesR opts).length ≤ 19 := by
+          have bound := optBytesR_len_bound opts
+          cases (TcpEffect.options_effect iR iM eR eM c _ _ _).mp options with
+          | syn _ base => cases base <;> simp only [TcpEffect.optionsAbsent] at bound ⊢ <;> split at bound <;> grind
+          | no_sack plain | sack_zero_cap plain | sack_filled plain => simp_all
+        have := sized.2.2.1
+        have zero : (0#usize).val = 0 := rfl
+        dsimp only at this ⊢
+        omega
+
+#print axioms syn_header_le
+
 end TcpLayerTopTimersQuiet

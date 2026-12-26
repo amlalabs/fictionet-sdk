@@ -29,17 +29,28 @@ variable {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM 
   {ss after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {handle : sockets.TcpHandle}
   {calls : HostCalls}
 
-/-- Every SET among the calls is on the connection an entry in use of the table keeps, and sets no limit R2. -/
-def SetsKept (tcp : sockets.TcpMemory TM TE B G C O) (calls : HostCalls)
-    (ts : sockets.tcp.TcpSockets TM TE B G C O) : Prop :=
-  ∀ c ∈ calls, ∀ nm setting data, c.1 = .inl (.Set nm setting, data) →
+/-- No OPEN comes after a SET. -/
+def SetsLast (calls : HostCalls) : Prop :=
+  calls.Pairwise fun c d => (∃ nm setting data, c.1 = .inl (.Set nm setting, data)) →
+    ∀ call data, d.1 = .inl (call, data) → opensCall call = false
+
+/-- Every SET among the calls is on the connection an entry in use of the table keeps, sets no limit R2, and is behind
+every OPEN. -/
+structure SetsKept (tcp : sockets.TcpMemory TM TE B G C O) (calls : HostCalls)
+    (ts : sockets.tcp.TcpSockets TM TE B G C O) : Prop where
+  kept : ∀ c ∈ calls, ∀ nm setting data, c.1 = .inl (.Set nm setting, data) →
     (∀ ms, setting ≠ .R2Ms ms) ∧ ∃ es e,
       tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es ∧ es[nm.row]? = some e ∧
       e.state = .Named ∧ e.opened = some nm.generation
+  last : SetsLast calls
+
+theorem SetsKept.nil : SetsKept tcp [] two := ⟨List.forall_mem_nil _, .nil⟩
 
 theorem SetsNothing.kept {run : Result HostCalls} (nothing : SetsNothing run) (made : run = ok calls) :
-    SetsKept tcp calls two :=
-  fun c mem nm setting data is => (nothing calls made c mem nm setting data is).elim
+    SetsKept tcp calls two where
+  kept c mem nm setting data is := (nothing calls made c mem nm setting data is).elim
+  last := List.pairwise_of_forall_mem_list fun c mem _ _ ⟨nm, setting, data, is⟩ =>
+    (nothing calls made c mem nm setting data is).elim
 
 /-- The calls of an OPEN that was answered with a name the entry then keeps. -/
 private theorem opened_sets_kept {who : TcpName} {call : TcpHostCall} {data : Slice U8} {octets : List U8}
@@ -51,17 +62,25 @@ private theorem opened_sets_kept {who : TcpName} {call : TcpHostCall} {data : Sl
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref two.entries = ok es)
     (here : es[who.row]? = some e) (inUse : e.state = .Named) (opened : e.opened = some who.generation) :
     SetsKept tcp (pre ++ [(.inl (call, data), .inl (.Named who, octets))] ++ post) two := by
-  intro c mem nm setting data is
-  rcases List.mem_append.mp mem with mem | mem
-  · rcases List.mem_append.mp mem with mem | mem
-    · exact ((before c mem).not_set _ _ _ is).elim
+  have unset : ∀ c ∈ pre ++ [(.inl (call, data), .inl (.Named who, octets))],
+      ¬ ∃ nm setting data, c.1 = .inl (.Set nm setting, data) := by
+    rintro c mem ⟨_, _, _, is⟩
+    rcases List.mem_append.mp mem with mem | mem
+    · exact (before c mem).not_set _ _ _ is
     · cases List.mem_singleton.mp mem
       cases is
       cases opens
-  · obtain ⟨_, _, rfl⟩ := later c mem
+  refine ⟨fun c mem nm setting data is => ?_, List.pairwise_append.mpr
+    ⟨List.pairwise_of_forall_mem_list fun c mem _ _ is => (unset c mem is).elim,
+      List.pairwise_of_forall_mem_list fun _ _ d there _ _ _ asked => ?_, fun c mem _ _ is => (unset c mem is).elim⟩⟩
+  · obtain ⟨_, _, rfl⟩ := later c ((List.mem_append.mp mem).resolve_left fun mem => unset c mem ⟨_, _, _, is⟩)
     cases is
-    exact ⟨fun ms is => tcpGiveChangedCalls_no_limit gave.choose_spec _ mem _ ms _ (by rw [is]),
+    exact ⟨fun ms is => tcpGiveChangedCalls_no_limit gave.choose_spec _
+      ((List.mem_append.mp mem).resolve_left fun mem => unset _ mem ⟨_, _, _, rfl⟩) _ ms _ (by rw [is]),
       es, e, read, here, inUse, opened⟩
+  · obtain ⟨_, _, rfl⟩ := later d there
+    cases asked
+    rfl
 
 variable (entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
@@ -73,7 +92,7 @@ theorem tcp_set_options_sets_kept (counted : TcpEntriesCounted tcp one) (tag : h
   cases answer with
   | Err _ =>
     cases Library.ok_inj ((tcpSetOptionsCalls_refused entries run).symm.trans named)
-    exact List.forall_mem_nil _
+    exact .nil
   | Ok _ =>
     obtain ⟨es, _, read, _⟩ := entries one.entries
     obtain ⟨-, -, -, -, -, slot, _, _, row, read', -, -, -, -, -, -, -, -, -, wrote, -, sets⟩ :=
@@ -85,10 +104,13 @@ theorem tcp_set_options_sets_kept (counted : TcpEntriesCounted tcp one) (tag : h
     | none =>
       rw [opened] at sets
       cases sets.1
-      exact List.forall_mem_nil _
+      exact .nil
     | some _ =>
       rw [opened] at sets
-      intro c mem nm setting data is
+      refine ⟨fun c mem nm setting data is => ?_, List.pairwise_of_forall_mem_list fun _ _ d there _ _ _ asked => ?_⟩
+      swap
+      · obtain ⟨_, _, rfl⟩ := sets.2 d there
+        cases asked; rfl
       obtain ⟨_, _, rfl⟩ := sets.2 c mem
       cases is
       have inUse := counted.named tag row read here
@@ -136,10 +158,10 @@ theorem tcp_connect_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handl
     (named : tcpConnectCalls tcp one handle cx remote endpoint = ok calls) : SetsKept tcp calls two := by
   cases answer with
   | Err _ =>
-    exact fun c mem nm setting data is =>
-      let ⟨_, _, _, _, unopened⟩ := public_tcp_connect_err_calls entries run named
-      let ⟨_, _, unopened⟩ := unopened c mem
-      (unopened.not_set nm setting data is).elim
+    refine SetsNothing.kept (fun made named c mem nm setting data => ?_) named
+    obtain ⟨_, _, _, _, unopened⟩ := public_tcp_connect_err_calls entries run named
+    obtain ⟨_, _, unopened⟩ := unopened c mem
+    exact unopened.not_set nm setting data
   | Ok _ =>
     obtain ⟨es, _, read, _⟩ := entries one.entries
     obtain ⟨-, -, -, -, -, _, nm, _, _, _, _, _, _, row, rfl, -, -, -, read', -, wrote, -, rfl, before, later, gave⟩ :=
@@ -158,10 +180,10 @@ theorem ListenFreshRun.sets_kept (ready : TcpTableReady tcp ss.tcp) {endpoint op
   cases arm with
   | noName none_ =>
     cases Library.ok_inj ((ListenFreshRun.noName none_).no_calls.symm.trans named)
-    exact List.forall_mem_nil _
+    exact .nil
   | full left add =>
     cases Library.ok_inj ((ListenFreshRun.full left add).no_calls.symm.trans named)
-    exact List.forall_mem_nil _
+    exact .nil
   | @listening _ _ _ _ taken _ left add set listen =>
     simp only [tcpListenFreshCalls, left, add, set, Std.bind_ok, ↓reduceIte] at named
     obtain ⟨first, asked, named⟩ := Library.bind_ok_inv named
@@ -183,7 +205,7 @@ theorem tcp_accept_sets_kept (ready : TcpTableReady tcp ss.tcp) {listener kept :
   | port zero | hopLimit _ zero =>
     simp only [tcpAcceptCalls, zero, true_or, or_true, ↓reduceIte] at named
     cases Library.ok_inj named
-    exact List.forall_mem_nil _
+    exact .nil
   | unarmed row arm usable =>
     simp only [tcpAcceptCalls, usable.1, usable.2, or_self, row, ↓reduceIte] at named
     exact arm.sets_kept entries ready named
@@ -192,12 +214,12 @@ theorem tcp_accept_sets_kept (ready : TcpTableReady tcp ss.tcp) {listener kept :
   | stale row status =>
     simp only [tcpAcceptCalls, row, status, Std.bind_ok, ite_self] at named
     cases Library.ok_inj named
-    exact List.forall_mem_nil _
+    exact .nil
   | pending row status state =>
     rcases state with state | state <;>
     · simp only [tcpAcceptCalls, row, status, Std.bind_ok, state, tcpAcceptWay, ite_self] at named
       cases Library.ok_inj named
-      exact List.forall_mem_nil _
+      exact .nil
   | relisten row status closed nothing listen usable | relistenRefused row status closed nothing listen _ usable =>
     exact tcp_listen_sets_kept entries ready.entries (minted _ row) listen
       ((tcpAcceptCalls_relisten row status closed nothing usable).symm.trans named)
@@ -215,7 +237,7 @@ private theorem PublicCall.TcpCallsOf.sets_kept (has : call.TcpCallsOf calls)
   | listen _ minted _ _ _ ran => exact tcp_listen_sets_kept entries ready.entries minted ran has
   | connect _ minted _ _ _ _ _ ran => exact tcp_connect_sets_kept entries ready.entries minted ran has
   | accept _ minted _ _ _ ran => exact tcp_accept_sets_kept entries ready minted ran has
-  | tcpSendRoom => cases has; exact List.forall_mem_nil _
+  | tcpSendRoom => cases has; exact .nil
   | tcpConsume => exact tcpConsumeCalls_set_nothing.kept has
   | abortTcp => exact tcpAbortCalls_set_nothing.kept has
   | closeTcp => exact tcpCloseCalls_set_nothing.kept has
@@ -232,7 +254,7 @@ theorem PublicReached.set_named (reached : PublicReached p before m)
     (has : call.TcpCallsOf calls) {nm : TcpName} {setting data answer}
     (set : (.inl (.Set nm setting, data), answer) ∈ calls) :
     (∀ ms, setting ≠ .R2Ms ms) ∧ tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project next.tcpLog)) := by
-  obtain ⟨other, es, e, read, here, inUse, opened⟩ := has.sets_kept kept.ready _ set _ _ _ rfl
+  obtain ⟨other, es, e, read, here, inUse, opened⟩ := (has.sets_kept kept.ready).kept _ set _ _ _ rfl
   have kept := reached.tcpTableKept kept call
   obtain ⟨row, slot⟩ := kept.seated es read _ e here
   have held := kept.named es read _ e row here inUse slot
@@ -240,6 +262,12 @@ theorem PublicReached.set_named (reached : PublicReached p before m)
   exact ⟨other, TcpTop.row_named reached'.tcp.1 slot.choose_spec.2.2 held.generation
     fun zero => held.numbered (congrArg some zero)⟩
 
+/-- **No OPEN of a call comes after a SET of it.** -/
+theorem PublicCall.TcpCallsOf.sets_last (has : call.TcpCallsOf calls) (kept : PublicTcpTableKept p before.sockets.tcp) :
+    SetsLast calls :=
+  (has.sets_kept kept.ready).last
+
 #print axioms PublicReached.set_named
+#print axioms PublicCall.TcpCallsOf.sets_last
 
 end StackGlue.Poll

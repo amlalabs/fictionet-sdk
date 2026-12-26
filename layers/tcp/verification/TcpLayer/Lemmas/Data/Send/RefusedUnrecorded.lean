@@ -123,7 +123,7 @@ theorem send_refused_unrecorded (now : U64) (nm : fictionet_interface_streams.tc
   obtain ⟨rel', reads', rows', notBefore', due'⟩ := TcpLayerTopCloseFrame.frame_with laws config rel₁ reads inv₁
     notBefore₁ due₁ step
     ⟨sameHost, sameOwed, sameReports, fun _ _ member => List.mem_append_left _ member, kept.allowed.2.2.2.1,
-      by arrivals_kept⟩
+      by owed_resets_kept⟩
     (by
       rw [TcpLayerTopCloseLog.latest_append, TcpLayerTopCloseLog.latest_single, time]
       have old : s.clock.val = r.latest l := H.clock_inv.clock_eq

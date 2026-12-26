@@ -50,7 +50,7 @@ theorem sim_step_delay {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     simp only [hf, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     all_goals rfl
   have hstep : _root_.Link.Calls.Step c q (.nud next_t a .delayTimeout) q' :=
-    LinkStep.nud_iff.mpr ⟨false, { clock_le := Nat.le_trans si.clock_le hle, kind := Or.inr (Or.inl rfl), timer := hdue, missed := (by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next]), selects := (fun hp => by rw [_root_.Link.Calls.NdState.passesRouter_delayTimeout] at hp; cases hp), next := by rw [_root_.Link.Calls.NdState.afterNud_of_not_passes _
+    LinkStep.nud_iff.mpr ⟨false, { clock_le := Nat.le_trans si.clock_le hle, kind := Or.inr (Or.inl rfl), timer := hdue, missed := (missedAt_of_not_late si.missed_false hnod_next), selects := (fun hp => by rw [_root_.Link.Calls.NdState.passesRouter_delayTimeout] at hp; cases hp), next := by rw [_root_.Link.Calls.NdState.afterNud_of_not_passes _
         (_root_.Link.Calls.NdState.passesRouter_delayTimeout _ _ _), happly] }⟩
   have hcache' : ∀ x, q'.nd.cache x = if x = a then some { en with reach := .probe } else q.nd.cache x := by
     intro x; simp [q', n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
@@ -261,7 +261,7 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
   let qfinal : _root_.Link.Calls.State :=
     { qf with nd := { qf.nd with routerNext := k, owedUp := o, routerTold := rt } }
   have hstep : _root_.Link.Calls.Step c q (.nud next_t a ev router) qfinal :=
-    LinkStep.nud_iff.mpr ⟨false, { clock_le := Nat.le_trans si.clock_le hle, kind := Or.inr (Or.inr ⟨rfl, by rw [hc]; rcases hr with h | h <;> simp [h], hnm, hnu⟩), timer := hdue, missed := (by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next]), selects := hrouter, next := by rw [hafter, happly] }⟩
+    LinkStep.nud_iff.mpr ⟨false, { clock_le := Nat.le_trans si.clock_le hle, kind := Or.inr (Or.inr ⟨rfl, by rw [hc]; rcases hr with h | h <;> simp [h], hnm, hnu⟩), timer := hdue, missed := (missedAt_of_not_late si.missed_false hnod_next), selects := hrouter, next := by rw [hafter, happly] }⟩
   have hafterLen : o.length ≤ q'.nd.owedUp.length + 1 := by
     have h := q.nd.afterNud_owedUp_length c next_t a ev router
     rw [hafter, happly] at h
@@ -650,7 +650,7 @@ theorem sim_step_ns {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       since := fun x => if x = a then next_t else q.nd.since x
       missedDeadline := false } }
   have hstep : _root_.Link.Calls.Step c q (.ns next_t a act opts ip icmp r w) q' :=
-    LinkStep.ns_iff.mpr ⟨false, { clock_le := Nat.le_trans si.clock_le hle, ethernet := si.bareIp_false, ipv6_on := si.ipv6_enabled, owed := hmem, addressed := haddr, spacing := hspacing, encodes := heie, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], next := rfl }⟩
+    LinkStep.ns_iff.mpr ⟨false, { clock_le := Nat.le_trans si.clock_le hle, ethernet := si.bareIp_false, ipv6_on := si.ipv6_enabled, owed := hmem, addressed := haddr, spacing := hspacing, encodes := heie, missed := missedAt_of_not_late si.missed_false hnod_next, next := rfl }⟩
   have hnot_in' : ∀ act', (a, act') ∉ q'.nd.owedNs := by
     intro act' h
     have hmem0 := List.mem_of_mem_erase h
@@ -756,7 +756,7 @@ theorem sim_finish_quiescent {c : _root_.Link.Calls.Config} {dom rdom : List Ip6
     ∃ ext q_fin, SimFinishQuiescentPost c q cur_t ext q_fin := by
   let q1 : _root_.Link.Calls.State := { q.at cur_t with nd := { q.nd with missedDeadline := false } }
   have hstep1 : _root_.Link.Calls.Step c q (.tick cur_t) q1 :=
-    ⟨si.clock_le, false, by simp [_root_.Link.Calls.missedAt, si.missed_false, si.not_overdue], rfl⟩
+    ⟨si.clock_le, false, missedAt_of_not_late si.missed_false si.not_overdue, rfl⟩
   have hnd1 : q1.nd = q.nd := by
     cases q with
     | mk arp addrs4 dups nd =>
@@ -887,7 +887,7 @@ theorem sim_step_routerExpires {c : _root_.Link.Calls.Config} {dom rdom : List I
       { clock_le := Nat.le_trans si.clock_le hle
         router_eq := hr
         expired := hdue
-        missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next]
+        missed := missedAt_of_not_late si.missed_false hnod_next
         next := ⟨_, ⟨hsel, rfl⟩, by rw [he]⟩ }⟩
   have hsub : ∀ a dd, q'.nd.routers a = some dd → q.nd.routers a = some dd := by
     intro a dd h; simp only [q'] at h; split at h

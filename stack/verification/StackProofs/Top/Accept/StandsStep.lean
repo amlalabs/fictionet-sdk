@@ -112,7 +112,8 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     permitted := stands.permitted.step stands.reached stands.program valid saw reached ran.shown tells
     dials := stands.dials.step tells tcpNow
     syns
-    sent := stands.sent.step stands.dials stands.records stands.holds.medium stands.reached ordered reached ran tells syns
+    sent := stands.sent.step stands.dials stands.records stands.holds.medium stands.reached saw ordered reached ran
+      tells syns
     heard := stands.heard.step stands.records stands.reached valid.follows reached heard tells tcpNow
     answered := stands.answered_step valid.follows heard reached ran tells tcpNow
     from_ := stands.from_.kept stands.holds.medium stands.reached low ordered reached ran tells tcpNow

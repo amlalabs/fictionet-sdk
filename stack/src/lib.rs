@@ -338,6 +338,23 @@ pub struct Stack<const R: usize = STANDARD_REASSEMBLY, const MB: usize = STANDAR
     /// Which transport goes first at the next egress step: TCP's turn
     /// (`Turn::First`) or UDP's, as core's `Pair` takes them in turn.
     turn: Turn,
+    /// How far the egress is with the lookups that would take a known
+    /// neighbour's place.
+    lookups: Lookups,
+}
+
+/// The lookups that would take the place of a neighbour whose link address is
+/// known. They come after all other output, so that what waited for the address
+/// goes first (RFC 4861 section 7.2.2: "Once address resolution completes, the
+/// node transmits any queued packets").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lookups {
+    /// Other output goes first; no lookup is put off.
+    Last,
+    /// Other output goes first; a lookup is put off.
+    PutOff,
+    /// Nothing else can go: they take their places.
+    Now,
 }
 
 /// Delivers one upward link notice to `ip` and returns whether IP handled it
@@ -396,6 +413,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             link,
             ip,
             turn: Turn::First,
+            lookups: Lookups::Last,
         };
         stack.link.advance(initial_now_ms);
         let _ = stack.configure(
@@ -1170,7 +1188,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     /// for, as core's chain tells its upper layers.
     #[cold]
     #[inline(never)]
-    fn link_took<U: Upper>(&mut self, upper: &mut U) {
+    pub(crate) fn link_took<U: Upper>(&mut self, upper: &mut U) {
         self.ip.unblocked();
         upper.unblocked();
     }

@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
+import TcpLayer.Lemmas.Timers.RowUnsent.LossesDue
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.Steps
 import TcpLayer.Lemmas.Timers.Reset.UnsentResetRel
 import TcpLayer.Lemmas.Timers.Reset.DroppedResetRel
@@ -55,6 +56,8 @@ open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
+open TcpLayerTopTimersRowUnsentCond (LossDue LossesDue)
+
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -196,7 +199,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
       hPlus1.only_logged, hPlus1.opened⟩,
     hAt, hOn⟩
 
-/-- Unconditional `Layer.unsent` on `Prepared.Reset` over `TcpTopInvPlus`. -/
+/-- Unconditional `Layer.unsent` on `Prepared.Reset` over `TcpTopInvPlus`. No segment of a connection is lost by it. -/
 theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rq : fictionet_interface_datagrams.IpSend U32 Unit) (f : Nr)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -210,7 +213,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∧ LossesDue es := by
   obtain ⟨s'', _, hunsent, _, _, _⟩ :=
     TcpLayerTopTimersReset.unsent_reset_rel now rq f H.toRel hp hpos hrq
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hnb, hdue⟩ := H.witness
@@ -343,7 +346,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       exact TcpLayerTopRecoverable.onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows_cs hsame
         hclk_le (by change s_tk.clock.val ≤ (effNow s now).val; rw [f2]) hKept'.allowed.2.2.2.2.1
     exact ⟨{ s_tk with prepared := .Nothing }, [ev], hunsent,
-      TcpTopInvPlus.of_step hRel' hStep hRec, hAt, hOn⟩
+      TcpTopInvPlus.of_step hRel' hStep hRec, hAt, hOn, by simp [LossesDue, LossDue, ev]⟩
   | conn src' dst' tx more =>
     have hsrc' := hmatch.source
     have hdst' := hmatch.destination
@@ -415,7 +418,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       exact TcpLayerTopRecoverable.onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows_cs hsame
         hclk_le (by change s_tk.clock.val ≤ (effNow s now).val; rw [f2]) hKept'.allowed.2.2.2.2.1
     exact ⟨{ s_tk with prepared := .Nothing }, [ev], hunsent,
-      TcpTopInvPlus.of_step hRel' hStep hRec, hAt, hOn⟩
+      TcpTopInvPlus.of_step hRel' hStep hRec, hAt, hOn, by simp [LossesDue, LossDue, ev]⟩
 
 end ResetLifecycle
 

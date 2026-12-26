@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.DadTimer
 import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -396,37 +397,22 @@ private theorem timers_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Cal
           by_cases hup_pos : 0 < s1.owed_up_len.val
           · exact Or.inl hup_pos
           · -- `s1.owed_up_len = 0` -> `dad_timer` did NOT promote `o`!
-            unfold discovery.Link.dad_timer at hdt
-            simp only [array_as_ref_eq, Std.bind_ok, ho, lift] at hdt
             have htr : core.convert.num.FromU32U8.from s.nd.dad_transmits = 1#u32 := by rw [inv.dad_one]; decide
             obtain ⟨v, hv_exec, ready⟩ := LinkNdHostRfc.dad_done_once s.nd.retrans_ms o.last s.now o.dad
-            simp only [htr, hv_exec, Std.bind_ok] at hdt
-            cases hv : v with
-            | Pending | Duplicate =>
-              rw [hv] at hdt; simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hdt
-              subst s1; exact hhat
-            | Unique =>
-              rw [hv] at hdt
+            cases (LinkEffect.dad_timer_effect ho_get).mp hdt with
+            | waits => exact hhat
+            | ends test owe =>
+              rw [htr, hv_exec] at test
+              have hv := Library.ok_inj test
               by_cases hup_nz : 0 < s.upward_notices.val
-              · have hlt_up : s.owed_up_len.val < s.upward_notices.val := by omega
-                have hup_le16 : s.upward_notices.val ≤ 16 := inv.upward_notices_le
-                simp only [Std.bind_ok, ↓reduceIte, array_as_mut_eq] at hdt
-                obtain ⟨⟨om, hbm⟩, him, -, hbmv⟩ := LinkStationSend.ok_of_spec
-                  (Slice.index_mut_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice]; exact hat4))
-                let own_mid : Std.Array nd.Own 4#usize := arrayMutBack s.nd.own (hbm { om with state := nd.OwnState.Assigned })
-                obtain ⟨⟨om2, hbm2⟩, him2, -, -⟩ := LinkStationSend.ok_of_spec
-                  (Slice.index_mut_usize_spec own_mid.to_slice at' (by simp [Slice.length, Array.val_to_slice]; exact hat4))
-                let own1 : Std.Array nd.Own 4#usize := arrayMutBack own_mid (hbm2 { om2 with deadline := core.num.U64.MAX })
-                let s_pre : ArrayLink := { s with nd := { s.nd with own := own1, generation := core.num.U64.wrapping_add s.nd.generation 1#u64 } }
-                obtain ⟨s_up', owe_up_post⟩ :=
-                  owe_up_spec s_pre (OwedUp.Address (.Assigned o.address)) inv.owed_up_start_lt
-                    (by change s.upward_notices.val ≤ 32; omega)
-                    (by change s.owed_up_len.val < s.upward_notices.val; exact hlt_up)
-                have hsup' := owe_up_post.run
-                have hlen' := owe_up_post.len_eq
-                dsimp only [own_mid, own1, s_pre] at him2 hsup'
-                simp only [him, Std.bind_ok, uncurry_apply_pair, him2, hsup', ok.injEq] at hdt
-                subst hdt; omega
+              · have hup_le16 : s.upward_notices.val ≤ 16 := inv.upward_notices_le
+                obtain ⟨after, post⟩ := owe_up_spec (LinkEffect.assignOwn s at' o) (.Address (.Assigned o.address))
+                  inv.owed_up_start_lt (by change s.upward_notices.val ≤ 32; omega)
+                  (by change s.owed_up_len.val < s.upward_notices.val; omega)
+                obtain ⟨-, same⟩ := Prod.mk.inj (Library.ok_inj (owe.symm.trans post.run))
+                subst same
+                have := post.len_eq
+                omega
               · have hnow1 : s1.now = s.now := by rw [hs1_eq]
                 have hret1 : s1.nd.retrans_ms = s.nd.retrans_ms := by rw [hs1_eq]
                 have hup_eq1 : s1.upward_notices = s.upward_notices := by rw [hs1_eq]

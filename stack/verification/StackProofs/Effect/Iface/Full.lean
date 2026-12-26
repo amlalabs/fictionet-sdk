@@ -1,6 +1,7 @@
 import FictionetStack.Groups.iface_egress_InterfaceOf_full
 import Library
 import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Tx.Lookups
 
 /-! # `InterfaceOf::full`, the one place proofs read it -/
 
@@ -26,13 +27,14 @@ def heldTextWaits (tcp : sockets.TcpMemory TM TE B G C O) (now : U64)
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
+/-- Of the interface only the turn of the lookups changes. -/
 theorem full_eq (s : iface.InterfaceOf R MB) (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
     (changed : Bool) :
     iface.egress.InterfaceOf.full tcp udp s set changed = (do
       let set ← heldTextWaits tcp s.stack.last_now set
-      ok ((changed, false), set)) := by
+      ok ((changed, false), { s with stack := { s.stack with lookups := Tx.stopped s.stack.lookups } }, set)) := by
   unfold iface.egress.InterfaceOf.full heldTextWaits
-  rw [last_now_eq, bind_ok, Std.bind_assoc]
+  rw [Tx.lookups_stop_eq, bind_ok, last_now_eq, bind_ok, Std.bind_assoc]
   refine congrArg (Std.bind _) (funext fun due => ?_)
   cases due <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, Std.bind_assoc]
 

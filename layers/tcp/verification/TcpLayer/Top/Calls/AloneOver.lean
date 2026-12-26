@@ -1,6 +1,7 @@
 import RfcFormTcpHeldListen
 import RfcFormTcpUniqAcks
 import TcpLayer.Top.Calls.AnswerWindow
+import TcpLayer.Top.Calls.WaitStarts
 
 /-! # What ends a connection that hears nothing
 
@@ -8,7 +9,8 @@ TCP's rules on the record of a connection to which nothing came, and which the p
 a timeout ends it, and then three minutes passed since one of its entries, or the time that the program set
 (`over_alone`). -/
 
-open TcpProtoSpec TcpProtoSpec.HostCalls
+open TcpProtoSpec TcpProtoSpec.HostCalls TcpProtoSpec.SendStream
+open TcpLayerTopRowRecoveryKarnOnce (una_iss)
 
 set_option autoImplicit false
 
@@ -16,9 +18,11 @@ namespace TcpTop
 
 variable {Message : Type} {a : Agreed} {tr : List (Entry Message)} {p : List Event}
 
-/-- An entry of a connection that hears nothing, and that no call closes, gives up or sets the limit of. -/
+/-- An entry of a connection that hears nothing, and that no call closes, gives up or sets the limit of. Of its segments
+only the SYN can be put off. -/
 def Alone : Entry Message → Prop
   | .received .. | .wire (.received _) | .icmp .. | .optionReset .. | .reclaimed _ => False
+  | .lowerDeferred _ _ syn => syn = true
   | .user _ c => c ≠ .close ∧ c ≠ .release ∧ c ≠ .abort ∧ ∀ r2, c ≠ .setR2 r2
   | _ => True
 
@@ -87,71 +91,38 @@ theorem Unheard.closed (unheard : Unheard p) (over : ended p = true) : ∃ t c, 
         · cases last
       | _ => cases last
 
-private theorem mem_of_prefixes {pe : List (Entry Message) × Entry Message} (member : pe ∈ prefixes tr) : pe.2 ∈ tr := by
-  induction tr using List.reverseRecOn with
-  | nil => cases member
-  | append_singleton pre e ih =>
-    rw [prefixes_append_singleton] at member
-    rcases List.mem_append.mp member with before | last
-    · exact List.mem_append_left _ (ih before)
-    · rw [List.mem_singleton.mp last]; exact List.mem_append_right _ (List.mem_singleton.mpr rfl)
+/-- The segment that waits is the SYN. -/
+theorem syn_first (alone : ∀ e ∈ tr, Alone e) {y : UInt32} (waits : earliestRtoPosition a tr = some y) :
+    (sndState a (proj tr)).iss = some y ∨
+      (deferredRtoOrigin a tr).any (fun origin => origin.seq == y && origin.syn) = true := by
+  rcases Option.or_eq_some_iff.mp waits with out | ⟨-, off⟩
+  · unfold earliestOutstanding at out
+    dsimp only at out
+    split at out
+    · rename_i sent
+      obtain ⟨i, iss⟩ := Option.isSome_iff_exists.mp (Bool.and_eq_true_iff.mp sent).1
+      rw [una_iss a _ (unheard_of_alone alone).synAcked i iss] at out
+      exact .inl (iss.trans out)
+    · cases out
+  · obtain ⟨d, origin, rfl⟩ := Option.map_eq_some_iff.mp off
+    suffices d.syn = true from .inr (by simp [origin, this])
+    unfold deferredRtoOrigin at origin
+    refine List.foldlRecOn (motive := fun acc => ∀ d, acc = some d → d.syn = true) _ _ (by simp) ?_ d origin
+    rintro acc known ⟨pre, e⟩ member d found
+    obtain ⟨later, rfl⟩ := prefixes_split (q := pre) (e := e) member
+    have := alone e (by simp)
+    cases acc <;> grind [Alone]
 
-/-- The clock of a stall starts at an entry of the record. -/
-theorem stalled_from_entry {y : UInt32} {f : Nat} (stalled : stalledSince a tr y = some f) : ∃ e ∈ tr, e.time = f := by
-  unfold stalledSince at stalled
-  refine List.foldlRecOn (motive := fun acc => ∀ f, acc = some f → ∃ e ∈ tr, e.time = f) _ _ (by simp) ?_ f stalled
-  rintro acc known ⟨pre, e⟩ member f found
-  have inside := mem_of_prefixes member
-  cases acc <;> grind [Entry.time]
-
-theorem deferred_from_entry {d : DeferredSend} (origin : deferredRtoOrigin a tr = some d) : ∃ e ∈ tr, e.time = d.time := by
-  unfold deferredRtoOrigin at origin
-  refine List.foldlRecOn (motive := fun acc => ∀ d, acc = some d → ∃ e ∈ tr, e.time = d.time) _ _ (by simp) ?_ d origin
-  rintro acc known ⟨pre, e⟩ member d found
-  have inside := mem_of_prefixes member
-  cases acc <;> grind [Entry.time]
-
-theorem rtoStall_from_entry (unheard : Unheard (proj tr)) {y : UInt32} {f : Nat} (stalled : rtoStallSince a tr y = some f) :
-    ∃ e ∈ tr, e.time = f := by
-  unfold rtoStallSince zeroWindowRegime at stalled
-  simp only [unheard.synAcked, Bool.false_and, Bool.false_eq_true, ↓reduceIte, ordinaryRtoStallSince, Option.or_eq_some_iff,
-    Option.map_eq_some_iff, Option.filter_eq_some_iff] at stalled
-  rcases stalled with ⟨d, ⟨found, -⟩, rfl⟩ | ⟨-, found⟩
-  · exact deferred_from_entry found
-  · exact stalled_from_entry found
-
-/-- R2 is three minutes, for a SYN and for data, while no call sets it. -/
-theorem r2_from_entry (alone : ∀ e ∈ tr, Alone e) {y : UInt32} {t : Nat} {r2 : Threshold}
-    (limit : (thresholds tcpEndpointConfig a tr y).2 = some r2) (hit : reached a tr y t r2 = true) :
-    ∃ e ∈ tr, e.time + 180000 ≤ t := by
-  have unset : r2Now tcpEndpointConfig tr = some (.elapsed 180000) := by
-    change (lastCall tr _).getD _ = _
-    unfold Option.getD
-    split
-    · rename_i found
-      obtain ⟨_, c, inside, read⟩ := Uniq.lastCall_some found
-      have := (alone _ inside).2.2.2
-      cases c <;> first | exact (this _ rfl).elim | cases read
-    · rfl
-  obtain ⟨ms, least, rfl⟩ : ∃ ms, 180000 ≤ ms ∧ r2 = .timeoutsAndElapsed 4 ms := by
-    unfold thresholds at limit
-    rw [unset] at limit
-    dsimp only at limit
-    split at limit <;> exact ⟨_, by decide, (Option.some.inj limit).symm⟩
-  simp only [reached, Bool.and_eq_true, Option.any_eq_true, decide_eq_true_eq] at hit
-  obtain ⟨-, f, stalled, late⟩ := hit
-  obtain ⟨e, inside, rfl⟩ := rtoStall_from_entry (unheard_of_alone alone) stalled
-  exact ⟨e, inside, (Nat.add_le_add_left least _).trans late⟩
-
-/-- **A connection that hears nothing ends by a timeout alone**, three minutes after one of its entries, or when the time
-that the program set for it has passed since one. An ICMP error can end it too: `over_unheard` (UnheardOver.lean). -/
+/-- **A connection that hears nothing ends by a timeout alone**, a millisecond over three minutes after one of its
+segments, or when the time that the program set for it has passed since one. An ICMP error can end it too: `over_unheard` (UnheardOver.lean). -/
 theorem closed_alone {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool} {pre post : List (Entry Message)} {t : Nat}
     {c : CloseCause}
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig a (pre ++ .wire (.closed t c) :: post) false
       staleOffer handedOff cookie)
     (alone : ∀ e ∈ pre, Alone e) (soft : ∀ passive, c ≠ .hardIcmp passive) :
-    c = .timeout ∧ ∃ e ∈ pre, e.time + 180000 ≤ t ∨ ∃ ms, userTimeoutNow pre = some ms ∧ e.time + ms ≤ t := by
+    c = .timeout ∧ ∃ e ∈ pre, StartsWait e ∧
+      (e.time + 180001 ≤ t ∨ ∃ ms, userTimeoutNow pre = some ms ∧ e.time + ms ≤ t) := by
   have here : (pre ++ .wire (.closed t c) :: post)[pre.length]? = some (.wire (.closed t c)) := by simp
   have cut : (pre ++ .wire (.closed t c) :: post).take pre.length = pre := List.take_left ..
   have cutAt {j : Nat} (inside : j ≤ pre.length) : (pre ++ .wire (.closed t c) :: post).take j = pre.take j :=
@@ -175,14 +146,16 @@ theorem closed_alone {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : 
   | timeout =>
     refine ⟨rfl, ?_⟩
     rcases timeouts pre.length t _ (.inl rfl) here with
-      ⟨j, te, y, r2, response, expired, _, _, limit, hit, _⟩ | ⟨_, _, ms, y, f, set, _, _, stalled, late⟩ | ⟨_, _, _, two, _⟩
+      ⟨j, te, y, r2, response, expired, _, waits, limit, hit, _⟩ | ⟨_, _, ms, y, f, set, _, _, stalled, late⟩ | ⟨_, _, _, two, _⟩
     · have before := lt_of_inResponse response
-      rw [cutAt before] at limit hit
-      obtain ⟨e, inside, late⟩ := r2_from_entry (fun e member => alone e (List.mem_of_mem_take member)) limit hit
-      exact ⟨e, List.mem_of_mem_take inside, .inl (late.trans (times _ _ before _ _ expired here))⟩
+      rw [cutAt before] at waits limit hit
+      have alone {e} (member : e ∈ pre.take (j + 1)) := alone e (List.mem_of_mem_take member)
+      obtain ⟨e, inside, starts, late⟩ :=
+        r2_of_syn (unheard_of_alone fun _ => alone).synAcked (syn_first (fun _ => alone) waits) limit hit
+      exact ⟨e, List.mem_of_mem_take inside, starts, .inl (late.trans (times _ _ before _ _ expired here))⟩
     · rw [cut] at set stalled
-      obtain ⟨e, inside, rfl⟩ := stalled_from_entry stalled
-      exact ⟨e, inside, .inr ⟨ms, set, late⟩⟩
+      obtain ⟨e, inside, starts, rfl⟩ := stalled_from_entry unheard.synAcked stalled
+      exact ⟨e, inside, starts, .inr ⟨ms, set, late⟩⟩
     · rw [cut, unheard.keepAlives] at two; omega
   | toListenTimeout =>
     change relistens a (proj pre) = true at close
@@ -220,7 +193,8 @@ theorem over_alone {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Se
     (alone : ∀ e ∈ tr, Alone e) (soft : ∀ t passive, .wire (.closed t (.hardIcmp passive)) ∉ tr)
     (over : ended (proj tr) = true) :
     ∃ pre t post, tr = pre ++ .wire (.closed t .timeout) :: post ∧
-      ∃ e ∈ pre, e.time + 180000 ≤ t ∨ ∃ ms, userTimeoutNow pre = some ms ∧ e.time + ms ≤ t := by
+      ∃ e ∈ pre, StartsWait e ∧
+        (e.time + 180001 ≤ t ∨ ∃ ms, userTimeoutNow pre = some ms ∧ e.time + ms ≤ t) := by
   obtain ⟨t, c, closed⟩ := (unheard_of_alone alone).closed over
   obtain ⟨e, inside, read⟩ := List.mem_filterMap.mp closed
   obtain rfl : e = .wire (.closed t c) := by

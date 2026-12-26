@@ -63,9 +63,11 @@ public import FictionetStack.Groups.ephemeral_port
 public import FictionetStack.Groups.iface_context_Context_draw_port
 public import FictionetStack.Groups.iface_context_Context_impl_device_ip_mtu
 public import FictionetStack.Groups.iface_egress_lent
-public import FictionetStack.Groups.tx_IpOnlyPlan
+public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.tx_Stack_prepare_ip
+public import FictionetStack.Groups.tx_IpOnlyPlan
+public import FictionetStack.Groups.Stack_sync_link_due
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
 public import FictionetStack.Groups.tx_LinkPlan
 public import FictionetStack.Groups.tx_Stack_prepare_lower_ip
 public import FictionetStack.Groups.tx_Stack_needs_ip_drain
@@ -161,7 +163,10 @@ public import FictionetStack.Groups.iface_InterfaceOf_copy_to_udp
 public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets_slow
 public import FictionetStack.Groups.iface_InterfaceOf_pull_phase
 public import FictionetStack.Groups.tx_Stack_tcp_first
+public import FictionetStack.Groups.tx_Stack_lookups_next
+public import FictionetStack.Groups.Stack_link_took
 public import FictionetStack.Groups.iface_egress_InterfaceOf_quiet
+public import FictionetStack.Groups.tx_Stack_lookups_stop
 public import FictionetStack.Groups.iface_egress_InterfaceOf_full
 public import FictionetStack.Groups.iface_egress_InterfaceOf_turn
 public import FictionetStack.Groups.iface_egress_InterfaceOf_egress_until_blocked_loop
@@ -197,7 +202,6 @@ public import FictionetStack.Groups.iface_InterfaceOf_advance_time
 public import FictionetStack.Groups.iface_InterfaceOf_advance_clocks
 public import FictionetStack.Groups.iface_egress_InterfaceOf_poll_egress
 public import FictionetStack.Groups.Stack_ip_refused
-public import FictionetStack.Groups.Stack_link_took
 public import FictionetStack.Groups.answer_ip_refusal
 public import FictionetStack.Groups.error_taken
 public import FictionetStack.Groups.deliver_ip_held
@@ -227,6 +231,7 @@ public import FictionetStack.Groups.iface_Addressing_Insts_CoreCmpPartialEqAddre
 public import FictionetStack.Groups.iface_Addressing_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetStack.Groups.iface_Addressing_NONE
 public import FictionetStack.Groups.time_Instant_Insts_CoreCloneClone_clone
+public import FictionetStack.Groups.Lookups_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.IpArena_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.Stack_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.iface_InterfaceOf_Insts_CoreCloneClone_clone
@@ -273,6 +278,9 @@ public import FictionetStack.Groups.message_arena
 public import FictionetStack.Groups.STANDARD_REASSEMBLY
 public import FictionetStack.Groups.STANDARD_MESSAGES
 public import FictionetStack.Groups.Stack_Insts_CoreCloneClone
+public import FictionetStack.Groups.Lookups_Insts_CoreCloneClone
+public import FictionetStack.Groups.Lookups_Insts_CoreMarkerStructuralPartialEq
+public import FictionetStack.Groups.Lookups_Insts_CoreCmpPartialEqLookups_eq
 public import FictionetStack.Groups.Stack_medium
 public import FictionetStack.Groups.Stack_holds_source
 public import FictionetStack.Groups.Stack_link_mtu

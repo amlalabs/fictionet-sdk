@@ -43,6 +43,7 @@ theorem late_again_put_off (stood : Stood codeOffsets s n state m g r) (rest : A
       · exact .inr (.inl echo)
       · exact .inr (.inr ⟨ack, taken, idle, by simpa [proj, Entry.event?, List.filterMap_append] using zero⟩)
     | timerExpired => trivial
+    | sent => exact starts.2
     | _ => exact starts
   rw [wholeRto_eq] at due
   have soon := by_.trans

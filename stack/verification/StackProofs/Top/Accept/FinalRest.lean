@@ -32,7 +32,7 @@ theorem nothing_left_at_rest {state : p.State} {m : PublicModel p} {g : Program}
   stream := stream_at_rest stood rest
   connections := connections_at_rest stood rest
   resets := resets_at_rest stood rest
-  datagrams := FinalOpen.datagrams stood rest
+  datagrams := by simpa only [false_or] using FinalOpen.datagrams stood rest
   messages := by simpa only [or_false, or_assoc] using messages_at_rest stood rest
   answers := by simpa only [or_false] using answers_at_rest stood rest
 

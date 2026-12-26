@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Turn
+public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
@@ -13,6 +14,7 @@ public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.Link_takes_known
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.memory_Arrays
@@ -21,6 +23,7 @@ public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerUdp.Groups.memory_Addresses
+public import FictionetStack.Groups.Lookups
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -72,70 +75,29 @@ structure Stack (R : Std.Usize) (MB : Std.Usize) where
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)
   turn : fictionet_core.layer.Turn
+  lookups : Lookups
 
-/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::sync_link_due]:
-    Source: 'stack/src/lib.rs' -/
-def Stack.sync_link_due
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
-  Result (Stack R MB)
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::puts_off]:
+    Source: 'stack/src/tx.rs' -/
+def tx.Stack.puts_off
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
+  (request : fictionet_interface_packets.Frame Std.U32) :
+  Result (Bool × (Stack R MB))
   := do
-  if self.link.due < self.link.arp_due
-  then ok { self with link_due := self.link.due }
-  else ok { self with link_due := self.link.arp_due }
-
-/-- Trait implementation: [fictionet_stack::{impl fictionet_layer_ip::memory::Memory<[fictionet_layer_ip::Cidr4; 4usize], [fictionet_layer_ip::Cidr6; 4usize], [fictionet_layer_ip::routes::Route4; 8usize], [fictionet_layer_ip::routes::Route6; 8usize], [fictionet_layer_ip::reasm::Slot; 4usize], [u8; R], [fictionet_layer_ip::icmp::Message; 4usize], [u8; MB], [fictionet_layer_ip::PathMtu4; 61usize], [fictionet_layer_ip::Pmtu6; 61usize]> for fictionet_stack::IpArena<R, MB>}]
-    Source: 'stack/src/lib.rs' -/
-@[expose, reducible]
-def
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-  (R : Std.Usize) (MB : Std.Usize) : fictionet_layer_ip.memory.Memory (IpArena
-  R MB) (Array fictionet_layer_ip.Cidr4 4#usize) (Array
-  fictionet_layer_ip.Cidr6 4#usize) (Array fictionet_layer_ip.routes.Route4
-  8#usize) (Array fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
-  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize) := {
-  coreconvertAsRefSelf_Addresses4SliceCidr4Inst :=
-    Array.Insts.CoreConvertAsRefSlice fictionet_layer_ip.Cidr4 4#usize
-  coreconvertAsMutSelf_Addresses4SliceCidr4Inst :=
-    Array.Insts.CoreConvertAsMutSlice fictionet_layer_ip.Cidr4 4#usize
-  coreconvertAsRefSelf_Addresses6SliceCidr6Inst :=
-    Array.Insts.CoreConvertAsRefSlice fictionet_layer_ip.Cidr6 4#usize
-  coreconvertAsMutSelf_Addresses6SliceCidr6Inst :=
-    Array.Insts.CoreConvertAsMutSlice fictionet_layer_ip.Cidr6 4#usize
-  coreconvertAsRefSelf_Routes4SliceRoute4Inst :=
-    Array.Insts.CoreConvertAsRefSlice fictionet_layer_ip.routes.Route4 8#usize
-  coreconvertAsMutSelf_Routes4SliceRoute4Inst :=
-    Array.Insts.CoreConvertAsMutSlice fictionet_layer_ip.routes.Route4 8#usize
-  coreconvertAsRefSelf_Routes6SliceRoute6Inst :=
-    Array.Insts.CoreConvertAsRefSlice fictionet_layer_ip.routes.Route6 8#usize
-  coreconvertAsMutSelf_Routes6SliceRoute6Inst :=
-    Array.Insts.CoreConvertAsMutSlice fictionet_layer_ip.routes.Route6 8#usize
-  coreconvertAsRefSelf_SlotsSliceSlotInst := Array.Insts.CoreConvertAsRefSlice
-    fictionet_layer_ip.reasm.Slot 4#usize
-  coreconvertAsMutSelf_SlotsSliceSlotInst := Array.Insts.CoreConvertAsMutSlice
-    fictionet_layer_ip.reasm.Slot 4#usize
-  coreconvertAsRefSelf_ReassemblySliceU8Inst :=
-    Array.Insts.CoreConvertAsRefSlice Std.U8 R
-  coreconvertAsMutSelf_ReassemblySliceU8Inst :=
-    Array.Insts.CoreConvertAsMutSlice Std.U8 R
-  coreconvertAsRefSelf_MessagesSliceMessageInst :=
-    Array.Insts.CoreConvertAsRefSlice fictionet_layer_ip.icmp.Message 4#usize
-  coreconvertAsMutSelf_MessagesSliceMessageInst :=
-    Array.Insts.CoreConvertAsMutSlice fictionet_layer_ip.icmp.Message 4#usize
-  coreconvertAsRefSelf_MessageBytesSliceU8Inst :=
-    Array.Insts.CoreConvertAsRefSlice Std.U8 MB
-  coreconvertAsMutSelf_MessageBytesSliceU8Inst :=
-    Array.Insts.CoreConvertAsMutSlice Std.U8 MB
-  coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst :=
-    Array.Insts.CoreConvertAsRefSlice fictionet_layer_ip.PathMtu4 61#usize
-  coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst :=
-    Array.Insts.CoreConvertAsMutSlice fictionet_layer_ip.PathMtu4 61#usize
-  coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst :=
-    Array.Insts.CoreConvertAsRefSlice fictionet_layer_ip.Pmtu6 61#usize
-  coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst :=
-    Array.Insts.CoreConvertAsMutSlice fictionet_layer_ip.Pmtu6 61#usize
-}
+  let (l, b) ←
+    match self.lookups with
+    | Lookups.Last => ok (Lookups.Last, false)
+    | Lookups.PutOff => ok (Lookups.PutOff, false)
+    | Lookups.Now => ok (Lookups.Now, true)
+  if b
+  then ok (false, { self with lookups := l })
+  else
+    let b1 ←
+      fictionet_layer_link.Link.takes_known
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        self.link request.next_hop
+    if b1
+    then ok (true, { self with lookups := Lookups.PutOff })
+    else ok (false, { self with lookups := l })
 
 end fictionet_stack

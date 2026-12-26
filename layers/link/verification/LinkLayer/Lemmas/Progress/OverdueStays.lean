@@ -326,6 +326,12 @@ theorem silent_step_next {c : _root_.Link.Calls.Config} {T : Nat} {q q' : _root_
     obtain ⟨m, step⟩ := LinkStep.nsUnsendable_iff.mp step
     obtain rfl := step.next
     stays_same
+  | nsEnds t a =>
+    refine ⟨stamped (by intro h; cases h), ?_⟩
+    obtain ⟨m, en, step⟩ := LinkStep.nsEnds_iff.mp step
+    obtain rfl := step.next
+    exact (stays_setEntry (t := t) (a := a) (e := none) (confirmed := false)
+      (fun h => by cases h)).trans (by stays_same)
   | dadEnd t a =>
     refine ⟨stamped (by intro h; cases h), ?_⟩
     obtain ⟨d, n', m, step⟩ := LinkStep.dadEnd_iff.mp step

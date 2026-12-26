@@ -89,7 +89,7 @@ theorem row_of_waiting
     (waits : Waiting cs l nm token.val) :
     ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ HasFourTuple row.state ∧
       row.incarnation.wait_v6 = token := by
-  obtain ⟨-, _, base, -, _, -, -, -, held⟩ := given.1
+  obtain ⟨-, _, base, -, _, -, -, -, held, -⟩ := given.1
   obtain ⟨last, open_⟩ := waits.last
   exact held.row base.toRel reads.tags last open_
 
@@ -100,7 +100,7 @@ theorem told_of_lastWait (given : GivesRel mem laws c.config c.key c.cookieKey c
     (wait : LastWait (project l) nm token.val) (open_ : (recordAt cs (toHostLog (project l)) nm).tcbs ≠ [])
     (is : lastLog (cs nm) = some last) (on : reportsOn tcpEndpointConfig (entries last.log) = true) :
     nm ∈ told := by
-  obtain ⟨-, _, base, -, _, -, -, -, held⟩ := given.1
+  obtain ⟨-, _, base, -, _, -, -, -, held, -⟩ := given.1
   have rel := base.toRel
   obtain ⟨own, ownReads, rows, -, -⟩ := rel.witness
   have named := held.named nm _ wait.logged

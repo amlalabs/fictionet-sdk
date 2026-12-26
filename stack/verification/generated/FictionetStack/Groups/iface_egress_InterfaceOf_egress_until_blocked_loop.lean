@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Ip_expire_loop
 public import FictionetStack.Groups.time_Instant
-public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
 public import FictionetStack.Groups.iface_Went
 public import FictionetStack.Groups.iface_egress_InterfaceOf_lower_step
 public import FictionetStack.Groups.sockets_udp_UdpSockets
@@ -119,10 +119,10 @@ def iface.egress.InterfaceOf.egress_until_blocked_loop
             TCP_IDLE deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst
             self2 timestamp device3 socket_set2 changed2
         else
-          let (p, socket_set3) ←
+          let (p, self3, socket_set3) ←
             iface.egress.InterfaceOf.full socketsTcpMemoryInst
               socketsUdpMemoryInst self2 socket_set2 changed2
-          ok (p, self2, device3, socket_set3)
+          ok (p, self3, device3, socket_set3)
       | iface.Went.Retry =>
         ok ((true, true), { self1 with stack := s }, device2, socket_set1)
       | iface.Went.Nothing =>
@@ -139,20 +139,20 @@ def iface.egress.InterfaceOf.egress_until_blocked_loop
                 socket_set1.udp i
             ok { socket_set1 with udp := us1 }
           else ok socket_set1
-        let (p, socket_set3) ←
+        let (p, self2, socket_set3) ←
           iface.egress.InterfaceOf.full socketsTcpMemoryInst
             socketsUdpMemoryInst { self1 with stack := s } socket_set2 true
-        ok (p, { self1 with stack := s }, device2, socket_set3)
+        ok (p, self2, device2, socket_set3)
     | iface.Went.Nothing =>
-      let p ←
-        iface.egress.InterfaceOf.quiet socketsUdpMemoryInst self1
-          socket_set1.udp.udp udp_may changed1
-      ok (p, self1, device1, socket_set1)
+      let (p, self2, socket_set2) ←
+        iface.egress.InterfaceOf.quiet socketsTcpMemoryInst
+          socketsUdpMemoryInst self1 socket_set1 udp_may changed1
+      ok (p, self2, device1, socket_set2)
     | iface.Went.Full =>
-      let (p, socket_set2) ←
+      let (p, self2, socket_set2) ←
         iface.egress.InterfaceOf.full socketsTcpMemoryInst socketsUdpMemoryInst
           self1 socket_set1 changed1
-      ok (p, self1, device1, socket_set2)
+      ok (p, self2, device1, socket_set2)
   else
     if udp_may
     then
@@ -192,10 +192,10 @@ def iface.egress.InterfaceOf.egress_until_blocked_loop
               TCP_IDLE deviceDeviceInst socketsTcpMemoryInst
               socketsUdpMemoryInst self2 timestamp device3 socket_set2 changed2
           else
-            let (p, socket_set3) ←
+            let (p, self3, socket_set3) ←
               iface.egress.InterfaceOf.full socketsTcpMemoryInst
                 socketsUdpMemoryInst self2 socket_set2 changed2
-            ok (p, self2, device3, socket_set3)
+            ok (p, self3, device3, socket_set3)
         | iface.Went.Retry =>
           ok ((true, true), { self1 with stack := s }, device2, socket_set1)
         | iface.Went.Nothing =>
@@ -212,26 +212,27 @@ def iface.egress.InterfaceOf.egress_until_blocked_loop
                   socket_set1.udp i
               ok { socket_set1 with udp := us1 }
             else ok socket_set1
-          let (p, socket_set3) ←
+          let (p, self2, socket_set3) ←
             iface.egress.InterfaceOf.full socketsTcpMemoryInst
               socketsUdpMemoryInst { self1 with stack := s } socket_set2 true
-          ok (p, { self1 with stack := s }, device2, socket_set3)
+          ok (p, self2, device2, socket_set3)
       | iface.Went.Nothing =>
-        let p ←
-          iface.egress.InterfaceOf.quiet socketsUdpMemoryInst self1
-            socket_set1.udp.udp udp_may changed1
-        ok (p, self1, device1, socket_set1)
+        let (p, self2, socket_set2) ←
+          iface.egress.InterfaceOf.quiet socketsTcpMemoryInst
+            socketsUdpMemoryInst self1 socket_set1 udp_may changed1
+        ok (p, self2, device1, socket_set2)
       | iface.Went.Full =>
-        let (p, socket_set2) ←
+        let (p, self2, socket_set2) ←
           iface.egress.InterfaceOf.full socketsTcpMemoryInst
             socketsUdpMemoryInst self1 socket_set1 changed1
-        ok (p, self1, device1, socket_set2)
+        ok (p, self2, device1, socket_set2)
     else
-      let p ←
-        iface.egress.InterfaceOf.quiet socketsUdpMemoryInst self us.udp false
-          changed
-      ok (p, self, device,
-        { socket_set with tcp := { socket_set.tcp with now }, udp := us })
+      let (p, self1, socket_set1) ←
+        iface.egress.InterfaceOf.quiet socketsTcpMemoryInst
+          socketsUdpMemoryInst self
+          { socket_set with tcp := { socket_set.tcp with now }, udp := us }
+          false changed
+      ok (p, self1, device, socket_set1)
 partial_fixpoint
 
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::egress_until_blocked]:
@@ -273,11 +274,10 @@ def iface.egress.InterfaceOf.egress_until_blocked
       fictionet_layer_ip.Ip.expire
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) self1.stack.ip self1.stack.last_now
-    let (p, socket_set1) ←
+    let (p, self2, socket_set1) ←
       iface.egress.InterfaceOf.full socketsTcpMemoryInst socketsUdpMemoryInst
         { self1 with stack := { self1.stack with ip := i } } socket_set
         already_changed1
-    ok (p, { self1 with stack := { self1.stack with ip := i } }, device1,
-      socket_set1)
+    ok (p, self2, device1, socket_set1)
 
 end fictionet_stack

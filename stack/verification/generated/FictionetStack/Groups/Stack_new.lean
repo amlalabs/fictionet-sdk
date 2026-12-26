@@ -13,6 +13,7 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Sources
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerUdp.Groups.memory_AddressesArrayU324ArrayU1284_NONE
+public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack_configure_loop0
 public import FictionetStack.Groups.ip_layer
@@ -78,7 +79,8 @@ def Stack.new
               sizes := (0#usize, 0#usize),
               link := link1,
               ip,
-              turn := fictionet_core.layer.Turn.First
+              turn := fictionet_core.layer.Turn.First,
+              lookups := Lookups.Last
             } a1 0#usize a2 0#usize fictionet_layer_ip.given.Routing.NONE
         ok (some stack)
 

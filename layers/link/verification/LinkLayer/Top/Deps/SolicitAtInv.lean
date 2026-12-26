@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.DadTimer
 import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Effect.Discovery.ExpireAnycastOwed
 import LinkLayer.Effect.Prepare
@@ -193,23 +194,10 @@ theorem expire_anycast_owed_now_rs {s s' : ArrayLink} {now : U64}
 private theorem dad_timer_now_rs {s s' : ArrayLink} {now : U64} {at' : Usize}
     (h : discovery.Link.dad_timer Mem s now at' = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  unfold discovery.Link.dad_timer at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, s1, how, h⟩ := bind_pair_ok_elim h
-    rw [ok.injEq] at h; rw [← h]
-    have ha := owe_up_now_rs how
-    exact ⟨ha.1, by simpa [rsFields] using ha.2⟩
-  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
+  obtain ⟨_, -, ran⟩ := LinkEffect.dad_timer_run h
+  cases ran with
+  | waits => exact ⟨rfl, rfl⟩
+  | ends _ owe => exact owe_up_now_rs owe
 
 private theorem neighbour_timer_now_rs {s s' : ArrayLink} {now : U64} {n : nd.Neighbour6}
     (h : discovery.Link.neighbour_timer Mem s now n = ok s') :

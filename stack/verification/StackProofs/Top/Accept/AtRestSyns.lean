@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.DialNow
-import StackProofs.Top.Accept.DialUnsent
+import StackProofs.Top.Accept.LimitPassed
+import StackProofs.Top.Accept.LostSyn
 import TcpLayer.Top.Calls.NothingLeftSyn
 import TcpLayer.Top.Join.SynOnRecord
 
@@ -29,23 +30,16 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
 private theorem no_syn_of_over (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))
     (dialled : d ∈ g.dials) (over : Over codeOffsets s r d.nm) :
     NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
-  refine .over over (or_iff_not_imp_left.mpr fun none_ => .inr ?_)
-  obtain ⟨cs, c, log, named, reads, now, took, over⟩ := over
-  obtain ⟨member, rfl⟩ := TcpTop.open_now reads named now
-  obtain ⟨k, place⟩ := List.mem_iff_getElem?.mp member
-  have unheard : ∀ x ∈ recordOf r (tcpNameId d.nm), ¬ TcpTop.Heard x.ev := by
-    have := stood.with_.heard d dialled
-    have none_ := not_not.mp none_
-    simpa using List.countP_eq_zero.mp (show (recordOf r (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) = 0 by omega)
-  obtain ⟨pre, t, post, closed, late⟩ :=
-    TcpTop.over_unheard (tcpHost_code s ▸ reads) named unheard (stood.with_.notLeft d dialled) place over
-  exact FinalOpen.limit_passed stood rest dialled ⟨cs, c, _, named, reads, now, took, closed⟩ late
+  refine .over over (or_iff_not_imp_left.mpr fun none_ => .inr (limit_passed stood rest dialled over ?_))
+  have := stood.with_.heard d dialled
+  have none_ := not_not.mp none_
+  simpa using List.countP_eq_zero.mp (show (recordOf r (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) = 0 by omega)
 
 /-- **The SYN of every dial went out after it, or there is a reason.** -/
 theorem syn_gone_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) :
     ∀ d ∈ g.dials, SynGone codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
   intro d dialled
-  obtain ⟨cs, c, log, named, reads, now, took, stands⟩ := stood.dial_now dialled
+  obtain ⟨cs, c, log, named, reads, now, took, stands⟩ := stood.with_.dial_now dialled
   by_cases over : ended (proj (entries log)) = true
   · exact .inr (no_syn_of_over stood rest dialled ⟨cs, c, _, named, reads, now, took, over⟩)
   obtain ⟨ends, begun⟩ := stands.resolve_left over
@@ -55,13 +49,8 @@ theorem syn_gone_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtR
     obtain ⟨named', reads', now'⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
     exact .inr (.unsent (put_off_unsent stood rest ends ⟨cs, c, _, named, reads, now, took, rfl⟩
       (TcpTop.nothing_left_syn stood.with_.reached.tcp.1 run later reads' named' now' live begun unsent)))
-  refine or_iff_not_imp_left.mpr fun none_ => FinalOpen.lost_unsent stood rest dialled
-    ⟨cs, c, _, named, reads, now, took, live, unsent, fun syn ours => ?_⟩
-  have none_ (at_ window) (went : SynOf s.medium g d at_ syn.header.seq.toNat window) : False :=
-    none_ ⟨at_, _, window, went, cs, c, _, named, reads, now, took, syn, ours, rfl⟩
-  obtain ⟨among, isSyn⟩ := List.mem_filter.mp ours
-  obtain ⟨tx, sent, rfl⟩ := List.mem_map.mp among
-  refine ⟨none_, tx, rfl, ?_⟩
+  refine or_iff_not_imp_left.mpr fun none_ => lost_unsent stood rest dialled
+    ⟨cs, c, _, named, reads, now, took, live, ends, unsent, fun tx sent isSyn => ?_⟩
   obtain ⟨x, entry, more, is⟩ := stood.dial_sent dialled named reads now sent
   cases stood.with_.sent d dialled x entry tx more is with
   | withheld why => exact why
@@ -70,7 +59,8 @@ theorem syn_gone_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtR
     have entry := Uniq.mem_subLog entry
     obtain ⟨_, net, pair, encodes, source, destination⟩ := TcpLayerTopJoin.sent_between reads entry is
     obtain rfl := Option.some.inj (pair.symm.trans (stood.sent_pair dialled entry is))
-    exact (none_ at_ _ ⟨frame, went, carries.shows_syn unit encodes source destination isSyn, rfl⟩).elim
+    exact (none_ ⟨at_, _, _, ⟨frame, went, carries.shows_syn unit encodes source destination isSyn, rfl⟩,
+      cs, c, _, named, reads, now, took, _, List.mem_filter.mpr ⟨List.mem_map_of_mem sent, isSyn⟩, rfl⟩).elim
 
 /-- **The SYN of every dial on bare IP went again in time, or there is a reason.** -/
 theorem syn_again_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) :

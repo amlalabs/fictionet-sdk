@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
+import TcpLayer.Lemmas.Timers.Quiet.BuildSome
 import TcpLayer.Lemmas.Timers.Reset.UnsentResetRel
 import TcpLayer.Lemmas.Timers.Row.Emit.ChosenRow
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
@@ -67,6 +68,13 @@ theorem chosen_segment (rows : RowsInv mem laws config key cookieKey deviceMtu s
   · have limit : row.settings.hop_limit = some v := hop.symm.trans set_
     simp only [rowSendMore, limit]
   · rw [payload, ← full]; simp [tcpOcts]
+
+/-- A chosen SYN is short. -/
+theorem chosen_syn_short (chosen : ChosenRow mem s at_ hd row) (syn : s.built.plan.flags.val.testBit 1 = true) :
+    hd.len.val ≤ 40 := by
+  have none_ := (chosen.plan.flags.syn_at_iss syn).2.1
+  rw [chosen.ready.len_eq, none_]
+  simpa using TcpLayerTopTimersQuiet.syn_header_le chosen.ready.built_ok syn
 
 /-- Only a plan that occupies sequence space makes a segment that does. -/
 theorem planOccupies_of_segLen {plan : output.Plan} {seg : TcpProtoSpec.Segment}

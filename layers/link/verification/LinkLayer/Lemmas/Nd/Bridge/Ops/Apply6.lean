@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.DadTimer
 import LinkLayer.Effect.Discovery.RemoveRouter
 import LinkLayer.Effect.Discovery.RoutersChanged
 import LinkLayer.Inv.State.Invariant
@@ -334,23 +335,12 @@ theorem timers_loop0_preserves_cache_now :
     obtain ⟨x1, hx1, hl⟩ := result_bind_eq_ok hl
     have hx1_p : x1.nd.cache = x.nd.cache ∧ x1.nd.retrans_ms = x.nd.retrans_ms ∧ x1.now = x.now ∧ x1.nd.own_len = x.nd.own_len := by
       split_ifs at hx1
-      · unfold discovery.Link.dad_timer at hx1
-        obtain ⟨_, -, hx1⟩ := result_bind_eq_ok hx1
-        obtain ⟨_, -, hx1⟩ := result_bind_eq_ok hx1
-        obtain ⟨_, -, hx1⟩ := result_bind_eq_ok hx1
-        obtain ⟨_, -, hx1⟩ := result_bind_eq_ok hx1
-        obtain ⟨_, -, hx1⟩ := result_bind_eq_ok hx1
-        split_ifs at hx1
-        · obtain ⟨⟨_, _⟩, -, hx1⟩ := result_bind_eq_ok hx1
-          obtain ⟨⟨_, _⟩, -, hx1⟩ := result_bind_eq_ok hx1
-          obtain ⟨⟨_, _⟩, -, hx1⟩ := result_bind_eq_ok hx1
-          obtain ⟨⟨_, _⟩, -, hx1⟩ := result_bind_eq_ok hx1
-          obtain ⟨_, -, hx1⟩ := result_bind_eq_ok hx1
-          obtain ⟨⟨_, x2⟩, howe, hx1⟩ := result_bind_eq_ok hx1
-          simp only [uncurry_apply_pair, ok.injEq] at hx1; subst hx1
-          have ho := owe_up_preserves_nd_now howe
-          exact ⟨by rw [ho.1], by rw [ho.1], ho.2.1, by rw [ho.1]⟩
-        · rw [ok.injEq] at hx1; subst hx1; exact ⟨rfl, rfl, rfl, rfl⟩
+      · obtain ⟨_, -, ran⟩ := LinkEffect.dad_timer_run hx1
+        cases ran with
+        | waits => exact ⟨rfl, rfl, rfl, rfl⟩
+        | ends _ owe =>
+          obtain ⟨nd, now, -⟩ := owe_up_preserves_nd_now owe
+          exact ⟨congrArg (·.cache) nd, congrArg (·.retrans_ms) nd, now, congrArg (·.own_len) nd⟩
       · rw [ok.injEq] at hx1; subst hx1; exact ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨at1, hat1, hl⟩ := result_bind_eq_ok hl
     have hat1v : at1.val = at'.val + 1 := by

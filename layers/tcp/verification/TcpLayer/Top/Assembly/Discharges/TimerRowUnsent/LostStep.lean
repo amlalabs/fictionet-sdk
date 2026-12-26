@@ -113,7 +113,8 @@ theorem lost_unsent_step
           (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
-        TcpLayerTopTimersRowUnsentCond.RefusedIn (slotRecordId at_ row) es' := by
+        TcpLayerTopTimersRowUnsentCond.RefusedIn (slotRecordId at_ row) es' ∧
+        TcpLayerTopTimersRowUnsentCond.LossesDue es' := by
   intro r
   have rel := H.toRel
   have rel' := H'.toRel
@@ -261,7 +262,7 @@ theorem lost_unsent_step
     refine P.clock.frame [.log] ?_ ?_
     · clock_same
       case resets =>
-        exact fun dated => ArrivalsDated.append
+        exact fun dated => OwedResets.append
           (fun time n pair x m tx more member => dated time n pair x m tx more (by simp [member])) (.of_none rfl)
     · clock_rest
       case non_decreasing => exact hndB
@@ -426,6 +427,9 @@ theorem lost_unsent_step
           rcases he with rfl | rfl <;> intro hc <;> cases hc⟩,
         recordId_eq stepB⟩
     · exact Or.inr ⟨hne_j, other_id_ne j r0 hne_j, hprev⟩
-  exact ⟨esB, hPlus, hAt, hOnTime, .lost⟩
+  exact ⟨esB, hPlus, hAt, hOnTime, .lost, fun e here => by
+    obtain rfl | here := List.mem_cons.mp here
+    · exact P.short
+    · cases here⟩
 
 end TcpLayerTopAssemblyDischarges

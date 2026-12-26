@@ -82,7 +82,7 @@ theorem unopened_of_inv {l : List (CallsEv Msg)} {h : List LayerEv} {waits : Nat
 
 theorem OpenResolutionRelOf.unopened {settled : Nat → Nat → Prop} {l : List (CallsEv Msg)} {h : List LayerEv}
     (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s l h) : RowsUnopened mem s := by
-  obtain ⟨inv, names, _, trace, _, _, held⟩ := related
+  obtain ⟨inv, names, _, trace, _, _, held, -⟩ := related
   exact unopened_of_inv inv trace names.rows held.named
 
 /-- At every state the host's relation holds of, a row with no generation is unopened. -/

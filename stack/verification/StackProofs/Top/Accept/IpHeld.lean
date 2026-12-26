@@ -72,7 +72,7 @@ theorem HeldIn.installed {before after : iface.InterfaceOf p.R p.MB} {a : iface.
     exact List.mem_map_of_mem here
 
 /-- IP's rules at a reached state, with the addresses and the settings of the native one. -/
-private theorem reached_rules {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :
+theorem reached_rules {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :
     ∃ st, IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix m.ipLog st ∧
       IpInForce state.ifaceState.stack.ip st := by
   obtain ⟨_, _, _, _, _, st, at_⟩ := reached_ip reached

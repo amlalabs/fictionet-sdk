@@ -85,6 +85,7 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
     · obtain ⟨es, step⟩ := delivered
       have active := step.1 (by intro held; cases held)
       have nextRel := rel.of_rowsKept active rfl ((RowsKept.refl s).of_arrive (laws := laws) result)
+        (by simp [answer])
       refine Or.inl ⟨es, fun _ => nextRel, ?_, ?_, ?_, ?_⟩
       · rw [clock]; exact step.2.1
       · rw [clock]; exact nextRel.onTime step.2.2.1
@@ -94,6 +95,7 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
         cases up
     · obtain ⟨_, owes, control, es, related, atTime, onTime⟩ := untaken
       have nextRel := rel.of_rowsKept related rfl ((RowsKept.refl s).of_arrive (laws := laws) result)
+        (by simp)
       refine Or.inr ⟨rfl, owes, control, es, nextRel, ?_, ?_⟩
       · rw [clock]; exact atTime
       · rw [clock]; exact nextRel.onTime onTime
@@ -103,11 +105,13 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
     have rows := callRows_in_place laws (inv.1.count_ok.imp fun _ found => found.1) result
     have nextRel := rel.of_ordinary kept rfl (·.of_waiterKept (.of_callRows rows))
       (·.of_callRows · inv.1.gen_mono rows)
+      (.of_crossed rfl rel.1.kept kept.1.kept (by simp))
     simp only [clock]
     exact ⟨answer, next, es, result, nextRel, atTime, nextRel.onTime onTime⟩
   · intro s log h now rel
     obtain ⟨p, next, es, run, kept, atTime, onTime, refused⟩ := base.pull now rel.named
     have nextRel := rel.of_rowsKept kept (by cases p <;> rfl) ((RowsKept.refl s).of_pull laws run)
+      (by cases p <;> simp [pulled])
     simp only [clock]
     refine ⟨p, next, es, run, nextRel, atTime, nextRel.onTime onTime, fun x up why back => ?_⟩
     obtain ⟨last, es', run', kept', atTime', onTime'⟩ := refused x up why back
@@ -133,7 +137,7 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
     refine ⟨o, prepared, es, read, preparedRel, atTime, ?_, ?_⟩
     · intro hd selected
       subst o
-      obtain ⟨bound, sized, onTime, emit, unsent, deferred⟩ := send hd rfl
+      obtain ⟨bound, sized, onTime, emit, -, deferred⟩ := send hd rfl
       refine ⟨bound, sized, preparedRel.onTime onTime, ?_, ?_, ?_⟩
       · intro out len
         obtain ⟨next, out', es', run, sameLen, kept', atTime', onTime'⟩ := emit out len
@@ -141,10 +145,10 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
           ((RowsKept.refl prepared).of_emit (laws := laws) rel.1.toRel read len run)
         exact ⟨next, out', es', run, sameLen, nextRel, atTime', nextRel.onTime onTime'⟩
       · intro why
-        obtain ⟨next, es', ⟨run, kept', atTime', onTime'⟩, told⟩ :=
-          refused_told lasting rel.1 read kept (unsent why)
+        obtain ⟨next, es', ⟨run, kept', atTime', onTime'⟩, told, due⟩ :=
+          refused_told (why := why) lasting rel.1 read kept
         have nextRel := preparedRel.of_ordinary kept' rfl (·.of_unsent rel.1.toRel read run)
-          (·.of_refused · (.of_unsent (laws := laws) rel.1.toRel read kept.1.toRel run) told)
+          (·.of_refused · (.of_unsent (laws := laws) rel.1.toRel read kept.1.toRel run) told) due
         exact ⟨next, es', run, nextRel, atTime', nextRel.onTime onTime'⟩
       · obtain ⟨next, es', run, ⟨kept', defers⟩, atTime', onTime'⟩ := deferred
         have nextRel := preparedRel.of_rowsKept kept' rfl

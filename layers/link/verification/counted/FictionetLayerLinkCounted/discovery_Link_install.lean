@@ -121,21 +121,22 @@ def discovery.Link.install
       let i2 ← _root_.Counted.lift (lift (core.num.U64.wrapping_add self4.nd.generation 1#u64))
       if assigned_now
       then
+        let i3 ← if ethernet
+                   then _root_.Counted.C.pure 0#u64
+                   else _root_.Counted.C.pure self4.due
         let s1 := index_mut_back { own with state := os }
         let t := as_mut_back s1
-        let i3 ← discovery.active_at now
-        let self5 ←
-          Link.schedule memoryMemoryInst
+        let (_, self5) ←
+          Link.owe_up memoryMemoryInst
             {
               self4
                 with
                 nd :=
-                  { self4.nd with own := t, own_len := i1, generation := i2 }
-            } i3
-        let (_, self6) ←
-          Link.owe_up memoryMemoryInst self5 (OwedUp.Address
+                  { self4.nd with own := t, own_len := i1, generation := i2 },
+                due := i3
+            } (OwedUp.Address
             (fictionet_interface_packets.AddressReport.Assigned address))
-        _root_.Counted.C.pure self6
+        _root_.Counted.C.pure self5
       else
         let s1 := index_mut_back { own with state := os }
         let t := as_mut_back s1

@@ -2,6 +2,7 @@
 module
 public import FictionetStack.Groups.IpArena
 import all FictionetStack.Groups.IpArena
+public import FictionetLayerLinkCounted.Link_takes_known
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -14,32 +15,48 @@ set_option linter.unreachableTactic false
 
 namespace fictionet_stack.Counted
 
-def Stack.sync_link_due
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
-  C (Stack R MB)
+def tx.Stack.puts_off
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
+  (request : fictionet_interface_packets.Frame Std.U32) :
+  C (Bool × (Stack R MB))
   := counted_do
   _root_.Counted.tick.{0}
-  if self.link.due < self.link.arp_due
-  then _root_.Counted.C.pure { self with link_due := self.link.due }
-  else _root_.Counted.C.pure { self with link_due := self.link.arp_due }
+  let (l, b) ←
+    match self.lookups with
+    | Lookups.Last => _root_.Counted.C.pure (Lookups.Last, false)
+    | Lookups.PutOff => _root_.Counted.C.pure (Lookups.PutOff, false)
+    | Lookups.Now => _root_.Counted.C.pure (Lookups.Now, true)
+  if b
+  then _root_.Counted.C.pure (false, { self with lookups := l })
+  else
+    let b1 ←
+      fictionet_layer_link.Counted.Link.takes_known
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        self.link request.next_hop
+    if b1
+    then _root_.Counted.C.pure (true, { self with lookups := Lookups.PutOff })
+    else _root_.Counted.C.pure (false, { self with lookups := l })
 
-theorem Stack.sync_link_due.up
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
-    Up (fictionet_stack.Stack.sync_link_due self) (Stack.sync_link_due self) := by
-  unfold fictionet_stack.Stack.sync_link_due Stack.sync_link_due
+theorem tx.Stack.puts_off.up
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
+  (request : fictionet_interface_packets.Frame Std.U32)  :
+    Up (fictionet_stack.tx.Stack.puts_off self request) (tx.Stack.puts_off self request) := by
+  have := @fictionet_layer_link.Counted.Link.takes_known.up
+  unfold fictionet_stack.tx.Stack.puts_off tx.Stack.puts_off
   count_walk
 
-theorem Stack.sync_link_due.down
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
-    Down (fictionet_stack.Stack.sync_link_due self) (Stack.sync_link_due self) := by
-  unfold fictionet_stack.Stack.sync_link_due Stack.sync_link_due
+theorem tx.Stack.puts_off.down
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
+  (request : fictionet_interface_packets.Frame Std.U32)  :
+    Down (fictionet_stack.tx.Stack.puts_off self request) (tx.Stack.puts_off self request) := by
+  have := @fictionet_layer_link.Counted.Link.takes_known.down
+  unfold fictionet_stack.tx.Stack.puts_off tx.Stack.puts_off
   count_walk
 
-theorem Stack.sync_link_due.erase
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
-    Erases (fictionet_stack.Stack.sync_link_due self) (Stack.sync_link_due self) :=
-  Erases.of (Stack.sync_link_due.up self) (Stack.sync_link_due.down self)
+theorem tx.Stack.puts_off.erase
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
+  (request : fictionet_interface_packets.Frame Std.U32)  :
+    Erases (fictionet_stack.tx.Stack.puts_off self request) (tx.Stack.puts_off self request) :=
+  Erases.of (tx.Stack.puts_off.up self request) (tx.Stack.puts_off.down self request)
 
 end fictionet_stack.Counted
-
-counted_cost fictionet_stack.Counted.Stack.sync_link_due

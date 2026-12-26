@@ -57,6 +57,8 @@ open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
+open TcpLayerTopTimersRowUnsentCond (LossesDue)
+
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -353,7 +355,7 @@ theorem prepare_selected_reset_plus
       (∀ f : Nr, ∃ after' es', m.LayerInst.unsent after now f = ok after' ∧
         Rel after' (l ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
         r.At (r.clock l now) es' ∧
-        OnTime r l es' (r.clock l now) (r.clock l now)) ∧
+        OnTime r l es' (r.clock l now) (r.clock l now) ∧ LossesDue es') ∧
       (∃ after', m.LayerInst.deferred after now = ok after' ∧
         Rel after' (l ++ deferredSteps mem after now) h ∧
         r.At (r.clock l now) (deferredSteps mem after now) ∧
@@ -488,7 +490,8 @@ theorem prepare_owed_reset_step_plus
       emit_reset_plus now req out hs'_plus rfl hs'_pos hsend_s' (hlen_val ▸ hout)
     exact ⟨s'', out', es', he, hlen_val.symm ▸ hl, hP'', ha, ho'⟩
   · intro f
-    exact unsent_reset_plus now req f hs'_plus rfl hs'_pos hsend_s'
+    exact (unsent_reset_plus now req f hs'_plus rfl hs'_pos hsend_s').imp fun _ => .imp fun _ ⟨run, kept, atTime, onTime, _⟩ =>
+      ⟨run, kept, atTime, onTime⟩
   · obtain ⟨next, kept⟩ := deferred_reset_plus now hs'_plus rfl hs'_pos (hs2_clk.trans heff_s'.symm) hs'_def
     exact ⟨next, _, kept⟩
 
@@ -514,7 +517,7 @@ theorem resetAfterPrepare_plus
     (∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
       Rel s'' (after ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
       r.At (r.clock after now) es' ∧
-      OnTime r after es' (r.clock after now) (r.clock after now)) ∧
+      OnTime r after es' (r.clock after now) (r.clock after now) ∧ LossesDue es') ∧
     (∃ s'', m.LayerInst.deferred s' now = ok s'' ∧
       Rel s'' (after ++ deferredSteps mem s' now) h ∧
       r.At (r.clock after now) (deferredSteps mem s' now) ∧
@@ -564,7 +567,8 @@ theorem timerResetColdFallback_plus
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) :=
   let ⟨bound, emit, unsent, next, deferred⟩ := resetAfterPrepare_plus now hd H run hreset kept
-  ⟨bound, emit, unsent, next, _, deferred⟩
+  ⟨bound, emit, fun f => (unsent f).imp fun _ => .imp fun _ ⟨run, kept, atTime, onTime, _⟩ =>
+    ⟨run, kept, atTime, onTime⟩, next, _, deferred⟩
 
 end ResetLifecycle
 

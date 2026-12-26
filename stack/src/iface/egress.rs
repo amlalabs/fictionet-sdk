@@ -2,7 +2,6 @@
 //! transports', each straight into the storage the device lends.
 
 use fictionet_core::layer::Layer;
-use fictionet_layer_udp::Udp;
 
 use super::{InterfaceOf, PollResult, Went, poll_result_of};
 use crate::device::Device;
@@ -486,7 +485,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             let udp_may =
                 !UDP_EMPTY && socket_set.udp.udp.send_error.is_none() && socket_set.udp.waiting();
             if !tcp_due && !udp_may {
-                return self.quiet(&socket_set.udp.udp, false, changed);
+                return self.quiet(socket_set, false, changed);
             }
             let went = self.turn::<D, TM, UM, IS_IP>(
                 timestamp,
@@ -513,7 +512,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                         return self.full(socket_set, changed);
                     }
                 }
-                Went::Nothing => return self.quiet(&socket_set.udp.udp, udp_may, changed),
+                Went::Nothing => return self.quiet(socket_set, udp_may, changed),
                 Went::Full => return self.full(socket_set, changed),
             }
         }
@@ -525,10 +524,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     #[cold]
     #[inline(never)]
     fn full<TM: TcpMemory, UM: UdpMemory>(
-        &self,
+        &mut self,
         socket_set: &mut SocketSet<TM, UM>,
         changed: bool,
     ) -> (bool, bool) {
+        self.stack.lookups_stop();
         let now = self.stack.last_now();
         if socket_set.tcp.egress_due(now) {
             socket_set.tcp.host.held_text_waits(now);
@@ -542,20 +542,31 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// more to send: egress resumes when IP has a message to send now, when
     /// Link holds a notice for IP, and when UDP, asked for a datagram, gave
     /// none and still wants a poll now. Its next datagram may then not go as
-    /// it stands, and waits for `pull`.
+    /// it stands, and waits for `pull`. Lookups put off have their turn now:
+    /// what waits for them is asked for again.
     #[inline]
-    fn quiet<UM: UdpMemory>(&self, udp: &Udp<UM>, udp_asked: bool, changed: bool) -> (bool, bool) {
+    fn quiet<TM: TcpMemory, UM: UdpMemory>(
+        &mut self,
+        socket_set: &mut SocketSet<TM, UM>,
+        udp_asked: bool,
+        changed: bool,
+    ) -> (bool, bool) {
+        if self.stack.lookups_next() {
+            self.stack.link_took(socket_set);
+            return (true, true);
+        }
         let resume = self.stack.ip.ready(self.stack.last_now())
             || self.stack.link.owed_up_len > 0
-            || (udp_asked && udp.wake() == 0);
+            || (udp_asked && socket_set.udp.udp.wake() == 0);
         (changed | resume, resume)
     }
 
     /// Pulls what Link owes IP and UDP its sockets, and goes on sending until
     /// nothing is left to resume for. It ends: Link has only so many notices
     /// to give at one time, whatever is sent, and past a pull UDP gives its
-    /// next datagram or has none to send now, so each other resume follows a
-    /// unit sent or refused.
+    /// next datagram or has none to send now, and lookups are put off again only
+    /// after such a notice or a unit, so each other resume follows a unit sent
+    /// or refused.
     #[cold]
     #[inline(never)]
     fn resume_egress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(

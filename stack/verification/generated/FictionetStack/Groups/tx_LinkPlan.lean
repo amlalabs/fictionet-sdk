@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_prepare
 public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetStack.Groups.tx_IpOnlyPlan
 public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.tx_IpOnlyPlan
+public import FictionetStack.Groups.Stack_sync_link_due
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

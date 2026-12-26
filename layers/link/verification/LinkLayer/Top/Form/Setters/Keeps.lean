@@ -254,6 +254,7 @@ private theorem request6_frame {s s' : ArrayLink} {now : U64}
             subst run; exact h4
           | true =>
             simp only [↓reduceIte] at run
+            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
             obtain ⟨⟨_, s5⟩, howe, run⟩ := Library.bind_ok_inv run
             cases Result.ok_injective run
             unfold Link.owe_up at howe

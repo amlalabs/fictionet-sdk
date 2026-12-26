@@ -139,7 +139,8 @@ theorem hut_false_of_idleNoClose (now : U64)
   have hiss : row.send.iss.val ≤ row.send.una.val := by rw [huna_iss]
   refine TcpLayerTopTimersTickRow.userTimeoutExpiredAt_eq_false_of_not_reached now hrm hft hntw
     hiss huna hdiff hidle_off hut_exact
-    (fun hon hlt => ((hrm.retrans_sync hft hlt).2.1 hon)) hno.1 ?_ hho_rel hcnt_zero hrto_due
+    (fun hon hlt => ((hrm.retrans_sync hft hlt).2.1 hon)) hno.1 ?_ hho_rel hcnt_zero
+    fun half some_ gone => .inr (hrto_due half some_ gone)
   intro hfar hms hlt hnot_ho heq
   apply hno.2.1
   have hF := seq.FAR_val
