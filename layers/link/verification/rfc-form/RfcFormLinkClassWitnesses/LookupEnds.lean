@@ -2,8 +2,8 @@ import RfcFormLinkCalls.Routers
 
 /-! # A lookup with no address to send its solicitation from
 
-Hosts that the rules refuse: one that counts a solicitation it could not send, one that gives a neighbor up
-while an address is tested, one that gives it up with an address assigned, and one that ends a lookup without a
+Hosts that the rules refuse: one that counts a solicitation it could not send, one that puts off a solicitation it
+could send, one that gives a neighbor up while an address is tested, one that gives it up with an address assigned, and one that ends a lookup without a
 word to IP. And as a run: one that tells IP the neighbor is unreachable after one solicitation on the wire. -/
 
 namespace Link
@@ -18,6 +18,10 @@ variable {c : Config} {q q' : State} {t : Nat} {a : Ip6} {act : Host.Action}
 theorem unsent_counted_refused (counts : q'.nd.sent a = q.nd.sent a + 1) : ¬ Step c q (.nsUnsendable t a act) q' := by
   rintro ⟨-, -, -, -, m, -, rfl⟩
   exact absurd counts (Nat.ne_of_lt (Nat.lt_succ_self _))
+
+/-- **A host that puts off a solicitation it has an address to send from is refused.** -/
+theorem put_off_with_address_refused {own : Ip6} (held : q.nd.assigned own = true) : ¬ Step c q (.nsUnsendable t a act) q' :=
+  fun ⟨_, _, _, ⟨unassigned, _⟩, _⟩ => unassigned ⟨own, held⟩
 
 /-- **A host that ends the lookup while an address is tested is refused.** -/
 theorem ended_under_test_refused {own : Ip6} (tested : q.nd.tentative own = true) : ¬ Step c q (.nsEnds t a) q' :=

@@ -31,7 +31,7 @@ theorem LearnShownWithForget.settingAt {R MB : Usize} {medium : fictionet_layer_
         · exact List.mem_singleton.mp taught ▸ trivial
       · obtain ⟨forget, occurred, rfl⟩ := List.mem_map.mp erased
         obtain ⟨entry, _, _, rfl⟩ := lost forget occurred
-        exact .inr (.inr ⟨entry.1, entry.2, rfl⟩)
+        exact .inr (.inr (.inl ⟨entry.1, entry.2, rfl⟩))
 
 /-- Link's events are settings at the clock of the call, and IP's have no time of their own. -/
 theorem PublicCall.Saw.lower_settings {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}

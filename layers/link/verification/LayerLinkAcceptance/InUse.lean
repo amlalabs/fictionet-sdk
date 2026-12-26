@@ -109,6 +109,13 @@ def Resolving (cs : LinkConfigState) (request : Request) : Prop :=
 def After (c₀ : _root_.Link.Calls.Config) (l : List LinkConfigEv) (cs : LinkConfigState) : Prop :=
   Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs
 
+/-- `events` are the start of a call at `t` after the log `l`: the clock moves (`JustTime`), and the solicitations owed while
+the address to send them from is under test are put off to `t` (`nsUnsendable`, which the rules allow at no other time). -/
+def CallStarts (c₀ : _root_.Link.Calls.Config) (l : List LinkConfigEv) (t : U64) (events : List LinkConfigEv) : Prop :=
+  (∀ e ∈ events, JustTime t [e] ∨ ∃ target act, e = .normal (.nsUnsendable t.val target act)) ∧
+  ∀ cs, After c₀ l cs → cs.state.nd.ipv6Disabled = false → cs.state.nd.AwaitsTest →
+    ∀ p ∈ cs.state.nd.owedNs, .normal (.nsUnsendable t.val p.1 p.2) ∈ events
+
 /-- The calls the stack sends through. -/
 structure Sends (calls : Calls) (medium : Medium) (c₀ : _root_.Link.Calls.Config) (Rel : Relation) : Prop where
   /-- `send_to` answers what `header` does, with the destination in place of the lengths, which are the
@@ -141,8 +148,8 @@ structure Sends (calls : Calls) (medium : Medium) (c₀ : _root_.Link.Calls.Conf
 
 /-- The settings, at any clock of the caller, and what the link does while that clock is ahead of its
 own. -/
-structure Settings (calls : Calls) (config : memory.Config) (medium : Medium) (mtu : U32) (Rel : Relation)
-    (Ahead : AheadRelation) : Prop where
+structure Settings (c₀ : _root_.Link.Calls.Config) (calls : Calls) (config : memory.Config) (medium : Medium) (mtu : U32)
+    (Rel : Relation) (Ahead : AheadRelation) : Prop where
   here : ∀ {limit s l h}, Rel limit s l h → Ahead limit s s.now l h
   /-- Time passes and the link is not told. -/
   later : ∀ {limit s t l h} (now : U64), Ahead limit s t l h → t.val ≤ now.val → now.val < U64.max →
@@ -171,9 +178,9 @@ structure Settings (calls : Calls) (config : memory.Config) (medium : Medium) (m
     ∃ s', calls.set_ipv4_broadcasts s broadcasts = ok s' ∧ s'.now = s.now ∧
       Ahead limit s' t (l ++ [.directSetIpv4Broadcasts
         ((broadcasts.val.take config.addresses.val).map bytes4)]) h
-  /-- An IPv6 address comes or goes at `t`. Where IPv6 does not run nothing reads the time. -/
+  /-- An IPv6 address comes or goes at `t`, after the start of the call. Where IPv6 does not run nothing reads the time. -/
   request : ∀ {limit s t l h} (request : fictionet_interface_packets.AddressRequest), Ahead limit s t l h →
-    ∃ s' time own reports events, calls.request s t request = ok s' ∧ s'.now = s.now ∧ JustTime t events ∧
+    ∃ s' time own reports events, calls.request s t request = ok s' ∧ s'.now = s.now ∧ CallStarts c₀ l t events ∧
       time ≤ t.val ∧ (medium = .Ethernet → 1280 ≤ mtu.val → time = t.val) ∧
       Ahead limit s' t (l ++ events ++ [.directRequest6 time (readAddressRequest request) own reports]) h
   /-- RFC 894, IEEE 802.3 3.2.3: an address neither all zero nor a group's is taken, for what is received
@@ -218,6 +225,6 @@ def Meets (calls : Calls) : Prop :=
       Limited calls Rel ∧ Unwraps calls medium Rel ∧
       Reads calls medium mtu (configOf config arenas medium address sources mtu) Rel ∧
       Sends calls medium (configOf config arenas medium address sources mtu) Rel ∧
-      Settings calls config medium mtu Rel Ahead
+      Settings (configOf config arenas medium address sources mtu) calls config medium mtu Rel Ahead
 
 end LinkInUse
