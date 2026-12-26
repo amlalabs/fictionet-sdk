@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Discovery.Timers
+import LinkLayer.Lemmas.Nd.Bridge.Base.CachePass
 import LinkLayer.Lemmas.Nd.Bridge.Base.TimersQuiet
 import LinkLayer.Lemmas.Nd.Bridge.Ops.Timers
 import LinkLayer.Lemmas.Nd.Bridge.Results
@@ -174,7 +175,13 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                     have := inv.own_len_le
                     omega
                   refine ⟨⟨j, hj_lt, _, by rw [List.getElem_take, List.getElem?_eq_getElem hj4], Or.inl hst⟩, fun _ => ⟨_, ho, hst⟩⟩
-                · obtain ⟨j_t, hj_t, o_t, ho_t, hst_t⟩ := (has_tentative_true_iff s.nd inv.own_len_le).mp htent
+                · obtain ⟨b_t, hb_t, hbf_t⟩ := has_tentative_spec s.nd inv.own_len_le
+                  obtain ⟨o_t, ho_t_mem, hst_t⟩ := hbf_t.mp (Library.ok_inj (hb_t.symm.trans htent))
+                  obtain ⟨j_t, hj_t_take, ho_t_eq⟩ := List.getElem_of_mem ho_t_mem
+                  have hj_t : j_t < s.nd.own_len.val := by
+                    have := inv.own_len_le; rw [List.length_take, s.nd.own.property] at hj_t_take; omega
+                  have ho_t : s.nd.own.val[j_t]? = some o_t := by
+                    rw [← List.getElem?_take_of_lt hj_t, List.getElem?_eq_getElem hj_t_take, ho_t_eq]
                   have hlive_not : ¬ (0 < s.upward_notices.val ∨ o_t.dad.sent.val = 0 ∨ s.now.val < o_t.last.val + s.nd.retrans_ms.val) :=
                     fun h => hhat0 (Or.inr (Or.inr ⟨j_t, hj_t, o_t, ho_t, hst_t, h⟩))
                   have hsent1 : o_t.dad.sent.val = 1 := by
@@ -210,27 +217,25 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   have htake_get : (s0.nd.own.val.take s0.nd.own_len.val)[j]? = some o' := by
                     rw [List.getElem?_take_of_lt hj0]; exact ho'
                   exact ⟨o', List.mem_of_getElem? htake_get, hst'⟩
-                obtain ⟨s2, timers_loop1_quiescent_pure_post⟩ :=
-                  timers_loop1_quiescent_pure 8 s0 (cachePure_of_stateInv inv0) 0#usize (by decide) rfl
-                have hl1 := timers_loop1_quiescent_pure_post.run
-                have hs2_now := timers_loop1_quiescent_pure_post.now_eq
-                have hs2_own := timers_loop1_quiescent_pure_post.nd_own_eq
-                have hs2_ownl := timers_loop1_quiescent_pure_post.own_len_eq
+                obtain ⟨s2, hl1, pass⟩ := timers_loop1_pass 8 (cachePure_of_stateInv inv0) 0#usize (by decide)
+                have hs2_now := pass.now_eq
+                have hs2_own := pass.own_eq
+                have hs2_ownl := pass.own_len_eq
                 obtain ⟨habs2, hnf2⟩ := timers_loop1_abs_nf_pure addr h0 8 s0 (cachePure_of_stateInv inv0) 0#usize (by decide) rfl
                   (fun j hj => by have h0v : (0#usize).val = 0 := rfl; omega)
                   (fun j _ _ nb hnb => by rw [hs0_now]; rw [hs0_cache] at hnb; exact habs_or_failed_s nb (List.mem_of_getElem? hnb))
                   s2 hl1
                 -- Match `s1` with `s2` on `own`, `own_len`, `cache`!
-                have cache := timers_loop1_quiescent_pure_post.cache_pure
+                have cache := pass.cache_pure
                 have notice_limit : s2.upward_notices.val ≤ 32 := by
-                  rw [timers_loop1_quiescent_pure_post.notices_eq, hs0_eq]
+                  rw [pass.notices_eq, hs0_eq]
                   exact inv.upward_notices_le.trans (by decide)
                 obtain ⟨n3, loop2⟩ := timers_loop2_pure 2 s2 s0.now 0#usize (by decide) rfl
                   cache.owed_up_start_lt cache.owed_up_len_le notice_limit cache.router_next_lt
                 have hn3_own := loop2.own_eq
                 have hn3_ownl := loop2.own_len_eq
                 have hn3_cache := loop2.cache_eq
-                obtain ⟨_, due_run, -, -⟩ := LinkLayerNdCore.next_due_spec n3
+                obtain ⟨d3, due_run, -, -⟩ := LinkLayerNdCore.next_due_spec n3
                   (by rw [loop2.own_len_eq]; exact cache.own_len_le)
                 have htim_u := htim
                 rw [LinkEffect.timers_of_steps Mem hl0 (hs0_now ▸ hl1) (hs0_now ▸ loop2.run) due_run, ok.injEq] at htim_u
@@ -252,12 +257,18 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   have hq := hq1
                   apply hnh; right; left
                   refine ⟨j, hj8, _, List.getElem?_eq_getElem hj, hnz, Or.inr ⟨hnf, ?_⟩⟩
+                  have hcan : CanSolicit { n3 with due := d3 } := fun ⟨hsrc0, _⟩ => by
+                    obtain ⟨r, hr, _, hzero⟩ := assigned_source_spec n3.nd (by rw [hn3_ownl, hs2_ownl]; exact inv0.own_len_le)
+                      (fun i hi o ho => by
+                        have := inv1.own_nonzero i hi o ho; exact this.1)
+                    obtain ⟨o, ho, assigned⟩ := hass_s0
+                    exact hzero (Library.ok_inj (hr.symm.trans hsrc0)) o (by rw [hn3_own, hn3_ownl, hs2_own, hs2_ownl]; exact ho) assigned
                   cases hrc : (n3.nd.cache.val[j]'hj).entry.reach <;> simp [hrc] at hpred
                   · exact Or.inl rfl
-                  · exact Or.inr (Or.inl rfl)
-                  · right; right; refine ⟨rfl, ?_⟩
+                  · exact Or.inr (Or.inl ⟨rfl, Or.inr hcan⟩)
+                  · right; right; refine ⟨rfl, fun u => hcan ⟨u.source, u.untested⟩, ?_⟩
                     by_cases hwn : (n3.nd.cache.val[j]'hj).want_ns = .Nothing
-                    · right; right; exact (hq.2.1 _ hnb_mem hnz hnf hwn).2.2 (Or.inr hrc)
+                    · right; left; exact (hq.2.1 _ hnb_mem hnz hnf hwn).2.2 (Or.inr hrc)
                     · left; exact hwn
               · have hno_failed_s : ∀ nb ∈ s.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = false := by
                   intro nb hnb hnz
@@ -287,12 +298,17 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   have hnf : (s.nd.cache.val[j]'hj).failed = false := hpred.1.2
                   apply hnh; right; left
                   refine ⟨j, hj8, _, List.getElem?_eq_getElem hj, hnz, Or.inr ⟨hnf, ?_⟩⟩
+                  have hcan : CanSolicit s := fun ⟨hsrc0, _⟩ => by
+                    obtain ⟨r, hr, _, hzero⟩ := assigned_source_spec s.nd inv.own_len_le
+                      (fun i hi o ho => (inv.own_nonzero i hi o ho).1)
+                    obtain ⟨o, ho, assigned⟩ := hseed.2 hdue
+                    exact hzero (Library.ok_inj (hr.symm.trans hsrc0)) o ho assigned
                   cases hrc : (s.nd.cache.val[j]'hj).entry.reach <;> simp [hrc] at hpred
                   · exact Or.inl rfl
-                  · exact Or.inr (Or.inl rfl)
-                  · right; right; refine ⟨rfl, ?_⟩
+                  · exact Or.inr (Or.inl ⟨rfl, Or.inr hcan⟩)
+                  · right; right; refine ⟨rfl, fun u => hcan ⟨u.source, u.untested⟩, ?_⟩
                     by_cases hwn : (s.nd.cache.val[j]'hj).want_ns = .Nothing
-                    · right; right
+                    · right; left
                       have hdb := (inv.due_bound.2.2.1 _ hnb_mem hnz).1
                       have hdl := (inv.cache_fields _ hnb_mem hnz).deadline_eq hnf
                       have hlt_now : s.now.val < s.due.val := by have : ¬ (s.due.val ≤ s.now.val) := hdue; omega
