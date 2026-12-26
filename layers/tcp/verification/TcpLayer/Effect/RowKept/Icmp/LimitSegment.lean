@@ -22,8 +22,7 @@ private theorem lower_send_mss_kept {B E : Type}
   change (if _ then _ else _) = ok _ at run
   split at run
   · obtain ⟨⟨state, _⟩, read, run⟩ := Library.bind_ok_inv run
-    have listens : state = .Listen → before.incarnation.state = .Listen := fun is => by
-      subst is; split at read <;> first | assumption | cases Library.ok_inj read
+    have listens : state = .Listen → before.incarnation.state = .Listen := by listens_by read
     change (if _ then _ else _) = ok _ at run
     split at run
     · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run

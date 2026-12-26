@@ -198,8 +198,7 @@ def TcpRowKept.stateRead (x y : Expr) : MetaM (Option Expr) := do
     let some (_, lhs, rhs) := read.eq? | continue
     unless rhs.containsFVar x.fvarId! && (← matchMatcherApp? lhs).isSome do continue
     let g ← mkFreshExprMVar (← mkArrow read (← mkArrow (← mkEq x listen) (← mkEq y listen)))
-    let some ([], _) ← observing? (runTactic g.mvarId! (← `(tactic|
-      (intro read is; subst is; split at read <;> first | assumption | cases Library.ok_inj read)))) | continue
+    let some ([], _) ← observing? (runTactic g.mvarId! (← `(tactic| (intro read; listens_by read)))) | continue
     return some (mkApp (← instantiateMVars g) ld.toExpr)
   return none
 

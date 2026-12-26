@@ -7,9 +7,9 @@ import TcpLayer.Lemmas.Walk
 
 `RowKept after before`: the row `after` has the send buffer's storage of `before`, and is put off by the layer below
 (`Marked`) only if `before` was, between the same ends and with the same type of service octet, which are what its next
-hop goes by, and listens only if `before` did. And it is plain (`PlainRow`) if `before` was. Every function of a row keeps it (`Effect/RowKept/`) but
-`put_off`, which writes the mark, `reset_settings`, which an OPEN calls on a row that is not put off, and `set_ecn`,
-which may offer ECN. -/
+hop goes by, and listens only if `before` did. And it is plain (`PlainRow`) if `before` was. Every function of a row
+keeps it (`Effect/RowKept/`) but `put_off`, which writes the mark, `reset_settings`, which an OPEN calls on a row that is
+not put off, and `set_ecn`, which may offer ECN. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -50,6 +50,10 @@ structure RowKept (after before : conn.Conn B E) : Prop where
   storage : after.send_buffer.storage = before.send_buffer.storage
   mark : MarkKept after before
   plain : PlainKept after before
+
+/-- A state is `Listen` only where the one it was read from is, by the `match` that answered it. -/
+macro "listens_by " read:ident : tactic => `(tactic|
+  (intro is; subst is; split at $read:ident <;> first | assumption | cases Library.ok_inj $read))
 
 theorem MarkKept.trans (h : MarkKept a b) (k : MarkKept b c) : MarkKept a c := fun marked =>
   have ⟨mark, ends, tos, listens⟩ := h marked

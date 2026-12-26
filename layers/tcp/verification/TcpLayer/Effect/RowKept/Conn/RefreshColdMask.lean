@@ -39,8 +39,7 @@ theorem «fictionet_layer_tcp.conn.Conn.refresh_cold_mask»
   obtain ⟨⟨_, _⟩, enabled, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨_, _⟩, agreed, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨state, _⟩, read, h⟩ := Library.bind_ok_inv h
-  have listens : state = .Listen → self.incarnation.state = .Listen := fun is => by
-    subst is; split at read <;> first | assumption | cases Library.ok_inj read
+  have listens : state = .Listen → self.incarnation.state = .Listen := by listens_by read
   iterate 4 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, shifted, h⟩ := Library.bind_ok_inv h
