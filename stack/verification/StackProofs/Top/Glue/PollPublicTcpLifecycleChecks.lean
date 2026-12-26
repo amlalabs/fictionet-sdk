@@ -1,7 +1,6 @@
 import StackProofs.Lemmas.IpLayerWitness
 import StackProofs.Lemmas.IpLayerNew
 import StackProofs.Effect.Stack.New
-import StackProofs.Top.Glue.PollPublicTcpLifecycleSequence
 import StackProofs.Top.Glue.PollInterfaceConstructor
 import StackProofs.Top.Glue.PollStandardArenas
 

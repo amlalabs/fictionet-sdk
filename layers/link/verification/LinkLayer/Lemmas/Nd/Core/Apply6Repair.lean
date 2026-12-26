@@ -63,10 +63,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
           (owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop k.val)) live2) →
       k.val ≤ s.owed_len.val →
       s.owed_len.val - k.val = m →
-      DeferredNowFresh s →
-      (∀ t : Nat, s.now.val ≤ t + 1 →
-        ((q.nd.deferrals t).isSome =
-          (LinkEffect.whenAt s.last_deferral t || LinkEffect.whenAt s.prior_deferral t))) →
+      DeferredNowFresh q.nd.deferrals s →
       (∀ u : U64, s.last_deferral = .At u → u.val ≤ s.now.val) →
       (∀ u : U64, s.prior_deferral = .At u → ∃ v : U64, s.last_deferral = .At v ∧ u.val < v.val) →
       ∃ (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State),
@@ -91,11 +88,11 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
           ∀ t, s'.now.val ≤ t + 1 → q'.nd.deferrals t = none)) ∧
           List.Forall₂ (NdNaRel c q' s'.address)
             (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) live) ∧
-        DeferredNowFresh s' := by
+        DeferredNowFresh q'.nd.deferrals s' := by
   intro m
   induction m with
   | zero =>
-    intro s q k hclk hdis hcache hs hlen harp hnd hk hm hdnf hdrel hlast hprior
+    intro s q k hclk hdis hcache hs hlen harp hnd hk hm hdnf hlast hprior
     have hnot : ¬ (k < s.owed_len) := by scalar_tac
     obtain ⟨dropped, live1, live2, hperm, hdrop, hl1, hl2⟩ := hnd
     have hrl : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by
@@ -113,7 +110,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
     exact ⟨s, [], q, .past hnot, .nil rfl, by simp, rfl, rfl, id, hs, ⟨hlen, le_refl _⟩, harp,
       ⟨dropped, live1, hperm, hdrop, hl1⟩, hdnf⟩
   | succ m ih =>
-    intro s q k hclk hdis hcache hs hlen harp hnd hk hm hdnf hdrel hlast hprior
+    intro s q k hclk hdis hcache hs hlen harp hnd hk hm hdnf hlast hprior
     have hlt : k < s.owed_len := by scalar_tac
     have h8v : (8#usize).val = 8 := rfl
     have h1v : (1#usize).val = 1 := rfl
@@ -150,7 +147,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
         rw [hdrop_cons] at hl2; simp [owedNds] at hl2; rw [hk1e]; exact hl2
       obtain ⟨s', es, q', hs', hruns, hsil, hs'_eq, hq'_eq, hmd', hst', hlen', harp', hnd', hdnf'⟩ :=
         ih s q k1 hclk hdis hcache hs hlen harp ⟨dropped, live1, live2, hperm, hdrop, hl1', hl2'⟩ hk1le hk1rem
-          hdnf hdrel hlast hprior
+          hdnf hlast hprior
       exact ⟨s', es, q', .other at_ (fun _ h => nomatch h) hk1 hs', hruns, hsil, hs'_eq, hq'_eq, hmd', hst', hlen', harp', hnd', hdnf'⟩
     | Nd out =>
       rw [hdrop_cons] at hl2
@@ -217,14 +214,12 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
                     · rw [hs1_now]
                       have hmem : out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
                         rw [hsplit_r, owedNds_append]; simp [owedNds]
-                      exact no_deferral_from hdrel hlast hprior (by simpa using hnot_before)
-                        (not_deferred_now hdnf hmem ht_eq ht_le (by simpa using hnot_before))
+                      exact hdnf.no_deferral hlast hprior hmem ht_eq ht_le (by simpa using hnot_before)
                   · simpa [hs1_now] using hdrop x hx',
                   by rw [hs1_addr, htk1]; exact hl1,
                   by rw [hs1_addr, hdr1]; exact hl2_tail⟩
                 hkle1 hrem1
                 (deferredNowFresh_remove hdnf hs1_now hs1_l hs1_p _ _ (Owed.Nd out) hsplit_r hs1_ring)
-                (by rw [hs1_now, hs1_l, hs1_p]; exact hdrel)
                 (by rw [hs1_now, hs1_l]; exact hlast)
                 (by rw [hs1_l, hs1_p]; exact hprior)
             exact ⟨s', es, q', .drop at_ hdeq (hexp_b ▸ hexp_eq) hpop (by rw [← hs1_now]; exact hs'), hruns,
@@ -325,8 +320,9 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
                   by rw [htk1, owedNds_append]; exact list_forall2_append hl1_q1 (List.Forall₂.cons hrel' List.Forall₂.nil),
                   by rw [hdr1]; exact hl2_q1⟩
                 hk1le hk1rem
-                (deferredNowFresh_replace hdnf rfl rfl rfl _ _ out out' hsplit_r hs1_ring rfl)
-                (by rw [show q1.nd.deferrals = q.nd.deferrals by rw [hq1_eq]]; exact hdrel) hlast hprior
+                (by rw [show q1.nd.deferrals = q.nd.deferrals by rw [hq1_eq]]
+                    exact deferredNowFresh_replace hdnf rfl rfl rfl _ _ out out' hsplit_r hs1_ring rfl)
+                hlast hprior
             have hq'_q : q' = { q with nd := { q.nd with owedNa := q'.nd.owedNa, missedDeadline := q'.nd.missedDeadline } } := by
               rw [hq'_eq, hq1_eq]
             refine ⟨s', .retargetNa sol (macOf en.link) :: es, q',
@@ -349,7 +345,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
                 by rw [hk1e, htake_succ, owedNds_append]; exact list_forall2_append hl1 (List.Forall₂.cons
                     (hrel_out.repaired fun same => (hdeq (ip6Of_inj same)).elim) List.Forall₂.nil),
                 by rw [hk1e]; exact hl2_tail⟩
-              hk1le hk1rem hdnf hdrel hlast hprior
+              hk1le hk1rem hdnf hlast hprior
           exact ⟨s', es, q', .other at_ (fun _ h => by cases h; exact hdeq) hk1 hs', hruns, hsil, hs'_eq, hq'_eq, hmd', hst', hlen', harp', hnd', hdnf'⟩
 
 /-- What `resolve_owed_na_repair_spec` gives about `s'`, `es`, `q'`. -/
@@ -377,7 +373,7 @@ structure ResolveOwedNaRepairSpecPost (c : _root_.Link.Calls.Config) (s : ArrayL
           ∀ t, s'.now.val ≤ t + 1 → q'.nd.deferrals t = none)) ∧
       List.Forall₂ (NdNaRel c q' s'.address)
         (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) live)
-  dnf : DeferredNowFresh s'
+  dnf : DeferredNowFresh q'.nd.deferrals s'
 
 theorem resolve_owed_na_repair_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (dst : U128) (en : nd.Entry)
@@ -401,10 +397,7 @@ theorem resolve_owed_na_repair_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
         (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live)
     (hcache : q.nd.cache (ip6Of dst) = some (readEntry en))
     (hnm_dst : dst.val / 2 ^ 120 ≠ 0xff)
-    (hdnf : DeferredNowFresh s)
-    (hdrel : ∀ t : Nat, s.now.val ≤ t + 1 →
-      ((q.nd.deferrals t).isSome =
-        (LinkEffect.whenAt s.last_deferral t || LinkEffect.whenAt s.prior_deferral t)))
+    (hdnf : DeferredNowFresh q.nd.deferrals s)
     (hlast : ∀ u : U64, s.last_deferral = .At u → u.val ≤ s.now.val)
     (hprior : ∀ u : U64, s.prior_deferral = .At u → ∃ v : U64, s.last_deferral = .At v ∧ u.val < v.val) :
     ∃ s' es q', ResolveOwedNaRepairSpecPost c s q dst en s' es q' := by
@@ -447,7 +440,7 @@ theorem resolve_owed_na_repair_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
         resolve_owed_na_loop_repair dst en hknown hne2 hinc hnm_dst
           s.owed_len.val s q 0#usize hclk hdis hcache hs hlen harp
           ⟨dropped, [], live, hperm, hdrop, by simp [owedNds], by simpa using hl⟩
-          (Nat.zero_le _) (by simp) hdnf hdrel hlast hprior
+          (Nat.zero_le _) (by simp) hdnf hlast hprior
       have run := (LinkEffect.resolve_owed_na_effect Mem s s.now dst en s').mpr
         (.inr ⟨not_or.mpr ⟨hinc, hskip⟩, _, mem_owed_ref _, by rw [owed_slice_len]; exact hs'⟩)
       exact ⟨s', es, q', { run, runs := hruns, silent := hsil,

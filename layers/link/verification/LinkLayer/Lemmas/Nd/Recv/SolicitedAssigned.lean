@@ -334,7 +334,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
       (fun t0 hat => by
         simp only [mkOut, anyc_at] at hat
         split at hat
-        · cases hat; rw [hs1_f.2.1]; omega
+        · cases hat; rw [hs1_f.2.1]
         · cases hat)
     have hrun_full : (do
         let before ← nd.Nd.entry Mem s.nd env.source

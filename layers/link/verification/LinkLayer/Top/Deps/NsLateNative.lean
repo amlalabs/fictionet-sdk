@@ -22,7 +22,7 @@ theorem nsDue_of_native {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hnoa : ¬ ∃ a, q.nd.assigned a = true)
     (settled : LinkLayerNdBridge.Settled s)
     (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < 32) (sends : ¬ q.nd.AwaitsTest) :
-    ∀ p ∈ q.nd.owedNs, s.now.val ≤ LinkLayerProgress.nsDue q.nd p.1 := by
+    ∀ p ∈ q.nd.owedNs, s.now.val < LinkLayerProgress.nsDue q.nd p.1 := by
   rintro ⟨a, act⟩ hmem
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [inv.vars_eq]
   have hmem_f := inv.owedNs_perm.mem_iff.mp hmem
@@ -52,7 +52,7 @@ theorem nsDue_of_native {c : _root_.Link.Calls.Config} {s : ArrayLink}
       | At l =>
         have hll := inv.cache_spaced_le_since n hn_mem hnz l hl
         simp only [hl] at hlate; omega
-    show s.now.val ≤ max (max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) +
+    show s.now.val < max (max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) +
       q.nd.vars.retransTimer) q.nd.retransChangedAt
     rw [hret_eq]
     have hmax1 : q.nd.since a ≤ max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) :=

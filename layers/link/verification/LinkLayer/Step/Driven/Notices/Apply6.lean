@@ -31,9 +31,10 @@ theorem takenLeft_le_placeLeft {n : ArrayNd} {now : U64} {row : nd.Neighbour6}
   rw [ite_eq_right live]
   exact Nat.le_add_left _ _
 
-/-- An entry whose timer starts now has not run out. -/
+/-- An entry whose timer starts now has not run out, and counts `takenLeft` when it has no unsendable solicitation. -/
 theorem placeLeft_restarted {s : ArrayLink} {now : U64} {row : nd.Neighbour6} (counted : CacheCounted s)
-    (held : row.address ≠ 0#u128) (live : row.failed = false) (restarted : row.since = now) :
+    (held : row.address ≠ 0#u128) (live : row.failed = false) (restarted : row.since = now)
+    (sendable : wantsNs row = false ∨ noSource s.nd = false) :
     placeLeft s.nd now row = takenLeft s.nd row := by
   have fits : ranOut s.nd now row = false := by
     have retrans := counted.retrans
@@ -42,13 +43,38 @@ theorem placeLeft_restarted {s : ArrayLink} {now : U64} {row : nd.Neighbour6} (c
     unfold ranOut lasts
     rw [restarted]
     cases row.entry.reach <;> simp <;> omega
+  have clear : (wantsNs row && noSource s.nd) = false := by
+    rcases sendable with h | h <;> simp [h]
   unfold placeLeft
-  rw [ite_eq_right (by simp [held, live]), fits]
+  rw [ite_eq_right (by simp [held, live]), fits, clear]
   simp
 
 theorem placeLeft_empty {n : ArrayNd} {now : U64} {row : nd.Neighbour6}
     (idle : row.address = 0#u128 ∨ row.failed = true) : placeLeft n now row = 2 :=
   ite_eq_left idle
+
+/-- What the write of the entry `en` for `address` over `before` leaves, when it restarts the entry's timer,
+recording the solicitation field of the written row. -/
+theorem placed_ns {s s2 resolved s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
+    {fresh same : Bool} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
+    {since deadline token : U64} {sent : U8} {spaced : When}
+    (place : Apply6Place Mem s now address en actions .No fresh slot sl before s2 same since deadline sent token
+      spaced resolved s')
+    (cache : s2.nd.cache = s.nd.cache)
+    (restarts : apply6Restamp (apply6Moved fresh before same) .No en.reach actions.solicit = true) :
+    ∃ new, RowWritten s2 s' slot.val before new ∧ new.address = address ∧ new.entry = en ∧ new.failed = false ∧
+      new.since = now ∧ new.want_ns = apply6WantNs actions.solicit (apply6Moved fresh before same) before.want_ns := by
+  obtain ⟨kept, _, _, written⟩ := finish_apply6_cache_update place.finish
+  have serial : LinkRecord.Keeps [.resolutionSerial] s2 resolved := by
+    frame_same [resolution_for_state Mem place.allocation]
+  have clock : since = now := by
+    cases place.stamp with
+    | stamp => rfl
+    | keep no => rw [restarts] at no; cases no
+  obtain rfl : s.nd.cache.to_slice = sl := Library.ok_inj place.slice
+  obtain ⟨_, read⟩ := slice_index_ok_bounds s.nd.cache slot before place.row
+  exact ⟨_, ⟨by rw [cache]; exact read, by rw [written, serial.nd_cache], (serial.trans kept).mono⟩, rfl, rfl, rfl,
+    clock, rfl⟩
 
 /-- What the write of the entry `en` for `address` over `before` leaves, when it restarts the entry's timer. -/
 theorem placed {s s2 resolved s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
@@ -60,17 +86,8 @@ theorem placed {s s2 resolved s' : ArrayLink} {now : U64} {address : U128} {en :
     (restarts : apply6Restamp (apply6Moved fresh before same) .No en.reach actions.solicit = true) :
     ∃ new, RowWritten s2 s' slot.val before new ∧ new.address = address ∧ new.entry = en ∧ new.failed = false ∧
       new.since = now := by
-  obtain ⟨kept, _, _, written⟩ := finish_apply6_cache_update place.finish
-  have serial : LinkRecord.Keeps [.resolutionSerial] s2 resolved := by
-    frame_same [resolution_for_state Mem place.allocation]
-  have clock : since = now := by
-    cases place.stamp with
-    | stamp => rfl
-    | keep no => rw [restarts] at no; cases no
-  obtain rfl : s.nd.cache.to_slice = sl := Library.ok_inj place.slice
-  obtain ⟨_, read⟩ := slice_index_ok_bounds s.nd.cache slot before place.row
-  exact ⟨_, ⟨by rw [cache]; exact read, by rw [written, serial.nd_cache], (serial.trans kept).mono⟩, rfl, rfl, rfl,
-    clock⟩
+  obtain ⟨new, w, named, entry, live, clock, _⟩ := placed_ns place cache restarts
+  exact ⟨new, w, named, entry, live, clock⟩
 
 /-- An entry written in its own place evicts none. -/
 theorem update_evicts_none {s s2 resolved s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
@@ -86,7 +103,8 @@ theorem update_evicts_none {s s2 resolved s' : ArrayLink} {now : U64} {address :
 theorem update_kept {s s' : ArrayLink} {slot : Nat} {before new : nd.Neighbour6} (w : RowWritten s s' slot before new)
     (ready : LinkReady s → LinkReady s') (held : before.address ≠ 0#u128) (same : new.address = before.address)
     (live : new.failed = false) (restarted : new.since = s.now)
-    (known : before.entry.reach = .Incomplete ↔ new.entry.reach = .Incomplete) : CountKept s s' := by
+    (known : before.entry.reach = .Incomplete ↔ new.entry.reach = .Incomplete)
+    (solicits : wantsNs new = true → before.failed = false ∧ ranOut s.nd s.now before = true) : CountKept s s' := by
   have distinct (counted : CacheCounted s) : CacheNodup s' :=
     cacheNodup_set_same_addr counted.distinct w.read w.write same
   have after (counted : CacheCounted s) : CacheCounted s' :=
@@ -98,13 +116,28 @@ theorem update_kept {s s' : ArrayLink} {slot : Nat} {before new : nd.Neighbour6}
     rw [same, live]
     exact ⟨fun is => ⟨⟨is.1.1, rfl, is.1.2.2 ∘ known.mpr⟩, is.2⟩, fun is => ⟨⟨is.1.1, Bool.eq_false_iff.mpr
       fun failed => is.1.2.2 (known.mp (counted.failed before member is.1.1 failed)), is.1.2.2 ∘ known.mp⟩, is.2⟩⟩
-  rw [placeLeft_restarted (after counted) (by rw [same]; exact held) live (restarted.trans w.kept.now.symm)] at due
-  have le : takenLeft s'.nd new ≤ placeLeft s.nd s.now before := by
-    by_cases failed : before.failed = true
-    · rw [placeLeft_empty (.inr failed)]
-      exact takenLeft_le _ _
-    · rw [takenLeft_congr w.kept.nd_routers same known.symm]
-      exact takenLeft_le_placeLeft (by simp [held, failed])
+  have le : placeLeft s'.nd s'.now new ≤ placeLeft s.nd s.now before := by
+    cases wants : wantsNs new with
+    | false =>
+      rw [placeLeft_restarted (after counted) (by rw [same]; exact held) live (restarted.trans w.kept.now.symm)
+        (.inl wants)]
+      by_cases failed : before.failed = true
+      · rw [placeLeft_empty (.inr failed)]
+        exact takenLeft_le _ _
+      · rw [takenLeft_congr w.kept.nd_routers same known.symm]
+        exact takenLeft_le_placeLeft (by simp [held, failed])
+    | true =>
+      obtain ⟨beforeLive, out⟩ := solicits wants
+      have beforeCost : placeLeft s.nd s.now before = 4 + takenLeft s.nd before := by
+        unfold placeLeft
+        rw [ite_eq_right (by simp [held, beforeLive])]
+        simp only [out, Bool.true_or, ↓reduceIte]
+      have newCost : placeLeft s'.nd s'.now new ≤ 4 + takenLeft s'.nd new := by
+        unfold placeLeft
+        rw [ite_eq_right (by simp [same, held, live])]
+        split_ifs <;> omega
+      rw [takenLeft_congr w.kept.nd_routers same known.symm] at newCost
+      omega
   omega
 
 /-- A failed entry's place, or that of an entry whose timer ran out, emptied. -/
@@ -126,7 +159,8 @@ theorem forget_kept {s s' : ArrayLink} {slot : Nat} {old : nd.Neighbour6}
     have due := w.due
     rw [placeLeft_empty (.inl empty)] at due
     unfold placeLeft at due
-    rw [ite_eq_right (by simp [held, failed]), ite_eq_left out] at due
+    rw [ite_eq_right (by simp [held, failed])] at due
+    simp only [out, Bool.true_or, ↓reduceIte] at due
     omega
 
 /-- The lookup of `row`'s address failed at the end of its timer. -/
@@ -166,7 +200,9 @@ theorem fail_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6}
   have report := passed.due countedMid
   rw [placeLeft_empty (row := failedRow row deadline) (.inr rfl), sameNd, sameNow] at mark
   have cost : placeLeft s.nd s.now row = 4 + takenLeft s.nd row := by
-    unfold placeLeft; rw [ite_eq_right (by simp [held, live]), ite_eq_left out]
+    unfold placeLeft
+    rw [ite_eq_right (by simp [held, live])]
+    simp only [out, Bool.true_or, ↓reduceIte]
   have order : (if Listed mid.nd row.address then 1 else 0) ≤ 1 := by split_ifs <;> omega
   rw [ite_eq_left rfl] at notice
   omega

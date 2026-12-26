@@ -19,12 +19,15 @@ set_option autoImplicit false
 
 namespace LinkLayerWakeProgress
 
-theorem not_overdue_next_of_held {c : _root_.Link.Calls.Config} {s : ArrayLink}
+/-- After a "later" at the link's time nothing is overdue at the next time, under any slack, when a solicitation put off
+with no address assigned waits for an address test or is due, with the slack, after the link's time. -/
+theorem not_overdue_next_of_held_under {c : _root_.Link.Calls.Config} {s : ArrayLink} {slack : Nat}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (late : NsLate s q)
+    (late : q.nd.deferrals s.now.val = some false → ¬ q.nd.AwaitsTest →
+      ∀ p ∈ q.nd.owedNs, s.now.val < nsDue q.nd p.1 + slack)
     (hdef : (q.nd.deferrals s.now.val).isSome)
     (settled : Settled s) (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < 32) :
-    ¬ q.nd.Overdue c (s.now.val + 1) := by
+    ¬ q.nd.Overdue { c with timerSlack := slack } (s.now.val + 1) := by
   have hvars := inv.vars_eq
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [hvars]
   have htr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
@@ -121,7 +124,6 @@ theorem not_overdue_next_of_held {c : _root_.Link.Calls.Config} {s : ArrayLink}
     | true => exact hmv ⟨true, hb', by omega, rfl⟩
     | false =>
       have hdue := late hb sends (a, act) hmem
-      have hslack := inv.timerSlack_eq
       unfold LinkLayerProgress.nsDue at hdue
       dsimp only at hdue hlt
       omega
@@ -138,5 +140,15 @@ theorem not_overdue_next_of_held {c : _root_.Link.Calls.Config} {s : ArrayLink}
       simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp
       have hal := settled.quiescent.2.2 r hr_mem hp.1
       omega
+
+/-- The same under the slack of the configuration. -/
+theorem not_overdue_next_of_held {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    (late : NsLate s q)
+    (hdef : (q.nd.deferrals s.now.val).isSome)
+    (settled : Settled s) (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < 32) :
+    ¬ q.nd.Overdue c (s.now.val + 1) :=
+  not_overdue_next_of_held_under (slack := c.timerSlack) inv
+    (fun none_ sends p owed => by have := late none_ sends p owed; have := inv.timerSlack_eq; omega) hdef settled room
 
 end LinkLayerWakeProgress

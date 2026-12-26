@@ -653,9 +653,8 @@ theorem stateInv_replace_nd {c : _root_.Link.Calls.Config} {s1 s2 : ArrayLink}
     (hona : q1.nd.owedNa = []) (hdef : q2.nd.deferrals = q1.nd.deferrals) :
     StateInv c s2 { q2 with nd := { q1.nd with owedUp := q2.nd.owedUp } } :=
   { inv2 with
-    deferrals_rel := by
-      show ∀ t, _ → (q1.nd.deferrals t).isSome = _
-      rw [← hdef]; exact inv2.deferrals_rel
+    deferrals_rel := hdef ▸ inv2.deferrals_rel
+    deferred_now_fresh := hdef ▸ inv2.deferred_now_fresh
     owed_nd_rel := ⟨[], [], by simp [hona], by simp, by
       have : owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8) = [] := by
         unfold owedNds; rw [List.filterMap_eq_nil_iff]

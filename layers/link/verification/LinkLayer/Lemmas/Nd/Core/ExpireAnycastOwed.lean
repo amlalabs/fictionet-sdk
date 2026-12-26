@@ -249,8 +249,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
               have hmem_out : out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
                 rw [hnds_split]; simp
               have hnod_from : ∀ t, s.now.val ≤ t + 1 → q.nd.deferrals t = none :=
-                no_deferral_from inv.deferrals_rel inv.last_deferral_le inv.prior_deferral_lt hdb
-                  (not_deferred_now inv.deferred_now_fresh hmem_out hat_eq ht_le hdb)
+                inv.deferred_now_fresh.no_deferral inv.last_deferral_le inv.prior_deferral_lt hmem_out hat_eq ht_le hdb
               have hclean1 : q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
                   q.nd.missedDeadline = false ∧ ¬ Late c q.nd s.now.val := by
                 intro _ hno

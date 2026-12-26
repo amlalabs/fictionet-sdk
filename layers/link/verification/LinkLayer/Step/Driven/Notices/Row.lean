@@ -95,7 +95,8 @@ theorem places (w : RowWritten a b at' old new) :
     (b.nd.cache.val.map (placeLeft b.nd b.now)).sum + placeLeft a.nd a.now old ≤
       (a.nd.cache.val.map (placeLeft a.nd a.now)).sum + placeLeft b.nd b.now new := by
   obtain ⟨inside, rfl⟩ := List.getElem?_eq_some_iff.mp w.read
-  rw [w.write, w.kept.now, placeLeft_congr w.kept.nd_routers w.kept.nd_retrans_ms w.kept.nd_reachable_ms]
+  rw [w.write, w.kept.now, placeLeft_congr w.kept.nd_routers w.kept.nd_retrans_ms w.kept.nd_reachable_ms
+    (by unfold noSource; rw [w.kept.nd_own, w.kept.nd_own_len])]
   exact sum_set_le inside fun _ _ _ _ => le_refl _
 
 /-- All `noticesDue` counts but the report of the default router and the cache is the same. -/

@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollTcpRowReads
-import StackProofs.Top.Glue.PollPublicNetListenerAccept
 import StackProofs.Top.Glue.PollPublicNetAcceptLaws
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
 import StackProofs.Top.Glue.PollPublicUdpLifecycleConcreteSetup
