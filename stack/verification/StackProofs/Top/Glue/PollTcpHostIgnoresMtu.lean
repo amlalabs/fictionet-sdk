@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportAt
+import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakesPull
 import FictionetLayerTcp.Groups.Tcp_settle
 import FictionetLayerTcp.Groups.stream_Tcp_close_at
@@ -246,14 +247,24 @@ theorem tcp_pull_ignores_mtu (now : U64) : IgnoresMtu fun host =>
     dsimp only
     rw [TcpEffect.Tcp.pull_report_at_eq, TcpEffect.Tcp.pull_report_at_eq]
     exact (step_clock_ignores now).andThen (fun _ => report) host mtu
+  have after : IgnoresMtu fun host =>
+      if host.reports_owed then Tcp.pull_report_at mem host now else ok (.Nothing, host) := by
+    intro host mtu
+    dsimp only
+    by_cases owed : host.reports_owed = true
+    · rw [ite_eq_left owed, ite_eq_left owed]
+      exact at_ host mtu
+    · rw [ite_eq_right owed, ite_eq_right owed]
+      simp only [Std.bind_ok, Std.uncurry_apply_pair]
   intro host mtu
   dsimp only
   rw [TcpEffect.Tcp.takes_pull_eq, TcpEffect.Tcp.takes_pull_eq]
-  by_cases owed : host.reports_owed = true
-  · rw [ite_eq_left (show ({ host with device_mtu := mtu } : Tcp TM B G C O).reports_owed = true from owed), ite_eq_left owed]
-    exact at_ host mtu
-  · rw [ite_eq_right (show ¬ ({ host with device_mtu := mtu } : Tcp TM B G C O).reports_owed = true from owed), ite_eq_right owed]
-    simp only [Std.bind_ok, Std.uncurry_apply_pair]
+  simp only [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq, Std.bind_ok, Std.uncurry_apply_pair]
+  by_cases put : (host.deferred_mask != 0#u8) = true
+  · rw [ite_eq_left put, ite_eq_left put, Std.bind_ok, Std.bind_ok]
+    exact after { host with clock := TcpLayerStepClock.effNow host now } mtu
+  · rw [ite_eq_right put, ite_eq_right put, Std.bind_ok, Std.bind_ok]
+    exact after host mtu
 
 #print axioms tcp_host_call_ignores_mtu
 #print axioms tcp_pull_ignores_mtu

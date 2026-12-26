@@ -90,16 +90,26 @@ theorem tcp_pull_rows (law : Machines.Storage.RowsLawful rowOps)
       Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
         tcp { host with rows := other } now = ok (report, { next with rows := out }) ∧
       RowsAgree rowOps next.rows out := by
+  have after {host : Tcp M B G C O} (same : RowsAgree rowOps host.rows other)
+      (run : (if host.reports_owed then Tcp.pull_report_at tcp host now else ok (.Nothing, host)) = ok (report, next)) :
+      ∃ out, (if host.reports_owed then Tcp.pull_report_at tcp { host with rows := other } now
+          else ok (.Nothing, { host with rows := other })) = ok (report, { next with rows := out }) ∧
+        RowsAgree rowOps next.rows out := by
+    by_cases pending : host.reports_owed = true
+    · rw [ite_eq_left pending] at run ⊢
+      simp only [TcpEffect.Tcp.pull_report_at_eq,
+        TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq, Std.bind_ok, uncurry_apply_pair] at run ⊢
+      exact pull_report_rows law (host := { host with clock := TcpLayerStepClock.effNow host now }) same run
+    · rw [ite_eq_right pending] at run ⊢
+      cases Library.ok_inj run
+      exact ⟨other, rfl, same⟩
   rw [TcpEffect.Tcp.takes_pull_eq] at run ⊢
-  dsimp only
-  by_cases pending : host.reports_owed = true
-  · rw [ite_eq_left pending] at run ⊢
-    simp only [TcpEffect.Tcp.pull_report_at_eq,
-      TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq, Std.bind_ok, uncurry_apply_pair] at run ⊢
-    exact pull_report_rows law (host := { host with clock := TcpLayerStepClock.effNow host now }) same run
-  · rw [ite_eq_right pending] at run ⊢
-    cases Library.ok_inj run
-    exact ⟨other, rfl, same⟩
+  simp only [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq, Std.bind_ok, uncurry_apply_pair] at run ⊢
+  by_cases put : (host.deferred_mask != 0#u8) = true
+  · rw [ite_eq_left put, Std.bind_ok] at run ⊢
+    exact after (host := { host with clock := TcpLayerStepClock.effNow host now }) same run
+  · rw [ite_eq_right put, Std.bind_ok] at run ⊢
+    exact after same run
 
 #print axioms tcp_pull_rows
 

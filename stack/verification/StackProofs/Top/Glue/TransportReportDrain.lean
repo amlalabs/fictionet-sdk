@@ -1,6 +1,7 @@
 import StackProofs.Top.Driven.IfaceChain
 import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_pull_loop0
 import TcpLayer.Lemmas.Close.ReportDrain
+import TcpLayer.Top.Calls.Pull
 import UdpLayer.Step.Pull
 
 /-! # The transport report drain
@@ -60,8 +61,8 @@ theorem pair_pulls_tcp_report
   rfl
 
 /-- Every TCP drain terminates and the translated pair takes exactly
-the same prefix. TCP's resulting empty flag makes subsequent pair
-pulls leave the TCP state alone while UDP drains. -/
+the same prefix. TCP then answers nothing and keeps its state, so
+subsequent pair pulls leave it alone while UDP drains. -/
 theorem tcp_report_drain_eq
     (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
     (udp : fictionet_layer_udp.memory.Memory X U P D A) (now : U64) (turn holder : layer.Turn)
@@ -71,14 +72,14 @@ theorem tcp_report_drain_eq
     ∃ out reports,
       upper.Transports.Insts.Fictionet_stackUpper.pull_loop0 tcp s now true = ok out ∧
       TcpReportPrefix tcp udp now turn holder s reports out ∧
-      out.udp = s.udp ∧ out.tcp.reports_owed = false := by
+      out.udp = s.udp ∧ (tcpTakes tcp).pull out.tcp now = ok (.Nothing, out.tcp) := by
   suffices ∀ rank (state : upper.Transports T X B G C O U P D A),
       pendingReportCount tcp state.tcp.rows = rank →
       tcp.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count state.tcp.rows = ok count →
       ∃ out reports,
         upper.Transports.Insts.Fictionet_stackUpper.pull_loop0 tcp state now true = ok out ∧
         TcpReportPrefix tcp udp now turn holder state reports out ∧
-        out.udp = state.udp ∧ out.tcp.reports_owed = false by
+        out.udp = state.udp ∧ (tcpTakes tcp).pull out.tcp now = ok (.Nothing, out.tcp) by
     exact this _ s rfl countRead
   intro rank
   induction rank using Nat.strong_induction_on with
@@ -86,18 +87,18 @@ theorem tcp_report_drain_eq
     intro state rankEq countRead
     obtain ⟨p, next, read, nextCount, ⟨rfl, noReports⟩ | ⟨notice, rfl, smaller⟩⟩ :=
       takes_pull_report_progress tcp law state.tcp now countRead
-    · refine ⟨{ state with tcp := next }, [], ?_, .done read, rfl, noReports⟩
+    · refine ⟨{ state with tcp := next }, [], ?_, .done read, rfl, TcpTop.pull_nothing_again tcp noReports read⟩
       rw [upper.Transports.Insts.Fictionet_stackUpper.pull_loop0.eq_def]
       simp only [read, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte]
       rw [upper.Transports.Insts.Fictionet_stackUpper.pull_loop0.eq_def]
       rfl
     · rw [rankEq] at smaller
-      obtain ⟨out, tail, drained, same, udpKept, noReports⟩ :=
+      obtain ⟨out, tail, drained, same, udpKept, idle⟩ :=
         ih _ smaller { state with tcp := next } rfl nextCount
       refine ⟨out, notice :: tail, ?_,
         .step (mid := { state with tcp := next })
           (pair_pulls_tcp_report tcp udp now turn holder (next := next) read) same,
-        udpKept, noReports⟩
+        udpKept, idle⟩
       conv_lhs => rw [upper.Transports.Insts.Fictionet_stackUpper.pull_loop0.eq_def]
       simp only [read, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte]
       exact drained
@@ -110,7 +111,7 @@ UDP pull, and TCP keeps its state. -/
 theorem pair_pulls_udp_when_tcp_quiet
     (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
     (udp : fictionet_layer_udp.memory.Memory X U P D A) (now : U64) (turn holder : layer.Turn)
-    {s : upper.Transports T X B G C O U P D A} (quiet : s.tcp.reports_owed = false)
+    {s : upper.Transports T X B G C O U P D A} (idle : (tcpTakes tcp).pull s.tcp now = ok (.Nothing, s.tcp))
     {p : layer.Pulled UdpLayerSim.Ab} {next : fictionet_layer_udp.Udp X U P D A}
     (read : (udpTakes udp).pull s.udp now = ok (p, next)) :
     (transportsTakes tcp udp).pull
@@ -120,18 +121,14 @@ theorem pair_pulls_udp_when_tcp_quiet
           | .Taken => .Taken
           | .Up report => .Up (.Second report)),
         ⟨s.tcp, fictionet_layer_tcp.PROTOCOL, next, fictionet_layer_udp.PROTOCOL, turn, holder⟩) := by
-  have empty : (tcpTakes tcp).pull s.tcp now = ok (.Nothing, s.tcp) := by
-    have run := takes_pull_spec tcp s.tcp now
-    rw [quiet] at run
-    exact run
   unfold transportsTakes
   dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither]
   unfold layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull
   dsimp only [udpTakes,
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple] at read
   dsimp only [tcpTakes,
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple] at empty
-  simp only [empty, read, Std.bind_ok, Std.uncurry_apply_pair]
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple] at idle
+  simp only [idle, read, Std.bind_ok, Std.uncurry_apply_pair]
   cases p <;> rfl
 
 /-- UDP's suffix of the drain, including the final empty pair pull. -/
@@ -161,18 +158,18 @@ theorem udp_report_drain_eq
     (law : UdpLayerRfc.Lawful udp.coreconvertAsRefSelf_MetaSliceMetaInst udp.coreconvertAsMutSelf_MetaSliceMetaInst)
     (rows : RowsOk udp.fictionet_corelayerRowsSelf_RowsSocketInst)
     {c : Cfg} {n : Usize} {facts : Udp.Host.Facts} (sendFacts : facts.sendFacts = sendFactsOf c)
-    (s : upper.Transports T X B G C O U P D A) (quiet : s.tcp.reports_owed = false)
+    (s : upper.Transports T X B G C O U P D A) (idle : (tcpTakes tcp).pull s.tcp now = ok (.Nothing, s.tcp))
     {q : Udp.Host.Run} {ups : List Up'} (sim : Sim udp c s.udp q ups n) :
     ∃ out reports,
       upper.Transports.Insts.Fictionet_stackUpper.pull_loop1 udp s now true = ok out ∧
       UdpReportSuffix tcp udp now turn holder s reports out ∧ out.tcp = s.tcp := by
   suffices ∀ rank (state : upper.Transports T X B G C O U P D A) (run : Udp.Host.Run) (log : List Up'),
       2 * run.sending.length + run.errors.length = rank →
-      state.tcp.reports_owed = false → Sim udp c state.udp run log n →
+      (tcpTakes tcp).pull state.tcp now = ok (.Nothing, state.tcp) → Sim udp c state.udp run log n →
       ∃ out reports,
         upper.Transports.Insts.Fictionet_stackUpper.pull_loop1 udp state now true = ok out ∧
         UdpReportSuffix tcp udp now turn holder state reports out ∧ out.tcp = state.tcp by
-    exact this _ s q ups rfl quiet sim
+    exact this _ s q ups rfl idle sim
   intro rank
   induction rank using Nat.strong_induction_on with
   | h rank ih =>
@@ -216,11 +213,11 @@ theorem transport_report_drain_eq
       upper.Transports.Insts.Fictionet_stackUpper.pull tcp udp s now = ok out ∧
       TcpReportPrefix tcp udp now turn holder s tcpReports mid ∧
       UdpReportSuffix tcp udp now turn holder mid udpReports out := by
-  obtain ⟨mid, tcpReports, tcpRun, tcpTrace, sameUdp, empty⟩ :=
+  obtain ⟨mid, tcpReports, tcpRun, tcpTrace, sameUdp, idle⟩ :=
     tcp_report_drain_eq tcp udp now turn holder tcpLaw s countRead
   have midSim : Sim udp c mid.udp q ups n := by rw [sameUdp]; exact sim
   obtain ⟨out, udpReports, udpRun, udpTrace, _⟩ :=
-    udp_report_drain_eq tcp udp now turn holder udpLaw rows sendFacts mid empty midSim
+    udp_report_drain_eq tcp udp now turn holder udpLaw rows sendFacts mid idle midSim
   refine ⟨mid, out, tcpReports, udpReports, ?_, tcpTrace, udpTrace⟩
   simp only [upper.Transports.Insts.Fictionet_stackUpper.pull, tcpRun, Std.bind_ok, udpRun]
 

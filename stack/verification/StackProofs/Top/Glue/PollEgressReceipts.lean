@@ -27,78 +27,6 @@ local notation "rowOps" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_cor
 private abbrev EgressRelated (point : Point) :=
   RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets point.control point.joined
 
-/-- Writing the scheduler's TCP timestamp does not advance the layer's clock. -/
-theorem set_tcp_now_keeps_related {point : Point} (related : EgressRelated (tcp := tcp) point) :
-    EgressRelated (tcp := tcp)
-      { point with concrete := { point.concrete with sockets := { point.concrete.sockets with
-        tcp := { point.concrete.sockets.tcp with now := point.concrete.ifaceState.stack.last_now } } } } :=
-  related
-
-/-- A UDP retry drain advances only the UDP state and keeps the native
-socket writeback. Neither the joined TCP table nor the lower reservation
-changes while the earlier layers have no report to deliver. -/
-theorem egress_udp_pull_all_reaches {Q A : Type} {api : Api Layers Q A}
-    {point : Point} {nextUdp : UdpSockets}
-    (related : EgressRelated (tcp := tcp) point)
-    (networkIdle : (networkTakes R MB).pull point.joined.lower point.concrete.ifaceState.stack.last_now =
-      ok (.Nothing, point.joined.lower))
-    (tcpIdle : point.concrete.sockets.tcp.host.reports_owed = false)
-    {handed : Bool} (pull : sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
-      point.concrete.ifaceState.stack.last_now = ok (handed, nextUdp)) :
-    let next : Point := ⟨{ point.concrete with sockets := { point.concrete.sockets with udp := nextUdp } },
-      point.control, { point.joined with upper := { point.joined.upper with second := nextUdp.udp } }⟩
-    PollReach tcp udp api point.joined next.joined ∧ EgressRelated (tcp := tcp) next := by
-  obtain ⟨trace, _⟩ := udp_pull_all_to_run udp pull
-  have udpEq : point.joined.upper.second = point.concrete.sockets.udp.udp :=
-    congrArg (fun j : Layers => j.upper.second) related.2
-  have reportsEq : point.joined.upper.first.reports_owed = point.concrete.sockets.tcp.host.reports_owed :=
-    congrArg (fun j : Layers => j.upper.first.reports_owed) related.2
-  rw [← udpEq] at trace
-  refine ⟨udp_pull_run_reaches tcp udp .start networkIdle (reportsEq.trans tcpIdle) trace, related.1, ?_⟩
-  exact congrArg (fun j : Layers => { j with upper := { j.upper with second := nextUdp.udp } }) related.2
-
-/-- The UDP retry drain can be replayed before an idle lower prepare. The
-lower prepare and the drain keep each other's writes. -/
-theorem egress_udp_pull_after_idle {Q A : Type} {api : Api Layers Q A}
-    {pre post : Point} {nextUdp : UdpSockets}
-    (idle : LowerCall driver now Tcp Udp pre .Nothing none post)
-    (socketsEq : post.concrete.sockets = pre.concrete.sockets)
-    (preRelated : EgressRelated (tcp := tcp) pre)
-    (postRelated : EgressRelated (tcp := tcp) post)
-    (networkIdle : (networkTakes R MB).pull pre.joined.lower pre.concrete.ifaceState.stack.last_now =
-      ok (.Nothing, pre.joined.lower))
-    (tcpIdle : pre.concrete.sockets.tcp.host.reports_owed = false)
-    {handed : Bool} (pull : sockets.udp.UdpSockets.pull_all udp post.concrete.sockets.udp
-      post.concrete.ifaceState.stack.last_now = ok (handed, nextUdp)) :
-    ∃ pre' post',
-      PollReach tcp udp api pre.joined pre'.joined ∧
-      LowerCall driver now Tcp Udp pre' .Nothing none post' ∧
-      pre'.concrete = { pre.concrete with sockets := { pre.concrete.sockets with udp := nextUdp } } ∧
-      post'.concrete = { post.concrete with sockets := { post.concrete.sockets with udp := nextUdp } } ∧
-      post'.concrete.sockets = pre'.concrete.sockets ∧
-      EgressRelated (tcp := tcp) pre' ∧ EgressRelated (tcp := tcp) post' := by
-  have upperEq : post.joined.upper = pre.joined.upper := by
-    cases idle with
-    | idle _ _ upper _ _ => exact upper
-  rw [socketsEq, idle.idle_keeps_last_now] at pull
-  obtain ⟨reached, preKept⟩ := egress_udp_pull_all_reaches (api := api) preRelated networkIdle tcpIdle pull
-  let keptUpper : TransportPair TM UM B G C O U P Rows Addr := { pre.joined.upper with second := nextUdp.udp }
-  let pre' : Point := ⟨{ pre.concrete with sockets := { pre.concrete.sockets with udp := nextUdp } },
-    pre.control, { pre.joined with upper := keptUpper }⟩
-  let post' : Point := ⟨{ post.concrete with sockets := { post.concrete.sockets with udp := nextUdp } },
-    post.control, { post.joined with upper := keptUpper }⟩
-  have idle' : LowerCall driver now Tcp Udp pre' .Nothing none post' := by
-    simpa only [pre', post', socketsEq] using
-      idle.idle_mapUpper { pre.concrete.sockets with udp := nextUdp } keptUpper
-  have postKept : EgressRelated (tcp := tcp) post' := by
-    unfold EgressRelated RelatedByRows
-    dsimp only [post', keptUpper]
-    rw [← upperEq]
-    exact ⟨postRelated.1,
-      congrArg (fun joined : Layers =>
-        (show Layers from { joined with upper := { joined.upper with second := nextUdp.udp } })) postRelated.2⟩
-  exact ⟨pre', post', reached, idle', rfl, rfl, by simp only [pre', post', socketsEq], preKept, postKept⟩
-
 /-- The quiet branch has both eligibility checks false. A skipped check
 records its cache flag, while a performed check records its actual result. -/
 theorem egress_quiet_guards {ready : State} {udpEmpty tcpIdle due waits : Bool}
@@ -161,9 +89,6 @@ theorem egress_quiet_after_lower_idle {Q A : Type} {api : Api Layers Q A} {initi
     cases pre
     exact kept
 
-#print axioms set_tcp_now_keeps_related
-#print axioms egress_udp_pull_all_reaches
-#print axioms egress_udp_pull_after_idle
 #print axioms egress_quiet_guards
 #print axioms egress_quiet_after_lower_idle
 

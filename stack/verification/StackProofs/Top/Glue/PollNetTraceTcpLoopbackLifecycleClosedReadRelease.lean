@@ -77,7 +77,8 @@ theorem ClosedRowAt.release {ss : AppVecSockets} {handle : sockets.TcpHandle} {e
     rfl
   have pull : sockets.tcp.TcpSockets.pull_reports vecTcpSocketsMemory left left.now = ok (false, left) := by
     unfold sockets.tcp.TcpSockets.pull_reports sockets.tcp.TcpSockets.pull_one
-    rw [TcpTop.pull_nothing _ (show left.host.reports_owed = false from reports)]
+    rw [TcpTop.pull_nothing_same _ (show left.host.reports_owed = false from reports)
+      (.inr (by rw [show left.now = 0#u64 from now]; exact Nat.zero_le _))]
     simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair]
   have free : sockets.tcp.TcpSockets.free_if_settled vecTcpSocketsMemory left 0#usize = ok last := by
     unfold sockets.tcp.TcpSockets.free_if_settled

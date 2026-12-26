@@ -78,8 +78,8 @@ private theorem one_report (run : LoopbackTcpReleasedCloseRun (spare := spare) r
       handsOver at_ = Tcp.pull_report vecTcpMemory at_ := by
     change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
       vecTcpMemory at_ 0#u64 = _
-    rw [TcpEffect.Tcp.takes_pull_eq, ite_eq_left owed, TcpEffect.Tcp.pull_report_at_eq,
-      loopback_step_clock_zero _ clock, Std.bind_ok, Std.uncurry_apply_pair]
+    rw [TcpLayerTopClosePull.takes_pull_spec, ite_eq_left owed,
+      ite_eq_right (by rw [clock]; exact Nat.not_lt_zero _)]
   exact ⟨_, _, (pulls host rfl clock).trans first, (pulls (loopbackNormalReportHost host run.lastAck.closed
     (loopbackPureAckSentRow run.receiver) (spare.map Prod.fst)) rfl clock).trans second⟩
 

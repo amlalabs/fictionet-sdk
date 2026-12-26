@@ -76,15 +76,15 @@ theorem loopback_native_socket_drain_server_normal_report
         { «name» := { row := 0#usize, generation := server.generation }, report := .ClosedNormally }),
         one) := by
     change pullTcp vecTcpMemory ss.tcp.host 0#u64 = _
-    rw [TcpEffect.Tcp.takes_pull_eq, ite_eq_left owed, TcpEffect.Tcp.pull_report_at_eq,
-      loopback_step_clock_zero _ clock, Std.bind_ok, Std.uncurry_apply_pair]
+    rw [TcpLayerTopClosePull.takes_pull_spec, ite_eq_left owed,
+      ite_eq_right (by rw [clock]; exact Nat.not_lt_zero _)]
     exact first
   have secondTcp : pullTcp vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst one 0#u64 = ok (.Nothing, two) := by
     have stillOwed : one.reports_owed = true := owed
     have sameClock : one.clock = 0#u64 := clock
     change pullTcp vecTcpMemory one 0#u64 = _
-    rw [TcpEffect.Tcp.takes_pull_eq, ite_eq_left stillOwed, TcpEffect.Tcp.pull_report_at_eq,
-      loopback_step_clock_zero _ sameClock, Std.bind_ok, Std.uncurry_apply_pair]
+    rw [TcpLayerTopClosePull.takes_pull_spec, ite_eq_left stillOwed,
+      ite_eq_right (by rw [sameClock]; exact Nat.not_lt_zero _)]
     exact second
   have pass1 : sockets.tcp.TcpSockets.pull_one vecTcpSocketsMemory ss.tcp 0#u64 =
       ok (true, { ss.tcp with host := one }) := by

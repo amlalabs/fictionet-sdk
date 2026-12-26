@@ -1,6 +1,9 @@
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import StackProofs.Top.Glue.PollEntryLinkClockSpec
-import StackProofs.Top.Glue.PollClosingTcpCalls
+import StackProofs.Top.Glue.PollClosingSweep
+import TcpLayer.Top.Join.ResolutionSettleMeets
+import TcpLayer.Top.Join.ReportPullReadback
+import LayerJoin.ChainIdle
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 
 /-! # What the pulls of a poll entry leave of the joined layers

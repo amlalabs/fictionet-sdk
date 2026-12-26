@@ -51,7 +51,15 @@ private theorem beforeWake.pull {p}
         omega
     · exact report (clock := s.clock) rows live live.2.1 (fun _ => rfl) run
   · cases (Library.ok_pair_inj run).2
-    exact live
+    refine ⟨live.1, ?_, ReportRows.quiet (host := s) ⟨rfl, fun _ row at_ => ⟨row, row.reports, at_, rfl⟩⟩ live.2.2 ?_ ?_⟩
+    · exact (quietClock_between s now).2.trans (max_le live.2.1 ((Nat.min_le_left _ _).trans later))
+    · exact (quietClock_between s now).2.trans (max_le live.2.1 ((Nat.min_le_left _ _).trans later))
+    · intro late
+      have between := quietClock_between s now
+      change (clockAt tick).val ≤ s.clock.val at late
+      rw [clockAt_val] at late
+      unfold Machines.callTime at late between
+      exact UScalar.eq_of_val_eq (by omega)
 
 private theorem beforeWake.drain
     (rows : RowsLawful ops) (live : beforeWake mem s tick)

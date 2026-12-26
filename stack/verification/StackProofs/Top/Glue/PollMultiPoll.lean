@@ -1,7 +1,10 @@
 import StackProofs.Top.Glue.PollStateInvariant
 import StackProofs.Top.Glue.PollEntryAddressedConfig
 import StackProofs.Top.Glue.PollEgressFrame
-import StackProofs.Top.Glue.PollClosingTcpCalls
+import StackProofs.Top.Glue.PollClosingSweep
+import TcpLayer.Top.Join.ResolutionSettleMeets
+import TcpLayer.Top.Join.ReportPullReadback
+import LayerJoin.ChainIdle
 import UdpLayer.Top.Join.ReportPullForm
 import StackProofs.Lemmas.HeadlineBridges
 import StackProofs.Lemmas.IpToldRecorded
