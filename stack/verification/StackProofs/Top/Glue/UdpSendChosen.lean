@@ -31,7 +31,7 @@ theorem UdpSourceFor.held4 {remote : Array U8 4#usize} {source : addresses.Addre
   obtain ⟨cidr, inside, rfl⟩ := List.mem_map.mp member
   have held : fictionet_layer_ip.Host.holds4 (ipMem R MB) st.ip.host a = ok true := by
     rw [IpLayerRoutes.holds4_local (ipMem R MB) st.ip.host rfl (by simpa using fits) rfl
-      st.ip.host.config [] [] [] a]
+      st.ip.host.config ⟨[], []⟩ [] [] a]
     exact congrArg ok ((IpLayerV4.local4_hostOf_iff _ _ _ _ _ _).mpr ⟨cidr, inside, congrArg BitVec.toNat same⟩)
   have holds : Stack.holds_source st (.V4 (core.num.U32.to_be_bytes a)) = ok true := by
     simp only [Stack.holds_source, lift, Std.bind_ok, UdpLayerRfc.from_to_u32, held, ↓reduceIte]
@@ -53,6 +53,7 @@ theorem UdpEndsNow.of_chosen4 {slot len : Usize} {mode : fictionet_interface_dat
     UdpEndsNow udp table st slot mode ⟨⟨.V4 ip, port⟩, none⟩ len (.Ok (.V4 src, .V4 ip, .Unchecked)) := by
   refine .of_not_do other read ((udpEndsFrom_chosen (by simp [udpSourceLeft, udpNamed, free]) picked).trans ?_) (by simp) (picked.held4 fits)
   unfold sockets.udp_calls.ends_of
-  simp [bound, to_, lift, remote, small, source_of_explicit_unchecked free picked.nonzero]
+  simp [bound, to_, lift, remote, source_of_explicit_unchecked free picked.nonzero]
+  exact ite_eq_right (Nat.not_lt.mpr small)
 
 end StackGlue.Poll

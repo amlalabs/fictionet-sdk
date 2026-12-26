@@ -148,7 +148,7 @@ private theorem configured_at (room : 40 ≤ MB.val) (ip : IpHeld R MB) (ready :
   replace value4 : s4.val = [] := value4
   replace value6 : s6.val = [⟨own, 64#u8⟩] := value6
   have may : ∀ cidr ∈ s6.val, cidr.«prefix».val ≤ 128 ∧ FictionetSpec.Ip.Host.Assignable
-      (IpLayerHost.hostOf ip.host.config [] [⟨own, 64#u8⟩] [] []) true
+      (IpLayerHost.hostOf ip.host.config [] ⟨[⟨own, 64#u8⟩], []⟩ [] []) true
       (FictionetSpec.Ip.natBytes 16 cidr.address.val) := by
     rw [value6]
     intro cidr inside
