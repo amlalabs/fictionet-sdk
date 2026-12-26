@@ -135,14 +135,6 @@ private theorem retry_passive_syn_timer {row next : conn.Conn B E} {seg : arrive
     have sent : row.send.max ≠ row.send.iss := fun same => by simp_all [synAckUnsent, matched.state]
     exact sent (rest.1.trans syn)
 
-theorem crossing_syn_ack_timer {row next : conn.Conn B E} {seg : arrive.Seg}
-    (run : arrive.Conn.crossing_syn_ack iR iM eR eM row seg = ok next) : TimerKept next row := by
-  cases (crossing_syn_ack_effect iR iM eR eM row seg next).mp run with
-  | kept => timer_row
-  | @settled syn ece cwr _ _ _ _ _ refresh =>
-    have settled := ecn_timer row _ (crossingSettled_hold row syn ece cwr)
-    exact (refresh_cold_mask_timer refresh).trans settled
-
 /-- In SYN-RECEIVED our SYN is not acknowledged (`unacked`): a SYN that comes again takes SND.NXT back to it. -/
 theorem arrive_open_general_with_timer {row next : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {len : U8} {ce : Bool} {reply : arrive.Reply}

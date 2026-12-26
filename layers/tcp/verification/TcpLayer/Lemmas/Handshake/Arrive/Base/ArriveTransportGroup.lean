@@ -310,33 +310,6 @@ theorem arrive_transport_discarded_same_with {mem : memory.Memory M Bf Rn Rw Ow}
   exact ⟨.Done, { s with clock := eff }, harr, trivial, Or.inl ⟨[.host he], ⟨hRel', rfl, hwit⟩, hAt, hOT,
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
-/-- `arrive_transport_discarded_same_with` at the relation's own witness. -/
-theorem arrive_transport_discarded_same {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    (srcA dstA : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (segIn : TcpProtoSpec.SegmentIn) (decErr : fictionet_proto_tcp.segment.DecodeError)
-    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (heff : eff.val = max s.clock.val (callTime now))
-    (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
-      ta ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-    (harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, { s with clock := eff }))
-    (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
-    (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
-    (hnet_pair : ∀ sp dp : UInt16,
-      HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =
-        some (netSwap (netOf net)))
-    (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
-      .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
-    (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr))) :
-    ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
-  exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowsKept
-    (arrive_transport_discarded_same_with now eff proto dg srcA dstA net bytes segIn decErr hRel heff
-      hhost_le harr hbytes_eq hloc_eq hnet_pair hbelow_eq hrec_raw hreads hrows hnb hdue)
-
 /-- A decoded group arrival records silent discard, with only the native
 host clock advanced. This holds for every connection phase. -/
 theorem arrive_transport_group_with {mem : memory.Memory M Bf Rn Rw Ow}
@@ -834,7 +807,6 @@ theorem take_eq_take_general_of_rows_due {mem : memory.Memory M Bf Rn Rw Ow}
         exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩
     · simp only [h20, ↓reduceIte]
       exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩
-
 
 /-- `take_eq_take_general_of_rows_due` when the segment finds no ESTABLISHED row. -/
 theorem take_eq_take_general_of_rows {mem : memory.Memory M Bf Rn Rw Ow}

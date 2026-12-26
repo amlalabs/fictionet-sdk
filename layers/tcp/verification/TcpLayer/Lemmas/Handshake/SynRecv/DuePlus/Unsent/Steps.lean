@@ -191,41 +191,6 @@ private theorem synRecv_unsent_after_quiet_native_tick
     (far_or_gt_of_not_due noPersist) (Or.inl idle)
   exact ⟨keptOpen, frame.clock, row1, occupied, state', now', send', ends', quiet, far⟩
 
-/-- A selected pacing release before any retry keeps an unsent SYN-RECEIVED
-row at the same tuple and leaves the arrival tick quiet. -/
-theorem synRecv_unsent_after_ecn_release
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
-    {l events : List (CallsEv Msg)} {h : List LayerEv}
-    {slot : Usize} {row : conn.Conn Bf Rn} {closed : Bool}
-    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s0 l h)
-    (rows : RowsInv mem laws config key cookieKey deviceMtu s0 cs l)
-    (nb : NotBeforeInv deviceMtu mem laws s0 cs l) (due : DueInv deviceMtu mem laws s0 cs l)
-    (selected : SlotSome mem s0 slot row)
-    (state : row.state = .SynReceived) (unsent : row.send.max = row.send.iss)
-    (release : TickEcnRelease row s0.clock)
-    (noRetry : row.retrans.first_handoff = .None ∨
-      (row.retrans.first_handoff = .Deferred ∧ ¬ DeferredDeadlineDue row s0.clock))
-    (tick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after))
-    (out : TickRowOut mem laws config key cookieKey deviceMtu s0 l h slot row s0.clock closed after)
-    (rows' : RowsInv mem laws config key cookieKey deviceMtu after cs' (l ++ events))
-    (nb' : NotBeforeInv deviceMtu mem laws after cs' (l ++ events)) :
-    closed = false ∧ after.clock = s0.clock ∧
-      ∃ current, SlotSome mem after slot current ∧
-        current.state = .SynReceived ∧ current.now = s0.clock ∧
-        current.send = row.send ∧ current.ends = row.ends ∧
-        ¬ (current.timers.wake.val ≤ s0.clock.val ∧ current.timers.wake < seq.FAR) ∧
-        current.incarnation.tw_at_far = false := by
-  refine synRecv_unsent_after_quiet_native_tick rel rows nb due selected state unsent
-    release.wake_due ?_ tick out rows' nb'
-  intro current run
-  have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue rows nb due selected
-  exact TcpLayerTopTimersTickEcnShape.synRecv_ecn_release_quiet_fields
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    inv rfl release state noRetry run
-
 /-- A deferred SYN-RECEIVED retry below R2 keeps the same unsent selected row
 and leaves no second tick due at the arrival clock. -/
 theorem synRecv_unsent_after_deferred_retry
@@ -348,8 +313,6 @@ theorem synRecv_unsent_deferred_retry_tick_plus
       kept.only_logged, kept.opened⟩, reads', rows', nb', due', atTime, onTime⟩
 
 #print axioms synRecv_unsent_idle_far
-
-#print axioms synRecv_unsent_after_ecn_release
 
 #print axioms synRecv_unsent_after_deferred_retry
 

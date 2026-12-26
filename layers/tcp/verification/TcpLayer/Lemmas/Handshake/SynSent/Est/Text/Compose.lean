@@ -137,13 +137,6 @@ def SynAckTextTakenOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row decoded bytes) →
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b
 
-/-- The plain arrival of a taken textual `<SYN,ACK>`. -/
-theorem synAckTextArriveOk_of_taken (taken : (SynAckTextTakenOk cookieKey deviceMtu)) :
-    (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey deviceMtu) :=
-  fun H target state sent quiet controls =>
-    (TcpLayerTopRowsInvPlusArriveSynSent.arriveOblPlus_of_takenArriveOblPlus
-      (taken H target state sent quiet controls)).toArriveObl
-
 /-! ## The leaves -/
 
 /-- No URG, text, and no FIN or a FIN at or past the window. -/
@@ -299,4 +292,3 @@ end TcpLayerTopHandshakeSynSentEstTextCompose
 #print axioms TcpLayerTopHandshakeSynSentEstTextCompose.finZero_arriveOk
 #print axioms TcpLayerTopHandshakeSynSentEstTextCompose.leaf_cases
 #print axioms TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of
-#print axioms TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of_taken

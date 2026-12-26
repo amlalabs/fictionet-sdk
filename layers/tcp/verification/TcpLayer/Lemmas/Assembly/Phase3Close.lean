@@ -115,13 +115,6 @@ def IsPhase3Arrival (mem : memory.Memory M Bf Rn Rw Ow)
   ∃ i row hasFin, TargetsRow mem s b i row hasFin ∧
     (IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true))
 
-/-- Phase 1 arrivals: everything else (`PathMtu`, `ProbeDue`, ICMP `Error`,
-malformed/dropped/ignored segments, CLOSED-port segments, and segments targeting
-`Closed`/`Listen`/`SynSent`/`SynReceived` rows). -/
-def IsPhase1Arrival (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (b : Bl) : Prop :=
-  ¬ IsPhase2Arrival mem s b ∧ ¬ IsPhase3Arrival mem s b
-
 end TcpLayerTopAssembly
 
 namespace TcpLayerTopHandshakeSynSentDue
