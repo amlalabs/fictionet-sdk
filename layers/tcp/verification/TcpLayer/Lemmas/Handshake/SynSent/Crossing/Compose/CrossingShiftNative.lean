@@ -600,12 +600,8 @@ theorem crossing_last_send_native {B E : Type}
 
 /-- Reinterpreting a pre-handshake history under the negotiated agreement and
 appending its crossing SYN leaves the NewReno recovery end in the log. -/
-theorem crossing_newreno_log {B E : Type} {row : conn.Conn B E} {inc : Inc Msg}
-    {a : Agreed} {x : Rx} {more : RecvMore}
-    (send : TcpLayerTopHandshakeSynSentEstFields.SynSentSnd row inc)
-    (noProc : NoProc inc.proto)
-    (action : x.d.action = .process) (noAck : x.seg.header.flags.ack = false)
-    (initial : x.seg.isInitialSyn = true) :
+theorem crossing_newreno_log {inc : Inc Msg} {a : Agreed} {x : Rx} {more : RecvMore}
+    (noProc : NoProc inc.proto) (noAck : x.seg.header.flags.ack = false) :
     newRenoRecoveryEnd a (entries (crossingInc inc a x more).log) =
       newRenoRecoveryEnd inc.agreed (entries inc.log) := by
   let tr := entries inc.log

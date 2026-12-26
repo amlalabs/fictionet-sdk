@@ -105,7 +105,9 @@ theorem started_alike {p : RtoProfile} {y : UInt32} {timer : Rat} (one : Uniq.Fr
     rwa [(List.take_concat_get' _ _ inside).symm, got, is, ← List.append_assoc, ← List.append_assoc,
       SendStream.proj_append, SendStream.proj_append (front₂ ++ _)] at next
   · have there := none_ j x more
-    rw [Nat.add_assoc, ← List.take_add, List.drop_length_add_append, List.take_length_add_append_add] at *
+    rw [Nat.add_assoc, List.drop_length_add_append] at here
+    rw [← List.take_add, Nat.add_assoc, List.drop_length_add_append, Nat.add_assoc, List.take_length_add_append] at there
+    rw [← List.take_add, Nat.add_assoc _ m 1, Nat.add_assoc, List.take_length_add_append]
     exact ((along _).1.new x).symm.trans (there here)
 
 end TcpLayerLate

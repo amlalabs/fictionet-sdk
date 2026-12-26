@@ -793,7 +793,7 @@ theorem selected_crossing_recovery {B E : Type}
             action ackOff initial]; rfl)
         (TcpLayerTopHandshakeSynSentCrossingStep.acksNew_of_no_ack _ _ ackOff) }
   · intro _ _
-    have same := crossing_newreno_log (a := a) (more := more) send noProc action ackOff initial
+    have same := crossing_newreno_log (a := a) (more := more) noProc ackOff
     change newRenoRecoveryEnd a (entries result.log) = _ at same
     change (∀ e, newRenoRecoveryEnd a (entries result.log) = some e → _) ∧
       (newRenoRecoveryEnd a (entries result.log) = none → _)

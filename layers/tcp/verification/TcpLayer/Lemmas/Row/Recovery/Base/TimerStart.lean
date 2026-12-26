@@ -161,11 +161,12 @@ macro "timer_keep" : tactic =>
     | exact id
     | (intro old
        refine TcpLayerTopRowRecovery.TimerStart.of_append (es := ?es) old ?agreed ?log ?noSample ?four ?una ?smax ?handoff ?since
-         ?retransmit ?rto
+         ?retransmit ?rto ?noNew
        case log => first | exact (List.append_nil _).symm | assumption
        case agreed => first | rfl | assumption
        case noSample => first | (intro _ member; nomatch member) | (exact fun _ member => by simp at member) |
          (simp [List.takeWhile, Entry.isReaction, Entry.isRtt]; done)
+       case noNew => exact .of_quiet (by simp)
        case four => first | exact id | (intro f; simpa only [*] using f)
        all_goals first | rr_keep | (simp only [*]; done)))
 
