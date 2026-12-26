@@ -39,7 +39,7 @@ theorem ipNativeRoutedStep_handsUp4 {c₀ : fictionet_layer_ip.Config} {st st' :
       exact ⟨⟨_, q', (taken.plain (by cases ev <;> first | rfl | cases up)).silentStep ordinary silent⟩, rfl⟩
     | routedWrap4 => cases is_; obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; cases up
     | routedWrap6 => cases is_; obtain ⟨_, _, _, _, rfl, _⟩ := step; cases up
-    | configuredReconfig6 => cases is_; obtain ⟨_, _, _, ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩⟩ := step <;> cases up
+    | configuredReconfig6 => cases is_; obtain ⟨_, _, _, _, ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩⟩ := step <;> cases up
     | _ => cases is_
   | _ => cases is_
 
