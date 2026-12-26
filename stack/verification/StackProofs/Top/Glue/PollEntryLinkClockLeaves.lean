@@ -37,10 +37,6 @@ theorem advancedNow_val_le {cur now bound : U64}
   rw [LinkEffect.advancedNow_val]
   omega
 
-private theorem same_now_eq {a b : ArrayLink} (h : LinkRecord.Part.now.Same a b) :
-    b.now = a.now := by
-  simpa [LinkRecord.Part.Same] using h
-
 /-! ## Section 2: Link clock preservation across configure, arrive, refused, and pull -/
 
 theorem link_address4_keeps_now
@@ -79,11 +75,11 @@ private theorem router_lifetime_keeps_now {s s' : ArrayLink} {now : U64} {router
         simp only [Std.uncurry_apply_pair] at h
         obtain ⟨s1, hrc, h⟩ := Library.bind_ok_inv h
         have h1 := (LinkLayerTop.routers_changed_now_rs hrc).1
-        exact (same_now_eq (LinkEffect.schedule_keeps_parts Mem h .now (by decide))).trans h1
+        exact (LinkEffect.schedule_keeps_parts Mem h).now.trans h1
     · iterate 2 (obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h)
       obtain ⟨s1, hs1, h⟩ := Library.bind_ok_inv h
       cases Library.ok_inj hs1
-      exact same_now_eq (LinkEffect.schedule_keeps_parts Mem h .now (by decide))
+      exact (LinkEffect.schedule_keeps_parts Mem h).now
 
 private theorem router_advertised_keeps_now {s s' : ArrayLink} {now : U64}
     {env : fictionet_layer_link.ndwire.Envelope} {rd : fictionet_layer_link.ndwire.Read}
@@ -196,7 +192,7 @@ private theorem discovery_keeps_now {s s' : ArrayLink} {now : U64}
                       split at hs3 <;> (
                         obtain ⟨⟨_, s6⟩, howe, hs3⟩ := Library.bind_ok_inv hs3
                         cases Library.ok_inj hs3
-                        exact (same_now_eq (LinkEffect.owe_nd_keeps_parts Mem howe .now (by decide))).trans h5)
+                        exact (LinkEffect.owe_nd_keeps_parts Mem howe).now.trans h5)
                 · cases Library.ok_inj hs3; exact h2
           · obtain ⟨s3, hs3, h⟩ := Library.bind_ok_inv h
             cases (Library.ok_pair_inj h).2
@@ -297,6 +293,7 @@ theorem link_pull_clock_le {s s' : ArrayLink} {now bound : U64} {p}
     (h : StackDriven.Prepare.linkTakes.pull s now = ok (p, s'))
     (hcur : s.now.val ≤ bound.val) (hnow : now.val ≤ bound.val) :
     s'.now.val ≤ bound.val := by
+  dsimp only [StackDriven.Prepare.linkTakes] at h
   by_cases quiet : LinkEffect.Quiet s now
   · rw [LinkEffect.pull_quiet Mem quiet] at h
     cases (Library.ok_pair_inj h).2
