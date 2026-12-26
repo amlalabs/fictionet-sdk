@@ -33,19 +33,7 @@ def alive.Conn.set_user_timeout
       coreconvertAsMutESliceRunInst self
   let i ←
     if self1.settings.user_timeout_ms = seq.FAR
-    then
-      counted_do
-      let (i1, rl) ←
-        if self1.incarnation.send.max > self1.incarnation.send.una
-        then
-          _root_.Counted.C.pure (self1.incarnation.retrans.una_since, self1.incarnation.retrans)
-        else _root_.Counted.C.pure (self1.now, self1.incarnation.retrans)
-      _root_.Counted.C.pure
-        {
-          self1.incarnation
-            with
-            last_heard := self1.now, outstanding_since := i1, retrans := rl
-        }
+    then _root_.Counted.C.pure { self1.incarnation with last_heard := self1.now }
     else _root_.Counted.C.pure self1.incarnation
   let i1 ← alive.clamp_idle_ms timeout_ms
   let (s, b) ←

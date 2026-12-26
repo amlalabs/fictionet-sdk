@@ -275,7 +275,7 @@ theorem react_nonTxRx {e : Entry Msg} (he : ReactEntry e) :
       (fun _ h => nomatch h), fun _ h => nomatch h⟩
 
 def RetKeep {B E : Type} (x d : conn.Conn B E) : Prop :=
-  d.retrans = x.retrans ∧ d.outstanding_since = x.outstanding_since ∧
+  d.retrans = x.retrans ∧ d.retrans.retry_since = x.retrans.retry_since ∧
   d.now = x.now ∧ d.state = x.state ∧ d.send.una = x.send.una ∧
   d.send.max = x.send.max ∧ d.send.window = x.send.window ∧ d.recv.next = x.recv.next ∧
   d.send.iss = x.send.iss

@@ -141,7 +141,7 @@ theorem go_tail_keep {B E : Type}
      c'.timers = c2.timers) ∧
     c'.send = c2.send ∧ c'.now = c2.now ∧ c'.state = c2.state ∧
     c'.rtt = c2.rtt ∧ c'.rtt_config = c2.rtt_config ∧ c'.retrans = c2.retrans ∧
-    c'.outstanding_since = c2.outstanding_since ∧ c'.reopen = c2.reopen ∧
+    c'.retrans.retry_since = c2.retrans.retry_since ∧ c'.reopen = c2.reopen ∧
     c'.idle = c2.idle ∧ c'.keep_alive_ms = c2.keep_alive_ms ∧
     c'.user_timeout_ms = c2.user_timeout_ms ∧ c'.agreed = c2.agreed ∧
     c'.send_cold = c2.send_cold ∧
@@ -157,7 +157,7 @@ theorem go_tail_keep {B E : Type}
       (c2.user_timeout_ms = seq.FAR ∨
         (1 ≤ c2.user_timeout_ms.val ∧ c2.user_timeout_ms.val ≤ seq.FAR.val / 4)) →
       ¬ (c2.keep_alive_ms = seq.FAR ∧ c2.user_timeout_ms = seq.FAR) →
-      c2.send.iss.val ≤ c2.send.una.val → c2.outstanding_since.val ≤ c2.now.val →
+      c2.send.iss.val ≤ c2.send.una.val → c2.retrans.retry_since.val ≤ c2.now.val →
       c'.keep_alive_owed = .No ∧ c'.keep_alive_from = c2.now ∧ c'.last_heard = c2.now ∧
       IdleClauses c') ∧
     c'.has_rx_ack_window = c2.has_rx_ack_window ∧ c'.last_rx_ack_window = c2.last_rx_ack_window := by
@@ -205,7 +205,7 @@ theorem go_tail_keep {B E : Type}
   obtain rfl := TcpLayerArrive.ok_inj hc3'
   have h3 : c3.rtt_config = c2.rtt_config ∧ c3.send = c2.send ∧ c3.now = c2.now ∧
       c3.rtt = c2.rtt ∧ c3.reopen = c2.reopen ∧ c3.retrans = c2.retrans ∧
-      c3.outstanding_since = c2.outstanding_since ∧ c3.idle = c2.idle ∧
+      c3.retrans.retry_since = c2.retrans.retry_since ∧ c3.idle = c2.idle ∧
       c3.keep_alive_ms = c2.keep_alive_ms ∧ c3.user_timeout_ms = c2.user_timeout_ms ∧
       c3.agreed = c2.agreed ∧ c3.send_cold = c2.send_cold := by
     rw [hc3eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -412,7 +412,7 @@ theorem go_tail_keep {B E : Type}
   obtain ⟨g_cfg, g_send, g_now, g_rtt, g_reopen, g_retrans, g_os, g_idle, g_kam, g_utm, g_agreed,
     g_cold⟩ := h3
   refine ⟨v.retransmit.trans h3rt, ?_, ?_, ?_, v.send.trans g_send, v.now.trans g_now, stateFinal,
-    v.rtt.trans g_rtt, ?_, v.retrans.trans g_retrans, v.outstanding_since.trans g_os,
+    v.rtt.trans g_rtt, ?_, v.retrans.trans g_retrans, v.retry_since.trans g_os,
     v.reopen.trans g_reopen, v.idle.trans g_idle, v.keep_alive_ms.trans g_kam,
     v.user_timeout_ms.trans g_utm, ?_, v.send_cold.trans g_cold, view, karn, stateAfterAck,
     ⟨rowSettings.agreed, rowSettings.generation, rowSettings.ends, rowSettings.reset,

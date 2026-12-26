@@ -55,7 +55,7 @@ private structure Windowed (y : conn.Conn Bf Rn) (una ack scaled : U64) (z : con
     incarnation.send := { y.incarnation.send with
       window := w, wl1 := wl1, wl2 := wl2, taken := tk, edge := ed }
     incarnation.cold_mask := mask, incarnation.probe_answered := answered
-    incarnation.outstanding_since := since, incarnation.retrans := retrans, incarnation.timers := timers }
+    incarnation.retrans := retrans, incarnation.timers := timers }
   waited : TimersWaited y z
   mask : ColdMaskSound z
   owes : y.flight.retry_end = 0#u64 → z.owes = y.owes
@@ -73,7 +73,7 @@ private theorem Windowed.of_taken {y z : conn.Conn Bf Rn} {una ack scaled : U64}
       incarnation.send := { y.incarnation.send with
         window := w, wl1 := wl1, wl2 := wl2, taken := tk, edge := ed }
       incarnation.cold_mask := mask, incarnation.probe_answered := answered
-      incarnation.outstanding_since := since, incarnation.retrans := retrans })
+      incarnation.retrans := retrans })
     (mask : ColdMaskSound z) (owes : y.flight.retry_end = 0#u64 → z.owes = y.owes)
     (newer : TcpEffect.updateWindowNewer y y.recv.next ack = true →
       z.send.window = scaled ∧ z.send.wl1 = y.recv.next ∧ z.send.wl2 = ack)

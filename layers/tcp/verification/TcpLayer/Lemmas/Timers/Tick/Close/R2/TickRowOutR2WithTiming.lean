@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.Row.Unexpired
 import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Timers.Tick.Close.Records
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
@@ -121,7 +122,8 @@ def R2RetryMatches (deviceMtu : Aeneas.Std.U32) {mem : memory.Memory M Bf Rn Rw 
         some (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64
           then row.retrans.probe_since.val else row.retrans.retry_since.val)) ∧
       (rtoExpiryCount row).val =
-        min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val]) pos) U8.max
+        min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val]) pos) U8.max ∧
+      TcpLayerTopTimersTickRow.WaitsAgree row inc
 
 /-- Selected-record R2 retry clock and prospective count on the slot's active incarnation in `cs`. -/
 def R2RetryMatchesCs {Bf Rn : Type}
@@ -133,7 +135,8 @@ def R2RetryMatchesCs {Bf Rn : Type}
         some (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64
           then row.retrans.probe_since.val else row.retrans.retry_since.val)) ∧
       (rtoExpiryCount row).val =
-        min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val]) pos) U8.max
+        min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val]) pos) U8.max ∧
+      TcpLayerTopTimersTickRow.WaitsAgree row inc
 
 section
 
@@ -375,34 +378,10 @@ theorem tick_row_r2_rel_with_timing_cs
         · obtain ⟨_, hpaY⟩ := ((hrmi.alive_sync hft).2.2.1 hnot_tw).mpr hpa
           rw [hrmi.syn_probe_unanswered hft hsyn] at hpaY
           cases hpaY
-      have hFp : 0 < seq.FAR.val := by rw [seq.FAR_val]; decide
-      have hho_false : TcpEffect.halfOpenPassive row = false := by
-        cases hho : TcpEffect.halfOpenPassive row with
-        | false => rfl
-        | true => exact absurd ((TcpEffect.halfOpenPassive_iff row).mp hho) hnsr
-      have hguard : now = seq.FAR → row.user_timeout_ms ≠ seq.FAR →
-          row.send.una.val < row.send.max.val →
-          ¬ (TcpEffect.halfOpenPassive row = true ∧ row.incarnation.retrans.retransmissions = 0#u8) →
-          row.outstanding_since.val + row.user_timeout_ms.val ≠ seq.FAR.val := by
-        intro hfar hne hm hnot_ho heq
-        apply hnut.2
-        have hutb : row.user_timeout_ms.val ≤ seq.FAR.val / 4 := by
-          rcases hutms with h0 | h0
-          · exact absurd h0 hne
-          · exact h0.2
-        have timeoutBelow : row.user_timeout_ms.val < seq.FAR.val := by omega
-        have reached : row.user_timeout_ms.val ≤ seq.FAR.val - row.outstanding_since.val := by omega
-        refine ⟨hfar, timeoutBelow, hft, hnot_tw, fun ⟨hw0, hpa, hlt⟩ =>
-          hr2.2.2.2.2 ⟨fun he => by rw [he] at hlt; exact lt_irrefl _ hlt, hw0, hpa⟩, hnot_ho, hm, ?_⟩
-        rw [hfar]
-        exact reached
-      have hut_false : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false :=
-        TcpLayerTopTimersTickRow.userTimeoutExpiredAt_eq_false_of_not_reached now hrmi hft
-          hnot_tw hiss p2 p3 hidle_iff (fun hon => (p10.2.2 hon).2)
-          (fun hon hm => (hrmi.retrans_sync hft hm).2.1 hon) hnut.1 hguard
-          (fun h => by rw [hho_false] at h; cases h)
-          (fun h => by rw [hho_false] at h; cases h)
-          (fun h => by rw [hho_false] at h; cases h)
+      obtain ⟨logicalClock, countRead, waits⟩ := retry inc hlast
+      have hut_false := TcpLayerTopTimersTickRow.unexpired_at_retransmit hS hrmi hft hnot_tw waits
+        (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR hRel.only_logged hrmi.in_names (List.mem_of_getLast? hlast))
+        hnut.1 hnut.2 hret
       have hece_ok : ∀ i x m, (entries inc.log)[i]? = some (.received x m) →
           x.d.action = .process → x.seg.header.flags.ece = true →
           ecnMayMark (proj ((entries inc.log).take i)) = true →
@@ -418,7 +397,6 @@ theorem tick_row_r2_rel_with_timing_cs
         have hrn : (row.timers.retransmit.val : Rat) ≤ (now.val : Rat) := by
           exact_mod_cast hret.1
         exact (ecnDeadline_le_of_finite hret.2 hle).trans hrn
-      obtain ⟨logicalClock, countRead⟩ := retry inc hlast
       have counted := hr2.2.1
       have r1Limit : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
       rw [r1Limit] at counted

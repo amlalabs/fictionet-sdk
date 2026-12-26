@@ -28,9 +28,7 @@ import FictionetLayerTcp.Groups.arrive_Conn_advance_una_inner
    - `in_flight` (`ack < SND.MAX`): resets `retry_since`,
      `retransmissions`, and `r1_advised`, reads `rto_ms`, rearms retransmission
      at `now.saturating_add rto`, or at the end of the hold when that is later
-     (`inFlightDue`, `AdvanceUnaInFlightTimer`), and restarts
-     `outstanding_since` to `now` when `idle_on` answers `true`
-     (`AdvanceUnaIdle`).
+     (`inFlightDue`, `AdvanceUnaInFlightTimer`).
 
 `advance_una_inner_effect` states a run as `AdvanceUnaInnerRun`. This is the
 only file that unfolds `arrive.Conn.advance_una_inner`. -/
@@ -227,31 +225,14 @@ inductive AdvanceUnaAllAckedTimer (self2 : conn.Conn B E) : conn.Conn B E → Pr
         (allAckedDue self2) = ok self3) :
       AdvanceUnaAllAckedTimer self2 { self3 with changed := true }
 
-/-- Retransmission timer update when data remains in flight past `ack`. -/
+/-- Retransmission timer update when data remains in flight past `ack`, returning the final
+`changed := true` row. -/
 inductive AdvanceUnaInFlightTimer (self2 : conn.Conn B E) (rearmAt : U64) :
     conn.Conn B E → Prop
   | set {self3 : conn.Conn B E}
       (set_ok : conn.Conn.set_retransmit iR iM eR eM (advanceUnaInFlight self2)
         (inFlightDue self2 rearmAt) = ok self3) :
-      AdvanceUnaInFlightTimer self2 rearmAt self3
-
-/-- Idle-timer tail when data remains in flight past `ack`: restarts
-`outstanding_since` to `now` when `idle_on` answers `true`, and marks the row
-changed. -/
-inductive AdvanceUnaIdle (self3 : conn.Conn B E) : conn.Conn B E → Prop
-  /-- Keep-alives or the user timeout enabled: updates `outstanding_since` to
-  `self3.now` and marks `changed := true`. -/
-  | on
-      (idle_ok : alive.Conn.idle_on iR iM eR eM self3 = ok true) :
-      AdvanceUnaIdle self3
-        { self3 with
-          incarnation := { self3.incarnation with outstanding_since := self3.now },
-          changed := true }
-  /-- Neither keep-alives nor the user timeout enabled: keeps
-  `outstanding_since` and marks `changed := true`. -/
-  | off
-      (idle_ok : alive.Conn.idle_on iR iM eR eM self3 = ok false) :
-      AdvanceUnaIdle self3 { self3 with changed := true }
+      AdvanceUnaInFlightTimer self2 rearmAt { self3 with changed := true }
 
 /-- What a run of `arrive.Conn.advance_una_inner` produces. -/
 inductive AdvanceUnaInnerRun (self : conn.Conn B E) (ack : U64)
@@ -274,11 +255,10 @@ inductive AdvanceUnaInnerRun (self : conn.Conn B E) (ack : U64)
       (timer_step : AdvanceUnaAllAckedTimer iR iM eR eM self2 out) :
       AdvanceUnaInnerRun self ack stamps eceBlock out
   /-- Data remains in flight (`ack < SND.MAX`): updates the send buffer,
-  handshake edge, and congestion state, resets retransmission tracking, runs
-  the in-flight retransmission timer update, and updates `outstanding_since`
-  via `idle_on`. -/
+  handshake edge, and congestion state, resets retransmission tracking, and runs
+  the in-flight retransmission timer update. -/
   | in_flight {issNext textStart textEnd acked rto : U64} {sendBuf : ring.Ring B}
-      {self1 self2 self3 out : conn.Conn B E} {acknowledged : Bool × flight.Flight E}
+      {self1 self2 out : conn.Conn B E} {acknowledged : Bool × flight.Flight E}
       (iss_next_ok : self.incarnation.send.iss + 1#u64 = ok issNext)
       (text_start_ok : seq.max64 self.incarnation.send.una issNext = ok textStart)
       (text_end_ok : seq.min64 ack (advanceUnaFinAt self.incarnation.send.fin) = ok textEnd)
@@ -291,8 +271,7 @@ inductive AdvanceUnaInnerRun (self : conn.Conn B E) (ack : U64)
       (below_max : ack < self2.incarnation.send.max)
       (rto_ok : conn.Conn.rto_ms iR iM eR eM (advanceUnaInFlight self2) = ok rto)
       (timer_step : AdvanceUnaInFlightTimer iR iM eR eM self2
-        (core.num.U64.saturating_add self2.now rto) self3)
-      (idle_step : AdvanceUnaIdle iR iM eR eM self3 out) :
+        (core.num.U64.saturating_add self2.now rto) out) :
       AdvanceUnaInnerRun self ack stamps eceBlock out
 
 /-- Every run of `AdvanceUnaBuffer` produces the same ring buffer. -/
@@ -340,21 +319,8 @@ theorem AdvanceUnaInFlightTimer.det {self2 : conn.Conn B E} {rearmAt : U64}
     (h2 : AdvanceUnaInFlightTimer iR iM eR eM self2 rearmAt r2) : r1 = r2 := by
   obtain ⟨set1⟩ := h1
   obtain ⟨set2⟩ := h2
-  exact ok_inj (set1.symm.trans set2)
-
-/-- Every run of `AdvanceUnaIdle` produces the same connection. -/
-theorem AdvanceUnaIdle.det {self3 r1 r2 : conn.Conn B E}
-    (h1 : AdvanceUnaIdle iR iM eR eM self3 r1)
-    (h2 : AdvanceUnaIdle iR iM eR eM self3 r2) : r1 = r2 := by
-  match h1 with
-  | .on (idle_ok := hi1) =>
-    match h2 with
-    | .on .. => rfl
-    | .off (idle_ok := hi2) => cases ok_inj (hi1.symm.trans hi2)
-  | .off (idle_ok := hi1) =>
-    match h2 with
-    | .on (idle_ok := hi2) => cases ok_inj (hi1.symm.trans hi2)
-    | .off .. => rfl
+  cases ok_inj (set1.symm.trans set2)
+  rfl
 
 private theorem next_if_eq (next ack : U64) :
     (if next < ack then ok ack else ok next) =
@@ -406,8 +372,9 @@ private def allAckedTimerBody (self2 : conn.Conn B E) : Result (conn.Conn B E) :
   let self3 ← conn.Conn.set_retransmit iR iM eR eM (advanceUnaAllAcked self2) (allAckedDue self2)
   ok { self3 with changed := true }
 
-private def inFlightTimerBody (self2 : conn.Conn B E) (rearmAt : U64) : Result (conn.Conn B E) :=
-  conn.Conn.set_retransmit iR iM eR eM (advanceUnaInFlight self2) (inFlightDue self2 rearmAt)
+private def inFlightTimerBody (self2 : conn.Conn B E) (rearmAt : U64) : Result (conn.Conn B E) := do
+  let self3 ← conn.Conn.set_retransmit iR iM eR eM (advanceUnaInFlight self2) (inFlightDue self2 rearmAt)
+  ok { self3 with changed := true }
 
 /-- The choice of the time in the translated code, all acknowledged. -/
 theorem allAckedDue_eq (self2 : conn.Conn B E) :
@@ -438,16 +405,6 @@ theorem inFlightDue_eq (self2 : conn.Conn B E) (rearmAt : U64) :
     · rw [max64_eq, bind_ok]
     · rw [bind_ok]
 
-private def idleBody (self3 : conn.Conn B E) : Result (conn.Conn B E) := do
-  let b ← alive.Conn.idle_on iR iM eR eM self3
-  if b then
-    ok
-      { self3 with
-        incarnation := { self3.incarnation with outstanding_since := self3.now },
-        changed := true }
-  else
-    ok { self3 with changed := true }
-
 private def body (self : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (eceBlock : Bool) : Result (conn.Conn B E) := do
   let issNext ← self.incarnation.send.iss + 1#u64
@@ -462,8 +419,7 @@ private def body (self : conn.Conn B E) (ack : U64)
     allAckedTimerBody iR iM eR eM self2
   else do
     let rto ← conn.Conn.rto_ms iR iM eR eM (advanceUnaInFlight self2)
-    let self3 ← inFlightTimerBody iR iM eR eM self2 (core.num.U64.saturating_add self2.now rto)
-    idleBody iR iM eR eM self3
+    inFlightTimerBody iR iM eR eM self2 (core.num.U64.saturating_add self2.now rto)
 
 private theorem advance_una_inner_body (self : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (eceBlock : Bool) :
@@ -525,8 +481,7 @@ private theorem advance_una_inner_body (self : conn.Conn B E) (ack : U64)
       (fun k => Std.bind (conn.Conn.rto_ms iR iM eR eM (advanceUnaInFlight self2)) k)
       (funext fun rto => ?_)
     rw [inFlightDue_eq, bind_ok]
-    unfold inFlightTimerBody
-    unfold idleBody; rfl
+    unfold inFlightTimerBody; rfl
 
 private theorem bufBody_iff (self : conn.Conn B E) (acked : U64) (sendBuf : ring.Ring B) :
     bufBody iR iM self acked = ok sendBuf ↔ AdvanceUnaBuffer iR iM self acked sendBuf := by
@@ -685,7 +640,7 @@ theorem AdvanceUnaInnerRun.det {self : conn.Conn B E} {ack : U64}
       exact absurd hbelow2 (Nat.not_lt_of_le hmax1)
   | .in_flight (iss_next_ok := hi1) (text_start_ok := hts1) (text_end_ok := hte1)
       (acked_ok := ha1) (buf_step := hb1) (flight_ack := hf1) (edge_step := he1) (cong_step := hc1)
-      (below_max := hbelow1) (rto_ok := hrto1) (timer_step := ht1) (idle_step := hidle1) =>
+      (below_max := hbelow1) (rto_ok := hrto1) (timer_step := ht1) =>
     match h2 with
     | .all_acked (iss_next_ok := hi2) (text_start_ok := hts2) (text_end_ok := hte2)
         (acked_ok := ha2) (buf_step := hb2) (flight_ack := hf2) (edge_step := he2) (cong_step := hc2)
@@ -694,11 +649,10 @@ theorem AdvanceUnaInnerRun.det {self : conn.Conn B E} {ack : U64}
       exact absurd hbelow1 (Nat.not_lt_of_le hmax2)
     | .in_flight (iss_next_ok := hi2) (text_start_ok := hts2) (text_end_ok := hte2)
         (acked_ok := ha2) (buf_step := hb2) (flight_ack := hf2) (edge_step := he2) (cong_step := hc2)
-        (rto_ok := hrto2) (timer_step := ht2) (idle_step := hidle2) .. =>
+        (rto_ok := hrto2) (timer_step := ht2) .. =>
       cases prefix_det iR iM eR eM hi1 hi2 hts1 hts2 hte1 hte2 ha1 ha2 hb1 hb2 hf1 hf2 he1 he2 hc1 hc2
       cases ok_inj (hrto1.symm.trans hrto2)
-      cases AdvanceUnaInFlightTimer.det iR iM eR eM ht1 ht2
-      exact AdvanceUnaIdle.det iR iM eR eM hidle1 hidle2
+      exact AdvanceUnaInFlightTimer.det iR iM eR eM ht1 ht2
 
 private theorem allAckedTimerBody_iff (self2 out : conn.Conn B E) :
     allAckedTimerBody iR iM eR eM self2 = ok out ↔
@@ -712,29 +666,17 @@ private theorem allAckedTimerBody_iff (self2 out : conn.Conn B E) :
   · rintro ⟨set⟩
     rw [set, bind_ok]
 
-private theorem inFlightTimerBody_iff (self2 : conn.Conn B E) (rearmAt : U64)
-    (self3 : conn.Conn B E) :
-    inFlightTimerBody iR iM eR eM self2 rearmAt = ok self3 ↔
-      AdvanceUnaInFlightTimer iR iM eR eM self2 rearmAt self3 :=
-  ⟨.set, fun ⟨set⟩ => set⟩
-
-private theorem idleBody_iff (self3 out : conn.Conn B E) :
-    idleBody iR iM eR eM self3 = ok out ↔ AdvanceUnaIdle iR iM eR eM self3 out := by
-  unfold idleBody
+private theorem inFlightTimerBody_iff (self2 : conn.Conn B E) (rearmAt : U64) (out : conn.Conn B E) :
+    inFlightTimerBody iR iM eR eM self2 rearmAt = ok out ↔
+      AdvanceUnaInFlightTimer iR iM eR eM self2 rearmAt out := by
+  unfold inFlightTimerBody
   constructor
   · intro h
-    obtain ⟨b, hidle, h⟩ := bind_ok_inv h
-    cases b
-    · simp only [Bool.false_eq_true, ↓reduceIte] at h
-      cases ok_inj h
-      exact .off hidle
-    · simp only [↓reduceIte] at h
-      cases ok_inj h
-      exact .on hidle
-  · intro h
-    cases h with
-    | on idle_ok => simp only [idle_ok, bind_ok, ↓reduceIte]
-    | off idle_ok => simp only [idle_ok, bind_ok, Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨self3, set, done⟩ := bind_ok_inv h
+    cases ok_inj done
+    exact .set set
+  · rintro ⟨set⟩
+    rw [set, bind_ok]
 
 /-- Reading a run of `arrive.Conn.advance_una_inner`. -/
 theorem advance_una_inner_to_run {self out : conn.Conn B E} {ack : U64}
@@ -762,11 +704,9 @@ theorem advance_una_inner_to_run {self out : conn.Conn B E} {ack : U64}
       ((allAckedTimerBody_iff iR iM eR eM self2 out).mp h)
   · simp only [hmax, ↓reduceIte] at h
     obtain ⟨rto, hrto, h⟩ := bind_ok_inv h
-    obtain ⟨self3, htimer, hidle⟩ := bind_ok_inv h
     exact .in_flight hiss hts hte hacked bufStep flightAck edgeStep congStep (Nat.lt_of_not_le hmax) hrto
       ((inFlightTimerBody_iff iR iM eR eM self2
-        (core.num.U64.saturating_add self2.now rto) self3).mp htimer)
-      ((idleBody_iff iR iM eR eM self3 out).mp hidle)
+        (core.num.U64.saturating_add self2.now rto) out).mp h)
 
 /-- Executing `arrive.Conn.advance_una_inner` from a run. -/
 theorem advance_una_inner_of_run {self out : conn.Conn B E} {ack : U64}
@@ -792,11 +732,11 @@ theorem advance_una_inner_of_run {self out : conn.Conn B E} {ack : U64}
     simp only [hge, ↓reduceIte]
     exact (allAckedTimerBody_iff iR iM eR eM self2 out).mpr htimer
   | .in_flight (issNext := issNext) (acked := acked) (rto := rto) (sendBuf := sendBuf)
-      (self1 := self1) (self2 := self2) (self3 := self3)
+      (self1 := self1) (self2 := self2)
       (iss_next_ok := hiss) (text_start_ok := hts) (text_end_ok := hte)
       (acked_ok := hacked) (buf_step := hbuf) (acknowledged := acknowledged)
       (flight_ack := flightAck) (edge_step := hedge) (cong_step := hcong)
-      (below_max := hbelow) (rto_ok := hrto) (timer_step := htimer) (idle_step := hidle) =>
+      (below_max := hbelow) (rto_ok := hrto) (timer_step := htimer) =>
     have hnot : ¬ (ack >= self2.incarnation.send.max) := Nat.not_le_of_gt hbelow
     rw [hiss, bind_ok, hts, bind_ok, hte, bind_ok, hacked, bind_ok]
     rw [(bufBody_iff iR iM self acked sendBuf).mpr hbuf, bind_ok]
@@ -805,9 +745,7 @@ theorem advance_una_inner_of_run {self out : conn.Conn B E} {ack : U64}
       hedge, bind_ok]
     rw [(congBody_iff iR iM eR eM self self1 ack acked stamps eceBlock self2).mpr hcong, bind_ok]
     simp only [hnot, ↓reduceIte, hrto, bind_ok]
-    rw [(inFlightTimerBody_iff iR iM eR eM self2
-      (core.num.U64.saturating_add self2.now rto) self3).mpr htimer, bind_ok]
-    exact (idleBody_iff iR iM eR eM self3 out).mpr hidle
+    exact (inFlightTimerBody_iff iR iM eR eM self2 (core.num.U64.saturating_add self2.now rto) out).mpr htimer
 
 /-- The effect lemma of `Conn::advance_una_inner`. -/
 theorem advance_una_inner_effect (self : conn.Conn B E) (ack : U64)

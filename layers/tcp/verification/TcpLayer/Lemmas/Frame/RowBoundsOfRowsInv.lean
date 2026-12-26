@@ -241,8 +241,8 @@ theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
           su sn hlt hb3
       obtain ⟨e1, e2, e3⟩ := kst.2 _ hout
       obtain ⟨s, hs⟩ := kp
-      obtain ⟨r1, r2, r3, r4⟩ := h hft hlt
-      refine ⟨by rw [e1]; exact r1, r2, fun hw => by rw [e2]; exact r3 hw, fun hrad hrep => ?_⟩
+      obtain ⟨r1, r3, r4⟩ := h hft hlt
+      refine ⟨by rw [e1]; exact r1, fun hw => by rw [e2]; exact r3 hw, fun hrad hrep => ?_⟩
       rw [kc.2.2.2.2.2.2.2.2.1] at hrep
       obtain ⟨k, t, hsame, hreach, hkt⟩ := r4 hrad hrep
       have hkl : k < (entries inc.log).length := hsame.elim (·.1) (·.1)

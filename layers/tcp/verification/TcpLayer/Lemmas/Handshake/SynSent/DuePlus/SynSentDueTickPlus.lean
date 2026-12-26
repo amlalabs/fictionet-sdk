@@ -157,7 +157,7 @@ private theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E}
        simp only [TcpEffect.owedAckRow, TcpEffect.halfOpenPassive, TcpEffect.inSynReceived,
          TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
          TcpLayerReturnsToListen.noFin, conn.Conn.user_timeout_ms, conn.Conn.state, conn.Conn.send,
-         conn.Conn.probe_answered, conn.Conn.outstanding_since, hout, ↓reduceIte]
+         conn.Conn.probe_answered, conn.Conn.retrans, hout, ↓reduceIte]
        try rfl)
 
 private theorem synSent_idle_not_due_after

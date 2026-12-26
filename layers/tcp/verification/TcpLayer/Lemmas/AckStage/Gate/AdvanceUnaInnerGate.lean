@@ -361,19 +361,13 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
     | .set (self3 := timed) (set_ok := run) .. =>
       have flipChanged : Keeps timed { timed with changed := true } := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
       exact before.keeps ((set_retransmit_keeps iR iM eR eM _ _ _ run).trans flipChanged)
-  | .in_flight (self2 := row) (self3 := timed) (iss_next_ok := edgeRun)
-      (edge_step := edge) (cong_step := cong) (below_max := below) (timer_step := timer)
-      (idle_step := idle) .. =>
+  | .in_flight (self2 := row) (iss_next_ok := edgeRun)
+      (edge_step := edge) (cong_step := cong) (below_max := below) (timer_step := timer) .. =>
     have before : Keeps row (TcpEffect.advanceUnaInFlight row) := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    have keepsTimer : Keeps row timed := by
-      match timer with
-      | .set (set_ok := run) .. =>
-        exact before.trans (set_retransmit_keeps iR iM eR eM _ _ _ run)
-    have keepsAll : Keeps row d := by
-      match idle with
-      | .on .. => exact keepsTimer.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      | .off .. => exact keepsTimer.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    exact finish edgeRun edge cong (keepsAll.fields below)
+    match timer with
+    | .set (set_ok := run) .. =>
+      exact finish edgeRun edge cong
+        ((before.trans (set_retransmit_keeps iR iM eR eM _ _ _ run)).fields below)
 
 /-- `enter_sack_recovery` (RFC 6675 section 5): SND.NXT kept, the credit in step with its bit,
 and a new fast recovery `Entered` (the credit cleared by `clear_limited_transmit`). -/

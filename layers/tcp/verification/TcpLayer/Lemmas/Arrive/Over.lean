@@ -166,18 +166,10 @@ theorem RowsKeptAt.toRowsSame {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
   obtain ⟨rel, rows, reads, inv, notBefore, due⟩ := H
   exact ⟨rel, by rw [rows], fun _ => by rw [rows], reads, inv, notBefore, due⟩
 
-/-- `ArriveObl` from its form over `RowsSameAt`. -/
-theorem ArriveOblOver.toArriveObl_of_rowsSame {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
-    (H : ArriveOblOver mem config key cookieKey deviceMtu (RowsSameAt mem laws config key cookieKey deviceMtu s cs) s l h now b) :
-    TcpLayerTopAssembly.ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
-  ArriveOblOver.mono (fun _ _ _ hr => hr.1) H
-
 end
 
 #print axioms RowsKeptAt.toRowsSame
 #print axioms ArriveOblOver.toArriveObl_of_rowBump
-#print axioms ArriveOblOver.toArriveObl_of_rowsSame
 #print axioms heldThen_mono
 #print axioms ArriveOblOver.mono
 #print axioms ArriveOblOver.toArriveObl_of_rowsKept

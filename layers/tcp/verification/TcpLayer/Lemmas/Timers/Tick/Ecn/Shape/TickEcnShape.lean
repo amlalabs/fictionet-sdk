@@ -75,8 +75,7 @@ structure TickEcnRelease {B E : Type} (row : conn.Conn B E) (now : U64) : Prop w
     ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
       (now = seq.FAR ∧ row.incarnation.tw_at_far = true)))
   wake_due : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val
-  user_timeout_not_due : ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val)
-  keep_alive_abort_not_due : ¬ TcpLayerTopTimersTickRow.KeepAliveAbortDue row now
+  idle_kept : IdleNoClose row now
   retransmit_due : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val
   no_outstanding : ¬ row.send.una.val < row.send.max.val
   timer_held : row.ecn.timer_hold = true
@@ -88,8 +87,7 @@ theorem TickEcnRelease.with_now {B E : Type} {row : conn.Conn B E} {now : U64}
     TickEcnRelease { row with now := clock } now :=
   { time_wait_not_due := release.time_wait_not_due
     wake_due := release.wake_due
-    user_timeout_not_due := release.user_timeout_not_due
-    keep_alive_abort_not_due := release.keep_alive_abort_not_due
+    idle_kept := release.idle_kept
     retransmit_due := release.retransmit_due
     no_outstanding := release.no_outstanding
     timer_held := release.timer_held
@@ -203,7 +201,6 @@ theorem tick_ecn_shape_native_exact
   subst hnow
   have htw := hbr.time_wait_not_due
   have hw := hbr.wake_due
-  have hut := hbr.user_timeout_not_due
   have hrt := hbr.retransmit_due
   have hnlt := hbr.no_outstanding
   have hold := hbr.timer_held
@@ -241,14 +238,11 @@ theorem tick_ecn_shape_native_exact
   rw [hrun] at htick
   have hr1 : row1 = row' := ok_inj htick
   subst hr1
-  have hfar : ¬ idleUtAtFar
-      ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) now :=
-    fun hf => hnlt hf.2.2.2.2.2.2.1
   obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake
     ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl hw), htw, hbr.orphan_not_due⟩
   obtain ⟨rI', hI'⟩ := idle_due_kept_of bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) now
-    (fun _ => a2) hidle ⟨hut, hfar, hbr.keep_alive_abort_not_due⟩
+    (fun _ => a2) hidle hbr.idle_kept
   have hpair : (closed, rowI) = (false, rI') := ok_inj (hidl.symm.trans hI')
   have hcl0 : closed = false := (Prod.mk.inj hpair).1
   have hrI : rowI = rI' := (Prod.mk.inj hpair).2
@@ -312,84 +306,6 @@ theorem tick_ecn_shape_native
   · exact Or.inl ⟨persistStep.1 reached, reached.2⟩
   · exact Or.inr (persistStep.2 notReached)
 
-/-- Releasing a hold before any retry leaves the selected SYN-RECEIVED row
-with the same send state and no reached retransmit, ACK, or persist deadline. -/
-theorem synRecv_ecn_release_quiet_fields
-    (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
-    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
-    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (inv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
-    (clock : now = clk) (release : TickEcnRelease row now)
-    (state : row.state = .SynReceived)
-    (noRetry : row.retrans.first_handoff = .None ∨
-      (row.retrans.first_handoff = .Deferred ∧
-        ¬ (row.retrans.retry_since.val + row.rtt.rto.val ≤ now.val ∧
-          row.retrans.retry_since.val + row.rtt.rto.val < seq.FAR.val)))
-    (run : output.Conn.tick bR bM eR eM row now = ok row1) :
-    row1.state = .SynReceived ∧ row1.now = now ∧ row1.send = row.send ∧ row1.ends = row.ends ∧
-    ¬ (row1.timers.retransmit.val ≤ now.val ∧ row1.timers.retransmit.val < seq.FAR.val) ∧
-    ¬ (row1.timers.ack.val ≤ now.val ∧ row1.timers.ack.val < seq.FAR.val) ∧
-    ¬ (row1.timers.persist.val ≤ now.val ∧ row1.timers.persist.val < seq.FAR.val) := by
-  obtain ⟨_, idleRow, ready, _, ackAt, persist, _, kept, released, ackStep,
-    persistStep, _, settled⟩ := tick_ecn_shape_native_exact bR bM eR eM inv clock release run
-  have keptIdleFields := idleKept_fields kept
-  have idleState := keptIdleFields.state
-  have idleEnds := keptIdleFields.ends
-  have idleRet := keptIdleFields.retrans
-  have idleSend := keptIdleFields.send
-  have idleNow := keptIdleFields.now
-  have idleRtt := keptIdleFields.rtt
-  have prepared :
-      ∃ deadline mask ecn, ready = { idleRow with
-        incarnation.ecn := ecn,
-        incarnation.timers.retransmit := deadline,
-        incarnation.cold_mask := mask } ∧
-        ¬ (deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val) := by
-    rcases noRetry with none | ⟨pending, notReached⟩
-    · have idleNone : idleRow.retrans.first_handoff = .None := by rw [idleRet, none]
-      rw [TcpLayerTopTimersTickRto.tickEcnRelease_no_handoff bR bM eR eM idleRow now idleNone] at released
-      obtain ⟨mask, refreshed, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
-        { idleRow with
-          incarnation.timers.retransmit := seq.FAR,
-          incarnation.ecn := TcpLayerTier1.releasedEcn idleRow }
-      exact ⟨seq.FAR, mask, _, ok_inj (released.symm.trans refreshed),
-        fun reached => (Nat.lt_irrefl _) reached.2⟩
-    · have idlePending : idleRow.retrans.first_handoff = .Deferred := by rw [idleRet, pending]
-      obtain ⟨mask, deadline, exactAt, _, observed⟩ :=
-        TcpLayerTopTimersTickRto.tickEcnRelease_deferred_step bR bM eR eM idleRow now idlePending
-      dsimp only at exactAt observed
-      rw [idleRet, idleRtt] at exactAt
-      have deadlineFuture : ¬ (deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val) := by
-        rw [exactAt]
-        by_cases finite : row.retrans.retry_since.val + row.rtt.rto.val < seq.FAR.val
-        · rwa [Nat.min_eq_left (Nat.le_of_lt finite)]
-        · rw [Nat.min_eq_right (Nat.le_of_not_gt finite)]
-          exact fun reached => (Nat.lt_irrefl _) reached.2
-      rw [ite_eq_right deadlineFuture, released] at observed
-      exact ⟨deadline, mask, _, ok_inj observed, deadlineFuture⟩
-  obtain ⟨deadline, mask, ecn, prepared, future⟩ := prepared
-  have readyState : ready.state = .SynReceived := by rw [prepared]; exact idleState.trans state
-  have rtoAt : row1.timers.retransmit = deadline := by rw [settled, prepared]
-  have ackAtEq : row1.timers.ack = ackAt := by rw [settled]
-  have persistAt : row1.timers.persist = persist := by rw [settled]
-  refine ⟨by rw [settled]; exact readyState, by rw [settled, prepared]; exact idleNow,
-    by rw [settled, prepared]; exact idleSend, by rw [settled, prepared]; exact idleEnds,
-    by rw [rtoAt]; exact future, ?_, ?_⟩
-  · rw [ackAtEq]
-    split at ackStep
-    · rw [ackStep.2]
-      exact fun reached => (Nat.lt_irrefl _) reached.2
-    · rename_i ackFuture
-      rw [ackStep.2]
-      exact ackFuture
-  · rw [persistAt]
-    by_cases reached : ready.timers.persist.val ≤ now.val ∧ ready.timers.persist.val < seq.FAR.val
-    · rw [persistStep.1 ⟨reached, Or.inr (Or.inr (Or.inr readyState))⟩]
-      exact fun impossible => (Nat.lt_irrefl _) impossible.2
-    · rw [persistStep.2 (fun condition => reached condition.1)]
-      exact reached
-
 /-- Without a retained handoff the exact native release disarms the retry. -/
 theorem tick_ecn_shape
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
@@ -432,7 +348,6 @@ end
 #print axioms ended_of_nextStart_listen
 #print axioms cong_clean_of_row
 #print axioms tick_ecn_shape_native_exact
-#print axioms synRecv_ecn_release_quiet_fields
 #print axioms tick_ecn_shape_native
 #print axioms tick_ecn_shape
 end TcpLayerTopTimersTickEcnShape

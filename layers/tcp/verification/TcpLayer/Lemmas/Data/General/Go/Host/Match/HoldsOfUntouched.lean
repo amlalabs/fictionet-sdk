@@ -75,7 +75,7 @@ def goSliceChanged : List TcpLayerTopFrame.Part :=
     .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed,
     .nagle, .userTimeoutMs, .keepAliveMs, .tos, .hopLimit, .retransState, .congestion, .cubic,
     .timersAck, .timersRetransmit, .probesUnanswered, .idle, .lastHeard, .keepAliveFrom,
-    .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .crossing, .resend, .recvColdLast,
+    .keepAliveOwed, .probeAnswered, .retrySince, .rtt, .karn, .crossing, .resend, .recvColdLast,
     .recvColdInvalidAck]
 
 /-- The groups of log observers a same-ACK receive keeps: the record names and the bytes

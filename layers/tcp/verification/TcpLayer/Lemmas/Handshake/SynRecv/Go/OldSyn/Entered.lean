@@ -142,7 +142,7 @@ theorem entered_shape {c2 c3 c4 p c5 : conn.Conn B E} {sg : arrive.Seg} {ce isAc
       (c2.user_timeout_ms = seq.FAR ∨
         (1 ≤ c2.user_timeout_ms.val ∧ c2.user_timeout_ms.val ≤ seq.FAR.val / 4)) →
       ¬ (c2.keep_alive_ms = seq.FAR ∧ c2.user_timeout_ms = seq.FAR) →
-      c2.send.iss.val ≤ c2.send.una.val → c2.outstanding_since.val ≤ c2.now.val →
+      c2.send.iss.val ≤ c2.send.una.val → c2.retrans.retry_since.val ≤ c2.now.val →
       c5.keep_alive_owed = .No ∧ c5.keep_alive_from = c2.now ∧ c5.last_heard = c2.now ∧
       IdleClauses c5) ∧
     c5.ecn.ece_owed = (!ecnEnds sg &&

@@ -169,7 +169,7 @@ theorem userTimeoutAt_val_eq {B E : Type} (row : conn.Conn B E)
     (TcpEffect.userTimeoutAt row).val = userTimeoutDeadline row := by
   unfold TcpEffect.userTimeoutAt userTimeoutDeadline
   simp only [conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered,
-    conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.outstanding_since,
+    conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.retrans,
     conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
   by_cases hms : row.settings.user_timeout_ms = seq.FAR
   · simp [hms]
@@ -197,17 +197,13 @@ theorem userTimeoutAt_val_eq {B E : Type} (row : conn.Conn B E)
         simp only [TcpEffect.inactive, TcpEffect.answeredFlag, hst, hpa, hms,
           Bool.false_eq_true, ↓reduceIte, false_or, Bool.and_false, Bool.false_and,
           Bool.and_true, Bool.true_and, and_false, false_and, and_true, true_and]
-      · by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
-        · have hgt : row.incarnation.send.max > row.incarnation.send.una :=
-            by simpa [uscalar_gt_iff] using hmax
-          simp only [hgt, hmax, ↓reduceIte]
+      · by_cases waiting : TcpEffect.undelivered row = true
+        · simp only [waiting, ↓reduceIte]
           by_cases hho : TcpEffect.halfOpenPassive row = true
           · simp only [hho, ↓reduceIte, TcpEffect.halfOpenUserTimeoutAt]
             split_ifs <;> simp only [TcpEffect.greater_val, u64_sat_add_val]
           · simp only [hho, Bool.false_eq_true, ↓reduceIte, u64_sat_add_val]
-        · have hngt : ¬ (row.incarnation.send.max > row.incarnation.send.una) :=
-            by simpa [uscalar_gt_iff] using hmax
-          simp only [hngt, hmax, Bool.false_eq_true, ↓reduceIte]
+        · simp only [waiting, Bool.false_eq_true, ↓reduceIte]
           by_cases hka : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
           · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
                 decide (row.incarnation.probes_unanswered ≥ 2#u8)) = true := by
@@ -234,17 +230,13 @@ theorem userTimeoutAt_val_eq {B E : Type} (row : conn.Conn B E)
             · exact Or.inl hw
           simp only [hzw1, Bool.false_eq_true, ↓reduceIte]
           rw [ite_eq_right hzw]
-          by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
-          · have hgt : row.incarnation.send.max > row.incarnation.send.una :=
-              by simpa [uscalar_gt_iff] using hmax
-            simp only [hgt, hmax, ↓reduceIte]
+          by_cases waiting : TcpEffect.undelivered row = true
+          · simp only [waiting, ↓reduceIte]
             by_cases hho : TcpEffect.halfOpenPassive row = true
             · simp only [hho, ↓reduceIte, TcpEffect.halfOpenUserTimeoutAt]
               split_ifs <;> simp only [TcpEffect.greater_val, u64_sat_add_val]
             · simp only [hho, Bool.false_eq_true, ↓reduceIte, u64_sat_add_val]
-          · have hngt : ¬ (row.incarnation.send.max > row.incarnation.send.una) :=
-              by simpa [uscalar_gt_iff] using hmax
-            simp only [hngt, hmax, Bool.false_eq_true, ↓reduceIte]
+          · simp only [waiting, Bool.false_eq_true, ↓reduceIte]
             by_cases hka : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
             · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
                   decide (row.incarnation.probes_unanswered ≥ 2#u8)) = true := by
@@ -354,8 +346,8 @@ def idleUtAtFar {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   ¬ (row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
      row.incarnation.send.iss.val < row.incarnation.send.una.val) ∧
   ¬ (TcpEffect.halfOpenPassive row = true ∧ row.incarnation.retrans.retransmissions = 0#u8) ∧
-  row.incarnation.send.una.val < row.incarnation.send.max.val ∧
-  row.settings.user_timeout_ms.val ≤ now.val - row.incarnation.outstanding_since.val
+  TcpEffect.undelivered row = true ∧
+  row.settings.user_timeout_ms.val ≤ now.val - row.incarnation.retrans.retry_since.val
 
 /-! ## 7. RFC helpers for `earliestOutstanding` and `idle_due` -/
 

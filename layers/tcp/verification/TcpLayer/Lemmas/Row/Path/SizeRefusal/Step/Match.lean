@@ -148,9 +148,8 @@ theorem size_row_matches_of_cong {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Li
         inc.agreed y t suffix (entries inc.log) quietStall onFlight
     have probes := TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet
       inc.agreed y suffix (entries inc.log) quietStall onFlight
-    obtain ⟨oldStall, since, probe, report⟩ := matched.retrans_sync four inFlight
-    refine ⟨stall.trans oldStall, since,
-      fun zero => probes.trans (probe zero), ?_⟩
+    obtain ⟨oldStall, probe, report⟩ := matched.retrans_sync four inFlight
+    refine ⟨stall.trans oldStall, fun zero => probes.trans (probe zero), ?_⟩
     intro advised enabled
     have reportsKept : reportsOn tcpEndpointConfig (entries inc.log ++ suffix) =
         reportsOn tcpEndpointConfig (entries inc.log) := by

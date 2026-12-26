@@ -30,11 +30,11 @@ private theorem given_addrs_entered {s next : p.Iface} {ss : p.Sockets} {cidrs a
   · rfl
   · exact stands.same
   · unfold iface.InterfaceOf.configure at configured
-    obtain ⟨⟨applied, _⟩, configured, made⟩ := Library.bind_ok_inv configured
+    obtain ⟨⟨applied, _⟩, takes, made⟩ := Library.bind_ok_inv configured
     cases applied <;> cases Library.ok_inj made
-    · exact (stack_configure_native_refused configured).1
-    · exact stands.counted (stack_configure_preserves_config_gen_marked stands.marked configured)
-        (stack_configure_config_gen_changes configured)
+    · exact (stack_configure_native_refused takes).1
+    · exact stands.counted (stack_configure_preserves_config_gen_marked stands.marked takes)
+        (stack_configure_config_gen_changes takes)
 
 /-- **Every public call.** -/
 theorem _root_.StackGlue.Poll.WaitsIntake.public_call (kept : WaitsIntake p Before Waits)
@@ -44,7 +44,7 @@ theorem _root_.StackGlue.Poll.WaitsIntake.public_call (kept : WaitsIntake p Befo
     (later : ∀ t : U64, before.ifaceState.stack.last_now.val < t.val →
       Before { before.ifaceState.stack with last_now := t } before.sockets)
     (sockets : call.setsStack = false → Waits before.ifaceState.stack after.sockets)
-    (sent : call.isSendingPoll = true → Within after.ifaceState.stack after.sockets →
+    (sent : PublicCall.isSendingPoll call = true → Within after.ifaceState.stack after.sockets →
       Waits after.ifaceState.stack after.sockets) :
     WaitsStand Waits after.ifaceState.stack after.sockets := by
   cases sets : call.setsStack with
@@ -81,8 +81,8 @@ theorem _root_.StackGlue.Poll.WaitsIntake.public_call (kept : WaitsIntake p Befo
     obtain ⟨sets, -, syncs⟩ := StackEffect.set_any_ip_ran ran
     unfold Stack.set_any_ip at sets
     obtain ⟨_, -, copied⟩ := Library.bind_ok_inv sets
-    exact (carried.told_all (stands.counted (stack_copied_config_gen_marked copied)
-      (stack_copied_config_gen_changes copied)) syncs).stand
+    have changed := stack_copied_config_gen_changes copied
+    exact (carried.told_all (stands.counted (stack_copied_config_gen_marked copied) changed) syncs).stand
   case joinGroup4 address _ _ ran => exact group (call := .join4 address) ran
   case joinGroup6 address _ _ ran => exact group (call := .join6 address) ran
   case leaveGroup4 address _ _ ran => exact group (call := .leave4 address) ran

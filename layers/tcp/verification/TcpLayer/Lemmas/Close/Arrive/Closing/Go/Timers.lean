@@ -162,7 +162,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     (c'.user_timeout_at ≠ seq.FAR →
       c'.user_timeout_ms ≠ seq.FAR ∧
       HasFourTuple c'.state ∧
-      (c'.send.una.val < c'.send.max.val ∨
+      (TcpEffect.undelivered c' = true ∨
        (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val))) ∧
     (c'.timers.idle ≠ seq.FAR →
       IdleEligibleOrUserTimeoutActive c' ∧
@@ -193,7 +193,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 ∧
     c'.keep_alive_from.val ≤ c'.now.val ∧
     c'.retrans.una_since.val ≤ c'.now.val ∧
-    c'.outstanding_since.val ≤ c'.now.val ∧
+    c'.retrans.retry_since.val ≤ c'.now.val ∧
     c'.last_heard.val ≤ c'.now.val ∧
     (c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val) := by
   obtain ⟨-, -, k_st, k_now, k_rtt, k_retrans, k_os, k_reopen, k_send, k_agr, k_idle, k_kam,
@@ -216,7 +216,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
   have o_rhi := (hwf.connected hft).rto_max
   have o_kaf := (hwf.connected hft).keep_alive_from
   have o_us := (hwf.connected hft).una_since
-  have o_os := (hwf.connected hft).outstanding_since
+  have o_os := (hwf.connected hft).retry_since
   have o_lh := (hwf.connected hft).last_heard
   have o_ps := (hwf.connected hft).probe_since
   have o_kam := hwf.keep_alive_ms_ok
@@ -298,7 +298,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     · exact Or.inr (r_after.2.2 h h').2
     · obtain ⟨hdrop, -⟩ := (hfa.2 h).2.2.1 h'
       cases hdrop
-  have hcr : c2.rtt = r.rtt ∧ c2.retrans = r.retrans ∧ c2.outstanding_since = r.outstanding_since ∧
+  have hcr : c2.rtt = r.rtt ∧ c2.retrans = r.retrans ∧ c2.retrans.retry_since = r.retrans.retry_since ∧
       c2.reopen = r.reopen ∧ c2.keep_alive_owed = r.keep_alive_owed := by
     rcases hcase with h | ⟨tm, h, -⟩ <;> rw [h] <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   -- The receive tail's timers, a FIN on the TIME-WAIT row included: that restart is at `c2`'s
@@ -318,7 +318,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
         (c2.user_timeout_ms = seq.FAR ∨
           (1 ≤ c2.user_timeout_ms.val ∧ c2.user_timeout_ms.val ≤ seq.FAR.val / 4)) →
         ¬ (c2.keep_alive_ms = seq.FAR ∧ c2.user_timeout_ms = seq.FAR) →
-        c2.send.iss.val ≤ c2.send.una.val → c2.outstanding_since.val ≤ c2.now.val →
+        c2.send.iss.val ≤ c2.send.una.val → c2.retrans.retry_since.val ≤ c2.now.val →
         IdleClauses c') := by
     rcases htail with normal | ⟨tw2, rtF, ackF, pF, iF, twv, wk, kaF, utF, farF⟩
     · exact ⟨normal.1, normal.2.2⟩
@@ -356,7 +356,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
       (c2.user_timeout_ms = seq.FAR ∨
         (1 ≤ c2.user_timeout_ms.val ∧ c2.user_timeout_ms.val ≤ seq.FAR.val / 4)) →
       ¬ (c2.keep_alive_ms = seq.FAR ∧ c2.user_timeout_ms = seq.FAR) →
-      c2.send.iss.val ≤ c2.send.una.val → c2.outstanding_since.val ≤ c2.now.val →
+      c2.send.iss.val ≤ c2.send.una.val → c2.retrans.retry_since.val ≤ c2.now.val →
       c'.keep_alive_owed = .No ∧ c'.keep_alive_from = c2.now ∧ c'.last_heard = c2.now ∧
       IdleClauses c' := fun a1 a2 a3 a4 a5 a6 =>
     ⟨(t_on a1 a2 a3 a4 a5 a6).1, (t_on a1 a2 a3 a4 a5 a6).2.1, (t_on a1 a2 a3 a4 a5 a6).2.2,
@@ -390,13 +390,13 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
           (cfg.trans (hNB.rtt_min_floor at_ c hslot).2) lo hi
     · rw [(r_same hadv).1]; exact ⟨o_rlo, o_rhi⟩
   -- SND.UNA's time, the outstanding time and the probe time of `r`.
-  have rClocks : r.retrans.una_since.val ≤ c.now.val ∧ r.outstanding_since.val ≤ c.now.val ∧
+  have rClocks : r.retrans.una_since.val ≤ c.now.val ∧ r.retrans.retry_since.val ≤ c.now.val ∧
       (r.retrans.probe_since = seq.FAR ∨ r.retrans.probe_since.val ≤ c.now.val) := by
     by_cases hadv : c.send.una.val < ack.val
     · obtain ⟨⟨us, ps, os, -, -, -⟩, -, -, -⟩ := r_adv hadv
       refine ⟨?_, ?_, ?_⟩
       · exact Nat.le_of_eq (congrArg UScalar.val us.1)
-      · change r.incarnation.outstanding_since.val ≤ _
+      · change r.incarnation.retrans.retry_since.val ≤ _
         rcases os with h | h <;> rw [h]
         · exact o_os
       · change r.incarnation.retrans.probe_since = _ ∨ r.incarnation.retrans.probe_since.val ≤ _
@@ -432,7 +432,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
   -- The idle clauses.
   have hidle_cl : (c'.user_timeout_at ≠ seq.FAR →
         c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
-        (c'.send.una.val < c'.send.max.val ∨
+        (TcpEffect.undelivered c' = true ∨
           (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val))) ∧
       (c'.timers.idle ≠ seq.FAR →
         IdleEligibleOrUserTimeoutActive c' ∧

@@ -162,7 +162,7 @@ theorem ack_stage_spec
     (¬ c.send.una.val < ack.val → self3.send_buffer = c.send_buffer) ∧
     (¬ c.send.una.val < ack.val →
       self3.timers = tm2 ∧ self3.rtt = c.rtt ∧ self3.reopen = c.reopen ∧
-      self3.retrans = c.retrans ∧ self3.outstanding_since = c.outstanding_since ∧
+      self3.retrans = c.retrans ∧ self3.retrans.retry_since = c.retrans.retry_since ∧
       self3.keep_alive_at = c.keep_alive_at ∧ self3.user_timeout_at = c.user_timeout_at ∧
       self3.send_cold.urgent_active = c.send_cold.urgent_active ∧
       self3.ecn.timer_hold = ecn2.timer_hold) ∧

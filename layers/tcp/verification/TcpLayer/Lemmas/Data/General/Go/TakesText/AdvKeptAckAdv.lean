@@ -78,7 +78,7 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
             c.timers.retransmit.val ≤ c2.timers.retransmit.val)) ∧
         (c2.retrans.una_since = c.retrans.una_since ∨ c2.retrans.una_since = c.now) ∧
         (c2.retrans.probe_since = c.retrans.probe_since ∨ c2.retrans.probe_since = seq.FAR) ∧
-        (c2.outstanding_since = c.outstanding_since ∨ c2.outstanding_since = c.now) ∧
+        (c2.retrans.retry_since = c.retrans.retry_since ∨ c2.retrans.retry_since = c.now) ∧
         (c.idle = .Off → c2.timers.idle = c.timers.idle ∧ c2.keep_alive_at = c.keep_alive_at ∧
           c2.user_timeout_at = c.user_timeout_at) ∧
         (c.idle = .On → c2.keep_alive_at = keepAliveVal c2 ∧ c2.user_timeout_at = userTimeoutVal c2 ∧

@@ -144,8 +144,8 @@ theorem changedNotBefore_after_emit
     · rcases (hpost.idle_on hi).2.2.2.1 with h1 | h2
       · rw [h1]; exact f_kaf
       · rw [h2, hnow]
-  have hidle_os' : row'.outstanding_since.val ≤ row'.now.val := by
-    dsimp only [conn.Conn.outstanding_since]
+  have hidle_os' : row'.retrans.retry_since.val ≤ row'.now.val := by
+    dsimp only [conn.Conn.retrans]
     rw [hcore.now_eq]
     cases hi : row.incarnation.idle
     · rw [(hpost.idle_off hi).2.2.2.2.2.2]; exact f_os
@@ -295,9 +295,9 @@ theorem changedNotBefore_after_emit
            HasFourTuple row'.state ∧
            ¬ (row'.send.window = 0#u64 ∧ row'.probe_answered = conn.Answered.Yes ∧
               row'.send.una ≠ row'.send.iss) ∧
-           (row'.send.una.val < row'.send.max.val ∨
+           (TcpEffect.undelivered row' = true ∨
             (row'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row'.probes_unanswered.val))) ∧
-          min row'.outstanding_since.val row'.last_heard.val < row'.incarnation.user_timeout_at.val := by
+          min row'.retrans.retry_since.val row'.last_heard.val < row'.incarnation.user_timeout_at.val := by
         intro hlt
         obtain ⟨hut_ne, _, hnz, hdisj, hprog⟩ :=
           userTimeoutDeadline_lt_far row' (hut_dl ▸ hlt) hft' hut_pos
@@ -308,7 +308,7 @@ theorem changedNotBefore_after_emit
         by_cases hka_lt : row'.incarnation.keep_alive_at.val < seq.FAR.val
         · exact Or.inl (hka_arm hka_lt).1
         · exact Or.inr (hut_arm (by omega)).1
-      refine ⟨h_elig, min row'.keep_alive_from.val (min row'.outstanding_since.val row'.last_heard.val),
+      refine ⟨h_elig, min row'.keep_alive_from.val (min row'.retrans.retry_since.val row'.last_heard.val),
         by omega, ?_⟩
       dsimp only [conn.Conn.timers]
       rw [hid_min]

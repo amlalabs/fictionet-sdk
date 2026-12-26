@@ -90,7 +90,7 @@ def emitRealChangedParts : List Part :=
   [.state, .reopenFromTw, .ecnState, .sendNext, .sendMax, .sendFin, .recvEdge, .recvUnack,
    .sendColdTs, .sendColdLoss, .lastAckSent, .ackOwed, .timersAck, .retransState,
    .timersRetransmit, .probesUnanswered, .keepAliveFrom, .keepAliveOwed,
-   .probeAnswered, .outstandingSince, .karn, .probeAt, .resend]
+   .probeAnswered, .retrySince, .karn, .probeAt, .resend]
 
 /-- Every row part outside `emitRealChangedParts` is preserved by `output.Conn.sent` for a
 segment that is not a repeated SYN,ACK. -/

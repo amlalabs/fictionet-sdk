@@ -47,31 +47,30 @@ theorem half_open_ended (H : TcpTopInvPlus mem laws config key cookieKey deviceM
       r.At s.clock.val es ∧ OnTime r l es s.clock.val s.clock.val := by
   intro r
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
-  obtain ⟨halfOpen, on, resent, outstanding, waited⟩ := (TcpEffect.halfOpenOver_iff row s.clock).mp over
+  obtain ⟨halfOpen, on, resent, waiting, waited⟩ := (TcpEffect.halfOpenOver_iff row s.clock).mp over
   have received : row.state = .SynReceived := ((TcpEffect.halfOpenPassive_iff row).mp halfOpen).1
   have four : HasFourTuple row.state := by rw [received]; trivial
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs H.clock_inv H.host_queue rows.1 notBefore due slot
-  obtain ⟨issUna, -, flight, -⟩ := TcpLayerTopTimersTickCloseRow.tick_premises inv four
+  obtain ⟨issUna, -⟩ := TcpLayerTopTimersTickCloseRow.tick_premises inv four
   have una := (rows.1.syn_una_iss_sync at_ row slot four).1 (.inr received)
-  have resends := (tickRecordInputsCs_of_rowsInvPlus (clk := s.clock) H.toRel reads rows slot).2.2.2.2 four
-  have reached : row.outstanding_since.val + row.settings.user_timeout_ms.val ≤ s.clock.val := by
-    have since := (inv.slot_wf.connected four).outstanding_since
+  have waits := fun inc last => waitsAgree_of_rowsInvPlus (inc := inc) rows slot four last
+  have reached : row.retrans.retry_since.val + row.settings.user_timeout_ms.val ≤ s.clock.val := by
+    have since := (inv.slot_wf.connected four).retry_since
     have nowLe := H.clock_inv.row_now_le at_ row slot
-    change row.incarnation.outstanding_since.val + _ ≤ _
-    change row.incarnation.outstanding_since.val ≤ row.now.val at since
+    change row.incarnation.retrans.retry_since.val + _ ≤ _
+    change row.incarnation.retrans.retry_since.val ≤ row.now.val at since
     omega
   have h0 : ¬ row.now.val < (0#u64).val := Nat.not_lt_zero _
   obtain ⟨es, rel, atNow, -, -, -, -, -, cs', reads', rows', notBefore', due', kept, onTime⟩ :=
     TcpLayerTopTimersTickCloseIdle.timed_out_rel_with_timing (row1 := timedOut row) (bumped := 0#u64)
       H.toRel reads rows.1 notBefore due rfl slot readMut four
-      (by rw [ite_eq_left outstanding, ite_eq_right h0])
+      (by rw [ite_eq_left waiting, ite_eq_right h0])
       (H.clock_inv.row_now_le at_ row slot) fun inc last matched unanswered relisten => by
         have open_ : row.state ≠ .TimeWait := by rw [received]; nofun
-        rw [ite_eq_left outstanding]
+        rw [ite_eq_left waiting]
         exact TcpLayerTopTimersTickBridges.user_timeout_waited_rfc s.clock matched on four open_
           (fun answered => absurd answered.2.2 (by rw [una]; exact lt_irrefl _)) (fun first => resent first.2)
-          outstanding reached inv.slot_wf.idle_off_iff (issUna four) flight (unanswered open_) relisten
-          (fun _ => resends inc last received)
+          waiting reached (issUna four) (unanswered open_) relisten (waits inc last)
   have written := slotUpdate_raise (laws := laws) (row1 := timedOut row) readMut
   have records := recordsInv_gone rows.2 written.count written.other slot written.at_row (fun live => live) kept.off
     fun _ => kept.ends _ (TcpLayerTopTimersTickRelOut.slotSome_of_slotUpdate written slot)

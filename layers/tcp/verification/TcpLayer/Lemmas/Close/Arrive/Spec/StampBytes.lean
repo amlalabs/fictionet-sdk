@@ -68,7 +68,6 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
           incarnation.probe_answered := conn.Answered.No,
           incarnation.last_heard := c.now,
           incarnation.keep_alive_from := c.now,
-          incarnation.outstanding_since := c.now,
           incarnation.keep_alive_at := seq.FAR,
           incarnation.user_timeout_at := seq.FAR,
           incarnation.agreed := { c.incarnation.agreed with
@@ -143,7 +142,6 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
     incarnation.probe_answered := conn.Answered.No,
     incarnation.last_heard := c.now,
     incarnation.keep_alive_from := c.now,
-    incarnation.outstanding_since := c.now,
     incarnation.agreed := { c.incarnation.agreed with
       send_shift := 0#u8,
       receive_shift := shU8,

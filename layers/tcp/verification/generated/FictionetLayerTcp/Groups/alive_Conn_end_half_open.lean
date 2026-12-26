@@ -6,6 +6,7 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_passive
+public import FictionetLayerTcp.Groups.alive_Conn_undelivered
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.alive_Conn_delete_timed_out
 public section
@@ -39,10 +40,13 @@ def alive.Conn.end_half_open
     alive.Conn.half_open_passive coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self
-  let i ← seq.sub0 now self.incarnation.outstanding_since
+  let b1 ←
+    alive.Conn.undelivered coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+  let i ← seq.sub0 now self.incarnation.retrans.retry_since
   if (((b && (self.settings.user_timeout_ms != seq.FAR)) &&
-    (self.incarnation.retrans.retransmissions != 0#u8)) &&
-    (self.incarnation.send.max > self.incarnation.send.una)) && (i >=
+    (self.incarnation.retrans.retransmissions != 0#u8)) && b1) && (i >=
     self.settings.user_timeout_ms)
   then
     let self1 ←
@@ -50,13 +54,11 @@ def alive.Conn.end_half_open
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self conn.CloseReport.UserTimeout
     ok ((((b && (self.settings.user_timeout_ms != seq.FAR)) &&
-      (self.incarnation.retrans.retransmissions != 0#u8)) &&
-      (self.incarnation.send.max > self.incarnation.send.una)) && (i >=
+      (self.incarnation.retrans.retransmissions != 0#u8)) && b1) && (i >=
       self.settings.user_timeout_ms), self1)
   else
     ok ((((b && (self.settings.user_timeout_ms != seq.FAR)) &&
-      (self.incarnation.retrans.retransmissions != 0#u8)) &&
-      (self.incarnation.send.max > self.incarnation.send.una)) && (i >=
+      (self.incarnation.retrans.retransmissions != 0#u8)) && b1) && (i >=
       self.settings.user_timeout_ms), self)
 
 end fictionet_layer_tcp

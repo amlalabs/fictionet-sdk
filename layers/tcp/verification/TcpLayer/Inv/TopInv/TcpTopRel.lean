@@ -346,7 +346,7 @@ theorem ConnectedRowWfWith.frame
     (rtt_config : row'.rtt_config = row.rtt_config)
     (una_since : row'.retrans.una_since = row.retrans.una_since)
     (probe_since : row'.retrans.probe_since = row.retrans.probe_since)
-    (outstanding_since : row'.outstanding_since = row.outstanding_since)
+    (retry_since : row'.retrans.retry_since = row.retrans.retry_since)
     (last_heard : row'.last_heard = row.last_heard)
     (now : row.now.val ≤ row'.now.val)
     (estimate_bounded : (RttProofs.tcp row'.rtt).Bounded)
@@ -377,7 +377,7 @@ theorem ConnectedRowWfWith.frame
   rto_max := rto_max
   keep_alive_from := keep_alive_from
   una_since := by rw [una_since]; exact h.una_since.trans now
-  outstanding_since := by rw [outstanding_since]; exact h.outstanding_since.trans now
+  retry_since := by rw [retry_since]; exact h.retry_since.trans now
   last_heard := by rw [last_heard]; exact h.last_heard.trans now
   tx_checksum_mtu := by
     simpa only [TxChecksumAndMtuOk, ends, tx_base_sum, tx_max_len] using h.tx_checksum_mtu
@@ -432,7 +432,7 @@ structure NotBeforeInv (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn
     row.user_timeout_at ≠ seq.FAR →
     row.user_timeout_ms ≠ seq.FAR ∧
     HasFourTuple row.state ∧
-    (row.send.una.val < row.send.max.val ∨
+    (TcpEffect.undelivered row = true ∨
      (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val))
   idle_positive_and_eligible : ∀ i row, SlotSome mem s i row →
     row.timers.idle ≠ seq.FAR →

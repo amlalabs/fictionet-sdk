@@ -160,7 +160,7 @@ theorem tw_branch_classify
   have hW_le := (hwf0.connected h4t).window_limit
   have hedge_lim := (hwf0.connected h4t).edge_lt_limit
   have hkaf_le := (hwf0.connected h4t).keep_alive_from
-  have hos_le := (hwf0.connected h4t).outstanding_since
+  have hos_le := (hwf0.connected h4t).retry_since
   have hlh_le := (hwf0.connected h4t).last_heard
   have hB : 4294967296 ≤ row.recv.next.val := by
     have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
@@ -274,7 +274,7 @@ theorem tw_branch_classify
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := hst02.cold_def_eq
   have hc1_sound : ColdMaskSound row2 := hst02.cold_sound (hRows.cold_mask_sound i row hslot)
   have hc1_times : row2.keep_alive_from.val ≤ now1.val ∧
-      row2.outstanding_since.val ≤ now1.val ∧ row2.last_heard.val ≤ now1.val :=
+      row2.retrans.retry_since.val ≤ now1.val ∧ row2.last_heard.val ≤ now1.val :=
     hc1_step.times_le hkaf_le hos_le hlh_le hnow_le
   have hc1_reset : row2.reset = conn.Reset.None := by
     rw [hc1_pres.reset]; exact hRows.live_no_reset i row hslot (by rw [htw]; intro h; cases h)

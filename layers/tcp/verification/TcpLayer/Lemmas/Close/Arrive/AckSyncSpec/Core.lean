@@ -105,7 +105,7 @@ theorem accept_ack_stage_core
             c.timers.retransmit.val ≤ r.timers.retransmit.val)) ∧
         StallClocks c.now c.retrans r.retrans ∧
         (r.retrans.probe_since = c.retrans.probe_since ∨ r.retrans.probe_since = seq.FAR) ∧
-        (r.outstanding_since = c.outstanding_since ∨ r.outstanding_since = c.now) ∧
+        (r.retrans.retry_since = c.retrans.retry_since ∨ r.retrans.retry_since = c.now) ∧
         (c.idle = .Off → r.timers.idle = c.timers.idle ∧ r.keep_alive_at = c.keep_alive_at ∧
           r.user_timeout_at = c.user_timeout_at) ∧
         (c.idle = .On → r.keep_alive_at = keepAliveVal r ∧ r.user_timeout_at = userTimeoutVal r ∧
@@ -416,7 +416,7 @@ theorem accept_ack_stage_core
     let windowed : conn.Conn B E := { s3_rx with
       owes := owes4,
       incarnation.send := { self3.send with window := w4, wl1 := wl1_4, wl2 := wl2_4, taken := tk4, edge := ed4 },
-      incarnation.cold_mask := cm4, incarnation.probe_answered := pa4, incarnation.outstanding_since := os4, incarnation.retrans := ret4, incarnation.timers := tm4 }
+      incarnation.cold_mask := cm4, incarnation.probe_answered := pa4, incarnation.retrans := ret4, incarnation.timers := tm4 }
     -- The first octet goes again when the window closed after an expiry
     let self4 : conn.Conn B E := TcpEffect.resendIntoClosed windowed
     -- Step 5: zwp_acked (refreshes cold_mask whenever self3.window = 0 || w4 = 0!)
@@ -424,7 +424,7 @@ theorem accept_ack_stage_core
       h3_cms h3_def h3_now h3_r2sm h3_ps h3_nao h4_zwp ret4_before_syn clocks4
     obtain ⟨cm5, pa5, os5, ret5, hs5_ok, h5_def, h5_cms, h5_r2sm, h5_ps, h5_nao,
       h5_us, h5_prs, h5_os, h5_r1, h5_probe, h5_pa, h5_zero, windowStall⟩ := hs5
-    let self5 : conn.Conn B E := { self4 with incarnation.cold_mask := cm5, incarnation.probe_answered := pa5, incarnation.outstanding_since := os5, incarnation.retrans := ret5 }
+    let self5 : conn.Conn B E := { self4 with incarnation.cold_mask := cm5, incarnation.probe_answered := pa5, incarnation.retrans := ret5 }
     -- Step 6: arm_idle if idle_on
     have hs6 := accept_ack_step6_arm_idle iR iM eR eM self5
     obtain ⟨b5, tm6, ka6, ut6, hb5_ok, hs6_ok, h6_persist, h6_ack, h6_tw, h6_wake,
@@ -556,7 +556,7 @@ theorem accept_ack_stage_core
             c.timers.retransmit.val ≤ self6.timers.retransmit.val)) ∧
         StallClocks c.now c.retrans self6.retrans ∧
         (self6.retrans.probe_since = c.retrans.probe_since ∨ self6.retrans.probe_since = seq.FAR) ∧
-        (self6.outstanding_since = c.outstanding_since ∨ self6.outstanding_since = c.now) ∧
+        (self6.retrans.retry_since = c.retrans.retry_since ∨ self6.retrans.retry_since = c.now) ∧
         (c.idle = .Off → self6.timers.idle = c.timers.idle ∧ self6.keep_alive_at = c.keep_alive_at ∧
           self6.user_timeout_at = c.user_timeout_at) ∧
         (c.idle = .On → self6.keep_alive_at = keepAliveVal self6 ∧

@@ -50,7 +50,7 @@ abbrev sentTupOfConn {B E : Type} (c : conn.Conn B E) (tc : Bool) : SentTup B E 
    c.incarnation.rtt, c.incarnation.min_rtt_sample, c.incarnation.rtt_config, c.incarnation.opened,
    c.incarnation.isn, c.incarnation.probes_unanswered, c.incarnation.probe_answered,
    c.incarnation.tw_at_far, c.incarnation.last_heard, c.incarnation.keep_alive_from,
-   c.incarnation.last_keep_alive, c.incarnation.outstanding_since, c.incarnation.keep_alive_at,
+   c.incarnation.last_keep_alive, c.incarnation.keep_alive_at,
    c.incarnation.user_timeout_at, c.incarnation.ended, c.incarnation.soft_error, c.incarnation.retrans,
    c.incarnation.karn, c.incarnation.challenge, c.incarnation.ecn, c.incarnation.send_cold,
    c.incarnation.recv_cold, c.incarnation.cc, c.incarnation.isn_chosen_at, c.recovery_exit,
@@ -62,7 +62,7 @@ private abbrev sentRowAndTimer {B E : Type} : SentTup B E → conn.Conn B E × B
     lastRxAckWindow, lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed,
     retransmit, persist, timeWait, ack, idleTimer, wake, send,
     recv, congestion, waitV6, rtt, minRtt, rttConfig, opened, isn, probesUnanswered, probeAnswered, twAtFar,
-    lastHeard, keepAliveFrom, lastKeepAlive, outstandingSince, keepAliveAt, userTimeoutAt, ended, softError,
+    lastHeard, keepAliveFrom, lastKeepAlive, keepAliveAt, userTimeoutAt, ended, softError,
     retrans, karn, challenge, ecn, sendCold, recvCold, cc, isnChosenAt, recoveryExit, settings,
     nextRttConfig, orphaned, owes, changed, now, bound, listenerPort, reset, generation, reports, reopen, sacked, flight, sendBuffer,
     recvBuffer, early, timerChanged) =>
@@ -76,7 +76,6 @@ private abbrev sentRowAndTimer {B E : Type} : SentTup B E → conn.Conn B E × B
             send, recv, congestion, wait_v6 := waitV6, rtt, min_rtt_sample := minRtt, rtt_config := rttConfig, opened, isn,
             probes_unanswered := probesUnanswered, probe_answered := probeAnswered,
             last_heard := lastHeard, keep_alive_from := keepAliveFrom, last_keep_alive := lastKeepAlive,
-            outstanding_since := outstandingSince,
             keep_alive_at := keepAliveAt, user_timeout_at := userTimeoutAt, ended, soft_error := softError,
             retrans, karn, challenge, ecn, send_cold := sendCold, recv_cold := recvCold, cc, tw_at_far := twAtFar,
             isn_chosen_at := isnChosenAt },
@@ -126,7 +125,7 @@ structure SentTupleKept {B E : Type} (self5 c2 : conn.Conn B E)
   user_timeout_ms : c2.settings.user_timeout_ms = self5.settings.user_timeout_ms
   last_heard : c2.incarnation.last_heard = self5.incarnation.last_heard
   keep_alive_from : c2.incarnation.keep_alive_from = self5.incarnation.keep_alive_from
-  outstanding_since : c2.incarnation.outstanding_since = self5.incarnation.outstanding_since
+  retry_since : c2.incarnation.retrans.retry_since = self5.incarnation.retrans.retry_since
   reopen : c2.reopen = self5.reopen
   rxt : c2.incarnation.send_cold.rxt = self5.incarnation.send_cold.rxt
   retransmit : c2.incarnation.timers.retransmit = self5.incarnation.timers.retransmit

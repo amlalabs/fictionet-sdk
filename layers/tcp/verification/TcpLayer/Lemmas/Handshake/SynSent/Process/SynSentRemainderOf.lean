@@ -462,49 +462,6 @@ theorem arrive_synSent_process
 
 /-! ## Case e and the remainder -/
 
-/-- Case e's quiet-row continuation (`SynSentDueInputs.processOwedPos`): after
-the due tick, the ticked row is quiet at the arrival clock and the split runs
-on it. -/
-theorem process_after_tick
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {now : U64} {h : List LayerEv}
-    (prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
-      TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu after l' h →
-      0 < after.owed_len.val → OwesReply mem after (effNow s now))
-    (pathRoom : PathRoomOk mem laws config key cookieKey deviceMtu) (crossingOk : (CrossingRowOk cookieKey deviceMtu))
-    (facts : (SynSentFactsOk cookieKey deviceMtu)) (react : (SynAckReactOk cookieKey deviceMtu)) (text : (SynAckTextArriveOk cookieKey deviceMtu))
-    {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
-    (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (sy : Syns) (slot : Usize) (current : conn.Conn Bf Rn)
-    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu after l' h)
-    (clock : after.clock = effNow s now)
-    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
-    (network : network_of src dst = ok (some net))
-    (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
-    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
-      (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false)
-    (syns : syns_of dg = ok sy)
-    (admitted : syn_ignored decoded.fields.flags sy net = ok false)
-    (find : Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
-      ok (some slot))
-    (selected : SlotSome mem after slot current) (state : current.state = .SynSent)
-    (sent : current.send.iss.val < current.send.max.val)
-    (quiet : ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR))
-    (process : SynSentProcessGuard current (effNow s now).val
-      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
-    ArriveObl mem laws config key cookieKey deviceMtu after l' h (effNow s now) (.Upward (.Transport proto dg)) := by
-  have clockEq : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l' (effNow s now) =
-      (effNow s now).val := by
-    change max (Machines.callTime (effNow s now)) ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l') = _
-    rw [← H.toRel.clock_inv.clock_eq, clock]; clock_max
-  exact arrive_synSent_process H (prepareAfter H) pathRoom crossingOk facts react text
-    addresses network datagram decode unicast syns admitted find selected state sent
-    (by rw [clockEq]; exact quiet) (by rw [clockEq]; exact process)
-
 /-- Named: the two post-tick continuations of `SynSentDueInputs`, in its
 plain-relation form. The leaves of the split read the row records, so
 `process_after_tick` needs `TcpTopInvPlus` of the ticked host; these two hold
@@ -638,7 +595,6 @@ theorem synSentRemainder_of
 
 #print axioms arrive_synSent_zeroMss_full
 #print axioms arrive_synSent_process
-#print axioms process_after_tick
 #print axioms synSentRemainder_of
 
 end TcpLayerTopHandshakeSynSentProcess

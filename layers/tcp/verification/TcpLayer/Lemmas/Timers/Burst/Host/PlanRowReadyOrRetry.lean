@@ -181,7 +181,7 @@ theorem plan_row_ready_or_retry {B E : Type}
         unfold userTimeoutDeadline
         simp only [conn.Conn.user_timeout_ms, conn.Conn.send, conn.Conn.state, conn.Conn.keep_alive_ms,
           conn.Conn.probe_answered, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt,
-          conn.Conn.probes_unanswered, conn.Conn.outstanding_since]
+          conn.Conn.probes_unanswered, conn.Conn.retrans]
         by_cases hms : row.settings.user_timeout_ms = seq.FAR
         · simp [hms]
         · simp only [hms, ↓reduceIte]

@@ -3358,7 +3358,8 @@ fn repeated_deferral_leaves_the_retransmission_count_unchanged() {
     assert!(!a.rows[0].reports.r1);
 }
 
-/// Deferring the first send starts the link retry without aging the wire stall.
+/// Deferring the first send starts the link retry and the user timeout without
+/// aging the wire stall.
 #[test]
 fn deferred_first_send_starts_the_wire_stall_at_transmission() {
     let mut a = make_host(1, RESETS, 134);
@@ -3380,8 +3381,7 @@ fn deferred_first_send_starts_the_wire_stall_at_transmission() {
     assert_eq!(a.rows[0].incarnation.retrans.retry_since, 110);
 
     a.rows[0].set_user_timeout(3000);
-    assert_eq!(a.rows[0].incarnation.outstanding_since, 500);
-    assert_eq!(a.rows[0].incarnation.user_timeout_at, 3500);
+    assert_eq!(a.rows[0].incarnation.user_timeout_at, 3110);
 }
 
 /// The eventual first send keeps timeouts accumulated while waiting for the link.
@@ -3481,14 +3481,16 @@ fn pending_first_timeout_preserves_user_timeout_and_retry_timing() {
     assert_eq!(row.retrans.retry_since, first_offer);
     assert_eq!(row.send.una, row.send.max);
     assert_eq!(row.timers.retransmit, expiry + new_rto);
-    assert_eq!(row.user_timeout_at, second_probe + new_rto + 1);
+    assert_eq!(row.user_timeout_at, first_offer + interval);
     assert_eq!(row.keep_alive_at, second_probe + new_rto + 1);
-    assert_eq!(row.timers.idle, second_probe + new_rto + 1);
-    assert_eq!(row.timers.wake, second_probe + new_rto + 1);
+    assert_eq!(row.timers.idle, first_offer + interval);
+    assert_eq!(row.timers.wake, first_offer + interval);
 
     a.deferred(expiry);
     a.fire_timers(old_deadline);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
+    a.fire_timers(first_offer + interval);
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
 }
 
 /// An ACK can finish the flight after its retransmission was prepared.

@@ -38,7 +38,7 @@ def alive.Conn.half_open_user_timeout_deadline
   then ok seq.FAR
   else
     let over ←
-      lift (core.num.U64.saturating_add self.incarnation.outstanding_since
+      lift (core.num.U64.saturating_add self.incarnation.retrans.retry_since
         self.settings.user_timeout_ms)
     let i ← lift (self.incarnation.cold_mask &&& conn.COLD_DEFERRED)
     if (self.incarnation.send.next > self.incarnation.send.una) || (i != 0#u8)

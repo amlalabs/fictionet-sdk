@@ -2015,9 +2015,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 max64(self.incarnation.ecn.hold_end, at)
             };
             self.set_retransmit(due);
-            if self.idle_on() {
-                self.incarnation.outstanding_since = self.now;
-            }
         }
         self.changed = true;
     }

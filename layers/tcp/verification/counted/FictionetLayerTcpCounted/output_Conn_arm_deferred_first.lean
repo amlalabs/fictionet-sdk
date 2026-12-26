@@ -2,6 +2,8 @@
 module
 public import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
 import all FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
+public import FictionetLayerTcpCounted.alive_Conn_arm_idle
+public import FictionetLayerTcpCounted.assemble_Runs
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.conn_Conn_set_retransmit
 public import FictionetLayerTcpCounted.seq_reached
@@ -112,57 +114,79 @@ def output.Conn.arm_deferred_first
               let deadline ← _root_.Counted.lift (lift (core.num.U64.saturating_add now i4))
               if self.incarnation.ecn.timer_hold
               then
-                conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst
-                  {
-                    self
-                      with
-                      incarnation :=
-                        {
-                          self.incarnation
-                            with
-                            state := s,
-                            timers :=
-                              { self.incarnation.timers with persist := i3 },
-                            retrans :=
-                              {
-                                self.incarnation.retrans
-                                  with
-                                  retry_since := now,
-                                  probe_since := i2,
-                                  retransmissions := 0#u8,
-                                  first_handoff := conn.FirstHandoff.Deferred,
-                                  r1_advised := false
-                              }
-                        }
-                  } self.incarnation.timers.retransmit
+                let self1 ←
+                  conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
+                    {
+                      self
+                        with
+                        incarnation :=
+                          {
+                            self.incarnation
+                              with
+                              state := s,
+                              timers :=
+                                { self.incarnation.timers with persist := i3 },
+                              retrans :=
+                                {
+                                  self.incarnation.retrans
+                                    with
+                                    retry_since := now,
+                                    probe_since := i2,
+                                    retransmissions := 0#u8,
+                                    first_handoff := conn.FirstHandoff.Deferred,
+                                    r1_advised := false
+                                }
+                          }
+                    } self.incarnation.timers.retransmit
+                let b3 ←
+                  alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst self1
+                if b3
+                then
+                  alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst self1
+                else _root_.Counted.C.pure self1
               else
-                conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst
-                  {
-                    self
-                      with
-                      incarnation :=
-                        {
-                          self.incarnation
-                            with
-                            state := s,
-                            timers :=
-                              { self.incarnation.timers with persist := i3 },
-                            retrans :=
-                              {
-                                self.incarnation.retrans
-                                  with
-                                  retry_since := now,
-                                  probe_since := i2,
-                                  retransmissions := 0#u8,
-                                  first_handoff := conn.FirstHandoff.Deferred,
-                                  r1_advised := false
-                              }
-                        }
-                  } deadline
+                let self1 ←
+                  conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
+                    {
+                      self
+                        with
+                        incarnation :=
+                          {
+                            self.incarnation
+                              with
+                              state := s,
+                              timers :=
+                                { self.incarnation.timers with persist := i3 },
+                              retrans :=
+                                {
+                                  self.incarnation.retrans
+                                    with
+                                    retry_since := now,
+                                    probe_since := i2,
+                                    retransmissions := 0#u8,
+                                    first_handoff := conn.FirstHandoff.Deferred,
+                                    r1_advised := false
+                                }
+                          }
+                    } deadline
+                let b3 ←
+                  alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst self1
+                if b3
+                then
+                  alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst self1
+                else _root_.Counted.C.pure self1
             else
               _root_.Counted.C.pure
                 {
@@ -217,6 +241,8 @@ theorem output.Conn.arm_deferred_first.up
   have := @fictionet_layer_tcp.Counted.seq.reached.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.set_retransmit.up
+  have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.up
+  have := @fictionet_layer_tcp.Counted.alive.Conn.arm_idle.up
   unfold fictionet_layer_tcp.output.Conn.arm_deferred_first output.Conn.arm_deferred_first
   count_walk
 
@@ -230,6 +256,8 @@ theorem output.Conn.arm_deferred_first.down
   have := @fictionet_layer_tcp.Counted.seq.reached.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.set_retransmit.down
+  have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.down
+  have := @fictionet_layer_tcp.Counted.alive.Conn.arm_idle.down
   unfold fictionet_layer_tcp.output.Conn.arm_deferred_first output.Conn.arm_deferred_first
   count_walk
 

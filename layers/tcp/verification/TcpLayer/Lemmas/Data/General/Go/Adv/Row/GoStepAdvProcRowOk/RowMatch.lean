@@ -259,7 +259,7 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
   have o_rhi := (hwf.connected hft).rto_max
   have o_kaf := (hwf.connected hft).keep_alive_from
   have o_us := (hwf.connected hft).una_since
-  have o_os := (hwf.connected hft).outstanding_since
+  have o_os := (hwf.connected hft).retry_since
   have o_lh := (hwf.connected hft).last_heard
   have o_fin := (hwf.connected hft).fin_sent
   have hroom := (hwf.connected hft).window_storage

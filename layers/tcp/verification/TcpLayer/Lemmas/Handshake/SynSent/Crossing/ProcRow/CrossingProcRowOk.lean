@@ -242,7 +242,7 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hidle : (after.keep_alive_from.val ≤ after.now.val ∧ after.last_heard.val ≤ after.now.val) ∧
       (after.user_timeout_at ≠ seq.FAR →
         after.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple after.state ∧
-        (after.send.una.val < after.send.max.val ∨
+        (TcpEffect.undelivered after = true ∨
           (after.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ after.probes_unanswered.val))) ∧
       (after.timers.idle ≠ seq.FAR →
         IdleEligibleOrUserTimeoutActive after ∧
@@ -312,17 +312,17 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       have hne' : after.user_timeout_at.val ≠ seq.FAR.val := fun h =>
         hut_ne (UScalar.eq_of_val_eq h)
       have hutv : after.user_timeout_at.val =
-          after.outstanding_since.val + after.user_timeout_ms.val := by
+          after.retrans.retry_since.val + after.user_timeout_ms.val := by
         rw [e_ut, hdl] at hne' ⊢
         omega
       have hutm1 : 1 ≤ after.user_timeout_ms.val := by
         rcases o_utm with h | h
         · exact absurd (hA_utm.trans h) hutm
         · rw [hA_utm]; exact h.1
-      have hos : after.outstanding_since.val ≤ after.now.val := by
+      have hos : after.retrans.retry_since.val ≤ after.now.val := by
         rw [n_os]; omega
       refine ⟨⟨n_idle.trans hidr, Or.inr ⟨hut_ne, hutm, by rw [hA_st]; trivial,
-        fun h => h.2.2 huna_A, Or.inl hlt⟩⟩, after.outstanding_since.val, hos, ?_⟩
+        fun h => h.2.2 huna_A, Or.inl hlt⟩⟩, after.retrans.retry_since.val, hos, ?_⟩
       rw [e_idle]
       omega
   ------------------------------------------------------------------
@@ -396,7 +396,7 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         .of_four (by rw [hA_st]; trivial),
         by rw [n_retrans, hA_una, hA_max]; exact (hRows.slot_wf at_ row hslot).deferred_first⟩
       have hus : after.retrans.una_since.val = row.retrans.una_since.val := by rw [n_retrans]
-      have hosv : after.outstanding_since.val = row.outstanding_since.val := by rw [n_os]
+      have hosv : after.retrans.retry_since.val = row.retrans.retry_since.val := by rw [n_os]
       have hfrA : finRoom after.send.fin = finRoom row.send.fin := by rw [hA_fin]
       have hceil : sendEnd after + 3 + isnRoom after ≤ seq.LIMIT.val := by
         have h6 := o_mu.2

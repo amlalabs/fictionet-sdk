@@ -4,9 +4,8 @@ import TcpLayer.Effect.Alive.IdleOn
 /-! # `Conn::start_keeping`, the one place proofs read it
 
 When the row's idle state is already `On`, `start_keeping` leaves the row as it
-was. Otherwise it clears any owed keep-alive and unanswered probe count, sets
-`last_heard` and `keep_alive_from` to `now`, and sets `outstanding_since` to
-`una_since` when data is in flight or `now` otherwise (`startKeepingRow`).
+was. Otherwise it clears any owed keep-alive and unanswered probe count and sets
+`last_heard` and `keep_alive_from` to `now` (`startKeepingRow`).
 `start_keeping_eq` is the only proof that unfolds `alive.Conn.start_keeping`.
 -/
 
@@ -22,7 +21,7 @@ variable {B E : Type}
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 /-- The row `start_keeping` answers: unchanged when `idle` is `On`, otherwise
-with its idle clocks initialized from `now` and `una_since`. -/
+with its idle clocks at `now`. -/
 def startKeepingRow (row : conn.Conn B E) : conn.Conn B E :=
   match row.incarnation.idle with
   | .On => row
@@ -33,11 +32,7 @@ def startKeepingRow (row : conn.Conn B E) : conn.Conn B E :=
           keep_alive_owed := .No
           probes_unanswered := 0#u8
           last_heard := row.now
-          keep_alive_from := row.now
-          outstanding_since :=
-            if row.incarnation.send.max > row.incarnation.send.una then
-              row.incarnation.retrans.una_since
-            else row.now } }
+          keep_alive_from := row.now } }
 
 /-- The effect lemma of `Conn::start_keeping`. -/
 theorem start_keeping_eq (row : conn.Conn B E) :
@@ -49,6 +44,5 @@ theorem start_keeping_eq (row : conn.Conn B E) :
     simp only [TcpLayerIdleOn.idleOn, h, ↓reduceIte]
   | Off =>
     simp only [TcpLayerIdleOn.idleOn, h, Bool.false_eq_true, ↓reduceIte]
-    split <;> rfl
 
 end TcpEffect

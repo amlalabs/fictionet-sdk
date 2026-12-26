@@ -183,13 +183,13 @@ structure SentPost {B E : Type}
     c1.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
     c1.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
     c1.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
-    c1.incarnation.outstanding_since = c.incarnation.outstanding_since
+    c1.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since
   idle_on : c.incarnation.idle = conn.Idle.On →
     c1.incarnation.keep_alive_at.val = keepAliveDeadline c1 ∧
     c1.incarnation.user_timeout_at.val = userTimeoutDeadline c1 ∧
     c1.incarnation.timers.idle.val = min c1.incarnation.keep_alive_at.val c1.incarnation.user_timeout_at.val ∧
     (c1.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∨ c1.incarnation.keep_alive_from = now) ∧
-    (c1.incarnation.outstanding_since = c.incarnation.outstanding_since ∨ c1.incarnation.outstanding_since = now) ∧
+    (c1.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since ∨ c1.incarnation.retrans.retry_since = now) ∧
     (c.settings.keep_alive_ms = seq.FAR → c1.incarnation.keep_alive_owed = conn.KeepAlive.No)
   probes_unanswered_eq : c1.incarnation.probes_unanswered =
     match c.incarnation.idle with
@@ -319,7 +319,7 @@ def SentMidPres {B E : Type} (pl : output.Plan) (prev_max _end1 now : U64) (self
   s.incarnation.keep_alive_owed = self5.incarnation.keep_alive_owed ∧
   s.incarnation.probes_unanswered = self5.incarnation.probes_unanswered ∧
   s.incarnation.keep_alive_from = self5.incarnation.keep_alive_from ∧
-  s.incarnation.outstanding_since = self5.incarnation.outstanding_since ∧
+  s.incarnation.retrans.retry_since = self5.incarnation.retrans.retry_since ∧
   s.incarnation.keep_alive_at = self5.incarnation.keep_alive_at ∧
   s.incarnation.user_timeout_at = self5.incarnation.user_timeout_at ∧
   s.incarnation.send_cold.ts_offset = self5.incarnation.send_cold.ts_offset ∧
@@ -730,7 +730,7 @@ theorem sent_tail_preserves {B E : Type}
       have htr_c1 : c1.incarnation.timers.retransmit = self6.incarnation.timers.retransmit := by
         rw [hc1_inc, hs8_tr, hs7_tr]
       unfold userTimeoutDeadline conn.Conn.state conn.Conn.user_timeout_ms conn.Conn.probe_answered
-        conn.Conn.send conn.Conn.outstanding_since conn.Conn.keep_alive_ms conn.Conn.probes_unanswered
+        conn.Conn.send conn.Conn.retrans conn.Conn.keep_alive_ms conn.Conn.probes_unanswered
         conn.Conn.last_heard conn.Conn.keep_alive_from conn.Conn.rtt
         TcpEffect.halfOpenPassive TcpEffect.inSynReceived TcpLayerReturnsToListen.returnsToListen
         TcpLayerReturnsToListen.openedPassive TcpLayerReturnsToListen.noFin TcpEffect.resendLeft

@@ -379,8 +379,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
               postNotBefore, postDue, otherRecords, timed⟩
         · by_cases held : r.ecn.timer_hold = true
           · have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease r s.clock :=
-              { time_wait_not_due := tw, wake_due := wake, user_timeout_not_due := noIdle.1,
-                  keep_alive_abort_not_due := noIdle.2.2,
+              { time_wait_not_due := tw, wake_due := wake, idle_kept := noIdle,
                 retransmit_due := retransmit, no_outstanding := outstanding, timer_held := held,
                   orphan_not_due := orphan }
             cases marker : r.retrans.first_handoff with

@@ -636,7 +636,7 @@ theorem f_retrans_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc de
     rw [TcpLayerTopAgreedSameBase.sndState_agreed_same _ _ _ L.same] at h0
     exact h0
   have hrr := retrans_rto_snoc_nonProcess tcpEndpointConfig.rto a' (entries inc.log) x m hne
-  obtain ⟨r1, r2, r3, r4⟩ := hm.retrans_sync hft hlt0
+  obtain ⟨r1, r3, r4⟩ := hm.retrans_sync hft hlt0
   have hsndA : sndState a' (proj (entries inc.log ++ [Entry.received x m])) =
       sndState a' (proj (entries inc.log)) := by
     rw [TcpLayerTopDataRfcRx.proj_snoc_received]
@@ -646,7 +646,7 @@ theorem f_retrans_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc de
     TcpLayerTopInv.rtoProbeSince_congr
       (TcpLayerTopAgreedSameUserTimers.deferredRtoOrigin_same _ _ hS).symm
       (TcpLayerTopAgreedSameUserTimers.probeTransmissions_same _ _ hS _).symm]
-  refine ⟨r1, r2, r3, fun hrad hrep => ?_⟩
+  refine ⟨r1, r3, fun hrad hrep => ?_⟩
   rw [(settings_observers_snoc_rx tcpEndpointConfig (entries inc.log) x m L.nonProc).2.2.2.2.2.1] at hrep
   obtain ⟨kk, tk, hsame, hreach, hk⟩ := r4 hrad hrep
   have hkl : kk < (entries inc.log).length := hsame.elim (·.1) (·.1)

@@ -40,12 +40,128 @@ import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Connected
 import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Step
-import TcpLayer.Lemmas.Handshake.SynRecv.Dispatch
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
+import AddressOctets
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Calls.TakeSegSpec
+import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
+import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
+import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Untaken
+import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst
+import TcpLayer.Lemmas.Handshake.SynRecv.Awaited
+import TcpLayer.Lemmas.Handshake.SynRecv.Awaited.Agree
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.ClassifySynReceived
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.SendBounds
+import TcpLayer.Lemmas.Handshake.SynRecv.Dispatch.Outcome
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
+import TcpLayer.Lemmas.Handshake.SynRecv.Env
+import TcpLayer.Lemmas.Handshake.SynRecv.Front
+import TcpLayer.Lemmas.Handshake.SynRecv.Front.Step
+import TcpLayer.Lemmas.Handshake.SynRecv.Open
+import TcpLayer.Lemmas.Handshake.SynRecv.Total
+import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
+import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.TransportNetwork
 import TcpLayer.Lemmas.Handshake.SynRecv.Dispatch.Proc
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.Defs
-import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Inputs
-import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Selected
-import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Unsent.Quiet
+import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.SendBufWf
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
+import TcpLayer.Lemmas.Timers.Tick.Rel.Out
+import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvDueInputs
+import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
+import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
+import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.ArriveSynRecvDueSentCs
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsInvOfRowsEquiv
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
+import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Observers.SynRecvEstablishedFalse
+import TcpLayer.Lemmas.Flow.FlowsObs
+import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.Step.ArriveNonProcessStepRel
+import TcpLayer.Lemmas.Data.Arrive.Rst.ArriveResetStepRel
+import TcpLayer.Lemmas.Data.General.Classify
+import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
+import TcpLayer.Lemmas.Data.Reclaim.NoPendingSnocNonClosed
+import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
+import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen
+import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryTaken
+import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst.Item
+import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst.Room
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Ack
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Arm
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Rfc.ValidTraceUntimedSnocReplyRst
+import TcpLayer.Lemmas.Handshake.SynRecv.Take
+import TcpLayer.Lemmas.Row.Path
+import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
+import TcpLayer.Lemmas.Row.Sack
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Generation.Keep
+import TcpLayer.Lemmas.Timers.Waited
+import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.SentDue.SynRecvDueTickPlus
+import TcpLayer.Lemmas.Handshake.SynSent.DuePlus.RowsInvPlusOfRowsEquiv
+import TcpLayer.Lemmas.Host.SendOfOwedOk
+import TcpLayer.Lemmas.Row.Recovery.Base.RetryDeferred
+import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
+import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
+import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
+import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.CalmTick
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
+import TcpLayer.Lemmas.Recoverable.ConnLogs
+import TcpLayer.Lemmas.Recoverable.Entry
+import TcpLayer.Lemmas.Row.IdleProbeFar
+import TcpLayer.Lemmas.Row.Iw.Count
+import TcpLayer.Lemmas.Row.Reads.FinAckOwedOfMono
+import TcpLayer.Lemmas.Row.Reads.Frame.Frame
+import TcpLayer.Lemmas.Row.Reads.Frame.OfStates
+import TcpLayer.Lemmas.Row.Reads.Log
+import TcpLayer.Lemmas.Row.Reads.SynUnseenOfSame
+import TcpLayer.Lemmas.Row.Recovery.Base.DeferredOriginRowInv
+import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
+import TcpLayer.Lemmas.Row.Recovery.FastGate
+import TcpLayer.Lemmas.Row.Recovery.R1.Rx
+import TcpLayer.Lemmas.Row.Recovery.Received
+import TcpLayer.Lemmas.Row.Recovery.RtoSyncReceived
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
+import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape.TickEcnShape
+import TcpLayer.Lemmas.Timers.Tick.Return.Rows
+import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
+import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Unsent.Steps
+import TcpLayer.Lemmas.RowsInvPlus.Steps
+import TcpLayer.Lemmas.Timers.Tick.Calm
+import TcpLayer.Lemmas.Timers.Tick.Close.Log
+import TcpLayer.Lemmas.Timers.Tick.Early
+import TcpLayer.Lemmas.Timers.Tick.Ecn.Rel
+import TcpLayer.Lemmas.Timers.Tick.HeldFuture.TickRowOutHeldFutureWithLast
+import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
+import TcpLayer.Lemmas.Timers.Tick.Now
+import TcpLayer.Lemmas.Timers.Tick.Rel.Calm
+import TcpLayer.Lemmas.Timers.Tick.Rto
+import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Lemmas.PathRetry.EcnRelease
+import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Classify
+import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Env
+import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Route.UnsentDispatch
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Step.GoNoPendingSynRecv
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Step.SynRecvGoStepOf
 import TcpLayer.Lemmas.Handshake.SynRecv.KeepsAwaited.GeneralKeepsAwaited
@@ -53,7 +169,16 @@ import TcpLayer.Lemmas.Handshake.SynRecv.ProcGo.AcceptAckSynAckedGo
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Arrive
 import TcpLayer.Lemmas.Handshake.SynSent.Est.React.SynAckReactOk
 import TcpLayer.Lemmas.Handshake.SynSent.Est.React.SynAckRttOff
-import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.ConnectedSynSentPlus
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Lemmas.Handshake.SynSent.Compose.ConnectedSynSentOfProcess
+import TcpLayer.Lemmas.Handshake.SynSent.Due.ArriveSynSentDue
+import TcpLayer.Lemmas.Handshake.SynSent.DuePlus.SynSentRemainderOfPlus
+import TcpLayer.Lemmas.Handshake.SynSent.Folded.ConnectedSynSentOfRemainder
+import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.SlotInvSeatSynIssUnsentSynSent
+import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.SynSentDeferredRetryWaitingFields
+import TcpLayer.Lemmas.Handshake.SynSent.Process.SynSentRemainderOf
+import TcpLayer.Lemmas.Timers.Tick.Frame
+import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.UnsentPlus
 import TcpLayer.Lemmas.Handshake.SynSent.Process.PathRoomOkOfPlus
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ArriveOpenDataPlus
@@ -89,11 +214,40 @@ import TcpLayer.Step.Close.Abort.Records.CallAbortPlus
 import TcpLayer.Step.Close.Call.Records.CallClosePlus
 import TcpLayer.Top.Join.ReceiveMeets
 import TcpLayer.Step.Data.Send.CallSendPlus
-import TcpLayer.Step.Handshake.ArrivalRoute
-import TcpLayer.Step.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvProcArmTakenPlusOfGo
-import TcpLayer.Step.Handshake.SynRecv.DuePlus.Unsent.Arrive.ArriveSynRecvUnsentCalmOwedPlus
-import TcpLayer.Step.Handshake.SynRecv.ProcGo.SynRecvProcArmOfGo
-import TcpLayer.Step.Handshake.SynSent.Est.Text.ProcRow.SynAckTextArriveOk
+import TcpLayer.Effect.Tcp.SynIgnored
+import TcpLayer.Lemmas.Handshake.Listen.SynByte
+import TcpLayer.Lemmas.Handshake.Listen.IgnoredRoute
+import TcpLayer.Lemmas.Handshake.Listen.NoRoomReply
+import TcpLayer.Lemmas.Handshake.Listen.UntakenMtu
+import TcpLayer.Lemmas.Handshake.Listen.UndecodedRoute
+import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
+import TcpLayer.Lemmas.Handshake.Arrive.Discarded
+import TcpProtoSpec.WireRoundTrip
+import TcpLayer.Lemmas.Arrive.Over
+import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
+import TcpLayer.Lemmas.Handshake.Cookie.Stash.RouteNone
+import TcpLayer.Step.Data.Arrive.Cookie.ArriveTransportCookie
+import TcpLayer.Lemmas.Cookie.OverflowCases
+import TcpLayer.Step.Data.Arrive.Cookie.HeldRel
+import TcpLayer.Lemmas.Data.Take.FindForCongr
+import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ReplaceListenRowNowRel
+import TcpLayer.Lemmas.Handshake.Listen.MappedAfterTimeout
+import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.StepHostNonConnWithRec
+import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.ZeroMss.ReplaceListenerAfterZeroMss
+import TcpLayer.Lemmas.Handshake.TakeRow
+import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Lemmas.Handshake.Listen.Backpressure
+import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
+import TcpLayer.Lemmas.Data.General.Go.Out
+import TcpLayer.Lemmas.Data.General.Proc.Host.HandoffIssued
+import TcpLayer.Lemmas.Data.General.Proc.Evs
+import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Unsent.Arrive.SynRecvDueOutcomeOfDeferredR2
+import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Keep
+import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Compose
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.ProcRow.SynAckTextTakenOk
 import TcpLayer.Step.OpenGo.RowRecords.OpenGoRowRecords
 import TcpLayer.Step.RowsInvPlus.Arrive.ArriveListenResetFullRecords
 import TcpLayer.Step.RowsInvPlus.Arrive.Closing.LastAckDueArrivePlus
@@ -189,197 +343,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-! ## Phase 1 `TcpTopInvPlus` Composition (`SynSentPlusJoin` & `SynRecvDuePlus`) -/
-
-/-- Full `TcpTopInvPlus` `SYN-SENT` Phase-1 continuation powered by
-`TcpLayerTopHandshakeSynSentPlusJoin.connected_synSent_plus`,
-`TcpLayerTopHandshakeSynSentEstReact.synAckReactOk`, and
-`TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk` with `synSentFactsOk_of_records`
-(eliminating `synSentFirstNoFast`, `facts`, `crossingExtra`, `react`, `synw`, `procRow`, and
-`urgProcRow`). -/
-theorem connected_synSent_plus_joined
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
-      (now0 : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s0 l0 h0 →
-      ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus (mem := mem) laws config key cookieKey deviceMtu
-      TcpLayerTopTimersTickRtoOk.TickDeferredDue) :
-    TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key cookieKey deviceMtu s l h now
-      .SynSent :=
-  TcpLayerTopHandshakeSynSentPlusJoin.connected_synSent_plus now H prepareTotalPlus unheld
-    (fun _ _ _ hR hRowsPlus hslot _ =>
-      TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now H.toRel hR hRowsPlus
-        hslot)
-    TcpLayerTopHandshakeSynSentProcess.pathRoomOk_of_plus
-    (TcpLayerTopHandshakeSynSentEstReact.synAckReactOk (cookieKey := cookieKey) (deviceMtu := deviceMtu))
-    (TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk
-      (TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records (cookieKey := cookieKey) (deviceMtu := deviceMtu))
-      (TcpLayerTopHandshakeSynSentEstReact.synAckReactOk (cookieKey := cookieKey) (deviceMtu := deviceMtu)))
-
-/-- Records-aware `SYN-RECEIVED` Phase-1 continuation wiring
-`TcpLayerTopHandshakeSynRecvDuePlus.{synRecv_due_arrive_plus, synRecv_unsent_route_plus,
-synRecvProcArmTakenPlus_of_go}`,
-`TcpLayerTopHandshakeSynRecvKeepsAwaited.generalKeepsAwaited`, and
-`TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm` directly into
-`TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch_crossing`, eliminating `rowReads`,
-`plusRecords`, `generalKeepsAwaited`, `crossingInputs`, `synRecvUnsentFresh`,
-and due-tick `hco`/`hnc`/`hchallenge`. -/
-theorem connected_synRecv_crossing_plus_joined
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
-      (now0 : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s0 l0 h0 →
-      ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (deferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu)
-    (synRecvUnsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key cookieKey deviceMtu s l h
-      now (fun row => row.send.max.val ≤ row.send.iss.val ∧
-        (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-        (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
-        ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
-          (row.retrans.first_handoff = .Deferred ∧
-            ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
-        (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.retry_since.val + conn.r2SynMs.val ≤ max (callTime now) s.clock.val))) :
-    TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key cookieKey deviceMtu s l h now
-      .SynReceived := by
-  have rel := H.toRel
-  have hprep : 0 < s.owed_len.val → OwesReply mem s now :=
-    fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
-      now rel pos (prepareTotalPlus now H)
-  have hgo : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey deviceMtu) :=
-    TcpLayerTopHandshakeSynRecvGoStep.synRecvGoStep
-  have hunsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key cookieKey deviceMtu s l h now
-      (fun row => row.send.max.val ≤ row.send.iss.val ∧
-        (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) := by
-    intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      unicast syns ignore find selected state ⟨unsent, wake⟩ v6ev
-    by_cases retry : row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
-        row.timers.retransmit.val < seq.FAR.val
-    · by_cases held : row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
-          (row.retrans.first_handoff = .Deferred ∧
-            ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))
-      · obtain ⟨hold, noHandoff | future⟩ := held
-        · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_paced_plus H hprep
-            prepareTotalPlus proto dg src dst net bytes decoded sy slot row addresses network
-            datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, hold, noHandoff⟩ v6ev
-        · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_held_future_plus H hprep
-            prepareTotalPlus proto dg src dst net bytes decoded sy slot row addresses
-            network datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, hold, future⟩ v6ev
-      · by_cases retryLimit : 3 ≤ row.retrans.retransmissions.val ∧
-            row.retrans.retry_since.val + conn.r2SynMs.val ≤ max (callTime now) s.clock.val
-        · exact synRecvUnsentDue proto dg src dst net bytes decoded sy slot row addresses network
-            datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, held, retryLimit⟩ v6ev
-        · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_deferred_waiting_plus
-            H hprep prepareTotalPlus deferred proto dg src dst net bytes decoded sy slot row
-            addresses network datagram decode unicast syns ignore find selected state
-            ⟨unsent, wake, retry, held, retryLimit⟩ v6ev
-    · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_calm_plus H hprep
-        prepareTotalPlus proto dg src dst net bytes decoded sy slot row addresses network
-        datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry⟩ v6ev
-  have hdue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key cookieKey deviceMtu s l h now
-      (fun row => row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) :=
-    TcpLayerTopHandshakeSynRecvDuePlus.synRecv_due_arrive_plus H hprep hunsentDue
-      { tickInputs := fun _ _ _ hR hRowsPlus hslot _ _ =>
-          TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now rel hR hRowsPlus
-            hslot
-        prepareAfter := fun H_after pos =>
-          TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
-            (effNow s now) H_after.toRel pos (prepareTotalPlus (effNow s now) H_after)
-        hprocTaken := TcpLayerTopHandshakeSynRecvDuePlus.synRecvProcArmTakenPlus_of_go hgo }
-  have hunsent : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key cookieKey deviceMtu s l h now
-      (fun row => row.send.max.val ≤ row.send.iss.val) :=
-    TcpLayerTopHandshakeSynRecvDuePlus.synRecv_unsent_route_plus H hprep hdue
-  intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
-    syns ignore find selected state v6ev
-  by_cases sent : row.send.iss.val < row.send.max.val
-  case neg =>
-    exact hunsent proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      unicast syns ignore find selected state (Nat.le_of_not_gt sent) v6ev
-  by_cases wake : row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR
-  · exact hdue proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      unicast syns ignore find selected state wake v6ev
-  obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
-    dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
-    _, _⟩ := TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h
-  obtain ⟨srcEq, dstEq⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (addrRead.symm.trans addresses))
-  subst actualSrc actualDst
-  have netEq := Option.some.inj (TcpLayerArrive.ok_inj (netRead.symm.trans network))
-  have bytesEq := TcpLayerArrive.ok_inj (dataRead.symm.trans datagram)
-  have synEq := TcpLayerArrive.ok_inj (synsRead.symm.trans syns)
-  subst actualNet actualBytes actualSy
-  let metadata : CallsBelow Msg → Prop
-    | .host (.segment source _ item) =>
-        item.facts.returnRoute = none ∧
-        item.facts.sourceUnspecified = unspecifiedSource source ∧
-        item.facts.ce =
-          (decide (dg.traffic_class.val % 4 = 3))
-    | _ => True
-  have inputMetadata : metadata (.host (.segment (tcpToAddr src) (tcpToAddr dst) input)) := by
-    rw [← below]
-    exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨returnRoute, sourceMatch, ceInput⟩ := inputMetadata
-  have ceEq : input.facts.ce = ce := by rw [ceInput]; exact ceRead
-  have four : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨cs, hR, hRowsPlus, hNB, hDue⟩ := H.witness
-  have sendMax : row.send.max.val ≤ row.send.iss.val + 1 := by
-    obtain ⟨inc, last, _, _⟩ :=
-      TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows selected four
-    exact (hRowsPlus.reads selected last).synrecv_max state
-  exact TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch_crossing now proto dg src dst net bytes
-    sy ce input decoded slot row rel cs hR hRowsPlus hNB hDue
-    network decode syns ignore find selected state wake inputBytes
-    sourceMatch (broadcast.trans unicast) broadcast sourceValid pairNet addresses datagram ceRead
-    ceEq below inputLocal returnRoute hprep sent sendMax
-    (fun _ _ _ _ _ hm => hm.crossing_offers four)
-    (fun hnotAw inc hgl _ initial =>
-      (hRowsPlus.reads selected hgl).crossing_taken state initial hnotAw)
-    (TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go hgo)
-    (fun haw inc hgl _ hpassive =>
-      (hRowsPlus.reads selected hgl).awaited_syns state hpassive haw)
-    (fun _ => TcpLayerTopHandshakeSynRecvKeepsAwaited.generalKeepsAwaited)
-    (fun _ => TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm)
-    (fun _ _ hgl _ => hRowsPlus.reads selected hgl)
-    (fun inc hgl hm =>
-      ⟨hm.settings_reads.2.1, hm.settings_reads.2.2.1,
-        ((hRowsPlus.reads selected hgl).challenge_sync four).2
-          config.receive_bytes key⟩)
-
-/-- Full Phase-1 arrival handler over `TcpTopInvPlus`, wiring
-`TcpLayerTopHandshakeArrivalRoute.arrive_phase_one` (eliminating `icmpArrive` and
-`handshakeTransport`), `listenerTimestamp_of_rowMatchesInc`, `connected_synSent_plus_joined`, and
-`connected_synRecv_crossing_plus_joined`. -/
-theorem arrive_phase_one_plus
-    (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
-      (now0 : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s0 l0 h0 →
-      ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus (mem := mem) laws config key cookieKey deviceMtu
-      TcpLayerTopTimersTickRtoOk.TickDeferredDue)
-    (deferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu)
-    (synRecvUnsentDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
-      TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key cookieKey deviceMtu s l h now
-        (fun row => row.send.max.val ≤ row.send.iss.val ∧
-          (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-          (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
-          ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
-            (row.retrans.first_handoff = .Deferred ∧
-              ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
-          (3 ≤ row.retrans.retransmissions.val ∧
-            row.retrans.retry_since.val + conn.r2SynMs.val ≤ max (callTime now) s.clock.val))) :
-    ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl),
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
-      IsPhase1Arrival mem s b →
-      TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b →
-      ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
-  fun now b H phase v6ev =>
-    TcpLayerTopHandshakeArrivalRoute.arrive_phase_one (v6ev := v6ev) now b H phase
-      (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
-        now H.toRel pos (prepareTotalPlus now H))
-      (listenerTimestamp_of_rowMatchesInc H.toRel)
-      (connected_synSent_plus_joined now H prepareTotalPlus unheld)
-      (connected_synRecv_crossing_plus_joined now H prepareTotalPlus
-        deferred (synRecvUnsentDue now H))
 
 end Phase1Plus
 
@@ -836,9 +799,6 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
 end MatchedArriveLeaves
 
 #print axioms closeGoStep_of_inputs_live
-#print axioms connected_synSent_plus_joined
-#print axioms connected_synRecv_crossing_plus_joined
-#print axioms arrive_phase_one_plus
 #print axioms prepareStepPlus_of_minimal
 #print axioms phaseFourTimersPlus_of_minimal
 #print axioms arriveOblPlus_of_matched_leaves

@@ -444,7 +444,7 @@ theorem crossing_retrans_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc
     (hus : row'.retrans.una_since = row.retrans.una_since)
     (hps : row'.retrans.probe_since = row.retrans.probe_since)
     (hr1 : row'.retrans.r1_advised = row.retrans.r1_advised) (hidle : row'.idle = row.idle)
-    (houts : row'.outstanding_since = row.outstanding_since)
+    (houts : row'.retrans.retry_since = row.retrans.retry_since)
     (hprobe : row.retrans.probe_since = seq.FAR) :
     Fld.retrans_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial

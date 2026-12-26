@@ -136,7 +136,7 @@ theorem TextShape.idle_fields {c y : conn.Conn B E} (h : TextShape c y) :
     y.send = c.send ∧ y.keep_alive_from = c.keep_alive_from ∧
     y.probes_unanswered = c.probes_unanswered ∧ y.rtt = c.rtt ∧
     y.user_timeout_ms = c.user_timeout_ms ∧ y.probe_answered = c.probe_answered ∧
-    y.outstanding_since = c.outstanding_since ∧ y.last_heard = c.last_heard ∧
+    y.retrans.retry_since = c.retrans.retry_since ∧ y.last_heard = c.last_heard ∧
     y.idle = c.idle ∧ y.last_keep_alive = c.last_keep_alive := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -167,7 +167,7 @@ theorem userTimeoutDeadline_open {c d : conn.Conn B E}
     (hc : c.state = .Established) (hd : d.state = .Established ∨ d.state = .CloseWait)
     (utms : d.user_timeout_ms = c.user_timeout_ms) (send : d.send = c.send)
     (answered : d.probe_answered = c.probe_answered)
-    (outstanding : d.outstanding_since = c.outstanding_since)
+    (outstanding : d.retrans.retry_since = c.retrans.retry_since)
     (ms : d.keep_alive_ms = c.keep_alive_ms)
     (probes : d.probes_unanswered = c.probes_unanswered) (heard : d.last_heard = c.last_heard)
     (since : d.keep_alive_from = c.keep_alive_from) (rtt : d.rtt = c.rtt) :
@@ -190,7 +190,7 @@ theorem arm_values {c c2 : conn.Conn B E} {idl : U64}
     (probes : c2.probes_unanswered = c.probes_unanswered) (rtt : c2.rtt = c.rtt)
     (utms : c2.user_timeout_ms = c.user_timeout_ms)
     (answered : c2.probe_answered = c.probe_answered)
-    (outstanding : c2.outstanding_since = c.outstanding_since)
+    (outstanding : c2.retrans.retry_since = c.retrans.retry_since)
     (heard : c2.last_heard = c.last_heard)
     (lka : c2.last_keep_alive = c.last_keep_alive)
     (hiss : c.send.iss.val ≤ c.send.una.val)

@@ -137,7 +137,7 @@ theorem go_slice_tail_owes {mem : memory.Memory M Bf Rn Rw Ow}
   have hwf := hRows.slot_wf at_ c hslot
   have hle := (hwf.connected hft).next_le_edge
   have hedge := (hwf.connected hft).edge_lt_limit
-  have outstanding := (hwf.connected hft).outstanding_since
+  have outstanding := (hwf.connected hft).retry_since
   have room := (hwf.connected hft).window_storage
   obtain ⟨-, -, una, -, now, state, -, -, -, -, iss, maxSeq, buffer, fin, rtt, -, urgent, -⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring

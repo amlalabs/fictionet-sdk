@@ -123,7 +123,7 @@ private theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E}
        simp only [TcpEffect.owedAckRow, TcpEffect.halfOpenPassive, TcpEffect.inSynReceived,
          TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
          TcpLayerReturnsToListen.noFin, conn.Conn.user_timeout_ms, conn.Conn.state, conn.Conn.send,
-         conn.Conn.probe_answered, conn.Conn.outstanding_since, hout, ↓reduceIte]
+         conn.Conn.probe_answered, conn.Conn.retrans, hout, ↓reduceIte]
        try rfl)
 
 private theorem runPre_of_slotInv
@@ -240,7 +240,7 @@ theorem synSent_arrival_due_tick
     obtain ⟨hcl_true, out, events, kept, atNow, _, cs', reads', rows', nb', due', _, onTime'⟩ :=
       TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing
         hR hRows hNB hDue hRel rfl hslot (Or.inr (Or.inr ⟨⟨hwake.1, hwake.2⟩, hnotTw,
-          noOrphan, ⟨Or.inl hidle, fun _ _ hsr _ _ => by rw [hss] at hsr; cases hsr⟩⟩)) htick
+          noOrphan, ⟨Or.inl hidle, hinputs.2.2.2.2 hft⟩⟩)) htick
     obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := out
     have hstClosed : cur.state = .Closed := closedIff.mp hcl_true
     subst hcl_true

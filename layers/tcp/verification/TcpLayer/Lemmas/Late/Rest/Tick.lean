@@ -87,7 +87,7 @@ private theorem idle_due_step (run : alive.Conn.idle_due iR iM eR eM row now = o
   | quiet => exact {}
   | rearm _ _ _ _ arm => exact rearm_step arm
   | answered _ _ _ _ arm =>
-    have since : OwedStep row { row with incarnation.outstanding_since := now } := {}
+    have since : OwedStep row row := {}
     exact since.trans (rearm_step arm)
 
 private theorem backoff_step {syn : Bool} (run : output.Conn.backoff_waiting_first iR iM eR eM row now syn = ok out)

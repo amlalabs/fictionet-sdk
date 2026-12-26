@@ -517,7 +517,7 @@ theorem send_written_live_step
               show row0'.probe_answered = row.probe_answered from by rw [hrow'_eq],
               show row0'.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq],
               show row0'.send.window = row.send.window from by rw [hrow'_eq], hr_iss, hr_una, hr_max,
-              show row0'.outstanding_since = row.outstanding_since from by rw [hrow'_eq],
+              show row0'.retrans.retry_since = row.retrans.retry_since from by rw [hrow'_eq],
               show row0'.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq],
               show row0'.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq],
               show row0'.last_heard = row.last_heard from by rw [hrow'_eq],
@@ -605,8 +605,8 @@ theorem send_written_live_step
                exact Nat.le_trans clocks.keep_alive_from hnow_mono,
             by rw [show row0'.retrans = row.retrans from by rw [hrow'_eq], hr_now]
                exact Nat.le_trans clocks.una_since hnow_mono,
-            by rw [show row0'.outstanding_since = row.outstanding_since from by rw [hrow'_eq], hr_now]
-               exact Nat.le_trans clocks.outstanding_since hnow_mono,
+            by rw [show row0'.retrans.retry_since = row.retrans.retry_since from by rw [hrow'_eq], hr_now]
+               exact Nat.le_trans clocks.retry_since hnow_mono,
             by rw [show row0'.last_heard = row.last_heard from by rw [hrow'_eq], hr_now]
                exact Nat.le_trans clocks.last_heard hnow_mono,
             by unfold TxChecksumAndMtuOk

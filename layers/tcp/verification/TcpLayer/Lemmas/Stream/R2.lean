@@ -338,7 +338,7 @@ theorem row_r2_new {nm : Nat} {x : Tx}
   simp only at hr2
   have hans := (hrm.alive_sync four).2.2.1 noTw
   have hzwr := TcpLayerTopTimersTickRecordInputs.zeroWindowRegime_eq_rtoZwp hrm four noTw issUna hlt
-  have hprobe := (hrm.retrans_sync four hlt).2.2.1
+  have hprobe := (hrm.retrans_sync four hlt).2.1
   by_cases hanswered : row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
   · exact Or.inr (by rw [hproto]; exact hans.mp hanswered)
   left

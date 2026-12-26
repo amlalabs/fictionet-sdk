@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.SettledKept
 import StackProofs.Top.Accept.SettledPollDue
 import StackProofs.Top.Glue.PollEndWakeTcp
+import StackProofs.Top.Glue.PollLowerCrossed
 import TcpLayer.Top.Wake.PutOffSince
 
 /-! # A poll that sends leaves nothing put off from before
@@ -42,25 +43,25 @@ private theorem loop_put_off_since {start mid : p.State} {next : p.Sockets} {now
   · obtain ⟨_, start_, _⟩ := here
     have small := stack_time_half start_.lower.maxTime
     rw [← (egress_loop_keeps_ready loop start_.lower.ready).2.2] at small
-    exact callTime_eq_val_of_lt_max (small.trans_lt (by scalar_tac)) ▸ .timers_ran (at_.tcp_rel synced) waits timers
+    exact callTime_eq_val_of_lt_max (small.trans_le (Nat.div_le_self _ _)) ▸ .timers_ran (at_.tcp_rel synced) waits timers
 
 /-- **What TCP has put off after a poll that sends**, it put off at the time of that poll. -/
 theorem put_off_since_poll {call : PublicCall p before after} (due : TcpDueKept before)
-    (reached : PublicReached p before m) (there : PublicReached p after n) (sending : call.isSendingPoll = true) :
+    (reached : PublicReached p before m) (there : PublicReached p after n) (sending : PublicCall.isSendingPoll call = true) :
     PutOffSince tcpMem after.ifaceState.stack.last_now.val after.sockets.tcp.host := by
   cases call with
   | poll _ _ _ ran =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, entry, loop, _, sweep, same, _⟩ := poll_answered ran 0#usize
+    obtain ⟨_, _, _, _, _, _, _, _, _, entry, loop, _, sweep, _, same, _⟩ := poll_answered ran 0#usize
     have iface := congrArg (·.ifaceState) same
     have clock := reached.poll_sets_tcp_clock ran
     rw [← iface] at clock ⊢
-    exact loop_put_off_since loop sweep (due.at_loop reached there ran entry loop same) clock
+    exact (loop_put_off_since loop sweep (due.at_loop reached there ran entry loop same) clock :)
   | pollEgress _ _ _ ran =>
     obtain ⟨_, _, _, _, _, _, _, _, _, run⟩ := (standalone_egress_run_iff p.driver p.tcp p.udp).mp ran
     have clock := reached.poll_egress_sets_tcp_clock ran
     have iface := congrArg (·.ifaceState) run.final
     rw [iface] at clock ⊢
-    exact loop_put_off_since run.loop run.sweep (due.at_egress_loop reached there run) clock
+    exact (loop_put_off_since run.loop run.sweep (due.at_egress_loop reached there run) clock :)
   | _ => cases sending
 
 #print axioms put_off_since_poll

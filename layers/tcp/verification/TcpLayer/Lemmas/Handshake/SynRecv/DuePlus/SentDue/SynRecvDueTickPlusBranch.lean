@@ -193,22 +193,10 @@ theorem synRecv_due_tick_plus_branch
   by_cases hidle : (row.user_timeout_at.val ≤ s0.clock.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
       TcpLayerTopTimersTickRow.idleUtAtFar row s0.clock
   · -- Branch 1: idle / user-timeout close (`closed = true`).
-    have hcnt_pos : ∀ inc, (cs (slotRecordId slot row)).getLast? = some inc →
-        row.state = .SynReceived → row.send.una.val < row.send.max.val →
-        row.retrans.retransmissions ≠ 0#u8 →
-        0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) := by
-      intro inc hlast _ hlt hnz
-      have hcnt := (TcpLayerTopTimersTickRecordInputs.synRetryMatches_of_rowsInvPlus_flight
-        hRowsPlus hslot hft hlt inc hlast).2.1
-      have hpos : 0 < row.retrans.retransmissions.val := by
-        rcases Nat.eq_zero_or_pos row.retrans.retransmissions.val with hz | hp
-        · exact absurd (UScalar.eq_of_val_eq hz) hnz
-        · exact hp
-      omega
     obtain ⟨hcl_true, out, events, kept, atNow, _, cs', reads', rows', nb', due', off, onTime'⟩ :=
       TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing
         hR hRows hNB hDue hRel rfl hslot (Or.inr (Or.inr ⟨⟨hwake.1, hwake.2⟩, hnotTw,
-          noOrphan, ⟨Or.inl hidle, hcnt_pos⟩⟩)) htick
+          noOrphan, ⟨Or.inl hidle, hinputs.2.2.2.2 hft⟩⟩)) htick
     obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := id out
     have hstClosed : cur.state = .Closed := closedIff.mp hcl_true
     subst hcl_true
@@ -587,8 +575,8 @@ theorem synRecv_due_tick_plus_branch
                 show row1.incarnation.send.max = row.incarnation.send.max from part .sendMax (by decide),
                 show row1.incarnation.probe_answered = row.incarnation.probe_answered from
                   part .probeAnswered (by decide),
-                show row1.incarnation.outstanding_since = row.incarnation.outstanding_since from
-                  part .outstandingSince (by decide),
+                show row1.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since from
+                  part .retrySince (by decide),
                 show row1.settings.user_timeout_ms = row.settings.user_timeout_ms from
                   part .userTimeoutMs (by decide)]
             have hon : row.idle = .On := by

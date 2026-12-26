@@ -111,23 +111,4 @@ structure ListenRun (mem : memory.Memory M Bf Rn Rw Ow) (deviceMtu : Aeneas.Std.
   seg : arrive.seg_of decoded (Slice.len bytes) = ok sg
   tick : Tcp.tick_row_for_take mem s0 at_ eff = ok (false, s2)
 
-/-- **Every other step**: a non-SYN segment to a LISTEN row whose confirm hook
-leaves the host as it was meets the step's obligation. -/
-def ListenQuietStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
-    {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {sg : arrive.Seg},
-    ListenFront mem laws config key cookieKey deviceMtu s l h now proto dg srcA dstA net bytes syns ce
-      segIn decoded seg at_ row →
-    ListenRun mem deviceMtu s now net bytes syns ce decoded at_ eff s0 s2 sg →
-    fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at_ net decoded sg syns eff deviceMtu = ok s2 →
-    fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at_ net decoded sg syns eff 0#u32 = ok s2 →
-    ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
-
 end TcpLayerCookieListenSplit

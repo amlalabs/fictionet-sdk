@@ -128,10 +128,8 @@ theorem synRecv_idle_tick_closed {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (hwake : row.timers.wake.val ≤ s0.clock.val ∧ row.timers.wake < seq.FAR)
     (hidle : (row.user_timeout_at.val ≤ s0.clock.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
       TcpLayerTopTimersTickRow.idleUtAtFar row s0.clock)
-    (hcnt_pos : ∀ inc, (cs (slotRecordId slot row)).getLast? = some inc →
-      row.state = .SynReceived → row.send.una.val < row.send.max.val →
-      row.retrans.retransmissions ≠ 0#u8 →
-      0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
+    (waits : ∀ inc, (cs (slotRecordId slot row)).getLast? = some inc →
+      TcpLayerTopTimersTickRow.WaitsAgree row inc)
     (htick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after)) :
     closed = true := by
   have hdue : TcpLayerTopTimersTickEarly.TickDue row s0.clock := Or.inl ⟨hwake.1, hwake.2⟩
@@ -152,7 +150,7 @@ theorem synRecv_idle_tick_closed {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
           (TcpEffect.not_fin_wait_2_due_of_state (by
           change row.state ≠ .FinWait2
           rw [hsr]
-          exact conn.State.noConfusion)) hidle hcnt_pos
+          exact conn.State.noConfusion)) hidle waits
   have hcl1 : closed1 = true := by
     rw [hdirect.1, hrow1Cl]; rfl
   rw [htick] at htick1
@@ -283,20 +281,10 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
   have hclosed : closed = true := by
     have htick' : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after) := by
       rw [hs0_clk_eq]; exact htick
-    have hcnt_pos : ∀ inc, (cs (slotRecordId slot row)).getLast? = some inc →
-        row.state = .SynReceived → row.send.una.val < row.send.max.val →
-        row.retrans.retransmissions ≠ 0#u8 →
-        0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) := by
-      intro inc hlast _ hlt hnz
-      have hcnt := (TcpLayerTopTimersTickRecordInputs.synRetryMatches_of_rowsInvPlus_flight
-        s0RowsPlus hslot_s0 (by rw [hsr]; trivial) hlt inc hlast).2.1
-      have hpos : 0 < row.retrans.retransmissions.val := by
-        rcases Nat.eq_zero_or_pos row.retrans.retransmissions.val with hz | hp
-        · exact absurd (UScalar.eq_of_val_eq hz) hnz
-        · exact hp
-      omega
     exact synRecv_idle_tick_closed s0Rel steppedReads s0Rows s0NB s0Due hslot_s0 hsr
-      (by rw [hs0_clk_eq]; exact hwake_eff) (by rw [hs0_clk_eq]; exact hidle) hcnt_pos htick'
+      (by rw [hs0_clk_eq]; exact hwake_eff) (by rw [hs0_clk_eq]; exact hidle)
+      (fun _ last => TcpLayerTopTimersTickRecordInputs.waitsAgree_of_rowsInvPlus s0RowsPlus hslot_s0
+        (by rw [hsr]; trivial) last) htick'
   subst hclosed
   have currentClosed : current.state = .Closed := by
     cases outcome with

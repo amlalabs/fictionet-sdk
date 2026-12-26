@@ -46,16 +46,15 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 `retrans_sync_of_ctx` is the `retrans_sync` field of `RowMatchesInc` for the row after a row
 emit, proved from the facts in hand when the segment goes out (`EmitSendCtx`). The field has
-four clauses, read while data is outstanding after the send (SND.UNA < SND.MAX):
+three clauses, read while data is outstanding after the send (SND.UNA < SND.MAX):
 
 1. the stall clock: `stalledSince` at SND.UNA is `retrans.una_since`;
-2. with the idle state on, `outstanding_since = retrans.una_since`;
-3. with a zero send window, `rtoProbeSince` at SND.UNA is `retrans.probe_since`;
-4. with `retrans.r1_advised` set and reports on, the R1 report is in the stall (`sameR1Stall`).
+2. with a zero send window, `rtoProbeSince` at SND.UNA is `retrans.probe_since`;
+3. with `retrans.r1_advised` set and reports on, the R1 report is in the stall (`sameR1Stall`).
 
 The proof splits on the row before the send.
 
-* `running`: data was outstanding before the send (SND.UNA < SND.MAX). All four clauses come
+* `running`: data was outstanding before the send (SND.UNA < SND.MAX). All three clauses come
   from `TcpLayerTopTimersRowEmitActive.retrans_sync_after_emit`; its premises about a fresh
   stall are vacuous here. What `Conn::sent` does to the clocks is one lemma each.
 * `fresh`: nothing was outstanding before the send (SND.MAX = SND.UNA) and the send put data
@@ -126,23 +125,6 @@ theorem una_since_kept
   exact (TcpLayerTopEmitSentClocksNative.sent_wire_cases _ _ _ _ s'.clock row row' s'.built
     C.ready.plan_facts.seq_le_max C.hsent).1 hne
 
-/-- `Conn::sent` keeps `outstanding_since` when data was outstanding before the send:
-`idle_sent` writes it only under `SND.MAX == SND.UNA` (`alive.rs`). Donor: `SentPost.idle_on`
-gives "kept or `now`"; the `hos` pair in `TcpLayerTopTimersBurstSentCursorSteps` has the exact
-split on SND.UNA < SND.MAX. -/
-theorem outstanding_since_kept
-    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
-    (hlt0 : row.send.una.val < row.send.max.val) :
-    row.idle = conn.Idle.On → row'.outstanding_since = row.outstanding_since := by
-  intro hon
-  have hne : row.incarnation.send.max ≠ row.incarnation.send.una := by
-    intro e
-    have h : row.incarnation.send.una.val < row.incarnation.send.max.val := hlt0
-    rw [e] at h
-    exact Nat.lt_irrefl _ h
-  exact (TcpLayerTopEmitSentClocksNative.sent_outstanding_cases _ _ _ _ s'.clock row row' s'.built
-    C.ready.rto_ge C.hsent hon).2 (fun h => hne h.2)
-
 /-- `Conn::sent` on the zero-window probe clock against the specification's probe count, with a
 zero send window: a non-SYN stream segment covering SND.UNA in the zero-window regime starts the
 clock at `now` when it was off (`sent_zwp`), and nothing else moves it. The native clock is
@@ -208,7 +190,7 @@ theorem running
   exact TcpLayerTopTimersRowEmitActive.retrans_sync_after_emit
     (tx := emitTx s' row inc hd out' seg) (more := rowSendMore row inc.pair)
     C.hft C.hrm0 C.hcore (emit_time C)
-    (fun _ => ⟨una_since_kept C hlt0, outstanding_since_kept C hlt0⟩)
+    (fun _ => una_since_kept C hlt0)
     (fun hmu _ => absurd hmu (by omega))
     (fun _ hw0 => ⟨(probe_since_step C hlt0 hw0).1, (probe_since_step C hlt0 hw0).2,
       fun hmu => absurd hmu (by omega)⟩)
@@ -239,32 +221,6 @@ theorem sent_una_since_fresh
   rw [C.hnow]
   exact (TcpLayerTopEmitSentClocksNative.sent_wire_cases _ _ _ _ s'.clock row row' s'.built
     C.ready.plan_facts.seq_le_max C.hsent).2 heq grows
-
-/-- The same send starts `outstanding_since` at `now` when the idle state is on: `idle_sent`
-writes it for an occupying segment under `SND.MAX == SND.UNA`. Donor: the `hos` pair in
-`TcpLayerTopTimersBurstSentCursorSteps`. -/
-theorem sent_outstanding_since_fresh
-    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
-    (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val) :
-    row.idle = conn.Idle.On → row'.outstanding_since = row.now := by
-  intro hon
-  have heq : row.incarnation.send.max = row.incarnation.send.una := UScalar.eq_of_val_eq hmu
-  have grows : row.incarnation.send.una.val < row'.incarnation.send.max.val := by
-    have hu : row'.incarnation.send.una = row.incarnation.send.una := C.hcore.send_una_eq
-    have h : row'.incarnation.send.una.val < row'.incarnation.send.max.val := hlt'
-    rw [hu] at h
-    exact h
-  have hmax := C.hcur.max_val
-  have hseq := C.ready.plan_facts.seq_le_max
-  have hne : end1 ≠ s'.built.plan.seq := by
-    intro e
-    have hv : end1.val = s'.built.plan.seq.val := by rw [e]
-    have hm : row.incarnation.send.max.val = row.incarnation.send.una.val := hmu
-    rw [Nat.max_def] at hmax
-    split at hmax <;> omega
-  rw [C.hnow]
-  exact (TcpLayerTopEmitSentClocksNative.sent_outstanding_cases _ _ _ _ s'.clock row row' s'.built
-    C.ready.rto_ge C.hsent hon).1 ⟨C.hcur.end_ne.mp hne, heq⟩
 
 /-- The segment that puts data outstanding from nothing outstanding is a stream send that
 occupies SND.UNA. Donor: the third bullet of the `retrans_timer_ge_lastSend` case of
@@ -329,17 +285,7 @@ theorem fresh_stalled
     show proj (entries inc.log) = inc.proto from rfl]
   simp only [hss, hocc, Bool.and_true, ↓reduceIte, hnone, Option.none_or, hus, ht]
 
-/-- **Clause 2, fresh stall**: with the idle state on both clocks start at this send. -/
-theorem fresh_idle
-    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
-    (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val) :
-    row'.idle = conn.Idle.On → row'.outstanding_since = row'.retrans.una_since := by
-  intro hid
-  have hidle : row'.idle = row.idle := C.hcore.idle_eq
-  rw [sent_outstanding_since_fresh C hmu hlt' (hidle.symm.trans hid),
-    sent_una_since_fresh C hmu hlt']
-
-/-- **Clause 3, fresh stall**: the zero-window probe clock. With nothing outstanding and no
+/-- **Clause 2, fresh stall**: the zero-window probe clock. With nothing outstanding and no
 deferred first segment the probe clock is off before the send (the ACK that emptied the flight
 cleared it) and this send starts it when it is a probe; a first segment the layer below deferred
 carries the clock `arm_deferred_first` started (`deferredRtoOrigin`). The off clock is
@@ -359,7 +305,7 @@ theorem fresh_probe
   TcpLayerTopEmitRetransFreshProbe.fresh_probe_of_idle_far C hmu
     ((C.hrecRow.deferred_origin C.hft).idle_probe_far C.hft)
 
-/-- **Clause 4, fresh stall**: the R1 mark. With no deferred first handoff `Conn::sent` clears
+/-- **Clause 3, fresh stall**: the R1 mark. With no deferred first handoff `Conn::sent` clears
 the mark (`sent_advised_cases`, first half: the timer is stopped or held with nothing
 outstanding), so the clause is vacuous. Under `FirstHandoff::Deferred` the mark is kept
 (`sent_advised_cases`, second half) and the report is in the held segment's stall:
@@ -406,7 +352,7 @@ theorem fresh
       .retrans_sync := by
   dsimp only [Fld.holds]
   intro _ hlt'
-  exact ⟨fresh_stalled C hmu hlt', fresh_idle C hmu hlt', fresh_probe C hmu,
+  exact ⟨fresh_stalled C hmu hlt', fresh_probe C hmu,
     fresh_r1 C hmu hlt'⟩
 
 /-! ## The field -/

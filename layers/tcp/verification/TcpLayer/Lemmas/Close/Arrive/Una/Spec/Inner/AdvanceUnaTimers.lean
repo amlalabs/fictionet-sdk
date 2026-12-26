@@ -43,13 +43,13 @@ def AdvanceUnaTimers (c c' : conn.Conn B E) (ack : U64) : Prop :=
   (c'.retrans.una_since = c.now ∧
     (c'.retrans.retry_since = c.retrans.retry_since ∨ c'.retrans.retry_since = c.now)) ∧
   (c'.incarnation.retrans.probe_since = c.incarnation.retrans.probe_since ∨ c'.incarnation.retrans.probe_since = seq.FAR) ∧
-  (c'.incarnation.outstanding_since = c.incarnation.outstanding_since ∨ c'.incarnation.outstanding_since = c.now) ∧
+  (c'.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since ∨ c'.incarnation.retrans.retry_since = c.now) ∧
   (c'.incarnation.timers.retransmit = seq.FAR ∨
     (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c')).val ≤ c'.incarnation.timers.retransmit.val ∨
     (ack = c.incarnation.send.max ∧ c.incarnation.ecn.timer_hold = true ∧ c'.incarnation.ecn.timer_hold = true ∧
       c'.incarnation.timers.retransmit = c.incarnation.ecn.hold_end)) ∧
   (ack.val < c.incarnation.send.max.val → c'.retrans.retry_since = c.now ∧ c'.incarnation.retrans.r1_advised = false ∧
-    (c.incarnation.idle = .On → c'.incarnation.outstanding_since = c.now)) ∧
+    (c.incarnation.idle = .On → c'.incarnation.retrans.retry_since = c.now)) ∧
   c'.incarnation.send_cold.urgent_active =
     (if c.incarnation.send_cold.urgent_active && (ack >= c.incarnation.send_cold.urgent) then false
      else c.incarnation.send_cold.urgent_active)

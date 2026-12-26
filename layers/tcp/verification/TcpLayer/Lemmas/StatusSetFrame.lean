@@ -278,7 +278,7 @@ idle clocks, and the R1-advised flag (in `retransState`). -/
 def statusSetChanged : List Part :=
   [.offerTs, .ecnEnabled, .nagle, .ccAlgorithm, .retransLimits, .userTimeoutMs, .keepAliveMs,
    .reportsEnabled, .tos, .hopLimit, .cubic, .idle, .lastHeard, .keepAliveFrom, .keepAliveOwed,
-   .probesUnanswered, .outstandingSince, .settingsRead, .retransState]
+   .probesUnanswered, .retrySince, .settingsRead, .retransState]
 
 /-- A STATUS or setting call keeps every row part outside `statusSetChanged`. -/
 theorem statusSet_parts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat}

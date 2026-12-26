@@ -464,7 +464,7 @@ theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 :
     (hidle : c.idle = conn.Idle.On)
     (hut_wf : c.user_timeout_ms = seq.FAR ∨
       (1 ≤ c.user_timeout_ms.val ∧ c.user_timeout_ms.val ≤ seq.FAR.val / 4))
-    (hout_le : c.outstanding_since.val ≤ now1.val)
+    (hout_le : c.retrans.retry_since.val ≤ now1.val)
     (hlh_le : c.last_heard.val ≤ now1.val)
     (hiss_le : c.send.iss.val ≤ c.send.una.val)
     (hfut_ne : TcpLayerTopCloseSpec.finWait1UserTimeout c ≠ seq.FAR) :
@@ -492,14 +492,14 @@ theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 :
     have hrest :
         ¬ (c.send.window = 0#u64 ∧ c.probe_answered = conn.Answered.Yes ∧
             c.send.una ≠ c.send.iss) →
-        ((if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
+        ((if c.send.max > c.send.una then core.num.U64.saturating_add c.retrans.retry_since c.user_timeout_ms
           else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
             TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
               (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.fullLimit (TcpEffect.rtoMs c)))
           else seq.FAR) ≠ seq.FAR) →
         IdleEligibleOrUserTimeoutActive c' ∧
         ∃ t_arm, t_arm ≤ now1.val ∧
-          t_arm < (if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
+          t_arm < (if c.send.max > c.send.una then core.num.U64.saturating_add c.retrans.retry_since c.user_timeout_ms
             else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
               TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
                 (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.fullLimit (TcpEffect.rtoMs c)))
@@ -510,17 +510,17 @@ theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 :
         have hgt' : c.send.una.val < c.send.max.val := hgt
         have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
           rw [UScalar.max_def]; simp [UScalarTy.numBits]
-        have hsat : (core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms).val =
-            min 18446744073709551615 (c.outstanding_since.val + c.user_timeout_ms.val) := by
+        have hsat : (core.num.U64.saturating_add c.retrans.retry_since c.user_timeout_ms).val =
+            min 18446744073709551615 (c.retrans.retry_since.val + c.user_timeout_ms.val) := by
           rw [core.num.U64.saturating_add_val_eq, hmax]
         have hfar : seq.FAR.val = 18446744073709551615 := by
           simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
-        have hlt_max : (core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms).val < 18446744073709551615 := by
-          have hne_val : (core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms).val ≠ seq.FAR.val :=
+        have hlt_max : (core.num.U64.saturating_add c.retrans.retry_since c.user_timeout_ms).val < 18446744073709551615 := by
+          have hne_val : (core.num.U64.saturating_add c.retrans.retry_since c.user_timeout_ms).val ≠ seq.FAR.val :=
             fun heq => hne2 (UScalar.eq_of_val_eq heq)
           omega
         refine ⟨⟨hidle, Or.inr ⟨hfut_orig, hms, trivial, hnot_zw, Or.inl hgt'⟩⟩,
-          c.outstanding_since.val, hout_le, by omega⟩
+          c.retrans.retry_since.val, hout_le, by omega⟩
       · simp only [hgt, ↓reduceIte] at hne2 ⊢
         by_cases hka : ((c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8)) = true
         · simp only [hka, ↓reduceIte] at hne2 ⊢
@@ -583,7 +583,7 @@ theorem finWait1UserTimeout_val_eq_userTimeoutDeadline {Bf Rn : Type}
     (h3 : r'.probe_answered = c.probe_answered)
     (h4 : r'.send.max = c.send.max)
     (h5 : r'.send.una = c.send.una)
-    (h6 : r'.outstanding_since = c.outstanding_since)
+    (h6 : r'.retrans.retry_since = c.retrans.retry_since)
     (h7 : r'.keep_alive_ms = c.keep_alive_ms)
     (h8 : r'.probes_unanswered = c.probes_unanswered)
     (h9 : r'.last_heard = c.last_heard)
@@ -611,13 +611,13 @@ theorem finWait1UserTimeout_val_eq_userTimeoutDeadline {Bf Rn : Type}
       simp [TcpEffect.halfOpenPassive, TcpEffect.inSynReceived, show r'.incarnation.state = .FinWait1 from hst]
     simp only [hms, hho_f, ↓reduceIte, Bool.false_eq_true, or_false]
     have hbranch :
-        (if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
+        (if c.send.max > c.send.una then core.num.U64.saturating_add c.retrans.retry_since c.user_timeout_ms
          else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
            TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
              (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.fullLimit (TcpEffect.rtoMs c)))
          else seq.FAR).val =
         if c.send.una.val < c.send.max.val then
-          min (c.outstanding_since.val + c.user_timeout_ms.val) seq.FAR.val
+          min (c.retrans.retry_since.val + c.user_timeout_ms.val) seq.FAR.val
         else if c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.probes_unanswered.val then
           max (min (c.last_heard.val + c.user_timeout_ms.val) seq.FAR.val)
             (min (c.keep_alive_from.val + TcpEffect.fullMs (min c.rtt.rto.val seq.FAR.val)) seq.FAR.val)

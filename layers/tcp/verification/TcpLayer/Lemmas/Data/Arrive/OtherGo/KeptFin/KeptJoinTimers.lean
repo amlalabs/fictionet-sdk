@@ -183,7 +183,7 @@ theorem kept_join_timers
       ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
     (c'.user_timeout_at ≠ seq.FAR →
       c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
-      (c'.send.una.val < c'.send.max.val ∨
+      (TcpEffect.undelivered c' = true ∨
         (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val))) ∧
     (c'.timers.idle ≠ seq.FAR →
       IdleEligibleOrUserTimeoutActive c' ∧
@@ -206,7 +206,7 @@ theorem kept_join_timers
     (c'.idle = conn.Idle.Off ↔ (c'.keep_alive_ms = seq.FAR ∧ c'.user_timeout_ms = seq.FAR)) ∧
     1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 ∧
     c'.keep_alive_from.val ≤ c'.now.val ∧ c'.retrans.una_since.val ≤ c'.now.val ∧
-    c'.outstanding_since.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val ∧
+    c'.retrans.retry_since.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val ∧
     (c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val) ∧
     c'.idle = c.idle ∧
     c'.ack_delay_ms = c2.ack_delay_ms ∧ c'.challenge = c2.challenge ∧
@@ -216,7 +216,7 @@ theorem kept_join_timers
     (c'.idle = .On → c'.probes_unanswered = 0#u8 ∧ c'.last_heard = c.now ∧ c'.keep_alive_from = c.now) ∧
     c'.probe_answered = c2.probe_answered ∧
     (c.idle = .Off → c'.probes_unanswered = c.probes_unanswered) ∧
-    c'.outstanding_since = c2.outstanding_since := by
+    c'.retrans.retry_since = c2.retrans.retry_since := by
   intro _ _ _ _ _ _ _ _
   obtain ⟨hest, hkept, hverd, position, textPosition, lifted, textLifted,
     inOrder, newText, reaches⟩ := hslice
@@ -374,7 +374,7 @@ theorem kept_join_timers
       c'.user_timeout_ms = c5.user_timeout_ms ∧ c'.keep_alive_owed = c5.keep_alive_owed ∧
       c'.keep_alive_from = c5.keep_alive_from ∧ c'.last_heard = c5.last_heard ∧
       c'.probes_unanswered = c5.probes_unanswered ∧ c'.rtt = c5.rtt ∧ c'.retrans = c5.retrans ∧
-      c'.outstanding_since = c5.outstanding_since ∧ c'.reopen = c5.reopen ∧ c'.send = c5.send ∧
+      c'.retrans.retry_since = c5.retrans.retry_since ∧ c'.reopen = c5.reopen ∧ c'.send = c5.send ∧
       c'.agreed = c5.agreed ∧ c'.ack_delay_ms = c5.ack_delay_ms ∧ c'.challenge = c5.challenge ∧
       c'.tx_base_sum = c5.tx_base_sum ∧ c'.tx_max_len = c5.tx_max_len ∧ c'.nagle = c5.nagle ∧
       c'.opened = c5.opened ∧ c'.tos = c5.tos ∧ c'.hop_limit = c5.hop_limit ∧
@@ -404,7 +404,7 @@ theorem kept_join_timers
     rw [k_hold, h5ecn]
     exact held
   have hretrans' : c'.retrans = c2.retrans := by rw [k_retrans, hc5shape]
-  have hos' : c'.outstanding_since = c2.outstanding_since := by rw [k_os, hc5shape]
+  have hos' : c'.retrans.retry_since = c2.retrans.retry_since := by rw [k_os, hc5shape]
   have hreopen' : c'.reopen = c2.reopen := by rw [k_reopen, hc5shape]
   have hsend' : c'.send = c2.send := by rw [k_send, hc5shape]
   have hagr' : c'.agreed = c2.agreed := by rw [k_agreed, hc5shape]

@@ -691,7 +691,7 @@ def advRowChanged : List TcpLayerTopFrame.Part :=
     .recvEarly, .recvUrgent, .recvUnack, .recvColdUrgent, .recvColdTs, .recvColdFin, .sendColdTs,
     .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed,
     .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard,
-    .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn,
+    .keepAliveFrom, .keepAliveOwed, .probeAnswered, .retrySince, .rtt, .karn,
     .settingsRead, .crossing, .resend, .recvColdLast, .recvColdInvalidAck]
 
 /-- **The fields an ACK of our SYN reads off the log it establishes** (`IssAdv`: the FIN-WAIT-1

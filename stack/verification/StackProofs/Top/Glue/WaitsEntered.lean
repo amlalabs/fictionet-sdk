@@ -96,7 +96,9 @@ theorem WaitsIntake.entered (kept : WaitsIntake p Before Waits) {s timed cfg : p
     | false => rw [(stack_configure_native_refused configured).1]; exact still
     | true =>
       have marked := stack_configure_preserves_config_gen_marked still.marked configured
-      exact { stands.counted marked (count ▸ stack_configure_config_gen_changes configured) with held := ⟨_, waits⟩ }
+      have counted := WaitsStand.counted (Waits := Before) ⟨stands.marked, kept.before stands.waits, stands.inStep⟩ marked
+        (count ▸ stack_configure_config_gen_changes configured)
+      exact ⟨marked, ⟨_, waits⟩, counted.now_.imp_left (kept.first.table · rfl)⟩
   · cases Library.ok_inj routes; exact still
 
 #print axioms WaitsIntake.entered

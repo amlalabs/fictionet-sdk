@@ -69,6 +69,12 @@ theorem answerRule4_normal {ev : Whole.Ev} (kind : ev.AtArrival4) (none_ : answe
     AnswerRule4 c₀ st (.evolved (.normal ev)) st' :=
   answerRule4_quiet (t := 0#u64) (address := {}) (sg4 := none) kind none_ kept
 
+/-- A Redirect that came whole. -/
+theorem answerRule4_redirect {t : Nat} {selected4 : Option U32} {p : List UInt8} {link : StackBoundary.LinkCast}
+    {action : Icmp4Action} {taking : RedirectTaking} (redirect : IsRedirect4 p) :
+    AnswerRule4 c₀ st (.routedRedirect4 t none p link action selected4 taking) st' :=
+  ⟨fun _ _ plain => plain _ _ (.head _) redirect, fun _ _ no => by cases no⟩
+
 /-- An event with an answer. -/
 theorem answerRule4_answered {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 : Option U32} {now : Nat}
     (kind : ev.AtArrival4) (empty : address.v4 = none → address = {})

@@ -102,7 +102,7 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
     row.user_timeout_at ≠ seq.FAR →
     row.user_timeout_ms ≠ seq.FAR ∧
     HasFourTuple row.state ∧
-    (row.send.una.val < row.send.max.val ∨
+    (TcpEffect.undelivered row = true ∨
      (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val))
   idle_positive_and_eligible :
     row.timers.idle ≠ seq.FAR →

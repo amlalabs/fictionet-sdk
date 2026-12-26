@@ -90,21 +90,21 @@ theorem userTimeoutDeadline_of_hasFourTuple {B E : Type} (row : conn.Conn B E)
           (match row.incarnation.probe_answered with | .Yes => true | .No => false) = true ∧
           (row.incarnation.send.una == row.incarnation.send.iss) = false
       then seq.FAR.val
-      else if row.incarnation.send.una.val < row.incarnation.send.max.val
+      else if TcpEffect.undelivered row = true
       then
         if TcpEffect.halfOpenPassive row = true then
           if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-          else if TcpEffect.resendLeft row then min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
-            else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+          else if TcpEffect.resendLeft row then min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+            else max (min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
               (TcpEffect.resendUntil row).val
-        else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+        else min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
       then max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
                (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
       else seq.FAR.val := by
   unfold userTimeoutDeadline
   simp only [conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered,
-    conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.outstanding_since,
+    conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.retrans,
     conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
   cases hs : row.incarnation.state with
   | Closed | Listen => simp [hs, HasFourTuple] at hft
@@ -136,13 +136,13 @@ theorem arm_idle_notBefore {B E : Type} (row row' : conn.Conn B E)
     (hft_bounds : HasFourTuple row.incarnation.state →
       row.incarnation.send.iss.val ≤ row.incarnation.send.una.val ∧
       row.incarnation.keep_alive_from.val ≤ row.now.val ∧
-      row.incarnation.outstanding_since.val ≤ row.now.val ∧
+      row.incarnation.retrans.retry_since.val ≤ row.now.val ∧
       row.incarnation.last_heard.val ≤ row.now.val ∧
       1000 ≤ row.incarnation.rtt.rto.val) :
     (row'.incarnation.user_timeout_at ≠ seq.FAR →
       row'.settings.user_timeout_ms ≠ seq.FAR ∧
       HasFourTuple row'.incarnation.state ∧
-      (row'.incarnation.send.una.val < row'.incarnation.send.max.val ∨
+      (TcpEffect.undelivered row' = true ∨
         (row'.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row'.incarnation.probes_unanswered.val))) ∧
     (row'.incarnation.timers.idle ≠ seq.FAR →
       IdleEligibleOrUserTimeoutActive row' ∧
@@ -153,7 +153,7 @@ theorem arm_idle_notBefore {B E : Type} (row row' : conn.Conn B E)
       HasFourTuple row.incarnation.state ∧
       row.incarnation.state ≠ conn.State.TimeWait ∧
       ¬ (row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧ row.incarnation.send.una ≠ row.incarnation.send.iss) ∧
-      (row.incarnation.send.una.val < row.incarnation.send.max.val ∨
+      (TcpEffect.undelivered row = true ∨
         (row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val)) := by
     intro hne
     have hlt : ut.val < seq.FAR.val := by
@@ -181,9 +181,9 @@ theorem arm_idle_notBefore {B E : Type} (row row' : conn.Conn B E)
     · simp only [hcond.1, hcond.2.1, hcond.2.2, and_self, ↓reduceIte] at hlt; omega
     simp only [hcond, ↓reduceIte] at hlt
     refine ⟨hms, hft, hntw, hnz, ?_⟩
-    by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
-    · exact Or.inl hmax
-    · simp only [hmax, ↓reduceIte] at hlt
+    by_cases waiting : TcpEffect.undelivered row = true
+    · exact Or.inl waiting
+    · simp only [waiting, Bool.false_eq_true, ↓reduceIte] at hlt
       by_cases hka2 : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
       · exact Or.inr hka2
       · simp only [hka2, ↓reduceIte] at hlt; omega
@@ -426,7 +426,7 @@ theorem idle_due_spec {B E : Type}
                row.incarnation.send.una ≠ row.incarnation.send.iss)) ∨
            idleUtAtFar row now) ∧
           row'.reset = row.reset ∧
-          row'.reports.close = (if row.incarnation.send.una.val < row.incarnation.send.max.val
+          row'.reports.close = (if TcpEffect.undelivered row = true
             then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted)) ∨
          (KeepAliveAbortDue row now ∧
           row.incarnation.idle = conn.Idle.On ∧
@@ -464,7 +464,7 @@ theorem idle_due_spec {B E : Type}
          ¬ KeepAliveAbortDue row now) ∧
         ((¬ (row.incarnation.timers.idle.val ≤ now.val ∧ row.incarnation.timers.idle.val < seq.FAR.val) ∧ row' = row) ∨
          IdleRearmed row row' now)) := by
-  obtain ⟨el, hel, helv⟩ := seq_sub0_spec now row.incarnation.outstanding_since
+  obtain ⟨el, hel, helv⟩ := seq_sub0_spec now row.incarnation.retrans.retry_since
   have atFarIff := userTimeoutAtFar_iff row now el helv
   have utReached := TcpLayerTier1.seq_reached_eq row.incarnation.user_timeout_at now
   have idleReached := TcpLayerTier1.seq_reached_eq row.incarnation.timers.idle now
@@ -510,15 +510,9 @@ theorem idle_due_spec {B E : Type}
       · exact ⟨Or.inr hfar, (atFarIff.mpr hfar).not_answered⟩
     obtain ⟨hpost, notAnswered⟩ := hpost_and_quiet
     set cr : conn.CloseReport :=
-      if row.incarnation.send.una.val < row.incarnation.send.max.val
+      if TcpEffect.undelivered row = true
       then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted
-    have hcr : TcpEffect.closeReport row = cr := by
-      unfold TcpEffect.closeReport
-      by_cases h : row.incarnation.send.una.val < row.incarnation.send.max.val
-      · have hgt : row.incarnation.send.max > row.incarnation.send.una := by simpa [uscalar_gt_iff] using h
-        simp [cr, h, hgt]
-      · have hngt : ¬ (row.incarnation.send.max > row.incarnation.send.una) := by simpa [uscalar_gt_iff] using h
-        simp [cr, h, hngt]
+    have hcr : TcpEffect.closeReport row = cr := rfl
     set rowMid : conn.Conn B E :=
       { row with
         send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },

@@ -632,8 +632,8 @@ theorem open_tick_closes
           unfold DeferredDeadlineDue
           omega
         have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease row eff :=
-          { time_wait_not_due := notTwDue, wake_due := wake, user_timeout_not_due := noIdle.1,
-            keep_alive_abort_not_due := noIdle.2.2, retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow,
+          { time_wait_not_due := notTwDue, wake_due := wake, idle_kept := noIdle,
+            retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow,
             orphan_not_due := orphanDue }
         exact .inr ⟨.inr ⟨⟨release, hfh⟩, defDead⟩, hr2⟩
     · rw [ite_eq_right hold] at hrow2_spec

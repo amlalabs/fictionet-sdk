@@ -204,10 +204,6 @@ theorem rowStepOk_of_clock {mem : memory.Memory M Bf Rn Rw Ow}
       probe_ans_eq := rfl, probes_le := Nat.le_refl _, probe_clear := id, ka_owed_eq := fun _ => rfl,
       last_heard_ok := fun hon => Or.inr ⟨hon, rfl⟩,
       ka_from_ok := fun hon => Or.inr ⟨hon, rfl⟩,
-      out_sync := fun hft hlt hon => by
-        rcases hwf_i.connected hft with
-          ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hm, _⟩
-        exact (hm.retrans_sync hft hlt).2.1 hon,
       r1_adv_reports := fun _ h => h,
       cold_mask_sound := rows.cold_mask_sound i row hslot,
       ack_delay_le := hwf_i.ack_delay_le,

@@ -56,7 +56,7 @@ theorem arm_idle_full_spec {B E : Type}
     (hka_ow : c.keep_alive_ms = seq.FAR → c.keep_alive_owed = conn.KeepAlive.No)
     (hiss_le : HasFourTuple c.state → c.send.iss.val ≤ c.send.una.val)
     (htimes : HasFourTuple c.state →
-      c.keep_alive_from.val ≤ c.now.val ∧ c.outstanding_since.val ≤ c.now.val ∧ c.last_heard.val ≤ c.now.val)
+      c.keep_alive_from.val ≤ c.now.val ∧ c.retrans.retry_since.val ≤ c.now.val ∧ c.last_heard.val ≤ c.now.val)
     (hintvl_or : c.probes_unanswered = 0#u8 ∨ 1 ≤ c.settings.keep_alive_intvl_ms.val ∨
       (HasFourTuple c.state → 1 ≤ c.rtt.rto.val) := by left; rfl) :
     ∃ ka ut idle1 w : U64,
@@ -74,7 +74,7 @@ theorem arm_idle_full_spec {B E : Type}
       ut.val = userTimeoutDeadline c' ∧
       (ut ≠ seq.FAR →
         c.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c.state ∧
-        (c.send.una.val < c.send.max.val ∨ (c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.probes_unanswered.val))) ∧
+        (TcpEffect.undelivered c = true ∨ (c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.probes_unanswered.val))) ∧
       (idle1 ≠ seq.FAR → IdleEligibleOrUserTimeoutActive c' ∧
         ∃ t_arm, t_arm ≤ c.now.val ∧ t_arm < idle1.val) := by
   obtain ⟨ka, ut, idle1, w, harm, hka_dl, hut_dl, hmin, hw0⟩ :=
@@ -117,7 +117,7 @@ theorem arm_idle_full_spec {B E : Type}
   have hut_post : c.idle = conn.Idle.On → ut ≠ seq.FAR →
       c.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c.state ∧
       ¬ (c.send.window = 0#u64 ∧ c.probe_answered = conn.Answered.Yes ∧ c.send.una ≠ c.send.iss) ∧
-      (c.send.una.val < c.send.max.val ∨ (c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.probes_unanswered.val)) ∧
+      (TcpEffect.undelivered c = true ∨ (c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.probes_unanswered.val)) ∧
       ∃ t_ut, t_ut ≤ c.now.val ∧ t_ut < ut.val := by
     intro hid hut_ne
     have hut_lt : ut.val < seq.FAR.val := by

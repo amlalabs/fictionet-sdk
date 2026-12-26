@@ -691,9 +691,8 @@ theorem tooBig_cut_postMatch {mem : memory.Memory M Bf Rn Rw Ow}
         incPath.agreed y t suffix (entries incPath.log) quietStall onFlight
     have probes := TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet
       incPath.agreed y suffix (entries incPath.log) quietStall onFlight
-    obtain ⟨oldStall, since, probe, report⟩ := matchedPath.retrans_sync four inFlight
-    refine ⟨stall.trans oldStall, since,
-      fun zero => probes.trans (probe zero), ?_⟩
+    obtain ⟨oldStall, probe, report⟩ := matchedPath.retrans_sync four inFlight
+    refine ⟨stall.trans oldStall, fun zero => probes.trans (probe zero), ?_⟩
     intro advised enabled
     have reportsKept : reportsOn tcpEndpointConfig (entries incPath.log ++ suffix) =
         reportsOn tcpEndpointConfig (entries incPath.log) := by

@@ -190,7 +190,7 @@ def UtDueSyn {B E : Type} (c : conn.Conn B E) (now : U64) : Prop :=
   (c.user_timeout_at ≠ seq.FAR ∧ c.user_timeout_at.val ≤ now.val) ∨
   (now = seq.FAR ∧ c.user_timeout_ms.val < seq.FAR.val ∧
    ¬ (TcpEffect.halfOpenPassive c = true ∧ c.incarnation.retrans.retransmissions = 0#u8) ∧
-   c.send.una.val < c.send.max.val ∧ c.user_timeout_ms.val ≤ now.val - c.outstanding_since.val)
+   c.send.una.val < c.send.max.val ∧ c.user_timeout_ms.val ≤ now.val - c.retrans.retry_since.val)
 
 theorem idle_due_syn_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -229,7 +229,7 @@ theorem idle_due_syn_spec {B E : Type}
               (min c.timers.time_wait.val (min c.timers.ack.val idle1.val))))) := by
   have hsyn' : c.incarnation.state = .SynSent ∨ c.incarnation.state = .SynReceived := hsyn
   have huna' : c.incarnation.send.una = c.incarnation.send.iss := huna_eq
-  obtain ⟨el, hel, helv⟩ := sub0_spec now c.incarnation.outstanding_since
+  obtain ⟨el, hel, helv⟩ := sub0_spec now c.incarnation.retrans.retry_since
   have notAnswered : ¬ TcpEffect.ProbeAnswered c := fun answered => by
     obtain ⟨-, -, above⟩ := answered
     rw [huna'] at above
@@ -240,7 +240,7 @@ theorem idle_due_syn_spec {B E : Type}
       (now = seq.FAR ∧ c.user_timeout_ms.val < seq.FAR.val ∧
         ¬ (TcpEffect.halfOpenPassive c = true ∧ c.incarnation.retrans.retransmissions = 0#u8) ∧
         c.send.una.val < c.send.max.val ∧
-        c.user_timeout_ms.val ≤ now.val - c.outstanding_since.val) := by
+        c.user_timeout_ms.val ≤ now.val - c.retrans.retry_since.val) := by
     constructor
     · intro far
       exact ⟨far.at_far, far.timeout_on, far.not_half_open_first, far.outstanding, helv ▸ far.waited⟩

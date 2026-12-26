@@ -124,7 +124,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       (1 ≤ c.user_timeout_ms.val ∧ c.user_timeout_ms.val ≤ seq.FAR.val / 4))
     (hidle_iff : c.idle = conn.Idle.Off ↔
       (c.keep_alive_ms = seq.FAR ∧ c.user_timeout_ms = seq.FAR))
-    (hos : c.outstanding_since.val ≤ c.now.val) :
+    (hos : c.retrans.retry_since.val ≤ c.now.val) :
     c'.rtt_config = c.rtt_config ∧
     (PersistWaited c c' ∨ c'.timers.persist = seq.FAR) ∧
     c'.send.una = c.send.una ∧ c'.send.next = c.send.next ∧
@@ -149,7 +149,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       (c.timers.retransmit ≠ seq.FAR → c.timers.retransmit.val ≤ c'.timers.retransmit.val)) ∧
     (c'.retrans.una_since = c.retrans.una_since ∨ c'.retrans.una_since = c.now) ∧
     (c'.retrans.probe_since = c.retrans.probe_since ∨ c'.retrans.probe_since = seq.FAR) ∧
-    (c'.outstanding_since = c.outstanding_since ∨ c'.outstanding_since = c.now) ∧
+    (c'.retrans.retry_since = c.retrans.retry_since ∨ c'.retrans.retry_since = c.now) ∧
     -- the idle settings kept; idle off: the idle timer, its deadlines and the keep-alive
     -- state as they were; idle on: `heard` clears the keep-alive debt, sets the
     -- keep-alive and last-heard times to now and re-arms the idle timer
@@ -239,7 +239,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       c3.recv = c.recv := by
     rw [hc3eq]; exact ⟨h2rtt, rfl, h2now, h2recv⟩
   have v3 : c3.rtt = c2.rtt ∧ c3.reopen = c2.reopen ∧ c3.retrans = c2.retrans ∧
-      c3.outstanding_since = c2.outstanding_since ∧ c3.idle = c2.idle ∧
+      c3.retrans.retry_since = c2.retrans.retry_since ∧ c3.idle = c2.idle ∧
       c3.keep_alive_ms = c2.keep_alive_ms ∧ c3.user_timeout_ms = c2.user_timeout_ms := by
     rw [hc3eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have h3_cold : c3.send_cold = c2.send_cold := by rw [hc3eq]
@@ -323,7 +323,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     refine ⟨vs, by rw [vs]; exact h2iss, by rw [vs]; exact h2max, buffer,
       by rw [vs]; exact h2fk.1, v.rtt.trans (v3rtt.trans s_rtt), v.reopen.trans (v3ro.trans s_ro),
       by rw [v.send_cold, h3_cold]; exact s_urg, by rw [v.retransmit, h3rt]; exact s_rt, by rw [v.retrans, v3ret]; exact s_us,
-      by rw [v.retrans, v3ret]; exact s_ps, by rw [v.outstanding_since, v3os]; exact s_os,
+      by rw [v.retrans, v3ret]; exact s_ps, by rw [v.retry_since, v3os]; exact s_os,
       v.idle.trans (v3id.trans h2idle), v.keep_alive_ms.trans (v3kam.trans h2kam),
       v.user_timeout_ms.trans (v3utm.trans h2utm), fun hoff => ?_, fun hon => ?_, ?_⟩
     · have hc32 : c3 = { c2 with incarnation.last_keep_alive := seq.FAR } := by

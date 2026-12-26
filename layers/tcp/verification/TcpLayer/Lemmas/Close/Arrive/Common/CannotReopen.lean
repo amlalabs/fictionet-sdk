@@ -638,7 +638,7 @@ structure TwPreserved (r0 r1 : conn.Conn B E) (now1 : U64) : Prop where
   early : r1.early = r0.early
   tw_at_far : r1.tw_at_far = r0.tw_at_far
   probes_le : r1.probes_unanswered.val ≤ r0.probes_unanswered.val
-  outstanding_since : r1.incarnation.outstanding_since = r0.incarnation.outstanding_since
+  retry_since : r1.incarnation.retrans.retry_since = r0.incarnation.retrans.retry_since
   probe_clear : r0.incarnation.keep_alive_owed = .No → r1.incarnation.keep_alive_owed = .No
   /-- The last send time: only a sent segment writes it (`output.rs` `sent`). -/
   last_send : r1.incarnation.last_send = r0.incarnation.last_send
