@@ -289,7 +289,7 @@ theorem NoNewLookup.of_step {q q' : State} {e : Ev} (step : _root_.Link.Calls.St
     obtain ⟨-, _, -, ⟨a, -, rfl⟩ | ⟨-, rfl⟩⟩ := step
     · have quiet := quiet_seen (n := q.nd) (t := t) (b := a) (e := (nudStep (q.nd.cache a) .upperConfirm).1)
         (confirmed := (nudStep (q.nd.cache a) .upperConfirm).1.any (·.reach == .reachable)) (nud_starts nofun)
-      exact { quiet.act (b := a) (acts := (nudStep (q.nd.cache a) .upperConfirm).2) with }
+      exact { quiet.act (b := a) (acts := (nudStep (q.nd.cache a) .upperConfirm).2) (cap := none) with }
     · exact .of_same rfl rfl rfl rfl rfl
   | collectRouter =>
     obtain ⟨-, -, _, -, _, changed, rfl⟩ := step

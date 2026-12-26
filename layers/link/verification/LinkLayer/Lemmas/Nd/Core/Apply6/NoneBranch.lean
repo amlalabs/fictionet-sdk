@@ -732,7 +732,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                 rw [hs'_nd]
                 dsimp only
                 rw [hc_val]
-                exact (inv.ns_sourced.entry ..).lose _ hevic_mem (hevic_addr ▸ haddr_nz)
+                exact (inv.ns_sourced.entry s.now.val _ _ false).lose _ hevic_mem (hevic_addr ▸ haddr_nz)
                   (by simp [_root_.Link.Calls.NdState.setEntry, hevic_addr])
               case nsUnheldLe =>
                 rw [hs'_nd, hs2_keep.now]
@@ -798,6 +798,8 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
         funext a; simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hnone_q, hsol_n]
       have hqb_sent : q_base.nd.sent = q.nd.sent := by
         funext a; simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hnone_q]
+      have hqb_lost : q_base.nd.lost = q.nd.lost := by
+        funext a; simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hnone_q]
       have hqb_ns : q_base.nd.owedNs = q.nd.owedNs := by
         simp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hact_sol_nil, List.map_nil, List.append_nil]
         rw [List.filter_eq_self]
@@ -847,7 +849,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
           (by
             have serial : q_base.nd.resolutionSerial = q.nd.resolutionSerial := by
               simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
-            frame_same [serial, hqb_keep.arp, hqb_keep.addrs4, hqb_keep.missed_deadline, hqb_arp, hqb_own, hqb_cache, hqb_keep.own, hqb_keep.dups, hqb_keep.started, hqb_keep.dad_times, hqb_since, hqb_sent, hqb_ns, hqb_keep.ns_times, hqb_keep.retrans_changed_at, hqb_keep.vars, hqb_keep.enabled, hqb_keep.rs, hqb_keep.ras])
+            frame_same [serial, hqb_keep.arp, hqb_keep.addrs4, hqb_keep.missed_deadline, hqb_arp, hqb_own, hqb_cache, hqb_keep.own, hqb_keep.dups, hqb_keep.started, hqb_keep.dad_times, hqb_since, hqb_sent, hqb_lost, hqb_ns, hqb_keep.ns_times, hqb_keep.retrans_changed_at, hqb_keep.vars, hqb_keep.enabled, hqb_keep.rs, hqb_keep.ras])
           (by
             state_frame_rest
             case owedStartLt =>
