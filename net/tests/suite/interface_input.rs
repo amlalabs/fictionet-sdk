@@ -199,7 +199,6 @@ fn an_invalid_gateway_keeps_the_existing_routes() {
         Route::new_ipv6_gateway(Ipv6Address::LOCALHOST),
         Route::new_ipv6_gateway(Ipv6Address::UNSPECIFIED),
         Route::new_ipv6_gateway(Ipv6Address::new(0xff02, 0, 0, 0, 0, 0, 0, 1)),
-        Route::new_ipv6_gateway(own),
     ] {
         let network = Route {
             cidr: match bad.via_router {
@@ -219,6 +218,11 @@ fn an_invalid_gateway_keeps_the_existing_routes() {
             assert_eq!(&net.routes()[..], &[good]);
         }
     }
+    assert_eq!(
+        net.set_routes(&[Route::new_ipv6_gateway(own)]),
+        Err(Error::RouteTableFull)
+    );
+    assert_eq!(&net.routes()[..], &[good]);
 }
 
 #[test]

@@ -87,7 +87,7 @@ pub enum Error {
     /// An address a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291
     /// sections 2.5 and 2.7), an IPv6 address on a link whose IP MTU is
     /// under 1280 octets (RFC 8200 section 5), more than four addresses
-    /// of one family, or an address that would make an IPv6 gateway local.
+    /// of one family, or an address that would make an IPv6 default gateway local.
     Address,
     /// The route table is full, or a route has an invalid gateway.
     RouteTableFull,

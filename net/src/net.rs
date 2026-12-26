@@ -553,7 +553,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// above, or a directed broadcast of the list; an IPv6 multicast, `::`
     /// or `::1` address; or any IPv6 address on a link whose IP MTU is under
     /// 1280, which carries no IPv6 (RFC 8200 section 5). Also returned if
-    /// an address would make a configured IPv6 gateway local.
+    /// an address would make an IPv6 default gateway local.
     pub fn set_ip_addrs(&mut self, cidrs: &[IpCidr]) -> Result<(), Error> {
         self.iface.set_ip_addrs(cidrs, &mut self.sockets)?;
         self.iface
@@ -574,7 +574,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ///
     /// `RouteTableFull`, with the routes as they were, for more than
     /// [`IFACE_MAX_ROUTE_COUNT`](crate::iface::IFACE_MAX_ROUTE_COUNT), or a
-    /// loopback, multicast, unspecified IPv6 or local IPv6 gateway.
+    /// loopback, multicast, unspecified IPv6 gateway, or a local IPv6 default gateway.
     pub fn set_routes(&mut self, routes: &[Route]) -> Result<(), Error> {
         Ok(self.iface.set_routes(routes)?)
     }

@@ -241,7 +241,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// section 3.2.1.3, RFC 4291 sections 2.5 and 2.7), or an IPv6 address
     /// on a link whose MTU is under 1280, which carries no IPv6 (RFC 8200
     /// section 5; Linux's `ipv6_add_dev` refuses such a device), or an address
-    /// that would make a configured IPv6 gateway local.
+    /// that would make an IPv6 default gateway local.
     pub fn set_ip_addrs<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
         cidrs: &[GivenCidr],

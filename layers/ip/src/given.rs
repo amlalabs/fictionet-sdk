@@ -254,13 +254,16 @@ impl GivenRoutes {
     }
 
     /// Whether the gateways are valid with these interface addresses.
+    /// A more specific route through an address held here can name a
+    /// local prefix for AnyIP.
     #[must_use]
     pub fn gateways_valid(&self, own: &GivenAddrs) -> bool {
         let routes = self.as_slice();
         let mut at = 0;
         while at < routes.len() {
-            let gateway = routes[at].via_router;
-            if !gateway_valid(gateway, own.holds(gateway)) {
+            let route = routes[at];
+            let local_default = route.cidr.prefix_len == 0 && own.holds(route.via_router);
+            if !gateway_valid(route.via_router, local_default) {
                 return false;
             }
             at += 1;

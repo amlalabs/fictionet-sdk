@@ -371,7 +371,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// `AddressRefused`, with the addresses as they were, for more than
     /// half of [`IFACE_MAX_ADDR_COUNT`] in one family, an address a host may
     /// not hold, an IPv6 address on a link whose IP MTU is under 1280, or
-    /// an address that would make a configured IPv6 gateway local.
+    /// an address that would make an IPv6 default gateway local.
     #[allow(
         clippy::indexing_slicing,
         clippy::arithmetic_side_effects,
