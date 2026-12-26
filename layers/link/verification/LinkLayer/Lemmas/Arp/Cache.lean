@@ -1,19 +1,20 @@
+import Library
+import LinkLayer.Effect.Address4
+import LinkLayer.Effect.Constants
 import LinkLayer.Effect.FreePlace
 import LinkLayer.Effect.FreedAt
 import LinkLayer.Effect.ReadyAt
+import LinkLayer.Inv.State.DeferredNowFresh
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Arp.NextArp
 import LinkLayer.Lemmas.Arp.Ring
-import LinkLayer.Effect.Address4
 import LinkLayer.Lemmas.Arp.SweepOwed
 import LinkLayer.Lemmas.StationSend
-import LinkLayer.Record.Clause.Calls
-import Library
 import LinkLayer.Lemmas.U64
-import LinkLayer.Effect.Constants
+import LinkLayer.Record.Clause.Calls
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
@@ -475,14 +476,10 @@ theorem address4_spec_with_frame {c : _root_.Link.Calls.Config} {s : ArrayLink} 
       case owedStartLt => exact done.owedStart inv.owed_start_lt
       case owedLenLe => exact Nat.le_trans done.owedLen inv.owed_len_le
       case deferredNowFresh =>
-        intro last out queued t0 since
-        change s'.last_deferral = .At s'.now at last
+        refine deferredNowFresh_of_sublist inv.deferred_now_fresh keep.now keep.last_deferral keep.prior_deferral
+          fun out queued => ?_
         change out ∈ owedNds (owedRing s') at queued
-        rw [done.owed, owedNds_after] at queued
-        rw [keep.last_deferral, keep.now] at last
-        have fresh := inv.deferred_now_fresh last out queued t0 since
-        simp only [LinkEffect.deferredBefore, keep.last_deferral, keep.prior_deferral, keep.now] at fresh ⊢
-        exact fresh
+        rwa [done.owed, owedNds_after] at queued
       case owedArpRel =>
         change List.Forall₂ (ArpOwedRel (s'.address.val.map _root_.Link.ofWire)) (owedArps (owedRing s')) _
         rw [done.owed, keep.address]

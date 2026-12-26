@@ -694,7 +694,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                       case owedLenLe =>
                         exact hs''_len_le
                       case deferredNowFresh =>
-                        exact deferredNowFresh_of_sublist inv_r.deferredNowFresh rfl rfl rfl
+                        exact deferredNowFresh_of_sublist inv_r.deferred_now_fresh rfl rfl rfl
                           (fun out hout => by rw [← hs''_eq, howed_nds''] at hout; exact hout)
                       case owedArpRel =>
                         change List.Forall₂ (ArpOwedRel (s3.address.val.map _root_.Link.ofWire))

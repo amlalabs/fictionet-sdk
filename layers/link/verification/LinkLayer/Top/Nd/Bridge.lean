@@ -92,9 +92,8 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hno : ¬ q'.nd.Overdue c s'.now.val) :
     ¬ q'.nd.Overdue c (s'.now.val + 1) := by
   rcases prepare_none_cases inv cap hprep with ⟨held, quiet⟩ | ⟨-, empty, rows⟩
-  · have deferred : (q'.nd.deferrals s'.now.val).isSome := by
-      rw [inv'.deferrals_rel s'.now.val (by omega), inv'.deferred_last _ held]
-      simp [LinkEffect.whenAt]
+  · have deferred : (q'.nd.deferrals s'.now.val).isSome :=
+      inv'.deferrals_rel _ (Nat.le_succ _) (by simp [inv'.deferred_last _ held, LinkEffect.whenAt])
     exact not_overdue_next_of_held inv' late deferred quiet
       fun _ => (prepare_preserves_resolution_capacity inv cap hprep).room_for_nd
   · obtain ⟨live, hperm, hlive⟩ := clean_owedNa_of_not_overdue inv' hnm hno
