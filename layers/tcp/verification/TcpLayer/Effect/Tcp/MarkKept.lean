@@ -20,15 +20,18 @@ theorem arrive_keeps_mark {b answer} (run : (TcpLayerTopInv.tcpTakes mem).arrive
     t.text_untimed = s.text_untimed := by
   match b with
   | .Upward (.Transport _ _) => exact congrArg Prod.snd (arrives_transport_keeps_aside mem run)
-  | .Upward (.Error _ _) | .ProbeDue _ _ =>
-    replace run := (Tcp.takes_arrive_eq mem s now _).symm.trans run
+  | .Upward (.Error protocol error) =>
+    replace run := (Tcp.takes_arrive_eq mem s now (.Upward (.Error protocol error))).symm.trans run
     rw [Tcp.arrive_slow_eq] at run
     obtain ⟨⟨_, _⟩, clock, run⟩ := Library.bind_ok_inv run
-    first
-    | obtain ⟨_, report, run⟩ := Library.bind_ok_inv run
-      obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact (report_keeps_mark mem report).trans (congrArg Prod.snd (step_clock_keeps_aside mem clock))
-    | obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact congrArg Prod.snd (step_clock_keeps_aside mem clock)
+    obtain ⟨_, report, run⟩ := Library.bind_ok_inv run
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+    exact (report_keeps_mark mem report).trans (congrArg Prod.snd (step_clock_keeps_aside mem clock))
+  | .ProbeDue from_ to_ =>
+    replace run := (Tcp.takes_arrive_eq mem s now (.ProbeDue from_ to_)).symm.trans run
+    rw [Tcp.arrive_slow_eq] at run
+    obtain ⟨⟨_, _⟩, clock, run⟩ := Library.bind_ok_inv run
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+    exact congrArg Prod.snd (step_clock_keeps_aside mem clock)
 
 end TcpEffect.PathLesson
