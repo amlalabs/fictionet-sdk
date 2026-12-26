@@ -90,6 +90,7 @@ theorem pull_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow} {n
     split at table <;> split <;> exact p.of_frame table
   · rw [ok.injEq, Prod.mk.injEq] at e
     obtain ⟨-, rfl⟩ := e
+    have := (TcpLayerTopClosePull.quietClock_between s now).1
     exact p.of_frame (.refl s.rows)
 
 end TcpLayerNoHangs

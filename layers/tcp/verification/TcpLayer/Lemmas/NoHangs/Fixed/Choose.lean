@@ -78,7 +78,7 @@ theorem plan_again_store {B E : Type}
 /-- The clock a row is planned at is not before the host's. -/
 theorem clock_later {now clock later eff : U64}
     (h : (if now > clock then ok (now, now) else ok (clock, clock)) = ok (later, eff)) : clock.val ≤ later.val := by
-  split at h <;> cases h
+  split at h <;> obtain ⟨rfl, -⟩ := Library.ok_pair_inj h
   · exact Nat.le_of_lt ‹_›
   · exact le_rfl
 
@@ -121,7 +121,7 @@ theorem offer_reset_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} 
 
 theorem offer_after_tick_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {at' : Usize} {now eff : U64} {o : Option Usize}
-    (h : Tcp.offer_after_tick mem s at' now eff = ok (o, s')) (hq : HostKept mem s₁ s) :
+    (h : Tcp.offer_after_tick mem s at' now eff = ok (o, s')) (later : s.clock.val ≤ eff.val) (hq : HostKept mem s₁ s) :
     HostKept mem s₁ s' := by
   simp only [TcpEffect.Tcp.offer_after_tick_eq] at h
   obtain ⟨⟨o0, back⟩, hmut, h⟩ := Library.bind_ok_inv h
@@ -141,7 +141,7 @@ theorem offer_after_tick_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw
       split at ht <;> exact (Prod.mk.inj (Library.ok_inj ht)).1.symm
     subst htb
     have hs1 := TcpRowKept.«fictionet_layer_tcp.tick_if_not_deferred» htick
-    have hq : HostKept mem s₁ { s with rows := back (some row1) } :=
+    have hq : HostKept mem s₁ { s with rows := back (some row1), clock := eff } :=
       hq.of_frame (.some laws hmut hs1)
     obtain ⟨b1, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨⟨o1, back1⟩, hmut1, h⟩ := Library.bind_ok_inv h
@@ -245,9 +245,13 @@ theorem offer_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at' :
         exact back_same
     by_cases active : TcpLayerTier1.offerWakeActive row = true <;>
       simp only [active, ↓reduceIte] at h
-    · obtain ⟨eff, _, h⟩ := Library.bind_ok_inv h
+    · obtain ⟨eff, clock, h⟩ := Library.bind_ok_inv h
+      have later : s.clock.val ≤ eff.val := by
+        split at clock <;> obtain rfl := Library.ok_inj clock
+        · exact le_rfl
+        · exact Nat.le_of_not_lt ‹_›
       split at h
-      · exact offer_after_tick_kept laws h back_same
+      · exact offer_after_tick_kept laws h later back_same
       · exact plan_branch h
     · exact plan_branch h
 
