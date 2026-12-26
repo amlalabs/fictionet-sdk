@@ -273,8 +273,9 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
   obtain ⟨self1, h1, h⟩ := Library.bind_ok_inv h
   have hres_run : SentResendRun iR iM eR eM { self with flight := f0, incarnation.wait_v6 := 0#u128 } built.plan self1 := by
     by_cases hno : self.incarnation.resend = .No
-    · simp only [hno, isNoResend_no, ↓reduceIte, Result.ok.injEq] at h1
-      subst h1; exact .no_resend (by exact hno)
+    · have none_ : isNoResend self.incarnation.resend = true := by rw [hno, isNoResend_no]
+      simp only [none_, ↓reduceIte, Result.ok.injEq] at h1
+      subst h1; exact .no_resend hno
     · simp only [isNoResend_false hno, Bool.false_eq_true, ↓reduceIte] at h1
       by_cases htxt : built.plan.text > 0#u64
       · simp only [htxt, ↓reduceIte] at h1; exact .resent_text hno htxt h1
@@ -710,8 +711,9 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
     refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok self1)).trans ?_
     · match hres with
       | .no_resend hno =>
-        have hno' : self.incarnation.resend = .No := hno
-        simp only [hno', isNoResend_no, ↓reduceIte]
+        have none_ : isNoResend self.incarnation.resend = true :=
+          (congrArg isNoResend hno).trans isNoResend_no
+        simp only [none_, ↓reduceIte]
       | .resent_text hno htxt hrc => simp only [isNoResend_false hno, Bool.false_eq_true, ↓reduceIte, htxt, hrc]
       | .waits hno htxt hw => simp only [isNoResend_false hno, Bool.false_eq_true, ↓reduceIte, htxt, hw, bind_ok]
       | .resent_empty hno htxt hnw hrc => simp only [isNoResend_false hno, Bool.false_eq_true, ↓reduceIte, htxt, hnw, bind_ok, hrc]

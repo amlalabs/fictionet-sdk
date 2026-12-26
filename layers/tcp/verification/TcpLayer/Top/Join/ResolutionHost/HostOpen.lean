@@ -50,7 +50,7 @@ theorem CallRows.of_open (laws : TcpStorageLaws mem) {s s1 after : Tcp M Bf Rn R
     (flush : Tcp.flush_row_reset mem s at_ = ok s1) (next : s1.generation + 1#u64 = ok g)
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows at_ =
       ok (some old, back))
-    (written : after.rows = back (some row)) (holder : TcpEffect.waiter row = (g.val, 0#u64, false))
+    (written : after.rows = back (some row)) (holder : TcpEffect.waiter row = (g.val, 0#u128, false))
     (listening : TcpEffect.ListenEmpty row) (front : row.recv_buffer.start = 0#usize)
     (answered : answer = .Named { row := at_, generation := g })
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :

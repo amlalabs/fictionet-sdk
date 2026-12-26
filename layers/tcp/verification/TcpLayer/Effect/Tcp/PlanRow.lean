@@ -320,6 +320,7 @@ theorem plan_row_eq
       ) : Result (Std.U8 × (conn.Conn B E) × output.Built)) := by
   unfold plan_row
   simp only [owes_nothing_eq, Std.bind_ok]
+  rfl
 
 /-- The clock write of `plan_row` on a row at the call's time leaves the row's clock. -/
 theorem plan_row_clock {row now : Std.U64} (same : row = now) :

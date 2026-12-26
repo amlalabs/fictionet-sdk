@@ -48,7 +48,7 @@ inductive CallRows (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf 
       (later : next.val = before.generation.val + 1)
       (others : RowsKeptBut mem at_ before after)
       (slot : SlotSome mem after at_ row)
-      (holder : TcpEffect.waiter row = (next.val, 0#u64, false))
+      (holder : TcpEffect.waiter row = (next.val, 0#u128, false))
       (listening : TcpEffect.ListenEmpty row)
       (front : row.recv_buffer.start = 0#usize)
   | released {who : fictionet_interface_streams.tcp.TcpName} {old row : conn.Conn Bf Rn}
