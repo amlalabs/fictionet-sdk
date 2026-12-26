@@ -16,7 +16,7 @@ namespace LinkLayerForm
 
 variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {t : Nat}
 
-theorem LinkConfigRel.unasked6 (rel : LinkConfigRel c₀ s l h) (later : t < s.due.val) :
+theorem LinkConfigRel.unasked6 (rel : LinkConfigRel c₀ s l h) (rests : s.due.val = U64.max ∨ t < s.due.val) :
     ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
       ∀ a, (a, .multicastNs) ∈ cs.state.nd.owedNs → cs.state.nd.nsTimes a = [] →
         (¬ ∃ b, cs.state.nd.assigned b = true) ∨
@@ -34,8 +34,12 @@ theorem LinkConfigRel.unasked6 (rel : LinkConfigRel c₀ s l h) (later : t < s.d
     cases failed : n.failed with
     | false => rfl
     | true => exact absurd (inv.cache_failed n member some_ failed).2.1 asks
-  have due := later.trans_le ((inv.due_bound.2.2.1 n member some_).2 asks)
-  rw [nsDueAt_sends sends] at due
+  have bound := (inv.due_bound.2.2.1 n member some_).2 asks
+  rw [nsDueAt_sends sends] at bound
+  have due : t < activeAt _ := (rests.resolve_left fun never => by
+    have : 0 < U64.max := by simp [U64.max, U64.numBits]
+    unfold activeAt at bound
+    omega).trans_le bound
   cases spaced : n.ns_spaced_from with
   | Never => simp [spaced, whenReady, activeAt] at due
   | At w =>
