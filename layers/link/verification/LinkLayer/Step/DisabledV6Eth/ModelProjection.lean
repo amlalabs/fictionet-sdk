@@ -1,4 +1,4 @@
-import LinkLayer.Lemmas.PlainFrame
+import LinkLayer.Lemmas.ShortFrame
 import LinkLayer.Step.DisabledV6Eth.Shadow
 
 /-! # The ARP and IPv4 runs of the shadow link are runs of the link with IPv6 disabled -/
@@ -10,53 +10,6 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 set_option autoImplicit false
 
 namespace LinkLayerDisabledV6Eth
-
-theorem nd_wire_len_gt_60 {maxMtu : Nat} {s : Sender} {cause : Cause} {body : Body}
-    {opts : List RawOption} {ip : IpFields} {icmp : _root_.Link.Bytes}
-    {r : _root_.Link.Eth.Request} {w : _root_.Link.Bytes}
-    (h : EncodesInEthernetUpTo maxMtu s cause body opts ip icmp r w) :
-    60 < w.length := by
-  obtain ⟨hend, -, -, heth, pkt, hbody, hpm, -⟩ := h
-  obtain ⟨-, -, -, -, -, pad, -, hwire⟩ := heth
-  have hhdr_ge : 14 ≤ (_root_.Link.Eth.header r).length := by
-    unfold _root_.Link.Eth.header
-    cases r.tag <;> cases r.body <;> simp [List.length_append] <;> omega
-  have hpkt_ge : 40 + icmp.length ≤ pkt.length := by
-    obtain ⟨h, payload, _, hpkt, hlen, -, -, -, -, -, -, hpay, -⟩ := hpm
-    rw [hpkt, List.length_append, hlen, hpay]
-    omega
-  have hicmp_ge : 8 ≤ icmp.length := by
-    obtain ⟨-, -, -, hge, -⟩ := hend
-    have hk : 8 ≤ body.kind.fixedLen := by
-      cases body <;> simp [_root_.Link.Nd.Body.kind, _root_.Link.Nd.Kind.fixedLen]
-    omega
-  have hdata : r.body.data = pkt := by rw [hbody]; rfl
-  rw [hwire, hdata, List.length_append, List.length_append]
-  omega
-
-/-- A run that hands down only frames of the least length sends no Neighbor Solicitation. -/
-theorem plainFrame_of_short {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
-    {es : List _root_.Link.Calls.Ev} (runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
-    (below : es.flatMap (_root_.Link.Calls.rfc c).below = [])
-    (short : ∀ w, .frame w ∈ es.flatMap (_root_.Link.Calls.rfc c).down → w.length ≤ 60) : ∀ e ∈ es, PlainFrame e := by
-  induction runs with
-  | nil _ => exact fun _ none_ => absurd none_ List.not_mem_nil
-  | snoc _ step ih =>
-    rw [List.flatMap_append, List.append_eq_nil_iff] at below
-    rw [List.flatMap_append] at short
-    intro e there
-    rcases List.mem_append.mp there with before | last
-    · exact ih below.1 (fun w inside => short w (List.mem_append_left _ inside)) e before
-    · cases List.mem_singleton.mp last
-      have none_ : (_root_.Link.Calls.rfc c).below e = [] := by simpa using below.2
-      unfold PlainFrame
-      split
-      · cases none_
-      · cases none_
-      · obtain ⟨_, solicits⟩ := LinkStep.ns_iff.mp step
-        exact absurd (short _ (List.mem_append_right _ (List.mem_append_left _ (List.mem_cons_self ..))))
-          (Nat.not_le.mpr (nd_wire_len_gt_60 solicits.encodes))
-      · trivial
 
 private theorem act_owedUp_cases (n : _root_.Link.Calls.NdState) (a : Ip6)
     (acts : List Action) (cap : Option Nat) :
@@ -460,7 +413,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
             subst hf_eq
             rw [hst_s.2.1] at hof'; cases hof'
         | _ =>
-          obtain ⟨arp', m, hst_s, hm, hq', -, hmed⟩ := LinkStep.station_iff.mp hst
+          obtain ⟨arp', m, hst_s, -, hq', -, -, told⟩ := LinkStep.station_iff.mp hst
           subst hq'
           have hst_real : _root_.Link.Calls.Step c q_real_m (.station se) q_real_f := by
             refine LinkStep.station_iff.mpr ⟨arp', false,
@@ -468,7 +421,8 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
                 missed := by rw [hse]; first | exact missedAt_false_of_not_overdue hmiss_m (hnod_real _) | exact hmiss_m.symm,
                 next := by cases q with | mk _ _ _ nd0 _ => cases nd0; simp only [q_real_f, q_real_m]; have := hmiss; simp only at this; subst this; rfl,
                 ip_not_nd := (fun _ _ _ hc => by rw [hse] at hc; cases hc),
-                medium := Or.inr hbare }⟩
+                medium := Or.inr hbare,
+                told := hse ▸ told }⟩
           refine ⟨es_m ++ [.station se], .snoc hrun_m hst_real,
             by rw [List.flatMap_append, List.flatMap_append, hbm, hse]; rfl,
             by rw [List.flatMap_append, ham, hse]; rfl,

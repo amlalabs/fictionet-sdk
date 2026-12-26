@@ -3,6 +3,7 @@ import LayerLinkAcceptance.TaughtWrong
 import LinkLayer.Effect.Entry
 import LinkLayer.Lemmas.Arp.Cache
 import LinkLayer.Lemmas.Arp.Place
+import LinkLayer.Lemmas.OwesFailure
 import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Step.Called
 import LinkLayer.Top.Learn
@@ -179,10 +180,12 @@ theorem resolves : ∃ s, Filled s [resolving] 7 := by
   obtain ⟨before, read, _⟩ := LinkStationSend.ok_of_spec
     (Slice.index_usize_spec s.neighbours.to_slice p (by simp only [Slice.length, Array.val_to_slice, eight]; exact low))
   have settled : LinkEffect.pendingAt 8#usize 8#usize before = false := by simp [LinkEffect.pendingAt]
+  have owed : s.owed_up_len.val = 0 := by
+    show s1.owed_up_len.val = 0
+    rw [frame]; simp [start.owed_up_len]
+  have told := LinkLayerOwesFailure.owes_failure_quiet owed
+    (.V4 (core.num.U32.to_be_bytes neighbour))
   have credit : Link.has_resolution_credit Mem s false = ok true := by
-    have owed : s.owed_up_len.val = 0 := by
-      show s1.owed_up_len.val = 0
-      rw [frame]; simp [start.owed_up_len]
     have arp : pendingArpCount s = 0 := by
       simp [pendingArpCount, rows, isPendingArp, unused.1]
     rw [has_resolution_credit_spec s false (by omega), arp, owed]
@@ -204,7 +207,7 @@ theorem resolves : ∃ s, Filled s [resolving] 7 := by
   obtain ⟨s', ask⟩ := ask_at_spec written due
   have run : Link.resolve4 Mem s clock neighbour = ok s' :=
     (LinkEffect.resolve4_effect Mem s clock neighbour s').mpr
-      (.taken groupRead failedRead addressed (neighbours_len_eq s) place.run
+      (.taken groupRead ⟨failedRead, told⟩ addressed (neighbours_len_eq s) place.run
         (.fresh rfl offer.run fun e => by rw [e] at low; exact absurd low (by decide))
         (.write (mem_nb_ref s.neighbours) read (by rw [settled]; exact .credit credit) more
           (LinkEffect.forget_neighbour_hint_eq Mem _ p) (by rw [mem_nb_mut, array_as_mut_eq]; rfl) write readyAt ask.run))

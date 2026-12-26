@@ -29,8 +29,14 @@ theorem PlainLog.event {l : List LinkConfigEv} (plain : PlainLog l) {e : _root_.
     (one : PlainFrame e := by exact True.intro) : PlainLog (l ++ [e].map .normal) :=
   plain.extend fun _ there => List.mem_singleton.mp there ▸ one
 
-/-- A pull hands no frame down and takes none. -/
-@[simp] theorem noFrame_pulled (p) : NoFrame (Machines.Calls.pulled p) := by
-  cases p <;> simp [NoFrame, Machines.Calls.pulled]
+/-- A pull takes no frame. -/
+@[simp] theorem below_not_pulled (p) (frame : fictionet_interface_frames.Wire (Slice U8)) :
+    Machines.Calls.Ev.below frame ∉ (Machines.Calls.pulled p : LinkCrossed) := by
+  cases p <;> simp [Machines.Calls.pulled]
+
+/-- A pull hands no frame down. -/
+@[simp] theorem down_not_pulled (p) (asked : fictionet_interface_frames.Device) (wire : List U8) :
+    Machines.Calls.Ev.down (.unit asked wire) ∉ (Machines.Calls.pulled p : LinkCrossed) := by
+  cases p <;> simp [Machines.Calls.pulled]
 
 end LinkLayerForm

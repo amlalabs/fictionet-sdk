@@ -1,6 +1,7 @@
 import LinkLayer.Effect.Header
 import LinkLayer.Inv.State.NewTick.Step
 import LinkLayer.Lemmas.Arp.Held
+import LinkLayer.Lemmas.OwesFailure
 import LinkLayer.Top.EthernetAt
 import LinkLayer.Top.Waits
 import LinkLayer.Top.WantRetry
@@ -60,7 +61,10 @@ private theorem resolve4_waits (ready : LinkReady a) (table : LinkCoherent a ∧
   obtain ⟨_, found⟩ := neighbour_place table address
   cases (resolve4_effect Mem a a.now address b).mp ran with
   | group group => exact absurd (Library.ok_inj (single.symm.trans group)) Bool.false_ne_true
-  | failed _ failed => exact absurd (Library.ok_inj (warm.symm.trans failed)) Bool.false_ne_true
+  | failed _ failed =>
+    cases failed with
+    | cooling failed => exact absurd (Library.ok_inj (warm.symm.trans failed)) Bool.false_ne_true
+    | owed _ owes => exact absurd none_ (LinkLayerOwesFailure.owes_failure_waits owes).ne'
   | unaddressed _ _ unaddressed => exact absurd unaddressed addressed
   | held _ _ _ len place has held =>
     obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)

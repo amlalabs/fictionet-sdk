@@ -69,9 +69,11 @@ private theorem last_link_prepare {R MB : Usize} {s mid : Stack R MB} {plan : Op
     exact ⟨_, _, _, _, _, rel, again, .inl ⟨rfl, by simp⟩⟩
   | deferred idle _ header wanted again =>
     obtain ⟨_, _, rel⟩ := asked idle header
-    obtain ⟨_, _, ran, rel, -⟩ := logs.want s.last_now _ rel
-    obtain rfl := Library.ok_inj (ran.symm.trans (LinkLayerTop.want_of_want_retry _ wanted))
-    exact ⟨_, _, _, _, _, rel, again, .inl ⟨rfl, by simp⟩⟩
+    rcases wanted with wanted | ⟨rfl, -⟩
+    · obtain ⟨_, _, ran, rel, -⟩ := logs.want s.last_now _ rel
+      obtain rfl := Library.ok_inj (ran.symm.trans (LinkLayerTop.want_of_want_retry _ wanted))
+      exact ⟨_, _, _, _, _, rel, again, .inl ⟨rfl, by simp⟩⟩
+    · exact ⟨_, _, _, _, _, rel, again, .inl ⟨rfl, by simp⟩⟩
 
 /-- Link after a `prepare` at `t` that answered `answer`, from a state of one of its three kinds. The proofs of the
 three kinds take any receive limit. -/

@@ -154,4 +154,17 @@ def ipNativeRoutedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 :
     controlOnly := fun log b => ∀ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st →
       st.ControlOnlyAt c₀ (base.latest log) b }
 
+private theorem latest_of_time {E B U W D : Type} {r r' : Machines.Rfc E B U W D} (same : r.time = r'.time)
+    (log : List E) : r.latest log = r'.latest log := by
+  induction log with
+  | nil => rfl
+  | cons _ _ ih => simp only [Machines.Rfc.latest, same, ih]
+
+/-- What `controlOnly` asks of a log, at the latest time of that log. -/
+theorem ipNativeRouted_controlOnly {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
+    {log : List IpNativeRoutedEv} {b : Whole.Below} :
+    (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).controlOnly log b ↔ ∀ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st →
+      st.ControlOnlyAt c₀ ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest log) b :=
+  forall_congr' fun st => Iff.of_eq (congrArg (fun t => _ → st.ControlOnlyAt c₀ t b) (latest_of_time (by rfl) log))
+
 end IpLayerTop
