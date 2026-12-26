@@ -53,7 +53,7 @@ def testCfg : HostConfig where
 
 /-- The host of `testCfg` whatever its IPv6 addresses and router, with none
 configured at the start. -/
-def testHosts : Hosts := ⟨fun _ _ _ _ _ => testCfg, ⟨[], [], none, none⟩, none, false, 0⟩
+def testHosts : Hosts := ⟨fun _ _ _ _ _ => testCfg, ⟨[], [], none, none⟩, none, false, 0, 4⟩
 
 def testCh : Choices where
   timestamps := false
