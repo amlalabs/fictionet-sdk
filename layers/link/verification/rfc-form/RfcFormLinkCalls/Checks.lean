@@ -66,7 +66,7 @@ theorem step_took : Step y (State.initial y) (.station Station.Checks.took) afte
     change missedAt y (State.initial y).nd 0 false
     simp only [missedAt, initial_not_overdue, or_false]
     simp [State.initial],
-    rfl, (fun _ _ _ h => by cases h), Or.inr rfl⟩
+    rfl, (fun _ _ _ h => by cases h), Or.inr rfl, nofun⟩
 
 /-- Taking X's request is allowed. -/
 theorem took_allowed : (rfc y).Allowed [.station Station.Checks.took] :=
@@ -90,7 +90,7 @@ theorem answered_finished :
   refine ⟨{ State.initial y with arp := ⟨Station.Checks.afterTook.table, [], [], 0, []⟩ },
     .snoc (log := [Ev.station Station.Checks.took]) (.snoc (log := []) (.nil rfl) step_took)
       ⟨_, false, ⟨_, [], rfl, Station.Checks.reply_encodes, rfl⟩, rfl,
-        rfl, (fun _ _ _ h => by cases h), Or.inr rfl⟩, ?_⟩
+        rfl, (fun _ _ _ h => by cases h), Or.inr rfl, nofun⟩, ?_⟩
   refine ⟨⟨rfl, ?_⟩, rfl, rfl, fun _ => ⟨rfl, rfl, ?_, ?_, ?_, ⟨rfl, rfl⟩⟩⟩
   rotate_left
   · intro o h; simp [State.initial] at h

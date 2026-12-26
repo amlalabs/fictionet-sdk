@@ -51,7 +51,7 @@ private theorem arpProbeStep (t next : Nat) (attempts : List Nat)
       simpa [arpProbing] using congrArg (List.cons head) ih
   refine ⟨(arpProbing next (attempts ++ [next])).arp, false,
     ⟨onTime, by decide, ?_, Or.inl encoded, ?_, by simp [arpProbing]⟩,
-    ?_, rfl, (fun _ _ _ h => by cases h), Or.inr rfl⟩
+    ?_, rfl, (fun _ _ _ h => by cases h), Or.inr rfl, fun _ _ _ _ _ _ => List.not_mem_nil⟩
   · rintro ⟨_, _, _, _, eq, group⟩
     change [192, 0, 2, 1] = _ at eq
     have first := (List.cons.inj eq).1
@@ -178,6 +178,12 @@ theorem arp_failure_reports_and_refuses :
     Or.inr ⟨6000, by simp [arpCooling], by decide⟩⟩
 
 open Link.Examples in
+/-- **A host that asks for an address again while it owes IP the failure of the lookup before is refused**, the hold over
+or not. -/
+theorem no_arp_request_beside_its_failure (t : Nat) (q' : State) : ¬ Step Checks.y arpCooling (arpProbeEvent t) q' :=
+  fun ⟨_, _, _, _, _, _, _, told⟩ => told _ _ _ _ _ rfl (List.mem_singleton_self _)
+
+open Link.Examples in
 /-- A fresh link cannot fabricate a failure for a next hop it never requested. -/
 theorem arp_failure_without_attempts (q' : State) :
     ¬ Step Checks.y (State.initial Checks.y) (.arpResolutionFailed xIp) q' := by
@@ -238,7 +244,7 @@ theorem arp_learning_ends_the_cooldown :
   obtain ⟨missed, deadline⟩ := exists_missedAt Checks.y arpCooling.nd 3000
   exact ⟨_, ⟨_, missed, ⟨⟨.envelope, false, Or.inl Station.Checks.request_decodes⟩, .inr (.inr (.inl rfl)), rfl,
     Station.Checks.request_packet, Nat.le_refl _, .inl rfl, Station.Checks.request_sender_ordinary, rfl⟩,
-    deadline, rfl, (fun _ _ _ h => by cases h), .inr rfl⟩, by dsimp only; decide +kernel⟩
+    deadline, rfl, (fun _ _ _ h => by cases h), .inr rfl, nofun⟩, by dsimp only; decide +kernel⟩
 
 /-- Refused: a station that learns the sender's pair and still holds the sender's address as failed. -/
 theorem arp_cooldown_after_learning_refuted {c : Config} {q learned : State} {b : Bytes} {frame : Eth.Frame} {t : Nat}
