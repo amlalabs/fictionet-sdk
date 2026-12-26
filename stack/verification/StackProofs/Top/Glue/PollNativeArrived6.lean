@@ -28,7 +28,7 @@ theorem _root_.IpLayerTop.Fragment6.events {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Ty
   | dropped _ quiet kind =>
     rcases List.mem_append.mp member with early | last
     · exact .inl (quiet e early)
-    · exact .inr ⟨_, _, _, by rcases kind with rfl | rfl <;> exact ⟨id, id⟩, List.mem_singleton.mp last⟩
+    · exact .inr ⟨_, _, _, kind ▸ ⟨id, id⟩, List.mem_singleton.mp last⟩
   | kept _ quiet _ rest =>
     obtain ⟨turns, after, _, rfl, _, each, last⟩ := rest
     rcases List.mem_append.mp member with early | later
