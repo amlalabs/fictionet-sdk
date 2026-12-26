@@ -46,7 +46,7 @@ theorem HopsKept.trans {a b c : StackEffect.StackIp R MB} (first : HopsKept a b)
 private theorem sendKeeper (start : StackEffect.StackIp R MB) : IpSendKeeper (HopsKept start) where
   lower_progress ran := (·.trans (lower_progress_routed StackDriven.ipMem_laws ran))
   emit ran := (·.trans (emit_routed StackDriven.ipMem_laws ran))
-  unsent ran := (·.trans (unsent_routed StackDriven.ipMem_laws ran))
+  unsent {_ _ now why} ran held := held.trans (unsent_routed (now := now) (why := why) StackDriven.ipMem_laws ran)
   prepare ran := (·.trans (prepare_routed StackDriven.ipMem_laws ran))
   path_mtu_clock ran := (·.trans (path_mtu_clock_routed StackDriven.ipMem_laws ran))
   want ran := (·.trans (want_routed StackDriven.ipMem_laws ran))
@@ -176,8 +176,8 @@ private theorem packet {ip ip' : StackDriven.IpState R MB} {now : U64} {packet}
     obtain ⟨⟨_, _⟩, error, held⟩ := Library.bind_ok_inv held
     obtain ⟨_, released, held⟩ := Library.bind_ok_inv held
     cases (Library.ok_pair_inj held).1
-    exact ((arrive_routed StackDriven.ipMem_laws arrived nofun).trans (error_taken error)).trans
-      (release_routed StackDriven.ipMem_laws released)
+    have first : HopsKept ip _ := arrive_routed StackDriven.ipMem_laws arrived nofun
+    exact (first.trans (error_taken error)).trans (release_routed StackDriven.ipMem_laws released)
   | Up =>
     refine ⟨u, .inl ⟨rfl, rests ?_⟩, last⟩
     obtain ⟨err, -, ran⟩ := Library.bind_ok_inv ran
@@ -199,7 +199,7 @@ private theorem packet {ip ip' : StackDriven.IpState R MB} {now : U64} {packet}
 /-- **A frame**, whatever it is. -/
 theorem deliver_frame {octets} (ran : Stack.deliver_frame upper a u octets = ok (b, u')) : Heard upper u u' (Unmoved a b) := by
   have clock := (deliver_frame_keeps_fields upper ran).1
-  have lookups := (deliver_frame_keeps_config_gen upper ran).2.trans
+  have lookups : LookupsStayPutOff a b := (deliver_frame_keeps_config_gen upper ran).2.trans
   unfold Stack.deliver_frame at ran
   obtain ⟨⟨arrival, _⟩, arrived, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨_, _⟩, step, ran⟩ := Library.bind_ok_inv ran
@@ -231,7 +231,9 @@ theorem deliver_frame {octets} (ran : Stack.deliver_frame upper a u octets = ok 
       refine ⟨mid, first.imp_left (.imp_right fun ⟨kept, back⟩ => ?_), last⟩
       refine ⟨⟨link ▸ .arrive arrived nofun, ip ▸ kept, clock, lookups⟩, fun rests => ?_⟩
       have timer := arrive_timer arrived nofun ▸ link ▸ rests.timer
-      exact ⟨timer, back (timer.trans_le (by scalar_tac)) (ip ▸ rests.routes)⟩
+      have routes := rests.routes
+      rw [ip] at routes
+      exact ⟨timer, back (timer.trans_le (by scalar_tac)) routes⟩
     | some =>
       unfold Stack.ip_refused at step
       obtain ⟨_, -, step⟩ := Library.bind_ok_inv step
