@@ -1,4 +1,4 @@
-import LinkLayer.Inv.State.Memory
+import LinkLayer.Inv.State.Ring
 
 /-! # What crossed between the link and the layers beside it -/
 
