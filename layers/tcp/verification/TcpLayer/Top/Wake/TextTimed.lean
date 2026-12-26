@@ -1,6 +1,6 @@
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Late.Rest.Resting
 import TcpLayer.Lemmas.Late.Rest.Waits
-import TcpLayer.Lemmas.Late.Window.Timed
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Top.Wake.ByClock
 import TcpLayer.Top.Wake.TextWaited
@@ -58,12 +58,6 @@ theorem clock_grows (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') : s.clock.val ≤ s'.clock.val := by
   rw [← latest_eq_host_clock rel, ← latest_eq_host_clock rel', TcpLayerTopTimersReset.latest_append]
   exact le_max_left _ _
-
-/-- Text that rests in `row` rested in `old`, and it still waits from the same time. -/
-def Resting (old row : conn.Conn Bf Rn) : Prop := TextRests row → TextRests old ∧ TextKept old row
-
-/-- A row whose text rests is `Timed`, or it is `Resting`. -/
-def Carried (old row : conn.Conn Bf Rn) : Prop := TextRests row → Timed row ∨ (TextRests old ∧ TextKept old row)
 
 /-- A call after which the mark is off only when it was off, and that keeps the time of each row. -/
 theorem TextTimed.of_resting (timed : TextTimed mem s) (clock : s.clock.val ≤ s'.clock.val)

@@ -29,7 +29,7 @@ theorem clock_later {clock : U64} (stepped : (if now > row.now then ok now else 
   · exact le_rfl
 
 /-- The send buffer is the old one, and text counts from the same time. -/
-def Held (old row : conn.Conn B E) : Prop := row.send_buffer = old.send_buffer ∧ TextKept old row
+def Held (old row : conn.Conn B E) : Prop := row.send_buffer = old.send_buffer ∧ TimeKept old row
 
 theorem Held.trans (first : Held a b) (second : Held b c) : Held a c :=
   ⟨second.1.trans first.1, first.2.trans second.2⟩
@@ -38,14 +38,14 @@ theorem Held.trans (first : Held a b) (second : Held b c) : Held a c :=
 def Readied (old row : conn.Conn B E) : Prop :=
   (old.incarnation.state = .Closed → row.incarnation.state = .Closed) ∧
     (Stands old → row.incarnation.state = .Closed ∨
-      (Stands row ∧ row.send_buffer = old.send_buffer ∧ (TextRests old → TextRests row ∧ TextKept old row)))
+      (Stands row ∧ row.send_buffer = old.send_buffer ∧ (TextRests old → TextRests row ∧ TimeKept old row)))
 
 /-- The segment. -/
 def Received (old row : conn.Conn B E) : Prop :=
-  Stands old → TextRests row → old.send_buffer.len ≠ 0#usize ∧ (TextRests old → TextKept old row)
+  Stands old → TextRests row → old.send_buffer.len ≠ 0#usize ∧ (TextRests old → TimeKept old row)
 
 theorem Readied.of_same (state : row.incarnation.state = a.incarnation.state) (send : row.incarnation.send = a.incarnation.send)
-    (buffer : row.send_buffer = a.send_buffer) (kept : TextRests row → TextKept a row) : Readied a row :=
+    (buffer : row.send_buffer = a.send_buffer) (kept : TextRests row → TimeKept a row) : Readied a row :=
   ⟨state.trans, fun stands => .inr ⟨⟨state ▸ stands.open_, send ▸ stands.acked, send ▸ stands.una⟩, buffer, fun rests =>
     have rests := rests.of_same state send buffer
     ⟨rests, kept rests⟩⟩⟩
@@ -85,13 +85,6 @@ theorem Received.of_not (moved : ¬ Stands row) : Received row next := fun stand
 
 theorem Received.of_held (held : Held row next) : Received row next := fun _ rests =>
   ⟨held.1 ▸ rests.some_text, fun _ => held.2⟩
-
-/-- `b` is `a` but for what neither the send side nor the wait reads. -/
-structure SameSend (a b : conn.Conn B E) : Prop where
-  state : b.incarnation.state = a.incarnation.state := by rfl
-  send : b.incarnation.send = a.incarnation.send := by rfl
-  buffer : b.send_buffer = a.send_buffer := by rfl
-  kept : TextKept a b
 
 theorem SameSend.received (same : SameSend a b) (second : Received b c) : Received a c := fun stands after =>
   have ⟨text, kept⟩ := second ⟨same.state ▸ stands.open_, same.send ▸ stands.acked, same.send ▸ stands.una⟩ after
