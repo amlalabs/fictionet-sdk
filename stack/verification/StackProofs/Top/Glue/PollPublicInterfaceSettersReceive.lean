@@ -1,6 +1,7 @@
 import FictionetStack
 import LinkLayer.Effect.Arrive
 import LinkLayer.Inv.State.Memory
+import LinkLayer.Top.ReceiveLimit
 
 /-! The public receive limit: the setter stores the octet count it is given, with no bound of its
 own, and the link drops a longer frame on either medium. -/
@@ -32,7 +33,7 @@ theorem interface_set_receive_limit (i : iface.InterfaceOf R MB) (limit : Usize)
     (do let (stack, back) ← iface.InterfaceOf.stack_mut i
         let stack' ← Stack.set_receive_limit stack limit
         ok (back stack')) = ok (withReceiveLimit i limit) := by
-  simp only [iface.InterfaceOf.stack_mut, Stack.set_receive_limit, Link.set_receive_limit, bind_ok,
+  simp only [iface.InterfaceOf.stack_mut, Stack.set_receive_limit, LinkLayerTop.set_receive_limit_eq, bind_ok,
     Std.uncurry_apply_pair]
 
 /-- The public observer reads the stored limit. -/

@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollNetTraceReached
-import LinkLayer.Effect.ReceiveLimit.EgressPull
 
 /-! # The copy of IP's addresses does not read the receive limit -/
 
@@ -23,7 +22,5 @@ theorem copied_unlimited {before after : Stack R MB} (run : Stack.copied before 
     simp only [Std.bind_ok]
   refine ⟨by rw [same, run]; exact Std.bind_ok _ _, ?_⟩
   rw [(copied_preserves_layers run).1]
-
-#print axioms copied_unlimited
 
 end StackGlue.Poll
