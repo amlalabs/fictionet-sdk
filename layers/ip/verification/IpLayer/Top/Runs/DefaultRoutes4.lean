@@ -47,7 +47,7 @@ theorem ipNativeRoutedStep_host4 (setting : e.settingClock = none) (quiet : Send
     | configuredOut => obtain ⟨_, _, _, _, _, rfl⟩ := step; exact ⟨.of_q, rfl⟩
     | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := step; exact ⟨.of_q, rfl⟩
     | configuredExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact ⟨.of_q, rfl⟩
-    | configuredReconfig6 => obtain ⟨_, _, _, ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩⟩ := step <;> exact ⟨.of_q, rfl⟩
+    | configuredReconfig6 => obtain ⟨_, _, _, _, ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩⟩ := step <;> exact ⟨.of_q, rfl⟩
   | orderedExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact ⟨.of_q, rfl⟩
   | routedRedirect4 _ k =>
     cases k with
