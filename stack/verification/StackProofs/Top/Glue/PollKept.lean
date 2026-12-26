@@ -121,22 +121,24 @@ private theorem looped {isIp udpEmpty before changed swept : Bool} {now : time.I
     kept.lower (isIpMediumBool_inj (same.symm.trans kind)) at_.lower held step
   have ⟨_, answered, _⟩ := egress_loop_answered run
   refine kept.finish (answered.keeps laws here (Between := fun _ s => Held s.ifaceState.stack s.sockets)
-    (Turn := fun _ s => Held s.ifaceState.stack s.sockets ∧ Rest s.ifaceState.stack) ⟨fun _ _ => {
+    (Turn := fun _ s => Held s.ifaceState.stack s.sockets ∧ Rest s.ifaceState.stack) {
+    again := fun _ held pull => kept.pull (kept.synced held) pull
+    ended := fun held run => EgressEnd.settle_keeps {
+      lookups := kept.lookups
+      textWaits := fun waits held => kept.textWaits held waits
+      runTimers := fun timers held => kept.table (kept.runTimers held timers) rfl } run held
+    phase := fun _ _ => {
       lower := lower
       drained := fun {s _ _ _ _} here held drain =>
         ⟨drain.keeps laws (Between := fun s => Held s.ifaceState.stack s.sockets) lower here held,
           drained_rests kept.rest laws (s := s.ifaceState) drain rfl here⟩
       pull := kept.pulled
       pullTurn := fun held run => ⟨kept.pulled held.1 run, held.2⟩
-      ended := {
-        lookups := kept.lookups
-        textWaits := fun waits held => kept.textWaits held waits
-        runTimers := fun timers held => kept.table (kept.runTimers held timers) rfl }
       quiet := fun held reads => egress_round_reads_sockets reads ▸ kept.table held.1 rfl
-      turn := fun here held reads turn _ =>
+      turn := fun here held reads turn =>
         have got := kept.turn here held.2 (egress_round_reads_sockets reads ▸ kept.table held.1 rfl) turn
         ⟨got.1, fun sent => ⟨got.1, got.2 sent⟩⟩
-      expire := kept.expire }, fun _ held pull => kept.pull (kept.synced held) pull⟩ fun _ _ => held).2.choose_spec finish
+      expire := kept.expire } } fun _ _ => held).2 finish
 
 variable {before after : p.State} {m : PublicModel p} {timestamp : time.Instant}
   (entered : ∀ {eff timed cfg}, iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) →
