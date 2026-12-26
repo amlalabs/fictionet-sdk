@@ -54,8 +54,9 @@ theorem add_run (sources : fictionet_layer_link.Sources) (ports : entropy.PortSo
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
   obtain ⟨_, made, _⟩ := standard_bare_ip_interface_constructor (peer bareIp silent) idle false old.linkSources old.ports old.ipv4Ids
     old.now rfl
+  obtain ⟨added, add⟩ := (told_adds_tcp Net.storage.tcpLayer run.setIpAddrs).mp ⟨_, run.addServer⟩
   exact ⟨_, _, onNet old idle none made, run.server, run.mintedServer,
-    .addTcp (p := PeerNet bareIp silent) (.Ok run.server) run.added₁ run.addServer, rfl⟩
+    .addTcp (p := PeerNet bareIp silent) (.Ok run.server) added add, rfl⟩
 
 /-- What two calls of a new network show, on a stack that answers as `say` makes it. -/
 theorem two_calls {say : ProgramCall → ProgramCall} (meets : MeetsRfc (saying say)) {p : PublicProfile} {a b c : p.State}
