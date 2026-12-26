@@ -1,4 +1,5 @@
 import StackProofs.Effect.Stack.ConfigureLoops
+import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
 import LinkLayer.Top.ClockBound
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
