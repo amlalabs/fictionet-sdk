@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollTurnOrder
 import StackProofs.Top.Glue.PollUdpTurn
 import StackProofs.Top.Glue.PollUdpFallback
 import StackProofs.Top.Glue.PollUdpStepDecision
+import StackProofs.Effect.Stack.SyncLinkDue
+import StackProofs.Effect.Tx.DeferUdpEth
 import LinkLayer.Effect.Discovery.Resolving
 
 /-! Match a returned UDP retry using the live transport and lower receipts. -/
@@ -134,7 +136,6 @@ theorem udp_ip_refused_live
     · exact nativeIp
   exact udp_retry_matches related device rfl prep stagedPrep (by simpa only [← clock] using lower) returned
 
-#print axioms udp_ip_refused_live
 
 /-- The native family check and the joined link refusal return the same
 local-network error for a prepared UDP datagram. -/
@@ -210,7 +211,6 @@ theorem udp_ip_link_disabled_live
     · exact nativeIp
   exact udp_retry_matches related device rfl prep stagedPrep (by simpa only [← clock] using lower) returned
 
-#print axioms udp_ip_link_disabled_live
 
 /-- IP's wait defers the live UDP offer before resuming the lower drain. The original joined prepare retains both preceding idle
 writebacks and describes the same next network prepare. -/
@@ -297,45 +297,36 @@ theorem udp_ip_wait_live
     · exact nativeIp
   exact udp_retry_matches related device rfl prep stagedPrep (by simpa only [← clock] using lower) returned
 
-#print axioms udp_ip_wait_live
 
-/-- Read the actual resolution token and both UDP writes from the
-native Ethernet deferral. The resolution query itself is read-only. -/
+/-- Read the actual lookup outcome, resolution token and both UDP writes from
+the native Ethernet deferral. The resolution query itself is read-only. -/
 private theorem udp_unresolved_ethernet_receipt
     {stack next : Stack R MB} {offered after : fictionet_layer_udp.Udp UM U P Rows Addr}
     {tick : U64} {frame : Frame U32}
     (returned : tx.Stack.prepare_udp_unresolved_eth Udp stack offered tick frame = ok (next, after)) :
-    ∃ waiting token marked,
-      linkTakes.LayerInst.want stack.link tick frame = ok waiting ∧
-      linkTakes.LayerInst.resolving_v6 waiting frame = ok (token, waiting) ∧
+    ∃ asked token marked,
+      StackEffect.Tx.ask stack tick frame = ok asked ∧
+      linkTakes.LayerInst.resolving_v6 asked.link frame = ok (token, asked.link) ∧
       (match (generalizing := false) token with
         | none => ok offered
         | some resolution => (udpLayer Udp).waiting_for_v6 offered resolution) = ok marked ∧
       (udpLayer Udp).deferred marked tick = ok after ∧
-      next = { stack with
-        link := waiting
-        turn := .First
-        link_due := if waiting.due < waiting.arp_due then waiting.due else waiting.arp_due } := by
-  unfold tx.Stack.prepare_udp_unresolved_eth at returned
-  obtain ⟨waiting, want, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨⟨token, resolved⟩, read, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨answer, resolving, _⟩ := LinkEffect.resolving_v6_read waiting frame
-  obtain ⟨sameToken, sameLink⟩ := Prod.mk.inj (Library.ok_inj (read.symm.trans resolving))
-  subst answer
-  subst resolved
-  obtain ⟨marked, recorded, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨cached, synced, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨deferred, wrote, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨stackEq, resultEq⟩ := Prod.mk.inj (Library.ok_inj returned)
-  subst deferred
-  have cache : cached = { stack with
-      link := waiting
-      link_due := if waiting.due < waiting.arp_due then waiting.due else waiting.arp_due } := by
-    unfold Stack.sync_link_due at synced
-    by_cases earlier : waiting.due < waiting.arp_due <;>
-      simp only [earlier, ↓reduceIte] at synced ⊢ <;> exact (Library.ok_inj synced).symm
-  refine ⟨waiting, token, marked, want, read, recorded, wrote, ?_⟩
-  exact stackEq.symm.trans (congrArg (fun state : Stack R MB => { state with turn := .First }) cache)
+      next = lookupWaitState asked .First := by
+  cases StackEffect.Tx.DeferUdpEth.of_run returned with
+  | @waits asked _ token marked synced _ asks read recorded sync wrote =>
+    obtain ⟨answer, resolving, _⟩ := LinkEffect.resolving_v6_read asked.link frame
+    obtain ⟨sameToken, sameLink⟩ := Prod.mk.inj (Library.ok_inj (read.symm.trans resolving))
+    subst answer
+    subst sameLink
+    have sameAsked : ({ asked with link := asked.link } : Stack R MB) = asked := by cases asked; rfl
+    rw [sameAsked] at sync
+    have cache : synced = { asked with
+        link_due := if asked.link.due < asked.link.arp_due then asked.link.due else asked.link.arp_due } := by
+      rw [StackEffect.sync_link_due_eq] at sync
+      by_cases earlier : asked.link.due < asked.link.arp_due <;>
+        simp only [earlier, ↓reduceIte] at sync ⊢ <;> exact (Library.ok_inj sync).symm
+    subst cache
+    exact ⟨asked, token, marked, asks, read, recorded, wrote, rfl⟩
 
 private theorem udp_prepare_ip_retry_network_write
     {before after : Stack R MB} {host updated : fictionet_layer_udp.Udp UM U P Rows Addr}
@@ -407,9 +398,11 @@ private theorem udp_prepare_eth_unit_retry_network_write
       obtain ⟨_, afterEq, _⟩ := by
         simpa only [Prod.mk.injEq] using Library.ok_inj run
       subst after
-      obtain ⟨_, _, _, want, _, _, _, stack⟩ := udp_unresolved_ethernet_receipt deferred
+      obtain ⟨asked, _, _, asks, _, _, _, stack⟩ := udp_unresolved_ethernet_receipt deferred
       rw [stack]
-      exact .linkWant header.requested rfl want
+      rcases StackEffect.Tx.ask_ran asks with ⟨_, want, rfl⟩ | rfl
+      · exact .linkWant header.requested rfl want
+      · exact .unchanged rfl rfl
     | Never why =>
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj sent
       have sameLink := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) linkRead
@@ -457,7 +450,6 @@ theorem udp_step_retry_network_write
       obtain ⟨⟨sent, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
       cases sent <;> cases (Library.ok_pair_inj run).1
 
-#print axioms udp_step_retry_network_write
 
 /-- Recover the exact native Link wait subroutine and its writeback. -/
 theorem udp_ethernet_link_wait_run
@@ -512,8 +504,9 @@ theorem udp_ethernet_link_wait_run
     congrArg (fun result => result.2.2.2.udp.udp) (Library.ok_inj actual).symm
   rwa [stackEq, udpEq]
 
-/-- The lower state reached during a native Ethernet retry is the Link
-state returned by its actual want and the unchanged IP state. -/
+/-- The lower state reached during a native Ethernet retry is either the Link
+state returned by its actual want or the unchanged Link state with the lookup
+put off, and always the unchanged IP state. -/
 theorem udp_ethernet_link_wait_wants
     {nativeStart out : State} {went : iface.Went}
     {offered : fictionet_layer_udp.Udp UM U P Rows Addr}
@@ -527,15 +520,46 @@ theorem udp_ethernet_link_wait_wants
       ok (.Later, link))
     (returned : iface.egress.InterfaceOf.udp_step false driver tcp udp nativeStart.ifaceState now
       nativeStart.dev nativeStart.sockets = ok (went, out.toTuple)) :
-    linkTakes.LayerInst.want link nativeStart.ifaceState.stack.last_now header.requested =
-      ok out.ifaceState.stack.link ∧ out.ifaceState.stack.ip = nativeStart.ifaceState.stack.ip := by
-  obtain ⟨_, _, _, want, _, _, _, stack⟩ :=
+    (linkTakes.LayerInst.want link nativeStart.ifaceState.stack.last_now header.requested =
+      ok out.ifaceState.stack.link ∨
+     out.ifaceState.stack.link = link ∧
+     tx.Stack.lookups_next out.ifaceState.stack = ok (true, { out.ifaceState.stack with lookups := .Now })) ∧
+    out.ifaceState.stack.ip = nativeStart.ifaceState.stack.ip := by
+  obtain ⟨asked, _, _, asks, _, _, _, stack⟩ :=
     udp_unresolved_ethernet_receipt (udp_ethernet_link_wait_run udpReady ready unresolved returned)
   rw [stack]
-  exact ⟨want, rfl⟩
+  rcases ask_lookup_wait .First unresolved asks with ⟨want, wrote⟩ | ⟨wrote, nextPass⟩
+  · exact ⟨.inl want, by rw [wrote]; rfl⟩
+  · have sameLink := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) unresolved
+    exact ⟨.inr ⟨by rw [wrote, sameLink]; rfl, nextPass⟩, by rw [wrote]; rfl⟩
 
-/-- An Ethernet Link wait takes its retry, resolution token and UDP
-writeback directly from the returned native step. -/
+/-- A native Ethernet UDP step put its link lookup off so other output goes
+first: Link and IP stayed in place, only UDP's deferral ran, and the lookups
+will take their turn next. -/
+structure UdpLookupPutOff (start : Point) (nativeStart out : State) (went : iface.Went) : Prop where
+  retry : went = .Retry
+  dev : out.dev = start.concrete.dev
+  ifaceState : out.ifaceState =
+    { nativeStart.ifaceState with
+      stack := lookupWaitState { nativeStart.ifaceState.stack with turn := .Second, lookups := .PutOff } .First }
+  sockets : out.sockets =
+    { nativeStart.sockets with udp := { nativeStart.sockets.udp with udp := out.sockets.udp.udp } }
+  deferred : ∃ offer offered header token marked,
+    (StackDriven.udpTakes Udp).LayerInst.prepare nativeStart.sockets.udp.udp
+      nativeStart.ifaceState.stack.last_now = ok (some offer, offered) ∧
+    (ipLayer R MB).header nativeStart.ifaceState.stack.ip offer.requested =
+      ok (.Now header, nativeStart.ifaceState.stack.ip) ∧
+    linkTakes.LayerInst.resolving_v6 nativeStart.ifaceState.stack.link header.requested =
+      ok (token, nativeStart.ifaceState.stack.link) ∧
+    (match (generalizing := false) token with
+      | none => ok offered
+      | some resolution => (udpLayer Udp).waiting_for_v6 offered resolution) = ok marked ∧
+    (udpLayer Udp).deferred marked nativeStart.ifaceState.stack.last_now = ok out.sockets.udp.udp
+  nextPass : tx.Stack.lookups_next out.ifaceState.stack = ok (true, { out.ifaceState.stack with lookups := .Now })
+
+/-- An Ethernet Link wait either takes its retry, resolution token and UDP
+writeback directly from the returned native step, or puts the lookup off with
+only the UDP deferral on the record. -/
 theorem udp_ethernet_link_wait_live
     {start : Point} {nativeStart out : State} {went : iface.Went}
     {idleTcp : fictionet_layer_tcp.Tcp TM B G C O}
@@ -567,44 +591,58 @@ theorem udp_ethernet_link_wait_live
       nativeStart.ifaceState.stack.last_now = ok (lowerOffer, finalNetwork))
     (returned : iface.egress.InterfaceOf.udp_step false driver tcp udp nativeStart.ifaceState now
       nativeStart.dev nativeStart.sockets = ok (went, out.toTuple)) :
-    ∃ control joined frames,
+    (∃ control joined frames,
       TurnStepJoined driver tcp udp now start.concrete.ifaceState start.concrete.dev
         start.concrete.sockets start.control start.joined went frames
-        out.ifaceState out.dev out.sockets control joined := by
+        out.ifaceState out.dev out.sockets control joined) ∨
+    UdpLookupPutOff (udp := udp) start nativeStart out went := by
   let s := nativeStart.ifaceState.stack
   have deferredNative := udp_ethernet_link_wait_run udpReady ready unresolved returned
-  obtain ⟨waiting, token, marked, want, resolving, recorded, deferred, stackEq⟩ :=
+  obtain ⟨asked, token, marked, asks, resolving, recorded, deferred, stackEq⟩ :=
     udp_unresolved_ethernet_receipt deferredNative
-  have downstream : (networkTakes R MB).LayerInst.prepare ⟨waiting, s.ip, networkPending⟩ s.last_now =
+  have askedIp : asked.ip = s.ip := by
+    have h := congrArg Stack.ip (StackEffect.Tx.ask_frame asks); exact h
+  have downstream : (networkTakes R MB).LayerInst.prepare ⟨asked.link, s.ip, networkPending⟩ s.last_now =
       ok (lowerOffer, finalNetwork) := by
-    rwa [stackEq] at lower
-  obtain ⟨native, joinedPrep⟩ := prepare_udp_eth_link_wait_after_lower Tcp Udp s
+    rw [stackEq] at lower
+    simpa only [lookupWaitState, askedIp] using lower
+  obtain ⟨native, outcome⟩ := prepare_udp_eth_link_wait_after_lower Tcp Udp s
     start.concrete.sockets.tcp.host idleTcp nativeStart.sockets.udp.udp offered marked out.sockets.udp.udp
     start.control.holder start.joined.lower networkPending start.control.transportPending
-    offer header link waiting finalNetwork lowerOffer udpReady tcpIdle quiet ready unresolved want
+    offer header link finalNetwork asked lowerOffer udpReady tcpIdle quiet ready unresolved asks
     token resolving recorded deferred downstream
-  let stackOut : Stack R MB := { s with
-    link := waiting
-    turn := .First
-    link_due := if waiting.due < waiting.arp_due then waiting.due else waiting.arp_due }
+  let stackOut : Stack R MB := lookupWaitState asked .First
   let ifaceOut : iface.InterfaceOf R MB := { nativeStart.ifaceState with stack := stackOut }
   let socketsOut := { nativeStart.sockets with udp := { nativeStart.sockets.udp with udp := out.sockets.udp.udp } }
-  let control : Control := { start.control with networkPending, transportPending := .Nothing }
-  let nextJoined := joinedView ifaceOut socketsOut control
-  have prior : start.joined = ⟨start.joined.lower,
-      ⟨start.concrete.sockets.tcp.host, fictionet_layer_tcp.PROTOCOL, start.concrete.sockets.udp.udp,
-        fictionet_layer_udp.PROTOCOL, s.turn, start.control.holder⟩, start.control.transportPending⟩ := by
-    rw [related, joinedView, turn]
-  have stagedPrep : ifacePrepare Tcp Udp R MB start.joined start.concrete.ifaceState.stack.last_now =
-      ok (lowerOffer, ⟨finalNetwork, nextJoined.upper, lowerOffer.elim .Nothing (fun _ => .Lower)⟩) := by
-    rw [prior, ← clock]
-    simpa only [nextJoined, ifaceOut, socketsOut, stackOut, joinedView, control, udpSame, tcpWrite] using joinedPrep
-  exact udp_retry_matches (isIp := false) related device rfl native stagedPrep
-    (by simpa only [← clock] using downstream) returned
+  rcases outcome with ⟨_, _, joinedPrep⟩ | ⟨wrote, nextPass⟩
+  · let control : Control := { start.control with networkPending, transportPending := .Nothing }
+    let nextJoined := joinedView ifaceOut socketsOut control
+    have prior : start.joined = ⟨start.joined.lower,
+        ⟨start.concrete.sockets.tcp.host, fictionet_layer_tcp.PROTOCOL, start.concrete.sockets.udp.udp,
+          fictionet_layer_udp.PROTOCOL, s.turn, start.control.holder⟩, start.control.transportPending⟩ := by
+      rw [related, joinedView, turn]
+    have stagedPrep : ifacePrepare Tcp Udp R MB start.joined start.concrete.ifaceState.stack.last_now =
+        ok (lowerOffer, ⟨finalNetwork, nextJoined.upper, lowerOffer.elim .Nothing (fun _ => .Lower)⟩) := by
+      rw [prior, ← clock]
+      simpa only [nextJoined, ifaceOut, socketsOut, stackOut, lookupWaitState, joinedView, control, udpSame, tcpWrite] using joinedPrep
+    exact .inl (udp_retry_matches (isIp := false) related device rfl native stagedPrep
+      (by simpa only [← clock, lookupWaitState, askedIp] using downstream) returned)
+  · have matched : iface.egress.InterfaceOf.udp_step false driver tcp udp nativeStart.ifaceState now
+        nativeStart.dev nativeStart.sockets = ok (.Retry, ifaceOut, nativeStart.dev, socketsOut) :=
+      (udp_step_retry_eq driver tcp udp false nativeStart.ifaceState nativeStart.sockets
+        start.control start.control (joinedView nativeStart.ifaceState nativeStart.sockets start.control)
+        now nativeStart.dev stackOut out.sockets.udp.udp rfl native).1
+    have final := Library.ok_inj (matched.symm.trans returned)
+    dsimp only [EgressState.toTuple] at final
+    obtain ⟨hWent, hState, hDev, hSockets⟩ :
+        .Retry = went ∧ ifaceOut = out.ifaceState ∧ nativeStart.dev = out.dev ∧ socketsOut = out.sockets := by
+      simpa [Prod.mk.injEq] using final
+    refine .inr ⟨hWent.symm, hDev.symm.trans device, ?_, hSockets.symm,
+      ⟨offer, offered, header, token, marked, udpReady, ready, by simpa only [wrote] using resolving,
+        recorded, deferred⟩, ?_⟩
+    · rw [← hState]; simp only [ifaceOut, stackOut, wrote]; rfl
+    · rw [← hState]; simpa only [ifaceOut, stackOut] using nextPass
 
-#print axioms udp_ethernet_link_wait_run
-#print axioms udp_ethernet_link_wait_wants
-#print axioms udp_ethernet_link_wait_live
 
 /-- A Link refusal is translated to transport payload units before
 the live transport drops the prepared offer. -/
@@ -686,6 +724,5 @@ theorem udp_ethernet_link_refused_live
   exact udp_retry_matches (isIp := false) related device rfl native stagedPrep
     (by simpa only [← clock] using lower) returned
 
-#print axioms udp_ethernet_link_refused_live
 
 end StackGlue.Poll
