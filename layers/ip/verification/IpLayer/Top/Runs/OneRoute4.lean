@@ -173,7 +173,7 @@ private theorem Keeps4.host {H : Whole.Hosts} (keeps : Keeps4 route q.paths) (se
 variable {c₀ : Config} {s t s' t' : IpEvolvedState}
 
 /-- What the choice of an IPv4 route reads of the host is the same in both. -/
-structure SameHost4 (c₀ : Config) (s t : IpEvolvedState) : Prop where
+structure SameChoice4 (c₀ : Config) (s t : IpEvolvedState) : Prop where
   settings : s.settings c₀ = t.settings c₀
   host : s.hostConfig c₀ = t.hostConfig c₀
   gateway4 : s.gateway4 = t.gateway4
@@ -225,7 +225,7 @@ private theorem not_failure {e : Whole.Ev → IpEvolvedEv} {ev : Whole.Ev}
     rw [show ipNativeRoutedBelow c₀ (.evolved (e (.linkFailure f))) = _ from shows f]
     exact List.mem_singleton_self _)
 
-private theorem SameRoute4.evolved {ev : IpEvolvedEv} (same : SameRoute4 s.q.paths t.q.paths) (host : SameHost4 c₀ s t)
+private theorem SameRoute4.evolved {ev : IpEvolvedEv} (same : SameRoute4 s.q.paths t.q.paths) (host : SameChoice4 c₀ s t)
     (quiet : (IpNativeRoutedEv.evolved ev).leavesRoute = false)
     (told : ∀ f, .input (.failure f) ∉ ipNativeRoutedBelow c₀ (.evolved ev))
     (one : IpEvolvedStep c₀ s ev s') (two : IpEvolvedStep c₀ t ev t') : SameRoute4 s'.q.paths t'.q.paths := by
@@ -272,7 +272,7 @@ private theorem SameRoute4.evolved {ev : IpEvolvedEv} (same : SameRoute4 s.q.pat
     · rcases one with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact keeps.1.without_six
     · rcases two with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact keeps.2.without_six
 
-private theorem SameRoute4.step {ev : IpNativeRoutedEv} (same : SameRoute4 s.q.paths t.q.paths) (host : SameHost4 c₀ s t)
+private theorem SameRoute4.step {ev : IpNativeRoutedEv} (same : SameRoute4 s.q.paths t.q.paths) (host : SameChoice4 c₀ s t)
     (quiet : ev.leavesRoute = false) (told : ∀ f, .input (.failure f) ∉ ipNativeRoutedBelow c₀ ev)
     (one : IpNativeRoutedStep c₀ s ev s') (two : IpNativeRoutedStep c₀ t ev t') :
     SameRoute4 s'.q.paths t'.q.paths := by
@@ -293,7 +293,7 @@ private theorem SameRoute4.step {ev : IpNativeRoutedEv} (same : SameRoute4 s.q.p
 variable {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {log : List IpNativeRoutedEv}
 
 private theorem sameHost4_of_runs (one : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log s)
-    (two : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log t) : SameHost4 c₀ s t := by
+    (two : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log t) : SameChoice4 c₀ s t := by
   obtain ⟨gateway4, addrs4, routes4, -, -, -, six, loopback, timeout4, qGateway4⟩ := ipNativeRoutedRuns_det_all one two
   obtain ⟨anyIp, groups4, groups6, timeout⟩ := ipNativeRoutedRuns_settings one
   obtain ⟨anyIp', groups4', groups6', timeout'⟩ := ipNativeRoutedRuns_settings two
