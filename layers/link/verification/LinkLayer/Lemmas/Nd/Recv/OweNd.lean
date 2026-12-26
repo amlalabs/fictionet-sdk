@@ -795,7 +795,6 @@ structure AdvertisedCacheBranchPost (c : _root_.Link.Calls.Config) (s : ArrayLin
   time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
       (_root_.Link.Calls.rfc c).time e = some s.now.val)
   clean : (∀ e ∈ es, IsRecvCleanEv s.now.val e)
-  preserved : RsFieldsPreserved s s'
   inv : StateInv c s' q'
 
 theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
@@ -984,7 +983,6 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
                                     down_nil := by rw [List.flatMap_append, flatMap_silent_down hsil2]; rfl,
                                     time_ok := ?_,
                                     clean := ?_,
-                                    preserved := by rw [hs'_eq]; exact rsFieldsPreserved_refl s,
                                     inv := inv' }⟩
   · rw [hbefore_ok, Std.bind_ok, hna_ok, bind_ok_pair, hconf_ok, Std.bind_ok]
     exact happ_ok

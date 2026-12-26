@@ -61,9 +61,13 @@ def raTimingChanged (reachable base : U64) (retrans : U32) : Bool :=
   raReachableChanged reachable base || (retrans != 0#u32)
 
 /-- A nonzero router lifetime ends the router solicitations (`solicit_at`
-is `u64::MAX`). -/
-def raSolicited (lifetime : U16) (s : Link M A N O N6 R6 D6 Ow OU) : Link M A N O N6 R6 D6 Ow OU :=
-  if lifetime != 0#u16 then { s with nd := { s.nd with solicit_at := core.num.U64.MAX } } else s
+is `u64::MAX`) once one went; before that only its time is kept. -/
+def raSolicited (lifetime : U16) (now : U64) (s : Link M A N O N6 R6 D6 Ow OU) :
+    Link M A N O N6 R6 D6 Ow OU :=
+  if lifetime != 0#u16 then
+    if s.nd.solicitations = 0#u8 then { s with nd := { s.nd with last_rs := .At now } }
+    else { s with nd := { s.nd with solicit_at := core.num.U64.MAX } }
+  else s
 
 /-- The 24 fields of `n`, as the translation carries them through the
 Reachable Time step. -/
@@ -157,8 +161,8 @@ structure RouterAdvertisedSteps (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (e
     now env.source seconds = ok s2
   /-- The parameters report, unless the router update already sent it. -/
   report : RaReport mem s1 n1.router_told s2 s3
-  /-- The deadlines, after the router solicitations end on a nonzero lifetime. -/
-  deadlines : RaDeadlines mem (raSolicited seconds s3)
+  /-- The deadlines, after what a nonzero lifetime makes of the router solicitations. -/
+  deadlines : RaDeadlines mem (raSolicited seconds now s3)
     (raTimingChanged base s1.nd.base_reachable_ms retransTimer) s'
 
 /-- The effect relation of `discovery::Link::router_advertised`. -/
@@ -216,11 +220,19 @@ private theorem retrans_iff (retrans : U32) (cur r : U64) :
     | kept unspecified => subst unspecified; rw [ite_eq_right (by decide)]
 
 /-- The translation's solicitation step is `raSolicited`. -/
-private theorem solicited_ite (lifetime : U16) (s : Link M A N O N6 R6 D6 Ow OU) :
-    (if lifetime != 0#u16 then ok { s with nd := { s.nd with solicit_at := core.num.U64.MAX } }
-      else ok s : Result (Link M A N O N6 R6 D6 Ow OU)) = ok (raSolicited lifetime s) := by
+private theorem solicited_ite (lifetime : U16) (now : U64) (s : Link M A N O N6 R6 D6 Ow OU) :
+    (if lifetime != 0#u16 then do
+        let (i, w) ← if s.nd.solicitations = 0#u8 then ok (s.nd.solicit_at, When.At now)
+          else ok (core.num.U64.MAX, s.nd.last_rs)
+        ok { s with nd := { s.nd with solicit_at := i, last_rs := w } }
+      else ok s : Result (Link M A N O N6 R6 D6 Ow OU)) = ok (raSolicited lifetime now s) := by
   unfold raSolicited
-  split <;> rfl
+  by_cases some : (lifetime != 0#u16) = true
+  · rw [ite_eq_left some, ite_eq_left some]
+    by_cases none_sent : s.nd.solicitations = 0#u8
+    · rw [ite_eq_left none_sent, ite_eq_left none_sent]; exact Std.bind_ok _ _
+    · rw [ite_eq_right none_sent, ite_eq_right none_sent]; exact Std.bind_ok _ _
+  · rw [ite_eq_right some, ite_eq_right some]
 
 /-- The translation's Reachable Time step is a `RaReachable`, carried as
 `raTimes`. -/
@@ -344,7 +356,7 @@ theorem router_advertised_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (
     obtain ⟨s4, hs4, h⟩ := Library.bind_ok_inv h
     rw [solicited_ite, ok.injEq] at hs4
     subst hs4
-    have deadlines := (deadlines_iff mem (raSolicited lifetime s3)
+    have deadlines := (deadlines_iff mem (raSolicited lifetime now s3)
       (raTimingChanged reachable s1.nd.base_reachable_ms retransTimer) s').mp h
     exact .advertised
       { host := role, header, entry, learn, apply6, reachable := hreachable, draw, retrans := retrans_run,
@@ -391,8 +403,10 @@ theorem router_advertised_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (
             (self2.nd.router_told = n1.router_told) then
           discovery.Link.owe_parameters mem self2
         else ok self2
-      let self4 ← if seconds != 0#u16 then
-          ok { self3 with nd := { self3.nd with solicit_at := core.num.U64.MAX } }
+      let self4 ← if seconds != 0#u16 then do
+          let (i17, w1) ← if self3.nd.solicitations = 0#u8 then ok (self3.nd.solicit_at, When.At now)
+            else ok (core.num.U64.MAX, self3.nd.last_rs)
+          ok { self3 with nd := { self3.nd with solicit_at := i17, last_rs := w1 } }
         else ok self3
       if ((base != 0#u64) && (base != s1.nd.base_reachable_ms)) || (retransTimer != 0#u32) then do
         let self5 ← discovery.Link.refresh_deadlines mem self4

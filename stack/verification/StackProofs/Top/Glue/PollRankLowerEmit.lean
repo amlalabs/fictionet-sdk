@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollRankLowerOps
+import LinkLayer.Top.Solicited
 
 /-! Strict drop of `lowerLinkWork` on `Link.emit` after `Link.prepare = some`. -/
 
@@ -151,23 +152,9 @@ private theorem emit_rs_work_lt {s s' : ArrayLink} {eff : U64} {out out' : Slice
   obtain ⟨b, hspec, hiff⟩ := LinkLayerNdWire.ready_rs_spec s eff
   have hb : b = true := Library.ok_inj (hspec.symm.trans hready)
   have hpred := hiff.mp hb
-  unfold discovery.Link.emit_rs at h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨sol1, hsol1, h⟩ := Library.bind_ok_inv h
-  obtain ⟨solAt1, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  have hframe := (Prod.mk.inj (Library.ok_inj h)).1
-  have hsolVal : sol1.val = s.nd.solicitations.val + 1 := by
-    have hlt3 := hpred.2.1
-    have hs := U8.add_spec (x := s.nd.solicitations) (y := 1#u8) (by scalar_tac)
-    rw [hsol1] at hs
-    simpa using hs
+  obtain ⟨-, sol1, solAt1, _, left⟩ := LinkSolicited.emit_rs Mem h
+  have hframe := left.link.symm
+  have hsolVal : sol1.val = s.nd.solicitations.val + 1 := left.count
   have hrsLt : rsBurst s' < rsBurst s := by
     rw [← hframe]
     unfold rsBurst

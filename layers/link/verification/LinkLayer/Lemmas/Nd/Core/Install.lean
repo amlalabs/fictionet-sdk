@@ -920,12 +920,19 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           cases he : s1.nd.enabled with
           | No =>
             rw [he] at hs2_en
-            exact ⟨fun _ => hs2_en.2.2.2.2, fun h => absurd hs2_en.2.1 h⟩
+            refine ⟨fun _ a ha late => ?_, fun h => absurd hs2_en.2.1 h⟩
+            rw [hs2_en.1] at late
+            have hle := inv.rs_len.2.2 a ha
+            have h1 := hs2_en.2.2.1
+            omega
           | Yes =>
             rw [he] at hs2_en
             have hsol : s1.nd.solicitations = s.nd.solicitations := by rw [hs1_nd_eq]
             have hlrs : s1.nd.last_rs = s.nd.last_rs := by rw [hs1_nd_eq]
-            rw [hs2_en.2.1, hsol, hs2_en.2.2.2.2, hlrs]; exact inv.rs_last
+            have hea : s1.nd.enabled_at = s.nd.enabled_at := by rw [hs1_nd_eq]
+            have hrd : s1.nd.rs_delay = s.nd.rs_delay := by rw [hs1_nd_eq]
+            rw [hs2_en.2.1, hsol, hs2_en.2.2.2.2, hlrs, hs2_en.1, hea, hs2_en.2.2.2.1, hrd]
+            exact inv.rs_last
         case rsSolicitAt =>
           rw [hs'_nd]; dsimp only [q']; intro hne
           have hen_s1 : s1.nd.enabled = s.nd.enabled := by rw [hs1_nd_eq]
@@ -935,16 +942,12 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
             have h0 : s.nd.solicitations = 0#u8 := inv.enabled_inv.1 (hen_s1.symm.trans he)
             have hrs_nil : q.nd.rs = [] := List.eq_nil_of_length_eq_zero (by have := inv.rs_len.1; rw [h0] at this; exact this)
             rw [hrs_nil, hs2_en.1]
-            refine ⟨rfl, ⟨by simp, by simp, .nil, by simp⟩, fun a ha => ?_, by simp⟩
-            have hle := inv.rs_len.2.2 a ha
-            have h1 := hs2_en.2.2.1
-            omega
+            exact ⟨rfl, ⟨by simp, by simp, .nil, by simp⟩, by simp⟩
           | Yes =>
             rw [he] at hs2_en
             have hea : s1.nd.enabled_at = s.nd.enabled_at := by rw [hs1_nd_eq]
-            have hrd : s1.nd.rs_delay = s.nd.rs_delay := by rw [hs1_nd_eq]
             have hsa : s1.nd.solicit_at = s.nd.solicit_at := by rw [hs1_nd_eq]
-            rw [hs2_en.1, hea, hs2_en.2.2.2.1, hrd]
+            rw [hs2_en.1, hea]
             exact ⟨rfl, (inv.rs_solicit_at (by rw [← hsa, ← hs2_en.2.2.1]; exact hne)).2⟩
         case rsAsked =>
           rw [hs'_nd]; dsimp only [q']; intro _ h0 hmax

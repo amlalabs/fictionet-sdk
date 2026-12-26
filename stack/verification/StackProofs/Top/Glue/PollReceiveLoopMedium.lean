@@ -526,9 +526,9 @@ private theorem router_advertised_keeps_medium {s s' : ArrayLink} {now : U64}
     | report _ owe => exact owe_parameters_keeps_medium owe
     | quiet _ => rfl
   have solicit_keeps (st : ArrayLink) (seconds : U16) :
-      (LinkEffect.raSolicited seconds st).medium = st.medium := by
+      (LinkEffect.raSolicited seconds now st).medium = st.medium := by
     unfold LinkEffect.raSolicited
-    split <;> rfl
+    split_ifs <;> rfl
   have deadlines_keep {st out : ArrayLink} {timing : Bool}
       (deadlines : LinkEffect.RaDeadlines Mem st timing out) : out.medium = st.medium := by
     cases deadlines with

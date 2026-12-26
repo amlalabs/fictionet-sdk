@@ -7,6 +7,7 @@ import LinkLayer.Effect.Discovery.GiveUpPlace
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.Apply6
 import LinkLayer.Effect.Discovery.RouterAdvertised
+import LinkLayer.Top.Solicited
 
 /-! # The station's address across Neighbor Discovery's messages -/
 
@@ -114,17 +115,8 @@ theorem request_station_same {s s' : ArrayLink} {now : U64}
 
 theorem emit_rs_station_same {s s' : ArrayLink} {now : U64} {out out' : Slice U8}
     (h : discovery.Link.emit_rs Mem s now out = ok (s', out')) : StationSame s s' := by
-  unfold discovery.Link.emit_rs at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨-, _, _, _, left⟩ := LinkSolicited.emit_rs Mem h
+  rw [left.link]; exact ⟨rfl, rfl, rfl⟩
 
 theorem emit_ns_station_same {s s' : ArrayLink} {now : U64} {place : Usize}
     {out out' : Slice U8}
@@ -234,9 +226,9 @@ theorem router_advertised_station_same {s s' : ArrayLink} {now : U64}
     | report _ owe => exact owe_parameters_station_same owe
     | quiet _ => exact ⟨rfl, rfl, rfl⟩
   have solicit_keeps (st : ArrayLink) (seconds : U16) :
-      StationSame st (LinkEffect.raSolicited seconds st) := by
+      StationSame st (LinkEffect.raSolicited seconds now st) := by
     unfold LinkEffect.raSolicited
-    split <;> exact ⟨rfl, rfl, rfl⟩
+    split_ifs <;> exact ⟨rfl, rfl, rfl⟩
   have deadlines_keep {st out : ArrayLink} {timing : Bool}
       (deadlines : LinkEffect.RaDeadlines Mem st timing out) : StationSame st out := by
     cases deadlines with

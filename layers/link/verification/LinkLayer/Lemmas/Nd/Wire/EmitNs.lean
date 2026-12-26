@@ -1,3 +1,4 @@
+import LinkLayer.Effect.WhenIs
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -467,7 +468,7 @@ theorem emit_rs_spec
     (hlen : out.val.length = if src = 0#u128 then 62 else 70) :
     ∃ s' out' opts ip icmp r q', EmitRsSpecPost c s q out s' out' opts ip icmp r q' := by
   obtain ⟨hsol_ne, hsol_lt3, hrs_time⟩ := hready
-  obtain ⟨hen_yes, hrs_times, hras_lt_delay, hras_no_after⟩ := inv.rs_solicit_at hsol_ne
+  obtain ⟨hen_yes, hrs_times, hras_no_after⟩ := inv.rs_solicit_at hsol_ne
   obtain ⟨hen_le, -⟩ := inv.enabled_inv.2 hen_yes
   have hq_en : q.nd.enabled = some s.nd.enabled_at.val := by rw [inv.enabled_eq, hen_yes]
   -- Build the RS message
@@ -525,7 +526,10 @@ theorem emit_rs_spec
   have hint4000 : nd.RTR_SOLICITATION_INTERVAL_MS = 4000#u64 := by
     simp [LinkEffect.rtr_solicitation_interval_ms_eq]
   obtain ⟨dl, hdl, hdlv, -⟩ := active_at_val (core.num.U64.saturating_add s.now nd.RTR_SOLICITATION_INTERVAL_MS)
-  let solAt' : U64 := if sol1 < nd.MAX_RTR_SOLICITATIONS then dl else core.num.U64.MAX
+  let answered : Bool := match s.nd.last_rs with | .Never => false | .At t => decide (t = s.now)
+  have hanswered : when_is s.nd.last_rs s.now = ok answered := when_is_spec _ _
+  let solAt' : U64 :=
+    if (¬ answered) && (sol1 < nd.MAX_RTR_SOLICITATIONS) then dl else core.num.U64.MAX
   let s_mid : ArrayLink :=
     { s with nd := { s.nd with solicitations := sol1, solicit_at := solAt', last_rs := .At s.now } }
   obtain ⟨due', hdue', hdue'_bound⟩ := next_due_spec s_mid inv.own_len_le
@@ -538,8 +542,8 @@ theorem emit_rs_spec
       dsimp only [opt]; split <;> rfl
     have hsl1' : ndwire.write msg s.address sl = ok sl1 := hsl1
     rw [hopt_ok, Std.bind_ok, hmacArr, Std.bind_ok, hout1, Std.bind_ok, hidx_sl, bind_pair_ok,
-        hsl1', Std.bind_ok, hsol1, Std.bind_ok]
-    have hbranch : (if sol1 < nd.MAX_RTR_SOLICITATIONS then do
+        hsl1', Std.bind_ok, hanswered, Std.bind_ok, hsol1, Std.bind_ok]
+    have hbranch : (if (¬ answered) && (sol1 < nd.MAX_RTR_SOLICITATIONS) then do
         let i2 ← lift (core.num.U64.saturating_add s.now nd.RTR_SOLICITATION_INTERVAL_MS)
         let i3 ← discovery.active_at i2
         ok (back sl1, i3)
@@ -548,11 +552,23 @@ theorem emit_rs_spec
       split <;> simp only [lift, Std.bind_ok, hdl]
     rw [hbranch, bind_pair_ok, hdue', Std.bind_ok]
   -- Prove `RsTimes s.nd.enabled_at.val (q.nd.rs ++ [s.now.val]) q.nd.ras`
-  have hras_lt_now : ∀ a ∈ q.nd.ras, a < s.now.val := by
-    intro a ha
+  have hrs_le : ∀ t ∈ q.nd.rs, t ≤ s.now.val := by
+    intro t ht
+    by_cases hs0 : s.nd.solicitations = 0#u8
+    · have hnil : q.nd.rs = [] := List.eq_nil_of_length_eq_zero (by rw [inv.rs_len.1, hs0]; rfl)
+      rw [hnil] at ht; cases ht
+    · obtain ⟨l, -, hl_le, hl_all⟩ := inv.rs_last.2 hs0
+      exact Nat.le_trans (hl_all t ht) hl_le
+  -- An advertisement of this very millisecond is the one `answered` tells of
+  have hras_lt_now : answered = false → ∀ a ∈ q.nd.ras, a < s.now.val := by
+    intro unanswered a ha
+    have ha_le := inv.rs_len.2.2 a ha
     by_cases hs0 : s.nd.solicitations = 0#u8
     · rcases hrs_time with ⟨-, hdel_le⟩ | ⟨hsne, -⟩
-      · have hlt := hras_lt_delay a ha; omega
+      · by_contra hnot
+        obtain ⟨m, hm_at, ham, hm_le⟩ := inv.rs_last.1 hs0 a ha (by omega)
+        have hm : m = s.now := UScalar.eq_of_val_eq (by omega)
+        simp [answered, hm_at, hm] at unanswered
       · exact absurd hs0 hsne
     · obtain ⟨l, -, hl_le, hl_all⟩ := inv.rs_last.2 hs0
       have hlen_pos : 0 < q.nd.rs.length := by
@@ -598,11 +614,12 @@ theorem emit_rs_spec
         simp only [_root_.Link.Nd.Host.rtrSolicitationInterval]
         omega
     · intro s0 hs0 a ha s1 hs1 hle
-      have ha_lt := hras_lt_now a ha
       simp only [List.mem_append, List.mem_singleton] at hs0 hs1
       rcases hs0 with h0 | rfl
       · exact absurd hle (hras_no_after a ha s0 h0)
-      · omega
+      · rcases hs1 with h1 | rfl
+        · have := hrs_le s1 h1; omega
+        · omega
   -- Build `Step.rs`
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   let q' : _root_.Link.Calls.State :=
@@ -637,20 +654,21 @@ theorem emit_rs_spec
           case rsLast =>
             dsimp only [s']
             refine ⟨(fun h0 => by
+                exfalso
                 have : sol1.val = 0 := by rw [h0]; rfl
                 omega),
               fun _ => ⟨s.now, rfl, le_refl _, fun t ht => ?_⟩⟩
             simp only [List.mem_append, List.mem_singleton] at ht
             rcases ht with hold | rfl
-            · by_cases hs0 : s.nd.solicitations = 0#u8
-              · have hnil : q.nd.rs = [] := List.eq_nil_of_length_eq_zero (by rw [inv.rs_len.1, hs0]; rfl)
-                rw [hnil] at hold; cases hold
-              · obtain ⟨l, -, hl_le, hl_all⟩ := inv.rs_last.2 hs0
-                have := hl_all t hold; omega
+            · exact hrs_le t hold
             · exact le_refl _
           case rsSolicitAt =>
-            exact fun _ => ⟨hen_yes, hrs_times', hras_lt_delay, fun a ha t ht => by
-                have ha_lt := hras_lt_now a ha
+            intro planned
+            have unanswered : answered = false := by
+              by_contra told
+              exact planned (by dsimp only [s', solAt']; simp [told])
+            exact ⟨hen_yes, hrs_times', fun a ha t ht => by
+                have ha_lt := hras_lt_now unanswered a ha
                 simp only [List.mem_append, List.mem_singleton] at ht
                 rcases ht with hold | rfl
                 · exact hras_no_after a ha t hold

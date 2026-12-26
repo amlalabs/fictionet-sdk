@@ -464,7 +464,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               enabled_eq := by simp [_root_.Link.Calls.State.initial, nd₀]
               enabled_inv := ⟨fun _ => rfl, fun h => by cases h⟩
               rs_len := by simp [_root_.Link.Calls.State.initial, nd₀]
-              rs_last := ⟨fun _ => rfl, fun h => absurd rfl h⟩
+              rs_last := ⟨fun _ _ ha => (by cases ha), fun h => absurd rfl h⟩
               rs_solicit_at := fun h => absurd rfl h
               rs_asked := fun h => by cases h
               due_bound := by

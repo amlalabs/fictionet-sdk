@@ -280,6 +280,7 @@ theorem emit_rs_discovery (ran : discovery.Link.emit_rs mem s now out = ok (s_, 
   simp only [Std.uncurry_apply_pair, lift, Std.bind_ok] at ran
   obtain ⟨written, wrote, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨filled, _⟩, last, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
