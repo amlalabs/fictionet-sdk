@@ -8,6 +8,7 @@ import TcpLayer.Lemmas.NothingLeft.OpenRow
 import TcpLayer.Lemmas.Frame.SendsCovered
 import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Timers.Tick.RecordInputs
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Alive.EndHalfOpen

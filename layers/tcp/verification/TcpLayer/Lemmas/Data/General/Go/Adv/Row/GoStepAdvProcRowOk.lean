@@ -877,7 +877,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       have live : c.state ≠ .TimeWait := by rcases hest.1 with he | he <;> rw [he] <;> nofun
       rw [t_rt] at hne ⊢
       rw [k_now]
-      exact rtoFloorOf_ack (fun held => (hHoldClock hft live held).2.floor) t_rtt
+      exact rtoFloorOf_ack (fun held => (hHoldClock hft live held).2.1.floor) t_rtt
         (by rw [← t_rtt]; exact rtoRange.1) (fun _ on => t_hold.trans on) a_rt hne
     persist_floor := fun finite => by
       exact (persist.resolve_right finite).floor (le_of_eq (by rw [k_now])) (by have := rtoRange.1; omega)
@@ -952,7 +952,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes)
       hHoldClock hft (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h) o_rhi rtoRange.2
       (hRows.connected hslot hft).rto_min rtoRange.1 hclk hnow'
-      k_now
+      k_now fun syn => by rw [syn] at ht'; exact ht'
     fresh_isn := FreshIsnClock.of_takes_text ht' }, ?_⟩
   exact hrto_pair.2
 

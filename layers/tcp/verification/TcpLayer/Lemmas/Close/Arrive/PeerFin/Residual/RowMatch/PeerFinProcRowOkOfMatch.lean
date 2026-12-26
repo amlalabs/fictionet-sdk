@@ -341,6 +341,7 @@ theorem peerFin_ecn_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (htk : FinTailKeep c2 c')
+    (opened : c'.state ≠ .SynReceived)
     (hHoldClock : EcnHoldClock c s.clock)
     (hclk : s.clock.val ≤ s'.clock.val) (hnow_le : c.now.val ≤ s'.clock.val)
     (hnow' : c'.now = c.now) (hrhi : c'.rtt.rto.val ≤ 60000) (hrlo : 1000 ≤ c'.rtt.rto.val)
@@ -397,7 +398,7 @@ theorem peerFin_ecn_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       exact actual.of_same (hrt_eq htw) (hnow'.trans hnow2.symm) htk.rtt (hecn_hold htw)
         (hecn_end htw)
     exact TcpLayerTopDataGeneralGo.ack_hold_source_at_host hsource hHoldClock hft hntw0 o_rhi hrhi
-      ((hRows.connected hslot hft)).rto_min hrlo hclk hnow_le hnow'
+      ((hRows.connected hslot hft)).rto_min hrlo hclk hnow_le hnow' opened
 
 /-- The four facts about the receive ring that `peerFin_procRowOk_of_match`
 reads (the window shift, the ring's well-formedness, its capacity, and the

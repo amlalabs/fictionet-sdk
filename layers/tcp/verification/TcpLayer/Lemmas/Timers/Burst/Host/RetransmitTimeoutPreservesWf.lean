@@ -51,7 +51,6 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lwE : PoolProofs.Lawful eR eM) (now : U64) (row row' : conn.Conn B E)
     (hwf : BurstRowWf lwE now row) (hft : HasFourTuple row.state)
-    (waitUnheld : row.send.max = row.send.una → row.ecn.timer_hold = false)
     (h : output.Conn.retransmit_timeout iR iM eR eM row now = ok row') :
     BurstRowWf lwE now row' ∧
     ((row'.state = .Closed ∨ row'.state = .Listen) → row'.timers = conn.Timers.NONE) ∧
@@ -92,7 +91,7 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
     · simp only [TcpLayerFlight.flightRetryWork_cancelled, Nat.zero_le]
     · intro _
       exact ⟨FlightWf.of_clear _ _ _ _ _ _, fun _ => ⟨rfl, rfl⟩⟩
-  | waitingFirst clear _ _ emptyFlight backoff =>
+  | waitingFirst clear _ _ _ backoff =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     have limited : (before.incarnation.cold_mask.val &&& conn.COLD_TX.val) =
         (row.incarnation.cold_mask.val &&& conn.COLD_TX.val) := by
@@ -117,66 +116,9 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
         rw [disjoint, Nat.or_zero]
         exact limited
       · exact limited
-    let marked : conn.Conn B E := TcpLayerRetransmitTimeout.advised before
-    have markShape : marked = { row with
-        incarnation.cold_mask := marked.incarnation.cold_mask
-        incarnation.retrans := marked.incarnation.retrans
-        incarnation.send_cold := marked.incarnation.send_cold
-        reports := marked.reports
-        flight := before.flight } := by
-      rfl
-    have txSame : coldTx marked = coldTx row := rfl
-    have markedCold : ColdTxSound marked := by
-      intro active
-      rw [txSame] at active
-      exact fun no => hcm active (txMask ▸ no)
-    have markDeferred : (marked.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-        (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-      have limitedDeferred := TcpLayerTopTimersTickRto.clearLimitedTransmit_deferred
-        (TcpLayerRetransmitTimeout.retransmitCancelled row)
-      change ((TcpLayerRetransmitTimeout.coldMask before).val &&& conn.COLD_DEFERRED.val) = _
-      unfold TcpLayerRetransmitTimeout.coldMask
-      split
-      · exact (or_cold_rx_deferred before.incarnation.cold_mask).trans limitedDeferred
-      · exact limitedDeferred
-    have hut_m_eq : userTimeoutDeadline marked = userTimeoutDeadline row := by
-      have waiting : TcpEffect.undelivered marked = TcpEffect.undelivered row := rfl
-      have passive : TcpEffect.halfOpenPassive marked = TcpEffect.halfOpenPassive row := rfl
-      have left : TcpEffect.resendLeft marked = TcpEffect.resendLeft row :=
-        TcpEffect.resendLeft_congr rfl rfl markDeferred
-      have until_ : TcpEffect.resendUntil marked = TcpEffect.resendUntil row := rfl
-      unfold userTimeoutDeadline
-      rw [waiting, passive, left, until_]
-    have markedWf : BurstRowWf lwE now marked := by
-      refine {
-        ka_ms_ok := hwf.ka_ms_ok
-        ut_ms_ok := hwf.ut_ms_ok
-        idle_off_iff := hwf.idle_off_iff
-        idle_off_ka := hwf.idle_off_ka
-        closed_wake := hwf.closed_wake
-        listen_wake := hwf.listen_wake
-        idle_exact := ⟨hwf.idle_exact.1, hwf.idle_exact.2.1, fun hon =>
-          ⟨(hwf.idle_exact.2.2 hon).1, (hwf.idle_exact.2.2 hon).2.trans hut_m_eq.symm⟩⟩
-        ft := ?_
-        now_le := hwf.now_le
-        rto_cap := hwf.rto_cap }
-      intro tuple
-      obtain ⟨_, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15⟩ :=
-        hwf.ft tuple
-      have a13' : IdleDeadlineOk marked :=
-        ⟨a13.1, a13.2.1, by rw [hut_m_eq]; exact a13.2.2.1, a13.2.2.2.1, a13.2.2.2.2⟩
-      exact ⟨markedCold, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
-        a13', a14, a15⟩
-    obtain ⟨wellFormed, stopped, agrees, flight, retains⟩ :=
-      waiting_backoff_preserves_wf iR iM eR eM marked row' now _ markedWf hft
-        (waitUnheld emptyFlight) backoff
-    refine ⟨wellFormed, stopped, agrees.le, ?_, ?_⟩
-    · rw [flight]
-      exact beforeWork
-    · intro wf
-      apply retains
-      exact ⟨wf.bounds.of_cancel_retry,
-        EmptyFlightBeforeSyn.of_frame wf.beforeSyn rfl rfl rfl (Nat.zero_le _)⟩
+    obtain ⟨wellFormed, stopped, budget, flight, retains⟩ :=
+      waiting_backoff_preserves_wf iR iM eR eM row row' now _ hwf hft (fun active no => hcm active (txMask ▸ no)) backoff
+    exact ⟨wellFormed, stopped, budget.le, flight ▸ beforeWork, retains⟩
   | @retransmit _ self1 _ _ _ _ _ un i5_rto _ _ _ _ _ t clear _ _ outstanding _ _ _ _ refresh ht _ _ rearm =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     have hgt : row.send.una.val < row.send.max.val := by
@@ -345,16 +287,14 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
           have iss : updated.send.iss = row.send.iss := by rw [snd]
           have probe : updated.probe_answered = row.probe_answered := by change self1.probe_answered = _; rw [hm_eq]
           have since : updated.retrans.retry_since = row.retrans.retry_since := by change self1.retrans.retry_since = _; rw [hm_eq]
-          have waits : TcpEffect.undelivered updated = true :=
-            TcpEffect.undelivered_of_outstanding (show updated.incarnation.send.una.val < updated.incarnation.send.max.val from
-              by rw [unaSame, maxSame]; exact hgt)
+          have outstandingNow : updated.send.una.val < updated.send.max.val := by rwa [unaSame, maxSame]
           unfold userTimeoutDeadline
-          rw [waits, TcpEffect.undelivered_of_outstanding hgt]
-          simp only [ims, hst_out, window, iss, probe, since, unaSame, maxSame, ↓reduceIte, hho_same]
+          simp only [ims, hst_out, window, iss, probe, since, TcpEffect.undelivered_of_outstanding hgt,
+            TcpEffect.undelivered_of_outstanding outstandingNow, ite_true, hho_same]
           by_cases hms : row.user_timeout_ms = seq.FAR
           · simp [hms]
           · have hho_f : TcpEffect.halfOpenPassive row = false := hno_ho.resolve_right hms
-            simp [hms, hho_f]
+            simp [hms, hho_f, unaSame]
         refine ⟨by rw [idleRead, kaRead]; exact hwf.idle_off_ka,
           by rw [idleRead, idleTimerRead, kaRead, utRead, hka_d_eq, hut_d_eq]; exact hwf.idle_exact,
           retransmit_timeout_idle_ok row updated hidle hiss hgt idleTimerRead kaRead utRead
@@ -405,7 +345,8 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
       idle_exact := hidle_bundle.2.1
       ft := ?_
       now_le := ?_
-      rto_cap := ?_ }, (fun st => (noStop st).elim), ?_, ?_, ?_⟩
+      rto_cap := ?_
+      syn_unheld := ?_ }, (fun st => (noStop st).elim), ?_, ?_, ?_⟩
     · rw [hst_out, sameKA]
       exact hwf.ka_ms_ok
     · rw [hst_out, sameUT]
@@ -451,6 +392,8 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
       rw [hsp', RttFacts.expire_eq]
       rw [cfgCap]
       exact min_le_of_right_le (min_le_left _ _)
+    · intro _
+      rcases hrow'_cases with rfl | rfl <;> (change self1.ecn.timer_hold = _; rw [hm_eq])
     · apply le_of_eq
       exact rowMssBudget_eq hst_out mssRead
     · rw [flightRead]
@@ -501,7 +444,7 @@ theorem tick_preserves_ft_wf {B E : Type}
   | .quiet .. =>
     exact ⟨⟨hwf_now.ka_ms_ok, hwf_now.ut_ms_ok, hwf_now.idle_off_iff, hwf_now.idle_off_ka,
       hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.idle_exact, hwf_now.ft,
-      hi_le, hwf_now.rto_cap⟩, le_refl _, le_refl _, fun flight => flight.kept rfl rfl rfl⟩
+      hi_le, hwf_now.rto_cap, hwf_now.syn_unheld⟩, le_refl _, le_refl _, fun flight => flight.kept rfl rfl rfl⟩
   | .time_wait_close (close_ok := hcl) .. =>
     obtain ⟨wf, mss, work, flight⟩ := hclose_wf hcl rfl rfl rfl hi_le
     exact ⟨wf, mss, work, fun _ => flight⟩
@@ -513,7 +456,7 @@ theorem tick_preserves_ft_wf {B E : Type}
     have hwf_row0 : BurstRowWf lwE now (TcpEffect.tickOwedRow row now) :=
       ⟨hwf_now.ka_ms_ok, hwf_now.ut_ms_ok, hwf_now.idle_off_iff, hwf_now.idle_off_ka,
         hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.idle_exact, hwf_now.ft,
-        hi_le, hwf_now.rto_cap⟩
+        hi_le, hwf_now.rto_cap, hwf_now.syn_unheld⟩
     obtain ⟨hwf1, _, mss1, work1, flight1⟩ :=
       idle_due_preserves_wf iR iM eR eM lwE now _ row' true hwf_row0 hft hidle_due
     exact ⟨hwf1, mss1, work1, fun flight => flight1 (flight.kept rfl rfl rfl)⟩
@@ -522,12 +465,12 @@ theorem tick_preserves_ft_wf {B E : Type}
     have hwf_row0 : BurstRowWf lwE now (TcpEffect.tickOwedRow row now) :=
       ⟨hwf_now.ka_ms_ok, hwf_now.ut_ms_ok, hwf_now.idle_off_iff, hwf_now.idle_off_ka,
         hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.idle_exact, hwf_now.ft,
-        hi_le, hwf_now.rto_cap⟩
+        hi_le, hwf_now.rto_cap, hwf_now.syn_unheld⟩
     obtain ⟨hwf1, hft1, mss1, work1, flight1⟩ :=
       idle_due_preserves_wf iR iM eR eM lwE now _ self1 false hwf_row0 hft hidle_due
     have hft1' := hft1 rfl
     have refreshed {deadline : U64} {ecn : conn.EcnState} {ready : conn.Conn B E}
-        (empty : self1.incarnation.send.max = self1.incarnation.send.una)
+        (held : self1.incarnation.ecn.timer_hold = true)
         (refresh : conn.Conn.refresh_cold_mask iR iM eR eM
           { self1 with
             incarnation.timers.retransmit := deadline
@@ -537,16 +480,15 @@ theorem tick_preserves_ft_wf {B E : Type}
           (PlanningFlightWf lwE self1 → PlanningFlightWf lwE ready) := by
       obtain ⟨hm_eq, hcm2⟩ := refresh_cold_mask_coldTx iR iM eR eM _ ready refresh
       obtain ⟨_, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf1.ft hft1'
-      have hnlt_e : ¬ self1.incarnation.send.una.val < self1.incarnation.send.max.val := by
-        have h := congrArg UScalar.val empty; omega
+      have opened : TcpEffect.halfOpenPassive self1 = false := by
+        by_contra half
+        have := hwf1.syn_unheld ((TcpEffect.halfOpenPassive_iff self1).mp (by simpa using half)).1
+        exact absurd (held.symm.trans this) (by nofun)
       have hut_eq_r : userTimeoutDeadline ready = userTimeoutDeadline self1 := by
-        rw [hm_eq]; unfold userTimeoutDeadline
-        simp only [conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send, conn.Conn.probe_answered,
-          conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered, conn.Conn.last_heard,
-          conn.Conn.keep_alive_from, conn.Conn.rtt, hnlt_e, ↓reduceIte]
-      have hutd_eq_r : userTimeoutDeadline ready = userTimeoutDeadline self1 := by
-        rw [hm_eq]; unfold userTimeoutDeadline
-        simp only [hnlt_e, ↓reduceIte]
+        have : TcpEffect.halfOpenPassive ready = false := by rw [hm_eq]; exact opened
+        unfold userTimeoutDeadline
+        rw [this, opened, hm_eq]
+        rfl
       refine ⟨⟨by rw [hm_eq]; exact hwf1.ka_ms_ok,
         by rw [hm_eq]; exact hwf1.ut_ms_ok,
         by rw [hm_eq]; exact hwf1.idle_off_iff,
@@ -564,10 +506,14 @@ theorem tick_preserves_ft_wf {B E : Type}
           by rw [hm_eq]; exact a8, by rw [hm_eq]; exact a9,
           by rw [hm_eq]; exact a10,
           ⟨by rw [hm_eq]; exact a11.1, by rw [hm_eq]; exact a11.2.1,
-           by rw [hutd_eq_r, hm_eq]; exact a11.2.2.1, by rw [hm_eq]; exact a11.2.2.2.1, by rw [hm_eq]; exact a11.2.2.2.2⟩,
+           by rw [hut_eq_r, hm_eq]; exact a11.2.2.1,
+           by rw [hm_eq]; exact a11.2.2.2.1, by rw [hm_eq]; exact a11.2.2.2.2⟩,
           by rw [hm_eq]; exact a12, by rw [hm_eq]; exact a13⟩,
           by rw [hm_eq]; exact hwf1.now_le,
-          by rw [hm_eq]; exact hwf1.rto_cap⟩,
+          by rw [hm_eq]; exact hwf1.rto_cap,
+          fun syn => by
+            rw [hm_eq] at syn
+            exact absurd (held.symm.trans (hwf1.syn_unheld syn)) (by nofun)⟩,
         by rw [hm_eq]; exact hft1', by rw [hm_eq]; rfl, by rw [hm_eq], ?_⟩
       intro wf
       rw [hm_eq]
@@ -590,25 +536,20 @@ theorem tick_preserves_ft_wf {B E : Type}
       match hretrans with
       | .not_due .. =>
         exact ⟨hwf1, (by rintro (hcl | hli) <;> simp [HasFourTuple, *] at hft1'), le_refl _, le_refl _, id⟩
-      | .timeout (not_ecn_hold := noHold) (timeout_ok := hto) .. =>
-        have unheld (empty : self1.send.max = self1.send.una) : self1.ecn.timer_hold = false := by
-          simpa only [empty, decide_true, Bool.true_and] using noHold
+      | .timeout (timeout_ok := hto) .. =>
         obtain ⟨wf, stopped, budget, work, retains⟩ :=
-          retransmit_timeout_preserves_wf iR iM eR eM lwE now self1 self2 hwf1 hft1' unheld hto
+          retransmit_timeout_preserves_wf iR iM eR eM lwE now self1 self2 hwf1 hft1' hto
         exact ⟨wf, stopped, budget, by rw [work]; exact Nat.zero_le _, retains⟩
       | .ecn_hold_none (ecn_hold := hecn) (refresh_ok := hrefresh) .. =>
-        obtain ⟨wf, four, budget, flight, retain⟩ := refreshed (of_decide_eq_true ((Bool.and_eq_true _ _).mp hecn).1) hrefresh
+        obtain ⟨wf, four, budget, flight, retain⟩ := refreshed ((Bool.and_eq_true _ _).mp hecn).2 hrefresh
         exact keptResult wf four budget flight retain
       | .ecn_hold_deferred_wait (ecn_hold := hecn) (refresh_ok := hrefresh) .. =>
-        obtain ⟨wf, four, budget, flight, retain⟩ := refreshed (of_decide_eq_true ((Bool.and_eq_true _ _).mp hecn).1) hrefresh
+        obtain ⟨wf, four, budget, flight, retain⟩ := refreshed ((Bool.and_eq_true _ _).mp hecn).2 hrefresh
         exact keptResult wf four budget flight retain
       | .ecn_hold_deferred_due (self3 := self3) (ecn_hold := hecn) (refresh_ok := hrefresh) (timeout_ok := hto) .. =>
-        obtain ⟨wf, four, budget, flight, retain⟩ := refreshed (of_decide_eq_true ((Bool.and_eq_true _ _).mp hecn).1) hrefresh
-        have hhold : self3.incarnation.ecn.timer_hold = false := by
-          rw [(refresh_cold_mask_coldTx iR iM eR eM _ self3 hrefresh).1]
+        obtain ⟨wf, four, budget, flight, retain⟩ := refreshed ((Bool.and_eq_true _ _).mp hecn).2 hrefresh
         obtain ⟨resultWf, stopped, decreases, work, retains⟩ :=
-          retransmit_timeout_preserves_wf iR iM eR eM lwE now self3 self2 wf four
-            (fun _ => hhold) hto
+          retransmit_timeout_preserves_wf iR iM eR eM lwE now self3 self2 wf four hto
         exact ⟨resultWf, stopped, decreases.trans budget.le, by rw [work]; exact Nat.zero_le _, retains ∘ retain⟩
     obtain ⟨hwf2, hcl2_none, mss2, work2, flight2⟩ := hwf2_all
     match htail with
@@ -652,15 +593,15 @@ theorem tick_preserves_ft_wf {B E : Type}
           · unfold userTimeoutDeadline at h1b ⊢; rw [huntil]; exact h1b⟩,
         fun hft2 => by
           obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf2.ft hft2
-          obtain ⟨idleDeadline, keepAliveAt, userTimeoutAt, idleAt⟩ := a11
+          obtain ⟨idleDeadline, keepAliveAt, userTimeoutAt, idleAt, issUna⟩ := a11
           exact ⟨by intro hct; exact a1 (by unfold coldTx at hct ⊢; dsimp only at hct ⊢; exact hct),
             a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10,
             ⟨by rw [ht_id]; exact idleDeadline,
              by unfold kaDeadline keepAliveDeadline at keepAliveAt ⊢; exact keepAliveAt,
              by unfold userTimeoutDeadline at userTimeoutAt ⊢; rw [huntil]; exact userTimeoutAt,
-             idleAt⟩,
+             idleAt, issUna⟩,
             a12, a13⟩,
-        hwf2.now_le, hwf2.rto_cap⟩, ?_, work2.trans work1,
+        hwf2.now_le, hwf2.rto_cap, hwf2.syn_unheld⟩, ?_, work2.trans work1,
         fun flight => (flight2 (flight1 (flight.kept rfl rfl rfl))).kept rfl rfl rfl⟩
       have same := rowMssBudget_eq (before := self2)
         (after := TcpEffect.tickTailRow self2 ackDue settled) rfl rfl

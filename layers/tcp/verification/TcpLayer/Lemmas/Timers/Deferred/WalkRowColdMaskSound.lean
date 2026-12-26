@@ -539,7 +539,6 @@ theorem idle_due_cached_deadline {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row after : conn.Conn B E) (now : U64)
-    (sender : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
     (before : IdleDeadlineOk row)
     (idleExact : row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
       (row.idle = .Off → row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
@@ -548,7 +547,7 @@ theorem idle_due_cached_deadline {B E : Type}
     (run : alive.Conn.idle_due iR iM eR eM row now = ok (false, after)) :
     after.timers.idle.val ≤ min (kaDeadline after) (userTimeoutDeadline after) := by
   obtain ⟨_, _, exactRun, _, nonclosing⟩ :=
-    TcpLayerTopTimersTickRow.idle_due_spec iR iM eR eM row now sender idleExact
+    TcpLayerTopTimersTickRow.idle_due_spec iR iM eR eM row now before.2.2.2.2 idleExact
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (exactRun.symm.trans run))
   obtain ⟨_, state⟩ := nonclosing rfl
   rcases state with ⟨_, rfl⟩ | ⟨watched, deadlines, shape, rearmed⟩

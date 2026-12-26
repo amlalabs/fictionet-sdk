@@ -507,7 +507,7 @@ theorem tick_quiet_timers {B E : Type}
                       have dueLater := waiting_idle_later iR iM eR eM (before := ready) (marked := marked)
                         ((UserTimeoutCovered.of_cached (fun _ => by rw [sameSend]; exact hiss)
                           (TcpLayerTopTimersBurstHost.idle_due_cached_deadline iR iM eR eM
-                            { row with owes := true, now := i_now } self1 now (fun _ => hiss)
+                            { row with owes := true, now := i_now } self1 now
                             idleOk hwf_now.burst.idle_exact hid_sp)).released
                           ((TcpLayerTier1.reached_iff _ now true hdue).1 rfl) _ _
                           (TcpLayerTopTimersBurstRows.refresh_cold_mask_spec iR iM eR eM _ _ refreshed).2)
@@ -642,7 +642,7 @@ theorem tick_quiet_timers {B E : Type}
                     have dueLater := waiting_idle_later iR iM eR eM (before := self1) (marked := marked)
                       (.of_cached (fun _ => by rw [sameSend]; exact hiss)
                         (TcpLayerTopTimersBurstHost.idle_due_cached_deadline iR iM eR eM
-                          { row with owes := true, now := i_now } self1 now (fun _ => hiss)
+                          { row with owes := true, now := i_now } self1 now
                           idleOk hwf_now.burst.idle_exact hid_sp))
                       ((TcpLayerTier1.reached_iff _ now true hdue).1 rfl)
                       (by unfold marked; split <;> rfl) (by unfold marked; split <;> rfl) (by unfold marked; split <;> rfl)
@@ -677,7 +677,7 @@ theorem tick_quiet_timers {B E : Type}
                         rw [(hidle_basic.2.2.2.2.1 : self1.incarnation.send = row.incarnation.send)]
                         exact hiss)]
                       exact (TcpLayerTopTimersBurstHost.idle_due_cached_deadline iR iM eR eM
-                        { row with owes := true, now := i_now } self1 now (fun _ => hiss)
+                        { row with owes := true, now := i_now } self1 now
                         idleOk hwf_now.burst.idle_exact hid_sp).trans (min_le_right _ _)
                     have back : UScalar.val _ ≤ marked.incarnation.send.una.val :=
                       (Nat.le_of_eq (congrArg UScalar.val rewound)).trans (by

@@ -121,7 +121,7 @@ theorem hold_ends (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h
       EchoHoldsUntil tcpEndpointConfig.rto inc.agreed (entries inc.log) row.timers.retransmit.val := by
   have timed : row.state ≠ .TimeWait := by
     rcases (waits_open rel rows.rows active four waits).2 with is | is | is | is | is | is <;> rw [is] <;> nofun
-  obtain ⟨_, _, _, _, _, ends⟩ := (rel.clock_inv.row_ecn_hold_clock i row active.1 four timed hold).2
+  obtain ⟨_, _, _, _, _, ends⟩ := (rel.clock_inv.row_ecn_hold_clock i row active.1 four timed hold).2.1
   have := rel.clock_inv.row_now_le i row active.1
   have start := (rows.recovery active.1 active.2.2.1).hold_start
   have idle := (TcpLayerNothingLeft.row_acked active.2.2.2 four ((rows.rows.slot_wf i row active.1).connected four)

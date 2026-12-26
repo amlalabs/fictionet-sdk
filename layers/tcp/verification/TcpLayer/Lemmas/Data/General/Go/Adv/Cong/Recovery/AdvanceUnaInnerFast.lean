@@ -168,10 +168,8 @@ theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
       exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨after, timer, done⟩ := bind_ok_inv h
-      have timed : LossFrame x1 after := by
-        exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
-      obtain ⟨_, _, done⟩ := bind_ok_inv done
-      split at done <;> (rw [← ok_inj done]; exact timed)
+      rw [← ok_inj done]
+      exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
   exact ⟨fun hle => by rw [← hackedv]; exact PartialAck.lf_right (hp1 hle) hfin,
     fun hgt => FullAck.lf_right (hq1 hgt) hfin,
     fun hle => RoundKeep.trans (hr1 hle) (RoundKeep.of_eq hfin.2.2.2.1),

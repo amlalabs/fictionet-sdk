@@ -570,7 +570,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
             exact TcpLayerTopCloseArrivePeerFinResidual.idleClauses_of_rearm c'
               (kIdleC.trans hid0) hft'
               (by rw [kKam5, kam52, hkam2]; exact old_kam) (by rw [kUtm5, utm52, hutm2]; exact old_utm)
-              (kKao5.trans e_kao) (kPr5.trans (hpr5 hon2))
+              (kPr5.trans (hpr5 hon2))
               (kKaf5.trans (e_kaf.trans (c2Now.trans kNow.symm)))
               (by
                 rw [kOs, kNow]

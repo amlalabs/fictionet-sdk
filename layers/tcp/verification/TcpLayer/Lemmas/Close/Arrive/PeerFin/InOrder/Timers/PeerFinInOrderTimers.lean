@@ -622,7 +622,7 @@ theorem peerFin_in_order_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
       obtain ⟨e_kao, e_kaf, _, e_pr0⟩ := hkao_on_all hon0
       have hcl' := idleClauses_of_rearm c' (hidle'.trans hon0) hft'
         (by rw [hkam']; exact o_kam) (by rw [hutm']; exact o_utm)
-        e_kao e_pr0 (e_kaf.trans hnow'.symm) (by rw [hos', hnow']; exact hos2)
+        e_pr0 (e_kaf.trans hnow'.symm) (by rw [hos', hnow']; exact hos2)
         (by rw [hsend']; exact hisu2) hka_eq' hut_eq' hidl_eq'
       refine ⟨fun h => absurd h hntw', fun _ => ⟨hrt', hack', hpers', htw', htwf'⟩,
         by rw [hrt', hnow']; exact fun finite => rtoFloorOf_kept holdKept hrtt' (hrto2 finite),

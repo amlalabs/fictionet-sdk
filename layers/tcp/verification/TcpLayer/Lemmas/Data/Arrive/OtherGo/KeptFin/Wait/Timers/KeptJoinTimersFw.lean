@@ -687,7 +687,7 @@ theorem kept_join_timers_fw
       obtain ⟨e_kao, e_kaf, _, e_pr0⟩ := hkao_on_all hon0
       have hcl' := idleClauses_of_rearm c' (hidle'.trans hon0) hft'
         (by rw [hkam']; exact o_kam) (by rw [hutm']; exact o_utm)
-        e_kao e_pr0 (e_kaf.trans hnow'.symm) (by rw [hos', hnow']; exact hos2)
+        e_pr0 (e_kaf.trans hnow'.symm) (by rw [hos', hnow']; exact hos2)
         (by rw [hsend']; exact hisu2) hka_eq' hut_eq' hidl_eq'
       have hwake' : c'.timers.wake.val = min c'.timers.retransmit.val
           (min c'.timers.ack.val (min c'.timers.time_wait.val
