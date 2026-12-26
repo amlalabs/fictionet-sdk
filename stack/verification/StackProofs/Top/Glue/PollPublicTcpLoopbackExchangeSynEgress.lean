@@ -412,10 +412,9 @@ theorem bare_ip_loopback_egress_one_tcp_frame
     have hRoom' : tsDone.room_given = false := hRoom
     have hPend' : tsDone.pending = false := hPend
     rw [hTouched, ite_eq_left rfl]
-    apply thenOk2 (a := tsDone.epoch) (b := false)
+    apply thenOk2 (a := tsDone.entries) (b := (tsDone.epoch, false))
       (by rw [hRoom', ite_eq_right (by decide : ¬ false = true)])
-    rw [hPend', ite_eq_right (by decide : ¬ false = true)]
-    congr 1; simp [hRoom', hPend']
+    simp [hRoom', hPend']
   apply thenOk2 hFinPoll
   rw [Bool.true_or]
   rw [StackEffect.poll_result_of_eq, ite_eq_left rfl, Std.bind_ok]
@@ -489,7 +488,7 @@ theorem bare_ip_loopback_tcp_poll1_syn_egress
   obtain ⟨synTx⟩ := bare_ip_loopback_tcp_syn_tx opened
   obtain ⟨hQuiet0, hNow0, hChg0⟩ := bare_ip_loopback_configured_quiet f loopback_zero_instant_ms
   have hGenNe0 : f.iface1.stack.config_gen ≠ 0#u64 := hQuiet0.configGenNz
-  obtain ⟨udpSynced, hSyncCall, hSyncedUdpCnt, hSyncedUdpErr, hSyncedUdpDef, _, _⟩ :=
+  obtain ⟨udpSynced, hSyncCall, hSyncedUdpCnt, hSyncedUdpErr, hSyncedUdpDef⟩ :=
     bare_ip_loopback_sync_sockets_slow_empty_udp f.iface1 opened.ssConnect hQuiet0
       f.deviceMtu opened.hostDeviceMtu opened.hostDeferredMask
       (by rw [opened.configGenEq]; decide)

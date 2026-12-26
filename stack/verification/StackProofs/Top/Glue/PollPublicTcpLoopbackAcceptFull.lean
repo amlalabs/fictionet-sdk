@@ -18,7 +18,7 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
-    (options : sockets.tcp.TcpOptions) :
+    (options : sockets.tcp.TcpOptions) (hopLimit : options.hop_limit ≠ some 0#u8) :
     ∃ fixture : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey,
       ∃ opened : BareIpLoopbackTcpOpenedState fixture serverPort clientPort,
         ∃ first : BareIpLoopbackPoll1SynOutcome opened,
@@ -44,8 +44,8 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation
   obtain ⟨accept, same⟩ := bare_ip_loopback_tcp_listener_handoff_full
     (⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩ : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
     ⟨some fixture.server, ⟨none, serverPort⟩, options⟩ fixture.server
-    established.server third.ackTx.clientQuiet serverEntry clientEntry rfl (by rw [fixture.serverEq])
-    (by rw [tag, fixture.serverEq])
+    established.server third.ackTx.clientQuiet serverEntry clientEntry rfl ⟨serverNonzero, hopLimit⟩
+    (by rw [fixture.serverEq]) (by rw [tag, fixture.serverEq])
     established.rows reachedEntries serverNamed clientNamed established.serverState established.serverQuiet.sendRing
   exact ⟨fixture, opened, first, second, third, established, accept, same,
     loopback_add_tcp_full_of_two_named established.polled.ss4 established.server
@@ -59,7 +59,7 @@ theorem bare_ip_loopback_tcp_accept_full
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
-    (options : sockets.tcp.TcpOptions) :
+    (options : sockets.tcp.TcpOptions) (hopLimit : options.hop_limit ≠ some 0#u8) :
     ∃ fixture : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey,
       ∃ opened : BareIpLoopbackTcpOpenedState fixture serverPort clientPort,
         ∃ first : BareIpLoopbackPoll1SynOutcome opened,
@@ -75,7 +75,7 @@ theorem bare_ip_loopback_tcp_accept_full
                 (before.ifaceState = before.ifaceState ∧ before.dev = before.dev) := by
   obtain ⟨fixture, opened, first, second, third, established, accept, same, _⟩ :=
     bare_ip_loopback_tcp_accept_full_with_allocation sources ports ipv4Ids id tcpKey udpKey
-      serverPort clientPort serverNonzero clientNonzero distinct options
+      serverPort clientPort serverNonzero clientNonzero distinct options hopLimit
   exact ⟨fixture, opened, first, second, third, established, accept, same⟩
 
 #print axioms bare_ip_loopback_tcp_accept_full_with_allocation

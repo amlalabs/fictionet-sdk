@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetLayerLink.Groups.When
+public import FictionetLayerLink.Groups.unheld_Lost
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -58,7 +59,7 @@ structure nd.Nd (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   enabled_at : Std.U64
   rs_delay : Std.U64
   last_rs : When
-  ns_unheld : When
+  ns_unheld : unheld.Unheld
   dest_next : Std.Usize
 
 end fictionet_layer_link

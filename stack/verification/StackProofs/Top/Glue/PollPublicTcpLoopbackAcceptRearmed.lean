@@ -111,12 +111,10 @@ private theorem rearmed_accept_added_handle
   | handover _ _ _ _ run =>
     have rowEq := congrArg sockets.listener.Listening.row keptEq
     cases run with
-    | listening add _ _ =>
-      simp only [freshRow, Option.some.injEq] at rowEq
-      exact ⟨_, rowEq ▸ add⟩
-    | full _ => simp [freshRow] at rowEq
-    | listenRefused => simp [freshRow] at rowEq
-    | optionsRefused => simp [freshRow] at rowEq
+    | listening _ add _ _ =>
+      cases rowEq
+      exact ⟨_, add⟩
+    | noName | full => cases rowEq
   | _ => simp_all
 
 /-- Readback relative to the actual completed four-poll fixture, including the

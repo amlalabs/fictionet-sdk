@@ -64,12 +64,12 @@ theorem bootstrapUdp_end_kept (storage : UdpStorageLaws (udpMemOf udp))
     (call : UdpEndCall udp before handle answer after) : UdpBootstrapKept udp n entries after.udp := by
   have laws := storage.rows
   obtain ⟨records, rechecked⟩ := call.table laws kept.records
-  have rooms := call.rooms_made kept.rooms
+  have rooms := kept.rooms.steady_same call.steady call.entries
   have plain : after.udp.udp.bootstrap = before.udp.udp.bootstrap → UdpTxPlain (udpMemOf udp) after.udp.udp := fun boot =>
     kept.plain.recheck laws kept.records.views rechecked boot (fun _ => rfl) fun _ h => h
   cases call with
-  | invalidHandle => exact kept
-  | noRow _ _ _ frame | ended _ _ _ frame => exact ⟨records, plain (by rw [frame]), rooms⟩
+  | invalidHandle | noRow => exact kept
+  | ended _ _ frame => exact ⟨records, plain (by rw [frame]), rooms⟩
 
 /-- `send_room`, and the octets the caller wrote into the run it got. -/
 theorem bootstrapUdp_send_room_kept (storage : UdpStorageLaws (udpMemOf udp))
@@ -84,7 +84,7 @@ theorem bootstrapUdp_send_room_kept (storage : UdpStorageLaws (udpMemOf udp))
   have laws := storage.rows
   have call := udpSockets_send_room_call storage entriesLaw ran written length
   generalize back (udpRoomReturned answer written) = after at call
-  have rooms := call.rooms_made entriesLaw kept.records.checks kept.rooms
+  have rooms := call.rooms_made entriesLaw kept.rooms
   have refused : UdpRoomRefused udp before after → UdpBootstrapKept udp n entries after := by
     intro same_
     obtain ⟨records, plain⟩ := bootstrapUdp_reads_same laws kept.records kept.plain same_.rows.count same_.rows.rows
@@ -93,7 +93,7 @@ theorem bootstrapUdp_send_room_kept (storage : UdpStorageLaws (udpMemOf udp))
   cases call with
   | invalidHandle | noRow => exact kept
   | ends _ _ _ same_ => exact refused same_
-  | unheld _ _ _ _ _ same_ => exact refused same_
+  | source _ _ _ _ same_ => exact refused same_
   | full _ _ _ _ same_ => exact refused same_
   | @room _ slot entry row tx loc check place first old selected found placed _ shown filled rows wrote frame held =>
     have read := rows.read

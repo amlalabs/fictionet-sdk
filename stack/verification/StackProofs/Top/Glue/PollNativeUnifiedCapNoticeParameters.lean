@@ -40,7 +40,8 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
     (rel : IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Parameters p_) := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
-  obtain ⟨host, params, hnow1, hsix1, hredir1, hlim1, inv1⟩ := atSt.inv.link_parameters p_
+  obtain ⟨host, params, hnow1, hsix1, hlim1, -, hredir1, -, inv1⟩ :=
+    ipNativeEvolvedInv_link_parameters atSt.inv p_
   let seen := RfcFormIpReading.ipLinkParametersOf p_
   let q' := { st.q with linkMtu6 := linkMtuAfter c.mtu.val st.q.linkMtu6 seen }
   by_cases same : host.six.router = p_.router
@@ -65,8 +66,6 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
         runs := runs
         inv := inv'
         noStale4 := by rw [hhost]; show r4 = [] ∨ NoStaleRoute4 (redirOf host) _; rw [hredir1]; exact atSt.noStale4
-        lt1280NoV6 := fun low => by
-          rw [hhost]; show assignedFrom host.six 0 = []; rw [hsix1]; exact atSt.lt1280NoV6 low
         kept := kept_native_routed_append (runs_start_imp (fun _ hi =>
             ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs) atSt.kept
           rfl rfl .nil .nil
@@ -78,23 +77,16 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
         now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
         aged := by rw [hnow']; exact atSt.aged }
   · let six1 : Configured6 := { host.six with router := p_.router }
-    have low : c₀.mtu.val < 1280 → assignedFrom six1 0 = [] := fun lt => by
-      show assignedFrom host.six 0 = []
-      rw [hsix1]; exact atSt.lt1280NoV6 lt
-    have mtuOk : installedAssigned6 { s with host := host } six1 ≠ [] → 1280 ≤ c.mtu.val := fun held => by
-      by_contra lt
-      rw [atSt.mtu_eq_base] at lt
-      exact held (by unfold installedAssigned6; rw [low (by omega)]; exact List.take_nil)
     obtain ⟨s2, post⟩ := apply6_static_trunc_spec
       { s with host := { host with six := six1 } } (callNow now) r6
-      inv1.shadowRouted.memLaws inv1.sixLen inv1.sixValid inv1.shadowRouted.routes6Take
-      q'.owed inv1.shadowRouted.owed inv1.shadowRouted.icmpCountHalf
+      inv1.memLaws inv1.sixLen inv1.sixValid inv1.routes6Take
+      q'.owed inv1.owed inv1.icmpCountHalf
     have router : Ip.router6 (ipMem R MB) { s with host := host } (callNow now) p_.router = ok s2 := by
       unfold Ip.router6
       have changed : (host.six.router != p_.router) = true := by simpa using same
       simp only [changed, ↓reduceIte]; exact post.run
     exact atSt.reconfig6_arrives_quiet htail { s with host := host } q' inv1 hnow1 rfl rfl hredir1 rfl six1 rfl rfl
-      mtuOk low { st.q.six with router := seen.router } inv1.six.configured inv1.six.gateway rfl (.linkMtu seen)
+      inv1.mtu_of_installed { st.q.six with router := seen.router } inv1.six.configured inv1.six.gateway rfl (.linkMtu seen)
       rfl hlim1
       (Or.inl ⟨seen, rfl, by dsimp only [q']; rw [atSt.hostConfig_eq, hostOf_mtu6]⟩)
       rfl s2 post (fun _ _ _ => router_differs inv1.six.router same) (fun _ lower => arrive_parameters now p_ params router lower)

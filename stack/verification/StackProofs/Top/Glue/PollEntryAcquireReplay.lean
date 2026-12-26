@@ -198,7 +198,7 @@ theorem set_acquiring4_preserves_ipControl_and_reach
     {Q A : Type} {api : Api Layers Q A} {initial joined : Layers}
     {s : iface.InterfaceOf R MB} {s' : Stack R MB} {ss : Socks}
     {acquiring : Bool} {control : Control}
-    {hosts : Whole.Hosts} {cfg : Config} {v4 : List Cidr4} {v6 : List Cidr6}
+    {hosts : Whole.Hosts} {cfg : Config} {v4 : List Cidr4} {v6 : IpLayerHost.Addresses6}
     {g4 : List U32} {g6 : List U128} {ctor : Whole.State → Prop}
     {log : List Whole.Ev} {calls : List IpControlEv} {q : Whole.State}
     (prior : PollReach tcp udp (chainAcquireApi api) initial joined)

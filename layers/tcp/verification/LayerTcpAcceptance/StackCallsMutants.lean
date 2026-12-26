@@ -4,9 +4,9 @@ import RfcFormTcpR3Fixtures
 /-! # Wrong functions that `StackCalls` refuses
 
 On a new host without a place: a CLOSE by place that is always taken, a write that takes octets, a read that
-gives one, a place said to be in LISTEN, a host always in use, one that always waits, and a wake that is not
-the wake, and a lesson no ICMP error taught. On written-out logs: a write that takes fewer octets than fit, octets ready that are not given, a
-wrong state, and a host with a reset to send that is not in use.
+gives one, a place said to be in LISTEN, a host always in use, one with no name left, one that always waits,
+a wake that is not the wake, and a lesson no ICMP error taught. On written-out logs: a write that takes fewer octets than fit, octets ready that are not given, a
+wrong state, a host with a reset to send that is not in use, and one that gave its last name.
 `the_reads_can_be_met` shows that the right answers meet the rules. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -98,12 +98,20 @@ theorem always_in_use_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall al
     · exact held_nil held
   · exact given_nil given
 
+/-- `Tcp::names_left` that always says no: the stack could never accept. -/
+def noNameLeft : Fns := fun mem => { stackFns mem with namesLeft := fun _ => ok false }
+
+theorem no_name_left_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall noNameLeft := by
+  intro claim
+  obtain ⟨Rel, ⟨-, -, -, ⟨said, run, left⟩, -⟩, -⟩ := of_new_host claim
+  exact Bool.false_ne_true ((Library.ok_inj run).trans (left.mpr fun ⟨_, inside, _⟩ => nomatch inside))
+
 /-- `Tcp::waits_below` that always says yes: the stack would never rest. -/
 def alwaysWaits : Fns := fun mem => { stackFns mem with waitsBelow := fun _ => ok true }
 
 theorem always_waits_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall alwaysWaits := by
   intro claim
-  obtain ⟨Rel, ⟨-, -, -, -, ⟨said, s₁, -, -, -, over⟩, -⟩, -⟩ := of_new_host claim
+  obtain ⟨Rel, ⟨-, -, -, -, -, ⟨said, s₁, -, -, -, over⟩, -⟩, -⟩ := of_new_host claim
   cases Library.ok_inj over
 
 /-- `Tcp::single_row_idle_wake` that names the time 1. -/
@@ -111,7 +119,7 @@ def wakesAtOne : Fns := fun mem => { stackFns mem with idleWake := fun _ => ok 1
 
 theorem wakes_at_one_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall wakesAtOne := by
   intro claim
-  obtain ⟨Rel, ⟨-, -, -, ⟨w, run, wake⟩, -⟩, -⟩ := of_new_host claim
+  obtain ⟨Rel, ⟨-, -, -, -, ⟨w, run, wake⟩, -⟩, -⟩ := of_new_host claim
   obtain rfl := Library.ok_inj run
   exact absurd (Library.ok_inj (topHost_wake_far.symm.trans (wake (by decide)))) (by decide +kernel)
 
@@ -225,6 +233,10 @@ theorem nobody_told_refused :
       cases holds
   have reports : reportsOn tcpEndpointConfig (entries itsLog.log) = true := by decide +kernel
   exact ⟨fun ok => List.not_mem_nil (ok 2 itsLog waits rfl reports), waits⟩
+
+/-- After an OPEN that got the last name, none is left. -/
+theorem last_name_given_refused : ¬ NamesLeft [.base (.host (.conn (2 ^ 64 - 1) anOpen))] :=
+  fun left => left ⟨2 ^ 64 - 1, by decide +kernel, by decide⟩
 
 /-- One port for every draw. -/
 theorem one_port_refused (port : U16) : ¬ EphemeralPort fun _ => ok port := by

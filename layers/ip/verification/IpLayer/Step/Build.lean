@@ -40,19 +40,19 @@ structure IpBuilt
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
     (groups4 : Slice U32) (groups6 : Slice U128)
     (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (g4' : List U32) (g6' : List U128) : Prop where
-  host_eq : hostOf config addrs4.val addrs6.val g4' g6' =
+  host_eq : hostOf config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' g6' =
     RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
       config.reassembly_timeout_ms config.loopback
       (addrs4.val.map fun e => (e.address, e.«prefix»))
       (addrs6.val.map fun e => (e.address, e.«prefix»))
       groups4.val groups6.val
-  inv : IpInv mem config addrs4.val addrs6.val g4' g6' s₀
+  inv : IpInv mem config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' g6' s₀
     { initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val
         s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val)
         (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»))) with
       gateway4 := RfcFormIpReading.ipGateway4 config.gateway4, loopback := config.loopback,
       timeout4 := config.reassembly_timeout_ms.val }
-  v6_inv : ReasmV6Inv (hostOf config addrs4.val addrs6.val g4' g6') []
+  v6_inv : ReasmV6Inv (hostOf config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' g6') []
   now_zero : s₀.host.now = 0#u64
   want_max : s₀.host.want_wake = core.num.U64.MAX
   icmp_pos : 0 < s₀.host.icmp.count.val
@@ -388,14 +388,15 @@ theorem ip_build_spec
     intro x; dsimp only [g4']; rw [post3.groups4_eq, post3.groups4_len_eq]; exact hgrp4_any x
   have hg6'_any : ∀ x, g6'.any (fun g => decide (g = x)) = groups6.val.any (fun g => decide (g = x)) :=
     hgrp6_any
-  have hcfg_eq_host : hostOf config addrs4.val addrs6.val g4' g6' =
+  have hcfg_eq_host : hostOf config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' g6' =
       RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
         config.reassembly_timeout_ms config.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val :=
-    hostOf_groups_congr config addrs4.val addrs6.val g4' groups4.val g6' groups6.val hg4'_any hg6'_any
-  have hcfgOk : ConfigOk config addrs4.val addrs6.val g4' g6' :=
+    (hostOf_groups_congr config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' groups4.val g6' groups6.val
+      hg4'_any hg6'_any).trans (hostOf_all_held ..)
+  have hcfgOk : ConfigOk config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' g6' :=
     { mtu_ge := hmtu_lo, mtu_le := hmtu_hi, hop_limit_pos := hhop_pos,
       reassembly_timeout_pos := hto_pos, addrs4_ok := hv4_ok,
       addrs6_ok := hv6_ok, groups4_ok := fun g hg => hgrp4_ok g ((mem_of_any_eq hg4'_any g).mp hg),
@@ -405,7 +406,7 @@ theorem ip_build_spec
   -- The reassembly table holds nothing
   obtain ⟨r0, hnew0⟩ := reasm_new_spec mem ⟨hlaws.lawSl, hlaws.lawRe⟩ arenas.reassembly arenas.slots
     layout hneed_dm_le hneed_dm_mod ⟨sl, refSl, hssl_len⟩
-    ⟨re, refRe, by rw [hneed_sl]; exact hsre_len⟩ (hostOf config addrs4.val addrs6.val g4' g6')
+    ⟨re, refRe, by rw [hneed_sl]; exact hsre_len⟩ (hostOf config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' g6')
   have hr0 : ip0.reasm = r0 := by
     have hcall := reasmNew.symm.trans hnew0.ok_eq
     rw [Result.ok.injEq] at hcall; exact hcall
@@ -556,7 +557,7 @@ theorem ip_build_spec
       six := by
         obtain ⟨hlen, haddr, hasg, hdep, hgw, hrt⟩ := IpLayerSix.held6_spec heldSix
         have hgw' : six.gateway = config.gateway6 := by rw [hgw, hcfg4]
-        show SixRel six addrs6.val config.gateway6
+        show SixRel six ⟨addrs6.val, addrs6.val⟩ config.gateway6
           (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»)))
         exact IpLayerSix.sixRel_held6 few6 hlen haddr hasg hdep hgw' hrt
       sixFit := by

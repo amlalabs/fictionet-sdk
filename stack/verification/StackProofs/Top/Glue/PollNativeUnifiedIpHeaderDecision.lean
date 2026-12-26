@@ -24,7 +24,7 @@ theorem ipNativeUnifiedRel_header_totality
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  exact ipNativeRoutedInv_header_totality atSt.inv.toRoutedInv rq
+  exact ipNativeRoutedInv_header_totality atSt.inv rq
 
 theorem ipNativeUnifiedRel_header_decision
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -53,7 +53,7 @@ theorem ipNativeUnifiedRel_want_quiet
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) h ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   obtain ⟨o, decision, _⟩ := ipNativeUnifiedRel_header_decision rq rel.1
-  obtain ⟨s', es, wanted, _, reached, atTime, onTime⟩ :=
+  obtain ⟨s', es, wanted, reached, atTime, onTime⟩ :=
     ipNativeUnifiedRel_want_of_header_quiet now rq rel ⟨o, s, decision⟩
   exact ⟨s', es, wanted, reached, atTime, onTime⟩
 
@@ -68,7 +68,7 @@ theorem ipNativeUnifiedRel_want
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   obtain ⟨o, decision, _⟩ := ipNativeUnifiedRel_header_decision rq rel
-  obtain ⟨s', es, wanted, _, reached, atTime, onTime⟩ :=
+  obtain ⟨s', es, wanted, reached, atTime, onTime⟩ :=
     ipNativeUnifiedRel_want_of_header now rq rel ⟨o, s, decision⟩
   exact ⟨s', es, wanted, reached, atTime, onTime⟩
 
@@ -89,7 +89,7 @@ theorem ipNativeUnifiedRel_header_later
         ∃ w, m.LayerInst.wake s'' = ok w ∧ w.val ≠ U64.max := by
   intro m now s' wanted _
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  have inv := atSt.inv.shadowRouted
+  have inv := atSt.inv
   obtain ⟨armed, wake, wakeRun, finite⟩ :=
     header_spec_later (ipMem R MB) s rq (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) later inv.owed now s' wanted
   have sameClock := ip_want_keeps_now wanted

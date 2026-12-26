@@ -48,7 +48,7 @@ structure PublicSourceLocalLaws (tcp : sockets.TcpMemory TM TE B G C O) (udp : s
     ∃ final, receipts.Pulled now history before.udp final us ∧
       final.OnRows udp c₀ facts₀ n { before with udp := us } ∧ history.Grows final
 
-/-- The receipt of one call at the sockets. Only these seven take them. -/
+/-- The receipt of one call at the sockets. Only these take them. -/
 inductive PublicSourceIngressDid (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (receipts : PublicSourceLocalReceipts R MB TM UM TE UE B G C O U P Rows Addr) :
@@ -90,6 +90,8 @@ inductive PublicSourceIngressDid (tcp : sockets.TcpMemory TM TE B G C O) (udp : 
   | finish {history : PublicSourceHistory} {a b : State} {changed : Bool}
       (same_ : b.sockets.udp = a.sockets.udp) :
       PublicSourceIngressDid tcp udp c₀ facts₀ n receipts (.finish changed) history a history b
+  | keep {history : PublicSourceHistory} {a b : State} {changed : Bool} (same_ : b.sockets.udp = a.sockets.udp) :
+      PublicSourceIngressDid tcp udp c₀ facts₀ n receipts (.keep changed) history a history b
 
 variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -157,10 +159,11 @@ theorem public_source_ingress_socket_laws
   | finish run =>
     have same_ := finish_keeps_udp run
     exact ⟨history, ⟨.finish same_, .refl _⟩, on_rows_of_udp same_ at_⟩
+  | keep => exact ⟨history, ⟨.keep rfl, .refl _⟩, on_rows_of_udp rfl at_⟩
 
 /-- What one native public `poll_ingress_single` from any reached history did, with
-nothing asked of the storage. Without a frame the state `ready` is the one
-returned, but for the device, and nothing is delivered or released. `configured`
+nothing asked of the storage. Without a frame the interface, UDP and the history are
+those of the state `ready`, and nothing is delivered or released. `configured`
 is asked only of the `routes_due` this call entered. -/
 def PublicSourceIngressSingleReturns (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
@@ -197,7 +200,7 @@ def PublicSourceIngressSingleReturns (driver : device.Device D) (tcp : sockets.T
       IngressLowerGained frame.toList log last.1 linkCrossed ipCrossed ∧
       IngressLowerLive pack laws ipCfg e4 g4 g6 six ctor last.1 out.ifaceState.stack ∧
       last.2.OnRows udp c₀ facts₀ n out.sockets ∧ history.Grows last.2 ∧
-      (frame = none → out = { ready with dev := out.dev } ∧ last.2 = first.2)
+      (frame = none → out.ifaceState = ready.ifaceState ∧ out.sockets.udp = ready.sockets.udp ∧ last.2 = first.2)
 
 private theorem receipt_grows {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
     {h h' : IngressLowerLog E × PublicSourceHistory} {a b : State} {calls : List IngressSingleCall}
@@ -214,6 +217,14 @@ private theorem receipt_grows {pack : LinkBundlePack linkBase mtu E} {laws : Lin
     split at one
     · exact one.2
     · rw [one.1]; exact .refl _
+
+/-- The calls that end the poll leave UDP and the history. -/
+private theorem PublicSourceIngressDid.ended {call : IngressSingleCall} {history final : PublicSourceHistory} {a b : State}
+    (did : PublicSourceIngressDid tcp udp c₀ facts₀ n receipts call history a final b) :
+    match call with
+    | .finish _ | .keep _ => b.sockets.udp = a.sockets.udp ∧ final = history
+    | _ => True := by
+  cases did <;> trivial
 
 theorem public_source_ingress_single
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
@@ -246,10 +257,12 @@ theorem public_source_ingress_single
     rwa [frames] at gained
   · subst none_
     refine ⟨(run.receive.none_iff.2 rfl).1, ?_⟩
-    cases tail with
-    | empty =>
-      cases after with
-      | call _ _ did rest => cases rest with | done => exact did.sockets.1
+    cases tail
+    obtain _ | ⟨_, _, received, _ | ⟨_, _, finished, _ | ⟨_, _, kept, _ | _⟩⟩⟩ := after
+    obtain ⟨history_, same_⟩ := received.sockets
+    obtain ⟨finished, finishedHistory⟩ := finished.sockets.1.ended
+    obtain ⟨kept, keptHistory⟩ := kept.sockets.1.ended
+    exact ⟨kept.trans (finished.trans (congrArg _ same_)), keptHistory.trans (finishedHistory.trans history_)⟩
 
 #print axioms public_source_ingress_socket_laws
 #print axioms public_source_ingress_single

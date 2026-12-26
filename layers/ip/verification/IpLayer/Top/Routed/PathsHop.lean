@@ -62,17 +62,17 @@ next hop off the link. -/
 private theorem hop4For_noRouter {e4 : List Cidr4} {rs rd rg : U32} {rt : U8} (none4 : c.gateway4 = 0#u32)
     (src dst : U32) (tos : U8) :
     hop4For c e4 (some (rs, rd, rt, rg)) src dst tos =
-      if direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then some dst
+      if direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then some dst
       else if rs = src ∧ rd = dst ∧ rt = tos then gatewayHop4 e4 rg else none := by
   unfold hop4For; simp only [none4, ↓reduceIte]
 
 private theorem firstHop4_iff_noRouter {e4 : List Cidr4} {rs rd rg : U32} {rt : U8}
     (h : RoutedPaths c (some (rs, rd, rt, rg)) st) (none4 : c.gateway4 = 0#u32)
-    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (src dst : U32) (tos : U8) (hop : List UInt8) :
+    (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (src dst : U32) (tos : U8) (hop : List UInt8) :
     FirstHop (hostOf c e4 e6 g4 g6) st ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop ↔
       ∃ y, hop4For c e4 (some (rs, rd, rt, rg)) src dst tos = some y ∧ hop = natBytes 4 y.val := by
   have link : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
-      direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
+      direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
     simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
   rw [hop4For_noRouter none4]
   constructor
@@ -94,7 +94,7 @@ private theorem firstHop4_iff_noRouter {e4 : List Cidr4} {rs rd rg : U32} {rt : 
     | byDefault _ _ _ listed _ _ =>
       simp [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, none4] at listed
   · rintro ⟨y, found, rfl⟩
-    cases here : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
+    cases here : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
     | true =>
       simp only [here, ↓reduceIte, Option.some.injEq] at found
       subst found; exact .onLink (link.trans here)
@@ -112,7 +112,7 @@ private theorem firstHop4_iff_noRouter {e4 : List Cidr4} {rs rd rg : U32} {rt : 
 
 /-- The first hop of an IPv4 path is the one the native lookup gives, with a default router
 beside the Redirect or without. -/
-theorem RoutedPaths.firstHop4_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem RoutedPaths.firstHop4_iff (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
     (h : RoutedPaths c redir st) (src dst : U32) (tos : U8) (hop : List UInt8) :
     FirstHop (hostOf c e4 e6 g4 g6) st ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop ↔
@@ -125,7 +125,7 @@ theorem RoutedPaths.firstHop4_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr
 
 /-- A send along the path the native lookup gives keeps the clause; where the lookup gives
 nothing, the path has no first hop. -/
-theorem RoutedPaths.firstHop4_of (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem RoutedPaths.firstHop4_of (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
     (h : RoutedPaths c redir st) (src dst : U32) (tos : U8) :
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
@@ -158,9 +158,9 @@ theorem RoutedPaths.firstHop4_of (c : Config) (e4 : List Cidr4) (e6 : List Cidr6
       obtain ⟨⟨rs, rd, rt, rg⟩, rfl⟩ := Option.ne_none_iff_exists'.mp some'
       rw [hop4For_noRouter (not_not.mp none4)] at found
       have link : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
-          direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
+          direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
         simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
-      have off' : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
+      have off' : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
         link.symm.trans off
       simp only [off', Bool.false_eq_true, ↓reduceIte] at found
       split_ifs at found with path
@@ -171,7 +171,7 @@ theorem RoutedPaths.firstHop4_of (c : Config) (e4 : List Cidr4) (e6 : List Cidr6
       exact h.inForce _ _ _ _ rfl
 
 /-- The same for an IPv6 path: `firstHop6` with the cache after the send. -/
-theorem RoutedPaths.firstHop6_of (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem RoutedPaths.firstHop6_of (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
     (h : RoutedPaths c redir st) (src : List UInt8) (dst : U128) (tos : Nat) :
     match hop6Of c.gateway6 e6 dst with
@@ -194,7 +194,7 @@ theorem RoutedPaths.firstHop6_of (c : Config) (e4 : List Cidr4) (e6 : List Cidr6
     | false =>
       have router : c.gateway6 ≠ 0#u128 ∧ y = c.gateway6 := by
         have off : ¬ (dst.val / 2 ^ 120 = 255 ∨ dst.val / 2 ^ 118 = 1018 ∨
-            e6.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
+            e6.networks.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
               (dst.bv &&& mask6Of cidr.«prefix».val)) = true) := fun on => by
           have := (direct6_iff c e4 e6 g4 g6 dst).mpr on
           simp [direct, this] at here

@@ -27,6 +27,7 @@ import StackWork.Tcp.AbortAt
 import StackWork.Tcp.RowReady
 import StackWork.Tcp.RowState
 import StackWork.Tcp.RowMaySend
+import StackWork.Tcp.RowTakesSend
 import StackWork.Tcp.RowMayRecv
 import StackWork.Tcp.RowCanSend
 import StackWork.Tcp.WriteSendAt

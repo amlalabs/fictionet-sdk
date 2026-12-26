@@ -138,7 +138,7 @@ theorem v6_timed_out_eq_host_of_v6_len_zero
 `data_max`, and `holding` are preserved and every surviving entry keeps `sound`
 and `v4Live`. -/
 theorem IpNativeEvolvedInv.with_reasm_eq
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -162,7 +162,7 @@ silent `.normal (.age t k4 k6)` event to synchronize `q.aged` and `r.latest`. -/
 theorem ipNativeEvolved_close_le
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s' : StackDriven.IpState R MB} {l es : List IpEvolvedEv} {h xs : List IpEv}
     {st0 st' : IpEvolvedState} {t : Nat}
@@ -233,7 +233,7 @@ current state lifts directly to `(ipNativeEvolvedRfc ...).controlOnly l b`. -/
 theorem controlOnly_of_nativeEvolvedAt
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)

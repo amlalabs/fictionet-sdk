@@ -17,7 +17,7 @@ section
 open fictionet_proto_ip
 
 /-- What a decoded IPv6 packet whose walk ends at a Fragment header at `at_f` shows. -/
-structure DecodeFragmentProps (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+structure DecodeFragmentProps (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (p : Slice U8) (h : ipv6.Packet) (at_f : Usize) : Prop where
   at_ge_40 : 40 ≤ at_f.val
   header_fits : at_f.val + 8 ≤ h.end.val
@@ -42,7 +42,7 @@ structure DecodeFragmentProps (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
 establishes `walkFrom = .fragment at_f h.field`, `Queueable`, field/offset bounds,
 and (when offset = 0) the exact `ipv6Walk` Fragment entry and `chainUpperAt` shift
 needed by `v6.gather`, `v6.timed_out`, and `v6.reassembled`. -/
-theorem decode_fragment_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem decode_fragment_props (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (p : Slice U8) (h : ipv6.Packet) (at_f : Usize)
     (hdec : ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h)) (htail : h.tail = .Fragment at_f) :
     DecodeFragmentProps c e4 e6 g4 g6 p h at_f := by

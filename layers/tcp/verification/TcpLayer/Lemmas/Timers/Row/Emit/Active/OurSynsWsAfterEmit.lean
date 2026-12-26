@@ -209,7 +209,8 @@ theorem fill_sack_preserves_header_opts {B E : Type}
 - on any non-crossing `SYN-ACK`, `wsValues.isEmpty = decide (row.agreed.scaling = .Off)`,
   matching all prior `SYN-ACK`s (and when `max = iss`, `ourSyns = []` vacuously);
 - a SYN has Timestamps exactly when the SYNs before it have them;
-- a SYN without Window Scale answers an initial SYN without it. -/
+- a SYN without Window Scale answers an initial SYN without it;
+- a SYN has no text. -/
 theorem our_syns_ws_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -221,13 +222,21 @@ theorem our_syns_ws_after_emit {Bf Rn : Type}
       ∀ s ∈ ourSyns inc.proto, s.wsValues.isEmpty = tx.seg.wsValues.isEmpty ∧
         s.tsValues.isEmpty = tx.seg.tsValues.isEmpty)
     (answers : tx.seg.isSyn = true → tx.seg.wsValues.isEmpty = true →
-      ∃ syn, peerInitialSyn inc.proto = some syn ∧ syn.wsValues.isEmpty = true) :
+      ∃ syn, peerInitialSyn inc.proto = some syn ∧ syn.wsValues.isEmpty = true)
+    (bare : tx.seg.isSyn = true → tx.seg.data = []) :
     OurSynsWs (Inc.appendOwn inc [.entry (.sent tx more)]).proto := by
   have old := hrm0.our_syns_ws
   rw [show (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] by
     rw [appendOwn_proto]; rfl]
   refine ⟨old.1.sent fun plain syn s inside => (hsyn_match plain syn s inside).1, fun s inside lacks => ?_,
-    old.2.2.sent fun plain syn s inside => (hsyn_match plain syn s inside).2⟩
+    old.2.2.1.sent fun plain syn s inside => (hsyn_match plain syn s inside).2, fun s inside => ?_⟩
+  swap
+  · rw [Handshake.ourSyns_sent] at inside
+    rcases List.mem_append.mp inside with earlier | new
+    · exact old.2.2.2 s earlier
+    · split at new
+      case isTrue syn => rw [List.mem_singleton.mp new]; exact bare syn
+      case isFalse => cases new
   suffices was : ∃ syn, peerInitialSyn inc.proto = some syn ∧ syn.wsValues.isEmpty = true by
     obtain ⟨syn, first, lacked⟩ := was
     exact ⟨syn, peerInitialSyn_append_of_some first, lacked⟩

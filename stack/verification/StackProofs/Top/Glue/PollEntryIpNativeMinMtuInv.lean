@@ -23,13 +23,13 @@ namespace StackGlue.Poll
 
 section NativeConfig
 
-theorem _root_.IpLayerTop.RoutedConfigOk.toConfigOk {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem _root_.IpLayerTop.RoutedConfigOk.toConfigOk {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} (h : RoutedConfigOk c e4 e6 g4 g6)
-    (h576 : 576 ≤ c.mtu.val ∨ e6 ≠ []) :
+    (h576 : 576 ≤ c.mtu.val ∨ e6.held ≠ []) :
     ConfigOk c e4 e6 g4 g6 where
   mtu_ge := by
     have h1 := h.mtu_ge
-    by_cases he : e6 = []
+    by_cases he : e6.held = []
     · simp only [he, ↓reduceIte] at h1 ⊢
       rcases h576 with hlo | hne
       · exact hlo
@@ -44,14 +44,14 @@ theorem _root_.IpLayerTop.RoutedConfigOk.toConfigOk {c : Config} {e4 : List Cidr
   groups4_ok := h.groups4_ok
   groups6_ok := h.groups6_ok
 
-theorem nativeConfigOk_mtu4_ge_68 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem nativeConfigOk_mtu4_ge_68 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} (h : RoutedConfigOk c e4 e6 g4 g6) :
     68 ≤ c.mtu.val ∧ c.mtu.val ≤ 65535 := by
   have h1 := h.mtu_ge; have h2 := h.mtu_le
   split at h1 <;> omega
 
-theorem nativeConfigOk_mtu6_ge_1280 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {g4 : List U32} {g6 : List U128} (h : RoutedConfigOk c e4 e6 g4 g6) (hne : e6 ≠ []) :
+theorem nativeConfigOk_mtu6_ge_1280 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
+    {g4 : List U32} {g6 : List U128} (h : RoutedConfigOk c e4 e6 g4 g6) (hne : e6.held ≠ []) :
     1280 ≤ c.mtu.val ∧ (hostOf c e4 e6 g4 g6).mtu6 = c.mtu.val := by
   have h1 := h.mtu_ge
   simp only [hne, ↓reduceIte] at h1
@@ -183,7 +183,7 @@ without IPv6 addresses, `1280 ≤ c.mtu.val ≤ 65535` with IPv6 addresses) and
 retaining RFC 1122 section 3.3.2 reassembly capacity (`dataRoom : max 576 c.mtu.val
 ≤ s.reasm.data_max.val + 20`) verbatim. -/
 structure IpNativeEvolvedInv
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) : Prop where
@@ -204,7 +204,7 @@ structure IpNativeEvolvedInv
   addr4 : ∃ s4, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
     s.host.v4_len.val ≤ s4.length ∧ s4.val.take s.host.v4_len.val = e4
   addr6 : ∃ s6, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
-    s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6
+    s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6.held
   groups4Len : s.host.groups4_len.val ≤ 8
   groups4Take : s.host.groups4.val.take s.host.groups4_len.val = g4
   groups6Len : s.host.groups6_len.val ≤ 8
@@ -276,7 +276,7 @@ theorem IpEvolvedInv.toNative {c e4 e6 r4 r6 g4 g6 s q}
 
 theorem IpNativeEvolvedInv.toEvolved {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
-    (h576 : 576 ≤ c.mtu.val ∨ e6 ≠ []) :
+    (h576 : 576 ≤ c.mtu.val ∨ e6.held ≠ []) :
     IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q :=
   { h with cfgOk := h.cfgOk.toConfigOk h576 }
 

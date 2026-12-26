@@ -69,7 +69,7 @@ inductive IpEvolvedEv where
   | configuredOut (now : Nat) (f : StackBoundary.Frame)
   | configuredOutUnsent (f : StackBoundary.Frame) (why : StackBoundary.SendRefusal)
   | configuredExpire4 (now : Nat) (k : Key) (owe : List StackBoundary.Frame)
-  | configuredReconfig6 (ev : Whole.Ev) (e6' : List Cidr6) (gw6' : U128) (now6 : U64)
+  | configuredReconfig6 (ev : Whole.Ev) (e6' : Addresses6) (gw6' : U128) (now6 : U64)
       (six' : Whole.Six)
 
 /-- Reference `Whole.whole` observations (independent of `Hosts` and `Choices`). -/
@@ -250,7 +250,8 @@ def IpEvolvedMoveIds4
           held := if st.q.held = some k then none else st.q.held } }
   | .configuredReconfig6 ev e6' gw6' now6 six', st' =>
       let cfg := st.hostConfig c₀
-      six'.held = e6'.map (fun e => (natBytes 16 e.address.val, e.«prefix».val)) ∧
+      six'.held = e6'.held.map (fun e => (natBytes 16 e.address.val, e.«prefix».val)) ∧
+      six'.configured.map (·.cidr) = e6'.configured.map cidr6Of ∧
       six'.defaultRouter = routerOf gw6' ∧
       let routes' := st.q.paths.routes.filter (fun e => !e.key.ipv6)
       let owed' := st.q.owed.filterMap ((st.reconfigView c₀ e6' gw6').recheck .V6 now6)

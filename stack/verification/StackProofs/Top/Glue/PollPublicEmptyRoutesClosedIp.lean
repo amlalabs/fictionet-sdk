@@ -18,10 +18,7 @@ Refines `IpNativeEmptyRoutesRel` by the inductive IPv6 table-fit invariant
    `ipNativeEmptyRoutesRel_arrive` with ZERO IP arrival premise, ZERO `SixFitBounds` premise, and ZERO empty-route premise.
 3. `ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range`: unified
    `68..65535` `IpAdmittedClockSpec` wiring `ipNativeEmptyRoutesRel_arrive`
-   and parameterized ONLY by `c₀.mtu.val < 576 → IpNativeLowMtuPacketObligation`.
-4. Direct `IpNativeEmptyRoutesArriveClause` adapters on `IpNativeEmptyRoutesRel`
-   exposing ONLY the exact `SixFitBounds` premise for unrestricted `configure`
-   sequences whose IPv6 address count is unconstrained. -/
+   and parameterized ONLY by `c₀.mtu.val < 576 → IpNativeLowMtuPacketObligation`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams (IpSend)
@@ -446,40 +443,6 @@ theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range
         | Packet _ | Unreachable _ => trivial
       exact ipNativeEmptyRoutesRel_arrive now b rel.1 admitted hFit lowOb
 
-/-- Direct `576..65535` arrival clause adapter on unrestricted
-`IpNativeEmptyRoutesRel`, exposing ONLY the exact `SixFitBounds` premise needed
-when arbitrary `configure` steps may install unconstrained IPv6 counts. -/
-theorem ipNativeEmptyRoutesRel_arrive_of_ge_576_of_sixFit
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    (h576 : 576 ≤ c₀.mtu.val)
-    (hSixFit : ∀ {s l h},
-      IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h → SixFitBounds s) :
-    IpNativeEmptyRoutesArriveClause R MB c₀ e4₀ g4 g6 six₀ ctor := by
-  intro s l h now b rel admitted
-  have hFit : match b with | .Parameters _ | .Address _ => SixFitBounds s | _ => True := by
-    cases b with
-    | Parameters _ | Address _ => exact hSixFit rel
-    | Packet _ | Unreachable _ => trivial
-  exact ipNativeEmptyRoutesRel_arrive now b rel admitted hFit fun low => absurd low (by omega)
-
-/-- Direct `68..65535` arrival clause adapter on unrestricted
-`IpNativeEmptyRoutesRel`, exposing ONLY `SixFitBounds` and
-`c₀.mtu.val < 576 → IpNativeLowMtuPacketObligation`. -/
-theorem ipNativeEmptyRoutesRel_arrive_full_range_of_sixFit
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    (hSixFit : ∀ {s l h},
-      IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h → SixFitBounds s)
-    (lowOb : c₀.mtu.val < 576 → IpNativeLowMtuPacketObligation R MB c₀ e4₀ g4 g6 six₀ ctor) :
-    IpNativeEmptyRoutesArriveClause R MB c₀ e4₀ g4 g6 six₀ ctor := by
-  intro s l h now b rel admitted
-  have hFit : match b with | .Parameters _ | .Address _ => SixFitBounds s | _ => True := by
-    cases b with
-    | Parameters _ | Address _ => exact hSixFit rel
-    | Packet _ | Unreachable _ => trivial
-  exact ipNativeEmptyRoutesRel_arrive now b rel admitted hFit lowOb
-
 end EmptyRoutesSixFitIpSpec
 
 #print axioms ipNativeEmptyRoutesSixFitRel_start_of_iface_new
@@ -488,7 +451,5 @@ end EmptyRoutesSixFitIpSpec
 #print axioms ipNativeEmptyRoutesSixFitRel_configure_empty_six_fit
 #print axioms ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_ge_576
 #print axioms ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range
-#print axioms ipNativeEmptyRoutesRel_arrive_of_ge_576_of_sixFit
-#print axioms ipNativeEmptyRoutesRel_arrive_full_range_of_sixFit
 
 end StackGlue.Poll

@@ -24,7 +24,7 @@ open scoped Classical
 it, refining `handBack4` at `t` owing the frames `owe`. -/
 structure V4RefusedPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (t : Nat) (cast : fictionet_interface_packets.LinkCast)
     (p : Slice U8) (why : Refused)
@@ -43,7 +43,7 @@ structure V4RefusedPost
 `IpInv` and leaving `host.limit` / `q.errors6` completely untouched. -/
 theorem v4_refused_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (now : U64) (t : Nat) (cast : fictionet_interface_packets.LinkCast)

@@ -480,7 +480,7 @@ impl<M: Memory> Link<M> {
         let Some(en) = after else {
             if at < self.nd.cache_len() {
                 let evicted = self.nd.cache.as_ref()[at];
-                self.note_ns_evicted(evicted.ns_spaced_from);
+                self.note_ns_evicted(evicted);
                 self.nd.cache.as_mut()[at] = NO_NEIGHBOUR6;
             }
             return;
@@ -501,10 +501,13 @@ impl<M: Memory> Link<M> {
             if !self.give_up_place(before) {
                 return;
             }
-            self.note_ns_evicted(before.ns_spaced_from);
+            self.note_ns_evicted(before);
         }
-        let unheld = self.nd.ns_unheld;
-        let ns_spaced_from = if fresh { unheld } else { before.ns_spaced_from };
+        let ns_spaced_from = if fresh {
+            self.nd.ns_unheld.asked(address)
+        } else {
+            before.ns_spaced_from
+        };
         let want_ns = if !matches!(actions.solicit, Solicit::Nothing) {
             actions.solicit
         } else if moved {
@@ -681,10 +684,12 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// Records the spacing base of a deleted or evicted neighbour, a time no
-    /// earlier than its last solicitation.
-    const fn note_ns_evicted(&mut self, ns_spaced_from: When) {
-        self.nd.ns_unheld = crate::when_latest(self.nd.ns_unheld, ns_spaced_from);
+    /// Keeps the time the next solicitation of a neighbour that loses its
+    /// entry is spaced from.
+    const fn note_ns_evicted(&mut self, evicted: Neighbour6) {
+        self.nd
+            .ns_unheld
+            .note(evicted.address, evicted.ns_spaced_from);
     }
 
     /// Earliest time a solicitation for a neighbour whose solicitations are

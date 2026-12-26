@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.RoomsEnded
 import StackProofs.Effect.Sockets.TcpLeaving
 import StackProofs.Effect.Sockets.TcpRows
 import StackProofs.Effect.Sockets.TcpSweepLeaving
@@ -91,16 +92,25 @@ theorem sweep_returns (p : PublicProfile) : SweepReturns p := by
   intro m ss tables
   unfold sockets.upper.SocketSet.finish_egress_poll
   split
-  · have rest : ∀ epoch room_given, ∃ told next, sockets.tcp.TcpSockets.settle_pending p.tcp
-        { ss.tcp with touched := false, called := false, reported := false, epoch, room_given } = ok (told, next) := fun _ _ =>
+  · have rest : ∀ entries epoch room_given, ∃ told next, sockets.tcp.TcpSockets.settle_pending p.tcp
+        { ss.tcp with touched := false, called := false, reported := false, entries, epoch, room_given } =
+          ok (told, next) := fun _ _ _ =>
       let ⟨told, next, run, _⟩ := (tables.tcp.of_host (two := { ss.tcp with
-        touched := false, called := false, reported := false, epoch := _, room_given := _ }) rfl).settle_pending
+        touched := false, called := false, reported := false, entries := _, epoch := _, room_given := _ })
+        rfl).settle_pending
       ⟨told, next, run⟩
-    split <;> simp only [lift, Std.bind_ok, uncurry_apply_pair] <;> split
-    all_goals first
-      | exact ⟨_, _, rfl⟩
-      | (obtain ⟨_, _, run⟩ := rest _ _
-         exact ⟨_, _, by rw [run, Std.bind_ok, uncurry_apply_pair]⟩)
+    obtain ⟨held, back, _, lent, _⟩ := p.storage.tcpEntries ss.tcp.entries
+    obtain ⟨left, forgot, _⟩ := StackEffect.forget_rooms_spec held
+    split <;> simp only [lift, lent, forgot, Std.bind_ok, uncurry_apply_pair]
+    · split <;> simp only [Std.bind_ok, uncurry_apply_pair] <;> split
+      all_goals first
+        | exact ⟨_, _, rfl⟩
+        | (obtain ⟨_, _, run⟩ := rest _ _ _
+           exact ⟨_, _, by rw [run, Std.bind_ok, uncurry_apply_pair]⟩)
+    · split
+      · obtain ⟨_, _, run⟩ := rest _ _ _
+        exact ⟨_, _, by rw [run, Std.bind_ok, uncurry_apply_pair]⟩
+      · exact ⟨_, _, rfl⟩
   · exact ⟨_, _, rfl⟩
 
 theorem bootstrap_read_returns (p : PublicProfile) : BootstrapReadReturns p := by

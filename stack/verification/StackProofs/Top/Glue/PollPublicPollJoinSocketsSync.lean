@@ -56,7 +56,7 @@ theorem PublicUdpAt.synced {s : p.Iface} {ss ss' : p.Sockets} {h : List PublicUd
       PublicUdpAt m ss'.udp.udp h last log' accepted' ends' owing' q' tagged' ∧ last.ordinary = next.ordinary ++ run ∧
       SlowSyncRun s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max run ∧
       (∃ added, log' = log ++ added ∧ UdpSilentLog added) ∧ udpSizes ss'.udp.udp = s.stack.sizes := by
-  obtain ⟨⟨_, _, _, _, _, _, _, _, table, cleared⟩, state⟩ :=
+  obtain ⟨⟨_, _, _, _, _, _, table, cleared⟩, state⟩ :=
     at_.state.sync_sockets_slow p.storage.udpLayer p.storage.setAddresses sources run
   obtain ⟨crossing, looks⟩ := rechecks_pass_nothing (udpSyncLive s.stack) next.entries at_.crossing
   exact ⟨_, _, _, _, _, _, _, _, at_.silent _ (fun e => ⟨e.rechecked_occ _ _ _, e.rechecked_pos _ _ _⟩)

@@ -17,7 +17,7 @@ variable {R MB : Usize}
 /-- The actual ordered poll-clock lookup is a longest-prefix choice for
 the same native destination and installed rows. -/
 theorem ipNative_selectedRoute6_at_poll_clock
-    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s.ip q) (dst : U128) :
     LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv (callNow s.last_now).val
@@ -32,7 +32,7 @@ theorem ipNative_selectedRoute6_at_poll_clock
 /-- An off-link native lookup with a selected static IPv6 route returns that
 gateway's bytes and supplies the provisional RFC first hop for the frame. -/
 theorem ipNative_static_route6_firstHop
-    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {request : IpSend U32 Unit} {dst gateway : U128} {next : Array U8 16#usize}
     {frame : StackBoundary.Frame}
@@ -51,7 +51,7 @@ theorem ipNative_static_route6_firstHop
   have selected := ipNative_selectedRoute6_at_poll_clock inv dst
   rw [chosen] at selected
   have nativeOff : ¬ (dst.val / 2 ^ 120 = 255 ∨ dst.val / 2 ^ 118 = 1018 ∨
-      e6.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
+      e6.networks.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
         (dst.bv &&& mask6Of cidr.«prefix».val)) = true) := by
     intro isDirect
     have directEq := (direct6_iff c e4 e6 g4 g6 dst).mpr isDirect
@@ -90,7 +90,7 @@ theorem ipNative_static_route6_firstHop
 /-- Native IPv6 hop selection gives the RFC first hop on the provisional
 path key, including on-link priority and configured default fallback. -/
 theorem ipv6_provisionalFirstHop_of_hop6Of
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {paths : HostPaths}
     {redir : Option (U32 × U32 × U8 × U32)} {selected : Option U128}
     {src : List UInt8} {dst hop : U128} {tos : Nat}
@@ -117,7 +117,7 @@ theorem ipv6_provisionalFirstHop_of_hop6Of
           exact same ▸ FirstHop.onLink (cfg := cfg) (k := key) directResult
       | false =>
           have off : ¬ (dst.val / 2 ^ 120 = 255 ∨ dst.val / 2 ^ 118 = 1018 ∨
-              e6.any (fun row => (row.address.bv &&& mask6Of row.«prefix».val) ==
+              e6.networks.any (fun row => (row.address.bv &&& mask6Of row.«prefix».val) ==
                 (dst.bv &&& mask6Of row.«prefix».val)) = true) := by
             intro directNative
             have same := directMeaning.mpr directNative
@@ -147,7 +147,7 @@ theorem ipv6_provisionalFirstHop_of_hop6Of
 On-link delivery takes priority over a static match, and a table miss uses
 the ordinary route rule. -/
 theorem ipNative_route6_firstHop
-    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {request : IpSend U32 Unit} {dst : U128} {next : Array U8 16#usize}
     {frame : StackBoundary.Frame}
@@ -178,7 +178,7 @@ theorem ipNative_route6_firstHop
 /-- The actual native route lookup supplies the missing hop, route witness
 and poll-clock event for a single-frame provisional IPv6 send. -/
 theorem ipNative_static_route6_sendReplay
-    {s : Stack R MB} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : Stack R MB} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {st : IpEvolvedState} {request : IpSend U32 Unit} {dst gateway : U128} {next : Array U8 16#usize}
     {req : Send} {frame : StackBoundary.Frame}

@@ -32,7 +32,7 @@ section NativeApply6
 variable {R MB : Usize}
 
 theorem IpNativeEvolvedInv.lower_progress
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -75,7 +75,7 @@ theorem kept_native_evolved_append
 /-- `IpNativeEvolvedInv` after `Ip.apply6` with arbitrary live IPv6 static
 routes `r6`, across the entire native `68..65535` device MTU range. -/
 theorem ipNativeEvolvedInv_reconfig_static
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -85,7 +85,8 @@ theorem ipNativeEvolvedInv_reconfig_static
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
     (now : U64) {s' : StackDriven.IpState R MB}
     (post : Apply6StaticPost { s with host := { s.host with six := six1 } } now r6 q.owed s') :
-    IpNativeEvolvedInv { c with gateway6 := gatewayOf six1 } e4 (assignedFrom six1 0) r4 r6 g4 g6 s'
+    IpNativeEvolvedInv { c with gateway6 := gatewayOf six1 } e4 ⟨assignedFrom six1 0, configuredCidrs six1⟩
+        r4 r6 g4 g6 s'
       { q with
         six := { v with held := v.assigned }
         paths := strip6 q.paths
@@ -113,7 +114,8 @@ theorem ipNativeEvolvedInv_reconfig_static
     · rename_i hne
       have hl : six1.len.val ≠ 0 := fun h0 => hne (assignedFrom_nil h0)
       have := hfit.mtu hl; rw [hinv.mtuEq] at this; exact this
-  have hCfgOk' : RoutedConfigOk { c with gateway6 := gatewayOf six1 } e4 (assignedFrom six1 0) g4 g6 :=
+  have hCfgOk' : RoutedConfigOk { c with gateway6 := gatewayOf six1 } e4 ⟨assignedFrom six1 0, configuredCidrs six1⟩
+      g4 g6 :=
     { mtu_ge := hMtuGe, mtu_le := hinv.cfgOk.mtu_le, hop_limit_pos := hinv.cfgOk.hop_limit_pos,
       reassembly_timeout_pos := hinv.cfgOk.reassembly_timeout_pos,
       addrs4_ok := hinv.cfgOk.addrs4_ok,
@@ -125,8 +127,9 @@ theorem ipNativeEvolvedInv_reconfig_static
     obtain ⟨a, ha, hSurv⟩ := List.mem_filterMap.mp hf
     have hbt := hKeeps a f hSurv
     rw [hbt.1, hbt.2]; exact hinv.owedWire a ha
-  have hSix' : SixRel { six1 with changes := C } (assignedFrom six1 0) (gatewayOf six1) { v with held := v.assigned } :=
-    { configured := hconf, held := assigned_configuredOf six1 v hconf, held_assigned := rfl,
+  have hSix' : SixRel { six1 with changes := C } ⟨assignedFrom six1 0, configuredCidrs six1⟩
+      (gatewayOf six1) { v with held := v.assigned } :=
+    { configured := hconf, networks := rfl, held := assigned_configuredOf six1 v hconf, held_assigned := rfl,
       gateway := hvgw, router := hvrt, default := gatewayOf_eq six1 }
   exact { hinv with
     cfgEq := by show { s.host.config with gateway6 := gatewayOf six1 } = _; rw [hinv.cfgEq]
@@ -163,7 +166,7 @@ theorem ipNativeEvolvedInv_reconfig_static
 /-- Native `Host.link_parameters` on `IpNativeEvolvedInv` across the full
 `68..65535` device MTU range. -/
 theorem ipNativeEvolvedInv_link_parameters
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -174,6 +177,7 @@ theorem ipNativeEvolvedInv_link_parameters
       Host.link_parameters (ipMem R MB) s.host p = ok host ∧
       host.now = s.host.now ∧ host.six = s.host.six ∧
       host.address_limits = s.host.address_limits ∧ host.config = s.host.config ∧
+      redirOf host = redirOf s.host ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkMtu seen) q' ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host } q' := by
   intro seen q'
@@ -193,7 +197,7 @@ theorem ipNativeEvolvedInv_link_parameters
       rw [current, payload, mtu]; omega
     have bound : min c.mtu.val 1280 ≤ (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 ∧
         (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 ≤ c.mtu.val := by rw [current, mtu]; omega
-    refine ⟨host, run, by rw [shape], by rw [shape], by rw [shape], by rw [shape], hStep, ?_⟩
+    refine ⟨host, run, by rw [shape], by rw [shape], by rw [shape], by rw [shape], by rw [shape]; rfl, hStep, ?_⟩
     rw [shape]
     exact { hinv with
       pmax :=
@@ -210,7 +214,7 @@ theorem ipNativeEvolvedInv_link_parameters
     subst host
     have unchanged : q' = q := by
       simp only [q', linkMtuAfter, seen, RfcFormIpReading.ipLinkParametersOf, ite_eq_right valid]
-    exact ⟨s.host, run, rfl, rfl, rfl, rfl, hStep, unchanged.symm ▸ hinv⟩
+    exact ⟨s.host, run, rfl, rfl, rfl, rfl, rfl, hStep, unchanged.symm ▸ hinv⟩
 
 /-- When no IPv6 addresses are configured (`s.host.six.len = 0#usize`),
 `SixFitBounds s` holds automatically at any native MTU `68..65535`. -/
@@ -225,7 +229,7 @@ theorem sixFitBounds_of_six_len_zero {s : StackDriven.IpState R MB}
 at any call time: the clock becomes the later of itself and the call's time. `last6` stays fresh
 when the clock was not ahead of the call or was fresh before. -/
 theorem IpNativeEvolvedInv.with_set_now_later
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
@@ -295,7 +299,7 @@ theorem IpNativeEvolvedInv.with_set_now_later
 
 /-- `Host.set_now` at a call time not behind the clock: the clock becomes the call's time. -/
 theorem IpNativeEvolvedInv.with_set_now
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)

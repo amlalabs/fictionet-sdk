@@ -51,7 +51,7 @@ theorem key4_of_carriesCut {mtu : Nat} {quote : Slice U8} {full : Ipv4Datagram} 
   rw [key4_of_carries4 carries, same]
 
 /-- A frame that carries the error `full` is the reply the rules allow within the host's limit. -/
-theorem carries4Reply_of_carriesCut {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem carries4Reply_of_carriesCut {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {quote : Slice U8} {full : Ipv4Datagram} {f : StackBoundary.Frame}
     {orig : List UInt8} (paths : HostPaths) (sent : CarriesCut c.mtu.val quote full f)
     (quoted : wire quote.val = orig.take (v4HeaderLen orig + 8)) (fits : f.bytes.length ≤ c.mtu.val) :

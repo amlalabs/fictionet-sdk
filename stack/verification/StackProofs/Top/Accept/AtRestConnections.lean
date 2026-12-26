@@ -45,7 +45,7 @@ theorem connections_at_rest (stood : Stood codeOffsets s n state m g r) (rest : 
   obtain ⟨w, run, later⟩ := rest.tcp_wake_past stood.with_.reached stood.with_.table.ready
   have rel := stood.with_.reached.tcp.1
   rcases may with ⟨asked, unsent⟩ | ⟨open_, idle, net, base, window, on, unheld, offered, send⟩
-  · exact notPut (TcpTop.nothing_left_syn_ack rel run later reads named now_ live asked unsent)
+  · exact notPut (TcpTop.nothing_left_syn rel run later reads named now_ live (.inl (by simp [asked])) unsent)
   have room : 0 < window := Nat.pos_of_ne_zero fun zero => unheld (.inl ⟨base, zero ▸ offered⟩)
   obtain ⟨member, rfl⟩ := TcpTop.open_now reads named now_
   obtain ⟨wide, segment⟩ := TcpTop.open_window_sizes reads named member on offered room

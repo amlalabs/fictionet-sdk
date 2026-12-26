@@ -180,14 +180,15 @@ theorem RowsRel.of_host_close (laws : TcpStorageLaws mem) (all : ∀ row, R row 
     · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
       exact .of_write laws slot rfl (fun _ => all) (all _)
 
-/-- An ABORT first moves the row to the clock, and one at the end of its TIME-WAIT past it. -/
+/-- An ABORT first moves the row to the clock, and one at the end of its TIME-WAIT past it. One that is taken had its name. -/
 theorem RowsRel.of_host_abort (laws : TcpStorageLaws mem) (all : ∀ row, R row row)
     (one : ∀ {old row : conn.Conn Bf Rn} {answer}, TcpEffect.Keeps row old →
       user.Conn.abort mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok answer → R old answer.2)
     (run : Tcp.host_abort mem s now nm = ok (x, s')) : RowsRel mem (fun _ => R) s s' ∧
-      (x = .Taken → ∀ row, SlotSome mem s' nm.row row →
+      (x = .Taken → (∃ old, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some old) ∧
+        old.generation = nm.generation) ∧ ∀ row, SlotSome mem s' nm.row row →
         row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize) := by
   rw [TcpEffect.Tcp.host_abort_eq] at run
   obtain ⟨⟨o, back⟩, slot, run⟩ := Library.bind_ok_inv run
@@ -197,7 +198,7 @@ theorem RowsRel.of_host_abort (laws : TcpStorageLaws mem) (all : ∀ row, R row 
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact ⟨.of_vacant laws all slot rfl, fun taken => by cases taken⟩
   | some row =>
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, named, run⟩ := Library.bind_ok_inv run
     split at run
     · obtain ⟨clock, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -214,9 +215,12 @@ theorem RowsRel.of_host_abort (laws : TcpStorageLaws mem) (all : ∀ row, R row 
       cases res with
       | Ok u =>
         obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        refine ⟨.of_write laws slot rfl (fun _ => all) kept, fun _ found there => ?_⟩
-        obtain ⟨rfl, -⟩ := (slot_write laws slot rfl).2.1 found there
-        exact TcpEffect.abort_closed aborted
+        refine ⟨.of_write laws slot rfl (fun _ => all) kept, fun _ => ⟨?_, fun found there => ?_⟩⟩
+        · obtain ⟨_, _, read, edit⟩ := laws.rows.1 s.rows nm.row
+          obtain rfl := congrArg Prod.fst (Library.ok_inj (edit.symm.trans slot))
+          exact ⟨row, read, by simp_all [conn.Conn.matches_name_eq]⟩
+        · obtain ⟨rfl, -⟩ := (slot_write laws slot rfl).2.1 found there
+          exact TcpEffect.abort_closed aborted
       | Err e =>
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
@@ -261,7 +265,7 @@ theorem rowsKept_send_room (laws : TcpStorageLaws mem) {room : Option (Slice U8 
     (run : stream.Tcp.send_room mem s nm = ok (room, back)) (written : Option (Slice U8 × Slice U8)) :
     RowsKept mem s (back written) :=
   (RowsRel.of_send_room laws run written).mono fun _ _ _ ⟨_, len, same⟩ => by
-    subst same; exact .of_waiter (.of_same rfl rfl rfl id fun _ => len.trans)
+    subst same; exact .of_waiter (.of_same rfl rfl rfl id (fun _ => len.trans) (le_refl _))
 
 theorem rowsKept_host_send (laws : TcpStorageLaws mem) {count : Usize} {urgent : Bool}
     (run : Tcp.host_send mem s now nm count urgent = ok (x, s')) : RowsKept mem s s' :=
@@ -287,7 +291,9 @@ theorem rowsKept_host_close (laws : TcpStorageLaws mem) (run : Tcp.host_close me
     .of_waiter kept) run
 
 theorem rowsKept_host_abort (laws : TcpStorageLaws mem) (run : Tcp.host_abort mem s now nm = ok (x, s')) :
-    RowsKept mem s s' ∧ (x = .Taken → ∀ row, SlotSome mem s' nm.row row →
+    RowsKept mem s s' ∧ (x = .Taken → (∃ old,
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some old) ∧
+        old.generation = nm.generation) ∧ ∀ row, SlotSome mem s' nm.row row →
       row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize) :=
   RowsRel.of_host_abort laws .refl
     (fun first aborted => .of_waiter ((TcpEffect.abort_keeps_waiter aborted).trans first)) run

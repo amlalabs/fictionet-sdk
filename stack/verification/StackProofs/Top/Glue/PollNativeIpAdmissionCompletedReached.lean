@@ -18,7 +18,7 @@ theorem IpNativeUnifiedRel.reasmNamed6 {c₀ : Config} {e4₀ : List Cidr4} {g4 
     {six₀ : StartSix} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpLayerTop.IpEv}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h) : ReasmNamed6 ip := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := live
-  have routed := atSt.inv.shadowRouted
+  have routed := atSt.inv
   obtain ⟨cfg, inv⟩ := routed.reasm
   exact ⟨cfg, _, _, inv, atSt.v6_entries, routed.holdNone⟩
 

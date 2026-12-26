@@ -49,8 +49,8 @@ theorem routers_changed_mark {«by»} {r}
     (run : discovery.Link.routers_changed mem s «by» = ok r) : r.deferred = s.deferred :=
   LinkEffect.routers_changed_keeps_parts mem run .deferred (by decide)
 
-theorem note_ns_evicted_mark {ns_spaced_from} {r}
-    (run : discovery.Link.note_ns_evicted mem s ns_spaced_from = ok r) : r.deferred = s.deferred := by
+theorem note_ns_evicted_mark {evicted} {r}
+    (run : discovery.Link.note_ns_evicted mem s evicted = ok r) : r.deferred = s.deferred := by
   cases s
   exact of_free (LinkMarkFree.noteNsEvicted_mark ..) run
 

@@ -63,14 +63,4 @@ theorem Controlled.covered (before : Controlled c₀ start l st)
   fun covered => controlRun_covered (before fun e inside => covered e (List.mem_append_left _ inside)) more
     fun e inside => covered e (List.mem_append_right _ inside)
 
-/-- The record grows by a run of judged steps from the state with another IPv6 table, which the run leaves
-alone. -/
-theorem Controlled.judged {last : IpEvolvedState} {other : Whole.Six} (before : Controlled c₀ start l st)
-    (more : Machines.Rfc.Runs (· = { st with q := { st.q with six := other } }) (JudgedStep c₀) es last)
-    (keeps : ∀ e ∈ es, e.PreservesSix) (held : st.q.six.held = other.held)
-    (router : st.q.six.defaultRouter = other.defaultRouter) :
-    Controlled c₀ start (l ++ es) { last with q := { last.q with six := st.q.six } } :=
-  fun covered => (controlRun_judged more keeps (fun e inside => covered e (List.mem_append_right _ inside))
-    st.q.six held router (before fun e inside => covered e (List.mem_append_left _ inside))).2
-
 end StackGlue.Poll

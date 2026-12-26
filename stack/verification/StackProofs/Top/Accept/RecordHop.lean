@@ -28,7 +28,7 @@ theorem _root_.StackGlue.Poll.PublicReached.record_hop4 {p : PublicProfile} {sta
   obtain ⟨_, _, _, _, _, st, at_⟩ := reached.ipRel.1
   refine ⟨st, (at_.control reached.covered).control, fun held _ _ _ _ => ?_⟩
   rw [at_.hostConfig_eq, at_.routes4Eq, at_.routes6Eq]
-  exact at_.inv.shadowRouted.routed.record_hop4 at_.noStale4 (reads.with_six _) held
+  exact at_.inv.routed.record_hop4 at_.noStale4 reads held
 
 #print axioms StackGlue.Poll.PublicReached.record_hop4
 

@@ -14,6 +14,8 @@ Proofs read it through these lemmas only:
 
 * `general_unlooked`: with no lookup, on a host whose clock is already
   `now`, it is `take_general_with_mtu` (the second step changes nothing);
+* `general_stepped`: `take_general_with_mtu` on any host, as the path with no
+  lookup on the host with its clock stepped;
 * `looked_found`, `looked_missing`: a lookup that answers what `find_for`
   answers for the segment's ports gives the path with no lookup.
 -/
@@ -52,6 +54,16 @@ theorem general_unlooked (s : Tcp M Bf Rn Rw Ow) (now : U64)
   unfold Tcp.take_general_with_mtu
   rw [TcpLayerStepClock.step_clock_of_le mem s now
     (by rw [clock]; exact TcpLayerStepClock.callTime_le now), clock, bind_ok]
+  rfl
+
+/-- `take_general_with_mtu` is the clock step and then the path with no lookup. -/
+theorem general_stepped (s : Tcp M Bf Rn Rw Ow) (now : U64) (network : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (ce : Bool) (mtu : U32) :
+    Tcp.take_general_with_mtu mem s network bytes syns ce now mtu =
+      Tcp.take_general_looked mem (TcpLayerStepClock.stepped s now) network bytes syns ce
+        (TcpLayerStepClock.effNow s now) mtu .Unlooked := by
+  unfold Tcp.take_general_with_mtu
+  rw [TcpLayerStepClock.step_clock_eq, bind_ok]
   rfl
 
 /-- `take_general` on a host whose clock is `now` is the path with no lookup. -/

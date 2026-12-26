@@ -23,7 +23,7 @@ nor the Redirect handler. This includes malformed messages, discarded Echo
 Requests and quoted errors, with the exact receive step and native clock. The step is that of
 the configured host `cs`, `es`, which accepts the datagram, when the quote reads as it does there. -/
 theorem native_v4_deliver_icmp_quiet
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {cs : Config} {es : List Cidr4}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -313,7 +313,7 @@ theorem native_v4_deliver_icmp_quiet
 nor the Redirect handler. This includes malformed messages, discarded Echo
 Requests and quoted errors, with the exact receive step and native clock. -/
 theorem native_v4_deliver_icmp_without_echo_or_redirect_routed
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)

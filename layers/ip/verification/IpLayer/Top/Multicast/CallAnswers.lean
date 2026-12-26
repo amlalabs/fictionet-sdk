@@ -9,7 +9,7 @@ eight other groups of the family, or, for an IPv6 group, on a link under 1280 oc
 answers false when IP is not in the group. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip FictionetSpec.Ip IpLayerMulticast
+open fictionet_layer_ip FictionetSpec.Ip IpLayerHost IpLayerMulticast
 
 set_option autoImplicit false
 
@@ -50,7 +50,7 @@ theorem GroupTables.of_none {host : HostState} (none4 : host.groups4_len.val = 0
   reported6 := by simp [groups6Of, none6]
 
 /-- A host that IP's invariant holds of has such tables. -/
-theorem GroupTables.of_inv {mem : Mem} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+theorem GroupTables.of_inv {mem : Mem} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
     {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Host.Whole.State}
     (inv : IpLayerSend.IpInv0 mem c e4 e6 g4 g6 s q) : GroupTables s.host where
   room4 := inv.groups4Len

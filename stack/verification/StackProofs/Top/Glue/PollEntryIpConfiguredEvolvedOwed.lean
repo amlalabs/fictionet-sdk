@@ -25,7 +25,7 @@ private def v6FixedCfgEv : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _
 
 /-- `Host.payload_max6` read at clock `T` under `IpEvolvedInv`. -/
 theorem payload_max6_at_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -83,7 +83,7 @@ theorem payload_max6_at_evolved
 /-- Result of settling the owed queue on `IpEvolvedInv` (preserving all legacy
 IPv4 owed frames and static-route IPv6 owed frames behind any dropped oversized IPv6 prefix). -/
 structure SettleOwedEvolvedPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64) (t : Nat) where
   ring : icmp.Icmp (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
@@ -113,7 +113,7 @@ structure SettleOwedEvolvedPost
     { s with host := { s.host with icmp := ring, now := clock } } state
 
 private theorem front_fitting_loop_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (t : Nat) (active : Slice Pmtu6) (nowArg expiryArg : U64) :
     ∀ (fs : List StackBoundary.Frame) (s : StackDriven.IpState R MB) (q : Whole.State),
@@ -228,7 +228,7 @@ private theorem front_fitting_loop_evolved
 /-- Native `Host.settle_owed` directly on `IpEvolvedInv` (nonempty `r4`/`r6`,
 retained legacy IPv4 and static-route IPv6 owed frames). -/
 theorem settle_owed_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) (t : Nat) :
@@ -303,7 +303,7 @@ theorem settle_owed_evolved
 
 /-- Room for an Echo Reply on `IpEvolvedInv`. -/
 theorem echo_room_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) (clock : now.val = s.host.now.val) :

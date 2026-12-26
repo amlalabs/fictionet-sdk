@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollNativeIpRingUnique
 
 /-! # The call that brings IP a plain packet
 
-`enter_plain`: what IP's clock step leaves before it reads the packet. `upper_call`: IP hands up a plain packet that
+`enter_plain`: what IP's clock step leaves before it reads the packet. `upper_call`: IP hands up a packet it takes that
 carries no ICMP message, and keeps its state but for that clock step. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -20,13 +20,13 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState R MB}
-  {st : IpEvolvedState} {most : Nat} {p : Slice U8}
+  {st : IpEvolvedState} {p : Slice U8}
 
 /-- `host`, at `q`, is the host of `s` after the clock step of a call at `now`: it owes the same messages and counted
 the same errors. -/
-structure Entered (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r4 : List routes.Route4) (r6 : List routes.Route6)
+structure Entered (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
     (st : IpEvolvedState) (s : StackDriven.IpState R MB) (now : U64) (host : StackDifftest.StackHost R MB)
     (q : Whole.State) : Prop where
   ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := host } q
@@ -50,21 +50,21 @@ theorem enter_plain (base : RoutedV4Base c₀ c e4 r4 r6 st)
   exact ⟨host, q, entered, ready1, icmp, limit4,
     Owes.unique (mem := ipMem R MB) ready1.inv.owed (by rw [icmp]; exact ready.inv.owed), later, clock⟩
 
-/-- The parser takes a plain packet. -/
+/-- The parser takes the packet. -/
 theorem taken_plain (accepted : Accepted4 (hostOf c e4 e6 g4 g6) (wire p.val) .unicast)
-    (plain : PlainPacket (netsOf e4) most p.val) :
+    (plain : TakenPacket (netsOf e4) p.val) :
     ∃ header, v4.taken_ingress p = ok (some header) ∧ TakenPost p header := by
   obtain ⟨parsed, taken, info⟩ := Library.ok_of_spec (taken_ingress_spec p)
   cases parsed with
   | some header => exact ⟨header, taken, info.1⟩
   | none =>
     refine absurd ⟨accepted.1, accepted.2.2.2, ?_⟩ info
-    rw [options4, show header4 (wire p.val) = ipWire (p.val.take 20) from header_plain plain.1]
+    rw [options4, show header4 (wire p.val) = ipWire (p.val.take 20) from header_plain plain.first]
     simp [optionList]
 
-/-- IP hands up a plain packet that carries no ICMP message. -/
+/-- IP hands up a packet it takes that carries no ICMP message. -/
 theorem upper_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q) (plain : PlainPacket (netsOf e4) most p.val)
+    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q) (plain : TakenPacket (netsOf e4) p.val)
     (other : octet p.val 9 ≠ 1) (now : U64) :
     ∃ proto dg host q, (ipTakes R MB).arrive s now (.Packet (.Ipv4 p .Unicast)) =
         ok (.Up (.Upward (.Transport proto dg)), { s with host := host }) ∧

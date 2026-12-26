@@ -259,7 +259,7 @@ theorem connRst_step_rel_rstTx_of_tcb
       (fun e0 he0 te hte => time_le_clock_of_mem (receiveBytes := config.receive_bytes) (key := key)
         now he0 hte)
       (fun te hte => by simp only [hev_time, Option.some.injEq] at hte; exact hte.symm)
-  have hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev]) := by
+  have hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) := by
     refine hclk.frame [.log, .clock, .owed, .owedLen, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs'_clk]; omega
@@ -268,6 +268,7 @@ theorem connRst_step_rel_rstTx_of_tcb
       case clock_lt_far => rw [hs'_clk_t, ht_val]; exact hclk.call_max_lt_far now
       case owed_cap_pos => rw [hs'_cap]; exact hclk.owed_cap_pos
       case owed_cap_ok => rw [hs'_cap]; exact hclk.owed_cap_ok
+      case owed_room => rw [hs'_cap]; exact hclk.owed_room
       case owed_start_lt => rw [hs'_cap, hs'_start]; exact hclk.owed_start_lt
       case non_decreasing => exact hnd'
       case clock_eq => rw [hs'_clk_t, hlat']

@@ -118,7 +118,7 @@ theorem ipInv_of_ipConfigRel_stable {R MB : Usize}
     {ip : StackDriven.IpState R MB} {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
     {q : FictionetSpec.Ip.Host.Whole.State} {liveOwed : List StackBoundary.Frame}
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-    {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
+    {e6 : IpLayerHost.Addresses6} {g4 : List U32} {g6 : List U128}
     {atIp : IpControlAt hosts c e4 e6 g4 g6 ctor ip (ipConfigHostLog g₂) h₂ q}
     {owedEq : liveOwed = q.owed}
     (body : IpConfigRelBody hosts ctor ip g₂ h₂ q liveOwed)

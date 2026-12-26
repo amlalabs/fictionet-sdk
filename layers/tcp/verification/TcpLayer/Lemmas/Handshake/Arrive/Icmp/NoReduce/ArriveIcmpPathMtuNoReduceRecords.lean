@@ -117,7 +117,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
     (msg : fictionet_interface_datagrams.IcmpMessage)
     (v6 : Bool) (mtu : U32) (quoted_seq : U32) (pos : U64) (total ihl : U16)
     (hKept : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
-    (hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hQ : HostQueueInv mem laws s l)
     (hLogged : OnlyLogged (toHostLog l))
     (hOF : OpenedLog (toHostLog l))
@@ -616,7 +616,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         have carried := hm.syn_recv_listen_carried received passive
         rw [haw_eq] at carried
         exact carried }
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ es) := by
+  have hClk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es) := by
     refine hClk.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hf_clk]; exact hclk_le

@@ -48,7 +48,7 @@ def _root_.IpLayerTop.IpAdmissionView.redirectTaking (view : IpAdmissionView) (a
 /-- What `v4.handle_redirect` did, as a step of the host that counts `asked`, the address the
 Redirect came to, and the quoted source and the gateway when it takes them in at the stored
 clock. -/
-def RoutedRedirectTaken (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+def RoutedRedirectTaken (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (t : Nat) (w : List UInt8)
     (link : StackBoundary.LinkCast) (sender : U32) (msg : Slice U8) (arrived : U64) (asked : TakenAddress) : Prop :=
@@ -64,7 +64,7 @@ def RoutedRedirectTaken (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     ∀ e ∈ paths.routes, e.key.ipv6 = true → e ∈ q.paths.routes
 
 /-- The destination a wider host delivers the datagram to. -/
-theorem specDest_taking {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+theorem specDest_taking {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {asked : TakenAddress} (no6 : asked.v6 = none) (plain : asked.v4 = none → asked = {})
     (free : ∀ d, asked.v4 = some d → (hostOf c e4 e6 g4 g6).local4 (natBytes 4 d.val) = false)
     {w : List UInt8} (long : 20 ≤ w.length) {link : StackBoundary.LinkCast}
@@ -115,7 +115,7 @@ theorem specDest_wider {cfg wide : HostConfig} {destination : List UInt8} {spec 
     rw [ite_eq_right near]; exact choice
 
 theorem native_v4_redirect_taking
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -623,7 +623,7 @@ theorem native_v4_redirect_taking
   have newHop : view1.nextHop4 s.host.now qsrc qdst qtos = some gw := by
     unfold IpAdmissionView.nextHop4
     rw [show view1.takes4 qsrc = view.takes4 qsrc from rfl, show view1.addresses4 = e4 from viewAddrs, apartLink.2]
-    have far : direct4 (hostOf c e4 [] [] []) (natBytes 4 qsrc.val)
+    have far : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 qsrc.val)
         (natBytes 4 qdst.val) = false := by
       rw [← direct4_indep _ e4 e6 g4 g6]; exact apartLink.1
     unfold hop4WithStatic

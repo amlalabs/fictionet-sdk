@@ -37,7 +37,7 @@ private theorem set_now_preserves_icmp_redir {h h' : IpHostV4Del R MB} {now : U6
   split_ifs at hs <;> (simp only [bind_ok] at hs; have := Result.ok_injective hs; subst this; exact ⟨rfl, rfl, rfl⟩)
 
 private theorem tick_and_set_now4_keep
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
@@ -72,7 +72,7 @@ private theorem tick_and_set_now4_keep
 
 /-- Single evolved RFC step produced by `v4.deliver` after any `settle_owed` drops. -/
 structure V4DeliverStepEvolved
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q q0 : Whole.State) (drops : List StackBoundary.Frame) (now : U64) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -106,7 +106,7 @@ structure V4DeliverStepEvolved
 /-- Control-only bailout of `v4.deliver` when an owed ICMP message still fits
 after `Host.settle_owed`. -/
 structure V4DeliverLeftOwedEvolved
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q q0 : Whole.State) (now : U64)
     (p : Slice U8) (drops : List StackBoundary.Frame)
@@ -128,7 +128,7 @@ structure V4DeliverLeftOwedEvolved
 
 /-- Postcondition of `v4.deliver` directly on `IpEvolvedInv`. -/
 structure V4DeliverEvolvedPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -149,7 +149,7 @@ structure V4DeliverEvolvedPost
 /-- Native `v4.deliver` directly on `IpEvolvedInv` with arbitrary live static
 routes `r4`/`r6`. Completely unconditional when `r4 = []`. -/
 theorem v4_deliver_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

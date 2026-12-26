@@ -18,7 +18,7 @@ namespace IpLayerV6
 Reply at `t` (none for any other): the learned estimates age, and a full ring of owed messages
 drops those at its head that no longer fit their path. There is no other event, and only the
 estimates and the owed messages change. -/
-structure SilentRun6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+structure SilentRun6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (t : Nat) (q1 : Whole.State) (ag : List Whole.Ev) (qa : Whole.State) : Prop where
   runs : Machines.Rfc.Runs (· = q1) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) ag qa
   silent : ∀ e ∈ ag,
@@ -33,13 +33,13 @@ structure SilentRun6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
 /-- The silent events `ag` ahead of the event `ev` that ends the reassembly: over the estimates of `qa`,
 the messages owed in `q1` make room at `t`, and `qa` owes the rest (`RoomMade`). A reply refused for a
 full ring means that the head of that rest fits its path. -/
-structure AgedRun6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+structure AgedRun6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (t : Nat) (q1 : Whole.State) (ag : List Whole.Ev) (qa : Whole.State) (ev : Whole.Ev) : Prop
     extends SilentRun6 c e4 e6 g4 g6 t q1 ag qa where
   room : ∃ drops, RoomMade (hostOf c e4 e6 g4 g6) t c.path_mtu_expiry_ms.2 { qa with owed := q1.owed } drops qa.owed
     (RingRefuses (hostOf c e4 e6 g4 g6) qa ev)
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
   {t : Nat} {q1 qa : Whole.State} {ag : List Whole.Ev} {ev : Whole.Ev}
 
 /-- No such event. -/

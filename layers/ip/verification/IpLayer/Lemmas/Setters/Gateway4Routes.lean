@@ -45,21 +45,21 @@ theorem pathsInv_six {c : Config} (g : U32) {redir : Option (U32 × U32 × U8 ×
   exact ⟨(hrt e he'.1).1, fun h4 => by rw [he'.2] at h4; cases h4⟩
 
 /-- A Redirect handed in stands under the new gateway exactly when `keep_redirect4` keeps it. -/
-theorem stands_iff_keeps (c : Config) (g : U32) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem stands_iff_keeps (c : Config) (g : U32) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (st : HostPaths)
     (hp : PathsInv { c with gateway4 := g } none st) (r : Redirect4) :
     (RfcFormIpReading.ipTakenRedirect (redirect4Fields r)).Stands
         (hostOf { c with gateway4 := g } e4 e6 g4 g6) st ↔
       Keeps { c with gateway4 := g } e4 none r := by
   have local_ : ∀ a : U32, (hostOf { c with gateway4 := g } e4 e6 g4 g6).local4 (natBytes 4 a.val) =
-      (hostOf { c with gateway4 := g } e4 [] [] []).local4 (natBytes 4 a.val) := fun a => by
+      (hostOf { c with gateway4 := g } e4 ⟨[], []⟩ [] []).local4 (natBytes 4 a.val) := fun a => by
     rw [hostOf_local4, hostOf_local4]
   have net : (hostOf { c with gateway4 := g } e4 e6 g4 g6).onNet4 (natBytes 4 r.gateway.val) =
-      (hostOf { c with gateway4 := g } e4 [] [] []).onNet4 (natBytes 4 r.gateway.val) := by
+      (hostOf { c with gateway4 := g } e4 ⟨[], []⟩ [] []).onNet4 (natBytes 4 r.gateway.val) := by
     rw [IpLayerV4.hostOf_onNet4, IpLayerV4.hostOf_onNet4]
   have remote : direct (hostOf { c with gateway4 := g } e4 e6 g4 g6) false (natBytes 4 r.source.val)
       (natBytes 4 r.destination.val) =
-      direct4 (hostOf { c with gateway4 := g } e4 [] [] []) (natBytes 4 r.source.val)
+      direct4 (hostOf { c with gateway4 := g } e4 ⟨[], []⟩ [] []) (natBytes 4 r.source.val)
         (natBytes 4 r.destination.val) := by
     simp only [direct]; exact direct4_indep _ e4 e6 g4 g6 _ _
   have hop : ∀ hop : List UInt8,
@@ -101,31 +101,31 @@ theorem stands_iff_keeps (c : Config) (g : U32) (e4 : List Cidr4) (e6 : List Cid
 
 /-- The host's own Redirect, taken out and handed back after the gateway became `g`, stays exactly
 when its source is held and `g` is the gateway the host had. -/
-theorem own_keeps_iff (c : Config) (g : U32) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+theorem own_keeps_iff (c : Config) (g : U32) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
     (g6 : List U128) (rs rd : U32) (rt : U8) (rg : U32) (configured : c.gateway4 ≠ 0#u32)
     (gatewayOk : bcastHop4 e4 c.gateway4 = false) (redirOk : bcastHop4 e4 rg = false)
     (connected : (hostOf c e4 e6 g4 g6).onNet4 (natBytes 4 rg.val) = true)
     (another : e4.all (fun e => decide (e.address ≠ rg)) = true)
-    (far : direct4 (hostOf c e4 [] [] []) (natBytes 4 rs.val) (natBytes 4 rd.val) = false) :
+    (far : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 rs.val) (natBytes 4 rd.val) = false) :
     Keeps { c with gateway4 := g } e4 none
         { source := rs, destination := rd, tos := rt, gateway := rg,
           router := hop4For c e4 none rs rd rt } ↔
-      (hostOf c e4 [] [] []).local4 (natBytes 4 rs.val) = true ∧ g = c.gateway4 := by
-  have farNew : direct4 (hostOf { c with gateway4 := g } e4 [] [] []) (natBytes 4 rs.val)
+      (hostOf c e4 ⟨[], []⟩ [] []).local4 (natBytes 4 rs.val) = true ∧ g = c.gateway4 := by
+  have farNew : direct4 (hostOf { c with gateway4 := g } e4 ⟨[], []⟩ [] []) (natBytes 4 rs.val)
       (natBytes 4 rd.val) = false := by rw [direct4_gateway4]; exact far
   have before : hop4For c e4 none rs rd rt = some c.gateway4 := by
     unfold hop4For gatewayHop4
     simp [far, configured, gatewayOk]
-  have netNew : (hostOf { c with gateway4 := g } e4 [] [] []).onNet4 (natBytes 4 rg.val) = true := by
+  have netNew : (hostOf { c with gateway4 := g } e4 ⟨[], []⟩ [] []).onNet4 (natBytes 4 rg.val) = true := by
     rw [IpLayerV4.hostOf_onNet4]; rw [IpLayerV4.hostOf_onNet4] at connected; exact connected
-  have notHeld : (hostOf { c with gateway4 := g } e4 [] [] []).local4 (natBytes 4 rg.val) = false := by
+  have notHeld : (hostOf { c with gateway4 := g } e4 ⟨[], []⟩ [] []).local4 (natBytes 4 rg.val) = false := by
     rw [hostOf_local4]
     refine List.any_eq_false.mpr fun e member same => ?_
     have differs := of_decide_eq_true (List.all_eq_true.mp another e member)
     exact differs (UScalar.eq_of_val_eq
       (natBytes4_inj _ _ (u32_lt _) (u32_lt _) (beq_iff_eq.mp same).symm))
-  have localSame : (hostOf { c with gateway4 := g } e4 [] [] []).local4 (natBytes 4 rs.val) =
-      (hostOf c e4 [] [] []).local4 (natBytes 4 rs.val) := by rw [hostOf_local4, hostOf_local4]
+  have localSame : (hostOf { c with gateway4 := g } e4 ⟨[], []⟩ [] []).local4 (natBytes 4 rs.val) =
+      (hostOf c e4 ⟨[], []⟩ [] []).local4 (natBytes 4 rs.val) := by rw [hostOf_local4, hostOf_local4]
   constructor
   · rintro ⟨held, _, _, _, ⟨b, router, chosen⟩, _⟩
     refine ⟨localSame ▸ held, ?_⟩
@@ -173,7 +173,7 @@ theorem pathsInv_learned {c : Config} (g : U32) (e4 : List Cidr4) {redir : Optio
 
 /-- The route cache entries the formal host keeps with no Redirect handed in (`routesUnder`) keep
 the routing invariant, for a Redirect held after that the old one exactly when its entry is kept. -/
-theorem pathsInv_routesUnder {c : Config} (g : U32) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem pathsInv_routesUnder {c : Config} (g : U32) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) {redir redir' : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     (hp : PathsInv c redir st) (same : Bool) (sameEq : same = true → g = c.gateway4)
     (stays : ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) → same = true →

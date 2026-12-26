@@ -480,7 +480,7 @@ theorem call_abort_no_sends
     · have hnid := hne_nmId j r' hji
       rw [hcs'_ne _ hnid] at hlast'
       exact ⟨hji, hsl0, hst', hlast', rmi_other_slot_back hnid hhost_eq hrmi'⟩
-  have hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ es) := by
+  have hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es) := by
     refine hc.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
       case count => rw [show s'.rows = t_rows from rfl, hset.1]

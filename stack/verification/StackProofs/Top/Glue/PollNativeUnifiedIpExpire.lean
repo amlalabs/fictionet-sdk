@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
-import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareStages
+import StackProofs.Top.Glue.PollNativeUnifiedIpTimed
 
 /-! # The end of the reassemblies past their deadline, on the unified relation
 
@@ -22,7 +22,7 @@ variable {R MB : Usize}
 theorem ipNativeUnifiedAt_expire
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64)
@@ -32,48 +32,29 @@ theorem ipNativeUnifiedAt_expire
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) h st' ∧
       (∀ e ∈ es, IpEvQuiet e) ∧
       (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) es := by
-  let stSh : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
-  obtain ⟨hHeld, hRouter, hConfig⟩ := atSt.shadow_config
-  have hSpec := ipNativeRoutedRuns_specInv atSt.runsInit
-  have open_ : ∀ kr ∈ stSh.q.reasm, ¬ ∃ n z, Finished kr.2 n z := fun kr member ⟨n, z, finished⟩ => by
-    have held := hSpec.2 kr.1 kr.2 n z member finished
-    have none_ : st.q.held = none := atSt.inv.shadowRouted.heldNone
-    rw [none_] at held; simp at held
-  obtain ⟨postSh, events, lastSh, ranSh, ended⟩ := expire_routed
-    (atSt.inv.shadowRouted.at_ (st := stSh) atSt.v6_entries open_ hConfig (by rw [atSt.cfgBase]) atSt.addrs4Eq
+  have open_ : ∀ kr ∈ st.q.reasm, ¬ ∃ n z, Finished kr.2 n z := fun kr member ⟨n, z, finished⟩ => by
+    have held := (ipNativeRoutedRuns_specInv atSt.runsInit).2 kr.1 kr.2 n z member finished
+    rw [atSt.inv.heldNone] at held; simp at held
+  obtain ⟨post, events, last, ran, ended⟩ := expire_routed
+    (atSt.inv.at_ atSt.v6_entries open_ atSt.hostConfig_eq (by rw [atSt.cfgBase]) atSt.addrs4Eq
       atSt.routes4Eq atSt.routes6Eq atSt.noStale4 atSt.clean6) now (by rw [callNow_val]; exact hClk)
-  obtain ⟨post, run, hSix, hLim, hShadow⟩ := sixLim_transport
-    (f := fun ip => Std.bind (Ip.expire (ipMem R MB) ip now) fun next => ok ((), next))
-    (fun s0 x lim => by rw [ip_expire_sixLim]; simp only [Std.bind_assoc, Std.bind_ok])
-    (rSh := postSh) (a := ()) (by rw [ranSh, Std.bind_ok])
-  obtain ⟨post', ran, same_⟩ := Library.bind_ok_inv run
-  obtain rfl : post' = post := (Library.ok_pair_inj same_).2
-  have timed : ∀ ev ∈ events, ev.PreservesSix := fun ev member =>
-    IpNativeRoutedEv.preservesSix_of_time_some (c₀ := c₀) (ended.between ev member).timed
-  obtain ⟨hSixLast, suffixReal⟩ := ipNativeRoutedRuns_lift_six timed hHeld hRouter ended.runs
-  let last : IpEvolvedState := { lastSh with q := { lastSh.q with six := st.q.six } }
-  have samePost : post'.host.now = postSh.host.now := congrArg (·.host.now) hShadow
   have rest {α : Type} (read : IpEvolvedState → α) := congrArg read ended.rest
-  obtain ⟨es, final, reached, quiet, -, -, timed, -⟩ := atSt.timed_tail hClk (s3 := post') (st2 := last) (E := events) {
+  obtain ⟨es, final, reached, quiet, -, -, timed, -⟩ := atSt.timed_tail hClk (s3 := post) (st2 := last) (E := events) {
     fitted := SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)
-    six_eq := hSix
-    runs_E := ipNativeRouted_runs_append atSt.runs suffixReal
+    runs_E := ipNativeRouted_runs_append atSt.runs ended.runs
     between := ended.between
-    meta_eq := ⟨rest (·.gateway4), rest (·.addrs4), rest (·.routes4), rest (·.routes6), rfl, rest (·.q.paths.routes)⟩
-    same := ipNativeRoutedRuns_same suffixReal fun ev member => ⟨_, (ended.between ev member).timed⟩
+    meta_eq := ⟨rest (·.gateway4), rest (·.addrs4), rest (·.routes4), rest (·.routes6), rest (·.q.six),
+      rest (·.q.paths.routes)⟩
+    same := ipNativeRoutedRuns_same ended.runs fun ev member => ⟨_, (ended.between ev member).timed⟩
     aged_nil := fun _ => rest (·.q.aged)
-    hostConfig2 := (IpEvolvedState.hostConfig_withSix c₀ lastSh st.q.six
-      (hHeld.trans (congrArg Whole.Six.held hSixLast.symm))
-      (hRouter.trans (congrArg Whole.Six.defaultRouter hSixLast.symm))).trans ended.at_.host
-    inv3 := atSt.inv.of_shadowStep hSix hLim hSixLast (hShadow.symm ▸ ended.native atSt.inv.shadowRouted)
+    hostConfig2 := ended.at_.host
+    inv3 := ended.native atSt.inv
     inv6_2 := ended.at_.stored
-    redir_eq := by have kept := ended.redirect; rw [← hShadow] at kept; exact kept
-    now_or := by
-      rw [samePost]
-      exact ended.idle.imp (fun same => congrArg (·.host.now) same.2) (·.2)
-    moves_now := fun some_ => samePost.trans (ended.now_eq some_)
-    explained := (AccountedRun.lift_six timed hHeld hRouter ended.accounted).2 }
-  exact ⟨post', es, final, ran, reached, quiet, timed⟩
+    redir_eq := ended.redirect
+    now_or := ended.idle.imp (fun same => congrArg (·.host.now) same.2) (·.2)
+    moves_now := ended.now_eq
+    explained := ended.accounted }
+  exact ⟨post, es, final, ran, reached, quiet, timed⟩
 
 /-- `Ip.expire` keeps the relation, and every event it logs is quiet. -/
 theorem ipNativeUnifiedRel_expireAt_quiet
@@ -114,8 +95,5 @@ theorem ipNativeUnifiedRel_expired
   cases Library.ok_inj (again.symm.trans ran)
   exact ⟨es, ⟨c, e4, e6, r4, r6, st', after⟩, (ip_expire_keeps ran clock (Nat.le_refl _)).1, quiet, timed⟩
 
-#print axioms ipNativeUnifiedAt_expire
-#print axioms ipNativeUnifiedRel_expireAt_quiet
-#print axioms ipNativeUnifiedRel_expireAt
 
 end StackGlue.Poll

@@ -37,9 +37,9 @@ theorem IpNativeUnifiedRel.calledInTime {s s' : StackDriven.IpState R MB} {es : 
   refine ⟨after, at_, ?_⟩
   obtain ⟨_, _, _, _, _, _, was⟩ := before
   obtain ⟨_, _, _, _, _, _, is⟩ := after
-  exact ipNativeRouted_onTime_of_runs was.runsInit (fun k r inside _ => was.inv.shadowRouted.sound k r inside)
-    is.runsInit is.inv.shadowRouted.heldNone
-    (is.inv.shadowRouted.owedFits is.mtu_eq_base) at_
+  exact ipNativeRouted_onTime_of_runs was.runsInit (fun k r inside _ => was.inv.sound k r inside)
+    is.runsInit is.inv.heldNone
+    (is.inv.owedFits is.mtu_eq_base) at_
 
 /-- What such a call logged is on the clock of the calls at `T`. -/
 theorem IpCalledInTime.stamped {s : StackDriven.IpState R MB} {es : List IpNativeRoutedEv} {T : U64}

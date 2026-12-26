@@ -6,7 +6,8 @@ import LayerJoin.Recorded
 
 While a frame arrives or a turn is taken, no socket calls its transport. A join never calls the
 API of its upper layer, so a lawful transport stays lawful when its history is said to hold no
-call (`NoCallAbove`). -/
+call (`NoCallAbove`). It says too that a unit asked for without its octets got its error: the join hands one down only to
+refuse it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core
 open Machines Machines.Calls
@@ -17,16 +18,21 @@ namespace StackGlue.Poll
 
 variable {S Bl Ab Rf Ur Rq Rd N K Q A : Type}
 
-/-- No call of the API passed, and no answer to one. -/
+/-- No call of the API passed, and no answer to one; and what was asked of the layer below without octets got its error. -/
 def NoCallAbove (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : Prop :=
-  ∀ e ∈ h, match e with
+  (∀ e ∈ h, match e with
     | .above (.call _) | .up (.answer _) => False
-    | _ => True
+    | _ => True) ∧
+  ∀ asked, .down (.request asked) ∈ h → ∃ why, .unsent why ∈ h
 
-theorem NoCallAbove.nil : NoCallAbove ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) := fun _ no => nomatch no
+theorem NoCallAbove.nil : NoCallAbove ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :=
+  ⟨fun _ no => nomatch no, fun _ no => nomatch no⟩
 
 theorem NoCallAbove.append {a b : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (first : NoCallAbove a) (next : NoCallAbove b) :
-    NoCallAbove (a ++ b) := fun e here => (List.mem_append.mp here).elim (first e) (next e)
+    NoCallAbove (a ++ b) :=
+  ⟨fun e here => (List.mem_append.mp here).elim (first.1 e) (next.1 e), fun asked here =>
+    (List.mem_append.mp here).elim (fun there => (first.2 asked there).imp fun _ => List.mem_append_left _)
+      fun there => (next.2 asked there).imp fun _ => List.mem_append_right _⟩
 
 variable {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A} {bound : Nat} {back : Rf → Bl → Prop}
   {backUp : Ur → Ab → Prop} {Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
@@ -70,7 +76,8 @@ theorem lawful_no_call (transport : Rq → False)
     obtain ⟨o, s₁, h₁, ran, grew, inv, more⟩ := laws.prepare now time inv
     have still : NoCallAbove h₁ := by
       obtain ⟨k, rfl, _⟩ := grew
-      exact none_.append fun _ here => by rw [List.eq_of_mem_replicate here]; trivial
+      exact none_.append ⟨fun _ here => by rw [List.eq_of_mem_replicate here]; trivial,
+        fun _ here => nomatch List.eq_of_mem_replicate here⟩
     refine ⟨o, s₁, h₁, ran, grew, ⟨inv, still⟩, fun hd is => ?_⟩
     obtain ⟨len, size, emit, unsent, s₂, ran₂, inv₂⟩ := more hd is
     refine ⟨len, size, fun out fits => ?_, fun why => ?_, s₂, ran₂, inv₂, still.append (by simp [NoCallAbove])⟩

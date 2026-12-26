@@ -105,7 +105,7 @@ theorem emit_first_syn_isn {mem : memory.Memory M Bf Rn Rw Ow}
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {pl : output.Plan} {seg : Segment} (tx : Tx)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
-    (hclk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' l)
+    (hclk : ClockInv mem laws config key cookieKey deviceMtu s' l)
     (hslot : SlotSome mem s' at_ row)
     (hft : HasFourTuple row.state)
     (hseated : TcpLayerTopTimersBurstHost.SynSeated row)

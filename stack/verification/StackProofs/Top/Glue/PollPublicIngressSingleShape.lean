@@ -27,10 +27,11 @@ inductive IngressEntryShape : Bool → Bool → List IngressSingleCall → Prop
       IngressEntryShape true active ((if first then [.sync] else []) ++ [.mark firstActive] ++ pull ++
         (if second then [.sync] else []) ++ [.mark active])
 
-/-- The calls from the device on. Without a frame there is one. -/
+/-- The calls from the device on. The poll ends with or without a frame. -/
 inductive IngressReceiveShape (eff : time.Instant) (acquiring active : Bool) :
     Option (Slice U8) → List IngressSingleCall → Prop
-  | empty : IngressReceiveShape eff acquiring active none [.receive eff none]
+  | empty (swept changed : Bool) :
+      IngressReceiveShape eff acquiring active none [.receive eff none, .finish swept, .keep changed]
   | frame {pull : List IngressSingleCall} (frame : Slice U8) (swept : Bool) (pulled : IngressPullShape pull) :
       IngressReceiveShape eff acquiring active (some frame)
         ([.receive eff (some frame)] ++ (if acquiring then [.acquiring active] else []) ++ [.deliver frame] ++
@@ -123,7 +124,8 @@ private theorem receive_calls {ready out : State} {acquiring active : Bool} {eff
       IngressSingleCalls driver tcp udp ready calls out := by
   obtain ⟨s, dev, waiting⟩ := ready
   cases run with
-  | empty receive => exact ⟨_, .empty, (IngressSingleCall.Ran.receive receive).calls⟩
+  | empty receive _ finish _ =>
+    exact ⟨_, .empty _ _, .call (.receive receive) (.call (.finish finish) (IngressSingleCall.Ran.keep ..).calls)⟩
   | @frame _ dev₁ dev₂ entered delivered cleared _ arrived _ _ _ swept _ _ receive _ enter deliver leave release pull
       finish _ =>
     obtain ⟨_, shape, pulled⟩ := pull_calls (driver := driver) (dev := dev₂) pull

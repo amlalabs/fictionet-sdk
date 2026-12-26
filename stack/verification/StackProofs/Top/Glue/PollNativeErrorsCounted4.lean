@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftRuns
 import StackProofs.Top.Glue.PollAnyIpV4ArrivalHost
-import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
+import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 import IpLayer.Top.ErrorRate
 
 /-! # The IPv4 errors IP owes, and the limit on their rate

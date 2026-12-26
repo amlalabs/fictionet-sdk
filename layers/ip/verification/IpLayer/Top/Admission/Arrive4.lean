@@ -49,7 +49,7 @@ host that takes in `arrivesFor4`, for one of its own addresses when it is for th
 a broadcast or multicast as for the host as it is. -/
 theorem addressed4_taking {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpAdmissionView}
-    {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {mtu : Usize} {timeout : U64}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {mtu : Usize} {timeout : U64}
     (reads : IpAdmissionReads mem host view)
     (valid : ConfigOk { view.config with mtu, reassembly_timeout_ms := timeout, any_ip := false } view.addresses4 e6 g4 g6)
     (groupsLen : host.groups4_len.val ≤ 8) (groups : host.groups4.val.take host.groups4_len.val = g4)

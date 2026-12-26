@@ -24,7 +24,7 @@ variable {R MB : Usize}
 /-- Postcondition of native `v4.echo` directly on `IpEvolvedInv` with live
 static routes `r4`/`r6`. -/
 structure V4EchoEvolvedPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (w : List UInt8) (link : StackBoundary.LinkCast) (t : Nat)
@@ -67,7 +67,7 @@ theorem sendLimit4_hostConfigWithStatic (cfg : HostConfig) (sg4 : Option U32) (s
 /-- Native `v4.echo` directly on `IpEvolvedInv` with arbitrary live static
 routes `r4`/`r6`. -/
 theorem v4_echo_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

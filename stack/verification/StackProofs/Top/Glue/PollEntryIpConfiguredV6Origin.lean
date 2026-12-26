@@ -69,7 +69,7 @@ theorem ipEvolvedStep_reasm_entry
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step
     exact fun _ held => Or.inl (List.mem_filter.mp held).1
   | configuredReconfig6 e e6 gw6 now6 six =>
-    obtain ⟨_, _, _, moved⟩ := step
+    obtain ⟨_, _, _, _, moved⟩ := step
     rcases moved with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩
     all_goals exact fun _ held => Or.inl held
 

@@ -3,6 +3,7 @@ import LayerTcpAcceptance.StackCalls
 import TcpLayer.Lemmas.ReceiveGives.Aborted
 import TcpLayer.Lemmas.ReceiveGives.Quiet
 import TcpLayer.Top.Calls.Relation
+import TcpLayer.Top.Join.Unopened
 
 /-! # The row of the last name an OPEN gave its place
 
@@ -32,16 +33,13 @@ theorem row_of_latest_name (rel : TcpRel mem laws config key cookieKey deviceMtu
     (kept : ¬ NameReleased (project l) (tcpNameId nm)) :
     TcpEffect.ownsName row nm.generation ∨
       (row.generation = 0#u64 ∧ row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize) := by
-  obtain ⟨-, _, base, names, -⟩ := rel
-  obtain ⟨cs, own, rows, -⟩ := base.witness
+  obtain ⟨-, _, base⟩ := rel
+  obtain ⟨inv, names, -⟩ := id base
+  obtain ⟨cs, own, rows, -⟩ := inv.witness
   have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
   by_cases zero : row.generation = 0#u64
-  · have closed : row.incarnation.state = .Closed := by
-      by_contra open_
-      obtain ⟨_, -, positive⟩ := active_of_open rows.rows slot open_
-      rw [zero] at positive
-      exact absurd positive (by decide)
-    exact .inr ⟨zero, closed, ((rows.2.ends nm.row row slot).fresh closed zero).1⟩
+  · have fresh := base.unopened nm.row row slot zero
+    exact .inr ⟨zero, fresh.closed, fresh.unread⟩
   have ours := names.rows nm.row row slot
   have same : slotRecordId nm.row row = tcpNameId nm :=
     Nat.le_antisymm (latest _ (names.numbered nm.row row slot zero) (slotRecordId_row nm.row row))

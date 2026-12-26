@@ -46,7 +46,7 @@ private theorem exp_bind {α β : Type} {x : Result α} {a : α} {f : α → Res
 /-- Update `s.reasm` and `q.reasm` inside `IpEvolvedInv` when `count`, `data_max`,
 and `holding` are preserved and every surviving entry keeps `sound` and `v4Live`. -/
 theorem IpEvolvedInv.with_reasm_eq
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -67,7 +67,7 @@ theorem IpEvolvedInv.with_reasm_eq
 
 /-- Postcondition of `v6.timed_out` on `IpEvolvedInv` with arbitrary live static routes `r6`. -/
 structure V6TimedOutEvolvedPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (atIdx : Usize) (now : U64)
     (k : Key) (h' : IpHostV6X R MB) (owe : Option StackBoundary.Frame) (sg6 : Option U128) : Prop where
@@ -95,7 +95,7 @@ structure V6TimedOutEvolvedPost
 
 /-- Native `v6.timed_out` on `IpEvolvedInv` with arbitrary live static routes `r4`/`r6`. -/
 theorem v6_timed_out_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -456,7 +456,7 @@ theorem v6_timed_out_evolved
 
 /-- Postcondition of `Ip.end_slot` on an expired IPv6 slot in `IpEvolvedInv`. -/
 structure EndSlot6EvolvedPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (atIdx : Usize) (eff : U64)
     (ss : Slice reasm.Slot) (hvl : atIdx.val < ss.val.length)
@@ -493,7 +493,7 @@ structure EndSlot6EvolvedPost
 
 /-- Native `Ip.end_slot` on an expired IPv6 slot in `IpEvolvedInv`. -/
 theorem end_slot6_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

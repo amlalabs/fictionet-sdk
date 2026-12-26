@@ -40,7 +40,7 @@ theorem finish_egress_poll_keeps {ss after : sockets.SocketSet TM UM TE B G C O 
     I after.tcp.host ∧ after.tcp.due_at = ss.tcp.due_at ∧ after.tcp.now = ss.tcp.now := by
   unfold sockets.upper.SocketSet.finish_egress_poll at run
   split at run
-  · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  · obtain ⟨⟨_, _, _⟩, _, run⟩ := Library.bind_ok_inv run
     simp only [Std.uncurry_apply_pair] at run
     split at run
     · obtain ⟨⟨_, table⟩, settled, run⟩ := Library.bind_ok_inv run

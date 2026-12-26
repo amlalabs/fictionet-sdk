@@ -49,7 +49,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The host drops a fragment without data, one whose Fragment header starts past octet 128, and one
 whose data ends past the `room` of a slot, which is 1,460 octets or more where IPv6 runs. -/
-theorem fragDrop6_of_read {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+theorem fragDrop6_of_read {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {p : List UInt8} {position room start length : Nat}
     (after_header : 40 ≤ position) (holds : 1280 ≤ c.mtu.val → 1460 ≤ room)
     (starts : (piece6 p (limit6 p) position).start = start)

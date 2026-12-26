@@ -1,7 +1,7 @@
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Effect.Sockets.SocketSetKept
 
-/-! # No call but a poll moves TCP's clock
+/-! # No call but a poll moves TCP's clock or takes a mark back
 
 `sockets.tcp.now` is the time the TCP table gives the TCP layer in every socket call
 (`stack/src/sockets/tcp.rs`). The four polls write it (`TcpClock.lean`). Here: every other public call

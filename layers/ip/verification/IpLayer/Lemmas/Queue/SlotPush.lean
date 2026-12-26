@@ -307,7 +307,8 @@ theorem revalidated_owed_hop_spec
       | .V6 _ => decoded.bind fun header =>
         if (header.source = 0#u128 ∧ header.destination = mld.ALL_MLDV2_ROUTERS) ∨
             ((addresses.val.take host.v6_len.val).any (fun c => decide (c.address = header.source))) = true
-        then (hop6Of host.config.gateway6 (addresses.val.take host.v6_len.val) header.destination).map
+        then (hop6Of host.config.gateway6 ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩
+            header.destination).map
           (fun hop => .V6 (core.num.U128.to_be_bytes hop))
         else none ⦄ := by
   unfold Host.revalidated_owed_hop

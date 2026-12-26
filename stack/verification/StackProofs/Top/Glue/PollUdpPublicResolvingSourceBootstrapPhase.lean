@@ -130,7 +130,7 @@ theorem bootstrapUdp_sendable {mem : memory.Memory UM U P Rows Addr} (laws : Row
       have send : bootstrap_send .Acquiring m.local m.remote =
           ok (decide (core.num.U32.from_be_bytes t.occ.remote = core.num.U32.MAX)) := by
         rw [entry.localEq, entry.remoteEq]
-        simp [bootstrap_send, bootstrapUdpZero, lift, zero]
+        simp [UdpLayerRfc.bootstrap_send_eq, UdpLayerRfc.bootSendOf, bootstrapUdpZero, zero]
       simp only [check, ↓reduceIte, send, Std.bind_ok, decide_eq_true_eq]
       obtain ⟨found, find, holder⟩ := udpFindAcquiring_iff laws table t.occ.srcPortNz on
       split
@@ -221,10 +221,10 @@ theorem UdpEndCall.phases {udp : sockets.UdpMemory UM UE U P Rows Addr} {before 
         t.InPhase (memOf udp) before.udp.udp phase) := by
   cases call with
   | invalidHandle refused => cases Library.ok_inj (refused.symm.trans named)
-  | noRow selected missing _ _ =>
+  | noRow selected missing =>
     obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (selected.selected.symm.trans named))
     cases Library.ok_inj (missing.symm.trans read)
-  | @ended _ slot' _ row' selected rows _ _ =>
+  | @ended _ slot' _ row' selected rows _ =>
     obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (selected.selected.symm.trans named))
     obtain rfl := Option.some.inj (Library.ok_inj (rows.read.symm.trans read))
     intro t _

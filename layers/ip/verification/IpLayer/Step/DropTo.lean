@@ -21,7 +21,7 @@ open IpLayerSend IpLayerRedirect in
 /-- Each surviving frame satisfies the existing owed-frame route invariant
 with the installed IPv6 addresses and gateway. -/
 theorem revalidate_frame6_owed_ok (c : Config) (e4 : List Cidr4)
-    (before after : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (before after : Addresses6) (g4 : List U32) (g6 : List U128)
     (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths) (paths : PathsInv c redir st)
     (gateway : U128) (packet updated : StackBoundary.Frame)
     (valid : OwedFrameOk c e4 before g4 g6 redir packet)
@@ -61,7 +61,7 @@ theorem revalidate_frame6_owed_ok (c : Config) (e4 : List Cidr4)
       let destination : U128 := ⟨BitVec.ofNat 128 (v6Dst packet.bytes)⟩
       simp only [revalidate_frame6, family, ipv6, ↓reduceIte] at survives
       change (if (source = 0#u128 ∧ destination = mld.ALL_MLDV2_ROUTERS) ∨
-          after.any (fun address => decide (address.address = source)) = true then
+          after.held.any (fun address => decide (address.address = source)) = true then
         (hop6Of gateway after destination).map (fun hop => { packet with nextHop := natBytes 16 hop.val })
         else none) = some updated at survives
       split at survives
@@ -107,7 +107,7 @@ structure RevalidatedOwed6
   size_eq : updated.icmp.size = host.icmp.size
   start_eq : updated.icmp.start = host.icmp.start
   owes : Owes mem updated.icmp (fs.filterMap (revalidate_frame6 host.config.gateway6
-    (addresses.val.take host.v6_len.val)))
+    ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩))
 
 /-- Reconfigure the native owed FIFO in place, retaining order and using
 the same memory geometry. All other host fields are carried through. -/
@@ -164,7 +164,7 @@ open IpLayerSend in
 /-- `Ip::unreachable hop` drops the owed messages to the failed hop and what the host routes through it. -/
 theorem unreachable_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hop : fictionet_core.addresses.Address) (resolution : U64) :
     ∃ s', Ip.unreachable mem s hop resolution = ok s' ∧ s'.host.now = s.host.now ∧

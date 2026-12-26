@@ -30,7 +30,7 @@ variable {R MB : Usize}
 
 /-- Replace `s.reasm` with `r_cur` and `q.reasm` with `rest ++ [(k, r_new)]` in `IpEvolvedInv`. -/
 theorem ipEvolvedInv_with_reasm_update
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -65,7 +65,7 @@ theorem ipEvolvedInv_with_reasm_update
 /-- Freeing slot `atIdx` from any intermediate `r_x` (whose memory and slots
 other than `atIdx` match `r0`) restores `IpEvolvedInv` on `qrRest`. -/
 theorem reasm_free_drop_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -145,7 +145,7 @@ theorem reasm_free_drop_evolved
 /-- Silent post-fragment step (`dropReasm4` or `completeReasmIcmp4`, possibly
 with a static-route IPv4 gateway `sg4`). -/
 structure V4FragPostStepEvolved
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s s' : StackDriven.IpState R MB) (q1 : Whole.State) (t : Nat)
     (ev2 : Whole.Ev) (sg4 : Option U32) (q2 : Whole.State) : Prop where
@@ -178,7 +178,7 @@ theorem fragment4_reads {H : Whole.Hosts} {ch : Choices} {t : Nat} {w : List UIn
 is, taken in, with its datagram complete, or dropped with its reassembly for an overlap or alone at a
 full table. -/
 def V4FragBodyEvolved
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s s' : StackDriven.IpState R MB) (q : Whole.State) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -225,7 +225,7 @@ theorem reasmV6Inv_append_v4 {cfg : HostConfig}
 
 /-- Run `reasm.Reassembly.complete` and (when complete) `v4_reassembled_evolved`. -/
 theorem v4_frag_finish_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -338,7 +338,7 @@ theorem v4_frag_finish_evolved
 slot is freed and the reassembly is dropped via `.discardOverlap4` or
 `.frag4` + `.dropReasm4 k`. -/
 theorem v4_frag_past_last_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

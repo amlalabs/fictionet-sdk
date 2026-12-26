@@ -42,10 +42,6 @@ theorem installedAssigned6_length_le_cap (s : StackDriven.IpState R MB) (six : C
   unfold installedAssigned6
   exact List.length_take_le _ _
 
-theorem installedAssigned6_length_le_four (s : StackDriven.IpState R MB) (six : Configured6) :
-    (installedAssigned6 s six).length ≤ 4 :=
-  (installedAssigned6_length_le_cap s six).trans (Nat.min_le_left _ _)
-
 theorem installedAssigned6_eq_assignedFrom {s : StackDriven.IpState R MB} {six : Configured6}
     (hFit : (assignedFrom six 0).length ≤ stackV6Cap s) :
     installedAssigned6 s six = assignedFrom six 0 :=
@@ -130,12 +126,19 @@ theorem apply6_static_trunc_spec
   rw [taken] at addresses
   have fits : s'.host.v6_len.val ≤ held.length := by rw [length]; exact post.room.trans (Nat.min_le_left _ _)
   have changes := congrArg (fun state : StackDriven.IpState R MB => state.host.six.changes) post.frame
+  have networks : configuredCidrs s'.host.six = configuredCidrs s.host.six :=
+    (congrArg (fun state : StackDriven.IpState R MB => configuredCidrs state.host.six) post.frame).trans rfl
+  have view : ipAdmissionView { s'.host with icmp := s.host.icmp, six := s.host.six } = ipAdmissionView s'.host := by
+    simp only [ipAdmissionView, networks]; rfl
+  have owes := post.owes
+  beta_reduce at owes
+  rw [view] at owes
   exact ⟨s', {
     run := post.run
     shape := by rw [show s'.host.six.changes = _ from changes]; exact post.frame
     addresses := ⟨held, read, fits, by
       rw [← addresses, List.length_take]; exact (Nat.min_eq_left fits).symm, addresses⟩
-    count := post.count, size := post.size, owes := post.owes, routes := hr6 }⟩
+    count := post.count, size := post.size, owes := owes, routes := hr6 }⟩
 
 /-- Postcondition of `Ip.apply6` when every assigned address has a place. -/
 structure Apply6StaticPost

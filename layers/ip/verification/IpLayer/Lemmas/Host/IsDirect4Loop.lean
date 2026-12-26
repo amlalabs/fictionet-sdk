@@ -42,15 +42,26 @@ def allNodes2 : List UInt8 := [255, 2] ++ List.replicate 13 0 ++ [1]
 def solicitedOf (a : U128) : List UInt8 :=
   [255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255] ++ (natBytes 16 a.val).drop 13
 
-/-- The `rfc/ip` `HostConfig` of a layer with configuration `c`, configured
-addresses `e4` / `e6`, and dynamic multicast groups `g4` / `g6`. Definitionally
-equal to `RfcFormIpReading.ipHostOf`. -/
-def hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+/-- The IPv6 addresses of the host: those IP holds, and those configured, whatever
+the link reported of them. -/
+structure Addresses6 where
+  held : List Cidr6
+  configured : List Cidr6
+
+/-- The addresses whose networks are on the link (RFC 5942 1). -/
+def Addresses6.networks (e6 : Addresses6) : List Cidr6 := e6.held ++ e6.configured
+
+/-- The `rfc/ip` `HostConfig` of a layer with configuration `c`, addresses
+`e4` / `e6`, and dynamic multicast groups `g4` / `g6`: `RfcFormIpReading.ipHostOf` of
+the addresses it holds, with the networks of the configured ones on the link too. -/
+def hostOf (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) : HostConfig :=
-  RfcFormIpReading.ipHostOf c.gateway4 c.gateway6 c.hop_limit c.mtu c.reassembly_timeout_ms c.loopback
-    (e4.map fun e => (e.address, e.«prefix»))
-    (e6.map fun e => (e.address, e.«prefix»))
-    g4 g6
+  { RfcFormIpReading.ipHostOf c.gateway4 c.gateway6 c.hop_limit c.mtu c.reassembly_timeout_ms c.loopback
+      (e4.map fun e => (e.address, e.«prefix»))
+      (e6.held.map fun e => (e.address, e.«prefix»))
+      g4 g6 with
+    onLink6 := fun a => e6.networks.any fun e =>
+      (BitVec.ofNat 128 (beNat a 0 16) &&& mask6Of e.«prefix».val) == (e.address.bv &&& mask6Of e.«prefix».val) }
 
 /-- A configured IPv4 address `e` is a valid unicast address of its subnet among
 the addresses `e4`, by name. -/
@@ -74,17 +85,17 @@ structure Addr4Ok (e4 : List Cidr4) (e : Cidr4) : Prop where
   non-loopback);
 * reportable IPv4/IPv6 multicast groups (`g4`, `g6`), IPv6 ones only with an MTU `≥ 1280`. -/
 structure ConfigOk
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) : Prop where
   /-- The MTU is at least 1280 with IPv6 addresses, 576 without. -/
-  mtu_ge : (if e6 = [] then 576 else 1280) ≤ c.mtu.val
+  mtu_ge : (if e6.held = [] then 576 else 1280) ≤ c.mtu.val
   mtu_le : c.mtu.val ≤ 65535
   hop_limit_pos : 0 < c.hop_limit.val
   reassembly_timeout_pos : 0 < c.reassembly_timeout_ms.val
   /-- Every IPv4 address is a valid unicast address of its subnet. -/
   addrs4_ok : ∀ e ∈ e4, Addr4Ok e4 e
   /-- Every IPv6 address is a valid unicast address. -/
-  addrs6_ok : ∀ e ∈ e6, e.«prefix».val ≤ 128 ∧
+  addrs6_ok : ∀ e ∈ e6.held, e.«prefix».val ≤ 128 ∧
     e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
   /-- Every IPv4 group is reportable. -/
   groups4_ok : ∀ g ∈ g4, g.val / 2 ^ 28 = 14 ∧ g ≠ 0xe0000001#u32
@@ -92,66 +103,65 @@ structure ConfigOk
   groups6_ok : ∀ g ∈ g6, g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧
     g ≠ mld.ALL_NODES ∧ 1280 ≤ c.mtu.val
 
-theorem hostOf_local4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem hostOf_local4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (a : List UInt8) :
     (hostOf c e4 e6 g4 g6).local4 a = e4.any (fun e => a == natBytes 4 e.address.val) := by
   simp [hostOf, RfcFormIpReading.ipHostOf, List.any_map, Function.comp_def]
 
-theorem hostOf_broadcast4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem hostOf_broadcast4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (a : List UInt8) :
     (hostOf c e4 e6 g4 g6).broadcast4 a =
       e4.any (fun e => decide (e.«prefix».val < 31) && a == natBytes 4 (directed e).toNat) := by
   simp [hostOf, RfcFormIpReading.ipHostOf, directed, List.any_map, Function.comp_def]
 
-theorem hostOf_groups4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem hostOf_groups4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (a : List UInt8) :
     (hostOf c e4 e6 g4 g6).groups4 a =
       (a == ([224, 0, 0, 1] : List UInt8) || g4.any (fun g => a == natBytes 4 g.val)) := rfl
 
-theorem hostOf_own6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem hostOf_own6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (a : List UInt8) :
-    (hostOf c e4 e6 g4 g6).own6 a = e6.any (fun e => a == natBytes 16 e.address.val) := by
+    (hostOf c e4 e6 g4 g6).own6 a = e6.held.any (fun e => a == natBytes 16 e.address.val) := by
   simp [hostOf, RfcFormIpReading.ipHostOf, List.any_map, Function.comp_def]
 
-theorem hostOf_groups6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem hostOf_groups6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (a : List UInt8) :
     (hostOf c e4 e6 g4 g6).groups6 a =
       (a == allNodes1 || a == allNodes2 ||
-        e6.any (fun e => a == solicitedOf e.address) ||
+        e6.held.any (fun e => a == solicitedOf e.address) ||
         g6.any (fun g => a == natBytes 16 g.val)) := by
   simp [hostOf, RfcFormIpReading.ipHostOf, allNodes1, allNodes2, solicitedOf,
     List.any_map, Function.comp_def]
 
-theorem hostOf_onLink6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem hostOf_onLink6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (a : List UInt8) :
     (hostOf c e4 e6 g4 g6).onLink6 a =
-      e6.any (fun e => (BitVec.ofNat 128 (beNat a 0 16) &&& mask6Of e.«prefix».val) ==
-        (e.address.bv &&& mask6Of e.«prefix».val)) := by
-  simp [hostOf, RfcFormIpReading.ipHostOf, mask6Of, List.any_map, Function.comp_def]
+      e6.networks.any (fun e => (BitVec.ofNat 128 (beNat a 0 16) &&& mask6Of e.«prefix».val) ==
+        (e.address.bv &&& mask6Of e.«prefix».val)) := rfl
 
-theorem hostOf_mtu4_ge_576 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem hostOf_mtu4_ge_576 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} (hok : ConfigOk c e4 e6 g4 g6) :
     576 ≤ c.mtu.val ∧ c.mtu.val ≤ 65535 := by
   have h1 := hok.mtu_ge; have h2 := hok.mtu_le
   split at h1 <;> omega
 
 /-- The first-hop MTU of an IPv6 path is the link's (RFC 8201 5.2). -/
-theorem hostOf_mtu6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem hostOf_mtu6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) : (hostOf c e4 e6 g4 g6).mtu6 = c.mtu.val := rfl
 
 /-- A node with an IPv6 address is on a link of MTU 1280 or more. -/
-theorem hostOf_mtu6_ge_1280 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {g4 : List U32} {g6 : List U128} (hok : ConfigOk c e4 e6 g4 g6) (hne : e6 ≠ []) :
+theorem hostOf_mtu6_ge_1280 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
+    {g4 : List U32} {g6 : List U128} (hok : ConfigOk c e4 e6 g4 g6) (hne : e6.held ≠ []) :
     1280 ≤ c.mtu.val ∧ (hostOf c e4 e6 g4 g6).mtu6 = c.mtu.val := by
   have h1 := hok.mtu_ge
   simp only [hne, ↓reduceIte] at h1
   exact ⟨h1, rfl⟩
 
-theorem hostOf_pmtuPath6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem hostOf_pmtuPath6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) :
     (hostOf c e4 e6 g4 g6).pmtuPath6 = RfcFormIpReading.ipPmtuPath6 := rfl
 
-theorem hostOf_discover6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem hostOf_discover6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) : (hostOf c e4 e6 g4 g6).discover6 = true := rfl
 
 /-! ## `mask4`, `mask6`, `payload_limits`, and `Host.tick` -/

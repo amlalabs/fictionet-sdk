@@ -22,11 +22,11 @@ namespace TcpLayerTopInv
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
-  {receiveBytes : Usize} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+  {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {h : List LayerEv}
 
-theorem ClockInv.with_cookie_sent_at (inv : ClockInv mem laws receiveBytes key cookieKey deviceMtu s l) (c : Option U64) :
-    ClockInv mem laws receiveBytes key cookieKey deviceMtu { s with cookie_sent_at := c } l := by
+theorem ClockInv.with_cookie_sent_at (inv : ClockInv mem laws config key cookieKey deviceMtu s l) (c : Option U64) :
+    ClockInv mem laws config key cookieKey deviceMtu { s with cookie_sent_at := c } l := by
   cases inv; constructor <;> assumption
 
 theorem HostQueueInv.with_cookie_sent_at (inv : HostQueueInv mem laws s l) (c : Option U64) :

@@ -28,6 +28,12 @@ include entriesLaw
 stored timeouts fitting. -/
 theorem tcpTableSettingsFit_frame : TcpSettingsFrame tcp (TcpTableSettingsFit tcp) where
   same fit kept := TcpTableSettingsFit.same_entries fit kept.entries
+  forgot rooms fit := by
+    intro final read i entry found
+    obtain ⟨_, _, was, now, _, same⟩ := rooms.read entriesLaw
+    cases Library.ok_inj (now.symm.trans read)
+    obtain ⟨_, at_, rfl⟩ := same i entry found
+    exact (fit was at_ :)
   written {before entries back slot next} fit lent left := by
     obtain ⟨actual, restore, readBefore, native, readBack⟩ := entriesLaw before.entries
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans lent)

@@ -26,7 +26,7 @@ local notation "OpenAnswer" => core.result.Result fictionet_interface_streams.tc
 local notation "HostCalls" => List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)
 
 /-- `open_active_once` makes the host calls `tcpAskOpenCalls` names. -/
-private theorem tcp_open_active_once_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize}
+theorem tcp_open_active_once_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize}
     {ends : sockets.tcp_calls.Active} {result : OpenAnswer} (asked : opens at_)
     (run : sockets.tcp_calls.TcpSockets.open_active_once tcp ts at_ ends = ok (result, ts'))
     (set : ts.host.device_mtu = mtu)
@@ -35,6 +35,13 @@ private theorem tcp_open_active_once_calls (law : RowsLawful TcpRows) {ts ts' : 
       TcpTableRanCalls tcp laws mtu opens ts calls ts' :=
   tcp_ask_open_calls law (fun _ kept called => .of_open_active (kept.trans set) v6 asked called)
     (StackEffect.tcpSockets_open_active_once_ran run)
+
+/-- `retry_ephemeral` makes a try for each ephemeral port. -/
+theorem tcp_ephemeral_count : ∃ count, sockets.tcp.EPHEMERAL_COUNT = ok count ∧ count.val = 16384 := by
+  unfold sockets.tcp.EPHEMERAL_COUNT fictionet_layer_tcp.user.EPHEMERAL_FIRST
+  obtain ⟨count, subtracts, value, _⟩ := Library.ok_of_spec (U32.sub_spec (x := 65536#u32)
+    (y := UScalar.cast .U32 49152#u16) (by simp))
+  exact ⟨count, by simpa only [lift, Std.bind_ok] using subtracts, by simpa using value⟩
 
 variable (tcp) in
 /-- The host calls of the loop of `retry_ephemeral`, read off its own end test: while tries are left,

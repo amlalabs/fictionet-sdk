@@ -48,10 +48,10 @@ theorem UdpEndsNow.of_chosen4 {slot len : Usize} {mode : fictionet_interface_dat
     (read : udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
       table.udp.rows slot = ok (some row))
     (free : row.address = none) (bound : row.port ≠ 0#u16) (to_ : port ≠ 0#u16)
-    (remote : core.num.U32.from_be_bytes ip ≠ 0#u32) (small : len.val ≤ table.payload4_max.val)
+    (remote : core.num.U32.from_be_bytes ip ≠ 0#u32) (small : len.val ≤ (udpLimits st).1.val)
     (fits : st.ip.host.v4_len.val ≤ 4) (picked : UdpSourceFor st (.V4 ip) (some (.V4 src))) :
     UdpEndsNow udp table st slot mode ⟨⟨.V4 ip, port⟩, none⟩ len (.Ok (.V4 src, .V4 ip, .Unchecked)) := by
-  refine .of_not_do other read ((udpEndsFrom_chosen (by simp [udpSourceLeft, udpNamed, free]) picked).trans ?_) (.inr (picked.held4 fits))
+  refine .of_not_do other read ((udpEndsFrom_chosen (by simp [udpSourceLeft, udpNamed, free]) picked).trans ?_) (by simp) (picked.held4 fits)
   unfold sockets.udp_calls.ends_of
   simp [bound, to_, lift, remote, small, source_of_explicit_unchecked free picked.nonzero]
 

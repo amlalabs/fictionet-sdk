@@ -6,7 +6,6 @@ import FictionetStack.Groups.sockets_TcpHandle
 import FictionetStack.Groups.sockets_tcp_OptionsError
 import FictionetStack.Groups.sockets_tcp_TcpOptions
 import FictionetStack.Groups.sockets_tcp_TcpSockets
-import FictionetStack.Groups.sockets_tcp_TcpSockets_set_options
 
 /-! # When `set_options` takes a TCP socket's options -/
 

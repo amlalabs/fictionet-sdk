@@ -308,7 +308,7 @@ structure Apply6ExistingSlotPurePost (s : ArrayLink) (place : Usize) (n : nd.Nei
       (¬ s.owed_up_len.val < 32 → s1 = s))
   none_slot : (actions.queued ≠ .Unreachable → after = none →
       s1.nd.cache.val[place.val]? = some nd.NO_NEIGHBOUR6 ∧
-      s1 = { s with nd := { s.nd with cache := s1.nd.cache, ns_unheld := whenMax s.nd.ns_unheld n.ns_spaced_from } })
+      s1 = { s with nd := { s.nd with cache := s1.nd.cache, ns_unheld := noted s.nd.ns_unheld n } })
   some_slot : (actions.queued ≠ .Unreachable → ∀ en, after = some en →
       ∃ nb1, s1.nd.cache.val[place.val]? = some nb1 ∧
         nb1.address = n.address ∧ nb1.entry = en ∧ nb1.failed = false ∧
@@ -443,8 +443,8 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
         have h := List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl8 : place.val < s.nd.cache.val.length)
         rw [hn_get] at h; simp only [Array.val_to_slice] at hevv; rw [hevv]; exact Option.some.inj h.symm
       rw [hev_eq] at hev
-      let s3 : ArrayLink := { s with nd := { s.nd with ns_unheld := whenMax s.nd.ns_unheld n.ns_spaced_from } }
-      have hnote : discovery.Link.note_ns_evicted Mem s n.ns_spaced_from = ok s3 := note_ns_evicted_spec s n.ns_spaced_from
+      let s3 : ArrayLink := { s with nd := { s.nd with ns_unheld := noted s.nd.ns_unheld n } }
+      have hnote : discovery.Link.note_ns_evicted Mem s n = ok s3 := note_ns_evicted_spec s n
       obtain ⟨sl5, hsl5, hsl5v⟩ := LinkStationSend.ok_of_spec
         (Slice.update_spec s3.nd.cache.to_slice place nd.NO_NEIGHBOUR6 (by simp [Slice.length, Array.val_to_slice]; exact hpl8))
       let c_arr : Std.Array nd.Neighbour6 8#usize := arrayMutBack s3.nd.cache sl5
@@ -695,6 +695,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
               row := hbef
               evict := .keep (by simp)
               sameReach := same_reach_spec n.entry.reach en.reach
+              spacing := rfl
               room := ?_
               stamp := by rw [move, restamp]; exact stamp
               allocation := by
@@ -713,7 +714,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
                 ns_spaced_from := n.ns_spaced_from
                 confirmed := LinkEffect.apply6Confirmed s.now en.reach false n (moved || re_solicit) } = p0 := by
             dsimp only [p0]; split_ifs <;> rfl
-          simpa only [LinkEffect.apply6NsFrom, Bool.false_eq_true, ↓reduceIte, restamp, placed] using hfin_ok
+          simpa only [Bool.false_eq_true, ↓reduceIte, restamp, placed] using hfin_ok
       have hs1_nd : s1.nd = { s.nd with cache := c_arr } := by rw [hs1_eq, hs5_eq]
       have hs1_c : s1.nd.cache = c_arr := by rw [hs1_nd]
       have hs1_now : s1.now = s.now := by rw [hs1_eq, hs5_eq]

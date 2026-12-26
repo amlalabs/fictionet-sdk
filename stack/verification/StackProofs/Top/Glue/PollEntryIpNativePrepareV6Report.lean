@@ -25,11 +25,12 @@ variable {R MB : Usize}
 /-- Native 3-piece `v6.report` specification for ICMPv6 Time Exceeded (code 1,
 `group := false`) across ALL `68..65535` MTUs and arbitrary live static routes `r6`. -/
 theorem native_v6_report_time_exceeded_3
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     (host : StackHost R MB) (q : Whole.State) (now : U64) (cast : fictionet_interface_packets.LinkCast)
     (hml : MemLaws (ipMem R MB)) (hcfg : host.config = c) (hok : RoutedConfigOk c e4 e6 g4 g6)
     (haddr6 : ∃ s6, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
-      host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6)
+      host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6.held)
+    (networks : e6.configured = configuredCidrs host.six)
     (howes : Owes (ipMem R MB) host.icmp q.owed)
     (hsz_ge : c.mtu.val ≤ host.icmp.size.val)
     (hadd_cap : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
@@ -71,7 +72,7 @@ theorem native_v6_report_time_exceeded_3
       (fun src from_ => by
         rw [show src = source from
           UScalar.eq_of_val_eq (from_.trans (Nat.mod_eq_of_lt (IpLayerWire.beNat_lt _ 8 16)).symm)]
-        rw [Host.next_hop6, next_hop6_at_static_exact _ host addresses host.routes6.to_slice read bound rfl, same, hcfg])
+        rw [Host.next_hop6, next_hop6_at_static_exact _ host addresses host.routes6.to_slice read bound rfl, same, ← networks, hcfg])
       { error := .V6TimeExceeded 1#u8, group := false } (.inr (.inl ⟨1#u8, by decide, rfl⟩))
   have kept := kept_of_owed (v6_report_owed ..) run
   refine ⟨h', owe, run, core, ⟨by rw [kept], by rw [kept], by rw [kept]⟩, last, owes, count, size, limit, ?_⟩

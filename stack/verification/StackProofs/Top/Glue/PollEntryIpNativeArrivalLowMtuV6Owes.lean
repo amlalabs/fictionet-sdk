@@ -23,7 +23,7 @@ section NativeArrivalLowMtuV6Owes
 variable {R MB : Usize}
 
 private theorem ip_prepare_from_leftOwed_native
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -244,7 +244,7 @@ private theorem ip_prepare_from_leftOwed_native
 `Ip.prepare` / `Ip.unblocked`, without requiring `s.host.now ≤ callNow now`
 when routes are empty. -/
 theorem ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

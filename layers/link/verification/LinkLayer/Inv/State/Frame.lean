@@ -165,6 +165,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         owedNs_perm := h (.cache .owedNsPerm)
         nsTimes_bound := h (.cache .nsTimesBound)
         ns_unheld_le := h (.cache .nsUnheldLe)
+        ns_sourced := h (.cache .nsSourced)
         cache_spaced_le_since := h (.cache .cacheSpacedLeSince)
         retransChangedAt_le := h (.cache .retransChangedAtLe)
         routers_nodup := h (.nd .routersNodup)

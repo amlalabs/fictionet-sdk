@@ -150,7 +150,7 @@ private theorem ip_set_acquiring4_eq (ip : StackDriven.IpState R MB) (enabled : 
   cases enabled <;> rfl
 
 private theorem ipControlAt_set_acquiring4
-    {hosts : Whole.Hosts} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {hosts : Whole.Hosts} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {ctor : Whole.State → Prop}
     {ip : StackDriven.IpState R MB} {log : List Whole.Ev} {calls : List IpControlEv}
     {q : Whole.State}
@@ -234,7 +234,7 @@ theorem ipConfigRelBody_set_acquiring4_stable
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {ip : StackDriven.IpState R MB} {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
     {q : Whole.State} {liveOwed : List StackBoundary.Frame}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     (atIp : IpControlAt hosts c e4 e6 g4 g6 ctor ip (ipConfigHostLog g₂) h₂ q)
     (hEq : liveOwed = q.owed)
     (hKept : Kept (ipConfigRfc hosts ipChoices) ipControlReading g₂ h₂)
@@ -270,7 +270,7 @@ theorem ipConfigRelBody_set_acquiring4_staged
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {baseIp ip : StackDriven.IpState R MB} {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
     {q : Whole.State} {liveOwed : List StackBoundary.Frame}
-    {baseC : Config} {baseE4 : List Cidr4} {baseE6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {baseC : Config} {baseE4 : List Cidr4} {baseE6 : Addresses6} {g4 : List U32} {g6 : List U128}
     (baseAt : IpControlAt hosts baseC baseE4 baseE6 g4 g6 ctor baseIp (ipConfigHostLog g₂) h₂ q)
     (hSt : IpConfigStable baseIp ip) (hb : IpLiveBounds ip)
     (ho : Owes (StackEffect.Tx.ipMem R MB) ip.host.icmp liveOwed)
@@ -327,7 +327,7 @@ theorem ipConfigRelBody_set_acquiring4
       (h₂ ++ [.above (.call (.acquiring enabled))])
       { q with acquiring4 := enabled } liveOwed ∧
     liveRoutes4 ip' = liveRoutes4 ip ∧ liveRoutes6 ip' = liveRoutes6 ip ∧
-    liveAddrs4 ip' = liveAddrs4 ip ∧ liveAddrs6 ip' = liveAddrs6 ip ∧
+    liveAddrs4 ip' = liveAddrs4 ip ∧ liveAddresses6 ip' = liveAddresses6 ip ∧
     liveGateway4 ip' = liveGateway4 ip ∧ liveGateway6 ip' = liveGateway6 ip ∧
     ip'.host.icmp = ip.host.icmp ∧ ip'.reasm = ip.reasm ∧
     ip'.deferred_at = ip.deferred_at ∧ ip'.retry = ip.retry ∧

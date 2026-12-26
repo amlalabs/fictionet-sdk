@@ -34,6 +34,9 @@ structure HeldAs {B E : Type} (old row : conn.Conn B E) : Prop where
   drained : old.incarnation.state = .Closed → old.recv_buffer.len = 0#usize → row.recv_buffer.len = 0#usize
   /-- A row in LISTEN has nothing to send. -/
   listening : TcpEffect.ListenEmpty old → TcpEffect.ListenEmpty row
+  /-- Past the handshake RCV.NXT and the right edge of the receive window do not move back. -/
+  forward : TcpEffect.Synchronized old.incarnation.state → row.incarnation.state = .Closed ∨
+    TcpEffect.Synchronized row.incarnation.state ∧ TcpEffect.received old ≤ TcpEffect.received row
 
 /-- `HeldAs`, and `row` waits as `old` did. -/
 structure HeldStill {B E : Type} (old row : conn.Conn B E) : Prop extends HeldAs old row where
@@ -52,7 +55,16 @@ section
 
 variable {B E : Type} {a b c : conn.Conn B E}
 
-theorem HeldAs.refl (row : conn.Conn B E) : HeldAs row row := ⟨rfl, rfl, id, id, fun _ => id, id⟩
+/-- A row with the same holder, state and buffers, whatever it waits for. -/
+theorem HeldAs.of_eq (same : (b.generation, b.orphaned, (TcpEffect.holder b).2) =
+    (a.generation, a.orphaned, (TcpEffect.holder a).2)) : HeldAs a b := by
+  simp only [TcpEffect.holder, Prod.mk.injEq] at same
+  obtain ⟨generation, orphaned, state, fin, unread, unsent, received, -⟩ := same
+  exact ⟨generation, orphaned, by unfold TcpEffect.SendShut; rw [state, fin]; exact id, state.trans,
+    fun _ => unread.trans, fun empty now => unsent.trans (empty (state.symm.trans now)),
+    fun past => .inr ⟨state ▸ past, received.ge⟩⟩
+
+theorem HeldAs.refl (row : conn.Conn B E) : HeldAs row row := .of_eq rfl
 
 theorem HeldAs.trans (first : HeldAs a b) (second : HeldAs b c) : HeldAs a c where
   generation := second.generation.trans first.generation
@@ -61,6 +73,8 @@ theorem HeldAs.trans (first : HeldAs a b) (second : HeldAs b c) : HeldAs a c whe
   closed := fun gone => second.closed (first.closed gone)
   drained := fun gone empty => second.drained (first.closed gone) (first.drained gone empty)
   listening := fun empty => second.listening (first.listening empty)
+  forward := fun past => (first.forward past).elim (.inl ∘ second.closed) fun ⟨mid, early⟩ =>
+    (second.forward mid).imp_right (.imp_right early.trans)
 
 theorem HeldStill.refl (row : conn.Conn B E) : HeldStill row row := ⟨.refl row, .inr rfl⟩
 
@@ -92,6 +106,7 @@ theorem SameHolder.of_waiter (same : TcpEffect.Keeps b a) : SameHolder a b where
   closed := same.closed
   drained := same.drained
   listening := same.listening
+  forward := same.forward
   front := same.front
 
 /-- A row that still waits after the step waited for the same address before it. -/

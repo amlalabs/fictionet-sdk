@@ -5,6 +5,7 @@ public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.unheld_Lost
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
@@ -49,7 +50,7 @@ def nd.Nd.victim_loop
   (s1 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (i9 : Std.U64) (i10 : Std.U128) (i11 : Std.Usize)
   (t3 : Clause0_Destinations6) (e : nd.Enabled) (i12 : Std.U64) (i13 : Std.U64)
-  (w : When) (w1 : When) (i14 : Std.Usize) (claim : nd.Claim)
+  (w : When) (u : unheld.Unheld) (i14 : Std.Usize) (claim : nd.Claim)
   (count : Std.Usize) (cache : Slice nd.Neighbour6) (best : Std.Usize)
   (best_rank : Std.U8) (best_age : Std.U64) («at» : Std.Usize) :
   Result Std.Usize
@@ -83,7 +84,7 @@ def nd.Nd.victim_loop
           enabled_at := i12,
           rs_delay := i13,
           last_rs := w,
-          ns_unheld := w1,
+          ns_unheld := u,
           dest_next := i14
         } n.address
     let age ← nd.place_age n
@@ -95,7 +96,7 @@ def nd.Nd.victim_loop
       else ok (best, best_rank, best_age)
     let at1 ← «at» + 1#usize
     nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1
-      i9 i10 i11 t3 e i12 i13 w w1 i14 claim count cache best1 best_rank1
+      i9 i10 i11 t3 e i12 i13 w u i14 claim count cache best1 best_rank1
       best_age1 at1
   else ok best
 partial_fixpoint

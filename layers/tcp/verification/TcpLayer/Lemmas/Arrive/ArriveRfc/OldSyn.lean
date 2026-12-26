@@ -88,11 +88,11 @@ theorem challenge_run {row row' : conn.Conn B E} {sg : arrive.Seg}
     exact ⟨_, owe, by simp [owed, Library.ok_inj ack, crossing]⟩
 
 /-- After the ACK, the text is taken from a row with `row1`'s receive side and state, and the
-last steps leave the receive state of the text. -/
+last steps leave the receive side and the state of the text. -/
 theorem go_tail_text {row1 row' : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8} {ce acc : Bool}
     {length : U64} (tail : TcpEffect.GoTail iR iM eR eM row1 sg bytes ce acc length row') :
     ∃ entered taken, arrive.Conn.arrive_text iR iM eR eM entered sg bytes = ok taken ∧
-      row'.incarnation.recv = taken.incarnation.recv ∧
+      row'.incarnation.recv = taken.incarnation.recv ∧ row'.incarnation.state = taken.incarnation.state ∧
       entered.incarnation.recv = row1.incarnation.recv ∧
       entered.incarnation.state = row1.incarnation.state ∧
       entered.recv_buffer = row1.recv_buffer ∧ entered.early = row1.early ∧
@@ -101,14 +101,13 @@ theorem go_tail_text {row1 row' : conn.Conn B E} {sg : arrive.Seg} {bytes : Slic
   | .run (row2 := row2) (row3 := row3) (row4 := row4) (entered := entered) (row5 := row5)
       (syn := syn) (heard := heard) (stamp := stamp) (mark := mark) (synAck := synAck) (text := text)
       (owes := owes) .. =>
-  refine ⟨entered, row5, text, ?_, ?_⟩
-  · obtain ⟨_, _, answered⟩ := TcpEffect.answerOutside_frame acc length row5
-    have kept : (TcpEffect.answerOutside acc length row5).incarnation.recv = row5.incarnation.recv := by
-      rw [answered]
-    refine Eq.trans ?_ kept
+  have after : row'.incarnation.recv = row5.incarnation.recv ∧ row'.incarnation.state = row5.incarnation.state := by
+    obtain ⟨_, _, answered⟩ := TcpEffect.answerOutside_frame acc length row5
+    rw [answered] at owes
     match owes with
-    | .closed .. => rfl
-    | .live .. => split <;> rfl
+    | .closed .. => exact ⟨rfl, rfl⟩
+    | .live .. => split <;> exact ⟨rfl, rfl⟩
+  refine ⟨entered, row5, text, after.1, after.2, ?_⟩
   obtain ⟨recv2, state2, -, -, ring2, early2⟩ := heard_frame iR iM eR eM _ _ _ heard
   have fin2 := heard_ef iR iM eR eM _ _ _ heard
   have third : row3.incarnation.recv = row2.incarnation.recv ∧

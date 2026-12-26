@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {g4 : List U32}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {g4 : List U32}
   {g6 : List U128} {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths} {now : U64} {src dst nh : U32} {tos : U8}
 
 /-- The hop found, with no special case: the configured one. -/

@@ -151,15 +151,14 @@ theorem PollTables.sync_sockets_slow {ss : p.Sockets} (tables : PollTables p m s
   obtain ⟨checked, checks, table⟩ := UdpLayerTop.udp_check_sources_reads p.storage.udpLayer.metas p.storage.udpLayer.rows (n := m.base.udpRows)
     (s := syncedUdp s ss.udp.udp kept)
     ⟨tables.udp.count, tables.udp.views, ⟨_, p.storage.setAddresses _ _ _ keeps⟩, tables.udp.bootstrap⟩
-  obtain ⟨sized, _, sizes⟩ := set_sizes_returns p.udp ss.udp s.stack.sizes.1 s.stack.sizes.2
   obtain ⟨flag, flags⟩ := has_ipv4_bootstrap_returns ss
   obtain ⟨generation, generations⟩ := aux_gen_set_returns s.stack.config_gen flag
   obtain ⟨next, unblocks, after⟩ := PollTables.unblocked (p := p) (m := m) (ss := { ss with
     tcp := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } }
-    udp := { ss.udp with udp := checked, payload4_max := sized.payload4_max, payload6_max := sized.payload6_max }
+    udp := { ss.udp with udp := checked }
     config_gen := generation }) ⟨tables.tcp, table⟩
-  exact ⟨next, sync_sockets_slow_iff.2 ⟨kept, checked, _, _, flag, generation,
-    { stored := keeps, longest4 := sizes.payload4, longest6 := sizes.payload6, checks
+  exact ⟨next, sync_sockets_slow_iff.2 ⟨kept, checked, flag, generation,
+    { stored := keeps, checks
       flag := flags, keeps := generations, unblocked := unblocks }⟩, after⟩
 
 theorem PollTables.sync_sockets {ss : p.Sockets} (tables : PollTables p m ss) (set : AddressesSet p) (s : p.Iface) :

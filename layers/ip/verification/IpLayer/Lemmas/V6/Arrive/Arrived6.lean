@@ -11,7 +11,7 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-theorem DecodeFragmentProps.arrived {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+theorem DecodeFragmentProps.arrived {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {host : HostConfig} {p : Slice U8} {h : fictionet_proto_ip.ipv6.Packet} {at_f : Usize}
     {f : fictionet_proto_ip.ipv6.Fragment} {start from_ : Usize} {data : Slice U8}
     (props : DecodeFragmentProps c e4 e6 g4 g6 p h at_f) (same : protocolConfig6 host = protocolConfig6 (hostOf c e4 e6 g4 g6))

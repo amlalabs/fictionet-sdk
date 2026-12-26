@@ -95,7 +95,7 @@ private theorem bind_ephemeral_sim
         refine sim_frame hs [.ephemeralBinds] [.ephemeralBinds] (by sim_same) (by sim_kept) ?_
         sim_rest
         case ephemeral => exact ⟨hs.ephemeral.1, heb1_val⟩)
-    obtain ⟨po, hsel, heph, hpo⟩ := select_ephemeral_spec (X := X) mem hs_eb hR req rand
+    obtain ⟨po, hsel, heph, hpo⟩ := select_ephemeral_spec (X := X) mem hs_eb.count hs_eb.ports hR req rand
     have hreq_eq : ({ (bindOf req) with port := 0 } : Udp.Host.BindRequest) = bindOf req := by
       rcases req with ⟨addr, port, rem⟩
       simp only [bindOf] at *

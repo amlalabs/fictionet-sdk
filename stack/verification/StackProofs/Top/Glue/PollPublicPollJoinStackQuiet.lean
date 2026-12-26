@@ -102,6 +102,8 @@ theorem PublicPollRan.lower_wrote {before : p.State} {next : p.Iface} {dev : p.D
     (now : next.now = before.ifaceState.now := by rfl) :
     PublicPollRan p before ⟨next, dev, before.sockets⟩ m device extra := by
   have seen := m.lowerWent_follows applied target le lhe ie ihe (owed := owed)
+  have noTcpStep : PublicObservation.tcpSteps (writes.map .transmitted ++ lowerSeen p le lhe ie ihe) = [] := by
+    simp [lowerSeen, PublicObservation.tcpSteps, List.filterMap_map]
   have noTcp : PublicObservation.tcps (writes.map .transmitted ++ lowerSeen p le lhe ie ihe) = [] := by
     simp [lowerSeen, PublicObservation.tcps, List.filterMap_map]
   have noUdp : PublicObservation.udps (writes.map .transmitted ++ lowerSeen p le lhe ie ihe) = [] := by
@@ -114,7 +116,7 @@ theorem PublicPollRan.lower_wrote {before : p.State} {next : p.Iface} {dev : p.D
       ⟨[], by rw [noUdp]; exact .nil⟩ (by simp [noTcp]) (by rw [noUdp]; rfl)
       (by rw [noUdp]; exact List.forall_mem_nil _) ((PublicUnheard.of_none noTcp noUdp).marked (.refl _))
   refine ⟨m.lowerWent applied target le lhe ie ihe owed, writes.map .transmitted ++ lowerSeen p le lhe ie ihe,
-    ?_, ?_, ?_, ?_, ?_, ?_, limit, quiet.kept noTcp noUdp rfl rfl,
+    ?_, ?_, ?_, ?_, ?_, ?_, limit, quiet.kept noTcpStep noTcp noUdp rfl rfl,
     ⟨at_.sameClock lower now, linkStamped, ipStamped, .refl _ _⟩,
     at_.of_link_quiet rfl rfl rfl noOffered lower at_.tcp ?_ (at_.crossed.lowerWent alone lower) at_.synced, holds⟩
   · have none_ : m.Follows (writes.map .transmitted) m := by

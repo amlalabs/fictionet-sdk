@@ -80,6 +80,7 @@ structure StandardBorrowedSocketStart (tcpHost : AppBorrowTcpHost)
   tcpTouched : ss.tcp.touched = false
   tcpCalled : ss.tcp.called = false
   tcpReported : ss.tcp.reported = false
+  tcpRoomGiven : ss.tcp.room_given = false
   udpSet : ss.udp.set = 7#u32
   udpCount : ss.udp.count = 0#usize
   udpEntries : ss.udp.entries = concreteUdpEntries
@@ -92,8 +93,6 @@ structure StandardBorrowedSocketStart (tcpHost : AppBorrowTcpHost)
   udpDeferredAt : ss.udp.udp.deferred_at = core.num.U64.MAX
   udpSource4 : ss.udp.udp.source4 = 167772161#u32
   udpSource6 : ss.udp.udp.source6 = 0#u128
-  udpPay4Max : ss.udp.payload4_max = core.num.Usize.MAX
-  udpPay6Max : ss.udp.payload6_max = core.num.Usize.MAX
 
 /-- Constructive witness of `StandardBorrowedSocketStart` at the standard
 1500-byte MTU arenas (`R = 7172#usize, MB = 6000#usize`). -/
@@ -293,7 +292,7 @@ theorem standard_borrowed_socket_start :
     by rw [hSockFields.tcpHostEq, hTcpHostEq]; exact hTcp0Fields.2.2.2.2.2.1,
     by rw [hSockFields.tcpHostEq, hTcpHostEq]; exact hTcp0Fields.2.2.2.2.2.2,
     hSockFields.tcpDueAt, hSockFields.tcpPending, hSockFields.tcpInput, hSockFields.tcpTouched,
-    hSockFields.tcpCalled, hSockFields.tcpReported,
+    hSockFields.tcpCalled, hSockFields.tcpReported, hSockFields.tcpRoomGiven,
     hSockExtra.2.1, hSockFields.udpCount, hSockExtra.2.2,
     by rw [hSockFields.udpLayerEq]; exact hUdpFields.1,
     by rw [hSockFields.udpLayerEq]; exact hUdpFields.2.1,
@@ -303,8 +302,7 @@ theorem standard_borrowed_socket_start :
     by rw [hSockFields.udpLayerEq]; exact hUdpFields.2.2.2.2.2.1,
     by rw [hSockFields.udpLayerEq]; exact hUdpFields.2.2.2.2.2.2.1,
     by rw [hSockFields.udpLayerEq]; exact hUdpFields.2.2.2.2.2.2.2.1,
-    by rw [hSockFields.udpLayerEq]; exact hUdpFields.2.2.2.2.2.2.2.2,
-    hSockFields.udpPayload4Max, hSockFields.udpPayload6Max⟩
+    by rw [hSockFields.udpLayerEq]; exact hUdpFields.2.2.2.2.2.2.2.2⟩
 
 theorem borrow_rows_count2 (rowA rowB : Socket (Slice Meta) (Slice U8)) :
     (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.count
@@ -448,7 +446,7 @@ theorem borrowed_udp_add_empty_pair (ss : AppBorrowSockets) (tag : U64)
     simp only [show (1#usize : Usize) < 2#usize by decide, ↓reduceIte]
     have free1Fields : sockets.udp.UdpSockets.free_if_settled borrowUdpSockMem
         ⟨one.udp.set, one.udp.udp, one.udp.entries, one.udp.count, one.udp.queue_entries,
-          one.udp.queue_bytes, one.udp.payload4_max, one.udp.payload6_max⟩ 1#usize = ok one.udp := free1
+          one.udp.queue_bytes⟩ 1#usize = ok one.udp := free1
     simp only [borrowUdpSockMem, borrowUdpSocketsMemory] at free1Fields
     rw [free1Fields, Std.bind_ok]
     simp only [core.convert.AsMutMut.as_mut,

@@ -221,7 +221,7 @@ structure Wrapped4
 
 theorem wrap4_no_routes
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
@@ -281,7 +281,7 @@ theorem wrap4_no_routes
 changes only the clock, to `eff`, and the cached first hop, to `last6_new`, which stays correct. -/
 structure Wrapped6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e6 : List Cidr6)
+    (c : Config) (e6 : Addresses6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (now : U64) (out out' : Slice U8)
     (eff : U64) (last6_new : U128 × U128 × Option U128) : Prop where
@@ -290,12 +290,12 @@ structure Wrapped6
   now_val : eff.val = max (min now.val (U64.max - 1)) s.host.now.val
   /-- `IpInv0.last6` for the new cached first hop. -/
   last6 : ∀ src' dst' nh', last6_new = (src', dst', some nh') →
-    e6.any (fun e => decide (e.address = src')) = true ∧
+    e6.held.any (fun e => decide (e.address = src')) = true ∧
     hop6Of c.gateway6 e6 dst' = some nh'
 
 theorem wrap6_no_routes
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
@@ -327,21 +327,22 @@ theorem wrap6_no_routes
          else ok (hBase.last6.1, hBase.last6.2.1, hBase.last6.2.2, hBase.last6_until)) =
           ok (l6.1, l6.2.1, l6.2.2, hBase.last6_until) ∧
         ∀ src' dst' nh', l6 = (src', dst', some nh') →
-          e6.any (fun e => decide (e.address = src')) = true ∧
+          e6.held.any (fun e => decide (e.address = src')) = true ∧
           hop6Of c.gateway6 e6 dst' = some nh' := by
     by_cases hne_l : ((hBase.last6.1 != src128) || (hBase.last6.2.1 != dst128)) = true
     · obtain ⟨o1, ho1, ho1v⟩ :=
         ok_of_spec (next_hop6_v6_spec mem hBase s6 hs6 hs6le hinv.routes6Empty src128 dst128)
-      rw [show hBase.config = c from hcfg, show s6.val.take hBase.v6_len.val = e6 from hs6eq] at ho1v
+      rw [show hBase.config = c from hcfg, show s6.val.take hBase.v6_len.val = e6.held from hs6eq,
+        show configuredCidrs hBase.six = e6.configured from hinv.six.networks.symm] at ho1v
       refine ⟨(src128, dst128, o1), by simp [hne_l, ho1], ?_⟩
       intro src' dst' nh' heq'
       injection heq' with hs' hrest'
       injection hrest' with hd' hnh'
       subst hs'; subst hd'
       rw [ho1v] at hnh'
-      by_cases hheld' : e6.any (fun e => decide (e.address = src128)) = true
+      by_cases hheld' : e6.held.any (fun e => decide (e.address = src128)) = true
       · rw [hheld'] at hnh'; exact ⟨hheld', by simpa using hnh'⟩
-      · have hhf : e6.any (fun e => decide (e.address = src128)) = false := Bool.eq_false_iff.mpr hheld'
+      · have hhf : e6.held.any (fun e => decide (e.address = src128)) = false := Bool.eq_false_iff.mpr hheld'
         rw [hhf] at hnh'; simp at hnh'
     · exact ⟨hBase.last6, by simp [hne_l], hinv.last6⟩
   refine ⟨eff, last6_new, { wrap_eq := ?_, now_val := heff_ge, last6 := hlast6_inv }⟩
@@ -418,7 +419,7 @@ out (`Whole.StepAnyIds4`); the invariant keeps the rule the host draws by
 (`IpInv.sent4Ids`). -/
 structure HeaderSpecFor
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
@@ -500,7 +501,7 @@ theorem header_spec_later
 /-- Shared specification predicate for `Ip.header`, `Ip.want`, and `Ip.wrap`. -/
 def HeaderSpecProp
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Prop :=

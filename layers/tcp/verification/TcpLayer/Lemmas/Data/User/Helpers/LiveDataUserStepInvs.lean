@@ -66,7 +66,7 @@ theorem live_dataUser_step_invs
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)}
-    (hclock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (hclock : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hqueue : HostQueueInv mem laws s l)
     (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
     (pathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
@@ -210,7 +210,7 @@ theorem live_dataUser_step_invs
     let cs' : Nat → List (Inc Msg) := fun n =>
       if n = tcpNameId nm then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
     r.Allowed (l ++ [ev]) ∧
-    ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev]) ∧
+    ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) ∧
     HostQueueInv mem laws s' (l ++ [ev]) ∧
     HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) ∧
@@ -308,7 +308,7 @@ theorem live_dataUser_step_invs
     exact Nat.le_max_right _ _
   have carryRto (old : RtoProgressClock row s.clock) : RtoProgressClock row' s'.clock :=
     old.of_frame (by rw [hr_rto]) (fun hold => hr_hold.trans hold) clockLe
-  have hclock' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev]) := by
+  have hclock' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) := by
     refine hclock.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
     · clock_rest
@@ -875,7 +875,7 @@ theorem live_dataUser_step_invs
         · rw [added]
           exact (kept.host hrows (hclock.row_now_le nm.row row hslot) hact0 (by simpa using quiet) dated).of_frame hr_rod
             hr_now (by rw [hr_retrans]) (by simp only [TcpEffect.rtoMs_val]; rw [hr_rto]) hr_hold (by rw [hr_timers])
-            (.inl (by rw [hr_timers])) (by rw [hr_retrans]) (by rw [hr_retrans]) hr_ts_bytes_at (hr_state.trans ·)
+            (.inl (by rw [hr_timers])) (by rw [hr_retrans]) (by rw [hr_retrans]) hr_ts_bytes_at (hr_state.trans ·) hr_owes
         · by_cases four : HasFourTuple row.state
           · rw [added]
             exact kept.owing owes

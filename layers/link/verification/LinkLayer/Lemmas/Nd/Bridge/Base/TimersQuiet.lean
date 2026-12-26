@@ -40,59 +40,24 @@ attribute [local instance] LinkLayerNdBridge.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdBridge.instDecidableEqReach_linkLayer
 
 /-- Clearing a single due failed row (`n.failed = true ∧ n.deadline ≤ s.now`) to `NO_NEIGHBOUR6`
-with `ns_unheld := whenMax s.nd.ns_unheld n.ns_spaced_from` preserves `StateInv c s' q` with
+with `ns_unheld := noted s.nd.ns_unheld n` preserves `StateInv c s' q` with
 zero RFC steps (same `q`). -/
 private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
     {s s' : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (place : Nat) (hpl8 : place < 8) (n : nd.Neighbour6)
     (hn_get : s.nd.cache.val[place]? = some n) (hnz : n.address ≠ 0#u128)
     (hfl : n.failed = true) (hdue : n.deadline.val ≤ s.now.val)
-    (hs'_eq : s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := whenMax s.nd.ns_unheld n.ns_spaced_from } })
+    (hs'_eq : s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := noted s.nd.ns_unheld n } })
     (hc_val : s'.nd.cache.val = s.nd.cache.val.set place nd.NO_NEIGHBOUR6) :
     StateInv c s' q := by
   have hn_mem : n ∈ s.nd.cache.val := List.mem_of_getElem? hn_get
   have hcf := inv.cache_fields n hn_mem hnz
   have hfailed := inv.cache_failed n hn_mem hnz hfl
   have hwn0 : n.want_ns = .Nothing := hfailed.2.1
-  have hs'_nd : s'.nd = { s.nd with cache := s'.nd.cache, ns_unheld := whenMax s.nd.ns_unheld n.ns_spaced_from } := by rw [hs'_eq]
+  have hs'_nd : s'.nd = { s.nd with cache := s'.nd.cache, ns_unheld := noted s.nd.ns_unheld n } := by rw [hs'_eq]
   have hs'_now : s'.now = s.now := by rw [hs'_eq]
   have huniq : ∀ j < 8, j ≠ place → ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ 0#u128 → nb.address ≠ n.address :=
     fun j hj hne nb hnb hnbz => inv.cache_nodup j place hj hpl8 hne nb n hnb hn_get hnbz hnz
-  have hwhenMax_ge_l : ∀ w1 w2 u, w1 = .At u → ∃ u', whenMax w1 w2 = .At u' ∧ u.val ≤ u'.val := by
-    intro w1 w2 u hw1; subst hw1
-    cases w2 with
-    | Never => exact ⟨u, rfl, le_refl _⟩
-    | At v =>
-      dsimp only [whenMax]
-      split_ifs with h
-      · exact ⟨u, rfl, le_refl _⟩
-      · exact ⟨v, rfl, by omega⟩
-  have hwhenMax_ge_r : ∀ w1 w2 u, w2 = .At u → ∃ u', whenMax w1 w2 = .At u' ∧ u.val ≤ u'.val := by
-    intro w1 w2 u hw2; subst hw2
-    cases w1 with
-    | Never => exact ⟨u, rfl, le_refl _⟩
-    | At v =>
-      dsimp only [whenMax]
-      split_ifs with h
-      · exact ⟨v, rfl, by omega⟩
-      · exact ⟨u, rfl, le_refl _⟩
-  have hwhenMax_le : ∀ u, whenMax s.nd.ns_unheld n.ns_spaced_from = .At u → u.val ≤ s.now.val := by
-    intro u hu
-    cases h1 : s.nd.ns_unheld with
-    | Never =>
-      rw [h1] at hu
-      cases h2 : n.ns_spaced_from with
-      | Never => rw [h2] at hu; simp [whenMax] at hu
-      | At v => rw [h2] at hu; simp only [whenMax, When.At.injEq] at hu; subst hu; exact hcf.spaced_le v h2
-    | At v1 =>
-      rw [h1] at hu
-      cases h2 : n.ns_spaced_from with
-      | Never => rw [h2] at hu; simp only [whenMax, When.At.injEq] at hu; subst hu; exact inv.ns_unheld_le v1 h1
-      | At v2 =>
-        rw [h2] at hu; dsimp only [whenMax] at hu
-        split_ifs at hu with hge
-        · cases hu; exact inv.ns_unheld_le _ h1
-        · cases hu; exact hcf.spaced_le _ h2
   refine
     (LinkStateFrame.inv_frame inv [.ndCache, .ndNsUnheld] [.ndCache]
       (by frame_same [hs'_eq, hs'_nd, hfl, hfind_eq, hs'_now])
@@ -222,8 +187,8 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
                   exact huniq k hk8 hkp _ (List.getElem?_eq_getElem (by rw [cache_len_8]; exact hk8)) hnb'z
                     (ip6Of_inj (heq.trans ha.symm))
               · rw [hs'_nd]; dsimp only
-                obtain ⟨u', hu', hle'⟩ := hwhenMax_ge_r s.nd.ns_unheld n.ns_spaced_from l hl
-                exact ⟨u', hu', Nat.le_trans htl hle'⟩
+                obtain ⟨u', hu', hle'⟩ := lastAsked_noted_own s.nd.ns_unheld hl
+                exact ⟨u', ha ▸ hu', Nat.le_trans htl hle'⟩
             · left
               have hmem' : s.nd.cache.val[j]'hj ∈ s'.nd.cache.val := by
                 rw [hc_val]
@@ -240,10 +205,14 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
               · rw [List.getElem_set_ne (Ne.symm hkp)] at hnb'z heq
                 exact habs _ (List.getElem_mem (by simpa using hk)) hnb'z heq
             · rw [hs'_nd]; dsimp only
-              obtain ⟨u', hu', hle'⟩ := hwhenMax_ge_l s.nd.ns_unheld n.ns_spaced_from u hu
+              obtain ⟨u', hu', hle'⟩ := lastAsked_noted_other (habs n hn_mem hnz).symm hu
               exact ⟨u', hu', Nat.le_trans htu hle'⟩
+        case nsSourced =>
+          rw [hc_val, hs'_nd]
+          exact inv.ns_sourced.lose place hn_mem hnz
         case nsUnheldLe =>
-          intro u hu; rw [hs'_nd] at hu; rw [hs'_now]; exact hwhenMax_le u hu
+          rw [hs'_nd, hs'_now]
+          exact inv.ns_unheld_le.noted hcf.spaced_le
         case cacheSpacedLeSince =>
           intro nb hnb hnbz l hl; rw [hc_val] at hnb
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb

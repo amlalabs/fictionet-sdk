@@ -1441,14 +1441,16 @@ const fn source_ok(local: &Address, remote: &Address, source4: u32, source6: u12
     }
 }
 
-/// Whether a datagram queued from `local` to `remote` on a socket whose
-/// permission is `bootstrap` goes from the unspecified address: the
-/// socket is acquiring, the datagram was queued from 0.0.0.0, and it goes
-/// to the limited broadcast address (RFC 1122 section 3.2.1.3 (a); RFC
-/// 2131 section 4.1). Read from the socket at each `prepare`, so a
-/// datagram queued while it was acquiring and prepared after does not go
-/// from 0.0.0.0.
-const fn bootstrap_send(bootstrap: Bootstrap, local: &Address, remote: &Address) -> bool {
+/// Whether a datagram from `local` to `remote` goes from the unspecified
+/// address under the permission `bootstrap`.
+///
+/// It does while the socket is acquiring, from 0.0.0.0 to the limited
+/// broadcast address (RFC 1122 section 3.2.1.3 (a); RFC 2131 section 4.1).
+/// Read from the socket when the datagram is queued and at each `prepare`,
+/// so one queued while it was acquiring and prepared after does not go from
+/// 0.0.0.0.
+#[must_use]
+pub const fn bootstrap_send(bootstrap: Bootstrap, local: &Address, remote: &Address) -> bool {
     if !matches!(bootstrap, Bootstrap::Acquiring) {
         return false;
     }

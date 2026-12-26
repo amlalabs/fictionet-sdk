@@ -189,8 +189,9 @@ theorem dropsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   rw [call] at tcp
   have read : step.read = [accepts seq, first seq] := by rw [k.read]; simp [withData, octetsOut]
   have came : ∃ d ∈ g₁.dials, d.handle = h ∧ OctetsCame s g₁ step d :=
-    ⟨d, k.has.1, k.has.2, k.bare, by rw [read]; simp, 0, seq, 8192, 5000, accepts seq, first seq, k.syn, by
-      rw [k.got, read]; rfl, by
+    ⟨d, k.has.1, k.has.2, k.bare, by rw [read]; simp, 0, seq, 8192, 5000, accepts seq, first seq, by
+      rw [k.got, read]; rfl, ⟨(g₁.limit, step.addressing, g₁.sent.length), by rw [k.under, read]; rfl, by
+        rw [List.take_length]; exact k.syn⟩, by
       rw [k.under, read]
       refine List.forall_mem_cons.mpr ⟨⟨?_, k.takes⟩, List.forall_mem_cons.mpr ⟨⟨?_, k.takes⟩, fun _ no => absurd no List.not_mem_nil⟩⟩
       · show (accepts seq).length ≤ _; rw [k.room, accepts_length]; decide

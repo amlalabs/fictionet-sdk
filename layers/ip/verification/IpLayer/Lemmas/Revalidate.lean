@@ -16,14 +16,14 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The queue keeps unchanged IPv4 frames, and rechecks each retained IPv6
 packet's saved source and current route. -/
-def revalidate_frame6 (gateway : U128) (addresses : List Cidr6)
+def revalidate_frame6 (gateway : U128) (addresses : Addresses6)
     (packet : StackBoundary.Frame) : Option StackBoundary.Frame :=
   if packet.nextHop.length = 4 then some packet
   else if 40 ≤ packet.bytes.length ∧ v6Version packet.bytes = 6 then
     let source : U128 := ⟨BitVec.ofNat 128 (v6Src packet.bytes)⟩
     let destination : U128 := ⟨BitVec.ofNat 128 (v6Dst packet.bytes)⟩
     if (source = 0#u128 ∧ destination = mld.ALL_MLDV2_ROUTERS) ∨
-        addresses.any (fun address => decide (address.address = source)) = true then
+        addresses.held.any (fun address => decide (address.address = source)) = true then
       (hop6Of gateway addresses destination).map fun hop =>
         { packet with nextHop := natBytes 16 hop.val }
     else none
@@ -48,7 +48,8 @@ theorem revalidated_frame6_spec
       Host.revalidated_owed_hop mem host .V6 slot message.hop now = ok chosen ∧
       let packet := frameAt message bs host.icmp.size.val slot.val
       chosen.map (fun hop => { packet with nextHop := addrOf hop }) =
-        revalidate_frame6 host.config.gateway6 (addresses.val.take host.v6_len.val) packet := by
+        revalidate_frame6 host.config.gateway6
+            ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩ packet := by
   let packet := frameAt message bs host.icmp.size.val slot.val
   have nextHop : packet.nextHop = addrOf message.hop := rfl
   cases family : message.hop with
@@ -98,7 +99,8 @@ theorem revalidated_frame6_spec
         rw [← destination, U128.BitVec_ofNat_val]
       simp only [Option.bind_some, enough, version, true_and, ↓reduceIte, sourceEq, destinationEq]
       split
-      · cases route : hop6Of host.config.gateway6 (addresses.val.take host.v6_len.val) header.destination with
+      · cases route : hop6Of host.config.gateway6 ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩
+          header.destination with
         | none => simp only [Option.map_none]
         | some hop => simp only [Option.map_some, (addrOf_v6 hop).2]
       · simp only [Option.map_none]
@@ -125,7 +127,7 @@ structure RevalidateLoopPost
           ok (metadata, bytes, host.icmp.count, host.icmp.size, host.icmp.start, len)
   owes : Owes mem { host.icmp with queue := metadata, bytes := bytes, len := len }
           (pre ++ unread.filterMap (revalidate_frame6 host.config.gateway6
-            (addresses.val.take host.v6_len.val)))
+            ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩))
 
 /-- The actual revalidation loop keeps the compacted prefix followed by the
 remaining packets whose current route and saved source can be used. -/

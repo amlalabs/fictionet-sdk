@@ -28,7 +28,7 @@ variable {R MB : Usize}
 /-- Merge retained reassembly `HostConfig` with the current effective `hostOf`
 inside `IpNativeEvolvedInv`, keeping timeouts equal and weakening `destined4`. -/
 theorem IpNativeEvolvedInv.reasm_merged
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -47,7 +47,7 @@ theorem IpNativeEvolvedInv.reasm_merged
 device MTUs, with the silent ends of reassemblies past their deadline (`pre`)
 and the exact body refinement. -/
 structure V4FragmentNativePost
-    (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (st : IpEvolvedState)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -74,7 +74,7 @@ device MTUs with arbitrary live static routes `r4`/`r6`, preserving retained
 legacy IPv4 reassemblies and owed frames while emitting exact
 `IpEvolvedStep` / `Whole.Step` witnesses. -/
 theorem v4_fragment_native
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)

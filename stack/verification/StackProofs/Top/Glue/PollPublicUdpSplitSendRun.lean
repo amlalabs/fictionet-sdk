@@ -77,7 +77,7 @@ structure UdpReservedBy (udp : sockets.UdpMemory UM UE U P Rows Addr) (start tab
     sockets.udp_calls.UdpSockets.send_room udp before st handle pending.len pending.to = ok (.Ok first, back) ∧
     after = back (.Ok written) ∧ UdpSplitRun udp after table ∧ handle.tag = tag ∧ handle.row.val = slot.val ∧
     (rowsOf udp).row before.udp.rows slot = ok (some row) ∧
-    udpSplitEnds udp before st row pending.to pending.len =
+    udpSplitEnds udp st row pending.to pending.len =
       ok (.Ok (loc, pending.to.remote.address, check)) ∧
     udpSplitPlace udp row pending.len = ok (some pending.place)
   length : written.length = pending.len.val
@@ -224,7 +224,7 @@ theorem UdpSplitRun.reserved {udp : sockets.UdpMemory UM UE U P Rows Addr}
 /-- A run that starts with no reservation, as a new table does: what `send_written`
 queues is the datagram of an accepted `send_room` in the run, with the octets left in
 its run, behind every datagram of its row. Its source and its check are the ones native
-code finds then, and the host holds that source then unless the interface is to pick it. -/
+code finds then, and that source may go then. -/
 theorem UdpSplitRun.queued {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {start table after : UdpSocks}
     (run : UdpSplitRun udp start table) (none_ : ∀ slot tag pending, ¬ UdpReservedAt udp start slot tag pending)
@@ -238,16 +238,16 @@ theorem UdpSplitRun.queued {udp : sockets.UdpMemory UM UE U P Rows Addr}
         (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx tx (udpSplitMeta row entry loc check) ∧
       (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref row.tx.payload = ok octets ∧
       UdpQueue.octetsOf octets.val (udpSplitMeta row entry loc check) = written.val ∧
-      udpSendEnds udp table st entry.df_mode row entry.pending.to entry.pending.len =
+      udpSendEnds udp st entry.df_mode row entry.pending.to entry.pending.len =
         ok (.Ok (loc, entry.pending.to.remote.address, check)) ∧
-      (check = .Unspecified ∨ udpStackHolds st loc = true) := by
+      udpSourceRefused st row.bootstrap (loc, entry.pending.to.remote.address, check) = ok false := by
   cases udpSockets_send_written_call storage entriesLaw ran with
-  | @queued _ slot entry row tx loc check selected active _ _ appended rows _ _ found held =>
+  | @queued _ slot entry row tx loc check selected active _ _ appended rows _ _ found goes =>
     obtain ⟨es, read, at_⟩ := selected.read
     rcases run.reserved storage entriesLaw ⟨active, es, entry, read, at_, selected.tag, rfl⟩ with ⟨began, _⟩ | ⟨written, made⟩
     · exact absurd began (none_ _ _ _)
     · obtain ⟨octets, _, readOctets, _⟩ := storage.payload row.tx.payload
       exact ⟨slot, entry, row, tx, written, octets, loc, check, selected, made, rows, appended,
-        readOctets, made.holds row octets rows.read readOctets, found, held⟩
+        readOctets, made.holds row octets rows.read readOctets, found, goes⟩
 
 end StackGlue.Poll

@@ -28,7 +28,7 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLa
 theorem handoff_onTime
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (beforeClock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu host l)
+    (beforeClock : ClockInv mem laws config key cookieKey deviceMtu host l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs l)
     (donorSlot : SlotSome mem host donor previous) (listenerSlot : SlotSome mem host listener next)
@@ -50,7 +50,7 @@ theorem handoff_onTime
     after (slotRecordId donor previous) = donorPre ++ [retired] →
     after (slotRecordId listener next) = listenerPre ++ [opened] →
     ActiveRowOwns deviceMtu mem laws final lf (slotRecordId listener next) opened →
-    ClockInv mem laws config.receive_bytes key cookieKey deviceMtu final lf →
+    ClockInv mem laws config key cookieKey deviceMtu final lf →
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest lf ≤ rx.t →
     HostQueueInv mem laws final lf →
     HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) →

@@ -29,8 +29,8 @@ theorem heard_waiter {row next : conn.Conn B E} {now : U64}
 
 theorem offer_window_waiter {row next : conn.Conn B E}
     (run : arrive.Conn.offer_window iR iM eR eM row = ok next) : Keeps next row := by
-  cases (offer_window_effect iR iM eR eM row next).mp run
-  keeps_row
+  cases (offer_window_effect iR iM eR eM row next).mp run with
+  | offered _ _ _ _ _ wider => exact .of_same rfl rfl rfl id (fun _ => id) (received_widened wider)
 
 theorem syn_acked_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
     (run : arrive.Conn.syn_acked iR iM eR eM row seg = ok next) : Keeps next row := by
@@ -46,17 +46,23 @@ theorem syn_acked_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
 
 private theorem syn_handshake_waiter {row next : conn.Conn B E} {mss : Option U16} {scaling : Option U8}
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8} {ack : Bool}
-    (run : SynSentHandshake iR iM eR eM row mss scaling sack seg shift ack next) :
-    Keeps next row := by
+    (run : SynSentHandshake iR iM eR eM row mss scaling sack seg shift ack next)
+    (opening : row.incarnation.state = .SynSent) : Keeps next row := by
   cases run with
   | @intro heardRow irs received agreed heard _ _ agree refresh =>
     have heardMark := heard_waiter heard
-    have agreeMark := agree_waiter agree
+    have still := (TcpLayerArrive.heard_frame iR iM eR eM _ _ _ heard).2.1.trans opening
+    have inputMark : Keeps (synSentAgreeInput heardRow irs received) heardRow := .of_opening rfl rfl rfl (.inl still)
+    have agreeMark := agree_waiter agree still
     have refreshMark := refresh_cold_mask_waiter refresh
     have afterAgree : Keeps (synSentAfterAgree heardRow agreed ack) agreed := by
       unfold synSentAfterAgree
       split <;> split <;> keeps_row
-    exact refreshMark.trans (afterAgree.trans (agreeMark.trans heardMark))
+    have ecnMark : Keeps (synSentEcnInput (synSentAfterAgree heardRow agreed ack) seg.flags ack)
+        (synSentAfterAgree heardRow agreed ack) :=
+      .of_same rfl rfl rfl id (fun _ => id)
+        (received_of_recv rfl (by dsimp only [synSentEcnInput]; split <;> split <;> rfl))
+    exact refreshMark.trans (ecnMark.trans (afterAgree.trans (agreeMark.trans (inputMark.trans heardMark))))
 
 private theorem syn_handshake_state {row next : conn.Conn B E} {mss : Option U16} {scaling : Option U8}
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8} {ack : Bool}
@@ -97,9 +103,9 @@ theorem arrive_syn_sent_waiter_of_text
       (past : input.incarnation.state ≠ .Listen)
       (fin : input.incarnation.send.fin = shaken.incarnation.send.fin)
       (front : input.recv_buffer.start = shaken.recv_buffer.start) : Keeps input row :=
-    (Keeps.of_live waiter (by rw [syn_handshake_state handshake, opening]; nofun) opened past fin
-      (congrArg UScalar.val front).le).trans
-      (syn_handshake_waiter handshake)
+    (Keeps.of_live waiter (by rw [syn_handshake_state handshake, opening]; nofun) opened past fin (fun over =>
+      (over.2.2.1 ((syn_handshake_state handshake).trans opening)).elim) (congrArg UScalar.val front).le).trans
+      (syn_handshake_waiter handshake opening)
   cases (arrive_syn_sent_effect iR iM eR eM row mss scaling sack seg bytes shift _).mp run with
   | unacceptable_ack | unsent_echo | rst_ignored | no_syn | zero_mss_keep => keeps_row
   | rst_reset _ _ reset | zero_mss_reset _ _ _ _ reset _ =>

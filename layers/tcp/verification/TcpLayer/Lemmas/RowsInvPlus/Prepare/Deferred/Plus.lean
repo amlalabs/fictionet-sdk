@@ -287,7 +287,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           rw [← hs''_clk]
           exact TcpLayerTopTimersReset.calls_time_le_clock hRel_mid.clock_inv e he ta hta)
         (by rw [sameEvent]; rfl)
-    have hClk_after : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' (mid ++ [event]) :=
+    have hClk_after : ClockInv mem laws config key cookieKey deviceMtu s'' (mid ++ [event]) :=
       hRel_mid.clock_inv.frame [.log] (by rw [sameEvent]; clock_same) <| by
         clock_rest
         case non_decreasing => exact hnd_after
