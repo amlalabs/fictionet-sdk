@@ -573,7 +573,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ///
     /// `RouteTableFull`, with the routes as they were, for more than
     /// [`IFACE_MAX_ROUTE_COUNT`](crate::iface::IFACE_MAX_ROUTE_COUNT), or a
-    /// router that is an IPv4 group.
+    /// loopback or multicast gateway or the IPv6 unspecified address.
     pub fn set_routes(&mut self, routes: &[Route]) -> Result<(), Error> {
         Ok(self.iface.set_routes(routes)?)
     }

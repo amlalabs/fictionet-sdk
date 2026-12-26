@@ -3,6 +3,7 @@
 
 use fictionet_core::{Address, micros_to_ms};
 
+use crate::routes::is_unicast6;
 use crate::{
     ADDRESSES, Cidr4, Cidr6, NO_CIDR4, NO_CIDR6, NO_ROUTE4, NO_ROUTE6, ROUTES, Route4, Route6,
 };
@@ -93,14 +94,6 @@ const fn same_address(a: Address, b: Address) -> bool {
         (Address::V4(x), Address::V4(y)) => u32::from_be_bytes(x) == u32::from_be_bytes(y),
         (Address::V6(x), Address::V6(y)) => u128::from_be_bytes(x) == u128::from_be_bytes(y),
         _ => false,
-    }
-}
-
-/// Whether `address` is an IPv4 group (RFC 1112 section 4).
-const fn is_group4(address: Address) -> bool {
-    match address {
-        Address::V4(a) => u32::from_be_bytes(a) >> 28 == 14,
-        Address::V6(_) => false,
     }
 }
 
@@ -218,10 +211,8 @@ impl GivenRoutes {
         view: [NO_GIVEN_ROUTE; IFACE_MAX_ROUTE_COUNT],
     };
 
-    /// `routes` as one list; `None` for more than [`IFACE_MAX_ROUTE_COUNT`],
-    /// or for a router that is an IPv4 group. No station answers ARP for a
-    /// group, and Linux refuses such a route (`fib_check_nh_v4_gw`, "Nexthop
-    /// has invalid gateway").
+    /// `routes` as one list; `None` for more than [`IFACE_MAX_ROUTE_COUNT`]
+    /// or for a loopback or multicast gateway or the IPv6 unspecified address.
     #[must_use]
     pub const fn of(routes: &[GivenRoute]) -> Option<Self> {
         if routes.len() > IFACE_MAX_ROUTE_COUNT {
@@ -230,10 +221,18 @@ impl GivenRoutes {
         let mut list = Self::NONE;
         let mut i = 0;
         while i < routes.len() {
-            if is_group4(routes[i].via_router) {
+            let route = routes[i];
+            let valid = match route.via_router {
+                Address::V4(a) => {
+                    let address = u32::from_be_bytes(a);
+                    (address >> 24 != 127) & (address >> 28 != 14)
+                }
+                Address::V6(a) => is_unicast6(u128::from_be_bytes(a)),
+            };
+            if !valid {
                 return None;
             }
-            list.view[i] = routes[i];
+            list.view[i] = route;
             i += 1;
         }
         list.len = routes.len();
