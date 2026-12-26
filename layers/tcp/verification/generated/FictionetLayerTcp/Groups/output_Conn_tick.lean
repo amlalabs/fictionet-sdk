@@ -8,9 +8,9 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.conn_Timers_settle
-public import FictionetLayerTcp.Groups.conn_COLD_IW
-public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.alive_Conn_flush_and_close
+public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
+public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.alive_Conn_idle_due
 public import FictionetLayerTcp.Groups.output_Conn_waits
 public import FictionetLayerTcp.Groups.conn_Sending_data_end

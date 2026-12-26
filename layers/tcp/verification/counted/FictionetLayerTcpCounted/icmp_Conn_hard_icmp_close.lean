@@ -6,7 +6,7 @@ public import FictionetLayerTcpCounted.arrive_Conn_close_row
 public import FictionetLayerTcpCounted.arrive_Conn_passive_back_to_listen
 public import FictionetLayerTcpCounted.arrive_Conn_returns_to_listen
 public import FictionetLayerTcpCounted.assemble_Runs_clear
-public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.ring_Ring_clear
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

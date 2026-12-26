@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.conn_Conn_set_tos
 import all FictionetLayerTcp.Groups.conn_Conn_set_tos
-public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.conn_Conn_unblocked
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

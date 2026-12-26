@@ -9,9 +9,9 @@ public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_passive
 public import FictionetLayerTcp.Groups.alive_Conn_arm_idle
-public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.alive_Conn_delete_timed_out
+public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_due
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

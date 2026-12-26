@@ -2161,12 +2161,13 @@ impl<M: Memory> Tcp<M> {
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
-            if let Some(row) = self.rows.row_mut(at)
-                && row.incarnation.timers.wake <= now
-            {
-                let (reported, advised) = tick_if_not_deferred(row, now);
-                self.reports_owed |= reported;
-                self.advice_owed |= advised;
+            if let Some(row) = self.rows.row_mut(at) {
+                if row.incarnation.timers.wake <= now {
+                    let (reported, advised) = tick_if_not_deferred(row, now);
+                    self.reports_owed |= reported;
+                    self.advice_owed |= advised;
+                }
+                self.reports_owed |= row.end_half_open(now);
             }
             at += 1;
         }

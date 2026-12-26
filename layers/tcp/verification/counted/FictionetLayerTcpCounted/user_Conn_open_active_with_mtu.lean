@@ -3,7 +3,7 @@ module
 public import FictionetLayerTcp.Groups.user_Conn_open_active_with_mtu
 import all FictionetLayerTcp.Groups.user_Conn_open_active_with_mtu
 public import FictionetLayerTcpCounted.congestion_Congestion_opened
-public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.conn_MSS_V6
 public import FictionetLayerTcpCounted.seq_min64
 public import FictionetLayerTcpCounted.user_Conn_open_active_refusal

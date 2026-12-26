@@ -4,7 +4,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_join_early_held
 import all FictionetLayerTcp.Groups.arrive_Conn_join_early_held
 public import FictionetLayerTcpCounted.arrive_Conn_arrive_fin
 public import FictionetLayerTcpCounted.assemble_Runs_reached
-public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.ring_Ring_extend
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

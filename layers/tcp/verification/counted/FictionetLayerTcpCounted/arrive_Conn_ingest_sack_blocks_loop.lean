@@ -5,7 +5,7 @@ import all FictionetLayerTcp.Groups.arrive_Conn_ingest_sack_blocks_loop
 public import FictionetLayerTcpCounted.arrive_Conn_ep_round_check
 public import FictionetLayerTcpCounted.assemble_Runs_add
 public import FictionetLayerTcpCounted.assemble_Runs_first_hole
-public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.seq_HALF
 public import FictionetLayerTcpCounted.seq_max64
 public import CoreProofs.Lemmas.CountedBound
