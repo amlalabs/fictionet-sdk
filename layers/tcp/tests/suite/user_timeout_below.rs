@@ -1,18 +1,18 @@
 //! The user timeout of a connection whose segment the layer below put off
-//! (RFC 9293 3.10.8): it ends the connection all the same.
+//! (RFC 9293 3.10.8): it ends the connection all the same, also when the
+//! segment never went.
 
 use crate::common::two_hosts::{World, address};
 use crate::common::{B_TO_A, F_ACK, F_SYN, bytes_of, seq_of};
 use fictionet_core::Address;
 use fictionet_core::layer::Layer;
 use fictionet_interface_streams::tcp::{
-    TcpHostAnswer, TcpHostCall, TcpName, TcpReport, TcpSetting, TcpState,
+    TcpBound, TcpHostAnswer, TcpHostCall, TcpName, TcpReport, TcpSetting, TcpState,
 };
 use fictionet_proto_tcp::segment::{Outgoing, Summary};
 
-/// Host 0 connected at 0 ms, 100 octets sent at 1000 and unanswered. At 2001
-/// the resend is prepared, and the layer below puts it off.
-fn resend_put_off() -> (World, TcpName) {
+/// Host 0 opens a connection to host 1 at 0 ms, and its SYN waits.
+fn dial() -> (World, TcpName) {
     let mut w = World::new(7);
     let open = TcpHostCall::OpenActive {
         row: 0,
@@ -24,6 +24,12 @@ fn resend_put_off() -> (World, TcpName) {
     let TcpHostAnswer::Named(name) = w.call(0, open) else {
         panic!("the OPEN is taken")
     };
+    (w, name)
+}
+
+/// [`dial`], with the connection open and nothing in flight.
+fn open() -> (World, TcpName) {
+    let (mut w, name) = dial();
     let syn = w.send_one(0).expect("the SYN");
     let answer = Outgoing {
         source_port: 80,
@@ -38,20 +44,27 @@ fn resend_put_off() -> (World, TcpName) {
     let _ = w.arrive(0, &bytes_of(&B_TO_A, &answer, &[]));
     while w.send_one(0).is_some() {}
     assert_eq!(w.hosts[0].row_state(0), Some(TcpState::Established));
+    (w, name)
+}
+
+/// 100 octets sent at 1000 ms and unanswered. At 2001 the resend is prepared,
+/// and the layer below puts it off.
+fn resend_put_off() -> (World, TcpName) {
+    let (mut w, name) = open();
     w.now = 1000;
     assert_eq!(w.send(0, name, &[7; 100], false), TcpHostAnswer::Taken);
     let _ = w.send_one(0).expect("the text");
     assert_eq!(w.send_one(0), None);
     w.now = 2001;
-    assert_eq!(put_off_all(&mut w), 1);
+    assert_eq!(put_off_all(&mut w, 0), 1);
     (w, name)
 }
 
 /// Asks for segments and puts each off, until there is none.
-fn put_off_all(w: &mut World) -> usize {
+fn put_off_all(w: &mut World, host: usize) -> usize {
     let mut count = 0;
-    while Layer::prepare(&mut w.hosts[0], w.now).is_some() {
-        Layer::deferred(&mut w.hosts[0], w.now);
+    while Layer::prepare(&mut w.hosts[host], w.now).is_some() {
+        Layer::deferred(&mut w.hosts[host], w.now);
         count += 1;
         assert!(count < 10, "a segment put off comes back for ever");
     }
@@ -64,7 +77,7 @@ fn a_user_timeout_already_past_ends_a_connection_that_waits_below() {
     let (mut w, name) = resend_put_off();
     let setting = TcpSetting::UserTimeoutMs(100);
     let _ = w.call(0, TcpHostCall::Set { name, setting });
-    let _ = put_off_all(&mut w);
+    let _ = put_off_all(&mut w, 0);
     assert_eq!(w.hosts[0].row_state(0), None, "unanswered since 1000");
     let report = w.pull_report(0).expect("the program is told");
     assert_eq!(report.report, TcpReport::UserTimeout);
@@ -76,9 +89,88 @@ fn a_user_timeout_still_to_come_leaves_a_connection_that_waits_below() {
     let (mut w, name) = resend_put_off();
     let setting = TcpSetting::UserTimeoutMs(1002);
     let _ = w.call(0, TcpHostCall::Set { name, setting });
-    let _ = put_off_all(&mut w);
+    let _ = put_off_all(&mut w, 0);
     assert_eq!(w.hosts[0].row_state(0), Some(TcpState::Established));
     w.now = 2002;
-    let _ = put_off_all(&mut w);
+    let _ = put_off_all(&mut w, 0);
     assert_eq!(w.hosts[0].row_state(0), None, "1002 ms after 1000");
+}
+
+/// The segment that waits below in `ends_unsent`.
+#[derive(Clone, Copy, Debug)]
+enum First {
+    Syn,
+    SynAck,
+    Text,
+    Fin,
+}
+
+/// `first` is put off at each time the host asks for, from the time it is
+/// made. The connection ends 1500 ms after that time, whether the user timeout
+/// was set before (`early`) or after the segment was put off.
+fn ends_unsent(first: First, early: bool) {
+    let (mut w, name) = match first {
+        First::Syn | First::SynAck => dial(),
+        First::Text | First::Fin => open(),
+    };
+    let (host, name) = if matches!(first, First::SynAck) {
+        let listen = TcpHostCall::OpenPassive {
+            row: 0,
+            local_port: 80,
+            bound: TcpBound::Any,
+        };
+        let TcpHostAnswer::Named(listener) = w.call(1, listen) else {
+            panic!("the OPEN is taken")
+        };
+        (1, listener)
+    } else {
+        (0, name)
+    };
+    let set = TcpHostCall::Set {
+        name,
+        setting: TcpSetting::UserTimeoutMs(1500),
+    };
+    if early {
+        let _ = w.call(host, set);
+    }
+    w.now = 1000;
+    match first {
+        First::Syn => {}
+        First::SynAck => {
+            let syn = w.send_one(0).expect("the SYN");
+            let _ = w.arrive(1, &syn);
+        }
+        First::Text => assert_eq!(w.send(0, name, &[7; 100], false), TcpHostAnswer::Taken),
+        First::Fin => {
+            let _ = w.call(0, TcpHostCall::Close { name });
+        }
+    }
+    assert_eq!(put_off_all(&mut w, host), 1, "{first:?}");
+    if !early {
+        let _ = w.call(host, set);
+    }
+    while w.hosts[host].row_state(0).is_some() {
+        assert!(
+            w.now < 2500,
+            "{first:?}, set early {early}: open at {}",
+            w.now
+        );
+        w.now = Layer::wake(&w.hosts[host]).max(w.now + 1);
+        let _ = put_off_all(&mut w, host);
+    }
+    assert_eq!(w.now, 2500, "{first:?}, set early {early}");
+    let report = w.pull_report(host).expect("the program is told");
+    assert_eq!(report.report, TcpReport::UserTimeout);
+}
+
+/// "If data is not successfully delivered to the destination within the
+/// timeout period, the TCP endpoint will abort the connection" (RFC 9293
+/// 3.9.1.1), also when it never went.
+#[test]
+fn a_user_timeout_ends_a_connection_whose_first_segment_never_went() {
+    for first in [First::Syn, First::SynAck, First::Text, First::Fin] {
+        for early in [true, false] {
+            ends_unsent(first, early);
+        }
+    }
 }
