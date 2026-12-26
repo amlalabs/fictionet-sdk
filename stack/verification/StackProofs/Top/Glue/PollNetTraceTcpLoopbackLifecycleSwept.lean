@@ -93,7 +93,7 @@ theorem swept_row {ss : AppVecSockets} {old client : sockets.TcpHandle} {spare :
     intro eq
     cases eq
   obtain ⟨sweep, _⟩ := finish_egress_poll_leaving_slot0_settles ss resetHost
-    start.leaving start.clientEntry (spare.map Prod.snd) start.touched start.room start.pending start.reports
+    start.leaving start.clientEntry (spare.map Prod.snd) start.touched start.room start.pending start.reports start.now
     nonzero rowCount (sameCount.trans rowCount) start.entries start.leavingState clientKept start.spareKept settle
   have same_ := (Library.ok_pair_inj (after.sweep.symm.trans sweep)).2
   refine ⟨row, by rw [same_]; exact rowAt, ?_⟩

@@ -118,6 +118,7 @@ theorem bare_ip_loopback_tcp_released_final_pull_poll_and_reuse
     closedReset
     prepared
     reports
+    now := rfl
     touched := rfl
     room := roomAfter.trans room
     pending := pendingAfter.trans pending
