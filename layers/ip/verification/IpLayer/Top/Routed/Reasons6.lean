@@ -71,12 +71,12 @@ def Reasoned6 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Pro
     let cfg := hostConfigTaking (st.hostConfig c₀) address
     let told := fun p =>
       let answer : PathKey := ⟨true, destination6 p, source6 p, 0⟩
-      Told6 cfg st.q st.q.aged (∃ hop, OrderedFirstHopWithStatic cfg st.routes4 st.routes6 st.q.paths st.q.aged answer hop)
+      Told6 cfg st.q (∃ hop, OrderedFirstHopWithStatic cfg st.routes4 st.routes6 st.q.paths st.q.aged answer hop)
         (min (st.q.cfg6 cfg).mtu6 (st.q.paths.sendLimit (st.q.cfg6 cfg) answer)) ev
     match ev with
-    | .recv6 p _ .none => Silent6 cfg st.q st.q.aged p ∨ SmallSlot6 cfg st.q p
+    | .recv6 p _ .none => Silent6 cfg st.q p ∨ SmallSlot6 cfg st.q p
     | .completeReasm6 k full _ .none =>
-        Silent6 cfg (released st.q k) st.q.aged full ∨ SmallSlot6 cfg (released st.q k) full
+        Silent6 cfg (released st.q k) full ∨ SmallSlot6 cfg (released st.q k) full
     | .expireReasm6 now k none => ∃ r, (k, r) ∈ st.q.reasm ∧ QuietEnd6 (st.hostConfig c₀) st.routes4 st.routes6 st.q now r
     | .completeReasmFrag6 _ _ p .. | .icmp6 _ p .. | .completeReasmIcmp6 _ _ p .. => told p
     | .reject6 now p group e none | .completeReasmReject6 now _ p group e none =>

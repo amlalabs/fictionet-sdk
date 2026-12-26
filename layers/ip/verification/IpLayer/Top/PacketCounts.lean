@@ -39,6 +39,8 @@ theorem arrive_ipv4_whole_answer {mem : Mem} (laws : MemLaws mem) {ip next : IpS
     rintro (more | later)
     · exact Bool.false_ne_true (whole.1.symm.trans more)
     · exact later whole.2
+  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    mem ip now (.Packet (.Ipv4 p cast)) = ok (answer, next) at ran
   have ans : IpLayerMoves.WholeAnswer p.val answer :=
     (arrive_answers laws ran).resolve_right notFrag
   refine ⟨?_, ?_⟩
@@ -56,6 +58,8 @@ theorem arrive_ipv6_up_prefix {mem : Mem} (laws : MemLaws mem) {ip next : IpStat
     (ran : (Takes mem).arrive ip now (.Packet (.Ipv6 p group)) = ok (answer, next)) :
     ∀ protocol d, answer = .Up (.Upward (.Transport protocol d)) → d.packet.val <+: p.val := by
   intro protocol d up
+  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    mem ip now (.Packet (.Ipv6 p group)) = ok (answer, next) at ran
   rcases arrive_answers laws ran with whole | frag
   · rw [up] at whole
     cases whole with
@@ -69,6 +73,8 @@ theorem arrive_ipv6_held {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {n
     {p : Slice U8} {group : Bool}
     (ran : (Takes mem).arrive ip now (.Packet (.Ipv6 p group)) = ok (.Held, next)) :
     HeldIpv6 mem next := by
+  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    mem ip now (.Packet (.Ipv6 p group)) = ok (.Held, next) at ran
   rcases arrive_answers laws ran with whole | frag
   · cases whole
   · rcases frag with done | ⟨_, six⟩
@@ -90,6 +96,7 @@ theorem release_held_ipv6_reads {mem : Mem} (laws : MemLaws mem) {ip next : IpSt
     (six : HeldIpv6 mem ip) :
     Keeps (fun view after => after.errors4 = view.errors4) mem ip next := by
   have limitEq : next.host.limit4 = ip.host.limit4 := by
+    change Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem ip now why = ok next at run
     unfold Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release at run
     obtain ⟨_, answered, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
@@ -114,7 +121,7 @@ theorem release_held_ipv6_reads {mem : Mem} (laws : MemLaws mem) {ip next : IpSt
           cases (IpLayerMoves.slot_read taken index).unique there
           rw [four] at isSix
           cases isSix
-        · exact v6_refused_keeps_limit4 answered
+        · exact (v6_refused_keeps_limit4 answered :)
     · cases Library.ok_inj answered; rfl
   intro view reads
   obtain ⟨after, read⟩ := IpReads.exists laws next

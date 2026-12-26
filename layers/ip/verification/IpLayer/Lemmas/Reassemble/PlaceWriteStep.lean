@@ -69,13 +69,16 @@ theorem reasm_ends_bad_spec
   have hsame_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref (backS (ss.set idx sl)) =
       ok (ss.set idx sl) := hrefS _ hsame_len
   have hwf_same : ReasmWfExc mem { r with slots := backS (ss.set idx sl) } idx.val := by
-    refine hwf.with_slots hsl (ss.set idx sl) ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct
+    refine hwf.with_slots hsl (ss.set idx sl) ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct ?turnsValid
     case slotsRef => exact hsame_ref
     case countLe => rw [hsame_len]; exact hcnt
     case slotWf => intro i hi _; simp only [hsame_set]; exact hswfs i hi
     case heldIff => intro i hi _; simp only [hsame_set]; exact hheld i hi
     case keysDistinct =>
       intro i j hi hj _ _ hne; simp only [hsame_set]; exact huniq i j hi hj hne
+    case turnsValid =>
+      exact hsl.turns_valid.of_same (by simp only [Slice.length] at hcnt; omega) fun i hi hl hl' => by
+        simp only [hsame_set]
   have hne_end : sl.total ≠ endPos := fun he => by rw [he] at hlt; exact Nat.lt_irrefl _ hlt
   refine ⟨{ r with slots := backS (ss.set idx sl) },
     { ok_eq := ?_, wf := hwf_same, count_eq := rfl, data_max_eq := rfl, holding_eq := rfl,
@@ -203,7 +206,14 @@ theorem reasm_mark_ecn_spec
     hrefS ss' hss'_len
   let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { r with slots := backS ss' }
   have hwf' : ReasmWf mem r' := by
-    refine hwf.with_slots hsl ss' ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct
+    refine hwf.with_slots hsl ss' ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct ?turnsValid
+    case turnsValid =>
+      exact hsl.turns_valid.of_same (by simp only [Slice.length] at hcnt; omega) fun j hj hl hl' => by
+        rw [show ss'.val[j]'hl' = (ss.val.set idx.val newSl)[j]'(by rw [← hss'_val]; exact hl') by
+          simp only [hss'_val]]
+        by_cases heq : j = idx.val
+        · subst heq; rw [List.getElem_set_self]; exact congrArg reasm.Slot.turn hslv
+        · rw [List.getElem_set_ne (Ne.symm heq)]
     case slotsRef => exact hss'_ref
     case countLe => rw [hss'_len]; exact hcnt
     case slotWf =>
@@ -740,7 +750,14 @@ theorem place_empty_step
     split_ifs <;> rfl
   have hwf' : ReasmWfExc mem r' idx.val := by
     refine (hwf.toExc idx.val).with_slots (hsl0.toExc idx.val) ss'
-        ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct
+        ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct ?turnsValid
+    case turnsValid =>
+      exact hsl0.turns_valid.of_same (by simp only [Slice.length] at hcnt; omega) fun i hi hl hl' => by
+        rw [show ss'.val[i]'hl' = (ss.val.set idx.val newSl)[i]'(by rw [← hss'_val]; exact hl') by
+          simp only [hss'_val]]
+        by_cases heq : i = idx.val
+        · subst heq; rw [List.getElem_set_self]; exact congrArg reasm.Slot.turn hslv
+        · rw [List.getElem_set_ne (Ne.symm heq)]
     case slotsRef => exact hss'_ref
     case countLe => rw [hss'_len]; exact hcnt
     case slotWf =>

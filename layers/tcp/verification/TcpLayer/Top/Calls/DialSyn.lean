@@ -88,7 +88,7 @@ over. -/
 theorem dial_syn {past later : List TcpSettleEv} {h : List LayerEvSettle}
     (rel : TcpRel mem laws config key cookieKey deviceMtu s (past ++ later) h) {nm : TcpName}
     {pair : Lookup.Pair Address} (dialled : OpenQuiet past nm pair) {e : CallsEv Msg} (inside : e ∈ project later)
-    (whole : ¬ IsPathLimited e) {sent : Address × Address × Bytes} (down : sent ∈ segmentsOf e.down)
+    (whole : ¬ IsRefused e) {sent : Address × Address × Bytes} (down : sent ∈ segmentsOf e.down)
     (syn : SynBetween pair sent) :
     (∃ x tx more, .conn (tcpNameId nm) x ∈ toHostLog (project (past ++ later)) ∧ x.ev = .entry (.sent tx more) ∧
       tx.seg.header = parseHeader sent.2.2) ∨

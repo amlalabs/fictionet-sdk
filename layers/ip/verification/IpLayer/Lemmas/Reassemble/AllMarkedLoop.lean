@@ -423,6 +423,63 @@ structure NewPost
   data_max_eq : r.data_max = layout.data_max
   holding_eq : r.holding = layout.slots
 
+private theorem init_slots_loop_spec (count : Usize) :
+    ∀ (n : Nat) (s : Slice reasm.Slot) (j : Usize),
+      count.val - j.val ≤ n → count.val ≤ s.length →
+      (∀ i (hi : i < j.val) (hl : i < s.val.length),
+        s.val[i]'hl = { reasm.FREE with turn := ⟨i⟩ }) →
+      ∃ s', reasm.init_slots_loop s count j = ok s' ∧ s'.length = s.length ∧
+        ∀ i (hi : i < count.val) (hl : i < s'.val.length),
+          s'.val[i]'hl = { reasm.FREE with turn := ⟨i⟩ } := by
+  intro n
+  induction n with
+  | zero =>
+    intro s j hrem hle hprev
+    rw [reasm.init_slots_loop]
+    have hge : ¬ (j < count) := by scalar_tac
+    simp only [hge, ↓reduceIte]
+    exact ⟨s, rfl, rfl, fun i hi hl => hprev i (by omega) hl⟩
+  | succ m ih =>
+    intro s j hrem hle hprev
+    rw [reasm.init_slots_loop]
+    by_cases hlt : j < count
+    · simp only [hlt, ↓reduceIte]
+      have hj_lt : j.val < count.val := by scalar_tac
+      have hj_sl : j.val < s.length := by omega
+      have hupd : Slice.update s j { reasm.FREE with turn := j } =
+          ok (s.set j { reasm.FREE with turn := j }) := by
+        unfold Slice.update
+        simp only [Slice.length] at hj_sl
+        simp [hj_sl, Slice.set]
+      obtain ⟨j1, hj1, hj1v⟩ : ∃ j1 : Usize, j + 1#usize = ok j1 ∧ j1.val = j.val + 1 := by
+        have hlt_max : j.val < Usize.max := by
+          have := count.hBounds; omega
+        refine ⟨⟨j.val + 1⟩, ?_, rfl⟩
+        unfold HAdd.hAdd instHAddResult UScalar.add
+        simp only [UScalar.tryMk, UScalar.tryMkOpt, UScalar.val]
+        have : j.val + 1 ≤ Usize.max := by omega
+        simp [this]
+      have hs1_len : (s.set j { reasm.FREE with turn := j }).length = s.length := by
+        simp only [Slice.length, Slice.set_val_eq, List.length_set]
+      obtain ⟨s', hs', hs'_len, hs'_at⟩ := ih (s.set j { reasm.FREE with turn := j }) j1
+        (by omega) (by rw [hs1_len]; exact hle) (fun i hi hl => by
+          rw [show (s.set j { reasm.FREE with turn := j }).val[i]'hl =
+              (s.val.set j.val { reasm.FREE with turn := j })[i]'(by rw [← Slice.set_val_eq]; exact hl) by
+            simp only [Slice.set_val_eq]]
+          by_cases heq : i = j.val
+          · subst heq
+            rw [List.getElem_set_self]
+            have : j = (⟨j.val⟩ : Usize) := UScalar.eq_of_val_eq rfl
+            rw [← this]
+          · rw [List.getElem_set_ne (Ne.symm heq)]
+            exact hprev i (by omega) _)
+      refine ⟨s', ?_, hs'_len.trans hs1_len, hs'_at⟩
+      rw [hupd, bind_ok, hj1, bind_ok]
+      exact hs'
+    · simp only [hlt, ↓reduceIte]
+      have hge : count.val ≤ j.val := by scalar_tac
+      exact ⟨s, rfl, rfl, fun i hi hl => hprev i (by omega) hl⟩
+
 /-- `reasm.Reassembly.new` establishes `ReasmInv mem cfg r []` for any `cfg : HostConfig`
 and any valid layout (`data_max ≤ 65472`, `data_max % 8 = 0`, slices large enough). -/
 theorem reasm_new_spec
@@ -439,7 +496,10 @@ theorem reasm_new_spec
   obtain ⟨ss0, hss0, hss0_len⟩ := hs_cap
   obtain ⟨bs0, hbs0, hbs0_len⟩ := hb_cap
   obtain ⟨backS, hmutS, hrefS⟩ := sliceLawful_as_mut hlaws.1 slots ss0 hss0
-  obtain ⟨s1, hfillS, hs1_len, hs1_val⟩ := slice_fill_slot_ok ss0 reasm.FREE
+  obtain ⟨s0, hfillS, hs0_len, _⟩ := slice_fill_slot_ok ss0 reasm.FREE
+  obtain ⟨s1, hinitS, hs1_len0, hs1_at⟩ := init_slots_loop_spec layout.slots layout.slots.val s0 0#usize
+    (by simp) (by rw [hs0_len]; exact hss0_len) (fun _ hi => by simp at hi)
+  have hs1_len : s1.length = ss0.length := hs1_len0.trans hs0_len
   have hs1_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref (backS s1) = ok s1 :=
     hrefS s1 hs1_len
   obtain ⟨octets', bs', hloop⟩ :=
@@ -452,9 +512,6 @@ theorem reasm_new_spec
       data_max := layout.data_max
       holding := layout.slots
       earliest := core.num.U64.MAX }
-  have hfree_at : ∀ (i : Nat) (hi : i < s1.val.length), s1.val[i]'hi = reasm.FREE := by
-    intro i hi
-    simp only [hs1_val, List.getElem_replicate]
   have hfree_phase : reasm.FREE.phase = reasm.Phase.Free := by
     unfold reasm.FREE; rfl
   have hfree_reach : reasm.FREE.reach.val = 0 := by
@@ -472,15 +529,16 @@ theorem reasm_new_spec
             memory_fit := by rw [hloop.memory_len]; exact hbs0_len
             slot_wf := ?_
             held_iff := ?_
-            keys_distinct := ?_ }⟩ }
+            keys_distinct := ?_
+            turns_valid := ?_ }⟩ }
     · intro i hi
       dsimp only [r] at hi
-      have hfi : s1.val[i]'(by show i < s1.length; omega) = reasm.FREE := hfree_at i _
+      have hfi := hs1_at i hi (by show i < s1.length; omega)
       rw [hfi]
       exact
         { blocks01 := fun b hb => Or.inl (hloop.blocks_clean i hi b hb)
           freeClean := fun _ b hb => hloop.blocks_clean i hi b hb
-          reachBound := by rw [hfree_reach]; exact Nat.zero_le _
+          reachBound := by dsimp only; rw [hfree_reach]; exact Nat.zero_le _
           headBound := fun hne => absurd hfree_phase hne
           zeroBound := fun hne => absurd hfree_phase hne
           totalBound := fun hne => absurd hfree_phase hne
@@ -488,27 +546,41 @@ theorem reasm_new_spec
           keyCanon := fun hne => absurd hfree_phase hne }
     · intro i hi
       dsimp only [r] at hi
-      have hfi : s1.val[i]'(by show i < s1.length; omega) = reasm.FREE := hfree_at i _
-      rw [hfi, hfree_phase]
+      have hfi := hs1_at i hi (by show i < s1.length; omega)
+      rw [hfi]
+      dsimp only
+      rw [hfree_phase]
       constructor
       · intro h; cases h
       · intro h; change i = layout.slots.val at h; omega
     · intro i _ hi _ _ hact _
       dsimp only [r] at hi
-      have hfi : s1.val[i]'(by show i < s1.length; omega) = reasm.FREE := hfree_at i _
-      rw [hfi, hfree_phase] at hact
+      have hfi := hs1_at i hi (by show i < s1.length; omega)
+      rw [hfi] at hact
+      dsimp only at hact
+      rw [hfree_phase] at hact
       cases hact
+    · refine ⟨fun i hi hl => ?_, fun i j hi hj hli hlj hne => ?_⟩
+      · rw [hs1_at i hi hl]; exact hi
+      · rw [hs1_at i hi hli, hs1_at j hj hlj]
+        intro heq
+        exact hne (congrArg UScalar.val heq)
   refine ⟨r, { ok_eq := ?_, inv := ?_, count_eq := rfl, data_max_eq := rfl, holding_eq := rfl }⟩
   · unfold reasm.Reassembly.new
-    rw [hloop.ok_eq, hmutS, bind_ok]
-    show (Std.bind (core.slice.Slice.fill reasm.Slot.Insts.CoreCloneClone ss0 reasm.FREE) _) = _
-    rw [hfillS, bind_ok]
-    simp only [bind_ok]
-    rfl
+    rw [hmutS, bind_ok]
+    show (Std.bind (reasm.init_slots ss0 layout.slots) _) = _
+    have hinit : reasm.init_slots ss0 layout.slots = ok s1 := by
+      unfold reasm.init_slots
+      rw [hfillS, bind_ok]
+      exact hinitS
+    rw [hinit, bind_ok]
+    dsimp only
+    rw [hloop.ok_eq, bind_ok]
   · refine
       { wf := hwf
         pairwise := List.Pairwise.nil
-        matchSlices := fun ss bs hss hbs => ?_ }
+        matchSlices := fun ss bs hss hbs => ?_
+        turnOrder := fun _ _ => TurnsOrdered.nil _ _ }
     rw [hs1_ref, Result.ok.injEq] at hss; subst hss
     rw [hloop.memory_ref, Result.ok.injEq] at hbs; subst hbs
     refine ⟨?_, ?_, fun _ _ hmem => by cases hmem⟩
@@ -517,12 +589,18 @@ theorem reasm_new_spec
       symm
       rw [minWake_eq_max_iff]
       intro sl hsl
-      have hsl' := List.mem_of_mem_take hsl
-      rw [hs1_val, List.mem_replicate] at hsl'
-      rw [hsl'.2, hfree_phase]
+      rw [List.mem_iff_getElem] at hsl
+      obtain ⟨i, hi, rfl⟩ := hsl
+      have hi_cnt : i < layout.slots.val := by rw [List.length_take] at hi; omega
+      have hi_len : i < s1.val.length := by rw [List.length_take] at hi; omega
+      rw [List.getElem_take, hs1_at i hi_cnt hi_len]
+      dsimp only
+      rw [hfree_phase]
       rfl
-    · intro i _ hilen hact
-      rw [hfree_at i hilen, hfree_phase] at hact
+    · intro i hi hilen hact
+      rw [hs1_at i hi hilen] at hact
+      dsimp only at hact
+      rw [hfree_phase] at hact
       cases hact
 
 /-! ### `slot`, `expired`, and `wake` -/

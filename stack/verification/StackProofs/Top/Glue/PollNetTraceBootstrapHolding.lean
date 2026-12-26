@@ -1,11 +1,13 @@
+import StackProofs.Lemmas.TookMem
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPhase
 
 /-! # Who holds the permission to send from 0.0.0.0, read from the RFC run
 
 The ports with the permission are a function of the events of the run (`udpHolding`). Only a
-permission given adds one. So where the log shows no such call, no port holds the permission
-after it that did not before. -/
+permission given adds one, and only its end and a close take one away. So where the log shows no permission
+call, no port holds the permission after it that did not before (`held_before`); and where it shows no end and no
+close, every port that did holds it still (`held_after`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls
@@ -110,10 +112,39 @@ theorem udpHolding_append_subset {l more : List RetainedUdpEvent} (no : ∀ e �
     exact udpHoldingAfter_subset (no e (List.mem_cons_self ..)) held p
       (ih (fun e here => no e (List.mem_cons_of_mem _ here)) _ p here)
 
+/-- The event ends the permission of a port. -/
+def UdpEnds (e : RetainedUdpEvent) : Prop :=
+  ∃ p r, e = .configured (.pull (.base (.ordinary (.step (.endBootstrap p) r)))) ∨
+    e = .configured (.pull (.base (.ordinary (.step (.close p) r))))
+
+/-- Events that end none leave every holder. -/
+theorem udpHolding_append_keeps {l more : List RetainedUdpEvent} (no : ∀ e ∈ more, ¬ UdpEnds e)
+    {q : Udp.Host.ReceivePort} (held : q ∈ udpHolding l) : q ∈ udpHolding (l ++ more) := by
+  unfold udpHolding
+  rw [List.foldl_append]
+  refine List.foldlRecOn more udpHoldingAfter (motive := (q ∈ ·)) held fun held here e there => ?_
+  unfold udpHoldingAfter
+  split
+  · by_cases is_ : q = ‹_› <;> simp [is_, here]
+  · exact (no _ there ⟨_, _, .inl rfl⟩).elim
+  · exact (no _ there ⟨_, _, .inr rfl⟩).elim
+  · exact here
+
+/-- What an event of the run took from above is read off an item of the log. -/
+private theorem read_above {facts : Udp.Host.Facts} {c : Cfg} {l more : List RetainedUdpEvent}
+    {h items : List PublicUdpHistoryItem} (before : Kept (retainedUdpForm facts c) publicUdpReading l h)
+    (after : Kept (retainedUdpForm facts c) publicUdpReading (l ++ more) (h ++ items)) {e : RetainedUdpEvent}
+    (here : e ∈ more) {w} (took : w ∈ (retainedUdpForm facts c).above e) :
+    ∃ asked, .above asked ∈ items ∧ ∃ past, w = publicUdpReading.above past asked := by
+  have both := after.above
+  rw [List.flatMap_append, tookAbove_append, before.above, List.append_right_inj] at both
+  rcases mem_tookAbove (both ▸ List.mem_flatMap.mpr ⟨e, here, took⟩) with ⟨asked, there, past, is_⟩ | free
+  · exact ⟨asked, mem_aboves.mp there, past, is_⟩
+  · cases free
+
 /-- Only the permission call is read as one. -/
 private theorem reads_permit {past} {asked : Asked layer.NoUnit Ur PublicUdpQuestion} {p : Udp.Host.ReceivePort}
-    (reads : publicUdpReading.above past asked = .inl (.permitBootstrap p)) :
-    ¬ NoPermitItem (.above asked) := by
+    (reads : .inl (.permitBootstrap p) = publicUdpReading.above past asked) : ¬ NoPermitItem (.above asked) := by
   intro no
   cases asked with
   | unit rq _ => exact nomatch rq
@@ -128,30 +159,42 @@ private theorem reads_permit {past} {asked : Asked layer.NoUnit Ur PublicUdpQues
     · cases reads
     · cases reads
 
-private theorem took_permit {items : List PublicUdpHistoryItem} (no : ∀ item ∈ items, NoPermitItem item)
-    (p : Udp.Host.ReceivePort) :
-    ∀ done, .inl (.permitBootstrap p) ∉ tookAbove publicUdpReading done items := by
-  induction items with
-  | nil => intro _ here; cases here
-  | cons item rest ih =>
-    intro done here
-    rcases List.mem_append.mp here with first | later
-    · cases item with
-      | above asked =>
-        exact reads_permit (List.mem_singleton.mp first).symm (no _ (List.mem_cons_self ..))
-      | _ => cases first
-    · exact ih (fun item here => no item (List.mem_cons_of_mem _ here)) _ later
+/-- Only an end of a permission and a close are read as one. -/
+private theorem reads_end {past} {asked : Asked layer.NoUnit Ur PublicUdpQuestion} {p : Udp.Host.ReceivePort}
+    (reads : .inl (.endBootstrap p) = publicUdpReading.above past asked ∨
+      .inl (.close p) = publicUdpReading.above past asked) : ¬ NoEndItem (.above asked) := by
+  intro no
+  cases asked with
+  | unit rq _ => exact nomatch rq
+  | request rq => exact nomatch rq
+  | refusal why => rcases reads with reads | reads <;> cases reads
+  | call q =>
+    rcases q with ((⟨call, out⟩ | ⟨⟩) | request)
+    · cases call with
+      | EndBootstrap | Close => exact no
+      | Query query => cases query <;> rcases reads with reads | reads <;> cases reads
+      | _ => rcases reads with reads | reads <;> cases reads
+    · rcases reads with reads | reads <;> cases reads
+    · rcases reads with reads | reads <;> cases reads
 
 /-- Where the log shows no permission call, the run has no event that gives one. -/
 theorem udpPermits_none {facts : Udp.Host.Facts} {c : Cfg} {l more : List RetainedUdpEvent}
     {h items : List PublicUdpHistoryItem} (before : Kept (retainedUdpForm facts c) publicUdpReading l h)
     (after : Kept (retainedUdpForm facts c) publicUdpReading (l ++ more) (h ++ items))
     (no : ∀ item ∈ items, NoPermitItem item) : ∀ e ∈ more, ¬ UdpPermits e := by
-  rintro e here ⟨p, rfl⟩
-  have both := after.above
-  rw [List.flatMap_append, tookAbove_append, before.above, List.append_right_inj] at both
-  refine took_permit no p _ (both ▸ List.mem_flatMap.mpr ⟨_, here, ?_⟩)
-  exact List.mem_singleton_self _
+  rintro _ here ⟨p, rfl⟩
+  obtain ⟨_, there, _, reads⟩ := read_above before after here (List.mem_singleton_self _)
+  exact reads_permit reads (no _ there)
+
+/-- Where it shows no end of a permission and no close, the run has no event of one. -/
+theorem udpEnds_none {facts : Udp.Host.Facts} {c : Cfg} {l more : List RetainedUdpEvent}
+    {h items : List PublicUdpHistoryItem} (before : Kept (retainedUdpForm facts c) publicUdpReading l h)
+    (after : Kept (retainedUdpForm facts c) publicUdpReading (l ++ more) (h ++ items))
+    (no : ∀ item ∈ items, NoEndItem item) : ∀ e ∈ more, ¬ UdpEnds e := by
+  rintro _ here ⟨p, _, rfl | rfl⟩ <;>
+    obtain ⟨_, there, _, reads⟩ := read_above before after here (List.mem_singleton_self _)
+  · exact reads_end (.inl reads) (no _ there)
+  · exact reads_end (.inr reads) (no _ there)
 
 section State
 
@@ -194,8 +237,22 @@ theorem PublicReached.held_before (reached : PublicReached p state m) (there : P
   rw [follows.udpRun] at here
   exact reached.holder (udpHolding_append_subset (udpPermits_none reached.crossed.udp kept no) q here) port_
 
+/-- **No end and no close, no holder lost.** Between two reached states where the log shows neither, a port that
+some row held the permission on before has one that does after. -/
+theorem PublicReached.held_after (reached : PublicReached p state m) (there : PublicReached p after next)
+    {seen : List (PublicObservation p)} (follows : m.Follows seen next)
+    (no : ∀ item ∈ (PublicObservation.udps seen).model, NoEndItem item) {port : U16} {i : Usize}
+    (holds : PublicHolds p state.sockets port i) : ∃ j, PublicHolds p after.sockets port j := by
+  obtain ⟨q, here, port_⟩ := reached.holding holds
+  have kept := there.crossed.udp
+  rw [follows.base, follows.udpRun, follows.udpLog, PublicUdpLog.model_append] at kept
+  refine there.holder ?_ port_
+  rw [follows.udpRun]
+  exact udpHolding_append_keeps (udpEnds_none reached.crossed.udp kept no) here
+
 end State
 
 #print axioms PublicReached.held_before
+#print axioms PublicReached.held_after
 
 end StackGlue.Poll

@@ -103,6 +103,9 @@ pub struct Slot {
     pub deadline: u64,
     /// When its first fragment arrived.
     pub first: u64,
+    /// Its place in the order the slots were opened, from zero; the last
+    /// opened has the highest.
+    pub turn: usize,
     /// How long after `first` it is given up.
     pub timeout_ms: u64,
     /// The headers of the fragment at offset zero, kept; zero before it.
@@ -140,6 +143,7 @@ pub const FREE: Slot = Slot {
     },
     deadline: u64::MAX,
     first: 0,
+    turn: 0,
     timeout_ms: 0,
     head: 0,
     zero: 0,
@@ -189,6 +193,32 @@ pub struct Reassembly<M: Memory> {
     pub earliest: u64,
 }
 
+/// Frees every slot and initializes each slot's arrival-order turn to its index.
+fn init_slots(slots: &mut [Slot], count: usize) {
+    slots.fill(FREE);
+    let mut at = 0;
+    while at < count {
+        let mut slot = FREE;
+        slot.turn = at;
+        slots[at] = slot;
+        at += 1;
+    }
+}
+
+/// Makes slot `at` (which currently has `turn`) the last of the first `count`
+/// slots in arrival order.
+fn put_last_in(slots: &mut [Slot], count: usize, at: usize, turn: usize) {
+    let mut other = 0;
+    while other < count {
+        let slot = &mut slots[other];
+        if slot.turn > turn {
+            slot.turn -= 1;
+        }
+        other += 1;
+    }
+    slots[at].turn = count - 1;
+}
+
 /// The name the layer uses.
 pub type Reasm<M> = Reassembly<M>;
 
@@ -207,7 +237,7 @@ impl<M: Memory> Reassembly<M> {
             holding: layout.slots,
             earliest: u64::MAX,
         };
-        reassembly.slots.as_mut().fill(FREE);
+        init_slots(reassembly.slots.as_mut(), layout.slots);
         let mut at = 0;
         while at < layout.slots {
             let blocks = at * slot_bytes(layout.data_max) + HEAD + layout.data_max;
@@ -258,6 +288,49 @@ impl<M: Memory> Reassembly<M> {
         self.count
     }
 
+    /// The gathering or abandoned slot that was opened first, or `count`
+    /// when no slot is either.
+    fn oldest(&self) -> usize {
+        let slots = self.slots.as_ref();
+        let mut oldest = self.count;
+        let mut turn = self.count;
+        let mut at = 0;
+        while at < self.count {
+            let slot = &slots[at];
+            let used = matches!(slot.phase, Phase::Gathering | Phase::Abandoned);
+            if used & (slot.turn < turn) {
+                oldest = at;
+                turn = slot.turn;
+            }
+            at += 1;
+        }
+        oldest
+    }
+
+    /// `open` when every slot is in use: the incomplete datagram that was
+    /// begun first is given up, and its slot opened. Answers `count` when
+    /// there is none. Out of line, so the path with a free slot stays short.
+    #[cold]
+    #[inline(never)]
+    pub fn open_oldest(&mut self, key: Key, now: u64, timeout_ms: u64) -> usize {
+        if self.data_max == 0 {
+            return self.count;
+        }
+        let oldest = self.oldest();
+        if oldest == self.count {
+            return self.count;
+        }
+        self.free(oldest);
+        self.open(key, now, timeout_ms)
+    }
+
+    /// Makes slot `at` the last in the order the slots were opened.
+    fn put_last(&mut self, at: usize) {
+        let count = self.count;
+        let turn = self.slots.as_ref()[at].turn;
+        put_last_in(self.slots.as_mut(), count, at, turn);
+    }
+
     /// A free slot opened for `key` at `now`, given up `timeout_ms` later,
     /// its blocks cleared; or `count` when none is free.
     pub fn open(&mut self, key: Key, now: u64, timeout_ms: u64) -> usize {
@@ -269,6 +342,7 @@ impl<M: Memory> Reassembly<M> {
         if at == self.count {
             return self.count;
         }
+        self.put_last(at);
         let slot = &mut self.slots.as_mut()[at];
         slot.phase = Phase::Gathering;
         slot.key = key;

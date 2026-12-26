@@ -30,7 +30,7 @@ def settings : Config where
 /-- 192.0.2.2/24. -/
 def addresses : List Cidr4 := [⟨0xc0000202#u32, 24#u8⟩]
 
-def noAddress6 : StartSix := ⟨⟨[], [], none, none⟩, 4⟩
+def noAddress6 : StartSix := ⟨⟨[], [], none, none⟩, 4, 4⟩
 
 def start : IpEvolvedState where
   anyIp := false

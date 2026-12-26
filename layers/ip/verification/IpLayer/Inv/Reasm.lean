@@ -162,8 +162,141 @@ structure ActiveSlotFor (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 S
   active : (ss.val[i]'lt_len).phase.isActive = true
   slot_matches : SlotMatches cfg r.data_max.val bs i (ss.val[i]'lt_len) k q
 
+/-- The first `count` slots hold distinct arrival-order turns below `count`. -/
+def TurnsValid (count : Nat) (ss : Slice reasm.Slot) : Prop :=
+  (∀ (i : Nat) (_ : i < count) (hl : i < ss.val.length), (ss.val[i]'hl).turn.val < count) ∧
+  (∀ (i j : Nat) (_ : i < count) (_ : j < count)
+    (hli : i < ss.val.length) (hlj : j < ss.val.length),
+    i ≠ j → (ss.val[i]'hli).turn ≠ (ss.val[j]'hlj).turn)
+
+theorem TurnsValid.of_same {count : Nat} {ss ss' : Slice reasm.Slot}
+    (h : TurnsValid count ss) (hlen : count ≤ ss.val.length)
+    (hsame : ∀ (i : Nat) (_ : i < count) (hl : i < ss.val.length) (hl' : i < ss'.val.length),
+      (ss'.val[i]'hl').turn = (ss.val[i]'hl).turn) : TurnsValid count ss' :=
+  ⟨fun i hi hl' => by
+      have hl : i < ss.val.length := by omega
+      rw [hsame i hi hl hl']; exact h.1 i hi hl,
+   fun i j hi hj hli' hlj' hne => by
+      have hli : i < ss.val.length := by omega
+      have hlj : j < ss.val.length := by omega
+      rw [hsame i hi hli hli', hsame j hj hlj hlj']
+      exact h.2 i j hi hj hli hlj hne⟩
+
+/-- Active slots follow the arrival order of `qr`: whenever one entry precedes another in `qr`,
+its slot has a strictly smaller `turn`. -/
+def TurnsOrdered (count : Nat) (ss : Slice reasm.Slot)
+    (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)) : Prop :=
+  ∀ (p q : Nat) (hp : p < q) (hq : q < qr.length)
+    (i j : Nat) (_ : i < count) (_ : j < count)
+    (hli : i < ss.val.length) (hlj : j < ss.val.length),
+    (ss.val[i]'hli).phase.isActive = true → (ss.val[j]'hlj).phase.isActive = true →
+    keyOf (ss.val[i]'hli).key = (qr[p]'(by omega)).1 →
+    keyOf (ss.val[j]'hlj).key = (qr[q]'hq).1 →
+    (ss.val[i]'hli).turn.val < (ss.val[j]'hlj).turn.val
+
+theorem TurnsOrdered.nil (count : Nat) (ss : Slice reasm.Slot) : TurnsOrdered count ss [] :=
+  fun _ _ _ hq => by cases hq
+
+theorem TurnsOrdered.of_same {count : Nat} {ss ss' : Slice reasm.Slot}
+    {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+    (h : TurnsOrdered count ss qr) (hlen : count ≤ ss.val.length)
+    (hsame : ∀ (i : Nat) (_ : i < count) (hl : i < ss.val.length) (hl' : i < ss'.val.length),
+      (ss'.val[i]'hl').phase.isActive = true →
+        (ss.val[i]'hl).phase.isActive = true ∧
+        (ss'.val[i]'hl').key = (ss.val[i]'hl).key ∧
+        (ss'.val[i]'hl').turn = (ss.val[i]'hl).turn) :
+    TurnsOrdered count ss' qr := by
+  intro p q hp hq i j hi hj hli' hlj' hai' haj' hki' hkj'
+  have hli : i < ss.val.length := by omega
+  have hlj : j < ss.val.length := by omega
+  obtain ⟨hai, heqi, hti⟩ := hsame i hi hli hli' hai'
+  obtain ⟨haj, heqj, htj⟩ := hsame j hj hlj hlj' haj'
+  rw [hti, htj]
+  exact h p q hp hq i j hi hj hli hlj hai haj (heqi ▸ hki') (heqj ▸ hkj')
+
+theorem TurnsOrdered.of_keys_eq {count : Nat} {ss : Slice reasm.Slot}
+    {qr qr' : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+    (h : TurnsOrdered count ss qr) (heq : qr'.map Prod.fst = qr.map Prod.fst) :
+    TurnsOrdered count ss qr' := by
+  intro p q hp hq i j hi hj hli hlj hai haj hki hkj
+  have hlen : qr'.length = qr.length := by
+    have := congrArg List.length heq; simpa using this
+  have hkp : (qr'[p]'(by omega)).1 = (qr[p]'(by omega)).1 := by
+    have := congrArg (fun l => l[p]?) heq
+    rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem (by omega),
+      List.getElem?_eq_getElem (by omega)] at this
+    exact Option.some.inj this
+  have hkq : (qr'[q]'hq).1 = (qr[q]'(by omega)).1 := by
+    have := congrArg (fun l => l[q]?) heq
+    rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem hq,
+      List.getElem?_eq_getElem (by omega)] at this
+    exact Option.some.inj this
+  exact h p q hp (by omega) i j hi hj hli hlj hai haj (hki.trans hkp) (hkj.trans hkq)
+
+theorem TurnsOrdered.of_map_same_key {count : Nat} {ss : Slice reasm.Slot}
+    {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+    (h : TurnsOrdered count ss qr) (k : FictionetSpec.Ip.Host.Key) (r' : FictionetSpec.Ip.Host.Reassembly) :
+    TurnsOrdered count ss (qr.map fun e => if e.1 = k then (k, r') else e) := by
+  refine h.of_keys_eq ?_
+  rw [List.map_map]
+  refine List.map_congr_left fun e _ => ?_
+  dsimp only [Function.comp]
+  split <;> simp_all
+
+theorem TurnsOrdered.of_tail {count : Nat} {ss : Slice reasm.Slot}
+    {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+    (h : TurnsOrdered count ss qr) : TurnsOrdered count ss qr.tail := by
+  cases qr with
+  | nil => exact TurnsOrdered.nil count ss
+  | cons hd tl =>
+    intro p q hp hq i j hi hj hli hlj hai haj hki hkj
+    exact h (p + 1) (q + 1) (by omega) (by simp only [List.tail_cons] at hq; simp; omega)
+      i j hi hj hli hlj hai haj hki hkj
+
+private theorem filter_index_map {α : Type} (pred : α → Bool) :
+    ∀ (l : List α) (p q : Nat) (hp : p < q) (hq : q < (l.filter pred).length),
+      ∃ (p' q' : Nat) (hlt : p' < q') (hql : q' < l.length),
+        (l.filter pred)[p]'(by omega) = l[p']'(by omega) ∧
+        (l.filter pred)[q]'hq = l[q']'hql := by
+  intro l
+  induction l with
+  | nil => intro _ _ _ hq; simp at hq
+  | cons hd tl ih =>
+    intro p q hp hq
+    simp only [List.filter_cons] at hq ⊢
+    cases hpr : pred hd
+    · simp only [hpr, Bool.false_eq_true, ↓reduceIte] at hq ⊢
+      obtain ⟨p', q', hlt, hql, hp', hq'⟩ := ih p q hp hq
+      exact ⟨p' + 1, q' + 1, by omega, by simp; omega, hp', hq'⟩
+    · simp only [hpr, ↓reduceIte] at hq ⊢
+      cases p with
+      | zero =>
+        cases q with
+        | zero => omega
+        | succ q1 =>
+          have hq1 : q1 < (tl.filter pred).length := by simp at hq; omega
+          have hmem : (tl.filter pred)[q1]'hq1 ∈ tl.filter pred := List.getElem_mem hq1
+          have ⟨q', hq'l, hq'e⟩ := List.getElem_of_mem (List.mem_filter.mp hmem).1
+          exact ⟨0, q' + 1, by omega, by simp; omega, rfl, hq'e.symm⟩
+      | succ p1 =>
+        cases q with
+        | zero => omega
+        | succ q1 =>
+          obtain ⟨p', q', hlt, hql, hp', hq'⟩ := ih p1 q1 (by omega) (by simp at hq; omega)
+          exact ⟨p' + 1, q' + 1, by omega, by simp; omega, hp', hq'⟩
+
+theorem TurnsOrdered.of_filter {count : Nat} {ss : Slice reasm.Slot}
+    {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+    (h : TurnsOrdered count ss qr) (pred : FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly → Bool) :
+    TurnsOrdered count ss (qr.filter pred) := by
+  intro p q hp hq i j hi hj hli hlj hai haj hki hkj
+  obtain ⟨p', q', hlt, hql, hp', hq'⟩ := filter_index_map pred qr p q hp hq
+  exact h p' q' hlt hql i j hi hj hli hlj hai haj (hki.trans (congrArg Prod.fst hp'))
+    (hkj.trans (congrArg Prod.fst hq'))
+
 /-- The slot slice `ss` and octet slice `bs` of a reassembly `r`, read through `mem`: the first `r.count`
-slots fit both, are well-formed, the held slot is the one at `r.holding`, and active slots have distinct keys. -/
+slots fit both, are well-formed, the held slot is the one at `r.holding`, active slots have distinct keys,
+and slots carry distinct arrival-order turns below `r.count`. -/
 structure ReasmSlices
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -183,6 +316,7 @@ structure ReasmSlices
       (ss.val[j]'(by simp only [Slice.length] at count_le; omega)).phase.isActive = true →
       (ss.val[i]'(by simp only [Slice.length] at count_le; omega)).key ≠
         (ss.val[j]'(by simp only [Slice.length] at count_le; omega)).key
+  turns_valid : TurnsValid r.count.val ss
 
 /-- `ReasmSlices` except that slot `x` may have a `total` below its `reach` (`SlotWfExc`). -/
 structure ReasmSlicesExc
@@ -204,6 +338,7 @@ structure ReasmSlicesExc
       (ss.val[j]'(by simp only [Slice.length] at count_le; omega)).phase.isActive = true →
       (ss.val[i]'(by simp only [Slice.length] at count_le; omega)).key ≠
         (ss.val[j]'(by simp only [Slice.length] at count_le; omega)).key
+  turns_valid : TurnsValid r.count.val ss
 
 /-- Structural invariant of `reasm.Reassembly`, preserved by every primitive method
 including intermediate steps of `v4::fragment`, `v6::gather`, and `unit_mut`. -/
@@ -273,6 +408,9 @@ structure ReasmInv
         ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qr ∧
           SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
     (∀ k q, (k, q) ∈ qr → ∃ (i : Nat), ActiveSlotFor cfg r ss bs k q i)
+  turnOrder : ∀ (ss : Slice reasm.Slot),
+    mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+    TurnsOrdered r.count.val ss qr
 
 /-- Transient held-slot invariant: slot `heldAt < r.count` is in `Phase.Held`
 with `r.holding = heldAt` and key `heldKey`, while all active slots (`≠ heldAt`)
@@ -298,6 +436,9 @@ structure ReasmHeldInv
         ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qr ∧
           SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
     (∀ k q, (k, q) ∈ qr → ∃ (i : Nat), ActiveSlotFor cfg r ss bs k q i)
+  turnOrder : ∀ (ss : Slice reasm.Slot),
+    mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+    TurnsOrdered r.count.val ss qr
 
 theorem ReasmHeldInv.toReasmInv
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
@@ -309,7 +450,8 @@ theorem ReasmHeldInv.toReasmInv
     pairwise := h.pairwise
     matchSlices := fun ss bs hss hbs =>
       let ⟨he, _, ha, hq⟩ := h.matchSlices ss bs hss hbs
-      ⟨he, ha, hq⟩ }
+      ⟨he, ha, hq⟩
+    turnOrder := h.turnOrder }
 
 end Engine
 

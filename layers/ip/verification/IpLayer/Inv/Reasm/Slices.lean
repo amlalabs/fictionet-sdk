@@ -47,7 +47,7 @@ def SlicesRead.Same : SlicesRead →
 
 /-- One field of `ReasmSlices` (and of `ReasmSlicesExc`). -/
 inductive Fld where
-  | slotsRef | memoryRef | countLe | memoryFit | slotWf | heldIff | keysDistinct
+  | slotsRef | memoryRef | countLe | memoryFit | slotWf | heldIff | keysDistinct | turnsValid
   deriving DecidableEq, Repr
 
 /-- Each field's statement in `ReasmSlices`, with the slot index bound as a hypothesis. -/
@@ -67,6 +67,7 @@ def Fld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
       (ss.val[i]'hli).phase.isActive = true →
       (ss.val[j]'hlj).phase.isActive = true →
       (ss.val[i]'hli).key ≠ (ss.val[j]'hlj).key
+  | .turnsValid, r, ss, _ => TurnsValid r.count.val ss
 
 /-- Each field's statement in `ReasmSlicesExc mem r x`: `slot_wf` reads `SlotWfExc x`. -/
 def Fld.holdsExc (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (x : Nat) :
@@ -84,6 +85,7 @@ def Fld.reads : Fld → List SlicesRead
   | .slotWf => [.part .count, .part .dataMax, .slotList, .byteList]
   | .heldIff => [.part .count, .part .holding, .slotList]
   | .keysDistinct => [.part .count, .slotList]
+  | .turnsValid => [.part .count, .slotList]
 
 /-- Whether `f` reads something in `changed`. -/
 def Fld.Touched (f : Fld) (changed : List SlicesRead) : Bool := touches f.reads changed
@@ -102,6 +104,7 @@ theorem slices_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     · exact fun i hi _ => h.slot_wf i hi
     · exact fun i hi _ => h.held_iff i hi
     · exact fun i j hi hj _ _ => h.keys_distinct i j hi hj
+    · exact h.turns_valid
   · intro h
     have hc : r.count.val ≤ ss.length := h .countLe
     exact
@@ -111,7 +114,8 @@ theorem slices_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         memory_fit := h .memoryFit
         slot_wf := fun i hi => h .slotWf i hi _
         held_iff := fun i hi => h .heldIff i hi _
-        keys_distinct := fun i j hi hj => h .keysDistinct i j hi hj _ _ }
+        keys_distinct := fun i j hi hj => h .keysDistinct i j hi hj _ _
+        turns_valid := h .turnsValid }
 
 theorem slicesExc_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (x : Nat) (ss : Slice reasm.Slot)
@@ -127,6 +131,7 @@ theorem slicesExc_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     · exact fun i hi _ => h.slot_wf i hi
     · exact fun i hi _ => h.held_iff i hi
     · exact fun i j hi hj _ _ => h.keys_distinct i j hi hj
+    · exact h.turns_valid
   · intro h
     have hc : r.count.val ≤ ss.length := h .countLe
     exact
@@ -136,7 +141,8 @@ theorem slicesExc_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         memory_fit := h .memoryFit
         slot_wf := fun i hi => h .slotWf i hi _
         held_iff := fun i hi => h .heldIff i hi _
-        keys_distinct := fun i j hi hj => h .keysDistinct i j hi hj _ _ }
+        keys_distinct := fun i j hi hj => h .keysDistinct i j hi hj _ _
+        turns_valid := h .turnsValid }
 
 section FieldFrame
 
@@ -187,6 +193,12 @@ private theorem frame_core (f : Fld) (ha : ∀ p ∈ f.reads, p.Same r ss bs r' 
     subst h3
     simp only [Fld.holds] at h ⊢; rw [h1, h2]; exact h
   | keysDistinct =>
+    rw [hP _ (by decide)] at h ⊢
+    have h1 : r'.count = r.count := ha (.part .count) (by simp [Fld.reads])
+    have h2 : ss' = ss := ha .slotList (by simp [Fld.reads])
+    subst h2
+    simp only [Fld.holds] at h ⊢; rw [h1]; exact h
+  | turnsValid =>
     rw [hP _ (by decide)] at h ⊢
     have h1 : r'.count = r.count := ha (.part .count) (by simp [Fld.reads])
     have h2 : ss' = ss := ha .slotList (by simp [Fld.reads])

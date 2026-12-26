@@ -49,7 +49,7 @@ theorem Ip.build_capacity_work
         (1 + config_valid.cost + memory.limits_valid.cost + memory.layout.cost + memory.Arenas.fit.cost + (3 + N) +
           (17 + 6 * N + icmp.Limit.new.cost + payload_limits.cost +
         fictionet_core.Counted.siphash.fold_key.cost) +
-          (3 + N + limits.slots.val * (4 + limits.data_max.val))) +
+          (4 + N + limits.slots.val * (5 + limits.data_max.val))) +
         (3 + N + 2 * payload_limits.cost + Host.mtu6.cost) + (addrs4.length * (2 + addrs4.length * 2) + addrs6.length) +
         addrs4.length * (1 + (3 + N * (2 + N * 2))) + addrs6.length * 5 +
         groups4.length * (1 + (13 + multicast.is_reportable_group4.cost)) + groups6.length * (1 + (13 + multicast.is_reportable_group6.cost)) +
@@ -67,7 +67,7 @@ theorem Ip.build_capacity_work
   have hRound3 := Host.join_group6_storage_le memoryMemoryInst
   have composed := Ip.build_work_from_calls memoryMemoryInst config limits arenas addrs4 addrs6 groups4 groups6
     (1 + config_valid.cost + memory.limits_valid.cost + memory.layout.cost + memory.Arenas.fit.cost + (3 + N) + (17 + 6 * N + icmp.Limit.new.cost + payload_limits.cost +
-        fictionet_core.Counted.siphash.fold_key.cost) + (3 + N + limits.slots.val * (4 + limits.data_max.val))) (3 + N * (2 + N * 2)) 4 (13 + multicast.is_reportable_group4.cost) (13 + multicast.is_reportable_group6.cost)
+        fictionet_core.Counted.siphash.fold_key.cost) + (4 + N + limits.slots.val * (5 + limits.data_max.val))) (3 + N * (2 + N * 2)) 4 (13 + multicast.is_reportable_group4.cost) (13 + multicast.is_reportable_group6.cost)
     hNew hRound0 hRound1 hRound2 hRound3
   apply Bounded.mono composed
   cost_norm

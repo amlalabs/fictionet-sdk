@@ -79,8 +79,7 @@ structure IpEvolvedState.Taking (c₀ : Config) (st : IpEvolvedState) (at_ : U64
 
 /-- The datagram an event is about, when one arrives. -/
 def arrivingDatagram : Whole.Ev → Option (List UInt8)
-  | .recv4 p _ _ | .icmp4 _ p _ _ _ _ | .frag4 _ p _ | .discardOverlap4 _ p _
-  | .dropFull4 _ p _ => some p
+  | .recv4 p _ _ | .icmp4 _ p _ _ _ _ | .frag4 _ p _ | .discardOverlap4 _ p _ => some p
   | _ => none
 
 /-- `Whole.Reject6` for a packet accepted by the host `wide`: the report is sent from the

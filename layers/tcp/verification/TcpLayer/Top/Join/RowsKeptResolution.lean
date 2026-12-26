@@ -32,7 +32,7 @@ theorem RowsRel.of_failed_rows {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop
   obtain rfl := Library.ok_inj (native.symm.trans run)
   have slots := failed_slots (token := token) laws.rows (counted.trans countRead.symm) reads
   have written (row : conn.Conn Bf Rn) : R row (TcpEffect.failIfWaiting token row) := by
-    simpa only [ne_eq, zero, not_false_eq_true, true_and] using written row
+    simpa only [TcpEffect.failIfWaiting, ne_eq, zero, not_false_eq_true, true_and] using written row
   refine ⟨fun i row slot => ?_, fun i old slot => ⟨_, (slots i _).mpr ⟨old, slot, rfl⟩, written old⟩,
     counted.trans countRead.symm⟩
   obtain ⟨old, prior, rfl⟩ := (slots i row).mp slot

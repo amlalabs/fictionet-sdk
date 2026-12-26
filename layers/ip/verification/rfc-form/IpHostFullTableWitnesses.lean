@@ -1,20 +1,20 @@
 import IpHostClassWitnesses
 
 /-!
-# Witnesses for `dropFull4`
+# Witnesses for a full reassembly table, IPv4
 
-When every reassembly resource is in use, a fragment that would start a new
-datagram is dropped, and every reassembly is kept.
+When every reassembly resource is in use, the first fragment of a new datagram
+takes the place of the oldest datagram (`State.keep`).
 
-* `full_table_drops`: two unfinished datagrams hold the two slots; the first
-  fragment of a third is dropped.
-* `expired_slot_not_full`: once the deadline of one of them has come the
-  fragment cannot be dropped, that reassembly ends first.
-* `free_slot_not_full`: with a third slot it cannot be dropped.
-* `under_way_not_dropped`: a fragment of a datagram that has a slot cannot be
-  dropped for a full table.
-* `full_table_has_its_own_event`: `recv4` cannot drop it.
-* `held_not_judged`: the rule says nothing while a completed datagram is held.
+* `oldest_given_up`: two unfinished datagrams that began in one millisecond hold
+  the two slots; the one that came first is given up.
+* `newer_not_given_up`: the other one cannot be.
+* `ends_before`: once the deadline of one of them has come the fragment cannot be
+  taken, that reassembly ends first.
+* `none_given_up_with_a_free_slot`: with a third slot both stay.
+* `place_kept`: a fragment of a datagram that has a slot gives none up, and that
+  datagram stays the oldest.
+* `not_dropped`: `recv4` cannot drop the fragment for the full table.
 
 The fixtures are those of `IpHostAuditR3Witnesses` and `IpHostClassWitnesses`.
 -/
@@ -37,11 +37,16 @@ def frag4cHdr : List UInt8 :=
 
 def frag4c : List UInt8 := frag4cHdr ++ udp16Payload.take 8
 
-/-- Two slots: the ICMP datagram opened at 0 and `frag4a`'s opened at 3. -/
+/-- Two slots: the ICMP datagram and then `frag4a`'s, both opened at 0. -/
 def qTwo : State :=
   { initState with
     slots := 2
-    reasm := [(Host.key4 icmp4Frag0, rIcmp4a), (Host.key4 frag4a, { r4a with first := 3 })] }
+    reasm := [(Host.key4 icmp4Frag0, rIcmp4a), (Host.key4 frag4a, r4a)] }
+
+/-- The reassembly `frag4c` opens at 5. -/
+def r4c : Reassembly :=
+  { first := 5, deadline := 60005, fragments := [piece4 frag4c], last := none, zero := zeroIf4 testCfg frag4c .unicast (piece4 frag4c),
+    abandoned := false }
 
 /-! ## Facts about the fixtures -/
 
@@ -63,31 +68,58 @@ theorem key4_frag4c_ne_frag4a : Host.key4 frag4c ≠ Host.key4 frag4a := by
   unfold Host.key4 frag4c frag4cHdr frag4a frag4aHdr udp16Payload
   decide +kernel
 
-/-! ## A full table drops the new datagram, and only then -/
+theorem key4_icmp_ne_frag4a : Host.key4 icmp4Frag0 ≠ Host.key4 frag4a := by
+  unfold Host.key4 icmp4Frag0 icmp4Frag0Hdr icmp4EchoReqMsg frag4a frag4aHdr udp16Payload
+  decide +kernel
 
-theorem full_table_drops : Step testCfg testCh qTwo (.dropFull4 5 frag4c .unicast) qTwo := by
-  refine ⟨rfl, trivial, frag4c_input, by simp [qTwo], fun e he => ?_, rfl⟩
-  simp only [qTwo, List.mem_cons, List.not_mem_nil, or_false] at he
-  rcases he with rfl | rfl
-  · exact ⟨key4_frag4c_ne_icmp.symm, by decide +kernel⟩
-  · exact ⟨key4_frag4c_ne_frag4a.symm, by decide +kernel⟩
+theorem frag4c_more : (piece4 frag4c).more = true := by
+  unfold piece4 frag4c frag4cHdr udp16Payload; decide +kernel
 
-theorem expired_slot_not_full (now : Nat) (due : rIcmp4a.deadline ≤ now) :
-    ¬ ∃ q', Step testCfg testCh qTwo (.dropFull4 now frag4c .unicast) q' := by
-  rintro ⟨q', _, _, _, _, in_use, _⟩
-  exact Nat.not_lt.mpr due (in_use (Host.key4 icmp4Frag0, rIcmp4a) (by simp [qTwo])).2
+/-- `frag4c` opens a reassembly in a table that has these two datagrams and none past its deadline at 5. -/
+theorem frag4c_opens (slots : Nat) :
+    Step testCfg testCh { qTwo with slots } (.frag4 5 frag4c .unicast)
+      { qTwo with slots, reasm := { qTwo with slots }.keep (Host.key4 frag4c) r4c } := by
+  obtain ⟨well, clean, addressed, part⟩ := frag4c_input
+  refine ⟨rfl, well, ⟨clean, trivial⟩, addressed, part, frag4c_aligned, r4c, .inl ⟨fun r there => ?_, fun _ e there => ?_, ?_⟩,
+    .inl ⟨not_finished_of_last_none r4c rfl, rfl⟩⟩
+  · simp [qTwo, key4_frag4c_ne_icmp, key4_frag4c_ne_frag4a] at there
+  · simp only [qTwo, List.mem_cons, List.not_mem_nil, or_false] at there
+    rcases there with rfl | rfl <;> decide +kernel
+  · simp [r4c, frag4c_more, timeout, testCfg]; split <;> rfl
 
-theorem free_slot_not_full (now : Nat) :
-    ¬ ∃ q', Step testCfg testCh { qTwo with slots := 3 } (.dropFull4 now frag4c .unicast) q' := by
-  rintro ⟨q', _, _, _, full, _⟩
-  simp [qTwo] at full
+/-! ## A full table gives up its oldest datagram, and only then -/
 
-theorem under_way_not_dropped (now : Nat) :
-    ¬ ∃ q', Step testCfg testCh qTwo (.dropFull4 now frag4a .unicast) q' := by
-  rintro ⟨q', _, _, _, _, in_use, _⟩
-  exact (in_use (Host.key4 frag4a, { r4a with first := 3 }) (by simp [qTwo])).1 rfl
+theorem oldest_given_up :
+    Step testCfg testCh qTwo (.frag4 5 frag4c .unicast)
+      { qTwo with reasm := [(Host.key4 frag4a, r4a), (Host.key4 frag4c, r4c)] } := by
+  have opens := frag4c_opens 2
+  simpa [State.keep, qTwo, key4_frag4c_ne_icmp.symm, key4_frag4c_ne_frag4a.symm] using opens
 
-theorem full_table_has_its_own_event :
+theorem newer_not_given_up (now : Nat) (r : Reassembly) :
+    ¬ Step testCfg testCh qTwo (.frag4 now frag4c .unicast)
+      { qTwo with reasm := [(Host.key4 icmp4Frag0, rIcmp4a), (Host.key4 frag4c, r)] } := by
+  rintro ⟨_, _, _, _, _, _, r', _, ⟨_, same⟩ | ⟨_, same⟩⟩ <;>
+  · have := congrArg State.reasm same
+    simp [State.keep, qTwo, key4_frag4c_ne_icmp.symm, key4_frag4c_ne_frag4a.symm, key4_icmp_ne_frag4a] at this
+
+theorem ends_before (now : Nat) (due : rIcmp4a.deadline ≤ now) :
+    ¬ ∃ q', Step testCfg testCh qTwo (.frag4 now frag4c .unicast) q' := by
+  rintro ⟨q', _, _, _, _, _, _, r', ⟨_, in_time, _⟩ | ⟨r, there, _⟩, _⟩
+  · exact Nat.not_lt.mpr due (in_time (by simp [qTwo]) (Host.key4 icmp4Frag0, rIcmp4a) (by simp [qTwo]))
+  · simp [qTwo, key4_frag4c_ne_icmp, key4_frag4c_ne_frag4a] at there
+
+theorem none_given_up_with_a_free_slot :
+    Step testCfg testCh { qTwo with slots := 3 } (.frag4 5 frag4c .unicast)
+      { qTwo with slots := 3, reasm := qTwo.reasm ++ [(Host.key4 frag4c, r4c)] } := by
+  have opens := frag4c_opens 3
+  simpa [State.keep, qTwo, key4_frag4c_ne_icmp.symm, key4_frag4c_ne_frag4a.symm] using opens
+
+theorem place_kept (now : Nat) (q' : State) (step : Step testCfg testCh qTwo (.frag4 now icmp4Frag0 .unicast) q') :
+    ∃ r, q'.reasm = [(Host.key4 icmp4Frag0, r), (Host.key4 frag4a, r4a)] := by
+  obtain ⟨_, _, _, _, _, _, r', _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := step <;>
+  exact ⟨r', by simp [State.keep, qTwo, key4_icmp_ne_frag4a.symm]⟩
+
+theorem not_dropped :
     ¬ Step testCfg testCh qTwo (.recv4 frag4c .unicast .none) qTwo := by
   intro step
   rcases step.left with ⟨_, _, _, drop⟩ | ⟨forbidden, _⟩
@@ -97,12 +129,5 @@ theorem full_table_has_its_own_event :
         change ¬ (limit4 testCfg < 20 + (piece4 frag4c).finish)
         unfold limit4 testCfg piece4 Fragment.finish frag4c frag4cHdr udp16Payload; decide +kernel)
   · exact forbidden trivial
-
-/-! ## While a completed datagram is held -/
-
-theorem held_not_judged {cfg : HostConfig} {ch : Choices} {q : State} (now : Nat) (p : List UInt8)
-    (link : StackBoundary.LinkCast) (held : q.held ≠ none) :
-    ¬ ∃ q', Step cfg ch q (.dropFull4 now p link) q' :=
-  fun ⟨_, step⟩ => held step.1
 
 end FictionetSpec.Ip.Host.Whole.FullTableWitnesses

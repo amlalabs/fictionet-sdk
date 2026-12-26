@@ -66,7 +66,7 @@ theorem syn_on_record {past later : List (CallsEv Message)}
     (quiet : ∀ sent ∈ (allOwed owed).map queuedSegment, ¬ SynBetween pair sent)
     (holds : ∀ j, (toHostLog past).length ≤ j → nm ∈ names ((toHostLog (past ++ later)).take j) ∧
       pair ∈ (recordAt cs ((toHostLog (past ++ later)).take j) nm).tcbs)
-    {e : CallsEv Message} (inside : e ∈ later) (whole : ¬ IsPathLimited e) {sent : Address × Address × Bytes}
+    {e : CallsEv Message} (inside : e ∈ later) (whole : ¬ IsRefused e) {sent : Address × Address × Bytes}
     (down : sent ∈ segmentsOf e.down) (syn : SynBetween pair sent) :
     ∃ x tx more, .conn nm x ∈ toHostLog (past ++ later) ∧ x.ev = .entry (.sent tx more) ∧
       tx.seg.header = parseHeader sent.2.2 := by
