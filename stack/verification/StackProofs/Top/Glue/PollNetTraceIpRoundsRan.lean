@@ -97,11 +97,10 @@ theorem rounds_steps {start out : p.State} {before changed : Bool} {ended : Egre
     obtain ⟨_, then_, after⟩ := ih
     exact ⟨_, .next advanced made then_, ran.steps after⟩
 
-theorem phase_steps {start out : p.State} {before changed resume : Bool}
-    (run : PhaseRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before out changed resume) :
-    ∃ steps, PhaseSteps p isIp udpEmpty tcpIdle now start before steps ∧
-      IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip out.ifaceState.stack.ip := by
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+private theorem until_blocked_steps {start mid : p.State} {before marked : Bool} {ended : EgressEnd}
+    (run : UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before mid marked ended) :
+    ∃ steps, UntilBlockedSteps p isIp udpEmpty tcpIdle now start before steps ∧
+      IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip mid.ifaceState.stack.ip := by
   cases run with
   | full drain ended =>
     obtain ⟨_, made, ran⟩ := lower_drain_steps start.ifaceState start.sockets drain
@@ -110,6 +109,15 @@ theorem phase_steps {start out : p.State} {before changed resume : Bool}
     obtain ⟨_, made, ran⟩ := lower_drain_steps start.ifaceState start.sockets drain
     obtain ⟨_, then_, after⟩ := rounds_steps turns
     exact ⟨_, .ready drain made then_, ran.steps after⟩
+
+theorem phase_steps {start out : p.State} {before changed resume : Bool}
+    (run : PhaseRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before out changed resume) :
+    ∃ steps, PhaseSteps p isIp udpEmpty tcpIdle now start before steps ∧
+      IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip out.ifaceState.stack.ip := by
+  obtain ⟨_, _, _, run, settled⟩ := run
+  obtain ⟨_, made, ran⟩ := until_blocked_steps run
+  obtain ⟨_, listed, told⟩ := EgressEnd.settle_calls settled
+  exact ⟨_, ⟨_, _, _, _, _, run, made, listed, rfl⟩, ran.steps told.step⟩
 
 theorem resume_steps {start out : p.State} (run : ResumeRun p.driver now p.tcp p.udp isIp start out) :
     ∃ steps, ResumeSteps p isIp now start steps ∧

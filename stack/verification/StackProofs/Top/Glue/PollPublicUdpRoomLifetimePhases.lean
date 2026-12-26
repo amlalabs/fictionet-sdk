@@ -142,7 +142,7 @@ private theorem until_blocked_aged {isIp udpEmpty tcpIdle : Bool} (storage : Udp
     UdpTableAged udp start.sockets.udp out.sockets.udp := by
   refine run.keeps {
     lookups := fun turn kept => match turn with
-      | .turn _ => kept
+      | .turn .. => kept
       | .told _ _ above => kept.trans (udpSocketUnblocked_aged storage above)
     textWaits := fun _ kept => kept
     runTimers := fun _ kept => kept } fun run => ?_

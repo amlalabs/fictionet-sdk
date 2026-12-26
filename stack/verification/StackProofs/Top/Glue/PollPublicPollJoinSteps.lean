@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEgressEnd
 import StackProofs.Top.Glue.PollPublicPollJoinKept
 import StackProofs.Top.Glue.PollPublicPollJoinLowerSent
 import StackProofs.Top.Glue.PollPublicPollJoinTurnUnit
@@ -139,6 +140,16 @@ def PublicTextWaitsLaw : Prop := ∀ {before : p.State} {host : fictionet_layer_
     before.ifaceState.stack.last_now = ok host →
     PublicSyncedStep p PublicBookStill before (before.withTcp { before.sockets.tcp with host })
 
+/-- The device was full: TCP's timers run at the clock of the stack, and the sweep of the poll looks at every row. -/
+def PublicRunTimersLaw : Prop := ∀ {before : p.State} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O},
+  fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host
+    before.ifaceState.stack.last_now = ok host →
+    PublicSyncedStep p PublicBookStill before (before.withTcp { before.sockets.tcp with host, touched := true })
+
+/-- The turn of the lookups at the end of a phase. IP and the sockets may be told that they may send. -/
+def PublicLookupsLaw : Prop := ∀ {before after : p.State}, LookupsTurn p.tcp p.udp before after →
+  PublicSyncedStep p PublicNoneSent before after
+
 /-- The sweep at the end of a poll pulls TCP's reports at the clock of the TCP table, which a poll has set
 to the stack's. Its answer tells of the marks it clears and of a report. -/
 def PublicSweepLaw : Prop := ∀ {before : p.State} {swept : Bool} {next : p.Sockets},
@@ -210,8 +221,18 @@ structure PublicPollStepLaws : Prop where
   tcpStep : PublicTcpStepLaw p
   udpStep : PublicUdpStepLaw p
   udpPull : PublicUdpPullLaw p
+  lookups : PublicLookupsLaw p
   textWaits : PublicTextWaitsLaw p
+  runTimers : PublicRunTimersLaw p
   sweep : PublicSweepLaw p
   finishPoll : PublicFinishPollLaw p
+
+/-- What a phase does last. -/
+theorem PublicPollStepLaws.settle {p : PublicProfile} (laws : PublicPollStepLaws p) {before after : p.State}
+    {ended : EgressEnd} {marked : Bool} {answer : Bool × Bool}
+    (run : ended.settle p.tcp p.udp before marked = ok (answer, after)) : PublicSyncedStep p PublicNoneSent before after := by
+  obtain ⟨turn, -⟩ | ⟨-, _, _, _, turn, -, waits, timers, rfl⟩ := EgressEnd.settle_ran run
+  · exact laws.lookups turn
+  · exact .then .trans (laws.lookups turn) (.then .trans (laws.textWaits waits).sent (laws.runTimers timers).sent)
 
 end StackGlue.Poll

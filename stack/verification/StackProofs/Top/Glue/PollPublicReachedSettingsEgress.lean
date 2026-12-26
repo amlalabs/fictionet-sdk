@@ -205,7 +205,7 @@ private theorem until_blocked_entries {isIp udpEmpty tcpIdle : Bool} {start out 
     | next ran _ ih => exact ih.trans (egress_round_entries ran)
   refine run.keeps {
     lookups := fun turn kept => match turn with
-      | .turn _ => kept
+      | .turn .. => kept
       | .told _ _ above => by
         obtain ⟨_, _, -, -, rfl⟩ := StackEffect.socket_unblocked_ran above
         exact ⟨kept.entries, kept.receive, kept.send⟩

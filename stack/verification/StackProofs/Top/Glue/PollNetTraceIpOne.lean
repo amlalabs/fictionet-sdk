@@ -227,7 +227,7 @@ theorem RoundsSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.
       rw [made.one made', ih then_]
 
 /-- A lower drain has one end. -/
-private theorem drained_one {s : p.State} {before c c' ch ch' : Bool} {stack stack' : Stack p.R p.MB} {dev dev' : p.D}
+theorem drained_one {s : p.State} {before c c' ch ch' : Bool} {stack stack' : Stack p.R p.MB} {dev dev' : p.D}
     (x : LowerDrain p.driver now s.ifaceState.stack s.dev before stack dev c ch)
     (y : LowerDrain p.driver now s.ifaceState.stack s.dev before stack' dev' c' ch') :
     c = c' ∧ stack = stack' ∧ dev = dev' ∧ ch = ch' := by
@@ -235,9 +235,9 @@ private theorem drained_one {s : p.State} {before c c' ch ch' : Bool} {stack sta
   simp only [Prod.mk.injEq] at same
   exact ⟨same.1, congrArg (·.stack) same.2.1, same.2.2.1, same.2.2.2⟩
 
-theorem PhaseSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
-    (x : PhaseSteps p isIp udpEmpty tcpIdle now s before a) (y : PhaseSteps p isIp udpEmpty tcpIdle now s before b) :
-    a = b := by
+theorem UntilBlockedSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
+    (x : UntilBlockedSteps p isIp udpEmpty tcpIdle now s before a)
+    (y : UntilBlockedSteps p isIp udpEmpty tcpIdle now s before b) : a = b := by
   cases x with
   | full drained made ended =>
     cases y with
@@ -252,6 +252,46 @@ theorem PhaseSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R
     | ready drained' made' then_' =>
       obtain ⟨_, rfl, rfl, rfl⟩ := drained_one drained drained'
       rw [made.one made', then_.one then_']
+
+/-- The rounds have one end. -/
+private theorem until_run_one {S : Type} {step : S → Bool → Result (EgressAdvance S)} {s out out' : S}
+    {before changed changed' : Bool} {ended ended' : EgressEnd} (x : UntilRun step s before out changed ended)
+    (y : UntilRun step s before out' changed' ended') : out = out' ∧ ended = ended' := by
+  induction x with
+  | stop done =>
+    cases y with
+    | stop done' => cases Library.ok_inj (done.symm.trans done'); exact ⟨rfl, rfl⟩
+    | next advanced => cases Library.ok_inj (done.symm.trans advanced)
+  | next advanced _ ih =>
+    cases y with
+    | stop done => cases Library.ok_inj (done.symm.trans advanced)
+    | next advanced' rest => cases Library.ok_inj (advanced.symm.trans advanced'); exact ih rest
+
+private theorem until_blocked_one {s out out' : p.State} {before changed changed' : Bool} {ended ended' : EgressEnd}
+    (x : UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle s before out changed ended)
+    (y : UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle s before out' changed' ended') :
+    out = out' ∧ ended = ended' := by
+  cases x with
+  | full drained ran =>
+    cases y with
+    | full drained' ran' =>
+      obtain ⟨_, rfl, rfl, rfl⟩ := drained_one drained drained'
+      cases Library.ok_inj (ran.symm.trans ran'); exact ⟨rfl, rfl⟩
+    | ready drained' => cases (drained_one drained drained').1
+  | ready drained turns =>
+    cases y with
+    | full drained' => cases (drained_one drained drained').1
+    | ready drained' turns' =>
+      obtain ⟨_, rfl, rfl, rfl⟩ := drained_one drained drained'
+      exact until_run_one turns turns'
+
+theorem PhaseSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
+    (x : PhaseSteps p isIp udpEmpty tcpIdle now s before a) (y : PhaseSteps p isIp udpEmpty tcpIdle now s before b) :
+    a = b := by
+  obtain ⟨_, _, _, _, _, run, first, calls, rfl⟩ := x
+  obtain ⟨_, _, _, _, _, run', first', calls', rfl⟩ := y
+  obtain ⟨rfl, rfl⟩ := until_blocked_one run run'
+  rw [first.one first', Library.ok_inj (calls.symm.trans calls')]
 
 theorem ResumeSteps.one {s : p.State} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
     (x : ResumeSteps p isIp now s a) (y : ResumeSteps p isIp now s b) : a = b := by

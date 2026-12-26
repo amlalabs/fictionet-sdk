@@ -150,7 +150,7 @@ private theorem until_blocked_marks {isIp udpEmpty tcpIdle : Bool} {now : time.I
     | next round _ ih => exact (egress_round_marks round).trans ih
   refine run.keeps {
     lookups := fun turn kept => match turn with
-      | .turn _ => kept
+      | .turn .. => kept
       | .told _ _ above => kept.trans (socketSet_unblocked_marks above)
     textWaits := fun _ kept => ⟨kept.entries, kept.epoch, kept.given, kept.touched⟩
     runTimers := fun _ kept => ⟨kept.entries, kept.epoch, kept.given, fun _ => rfl⟩ } fun run => ?_

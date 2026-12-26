@@ -286,7 +286,7 @@ private theorem until_blocked_polled {isIp udpEmpty tcpIdle : Bool} {start out :
     | next ran _ ih => exact (egress_round_polled tcpRows ran).trans ih
   refine run.keeps {
     lookups := fun turn kept => kept.trans <| match turn with
-      | .turn _ => .of_tcp rfl rfl
+      | .turn .. => .of_tcp rfl rfl
       | .told _ _ above => ⟨rfl, fun _ => socket_unblocked_tcp_polled tcpRows above⟩
     textWaits := fun called kept => kept.trans ⟨rfl, fun bound =>
       .of_host rfl rfl rfl (.of_held_text_waits · called) id

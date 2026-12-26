@@ -169,7 +169,7 @@ theorem egress_loop_keeps_installed_routes {isIp udpEmpty : Bool}
     intro udpEmpty tcpIdle s0 out0 b0 ch0 res0 hp
     refine hp.keeps {
       lookups := fun turn kept => match turn with
-        | .turn _ => kept
+        | .turn .. => kept
         | .told _ heard _ =>
           ⟨kept.1.trans (SameFitted.of_reads fun _ => IpLayerTop.unblocked_reads heard).settled, kept.2⟩
       textWaits := fun _ kept => kept

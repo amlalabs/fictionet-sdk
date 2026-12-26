@@ -93,14 +93,21 @@ private theorem pull_quiet {start : p.State} {tick : U64} {next : p.UdpTable}
   exact .quiet (((PublicPollRan.madeNone at_ (laws.udpPull run m at_ here.synced)).weaken (fun _ h => h)
     fun n base at_ synced => keeps n base at_ ⟨synced, by rw [base]; exact here.medium⟩).tells fun _ => trivial)
 
-/-- What a phase does last. -/
-private theorem settle_sent {start out : p.State} {ended : EgressEnd} (run : ended.settle p.tcp start = ok out)
-    {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
-    PublicSent (told := SocketsMarked out.sockets) p now start out m (PublicNoSteps p) (PublicInLoop p isIp out) := by
-  obtain ⟨-, rfl⟩ | ⟨_, _, waits, rfl⟩ := EgressEnd.settle_cases run
-  · exact .quiet (PublicPollMade.still at_ here)
-  · exact .quiet ((PublicPollRan.madeNone at_ (laws.textWaits waits m at_ here.synced)).weaken (fun _ h => h)
-      fun _ base _ synced => ⟨synced, by rw [base]; exact here.medium⟩)
+/-- What a phase does last, with the call on IP it makes. -/
+private theorem settle_sent {start out : p.State} {ended : EgressEnd} {marked : Bool} {answer : Bool × Bool}
+    (run : ended.settle p.tcp p.udp start marked = ok (answer, out)) {m : PublicModel p} (at_ : PublicPollAt p start m)
+    (here : PublicInLoop p isIp start m) :
+    PublicSent p now start out m (fun steps => ∃ calls, ended.ipCalls p.udp start = ok calls ∧ steps = [⟨.lookups, calls⟩])
+      (PublicInLoop p isIp out) := by
+  obtain ⟨_, listed, ran⟩ := EgressEnd.settle_calls run
+  refine .quiet (PublicPollRan.still_ at_ ((laws.settle run m at_ here.synced).weaken (fun _ h => h)
+    fun _ base _ h => ⟨⟨h.1, by rw [base]; exact here.medium⟩, h.2⟩) (by rw [ipCallsOf_one]; exact ran) ?_ ⟨_, listed, rfl⟩
+    fun _ _ h => ⟨h.synced, h.medium⟩)
+  intro call mem
+  rw [ipCallsOf_one] at mem
+  obtain rfl | ⟨_, rfl⟩ := EgressEnd.ipCalls_told listed
+  · cases mem
+  · obtain rfl := List.mem_singleton.mp mem; exact IpOp.plain.idle trivial
 
 /-- UDP's pull after a retry. -/
 private theorem pulled_sent {start : p.State} {set : p.Sockets} (run : udpPulled p.udp start = ok set)
@@ -277,10 +284,14 @@ private theorem phase_sent {start out : p.State} {before changed resume : Bool}
     {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
     PublicSent (told := SocketsMarked out.sockets ∨ changed = true) p now start out m
       (PhaseSteps p isIp udpEmpty tcpIdle now start before) (PublicInLoop p isIp out) := by
-  obtain ⟨mid, ended, run, settled, -⟩ := run
-  suffices first : PublicSent (told := SocketsMarked mid.sockets ∨ changed = true) p now start mid m
-      (PhaseSteps p isIp udpEmpty tcpIdle now start before) (PublicInLoop p isIp mid) by
-    exact first.thenNone (fun _ _ at_ here => (settle_sent laws settled at_ here).tells .inl) (Or.imp_right .inr)
+  obtain ⟨mid, marked, ended, run, settled⟩ := run
+  have marks : marked = true → changed = true := by
+    obtain ⟨-, same⟩ | same := EgressEnd.settle_answer settled <;> cases same <;> simp
+  suffices first : PublicSent (told := SocketsMarked mid.sockets ∨ marked = true) p now start mid m
+      (UntilBlockedSteps p isIp udpEmpty tcpIdle now start before) (PublicInLoop p isIp mid) by
+    exact first.then (fun _ _ at_ here => (settle_sent laws settled at_ here).tells .inl)
+      (fun _ _ made ⟨_, listed, same⟩ => ⟨_, _, _, _, _, run, made, listed, by rw [same]⟩)
+      (Or.imp_right fun bit => .inr (marks bit))
   cases run with
   | full drain ended =>
     exact ((lower_drain_sent laws (s := start.ifaceState) drain at_ here).then

@@ -262,7 +262,7 @@ private theorem until_blocked_told {isIp udpEmpty tcpIdle : Bool} {s out : State
   obtain clear | rfl := clear
   · refine .inl (EgressEnd.settle_keeps (Holds := fun s => s.sockets.udp.udp.send_error = none) {
       lookups := fun turn kept => match turn with
-        | .turn _ => kept
+        | .turn .. => kept
         | .told _ _ above => by
           obtain ⟨_, _, -, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran above
           exact (udp_unblock_told unblocks).trans kept
