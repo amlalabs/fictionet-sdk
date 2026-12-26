@@ -1,3 +1,4 @@
+import IpLayer.Top.Routed.Reasons6
 import IpLayer.Top.Runs.Began4
 import IpLayer.Top.Runs.CachedRoutes
 
@@ -139,7 +140,7 @@ private theorem ipEvolvedStep_route4 {ev : IpEvolvedEv} (stored : ReasmNoRedirec
   | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := step; exact fun _ member _ => member
   | configuredExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact fun _ member _ => member
   | configuredReconfig6 =>
-    obtain ⟨_, _, _, cases⟩ := step
+    obtain ⟨_, _, _, _, cases⟩ := step
     rcases cases with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact fun _ member _ => (List.mem_filter.mp member).1
 
 /-- After a native event that takes no Redirect and sends nothing, every IPv4 route was there before. -/
