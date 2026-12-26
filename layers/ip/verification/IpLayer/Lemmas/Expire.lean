@@ -612,7 +612,7 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 /-- IP with the fields the loop of `Ip::expire` answers. -/
 private abbrev looped (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 × Re × Sl × Usize × Usize × Usize × U64 × U64 ×
-      Option (fictionet_core.addresses.Address × fictionet_core.layer.Retry) × U64) :
+      Option (fictionet_core.addresses.Address × fictionet_core.layer.Retry) × U128) :
     Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
   { ip with
     host := out.1
