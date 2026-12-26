@@ -71,7 +71,7 @@ def TcpRowKept.storageFacts : MetaM (List (Expr × Expr × Expr)) := do
     let ty := (← instantiateMVars ld.type).consumeMData
     let pf ← if ty.isAppOf ``TcpRowKept.RowKept then mkAppM ``TcpRowKept.RowKept.storage #[ld.toExpr]
       else pure ld.toExpr
-    if let some (_, lhs, rhs) := (← inferType pf).eq? then
+    if let some (_, lhs, rhs) := (← instantiateMVars (← inferType pf)).eq? then
       if lhs.isAppOf ``fictionet_layer_tcp.ring.Ring.storage then facts := facts ++ [(pf, lhs, rhs)]
   return facts
 
