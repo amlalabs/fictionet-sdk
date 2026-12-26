@@ -610,13 +610,14 @@ def TopRel (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link.
       fictionet_interface_datagrams.SendRefusal)) : Prop :=
   ∃ q : _root_.Link.Calls.State, TopRelBody c s l h q
 
-/-- Pure `NdState.Overdue` is invariant when `missedDeadline` changes. -/
+/-- Lateness is invariant when `missedDeadline` changes. -/
 theorem overdue_with_missedDeadline (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
     (m : Bool) (t : Nat) :
     Late c ({ n with missedDeadline := m } : _root_.Link.Calls.NdState) t ↔ Late c n t :=
   Iff.rfl
 
-/-- `LinkLayerProgress.onTime_of_stateInv` packaged in terms of `CleanAt`. -/
+/-- For recoverability, a solicitation waiting for an address test is not
+overdue. A call may separately use `CleanAt` after refreshing those timers. -/
 theorem onTime_of_cleanAt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {l es : List _root_.Link.Calls.Ev} {q q' : _root_.Link.Calls.State} {t t' : Nat}
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c)
@@ -624,10 +625,18 @@ theorem onTime_of_cleanAt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
     (inv : StateInv c s q) (inv' : StateInv c s' q') (quiet : Quiet c s q)
     (hclk_pre : s.now.val ≤ t') (hclk_post : q'.arp.clock ≤ t)
-    (hclean : CleanAt c s q t' → CleanAt c s' q' t) :
+    (hclean :
+      (q.nd.missedDeadline = false ∧ ¬ q.nd.Overdue c t' ∧
+        ∃ live, q.nd.owedNa.Perm live ∧
+          List.Forall₂ (NdNaRel c q s.address)
+            (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live) →
+      q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+        ∃ live', q'.nd.owedNa.Perm live' ∧
+          List.Forall₂ (NdNaRel c q' s'.address)
+            (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) live') :
     Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es t t' :=
   LinkLayerProgress.onTime_of_stateInv hrun hrun_es inv inv' quiet hclk_pre hclk_post
-    (fun hnm hnod live hperm hlive => hclean ⟨hnm, hnod, live, hperm, hlive⟩)
+    (fun missed settled live perm related => hclean ⟨missed, settled, live, perm, related⟩)
 
 /-- Any `StateInv` state at `s'.now ≤ t` with `missedDeadline = false` and `¬ Overdue c t`
 automatically has `dropped = []`, hence satisfies `CleanAt c s' q' t`. -/
@@ -743,7 +752,7 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
     | true =>
       exfalso; rcases hm.mp hm_v with h1 | h2
       · rw [hcl.1] at h1; cases h1
-      · exact hcl.2.1 h2
+      · exact hcl.2.1 (.of_overdue h2)
   have hclean_nd : q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t := by
     cases ev with
     | deferred _ => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb
