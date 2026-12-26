@@ -42,8 +42,8 @@ theorem unsendable6_ok (s : ArrayLink) (now : U64) (place : Usize) {row : nd.Nei
       exact ⟨_, by simpa using forget⟩
   unfold discovery.Link.unsendable6 discovery.Link.ns_ready
   rw [mem_cache_ref, Std.bind_ok, index, Std.bind_ok, assigned_source_eq s.nd own, test, when_elapsed_spec]
-  cases wants : row.want_ns <;> simp only [Std.bind_ok, uncurry_apply_pair] <;> split <;>
-    first | exact ⟨_, rfl⟩ | simpa only [← wants] using ends
+  cases row.want_ns <;> cases row.ns_spaced_from <;> simp only [Std.bind_ok, uncurry_apply_pair] <;> split <;>
+    first | exact ⟨_, rfl⟩ | exact ends
 
 /-- What `give_up_place` leaves of a row it lets go: IP is told if it was looked up. -/
 structure LetGo (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (row : nd.Neighbour6)
@@ -82,7 +82,7 @@ theorem let_go {told : ArrayLink} (inv : StateInv c s q) (live : row.failed = fa
         (by
           state_frame_rest
           case owedUpLenLe => omega
-          case owedUpEq => rw [post.start_eq, post.ring, List.map_append, ← inv.owed_up_eq]; rfl)
+          case owedUpEq => rw [post.ring, List.map_append, ← inv.owed_up_eq]; rfl)
 
 /-- What `unsendable6` does to the row at `place` and to the record. -/
 structure Unsendable6Post (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (place : Usize)
@@ -97,7 +97,7 @@ structure Unsendable6Post (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _r
   inv : StateInv c s' q'
 
 theorem unsendable6_spec (inv : StateInv c s q) {place : Usize} (inside : place.val < 8)
-    (read : s.nd.cache.val[place.val]? = some row) (held : row.address ≠ 0#u128) :
+    (read : s.nd.cache.val[place.val]? = some row) (wanted : row.want_ns ≠ .Nothing → row.address ≠ 0#u128) :
     ∃ s' es q', Unsendable6Post c s q place s' es q' := by
   obtain ⟨s', run⟩ := unsendable6_ok s s.now place read inv.own_len_le inv.owed_up_start_lt
   obtain ⟨_, same, steps⟩ := unsendable6_run run
@@ -105,6 +105,7 @@ theorem unsendable6_spec (inv : StateInv c s q) {place : Usize} (inside : place.
   cases steps with
   | stays | full => exact ⟨s, [], q, run, .nil rfl, by simp, rfl, le_rfl, inv⟩
   | @ends told _ unsendable giveUp forget =>
+    have held := wanted unsendable.wants
     have member := List.mem_of_getElem? read
     have live := live_of_want inv member held unsendable.wants
     have gone := let_go inv live giveUp
@@ -125,7 +126,7 @@ theorem unsendable6_spec (inv : StateInv c s q) {place : Usize} (inside : place.
     obtain rfl := Library.ok_inj forgets
     obtain ⟨_, -, forgotten⟩ := forget6_spec told place readTold
     obtain rfl := Library.ok_inj (forget.symm.trans forgotten)
-    obtain ⟨act, wanted⟩ : ∃ act, readSolicit row.want_ns = some act := by
+    obtain ⟨act, asks⟩ : ∃ act, readSolicit row.want_ns = some act := by
       cases is : row.want_ns <;> simp [readSolicit]
       exact unsendable.wants is
     obtain ⟨tests, test, tested⟩ := has_tentative_spec s.nd inv.own_len_le
@@ -138,7 +139,7 @@ theorem unsendable6_spec (inv : StateInv c s q) {place : Usize} (inside : place.
     refine LinkStep.nsEnds_iff.mpr ⟨m, readEntry row.entry, {
       clock_le := inv.clock_eq.le
       ipv6_on := inv.ipv6_enabled
-      owed := ⟨act, inv.owedNs_perm.mem_iff.mpr (List.mem_filterMap.mpr ⟨row, member, by simp [held, wanted]⟩)⟩
+      owed := ⟨act, inv.owedNs_perm.mem_iff.mpr (List.mem_filterMap.mpr ⟨row, member, by simp [held, asks]⟩)⟩
       unassigned := inv.sourceIn_eq_zero_iff.mp
         (Library.ok_inj ((assigned_source_eq s.nd inv.own_len_le).symm.trans unsendable.source))
       untested := fun tentative => absurd (tested.mpr (inv.tests_iff.mpr tentative)) (by simp)
@@ -161,10 +162,8 @@ theorem unsendable6_spec (inv : StateInv c s q) {place : Usize} (inside : place.
         have := of_decide_eq_true (Library.ok_inj spaced)
         omega
       · exact absurd rfl (absent row member held)
-    · cases runs with
-      | nil same =>
-        rw [← same, state_at_self q s.now.val inv.clock_eq, ← sameNow]
-        simp [apply6QBase, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, readActions, no_actions_eq,
-          readConfirmed]
+    · rw [runs_nil_eq runs, state_at_self q s.now.val inv.clock_eq]
+      simp [apply6QBase, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, readActions, no_actions_eq,
+        readConfirmed, sameNow]
 
 end LinkLayerNdCore

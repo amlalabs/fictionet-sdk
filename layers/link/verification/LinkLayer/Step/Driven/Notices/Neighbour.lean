@@ -1,5 +1,5 @@
 import LinkLayer.Step.Driven.Notices.Fresh
-import LinkLayer.Effect.Nd.NudStep
+import LinkLayer.Lemmas.Nd.Core.TimerRow
 import LinkLayer.Effect.Elapsed
 import LinkLayer.Effect.Constants
 
@@ -27,20 +27,6 @@ structure Quietly (n : ArrayNd) (now : U64) (row : nd.Neighbour6) (after : Optio
     row.failed = false ∧ row.entry.reach = .Incomplete ∧ ranOut n now row = true
   stays : ∀ en, after = some en → (row.entry.reach = .Incomplete ↔ en.reach = .Incomplete) ∧
     (discovery.same_reach row.entry.reach en.reach = ok false ∨ actions.solicit ≠ .Nothing)
-
-/-- `apply6` for an address the cache holds, with no router removed: it finds the address's place. -/
-theorem apply6_held_settle {s s1 : ArrayLink} {slot : Nat} {row : nd.Neighbour6} {actions : nd.Actions} {at_ len : Usize}
-    (distinct : CacheNodup s) (read : s.nd.cache.val[slot]? = some row) (held : row.address ≠ 0#u128)
-    (keeps : actions.routers = .Keep) (settle : Apply6Settle Mem s row.address actions s1 at_ len) :
-    s1 = s ∧ at_.val = slot ∧ slot < 8 ∧ len.val = 8 := by
-  have eight : slot < 8 := by simpa using (List.getElem?_eq_some_iff.mp read).1
-  obtain ⟨routers, _, place, size⟩ := settle
-  cases routers with
-  | remove removed => rw [keeps] at removed; cases removed
-  | keep =>
-    rw [cache_len_eq, ok.injEq] at size
-    rw [place_eq_of_nodup distinct eight read rfl held, ok.injEq] at place
-    exact ⟨rfl, by rw [← place]; simp, eight, by rw [← size]; rfl⟩
 
 /-- `apply6` for an address the cache holds. -/
 theorem apply6_held_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6} {after : Option nd.Entry}

@@ -14,6 +14,8 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
+attribute [local instance] LinkLayerNdCore.instDecidableEqSolicit_linkLayer
+
 /-- What the loop does at `place`, where `row` is: the timer of a row that wants no solicitation, when it ran
 out, and then the end of a lookup whose solicitation no address can send. -/
 noncomputable def rowTimers (s : ArrayLink) (now : U64) (place : Usize) (row : nd.Neighbour6) : Result ArrayLink :=
@@ -43,12 +45,11 @@ theorem timers_loop1_next {s s₁ : ArrayLink} {now : U64} {place next : Usize} 
   obtain rfl : _ = next := UScalar.eq_of_val_eq (value.trans after.symm)
   rw [discovery.Link.timers_loop1, cache_len_eq, Std.bind_ok, ite_eq_left (show place < 8#usize from inside),
     mem_cache_ref, Std.bind_ok, index, Std.bind_ok]
-  refine (congrArg (· >>= _) (Eq.trans ?_ pass)).trans (by rw [Std.bind_ok, sum, Std.bind_ok])
+  refine (congrArg (· >>= _) (Eq.trans ?_ pass)).trans (by simp only [Std.bind_ok, sum])
   unfold rowTimers
   by_cases held : row.address = 0#u128
   · simp [held]
-  · have same : ({ row with want_ns := row.want_ns } : nd.Neighbour6) = row := rfl
-    cases wants : row.want_ns <;> rw [wants] at same <;>
-      simp [held, wants, same, uncurry_apply_pair, UScalar.le_equiv]
+  · have same (asks : nd.Solicit) (is : row.want_ns = asks) : { row with want_ns := asks } = row := by subst is; rfl
+    cases wants : row.want_ns <;> simp [held, wants, same _ wants, uncurry_apply_pair, UScalar.le_equiv]
 
 end LinkEffect

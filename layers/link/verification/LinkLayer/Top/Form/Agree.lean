@@ -210,7 +210,7 @@ theorem linkConfigRuns_agree {c₀ : _root_.Link.Calls.Config}
   induction h1 generalizing cs₂ with
   | nil h0 =>
     subst h0
-    have heq := LinkLayerProgress.runs_nil_eq h2
+    have heq := LinkLayerState.runs_nil_eq h2
     subst heq
     exact ⟨⟨rfl, rfl⟩, .refl _⟩
   | @snoc log p₁ q₁ ev hr₁ hs₁ ih =>
