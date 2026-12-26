@@ -28,7 +28,7 @@ theorem tcp_source {p : PublicProfile} {m : PublicModel p} (reached : PublicCros
   obtain ⟨offered, tcp⟩ := List.mem_filter.mp came
   have up := (List.mem_filter.mp (StackJoinParts.handed_up_of_came linked (StackJoinParts.came_of_arrivals offered))).1
   obtain ⟨o, made, reads⟩ := IpLayerTop.forall₂_left_mem reached.ip.up (List.mem_filterMap.mpr ⟨_, up, rfl⟩)
-  rcases o with (_ | ⟨_, d⟩ | _) | _ <;> try exact reads.elim
+  rcases o with (⟨_, d⟩ | _) | _ <;> try exact reads.elim
   have wire := (RfcFormIpReading.ipReading_transport_wire dg number _ reads).1
   obtain ⟨rfl, families⟩ := reads
   obtain rfl : number = 6#u8 := by
@@ -43,14 +43,14 @@ theorem tcp_source {p : PublicProfile} {m : PublicModel p} (reached : PublicCros
   unfold IpLayerTop.FromOutside at far
   cases ends : dg.endpoints with
   | V4 =>
-    rw [ends] at source
+    simp only [ends] at source
     have far := far.1 (by simp [source, natBytes])
     simp only [source, loopback4, byteAt, natBytes] at far
     simp at far
     intro loop
     omega
   | V6 =>
-    rw [ends] at source
+    simp only [ends] at source
     obtain ⟨loop, group⟩ := far.2 (by simp [source, natBytes])
     refine ⟨fun is => ?_, fun is => ?_⟩
     · rw [source, is] at loop; exact absurd loop (by decide)
