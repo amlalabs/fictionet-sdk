@@ -50,7 +50,7 @@ private theorem mask_of_open_window {y : conn.Conn Bf Rn} {w wl1 wl2 tk ed : U64
 /-- The row `take_window` left. `newer` is the code's test of the segment's age. -/
 private structure Windowed (y : conn.Conn Bf Rn) (una ack scaled : U64) (z : conn.Conn Bf Rn) :
     Prop where
-  shape : ∃ o w wl1 wl2 tk ed mask answered since retrans timers, z = { y with
+  shape : ∃ o w wl1 wl2 tk ed mask answered retrans timers, z = { y with
     owes := o
     incarnation.send := { y.incarnation.send with
       window := w, wl1 := wl1, wl2 := wl2, taken := tk, edge := ed }
@@ -68,7 +68,7 @@ private structure Windowed (y : conn.Conn Bf Rn) (una ack scaled : U64) (z : con
 /-- After the row `z` took the window, `take_window` notes the time it closed, and `start_wait` moves the persist timer
 alone. -/
 private theorem Windowed.of_taken {y z : conn.Conn Bf Rn} {una ack scaled : U64}
-    (shape : ∃ o w wl1 wl2 tk ed mask answered since retrans, z = { y with
+    (shape : ∃ o w wl1 wl2 tk ed mask answered retrans, z = { y with
       owes := o
       incarnation.send := { y.incarnation.send with
         window := w, wl1 := wl1, wl2 := wl2, taken := tk, edge := ed }
@@ -82,8 +82,8 @@ private theorem Windowed.of_taken {y z : conn.Conn Bf Rn} {una ack scaled : U64}
         z.send.wl1 = y.send.wl1 ∧ z.send.wl2 = y.send.wl2) :
     Windowed y una ack scaled (TcpEffect.waitedRow (TcpEffect.closedSince y z)) := by
   have waited := TimersWaited.of_waited (TcpEffect.closedSince y z)
-  obtain ⟨o, w, wl1, wl2, tk, ed, m, answered, since, retrans, rfl⟩ := shape
-  exact ⟨⟨o, w, wl1, wl2, tk, ed, m, answered, since, _, _, rfl⟩, waited.frame rfl rfl rfl rfl rfl rfl rfl,
+  obtain ⟨o, w, wl1, wl2, tk, ed, m, answered, retrans, rfl⟩ := shape
+  exact ⟨⟨o, w, wl1, wl2, tk, ed, m, answered, _, _, rfl⟩, waited.frame rfl rfl rfl rfl rfl rfl rfl,
     ⟨mask.1, mask.2⟩, owes, newer, older⟩
 
 private theorem windowing {y : conn.Conn Bf Rn} {una ack scaled : U64} (mask : ColdMaskSound y)
@@ -96,7 +96,7 @@ private theorem windowing {y : conn.Conn Bf Rn} {una ack scaled : U64} (mask : C
   cases newer : TcpEffect.updateWindowNewer y y.recv.next ack with
   | true =>
     simp only [TcpEffect.recordWindow, newer, ↓reduceIte] at takes
-    refine ⟨_, takes ⟨trivial, trivial⟩, .of_taken ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩
+    refine ⟨_, takes ⟨trivial, trivial⟩, .of_taken ⟨_, _, _, _, _, _, _, _, _, rfl⟩
       (mask_of_open_window mask open_ _) (fun none_ => ?_) (fun _ => ⟨rfl, rfl, rfl⟩)
       (fun no => absurd (newer.symm.trans no) (by decide))⟩
     simp only [none_, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, ite_self]
@@ -130,10 +130,10 @@ private theorem windowing {y : conn.Conn Bf Rn} {una ack scaled : U64} (mask : C
       | beforeSyn _ refresh | afterSyn _ refresh =>
         obtain ⟨m, again⟩ := TcpLayerTier1.refresh_cold_mask_eq bR bM eR eM _
         obtain rfl := ok_inj (again.symm.trans refresh)
-        exact .of_taken ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩
+        exact .of_taken ⟨_, _, _, _, _, _, _, _, _, rfl⟩
           (TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound _ _ _ _ _ _ refresh) (fun _ => rfl)
           (fun yes => absurd (newer.symm.trans yes) (by decide)) (fun _ => ⟨value, rfl, rfl⟩)
-    · exact ⟨_, nonzero left, .of_taken ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩
+    · exact ⟨_, nonzero left, .of_taken ⟨_, _, _, _, _, _, _, _, _, rfl⟩
         (mask_of_open_window mask (fun h => left (by rw [h]; rfl)) _) (fun _ => rfl)
         (fun yes => absurd (newer.symm.trans yes) (by decide)) (fun _ => ⟨value, rfl, rfl⟩)⟩
 
@@ -471,7 +471,7 @@ private theorem taking (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn} {seqWir
   have ySent := d.sent
   obtain ⟨z, take, w⟩ := windowing (una := x.send.una) (ack := ack) d.wellFormed.mask positive
     (by rw [o.una]; exact new.1.le)
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, zShape⟩ := w.shape
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, zShape⟩ := w.shape
   have code : TcpEffect.updateWindowNewer y y.recv.next ack = true ↔ Newer b ack := by
     by_cases due : SynDue b
     · obtain ⟨_, wl1, wl2⟩ := o.due due
@@ -856,5 +856,3 @@ theorem row_steps (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn} {seqWire : U
   omega
 
 end TcpLayerPureAck
-
-#print axioms TcpLayerPureAck.row_steps

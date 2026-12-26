@@ -439,13 +439,13 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       env.iss_le_una env.una_le_max env.flight_le (hRows.send_max_le_buf at_ c hslot hft) hiu hadv
       hack_le huna_rx hes g_iss (by rw [htk.send_cold]; exact hurg2)
       (by rw [htk.send_cold]; exact r_uact)
-  obtain ⟨hearly_rows, hout_since⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_early_and_outstanding hRows hslot hmatch0 env (Or.inl hest)
-    hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks hgo hrun htaken
+  have hearly_rows := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_early_rows hRows hslot hmatch0 env (Or.inl hest)
+    hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hgo hrun htaken
   -- `retrans_sync` (unconditional via `advancing_ack_retrans_sync` when `ack < max`, vacuous when `ack = max`)
   have hretrans' : Fld.retrans_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     by_cases hlt_m : ack.val < c.send.max.val
-    · obtain ⟨hru, hrr1, hros⟩ := r_lt hlt_m
+    · obtain ⟨hru, hrr1⟩ := r_lt hlt_m
       have hmoved : ((sndState inc.agreed inc.proto).una !=
           (sndState inc.agreed (inc.proto ++ [.received x])).una) = true := by
         have h1 : acksNew inc.agreed inc.proto x = true := by
@@ -461,9 +461,6 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
         hntw' hack rfl
         (by rw [htk.retrans, hru]; rfl)
         (by rw [htk.retrans]; exact hrr1)
-        (fun hon => by
-          have hon0 : c.idle = .On := by rw [← hidle']; exact hon
-          rw [hout_since, htk.retrans, hru]; exact hros hon0)
         (fun hw0 => by rw [htk.retrans]; exact r_probe (by rw [← htk.send]; exact hw0))
     · intro _ hlt; rw [huna_eq, g_max] at hlt; omega
   -- `last_send_rto` (unconditional via `advancing_ack_last_send_rto`)

@@ -82,7 +82,6 @@ theorem sent_post_spec {B E : Type}
         c0.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
         c0.incarnation.probe_answered = c.incarnation.probe_answered ∧
         c0.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
-        c0.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since ∧
         c0.incarnation.keep_alive_at = c.incarnation.keep_alive_at ∧
         c0.incarnation.user_timeout_at = c.incarnation.user_timeout_at ∧
         (c0.incarnation.send_cold.ts_offset, c0.incarnation.send_cold.ts_bytes,
@@ -97,15 +96,15 @@ theorem sent_post_spec {B E : Type}
         b.plan.seq b.plan.text c.incarnation.send.max (fun _ _ => by omega)
       obtain rfl := ok_inj (hc0'.symm.trans hc0)
       by_cases hsk : c.incarnation.send.max.val ≤ b.plan.seq.val ∨ b.plan.text = 0#u64
-      · rw [h1 hsk]; exact ⟨hcms, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      · rw [h1 hsk]; exact ⟨hcms, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · have hnsk : b.plan.seq.val < c.incarnation.send.max.val ∧ b.plan.text ≠ 0#u64 :=
           ⟨by omega, fun he => hsk (Or.inr he)⟩
         obtain ⟨_, _, _, _, hrf, hrnf⟩ := h2 hnsk
         by_cases hf : c.incarnation.resend = .First
-        · rw [hrf hf]; exact ⟨hcms, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        · rw [hrf hf]; exact ⟨hcms, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        · rw [hrnf hf]; exact ⟨hcms, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        · rw [hrnf hf]; exact ⟨hcms, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have hs1_f : ColdMaskSound self1 ∧
         self1.incarnation.state = c.incarnation.state ∧
@@ -125,7 +124,6 @@ theorem sent_post_spec {B E : Type}
         self1.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
         self1.incarnation.probe_answered = c.incarnation.probe_answered ∧
         self1.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
-        self1.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since ∧
         self1.incarnation.keep_alive_at = c.incarnation.keep_alive_at ∧
         self1.incarnation.user_timeout_at = c.incarnation.user_timeout_at ∧
         (self1.incarnation.send_cold.ts_offset, self1.incarnation.send_cold.ts_bytes,
@@ -141,12 +139,12 @@ theorem sent_post_spec {B E : Type}
         self1.recv_buffer = c.recv_buffer := by
       cases hresend_run with
       | no_resend _ | waits _ _ _ =>
-        exact ⟨hcms, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        exact ⟨hcms, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | resent_text _ _ hc0 | resent_empty _ _ _ hc0 =>
         exact hres_f self1 hc0
     obtain ⟨hcms1, hs1_st, hs1_snd, hs1_rcv, hs1_ag, hs1_cg, hs1_cc, hs1_ecn, hs1_rtt,
-      hs1_tm, hs1_ret, hs1_idl, hs1_ao, hs1_las, hs1_kao, hs1_pu, hs1_pa, hs1_kaf, hs1_os,
+      hs1_tm, hs1_ret, hs1_idl, hs1_ao, hs1_las, hs1_kao, hs1_pu, hs1_pa, hs1_kaf,
       hs1_kaa, hs1_uta, hs1_tso, hs1_pm, hs1_set, hs1_ow, hs1_rst, hs1_reop, hs1_sb, hs1_rb⟩ := hs1_f
     -- Step 2: idle_on + idle_sent
     have hidle_iff : idle = (match c.incarnation.idle with | .On => true | .Off => false) := by
@@ -187,10 +185,8 @@ theorem sent_post_spec {B E : Type}
         self2.recv_buffer = c.recv_buffer ∧
         (c.incarnation.idle = .Off →
           self2.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
-          self2.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
-          self2.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since) ∧
+          self2.incarnation.keep_alive_from = c.incarnation.keep_alive_from) ∧
         (self2.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∨ self2.incarnation.keep_alive_from = now) ∧
-        (self2.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since ∨ self2.incarnation.retrans.retry_since = now) ∧
         (c.settings.keep_alive_ms = seq.FAR → self2.incarnation.keep_alive_owed = conn.KeepAlive.No) ∧
         (c.incarnation.keep_alive_owed = conn.KeepAlive.No → self2.incarnation.keep_alive_owed = conn.KeepAlive.No) ∧
         (self2.incarnation.probes_unanswered =
@@ -213,8 +209,8 @@ theorem sent_post_spec {B E : Type}
         refine ⟨hcms1, hs1_st, hs1_snd, hs1_rcv, hs1_ag, hs1_cg, hs1_cc, hs1_ecn, hs1_rtt, hs1_tm,
           hs1_ret, hs1_idl, hs1_ao, hs1_las, hs1_pa, hs1_kaa, hs1_uta, hs1_tso, hs1_pm, hs1_set,
           hs1_ow, hs1_rst, hs1_reop, hs1_sb, hs1_rb,
-          fun _ => ⟨hs1_kao, hs1_kaf, hs1_os⟩,
-          Or.inl hs1_kaf, Or.inl hs1_os, fun hfar => hs1_kao.trans (hka_off hfar), fun hno => hs1_kao.trans hno, ?_⟩
+          fun _ => ⟨hs1_kao, hs1_kaf⟩,
+          Or.inl hs1_kaf, fun hfar => hs1_kao.trans (hka_off hfar), fun hno => hs1_kao.trans hno, ?_⟩
         have off : c.incarnation.idle = .Off := by
           cases mode : c.incarnation.idle
           · rfl
@@ -227,9 +223,8 @@ theorem sent_post_spec {B E : Type}
         refine ⟨⟨fun hct => hcms1.1 hct, fun hcr => hcms1.2 hcr⟩, hs1_st, hs1_snd, hs1_rcv, hs1_ag,
           hs1_cg, hs1_cc, hs1_ecn, hs1_rtt, hs1_tm, hs1_ret, hs1_idl, hs1_ao, hs1_las, hs1_pa,
           hs1_kaa, hs1_uta, hs1_tso, hs1_pm, hs1_set, hs1_ow, hs1_rst, hs1_reop, hs1_sb, hs1_rb,
-          (fun hoff => by rw [hoff] at hidle_iff; cases hidle_iff), ?_, ?_, ?_, ?_, ?_⟩
+          (fun hoff => by rw [hoff] at hidle_iff; cases hidle_iff), ?_, ?_, ?_, ?_⟩
         · dsimp only; split; exact Or.inr rfl; exact Or.inl hs1_kaf
-        · dsimp only; split; exact Or.inr rfl; exact Or.inl hs1_os
         · intro hfar; dsimp only; split; rfl; exact hs1_kao.trans (hka_off hfar)
         · intro hno; dsimp only; split; rfl; exact hs1_kao.trans hno
         · have on : c.incarnation.idle = .On := by
@@ -244,7 +239,7 @@ theorem sent_post_spec {B E : Type}
             simp only [on, hs1_snd, hs1_kaf, decide_eq_true_eq]
     obtain ⟨hcms2, hs2_st, hs2_snd, hs2_rcv, hs2_ag, hs2_cg, hs2_cc, hs2_ecn, hs2_rtt, hs2_tm,
       hs2_ret, hs2_idl, hs2_ao, hs2_las, hs2_pa, hs2_kaa, hs2_uta, hs2_tso, hs2_pm, hs2_set,
-      hs2_ow, hs2_rst, hs2_reop, hs2_sb, hs2_rb, hs2_ioff, hs2_kaf, hs2_os, hs2_ka_far, hs2_ka_no, hs2_pu, hs2_kafe⟩ := hs2_f
+      hs2_ow, hs2_rst, hs2_reop, hs2_sb, hs2_rb, hs2_ioff, hs2_kaf, hs2_ka_far, hs2_ka_no, hs2_pu, hs2_kafe⟩ := hs2_f
     -- Step 3: end1 + after_fin_sent
     set syn_fin : U8 := b.plan.flags &&& (arrive.SYN ||| arrive.FIN)
     have hend1_eq : end1 = end0 := by
@@ -308,7 +303,6 @@ theorem sent_post_spec {B E : Type}
         self3.incarnation.keep_alive_owed = self2.incarnation.keep_alive_owed ∧
         self3.incarnation.probes_unanswered = self2.incarnation.probes_unanswered ∧
         self3.incarnation.keep_alive_from = self2.incarnation.keep_alive_from ∧
-        self3.incarnation.retrans.retry_since = self2.incarnation.retrans.retry_since ∧
         self3.incarnation.keep_alive_at = c.incarnation.keep_alive_at ∧
         self3.incarnation.user_timeout_at = c.incarnation.user_timeout_at ∧
         (self3.incarnation.send_cold.ts_offset, self3.incarnation.send_cold.ts_bytes,
@@ -328,7 +322,7 @@ theorem sent_post_spec {B E : Type}
         simp only [hfb, Bool.false_eq_true, ↓reduceIte]
         exact ⟨hcms2, by rw [hs2_snd], hs2_st, hs2_reop, by rw [hs2_snd], by rw [hs2_snd],
           by rw [hs2_snd], by rw [hs2_snd], by rw [hs2_snd], hs2_rcv, hs2_ag, hs2_cg, hs2_cc,
-          hs2_ecn, hs2_rtt, hs2_tm, hs2_ret, hs2_idl, hs2_ao, hs2_las, hs2_pa, True.intro, True.intro, True.intro, True.intro,
+          hs2_ecn, hs2_rtt, hs2_tm, hs2_ret, hs2_idl, hs2_ao, hs2_las, hs2_pa, True.intro, True.intro, True.intro,
           hs2_kaa, hs2_uta, hs2_tso, hs2_pm, hs2_set, hs2_ow, hs2_rst, hs2_sb, hs2_rb⟩
       | syn_only _ hfn _ _ _ =>
         have hff : ((syn_fin &&& arrive.FIN) != 0#u8) = false := by
@@ -338,7 +332,7 @@ theorem sent_post_spec {B E : Type}
         simp only [hff, Bool.false_eq_true, ↓reduceIte]
         exact ⟨hcms2, by rw [hs2_snd], hs2_st, hs2_reop, by rw [hs2_snd], by rw [hs2_snd],
           by rw [hs2_snd], by rw [hs2_snd], by rw [hs2_snd], hs2_rcv, hs2_ag, hs2_cg, hs2_cc,
-          hs2_ecn, hs2_rtt, hs2_tm, hs2_ret, hs2_idl, hs2_ao, hs2_las, hs2_pa, True.intro, True.intro, True.intro, True.intro,
+          hs2_ecn, hs2_rtt, hs2_tm, hs2_ret, hs2_idl, hs2_ao, hs2_las, hs2_pa, True.intro, True.intro, True.intro,
           hs2_kaa, hs2_uta, hs2_tso, hs2_pm, hs2_set, hs2_ow, hs2_rst, hs2_sb, hs2_rb⟩
       | with_fin _ hfn hi3 _ _ hs4 _ _ =>
         have hfin : ((syn_fin &&& arrive.FIN) != 0#u8) = true := by
@@ -362,7 +356,7 @@ theorem sent_post_spec {B E : Type}
           by dsimp only; rw [hs2_st, hs2_reop]; cases c.incarnation.state <;> rfl,
           by dsimp only; rw [hs2_snd], by dsimp only; rw [hs2_snd], by dsimp only; rw [hs2_snd],
           by dsimp only; rw [hs2_snd], by dsimp only; rw [hs2_snd], hs2_rcv, hs2_ag, hs2_cg, hs2_cc,
-          hs2_ecn, hs2_rtt, hs2_tm, hs2_ret, hs2_idl, hs2_ao, hs2_las, hs2_pa, rfl, rfl, rfl, rfl,
+          hs2_ecn, hs2_rtt, hs2_tm, hs2_ret, hs2_idl, hs2_ao, hs2_las, hs2_pa, rfl, rfl, rfl,
           hs2_kaa, hs2_uta, hs2_tso, hs2_pm, hs2_set, hs2_ow, hs2_rst, hs2_sb, hs2_rb⟩
         constructor
         · intro hct; apply hcms2.1
@@ -376,7 +370,7 @@ theorem sent_post_spec {B E : Type}
           · unfold coldRx; simp [htw]
     obtain ⟨hcms3, hs3_fin, hs3_st, hs3_reop, hs3_iss, hs3_una, hs3_nxt, hs3_max, hs3_win,
       hs3_rcv, hs3_ag, hs3_cg, hs3_cc, hs3_ecn, hs3_rtt, hs3_tm, hs3_ret, hs3_idl, hs3_ao, hs3_las,
-      hs3_pa, hs3_kao, hs3_pu, hs3_kaf, hs3_os, hs3_kaa, hs3_uta, hs3_tso, hs3_pm, hs3_set,
+      hs3_pa, hs3_kao, hs3_pu, hs3_kaf, hs3_kaa, hs3_uta, hs3_tso, hs3_pm, hs3_set,
       hs3_ow, hs3_rst, hs3_sb, hs3_rb⟩ := hs3_f
     -- Step 4: sent_karn
     have hs4_f : ColdMaskSound self4 ∧
@@ -398,7 +392,6 @@ theorem sent_post_spec {B E : Type}
         self4.incarnation.keep_alive_owed = self3.incarnation.keep_alive_owed ∧
         self4.incarnation.probes_unanswered = self3.incarnation.probes_unanswered ∧
         self4.incarnation.keep_alive_from = self3.incarnation.keep_alive_from ∧
-        self4.incarnation.retrans.retry_since = self3.incarnation.retrans.retry_since ∧
         self4.incarnation.keep_alive_at = self3.incarnation.keep_alive_at ∧
         self4.incarnation.user_timeout_at = self3.incarnation.user_timeout_at ∧
         self4.incarnation.send_cold = self3.incarnation.send_cold ∧
@@ -412,15 +405,15 @@ theorem sent_post_spec {B E : Type}
         rw [TcpLayerTopTimersEmitSent.sent_karn_spec] at hs4
         obtain rfl := ok_inj hs4
         split
-        · exact ⟨hcms3, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        · exact ⟨hcms3, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        · split <;> exact ⟨hcms3, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        · split <;> exact ⟨hcms3, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | skip _ =>
-        exact ⟨hcms3, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        exact ⟨hcms3, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨hcms4, hs4_snd, hs4_st, hs4_reop, hs4_rcv, hs4_ag, hs4_cg, hs4_cc, hs4_ecn, hs4_rtt,
-      hs4_tm, hs4_ret, hs4_idl, hs4_ao, hs4_las, hs4_pa, hs4_kao, hs4_pu, hs4_kaf, hs4_os,
+      hs4_tm, hs4_ret, hs4_idl, hs4_ao, hs4_las, hs4_pa, hs4_kao, hs4_pu, hs4_kaf,
       hs4_kaa, hs4_uta, hs4_sc, hs4_set, hs4_ow, hs4_rst, hs4_sb, hs4_rb⟩ := hs4_f
     -- Step 5: next1, max1, ACK/offered/offer_window
     let next1 : U64 := TcpEffect.sentNextSeq self4 b.plan end1
@@ -430,7 +423,7 @@ theorem sent_post_spec {B E : Type}
       (hs4_tm.trans hs3_tm) hwf_rb hrx_sh hedge_room hedge_1g hedge_sh hnxt_le hedge_lt hack_run
     obtain ⟨hcms5, hs5_st, hs5_reop, hs5_fin, hs5_iss, hs5_una, hs5_nxt, hs5_max, hs5_win,
       hs5_ag, hs5_cg, hs5_cc, hs5_ecn, hs5_rtt, hs5_tm_r, hs5_tm_p, hs5_tm_tw, hs5_tm_i, hs5_tm_w,
-      hs5_ret, hs5_idl, hs5_pa, hs5_kao, hs5_pu, hs5_kaf, hs5_os, hs5_kaa, hs5_uta, hs5_sc,
+      hs5_ret, hs5_idl, hs5_pa, hs5_kao, hs5_pu, hs5_kaf, hs5_kaa, hs5_uta, hs5_sc,
       hs5_set, hs5_ow, hs5_rst, hs5_sb, hs5_rb, hs5_tc0, hs5_ack_set, hs5_ack_clr, hs5_fsa⟩ := hs5_f
     -- Steps 6-9 via SentRetransRun, SentSynFinColdRun, and SentTailRun
     obtain ⟨hcms_in, hs_in, htc_in_f, hpers_in, hret_in⟩ :=
@@ -503,7 +496,6 @@ theorem sent_post_spec {B E : Type}
     have hc1_kao : c1.incarnation.keep_alive_owed = self6.incarnation.keep_alive_owed := by rw [hc1_inc6]
     have hc1_pu : c1.incarnation.probes_unanswered = self6.incarnation.probes_unanswered := by rw [hc1_inc6]
     have hc1_kaf : c1.incarnation.keep_alive_from = self6.incarnation.keep_alive_from := by rw [hc1_inc6]
-    have hc1_os : c1.incarnation.retrans.retry_since = self6.incarnation.retrans.retry_since := by rw [hc1_inc6]
     have hc1_pa : c1.incarnation.probe_answered = self6.incarnation.probe_answered := by rw [hc1_inc6]
     have hc1_sc : c1.incarnation.send_cold = self6.incarnation.send_cold := by rw [hc1_inc6]
     have hs5_ece : self5.incarnation.ecn.ece_owed = self4.incarnation.ecn.ece_owed := by rw [hs5_ecn]
@@ -614,25 +606,24 @@ theorem sent_post_spec {B E : Type}
       persist_eq := hpers_out
       idle_off := fun hoff => by
         obtain ⟨o1, o2, o3⟩ := hioff_out hoff
-        obtain ⟨i1, i3, i4⟩ := hs2_ioff hoff
+        obtain ⟨i1, i3⟩ := hs2_ioff hoff
         exact ⟨o1.trans (hs6_kaa.trans (hs5_kaa.trans (hs4_kaa.trans hs3_kaa))),
           o2.trans (hs6_uta.trans (hs5_uta.trans (hs4_uta.trans hs3_uta))),
           o3.trans (hs6_tm_i.trans (hs5_tm_i.trans (by rw [hs4_tm, hs3_tm]))),
           hc1_kao.trans (hs6_kao.trans (hs5_kao.trans (hs4_kao.trans (hs3_kao.trans i1)))),
           by
             rw [hc1_pu, hs6_pu, hs5_pu, hs4_pu, hs3_pu, hs2_pu, hoff],
-          hc1_kaf.trans (hs6_kaf.trans (hs5_kaf.trans (hs4_kaf.trans (hs3_kaf.trans i3)))),
-          hc1_os.trans (hs6_os.trans (hs5_os.trans (hs4_os.trans (hs3_os.trans i4))))⟩
+          hc1_kaf.trans (hs6_kaf.trans (hs5_kaf.trans (hs4_kaf.trans (hs3_kaf.trans i3))))⟩
       idle_on := fun hon => by
         obtain ⟨n1, n2, n3⟩ := hion_out hon
         exact ⟨n1, n2, n3,
           by rw [hc1_kaf, hs6_kaf, hs5_kaf, hs4_kaf, hs3_kaf]; exact hs2_kaf,
-          by rw [hc1_os, hs6_os, hs5_os, hs4_os, hs3_os]; exact hs2_os,
           fun hfar => by rw [hc1_kao, hs6_kao, hs5_kao, hs4_kao, hs3_kao]; exact hs2_ka_far hfar⟩
       probes_unanswered_eq := by
         rw [hc1_pu, hs6_pu, hs5_pu, hs4_pu, hs3_pu, hs2_pu]
         cases c.incarnation.idle <;> rfl
       keep_alive_from_eq := by rw [hc1_kaf, hs6_kaf, hs5_kaf, hs4_kaf, hs3_kaf]; exact hs2_kafe
+      retry_since := by rw [hc1_ret, ← hs3_ret, ← hs4_ret, ← hs5_ret]; exact hs6_os
       first_handoff_cleared_or_kept := by
         rw [hc1_ret]
         rcases hs6_handoff with cleared | kept

@@ -266,7 +266,7 @@ def IdleExact {B E : Type} (row : conn.Conn B E) : Prop :=
   (row.incarnation.idle = conn.Idle.Off →
     row.incarnation.keep_alive_at = seq.FAR ∧ row.incarnation.user_timeout_at = seq.FAR ∧ row.incarnation.keep_alive_owed = conn.KeepAlive.No) ∧
   (row.incarnation.idle = conn.Idle.On →
-    row.incarnation.keep_alive_at.val = kaDeadline row ∧ row.incarnation.user_timeout_at.val = utDeadline row)
+    row.incarnation.keep_alive_at.val = kaDeadline row ∧ row.incarnation.user_timeout_at.val = userTimeoutDeadline row)
 
 /-- Helper: after `alive.Conn.idle_due` returns `(false, self1)`, `self1.incarnation.timers.idle` is strictly
 greater than `now` (when `now < FAR`). -/

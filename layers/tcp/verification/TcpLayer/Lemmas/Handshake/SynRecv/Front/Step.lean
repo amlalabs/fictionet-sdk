@@ -37,9 +37,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 `synRecv_front` proves `SynRecvFront` for a decoded, non-ignored segment that
 `find_for` sends to a SYN-RECEIVED row whose timers are not reached at the
-stepped clock, with the hypotheses
-`TcpLayerTopHandshakeArriveDispatch.arrive_transport_listen_non_syn` takes for
-a LISTEN row. `SynRecvFront.take_spec` reads
+stepped clock. `SynRecvFront.take_spec` reads
 `TcpLayerTopHandshakeSynRecvTake.take_general_synReceived_spec` on the take.
 -/
 

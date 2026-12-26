@@ -327,14 +327,11 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
           TcpLayerTopTimersTickRow.userTimeoutAt_val_eq cleared (fun _ => au)
         have hka_e' : (TcpEffect.armed cleared).keep_alive_at.val = kaDeadline (TcpEffect.armed cleared) :=
           hka_e
-        have hut_e' : (TcpEffect.armed cleared).user_timeout_at.val = utDeadline (TcpEffect.armed cleared) := by
-          rw [hut_e]
-          exact (utDeadline_eq_userTimeoutDeadline (TcpEffect.armed cleared) fun _ => au).symm
         refine ⟨(fun hoff => by change cleared.idle = .Off at hoff; rw [hres_on] at hoff; cases hoff),
           ⟨hid_m, (fun hoff => by change cleared.idle = .Off at hoff; rw [hres_on] at hoff; cases hoff),
            fun _ => ⟨hka_e, hut_e⟩⟩,
-          ⟨hid_m, le_of_eq hka_e', le_of_eq hut_e',
-           fun _ _ => hres_on⟩⟩
+          ⟨hid_m, le_of_eq hka_e', le_of_eq hut_e,
+           (fun _ _ => hres_on), fun _ => au⟩⟩
     have noStop : ¬ (row'.state = .Closed ∨ row'.state = .Listen) := by
       rw [hst_out]
       rintro (st | st) <;> simp [HasFourTuple, st] at hft
@@ -492,11 +489,6 @@ theorem tick_preserves_ft_wf {B E : Type}
         unfold userTimeoutDeadline
         rw [this, opened, hm_eq]
         rfl
-      have hutd_eq_r : utDeadline ready = utDeadline self1 := by
-        have : TcpEffect.halfOpenPassive ready = false := by rw [hm_eq]; exact opened
-        unfold utDeadline
-        rw [this, opened, hm_eq]
-        rfl
       refine ⟨⟨by rw [hm_eq]; exact hwf1.ka_ms_ok,
         by rw [hm_eq]; exact hwf1.ut_ms_ok,
         by rw [hm_eq]; exact hwf1.idle_off_iff,
@@ -514,7 +506,8 @@ theorem tick_preserves_ft_wf {B E : Type}
           by rw [hm_eq]; exact a8, by rw [hm_eq]; exact a9,
           by rw [hm_eq]; exact a10,
           ⟨by rw [hm_eq]; exact a11.1, by rw [hm_eq]; exact a11.2.1,
-           by rw [hutd_eq_r, hm_eq]; exact a11.2.2.1, by rw [hm_eq]; exact a11.2.2.2⟩,
+           by rw [hut_eq_r, hm_eq]; exact a11.2.2.1,
+           by rw [hm_eq]; exact a11.2.2.2.1, by rw [hm_eq]; exact a11.2.2.2.2⟩,
           by rw [hm_eq]; exact a12, by rw [hm_eq]; exact a13⟩,
           by rw [hm_eq]; exact hwf1.now_le,
           by rw [hm_eq]; exact hwf1.rto_cap,
@@ -600,13 +593,13 @@ theorem tick_preserves_ft_wf {B E : Type}
           · unfold userTimeoutDeadline at h1b ⊢; rw [huntil]; exact h1b⟩,
         fun hft2 => by
           obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf2.ft hft2
-          obtain ⟨idleDeadline, keepAliveAt, userTimeoutAt, idleAt⟩ := a11
+          obtain ⟨idleDeadline, keepAliveAt, userTimeoutAt, idleAt, issUna⟩ := a11
           exact ⟨by intro hct; exact a1 (by unfold coldTx at hct ⊢; dsimp only at hct ⊢; exact hct),
             a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10,
             ⟨by rw [ht_id]; exact idleDeadline,
              by unfold kaDeadline keepAliveDeadline at keepAliveAt ⊢; exact keepAliveAt,
-             by unfold utDeadline at userTimeoutAt ⊢; rw [huntil]; exact userTimeoutAt,
-             idleAt⟩,
+             by unfold userTimeoutDeadline at userTimeoutAt ⊢; rw [huntil]; exact userTimeoutAt,
+             idleAt, issUna⟩,
             a12, a13⟩,
         hwf2.now_le, hwf2.rto_cap, hwf2.syn_unheld⟩, ?_, work2.trans work1,
         fun flight => (flight2 (flight1 (flight.kept rfl rfl rfl))).kept rfl rfl rfl⟩

@@ -327,6 +327,7 @@ private theorem LoopPoint.facade (cur : LoopPoint p.recording start m₀ read s 
   obtain ⟨_, _, seen⟩ := cur.seen
   exact ⟨cur.synced.withTcp (congrArg (·.device_mtu) same),
     ⟨_, _, { seen with there := seen.there.tcpFacade same, quiet := { seen.quiet with
+      texts := by rw [same]; exact seen.quiet.texts
       tcpReports := by
         rw [← List.append_nil (PublicObservation.tcps _)]
         exact seen.quiet.tcpReports.trans (.of_entries entries) } }⟩,
@@ -349,7 +350,7 @@ private theorem LoopPoint.ends : SettleKeeps p.tcp p.udp fun s : p.recording.Sta
       obtain ⟨next, cur', -⟩ := cur.ran ran quiet (fun _ _ more => more.1)
         (TcpLayerTopJoin.RunsKept.of_unblocked p.storage.tcpLayer told).holders
       exact ⟨next, cur', asks⟩
-  · obtain ⟨_, _, ran, kept, -⟩ := TcpTop.held_text_waits_step (cur.reached.tcpLive cur.synced).1 _
+  · obtain ⟨_, _, ran, kept, -⟩ := TcpTop.held_text_waits_step (PublicPollAt.tcpLive cur.reached cur.synced).1 _
     obtain rfl := Library.ok_inj (called.symm.trans ran)
     obtain ⟨next, cur', -⟩ := cur.ran (laws.textWaits called m cur.reached cur.synced) quiet (fun _ _ more => more.1)
       kept.holders

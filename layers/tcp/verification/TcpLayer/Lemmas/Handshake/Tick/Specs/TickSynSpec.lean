@@ -11,6 +11,7 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Effect.Output.BackoffMark
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -545,24 +546,26 @@ theorem tick_syn_spec {B E : Type}
             refine ⟨c_out, .stayedLive hw_p true ⟨fun _ => hret_due, fun _ => rfl⟩ (fun _ => hr2),
               (TcpEffect.tick_effect bR bM eR eM c now c_out).mpr (.timers htw hwake_t noOrphan hid_call' hret_run htail_out), ?_⟩
             subst hs2x
-            have hdef_nf : (c_out.cold_mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) := by
-              apply UScalar.eq_of_val_eq
-              rw [UScalar.val_and, UScalar.val_and]
+            have hdef_nf : (c_out.cold_mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) ∨
+                (c_out.cold_mask &&& conn.COLD_DEFERRED) = 0#u8 := by
               have h := synR1Row_deferred s1
               unfold synR1Row at h
               rw [hLS] at h
+              refine (TcpEffect.backoffColdMask_deferred _).imp_left fun same => same.trans (UScalar.eq_of_val_eq ?_)
+              rw [UScalar.val_and, UScalar.val_and]
               exact h.trans (by rw [hs1_cm])
             have hcms_nf : ColdMaskSound c_out := by
               have h := synR1Row_sound s1 rtt1 c_out.incarnation.timers hs1_cms
               unfold synR1Row at h
               rw [hLS] at h
-              refine ⟨h.1, fun hr => h.2 ?_⟩
+              refine ⟨fun tx => (TcpEffect.backoffColdMask_and _ conn.COLD_TX (by simp [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq])).trans_ne (h.1 tx),
+                fun hr => (TcpEffect.backoffColdMask_and _ conn.COLD_RX (by simp [conn.COLD_DEFERRED_eq, conn.COLD_RX_eq])).trans_ne (h.2 ?_)⟩
               unfold coldRx at hr ⊢; dsimp only [c_out, conn.Conn.send_cold, conn.Conn.early, conn.Conn.sacked, conn.Conn.reopen, conn.Conn.retrans, conn.Conn.recv_cold, conn.Conn.settings] at hr ⊢
               simp only [show (0#u8).val = 0 from rfl, Nat.lt_irrefl, decide_false, Bool.or_false] at hr
               cases hsd : decide (0 < s1.incarnation.send_cold.sack_dups.val) <;> (simp only [hsd, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false] at hr ⊢; try exact hr)
             obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c _ now w_out hs1_ack hs1_ao (Or.inl hs1_per)
             exact ⟨hs1_st, hs1_owes, hs1_now, hs1_gen, hs1_ends, hs1_bnd, hs1_tbs, hs1_tml, hs1_ag, hs1_rst,
-              Or.inl hdef_nf, hcms_nf, hs1_tw, hs1_twf.trans htw_far.2, (hw_out_v.trans (TcpLayerTopTimersRowEmitResidual.min5_perm _ _ _ _ _)), hIdleAt hs1_id,
+              hdef_nf, hcms_nf, hs1_tw, hs1_twf.trans htw_far.2, (hw_out_v.trans (TcpLayerTopTimersRowEmitResidual.min5_perm _ _ _ _ _)), hIdleAt hs1_id,
               congrArg conn.Sending.iss hs1_send, congrArg conn.Sending.una hs1_send,
               congrArg conn.Sending.max hs1_send, congrArg conn.Sending.window hs1_send,
               congrArg conn.Sending.max_window hs1_send, congrArg conn.Sending.wl1 hs1_send,

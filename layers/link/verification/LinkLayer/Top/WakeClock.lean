@@ -65,10 +65,11 @@ theorem wake_behind (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N
   obtain ⟨w', run', new⟩ := LinkEffect.wake_effect mem { s with now := t }
   exact ⟨w, w', run, run', behind before old new⟩
 
-/-- Nothing owed and both timers after `t`: the wake is after `t`. -/
+/-- Nothing owed and both timers after `t`: the wake is after `t`. A deferral never wakes later than
+`U64.max - 1`, hence `last`. -/
 theorem wake_later (mem : memory.Memory M A N O N6 R6 D6 Ow OU) {s : Link M A N O N6 R6 D6 Ow OU}
     {t : Nat} (owed : s.owed_len = 0#usize) (up : s.owed_up_len = 0#usize)
-    (due : t < s.due.val) (arp : t < s.arp_due.val) (last : t < U64.max - 1) :
+    (due : t < s.due.val) (arp : t < s.arp_due.val) (last : t < U64.max - 1 ∨ s.now.val < U64.max) :
     ∃ w, Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake mem s = ok w ∧ t < w.val := by
   obtain ⟨w, run, read⟩ := LinkEffect.wake_effect mem s
   refine ⟨w, run, ?_⟩

@@ -2,6 +2,8 @@ import LinkLayer.Top.BareArrive
 import StackProofs.Top.Accept.MessagesLeft
 import StackProofs.Top.Accept.MessagesUpper
 import StackProofs.Top.Glue.PollNetTraceIpReceiveRan
+import StackProofs.Top.Glue.PollPublicPollJoinUdpQuiet
+import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeUpper
 
 /-! # What one plain frame on bare IP leaves
 
@@ -42,6 +44,22 @@ theorem link_hands_plain (bare : s.link.medium = .Ip) (fits : frame.length ≤ s
     dsimp only
     simp only [fits, ↓reduceIte, List.head?_cons, nibble]
 
+/-- A packet for no socket is for none after the sockets were told that they may send, and UDP's history stands. -/
+private theorem forNone_told {next : p.Sockets} {held : List (Nat × Nat)} {b : List U8}
+    (on : PublicUdpOn m set.udp.udp told)
+    (none_ : ForNone p.udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp.rows held most b)
+    (run : (socketUpper p.tcp p.udp).unblocked set = ok next) :
+    PublicUdpOn m next.udp.udp told ∧
+      ForNone p.udp.fictionet_layer_udpmemoryMemoryInst next.udp.udp.rows held most b := by
+  have free {port} (free : PortFree p.udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp.rows port) :=
+    free.aged p.storage.udpLayer.rows (udpSocketUnblocked_aged p.storage.udpLayer run).rows
+  refine ⟨?_, none_.imp_right (·.imp_left fun ⟨udp, least, length, sum, port⟩ => ⟨udp, least, length, sum, free port⟩)⟩
+  obtain ⟨_, _, _, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran run
+  rcases StackEffect.udp_unblock_ran unblocks with rfl | ⟨_, tells, rfl⟩
+  · exact on
+  · obtain ⟨_, again, on⟩ := on.unblocked
+    exact Library.ok_inj (again.symm.trans tells) ▸ on
+
 theorem frame_left (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s.ip l h st)
     (on : PublicUdpOn m set.udp.udp told) (bare : s.link.medium = .Ip)
     (fits : frame.length ≤ s.link.receive_limit.val) (owes : Owes (ipMem p.R p.MB) s.ip.host.icmp owed)
@@ -57,6 +75,7 @@ theorem frame_left (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e
   rw [up] at made
   simp only [bind_ok, uncurry_apply_pair] at made
   unfold packetCalls at made
+  obtain ⟨_, first, made⟩ := StackEffect.RouteTold.of_run (above := socketUpper p.tcp p.udp) made
   rcases is with echo | ⟨none_, within⟩
   · obtain ⟨_, owed', arrives, left⟩ := echo_left atSt owes room echo s.last_now
     rw [arrives] at made
@@ -70,6 +89,9 @@ theorem frame_left (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e
       · exact fun one => other (by simp [one])
     obtain ⟨_, _, _, arrives, carries, hands, answered⟩ :=
       refused_left atSt owes room within le_rfl none_.1 other s.last_now
+    obtain ⟨on, none_⟩ := first.keeps (P := fun set : p.Sockets => PublicUdpOn m set.udp.udp told ∧
+      ForNone p.udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp.rows (netsOf e4) most frame.val) ⟨on, none_⟩
+      (forNone_told on none_)
     obtain ⟨why, _, refuses, reason⟩ := plain_refused on atSt.inv.cfgOk none_ carries hands s.last_now
     obtain ⟨_, owed', refused, left⟩ := answered why reason
     rw [arrives] at made

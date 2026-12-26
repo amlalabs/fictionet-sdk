@@ -324,7 +324,7 @@ theorem fw1_iss_kept_adv_procRowOk
   obtain ⟨hcms', howes', hgen, hst_or, htw_t, hntw_k, hackt_k, hrto_fl, hpers_fl,
     hut_v, hidle_pos, hidle_ex, hwake_eq, hftw, hkam_wf, hutm_wf, hidle_iff, hrlo, hrhi,
     hkaf, hus, hos, hlh, hps, hidle', had_eq, hch_eq, hsum_eq, hlen_eq, hnag', hop', htos',
-    hhop', hkam', hutm', hkao', hon_pr, hpa_eq, hpr_off_eq, hout_since⟩ :=
+    hhop', hkam', hutm', hkao', hon_pr, hpa_eq, hpr_off_eq, -⟩ :=
     kept_join_timers_fw hRows hNB hslot hcs_nm hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes
       hkf1 hrfin htext (fun h0 => by rw [hfw1] at h0; cases h0)
       (hrel.clock_inv.row_ecn_hold_clock at_ c hslot)
@@ -634,7 +634,7 @@ theorem fw1_iss_kept_adv_procRowOk
       exact fun _ hlt => by rw [hum'] at hlt; omega
     have hntw' := htw
     by_cases hlt_m : ack.val < c.send.max.val
-    · obtain ⟨hru, hrr1, hros⟩ := r_lt hlt_m
+    · obtain ⟨hru, hrr1⟩ := r_lt hlt_m
       have hmoved : ((sndState inc.agreed inc.proto).una !=
           (sndState inc.agreed (inc.proto ++ [.received x])).una) = true := by
         have h1 : acksNew inc.agreed inc.proto x = true := by
@@ -651,9 +651,6 @@ theorem fw1_iss_kept_adv_procRowOk
         hntw' hack rfl
         (by rw [htk.retrans, hru]; rfl)
         (by rw [htk.retrans]; exact hrr1)
-        (fun hon => by
-          have hon0 : c.idle = .On := by rw [← hidle']; exact hon
-          rw [hout_since, htk.retrans, hru]; exact hros hon0)
         (fun hw0 => by rw [htk.retrans]; exact r_probe (by rw [← htk.send]; exact hw0))
     · intro _ hlt; rw [huna_eq, g_max] at hlt; omega
   have hlast' : Fld.last_send_rto.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'

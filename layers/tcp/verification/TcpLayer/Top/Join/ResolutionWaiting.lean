@@ -184,7 +184,4 @@ theorem tcp_waiting_plus
       timerRowWaiting_plus token initial prepared selected planReady ready
     refine ⟨marked, deferred, wait, defer, written, kept, atTime, onTime, witness, other⟩
 
-#print axioms timerRowWaiting_plus
-#print axioms tcp_waiting_plus
-
 end TcpLayerTopJoin

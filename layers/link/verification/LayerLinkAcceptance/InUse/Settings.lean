@@ -26,16 +26,6 @@ private theorem Settled.unlimited {mtu : U32} {config : memory.Config} {s : Arra
     LinkCalled config True (unboundedReceive s) :=
   settled.called.set_receive_limit (limit := core.num.Usize.MAX) rfl
 
-/-- `arrive` returns for every frame, longer than the limit or not. -/
-private theorem Kind.arrive_returns (kind : Kind medium mtu c₀ Base Behind) {config : memory.Config} {limit : Usize} {s : ArrayLink}
-    {l : List LinkConfigEv} {h : LinkCrossed} (rel : related Base mtu config limit s l h) (now : U64)
-    (frame : Received) : ∃ res, linkTakes.arrive s now frame = ok res := by
-  by_cases fits : frame.bytes.length ≤ limit.val
-  · obtain ⟨answer, s', ran, _⟩ := (kind.meets_limited limit).arrive now frame rel fits
-    exact ⟨_, ran⟩
-  · obtain ⟨s', _, ran, _⟩ := kind.limited now frame rel (Nat.not_le.mp fits)
-    exact ⟨_, ran⟩
-
 theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory.Config)
     (four : config.addresses.val ≤ 4) :
     Settings c₀ shipped config medium mtu (related Base mtu config)
@@ -49,10 +39,9 @@ theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory
     intro limit s t l h now rel le
     obtain ⟨ran, events, one_time, after⟩ := kind.tell rel le
     have behind := Nat.le_trans (kind.clock rel.1 :) le
-    refine ⟨_, events, ran, rfl, one_time, after, fun is => ⟨fun frame => ?_, ReachedClock.prepare behind (Nat.le_refl _),
-      LinkEffect.pull_told Mem behind⟩, LinkEffect.wake_told Mem behind⟩
-    obtain ⟨res, told⟩ := kind.arrive_returns after now frame
-    exact (ReachedClock.arrive (s := s) behind (Nat.le_refl _) ((kind.behind_medium rel.1 :).trans is) told).trans told.symm
+    refine ⟨_, events, ran, rfl, one_time, after, fun is => ⟨
+      ReachedClock.arrive behind (Nat.le_refl _) ((kind.behind_medium rel.1 :).trans is),
+      ReachedClock.prepare behind (Nat.le_refl _), LinkEffect.pull_told Mem behind⟩, LinkEffect.wake_told Mem behind⟩
   bare is rel := ⟨⟨kind.bare is rel.1, rel.2.1⟩, rel.2.2⟩
   set_receive_limit := by
     intro limit s t l h limit' rel

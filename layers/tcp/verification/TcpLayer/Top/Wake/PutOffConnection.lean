@@ -29,7 +29,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
 
 /-- A connection that holds one pair is between its ends. -/
-private theorem pair_of_tcbs {c : Inc Msg} {pair : Lookup.Pair AddressesRoutes.Address}
+theorem pair_of_tcbs {c : Inc Msg} {pair : Lookup.Pair AddressesRoutes.Address}
     (holds : Uniq.tcbsOf c = [pair]) : c.pair = pair := by
   unfold Uniq.tcbsOf at holds
   grind
@@ -37,6 +37,19 @@ private theorem pair_of_tcbs {c : Inc Msg} {pair : Lookup.Pair AddressesRoutes.A
 private theorem addresses_of_ends (ends : conn.Ends) : (endsToPair ends).localSocket.address = localAddrOf ends.network ∧
     (endsToPair ends).remoteSocket.address = remoteAddrOf ends.network := by
   rcases ends with ⟨_ | _⟩ <;> exact ⟨rfl, rfl⟩
+
+/-- In every reading, the last connection log of the record of a row with a pair holds that pair, and no other. -/
+theorem tcbsOf_row (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {i : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotSome mem s i row) (paired : HasFourTuple row.state) {cs : Nat → List (Inc Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (project l)) cs (tcpCookieTags cookieKey))
+    {c : Inc Msg} (last : (cs (slotRecordId i row)).getLast? = some c) : Uniq.tcbsOf c = [endsToPair row.ends] := by
+  obtain ⟨_, base, -⟩ := rel.2
+  obtain ⟨_, own, rows, -⟩ := base.witness
+  have named := (active_of_open rows.rows slot fun closed => by rw [closed] at paired; exact paired).choose_spec.1.in_names
+  exact (Uniq.recordAt_tcbs (reads.1 _ named) last).symm.trans (congrArg (·.tcbs)
+    ((recordAt_same_reading base.toRel own rows.rows reads named).trans
+      (recordAt_tcb own rows.rows slot paired)))
 
 /-- What holds of every segment put off at the host's clock holds of a connection that is put off: of its addresses, and
 of the Differentiated Services field that its record has set last. -/
@@ -56,14 +69,14 @@ theorem PutOffOnly.connection (all : PutOffOnly mem s.clock.val Q s)
     obtain ⟨i, place⟩ := List.mem_iff_getElem?.mp (Uniq.mem_subLog there)
     rcases reads.2.cookieOpensOk.2 i nm x _ place is with ⟨_, _, ⟨⟩⟩ | ⟨_, _, ⟨⟩, _⟩
   obtain ⟨at_, i, row, slot, rfl, open_, marked⟩ := put
-  obtain ⟨-, _, base, -⟩ := rel
+  obtain ⟨_, base, -⟩ := rel.2
   obtain ⟨_, own, rows, -⟩ := base.witness
   obtain ⟨connects, holds⟩ := all.row base.toRel (congrArg _ at_.symm) slot.choose_spec.2.2 marked
   obtain ⟨_, active, -⟩ := active_of_open rows.rows slot open_
   have named := active.in_names
-  have table := recordAt_tcb own rows.rows slot (by cases state : row.state <;> trivial)
-  have pair := pair_of_tcbs ((Uniq.recordAt_tcbs (reads.1 _ named) (last_now reads named now).1).symm.trans
-    (congrArg (·.tcbs) ((recordAt_same_reading base.toRel own rows.rows reads named).trans table)))
+  have paired : HasFourTuple row.state := by cases state : row.state <;> trivial
+  have table := recordAt_tcb own rows.rows slot paired
+  have pair := pair_of_tcbs (tcbsOf_row rel slot paired reads (last_now reads named now).1)
   have settings := Uniq.settingsNow_of_held (cfg := tcpEndpointConfig) own named (base.toRel.opened.first _) active.latest
     (.inl (table ▸ List.cons_ne_nil _ _))
   have octet :=

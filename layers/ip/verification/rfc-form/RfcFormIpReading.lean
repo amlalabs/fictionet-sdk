@@ -488,6 +488,7 @@ def ipReadDg6 (d : fictionet_interface_datagrams.Datagram (Slice U8)) (r : Recei
   r.sourceDirectedBroadcast = d.source_directed_broadcast ∧
   r.fromOutside = d.from_outside ∧
   r.sourceAnycast = d.source_anycast ∧
+  (∃ source destination, d.endpoints = .V6 source destination) ∧
   d.directed_broadcast = false ∧
   d.endpoints.delivery d.link d.directed_broadcast = Aeneas.Std.Result.ok d.delivery ∧
   ipDatagramWire d
@@ -668,7 +669,7 @@ theorem ipReading_transport_delivery
         refine ⟨classified ordinary, fun _ _ ipv6 => ?_⟩
         rw [endpoints] at ipv6
         cases ipv6
-      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, directed, classified, _⟩ := v6
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, directed, classified, _⟩ := v6
         exact ⟨classified, fun _ _ _ => directed⟩
     | _ => exact False.elim read
   | _ => exact False.elim read
@@ -690,7 +691,7 @@ theorem ipReading_transport_wire
       rcases read.2 with v4 | v6
       · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, wire⟩ := v4
         exact wire
-      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, wire⟩ := v6
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wire⟩ := v6
         exact wire
     | _ => exact False.elim read
   | _ => exact False.elim read

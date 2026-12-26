@@ -75,14 +75,11 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-! # The unsent route of the SYN-RECEIVED arrival (`TcpLayerTopHandshakeSynRecvUnsentRoute`)
 
-`unsent_route`: the `unsent` route of
-`TcpLayerTopAssemblyDischarges.connected_synRecv_crossing_plus_joined`, a decoded
+`unsent_dispatch`: a decoded
 unicast transport segment selected to a SYN-RECEIVED row whose SYN,ACK has
 not gone (SND.MAX = ISS) meets `ArriveObl`
-(`SynRecvRoute ... (fun row => row.send.max.val ≤ row.send.iss.val)`).
-
-A row with a timer due at the stepped clock goes to the `due` route, taken
-as it is. Otherwise (`unsent_dispatch`, as `synRecv_dispatch`): `synRecv_front` steps
+(`SynRecvRoute ... (fun row => row.send.max.val ≤ row.send.iss.val)`),
+with no timer due at the stepped clock. `synRecv_front` steps
 the clock and finds the row; with the reset ring full and a reset owed the
 segment is not taken (`synRecv_arm_untaken`); else the row runs
 `arrive_open_with`, which is `arrive_open_general_with` on a row not awaiting

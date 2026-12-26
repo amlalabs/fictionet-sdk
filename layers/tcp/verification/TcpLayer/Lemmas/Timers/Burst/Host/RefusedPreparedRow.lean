@@ -63,13 +63,14 @@ theorem prepared_sent_row_progress {B E : Type}
     {law : PoolProofs.Lawful eR eM} {row after : conn.Conn B E}
     {built : output.Built} {len : Usize} {clock : U64}
     (ready : PreparedRowReady bR bM eR eM row built len)
+    (armed : ArmedFirstHandoff row)
     (sent : output.Conn.sent bR bM eR eM (rowAtClock clock row) built clock = ok after)
     (post : TcpLayerTopTimersRowEmit.SentCorePreserved (rowAtClock clock row) after ∧
       TcpLayerTopTimersRowEmit.SentFlightPost law bR bM (rowAtClock clock row) after built.plan) :
     RowRetryProgress clock row after := by
   have progress := sent_row_progress bR bM eR eM clock (rowAtClock clock row) after built
     (lt_of_le_of_lt ready.next_max ready.max_lt) ready.max_lt ready.iss_una ready.iss_next
-    ready.next_max ready.una_max ready.rto_ge ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok
+    ready.next_max ready.una_max ready.rto_ge ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok armed
     (ready.plan_facts.at_clock clock) (fun hst hfin => ready.syn_received_no_fin hst hfin) sent
   cases progress with
   | ordinary less => exact .ordinary less
@@ -101,6 +102,7 @@ theorem refused_prepared_row
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built len)
+    (armed : ArmedFirstHandoff old)
     (committed : ∀ next,
       output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -116,7 +118,7 @@ theorem refused_prepared_row
       refine ⟨?_, sent_next_le_max _ _ _ _ (effNow s now)
         (rowAtClock (effNow s now) old)
         next s.built ready.next_max sent⟩
-      cases prepared_sent_row_progress ready sent (committed next sent) with
+      cases prepared_sent_row_progress ready armed sent (committed next sent) with
       | ordinary less => exact .ordinary less
       | repair work mss shrinks => exact .repair work mss shrinks) run
 

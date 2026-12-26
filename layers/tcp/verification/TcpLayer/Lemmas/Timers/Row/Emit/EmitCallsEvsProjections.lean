@@ -83,7 +83,7 @@ to `TcpLayerTopInv` or Rust:
      `first_wire_retry_readback`, `first_deferred_retry_readback` (clearing
      `first_handoff = .Deferred` when `endSeq > send.max` while retaining `una_since` at the
      deferral origin time), and `armed_retry_readback_after_send`.
-   * **Physical wire stall clock domain (`stalledSince` / `idle_sent`'s `outstanding_since`)**:
+   * **Physical wire stall clock domain (`stalledSince` / `idle_sent`'s `retrans.retry_since`)**:
      `emit_row_physical_idle_sent` proves `alive.Conn.idle_sent` inside `output.Conn.sent`
      writes `row'.retrans.retry_since = s'.clock` on the first occupied wire send when
      `row.idle = .On`, matching physical `stalledSince = some s'.clock.val`.

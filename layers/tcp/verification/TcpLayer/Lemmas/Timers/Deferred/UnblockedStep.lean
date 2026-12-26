@@ -374,7 +374,7 @@ theorem idleDeadlineOk_of_exact {row : conn.Conn Bf Rn}
         row.user_timeout_at.val = userTimeoutDeadline row))
     (owed : row.state ≠ .TimeWait → row.keep_alive_owed = conn.KeepAlive.Owed → row.idle = conn.Idle.On) :
     IdleDeadlineOk row := by
-  refine ⟨idle.1, ?_, ?_, owed⟩
+  refine ⟨idle.1, ?_, ?_, owed, iss⟩
   · apply Nat.le_of_eq
     apply Eq.trans _ (kaDeadline_eq_keepAliveDeadline row).symm
     cases hi : row.idle with
@@ -384,7 +384,6 @@ theorem idleDeadlineOk_of_exact {row : conn.Conn Bf Rn}
         _ = keepAliveDeadline row := by simp [keepAliveDeadline, (off_iff.1 hi).1]
     | On => exact (idle.2.2 hi).1
   · apply Nat.le_of_eq
-    apply Eq.trans _ (utDeadline_eq_userTimeoutDeadline row iss).symm
     cases hi : row.idle with
     | Off =>
       calc
@@ -464,7 +463,7 @@ theorem walkRow_preserves_wf {Bf Rn : Type}
       obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.ft hft
       refine ⟨fun hct => ?_, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10,
         idleDeadlineOk_of_exact (row := { TcpEffect.putOff false r with owes := true }) hwf.idle_off_iff iss idle
-          a11.2.2.2, a12, a13⟩
+          a11.2.2.2.1, a12, a13⟩
       change ((r.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) ≠ 0
       have hbit : ((r.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_TX).bv =
           (r.cold_mask &&& conn.COLD_TX).bv := by

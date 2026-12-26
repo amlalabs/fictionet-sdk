@@ -79,7 +79,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- `arrive_transport_listen_non_syn` at a named witness `cs`, at any cookie key: the
+/-- A segment without SYN for a LISTEN row, at any cookie key: the
 arrival is taken over the relation with the records step from `s` and `cs`. When the
 confirm hook leaves the host as it was, the take bumps only the listener row's `now` to
 `eff`; a confirming <ACK> it seats (RFC 4987 §3.6) is `listen_seated_taken`. -/

@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.PhaseSelect.Plus
 import TcpLayer.Lemmas.Data.Reclaim.NoPendingSnocNonClosed
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
+import TcpLayer.Lemmas.Handshake.Opening.Tick
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
@@ -925,6 +926,8 @@ theorem synRecv_unsent_deferred_waiting_carried_of
       SlotSome mem s slot row → row.state = .SynReceived →
       ( row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+        ¬ ((row.user_timeout_at.val ≤ (effNow s now).val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
+          TcpLayerTopTimersTickRow.idleUtAtFar row (effNow s now)) ∧
         (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
           row.timers.retransmit.val < seq.FAR) ∧
         ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
@@ -937,27 +940,20 @@ theorem synRecv_unsent_deferred_waiting_carried_of
     TcpLayerStepClock.effNow_val s now
   refine unsent_quiet_tick_carried H prepare prepareTotal _ ?_
   intro s0 after l0 cs slot row closed rel reads rows nb due clock0 selected state maxIss wake tick
-    ⟨retry, notPacingOnly, belowR2⟩
+    ⟨noTimeout, retry, notPacingOnly, belowR2⟩
   have reached : row.timers.retransmit.val ≤ (effNow s now).val ∧
       row.timers.retransmit.val < seq.FAR.val := by rwa [clock]
   have expiry := synRecv_deferred_expiry_of_reached reached notPacingOnly
-  have four : HasFourTuple row.state := by rw [state]; trivial
-  have empty : row.send.una = row.send.max :=
-    ((rows.1.syn_una_iss_sync slot row selected four).1 (.inr state)).trans maxIss.symm
-  have noTimeout : ¬ (row.user_timeout_at.val ≤ (effNow s now).val ∧
-      row.user_timeout_at.val < seq.FAR.val) := by
-    rw [synRecv_unsent_user_timeout_far rows.1 nb selected state empty]
-    exact fun timeout => (Nat.lt_irrefl _) timeout.2
   have guard := synRecv_unsent_deferred_retry_guard rows.1 nb selected state maxIss wake expiry noTimeout
   have notR2 : ¬ RtoR2Hit row (effNow s now) := fun hit =>
     belowR2 (by rw [← clock]; exact (synRecv_r2_hit_iff rows.1 selected state).mp hit)
   obtain ⟨out, events, _, afterInv, _, afterRows, afterNb, _, atTick, onTimeTick⟩ :=
     synRecv_unsent_deferred_retry_tick_plus deferred rel reads rows nb due clock0
       selected state maxIss wake tick expiry noTimeout
-  have stays := synRecv_unsent_after_deferred_retry rel rows.1 nb due selected state maxIss
+  have stays := TcpLayerTopHandshakeOpening.opening_after_deferred_retry rel rows.1 nb due selected (.inr state)
     (by rw [clock0]; exact guard) (by rw [clock0]; exact notR2)
-    (by rw [clock0]; exact tick) (by rw [clock0]; exact out) afterRows.1 afterNb
-  rw [clock0] at stays
+    (by rw [clock0]; exact tick) (by rw [clock0]; exact out) afterRows afterNb
+  rw [clock0, state] at stays
   exact ⟨out, events, afterInv, atTick, onTimeTick, stays⟩
 
 end TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet

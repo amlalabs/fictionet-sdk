@@ -176,6 +176,34 @@ private theorem rtoPos_of_deferredDue {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
     exact unheldDeferred four (UScalar.eq_of_val_eq (by omega)) armed unheld.timer_unheld
   · exact held.2
 
+/-- A put-off first segment supplies the arrival's control position through its row record. -/
+theorem fourTuple_handoff_controlOnly
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
+    {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
+    (target : TargetsRow mem s b i row hasFin)
+    (four : HasFourTuple row.state)
+    (deferred : row.retrans.first_handoff = .Deferred) :
+    ∀ proto dg net bytes decoded seg,
+      b = .Upward (.Transport proto dg) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      arrive.seg_of decoded (Slice.len bytes) = ok seg →
+      ((seg.flags &&& arrive.RST) != 0#u8) = false →
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
+        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
+  have slot : SlotSome mem s i row := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, slot, _⟩ := target
+    exact slot
+  have connected := (rowsPlus.rows.slot_wf i row slot).connected four
+  refine fourTuple_deferred_controlOnly_core reads rowsPlus.rows target four (fun inc last _ => ?_)
+  exact (rowsPlus.recovery slot last).timer_runs four
+    (connected.una_le_next.trans connected.next_le_max) (.inr deferred)
+
 /-- A due deferred RTO supplies the pre-arrival control position for a segment
 targeting a four-tuple row. The unheld case reads the deferred first handoff
 from the same incarnation that supplies row recovery. -/

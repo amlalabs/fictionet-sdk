@@ -3,6 +3,7 @@ import LinkLayer.Lemmas.Arp.Hint.Header
 import FictionetStack.Groups.tx_Stack_tx_ip_header
 import FictionetStack.Groups.tx_transport_refusal
 import LinkLayer.Effect.Decide
+import LinkLayer.Effect.Wrap
 import IpLayer.Top.Rfc.PreparedRefusal
 import FictionetStack.Groups.tx_Stack_prepare_udp_unresolved_eth
 import FictionetStack.Groups.tx_TcpIpStep
@@ -181,14 +182,9 @@ theorem bare_network_wrap (s : Stack R MB)
   rw [ipHeader, bind_ok]
   have bare := bare_link_header s header.requested medium enabled fits
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header linkMem s.link header.requested = _ at bare
-  have linkWrap : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap linkMem s.link
-      s.last_now header.requested wire = ok (s.link, wire) := by
-    unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
-    simp only [medium, bind_ok, uncurry_apply_pair, ↓reduceIte]
-    rw [← medium]
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
     (ipMem R MB) s.ip s.last_now request packet = _ at wrapped
-  simp only [bare, whole, wrapped, back, linkWrap, bind_ok, uncurry_apply_pair]
+  simp only [bare, whole, wrapped, back, LinkEffect.wrap_bare linkMem medium, bind_ok, uncurry_apply_pair]
 
 #print axioms bare_network_header
 #print axioms bare_network_wrap

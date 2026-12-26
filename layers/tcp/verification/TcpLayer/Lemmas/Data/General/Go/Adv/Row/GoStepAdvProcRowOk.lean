@@ -952,7 +952,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes)
       hHoldClock hft (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h) o_rhi rtoRange.2
       (hRows.connected hslot hft).rto_min rtoRange.1 hclk hnow'
-      k_now fun syn => by rw [syn] at ht'; exact ht'
+      k_now fun syn => by rcases ht' with e | e | e <;> rw [e] at syn <;> cases syn
     fresh_isn := FreshIsnClock.of_takes_text ht' }, ?_⟩
   exact hrto_pair.2
 

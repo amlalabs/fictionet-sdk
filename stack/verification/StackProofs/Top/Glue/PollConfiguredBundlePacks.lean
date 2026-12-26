@@ -80,8 +80,8 @@ structure IpBundlePack (R MB : Usize) (ip : StackDriven.IpState R MB)
   takeFailedV6 : ∀ {u l h}, Rel₂ u l h →
     ∃ o u', (ipTakes R MB).LayerInst.take_failed_v6 u = ok (o, u') ∧
       Rel₂ u' l (h ++ o.toList.map fun t => Ev.failedUp t.val)
-  recordFailed : ∀ {u l h} (t : U64), Rel₂ u l h → Rel₂ u l (h ++ [.failed t.val])
-  recordWaiting : ∀ {u l h now} (t : U64),
+  recordFailed : ∀ {u l h} (t : U128), Rel₂ u l h → Rel₂ u l (h ++ [.failed t.val])
+  recordWaiting : ∀ {u l h now} (t : U128),
     Rel₂ u l (h ++ [.deferred (callTime now)]) →
     Rel₂ u l (h ++ [.waiting t.val, .deferred (callTime now)])
   v6FromBelow : deviceMtu.val < 1280 →

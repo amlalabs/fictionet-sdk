@@ -246,82 +246,10 @@ def linkStagedClockLaws_of_ethernetClock (R MB : Usize) (c₀ : _root_.Link.Call
     split
     · exact ht₀
     · exact Nat.le_refl _
-  arrive_bridge := by
-    intro link t now g h below hrel hreach
-    obtain ⟨_, body⟩ := hrel
-    have hle := body.clock_le
-    have hmed := body.at_target.inv.medium
-    have hreach_call : t.val ≤ (Machines.callNow (Machines.callNow now)).val := by
-      rw [LinkLayerState.callNow_callNow]; exact hreach
-    have hadv1 : LinkEffect.advancedNow link.now (Machines.callNow now) =
-        Machines.callNow (Machines.callNow now) := by
-      apply UScalar.eq_of_val_eq; rw [LinkEffect.advancedNow_val, ← Machines.callNow_val]; omega
-    have hadv2 : LinkEffect.advancedNow t (Machines.callNow now) =
-        Machines.callNow (Machines.callNow now) := by
-      apply UScalar.eq_of_val_eq; rw [LinkEffect.advancedNow_val, ← Machines.callNow_val]; omega
-    have hadvEq : Link.advance Mem { link with medium := .Ethernet } (Machines.callNow now) =
-        Link.advance Mem { { link with now := t } with medium := .Ethernet } (Machines.callNow now) := by
-      rw [LinkEffect.advance_eq, LinkEffect.advance_eq]
-      simp only [LinkEffect.advancedLink, hadv1, hadv2]
-    dsimp only [linkTakes,
-      Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple]
-    unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-    rw [Machines.call_time_eq, bind_ok, hmed]
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    have hmed_t : ({ { link with now := t } with medium := .Ethernet } : StackDriven.LinkState) =
-        { { link with medium := .Ethernet } with now := t } := rfl
-    rw [hmed_t, hadvEq]
-  pull_bridge := by
-    intro link t now g h hrel hreach
-    obtain ⟨_, body⟩ := hrel
-    have hle := body.clock_le
-    by_cases hfast : link.owed_up_len = 0#usize ∧ now < link.due ∧ now < link.arp_due
-    · left
-      have hcond : ((link.owed_up_len = 0#usize) && (now < link.due) && (now < link.arp_due)) = true := by
-        simp [hfast.1, hfast.2.1, hfast.2.2]
-      dsimp only [linkTakes,
-        Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple]
-      unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-      simp only [hcond, ↓reduceIte]
-    · right
-      have hcf : ((link.owed_up_len = 0#usize) && (now < link.due) && (now < link.arp_due)) = false := by
-        cases hc : ((link.owed_up_len = 0#usize) && (now < link.due) && (now < link.arp_due))
-        · rfl
-        · exfalso; simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hfast ⟨hc.1.1, hc.1.2, hc.2⟩
-      have hadv1 : LinkEffect.advancedNow link.now now = Machines.callNow now := by
-        apply UScalar.eq_of_val_eq; rw [LinkEffect.advancedNow_val, ← Machines.callNow_val]; omega
-      have hadv2 : LinkEffect.advancedNow t now = Machines.callNow now := by
-        apply UScalar.eq_of_val_eq; rw [LinkEffect.advancedNow_val, ← Machines.callNow_val]; omega
-      have hadvEq : Link.advance Mem link now = Link.advance Mem { link with now := t } now := by
-        rw [LinkEffect.advance_eq, LinkEffect.advance_eq]
-        simp only [LinkEffect.advancedLink, hadv1, hadv2]
-      have hPull1 : linkTakes.pull link now = Link.pull_owed Mem link now := by
-        dsimp only [linkTakes,
-          Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple]
-        unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        simp only [hcf, Bool.false_eq_true, ↓reduceIte]
-      have hPull2 : linkTakes.pull { link with now := t } now = Link.pull_owed Mem { link with now := t } now := by
-        dsimp only [linkTakes,
-          Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple]
-        unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        simp only [hcf, Bool.false_eq_true, ↓reduceIte]
-      rw [hPull1, hPull2]
-      unfold Link.pull_owed
-      rw [hadvEq]
-  prepare_bridge := by
-    intro link t now g h hrel hreach
-    obtain ⟨_, body⟩ := hrel
-    have hle := body.clock_le
-    have hadv1 : LinkEffect.advancedNow link.now now = Machines.callNow now := by
-      apply UScalar.eq_of_val_eq; rw [LinkEffect.advancedNow_val, ← Machines.callNow_val]; omega
-    have hadv2 : LinkEffect.advancedNow t now = Machines.callNow now := by
-      apply UScalar.eq_of_val_eq; rw [LinkEffect.advancedNow_val, ← Machines.callNow_val]; omega
-    have hadvEq : Link.advance Mem link now = Link.advance Mem { link with now := t } now := by
-      rw [LinkEffect.advance_eq, LinkEffect.advance_eq]
-      simp only [LinkEffect.advancedLink, hadv1, hadv2]
-    dsimp only [linkLayer, Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal]
-    unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-    rw [hadvEq]
+  arrive_bridge below := fun ⟨_, body⟩ reach =>
+    LinkLayerTop.ReachedClock.arrive body.clock_le reach body.at_target.inv.medium below
+  pull_bridge := fun ⟨_, body⟩ reach => LinkLayerTop.ReachedClock.pull body.clock_le reach
+  prepare_bridge := fun ⟨_, body⟩ reach => LinkLayerTop.ReachedClock.prepare body.clock_le reach
   prepare_lower_bridge := fun ⟨_, body⟩ hreach =>
     stack_prepare_lower_eq_at_link_target _ body.clock_le hreach
 

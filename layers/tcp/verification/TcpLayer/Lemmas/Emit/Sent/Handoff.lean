@@ -94,15 +94,17 @@ private theorem tup_retrans_quiet (self5 : conn.Conn B E) (plan : output.Plan)
     rfl
 
 /-- The tuple step starts no deferred first handoff, and that of a segment that uses sequence space past SND.MAX, sent
-with nothing outstanding (SND.MAX = SND.UNA), ends any. -/
-private theorem tup_handoff (self5 : conn.Conn B E) (plan : output.Plan)
+with nothing outstanding (SND.MAX = SND.UNA), ends any. A segment that ends at or before SND.MAX keeps the marker. -/
+theorem tup_handoff (self5 : conn.Conn B E) (plan : output.Plan)
     (end1 prev_max now : U64) (tc : Bool) (tup : TcpLayerTopTimersBurstSent.SentTup B E)
     (run : sentTupStep iR iM eR eM self5 plan end1 prev_max now tc = ok tup)
  :
     ((tupToConn tup).incarnation.retrans.first_handoff = .Deferred →
         self5.incarnation.retrans.first_handoff = .Deferred) ∧
       (end1 ≠ plan.seq → prev_max = self5.incarnation.send.una → prev_max.val < end1.val →
-        (tupToConn tup).incarnation.retrans.first_handoff = .None) := by
+        (tupToConn tup).incarnation.retrans.first_handoff = .None) ∧
+      (end1.val ≤ prev_max.val →
+        (tupToConn tup).incarnation.retrans.first_handoff = self5.incarnation.retrans.first_handoff) := by
   unfold sentTupStep at run
   split at run
   · obtain ⟨rto, _, run⟩ := bind_ok_inv run
@@ -126,7 +128,7 @@ private theorem tup_handoff (self5 : conn.Conn B E) (plan : output.Plan)
         exact m6
       · obtain rfl := ok_inj ht1
         rfl
-    rcases t1 with ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, _, x26, x27, x28, x29, x30, x44, x31, x32, x33, x34, x35, x36, x36b, _, _, rl1, x38, x39, x40, x41, x42, x43, isnChosenAt, x45, x46, x47, x48, x49, x50, x51, x52, x53, x54, x55, x56, x57, x58, x59⟩
+    rcases t1 with ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, _, x26, x27, x28, x29, x30, x44, x31, x32, x33, x34, x35, x36, x36b, _, rl1, x38, x39, x40, x41, x42, x43, isnChosenAt, x45, x46, x47, x48, x49, x50, x51, x52, x53, x54, x55, x56, x57, x58, x59⟩
     dsimp only [tupToConn] at marker
     simp only [uncurry_apply_pair] at run
     obtain ⟨⟨i49, s7, rl2, es2, b15⟩, hquad, run⟩ := bind_ok_inv run
@@ -145,7 +147,7 @@ private theorem tup_handoff (self5 : conn.Conn B E) (plan : output.Plan)
       simp only [uncurry_apply_pair] at hquad
       have hrl := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj hquad)).2).2).1
       rw [← hrl]
-      show (fh1 = .Deferred → _) ∧ (_ → _ → _ → fh1 = .None)
+      show (fh1 = .Deferred → _) ∧ (_ → _ → _ → fh1 = .None) ∧ (_ → fh1 = _)
       cases observed : rl1.first_handoff <;> simp [observed] at hh
       · obtain ⟨rfl, rfl⟩ := hh
         simp only [Bool.false_eq_true, ↓reduceIte] at h50
@@ -154,27 +156,34 @@ private theorem tup_handoff (self5 : conn.Conn B E) (plan : output.Plan)
         have e := ok_inj h50
         simp only [Prod.mk.injEq] at e
         have none_ : fh1 = .None := e.2.2.1.symm
-        exact ⟨fun put => (nomatch none_.symm.trans put), fun _ _ _ => none_⟩
+        exact ⟨fun put => (nomatch none_.symm.trans put), fun _ _ _ => none_,
+          fun _ => none_.trans (observed.symm.trans marker)⟩
       · obtain ⟨rfl, rfl⟩ := hh
         simp only [↓reduceIte] at h50
         obtain ⟨fh2, hfh2, h50⟩ := bind_ok_inv h50
         have e := ok_inj h50
         simp only [Prod.mk.injEq] at e
         rw [← e.2.2.1]
-        refine ⟨fun _ => marker.symm.trans observed, fun _ _ gt => ?_⟩
-        split at hfh2
-        · exact (ok_inj hfh2).symm
-        · rename_i hng
-          exact absurd gt hng
+        refine ⟨fun _ => marker.symm.trans observed, ?_, ?_⟩
+        · intro _ _ gt
+          split at hfh2
+          · exact (ok_inj hfh2).symm
+          · rename_i hng
+            exact absurd gt hng
+        · intro noGrowth
+          split at hfh2
+          · rename_i growth
+            exact (Nat.not_lt.mpr noGrowth growth).elim
+          · exact (ok_inj hfh2).symm.trans (observed.symm.trans marker)
     · rename_i hc
       obtain ⟨⟨_, _⟩, _, hquad⟩ := bind_ok_inv hquad
       simp only [uncurry_apply_pair] at hquad
       have hrl := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj hquad)).2).2).1
       rw [← hrl]
-      exact ⟨marker.symm.trans, fun occ eqp _ => by simp [bne_iff_ne, occ, eqp] at hc⟩
+      exact ⟨marker.symm.trans, fun occ eqp _ => by simp [bne_iff_ne, occ, eqp] at hc, fun _ => marker⟩
   · rename_i hc
     obtain rfl := ok_inj run
-    exact ⟨id, fun occ eqp _ => by simp [bne_iff_ne, occ, eqp] at hc⟩
+    exact ⟨id, fun occ eqp _ => by simp [bne_iff_ne, occ, eqp] at hc, fun _ => rfl⟩
 
 /-- A sent segment with no text, SYN or FIN keeps the retry record. -/
 theorem sent_quiet_retrans (now : U64) (old sent : conn.Conn B E) (built : output.Built)
@@ -223,7 +232,7 @@ theorem sent_handoff_cleared (now : U64) (old sent : conn.Conn B E) (built : out
     rw [shape5, shape4, shape3, shape2, shape1]
   have eqp : old.incarnation.send.max = self5.incarnation.send.una := by rw [una5, idle]
   have cleared := (tup_handoff iR iM eR eM self5 built.plan end1
-    old.incarnation.send.max now tc1 tuple tupleRun).2 hne eqp hgt
+    old.incarnation.send.max now tc1 tuple tupleRun).2.1 hne eqp hgt
   rw [(after_tuple_retrans iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder).1, cleared]
 
 /-- A send starts no deferred first handoff. -/

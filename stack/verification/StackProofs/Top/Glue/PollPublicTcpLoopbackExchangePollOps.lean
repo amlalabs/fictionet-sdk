@@ -170,12 +170,8 @@ theorem bare_ip_loopback_lower_drain_idle
     unfold tx.Stack.needs_link_drain
     rw [hQuiet.linkOwedLen, hQuiet.lastNow, hQuiet.linkDue, u64_max_eq]
     congr 1
-  have hLinkAdv : fictionet_layer_link.Link.advance linkMem ifc.stack.link ifc.stack.last_now =
-      ok ifc.stack.link := by
-    unfold fictionet_layer_link.Link.advance fictionet_core.layer.call_time
-    rw [hQuiet.lastNow, hQuiet.linkNow, u64_max_eq]
-    simp only [show (0#u64 : U64) < 18446744073709551615#u64 by decide,
-      show ¬ ((0#u64 : U64) < 0#u64) by decide, ↓reduceIte, Std.bind_ok]
+  have hLinkAdv : fictionet_layer_link.Link.advance linkMem ifc.stack.link ifc.stack.last_now = ok ifc.stack.link := by
+    rw [LinkEffect.advance_eq, LinkEffect.advancedLink_at (by rw [hQuiet.lastNow]; exact Nat.zero_le _)]
   have hNeedIp : tx.Stack.needs_ip_drain ifc.stack = ok false := by
     unfold tx.Stack.needs_ip_drain reasm.Reassembly.wake
     rw [hQuiet.ipIcmpLen, hQuiet.ipRoutes4Len, hQuiet.ipRoutes6Len,

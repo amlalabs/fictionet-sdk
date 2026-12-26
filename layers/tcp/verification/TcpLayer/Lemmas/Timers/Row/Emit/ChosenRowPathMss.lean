@@ -107,7 +107,7 @@ theorem ChosenRow.resolution_failed {mem : memory.Memory M Bf Rn Rw Ow}
       obtain rfl := Option.some.inj (ok_inj (read.symm.trans expected))
       rw [clock]
       exact (chosen.twLive row chosen.slot).frame rfl rfl rfl
-  exact transfer 0#u64 (some fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6)
+  exact transfer 0#u128 (some fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6)
     true (TcpEffect.failedResolutionRow row).reports (by
       cases reports : row.settings.reports <;> simp [TcpEffect.failedResolutionRow, reports])
 

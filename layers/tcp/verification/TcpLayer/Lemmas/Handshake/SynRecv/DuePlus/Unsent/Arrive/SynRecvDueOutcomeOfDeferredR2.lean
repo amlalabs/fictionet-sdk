@@ -141,19 +141,6 @@ theorem synRecv_deferred_expiry_of_reached {Bf Rn : Type}
         notPacingOnly ⟨hold, .inr ⟨marker, future⟩⟩), reached⟩
   · exact .inl ⟨Bool.eq_false_iff.mpr hold, reached⟩
 
-theorem synRecv_unsent_user_timeout_far
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {slot : Usize} {row : conn.Conn Bf Rn}
-    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (nb : NotBeforeInv deviceMtu mem laws s cs l)
-    (selected : SlotSome mem s slot row) (state : row.state = .SynReceived)
-    (empty : row.send.una = row.send.max) : row.user_timeout_at = seq.FAR := by
-  have four : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, _, matched, _⟩ :=
-    TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows selected four
-  exact (synRecv_unsent_idle_far nb selected matched state empty).1
-
 theorem synRecv_due_outcome_of_deferred_r2
     {mem : memory.Memory M Bf Rn Rw Ow}
     {after : Tcp M Bf Rn Rw Ow} {slot : Usize} {row : conn.Conn Bf Rn}

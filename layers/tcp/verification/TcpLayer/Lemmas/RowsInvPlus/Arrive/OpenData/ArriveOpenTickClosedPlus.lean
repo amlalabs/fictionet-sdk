@@ -417,7 +417,7 @@ Discharges `controlOnly` for idle closes and outstanding-R2 aborts via `open_due
 delegating only deferred-R2 aborts on a full reset ring to `deferredControl`. -/
 theorem arrive_open_tick_closed_plus
     {s start after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
-    {now startNow : U64} {b : Bl}
+    {now startNow : U64} {b : Bl} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -434,6 +434,10 @@ theorem arrive_open_tick_closed_plus
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (sSlot : SlotSome mem s i row)
+    (sReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    (sRecords : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
+    (sTarget : TargetsRow mem s b i row hasFin)
     (startRel : TcpTopRel mem laws config key cookieKey deviceMtu start (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)])) h)
     (effEq : effNow start startNow = effNow s now)
     (observed : ∃ proto dg src dst decoded,
@@ -500,7 +504,12 @@ theorem arrive_open_tick_closed_plus
   rcases closes with orphan | ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩
   · obtain ⟨owner, waiting, _⟩ := TcpEffect.isFinWait2Due_iff.mp orphan
     exact control (Or.inr ⟨owner, waiting⟩)
-  · exact control (Or.inl (idle_close_control_guard rel sSlot idle))
+  · rcases idle_close_control_guard rel sSlot idle with outstanding | waiting | keepAlive
+    · exact control (.inl (.inl outstanding))
+    · exact TcpLayerTopCloseArriveDeferredControl.fourTuple_handoff_controlOnly
+        sReads sRecords sTarget four waiting proto' dg' net bytes dec_obs seg'
+        input' data' dec' segOf' noRst'
+    · exact control (.inl (.inr keepAlive))
   · exact control (Or.inl (Or.inl outstanding))
   · exact deferredControl defDue reached full proto' dg' net bytes dec_obs seg' input' data' dec' segOf' noRst'
 

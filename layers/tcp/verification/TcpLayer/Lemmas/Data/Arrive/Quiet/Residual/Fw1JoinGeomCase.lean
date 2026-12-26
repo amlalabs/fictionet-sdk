@@ -594,14 +594,13 @@ theorem duplicate_rk {B E : Type}
     · rw [← ok_inj h]; exact thirdFrame
 
 open TcpLayerArrive (bind_ok_inv ok_inj) in
-/-- `after_ack` returning `.Go` keeps the retransmission state, the outstanding
-time and the send record: only the LAST-ACK close (`.Drop`) rewrites them. -/
+/-- `after_ack` returning `.Go` keeps the retransmission state and the send record: only the LAST-ACK close (`.Drop`) rewrites them. -/
 theorem after_ack_go_rk {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {x d : conn.Conn B E}
     (run : arrive.Conn.after_ack iR iM eR eM x = ok (.Go, d)) :
-    d.retrans = x.retrans ∧ d.retrans.retry_since = x.retrans.retry_since ∧ d.send = x.send := by
+    d.retrans = x.retrans ∧ d.send = x.send := by
   obtain ⟨nextStep, out, eqRun, noFin, fin⟩ := TcpLayerTopCloseArriveSpec.after_ack_spec iR iM eR eM x
   rw [run] at eqRun
   obtain ⟨hstep, rfl⟩ := Prod.mk.inj (ok_inj eqRun)
@@ -610,22 +609,22 @@ theorem after_ack_go_rk {B E : Type}
     by_cases isFinWait : x.state = .FinWait1
     · obtain ⟨_, off, on⟩ := finWait isFinWait
       cases idle : x.incarnation.idle with
-      | Off => rw [off idle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl⟩
+      | Off => rw [off idle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl⟩
       | On =>
         obtain ⟨_, _, rfl, _, _⟩ := on idle
         unfold TcpEffect.armedFinWait2
-        split <;> exact ⟨rfl, rfl, rfl⟩
+        split <;> exact ⟨rfl, rfl⟩
     · by_cases isClosing : x.state = .Closing
       · obtain ⟨_, _, rfl, _⟩ := closing isClosing
-        exact ⟨rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl⟩
       · by_cases isLastAck : x.state = .LastAck
         · have hdrop := (lastAck isLastAck).1
           rw [← hstep] at hdrop
           cases hdrop
         · rw [(other isFinWait isClosing isLastAck).2]
-          exact ⟨rfl, rfl, rfl⟩
+          exact ⟨rfl, rfl⟩
   · rw [(noFin acked).2]
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
 
 end DischargedSubObligations
 

@@ -96,6 +96,11 @@ theorem tick_retransmit_burst {B E : Type}
   obtain ⟨_, _, id_nc⟩ := idle_due_burst iR iM eR eM now (TcpEffect.tickOwedRow row now)
     self1 false hka_le hidle hidle_due
   obtain ⟨_, s1_rtt, s1_rcfg, s1_cm, s1_st, s1_reo, s1_tw, s1_ret, s1_ack, s1_id0, _, s1_cached⟩ := id_nc rfl
+  have s1Iss : HasFourTuple self1.state → self1.send.iss.val ≤ self1.send.una.val := by
+    change HasFourTuple self1.incarnation.state →
+      self1.incarnation.send.iss.val ≤ self1.incarnation.send.una.val
+    rw [s1_st, idle_due_send hidle_due]
+    exact hidle.2.2.2.2
   have s1_ordered : self1.incarnation.send.next.val ≤ self1.incarnation.send.max.val := by
     rw [idle_due_send hidle_due]; exact ordered
   have hb2_of : ∀ {b : Bool}, seq.reached self1.incarnation.timers.retransmit now = ok b → b2 = b :=
@@ -142,7 +147,7 @@ theorem tick_retransmit_burst {B E : Type}
       rw [s1_rtt]
       exact hcap cap configured
     rcases retransmit_timeout_burst iR iM eR eM now self1 self2
-        hs1_cfg.1 hs1_cfg.2.1 hs1_cfg.2.2 hs1_cap s1_ordered (.of_cached s1_cached) (by rw [s1_cm]; exact hnodef)
+        hs1_cfg.1 hs1_cfg.2.1 hs1_cfg.2.2 hs1_cap s1_ordered (.of_cached s1Iss s1_cached) (by rw [s1_cm]; exact hnodef)
         ((TcpLayerTier1.reached_iff _ now true hb2).1 rfl) hself2 with
       hlt | ⟨hle, ⟨_, hcm0, hcl0, htim0⟩ | ⟨hsr, hlsn, hcm0, htim0⟩⟩ |
         ⟨rp, rcm, rst, rreo, rtw, rid, rack, rret0⟩
@@ -191,7 +196,7 @@ theorem tick_retransmit_burst {B E : Type}
         exact hcap cap configured
       have hr_covered : UserTimeoutCovered ready now := by
         rw [hm_eq]
-        exact (UserTimeoutCovered.of_cached s1_cached).released
+        exact (UserTimeoutCovered.of_cached s1Iss s1_cached).released
           ((TcpLayerTier1.reached_iff _ now true hb2).1 rfl) _ _ hcm
       rcases retransmit_timeout_burst iR iM eR eM now ready self2
           hr_cfg.1 hr_cfg.2.1 hr_cfg.2.2 hr_cap (by rw [hm_eq]; exact s1_ordered) hr_covered (by rw [hcm, s1_cm]; exact hnodef)

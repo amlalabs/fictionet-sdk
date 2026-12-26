@@ -11,6 +11,13 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+/-- A link whose MTU is too small for IPv6 takes no IPv6 address. -/
+theorem install_disabled {s : ArrayLink} (disabled : Link.ipv6_disabled Mem s = ok true) (now : U64) (address : U128)
+    (anycast : Bool) : discovery.Link.request Mem s now (.Install address anycast none none) = ok s := by
+  change discovery.Link.install Mem s now address anycast = ok s
+  unfold discovery.Link.install
+  simp [disabled, (LinkLayerNdCore.is_multicast_spec address).1]
+
 /-- The call returns at every clock, and leaves the rows `Requested` says. -/
 theorem LinkCalled.requested {config : memory.Config} {defers : Prop} {s : ArrayLink}
     (called : LinkCalled config defers s) (t : U64)

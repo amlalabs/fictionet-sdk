@@ -221,7 +221,9 @@ theorem retransmit_timeout_burst {B E : Type}
           (TcpEffect.backoffColdMask_clear (self := TcpLayerRetransmitTimeout.advised before) half on)⟩⟩
         on rfl grows retry hko armed
       obtain ⟨state, cold, reopen, probe, _, _, _, _, _, _, _, tw, retransmit, ack, _, _, _, _, _⟩ :=
-        arm_idle_spec_with_far iR iM eR eM _ row' armed
+        arm_idle_spec_with_far iR iM eR eM { backed with
+          incarnation.keep_alive_owed := ko, incarnation.ack_owed := ackOwed,
+          incarnation.timers.ack := ackAt } row' covered.1 armed
       have hackLe : timerReached row'.incarnation.timers.ack now ≤
           timerReached row.incarnation.timers.ack now := by
         rw [ack]
@@ -295,8 +297,14 @@ theorem retransmit_timeout_burst {B E : Type}
         unfold timerReached
         split
         · rename_i reached
-          rw [hidle_ut, userTimeoutAt_val_eq_utDeadline] at reached
-          rw [ite_eq_left (covered (utDeadline_after_backoff (before := row) (after := r_re)
+          have hiss : HasFourTuple r_re.state → r_re.send.iss.val ≤ r_re.send.una.val := by
+            change HasFourTuple x.incarnation.state →
+              x.incarnation.send.iss.val ≤ x.incarnation.send.una.val
+            rw [keep (fun y => y.incarnation.state), keep (fun y => y.incarnation.send.iss),
+              keep (fun y => y.incarnation.send.una)]
+            exact covered.1
+          rw [hidle_ut, TcpLayerTopTimersTickRow.userTimeoutAt_val_eq r_re hiss] at reached
+          rw [ite_eq_left (covered.2 (userTimeoutDeadline_after_backoff (before := row) (after := r_re) covered.1
             ⟨keep TcpEffect.userTimeoutReads, keep (fun y => y.incarnation.idle), fun _ _ => .inr ⟨hdue,
               (keep (fun y => y.incarnation.retrans.retransmissions)).symm ▸ counted before, hleft⟩⟩
             on (keep fun y => (y.settings.keep_alive_ms, y.incarnation.probes_unanswered, y.incarnation.last_heard,

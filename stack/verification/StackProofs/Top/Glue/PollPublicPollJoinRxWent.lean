@@ -119,7 +119,7 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
         (joinedView { s with stack := next } after { control with holder }) H ∧
       framesOf H = [.received frame.val] ∧ (downs H).filterMap wentFrame = [] ∧
       (outs H ≠ [] → SocketsMarked after) ∧ EntriesTold m.base.mtu.val before after (outs H) := by
-  have hosts_ := socket_hosts_read p.storage.udpEntries s control
+  have hosts_ := socket_hosts_read (tcp := p.tcp) p.storage.udpEntries s control
   have hostsRan := hosts_.deliver_frame ran
   subst now
   obtain ⟨mid, first⟩ := FrameTold.of_run ran
@@ -146,7 +146,7 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
   | Refused why => exact joined (went_ ▸ StackGlue.deliver_link_refused_eq PTcp PUdp s.stack _ _ _ _ _ frame why link linkRan)
   | Held => exact (LinkLayerTop.arrive_ne_held _ linkRan).elim
   | Up packet =>
-    obtain ⟨⟨mid, hostsOut⟩, handed, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨_, hostsOut⟩, handed, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨refusal, ip', hostsMid⟩, handed, went⟩ := Library.bind_ok_inv handed
     unfold deliver_ip_packet at handed
     replace handed := (went_.goes_on _).symm.trans handed

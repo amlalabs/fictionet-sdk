@@ -223,7 +223,7 @@ structure LinkBoundaryWitness {E₁ : Type}
 `Ev.resolving`, using native `LinkEffect.resolving_v6_read`. -/
 theorem LinkBoundaryWitness.of_recordResolving {E₁ : Type}
     {Rel₁ : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop}
-    (record : ∀ {s l h} (t : U64), Rel₁ s l h → Rel₁ s l (h ++ [.resolving t.val])) :
+    (record : ∀ {s l h} (t : U128), Rel₁ s l h → Rel₁ s l (h ++ [.resolving t.val])) :
     LinkBoundaryWitness Rel₁ where
   resolving := by
     intro s l h rq rel
@@ -245,8 +245,8 @@ structure IpBoundaryWitness (R MB : Usize) {E₂ : Type}
   takeFailedV6 : ∀ {u l h}, Rel₂ u l h →
     ∃ o u', (ipTakes R MB).LayerInst.take_failed_v6 u = ok (o, u') ∧
       Rel₂ u' l (h ++ o.toList.map fun t => Ev.failedUp t.val)
-  recordFailed : ∀ {u l h} (t : U64), Rel₂ u l h → Rel₂ u l (h ++ [.failed t.val])
-  recordWaiting : ∀ {u l h now} (t : U64),
+  recordFailed : ∀ {u l h} (t : U128), Rel₂ u l h → Rel₂ u l (h ++ [.failed t.val])
+  recordWaiting : ∀ {u l h now} (t : U128),
     Rel₂ u l (h ++ [.deferred (callTime now)]) →
     Rel₂ u l (h ++ [.waiting t.val, .deferred (callTime now)])
 
@@ -262,8 +262,8 @@ theorem IpBoundaryWitness.of_ringWf_and_fields {R MB : Usize} {E₂ : Type}
       Rel₂ { u with failed_v6 := 0#u128 } l
         (h ++ (if u.failed_v6 = 0#u128 then none else some u.failed_v6).toList.map
           fun t => Ev.failedUp t.val))
-    (recordFailed : ∀ {u l h} (t : U64), Rel₂ u l h → Rel₂ u l (h ++ [.failed t.val]))
-    (recordWaiting : ∀ {u l h now} (t : U64),
+    (recordFailed : ∀ {u l h} (t : U128), Rel₂ u l h → Rel₂ u l (h ++ [.failed t.val]))
+    (recordWaiting : ∀ {u l h now} (t : U128),
       Rel₂ u l (h ++ [.deferred (callTime now)]) →
       Rel₂ u l (h ++ [.waiting t.val, .deferred (callTime now)])) :
     IpBoundaryWitness R MB Rel₂ where

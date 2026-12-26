@@ -407,8 +407,9 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
     rw [show decide ((0#u64 : U64) > 0#u64) = false by decide,
       show (arrive.ACK &&& arrive.FIN != 0#u8) = false by unfold arrive.ACK arrive.FIN; decide]
     simp
+  let cleared : LoopbackTcpRow := { clientEstab with incarnation.wait_v6 := 0#u128 }
   let preOffered : LoopbackTcpRow :=
-    TcpEffect.sentPreOffered clientEstab ackPlan cliNext64 clientEstab.flight
+    TcpEffect.sentPreOffered cleared ackPlan cliNext64 cleared.flight
   have hShlWin : core.convert.num.FromU64U16.from 8192#u16 <<< preOffered.incarnation.agreed.receive_shift =
       ok 8192#u64 := by
     have hCast : core.convert.num.FromU64U16.from 8192#u16 = 8192#u64 :=
@@ -472,8 +473,8 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
       (.skip (by intro h; rw [hE.sendMax] at h; exact lt_irrefl _ h.1))
       (.no_resend hE.resend)
       (.off (by unfold alive.Conn.idle_on; rw [hE.idle]))
-      (by show TcpEffect.SentEndRun bRef bMut eRef eMut clientEstab ackPlan 20#usize
-            (TcpEffect.sentRepairsFin clientEstab ackPlan) clientEstab cliNext64 cliNext64
+      (by show TcpEffect.SentEndRun bRef bMut eRef eMut cleared ackPlan 20#usize
+            (TcpEffect.sentRepairsFin clientEstab ackPlan) cleared cliNext64 cliNext64
           rw [hRepFinF]; exact .plain hSynFin0 hAdd0)
       (.skip rfl)
       (.no_advance (by rw [hE.sendMax]; exact lt_irrefl _))

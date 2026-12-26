@@ -229,11 +229,11 @@ theorem no_open (idle : ∀ e ∈ pre, Idle e) : pre.any Entry.openCall = false 
   | user t c => cases c <;> first | exact Bool.false_ne_true | cases quiet.2.1
   | _ => exact Bool.false_ne_true
 
-/-- With no segment and no OPEN so far, none is sent. -/
+/-- With no segment and no active OPEN so far, none is sent. -/
 theorem no_send_of_noSegments {reopened : Bool}
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig a (pre ++ e :: post) reopened
       staleOffer handedOff cookie)
-    (quiet : NoSegments (proj pre)) (unopened : pre.any Entry.openCall = false) : ∀ x m, e ≠ .sent x m := by
+    (quiet : NoSegments (proj pre)) (passive : openedActively pre = false) : ∀ x m, e ≠ .sent x m := by
   rintro x m rfl
   have inside : (pre, Entry.sent x m) ∈ prefixes (pre ++ .sent x m :: post) := Uniq.mem_prefixes_split _ _ _
   have event : (proj pre, Event.sent x) ∈ withPrefix (proj (pre ++ .sent x m :: post)) := by
@@ -257,9 +257,7 @@ theorem no_send_of_noSegments {reopened : Bool}
     | true => have := (synAck syn ack).1; rw [peerSyn_of_noSegments quiet] at this; cases this
     | false =>
       have opened := trace.syn_requires_open _ inside (by simp [Segment.isInitialSyn, syn, ack])
-      unfold openedActively at opened
-      rw [lastCall_of_unopened unopened fun c b read => by cases c <;> first | rfl | cases read] at opened
-      cases opened
+      exact Bool.false_ne_true (passive.symm.trans opened)
 
 /-- A connection that no OPEN started does not end, unless the entries of one deferral lie
 180 seconds apart. -/

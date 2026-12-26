@@ -189,7 +189,7 @@ theorem linkClockRel_arrive_recovers_meets {c₀ : _root_.Link.Calls.Config}
   have hmed : s.medium = .Ethernet := body.at_target.inv.medium
   obtain ⟨a, s', harr, hhands, hdisj⟩ :=
     linkConfigRel_arrive_spec pollNow below ⟨cs, body.at_target⟩ fits
-  refine ⟨a, s', ReachedClock.arrive body.clock_le hreach hmed harr, hhands, ?_⟩
+  refine ⟨a, s', (ReachedClock.arrive body.clock_le hreach hmed below).trans harr, hhands, ?_⟩
   rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf, -⟩ | ⟨rfl, howes, -, hctrl, es, hr, hat, hon, -⟩
   · refine Or.inl ⟨es, hr, hat, hon, hhe, fun x up why back => ?_⟩
     obtain ⟨s'', es', refused, rel, at_time, on_time, -⟩ := hrf x up why back
@@ -246,25 +246,7 @@ theorem linkClockRel_pull_recovers_meets {c₀ : _root_.Link.Calls.Config}
       exact hfast ⟨q.1.1, q.1.2, q.2⟩
     obtain ⟨p, s', es, hpull, hrel', hat, hon, href, -⟩ :=
       linkConfigRel_pull_spec pollNow ⟨cs, body.at_target⟩
-    have hadv_eq : LinkEffect.advancedLink s pollNow =
-        LinkEffect.advancedLink { s with now := targetClock } pollNow :=
-      Library.ok_inj ((LinkEffect.advance_eq Mem s pollNow).symm.trans
-        ((ReachedClock.advance body.clock_le hreach).trans
-          (LinkEffect.advance_eq Mem { s with now := targetClock } pollNow)))
-    have hpull_s : linkTakes.pull s pollNow = ok (p, s') := by
-      change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        Mem s pollNow = ok (p, s')
-      rw [LinkEffect.pull_busy Mem hbusy, LinkEffect.pull_owed_effect]
-      rw [show linkTakes.pull { s with now := targetClock } pollNow =
-        Link.pull_owed Mem { s with now := targetClock } pollNow from
-        LinkEffect.pull_busy Mem (s := { s with now := targetClock }) hbusy] at hpull
-      cases (LinkEffect.pull_owed_effect Mem { s with now := targetClock } pollNow p s').mp hpull with
-      | nothing passes empty =>
-        exact .nothing ⟨by simpa only [hadv_eq] using passes.timers,
-          by simpa only [hadv_eq] using passes.arp⟩ empty
-      | up passes read found places next count retry =>
-        exact .up ⟨by simpa only [hadv_eq] using passes.timers,
-          by simpa only [hadv_eq] using passes.arp⟩ read found places next count retry
+    have hpull_s := (ReachedClock.pull_busy (s := s) body.clock_le hreach hbusy).trans hpull
     have hcases : p = .Nothing ∨ ∃ x, p = .Up x := by
       cases p with
       | Nothing => exact Or.inl rfl

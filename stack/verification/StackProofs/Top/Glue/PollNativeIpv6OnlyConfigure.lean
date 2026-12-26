@@ -1,3 +1,4 @@
+import LinkLayer.Top.Install
 import LinkLayer.Top.HasIpv4Broadcasts
 import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollEntryIpConfigNative
@@ -89,15 +90,6 @@ theorem native_addrs_valid_ipv6_only {R MB : Usize} (addrs : Slice Cidr6)
   rw [Ip.addrs_valid, noV4, Std.bind_ok]
   exact native_validate_ipv6_loop addrs valid _ _ rfl
 
-private theorem request_install_without_ipv6 (link : StackDriven.LinkState) (now : U64)
-    (disabled : Link.ipv6_disabled linkMem link = ok true) (address : U128) :
-    fictionet_layer_link.discovery.Link.request linkMem link now (.Install address false none none) =
-      ok link := by
-  unfold fictionet_layer_link.discovery.Link.request
-  dsimp only
-  unfold fictionet_layer_link.discovery.Link.install
-  simp [disabled, (LinkLayerNdCore.is_multicast_spec address).1]
-
 /-- All of the native Stack.configure install requests finish at the same
 disabled link. The stack still proceeds to its separate IP table update. -/
 theorem native_configure_loop3_ipv6_disabled
@@ -128,7 +120,7 @@ theorem native_configure_loop3_ipv6_disabled
       obtain ⟨place, placed⟩ := LinkLayerNdCore.own_place_spec link.nd cidr.address held
       rw [StackEffect.configure_loop3_eq]
       simp only [more, ↓reduceIte, read, Std.bind_ok, placed.run,
-        request_install_without_ipv6 link now disabled cidr.address, ite_self, advance]
+        LinkLayerTop.install_disabled disabled, ite_self, advance]
       exact ih next (by omega)
   exact indexed _ _ rfl
 

@@ -1,3 +1,4 @@
+import LinkLayer.Top.Deps.TopDeps
 import LinkLayer.Effect.Pull
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Top.Glue.PollReach
@@ -553,7 +554,7 @@ theorem drain_link_up_replays
     exact ⟨_, hreach, hpull, rfl, rfl⟩
   | taken hpull _ _ =>
     intro _ _
-    exact (link_pull_ne_taken hpull rfl).elim
+    exact (LinkLayerTop.pull_ne_taken _ _ _ hpull).elim
   | @up l0 l1 i0 i1 i2 u0 u1 u2 _ failure rec hpull hdeliv hread hhanded htold _ ih =>
     intro hr hreach
     have hipArr := deliver_link_up_notice_true_to_arrive hdeliv

@@ -136,12 +136,12 @@ theorem advance_una_inner_hot_fields_with_recovery {row after : conn.Conn B E} {
       exact ⟨fun bits disjoint => by rw [newMask]; exact keeps bits disjoint,
         fun bound => by rw [newCong]; exact grows bound,
         by rw [newCong]; exact recovery⟩
-  | in_flight _ _ _ _ _ _ edge cong _ _ timer idle =>
+  | in_flight _ _ _ _ _ _ edge cong _ _ timer =>
     obtain ⟨keeps, grows, recovery⟩ := hot_fields_at_congestion iR iM eR eM edge cong mask nonFast
     cases timer with
     | set set =>
       obtain ⟨newMask, newCong⟩ := timer_preserves_hot_fields iR iM eR eM set
-      cases idle <;> exact ⟨fun bits disjoint => by rw [newMask]; exact keeps bits disjoint,
+      exact ⟨fun bits disjoint => by rw [newMask]; exact keeps bits disjoint,
         fun bound => by rw [newCong]; exact grows bound,
         by rw [newCong]; exact recovery⟩
 
@@ -250,17 +250,11 @@ theorem advance_una_inner_hot_iw_stays_clear {row after : conn.Conn B E} {ack : 
     | set set =>
       rw [(timer_preserves_hot_fields iR iM eR eM set).1]
       exact kept
-  | in_flight _ _ _ _ _ _ edge cong _ _ timer idle =>
+  | in_flight _ _ _ _ _ _ edge cong _ _ timer =>
     have kept := hot_iw_at_congestion iR iM eR eM edge cong mask nonFast past clear
     cases timer with
     | set set =>
       have next := (timer_preserves_hot_fields iR iM eR eM set).1
-      cases idle <;> exact next ▸ kept
-
-#print axioms advance_una_inner_hot_iw_stays_clear
-#print axioms advance_una_inner_hot_fields_with_recovery
-#print axioms advance_una_inner_hot_recovery_none
-#print axioms advance_una_inner_hot_fields
-#print axioms advance_una_hot_fields
+      exact next ▸ kept
 
 end TcpEffect

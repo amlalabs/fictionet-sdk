@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Close.Arrive.DeferredControl
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Close.Arrive.Tw.Leaves.DispatchListenerAfterTimeout
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
@@ -300,7 +302,7 @@ theorem arrive_open_tick_closed
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {b : Bl}
+    {now : U64} {b : Bl} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool} {rows : Rw}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -309,6 +311,10 @@ theorem arrive_open_tick_closed
     (openRow : IsOpenDataState row.state)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
     (startRel : TcpTopRel mem laws config key cookieKey deviceMtu { s with rows := rows } l h)
+    (startReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    (startRecords : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu
+      { s with rows := rows } cs l)
     (observed : ∃ proto dg src dst decoded,
       b = .Upward (.Transport proto dg) ∧
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -378,7 +384,13 @@ theorem arrive_open_tick_closed
   rcases closes with orphan | ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩
   · obtain ⟨owner, waiting, _⟩ := TcpEffect.isFinWait2Due_iff.mp orphan
     exact control (Or.inr ⟨owner, waiting⟩)
-  · exact control (Or.inl (TcpLayerTopCloseArriveClosingDueClose.idle_close_control_guard startRel startSlot idle))
+  · rcases TcpLayerTopCloseArriveClosingDueClose.idle_close_control_guard startRel startSlot idle with
+      outstanding | waiting | keepAlive
+    · exact control (.inl (.inl outstanding))
+    · exact TcpLayerTopCloseArriveDeferredControl.fourTuple_handoff_controlOnly
+        startReads startRecords startTarget four waiting proto' dg' net bytes selectedDecode seg'
+        input' data' dec' segOf' noRst'
+    · exact control (.inl (.inr keepAlive))
   · exact control (Or.inl (Or.inl outstanding))
   · exact deferredControl defDue reached full proto' dg' net bytes selectedDecode seg'
       input' data' dec' segOf' noRst'

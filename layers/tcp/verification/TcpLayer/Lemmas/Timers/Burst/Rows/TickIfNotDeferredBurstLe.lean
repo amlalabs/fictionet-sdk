@@ -301,11 +301,15 @@ theorem arm_idle_spec {B E : Type}
     (row row' : conn.Conn B E)
     (h : alive.Conn.arm_idle iR iM eR eM row = ok row') :
     ArmIdleFields row row' := by
-  obtain ⟨state, cold, reopen, probe, reset, isn, send, resend, sendCold, keepAlive, ack,
-    tw, retry, ackDeadline, keepAliveDeadline, userDeadline, idleDeadline, rtt, config⟩ :=
-    arm_idle_spec_with_far iR iM eR eM row row' h
-  exact ⟨state, cold, reopen.1, probe, reset, isn, send, resend, sendCold, keepAlive, ack,
-    tw, retry, ackDeadline, keepAliveDeadline, userDeadline, idleDeadline, rtt, config⟩
+  rw [TcpEffect.arm_idle_eq] at h
+  obtain rfl := ok_inj h
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    TcpLayerTopTimersTickRow.keepAliveAt_val_eq row, TcpLayerTopTimersTickRow.userTimeoutAt_val_eq row,
+    ?_, rfl, rfl⟩
+  intro hiss
+  dsimp only [TcpEffect.armed, TcpEffect.idleAt]
+  rw [TcpEffect.lesser_val, TcpLayerTopTimersTickRow.keepAliveAt_val_eq row,
+    TcpLayerTopTimersTickRow.userTimeoutAt_val_eq row hiss]
 
 theorem tick_burst_le {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

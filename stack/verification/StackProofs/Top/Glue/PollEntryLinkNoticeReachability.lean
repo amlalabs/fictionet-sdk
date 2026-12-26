@@ -228,7 +228,8 @@ private theorem bareIpNotices_step {c : Config}
   | deviceRefusedOwn _ dropped =>
     cases dropped with
     | keep => subst st; exact h
-    | reply _ _ | request _ _ _ _ _ => obtain ⟨_, -, -, -, -, hf⟩ := st; rw [hBare] at hf; cases hf
+    | reply _ _ => obtain ⟨_, -, -, -, -, hf⟩ := st; rw [hBare] at hf; cases hf
+    | request _ _ _ _ _ => obtain ⟨_, -, -, -, -, hf, -⟩ := st; rw [hBare] at hf; cases hf
     | na _ _ _ _ _ _ _ _ | ns _ _ _ _ _ _ _ _ | dadNs _ _ | rs _ _ _ _ _ _ =>
       obtain ⟨-, hf, -⟩ := st; rw [hBare] at hf; cases hf
   | deferred _ => obtain ⟨-, _, -, _, -, rfl⟩ := st; exact { h with }

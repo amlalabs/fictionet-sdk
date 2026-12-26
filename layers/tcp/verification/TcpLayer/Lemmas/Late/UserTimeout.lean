@@ -88,7 +88,7 @@ theorem user_timeout_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
       change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at this
       rw [← una]
       exact UScalar.eq_of_val_eq (by change row.incarnation.send.next.val = row.incarnation.send.una.val; omega)
-    have owed : RowReadyOrDeferred row ∨ R2Blocked row s.clock := by
+    have owed : RowReadyOrDeferred row ∨ TcpLayerTopStreamResendGate.R2Blocked row s.clock := by
       by_cases out : row.send.iss.val < row.send.max.val
       · exact (due.resend_kept at_ row inc active).synAck state una next out
       have unsent : row.send.iss.val = row.send.max.val :=
@@ -96,7 +96,8 @@ theorem user_timeout_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
       obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? active.2.2.1)
       have debt := TcpLayerTopRowSynUnacked.first_synAck_owed trace.events_ok matched.not_ended
         matched.not_awaiting_rst matched.not_pending_abort
-        (matched.phase_eq.trans (by simp [rowPhase, state])) (matched.unsent_syn_no_syns four unsent).1
+        (matched.phase_eq.trans (by simp [rowPhase, state])) (List.any_eq_false.mpr fun _ sent => nomatch
+          (matched.unsent_syn_no_syns four unsent.symm).1 ▸ sent)
       exact .inl ((due.owed_conn_replies at_ row inc active (List.ne_nil_of_mem debt)).resolve_right
         fun held => out held.2.2.2.2.1)
     rcases owed with (owes | deferred) | blocked
