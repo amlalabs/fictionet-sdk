@@ -58,7 +58,7 @@ theorem emit {out out' : Slice U8} (ran : linkLayer.emit a now out = ok (b, out'
   emit_preserves (keeper a).sending (.refl a) ran
 
 theorem unsent {why} (ran : linkLayer.unsent a now why = ok b) : StationLater a b :=
-  unsent_preserves (keeper a).sending (.refl a) ran
+  unsent_preserves (why := why) (keeper a).sending (.refl a) ran
 
 theorem deferred (ran : linkLayer.deferred a now = ok b) : StationLater a b := deferred_preserves (keeper a) (.refl a) ran
 

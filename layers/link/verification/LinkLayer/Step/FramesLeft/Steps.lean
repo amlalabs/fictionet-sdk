@@ -242,12 +242,10 @@ private theorem countP_forall₂ {α : Type} {R : α → α → Prop} {p : α �
   | nil => exact Nat.le_refl _
   | cons first _ ih =>
     have := back first
-    grind [List.countP_cons]
+    grind
 
 private theorem spaced_later {row : Neighbour} (spaced : Spaced row now) (le : now.val ≤ t.val) : Spaced row t := by
-  unfold LinkLearn.Spaced at spaced ⊢
-  split at spaced <;> simp_all
-  omega
+  grind [LinkLearn.Spaced]
 
 /-- A failed lookup leaves a free place, and its request was a second old. -/
 private theorem fail_due_arp_frames (clock : now.val ≤ t.val) (run : Link.fail_due_arp Mem s now = ok s') :
