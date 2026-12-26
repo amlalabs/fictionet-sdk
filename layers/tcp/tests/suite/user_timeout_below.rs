@@ -3,7 +3,7 @@
 //! segment never went.
 
 use crate::common::two_hosts::{World, address};
-use crate::common::{B_TO_A, F_ACK, F_SYN, bytes_of, seq_of};
+use crate::common::{B_TO_A, F_ACK, F_SYN, bytes_of, flags_of, seq_of};
 use fictionet_core::Address;
 use fictionet_core::layer::Layer;
 use fictionet_interface_streams::tcp::{
@@ -190,4 +190,31 @@ fn a_user_timeout_counts_the_wait_of_a_first_segment_below() {
             ends_unsent(first, early, Some(1500));
         }
     }
+}
+
+/// A listener's SYN,ACK put off at 1000 ms, under a user timeout that is over
+/// before its first resend at 2000. The connection waits for that resend, also
+/// when the peer's SYN comes again just before it.
+#[test]
+fn a_syn_ack_put_off_is_offered_again_before_the_user_timeout_ends_it() {
+    let (mut w, _) = dial();
+    let listen = TcpHostCall::OpenPassive {
+        row: 0,
+        local_port: 80,
+        bound: TcpBound::Any,
+    };
+    let TcpHostAnswer::Named(name) = w.call(1, listen) else {
+        panic!("the OPEN is taken")
+    };
+    let setting = TcpSetting::UserTimeoutMs(500);
+    let _ = w.call(1, TcpHostCall::Set { name, setting });
+    w.now = 1000;
+    let syn = w.send_one(0).expect("the SYN");
+    let _ = w.arrive(1, &syn);
+    assert_eq!(put_off_all(&mut w, 1), 1);
+    w.now = 2000;
+    let _ = w.arrive(1, &syn);
+    let offered = w.send_one(1).expect("the SYN,ACK is due again");
+    assert_eq!(flags_of(&offered), F_SYN | F_ACK);
+    assert_eq!(w.hosts[1].row_state(0), Some(TcpState::SynReceived));
 }

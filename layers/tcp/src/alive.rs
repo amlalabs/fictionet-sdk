@@ -421,16 +421,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if !reached(self.incarnation.timers.idle, now) && !ut_due {
             return false;
         }
-        if ut_due {
-            if !zwp_answered {
-                let report = if self.undelivered() {
-                    CloseReport::UserTimeout
-                } else {
-                    CloseReport::Aborted
-                };
-                self.delete_timed_out(report);
-                return true;
-            }
+        if ut_due && !zwp_answered {
+            let report = if self.undelivered() {
+                CloseReport::UserTimeout
+            } else {
+                CloseReport::Aborted
+            };
+            self.delete_timed_out(report);
+            return true;
         }
         if reached(self.incarnation.keep_alive_at, now) && self.keep_alive_due(now) {
             return true;
