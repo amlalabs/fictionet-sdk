@@ -59,7 +59,7 @@ private theorem solicitedSpecPost_of_branch {c : _root_.Link.Calls.Config} {s : 
 /-- Refinement of `discovery.Link.solicited` against
 `Step.nd (.accept (.ns (ip6Of target)) os)`. -/
 theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (fresh : NoExpiredAnycast s)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)
     (env : ndwire.Envelope) (target : U128)
@@ -220,7 +220,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         have h8 : (8#usize).val = 8 := rfl
         omega
       have hlt8 : s.owed_len < 8#usize := hroom
-      have admitted := solicited_assigned_branch deps inv b f ip icmp env target rd.slla os idx o
+      have admitted := solicited_assigned_branch deps inv fresh b f ip icmp env target rd.slla os idx o
         hroom hcarries hrecog hident hip_src hip_dst hnlb hnmc hrec hslla
         hlt_val ho ho_addr host
       obtain ⟨s', es, q', branch_post⟩ := admitted
@@ -474,26 +474,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
            clean := fun hnm hnod => by
             obtain ⟨hnm_e, hnod_e⟩ := hqe_clean hnm hnod
             have hnoexp_q := no_expired_of_clean_noExpiredAnycast inv_e hnoexp_e hnm_e (hs_e_now.symm ▸ hnod_e)
-            have hcomp_e : OwedNsReachCompat q_e.nd := by
-              intro a act hm
-              have hm' := inv_e.owedNs_perm.mem_iff.mp hm
-              rw [List.mem_filterMap] at hm'
-              obtain ⟨nb, hnb, hfm⟩ := hm'
-              by_cases hnz : nb.address = 0#u128
-              · simp [hnz] at hfm
-              · simp only [hnz, beq_iff_eq, ↓reduceIte, Option.map_eq_some_iff, Prod.mk.injEq] at hfm
-                obtain ⟨act', hws, hax, _⟩ := hfm
-                have hsome : ∃ en, q_e.nd.cache a = some en := by
-                  have hwant : nb.want_ns ≠ .Nothing := by
-                    intro h; rw [h] at hws; simp [readSolicit] at hws
-                  rw [← hax]
-                  exact ⟨_, LinkLayerNdCore.cache_of_live inv_e hnb hnz
-                    (LinkLayerNdCore.live_of_want inv_e hnb hnz hwant)⟩
-                obtain ⟨en, hca⟩ := hsome
-                have hcompat := owedNs_reach_compat inv_e hca
-                exact ⟨fun h => by subst h; simp [hca, hcompat.1 hm],
-                       fun h => by subst h; simp [hca, hcompat.2 hm]⟩
-            obtain ⟨h1, h2, -, -⟩ := runs_recv_clean_preserves hrun_d hcl_d hnm_e (hs_e_now.symm ▸ hnod_e) hcomp_e hnoexp_q
+            obtain ⟨h1, h2, -, -⟩ := runs_recv_clean_preserves hrun_d hcl_d hnm_e (hs_e_now.symm ▸ hnod_e) (owedNsReachCompat_of_inv inv_e) hnoexp_q
             exact ⟨h1, hs_e_now ▸ h2⟩
            inv := inv' } : DiscoveryReadDispatchSpecPost c s q b p env s' (es_e ++ es_d) q')
       cases hhdr : rd.header with
@@ -553,7 +534,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
         have hrec_ns : _root_.Link.Nd.ReceivesConfiguredFor true (q_e.nd.rx c s_e.now.val) ip icmp (.accept (.ns (ip6Of target)) os) := by
           rw [hhdr] at hrec_e; simpa [LinkNdValidate.bodyView, ip6Of_eq_linkWire] using hrec_e
         obtain ⟨s', es_d, q', ns_post⟩ :=
-          solicited_spec deps inv_e b f ip icmp env target rd os
+          solicited_spec deps inv_e hnoexp_e b f ip icmp env target rd os
             (fun _ _ _ _ _ _ => by have h1 := hroom (receives_accept_ns hrec_ns).1; omega) hs_e_up
             hcarries hrecog hident_e rfl rfl hnlb hnmc hrec_ns hslla hnonce
         have hsol_ok := ns_post.run
@@ -596,7 +577,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             (.accept (.redirect (ip6Of target) (ip6Of destination)) os) := by
           rw [hhdr] at hrec_e; simpa [LinkNdValidate.bodyView, ip6Of_eq_linkWire] using hrec_e
         obtain ⟨s', es_d, q', rd_post⟩ :=
-          redirected_spec deps inv_e late_accounted b f ip icmp target destination rd.tlla os
+          redirected_spec deps inv_e hnoexp_e late_accounted b f ip icmp target destination rd.tlla os
             hcarries hrecog hident_e hnlb hnmc hrec_rd htlla
         have hred_ok := rd_post.run
         rw [hs_e_now] at hred_ok

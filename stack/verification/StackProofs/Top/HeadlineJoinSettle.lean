@@ -1,5 +1,6 @@
 import StackProofs.Lemmas.HeadlineJoinCore
 import StackProofs.Lemmas.HeadlineResolution
+import LinkLayer.Top.LimitKept
 import LinkLayer.Top.Nd.Bridge
 import LinkLayer.Effect.New
 import TcpLayer.Lemmas.Start.KeyedStart
@@ -203,7 +204,7 @@ theorem iface_reach_joined_with_settle
       (fun t pr rq hd _ h => IpLayerPads.pads_nothing ipMem t pr rq hd trivial h)
       (fun t pr rq hd _ h => TcpLayerTop.pads_nothing tcpMem t pr rq hd trivial h)
       (UdpLayerTop.pads_nothing udpMem _)
-      (link_arrive_ne_held arrayLinkMem) ipUpRouted_total
+      (fun _ _ b _ => LinkLayerTop.arrive_ne_held b) ipUpRouted_total
       (iface_bounds_le_usize_max deviceMtu hmtu) (fun _ _ => rfl) (fun _ _ => rfl)
       (link_ip_lessons ipMem)
       (link_ip_lessons_below ipMem (okT := fun _ => True) (valid := fun _ => True)

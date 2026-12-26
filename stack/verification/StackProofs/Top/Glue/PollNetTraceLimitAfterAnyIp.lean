@@ -1,3 +1,4 @@
+import FictionetStack.Groups.Stack_receive_limit
 import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollPublicPollJoinSetAnyIp
@@ -17,10 +18,11 @@ variable {p : PublicProfile} {before : p.State}
 /-- `setAnyIp` keeps the receive limit Link holds. -/
 theorem PublicCall.setAnyIp_limit {on : Bool} {next : Stack p.R p.MB}
     (ran : Stack.set_any_ip before.ifaceState.stack on = ok next) :
-    next.link.receive_limit = before.ifaceState.stack.link.receive_limit := by
+    Stack.receive_limit next = Stack.receive_limit before.ifaceState.stack := by
   obtain ⟨last, copy⟩ := set_any_ip_copies ran
-  exact congrArg (fun l : StackDriven.LinkState => l.receive_limit) (copied_preserves_layers copy).1
-
-#print axioms PublicCall.setAnyIp_limit
+  have same := congrArg
+    (fun l : StackDriven.LinkState => Stack.receive_limit { before.ifaceState.stack with link := l })
+    (copied_preserves_layers copy).1
+  exact same
 
 end StackGlue.Poll

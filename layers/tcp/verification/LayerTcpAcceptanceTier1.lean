@@ -189,7 +189,7 @@ namespace TcpLayerAcceptance
       4294967296#u64 .Kept quenchErr rfl hup hnote hrem hwr hout rfl rfl rfl hpos hicmp).2.1.1
       rfl rfl
     cases h.1)
-  (pin := 13674730954995967395)
+  (pin := 2810056430349765772)
 
 
 /-! ## Several passive OPENs on one port -/
