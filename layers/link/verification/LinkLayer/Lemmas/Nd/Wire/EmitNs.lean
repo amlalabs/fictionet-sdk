@@ -32,6 +32,7 @@ structure EmitNsSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _ro
   out_len : out'.val.length = 86
   step : _root_.Link.Calls.Step c q
       (.ns s.now.val (ip6Of n.address) act opts ip icmp r (out'.val.map _root_.Link.ofWire)) q'
+  no_headers : ip.extensionHeaders = [] ∧ ip.securityOverhead = 0
   inv : StateInv c s' q'
 
 theorem emit_ns_spec
@@ -443,6 +444,7 @@ theorem emit_ns_spec
   exact ⟨s', out', act, optRawList msg s.address, ⟨ip6Of src, ip6Of dst, 255, [], 0, none⟩, icmp, r, q', { run := hrun,
                                                                                                            out_len := by rw [hout'_len, hlen],
                                                                                                            step := hstep,
+                                                                                                           no_headers := ⟨rfl, rfl⟩,
                                                                                                            inv := hinv' }⟩
 
 /-- What `emit_rs_spec` gives about `s'`, `out'`, `opts`, `ip`, `icmp`, `r`, `q'`. -/

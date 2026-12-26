@@ -359,6 +359,9 @@ theorem disabledV6EthConfigRel_prepare {c₀ : _root_.Link.Calls.Config}
               change List.Forall₂ _ _ ((es_wr' ++ es_fl3).flatMap (_root_.Link.Calls.rfc c).down)
               simp only [List.flatMap_append, hd_wr', hf_d, List.append_nil]
               exact .cons (by simp [_root_.Link.Calls.linkReading]) .nil) inv3
+          (.inr fun e there => (List.mem_append.mp there).elim
+            (plainFrame_of_short hrun_wr hb_wr' (by simp [hd_wr', hlen.le]) e)
+            fun last => plainFrame_of_silent (hsil_fl3 e last).below_nil (hsil_fl3 e last).down_nil)
         exact ⟨s3, out', (es_wr' ++ es_fl3).map LinkConfigEv.normal, hemit_real, by rw [h60]; exact hlen,
           ⟨{ cs with state := q3_fl }, body3⟩,
           (disabledV6EthConfig_at_map_normal fun e he t' ht' => by

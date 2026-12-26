@@ -76,6 +76,7 @@ theorem a1_emit_core {c : _root_.Link.Calls.Config} {s3 : ArrayLink} {q_r : _roo
       up_nil := by simp [hue]
       down_eq := by simp [hde]
       time_ok := by simp [hte]
+      plain := by simpa using write_nd_ready_post.plain
       inv := inv''
       solicit_at := hsol''
       clean := hcl'' }, ?_⟩
