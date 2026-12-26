@@ -33,6 +33,13 @@ theorem RoutedInv.reads4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads :
   cases Library.ok_inj (readR4.symm.trans tableR4)
   exact ⟨reads.config.trans inv.cfgEq, is4, isR4⟩
 
+/-- The host of the record holds the IPv4 addresses that the reading of IP holds. -/
+theorem RoutedInv.record_holds4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
+    (source : U32) :
+    (hostOf c e4 e6 g4 g6).local4 (natBytes 4 source.val) = view.holds4 source := by
+  rw [Bool.eq_iff_iff, IpLayerV4.local4_hostOf_iff, IpAdmissionView.holds4, (inv.reads4 reads).2.1]
+  simp [IpLayerV4.IsLocal4, UScalar.eq_equiv]
+
 /-- The invariant and the reading of IP give what a choice of a route reads. -/
 theorem RoutedInv.admission_reads (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view) :
     IpAdmissionReads mem ip.host view.toIpAdmissionView := by
