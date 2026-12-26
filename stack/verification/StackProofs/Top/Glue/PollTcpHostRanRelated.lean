@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollTcpHostRan
 import TcpLayer.Top.Calls.DialSyn
+import TcpLayer.Top.Calls.OpenActiveRan
 import TcpLayer.Top.Calls.LeftEntry
 import TcpLayer.Top.Calls.OpenedEntry
 import TcpLayer.Top.Calls.SentEntry
@@ -91,19 +92,6 @@ theorem CallsOnRecord.cons {next : fictionet_layer_tcp.Tcp TM B G C O} {question
     · obtain ⟨past, more, rfl, opened⟩ := rest.quiet _ _ _ _ _ _ _ _ later
       exact ⟨es ++ past, more, (List.append_assoc ..).symm, List.append_assoc .. ▸ opened⟩
 
-/-- An active OPEN that was answered with a name ran the host's call. -/
-private theorem open_ran {next : fictionet_layer_tcp.Tcp TM B G C O} {place : Usize} {la ra : addresses.Address}
-    {lp rp : U16} {data : Slice U8} {nm : fictionet_interface_streams.tcp.TcpName} {out : List U8}
-    (ran : (tcpHostApiWithSettleOn mem deviceMtu).call host now (.inl (.OpenActive place la lp ra rp, data)) =
-      ok (.inl (.Named nm, out), next)) :
-    fictionet_layer_tcp.Tcp.host_call mem host now (.OpenActive place la lp ra rp) = ok (.Named nm, next) := by
-  obtain ⟨⟨_, _⟩, called, is⟩ := Library.bind_ok_inv ran
-  obtain ⟨⟨_, _⟩, called, is'⟩ := Library.bind_ok_inv
-    ((TcpLayerTopInv.tcpHostApi_call_other mem (c := .OpenActive place la lp ra rp) trivial).symm.trans called)
-  cases Library.ok_inj is'
-  cases Library.ok_inj is
-  exact called
-
 /-- The relation after the calls, with the steps they added to TCP's log: none for no call. A log that went
 on from `from_` on the clock at `now` still does after them. `CallsOnRecord` says what the calls put on record. -/
 theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
@@ -126,7 +114,7 @@ theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens now host c
     obtain ⟨steps, done, _, onRecord, stamped⟩ := ih after
     exact ⟨es ++ steps, by simpa [tcpHostEvents, List.append_assoc] using done, nofun,
       .cons live after (fun _ _ _ _ _ _ _ _ asked answered => by
-        subst asked answered; exact .of_open live after (open_ran ran)) onRecord,
+        subst asked answered; exact .of_open live after (TcpTop.open_active_ran ran)) onRecord,
       fun from_ so_far => by
         simpa only [List.append_assoc] using stamped from_ (so_far.grow at' onTime)⟩
   | rows same _ ih => exact ih (openResolutionRelWithSettle_of_rowsAgree same live)

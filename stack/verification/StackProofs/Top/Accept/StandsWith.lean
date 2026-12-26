@@ -11,6 +11,7 @@ import StackProofs.Top.Accept.PermittedRows
 import StackProofs.Top.Accept.RoomsLent
 import StackProofs.Top.Accept.SettingReadsRun
 import StackProofs.Top.Accept.SettingsKept
+import StackProofs.Top.Accept.SettledPollDue
 import StackProofs.Top.Accept.StandsAt
 import StackProofs.Top.Accept.SynsFrom
 import StackProofs.Top.Accept.TcpNamesCounted
@@ -43,6 +44,7 @@ structure StandsWith (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m
   records : RecordsOf n m r
   program : ProgramOf o s state g r
   table : PublicTcpTableKept p state.sockets.tcp
+  tcpDue : TcpDueKept state
   settings : SettingsHeld state g
   holds : HoldsSettings s m
   unowed : state.sockets.udp.udp.send_error = none

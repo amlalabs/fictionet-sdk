@@ -38,6 +38,7 @@ mod link_mss;
 mod maintenance_tells_sockets;
 mod malformed_packets;
 mod memory;
+mod neighbour_given_up;
 mod ninth_lookup;
 mod no_neighbour_place_free;
 mod no_poll_alloc;

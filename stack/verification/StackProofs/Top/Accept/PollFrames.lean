@@ -301,7 +301,8 @@ private theorem poll_frames (reached : PublicReached p start m) {timestamp : tim
   obtain ⟨kept, medium, -⟩ := pollBeforeEgress_medium_and_isIp prepared
   have ends : PollEnds input.state (mid.withSockets last) :=
     .last (fun _ reached synced => egress_and_sweep laws (kept ▸ medium) egress sweep clock reached synced)
-      fun bound => ⟨_, .swept ((egress_loop_tcp_polled p.storage.tcpLayer.rows egress).tcp bound) sweep⟩
+      fun bound => ⟨_, .swept ((egress_loop_tcp_polled p.storage.tcpLayer.rows p.storage.tcpEntries egress).tcp bound)
+        sweep⟩
   obtain ⟨tick, timed, cfg, synced, advance, routes, sync, phase⟩ := pollBeforeEgress_first_socket_phase _ _ _ prepared
   obtain ⟨_, at0⟩ := InPoll.begun reached advance routes
   obtain ⟨_, at1, synced1⟩ := at0.sync sync

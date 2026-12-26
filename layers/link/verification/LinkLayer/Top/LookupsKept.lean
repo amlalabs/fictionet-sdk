@@ -64,24 +64,24 @@ private theorem of_keeper (kept : ∀ {P : ArrayLink → Prop}, Keeper P (fun _ 
 theorem step (kept : StepKept a b) : LookupsKept a b := of_keeper fun K held => K.step held kept
 
 theorem prepare {o} (ran : linkLayer.prepare a now = ok (o, b)) : LookupsKept a b :=
-  of_keeper fun K held => prepare_preserves K held ran
+  of_keeper fun K held => prepare_preserves K.sending held ran
 
 theorem emit {out out' : Slice U8} (ran : linkLayer.emit a now out = ok (b, out')) : LookupsKept a b :=
-  of_keeper fun K held => emit_preserves K held ran
+  of_keeper fun K held => emit_preserves K.sending held ran
 
 theorem want {request} (ran : linkLayer.want a now request = ok b) : LookupsKept a b :=
-  of_keeper fun K held => want_preserves K held ran
+  of_keeper fun K held => want_preserves K.sending held ran
 
 theorem want_retry {request answer} (ran : linkLayer.want_retry a now request = ok (answer, b)) : LookupsKept a b :=
   want (want_of_want_retry Mem ran)
 
 theorem wrap {request} {out out' : Slice U8} (ran : linkLayer.wrap a now request out = ok (b, out')) :
     LookupsKept a b :=
-  of_keeper fun K held => wrap_preserves K held ran
+  of_keeper fun K held => wrap_preserves K.sending held ran
 
 theorem wrap_resolved {request mac} {out out' : Slice U8}
     (ran : Link.wrap_resolved Mem a now request mac out = ok (b, out')) : LookupsKept a b :=
-  of_keeper fun K held => wrap_resolved_preserves K held ran
+  of_keeper fun K held => wrap_resolved_preserves K.sending held ran
 
 /-- A header writes only the hint of the table. -/
 theorem header {request answer} (ran : linkLayer.header a request = ok (answer, b)) : LookupsKept a b := by

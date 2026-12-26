@@ -76,7 +76,7 @@ theorem linkConfigRel_pull_step {c₀ : _root_.Link.Calls.Config}
       ⟨{ cs with state := qf }, body'⟩, ?_⟩
     intro x hpEq
     subst hpEq
-    refine ⟨pullsLeft_lowers body.inv body.cap_fresh.1 hpull, ?_⟩
+    refine ⟨pullsLeft_lowers body.inv hpull, ?_⟩
     intro why
     have hrf := refused_spec body'.inv now why
     have hrun_t : Machines.Rfc.Runs (fun z => z = qf)

@@ -1,6 +1,7 @@
 import IpLayer.Effect.Ip.Wrap
 import IpLayer.Effect.Host.SameRouting
 import IpLayer.Effect.PathMtuClock
+import IpLayer.Effect.Ip.Deferred
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Lemmas.Expire
 
@@ -23,14 +24,17 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {ip next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
 /-- Every field the choice of a route or a source reads, but the clock, is after a call what it was
-before. -/
-abbrev KeepsRouting (before after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
-  SameRouting after { before with now := after.now }
+before, and so is what the link reported of the IPv6 addresses. -/
+structure KeepsRouting (before after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop
+    extends SameRouting after { before with now := after.now } where
+  six : after.six = before.six
+
+local macro "same_routing" : tactic => `(tactic| exact ⟨by constructor <;> rfl, rfl⟩)
 
 namespace KeepsRouting
 
 theorem refl (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : KeepsRouting host host := by
-  constructor <;> rfl
+  same_routing
 
 theorem trans (first : KeepsRouting a b) (second : KeepsRouting b c) : KeepsRouting a c where
   config := second.config.trans first.config
@@ -48,6 +52,7 @@ theorem trans (first : KeepsRouting a b) (second : KeepsRouting b c) : KeepsRout
   redirect4_dst := second.redirect4_dst.trans first.redirect4_dst
   redirect4_tos := second.redirect4_tos.trans first.redirect4_tos
   redirect4_gw := second.redirect4_gw.trans first.redirect4_gw
+  six := second.six.trans first.six
 
 /-- A call that writes only what the host owes keeps the routing. -/
 theorem of_owed {x : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)}
@@ -55,22 +60,23 @@ theorem of_owed {x : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)}
     KeepsRouting host after := by
   rw [ran, Std.bind_ok, ok.injEq] at frame
   rw [frame]
-  constructor <;> rfl
+  same_routing
 
 end KeepsRouting
 
 private theorem set_now_keeps (ran : Host.set_now mem host now = ok after) : KeepsRouting host after := by
   rw [set_now_route_cache_eq] at ran
   cases Library.ok_inj ran
-  constructor <;> rfl
+  same_routing
 
 private theorem tick_keeps {t : U64} (ran : Host.tick mem host now = ok (t, after)) :
     KeepsRouting host after := by
   unfold Host.tick at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  split at ran <;> cases (Library.ok_pair_inj ran).2 <;> constructor <;> rfl
+  split at ran <;> cases (Library.ok_pair_inj ran).2 <;> same_routing
 
-private theorem path_mtu_clock_keeps (ran : Host.path_mtu_clock mem host now = ok after) :
+/-- The clock of the path MTUs moved keeps the routing. -/
+theorem path_mtu_clock_keeps_routing (ran : Host.path_mtu_clock mem host now = ok after) :
     KeepsRouting host after := by
   rw [IpLayerPmtu.path_mtu_clock_eq] at ran
   split at ran
@@ -85,8 +91,8 @@ private theorem settle_owed_keeps (ran : Host.settle_owed mem host now = ok afte
   unfold Host.settle_owed
   answer_steps
   all_goals first
-    | (refine .trans ?_ (tick_keeps (by assumption)); constructor <;> rfl)
-    | (constructor <;> rfl)
+    | (refine .trans ?_ (tick_keeps (by assumption)); same_routing)
+    | (same_routing)
 
 private theorem end_slot_keeps {i : Usize} (ran : Ip.end_slot mem ip i now = ok next) :
     KeepsRouting ip.host next.host := by
@@ -97,10 +103,10 @@ private theorem end_slot_keeps {i : Usize} (ran : Ip.end_slot mem ip i now = ok 
   cases Library.ok_inj ran
   split at ended
   · split at ended
-    · exact .trans (by constructor <;> rfl) (.of_owed (IpLayerMoves.v4_timed_out_owed ..) ended)
-    · exact .trans (by constructor <;> rfl) (.of_owed (IpLayerMoves.v6_timed_out_owed ..) ended)
+    · exact .trans (by same_routing) (.of_owed (IpLayerMoves.v4_timed_out_owed ..) ended)
+    · exact .trans (by same_routing) (.of_owed (IpLayerMoves.v6_timed_out_owed ..) ended)
   · cases Library.ok_inj ended
-    constructor <;> rfl
+    same_routing
 
 private theorem expire_loop_keeps {i : Usize} {out} (ran : Ip.expire_loop mem ip now i = ok out) :
     KeepsRouting ip.host out.1 := by
@@ -133,7 +139,7 @@ theorem wrap_keeps_routing {send : fictionet_interface_datagrams.IpSend U32 Unit
       ok (next, out')) :
     KeepsRouting ip.host next.host := by
   obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := IpEffect.wrap_writes run
-  constructor <;> rfl
+  same_routing
 
 /-- Writing a packet IP owes keeps the routing. -/
 theorem emit_keeps_routing {out out' : Slice U8}
@@ -145,7 +151,39 @@ theorem emit_keeps_routing {out out' : Slice U8}
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
     simp only [Std.uncurry_apply_pair] at run
   cases (Library.ok_pair_inj run).1
-  exact .trans (tick_keeps (by assumption)) (by constructor <;> rfl)
+  exact .trans (tick_keeps (by assumption)) (by same_routing)
+
+/-- Asking for a transport's packet keeps what the link reported of the IPv6 addresses. -/
+theorem want_keeps_six {send : fictionet_interface_datagrams.IpSend U32 Unit}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem ip now send = ok next) :
+    next.host.six = ip.host.six := by
+  walk run next
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+  answer_steps
+  all_goals rfl
+
+/-- Giving up a packet IP owes keeps the routing. -/
+theorem unsent_keeps_routing {why : fictionet_interface_datagrams.SendRefusal}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem ip now why = ok next) :
+    KeepsRouting ip.host next.host := by
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  same_routing
+
+/-- A deferral, and its end by the progress of the link, keep the host. -/
+theorem lower_progress_host
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem ip = ok next) :
+    next.host = ip.host := by
+  rcases IpEffect.ip_lower_progress_effect mem ip with same | same <;> (cases Library.ok_inj (same.symm.trans run); rfl)
+
+theorem deferred_for_host {retry : fictionet_core.layer.Retry}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem ip now retry = ok next) :
+    next.host = ip.host := by
+  obtain ⟨_, _, deferred, _, rfl⟩ := IpEffect.ip_deferred_for_effect run
+  obtain ⟨_, same, _⟩ := IpEffect.ip_deferred_effect mem ip now
+  cases Library.ok_inj (same.symm.trans deferred)
+  rfl
 
 /-- Asking for a packet IP owes keeps the routing. -/
 theorem prepare_keeps_routing {owed : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
@@ -160,10 +198,10 @@ theorem prepare_keeps_routing {owed : Option (fictionet_core.layer.Header (ficti
   obtain ⟨ended, expire, run⟩ := Library.bind_ok_inv run
   have moves : KeepsRouting ip.host moved := by
     split at move
-    · exact .trans (by constructor <;> rfl) (set_now_keeps move)
-    · cases Library.ok_inj move; constructor <;> rfl
+    · exact .trans (by same_routing) (set_now_keeps move)
+    · cases Library.ok_inj move; same_routing
   have ticks : KeepsRouting ip.host settled := by
-    refine (moves.trans (path_mtu_clock_keeps clock)).trans ?_
+    refine (moves.trans (path_mtu_clock_keeps_routing clock)).trans ?_
     split at settle
     · exact settle_owed_keeps settle
     · cases Library.ok_inj settle; exact .refl _

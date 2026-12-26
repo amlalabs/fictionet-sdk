@@ -3,9 +3,7 @@ import StackProofs.Top.Glue.PollPublicWakeReads
 
 /-! # `ProgramOf.settled` across the non-poll public calls
 
-NOT PROVED: `poll` and `poll_egress`, whose ledger sets `settledAt` when the device refused no frame. It is false of
-the code in one case: an IPv6 neighbour evicted during the egress leaves a notice for IP with Link, and Link's
-wake is then 0.
+The two polls that send, whose ledger sets `settledAt`, are in `SettledPoll.lean`.
 
 PROVED HERE: `ProgramOf.settled` (`SettledOf`) at start and across every non-sending-poll public
 call — every call whose `Program.after` clears `settledAt` to `none`, every read call, `poll_at`,

@@ -51,7 +51,7 @@ private theorem read (related : LinkRelated b link) :
   obtain ⟨_, _, rel⟩ := related
   rw [b.linkRel] at rel
   generalize b.medium = medium at rel ⊢
-  unfold configuredLinkRelForMedium at rel
+  unfold configuredLinkLogRelForMedium at rel
   split at rel
   · obtain ⟨⟨_, body⟩, -⟩ := rel
     exact ⟨body.inv.medium, nofun⟩

@@ -16,7 +16,7 @@ For `leaving` see `PolledLeaving`.
 
 For `room` and `dated` see `PolledRoom`.
 
-NOT PROVED here: `runs`, and of a socket `icmp` and `abandoned`.
+For the whole table see `PolledTables`.
 
 Nothing here is a clause of the whole-stack statement. -/
 

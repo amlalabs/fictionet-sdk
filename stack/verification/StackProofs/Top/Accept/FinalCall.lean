@@ -4,6 +4,7 @@ import StackProofs.Top.Accept.FinalDone
 import StackProofs.Top.Accept.FinalOpenTells
 import StackProofs.Top.Accept.FinalRecords
 import StackProofs.Top.Accept.FinalShows
+import StackProofs.Top.Accept.KeepsJoined
 import StackProofs.Top.Accept.Replays
 import StackProofs.Top.Accept.RunStepsShown
 import StackProofs.Top.Accept.TellsJoined
@@ -18,7 +19,7 @@ it, what the program was told and TCP's time, with every clause `Replay.next` as
 stands again.
 
 It is NOT proved: it rests on every open lemma of the FinalOpen files. Proved here from what stands:
-that the ledger is kept by every call but the two polls that send (`keepsProgram_joined`), and of what stands
+that the ledger is kept by every call (`keepsProgram`), and of what stands
 again the model, the records, the TCP table, the settings and what the single clauses carry. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -33,13 +34,6 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
-/-- The ledger is kept by every call. Open for `poll` and `poll_egress` alone. -/
-theorem keepsProgram_every (s : Settings) {before after : p.State} (call : PublicCall p before after) :
-    KeepsProgram codeOffsets s call := by
-  cases joined : ledgerJoined (shownBy call) with
-  | true => exact keepsProgram_joined call joined
-  | false => exact FinalOpen.keepsProgram s call joined
-
 /-- What stands before a call stands after it. -/
 theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries calls items g r step) {told : Program}
     (shows : CallShows codeOffsets s g r (recordsSeen seen items) step (CallRan.tcpNow g step))
@@ -48,14 +42,13 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     Stood codeOffsets s n after next
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step))
       (r.and (recordsSeen seen items)) :=
-  have with_ := c.stood.with_.step (keepsProgram_every s call) c.saw c.ordered c.low c.there c.ran c.items tells placed
+  have with_ := c.stood.with_.step (keepsProgram call) c.saw c.ordered c.low c.there c.ran c.items tells placed
     (tcpClock g step)
   { with_
     settings := c.stood.settings.step c.stood.with_.reached c.stood.with_.settings c.ran.shown tells
     sizes := c.stood.sizes.step c.stood.with_.reached call
     starts := c.starts
     tcp := c.stood.tcp.step shows tells
-    tcpDue := c.stood.tcpDue.step c.stood.with_.reached c.there call
     link := c.stood.link.step c.stood.with_.reached c.low c.ordered.valid.follows
     messages := c.stood.messages.step c.stood.with_.reached c.ordered c.there c.ran tells
     cause := c.stood.cause.step c.stood.with_ c.saw c.ordered.valid c.there c.ran.shown shows.frames tells

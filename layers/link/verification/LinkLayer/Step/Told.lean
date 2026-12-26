@@ -66,17 +66,17 @@ theorem other_told {told : List (Nat × List U8)} {places : Usize} {defers : Pro
     rw [← Library.ok_inj ((refused_eq Mem s now why).symm.trans ran)]
     exact h
   | pull ran => exact (pull_preserves K both ran).2
-  | prepare ran => exact (prepare_preserves K both ran).2
-  | emit ran => exact (emit_preserves K both ran).2
-  | @unsent _ why _ ran => exact (unsent_preserves (why := why) K both ran).2
+  | prepare ran => exact (prepare_preserves K.sending both ran).2
+  | emit ran => exact (emit_preserves K.sending both ran).2
+  | @unsent _ why _ ran => exact (unsent_preserves (why := why) K.sending both ran).2
   | deferred ran => exact (deferred_preserves K both ran).2
   | unblocked ran => exact (unblocked_preserves K both ran).2
-  | want ran => exact (want_preserves K both ran).2
-  | want_retry ran => exact (want_preserves K both (want_of_want_retry Mem ran)).2
+  | want ran => exact (want_preserves K.sending both ran).2
+  | want_retry ran => exact (want_preserves K.sending both (want_of_want_retry Mem ran)).2
   | header ran => exact hintOnly ran
-  | wrap ran => exact (wrap_preserves K both ran).2
+  | wrap ran => exact (wrap_preserves K.sending both ran).2
   | send_to ran => exact hintOnly (header_of_send_to Mem _ _ _ _ ran).choose_spec
-  | wrap_resolved ran => exact (wrap_resolved_preserves K both ran).2
+  | wrap_resolved ran => exact (wrap_resolved_preserves K.sending both ran).2
   | call ran => exact (call_preserves K both ran).2
   | address4 ran => exact (K.step both (address4_step_kept ran) id).2
   | request ran => exact (K.step both (request_step_kept ran)).2

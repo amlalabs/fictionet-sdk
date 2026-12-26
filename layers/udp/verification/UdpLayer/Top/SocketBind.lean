@@ -29,6 +29,12 @@ theorem socket_bind_any {other bound : Socket M P} (s : Socket M P)
     obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj run)
     exact ⟨_, socket_bind_bound _ _ _ _ _ _ zero, rfl, rfl⟩
 
-#print axioms socket_bind_any
+/-- What the socket has received stays. -/
+theorem socket_bind_rx {s bound : Socket M P} {req : fictionet_interface_datagrams_with_ports.BindRequest}
+    {outcome : fictionet_interface_datagrams_with_ports.BindOutcome}
+    (run : Socket.bind refM mutM refP mutP s req = ok (outcome, bound)) : bound.rx = s.rx := by
+  by_cases zero : req.port = 0#u16
+  · rw [(socket_bind_zero zero run).2]
+  · rw [← (Prod.mk.inj (Library.ok_inj ((socket_bind_bound _ _ _ _ _ _ zero).symm.trans run))).2]
 
 end UdpLayerTop

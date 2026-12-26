@@ -339,35 +339,14 @@ private theorem blocking_tx_trace (calls : EgressDeviceCalls driver now tcp udp 
     obtain ⟨tail, observed⟩ := transport turns
     exact ⟨first ++ tail, lower.append observed⟩
 
-private theorem resume_tx_trace (calls : EgressDeviceCalls driver now tcp udp R MB isIp)
-    {start out : State} (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
-    ∃ frames, TxDeviceTrace driver now start.dev frames out.dev := by
-  induction run with
-  | @stop start finish ready changed pulled phase =>
-    have observed := blocking_tx_trace calls (start := { start with sockets := ready })
-      (egress_phase_to_run (start := { start with sockets := ready }) phase)
-    exact observed
-  | @again start mid finish ready changed pulled phase _ ih =>
-    obtain ⟨first, observed⟩ := blocking_tx_trace calls
-      (egress_phase_to_run (start := { start with sockets := ready }) phase)
-    obtain ⟨rest, tail⟩ := ih
-    exact ⟨first ++ rest, observed.append tail⟩
-
 /-- Drain, transport turns, retry drains, and resumes observe exactly the
 same device and buffers in order. Pulls only update the socket set. -/
 theorem egress_loop_tx_trace (calls : EgressDeviceCalls driver now tcp udp R MB isIp)
     {start out : State} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
-    ∃ frames, TxDeviceTrace driver now start.dev frames out.dev := by
-  obtain ⟨idle, mid, resume, _, blocking, tail⟩ := run
-  obtain ⟨first, observed⟩ := blocking_tx_trace calls blocking
-  cases resume with
-  | false =>
-    cases tail
-    exact ⟨first, observed⟩
-  | true =>
-    obtain ⟨rest, resumed⟩ := resume_tx_trace calls tail
-    exact ⟨first ++ rest, observed.append resumed⟩
+    ∃ frames, TxDeviceTrace driver now start.dev frames out.dev :=
+  run.keeps (Rel := fun a b => ∃ frames, TxDeviceTrace driver now a.dev frames b.dev)
+    (fun ⟨_, first⟩ ⟨_, rest⟩ => ⟨_, first.append rest⟩) (fun _ => ⟨_, .nil _⟩) (blocking_tx_trace calls)
 
 /-- The two actual device histories of a public poll, joined at the device
 returned by receive and threaded through to the public socket sweep. -/

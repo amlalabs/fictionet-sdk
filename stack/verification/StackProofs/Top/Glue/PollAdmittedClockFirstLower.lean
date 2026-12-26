@@ -199,6 +199,42 @@ theorem recovering_first_lower_step_of_admitted_staged_outer
       exact .sent step (chainEq.trans network) (ifaceEq.trans prepared) size tx grant emit send
   exact ⟨control, joined, frame, actual, rows, nextReady, nextOuter⟩
 
+/-- The first lower call from a staged point leads to the stable history of the poll at `tick`. -/
+theorem AdmittedStagedOuter.recovers
+    {bundle : Bundle} {linkLaws : LinkStagedClockLaws R MB Rel₁} {point : Point} {now : time.Instant} {tick : U64}
+    {socketPred : Sockets → Prop}
+    (staged : AdmittedStagedOuter bundle linkLaws point.concrete.ifaceState.stack point.joined)
+    (clock : point.concrete.ifaceState.stack.last_now = tick)
+    (ready : AdmittedNativePollReady udp point.concrete.ifaceState point.concrete.sockets)
+    (related : RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets point.control point.joined)
+    (pred : socketPred point.concrete.sockets)
+    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max) (exactGrant : ExactTxGrant driver now) :
+    LowerRecovers driver now tcp udp (fun next =>
+      RelatedByRows rowOps next.concrete.ifaceState next.concrete.sockets next.control next.joined ∧
+        (AdmittedNativePollReady udp next.concrete.ifaceState next.concrete.sockets ∧
+          next.concrete.ifaceState.stack.last_now = tick ∧ OuterChainInvAtIpCeiling bundle tick next.joined) ∧
+        socketPred next.concrete.sockets) point := by
+  intro answer stack dev step
+  obtain ⟨control, joined, frame, call, rows, kept, history⟩ :=
+    recovering_first_lower_step_of_admitted_staged_outer staged ready related sizeBound
+      (deviceTransmitExact_of_exactTxGrant _ exactGrant) step
+  exact ⟨control, joined, frame, call, rows, ⟨kept,
+    (lower_step_keeps_ready step ready.lowerReady).2.trans clock, clock ▸ history⟩, pred⟩
+
+/-- A pull phase under the settings of `deviceMtu` keeps the staged history, the readiness of the interface and
+`socketPred`. -/
+abbrev PullKeepsStaged (bundle : Bundle) (linkLaws : LinkStagedClockLaws R MB Rel₁) (deviceMtu : U32) (initial : Layers)
+    (socketPred : Sockets → Prop) : Prop :=
+  ∀ {s next : iface.InterfaceOf R MB} {ss after : Sockets} {control : Control} {joined : Layers} {quiet : Bool},
+    PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial joined →
+    RelatedByRows rowOps s ss control joined → AdmittedNativePollReady udp s ss → socketPred ss →
+    s.cx.device_ip_mtu = deviceMtu → AdmittedStagedOuter bundle linkLaws s.stack joined →
+    iface.InterfaceOf.pull_phase tcp udp s ss = ok (quiet, next, after) →
+    ∃ final,
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial final ∧
+      RelatedByRows rowOps next after control final ∧ AdmittedNativePollReady udp next after ∧ socketPred after ∧
+      next.stack.last_now = s.stack.last_now ∧ AdmittedStagedOuter bundle linkLaws next.stack final
+
 /-- Build native admitted receipts from the staged prefix and the native driver and media laws.
 The first lower call and closing sweep supply their histories directly. -/
 def AdmittedPollStepReceipts.of_native_staged_egress
@@ -244,6 +280,7 @@ def AdmittedPollStepReceipts.of_native_staged_egress
         (AdmittedNativePollReady udp input.state.ifaceState input.state.sockets ∧
           AdmittedStagedOuter bundle linkLaws input.state.ifaceState.stack joinedEntry) ∧
         input.state.sockets.tcp.host.too_big = none ∧ input.state.sockets.udp.udp.too_big = none)
+    (pullByRows : PullKeepsStaged bundle linkLaws deviceMtu initial fun _ => True)
     (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
       link.medium = fictionet_layer_link.Medium.Ethernet →
       Rel₁ link log history → LinkLayerArp.LinkCoherent link)
@@ -255,12 +292,16 @@ def AdmittedPollStepReceipts.of_native_staged_egress
       AdmittedNativePollReady udp point.concrete.ifaceState point.concrete.sockets ∧
         point.concrete.ifaceState.stack.last_now = input.state.ifaceState.stack.last_now ∧
         OuterChainInvAtIpCeiling bundle input.state.ifaceState.stack.last_now point.joined)
-    (fun _ _ _ point =>
+    (fun _ _ input point =>
       AdmittedNativePollReady udp point.concrete.ifaceState point.concrete.sockets ∧
+        point.concrete.ifaceState.stack.last_now = input.state.ifaceState.stack.last_now ∧
         AdmittedStagedOuter bundle linkLaws point.concrete.ifaceState.stack point.joined)
-    (fun live => live.2.2) prefixByRows
+    (fun live => live.2.2)
+    (fun live ran => by
+      obtain ⟨control, joined, reached, rows, inv, ⟨ready, staged⟩, quiet⟩ := prefixByRows live ran
+      exact ⟨control, joined, reached, rows, inv, ⟨ready, rfl, staged⟩, quiet⟩)
     (by
-      intro start timestamp input control joined tcpIdle live prepared _
+      intro start timestamp input control joined udpEmpty tcpIdle live prepared
       obtain ⟨_, _, _, ⟨_, ⟨_, _, ⟨_, liveLink⟩, _, _⟩, _⟩, _, _⟩ := live.startLive.2.2
       have exactLink : joined.lower.lower = start.ifaceState.stack.link :=
         congrArg (fun j : Layers => j.lower.lower) live.related.2
@@ -284,13 +325,17 @@ def AdmittedPollStepReceipts.of_native_staged_egress
         exact admitted_transport_sent_at_cursor (turn := turn) tcpRows udpRows medium
           (fun _ => ipPayloadFits) (fun _ => bareIpMtus) ethCoherent (exactGrants input.now) cursor step)
     (by
-      intro start timestamp input _ control _ joined answer stack dev _ _ _ related entry returned
-      obtain ⟨ctrl, j, frame, call, rows, ready, history⟩ :=
-        recovering_first_lower_step_of_admitted_staged_outer
-          (point := ⟨input.state, control, joined⟩) entry.2 entry.1 related sizeBound
-          (deviceTransmitExact_of_exactTxGrant input.state.dev (exactGrants input.now)) returned
-      exact ⟨ctrl, j, frame, call, rows, ready,
-        (lower_step_keeps_ready returned entry.1.lowerReady).2, history⟩)
+      intro start timestamp input _ _ point _ _ related ⟨ready, clock, staged⟩ answer stack dev returned
+      obtain ⟨ctrl, j, frame, call, rows, kept, history⟩ :=
+        recovering_first_lower_step_of_admitted_staged_outer staged ready related sizeBound
+          (deviceTransmitExact_of_exactTxGrant _ (exactGrants input.now)) returned
+      exact ⟨ctrl, j, frame, call, rows, kept,
+        (lower_step_keeps_ready returned ready.lowerReady).2.trans clock, clock ▸ history⟩)
+    (by
+      intro start timestamp input _ _ point quiet face set live _ reached related ⟨ready, clock, history⟩ context pulled
+      obtain ⟨j, reached, rows, ready, -, kept, staged⟩ := pullByRows reached related ready trivial
+        (by rw [context]; exact live.startLive.2.1) (Or.inl history.to_outer) pulled
+      exact ⟨_, j, reached, rows, ready, kept.trans clock, staged⟩)
     (fun startLive context midLive _ _ _ sweep sameIface _ _ finalLive =>
       ⟨midLive.1.of_closing sameIface sweep, by rw [context]; exact startLive.2.1, finalLive.outerInv⟩)
 

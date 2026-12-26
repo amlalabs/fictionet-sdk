@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicPollJoinPrefix
 import StackProofs.Top.Glue.PollPublicPollJoinSent
 import StackProofs.Top.Glue.PollReportMarksEgress
 
@@ -101,7 +102,7 @@ private theorem settle_sent {start out : p.State} {ended : EgressEnd} (run : end
   · exact .quiet ((PublicPollRan.madeNone at_ (laws.textWaits waits m at_ here.synced)).weaken (fun _ h => h)
       fun _ base _ synced => ⟨synced, by rw [base]; exact here.medium⟩)
 
-/-- UDP's pull before a phase is taken again. -/
+/-- UDP's pull after a retry. -/
 private theorem pulled_sent {start : p.State} {set : p.Sockets} (run : udpPulled p.udp start = ok set)
     {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
     PublicSent (told := True) p now start (start.withSockets set) m (PublicNoSteps p)
@@ -291,20 +292,26 @@ private theorem phase_sent {start out : p.State} {before changed resume : Bool}
     exact (lower_drain_ready laws drain at_ here).then (fun _ _ at_ turn => rounds_sent laws turns at_ turn)
       fun _ _ a b => .ready drain a b
 
-private theorem resume_sent {start out : p.State}
-    (run : ResumeRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start out) {m : PublicModel p}
-    (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
-    PublicSent (told := True) p now start out m (ResumeSteps p isIp udpEmpty tcpIdle now start)
-      (PublicInLoop p isIp out) := by
+private theorem resume_sent {start out : p.State} (run : ResumeRun p.driver now p.tcp p.udp isIp start out)
+    {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
+    PublicSent (told := True) p now start out m (ResumeSteps p isIp now start) (PublicInLoop p isIp out) := by
+  have pulled_sent {s : p.State} {face : p.Iface} {set : p.Sockets} {quiet : Bool}
+      (pulled : iface.InterfaceOf.pull_phase p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set))
+      {m : PublicModel p} (at_ : PublicPollAt p s m) (here : PublicInLoop p isIp s m) :
+      PublicSent p now s ⟨face, s.dev, set⟩ m (PullSteps p s.ifaceState.stack s.sockets)
+        (PublicInLoop p isIp ⟨face, s.dev, set⟩) :=
+    .quiet ((public_pull_phase_ran laws pulled at_ here.synced).weaken (fun _ h => h) fun _ base _ synced =>
+      ⟨synced, by rw [base]; exact here.medium⟩)
   induction run generalizing m with
-  | @stop start finish set changed pulled phase =>
-    exact ((pulled_sent laws pulled at_ here).noneThen (fun _ _ at_ here =>
-      (phase_sent laws (start := start.withSockets set) (egress_phase_to_run phase) at_ here).tells fun _ => trivial)
-        .inr).map fun _ h => .stop pulled phase h
-  | @again start middle finish set changed pulled phase _ ih =>
-    exact ((pulled_sent laws pulled at_ here).noneThen (fun _ _ at_ here =>
-      (phase_sent laws (start := start.withSockets set) (egress_phase_to_run phase) at_ here).tells fun _ => trivial)
-        .inr).then (fun _ _ at_ here => ih at_ here) (fun _ _ a b => .again pulled phase a b) .inr
+  | stop pulled phase =>
+    exact (pulled_sent pulled at_ here).then (fun _ _ at_ here => (phase_sent laws phase at_ here).tells fun _ => trivial)
+      fun _ _ listed made => .stop pulled listed phase made
+  | again pulled phase _ ih =>
+    exact ((pulled_sent pulled at_ here).then (made := fun steps => ∃ pull made, PullSteps p _ _ pull ∧
+      PhaseSteps p isIp false false now _ true made ∧ steps = pull ++ made)
+      (fun _ _ at_ here => (phase_sent laws phase at_ here).tells fun _ => trivial)
+        fun x y listed made => ⟨x, y, listed, made, rfl⟩).then (fun _ _ at_ here => ih at_ here)
+          (fun _ _ ⟨_, _, listed, made, same⟩ rest => same ▸ .again pulled listed phase made rest) .inr
 
 /-- The whole egress loop: each frame written, in order, what each layer did, and its list of
 the steps of IP with the owed messages they sent. What was heard in it is told by the marks or by its bit. -/

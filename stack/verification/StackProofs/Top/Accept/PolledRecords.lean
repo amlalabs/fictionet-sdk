@@ -8,8 +8,7 @@ whose socket left. So a connection that was over on record is so after each of t
 (`StandsWith.over_polled`). What waited on one may be received still, where the poll records no call of the program
 (`StandsWith.shown_polled`).
 
-NOT PROVED here: that a poll records no call of the program, and the clauses `over` and `shown` for what the program is
-told in the poll itself (a reset, new octets).
+For the whole table of TCP sockets see `PolledTables`.
 
 Nothing here is a clause of the whole-stack statement. -/
 

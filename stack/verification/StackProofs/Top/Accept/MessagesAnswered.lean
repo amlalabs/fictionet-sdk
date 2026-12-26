@@ -46,7 +46,7 @@ private theorem AnsweringAt.written {g : Program} {clock : Int} {held : List (Na
     rw [← ipWire_toWire f.bytes, byteAt_ipWire, byteAt_ipWire, version, protocol]
     exact ⟨rfl, rfl, hop⟩
   obtain ⟨entries, calls, order, again, k, -, wrote, all⟩ :=
-    owed_messages_written run at_.reached at_.medium ip brought.slots waits at_.answering.owes icmp
+    owed_messages_written run at_.reached at_.medium ip brought.slots waits at_.silent at_.answering.owes icmp
   have sent : (wroteIn calls).filter isIcmp4 = (owed.map fun f => toWire f.bytes).take k := by
     have same := congrArg (List.map toWire) (show List.map ipWire _ = _ from wrote)
     simpa only [List.map_map, Function.comp_def, toWire_ipWire, List.map_id', List.map_take] using same

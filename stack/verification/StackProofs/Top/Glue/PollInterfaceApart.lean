@@ -92,13 +92,16 @@ theorem udp_step_keeps_apart {before after : iface.InterfaceOf R MB}
       cases sent <;> simp only [Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair] at run <;>
         cases (Prod.mk.inj (Library.ok_pair_inj run).2).1 <;> rfl
 
+/-- Each step of egress keeps it. -/
+theorem egress_steps_keep_apart (kept : iface.context.Context × Bool × time.Instant) (isIp : Bool) :
+    EgressStepsKeep (fun (s : iface.InterfaceOf R MB) (_ : D) => apart s = kept) isIp driver now tcp udp :=
+  ⟨⟨fun ran => (tcp_step_keeps_apart ran).trans, fun ran => (udp_step_keeps_apart ran).trans⟩, fun _ => id⟩
+
 /-- The egress loop changes only the stack. -/
 theorem egress_loop_run_keeps_apart {before after : State} {isIp udpEmpty prior changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty before after prior changed) :
     apart after.ifaceState = apart before.ifaceState :=
-  EgressLoopKeep.loop (Q := fun s _ => apart s = apart before.ifaceState)
-    { tcp_step := fun ran => (tcp_step_keeps_apart ran).trans, udp_step := fun ran => (udp_step_keeps_apart ran).trans
-      lower_step := fun _ => id, expire := fun _ => id } run rfl
+  EgressLoopKeep.loop ⟨egress_steps_keep_apart _ isIp, fun _ => id⟩ (fun ran => (pull_phase_keeps_apart ran).trans) run rfl
 
 #print axioms egress_loop_run_keeps_apart
 

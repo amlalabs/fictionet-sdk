@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.TcpConnectEnds
 import StackProofs.Top.Glue.PollTcpEphemeralTries
 import StackProofs.Top.Glue.PollTcpListenHeld
+import TcpLayer.Top.Calls.NetworkOf
 
 /-! # `connect` whose active OPEN the host refused
 
@@ -37,11 +38,10 @@ theorem mayConnect_of_active_ends (device : cx.device_ip_mtu = mtu)
     .inr (device ▸ tcp_active_ends_v6 run a there)
   obtain ⟨there | there, _⟩ := remote <;> rcases source with here | here <;> simp only [isV6, reduceCtorEq] at family <;>
     simp only [sockets.tcp_calls.bad_remote, lift, Std.bind_ok, Result.ok.injEq, Bool.or_eq_false_iff] at good
-  · refine ⟨.V4 (core.num.U32.from_be_bytes here) (core.num.U32.from_be_bytes there), ?_, port, ?_, ?_, wide⟩ <;>
-      simp only [TcpEffect.network_of_eq, lift, Std.bind_ok, TcpEffect.unspecifiedRemote, TcpEffect.invalidRemote, good,
-        Bool.or_false]
-  · refine ⟨.V6 (core.num.U128.from_be_bytes here) (core.num.U128.from_be_bytes there), ?_, port, ?_, ?_, wide⟩ <;>
-      simp only [TcpEffect.network_of_eq, lift, Std.bind_ok, TcpEffect.unspecifiedRemote, TcpEffect.invalidRemote, good]
+  · refine ⟨_, TcpTop.network_of_v4 here there, port, ?_, ?_, wide⟩ <;>
+      simp only [TcpEffect.unspecifiedRemote, TcpEffect.invalidRemote, good, Bool.or_false]
+  · refine ⟨_, TcpTop.network_of_v6 here there, port, ?_, ?_, wide⟩ <;>
+      simp only [TcpEffect.unspecifiedRemote, TcpEffect.invalidRemote, good]
 
 variable {p : PublicProfile} {ts next : p.TcpTable} {config : fictionet_layer_tcp.memory.Config}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {log : List TcpLayerTopJoin.TcpSettleEv}

@@ -35,12 +35,12 @@ theorem settled_keeps (R : ArrayLink → Prop) :
   header _ p ran := ⟨.header p.called ran, by
     obtain ⟨frame, -⟩ := header_preserves_coherent p.called.ready.2.1.1 ran
     rw [frame]; exact p.device_mtu⟩
-  wrap _ p ran := p.after (.wrap · ran) fun K old => wrap_preserves K old ran
-  want _ p ran := p.after (.want · ran) fun K old => want_preserves K old ran
-  prepare _ p ran := p.after (.prepare · ran) fun K old => prepare_preserves K old ran
-  emit _ p ran := p.after (.emit · ran) fun K old => emit_preserves K old ran
+  wrap _ p ran := p.after (.wrap · ran) fun K old => wrap_preserves K.sending old ran
+  want _ p ran := p.after (.want · ran) fun K old => want_preserves K.sending old ran
+  prepare _ p ran := p.after (.prepare · ran) fun K old => prepare_preserves K.sending old ran
+  emit _ p ran := p.after (.emit · ran) fun K old => emit_preserves K.sending old ran
   unsent {_ _ _ why} _ p ran :=
-    p.after (.unsent (why := why) · ran) fun K old => unsent_preserves (why := why) K old ran
+    p.after (.unsent (why := why) · ran) fun K old => unsent_preserves (why := why) K.sending old ran
   deferred _ p ran := p.after (.deferred trivial · ran) fun K old => deferred_preserves K old ran
   unblocked _ p ran := p.after (.unblocked · ran) fun K old => unblocked_preserves K old ran
   release {_ _ _ _} p ran := Library.ok_inj ran ▸ p

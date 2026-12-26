@@ -85,7 +85,7 @@ theorem ipKeeper : IpKeeper (R := R) (MB := MB) (PutOffWaits medium l) where
   take_failed_v6 ran held := held.ip (.take_failed_v6 (mem := ipMem R MB) ran)
   path_mtu_clock _ held := held.ip (.host _)
 
-theorem linkKeeps : LinkSendKeeps (PutOffWaits medium · i) where
+theorem linkKeeps : LinkSendKeeps fun _ link => PutOffWaits medium link i where
   send_to held ran := held.link (.send_to ran)
   want held ran := held.link (.want ran)
   wrap_resolved held ran := held.link (.wrap_resolved ran)
@@ -96,7 +96,7 @@ variable {V : Type} {upper : Upper V} {a b : Stack R MB} {u u' : V}
 
 theorem deliver_frame {octets} (held : PutOffWaits medium a.link a.ip)
     (ran : Stack.deliver_frame upper a u octets = ok (b, u')) : PutOffWaits medium b.link b.ip := by
-  obtain ⟨answer, arrived, took⟩ := deliver_frame_link ran
+  obtain ⟨answer, arrived, _, took⟩ := deliver_frame_link ran
   by_cases done : answer = .Done
   · exact .unblocked (took done)
   · exact (deliver_frame_keeps_ip_property ipKeeper.toIpAnswerKeeper _ (fun _ => ipKeeper.arrive) ran held).link
@@ -113,10 +113,10 @@ theorem maintenance {changed} (held : PutOffWaits medium a.link a.ip)
     | up pulled told read _ _ _ ih =>
       exact fun held => ih ((held.notice pulled (deliver_link_up_notice_true_to_arrive told)).ip
         (.take_failed_v6 (mem := ipMem R MB) read))
-  obtain ⟨_, _, _, pulled, link, ip⟩ := maintenance_now_pulls ran
+  obtain ⟨_, _, _, pulled, link, ip, _⟩ := maintenance_now_pulls ran
   rw [link, ip]
   rcases pull_drains pulled with ⟨_, drained⟩ | rfl
-  · exact drain (drain_link_up_drains drained).choose_spec held
+  · exact drain (drain_link_up_drains drained).2.choose_spec held
   · exact held
 
 theorem set_acquiring4 {active : Bool} (held : PutOffWaits medium a.link a.ip)

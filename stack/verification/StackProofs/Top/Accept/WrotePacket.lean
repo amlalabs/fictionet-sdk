@@ -1,4 +1,4 @@
-import IpLayer.Effect.Ip.Header
+import IpLayer.Top.HeaderReady
 import StackProofs.Top.Accept.PacketOf
 import StackProofs.Top.Glue.PollDeadlineIp
 import StackProofs.Top.Glue.PollNetTraceWriteProducerIndex
@@ -49,7 +49,7 @@ private theorem TurnProduced.frame {turn : p.TransportTurn} {m : PublicModel p} 
   | unwritten _ quiet => rw [alone] at quiet; cases quiet
   | @wrap _ unit head _ _ room packet asked header _ _ _ sized one ran _ frame =>
     obtain rfl := (List.cons.inj (alone.symm.trans one)).1
-    have ready := ((IpEffect.header_effect _ _ _ _ _).mp header).1
+    have ready := (IpLayerTop.header_ready.mp header).1
     obtain ⟨live, clock⟩ := reached.ipRel
     have size : room.length = head.requested.bytes.val := by
       rw [sized, (gives unit asked).1]

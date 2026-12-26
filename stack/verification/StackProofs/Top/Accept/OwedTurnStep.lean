@@ -78,7 +78,7 @@ theorem owed_tcp_step {s s' : iface.InterfaceOf R MB} {set set' : Socks} (owes :
   obtain ⟨entries, device, order, -, _, produced⟩ :=
     tcp_step_produced (by rw [owes.link.medium]; rfl) ran made
   have link := tcp_step_bare_link ran
-  refine ⟨⟨link ▸ owes.link, owes.ip.asked asked (tcpStepCalls_asks made), link ▸ owes.fits⟩, entries, device,
+  refine ⟨⟨link ▸ owes.link, link ▸ owes.silent, owes.ip.asked asked (tcpStepCalls_asks made), link ▸ owes.fits⟩, entries, device,
     order.order.1, turn_not_icmp owes.ip produced order fun prepared ready => ?_⟩
   refine ⟨tcp_unit_payload_of_ready prepared ready, ?_⟩
   rw [(tcp_unit_request prepared).2, tcp_protocol_number]
@@ -91,7 +91,7 @@ theorem owed_udp_step {s s' : iface.InterfaceOf R MB} {set set' : Socks} (owes :
   obtain ⟨entries, device, order, -, _, produced⟩ :=
     udp_step_produced (by rw [owes.link.medium]; rfl) ran made
   have link := udp_step_bare_link ran
-  refine ⟨⟨link ▸ owes.link, owes.ip.asked asked (udpStepCalls_asks made), link ▸ owes.fits⟩, entries, device,
+  refine ⟨⟨link ▸ owes.link, link ▸ owes.silent, owes.ip.asked asked (udpStepCalls_asks made), link ▸ owes.fits⟩, entries, device,
     order.order.1, turn_not_icmp owes.ip produced order fun {unit head} prepared ready => ?_⟩
   refine ⟨?_, ?_⟩
   · have payload := UdpLayerTop.udp_prepare_payload prepared

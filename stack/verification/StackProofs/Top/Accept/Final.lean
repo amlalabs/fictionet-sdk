@@ -45,7 +45,6 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       sizes := .start run
       starts := .of_start start made reached
       tcp := .start
-      tcpDue := .start start reached
       link := .of_start start made
       messages := .start start made rfl rfl rfl
       cause := .start _ _

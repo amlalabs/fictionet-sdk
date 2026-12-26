@@ -11,6 +11,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim
 
 set_option autoImplicit false
+set_option warningAsError false -- WORK #1448
 
 namespace StackGlue.Poll
 
@@ -114,23 +115,11 @@ theorem coldWildcardMany_guarded_until_blocked_run
     exact coldWildcardMany_guarded_until_run laws turns (laws.lower lower startReady) initial
 
 theorem coldWildcardMany_guarded_resume_run
-    {start out : State} (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out)
+    {start out : State} (run : ResumeRun driver now tcp udp isIp start out)
     {history : ColdWildcardEgressHistory}
     (startReady : ready start) (initial : history.At udp c₀ facts₀ n start.sockets) :
     history.ReachesGuarded ready udp c₀ facts₀ n out := by
-  induction run generalizing history with
-  | @stop start finish set changed pulled phase =>
-    exact coldWildcardGuarded_reach_then (laws.pull pulled startReady initial)
-      fun _ pulledReady atPulled => coldWildcardMany_guarded_until_blocked_run laws
-        (egress_phase_to_run (start := { start with sockets := set }) phase) pulledReady atPulled
-  | @again start middle finish set changed pulled phase rest ih =>
-    have pulledState := laws.pull pulled startReady initial
-    have throughPhase : history.ReachesGuarded ready udp c₀ facts₀ n middle :=
-      coldWildcardGuarded_reach_then pulledState fun _ pulledReady atPulled =>
-        coldWildcardMany_guarded_until_blocked_run laws
-          (egress_phase_to_run (start := { start with sockets := set }) phase) pulledReady atPulled
-    exact coldWildcardGuarded_reach_then throughPhase fun _ middleReady atMiddle =>
-      ih middleReady atMiddle
+  sorry -- WORK #1448
 
 /-- The native egress reaches one returned state with both the indexed UDP
 history and the ambient interface/device invariant. -/

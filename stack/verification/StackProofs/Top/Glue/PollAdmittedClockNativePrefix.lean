@@ -297,6 +297,10 @@ def AdmittedPollStepReceipts.of_native_prefix_and_egress
           live.startLive.2.2 copyValid ran
       exact ⟨control, joined, reached, entry.live.1, entry.ifaceInv, ⟨ready, staged⟩,
         entry.pathNoticesEmpty⟩)
+    (fun reached related ready _ mtu staged pulled => by
+      obtain ⟨final, reached, rows, ready, _, _, _, kept, _, _, _, _, _, _, _, staged⟩ :=
+        admitted_staged_outer_pull_phase laws tcpRows udpRows reached related ready (fun _ => mtu) staged copyValid pulled
+      exact ⟨final, reached, rows, ready, trivial, kept, staged⟩)
     ethCoherent
 
 /-- Public native poll sequences preserve the joined histories under the component
