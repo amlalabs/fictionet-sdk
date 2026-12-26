@@ -348,7 +348,7 @@ def TcpRowKept.plainLeaf (g : MVarId) (a b : Expr) : MetaM Bool := g.withContext
     facts := facts.push (← mkAppM ``TcpRowKept.PlainRow.lives #[was])
     let owes ← TcpRowKept.field a reset
     if ← withReducible (isDefEq owes (mkConst ``fictionet_layer_tcp.conn.Reset.None)) then
-      facts := facts.push (mkConst ``TcpRowKept.reset_none_lives)
+      facts := facts.push (mkConst ``TcpRowKept.PlainReset.none_)
     else if ← withReducible (isDefEq owes (← TcpRowKept.field b reset)) then
       facts := facts.push (← mkAppM ``TcpRowKept.PlainRow.reset #[was])
     else return false

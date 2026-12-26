@@ -1,5 +1,5 @@
-import LinkLayer.Top.Forgotten6
 import LinkLayer.Top.Form.DisabledV6.Clock
+import LinkLayer.Top.LookupKeepsPlace
 import LinkLayer.Top.NotCooling
 import LinkLayer.Top.StillAsks6
 
@@ -16,15 +16,6 @@ open LinkDriven LinkEffect LinkLayerState LinkLayerNdCore LinkLayerForm
 set_option autoImplicit false
 
 namespace LinkLayerTop
-
-/-- The lookup of `b` keeps its place at `now`: its last solicitation went less than RetransTimer ago, or it is owed one and
-may not send it yet. More than eight others may have lost their places since they were solicited: then Link does not know
-when `b` was. -/
-def LookupKeepsPlace (n : _root_.Link.Calls.NdState) (now : Nat) (b : _root_.Link.Nd.Ip6) : Prop :=
-  n.sent b ≤ 3 ∧ now < n.since b + n.vars.retransTimer ∧
-    ((b, .multicastNs) ∈ n.owedNs → (∃ t ∈ (n.nsTimes b).getLast?, now < t + n.vars.retransTimer) ∨
-      ∃ others : List _root_.Link.Nd.Ip6, others.Nodup ∧ b ∉ others ∧ 8 < others.length ∧
-        ∀ c ∈ others, ∃ t ∈ n.lost c, now < t + n.vars.retransTimer)
 
 /-- No IPv6 address of the host is assigned. -/
 def NoneAssigned6 (link : ArrayLink) : Prop :=
@@ -82,18 +73,7 @@ private theorem recorded (inv : StateInv c s q) (early : t.val < s.due.val) (kno
       exact ⟨router, there, by simp [same, some_]⟩
     have looks : LooksUp row := ⟨keeps.resolve_right listed, live⟩
     obtain ⟨e, cached, reach⟩ := looked_up inv member some_ looks
-    have fields := inv.cache_fields row member some_
-    have owed (owed : (ip6Of row.address, .multicastNs) ∈ q.nd.owedNs) :=
-      owed_lately inv (not_awaitsTest source) (.inr early) owed
-    refine ⟨e, cached, known cached, .inr ⟨reach, fields.sent_eq live ▸ fields.sent_le, ?_, (owed · |>.2)⟩⟩
-    cases wants : row.want_ns with
-    | Nothing =>
-      have runs := timer_runs inv source early member some_ live
-      rw [inv.vars_eq, ← fields.since_eq live wants]
-      simpa [ranOut, lasts, looks.1] using runs
-    | Unicast => exact absurd looks.1 (fields.unicast_resolved wants)
-    | Multicast =>
-      exact (owed (inv.owedNs_perm.mem_iff.mpr (List.mem_filterMap.mpr ⟨row, member, by simp [some_, wants, readSolicit]⟩))).1
+    exact ⟨e, cached, known cached, .inr ⟨reach, lookup_keeps inv (not_awaitsTest source) (.inr early) cached reach⟩⟩
 
 /-- While an Ethernet link still asks for a hop, its record shows why. -/
 theorem _root_.LinkLayerForm.LinkClockRel.wait_recorded6 {target u : U64} (rel : LinkClockRel c₀ s target l h)

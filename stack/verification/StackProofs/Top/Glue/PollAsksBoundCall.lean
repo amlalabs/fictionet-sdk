@@ -20,7 +20,7 @@ private theorem poll_asks_bound (reached : PublicReached p before m) {timestamp 
       (PublicCall.poll (p := p) (before := before) timestamp answer after ran).DeviceOrder entries := by
   obtain ⟨input, mid, changed, swept, prepared, loop, sweep, result, sameIface, sameDev⟩ :=
     (public_poll_run_iff p.driver p.tcp p.udp before after timestamp answer).1 ran
-  obtain ⟨_, next, _, _, saw, synced, _⟩ := public_poll_before_egress_ran (public_poll_step_laws p) prepared reached
+  obtain ⟨_, next, _, _, saw, ⟨synced, _⟩, _⟩ := public_poll_before_egress_ran (public_poll_step_laws p) prepared reached
   have medium : input.isIp = isIpMediumBool input.state.ifaceState.stack.link.medium := by
     obtain ⟨kept, selected, _⟩ := pollBeforeEgress_medium_and_isIp prepared
     rw [kept]; exact selected
@@ -49,7 +49,7 @@ private theorem poll_egress_asks_bound (reached : PublicReached p before m) {tim
       (PublicCall.pollEgress (p := p) (before := before) timestamp answer after ran).DeviceOrder entries := by
   obtain ⟨eff, timed, cfg, synced_, isIp, entry, mid, changed, swept, run⟩ :=
     (standalone_egress_run_iff p.driver p.tcp p.udp).1 ran
-  obtain ⟨_, next, _, _, saw, synced, _⟩ := public_standalone_egress_entered (public_poll_step_laws p) reached run
+  obtain ⟨_, next, _, _, saw, ⟨synced, _⟩, _⟩ := public_standalone_egress_entered (public_poll_step_laws p) reached run
   obtain ⟨entries, _, _, bound, looped⟩ := saw.there.loop_asks synced (public_is_ip_medium run.medium) run.loop
   rw [saw.follows.base] at bound
   have again := looped []

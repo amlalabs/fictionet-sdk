@@ -44,7 +44,7 @@ theorem refused_asked_for (reached : PublicReached p before m) {call : PublicCal
       (public_poll_run_iff (recordingDevice p.driver) p.tcp p.udp (before.recorded []) _ timestamp answer).1 own
     obtain ⟨_, _, _, _, entered⟩ := poll_before_egress_recorded prepared
     obtain rfl := Library.ok_inj ((entered []).symm.trans prepared')
-    obtain ⟨_, next, _, _, saw, synced, _⟩ :=
+    obtain ⟨_, next, _, _, saw, ⟨synced, _⟩, _⟩ :=
       public_poll_before_egress_ran (public_poll_step_laws p.recording) prepared' start
     obtain ⟨frames', trace', took⟩ := saw.device
     obtain ⟨plain, _, list, rxOrder'⟩ := trace'.entries 0#usize
@@ -67,7 +67,7 @@ theorem refused_asked_for (reached : PublicReached p before m) {call : PublicCal
   | pollEgress timestamp answer _ ran =>
     obtain ⟨_, _, _, _, _, entry, mid, _, _, run⟩ := (standalone_egress_run_iff (recordingDevice p.driver) p.tcp p.udp
       (start := PublicProfile.withEntries before []) (out := PublicProfile.withEntries after entries)).1 order
-    obtain ⟨_, next, _, _, saw, synced, _⟩ :=
+    obtain ⟨_, next, _, _, saw, ⟨synced, _⟩, _⟩ :=
       public_standalone_egress_entered (public_poll_step_laws p.recording) start run
     have point : LoopPoint p.recording (PublicProfile.withEntries before []) m.recording step.read entry next :=
       ⟨synced, ⟨_, _, { saw with

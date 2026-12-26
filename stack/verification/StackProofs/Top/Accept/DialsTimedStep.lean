@@ -53,6 +53,4 @@ theorem CallRan.dialsTimed (c : CallRan codeOffsets s n call m next seen entries
     have := msOf_mono by_
     omega
 
-#print axioms CallRan.dialsTimed
-
 end StackAccept

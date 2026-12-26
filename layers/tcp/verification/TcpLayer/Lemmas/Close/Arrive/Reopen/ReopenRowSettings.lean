@@ -84,20 +84,6 @@ theorem tick_live_time_wait_before_arrival {B E : Type}
     exact ⟨{ row1 with now := now1 }, rfl,
       TwPreserved.with_clock now1 row1.owes htw1, hntw1⟩
 
-theorem tx_tos_rst_spec {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) :
-    conn.Conn.tx_tos iR iM eR eM c 0#u64 0#u64 arrive.RST =
-      ok (c.settings.tos &&& 252#u8) := by
-  rewrite [conn.Conn.tx_tos_eq]
-  cases c.incarnation.agreed.ecn with
-  | Off => simp [bind_ok]
-  | On =>
-    have hbit : (arrive.RST &&& (arrive.SYN ||| arrive.RST) != 0#u8) = true := by
-      rewrite [arrive.SYN_eq, arrive.RST_eq]; decide
-    simp [bind_ok, lift, hbit]
-
 theorem optionChoice_head_map {α : Type} (l : List α) :
     OptionChoice l l.head? := by
   cases l with

@@ -98,9 +98,8 @@ theorem put_off_held {clock : Int} (stood : Stood codeOffsets s n state m g r) (
     (put : TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst
       (tcpAtMtu state.sockets.tcp.host m.base.mtu) (tcpNameId nm)) :
     Held s r False (msOf clock) (connectionPath r nm c) := by
-  have small : msOf clock < U64.max := by unfold msOf; have := U64.max_eq; omega
-  obtain ⟨t, is⟩ : ∃ t : U64, t.val = msOf clock := ⟨U64.ofNatCore (msOf clock) (by scalar_tac), by simp⟩
-  rw [← is] at rest small ⊢
+  obtain ⟨t, is, small⟩ := time_of_ms clock
+  rw [← is] at rest ⊢
   obtain ⟨_, _, _, named, reads, now_, -, rfl⟩ := current
   obtain ⟨named, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
   have rel := stood.with_.reached.tcp.1

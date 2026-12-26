@@ -51,10 +51,10 @@ theorem FirstOwed.owes {s : Tcp M Bf Rn Rw Ow} {owed : Owed} (first : FirstOwed 
   obtain ⟨some_, places, read, at_⟩ := first
   exact ⟨places, read, 0, some_, by rwa [Nat.add_zero, Nat.mod_eq_of_lt (List.getElem?_eq_some_iff.mp at_).1]⟩
 
-/-- No row offers or uses ECN, and no hop limit that TCP names is zero, in a row or in a reset it owes. -/
+/-- No row offers or uses ECN, no reset owed has a mark of it, and no hop limit that TCP names is zero. -/
 structure PlainHost (s : Tcp M Bf Rn Rw Ow) : Prop where
   rows : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) → PlainRow row
-  owed : ∀ reset, OwesReset mem s reset → reset.hop_limit ≠ some 0#u8
+  owed : ∀ reset, OwesReset mem s reset → PlainSend reset.tos reset.hop_limit
 
 /-- What a call keeps of the host `s₁`. -/
 structure HostKept (s₁ s : Tcp M Bf Rn Rw Ow) : Prop where

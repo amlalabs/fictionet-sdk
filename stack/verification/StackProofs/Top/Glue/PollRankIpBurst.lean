@@ -3,8 +3,6 @@ import IpLayer.Step.NoHangs.Burst
 import IpLayer.Top.Join.Retries
 import IpWork.ExpiryQueueLengthFrame
 import IpWork.SettlementCapacityFrame
-import LinkLayer.Inv.State.Memory
-import LinkLayer.Lemmas.ResCap.Helpers
 import StackProofs.Top.Glue.PollLowerRun
 import StackProofs.Top.Glue.PollNativeOwedExpireSlots
 
@@ -148,15 +146,25 @@ private theorem end_slot_work {before after : StackEffect.StackIp R MB} {at_ : U
       new.phase.isActive = false := by
     unfold reasm.Reassembly.free at freed
     iterate 3 obtain ⟨_, _, freed⟩ := Library.bind_ok_inv freed
-    obtain ⟨⟨_, _⟩, taken, freed⟩ := Library.bind_ok_inv freed
+    obtain ⟨⟨places, back⟩, taken, freed⟩ := Library.bind_ok_inv freed
     simp only [Std.uncurry_apply_pair] at freed
-    obtain ⟨⟨_, _⟩, index, counts⟩ := Library.bind_ok_inv freed
+    obtain ⟨⟨slotVal, idxBack⟩, index, counts⟩ := Library.bind_ok_inv freed
     simp only [Std.uncurry_apply_pair] at counts
     change Array.Insts.CoreConvertAsMutSlice.as_mut before.reasm.slots = _ at taken
-    rw [LinkLayerState.array_as_mut_eq] at taken
-    cases Library.ok_inj taken
+    obtain ⟨⟨places', back'⟩, mutable, vals, _, wrote⟩ :=
+      Library.ok_of_spec (Array.Insts.CoreConvertAsMutSlice.as_mut.spec before.reasm.slots)
+    rw [mutable, ok.injEq, Prod.mk.injEq] at taken
+    rcases taken with ⟨rfl, rfl⟩
+    have inBounds : at_.val < places'.length := by
+      rw [Slice.length, vals]; exact (List.getElem?_eq_some_iff.mp read).1
+    obtain ⟨⟨slotVal', idxBack'⟩, indexed, _, idxWrote⟩ :=
+      Library.ok_of_spec (Slice.index_mut_usize_spec places' at_ inBounds)
+    rw [indexed, ok.injEq, Prod.mk.injEq] at index
+    rcases index with ⟨rfl, rfl⟩
     rw [recount_slots counts]
-    exact ⟨_, (LinkLayerResCap.slice_index_mut_ok_bounds before.reasm.slots at_ _ _ index).2.2 _, rfl⟩
+    refine ⟨{ slotVal' with phase := .Free }, (wrote _ ?_).trans ?_, rfl⟩
+    · simp [Slice.length, idxWrote, Slice.set, Slice.setAtNat, Slice.from_val, vals]
+    · simp [idxWrote, Slice.set, Slice.setAtNat, Slice.from_val, vals]
   have below : at_.val < before.reasm.count.val := within
   have long := (List.getElem?_eq_some_iff.mp read).1
   have inTake : at_.val < (before.reasm.slots.val.take before.reasm.count.val).length := by

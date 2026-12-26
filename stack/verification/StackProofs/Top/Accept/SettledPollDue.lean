@@ -99,7 +99,7 @@ theorem TcpDueKept.at_loop (kept : TcpDueKept before) (reached : PublicReached p
     PublicLoopState p input.isIp input.state ∧
       TcpDueCovers p input.state.sockets.tcp input.state.ifaceState.stack.last_now := by
   have later := last_now_later reached there (.poll _ _ _ ran)
-  obtain ⟨_, _, _, _, saw, synced, _⟩ := public_poll_before_egress_ran (public_poll_step_laws p) entry reached
+  obtain ⟨_, _, _, _, saw, ⟨synced, _⟩, _⟩ := public_poll_before_egress_ran (public_poll_step_laws p) entry reached
   obtain ⟨medium, isIp, _⟩ := pollBeforeEgress_medium_and_isIp entry
   rw [← same] at later
   rw [← (egress_loop_keeps_ready loop saw.there.lower.ready).2.2]
@@ -115,7 +115,7 @@ theorem TcpDueKept.at_egress_loop (kept : TcpDueKept before) (reached : PublicRe
     PublicLoopState p isIp entry ∧ TcpDueCovers p entry.sockets.tcp entry.ifaceState.stack.last_now := by
   have later := last_now_later reached there
     (.pollEgress _ _ _ ((standalone_egress_run_iff p.driver p.tcp p.udp).mpr ⟨_, _, _, _, _, _, _, _, _, run⟩))
-  obtain ⟨_, _, _, _, saw, settled, _⟩ := public_standalone_egress_entered (public_poll_step_laws p) reached run
+  obtain ⟨_, _, _, _, saw, ⟨settled, _⟩, _⟩ := public_standalone_egress_entered (public_poll_step_laws p) reached run
   rw [run.final] at later
   rw [← (egress_loop_keeps_ready run.loop saw.there.lower.ready).2.2]
   exact ⟨⟨_, saw.there, settled, by rw [public_is_ip_medium run.medium, saw.there.lower.medium]⟩,

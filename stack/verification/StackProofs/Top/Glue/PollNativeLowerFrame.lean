@@ -6,7 +6,6 @@ import FictionetStack.Groups.tx_Stack_emit_ip
 import FictionetStack.Groups.tx_Stack_emit_link
 import CoreProofs.Lemmas.CountedLength
 import LayerJoin.ChainIngress
-import LinkLayer.Inv.State.Memory
 
 /-! # The octets native `emit_link` and `emit_ip` write -/
 
@@ -79,7 +78,7 @@ private theorem open_prefix (out : Slice U8) {stop : Usize} (fits : stop.val ≤
     rw [write, Machines.Calls.setSlice_eq (by omega), same, Nat.zero_add, List.take_zero, List.nil_append]
 
 /-- `sync_link_due` writes only the cached Link deadline. -/
-private theorem settled_stack {s out : Stack R MB} {link : LinkLayerState.ArrayLink} {ip : StackEffect.StackIp R MB}
+private theorem settled_stack {s out : Stack R MB} {link} {ip : StackEffect.StackIp R MB}
     (run : Stack.sync_link_due { s with link, ip } = ok out) :
     out.link = link ∧ out.ip = ip ∧ out = { s with link := out.link, ip := out.ip, link_due := out.link_due } := by
   rw [StackEffect.sync_link_due_eq] at run

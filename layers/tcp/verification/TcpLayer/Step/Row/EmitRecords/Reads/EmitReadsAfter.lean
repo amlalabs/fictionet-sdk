@@ -387,7 +387,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
     have hrfc := TcpLayerSackEcn.tx_tos_ecn_rfc _ _ _ _ row _ _ _ tos htos
     have hmod : tos.val % 4 = 0 := by
       cases hecn : row.incarnation.agreed.ecn with
-      | Off => rw [hrfc.1 hecn]; exact tos_and_252_mod4 _
+      | Off => rw [hrfc.1 hecn]; exact TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask_mod4 _
       | On =>
         apply tos_and3_mod4
         apply (hrfc.2 hecn).2.2

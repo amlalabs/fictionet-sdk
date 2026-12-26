@@ -3,7 +3,7 @@ import LinkLayer.Top.WaitsOnRecord6
 import StackProofs.Top.Accept.AtRestLower
 import StackProofs.Top.Accept.CrossedLowerLeftOut
 import StackProofs.Top.Accept.FinalStands
-import StackProofs.Top.Accept.HopSolicited
+import StackProofs.Top.Accept.Full6Keeps
 import StackProofs.Top.Glue.HopWaits
 
 /-! # An IPv6 hop that Link still asks for, by the records
@@ -22,18 +22,6 @@ open StackGlue.Poll StackAcceptJoin
 
 variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
   {g : Program} {r : Records} {t : U64}
-
-/-- A lookup that keeps its place by Link's record keeps it as the whole-stack statement reads that. -/
-private theorem keeps {q : _root_.Link.Calls.NdState} {now : Nat} {a b : _root_.Link.Nd.Ip6} (asks : AsksFirst q b)
-    (warm : ¬ q.CoolingDown b now) (looks : LooksUp (q.cache b)) (keeps : LookupKeepsPlace q now b) :
-    q.sent b ≤ 3 ∧ (0 < q.sent b ∧ now < q.since b + q.vars.retransTimer ∨
-      (∃ t ∈ (q.nsTimes b).getLast?, now < t + q.vars.retransTimer) ∨ Forgot6 q now b.toList) ∧
-      (FailedBefore q b now → q.CoolingDown a now) := by
-  obtain ⟨most, early, owed⟩ := keeps
-  refine ⟨most, ?_, fun ⟨til, failed, before, _⟩ => (warm ⟨til, failed, before⟩).elim⟩
-  rcases Nat.eq_zero_or_pos (q.sent b) with none_ | some_
-  · exact .inr ((owed ((asks looks).resolve_right (· none_))).imp_right fun others => ⟨b, rfl, looks, none_, early, others⟩)
-  · exact .inl ⟨some_, early⟩
 
 theorem still_asked6 (stood : Stood o s n state m g r) (rest : AtRest state t.val) (small : t.val < U64.max)
     (ethernet : state.ifaceState.stack.link.medium = .Ethernet) {hop : U128}
@@ -61,7 +49,7 @@ theorem still_asked6 (stood : Stood o s n state m g r) (rest : AtRest state t.va
     obtain ⟨e, cached, warm, listed | ⟨reach, place⟩⟩ := kept b other
     · exact ⟨e, cached, .inl listed⟩
     · exact ⟨e, cached, .inr (.inl
-        ⟨reach, keeps (asks_first runs stood.with_.made.refused) warm ⟨e, cached, reach⟩ place⟩)⟩
+        ⟨reach, full6_keeps (asks_first runs stood.with_.made.refused) warm ⟨e, cached, reach⟩ place⟩)⟩
 
 #print axioms still_asked6
 

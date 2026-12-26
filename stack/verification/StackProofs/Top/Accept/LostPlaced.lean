@@ -237,6 +237,4 @@ theorem CallRan.lostPlaced (c : CallRan o s n call m next seen entries calls ite
       obtain ⟨_, refused⟩ := refused_by_rule c kept.linkNormal link
       exact never_unreachable refused
 
-#print axioms CallRan.lostPlaced
-
 end StackAccept

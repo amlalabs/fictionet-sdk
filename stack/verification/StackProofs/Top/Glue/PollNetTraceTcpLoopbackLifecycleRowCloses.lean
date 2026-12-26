@@ -63,6 +63,7 @@ theorem row_closes_runs : RowClosesRuns := by
   have sentRead := third.readback
   have keeps {α : Type} (read : LoopbackTcpRow → α) : read third.sent = read { loopbackServerCloseRow a.serverRow with
       incarnation := { (loopbackServerCloseRow a.serverRow).incarnation with
+        wait_v6 := 0#u128
         state := third.sent.incarnation.state
         ack_owed := false
         last_ack_sent := (loopbackServerCloseRow a.serverRow).incarnation.recv.next
