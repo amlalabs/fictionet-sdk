@@ -478,6 +478,7 @@ theorem reasm_new_spec
     (hlaws : ReasmSliceLaws mem)
     (octets : Re) (slots : Sl) (layout : memory.Layout)
     (hdm : layout.data_max.val ≤ 65472) (halign : layout.data_max.val % 8 = 0)
+    (hcnt_pos : 0 < layout.slots.val)
     (hs_cap : ∃ ss0, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref slots = ok ss0 ∧
       layout.slots.val ≤ ss0.length)
     (hb_cap : ∃ bs0, mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref octets = ok bs0 ∧
@@ -512,6 +513,7 @@ theorem reasm_new_spec
       { laws := hlaws
         dataMaxBound := hdm
         dataMaxAligned := halign
+        countPos := hcnt_pos
         holdingBound := le_refl _
         memSlices := ⟨s1, bs',
           { slots_ref := hs1_ref

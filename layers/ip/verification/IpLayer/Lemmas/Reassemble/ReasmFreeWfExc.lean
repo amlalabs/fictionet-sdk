@@ -199,6 +199,7 @@ theorem reasm_free_wf_exc_spec
       { laws := hlaws
         dataMaxBound := hdm
         dataMaxAligned := halign
+        countPos := Nat.zero_lt_of_lt hidx
         holdingBound := hhold_bound
         memSlices := ⟨ss', bs',
           { slots_ref := hss'_ref,
