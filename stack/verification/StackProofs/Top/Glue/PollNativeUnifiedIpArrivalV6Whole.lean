@@ -48,7 +48,7 @@ theorem IpNativeUnifiedAt.arrives_took
       quiet4 := errorTimes4_silent (steps_of_judged run) (List.Subset.refl _) (List.flatMap_eq_nil_iff.mpr took.untold)
       taken := by rcases took.gives with rfl | ⟨_, rfl, _⟩ <;> simp [answer] }
   obtain ⟨extra, q, here, table, tail, at_, onTime⟩ := atSt.close_v6_fragment quiet run shows took.left took.same.2.2
-    (IpLayerTop.arrive_packet StackDriven.ipMem_laws actual).2 fit.settled.limits fit.limit4_eq took.redirect took.same.2.1
+    fit.settled.limits fit.limit4_eq took.redirect took.same.2.1
     admitted (at_callTime took.timed)
     (atSt.in_time (took.clock.imp_left fun ⟨_, same, still, untimed⟩ => ⟨same, congrArg (·.q) still, untimed⟩))
   rw [← show (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = callTime now from
@@ -75,7 +75,7 @@ theorem IpNativeUnifiedAt.arrives_unanswered
   have fit := (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws actual))
   obtain ⟨extra, q, here, table, tail, at_, onTime⟩ := atSt.close_v6_fragment (xs := []) (es := []) (q' := st.q) quiet
     (.nil rfl) ⟨⟨rfl, rfl, .nil, .nil⟩, List.forall_mem_nil _, rfl, nofun⟩ waits.left rfl
-    (IpLayerTop.arrive_packet StackDriven.ipMem_laws actual).2 fit.settled.limits fit.limit4_eq waits.redirect rfl admitted
+    fit.settled.limits fit.limit4_eq waits.redirect rfl admitted
     (List.forall_mem_nil _) (atSt.in_time (waits.clock.imp_left fun ⟨_, same⟩ => ⟨same, rfl, List.forall_mem_nil _⟩))
   rw [← show (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = callTime now from
     Nat.max_eq_left (atSt.now_eq ▸ admitted)] at at_ onTime
