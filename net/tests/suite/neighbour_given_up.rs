@@ -19,10 +19,10 @@ use super::v6::eth_icmpv6;
 /// One neighbour place is a router's alone, so this many other lookups fill
 /// the rest.
 const SILENT: u16 = 7;
-const ROUTERS: [u16; 2] = [0xa1, 0xa2];
+pub const ROUTERS: [u16; 2] = [0xa1, 0xa2];
 
 /// A neighbour that does not answer.
-const fn silent(host: u16) -> IpAddress {
+pub const fn silent(host: u16) -> IpAddress {
     IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 100 + host)
 }
 
@@ -31,7 +31,7 @@ const fn link_local(last: u16) -> IpAddress {
 }
 
 /// An off-link host behind the router `router`.
-const fn behind(router: u16) -> IpAddress {
+pub const fn behind(router: u16) -> IpAddress {
     IpAddress::v6(0x2001, 0xdb8, router, 0, 0, 0, 0, 1)
 }
 
@@ -52,7 +52,7 @@ fn advertisement(router: u16) -> Vec<u8> {
 
 /// A host at 5000 ms that knows two default routers, neither one's link
 /// address, and a route through each.
-fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
+pub fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
     let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
         .limits(Limits::new().tcp(1, 2048, 2048).udp(20, 4, 2048))
@@ -83,7 +83,7 @@ fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     net
 }
 
-fn send(net: &mut OwnedNet, to: IpAddress) -> UdpSocket {
+pub fn send(net: &mut OwnedNet, to: IpAddress) -> UdpSocket {
     let socket = net.bind_udp(0).unwrap();
     net.udp_mut(&socket)
         .send_to(b"anyone", IpEndpoint::new(to, 9000))
