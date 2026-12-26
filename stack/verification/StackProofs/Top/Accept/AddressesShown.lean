@@ -56,9 +56,9 @@ theorem _root_.StackGlue.Poll.PublicCall.addresses_after {before after : p.State
       | _ => heldBy before.ifaceState.cx.addressing v6) := by
   have kept := call.context_kept
   cases call with
-  | setIpAddrs cidrs answer next ran =>
+  | setIpAddrs cidrs answer next _ ran =>
     change ∀ v6, heldBy next.cx.addressing v6 = _
-    rcases set_ip_addrs_made ran with
+    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with
       ⟨-, rfl, rfl⟩ | ⟨addrs, v4, n4, v6, n6, routing, mid, listed, split, -, routed, taken, same⟩
     · exact fun _ => rfl
     · cases answer with

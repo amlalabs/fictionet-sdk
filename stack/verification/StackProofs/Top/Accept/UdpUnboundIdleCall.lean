@@ -50,6 +50,11 @@ theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.Stat
   | pollIngressSingle _ _ _ ran => exact aged (public_poll_ingress_single_udp_aged storage entries ran)
   | pollEgress _ _ _ ran => exact aged (public_poll_egress_udp_aged storage entries ran)
   | syncSockets _ ran => exact aged (public_sync_udp_aged storage ran)
+  | setAnyIp _ _ _ ran => exact aged (public_sync_udp_aged storage (StackEffect.set_any_ip_ran ran).2.2)
+  | setIpAddrs _ _ _ _ ran =>
+    obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    · exact idle
+    · exact aged (public_sync_udp_aged storage syncs)
   | pollMaintenance _ _ _ ran => exact aged (public_poll_maintenance_udp_aged storage entries ran)
   | learnNeighbour4 _ _ _ _ ran => exact aged (udpSocketUnblocked_aged storage (stack_learn_neighbour4_told ran).2)
   | addTcp _ _ ran => exact same (congrArg (·.udp) (tcp_add_only ran))

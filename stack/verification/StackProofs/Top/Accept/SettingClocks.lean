@@ -52,7 +52,7 @@ theorem setting_clock_le {before after : p.State} {call : PublicCall p before af
       | setting ev => exact absurd rfl (low.noIpSetting _ here ev)
       | _ => cases clock
     | _ => cases clock
-  case setIpAddrs answer _ _ =>
+  case setIpAddrs answer _ _ _ =>
     cases answer with
     | false => rw [(low.2.2.1 rfl).2] at here; cases here
     | true =>

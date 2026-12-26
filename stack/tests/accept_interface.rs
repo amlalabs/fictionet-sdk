@@ -78,6 +78,22 @@ const fn held(iface: &Iface) -> (usize, bool, i64) {
     )
 }
 
+/// The group calls, whatever they answer.
+fn each_group(iface: &mut Iface, start: (usize, bool, i64)) {
+    for group in [0xE000_0001_u32, 0xE000_00FB, 0x0A00_0001] {
+        let joined = iface.stack_mut().join_group4(group);
+        assert_eq!(held(iface), start, "join_group4 answered {joined}");
+        let left = iface.stack_mut().leave_group4(group);
+        assert_eq!(held(iface), start, "leave_group4 answered {left}");
+    }
+    for group in [0xFF02_0000_0000_0000_0000_0000_0000_00FB_u128, 1] {
+        let joined = iface.stack_mut().join_group6(group);
+        assert_eq!(held(iface), start, "join_group6 answered {joined}");
+        let left = iface.stack_mut().leave_group6(group);
+        assert_eq!(held(iface), start, "leave_group6 answered {left}");
+    }
+}
+
 fn each(medium: Medium, address: Option<[u8; 6]>) {
     let mut iface = iface(medium, address);
     let start = held(&iface);
@@ -90,7 +106,11 @@ fn each(medium: Medium, address: Option<[u8; 6]>) {
         address: Address::V4([10, 0, 0, 1]),
         prefix_len: 24,
     };
-    for answer in [iface.set_ip_addrs(&[cidr]), iface.set_ip_addrs(&[cidr; 9])] {
+    let mut sockets = fresh_sockets();
+    for answer in [
+        iface.set_ip_addrs(&[cidr], &mut sockets),
+        iface.set_ip_addrs(&[cidr; 9], &mut sockets),
+    ] {
         assert_eq!(held(&iface), start, "set_ip_addrs answered {answer}");
     }
     let route = GivenRoute {
@@ -105,18 +125,7 @@ fn each(medium: Medium, address: Option<[u8; 6]>) {
     for answer in [iface.set_routes(&[route]), iface.set_routes(&[route; 9])] {
         assert_eq!(held(&iface), start, "set_routes answered {answer}");
     }
-    for group in [0xE000_0001_u32, 0xE000_00FB, 0x0A00_0001] {
-        let joined = iface.stack_mut().join_group4(group);
-        assert_eq!(held(&iface), start, "join_group4 answered {joined}");
-        let left = iface.stack_mut().leave_group4(group);
-        assert_eq!(held(&iface), start, "leave_group4 answered {left}");
-    }
-    for group in [0xFF02_0000_0000_0000_0000_0000_0000_00FB_u128, 1] {
-        let joined = iface.stack_mut().join_group6(group);
-        assert_eq!(held(&iface), start, "join_group6 answered {joined}");
-        let left = iface.stack_mut().leave_group6(group);
-        assert_eq!(held(&iface), start, "leave_group6 answered {left}");
-    }
+    each_group(&mut iface, start);
     for timeout in [Duration::from_secs(30), Duration::from_micros(0)] {
         let taken = iface.stack_mut().set_reassembly_timeout(timeout);
         assert_eq!(
@@ -146,7 +155,7 @@ fn each(medium: Medium, address: Option<[u8; 6]>) {
         assert_eq!(held(&iface), (limit, start.1, start.2), "set_receive_limit");
     }
     for on in [true, false, true] {
-        iface.stack_mut().set_any_ip(on);
+        iface.set_any_ip(on, &mut sockets);
         assert_eq!(held(&iface), (usize::MAX, on, start.2), "set_any_ip");
     }
 }
@@ -171,7 +180,7 @@ fn set_routes_draw_port_and_the_receive_limit_keep_what_was_given() {
         address: Address::V4([10, 0, 0, 1]),
         prefix_len: 24,
     };
-    assert!(iface.set_ip_addrs(&[cidr]));
+    assert!(iface.set_ip_addrs(&[cidr], &mut fresh_sockets()));
     assert!(iface.stack_mut().join_group4(0xE000_00FB));
     let route = GivenRoute {
         cidr: GivenCidr {
@@ -322,8 +331,9 @@ fn remaining_interface_setters_keep_and_update_given_state() {
             expires_at: None,
         };
 
+        let mut sockets = fresh_sockets();
         assert!(iface.set_routes(&[route]));
-        assert!(iface.set_ip_addrs(&[cidr1]));
+        assert!(iface.set_ip_addrs(&[cidr1], &mut sockets));
         assert_eq!(iface.ip_addrs(), [cidr1]);
         assert!(one_route(iface.routes(), &route));
 
@@ -339,17 +349,17 @@ fn remaining_interface_setters_keep_and_update_given_state() {
         };
 
         // set_ip_addrs keeps routes and joined groups, updates ip_addrs only when accepted.
-        assert!(!iface.set_ip_addrs(&[bad_cidr]));
+        assert!(!iface.set_ip_addrs(&[bad_cidr], &mut sockets));
         keeps(&iface, cidr1);
 
-        assert!(!iface.set_ip_addrs(&[cidr1; 9]));
+        assert!(!iface.set_ip_addrs(&[cidr1; 9], &mut sockets));
         keeps(&iface, cidr1);
 
-        assert!(iface.set_ip_addrs(&[cidr2]));
+        assert!(iface.set_ip_addrs(&[cidr2], &mut sockets));
         keeps(&iface, cidr2);
 
         // set_any_ip, set_reassembly_timeout, set_hardware_addr keep given lists and groups.
-        iface.stack_mut().set_any_ip(true);
+        iface.set_any_ip(true, &mut sockets);
         assert!(iface.stack().any_ip());
         keeps(&iface, cidr2);
 
@@ -497,7 +507,7 @@ fn learn_neighbour4_and_sync_sockets_keep_interface_and_sockets() {
             address: Address::V4([10, 0, 0, 1]),
             prefix_len: 24,
         };
-        assert!(iface.set_ip_addrs(&[cidr]));
+        assert!(iface.set_ip_addrs(&[cidr], &mut sockets));
         assert!(iface.stack_mut().join_group4(0xE000_00FB));
         let h_tcp = sockets.add_tcp().expect("tcp slot free");
         let h_udp = sockets.add_udp().expect("udp slot free");
@@ -550,4 +560,58 @@ fn learn_neighbour4_and_sync_sockets_keep_interface_and_sockets() {
         iface.sync_sockets(&mut sockets);
         assert!(sockets.udp_mut().send_written(iface.stack(), h_udp).is_ok());
     }
+}
+
+/// A SYN waits for the link address of 10.0.0.200. New addresses take that remote off the link, and the router for it is
+/// known, so the SYN can go now.
+#[test]
+fn poll_at_says_now_after_new_addresses() {
+    let mut iface = iface(Medium::Ethernet, Some([2, 0, 0, 0, 0, 1]));
+    let mut sockets = fresh_sockets();
+    let mut wire = Wire {
+        medium: Medium::Ethernet,
+        frame: Vec::new(),
+    };
+    let four = |host| Address::V4([10, 0, 0, host]);
+    let own = |prefix_len| GivenCidr {
+        address: four(1),
+        prefix_len,
+    };
+    assert!(iface.set_ip_addrs(&[own(24)], &mut sockets));
+    assert!(iface.set_routes(&[GivenRoute {
+        cidr: GivenCidr {
+            address: Address::V4([0; 4]),
+            prefix_len: 0,
+        },
+        via_router: four(3),
+        preferred_until: None,
+        expires_at: None,
+    }]));
+    let now = Instant::from_millis(7);
+    iface.poll_maintenance(now, &mut sockets);
+    iface
+        .stack_mut()
+        .learn_neighbour4(&mut sockets, 0x0A00_0003, [2, 0, 0, 0, 0, 3]);
+    let stream = sockets.add_tcp().expect("a free row");
+    let to = Endpoint {
+        address: four(200),
+        port: 80,
+    };
+    let from = ListenEndpoint {
+        address: None,
+        port: 49152,
+    };
+    sockets
+        .tcp_mut()
+        .connect(stream, iface.context(), to, from)
+        .expect("connects");
+    iface.poll(now, &mut wire, &mut sockets);
+    assert_eq!(wire.frame[12..14], [8, 6], "the SYN waits for ARP");
+    assert!(iface.poll_at(now, &sockets).is_some_and(|due| due > now));
+
+    assert!(iface.set_ip_addrs(&[own(25)], &mut sockets));
+    let due = iface.poll_at(now, &sockets);
+    iface.poll(now, &mut wire, &mut sockets);
+    assert_eq!(wire.frame[12..14], [8, 0], "the SYN goes at {now:?}");
+    assert_eq!(due, Some(now));
 }

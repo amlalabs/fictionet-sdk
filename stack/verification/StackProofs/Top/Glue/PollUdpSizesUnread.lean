@@ -1,19 +1,19 @@
 import StackProofs.Effect.BindUdp
-import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeEgressCore
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindNative
-import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollStandardStackCopy
 import StackProofs.Top.Glue.SocketSync
 import UdpLayer.Top.BindSizes
 import StackProofs.Lemmas.SameVec
+import StackProofs.Lemmas.SliceWritten
+import StackProofs.Lemmas.StackStorageSliceVec
 import UdpLayer.Effect.Source4Of
 import UdpLayer.Top.CheckSourcesUnsourced
 
-/-! # UDP's sizes before the first poll
+/-! # UDP's sizes before the sockets are told of an address
 
-A bind copies the interface's sizes to UDP's table. No call of the program reads them there, and the first poll
-writes them again. So a program that binds its sockets before the interface has an address sends, reads and polls as
-one whose table has no sizes yet (`bind_udp_unsourced`, `send_slice_sized`, `recv_slice_sized`, `poll_sized`). -/
+A bind copies the interface's sizes to UDP's table. No later bind reads them there, and the word of the addresses writes
+them again. So a program that binds its sockets before the interface has an address goes on as one whose table has no sizes
+yet (`bind_udp_unsourced`, `sync_sockets_slow_sized`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackEffect.StorageSliceVec
@@ -22,17 +22,13 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {D TM UM TE UE B G C O U P Rows Addr : Type} {R MB : Usize} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+variable {TM UM TE UE B G C O U P Rows Addr : Type} {R MB : Usize} {udp : sockets.UdpMemory UM UE U P Rows Addr}
   {tcp : sockets.TcpMemory TM TE B G C O} {handle : sockets.UdpHandle}
 local notation "Table" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
 /-- The table with other sizes. -/
 def sized (table : Table) (sizes : Usize × Usize) : Table :=
   { table with udp := { table.udp with size4_max := sizes.1, size6_max := sizes.2 } }
-
-local macro "pop" value:rcasesPat "from" run:ident : tactic => `(tactic|
-  (obtain ⟨$value, step, $run⟩ := Library.bind_ok_inv $run
-   simp only [step, Std.bind_ok, uncurry_apply_pair] at $run:ident ⊢; clear step))
 
 theorem bind_sized {table next : Table} {endpoint : sockets.ListenEndpoint} (sizes : Usize × Usize)
     (named : endpoint.port ≠ 0#u16)
@@ -44,69 +40,6 @@ theorem bind_sized {table next : Table} {endpoint : sockets.ListenEndpoint} (siz
     exact udpSockets_checked_bind_of_layer_run (before := sized table sizes) found there free
       (UdpLayerTop.bind_at_sized sizes.1 sizes.2 named layer)
   | _ => cases answered
-
-theorem send_slice_sized {table next : Table} {stack : Stack R MB} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    {answer} (sizes : Usize × Usize)
-    (run : sockets.udp_calls.UdpSockets.send_slice udp table stack handle data to_ = ok (answer, next)) :
-    sockets.udp_calls.UdpSockets.send_slice udp (sized table sizes) stack handle data to_ =
-      ok (answer, sized next sizes) := by
-  have rowOf : sockets.udp.UdpSockets.row_of udp (sized table sizes) handle =
-    sockets.udp.UdpSockets.row_of udp table handle := rfl
-  have ends (entries : UE) (at_ mode len) :
-      sockets.udp_calls.UdpSockets.ends_now udp { sized table sizes with entries } stack at_ mode to_ len =
-        sockets.udp_calls.UdpSockets.ends_now udp { table with entries } stack at_ mode to_ len := rfl
-  dsimp only [sized] at ends
-  unfold sockets.udp_calls.UdpSockets.send_slice at run ⊢
-  rw [rowOf]
-  pop _ from run
-  split at run
-  · dsimp only [sized]
-    pop ⟨_, _⟩ from run
-    pop ⟨_, _⟩ from run
-    split at run
-    · cases Library.ok_inj run; rfl
-    · simp only [ends]
-      pop _ from run
-      pop _ from run
-      split at run
-      · rename_i ends
-        obtain ⟨_, _, _⟩ := ends
-        pop ⟨_, _⟩ from run
-        split at run
-        · cases Library.ok_inj run; rfl
-        · pop ⟨_, _⟩ from run
-          split at run <;> rename_i pushed <;> simp only [pushed, ite_true, Bool.false_eq_true, ite_false] <;>
-            cases Library.ok_inj run <;> rfl
-      · pop _ from run
-        cases Library.ok_inj run; rfl
-  · cases Library.ok_inj run; rfl
-
-theorem recv_slice_sized {table next : Table} {out filled : Slice U8} {answer} (sizes : Usize × Usize)
-    (run : sockets.udp_calls.UdpSockets.recv_slice udp table handle out = ok (answer, next, filled)) :
-    sockets.udp_calls.UdpSockets.recv_slice udp (sized table sizes) handle out =
-      ok (answer, sized next sizes, filled) := by
-  have rowOf : sockets.udp.UdpSockets.row_of udp (sized table sizes) handle =
-    sockets.udp.UdpSockets.row_of udp table handle := rfl
-  unfold sockets.udp_calls.UdpSockets.recv_slice at run ⊢
-  rw [rowOf]
-  pop _ from run
-  split at run
-  · dsimp only [sized]
-    pop ⟨_, _⟩ from run
-    split at run
-    · cases Library.ok_inj run; rfl
-    · pop _ from run
-      split at run
-      · cases Library.ok_inj run; rfl
-      · pop _ from run
-        split at run <;> rename_i few
-        · rw [ite_eq_left few]; cases Library.ok_inj run; rfl
-        · rw [ite_eq_right few]
-          pop _ from run
-          pop _ from run
-          pop _ from run
-          cases Library.ok_inj run; rfl
-  · cases Library.ok_inj run; rfl
 
 /-- The sizes a sync finds are not read. -/
 theorem sync_sockets_slow_sized (s : iface.InterfaceOf R MB) (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
@@ -120,22 +53,6 @@ theorem sync_sockets_slow_sized (s : iface.InterfaceOf R MB) (set : sockets.Sock
     rfl
   unfold iface.InterfaceOf.sync_sockets_slow
   simp only [copy]
-
-/-- The first poll writes the sizes, so it does the same whatever they are. -/
-theorem poll_sized {driver : device.Device D} {s : iface.InterfaceOf R MB} {dev : D}
-    {set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} (sizes : Usize × Usize) (first : set.config_gen = 0#u64)
-    (told : s.stack.config_gen ≠ 0#u64) (unchanged : s.changed = false) :
-    iface.InterfaceOf.poll driver tcp udp s s.now dev { set with udp := sized set.udp sizes } =
-      iface.InterfaceOf.poll driver tcp udp s s.now dev set := by
-  have stale : (set.config_gen != s.stack.config_gen) = true := by rw [first]; simpa using told.symm
-  have medium (ip : Bool) (table : Table) := poll_medium_dispatch ip driver tcp udp s s s s.now s.now dev
-    { set with udp := table } (borrow_advance_time_same s) (by simp [unchanged])
-  have same := sync_sockets_slow_sized (tcp := tcp) (udp := udp) s (clockedSockets set s.stack.last_now) sizes
-  have flag : facade.has_aux_flag set.config_gen = ok false := by rw [first]; exact borrowed_has_aux_flag_zero
-  rw [poll_dispatch, poll_dispatch]
-  split <;> rw [medium _ (sized set.udp sizes), medium _ set.udp] <;>
-    simp only [stale, flag, ite_true, Std.bind_ok, Bool.false_eq_true, ite_false] <;>
-    exact congrArg₂ Std.bind same rfl
 
 /-- A table on plain storage has only such rows when its list has. -/
 theorem rows_unsourced {T : Type} {read : core.convert.AsRef T (Slice (fictionet_layer_udp.Socket U P))}

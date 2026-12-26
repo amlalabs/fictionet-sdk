@@ -47,7 +47,9 @@ def net.Net.set_any_ip
     Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
     Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB)
   := do
-  let io ← iface.InterfaceOf.set_any_ip self.iface any_ip
-  ok { self with iface := io }
+  let (io, ss) ←
+    iface.InterfaceOf.set_any_ip fictionet_stacksocketsTcpMemoryInst
+      fictionet_stacksocketsUdpMemoryInst self.iface any_ip self.sockets
+  ok { iface := io, sockets := ss }
 
 end fictionet_net

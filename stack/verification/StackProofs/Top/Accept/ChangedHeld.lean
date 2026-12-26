@@ -38,9 +38,9 @@ theorem PublicCall.changed_after {before after : p.State} {m : PublicModel p} (c
   case pollMaintenance ran => exact public_poll_maintenance_applies ran
   case pollAt ran => exact congrArg (·.changed) (StackEffect.poll_at_keeps_iface ran)
   case pollDelay ran => exact congrArg (·.changed) (StackEffect.poll_delay_keeps_iface ran)
-  case setIpAddrs answer next ran =>
+  case setIpAddrs answer next _ ran =>
     change next.changed = _
-    rcases set_ip_addrs_made ran with ⟨-, rfl, same⟩ | ⟨_, _, _, _, _, _, mid, -, -, -, -, taken, same⟩
+    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨-, rfl, same⟩ | ⟨_, _, _, _, _, _, mid, -, -, -, -, taken, same⟩
     · exact congrArg (·.changed) same
     rcases taken with ⟨⟨clear, -⟩, rfl, rfl⟩ | ⟨-, set⟩
     · exact (congrArg (·.changed) same).trans clear

@@ -27,8 +27,8 @@ import StackProofs.Top.Glue.PollReturnsTcpAccept
 /-! # Every public call that moves no frame returns
 
 From every reached state, for any arguments. `PublicAsk.Needs` names what a call asks of its
-caller: a drawn port asks for four octets left in the port stream, and `sync_sockets`, `poll_maintenance`, which runs it, and
-a bind of a UDP socket ask for a memory that takes a list of addresses, which the crate's own memories do.
+caller: a drawn port asks for four octets left in the port stream, and `sync_sockets`, `set_ip_addrs`,
+`set_any_ip` and `poll_maintenance`, which run it, and a bind of a UDP socket ask for a memory that takes a list of addresses, which the crate's own memories do.
 
 `PublicTablesKept` holds at the start and is kept by every call, so it asks nothing of a caller. -/
 
@@ -49,7 +49,7 @@ def PublicAsk.movesFrames : PublicAsk p → Bool
 def PublicAsk.Needs (before : p.State) : PublicAsk p → Prop
   | .drawPort => PortsLeft before.ifaceState.cx
   | .connect _ _ _ endpoint => endpoint.port = 0#u16 → PortsLeft before.ifaceState.cx
-  | .syncSockets | .pollMaintenance _ | .bindUdp .. => AddressesSet p
+  | .syncSockets | .setIpAddrs _ | .setAnyIp _ | .pollMaintenance _ | .bindUdp .. => AddressesSet p
   | _ => True
 
 /-- What the tables hold after every call, beside what `PublicReached` says. -/
@@ -78,9 +78,9 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | tcpOptions handle minted => exact PublicAsk.tcpOptions_returns kept.tcp.fit handle minted
   | pollAt => exact reached.pollAt_returns _
   | pollDelay => exact reached.pollDelay_returns _
-  | setIpAddrs => exact reached.setIpAddrs_returns _
+  | setIpAddrs => exact reached.setIpAddrs_returns needs _
   | setRoutes => exact PublicAsk.setRoutes_returns _
-  | setAnyIp => exact reached.setAnyIp_returns _
+  | setAnyIp => exact reached.setAnyIp_returns needs _
   | joinGroup4 => exact reached.joinGroup4_returns _
   | joinGroup6 => exact reached.joinGroup6_returns _
   | leaveGroup4 => exact reached.leaveGroup4_returns _

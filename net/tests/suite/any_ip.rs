@@ -189,3 +189,84 @@ fn any_ip_serves_a_site_address_over_ip() {
 fn any_ip_serves_a_site_address_over_ethernet() {
     serve_as_site(Medium::Ethernet);
 }
+
+/// IP refuses the data of a stream from an address the server only takes in while `any_ip` is off. Right after `any_ip`
+/// is on again, `poll_at` says now, and the poll sends the data.
+#[test]
+fn any_ip_on_again_lets_a_refused_segment_go_now() {
+    let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
+    let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
+    let n = Rc::new(RefCell::new(0));
+    let mut dg = Pipe {
+        frame: Vec::new(),
+        rx: x.clone(),
+        tx: y.clone(),
+        medium: Medium::Ip,
+        sent: n.clone(),
+    };
+    let mut ds = Pipe {
+        frame: Vec::new(),
+        rx: y,
+        tx: x.clone(),
+        medium: Medium::Ip,
+        sent: n,
+    };
+    let mut guest = net(&mut dg, 1);
+    let by = |last| [Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, last))];
+    guest.set_routes(&by(2)).unwrap();
+    let mut server = net(&mut ds, 2);
+    server.set_any_ip(true);
+    server.set_routes(&by(2)).unwrap();
+    let mut listener = server.listen(80).unwrap();
+    let _client = guest.connect(IpEndpoint::new(SITE, 80), 10000).unwrap();
+    for ms in 0..4 {
+        settle(
+            Instant::from_millis(ms),
+            &mut [(&mut guest, &mut dg), (&mut server, &mut ds)],
+        );
+    }
+    let stream = server.accept(&mut listener).unwrap().unwrap();
+    let now = Instant::from_millis(50);
+    server.poll(now, &mut ds);
+    server.set_any_ip(false);
+    server.tcp_mut(&stream).send(b"data").unwrap();
+    server.poll(now, &mut ds);
+    let refused = x.borrow().len();
+    assert!(server.poll_at(now).is_some_and(|due| due > now));
+    server.set_any_ip(true);
+    let due = server.poll_at(now);
+    server.poll(now, &mut ds);
+    assert_eq!(x.borrow().len(), refused + 1, "the data goes at {now:?}");
+    assert_eq!(due, Some(now));
+}
+
+/// A datagram from such an address waits for ARP. Right after `any_ip` is off, `poll_at` says now, and the poll tells
+/// that the datagram cannot go.
+#[test]
+fn any_ip_off_refuses_a_waiting_datagram_now() {
+    let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
+    let mut ds = Pipe {
+        frame: Vec::new(),
+        rx: Rc::new(RefCell::new(VecDeque::new())),
+        tx: x,
+        medium: Medium::Ethernet,
+        sent: Rc::new(RefCell::new(0)),
+    };
+    let mut server = net(&mut ds, 2);
+    server.set_any_ip(true);
+    server
+        .set_routes(&[Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 2))])
+        .unwrap();
+    let now = Instant::from_millis(50);
+    server.poll(now, &mut ds);
+    let socket = server.bind_udp(53).unwrap();
+    let to = UdpMetadata::new(IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 9), Some(SITE));
+    server.udp_mut(&socket).send_to(b"data", to).unwrap();
+    server.poll(now, &mut ds);
+    assert!(server.poll_at(now).is_some_and(|due| due > now));
+    server.set_any_ip(false);
+    let due = server.poll_at(now);
+    server.poll(now, &mut ds);
+    assert!(server.udp_mut(&socket).take_error().unwrap().is_some());
+    assert_eq!(due, Some(now));
+}

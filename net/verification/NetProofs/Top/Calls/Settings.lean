@@ -14,13 +14,13 @@ variable {p : PublicProfile} {n n' : NetOf p} {dev : p.D}
 
 /-- `Net::set_any_ip` is one `set_any_ip` of the stack. -/
 theorem set_any_ip {on : Bool} (ran : fictionet_net.net.Net.set_any_ip p.tcp p.udp n on = ok n') :
-    ∃ next below, Leaves (before := stateOf n dev) (one (.setAnyIp on next below)) (stateOf n' dev) := by
-  simp only [fictionet_net.net.Net.set_any_ip, fictionet_net.iface.InterfaceOf.set_any_ip, StackEffect.interface_stack_mut_eq, Std.bind_ok] at ran
-  obtain ⟨_, inner, rest⟩ := Counted.bind_ok_inv ran
+    ∃ next told below, Leaves (before := stateOf n dev) (one (.setAnyIp on next told below)) (stateOf n' dev) := by
+  simp only [fictionet_net.net.Net.set_any_ip, fictionet_net.iface.InterfaceOf.set_any_ip] at ran
+  obtain ⟨⟨_, told⟩, inner, rest⟩ := Counted.bind_ok_inv ran
   obtain rfl := Library.ok_inj rest
-  obtain ⟨next, run, rest⟩ := Counted.bind_ok_inv inner
-  obtain rfl := Library.ok_inj rest
-  exact ⟨next, run, rfl⟩
+  obtain ⟨⟨next, _⟩, run, rest⟩ := Counted.bind_ok_inv inner
+  cases Library.ok_inj rest
+  exact ⟨next, told, run, rfl⟩
 
 /-- `Net::set_receive_limit` is one `set_receive_limit` of the stack. -/
 theorem set_receive_limit {limit : Usize} (ran : fictionet_net.net.Net.set_receive_limit p.tcp p.udp n limit = ok n') :

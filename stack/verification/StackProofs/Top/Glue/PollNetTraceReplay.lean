@@ -64,33 +64,67 @@ def PublicCall.DeviceCalls {p : PublicProfile} {before after : p.State} (call : 
   | _ => events = []
 
 open PublicObservation in
-/-- What the call showed: the model moved by exactly that, the device events are those of
-this native run, Link counts the same frames, and the receive limit chose between the
-frames. The call itself holds its inputs, its answer and its run. -/
-structure PublicCall.Valid (p : PublicProfile) {before after : p.State} (call : PublicCall p before after)
-    (start next : PublicModel p) (seen : List (PublicObservation p)) : Prop where
+/-- What a native run from `before` showed: the model moved by exactly that, the device events are those
+`onDevice` names, Link counts the same frames, and the receive limit chose between the frames. -/
+structure PublicStepValid (p : PublicProfile) (before : p.State) (onDevice : List (PublicDeviceEvent p.D) → Prop)
+    (onIp : List (IpStepMade p.R p.MB p.TransportTurn) → Prop) (start next : PublicModel p)
+    (seen : List (PublicObservation p)) : Prop where
   follows : start.Follows seen next
-  device : call.DeviceCalls (device seen)
+  device : onDevice (device seen)
   /-- The calls of IP under the steps that made them, and what these steps did. -/
-  ipSteps : ∃ rows, call.IpSteps (rows.map (·.step)) ∧ PublicStepsMade p rows start seen next
+  ipSteps : ∃ rows, onIp (rows.map (·.step)) ∧ PublicStepsMade p rows start seen next
   frames : linkDeviceFrames (links seen) = deviceLinkFrames seen
   /-- Only a transport on bare IP writes past the native Link. -/
   bypass : ∀ op, .transmitted (.fromIp op) ∈ seen → before.ifaceState.stack.link.medium = .Ip
   read : ∀ frame ∈ framesRead seen, frame.length ≤ before.ifaceState.stack.link.receive_limit.val
   overLimit : ∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length
 
+/-- What a call showed, on the device and at IP as its own run did. The call itself holds its inputs, its answer
+and its run. -/
+abbrev PublicCall.Valid (p : PublicProfile) {before after : p.State} (call : PublicCall p before after)
+    (start next : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
+  PublicStepValid p before call.DeviceCalls call.IpSteps start next seen
+
+/-- A run that took nothing from the device, and then one that did not either and made no step of IP. -/
+theorem PublicStepValid.then_quiet {p : PublicProfile} {before mid : p.State}
+    {onIp : List (IpStepMade p.R p.MB p.TransportTurn) → Prop} {start middle next : PublicModel p}
+    {first later : List (PublicObservation p)} (one : PublicStepValid p before (· = []) onIp start middle first)
+    (two : PublicStepValid p mid (· = []) (· = []) middle next later) :
+    PublicStepValid p before (· = []) onIp start next (first ++ later) := by
+  have silent : PublicObservation.device later = [] := two.device
+  have untouched := List.filterMap_eq_nil_iff.mp silent
+  have untouched₁ := List.filterMap_eq_nil_iff.mp (show PublicObservation.device first = [] from one.device)
+  have none_ {o : PublicObservation p} (here : o ∈ first ++ later) := (List.mem_append.mp here).elim (untouched₁ o) (untouched o)
+  obtain ⟨rows, made, ran⟩ := one.ipSteps
+  obtain ⟨_, nothing, ran'⟩ := two.ipSteps
+  obtain rfl := List.map_eq_nil_iff.mp nothing
+  exact {
+    follows := one.follows.trans two.follows
+    device := List.filterMap_eq_nil_iff.mpr fun _ here => none_ here
+    ipSteps := ⟨rows, made, by simpa only [List.append_nil] using ran.trans ran'⟩
+    frames := by simp only [PublicObservation.links_append, linkDeviceFrames_append,
+      PublicObservation.deviceLinkFrames_append, one.frames, two.frames]
+    bypass := fun _ here => nomatch none_ here
+    read := fun _ here => by
+      obtain ⟨_, there, is_⟩ := List.mem_filterMap.mp here
+      split at is_ <;> first | exact nomatch none_ there | exact nomatch is_
+    overLimit := fun _ here => by
+      obtain ⟨_, there, is_⟩ := List.mem_filterMap.mp here
+      split at is_ <;> first | exact nomatch none_ there | exact nomatch is_ }
+
 open PublicObservation in
-/-- A call without a step that can call IP: it gives IP no unit and ends no datagram. -/
-theorem PublicCall.Valid.stepless {p : PublicProfile} {before after : p.State} {call : PublicCall p before after}
+/-- A run without a step that can call IP: it gives IP no unit and ends no datagram. -/
+theorem PublicStepValid.stepless {p : PublicProfile} {before : p.State} {onDevice : List (PublicDeviceEvent p.D) → Prop}
+    {onIp : List (IpStepMade p.R p.MB p.TransportTurn) → Prop}
     {start next : PublicModel p} {seen : List (PublicObservation p)} (follows : start.Follows seen next)
-    (device_ : call.DeviceCalls (PublicObservation.device seen)) (ip : call.IpSteps []) (owed : next.owed = start.owed)
+    (device_ : onDevice (PublicObservation.device seen)) (ip : onIp []) (owed : next.owed = start.owed)
     (units : next.transportUnits = start.transportUnits) (ended : next.ended = start.ended)
     (accepted : start.accepted.map (·.accepted) <+: next.accepted.map (·.accepted))
     (frames : linkDeviceFrames (links seen) = deviceLinkFrames seen)
     (bypass : ∀ op, .transmitted (.fromIp op) ∈ seen → before.ifaceState.stack.link.medium = .Ip)
     (read : ∀ frame ∈ framesRead seen, frame.length ≤ before.ifaceState.stack.link.receive_limit.val)
     (overLimit : ∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length) :
-    call.Valid p start next seen :=
+    PublicStepValid p before onDevice onIp start next seen :=
   ⟨follows, device_, ⟨[], ip, .none follows owed units ended accepted⟩, frames, bypass, read, overLimit⟩
 
 /-- The law of one call at one reached state. -/

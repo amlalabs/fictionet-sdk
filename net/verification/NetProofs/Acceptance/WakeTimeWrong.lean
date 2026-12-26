@@ -3,6 +3,8 @@ import NetProofs.Acceptance.WakeTime
 import NetProofs.Acceptance.WakeTimeStart
 import LinkLayer.Top.WakeClock
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
+import StackProofs.Top.Glue.PollReturnsConfigure
+import StackProofs.Top.Glue.PollToldIdle
 import StackProofs.Top.Glue.PollStandardOwnedPublicBind
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindOwnedRows
 import TcpLayer.Top.Wake.Far
@@ -63,29 +65,29 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
     (_ : PublicTrace Lo initial (stateOf n dev)) (rowA rowB : _), n.iface.core.now = ⟨0#i64⟩ ∧
       n.sockets.udp.udp.deferred_at = core.num.U64.MAX ∧
       n.sockets.udp.udp.rows.slice.val = [rowA, rowB] ∧ rowA.tx.len ≠ 0#usize := by
-  obtain ⟨fresh, next, make, configured, _, _, _, _, _, _, _, sizes, now, _, _, _, _, _, ready, _⟩ :=
-    bare_ip_loopback_interface_configure keys ports ipv4Ids ⟨0#i64⟩
+  obtain ⟨fresh, next, make, gives, sources, sizes, _, ready⟩ := bare_ip_loopback_ready keys ports ipv4Ids ⟨0#i64⟩
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf make set
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair set
   obtain ⟨mintedA, mintedB⟩ := minted set pair
-  obtain ⟨s₃, s₄, _, rowA, rowB, m, met, pay, _, bindA, bindB, send, rows, _, _, view, rest⟩ :=
-    standard_owned_udp_pair_send set pair 1#u16 2#u16 (by decide) (by decide) (by decide) (Array.repeat 4#usize 1#u8)
-      bareIpLoopbackOctets (by decide) one_ (by decide) (by decide)
-  have idle : OwnedSocketIdle _ := rest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have addA : sockets.SocketSet.add_udp Lo.tcp Lo.udp (ss : Lo.Sockets) = ok (.Ok a, (s₁ : Lo.Sockets)) := pair.first
-  have addB : sockets.SocketSet.add_udp Lo.tcp Lo.udp (s₁ : Lo.Sockets) = ok (.Ok b, (s₂ : Lo.Sockets)) := pair.second
+  obtain ⟨s₃, s₄, told, queued, rowA, rowB, _, _, _, bindA, bindB, sent⟩ :=
+    bare_ip_loopback_told_send sources sizes ready.generation set pair 1#u16 2#u16 (by decide) (by decide) (by decide) one_
+      (by decide)
+  have deferred : queued.udp.udp.deferred_at = core.num.U64.MAX := by rw [sent.udp]; exact sent.idle.udpDeferred
   obtain ⟨publicA, publicB⟩ := standard_owned_udp_pair_public_bind set pair (by decide) (by decide) (by decide)
     (bare_ip_loopback_unaddressed make) bindA bindB
-  obtain ⟨u, ranSend, rfl⟩ := ownedUdpSend_run (send _ _ next.stack (by rw [ready.addressCount]; decide)
-    (bare_ip_loopback_picks_own ready.addressCount ready.address _) (loopback_send_fits sizes (by decide)))
-  refine ⟨_, { iface := { core := next }, sockets := { s₂ with udp := sized u fresh.stack.sizes } }, ⟨[], none⟩, start,
-    .cons (.addUdp (.Ok a) s₁ (by exact addA)) <| .cons (.addUdp (.Ok b) s₂ (by exact addB)) <|
-    .cons (.bindUdp a mintedA ⟨none, 1#u16⟩ (.Ok ()) { s₂ with udp := sized s₃.udp fresh.stack.sizes } (by exact publicA)) <|
-    .cons (.bindUdp b mintedB ⟨none, 2#u16⟩ (.Ok ()) { s₂ with udp := sized s₄.udp fresh.stack.sizes } (by exact publicB)) <|
-    .cons (.setIpAddrs bareIpLoopbackCidrs true next (by exact configured)) <|
-    .cons (.udpSendSlice a mintedA _ _ (.Ok ()) _ (by exact send_slice_sized _ ranSend)) <| .nil _, rowA, rowB, now, idle.udpDeferred,
-    rows, UdpLayerTop.queue_busy view⟩
+  obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindA
+  obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindB
+  obtain ⟨u, send, rfl⟩ := ownedUdpSend_run (sent.send _ _ next.stack (by rw [ready.one]; decide)
+    (bare_ip_loopback_picks_own ready.one ready.head _) (loopback_send_fits sizes (by decide)))
+  exact ⟨_, { iface := { core := next }, sockets := { told with udp := u } }, ⟨[], none⟩, start,
+    .cons (.addUdp (.Ok a) s₁ pair.first) <| .cons (.addUdp (.Ok b) s₂ pair.second) <|
+    .cons (.bindUdp a mintedA ⟨none, 1#u16⟩ (.Ok ()) _ publicA) <|
+    .cons (.bindUdp b mintedB ⟨none, 2#u16⟩ (.Ok ()) _ publicB) <|
+    .cons (.setIpAddrs bareIpLoopbackCidrs true next told (set_ip_addrs_first gives sent.idle.generation ready.generation
+      ((sync_sockets_slow_sized next _ fresh.stack.sizes).trans sent.sync))) <|
+    .cons (.udpSendSlice a mintedA _ _ (.Ok ()) _ send) <| .nil _, rowA, rowB, ready.now, deferred, sent.rows,
+    UdpLayerTop.queue_busy sent.view⟩
 
 /-- A network with an address, no socket and nothing to do. -/
 theorem resting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : PublicNetStart Lo initial)
@@ -97,11 +99,13 @@ theorem resting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
     bare_ip_loopback_interface_configure keys ports ipv4Ids ⟨0#i64⟩
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf make set
-  have idle := set.before_sync
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, count, idle⟩ := idle
-  refine ⟨_, { iface := { core := next }, sockets := ss }, ⟨[], none⟩, start,
-    (show PublicTrace Lo ⟨fresh, ⟨[], none⟩, ss⟩ ⟨next, ⟨[], none⟩, ss⟩ from
-      .cons (.setIpAddrs bareIpLoopbackCidrs true next (by exact configured)) (.nil _)), lower, up, idle.tcpIdle, count, sync⟩
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, count, idle⟩ := set.before_sync
+  obtain ⟨_, _, first⟩ := public_net_constructed_reached start
+  obtain ⟨_, _, told, ran⟩ := first.setIpAddrs_returns (addressesSet_owned _ _ _ _) bareIpLoopbackCidrs
+  cases Library.ok_inj (configured.symm.trans (StackEffect.set_ip_addrs_ran ran).1)
+  obtain ⟨tcpIdle, udpCount⟩ := idle.tcpIdle.told ran
+  exact ⟨_, { iface := { core := next }, sockets := told }, ⟨[], none⟩, start,
+    .cons (.setIpAddrs bareIpLoopbackCidrs true next told ran) (.nil _), lower, up, tcpIdle, udpCount.trans count, sync⟩
 
 /-- What the statement says at `waiting`: at once. -/
 private theorem at_once {wakes : Wakes} (meets : WakesMeet wakes) :

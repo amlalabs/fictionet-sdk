@@ -61,6 +61,14 @@ private theorem listen_fresh_frame {sockets_ next : p.Sockets} {endpoint options
       (tcpSockets_set_options_frame p.storage.tcpLayer p.storage.tcpEntries loan.slot set)
     exact frame.trans (listen_frame (stands.of_frame frame) listen)
 
+/-- `sync_sockets` leaves what the room's socket holds. -/
+private theorem sync_sockets_frame (slot : Usize) {s : p.Iface} {set synced : p.Sockets}
+    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp s set = ok synced) : TcpSlotFrame p.tcp slot set.tcp synced.tcp := by
+  obtain ⟨needs, _, synced⟩ := public_sync_sockets_of_run ran
+  cases needs with
+  | false => cases Library.ok_inj synced; exact .refl _ _
+  | true => exact sync_sockets_slow_frame p.storage.tcpLayer slot synced
+
 /-- A call that gives the socket of the room no new one keeps it or ends it. `fresh`: a new socket is given no row
 that is held. -/
 theorem TcpRoomStands.kept_or_over (stands : TcpRoomStands p.tcp p.storage.tcpLayer loan before.sockets.tcp)
@@ -81,11 +89,12 @@ theorem TcpRoomStands.kept_or_over (stands : TcpRoomStands p.tcp p.storage.tcpLa
   | pollEgress _ _ _ ran => exact .inr (stands.over_by_poll_egress entries ran)
   | pollIngressSingle _ _ _ ran => exact .inr (stands.over_by_poll_ingress_single entries ran)
   | pollMaintenance _ _ _ ran => exact keep (poll_maintenance_frame laws entries loan.slot ran)
-  | syncSockets _ ran =>
-    obtain ⟨needs, _, synced⟩ := public_sync_sockets_of_run ran
-    cases needs with
-    | false => cases Library.ok_inj synced; exact .inl stands
-    | true => exact keep (sync_sockets_slow_frame laws loan.slot synced)
+  | syncSockets _ ran => exact keep (sync_sockets_frame loan.slot ran)
+  | setAnyIp _ _ _ ran => exact keep (sync_sockets_frame loan.slot (StackEffect.set_any_ip_ran ran).2.2)
+  | setIpAddrs _ _ _ _ ran =>
+    obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    · exact .inl stands
+    · exact keep (sync_sockets_frame loan.slot syncs)
   | learnNeighbour4 _ _ _ _ ran =>
     exact keep (socketSet_unblocked_frame laws loan.slot (stack_learn_neighbour4_told ran).2)
   | addTcp answer next ran => exact keep (add_frame stands ran fun named is => fresh named next (is ▸ ran))

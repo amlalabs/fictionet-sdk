@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Top.Glue.PollReceiveLoop
+import StackProofs.Top.Glue.PollToldSockets
 import StackProofs.Lemmas.StackStorageSliceVec
 import StackProofs.Top.Glue.PollConfiguredPublicApplicationsStorage
 import StackProofs.Top.Glue.PollReceivePrepBootstrap
@@ -28,10 +29,35 @@ private theorem empty_loopback_receive_frames {R MB : Usize} (s : iface.Interfac
   exact (receive_frames_loop_iff true false bareIpLoopbackDevice vecTcpSocketsMemory
     udpMemory stamp s ⟨[], none⟩ ss false _).mpr (.stop rfl)
 
-/-- At the constructor clock, the first public bare-IP poll runs the slow
-synchronization, on the socket set with the TCP table's clock at the stack's,
-and the empty receive pass. It then runs maintenance and
-finishes the frame cycle on exactly the synchronized socket set. -/
+private theorem still {R MB : Usize} {s : iface.InterfaceOf R MB} {stamp : time.Instant} (clock : s.now = stamp) :
+    iface.InterfaceOf.advance_time s stamp = ok (stamp, s) := by
+  unfold iface.InterfaceOf.advance_time
+  simp [clock, StackTime.total_micros_eq]
+
+/-- At the constructor clock, a poll of sockets that know the interface's addresses finds nothing to receive.
+It runs maintenance twice and finishes the frame cycle. -/
+theorem bare_ip_loopback_told_poll {R MB : Usize} (s : iface.InterfaceOf R MB)
+    (told : AppVecSockets) (stamp : time.Instant)
+    (clock : s.now = stamp) (unchanged : s.changed = false) (medium : s.stack.link.medium = .Ip)
+    (current : told.config_gen = s.stack.config_gen) :
+    iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ told =
+      (do
+        let (_, mid, midSocks) ← iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory s
+          (clockedSockets told s.stack.last_now)
+        let (udpQuiet, next, sockets) ← iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory mid midSocks
+        iface.InterfaceOf.finish_frame_cycle true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
+          next stamp ⟨[], none⟩ sockets false udpQuiet) := by
+  rw [poll_dispatch, medium]
+  rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
+    s s s stamp stamp ⟨[], none⟩ told (still clock) (by simp [unchanged])]
+  simp only [current, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  congr 1
+  funext ⟨_, mid, midSocks⟩
+  exact thenOk (empty_loopback_receive_frames mid midSocks stamp) rfl
+
+/-- At the constructor clock, the first public bare-IP poll of sockets that were told nothing runs the slow
+synchronization, on the socket set with the TCP table's clock at the stack's, and goes on as the poll of
+the synchronized set. -/
 theorem bare_ip_loopback_first_poll {R MB : Usize} (s : iface.InterfaceOf R MB)
     (queued synced : AppVecSockets) (stamp : time.Instant)
     (clock : s.now = stamp) (unchanged : s.changed = false) (medium : s.stack.link.medium = .Ip)
@@ -45,28 +71,11 @@ theorem bare_ip_loopback_first_poll {R MB : Usize} (s : iface.InterfaceOf R MB)
         let (udpQuiet, next, sockets) ← iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory mid midSocks
         iface.InterfaceOf.finish_frame_cycle true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
           next stamp ⟨[], none⟩ sockets false udpQuiet) := by
-  have effective : iface.InterfaceOf.advance_time s stamp = ok (stamp, s) := by
-    unfold iface.InterfaceOf.advance_time
-    simp [clock, StackTime.total_micros_eq]
-  have unequal : (queued.config_gen != s.stack.config_gen) = true := by
-    rw [unconfigured]
-    exact bne_iff_ne.mpr (Ne.symm generation.1)
-  have notAcquiring : sockets.upper.SocketSet.has_ipv4_bootstrap vecTcpSocketsMemory
-      udpMemory queued = ok false := by
-    unfold sockets.upper.SocketSet.has_ipv4_bootstrap
-    rw [unconfigured]
-    simp [facade.has_aux_flag, aux_gen_bit_ok, lift]
-  rw [poll_dispatch, medium]
-  rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
-    s s s stamp stamp ⟨[], none⟩ queued effective (by simp [unchanged])]
-  simp only [unequal, ↓reduceIte]
-  apply thenOk notAcquiring
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  apply thenOk sync
-  congr 1
-  funext ⟨_, mid, midSocks⟩
-  exact thenOk (empty_loopback_receive_frames mid midSocks stamp) rfl
+  obtain ⟨current, clocked⟩ := first_sync_current (ss := clockedSockets queued _) unconfigured generation sync
+  rw [poll_after_sync (still clock) unchanged unconfigured generation sync,
+    bare_ip_loopback_told_poll s synced stamp clock unchanged medium current, clockedSockets_self synced clocked]
 
+#print axioms bare_ip_loopback_told_poll
 #print axioms bare_ip_loopback_first_poll
 
 end StackGlue.Poll

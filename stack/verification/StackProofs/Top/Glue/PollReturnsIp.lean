@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollReturnsSyncSockets
 import IpLayer.Top.MaxSizes6
 import StackProofs.Effect.UdpMaxSizes
 import StackProofs.Top.Glue.PollReturnsAsk
@@ -67,8 +68,14 @@ variable {p : PublicProfile} {before : p.State} {m : PublicModel p}
 theorem PublicReached.ipRead (reached : PublicReached p before m) : IpTablesRead before.ifaceState.stack.ip :=
   IpNativeUnifiedRel.tablesRead (ip := before.ifaceState.stack.ip) reached.lower.lower.ip
 
-theorem PublicReached.setAnyIp_returns (reached : PublicReached p before m) (on : Bool) :
-    (PublicAsk.setAnyIp on : PublicAsk p).Returns before := stack_set_any_ip_returns reached.ipRead on
+theorem PublicReached.setAnyIp_returns (reached : PublicReached p before m) (set : AddressesSet p) (on : Bool) :
+    (PublicAsk.setAnyIp on : PublicAsk p).Returns before := by
+  change ∃ next told, iface.InterfaceOf.set_any_ip p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)
+  obtain ⟨stack, sets⟩ := stack_set_any_ip_returns reached.ipRead on
+  obtain ⟨told, syncs⟩ := reached.pollTables.sync_sockets set { before.ifaceState with stack }
+  unfold iface.InterfaceOf.set_any_ip
+  rw [sets, Std.bind_ok, syncs]
+  exact ⟨_, _, rfl⟩
 
 private theorem max_sizes_returns {R MB : Usize} {s : Stack R MB} (reads : IpTablesRead s.ip)
     (source remote : addresses.Address) (tos : U8) : ∃ sizes, Stack.udp_max_sizes s source remote tos = ok sizes := by

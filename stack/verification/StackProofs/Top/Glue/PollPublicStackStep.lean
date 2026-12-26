@@ -42,8 +42,6 @@ inductive StackStep (before : Stack R MB) : Stack R MB → Prop where
       (ran : Stack.pull upper before u = ok (linked, after, u')) : StackStep before after
   | poll_maintenance_now {V : Type} {upper : Upper V} {u u' : V} {changed} {after : Stack R MB}
       (ran : Stack.poll_maintenance_now upper before u = ok (changed, after, u')) : StackStep before after
-  | poll_maintenance {V : Type} {upper : Upper V} {u u' : V} {raw now} {after : Stack R MB}
-      (ran : Stack.poll_maintenance upper before u raw = ok (now, after, u')) : StackStep before after
   | prepare_lower {step} {after : Stack R MB}
       (ran : tx.Stack.prepare_lower before = ok (step, after)) : StackStep before after
   | emit_lower {step out out'} {after : Stack R MB}
@@ -92,11 +90,6 @@ theorem StackStep.keeps_linkCalled {before after : Stack R MB} (step : StackStep
   | deliver_frame_eth ran => exact deliver_frame_eth_keeps_link linkCalled_keeps ran ready
   | pull ran => exact pull_keeps_link linkCalled_keeps.toLinkSends ran ready
   | poll_maintenance_now ran => exact maintenance_now_keeps_link linkCalled_keeps.toLinkSends ran ready
-  | poll_maintenance ran =>
-    obtain ⟨timed, _, clock, maintained⟩ := poll_maintenance_now_of_poll_maintenance ran
-    rw [StackEffect.advance_clock_eq] at clock
-    cases (Library.ok_pair_inj clock).2
-    exact maintenance_now_keeps_link linkCalled_keeps.toLinkSends maintained ready
   | prepare_lower ran => exact prepare_lower_keeps_link linkCalled_keeps.toLinkSends ran ready
   | emit_lower ran => exact emit_lower_keeps_link linkCalled_keeps.toLinkSends ran ready
   | prepare_tcp_ip ran => exact prepare_tcp_ip_keeps_link (Kept := fun _ => LinkCalled 4#usize False) ran ready

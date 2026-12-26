@@ -132,6 +132,64 @@ private theorem send_owned (ss : AppVecSockets) (h : sockets.UdpHandle) (data : 
   unfold ownedUdpSend
   exact thenOk (a := (ss.udp, fun udp => { ss with udp })) rfl (thenOk run rfl)
 
+/-- The first of two owned sockets, bound and with nothing queued, sends one datagram that names no source.
+It is queued with `src`, the source the stack answers for the destination, and only that socket's queue
+changes. -/
+theorem owned_udp_first_send {ss : AppVecSockets} {a : sockets.UdpHandle} {rowA rowB : Row}
+    (rows : ss.udp.udp.rows.slice.val = [rowA, rowB])
+    (named : ss.udp.entries.slice.val[0]? =
+      some { sockets.UdpEntry.EMPTY with tag := a.tag, generation := 1#u32, state := sockets.Use.Named })
+    (lookup : sockets.udp.UdpSockets.row_of udpMemory ss.udp a = ok (.Ok 0#usize))
+    (wild : rowA.address = none) (bound : rowA.port ≠ 0#u16)
+    (empty : rowA.tx.len = 0#usize) (first : rowA.tx.start = 0#usize) (tail : rowA.tx.tail = 0#usize)
+    (metaSize : rowA.tx.meta.slice.length = 2) (paySize : rowA.tx.payload.slice.length = 1452)
+    (ip src : Array U8 4#usize) (remoteValid : core.num.U32.from_be_bytes ip ≠ 0#u32)
+    (toPort : U16) (nonzero : toPort ≠ 0#u16) (data : Slice U8) (fits : data.length ≤ 1452) :
+    ∃ (next : AppVecSockets) (q : TxQueue) (m : Meta) (met : Slice Meta) (pay payloadRun : Slice U8),
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
+        UdpSourceFor st (.V4 ip) (some (.V4 src)) → data.length ≤ (udpLimits st).1.val →
+        ownedUdpSend ss st a data ⟨⟨.V4 ip, toPort⟩, none⟩ = ok (.Ok (), next)) ∧
+      next = { ss with udp := { ss.udp with udp := { ss.udp.udp with rows := next.udp.udp.rows } } } ∧
+      next.udp.udp.rows.slice.val = [{ rowA with tx := q }, rowB] ∧
+      UdpQueue.View metaRead payloadRead q [m] met pay ∧
+      m.local = .V4 src ∧ m.remote = .V4 ip ∧ m.port = toPort ∧ m.len = data.len ∧
+      m.entry = .Outbound rowA.port .Unchecked 0#u8 none .Want ∧
+      Queue.front_run metaRead metaWrite payloadRead payloadWrite q = ok payloadRun ∧
+      payloadRun.val = data.val := by
+  let e := { sockets.UdpEntry.EMPTY with tag := a.tag, generation := 1#u32, state := sockets.Use.Named }
+  have firstRow : ss.udp.udp.rows.slice.val[0]? = some rowA := by rw [rows]; rfl
+  obtain ⟨q, at', waited, meta', pay', push, queued⟩ := push_nonempty rowA.tx
+    (owned_udp_empty_queue_view rowA.tx empty first tail metaSize paySize)
+    paySize src (.V4 ip) toPort (.Outbound rowA.port .Unchecked 0#u8 e.hop_limit e.df_mode) data fits
+  have notDo : e.df_mode ≠ .Do := by
+    change sockets.UdpEntry.EMPTY.df_mode ≠ .Do
+    unfold sockets.UdpEntry.EMPTY
+    nofun
+  have keptEntries : (afterSend ss.udp rowA e q).entries = ss.udp.entries := by
+    apply congrArg alloc.vec.Vec.mk
+    apply Slice.ext
+    have noPlace : { e.pending with len := core.num.Usize.MAX } = e.pending := by
+      unfold e sockets.UdpEntry.EMPTY sockets.udp.Pending.NONE
+      rfl
+    obtain ⟨inside, same_⟩ := List.getElem?_eq_some_iff.mp named
+    rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some, noPlace]
+    exact (congrArg _ same_.symm).trans (List.set_getElem_self inside)
+  have readRow := rowsLawful_row_of_row_mut (vecUdpStorageLaws .Off).rows (mutable_row ss.udp rowA firstRow)
+  obtain rfl := List.map_eq_nil_iff.mp queued.older
+  obtain ⟨payloadRun, reads, octets⟩ :=
+    UdpQueue.front_run_view metaRead metaWrite payloadRead payloadWrite queued.view
+  refine ⟨{ ss with udp := afterSend ss.udp rowA e q }, q, _, meta', pay', payloadRun,
+    fun _ _ st addresses picked short => send_owned ss a data _ _
+      (send_slice_first ss.udp a rowA e data ip src toPort q lookup named firstRow st
+        (.of_chosen4 notDo readRow wild bound nonzero remoteValid short addresses picked) push),
+    ?_, ?_, queued.view, rfl, rfl, rfl, rfl, ?_, reads, octets.trans queued.newest⟩
+  · exact congrArg (fun entries => { ss with udp := { afterSend ss.udp rowA e q with entries } }) keptEntries
+  · change (ss.udp.udp.rows.slice.set_opt 0#usize (some { rowA with tx := q })).val = _
+    rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some, rows]
+    rfl
+  · unfold e sockets.UdpEntry.EMPTY
+    rfl
+
 /-- The owned pair can bind two ports and queue a nonempty IPv4 datagram
 through the first public handle. The call names no source: the datagram carries `src`, the one the
 stack answers for the destination. The final first
@@ -169,36 +227,13 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
     addrA, checkedA, txStart, txTail, metaSize, paySize, entries, lookupA, addrB, idle,
     count, remoteA, spaceB, ordinaryA, _⟩ :=
     standard_owned_udp_pair_bind start pair portA portB nonzeroA nonzeroB differentPorts
-  let e := { sockets.UdpEntry.EMPTY with tag := a.tag, generation := 1#u32, state := sockets.Use.Named }
-  have firstEntry : s₄.udp.entries.slice.val[0]? = some e := by rw [entries, pair.entries]; rfl
-  have firstRow : s₄.udp.udp.rows.slice.val[0]? = some rowA := by rw [rows]; rfl
-  let outbound := Entry.Outbound rowA.port .Unchecked 0#u8 e.hop_limit e.df_mode
-  obtain ⟨q', at', waited, meta', pay', push, queued⟩ := push_nonempty rowA.tx
-    (owned_udp_empty_queue_view rowA.tx emptyTxA txStart txTail metaSize paySize)
-    paySize src (.V4 ip) portB outbound data fits
-  let next := afterSend s₄.udp rowA e q'
-  let s₅ : AppVecSockets := { s₄ with udp := next }
-  let rowA' := { rowA with tx := q' }
-  have notDo : e.df_mode ≠ .Do := by
-    change sockets.UdpEntry.EMPTY.df_mode ≠ .Do
-    unfold sockets.UdpEntry.EMPTY
-    nofun
-  have readRow := rowsLawful_row_of_row_mut (vecUdpStorageLaws .Off).rows (mutable_row s₄.udp rowA firstRow)
-  have afterRows : s₅.udp.udp.rows.slice.val = [rowA', rowB] := by
-    change (s₄.udp.udp.rows.slice.set_opt 0#usize (some rowA')).val = _
-    rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some, rows]
-    rfl
-  have keptEntries : s₅.udp.entries = s₂.udp.entries := by
-    apply congrArg alloc.vec.Vec.mk
-    apply Slice.ext
-    change (s₄.udp.entries.slice.set_opt 0#usize
-      (some { e with pending := { e.pending with len := core.num.Usize.MAX } })).val =
-      s₂.udp.entries.slice.val
-    have noPlace : { e.pending with len := core.num.Usize.MAX } = e.pending := by
-      unfold e sockets.UdpEntry.EMPTY sockets.udp.Pending.NONE
-      rfl
-    rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some, entries, pair.entries, noPlace]
-    rfl
+  have firstEntry : s₄.udp.entries.slice.val[0]? = some { sockets.UdpEntry.EMPTY with
+      tag := a.tag, generation := 1#u32, state := sockets.Use.Named } := by rw [entries, pair.entries]; rfl
+  obtain ⟨s₅, q, m, met, pay, payloadRun, send, frame, afterRows, view, loc, remote, toPort, len, outbound, reads,
+    exactBytes⟩ := owned_udp_first_send rows firstEntry lookupA addrA (atA ▸ nonzeroA) emptyTxA txStart txTail metaSize
+      paySize ip src remoteValid portB nonzeroB data fits
+  have keptEntries : s₅.udp.entries = s₂.udp.entries :=
+    (congrArg (fun s : AppVecSockets => s.udp.entries) frame).trans entries
   have sameLookup (h : sockets.UdpHandle) :
       sockets.udp.UdpSockets.row_of udpMemory s₅.udp h =
         sockets.udp.UdpSockets.row_of udpMemory s₂.udp h := by
@@ -209,22 +244,14 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
     intro empty
     change 0 < data.val.length at nonempty
     simp [empty] at nonempty
-  obtain rfl := List.map_eq_nil_iff.mp queued.older
-  obtain ⟨payloadRun, reads, octets⟩ :=
-    UdpQueue.front_run_view metaRead metaWrite payloadRead payloadWrite queued.view
-  have exactBytes := octets.trans queued.newest
-  exact ⟨s₃, s₄, s₅, rowA', rowB, _, meta', pay', payloadRun, bindA, bindB,
-    fun _ _ st addresses picked short => send_owned s₄ a data _ next
-      (send_slice_first s₄.udp a rowA e data ip src portB q' lookupA firstEntry firstRow st
-        (.of_chosen4 notDo readRow addrA (atA ▸ nonzeroA) nonzeroB remoteValid short addresses picked) push),
-    afterRows, atA, atB, queued.view,
-    rfl, rfl, rfl, UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite queued.view,
-    reads, exactBytes, exactBytes ▸ bytes, emptyRxA, emptyRxB, emptyTxB, keptEntries,
-    (sameLookup a).trans firstLookup, (sameLookup b).trans secondLookup, addrA, addrB,
-    (by change outbound = _; unfold outbound e sockets.UdpEntry.EMPTY; rw [atA]), rfl,
-    ⟨idle.tcpDeferred, idle.tcpReports, idle.udpDeferred, idle.udpError, idle.generation, idle.tcpIdle, idle.tcpFacade⟩, count, remoteA, spaceB⟩
+  exact ⟨s₃, s₄, s₅, _, rowB, m, met, pay, payloadRun, bindA, bindB, send, afterRows, atA, atB, view, loc, remote,
+    toPort, UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite view, reads, exactBytes,
+    exactBytes ▸ bytes, emptyRxA, emptyRxB, emptyTxB, keptEntries, (sameLookup a).trans firstLookup,
+    (sameLookup b).trans secondLookup, addrA, addrB, atA ▸ outbound, len, by rw [frame]; exact { idle with },
+    by rw [frame]; exact count, remoteA, spaceB⟩
 
 #print axioms ownedUdpSend
+#print axioms owned_udp_first_send
 #print axioms standard_owned_udp_pair_send
 
 end StackGlue.Poll

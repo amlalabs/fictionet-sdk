@@ -23,8 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::sync6]:
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
+    Source: 'stack/src/lib.rs' -/
 def Stack.sync6
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
   Result (Bool × (Stack R MB))

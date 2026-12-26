@@ -35,7 +35,7 @@ theorem bare_ip_loopback_udp_emit (u : AppVecUdpState) (a b : Row)
     (view : UdpQueue.View metaRead payloadRead a.tx [m] met pay)
     (src : resolved m.local u.source4 u.source6 = ok localIp)
     (sourcePort : U16) (hop : Option U8) (df : fictionet_interface_datagrams.DfMode)
-    (held : m.entry = .Outbound sourcePort .Held 0#u8 hop df)
+    (entry : m.entry = .Outbound sourcePort .Unchecked 0#u8 hop df)
     (remote : m.remote = localIp)
     (length : len.val = 8 + m.len.val) (room : out.length = len.val) (fits : len.val ≤ 1480) :
     ∃ (u' : AppVecUdpState) (a' : Row) (wire : Slice U8),
@@ -58,7 +58,7 @@ theorem bare_ip_loopback_udp_emit (u : AppVecUdpState) (a b : Row)
     unfold Udp.first_boots
     rw [head, Std.bind_ok]
     apply UdpLayerSim.boots_false_of
-    simp [unspecified_source, held]
+    simp [unspecified_source, entry]
   have count : a.tx.len = 1#usize := UScalar.eq_of_val_eq view.len
   have nonempty : a.tx.len ≠ 0#usize := by rw [count]; decide
   have metadata : met.val[a.tx.start.val]'view.start = m := by
@@ -68,7 +68,7 @@ theorem bare_ip_loopback_udp_emit (u : AppVecUdpState) (a b : Row)
   have dataFits : m.offset.val + m.len.val ≤ pay.length :=
     UdpRing.layout_bounds view.layout (UdpQueue.run m) (List.mem_map.mpr ⟨m, by simp, rfl⟩)
   have options : Meta.options m = ok 0#usize := by
-    simp [UdpQueue.options_eq, UdpQueue.optionsOf, held]
+    simp [UdpQueue.options_eq, UdpQueue.optionsOf, entry]
   obtain ⟨body, frontData, bodyOctets⟩ := front_data_spec metaRead metaWrite payloadRead payloadWrite
     a.tx met pay view.hmeta view.hpay nonempty view.start (by rw [metadata]; exact dataFits)
     (by rw [metadata]; exact options)
@@ -116,7 +116,7 @@ theorem bare_ip_loopback_udp_emit (u : AppVecUdpState) (a b : Row)
     frameLength, frameData, correct⟩
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
   rw [chosen]
-  simp [u', a', lift, boots, edit, front, lenRun, outSize, held, src, frontData,
+  simp [u', a', lift, boots, edit, front, lenRun, outSize, entry, src, frontData,
     remote, wire.begin_ok, wire.tail_ok, wire.copy_ok, wire.seal_ok, popped,
     StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl]
 

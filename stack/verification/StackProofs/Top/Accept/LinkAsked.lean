@@ -60,8 +60,10 @@ private theorem address_event_asked (there : PublicReached p after next)
     rcases shown.event here with ⟨ev, rfl⟩ | rfl
     · exact (direct ⟨ev, rfl⟩).elim
     · exact sets.elim
-  case setIpAddrs cidrs answer next ran =>
-    rcases saw.of_setting rfl with ⟨-, -, -, rfl⟩ |
+  case setIpAddrs cidrs answer next _ ran =>
+    obtain ⟨_, _, gave, links, -⟩ := (saw.of_setting rfl).addresses
+    rw [links] at here
+    rcases gave with ⟨-, -, -, rfl⟩ |
       ⟨_, _, _, _, _, _, listed, split, fits, routed, ⟨-, -, -, rfl⟩ | ⟨-, link, ip, adds, -, rfl⟩⟩
     · cases here
     · cases here
@@ -69,7 +71,7 @@ private theorem address_event_asked (there : PublicReached p after next)
     cases answer with
     | false => rw [adds.1] at here; cases here
     | true =>
-      obtain ⟨shown, -⟩ := set_ip_addrs_shown ran listed split routed
+      obtain ⟨shown, -⟩ := set_ip_addrs_shown (StackEffect.set_ip_addrs_ran ran).1 listed split routed
       change (∃ asked, ProgramCall.addresses cidrs.val true = .addresses asked true) ∧ ∃ e' time link ip, _ ∧ _ ∧ _ ∧
         ConfigurationAdds time _ next.stack next.cx.addressing true link ip ∧ FitsTables _ next.cx.addressing
       rw [shown]

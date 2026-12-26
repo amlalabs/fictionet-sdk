@@ -36,7 +36,7 @@ mod owned;
 mod types;
 
 use fictionet_core::Address;
-use fictionet_stack::sockets::{TcpMemory, UdpMemory};
+use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpMemory};
 
 pub(crate) use arenas::InitError;
 pub use arenas::{Arena, BorrowTcp, BorrowUdp, Buf, Runs, TcpRow, UdpRow};
@@ -226,7 +226,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut fictionet_stack::sockets::SocketSet<TM, UM>,
+        sockets: &mut SocketSet<TM, UM>,
     ) -> PollResult {
         self.core.poll(timestamp, device, sockets)
     }
@@ -236,7 +236,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut fictionet_stack::sockets::SocketSet<TM, UM>,
+        sockets: &mut SocketSet<TM, UM>,
     ) -> PollIngressSingleResult {
         self.core.poll_ingress_single(timestamp, device, sockets)
     }
@@ -247,7 +247,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         timestamp: Instant,
         device: &mut D,
-        sockets: &mut fictionet_stack::sockets::SocketSet<TM, UM>,
+        sockets: &mut SocketSet<TM, UM>,
     ) -> PollResult {
         self.core.poll_egress(timestamp, device, sockets)
     }
@@ -258,7 +258,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     pub fn poll_maintenance<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
         timestamp: Instant,
-        sockets: &mut fictionet_stack::sockets::SocketSet<TM, UM>,
+        sockets: &mut SocketSet<TM, UM>,
     ) {
         self.core.poll_maintenance(timestamp, sockets);
     }
@@ -267,7 +267,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     pub fn poll_at<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
         timestamp: Instant,
-        sockets: &fictionet_stack::sockets::SocketSet<TM, UM>,
+        sockets: &SocketSet<TM, UM>,
     ) -> Option<Instant> {
         self.core.poll_at(timestamp, sockets)
     }
@@ -276,7 +276,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     pub fn poll_delay<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
         timestamp: Instant,
-        sockets: &fictionet_stack::sockets::SocketSet<TM, UM>,
+        sockets: &SocketSet<TM, UM>,
     ) -> Option<Duration> {
         self.core.poll_delay(timestamp, sockets)
     }
@@ -332,7 +332,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         address: Ipv4Address,
         link: EthernetAddress,
-        sockets: &mut fictionet_stack::sockets::SocketSet<TM, UM>,
+        sockets: &mut SocketSet<TM, UM>,
     ) {
         self.core
             .stack_mut()
@@ -359,7 +359,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             .map(ip_of)
     }
 
-    /// Replaces the addresses with `cidrs`.
+    /// Replaces the addresses with `cidrs`, and tells the sockets.
     ///
     /// On its own this call does not pull the link's address notices into IP:
     /// a new IPv6 address on a link with no address test reaches IP at the
@@ -376,7 +376,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         clippy::arithmetic_side_effects,
         reason = "`at` is below both lengths; Aeneas translates no zip"
     )]
-    pub fn set_ip_addrs(&mut self, cidrs: &[IpCidr]) -> Result<(), AddressRefused> {
+    pub fn set_ip_addrs<TM: TcpMemory, UM: UdpMemory>(
+        &mut self,
+        cidrs: &[IpCidr],
+        socket_set: &mut SocketSet<TM, UM>,
+    ) -> Result<(), AddressRefused> {
         // One more place than the stack holds, so a longer list reaches its check.
         let mut list = [fictionet_stack::NO_GIVEN_CIDR; IFACE_MAX_ADDR_COUNT + 1];
         let count = cidrs.len().min(list.len());
@@ -385,7 +389,10 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             list[at] = given_of(cidrs[at]);
             at += 1;
         }
-        if self.core.set_ip_addrs(list.get(..count).unwrap_or(&[])) {
+        if self
+            .core
+            .set_ip_addrs(list.get(..count).unwrap_or(&[]), socket_set)
+        {
             Ok(())
         } else {
             Err(AddressRefused)
@@ -456,9 +463,14 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// Turns `any_ip` on or off: with it on, the interface takes a unicast
     /// packet for an address it does not hold when the longest-prefix route
     /// to that address goes through one of its own addresses. It is
-    /// outside the RFC host model (RFC 1122 section 3.2.1.3).
-    pub fn set_any_ip(&mut self, any_ip: bool) {
-        self.core.stack_mut().set_any_ip(any_ip);
+    /// outside the RFC host model (RFC 1122 section 3.2.1.3). The sockets
+    /// are told.
+    pub fn set_any_ip<TM: TcpMemory, UM: UdpMemory>(
+        &mut self,
+        any_ip: bool,
+        socket_set: &mut SocketSet<TM, UM>,
+    ) {
+        self.core.set_any_ip(any_ip, socket_set);
     }
 
     /// Whether `any_ip` is on.

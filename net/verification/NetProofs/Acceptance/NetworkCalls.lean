@@ -166,12 +166,12 @@ structure PollsMeet (calls : NetworkCalls) : Prop where
 structure ListsMeet (calls : NetworkCalls) : Prop where
   setIpAddrs : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice IpCidr) (list : Slice fictionet_layer_ip.given.GivenCidr),
     cidrs.length ≤ 8 → list.val = cidrs.val.map givenCidr → calls.setIpAddrs p n cidrs = do
-      let (taken, core) ← iface.InterfaceOf.set_ip_addrs n.iface.core list
+      let (taken, core, sockets) ← iface.InterfaceOf.set_ip_addrs p.tcp p.udp n.iface.core list n.sockets
       if taken then
         -- A time gone by: the clock stays, and IP takes what the link has for it.
-        let (core, sockets) ← iface.InterfaceOf.poll_maintenance p.tcp p.udp core { micros := 0#i64 } n.sockets
+        let (core, sockets) ← iface.InterfaceOf.poll_maintenance p.tcp p.udp core { micros := 0#i64 } sockets
         ok (.Ok (), { iface := { core }, sockets })
-      else ok (.Err .Address, withInterface n core)
+      else ok (.Err .Address, { iface := { core }, sockets })
   tooManyAddrs : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice IpCidr), 8 < cidrs.length →
     calls.setIpAddrs p n cidrs = ok (.Err .Address, n)
   /-- "with the addresses as they were" -/
@@ -361,8 +361,8 @@ structure SettingsMeet (calls : NetworkCalls) : Prop where
   refusedHardware : ∀ (p : PublicProfile) (n next : NetOf p) (address : Hardware) (why : fictionet_net.net.error.Error),
     calls.setHardwareAddr p n address = ok (.Err why, next) → next = n
   setAnyIp : ∀ (p : PublicProfile) (n : NetOf p) (on : Bool), calls.setAnyIp p n on = do
-    let stack ← Stack.set_any_ip n.iface.core.stack on
-    ok (withStack n stack)
+    let (core, sockets) ← iface.InterfaceOf.set_any_ip p.tcp p.udp n.iface.core on n.sockets
+    ok { iface := { core }, sockets }
   setReceiveLimit : ∀ (p : PublicProfile) (n : NetOf p) (limit : Usize), calls.setReceiveLimit p n limit = do
     let stack ← Stack.set_receive_limit n.iface.core.stack limit
     ok (withStack n stack)

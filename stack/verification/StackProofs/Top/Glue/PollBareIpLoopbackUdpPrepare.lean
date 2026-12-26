@@ -33,9 +33,9 @@ theorem bare_ip_loopback_udp_prepare (u : AppVecUdpState) (a b : Row)
     (view : UdpQueue.View metaRead payloadRead a.tx [m] met pay)
     (noError : u.send_error = none) (idle : u.deferred_at = core.num.U64.MAX)
     (src : resolved m.local u.source4 u.source6 = ok localIp)
-    (sizes : u.size4_max = 1480#usize ∧ u.size6_max = 1460#usize)
+    (sendable : Udp.sendable mem u m = ok true)
     (port : U16) (hop : Option U8) (df : fictionet_interface_datagrams.DfMode)
-    (held : m.entry = .Outbound port .Held 0#u8 hop df)
+    (entry : m.entry = .Outbound port .Unchecked 0#u8 hop df)
     (remote : m.remote = localIp) (lenBound : m.len.val ≤ 1472) :
     ∃ len : Usize,
       len.val = 8 + m.len.val ∧
@@ -49,9 +49,6 @@ theorem bare_ip_loopback_udp_prepare (u : AppVecUdpState) (a b : Row)
   have head : Udp.first mem u 0#usize = ok (some m) :=
     (UdpLayerSim.first_effect mem u 0#usize (some m)).2
       (.socket rowA (UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite view))
-  have fits : fits_family localIp m.len u.size4_max u.size6_max = ok true := by
-    rw [← remote, sizes.1, sizes.2]
-    exact bare_ip_loopback_ipv4_fits m _ remote lenBound
   have room : HEADER.val + m.len.val ≤ Usize.max := by
     rw [UdpLayerSend.header_val]
     scalar_tac
@@ -69,7 +66,7 @@ theorem bare_ip_loopback_udp_prepare (u : AppVecUdpState) (a b : Row)
     simp only [lift, Std.bind_ok, bounded, ↓reduceIte]
   refine ⟨len, lenValue, ?_⟩
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-  simp [noError, idle, chosen, head, unspecified_source, Udp.sendable, held, fits, src,
+  simp [noError, idle, chosen, head, unspecified_source, entry, sendable, src,
     add, send_of, remote, wireLen, bareIpLoopbackUdpHeader]
 
 #print axioms bare_ip_loopback_udp_prepare

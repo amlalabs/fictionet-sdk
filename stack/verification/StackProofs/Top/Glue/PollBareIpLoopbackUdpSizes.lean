@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollBareIpLoopbackSource
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpSource
 import StackProofs.Top.Glue.PollReceivePrepPull
 import StackProofs.Top.Glue.PollUdpSendLimits
@@ -43,6 +44,16 @@ theorem bare_ip_loopback_ipv4_fits (m : Meta) (ip : Array U8 4#usize)
   have okFit : b = true := fits.mpr (by rw [UdpLayerTop.length4_max_val]; change _ ∧ m.len.val + 8 ≤ 1480; omega)
   rw [remote]
   exact run.trans (congrArg ok okFit)
+
+/-- A datagram from the host's own address may go once UDP has been told of that address. -/
+theorem bare_ip_loopback_sendable (u : AppVecUdpState) (m : Meta) (ip : Array U8 4#usize)
+    (loc : m.local = .V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address)) (remote : m.remote = .V4 ip)
+    (source4 : u.source4 = bareIpLoopbackCidr.address)
+    (sizes : u.size4_max = 1480#usize ∧ u.size6_max = 1460#usize) (length : m.len.val ≤ 1472) :
+    Udp.sendable mem u m = ok true :=
+  UdpLayerTop.own_source_sendable mem loc remote (by rw [UdpLayerRfc.from_to_u32, source4]) (by rw [source4]; decide)
+    (by rw [source4, UdpEffect.group4_eq]; exact congrArg ok (by decide))
+    (by rw [sizes.1, sizes.2]; exact bare_ip_loopback_ipv4_fits m ip remote length)
 
 theorem owned_udp_layer_two_rows (u : AppVecUdpState) (a b : Row)
     (rows : u.rows.slice.val = [a, b]) :
