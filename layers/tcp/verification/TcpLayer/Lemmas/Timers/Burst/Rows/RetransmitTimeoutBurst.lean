@@ -266,8 +266,8 @@ theorem retransmit_timeout_burst {B E : Type}
         rw [hka_far, TcpEffect.lesser_val]
         have hle := TcpLayerTopTimersTickRow.u64_val_le_far (TcpEffect.userTimeoutAt r_re)
         omega
-      have hmax64 : UScalar.max UScalarTy.U64 = seq.FAR.val := by
-        rw [seq.FAR_val]; simp only [UScalar.max, UScalarTy.numBits]; omega
+      have hmax64 : U64.max = seq.FAR.val := by
+        rw [seq.FAR_val]; simp [U64.max, UScalar.max, U64.numBits]
       have hidle_le : timerReached (TcpEffect.idleAt r_re) now ≤
           timerReached row.incarnation.timers.idle now := by
         by_cases hgt : r_re.incarnation.send.max > r_re.incarnation.send.una
@@ -306,7 +306,7 @@ theorem retransmit_timeout_burst {B E : Type}
               omega) hho_r hreads hsent counted hleft (fun finite => by
                 change (core.num.U64.saturating_add now rto).val < seq.FAR.val at finite
                 change now.val < (core.num.U64.saturating_add now rto).val
-                have hsat_v := core.num.U64.saturating_add_val_eq now rto
+                have hsat_v := sat_add_val now rto
                 omega)
             rw [timerReached_of_not _ _ (fun ⟨finite, now_⟩ => absurd (later finite) (Nat.not_lt.mpr now_))]
             exact Nat.zero_le _
@@ -370,9 +370,8 @@ theorem retransmit_timeout_burst {B E : Type}
                   simp [bne_iff_ne]
                 by_cases hka : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
                 · rw [ite_eq_left hka, ite_eq_left (hka_iff.mpr hka)]
-                  rw [TcpEffect.greater_val, core.num.U64.saturating_add_val_eq,
-                    core.num.U64.saturating_add_val_eq, hmax64]
-                  omega
+                  rw [TcpEffect.greater_val, sat_add_val, sat_add_val, hmax64, TcpEffect.min_add_fullLimit]
+                  exact max_le_max le_rfl (min_le_min (Nat.add_le_add_left (Nat.succ_le_succ hrto_le) _) le_rfl)
                 · rw [ite_eq_right hka, ite_eq_right (mt hka_iff.mp hka)]
           have hle_val : row.incarnation.timers.idle.val ≤ (TcpEffect.idleAt r_re).val := by
             rw [hidle_ut]; exact le_trans (le_trans cached (min_le_right _ _)) hut_le
