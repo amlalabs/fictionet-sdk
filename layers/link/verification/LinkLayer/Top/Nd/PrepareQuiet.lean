@@ -145,7 +145,7 @@ theorem prepare_prefix_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 have : n.deadline.val ≤ n.since.val + s2.nd.retrans_ms.val := hdl2 ▸ Nat.min_le_left _ _ <;> omega
             · right
               have hdb_ns := hdb2.2 hwn
-              have hmin : activeAt (whenReady n.ns_spaced_from s2.nd.retrans_ms.val) ≤
+              have hmin : nsDueAt s2.nd n.ns_spaced_from ≤
                   whenReady n.ns_spaced_from s2.nd.retrans_ms.val := Nat.min_le_left _ _
               have hmono := hnsm3 n.ns_spaced_from
               rw [hret3] at hmono
@@ -189,7 +189,7 @@ theorem prepare_prefix_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
               have : n.deadline.val ≤ n.since.val + s1.nd.retrans_ms.val := hdl ▸ Nat.min_le_left _ _ <;> omega
           · right
             have hdb_ns := hdb.2 hwn
-            have hmin : activeAt (whenReady n.ns_spaced_from s1.nd.retrans_ms.val) ≤
+            have hmin : nsDueAt s1.nd n.ns_spaced_from ≤
                 whenReady n.ns_spaced_from s1.nd.retrans_ms.val := Nat.min_le_left _ _
             omega
         · intro r hr hnz

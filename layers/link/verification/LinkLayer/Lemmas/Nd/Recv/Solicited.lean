@@ -140,12 +140,12 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       | Duplicate =>
         have hdad_dup : _root_.Link.Nd.Host.dadOnNsNonce ip.src (_root_.Link.Nd.Host.firstNonceSix os)
             (q.nd.dadNonce (ip6Of target)) o.dad.sent.val = .duplicate := hdad_rfc.symm
-        obtain ⟨s', hfd_ok, hs'_eq, hown_val', hup_len', hup_ring'⟩ :=
-          deps.found_duplicate_spec s idx o hidx4 ho inv.owed_up_start_lt hup_len
+        obtain ⟨s', hfd_ok, hs'_eq, hbound, hown_val', hup_len', hup_ring'⟩ :=
+          deps.found_duplicate_spec s idx o hidx4 ho inv.own_len_le inv.owed_up_start_lt hup_len
             (Nat.le_trans inv.upward_notices_le (by decide))
         obtain ⟨hends, _, ht_b, ht_a, ha_a, inv'⟩ :=
           found_duplicate_stateInv inv idx o o.dad hlt_val ho host
-            hs'_eq hown_val' hup_len' hup_ring' hm0
+            hs'_eq hbound hown_val' hup_len' hup_ring' hm0
         let n' : _root_.Link.Calls.NdState :=
           { q.nd with
             own := _root_.Link.Nd.Host.without q.nd.own (ip6Of o.address)
@@ -290,8 +290,8 @@ structure DiscoveryReadDispatchSpecPost (c : _root_.Link.Calls.Config) (s : Arra
   down_nil : es.flatMap (_root_.Link.Calls.rfc c).down = []
   time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
       (_root_.Link.Calls.rfc c).time e = some s.now.val)
-  clean : (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
-      q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c s.now.val)
+  clean : (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
+      q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd s.now.val)
   inv : StateInv c s' q'
 
 /-- Shared read-and-dispatch tail of `discovery.Link.discovery` once
@@ -403,8 +403,8 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             (∀ e ∈ es_e, SilentAt c s.now.val e) ∧
             q_e.nd.own = q.nd.own ∧ q_e.nd.cache = q.nd.cache ∧ q_e.nd.routers = q.nd.routers ∧
             q_e.nd.dest = q.nd.dest ∧ q_e.nd.vars = q.nd.vars ∧ q_e.nd.ipv6Disabled = q.nd.ipv6Disabled ∧
-            (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
-              q_e.nd.missedDeadline = false ∧ ¬ q_e.nd.Overdue c s.now.val) ∧
+            (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
+              q_e.nd.missedDeadline = false ∧ ¬ Late c q_e.nd s.now.val) ∧
             StateInv c s_e q_e ∧
             NoExpiredAnycast s_e := by
         by_cases hpos : s.owed_len > 0#usize

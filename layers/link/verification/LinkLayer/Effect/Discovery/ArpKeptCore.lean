@@ -99,6 +99,16 @@ theorem note_ns_evicted_step_kept {s s' : ArrayLink} {row : nd.Neighbour6}
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   rw [ok.injEq] at h; rw [← h]; exact .kept rfl
 
+theorem forget6_step_kept {s s' : ArrayLink} {at_ : Usize}
+    (h : discovery.Link.forget6 Mem s at_ = ok s') : StepKept s s' := by
+  unfold discovery.Link.forget6 at h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨_, noted, h⟩ := bind_ok_elim h
+  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  rw [ok.injEq] at h; rw [← h]; exact (note_ns_evicted_step_kept noted).before
+
 theorem dad_refused_step_kept {s s' : ArrayLink} {now : U64} {at_ : Usize}
     (h : discovery.Link.dad_refused Mem s now at_ = ok s') : StepKept s s' := by
   unfold discovery.Link.dad_refused at h
@@ -202,35 +212,15 @@ theorem finish_apply6_step_kept {s s' : ArrayLink} {now : U64}
   unfold discovery.Link.finish_apply6 at h
   obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨n, _, picked, h⟩ := bind_pair_ok_elim h
-  have same : n = s.nd := by
-    split at picked
-    · obtain ⟨_, -, picked⟩ := bind_ok_elim picked
-      obtain ⟨_, _, -, picked⟩ := bind_pair_ok_elim picked
-      obtain ⟨_, _, inner, picked⟩ := bind_pair_ok_elim picked
-      rw [ok.injEq, Prod.mk.injEq] at picked
-      rw [← picked.1]
-      split at inner
-      · obtain ⟨_, -, inner⟩ := bind_ok_elim inner
-        obtain ⟨_, -, inner⟩ := bind_ok_elim inner
-        rw [ok.injEq, Prod.mk.injEq] at inner; exact inner.1.symm
-      · rw [ok.injEq, Prod.mk.injEq] at inner; exact inner.1.symm
-    · rw [ok.injEq, Prod.mk.injEq] at picked; exact picked.1.symm
-  subst same
-  dsimp only at h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-  have h1 : StepKept s s1 := StepKept.after (schedule_step_kept hs1)
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
   obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
   have h2 : StepKept s1 s2 := by
     split at hs2
-    · rw [ok.injEq] at hs2; rw [← hs2]; exact .kept rfl
+    · rw [ok.injEq] at hs2; rw [← hs2]; exact .refl s1
     · obtain ⟨_, -, hs2⟩ := bind_ok_elim hs2
-      obtain ⟨_, -, hs2⟩ := bind_ok_elim hs2
       exact schedule_step_kept hs2
-  exact (h1.trans h2).trans (resolve_owed_na_step_kept h)
+  exact ((StepKept.after (schedule_step_kept hs1)).trans h2).trans (resolve_owed_na_step_kept h)
 
 /-- Handing a notice up, with the report of the router it may leave room for, is such a step once the notice is
 no longer counted. -/

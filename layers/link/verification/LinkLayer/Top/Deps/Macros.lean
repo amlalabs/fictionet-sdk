@@ -395,6 +395,8 @@ theorem step_clock {c : _root_.Link.Calls.Config}
     replace hs := LinkStep.ns_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | nsUnsendable t _ _ =>
     replace hs := LinkStep.nsUnsendable_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
+  | nsEnds t _ =>
+    replace hs := LinkStep.nsEnds_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | dadNs t _ _ _ _ _ _ =>
     replace hs := LinkStep.dadNs_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | dadEnd t _ =>
@@ -559,7 +561,7 @@ theorem kept_extend {c : _root_.Link.Calls.Config}
 def CleanAt (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
     (t : Nat) : Prop :=
   q.nd.missedDeadline = false ∧
-  ¬ q.nd.Overdue c t ∧
+  ¬ Late c q.nd t ∧
   ∃ live, q.nd.owedNa.Perm live ∧
     List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live
@@ -611,7 +613,7 @@ def TopRel (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link.
 /-- Pure `NdState.Overdue` is invariant when `missedDeadline` changes. -/
 theorem overdue_with_missedDeadline (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
     (m : Bool) (t : Nat) :
-    ({ n with missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t ↔ n.Overdue c t :=
+    Late c ({ n with missedDeadline := m } : _root_.Link.Calls.NdState) t ↔ Late c n t :=
   Iff.rfl
 
 /-- `LinkLayerProgress.onTime_of_stateInv` packaged in terms of `CleanAt`. -/
@@ -632,7 +634,7 @@ automatically has `dropped = []`, hence satisfies `CleanAt c s' q' t`. -/
 theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
     {q' : _root_.Link.Calls.State} {t : Nat}
     (inv' : StateInv c s' q') (hle : s'.now.val ≤ t)
-    (hnm' : q'.nd.missedDeadline = false) (hnod' : ¬ q'.nd.Overdue c t) :
+    (hnm' : q'.nd.missedDeadline = false) (hnod' : ¬ Late c q'.nd t) :
     CleanAt c s' q' t := by
   obtain ⟨dropped, live, hperm, hdrop, hlive⟩ := inv'.owed_nd_rel
   have hdnil : dropped = [] := by
@@ -742,7 +744,7 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
       exfalso; rcases hm.mp hm_v with h1 | h2
       · rw [hcl.1] at h1; cases h1
       · exact hcl.2.1 h2
-  have hclean_nd : q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t := by
+  have hclean_nd : q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t := by
     cases ev with
     | deferred _ => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb
     | station se =>
@@ -865,7 +867,7 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
     | send6 _ _ _ _ _ | bareIpOut _ =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ha
     | arpResolutionFailed _ | ipv6DisabledDrop _ _ | tick _ | nd _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
-    | expireUnresolvedAnycastNa _ _ | retargetNa _ _ | evict _ _ _ | nsUnsendable _ _ _ | dadEnd _ _ | nud _ _ _ _
+    | expireUnresolvedAnycastNa _ _ | retargetNa _ _ | evict _ _ _ | nsUnsendable _ _ _ | nsEnds _ _ | dadEnd _ _ | nud _ _ _ _
     | resolve _ _ | collect _ _ | collectDest _ | collectRouter _ _
     | routerExpires _ _ | age _ _ _ | address4 _ | request _ _ _ _ | confirm _ _
     | queryReport _ _ | queryParameters _ | sendRefused _ _ _ | deviceRefusedSend _ _ _

@@ -24,7 +24,7 @@ variable {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
 
 /-- The IPv6 packet the event judges: one that came, or the one a reassembly makes. -/
 def judged6 : Whole.Ev → Option (List UInt8)
-  | .recv6 p .. | .frag6 _ p .. | .dropFull6 _ p .. | .reject6 _ p .. | .icmp6 _ p .. => some p
+  | .recv6 p .. | .frag6 _ p .. | .reject6 _ p .. | .icmp6 _ p .. => some p
   | .completeReasm6 _ full .. | .completeReasmIcmp6 _ _ full .. | .completeReasmFrag6 _ _ full ..
   | .completeReasmReject6 _ _ full .. => some full
   | _ => none

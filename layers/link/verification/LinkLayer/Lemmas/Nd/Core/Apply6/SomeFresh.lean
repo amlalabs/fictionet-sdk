@@ -613,7 +613,8 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
               rw [hss.1]; simp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hmoved, Bool.true_or, and_self, ↓reduceIte, ite_self]
             have hsent_p : q_col.nd.sent (ip6Of address) = 0 := by
               rw [hss.2]; simp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hmoved, and_self, ↓reduceIte]
-            refine { since_eq := fun _ => by simp [place, hsince_p]
+            refine { since_eq := fun _ _ => by simp [place, hsince_p]
+                     since_owed := fun _ => by simp [place, hsince_p]
                      since_le := by simp [place]
                      sent_eq := fun _ => by simp [place, hsent_p]
                      sent_le := by simp [place]

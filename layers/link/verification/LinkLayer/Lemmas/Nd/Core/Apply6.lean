@@ -138,7 +138,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
       have := hdb.1; have := u64_max_nat; omega
     | Multicast | Unicast =>
       have hdb2 := hdb.2 (by simp [hwn])
-      have hact_le : activeAt (whenReady nb'.ns_spaced_from s'.nd.retrans_ms.val) ≤ U64.max - 1 :=
+      have hact_le : nsDueAt s'.nd nb'.ns_spaced_from ≤ U64.max - 1 :=
         Nat.min_le_right _ _
       have := u64_max_nat; omega
   have hno_mut := hpost.routers_kept (by simp [acts, LinkEffect.no_actions_eq]) (by simp [acts, LinkEffect.no_actions_eq])

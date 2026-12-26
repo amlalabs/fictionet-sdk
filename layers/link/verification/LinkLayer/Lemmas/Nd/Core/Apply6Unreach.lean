@@ -289,6 +289,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
           rcases hmem_set nb hnb with rfl | ⟨hm', hne⟩ | hz
           · exact { hn_cf with
               since_eq := fun h => by simp [x] at h
+              since_owed := fun h => by simp [x] at h
               sent_eq := fun h => by simp [x] at h
               deadline_eq := fun h => by simp [x] at h }
           · have hne_ip : ip6Of nb.address ≠ ip6Of n.address := fun e => hne (ip6Of_inj e)

@@ -66,14 +66,9 @@ theorem apply6_held_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6} {
     | full missing | exhaustedFresh missing | evictRefused missing | fresh missing =>
       exact absurd (congrArg UScalar.val missing) (by omega)
     | exhaustedUpdate => exact .refl _
-    | forget _ slice index note borrow clear =>
-      obtain rfl := Library.ok_inj slice
-      obtain rfl := found rfl index
-      obtain ⟨spaced, _⟩ := note_ns_evicted_kept note
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj borrow)
-      refine forget_kept ⟨read, (slice_update_ok_bounds _ _ _ _ clear).2.trans (by rw [spaced.nd_cache]), ?_⟩ ready
-        ((quiet.gone rfl).imp_right fun out => ⟨held, out⟩)
-      exact (spaced.trans (cs₂ := [.ndCache]) (by frame_same)).mono
+    | forget _ forgotten =>
+      obtain ⟨_, _, emptied, spaced⟩ := forget6_fields forgotten
+      exact forget_kept ⟨read, emptied, spaced.mono⟩ ready ((quiet.gone rfl).imp_right fun out => ⟨held, out⟩)
     | update _ place =>
       have slice := place.slice
       obtain rfl := Library.ok_inj slice

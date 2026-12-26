@@ -18,10 +18,10 @@ theorem silentAt_step_preserves_not_overdue_age {c : _root_.Link.Calls.Config} {
     {q q' : _root_.Link.Calls.State} {t0 : Nat} {own'} {reports}
     (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.age t0 own' reports) q')
     (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.age t0 own' reports))
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   have ha := hsil.above_nil
   have ht := hsil.time_eq

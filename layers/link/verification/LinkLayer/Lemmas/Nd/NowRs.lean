@@ -191,6 +191,17 @@ theorem note_ns_evicted_now_rs {s s' : ArrayLink} {row : nd.Neighbour6}
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
 
+theorem forget6_now_rs {s s' : ArrayLink} {place : Usize}
+    (h : discovery.Link.forget6 Mem s place = ok s') : s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
+  unfold discovery.Link.forget6 at h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨_, noted, h⟩ := bind_ok_elim h
+  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  have kept := note_ns_evicted_now_rs noted
+  rw [ok.injEq] at h; rw [← h]; exact ⟨kept.1, kept.2⟩
+
 theorem drop_router_rs {n n' : ArrayNd} {r : U128}
     (h : nd.Nd.drop_router Mem n r = ok n') : rsFields n' = rsFields n := by
   rw [LinkEffect.drop_router_frame Mem h]; rfl
@@ -287,35 +298,16 @@ private theorem finish_apply6_now_rs {s s' : ArrayLink} {now : U64} {at' : Usize
     (h : discovery.Link.finish_apply6 Mem s now at' pl = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
   unfold discovery.Link.finish_apply6 at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
+  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨⟨n0, _, _, _, _, _⟩, hn0, h⟩ := bind_ok_elim h
-  have hn0_rs : rsFields n0 = rsFields s.nd := by
-    split at hn0
-    · obtain ⟨_, -, hn0⟩ := bind_ok_elim hn0
-      obtain ⟨⟨_, _⟩, -, hn0⟩ := bind_ok_elim hn0
-      obtain ⟨n1, _, hn1, hn0⟩ := bind_pair_ok_elim hn0
-      have hn1_eq : n1 = s.nd := by
-        split at hn1
-        · obtain ⟨_, -, hn1⟩ := bind_ok_elim hn1
-          obtain ⟨_, -, hn1⟩ := bind_ok_elim hn1
-          rw [ok.injEq, Prod.mk.injEq] at hn1; exact hn1.1.symm
-        · rw [ok.injEq, Prod.mk.injEq] at hn1; exact hn1.1.symm
-      rw [ok.injEq, Prod.mk.injEq] at hn0; rw [← hn0.1, hn1_eq]
-    · rw [ok.injEq, Prod.mk.injEq] at hn0; rw [← hn0.1]
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨s1, hsc1, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
+  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
   obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
-  have h1 : s1.now = s.now ∧ rsFields s1.nd = rsFields s.nd := by
-    have := schedule_now_rs hsc1
-    exact ⟨this.1, (by simpa [rsFields] using this.2 : rsFields s1.nd = rsFields n0).trans hn0_rs⟩
+  have h1 := schedule_now_rs hs1
   have h2 : s2.now = s1.now ∧ rsFields s2.nd = rsFields s1.nd := by
     split at hs2
     · rw [ok.injEq] at hs2; rw [← hs2]; exact ⟨rfl, rfl⟩
     · obtain ⟨_, -, hs2⟩ := bind_ok_elim hs2
-      obtain ⟨_, -, hs2⟩ := bind_ok_elim hs2
       exact schedule_now_rs hs2
   have h3 := resolve_owed_na_now_rs h
   exact ⟨h3.1.trans (h2.1.trans h1.1), h3.2.trans (h2.2.trans h1.2)⟩
@@ -395,8 +387,7 @@ theorem apply6_now_rs {s s' : ArrayLink} {now : U64} {addr : U128}
     cases rest with
     | absent _ | full _ _ _ => exact routerStep
     | exhaustedFresh | exhaustedUpdate => exact routerStep
-    | forget _ _ _ note _ _ =>
-      simpa [rsFields] using chain routerStep (note_ns_evicted_now_rs note)
+    | forget _ forgotten => exact chain routerStep (forget6_now_rs forgotten)
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact chain routerStep (give_up_place_now_rs giveUp)
     | fresh _ _ _ _ place | update _ place =>
       have finished := finish_apply6_now_rs place.finish

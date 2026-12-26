@@ -54,10 +54,10 @@ structure FinishApply6RankPost (s : ArrayLink) (at' : Usize) (place : nd.Neighbo
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len)
   due_le : s'.due.val ≤ s.due.val
   due_ns : (place'.want_ns ≠ .Nothing →
-      s'.due.val ≤ activeAt (whenReady place'.ns_spaced_from s.nd.retrans_ms.val))
+      s'.due.val ≤ nsDueAt s.nd place'.ns_spaced_from)
   wake_gt : (s.now.val < s.due.val → s.now.val < place'.deadline.val →
       (place'.want_ns ≠ .Nothing →
-        s.now.val < activeAt (whenReady place'.ns_spaced_from s.nd.retrans_ms.val)) →
+        s.now.val < nsDueAt s.nd place'.ns_spaced_from) →
       s.now.val < s'.due.val)
 
 /-- Pure data and rank characterization of `discovery.Link.finish_apply6`. -/
@@ -195,10 +195,10 @@ theorem finish_apply6_rank (s : ArrayLink) (at' : Usize) (place : nd.Neighbour6)
       s2 = { s1 with due := s2.due } ∧
       s2.due.val ≤ s1.due.val ∧
       (place'.want_ns ≠ .Nothing →
-        s2.due.val ≤ activeAt (whenReady place'.ns_spaced_from s.nd.retrans_ms.val)) ∧
+        s2.due.val ≤ nsDueAt s.nd place'.ns_spaced_from) ∧
       (s.now.val < s1.due.val →
         (place'.want_ns ≠ .Nothing →
-          s.now.val < activeAt (whenReady place'.ns_spaced_from s.nd.retrans_ms.val)) →
+          s.now.val < nsDueAt s.nd place'.ns_spaced_from) →
         s.now.val < s2.due.val) := by
     cases hwn' : place'.want_ns with
     | Nothing =>
@@ -210,7 +210,7 @@ theorem finish_apply6_rank (s : ArrayLink) (at' : Usize) (place : nd.Neighbour6)
       have hsch2 : Link.schedule Mem s1 act = ok s2 := schedule_spec s1 act
       have hs2_val : s2.due.val = min act.val s1.due.val := by
         dsimp only [s2]; split_ifs with hc <;> [exact (Nat.min_eq_left (by scalar_tac)).symm; exact (Nat.min_eq_right (by scalar_tac)).symm]
-      have hact_eq : act.val = activeAt (whenReady place'.ns_spaced_from s.nd.retrans_ms.val) := by
+      have hact_eq : act.val = nsDueAt s.nd place'.ns_spaced_from := by
         rw [hactv, hrdyv]; rfl
       refine ⟨s2, ?_, rfl, by omega, fun _ => by omega, fun h1 h2 => ?_⟩
       · simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hrdy, hact, hsch2]

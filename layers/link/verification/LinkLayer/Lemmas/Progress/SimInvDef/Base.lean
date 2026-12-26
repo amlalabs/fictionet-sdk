@@ -27,7 +27,7 @@ theorem flush_arp_table {c : _root_.Link.Calls.Config} (hbare : c.bareIp = false
       q.arp.table.length = n →
       q.arp.clock = cur_t →
       q.nd.missedDeadline = false →
-      ¬ q.nd.Overdue c cur_t →
+      ¬ Late c q.nd cur_t →
       ∃ ext q', FlushArpTablePost c cur_t q ext q' := by
   intro n
   induction n with
@@ -50,7 +50,8 @@ theorem flush_arp_table {c : _root_.Link.Calls.Config} (hbare : c.bareIp = false
       have hstep : _root_.Link.Calls.Step c q (.station (.flush cur_t e a)) q1 := by
         refine LinkStep.station_iff.mpr ⟨{ q.arp with table := q.arp.table.erase (e, a), clock := cur_t }, false, { station := ?_, missed := ?_, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr hbare }⟩
         · exact ⟨by omega, hmem, hle, rfl⟩
-        · simp [_root_.Link.Calls.missedAt, hnm, hnod]
+        · have settled : ¬ q.nd.Overdue c cur_t := fun late => hnod (.of_overdue late)
+          simp [_root_.Link.Calls.missedAt, hnm, settled]
       have hlen1 : q1.arp.table.length = n := by
         simp only [q1]
         have he := List.length_erase_of_mem hmem
@@ -88,7 +89,7 @@ structure SimInv (c : _root_.Link.Calls.Config) (dom rdom : List Ip6)
   clock_le : q.arp.clock ≤ cur_t
   ipv6_enabled : q.nd.ipv6Disabled = false
   missed_false : q.nd.missedDeadline = false
-  not_overdue : ¬ q.nd.Overdue c cur_t
+  not_overdue : ¬ Late c q.nd cur_t
   transmits_one : c.transmits = 1
   bareIp_false : c.bareIp = false
   mtu_bounds : minLinkMtu ≤ q.nd.vars.linkMtu ∧ q.nd.vars.linkMtu ≤ c.deviceMtu
@@ -222,7 +223,7 @@ timer is overdue. -/
 theorem SimInv.advance {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t next_t : Nat}
     (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t)
-    (hnod_next : ¬ q.nd.Overdue c next_t) : SimInv c dom rdom q next_t :=
+    (hnod_next : ¬ Late c q.nd next_t) : SimInv c dom rdom q next_t :=
   { si with
     clock_le := Nat.le_trans si.clock_le hle
     not_overdue := hnod_next

@@ -427,22 +427,11 @@ theorem neighbour_timer_failed_readback {s s' : ArrayLink} (place : Usize) (n : 
     (run : discovery.Link.neighbour_timer Mem s s.now n = ok s') :
     NeighbourTimerFailedPost s s' place := by
   have hsmall : place < 8#usize := hpl
-  have hin : place.val < s.nd.cache.to_slice.length := by
-    simpa [Slice.length, Array.val_to_slice, cache_len_8] using hpl
-  have hget : s.nd.cache.to_slice.index_usize place = ok n := by
-    simp only [Slice.index_usize, Slice.getElem?_Usize_eq, Array.val_to_slice, hn]
-  obtain ⟨updated, hupdate, hupdated⟩ := LinkStationSend.ok_of_spec
-    (Slice.update_spec s.nd.cache.to_slice place nd.NO_NEIGHBOUR6 hin)
-  have hbuf : updated.val = s.nd.cache.val.set place.val nd.NO_NEIGHBOUR6 := by
-    rw [hupdated, slice_set_val, Array.val_to_slice]
-  have hnew : (arrayMutBack s.nd.cache updated).val = s.nd.cache.val.set place.val nd.NO_NEIGHBOUR6 := by
-    rw [arrayMutBack_val s.nd.cache updated (by rw [hbuf, List.length_set, cache_len_8]; rfl), hbuf]
   simp only [discovery.Link.neighbour_timer, failed, ↓reduceIte, discovery.Link.apply6,
-    LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_eq_true, hplace, cache_len_eq, hsmall,
-    array_as_ref_eq, hget, note_ns_evicted_spec, array_as_mut_eq,
-    uncurry_apply_pair, hupdate, ok.injEq] at run
-  subst s'
-  exact ⟨hnew, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_eq_true, hplace, cache_len_eq, hsmall] at run
+  obtain ⟨_, set, forget⟩ := forget6_spec s place hn
+  obtain rfl := Library.ok_inj (forget.symm.trans run)
+  exact ⟨set, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
   let payload := fields.2

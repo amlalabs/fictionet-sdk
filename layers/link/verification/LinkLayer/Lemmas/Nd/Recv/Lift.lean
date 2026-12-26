@@ -20,7 +20,7 @@ namespace LinkLayerNdRecv
 
 theorem overdue_dest_irrel (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
     (t : Nat) (d : _root_.Link.Nd.Host.DestinationCache) :
-    ({ n with dest := d } : _root_.Link.Calls.NdState).Overdue c t ↔ n.Overdue c t := by
+    Late c ({ n with dest := d } : _root_.Link.Calls.NdState) t ↔ Late c n t := by
   rfl
 
 /-- Actions that owe no solicitation and report no unreachable neighbour
@@ -29,7 +29,7 @@ theorem overdue_of_act_quiet {c : _root_.Link.Calls.Config} {n : _root_.Link.Cal
     {a : _root_.Link.Nd.Ip6} {acts : List _root_.Link.Nd.Host.Action} {cap : Option Nat} {t : Nat}
     (hf : acts.filter (fun x => x == .multicastNs || x == .unicastNs) = [])
     (hu : _root_.Link.Nd.Host.Action.addressUnreachable ∉ acts)
-    (h : (n.act a acts cap).Overdue c t) : n.Overdue c t := by
+    (h : Late c (n.act a acts cap) t) : Late c n t := by
   have hcu : acts.contains .addressUnreachable = false := by simpa using hu
   obtain ⟨hen, hb⟩ := h
   refine ⟨hen, ?_⟩
@@ -54,9 +54,9 @@ theorem overdue_of_act_quiet {c : _root_.Link.Calls.Config} {n : _root_.Link.Cal
 
 theorem overdue_append_fresh_sol (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
     (t : Nat) (sol : _root_.Link.Calls.Solicited) (hrec : sol.received = t) :
-    ({ n with owedNa := n.owedNa ++ [sol] } : _root_.Link.Calls.NdState).Overdue c t ↔
-      n.Overdue c t := by
-  unfold _root_.Link.Calls.NdState.Overdue
+    Late c ({ n with owedNa := n.owedNa ++ [sol] } : _root_.Link.Calls.NdState) t ↔
+      Late c n t := by
+  unfold Late
   constructor
   · rintro ⟨hen, h1 | h2 | h3 | ⟨x, hx, hanyc, hres, hexp⟩ | h5⟩
     · exact ⟨hen, Or.inl h1⟩
@@ -169,13 +169,13 @@ theorem lift_runs_append_sol {c : _root_.Link.Calls.Config} {t : Nat}
 /-- `Overdue` reads neither `failedUntil` nor `missedDeadline`. -/
 theorem overdue_after_failed_cleared {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
     {t : Nat} {f : _root_.Link.Nd.Ip6 → Option Nat} {m : Bool}
-    (h : ({ n with failedUntil := f, missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t) :
-    n.Overdue c t := h
+    (h : Late c ({ n with failedUntil := f, missedDeadline := m } : _root_.Link.Calls.NdState) t) :
+    Late c n t := h
 
 theorem overdue_after_collect {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
     {t : Nat} {a : _root_.Link.Nd.Ip6} {m : Bool}
-    (h : ({ n.setEntry t a none false with missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t) :
-    n.Overdue c t := by
+    (h : Late c ({ n.setEntry t a none false with missedDeadline := m } : _root_.Link.Calls.NdState) t) :
+    Late c n t := by
   rcases h with ⟨hen, h1 | ⟨x, ex, hcx, hbody⟩ | ⟨x, act, hmem, hto⟩ | ⟨s0, hs0, hanyc, hres, hexp⟩ | h5⟩
   · exact ⟨hen, Or.inl h1⟩
   · by_cases hxa : x = a
@@ -207,12 +207,12 @@ theorem overdue_after_collect {c : _root_.Link.Calls.Config} {n : _root_.Link.Ca
 
 theorem overdue_after_nsUnsendable {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
     {t : Nat} {a : _root_.Link.Nd.Ip6} {act : _root_.Link.Nd.Host.Action} {m : Bool}
-    (h : ({ n with
+    (h : Late c ({ n with
         owedNs := n.owedNs.erase (a, act)
         sent := fun x => if x = a then n.sent x + 1 else n.sent x
         since := fun x => if x = a then t else n.since x
-        missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t) :
-    n.Overdue c t := by
+        missedDeadline := m } : _root_.Link.Calls.NdState) t) :
+    Late c n t := by
   rcases h with ⟨hen, h1 | ⟨x, ex, hcx, hbody⟩ | ⟨x, act', hmem, hto⟩ | ⟨s0, hs0, hanyc, hres, hexp⟩ | h5⟩
   · exact ⟨hen, Or.inl h1⟩
   · by_cases hxa : x = a
@@ -251,7 +251,7 @@ def OverdueAnycastNa (n : _root_.Link.Calls.NdState) (t : Nat) : Prop :=
     ¬ n.Moved t (s0.received + _root_.Link.Nd.Host.maxAnycastDelayTime) (fun _ => True)
 
 theorem overdue_of_anycastNa {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat}
-    (h : OverdueAnycastNa n t) : n.Overdue c t :=
+    (h : OverdueAnycastNa n t) : Late c n t :=
   ⟨h.1, Or.inr (Or.inr (Or.inr (Or.inl h.2)))⟩
 
 theorem owedNs_reach_compat {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -316,8 +316,8 @@ theorem owedNs_reach_compat {c : _root_.Link.Calls.Config} {s : ArrayLink}
 theorem overdue_after_raLearn_or_na {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     {t : Nat} {src : _root_.Link.Nd.Ip6} {slla : Option _root_.Link.Eth.Mac}
-    (h : (q.nd.setObservedEntry t src (_root_.Link.Nd.Host.raLearn slla (q.nd.cache src)) false).Overdue c t) :
-    q.nd.Overdue c t ∨
+    (h : Late c (q.nd.setObservedEntry t src (_root_.Link.Nd.Host.raLearn slla (q.nd.cache src)) false) t) :
+    Late c q.nd t ∨
     OverdueAnycastNa (q.nd.setObservedEntry t src (_root_.Link.Nd.Host.raLearn slla (q.nd.cache src)) false) t := by
   let e' := _root_.Link.Nd.Host.raLearn slla (q.nd.cache src)
   have he'_reach : ∀ ex, e' = some ex →
@@ -396,9 +396,9 @@ theorem overdue_after_retargetNa {c : _root_.Link.Calls.Config} {n : _root_.Link
     {t : Nat} {pre post : List _root_.Link.Calls.Solicited} {s0 : _root_.Link.Calls.Solicited}
     {mac : _root_.Link.Eth.Mac}
     (hsplit : n.owedNa = pre ++ s0 :: post)
-    (h : ({ n with
-        owedNa := pre ++ { s0 with replyMac := some mac } :: post } : _root_.Link.Calls.NdState).Overdue c t) :
-    n.Overdue c t := by
+    (h : Late c ({ n with
+        owedNa := pre ++ { s0 with replyMac := some mac } :: post } : _root_.Link.Calls.NdState) t) :
+    Late c n t := by
   rcases h with ⟨hen, h1 | h2 | h3 | ⟨x, hx, hanyc, hres, hexp⟩ | h5⟩
   · exact ⟨hen, Or.inl h1⟩
   · exact ⟨hen, Or.inr (Or.inl h2)⟩
@@ -612,12 +612,12 @@ theorem lift_runs_ra_fields {c : _root_.Link.Calls.Config} {t : Nat}
     (ras' : List Nat) (rca' : Nat) (owedUp' : List _root_.Link.Calls.Up)
     (routerTold' : Option _root_.Link.Nd.Ip6)
     (m0 : Bool) (hm0 : q₁.nd.missedDeadline = true → m0 = true)
-    (hov1 : q₁.nd.Overdue c t → q₁.nd.missedDeadline = true ∨ OverdueAnycastNa q₁.nd t)
+    (hov1 : Late c q₁.nd t → q₁.nd.missedDeadline = true ∨ OverdueAnycastNa q₁.nd t)
     (hrun : Machines.Rfc.Runs (fun x => x = q₁) (_root_.Link.Calls.Step c) es q₂)
     (hkind : ∀ e ∈ es, (∃ a act, e = .nsUnsendable t a act) ∨
       (∃ sol mac, e = .retargetNa sol mac)) :
     ∃ m2 : Bool, (q₂.nd.missedDeadline = true → m2 = true) ∧
-      (q₂.nd.Overdue c t → q₂.nd.missedDeadline = true ∨ OverdueAnycastNa q₂.nd t) ∧
+      (Late c q₂.nd t → q₂.nd.missedDeadline = true ∨ OverdueAnycastNa q₂.nd t) ∧
       Machines.Rfc.Runs
         (fun x => x = { q₁ with nd := { q₁.nd with
           vars := vars', routers := routers', routerPlaces := places', dest := dest',

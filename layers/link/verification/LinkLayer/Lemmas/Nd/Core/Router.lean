@@ -814,7 +814,7 @@ theorem readReach_inj {a b : nd.Reach} (h : readReach a = readReach b) : a = b :
 
 /-- If `missedAt c q.nd s.now.val m` holds and the `dropped` expired-anycast list of
 `inv.owed_nd_rel` is nonempty, then `m = true` (because any entry in `dropped` already makes
-`q.nd.missedDeadline = true ∨ q.nd.Overdue c s.now.val`). -/
+`q.nd.missedDeadline = true ∨ Late c q.nd s.now.val`). -/
 theorem missedAt_of_dropped_mem {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) {m : Bool} (hm : _root_.Link.Calls.missedAt c q.nd s.now.val m)
     {dropped live : List _root_.Link.Calls.Solicited}

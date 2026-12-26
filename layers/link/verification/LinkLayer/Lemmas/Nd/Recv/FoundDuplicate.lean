@@ -79,7 +79,8 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
     (htent : o.state = .Tentative)
     (hs'_eq : s' = { s with
       nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
-      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len })
+      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due })
+    (hbound : dueBound s')
     (hown_val : s'.nd.own.val = s.nd.own.val.set at'.val { o with dad := dad', state := .Duplicate, deadline := core.num.U64.MAX })
     (hup_len' : s'.owed_up_len.val ≤ 32)
     (hup_ring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
@@ -182,11 +183,11 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
     subst hij; rw [ho] at hg2; cases hg2; rw [htent] at ho2st; cases ho2st
   have hq'_dups : q'.dups = q.dups ++ [(ip6Of o.address, false)] := by
     simp [q', hnot_in_dups]
-  have hinv_fields : LinkRecord.Keeps [.owedUp, .owedUpLen, .ndOwn, .ndGeneration] s s' := by
+  have hinv_fields : LinkRecord.Keeps [.owedUp, .owedUpLen, .ndOwn, .ndGeneration, .due] s s' := by
     frame_same [hs'_eq]
   refine ⟨hends, inv.ipv6_enabled, ht_before, hta_after.1, hta_after.2, ?_⟩
   refine
-    (LinkStateFrame.inv_frame inv [.owedUp, .owedUpLen, .ndOwn, .ndGeneration] [.arpClock, .dups, .ndOwn, .ndOwedUp, .ndMissedDeadline]
+    (LinkStateFrame.inv_frame inv [.owedUp, .owedUpLen, .ndOwn, .ndGeneration, .due] [.arpClock, .dups, .ndOwn, .ndOwedUp, .ndMissedDeadline]
       (by frame_same using hinv_fields)
       (by frame_same [hqat, hq'_dups])
       (by

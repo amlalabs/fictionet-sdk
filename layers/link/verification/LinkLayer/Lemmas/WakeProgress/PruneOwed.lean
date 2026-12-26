@@ -16,6 +16,7 @@ import LinkLayer.Lemmas.Nd.Core.NextDue
 import LinkLayer.Lemmas.Nd.Core.PruneOwed
 import LinkLayer.Lemmas.Nd.Core.Query.Routers
 import LinkLayer.Lemmas.Nd.Core.Router
+import LinkLayer.Inv.State.Awaits
 import LinkLayer.Lemmas.Nd.Core.RowsQuiet
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.Sending6
@@ -448,7 +449,7 @@ theorem timers_ahead_of_raw_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hvars := inv.vars_eq
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [hvars]
   have htr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
-  rintro (⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, hlt⟩ | ⟨a, d, hrt, hlt⟩)
+  rintro (⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, sends, hlt⟩ | ⟨a, d, hrt, hlt⟩)
   · -- Case 1: tentative address DAD timer
     unfold _root_.Link.Calls.NdState.test at htest
     rw [List.findSome?_eq_some_iff] at htest
@@ -506,15 +507,13 @@ theorem timers_ahead_of_raw_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
       simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hn_pred
       obtain ⟨hnz, haeq⟩ := hn_pred
       have n_cf := inv.cache_fields n hn_mem hnz
-      have hsince := n_cf.since_eq
       have hwn_reach := n_cf.want_ns_sent
-      replace hsince := hsince hlive
       obtain ⟨hc_del, hc_ip⟩ := hcache n hn_mem hnz hlive
       rcases hcase with ⟨hr, hlt⟩ | ⟨hr, hnotM, hnotU, hlt⟩
       · cases hnr : n.entry.reach <;> simp [readEntry, readReach, hnr] at hr
         have hlt_d := hc_del hnr
         have hdp : delayFirstProbeTime = 5000 := rfl
-        rw [← haeq, ← hsince, hdp] at hlt; omega
+        rw [← haeq, ← n_cf.settled_since hlive (by simp [hnr]), hdp] at hlt; omega
       · have hwn : n.want_ns = .Nothing := by
           have hbz : (n.address == 0#u128) = false := beq_false_of_ne hnz
           cases hwn' : n.want_ns with
@@ -535,9 +534,9 @@ theorem timers_ahead_of_raw_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
             exact absurd (inv.owedNs_perm.mem_iff.mpr hmem_f) hnotU
         cases hnr : n.entry.reach <;> simp [readEntry, readReach, hnr] at hr
         · have hlt_r := hc_ip (Or.inl hnr) hwn
-          rw [← haeq, ← hsince, hret_eq] at hlt; omega
+          rw [← haeq, ← n_cf.since_eq hlive hwn, hret_eq] at hlt; omega
         · have hlt_r := hc_ip (Or.inr hnr) hwn
-          rw [← haeq, ← hsince, hret_eq] at hlt; omega
+          rw [← haeq, ← n_cf.since_eq hlive hwn, hret_eq] at hlt; omega
   · -- Case 3: owedNs
     have hmem_f := inv.owedNs_perm.mem_iff.mp hmem
     rw [List.mem_filterMap] at hmem_f
@@ -547,13 +546,13 @@ theorem timers_ahead_of_raw_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · have hbz : (n.address == 0#u128) = false := beq_false_of_ne hnz
       simp only [hbz, Bool.false_eq_true, ↓reduceIte] at hn_eq
       have hwn : n.want_ns ≠ .Nothing := fun h => by rw [h] at hn_eq; cases hn_eq
-      have hns_gt := hns n hn_mem hnz hwn
+      have hns_gt := hns (inv.awaitsTest_iff.not.mpr sends) n hn_mem hnz hwn
       have haeq : ip6Of n.address = a := by
         cases h : n.want_ns <;> rw [h] at hn_eq <;> simp [readSolicit] at hn_eq
         · exact hn_eq.1
         · exact hn_eq.1
-      have hsn : n.since.val = q.nd.since a :=
-        haeq ▸ (inv.cache_fields n hn_mem hnz).since_eq (live_of_want inv hn_mem hnz hwn)
+      have hsn : n.since.val ≤ q.nd.since a :=
+        haeq ▸ ((inv.cache_fields n hn_mem hnz).since_owed (live_of_want inv hn_mem hnz hwn)).1
       have hwr_le : s.now.val < q.nd.since a + s.nd.retrans_ms.val := by
         cases hl : n.ns_spaced_from with
         | Never => rw [hl] at hns_gt; exact False.elim hns_gt

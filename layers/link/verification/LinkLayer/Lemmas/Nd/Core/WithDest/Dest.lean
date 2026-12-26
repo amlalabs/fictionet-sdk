@@ -353,8 +353,8 @@ theorem step_withDest {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
       _root_.Link.Calls.NdState.setEntry, nudStep_reachableTimeout_actions, _root_.Link.Calls.State.at]
   · replace h := LinkStep.collect_iff.mp h; obtain ⟨en, m, h⟩ := h; have h1 := h.clock_le; have h2 := h.cache_eq; have h3 := h.collectable; have notRouter := h.not_router; have h4 := h.missed; obtain rfl := h.next
     exact LinkStep.collect_iff.mpr ⟨en, m, { clock_le := h1, not_router := notRouter, cache_eq := h2, collectable := h3, missed := h4, next := rfl }⟩
-  · replace h := LinkStep.nsUnsendable_iff.mp h; obtain ⟨m, h⟩ := h; have h1 := h.clock_le; have h2 := h.ipv6_on; have h3 := h.owed; have h4 := h.unassigned; have hm := h.missed; obtain rfl := h.next
-    exact LinkStep.nsUnsendable_iff.mpr ⟨m, { clock_le := h1, ipv6_on := h2, owed := h3, unassigned := h4, missed := hm, next := rfl }⟩
+  · replace h := LinkStep.nsUnsendable_iff.mp h; obtain ⟨m, h⟩ := h; have h1 := h.clock_le; have h2 := h.ipv6_on; have h3 := h.owed; have h4 := h.awaits; have hm := h.missed; obtain rfl := h.next
+    exact LinkStep.nsUnsendable_iff.mpr ⟨m, { clock_le := h1, ipv6_on := h2, owed := h3, awaits := h4, missed := hm, next := rfl }⟩
   · replace h := LinkStep.evict_iff.mp h; obtain ⟨m, h⟩ := h
     refine LinkStep.evict_iff.mpr ⟨m, { clock_le := h.clock_le, enabled := h.enabled, not_router := h.not_router, claim_allowed := h.claim_allowed, missed := h.missed, body := ?_ }⟩
     cases cl with

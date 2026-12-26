@@ -1,3 +1,4 @@
+import IpLayer.Top.Admission.Accept6
 import StackProofs.Top.Control.Judged6
 import StackProofs.Top.Glue.PollControlEnds
 
@@ -22,17 +23,17 @@ theorem Covered6.silent {ev : Whole.Ev} {p : List UInt8} {q : Whole.State} {addr
     (covered : Covered6 c₀ ev p)
     (lost : ∃ group, ev = .recv6 p group .none ∨ ∃ k, ev = .completeReasm6 k p group .none)
     (small : SmallSlot6 (hostConfigTaking (st.hostConfig c₀) address) q p) :
-    Silent6 (hostConfigTaking (st.hostConfig c₀) address) q st.q.aged p := by
+    Silent6 (hostConfigTaking (st.hostConfig c₀) address) q p := by
   obtain ⟨narrow, group, position, field, walk, queueable, long⟩ := small
   have same : walked (hostConfigTaking (st.hostConfig c₀) address) p =
-      walked (Hosted.host ⟨c₀, [], [], [], [], [], []⟩) p := by
+      walked (Hosted.host ⟨c₀, [], ⟨[], []⟩, [], [], [], []⟩) p := by
     rw [walked, walked, walkFrom_same (cfg := hostConfigTaking (st.hostConfig c₀) address)
-      (other := Hosted.host ⟨c₀, [], [], [], [], [], []⟩) rfl rfl]
+      (other := Hosted.host ⟨c₀, [], ⟨[], []⟩, [], [], [], []⟩) rfl rfl]
   refine .inr (.inr ⟨position, field, walk, queueable, ?_⟩)
   rcases covered lost narrow group position field (same.symm.trans walk) with empty | far | past
   · exact .inl empty
   · exact .inr (.inl far)
-  · exact .inr (.inr (.inl ⟨long, past⟩))
+  · exact .inr (.inr ⟨long, past⟩)
 
 /-- **A step with IP's reason, about no refused datagram, is a judged step.** -/
 theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNativeRoutedAbove c₀ e = []) :

@@ -34,6 +34,23 @@ theorem note_ns_evicted_spec (s : ArrayLink) (row : nd.Neighbour6) :
   unfold discovery.Link.note_ns_evicted
   rw [unheld_note_eq, Std.bind_ok]
 
+/-- `discovery.Link.forget6` notes when the neighbor of place `at'` was asked, and empties the place. -/
+theorem forget6_spec (s : ArrayLink) (at' : Usize) {row : nd.Neighbour6} (read : s.nd.cache.val[at'.val]? = some row) :
+    ∃ cache : Std.Array nd.Neighbour6 8#usize, cache.val = s.nd.cache.val.set at'.val nd.NO_NEIGHBOUR6 ∧
+      discovery.Link.forget6 Mem s at' =
+        ok { s with nd := { s.nd with ns_unheld := noted s.nd.ns_unheld row, cache } } := by
+  obtain ⟨inside, value⟩ := List.getElem?_eq_some_iff.mp read
+  obtain ⟨_, index, found⟩ := LinkStationSend.ok_of_spec
+    (Slice.index_usize_spec s.nd.cache.to_slice at' (by simpa [Slice.length, Array.val_to_slice] using inside))
+  obtain ⟨rows, update, written⟩ := LinkStationSend.ok_of_spec
+    (Slice.update_spec s.nd.cache.to_slice at' nd.NO_NEIGHBOUR6 (by simpa [Slice.length, Array.val_to_slice] using inside))
+  have set : rows.val = s.nd.cache.val.set at'.val nd.NO_NEIGHBOUR6 := by rw [written, slice_set_val, Array.val_to_slice]
+  refine ⟨arrayMutBack s.nd.cache rows, by rw [arrayMutBack_val _ _ (by simp [set]), set], ?_⟩
+  obtain rfl : row = _ := value.symm.trans (by simpa [Array.val_to_slice] using found.symm)
+  unfold discovery.Link.forget6
+  rw [mem_cache_ref, Std.bind_ok, index, Std.bind_ok, note_ns_evicted_spec, Std.bind_ok, mem_cache_mut, array_as_mut_eq,
+    Std.bind_ok, uncurry_apply_pair, update, Std.bind_ok]
+
 export LinkLayerState (owe_up_spec)
 
 /-- What `owe_up_any_spec` gives about `b`, `s'`. -/

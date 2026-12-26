@@ -271,7 +271,7 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
             have hm_le : m ≤ next_t := le_max_right _ _
             have hm_mem : m ∈ dls ++ rls := listMin_mem (dls ++ rls) hdl_nil
             have hm_min : ∀ z ∈ dls ++ rls, m ≤ z := listMin_le (dls ++ rls) hdl_nil
-            have hnod_next : ¬ q.nd.Overdue c next_t := by
+            have hnod_next : ¬ Late c q.nd next_t := by
               by_cases hcur : next_t = cur_t
               · rw [hcur]; exact si.not_overdue
               · have hnt_eq : next_t = m := by omega

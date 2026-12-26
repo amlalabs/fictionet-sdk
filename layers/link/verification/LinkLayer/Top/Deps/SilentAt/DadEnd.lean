@@ -18,10 +18,10 @@ theorem silentAt_step_preserves_not_overdue_dadEnd {c : _root_.Link.Calls.Config
     {q q' : _root_.Link.Calls.State} {t0 : Nat} {a : Ip6}
     (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.dadEnd t0 a) q')
     (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.dadEnd t0 a))
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   have ht := hsil.time_eq
   have hm_false : ∀ m, _root_.Link.Calls.missedAt c q.nd t m → m = false :=
@@ -52,7 +52,7 @@ theorem silentAt_step_preserves_not_overdue_dadEnd {c : _root_.Link.Calls.Config
     simp only [hrep_eq, _root_.Link.Nd.Host.DadVerdict.report, Option.toList_some,
       List.any_cons, List.any_nil, Bool.or_false, hdis0, ↓reduceIte] at hn'_eq
     subst hn'_eq
-    refine ⟨by simp [hnm, hm_f], fun hod => by simp [_root_.Link.Calls.NdState.Overdue] at hod,
+    refine ⟨by simp [hnm, hm_f], fun hod => by simp [Late] at hod,
       ?_, fun _ _ hx => by simp at hx⟩
     have hnd' : (own'.map (·.address)).Nodup := by rw [hmap_own']; exact hnd_own
     exact hnd'.sublist ((List.filter_sublist).map _)

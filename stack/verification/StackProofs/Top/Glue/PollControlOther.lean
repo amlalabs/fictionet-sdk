@@ -23,7 +23,7 @@ namespace StackGlue.Poll
 /-- The event makes no message, and is neither an IPv6 packet that arrived or was put together, nor
 the end of an IPv6 reassembly, nor a refused datagram. -/
 def plainEvent : Whole.Ev → Bool
-  | .recv6 .. | .reject6 .. | .icmp6 .. | .frag6 .. | .dropFull6 .. | .completeReasm6 .. | .completeReasmIcmp6 ..
+  | .recv6 .. | .reject6 .. | .icmp6 .. | .frag6 .. | .completeReasm6 .. | .completeReasmIcmp6 ..
   | .completeReasmFrag6 .. | .completeReasmReject6 .. | .dropReasm6 .. | .expireReasm6 .. => false
   | .handBack4 .. | .handBack6 .. => false
   | .icmp4 .. | .completeReasmIcmp4 .. | .expireReasm4 .. => false

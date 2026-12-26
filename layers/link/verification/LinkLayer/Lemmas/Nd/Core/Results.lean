@@ -34,7 +34,8 @@ structure FoundDuplicateSpecPost (s : ArrayLink) (at' : Usize) (o : nd.Own) (s' 
   run : discovery.Link.found_duplicate Mem s at' = ok s'
   frame : s' = { s with
       nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
-      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len }
+      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due }
+  bound : dueBound s'
   own_set : s'.nd.own.val = s.nd.own.val.set at'.val { o with state := .Duplicate, deadline := core.num.U64.MAX }
   len_le : s'.owed_up_len.val ≤ 32
   ring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =

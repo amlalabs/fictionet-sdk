@@ -78,6 +78,7 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           exact fun n hn hnz =>
               have n_cf := inv.cache_fields n hn hnz
               { n_cf with
+                since_owed := fun live => (n_cf.since_owed live).imp_right (Nat.le_trans · hle)
                 since_le := Nat.le_trans n_cf.since_le hle
                 spaced_le := fun t ht => Nat.le_trans (n_cf.spaced_le t ht) hle }
         case ndCooldown =>

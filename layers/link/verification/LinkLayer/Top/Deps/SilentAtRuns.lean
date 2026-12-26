@@ -198,10 +198,10 @@ theorem silentAt_runs_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
     {q q' : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev}
     (hrun : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
     (hsil : ∀ e ∈ es, LinkLayerNdCore.SilentAt c t e)
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   induction hrun with
   | nil h => subst h; exact ⟨hnm, hnod, hnd_own, hmatch⟩
@@ -215,11 +215,11 @@ state `q1` preserves `missedDeadline = false ∧ ¬ Overdue ∧ Nodup ∧ OwedNs
 private theorem send6_nud_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     {q1 : _root_.Link.Calls.State} {hop : _root_.Link.Nd.Ip6} {en : _root_.Link.Nd.Host.Entry}
     (hc : q1.nd.cache hop = some en) (hne_inc : en.reach ≠ .incomplete)
-    (hq1_nm : q1.nd.missedDeadline = false) (hq1_nod : ¬ q1.nd.Overdue c t)
+    (hq1_nm : q1.nd.missedDeadline = false) (hq1_nod : ¬ Late c q1.nd t)
     (hq1_own : (q1.nd.own.map (·.address)).Nodup) (hq1_match : OwedNsMatchesCache q1.nd) :
     let ns := _root_.Link.Nd.Host.nudStep (some en) (.send en.isRouter)
     let nd' := (q1.nd.setEntry t hop ns.1 false).act hop ns.2
-    nd'.missedDeadline = false ∧ ¬ nd'.Overdue c t ∧
+    nd'.missedDeadline = false ∧ ¬ Late c nd' t ∧
       (nd'.own.map (·.address)).Nodup ∧ OwedNsMatchesCache nd' := by
   dsimp only
   cases hr : en.reach with
@@ -300,10 +300,10 @@ theorem send6_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : Nat}
     {q q' : _root_.Link.Calls.State} {f : StackBoundary.Frame} {hop : _root_.Link.Nd.Ip6}
     {r : _root_.Link.Eth.Request} {w : _root_.Link.Bytes}
     (hstep : _root_.Link.Calls.Step c q (.send6 t f hop r w) q')
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   replace hstep := LinkStep.send6_iff.mp hstep
   obtain ⟨m, hstep⟩ := hstep
@@ -397,7 +397,7 @@ theorem nd_ready_len_zero_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLin
       | At t0 =>
         rw [hwm] at hsp
         simp only [whenReady]; omega
-    have hact : activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val) ≤
+    have hact : nsDueAt s.nd n.ns_spaced_from ≤
         whenReady n.ns_spaced_from s.nd.retrans_ms.val := Nat.min_le_left _ _
     omega
   · -- `rs = false`
@@ -443,7 +443,7 @@ theorem flush_expired_clean {c : _root_.Link.Calls.Config} {s : ArrayLink}
   obtain ⟨es, q', run, silent, clock, asked, valid, sublist, fresh, sameNd, flushes⟩ := inv.flush_expired_with_nd
   have keep : ∀ time, q.arp.clock ≤ time → CleanAt c s q time → CleanAt c s q' time := by
     intro time bound clean
-    have notOverdue : ¬ q.nd.Overdue c q.arp.clock :=
+    have notOverdue : ¬ Late c q.nd q.arp.clock :=
       fun overdue => clean.2.1 (LinkLayerProgress.overdue_mono overdue bound
         (no_deferral_of_quiet inv quiet clean.1 (le_of_eq inv.clock_eq.symm) overdue))
     have nd := sameNd clean.1 notOverdue
@@ -608,7 +608,7 @@ theorem ownRefused_of_step {c : _root_.Link.Calls.Config}
   | rs t opts ip icmp r w0 =>
     exact ⟨.rs t opts ip icmp r w0, hstep, rfl, rfl, rfl, rfl, rfl⟩
   | arpResolutionFailed _ | ipv6DisabledDrop _ _ | tick _ | deferred _ | nd _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
-  | expireUnresolvedAnycastNa _ _ | retargetNa _ _ | evict _ _ _ | nsUnsendable _ _ _ | dadEnd _ _ | nud _ _ _ _
+  | expireUnresolvedAnycastNa _ _ | retargetNa _ _ | evict _ _ _ | nsUnsendable _ _ _ | nsEnds _ _ | dadEnd _ _ | nud _ _ _ _
   | resolve _ _ | send6 _ _ _ _ _ | collect _ _ | collectDest _ | collectRouter _ _
   | routerExpires _ _ | age _ _ _ | address4 _ | request _ _ _ _ | confirm _ _
   | queryReport _ _ | queryParameters _ | sendRefused _ _ _ | deviceRefusedSend _ _ _
