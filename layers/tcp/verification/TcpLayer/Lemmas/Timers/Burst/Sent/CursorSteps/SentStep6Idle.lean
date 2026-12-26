@@ -182,8 +182,8 @@ private theorem sent_idle_deadline_step {B E : Type}
           · have hncl_c : c.incarnation.state ≠ .Closed := fun h => hcl (hcl_iff.mpr h)
             have hnli_c : c.incarnation.state ≠ .Listen := fun h => hli (hli_iff.mpr h)
             have hntw_c : c.incarnation.state ≠ .TimeWait := fun h => htw (htw_iff.mpr h)
-            have hup := utDeadline_noncl c_pre6 (by rw [hums]; exact hums_eq) hcl hli htw
-            have huc := utDeadline_noncl c hums_eq hncl_c hnli_c hntw_c
+            have hup := userTimeoutDeadline_noncl c_pre6 (by rw [hums]; exact hums_eq) hcl hli htw
+            have huc := userTimeoutDeadline_noncl c hums_eq hncl_c hnli_c hntw_c
             rw [hwin, hpa, hiss, huna, hums, hkms, hlh, hrtt] at hup
             by_cases hzp : c.incarnation.send.window = 0#u64 ∧ c.incarnation.probe_answered = conn.Answered.Yes ∧
                 c.incarnation.send.iss.val < c.incarnation.send.una.val

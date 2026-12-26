@@ -111,6 +111,15 @@ theorem sent_walk {B E : Type}
   obtain ⟨self7, hs7, h⟩ := bind_ok_inv h
   obtain ⟨⟨self8, b_mt⟩, hs8, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   let c_tup := tupToConn tup
+  have coldRetry : self6_cold.incarnation.retrans.retry_since = c_tup.incarnation.retrans.retry_since := by
+    split at hs6_cold
+    · split at hs6_cold
+      · split at hs6_cold
+        · exact (TcpLayerTopTimersEmitSent.sent_cold_history_fields iR iM eR eM c_tup self6_cold
+            built.plan c.incarnation.send.max end1 now hs6_cold).1
+        · obtain rfl := ok_inj hs6_cold; rfl
+      · obtain rfl := ok_inj hs6_cold; rfl
+    · obtain rfl := ok_inj hs6_cold; rfl
   have hs6_cold_f : self6_cold = { c_tup with
         incarnation.cold_mask := self6_cold.incarnation.cold_mask,
         incarnation.probe_answered := self6_cold.incarnation.probe_answered, incarnation.retrans := self6_cold.incarnation.retrans,
@@ -261,8 +270,8 @@ theorem sent_walk {B E : Type}
       (TcpLayerTopTimersEmitSent.scIW c built.plan c.incarnation.send.max end1).iw_sent built.plan.text)
   have hestablished (hrto : 1000 ≤ c.incarnation.rtt.rto.val) (established : c1.incarnation.state = .Established) :
       c.incarnation.state = .Established ∧ c1.incarnation.send.fin = c.incarnation.send.fin := by as_aux_lemma =>
-    have beforeArm := sent_pre6_bridge now pers1 c_tup self6_cold self5
-      (htup_all (by rw [s5_rtt]; exact hrto)).1 hs6_cold_f
+    have beforeArm := sent_pre6_bridge now pers1 end1 c.incarnation.send.max built.plan c_tup self6_cold self5
+      (htup_all (by rw [s5_rtt]; exact hrto)).1 coldRetry hs6_cold_f
     have afterFlags : self5.incarnation.send.fin = self3.incarnation.send.fin := by rw [hs5_eq, hs4_eq]
     exact sent_established_finish hs3_established s5_st afterFlags beforeArm.1
       beforeArm.2.2.2.2.1 hs6_op armShape.2.1 tailShape.2.1 tailShape.1 established
@@ -270,8 +279,8 @@ theorem sent_walk {B E : Type}
       (synRecv : c.incarnation.state = .SynReceived)
       (finBit : (((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true) :
       c1.incarnation.state = .FinWait1 := by as_aux_lemma =>
-    have beforeArm := sent_pre6_bridge now pers1 c_tup self6_cold self5
-      (htup_all (by rw [s5_rtt]; exact hrto)).1 hs6_cold_f
+    have beforeArm := sent_pre6_bridge now pers1 end1 c.incarnation.send.max built.plan c_tup self6_cold self5
+      (htup_all (by rw [s5_rtt]; exact hrto)).1 coldRetry hs6_cold_f
     rw [sent_finish_state s5_st beforeArm.1 hs6_op tailShape.2.1 tailShape.1]
     exact hs3_fin finBit synRecv
   refine ⟨⟨end1, hcur, htimer, hcount, hestablished, hfinState⟩, fun hnext_lt hmax_lt _hiss_una hiss_next hnext_max huna_max hrto hka_ms
@@ -280,7 +289,7 @@ theorem sent_walk {B E : Type}
     have htup_all := htup_all (by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]; exact hrto)
     obtain ⟨cp_st, cp_ao, cp_res, cp_kao, cp_snd, cp_rtt, cp_isn, cp_pr, cp_pa, cp_rst,
       cp_kms, cp_ums, cp_lh, cp_kaf, cp_os, cp_reo, cp_rxt, cp_tw, cp_ack, cp_id, cp_cm, cp_ret, cp_lka⟩ :=
-      sent_pre6_bridge now pers1 c_tup self6_cold self5 htup_all.1 hs6_cold_f
+      sent_pre6_bridge now pers1 end1 c.incarnation.send.max built.plan c_tup self6_cold self5 htup_all.1 coldRetry hs6_cold_f
     rcases hs3_reopen with sameReopen | ⟨beforeTw, afterTw⟩
     swap
     · have hs6_reopen : self6.reopen = c_pre6.reopen := by
