@@ -221,19 +221,11 @@ theorem set_routes_refused {s next : iface.InterfaceOf R MB} {routes : Slice fic
   · exact refused
   · cases yes
 
-/-- A list `GivenRoutes::of` does not take has more than eight routes, or a router that is an IPv4 group: the two
-reasons of `SettingsAsked.noRoutes`. -/
-theorem given_routes_of_refused {routes : Slice fictionet_layer_ip.given.GivenRoute}
-    (refused : fictionet_layer_ip.given.GivenRoutes.of routes = ok none) :
-    8 < routes.length ∨ ∃ route ∈ routes.val,
-      StackAccept.isV6 route.via_router = false ∧ StackAccept.valueOf route.via_router / 2 ^ 28 = 14 := by
-  by_contra why
-  rw [not_or] at why
-  obtain ⟨_, taken, -⟩ := (IpGiven.given_routes_of_spec routes).2 (Nat.not_lt.mp why.1) fun r inside group => by
-    cases router : r.via_router with
-    | V4 octets => rw [router] at group; exact why.2 ⟨r, inside, by rw [router]; exact ⟨rfl, group⟩⟩
-    | V6 octets => rw [router] at group; exact group
-  cases Library.ok_inj (refused.symm.trans taken)
+/-- A route list is refused exactly when it is too long or contains a refused gateway. -/
+theorem given_routes_of_refused {routes : Slice fictionet_layer_ip.given.GivenRoute} :
+    fictionet_layer_ip.given.GivenRoutes.of routes = ok none ↔
+      8 < routes.length ∨ ∃ route ∈ routes.val, IpGiven.RefusedGateway route.via_router :=
+  (IpGiven.given_routes_of_spec routes).1
 
 #print axioms set_ip_addrs_made
 #print axioms set_ip_addrs_run

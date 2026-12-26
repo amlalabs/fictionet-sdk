@@ -51,13 +51,17 @@ theorem given_routes_of_taken {routes : Slice fictionet_layer_ip.given.GivenRout
     (made : fictionet_layer_ip.given.GivenRoutes.of routes = ok (some list)) :
     list.list = routes.val ∧ ∀ r ∈ routes.val, ¬ IpGiven.GroupAddress4 r.via_router := by
   obtain ⟨refused, kept⟩ := IpGiven.given_routes_of_spec routes
-  by_cases why : 8 < routes.length ∨ ∃ r ∈ routes.val, IpGiven.GroupAddress4 r.via_router
-  · cases Library.ok_inj ((refused why).symm.trans made)
-  · rw [not_or] at why
-    have single := fun r inside group => why.2 ⟨r, inside, group⟩
-    obtain ⟨r, made', _, held⟩ := kept (Nat.not_lt.mp why.1) single
-    obtain rfl : r = list := Option.some.inj (Library.ok_inj (made'.symm.trans made))
-    exact ⟨held, single⟩
+  have allowed : ¬ (8 < routes.length ∨ ∃ r ∈ routes.val, IpGiven.RefusedGateway r.via_router) :=
+    fun why => by cases Library.ok_inj ((refused.mpr why).symm.trans made)
+  rw [not_or] at allowed
+  have valid (r) (inside : r ∈ routes.val) : ¬ IpGiven.RefusedGateway r.via_router :=
+    fun invalid => allowed.2 ⟨r, inside, invalid⟩
+  obtain ⟨r, made', _, held⟩ := kept (Nat.not_lt.mp allowed.1) valid
+  obtain rfl : r = list := Option.some.inj (Library.ok_inj (made'.symm.trans made))
+  refine ⟨held, fun route inside group => valid route inside ?_⟩
+  cases router : route.via_router with
+  | V4 octets => exact .inr (router ▸ group)
+  | V6 _ => rw [router] at group; exact False.elim group
 
 /-- `Stack::has_group4` reads IP alone. -/
 theorem has_group4_of_host {s s' : Stack R MB} (same : s'.ip.host = s.ip.host) (group : U32) :
