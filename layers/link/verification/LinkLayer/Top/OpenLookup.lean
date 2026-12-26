@@ -12,7 +12,7 @@ import LinkLayer.Inv.State.Invariant
 * `openRow_asks`: at a time before Link's ARP timer, a row that waits for its address was asked for, or names a
   request less than a second old.
 * `link_quiet`: a wake past `t` puts both timers of Link past `t`, and Link owes nothing.
-* `resolve4_opens`: a lookup of an address Link does not hold opens its row, or Link has no credit or no place.
+* `resolve4_opens`: a lookup of an address Link does not hold opens its row, or IP is still owed its failure, or Link has no credit or no place.
 * `resolve4_asks`: a lookup ends no other one. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
@@ -190,26 +190,31 @@ theorem resolve4_asks (table : LinkCoherent a ∧ Distinct a)
         rw [List.getElem?_set_ne this, List.getElem?_eq_getElem inside, at_]
 
 /-- A lookup of an address that is no group, not cooling down and not held, on a link with an IPv4 address,
-opens a row for it. Else Link has no credit for a new round, or none of its places gives way. -/
+opens a row for it. Else IP is still owed that address's failure, Link has no credit for a new round, or none of its
+places gives way. -/
 theorem resolve4_opens (table : LinkCoherent a ∧ Distinct a)
     (ran : Link.resolve4 Mem a now address = ok b) (single : Link.arp_group4 Mem a address = ok false)
     (warm : Link.failed4 Mem a now address = ok false) (addressed : a.addresses_len ≠ 0#usize)
     (unheld : ∀ at_, Link.place_of Mem a address = ok at_ → at_ ≠ 8#usize → Link.held Mem a at_ now = ok false) :
     (∃ row ∈ b.neighbours.val, isPending row.kept ∧ row.address = address) ∨
+      Link.owes_failure Mem a (.V4 (core.num.U32.to_be_bytes address)) = ok true ∨
       Link.has_resolution_credit Mem a false = ok false ∨ Link.place_for Mem a now .Ours = ok 8#usize := by
   cases (resolve4_effect Mem a now address b).mp ran with
   | group group => exact absurd (Library.ok_inj (single.symm.trans group)) Bool.false_ne_true
-  | failed _ failed => exact absurd (Library.ok_inj (warm.symm.trans failed)) Bool.false_ne_true
+  | failed _ failed =>
+    cases failed with
+    | cooling failed => exact absurd (Library.ok_inj (warm.symm.trans failed)) Bool.false_ne_true
+    | owed _ owes => exact .inr (.inl owes)
   | unaddressed _ _ none_ => exact absurd none_ addressed
   | held _ _ _ len place has held =>
     obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
     exact absurd (Library.ok_inj ((unheld _ place has).symm.trans held)) Bool.false_ne_true
   | full _ _ _ len _ _ none_ _ _ _ =>
     obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
-    exact .inr (.inr none_)
+    exact .inr (.inr (.inr none_))
   | @taken count at_ p _ _ _ _ len place spot tail =>
     cases tail with
-    | noCredit _ _ _ credit => exact .inr (.inl credit)
+    | noCredit _ _ _ credit => exact .inr (.inr (.inl credit))
     | write asRef read credit nextUsed forget asMut write readyAt ask =>
       refine .inl ?_
       obtain ⟨-, i, old, row, here, wrote, open', named, -⟩ := resolve4_written table len place spot forget asMut write asRef read ask
