@@ -107,7 +107,7 @@ theorem tcp_step_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.
         ok (went, state', (dev', b), set')) ∧ isIp = isIpMediumBool state'.stack.link.medium := by
   obtain ⟨entries, device, order, all, host, wrote⟩ := tcp_step_produced medium ran made
   exact ⟨⟨entries, device, .one (.transport (.tcp medium ran order wrote)), all⟩,
-    by rw [tcp_step_keeps_medium _ _ _ _ ran]; exact medium⟩
+    by rw [tcp_step_keeps_medium ran]; exact medium⟩
 
 theorem udp_step_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {went : iface.Went}
     {calls : List (IpCallAt p.R p.MB)} (medium : isIp = isIpMediumBool state.stack.link.medium)
@@ -119,7 +119,7 @@ theorem udp_step_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.
         ok (went, state', (dev', b), set')) ∧ isIp = isIpMediumBool state'.stack.link.medium := by
   obtain ⟨entries, device, order, all, host, wrote⟩ := udp_step_produced medium ran made
   exact ⟨⟨entries, device, .one (.transport (.udp medium ran order wrote)), all⟩,
-    by rw [udp_step_keeps_medium _ _ _ _ ran]; exact medium⟩
+    by rw [udp_step_keeps_medium ran]; exact medium⟩
 
 private theorem tcp_turn_run_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
     {udpMay before after : Bool} {went : iface.Went} {steps : Steps}

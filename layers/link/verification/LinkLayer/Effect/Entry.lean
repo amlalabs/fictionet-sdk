@@ -7,6 +7,7 @@ import LinkLayer.Effect.RequestHeader
 import LinkLayer.Inv.State.NewTick.Step
 import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Effect.Entry.Sending
+import LinkLayer.Effect.Medium
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.ArpFrame
 import LinkLayer.Lemmas.Nd.NowRs
@@ -57,16 +58,10 @@ theorem Keeper.step {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken 
     (old : P a) (kept : StepKept a b own) (may : own → moved := by exact False.elim) : P b :=
   K.unch old kept.unchanged (kept.mono may)
 
-theorem Keeper.upd {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken moved : Prop} (K : Keeper P heard taken moved) {s1 s2 s3 : ArrayLink}
-    (coh : P s1) (step : P s2 → P s3)
-    (heq : StepKept s1 s2 := by exact .kept rfl) : P s3 :=
-  step (K.step coh heq)
-
 /-- The calls of the sending side keep it too. -/
 theorem Keeper.sending {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken moved : Prop}
     (K : Keeper P heard taken moved) {now : U64} : SendKeeper now P where
   advance old := K.step old (advance_step_kept (LinkEffect.advance_eq Mem _ now))
-  medium _ old := K.step old (.kept rfl)
   dfs := K.dfs
   step _ old step := by
     cases step with
@@ -100,20 +95,17 @@ theorem wrap_resolved_step_kept {s s' : ArrayLink} {now : U64}
     {req : fictionet_interface_packets.Frame U32} {to_ : Std.Array U8 6#usize}
     {out out' : Slice U8}
     (h : Link.wrap_resolved Mem s now req to_ out = ok (s', out')) : StepKept s s' := by
-  have mediumOnly (m : Medium) : StepKept s { s with medium := m } := .kept rfl
   unfold Link.wrap_resolved at h
-  cases hm : s.medium with
-  | Ip =>
-    simp only [hm, bind_ok, uncurry_apply_pair, ite_true] at h
-    exact (Library.ok_pair_inj h).1 ▸ mediumOnly .Ip
-  | Ethernet =>
-    simp only [hm, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ite_false] at h
-    cases hop : req.next_hop with
+  obtain ⟨medium, _, read, h⟩ := bind_pair_ok_elim h
+  rw [LinkEffect.medium_read read] at h
+  split at h
+  · exact (Library.ok_pair_inj h).1 ▸ .refl s
+  · cases hop : req.next_hop with
     | V4 hop4 =>
       rw [hop] at h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
-      exact (Library.ok_pair_inj h).1 ▸ mediumOnly .Ethernet
+      exact (Library.ok_pair_inj h).1 ▸ .refl s
     | V6 hop6 =>
       rw [hop] at h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
@@ -122,7 +114,7 @@ theorem wrap_resolved_step_kept {s s' : ArrayLink} {now : U64}
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       rw [← (Library.ok_pair_inj h).1]
-      exact (mediumOnly .Ethernet).trans (wrapping6_step_kept wrap)
+      exact wrapping6_step_kept wrap
 
 theorem call_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken : Prop} (K : Keeper P heard taken) {s s' : ArrayLink} {now : U64}
     {c : fictionet_interface_packets.LinkCall} {ans : fictionet_interface_packets.LinkAnswer}
@@ -457,21 +449,18 @@ theorem arrive_preserves {P : ArrayLink → Prop} {moved : Prop} (K : Keeper P (
     (h : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
       Mem s now below = ok (a, s')) : P s' := by
   cases (LinkEffect.arrive_effect Mem s now below (a, s')).mp h with
-  | overLimitIp => exact K.step coh (.kept rfl)
-  | ip => exact K.step coh (.kept rfl)
-  | overLimitEth _ _ advance _ =>
-    exact K.upd coh (fun eth => K.step eth (advance_step_kept advance))
-  | fast4 _ _ advance _ _ _ =>
-    exact K.upd coh (fun eth => K.step eth (advance_step_kept advance))
-  | @short _ afterState _ _ _ advance _ _ _ run =>
-    have after := K.upd coh (fun eth => K.step eth (advance_step_kept advance))
+  | overLimitIp _ med _ | ip _ med _ _ => exact (LinkEffect.medium_same med).symm ▸ coh
+  | overLimitEth _ med advance _ | fast4 _ med advance _ _ _ =>
+    exact K.step coh (advance_step_kept (LinkEffect.medium_same med ▸ advance))
+  | @short _ afterState _ _ med advance _ _ _ run =>
+    have after := K.step coh (advance_step_kept (LinkEffect.medium_same med ▸ advance))
     rcases LinkEffect.arrive_short_client_or_drop run with same | ⟨_, _, _, _, client⟩
     · have sameState : s' = afterState := congrArg Prod.snd same
       rw [sameState]
       exact after
     · exact client_preserves K after (fun _ => trivial) client
-  | eth _ _ advance _ eth _ _ =>
-    have after := K.upd coh (fun ethernet => K.step ethernet (advance_step_kept advance))
+  | eth _ med advance _ eth _ _ =>
+    have after := K.step coh (advance_step_kept (LinkEffect.medium_same med ▸ advance))
     cases eth with
     | decodeErr => exact after
     | tagged => exact after

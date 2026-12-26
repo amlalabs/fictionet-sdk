@@ -186,7 +186,7 @@ theorem native_lower_step_keeps_ip_property (keep : IpLowerKeeper P) {driver : d
       cases b1 with
       | true =>
         rw [ite_eq_left rfl] at hp
-        have hr := prepare_lower_ip_keeps_ip_property keep (link_advance_keeps_medium advance ▸ deferral) hp; exact hr
+        have hr := prepare_lower_ip_keeps_ip_property keep ((LinkLayerTop.StationLater.advance advance).medium ▸ deferral) hp; exact hr
       | false =>
         rw [ite_eq_right Bool.false_ne_true] at hp
         obtain ⟨_, hpmtu, hp⟩ := Library.bind_ok_inv hp

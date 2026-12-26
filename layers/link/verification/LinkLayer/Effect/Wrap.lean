@@ -1,4 +1,5 @@
 import LinkLayer.Effect.DestinationForSend
+import LinkLayer.Effect.Medium
 import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wrap
 
 /-! # The layer's `wrap`
@@ -18,9 +19,8 @@ variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 O
 theorem wrap_bare {s : Link M A N O N6 R6 D6 Ow OU} (medium : s.medium = .Ip) (now : U64)
     (request : fictionet_interface_packets.Frame U32) (out : Slice U8) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap mem s now request out = ok (s, out) := by
-  have same : { s with medium := .Ip } = s := by rw [← medium]
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
-  simp only [medium, bind_ok, uncurry_apply_pair, ↓reduceIte, same]
+  simp only [medium, bind_ok, uncurry_apply_pair, ↓reduceIte, medium_same medium]
 
 /-- With the destination known, `wrap` is `wrap_resolved` to it. -/
 theorem wrap_to_destination {s next : Link M A N O N6 R6 D6 Ow OU} (medium : s.medium = .Ethernet)
@@ -28,8 +28,7 @@ theorem wrap_to_destination {s next : Link M A N O N6 R6 D6 Ow OU} (medium : s.m
     (chosen : Link.destination_for_send mem s request.next_hop = ok (some mac, next)) (now : U64) (out : Slice U8) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap mem s now request out =
       Link.wrap_resolved mem next now request mac out := by
-  have same : { s with medium := .Ethernet } = s := by rw [← medium]
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
-  simp only [medium, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, same, chosen]
+  simp only [medium, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, medium_same medium, chosen]
 
 end LinkEffect

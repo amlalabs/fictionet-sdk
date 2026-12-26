@@ -2,13 +2,13 @@ import IpLayer.Top.FrontWritten
 import LinkLayer.Top.LookupsKept
 import LinkLayer.Top.PreparedFrame
 import LinkLayer.Top.PreparedRows
+import LinkLayer.Top.StationKept
 import StackProofs.Top.Accept.StationsReplies
 import StackProofs.Top.Accept.StationsTransportFrame
 import StackProofs.Top.Glue.PollDeviceGrantLengths
 import StackProofs.Top.Glue.PollNativeOwedLinkPayload
 import StackProofs.Top.Glue.PollNativeOwedPreparedPlan
 import StackProofs.Top.Glue.PollNetTraceWriteProducer
-import StackProofs.Top.Glue.PollNetTraceWriteProducerMediumLink
 import StackProofs.Top.Glue.PollRankLowerIp
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerPrepare
 
@@ -54,7 +54,7 @@ private theorem entry_link {entry : Stack R MB} (called : LinkCalled 4#usize Fal
           old.address = row.address ∧ old.link = row.link := by
   rcases entered with idle | ⟨_, ran, rfl⟩
   · obtain ⟨_, ran, -⟩ := prepare_link_native idle
-    exact ⟨called.prepare ran, link_prepare_keeps_medium ran, (LookupsKept.prepare ran).broadcast_list,
+    exact ⟨called.prepare ran, (StationLater.prepare ran).medium, (LookupsKept.prepare ran).broadcast_list,
       fun _ => prepare_row called ran⟩
   · cases Library.ok_inj ((advance_eq _ _ _).symm.trans ran)
     exact ⟨called.advance ran, rfl, ⟨rfl, rfl⟩, fun row member live => ⟨row, member, live, rfl, rfl⟩⟩
@@ -100,7 +100,7 @@ theorem LowerProduced.station {D : Type} {s' : Stack R MB} {now at_ : time.Insta
       omega
     obtain ⟨f, answers, hop, bytes⟩ := owes prepared front (asked.trans size) ran
     have offset : plan.link_len.val = 14 := by
-      rw [linkLen, native_link_header_payload_offset headed, link_header_keeps_medium headed, medium]
+      rw [linkLen, native_link_header_payload_offset headed, (StationLater.header headed).medium, medium]
     have headerFits : 14 ≤ wire_.val.length := by
       have same : wire_.val.length = _ := (link_wrap_length wrapped).trans filled
       omega

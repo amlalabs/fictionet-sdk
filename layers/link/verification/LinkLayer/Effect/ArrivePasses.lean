@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Arrive
+import LinkLayer.Effect.Medium
 
 /-! # What Link does not take, it leaves alone
 
@@ -80,18 +81,17 @@ theorem arrive_passes {now : U64} {below : fictionet_interface_frames.Wire (Slic
     (ran : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
       mem s now below = ok (answer, s')) (more : answer ≠ .Done) :
     s' = s ∨ ∃ clock, Link.advance mem s clock = ok s' := by
-  have same {m : Medium} (is : s.medium = m) : { s with medium := m } = s := by rw [← is]
   cases (arrive_effect mem s now below _).mp ran with
   | overLimitIp | overLimitEth => exact absurd rfl more
-  | ip _ med => exact .inl (same med)
-  | fast4 _ med adv => exact .inr ⟨_, by rwa [same med] at adv⟩
+  | ip _ med => exact .inl (medium_same med)
+  | fast4 _ med adv => exact .inr ⟨_, by rwa [medium_same med] at adv⟩
   | short _ med adv _ _ _ run =>
-    rw [same med] at adv
+    rw [medium_same med] at adv
     rcases arrive_short_client_or_drop run with dropped | ⟨_, _, _, _, client⟩
     · exact absurd (Prod.mk.inj dropped).1 more
     · exact .inr ⟨_, by rwa [client_passes client more]⟩
   | eth _ med adv _ taken =>
-    rw [same med] at adv
+    rw [medium_same med] at adv
     cases taken with
     | decodeErr | tagged | otherUnicast | llc => exact absurd rfl more
     | client _ _ _ _ _ _ _ client => exact .inr ⟨_, by rwa [client_passes client more]⟩

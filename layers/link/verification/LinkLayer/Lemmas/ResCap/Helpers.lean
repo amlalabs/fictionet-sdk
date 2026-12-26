@@ -596,7 +596,7 @@ theorem fail_resolution6_run {s s' : ArrayLink} {now : U64} {address : U128}
   obtain ⟨⟨n, token⟩, look, run⟩ := result_bind_eq_ok run
   obtain ⟨rfl, found⟩ : n = s.nd ∧ (at_ < 8#usize → ∃ row, s.nd.cache.val[at_.val]? = some row ∧ token = row.resolution) := by
     split at look
-    · rw [array_as_ref_eq, Std.bind_ok] at look
+    · simp only [array_as_ref_eq, Std.bind_ok] at look
       obtain ⟨row, read, look⟩ := result_bind_eq_ok look
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj look)
       exact ⟨rfl, fun _ => ⟨row, (slice_index_ok_bounds _ _ _ read).2, rfl⟩⟩

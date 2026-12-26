@@ -292,7 +292,7 @@ private theorem request_header_frames {header : Option (fictionet_core.layer.Hea
 theorem quiet_frames (step : QuietStep s s') (writes : ∀ {out out' : Slice U8} {sent : Bool},
       discovery.Link.write_nd_ready Mem s s.now out = ok (sent, s', out') → FramesLe s.now s s') : FramesLe s.now s s' := by
   cases step with
-  | medium | due => exact frames_kept (changed := [.medium, .due]) (by frame_same)
+  | due => exact frames_kept (changed := [.due]) (by frame_same)
   | timers run => exact timers_frames run
   | prune run => exact prune_owed_frames run
   | sending6 run => exact sending6_frames run

@@ -108,11 +108,8 @@ theorem wrap_publishes {link after : ArrayLink} {now : U64} {request : fictionet
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
     exact .inr ⟨rfl, asked⟩
   | some neighbour =>
-    have medium : mid.medium = .Ethernet := by
-      cases (destination_for_send_effect Mem _ _ _).mp asked with
-      | kept => exact ethernet
-      | remembered _ _ remember => rw [((remember_neighbour_effect Mem _ _ _).mp remember).frame]; exact ethernet
-    exact .inl (.wrap medium ((LinkLayerTop.stationKeeper _).dfs (.refl _) asked).1 ran)
+    have later := LinkLayerTop.StationLater.destination_for_send asked
+    exact .inl (.wrap (later.medium.trans ethernet) later.address ran)
 
 variable {R MB : Usize}
 

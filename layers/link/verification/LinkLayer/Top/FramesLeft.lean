@@ -38,7 +38,6 @@ private theorem step_frames (ready : LinkReady s) (step : SendStep s s') : Frame
 private theorem boundedKeeper (now : U64) (n : Nat) : SendKeeper now (Bounded now n) where
   advance {s} old := ⟨linkReadyKeeper.sending.advance (now := now) old.1, by
     unfold framesLeft advancedLink; rw [advancedNow_twice]; exact old.2⟩
-  medium medium old := ⟨old.1.unread, old.2⟩
   dfs old run := ⟨linkReadyKeeper.dfs old.1 run, by
     rw [destination_for_send_frame run]; exact old.2⟩
   step {a b} clock old step := by

@@ -8,10 +8,6 @@ import StackProofs.Top.Glue.PollReceivePrepPull
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 import StackProofs.Effect.Stack.DrainLinkUpLoop
 import LinkLayer.Effect.Refused
-import StackProofs.Effect.Tx.SendTcpIp
-import StackProofs.Effect.Tx.SendUdpIp
-import StackProofs.Effect.Tx.SendTcpEth
-import StackProofs.Effect.Tx.SendUdpEth
 import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollPublicPollEquations
 
@@ -265,86 +261,6 @@ private theorem receive_frames_keeps_link (K : LinkKeeps Kept) {isIp acquiring :
         · exact deliver_frame_ip_keeps_link K delivered h
         · exact deliver_frame_eth_keeps_link K delivered h
   exact loop ((receive_frames_loop_iff isIp acquiring driver tcp udp tick s d before false _).mp ran) ready
-
-theorem tcp_step_keeps_link (K : LinkSendKeeps Kept)
-    {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
-    {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set'))
-    (ready : Kept s.stack.last_now s.stack.link) : Kept s'.stack.last_now s'.stack.link := by
-  unfold iface.egress.InterfaceOf.tcp_step at step
-  cases isIp with
-  | true =>
-    simp only [↓reduceIte] at step
-    obtain ⟨⟨plan, _, _⟩, prepared, step⟩ := Library.bind_ok_inv step
-    have first := prepare_tcp_ip_keeps_link prepared ready
-    simp only [Std.uncurry_apply_pair] at step
-    cases plan with
-    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact first
-    | Emit _ =>
-      obtain ⟨⟨_, s1, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
-      simp only [Std.uncurry_apply_pair] at step
-      have second : Kept s1.last_now s1.link := by
-        cases StackEffect.Tx.SendTcpIp.of_run sent with
-        | refused _ =>
-          exact first
-        | sent _ emitted _ =>
-          exact emit_tcp_ip_keeps_link emitted first
-      split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact second)
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at step
-    obtain ⟨⟨plan, _, _⟩, prepared, step⟩ := Library.bind_ok_inv step
-    have first := prepare_tcp_eth_keeps_link K prepared ready
-    simp only [Std.uncurry_apply_pair] at step
-    cases plan with
-    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact first
-    | Emit _ =>
-      obtain ⟨⟨_, s1, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
-      simp only [Std.uncurry_apply_pair] at step
-      have second : Kept s1.last_now s1.link := by
-        cases StackEffect.Tx.SendTcpEth.of_run sent with
-        | refused _ => exact first
-        | sent _ emitted _ => exact emit_tcp_eth_keeps_link K emitted first
-      split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact second)
-
-theorem udp_step_keeps_link (K : LinkSendKeeps Kept)
-    {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
-    {went : iface.Went}
-    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set'))
-    (ready : Kept s.stack.last_now s.stack.link) : Kept s'.stack.last_now s'.stack.link := by
-  unfold iface.egress.InterfaceOf.udp_step at step
-  cases isIp with
-  | true =>
-    simp only [↓reduceIte] at step
-    obtain ⟨⟨plan, _, _⟩, prepared, step⟩ := Library.bind_ok_inv step
-    have first := prepare_udp_ip_keeps_link prepared ready
-    simp only [Std.uncurry_apply_pair] at step
-    cases plan with
-    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact first
-    | Emit _ =>
-      obtain ⟨⟨_, s1, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
-      simp only [Std.uncurry_apply_pair] at step
-      have second : Kept s1.last_now s1.link := by
-        cases StackEffect.Tx.SendUdpIp.of_run sent with
-        | refused _ =>
-          exact first
-        | sent _ emitted _ =>
-          exact emit_udp_ip_keeps_link emitted first
-      split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact second)
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at step
-    obtain ⟨⟨plan, _, _⟩, prepared, step⟩ := Library.bind_ok_inv step
-    have first := prepare_udp_eth_keeps_link K prepared ready
-    simp only [Std.uncurry_apply_pair] at step
-    cases plan with
-    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact first
-    | Emit _ =>
-      obtain ⟨⟨_, s1, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
-      simp only [Std.uncurry_apply_pair] at step
-      have second : Kept s1.last_now s1.link := by
-        cases StackEffect.Tx.SendUdpEth.of_run sent with
-        | refused _ => exact first
-        | sent _ emitted _ => exact emit_udp_eth_keeps_link K emitted first
-      split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact second)
 
 /-- What Link's calls keep, the steps of an egress loop keep. -/
 theorem LinkSends.steps (K : LinkSends Kept) {isIp : Bool} :

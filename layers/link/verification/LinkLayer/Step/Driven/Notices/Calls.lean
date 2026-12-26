@@ -30,7 +30,7 @@ theorem send_count_kept {a b : ArrayLink} (step : SendStep a b) : CountKept a b 
   cases step with
   | quiet step =>
     cases step with
-    | medium | due => exact .unread (by frame_same) (·.unread)
+    | due => exact .unread (by frame_same) (·.unread)
     | timers run => exact timers_kept run
     | prune run => exact prune_owed_kept run
     | sending6 run => exact sending6_kept run
@@ -46,7 +46,6 @@ theorem send_count_kept {a b : ArrayLink} (step : SendStep a b) : CountKept a b 
 theorem countKeeper (now : U64) (n : Nat) : SendKeeper now (Counted now n) where
   advance {s} old := ⟨old.cache.carry (old.cache.ready.unread rfl) old.cache.next rfl rfl old.cache.ownNonzero, by
     unfold pullsLeft; rw [advancedLink_at (advancedLink_reaches s now)]; exact old.left⟩
-  medium _ old := old.unread (by frame_same) (by frame_same [advancedLink]) (old.cache.ready.unread rfl)
   dfs old run := by
     have frame := destination_for_send_frame run
     exact old.unread (by frame_same [frame]) (by rw [frame]; frame_same [advancedLink]) (destination_for_send_ready old.cache.ready run)

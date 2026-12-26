@@ -1,4 +1,5 @@
 import LinkLayer.Top.Called
+import LinkLayer.Top.StationKept
 
 /-! # What the calls a poll makes of the link keep
 
@@ -43,5 +44,19 @@ structure LinkKeeps (P : U64 → ArrayLink → Prop) : Prop extends LinkSends P 
 /-- That calls lead to the link is such a fact. -/
 theorem linkCalled_keeps {places : Usize} {defers : Prop} : LinkKeeps fun _ => LinkCalled places defers :=
   ⟨⟨⟨.want, .send_to, .wrap_resolved⟩, ⟨.advance, .prepare, .emit, .want_retry, .header, .wrap⟩, .pull⟩, .arrive⟩
+
+/-- So is the medium of the link. -/
+theorem medium_keeps (medium : Medium) : LinkKeeps fun _ link => link.medium = medium where
+  want before ran := (StationLater.want ran).medium.trans before
+  send_to before ran := (StationLater.send_to ran).medium.trans before
+  wrap_resolved before ran := (StationLater.wrap_resolved ran).medium.trans before
+  advance before ran := (StationLater.advance ran).medium.trans before
+  prepare before ran := (StationLater.prepare ran).medium.trans before
+  emit before ran := (StationLater.emit ran).medium.trans before
+  want_retry before ran := (StationLater.want_retry ran).medium.trans before
+  header before ran := (StationLater.header ran).medium.trans before
+  wrap before ran := (StationLater.wrap ran).medium.trans before
+  pull before ran := (StationLater.pull ran).medium.trans before
+  arrive before ran := (StationLater.arrive ran).medium.trans before
 
 end StackGlue.Poll

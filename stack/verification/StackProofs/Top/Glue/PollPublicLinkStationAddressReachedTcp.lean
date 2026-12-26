@@ -112,7 +112,7 @@ theorem emit_tcp_eth_station {M B G C O : Type} (memory : fictionet_layer_tcp.me
       obtain ⟨_, size4, _, put3⟩ := to_back h3
       have size5 : s5.length = plan.total.val := (link_wrap_resolved_length wrapped).trans size4
       refine ⟨?_, ((Counted.len_index_mut_range_to h3).2.2 s5).trans size2, ?_⟩
-      · have moved := wrap_resolved_preserves (stationKeeper before.link).sending (.refl _) wrapped
+      · have moved := StationLater.wrap_resolved wrapped
         rw [StackEffect.sync_link_due_eq] at sync
         split at sync <;> (rw [← Library.ok_inj sync]; exact moved)
       · rw [source_front (put3 s5) (by omega) (by change s5.length ≤ (back2 s3).length; omega)]

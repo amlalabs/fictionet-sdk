@@ -65,7 +65,7 @@ theorem step (reached : StationAddressReached changes frames link) (later : Stat
     StationAddressReached changes frames next where
   current :=
     have ⟨earlier, last, same, address, made⟩ := reached.current
-    ⟨earlier, last, same, later.1.trans address, made.trans later.2⟩
+    ⟨earlier, last, same, later.address.trans address, made.trans later.2⟩
   written := reached.written
 
 /-- A frame with the address set now is one more frame of the last setting. -/
