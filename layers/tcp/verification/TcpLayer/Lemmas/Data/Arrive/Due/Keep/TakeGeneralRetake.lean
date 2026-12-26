@@ -140,7 +140,11 @@ private theorem userTimeoutDeadline_mono {r r' : conn.Conn B E}
   unfold userTimeoutDeadline
   rw [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12]
   simp only [hnlt, ↓reduceIte]
-  split_ifs <;> omega
+  have wait := Nat.succ_le_succ (min_le_min h13 (le_refl seq.FAR.val))
+  split_ifs <;>
+    first
+    | exact le_rfl
+    | exact max_le_max le_rfl (min_le_min (Nat.add_le_add_left wait _) le_rfl)
 
 /-- An owed keep-alive has its deadline at `FAR`. -/
 theorem keepAliveDeadline_owed (row : conn.Conn B E) :
