@@ -100,24 +100,30 @@ theorem nothing_new {p : List Event} {x : Rx} (young : (sndState a (p ++ [.recei
     rw [ite_eq_right known]
     split <;> exact same _
 
+/-- An unacknowledged SYN has no RTT sample on its record. -/
+theorem no_rtt_before_syn_ack (samples : RttSamplesOk a tr)
+    (young : (sndState a (proj tr)).synAcked = false) {e : Entry Message} (inside : e ∈ tr) :
+    e.isRtt = false := by
+  obtain ⟨n, at_⟩ := List.getElem?_of_mem inside
+  cases e with
+  | rtt t r =>
+    obtain ⟨j, x, m, less, last, -, new, -⟩ := samples n t r at_
+    have trigger := lastTrigger_getElem? last
+    rw [List.getElem?_take_of_lt less] at trigger
+    rw [nothing_new] at new
+    · cases new
+    · have before := sndState_syn_unacked_take a tr young (j + 1)
+      rw [List.take_add_one, trigger] at before
+      simpa [proj, Entry.event?, List.filterMap_append] using before
+  | _ => rfl
+
 /-- Before our SYN is acknowledged the timeout only grows. -/
 theorem timeout_grows {p : RtoProfile} {cap : Rat} (is_ : p.cap = some cap) (start : 0 ≤ p.initial)
     (capped : p.initial ≤ cap) (data : 3000 ≤ cap) (samples : RttSamplesOk a tr) (young : (sndState a (proj tr)).synAcked = false) :
     0 ≤ wholeRto p a tr ∧ ∀ n, wholeRto p a (tr.take n) ≤ wholeRto p a tr := by
   have step (n : Nat) (low : n < tr.length) (positive : 0 ≤ wholeRto p a (tr.take n)) :
       wholeRto p a (tr.take n) ≤ wholeRto p a (tr.take (n + 1)) := by
-    have noSample : tr[n].isRtt = false := by
-      cases e : tr[n] with
-      | rtt t r =>
-        obtain ⟨j, x, m, less, last, -, new, -⟩ := samples n t r (by rw [List.getElem?_eq_getElem low, e])
-        have at_ := lastTrigger_getElem? last
-        rw [List.getElem?_take_of_lt less] at at_
-        rw [nothing_new] at new
-        · cases new
-        · have before := sndState_syn_unacked_take a tr young (j + 1)
-          rw [List.take_add_one, at_] at before
-          simpa [proj, Entry.event?, List.filterMap_append] using before
-      | _ => rfl
+    have noSample := no_rtt_before_syn_ack samples young (List.getElem_mem low)
     have unopened (m : Nat) : established a (proj (tr.take m)) = false := by
       simp [established, sndState_syn_unacked_take a tr young m]
     have small := (wholeRto_le_cap is_ capped data a (tr.take n)).2
