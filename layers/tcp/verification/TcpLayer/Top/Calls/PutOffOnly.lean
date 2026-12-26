@@ -40,32 +40,33 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (after : TcpTopRel mem laws config key cookieKey deviceMtu s' l' h') (plain : EcnOff mem s') {now : U64} {header}
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (some header, s')) :
-    ∃ network tos hop, Offers mem now network s' ∧ send_of_with network header.len tos hop = ok header.requested := by
+    ∃ network tos hop, Offers mem now network tos s' ∧ send_of_with network header.len tos hop = ok header.requested := by
   obtain ⟨_, -, rows, -⟩ := rel.witness
   obtain ⟨count, counted, -⟩ := rows.count_ok
   have ran := (TcpEffect.Tcp.prepare_effect mem s now _ _).mp run
   obtain ⟨_, chosen⟩ := ran.chosen_len
-  have ⟨clock, fresh⟩ := TcpLayerNoHangs.choose_len_keeps
-    (P := fun x => x.clock = TcpLayerStepClock.effNow s now ∧
-      (x.deferred_mask ≠ 0#u8 → x.deferred_at = TcpLayerStepClock.effNow s now))
-    (fun {t _ _ n _} below offer ⟨clock, fresh⟩ => by
+  have fresh := TcpLayerNoHangs.choose_len_keeps
+    (P := fun x => x.deferred_mask ≠ 0#u8 →
+      x.clock = TcpLayerStepClock.effNow s now ∧ x.deferred_at = TcpLayerStepClock.effNow s now)
+    (fun below offer fresh on => by
       have frame := TcpLayerColdWalk.offer_frame mem _ _ _ _ _ offer
+      have ⟨clock, at_⟩ := fresh (frame.mask ▸ on)
       have low := frame.clock_ge
       have high := frame.clock_le
       rw [clock] at low high
-      exact ⟨UScalar.eq_of_val_eq (by omega), by rw [frame.mask, frame.at_eq]; exact fresh⟩) id
+      exact ⟨UScalar.eq_of_val_eq (by omega), frame.at_eq.trans at_⟩) id
     (fun {s₁} clear => by
       split at clear
       · obtain ⟨clock, -, at_, -⟩ := TcpLayerTopTimersProgress.maybe_clear_deferred_fields mem laws.rows _ _ _ count
           (by rw [TcpLayerStepClock.stepped_eq]; exact counted) clear
-        exact ⟨by rw [clock, TcpLayerStepClock.stepped_clock], fun on => (at_ on).1⟩
+        exact fun on => ⟨by rw [clock, TcpLayerStepClock.stepped_clock], (at_ on).1⟩
       · next off =>
         obtain rfl := Library.ok_inj clear
-        exact ⟨TcpLayerStepClock.stepped_clock .., fun on => (off (bne_iff_ne.mpr on)).elim⟩)
-    (fun none_ => ⟨rfl, fun on => (on none_).elim⟩) chosen
+        exact fun on => (off (bne_iff_ne.mpr on)).elim)
+    (fun none_ on => (on none_).elim) chosen
   have there {network tos} (asks) : Offers mem now network tos s' :=
-    ⟨by rw [clock, TcpLayerStepClock.effNow_val]; omega, fun on => (fresh on).trans clock.symm,
-      TcpLayerLetGo.marked_flagged after, asks⟩
+    ⟨fun on => have ⟨clock, at_⟩ := fresh on
+      ⟨by rw [clock, TcpLayerStepClock.effNow_val]; omega, at_.trans clock.symm⟩, TcpLayerLetGo.marked_flagged after, asks⟩
   cases ran with
   | @reset _ _ owed reply _ choice prepared view first request =>
     refine ⟨reply.ends.network, _, _, there ?_, request⟩
@@ -96,7 +97,7 @@ theorem Offers.waiting (laws : TcpStorageLaws mem) {now token : U64} {network to
     obtain ⟨_, ran, same, -, reads⟩ := TcpEffect.waiting_v6_row mem laws.rows s token prepared read
     obtain rfl := Library.ok_inj (ran.symm.trans run)
     rw [same]
-    refine ⟨offers.clock, offers.fresh, fun {j _} read' marked => ?_, ?_⟩
+    refine ⟨offers.fresh, fun {j _} read' marked => ?_, ?_⟩
     · rw [reads j] at read'
       split at read'
       · obtain rfl := Option.some.inj (Library.ok_inj read')
@@ -104,7 +105,7 @@ theorem Offers.waiting (laws : TcpStorageLaws mem) {now token : U64} {network to
       · exact offers.known read' marked
     · dsimp only
       rw [prepared]
-      exact ⟨_, by rw [reads i, if_pos rfl], named⟩
+      exact ⟨_, by rw [reads i, ite_eq_left rfl], named⟩
 
 /-- **The layers below take no segment.** What TCP offered is put off, and `Q` holds of it. -/
 theorem PutOffOnly.deferred (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {now : U64} {network tos}

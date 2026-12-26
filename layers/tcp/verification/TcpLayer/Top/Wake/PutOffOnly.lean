@@ -32,8 +32,7 @@ structure PutOffOnly (t : Nat) (Q : fictionet_proto_tcp.segment.Network → U8 �
 
 /-- At `now` TCP offers a segment from and to the addresses `network`, with the octet `tos`. What is put off was put off then. -/
 structure Offers (now : U64) (network : fictionet_proto_tcp.segment.Network) (tos : U8) (s : Tcp M Bf Rn Rw Ow) : Prop where
-  clock : callTime now ≤ s.clock.val
-  fresh : s.deferred_mask ≠ 0#u8 → s.deferred_at = s.clock
+  fresh : s.deferred_mask ≠ 0#u8 → callTime now ≤ s.clock.val ∧ s.deferred_at = s.clock
   known : ∀ {i row}, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
     Marked row → s.deferred_mask ≠ 0#u8
   asks : match s.prepared with

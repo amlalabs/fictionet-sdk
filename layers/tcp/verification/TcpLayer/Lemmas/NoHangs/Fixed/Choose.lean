@@ -247,7 +247,7 @@ theorem clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
       · split
         · next was =>
           exact fun _ =>
-            ⟨fun none_ => bne_iff_ne.mp was (UScalar.eq_of_val_eq (by rw [UScalar.val_and]; exact none_)), rfl⟩
+            ⟨fun none_ => bne_iff_ne.mp was (UScalar.eq_of_val_eq (by rw [UScalar.val_and]; exact none_)), rfl, rfl⟩
         · exact .same rfl rfl
       · exact .same rfl rfl
     · rw [laws.rows.2.2.1 t' n i (hcount.trans counted) (by omega)] at read
