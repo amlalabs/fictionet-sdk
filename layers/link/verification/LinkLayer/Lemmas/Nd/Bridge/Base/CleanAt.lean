@@ -312,17 +312,9 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     have hset_match : OwedNsMatched { q.nd.setEntry t a none false with missedDeadline := m } := hmatch.forgotten t a
     have hb := hstep.body
     cases cl with
-    | peer =>
+    | peer | send =>
       rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
       · exact ⟨hm_f, hset_nod, hset_match⟩
-      · exact ⟨hm_f, hnod, hmatch⟩
-    | send =>
-      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
-      · exact ⟨hm_f, hset_nod, hset_match⟩
-      · exact ⟨hm_f, fun hov => hset_nod (by
-          change Late c ({ ({ q.nd.setEntry t a none false with missedDeadline := m } : _root_.Link.Calls.NdState) with
-            owedUp := _ } : _root_.Link.Calls.NdState) t at hov
-          rwa [overdue_with_owedUp_iff] at hov), hset_match⟩
       · exact ⟨hm_f, hnod, hmatch⟩
     | router =>
       rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩

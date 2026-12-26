@@ -450,13 +450,8 @@ theorem step_nsFine {c : _root_.Link.Calls.Config}
     have hle := hstep.clock_le
     have hb := hstep.body
     cases cl with
-    | peer =>
+    | peer | send =>
       rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
-      · exact ⟨hle, ((nsFine_setEntry q.nd t a none false).frame rfl rfl rfl rfl rfl).mono hle⟩
-      · ns_timed hle
-    | send =>
-      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
-      · exact ⟨hle, ((nsFine_setEntry q.nd t a none false).frame rfl rfl rfl rfl rfl).mono hle⟩
       · exact ⟨hle, ((nsFine_setEntry q.nd t a none false).frame rfl rfl rfl rfl rfl).mono hle⟩
       · ns_timed hle
     | router =>

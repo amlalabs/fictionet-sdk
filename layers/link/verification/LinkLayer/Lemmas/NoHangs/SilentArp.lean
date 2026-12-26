@@ -153,7 +153,7 @@ private theorem step_arp_record_without_receive_sound {c : _root_.Link.Calls.Con
     cases claim
     · rcases returned with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
         exact ⟨.refl _, (fun _ member => member), id⟩
-    · rcases returned with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
+    · rcases returned with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
         exact ⟨.refl _, (fun _ member => member), id⟩
     · rcases returned with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
         exact ⟨.refl _, (fun _ member => member), id⟩

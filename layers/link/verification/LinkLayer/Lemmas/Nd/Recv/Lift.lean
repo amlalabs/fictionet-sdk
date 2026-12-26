@@ -96,15 +96,10 @@ theorem lift_runs_dest {c : _root_.Link.Calls.Config} {t : Nat}
       refine LinkStep.evict_iff.mpr ⟨m, { clock_le := hstep.clock_le, enabled := hstep.enabled, not_router := hstep.not_router, claim_allowed := hstep.claim_allowed, missed := by simpa [_root_.Link.Calls.missedAt, overdue_dest_irrel] using hstep.missed, body := ?_ }⟩
       have hb := hstep.body
       cases cl with
-      | peer =>
+      | peer | send =>
         rcases hb with ⟨en, h1, h2, h3, h4, hq'⟩ | ⟨h1, h2, hq'⟩
         · exact Or.inl ⟨en, h1, h2, h3, h4, by subst hq'; rfl⟩
         · exact Or.inr ⟨h1, h2, by subst hq'; rfl⟩
-      | send =>
-        rcases hb with ⟨en, h1, h2, h3, h4, hq'⟩ | ⟨en, h1, h2, h3, hq'⟩ | ⟨h1, h2, hq'⟩
-        · exact Or.inl ⟨en, h1, h2, h3, h4, by subst hq'; rfl⟩
-        · exact Or.inr (Or.inl ⟨en, h1, h2, h3, by subst hq'; rfl⟩)
-        · exact Or.inr (Or.inr ⟨h1, h2, by subst hq'; rfl⟩)
       | router =>
         rcases hb with ⟨en, h1, h2, h3, hq'⟩ | ⟨en, h1, h2, hq'⟩ | ⟨h1, h2, hq'⟩
         · exact Or.inl ⟨en, h1, h2, h3, by subst hq'; rfl⟩
@@ -138,15 +133,10 @@ theorem lift_runs_append_sol {c : _root_.Link.Calls.Config} {t : Nat}
       refine LinkStep.evict_iff.mpr ⟨m, { clock_le := hstep.clock_le, enabled := hstep.enabled, not_router := hstep.not_router, claim_allowed := hstep.claim_allowed, missed := by simpa [_root_.Link.Calls.missedAt, overdue_append_fresh_sol c _ t sol hrec] using hstep.missed, body := ?_ }⟩
       have hb := hstep.body
       cases cl with
-      | peer =>
+      | peer | send =>
         rcases hb with ⟨en, h1, h2, h3, h4, hq'⟩ | ⟨h1, h2, hq'⟩
         · exact Or.inl ⟨en, h1, h2, h3, h4, by subst hq'; rfl⟩
         · exact Or.inr ⟨h1, h2, by subst hq'; rfl⟩
-      | send =>
-        rcases hb with ⟨en, h1, h2, h3, h4, hq'⟩ | ⟨en, h1, h2, h3, hq'⟩ | ⟨h1, h2, hq'⟩
-        · exact Or.inl ⟨en, h1, h2, h3, h4, by subst hq'; rfl⟩
-        · exact Or.inr (Or.inl ⟨en, h1, h2, h3, by subst hq'; rfl⟩)
-        · exact Or.inr (Or.inr ⟨h1, h2, by subst hq'; rfl⟩)
       | router =>
         rcases hb with ⟨en, h1, h2, h3, hq'⟩ | ⟨en, h1, h2, hq'⟩ | ⟨h1, h2, hq'⟩
         · exact Or.inl ⟨en, h1, h2, h3, by subst hq'; rfl⟩
@@ -443,7 +433,7 @@ theorem commute_evict_before_setObserved {c : _root_.Link.Calls.Config}
         allowed.2.2.imp (fun h => (List.mem_filter.mp h).1) (fun h => (List.mem_filter.mp h).1)⟩
   have hb := hstep.body
   cases cl with
-  | peer =>
+  | peer | send =>
     rcases hb with ⟨en, hc, hst, hnm, hnu, hqmid⟩ | ⟨hc, hfu, hqmid⟩
     · rw [hcache_v] at hc
       rw [hqapp_at] at hqmid
@@ -462,37 +452,6 @@ theorem commute_evict_before_setObserved {c : _root_.Link.Calls.Config}
             missedDeadline := m0 } }
       refine ⟨q_ev, LinkStep.evict_iff.mpr ⟨m0, ⟨by rw [hclk], hstep.enabled, hstep.not_router, claimAllowed, hm0,
         Or.inr ⟨hc, hfu, by rw [hqat]⟩⟩⟩,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, by rw [hqmid]; rfl, rfl, rfl, rfl, fun vars' routers' places' dest' ras' rca' owedUp' m_nd => by
-          rw [hqmid]; exact hcomm_fu vars' routers' places' dest' ras' rca' owedUp' m_nd⟩
-  | send =>
-    rcases hb with ⟨en, hc, hst, hnm, hnu, hqmid⟩ | ⟨en, hc, hinc, hroom, hqmid⟩ | ⟨hc, hfu, hqmid⟩
-    · rw [hcache_v] at hc; rw [hqapp_at] at hqmid
-      let q_ev : _root_.Link.Calls.State :=
-        { q with nd := { q.nd.setEntry t v none false with missedDeadline := m0 } }
-      refine ⟨q_ev, LinkStep.evict_iff.mpr ⟨m0, ⟨by rw [hclk], hstep.enabled, hstep.not_router, claimAllowed, hm0,
-        Or.inl ⟨en, hc, hst, hns_v _ hnm, hns_v _ hnu, by rw [hqat]⟩⟩⟩,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        by simp [q_ev, _root_.Link.Calls.NdState.setEntry, hne_s],
-        by rw [hqmid]; rfl, rfl, rfl, rfl, fun vars' routers' places' dest' ras' rca' owedUp' m_nd => by
-          rw [hqmid]; exact hcomm_setEntry q.nd.owedUp vars' routers' places' dest' ras' rca' owedUp' m_nd⟩
-    · rw [hcache_v] at hc; rw [hqapp_at] at hqmid
-      let q_ev : _root_.Link.Calls.State :=
-        { q with nd := { q.nd.setEntry t v none false with
-            owedUp := q.nd.owedUp ++ [.unreachable v.toList], missedDeadline := m0 } }
-      refine ⟨q_ev, LinkStep.evict_iff.mpr ⟨m0, ⟨by rw [hclk], hstep.enabled, hstep.not_router, claimAllowed, hm0,
-        Or.inr (Or.inl ⟨en, hc, hinc, hroom, by rw [hqat]; rfl⟩)⟩⟩,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        by simp [q_ev, _root_.Link.Calls.NdState.setEntry, hne_s],
-        by rw [hqmid]; rfl, rfl, rfl, rfl, fun vars' routers' places' dest' ras' rca' owedUp' m_nd => by
-          rw [hqmid]; exact hcomm_setEntry (q.nd.owedUp ++ [.unreachable v.toList]) vars' routers' places' dest' ras' rca' owedUp' m_nd⟩
-    · rw [hcache_v] at hc; rw [hfu_v] at hfu; rw [hqapp_at] at hqmid
-      let q_ev : _root_.Link.Calls.State :=
-        { q with nd := { q.nd with
-            failedUntil := fun x => if x = v then none else q.nd.failedUntil x
-            missedDeadline := m0 } }
-      refine ⟨q_ev, LinkStep.evict_iff.mpr ⟨m0, ⟨by rw [hclk], hstep.enabled, hstep.not_router, claimAllowed, hm0,
-        Or.inr (Or.inr ⟨hc, hfu, by rw [hqat]⟩)⟩⟩,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, by rw [hqmid]; rfl, rfl, rfl, rfl, fun vars' routers' places' dest' ras' rca' owedUp' m_nd => by
           rw [hqmid]; exact hcomm_fu vars' routers' places' dest' ras' rca' owedUp' m_nd⟩

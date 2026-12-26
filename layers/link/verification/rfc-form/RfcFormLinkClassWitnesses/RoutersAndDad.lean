@@ -283,7 +283,7 @@ theorem evict_cooldown_any_claim :
   exact ⟨evicted true (.router xLl) ⟨differ, by simp [qCool]⟩
       fun _ => Or.inr (Or.inr ⟨rfl, by simp [qCool], rfl⟩),
     evicted false (.send xLl) ⟨differ, by simp [qCool], by simp [qCool]⟩
-      fun _ => Or.inr (Or.inr ⟨rfl, by simp [qCool], rfl⟩),
+      fun _ => Or.inr ⟨rfl, by simp [qCool], rfl⟩,
     evicted false (.peer xLl) ⟨differ, by simp [qCool]⟩ fun _ => Or.inr ⟨rfl, by simp [qCool], rfl⟩⟩
 
 /-- Negative: no claim evicts an address that has neither an entry nor a cooldown. -/
@@ -292,6 +292,13 @@ theorem evict_needs_entry_or_cooldown (claim : EvictClaim) (q q' : State) (t : N
     ¬ Step knownOnlyConfig q (.evict t claim yLl) q' := by
   rintro ⟨-, -, -, -, m, -, removed⟩
   cases claim <;> simp [EvictClaim.Removes, gone, over] at removed
+
+/-- Negative: a send ends no lookup for its own, however many wait ("If no Neighbor Advertisement is received after
+MAX_MULTICAST_SOLICIT solicitations, address resolution has failed", RFC 4861 7.2.2). -/
+theorem send_evicts_no_lookup (q q' : State) (t : Nat) (requester : Ip6) {e} (is : q.nd.cache yLl = some e)
+    (open_ : e.reach = .incomplete) : ¬ Step knownOnlyConfig q (.evict t (.send requester) yLl) q' := by
+  rintro ⟨-, -, -, -, m, -, removed⟩
+  simp [EvictClaim.Removes, is, open_] at removed
 
 /-- A claim naming an unlisted router cannot evict a cache entry. -/
 theorem evict_refuses_unlisted_requester (q q' : State) (t : Nat) (requester victim : Ip6)
