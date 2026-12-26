@@ -635,24 +635,6 @@ theorem list_sum_map_sub {α : Type} (l : List α) (f g : α → Nat) (a : α) (
       have hrest := ih hnodup.2 hxs (fun y hy hne => heq y (List.mem_cons_of_mem _ hy) hne)
       omega
 
-theorem list_sum_map_add {α : Type} (l : List α) (f g : α → Nat) (a : α) (k : Nat)
-    (hnodup : l.Nodup) (ha : a ∈ l)
-    (heq : ∀ x ∈ l, x ≠ a → g x ≤ f x) (hadd : g a ≤ f a + k) :
-    (l.map g).sum ≤ (l.map f).sum + k := by
-  induction l with
-  | nil => cases ha
-  | cons x xs ih =>
-    rw [List.nodup_cons] at hnodup
-    simp only [List.map_cons, List.sum_cons]
-    rcases List.mem_cons.mp ha with rfl | hxs
-    · have hrest := list_sum_map_le xs g f (fun y hy =>
-        heq y (List.mem_cons_of_mem _ hy) (fun h => hnodup.1 (h ▸ hy)))
-      omega
-    · have hxne : x ≠ a := fun h => hnodup.1 (h ▸ hxs)
-      have hxle := heq x List.mem_cons_self hxne
-      have hrest := ih hnodup.2 hxs (fun y hy hne => heq y (List.mem_cons_of_mem _ hy) hne)
-      omega
-
 def listMin : (l : List Nat) → l ≠ [] → Nat
   | [x], _ => x
   | x :: y :: rest, _ => min x (listMin (y :: rest) (by simp))

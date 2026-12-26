@@ -135,7 +135,7 @@ theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
         (_root_.Link.Calls.linkSizedDownFor (UScalar.cast .U32 mtu)) _root_.Link.Calls.linkSized
         (fun rq n => n = rq.payload.val) (fun _ _ => True) (fun _ _ => True)
         none (some Udp.Host.udpArrivalEvidence) true := by
-  obtain ⟨⟨larenas, _, hlink_new⟩, limits, ip_built, _, hip_build, hip_eq⟩ :=
+  obtain ⟨⟨larenas, _, hlink_new⟩, limits, ip_built, hlimits, hip_build, hip_eq⟩ :=
     net_stack_new_parts medium address mtu loopback sources ipv4Ids st hinit.mtu_lo hinit.stack_new
   obtain ⟨Rel₁, start₁, m₁, shape₁⟩ :=
     hlink fictionet_layer_link.memory.Config.DEFAULT larenas medium address sources
@@ -159,6 +159,7 @@ theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
       (emptySlice _) (emptySlice _) (emptySlice _) (emptySlice _)
       ip_built hip_build 1#u64
   rw [← hip_eq] at start₂
+  rw [StackDifftest.configuredIpLimits_slots hlimits] at m₂
   have m₂' : Machines.Calls.MeetsRfc (netIpTakes R MB) (netIpApi R MB)
       (netIpRfc mtu loopback ipv4Ids.seed) RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen
       (fun _ _ => True) (Machines.Calls.pairBack Udp.Host.udpBack) Rel₂
@@ -268,7 +269,7 @@ theorem net_on_time_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
   subst hfacts
   exact stackOnTime_of_below hm hstart
     (_root_.Link.Calls.rfc_recoverable_empty _)
-    (IpLayerTop.ip_recoverable_empty _ _)
+    (netIpRfc_recoverable_empty _ _ _)
     TcpProtoSpec.HostCalls.tcp_recoverable_empty
     (udp_resolution_recoverable_of_meetsRfc m₄ ⟨q₀, tagged₀, start₄⟩)
     run

@@ -288,10 +288,4 @@ theorem drop_owed_na_to_preserves_nd_now {s s' : ArrayLink} {dst : U128}
   have kept := LinkEffect.drop_owed_na_to_keeps_parts Mem h
   exact ⟨kept.nd, kept.now, kept.due⟩
 
-theorem resolve_owed_na_preserves_nd_now {s s' : ArrayLink} {now : U64} {dst : U128} {en : nd.Entry}
-    (h : discovery.Link.resolve_owed_na Mem s now dst en = ok s') :
-    s'.nd = s.nd ∧ s'.now = s.now ∧ s'.due = s.due := by
-  have kept := LinkEffect.resolve_owed_na_keeps_parts Mem h
-  exact ⟨kept.nd, kept.now, kept.due⟩
-
 end LinkLayerNdBridge

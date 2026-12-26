@@ -17,7 +17,7 @@ import LinkLayer.Effect.Constants
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
-This file: `LiveRowQuiet`, `liveRowQuiet_mono`, `neighbour_timer_quiescent_pure`, `neighbour_timer_inactive_slot`, `timers_loop1_quiescent_pure`, and more. -/
+This file: `LiveRowQuiet`, `liveRowQuiet_mono`, `neighbour_timer_quiescent_pure`, `neighbour_timer_inactive_slot`, and more. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdCore

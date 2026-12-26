@@ -28,7 +28,7 @@ theorem CountKept.trans {a b c : ArrayLink} (first : CountKept a b) (next : Coun
 /-- A step that keeps the cache, the times its entries last, the nonzero own addresses, and the router tried next in bounds. -/
 theorem CacheCounted.carry {a b : ArrayLink} (counted : CacheCounted a) (ready : LinkReady b)
     (next : b.nd.router_next.val < 2) (cache : b.nd.cache = a.nd.cache)
-    (retrans : b.nd.retrans_ms = a.nd.retrans_ms) (reachable : b.nd.reachable_ms = a.nd.reachable_ms)
+    (reachable : b.nd.reachable_ms = a.nd.reachable_ms)
     (ownNonzero : ∀ i < b.nd.own_len.val, ∀ o, b.nd.own.val[i]? = some o → o.address ≠ 0#u128) :
     CacheCounted b where
   ready := ready
@@ -36,7 +36,6 @@ theorem CacheCounted.carry {a b : ArrayLink} (counted : CacheCounted a) (ready :
   distinct := by unfold CacheNodup; rw [cache]; exact counted.distinct
   failed := by rw [cache]; exact counted.failed
   ownNonzero := ownNonzero
-  retrans := by rw [retrans]; exact counted.retrans
   reachable := by rw [reachable]; exact counted.reachable
 
 /-- A step that writes one place of the cache. -/
@@ -52,7 +51,6 @@ theorem CacheCounted.written {a b : ArrayLink} {at' : Nat} {old new : nd.Neighbo
     · exact counted.failed row old held lost
     · exact failed held lost
   ownNonzero := by rw [w.kept.nd_own, w.kept.nd_own_len]; exact counted.ownNonzero
-  retrans := by rw [w.kept.nd_retrans_ms]; exact counted.retrans
   reachable := by rw [w.kept.nd_reachable_ms]; exact counted.reachable
 
 /-- A step that changes nothing the count reads. -/
@@ -60,7 +58,7 @@ theorem CountKept.unread {a b : ArrayLink} (kept : LinkRecord.Keeps uncounted a 
     (ready : LinkReady a → LinkReady b) : CountKept a b where
   now _ := kept.now
   counted counted := counted.carry (ready counted.ready) (by rw [kept.nd_router_next]; exact counted.next)
-    kept.nd_cache kept.nd_retrans_ms kept.nd_reachable_ms
+    kept.nd_cache kept.nd_reachable_ms
     (by rw [kept.nd_own, kept.nd_own_len]; exact counted.ownNonzero)
   due _ := (noticesDue_unread kept).le
 
@@ -75,7 +73,7 @@ theorem queue_up_told {a b : ArrayLink} {item : OwedUp} {limit : Usize} {queued 
     Told a b (if queued then 1 else 0) := by
   have kept := LinkEffect.queue_up_keeps_parts Mem run
   refine ⟨kept.mono, fun counted => counted.carry ((LinkLayerArp.queue_up_step_kept run fun _ => bound).ready
-    counted.ready) (by rw [kept.nd]; exact counted.next) (by rw [kept.nd]) (by rw [kept.nd]) (by rw [kept.nd])
+    counted.ready) (by rw [kept.nd]; exact counted.next) (by rw [kept.nd]) (by rw [kept.nd])
     (by rw [kept.nd]; exact counted.ownNonzero),
     fun _ => ?_⟩
   have told := noticesDue_told (kept.mono (cs₂ := .owedUpLen :: .ndRouterTold :: .ndRouterNext :: uncounted))
@@ -93,7 +91,7 @@ theorem routers_changed_told {a b : ArrayLink} {count : U64}
     CacheCounted b ∧ noticesLeft b ≤ a.owed_up_len.val + 1 := by
   have kept := LinkEffect.routers_changed_keeps_parts Mem run
   refine ⟨counted.carry ((LinkLayerArp.routers_changed_step_kept run).ready counted.ready)
-    (by rw [kept.nd_router_next]; exact counted.next) kept.nd_cache kept.nd_retrans_ms kept.nd_reachable_ms
+    (by rw [kept.nd_router_next]; exact counted.next) kept.nd_cache kept.nd_reachable_ms
     (by rw [kept.nd_own, kept.nd_own_len]; exact counted.ownNonzero), ?_⟩
   have chosen : selectedRouter b.nd = selectedRouter a.nd := by
     unfold selectedRouter routerResolved
@@ -135,7 +133,7 @@ theorem pass_router_told {a b : ArrayLink} {router : U128}
       rw [← sized] at listed after
       split_ifs at after <;> omega
     have turned (counted : CacheCounted a) : CacheCounted { a with nd := { a.nd with router_next := next } } :=
-      counted.carry (counted.ready.unread rfl) inTurn rfl rfl rfl counted.ownNonzero
+      counted.carry (counted.ready.unread rfl) inTurn rfl rfl counted.ownNonzero
     have onList : Listed a.nd router := by
       obtain ⟨at', post⟩ := router_place_spec a router
       rw [post.run, ok.injEq] at placed

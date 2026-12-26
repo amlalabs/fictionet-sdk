@@ -20,7 +20,7 @@ import LinkLayer.Effect.Constants
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
-This file: `DadTimerSpecPost`, `dad_timer_spec`, `TimersLoop0SpecPost`, `timers_loop0_spec`, `NeighbourTimerFailedPost`, `neighbour_timer_failed_readback`, and more. -/
+This file: `DadTimerSpecPost`, `dad_timer_spec`, `TimersLoop0SpecPost`, `timers_loop0_spec`, and more. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
 open LinkLayerState LinkLayerArp
@@ -357,35 +357,6 @@ theorem timers_loop0_spec {c : _root_.Link.Calls.Config} :
       rw [hat1, Std.bind_ok]; exact hloop2
     · rw [ok.injEq] at hs1_exec; subst hs1_exec
       rw [hat1, Std.bind_ok]; exact hloop2
-
-/-- Postcondition for `neighbour_timer` clearing a failed Neighbor Cache row. -/
-structure NeighbourTimerFailedPost (s s' : ArrayLink) (place : Usize) : Prop where
-  cache_set : s'.nd.cache.val = s.nd.cache.val.set place.val nd.NO_NEIGHBOUR6
-  owed : s'.owed = s.owed
-  owed_start : s'.owed_start = s.owed_start
-  owed_len : s'.owed_len = s.owed_len
-  owed_up_len : s'.owed_up_len = s.owed_up_len
-  own : s'.nd.own = s.nd.own
-  own_len : s'.nd.own_len = s.nd.own_len
-  routers : s'.nd.routers = s.nd.routers
-  solicit_at : s'.nd.solicit_at = s.nd.solicit_at
-  owed_up : s'.owed_up = s.owed_up
-  owed_up_start : s'.owed_up_start = s.owed_up_start
-
-/-- A failed neighbour's timer clears its physical slot and preserves
-both pending queues, local addresses, and routers. -/
-theorem neighbour_timer_failed_readback {s s' : ArrayLink} (place : Usize) (n : nd.Neighbour6)
-    (hpl : place.val < 8) (hn : s.nd.cache.val[place.val]? = some n)
-    (hplace : nd.Nd.place Mem s.nd n.address = ok place)
-    (failed : n.failed = true)
-    (run : discovery.Link.neighbour_timer Mem s s.now n = ok s') :
-    NeighbourTimerFailedPost s s' place := by
-  have hsmall : place < 8#usize := hpl
-  simp only [discovery.Link.neighbour_timer, failed, ↓reduceIte, discovery.Link.apply6,
-    LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_eq_true, hplace, cache_len_eq, hsmall] at run
-  obtain ⟨_, set, forget⟩ := forget6_spec s place hn
-  obtain rfl := Library.ok_inj (forget.symm.trans run)
-  exact ⟨set, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
   let payload := fields.2

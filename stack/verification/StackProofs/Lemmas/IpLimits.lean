@@ -22,16 +22,14 @@ def configuredIpLimits (R MB : Usize) : Result fictionet_layer_ip.memory.Limits 
   let data ← fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS
   fictionet_layer_ip.memory.Limits.new message data
 
-/-- `configuredIpLimits` always fixes the reassembly slot count to `4#usize`. -/
+/-- IP puts `reasm.SLOTS` datagrams back together at a time. -/
 theorem configuredIpLimits_slots {R MB : Usize} {limits : fictionet_layer_ip.memory.Limits}
-    (h : configuredIpLimits R MB = ok limits) : limits.slots = 4#usize := by
+    (h : configuredIpLimits R MB = ok limits) : limits.slots = fictionet_layer_ip.reasm.SLOTS := by
   unfold configuredIpLimits at h
   obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
   unfold fictionet_layer_ip.memory.Limits.new at h
   rw [← Result.ok_injective h]
-  unfold fictionet_layer_ip.reasm.SLOTS
-  rfl
 
 theorem configuredIpLimits_of_ip_layer {R MB mtu : Usize} {ipv4Key : Std.Array U8 32#usize}
     {ip : StackEffect.StackIp R MB}

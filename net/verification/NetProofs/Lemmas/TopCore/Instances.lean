@@ -97,7 +97,7 @@ noncomputable def netIpRfcExceptIds4 (breaks : List (Nat × Nat × FictionetSpec
   let c := stackIpConfig mtu loopback ipv4Key
   FictionetSpec.Ip.Host.Whole.wholeExceptIds4 breaks keeps
     (RfcFormIpReading.ipHostsOf c.gateway4 c.gateway6 c.hop_limit c.mtu c.reassembly_timeout_ms c.loopback
-      [] [] [] [])
+      [] [] [] [] fictionet_layer_ip.reasm.SLOTS.val)
     IpLayerHost.ipChoices
 
 /-- The rules the net's IP is proved against: it breaks RFC 6864 4.3 and keeps the counters' rule. -/
@@ -105,6 +105,13 @@ noncomputable abbrev netIpRfc (mtu : Usize) (loopback : Bool) (ipv4Key : Std.Arr
   netIpRfcExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
     (FictionetSpec.Ip.Ipv4IdentificationCounted (IpLayerTop.ipIdCounter (stackIpConfig mtu loopback ipv4Key)))
     mtu loopback ipv4Key
+
+/-- IP has places to put datagrams back together, so its rules in the net hold of the empty history. -/
+theorem netIpRfc_recoverable_empty (mtu : Usize) (loopback : Bool) (ipv4Key : Std.Array U8 32#usize) :
+    (netIpRfc mtu loopback ipv4Key).Recoverable [] 0 :=
+  IpLayerTop.ip_recoverable_empty (stackIpConfig mtu loopback ipv4Key) _ (by
+    change 0 < fictionet_layer_ip.reasm.SLOTS.val
+    rw [IpEffect.reasm_SLOTS_eq]; decide)
 
 abbrev netTcpTakes {M Bf Rn Rw Ow : Type}
     (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow) :=

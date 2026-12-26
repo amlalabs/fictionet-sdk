@@ -57,7 +57,7 @@ theorem own_row_kept {s s' : ArrayLink} {i : Nat} {old new : nd.Own} (read : s.n
     · rw [List.getElem?_set_ne h] at ho
       exact counted.ownNonzero j hj o ho
   refine ⟨fun _ => kept.now, fun counted => counted.carry (ready counted.ready)
-    (by rw [kept.nd_router_next]; exact counted.next) kept.nd_cache kept.nd_retrans_ms kept.nd_reachable_ms
+    (by rw [kept.nd_router_next]; exact counted.next) kept.nd_cache kept.nd_reachable_ms
     (ownNz counted), fun _ => ?_⟩
   have due := noticesDue_beside (kept.mono (cs₂ := beside)) source
   have left := noticesLeft_le (more := 0) kept.nd_routers kept.nd_cache kept.nd_router_next kept.nd_router_told

@@ -158,15 +158,6 @@ theorem list_sum_map_set {α : Type} (f : α → Nat) (l : List α) (i : Nat) (x
       simp only [List.set_cons_succ, List.map_cons, List.sum_cons, List.getElem_cons_succ]
       omega
 
-theorem countP_filter_le {α : Type} (p q : α → Bool) (l : List α) :
-    (l.filter q).countP p ≤ l.countP p := by
-  induction l with
-  | nil => simp
-  | cons a tl ih =>
-    simp only [List.filter_cons, List.countP_cons]
-    cases q a <;> simp only [List.countP_cons, Bool.false_eq_true, ↓reduceIte] <;>
-      (cases p a <;> simp <;> omega)
-
 theorem countP_mono {α : Type} {p q : α → Bool} (h : ∀ x, p x = true → q x = true) (l : List α) :
     l.countP p ≤ l.countP q := by
   induction l with
@@ -374,23 +365,5 @@ theorem next_due_eq_pureNextDue (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) 
   omega
 
 /-! ## Section 2: `resolve_owed_na`, `finish_apply6`, and `timers` rank & quiescence -/
-
-/-- What `resolve_owed_na_rank` gives about `s'`. -/
-structure ResolveOwedNaRankPost (s : ArrayLink) (dst : U128) (en : nd.Entry) (s' : ArrayLink) : Prop where
-  run : discovery.Link.resolve_owed_na Mem s s.now dst en = ok s'
-  frame : s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len }
-  owed_start_lt : s'.owed_start.val < 8
-  owed_len_le : s'.owed_len.val ≤ s.owed_len.val
-  known_le : knownNdCount s' ≤ knownNdCount s
-  incomplete_eq : (en.reach = .Incomplete → s' = s)
-
-theorem resolve_owed_na_rank (s : ArrayLink) (dst : U128) (en : nd.Entry)
-    (hst : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) :
-    ∃ s', ResolveOwedNaRankPost s dst en s' := by
-  obtain ⟨s', run⟩ := resolve_owed_na_total s s.now dst en hst hlen
-  obtain ⟨start, len, known⟩ := resolve_owed_na_count (fun | .Arp _ => false | .Nd _ => true)
-    (fun _ _ => rfl) run hst hlen
-  refine ⟨s', run, LinkEffect.resolve_owed_na_frame Mem run, start, len, known, fun unknown => ?_⟩
-  exact Library.ok_inj (run.symm.trans (LinkEffect.resolve_owed_na_skip Mem _ (.inl unknown)))
 
 end LinkLayerWakeProgress

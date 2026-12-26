@@ -67,15 +67,6 @@ theorem cacheSlotWeight_retrans_want_ns (n : nd.Neighbour6) (wn' : nd.Solicit)
   | Unicast =>
     rcases hr with hr | hr <;> simp [cacheSlotWeight, hbz, hlive, hr, hwn]
 
-theorem cacheSlotWeight_sent_inc (n : nd.Neighbour6) (sent' : U8)
-    (hnz : n.address ≠ 0#u128) (hlive : n.failed = false) (hr : n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)
-    (hsent : n.sent.val < 4) (hsent' : sent'.val = n.sent.val + 1) :
-    cacheSlotWeight { n with sent := sent', want_ns := .Nothing } + 2 ≤ cacheSlotWeight n := by
-  have hbz : (n.address == 0#u128) = false := beq_false_of_ne hnz
-  rcases hr with hr | hr <;>
-  · simp only [cacheSlotWeight, hbz, hlive, Bool.false_eq_true, ↓reduceIte, hr, hsent']
-    cases n.want_ns <;> dsimp only <;> omega
-
 theorem cacheSlotWeight_delete (n : nd.Neighbour6)
     (hnz : n.address ≠ 0#u128) (hlive : n.failed = false) (hr : n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)
     (hsent : n.sent.val ≤ 3) :

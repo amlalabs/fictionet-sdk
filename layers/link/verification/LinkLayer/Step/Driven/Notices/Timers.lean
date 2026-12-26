@@ -74,7 +74,7 @@ theorem dad_timer_kept {s s' : ArrayLink} {at_ : Usize} {own : nd.Own} (inside :
       have notAssigned := (sourceIn_eq_zero used).mp zero (assignedRow own) mem
       simp [isAssigned, assignedRow] at notAssigned
     exact ⟨fun _ => kept.now, fun counted => counted.carry (ready counted.ready)
-      (by rw [kept.nd_router_next]; exact counted.next) kept.nd_cache kept.nd_retrans_ms kept.nd_reachable_ms
+      (by rw [kept.nd_router_next]; exact counted.next) kept.nd_cache kept.nd_reachable_ms
       (ownNz counted),
       fun counted => by
         have due := noticesDue_beside_le (kept.mono (cs₂ := beside)) (source counted)
@@ -143,7 +143,7 @@ theorem router_timer_kept {s s' : ArrayLink} {place : Nat} {router : nd.Router6}
   have list : s'.nd.routers = routers := by rw [changed.nd_routers, dropped]
   refine .of fun counted => ?_
   obtain ⟨after, left⟩ := routers_changed_told run (counted.carry (counted.ready.unread (by rw [dropped]; rfl))
-    (by rw [gone.nd_router_next]; exact counted.next) gone.nd_cache gone.nd_retrans_ms gone.nd_reachable_ms
+    (by rw [gone.nd_router_next]; exact counted.next) gone.nd_cache gone.nd_reachable_ms
     (by rw [gone.nd_own, gone.nd_own_len]; exact counted.ownNonzero))
   refine ⟨fun _ => kept.now, fun _ => after, fun _ => ?_⟩
   have one := countP_set_slot (lifetimeOver s.now) s.nd.routers.val place router nd.NO_ROUTER6 read
@@ -202,7 +202,8 @@ theorem unsendable6_kept {s s' : ArrayLink} {place : Usize}
     have readyForget : LinkReady s' := countedTold.ready.unread (by
       simp only [readyParts, keptForget.nd_own, keptForget.nd_own_len, keptForget.nd_dad_transmits,
         keptForget.owed_start, keptForget.owed_len, keptForget.owed_up_start, keptForget.owed_up_len,
-        keptForget.upward_notices, keptForget.nd_random, keptForget.nd_nonces])
+        keptForget.upward_notices, keptForget.nd_random, keptForget.nd_nonces,
+        keptForget.nd_retrans_ms])
     have after : CacheCounted s' := countedTold.written w readyForget distinct fun h => absurd empty h
     refine ⟨fun _ => keptForget.now.trans keptGive.now, fun _ => after, fun _ => ?_⟩
     have notice := gave.due counted
@@ -288,7 +289,7 @@ theorem arp_scan_kept {now : U64} {index : Nat} {s s' : ArrayLink} {failed : Lis
     have kept : LinkRecord.Keeps [.neighbours, .owedUp, .owedUpLen] s updated := by frame_same [step.fields]
     refine .trans ?_ (rest (by rw [kept.now]; exact clock))
     refine ⟨fun _ => kept.now, fun counted => counted.carry ?_ (by rw [kept.nd]; exact counted.next) (by rw [kept.nd])
-      (by rw [kept.nd]) (by rw [kept.nd]) (by rw [kept.nd]; exact counted.ownNonzero), fun _ => ?_⟩
+      (by rw [kept.nd]) (by rw [kept.nd]; exact counted.ownNonzero), fun _ => ?_⟩
     · have room := step.room
       have longer := step.length
       rw [step.fields]

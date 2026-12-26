@@ -144,7 +144,7 @@ theorem iface_reach_joined_real
         ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
-        groups4.val groups6.val)
+        groups4.val groups6.val ipLimits.slots.val)
       IpLayerHost.ipChoices
     let r₃ := TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage
       cfgOf secret tolPpm tcpCfg
@@ -346,7 +346,7 @@ theorem stack_reach_joined_real
         ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
-        groups4.val groups6.val)
+        groups4.val groups6.val ipLimits.slots.val)
       IpLayerHost.ipChoices
     let r₃ := TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage
       cfgOf secret tolPpm tcpCfg
@@ -555,7 +555,7 @@ theorem iface_reach_joined_open_api
         ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
-        groups4.val groups6.val)
+        groups4.val groups6.val ipLimits.slots.val)
       IpLayerHost.ipChoices
     let r₃ := TcpLayerTopJoin.openResolutionForm tcpCfg deviceMtu tcpKey cookieKey
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
@@ -750,7 +750,7 @@ theorem stack_reach_joined_open_api
         ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
-        groups4.val groups6.val)
+        groups4.val groups6.val ipLimits.slots.val)
       IpLayerHost.ipChoices
     let r₃ := TcpLayerTopJoin.openResolutionForm tcpCfg deviceMtu tcpKey cookieKey
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
