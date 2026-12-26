@@ -24,18 +24,18 @@ theorem on_link6 (stood : Stood codeOffsets s n state m g r) {st : IpLayerTop.Ip
   change _ = ipConfiguredCidrs6 state.ifaceState.stack.ip at read
   have applied := stood.with_.reached.lower.held
   have shown : requested6 state.ifaceState.cx.addressing = requested6 m.applied :=
-    congrArg requested6 applied.addresses
+    (congrArg requested6 applied.addresses).trans rfl
   rw [applied.configured6, ← shown] at read
   cases remote : d.remote.address with
   | V4 _ => rw [remote] at six; cases six
   | V6 b =>
-    rw [remote] at near ⊢
+    rw [remote] at near
     obtain ⟨_, member, -, same⟩ := near
     change _ ∈ (requested6 state.ifaceState.cx.addressing).map (fun e => (e.address.val, e.«prefix».val)) at member
-    obtain ⟨cidr, member, rfl⟩ := List.mem_map.mp member
+    obtain ⟨cidr, given, rfl⟩ := List.mem_map.mp member
     refine IpLayerTop.onLinkTo6_of_configured (cidr := IpLayerSend.cidr6Of cidr) ?_ ?_
     · rw [read]
-      exact List.mem_map_of_mem member
+      exact List.mem_map_of_mem given
     · simp only [Host.Whole.onPrefix6, IpLayerSend.cidr6Of, beq_iff_eq]
       rw [show RfcFormIpReading.ipAddrOf (.V6 b) = IpLayerWire.wire b.val from rfl,
         ← IpLayerWire.u128_from_be_bytes_val b, IpLayerWire.beNat_natBytes,

@@ -103,6 +103,35 @@ theorem holds_of_waits (rel : TcpTopRel mem laws config key cookieKey deviceMtu 
       Uniq.recordAt_tcbs (reads₀.1 _ named) active.2.2.1]
     exact tcb₀
 
+/-- The row of a connection with a segment that waits for the timer, whose retransmission timer an entry of the log
+started. Under every reading of the log that takes the Window Scale value the host takes. -/
+theorem resend_row (inv : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
+    (live : ended inc.proto = false) {y : UInt32}
+    (waits : earliestRtoPosition inc.agreed (entries inc.log) = some y)
+    {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
+    (took : TookScale option inc.agreed inc.proto) :
+    ∃ at_ row, SlotSome mem s at_ row ∧ slotRecordId at_ row = nm ∧ row.state ≠ .Closed ∧
+      StartedBy tcpEndpointConfig.rto inc.agreed (entries inc.log) (startsTimer inc.agreed · y ·)
+        (row.timers.retransmit.val : Rat) := by
+  have rel := inv.toRel
+  obtain ⟨own, reads₀, rows, -⟩ := inv.witness
+  have tcb := holds_of_waits rel reads₀ rows.rows reads named member live waits
+  obtain ⟨at_, row, inc₀, active, rfl, four, -, front₁, front₂, tail, log₁, log₂, one, -, along⟩ :=
+    row_log_alike rel reads₀ rows.rows reads named member live tcb first took
+  have waits₀ : earliestRtoPosition inc₀.agreed (entries inc₀.log) = some y := by
+    have whole := along tail.length
+    rw [List.take_length, ← log₁, ← log₂] at whole
+    exact (whole.2.position whole.1).trans waits
+  have started := row_timer rows active four waits₀
+  refine ⟨at_, row, active.1, rfl, active.2.1, ?_⟩
+  unfold TimerFrom at started
+  rw [log₁] at started
+  rw [log₂]
+  exact started_alike one along started
+
 /-- The wake is not later than the timeout after an entry that started the timer of the segment that waits: its last
 transmission, the last ACK of new data, or one of the others `startsTimer` lists. Under every reading of the log
 that takes the Window Scale value the host takes. -/
@@ -117,27 +146,12 @@ theorem wake_before_resend (inv : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws 
     (took : TookScale option inc.agreed inc.proto) :
     StartedBy tcpEndpointConfig.rto inc.agreed (entries inc.log) (startsTimer inc.agreed · y ·) (w.val : Rat) ∨
       TcpTop.PutOff mem s nm := by
-  have rel := inv.toRel
-  obtain ⟨own, reads₀, rows, notBefore, -⟩ := inv.witness
-  have tcb := holds_of_waits rel reads₀ rows.rows reads named member live waits
-  obtain ⟨at_, row, inc₀, active, rfl, four, -, front₁, front₂, tail, log₁, log₂, one, -, along⟩ :=
-    row_log_alike rel reads₀ rows.rows reads named member live tcb first took
+  obtain ⟨at_, row, slot, same, open_, started⟩ := resend_row inv reads named member live waits first took
+  obtain ⟨_, -, rows, notBefore, -⟩ := inv.witness
   by_cases putOff : RowPutOff s row
-  · exact .inr ⟨putOff.2, at_, row, active.1, rfl, active.2.1, putOff.1⟩
-  left
-  have waits₀ : earliestRtoPosition inc₀.agreed (entries inc₀.log) = some y := by
-    have whole := along tail.length
-    rw [List.take_length, ← log₁, ← log₂] at whole
-    exact (whole.2.position whole.1).trans waits
-  have started := row_timer rows active four waits₀
-  have other : StartedBy tcpEndpointConfig.rto inc.agreed (entries inc.log) (startsTimer inc.agreed · y ·)
-      (row.timers.retransmit.val : Rat) := by
-    unfold TimerFrom at started
-    rw [log₁] at started
-    rw [log₂]
-    exact started_alike one along started
-  obtain ⟨timers, -⟩ := (wake_row rows.rows rel.host_queue active.1 active.2.1 run).1 putOff
-  have wakes := notBefore.timers_wake_eq at_ row active.1
-  exact other.mono (by exact_mod_cast (by omega : w.val ≤ row.timers.retransmit.val)) fun _ _ => id
+  · exact .inr ⟨putOff.2, at_, row, slot, same, open_, putOff.1⟩
+  obtain ⟨timers, -⟩ := (wake_row rows.rows inv.host_queue slot open_ run).1 putOff
+  have wakes := notBefore.timers_wake_eq at_ row slot
+  exact .inl (started.mono (by exact_mod_cast (by omega : w.val ≤ row.timers.retransmit.val)) fun _ _ => id)
 
 end TcpLayerLate

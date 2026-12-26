@@ -65,7 +65,7 @@ theorem ecn_hold_source_clock {Bf Rn : Type} {before : conn.Conn Bf Rn} {oldCloc
     (beforeClock : before.now.val ≤ newClock.val) : seq.FAR.val / 2 ≤ newClock.val := by
   rcases source with ⟨held, timer | holdEnd⟩ | allocation
   · exact ((prior four live held).1 timer).trans clockMono
-  · exact ((prior four live held).2.far holdEnd).trans beforeClock
+  · exact ((prior four live held).2.1.far holdEnd).trans beforeClock
   · exact (rto_deadline_near_max rtoBound allocation).trans beforeClock
 
 theorem ack_rto_armed_at_host {Bf Rn : Type} {before after : conn.Conn Bf Rn}
@@ -89,17 +89,18 @@ theorem ack_hold_source_at_host {Bf Rn : Type} {before after : conn.Conn Bf Rn}
     (beforeRto : before.rtt.rto.val ≤ 60000) (afterRto : after.rtt.rto.val ≤ 60000)
     (beforeLeast : 1000 ≤ before.rtt.rto.val) (afterLeast : 1000 ≤ after.rtt.rto.val)
     (clockMono : oldClock.val ≤ newClock.val)
-    (beforeClock : before.now.val ≤ newClock.val) (rowClock : after.now = before.now) :
+    (beforeClock : before.now.val ≤ newClock.val) (rowClock : after.now = before.now)
+    (opened : after.state ≠ .SynReceived) :
     EcnHoldClock after newClock := by
   have afterClock : after.now.val ≤ newClock.val := by rw [rowClock]; exact beforeClock
   have ordered : before.now.val ≤ after.now.val := by rw [rowClock]
   intro _ _ held
-  refine ⟨fun far => ?_, ?_⟩
+  refine ⟨fun far => ?_, ?_, opened⟩
   · rcases source.1 held far with original | allocated
     · exact ecn_hold_source_clock original prior four live beforeRto clockMono beforeClock
     · exact (rto_clock_near_max afterRto allocated).trans afterClock
   · rcases source.2 held with ⟨oldHeld, kept⟩ | allocated | allocated
-    · rw [kept]; exact (prior four live oldHeld).2.clock_mono ordered
+    · rw [kept]; exact (prior four live oldHeld).2.1.clock_mono ordered
     · rw [allocated]; exact HoldSpan.of_now beforeLeast beforeRto ordered
     · rw [allocated]; exact HoldSpan.of_now afterLeast afterRto (Nat.le_refl _)
 

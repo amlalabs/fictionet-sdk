@@ -200,14 +200,19 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have eqArm : armedF = armed := ok_inj (armF.symm.trans arm)
     rw [eqArm] at armCases
     have harm_unch : armed = row ∨
-        ∃ dl wk rt, armed = { row with
-          incarnation.retrans := rt,
-          incarnation.timers := { row.incarnation.timers with
-            persist := TcpEffect.armDeferredPersist row tick, retransmit := dl, wake := wk } } ∧
+        ∃ (tm : U64 × U64 × U64) (ka : U64 × U64) (rt : conn.RetransLimits), armed = { row with
+          incarnation := { row.incarnation with
+            retrans := rt,
+            timers := { row.incarnation.timers with
+              persist := TcpEffect.armDeferredPersist row tick, retransmit := tm.1, idle := tm.2.1, wake := tm.2.2 },
+            keep_alive_at := ka.1,
+            user_timeout_at := ka.2 } } ∧
           rt.probe_seen = row.retrans.probe_seen ∧ rt.probe_at = row.retrans.probe_at := by
       rcases armCases with hsame | ⟨_, _, dl, wk, hshape, _, _⟩
       · exact Or.inl hsame
-      · exact Or.inr ⟨dl, wk, _, hshape, rfl, rfl⟩
+      · rw [hshape]
+        unfold TcpEffect.rearmed
+        exact Or.inr ⟨⟨dl, _, _⟩, ⟨_, _⟩, _, rfl, rfl, rfl⟩
     let marked := deferRow armed
     have m_lim0 : (marked.cold_mask.val &&& conn.COLD_LIMITED.val) =
         (armed.cold_mask.val &&& conn.COLD_LIMITED.val) :=
@@ -537,7 +542,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
               (rto := armRto) old.syn_prefix_sync
               ⟨hlive, fun hli => by rw [hli] at four; exact four, notTw⟩ finUnacked
               hmarked_state hmarked_send unaMax m_fh
-              (by dsimp only [marked, deferRow]; rw [hshape])
+              (by dsimp only [marked, deferRow]; rw [hshape]; rfl)
               (by dsimp only [marked, deferRow]; rw [hshape]; exact armDeadline dl disarmed hdl)
               heo_none fresh rfl htr'
               (TcpLayerTopTimersTickDeferredReceipt.synAcked_false_iff_una_eq_iss hm0 four issUna
@@ -570,7 +575,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
             rw [m_fh, freshHo] at hfh0
             cases hfh0
           · have set_ : marked.timers.retransmit = dl := by
-              dsimp only [marked, deferRow]; rw [hshape]
+              dsimp only [marked, deferRow]; rw [hshape]; rfl
             refine .put_off (row := row) (inc := inc) rfl htr' (by
                 refine ⟨by rw [hmarked_send], ?_⟩
                 unfold earliestRtoPosition
@@ -596,7 +601,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
             rw [m_fh, freshHo] at hfh0
             cases hfh0
           have set_ : marked.timers.retransmit = dl := by
-            dsimp only [marked, deferRow]; rw [hshape]
+            dsimp only [marked, deferRow]; rw [hshape]; rfl
           have timed (f : TcpLayerTopRowRecovery.Timed marked) : TcpLayerTopRowRecovery.Timed row :=
             ⟨hmarked_state ▸ f.1, fun t => f.2 (hmarked_state.trans t)⟩
           cases on : row.ecn.timer_hold
@@ -778,7 +783,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           cases impossible
         · have native := armDeadline dl disarmed deadline
           have timer : marked.timers.retransmit = dl := by
-            dsimp only [marked, deferRow]; rw [shape]
+            dsimp only [marked, deferRow]; rw [shape]; rfl
           rw [timer]
           cases hold : row.ecn.timer_hold
           · exact .inr (by simpa [armRto, hold, Entry.time] using native.ge)
@@ -899,9 +904,5 @@ theorem timerRowDeferred_plus
     (by rw [heffc]; exact htw row hslot) hseat planFlags hspan1
 
 end RowDeferredPlus
-
-#print axioms deferred_row_plus
-
-#print axioms timerRowDeferred_plus
 
 end TcpLayerTopRowsInvPlusPrepare

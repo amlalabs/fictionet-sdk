@@ -39,7 +39,7 @@ theorem TextSincePolls.follows (texts : TextSincePolls before m g) (reached : Pu
   refine ⟨by_.trans (last_now_later reached there call), by rwa [follows.base], since ++ PublicObservation.tcpSteps seen,
     by rw [follows.tcpLog, log, List.append_assoc], fun nm waited => ?_⟩
   rw [follows.base] at waited ⊢
-  obtain ⟨first, second⟩ := waited.split rel (by simpa only [List.append_assoc] using rel')
+  obtain ⟨first, second⟩ := waited.split rel (List.append_assoc .. ▸ rel' :)
   exact stood.now rel' (waits nm first) second
 
 /-- **Every public call.** -/
@@ -58,7 +58,7 @@ theorem TextSincePolls.step {n : Nat} {o : Offsets} {s : Settings} {told : Progr
     rcases List.mem_append.mp polled with was | last
     · exact old.polls t past (tells.polledAt ▸ was)
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (List.mem_singleton.mp last)
-      have clock := last_now_eq_msOf there.lower.maxTime there.lower.timeRead
+      have clock := StackAcceptJoin.last_now_eq_msOf there.lower.maxTime there.lower.timeRead
       have most : after.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := there.lower.maxTime
       rw [max_instant_ms_val] at most
       have same : after.ifaceState.stack.last_now.val = step.now.toNat / 1000 := by

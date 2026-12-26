@@ -781,7 +781,7 @@ theorem arrive_synSent_unsent_crossing_taken
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) :=
     crossing_procRowOk_unsent sb.rows sb.notBefore sb.slot listSeat matchedSeat sb.state_eq
       sb.max_iss noSyns oldClockSeat noAck noRst synSet roomSeat positive arrival
-      (fun hi => (honN hi).1) holdClearSeat (hecnState.2.2.2.1.trans holdClearSeat) hmatch freshSeat openedSeat
+      holdClearSeat (hecnState.2.2.2.1.trans holdClearSeat) hmatch freshSeat openedSeat
   have hrecStep : RowRecords deviceMtu (runsLaw laws) rowSeat inc →
       RowRecords deviceMtu (runsLaw laws) after
         (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by

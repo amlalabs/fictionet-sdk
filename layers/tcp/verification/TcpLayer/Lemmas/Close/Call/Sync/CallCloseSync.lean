@@ -537,9 +537,12 @@ theorem close_sync_transition
           rw [hr1_eq'] at held
           have live : r.state ≠ .TimeWait := by
             rcases hsync_st with state | state | state <;> rw [state] <;> exact nofun
-          obtain ⟨saturated, span⟩ := hc.row_ecn_hold_clock nm.row r hslI hft_r0 live held
+          obtain ⟨saturated, span, opened⟩ := hc.row_ecn_hold_clock nm.row r hslI hft_r0 live held
           rw [hr1_eq']
-          exact ⟨fun far => (saturated (htm_rto.symm.trans far)).trans hle, span.clock_mono hX.1⟩
+          refine ⟨fun far => (saturated (htm_rto.symm.trans far)).trans hle, span.clock_mono hX.1, ?_⟩
+          rcases hsync_st with state | state | state
+          · exact absurd state opened
+          all_goals simp [TcpLayerTopCloseSpec.finQueuedState, state]
         · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle
       case row_fresh_isn =>
         intro j r' hsl

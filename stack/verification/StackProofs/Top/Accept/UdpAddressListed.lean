@@ -45,7 +45,9 @@ theorem listed_of_ipHas (reached : PublicReached p state m) (valid : AddressesHe
     obtain rfl := Library.ok_inj (run.symm.trans has)
     obtain ⟨held, inside, equal⟩ := List.any_eq_true.mp found.symm
     cases Library.ok_inj read
-    refine listed6_held (by rw [six, Array.val_to_slice, ← of_decide_eq_true equal]; exact listed6 held inside)
+    refine listed6_held (by
+      rw [six, Array.val_to_slice, ← of_decide_eq_true equal]
+      exact listed6 held (by rwa [Slice.from_val] at inside))
       fun zero => ?_
     exact may (.inr (.inl (by rw [named, zero]; decide)))
 

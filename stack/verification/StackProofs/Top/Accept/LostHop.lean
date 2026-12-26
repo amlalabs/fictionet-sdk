@@ -40,7 +40,8 @@ private theorem reports_at_rest (stood : Stood codeOffsets s n state m g r) (res
   | Ethernet =>
     by_cases six : 1280 ≤ m.base.mtu.val <;>
       simp only [medium, configuredLinkLogRelForMedium, six, ↓reduceIte] at held <;>
-      obtain ⟨cs, runs, reads, -⟩ := held.1.reads <;> exact ⟨cs, runs, fun _ => reads.reports empty⟩
+      obtain ⟨cs, runs, reads⟩ := held.1.reads <;>
+      first | exact ⟨cs, runs, fun _ => reads.reports empty⟩ | exact ⟨cs, runs, fun _ => reads.1.reports empty⟩
 
 /-- **A segment lost over IPv4 was lost for a hop that did not answer.** -/
 theorem lost_hop (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t) {a : Std.Array U8 4#usize}

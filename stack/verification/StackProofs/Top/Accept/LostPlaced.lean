@@ -38,13 +38,17 @@ private theorem had_address
   | nil => obtain ⟨q, runs, step⟩ := _root_.Link.Calls.Logs.runs_last runs; exact ⟨q, cs, runs, step, some_⟩
   | append_singleton later e ih =>
     rw [← List.cons_append, ← List.append_assoc] at runs
-    obtain ⟨q, runs, step⟩ := _root_.Link.Calls.Logs.runs_last runs
+    obtain ⟨q, ran, step⟩ := _root_.Link.Calls.Logs.runs_last runs
     obtain ⟨x, has⟩ := List.exists_mem_of_ne_nil _ some_
     obtain ⟨ev, rfl⟩ := normal e (by simp)
     have plain := setters ev (by simp)
-    have old := ((linkConfigStep_repliesHeld (linkConfigRuns_repliesHeld runs) step).2 x has).resolve_right
-      (by rintro (is | is) <;> cases is; cases plain)
-    exact ih runs (fun ev there => setters ev (List.mem_append_left _ there))
+    have adds := (linkConfigStep_repliesHeld (linkConfigRuns_repliesHeld ran) step).2 x has
+    have old := adds.resolve_right
+      (by
+        rintro (is | is)
+        · rw [LinkConfigEv.normal.inj is] at plain; exact nomatch (show true = false from plain)
+        · cases is)
+    exact ih ran (fun ev there => setters ev (List.mem_append_left _ there))
       (fun e there => normal e (List.mem_append_left _ there)) (List.ne_nil_of_mem old)
 
 /-- What Link itself refuses, by its rule. -/
@@ -53,7 +57,10 @@ private theorem refusable {q q' : LinkConfigState} (step : LinkConfigStep c q (.
     (told : .sendRefused why ∈ (linkConfigRfc c).up (.normal own))
     (device : ∀ why, .deviceRefused why ∉ (linkConfigRfc c).below (.normal own)) :
     SendRefusable (effectiveConfig c q) q.state hop bytes why ∧ q'.state = q.state := by
-  cases own <;> rcases told with _ | ⟨_, ⟨⟩⟩ <;> rcases asked with _ | ⟨_, ⟨⟩⟩
+  cases own
+  case station e => cases e <;> rcases asked with _ | ⟨_, ⟨⟩⟩
+  all_goals rcases asked with _ | ⟨_, ⟨⟩⟩
+  all_goals rcases told with _ | ⟨_, ⟨⟩⟩
   · exact step.1
   · exact (device _ (.head _)).elim
 
@@ -81,10 +88,19 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {before afte
   {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program}
   {r : Records} {step : Step}
 
+private theorem gateway_four {gateway : U32} {g : List UInt8} (mem : g ∈ (RfcFormIpReading.ipGateway4 gateway).toList) :
+    g.length = 4 := by
+  unfold RfcFormIpReading.ipGateway4 at mem
+  split at mem
+  · cases mem
+  · rw [List.mem_singleton.mp mem]; exact FictionetSpec.Ip.Host.Witness.natBytes_length ..
+
 private theorem rules_four {c : fictionet_layer_ip.Config} {log : List IpNativeRoutedEv} {st : IpEvolvedState}
     (runs : IpNativeRoutedRuns c [] [] [] publicInitialSix log st) : Four st := by
   induction log using List.reverseRecOn generalizing st with
-  | nil => cases runs; exact ⟨fun _ no => (nomatch no), fun _ no => (nomatch no)⟩
+  | nil =>
+    obtain ⟨-, -, -, -, initial, ⟨-, router, -⟩, -⟩ := ipNativeRoutedRuns_nil_inv runs
+    exact ⟨initial.1.1 ▸ (fun _ no => nomatch no), fun g mem => gateway_four (router ▸ mem)⟩
   | append_singleton log e ih => obtain ⟨_, runs, step⟩ := ipNativeRoutedRuns_snoc_inv runs; exact (ih runs).step step
 
 /-- **What IP asked Link for in a call**, for TCP over IPv4, it asked with an address that the interface shows. -/
@@ -97,14 +113,14 @@ private theorem asked_with_address (c : CallRan o s n call m next seen entries c
   obtain ⟨st, runs, now⟩ := reached_rules c.stood.with_.reached
   have held := (heldIn_rules now.addresses4 now.addresses6).1 (same ▸ c.stood.ipHeld)
   have commits := PublicCall.commits_held call c.stood.with_.reached c.low
-  obtain ⟨_, whole, -⟩ := reached_rules c.there
+  obtain ⟨last, whole, -⟩ := reached_rules c.there
   obtain ⟨past, later, split⟩ := List.append_of_mem there
   rw [c.ordered.valid.follows.base, c.ordered.valid.follows.ipLog, split, ← List.append_assoc] at whole
   obtain ⟨at_, _, ran, step⟩ : ∃ at_ st',
       IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix (m.ipLog ++ past) at_ ∧
       IpNativeRoutedStep m.base.ipCfg at_ e st' := by
     clear split
-    induction later using List.reverseRecOn generalizing whole with
+    induction later using List.reverseRecOn generalizing last with
     | nil => exact (ipNativeRoutedRuns_snoc_inv whole).imp fun _ ran => ⟨_, ran⟩
     | append_singleton later e' ih =>
       rw [← List.cons_append, ← List.append_assoc] at whole

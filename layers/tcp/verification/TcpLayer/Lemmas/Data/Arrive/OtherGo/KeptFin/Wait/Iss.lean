@@ -732,7 +732,7 @@ theorem fw1_iss_kept_quiet_procRowOk
     (fun _ => ⟨htw_k, htwf_k⟩) hut_v hidle_pos ⟨hidle_ex.1, hidle_ex.2.1, hidle_ex.2.2.1, hidle_ex.2.2.2,
       KaOwedDue.of_no hkao'⟩ hwake_eq
     hftw hkam_wf hutm_wf hidle_iff hrlo hrhi hkaf hus hos hlh hps hmatch'
-    (peerFin_ecn_hold_clock hRows hslot hopen env hgo htk
+    (peerFin_ecn_hold_clock hRows hslot hopen env hgo htk (by rw [hcl_st]; nofun)
       (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le hnow_le hnow' hrhi hrlo
       (fun _ => by
         rw [tecn]

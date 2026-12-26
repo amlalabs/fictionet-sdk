@@ -411,7 +411,7 @@ theorem accept_ack_stage_core
     let s3_rx : conn.Conn B E := { self3 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window }
     have hs4 := accept_ack_step4_take_window iR iM eR eM c self2 self3 seg ack offered
       hir.2 hrx_lim hoff_eq rfl h3_rcv h3_max h3_win h3_wl1 h3_wl2 h3_taken
-    obtain ⟨w4, wl1_4, wl2_4, tk4, ed4, cm4, pa4, os4, ret4, owes4, ⟨tm4, hs4_ok, waited⟩, h4_upd, h4_low, h4_zwp, ret4_before_syn, clocks4,
+    obtain ⟨w4, wl1_4, wl2_4, tk4, ed4, cm4, pa4, ret4, owes4, ⟨tm4, hs4_ok, waited⟩, h4_upd, h4_low, h4_zwp, ret4_before_syn, clocks4,
       h4_again, owes4Kept⟩ := hs4
     let windowed : conn.Conn B E := { s3_rx with
       owes := owes4,
@@ -420,10 +420,10 @@ theorem accept_ack_stage_core
     -- The first octet goes again when the window closed after an expiry
     let self4 : conn.Conn B E := TcpEffect.resendIntoClosed windowed
     -- Step 5: zwp_acked (refreshes cold_mask whenever self3.window = 0 || w4 = 0!)
-    have hs5 := accept_ack_step5_zwp_acked iR iM eR eM c self3 seg w4 wl1_4 wl2_4 tk4 ed4 cm4 pa4 os4 ret4 owes4 tm4
+    have hs5 := accept_ack_step5_zwp_acked iR iM eR eM c self3 seg w4 wl1_4 wl2_4 tk4 ed4 cm4 pa4 ret4 owes4 tm4
       h3_cms h3_def h3_now h3_r2sm h3_ps h3_nao h4_zwp ret4_before_syn clocks4
-    obtain ⟨cm5, pa5, os5, ret5, hs5_ok, h5_def, h5_cms, h5_r2sm, h5_ps, h5_nao,
-      h5_us, h5_prs, h5_os, h5_r1, h5_probe, h5_pa, h5_zero, windowStall⟩ := hs5
+    obtain ⟨cm5, pa5, ret5, hs5_ok, h5_def, h5_cms, h5_r2sm, h5_ps, h5_nao,
+      h5_us, h5_prs, h5_r1, h5_probe, h5_pa, h5_zero, windowStall⟩ := hs5
     let self5 : conn.Conn B E := { self4 with incarnation.cold_mask := cm5, incarnation.probe_answered := pa5, incarnation.retrans := ret5 }
     -- Step 6: arm_idle if idle_on
     have hs6 := accept_ack_step6_arm_idle iR iM eR eM self5
@@ -563,7 +563,7 @@ theorem accept_ack_stage_core
           self6.user_timeout_at = userTimeoutVal self6 ∧
           self6.timers.idle.val = min (keepAliveVal self6).val (userTimeoutVal self6).val) := by
       intro hnadv
-      obtain ⟨s_tm, s_rtt, s_ro, s_ret, s_os, s_ka, s_ut, s_urg, _⟩ := h3_same hnadv
+      obtain ⟨s_tm, s_rtt, s_ro, s_ret, -, s_ka, s_ut, s_urg, _⟩ := h3_same hnadv
       have hid5 : self5.idle = c.idle := h3_id
       refine ⟨s_rtt, s_ro, ⟨h3_scu, keptActive.trans s_urg⟩, ?_, ?_, ?_, ?_, fun hoff => ?_, fun hon => ?_⟩
       · change (tm6.retransmit = _ ∨ tm6.retransmit = _) ∧
@@ -574,8 +574,8 @@ theorem accept_ack_stage_core
         rw [← s_ret]; exact h5_us
       · show ret5.probe_since = _ ∨ ret5.probe_since = _
         rw [← s_ret]; exact h5_prs
-      · show os5 = _ ∨ os5 = _
-        rw [← s_os]; exact h5_os
+      · show ret5.retry_since = _ ∨ ret5.retry_since = _
+        rw [← s_ret]; exact h5_us.2
       · obtain ⟨t, k, u⟩ := h6_off (hid5.trans hoff)
         refine ⟨?_, ?_, ?_⟩
         · show tm6.idle = _
@@ -645,10 +645,7 @@ theorem accept_ack_stage_core
         rcases h5_prs with h | h
         · rw [h]; exact t_ps
         · exact Or.inr h
-      · show os5 = _ ∨ os5 = _
-        rcases h5_os with h | h
-        · rw [h]; exact t_os
-        · exact Or.inr h
+      · exact h5_us.2.elim (fun kept => t_os.imp kept.trans kept.trans) Or.inr
       · show tm6.retransmit = _ ∨ _ ≤ tm6.retransmit.val ∨ _
         rw [h6_rt]
         rcases t_rt with h | h | ⟨full, -, after, -⟩
@@ -668,10 +665,7 @@ theorem accept_ack_stage_core
           · have h' := h5_r1 h
             rw [r3] at h'
             cases h'
-        · show os5 = _
-          rcases h5_os with h | h
-          · rw [h]; exact o3 hon
-          · exact h
+        · exact h5_us.2.elim (·.trans (o3 hon)) id
       · obtain ⟨t, k, u⟩ := h6_off (h3_id.trans hoff)
         refine ⟨?_, ?_, ?_⟩
         · show tm6.idle = _

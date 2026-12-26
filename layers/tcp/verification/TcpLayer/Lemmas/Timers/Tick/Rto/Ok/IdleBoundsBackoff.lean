@@ -470,6 +470,10 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
   have since : row.retrans.retry_since = backoffValues.idle_row.retrans.retry_since :=
     (kept .retrySince (by decide) : row.retrans.retry_since = r.retrans.retry_since).trans
       priorOutstanding.symm
+  have waiting : TcpEffect.undelivered row = true :=
+    TcpEffect.undelivered_of_outstanding (by rw [una, maxSent]; exact outstanding)
+  have waitingBefore : TcpEffect.undelivered backoffValues.idle_row = true :=
+    TcpEffect.undelivered_of_outstanding outstanding
   have keepDeadline : keepAliveDeadline row = keepAliveDeadline backoffValues.idle_row := by
     have notEmpty : backoffValues.idle_row.send.max ≠ backoffValues.idle_row.send.una := by
       intro h
@@ -502,7 +506,7 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
         intro hfar
         apply hne; apply UScalar.eq_of_val_eq
         rw [hut_val]; unfold userTimeoutDeadline; simp [hfar]
-      exact ⟨hms, hfour_row, Or.inl (by rw [una, maxSent]; exact outstanding)⟩
+      exact ⟨hms, hfour_row, Or.inl waiting⟩
     have hnot_zwp : row.user_timeout_at ≠ seq.FAR →
         ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧ row.send.una ≠ row.send.iss) := by
       intro hne ⟨hw, hpa, hni⟩
@@ -534,6 +538,7 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
         show row.incarnation.probe_answered = r.incarnation.probe_answered from kept .probeAnswered (by decide),
         show row.incarnation.retrans.retry_since = r.incarnation.retrans.retry_since from
           kept .retrySince (by decide),
+        show row.incarnation.retrans.first_handoff = r.incarnation.retrans.first_handoff from fields.handoff_eq,
         show row.settings.user_timeout_ms = r.settings.user_timeout_ms from kept .userTimeoutMs (by decide)]
     have hut_r : r.user_timeout_at.val = (TcpEffect.userTimeoutAt r).val := by
       rw [TcpLayerTopTimersTickRow.userTimeoutAt_val_eq r (fun _ => (slot.slot_wf.connected four).iss_le_una)]
@@ -542,7 +547,7 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
       rw [← hut_r]
       exact fun finite => Nat.lt_of_not_le fun reached => branch.idle_kept.1 ⟨reached, finite⟩
     have hlater := TcpEffect.userTimeoutAt_after_expiry branch.retransmit_due hahead hho_row hreads
-      branch.outstanding
+      (TcpEffect.undelivered_of_outstanding branch.outstanding)
       (by
         rw [show row.incarnation.retrans.retransmissions = rtoExpiryCount r from fields.counted_expiry]
         exact TcpLayerTopTimersTickRto.rtoExpiryCount_same_or_next r)
@@ -562,14 +567,14 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
         rw [hidle_eq, hut_eq]
         exact hlater (by rw [← hut_eq]; exact hlt_far)
       exact ⟨⟨hrow_on, Or.inr ⟨hut_ne, (hut_valid hut_ne).1, hfour_row, hnot_zwp hut_ne,
-        Or.inl (by rw [una, maxSent]; exact outstanding)⟩⟩, clk.val, by rw [hclk_eq], hnow_lt⟩
+        Or.inl waiting⟩⟩, clk.val, by rw [hclk_eq], hnow_lt⟩
     · rw [maxSent, una] at hm; rw [hm] at outstanding; exact absurd outstanding (Nat.lt_irrefl _)
   · obtain ⟨keepAt, userAt, timer⟩ := backoffRun.idle.unchanged hrearm
     obtain ⟨e1, e2, e3, e4, -⟩ := before.idle_deadlines_exact
     refine ⟨?_, ?_, ?_⟩
-    · simpa only [userAt, userMs, state, una, maxSent, keepMs, probes] using before.user_timeout_valid
+    · simpa only [userAt, userMs, state, waiting, waitingBefore, keepMs, probes] using before.user_timeout_valid
     · simpa only [IdleEligibleOrUserTimeoutActive, timer, clock, idleEq, keepAt, userAt, keepMs, userMs,
-        owed, state, una, maxSent, window, answered, iss, probes] using before.idle_positive_and_eligible
+        owed, state, una, maxSent, waiting, waitingBefore, window, answered, iss, probes] using before.idle_positive_and_eligible
     · refine ⟨?_, ?_, ?_, fun hon => ?_, fun _ hm => ?_⟩
       · simpa only [timer, keepAt, userAt] using e1
       · simpa only [keepMs, owed] using e2
@@ -580,7 +585,7 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
           | true => exact absurd ⟨hho, idleEq.symm.trans hon⟩ hrearm
         have hho_r : TcpEffect.halfOpenPassive row = false := halfOpenSame.trans hho_f
         have userDeadline : userTimeoutDeadline row = userTimeoutDeadline backoffValues.idle_row := by
-          simp only [userTimeoutDeadline, userMs, state, una, iss, window, answered, maxSent, outstanding,
+          simp only [userTimeoutDeadline, userMs, state, una, iss, window, answered, waiting, waitingBefore,
             since, hho_r, hho_f, Bool.false_eq_true, ↓reduceIte]
         simpa only [keepAt, userAt, keepDeadline, userDeadline] using e4 (idleEq.symm.trans hon)
       · rw [maxSent, una] at hm

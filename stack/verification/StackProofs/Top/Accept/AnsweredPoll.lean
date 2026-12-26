@@ -69,7 +69,8 @@ theorem StandsWith.answer_heard (stands : StandsWith o s n before m g r) (finish
   cases run with | frame here synced delivered rest =>
   obtain ⟨_, _, _, _, went, takes, _, _, up, cut, answers, -⟩ := stands.known_came came read here
   have on := stands.dial_on dialled went (by simp [none_] : _ ≤ 0)
-  have now := rest.now.trans (deliver_frame_keeps_fields _ delivered).1
+  have last := rest.now
+  have now := last.trans (deliver_frame_keeps_fields _ delivered).1
   by_cases was : NameClosed Memory before.sockets.tcp.host d.nm
   · obtain ⟨x, inside, e, is, starts, late⟩ := alone.waited rel on.named stays was
     have early : before.ifaceState.stack.last_now.val ≤ after.ifaceState.stack.last_now.val := last_now_grows stands.reached call
@@ -91,7 +92,7 @@ theorem StandsWith.answer_heard (stands : StandsWith o s n before m g r) (finish
   have clock₁ : told.tcp.host.clock.val ≤ _ :=
     (((TcpTop.latest_eq_host_clock found.rel).symm.trans
       (TcpTop.latest_eq_host_clock (tcp_synced here.reached synced)) :) ▸ here.clock clock :)
-  by_cases closed : NameClosed Memory _ d.nm
+  by_cases closed : NameClosed Memory told.tcp.host d.nm
   · exact .inl (waited rel₁ (uncalled quiet₁) (follows₁.tcpLog ▸ still_through alone stands.reached here.reached follows₁
       on.named few quiet₁) (now ▸ clock₁) closed)
   -- By the segment.
@@ -103,8 +104,8 @@ theorem StandsWith.answer_heard (stands : StandsWith o s n before m g r) (finish
     (List.mem_append.mp inside).elim (uncalled quiet₁ call) (none₂ _)
   have taken := stands.answer_taken finished ran dialled none_ went takes up cut answers here synced delivered
   cases rest with | over here' synced' ends =>
-  by_cases closed : NameClosed Memory _ d.nm
-  · exact .inl (waited rel₂ quiet₂ (alone.quiet rel rel₂ quiet₂ heard₂) (now ▸ here'.clock clock) closed)
+  refine (Classical.em (NameClosed Memory _ d.nm)).elim (fun closed =>
+    .inl (waited rel₂ quiet₂ (alone.quiet rel rel₂ quiet₂ heard₂) (by rw [last]; exact here'.clock clock) closed)) fun closed => ?_
   -- After it.
   obtain ⟨_, follows₃, -, quiet₃⟩ := here'.follows
   have on₃ := here'.dial_on stands.reached on
@@ -117,8 +118,9 @@ theorem StandsWith.answer_heard (stands : StandsWith o s n before m g r) (finish
   · refine .inl (waited (rel_after there₄ whole) (fun call inside => ?_) (whole.tcpLog ▸ alone₄) clock' closed)
     rw [PublicObservation.tcps_append] at inside
     exact (List.mem_append.mp inside).elim (uncalled quiet₃ call) (uncalled quiet₄ call)
-  · have heard := answered.heard there.tcp.1 on' closed
-    rw [follows.tcpLog] at heard ⊢
-    exact .inr (alone.quiet rel (rel_after there follows) quiet heard)
+  · rw [follows.tcpLog] at on' ⊢
+    have onMtu : DialOn Memory (tcpAtMtu after.sockets.tcp.host m.base.mtu) _ d.nm _ 1 seq window := { on' with }
+    have rel' := rel_after there follows
+    exact .inr (alone.quiet rel rel' quiet (TcpTop.NameAnswered.heard (s := tcpAtMtu after.sockets.tcp.host m.base.mtu) answered rel' onMtu closed))
 
 end StackAccept

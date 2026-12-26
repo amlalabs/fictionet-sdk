@@ -103,7 +103,7 @@ theorem quietRowWf_mono {Bf Rn : Type}
     hwf.burst.closed_wake, hwf.burst.listen_wake, hwf.burst.idle_exact, fun hft => by
       obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.burst.ft hft
       exact ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, le_trans a10 hle, a11, a12, a13⟩,
-    le_trans hwf.burst.now_le hle, hwf.burst.rto_cap⟩,
+    le_trans hwf.burst.now_le hle, hwf.burst.rto_cap, hwf.burst.syn_unheld⟩,
    hwf.live_no_reset, hwf.tw_only, hwf.wake_eq, hwf.idle_exact, hwf.send_mss_le, hwf.tw_sent,
    hwf.native_limits, hwf.waits_open, hwf.syn_una⟩
 

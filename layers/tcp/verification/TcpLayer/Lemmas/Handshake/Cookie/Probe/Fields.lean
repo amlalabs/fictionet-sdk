@@ -368,8 +368,8 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
               simp [TcpEffect.halfOpenPassive, TcpEffect.inSynReceived,
                 TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
                 TcpLayerReturnsToListen.noFin, hst', hopen, hfin]
-            rw [hst', hhalf, hret0]
-            simp [hltC]
+            rw [hst', hhalf, hret0, TcpEffect.undelivered_of_outstanding hltC]
+            simp
         · unfold KaOwedDue
           intro hka
           rw [hno] at hka; cases hka

@@ -11,6 +11,7 @@ only the reset of an ABORT (`PublicCall.Saw.onlyAborts`), and then the dial is o
 (`DialsNotLeft`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
@@ -29,7 +30,7 @@ theorem CallRan.dialsTimed (c : CallRan codeOffsets s n call m next seen entries
     DialsTimed (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
   intro d (dialled : d ∈ told.dials)
-  have clock := (clocked_of_stands c.stood.with_.standsAt call c.ran.shown).after
+  have clock := (StackAcceptJoin.clocked_of_stands c.stood.with_.standsAt call c.ran.shown).after
   have by_ : d.now ≤ step.now := (tells.dials.2.2.2 d dialled).elim (fun old => (timed d old).1.trans clock) (·.2.2.1.le)
   refine ⟨by_, fun x inside e is starts => ?_⟩
   have entry := inside

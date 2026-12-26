@@ -34,17 +34,21 @@ theorem holdsSource_reads {R MB : Usize} {st : Stack R MB} {a : addresses.Addres
   unfold Stack.holds_source fictionet_layer_ip.Ip.any_ip at run
   obtain ⟨has, found, run⟩ := Library.bind_ok_inv run
   rw [Std.bind_ok] at run
-  obtain ⟨any_, judged, run⟩ := Library.bind_ok_inv run
-  have only_ : any_ = true → st.ip.host.config.any_ip = true := by
-    refine fun yes => (Bool.eq_false_or_eq_true _).resolve_right fun off => ?_
-    exact Bool.noConfusion (yes.symm.trans (Library.ok_inj (judged.symm.trans (UdpLayerTop.holds_none
-      (lists := ⟨(Array.repeat 4#usize 0#u32).to_slice, (Array.repeat 4#usize 0#u128).to_slice, _⟩) ⟨rfl, rfl, rfl⟩
-      (by simp [Array.val_to_slice, Array.repeat_val]) (by simp [Array.val_to_slice, Array.repeat_val]) off a))))
   have has_ : IpHas st.ip a ↔ has = true := by
     cases a <;> simp only [lift, Std.bind_ok] at found <;> simp only [IpHas, found, ok.injEq]
-  cases Library.ok_inj run
   rw [has_]
-  cases has <;> cases any_ <;> first | exact .inr rfl | exact .inl (only_ rfl) | exact nofun
+  cases has with
+  | true => cases Library.ok_inj run; exact .inr rfl
+  | false =>
+    cases held with
+    | false => exact Bool.false_ne_true
+    | true =>
+      refine .inl ((Bool.eq_false_or_eq_true _).resolve_right fun off => ?_)
+      refine Bool.noConfusion (Library.ok_inj (Eq.trans (Eq.symm run) (UdpLayerTop.holds_none
+        (lists := ⟨(Array.repeat 4#usize 0#u32).to_slice, (Array.repeat 4#usize 0#u128).to_slice, _⟩) ?_ ?_ ?_ off a)))
+      · exact ⟨rfl, rfl, rfl⟩
+      · simp [Array.val_to_slice, Array.repeat_val]
+      · simp [Array.val_to_slice, Array.repeat_val]
 
 variable {p : PublicProfile} {state : p.State} {m : PublicModel p} {s : Settings} {r : Records}
 
@@ -68,7 +72,7 @@ theorem ipHas_four (reached : PublicReached p state m) (a : Std.Array U8 4#usize
     read fits (core.num.U32.from_be_bytes a))
   have shown : table.val.take state.ifaceState.stack.ip.host.v4_len.val = requested4 state.ifaceState.cx.addressing := by
     cases Library.ok_inj read
-    exact table_four reached
+    exact (congrArg (List.take _) (Slice.from_val ..)).trans (table_four reached)
   simp only [IpHas, run, ok.injEq, is, shown]
   change _ ↔ ∃ c ∈ (requested4 state.ifaceState.cx.addressing).map _, _
   simp [valueOf, UScalar.eq_equiv, -List.map_take]

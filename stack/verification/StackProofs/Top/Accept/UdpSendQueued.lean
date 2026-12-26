@@ -33,11 +33,13 @@ private theorem asksSource_eq (family : ∀ a, to_.local = some a → isV6 a = i
   unfold Program.asksSource udpSourceLeft
   rw [← address]
   rcases source with _ | a
-  · cases bound : row.address <;> simp [udpNamed, bound]
+  · cases row.address <;> simp [udpNamed]
   · have same := family a rfl
-    cases a <;> cases remote <;> first | exact nomatch same | skip
+    cases a <;> cases remote <;> cases same
     · cases boot : row.bootstrap <;> simp_all [udpNamed, valueOf, isV6, UScalar.eq_equiv]
-    · cases bound : row.address <;> simp [udpNamed, bound, valueOf, isV6, UScalar.eq_equiv] <;> split <;> simp_all
+    · rename_i a _
+      by_cases zero : core.num.U128.from_be_bytes a = 0#u128 <;> rw [UScalar.eq_equiv] at zero <;>
+        cases row.address <;> simp_all [udpNamed, valueOf, isV6, UScalar.eq_equiv]
 
 theorem queuedAs_of_ends (stands : StandsWith o s n before m g r)
     (valid : AddressesHeld before.ifaceState.cx) (minted : handle.tag ≠ 0#u64)
@@ -88,10 +90,11 @@ theorem queuedAs_of_ends (stands : StandsWith o s n before m g r)
     rw [asks] at is
     cases sourced with
     | named own =>
+      rw [own] at is
       cases from_ with
-      | inCall names => simpa [own, show udpNamed to_ = _ from names] using is
-      | bound none_ at_ => simpa [own, show udpNamed to_ = _ from none_, at_] using is
-      | wildcard none_ at_ => simp [own, show udpNamed to_ = _ from none_, at_] at is
+      | inCall names => simpa [show udpNamed to_ = _ from names] using is
+      | bound none_ at_ => simpa [show udpNamed to_ = _ from none_, at_] using is
+      | wildcard none_ at_ => simp [show udpNamed to_ = _ from none_, at_] at is
     | nothing left | chosen left => simp [left] at is
   · intro _ is
     change SourceFor s r' _ _ (some loc)
@@ -116,7 +119,7 @@ theorem queuedAs_of_ends (stands : StandsWith o s n before m g r)
           rw [names] at left
           split at left <;> simp_all [UdpLayerTop.toAddress_v4_zero]
         | bound none_ at_ => simp [udpSourceLeft, show udpNamed to_ = none from none_, at_] at left
-        | wildcard _ _ zero => rw [zero]; cases to_.remote.address <;> decide
+        | wildcard _ _ zero => rw [zero]; cases to_.remote.address <;> rfl
       rcases udpSource_held goes with off | holds
       · rcases ends.check with ⟨-, boot, names, rfl⟩ | plain
         · have four := asked _ names
