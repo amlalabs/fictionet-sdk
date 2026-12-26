@@ -28,7 +28,7 @@ structure HostReads (mem : Mem) (host : HostState) (view : IpHostView) : Prop wh
   addresses4 : ∃ slice, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok slice ∧
     view.addresses4 = slice.val.take host.v4_len.val
   addresses6 : ∃ slice, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok slice ∧
-    view.addresses6 = slice.val.take host.v6_len.val
+    view.addresses6 = ⟨slice.val.take host.v6_len.val, configuredCidrs host.six⟩
   routes4 : ∃ slice, mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref host.routes4 = ok slice ∧
     view.routes4 = slice.val.take host.routes4_len.val
   routes6 : ∃ slice, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok slice ∧

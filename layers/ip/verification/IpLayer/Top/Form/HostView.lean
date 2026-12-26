@@ -49,7 +49,7 @@ def tablesView {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (host : Host M A4 A6 R4 
   stored := host.now
   redirect4 := redirOf host
   addresses4 := addresses4.val.take host.v4_len.val
-  addresses6 := addresses6.val.take host.v6_len.val
+  addresses6 := ⟨addresses6.val.take host.v6_len.val, configuredCidrs host.six⟩
   routes4 := routes4.val.take host.routes4_len.val
   routes6 := routes6.val.take host.routes6_len.val
   routeCount := (host.routes4_len.val, host.routes6_len.val)

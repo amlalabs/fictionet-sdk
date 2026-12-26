@@ -100,22 +100,24 @@ theorem row_ticked_empty (run : rowTick iR iM eR eM row now = ok next) : TcpEffe
   · obtain rfl := Library.ok_inj run
     exact id
 
-/-- A segment's row runs its timers first. If they close it, the segment changes nothing about it; if it still waits in
-SYN-SENT, a segment with ACK goes to `arrive_syn_sent`. -/
+/-- A segment's row runs its timers first, and last what it has waiting starts to wait. If the timers close it, the segment
+changes nothing about it; if it still waits in SYN-SENT, a segment with ACK goes to `arrive_syn_sent`. -/
 theorem ticks_first {key : Std.Array U8 32#usize} {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {bytes : Slice U8} {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {ce offers : Bool} {mtu : U32}
     {reply : arrive.Reply}
     (run : arrive_row_with_mtu iR iM eR eM row key decoded sg bytes net sp dp ce offers now mtu = ok (reply, next)) :
-    ∃ ticked, rowTick iR iM eR eM row now = ok ticked ∧
-      (ticked.incarnation.state = .Closed → next = ticked) ∧
+    ∃ ticked handled, rowTick iR iM eR eM row now = ok ticked ∧ next = TcpEffect.waitedRow handled ∧
+      (ticked.incarnation.state = .Closed → handled = ticked) ∧
       (ticked.incarnation.state = .SynSent → arrive.has sg.flags arrive.ACK = ok true →
         arrive.Conn.arrive_syn_sent iR iM eR eM ticked decoded.options.mss decoded.options.window_scale
-          decoded.options.sack_permitted sg bytes ticked.incarnation.agreed.receive_shift = ok (reply, next)) := by
-  rw [TcpEffect.arrive_row_with_mtu_eq, show (if now > row.now then ok now else ok row.now) =
+          decoded.options.sack_permitted sg bytes ticked.incarnation.agreed.receive_shift = ok (reply, handled)) := by
+  obtain ⟨handled, run, waited⟩ :=
+    TcpEffect.thenWaits_inv ((TcpEffect.arrive_row_with_mtu_eq ..).symm.trans run)
+  rw [show (if now > row.now then ok now else ok row.now) =
       (ok (if now > row.now then now else row.now) : Result U64) by split <;> rfl, bind_ok,
     TcpLayerTier1.reached_eq_le_lt, bind_ok] at run
   obtain ⟨ticked, tick, run⟩ := Library.bind_ok_inv run
-  refine ⟨ticked, tick, fun closed => ?_, fun opening ack => ?_⟩
+  refine ⟨ticked, handled, tick, waited, fun closed => ?_, fun opening ack => ?_⟩
   · rw [closed] at run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     exact (Library.ok_pair_inj run).2.symm
