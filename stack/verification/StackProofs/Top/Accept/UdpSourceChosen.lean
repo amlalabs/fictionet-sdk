@@ -29,7 +29,7 @@ private theorem source_six (reached : PublicReached p state m) (dst : U128) :
         FictionetSpec.Ip.v6IsMulticast (core.num.U128.from_be_bytes a).val = true) := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
   obtain ⟨table, read, fits, -⟩ := at_.inv.addr6
-  obtain ⟨answer, run, own, none_⟩ := IpLayerRoutes.source_for6_held (host := state.ifaceState.stack.ip.host)
+  obtain ⟨answer, run, own, none_⟩ := IpLayerRoutes.source_for6_held (host := state.ifaceState.stack.ip.host) (e6 := ⟨_, []⟩)
     ⟨table, read, fits, rfl⟩ at_.inv.sixLen dst
   have has (a : U128) := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _ _) state.ifaceState.stack.ip.host table
     read fits a)
@@ -94,10 +94,11 @@ theorem sourceFor_of_picked (reached : PublicReached p state m) (valid : Address
     obtain ⟨c, among, rfl⟩ := List.mem_map.mp (show _ ∈ (requested4 _).map _ from there)
     obtain ⟨answer, run, is_⟩ := picked
     obtain ⟨a, rfl, rfl⟩ := Option.map_eq_some_iff.mp is_.symm
-    obtain ⟨_, again, -, exact_, near⟩ := IpLayerRoutes.select_source4_rfc
+    obtain ⟨_, again, chosen⟩ := IpLayerRoutes.select_source4_rfc
       (Array.to_slice state.ifaceState.stack.ip.host.v4) state.ifaceState.stack.ip.host.v4_len
       (core.num.U32.from_be_bytes octets)
     obtain rfl := Library.ok_inj (run.symm.trans again)
+    obtain ⟨-, exact_, near⟩ := chosen
     rw [Array.val_to_slice, table_four reached] at exact_ near
     have value : valueOf (.V4 (core.num.U32.to_be_bytes a)) = a.val := congrArg UScalar.val (UdpLayerRfc.from_to_u32 a)
     -- The candidate chosen is `d`, on the network of `remote`.
