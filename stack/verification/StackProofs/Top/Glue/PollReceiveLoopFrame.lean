@@ -63,7 +63,7 @@ theorem deliver_frame_keeps_fields {U : Type} (upper : Upper U)
         obtain ⟨l', href, hstep⟩ := Library.bind_ok_inv hstep
         obtain ⟨_, -, hstep⟩ := Library.bind_ok_inv hstep
         cases Library.ok_inj hstep
-        exact ⟨rfl, rfl, (LinkLayerTop.StationLater.refused href).medium.trans hmed⟩
+        exact ⟨rfl, rfl, (LinkLayerTop.StationLater.refused (now := st.last_now) (why := why) href).medium.trans hmed⟩
     | Held =>
       obtain ⟨_, -, hstep⟩ := Library.bind_ok_inv hstep
       cases Library.ok_inj hstep
