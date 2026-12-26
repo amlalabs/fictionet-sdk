@@ -117,7 +117,7 @@ instance of the same text. `StepOf` is the native one.
 * What `now` and the addresses of the interface read as is judged by the same functions of the code
   that a step is read by.
 * A source the host holds only through `any_ip` counts as not held, so nothing is asked of what
-  waits to go from it.
+  waits to go from it, but for a datagram: it waits for its next hop.
 * The sizes of Link's tables are written out in `linkSettings`: a change of a size there is a change
   of this text.
 * A packet that IP or Link refuses to send has the reasons of their own rules (`SendRefusable`,

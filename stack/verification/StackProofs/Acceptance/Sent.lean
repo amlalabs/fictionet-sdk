@@ -399,6 +399,19 @@ def GoesFrom (addressing : iface.Addressing) (d : Datagram) (from_ : addresses.A
   if Unspecified d.source ∧ d.permitted = false then SourceFor s r addressing d.to_.remote.address (some from_)
   else from_ = d.source
 
+/-- The datagram `d` goes from an IPv4 source that the host has only through `any_ip`, and its own next hop has no link address
+yet. The hop is the one IP's rules give from such a source (`takenFrom4`): it has no mask, so every address on a network of the
+host is reached without a router. RFC 1122 3.3.1.1 (b) compares the destination with a source the host holds; Linux looks up the
+destination (`fib_lookup` in `ip_route_output_key_hash_rcu`, net/ipv4/route.c, v6.12). -/
+def WaitsByAnyIp (now : Nat) (d : Datagram) : Prop :=
+  isV6 d.source = false ∧ NotHeld s r (RfcFormIpReading.ipAddrOf d.source) ∧ ∃ hop,
+    (IpNow s r fun st => ∃ (clock : U64) (source destination : U32), clock.val = now ∧ source.val = valueOf d.source ∧
+      destination.val = valueOf d.to_.remote.address ∧ st.takes4 clock source = true ∧
+      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig s.ip) (st.takenFrom4 clock source destination)) st.routes4
+        st.routes6 st.q.paths now
+        (pathOf (RfcFormIpReading.ipAddrOf d.source) (RfcFormIpReading.ipAddrOf d.to_.remote.address) 0) hop) ∧
+    (LinkWaits s r hop ∨ NoRequestYet s r now hop)
+
 /-- The host has the source `source`, or one to choose when that was left to it. -/
 def HasSource (source : List UInt8) : Prop :=
   ¬ NotHeld s r source ∨ (∀ octet ∈ source, octet = 0) ∧
@@ -485,7 +498,8 @@ structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where
     ∀ q rest, st.replies ++ st.aborts.map Prod.snd = q :: rest →
       Held s r noRoom (msOf clock) (pathOf (endsOf q).1 (endsOf q).2 (serviceOf q))
   /-- So do the datagrams of a socket. One waits while its source is under test, or every IPv6
-  address of the interface when the source was left to it. One whose source the host lost is
+  address of the interface when the source was left to it. One from an IPv4 source that the host has only
+  through `any_ip` waits for the hop from there (`WaitsByAnyIp`). One whose source the host lost is
   refused, and does not wait. It is a duty of one poll: under the condition at the head of this file (one frame a poll, and
   IP owes a message at every poll) a datagram may wait for ever. -/
   datagrams : ∀ slot x rest, waiting r slot = x :: rest →
@@ -493,7 +507,8 @@ structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where
         (pathOf (RfcFormIpReading.ipAddrOf from_) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0)) ∨
       noRoom ∨ Tentative s r addressing x.2.source ∨
       (isV6 x.2.source = true ∧ Unspecified x.2.source ∧ (heldBy addressing true) ≠ [] ∧
-        ∀ c ∈ heldBy addressing true, NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1))
+        ∀ c ∈ heldBy addressing true, NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)) ∨
+      WaitsByAnyIp s r (msOf clock) x.2
   /-- And the messages of IP. -/
   messages : IpNow s r fun st => ∀ f rest, st.q.owed = f :: rest →
     LinkWaits s r f.nextHop ∨ NoRequestYet s r (msOf clock) f.nextHop ∨ noRoom
