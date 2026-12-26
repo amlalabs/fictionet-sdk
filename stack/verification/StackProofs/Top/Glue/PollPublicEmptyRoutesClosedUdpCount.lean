@@ -66,7 +66,14 @@ theorem deliver_frame_keeps_udp_count
       deliver_ip_packet (socketUpper tcp udp) i b tick p = ok (answer, i', a) → a.udp.count = b.udp.count := by
     intro i i' tick p answer b a hp
     unfold deliver_ip_packet at hp
+    obtain ⟨ended, _, hp⟩ := Library.bind_ok_inv hp
+    obtain ⟨mid, hmid, hp⟩ := Library.bind_ok_inv hp
+    have h0 : mid.udp.count = b.udp.count := by
+      cases ended with
+      | false => cases Library.ok_inj hmid; rfl
+      | true => exact socket_unblocked_keeps_udp_count hmid
     obtain ⟨⟨act, _⟩, _, hp⟩ := Library.bind_ok_inv hp
+    refine Eq.trans ?_ h0
     cases act with
     | Done =>
       obtain ⟨_, hunb, hp⟩ := Library.bind_ok_inv hp
@@ -390,14 +397,5 @@ theorem turn_keeps_udp_count {isIp : Bool}
         have h := hTcpRun hRun; exact h.trans h1
 
 end UdpCountPreservationTail
-
-#print axioms udpConfiguredStable_sending_nil_of_zero_named
-#print axioms stagedUdpSyncBatchStep_of_zero_named
-#print axioms udp_pull_all_keeps_count
-#print axioms prepare_sockets_bootstrap_keeps_udp_count
-#print axioms deliver_frame_keeps_udp_count
-#print axioms receive_frames_keeps_udp_count
-#print axioms pull_phase_keeps_udp_count
-#print axioms turn_keeps_udp_count
 
 end StackGlue.Poll
