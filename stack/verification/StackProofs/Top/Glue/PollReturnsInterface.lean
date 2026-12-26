@@ -63,16 +63,16 @@ list (IP's I2, I5, I6). -/
 theorem PublicAsk.setRoutes_returns (routes : Slice fictionet_layer_ip.given.GivenRoute) :
     (PublicAsk.setRoutes routes : PublicAsk p).Returns before := by
   change ∃ answer next, iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)
-  obtain ⟨given, listed⟩ : ∃ given, fictionet_layer_ip.given.GivenRoutes.of routes = ok given := by
+  obtain ⟨made, listed⟩ : ∃ made, fictionet_layer_ip.given.GivenRoutes.of routes = ok made := by
     obtain ⟨refused, taken⟩ := IpGiven.given_routes_of_spec routes
-    by_cases why : 8 < routes.length ∨ ∃ r ∈ routes.val, IpGiven.GroupAddress4 r.via_router
-    · exact ⟨_, refused why⟩
+    by_cases why : 8 < routes.length ∨ ∃ r ∈ routes.val, IpGiven.RefusedGateway r.via_router
+    · exact ⟨_, refused.mpr why⟩
     · rw [not_or] at why
       obtain ⟨_, kept, -⟩ := taken (Nat.not_lt.mp why.1) fun r inside group => why.2 ⟨r, inside, group⟩
       exact ⟨_, kept⟩
   unfold iface.InterfaceOf.set_routes iface.InterfaceOf.set_addressing
   rw [listed, Std.bind_ok]
-  cases given with
+  cases made with
   | none => exact ⟨_, _, rfl⟩
   | some list =>
     obtain ⟨v4, n4, v6, n6, split, -⟩ := IpGiven.given_addrs_split_spec before.ifaceState.cx.given_addrs
