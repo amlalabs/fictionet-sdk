@@ -24,15 +24,11 @@ namespace fictionet_stack
     Source: 'stack/src/tx.rs' -/
 def tx.Stack.lookups_stop
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
-  Result (Stack R MB)
+  Result (Bool × (Stack R MB))
   := do
-  let (l, b) ←
-    match self.lookups with
-    | Lookups.Last => ok (Lookups.Last, false)
-    | Lookups.PutOff => ok (Lookups.PutOff, false)
-    | Lookups.Now => ok (Lookups.Now, true)
-  if b
-  then ok { self with lookups := Lookups.Last }
-  else ok { self with lookups := l }
+  match self.lookups with
+  | Lookups.Last => ok (false, self)
+  | Lookups.PutOff => ok (true, { self with lookups := Lookups.Last })
+  | Lookups.Now => ok (false, { self with lookups := Lookups.Last })
 
 end fictionet_stack

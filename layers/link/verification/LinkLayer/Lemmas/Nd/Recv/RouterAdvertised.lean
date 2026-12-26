@@ -330,7 +330,6 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) es qb →
         (∀ e ∈ es,
           (∃ cl a, a ≠ ip6Of env.source ∧ e = .evict s.now.val cl a) ∨
-          (∃ act, e = .nsUnsendable s.now.val (ip6Of env.source) act) ∨
           (∃ sol mac, e = .retargetNa sol mac)) →
         qb.nd.routers = qa.nd.routers ∧ qb.nd.dest = qa.nd.dest ∧ qb.nd.vars = qa.nd.vars ∧
         qb.nd.ras = qa.nd.ras ∧ qb.nd.retransChangedAt = qa.nd.retransChangedAt ∧ qb.nd.routerTold = qa.nd.routerTold ∧
@@ -341,13 +340,12 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       | snoc _ hst ih =>
         have hp := ih (fun e he => hk e (List.mem_append_left _ he))
         rcases hk _ (List.mem_append_right _ (List.mem_singleton_self _)) with
-          ⟨cl, a, _, rfl⟩ | ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩
+          ⟨cl, a, _, rfl⟩ | ⟨sol, mac, rfl⟩
         · replace hst := LinkStep.evict_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hb := hst.body
           cases cl with
           | peer => rcases hb with ⟨_, _, _, _, _, hq'⟩ | ⟨_, _, hq'⟩ <;> (subst hq'; exact hp)
           | send => rcases hb with ⟨_, _, _, _, _, hq'⟩ | ⟨_, _, _, _, hq'⟩ | ⟨_, _, hq'⟩ <;> (subst hq'; exact hp)
           | router => rcases hb with ⟨_, _, _, _, hq'⟩ | ⟨_, _, _, hq'⟩ | ⟨_, _, hq'⟩ <;> (subst hq'; exact hp)
-        · replace hst := LinkStep.nsUnsendable_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
         · replace hst := LinkStep.retargetNa_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
     cases declined <;> simpa [q_app0, _root_.Link.Calls.NdState.observe,
       _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry] using haux hrun1' hkind1
@@ -566,7 +564,6 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   have hno_evict_fields : ∀ {qa qb : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev},
       Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) es qb →
       (∀ e ∈ es,
-        (∃ act, e = .nsUnsendable s.now.val (ip6Of env.source) act) ∨
         (∃ sol mac, e = .retargetNa sol mac)) →
       qb.nd.owedUp = qa.nd.owedUp ∧ qb.nd.cache = qa.nd.cache ∧ qb.nd.routerTold = qa.nd.routerTold := by
     intro qa qb es hr hk
@@ -574,10 +571,8 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
     | nil h => subst h; exact ⟨rfl, rfl, rfl⟩
     | snoc _ hst ih =>
       have hp := ih (fun e he => hk e (List.mem_append_left _ he))
-      rcases hk _ (List.mem_append_right _ (List.mem_singleton_self _)) with
-        ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩
-      · replace hst := LinkStep.nsUnsendable_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
-      · replace hst := LinkStep.retargetNa_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
+      obtain ⟨sol, mac, rfl⟩ := hk _ (List.mem_append_right _ (List.mem_singleton_self _))
+      replace hst := LinkStep.retargetNa_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
   have hruns_cons : ∀ {qa qb : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev} {es : List _root_.Link.Calls.Ev},
       Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) (e :: es) qb →
       ∃ qm, _root_.Link.Calls.Step c qa e qm ∧ Machines.Rfc.Runs (fun x => x = qm) (_root_.Link.Calls.Step c) es qb := by

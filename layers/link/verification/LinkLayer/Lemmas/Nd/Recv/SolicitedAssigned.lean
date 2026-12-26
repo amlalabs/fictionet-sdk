@@ -176,7 +176,6 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
         Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) es qb →
         (∀ e ∈ es,
           (∃ cl a, a ≠ ip6Of env.source ∧ e = .evict s.now.val cl a) ∨
-          (∃ act, e = .nsUnsendable s.now.val (ip6Of env.source) act) ∨
           (∃ sol mac, e = .retargetNa sol mac)) →
         qb.nd.own = qa.nd.own := by
       intro qa qb es hr hk
@@ -185,30 +184,26 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
       | snoc _ hst ih =>
         have hp := ih (fun e he => hk e (List.mem_append_left _ he))
         rcases hk _ (List.mem_append_right _ (List.mem_singleton_self _)) with
-          ⟨cl, a, _, rfl⟩ | ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩
+          ⟨cl, a, _, rfl⟩ | ⟨sol, mac, rfl⟩
         · replace hst := LinkStep.evict_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hb := hst.body
           cases cl with
           | peer => rcases hb with ⟨_, _, _, _, _, hq'⟩ | ⟨_, _, hq'⟩ <;> (subst hq'; exact hp)
           | send => rcases hb with ⟨_, _, _, _, _, hq'⟩ | ⟨_, _, _, _, hq'⟩ | ⟨_, _, hq'⟩ <;> (subst hq'; exact hp)
           | router => rcases hb with ⟨_, _, _, _, hq'⟩ | ⟨_, _, _, hq'⟩ | ⟨_, _, hq'⟩ <;> (subst hq'; exact hp)
-        · replace hst := LinkStep.nsUnsendable_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
         · replace hst := LinkStep.retargetNa_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
     cases declined <;> simpa [_root_.Link.Calls.NdState.observe, _root_.Link.Calls.NdState.setObservedEntry,
       _root_.Link.Calls.NdState.setEntry] using haux observationRun hkind1
   have hkind1' : ∀ e ∈ es1,
       (∃ cl a, e = .evict s.now.val cl a) ∨
-      (∃ a act, e = .nsUnsendable s.now.val a act) ∨
       (∃ s0 mac, e = .retargetNa s0 mac) := by
     intro e he
-    rcases hkind1 e he with ⟨cl, a, _, rfl⟩ | ⟨act, rfl⟩ | ⟨s0, mac, rfl⟩
+    rcases hkind1 e he with ⟨cl, a, _, rfl⟩ | ⟨s0, mac, rfl⟩
     · exact Or.inl ⟨cl, a, rfl⟩
-    · exact Or.inr (Or.inl ⟨ip6Of env.source, act, rfl⟩)
-    · exact Or.inr (Or.inr ⟨s0, mac, rfl⟩)
+    · exact Or.inr ⟨s0, mac, rfl⟩
   have hsil1 : ∀ e ∈ es1, SilentAt c s.now.val e := by
     intro e he
-    rcases hkind1' e he with ⟨cl, a, rfl⟩ | ⟨a, act, rfl⟩ | ⟨s0, mac, rfl⟩
+    rcases hkind1' e he with ⟨cl, a, rfl⟩ | ⟨s0, mac, rfl⟩
     · exact nd_step_silent_of_evict
-    · exact nd_step_silent_of_nsUnsendable
     · exact nd_step_silent_of_retargetNa
   -- Step 2: `na_reply`
   obtain ⟨reply, hrep_ok, hrep_eq⟩ :=
@@ -382,7 +377,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
         clean := fun e he => by
           rcases List.mem_append.mp he with h1 | h2
           · simp only [List.mem_singleton] at h1; subst h1; rfl
-          · rcases hkind1' e h2 with ⟨cl, a, rfl⟩ | ⟨a, act, rfl⟩ | ⟨s0, mac, rfl⟩ <;> first | rfl | trivial
+          · rcases hkind1' e h2 with ⟨cl, a, rfl⟩ | ⟨s0, mac, rfl⟩ <;> first | rfl | trivial
         inv := inv3 }⟩
   -- Step 3: Case split on unspecified source vs unicast source
   by_cases hsrc0 : env.source = 0#u128
@@ -534,7 +529,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
             clean := fun e he => by
               rcases List.mem_append.mp he with h1 | h2
               · simp only [List.mem_singleton] at h1; subst h1; rfl
-              · rcases hkind1' e h2 with ⟨cl, a, rfl⟩ | ⟨a, act, rfl⟩ | ⟨s0, mac, rfl⟩ <;> first | rfl | trivial
+              · rcases hkind1' e h2 with ⟨cl, a, rfl⟩ | ⟨s0, mac, rfl⟩ <;> first | rfl | trivial
             inv := inv1 }⟩
 
 end LinkLayerNdRecv

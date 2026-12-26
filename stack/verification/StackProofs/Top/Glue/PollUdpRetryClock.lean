@@ -1,5 +1,6 @@
 import Library
 import StackProofs.Effect.Stack.SyncLinkDue
+import StackProofs.Effect.Tx.DeferUdpEth
 import StackProofs.Top.Glue.PollUdpTurn
 
 /-! UDP scheduling preserves the poll clock through sends, device
@@ -19,16 +20,10 @@ private theorem udp_unresolved_clock
     {tick : U64} {request : fictionet_interface_packets.Frame U32}
     (returned : tx.Stack.prepare_udp_unresolved_eth mem before host tick request = ok (after, host')) :
     after.last_now = before.last_now := by
-  unfold tx.Stack.prepare_udp_unresolved_eth at returned
-  obtain ⟨_, _, tail⟩ := Library.bind_ok_inv returned
-  obtain ⟨⟨_, _⟩, _, tail⟩ := Library.bind_ok_inv tail
-  simp only [uncurry_apply_pair] at tail
-  obtain ⟨_, _, tail⟩ := Library.bind_ok_inv tail
-  obtain ⟨synced, sync, tail⟩ := Library.bind_ok_inv tail
-  obtain ⟨_, _, tail⟩ := Library.bind_ok_inv tail
-  obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj tail)
-  rw [StackEffect.sync_link_due_eq] at sync
-  split at sync <;> obtain rfl := Library.ok_inj sync <;> rfl
+  cases StackEffect.Tx.DeferUdpEth.of_run returned with
+  | waits asks _ _ sync _ =>
+    rw [StackEffect.sync_link_due_eq] at sync
+    split at sync <;> (obtain rfl := Library.ok_inj sync; dsimp only; rw [StackEffect.Tx.ask_frame asks])
 
 private theorem udp_bare_prepare_clock
     (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)

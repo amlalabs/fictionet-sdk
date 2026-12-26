@@ -168,7 +168,7 @@ fn world(n: u8) -> World {
     let mut port = new_port();
     let hardware = HardwareAddress::Ethernet(EthernetAddress(MAC));
     let mut net = Net::builder(super::net_config_of(hardware, 1351, 1))
-        .limits(Limits::new().udp(44, 4, 2048))
+        .limits(Limits::new().tcp(1, 1024, 1024).udp(44, 4, 2048))
         .build(&mut port, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[IpCidr::new(on_link(1), 24).unwrap()])
@@ -414,6 +414,30 @@ fn a_late_reply_lets_the_datagram_go_before_the_ninth_takes_the_place() {
         assert_eq!(times(&w.went, FIRST), [6000], "echo {echo}");
         assert_eq!(times(&w.asked, FIRST + 8), [6000], "echo {echo}");
     }
+}
+
+/// The reply to the ninth host waits behind a SYN, whose neighbour's place its
+/// lookup would take. The device refuses the SYN and the connection is
+/// aborted: nothing goes first any more, and the stack asks for a poll in which
+/// the ninth is looked up.
+#[test]
+fn a_lookup_put_off_asks_for_a_poll_when_the_refused_segment_is_gone() {
+    let mut w = world(9);
+    w.answers = Some(Answers {
+        from: FIRST,
+        after: 100,
+    });
+    (FIRST..FIRST + 8).for_each(|h| w.send(h));
+    w.run(5000, 5100);
+    let stream = w.net.connect((on_link(FIRST), 80), 42_000).unwrap();
+    w.port.rx.push_back(echo_request());
+    w.port.room = 0;
+    w.net.poll(t(7000), &mut w.port);
+    w.port.room = ALL;
+    w.net.abort(stream).unwrap();
+    assert_eq!(w.net.poll_at(t(7000)), Some(t(7000)));
+    w.poll(7000);
+    assert_eq!(times(&w.asked, FIRST + 8), [7000]);
 }
 
 /// A device that takes no frame when the first eight are to be asked for again

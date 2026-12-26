@@ -281,7 +281,6 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
           LinkLayerNdCore.Apply6Refusal c s q addr after q.nd.missedDeadline s' es q') ∧
       (∀ e ∈ es,
         (∃ cl a, a ≠ ip6Of addr ∧ e = .evict s.now.val cl a) ∨
-        (∃ act, e = .nsUnsendable s.now.val (ip6Of addr) act) ∨
         (∃ sol mac, e = .retargetNa sol mac)) ∧
       (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a) ∧
       (((after = none ∨ ∃ nb ∈ s.nd.cache.val, nb.address = addr) →
@@ -290,7 +289,7 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
       StateInv c s' q' := by
   intro hafter_nz hafter_lb hnu hsol_none hact_ex hfresh_no confBool q_app
   have hm : _root_.Link.Calls.missedAt c q.nd s.now.val q.nd.missedDeadline :=
-    ⟨fun h => Or.inl h, fun h => h.elim id hmiss⟩
+    ⟨fun h => Or.inl h, fun h => h.elim id (hmiss ∘ .of_overdue)⟩
   have hread_act_eq : LinkLayerNdCore.readActions actions = LinkLayerNdRecv.readActions actions := by
     unfold LinkLayerNdCore.readActions LinkLayerNdRecv.readActions; rfl
   have hconf_eq :
@@ -415,10 +414,7 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
       exact ⟨hnm.routers, hnm.dests, hnm.generation, hpost.owed_len_le,
         fun hq_s ha_r => apply6_preserves_quiescent inv addr after hs'_eq hpost hq_s ha_r⟩
     · intro e he
-      rcases (hsil e he).2 with hevict | hretarget | ⟨hunsendable, _⟩
-      · exact Or.inl (hevict.evicts hsol_none)
-      · exact Or.inr (Or.inr hretarget)
-      · exact Or.inr (Or.inl hunsendable)
+      exact (hsil e he).2.imp_left (·.evicts hsol_none)
   · -- `addr = 0#u128 ∨ addr.val / 2 ^ 120 = 0xff`: then `after = none`!
     have hafter_none : after = none := by
       cases ha : after with
@@ -650,7 +646,6 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
           LinkLayerNdCore.Apply6Refusal c s q addr after q.nd.missedDeadline s' es q') ∧
       (∀ e ∈ es,
         (∃ cl a, a ≠ ip6Of addr ∧ e = .evict s.now.val cl a) ∨
-        (∃ act, e = .nsUnsendable s.now.val (ip6Of addr) act) ∨
         (∃ sol mac, e = .retargetNa sol mac)) ∧
       (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a) ∧
       (((after = none ∨ ∃ nb ∈ s.nd.cache.val, nb.address = addr) →
@@ -688,9 +683,10 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
       change (toldOf c.maxOwedUp (routerRemoved q.nd (ip6Of addr)) d).missedDeadline = true
       rw [hq1] at hov ⊢
       rw [hs1_now] at hov
-      exact hmiss (_root_.Link.Calls.overdue_of_routers_sub c q.nd s.now.val
-        (fun x => if x = ip6Of addr then none else q.nd.routers x) (q.nd.dest.dropRouter (ip6Of addr))
-        (fun a dd h => by split at h <;> first | cases h | exact h) hov)
+      exact hmiss (late_after_routers_sub (dest := q.nd.dest.dropRouter (ip6Of addr))
+        (fun a dd h => by
+          change (if a = ip6Of addr then none else q.nd.routers a) = some dd at h
+          split at h <;> first | cases h | exact h) hov)
     let actions' : nd.Actions := { actions with routers := .Keep }
     obtain ⟨s', es, q', h1, h2, h3, h4, h5, h6, h7, h8⟩ := apply6_ndRecv_keep inv1 hmiss1 addr after actions'
       confirmed rfl hafter_nz hafter_lb hnu hsol_none

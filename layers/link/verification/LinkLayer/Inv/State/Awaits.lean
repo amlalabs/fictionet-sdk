@@ -49,6 +49,20 @@ theorem StateInv.awaitsTest_iff (inv : StateInv c s q) : awaitsTest s.nd ↔ q.n
     · subst read
       simp at holds
 
+/-- An address test that begins puts no solicitation forward. -/
+theorem nsDueAt_le_of_test_begins {n n' : ArrayNd} {o : nd.Own} (tested : o.state = .Tentative)
+    (own : n'.own.val.take n'.own_len.val = n.own.val.take n.own_len.val ++ [o])
+    (retrans : n'.retrans_ms = n.retrans_ms) (spaced : When) : nsDueAt n spaced ≤ nsDueAt n' spaced := by
+  by_cases waits : awaitsTest n
+  · have : awaitsTest n' := by
+      obtain ⟨none_, p, member, tests⟩ := waits
+      unfold awaitsTest
+      rw [own]
+      exact ⟨by simpa [sourceIn, List.find?_append, isAssigned, tested] using none_, p, List.mem_append_left _ member, tests⟩
+    rw [nsDueAt, nsDueAt, ite_eq_left waits, ite_eq_left this]
+  · rw [nsDueAt_sends waits, ← retrans]
+    exact activeAt_le_nsDueAt n' spaced
+
 /-- A link without a timer awaits no test: a test has a deadline. -/
 theorem StateInv.sends_of_no_timer (inv : StateInv c s q) (idle : s.due = core.num.U64.MAX) : ¬ awaitsTest s.nd := by
   rintro ⟨-, o, member, tests⟩
