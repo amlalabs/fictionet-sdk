@@ -14,6 +14,7 @@ set_option autoImplicit false
 namespace StackAccept
 
 open StackGlue.Poll
+open TcpLayerTop (localAddrOf remoteAddrOf)
 
 variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program} {r : Records}
   {clock : Int}
