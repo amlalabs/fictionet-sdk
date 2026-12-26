@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.PublicNetStart
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.CallsLeaveIp
 import StackProofs.Top.Glue.PollIpIdle
@@ -25,7 +26,8 @@ theorem put_off_start {initial : p.State} (start : PublicNetStart p initial) (me
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, configured, same, _⟩ :=
     (iface_new_initial_facts _ _ _ _ _ _ _ _ _ start.ifaceNew).readback
   rw [same]
-  exact .idle (configured_no_wait configured)
+  have none_ := configured_no_wait configured
+  exact .idle none_
 
 /-- **Every public call keeps what IP put off waiting for Link.** -/
 theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (call : PublicCall p before after)

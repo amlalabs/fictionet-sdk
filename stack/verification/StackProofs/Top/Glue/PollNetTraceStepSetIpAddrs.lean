@@ -47,7 +47,7 @@ private theorem addresses_given {p : PublicProfile} {before : p.State} {model : 
       (if answer then linkCallClock before.ifaceState.stack else model.linkTarget) link ip (owed := ⟨mid.stack.ip⟩)
     exact ⟨_, _, .inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed,
         .inr ⟨other, link, ip, by cases answer <;> exact adds, by cases answer <;> rfl, rfl⟩⟩, {
-        follows, frames, device := by rw [device]; rfl
+        follows, frames, device := by rw [device]
         ipSteps := ⟨[⟨⟨.own, [_]⟩, model, model⟩],
           .inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed, .inr ⟨other, by cases answer <;> rfl⟩⟩,
           .own follows calls rfl rfl rfl List.prefix_rfl⟩
