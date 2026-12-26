@@ -16,6 +16,7 @@ Every segment that TCP put off waits for the next hop it has at the time of the 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerTop LinkLayerTop
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTop (localAddrOf remoteAddrOf)
 
 set_option autoImplicit false
 
