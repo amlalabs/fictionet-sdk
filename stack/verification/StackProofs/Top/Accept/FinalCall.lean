@@ -3,6 +3,7 @@ import StackProofs.Top.Accept.AtRestRefused
 import StackProofs.Top.Accept.CallItems
 import StackProofs.Top.Accept.DialsTimedStep
 import StackProofs.Top.Accept.FinalDone
+import StackProofs.Top.Accept.FinalOpenAnswered
 import StackProofs.Top.Accept.FinalRecords
 import StackProofs.Top.Accept.FinalShows
 import StackProofs.Top.Accept.KeepsJoined
@@ -92,6 +93,8 @@ theorem callReplays (s : Settings) (n : Nat) :
           if took : step.refused = [] then stoodAfter.late sending took else c.lateRefused sending took
         left :=
           if took : step.refused = [] then stoodAfter.left ran.shown sending took else left_of_refused hold took _
+        answered := fun room => FinalOpen.answered c sending tells room _
+        answeredMessage := FinalOpen.answeredMessage c sending
         link := c.allDoneLink sending
         ip := c.allDoneIp sending
         tcp := fun took _ => c.allDoneTcp sending took },
