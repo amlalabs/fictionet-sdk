@@ -171,10 +171,10 @@ theorem tcp_active_step_by_rows
     (active : went ≠ .Nothing)
     (returned : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp nativeStart.ifaceState now
       nativeStart.dev nativeStart.sockets = ok (went, out.toTuple)) :
-    ∃ control joined ops,
+    (∃ control joined ops,
       TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
         before.concrete.sockets before.control before.joined went ops
-        out.ifaceState out.dev out.sockets control joined := by
+        out.ifaceState out.dev out.sockets control joined) ∨ TcpLookupPutOff tcp nativeStart out went := by
   obtain ⟨tcpLogs, tcpHist, tcpLive⟩ := live.tcpLive
   obtain ⟨ipLogs, ipHist, ipLive⟩ := live.ipLive
   obtain ⟨linkLogs, linkHist, linkLive⟩ := live.linkLive
@@ -203,10 +203,10 @@ theorem tcp_active_step_by_rows
       (isIp = false → carried = true → ∀ header, ipAns = .Now header →
         ∃ lh l, Link.prepare_header linkMem nativeStart.ifaceState.stack.link header.requested =
           ok (lh, l)) →
-      ∃ control joined ops,
+      (∃ control joined ops,
         TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
           before.concrete.sockets before.control before.joined went ops
-          out.ifaceState out.dev out.sockets control joined := by
+          out.ifaceState out.dev out.sockets control joined) ∨ TcpLookupPutOff tcp nativeStart out went := by
     intro offer offered carried ipAns hTcpReady hCarried hIpAns hEthLink
     cases ipAns with
     | Never why =>
@@ -217,7 +217,7 @@ theorem tcp_active_step_by_rows
         isIp (idleUdp := idleUdp) specs.tcpSpec tcpLive rfl turnEq clockEq deviceEq
         udpIdle udpWrite tcpSame quiet hTcpReady hIpAns hLower returned
       obtain ⟨joined', replayed⟩ := replay_turn_step_from_exact specs.rowsLaw beforeRelated step
-      exact ⟨control, joined', ops, replayed⟩
+      exact .inl ⟨control, joined', ops, replayed⟩
     | Later =>
       obtain ⟨waitingIp, _, hWant, waitingIpLive, _⟩ := specs.ipSpec.want
         nativeStart.ifaceState.stack.last_now offer.requested ipLive
@@ -230,7 +230,7 @@ theorem tcp_active_step_by_rows
         isIp (idleUdp := idleUdp) specs.ipSpec ipLive specs.tcpSpec tcpLive rfl turnEq clockEq
         deviceEq udpIdle udpWrite tcpSame quiet hTcpReady hIpAns hWant hNoRes hLower returned
       obtain ⟨joined', replayed⟩ := replay_turn_step_from_exact specs.rowsLaw beforeRelated step
-      exact ⟨control, joined', ops, replayed⟩
+      exact .inl ⟨control, joined', ops, replayed⟩
     | Now header =>
       cases carried with
       | false =>
@@ -246,7 +246,7 @@ theorem tcp_active_step_by_rows
           rfl turnEq clockEq deviceEq udpIdle udpWrite tcpSame quiet hTcpReady hIpAns
           hDestDis hHopDis hHdrBound hLower returned
         obtain ⟨joined', replayed⟩ := replay_turn_step_from_exact specs.rowsLaw beforeRelated step
-        exact ⟨control, joined', ops, replayed⟩
+        exact .inl ⟨control, joined', ops, replayed⟩
       | true =>
         cases isIp with
         | true =>
@@ -258,7 +258,7 @@ theorem tcp_active_step_by_rows
             udpIdle udpWrite tcpSame hMed quiet hTcpReady hCarried hIpAns hOwn payloadFits
             specs.bound.1 specs.maxPayload hDevSize returned
           obtain ⟨joined', replayed⟩ := replay_turn_step_from_exact specs.rowsLaw beforeRelated step
-          exact ⟨control, joined', ops, replayed⟩
+          exact .inl ⟨control, joined', ops, replayed⟩
         | false =>
           have hMed : nativeStart.ifaceState.stack.link.medium = .Ethernet := live.medium
           obtain ⟨lh, l, hLinkPrepHdr⟩ := hEthLink rfl rfl header rfl
@@ -273,7 +273,7 @@ theorem tcp_active_step_by_rows
               udpIdle udpWrite tcpSame hMed quiet hTcpReady hCarried hIpAns hLinkPrepHdr
               specs.bound specs.maxPayload hDevSize returned
             obtain ⟨joined', replayed⟩ := replay_turn_step_from_exact specs.rowsLaw beforeRelated step
-            exact ⟨control, joined', ops, replayed⟩
+            exact .inl ⟨control, joined', ops, replayed⟩
           | Never why =>
             have hSameLink := link_prepare_header_never_eq hLinkPrepHdr
             obtain ⟨lowerOffer, finalNetwork, hLower⟩ := network_prepare_ok_of_live
@@ -286,11 +286,8 @@ theorem tcp_active_step_by_rows
               udpIdle udpWrite tcpSame quiet hTcpReady hCarried hIpAns hLinkPrepHdr
               specs.sizeBound hLower returned
             obtain ⟨joined', replayed⟩ := replay_turn_step_from_exact specs.rowsLaw beforeRelated step
-            exact ⟨control, joined', ops, replayed⟩
+            exact .inl ⟨control, joined', ops, replayed⟩
           | Later =>
-            have hSameLink := link_prepare_header_later_eq hLinkPrepHdr
-            obtain ⟨waitingLink, _, hLinkWant, waitingLinkLive, _⟩ := specs.linkSpec.want
-              nativeStart.ifaceState.stack.last_now header.requested linkLive
             have hFast : tx.Stack.tx_ip_header
                 { nativeStart.ifaceState.stack with turn := .First } offer.requested =
                 ok (.Now header) :=
@@ -311,29 +308,37 @@ theorem tcp_active_step_by_rows
               ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans hFast) hSendTo
             simp only [uncurry_apply_pair, EgressState.toTuple, ok.injEq, Prod.mk.injEq] at hEthTail
             obtain ⟨_, hOutIface, _, _⟩ := hEthTail
-            obtain ⟨wLink, _, _, hDeferWant, _, _, _, hSt⟩ := tcp_defer_eth_operations waits.run
-            have hOutLinkIp : out.ifaceState.stack.link = waitingLink ∧
-                out.ifaceState.stack.ip = nativeStart.ifaceState.stack.ip := by
-              have hWLinkEq : wLink = waitingLink := by
-                have hWant' : linkTakes.LayerInst.want nativeStart.ifaceState.stack.link
-                    nativeStart.ifaceState.stack.last_now header.requested = ok wLink := by
-                  rw [← hSameLink]; exact hDeferWant
-                exact Library.ok_inj (hWant'.symm.trans hLinkWant)
-              have hOutStack : out.ifaceState.stack = st1 := congrArg (·.stack) hOutIface.symm
+            obtain ⟨asked, _, _, asks, _, _, _, hSt⟩ := tcp_defer_eth_operations waits.run
+            have hOutStack : out.ifaceState.stack = st1 := congrArg (·.stack) hOutIface.symm
+            have lowerRuns : ∃ lowerOffer finalNetwork,
+                (networkTakes R MB).LayerInst.prepare
+                  ⟨out.ifaceState.stack.link, out.ifaceState.stack.ip, networkPending⟩
+                  nativeStart.ifaceState.stack.last_now = ok (lowerOffer, finalNetwork) := by
               rw [hOutStack, hSt]
-              exact ⟨hWLinkEq, rfl⟩
-            obtain ⟨lowerOffer, finalNetwork, hLower⟩ := network_prepare_ok_of_live
-              specs.linkSpec specs.ipSpec specs.retryCalls hNetBound waitingLinkLive ipLive
-              networkPending nativeStart.ifaceState.stack.last_now
-            have hLowerOut : (networkTakes R MB).LayerInst.prepare
-                ⟨out.ifaceState.stack.link, out.ifaceState.stack.ip, networkPending⟩
-                nativeStart.ifaceState.stack.last_now = ok (lowerOffer, finalNetwork) := by
-              rw [hOutLinkIp.1, hOutLinkIp.2]; exact hLower
-            obtain ⟨control, joined, ops, step⟩ := tcp_ethernet_link_wait_live
+              rcases ask_lookup_wait .Second hLinkPrepHdr asks with ⟨wanted, written⟩ | ⟨written, _⟩
+              · have sameLink := link_prepare_header_later_eq hLinkPrepHdr
+                obtain ⟨waitingLink, _, ran, waitingLive, _⟩ := specs.linkSpec.want
+                  nativeStart.ifaceState.stack.last_now header.requested linkLive
+                rw [sameLink] at wanted
+                have sameWaiting := Library.ok_inj (ran.symm.trans wanted)
+                rw [written]
+                change ∃ a n, (networkTakes R MB).LayerInst.prepare
+                  ⟨asked.link, nativeStart.ifaceState.stack.ip, networkPending⟩ _ = ok (a, n)
+                rw [← sameWaiting]
+                exact network_prepare_ok_of_live specs.linkSpec specs.ipSpec specs.retryCalls
+                  hNetBound waitingLive ipLive networkPending nativeStart.ifaceState.stack.last_now
+              · rw [written]
+                exact network_prepare_ok_of_live specs.linkSpec specs.ipSpec specs.retryCalls
+                  hNetBound linkLive ipLive networkPending nativeStart.ifaceState.stack.last_now
+            obtain ⟨_, _, hLowerOut⟩ := lowerRuns
+            have waiting := tcp_ethernet_link_wait_live
               (start := concreteExactPoint before) (idleUdp := idleUdp) rfl turnEq clockEq deviceEq
               udpIdle udpWrite tcpSame quiet hTcpReady hCarried hIpAns hLinkPrepHdr hLowerOut returned
-            obtain ⟨joined', replayed⟩ := replay_turn_step_from_exact specs.rowsLaw beforeRelated step
-            exact ⟨control, joined', ops, replayed⟩
+            rcases waiting with ⟨control, joined, ops, step⟩ | putOff
+            · obtain ⟨joined', replayed⟩ := replay_turn_step_from_exact specs.rowsLaw beforeRelated step
+              exact .inl ⟨control, joined', ops, replayed⟩
+            · exact .inr putOff
+
   cases isIp with
   | true =>
     simp only [↓reduceIte] at hRun
@@ -420,11 +425,11 @@ theorem stepTcpExact_concrete
         networkPending⟩))
     (returned : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp before.concrete.ifaceState now
       before.concrete.dev before.concrete.sockets = ok (went, after.toTuple)) :
-    ∃ control joined ops,
+    (∃ control joined ops,
       TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
         before.concrete.sockets before.control before.joined went ops
         after.ifaceState after.dev after.sockets control joined ∧
-      inv ⟨after, control, joined⟩ := by
+      inv ⟨after, control, joined⟩) ∨ TcpLookupPutOff tcp before.concrete after went := by
   obtain ⟨hRel, hLive⟩ := liveAt before hInv
   have hUdpIdle : before.concrete.ifaceState.stack.turn = .Second →
       (udpLayer Udp).prepare before.concrete.sockets.udp.udp
@@ -433,12 +438,14 @@ theorem stepTcpExact_concrete
     rcases hTurnOrUdp with hFirst | hIdle
     · rw [hFirst] at hSec; cases hSec
     · exact hIdle
-  obtain ⟨control, joined, ops, step⟩ := tcp_active_step_by_rows
+  have activeStep := tcp_active_step_by_rows
     (before := before) (nativeStart := before.concrete)
     (networkPending := networkPending) (idleUdp := before.concrete.sockets.udp.udp)
     specs hLive hRel rfl rfl rfl (by cases before.concrete.ifaceState; rfl) rfl hUdpIdle
     (by cases before.concrete.ifaceState.stack.turn <;> rfl) quiet hActive returned
-  exact ⟨control, joined, ops, step, invStep hInv hActive step returned⟩
+  rcases activeStep with ⟨control, joined, ops, step⟩ | putOff
+  · exact .inl ⟨control, joined, ops, step, invStep hInv hActive step returned⟩
+  · exact .inr putOff
 
 /-- Concrete builder for `TcpEgressTurnSpec.stepTcpFirstAfterIdle`. -/
 theorem stepTcpFirstAfterIdle_concrete
@@ -483,22 +490,24 @@ theorem stepTcpFirstAfterIdle_concrete
     (hActive : went ≠ .Nothing) (preInv : inv pre) (postInv : inv post)
     (returned : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp post.concrete.ifaceState now
       post.concrete.dev post.concrete.sockets = ok (went, after.toTuple)) :
-    ∃ control joined ops,
+    (∃ control joined ops,
       TurnStepJoinedByRows driver tcp udp now pre.concrete.ifaceState pre.concrete.dev
         pre.concrete.sockets pre.control pre.joined went ops
         after.ifaceState after.dev after.sockets control joined ∧
-      inv ⟨after, control, joined⟩ := by
+      inv ⟨after, control, joined⟩) ∨ TcpLookupPutOff tcp post.concrete after went := by
   obtain ⟨preRel, _⟩ := liveAt pre preInv
   obtain ⟨postRel, postLive⟩ := liveAt post postInv
   obtain ⟨turnEq, clockEq, deviceEq, quiet⟩ := idle_lower_prepare_receipts preRel postRel lower
-  obtain ⟨control, joined, ops, step⟩ := tcp_active_step_by_rows
+  have activeStep := tcp_active_step_by_rows
     (before := pre) (nativeStart := post.concrete)
     (networkPending := post.control.networkPending) (idleUdp := pre.concrete.sockets.udp.udp)
     specs postLive preRel turnEq clockEq deviceEq ifaceEq
     (congrArg (fun ss => ss.tcp.host) socketsEq)
     (fun hSec => by rw [tcpFirst] at hSec; cases hSec)
     (by rw [tcpFirst, socketsEq]; rfl) quiet hActive returned
-  exact ⟨control, joined, ops, step, invStep preInv postInv hActive step returned⟩
+  rcases activeStep with ⟨control, joined, ops, step⟩ | putOff
+  · exact .inl ⟨control, joined, ops, step, invStep preInv postInv hActive step returned⟩
+  · exact .inr putOff
 
 /-- Concrete builder for `TcpEgressTurnSpec.stepTcpFallback`. -/
 theorem stepTcpFallback_concrete
@@ -550,21 +559,23 @@ theorem stepTcpFallback_concrete
       inv readyPt)
     (returned : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp nativeStart.ifaceState now
       nativeStart.dev nativeStart.sockets = ok (went, after.toTuple)) :
-    ∃ control joined ops,
+    (∃ control joined ops,
       TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
         before.concrete.sockets before.control before.joined went ops
         after.ifaceState after.dev after.sockets control joined ∧
-      inv ⟨after, control, joined⟩ := by
+      inv ⟨after, control, joined⟩) ∨ TcpLookupPutOff tcp nativeStart after went := by
   obtain ⟨readyPt, hIface, hDev, hTcp, readyInv⟩ := hReady
   obtain ⟨_, readyLive⟩ := liveAt readyPt readyInv
   have nativeLive := readyLive.ofSameStackTcpDev hIface hDev hTcp
-  obtain ⟨control, joined, ops, step⟩ := tcp_active_step_by_rows
+  have activeStep := tcp_active_step_by_rows
     (before := before) (nativeStart := nativeStart)
     (networkPending := networkPending) (idleUdp := idleUdp)
     specs nativeLive prep.beforeRelated prep.turnEq prep.clockEq prep.deviceEq prep.facadeEq
     prep.tcpSame (fun _ => prep.udpIdle) (by rw [prep.udpFirst]; exact prep.udpWrite)
     prep.quiet hActive returned
-  exact ⟨control, joined, ops, step,
+  rcases activeStep with ⟨control, joined, ops, step⟩ | putOff
+  · exact .inl ⟨control, joined, ops, step,
     invStep beforeInv readyInv hIface hDev hTcp hActive step returned⟩
+  · exact .inr putOff
 
 end StackGlue.Poll
