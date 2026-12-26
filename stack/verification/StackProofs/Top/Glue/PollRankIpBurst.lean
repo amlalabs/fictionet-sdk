@@ -162,7 +162,7 @@ private theorem end_slot_work {before after : StackEffect.StackIp R MB} {at_ : U
     rw [indexed, ok.injEq, Prod.mk.injEq] at index
     rcases index with ⟨rfl, rfl⟩
     rw [recount_slots counts]
-    refine ⟨_, (wrote _ ?_).trans ?_, rfl⟩
+    refine ⟨{ slotVal' with phase := .Free }, (wrote _ ?_).trans ?_, rfl⟩
     · simpa [Slice.length, idxWrote, Slice.set, Slice.setAtNat, Slice.from_val, vals] using before.reasm.slots.property
     · simp [idxWrote, Slice.set, Slice.setAtNat, Slice.from_val, vals]
   have below : at_.val < before.reasm.count.val := within
