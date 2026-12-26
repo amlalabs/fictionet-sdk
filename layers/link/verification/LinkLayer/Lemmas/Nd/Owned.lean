@@ -108,4 +108,8 @@ theorem assigned_source_spec (n : ArrayNd) (hlen : n.own_len.val ≤ 4)
       have inside : i < n.own_len.val := (List.length_take ▸ bound).trans_le (Nat.min_le_left _ _)
       exact others i inside _ ((used i inside).symm.trans (List.getElem?_eq_getElem bound)) assigned
 
+theorem assigned_source_pure (n : ArrayNd) (hle : n.own_len.val ≤ 4) :
+    ∃ asrc : U128, nd.Nd.assigned_source Mem n = ok asrc :=
+  (assigned_source_first n hle).imp fun _ spec => spec.1
+
 end LinkLayerNdCore

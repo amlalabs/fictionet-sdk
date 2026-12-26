@@ -280,7 +280,7 @@ theorem openLayerLive_of_constructors
       ipCfg.reassembly_timeout_ms ipCfg.loopback
       (addrs4.val.map fun e => (e.address, e.«prefix»))
       (addrs6.val.map fun e => (e.address, e.«prefix»))
-      groups4.val groups6.val
+      groups4.val groups6.val ipLimits.slots.val
     let r₂ := IpLayerTop.ipRfcIds4 ipCfg ipHosts
     let r₃ := TcpLayerTopJoin.openResolutionFormWithSettle tcpCfg deviceMtu tcpKey cookieKey
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []

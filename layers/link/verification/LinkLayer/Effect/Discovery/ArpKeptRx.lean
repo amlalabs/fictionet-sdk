@@ -149,7 +149,8 @@ private theorem retrans_pos {timer : U32} {before after : U64} (retrans : LinkEf
     rw [← clamp, LinkEffect.clampMs_val]
     have some_ : timer.val ≠ 0 := fun zero => nonzero (UScalar.eq_of_val_eq zero)
     unfold _root_.Link.Nd.Host.advertisedTime _root_.Link.Nd.Host.minAdvertisedTime
-    split_ifs <;> first | omega | scalar_tac
+    have most : 0 < (core.convert.num.FromU64U32.from core.num.U32.MAX).val := by decide
+    split_ifs <;> omega
 
 /-- The Reachable Time and RetransTimer steps of a Router Advertisement move only the random stream and the timer. -/
 theorem reachable_step_kept {s : ArrayLink} {hop : U8} {base retransMs : U64} {timer mtu : U32} {n : ArrayNd}

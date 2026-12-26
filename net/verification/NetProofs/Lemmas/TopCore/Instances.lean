@@ -97,7 +97,7 @@ noncomputable def netIpRfcExceptIds4 (breaks : List (Nat × Nat × FictionetSpec
   let c := stackIpConfig mtu loopback ipv4Key
   FictionetSpec.Ip.Host.Whole.wholeExceptIds4 breaks keeps
     (RfcFormIpReading.ipHostsOf c.gateway4 c.gateway6 c.hop_limit c.mtu c.reassembly_timeout_ms c.loopback
-      [] [] [] [])
+      [] [] [] [] fictionet_layer_ip.reasm.SLOTS.val)
     IpLayerHost.ipChoices
 
 /-- The rules the net's IP is proved against: it breaks RFC 6864 4.3 and keeps the counters' rule. -/

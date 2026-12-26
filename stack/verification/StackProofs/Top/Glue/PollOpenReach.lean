@@ -98,7 +98,7 @@ theorem open_poll_reach_joined
         ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
-        groups4.val groups6.val)
+        groups4.val groups6.val ipLimits.slots.val)
       RfcFormIpReading.ipHostChoices
     let r₃ := TcpLayerTopJoin.openResolutionFormWithSettle tcpCfg deviceMtu tcpKey cookieKey
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> udp.fictionet_layer_udpmemoryMemoryInst.AddressListInst.ipv4 udpArenas.addresses) []
