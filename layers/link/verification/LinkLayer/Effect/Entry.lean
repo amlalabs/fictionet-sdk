@@ -9,7 +9,7 @@ import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Effect.Entry.Sending
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.ArpFrame
-import LinkLayer.Top.Deps.Now
+import LinkLayer.Lemmas.Nd.NowRs
 import LinkLayer.Effect.Discovery.GiveUpPlace
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.Apply6

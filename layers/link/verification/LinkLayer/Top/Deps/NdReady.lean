@@ -9,10 +9,10 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Top.Deps.Macros
-import LinkLayer.Top.Deps.Now
+import LinkLayer.Lemmas.Nd.NowRs
+import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Top.Deps.RouterAdvertisedSolicit
 import LinkLayer.Top.Deps.SolicitAtInv
-import LinkLayer.Top.Deps.Takes
 import Library
 import LinkLayer.Lemmas.U64
 import LinkLayer.Effect.Discovery.AdmitSolicited

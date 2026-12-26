@@ -7,7 +7,7 @@ import LinkLayer.Effect.ArpKept
 import LinkLayer.Effect.Schedule
 import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.ArpFrame
-import LinkLayer.Top.Deps.Now
+import LinkLayer.Lemmas.Nd.NowRs
 import LinkLayer.Effect.Discovery.GiveUpPlace
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.Apply6

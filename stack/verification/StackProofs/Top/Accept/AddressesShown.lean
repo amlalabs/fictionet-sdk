@@ -59,7 +59,8 @@ theorem _root_.StackGlue.Poll.PublicCall.addresses_after {before after : p.State
   cases call with
   | setIpAddrs cidrs answer next _ ran =>
     change ∀ v6, heldBy next.cx.addressing v6 = _
-    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with
+    have gives := (StackEffect.set_ip_addrs_ran ran).1
+    rcases set_ip_addrs_made gives with
       ⟨-, rfl, rfl⟩ | ⟨addrs, v4, n4, v6, n6, routing, mid, listed, split, -, routed, taken, same⟩
     · exact fun _ => rfl
     · cases answer with
@@ -82,7 +83,7 @@ theorem _root_.StackGlue.Poll.PublicCall.addresses_after {before after : p.State
             exact same
         intro family
         show heldBy next.cx.addressing family = askedOf cidrs.val family
-        rw [(set_ip_addrs_shown ran listed split routed).1]
+        rw [(set_ip_addrs_shown gives listed split routed).1]
         cases family
         · simp only [heldBy, Bool.false_eq_true, ↓reduceIte]
           rw [four, taken]

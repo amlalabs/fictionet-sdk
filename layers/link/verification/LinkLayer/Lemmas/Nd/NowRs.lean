@@ -29,7 +29,7 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-private theorem bind_ok_elim {α β : Type} {m : Result α} {f : α → Result β} {y : β}
+theorem bind_ok_elim {α β : Type} {m : Result α} {f : α → Result β} {y : β}
     (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
   cases hm : m with
   | vis _ _ => simp [hm] at h

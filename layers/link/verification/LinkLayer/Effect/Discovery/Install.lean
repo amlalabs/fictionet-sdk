@@ -358,8 +358,7 @@ theorem install_rows {s : ArrayLink} (ready : LinkReady s) (now : U64) (address 
   simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, write, more, lift]
   split <;> rename_i isNow
   · refine Std.WP.spec_bind (Pₘ := fun _ => True) (by split <;> simp only [Std.WP.spec_ok]) fun due _ => ?_
-    refine Std.WP.spec_bind (owe_up_rows ?ready _) fun ⟨_, s5⟩ ⟨sameNd, mtu5, ready5, told⟩ => ?_
-    case ready => exact { done with }
+    refine Std.WP.spec_bind (owe_up_rows done.unread _) fun ⟨_, s5⟩ ⟨sameNd, mtu5, ready5, told⟩ => ?_
     change s5.nd = _ at sameNd
     rw [uncurry_apply_pair, Std.WP.spec_ok]
     refine result (by rw [sameNd]) (by rw [sameNd]) mtu5 ready5 ?_

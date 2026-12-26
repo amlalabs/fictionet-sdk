@@ -129,11 +129,26 @@ theorem liveRowQuiet_of_capacity {s s' : ArrayLink} {n : nd.Neighbour6}
     exact quiet.2.2 (Or.inl ⟨inc, Or.inr (cap.room_for_nd mem pending)⟩)
   · exact quiet.2.2 (Or.inr probe)
 
+private theorem goes_on_frame {s s' : ArrayLink}
+    (goes : ∀ nb ∈ s.nd.cache.val, nb.address ≠ 0#u128 → ¬ Ends s nb)
+    (now : s'.now = s.now) (nd : s'.nd = { s.nd with router_told := s'.nd.router_told })
+    (up : s.owed_up_len.val ≤ s'.owed_up_len.val ∨ ResolutionCapacity s) :
+    ∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → ¬ Ends s' nb := by
+  intro nb hnb hnz ends'
+  rw [nd] at hnb
+  refine goes nb hnb hnz ?_
+  rcases up with grow | cap
+  · exact ends'.of_later now (by rw [nd]) (by rw [nd]) (by rw [nd]) grow
+  · refine ⟨now ▸ ends'.1.of_same (by rw [nd]) (by rw [nd]) (by rw [nd]), fun hinc hlive => ?_⟩
+    have pending : isPendingNd nb = true := by simp [isPendingNd, hnz, hlive, hinc]
+    exact cap.room_for_nd hnb pending
+
 /-- Calm timers survive a change to the last reported router when the time,
 deadline and live cache rows stay quiet. -/
 theorem _root_.LinkLayerNdBridge.TimersCalm.frame {s s' : ArrayLink} (calm : TimersCalm s) (now : s'.now = s.now)
     (nd : s'.nd = { s.nd with router_told := s'.nd.router_told })
     (due : s'.due = s.due) (own : s.nd.own_len.val ≤ 4)
+    (up : s.owed_up_len.val ≤ s'.owed_up_len.val ∨ ResolutionCapacity s)
     (rows : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false → n.want_ns = .Nothing →
       LiveRowQuiet s' n) :
     TimersCalm s' where
@@ -149,9 +164,7 @@ theorem _root_.LinkLayerNdBridge.TimersCalm.frame {s s' : ArrayLink} (calm : Tim
   failed := by
     intro nb hnb hnz hf
     rw [now]; rw [nd] at hnb; exact calm.failed nb hnb hnz hf
-  want := by
-    intro has nb hnb hnz
-    rw [nd] at has hnb; exact calm.want has nb hnb hnz
+  goes_on := goes_on_frame calm.goes_on now nd up
   due := by
     rw [due]; exact next_due_congr nd own calm.due
 
@@ -178,7 +191,7 @@ theorem AtRest.frame {s s' : ArrayLink} (rest : AtRest s) (now : s'.now = s.now)
     intro hdue
     have hdue' : s.now ≥ s.due := by rw [← now, ← due]; exact hdue
     have calm := rest.calm hdue'
-    refine calm.frame now nd due own ?_
+    refine calm.frame now nd due own up ?_
     intro n hn hnz hl hw
     have quiet := calm.quiescent.2.1 n hn hnz hl hw
     rcases up with grow | cap
@@ -190,19 +203,18 @@ theorem AtRest.frame {s s' : ArrayLink} (rest : AtRest s) (now : s'.now = s.now)
 holds, which may still run out there: what a pass of `timers` leaves. -/
 structure TimersAlmost (s : ArrayLink) : Prop where
   quiescent : TimersQuiescentFull s
-  want : nd.Nd.assigned_source Mem s.nd = ok 0#u128 →
-    ∀ nb ∈ s.nd.cache.val, nb.address ≠ 0#u128 → nb.want_ns = .Nothing
+  goes_on : ∀ nb ∈ s.nd.cache.val, nb.address ≠ 0#u128 → ¬ Ends s nb
   due : discovery.Link.next_due Mem s = ok s.due
 
 theorem _root_.LinkLayerNdBridge.TimersCalm.almost {s : ArrayLink} (calm : TimersCalm s) :
     TimersAlmost s :=
-  ⟨calm.quiescent, calm.want, calm.due⟩
+  ⟨calm.quiescent, calm.goes_on, calm.due⟩
 
 /-- `timers` almost calm, and failed holds not due, is calm. -/
 theorem TimersAlmost.calm {s : ArrayLink} (almost : TimersAlmost s)
     (failed : ∀ nb ∈ s.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true →
       s.now.val < nb.deadline.val) : TimersCalm s :=
-  ⟨almost.quiescent, failed, almost.want, almost.due⟩
+  ⟨almost.quiescent, failed, almost.goes_on, almost.due⟩
 
 /-- The link as a pass of the timers and the prune leave it: the timers
 almost calm whenever they are due, and no queued anycast advertisement late. -/
@@ -218,6 +230,7 @@ the time, deadline and live cache rows stay quiet. -/
 theorem TimersAlmost.frame {s s' : ArrayLink} (almost : TimersAlmost s) (now : s'.now = s.now)
     (nd : s'.nd = { s.nd with router_told := s'.nd.router_told })
     (due : s'.due = s.due) (own : s.nd.own_len.val ≤ 4)
+    (up : s.owed_up_len.val ≤ s'.owed_up_len.val ∨ ResolutionCapacity s)
     (rows : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false → n.want_ns = .Nothing →
       LiveRowQuiet s' n) :
     TimersAlmost s' where
@@ -230,9 +243,7 @@ theorem TimersAlmost.frame {s s' : ArrayLink} (almost : TimersAlmost s) (now : s
       rw [nd] at hn; exact rows n hn hnz hl hw
     · intro rt hrt hnz
       rw [now]; rw [nd] at hrt; exact r rt hrt hnz
-  want := by
-    intro has nb hnb hnz
-    rw [nd] at has hnb; exact almost.want has nb hnb hnz
+  goes_on := goes_on_frame almost.goes_on now nd up
   due := by
     rw [due]; exact next_due_congr nd own almost.due
 
@@ -248,7 +259,7 @@ theorem AlmostRest.frame {s s' : ArrayLink} (rest : AlmostRest s) (now : s'.now 
     intro hdue
     have hdue' : s.now ≥ s.due := by rw [← now, ← due]; exact hdue
     have almost := rest.calm hdue'
-    refine almost.frame now (by rw [nd]) due own ?_
+    refine almost.frame now (by rw [nd]) due own (Or.inl up) ?_
     intro n hn hnz hl hw
     exact liveRowQuiet_mono (almost.quiescent.2.1 n hn hnz hl hw) now (by rw [nd]) (by rw [nd]) up
   fresh := rest.fresh.frame now owed start len last prior
