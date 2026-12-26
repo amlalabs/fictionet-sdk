@@ -7,7 +7,8 @@ import StackProofs.Top.Accept.SentInFrame
 NOT PROVED. `stream_at_rest` reads these lemmas; nothing else is in this file.
 
 * `answered_over`: what ends a connection that got the answer to its SYN, and no frame since. Open like `limit_passed`.
-* `lost_text`: false of the code for a segment that IP refused for want of a route, like `lost_unsent`. -/
+* `lost_text`: what the layers below TCP lose a segment of text for. IP's refusal for want of a route or of a source is no
+  loss: TCP puts the segment off. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.OpenedLog
 import TcpLayer.Top.Calls.AloneOver
 import TcpLayer.Top.Calls.HeardOnRecord
 
@@ -99,15 +100,32 @@ theorem proto_unheard {k : Nat} {c : Inc Message} (at_ : (cs nm)[k]? = some c) :
   | user t call => cases call <;> cases read
   | _ => cases read
 
+/-- A record that heard nothing has no segment of the peer. -/
+theorem unanswered : ¬ TcpLayerTopInv.PeerAnswered (subLog nm log) := fun answered => by
+  have record := reads.1 nm named
+  unfold TcpLayerTopInv.PeerAnswered at answered
+  rw [record.ownEvents, Uniq.proj_entries_flatten] at answered
+  obtain ⟨r, inside⟩ := List.exists_mem_of_ne_nil _ answered
+  obtain ⟨w, there, is⟩ := List.mem_filterMap.mp inside
+  obtain ⟨_, own, there⟩ := List.mem_flatten.mp there
+  obtain ⟨c, among, rfl⟩ := List.mem_map.mp own
+  obtain ⟨k, at_⟩ := List.mem_iff_getElem?.mp among
+  cases w with
+  | received =>
+    exact proto_unheard reads named unheard at_ _
+      (Uniq.proto_eq_carried_append_pevs c ▸ List.mem_append_right _ there)
+  | _ => cases is
+
 include stays
 
 /-- **A connection that heard nothing and is over has timed out**, a millisecond over three minutes after one of its
 segments, or when the time that the program set for it has passed since one. -/
-theorem over_unheard (putOff : ∀ x ∈ subLog nm log, ∀ t y, x.ev ≠ .entry (.lowerDeferred t y false)) {k : Nat}
-    {c : Inc Message} (at_ : (cs nm)[k]? = some c) (over : ended c.proto = true) :
+theorem over_unheard (off : TcpLayerTopInv.HeardFirst (subLog nm log)) {k : Nat} {c : Inc Message}
+    (at_ : (cs nm)[k]? = some c) (over : ended c.proto = true) :
     ∃ pre t post, entries c.log = pre ++ .wire (.closed t .timeout) :: post ∧
       ∃ e ∈ pre, StartsWait e ∧
         (e.time + 180001 ≤ t ∨ ∃ ms, userTimeoutNow pre = some ms ∧ e.time + ms ≤ t) := by
+  have putOff := off.resolve_right (unanswered reads named unheard)
   obtain ⟨_, -, -, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c (List.mem_of_getElem? at_)
   rw [not_reopened reads named unheard at_] at trace
   have recorded {e : Entry Message} (inside : e ∈ entries c.log) := entry_of_unheard reads named unheard at_ inside
@@ -134,5 +152,6 @@ theorem over_unheard (putOff : ∀ x ∈ subLog nm log, ∀ t y, x.ev ≠ .entry
 
 #print axioms over_unheard
 #print axioms proto_unheard
+#print axioms unanswered
 
 end TcpTop

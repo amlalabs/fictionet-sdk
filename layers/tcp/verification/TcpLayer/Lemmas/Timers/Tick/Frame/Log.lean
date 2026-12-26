@@ -468,7 +468,8 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2 quiet receiveQuiet⟩
   exact ⟨⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
     hRel.only_logged.appendCalls hlogged,
-    hRel.opened.record hhost hxopen timer (TcpLayerTopRowsInvPlusPrepare.begun_of_slot hR hRows hRel.opened hslot)⟩,
+    hRel.opened.record hhost hxopen timer.1
+      (TcpLayerTopRowsInvPlusPrepare.begun_of_slot hR hRows hRel.opened hslot ∘ timer.2.1) (.inl timer.2.2)⟩,
     cs', hR', hRows', hnb', hdue', hcs_ne, hsFit⟩
 
 #print axioms rel_of_slot_update_log

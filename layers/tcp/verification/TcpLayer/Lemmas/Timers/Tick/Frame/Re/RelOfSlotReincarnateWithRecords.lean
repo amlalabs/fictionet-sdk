@@ -548,7 +548,8 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
       hpathOk⟩
   exact ⟨⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
     hRel.only_logged.appendCalls hlogged,
-    hRel.opened.record hhost hxopen timer (TcpLayerTopRowsInvPlusPrepare.begun_of_slot hR hRows hRel.opened hslot)⟩,
+    hRel.opened.record hhost hxopen timer.1
+      (TcpLayerTopRowsInvPlusPrepare.begun_of_slot hR hRows hRel.opened hslot ∘ timer.2.1) (.inl timer.2.2)⟩,
     hR', hRows', hnb', hdue', hcs_ne⟩
 
 theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
