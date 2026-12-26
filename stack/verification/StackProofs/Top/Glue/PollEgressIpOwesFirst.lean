@@ -37,8 +37,8 @@ structure IpOwesFirst (rest : List StackBoundary.Frame) (ip : StackIp R MB) : Pr
 /-- IP told that it may send owes the same and still waits for nothing. -/
 theorem IpOwesFirst.unblocked (owes : IpOwesFirst rest before)
     (ran : (ipTakes R MB).LayerInst.unblocked before = ok after) : IpOwesFirst rest after := by
-  have waits := unblocked_no_wait ran
-  rw [unblocked_shape ran] at waits ⊢
+  have waits := unblocked_no_wait (mem := ipMem R MB) ran
+  rw [unblocked_shape (mem := ipMem R MB) ran] at waits ⊢
   exact ⟨owes.owes, owes.gathers, waits, owes.clock, owes.payload⟩
 
 /-- A message settled away was an IPv6 one. -/
