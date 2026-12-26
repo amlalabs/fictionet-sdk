@@ -35,9 +35,9 @@ def AtTurn (b : PublicBase p) (Holds : p.D → Prop) (tick : U64) (s : p.State) 
 theorem AtTurn.between {s : p.State} (at_ : AtTurn b Holds tick s) : InEgress b Holds tick s :=
   let ⟨m, stands, _⟩ := at_; ⟨m, stands⟩
 
-theorem InEgress.retrans_pos {s : p.State} (live : InEgress b Holds tick s) :
-    0 < s.ifaceState.stack.link.nd.retrans_ms.val :=
-  let ⟨_, stands⟩ := live; (stands.reached.link_counted 0#u64).retrans_pos
+theorem InEgress.called {s : p.State} (live : InEgress b Holds tick s) :
+    LinkLayerTop.LinkCalled 4#usize False s.ifaceState.stack.link :=
+  let ⟨_, stands⟩ := live; stands.reached.lower.called
 
 /-- One step of Link and IP. -/
 theorem InEgress.lower_step (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant) {s : p.State}
@@ -48,7 +48,7 @@ theorem InEgress.lower_step (sends : DeviceSends p.driver Holds b.frameMost) (no
   obtain ⟨went, stack, dev, run, kept⟩ := reached.lower_step_returns (base ▸ sends) holds now
   obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, _⟩ := public_poll_step_laws p |>.lowerStep run m reached
   refine ⟨went, stack, dev, run, next, follows.base.trans base, there, ?_, kept,
-    (lower_step_keeps_last_now _ _ run).1.trans clock⟩
+    (lower_step_keeps_last_now run).trans clock⟩
   unfold PublicSynced at synced ⊢
   rw [follows.base]; exact synced
 
@@ -72,7 +72,7 @@ theorem InEgress.drain (sends : DeviceSends p.driver Holds b.frameMost) (now : t
         PublicTurnReady p ⟨{ s.ifaceState with stack }, dev, set⟩ m) := by
   obtain ⟨stack, dev, continues, changed, run, kept⟩ := lower_drain_of_step_progress p.driver now
     (live := fun stack dev => InEgress b Holds tick ⟨{ s.ifaceState with stack }, dev, s.sockets⟩)
-    (fun _ _ ⟨_, stands⟩ => (stands.reached.link_counted 0#u64).retrans_pos)
+    (fun _ _ live => live.called)
     (fun _ _ live => live.lower_step sends now) before (s := s.ifaceState.stack) (dev := s.dev) live
   refine ⟨stack, dev, continues, changed, run, kept, ?_⟩
   rintro rfl set m reached

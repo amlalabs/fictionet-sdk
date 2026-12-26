@@ -83,7 +83,7 @@ theorem LowerProduced.station {D : Type} {s' : Stack R MB} {now at_ : time.Insta
   | unwritten _ none_ => exact absurd none_ writes
   | link prepared _ _ _ emit _ is =>
     cases prepare_lower_spec prepared with
-    | link _ _ _ _ _ prep => exact absurd (is ▸ ipv4) (emit_not_ipv4 prep emit)
+    | link _ _ _ prep => exact absurd (is ▸ ipv4) (emit_not_ipv4 prep emit)
   | @ip write _ plan room written framed wire_ prepared _ used fits ran behind wrapped _ carries _ is =>
     change word write.emitted.val 12 = 0x0800 at ipv4
     change RightStation g step write.emitted.val

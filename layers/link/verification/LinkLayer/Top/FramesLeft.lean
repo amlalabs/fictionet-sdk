@@ -54,6 +54,14 @@ private theorem boundedKeeper (now : U64) (n : Nat) : SendKeeper now (Bounded no
 private theorem no_more (called : LinkCalled places defers s) : Bounded now (framesLeft now s) s :=
   ⟨called.ready.1, Nat.le_refl _⟩
 
+theorem advance_no_more (called : LinkCalled places defers s) (ran : Link.advance Mem s now = ok s') :
+    framesLeft now s' ≤ framesLeft now s :=
+  ((boundedKeeper now _).start (no_more called) ran).holds.2
+
+theorem emit_no_more {out out' : Slice U8} (called : LinkCalled places defers s)
+    (ran : linkLayer.emit s now out = ok (s', out')) : framesLeft now s' ≤ framesLeft now s :=
+  (emit_preserves (boundedKeeper now _) (no_more called) ran).2
+
 theorem prepare_no_more {header} (called : LinkCalled places defers s)
     (ran : linkLayer.prepare s now = ok (header, s')) : framesLeft now s' ≤ framesLeft now s :=
   (prepare_preserves (boundedKeeper now _) (no_more called) ran).2

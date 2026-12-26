@@ -89,7 +89,7 @@ private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicMo
     | Ethernet =>
       rw [medium] at names
       cases prepare_lower_spec prepared with
-      | link _ _ _ _ _ prep =>
+      | link _ _ _ prep =>
         split_ifs at names
         · obtain ⟨typed, -, named, -⟩ := names
           rw [packetIn, octet_drop] at named

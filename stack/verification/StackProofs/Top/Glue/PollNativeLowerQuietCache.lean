@@ -39,7 +39,7 @@ private theorem prepare_ip_last6_fresh {s next : Stack R MB} {offered : Option t
       simp only [uncurry_apply_pair] at run
       obtain ⟨next', hSync, run⟩ := Library.bind_ok_inv run
       cases (Library.ok_pair_inj run).2
-      obtain ⟨_, hIp, hNow⟩ := sync_link_due_frame hSync
+      obtain ⟨_, hIp, hNow⟩ := StackEffect.sync_link_due_frame hSync
       have hClockAfter : ipAfter.host.now = ip.host.now ∧
           (HasRoutes ipAfter → HasRoutes ip) ∧ IpSendLast6Fresh (liveRoutes6 ipAfter) ipAfter := by
         cases answer with

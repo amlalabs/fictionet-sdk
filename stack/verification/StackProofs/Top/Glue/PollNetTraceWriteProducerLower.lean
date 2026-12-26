@@ -169,7 +169,7 @@ theorem lower_step_produced {s s' : Stack R MB} {dev dev' : D} {went : iface.Wen
     cases Library.ok_inj made
     exact ⟨[], [], .idle (.inl rfl), fun l => by rw [again, List.append_nil], .unwritten nofun quiet⟩
   | some plan =>
-    have clock : ready.last_now = s.last_now := (prepare_lower_keeps_last_now prepared).1
+    have clock : ready.last_now = s.last_now := prepare_lower_keeps_last_now prepared
     simp only [iface.egress.InterfaceOf.lower_send] at ran again
     obtain ⟨len, length, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨⟨_, _⟩, lent, ran⟩ := Library.bind_ok_inv ran

@@ -93,7 +93,7 @@ theorem pull_phase_left {start final : iface.InterfaceOf R MB} {before after : S
     exact .inr (quiet none_ none_ rfl rfl rfl rfl counted)
   | drained _ loop deadline =>
     have frame := StackEffect.sync_link_due_eq _ ▸ deadline
-    obtain ⟨link, ip, clock⟩ := sync_link_due_frame deadline
+    obtain ⟨link, ip, clock⟩ := StackEffect.sync_link_due_frame deadline
     have copies : drained.generation = start.stack.generation := by
       split at frame <;> cases Library.ok_inj frame <;> rfl
     rw [link]

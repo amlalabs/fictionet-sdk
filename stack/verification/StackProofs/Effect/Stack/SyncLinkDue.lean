@@ -24,4 +24,11 @@ theorem sync_link_due_run (s : Stack R MB) :
       ok { s with link_due := if s.link.due < s.link.arp_due then s.link.due else s.link.arp_due } := by
   rw [sync_link_due_eq]; split <;> rfl
 
+/-- The note changes neither layer nor the clock. -/
+theorem sync_link_due_frame {s s' : Stack R MB}
+    (h : Stack.sync_link_due s = ok s') :
+    s'.link = s.link ∧ s'.ip = s.ip ∧ s'.last_now = s.last_now := by
+  rw [sync_link_due_eq] at h
+  split_ifs at h <;> (cases Library.ok_inj h; exact ⟨rfl, rfl, rfl⟩)
+
 end StackEffect

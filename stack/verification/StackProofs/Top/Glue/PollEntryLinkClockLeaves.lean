@@ -15,8 +15,8 @@ import LinkLayer.Effect.Pull
 import LinkLayer.Effect.Refused
 import LinkLayer.Effect.RememberNeighbour
 import LinkLayer.Effect.Schedule
-import StackProofs.Top.Glue.PollRankLowerOps
-import StackProofs.Top.Glue.PollRankLowerTimers
+import LinkLayer.Lemmas.Nd.NowRs
+import LinkLayer.Top.Deps.SolicitAtInv
 
 /-! Pure native Link clock-bound leaves for the pre-egress poll prefix:
 address configuration, broadcast installation, IPv6 discovery requests,
@@ -163,7 +163,7 @@ theorem link_request_keeps_now {s s' : ArrayLink} {now : U64}
           split at h
           · obtain ⟨⟨_, s5⟩, hs5, h⟩ := Library.bind_ok_inv h
             cases Library.ok_inj h
-            exact (owe_up_work_le 0#u64 hs5).now.trans h4
+            exact (LinkLayerTop.owe_up_now_rs hs5).1.trans h4
           · cases Library.ok_inj h; exact h4
 
 private theorem routers_changed_keeps_now {s s' : ArrayLink} {count : U64}
@@ -174,7 +174,7 @@ private theorem routers_changed_keeps_now {s s' : ArrayLink} {count : U64}
   · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
     obtain ⟨⟨b, s1⟩, howe, h⟩ := Library.bind_ok_inv h
     simp only [Std.uncurry_apply_pair] at h
-    have h1 : s1.now = s.now := (owe_up_work_le 0#u64 howe).now
+    have h1 : s1.now = s.now := (LinkLayerTop.owe_up_now_rs howe).1
     cases b <;> (cases Library.ok_inj h; exact h1)
   · cases Library.ok_inj h; rfl
 
@@ -215,12 +215,12 @@ private theorem router_advertised_keeps_now {s s' : ArrayLink} {now : U64}
   match (LinkEffect.router_advertised_effect Mem s now env rd s').mp h with
   | .other _ => rfl
   | .advertised (seconds := seconds) (s1 := s1) (s2 := s2) (s3 := s3) steps =>
-    have h1 : s1.now = s.now := (apply6_work_le 0#u64 steps.apply6).now
+    have h1 : s1.now = s.now := (LinkLayerTop.apply6_now_rs steps.apply6).1
     have h2 := router_lifetime_keeps_now steps.lifetime
     dsimp only at h2
     have h3 : s3.now = s2.now := by
       cases steps.report with
-      | report _ howe => exact (owe_parameters_work_le 0#u64 howe).now
+      | report _ howe => exact (LinkLayerTop.owe_parameters_now_rs howe).1
       | quiet _ => rfl
     have h4 : (LinkEffect.raSolicited seconds now s3).now = s3.now := by
       unfold LinkEffect.raSolicited; split_ifs <;> rfl
@@ -241,7 +241,7 @@ private theorem found_duplicate_keeps_now {s s' : ArrayLink} {at_ : Usize}
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨_, s1⟩, hs1, h⟩ := Library.bind_ok_inv h
   cases Library.ok_inj h
-  exact (owe_up_work_le 0#u64 hs1).now
+  exact (LinkLayerTop.owe_up_now_rs hs1).1
 
 private theorem discovery_keeps_now {s s' : ArrayLink} {now : U64}
     {from_ : Std.Array U8 6#usize} {p : Slice U8} {b : Bool}
@@ -258,7 +258,7 @@ private theorem discovery_keeps_now {s s' : ArrayLink} {now : U64}
       obtain ⟨s1, hs1, h⟩ := Library.bind_ok_inv h
       have h1 : s1.now = s.now := by
         split at hs1
-        · exact (timers_work_le 0#u64 hs1).now
+        · exact (LinkLayerTop.timers_now_solicit hs1).1
         · cases Library.ok_inj hs1; rfl
       iterate 2 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
       split at h
@@ -271,7 +271,7 @@ private theorem discovery_keeps_now {s s' : ArrayLink} {now : U64}
           obtain ⟨s2, hs2, h⟩ := Library.bind_ok_inv h
           have h2 : s2.now = s.now := by
             split at hs2
-            · exact (expire_anycast_owed_work_le 0#u64 hs2).now.trans h1
+            · exact (LinkLayerTop.expire_anycast_owed_now_rs hs2).1.trans h1
             · cases Library.ok_inj hs2; exact h1
           cases hh : rd.header <;> rw [hh] at h
           · cases (Library.ok_pair_inj h).2; exact h2
@@ -300,14 +300,14 @@ private theorem discovery_keeps_now {s s' : ArrayLink} {now : U64}
                     cases (LinkEffect.admit_solicited_effect Mem s2 _ admitted s4).mp hadm with
                     | run _ pr _ =>
                       cases pr with
-                      | pruned _ hpr => exact (prune_owed_work_le 0#u64 hpr).now.trans h2
+                      | pruned _ hpr => exact (LinkLayerTop.prune_owed_now_solicit hpr).1.trans h2
                       | spare => exact h2
                   cases admitted with
                   | false => cases Library.ok_inj hs3; exact h4
                   | true =>
                     iterate 2 obtain ⟨_, -, hs3⟩ := Library.bind_ok_inv hs3
                     obtain ⟨s5, hs5, hs3⟩ := Library.bind_ok_inv hs3
-                    have h5 : s5.now = s.now := (apply6_work_le 0#u64 hs5).now.trans h4
+                    have h5 : s5.now = s.now := (LinkLayerTop.apply6_now_rs hs5).1.trans h4
                     iterate 2 obtain ⟨_, -, hs3⟩ := Library.bind_ok_inv hs3
                     obtain ⟨o2, -, hs3⟩ := Library.bind_ok_inv hs3
                     cases o2 with
@@ -337,12 +337,12 @@ private theorem discovery_keeps_now {s s' : ArrayLink} {now : U64}
                   obtain ⟨⟨_, _⟩, -, hs3⟩ := Library.bind_ok_inv hs3
                   simp only [Std.uncurry_apply_pair] at hs3
                   obtain ⟨_, -, hs3⟩ := Library.bind_ok_inv hs3
-                  exact (apply6_work_le 0#u64 hs3).now.trans h2
+                  exact (LinkLayerTop.apply6_now_rs hs3).1.trans h2
             · obtain ⟨_, -, hs3⟩ := Library.bind_ok_inv hs3
               obtain ⟨⟨_, _⟩, -, hs3⟩ := Library.bind_ok_inv hs3
               simp only [Std.uncurry_apply_pair] at hs3
               obtain ⟨_, -, hs3⟩ := Library.bind_ok_inv hs3
-              exact (apply6_work_le 0#u64 hs3).now.trans h2
+              exact (LinkLayerTop.apply6_now_rs hs3).1.trans h2
           · obtain ⟨s3, hs3, h⟩ := Library.bind_ok_inv h
             cases (Library.ok_pair_inj h).2
             unfold fictionet_layer_link.discovery.Link.redirected at hs3
@@ -353,7 +353,7 @@ private theorem discovery_keeps_now {s s' : ArrayLink} {now : U64}
               obtain ⟨s4, hs4, hs3⟩ := Library.bind_ok_inv hs3
               obtain ⟨_, -, hs3⟩ := Library.bind_ok_inv hs3
               cases Library.ok_inj hs3
-              exact (apply6_work_le 0#u64 hs4).now.trans h2
+              exact (LinkLayerTop.apply6_now_rs hs4).1.trans h2
 
 private theorem link_client_keeps_now {s s' : ArrayLink} {from_ : Std.Array U8 6#usize}
     {kind : U16} {cast : fictionet_interface_packets.LinkCast} {data : Slice U8} {a}
@@ -371,8 +371,8 @@ private theorem link_client_keeps_now {s s' : ArrayLink} {from_ : Std.Array U8 6
       · obtain ⟨s1, harp, h⟩ := Library.bind_ok_inv h
         cases (Library.ok_pair_inj h).2
         exact LinkEffect.arp_frame_preserves (P := fun st => st.now = s.now) rfl
-          (fun prev ht => (timers_work_le 0#u64 ht).now.trans prev)
-          (fun prev hpr => (prune_owed_work_le 0#u64 hpr).now.trans prev)
+          (fun prev ht => (LinkLayerTop.timers_now_solicit ht).1.trans prev)
+          (fun prev hpr => (LinkLayerTop.prune_owed_now_solicit hpr).1.trans prev)
           (fun prev ha => (LinkLayerForm.arp_keeps_now ha).trans prev) harp
       · cases (Library.ok_pair_inj h).2; rfl
     | some _ =>
@@ -429,12 +429,12 @@ theorem link_pull_clock_le {s s' : ArrayLink} {now bound : U64} {p}
     obtain ⟨s2, hs2, h⟩ := Library.bind_ok_inv h
     have h2 : s2.now = s1.now := by
       split at hs2
-      · exact (timers_work_le 0#u64 hs2).now
+      · exact (LinkLayerTop.timers_now_solicit hs2).1
       · cases Library.ok_inj hs2; rfl
     obtain ⟨s3, hs3, h⟩ := Library.bind_ok_inv h
     have h3 : s3.now = s2.now := by
       split at hs3
-      · exact (fail_due_arp_work_le _ hs3).now
+      · exact (LinkEffect.fail_due_arp_keeps_parts Mem hs3).now
       · cases Library.ok_inj hs3; rfl
     split at h
     · cases (Library.ok_pair_inj h).2; rw [h3, h2]; exact h1

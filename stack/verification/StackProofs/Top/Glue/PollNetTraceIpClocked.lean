@@ -250,7 +250,7 @@ theorem lowerStepCalls_clocked {D : Type} {driver : device.Device D} {now : time
       obtain ⟨written, emitted, made⟩ := Library.bind_ok_inv made
       obtain rfl := Library.ok_inj made
       have last : IpCallsAt s.last_now written := by
-        rw [← (prepare_lower_keeps_last_now planned).1]; exact emit emitted
+        rw [← prepare_lower_keeps_last_now planned]; exact emit emitted
       exact firstAt.append last
 
 end Lower

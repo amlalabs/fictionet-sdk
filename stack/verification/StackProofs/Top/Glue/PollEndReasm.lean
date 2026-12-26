@@ -41,7 +41,7 @@ theorem reasm_steps_keep :
     EgressLoopKeep (fun (s : p.Iface) (_ : p.D) => ReasmSettled s.stack) isIp p.driver now p.tcp p.udp where
   lower_step ran later := by
     unfold ReasmSettled
-    rw [(lower_step_keeps_last_now _ _ ran).1]
+    rw [lower_step_keeps_last_now ran]
     exact native_lower_step_keeps_ip_property (reasmKeeper _).toIpLowerKeeper
       (fun _ _ _ _ _ put later => later.deferred_for put) ran later
   tcp_step ran later := by

@@ -44,7 +44,7 @@ private theorem BareOwes.prepareLink {next : Option tx.LinkPlan} (bare : BareOwe
   simp only [uncurry_apply_pair] at ran
   obtain ⟨rfl, quiet, mtu, up⟩ := bare.link.prepare prepared
   obtain ⟨_, synced, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨link, ip, _⟩ := sync_link_due_frame synced
+  obtain ⟨link, ip, _⟩ := StackEffect.sync_link_due_frame synced
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
   exact ⟨rfl, link ▸ quiet, by rw [link, up]; exact bare.silent, ip ▸ bare.ip, by rw [link, mtu]; exact bare.fits⟩
 
@@ -70,7 +70,7 @@ private theorem BareOwes.prepareIp {step : Option tx.LowerStep} (bare : BareOwes
     obtain ⟨⟨_, _, _⟩, answered, asked⟩ := Library.bind_ok_inv asked
     simp only [uncurry_apply_pair] at asked
     obtain ⟨_, synced, asked⟩ := Library.bind_ok_inv asked
-    obtain ⟨link, sameIp, _⟩ := sync_link_due_frame synced
+    obtain ⟨link, sameIp, _⟩ := StackEffect.sync_link_due_frame synced
     cases Library.ok_inj asked
     rcases answer with ⟨why, rfl, never⟩ | rfl
     · obtain ⟨_, dropped, answered⟩ := Library.bind_ok_inv answered
