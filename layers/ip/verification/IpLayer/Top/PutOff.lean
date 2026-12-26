@@ -186,7 +186,7 @@ theorem notice_put_off (laws : MemLaws mem) {below : fictionet_interface_packets
   refine timed_put_off link.moves.deferral ?_ put
   cases below with
   | Packet packet => exact absurd rfl (notice packet)
-  | _ => exact timed
+  | _ => exact timed.2
 
 /-! ### Calls that keep `NoWait` -/
 

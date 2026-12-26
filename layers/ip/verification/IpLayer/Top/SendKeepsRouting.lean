@@ -29,6 +29,11 @@ structure KeepsRouting (before after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : P
     extends SameRouting after { before with now := after.now } where
   six : after.six = before.six
 
+/-- What the reading of IP has of the routing: the addresses, the routes and the Redirect in force. -/
+def routing (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
+  (host.config, (host.v4, host.v4_len), (host.v6, host.v6_len), (host.routes4, host.routes4_len),
+    (host.routes6, host.routes6_len), host.six, redirOf host)
+
 local macro "same_routing" : tactic => `(tactic| exact ⟨by constructor <;> rfl, rfl⟩)
 
 namespace KeepsRouting
@@ -52,7 +57,14 @@ theorem trans (first : KeepsRouting a b) (second : KeepsRouting b c) : KeepsRout
   redirect4_dst := second.redirect4_dst.trans first.redirect4_dst
   redirect4_tos := second.redirect4_tos.trans first.redirect4_tos
   redirect4_gw := second.redirect4_gw.trans first.redirect4_gw
+  networks := second.networks.trans first.networks
   six := second.six.trans first.six
+
+/-- What the reading of IP has of the routing is as it was. -/
+theorem routing (same : KeepsRouting a b) : IpLayerTop.routing b = IpLayerTop.routing a := by
+  simp only [IpLayerTop.routing, redirOf, same.config, same.v4, same.v4_len, same.v6, same.v6_len, same.routes4,
+    same.routes4_len, same.routes6, same.routes6_len, same.six, same.redirect4_set, same.redirect4_src,
+    same.redirect4_dst, same.redirect4_tos, same.redirect4_gw]
 
 /-- A call that writes only what the host owes keeps the routing. -/
 theorem of_owed {x : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)}
@@ -69,7 +81,8 @@ private theorem set_now_keeps (ran : Host.set_now mem host now = ok after) : Kee
   cases Library.ok_inj ran
   same_routing
 
-private theorem tick_keeps {t : U64} (ran : Host.tick mem host now = ok (t, after)) :
+/-- The host's clock moved keeps the routing. -/
+theorem tick_keeps {t : U64} (ran : Host.tick mem host now = ok (t, after)) :
     KeepsRouting host after := by
   unfold Host.tick at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
@@ -153,14 +166,14 @@ theorem emit_keeps_routing {out out' : Slice U8}
   cases (Library.ok_pair_inj run).1
   exact .trans (tick_keeps (by assumption)) (by same_routing)
 
-/-- Asking for a transport's packet keeps what the link reported of the IPv6 addresses. -/
-theorem want_keeps_six {send : fictionet_interface_datagrams.IpSend U32 Unit}
+/-- Asking for a transport's packet keeps the routing. -/
+theorem want_keeps_routing {send : fictionet_interface_datagrams.IpSend U32 Unit}
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem ip now send = ok next) :
-    next.host.six = ip.host.six := by
+    KeepsRouting ip.host next.host := by
   walk run next
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
   answer_steps
-  all_goals rfl
+  all_goals same_routing
 
 /-- Giving up a packet IP owes keeps the routing. -/
 theorem unsent_keeps_routing {why : fictionet_interface_datagrams.SendRefusal}

@@ -494,10 +494,11 @@ abbrev bringsFragment4 : fictionet_interface_packets.ToIp (Slice U8) → Prop
 theorem ip_arrive_moves (laws : MemLaws mem) {below : fictionet_interface_packets.ToIp (Slice U8)} {out}
     (ran : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       mem ip now below = ok out) :
-    LinkMoves mem (Machines.callNow now) ip out.2 (bringsRedirect out.2.host below) (bringsFragment4 below) ∧
+    LinkMoves mem (Machines.callNow now) ip out.2 (bringsRedirect out.2.host below ∧ out.1 = .Done) (bringsFragment4 below) ∧
       match below with
-      | .Packet _ => IpMoves mem (Machines.callNow now) ip out.2 (bringsRedirect out.2.host below) (bringsFragment4 below)
-      | _ => ∀ hop, out.2.retry ≠ some (hop, .OnLowerProgress) := by
+      | .Packet _ => IpMoves mem (Machines.callNow now) ip out.2 (bringsRedirect out.2.host below ∧ out.1 = .Done)
+          (bringsFragment4 below)
+      | _ => out.1 = .Done ∧ ∀ hop, out.2.retry ≠ some (hop, .OnLowerProgress) := by
   have both : ∀ {b learns opens4}, IpMoves mem (Machines.callNow now) ip b learns opens4 →
       LinkMoves mem (Machines.callNow now) ip b learns opens4 ∧ IpMoves mem (Machines.callNow now) ip b learns opens4 :=
     fun moves => ⟨moves.link, moves⟩
@@ -515,22 +516,23 @@ theorem ip_arrive_moves (laws : MemLaws mem) {below : fictionet_interface_packet
       exact both ((clocked clock).trans (v4_arrive_moves laws ran))
     · obtain ⟨_, clock, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      exact both ((clocked clock).trans (v6_arrive_moves laws ran))
+      exact both ((clocked clock).trans ((v6_arrive_moves laws ran).imp False.elim id))
     · cases Library.ok_inj ran; exact both (.refl _)
   · obtain ⟨_, first, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, next, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    exact ⟨(ip_address6_moves first).after (ip_lower_progress_moves next), IpEffect.ip_lower_progress_timed next⟩
+    exact ⟨(ip_address6_moves first).after (ip_lower_progress_moves next), rfl, IpEffect.ip_lower_progress_timed next⟩
   · obtain ⟨_, first, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, next, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    exact ⟨((ip_unreachable_moves first).progressed (learns := (IpLayerHost.redirOf · = none)) next).link, IpEffect.ip_lower_progress_timed next⟩
+    exact ⟨(((ip_unreachable_moves first).progressed (learns := (IpLayerHost.redirOf · = none)) next).imp (⟨·, rfl⟩) id).link,
+      rfl, IpEffect.ip_lower_progress_timed next⟩
   · obtain ⟨h, link, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, first, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, next, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
     exact ⟨(LinkMoves.before (.of_host (b := { ip with host := h }) (host_link_parameters_moves link) rfl)
       (ip_router6_moves first)).after
-      (ip_lower_progress_moves next), IpEffect.ip_lower_progress_timed next⟩
+      (ip_lower_progress_moves next), rfl, IpEffect.ip_lower_progress_timed next⟩
 
 end IpLayerMoves

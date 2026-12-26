@@ -115,7 +115,7 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 theorem v4_reassembled_moves (laws : MemLaws mem) {i : Usize} {version : reasm.Version} {out}
     (used : SlotOf mem ip.reasm.slots i.val version)
-    (ran : v4.reassembled mem ip now i = ok out) : IpMoves mem now ip out.2 True := by
+    (ran : v4.reassembled mem ip now i = ok out) : IpMoves mem now ip out.2 (out.1 = .Done) := by
   unfold v4.reassembled at ran
   obtain ⟨slot, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨_, back⟩, unit, ran⟩ := Library.bind_ok_inv ran
@@ -140,7 +140,7 @@ theorem v4_reassembled_moves (laws : MemLaws mem) {i : Usize} {version : reasm.V
       obtain ⟨_, free, ran⟩ := Library.bind_ok_inv ran
       cases Library.ok_inj ran
       refine .of_kept ?_ (freed free)
-      refine (?_ : ∀ r, _ = Result.ok r → HostMoves now ip.host r True) _ host
+      refine ((?_ : ∀ r, _ = Result.ok r → HostMoves now ip.host r True) _ host).imp fun _ => rfl
       answer_steps
       all_goals first
         | exact .refl _
