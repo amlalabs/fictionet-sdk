@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.Host.OwedSource
 import IpLayer.Top.Runs.Answers4
 import IpLayer.Top.Runs.Began4
+import IpLayer.Top.Runs.LeftHops4
 import IpLayer.Top.Runs.PlainAnswer4
 import IpLayer.Top.Runs.Owed
 import IpLayer.Top.Runs.TakenState
@@ -89,29 +90,8 @@ theorem takenStep_answers4 {wide cfg : HostConfig} {H : Whole.Hosts} {came : Lis
     · obtain ⟨_, p, link, input, _, rfl, _⟩ := (began _ r held v4).1 z zero
       exact .inl ⟨p, ⟨link, List.mem_append_left _ input⟩,
         (error4_reports_packet error (by intro _ h; cases h) cut (limit full) carries member).answers rfl rfl⟩
-  case icmp6 =>
-    obtain ⟨_, _, _, _, accepted, answer, _⟩ := step
-    exact absurd (answer6_held (c := q.cfg6 wide) accepted.1 accepted.2.1 rfl answer f member).version version
-  case completeReasmIcmp6 =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, accepted, answer, _⟩ := step
-    exact absurd (answer6_held (c := q.cfg6 wide) accepted.1 accepted.2.1 rfl answer f member).version version
-  case reject6 =>
-    obtain ⟨⟨_, _, sent, shape⟩ | silent, _⟩ := step
-    · exact absurd (report6_packet shape sent.2 f member).version version
-    · rw [silent.1] at member; cases member
-  case handBack6 =>
-    obtain ⟨⟨_, _, _, _, _, _, _, sent, shape⟩ | silent, _⟩ := step
-    · exact absurd (report6_packet shape sent f member).version version
-    · rw [silent.1] at member; cases member
-  case completeReasmReject6 =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, sent, shape⟩ | silent, _⟩ := step
-    · exact absurd (report6_packet shape sent.2 f member).version version
-    · rw [silent.1] at member; cases member
-  case expireReasm6 =>
-    obtain ⟨_, _, _, _, _, answer, _⟩ := step
-    obtain rfl := Option.mem_toList.mp member
-    obtain ⟨_, report, out, x, _, _, sent, rfl, same⟩ := answer
-    exact absurd (report6_packet (owe := some f) same sent f member).version version
+  case icmp6 | completeReasmIcmp6 | reject6 | handBack6 | completeReasmReject6 | expireReasm6 =>
+    exact absurd (takenStep_makes6 rfl step member).version version
   all_goals cases member
 
 /-- Each IPv4 message that an event of a run makes answers a packet that came, or is the error about the datagram

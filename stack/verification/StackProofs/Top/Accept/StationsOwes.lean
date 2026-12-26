@@ -1,7 +1,7 @@
 import StackProofs.Top.Accept.ClockedOfStands
 import StackProofs.Top.Accept.FinalClock
 import StackProofs.Top.Accept.StationsCall
-import StackProofs.Top.Control.Hops6
+import StackProofs.Top.Control.OwnHops
 import StackProofs.Top.Glue.PollNativeIpRingUnique
 
 /-! # An IPv4 message in IP's ring has the hop the routes gave
@@ -55,7 +55,7 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
   refine IpLayerQueue.Owes.next (ip := ready.ip) atEnd.inv.owed fun f owed => ?_
   intro hop
   have run := accounted.extends (atSt.control reached.covered)
-  have four := (run.hops6 (c₀ := at_.base.ipCfg) fun start => .start start fun _ no => by cases no).owed4 owed hop
+  have four := (run.own_hops (c₀ := at_.base.ipCfg) fun start => .start start fun _ no => by cases no).owed4 owed hop
   refine ⟨four.long, fun source => ?_⟩
   -- The clock of the stack at this step is the time of the step.
   have now : Machines.callTime turn.iface.stack.last_now = msOf step.now := by

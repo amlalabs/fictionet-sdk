@@ -13,7 +13,7 @@ import StackProofs.Top.Accept.FinalWakeArm
 leaves the stack at rest (`Stood.left`: `PollDoes.left`), and a question for the next poll is answered with the time it
 counts from, or the stack is at rest at that time (`CallRan.wakeNow`: `WakesFor.now`).
 
-It is NOT proved: it reads the lemmas of `FinalOpenRest`, `FinalOpenSyns` and `FinalOpenMessages`. -/
+It is NOT proved: it reads the lemmas of `FinalOpenRest` and `FinalOpenSyns`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 

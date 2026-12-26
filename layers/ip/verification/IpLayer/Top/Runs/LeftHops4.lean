@@ -62,34 +62,39 @@ theorem Left4.of_revalidated6 {paths : HostPaths} {owed owed' : List StackBounda
     subst is; have := four.version; dsimp only at this; omega
   | drop6 _ _ _ ih => exact fun f inside four => .tail _ (ih f inside four)
 
-/-- What an event about an IPv6 packet makes is an IPv6 packet. -/
-theorem takenStep_makes6 (leaves : touchesHops4 ev = false) (step : TakenStep wide cfg IpLayerHost.ipChoices q ev q')
-    {f : StackBoundary.Frame} (member : f ∈ owedMadeBy ev) : Plain6 f.bytes := by
+/-- What an event about an IPv6 packet makes is an IPv6 packet from an address of the host. -/
+theorem takenStep_sends6 (leaves : touchesHops4 ev = false) (step : TakenStep wide cfg IpLayerHost.ipChoices q ev q')
+    {f : StackBoundary.Frame} (member : f ∈ owedMadeBy ev) : Sent6 wide f ∨ Sent6 cfg f := by
   cases ev
   case icmp6 =>
     obtain ⟨_, _, _, _, accepted, answer, _⟩ := step
-    exact (answer6_held (c := q.cfg6 wide) accepted.1 accepted.2.1 rfl answer f member).toPlain6
+    exact .inl (answer6_held (c := q.cfg6 wide) accepted.1 accepted.2.1 rfl answer f member)
   case completeReasmIcmp6 =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, accepted, answer, _⟩ := step
-    exact (answer6_held (c := q.cfg6 wide) accepted.1 accepted.2.1 rfl answer f member).toPlain6
+    exact .inl (answer6_held (c := q.cfg6 wide) accepted.1 accepted.2.1 rfl answer f member)
   case reject6 =>
     obtain ⟨⟨_, _, sent, shape⟩ | silent, _⟩ := step
-    · exact report6_packet shape sent.2 f member
+    · exact .inr (reported6_sent (by rfl) rfl shape sent.2 f member)
     · rw [silent.1] at member; cases member
   case handBack6 =>
     obtain ⟨⟨_, _, _, _, _, _, _, sent, shape⟩ | silent, _⟩ := step
-    · exact report6_packet shape sent f member
+    · exact .inl (reported6_sent (by rfl) rfl shape sent f member)
     · rw [silent.1] at member; cases member
   case completeReasmReject6 =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, sent, shape⟩ | silent, _⟩ := step
-    · exact report6_packet shape sent.2 f member
+    · exact .inr (reported6_sent (by rfl) rfl shape sent.2 f member)
     · rw [silent.1] at member; cases member
   case expireReasm6 =>
     obtain ⟨_, _, _, _, _, answer, _⟩ := step
     obtain rfl := Option.mem_toList.mp member
     obtain ⟨_, report, out, x, _, _, sent, rfl, same⟩ := answer
-    exact report6_packet (owe := some f) same sent f member
+    exact .inl (reported6_sent (owe := some f) (by rfl) rfl same sent f member)
   all_goals first | exact (Bool.false_ne_true.symm leaves).elim | exact (List.not_mem_nil member).elim
+
+/-- What an event about an IPv6 packet makes is an IPv6 packet. -/
+theorem takenStep_makes6 (leaves : touchesHops4 ev = false) (step : TakenStep wide cfg IpLayerHost.ipChoices q ev q')
+    {f : StackBoundary.Frame} (member : f ∈ owedMadeBy ev) : Plain6 f.bytes :=
+  (takenStep_sends6 leaves step member).elim (·.toPlain6) (·.toPlain6)
 
 theorem takenStep_left4 (leaves : touchesHops4 ev = false) (step : TakenStep wide cfg IpLayerHost.ipChoices q ev q') :
     Left4 q.owed q'.owed := by

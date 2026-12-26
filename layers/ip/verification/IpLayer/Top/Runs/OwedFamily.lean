@@ -1,10 +1,10 @@
 import IpLayer.Top.Runs.LeftHops4
-import IpLayer.Top.Runs.Routes6
+import IpLayer.Top.Runs.RoutesToward
 
-/-! # An owed IPv6 message goes to an IPv6 station
+/-! # An owed message goes to a station of its own family
 
-The next hop of an IPv6 packet is its destination or an IPv6 router, so it has 16 octets: `SixHop`. Here for one step of
-the host, with what it rests on, the default router and the cached routes. -/
+The next hop of a packet is its destination or a router of its family, so it has 16 octets for IPv6 and 4 for IPv4:
+`OwnHop`. Here for one step of the host, with what it rests on, the default routers and the cached routes. -/
 
 open Aeneas.Std
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -14,89 +14,111 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-/-- The message is an IPv4 datagram, or an IPv6 packet on its way to an IPv6 station. -/
-def SixHop (f : StackBoundary.Frame) : Prop :=
-  (20 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 4) ∨
-    (40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6) ∧ f.nextHop.length = 16
+/-- The octets of an address: an IPv6 one, or with `six` false an IPv4 one. -/
+def addressOctets (six : Bool) : Nat := if six then 16 else 4
 
-/-- A cached IPv6 route goes to its destination or to an IPv6 address. -/
-abbrev SixRoutes (paths : HostPaths) : Prop := Routes6 (·.length = 16) paths
+/-- The message is an IPv4 datagram on its way to an IPv4 station, or an IPv6 packet on its way to an IPv6 one. -/
+def OwnHop (f : StackBoundary.Frame) : Prop :=
+  Owed4 f ∨ (40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6) ∧ f.nextHop.length = 16
 
-/-- The default routers for IPv6 are IPv6 addresses. -/
-abbrev SixGateways (cfg : HostConfig) : Prop := Gateways6 (·.length = 16) cfg
+/-- A cached route goes to its destination or to an address of its family. -/
+abbrev OwnRoutes (paths : HostPaths) : Prop := ∀ six, Routes six (·.length = addressOctets six) paths
+
+/-- The default routers of each family are addresses of it. -/
+abbrev OwnGateways (cfg : HostConfig) : Prop := ∀ six, Gateways six (·.length = addressOctets six) cfg
 
 variable {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} {paths paths' : HostPaths} {k : PathKey}
-  {hop : List UInt8} {f : StackBoundary.Frame}
+  {hop : List UInt8} {f f' : StackBoundary.Frame} {r4 : List routes.Route4} {r6 : List routes.Route6} {now : Nat}
 
-theorem SixGateways.static (gateways : SixGateways cfg) (sg4 : Option U32) (sg6 : Option U128) :
-    SixGateways (hostConfigWithStatic cfg sg4 sg6) :=
-  Gateways6.withStatic gateways sg4 fun _ _ => by simp
+theorem OwnGateways.static (gateways : OwnGateways cfg) (sg4 : Option U32) (sg6 : Option U128) :
+    OwnGateways (hostConfigWithStatic cfg sg4 sg6) := fun six =>
+  (gateways six).withStatic (by rintro rfl; simp [addressOctets]) (by rintro rfl; simp [addressOctets])
 
-private theorem SixRoutes.entry (routes : SixRoutes paths) {e : RouteEntry} (six : k.ipv6 = true)
-    (destination : k.destination.length = 16) (found : paths.route k = some e) : e.gateway.length = 16 :=
-  (Routes6.entry routes found six).elim (fun same => same ▸ destination) id
+/-- An IPv4 Redirect names an IPv4 address. -/
+theorem redirect_own {six : Bool} (four : six = false) (g : BitVec 32) :
+    (natBytes 4 g.toNat).length = addressOctets six := by subst four; simp [addressOctets]
 
-theorem destination6_length {b : List UInt8} (long : 40 ≤ b.length) : (destination6 b).length = 16 := by
-  simp only [destination6, slice, List.length_take, List.length_drop]; omega
+private theorem OwnRoutes.entry (routes : OwnRoutes paths) {e : RouteEntry}
+    (destination : k.destination.length = addressOctets k.ipv6) (found : paths.route k = some e) :
+    e.gateway.length = addressOctets k.ipv6 :=
+  ((routes _).entry found rfl).elim (fun same => same ▸ destination) id
 
-theorem firstHop_six (first : FirstHop cfg paths k hop) (gateways : SixGateways cfg) (routes : SixRoutes paths)
-    (six : k.ipv6 = true) (destination : k.destination.length = 16) : hop.length = 16 :=
-  (firstHop_toward first gateways routes six).elim (fun same => same ▸ destination) id
+theorem firstHop_own (first : FirstHop cfg paths k hop) (gateways : OwnGateways cfg) (routes : OwnRoutes paths)
+    (destination : k.destination.length = addressOctets k.ipv6) : hop.length = addressOctets k.ipv6 :=
+  (firstHop_toward first (gateways _) (routes _) rfl).elim (fun same => same ▸ destination) id
 
-theorem firstHopWithStatic_six {r4 : List routes.Route4} {r6 : List routes.Route6} {now : Nat}
-    (first : FirstHopWithStatic cfg r4 r6 paths now k hop) (gateways : SixGateways cfg) (routes : SixRoutes paths)
-    (six : k.ipv6 = true) (destination : k.destination.length = 16) : hop.length = 16 := by
+theorem firstHopWithStatic_own (first : FirstHopWithStatic cfg r4 r6 paths now k hop) (gateways : OwnGateways cfg)
+    (routes : OwnRoutes paths) (destination : k.destination.length = addressOctets k.ipv6) :
+    hop.length = addressOctets k.ipv6 := by
   cases first with
   | onLink => exact destination
-  | cached _ _ found => exact routes.entry six destination found
-  | static4 _ v4 => rw [six] at v4; cases v4
-  | static6 => simp
-  | byDefault _ _ _ _ listed => rw [defaultGateways, six] at listed; exact gateways _ listed
+  | cached _ _ found => exact routes.entry destination found
+  | static4 _ four => simp [four, addressOctets]
+  | static6 _ six => simp [six, addressOctets]
+  | byDefault _ _ _ _ listed => exact gateways _ _ listed
 
-/-- The first hop that a table of routes gives an IPv6 packet. -/
-theorem orderedFirstHop_six {r4 : List routes.Route4} {r6 : List routes.Route6} {now : Nat}
-    (first : OrderedFirstHopWithStatic cfg r4 r6 paths now (key6 f.bytes) hop) (gateways : SixGateways cfg)
-    (routes : SixRoutes paths) (long : 40 ≤ f.bytes.length) : hop.length = 16 := by
+/-- The first hop that a table of routes gives a packet. -/
+theorem orderedFirstHop_own (first : OrderedFirstHopWithStatic cfg r4 r6 paths now k hop) (gateways : OwnGateways cfg)
+    (routes : OwnRoutes paths) (destination : k.destination.length = addressOctets k.ipv6) :
+    hop.length = addressOctets k.ipv6 := by
   cases first with
-  | onLink => exact destination6_length long
-  | cached _ _ found => exact routes.entry rfl (destination6_length long) found
-  | static4 _ v4 => cases v4
-  | static6 => simp
-  | byDefault _ _ _ _ listed => exact gateways _ listed
+  | onLink => exact destination
+  | cached _ _ found => exact routes.entry destination found
+  | static4 _ four => simp [four, addressOctets]
+  | static6 _ six => simp [six, addressOctets]
+  | byDefault _ _ _ _ listed => exact gateways _ _ listed
 
-theorem SixHop.of_first {f' : StackBoundary.Frame} (before : SixHop f) (bytes : f'.bytes = f.bytes)
-    (first : ∀ {key}, frameKey f = key → key.ipv6 = true → key.destination.length = 16 → f'.nextHop.length = 16) :
-    SixHop f' := by
-  rw [SixHop, bytes]
-  refine before.imp_right fun ⟨packet, _⟩ => ⟨packet, first rfl ?_ ?_⟩ <;> rw [frameKey, ite_eq_left (by simpa using packet)]
-  · rfl
-  · exact destination6_length packet.1
+theorem key4_own (long : 20 ≤ f.bytes.length) :
+    (Whole.key4 f.bytes).destination.length = addressOctets (Whole.key4 f.bytes).ipv6 := by
+  simp [Whole.key4, destination4, slice, addressOctets]; omega
 
-theorem forall₂_six {P : StackBoundary.Frame → StackBoundary.Frame → Prop} {owed owed' : List StackBoundary.Frame}
-    (moved : List.Forall₂ P owed owed') (each : ∀ {f f'}, P f f' → SixHop f → SixHop f')
-    (six : ∀ f ∈ owed, SixHop f) : ∀ f ∈ owed', SixHop f := by
+theorem key6_own (long : 40 ≤ f.bytes.length) :
+    (Whole.key6 f.bytes).destination.length = addressOctets (Whole.key6 f.bytes).ipv6 := by
+  simp [Whole.key6, destination6, slice, addressOctets]; omega
+
+/-- The next hop has the octets of an address of the message's family. -/
+theorem OwnHop.length (own : OwnHop f) : f.nextHop.length = addressOctets (frameKey f).ipv6 := by
+  unfold frameKey
+  rcases own with four | ⟨packet, hop⟩
+  · rw [ite_eq_right (by simp [four.version])]; exact four.hop
+  · rw [ite_eq_left (by simpa using packet)]; exact hop
+
+theorem OwnHop.of_first (before : OwnHop f) (bytes : f'.bytes = f.bytes)
+    (first : (frameKey f).destination.length = addressOctets (frameKey f).ipv6 →
+      f'.nextHop.length = addressOctets (frameKey f).ipv6) : OwnHop f' := by
+  unfold frameKey at first
+  rcases before with four | ⟨packet, -⟩
+  · rw [ite_eq_right (by simp [four.version])] at first
+    exact .inl ⟨first (key4_own four.long), bytes ▸ four.long, bytes ▸ four.version⟩
+  · rw [ite_eq_left (by simpa using packet)] at first
+    exact .inr ⟨bytes ▸ packet, first (key6_own packet.1)⟩
+
+theorem forall₂_each {P : StackBoundary.Frame → StackBoundary.Frame → Prop} {Q : StackBoundary.Frame → Prop}
+    {owed owed' : List StackBoundary.Frame} (moved : List.Forall₂ P owed owed') (each : ∀ {f f'}, P f f' → Q f → Q f')
+    (all : ∀ f ∈ owed, Q f) : ∀ f ∈ owed', Q f := by
   induction moved with
-  | nil => exact six
+  | nil => exact all
   | cons one _ ih =>
-    exact List.forall_mem_cons.mpr ⟨each one (six _ (.head _)), ih fun f inside => six f (.tail _ inside)⟩
+    exact List.forall_mem_cons.mpr ⟨each one (all _ (.head _)), ih fun f inside => all f (.tail _ inside)⟩
 
-theorem rerouted_six {owed owed' : List StackBoundary.Frame} (moved : Rerouted cfg paths owed owed')
-    (gateways : SixGateways cfg) (routes : SixRoutes paths) (six : ∀ f ∈ owed, SixHop f) : ∀ f ∈ owed', SixHop f :=
-  forall₂_six moved (fun ⟨bytes, _, hop⟩ before => hop.elim
-    (fun same => by rw [SixHop, bytes, same]; exact before)
-    fun first => before.of_first bytes fun is v6 long => firstHop_six (is ▸ first) gateways routes v6 long) six
+theorem rerouted_own {owed owed' : List StackBoundary.Frame} (moved : Rerouted cfg paths owed owed')
+    (gateways : OwnGateways cfg) (routes : OwnRoutes paths) (own : ∀ f ∈ owed, OwnHop f) : ∀ f ∈ owed', OwnHop f :=
+  forall₂_each moved (fun ⟨bytes, _, hop⟩ before => before.of_first bytes fun destination =>
+    hop.elim (fun same => same ▸ before.length) fun first => firstHop_own first gateways routes destination) own
 
-/-- **After a step of the host the IPv6 messages owed go to IPv6 stations**, once those it makes do. -/
-theorem takenStep_owed6 (step : TakenStep wide cfg ipChoices q ev q') (gateways : SixGateways wide)
-    (routes : SixRoutes q.paths) (owed : ∀ f ∈ q.owed, SixHop f) (made : ∀ f ∈ owedMadeBy ev, SixHop f) :
-    ∀ f ∈ q'.owed, SixHop f := by
+/-- After a step of the host each message owed was owed before, or the step makes it. A step may reroute
+the old ones. -/
+theorem takenStep_each {P : StackBoundary.Frame → Prop} (step : TakenStep wide cfg ipChoices q ev q')
+    (moved : ∀ {paths owed'}, (OwnRoutes q.paths → OwnRoutes paths) → Rerouted wide paths q.owed owed' →
+      ∀ f ∈ owed', P f)
+    (owed : ∀ f ∈ q.owed, P f) (made : ∀ f ∈ owedMadeBy ev, P f) : ∀ f ∈ q'.owed, P f := by
   cases ev with
   | icmp4 =>
-    obtain ⟨-, -, -, _, _, answer, moved, rfl⟩ := step
-    exact List.forall_mem_append.mpr ⟨rerouted_six moved gateways (answer4_routes6 answer routes) owed, made⟩
+    obtain ⟨-, -, -, _, _, answer, away, rfl⟩ := step
+    exact List.forall_mem_append.mpr ⟨moved (fun own six => answer4_toward answer redirect_own (own six)) away, made⟩
   | completeReasmIcmp4 =>
-    obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, _, _, answer, moved, rfl⟩ := step
-    exact List.forall_mem_append.mpr ⟨rerouted_six moved gateways (answer4_routes6 answer routes) owed, made⟩
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, _, _, answer, away, rfl⟩ := step
+    exact List.forall_mem_append.mpr ⟨moved (fun own six => answer4_toward answer redirect_own (own six)) away, made⟩
   | out =>
     obtain ⟨rest, _, queue, _, _, _, _, after⟩ := step
     have same : q'.owed = rest := by
@@ -110,6 +132,12 @@ theorem takenStep_owed6 (step : TakenStep wide cfg ipChoices q ev q') (gateways 
   | _ =>
     simp only [TakenStep, Whole.Step, Whole.Aged, Whole.Queued6] at step
     grind [owedMadeBy, Whole.State.owe]
+
+/-- **After a step of the host each message owed goes to a station of its family**, once those it makes do. -/
+theorem takenStep_ownHop (step : TakenStep wide cfg ipChoices q ev q') (gateways : OwnGateways wide)
+    (routes : OwnRoutes q.paths) (owed : ∀ f ∈ q.owed, OwnHop f) (made : ∀ f ∈ owedMadeBy ev, OwnHop f) :
+    ∀ f ∈ q'.owed, OwnHop f :=
+  takenStep_each step (fun kept moved => rerouted_own moved gateways (kept routes) owed) owed made
 
 theorem encodes4_packet {d : Ipv4Datagram} {b : List UInt8} (encodes : Ipv4Encodes d b) :
     20 ≤ b.length ∧ byteAt b 0 / 16 = 4 :=

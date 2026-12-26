@@ -1,4 +1,4 @@
-import IpLayer.Top.Runs.Hops6
+import IpLayer.Top.Runs.OwnHops
 
 /-! # No message of IP's own is one of TCP
 

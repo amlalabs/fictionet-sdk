@@ -5,8 +5,8 @@ import StackProofs.Top.Accept.FinalStands
 
 NOT PROVED. Each lemma is one field of `NothingLeft` with no frame refused, or what a field rests on, for a stack that
 stands and is at rest at the time `clock` (`AtRest`). `nothing_left_at_rest` reads them, and from it come `PollDoes.left`
-and `WakesFor.now`. The field `answers` is proved (`answers_at_rest`). `stream` and `connections` are proved. `syns` rests on the lemmas
-of `FinalOpenSyns`, and `messages` on the lemmas of `FinalOpenMessages`. Nothing else is in this file. What each waits for:
+and `WakesFor.now`. The field `answers` is proved (`answers_at_rest`). `stream`, `connections` and
+`messages` are proved. `syns` rests on the lemmas of `FinalOpenSyns`. Nothing else is in this file. What each waits for:
 
 * `datagrams`: that every datagram UDP put off waits for a hop that Link asks for, or may not ask for yet. -/
 

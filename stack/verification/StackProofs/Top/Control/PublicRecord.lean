@@ -28,15 +28,18 @@ theorem PublicReached.covered {p : PublicProfile} {state : p.State} {m : PublicM
   rintro e logged ev p known - ⟨group, rfl | ⟨k, rfl⟩⟩ small <;>
     exact absurd (ipv6_events_only_from_1280 reached logged known rfl) (Nat.not_le.mpr small)
 
-/-- `IpNativeUnifiedRel.controlled` at a state that public calls reach. -/
+/-- At a state that public calls reach the record of IP is a run in which every event is accounted for. When the run
+ends owing a message and IP's wake is later than `t`, IP waits at `t` with the first one it owes, or was told to wait and
+not for which hop. -/
 theorem PublicReached.controlled {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) :
-    ∃ st, ControlRun m.base.ipCfg (ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart) m.ipLog st ∧
+    ∃ st, AccountedLog m.base.ipCfg (ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart) m.ipLog st ∧
       ∀ f more t wake, st.q.owed = f :: more →
         Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake (ipMem p.R p.MB)
           state.ifaceState.stack.ip = ok wake →
         t < wake → PutOff state.ifaceState.stack.ip t f.nextHop ∨ PutOffUnnamed state.ifaceState.stack.ip :=
-  reached.ipRel.1.controlled reached.covered
+  have ⟨_, _, _, _, _, st, at_⟩ := reached.ipRel.1
+  ⟨st, at_.control reached.covered, fun _ _ _ _ first run later => wake_put_off (first ▸ at_.inv.owed) run later⟩
 
 /-- Every packet IP left alone is one the text lets it leave, at a state that public calls reach. -/
 theorem PublicReached.ip_left {p : PublicProfile} {state : p.State} {m : PublicModel p}
@@ -61,6 +64,6 @@ theorem public_calls_controlled (p : PublicProfile) {initial final : p.State}
   obtain ⟨initialModel, finalModel, events, _, _, made, -, replay, reached, -⟩ :=
     public_net_trace_correspondence p start calls
   exact ⟨initialModel, finalModel, events, made, replay, reached,
-    reached.controlled.imp fun _ => And.left⟩
+    reached.controlled.imp fun _ => (·.1.control)⟩
 
 end StackGlue.Poll

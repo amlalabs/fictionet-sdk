@@ -7,10 +7,7 @@ import StackProofs.Top.Accept.WakeSpacedMessage6
 
 `wakeSpaced` remains open for a packet that has no place in Link's table.
 `wakeSpacedMessage` reads the native wait of the first owed message and uses
-the recorded IPv6 wait when the hop has sixteen octets.
-
-NOT PROVED: `wakeSpacedMessage` still rests on the open lemma
-`put_off_waits6`. -/
+the recorded IPv6 wait when the hop has sixteen octets. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -62,7 +59,7 @@ theorem wakeSpacedMessage (c : CallRan codeOffsets s n call m next seen entries 
       refine ⟨st, ran, fun f more owed spaced notAsked t later released => ?_⟩
       by_cases four : f.nextHop.length = 4
       · obtain ⟨hop, named⟩ := ipv4_octets four
-        obtain ⟨start, at_, waits⟩ := (message f more owed).2 hop named
+        obtain ⟨start, at_, waits⟩ := (message f more owed).2.1 hop named
         have asBytes : f.nextHop = bytes4 (core.num.U32.from_be_bytes hop) :=
           named.trans ((u32_from_be_bytes_wire hop).symm.trans (four_octets _))
         refine (answered.1 t later.le).resolve_right fun ⟨_, rest⟩ => ?_
@@ -71,7 +68,8 @@ theorem wakeSpacedMessage (c : CallRan codeOffsets s n call m next seen entries 
       · have ipv6 : f.nextHop.length = 16 := by
           rcases spaced.resolve_left (four ∘ And.left) with ⟨_, _, _, ⟨a, named, _⟩ | ⟨a, named, _⟩⟩ <;> rw [← named, Vector.length_toList]
         refine (answered.1 t later.le).resolve_right fun ⟨_, rest⟩ => ?_
-        exact (wakeSpacedMessage6 c.stood rest woke ipv6 (message f more owed).1).elim notAsked released
+        have ⟨saved, _, source⟩ := message f more owed
+        exact (wakeSpacedMessage6 c.stood rest woke ipv6 saved (source ipv6)).elim notAsked released
 
 #print axioms wakeSpacedMessage
 

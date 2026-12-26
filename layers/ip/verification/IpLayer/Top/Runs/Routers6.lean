@@ -1,6 +1,6 @@
 import IpLayer.Top.Form.TableMoves
 import IpLayer.Top.Runs.LinkRefused
-import IpLayer.Top.Runs.Routes6
+import IpLayer.Top.Runs.RoutesToward
 import IpLayer.Top.Runs.Setting
 import IpLayer.Top.Runs.TakenState
 
@@ -39,7 +39,7 @@ structure Routers6 (R : List UInt8 → Prop) (st : IpEvolvedState) : Prop where
   gateway : ∀ g, st.q.six.gateway = some g → R g
   link : ∀ g, st.q.six.router = some g → R g
   static : ∀ r ∈ st.routes6, R (natBytes 16 r.gateway.val)
-  routes : Routes6 R st.q.paths
+  routes : Routes true R st.q.paths
 
 variable {R : List UInt8 → Prop} {c : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
 
@@ -48,9 +48,9 @@ theorem Routers6.start {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {si
     (router : six₀.table.router = none) : Routers6 R st := by
   obtain ⟨-, -, -, static, ⟨paths, -⟩, ⟨six, -⟩, -⟩ := start
   replace six : st.q.six = six₀.table := six
-  exact ⟨by rw [six, gateway]; nofun, by rw [six, router]; nofun, by rw [static]; nofun, by rw [Routes6, paths.1]; nofun⟩
+  exact ⟨by rw [six, gateway]; nofun, by rw [six, router]; nofun, by rw [static]; nofun, by rw [Routes, paths.1]; nofun⟩
 
-private theorem Routers6.gateways (known : Routers6 R st) : Gateways6 R (st.hostConfig c) := by
+private theorem Routers6.gateways (known : Routers6 R st) : Gateways true R (st.hostConfig c) := by
   intro g named
   replace named : st.q.six.defaultRouter = some g := Option.mem_toList.mp named
   unfold Whole.Six.defaultRouter at named
@@ -60,24 +60,24 @@ private theorem Routers6.gateways (known : Routers6 R st) : Gateways6 R (st.host
 
 private theorem Routers6.withStatic (known : Routers6 R st) {now : Nat} {sg4 : Option U32} {sg6 : Option U128}
     (chosen : ∀ gw, sg6 = some gw → ∃ to_, LongestPrefixRoute6 (st.routes6.map toSpecRoute6) to_ now (some gw.bv)) :
-    Gateways6 R (hostConfigWithStatic (st.hostConfig c) sg4 sg6) := by
-  refine known.gateways.withStatic sg4 fun gw is => ?_
+    Gateways true R (hostConfigWithStatic (st.hostConfig c) sg4 sg6) := by
+  refine known.gateways.withStatic nofun fun _ gw is => ?_
   obtain ⟨_, _, row, -, same, -⟩ := chosen gw is
   obtain ⟨r, inside, rfl⟩ := List.mem_map.mp row
   exact UScalar.eq_of_val_eq (congrArg BitVec.toNat same) ▸ known.static r inside
 
 private theorem Routers6.kept (known : Routers6 R st) (six : st'.q.six = st.q.six) (static : st'.routes6 = st.routes6)
-    (routes : Routes6 R st'.q.paths) : Routers6 R st' :=
+    (routes : Routes true R st'.q.paths) : Routers6 R st' :=
   ⟨six ▸ known.gateway, six ▸ known.link, static ▸ known.static, routes⟩
 
-private theorem Routes6.filter {paths : HostPaths} (routes : Routes6 R paths) (keep : RouteEntry → Bool) :
-    Routes6 R { paths with routes := paths.routes.filter keep } :=
+private theorem Routes.filter {paths : HostPaths} (routes : Routes true R paths) (keep : RouteEntry → Bool) :
+    Routes true R { paths with routes := paths.routes.filter keep } :=
   fun e inside => routes e (List.mem_of_mem_filter inside)
 
 /-- A plain step of the host keeps the routes it caches as `R` asks. -/
 private theorem hostStep_routes6 {q q' : Whole.State} {ev : Whole.Ev} (quiet : ¬ ev.SetsHost)
-    (gateways : Gateways6 R ((st.hosts c).now q)) (routes : Routes6 R q.paths)
-    (step : Whole.HostStep (st.hosts c) ipChoices q ev q') : Routes6 R q'.paths := by
+    (gateways : Gateways true R ((st.hosts c).now q)) (routes : Routes true R q.paths)
+    (step : Whole.HostStep (st.hosts c) ipChoices q ev q') : Routes true R q'.paths := by
   by_cases settings : ev.Reconfig
   · cases ev with
     | linkMtu | linkAddress =>
@@ -86,12 +86,13 @@ private theorem hostStep_routes6 {q q' : Whole.State} {ev : Whole.Ev} (quiet : �
       · exact routes.filter _
     | setGateway4 => exact absurd trivial quiet
     | _ => exact settings.elim
-  · exact takenStep_routes6 (takenStep_self.2 ((Whole.hostStep_iff settings).1 step)) gateways routes
+  · exact takenStep_toward (takenStep_self.2 ((Whole.hostStep_iff settings).1 step)) gateways nofun routes
 
 /-- **After an event that names only routers with `R` the host knows no other.** -/
 theorem Routers6.step (known : Routers6 R st) (names : NamesRouters c R e) (step : IpNativeRoutedStep c st e st') :
     Routers6 R st' := by
-  have kept6 {paths : HostPaths} (kept : ∀ e ∈ paths.routes, e.key.ipv6 = true → e ∈ st.q.paths.routes) : Routes6 R paths :=
+  have kept6 {paths : HostPaths} (kept : ∀ e ∈ paths.routes, e.key.ipv6 = true → e ∈ st.q.paths.routes) :
+      Routes true R paths :=
     fun e inside six => known.routes e (kept e inside six) six
   cases e with
   | orderedExpire4 => obtain ⟨_, -, -, -, -, -, rfl⟩ := step; exact { known with }
@@ -121,14 +122,14 @@ theorem Routers6.step (known : Routers6 R st) (names : NamesRouters c R e) (step
     | routed =>
       have table := (IpEvolvedStep.move step).keeps_table (by simp) (by simp) (by simp)
       obtain ⟨-, -, -, -, chosen, _, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩ := step
-      exact known.kept table.1 rfl (takenStep_routes6 (q := { st.q with sent4 := [] })
-        (takenStep_self.2 whole) (known.withStatic chosen) known.routes :)
+      exact known.kept table.1 rfl (takenStep_toward (q := { st.q with sent4 := [] })
+        (takenStep_self.2 whole) (known.withStatic chosen) nofun known.routes :)
     | taken _ _ address sg4 sg6 =>
       have table := (IpEvolvedStep.move step).keeps_table (by simp) (by simp) (by simp)
       obtain ⟨-, -, -, -, -, chosen, _, ⟨⟨_, taken, rfl⟩, -⟩, rfl⟩ := step
-      exact known.kept table.1 rfl (takenStep_routes6 (q := { st.q with sent4 := [] })
+      exact known.kept table.1 rfl (takenStep_toward (q := { st.q with sent4 := [] })
         (wide := hostConfigTaking (hostConfigWithStatic (st.hostConfig c) sg4 sg6) address) taken
-        (known.withStatic (sg4 := sg4) chosen) known.routes :)
+        (known.withStatic (sg4 := sg4) chosen) nofun known.routes :)
     | routedWrap4 =>
       have table := (IpEvolvedStep.move step).keeps_table (by simp) (by simp) (by simp)
       obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, ⟨_, -, rfl⟩, rfl⟩ := step
@@ -162,7 +163,8 @@ private theorem built_to_station {cfg : HostConfig} {req : Send} {f : StackBound
 
 private theorem unsent_toward {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} {H : Whole.Hosts}
     {ch : Whole.Choices} {req : Whole.SendRequest} {hop : List UInt8} {bytes tos : Nat} (step : TakenStep wide cfg ch q ev q')
-    (gateways : Gateways6 R wide) (routes : Routes6 R q.paths) (asked : .request req ∈ (Whole.whole H ch).above ev)
+    (gateways : Gateways true R wide) (routes : Routes true R q.paths)
+    (asked : .request req ∈ (Whole.whole H ch).above ev)
     (gave : .request hop bytes tos ∈ (Whole.whole H ch).down ev) (six : req.ipv6 = true) :
     (hop = req.destination ∧ Station6 hop) ∨ R hop := by
   rcases unsent_event asked gave with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩

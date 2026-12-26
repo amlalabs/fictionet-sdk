@@ -1,14 +1,13 @@
 import StackProofs.Top.Accept.AtRestIp
-import StackProofs.Top.Accept.FinalOpenMessages
+import StackProofs.Top.Accept.OwedSource6
 import StackProofs.Top.Accept.PutOffByRecords
+import StackProofs.Top.Accept.PutOffByRecords6
 
 /-! # The message IP owes, in a stack at rest
 
 `messages_at_rest`: the field `messages` of `NothingLeft` with no frame refused, in a stack that stood between two calls. The
 first message that IP owes was put off, so it waits for its next hop, or no request
-for the hop may go yet.
-
-NOT PROVED for an IPv6 hop: it reads the lemma of `FinalOpenMessages`. -/
+for the hop may go yet. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop
@@ -29,7 +28,7 @@ theorem messages_at_rest (stood : Stood o s n state m g r) (rest : AtRest state 
   refine ⟨st, ?_, fun f more owed => ?_⟩
   · unfold ipStart
     rw [stood.with_.holds.ip, stood.with_.records.ipLog]
-    exact run.any_start
+    exact run.control.any_start
   obtain ⟨t, same, small⟩ := time_of_ms clock
   rw [← same] at rest ⊢
   have put := (waits f more owed t rest small).resolve_right (put_off_named stood)
@@ -40,6 +39,9 @@ theorem messages_at_rest (stood : Stood o s n state m g r) (rest : AtRest state 
     rw [← is] at put ⊢
     cases to_ with
     | V4 hop => exact put_off_waits4 stood rest put
-    | V6 hop => exact FinalOpen.put_off_waits6 stood rest medium put
+    | V6 hop =>
+      exact put_off_waits6 stood rest small put fun single =>
+        (stood.assigned (stood.with_.holds.medium.symm.trans medium)).owed_source6 stood.with_.reached run
+          (owed ▸ .head _) (by rw [← is]; simp [IpLayerWire.addrOf]) (is ▸ single)
 
 end StackAccept

@@ -24,7 +24,7 @@ theorem ip_controlled (reached : PublicReached p state m) (records : RecordsOf n
   obtain ⟨st, run, -⟩ := reached.controlled
   unfold IpNow ipStart
   rw [holds.ip, records.ipLog]
-  exact ⟨st, run.any_start, trivial⟩
+  exact ⟨st, run.control.any_start, trivial⟩
 
 /-- `RecordsHold.ipLeft`, of the records `r`. -/
 theorem ip_left (reached : PublicReached p state m) (records : RecordsOf n m r) (holds : HoldsSettings s m) :

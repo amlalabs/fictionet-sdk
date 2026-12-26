@@ -137,7 +137,7 @@ theorem ipHas_iff (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg)
     · exact Bool.false_ne_true ((none_.symm.trans (reads st)).trans ((ipHas_six reached ip (log ▸ run) a).mp has))
     · by_contra no
       obtain ⟨st, run, -⟩ := reached.controlled
-      have run : ControlRun s.ip (ipStart s) m.ipLog st := by unfold ipStart; rw [ip]; exact run.any_start
+      have run : ControlRun s.ip (ipStart s) m.ipLog st := by unfold ipStart; rw [ip]; exact run.control.any_start
       refine held ⟨rfl, here, st, log ▸ run, ?_⟩
       exact (reads st).trans <| Bool.eq_false_iff.mpr fun own => no ((ipHas_six reached ip run a).mpr own)
 

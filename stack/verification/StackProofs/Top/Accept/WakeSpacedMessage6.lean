@@ -1,7 +1,6 @@
 import StackProofs.Top.Accept.AtRestLower
-import StackProofs.Top.Accept.FinalOpenMessages
 import StackProofs.Top.Accept.NoRequestYet6Ceiling
-import StackProofs.Top.Accept.PutOffByRecords
+import StackProofs.Top.Accept.PutOffByRecords6
 
 /-! # An owed IPv6 message cannot stop waiting during a rest -/
 
@@ -29,7 +28,9 @@ theorem wakeSpacedMessage6 {p : PublicProfile} {o : Offsets} {s : Settings} {n :
     (stood : Stood o s n state m g r) {t : Nat} (rest : AtRest state t)
     {wake : U64} (woke : (ipTakes p.R p.MB).LayerInst.wake state.ifaceState.stack.ip = ok wake)
     {octets : List UInt8} (six : octets.length = 16)
-    (pending : ∀ u : U64, u.val < wake.val → PutOff state.ifaceState.stack.ip u octets) :
+    (pending : ∀ u : U64, u.val < wake.val → PutOff state.ifaceState.stack.ip u octets)
+    (source : FictionetSpec.Ip.Host.multicast6 octets = false →
+      ¬ LinkLayerTop.NoneAssigned6 state.ifaceState.stack.link) :
     LinkWaits s r octets ∨ NoRequestYet s r t octets := by
   obtain ⟨hop, named⟩ := ipv6_octets six
   have maxValue : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
@@ -50,9 +51,8 @@ theorem wakeSpacedMessage6 {p : PublicProfile} {o : Offsets} {s : Settings} {n :
   have same := Library.ok_inj (read.symm.trans woke)
   have early : u.val < wake.val := same ▸ (past.elim (small.trans_eq ·.symm) id)
   have put := pending u early
-  have ethernet := stood.with_.holds.medium.trans (stood.link.putOff.ethernet put)
   have waits : LinkWaits s r octets ∨ NoRequestYet s r u.val octets :=
-    named.symm ▸ FinalOpen.put_off_waits6 stood uRest ethernet (named ▸ put)
+    named.symm ▸ put_off_waits6 stood uRest small (named ▸ put) (named ▸ source)
   by_cases inside : t < U64.max
   · have same : u.val = t := by rw [value, min_eq_left (by omega)]
     exact same ▸ waits

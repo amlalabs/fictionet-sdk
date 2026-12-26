@@ -133,30 +133,12 @@ theorem encodes6_plain {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8} {off
       · cases meaning
     · cases meaning
 
-/-- The ICMPv6 error a report makes is an IPv6 packet, whatever addresses the node sends it from. -/
-theorem report6_packet {c : Ipv6Config} {n : Ipv6NodeAddresses} {a : Ipv6Arrival} {cause : Icmp6Cause}
-    {required : Prop} {burst perSecond now : Nat} {past : List Nat} {report : Option (Bytes × Icmp6Message)}
-    {owe : Option StackBoundary.Frame}
-    (shape : match report, owe with
-      | none, none => True
-      | some (out, _), some f => f.bytes = out ∧ f.tos = trafficClass6 out
-      | _, _ => False)
-    (sent : Icmp6ReportFor c n a cause required burst perSecond now past report) :
-    ∀ f ∈ owe.toList, Plain6 f.bytes := by
-  intro f member
-  obtain rfl := Option.mem_toList.mp member
-  cases report with
-  | none => cases shape
-  | some r =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, encodes, _, icmp, _⟩, _⟩ := sent
-    rw [shape.1]
-    exact encodes6_plain encodes icmp
-
 /-- An encoded ICMPv6 packet the node may put on the network goes from one of its unicast
 addresses, once it does so when the source is the unspecified address. -/
-theorem encodes6_held {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8}
-    (encodes : Ipv6Encodes c p out) (send : Ipv6NodeMaySend (nodeAddresses cfg) true p.header)
-    (specified : (BitVec.ofNat 128 (v6Src out)).toNat = 0 → cfg.own6 (source6 out) = true) :
+theorem encodes6_held {c : Ipv6Config} {n : Ipv6NodeAddresses} {p : Ipv6Packet} {out : List UInt8}
+    (encodes : Ipv6Encodes c p out) (send : Ipv6NodeMaySend n true p.header)
+    (specified : (BitVec.ofNat 128 (v6Src out)).toNat = 0 → cfg.own6 (source6 out) = true)
+    (same : n.ownUnicast = (nodeAddresses cfg).ownUnicast := by rfl) :
     40 ≤ out.length ∧ byteAt out 0 / 16 = 6 ∧ cfg.own6 (source6 out) = true := by
   have long := Witness.encodes6_len encodes
   have meaning := encodes.2.2.1
@@ -173,7 +155,7 @@ theorem encodes6_held {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8}
     have small : v6Src out < 2 ^ 128 := IpLayerWire.beNat_lt out 8 16
     have own : (nodeAddresses cfg).ownUnicast p.header.src := by
       rcases send.1 with own | unspecified | inside
-      · exact own
+      · exact same ▸ own
       · exact absurd (src ▸ unspecified) zero
       · cases inside.1
     rw [src] at own
@@ -185,15 +167,32 @@ theorem encodes6_held {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8}
   · cases meaning
 
 /-- An ICMPv6 error goes from one of the node's unicast addresses. -/
-theorem report6_held {c : Ipv6Config} {a : Ipv6Arrival} {cause : Icmp6Cause} {required : Prop}
+theorem report6_sent {c : Ipv6Config} {n : Ipv6NodeAddresses} {a : Ipv6Arrival} {cause : Icmp6Cause} {required : Prop}
     {burst perSecond now : Nat} {past : List Nat} {out : List UInt8} {x : Icmp6Message}
     (network : a.onLoopback = false)
-    (report : Icmp6ReportFor c (nodeAddresses cfg) a cause required burst perSecond now past
-      (some (out, x))) (bytes : f.bytes = out) : OwedSourceHeld cfg f := by
+    (report : Icmp6ReportFor c n a cause required burst perSecond now past (some (out, x))) (bytes : f.bytes = out)
+    (same : n.ownUnicast = (nodeAddresses cfg).ownUnicast := by rfl) : Sent6 cfg f := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨p, off, encodes, send, icmp, _⟩, _, source⟩ := report
   rw [network] at send
-  obtain ⟨_, _, own⟩ := encodes6_held encodes send (fun zero => absurd zero source.1)
-  exact Sent6.held (.mk (bytes ▸ encodes6_plain encodes icmp) (by rw [bytes]; exact own))
+  obtain ⟨_, _, own⟩ := encodes6_held encodes send (fun zero => absurd zero source.1) same
+  exact .mk (bytes ▸ encodes6_plain encodes icmp) (by rw [bytes]; exact own)
+
+/-- The ICMPv6 error a report makes, if any, goes from one of the node's unicast addresses. -/
+theorem reported6_sent {c : Ipv6Config} {n : Ipv6NodeAddresses} {a : Ipv6Arrival} {cause : Icmp6Cause} {required : Prop}
+    {burst perSecond now : Nat} {past : List Nat} {report : Option (Bytes × Icmp6Message)}
+    {owe : Option StackBoundary.Frame} (same : n.ownUnicast = (nodeAddresses cfg).ownUnicast)
+    (network : a.onLoopback = false)
+    (shape : match report, owe with
+      | none, none => True
+      | some (out, _), some f => f.bytes = out ∧ f.tos = trafficClass6 out
+      | _, _ => False)
+    (sent : Icmp6ReportFor c n a cause required burst perSecond now past report) :
+    ∀ f ∈ owe.toList, Sent6 cfg f := by
+  intro f member
+  obtain rfl := Option.mem_toList.mp member
+  cases report with
+  | none => cases shape
+  | some r => exact report6_sent network sent shape.1 same
 
 /-- Octets written over others leave those outside them. -/
 private theorem overwrite_outside {b v : Bytes} {off k : Nat} (fits : off ≤ b.length) (inside : k < b.length)
@@ -435,7 +434,7 @@ theorem reject6_held {ch : Choices} {now : Nat} {past : List Nat} {p : List UInt
   obtain ⟨_, report, ⟨_, sent⟩, shape⟩ := answer
   cases report with
   | none => cases shape
-  | some r => exact report6_held rfl sent shape.1
+  | some r => exact (report6_sent rfl sent shape.1).held
 
 /-- What `rfc/ip` answers a packet handed back with goes from one of the node's unicast addresses. -/
 theorem handBack6_held {ch : Choices} {now : Nat} {past : List Nat} {p : List UInt8} {group : Bool}
@@ -446,7 +445,7 @@ theorem handBack6_held {ch : Choices} {now : Nat} {past : List Nat} {p : List UI
   obtain ⟨_, _, _, _, report, _, _, sent, shape⟩ := answer
   cases report with
   | none => cases shape
-  | some r => exact report6_held rfl sent shape.1
+  | some r => exact (report6_sent rfl sent shape.1).held
 
 /-- The messages owed after a route changed keep their octets, so their sources. -/
 theorem forall₂_held {owed owed' : List StackBoundary.Frame} {st : HostPaths}
@@ -512,7 +511,7 @@ theorem step_owedSource {ch : Choices} {q q' : State} {e : Ev} (step : Step cfg 
     refine both held (fun f member => ?_)
     rw [Option.mem_toList.mp member] at answer
     obtain ⟨z, report, out, x, _, _, sent, rfl, bytes, _⟩ := answer
-    exact report6_held rfl sent bytes
+    exact (report6_sent rfl sent bytes).held
   case completeReasmIcmp6 =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, accepted, answer, rfl⟩ := step
     exact both held (fun f member =>
