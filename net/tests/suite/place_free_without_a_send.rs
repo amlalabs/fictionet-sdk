@@ -28,8 +28,8 @@ enum Waits {
     Datagram,
 }
 
-/// The last octet of the target of each solicitation: Ethernet 14, IPv6 40,
-/// ICMPv6 8, then 16.
+/// The last octet of the target of each solicitation, which ends 78 octets
+/// into the frame.
 fn asked_for(frames: &[Vec<u8>]) -> Vec<u8> {
     let target = frames.iter().filter_map(|frame| frame.get(77));
     target.copied().collect()
