@@ -9,7 +9,7 @@ import TcpProtoSpec.ResetProgress
 
 open Aeneas Aeneas.Std fictionet_layer_tcp
 open Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopJoin TcpLayerLetGo
+open TcpLayerTopInv TcpLayerTopJoin
 
 set_option autoImplicit false
 
@@ -29,7 +29,9 @@ theorem live_syn_size (rel : TcpRel mem laws config key cookieKey mtu s l h)
     (live : ended (proj (entries log)) = false)
     {x : Tx} (sent : x ∈ txs (proj (entries log))) (syn : x.seg.isSyn = true)
     {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
-    (took : TookScale option c.agreed (proj (entries log))) :
+    (took : ∀ syn rest, peerSyns (proj (entries log)) = syn :: rest → syn.wsValues ≠ [] →
+      c.agreed.sndShift = effectiveShift (option syn.wsValues) ∨
+        (c.agreed.sndShift = 0 ∧ (ourSyns (proj (entries log))).any (·.wsValues.isEmpty) = true)) :
     x.bytes.length ≤ 60 := by
   obtain ⟨member, rfl⟩ := open_now reads named now_
   have syns : x.seg ∈ ourSyns c.proto :=
