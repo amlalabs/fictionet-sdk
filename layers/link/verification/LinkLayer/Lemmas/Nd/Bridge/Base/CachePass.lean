@@ -154,7 +154,7 @@ theorem CachePass.trans (first : CachePass s s₁ a b) (second : CachePass s₁ 
         (live.of_same first.now_eq first.own_eq first.own_len_eq first.retrans_ms_eq)
 
 /-- `unsendable6` after the row's own timer. -/
-theorem unsendable6_pass {place : Usize} (inside : place.val < 8) (pure : CachePure s)
+theorem unsendable6_pass {place : Usize} (pure : CachePure s)
     (read : s.nd.cache.val[place.val]? = some row) (wanted : row.want_ns ≠ .Nothing → row.address ≠ 0#u128)
     (quiet : row.address ≠ 0#u128 → row.failed = false → row.want_ns = .Nothing → LiveRowQuiet s row)
     (failed : row.address ≠ 0#u128 → row.failed = true → s.now.val + 1 < U64.max → s.now.val < row.deadline.val)
@@ -210,18 +210,16 @@ theorem row_timers_pass {place : Usize} (inside : place.val < 8) (pure : CachePu
   have member := List.mem_of_getElem? read
   by_cases held : row.address = 0#u128
   · refine ⟨s, ite_eq_left held, { CachePass.refl (b := place.val) pure le_rfl with others := fun _ _ => rfl, noop := fun _ => rfl, passed := ?_, active := ?_ }⟩
-    all_goals
-      first
-        | intro j other from_ below there live
-        | intro _ _ j other from_ below there live
+    · intro j other from_ below there live
       obtain rfl := at_place from_ below
-      obtain rfl := Option.some.inj (read.symm.trans there)
-    · exact absurd held live
-    · exact absurd held live.1
+      exact absurd held (Option.some.inj (read.symm.trans there) ▸ live)
+    · intro _ _ j other from_ below there live
+      obtain rfl := at_place from_ below
+      exact absurd held (Option.some.inj (read.symm.trans there) ▸ live.1)
   by_cases out : row.want_ns = .Nothing ∧ row.deadline.val ≤ s.now.val
   · obtain ⟨s₁, timed⟩ := neighbour_timer_quiescent_pure s pure place inside row read held out.1
     obtain ⟨new, there, named⟩ := neighbour_timer_row pure.cache_nodup read held timed.run
-    obtain ⟨s₂, run, pass⟩ := unsendable6_pass inside timed.cache_pure there
+    obtain ⟨s₂, run, pass⟩ := unsendable6_pass timed.cache_pure there
       (by rcases named with same | rfl
           · exact fun _ => same ▸ held
           · simp [no_neighbour6_eq])
@@ -271,11 +269,11 @@ theorem row_timers_pass {place : Usize} (inside : place.val < 8) (pure : CachePu
       have sendable : ¬ LinkEffect.Unsendable s₁ s₁.now new' := fun u => can ⟨u.source, u.untested⟩
       rw [timed.now_eq, timed.retrans_ms_eq] at *
       tauto
-  · obtain ⟨s', run, pass⟩ := unsendable6_pass inside pure read (fun _ => held)
-      (fun _ alive waits => ?_) (fun _ failed _ => ?_) (fun _ failed _ => ?_)
-    · exact ⟨s', by rw [rowTimers, ite_eq_right held, ite_eq_right out, Std.bind_ok]; exact run, pass⟩
-    · have deadline := pure.cache_deadline_eq row member held alive waits
-      have later : s.now.val < row.deadline.val := Nat.not_le.mp fun due => out ⟨waits, due⟩
+  · have later (waits : row.want_ns = .Nothing) : s.now.val < row.deadline.val :=
+      Nat.not_le.mp fun due => out ⟨waits, due⟩
+    have quiet (alive : row.failed = false) (waits : row.want_ns = .Nothing) : LiveRowQuiet s row := by
+      have deadline := pure.cache_deadline_eq row member held alive waits
+      have later := later waits
       refine ⟨fun is => ?_, fun is => ?_, fun is => ?_⟩
       · simp only [cacheDeadline, is] at deadline
         have := activeAt_le (row.since.val + s.nd.reachable_ms.val)
@@ -285,12 +283,12 @@ theorem row_timers_pass {place : Usize} (inside : place.val < 8) (pure : CachePu
         omega
       · have := activeAt_le (row.since.val + s.nd.retrans_ms.val)
         rcases is with ⟨is, _⟩ | is <;> simp only [cacheDeadline, is, waits] at deadline <;> omega
-    all_goals
-      have waits : row.want_ns = .Nothing := by
-        by_contra wants
-        simp [(pure.want_ns_live row member held wants).1] at failed
-      have later : s.now.val < row.deadline.val := Nat.not_le.mp fun due => out ⟨waits, due⟩
-      omega
+    have over (failed : row.failed = true) : s.now.val < row.deadline.val := later <| by
+      by_contra wants
+      simp [(pure.want_ns_live row member held wants).1] at failed
+    obtain ⟨s', run, pass⟩ := unsendable6_pass pure read (fun _ => held) (fun _ => quiet)
+      (fun _ failed _ => over failed) (fun _ failed _ => by have := over failed; omega)
+    exact ⟨s', by rw [rowTimers, ite_eq_right held, ite_eq_right out, Std.bind_ok]; exact run, pass⟩
 
 /-- The timers of the Neighbor Cache from `place` on. -/
 theorem timers_loop1_pass (m : Nat) (pure : CachePure s) (place : Usize) (left : 8 - place.val = m) :
