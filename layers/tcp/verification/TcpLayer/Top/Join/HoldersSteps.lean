@@ -71,9 +71,9 @@ theorem RunsKept.of_unblocked (laws : TcpStorageLaws mem)
     (run : (tcpTakes mem).LayerInst.unblocked before = ok after) : RunsKept mem before after :=
   RowsKept.fronts (RowsRel.of_unblocked laws .refl .of_walk run)
 
-theorem RunsKept.of_failed (laws : TcpStorageLaws mem) {now token : U64}
+theorem RunsKept.of_failed (laws : TcpStorageLaws mem) {now : U64} {token : U128}
     (run : (tcpTakes mem).LayerInst.failed_v6 before now token = ok after) : RunsKept mem before after := by
-  by_cases zero : token = 0#u64
+  by_cases zero : token = 0#u128
   · subst zero
     obtain rfl := Library.ok_inj ((TcpEffect.failed_v6_zero mem before now).symm.trans run)
     exact .refl _
@@ -225,7 +225,7 @@ theorem RunsKept.of_unsent (laws : TcpStorageLaws mem) {now : U64}
           exact (RunsKept.of_write laws select rfl same).trans (.of_step_clock clock)
         · exact (RunsKept.of_write laws select rfl same).trans (.of_unsent_chosen laws run)
 
-theorem RunsKept.of_marked (laws : TcpStorageLaws mem) {token : U64}
+theorem RunsKept.of_marked (laws : TcpStorageLaws mem) {token : U128}
     (run : (tcpTakes mem).LayerInst.waiting_for_v6 before token = ok after) : RunsKept mem before after :=
   RowsRel.of_marked laws .refl (fun _ => ⟨.of_eq rfl, le_rfl⟩) run
 

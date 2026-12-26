@@ -16,7 +16,7 @@ variable {B E : Type}
   (runsRef : core.convert.AsRef E (Slice assemble.Run)) (runsMut : core.convert.AsMut E (Slice assemble.Run))
 
 def passiveInitialState (row : conn.Conn B E) : conn.Conn B E :=
-  { row with incarnation.idle := .Off, incarnation.soft_error := none, incarnation.wait_v6 := 0#u64 }
+  { row with incarnation.idle := .Off, incarnation.soft_error := none, incarnation.wait_v6 := 0#u128 }
 
 def passiveRow (row : conn.Conn B E) (port : U16) (bound : conn.Bound) (generation : U64) :
     conn.Conn B E :=

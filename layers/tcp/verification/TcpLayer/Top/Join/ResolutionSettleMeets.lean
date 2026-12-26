@@ -427,7 +427,7 @@ theorem tcp_meets_open_resolution_with_settle :
 /-- A failed resolution (`failed_v6`) keeps `OpenResolutionRelWithSettle`. Its event has no time, and
 every deadline that could still be met before it can be met after it. -/
 theorem tcp_resolution_failed_with_settle {s : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv}
-    {h : List LayerEvSettle} (now token : U64) (nonzero : token ≠ 0#u64)
+    {h : List LayerEvSettle} (now : U64) (token : U128) (nonzero : token ≠ 0#u128)
     (related : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h) :
     let r := openResolutionFormWithSettle config deviceMtu key cookieKey
     ∃ next es, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
@@ -455,7 +455,7 @@ theorem tcp_resolution_waiting_with_settle
       ∃ out next events, (tcpTakes mem).LayerInst.prepare s now = ok (out, next) ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ events) crossed)
     {s offered : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {prior h : List LayerEvSettle} {now : U64}
-    {hd : fictionet_core.layer.Header Rd} (token : U64) (nonzero : token ≠ 0#u64)
+    {hd : fictionet_core.layer.Header Rd} (token : U128) (nonzero : token ≠ 0#u128)
     (before : ∃ log, OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log prior)
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, offered))
     (related : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu offered log h) :

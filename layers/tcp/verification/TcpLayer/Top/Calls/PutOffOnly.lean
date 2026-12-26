@@ -86,7 +86,7 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
     exact ⟨row.incarnation.ends.network, _, _, there (by rw [prepared]; exact ⟨row, read, rfl, octet.symm⟩), request⟩
 
 /-- The hop of an IPv6 segment is still looked up. TCP offers the same segment. -/
-theorem Offers.waiting (laws : TcpStorageLaws mem) {now token : U64} {network tos} (offers : Offers mem now network tos s)
+theorem Offers.waiting (laws : TcpStorageLaws mem) {now : U64} {token : U128} {network tos} (offers : Offers mem now network tos s)
     (run : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok s') : Offers mem now network tos s' := by
   have asks := offers.asks
   cases prepared : s.prepared with

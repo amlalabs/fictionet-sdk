@@ -39,7 +39,7 @@ theorem prepare_lower_effect {l l' : L} {pending p : layer.Pending Rq} {now : U6
     cases next <;> simp [own, lowerPending]
 
 /-- The upper layer records that its unit waits for the resolution `hop`, if any. -/
-@[expose] def waitsFor (upper : layer.Layer U Rq' Rq N) (u : U) : Option U64 → Result U
+@[expose] def waitsFor (upper : layer.Layer U Rq' Rq N) (u : U) : Option U128 → Result U
   | none => ok u
   | some hop => upper.waiting_for_v6 u hop
 
@@ -80,7 +80,7 @@ inductive PrepareRun (lower : layer.Layer L Rq Rd N) (upper : layer.Layer U Rq' 
   /-- The unit waits: the upper layer is told, and the lower layer's own
   output, if any, goes. -/
   | later {unit : layer.Header Rq} {l₁ l₂ l₃ l₄ l₅ : L} {u₁ u₂ u₃ : U} {retry : Option layer.Retry}
-      {hop : Option U64} {next : Option (layer.Header Rd)} {p : layer.Pending Rq}
+      {hop : Option U128} {next : Option (layer.Header Rd)} {p : layer.Pending Rq}
       (own : lower.prepare l now = ok (none, l₁)) (unit_ : upper.prepare u now = ok (some unit, u₁))
       (header : lower.header l₁ unit.requested = ok (.Later, l₂))
       (want : lower.want_retry l₂ now unit.requested = ok (retry, l₃))

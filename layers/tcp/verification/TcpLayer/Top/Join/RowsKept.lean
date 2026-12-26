@@ -41,7 +41,7 @@ structure HeldAs {B E : Type} (old row : conn.Conn B E) : Prop where
 /-- `HeldAs`, and `row` waits as `old` did. -/
 structure HeldStill {B E : Type} (old row : conn.Conn B E) : Prop extends HeldAs old row where
   /-- The row waits as before, or it is CLOSED and waits for nothing. -/
-  marker : (row.incarnation.state = .Closed ∧ row.incarnation.wait_v6 = 0#u64) ∨
+  marker : (row.incarnation.state = .Closed ∧ row.incarnation.wait_v6 = 0#u128) ∨
     row.incarnation.wait_v6 = old.incarnation.wait_v6
 
 /-- `HeldAs`, and the start of the receive ring stayed or the ring was cleared. -/
@@ -110,7 +110,7 @@ theorem SameHolder.of_waiter (same : TcpEffect.Keeps b a) : SameHolder a b where
   front := same.front
 
 /-- A row that still waits after the step waited for the same address before it. -/
-theorem HeldStill.same_wait (same : HeldStill a b) (waiting : b.incarnation.wait_v6 ≠ 0#u64) :
+theorem HeldStill.same_wait (same : HeldStill a b) (waiting : b.incarnation.wait_v6 ≠ 0#u128) :
     b.incarnation.wait_v6 = a.incarnation.wait_v6 :=
   same.marker.resolve_left fun gone => waiting gone.2
 

@@ -32,7 +32,7 @@ theorem take_failed_v6_default (s : S) :
 theorem unblocked_default (s : S) : layer.Layer.unblocked.default Rq Rd N s = ok s := rfl
 
 /-- `failed_v6` changes nothing. -/
-theorem failed_v6_default (s : S) (now hop : U64) :
+theorem failed_v6_default (s : S) (now : U64) (hop : U128) :
     layer.Layer.failed_v6.default Rq Rd N s now hop = ok s := rfl
 
 end Calls

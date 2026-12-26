@@ -86,7 +86,7 @@ section UnsentEmitEquiv
 /-- The row written by TCP's native unsent commit. It clears the wait
 marker before committing the send and applies the refusal to that row. -/
 abbrev unsentWithWaitCleared {B E : Type} (occ : Bool) (after : conn.Conn B E) : conn.Conn B E :=
-  { unsentAfterSent occ after with incarnation.wait_v6 := 0#u64 }
+  { unsentAfterSent occ after with incarnation.wait_v6 := 0#u128 }
 
 /-- The refusal's cursor and persist updates keep the structural frame. -/
 theorem sentCorePreserved_unsentAfterSent {B E : Type} {occ : Bool} {row after : conn.Conn B E}

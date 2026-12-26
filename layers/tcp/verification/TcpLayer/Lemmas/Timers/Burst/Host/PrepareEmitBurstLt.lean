@@ -106,10 +106,10 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len →
       ∀ next, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s' now) { row with incarnation.wait_v6 := 0#u64 }) s'.built (effNow s' now) = ok next →
-        TcpLayerTopTimersRowEmit.SentCorePreserved (rowAtClock (effNow s' now) { row with incarnation.wait_v6 := 0#u64 }) next ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s' now) { row with incarnation.wait_v6 := 0#u128 }) s'.built (effNow s' now) = ok next →
+        TcpLayerTopTimersRowEmit.SentCorePreserved (rowAtClock (effNow s' now) { row with incarnation.wait_v6 := 0#u128 }) next ∧
         TcpLayerTopTimersRowEmit.SentFlightPost (runsLaw laws) mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst (rowAtClock (effNow s' now) { row with incarnation.wait_v6 := 0#u64 }) next s'.built.plan :=
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst (rowAtClock (effNow s' now) { row with incarnation.wait_v6 := 0#u128 }) next s'.built.plan :=
     fun {at_} {row} selected present _ _ sent => TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_resolution_fields now hd hRel hprep nextRel
       selected present (by obtain ⟨_, _, rows', _⟩ := nextRel.witness; exact (rows'.slot_wf at_ row present).planning.bounds)
       row.incarnation.send_cold.path_mss 0#u64 row.incarnation.soft_error row.changed row.reports sent
@@ -179,9 +179,9 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
       exact lt_of_lt_of_le (too_large_row_retry_burst_lt laws.rows selected counted index observed ready
         (fun next sent => by
           refine ⟨?_, sent_next_le_max _ _ _ _ (effNow s' now)
-            (rowAtClock (effNow s' now) { row with incarnation.wait_v6 := 0#u64 })
+            (rowAtClock (effNow s' now) { row with incarnation.wait_v6 := 0#u128 })
             next s'.built ready.next_max sent⟩
-          cases prepared_sent_row_progress (ready.wait_v6 0#u64) sent
+          cases prepared_sent_row_progress (ready.wait_v6 0#u128) sent
               (rowSent selected ⟨n, counted, index, observed⟩ ready next sent) with
           | ordinary less => exact .ordinary less
           | repair work mss shrinks => exact .repair work mss shrinks)

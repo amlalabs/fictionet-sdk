@@ -18,7 +18,7 @@ namespace TcpLayerTopJoin
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
-  {cs : Nat → List (Inc Msg)} {nm : Nat} {token : U64}
+  {cs : Nat → List (Inc Msg)} {nm : Nat} {token : U128}
 
 /-- A connection that waits by the log and is open, in any reading of it, has a row with the mark. -/
 theorem WaitersHeld.row (held : WaitersHeld mem s log)

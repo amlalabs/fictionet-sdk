@@ -595,7 +595,7 @@ private theorem rowRecords_clear_wait {Bf Rn : Type}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (records : RowRecords deviceMtu lwE row inc) :
-    RowRecords deviceMtu lwE { row with incarnation.wait_v6 := 0#u64 } inc := by
+    RowRecords deviceMtu lwE { row with incarnation.wait_v6 := 0#u128 } inc := by
   obtain ⟨recovery, reads, path, sack⟩ := records
   exact ⟨{ recovery with
              deferred_origin := fun live => { recovery.deferred_origin live with }
@@ -654,7 +654,7 @@ theorem recordsInv_after_unsent {occ : Bool}
       rowPathCong_after_emit hp0 hcore hpm hcm,
       rowSackCong_after_emit hs0 hcore hmax hfirst⟩
   exact recordsInv_after H hold
-    (rowRecords_unsentAfterSent { after with incarnation.wait_v6 := 0#u64 } _
+    (rowRecords_unsentAfterSent { after with incarnation.wait_v6 := 0#u128 } _
       (rowRecords_clear_wait hrec_after) hto nextMax)
     (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match matched (TcpLayerTopFrame.appendOwn_entries inc _)
       rfl rfl hcore.closing_state.1.mp

@@ -51,7 +51,7 @@ abbrev activeRow (reset : conn.Conn B E) (ends : conn.Ends) (baseSum : U64) (max
     conn.Conn B E :=
   { reset with
     incarnation := { reset.incarnation with
-      ends, tx_base_sum := baseSum, tx_max_len := maxLen, opened := .Active, wait_v6 := 0#u64 }
+      ends, tx_base_sum := baseSum, tx_max_len := maxLen, opened := .Active, wait_v6 := 0#u128 }
     recovery_exit := none, owes := true, now, listener_port := none, generation }
 
 /-- The row `refresh_cold_mask` gets: the started row in SYN-SENT with the

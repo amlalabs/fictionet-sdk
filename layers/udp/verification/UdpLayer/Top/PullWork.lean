@@ -648,7 +648,7 @@ theorem udp_deferred_work_lt
 time keeps the table readable and lowers `pullWork`. -/
 theorem udp_waiting_v6_deferred_work_lt
     (rows : Machines.Storage.RowsLawful (rowsInst mem))
-    {n : Usize} {s v marked next : Udp X M P R AD} {now hop : U64} {hd : fictionet_core.layer.Header Rd}
+    {n : Usize} {s v marked next : Udp X M P R AD} {now : U64} {hop : U128} {hd : fictionet_core.layer.Header Rd}
     (table : TableReads mem n s) (early : now.val < U64.max)
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (some hd, v))
     (waits : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem v hop = ok marked)

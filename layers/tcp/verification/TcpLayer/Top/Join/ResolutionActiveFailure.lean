@@ -123,7 +123,7 @@ theorem kept_resolution_failed {Secret : Type} {cfgOf : Secret → TcpProtoSpec.
   · simpa [downs_append, Rfc.madeDown, List.flatMap_append, TcpProtoSpec.HostCalls.form, CallsEv.down] using kept.down
 
 /-- `names` are the connections whose row waits for `token` and has its reports on. -/
-def ToldFrom (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (token : U64)
+def ToldFrom (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (token : U128)
     (names : List Nat) : Prop :=
   ∀ nm, nm ∈ names ↔ ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧
     row.incarnation.wait_v6 = token ∧ row.settings.reports = .On
@@ -134,7 +134,7 @@ any remaining marker. -/
 theorem failed_v6_extends_resolution_trace
     {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)}
     {history : List ResolutionEvent} {h : List LayerEv} {waits : Nat → Option Nat} {count : Usize}
-    (now token : U64) (nonzero : token ≠ 0#u64)
+    (now : U64) (token : U128) (nonzero : token ≠ 0#u128)
     (countRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (queue : HostQueueInv mem laws s log)
     (trace : ResolutionTrace history waits) (agrees : ResolutionHistoryAgrees history h)
@@ -172,7 +172,7 @@ theorem failed_v6_extends_resolution_trace
   obtain ⟨prior, seen, rfl⟩ := (slots i row).mp present
   by_cases matched : prior.incarnation.wait_v6 = token
   · simp [TcpEffect.failIfWaiting, matched, TcpEffect.failedResolutionRow] at marked
-  · have priorMarked : prior.incarnation.wait_v6 ≠ 0#u64 := by
+  · have priorMarked : prior.incarnation.wait_v6 ≠ 0#u128 := by
       simpa [TcpEffect.failIfWaiting, matched] using marked
     have current := accounted i prior seen priorMarked
     have different : prior.incarnation.wait_v6.val ≠ token.val :=
@@ -185,7 +185,7 @@ theorem failed_v6_keeps_open
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
-    {waits : Nat → Option Nat} (now token : U64) (nonzero : token ≠ 0#u64)
+    {waits : Nat → Option Nat} (now : U64) (token : U128) (nonzero : token ≠ 0#u128)
     (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h)
     (trace : ResolutionTrace (resolutions log) waits)
     (agrees : ResolutionHistoryAgrees (resolutions log) h)
@@ -348,7 +348,7 @@ theorem OpenResolutionRelOf.failed
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
-    (lasting : Lasting settled) (now token : U64) (nonzero : token ≠ 0#u64)
+    (lasting : Lasting settled) (now : U64) (token : U128) (nonzero : token ≠ 0#u128)
     (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h) :
     ∃ next names, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧ ToldFrom mem s token names ∧
       OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next
@@ -374,7 +374,7 @@ theorem tcp_resolution_failed_within
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {g : List (CallsEv Msg)} {T : U64}
     {s : Tcp M Bf Rn Rw Ow} {h : List LayerEv}
-    (token : U64) (nonzero : token ≠ 0#u64)
+    (token : U128) (nonzero : token ≠ 0#u128)
     (related : Within (OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled)
       (openResolutionForm config deviceMtu key cookieKey settled) g T s h)
     (lasting : Lasting settled := by exact fun _ _ _ _ still => still) :

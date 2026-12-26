@@ -160,7 +160,7 @@ theorem WaitersHeld.of_same_log (held : WaitersHeld mem before log) (kept : Rows
 /-- The row at `at_` begins to wait for `token`, and the log says so. -/
 theorem WaitersHeld.of_waiting (held : WaitersHeld mem before log)
     (quiet : ∀ token nm, .resolution (.waiting token (some nm)) ∉ es) {at_ : Usize} {row : conn.Conn Bf Rn}
-    {token : U64} (slot : SlotSome mem after at_ row) (mark : row.incarnation.wait_v6 = token)
+    {token : U128} (slot : SlotSome mem after at_ row) (mark : row.incarnation.wait_v6 = token)
     (named : slotRecordId at_ row ∈ HostForm.names (toHostLog log))
     (others : ∀ i r, i ≠ at_ → (SlotSome mem after i r ↔ SlotSome mem before i r)) :
     WaitersHeld mem after (log ++ es ++ [.resolution (.waiting token.val (some (slotRecordId at_ row)))]) where

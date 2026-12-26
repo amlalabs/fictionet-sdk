@@ -97,7 +97,7 @@ theorem deferred_keeps_send_error
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred at run
   exact deferred_chosen_keeps mem run
 
-theorem waiting_for_v6_keeps_send_error {hop : U64}
+theorem waiting_for_v6_keeps_send_error {hop : U128}
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem u hop = ok u₁) :
     u₁.send_error = u.send_error := by
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 at run

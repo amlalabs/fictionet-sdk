@@ -38,7 +38,7 @@ theorem OpenResolutionRelOf.with_too_big {s : Tcp M Bf Rn Rw Ow}
     WaitersAccounted.of_same_rows rfl accounted, held.of_same_log (.of_rows rfl), lost⟩
 
 theorem tcp_resolution_failed {s : Tcp M Bf Rn Rw Ow} {h : List LayerEv}
-    (now token : U64) (nonzero : token ≠ 0#u64)
+    (now : U64) (token : U128) (nonzero : token ≠ 0#u128)
     (related : ∃ log, OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
     (lasting : Lasting settled := by exact fun _ _ _ _ still => still) :
     ∃ next, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
@@ -54,7 +54,7 @@ theorem tcp_resolution_waiting
       ∃ out next events, (tcpTakes mem).LayerInst.prepare s now = ok (out, next) ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ events) crossed)
     {s offered : Tcp M Bf Rn Rw Ow} {prior h : List LayerEv} {now : U64}
-    {hd : fictionet_core.layer.Header Rd} (token : U64) (nonzero : token ≠ 0#u64)
+    {hd : fictionet_core.layer.Header Rd} (token : U128) (nonzero : token ≠ 0#u128)
     (before : ∃ log, OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log prior)
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, offered))
     (related : ∃ log, OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled offered log h)

@@ -37,7 +37,7 @@ the caller is adding the waiting event. -/
 theorem timerRowWaiting_plus
     {s s' : Tcp M Bf Rn Rw Ow} {l es after : List (CallsEv Msg)} {prior h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header Rd} {at_ : Usize}
-    (token : U64)
+    (token : U128)
     (before : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l prior)
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
@@ -143,7 +143,7 @@ theorem tcp_waiting_plus
       ∃ out next trace, (tcpTakes mem).LayerInst.prepare s now = ok (out, next) ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ trace) history)
     {start offered : Tcp M Bf Rn Rw Ow} {beforeHistory history : List LayerEv} {readyLog : List (CallsEv Msg)} {now : U64}
-    {header : fictionet_core.layer.Header Rd} (token : U64)
+    {header : fictionet_core.layer.Header Rd} (token : U128)
     (before : ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu start log beforeHistory)
     (prepared : (tcpTakes mem).LayerInst.prepare start now = ok (some header, offered))
     (ready : TcpTopInvPlus mem laws config key cookieKey deviceMtu offered readyLog history) :

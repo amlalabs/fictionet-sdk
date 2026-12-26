@@ -301,14 +301,14 @@ def BelowOk (f : StackFns M Bf Rn Rw Ow)
   (∀ now, ∃ s' es, f.textWaits s now = ok s' ∧ Rel s' (l ++ es) h ∧
     (formOf c).At ((formOf c).clock l now) es ∧
     OnTime (formOf c) l es ((formOf c).clock l now) ((formOf c).clock l now)) ∧
-  (∀ (now token : U64) hd s₁, token ≠ 0#u64 → m.LayerInst.prepare s now = ok (some hd, s₁) →
+  (∀ (now : U64) (token : U128) hd s₁, token ≠ 0#u128 → m.LayerInst.prepare s now = ok (some hd, s₁) →
     ∃ row s₂ s₃ es, f.isRow s₁ = ok row ∧ m.LayerInst.waiting_for_v6 s₁ token = ok s₂ ∧
       m.LayerInst.deferred s₂ now = ok s₃ ∧
       Rel s₃ (l ++ es) (h ++ [.waiting token.val, .deferred (callTime now)]) ∧
       (formOf c).At ((formOf c).clock l now) es ∧
       OnTime (formOf c) l es ((formOf c).clock l now) ((formOf c).clock l now) ∧
       (row = true ↔ ∃ nm, .base (.resolution (.waiting token.val (some nm))) ∈ es)) ∧
-  ∀ now token : U64, token ≠ 0#u64 → ∃ s' told, m.LayerInst.failed_v6 s now token = ok s' ∧
+  ∀ (now : U64) (token : U128), token ≠ 0#u128 → ∃ s' told, m.LayerInst.failed_v6 s now token = ok s' ∧
     Rel s' (l ++ [.base (.resolution (.failed token.val told))]) (h ++ [.failed token.val]) ∧
     ∀ cs, Reads c l cs → ToldOk cs l token.val told
 

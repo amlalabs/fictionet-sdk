@@ -49,7 +49,7 @@ theorem RowsKept.of_emit
 /-- After a refusal of the segment chosen in `chosen`: the row is held as it was, or it is the row
 of that segment, whoever held it holds it, and it waits for nothing. -/
 def RefusedRow {B E : Type} (chosen : Prepared) (i : Usize) (old row : conn.Conn B E) : Prop :=
-  SameHolder old row ∨ (chosen = .Row i ∧ HeldAs old row ∧ row.incarnation.wait_v6 = 0#u64)
+  SameHolder old row ∨ (chosen = .Row i ∧ HeldAs old row ∧ row.incarnation.wait_v6 = 0#u128)
 
 theorem RefusedRow.held {B E : Type} {chosen : Prepared} {i : Usize} {old row : conn.Conn B E}
     (refused : RefusedRow chosen i old row) : HeldAs old row :=
@@ -74,7 +74,7 @@ def RefusedSent (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (i :
     output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built s.clock =
       ok sent ∧
-    row = unsentAfterSent (planOccupies s.built.plan) { marks.row sent with incarnation.wait_v6 := 0#u64 }
+    row = unsentAfterSent (planOccupies s.built.plan) { marks.row sent with incarnation.wait_v6 := 0#u128 }
 
 /-- `unsent_chosen` on the host with its chosen row marked. -/
 private theorem RowsRel.of_unsent_marked (laws : TcpStorageLaws mem) {before marked after : Tcp M Bf Rn Rw Ow}
@@ -90,11 +90,11 @@ private theorem RowsRel.of_unsent_marked (laws : TcpStorageLaws mem) {before mar
     (run : Tcp.unsent_chosen mem marked now = ok after) : RowsRel mem (RefusedSent mem before) before after := by
   obtain ⟨back, _, edit, sent, _, write, _⟩ :=
     unsent_chosen_row_spec mem laws.rows marked after now i _ selected' ((reads i).trans (ite_eq_left rfl)) run
-  rw [settled, built, rowAtClock_same (row := { marks.row row with incarnation.wait_v6 := 0#u64 }) rowNow] at sent
+  rw [settled, built, rowAtClock_same (row := { marks.row row with incarnation.wait_v6 := 0#u128 }) rowNow] at sent
   obtain ⟨_, unwaited, rfl⟩ := TcpLayerSentFrame.sent_of_unwaited (c := marks.row row) sent
   obtain ⟨sentRow, native, rfl⟩ := TcpLayerSentFrame.sent_of_fields marks unwaited
   obtain ⟨count', reads'⟩ := laws.rows.2.1 marked.rows i _ back edit
-    (unsentAfterSent (planOccupies marked.built.plan) { marks.row sentRow with incarnation.wait_v6 := 0#u64 })
+    (unsentAfterSent (planOccupies marked.built.plan) { marks.row sentRow with incarnation.wait_v6 := 0#u128 })
   refine .of_reads (fun _ _ => .inl rfl) (by rw [write]; exact count'.trans count) fun j => ?_
   rw [write]
   by_cases here : j = i

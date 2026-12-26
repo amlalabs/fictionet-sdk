@@ -35,7 +35,7 @@ theorem unsent_chosen_row (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn R
     (hsent : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { x with incarnation := { x.incarnation with wait_v6 := 0#u64 } } s.built s.clock = ok after)
+      { x with incarnation := { x.incarnation with wait_v6 := 0#u128 } } s.built s.clock = ok after)
     (hcount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
       (back (some (TcpLayerTopTimersBurst.unsentAfterSent
         (TcpLayerTopTimersBurst.planOccupies s.built.plan) after))) = ok cnt)

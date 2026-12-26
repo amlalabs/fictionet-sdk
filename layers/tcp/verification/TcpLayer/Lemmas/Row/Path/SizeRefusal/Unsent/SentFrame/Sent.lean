@@ -87,8 +87,8 @@ theorem sent_of_fields {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM :
 theorem sent_of_unwaited {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {c r : conn.Conn B E} {built : output.Built} {now : U64}
-    (run : output.Conn.sent iR iM eR eM { c with incarnation.wait_v6 := 0#u64 } built now = ok r) :
-    ∃ sent, output.Conn.sent iR iM eR eM c built now = ok sent ∧ r = { sent with incarnation.wait_v6 := 0#u64 } :=
+    (run : output.Conn.sent iR iM eR eM { c with incarnation.wait_v6 := 0#u128 } built now = ok r) :
+    ∃ sent, output.Conn.sent iR iM eR eM c built now = ok sent ∧ r = { sent with incarnation.wait_v6 := 0#u128 } :=
   sent_of_fields { waitToken := some 0#u64 } run
 
 theorem sent_path {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -115,8 +115,8 @@ theorem sent_ok_clear_wait {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     {c r : conn.Conn B E} {built : output.Built} {now : U64}
     (h : output.Conn.sent iR iM eR eM c built now = ok r) :
-    output.Conn.sent iR iM eR eM { c with incarnation.wait_v6 := 0#u64 } built now =
-      ok { r with incarnation.wait_v6 := 0#u64 } :=
+    output.Conn.sent iR iM eR eM { c with incarnation.wait_v6 := 0#u128 } built now =
+      ok { r with incarnation.wait_v6 := 0#u128 } :=
   ok_of_sim (sent_fields iR iM eR eM { waitToken := some 0#u64 } c built now) h
 
 /-- Committing a prepared segment preserves its existing waiter. The caller

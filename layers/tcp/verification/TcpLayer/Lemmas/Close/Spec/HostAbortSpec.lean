@@ -83,7 +83,7 @@ abbrev closedRow (c : conn.Conn B E) : conn.Conn B E :=
       user_timeout_at := seq.FAR,
       keep_alive_owed := conn.KeepAlive.No,
       tw_at_far := false,
-      wait_v6 := 0#u64 } }
+      wait_v6 := 0#u128 } }
 
 /-- The row an ABORT leaves: closed, the FIN it had received forgotten with the
 octets. -/

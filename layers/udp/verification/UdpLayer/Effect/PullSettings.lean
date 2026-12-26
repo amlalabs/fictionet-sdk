@@ -55,7 +55,7 @@ theorem udp_pull_error_sources_commute {u u' : Udp X M P R AD} {v4 : U32} {v6 : 
   exact ⟨old, (pull_ip_refusal_effect mem u now hErr).trans (by rw [refillOld, Std.bind_ok]), moved,
     settings.1, settings.2.1, settings.2.2.1⟩
 
-theorem failed_v6_settings {s s' : Udp X M P R AD} {now hop : U64}
+theorem failed_v6_settings {s s' : Udp X M P R AD} {now : U64} {hop : U128}
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now hop = ok s') :
     UdpSettings s' = UdpSettings s := by
   obtain ⟨_, refill⟩ := failed_v6_run mem run

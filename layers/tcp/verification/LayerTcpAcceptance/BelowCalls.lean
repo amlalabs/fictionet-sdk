@@ -28,8 +28,8 @@ variable {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Opt
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
 
 theorem GivesRel.putOff (given : GivesRel mem laws config key cookieKey deviceMtu s l h)
-    {offered : Tcp M Bf Rn Rw Ow} {now token : U64} {hd : fictionet_core.layer.Header Rd}
-    (nonzero : token ≠ 0#u64) (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, offered)) :
+    {offered : Tcp M Bf Rn Rw Ow} {now : U64} {token : U128} {hd : fictionet_core.layer.Header Rd}
+    (nonzero : token ≠ 0#u128) (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, offered)) :
     let r := settleForm config key cookieKey deviceMtu
     ∃ row marked next es, Tcp.prepared_is_row mem offered = ok row ∧
       (tcpTakes mem).LayerInst.waiting_for_v6 offered token = ok marked ∧
@@ -55,7 +55,7 @@ theorem GivesRel.putOff (given : GivesRel mem laws config key cookieKey deviceMt
 
 /-- `told` are the connections whose row has the mark and its reports on. -/
 theorem GivesRel.failed (given : GivesRel mem laws config key cookieKey deviceMtu s l h) (now : U64)
-    {token : U64} (nonzero : token ≠ 0#u64) :
+    {token : U128} (nonzero : token ≠ 0#u128) :
     ∃ next told, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧ ToldFrom mem s token told ∧
       GivesRel mem laws config key cookieKey deviceMtu next
         (l ++ [.base (.resolution (.failed token.val told))]) (h ++ [.failed token.val]) := by
@@ -71,7 +71,7 @@ end steps
 section waiting
 
 variable {cs : Nat → List (Inc Msg)} {l : List TcpSettleEv} {nm : Nat} {c : TcpInit M Bf Rn Rw Ow}
-  {s : Tcp M Bf Rn Rw Ow} {h : List LayerEvSettle} {token : U64}
+  {s : Tcp M Bf Rn Rw Ow} {h : List LayerEvSettle} {token : U128}
 
 /-- `Waiting` says that the last wait of `nm` still stands, and that `nm` is open now. -/
 theorem Waiting.last {token : Nat} (waits : Waiting cs l nm token) :

@@ -104,19 +104,19 @@ theorem refused_prepared_row
     (committed : ∀ next,
       output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u64 }) s.built (effNow s now) = ok next →
-      TcpLayerTopTimersRowEmit.SentCorePreserved (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u64 }) next ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u128 }) s.built (effNow s now) = ok next →
+      TcpLayerTopTimersRowEmit.SentCorePreserved (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u128 }) next ∧
       TcpLayerTopTimersRowEmit.SentFlightPost law mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u64 }) next s.built.plan)
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u128 }) next s.built.plan)
     (run : Tcp.unsent_chosen mem s now = ok after) :
     retryBurst mem after < retryBurst mem s := by
   obtain ⟨n, counted, bound, observed⟩ := present
   exact unsent_chosen_row_retry_burst_lt mem storage s after now i n old selected
     counted bound observed (fun next sent => by
       refine ⟨?_, sent_next_le_max _ _ _ _ (effNow s now)
-        (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u64 })
+        (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u128 })
         next s.built ready.next_max sent⟩
-      cases prepared_sent_row_progress (ready.wait_v6 0#u64) sent (committed next sent) with
+      cases prepared_sent_row_progress (ready.wait_v6 0#u128) sent (committed next sent) with
       | ordinary less => exact .ordinary less
       | repair work mss shrinks => exact .repair work mss shrinks) run
 

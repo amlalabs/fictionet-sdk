@@ -112,7 +112,7 @@ private theorem wait_rows_sim {c : Cfg} {s : Udp X M P R AD}
 /-- A resolution notice does not change the existing UDP simulation when
 it marks waiters. Refilling the report slot is a separate effect. -/
 theorem mark_failed_rows_sim {c : Cfg} {s : Udp X M P R AD}
-    {q : Udp.Host.Run} {ups : List Up'} {n : Usize} {after : R} {hop : U64}
+    {q : Udp.Host.Run} {ups : List Up'} {n : Usize} {after : R} {hop : U128}
     (law : RowsLaw mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (sim : Sim mem c s q ups n)
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count after = ok n)
@@ -129,7 +129,7 @@ The joined trace can use the row read to record which datagram waited. -/
 theorem waiting_for_v6_sim {c : Cfg} {s : Udp X M P R AD}
     {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (sim : Sim mem c s q ups n)
-    (token : U64) :
+    (token : U128) :
     ∃ next, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token =
       ok next ∧ Sim mem c next q ups n := by
   obtain ⟨next, run, ⟨unchanged, _⟩ | ⟨sock, access, fields, count, read⟩⟩ :=
@@ -169,7 +169,7 @@ theorem queue_failed_resolution_returns {c : Cfg} {s : Udp X M P R AD}
 /-- Read the callback's effect on the simulation. Marking waiters is silent.
 A refill removes one waiting send and records the corresponding error. -/
 theorem failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
-    {q : Udp.Host.Run} {ups : List Up'} {n : Usize} {now hop : U64}
+    {q : Udp.Host.Run} {ups : List Up'} {n : Usize} {now : U64} {hop : U128}
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (sim : Sim mem c s q ups n)
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
@@ -201,7 +201,7 @@ theorem failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
 
 /-- The native resolution callback returns on the UDP simulation. -/
 theorem failed_resolution_returns {c : Cfg} {s : Udp X M P R AD}
-    {q : Udp.Host.Run} {ups : List Up'} {n : Usize} (now hop : U64)
+    {q : Udp.Host.Run} {ups : List Up'} {n : Usize} (now : U64) (hop : U128)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (sim : Sim mem c s q ups n) :
     ∃ s', Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6

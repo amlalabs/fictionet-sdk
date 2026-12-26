@@ -354,13 +354,13 @@ structure JoinResolution (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
   takeFailed : ∀ {l h}, I₁ l h → ∃ o l',
     lo.LayerInst.take_failed_v6 l = ok (o, l') ∧
       I₁ l' (h ++ o.toList.map fun t => Ev.failedUp t.val)
-  failed : ∀ {l l' h u k now} (t : U64), I₁ l h →
+  failed : ∀ {l l' h u k now} (t : U128), I₁ l h →
     lo.LayerInst.take_failed_v6 l = ok (some t, l') → okT now → I₂ u k → ∃ u',
     up.LayerInst.failed_v6 u now t = ok u' ∧ I₂ u' (k ++ [Ev.failed t.val])
   resolving : ∀ {l h} (q : Rq), I₁ l h → ∃ o l',
     lo.LayerInst.resolving_v6 l q = ok (o, l') ∧
       I₁ l' (h ++ o.toList.map fun t => Ev.resolving t.val)
-  waiting : ∀ {l l' h u u' k now u₀ k₀ hd} (t : U64), I₁ l h →
+  waiting : ∀ {l l' h u u' k now u₀ k₀ hd} (t : U128), I₁ l h →
     lo.LayerInst.resolving_v6 l hd.requested = ok (some t, l') → okT now →
     up.LayerInst.deferred u now = ok u' →
     I₂ u' (k ++ [Ev.deferred (callTime now)]) →

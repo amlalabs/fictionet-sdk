@@ -205,7 +205,7 @@ theorem Keeps.of_unshut {next row : conn.Conn B E} (waiter : waiter next = waite
 /-- A step that closes the row: the wait of its connection ends. -/
 theorem Keeps.of_closed {next row : conn.Conn B E}
     (generation : next.generation.val = row.generation.val) (orphaned : next.orphaned = row.orphaned)
-    (closed : next.incarnation.state = .Closed) (gone : next.incarnation.wait_v6 = 0#u64)
+    (closed : next.incarnation.state = .Closed) (gone : next.incarnation.wait_v6 = 0#u128)
     (drained : row.recv_buffer.len = 0#usize → next.recv_buffer.len = 0#usize)
     (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row :=
   ⟨generation, orphaned, fun live => (live closed).elim, fun _ => .inl gone, fun _ => .inl closed,

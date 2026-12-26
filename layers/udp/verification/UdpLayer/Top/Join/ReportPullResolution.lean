@@ -37,7 +37,7 @@ private theorem udp_report_pull_append {s next : Udp X M P R AD}
 refills the same report slot in the enlarged history. -/
 theorem udp_report_pull_failed
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {s : Udp X M P R AD} {history : List UdpPullHistoryItem} (now token : U64)
+    {s : Udp X M P R AD} {history : List UdpPullHistoryItem} (now : U64) (token : U128)
     (related : ∃ log, UdpReportPullRel mem c facts n s log history) :
     ∃ next, (UdpLayer).failed_v6 s now token = ok next ∧
       ∃ log, UdpReportPullRel mem c facts n next log (history ++ [.failed token.val]) := by
@@ -59,7 +59,7 @@ theorem udp_report_pull_waiting
     (metadata : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {s₀ s : Udp X M P R AD} {h₀ h : List UdpPullHistoryItem} {now : U64} {hd : layer.Header Rd}
-    (token : U64)
+    (token : U128)
     (before : ∃ log, UdpReportPullRel mem c facts n s₀ log h₀)
     (prepare : (UdpLayer).prepare s₀ now = ok (some hd, s))
     (ipv6 : ∃ address, hd.requested.destination = .V6 address)

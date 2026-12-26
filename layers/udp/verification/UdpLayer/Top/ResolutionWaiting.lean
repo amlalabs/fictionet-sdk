@@ -21,7 +21,7 @@ theorem ResolutionCallRel.waiting {X M P R AD : Type}
     (selected : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows s.chosen = ok (some sock))
     (nonempty : sock.tx.len ≠ 0#usize)
     {packet : PendingSend} (head : (pendingAtRow s.chosen tagged).head? = some packet)
-    (ipv6 : packet.request.destination.isV4 = false) (token : U64) :
+    (ipv6 : packet.request.destination.isV4 = false) (token : U128) :
     ∃ next after tagged',
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token = ok next ∧
       ResolutionCallRel mem c facts n next (l ++ [.notice (.waiting token.val)])

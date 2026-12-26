@@ -181,17 +181,17 @@ theorem iface_resolution_failure {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     (ipResolving : ∀ {s h} (q : Rq₀), (∃ l, Rel₂ s l h) → ∃ o s',
       l₂.LayerInst.resolving_v6 s q = ok (o, s') ∧
         ∃ l, Rel₂ s' l (h ++ o.toList.map fun t => Ev.resolving t.val))
-    (tcpFailed : ∀ {l l' g a h} (now t : U64),
+    (tcpFailed : ∀ {l l' g a h} (now : U64) (t : U128),
       ChainInv l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h) l g →
       (chainT l₂ l₁ ti rix).LayerInst.take_failed_v6 l = ok (some t, l') → True →
       (∃ l, Rel₃ a l h) → ∃ a',
       u₁.LayerInst.failed_v6 a now t = ok a' ∧ ∃ l, Rel₃ a' l (h ++ [.failed t.val]))
-    (udpFailed : ∀ {l l' g b h} (now t : U64),
+    (udpFailed : ∀ {l l' g b h} (now : U64) (t : U128),
       ChainInv l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h) l g →
       (chainT l₂ l₁ ti rix).LayerInst.take_failed_v6 l = ok (some t, l') → True →
       (∃ l, Rel₄ b l h) → ∃ b',
       u₂.LayerInst.failed_v6 b now t = ok b' ∧ ∃ l, Rel₄ b' l (h ++ [.failed t.val]))
-    (tcpWaiting : ∀ {l l' g a₀ h₀ a h a' now hd} (t : U64),
+    (tcpWaiting : ∀ {l l' g a₀ h₀ a h a' now hd} (t : U128),
       ChainInv l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h) l g →
       (chainT l₂ l₁ ti rix).LayerInst.resolving_v6 l hd.requested = ok (some t, l') →
       (∃ l, Rel₃ a₀ l h₀) →
@@ -199,7 +199,7 @@ theorem iface_resolution_failure {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
       u₁.LayerInst.deferred a now = ok a' → ∃ w d,
         u₁.LayerInst.waiting_for_v6 a t = ok w ∧ u₁.LayerInst.deferred w now = ok d ∧
         ∃ l, Rel₃ d l (h ++ [Ev.waiting t.val, Ev.deferred (callTime now)]))
-    (udpWaiting : ∀ {l l' g b₀ h₀ b h b' now hd} (t : U64),
+    (udpWaiting : ∀ {l l' g b₀ h₀ b h b' now hd} (t : U128),
       ChainInv l₁ l₂ (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h) l g →
       (chainT l₂ l₁ ti rix).LayerInst.resolving_v6 l hd.requested = ok (some t, l') →
       (∃ l, Rel₄ b₀ l h₀) →

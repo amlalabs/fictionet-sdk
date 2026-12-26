@@ -42,7 +42,7 @@ private theorem WaitersAccounted.of_written_unsent
       ok (some row, back))
     (write : written.rows = back (some next))
     (marker : next.generation = row.generation ∧ next.incarnation.wait_v6 = row.incarnation.wait_v6 ∨
-      next.incarnation.wait_v6 = 0#u64) :
+      next.incarnation.wait_v6 = 0#u128) :
     WaitersAccounted (mem := mem) after waits :=
   (accounted.of_row_write laws edit write marker).of_unsent_chosen (laws := laws)
     (.inr ⟨i, next, selected, ((slot_write laws edit write).2.2 _ present).2⟩) run
