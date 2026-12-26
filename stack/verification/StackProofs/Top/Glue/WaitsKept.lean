@@ -102,7 +102,7 @@ private theorem WaitsCarried.drained {now : U64} {link ip u out} {s : Stack p.R 
     (run : StackEffect.DrainRun (socketUpper p.tcp p.udp) now link ip u out) (waits : Waits { s with link, ip } u) :
     Waits { s with link := out.1, ip := out.2.1 } out.2.2 ∧ out.2.2.config_gen = u.config_gen := by
   induction run with
-  | stop pull => exact ⟨kept.unmoved waits (.of_link ⟨.pull pull, .refl _, rfl, id⟩ (pull_timer pull) rfl), rfl⟩
+  | stop pull => exact ⟨kept.unmoved waits (.of_link ⟨.pull pull, .refl _, rfl, id⟩ (LinkLayerTop.pull_timer pull) rfl), rfl⟩
   | taken _ told _ ih =>
     have ⟨last, count⟩ := ih (kept.told waits told _)
     exact ⟨last, count.trans (unblocked_keeps_config_gen told)⟩
@@ -176,8 +176,8 @@ theorem intake : IntakeKept p (WaitsEntered Before) (WaitsInStep Before) (WaitsI
   first := {
     current := fun entered same => by
       have inStep : SocketsInStep _ _ := same.elim (.equal entered.marked) fun has => ⟨entered.marked, has⟩
-      exact ⟨inStep, entered.now_.resolve_right fun needs => nomatch inStep.has.symm.trans needs⟩
-    sync := fun entered run => have ⟨_, waits⟩ := entered.held; ⟨.sync entered.marked run, kept.first.sync waits run _⟩
+      exact ⟨inStep, entered.now_.resolve_right fun needs => nomatch Library.ok_inj (inStep.has.symm.trans needs)⟩
+    sync := fun entered run => entered.held.elim fun _ waits => ⟨.sync entered.marked run, kept.first.sync waits run _⟩
     refresh := kept.first.refresh }
   again := {
     current := fun held _ => held
@@ -197,9 +197,9 @@ theorem WaitsKept.polls (kept : WaitsKept p Before Waits) (medium : fictionet_la
     PollKept p medium LowerRest (WaitsEntered Before) (WaitsInStep Before) (WaitsInStep Waits) where
   toIntakeKept := kept.intake
   rest := lower_rest_kept
-  tcp here rest held ran := ⟨held.same (TurnLimit.tcp_step_unlimited ran).2.2 (tcp_step_keeps_config_gen ran),
+  tcp here rest held ran := ⟨held.same (TurnLimit.tcp_step_unlimited _ _ _ ran).2.2 (tcp_step_keeps_config_gen ran),
     kept.tcp here rest held.waits ran⟩
-  udp here rest held ran := ⟨held.same (TurnLimit.udp_step_unlimited ran).2.2 (udp_step_keeps_config_gen ran),
+  udp here rest held ran := ⟨held.same (TurnLimit.udp_step_unlimited _ _ _ ran).2.2 (udp_step_keeps_config_gen ran),
     kept.udp here rest held.waits ran⟩
   lower _ reached held run :=
     ⟨held.same (lower_step_keeps_config_gen run) rfl, kept.untold held.waits (.lower_step reached run)⟩

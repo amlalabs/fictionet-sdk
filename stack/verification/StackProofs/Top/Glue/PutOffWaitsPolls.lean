@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Top.Glue.PollKept
+import StackProofs.Top.Glue.PollPublicReachedSettingsIpPolls
 import StackProofs.Top.Glue.PutOffWaitsLower
 
 /-! # What IP put off, Link still waits for: a configuration and the polls
@@ -32,10 +33,10 @@ private theorem prepare (p : PublicProfile) (medium : fictionet_layer_link.Mediu
 theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) :
     PollKept p medium (fun _ => True) (fun a _ => PutOffWaits medium a.link a.ip) (fun a _ => PutOffWaits medium a.link a.ip)
       (fun a _ => PutOffWaits medium a.link a.ip) where
-  rest := ⟨fun _ _ => trivial, fun _ _ => trivial, fun _ _ => trivial⟩
-  tcp _ _ held ran := (tcp_step_keeps_ip_property ipKeeper.toIpQuietKeeper _ _ _ _ ran).1
+  rest := ⟨fun _ _ => trivial, fun _ _ _ => trivial, fun _ _ _ => trivial, fun _ => trivial⟩
+  tcp _ _ held ran := (tcp_step_keeps_ip_property ipKeeper.toIpSendKeeper _ _ _ _ ran).1
     (tcp_step_keeps_link linkKeeps ran held)
-  udp _ _ held ran := (udp_step_keeps_ip_property ipKeeper.toIpQuietKeeper _ _ _ _ ran).1
+  udp _ _ held ran := (udp_step_keeps_ip_property ipKeeper.toIpSendKeeper _ _ _ _ ran).1
     (udp_step_keeps_link linkKeeps ran held)
   table held _ := held
   mark := id

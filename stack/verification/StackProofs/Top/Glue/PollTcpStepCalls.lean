@@ -90,33 +90,55 @@ theorem prepare_tcp_eth_calls
     exact (TcpEgressCalls.nil.prepared offered).unsent unsent
   | later offered _ _ deferred => exact (TcpEgressCalls.nil.prepared offered).deferred deferred
 
-theorem emit_tcp_ip_calls
+/-- `emit_tcp_ip` leaves TCP's host, or TCP wrote its segment. -/
+theorem emit_tcp_ip_host
     {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.IpPlan} {buf out' : Slice U8}
     (h : tx.Stack.emit_tcp_ip mem st t plan buf = ok (st', t', out')) :
-    TcpEgressCalls mem t t' := by
+    t' = t ∨ ∃ now out written, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
+      t now out = ok (t', written) := by
   unfold tx.Stack.emit_tcp_ip at h; dsimp only at h; split at h
   · pop2 h; split at h
     · pop2 h; obtain ⟨⟨t1, _⟩, hemit, h⟩ := Library.bind_ok_inv h
       simp only [Std.uncurry_apply_pair] at h; pop2 h; pop2 h
       simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h
-      exact TcpEgressCalls.nil.emitted hemit
-    · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact .nil
-  · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact .nil
+      exact .inr ⟨_, _, _, hemit⟩
+    · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact .inl rfl
+  · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact .inl rfl
+
+theorem emit_tcp_ip_calls
+    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {plan : tx.IpPlan} {buf out' : Slice U8}
+    (h : tx.Stack.emit_tcp_ip mem st t plan buf = ok (st', t', out')) :
+    TcpEgressCalls mem t t' := by
+  obtain rfl | ⟨_, _, _, run⟩ := emit_tcp_ip_host h
+  · exact .nil
+  · exact .emitted .nil run
+
+/-- `emit_tcp_eth` leaves TCP's host, or TCP wrote its segment. -/
+theorem emit_tcp_eth_host
+    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {plan : tx.EthPlan} {buf out' : Slice U8}
+    (h : tx.Stack.emit_tcp_eth mem st t plan buf = ok (st', t', out')) :
+    t' = t ∨ ∃ now out written, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
+      t now out = ok (t', written) := by
+  unfold tx.Stack.emit_tcp_eth at h; dsimp only at h; split at h
+  · pop2 h; pop2 h; obtain ⟨⟨t1, _⟩, hemit, h⟩ := Library.bind_ok_inv h
+    simp only [Std.uncurry_apply_pair] at h; pop2 h; pop2 h; pop2 h; split at h
+    · pop2 h; pop h; simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h
+      exact .inr ⟨_, _, _, hemit⟩
+    · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h
+      exact .inr ⟨_, _, _, hemit⟩
+  · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact .inl rfl
 
 theorem emit_tcp_eth_calls
     {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.EthPlan} {buf out' : Slice U8}
     (h : tx.Stack.emit_tcp_eth mem st t plan buf = ok (st', t', out')) :
     TcpEgressCalls mem t t' := by
-  unfold tx.Stack.emit_tcp_eth at h; dsimp only at h; split at h
-  · pop2 h; pop2 h; obtain ⟨⟨t1, _⟩, hemit, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h; pop2 h; pop2 h; pop2 h; split at h
-    · pop2 h; pop h; simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h
-      exact TcpEgressCalls.nil.emitted hemit
-    · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h
-      exact TcpEgressCalls.nil.emitted hemit
-  · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact .nil
+  obtain rfl | ⟨_, _, _, run⟩ := emit_tcp_eth_host h
+  · exact .nil
+  · exact .emitted .nil run
 
 /-- `send_tcp_ip` leaves UDP, whether the device gave a buffer or not. -/
 theorem send_tcp_ip_calls
