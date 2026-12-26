@@ -147,8 +147,10 @@ private theorem may_ask6 (eth : EthernetAt a) (early : a.now.val < a.due.val)
             rw [is_router_spec, ok.injEq, decide_eq_true_eq] at kept
             have live : row.failed = false := kept.elim (·.2) fun shut => Bool.eq_false_iff.mpr fun failed => by
               simp [mayTake, placeRankValue, failed] at shut
-            refine ⟨some_, absent row member, live, kept.symm.imp (fun shut => ?_) (·.1), timer_runs inv source early member some_ live⟩
-            cases reach : row.entry.reach <;> cases wants : row.want_ns <;> simp [mayTake, placeRankValue, live, reach, wants] at shut ⊢
+            refine ⟨some_, absent row member, live, kept.symm.imp (fun shut => ?_) (·.1),
+              timer_runs inv source early member some_ live⟩
+            cases reach : row.entry.reach <;> cases wants : row.want_ns <;>
+              simp [mayTake, placeRankValue, live, reach, wants] at shut ⊢
           · by_cases some_ : router.address = 0#u128
             · simp [lifetimeOver, some_]
             · have lasts := (inv.routers_fields router member some_).2

@@ -18,7 +18,8 @@ variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigE
 
 /-- An entry that is owed a multicast solicitation began less than RetransTimer ago, and so did the last one to its neighbor go
 out, or more than eight others lost their entries that were solicited since. -/
-theorem owed_lately {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (sends : ¬ awaitsTest s.nd)
+theorem owed_lately {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    (sends : ¬ awaitsTest s.nd)
     (rests : s.due.val = U64.max ∨ t < s.due.val) {a : _root_.Link.Nd.Ip6} (owed : (a, .multicastNs) ∈ q.nd.owedNs) :
     t < q.nd.since a + q.nd.vars.retransTimer ∧
       ((∃ w ∈ (q.nd.nsTimes a).getLast?, t < w + q.nd.vars.retransTimer) ∨

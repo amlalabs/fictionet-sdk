@@ -235,7 +235,8 @@ theorem timers (asks : AsksAt now a address t) (run : discovery.Link.timers Mem 
         (by frame_same [drop_router_frame Mem drop]) (routers_changed_keeps_parts Mem run)
       refine before.kept kept (routers_changed_step_kept run).notices fun none_ => ?_
       rw [elapsed_spec, ok.injEq] at over
-      exact absurd (none_.routers router (List.mem_of_getElem? read)) (by simp [lifetimeOver, held, before.clock, of_decide_eq_true over])
+      exact absurd (none_.routers router (List.mem_of_getElem? read))
+        (by simp [lifetimeOver, held, before.clock, of_decide_eq_true over])
     | due => exact before.unread (changed := [.due]) (by frame_same) (Nat.le_refl _)
 
 theorem due_timers (asks : AsksAt now a address t)
@@ -254,7 +255,8 @@ private theorem evicted {s2 : ArrayLink} {before : nd.Neighbour6} (step : Apply6
     obtain ⟨-, -, -, -, -, count⟩ := give_up_place_fields giveUp
     have spaced := (note_ns_evicted_kept note).1
     rw [spaced.owed_up_len, count rfl]
-    exact ⟨(give_up_told giveUp).1.trans spaced, Nat.le_add_right _ _, fun _ looks => by rw [looks.1, looks.2]; exact Nat.succ_pos _⟩
+    exact ⟨(give_up_told giveUp).1.trans spaced, Nat.le_add_right _ _,
+      fun _ looks => by rw [looks.1, looks.2]; exact Nat.succ_pos _⟩
 
 variable {s2 : ArrayLink} {other : U128} {en : nd.Entry} {actions : nd.Actions} {place : Usize}
   {sl : Slice nd.Neighbour6} {before : nd.Neighbour6} {same : Bool} {since deadline : U64} {sent : U8} {spaced : When}
@@ -274,7 +276,8 @@ theorem opened (clock : a.now = now) (distinct : CacheNodup a) (places : 0 < a.u
   exact places
 
 /-- A new lookup that takes the place of another leaves the notice of that one. -/
-theorem fresh {claim : nd.Claim} (asks : AsksAt now a address t) (victim : nd.Nd.victim Mem a.nd claim = ok place) (absent : ∀ row ∈ a.nd.cache.val, row.address ≠ other)
+theorem fresh {claim : nd.Claim} (asks : AsksAt now a address t) (victim : nd.Nd.victim Mem a.nd claim = ok place)
+    (absent : ∀ row ∈ a.nd.cache.val, row.address ≠ other)
     (step : Apply6Place Mem a now other en actions .No true place sl before s2 same since deadline sent
       spaced b) : AsksAt now b address t := by
   obtain ⟨kept, longer, told⟩ := evicted step.evict
@@ -348,7 +351,8 @@ theorem sending6 {hop destination : U128} (asks : AsksAt now a address t)
       rw [← named state] at live run
       exact asks.row_step reread live (apply6_held asks.distinct reread live (stale_quiet state step) run)
 
-theorem prune_owed (asks : AsksAt now a address t) (run : discovery.Link.prune_owed Mem a now = ok b) : AsksAt now b address t := by
+theorem prune_owed (asks : AsksAt now a address t) (run : discovery.Link.prune_owed Mem a now = ok b) :
+    AsksAt now b address t := by
   rw [prune_owed_eq] at run
   obtain ⟨timed, timers, expire⟩ := Library.bind_ok_inv run
   have kept := expire_anycast_owed_keeps_parts Mem expire
@@ -386,7 +390,8 @@ theorem quiet_step (asks : AsksAt a.now a address t) (step : QuietStep a b) : As
     obtain ⟨_, _, read, write, kept⟩ := dad_refused_row run
     exact asks.own_written kept read write rfl rfl
 
-theorem fail_due_arp {passed : U64} (asks : AsksAt now a address t) (run : Link.fail_due_arp Mem a passed = ok b) : AsksAt now b address t :=
+theorem fail_due_arp {passed : U64} (asks : AsksAt now a address t) (run : Link.fail_due_arp Mem a passed = ok b) :
+    AsksAt now b address t :=
   fail_due_arp_preserves (P := (AsksAt now · address t))
     (fun asks queue => asks.unread (queue_up_keeps_parts Mem queue) (by
       cases (queue_up_effect Mem _ _ _ _ _).mp queue with
