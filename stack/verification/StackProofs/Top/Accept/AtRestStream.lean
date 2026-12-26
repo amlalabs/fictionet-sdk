@@ -3,20 +3,18 @@ import StackProofs.Top.Accept.AtRestConnections
 import StackProofs.Top.Accept.DialInPoll
 import StackProofs.Top.Accept.DialNow
 import StackProofs.Top.Accept.DialUnsent
-import StackProofs.Top.Accept.FinalOpenStream
+import StackProofs.Top.Accept.LostText
 import TcpLayer.Top.Calls.AnswerFree
 import TcpLayer.Top.Calls.AnswerNow
-import TcpLayer.Top.Calls.AnswerText
-import TcpLayer.Top.Join.SynOnRecord
 
 /-! # A stack at rest, and the first text of an answered dial
 
 `stream_at_rest`: the field `stream` of `NothingLeft` with no frame refused. The answer is on the record of the dial
 (`Stood.answer_held`). After the answer to its SYN alone, a dial that the program gave octets may send at once
-(`TcpTop.Answers.text_free`), so in a stack at rest it is held (`connections_at_rest`), or it sent text. The first
-text it sent is of the octets that the program gave (`TcpTop.Answers.first_text`, `Stood.given`), in a frame or not.
+(`TcpTop.Answers.text_free`), so in a stack at rest it is held (`connections_at_rest`), or it sent text: the first octets
+that the program gave (`Stood.given`), in a frame or lost (`lost_text`).
 
-NOT PROVED: the lemmas of `FinalOpenStream` and `put_off_held`. -/
+NOT PROVED: `text_fits` of `FinalOpenStream`, and `put_off_held`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -118,28 +116,13 @@ theorem stream_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRes
   · obtain ⟨may, noTick, noHold⟩ := may_go reads named member live answers room some_ unsent plain
     refine .inr (.inr (.inr (held_unsent stood rest ends ⟨cs, c, _, named, reads, now, took, rfl⟩ (not_not.mp fun free => ?_))))
     exact connections_at_rest stood rest d.nm ⟨cs, c, _, named, reads, now, took, may, noTick, noHold, free⟩
-  obtain ⟨tx, sent, seq, -, ack, rst, text, first⟩ := by
-    obtain ⟨named, reads, -⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
-    exact answers.first_text stood.with_.reached.tcp.1 reads named member live (option := codeOffsets.option)
-      (fun _ _ => rfl) (fun syn more is => (took syn more is).2) unsent
-  rw [given] at first
-  have next : tx.seg.header.seq.toNat = (iss.toNat + 1) % 2 ^ 32 := by rw [seq, UInt32.toNat_add]; rfl
+  obtain ⟨_, -, _, _, _, _, -, -, answer, -⟩ := (stood.with_.dials.each d dialled).answered _ answered
+  have four : isV6 d.remote.address = false := answer.1.2.1
   refine or_iff_not_imp_left.mpr fun none_ => .inr ?_
-  have lost : ∀ data ∈ g.sent.drop d.sent,
-      ¬ CarriesFirst s.medium data.2 d.toFlow tx.seg.header.seq.toNat (g.gave d.handle) := fun data sent first =>
-    none_ ⟨syn, went, data, sent, _, carries, next ▸ first⟩
-  refine FinalOpen.lost_text stood rest dialled ⟨cs, c, _, named, reads, now, took, live, sent⟩ ⟨text, first⟩ lost ?_
-  obtain ⟨x, entry, more, is⟩ := stood.dial_sent dialled named reads now sent
-  cases stood.with_.sent d dialled x entry tx more is with
-  | withheld why => exact why
-  | framed wrote unit carries =>
-    obtain ⟨frame, went, rfl⟩ := List.mem_map.mp wrote
-    have entry := Uniq.mem_subLog entry
-    obtain ⟨_, net, pair, encodes, source, destination⟩ := TcpLayerTopJoin.sent_between reads entry is
-    obtain rfl := Option.some.inj (pair.symm.trans (stood.sent_pair dialled entry is))
-    obtain ⟨_, -, _, _, _, _, -, -, answer, -⟩ := (stood.with_.dials.each d dialled).answered _ answered
-    exact (lost _ went (carries.shows_first unit encodes source destination answer.1.2.1 ack rst text first)).elim
-
-#print axioms stream_at_rest
+  cases remote : d.remote.address with
+  | V6 => rw [remote] at four; cases four
+  | V4 =>
+    exact lost_text stood rest dialled remote ⟨cs, c, _, named, reads, now, took, live, ends, answers, unsent, given⟩
+      fun data sent first => none_ ⟨syn, went, data, sent, _, carries, first⟩
 
 end StackAccept

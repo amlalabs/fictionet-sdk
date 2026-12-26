@@ -4,11 +4,11 @@ import TcpLayer.Top.Calls.TimedOut
 import TcpLayer.Top.Calls.DialNow
 import TcpProtoSpec.Handshake.Part1
 
-/-! # What TCP says of a SYN that did not go, while its connection goes on
+/-! # What TCP says of a segment that did not go, while its connection goes on
 
-Such a SYN is no reset that TCP owes (`no_owed_reset`), and its connection has no end on the record of its OPEN, so no
-ABORT either (`dial_ended`). IP refused it, not for want of a route or of the source address, and it has 40 octets at
-most (`TcpRel.lost_syn`). -/
+A segment that is no reset is none that TCP owes (`no_owed_reset`), and a connection that goes on has no end on the record
+of its OPEN, so no ABORT either (`dial_ended`). IP refused the segment, not for want of a route or of the source address
+(`TcpRel.lost_for`), and a SYN has 40 octets at most (`TcpRel.lost_syn`). -/
 
 open Aeneas.Std (U8 U32)
 open fictionet_layer_tcp
@@ -74,29 +74,28 @@ theorem dial_ended (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) 
     rw [whole, Uniq.entries_append, SendStream.proj_append]; rfl
   exact Bool.eq_false_iff.mp (Uniq.ended_prefix_false (proto ▸ trace.2.2.2.2.1) (List.cons_ne_nil _ _)) over
 
-/-- **A SYN that a connection has as sent is no reset owed for a segment.** -/
-theorem no_owed_reset (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : Nat} {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (toHostLog (project l)) cs (tcpCookieTags cookieKey))
-    (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} (member : c ∈ cs nm) {tx : Tx} (sent : tx ∈ txs c.proto)
-    (syn : tx.seg.isSyn = true) {t : Nat} {pair : Lookup.Pair Address} {x : Rx} {m : RecvMore} {more : SendMore} :
+/-- **A segment that is no reset is none that TCP owes.** -/
+theorem no_owed_reset (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm t : Nat} {pair : Lookup.Pair Address}
+    {x : Rx} {m : RecvMore} {tx : Tx} {more : SendMore} (plain : tx.seg.header.flags.rst = false) :
     .connRstOwe t nm pair x m tx more ∉ project l := fun owed => by
   obtain ⟨-, _, base, -⟩ := rel
-  obtain ⟨_, -, -, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c member
-  obtain ⟨event, inside, is⟩ := List.mem_filterMap.mp sent
-  cases event <;> cases is
-  obtain ⟨_, before⟩ := ResetProgress.withPrefixAux_mem [] _ _ inside
-  exact absurd syn (Bool.eq_false_iff.mp (Handshake.rst_no_syn_of_rules (trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 _ before).sent_rules
-    (base.clock_inv.owed_resets _ _ _ _ _ _ _ owed).2))
+  exact Bool.false_ne_true (plain.symm.trans (base.clock_inv.owed_resets _ _ _ _ _ _ _ owed).2)
 
-/-- **What a SYN was not lost for**, and its octets: a header, and at most 20 of options. -/
-theorem TcpRel.lost_syn (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : Nat}
-    {pair : Lookup.Pair Address} {tx : Tx} (syn : tx.seg.isSyn = true) :
-    (∀ more why, .unsentSeg nm pair tx more why true ∈ project l →
-      why ≠ .refused .noRoute ∧ why ≠ .refused .arguments ∧ tx.bytes.length ≤ 40) ∧
-    ∀ t limit more, .pathLimited nm pair t limit tx more true ∈ project l → tx.bytes.length ≤ 40 := by
+/-- **What a segment was not lost for.** -/
+theorem TcpRel.lost_for (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : Nat} {pair : Lookup.Pair Address}
+    {tx : Tx} {more : SendMore} {why : IpRefusal} (here : .unsentSeg nm pair tx more why true ∈ project l) :
+    why ≠ .refused .noRoute ∧ why ≠ .refused .arguments := by
   obtain ⟨-, _, -, -, _, -, -, -, -, due⟩ := rel
-  exact ⟨fun _ _ here => (due _ here).imp_right (.imp_right fun short => short syn), fun _ _ _ here => due _ here syn⟩
+  exact (due _ here).imp_right And.left
 
+/-- **A lost SYN is short**: a header, and at most 20 octets of options. -/
+theorem TcpRel.lost_syn (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : Nat} {pair : Lookup.Pair Address}
+    {tx : Tx} (syn : tx.seg.isSyn = true) {e : CallsEv Msg} (here : e ∈ project l)
+    (lost : (∃ more why, e = .unsentSeg nm pair tx more why true) ∨ ∃ t limit more, e = .pathLimited nm pair t limit tx more true) :
+    tx.bytes.length ≤ 40 := by
+  obtain ⟨-, _, -, -, _, -, -, -, -, due⟩ := rel
+  rcases lost with ⟨_, _, rfl⟩ | ⟨_, _, _, rfl⟩
+  · exact (due _ here).2.2 syn
+  · exact due _ here syn
 
 end TcpTop

@@ -107,6 +107,5 @@ theorem first_text (shape : ShapeOk tr) (events : ∀ pe ∈ withPrefix (proj tr
   have octet := data _ place stream i low (fresh _)
   simpa [none_, newIndex, fresh, low] using octet
 
-#print axioms first_text
 
 end TcpTop
