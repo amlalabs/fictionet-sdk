@@ -240,7 +240,7 @@ theorem coldWildcardMany_public_receive_device_frames_ip_delta
       ColdWildcardStagedLower pack laws ipCfg e4 g4 g6 six ctor stack target ll lh il ih ∨
       ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor stack ll lh il ih
   obtain ⟨count, state⟩ := udpLive
-  have named := (receive_frames_keeps_udp_count entries medium run).trans count
+  have named := (udpReceiveFrames_aged storage entries run).count.trans count
   rcases state with normal | owing
   · obtain ⟨frames, le, lhe, ie, ihe, es, hs, trace, flag, lower', socket', ownFrames, ipDelta⟩ :=
       indexed_receive_link_device_frames_with_ip_delta (Lower := Lower)
