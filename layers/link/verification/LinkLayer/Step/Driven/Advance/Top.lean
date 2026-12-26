@@ -42,6 +42,6 @@ theorem advance_keeps_top {c : _root_.Link.Calls.Config} {s : ArrayLink}
   obtain ⟨q1, _, start⟩ := call_start rel.inv (clock ▸ le_max_left _ _)
   obtain ⟨es, _, post⟩ := finish_call rel start clock (xs := []) (.nil rfl) rfl rfl .nil .nil (by simp) start.inv
     (solicitAtInv_tick rel.solicit_at _) (rel.cap_fresh.1.frame rfl rfl le_rfl) id
-  exact ⟨es, by simpa using post.rel, post.at_time, post.on_time⟩
+  exact ⟨es, by rw [← List.append_nil h]; exact post.rel, post.at_time, post.on_time⟩
 
 end LinkDriven

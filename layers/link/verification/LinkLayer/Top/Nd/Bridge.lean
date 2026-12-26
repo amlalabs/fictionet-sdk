@@ -72,7 +72,7 @@ theorem prepare_none_cases {c c' : _root_.Link.Calls.Config} {s : ArrayLink}
     obtain ⟨_, next', bound, -⟩ := next_due_spec _ post.inv.own_len_le
     obtain rfl := Library.ok_inj (next.symm.trans next')
     obtain ⟨now3, nd3, owed3, deferred3⟩ := arp (post.inv.with_due bound) rfl tail
-    obtain rfl := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos none_)
+    obtain rfl := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos none_ : _ = (0#usize).val)
     refine .inr ⟨by rw [deferred3, now3]; exact free, by rw [owed3, owed]; rfl, ?_⟩
     exact (post.settled.rowsQuiet post.inv (fun _ => cap3.room_for_nd) (post.now_eq ▸ idle)).unread
       (by simp [quietParts, now3, nd3])
@@ -143,7 +143,7 @@ local macro "linkApi!" : term =>
       (fun _ _ => True))
 
 /-- Every `TopDeps` field, from the proved modules. -/
-def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps c where
+noncomputable def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps c where
   rank := LinkLayerWakeProgress.wakeRank
   rank_advance_le := LinkLayerWakeProgress.wakeRank_advance_le
   rank_next_due_le := fun hown hd => LinkLayerWakeProgress.wakeRank_next_due_le hown hd
