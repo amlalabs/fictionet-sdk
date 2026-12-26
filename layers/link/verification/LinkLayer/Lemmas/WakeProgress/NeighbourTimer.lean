@@ -111,7 +111,8 @@ theorem apply6_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Sta
       obtain ⟨live, looked⟩ := fails queued
       exact fail_resolution6_lighter inv read held live looked fail
   | kept settle rest =>
-    obtain ⟨rfl, rfl, eight, size⟩ := apply6_held_settle inv.cache_nodup read held keeps settle
+    obtain ⟨same, rfl, eight, size⟩ := apply6_held_settle inv.cache_nodup read held keeps settle
+    obtain rfl := same.symm
     cases rest with
     | full missing | exhaustedFresh missing | evictRefused missing | fresh missing =>
       exact absurd (congrArg UScalar.val missing) (by omega)
