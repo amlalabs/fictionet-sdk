@@ -94,7 +94,7 @@ private theorem held_counts (made : heldCalls up ip u now = ok calls) (ran : IpC
     | release run =>
       have sameErr := kept_of (release_held_ipv6_reads StackDriven.ipMem_laws run (keepSix six))
       dsimp only [ipHostView, tablesView] at sameErr
-      rw [ErrorsWithin, congrArg Prod.fst sameErr]
+      rw [ErrorsWithin, (Prod.mk.inj sameErr).1]
       exact still
 
 /-- A datagram that a transport refused and that is no ICMP message makes the frame it came in no Echo Request. -/
