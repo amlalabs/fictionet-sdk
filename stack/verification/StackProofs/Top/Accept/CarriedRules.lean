@@ -81,7 +81,7 @@ theorem step_carries {cfg named : _root_.Link.Calls.Config} {medium : fictionet_
     cases inner with
     | send f w =>
       obtain ⟨_, _, inner, _, _, _, kind⟩ := step
-      have ethernet : cfg.bareIp = false := kind.resolve_left (by intro h; cases h)
+      have ethernet : cfg.bareIp = false := kind.1.resolve_left (by intro h; cases h)
       cases medium with
       | Ip => exact (Bool.false_ne_true (ethernet.symm.trans bare)).elim
       | Ethernet =>
