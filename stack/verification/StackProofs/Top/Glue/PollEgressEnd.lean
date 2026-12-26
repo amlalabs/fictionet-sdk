@@ -123,6 +123,17 @@ theorem EgressEnd.full_stops {changed resume : Bool}
   · exact absurd rfl no
   · exact (Prod.mk.inj same).2
 
+/-- Where nothing was due and no phase follows, nothing goes on, and the next poll asks for lookups last. -/
+theorem EgressEnd.quiet_stops {asked changed : Bool}
+    (run : (EgressEnd.quiet asked).settle tcp udp s marked = ok ((changed, false), out)) :
+    StackEffect.goesOn udp s.ifaceState.stack s.sockets.udp.udp asked = ok false ∧
+      out = { s with ifaceState := { s.ifaceState with stack := { s.ifaceState.stack with lookups := .Last } } } := by
+  obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
+  obtain ⟨-, same, -⟩ | ⟨-, -, _, -, same, -⟩ | ⟨off, -, -, rfl, rfl⟩ := StackEffect.quiet_ran ran
+  · subst same; cases Library.ok_inj run
+  · subst same; cases Library.ok_inj run
+  · cases Library.ok_inj run; exact ⟨off, rfl⟩
+
 /-- The device is the one the rounds left. -/
 theorem EgressEnd.settle_dev (run : ended.settle tcp udp s marked = ok (answer, out)) : out.dev = s.dev := by
   obtain ⟨turn, -⟩ | ⟨-, _, _, _, turn, -, -, -, rfl⟩ := settle_ran run <;> cases turn <;> rfl
