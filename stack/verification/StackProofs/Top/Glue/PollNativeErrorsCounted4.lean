@@ -61,7 +61,7 @@ theorem errorTime4_none (step : IpNativeRoutedStep c₀ st e st')
   | evolved ev =>
     cases ev with
     | configuredReconfig6 ev =>
-      obtain ⟨_, _, moved⟩ := step.1.2
+      obtain ⟨_, _, _, moved⟩ := step.1.2
       rcases moved with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl
     | normal ev => exact errorOf4_none (c₀ := c₀) (ev := ev) rfl none_
     | routed ev => exact errorOf4_none (c₀ := c₀) (ev := ev) rfl none_

@@ -49,7 +49,7 @@ private theorem owedMade_of_asks {ev : Whole.Ev} (step : IpNativeRoutedStep c₀
   cases e with
   | evolved e =>
     cases e <;> cases is_ <;> try rfl
-    obtain ⟨⟨-, -, -, reports⟩, -⟩ := step
+    obtain ⟨⟨-, -, -, -, reports⟩, -⟩ := step
     rcases reports with ⟨_, report, -⟩ | ⟨_, report, -⟩ <;> (subst report; exact asks.elim)
   | _ => cases is_
 

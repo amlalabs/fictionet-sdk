@@ -59,7 +59,7 @@ private theorem step_answer {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e
       subst same; exact absurd rfl answers
     | routedWrap6 => cases is_; obtain ⟨_, _, _, _, same, _⟩ := moved; subst same; exact absurd rfl answers
     | configuredReconfig6 =>
-      cases is_; obtain ⟨-, -, -, reports⟩ := moved
+      cases is_; obtain ⟨-, -, -, -, reports⟩ := moved
       rcases reports with ⟨_, report, -⟩ | ⟨_, report, -⟩ <;> (subst report; exact absurd rfl answers)
     | _ => cases is_
   | _ => cases is_
