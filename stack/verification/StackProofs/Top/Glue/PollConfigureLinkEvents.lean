@@ -143,6 +143,30 @@ private theorem requestsPutOff_append {c₀ : _root_.Link.Calls.Config} {t : Nat
       obtain ⟨rfl, _⟩ := hx
       exact ha first at_ rq own rep xs hfk
 
+private theorem requestsPutOff_single {cfg : _root_.Link.Calls.Config} {time : Nat}
+    {prior : List LinkConfigEv} {start : List _root_.Link.Calls.Ev} {setting : LinkConfigEv}
+    (puts : ∀ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit cfg) (LinkConfigStep cfg) prior cs →
+      cs.state.nd.ipv6Disabled = false → LinkLayerProgress.PutsOff time cs.state.nd start) :
+    RequestsPutOff cfg time prior (start.map .normal ++ [setting]) := by
+  intro first at_ request own reports rest eq
+  have beforeRequest : first = start.map LinkConfigEv.normal := by
+    rcases List.append_eq_append_iff.mp eq with ⟨extra, rfl, suffix⟩ | ⟨extra, pre, suffix⟩
+    · cases extra with
+      | nil => exact List.append_nil _
+      | cons _ _ => simp at suffix
+    · cases extra with
+      | nil => simpa using pre.symm
+      | cons event extra =>
+        have same : event = .directRequest6 at_ request own reports :=
+          (List.cons.inj (by simpa using suffix)).1
+        have member : event ∈ start.map LinkConfigEv.normal :=
+          pre ▸ List.mem_append_right _ List.mem_cons_self
+        obtain ⟨_, _, recorded⟩ := List.mem_map.mp member
+        rw [same] at recorded
+        cases recorded
+  exact ⟨[], start, by simpa using beforeRequest, fun cs run enabled =>
+    puts cs (by simpa using run) enabled⟩
+
 private theorem startEvents_arp_eq {c₀ : _root_.Link.Calls.Config} {t : Nat} {start_ev : List _root_.Link.Calls.Ev}
     {cs₀ cs₁ : LinkConfigState}
     (mem_ok : ∀ e ∈ start_ev, e = .tick t ∨ ∃ target act, e = .nsUnsendable t target act)
@@ -228,8 +252,9 @@ private theorem ethernet_logs {Origin Requests : Prop} (call : ConfigureLinkCall
   | broadcasts addresses =>
     obtain ⟨next, forgot, native, _, after, removal, keeps, keepsRequests⟩ :=
       rel.set_ipv4_broadcasts_with_forget addresses
-    have noReq : RequestsPutOff c₀ now.val (ll ++ events)
-        (_ :: forgot.map LinkConfigEv.normal) :=
+    let setting := LinkConfigEv.directSetIpv4Broadcasts
+      ((addresses.val.take (min link.broadcasts_capacity.val 4)).map bytes4)
+    have noReq : RequestsPutOff c₀ now.val (ll ++ events) (setting :: forgot.map .normal) :=
       requestsPutOff_of_no_request6 fun _ _ _ _ hm => by
         rcases List.mem_cons.mp hm with h | h
         · cases h
@@ -254,37 +279,14 @@ private theorem ethernet_logs {Origin Requests : Prop} (call : ConfigureLinkCall
     let ev := stEv.map LinkConfigEv.normal ++ [.directRequest6 now.val (readAddressRequest request) own reports]
     have hmem : ∀ e ∈ stEv, e = .tick now.val ∨ ∃ target act, e = .nsUnsendable now.val target act :=
       fun e he => LinkLayerProgress.mem_startEvents he
-    have hstepPut : RequestsPutOff c₀ now.val (ll ++ events) ev := by
-      intro first at_ rq own' rep rest heq
-      have hnot : ∀ e ∈ stEv.map LinkConfigEv.normal, e ≠ .directRequest6 at_ rq own' rep := fun e he => by
-        obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; intro hc; cases hc
-      rcases List.append_eq_append_iff.mp heq with ⟨k, rfl, hkb⟩ | ⟨k, hfk, hk⟩
-      · cases k with
-        | nil =>
-          simp at hkb
-          refine ⟨[], stEv, rfl, fun cs hrun _ waits p hp => ?_⟩
-          rw [List.append_nil] at hrun
-          obtain ⟨_, agree⟩ := linkConfigRuns_agree body0.at_target.runs hrun
-          have waits0 : cs0.state.nd.AwaitsTest := by
-            unfold _root_.Link.Calls.NdState.AwaitsTest _root_.Link.Calls.NdState.assigned
-              _root_.Link.Calls.NdState.tentative _root_.Link.Calls.NdState.test at waits ⊢
-            rwa [agree.own_eq]
-          exact LinkLayerProgress.putsOff_startEvents waits0 p (agree.owedNs_perm.mem_iff.mpr hp)
-        | cons x xs => simp at hkb
-      · cases k with
-        | nil =>
-          simp at hfk hk
-          refine ⟨[], stEv, by simpa using hfk, fun cs hrun _ waits p hp => ?_⟩
-          rw [List.append_nil] at hrun
-          obtain ⟨_, agree⟩ := linkConfigRuns_agree body0.at_target.runs hrun
-          have waits0 : cs0.state.nd.AwaitsTest := by
-            unfold _root_.Link.Calls.NdState.AwaitsTest _root_.Link.Calls.NdState.assigned
-              _root_.Link.Calls.NdState.tentative _root_.Link.Calls.NdState.test at waits ⊢
-            rwa [agree.own_eq]
-          exact LinkLayerProgress.putsOff_startEvents waits0 p (agree.owedNs_perm.mem_iff.mpr hp)
-        | cons x xs =>
-          have hx : x = .directRequest6 at_ rq own' rep := (List.cons.inj (by simpa using hk)).1
-          exact (hnot x (hfk ▸ List.mem_append_right _ List.mem_cons_self) hx).elim
+    have hstepPut : RequestsPutOff c₀ now.val (ll ++ events) ev :=
+      requestsPutOff_single fun cs hrun _ waits pending member => by
+        obtain ⟨_, agree⟩ := linkConfigRuns_agree body0.at_target.runs hrun
+        have waiting : cs0.state.nd.AwaitsTest := by
+          unfold _root_.Link.Calls.NdState.AwaitsTest _root_.Link.Calls.NdState.assigned
+            _root_.Link.Calls.NdState.tentative _root_.Link.Calls.NdState.test at waits ⊢
+          rwa [agree.own_eq]
+        exact LinkLayerProgress.putsOff_startEvents waiting pending (agree.owedNs_perm.mem_iff.mpr member)
     have hruns_after := after.choose_spec.at_target.runs
     obtain ⟨cs_mid, hrun_mid, hrun_req⟩ := LinkLayerProgress.runs_split_append hruns_after
     obtain ⟨cs_b, hrun_b, hrun_st⟩ := LinkLayerProgress.runs_split_append hrun_mid
@@ -346,8 +348,9 @@ private theorem disabledV6_logs {Origin Requests : Prop} (call : ConfigureLinkCa
   | broadcasts addresses =>
     obtain ⟨next, forgot, native, _, after, removal, keeps, keepsRequests⟩ :=
       rel.set_ipv4_broadcasts_with_forget addresses
-    have noReq : RequestsPutOff c₀ now.val (ll ++ events)
-        (_ :: forgot.map LinkConfigEv.normal) :=
+    let setting := LinkConfigEv.directSetIpv4Broadcasts
+      ((addresses.val.take (min link.broadcasts_capacity.val 4)).map bytes4)
+    have noReq : RequestsPutOff c₀ now.val (ll ++ events) (setting :: forgot.map .normal) :=
       requestsPutOff_of_no_request6 fun _ _ _ _ hm => by
         rcases List.mem_cons.mp hm with h | h
         · cases h
@@ -368,17 +371,12 @@ private theorem disabledV6_logs {Origin Requests : Prop} (call : ConfigureLinkCa
   | request request =>
     have after := rel.request6_step now request
     have hstepPut : RequestsPutOff c₀ now.val (ll ++ events)
-        [.directRequest6 now.val (readAddressRequest request) [] []] := by
-      intro first at_ rq own' rep rest heq
-      cases first with
-      | nil =>
-        refine ⟨[], [], rfl, fun cs hrun hdis => ?_⟩
-        rw [List.append_nil] at hrun
-        obtain ⟨cs', body'⟩ := rel.at_target
-        obtain ⟨_, agree⟩ := linkConfigRuns_agree body'.runs hrun
-        rw [← agree.ipv6Disabled_eq, body'.inv.q_ipv6_disabled] at hdis
-        cases hdis
-      | cons _ _ => simp at heq
+        [.directRequest6 now.val (readAddressRequest request) [] []] :=
+      requestsPutOff_single (start := []) fun cs hrun enabled => by
+        obtain ⟨_, body⟩ := rel.at_target
+        obtain ⟨_, agree⟩ := linkConfigRuns_agree body.runs hrun
+        rw [← agree.ipv6Disabled_eq, body.inv.q_ipv6_disabled] at enabled
+        cases enabled
     exact ⟨link, _, rel.request6_run now request, ⟨by simpa [List.append_assoc] using after, rfl,
       requestsPutOff_append putOff hstepPut,
       (fun origin => by simpa [List.append_assoc] using (held origin).after_request6 rfl rfl after.at_target.choose_spec.runs),
@@ -407,17 +405,12 @@ private theorem bareIp_logs {time : Nat} {clock : U64} (call : ConfigureLinkCall
   | request request =>
     obtain ⟨next, own, reports, native, after, still⟩ := rel.request6_step now request
     have hstepPut : RequestsPutOff c₀ time (ll ++ events)
-        [.directRequest6 time (readAddressRequest request) own reports] := by
-      intro first at_ rq own' rep rest heq
-      cases first with
-      | nil =>
-        refine ⟨[], [], rfl, fun cs hrun _ _ p hp => ?_⟩
-        rw [List.append_nil] at hrun
-        obtain ⟨cs', body'⟩ := rel.rel
-        obtain ⟨_, agree⟩ := linkConfigRuns_agree body'.runs hrun
-        rw [← agree.owedNs_perm.mem_iff, body'.inv.nd_owedNs_nil] at hp
-        cases hp
-      | cons _ _ => simp at heq
+        [.directRequest6 time (readAddressRequest request) own reports] :=
+      requestsPutOff_single (start := []) fun cs hrun _ _ pending member => by
+        obtain ⟨_, body⟩ := rel.rel
+        obtain ⟨_, agree⟩ := linkConfigRuns_agree body.runs hrun
+        rw [← agree.owedNs_perm.mem_iff, body.inv.nd_owedNs_nil] at member
+        cases member
     exact ⟨next, _, native, ⟨by simpa [List.append_assoc] using after, still,
       ConfigureLinkCall.keeps_places (now := now) (call := .request request) native,
       requestsPutOff_append putOff hstepPut⟩, ConfigureLinkCall.Logs.singleton ⟨own, reports, rfl⟩⟩
