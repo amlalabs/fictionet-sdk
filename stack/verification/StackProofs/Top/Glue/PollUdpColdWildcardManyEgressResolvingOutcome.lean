@@ -82,7 +82,7 @@ inductive ColdWildcardResolvingRefill (mem : memory.Memory UM U P Rows Addr)
       (state : ColdWildcardManyResolvingState mem c₀ facts₀ n u' l h q tagged tracked lookups none)
   /-- The wildcard `occ`, whose lookup `hop` failed. The ordinary run stays. -/
   | wildcard (before after : List ColdWildcardTracked) (occ : ColdWildcardOccurrence)
-      (phase : ColdWildcardPhase) (hop : U64)
+      (phase : ColdWildcardPhase) (hop : U128)
       (split : tracked = before ++ ⟨occ, 0, phase⟩ :: after)
       (was : lookups occ.slot = .failed hop)
       (first : NoFailedLookupBelow mem u.rows occ.slot.val)
@@ -109,7 +109,7 @@ inductive ColdWildcardResolvingRefill (mem : memory.Memory UM U P Rows Addr)
 /-- Native `failed_v6` for `token`. It marks every row that waits for `token`,
 and fills the SEND error slot if that is empty. -/
 inductive ColdWildcardResolvingFailed (mem : memory.Memory UM U P Rows Addr)
-    (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (s next : UdpState) (token : U64)
+    (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (s next : UdpState) (token : U128)
     (l : List RetainedUdpEvent) (h : List UdpPullHistoryItem) (q : RunWithConfig)
     (tagged : List (Usize × Udp.Host.PendingSend)) (tracked : List ColdWildcardTracked)
     (lookups : ColdWildcardLookups)
@@ -173,7 +173,7 @@ inductive ColdWildcardResolvingNoSend (udp : sockets.UdpMemory UM UE U P Rows Ad
   stays. `plain` is what `deferred` alone returns. -/
   | wildcardWaits {before after : List ColdWildcardTracked} {occ : ColdWildcardOccurrence}
       {phase : ColdWildcardPhase} {ready marked plain : UdpState}
-      {header : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {hop : U64}
+      {header : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {hop : U128}
       (ethernet : isIp = false) (ipv6 : occ.family = .v6)
       (head : ColdWildcardHeadPrepared udp.fictionet_layer_udpmemoryMemoryInst n set.udp.udp ready now
         history.base before after occ phase header)
@@ -226,7 +226,7 @@ inductive ColdWildcardResolvingNoSend (udp : sockets.UdpMemory UM UE U P Rows Ad
       ColdWildcardResolvingNoSend udp c₀ facts₀ n isIp now history set set' .Retry
   /-- For ordinary continuation, as in `ColdWildcardNoSendBoundary.ordinaryWaits`. -/
   | ordinaryWaits {i : Usize} {ready marked plain : UdpState}
-      {header : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {hop : U64}
+      {header : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {hop : U128}
       (ethernet : isIp = false) (ipv6 : ∃ address, header.requested.destination = .V6 address)
       (head : OrdinaryHeadPrepared udp.fictionet_layer_udpmemoryMemoryInst n set.udp.udp ready now
         history.base.tracked i header)

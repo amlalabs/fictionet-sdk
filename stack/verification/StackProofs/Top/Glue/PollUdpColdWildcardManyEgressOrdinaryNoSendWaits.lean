@@ -19,7 +19,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- The ordinary run starts to wait for the lookup `hop`. -/
-abbrev udpWaitingEvent (hop : U64) : RetainedUdpEvent :=
+abbrev udpWaitingEvent (hop : U128) : RetainedUdpEvent :=
   .configured (.pull (.base (.notice (.waiting hop.val))))
 
 /-- The run with the packets `tagged'` queued, one of them now waiting. -/
@@ -49,7 +49,7 @@ theorem coldWildcardMany_waits_ordinary_state {mem : memory.Memory UM U P Rows A
     {s marked s' : UdpState} {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {tracked : List ColdWildcardTracked}
     {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {wcLog : List ColdWildcardEvent} {now hop : U64}
+    {wcLog : List ColdWildcardEvent} {now : U64} {hop : U128}
     {header : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     (st : ColdWildcardManyTableState mem c₀ facts₀ n s l h q tagged tracked refusal wcLog)
     (ready : RetainedReady mem s n header) (ordinary : coldWildcardAt tracked s.chosen 0 = false)

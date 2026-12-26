@@ -1,3 +1,4 @@
+import AddressOctets
 import FictionetStack
 import CallTime
 import IpLayer.Effect.Host.Add6
@@ -393,9 +394,8 @@ theorem link_parameters_frame (h : StackHost R MB) (p : fictionet_interface_pack
 
 /-- With no ICMP message owed, IP gives the hop up and nothing else. -/
 theorem unreachable_empty (ip : StackIp R MB) (hop : fictionet_core.addresses.Address)
-    (resolution : U64) (hicmp : ip.host.icmp.len = 0#usize) :
-    Ip.unreachable (StackEffect.stackMem R MB) ip hop resolution =
-      ok (IpLayerDropTo.gaveUp ip hop resolution) := by
+    (hicmp : ip.host.icmp.len = 0#usize) :
+    Ip.unreachable (StackEffect.stackMem R MB) ip hop = ok (IpLayerDropTo.gaveUp ip hop) := by
   refine IpLayerDropTo.unreachable_run ?_
   unfold icmp.Icmp.drop_to
   rw [icmp.Icmp.drop_to_loop]
@@ -427,7 +427,7 @@ theorem deliver_parameters_eq (ip : StackIp R MB) (now : U64) (p : fictionet_int
 theorem deliver_unreachable_eq (ip : StackIp R MB) (now : U64)
     (u : fictionet_interface_packets.AddressUnreachable (Slice U8)) :
     deliver_link_up_notice ip now (.Unreachable u) = (do
-      let ip1 ← Ip.unreachable (StackEffect.stackMem R MB) ip u.next_hop u.resolution
+      let ip1 ← Ip.unreachable (StackEffect.stackMem R MB) ip u.next_hop
       let ip2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
         (StackEffect.stackMem R MB) ip1
       ok (true, ip2)) := by
@@ -464,27 +464,26 @@ theorem deliver_quiet (ip : StackIp R MB) (now : U64) (record : fictionet_interf
     refine ⟨ip2, ?_, (q0.trans q1).trans (keepsQuiet_of_host host2 reasm2)⟩
     rw [deliver_parameters_eq, run0, bind_ok, run1, bind_ok, run2, bind_ok]
   | Unreachable u =>
-    have quiet : KeepsQuiet ip (IpLayerDropTo.gaveUp ip u.next_hop u.resolution) := ⟨rfl, rfl, rfl, rfl⟩
-    obtain ⟨ip2, run2, host2, reasm2⟩ := lower_progress_frame (IpLayerDropTo.gaveUp ip u.next_hop u.resolution)
+    have quiet : KeepsQuiet ip (IpLayerDropTo.gaveUp ip u.next_hop) := ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨ip2, run2, host2, reasm2⟩ := lower_progress_frame (IpLayerDropTo.gaveUp ip u.next_hop)
     refine ⟨ip2, ?_, quiet.trans (keepsQuiet_of_host host2 reasm2)⟩
-    rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop u.resolution hicmp, bind_ok]
+    rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop hicmp, bind_ok]
     rw [run2, bind_ok]
 
-/-- The token of an IPv6 unreachable notice is in the IP slot after delivery. -/
+/-- The address of an IPv6 unreachable notice is in the IP slot after delivery. -/
 theorem deliver_unreachable_v6_slot (ip : StackIp R MB) (now : U64)
-    (hop : U128) (token : U64) (delivered : StackIp R MB)
+    (hop : U128) (delivered : StackIp R MB)
     (run : deliver_link_up_notice ip now (.Unreachable {
       next_hop := .V6 (core.num.U128.to_be_bytes hop)
-      resolution := token
-      packet := fictionet_layer_link.EMPTY_PACKET.to_slice }) = ok (true, delivered)) : delivered.failed_v6 = token := by
+      packet := fictionet_layer_link.EMPTY_PACKET.to_slice }) = ok (true, delivered)) : delivered.failed_v6 = hop := by
   rw [deliver_unreachable_eq] at run
   obtain ⟨mid, unreachable, run⟩ := Library.bind_ok_inv run
   obtain ⟨next, progress, run⟩ := Library.bind_ok_inv run
   have same : next = delivered := congrArg Prod.snd (Library.ok_inj run)
   subst next
-  have slot : mid.failed_v6 = token := by
+  have slot : mid.failed_v6 = hop := by
     obtain ⟨_, -, rfl⟩ := IpLayerDropTo.unreachable_ran unreachable
-    rfl
+    exact AddressOctets.u128_from_to hop
   rcases IpEffect.ip_lower_progress_effect (StackEffect.stackMem R MB) mid with unchanged | cleared
   · rw [unchanged] at progress
     exact (congrArg Ip.failed_v6 (Library.ok_inj progress)).symm.trans slot

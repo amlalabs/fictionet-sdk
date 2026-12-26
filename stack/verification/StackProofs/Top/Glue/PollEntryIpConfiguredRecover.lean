@@ -201,8 +201,8 @@ theorem pull_step
 populated `failed_v6` failure token onto `h₂` while preserving `IpConfiguredInv`. -/
 theorem take_failed_v6_step
     (live : IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 ip g₂ h₂ q) :
-    let token := if ip.failed_v6 = 0#u64 then none else some ip.failed_v6
-    let next : StackDriven.IpState R MB := { ip with failed_v6 := 0#u64 }
+    let token := if ip.failed_v6 = 0#u128 then none else some ip.failed_v6
+    let next : StackDriven.IpState R MB := { ip with failed_v6 := 0#u128 }
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6
       (StackEffect.Tx.ipMem R MB) ip = ok (token, next) ∧
     IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 next g₂

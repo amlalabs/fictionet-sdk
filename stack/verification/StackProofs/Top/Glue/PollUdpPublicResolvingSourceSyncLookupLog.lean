@@ -41,7 +41,7 @@ theorem PublicSourceDrop.leftLog_model (d : PublicSourceDrop) : d.leftLog.model 
 
 /-- The entries that stop waiting when `token` fails. -/
 def publicSourceLookupFailures (entries : List PublicSourceEntry) (lookups : ColdWildcardLookups)
-    (token : U64) : PublicUdpLog :=
+    (token : U128) : PublicUdpLog :=
   entries.filterMap fun e =>
     if e.pos = 0 then
       match lookups e.slot with

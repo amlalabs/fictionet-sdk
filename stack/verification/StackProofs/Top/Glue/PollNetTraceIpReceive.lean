@@ -94,7 +94,7 @@ inductive DrainCalls (now : U64) : DrainLink → StackIp → U → Calls → Pro
       (pull : linkPull link now = ok (.Taken, next)) (heard : up.unblocked u = ok told)
       (then_ : DrainCalls now next ip told rest) : DrainCalls now link ip u rest
   | notice {link next : DrainLink} {ip arrived after : StackIp} {u failed told : U} {rest : Calls}
-      {record : fictionet_interface_packets.ToIp (Slice U8)} {hop : Option U64}
+      {record : fictionet_interface_packets.ToIp (Slice U8)} {hop : Option U128}
       (pull : linkPull link now = ok (.Up record, next))
       (arrive : (ipTakes R MB).arrive ip now record = ok (.Done, arrived))
       (read : (ipTakes R MB).LayerInst.take_failed_v6 arrived = ok (hop, after))

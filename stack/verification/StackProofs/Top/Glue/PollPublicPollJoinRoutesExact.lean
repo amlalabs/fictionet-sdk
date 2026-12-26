@@ -10,6 +10,7 @@ the events of the calls the native loops made (`ConfigureLinkCallsOf`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop LinkLayerForm
+open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 

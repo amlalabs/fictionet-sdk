@@ -90,6 +90,7 @@ is, why, and whether it is meant to go away. Kinds are as in
 - **Does:** once three ARP requests for an address, a second or more apart, go
   unanswered, the lookup has failed. For `unreachable_ms` after that (3,000 ms
   by default) a send to the address is refused and no request goes out for it.
+  If IP has not been told of the failure by then, none goes out until it has.
   The hold ends early when the address's pair is learned, from an ARP packet or
   from the program (`learn_neighbour4`), and only that address's hold ends. It
   ends even when the table then has no place for the pair. A packet that does

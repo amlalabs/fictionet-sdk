@@ -228,7 +228,7 @@ theorem socket_learned_tcp_polled {ss after : Socks} {lesson}
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
     cases (Library.ok_pair_inj run).2; exact step
 
-theorem socket_failed_v6_tcp_polled {ss after : Socks} {now hop : U64}
+theorem socket_failed_v6_tcp_polled {ss after : Socks} {now : U64} {hop : U128}
     (run : (socketUpper tcp udp).failed_v6 ss now hop = ok after) :
     TcpSocketsPolled tcp reads ss.tcp after.tcp := by
   change sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 tcp udp ss now hop = ok after at run

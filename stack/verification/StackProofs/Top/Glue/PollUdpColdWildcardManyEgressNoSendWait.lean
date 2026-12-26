@@ -27,7 +27,7 @@ private abbrev uRowsNw (mem : memory.Memory UM U P Rows Addr) :=
 
 /-- `s'` is `plain` with row `i` waiting for the IPv6 lookup `hop`. -/
 structure UdpWaitMarked (mem : memory.Memory UM U P Rows Addr) (plain s' : UdpState)
-    (i : Usize) (hop : U64) : Prop where
+    (i : Usize) (hop : U128) : Prop where
   frame : s' = { plain with rows := s'.rows }
   count : (uRowsNw mem).count s'.rows = (uRowsNw mem).count plain.rows
   row : ∃ sock, (uRowsNw mem).row plain.rows i = ok (some sock) ∧ sock.tx.len ≠ 0#usize ∧
@@ -51,7 +51,7 @@ theorem udp_deferred_returns {mem : memory.Memory UM U P Rows Addr}
 
 theorem udp_wait_deferred_of_run {mem : memory.Memory UM U P Rows Addr}
     (laws : RowsOk (uRowsNw mem)) {n : Usize} {ready marked s' : UdpState} {sock : Socket U P}
-    {hop now : U64} (count : (uRowsNw mem).count ready.rows = ok n)
+    {hop : U128} {now : U64} (count : (uRowsNw mem).count ready.rows = ok n)
     (inside : ready.chosen.val < n.val)
     (row : (uRowsNw mem).row ready.rows ready.chosen = ok (some sock)) (queued : sock.tx.len ≠ 0#usize)
     (waiting : udpWaitingV6 mem ready hop = ok marked) (deferred : udpDeferred mem marked now = ok s') :
@@ -95,7 +95,7 @@ theorem coldWildcardMany_waiting_wildcard_not_related {mem : memory.Memory UM U 
     {c : Cfg} {s : UdpState} {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)} {tracked : List ColdWildcardTracked}
     {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {i : Usize} {sock : Socket U P} {hop : U64} {occ : ColdWildcardOccurrence} {check : SourceCheck}
+    {i : Usize} {sock : Socket U P} {hop : U128} {occ : ColdWildcardOccurrence} {check : SourceCheck}
     {m : Meta} {rest : List Meta} {met : Slice Meta} {pay : Slice U8}
     (inside : i.val < n.val) (row : (uRowsNw mem).row s.rows i = ok (some sock))
     (waits : sock.wait_v6 = .Resolving hop)

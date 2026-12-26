@@ -302,7 +302,6 @@ private theorem apply6_station_kept {s s' : ArrayLink} {now : U64} {address : U1
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact routerStep.trans (give_up_place_station_kept giveUp)
     | fresh _ _ _ _ place | update _ place =>
       have finished := finish_apply6_station_kept place.finish
-      rw [LinkEffect.resolution_for_state Mem place.allocation] at finished
       exact (routerStep.trans (evictionKeeps place.evict)).trans finished
 
 private theorem neighbour_timer_station_kept {s s' : ArrayLink} {now : U64} {n : nd.Neighbour6}

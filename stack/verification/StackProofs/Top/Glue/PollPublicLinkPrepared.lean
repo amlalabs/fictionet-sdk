@@ -10,6 +10,7 @@ answers as a link that stands at the log (`LinkRelated`). On Ethernet Link's inv
 open Aeneas Aeneas.Std Result fictionet_stack
 open LinkLayerTop LinkReceiveLimit
 open StackDriven.Prepare (linkTakes)
+open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 

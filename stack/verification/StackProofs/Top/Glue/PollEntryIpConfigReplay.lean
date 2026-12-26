@@ -556,10 +556,10 @@ theorem ipConfigRel_preserves_pending_and_replays_reports
       applyIpRoutesCall ip ic = ok ip' ∧
       IpConfigRel hosts ctor ip' (g₂ ++ es₂) h₂ ∧
       IpConfigStable ip ip' ∧
-      (let token := if ip.failed_v6 = 0#u64 then none else some ip.failed_v6
+      (let token := if ip.failed_v6 = 0#u128 then none else some ip.failed_v6
        Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6
-         (StackEffect.Tx.ipMem R MB) ip' = ok (token, { ip' with failed_v6 := 0#u64 }) ∧
-       IpConfigRel hosts ctor { ip' with failed_v6 := 0#u64 } (g₂ ++ es₂)
+         (StackEffect.Tx.ipMem R MB) ip' = ok (token, { ip' with failed_v6 := 0#u128 }) ∧
+       IpConfigRel hosts ctor { ip' with failed_v6 := 0#u128 } (g₂ ++ es₂)
          (h₂ ++ token.toList.map fun t => .failedUp t.val)) ∧
       ((StackDriven.Prepare.ipTakes R MB).pull ip' now = ok (.Nothing, ip') ∧
         ∃ liveOwed, Owes (StackEffect.Tx.ipMem R MB) ip'.host.icmp liveOwed) := by
@@ -604,10 +604,10 @@ theorem ipConfigRel_replaced_v4_and_route_replay_witness
         Host.next_hop4_for_at (StackEffect.Tx.ipMem R MB) ip₅.host newCidr4.address dstOffLink 0#u8 now = ok (some newGw4) ∧
         Host.next_hop4_for_at (StackEffect.Tx.ipMem R MB) ip₅.host newCidr4.address dstRouted 0#u8 now = ok (some 0xc0a801fe#u32)) ∧
       (¬ ∃ c e4 e6 g4' g6' q, IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4' g6' ip₅ q) ∧
-      (let token := if ip₀.failed_v6 = 0#u64 then none else some ip₀.failed_v6
+      (let token := if ip₀.failed_v6 = 0#u128 then none else some ip₀.failed_v6
        Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6
-         (StackEffect.Tx.ipMem R MB) ip₅ = ok (token, { ip₅ with failed_v6 := 0#u64 }) ∧
-       IpConfigRel hosts ctor { ip₅ with failed_v6 := 0#u64 } (log.map .normal ++ es₂)
+         (StackEffect.Tx.ipMem R MB) ip₅ = ok (token, { ip₅ with failed_v6 := 0#u128 }) ∧
+       IpConfigRel hosts ctor { ip₅ with failed_v6 := 0#u128 } (log.map .normal ++ es₂)
          (h₂ ++ token.toList.map fun t => .failedUp t.val)) := by
   intro h₂
   have hRel0 : IpConfigRel hosts ctor ip₀ (log.map .normal) h₂ := IpConfigRel.of_ipRelHosts rel₀ off

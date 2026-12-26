@@ -17,6 +17,7 @@ is the same call, and so is `set_ip_addrs` once the list given is split and rout
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip (Cidr4 Cidr6)
 open StackEffect.Tx (linkMem)
+open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 

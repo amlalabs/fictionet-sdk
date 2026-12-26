@@ -35,7 +35,7 @@ theorem socketSet_unblocked_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) 
   exact .of_host (tcpUnblocked_kept laws slot unblocked) rfl rfl id (fun _ => rfl)
 
 theorem socketSet_failed_v6_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {before after : Socks}
-    {now hop : U64} (run : (socketUpper tcp udp).failed_v6 before now hop = ok after) :
+    {now : U64} {hop : U128} (run : (socketUpper tcp udp).failed_v6 before now hop = ok after) :
     TcpSlotFrame tcp slot before.tcp after.tcp := by
   change sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 tcp udp before now hop = ok after at run
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 sockets.upper.SocketSet.report_failed_v6 at run

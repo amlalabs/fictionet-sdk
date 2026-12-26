@@ -20,7 +20,7 @@ private abbrev uRowsOm (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
 /-- `packet` waiting for the lookup `hop`. -/
-abbrev udpPacketWaiting (packet : Udp.Host.PendingSend) (hop : U64) : Udp.Host.PendingSend :=
+abbrev udpPacketWaiting (packet : Udp.Host.PendingSend) (hop : U128) : Udp.Host.PendingSend :=
   { packet with resolution := .waiting hop.val }
 
 theorem ColdWildcardManyBody.mark_waiting {mem : memory.Memory UM U P Rows Addr}
@@ -28,7 +28,7 @@ theorem ColdWildcardManyBody.mark_waiting {mem : memory.Memory UM U P Rows Addr}
     {earlier later : List (Usize × Udp.Host.PendingSend)} {packet : Udp.Host.PendingSend}
     {tracked : List ColdWildcardTracked}
     {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {sock : Socket U P} {rows' : Rows} {hop : U64}
+    {sock : Socket U P} {rows' : Rows} {hop : U128}
     (b : ColdWildcardManyBody mem c s q ups n (earlier ++ (i, packet) :: later) tracked refusal)
     (first : pendingAtRow i earlier = []) (ordinary : coldWildcardAt tracked i 0 = false)
     (hRow : (uRowsOm mem).row s.rows i = ok (some sock)) (queued : sock.tx.len ≠ 0#usize)

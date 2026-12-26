@@ -24,7 +24,7 @@ variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 /-- The answer a transport got for the SEND it offered, when nothing was sent. -/
 inductive TransportRetryAnswer where
   /-- Try again later. `token` is the IPv6 lookup Link named, if it named one. -/
-  | later (token : Option U64)
+  | later (token : Option U128)
   /-- It can never be sent, for the reason `why`. -/
   | never (why : SendRefusal)
 
@@ -59,7 +59,7 @@ inductive TransportRetryCrossed (isIp : Bool) (s s' : Stack R MB) (rq : IpSend U
           .up (.never .LocalNetwork)]
   /-- Link has no address for the next hop IP chose. It recorded that it wants
   one, and named the IPv6 lookup if there is one. -/
-  | linkWait {hd : layer.Header (Frame U32)} {token : Option U64} (ethernet : isIp = false)
+  | linkWait {hd : layer.Header (Frame U32)} {token : Option U128} (ethernet : isIp = false)
       (header : (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip))
       (linkHeader : linkTakes.LayerInst.header s.link hd.requested = ok (.Later, s.link))
       (want : linkTakes.LayerInst.want s.link s.last_now hd.requested = ok s'.link)
@@ -71,7 +71,7 @@ inductive TransportRetryCrossed (isIp : Bool) (s s' : Stack R MB) (rq : IpSend U
   /-- Link has no address for the next hop IP chose, and the stack put the
   lookup off so other output goes first. Link and IP stayed in place; `token`
   names an already-running IPv6 lookup if there is one. -/
-  | linkPutOff {hd : layer.Header (Frame U32)} {token : Option U64} (ethernet : isIp = false)
+  | linkPutOff {hd : layer.Header (Frame U32)} {token : Option U128} (ethernet : isIp = false)
       (header : (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip))
       (linkHeader : linkTakes.LayerInst.header s.link hd.requested = ok (.Later, s.link))
       (resolving : linkTakes.LayerInst.resolving_v6 s.link hd.requested = ok (token, s.link))
@@ -96,7 +96,7 @@ inductive TransportRetryCrossed (isIp : Bool) (s s' : Stack R MB) (rq : IpSend U
 inductive UdpRetryCalls (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr) (now : U64)
     (u ready u' : fictionet_layer_udp.Udp UM U P Rows Addr) (unit : layer.Header (IpSend U32 Unit)) :
     TransportRetryAnswer → Prop
-  | later {marked : fictionet_layer_udp.Udp UM U P Rows Addr} {token : Option U64}
+  | later {marked : fictionet_layer_udp.Udp UM U P Rows Addr} {token : Option U128}
       (prepare : (udpLayer mem).prepare u now = ok (some unit, ready))
       (recorded : (match (generalizing := false) token with
         | none => ok ready
@@ -126,7 +126,7 @@ theorem TransportRetryCrossed.no_device_frames {isIp : Bool} {s s' : Stack R MB}
 /-- The lookup the transport waits for is the one in Link's IPv6 neighbour table
 for the next hop IP chose for this SEND. -/
 theorem TransportRetryCrossed.token_names_next_hop {isIp : Bool} {s s' : Stack R MB} {rq : IpSend U32 Unit}
-    {hop : U64} {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
+    {hop : U128} {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
     (crossed : TransportRetryCrossed isIp s s' rq (.later (some hop)) linkCrossed ipCrossed) :
     isIp = false ∧ linkCrossed = [.resolving hop.val] ∧ ipCrossed = [] ∧
     ∃ (hd : layer.Header (Frame U32)) (address : Std.Array U8 16#usize) (index : Usize)
@@ -134,7 +134,7 @@ theorem TransportRetryCrossed.token_names_next_hop {isIp : Bool} {s s' : Stack R
       (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip) ∧ hd.requested.next_hop = .V6 address ∧
       index.val < 8 ∧ s'.link.nd.cache.val[index.val]? = some row ∧
       row.address = core.num.U128.from_be_bytes address ∧ row.failed = false ∧
-      row.entry.reach = .Incomplete ∧ row.resolution = hop ∧ hop ≠ 0#u64 := by
+      row.entry.reach = .Incomplete ∧ row.resolution = hop ∧ hop ≠ 0#u128 := by
   cases crossed with
   | linkWait ethernet header _ _ resolving _ =>
     obtain ⟨_, read, found⟩ := LinkEffect.resolving_v6_read s'.link _

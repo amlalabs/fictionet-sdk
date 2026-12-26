@@ -79,7 +79,7 @@ theorem PublicSourceState.recorded_report {why : fictionet_interface_datagrams.S
     exact handlePort_append _ _ _
 
 /-- Native `failed_v6` for `token`. -/
-theorem PublicSourceState.failed_v6 (laws : RowsOk (rowsTg mem)) {now token : U64}
+theorem PublicSourceState.failed_v6 (laws : RowsOk (rowsTg mem)) {now : U64} {token : U128}
     (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries lookups refusal)
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem u now token = ok u') :
     ∃ marked first entries' lookups' q' tagged',

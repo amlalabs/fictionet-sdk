@@ -36,7 +36,7 @@ theorem PublicSourceLookupsLogged.settled {entries : List PublicSourceEntry} {lo
 /-- The entry `e` started to wait for `hop`. -/
 theorem PublicSourceLookupsLogged.waits {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
     {log : List PublicSourceLookupEvent} (old : PublicSourceLookupsLogged entries lookups log)
-    {e : PublicSourceEntry} (queued : e ∈ entries) (head : e.pos = 0) (source : addresses.Address) (hop : U64) :
+    {e : PublicSourceEntry} (queued : e ∈ entries) (head : e.pos = 0) (source : addresses.Address) (hop : U128) :
     PublicSourceLookupsLogged entries (lookups.set e.slot (.resolving hop)) (log ++ [.waits e.occ source hop]) := by
   intro i hop' some_
   by_cases here : i = e.slot

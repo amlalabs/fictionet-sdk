@@ -97,7 +97,7 @@ theorem bootstrapUdp_unsent {mem : memory.Memory UM U P Rows Addr} (storage : Ud
 
 /-- IP or Link has to wait. The same datagram stays first on its row. -/
 theorem bootstrapUdp_deferred {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem) {n : Usize}
-    {ready marked u' : UdpState} {entries : List BootstrapUdpTracked} {now : U64} {token : Option U64}
+    {ready marked u' : UdpState} {entries : List BootstrapUdpTracked} {now : U64} {token : Option U128}
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     (table : BootstrapUdpTable mem n ready entries) (plain : UdpTxPlain mem ready)
     (native : RetainedReady mem ready n unit)

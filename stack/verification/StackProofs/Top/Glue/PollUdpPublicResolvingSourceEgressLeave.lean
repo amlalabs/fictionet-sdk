@@ -144,7 +144,7 @@ theorem PublicSourceBody.ordinary_waits {mem : memory.Memory UM U P Rows Addr} {
     {earlier later : List (Usize × Udp.Host.PendingSend)} {packet : Udp.Host.PendingSend}
     {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)} {row : Socket U P}
-    {hop : U64} (b : PublicSourceBody mem c s q ups n (earlier ++ (i, packet) :: later) entries lookups refusal)
+    {hop : U128} (b : PublicSourceBody mem c s q ups n (earlier ++ (i, packet) :: later) entries lookups refusal)
     (inside : i.val < n.val) (ordinary : publicSourceAt entries i 0 = false)
     (first : pendingAtRow i earlier = []) (live : row.tx.len ≠ 0#usize)
     (w : UdpSendRowWritten mem s s' i row { row with wait_v6 := .Resolving hop }) :
@@ -190,7 +190,7 @@ theorem PublicSourceBody.entry_waits {mem : memory.Memory UM U P Rows Addr} {c :
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)} {row : Socket U P}
-    {hop : U64} {e : PublicSourceEntry} (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal)
+    {hop : U128} {e : PublicSourceEntry} (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal)
     (queued : e ∈ entries) (head : e.pos = 0) (v6 : e.occ.isV6) (live : row.tx.len ≠ 0#usize)
     (w : UdpSendRowWritten mem s s' e.slot row { row with wait_v6 := .Resolving hop }) :
     PublicSourceBody mem c s' q ups n tagged entries (lookups.set e.slot (.resolving hop)) refusal := by

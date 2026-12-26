@@ -326,14 +326,14 @@ theorem IpEvolvedRel.take_failed_v6
       IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor next l
         (h ++ token.toList.map fun t => Ev.failedUp t.val) := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  let token : Option U64 := if s.failed_v6 = 0#u64 then none else some s.failed_v6
+  let token : Option U128 := if s.failed_v6 = 0#u128 then none else some s.failed_v6
   have hTake : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6
-      (StackEffect.Tx.ipMem R MB) s = ok (token, { s with failed_v6 := 0#u64 }) := by
+      (StackEffect.Tx.ipMem R MB) s = ok (token, { s with failed_v6 := 0#u128 }) := by
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6
-    by_cases empty : s.failed_v6 = 0#u64 <;> simp [token, empty]
-  refine ⟨token, { s with failed_v6 := 0#u64 }, hTake, c, e4, e6, r4, r6, st,
+    by_cases empty : s.failed_v6 = 0#u128 <;> simp [token, empty]
+  refine ⟨token, { s with failed_v6 := 0#u128 }, hTake, c, e4, e6, r4, r6, st,
     { atSt with inv := atSt.inv.with_failed_v6 0#u64, kept := ?_ }⟩
-  by_cases empty : s.failed_v6 = 0#u64
+  by_cases empty : s.failed_v6 = 0#u128
   · simpa only [token, empty, ↓reduceIte, Option.toList_none, List.map_nil, List.append_nil]
       using atSt.kept
   · refine ⟨atSt.kept.allowed, ?_, ?_, ?_, ?_⟩

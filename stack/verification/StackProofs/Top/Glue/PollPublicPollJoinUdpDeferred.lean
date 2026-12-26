@@ -35,7 +35,7 @@ theorem UdpLedger.settled (old : UdpLedger accepted ended owing) :
 private theorem entry_later {u u' : UdpState} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     (carried : UdpCarried mem c₀ facts₀ n u next accepted ended none)
     (at_ : UdpHeadAt mem c₀ facts₀ n u next accepted unit q tagged) {e : PublicSourceEntry} (queued : e ∈ next.entries)
-    (head : e.pos = 0) (token : Option U64) (now : U64) (clear : u'.send_error = none)
+    (head : e.pos = 0) (token : Option U128) (now : U64) (clear : u'.send_error = none)
     (state : PublicSourceState mem c₀ facts₀ n u' next.ordinary next.log.model q tagged (next.entries.map (·.settled))
       (next.lookups.retried e.slot (.later token)) none) :
     UdpGoesOn mem c₀ facts₀ n next accepted ended u'
@@ -110,7 +110,7 @@ theorem UdpCarried.deferred {u : UdpState} (storage : UdpStorageLaws mem)
 
 theorem UdpCarried.waiting {u : UdpState} (storage : UdpStorageLaws mem)
     (carried : UdpCarried mem c₀ facts₀ n u next accepted ended owing) (ready : RetainedReady mem u n unit)
-    (v6 : ∃ address, unit.requested.destination = .V6 address) (now hop : U64) :
+    (v6 : ∃ address, unit.requested.destination = .V6 address) (now : U64) (hop : U128) :
     ∃ marked u', udpWaitingV6 mem u hop = ok marked ∧ udpDeferred mem marked now = ok u' ∧
       UdpGoesOn mem c₀ facts₀ n next accepted ended u' [.waiting hop.val, .deferred (callTime now)] := by
   obtain ⟨rfl, q, tagged, at_⟩ := carried.head ready

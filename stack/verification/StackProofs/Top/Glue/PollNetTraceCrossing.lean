@@ -140,11 +140,11 @@ inductive PublicUdpCrossing (old : List PublicUdpSend) : PublicUdpLog → List P
       PublicUdpCrossing old (log ++ [.source (.deferred occ source clock)]) (crossed ++ [.deferred clock])
   /-- The lookup that answer named. -/
   | waits {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem} {occ : PublicSourceOccurrence}
-      {source : addresses.Address} {hop : U64} (before : PublicUdpCrossing old log crossed) :
+      {source : addresses.Address} {hop : U128} (before : PublicUdpCrossing old log crossed) :
       PublicUdpCrossing old (log ++ [.lookup (.waits occ source hop)]) (crossed ++ [.waiting hop.val])
   /-- The lookup it waited for had failed. IP was asked nothing. -/
   | expired {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem} {event : PublicSourceEvent}
-      {occ : PublicSourceOccurrence} {hop : U64}
+      {occ : PublicSourceOccurrence} {hop : U128}
       (reads : event.refusedBelow = some (occ, .AddressUnreachable6)) (before : PublicUdpCrossing old log crossed) :
       PublicUdpCrossing old (log ++ [.source event, .lookup (.refused occ hop)]) crossed
   | passedUp {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem} {event : PublicSourceEvent} {report : Ab}

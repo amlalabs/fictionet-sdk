@@ -73,7 +73,7 @@ inductive ColdWildcardNoSendBoundary (udp : sockets.UdpMemory UM UE U P Rows Add
   /-- The ordinary IPv6 packet first on row `i` waits for the lookup `hop`.
   `plain` is what `deferred` alone returns. -/
   | ordinaryWaits {i : Usize} {ready marked plain : UdpState}
-      {header : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {hop : U64}
+      {header : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {hop : U128}
       (ethernet : isIp = false) (ipv6 : ∃ address, header.requested.destination = .V6 address)
       (head : OrdinaryHeadPrepared udp.fictionet_layer_udpmemoryMemoryInst n set.udp.udp ready now
         history.tracked i header)
@@ -87,7 +87,7 @@ inductive ColdWildcardNoSendBoundary (udp : sockets.UdpMemory UM UE U P Rows Add
   stay. No history is `At` these sockets. -/
   | wildcardWaits {before after : List ColdWildcardTracked} {occ : ColdWildcardOccurrence}
       {phase : ColdWildcardPhase} {ready marked plain : UdpState}
-      {header : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {hop : U64}
+      {header : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {hop : U128}
       (ethernet : isIp = false) (ipv6 : occ.family = .v6)
       (head : ColdWildcardHeadPrepared udp.fictionet_layer_udpmemoryMemoryInst n set.udp.udp ready now
         history before after occ phase header)

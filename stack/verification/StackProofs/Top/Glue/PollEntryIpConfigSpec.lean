@@ -466,8 +466,8 @@ theorem next_hop6_lookup (rel : IpConfigRel hosts ctor ip g₂ h₂) (dst : U128
 /-- Actual `take_failed_v6` report-path replay on `IpConfigRel`: surfaces any
 populated `ip.failed_v6` token onto `h₂` (`.failedUp`) and preserves `IpConfigRel`. -/
 theorem take_failed_v6_step (rel : IpConfigRel hosts ctor ip g₂ h₂) :
-    let token := if ip.failed_v6 = 0#u64 then none else some ip.failed_v6
-    let next : StackDriven.IpState R MB := { ip with failed_v6 := 0#u64 }
+    let token := if ip.failed_v6 = 0#u128 then none else some ip.failed_v6
+    let next : StackDriven.IpState R MB := { ip with failed_v6 := 0#u128 }
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6
       (StackEffect.Tx.ipMem R MB) ip = ok (token, next) ∧
     IpConfigRel hosts ctor next g₂ (h₂ ++ token.toList.map fun t => .failedUp t.val) := by
@@ -476,7 +476,7 @@ theorem take_failed_v6_step (rel : IpConfigRel hosts ctor ip g₂ h₂) :
   obtain ⟨q, liveOwed, body⟩ := rel
   have hKept' : Kept (ipConfigRfc hosts ipChoices) ipControlReading g₂
       (h₂ ++ token.toList.map fun t => .failedUp t.val) := by
-    by_cases empty : ip.failed_v6 = 0#u64
+    by_cases empty : ip.failed_v6 = 0#u128
     · simpa only [token, empty, ↓reduceIte, Option.toList_none, List.map_nil, List.append_nil] using body.kept
     · have p := body.kept
       exact ⟨p.allowed, by simpa [token, empty, tookBelow_append, tookBelow] using p.below,
@@ -486,7 +486,7 @@ theorem take_failed_v6_step (rel : IpConfigRel hosts ctor ip g₂ h₂) :
       Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading log calls →
       Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading log
         (calls ++ token.toList.map fun t => .failedUp t.val) := fun hK => by
-    by_cases empty : ip.failed_v6 = 0#u64
+    by_cases empty : ip.failed_v6 = 0#u128
     · simpa only [token, empty, ↓reduceIte, Option.toList_none, List.map_nil, List.append_nil] using hK
     · exact ⟨hK.allowed, by simpa [token, empty, tookBelow_append, tookBelow] using hK.below,
         by simpa [token, empty, tookAbove_append, tookAbove] using hK.above,
@@ -498,7 +498,7 @@ theorem take_failed_v6_step (rel : IpConfigRel hosts ctor ip g₂ h₂) :
       inv := IpInvFrame.inv_frame atIp.inv [] [] (by ip_frame_same) (by ip_frame_same) (by ip_frame_rest)
       kept := hKeptBase atIp.kept } hEq
   | staged c e4 e6 g4 g6 baseIp baseAt hSt hb ho =>
-    exact .staged c e4 e6 g4 g6 { baseIp with failed_v6 := 0#u64 } { baseAt with
+    exact .staged c e4 e6 g4 g6 { baseIp with failed_v6 := 0#u128 } { baseAt with
       inv := IpInvFrame.inv_frame baseAt.inv [] [] (by ip_frame_same) (by ip_frame_same) (by ip_frame_rest)
       kept := hKeptBase baseAt.kept } ⟨hSt.reasm, rfl, hSt.now, hSt.acquiring4⟩
       ⟨hb.memLaws, hb.v4Len, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen,

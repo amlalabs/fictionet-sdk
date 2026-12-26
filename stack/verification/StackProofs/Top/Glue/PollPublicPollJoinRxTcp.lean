@@ -19,7 +19,7 @@ variable {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Opt
 variable {start : Tcp M Bf Rn Rw Ow} {began : List TcpSettleEv}
 
 theorem tcp_lookup_failed_grows {s : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {h : List LayerEvSettle}
-    (now token : U64) (nonzero : token ≠ 0#u64)
+    (now : U64) (token : U128) (nonzero : token ≠ 0#u128)
     (related : TcpSinceRel mem laws config key cookieKey deviceMtu start began s log h) :
     let r := openResolutionFormWithSettle config deviceMtu key cookieKey
     ∃ next es, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
@@ -31,7 +31,7 @@ theorem tcp_lookup_failed_grows {s : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv}
       fun _ _ from_ => from_.of_failed laws run)).later es⟩, timed⟩
 
 theorem tcp_lookup_waiting_grows {s selected : Tcp M Bf Rn Rw Ow} {priorLog log : List TcpSettleEv}
-    {prior h : List LayerEvSettle} {now : U64} {hd} (token : U64) (nonzero : token ≠ 0#u64)
+    {prior h : List LayerEvSettle} {now : U64} {hd} (token : U128) (nonzero : token ≠ 0#u128)
     (before : TcpSinceRel mem laws config key cookieKey deviceMtu start began s priorLog prior)
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, selected))
     (related : TcpSinceRel mem laws config key cookieKey deviceMtu start began selected log h) :

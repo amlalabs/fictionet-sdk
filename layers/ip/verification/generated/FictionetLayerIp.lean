@@ -22,7 +22,6 @@ public import FictionetLayerIp.Groups.routes_NO_ROUTE4
 public import FictionetLayerIp.Groups.routes_Route4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.given_Routing_NONE
 public import FictionetLayerIp.Groups.given_same_address
-public import FictionetLayerIp.Groups.given_is_group4
 public import FictionetLayerIp.Groups.given_GivenAddrs
 public import FictionetLayerIp.Groups.given_GivenAddrs_NONE
 public import FictionetLayerIp.Groups.given_GivenAddrs_of_loop
@@ -35,6 +34,7 @@ public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.given_GivenAddrs_split_loop
 public import FictionetLayerIp.Groups.given_GivenRoutes
 public import FictionetLayerIp.Groups.given_GivenRoutes_NONE
+public import FictionetLayerIp.Groups.routes_is_unicast6
 public import FictionetLayerIp.Groups.given_GivenRoutes_of_loop
 public import FictionetLayerIp.Groups.given_GivenRoutes_as_slice
 public import FictionetLayerIp.Groups.given_GivenRoutes_routing_loop
@@ -177,7 +177,6 @@ public import FictionetLayerIp.Groups.mld_ALL_MLDV2_ROUTERS
 public import FictionetLayerIp.Groups.routes_lookup6_loop
 public import FictionetLayerIp.Groups.Host_next_hop6_at_loop
 public import FictionetLayerIp.Groups.v6_Host_own6_loop
-public import FictionetLayerIp.Groups.routes_is_unicast6
 public import FictionetLayerIp.Groups.v6_Host_any_ip_ours6
 public import FictionetLayerIp.Groups.Host_holds6_loop
 public import FictionetLayerIp.Groups.Host_sends_from6

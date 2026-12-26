@@ -44,7 +44,7 @@ theorem sync {t' : Nat} {Q' : Bool → fictionet_proto_tcp.segment.Network → U
   exact unblocked (ss := { ss with tcp := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } } })
     (TcpTop.PutOffOnly.at_mtu.mpr put) sync.unblocked
 
-theorem failed_v6 {now hop : U64} (run : (socketUpper p.tcp p.udp).failed_v6 ss now hop = ok after) :
+theorem failed_v6 {now : U64} {hop : U128} (run : (socketUpper p.tcp p.udp).failed_v6 ss now hop = ok after) :
     SegmentsPutOff p t Q after := by
   obtain ⟨_, _, _, failed, -, -, -, same⟩ := socket_failed_v6_eq run
   rw [same]

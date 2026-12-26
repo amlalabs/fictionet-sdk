@@ -24,19 +24,19 @@ private abbrev ConfigureHost (R MB : Usize) :=
 def unpackConfigureKept4
     (t : Medium × Usize × U32 × (Array U8 6#usize) × (Array U32 4#usize) × Usize ×
       (Array U32 4#usize) × Usize × Usize × (Array Neighbour 8#usize) × Usize × NeighbourHint ×
-      U64 × U64 × U64 × (nd.Nd memory.Arrays (Array U32 4#usize) (Array Neighbour 8#usize)
+      U64 × U64 × (nd.Nd memory.Arrays (Array U32 4#usize) (Array Neighbour 8#usize)
         (Array nd.Own 4#usize) (Array nd.Neighbour6 8#usize) (Array nd.Router6 2#usize)
         (Array nd.Dest6 8#usize) (Array Owed 8#usize) (Array OwedUp 32#usize)) ×
       (Array Owed 8#usize) × Usize × Usize × (Array OwedUp 32#usize) × Usize × Usize ×
       Usize × U64 × U64 × U64 × When × When × When) : ConfigureLink :=
   match t with
-  | (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, i8, n, a4, i9, i10,
+  | (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, n, a4, i9, i10,
      a5, i11, i12, i13, i14, i15, i16, w, w1, w2) =>
     { medium := m, receive_limit := i, device_mtu := i1, address := a,
       addresses := a1, addresses_len := i2, ipv4_broadcasts := a2,
       broadcasts_capacity := i3, broadcasts_len := i4, neighbours := a3,
       neighbours_used := i5, neighbour_hint := nh, keep_ms := i6,
-      unreachable_ms := i7, resolution_serial := i8, nd := n, owed := a4,
+      unreachable_ms := i7, nd := n, owed := a4,
       owed_start := i9, owed_len := i10, owed_up := a5, owed_up_start := i11,
       owed_up_len := i12, upward_notices := i13, now := i14, due := i15,
       arp_due := i16, deferred := w, last_deferral := w1, prior_deferral := w2 }
@@ -45,14 +45,14 @@ def unpackConfigureKept4
 def unpackConfigureWithdrawals
     (t : Medium × Usize × U32 × (Array U8 6#usize) × (Array U32 4#usize) × Usize ×
       (Array U32 4#usize) × Usize × Usize × (Array Neighbour 8#usize) × Usize × NeighbourHint ×
-      U64 × U64 × U64 × (Array nd.Own 4#usize) × Usize × (Array nd.Neighbour6 8#usize) ×
+      U64 × U64 × (Array nd.Own 4#usize) × Usize × (Array nd.Neighbour6 8#usize) ×
       (Array nd.Router6 2#usize) × U64 × U64 × U64 × U8 × U32 × U8 × U8 × U64 ×
       (entropy.Stream entropy.ChaCha20) × (entropy.Stream entropy.ChaCha20) × U64 × U128 ×
       Usize × (Array nd.Dest6 8#usize) × nd.Enabled × U64 × U64 × When × unheld.Unheld × Usize ×
       (Array Owed 8#usize) × Usize × Usize × (Array OwedUp 32#usize) × Usize × Usize ×
       Usize × U64 × U64 × U64 × When × When × When) : ConfigureLink :=
   match t with
-  | (m1, i17, i18, a6, a7, i19, a8, i20, i21, a9, i22, nh1, i23, i24, i25,
+  | (m1, i17, i18, a6, a7, i19, a8, i20, i21, a9, i22, nh1, i23, i24,
      a10, i26, a11, a12, i27, i28, i29, i30, i31, i32, i33, i34, s3, s4, i35,
      i36, i37, a13, e, i38, i39, w3, w4, i40, a14, i41, i42, a15, i43, i44,
      i45, i46, i47, i48, w5, w6, w7) =>
@@ -60,7 +60,7 @@ def unpackConfigureWithdrawals
       addresses := a7, addresses_len := i19, ipv4_broadcasts := a8,
       broadcasts_capacity := i20, broadcasts_len := i21, neighbours := a9,
       neighbours_used := i22, neighbour_hint := nh1, keep_ms := i23,
-      unreachable_ms := i24, resolution_serial := i25,
+      unreachable_ms := i24, 
       nd := nd.Nd.mk a10 i26 a11 a12 i27 i28 i29 i30 i31 i32 i33 i34 s3 s4 i35 i36 i37 a13 e i38
         i39 w3 w4 i40,
       owed := a14, owed_start := i41, owed_len := i42, owed_up := a15,

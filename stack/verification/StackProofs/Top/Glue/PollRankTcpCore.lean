@@ -107,7 +107,7 @@ private theorem sumRows_eq_of_update_same (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Updating a single row's `incarnation.wait_v6` leaves `retryBurst` and `tailHead`
 (hence `tcpEgressWork`) unchanged. -/
 theorem tcpEgressWork_eq_of_wait_v6_row (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {n slot : Usize} {row : conn.Conn Bf Rn} {token : U64}
+    {s s' : Tcp M Bf Rn Rw Ow} {n slot : Usize} {row : conn.Conn Bf Rn} {token : U128}
     (hfields : s' = { s with rows := s'.rows })
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (hcnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows = ok n)
@@ -159,7 +159,7 @@ theorem tcpEgressWork_eq_of_wait_v6_row (mem : memory.Memory M Bf Rn Rw Ow)
 theorem tcp_waiting_v6_preserves_egressWork
     (mem : memory.Memory M Bf Rn Rw Ow)
     (rowsLaw : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    {s marked : Tcp M Bf Rn Rw Ow} {n : Usize} {token : U64}
+    {s marked : Tcp M Bf Rn Rw Ow} {n : Usize} {token : U128}
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (hwait : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok marked) :
     retryBurst mem marked = retryBurst mem s ∧ tailHead mem marked = tailHead mem s ∧
@@ -346,7 +346,7 @@ theorem tcp_deferred_egressWork_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {now : U64}
 /-- `Tcp.prepare` followed by `Tcp.waiting_for_v6` and `Tcp.deferred` (Ethernet IPv6
 link wait in `defer_tcp_eth`) strictly lowers `tcpEgressWork` and preserves `TcpLive`. -/
 theorem tcp_waiting_v6_deferred_egressWork_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
-    {now token : U64} {hd : fictionet_core.layer.Header Rd}
+    {now : U64} {token : U128} {hd : fictionet_core.layer.Header Rd}
     (live : TcpLive mem laws config key cookieKey deviceMtu s)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
     (hwait : (tcpTakes mem).LayerInst.waiting_for_v6 s₁ token = ok marked)

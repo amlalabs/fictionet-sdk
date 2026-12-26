@@ -152,7 +152,7 @@ theorem udp_deferred_keeps_too_big
 /-- `Udp.waiting_for_v6` preserves `too_big` unconditionally. -/
 theorem udp_waiting_for_v6_keeps_too_big
     (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {hop : U64}
+    {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {hop : U128}
     (h : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
       mem u hop = ok u') :
     u'.too_big = u.too_big := by

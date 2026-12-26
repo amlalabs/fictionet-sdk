@@ -46,7 +46,7 @@ structure IpQuietKeeper (P : StackEffect.StackIp R MB → Prop) : Prop extends I
     {t : fictionet_interface_datagrams.TooBig}
     (_ : Ip.path_too_big (ipMem R MB) ip now t = ok ip'),
     IpKept P ip ip'
-  take_failed_v6 : ∀ {ip ip' : StackEffect.StackIp R MB} {failure : Option U64}
+  take_failed_v6 : ∀ {ip ip' : StackEffect.StackIp R MB} {failure : Option U128}
     (_ : (ipTakes R MB).LayerInst.take_failed_v6 ip = ok (failure, ip')),
     IpKept P ip ip'
   expire : ∀ {ip ip' : StackEffect.StackIp R MB} {now : U64}

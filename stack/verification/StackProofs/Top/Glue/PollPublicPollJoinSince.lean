@@ -128,10 +128,10 @@ def PublicUdpLawfulSince (p : PublicProfile) : Prop := ∀ m : PublicModel p,
       (evidenceOk (some Udp.Host.udpArrivalEvidence)) ∧
     Answers (StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst) (fun _ _ => True)
       (PublicUdpOn m) (fun _ => True) (evidenceOk (some Udp.Host.udpArrivalEvidence)) ∧
-    (∀ {u h} (now token : U64), PublicUdpOn m u h →
+    (∀ {u h} (now : U64) (token : U128), PublicUdpOn m u h →
       ∃ u', (StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.failed_v6 u now token =
         ok u' ∧ PublicUdpOn m u' (h ++ [.failed token.val])) ∧
-    (∀ {u₀ u h₀ h now hd} (token : U64), PublicUdpOn m u₀ h₀ →
+    (∀ {u₀ u h₀ h now hd} (token : U128), PublicUdpOn m u₀ h₀ →
       (StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare u₀ now =
         ok (some hd, u) → (∃ a, hd.requested.destination = .V6 a) → PublicUdpOn m u h →
       ∃ w d, (StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.waiting_for_v6 u token =

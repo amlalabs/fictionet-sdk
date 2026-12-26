@@ -106,10 +106,10 @@ inductive UdpItemsOf : PublicUdpLog → List UdpItem → Prop where
       {source : addresses.Address} {clock : Nat} (before : UdpItemsOf log items) :
       UdpItemsOf (log ++ [.source (.deferred occ source clock)]) (items ++ [.apart (.deferred clock)])
   | waits {log : PublicUdpLog} {items : List UdpItem} {occ : PublicSourceOccurrence}
-      {source : addresses.Address} {hop : U64} (before : UdpItemsOf log items) :
+      {source : addresses.Address} {hop : U128} (before : UdpItemsOf log items) :
       UdpItemsOf (log ++ [.lookup (.waits occ source hop)]) (items ++ [.apart (.waiting hop.val)])
   | expired {log : PublicUdpLog} {items : List UdpItem} {event : PublicSourceEvent}
-      {occ : PublicSourceOccurrence} {hop : U64}
+      {occ : PublicSourceOccurrence} {hop : U128}
       (reads : event.refusedBelow = some (occ, .AddressUnreachable6)) (before : UdpItemsOf log items) :
       UdpItemsOf (log ++ [.source event, .lookup (.refused occ hop)]) items
   | passedUp {log : PublicUdpLog} {items : List UdpItem} {event : PublicSourceEvent} {report}

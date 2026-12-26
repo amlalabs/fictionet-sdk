@@ -250,7 +250,7 @@ theorem tcp_unsent_rows (law : Machines.Storage.RowsLawful rowOps)
 
 /-- Recording the resolution token updates the same visible row. -/
 theorem tcp_waiting_for_v6_rows (law : Machines.Storage.RowsLawful rowOps)
-    {host next : Host} {other : C} (same : RowsAgree rowOps host.rows other) {hop : U64}
+    {host next : Host} {other : C} (same : RowsAgree rowOps host.rows other) {hop : U128}
     (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
       tcp host hop = ok next) :
     ∃ written, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6

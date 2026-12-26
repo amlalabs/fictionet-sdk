@@ -19,7 +19,7 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {m : PublicModel p} {one : p.TcpTable}
 local notation "UdpMem" => p.udp.fictionet_layer_udpmemoryMemoryInst
 
-theorem TcpTableLive.failed_v6 (live : TcpTableLive p m one) (now hop : U64) (some_ : hop ≠ 0#u64) :
+theorem TcpTableLive.failed_v6 (live : TcpTableLive p m one) (now : U64) (hop : U128) (some_ : hop ≠ 0#u128) :
     ∃ next, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
       p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host now hop = ok next ∧
         TcpTableLive p m { one with host := next } := by
@@ -40,7 +40,7 @@ variable {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
 
 /-- UDP fails the sockets that wait for the lookup, and takes one of their datagrams back. -/
 private theorem udp_failed_reads (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {n : Usize}
-    {u : Udp UM U P Rows Addr} (table : TableReads mem n u) (now hop : U64) :
+    {u : Udp UM U P Rows Addr} (table : TableReads mem n u) (now : U64) (hop : U128) :
     ∃ next, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem u now hop = ok next ∧
       TableReads mem n next := by
   obtain ⟨after, read, count, run⟩ := failed_resolution_effect mem laws u now hop n table.count

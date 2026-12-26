@@ -54,14 +54,14 @@ local notation "rowOps" => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsIn
 /-- `next` differs from `row` at most in what TCP reports up, is at a new time, or owes nothing at a new time. -/
 inductive TcpRowReported (row : conn.Conn B G) : conn.Conn B G → Prop where
   | same : TcpRowReported row row
-  | reported (reports : conn.Reports) (changed : Bool) (wait : U64)
+  | reported (reports : conn.Reports) (changed : Bool) (wait : U128)
       (soft : Option fictionet_interface_datagrams.IcmpMessage) :
       TcpRowReported row { row with
         reports, changed, incarnation := { row.incarnation with wait_v6 := wait, soft_error := soft } }
   | clocked (now : U64) : TcpRowReported row { row with now }
   | settled (now : U64) : TcpRowReported row { row with owes := false, now }
 
-private theorem plan_reads_no_report (row : conn.Conn B G) (reports : conn.Reports) (changed : Bool) (wait : U64)
+private theorem plan_reads_no_report (row : conn.Conn B G) (reports : conn.Reports) (changed : Bool) (wait : U128)
     (soft : Option fictionet_interface_datagrams.IcmpMessage) :
     output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst { row with
@@ -212,7 +212,7 @@ theorem TcpHostIdle.learned {host next : Tcp TM B G C O} {lesson} (idle : TcpHos
   cases (Library.ok_pair_inj run).2
   exact idle.same rfl rfl rfl rfl rfl
 
-theorem TcpHostIdle.failed_v6 (law : RowsLawful rowOps) {host next : Tcp TM B G C O} {now token : U64}
+theorem TcpHostIdle.failed_v6 (law : RowsLawful rowOps) {host next : Tcp TM B G C O} {now : U64} {token : U128}
     (idle : TcpHostIdle mem host)
     (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem host now token = ok next) :
     TcpHostIdle mem next := by

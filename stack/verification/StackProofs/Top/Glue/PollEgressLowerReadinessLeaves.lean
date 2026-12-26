@@ -274,7 +274,7 @@ theorem prepare_tcp_ip_keeps_ready
     exact ⟨⟨hr.linkDue, hr.linkClock, by rw [ip_want_keeps_now asked]; exact hr.ipClock⟩, rfl⟩
 
 /-- The stack stays ready when the link is asked for a next hop, or the lookup is put off. -/
-private theorem asked_keeps_ready {st asked synced : Stack R MB} {link : ArrayLink} {hop : Option U64}
+private theorem asked_keeps_ready {st asked synced : Stack R MB} {link : ArrayLink} {hop : Option U128}
     {now : U64} {request : fictionet_interface_packets.Frame U32}
     (asks : StackEffect.Tx.ask st now request = ok asked)
     (resolving : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem

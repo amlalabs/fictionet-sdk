@@ -259,8 +259,8 @@ theorem IpBoundaryWitness.of_ringWf_and_fields {R MB : Usize} {E₂ : Type}
       (r : Option (fictionet_core.addresses.Address × layer.Retry)),
       Rel₂ u l h → Rel₂ { u with deferred_at := d, retry := r } l h)
     (keepsClearFailedV6 : ∀ {u l h}, Rel₂ u l h →
-      Rel₂ { u with failed_v6 := 0#u64 } l
-        (h ++ (if u.failed_v6 = 0#u64 then none else some u.failed_v6).toList.map
+      Rel₂ { u with failed_v6 := 0#u128 } l
+        (h ++ (if u.failed_v6 = 0#u128 then none else some u.failed_v6).toList.map
           fun t => Ev.failedUp t.val))
     (recordFailed : ∀ {u l h} (t : U64), Rel₂ u l h → Rel₂ u l (h ++ [.failed t.val]))
     (recordWaiting : ∀ {u l h now} (t : U64),
@@ -286,10 +286,10 @@ structure TcpBoundaryWitness {TM B G C O E₃ Q₃ A₃ : Type}
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
     (Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ → List (PollTcpEv Q₃ A₃) → Prop) : Prop where
   keepsTooBig : ∀ {s l h}, Rel₃ s l h → Rel₃ { s with too_big := none } l h
-  failedV6 : ∀ {s h} (now token : U64), token ≠ 0#u64 → (∃ l, Rel₃ s l h) →
+  failedV6 : ∀ {s h} (now : U64) (token : U128), token ≠ 0#u128 → (∃ l, Rel₃ s l h) →
     ∃ next, (StackHeadlineJoin.tcpTakes tcpMem).LayerInst.failed_v6 s now token = ok next ∧
       ∃ l, Rel₃ next l (h ++ [.failed token.val])
-  waitingV6 : ∀ {s₀ s h₀ h now hd} (token : U64), token ≠ 0#u64 →
+  waitingV6 : ∀ {s₀ s h₀ h now hd} (token : U128), token ≠ 0#u128 →
     (∃ l, Rel₃ s₀ l h₀) →
     (StackHeadlineJoin.tcpTakes tcpMem).LayerInst.prepare s₀ now = ok (some hd, s) →
     (∃ l, Rel₃ s l h) →
@@ -302,10 +302,10 @@ structure UdpBoundaryWitness {UM U P Rows Addr E₄ Q₄ A₄ : Type}
     (udpMem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
     (Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List (PollUdpEv Q₄ A₄) → Prop) : Prop where
   keepsTooBig : ∀ {u l h}, Rel₄ u l h → Rel₄ { u with too_big := none } l h
-  failedV6 : ∀ {u h} (now token : U64), token ≠ 0#u64 → (∃ l, Rel₄ u l h) →
+  failedV6 : ∀ {u h} (now : U64) (token : U128), token ≠ 0#u128 → (∃ l, Rel₄ u l h) →
     ∃ u', (StackHeadlineJoin.udpTakes udpMem).LayerInst.failed_v6 u now token = ok u' ∧
       ∃ l, Rel₄ u' l (h ++ [.failed token.val])
-  waitingV6 : ∀ {u₀ u h₀ h now hd} (token : U64), token ≠ 0#u64 →
+  waitingV6 : ∀ {u₀ u h₀ h now hd} (token : U128), token ≠ 0#u128 →
     (∃ l, Rel₄ u₀ l h₀) →
     (StackHeadlineJoin.udpTakes udpMem).LayerInst.prepare u₀ now = ok (some hd, u) →
     (∃ addr, hd.requested.destination = .V6 addr) →

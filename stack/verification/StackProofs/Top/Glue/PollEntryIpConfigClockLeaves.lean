@@ -331,7 +331,7 @@ theorem ip_unblocked_keeps_now {R MB : Usize} {ip ip' : StackEffect.StackIp R MB
   rw [IpLayerTop.unblocked_shape (mem := ipMem R MB) h]
 
 theorem ip_take_failed_v6_keeps_now {R MB : Usize} {ip ip' : StackEffect.StackIp R MB}
-    {failure : Option U64}
+    {failure : Option U128}
     (h : (StackDriven.Prepare.ipTakes R MB).LayerInst.take_failed_v6 ip = ok (failure, ip')) :
     ip'.host = ip.host := by
   have heq := IpEffect.ip_take_failed_v6_effect (ipMem R MB) ip

@@ -25,7 +25,7 @@ private abbrev uRowsMk (mem : memory.Memory UM U P Rows Addr) :=
 /-- Row `i` started to wait for `hop`. The table without lookups is the one of
 `plain`, the state before. -/
 theorem UdpLookupsCleared.marked {mem : memory.Memory UM U P Rows Addr} {lookups : ColdWildcardLookups}
-    {plain s' p : UdpState} {i : Usize} {hop : U64} (cleared : UdpLookupsCleared mem lookups plain p)
+    {plain s' p : UdpState} {i : Usize} {hop : U128} (cleared : UdpLookupsCleared mem lookups plain p)
     (mark : UdpWaitMarked mem plain s' i hop)
     (idle : ∀ sock, (uRowsMk mem).row p.rows i = ok (some sock) → sock.wait_v6 = .None) :
     UdpLookupsCleared mem (lookups.set i (.resolving hop)) s' p := by

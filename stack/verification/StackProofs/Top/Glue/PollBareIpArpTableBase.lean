@@ -5,7 +5,7 @@ import LinkLayer.Effect.MarkFree.Base
 `withTable rows used hint s` is the Link `s` with that ARP table. For a translated function `f`, `fN` is `f` with
 an empty table in what it returns. Each lemma says `f (withTable … s) = fN (withTable empty s) >>= (put the table back)`:
 the function does not read the table and returns the one it got. The method and most of the text are those
-of `PollNetTraceReceiveLimitTimersBase.lean` and its companions. -/
+of Link's `Effect/ReceiveLimit/TimersBase.lean` and its companions. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link LinkMarkFree
@@ -28,12 +28,12 @@ def tableSnd {M A N O N6 R6 D6 Ow OU : Type} {α : Type} (rows : N) (used : Usiz
 def tableRow {M A N O N6 R6 D6 Ow OU : Type} (rows : N) (used : Usize) (hint : NeighbourHint) (t : Row M A N O N6 R6 D6 Ow OU) : Row M A N O N6 R6 D6 Ow OU :=
   let (medium, receiveLimit, deviceMtu, address, addresses, addressesLen, broadcasts,
       broadcastsCapacity, broadcastsLen, _, _, _, keepMs,
-      unreachableMs, resolutionSerial, nd,
+      unreachableMs, nd,
       owed, owedStart, owedLen, owedUp, owedUpStart, owedUpLen, upwardNotices,
       now, due, arpDue, deferred, lastDeferral, priorDeferral) := t
   (medium, receiveLimit, deviceMtu, address, addresses, addressesLen, broadcasts,
       broadcastsCapacity, broadcastsLen, rows, used, hint, keepMs,
-      unreachableMs, resolutionSerial, nd,
+      unreachableMs, nd,
       owed, owedStart, owedLen, owedUp, owedUpStart, owedUpLen, upwardNotices,
       now, due, arpDue, deferred, lastDeferral, priorDeferral)
 

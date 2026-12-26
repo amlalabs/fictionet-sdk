@@ -143,7 +143,7 @@ theorem tcp_unblocked_keeps_too_big
 /-- TCP `failed_v6` preserves `too_big`. -/
 theorem tcp_failed_v6_keeps_too_big
     (mem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
-    {s next : fictionet_layer_tcp.Tcp TM B Runs Rows Owed} {now hop : U64}
+    {s next : fictionet_layer_tcp.Tcp TM B Runs Rows Owed} {now : U64} {hop : U128}
     (h : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
       mem s now hop = ok next) :
     next.too_big = s.too_big := by
@@ -161,7 +161,7 @@ theorem udp_unblocked_keeps_too_big
 /-- UDP `failed_v6` preserves `too_big`. -/
 theorem udp_failed_v6_keeps_too_big
     (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
-    {u u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses} {now hop : U64}
+    {u u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses} {now : U64} {hop : U128}
     (h : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
       mem u now hop = ok u') :
     u'.too_big = u.too_big :=

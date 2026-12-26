@@ -86,7 +86,7 @@ inductive LinkCarries (now : U64) (link : StackDriven.LinkState) (rq : fictionet
   | later {next asked token} (sends : fictionet_layer_link.Link.send_to linkMem link rq = ok (.Later, next))
       (wants : linkTakes.LayerInst.want next now rq = ok asked)
       (resolving : linkTakes.LayerInst.resolving_v6 asked rq = ok (token, asked))
-      (named : ∀ hop, token = some hop → hop ≠ 0#u64 ∧ ∃ a, rq.next_hop = .V6 a) : LinkCarries now link rq .Later next
+      (named : ∀ hop, token = some hop → hop ≠ 0#u128 ∧ ∃ a, rq.next_hop = .V6 a) : LinkCarries now link rq .Later next
   | never {why next} (sends : fictionet_layer_link.Link.send_to linkMem link rq = ok (.Never why, next)) :
       LinkCarries now link rq (.Never why) next
 

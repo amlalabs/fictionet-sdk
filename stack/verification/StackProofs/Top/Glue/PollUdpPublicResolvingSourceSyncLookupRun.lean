@@ -78,7 +78,7 @@ theorem PublicSourceRunKept.refill (old : PublicSourceRunKept c₀ facts₀ l h 
 
 /-- The notice that a lookup failed. -/
 theorem PublicSourceRunKept.lookupFailed (old : PublicSourceRunKept c₀ facts₀ l h q) (agrees : q.res.agrees)
-    (token : U64) :
+    (token : U128) :
     PublicSourceRunKept c₀ facts₀ (l ++ [retainedFailedV6 token])
       (h ++ [PublicUdpHistoryItem.layerEvent (.failed token.val)])
       { q with res := { q.res with pending := Udp.Host.recordResolutionFailure token.val q.res.pending } } := by

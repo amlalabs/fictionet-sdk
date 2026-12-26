@@ -667,7 +667,7 @@ theorem prepare_lower_ip_deferred_any (s : Stack R MB)
     (wait : StackEffect.Tx.askRetry
       { s with link, ip, link_due := if link.due < link.arp_due then link.due else link.arp_due }
       unit.requested = ok (asked, some retry))
-    (token : Option U64)
+    (token : Option U128)
     (resolving : linkTakes.LayerInst.resolving_v6 asked.link unit.requested = ok (token, asked.link))
     (second : linkTakes.LayerInst.prepare asked.link s.last_now = ok (next, linkNext))
     (wakes : linkTakes.LayerInst.wake linkNext = ok wake)

@@ -23,7 +23,7 @@ theorem publicSourceLeftLogs_sends (first : List PublicSourceDrop) :
     obtain ⟨_, _, _ | ⟨_ | _⟩, _ | _⟩ := d <;> rfl
 
 theorem publicSourceLookupFailures_sends (entries : List PublicSourceEntry) (lookups : ColdWildcardLookups)
-    (token : U64) : (publicSourceLookupFailures entries lookups token).sends = [] := by
+    (token : U128) : (publicSourceLookupFailures entries lookups token).sends = [] := by
   unfold publicSourceLookupFailures PublicUdpLog.sends
   rw [List.filterMap_filterMap]
   refine List.filterMap_eq_nil_iff.mpr fun e _ => ?_
@@ -36,7 +36,7 @@ theorem publicSourceLookupFailures_sends (entries : List PublicSourceEntry) (loo
 /-- The notices that a lookup failed passed nothing. -/
 theorem PublicUdpCrossing.lookupFailures {old : List PublicUdpSend} {log : PublicUdpLog} {h : List PublicUdpHistoryItem}
     (before : PublicUdpCrossing old log h) (entries : List PublicSourceEntry) (lookups : ColdWildcardLookups)
-    (token : U64) : PublicUdpCrossing old (log ++ publicSourceLookupFailures entries lookups token) h := by
+    (token : U128) : PublicUdpCrossing old (log ++ publicSourceLookupFailures entries lookups token) h := by
   have each : ∀ event ∈ publicSourceLookupFailures entries lookups token,
       ∃ occ hop, event = .lookup (.failed occ hop) := by
     intro event member
@@ -160,7 +160,7 @@ variable {p : PublicProfile} {m : PublicModel p}
 local notation "udpOf" => StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst
 
 /-- A lookup that failed is noticed by every row that waits for it. -/
-theorem PublicUdpOn.failed {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHistoryItem} (now token : U64)
+theorem PublicUdpOn.failed {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHistoryItem} (now : U64) (token : U128)
     (on : PublicUdpOn m u h) :
     ∃ u', (udpOf).LayerInst.failed_v6 u now token = ok u' ∧ PublicUdpOn m u' (h ++ [.failed token.val]) := by
   have laws := udpRowsOkOfLawful p.storage.udpLayer.rows

@@ -41,7 +41,7 @@ inductive UdpNoSendCalls (mem : memory.Memory UM U P Rows Addr) (isIp : Bool) (n
       (deferred : udpDeferred mem ready now = ok u') : UdpNoSendCalls mem isIp now u u' .Retry
   /-- Link has to resolve the IPv6 next hop. `hop` names its lookup. -/
   | waits {header : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-      {ready marked : UdpState} {hop : U64}
+      {ready marked : UdpState} {hop : U128}
       (ethernet : isIp = false) (ipv6 : ∃ address, header.requested.destination = .V6 address)
       (prepare : udpPrepare mem u now = ok (some header, ready))
       (waiting : udpWaitingV6 mem ready hop = ok marked)

@@ -22,6 +22,7 @@ the book, which logs nothing, and TCP and UDP at the histories they had. No side
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackDriven.Prepare (ipTakes ipLayer)
 open LinkLayerForm LinkLayerState
+open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 

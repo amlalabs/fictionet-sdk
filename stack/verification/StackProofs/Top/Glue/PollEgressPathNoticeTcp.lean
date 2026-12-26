@@ -422,7 +422,7 @@ theorem tcp_deferred_keeps_too_big
 /-- `Tcp.waiting_for_v6` preserves `too_big` unconditionally. -/
 theorem tcp_waiting_for_v6_keeps_too_big
     (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    {t t' : fictionet_layer_tcp.Tcp TM B G C O} {hop : U64}
+    {t t' : fictionet_layer_tcp.Tcp TM B G C O} {hop : U128}
     (h : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
       mem t hop = ok t') :
     t'.too_big = t.too_big := by

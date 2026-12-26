@@ -59,15 +59,15 @@ premise `upward_notices ≤ 32`: the retry changes the ring and `router_told` (n
 `a_full_notice_queue_does_not_hide_router_expiry`); without the premise the retry writes past
 the 32-place ring and the pull fails (`pull_owed_up_before_due_with_order`). -/
 theorem drain_link_up_unreachable_before_due {U : Type} (UpperInst : Upper U)
-    (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper informed upper1 : U) (now : U64) (n : Nat) (hop : U128) (token : U64)
+    (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper informed upper1 : U) (now : U64) (n : Nat) (hop : U128)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : IpLayerHost.Addresses6}
     {g4 : List U32} {g6 : List U128} {q : Whole.State}
     (hinv : IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip q)
     (hlen : l.owed_up_len.val = n + 1) (hstart : l.owed_up_start.val < 32)
     (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val)
     (harp : max now.val l.now.val < l.arp_due.val)
-    (hhead : Std.Array.index_usize l.owed_up l.owed_up_start = ok (.Unreachable hop token))
-    (handed : (if token = 0#u64 then ok upper else UpperInst.failed_v6 upper now token) = ok informed)
+    (hhead : Std.Array.index_usize l.owed_up l.owed_up_start = ok (.Unreachable hop))
+    (handed : (if hop = 0#u128 then ok upper else UpperInst.failed_v6 upper now hop) = ok informed)
     (told : UpperInst.unblocked informed = ok upper1) (hnotices : l.upward_notices.val ≤ 32) (hnext : l.nd.router_next.val < 2) :
     let keep := IpLayerDropTo.Keep (.V6 (core.num.U128.to_be_bytes hop))
     ∃ l2 ip2, Stack.drain_link_up_loop UpperInst l ip upper now false =
@@ -82,28 +82,28 @@ theorem drain_link_up_unreachable_before_due {U : Type} (UpperInst : Upper U)
       (∀ entry rest, q.owed = entry :: rest → keep entry = true →
         q.owed.filter keep = entry :: rest.filter keep) ∧
       LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val (n + 1) 32 ++ retried l =
-        .Unreachable hop token :: LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val l2.owed_up_len.val 32 ∧
+        .Unreachable hop :: LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val l2.owed_up_len.val 32 ∧
       untoldRouter l2 + (retried l).length = untoldRouter l := by
   intro keep
   obtain ⟨item, l2, hitem, hpull, hup, hst, hlen2, hclock, _, holen, ho, host, hdue, harp, hnd, hring, -, -,
       huntold⟩ :=
     pull_owed_up_before_due_with_order l now n hlen hstart hlnow hnow harp hnotices hnext
   rw [hhead] at hitem
-  have he : item = .Unreachable hop token := (Result.ok_injective hitem).symm
+  have he : item = .Unreachable hop := (Result.ok_injective hitem).symm
   subst item
   obtain ⟨delivered, hdelivery, hipclock, hinv2, hsurvives⟩ :=
     deliver_link_up_notice_unreachable_filter ip now
       { next_hop := .V6 (core.num.U128.to_be_bytes hop),
-        resolution := token, packet := fictionet_layer_link.EMPTY_PACKET.to_slice } hinv
-  let ip2 := { delivered with failed_v6 := 0#u64 }
-  let failure := if token = 0#u64 then none else some token
-  have slot : delivered.failed_v6 = token := deliver_unreachable_v6_slot ip now hop token _ hdelivery
+        packet := fictionet_layer_link.EMPTY_PACKET.to_slice } hinv
+  let ip2 := { delivered with failed_v6 := 0#u128 }
+  let failure := if hop = 0#u128 then none else some hop
+  have slot : delivered.failed_v6 = hop := deliver_unreachable_v6_slot ip now hop _ hdelivery
   have read : StackEffect.takeResolutionFailure delivered = ok (failure, ip2) := by
     simpa only [slot] using read_notice_failure delivered
   have report : (match (generalizing := false) failure with
       | none => ok upper
       | some resolution => UpperInst.failed_v6 upper now resolution) = ok informed := by
-    by_cases empty : token = 0#u64 <;> simpa [failure, empty] using handed
+    by_cases empty : hop = 0#u128 <;> simpa [failure, empty] using handed
   have step := StackEffect.drain_link_up_loop_step_up_notice UpperInst l l2 ip delivered ip2
     upper informed upper1 now failure _ hpull hdelivery read report told
   exact ⟨l2, ip2, step, hlen2, hst, hup, hclock, hdue, harp, hnd, holen, ho, host,
@@ -121,15 +121,15 @@ the router report (native test `a_full_notice_queue_does_not_hide_router_expiry`
 setting: one upward notice), so the drain has a second notice to hand up and `router_told`
 changes. -/
 theorem drain_link_up_single_unreachable {U : Type} (UpperInst : Upper U)
-    (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper informed upper1 : U) (now : U64) (hop : U128) (token : U64)
+    (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper informed upper1 : U) (now : U64) (hop : U128)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : IpLayerHost.Addresses6}
     {g4 : List U32} {g6 : List U128} {q : Whole.State}
     (hinv : IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip q)
     (hlen : l.owed_up_len.val = 1) (hstart : l.owed_up_start.val < 32)
     (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val)
     (harp : max now.val l.now.val < l.arp_due.val)
-    (hhead : Std.Array.index_usize l.owed_up l.owed_up_start = ok (.Unreachable hop token))
-    (handed : (if token = 0#u64 then ok upper else UpperInst.failed_v6 upper now token) = ok informed)
+    (hhead : Std.Array.index_usize l.owed_up l.owed_up_start = ok (.Unreachable hop))
+    (handed : (if hop = 0#u128 then ok upper else UpperInst.failed_v6 upper now hop) = ok informed)
     (told : UpperInst.unblocked informed = ok upper1) (hnotices : l.upward_notices.val ≤ 32) (hnext : l.nd.router_next.val < 2) :
     let keep := IpLayerDropTo.Keep (.V6 (core.num.U128.to_be_bytes hop))
     ∃ l2 ip2,
@@ -149,10 +149,10 @@ theorem drain_link_up_single_unreachable {U : Type} (UpperInst : Upper U)
   intro keep
   obtain ⟨l2, ip2, hstep, hlen2, hst, hup, hclock, hdue, harp2, hnd,
     holen, ho, host, hipclock, hinv2, hsurvives, hring, -⟩ :=
-      drain_link_up_unreachable_before_due UpperInst l ip upper informed upper1 now 0 hop token hinv hlen hstart hlnow hnow harp
+      drain_link_up_unreachable_before_due UpperInst l ip upper informed upper1 now 0 hop hinv hlen hstart hlnow hnow harp
         hhead handed told hnotices hnext
   have ring : LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val l2.owed_up_len.val 32 = retried l := by
-    have one : LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val (0 + 1) 32 = [.Unreachable hop token] := by
+    have one : LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val (0 + 1) 32 = [.Unreachable hop] := by
       rw [LinkLayerState.ringElems_pop _ _ 0 32 (by decide), LinkLayerState.ringElems_zero, Nat.mod_eq_of_lt hstart]
       have entries : l.owed_up.val.length = 32 := l.owed_up.property
       obtain ⟨item, read, value⟩ := ok_of_spec

@@ -95,9 +95,9 @@ inductive PublicSourceEvent where
 
 /-- `ColdWildcardLookupEvent` for either kind of entry. -/
 inductive PublicSourceLookupEvent where
-  | waits (occ : PublicSourceOccurrence) (source : addresses.Address) (hop : U64)
-  | failed (occ : PublicSourceOccurrence) (hop : U64)
-  | refused (occ : PublicSourceOccurrence) (hop : U64)
+  | waits (occ : PublicSourceOccurrence) (source : addresses.Address) (hop : U128)
+  | failed (occ : PublicSourceOccurrence) (hop : U128)
+  | refused (occ : PublicSourceOccurrence) (hop : U128)
 
 def PublicSourceLookupEvent.ofWildcard : ColdWildcardLookupEvent → PublicSourceLookupEvent
   | .waits occ source hop => .waits (.wildcard occ) source hop

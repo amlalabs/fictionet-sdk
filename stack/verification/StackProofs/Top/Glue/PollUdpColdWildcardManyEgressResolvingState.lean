@@ -23,8 +23,8 @@ namespace StackGlue.Poll
 Link gave. -/
 inductive ColdWildcardLookup where
   | none
-  | resolving (hop : U64)
-  | failed (hop : U64)
+  | resolving (hop : U128)
+  | failed (hop : U128)
 
 /-- The native `wait_v6` of that row. -/
 def ColdWildcardLookup.native : ColdWildcardLookup → WaitV6
@@ -32,12 +32,12 @@ def ColdWildcardLookup.native : ColdWildcardLookup → WaitV6
   | .resolving hop => .Resolving hop
   | .failed _ => .Failed
 
-def ColdWildcardLookup.hop? : ColdWildcardLookup → Option U64
+def ColdWildcardLookup.hop? : ColdWildcardLookup → Option U128
   | .none => Option.none
   | .resolving hop | .failed hop => some hop
 
 /-- The lookup after the notice that `token` failed. -/
-def ColdWildcardLookup.fail (token : U64) : ColdWildcardLookup → ColdWildcardLookup
+def ColdWildcardLookup.fail (token : U128) : ColdWildcardLookup → ColdWildcardLookup
   | .resolving hop => if hop = token then .failed hop else .resolving hop
   | other => other
 
@@ -56,11 +56,11 @@ def ColdWildcardLookups.left (lookups : ColdWildcardLookups) (gone : Usize → N
 /-- What happened to the lookup of a queued wildcard. -/
 inductive ColdWildcardLookupEvent where
   /-- Link has to resolve the next hop of `occ`, taken with the source `source`. -/
-  | waits (occ : ColdWildcardOccurrence) (source : addresses.Address) (hop : U64)
+  | waits (occ : ColdWildcardOccurrence) (source : addresses.Address) (hop : U128)
   /-- Link gave up on `hop` while `occ` waited for it. -/
-  | failed (occ : ColdWildcardOccurrence) (hop : U64)
+  | failed (occ : ColdWildcardOccurrence) (hop : U128)
   /-- `occ` left its queue unsent because `hop` had failed. -/
-  | refused (occ : ColdWildcardOccurrence) (hop : U64)
+  | refused (occ : ColdWildcardOccurrence) (hop : U128)
 
 /-- The wildcard each lookup belongs to is the one that started to wait for it. -/
 def ColdWildcardLookupsLogged (tracked : List ColdWildcardTracked) (lookups : ColdWildcardLookups)
