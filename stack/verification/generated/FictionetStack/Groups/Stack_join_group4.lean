@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Host_emit_igmp_report
 public import FictionetLayerIp.Groups.Host_join_group4
 public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

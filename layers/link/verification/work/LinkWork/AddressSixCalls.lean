@@ -18,7 +18,7 @@ namespace fictionet_layer_link.Counted
 
 noncomputable def discovery.Link.configured_due_cost : Nat :=
   1 + (nd.Nd.owned.cost + (4 + 2 +
-    8 * (1 + discovery.Link.ns_ready_at.cost + discovery.active_at.cost) + 2))
+    8 * (4 + 2 * nd.Nd.owned.cost + 2 * 4 + discovery.Link.ns_ready_at.cost + discovery.active_at.cost) + 2))
 
 theorem discovery.Link.next_due_configured_work (self : ArrayLink) :
     Bounded (discovery.Link.next_due Mem self) discovery.Link.configured_due_cost := by

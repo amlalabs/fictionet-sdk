@@ -3,11 +3,15 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Ip_ready
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
-public import FictionetLayerUdp.Groups.memory_Config
-public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.Stack_impl_last_now
+public import FictionetStack.Groups.Upper
+public import FictionetStack.Groups.tx_Stack_lookups_next
+public import FictionetStack.Groups.Stack_link_took
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,37 +32,62 @@ namespace fictionet_stack
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::quiet]:
     Source: 'stack/src/iface/egress.rs' -/
 def iface.egress.InterfaceOf.quiet
-  {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
-  {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (socketsUdpMemoryInst : sockets.UdpMemory UM Clause0_Entries
-  Clause0_Clause0_Meta Clause0_Clause0_Payload Clause0_Clause0_Rows
-  Clause0_Clause0_Addresses) (self : iface.InterfaceOf R MB)
-  (udp : fictionet_layer_udp.Udp UM Clause0_Clause0_Meta
-  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (udp_asked : Bool) (changed : Bool) :
-  Result (Bool × Bool)
+  {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
+  {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
+  {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
+  {Clause1_Entries : Type _} {Clause1_Clause0_Meta : Type _}
+  {Clause1_Clause0_Payload : Type _} {Clause1_Clause0_Rows : Type _}
+  {Clause1_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (socketsTcpMemoryInst : sockets.TcpMemory TM Clause0_Entries
+  Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
+  Clause0_Clause0_Owed) (socketsUdpMemoryInst : sockets.UdpMemory UM
+  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses)
+  (self : iface.InterfaceOf R MB)
+  (socket_set : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
+  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
+  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses) (udp_asked : Bool)
+  (changed : Bool) :
+  Result ((Bool × Bool) × (iface.InterfaceOf R MB) × (sockets.SocketSet TM
+    UM Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+    Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
+    Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
+    Clause1_Clause0_Addresses))
   := do
-  let i ← Stack.impl.last_now self.stack
-  let b ←
-    fictionet_layer_ip.Ip.ready
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-      R MB) self.stack.ip i
-  let resume ←
-    if b
-    then ok true
-    else
-      if self.stack.link.owed_up_len > 0#usize
-      then ok true
+  let (b, s) ← tx.Stack.lookups_next self.stack
+  if b
+  then
+    let (s1, socket_set1) ←
+      Stack.link_took (sockets.SocketSet.Insts.Fictionet_stackUpper
+        socketsTcpMemoryInst socketsUdpMemoryInst) s socket_set
+    ok ((true, true), { self with stack := s1 }, socket_set1)
+  else
+    let i ← Stack.impl.last_now s
+    let b1 ←
+      fictionet_layer_ip.Ip.ready
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) s.ip i
+    let (l, socket_set1, resume) ←
+      if b1
+      then ok (s.link, socket_set, true)
       else
-        if udp_asked
-        then
-          do
-          let i1 ←
-            fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-              socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst udp
-          ok (i1 = 0#u64)
-        else ok false
-  ok (changed || resume, resume)
+        do
+        let (ss, b2) ←
+          if s.link.owed_up_len > 0#usize
+          then ok (socket_set, true)
+          else
+            if udp_asked
+            then
+              do
+              let i1 ←
+                fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+                  socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst
+                  socket_set.udp.udp
+              ok (socket_set, i1 = 0#u64)
+            else ok (socket_set, false)
+        ok (s.link, ss, b2)
+    ok ((changed || resume, resume),
+      { self with stack := { s with link := l } }, socket_set1)
 
 end fictionet_stack

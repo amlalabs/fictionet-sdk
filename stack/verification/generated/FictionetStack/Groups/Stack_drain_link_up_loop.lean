@@ -23,6 +23,8 @@ public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.Stack_sync_link_due
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
 public import FictionetStack.Groups.Upper
 public import FictionetStack.Groups.deliver_link_up_notice
 public section

@@ -8,6 +8,7 @@ public import FictionetLayerIp.Groups.Ip_any_ip
 public import FictionetLayerUdp.Groups.holds
 public import FictionetLayerUdp.Groups.memory_Addresses_Insts_Fictionet_layer_udpMemoryAddressList_ipv4
 public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

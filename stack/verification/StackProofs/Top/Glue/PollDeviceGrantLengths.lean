@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNativeLowerFrame
 import StackProofs.Top.Glue.PollLowerMatch
 import StackProofs.Top.Glue.PollTcpEthernetMatch
 import StackProofs.Top.Glue.PollUdpEthernetMatch
+import LinkLayer.Top.Solicited
 
 /-! # Unconditional slice-length preservation for Link, IP, and UDP TX writers
 
@@ -148,31 +149,6 @@ private theorem link_emit_dad_length {M A N O N6 R6 D6 OW OWU : Type}
   cases (Library.ok_pair_inj h).2
   exact ((Counted.len_index_mut_range_from h0).2 s2).trans (link_write_header_length hw)
 
-private theorem link_emit_rs_length {M A N O N6 R6 D6 OW OWU : Type}
-    {mem : fictionet_layer_link.memory.Memory M A N O N6 R6 D6 OW OWU}
-    {l l' : fictionet_layer_link.Link M A N O N6 R6 D6 OW OWU}
-    {now : U64} {out out' : Slice U8}
-    (h : fictionet_layer_link.discovery.Link.emit_rs mem l now out = ok (l', out')) :
-    out'.length = out.length := by
-  unfold fictionet_layer_link.discovery.Link.emit_rs at h
-  iterate 3 obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, hw, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨_, b0⟩, h0, h⟩ := Library.bind_ok_inv h
-  obtain ⟨s1, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨out2, _⟩, hBr, h⟩ := Library.bind_ok_inv h
-  dsimp only at h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  have hEq : out2 = out' := (Library.ok_pair_inj h).2
-  have hOut2 : out2 = b0 s1 := by
-    split at hBr
-    · obtain ⟨_, _, hBr⟩ := Library.bind_ok_inv hBr
-      obtain ⟨_, _, hBr⟩ := Library.bind_ok_inv hBr
-      exact (Library.ok_pair_inj hBr).1.symm
-    · exact (Library.ok_pair_inj hBr).1.symm
-  rw [← hEq, hOut2]
-  exact ((Counted.len_index_mut_range_from h0).2 s1).trans (link_write_header_length hw)
-
 private theorem link_emit_ns_length {M A N O N6 R6 D6 OW OWU : Type}
     {mem : fictionet_layer_link.memory.Memory M A N O N6 R6 D6 OW OWU}
     {l l' : fictionet_layer_link.Link M A N O N6 R6 D6 OW OWU}
@@ -242,7 +218,7 @@ theorem link_emit_length {M A N O N6 R6 D6 OW OWU : Type}
             obtain ⟨⟨_, _⟩, hEmit, hNd⟩ := Library.bind_ok_inv hNd
             have hEq := (Prod.mk.inj (Library.ok_pair_inj hNd).2).2
             rw [← hEq]
-            exact link_emit_rs_length hEmit
+            exact LinkSolicited.emit_rs_length _ hEmit
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hNd
             exact congrArg Slice.length (Prod.mk.inj (Library.ok_pair_inj hNd).2).2.symm

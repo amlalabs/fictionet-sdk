@@ -394,6 +394,28 @@ fn a_live_ninth_host_has_its_datagram_after_eight_silent_ones_fail() {
     }
 }
 
+/// A host's reply comes a second after its request, when its place may be taken
+/// again. The datagram or echo reply to the ninth host is served before it, and
+/// takes the place only once the datagram that waited for the reply has gone.
+#[test]
+fn a_late_reply_lets_the_datagram_go_before_the_ninth_takes_the_place() {
+    for echo in [false, true] {
+        let mut w = world(9);
+        (FIRST..FIRST + 8).for_each(|h| w.send(h));
+        w.poll(5000);
+        if echo {
+            w.port.rx.push_back(echo_request());
+        } else {
+            w.send(FIRST + 8);
+        }
+        w.poll(5100);
+        w.replies.push((6000, FIRST));
+        w.poll(6000);
+        assert_eq!(times(&w.went, FIRST), [6000], "echo {echo}");
+        assert_eq!(times(&w.asked, FIRST + 8), [6000], "echo {echo}");
+    }
+}
+
 /// A device that takes no frame when the first eight are to be asked for again
 /// delays them; each still has its three requests before it is told.
 #[test]

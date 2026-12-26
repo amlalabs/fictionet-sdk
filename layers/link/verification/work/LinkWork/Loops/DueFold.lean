@@ -50,9 +50,20 @@ theorem discovery.Link.next_due_loop1_rounds_le
   (i21 : Std.Usize) (i22 : Std.Usize) (t8 : Clause0_OwedUp) (i23 : Std.Usize)
   (i24 : Std.Usize) (i25 : Std.Usize) (i26 : Std.U64) (i27 : Std.U64)
   (i28 : Std.U64) (w2 : When) (w3 : When) (w4 : When) (due : Std.U64) (cache : Slice nd.Neighbour6)
-  (place : Std.Usize) :
+  (place : Std.Usize) {D : Nat}
+  (nsDueCost : ∀ (l : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+    Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp) (n : nd.Neighbour6),
+    l.nd = nd.Nd.mk t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 routerTold routerNext
+      t6 e i18 i19 w w1 i20 →
+    Bounded (discovery.Link.ns_due memoryMemoryInst l n) D) :
     Bounded (discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 serial t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 routerTold routerNext t6 e i18 i19 w w1 i20 t7 i21 i22 t8 i23 i24 i25 i26 i27 i28 w2 w3 w4 due cache place)
-      (((Slice.len cache).val - place.val) * (1 + discovery.Link.ns_ready_at.cost + discovery.active_at.cost)) := by
+      (((Slice.len cache).val - place.val) * (1 + D)) := by
+  have hns : ∀ n, Bounded (discovery.Link.ns_due memoryMemoryInst
+      (Link.mk m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 serial
+        (nd.Nd.mk t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 routerTold routerNext
+          t6 e i18 i19 w w1 i20)
+        t7 i21 i22 t8 i23 i24 i25 i26 i27 i28 w2 w3 w4) n) D :=
+    fun n => nsDueCost _ n rfl
   generalize hk : (Slice.len cache).val - place.val = k
   induction k using Nat.strong_induction_on generalizing due place with
   | _ k ih =>
@@ -62,8 +73,10 @@ theorem discovery.Link.next_due_loop1_rounds_le
     · rename_i h
       obtain ⟨next, hn, hv⟩ := Loop.loopIndex_next place (Slice.len cache) (by scalar_tac)
       have IH : ∀ due, Bounded (discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 serial t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 routerTold routerNext t6 e i18 i19 w w1 i20 t7 i21 i22 t8 i23 i24 i25 i26 i27 i28 w2 w3 w4 due cache next)
-          (((Slice.len cache).val - next.val) * (1 + discovery.Link.ns_ready_at.cost + discovery.active_at.cost)) := fun due => ih _ (by scalar_tac) due next rfl
-      clear ih
+          (((Slice.len cache).val - next.val) * (1 + D)) := fun due => ih _ (by scalar_tac) due next rfl
+      have remaining : (Slice.len cache).val - place.val = ((Slice.len cache).val - next.val) + 1 := by scalar_tac
+      rw [remaining, Nat.add_mul, Nat.one_mul]
+      clear ih nsDueCost
       bound_done
     · bound_done
 

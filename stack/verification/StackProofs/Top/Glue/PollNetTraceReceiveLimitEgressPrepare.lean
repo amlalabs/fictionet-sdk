@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressBase
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressReady
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressArp
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitTimersRun
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitTimersDue
+import LinkLayer.Effect.ReceiveLimit.TimersDue
 
 /-! The link asks for the same frame, or none, under any receive limit. -/
 
@@ -24,7 +24,7 @@ theorem prepare_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 resolutionSerial f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now = (prepareN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 resolutionSerial f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now >>= fun r => ok (limitSnd d r)) := by
   unfold prepareN
   limit_free_lite [Bool.false_eq_true, Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare, Link.advance, timers_limit, pruneOwed_limit,
-    ndReadyLen_limit, nextDue_limit, Link.deferred_now, Link.owed_len_of, requestHeader_limit]
+    ndReadyLen_limit, LinkReceiveLimit.nextDue_limit, Link.deferred_now, Link.owed_len_of, requestHeader_limit]
 
 theorem prepare_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (now : U64) :
     KeptBy limitSnd (fun s => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare mem s now) := by

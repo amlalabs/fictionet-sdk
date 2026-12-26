@@ -15,8 +15,8 @@ public import FictionetLayerLinkCounted.Link_place4_loop
 public import FictionetLayerLinkCounted.Link_set_ipv4_broadcasts_loop0
 public import FictionetLayerLinkCounted.discovery_Link_request
 public import FictionetLayerLinkCounted.nd_Nd_own_place
-public import FictionetStackCounted.IpArena
 public import FictionetStackCounted.Stack_copied
+public import FictionetStackCounted.Stack_sync_link_due
 public import FictionetStackCounted.address_count
 public import FictionetStackCounted.contains_addr4_loop
 public import FictionetStackCounted.contains_addr6_loop

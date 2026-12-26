@@ -26,6 +26,8 @@ public import FictionetLayerLink.Groups.nd_Own_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Router6_Insts_CoreCloneClone_clone
 public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+public import FictionetStack.Groups.Lookups_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.IpArena_Insts_CoreCloneClone_clone
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -106,6 +108,7 @@ def Stack.Insts.CoreCloneClone.clone
       R MB) (core.clone.CloneArray R core.clone.CloneU8) (core.clone.CloneArray
       4#usize fictionet_layer_ip.reasm.Slot.Insts.CoreCloneClone)) self.ip
   let t ← fictionet_core.layer.Turn.Insts.CoreCloneClone.clone self.turn
+  let l1 ← Lookups.Insts.CoreCloneClone.clone self.lookups
   ok
     {
       last_now := i,
@@ -117,7 +120,8 @@ def Stack.Insts.CoreCloneClone.clone
       sizes := p1,
       link := l,
       ip := i4,
-      turn := t
+      turn := t,
+      lookups := l1
     }
 
 end fictionet_stack

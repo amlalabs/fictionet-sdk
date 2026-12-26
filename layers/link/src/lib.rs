@@ -1098,6 +1098,19 @@ impl<M: Memory> Link<M> {
         self.oldest_of(now, Origin::Ours)
     }
 
+    /// Whether a lookup of `hop` would take the place of another neighbour whose
+    /// link address is known.
+    #[must_use]
+    pub fn takes_known(&self, hop: &Address) -> bool {
+        match *hop {
+            Address::V4(a) => {
+                (self.place_of(u32::from_be_bytes(a)) == self.neighbours_len())
+                    && self.held(self.place_for(self.now, Origin::Ours), self.now)
+            }
+            Address::V6(a) => self.takes_known6(u128::from_be_bytes(a)),
+        }
+    }
+
     /// The first place whose address waits for its request and may be
     /// forgotten at `now`; `neighbours_len()` for none.
     #[must_use]

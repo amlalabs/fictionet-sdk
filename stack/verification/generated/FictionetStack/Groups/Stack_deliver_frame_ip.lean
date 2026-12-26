@@ -7,6 +7,7 @@ public import FictionetInterfacePackets.Groups.ToIp
 public import FictionetLayerLink.Groups.Link_impl_receive_limit
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.Upper
 public import FictionetStack.Groups.Stack_ip_refused
 public import FictionetStack.Groups.deliver_ip_packet

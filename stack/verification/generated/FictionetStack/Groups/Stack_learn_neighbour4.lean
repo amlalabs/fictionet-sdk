@@ -6,6 +6,7 @@ public import FictionetLayerLink.Groups.Insert
 public import FictionetLayerLink.Groups.Link_learn
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.Upper
 public import FictionetStack.Groups.Stack_link_took
 public section
