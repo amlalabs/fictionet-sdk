@@ -1,7 +1,5 @@
-import LinkLayer.Inv.State.Memory
-import LinkLayer.Effect.New
-import LinkLayer.Effect.Advance
 import LinkLayer.Top.Form.Setters.WithStationAddress
+import LinkLayer.Top.StationAddress
 import LinkLayer.Top.StationKept
 
 /-! # The station's Ethernet address as a setting that moves

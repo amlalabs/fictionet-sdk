@@ -1,6 +1,6 @@
 import StackProofs.Effect.Tx.Lookups
 import StackProofs.Effect.Tx.Memory
-import LinkLayer.Effect.Header
+import LinkLayer.Top.HeaderWaits
 
 /-! # The lookup turn after a transport waits -/
 
@@ -31,12 +31,7 @@ theorem ask_lookup_wait {s asked : Stack R MB} {now : U64}
         ok (true, { lookupWaitState asked turn with lookups := .Now })) := by
   rcases StackEffect.Tx.ask_ran asks with ⟨_, want, rfl⟩ | rfl
   · exact .inl ⟨want, rfl⟩
-  · have header := (LinkEffect.send_to_header StackEffect.Tx.linkMem s.link request .Later link unresolved).2
-    have read := LinkEffect.header_answer_of_ok StackEffect.Tx.linkMem s.link link request .Later header
-    have decision := (LinkEffect.header_effect StackEffect.Tx.linkMem s.link request .Later).mp read
-    have keeps := LinkEffect.header_without_destination StackEffect.Tx.linkMem s.link request .Later decision
-      (fun _ impossible => by cases impossible)
-    obtain rfl := (Library.ok_pair_inj (header.symm.trans keeps)).2
+  · obtain rfl := LinkLayerTop.prepare_header_waits (fun _ impossible => by cases impossible) unresolved
     exact .inr ⟨rfl, by simp [StackEffect.Tx.lookups_next_eq, lookupWaitState]⟩
 
 end StackGlue
