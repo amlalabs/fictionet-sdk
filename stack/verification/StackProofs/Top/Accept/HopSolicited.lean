@@ -234,7 +234,7 @@ theorem NoNewLookup.of_step {q q' : State} {e : Ev} (step : _root_.Link.Calls.St
     · obtain ⟨-, rfl⟩ := step; exact .of_same rfl rfl
   | _ =>
     refine .of_same ?_ ?_ <;>
-      (simp only [_root_.Link.Calls.Step, State.at] at step; grind [NdState.setTest, NdState.withDeferral])
+      (dsimp only [_root_.Link.Calls.Step, State.at] at step; grind [NdState.setTest, NdState.withDeferral])
 
 /-- What gives a neighbor a count: it had one, or the event is a solicitation for it. -/
 theorem step_solicited {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q')
