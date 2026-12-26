@@ -223,7 +223,7 @@ theorem poll (is : m.base.medium = medium) (reached : PublicReached p before m) 
       ok (answer, after.toTuple)) : Held after.ifaceState.stack after.sockets := by
   obtain ⟨_, _, _, _, entry, loop, finish, _, same, _⟩ :=
     (public_poll_run_iff p.driver p.tcp p.udp before after timestamp answer).1 ran
-  obtain ⟨_, _, _, _, saw, synced, _⟩ := public_poll_before_egress_ran (public_poll_step_laws p) entry reached
+  obtain ⟨_, _, _, _, saw, ⟨synced, _⟩, _⟩ := public_poll_before_egress_ran (public_poll_step_laws p) entry reached
   obtain ⟨same_, isIp, _⟩ := pollBeforeEgress_medium_and_isIp entry
   rw [← same]
   have kind := isIp.trans (congrArg isIpMediumBool (same_.symm.trans saw.there.lower.medium))
@@ -244,7 +244,7 @@ theorem poll_egress (is : m.base.medium = medium) (reached : PublicReached p bef
     (ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) : Held after.ifaceState.stack after.sockets := by
   obtain ⟨_, _, _, _, _, _, _, _, _, run⟩ := (standalone_egress_run_iff p.driver p.tcp p.udp).mp ran
-  obtain ⟨_, _, _, _, saw, synced, _⟩ := public_standalone_egress_entered (public_poll_step_laws p) reached run
+  obtain ⟨_, _, _, _, saw, ⟨synced, _⟩, _⟩ := public_standalone_egress_entered (public_poll_step_laws p) reached run
   rw [run.final]
   have kind := (public_is_ip_medium run.medium).trans (congrArg isIpMediumBool saw.there.lower.medium)
   refine (kept.looped ?_ ⟨_, saw.there, synced, kind⟩ (by rw [kind, saw.follows.base, is]) run.loop run.sweep :)

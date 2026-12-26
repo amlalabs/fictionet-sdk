@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.TcpCallsBridge
 import StackProofs.Top.Accept.TcpConnectRefused
-import StackProofs.Top.Glue.PathWaits4
+import StackProofs.Top.Glue.PathWaits6
 import StackProofs.Top.Glue.PollNetTraceSaw
 import TcpLayer.Top.Calls.OpenedNames
 
@@ -36,6 +36,16 @@ theorem away4_of_good {octets : Std.Array U8 4#usize} (good : sockets.tcp_calls.
   generalize core.num.U32.from_be_bytes octets = a at good ⊢
   have good : ¬ a.val < 16777216 ∧ (¬ 2130706432 ≤ a.val ∨ ¬ a.val < 2147483648) := by scalar_tac
   unfold Away4
+  omega
+
+/-- So over IPv6. -/
+theorem away6_of_good {octets : Std.Array U8 16#usize} (good : sockets.tcp_calls.bad_remote (.V6 octets) = ok false) :
+    Away6 (core.num.U128.from_be_bytes octets) := by
+  simp only [sockets.tcp_calls.bad_remote, lift, Std.bind_ok, Result.ok.injEq, Bool.or_eq_false_iff,
+    decide_eq_false_iff_not] at good
+  generalize core.num.U128.from_be_bytes octets = a at good ⊢
+  have good : ¬ a.val ≤ 1 ∧ ¬ 338953138925153547590470800371487866880 ≤ a.val := by scalar_tac
+  unfold Away6
   omega
 
 theorem OpensAway.start : OpensAway {} := fun _ _ inside => nomatch inside

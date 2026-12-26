@@ -44,7 +44,7 @@ theorem step (rests : TestsRest now owed a) (step : TellsNone a b) : TestsRest n
   have same := step.tests
   simp only [testParts, Prod.mk.injEq] at same
   obtain ⟨clock, rows, count, retrans, -⟩ := same
-  refine ⟨step.kept.ready rests.ready, ?_, fun address told => rests.told address (step.told rests.ready address told)⟩
+  refine ⟨step.kept.ready rests.ready, ?_, fun address told => rests.told address (step.assigned rests.ready told)⟩
   unfold Tested callClock
   rw [clock, rows, count, retrans]
   exact rests.tested
@@ -116,7 +116,7 @@ theorem own_written {i : Nat} {own new : nd.Own} (rests : TestsRest now owed a) 
       rw [List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1, Option.some.injEq] at there
       exact there ▸ waits (rests.tested _ inside _ read)
     · exact rests.tested _ inside _ ((List.getElem?_set_ne this).symm.trans there)
-  told address told := rests.told address (.of_keeps keeps (by decide) told)
+  told address told := rests.told address (show _ ∈ toldUp a from told_of_keeps keeps ▸ told)
 
 theorem quiet_step (rests : TestsRest now owed a) (reached : min now.val (U64.max - 1) ≤ a.now.val)
     (step : QuietStep a b) : TestsRest now owed b := by
@@ -217,6 +217,26 @@ theorem tested_of_early {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.St
   have := deadline.2.2
   unfold activeAt at this
   omega
+
+/-- With no timer due, every test ends less than RetransTimer after the clock. -/
+theorem test_ends_soon {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q) {t i : Nat}
+    {own : nd.Own} (upTo : a.now.val ≤ t) (early : t < a.due.val) (inside : i < a.nd.own_len.val)
+    (read : a.nd.own.val[i]? = some own) (tentative : own.state = .Tentative) :
+    t < a.now.val + a.nd.retrans_ms.val := by
+  have due := early.trans_le (inv.due_bound.2.1 i inside own read tentative)
+  have test := inv.own_dad_inv i inside own read tentative
+  have refused := (inv.own_refused_inv i inside own read tentative).2
+  have started := test.started_le
+  obtain none_ | once : own.dad.sent.val = 0 ∨ own.dad.sent.val = 1 := by have := test.sent_le; omega
+  · rw [(test.unsent none_).2] at due
+    have ends := due.trans_le (activeAt_le _)
+    unfold ownRetryAt at ends
+    cases is : own.refused with
+    | Never => simp only [is] at ends; omega
+    | At at_ => have := refused at_ is; simp only [is] at ends; omega
+  · obtain ⟨-, last, deadline⟩ := test.sent_once once
+    have := (deadline ▸ due).trans_le (activeAt_le _)
+    omega
 
 namespace TestsRest
 

@@ -23,7 +23,7 @@ structure Quietly (n : ArrayNd) (now : U64) (row : nd.Neighbour6) (after : Optio
     Prop where
   routers : actions.routers = .Keep
   gone : after = none → row.failed = true ∨
-    ranOut n now row = true ∧ (row.entry.reach = .Incomplete → actions.queued = .Unreachable)
+    ranOut n now row = true ∧ (row.entry.reach = .Probe ∨ actions.queued = .Unreachable)
   givenUp : actions.queued = .Unreachable →
     row.failed = false ∧ row.entry.reach = .Incomplete ∧ ranOut n now row = true
   stays : ∀ en, after = some en → (row.entry.reach = .Incomplete ↔ en.reach = .Incomplete) ∧
@@ -35,7 +35,7 @@ inductive RowStep (s : ArrayLink) (now : U64) (slot : Nat) (row : nd.Neighbour6)
   | fails (looks : LooksUp row) (out : ranOut s.nd now row = true)
       (run : discovery.Link.fail_resolution6 Mem s now row.address = ok s')
   | forgets (w : RowWritten s s' slot row nd.NO_NEIGHBOUR6) (idle : ¬ LooksUp row)
-      (over : row.failed = true ∨ ranOut s.nd now row = true)
+      (over : row.failed = true ∨ ranOut s.nd now row = true ∧ row.entry.reach = .Probe)
   | restarts {new : nd.Neighbour6} (w : RowWritten s s' slot row new) (named : new.address = row.address)
       (live : new.failed = false) (since : new.since = now)
       (known : row.entry.reach = .Incomplete ↔ new.entry.reach = .Incomplete)
@@ -60,9 +60,9 @@ theorem apply6_held {s s' : ArrayLink} {now : U64} {slot : Nat} {row : nd.Neighb
       exact absurd (congrArg UScalar.val missing) (by omega)
     | forget _ forgotten =>
       obtain ⟨_, _, emptied, spaced⟩ := forget6_fields forgotten
-      have over := quiet.gone rfl
+      have over := (quiet.gone rfl).imp_right (·.imp_right (·.resolve_right settle.kept))
       exact .forgets ⟨read, emptied, spaced.mono⟩
-        (fun looks => over.elim (by simp [looks.2]) fun out => settle.kept (out.2 looks.1)) (over.imp_right (·.1))
+        (fun looks => over.elim (by simp [looks.2]) fun out => by simp [looks.1] at out) over
     | update _ place =>
       have slice := place.slice
       obtain rfl := Library.ok_inj slice
@@ -160,9 +160,9 @@ theorem retrans_quiet {n : ArrayNd} {now : U64} {row : nd.Neighbour6} {sent : U8
     rw [soliciting_eq, ok.injEq] at solicit
     subst solicit
     exact ⟨by rw [no_actions_eq], nofun, fun no => by simp [no_actions_eq] at no, by rintro _ ⟨⟩; exact ⟨.rfl, .inr (by simp)⟩⟩
-  | incompleteUnreachable waits => exact ⟨by rw [no_actions_eq], fun _ => .inr ⟨out, fun _ => rfl⟩, fun _ => ⟨live, waits, out⟩, by rintro _ ⟨⟩⟩
+  | incompleteUnreachable waits => exact ⟨by rw [no_actions_eq], fun _ => .inr ⟨out, .inr rfl⟩, fun _ => ⟨live, waits, out⟩, by rintro _ ⟨⟩⟩
   | probeUnreachable probes =>
-    exact ⟨by rw [no_actions_eq], fun _ => .inr ⟨out, fun waits => by rw [probes] at waits; cases waits⟩, fun no => by simp [no_actions_eq] at no, by rintro _ ⟨⟩⟩
+    exact ⟨by rw [no_actions_eq], fun _ => .inr ⟨out, .inl probes⟩, fun no => by simp [no_actions_eq] at no, by rintro _ ⟨⟩⟩
   | idle still =>
     rcases asked with is | is <;> simp [is] at still
 

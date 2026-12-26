@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicPollJoinIngress
 import StackProofs.Top.Glue.PollNetTraceIpBeforeRan
 import StackProofs.Top.Glue.PollPublicRun
+import StackProofs.Top.Glue.PollPullRests
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Effect.Stack.ConfigGen
 
@@ -26,6 +27,10 @@ theorem PublicPollAt.synced_of_settled {state : p.State} {m : PublicModel p} (at
     rcases settled with tested | equal
     · rw [fresh.2.2] at tested; exact Bool.noConfusion (Library.ok_inj tested)
     · exact (fresh.1 equal).elim
+
+/-- After the last pull before egress: the sockets have synced, and Link has no report left that an address is assigned. -/
+abbrev PublicPulled (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop :=
+  PublicSynced p state m ∧ LinkRests state.ifaceState
 
 variable (laws : PublicPollStepLaws p)
 
@@ -118,6 +123,14 @@ theorem public_pull_phase_ran {state : p.State} {quiet : Bool} {next : p.Iface} 
   rw [ipCallsOf_one]
   exact pulled.still
 
+theorem public_last_pull_ran {state : p.State} {quiet : Bool} {next : p.Iface} {set : p.Sockets}
+    (run : iface.InterfaceOf.pull_phase p.tcp p.udp state.ifaceState state.sockets = ok (quiet, next, set))
+    {m : PublicModel p} (at_ : PublicPollAt p state m) (synced : PublicSynced p state m) :
+    PublicQuiet p state ⟨next, state.dev, set⟩ m (PullSteps p state.ifaceState.stack state.sockets)
+      (PublicPulled p ⟨next, state.dev, set⟩) :=
+  PublicPollMade.weaken (public_pull_phase_ran laws run at_ synced) (fun _ h => h) fun _ _ _ synced =>
+    ⟨synced, at_.pull_phase_rests run⟩
+
 /-- The pull before frames, the frames, and the pull after them. -/
 private theorem plain_ran {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {set : p.Sockets}
     {isIp beforeQuiet received quiet : Bool}
@@ -129,7 +142,7 @@ private theorem plain_ran {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {set 
     {m : PublicModel p} (at_ : PublicPollAt p ⟨cfg, dev, set⟩ m) (synced : PublicSynced p ⟨cfg, dev, set⟩ m) :
     PublicPollMade p ⟨cfg, dev, set⟩ ⟨final, rx.dev, last⟩ m (PublicDeviceTook p eff ⟨cfg, dev, set⟩ ⟨final, rx.dev, last⟩)
       (ReceiveSteps p cfg eff dev set false ⟨⟨final, rx.dev, last⟩, eff, isIp, received, quiet⟩)
-      (PublicSynced p ⟨final, rx.dev, last⟩) := by
+      (PublicPulled p ⟨final, rx.dev, last⟩) := by
   have medium0 : isIp = isIpMediumBool ready.stack.link.medium := by
     rw [pull_phase_keeps_medium p.tcp p.udp firstPull]; exact medium
   have rest {m' : PublicModel p} (at' : PublicPollAt p ⟨ready, dev, pulled0⟩ m')
@@ -138,9 +151,9 @@ private theorem plain_ran {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {set 
         (PublicDeviceTook p eff ⟨ready, dev, pulled0⟩ ⟨final, rx.dev, last⟩)
         (fun steps => ∃ x y, FrameSteps p isIp false eff ⟨ready, dev, pulled0⟩ x ∧
           PullSteps p rx.ifaceState.stack rx.sockets y ∧ steps = x ++ y)
-        (PublicSynced p ⟨final, rx.dev, last⟩) :=
+        (PublicPulled p ⟨final, rx.dev, last⟩) :=
     (public_receive_frames_ran laws (before := ⟨ready, dev, pulled0⟩) (fun _ => medium0) frames at' synced').then
-      (fun _ _ at_ synced => public_pull_phase_ran laws pulled at_ synced)
+      (fun _ _ at_ synced => public_last_pull_ran laws pulled at_ synced)
       (fun _ _ ⟨taken, trace, x⟩ ⟨y, dev⟩ => ⟨taken, dev ▸ trace, by rw [x, y, List.append_nil]⟩)
       fun x y a b => ⟨x, y, a, b, rfl⟩
   refine PublicPollMade.then (public_pull_phase_ran laws (state := ⟨cfg, dev, set⟩) firstPull at_ synced)
@@ -164,7 +177,7 @@ theorem public_poll_before_egress_ran {start : p.State} {timestamp : time.Instan
         (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
         EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first ∧ RoutesSteps p timed cfg routes ∧
         ReceiveSteps p cfg eff start.dev first acquiring input receive ∧ steps = routes ++ receive)
-      (PublicSynced p input.state) := by
+      (PublicPulled p input.state) := by
   obtain ⟨eff, timed, cfg, acquiring, first, _, advance, owed, entry, receive, _⟩ := poll_before_egress_steps run
   have clockRan := public_poll_clock_ran laws advance owed at_
   refine PublicPollMade.atEnd (T := timed.stack.last_now) ?_
@@ -181,14 +194,14 @@ theorem public_poll_before_egress_ran {start : p.State} {timestamp : time.Instan
         public_prepare_ran laws (state := (start.withIface cfg).withSockets (clockedSockets start.sockets timed.stack.last_now)) prepare at_
   have whole {d : List (PublicDeviceEvent p.D) → Prop} (then_ : ∀ m', PublicPollAt p ⟨cfg, start.dev, first⟩ m' →
       PublicSynced p ⟨cfg, start.dev, first⟩ m' → PublicPollMade p ⟨cfg, start.dev, first⟩ input.state m' d
-        (ReceiveSteps p cfg eff start.dev first acquiring input) (PublicSynced p input.state)) :
+        (ReceiveSteps p cfg eff start.dev first acquiring input) (PublicPulled p input.state)) :
       PublicPollMade (T := timed.stack.last_now) p start input.state m d
         (fun steps => ∃ eff timed cfg acquiring first routes receive,
           iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed) ∧
           (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
           EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first ∧ RoutesSteps p timed cfg routes ∧
           ReceiveSteps p cfg eff start.dev first acquiring input receive ∧ steps = routes ++ receive)
-        (PublicSynced p input.state) :=
+        (PublicPulled p input.state) :=
     PublicPollMade.then entered (fun _ _ at_ synced => then_ _ at_ synced) (fun _ _ ⟨x, _⟩ y => by rw [x]; exact y)
       fun x y a b => ⟨eff, timed, cfg, acquiring, first, x, y, advance, owed, entry, a, b, rfl⟩
   cases receive with
@@ -206,7 +219,7 @@ theorem public_poll_before_egress_ran {start : p.State} {timestamp : time.Instan
     have later {m : PublicModel p} (at_ : PublicPollAt p rx m) (synced : PublicSynced p rx m) :=
       (public_acquiring_ran laws leave at_ synced).then
         (made := fun steps => ∃ y, PullSteps p closed rx.sockets y ∧ steps = acquiringStep p false rx.ifaceState.stack closed :: y)
-        (fun _ _ at_ synced => public_pull_phase_ran laws (state := rx.withStack closed) lastPull at_ synced)
+        (fun _ _ at_ synced => public_last_pull_ran laws (state := rx.withStack closed) lastPull at_ synced)
         fun _ y a b => ⟨y, b, by rw [a]; rfl⟩
     have middle {m : PublicModel p} (at_ : PublicPollAt p ⟨{ ready with stack := opened }, start.dev, waiting⟩ m)
         (synced : PublicSynced p ⟨{ ready with stack := opened }, start.dev, waiting⟩ m) :=

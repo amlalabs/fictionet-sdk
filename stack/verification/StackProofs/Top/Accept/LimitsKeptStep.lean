@@ -152,5 +152,4 @@ theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries
         · obtain ⟨none_, unset⟩ := unset ⟨_, opened⟩
           rw [none_, unset.settingNow]; simp [probesAsked, TcpTop.givenOn]
 
-
 end StackAccept

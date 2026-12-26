@@ -120,7 +120,7 @@ theorem PublicCall.poll_made {before : p.State} {model : PublicModel p} (reached
       (answer_tells read)
   rw [state] at sent
   refine PublicPollMade.atEnd (PublicPollMade.then (public_poll_before_egress_ran laws prefix_ reached)
-    (fun _ _ at_ synced => sent at_ synced) ?_ ?_)
+    (fun _ _ at_ pulled => sent at_ pulled.1) ?_ ?_)
   · rintro _ _ ⟨frames, rx, rfl⟩ ⟨writes, tx, rfl⟩
     exact ⟨input, frames, writes, prefix_, rx, tx, rfl⟩
   · rintro _ egress ⟨eff, timed, cfg, acquiring, first, routes, receive, advance, owed, entry, a, b, rfl⟩ c
@@ -141,26 +141,27 @@ theorem public_standalone_egress_entered {before next : p.State} {model : Public
       mid changed swept answer next) :
     PublicQuiet (T := timed.stack.last_now) p before entry model (fun steps => ∃ acquiring first routes pull,
       EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now) acquiring first ∧ RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧
-        steps = routes ++ pull) (PublicSynced p entry) := by
+        steps = routes ++ pull) (PublicPulled p entry) := by
   have clocked := public_poll_clock_ran laws run.advance run.routes reached
   obtain ⟨iface, dev, set⟩ := entry
   obtain rfl : dev = before.dev := run.device
   cases run.entered with
   | matched same pull =>
-    exact clocked.then (fun _ _ at_ _ => public_pull_phase_ran laws (state := (before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now)) pull at_
+    exact clocked.then (fun _ _ at_ _ => public_last_pull_ran laws (state := (before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now)) pull at_
       (at_.synced_of_settled (.inr same))) fun x y a b => ⟨_, _, x, y, .matched same, a, b, rfl⟩
   | regular other boot sync pull =>
     exact (clocked.thenNone fun _ _ at_ _ => public_slow_sync_ran laws (state := (before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now)) sync at_).then
-      (fun _ _ at_ synced_ => public_pull_phase_ran laws (state := (before.withIface cfg).withSockets synced) pull at_ synced_)
+      (fun _ _ at_ synced_ => public_last_pull_ran laws (state := (before.withIface cfg).withSockets synced) pull at_ synced_)
       fun x y a b => ⟨_, _, x, y, .regular other boot sync, a, b, rfl⟩
   | @acquiring _ _ _ _ _ _ first pulled _ other boot test sync refresh pull prepare =>
     exact (((clocked.thenNone fun _ _ at_ _ => public_sync_ran laws (state := (before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now)) test sync at_).thenNone
       fun _ _ at_ synced_ => public_bootstrap_read_ran laws (state := (before.withIface cfg).withSockets synced) refresh at_
         synced_).then (made := fun steps => ∃ acquiring first routes pull, EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now) acquiring first ∧
           RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧ steps = routes ++ pull)
-        (fun _ _ at_ synced_ => public_pull_phase_ran laws (state := (before.withIface cfg).withSockets first) pull at_ synced_)
+        (fun _ _ at_ synced_ => public_last_pull_ran laws (state := (before.withIface cfg).withSockets first) pull at_ synced_)
         fun x y a b => ⟨_, _, x, y, .acquiring other boot (prepared_of_parts test sync refresh), a, b, rfl⟩).thenNone
-          fun _ _ at_ _ => public_prepare_ran laws (state := ⟨iface, before.dev, pulled⟩) prepare at_
+          fun _ _ at_ rests => (public_prepare_ran laws (state := ⟨iface, before.dev, pulled⟩) prepare at_).weaken
+            (fun _ h => h) fun _ _ _ synced => ⟨synced, rests.2⟩
 
 /-- The native steps of `poll_egress`, with its device calls and its list of the steps of IP. Its answer tells
 of what the transports heard. -/
@@ -186,7 +187,7 @@ theorem PublicCall.pollEgress_made {before : p.State} {model : PublicModel p} (r
     (egress_and_sweep laws (public_is_ip_medium run.medium) run.loop answered refused run.sweep
       (reached.standalone_entry_clock run) at_ synced).tells (answer_tells run.answer)
   rw [show mid.withSockets next.sockets = next from run.final.symm] at sent
-  refine PublicPollMade.atEnd (PublicPollMade.then entered (fun _ _ at_ synced => sent at_ synced) ?_ ?_)
+  refine PublicPollMade.atEnd (PublicPollMade.then entered (fun _ _ at_ pulled => sent at_ pulled.1) ?_ ?_)
   · rintro _ _ ⟨rfl, dev⟩ ⟨writes, tx, rfl⟩
     exact ⟨eff, timed, writes, run.advance, dev ▸ tx, rfl⟩
   · rintro _ egress ⟨acquiring, first, routes, pull, sockets_, a, b, rfl⟩ c
@@ -211,15 +212,15 @@ theorem PublicCall.pollMaintenance_made {before : p.State} {model : PublicModel 
         PublicCall p before ((before.withIface next).withSockets nextSockets)).DeviceCalls
       (PublicCall.pollMaintenance (p := p) (before := before) timestamp next nextSockets ran :
         PublicCall p before ((before.withIface next).withSockets nextSockets)).IpSteps
-      (PublicSynced p ((before.withIface next).withSockets nextSockets)) := by
+      (PublicPulled p ((before.withIface next).withSockets nextSockets)) := by
   obtain ⟨_, _, cfg, synced, _, advance, owed, told, pull⟩ := poll_maintenance_ran ran
   obtain ⟨_, test, sync⟩ := public_sync_sockets_of_run told
   have made := ((public_poll_clock_ran laws advance owed reached).thenNone
     fun _ _ at_ _ => public_sync_ran laws (state := (before.withIface cfg).withSockets _) test sync at_).then
       (made := PollMaintenanceSteps p before.ifaceState before.sockets timestamp)
-      (fun _ _ at_ synced_ => public_pull_phase_ran laws (state := (before.withIface cfg).withSockets synced) pull at_ synced_)
+      (fun _ _ at_ synced_ => public_last_pull_ran laws (state := (before.withIface cfg).withSockets synced) pull at_ synced_)
       fun _ _ a b => ⟨_, _, _, _, _, _, advance, owed, told, a, b, rfl⟩
-  exact made.atEnd.weaken (fun _ none_ => none_.1) fun _ _ _ synced_ => synced_
+  exact made.atEnd.weaken (fun _ none_ => none_.1) fun _ _ _ pulled => pulled
 
 theorem PublicCall.pollMaintenance_joins {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {timestamp : time.Instant} {next : p.Iface} {nextSockets : p.Sockets}

@@ -37,6 +37,4 @@ theorem stopped_late (stood : Stood codeOffsets s n state m g r) (dialled : d âˆ
   unfold msOf at this late
   omega
 
-#print axioms stopped_late
-
 end StackAccept

@@ -7,7 +7,7 @@ import TcpLayer.Top.Calls.NothingLeftReset
 `resets_at_rest`: the field `resets` of `NothingLeft` with no frame refused. Before TCP's wake the first reset it owes was put
 off by the layer below.
 
-NOT PROVED: that a reset put off is held (`FinalOpen.reset_put_off_held`). -/
+NOT PROVED: that a reset put off is held, where it goes over IPv6 (`FinalOpen.reset_put_off_held6`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

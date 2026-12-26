@@ -109,7 +109,7 @@ theorem PathWaits6.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (
     (related.medium.symm.trans ethernet)
   have now_ : i.stack.link.now = i.stack.last_now :=
     UScalar.eq_of_val_eq (Nat.le_antisymm there.ready.linkClock none_.1)
-  have asks := there.called.still_asks6 eth none_.idle goes hop (now_ ▸ want)
+  have asks := there.called.still_asks6 eth none_.idle le_rfl (fun told => (none_.idle.timers told).2) goes hop (now_ ▸ want)
   rw [AddressOctets.u128_from_to, now_] at asks
   rw [same.1, same.2.2]
   exact .inl ⟨((LookupsKept.header hop).trans (.want want)).medium.trans ethernet, asks⟩
