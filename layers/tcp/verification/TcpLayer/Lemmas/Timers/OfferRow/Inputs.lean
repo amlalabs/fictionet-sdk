@@ -65,11 +65,6 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-private theorem s_clock_le_effNow {s : Tcp M Bf Rn Rw Ow} (now : U64) :
-    s.clock.val ≤ (effNow s now).val := by
-  rw [effNow_val]
-  exact Nat.le_max_right _ _
-
 /-- Discharge `OfferRowInputs.rto` from `DueInv.unacked_rto_armed` whenever
 `row.owes = false` and `HasFourTuple row.state`. -/
 theorem offerRow_rto_of_not_owes
@@ -102,7 +97,7 @@ theorem offerRow_rto_of_not_owes
     · rw [notOwes] at owes; cases owes
     · exact Or.inl deferred
   · exact Or.inr (Or.inl finite)
-  · have clkLe := s_clock_le_effNow now (s := s)
+  · have clkLe := clock_le_effNow s now
     exact Or.inr (Or.inr (Nat.le_trans (sat.unheld off) (Nat.add_le_add_right clkLe _)))
 
 private theorem ourSyns_append (p q : List Event) :
