@@ -84,7 +84,7 @@ theorem coldWildcardMany_staged_public_receive_of_run
       ColdWildcardStagedLower pack laws ipCfg e4 g4 g6 six ctor stack target ll lh il ih ∨
       ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor stack ll lh il ih
   obtain ⟨count, state⟩ := udpLive
-  have named := (receive_frames_keeps_udp_count entries medium run).trans count
+  have named := (udpReceiveFrames_aged storage entries run).count.trans count
   rcases state with normal | owing
   · obtain ⟨frames, le, lhe, ie, ihe, es, hs, trace, flag, lower', socket'⟩ :=
       indexed_receive_frames_of_deliver (Lower := Lower)
