@@ -377,7 +377,7 @@ theorem link_arrive_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
 /-- `MeetsRfc.call` for `ArrayLink` (all 5 `LinkCall` constructors). -/
 theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     {s l h} (now : U64) (call : fictionet_interface_packets.LinkCall)
-    (hadm : linkApi.admits s call) (hrel : TopRel c s l h) :
+    (hrel : TopRel c s l h) :
     ∃ x s' es, linkApi.call s now call = ok (x, s') ∧
       TopRel c s' (l ++ es) (h ++ [.above (.call call), .up (.answer x)]) ∧
       (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
@@ -405,7 +405,7 @@ theorem link_want_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   have clock := advance_now_val s now
   obtain ⟨q1, _, start⟩ := call_start rel.inv ((le_max_left _ _).trans clock.ge)
   have solicit := solicitAtInv_tick rel.solicit_at (if callNow now > s.now then callNow now else s.now)
-  have capacity := rel.cap_fresh.1.frame (s' := { s with now := if callNow now > s.now then callNow now else s.now })
+  have capacity := rel.cap_fresh.1.frame (after := { s with now := if callNow now > s.now then callNow now else s.now })
     rfl rfl (le_refl _)
   cases hop : rq.next_hop with
   | V4 a =>

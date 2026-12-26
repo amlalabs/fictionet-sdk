@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollClosingSweepRows
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpCalls
 
 /-! # Naming and giving up a TCP socket keeps the TCP table ready

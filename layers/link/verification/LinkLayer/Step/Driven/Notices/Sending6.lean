@@ -1,5 +1,5 @@
+import LinkLayer.Step.Driven.Notices.Lookup
 import LinkLayer.Step.Driven.Notices.Timers
-import LinkLayer.Effect.Discovery.Resolve6Now
 import LinkLayer.Effect.Discovery.Sending6
 
 /-! # Looking up and using an IPv6 next hop leaves no more notices -/
@@ -12,31 +12,6 @@ set_option autoImplicit false
 namespace LinkDriven
 
 theorem Told.none {a b : ArrayLink} (told : Told a b 0) : CountKept a b := ⟨fun _ => told.kept.now, told.counted, told.due⟩
-
-/-- `apply6` for a lookup of an address without an entry: it takes a place, or changes nothing. -/
-theorem lookup_steps {s s' : ArrayLink} {address : U128} {listed : Bool} (absent : nd.Nd.place Mem s.nd address = ok 8#usize)
-    (run : discovery.Link.apply6 Mem s s.now address (some (lookupEntry listed)) lookupActions .No = ok s') :
-    Apply6Rest Mem s s.now address lookupActions .No 8#usize 8#usize (some (lookupEntry listed)) s' := by
-  have acts : lookupActions.routers = .Keep ∧ lookupActions.queued ≠ .Unreachable := by
-    simp [lookupActions, no_actions_eq]
-  cases (apply6_effect Mem _ _ _ _ _ _ _).mp run with
-  | unreachable _ givenUp => exact absurd givenUp acts.2
-  | kept settle rest =>
-    obtain ⟨routers, _, place, size⟩ := settle
-    cases routers with
-    | remove removed => rw [acts.1] at removed; cases removed
-    | keep =>
-      obtain rfl := Library.ok_inj (absent.symm.trans place)
-      obtain rfl := Library.ok_inj ((cache_len_eq _).symm.trans size)
-      exact rest
-
-theorem absent_of_place {n : ArrayNd} {address : U128} (held : address ≠ 0#u128)
-    (place : nd.Nd.place Mem n address = ok 8#usize) : ∀ row ∈ n.cache.val, row.address ≠ address := by
-  intro row member
-  obtain ⟨i, post⟩ := place_spec n address
-  obtain rfl := Library.ok_inj (place.symm.trans post.run)
-  obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
-  exact post.no_dup held j (by simpa using inside) _ (List.getElem?_eq_getElem inside)
 
 /-- A lookup starts for an address without an entry. -/
 theorem lookup_kept {s s' : ArrayLink} {address : U128} {listed : Bool} (held : address ≠ 0#u128)
@@ -67,13 +42,7 @@ theorem resolve6_kept {s s' : ArrayLink} {address : U128}
   rw [← first.now counted] at look
   cases (resolve6_now_effect Mem _ _ _ _).mp look with
   | stays => exact .refl _
-  | asks allowed _ _ _ _ run =>
-    obtain ⟨_, held, _, _, size, at_, place, missing⟩ := allowed.wanted
-    obtain rfl := Library.ok_inj ((cache_len_eq _).symm.trans size)
-    obtain ⟨i, post⟩ := place_spec timed.nd address
-    obtain rfl := Library.ok_inj (post.run.symm.trans place)
-    have full : i = 8#usize := UScalar.eq_of_val_eq (by have := post.idx_le; scalar_tac)
-    exact lookup_kept held (full ▸ place) run
+  | asks allowed _ _ _ _ run => exact lookup_kept allowed.wanted.specified (wanted_absent allowed.wanted) run
 
 theorem sending6_kept {s s' : ArrayLink} {address destination : U128}
     (run : discovery.Link.sending6 Mem s s.now address destination = ok s') : CountKept s s' := by
@@ -99,21 +68,14 @@ theorem sending6_kept {s s' : ArrayLink} {address destination : U128}
     obtain ⟨second, new, read2, named⟩ : CountKept s1 s2 ∧
         ∃ new, s2.nd.cache.val[at_.val]? = some new ∧ new.address = row.address := by
       cases timer with
-      | reachable state idle run =>
-        refine ⟨neighbour_timer_kept (want := .Nothing) read live ?_, neighbour_timer_named counted read live state run⟩
-        rwa [← idle]
+      | reachable state _ run =>
+        exact ⟨neighbour_timer_kept read live run, neighbour_timer_named counted read live state run⟩
       | passed => exact ⟨.refl s1, row, read, rfl⟩
     obtain rfl := Option.some.inj (read2.symm.trans reread)
     refine second.trans ?_
     rw [← second.now counted, ← named] at use
     cases use with
     | passed => exact .refl _
-    | stale state step run =>
-      rw [LinkEffect.nud_step_send_stale _ state, ok.injEq, Prod.mk.injEq] at step
-      obtain ⟨rfl, rfl⟩ := step
-      refine apply6_held_kept reread (named ▸ live) ?_ run
-      refine ⟨by rw [no_actions_eq], fun no => (nomatch no), ?_, ?_⟩
-      · intro no; simp [no_actions_eq] at no
-      · rintro _ ⟨⟩; exact ⟨by simp [state], .inl (by rw [state]; rfl)⟩
+    | stale state step run => exact apply6_held_kept reread (named ▸ live) (stale_quiet state step) run
 
 end LinkDriven

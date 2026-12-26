@@ -41,9 +41,8 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 /-- What `prepare` leaves when it answers none: a deferral at the link's time, with the timers that have
 no frame quiet; or no frame owed, and no row's deadline reached. -/
-theorem prepare_none_cases {c c' : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {now : U64} {s' : ArrayLink} {q' : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (cap : ResolutionCapacity s) (inv' : StateInv c' s' q')
+theorem prepare_none_cases {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q : _root_.Link.Calls.State} {now : U64} (inv : StateInv c s q) (cap : ResolutionCapacity s)
     (hprep : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now = ok (none, s')) :
     (s'.deferred = .At s'.now ∧ LinkLayerNdBridge.Settled s') ∨
       (LinkEffect.deferredAt s'.deferred s'.now = false ∧ s'.owed_len.val = 0 ∧
@@ -67,12 +66,12 @@ theorem prepare_none_cases {c c' : _root_.Link.Calls.Config} {s : ArrayLink}
     obtain ⟨_, post, -⟩ := ring settle
     rw [tail.with_due]
     exact .inl ⟨LinkEffect.deferredAt_true.mp held, post.settled.of_nd rfl rfl le_rfl⟩
-  | due settle free owed _ idle none_ next tail =>
+  | @due _ _ _ _ len _ _ settle free owed _ idle none_ next tail =>
     obtain ⟨_, post, cap3⟩ := ring settle
     obtain ⟨_, next', bound, -⟩ := next_due_spec _ post.inv.own_len_le
     obtain rfl := Library.ok_inj (next.symm.trans next')
     obtain ⟨now3, nd3, owed3, deferred3⟩ := arp (post.inv.with_due bound) rfl tail
-    obtain rfl := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos none_)
+    obtain rfl : len = 0#usize := UScalar.eq_of_val_eq (by simpa using none_)
     refine .inr ⟨by rw [deferred3, now3]; exact free, by rw [owed3, owed]; rfl, ?_⟩
     exact (post.settled.rowsQuiet post.inv (fun _ => cap3.room_for_nd) (post.now_eq ▸ idle)).unread
       (by simp [quietParts, now3, nd3])
@@ -92,7 +91,7 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hnm : q'.nd.missedDeadline = false)
     (hno : ¬ q'.nd.Overdue c s'.now.val) :
     ¬ q'.nd.Overdue c (s'.now.val + 1) := by
-  rcases prepare_none_cases inv cap inv' hprep with ⟨held, quiet⟩ | ⟨-, empty, rows⟩
+  rcases prepare_none_cases inv cap hprep with ⟨held, quiet⟩ | ⟨-, empty, rows⟩
   · have deferred : (q'.nd.deferrals s'.now.val).isSome := by
       rw [inv'.deferrals_rel s'.now.val (by omega), inv'.deferred_last _ held]
       simp [LinkEffect.whenAt]
@@ -143,7 +142,7 @@ local macro "linkApi!" : term =>
       (fun _ _ => True))
 
 /-- Every `TopDeps` field, from the proved modules. -/
-def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps c where
+noncomputable def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps c where
   rank := LinkLayerWakeProgress.wakeRank
   rank_advance_le := LinkLayerWakeProgress.wakeRank_advance_le
   rank_next_due_le := fun hown hd => LinkLayerWakeProgress.wakeRank_next_due_le hown hd
