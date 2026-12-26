@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.AtRestIp
 import StackProofs.Top.Accept.FinalOpenMessages
+import StackProofs.Top.Accept.PutOffByRecords
 
 /-! # The message IP owes, in a stack at rest
 
@@ -7,7 +8,7 @@ import StackProofs.Top.Accept.FinalOpenMessages
 first message that IP owes was put off, so it waits for its next hop, or no request
 for the hop may go yet.
 
-NOT PROVED: it reads the four lemmas of `FinalOpenMessages`. -/
+NOT PROVED for an IPv6 hop: it reads the lemma of `FinalOpenMessages`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop
@@ -32,14 +33,14 @@ theorem messages_at_rest (stood : Stood o s n state m g r) (rest : AtRest state 
   have small : msOf clock < U64.max := by unfold msOf; scalar_tac
   obtain ⟨t, same⟩ : ∃ t : U64, t.val = msOf clock := ⟨U64.ofNatCore (msOf clock) (by scalar_tac), by simp⟩
   rw [← same] at rest small ⊢
-  have put := (waits f more owed t rest small).resolve_right (FinalOpen.put_off_named stood)
+  have put := (waits f more owed t rest small).resolve_right (put_off_named stood)
   cases medium : s.medium with
-  | Ip => exact (FinalOpen.put_off_bare stood medium _ put).elim
+  | Ip => exact (put_off_bare stood medium _ put).elim
   | Ethernet =>
     obtain ⟨to_, _, -, is, -⟩ := id put
     rw [← is] at put ⊢
     cases to_ with
-    | V4 hop => exact FinalOpen.put_off_waits4 stood rest medium put
+    | V4 hop => exact put_off_waits4 stood rest medium put
     | V6 hop => exact FinalOpen.put_off_waits6 stood rest medium put
 
 end StackAccept

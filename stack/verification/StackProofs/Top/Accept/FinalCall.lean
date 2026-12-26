@@ -55,7 +55,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     starts := c.starts
     tcp := c.stood.tcp.step shows tells
     tcpDue := c.stood.tcpDue.step c.stood.with_.reached c.there call
-    link := c.stood.link.step c.low c.ordered.valid.follows
+    link := c.stood.link.step c.stood.with_.reached c.low c.ordered.valid.follows
     messages := c.stood.messages.step c.stood.with_.reached c.ordered c.there c.ran tells
     cause := c.stood.cause.step c.stood.with_ c.saw c.ordered.valid c.there c.ran.shown shows.frames tells
       with_.program

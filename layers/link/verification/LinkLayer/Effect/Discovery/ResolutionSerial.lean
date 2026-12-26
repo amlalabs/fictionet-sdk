@@ -112,9 +112,9 @@ theorem Apply6Place.issue_history
     {s s₂ resolved next : Link M A N O N6 R6 D6 Ow OU} {now : U64} {address : U128}
     {entry : nd.Entry} {actions : nd.Actions} {confirmed : discovery.Confirmed}
     {fresh same : Bool} {slot : Usize} {cache : Slice nd.Neighbour6} {before : nd.Neighbour6}
-    {since deadline token : U64} {sent : U8} {issued : List Nat}
+    {since deadline token : U64} {sent : U8} {spacedFrom : When} {issued : List Nat}
     (place : Apply6Place mem s now address entry actions confirmed fresh slot cache before s₂ same
-      since deadline sent token resolved next)
+      since deadline sent token spacedFrom resolved next)
     (incomplete : entry.reach = .Incomplete) (moved : apply6Moved fresh before same = true)
     (history : ResolutionHistory s.resolution_serial.val issued) :
     token = s.resolution_serial ∧ ResolutionHistory resolved.resolution_serial.val (issued ++ [token.val]) := by

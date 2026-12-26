@@ -55,7 +55,7 @@ def markRow {M A N O N6 R6 D6 Ow OU : Type} (d : When) (t : Row M A N O N6 R6 D6
 /-- The 52 fields of a link with its ND state's fields inline, as
 `timers`'s first loop returns them. -/
 abbrev Row49 (_M A N O N6 R6 D6 Ow OU : Type) : Type :=
-  (Medium) × (Usize) × (U32) × (Array U8 6#usize) × (A) × (Usize) × (A) × (Usize) × (Usize) × (N) × (Usize) × (NeighbourHint) × (U64) × (U64) × (U64) × (O) × (Usize) × (N6) × (R6) × (U64) × (U64) × (U64) × (U8) × (U32) × (U8) × (U8) × (U64) × (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × (U64) × (U128) × (Usize) × (D6) × (nd.Enabled) × (U64) × (U64) × (When) × (When) × (Usize) × (Ow) × (Usize) × (Usize) × (OU) × (Usize) × (Usize) × (Usize) × (U64) × (U64) × (U64) × (When) × (When) × (When)
+  (Medium) × (Usize) × (U32) × (Array U8 6#usize) × (A) × (Usize) × (A) × (Usize) × (Usize) × (N) × (Usize) × (NeighbourHint) × (U64) × (U64) × (U64) × (O) × (Usize) × (N6) × (R6) × (U64) × (U64) × (U64) × (U8) × (U32) × (U8) × (U8) × (U64) × (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × (U64) × (U128) × (Usize) × (D6) × (nd.Enabled) × (U64) × (U64) × (When) × (unheld.Unheld) × (Usize) × (Ow) × (Usize) × (Usize) × (OU) × (Usize) × (Usize) × (Usize) × (U64) × (U64) × (U64) × (When) × (When) × (When)
 
 /-- The mark `d` in a 52-field row. -/
 def markRow49 {M A N O N6 R6 D6 Ow OU : Type} (d : When) (t : Row49 M A N O N6 R6 D6 Ow OU) : Row49 M A N O N6 R6 D6 Ow OU :=

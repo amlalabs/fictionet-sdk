@@ -7,6 +7,7 @@ public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.When_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Enabled_Insts_CoreCloneClone_clone
+public import FictionetLayerLink.Groups.unheld_Unheld_Insts_CoreCloneClone_clone
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -73,7 +74,7 @@ def nd.Nd.Insts.CoreCloneClone.clone
   let i12 ← lift (core.clone.impls.CloneU64.clone self.enabled_at)
   let i13 ← lift (core.clone.impls.CloneU64.clone self.rs_delay)
   let w ← When.Insts.CoreCloneClone.clone self.last_rs
-  let w1 ← When.Insts.CoreCloneClone.clone self.ns_unheld
+  let u ← unheld.Unheld.Insts.CoreCloneClone.clone self.ns_unheld
   let i14 ← lift (core.clone.impls.CloneUsize.clone self.dest_next)
   ok
     {
@@ -99,7 +100,7 @@ def nd.Nd.Insts.CoreCloneClone.clone
       enabled_at := i12,
       rs_delay := i13,
       last_rs := w,
-      ns_unheld := w1,
+      ns_unheld := u,
       dest_next := i14
     }
 

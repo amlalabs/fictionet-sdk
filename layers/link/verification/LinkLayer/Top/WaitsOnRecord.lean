@@ -98,7 +98,8 @@ theorem _root_.LinkLayerForm.DisabledV6EthClockRel.wait_recorded (rel : Disabled
     (waits : Waits4 s address t) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧ WaitRecorded cs.state (bytes4 address) t.val := by
   obtain ⟨cs, there⟩ := rel.at_target
-  exact ⟨cs, there.runs, recorded there.inv.shadow hold late (record.1.read there.runs) (record.2.read there.runs) waits⟩
+  have shown := recorded there.inv.shadow hold late (record.1.read there.runs) (record.2.read there.runs) waits
+  exact ⟨cs, there.runs, shown⟩
 
 #print axioms LinkLayerForm.LinkClockRel.wait_recorded
 #print axioms LinkLayerForm.DisabledV6EthClockRel.wait_recorded

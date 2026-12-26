@@ -23,7 +23,7 @@ theorem nd.Nd.victim_loop_rounds_le
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (s1 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (i9 : Std.U64) (routerTold : Std.U128) (routerNext : Std.Usize) (t3 : Clause0_Destinations6) (e : nd.Enabled) (i10 : Std.U64)
-  (i11 : Std.U64) (w : When) (w1 : When) (i12 : Std.Usize) (claim : nd.Claim) (count : Std.Usize)
+  (i11 : Std.U64) (w : When) (w1 : unheld.Unheld) (i12 : Std.Usize) (claim : nd.Claim) (count : Std.Usize)
   (cache : Slice nd.Neighbour6) (best : Std.Usize)
   (best_rank : Std.U8) (best_age : Std.U64) («at» : Std.Usize) {R : Nat}
     (hR : ∀ routers, memoryMemoryInst.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref

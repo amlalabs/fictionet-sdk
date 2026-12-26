@@ -74,7 +74,7 @@ abbrev LinkTuple38 :=
     Std.Array nd.Neighbour6 8#usize × Std.Array nd.Router6 2#usize × U64 × U64 × U64 ×
     U8 × U32 × U8 × U8 × U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 ×
     fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 × U64 × U128 × Usize × Std.Array nd.Dest6 8#usize ×
-    nd.Enabled × U64 × U64 × When × When × Usize × Std.Array Owed 8#usize × Usize ×
+    nd.Enabled × U64 × U64 × When × unheld.Unheld × Usize × Std.Array Owed 8#usize × Usize ×
     Usize × Std.Array OwedUp 32#usize × Usize × Usize × Usize × U64 × U64 × U64 × When × When × When
 
 def tuple17NowRs (r : LinkLayerNdCore.LinkStateFields) : U64 × (U8 × U64 × U64 × U64 × When) :=
@@ -185,8 +185,8 @@ theorem schedule_now_rs {s s' : ArrayLink} {at' : U64}
   unfold Link.schedule at h
   split at h <;> (rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩)
 
-theorem note_ns_evicted_now_rs {s s' : ArrayLink} {w : When}
-    (h : discovery.Link.note_ns_evicted Mem s w = ok s') : s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
+theorem note_ns_evicted_now_rs {s s' : ArrayLink} {row : nd.Neighbour6}
+    (h : discovery.Link.note_ns_evicted Mem s row = ok s') : s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
   unfold discovery.Link.note_ns_evicted at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
