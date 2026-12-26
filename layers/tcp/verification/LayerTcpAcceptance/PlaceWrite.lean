@@ -197,8 +197,8 @@ theorem SizedRel.writeAt (given : SizedRel mem laws c s l h) (now : U64) (place 
     have owned := given.owns present held
     exact given.made_in_place present owned rfl (RowsKept.of_rowsHeld wrote).holders
       (fun _ arenas => arenas.of_frame wrote.count rfl (placeTicks_of_rowsHeld laws wrote))
-      (let ⟨es, rel, timed, onTime, _⟩ := send_refused_in_place_open given.1.1 select owned live told ran
-        ⟨es, rel, timed, onTime⟩)
+      (have ⟨es, rel, timed, onTime, _⟩ := send_refused_in_place_open given.1.1 select owned live told ran
+       ⟨es, rel, timed, onTime⟩)
   cases refusal : TcpEffect.sendRefusal row with
   | some e =>
     obtain ⟨te, told⟩ : ∃ te, tcp_error_of e = ok te := by
