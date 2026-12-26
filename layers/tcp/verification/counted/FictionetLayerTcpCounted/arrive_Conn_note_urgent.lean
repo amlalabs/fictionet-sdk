@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
 import all FictionetLayerTcp.Groups.arrive_Conn_note_urgent
-public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.seq_HALF
 public import FictionetLayerTcpCounted.seq_sub0
 public import CoreProofs.Lemmas.CountedBound

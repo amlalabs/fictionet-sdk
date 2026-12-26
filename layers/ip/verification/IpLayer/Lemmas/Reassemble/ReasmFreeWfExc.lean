@@ -256,10 +256,9 @@ theorem reasm_free_wf_exc_spec
           rw [List.getElem_set_ne (Ne.symm hjidx)] at hactj ⊢
           exact huniq i j hi hj hne hacti hactj
     · exact hfs.turns_valid.of_same (by simp only [Slice.length] at hcnt; omega) fun i hi hl hl' => by
-        rw [show ss'.val[i]'hl' = (ss.val.set idx.val freeSl)[i]'(by rw [← hss'_val]; exact hl') by
-          simp only [hss'_val]]
+        rw [show ss'.val[i]'hl' = (ss.val.set idx.val freeSl)[i]'(by rw [← hss'_val]; exact hl') by simp only [hss'_val]]
         by_cases heq : i = idx.val
-        · subst heq; rw [List.getElem_set_self]; exact congrArg reasm.Slot.turn hsl2v
+        · subst heq; rw [List.getElem_set_self]; show sl2.turn = _; exact congrArg reasm.Slot.turn hsl2v
         · rw [List.getElem_set_ne (Ne.symm heq)]
   refine ⟨r', { ok_eq := hfree_ok, wf := hwf', count_eq := rfl, data_max_eq := rfl, holding_eq := rfl,
                 slices_after := ?_,
@@ -606,10 +605,9 @@ theorem reasm_abandon_wf_spec
     refine hwf.with_slots hsl ss' ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct ?turnsValid
     case turnsValid =>
       exact hsl.turns_valid.of_same (by simp only [Slice.length] at hcnt; omega) fun i hi hl hl' => by
-        rw [show ss'.val[i]'hl' = (ss.val.set idx.val abSl)[i]'(by rw [← hss'_val]; exact hl') by
-          simp only [hss'_val]]
+        rw [show ss'.val[i]'hl' = (ss.val.set idx.val abSl)[i]'(by rw [← hss'_val]; exact hl') by simp only [hss'_val]]
         by_cases heq : i = idx.val
-        · subst heq; rw [List.getElem_set_self]; exact congrArg reasm.Slot.turn hslv
+        · subst heq; rw [List.getElem_set_self]; show sl.turn = _; exact congrArg reasm.Slot.turn hslv
         · rw [List.getElem_set_ne (Ne.symm heq)]
     case slotsRef => exact hss'_ref
     case countLe => rw [hss'_len]; exact hcnt
@@ -763,8 +761,9 @@ theorem reasm_abandon_spec
       by_cases heq : i = idx.val
       · subst heq
         rw [List.getElem_set_self]
-        refine ⟨{ q with abandoned := true }, List.mem_map.mpr ⟨(k, q), hmem_q, by simp⟩, ?_⟩
-        rw [hdm']; exact hab_match
+        refine ⟨{ q with abandoned := true }, List.mem_map.mpr ⟨(k, q), hmem_q, ?_⟩, ?_⟩
+        · dsimp only [k]; simp only [↓reduceIte]; rfl
+        · rw [hdm']; exact hab_match
       · rw [List.getElem_set_ne (Ne.symm heq)] at hacti ⊢
         have hi0 : i < r.count.val := by rw [← hcnt']; exact hi
         have hilen0 : i < ss.val.length := by show i < ss.length; have : i < ss'.length := hilen; omega
@@ -772,33 +771,29 @@ theorem reasm_abandon_spec
         have hkne : keyOf (ss.val[i]'hilen0).key ≠ k := by
           intro hkeq
           exact huniq i idx.val hi0 hidx heq hacti hidx_act (keyOf_inj hmi.keyCanon hm_q.keyCanon hkeq)
-        refine ⟨qi, List.mem_map.mpr ⟨(keyOf (ss.val[i]'hilen0).key, qi), hmemi, by simp [hkne]⟩, ?_⟩
-        rw [hdm']; exact hmi
+        refine ⟨qi, List.mem_map.mpr ⟨(keyOf (ss.val[i]'hilen0).key, qi), hmemi, ?_⟩, ?_⟩
+        · dsimp only; split_ifs with h1; exact absurd h1 hkne; rfl
+        · rw [hdm']; exact hmi
     · intro k' q' hmem'
       obtain ⟨⟨k0, q0⟩, hmem_qr, hmap⟩ := List.mem_map.mp hmem'
-      by_cases hkeq : k0 = k
-      · subst hkeq
-        simp only [↓reduceIte, Prod.mk.injEq] at hmap
-        obtain ⟨rfl, rfl⟩ := hmap
+      dsimp only at hmap
+      split_ifs at hmap with hkeq
+      · cases hmap
         have hilen' : idx.val < ss'.val.length := by simp only [Slice.length] at hss'_len; omega
         refine ⟨idx.val,
             { lt_count := (by rw [hcnt']; exact hidx), lt_len := hilen', active := ?_, slot_matches := ?_ }⟩
         · simp only [hss'_val, List.getElem_set_self]; rfl
         · simp only [hss'_val, List.getElem_set_self, hdm']; exact hab_match
-      · simp only [hkeq, ↓reduceIte, Prod.mk.injEq] at hmap
-        obtain ⟨rfl, rfl⟩ := hmap
-        obtain ⟨i, hslot⟩ := hqr_act k0 q0 hmem_qr
-        have hicnt := hslot.lt_count
+      · cases hmap
+        obtain ⟨i, hslot⟩ := hqr_act k' q' hmem_qr
+        have hine : i ≠ idx.val := fun heq => by subst heq; exact hkeq hslot.slot_matches.keyEq
         have hilen0 := hslot.lt_len
-        have hacti := hslot.active
-        have hmi := hslot.slot_matches
-        have hine : i ≠ idx.val := by
-          intro heq; subst heq; exact hkeq hmi.keyEq
         have hilen' : i < ss'.val.length := by simp only [Slice.length] at hss'_len; omega
-        refine ⟨i,
-            { lt_count := (by rw [hcnt']; exact hicnt), lt_len := hilen', active := ?_, slot_matches := ?_ }⟩
-        · simp only [hss'_val, List.getElem_set_ne (Ne.symm hine)]; exact hacti
-        · simp only [hss'_val, List.getElem_set_ne (Ne.symm hine), hdm']; exact hmi
+        exact ⟨i, {
+          lt_count := by rw [hcnt']; exact hslot.lt_count
+          lt_len := hilen'
+          active := by simp only [hss'_val, List.getElem_set_ne (Ne.symm hine)]; exact hslot.active
+          slot_matches := by simp only [hss'_val, List.getElem_set_ne (Ne.symm hine), hdm']; exact hslot.slot_matches }⟩
   case turnOrder =>
     intro ss1 hss1
     rw [hss', Result.ok.injEq] at hss1; subst hss1
@@ -806,7 +801,7 @@ theorem reasm_abandon_spec
     exact ((hinv.turnOrder ss hss).of_map_same_key k { q with abandoned := true }).of_same
       (by simp only [Slice.length] at hcnt; omega) fun i hi hl hl' hacti => by
         have hget : ss'.val[i]'hl' = (ss.val.set idx.val abSl)[i]'(by rw [← hss'_val]; exact hl') := by
-          simp only [hss'_val]
+          generalize hL : ss'.val = L at hl' hss'_val ⊢; subst hss'_val; rfl
         rw [hget] at hacti ⊢
         by_cases heq : i = idx.val
         · subst heq; rw [List.getElem_set_self]; exact ⟨hidx_act, rfl, rfl⟩
@@ -956,7 +951,7 @@ theorem reasm_ends_spec
               rw [show ss'.val[i]'hl' = (ss.val.set idx.val newSl)[i]'(by rw [← hss'_val]; exact hl') by
                 simp only [hss'_val]]
               by_cases heq : i = idx.val
-              · subst heq; rw [List.getElem_set_self]; exact congrArg reasm.Slot.turn hslv
+              · subst heq; rw [List.getElem_set_self]; show sl.turn = _; exact congrArg reasm.Slot.turn hslv
               · rw [List.getElem_set_ne (Ne.symm heq)]
           case slotsRef => exact hss'_ref
           case countLe => rw [hss'_len]; exact hcnt

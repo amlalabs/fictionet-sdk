@@ -25,6 +25,7 @@ mod entropy;
 mod ethernet_jumbo;
 mod facade;
 mod full_table;
+mod half_open_device_full;
 mod host_calls;
 #[cfg(feature = "socket-tcp-cubic")]
 mod http1_byte_stream;

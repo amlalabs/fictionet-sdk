@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.user_Conn_send_written_urgent
 import all FictionetLayerTcp.Groups.user_Conn_send_written_urgent
-public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.ring_Ring_commit
 public import FictionetLayerTcpCounted.ring_Ring_room
 public import FictionetLayerTcpCounted.seq_max64

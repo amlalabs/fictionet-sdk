@@ -5,7 +5,7 @@ import all FictionetLayerTcp.Groups.user_Conn_accept_syn_with_mtu
 public import FictionetLayerTcpCounted.arrive_Conn_agree
 public import FictionetLayerTcpCounted.arrive_Conn_offer_syn_window
 public import FictionetLayerTcpCounted.arrive_has
-public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.conn_MSS_V6
 public import FictionetLayerTcpCounted.output_shift_for_loop
 public import FictionetLayerTcpCounted.ring_Ring_capacity

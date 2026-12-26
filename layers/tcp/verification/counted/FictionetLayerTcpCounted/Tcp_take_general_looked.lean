@@ -13,7 +13,7 @@ public import FictionetLayerTcpCounted.arrive_reset_for
 public import FictionetLayerTcpCounted.arrive_row_with
 public import FictionetLayerTcpCounted.arrive_row_with_mtu
 public import FictionetLayerTcpCounted.arrive_seg_of
-public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.conn_Conn_end_time_wait
 public import FictionetLayerTcpCounted.conn_Conn_reset_tsval
 public import FictionetLayerTcpCounted.conn_Conn_tx_tos

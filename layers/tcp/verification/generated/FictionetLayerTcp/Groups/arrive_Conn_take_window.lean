@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.alive_Conn_zwp_acked
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.alive_Conn_zwp_acked
 public import FictionetLayerTcp.Groups.output_Conn_start_wait
 public import FictionetLayerTcp.Groups.arrive_Conn_record_window
 public section

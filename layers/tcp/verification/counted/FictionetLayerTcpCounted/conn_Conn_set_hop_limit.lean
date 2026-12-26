@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.conn_Conn_set_hop_limit
 import all FictionetLayerTcp.Groups.conn_Conn_set_hop_limit
-public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
