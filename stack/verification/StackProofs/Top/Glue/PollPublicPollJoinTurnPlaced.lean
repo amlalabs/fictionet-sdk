@@ -476,10 +476,12 @@ private theorem unit_passed {m : PublicModel p} {host : fictionet_layer_tcp.Tcp 
   cases turn with
   | First =>
     exact ⟨_, _, _, _, below, tcpLive, udpLive, Merge.first [.down (.unit request octets)] .nil
-      (fun _ no => nomatch no), ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, fun _ _ is => by cases is; rfl, rfl, rfl, Nat.le_refl _, by simp⟩
+      (fun _ no => nomatch no), ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, fun _ _ is => by cases is; rfl, rfl, rfl, Nat.le_refl _,
+      fun _ here => nomatch List.mem_singleton.mp here⟩
   | Second =>
     exact ⟨_, _, _, _, below, tcpLive, udpLive, Merge.second [.down (.unit request octets)] .nil
-      (fun _ no => nomatch no), ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, nofun, rfl, rfl, Nat.le_refl _, by simp⟩
+      (fun _ no => nomatch no), ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, nofun, rfl, rfl, Nat.le_refl _,
+      fun _ here => nomatch List.mem_singleton.mp here⟩
 
 end Passed
 

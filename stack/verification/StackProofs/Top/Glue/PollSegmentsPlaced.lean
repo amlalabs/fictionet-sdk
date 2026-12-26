@@ -340,6 +340,7 @@ theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Con
         exact ⟨_, rfl, rfl⟩
       | unit => cases is
       | refusal why => rcases why with ((_ | _) | _) | _ <;> cases is
+      | call q => cases q <;> (try rename_i a; cases a) <;> cases is
     · obtain ⟨w, there, _, is⟩ := (mem_tookAbove (given above)).resolve_right nofun
       cases w with
       | request => cases is
@@ -349,6 +350,7 @@ theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Con
         cases x <;> cases this
         exact ⟨_, _, rfl, rfl⟩
       | refusal why => rcases why with ((_ | _) | _) | _ <;> cases is
+      | call q => cases q <;> (try rename_i a; cases a) <;> cases is
   constructor
   · intro e here d down
     obtain ⟨x, crossed, read, most, -⟩ := item here down

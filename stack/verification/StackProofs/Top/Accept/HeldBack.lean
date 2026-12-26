@@ -20,7 +20,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-open StackGlue.Poll
+open StackAcceptJoin StackGlue.Poll
 
 variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program} {r : Records}
   {d : Dial} {tx : Tx}
@@ -94,12 +94,15 @@ theorem text_fits (stood : Stood codeOffsets s n state m g r) {a : Std.Array U8 
   intro e there back large
   obtain ⟨limit, told, over, floor⟩ := stood.lost.large e there d.toFlow.pair tx large ⟨_, congrArg tcpToAddr four⟩
   have least := stood.ip_mtu_least
-  have ⟨fits, device⟩ := stood.with_.reached.tcp.1.lost_size (nm := tcpNameId d.nm) (limit := limit)
-    (pair := d.toFlow.pair) (tx := tx) (congrArg tcpToAddr four) (stood.with_.records.tcpLog ▸ there) (by
-      rcases large with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ <;> obtain ⟨rfl, -, -, rfl⟩ := back <;>
-        simp_all [CallsEv.below])
+  obtain ⟨more, lost⟩ : ∃ more, e = .unsentSeg (tcpNameId d.nm) d.toFlow.pair tx more (.tooLarge limit) true ∨
+      ∃ t, e = .pathLimited (tcpNameId d.nm) d.toFlow.pair t limit tx more true := by
+    rcases large with ⟨_, more, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, t, _, more, _, rfl⟩ <;>
+      obtain ⟨rfl, -, -, rfl⟩ := back <;> cases List.mem_singleton.mp told
+    exacts [⟨more, .inl rfl⟩, ⟨more, .inr ⟨t, rfl⟩⟩]
+  have ⟨fits, device⟩ := stood.with_.reached.tcp.1.lost_size (congrArg tcpToAddr four)
+    (stood.with_.records.tcpLog ▸ there) lost
   have mtu : s.ip.mtu.val = m.base.mtu.val := stood.with_.holds.ip ▸ m.base.ipMtu
-  unfold tcpDeviceMms at device
-  omega
+  simp only [tcpDeviceMms] at device
+  split at device <;> omega
 
 end StackAccept
