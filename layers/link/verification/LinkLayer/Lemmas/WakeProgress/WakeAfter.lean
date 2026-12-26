@@ -217,7 +217,7 @@ theorem prepare_exec_exists {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hs2 : ∃ s2 q2,
       LinkEffect.PrepareTimers Mem s1 s2 ∧ s2.now = s1.now ∧ StateInv c s2 q2 := by
     by_cases hge : s1.due ≤ s1.now
-    · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1 hge
+    · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1
       have htm := timers_post.run
       have hnow2 := timers_post.now_eq
       have hinv2 := timers_post.inv
@@ -345,7 +345,7 @@ theorem wake_prepare_progress {c : _root_.Link.Calls.Config} {s' : ArrayLink}
           (∀ r ∈ t2.nd.routers.val, r.address ≠ 0#u128 → t2.now.val < r.since.val + r.lifetime_ms.val)) ∧
         StateInv c t2 qt2 ∧ CooldownFuture t2 := by
       by_cases hge : t1.due ≤ t1.now
-      · obtain ⟨t2, _, qt2, timers_post⟩ := timers_spec inv_t1 hge
+      · obtain ⟨t2, _, qt2, timers_post⟩ := timers_spec inv_t1
         have htm := timers_post.run
         have inv_t2 := timers_post.inv
         obtain ⟨hnow2, ha2, hnb2, hkm2, had2, -, hdue2, hrk2, hsol2, qo2, qc2, qr2, hstr2, heq2, hc2, -⟩ :=

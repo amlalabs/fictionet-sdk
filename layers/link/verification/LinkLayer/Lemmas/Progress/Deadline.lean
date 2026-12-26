@@ -1,4 +1,5 @@
 import RfcFormLinkCalls.Routers
+import LinkLayer.Inv.State.NewTick.Step
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Record.Clause.Calls
@@ -695,15 +696,6 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
       rw [_root_.Link.Calls.ownRefused_time_eq c _ (fun _ _ h => by cases h)] at htm
       exact timed_step_sets_missed hstep htm hod
 termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
-
-theorem runs_nil_eq {Q E : Type} {step : Q → E → Q → Prop} {q q' : Q}
-    (h : Machines.Rfc.Runs (fun x => x = q) step [] q') : q' = q := by
-  generalize hl : ([] : List E) = l at h
-  cases h with
-  | nil h0 => exact h0
-  | snoc _ _ =>
-    have := congrArg List.length hl
-    simp at this
 
 theorem runs_cons_split {Q E : Type} {step : Q → E → Q → Prop} {q q' : Q} {e : E} {es : List E}
     (h : Machines.Rfc.Runs (fun x => x = q) step (e :: es) q') :

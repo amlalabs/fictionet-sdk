@@ -136,8 +136,6 @@ def NaFresh (n : _root_.Link.Calls.NdState) (t : Nat) : Prop :=
     t ≤ sol.received + 1000 ∨
       n.Moved t (sol.received + _root_.Link.Nd.Host.maxAnycastDelayTime) (fun _ => True)
 
-theorem activeAt_le (n : Nat) : activeAt n ≤ n := Nat.min_le_left _ _
-
 theorem timersQuiescent_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hlt : s.now.val < s.due.val) :
     TimersQuiescent s := by

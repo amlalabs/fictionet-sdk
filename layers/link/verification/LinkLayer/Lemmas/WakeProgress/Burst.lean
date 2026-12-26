@@ -563,7 +563,7 @@ theorem prune_owed_parts {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
       s1.now = s.now ∧ TimersParts s s1 ∧ StateInv c s1 q1 := by
     by_cases hdue : s.due ≤ s.now
-    · obtain ⟨s1, _, q1, timers_post⟩ := timers_spec inv hdue
+    · obtain ⟨s1, _, q1, timers_post⟩ := timers_spec inv
       have htm := timers_post.run
       have hnow1 := timers_post.now_eq
       have inv1 := timers_post.inv

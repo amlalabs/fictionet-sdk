@@ -37,7 +37,7 @@ theorem pull_nothing_keeps {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     obtain ⟨d2, n2, start2, cap2⟩ : s2.deferred = s.deferred ∧ s2.now = s.now ∧
         s2.owed_up_start.val < 32 ∧ s2.owed_up_len.val ≤ 32 := by
       split_ifs at h2 with hge
-      · obtain ⟨t, es, q', post⟩ := LinkLayerNdCore.timers_spec inv hge
+      · obtain ⟨t, es, q', post⟩ := LinkLayerNdCore.timers_spec inv
         have e := post.run.symm.trans h2
         rw [ok.injEq] at e
         subst e

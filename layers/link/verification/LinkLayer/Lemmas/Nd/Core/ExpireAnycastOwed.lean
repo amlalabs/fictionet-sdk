@@ -192,7 +192,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                   q1.nd.missedDeadline = false ∧ ¬ Late c q1.nd s.now.val := by
                 intro hnm hno
                 refine ⟨Bool.eq_false_iff.mpr fun ht =>
-                  (hm_e.mp ht).elim (by rw [hnm]; decide) hno, ?_⟩
+                  (hm_e.mp ht).elim (by rw [hnm]; decide) (fun late => hno (.of_overdue late)), ?_⟩
                 intro hov
                 rcases hov with ⟨hd, h1 | h2 | h3 | ⟨x, hx, ha, hr, ht⟩ | h5⟩
                 · exact hno ⟨hd, Or.inl h1⟩

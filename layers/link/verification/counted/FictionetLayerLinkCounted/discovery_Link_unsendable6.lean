@@ -4,8 +4,9 @@ public import FictionetLayerLink.Groups.discovery_Link_unsendable6
 import all FictionetLayerLink.Groups.discovery_Link_unsendable6
 public import FictionetLayerLinkCounted.discovery_Link_forget6
 public import FictionetLayerLinkCounted.discovery_Link_give_up_place
-public import FictionetLayerLinkCounted.discovery_Link_ns_due
+public import FictionetLayerLinkCounted.discovery_Link_ns_ready
 public import FictionetLayerLinkCounted.nd_Nd_assigned_source_loop
+public import FictionetLayerLinkCounted.nd_Nd_has_tentative_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,14 +44,14 @@ def discovery.Link.unsendable6
     | nd.Solicit.Multicast => _root_.Counted.C.pure (nd.Solicit.Multicast, false)
     | nd.Solicit.Unicast => _root_.Counted.C.pure (nd.Solicit.Unicast, false)
   let i ← nd.Nd.assigned_source memoryMemoryInst self.nd
-  let i1 ←
-    discovery.Link.ns_due memoryMemoryInst self { n with want_ns := s1 }
-  if ((¬ b) && (i = 0#u128)) && (i1 <= now)
+  let b1 ← nd.Nd.has_tentative memoryMemoryInst self.nd
+  let b2 ← discovery.Link.ns_ready memoryMemoryInst self n.ns_spaced_from now
+  if (((¬ b) && (i = 0#u128)) && (¬ b1)) && b2
   then
-    let (b1, self1) ←
+    let (b3, self1) ←
       discovery.Link.give_up_place memoryMemoryInst self
         { n with want_ns := s1 }
-    if b1
+    if b3
     then discovery.Link.forget6 memoryMemoryInst self1 place
     else _root_.Counted.C.pure self1
   else _root_.Counted.C.pure self
@@ -67,7 +68,8 @@ theorem discovery.Link.unsendable6.up
   Clause0_OwedUp) (now : Std.U64) (place : Std.Usize)  :
     Up (fictionet_layer_link.discovery.Link.unsendable6 memoryMemoryInst self now place) (discovery.Link.unsendable6 memoryMemoryInst self now place) := by
   have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.up
-  have := @fictionet_layer_link.Counted.discovery.Link.ns_due.up
+  have := @fictionet_layer_link.Counted.nd.Nd.has_tentative.up
+  have := @fictionet_layer_link.Counted.discovery.Link.ns_ready.up
   have := @fictionet_layer_link.Counted.discovery.Link.give_up_place.up
   have := @fictionet_layer_link.Counted.discovery.Link.forget6.up
   unfold fictionet_layer_link.discovery.Link.unsendable6 discovery.Link.unsendable6
@@ -85,7 +87,8 @@ theorem discovery.Link.unsendable6.down
   Clause0_OwedUp) (now : Std.U64) (place : Std.Usize)  :
     Down (fictionet_layer_link.discovery.Link.unsendable6 memoryMemoryInst self now place) (discovery.Link.unsendable6 memoryMemoryInst self now place) := by
   have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.down
-  have := @fictionet_layer_link.Counted.discovery.Link.ns_due.down
+  have := @fictionet_layer_link.Counted.nd.Nd.has_tentative.down
+  have := @fictionet_layer_link.Counted.discovery.Link.ns_ready.down
   have := @fictionet_layer_link.Counted.discovery.Link.give_up_place.down
   have := @fictionet_layer_link.Counted.discovery.Link.forget6.down
   unfold fictionet_layer_link.discovery.Link.unsendable6 discovery.Link.unsendable6

@@ -282,7 +282,7 @@ theorem runs_arp_owed {c : _root_.Link.Calls.Config} {at' : Nat} {q : _root_.Lin
 theorem timers_arp_count {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
     (htm : discovery.Link.timers Mem s s.now = ok s') : arpOwedCount s' = arpOwedCount s := by
-  obtain ⟨s2, es, q2, post⟩ := LinkLayerNdCore.timers_spec inv hdue
+  obtain ⟨s2, es, q2, post⟩ := LinkLayerNdCore.timers_spec inv
   rw [post.run, ok.injEq] at htm
   subst htm
   rw [arpOwedCount_eq post.inv, arpOwedCount_eq inv, runs_arp_owed post.runs post.silent]

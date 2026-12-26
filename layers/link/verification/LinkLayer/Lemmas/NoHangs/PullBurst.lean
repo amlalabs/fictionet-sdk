@@ -85,7 +85,7 @@ theorem pull_up_burst {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       ∃ q2, StateInv c s2 q2 := by
     split_ifs at h2 with hge
     · have hdue : (LinkEffect.advancedLink s now).due.val ≤ (LinkEffect.advancedLink s now).now.val := hge
-      obtain ⟨t, es, q', post⟩ := LinkLayerNdCore.timers_spec inva hdue
+      obtain ⟨t, es, q', post⟩ := LinkLayerNdCore.timers_spec inva
       rw [post.run, ok.injEq] at h2
       subst h2
       have b := linkBurst_timers_le inva hdue post.run
