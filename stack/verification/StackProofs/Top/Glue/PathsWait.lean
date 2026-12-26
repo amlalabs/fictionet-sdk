@@ -36,6 +36,10 @@ theorem PathsWait.untold (waits : PathsWait p a ss) (untold : Untold a b) : Path
 
 local notation "tcpMem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
+private theorem asks4 {source destination : U32} {tos : U8} {request} (asks : TcpTop.AsksFor (.V4 source destination) tos request) :
+    Asks4 source destination tos request :=
+  ⟨(asks.four rfl).1, (asks.four rfl).2, asks.tos, asks.lives⟩
+
 /-- **One step of TCP**, where Link and IP have nothing more to send. -/
 theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant} {went : iface.Went}
     (here : PublicTurnState p isIp s) (none_ : LinkLayerForm.NoneDue s.ifaceState.stack.link s.ifaceState.stack.last_now)
@@ -66,7 +70,7 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
     obtain ⟨_, _, offers, asks⟩ := offered prepare
     refine TcpTop.PutOffOnly.unsent laws (prepared prepare) offers (fun why _ _ four => ?_) unsent
     subst four
-    exact (PathWaits4.no_hop turn.ready.lowerAt routes asks never nofun
+    exact (PathWaits4.no_hop turn.ready.lowerAt routes (asks4 asks) never nofun
       (fun _ is => by rcases why with rfl | rfl <;> cases is)).untold untold
   have unsent {header host why last}
       (prepare : (tcpLayer tcpMem).prepare s.sockets.tcp.host s.ifaceState.stack.last_now = ok (some header, host))
@@ -108,7 +112,7 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
       rw [same]
       refine TcpTop.PutOffOnly.deferred laws (prepared prepare) offers (fun _ _ four => ?_) deferred
       subst four
-      exact (PathWaits4.no_hop turn.ready.lowerAt routes asks later nofun nofun).untold untold
+      exact (PathWaits4.no_hop turn.ready.lowerAt routes (asks4 asks) later nofun nofun).untold untold
     | ipRefused prepare never refused _ _ _ same => rw [same]; exact ip_refused prepare never refused
     | familyDisabled prepare _ _ _ _ _ refused _ _ _ same => rw [same]; exact unsent prepare (.inl rfl) refused
     | ethLinkRefused prepare _ _ _ _ never said refused _ _ _ same =>
@@ -128,7 +132,7 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
         | some => exact ⟨TcpTop.PutOffOnly.waiting_for_v6 laws (prepared prepare) told, offers.waiting laws told⟩
       · subst four
         rw [stack]
-        exact PathWaits4.refused there.lower turn.ready.lowerAt none_ routes asks ready hop want resolving ⟨rfl, rfl, rfl⟩
+        exact PathWaits4.refused there.lower turn.ready.lowerAt none_ routes (asks4 asks) ready hop want resolving ⟨rfl, rfl, rfl⟩
 
 #print axioms PathsWait.tcp_step
 

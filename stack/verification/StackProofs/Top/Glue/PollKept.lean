@@ -40,7 +40,7 @@ structure PollKept (p : PublicProfile) (medium : fictionet_layer_link.Medium) (R
   expire : ∀ {a ss ip}, Held a ss →
     fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) a.ip a.last_now = ok ip → Held { a with ip } ss
   /-- UDP hands up its reports. -/
-  udpTable : ∀ {a ss} {next : p.UdpTable}, Held a ss → Held a { ss with udp := next }
+  pulled : ∀ {s : p.State} {set}, Held s.ifaceState.stack s.sockets → udpPulled p.udp s = ok set → Held s.ifaceState.stack set
   textWaits : ∀ {a ss host}, Held a ss →
     fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
     Held a { ss with tcp := { ss.tcp with host } }
@@ -99,10 +99,6 @@ private theorem looped {isIp udpEmpty before changed swept : Bool} {now : time.I
     (finish : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp mid.sockets = ok (swept, after)) :
     Held mid.ifaceState.stack after := by
   have laws := public_poll_step_laws p
-  have pulled {s : p.State} {set : p.Sockets} (held : Held s.ifaceState.stack s.sockets)
-      (run : udpPulled p.udp s = ok set) : Held s.ifaceState.stack set := by
-    obtain ⟨_, _, _, _, _, rfl⟩ := udpPulled_ran run
-    exact kept.udpTable held
   have lower {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : Stack p.R p.MB} {went : iface.Went}
       (here : PublicLoopState p isIp ⟨s, dev, set⟩) (held : Held s.stack set)
       (step : iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (went, stack, dev')) : Held stack set :=
@@ -115,8 +111,8 @@ private theorem looped {isIp udpEmpty before changed swept : Bool} {now : time.I
       drained := fun {s _ _ _ _} here held drain =>
         ⟨drain.keeps laws (Between := fun s => Held s.ifaceState.stack s.sockets) lower here held,
           drained_rests kept.rest laws (s := s.ifaceState) drain rfl here⟩
-      pull := pulled
-      pullTurn := fun held run => ⟨pulled held.1 run, held.2⟩
+      pull := kept.pulled
+      pullTurn := fun held run => ⟨kept.pulled held.1 run, held.2⟩
       textWaits := fun _ _ waits held => kept.textWaits held waits
       quiet := fun held reads => egress_round_reads_sockets reads ▸ kept.table held.1 rfl
       turn := fun here held reads turn _ =>

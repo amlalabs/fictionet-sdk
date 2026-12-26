@@ -42,7 +42,7 @@ theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) :
   frame := deliver_frame
   lower is reached held ran := by subst is; exact held.lower_step reached ran
   expire held ended := held.ip (.expire StackDriven.ipMem_laws ended)
-  udpTable := id
+  pulled held _ := held
   textWaits held _ := held
   finish held _ := held
 

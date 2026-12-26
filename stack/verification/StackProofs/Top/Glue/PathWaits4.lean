@@ -4,7 +4,6 @@ import StackProofs.Top.Glue.PollEndRestLink
 import StackProofs.Top.Glue.PollReturnsUnitCarried
 import StackProofs.Top.Glue.PollRoutesClock
 import StackProofs.Top.Glue.PollUntold
-import TcpLayer.Top.Wake.PutOffOnly
 
 /-! # An IPv4 path that waits for its next hop
 
@@ -39,12 +38,19 @@ theorem PathWaits4.untold {R MB : Usize} {a b : Stack R MB} {source destination 
   rw [untold.clock] at route ⊢
   exact (waits before hop read held away ((routed.next_hop4 held _ _ _).symm.trans route)).kept untold.link
 
+/-- `request` asks IP to carry a datagram from `source` to `destination`, with the octet `tos`. -/
+structure Asks4 (source destination : U32) (tos : U8) (request : fictionet_interface_datagrams.IpSend U32 Unit) : Prop where
+  source : request.source = .V4 (core.num.U32.to_be_bytes source)
+  destination : request.destination = .V4 (core.num.U32.to_be_bytes destination)
+  tos : request.tos = tos
+  lives : request.hop_limit ≠ some 0#u8
+
 variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {synced : Stack p.R p.MB} {source destination : U32} {tos : U8}
   {request : fictionet_interface_datagrams.IpSend U32 Unit}
 
 /-- IP's answer to a transport is the hop of the path. -/
 private theorem answers (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpRoutesNow i.stack)
-    (asks : TcpTop.AsksFor (.V4 source destination) tos request) {answer ip}
+    (asks : Asks4 source destination tos request) {answer ip}
     (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (answer, ip)) {view}
     (reads : IpReads (ipMem p.R p.MB) i.stack.ip view) (held : view.holds4 source = true)
     (away : destination.val / 2 ^ 24 ≠ 0 ∧ destination.val / 2 ^ 24 ≠ 127) :
@@ -52,14 +58,14 @@ private theorem answers (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpR
   obtain ⟨_, carries⟩ := at_.ip_carries request
   obtain ⟨rfl, -⟩ := Library.ok_pair_inj (carries.header.symm.trans ran)
   obtain ⟨_, _, _, _, _, _, unified⟩ := at_.ip
-  have := unified.inv.routed.header_hop4 reads (asks.four rfl).1 (asks.four rfl).2 carries.decides
+  have := unified.inv.routed.header_hop4 reads asks.source asks.destination carries.decides
   simp only [AddressOctets.u32_from_to, asks.tos] at this
   rw [← routes.2.next_hop4 reads]
   exact this held asks.lives away
 
 /-- **A path without a hop.** IP does not carry the datagram, and not because it is too large. -/
 theorem PathWaits4.no_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpRoutesNow i.stack)
-    (asks : TcpTop.AsksFor (.V4 source destination) tos request) {answer ip}
+    (asks : Asks4 source destination tos request) {answer ip}
     (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (answer, ip)) (no : ∀ header, answer ≠ .Now header)
     (small : ∀ most, answer ≠ .Never (.TooLarge most)) : PathWaits4 i.stack source destination tos := by
   intro view hop reads held away route
@@ -77,7 +83,7 @@ theorem PathWaits4.no_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : I
 asks Link for it, as a transport's step does. -/
 theorem PathWaits4.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (unlimitedStack i.stack))
     (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) (routes : IpRoutesNow i.stack)
-    (asks : TcpTop.AsksFor (.V4 source destination) tos request) {header : layer.Header (fictionet_interface_packets.Frame U32)}
+    (asks : Asks4 source destination tos request) {header : layer.Header (fictionet_interface_packets.Frame U32)}
     {ip} (ready : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (.Now header, ip)) {headed asked link token}
     (hop : linkTakes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
     (want : linkTakes.LayerInst.want headed i.stack.last_now header.requested = ok asked)
