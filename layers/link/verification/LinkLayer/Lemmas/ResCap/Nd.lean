@@ -224,7 +224,7 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
             obtain rfl := (Prod.mk.inj (Library.ok_inj spaced)).1
             simp only [uncurry_apply_pair] at h
             read_row_fields
-            obtain ⟨⟨stamped, _, _, _⟩, stamp, h⟩ := result_bind_eq_ok h
+            obtain ⟨⟨stamped, _, _, _⟩, stamp, hfin⟩ := result_bind_eq_ok h
             obtain rfl : stamped = s3 := by
               split at stamp
               · obtain ⟨_, -, stamp⟩ := result_bind_eq_ok stamp
@@ -237,7 +237,7 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
                   | obtain ⟨_, -, timer⟩ := result_bind_eq_ok timer
                     exact (Prod.mk.inj (Library.ok_inj timer)).1.symm
               · exact (congrArg Prod.fst (Library.ok_inj stamp)).symm
-            exact hfin_fresh _ _ h (noteArp.trans evictArp) (noteCache.trans (congrArg nd.Nd.cache evictNd))
+            exact hfin_fresh _ _ hfin (noteArp.trans evictArp) (noteCache.trans (congrArg nd.Nd.cache evictNd))
               (noteOwedLen.trans evictOwedLen) hs3_un hs3_up rfl rfl
         · rw [ite_eq_right hcond] at h
           have hev_z : ev.address = 0#u128 := by
