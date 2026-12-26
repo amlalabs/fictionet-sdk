@@ -4,6 +4,7 @@ import LinkLayer.Effect.Discovery.Resolving
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
+import LinkLayer.Lemmas.Nd.Wire.CacheAt
 import LinkLayer.Lemmas.Nd.Wire.EmitDad
 import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Wire.Octets

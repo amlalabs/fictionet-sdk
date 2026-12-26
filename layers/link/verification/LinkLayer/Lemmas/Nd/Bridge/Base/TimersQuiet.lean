@@ -18,6 +18,7 @@ import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.Nd.Recv.Deps
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
+import LinkLayer.Lemmas.Nd.Wire.CacheAt
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
