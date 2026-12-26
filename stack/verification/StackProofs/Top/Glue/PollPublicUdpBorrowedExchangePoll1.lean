@@ -56,6 +56,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     (qTx' : Queue (Slice Meta) (Slice U8)) (m : Meta) (met' : Slice Meta) (pay data : Slice U8)
     (portA portB : U16)
     (hLinkOwed : iface1.stack.link.owed_len = 0#usize)
+    (hLinkUp : iface1.stack.link.owed_up_len = 0#usize)
     (hLinkDue : iface1.stack.link_due = core.num.U64.MAX)
     (hLastLe : iface1.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (hTurnFirst : iface1.stack.turn = .First)
@@ -395,7 +396,9 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       apply thenOk (a := true) (by rw [ite_eq_left hSE]; exact hWaiting)
       rfl)
     rw [ite_eq_left (by decide)]
-    have owes : StackEffect.owesNow iface2.stack = false := udp_step_sent_owes_nothing hUdpStep1 hIcmp
+    have up : link'.owed_up_len = 0#usize := by
+      rcases hLinkShape with rfl | ⟨_, rfl⟩ <;> exact hLinkUp
+    have owes : StackEffect.owesNow iface2.stack = false := udp_step_sent_owes_nothing hUdpStep1 hIcmp up
     have noWake : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
         borrowUdpMem sAfterUdp.udp.udp = ok core.num.U64.MAX := by
       have hNextNone : Udp.next_sender borrowUdpMem uAfter = ok none :=
@@ -440,7 +443,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     apply thenOk2 (a := (true, false)) (b := (iface2, ⟨[pkt], none⟩, sAfterUdp)) hEgressUntil
     exact (show (if false = true then (do
         let (self2, device2, socket_set2) ←
-          iface.egress.InterfaceOf.resume_egress true false false bareIpLoopbackDevice borrowTcpSocketsMemory
+          iface.egress.InterfaceOf.resume_egress true bareIpLoopbackDevice borrowTcpSocketsMemory
             borrowUdpSockMem iface2 iface1.now ⟨[pkt], none⟩ sAfterUdp
         ok (true, self2, device2, socket_set2))
       else ok (true, iface2, ⟨[pkt], none⟩, sAfterUdp)) = _ from ite_eq_right (by decide))

@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollNetTraceSawOne
 import StackProofs.Top.Glue.PollNetTraceStepUdpRecv
 import StackProofs.Top.Glue.PollPublicReachedSettingsRows
 import StackProofs.Top.Glue.PollUdpPublicSourceQueues
+import UdpLayer.Top.ReceiveTells
 
 /-! # The oldest datagram of a socket's queue is one that a RECEIVE may give
 
@@ -50,8 +51,8 @@ theorem receivable_head (stands : StandsWith o s n before m g r) (minted : handl
     have holds := stands.holds.follows valid.follows
     have kept := crossed_udp there (stands.records.step valid (.of_ran _ _)) holds.udpFacts holds.udpStart
     rw [show ordinaryIn (r.and _).udpLog = ordinaryIn r.udpLog ++ ordinaryIn _ from List.filterMap_append] at kept
-    refine ⟨_, _, copied, ?_, rfl, record.tells.src, record.tells.port, congrArg some record.tells.dst,
-      record.tells.data, kept⟩
+    obtain ⟨src, port, dst, data⟩ := UdpLayerTop.receive_tells record.tells
+    refine ⟨_, _, copied, ?_, rfl, src, port, congrArg some dst, data, kept⟩
     rw [← received_octets record]
     rfl
   · exact no.elim

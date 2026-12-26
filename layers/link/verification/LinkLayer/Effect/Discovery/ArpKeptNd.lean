@@ -1,4 +1,5 @@
-import LinkLayer.Effect.Discovery.Timers
+import LinkLayer.Effect.Discovery.Sending6
+import LinkLayer.Effect.Discovery.TimersWalk
 import LinkLayer.Effect.Discovery.ExpireAnycastOwed
 import LinkLayer.Effect.Discovery.ArpKeptCore
 import LinkLayer.Effect.ArpKept
@@ -18,7 +19,6 @@ import LinkLayer.Effect.Nd.SetDest
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkEffect LinkLayerState LinkLayerTop LinkLayerReady
-open LinkLayerNdCore (LinkStateFields linkOfFields)
 
 set_option autoImplicit false
 
@@ -107,38 +107,23 @@ theorem confirm6_step_kept {s s' : ArrayLink} {now : U64}
 theorem sending6_step_kept {s s' : ArrayLink} {now : U64} {address destination : U128}
     (h : discovery.Link.sending6 Mem s now address destination = ok s') :
     StepKept s s' := by
-  unfold discovery.Link.sending6 at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-    have h1 : StepKept s s1 := by
-      split at hs1
-      · obtain ⟨_, named, hs1⟩ := bind_ok_elim hs1
-        rw [ok.injEq] at hs1; rw [← hs1]; exact .kept (by rw [set_dest_frame Mem named]; rfl)
-      · rw [ok.injEq] at hs1; rw [← hs1]; exact .kept rfl
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · rw [ok.injEq] at h; rw [← h]; exact h1
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
-      have h2 : StepKept s1 s2 := by
-        split at hs2
-        · exact neighbour_timer_step_kept hs2
-        · rw [ok.injEq] at hs2; rw [← hs2]; exact .kept rfl
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      split at h
-      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        exact (h1.trans h2).trans (apply6_step_kept h)
-      · rw [ok.injEq] at h; rw [← h]; exact h1.trans h2
+  obtain ⟨s1, dest, steps⟩ := sending6_steps h
+  have first : StepKept s s1 := by
+    cases dest with
+    | remembered run => exact .kept (by rw [set_dest_frame Mem run]; rfl)
+    | passed => exact .refl s
+  refine first.trans ?_
+  cases steps with
+  | unheld => exact .refl _
+  | @held _ _ _ s2 _ _ _ timer _ use =>
+    have second : StepKept s1 s2 := by
+      cases timer with
+      | reachable _ _ run => exact neighbour_timer_step_kept run
+      | passed => exact .refl s1
+    refine second.trans ?_
+    cases use with
+    | stale _ _ run => exact apply6_step_kept run
+    | passed => exact .refl _
 
 theorem dad_timer_step_kept {s s' : ArrayLink} {now : U64} {at_ : Usize}
     (h : discovery.Link.dad_timer Mem s now at_ = ok s') : StepKept s s' := by
@@ -160,101 +145,29 @@ theorem dad_timer_step_kept {s s' : ArrayLink} {now : U64} {at_ : Usize}
     exact .rows ((write_row asMut' read' (by rfl)).trans (write_row asMut read (by rfl))) rfl
   · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
 
+/-- A step that writes the Neighbor Cache alone. -/
+theorem StepKept.of_cache {a b : ArrayLink} (kept : LinkRecord.Keeps [.ndCache] a b) : StepKept a b :=
+  .kept (by simp only [keptParts, heldParts, settingParts, broadcastParts, addressParts, readyParts, kept.device_mtu,
+    kept.addresses, kept.addresses_len, kept.broadcasts_capacity, kept.ipv4_broadcasts, kept.broadcasts_len,
+    kept.neighbours, kept.neighbours_used, kept.neighbour_hint, kept.now, kept.nd_own, kept.nd_own_len,
+    kept.nd_dad_transmits, kept.nd_random, kept.nd_nonces, kept.owed_start, kept.owed_len, kept.owed_up_start,
+    kept.owed_up_len, kept.upward_notices])
+
+theorem TimerStep.step_kept {now : U64} {s s' : ArrayLink} (step : TimerStep now s s') : StepKept s s' := by
+  cases step with
+  | dad _ _ _ run => exact dad_timer_step_kept run
+  | unsendable _ _ _ kept => exact .of_cache kept
+  | neighbour _ _ run => exact neighbour_timer_step_kept run
+  | router _ _ _ _ drop run => exact (routers_changed_step_kept run).after (by rw [drop_router_frame Mem drop]; rfl)
+  | due => exact .kept rfl
+
 theorem timers_step_kept {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.timers Mem s now = ok s') : StepKept s s' := by
-  have hloop0 : ∀ (st : ArrayLink) (at_ : Usize) (res : LinkTuple38),
-      discovery.Link.timers_loop0 Mem st now at_ = ok res → StepKept st (linkOfFields43 res) := by
-    delta discovery.Link.timers_loop0
-    unfold discovery.Link.timers_loop0.mutual
-    refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkTuple38) =>
-        ∀ st at_ res, f st at_ = ok res → StepKept st (linkOfFields43 res))
-      (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkTuple38 => StepKept st (linkOfFields43 res)))
-      ?_
-    intro f ih st at_ res hres
-    dsimp only at hres
-    split at hres
-    · obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨st1, hst1, hres⟩ := bind_ok_elim hres
-      have h1 : StepKept st st1 := by
-        split at hst1
-        · exact dad_timer_step_kept hst1
-        · rw [ok.injEq] at hst1; rw [← hst1]; exact .kept rfl
-      obtain ⟨at1, -, hres⟩ := bind_ok_elim hres
-      exact StepKept.trans h1 (ih st1 at1 res hres)
-    · rw [ok.injEq] at hres; rw [← hres]; exact .refl _
-  have hloop1 : ∀ (st : ArrayLink) (place : Usize) (res : LinkStateFields),
-      discovery.Link.timers_loop1 Mem st now place = ok res → StepKept st (linkOfFields res) := by
-    delta discovery.Link.timers_loop1
-    unfold discovery.Link.timers_loop1.mutual
-    refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkStateFields) =>
-        ∀ st place res, f st place = ok res → StepKept st (linkOfFields res))
-      (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkStateFields => StepKept st (linkOfFields res)))
-      ?_
-    intro f ih st place res hres
-    dsimp only at hres
-    obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-    split at hres
-    · obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨st1, hst1, hres⟩ := bind_ok_elim hres
-      have h1 : StepKept st st1 := by
-        split at hst1
-        · obtain ⟨_, _, -, hst1⟩ := bind_pair_ok_elim hst1
-          obtain ⟨_, -, hst1⟩ := bind_ok_elim hst1
-          split at hst1
-          · obtain ⟨_, _, -, hst1⟩ := bind_pair_ok_elim hst1
-            obtain ⟨_, _, -, hst1⟩ := bind_pair_ok_elim hst1
-            obtain ⟨_, -, hst1⟩ := bind_ok_elim hst1
-            obtain ⟨_, -, hst1⟩ := bind_ok_elim hst1
-            obtain ⟨_, _, -, hst1⟩ := bind_pair_ok_elim hst1
-            rw [ok.injEq] at hst1; rw [← hst1]; exact .kept rfl
-          · obtain ⟨_, -, hst1⟩ := bind_ok_elim hst1
-            split at hst1
-            · exact neighbour_timer_step_kept hst1
-            · rw [ok.injEq] at hst1; rw [← hst1]; exact .kept rfl
-        · rw [ok.injEq] at hst1; rw [← hst1]; exact .kept rfl
-      obtain ⟨place1, -, hres⟩ := bind_ok_elim hres
-      exact StepKept.trans h1 (ih st1 place1 res hres)
-    · rw [ok.injEq] at hres; rw [← hres]; exact .refl _
-  have hloop2 : ∀ (st : ArrayLink) (r : Usize) (res : LinkStateFields),
-      discovery.Link.timers_loop2 Mem st now r = ok res → StepKept st (linkOfFields res) := by
-    delta discovery.Link.timers_loop2
-    refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkStateFields) =>
-        ∀ st r res, f st r = ok res → StepKept st (linkOfFields res))
-      (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkStateFields => StepKept st (linkOfFields res))) ?_
-    intro f ih st r res hres
-    dsimp only at hres
-    obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-    split at hres
-    · obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨next, hnext, hres⟩ := bind_ok_elim hres
-      have kept : StepKept st next := by
-        split at hnext
-        · obtain ⟨_, _, -, hnext⟩ := bind_pair_ok_elim hnext
-          obtain ⟨_, -, hnext⟩ := bind_ok_elim hnext
-          obtain ⟨_, dropped, hnext⟩ := bind_ok_elim hnext
-          have kept := routers_changed_step_kept hnext
-          exact kept.after (by rw [drop_router_frame Mem dropped]; rfl)
-        · rw [ok.injEq] at hnext
-          subst next
-          exact .kept rfl
-      obtain ⟨r1, -, hres⟩ := bind_ok_elim hres
-      exact StepKept.trans kept (ih next r1 res hres)
-    · rw [ok.injEq] at hres
-      subst res
-      exact .refl _
-  obtain ⟨r0, r1, r2, _, hr0, hr1, hr2, -, rfl⟩ := timers_steps Mem h
-  exact (((hloop0 s 0#usize r0 hr0).trans (hloop1 _ 0#usize r1 hr1)).trans (hloop2 _ 0#usize r2 hr2)).before
+  have walk := timers_walk h
+  clear h
+  induction walk with
+  | refl => exact .refl s
+  | tail _ step before => exact before.trans step.step_kept
 
 theorem resolve6_now_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6_now Mem s now address = ok s') : StepKept s s' := by
@@ -264,17 +177,13 @@ theorem resolve6_now_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
 
 theorem resolve6_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6 Mem s now address = ok s') : StepKept s s' := by
-  unfold discovery.Link.resolve6 at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
-  · obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-    have h1 : StepKept s s1 := by
-      split at hs1
-      · exact timers_step_kept hs1
-      · rw [ok.injEq] at hs1; rw [← hs1]; exact .kept rfl
-    exact h1.trans (resolve6_now_step_kept h)
+  rcases resolve6_steps h with rfl | ⟨timed, timers, look⟩
+  · exact .refl _
+  refine StepKept.trans ?_ (resolve6_now_step_kept look)
+  split at timers
+  · exact timers_step_kept timers
+  · obtain rfl := Library.ok_inj timers
+    exact .refl _
 
 theorem prune_owed_step_kept {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.prune_owed Mem s now = ok s') : StepKept s s' := by

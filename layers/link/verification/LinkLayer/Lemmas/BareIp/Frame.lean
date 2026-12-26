@@ -31,7 +31,7 @@ inductive BareFld where
   | medium | deviceMtuEq | deviceMtuLe | stationBroadcasts | clock | arpTableNil | arpOwedNil | arpAskedNil | addrs4Len | addrs4Nodup
   | addrs4Perm | nbIdle | arpDueMax | deferredNever | keepMsPos | ndCacheNone | ndRoutersNone
   | ndDestNone | ndOwedNaNil | ndOwedNsNil | ndEnabledNone | ndRsNil | ndIpv6Disabled
-  | ndNotMissed | dupsNil | varsMtu | varsHop | sMtu | sHop | sRetransPos | ownLenLe | ownNodup
+  | ndNotMissed | dupsNil | varsMtu | varsHop | sMtu | sHop | sRetransPos | sReachablePos | ownLenLe | ownNodup
   | ownAssigned | ownEq | cacheEmpty | routersEmpty | routerNextZero | enabledNo | solicitAtMax
   | solicitationsZero | dueMax | owedStartLt | owedLenZero | owedUpStartLt | owedUpLenLe
   | owedUpEq
@@ -76,6 +76,7 @@ def BareFld.reads : BareFld → List Part
   | .sMtu => [.ndLinkMtu, .deviceMtu]
   | .sHop => [.ndCurHopLimit]
   | .sRetransPos => [.ndRetransMs]
+  | .sReachablePos => [.ndReachableMs]
   | .ownLenLe => [.ndOwnLen]
   | .ownNodup => [.ndOwn, .ndOwnLen]
   | .ownAssigned => [.ndOwnLen, .ndOwn]
@@ -132,6 +133,7 @@ def BareFld.specReads : BareFld → List SpecPart
   | .sMtu => []
   | .sHop => []
   | .sRetransPos => []
+  | .sReachablePos => []
   | .ownLenLe => []
   | .ownNodup => []
   | .ownAssigned => []
@@ -195,6 +197,7 @@ def BareFld.holds (f : BareFld) (ahead : Prop) (c : _root_.Link.Calls.Config) (s
   | .sMtu => s.nd.link_mtu = s.device_mtu
   | .sHop => s.nd.cur_hop_limit = 0#u8
   | .sRetransPos => 0 < s.nd.retrans_ms.val
+  | .sReachablePos => 0 < s.nd.reachable_ms.val
   | .ownLenLe => s.nd.own_len.val ≤ 4
   | .ownNodup => ((s.nd.own.val.take s.nd.own_len.val).map (·.address)).Nodup
   | .ownAssigned => ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → OwnAssignedFacts o
@@ -256,6 +259,7 @@ theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | sMtu => exact h.s_mtu
   | sHop => exact h.s_hop
   | sRetransPos => exact h.s_retrans_pos
+  | sReachablePos => exact h.s_reachable_pos
   | ownLenLe => exact h.own_len_le
   | ownNodup => exact h.own_nodup
   | ownAssigned => exact h.own_assigned
@@ -462,6 +466,11 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     simp only [BareFld.holds] at h ⊢
     simp only [e0]
     exact h
+  | sReachablePos =>
+    have e0 : s'.nd.reachable_ms = s.nd.reachable_ms := ha .ndReachableMs (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
   | ownLenLe =>
     have e0 : s'.nd.own_len = s.nd.own_len := ha .ndOwnLen (by decide)
     simp only [BareFld.holds] at h ⊢
@@ -594,6 +603,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         s_mtu := h .sMtu
         s_hop := h .sHop
         s_retrans_pos := h .sRetransPos
+        s_reachable_pos := h .sReachablePos
         own_len_le := h .ownLenLe
         own_nodup := h .ownNodup
         own_assigned := h .ownAssigned

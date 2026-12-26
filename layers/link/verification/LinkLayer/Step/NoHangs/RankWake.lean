@@ -127,7 +127,7 @@ theorem rank_wake {s s' : ArrayLink} {now w w' : U64} (g : NhGround s)
     -- The rest leaves the ND deadline after `now`.
     have hdue_p : now.val < p.due.val := by
       by_cases low : p.now.val < U64.max / 2
-      · obtain ⟨-, -, hd⟩ := rest_timers_after inv hsol hp' hpull upp clockv low hdefp
+      · obtain ⟨-, -, hd⟩ := rest_timers_after inv hsol hp' upp clockv low hdefp
         omega
       · rcases cases₁ with h | ⟨-, b⟩
         · rw [h] at hdefp

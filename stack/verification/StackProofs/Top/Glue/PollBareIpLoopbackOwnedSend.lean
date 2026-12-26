@@ -342,7 +342,7 @@ theorem bare_ip_loopback_owned_send_and_sync
     exact sync_link_due_after_ip s.stack _ .First linkDueCurrent
   have afterLower : BareIpLoopbackLowerIdle afterSend.stack := by
     rw [nextFrame]
-    exact ⟨lower.linkOwed, lower.linkLater, lower.linkClock,
+    exact ⟨lower.noNotices, lower.linkOwed, lower.linkLater, lower.linkClock,
       lower.icmpEmpty, lower.routes4Empty, lower.routes6Empty, lower.reassemblyLater,
       lower.resolutionLater, lower.noPmtu4, lower.noPmtu6⟩
   have afterNotices : afterSend.stack.link.owed_up_len = 0#usize := by rw [nextFrame]; exact noNotices

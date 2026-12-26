@@ -333,33 +333,41 @@ def AdmittedPollStepReceipts.of_staged_recovering_egress
         egressPrefixLive start timestamp input ⟨input.state, controlEntry, joinedEntry⟩ ∧
         input.state.sockets.tcp.host.too_big = none ∧ input.state.sockets.udp.udp.too_big = none)
     (stableEgress : ∀ {start : State} {timestamp : time.Instant} {input : Input}
-      {control : Control} {joined : Layers} {tcpIdle : Bool},
+      {control : Control} {joined : Layers} (udpEmpty tcpIdle : Bool),
       PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) live initial
         start.ifaceState start.sockets control joined →
       pollBeforeEgress driver tcp udp start timestamp = ok input →
-      EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
-      EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
+      EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle
         (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
         (fun point => RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets
             point.control point.joined ∧
           egressLive start timestamp input point))
-    (recoverFirstLower : ∀ {start : State} {timestamp : time.Instant} {input : Input}
-      {control controlEntry : Control} {joined joinedEntry : Layers}
-      (answer) (stack : Stack R MB) (dev : D),
+    (recoverLower : ∀ {start : State} {timestamp : time.Instant} {input : Input}
+      {control : Control} {joined : Layers} {point : Point},
       PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) live initial
         start.ifaceState start.sockets control joined →
       pollBeforeEgress driver tcp udp start timestamp = ok input →
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joinedEntry →
-      RelatedByRows rowOps input.state.ifaceState input.state.sockets controlEntry joinedEntry →
-      egressPrefixLive start timestamp input ⟨input.state, controlEntry, joinedEntry⟩ →
-      iface.egress.InterfaceOf.lower_step driver input.state.ifaceState.stack input.now
-        input.state.dev = ok (answer, stack, dev) →
-      ∃ controlPost joinedPost output,
-        let post : Point := ⟨{ input.state with
-          ifaceState := { input.state.ifaceState with stack }, dev }, controlPost, joinedPost⟩
-        LowerCall driver input.now Tcp Udp ⟨input.state, controlEntry, joinedEntry⟩ answer output post ∧
-        RelatedByRows rowOps post.concrete.ifaceState post.concrete.sockets post.control post.joined ∧
-        egressLive start timestamp input post)
+      RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets point.control point.joined →
+      egressPrefixLive start timestamp input point →
+      LowerRecovers driver input.now tcp udp
+        (fun point => RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets
+            point.control point.joined ∧
+          egressLive start timestamp input point) point)
+    (enterPull : ∀ {start : State} {timestamp : time.Instant} {input : Input}
+      {control : Control} {joined : Layers} {point : Point} {quiet : Bool} {face : iface.InterfaceOf R MB}
+      {set : Sockets},
+      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) live initial
+        start.ifaceState start.sockets control joined →
+      pollBeforeEgress driver tcp udp start timestamp = ok input →
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial point.joined →
+      RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets point.control point.joined →
+      egressLive start timestamp input point →
+      point.concrete.ifaceState.cx = start.ifaceState.cx →
+      iface.InterfaceOf.pull_phase tcp udp point.concrete.ifaceState point.concrete.sockets = ok (quiet, face, set) →
+      ∃ control joined,
+        PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined ∧
+        RelatedByRows rowOps face set control joined ∧
+        egressPrefixLive start timestamp input ⟨⟨face, point.concrete.dev, set⟩, control, joined⟩)
     (liveAfterClosing : ∀ {start out : State} {timestamp : time.Instant} {input : Input}
       {mid : Point} {swept : Bool} {control : Control} {joined final : Layers},
       live start.ifaceState start.sockets control joined →
@@ -387,9 +395,12 @@ def AdmittedPollStepReceipts.of_staged_recovering_egress
         (base := pollUdpCallsApi udp (tcpHostApiWithSettleOn Tcp deviceMtu))
         (start := ⟨input.state, controlEntry, joinedEntry⟩)
         (fun ran => with_addressed_config_api ran allowTcp)
-        (fun _ choice => stableEgress state prepared choice)
-        (fun answer stack dev step =>
-          recoverFirstLower answer stack dev state prepared reached related prefixReady step)
+        (fun _ _ => stableEgress _ _ state prepared)
+        (recoverLower state prepared related prefixReady)
+        (fun live same reached pulled => by
+          obtain ⟨control, joined, reached, related, enters⟩ := enterPull state prepared reached live.1 live.2
+            (same.trans (poll_before_egress_settles prepared).1) pulled
+          exact ⟨⟨_, control, joined⟩, rfl, reached, recoverLower state prepared related enters⟩)
         reached run
     exact ⟨mid, tx, hConc, hReach, hTx, hRel, hLive, egressLiveToCeiling hLive⟩
   liveAfterClosing := liveAfterClosing

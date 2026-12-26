@@ -23,6 +23,4 @@ theorem takes_arrive_up_icmp (laws : UdpLayerSim.RowsOk mem.fictionet_corelayerR
   | transport taken => cases taken with | acquiring_branch _ acquisition => cases acquisition
   | error ran => exact UdpLayerSim.report_up mem laws ran
 
-#print axioms takes_arrive_up_icmp
-
 end UdpLayerTop

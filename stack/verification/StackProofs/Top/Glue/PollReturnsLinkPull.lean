@@ -40,11 +40,11 @@ theorem configuredLink_pull_lowers {cfg : _root_.Link.Calls.Config} {mtu : U32} 
     · rename_i wide
       obtain ⟨⟨_, body⟩, -⟩ := rel
       simp only [wide, ↓reduceIte]
-      exact LinkDriven.pullsLeft_lowers body.inv body.cap_fresh.1 run
+      exact LinkDriven.pullsLeft_lowers body.inv run
     · rename_i narrow
       obtain ⟨⟨_, body⟩, -⟩ := rel
       simp only [narrow, ↓reduceIte]
-      exact LinkDriven.pullsLeft_lowers body.inv.shadow body.inv.cap
+      exact LinkDriven.pullsLeft_lowers body.inv.shadow
         (LinkLayerDisabledV6Eth.pull_shadow_comm body.inv now _ _ run).1
 
 #print axioms configuredLink_pull_lowers

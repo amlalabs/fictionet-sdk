@@ -361,7 +361,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
     have link := linkedRel
     rw [m.base.linkRel] at link
     exact (configuredLinkRelForMedium_media link).1
-  obtain ⟨sources, addresses, sizes⟩ := lower_step_keeps_udp_source_fields run
+  obtain ⟨sources, addresses, sizes, _⟩ := lower_step_keeps_udp_source_fields run
   have frames := crossed.device_frames.trans (List.map_map ..)
   have linked : ∀ op, DeviceTransmitFrame.fromIp op ∉ ops := fun op here => by
     have length := congrArg List.length (trace.linkFrames.symm.trans frames)
@@ -384,8 +384,8 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
       timeRead := by rw [clock]; exact at_.lower.timeRead
       installed := at_.lower.installed.of_same (lower_step_keeps_installed_routes run)
       owed := ⟨rfl⟩
-      called := lower_step_keeps_link linkCalled_keeps run at_.lower.called
-      held := .quiet (m := m) at_.lower lower (lower_step_keeps_link (held4_keeps _) run rfl)
+      called := lower_step_keeps_link linkCalled_keeps.toLinkSends run at_.lower.called
+      held := .quiet (m := m) at_.lower lower (lower_step_keeps_link (held4_keeps _).toLinkSends run rfl)
         linkedNormal crossed.alone.linked ip.2.extract
       arp := PublicArpRecorded.of_aligned linkedRel arp }
     crossed.alone frames (fun op here => (linked op here).elim) ⟨ops, trace.device, rfl⟩ limit

@@ -207,24 +207,16 @@ theorem PhaseSteps.recorded {s : p.State} {before : Bool} {steps : List (IpStepM
     obtain ⟨after, again⟩ := (lower_drain_recorded drained).from l
     exact .ready again (made.recorded l) (then_.recorded after)
 
-private theorem phase_call_recorded {start out : p.State} {set : p.Sockets} {changed resume : Bool}
-    (phase : iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle p.driver p.tcp p.udp start.ifaceState now
-      start.dev set true = ok ((changed, resume), out.toTuple)) (l : Entries) :
-    ∃ after, iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle (recordingDevice p.driver) p.tcp p.udp
-      start.ifaceState now (start.dev, l) set true = ok ((changed, resume), (PublicProfile.withEntries out after).toTuple) := by
-  obtain ⟨after, again⟩ := (until_blocked_recorded (egress_phase_to_run (start := start.withSockets set) phase)).from l
-  exact ⟨after, egress_phase_of_run again⟩
-
 theorem ResumeSteps.recorded {s : p.State} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
-    (made : ResumeSteps p isIp udpEmpty tcpIdle now s steps) (l : Entries) :
-    ResumeSteps p.recording isIp udpEmpty tcpIdle now (PublicProfile.withEntries s l) steps := by
+    (made : ResumeSteps p isIp now s steps) (l : Entries) :
+    ResumeSteps p.recording isIp now (PublicProfile.withEntries s l) steps := by
   induction made generalizing l with
-  | @stop start finish set _ _ pulled phase made =>
-    obtain ⟨after, again⟩ := phase_call_recorded phase l
-    exact .stop (finish := PublicProfile.withEntries finish after) pulled again (made.recorded l)
-  | @again start mid set _ _ _ pulled phase made _ ih =>
-    obtain ⟨after, again⟩ := phase_call_recorded phase l
-    exact .again (mid := PublicProfile.withEntries mid after) pulled again (made.recorded l) (ih after)
+  | @stop _ finish _ _ _ _ _ _ pulled listed phase made =>
+    obtain ⟨after, again⟩ := (until_blocked_recorded phase).from l
+    exact .stop (finish := PublicProfile.withEntries finish after) pulled listed again (made.recorded l)
+  | @again _ mid _ _ _ _ _ _ _ pulled listed phase made _ ih =>
+    obtain ⟨after, again⟩ := (until_blocked_recorded phase).from l
+    exact .again (mid := PublicProfile.withEntries mid after) pulled listed again (made.recorded l) (ih after)
 
 theorem EgressSteps.recorded {s : p.State} {before : Bool} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
     (made : EgressSteps p isIp udpEmpty now s before steps) (l : Entries) :

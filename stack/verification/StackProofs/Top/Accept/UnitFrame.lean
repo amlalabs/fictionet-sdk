@@ -1,3 +1,4 @@
+import IpLayer.Top.HeaderReady
 import StackProofs.Top.Accept.PacketOf
 import StackProofs.Top.Glue.PollIpHeader
 import StackProofs.Top.Glue.PollNetTraceWriteProducer
@@ -35,7 +36,7 @@ private theorem hop_family {ip : StackDriven.IpState p.R p.MB} {request : IpSend
     obtain ⟨_, hop⟩ := IpLayerPads.header_for_ipv4_hop _ ip request head to_ ready
     rw [hop]; rfl
   | V6 =>
-    obtain ⟨_, hop⟩ := ip_ready_v6_next_hop to_ ((IpEffect.header_effect _ ip ip _ _).mpr ⟨ready, rfl⟩)
+    obtain ⟨_, hop⟩ := ip_ready_v6_next_hop to_ (IpLayerTop.header_ready.mpr ⟨ready, rfl⟩)
     rw [hop]; rfl
 
 /-- The two octets that follow the first `i` of a frame, as a number. -/

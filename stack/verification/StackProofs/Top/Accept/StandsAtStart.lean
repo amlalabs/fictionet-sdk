@@ -26,6 +26,7 @@ theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : 
   records := .start initial initial.tcpLog initial.udpOrdinary
   program := programOf_start run initial reached
   table := start.tcpTableKept reached
+  tcpDue := .start start reached
   settings := .start run.asked initial reached
   holds := .of_start run initial
   unowed := start.udpUnowed

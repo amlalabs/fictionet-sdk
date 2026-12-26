@@ -2,7 +2,7 @@ import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 import StackProofs.Top.Glue.PollUdpSentOperationLeaves
 
-/-! # A datagram sent on a bare IP device adds no message IP owes -/
+/-! # A datagram sent on a bare IP device leaves IP and Link owing nothing -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 
@@ -16,14 +16,13 @@ theorem udp_step_sent_owes_nothing {driver : device.Device D} {tcp : sockets.Tcp
     {udp : sockets.UdpMemory UM UE U P Rows Addr} {s next : iface.InterfaceOf R MB} {now : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.udp_step true driver tcp udp s now dev set = ok (.Sent, next, dev', set'))
-    (empty : s.stack.ip.host.icmp.len = 0#usize) : StackEffect.owesNow next.stack = false := by
-  refine StackEffect.owesNow_empty ?_
+    (empty : s.stack.ip.host.icmp.len = 0#usize) (up : s.stack.link.owed_up_len = 0#usize) :
+    StackEffect.owesNow next.stack = false := by
   obtain ⟨⟨_, ops⟩, _⟩ := udp_step_sent_lower_ops true driver tcp udp step
   cases ops with
-  | bareIpShort _ _ _ _ _ ip => rw [ip]; exact empty
-  | bareIpWrap _ _ _ _ _ _ wrap => rw [(ip_wrap_fields_preserved wrap).icmp]; exact empty
+  | bareIpShort _ _ _ _ link ip => exact StackEffect.owesNow_empty (ip ▸ empty) (link ▸ up)
+  | bareIpWrap _ _ _ _ _ _ wrap link =>
+    exact StackEffect.owesNow_empty ((ip_wrap_fields_preserved wrap).icmp ▸ empty) (link ▸ up)
   | ethShort no | ethV4 no | ethV6 no => cases no
-
-#print axioms udp_step_sent_owes_nothing
 
 end StackGlue.Poll

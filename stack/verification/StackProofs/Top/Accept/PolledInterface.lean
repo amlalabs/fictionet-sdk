@@ -6,7 +6,7 @@ import StackProofs.Top.Accept.TcpClock
 The parts of `ProgramOf` about the interface hold after each of the four polls: `limit`, `anyIp`, `now`, `addrs`,
 `given` and `tcpNow`. So does `drafted`, since no record is taken back.
 
-NOT PROVED here: `settled`.
+For `settled` see `SettledKept` and `SettledPoll`.
 
 Nothing here is a clause of the whole-stack statement. -/
 

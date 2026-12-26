@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeReread
 import StackProofs.Top.Glue.PollUdpConfiguredSizeStep
 import UdpLayer.Lemmas.Sim.BindFrame
+import UdpLayer.Top.SocketBind
 
 /-! # The receive queues over a bind
 
@@ -30,12 +31,8 @@ theorem udpBindRow_queue (storage : UdpStorageLaws mem) {before after : Udp UM U
   | @wrote _ sock bound checked _ write bind check =>
     obtain ⟨is, rfl⟩ := Prod.mk.inj (Library.ok_inj (mutable.symm.trans write))
     cases is
-    have rx : bound.rx = row.rx := by
-      by_cases zero : request.port = 0#u16
-      · rw [(socket_bind_zero zero bind).2]
-      · rw [← (Prod.mk.inj (Library.ok_inj ((socket_bind_bound _ _ _ _ row request zero).symm.trans bind))).2]
     exact ⟨checked, ((storage.rows.2.1 _ _ _ _ mutable checked).2 slot).trans (ite_eq_left rfl),
-      rx ▸ (udpCheckSource_aged storage check).1.rx⟩
+      UdpLayerTop.socket_bind_rx _ _ _ _ bind ▸ (udpCheckSource_aged storage check).1.rx⟩
 
 theorem udpBindAt_queues (storage : UdpStorageLaws mem) {before after : Udp UM U P Rows Addr} {slot : Usize}
     {request : fictionet_interface_datagrams_with_ports.BindRequest}

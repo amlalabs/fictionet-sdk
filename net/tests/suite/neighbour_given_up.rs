@@ -1,0 +1,166 @@
+//! A router's lookup takes the place of another neighbour's while the poll
+//! sends. Whatever waited for that neighbour hears of it in the same poll
+//! (RFC 4861 section 7.2.2: the sender returns an address unreachable for
+//! each packet queued awaiting the resolution), and the poll leaves nothing
+//! to do at its own time.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use fictionet_interface_datagrams::IcmpMessage;
+use fictionet_net::iface::Route;
+use fictionet_net::socket::udp::UdpError;
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
+
+use super::no_neighbour_place_free::{frames, put};
+use super::support::fixed_pipe::FixedPipe;
+use super::v6::eth_icmpv6;
+
+/// One neighbour place is a router's alone, so this many other lookups fill
+/// the rest.
+const SILENT: u16 = 7;
+const ROUTERS: [u16; 2] = [0xa1, 0xa2];
+
+/// A neighbour that does not answer.
+const fn silent(host: u16) -> IpAddress {
+    IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 100 + host)
+}
+
+const fn link_local(last: u16) -> IpAddress {
+    IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, last)
+}
+
+/// An off-link host behind the router `router`.
+const fn behind(router: u16) -> IpAddress {
+    IpAddress::v6(0x2001, 0xdb8, router, 0, 0, 0, 0, 1)
+}
+
+/// A Router Advertisement from `router` that does not tell its link address.
+fn advertisement(router: u16) -> Vec<u8> {
+    let from = 0xfe80 << 112 | u128::from(router);
+    let mut advert = vec![134, 0, 0, 0, 64, 0, 7, 8];
+    advert.extend_from_slice(&[0; 8]);
+    let to = [0x33, 0x33, 0, 0, 0, 1];
+    eth_icmpv6(
+        to,
+        [2, 0, 0, 0, 0, router as u8],
+        from,
+        0xff02 << 112 | 1,
+        advert,
+    )
+}
+
+/// A host at 5000 ms that knows two default routers, neither one's link
+/// address, and a route through each.
+fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
+    let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
+    let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
+        .limits(Limits::new().tcp(1, 2048, 2048).udp(12, 4, 2048))
+        .build(port, Instant::ZERO)
+        .unwrap();
+    net.set_ip_addrs(&[
+        IpCidr::new(link_local(1), 64).unwrap(),
+        IpCidr::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1), 64).unwrap(),
+    ])
+    .unwrap();
+    net.set_routes(&ROUTERS.map(|router| Route {
+        cidr: IpCidr::new(behind(router), 48).unwrap(),
+        via_router: link_local(router),
+        preferred_until: None,
+        expires_at: None,
+    }))
+    .unwrap();
+    for ms in (0..5000).step_by(10) {
+        net.poll(Instant::from_millis(ms), port);
+        frames(wire);
+    }
+    for router in ROUTERS {
+        put(wire, &advertisement(router));
+    }
+    net.poll(Instant::from_millis(5000), port);
+    frames(wire);
+    net
+}
+
+fn send(net: &mut OwnedNet, to: IpAddress) -> UdpSocket {
+    let socket = net.bind_udp(0).unwrap();
+    net.udp_mut(&socket)
+        .send_to(b"anyone", IpEndpoint::new(to, 9000))
+        .unwrap();
+    socket
+}
+
+/// What goes through the second router: a socket's datagram, or the answer
+/// to an Echo Request.
+#[derive(Clone, Copy)]
+enum Asks {
+    Datagram,
+    EchoReply,
+}
+
+/// An Echo Request to the host from behind the second router.
+fn echo_request() -> Vec<u8> {
+    let from = 0x2001_0db8 << 96 | u128::from(ROUTERS[1]) << 80 | 1;
+    let us = [2, 0, 0, 0, 0, 1];
+    let router = [2, 0, 0, 0, 0, ROUTERS[1] as u8];
+    eth_icmpv6(
+        us,
+        router,
+        from,
+        0xfd00 << 112 | 1,
+        vec![128, 0, 0, 0, 0, 1, 0, 1],
+    )
+}
+
+/// Every place taken, asks for the second router: its lookup needs a place,
+/// and the oldest lookup under way gives its own up. The poll leaves nothing
+/// to do at its own time.
+fn second_router_asked(net: &mut OwnedNet, port: &mut FixedPipe, wire: &mut FixedPipe, asks: Asks) {
+    let now = Instant::from_millis(5000);
+    let _ = send(net, behind(ROUTERS[0]));
+    net.poll(now, port);
+    let lookups = frames(wire).len();
+    assert_eq!(lookups, usize::from(SILENT) + 1, "control: one a place");
+    match asks {
+        Asks::Datagram => drop(send(net, behind(ROUTERS[1]))),
+        Asks::EchoReply => put(wire, &echo_request()),
+    }
+    net.poll(now, port);
+    let again = net.poll_at(now);
+    assert!(
+        again.is_some_and(|at| at > now),
+        "asks for {again:?} after a poll at {now:?}"
+    );
+}
+
+#[test]
+fn a_datagram_whose_neighbour_gives_its_place_up_is_refused_in_the_same_poll() {
+    for asks in [Asks::Datagram, Asks::EchoReply] {
+        let (mut port, mut wire) = FixedPipe::pair();
+        let mut net = host(&mut port, &mut wire);
+        let waiting: Vec<_> = (0..SILENT).map(|h| send(&mut net, silent(h))).collect();
+        second_router_asked(&mut net, &mut port, &mut wire, asks);
+        let refused = Some(UdpError::Icmp(IcmpMessage::ADDRESS_UNREACHABLE6));
+        for (host, socket) in waiting.iter().enumerate() {
+            let left = net.udp(socket).status().unwrap().send_queue;
+            let error = net.udp_mut(socket).take_error().unwrap();
+            let expected = if host == 0 { (0, refused) } else { (6, None) };
+            assert_eq!((left, error), expected, "the datagram to host {host}");
+        }
+    }
+}
+
+#[test]
+fn a_connect_whose_neighbour_gives_its_place_up_reads_it_after_the_same_poll() {
+    for asks in [Asks::Datagram, Asks::EchoReply] {
+        let (mut port, mut wire) = FixedPipe::pair();
+        let mut net = host(&mut port, &mut wire);
+        let stream = net.connect(IpEndpoint::new(silent(0), 80), 0).unwrap();
+        for host in 1..SILENT {
+            let _ = send(&mut net, silent(host));
+        }
+        second_router_asked(&mut net, &mut port, &mut wire, asks);
+        let error = net.tcp_mut(&stream).take_error().unwrap();
+        assert_eq!(error, Some(IcmpMessage::ADDRESS_UNREACHABLE6));
+    }
+}

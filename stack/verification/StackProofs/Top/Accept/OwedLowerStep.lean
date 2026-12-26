@@ -103,6 +103,6 @@ theorem owed_lower_step {driver : device.Device D} {now : time.Instant} {s s' : 
       have octets : write.emitted.val = written.val := by
         rw [frame, behind, link, total, long]; simp
       exact ⟨entries, _, left, order.order.1, .first owes'.fits first (octets ▸ bytes),
-        ⟨sameLink ▸ owes'.link, ip, fun g here => sameLink ▸ owes'.fits g (left_mem first here)⟩, trivial⟩
+        ⟨sameLink ▸ owes'.link, sameLink ▸ owes'.silent, ip, fun g here => sameLink ▸ owes'.fits g (left_mem first here)⟩, trivial⟩
 
 end StackAccept

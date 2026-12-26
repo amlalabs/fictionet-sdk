@@ -6,8 +6,7 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
-public import FictionetStack.Groups.Stack_impl_last_now
-public import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
+public import FictionetStack.Groups.iface_InterfaceOf_pull_phase
 public import FictionetStack.Groups.iface_egress_InterfaceOf_egress_until_blocked_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,13 +35,13 @@ def iface.egress.InterfaceOf.resume_egress_loop
   {Clause2_Entries : Type _} {Clause2_Clause0_Meta : Type _}
   {Clause2_Clause0_Payload : Type _} {Clause2_Clause0_Rows : Type _}
   {Clause2_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize} (IS_IP
-  : Bool) (UDP_EMPTY : Bool) (TCP_IDLE : Bool) (deviceDeviceInst :
-  device.Device D) (socketsTcpMemoryInst : sockets.TcpMemory TM Clause1_Entries
-  Clause1_Clause0_Buffer Clause1_Clause0_Runs Clause1_Clause0_Rows
-  Clause1_Clause0_Owed) (socketsUdpMemoryInst : sockets.UdpMemory UM
-  Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
-  Clause2_Clause0_Rows Clause2_Clause0_Addresses)
-  (self : iface.InterfaceOf R MB) (timestamp : time.Instant) (device : D)
+  : Bool) (deviceDeviceInst : device.Device D) (socketsTcpMemoryInst :
+  sockets.TcpMemory TM Clause1_Entries Clause1_Clause0_Buffer
+  Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed)
+  (socketsUdpMemoryInst : sockets.UdpMemory UM Clause2_Entries
+  Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
+  Clause2_Clause0_Addresses) (self : iface.InterfaceOf R MB)
+  (timestamp : time.Instant) (device : D)
   (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
@@ -53,19 +52,19 @@ def iface.egress.InterfaceOf.resume_egress_loop
     Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
     Clause2_Clause0_Addresses))
   := do
-  let i ← Stack.impl.last_now self.stack
-  let (_, us) ←
-    sockets.udp.UdpSockets.pull_all socketsUdpMemoryInst socket_set.udp i
-  let ((_, resume), self1, device1, socket_set1) ←
-    iface.egress.InterfaceOf.egress_until_blocked IS_IP UDP_EMPTY TCP_IDLE
-      deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst self timestamp
-      device { socket_set with udp := us } true
+  let (_, self1, socket_set1) ←
+    iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst self
+      socket_set
+  let ((_, resume), self2, device1, socket_set2) ←
+    iface.egress.InterfaceOf.egress_until_blocked IS_IP false false
+      deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst self1
+      timestamp device socket_set1 true
   if resume
   then
-    iface.egress.InterfaceOf.resume_egress_loop IS_IP UDP_EMPTY TCP_IDLE
-      deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst self1
-      timestamp device1 socket_set1
-  else ok (self1, device1, socket_set1)
+    iface.egress.InterfaceOf.resume_egress_loop IS_IP deviceDeviceInst
+      socketsTcpMemoryInst socketsUdpMemoryInst self2 timestamp device1
+      socket_set2
+  else ok (self2, device1, socket_set2)
 partial_fixpoint
 
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::resume_egress]:
@@ -78,13 +77,13 @@ def iface.egress.InterfaceOf.resume_egress
   {Clause2_Entries : Type _} {Clause2_Clause0_Meta : Type _}
   {Clause2_Clause0_Payload : Type _} {Clause2_Clause0_Rows : Type _}
   {Clause2_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize} (IS_IP
-  : Bool) (UDP_EMPTY : Bool) (TCP_IDLE : Bool) (deviceDeviceInst :
-  device.Device D) (socketsTcpMemoryInst : sockets.TcpMemory TM Clause1_Entries
-  Clause1_Clause0_Buffer Clause1_Clause0_Runs Clause1_Clause0_Rows
-  Clause1_Clause0_Owed) (socketsUdpMemoryInst : sockets.UdpMemory UM
-  Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
-  Clause2_Clause0_Rows Clause2_Clause0_Addresses)
-  (self : iface.InterfaceOf R MB) (timestamp : time.Instant) (device : D)
+  : Bool) (deviceDeviceInst : device.Device D) (socketsTcpMemoryInst :
+  sockets.TcpMemory TM Clause1_Entries Clause1_Clause0_Buffer
+  Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed)
+  (socketsUdpMemoryInst : sockets.UdpMemory UM Clause2_Entries
+  Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
+  Clause2_Clause0_Addresses) (self : iface.InterfaceOf R MB)
+  (timestamp : time.Instant) (device : D)
   (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
   Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
   Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
@@ -95,8 +94,7 @@ def iface.egress.InterfaceOf.resume_egress
     Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
     Clause2_Clause0_Addresses))
   := do
-  iface.egress.InterfaceOf.resume_egress_loop IS_IP UDP_EMPTY TCP_IDLE
-    deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst self timestamp
-    device socket_set
+  iface.egress.InterfaceOf.resume_egress_loop IS_IP deviceDeviceInst
+    socketsTcpMemoryInst socketsUdpMemoryInst self timestamp device socket_set
 
 end fictionet_stack

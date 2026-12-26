@@ -11,7 +11,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- The list, in its order, is a fact the calls of a poll keep. -/
-theorem held4_keeps (rows : List Aeneas.Std.U32) : LinkKeeps fun s => held4 s = rows where
+theorem held4_keeps (rows : List Aeneas.Std.U32) : LinkKeeps fun _ s => held4 s = rows where
   advance before ran := (held4_eq (advance ran)).trans before
   arrive before ran := (held4_eq (arrive ran)).trans before
   pull before ran := (held4_eq (pull ran)).trans before

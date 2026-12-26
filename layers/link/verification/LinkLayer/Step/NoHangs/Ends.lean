@@ -37,13 +37,6 @@ answered "later" at the call's clock, then the notices left to pull. -/
 noncomputable def work (now : U64) (s : ArrayLink) : Nat :=
   burst s * 200 + (if heldAt now s then 0 else 100) + LinkDriven.pullsLeft now s
 
-theorem pullsLeft_le {s : ArrayLink} {now : U64} (up : s.owed_up_len.val ≤ 32) :
-    LinkDriven.pullsLeft now s ≤ 99 := by
-  unfold LinkDriven.pullsLeft LinkLayerNdCore.noticesLeft
-  have advanced : (LinkEffect.advancedLink s now).owed_up_len = s.owed_up_len := rfl
-  rw [advanced]
-  split <;> omega
-
 theorem burst_lt {s s' : ArrayLink}
     (h : linkBurst s' < linkBurst s ∨
       (linkBurst s' ≤ linkBurst s ∧ dadRetryRank s' < dadRetryRank s)) :
@@ -67,7 +60,7 @@ theorem burst_le {s s' : ArrayLink}
 
 theorem work_lt_of_burst {now : U64} {s s' : ArrayLink} (up' : s'.owed_up_len.val ≤ 32)
     (h : burst s' < burst s) : work now s' < work now s := by
-  have p := pullsLeft_le (now := now) up'
+  have p := LinkDriven.pullsLeft_le (now := now) up'
   have : (burst s' + 1) * 200 ≤ burst s * 200 := Nat.mul_le_mul_right _ h
   rw [Nat.add_mul] at this
   unfold work
@@ -119,7 +112,7 @@ theorem deferred_lowers {c : _root_.Link.Calls.Config} {s s₁ s' : ArrayLink}
     subst e
     rfl
   have b : burst s' ≤ burst s := by rw [same]; exact burst_le b1 r1
-  have p := pullsLeft_le (now := now) up'
+  have p := LinkDriven.pullsLeft_le (now := now) up'
   have : burst s' * 200 ≤ burst s * 200 := Nat.mul_le_mul_right 200 b
   unfold work
   rw [before, after]
@@ -130,11 +123,11 @@ theorem deferred_lowers {c : _root_.Link.Calls.Config} {s s₁ s' : ArrayLink}
 rise, the mark stays, and `pullsLeft` falls. -/
 theorem up_lowers {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q : _root_.Link.Calls.State} {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)}
-    (inv : StateInv c s q) (cap : ResolutionCapacity s)
+    (inv : StateInv c s q)
     (run : linkTakes.pull s now = ok (.Up x, s')) :
     work now s' < work now s := by
   obtain ⟨b1, r1, d, n⟩ := pull_up_burst inv run
-  have pl := LinkDriven.pullsLeft_lowers inv cap run
+  have pl := LinkDriven.pullsLeft_lowers inv run
   have held : heldAt now s' = heldAt now s := by
     unfold heldAt
     rw [d, n]

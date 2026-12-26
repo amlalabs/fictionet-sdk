@@ -1,5 +1,7 @@
+import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Top.Glue.PollEgressStepsKeep
 import StackProofs.Top.Glue.PollNetTraceWriteProducerMedium
+import StackProofs.Top.Glue.PollPublicReachedSettingsIpReceive
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpSend
 
 /-! # The egress loop keeps what every IP call keeps -/
@@ -25,14 +27,16 @@ theorem egress_loop_keeps_ip_property (keep : IpQuietKeeper P) {isIp udpEmpty : 
       IpKept P start.ifaceState.stack.ip s.stack.ip ∧ s.cx = start.ifaceState.cx ∧
       s.changed = start.ifaceState.changed) isIp driver now tcp udp :=
     { lower_step := fun ran ⟨on, kept, cx, mark⟩ => ⟨(lower_step_keeps_medium ran).trans on,
-        kept.trans (lower_step_keeps_ip_property keep (on ▸ deferral) ran), cx, mark⟩
+        kept.trans (native_lower_step_keeps_ip_property keep.toIpLowerKeeper (on ▸ deferral) ran), cx, mark⟩
       tcp_step := fun ran ⟨on, kept, cx, mark⟩ =>
-        have ⟨kept', cx', mark'⟩ := tcp_step_keeps_ip_property keep isIp driver tcp udp ran
+        have ⟨kept', cx', mark'⟩ := tcp_step_keeps_ip_property keep.toIpSendKeeper isIp driver tcp udp ran
         ⟨(tcp_step_keeps_medium isIp driver tcp udp ran).trans on, kept.trans kept', cx'.trans cx, mark'.trans mark⟩
       udp_step := fun ran ⟨on, kept, cx, mark⟩ =>
-        have ⟨kept', cx', mark'⟩ := udp_step_keeps_ip_property keep isIp driver tcp udp ran
+        have ⟨kept', cx', mark'⟩ := udp_step_keeps_ip_property keep.toIpSendKeeper isIp driver tcp udp ran
         ⟨(udp_step_keeps_medium isIp driver tcp udp ran).trans on, kept.trans kept', cx'.trans cx, mark'.trans mark⟩
       expire := fun ran ⟨on, kept, cx, mark⟩ => ⟨on, kept.trans (keep.expire ran), cx, mark⟩ }
-  exact (steps.loop run ⟨rfl, .refl _, rfl, rfl⟩).2
+  exact (steps.loop (fun ran ⟨on, kept, cx, mark⟩ =>
+    have ⟨kept', cx', mark'⟩ := pull_phase_keeps_ip_property keep tcp udp ran
+    ⟨(pull_phase_keeps_medium tcp udp ran).trans on, kept.trans kept', cx'.trans cx, mark'.trans mark⟩) run ⟨rfl, .refl _, rfl, rfl⟩).2
 
 end StackGlue.Poll

@@ -214,6 +214,7 @@ fn interface(address: Address, prefix_len: u8) -> InterfaceOf<REASSEMBLY, MESSAG
         None,
         sources,
         PortSource::new([3; 32]),
+        fictionet_core::Ipv4IdKey::new([4; 32]),
         &mut Wire,
         Instant::from_millis(7),
     )
