@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.CallsLeaveIp
 import StackProofs.Top.Glue.PollIpIdle
 import StackProofs.Top.Glue.PollNativeHardwareSetterFrame

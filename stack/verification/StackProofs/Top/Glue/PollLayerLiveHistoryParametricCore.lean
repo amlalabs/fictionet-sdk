@@ -1,9 +1,7 @@
 import StackProofs.Top.Glue.PollLayerLiveHistoryCore
-import StackProofs.Top.Glue.PollLowerIdle
+import StackProofs.Top.Glue.PollIpHeader
 import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollTransportChoice
-import StackProofs.Top.Glue.PollUdpRetryNetwork
-import StackProofs.Top.Glue.PollEntryAcquireSpec
 
 /-! API-parametric reach-to-layer-invariant extraction and transfer across
 typed poll egress receipts (`LowerCall`, `TurnStepJoinedByRows`,

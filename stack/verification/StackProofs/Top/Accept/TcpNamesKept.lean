@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.PolledTcp
 import StackProofs.Top.Glue.PollPublicTcpReportReadsAgain
 import StackProofs.Top.Glue.PollReturnsTcpTable

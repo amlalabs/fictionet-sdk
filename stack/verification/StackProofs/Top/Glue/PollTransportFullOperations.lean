@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollTcpFullOperations
 import StackProofs.Top.Glue.PollUdpFullOperations
-import StackProofs.Top.Glue.PollLayerLiveHistoryParametric
+import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Top.Glue.PollTurnTrace
 import StackProofs.Top.Glue.PollUdpFallback
 

@@ -1,4 +1,5 @@
 import StackProofs.Effect.Iface.Addresses
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollFixedDeviceContext
 import StackProofs.Acceptance.PublicCall
 import StackProofs.Top.Glue.PollPublicIngressSingleRun

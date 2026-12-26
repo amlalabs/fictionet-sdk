@@ -1,6 +1,4 @@
 import StackProofs.Top.Glue.PollPublicTcpReportReadsAgain
-import StackProofs.Top.Glue.PollPublicTcpLifecycleLifts
-import StackProofs.Top.Glue.PollMixedAppliedRoutes
 
 /-! # The public state after a read of a TCP report
 

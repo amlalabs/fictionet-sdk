@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Effect.AddUdp
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollPublicNetAcceptCases
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsLedger

@@ -179,7 +179,7 @@ it, the reader gets the octets sent, and its count is their number. -/
 theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Std.Array U8 32#usize) (portA portB : U16)
     (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16) (distinctPorts : portA ≠ portB)
-    (data out : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452)
+    (data out : Slice U8) (fits : data.length ≤ 1452)
     (outFits : data.length ≤ out.length) :
     ∃ (iface0 : OwnedLoopbackNet.Iface) (ss : OwnedLoopbackNet.Sockets)
       (start : PublicNetStart OwnedLoopbackNet (OwnedLoopbackExchange.initial iface0 ss))

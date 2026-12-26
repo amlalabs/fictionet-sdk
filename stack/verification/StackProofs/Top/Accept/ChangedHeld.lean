@@ -1,4 +1,5 @@
 import StackProofs.Effect.Iface.Addresses
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.SettingsTold
 import StackProofs.Top.Glue.PollAppliesSettings
 import StackProofs.Top.Glue.PollNativeGivenSetters
@@ -50,6 +51,7 @@ theorem PublicCall.changed_after {before after : p.State} {m : PublicModel p} (c
     | true =>
       obtain ⟨bounds, _, owed⟩ := ipNativeUnifiedRel_commitReadback reached.lower.lower.ip
       exact congrArg (·.changed) (iface_configure_accepted_readback bounds owed set).2.1
+  case setAnyIp ran => exact congrArg (·.changed) (StackEffect.set_any_ip_ran ran).2.1
   case setRoutes answer next ran =>
     change next.changed = _
     rcases StackEffect.iface_set_routes_made ran with ⟨rfl, -, same⟩ | ⟨rfl, -⟩

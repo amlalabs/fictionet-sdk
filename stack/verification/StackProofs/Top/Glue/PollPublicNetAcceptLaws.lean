@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollPublicNetAcceptCases
 import StackProofs.Effect.AddTcp
 import StackProofs.Top.Glue.PollPublicNetListenerAdd
-import StackProofs.Top.Glue.PollPublicMixedLifecycleTrace
 import StackProofs.Acceptance.PublicProfile
 import TcpLayer.Top.Calls.NamesLeft
 

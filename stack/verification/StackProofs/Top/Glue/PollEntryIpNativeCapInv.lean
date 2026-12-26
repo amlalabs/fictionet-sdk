@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalNotices
-import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveSpec
 
 /-! # `Ip.apply6` when the assigned IPv6 addresses exceed the native capacity
 

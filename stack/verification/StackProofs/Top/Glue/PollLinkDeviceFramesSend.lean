@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollLinkDeviceFramesReceive
-import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressEthernetLower
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressOrdinaryIpSent
 import StackProofs.Top.Glue.PollDeviceGrantTrace
 

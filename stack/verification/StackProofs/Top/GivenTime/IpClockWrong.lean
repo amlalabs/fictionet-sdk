@@ -81,7 +81,7 @@ theorem built_at (sources : fictionet_layer_link.Sources) (ports : entropy.PortS
   obtain ⟨iface0, set, start, _, _, at_, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids now 0#u32 zeroKey zeroKey
     1#u16 2#u16 (by decide) (by decide) (by decide) (Slice.from [0#u8] (by scalar_tac))
     (Slice.from [0#u8] (by scalar_tac))
-    (by simp [Slice.length]) (by simp [Slice.length]) (by simp [Slice.length])
+    (by simp [Slice.length]) (by simp [Slice.length])
   exact ⟨_, start, at_, rfl⟩
 
 /-- A new network given a route owes it to the next poll. -/

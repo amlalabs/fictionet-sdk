@@ -169,7 +169,7 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
   have named : unspecified_source (vecUdpMemory .Off) held synced.udp.udp.bootstrap = ok false := by
     simp [unspecified_source, held]
   have sendable : Udp.sendable (vecUdpMemory .Off) synced.udp.udp held = ok true := by
-    simp [Udp.sendable, show held.entry = _ from rfl, fit]
+    simp [Udp.sendable, show held.entry = .Outbound portA .Held 0#u8 none .Want from rfl, fit]
   have maintenance := bare_ip_loopback_pull_phase configured synced rowA rowB held met' pay syncedRows names
     empty syncedView named sendable noError noDeferred (reports.trans idle.tcpReports)
     ready.noNotices ready.linkLater ready.sixCurrent

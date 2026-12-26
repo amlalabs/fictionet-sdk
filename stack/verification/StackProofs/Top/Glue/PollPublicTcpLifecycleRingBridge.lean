@@ -4,7 +4,7 @@ Ring-buffer and receive-consume equivalence lemmas bridging slice-based TCP I/O
 (`Ring.free_runs_mut` + `writtenOver` + `Ring.commit` and `user.Conn.consume`).
 -/
 
-import StackProofs.Top.Glue.PollPublicTcpLifecycleOpenOps
+import TcpLayer.Top.Join.SettleRel
 import StackProofs.Top.Glue.PollTcpRingWrites
 import StackProofs.Lemmas.StackStorageSliceVec
 

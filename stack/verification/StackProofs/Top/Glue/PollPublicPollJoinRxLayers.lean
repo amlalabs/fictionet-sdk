@@ -95,7 +95,8 @@ theorem publicInner_lookups : JoinResolution linkTakes (ipStill p.R p.MB) (Publi
     ⟨_, _, rfl, deferred, ⟨l, by
       rw [← List.append_assoc] at rel ⊢
       exact (publicIpBoundary m).still.recordWaiting token rel, st⟩, clock.1,
-      fun asked octets here => clock.2 asked octets (by simpa using here)⟩
+      fun asked octets here => clock.2.1 asked octets (by simpa using here),
+      fun asked here => clock.2.2 asked (by simpa using here)⟩
 
 section Ip
 

@@ -272,7 +272,7 @@ theorem queuedEvery_refuted (sources : fictionet_layer_link.Sources) (ports : en
     ¬ MeetsRfc (saying queuedEvery) := by
   intro meets
   obtain ⟨i, ss, start, e, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids ⟨0#i64⟩ 1#u32 someKey someKey 7#u16 9#u16 (by decide)
-    (by decide) (by decide) hello hello (by decide) (by decide) (by decide)
+    (by decide) (by decide) hello hello (by decide) (by decide)
   let bound := e.setUp (.nil _)
   obtain ⟨answer, next, ran⟩ := public_net_calls_return start bound (.udpSendSlice e.handleA e.mintedA hello ⟨ended 0#u16, none⟩) trivial
   obtain ⟨o, meets⟩ := meets.onOne

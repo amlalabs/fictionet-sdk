@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpNamed
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
-import StackProofs.Top.Glue.PollPublicBuilderStartup
+import StackProofs.Top.Glue.PollInterfaceConstructor
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEnd
 
 /-! # The TCP table stays ready through every public call

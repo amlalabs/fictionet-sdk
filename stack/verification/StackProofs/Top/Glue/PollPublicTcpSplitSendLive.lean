@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendReach
 import StackProofs.Top.Glue.PollPublicTcpSplitSendReplay
-import StackProofs.Top.Glue.PollMixedAppliedRoutes
-import StackProofs.Top.Glue.PollPublicRoutedMixedStep
+import StackProofs.Top.Glue.PollPublicTcpLifecycleStreamRows
 
 /-! # The public state after either half of a split send
 

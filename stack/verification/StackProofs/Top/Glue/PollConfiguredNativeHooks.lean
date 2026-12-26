@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.PollConfiguredNetworkHistory
+import StackProofs.Top.Glue.PollMultiPoll
+import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
+import StackProofs.Top.Glue.PollEgressTx
 import StackProofs.Top.Glue.PollEntryMedium
 import StackProofs.Top.Glue.PollEntryIpConfigSpec
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages

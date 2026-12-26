@@ -1,3 +1,5 @@
+import StackProofs.Acceptance.PublicProfile
+import StackProofs.Lemmas.StackStorageSliceVec
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpSizes
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeIface
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeSetup
@@ -11,6 +13,7 @@ import StackProofs.Effect.Stack.Sources
 /-! # The bare-IP loopback address, and a source and a size UDP takes on it -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 

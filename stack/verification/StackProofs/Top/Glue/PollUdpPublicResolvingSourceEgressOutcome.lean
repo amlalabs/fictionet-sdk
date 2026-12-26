@@ -2,8 +2,8 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressEntry
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressDeferred
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryRecord
 import StackProofs.Top.Glue.PollUdpPublicEgressRetryCrossed
-import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingOrdinaryRetry
-import StackProofs.Top.Glue.PollUdpPublicEgressSentSockets
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressOrdinaryNoSendWaits
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressOrdinaryNoSendRefused
 
 /-! # What one UDP egress step did to the history of every public SEND
 

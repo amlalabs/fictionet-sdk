@@ -97,7 +97,7 @@ private theorem some_exchange : ∃ (iface0 : Lo.Iface) (ss : Lo.Sockets),
       ∃ e : OwnedLoopbackExchange 1#u16 2#u16 TcpLoopback.hello blank iface0 ss, e.count.val = 6 := by
   obtain ⟨iface0, ss, start, e, _, _, _, _, _, count, _⟩ :=
     owned_loopback_exchange_runs keys ⟨key⟩ ⟨key⟩ ⟨0#i64⟩ 0#u32 key key 1#u16 2#u16 (by decide) (by decide) (by decide)
-      TcpLoopback.hello blank (by decide) (by decide) (by decide)
+      TcpLoopback.hello blank (by decide) (by decide)
   exact ⟨iface0, ss, ⟨start⟩, e, count.trans rfl⟩
 
 private theorem handle_ (h : sockets.UdpHandle) :

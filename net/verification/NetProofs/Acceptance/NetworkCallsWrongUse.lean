@@ -1,5 +1,6 @@
 import NetProofs.Acceptance.NetworkCalls
 import IpLayer.Top.NoAddresses
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.InterfaceStack
 import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Effect.Stack.LearnNeighbour4
@@ -58,7 +59,7 @@ private def zeros : Std.Array U8 32#usize := Array.repeat 32#usize 0#u8
 theorem some_start : ∃ (iface0 : Lo.Iface) (ss : Lo.Sockets),
     Nonempty (PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)) := by
   obtain ⟨iface0, ss, start, _⟩ := owned_loopback_exchange_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨zeros⟩ ⟨0#i64⟩ 0#u32 zeros zeros
-    1000#u16 2000#u16 (by decide) (by decide) (by decide) octet octet (by simp [octet]) (by simp [octet]) (Nat.le_refl _)
+    1000#u16 2000#u16 (by decide) (by decide) (by decide) octet octet (by simp [octet]) (Nat.le_refl _)
   exact ⟨iface0, ss, ⟨start⟩⟩
 
 /-- 1.1.1.1 is held exactly when it stands in a place that counts. -/

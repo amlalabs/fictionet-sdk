@@ -123,9 +123,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           by_cases blocked : ¬ isPending n.kept ∧
               fictionet_layer_link.Link.has_resolution_credit Mem s false = ok false
           · obtain ⟨notPending, noCredit⟩ := blocked
-            have work := denied_resolution_has_upward_work (ipv6 := false) inv.owed_up_len_le
-              (pending_arp_count_lt_of_available_slot (List.mem_of_getElem? hn_get)
-                (by cases hk : n.kept <;> simp_all [isPendingArp])) noCredit
+            have work := denied_resolution_has_upward_work (ipv6 := false) inv.owed_up_len_le noCredit
             have same : s = { s with
                 neighbours := s.neighbours
                 neighbours_used := s.neighbours_used
@@ -519,12 +517,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             ⟨_, has_resolution_credit_spec s false inv.owed_up_len_le⟩
           cases granted
           case false =>
-            have notPending : isPendingArp old = false := by
-              cases h : old.kept <;> simp_all [isPendingArp]
-            have available := pending_arp_count_lt_of_available_slot
-              (List.mem_of_getElem? hold_get) notPending
-            have work := denied_resolution_has_upward_work (ipv6 := false)
-              inv.owed_up_len_le available credit
+            have work := denied_resolution_has_upward_work (ipv6 := false) inv.owed_up_len_le credit
             have same : s = { s with
                 neighbours := s.neighbours
                 neighbours_used := s.neighbours_used

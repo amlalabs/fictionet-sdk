@@ -449,7 +449,7 @@ private theorem resolve6_now_preserves_resCapInv {s s' : ArrayLink} {now : U64} 
       decide_eq_true_eq] at credit
     have kept := apply6_resCapInv hr (by simp [LinkEffect.lookupActions, LinkEffect.no_actions_eq])
       (Or.inr ⟨by simp [LinkEffect.lookupActions, LinkEffect.no_actions_eq],
-        by have := credit.2; omega⟩) run
+        by omega⟩) run
     exact ⟨kept.1, kept.2.2⟩
 
 theorem resolve6_preserves_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}

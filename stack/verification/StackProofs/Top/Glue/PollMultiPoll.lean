@@ -1,9 +1,12 @@
 import StackProofs.Top.Glue.PollStateInvariant
 import StackProofs.Top.Glue.PollEntryAddressedConfig
-import StackProofs.Top.Glue.PollClosingRelated
+import StackProofs.Top.Glue.PollEgressFrame
+import StackProofs.Top.Glue.PollClosingTcpCalls
+import UdpLayer.Top.Join.ReportPullForm
+import StackProofs.Lemmas.HeadlineBridges
+import StackProofs.Lemmas.IpToldRecorded
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollInitialSockets
-import StackProofs.Top.Glue.PollEgressPathNoticeReplay
 import StackProofs.Top.Glue.PollFixedDeviceContext
 
 /-! Base assembly (`InterfaceOf::new` + `SocketSet::new`), single-poll
