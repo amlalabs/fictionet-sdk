@@ -92,7 +92,7 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
     sizes := { stood.sizes with }
     starts := { stood.starts with }
     tcpDue := ⟨stood.tcpDue.covers, stood.tcpDue.behind⟩
-    texts := stood.texts
+    texts := ⟨stood.texts.timed, stood.texts.polls⟩
     link := { stood.link with }
     messages := stood.messages.on driver device
     stations := stood.stations.on driver device
@@ -118,7 +118,7 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
     sizes := { stood.sizes with }
     starts := { stood.starts with }
     tcpDue := ⟨stood.tcpDue.covers, stood.tcpDue.behind⟩
-    texts := stood.texts
+    texts := ⟨stood.texts.timed, stood.texts.polls⟩
     link := { stood.link with }
     messages := stood.messages.back device
     stations := stood.stations.back device

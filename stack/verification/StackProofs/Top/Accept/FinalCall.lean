@@ -6,6 +6,7 @@ import StackProofs.Top.Accept.FinalRecords
 import StackProofs.Top.Accept.FinalShows
 import StackProofs.Top.Accept.Replays
 import StackProofs.Top.Accept.RunStepsShown
+import StackProofs.Top.Accept.TextSincePollsStep
 import StackProofs.Top.Glue.PollNetTraceCallSaw
 import StackProofs.Top.Glue.PollNetTraceStepLowerShown
 

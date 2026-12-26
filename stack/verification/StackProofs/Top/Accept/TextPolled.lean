@@ -24,6 +24,7 @@ private theorem loop_text_polled {start mid : p.State} {next : p.Sockets} {now :
     (start_ : PublicLoopState p isIp start ∧ TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now)
     (at_ : mid.ifaceState.stack.last_now = clock) (time : next.tcp.now = clock) (there : PublicTcpReached p next.tcp n)
     (early : next.tcp.host.clock.val ≤ clock.val)
+    (timed : TcpTop.TextTimed p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu next.tcp.host n.base.mtu))
     (waited : TcpTop.WaitedOn n.base.tcpCfg n.base.tcpKey n.base.cookieKey n.base.mtu n.tcpLog [] nm) :
     TcpTop.TextSince p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu next.tcp.host n.base.mtu) nm clock.val := by
   subst at_
@@ -37,14 +38,15 @@ private theorem loop_text_polled {start mid : p.State} {next : p.Sockets} {now :
     have rests := rests.frame (next := tcpAtMtu next.tcp.host n.base.mtu)
       { rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩ } fun _ => rfl
     exact (TcpTop.TextSince.of_rest there.1 rests waited).later early
-  · have timed := (swept_ (I := fun host => host.text_untimed = false) TcpTop.pull_keeps_timed TcpTop.settle_keeps_timed
+  · have off := (swept_ (I := fun host => host.text_untimed = false) TcpTop.pull_keeps_timed TcpTop.settle_keeps_timed
       sweep (TcpTop.held_text_waits_timed waits)).1
-    exact (TcpTop.TextSince.of_timed there.1 timed waited).later early
+    exact (TcpTop.TextSince.of_timed there.1 timed off waited).later early
 
 /-- **A poll that sends** leaves no text waiting that counts from later than the poll. -/
 theorem TcpDueKept.text_polled (kept : TcpDueKept before) (reached : PublicReached p before m)
     (there : PublicReached p after n) (call : PublicCall p before after) (sending : sends (shownBy call) = true)
     (early : after.sockets.tcp.host.clock.val ≤ after.ifaceState.stack.last_now.val)
+    (timed : TcpTop.TextTimed p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu after.sockets.tcp.host n.base.mtu))
     (waited : TcpTop.WaitedOn n.base.tcpCfg n.base.tcpKey n.base.cookieKey n.base.mtu n.tcpLog [] nm) :
     TcpTop.TextSince p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu after.sockets.tcp.host n.base.mtu) nm
       after.ifaceState.stack.last_now.val := by
@@ -52,11 +54,12 @@ theorem TcpDueKept.text_polled (kept : TcpDueKept before) (reached : PublicReach
   | poll _ _ _ ran =>
     obtain ⟨_, _, _, _, _, _, _, _, _, entry, loop, answered, sweep, same, _⟩ := poll_answered ran 0#usize
     exact loop_text_polled answered sweep (kept.at_loop reached there ran entry loop same) (congrArg
-      (·.ifaceState.stack.last_now) same) (reached.poll_sets_tcp_clock ran) there.tcp early waited
+      (·.ifaceState.stack.last_now) same) (reached.poll_sets_tcp_clock ran) there.tcp early timed waited
   | pollEgress _ _ _ ran =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, run, answered, _⟩ := poll_egress_answered ran
     exact loop_text_polled answered run.sweep (kept.at_egress_loop reached there run) (congrArg
-      (·.ifaceState.stack.last_now) run.final).symm (reached.poll_egress_sets_tcp_clock ran) there.tcp early waited
+      (·.ifaceState.stack.last_now) run.final).symm (reached.poll_egress_sets_tcp_clock ran) there.tcp early timed
+      waited
   | _ => cases sending
 
 #print axioms TcpDueKept.text_polled

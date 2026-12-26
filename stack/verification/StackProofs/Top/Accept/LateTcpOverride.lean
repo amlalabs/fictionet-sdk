@@ -55,7 +55,7 @@ theorem late_override_put_off (stood : Stood codeOffsets s n state m g r) (rest 
     rcases from_ with later | ⟨before, polled, _, _, _, named₀, reads₀, then_, -, same⟩ | ⟨x, more, some_, came, by_⟩
     · exact (TcpTop.text_since_now rel run reads named now_ live (option := codeOffsets.option) (fun _ _ => rfl) scale
         waits).imp_left fun text => ⟨_, clock.trans later, clock, text⟩
-    · obtain ⟨clock, es, grown, texts⟩ := stood.texts since before polled
+    · obtain ⟨clock, es, grown, texts⟩ := stood.texts.polls since before polled
       rw [tcpHost_code, codeOffsets_cookie, stood.with_.holds.tcp, stood.with_.holds.mtu, stood.with_.holds.tcpKey,
         stood.with_.holds.cookieKey] at reads₀
       rw [grown] at rel reads named now_

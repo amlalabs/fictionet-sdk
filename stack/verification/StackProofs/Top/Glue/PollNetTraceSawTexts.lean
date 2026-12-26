@@ -38,7 +38,8 @@ private theorem unblocked_texts {told : p.Sockets}
     (ran : (socketUpper p.tcp p.udp).unblocked before.sockets = ok told) :
     PublicTextStood m before.sockets.tcp.host told.tcp.host steps := by
   obtain ⟨host, _, clears, _, rfl⟩ := StackEffect.socket_unblocked_ran ran
-  exact (TcpTop.TextStood.of_call fun _ _ _ _ _ _ from_ => from_.of_unblocked p.storage.tcpLayer clears).later steps
+  exact (TcpTop.TextStood.of_call (fun _ timed => timed.of_unblocked p.storage.tcpLayer clears)
+    fun _ _ from_ => from_.of_unblocked p.storage.tcpLayer clears).later steps
 
 /-- A call that is no poll and makes no host call of TCP. -/
 private theorem PublicCall.texts (reached : PublicReached p before m)

@@ -130,7 +130,8 @@ theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens now host c
     exact ⟨es ++ steps, by simpa [tcpHostEvents, List.append_assoc] using done, nofun,
       .cons live after (fun _ _ _ _ _ _ _ _ asked answered => by
         subst asked answered; exact .of_open live after (open_ran ran)) onRecord,
-      by simpa only [List.append_assoc] using ((TcpTop.TextStood.of_call fun _ _ _ _ rel' waited from_ =>
+      by simpa only [List.append_assoc] using ((TcpTop.TextStood.of_call (fun rel' timed => timed.of_host_call live ran rel')
+        fun rel' waited from_ =>
         from_.of_host_call live ran rel' waited).later es).trans after stood,
       fun from_ so_far => by
         simpa only [List.append_assoc] using stamped from_ (so_far.grow at' onTime)⟩
@@ -138,16 +139,19 @@ theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens now host c
     have after := openResolutionRelWithSettle_of_rowsAgree same live
     obtain ⟨steps, done, none_, onRecord, stood, stamped⟩ := ih after
     exact ⟨steps, done, none_, onRecord,
-      .trans (.of_call fun _ _ _ _ _ _ from_ => from_.of_rows_agree same) after stood, stamped⟩
+      .trans (.of_call (fun _ timed => timed.of_rows_agree same)
+        fun _ _ from_ => from_.of_rows_agree same) after stood, stamped⟩
   | room held _ ih =>
     obtain ⟨steps, done, none_, onRecord, stood, stamped⟩ := ih (live.of_rowsHeld held)
     exact ⟨steps, done, none_, onRecord,
-      .trans (.of_call fun _ _ _ _ _ _ from_ => from_.of_rows_held held) (live.of_rowsHeld held) stood, stamped⟩
+      .trans (.of_call (fun _ timed => timed.of_rows_held held)
+        fun _ _ from_ => from_.of_rows_held held) (live.of_rowsHeld held) stood, stamped⟩
   | sent place owned ran written _ ih =>
     obtain ⟨es, after, at', onTime⟩ := TcpLayerTopJoin.send_in_place_open _ _ live place owned ran written
     obtain ⟨steps, done, _, onRecord, stood, stamped⟩ := ih after
     exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, .cons live after nofun onRecord,
-      by simpa only [List.append_assoc] using ((TcpTop.TextStood.of_call fun _ _ _ _ rel' waited from_ =>
+      by simpa only [List.append_assoc] using ((TcpTop.TextStood.of_call
+        (fun rel' timed => timed.of_send_in_place live place ran rfl rel') fun rel' waited from_ =>
         from_.of_send_in_place live place ran rfl rel' waited).later es).trans after stood,
       fun from_ so_far => by
         simpa only [List.append_assoc] using stamped from_ (so_far.grow at' onTime)⟩
@@ -156,7 +160,8 @@ theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens now host c
       TcpLayerTopJoin.consume_in_place_open _ live _ place owned some_ held consumed
     obtain ⟨steps, done, _, onRecord, stood, stamped⟩ := ih after
     exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, .cons live after nofun onRecord,
-      by simpa only [List.append_assoc] using ((TcpTop.TextStood.of_call fun _ _ _ _ rel' waited from_ =>
+      by simpa only [List.append_assoc] using ((TcpTop.TextStood.of_call
+        (fun rel' timed => timed.of_consume_in_place live place consumed rfl rel') fun rel' waited from_ =>
         from_.of_consume_in_place live place consumed rfl rel' waited).later es).trans after stood,
       fun from_ so_far => by
         simpa only [List.append_assoc] using stamped from_ (so_far.grow at' onTime)⟩

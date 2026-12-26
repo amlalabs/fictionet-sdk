@@ -256,7 +256,7 @@ theorem publicOuter_lessons : JoinLessons (networkStill p.R p.MB) (transportsTak
     link_ip_lessons_below (ipMem p.R p.MB) (valid := fun _ => True)
       (LearnsQuiet.pair
         (tcp_learns_quiet_of (fun ⟨⟨l, rel, stamped⟩, none_⟩ =>
-          ⟨⟨l, ⟨⟨rel.1.1.with_too_big none, rel.1.2⟩, rel.2.trans rel.1.1 (.of_call fun _ _ _ _ _ _ from_ => from_)⟩,
+          ⟨⟨l, ⟨⟨rel.1.1.with_too_big none, rel.1.2⟩, rel.2.trans rel.1.1 (.of_call (fun _ => id) fun _ _ from_ => from_)⟩,
             stamped⟩, none_⟩) (fun _ _ _ => trivial))
         (configured_udp_learns_quiet PUdp (fun at_ => (udpLaws m).2.2.2.2 at_) (fun _ _ _ => trivial)))
       (by rintro s h now x rfl at_ -; exact publicIp_told spec cap x at_)

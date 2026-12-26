@@ -21,7 +21,8 @@ theorem public_text_waits_law (p : PublicProfile) : PublicTextWaitsLaw p := by
   exact (at_.tcpStep (next := { before.sockets.tcp with host }) top.clock_inv.device_mtu_eq (items := []) nofun nofun
     ⟨by rwa [List.append_nil], by rw [List.append_nil]; exact live.2.append_log⟩
     ((Stamped.refl _ _).grow timed onTime) (·.resolve_right nofun) (.of_entries rfl)
-    (.of_synced synced top.clock_inv.device_mtu_eq ((TcpTop.TextStood.of_call fun _ _ _ _ _ _ from_ =>
+    (.of_synced synced top.clock_inv.device_mtu_eq ((TcpTop.TextStood.of_call
+      (fun _ timed => timed.of_held_text_waits p.storage.tcpLayer run) fun _ _ from_ =>
       from_.of_held_text_waits p.storage.tcpLayer run).later _))).weaken (fun _ h => h)
     fun _ base _ h => ⟨by unfold PublicSynced; rw [base]; exact ⟨top.clock_inv.device_mtu_eq, synced.2⟩, h.2.1⟩
 

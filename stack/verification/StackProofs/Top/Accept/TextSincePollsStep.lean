@@ -25,8 +25,10 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
 theorem TextSincePolls.follows (texts : TextSincePolls before m g) (reached : PublicReached p before m)
     (there : PublicReached p after next) (saw : call.Saw m next seen) (follows : m.Follows seen next) :
     TextSincePolls after next g := by
-  intro t past polled
-  obtain ⟨by_, since, log, waits⟩ := texts t past polled
+  have timed := (saw.texts reached).timed (h := next.tcpEvents) (by
+    rw [← follows.tcpLog, ← follows.base]; exact there.tcp.1) texts.timed
+  refine ⟨by rwa [follows.base], fun t past polled => ?_⟩
+  obtain ⟨by_, since, log, waits⟩ := texts.polls t past polled
   have stood := saw.texts reached
   have rel := reached.tcp.1
   have rel' := there.tcp.1
@@ -46,13 +48,13 @@ theorem TextSincePolls.step {n : Nat} {o : Offsets} {s : Settings} {told : Progr
     (early : after.sockets.tcp.host.clock.val ≤ after.ifaceState.stack.last_now.val) :
     TextSincePolls after next (told.after o s step rNext more tcpNow) := by
   have old := texts.follows reached there saw follows
-  intro t past polled
+  refine ⟨old.timed, fun t past polled => ?_⟩
   by_cases sending : sends step.call = true
   · have polled : (t, past) ∈ told.polledAt ++ [(step.now.toNat / 1000, rNext)] := by
       cases said : step.call <;> simp only [said, sends, Bool.false_eq_true] at sending <;>
         simpa only [Program.after, said] using polled
     rcases List.mem_append.mp polled with was | last
-    · exact old t past (tells.polledAt ▸ was)
+    · exact old.polls t past (tells.polledAt ▸ was)
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (List.mem_singleton.mp last)
       have clock := last_now_eq_msOf there.lower.maxTime there.lower.timeRead
       have most : after.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := there.lower.maxTime
@@ -61,8 +63,8 @@ theorem TextSincePolls.step {n : Nat} {o : Offsets} {s : Settings} {told : Progr
         rw [clock, shown.clock_after] at *; unfold msOf at *; scalar_tac
       refine ⟨same.ge, [], by rw [records.tcpLog, List.append_nil], fun nm waited => ?_⟩
       rw [records.tcpLog] at waited
-      exact same ▸ due.text_polled reached there call (shown.said ▸ sending) early waited
-  · refine old t past (tells.polledAt ▸ ?_)
+      exact same ▸ due.text_polled reached there call (shown.said ▸ sending) early old.timed waited
+  · refine old.polls t past (tells.polledAt ▸ ?_)
     cases said : step.call <;> first | exact absurd (by rw [said]; rfl) sending | simpa only [Program.after, said] using polled
 
 #print axioms TextSincePolls.follows
