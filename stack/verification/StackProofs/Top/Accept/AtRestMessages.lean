@@ -30,9 +30,8 @@ theorem messages_at_rest (stood : Stood o s n state m g r) (rest : AtRest state 
   · unfold ipStart
     rw [stood.with_.holds.ip, stood.with_.records.ipLog]
     exact run.any_start
-  have small : msOf clock < U64.max := by unfold msOf; scalar_tac
-  obtain ⟨t, same⟩ : ∃ t : U64, t.val = msOf clock := ⟨U64.ofNatCore (msOf clock) (by scalar_tac), by simp⟩
-  rw [← same] at rest small ⊢
+  obtain ⟨t, same, small⟩ := time_of_ms clock
+  rw [← same] at rest ⊢
   have put := (waits f more owed t rest small).resolve_right (put_off_named stood)
   cases medium : s.medium with
   | Ip => exact (put_off_bare stood medium _ put).elim

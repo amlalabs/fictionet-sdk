@@ -39,9 +39,8 @@ theorem put_off_held (stood : Stood codeOffsets s n state m g r) (rest : AtRest 
   unfold TcpProtoSpec.HostForm.network at family
   cases from_ : c.pair.localSocket.address <;> cases to_ : c.pair.remoteSocket.address <;> rw [from_, to_] at family <;>
     try cases family
-  · have small : msOf clock < U64.max := by unfold msOf; have := U64.max_eq; omega
-    obtain ⟨t, is⟩ : ∃ t : U64, t.val = msOf clock := ⟨U64.ofNatCore (msOf clock) (by scalar_tac), by simp⟩
-    rw [← is] at rest small ⊢
+  · obtain ⟨t, is, small⟩ := time_of_ms clock
+    rw [← is] at rest ⊢
     exact stood.connection_held4 rest small current put (source := ⟨_⟩) (destination := ⟨_⟩) from_ to_
   · exact put_off_held6 stood rest current put from_ to_
 

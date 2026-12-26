@@ -28,20 +28,25 @@ def MarkKept (after before : conn.Conn B E) : Prop :=
   Marked after → Marked before ∧ after.incarnation.ends = before.incarnation.ends ∧
     after.settings.tos = before.settings.tos ∧ (after.incarnation.state = .Listen → before.incarnation.state = .Listen)
 
-/-- The hop limit that a reset names. -/
-def resetHop : conn.Reset → Option U8
-  | .None => none
-  | .Owed _ _ _ hop _ _ _ => hop
+/-- A segment with the type of service octet `tos` and the hop limit `hop` has no mark of ECN, and may be forwarded. -/
+def PlainSend (tos : U8) (hop : Option U8) : Prop := tos.val % 4 = 0 ∧ hop ≠ some 0#u8
 
-theorem reset_none_lives : resetHop .None ≠ some 0#u8 := nofun
+theorem PlainSend.default : PlainSend 0#u8 none := ⟨rfl, nofun⟩
 
-/-- The row does not offer ECN and does not use it, and neither it nor the reset it owes names a hop limit of zero. -/
+/-- The reset that a row owes, if any, is a plain one. -/
+def PlainReset : conn.Reset → Prop
+  | .None => True
+  | .Owed _ _ tos hop _ _ _ => PlainSend tos hop
+
+theorem PlainReset.none_ : PlainReset .None := trivial
+
+/-- The row does not offer ECN and does not use it, nor does the reset it owes, and neither names a hop limit of zero. -/
 structure PlainRow (row : conn.Conn B E) : Prop where
   offers : row.settings.offer_ecn = .Off
   enabled : row.incarnation.ecn.enabled = .Off
   agreed : row.incarnation.agreed.ecn = .Off
   lives : row.settings.hop_limit ≠ some 0#u8
-  reset : resetHop row.reset ≠ some 0#u8
+  reset : PlainReset row.reset
 
 /-- A row is plain if it was. -/
 def PlainKept (after before : conn.Conn B E) : Prop := PlainRow before → PlainRow after

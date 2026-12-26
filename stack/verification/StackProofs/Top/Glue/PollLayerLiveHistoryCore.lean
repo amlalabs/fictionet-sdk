@@ -4,14 +4,12 @@ import StackProofs.Top.Glue.PollEgressFrameLower
 import StackProofs.Top.Glue.PollLowerRun
 import StackProofs.Top.Glue.PollTurnTrace
 import TcpLayer.Lemmas.RowsInvPlus.Host.Common
-import LinkLayer.Lemmas.Arp.Hint.Coherent
 
 /-! Core building blocks for live per-layer invariants along typed poll runs:
 1. The TCP relation of a joined host on the native table's rows
    (`PollTcpRowsAgree` has the transfer by `RowsAgree`).
-2. RFC-reach extractions for Link (`LinkLayerArp.LinkCoherent` on Ethernet,
-   bare-IP MTU preservation) and IP (`IpLayerSend.IpInv`, config MTU, clock
-   identification with RFC `latest`).
+2. RFC-reach extractions for Link (bare-IP MTU preservation) and IP
+   (`IpLayerSend.IpInv`, config MTU, clock identification with RFC `latest`).
 3. Scheduler-local `StackDriven.Own` transfer across `LowerCall` and settled
    `TurnStepJoinedByRows` steps. -/
 
@@ -85,23 +83,6 @@ def LinkRelShape
   (∃ c, Rel₁ = Unlimited (LinkLayerTop.TopRel c)) ∨
   (∃ c, Rel₁ = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c)) ∨
   (∃ c, Rel₁ = Unlimited (LinkLayerBareIp.BareIpRel c))
-
-/-- On any Ethernet link (`s.medium = .Ethernet`), every `LinkRelShape` relation
-implies `LinkLayerArp.LinkCoherent s` (covering both IPv6-capable Ethernet and
-disabled-IPv6 Ethernet via `shadowLink`). -/
-theorem linkCoherent_of_linkRelShape
-    {Rel₁} {s : LinkLayerState.ArrayLink} {l h}
-    (shape : LinkRelShape Rel₁) (live : Rel₁ s l h) (eth : s.medium = .Ethernet) :
-    LinkLayerArp.LinkCoherent s := by
-  rcases shape with ⟨c, rfl⟩ | ⟨c, rfl⟩ | ⟨c, rfl⟩
-  · obtain ⟨⟨q, body⟩, -⟩ := live
-    exact LinkLayerArp.LinkCoherent.of_stateInv body.inv
-  · obtain ⟨⟨q, -, -, inv⟩, -⟩ := live
-    exact LinkLayerArp.LinkCoherent.of_unchanged
-      (LinkLayerArp.LinkCoherent.of_stateInv inv.shadow) ⟨rfl, rfl, rfl⟩
-  · obtain ⟨⟨q, -, -, inv⟩, -⟩ := live
-    rw [inv.medium] at eth
-    cases eth
 
 /-- On a bare-IP link (`s.medium = .Ip`), any `LinkRelShape` relation preserves
 `device_mtu` and `nd.link_mtu` from the initial link state `s₀`. -/
@@ -433,7 +414,6 @@ theorem turnStep_keeps_own
   ⟨dueAfter, by rw [lastNowEq]; exact linkClockAfter, ipFitsAfter, by rw [lastNowEq]; exact ipClockAfter⟩
 
 #print axioms openResolutionRelWithSettle_of_relatedByRows
-#print axioms linkCoherent_of_linkRelShape
 #print axioms bareIp_mtu_of_linkRelShape
 #print axioms link_now_eq_latest_of_linkRelShape
 #print axioms link_exists_cfg_now_eq_latest

@@ -3,7 +3,6 @@ import LinkLayer.Top.Form.DisabledV6.Pull
 import StackProofs.Top.Glue.PollConfigureBareIpLink
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import LinkLayer.Top.Mtu.Ipv6Up
-import LinkLayer.Effect.Discovery.Resolving
 import LinkLayer.Top.Form.BareIp.Meets
 import StackProofs.Top.Glue.PollEntryBareIpConfigRel
 
@@ -25,7 +24,7 @@ Builds on `PollEntryBareIpConfigMeets` (transitively re-exporting
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_link fictionet_layer_ip
 open Machines Machines.Calls
-open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgress LinkLayerBareIp LinkDriven LinkEffect
+open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgress LinkLayerBareIp LinkDriven
 open LinkLayerForm
 
 open LinkReceiveLimit (Unlimited meets_unlimited)
@@ -353,16 +352,5 @@ theorem bareIpConfig_parametricJoinedBundle
   start₂ := start₂
   start₃ := start₃
   start₄ := start₄
-
-#print axioms chain_inner_bareIpConfig_routes_step
-#print axioms unlessoned_bareIpConfig_routes_step
-#print axioms chain_outer_bareIpConfig_routes_step
-#print axioms chain_outer_stack_configure_bareIp_link_step
-#print axioms bareIpConfig_hands_v6_ok
-#print axioms BareIpLogRel.resolving_v6
-#print axioms bareIpConfig_joinResolution_of_ip
-#print axioms bareIpConfig_link_ip_resolution
-#print axioms bareIpConfig_ip_fits_link
-#print axioms bareIpConfig_parametricJoinedBundle
 
 end StackGlue.Poll

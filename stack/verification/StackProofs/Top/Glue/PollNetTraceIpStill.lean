@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollNetTraceIpTransportAsk
 import StackProofs.Top.Glue.PollNativeIpAdmissionCompletedTable
 import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
-import LinkLayer.Effect.Pull
+import LinkLayer.Top.LookupsKept
 
 /-! # What the calls of each step ask of IP, and which send no owed message
 
@@ -153,10 +153,10 @@ theorem DrainCalls.still {link : StackEffect.DrainLink} (made : DrainCalls up no
   | stop => simp
   | taken _ _ _ ih => exact ih
   | notice pull _ _ _ _ _ ih =>
-    have notice := LinkEffect.pull_up_notice _ _ _ pull
+    have notice := LinkLayerTop.pull_no_packet pull
     intro call here
     rcases List.mem_cons.mp here with rfl | here
-    · exact ⟨⟨fun ⟨_, packet⟩ => by rw [packet] at notice; exact notice.elim, by exact nofun⟩, rfl⟩
+    · exact ⟨⟨fun ⟨_, packet⟩ => (notice _ packet).elim, by exact nofun⟩, rfl⟩
     rcases List.mem_cons.mp here with rfl | here
     · exact IpOp.plain.idle trivial
     · exact ih call here
@@ -430,11 +430,5 @@ theorem udpStepCalls_asks {host : fictionet_layer_udp.Udp UM P Q Rows Addr}
     · obtain rfl := Library.ok_inj made; exact headerAskCalls_asks asked
 
 end Transport
-
-#print axioms frameCalls_still
-#print axioms PullCalls.still
-#print axioms lowerStepCalls_fit
-#print axioms tcpStepCalls_asks
-#print axioms udpStepCalls_asks
 
 end StackGlue.Poll

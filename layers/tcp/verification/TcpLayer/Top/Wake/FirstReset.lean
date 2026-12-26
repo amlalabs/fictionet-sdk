@@ -21,11 +21,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
   {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
 
-/-- The reset goes between the addresses `network`, this host's first, with the octet `tos` but for its ECN field. -/
+/-- The reset goes between the addresses `network`, this host's first, with the octet `tos`, which has no mark of ECN. -/
 def GoesOver (network : fictionet_proto_tcp.segment.Network) (tos : U8) : QueuedReply → Prop
   | .reply a _ _ => a.destination = localAddrOf network ∧ a.source = remoteAddrOf network ∧ tos = 0#u8
   | .conn source destination _ more =>
-    source = localAddrOf network ∧ destination = remoteAddrOf network ∧ tos.val / 4 = more.diffserv
+    source = localAddrOf network ∧ destination = remoteAddrOf network ∧ tos.val = 4 * more.diffserv
 
 /-- What holds of every segment put off at the host's clock holds of the first reset on the record, once it is put off. -/
 theorem PutOffOnly.first_reset (all : PutOffOnly mem s.clock.val Q s)
@@ -33,7 +33,9 @@ theorem PutOffOnly.first_reset (all : PutOffOnly mem s.clock.val Q s)
     (state : owedState (project l) = some st) {q : QueuedReply} {rest : List QueuedReply}
     (first : st.replies ++ st.aborts.map Prod.snd = q :: rest) :
     ∃ network tos, GoesOver network tos q ∧ Q true network tos := by
-  obtain ⟨owed, ⟨some_, _, view, at_⟩, holds⟩ := all.reset put.2 (congrArg _ put.1.symm)
+  obtain ⟨owed, owes, holds⟩ := all.reset put.2 (congrArg _ put.1.symm)
+  have unmarked := (all.plain.owed _ owes.owes).1
+  obtain ⟨some_, _, view, at_⟩ := owes
   refine ⟨_, _, ?_, holds⟩
   obtain ⟨-, _, inv, -⟩ := id rel
   obtain ⟨_, same, length, places, -⟩ := inv.toRel.host_queue.owed_match
@@ -48,6 +50,8 @@ theorem PutOffOnly.first_reset (all : PutOffOnly mem s.clock.val Q s)
   obtain rfl := Option.some.inj (there.symm.trans at_)
   cases reply with
   | reply => exact ⟨matches_.destination, matches_.source, matches_.zero_tos⟩
-  | conn => exact ⟨matches_.source, matches_.destination, matches_.diffserv⟩
+  | conn =>
+    have octet := matches_.diffserv
+    exact ⟨matches_.source, matches_.destination, by omega⟩
 
 end TcpTop
