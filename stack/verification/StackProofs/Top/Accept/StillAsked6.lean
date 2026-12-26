@@ -39,6 +39,7 @@ theorem still_asked6 (stood : Stood o s n state m g r) (rest : AtRest state t.va
     rw [configuredLinkStage_disabledV6 ipv6] at stage
     exact .inl stage.1.none_assigned6
   rw [configuredLinkStage_ethernet ipv6] at stage
+  have asks := (LookupsKept.set_receive_limit (LinkLayerTop.set_receive_limit_eq _ _ core.num.Usize.MAX)).asks6 asks
   refine (stage.1.wait_recorded6 (early.trans rest.clock) due told reached.lower.ready.linkClock asks).imp_right fun waits => ?_
   obtain ⟨q, runs, waits⟩ := reached.linkNow stood.with_.holds stood.starts stood.with_.records
     (P := (WaitRecorded6 ·.nd (ip6Of hop) t.val)) waits fun _ _ => id
