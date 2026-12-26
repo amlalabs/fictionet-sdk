@@ -221,7 +221,6 @@ theorem alive_zwp_acked_spec {B E : Type}
       c' = { c with
         incarnation.cold_mask := c'.incarnation.cold_mask
         incarnation.probe_answered := c'.incarnation.probe_answered
-        incarnation.retrans.retry_since := c'.incarnation.retrans.retry_since
         incarnation.retrans := c'.incarnation.retrans } ∧
       (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -397,16 +396,5 @@ theorem arrive_reset_check_sync_spec {B E : Type}
       · simp only [hck, Bool.false_eq_true, ↓reduceIte]
         exact ⟨c1, rfl, by rw [hc1eq]; exact hwf_tx, by rw [hc1eq]; exact hwf_rx,
           by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq]⟩
-#print axioms conn_set_retransmit_spec
-#print axioms conn_owe_challenge_ack_spec
-#print axioms conn_enter_time_wait_spec
-#print axioms alive_idle_on_spec
-#print axioms alive_user_timeout_deadline_spec
-#print axioms alive_arm_idle_spec
-#print axioms alive_zwp_acked_spec
-#print axioms alive_heard_spec
-#print axioms arrive_time_wait_syn_freshness_ne
-#print axioms arrive_after_ack_spec
-#print axioms arrive_reset_check_sync_spec
 
 end TcpLayerTopDataArriveAck
