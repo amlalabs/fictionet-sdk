@@ -62,7 +62,7 @@ theorem linkConfig_overdue_not_finishable {c₀ : _root_.Link.Calls.Config}
     exact LinkLayerProgress.overdue_not_done hod
   | cons ev rest ih =>
     intro cs' hruns hown hfrom hdone
-    obtain ⟨cs₁, hstep, hruns₁⟩ := LinkLayerProgress.runs_cons_split hruns
+    obtain ⟨cs₁, hstep, hruns₁⟩ := LinkLayerState.runs_cons_split hruns
     have hown_ev := hown ev (by simp)
     have hrest_own : ∀ e ∈ rest, (linkConfigRfc c₀).Own e := fun x hx => hown x (by simp [hx])
     have hrest_from : (linkConfigRfc c₀).From t rest := fun x hx t' ht' => hfrom x (by simp [hx]) t' ht'

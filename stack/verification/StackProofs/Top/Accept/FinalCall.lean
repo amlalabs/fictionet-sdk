@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.SynFrameTime
 import StackProofs.Top.Accept.AnswersKeptStep
 import StackProofs.Top.Accept.AtRestRefused
 import StackProofs.Top.Accept.CallItems
@@ -71,6 +72,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
       c.stood.with_.settings.limit c.ordered c.there c.low c.ran c.ipTimes tells
     lost := c.lostPlaced c.stood.lost
     timed := c.dialsTimed c.stood.timed tells with_.notLeft (CallRan.tcpNow g step)
+    frameClocks := c.frameClocksAfter tells
     limits := c.limitsKept c.stood.limits tells with_
     services := c.servicesKept c.stood.services
     answers := c.answersKept tells with_

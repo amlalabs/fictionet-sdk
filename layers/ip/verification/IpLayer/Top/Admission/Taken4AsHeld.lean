@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.PollAnyIpV4ArrivalHost
+import IpLayer.Lemmas.V4.Base.V4IcmpWriteOk
+import IpLayer.Top.Form.Broadcast4
+import IpLayer.Top.Form.Taken
 
 /-! # An address taken in, read as one held
 
@@ -8,14 +10,13 @@ configured hosts is known of it. The one setting that differs is the loopback on
 of IPv4 reads. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_core fictionet_layer_ip
+open fictionet_layer_ip
 open IpLayerWire IpLayerHost IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host
-open IpLayerTop
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace IpLayerTop
 
 variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {d : U32}
 
@@ -139,7 +140,4 @@ theorem configOk_withTaken4 (valid : ConfigOk c e4 e6 g4 g6) (unicast : unicastS
             · intro same_; exact quiet.2 f old' (decide_eq_true ⟨short, same_.symm⟩)
             · obtain rfl := List.mem_singleton.mp new'; exact (no32 short).elim } }
 
-#print axioms hostOf_withTaken4
-#print axioms configOk_withTaken4
-
-end StackGlue.Poll
+end IpLayerTop

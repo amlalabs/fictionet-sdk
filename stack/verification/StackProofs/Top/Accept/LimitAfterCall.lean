@@ -38,15 +38,15 @@ theorem PublicCall.limit_after {before after : p.State} {m : PublicModel p}
         | .receiveLimit limit => ok limit
         | _ => Stack.receive_limit before.ifaceState.stack) := by
   cases call
-  case poll ran => exact congrArg ok (PublicCall.poll_limit reached ran)
-  case pollEgress ran => exact congrArg ok (PublicCall.pollEgress_limit reached ran)
-  case pollIngressSingle ran => exact congrArg ok (PublicCall.pollIngressSingle_limit reached ran)
-  case pollMaintenance ran => exact congrArg ok (PublicCall.pollMaintenance_limit reached ran)
-  case pollAt ran => exact congrArg ok (PublicCall.pollAt_limit ran)
-  case pollDelay ran => exact congrArg ok (PublicCall.pollDelay_limit ran)
-  case setIpAddrs ran => exact congrArg ok (PublicCall.setIpAddrs_limit (StackEffect.set_ip_addrs_ran ran).1)
-  case setRoutes ran => exact congrArg ok (PublicCall.setRoutes_limit ran)
-  case setAnyIp ran => exact congrArg ok (PublicCall.setAnyIp_limit (StackEffect.set_any_ip_ran ran).1)
+  case poll ran => exact PublicCall.poll_limit reached ran
+  case pollEgress ran => exact PublicCall.pollEgress_limit reached ran
+  case pollIngressSingle ran => exact PublicCall.pollIngressSingle_limit reached ran
+  case pollMaintenance ran => exact PublicCall.pollMaintenance_limit reached ran
+  case pollAt ran => exact PublicCall.pollAt_limit ran
+  case pollDelay ran => exact PublicCall.pollDelay_limit ran
+  case setIpAddrs ran => exact PublicCall.setIpAddrs_limit (StackEffect.set_ip_addrs_ran ran).1
+  case setRoutes ran => exact PublicCall.setRoutes_limit ran
+  case setAnyIp ran => exact PublicCall.setAnyIp_limit (StackEffect.set_any_ip_ran ran).1
   case joinGroup4 ran => exact PublicCall.joinGroup4_limit reached ran
   case joinGroup6 ran => exact PublicCall.joinGroup6_limit reached ran
   case leaveGroup4 ran => exact PublicCall.leaveGroup4_limit reached ran
@@ -55,9 +55,9 @@ theorem PublicCall.limit_after {before after : p.State} {m : PublicModel p}
     have same : _ = next :=
       Library.ok_inj ((StackEffect.set_receive_limit_eq before.ifaceState.stack limit).symm.trans ran)
     exact (congrArg (fun s : Stack p.R p.MB => Stack.receive_limit s) same).symm
-  case setReassemblyTimeout ran => exact congrArg ok (PublicCall.setReassemblyTimeout_limit ran)
-  case setHardwareAddr ran => exact congrArg ok (PublicCall.setHardwareAddr_limit reached ran)
-  case learnNeighbour4 ran => exact congrArg ok (PublicCall.learnNeighbour4_limit ran)
+  case setReassemblyTimeout ran => exact PublicCall.setReassemblyTimeout_limit ran
+  case setHardwareAddr ran => exact PublicCall.setHardwareAddr_limit reached ran
+  case learnNeighbour4 ran => exact PublicCall.learnNeighbour4_limit ran
   all_goals rfl
 
 end StackAccept

@@ -27,6 +27,7 @@ import StackProofs.Acceptance.WrongSocket
 import StackProofs.Acceptance.WrongTaught
 import StackProofs.Acceptance.WrongUnreachable
 import StackProofs.Acceptance.WrongUnsent
+import StackProofs.Acceptance.WrongUntold
 
 /-! The wrong stacks that `StackAccept.MeetsRfc`, the statement on the whole stack, refuses, and the right runs that its
 clauses let pass. That the stack itself meets the statement (`StackAccept.ProgramMeetsRfc`) is not proved. Each theorem here
@@ -127,6 +128,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.onlyPutsOff_refuted
   StackAccept.crossedUnanswered_refuted
   StackAccept.neverNamesATime_refuted
+  StackAccept.untold_refuted
   StackAccept.by_broadcast_refuted
   StackAccept.silent_refuted
   StackAccept.early_refusal_refuted

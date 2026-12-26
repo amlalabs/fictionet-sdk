@@ -30,22 +30,6 @@ theorem ip_ready_header_state {ip next : StackDriven.IpState R MB}
   obtain ⟨unchanged, zero⟩ := IpLayerPads.ready_header_state (ipMem R MB) ip next request header ready
   exact ⟨unchanged, UScalar.eq_of_val_eq zero⟩
 
-private theorem ip_header4_has_v4_hop
-    {host : (StackDriven.IpState R MB)} {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
-    {dst : U32} {hop : Option U32} {addr : Option addresses.Address}
-    (made : IpEffect.Address4 hop addr)
-    (ready : fictionet_layer_ip.Host.header4 (ipMem R MB) host.host request dst addr =
-      ok (.Now header)) :
-    ∃ a, header.requested.next_hop = .V4 a := by
-  obtain ⟨_, _, read⟩ := IpEffect.header4_run (ipMem R MB) ready
-  cases IpEffect.header_to_to_run read
-  cases made with
-  | some address =>
-    unfold addresses.Address.v4 at address
-    simp only [lift, Std.bind_ok] at address
-    cases Library.ok_inj address
-    exact ⟨_, rfl⟩
-
 /-- A ready IP header cannot change a supported IPv4 destination into
 an IPv6 next hop. A supported IPv6 destination already enables IPv6. -/
 theorem ip_ready_next_hop_enabled
@@ -54,34 +38,15 @@ theorem ip_ready_next_hop_enabled
     (carried : fictionet_layer_link.Link.supports_family linkMem s.link request.destination = ok true)
     (ready : (ipLayer R MB).header s.ip request = ok (.Now header, ip)) :
     ¬ LinkEffect.v6DisabledHop s.link header.requested.next_hop := by
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    (ipMem R MB) s.ip request = _ at ready
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at ready
-  obtain ⟨answer, read, returned⟩ := Library.bind_ok_inv ready
-  obtain ⟨rfl, _⟩ := Library.ok_pair_inj returned
-  cases (IpEffect.header_for_effect (ipMem R MB) _ _ _).mp read with
-  | unspecified _ _ _ _ _ _ route | held _ _ _ _ _ _ route =>
-    cases route with
-    | routed _ _ _ _ made ran =>
-      obtain ⟨_, hop⟩ := ip_header4_has_v4_hop made ran
-      simp [LinkEffect.v6DisabledHop, hop]
-  | anyIp _ _ _ _ _ _ _ ran =>
-    cases (IpEffect.header_any_ip4_effect (ipMem R MB) _ _ _ _ _).mp ran with
-    | routed _ _ _ _ made ran =>
-      obtain ⟨_, hop⟩ := ip_header4_has_v4_hop made ran
-      simp [LinkEffect.v6DisabledHop, hop]
-  | v6 destination _ _ =>
+  cases family : request.destination with
+  | V4 _ =>
+    obtain ⟨_, hop⟩ := IpLayerPads.ipv4_header_hop (ipMem R MB) s.ip ip request header family ready
+    simp [LinkEffect.v6DisabledHop, hop]
+  | V6 _ =>
     intro disabled
     have refused := LinkEffect.unsupported_family linkMem s.link request.destination
-      ⟨⟨_, destination⟩, disabled.2⟩
+      ⟨⟨_, family⟩, disabled.2⟩
     cases Library.ok_inj (carried.symm.trans refused)
-  | v6Refused _ found =>
-    cases (IpEffect.hop6_for_effect (ipMem R MB) _ _ _ _).mp found with
-    | refused route =>
-      cases (IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mp route with
-      | checked _ _ _ _ _ _ _ pick =>
-        cases pick with
-        | lookup _ _ lookup => cases lookup with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
 
 private theorem ipv6_address_some {value : U128} {address : addresses.Address}
     (run : (do
@@ -279,14 +244,5 @@ theorem ip_live_wrap_length
   obtain ⟨_, bytes, _, wrote, len, _⟩ := (ready header rfl).2.2.1 tick packet fits size
   obtain ⟨_, sameBytes⟩ := Prod.mk.inj (Library.ok_inj (wrote.symm.trans wrapped))
   exact sameBytes ▸ len
-
-#print axioms ip_ready_header_state
-#print axioms ip_ready_v6_next_hop
-#print axioms ip_ready_next_hop_disabled
-#print axioms ip_ready_next_hop_enabled
-#print axioms IpPayloadFitsMtu.of_ipInv
-#print axioms bare_ip_offer_fits_link_of_payload_bounds
-#print axioms bare_ip_offer_fits_link
-#print axioms ip_live_wrap_length
 
 end StackGlue.Poll

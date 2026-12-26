@@ -182,6 +182,41 @@ theorem runs_nil_eq {Q E : Type} {step : Q → E → Q → Prop} {q q' : Q}
     have := congrArg List.length hl
     simp at this
 
+/-- The first step of a run, and the run after it. -/
+theorem runs_cons_split {Q E : Type} {step : Q → E → Q → Prop} {q q' : Q} {e : E} {es : List E}
+    (h : Machines.Rfc.Runs (fun x => x = q) step (e :: es) q') :
+    ∃ q₁, step q e q₁ ∧ Machines.Rfc.Runs (fun x => x = q₁) step es q' := by
+  induction es using List.reverseRecOn generalizing q' with
+  | nil =>
+    generalize hl : [e] = l at h
+    cases h with
+    | nil _ => cases hl
+    | snoc r s =>
+      rename_i log q₀ e'
+      have hlen := congrArg List.length hl
+      simp at hlen
+      subst hlen
+      simp at hl
+      subst hl
+      have hq₀ : q₀ = q := runs_nil_eq r
+      subst hq₀
+      exact ⟨q', s, .nil rfl⟩
+  | append_singleton xs x ih =>
+    generalize hl : (e :: (xs ++ [x])) = l at h
+    cases h with
+    | nil _ => cases hl
+    | snoc r s =>
+      rename_i log q₀ e'
+      have heq : (e :: xs) ++ [x] = log ++ [e'] := by simpa using hl
+      have hlog := List.append_inj_left' heq rfl
+      subst hlog
+      have hx : x = e' := by
+        have := List.append_inj_right' heq rfl
+        simpa using this
+      subst hx
+      obtain ⟨q₁, hs1, hr1⟩ := ih r
+      exact ⟨q₁, hs1, .snoc hr1 s⟩
+
 theorem runs_append {S E : Type} {init : S → Prop} {step : S → E → S → Prop}
     {l₁ l₂ : List E} {q₁ q₂ : S}
     (h₁ : Machines.Rfc.Runs init step l₁ q₁)

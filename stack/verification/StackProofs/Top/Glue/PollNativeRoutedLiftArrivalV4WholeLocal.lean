@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4View
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Icmp
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Echo
 import StackProofs.Top.Glue.PollNativeRoutedLiftHeader
 import StackProofs.Top.Glue.PollNativeRoutedArrivalV4Redirect

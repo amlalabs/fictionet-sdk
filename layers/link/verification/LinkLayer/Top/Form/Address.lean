@@ -42,7 +42,7 @@ theorem linkConfigRuns_event_address {c₀ : _root_.Link.Calls.Config} {past lat
         (LinkDriven.withBroadcasts (withStation c₀ (linkAddress c₀ past)) before.broadcasts)
         before.state ev after.state := by
   obtain ⟨before, first, rest⟩ := LinkLayerProgress.runs_split_append runs
-  obtain ⟨after, step, _⟩ := LinkLayerProgress.runs_cons_split rest
+  obtain ⟨after, step, _⟩ := LinkLayerState.runs_cons_split rest
   refine ⟨before, after, first, ?_⟩
   rw [← linkConfigRuns_address first]
   exact step.1

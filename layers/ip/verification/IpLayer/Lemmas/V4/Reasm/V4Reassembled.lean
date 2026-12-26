@@ -4,6 +4,7 @@ import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Lemmas.V4.Route.SourceRouteFraming
 import IpLayer.Effect.Constants
 import IpLayer.Lemmas.EchoRoom
+import IpLayer.Lemmas.V4.Echo.EchoRequest
 
 /-! # IP layer proofs: V4 Reasm (`v4.reassembled`)
 
@@ -645,48 +646,20 @@ StepCompleteReasmIcmp4Facts.step {
             · obtain ⟨hk8, hac_ours⟩ := hcond8
               have ht8 : byteAt (payload4 (wire unit1.val)) 0 = 8 := by rw [hbt0, hk8]; rfl
               obtain ⟨_, hloc_d, _⟩ := hours.mp hac_ours
-              obtain ⟨i7, hi7, hi7v⟩ := slice_idx_ok msg 4#usize 4 rfl (by omega)
-              obtain ⟨i8, hi8, hi8v⟩ := slice_idx_ok msg 5#usize 5 rfl (by omega)
-              obtain ⟨i10, hi10, hi10v⟩ := slice_idx_ok msg 6#usize 6 rfl (by omega)
-              obtain ⟨i11, hi11, hi11v⟩ := slice_idx_ok msg 7#usize 7 rfl (by omega)
-              let idU : U16 := core.num.U16.from_be_bytes (Array.make 2#usize [i7, i8])
-              let sqU : U16 := core.num.U16.from_be_bytes (Array.make 2#usize [i10, i11])
-              have hid_eq : idU.bv = BitVec.ofNat 16 (be16 (payload4 (wire unit1.val)) 4) := by
-                apply BitVec.eq_of_toNat_eq; simp only [UScalar.bv_toNat, BitVec.toNat_ofNat]
-                have hval : idU.val = i7.val * 256 + i8.val := by
-                  dsimp only [idU]; rw [CodecMeaning.u16_from_be_bytes, Array.make_val]; simp [Wire.beNat]
-                have hbe : be16 (payload4 (wire unit1.val)) 4 = i7.val * 256 + i8.val := by
-                  rw [← hmsg_w]; unfold be16 beNat byteAt wire
-                  simp [List.range_succ, hi7v, hi8v,
-                    List.getElem?_eq_getElem (show 4 < msg.val.length by simpa [Slice.length] using (show 4 < msg.length by omega)),
-                    List.getElem?_eq_getElem (show 5 < msg.val.length by simpa [Slice.length] using (show 5 < msg.length by omega))]
-                rw [hval, hbe, Nat.mod_eq_of_lt (by have := u8_lt i7; have := u8_lt i8; omega)]
-              have hsq_eq : sqU.bv = BitVec.ofNat 16 (be16 (payload4 (wire unit1.val)) 6) := by
-                apply BitVec.eq_of_toNat_eq; simp only [UScalar.bv_toNat, BitVec.toNat_ofNat]
-                have hval : sqU.val = i10.val * 256 + i11.val := by
-                  dsimp only [sqU]; rw [CodecMeaning.u16_from_be_bytes, Array.make_val]; simp [Wire.beNat]
-                have hbe : be16 (payload4 (wire unit1.val)) 6 = i10.val * 256 + i11.val := by
-                  rw [← hmsg_w]; unfold be16 beNat byteAt wire
-                  simp [List.range_succ, hi10v, hi11v,
-                    List.getElem?_eq_getElem (show 6 < msg.val.length by simpa [Slice.length] using (show 6 < msg.length by omega)),
-                    List.getElem?_eq_getElem (show 7 < msg.val.length by simpa [Slice.length] using (show 7 < msg.length by omega))]
-                rw [hval, hbe, Nat.mod_eq_of_lt (by have := u8_lt i10; have := u8_lt i11; omega)]
-              have hmean_echo : icmp4Meaning (payload4 (wire unit1.val)) =
-                  some (.echo (BitVec.ofNat 8 (byteAt (payload4 (wire unit1.val)) 1)) idU.bv sqU.bv
-              ((payload4 (wire unit1.val)).drop 8)) := by
-                unfold icmp4Meaning icmp4MinLength icmpType icmpCode
-                rw [ht8, ← hid_eq, ← hsq_eq]
-                simp [show ¬ (payload4 (wire unit1.val)).length < 8 by omega]
+              obtain ⟨i7, i8, i10, i11, hi7, hi8, hi10, hi11, hmean_echo⟩ := echo_request (message := msg)
+                (by rw [hmsg_w]; exact h8) (by rw [hmsg_w]; exact ht8)
+              rw [hmsg_w] at hmean_echo
               obtain ⟨ring, drops, rest, room⟩ :=
                 IpLayerFrontFitting.echo_room_spec mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } now
                   (hinv_drop r1 hr1.inv hr1.count_eq hr1.data_max_eq hr1.holding_eq) hnow_eq
               have hroom_run : (if s.host.icmp.len >= s.host.icmp.count then Host.settle_owed mem s.host now else ok s.host) =
                   ok { s.host with icmp := ring } := room.run
               obtain ⟨h', hecho_post⟩ :=
-                v4_echo_spec mem c e4 e6 g4 g6 { s with host := { s.host with icmp := ring }, reasm := r1 }
-                  { q with reasm := qrRest, owed := rest } room.inv h1 { identifier := idU, sequence := sqU } unit1
-                  (wire unit1.val) rfl hwf1 hwhole1 hclean1 allowed hp1v (castOf sl.cast) haddr1 hloc_d
-                  hhl1 htl1 hsrc1 hdst1 d_m hdm hdm_pay h8 hcv ht8 hmean_echo t
+                v4_echo_spec room.inv
+                  (req := { identifier := core.num.U16.from_be_bytes (Array.make 2#usize [i7, i8])
+                            sequence := core.num.U16.from_be_bytes (Array.make 2#usize [i10, i11]) })
+                  ⟨hwf1, hwhole1, hclean1, haddr1, allowed, hp1v, hhl1, htl1, hsrc1, hdst1, ⟨d_m, hdm, hdm_pay⟩, h8, hcv, ht8, ⟨_, hmean_echo⟩, (local4_hostOf_iff c e4 e6 g4 g6 _).mpr hloc_d,
+                  .of_local hinv.cfgOk hloc_d⟩ t
               have hecho := hecho_post.run
               have hlim' := hecho_post.limit_last
               have hnow' := hecho_post.now_kept
@@ -695,7 +668,7 @@ StepCompleteReasmIcmp4Facts.step {
                 rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                   hot, bind_ok, hicmp_n, hp1, hac, hmsg_op, hcsum_op, hok_mc_t,
                   hkind_op, hac_ours, IpEffect.castNot, IpEffect.castOurs, hk8, decide_true, Bool.and_self,
-                  hroom_run, hi7, hi8, hi10, hi11, lift, idU, sqU, hecho, r_mut, hfree]
+                  hroom_run, hi7, hi8, hi10, hi11, lift, hecho, r_mut, hfree]
               rcases hres with ⟨hpos, hinv'⟩ | ⟨act, owe, hans, hinv'⟩
               · exact hdrop_icmp_busy h' ring drops rest room hp1v hpos hlim' hnow' hinv' hrun_echo
               · have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast) .none := by

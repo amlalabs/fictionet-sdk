@@ -1,7 +1,7 @@
 import IpLayer.Lemmas.Send.OwedFrame
 import IpLayer.Lemmas.SpecFields.Write4
 import IpLayer.Lemmas.WireMut
-import IpLayer.Top.Error4.Whole
+import IpLayer.Top.Error4.Key
 import IpLayer.Top.Routed.Frame
 
 /-! # What `v4::send` sends, given the next hop
@@ -41,6 +41,14 @@ structure SentFrame4 (c : Config) (from_ to_ : U32) (meaning : Icmp4Message) (wh
   payload_encodes : Icmp4Encodes meaning out.payload
   ihl_eq : out.header.ihl.toNat = 5
   total_length_eq : out.header.totalLength.toNat = 28 + whole.length
+
+/-- It goes from `from_` to `to_`, and asks for no service. -/
+theorem SentFrame4.key4 {c : Config} {from_ to_ nh : U32} {meaning : Icmp4Message} {whole data : Slice U8}
+    {f : StackBoundary.Frame} {out : Ipv4Datagram} (sent : SentFrame4 c from_ to_ meaning whole data nh f out) :
+    Whole.key4 f.bytes = ⟨false, natBytes 4 from_.val, natBytes 4 to_.val, (0#u8 : U8).val⟩ := by
+  rw [key4_of_carriesCut sent.carries]
+  unfold key4Datagram
+  rw [sent.src_eq, sent.dst_eq, sent.tos_zero]; rfl
 
 theorem SentFrame4.version {c : Config} {from_ to_ nh : U32} {meaning : Icmp4Message} {whole data : Slice U8}
     {f : StackBoundary.Frame} {out : Ipv4Datagram} (sent : SentFrame4 c from_ to_ meaning whole data nh f out) :

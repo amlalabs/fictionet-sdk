@@ -1,3 +1,4 @@
+import FictionetStack.Groups.Stack_receive_limit
 import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollPublicWakeReads
 
@@ -16,16 +17,13 @@ variable {p : PublicProfile} {before : p.State}
 /-- `pollAt` keeps the receive limit Link holds. -/
 theorem PublicCall.pollAt_limit {timestamp : time.Instant} {answer : Option time.Instant} {next : p.Iface}
     (ran : iface.InterfaceOf.poll_at p.tcp p.udp before.ifaceState timestamp before.sockets = ok (answer, next)) :
-    next.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit :=
-  congrArg (fun i : p.Iface => i.stack.link.receive_limit) (PollAtRead.of_run ran).2
+    Stack.receive_limit next.stack = Stack.receive_limit before.ifaceState.stack :=
+  congrArg (fun i : p.Iface => Stack.receive_limit i.stack) (PollAtRead.of_run ran).2
 
 /-- `pollDelay` keeps the receive limit Link holds. -/
 theorem PublicCall.pollDelay_limit {timestamp : time.Instant} {answer : Option time.Duration} {next : p.Iface}
     (ran : iface.InterfaceOf.poll_delay p.tcp p.udp before.ifaceState timestamp before.sockets = ok (answer, next)) :
-    next.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit :=
-  congrArg (fun i : p.Iface => i.stack.link.receive_limit) (PollDelayRead.of_run ran).2
-
-#print axioms PublicCall.pollAt_limit
-#print axioms PublicCall.pollDelay_limit
+    Stack.receive_limit next.stack = Stack.receive_limit before.ifaceState.stack :=
+  congrArg (fun i : p.Iface => Stack.receive_limit i.stack) (PollDelayRead.of_run ran).2
 
 end StackGlue.Poll

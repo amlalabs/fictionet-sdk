@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollAnyIpTakenAsHeld4
+import IpLayer.Top.Admission.Taken4AsHeld
+import StackProofs.Top.Glue.PollAnyIpV4ArrivalHost
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV4FragHeldSpec
 
 /-! # What a completed IPv4 datagram hands up, with `any_ip` on or off

@@ -49,6 +49,7 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       stations := .start made rfl
       lost := .start s
       timed := .start s
+      frameClocks := .start s
       limits := .start s
       services := .start
       answers := .start s _ }⟩

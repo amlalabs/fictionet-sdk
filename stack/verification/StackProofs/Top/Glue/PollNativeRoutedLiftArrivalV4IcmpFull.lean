@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Icmp
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
 
 /-! The refusal of an ICMPv4 error that the host handed up. -/

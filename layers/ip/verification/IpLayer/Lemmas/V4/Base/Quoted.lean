@@ -37,10 +37,10 @@ theorem quoted_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
-    (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
-    (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : fictionet_proto_ip.ipv4.Header) (arrived : v4.Arrived) (d : Slice U8)
+    (table : arrived.cast ≠ .Ours → ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4 ∧
+      host.v4_len.val ≤ s4.length ∧ s4.val.take host.v4_len.val = e4)
     (w : List UInt8) (hw_eq : w = wire d.val)
     (hw : WellFormed4 w)
     (hhl : h.header_len.val = v4HeaderLen w) (htl : h.total_len.val = v4TotalLength w)
@@ -214,6 +214,7 @@ theorem quoted_spec
         Bool.eq_false_iff.mpr (by rw [ne_eq, multicast4_natBytes]; omega)
       simp [hbf, hmf]
     | Broadcast | Multicast | Acquiring =>
+      obtain ⟨s4, hs4, hs4le, hs4eq⟩ := table (by rw [hcc]; nofun)
       have hbm : (broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 w) || multicast4 (destination4 w)) = true := by
         rw [hdst_nb, Bool.or_eq_true, broadcastTo4_hostOf_iff, multicast4_natBytes]
         first

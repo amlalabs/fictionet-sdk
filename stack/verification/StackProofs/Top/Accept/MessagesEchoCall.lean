@@ -55,12 +55,10 @@ theorem echo_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
   obtain rfl : cast = .Ours := ours.mpr (by rw [cfg]; exact ⟨addressed, own, by simp⟩)
   obtain ⟨host, q1, pre, host', start, delivered, result⟩ :=
     native_v4_deliver_echo_routed ready1.inv ready1.noStale (callNow now) (callNow_callNow now) ready1.aged .Unicast p header
-      taken info.well_formed accepted.2.1 info.clean (by rw [cfg]; exact addressed) (by rw [cfg]; exact own)
-      info.header_len_eq info.total_len_eq info.source_eq info.destination_eq info.protocol_eq
-      (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) info.meaning
-      (by rw [payload]; simp; omega)
+      taken (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) accepted.2.1 (by rw [cfg]; exact addressed)
+      (by rw [cfg]; exact own)
       (by rw [payload]; exact checksumVerifies_of_sum16_mod sum (sum16_ne_zero_of_head_ne_zero (by rw [octet_drop]; simp [kind])))
-      (by rw [payload, byteAt_ipWire, octet_drop]; exact kind)
+      (by rw [payload]; simp; omega) (by rw [payload, byteAt_ipWire, octet_drop]; exact kind)
   obtain ⟨-, rfl, rfl, rfl⟩ := start.resolve_left fun full => absurd full.1 (Nat.not_le.mpr room)
   obtain ⟨later, atTime, same, redirect, inv1, answered⟩ := result.resolve_left fun full => absurd full.2.1 (Nat.not_le.mpr room)
   have still : takenFor4 later (wire p.val) = {} := (hostTaking4_plain inv1 plain.taken).1
