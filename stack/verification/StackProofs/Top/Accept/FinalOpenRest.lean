@@ -11,8 +11,8 @@ and `WakesFor.now`. The field `answers` is proved (`answers_at_rest`). `syns` re
 file. What each waits for:
 
 * `reset_put_off_held`: the cases that `FinalOpenPutOff` names. `resets_at_rest` reads it.
-* `datagrams`: false of the code when the last address goes, and on a host with two IPv4 networks and a router for a
-  datagram that names 0.0.0.0. -/
+* `datagrams`: false of the code right after `Interface::set_ip_addrs` took away the source of a datagram that waits for its
+  next hop: the call does not tell the sockets. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
