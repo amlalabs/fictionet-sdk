@@ -3,6 +3,7 @@ import TcpLayer.Effect.RowKept.User.Consume
 import TcpLayer.Effect.RowKept.User.SendWrittenUrgent
 import TcpLayer.Lemmas.NoHangs.Fixed.HeldTextWaits
 import TcpLayer.Lemmas.NoHangs.Fixed.Resolution
+import TcpLayer.Lemmas.NoHangs.Fixed.RunTimers
 import TcpLayer.Lemmas.NoHangs.KeepsSettle
 import TcpLayer.Top.Calls.PutOffOnly
 import TcpLayer.Top.Calls.Relation
@@ -65,6 +66,9 @@ theorem failed_v6 {token : U64} (run : (tcpTakes mem).LayerInst.failed_v6 s now 
 
 theorem held_text_waits (run : Tcp.held_text_waits mem s now = ok s') : PutOffOnly mem t Q s' :=
   put.kept (held_text_waits_kept laws run (.refl _))
+
+theorem run_timers (run : Tcp.run_timers mem s now = ok s') : PutOffOnly mem t Q s' :=
+  put.kept (run_timers_kept laws put.counted run (.refl _))
 
 /-- A refused segment is given up, or is put off where it has no route. -/
 theorem unsent {network tos} (offers : Offers mem now network tos s) {why}
@@ -129,6 +133,7 @@ theorem call {config key cookieKey deviceMtu l h question answer}
 #print axioms waiting_for_v6
 #print axioms failed_v6
 #print axioms held_text_waits
+#print axioms run_timers
 #print axioms unsent
 #print axioms send_in_place
 #print axioms consume_in_place

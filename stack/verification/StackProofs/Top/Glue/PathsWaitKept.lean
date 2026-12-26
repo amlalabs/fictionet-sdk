@@ -14,19 +14,24 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- What each call on the sockets does to the segments TCP put off. -/
-theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsWait p) where
+private theorem PathsWait.carried (p : PublicProfile) : WaitsCarried p (PathsWait p) where
   untold := PathsWait.untold
   told waits run _ := SegmentsPutOff.unblocked waits run
   failed waits failed run _ := (SegmentsPutOff.failed_v6 waits failed).unblocked run
   sync waits run _ := SegmentsPutOff.sync waits run
+  count := id
+
+/-- What each call on the sockets does to the segments TCP put off. -/
+theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsWait p) (PathsWait p) where
+  toWaitsCarried := .carried p
+  first := .carried p
+  before := id
   arrive waits run := SegmentsPutOff.arrive waits run
   learned waits run := SegmentsPutOff.learned waits run
   pull waits run := SegmentsPutOff.pull waits run
   pulled waits run := by obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run; exact waits
-  count := id
   table waits same := by unfold PathsWait SegmentsPutOff; rw [same]; exact waits
-  textWaits waits run := TcpTop.PutOffOnly.held_text_waits p.storage.tcpLayer waits run
+  full waits held timers := .run_timers p.storage.tcpLayer (.held_text_waits p.storage.tcpLayer waits held) timers
   finish waits run := SegmentsPutOff.finish waits run
   tcp here rest waits ran := waits.tcp_step here rest.1 rest.2 ran
   udp here _ waits ran := by

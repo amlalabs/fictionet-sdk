@@ -25,25 +25,29 @@ theorem configure {R MB : Usize} {medium : fictionet_layer_link.Medium} {a b : S
     exact ((idle (configured_no_wait stages.configureIp)).ip (.set_gateway4 stages.setGateway)).ip
       (.configure6 stages.configure6)
 
+private theorem prepare (p : PublicProfile) (medium : fictionet_layer_link.Medium) :
+    PrepareKept p (fun a _ => PutOffWaits medium a.link a.ip) (fun a _ => PutOffWaits medium a.link a.ip) :=
+  ⟨fun held _ => held, fun held _ => held, fun held _ => held⟩
+
 theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) :
-    PollKept p medium (fun _ => True) (fun a _ => PutOffWaits medium a.link a.ip) (fun a _ => PutOffWaits medium a.link a.ip) where
+    PollKept p medium (fun _ => True) (fun a _ => PutOffWaits medium a.link a.ip) (fun a _ => PutOffWaits medium a.link a.ip)
+      (fun a _ => PutOffWaits medium a.link a.ip) where
   rest := ⟨fun _ _ => trivial, fun _ _ => trivial, fun _ _ => trivial⟩
   tcp _ _ held ran := (tcp_step_keeps_ip_property ipKeeper.toIpQuietKeeper _ _ _ _ ran).1
     (tcp_step_keeps_link linkKeeps ran held)
   udp _ _ held ran := (udp_step_keeps_ip_property ipKeeper.toIpQuietKeeper _ _ _ _ ran).1
     (udp_step_keeps_link linkKeeps ran held)
   table held _ := held
-  enters := id
-  current held _ := held
-  sync held _ := held
-  refresh held _ := held
+  first := prepare p medium
+  again := prepare p medium
+  synced := id
   pull held ran := have ⟨_, _, maintained⟩ := pull_phase_maintained ran; maintenance held maintained
   acquiring := set_acquiring4
   frame := deliver_frame
   lower is reached held ran := by subst is; exact held.lower_step reached ran
   expire held ended := held.ip (.expire StackDriven.ipMem_laws ended)
   pulled held _ := held
-  textWaits held _ := held
+  full held _ _ := held
   finish held _ := held
 
 /-- The clock and the routes are set. -/
