@@ -320,6 +320,7 @@ theorem link_pull_clock_le {s s' : ArrayLink} {now bound : U64} {p}
       have kept := LinkEffect.retryAfterPop_fields Mem (before := swept)
         (popped := { swept with owed_up_start := start, owed_up_len := len }) rfl retry
       rw [kept]
+      change swept.now.val ≤ bound.val
       exact swept_le passes
 
 end StackGlue.Poll
