@@ -247,7 +247,7 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       n3.nd.reachable_ms = s.nd.reachable_ms ∧ n3.nd.cache = s2.nd.cache := by
     rw [hn3_eq, hs2_eq, hs1_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨hnow', haddr4', hnb', hkm', harp', by omega, hd4_pure, by omega, hsol_pres, fun early => ?_, ?_⟩
-  · have := (ite_eq_left early : (if s.due.val < pureNextDue s then 1 else 0) = 1)
+  · rw [hwake_out, hwake_s, ite_eq_left early]
     omega
   · -- Field preservation when `wakeRank s_out = wakeRank s`
     intro hwk_eq
