@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryFrame
 import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationNative
-import StackProofs.Top.Glue.PollPublicRoutedUdpFacade
 
 /-! # Public UDP calls that leave every row as it was
 

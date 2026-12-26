@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEgressNetworkQuiet
+import StackProofs.Top.Glue.PollEntryUdpErrors
 import IpLayer.Top.LaterClock
 import IpLayer.Effect.Host.CacheHop4
 

@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollPublicNetListenerAccept
+import StackProofs.Acceptance.PublicProfile
+import LinkLayer.Top.Form.Broadcasts
 
 /-! The invalid-handle paths of the Rust `Net::close` and `Net::abort` wrappers
 over the actual translated stack operations. The refusal returns the original

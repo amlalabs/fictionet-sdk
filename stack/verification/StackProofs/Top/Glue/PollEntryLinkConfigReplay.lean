@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollConfigureLinkConfigRel
 import StackProofs.Top.Glue.PollEntryLinkConfigDirect
-import StackProofs.Top.Glue.PollEntryRoutesReplay
 
 /-! # Direct Link configuration under the four-layer chain
 

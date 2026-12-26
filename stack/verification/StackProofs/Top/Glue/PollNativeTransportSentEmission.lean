@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollTcpTransportChoice
-import StackProofs.Top.Glue.PollTransportIdleReplay
-import StackProofs.Top.Glue.PollEntrySocketSyncRows
+import StackProofs.Top.Glue.PollIpHeader
+import StackProofs.Top.Glue.PollTransportRows
 import StackProofs.Top.Glue.PollEntryRoutesSpec
 import StackProofs.Top.Glue.PollUdpTransportChoice
 import StackProofs.Top.Glue.PollLowerStepReplay

@@ -1,5 +1,6 @@
-import StackProofs.Top.Glue.PollPublicTcpLifecycleSequence
-import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSequence
+import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixOps
+import StackProofs.Top.Glue.PollTcpReadInPlaceCall
+import StackProofs.Top.Glue.PollEntryAdmittedClockBundle
 
 /-! # Closed empty-route six-fit TCP lifecycle operations and sequences
 

@@ -1,9 +1,7 @@
-import StackProofs.Top.Glue.PollTcpAfterLower
+import StackProofs.Top.Glue.PollTcpFallbackPrep
+import StackProofs.Top.Glue.PollReach
 import StackProofs.Top.Glue.PollTcpAfterIdleRetry
-import StackProofs.Top.Glue.PollTcpFallback
-import StackProofs.Top.Glue.PollTcpTurnLiveOutcome
 import StackProofs.Top.Glue.PollTurnDispatch
-import StackProofs.Top.Glue.PollLiveEgress
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.PrepareTcpEth
 

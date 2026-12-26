@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollTransportChoice
-import StackProofs.Top.Glue.PollLowerIdle
-import StackProofs.Top.Glue.PollTransportIdleReplay
-import StackProofs.Top.Glue.PollUdpSchedulerReplay
+import StackProofs.Top.Glue.PollUdpRetryClock
+import StackProofs.Top.Glue.PollTcpFallbackPrep
 
 /-! Replay the addressed UDP step when the native scheduler skips TCP. -/
 

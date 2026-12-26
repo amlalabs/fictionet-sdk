@@ -1912,6 +1912,9 @@ impl<M: Memory> Link<M> {
     }
 
     /// A pending resolution needs one free notice slot until it completes.
+    /// The ring of notices is the only bound: the tables bound the pending
+    /// resolutions, and a router's that ends another for its place leaves as
+    /// many pending and owes one notice more.
     /// Leave a credit for IPv6 while ARP waits for an IPv4 source address.
     /// An IPv6 timer still runs after its last source address is removed.
     fn has_resolution_credit(&self, ipv6: bool) -> bool {
@@ -1940,8 +1943,7 @@ impl<M: Memory> Link<M> {
             reason = "usize::from(bool) does not translate (Aeneas gives a Prop)"
         )]
         let reserve = if !ipv6 & (ipv6_pending == 0) { 1 } else { 0 };
-        let credits = neighbours.len() + cache.len();
-        pending + reserve < credits && self.owed_up_len + pending + reserve < self.up_capacity()
+        self.owed_up_len + pending + reserve < self.up_capacity()
     }
 
     /// The places of the ring of records owed up.

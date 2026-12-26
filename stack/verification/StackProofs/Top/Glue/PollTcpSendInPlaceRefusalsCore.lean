@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollPublicTcpLifecycleIoOps
+import StackProofs.Top.Glue.PollEntryAdmittedClockBundle
+import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 import TcpLayer.Lemmas.Data.Send.SendRoomWrite
 import TcpLayer.Top.Join.RowsHeldRel

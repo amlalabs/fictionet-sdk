@@ -20,31 +20,6 @@ namespace LinkLayerTop
 
 variable {a b : ArrayLink} {address : U32} {now : U64}
 
-/-- A new round is refused only while Link owes IP a notice. -/
-private theorem refused_owes (ready : LinkReady a) {at_ p : Usize}
-    (spot : Resolve4Spot Mem a now at_ 8#usize p) {rows : Slice Neighbour} {before : Neighbour}
-    (asRef : Mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref a.neighbours = ok rows)
-    (read : Slice.index_usize rows p = ok before) (settled : pendingAt at_ 8#usize before = false)
-    (denied : Link.has_resolution_credit Mem a false = ok false) : 0 < a.owed_up_len.val := by
-  rw [mem_nb_ref, ok.injEq] at asRef
-  subst asRef
-  obtain ⟨-, here⟩ := LinkLayerResCap.slice_index_ok_bounds a.neighbours p before read
-  refine denied_resolution_has_upward_work (ipv6 := false) ready.owed_up_len
-    (pending_arp_count_lt_of_available_slot (List.mem_of_getElem? here) ?_) denied
-  cases spot with
-  | own has _ =>
-    unfold pendingAt at settled
-    rw [ite_eq_right has] at settled
-    unfold isPendingArp
-    cases kept : before.kept <;> simp_all
-  | fresh _ offered room =>
-    obtain ⟨_, post⟩ := place_for_spec a now .Ours
-    obtain rfl := Library.ok_inj (post.run.symm.trans offered)
-    obtain ⟨m, there, free⟩ := post.found (by have := post.le; scalar_tac)
-    obtain rfl := Option.some.inj (there.symm.trans here)
-    unfold isPendingArp
-    cases kept : m.kept <;> simp_all [givesWay, ArpSlotReusable]
-
 /-- What a lookup of `address` leaves: it waits until Link's ARP timer, and its row is open or the timer is
 set to a time after the clock. -/
 structure LookupWaits (link : ArrayLink) (address : U32) : Prop where
@@ -137,7 +112,8 @@ private theorem resolve4_waits (ready : LinkReady a) (table : LinkCoherent a ∧
   | taken _ _ _ len place spot tail =>
     obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
     cases tail with
-    | noCredit asRef read settled denied => exact absurd none_ (refused_owes ready spot asRef read settled denied).ne'
+    | noCredit _ _ _ denied =>
+      exact absurd none_ (denied_resolution_has_upward_work (ipv6 := false) ready.owed_up_len denied).ne'
     | write asRef read _ _ forget asMut write _ ask =>
       obtain ⟨-, _, _, row, here, wrote, open_, named, -⟩ := resolve4_written table len place spot forget asMut write asRef read ask
       have member : row ∈ b.neighbours.val := wrote ▸ List.mem_set (List.getElem?_eq_some_iff.mp here).1 row

@@ -364,13 +364,11 @@ private theorem count_nd_resolutions (s : ArrayLink) :
       (by decide) (by decide)
   exact ⟨total, run, by simpa [pendingNdCount, Array.val_to_slice] using val⟩
 
-/-- Native admission checks both live resolutions and all unread reports. -/
+/-- A lookup needs room for the notice of its end, beside those of the lookups under way and the unread ones. -/
 theorem has_resolution_credit_spec (s : ArrayLink) (ipv6 : Bool)
     (width : s.owed_up_len.val ≤ 32) :
     Link.has_resolution_credit Mem s ipv6 = ok (decide (
-      (let reserve := if !ipv6 && pendingNdCount s = 0 then 1 else 0
-       pendingArpCount s + pendingNdCount s + reserve < 16 ∧
-       s.owed_up_len.val + pendingArpCount s + pendingNdCount s + reserve < 32))) := by
+      s.owed_up_len.val + pendingArpCount s + pendingNdCount s + (if !ipv6 && pendingNdCount s = 0 then 1 else 0) < 32)) := by
   obtain ⟨arp, arpRun, arpVal⟩ := count_arp_resolutions s
   obtain ⟨nd, ndRun, ndVal⟩ := count_nd_resolutions s
   have arpBound := pending_arp_count_le s
@@ -385,7 +383,6 @@ theorem has_resolution_credit_spec (s : ArrayLink) (ipv6 : Bool)
     dsimp [reserveU]
     split_ifs <;> decide
   have h0 : (0#usize).val = 0 := rfl
-  have h16 : (16#usize).val = 16 := rfl
   have h32 : (32#usize).val = 32 := rfl
   have reserveEq : reserveU.val = (if !ipv6 && pendingNdCount s = 0 then 1 else 0) := by
     dsimp [reserveU]
@@ -395,67 +392,30 @@ theorem has_resolution_credit_spec (s : ArrayLink) (ipv6 : Bool)
       · apply UScalar.eq_of_val_eq; rw [ndVal, h, h0]
     cases ipv6 <;> by_cases h : nd = 0#usize <;> simp [h, hnd0.mp];
       simp [mt hnd0.mpr, h]
-  obtain ⟨totalPending, totalPendingRun, totalPendingVal⟩ := LinkStationSend.ok_of_spec
-    (Usize.add_spec (x := sum) (y := reserveU) (by scalar_tac))
   obtain ⟨used0, used0Run, used0Val⟩ := LinkStationSend.ok_of_spec
     (Usize.add_spec (x := s.owed_up_len) (y := sum) (by scalar_tac))
   obtain ⟨used, usedRun, usedVal⟩ := LinkStationSend.ok_of_spec
     (Usize.add_spec (x := used0) (y := reserveU) (by scalar_tac))
-  have liveLimit : (totalPending < 16#usize) ↔
-      pendingArpCount s + pendingNdCount s + (if !ipv6 && pendingNdCount s = 0 then 1 else 0) < 16 := by
-    change totalPending.val < (16#usize).val ↔ _
-    rw [h16]; omega
   have physicalLimit :
       (used < 32#usize) ↔
       s.owed_up_len.val + pendingArpCount s + pendingNdCount s +
         (if !ipv6 && pendingNdCount s = 0 then 1 else 0) < 32 := by
     change used.val < (32#usize).val ↔ _
     rw [h32]; omega
-  have cacheSliceLen : (Slice.len s.nd.cache.to_slice).val = 8 := by
-    simp [Slice.len, Array.val_to_slice, s.nd.cache.property]
-  have nbSliceLen : (Slice.len s.neighbours.to_slice).val = 8 := by
-    simp [Slice.len, Array.val_to_slice, s.neighbours.property]
-  obtain ⟨credits, creditsRun, creditsVal⟩ := LinkStationSend.ok_of_spec
-    (Usize.add_spec (x := Slice.len s.neighbours.to_slice) (y := Slice.len s.nd.cache.to_slice)
-      (by scalar_tac))
-  have creditsEq : credits = 16#usize := UScalar.eq_of_val_eq (by rw [h16]; omega)
   unfold Link.has_resolution_credit
   rw [mem_nb_ref, Std.bind_ok, arpRun, Std.bind_ok]
   rw [mem_cache_ref, Std.bind_ok, ndRun, Std.bind_ok]
   rw [sumRun, Std.bind_ok, reserveRun, Std.bind_ok]
-  dsimp only
-  rw [creditsRun, Std.bind_ok, creditsEq, totalPendingRun, Std.bind_ok]
-  by_cases hlt : totalPending < 16#usize
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt), used0Run, Std.bind_ok, usedRun, Std.bind_ok,
-      up_capacity_spec, Std.bind_ok, ok.injEq, decide_eq_decide]
-    exact ⟨fun h => ⟨liveLimit.mp hlt, physicalLimit.mp h⟩, fun ⟨_, h⟩ => physicalLimit.mpr h⟩
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false hlt), ok.injEq, eq_comm, decide_eq_false_iff_not]
-    exact fun ⟨hp1, _⟩ => hlt (liveLimit.mpr hp1)
+  rw [used0Run, Std.bind_ok, usedRun, Std.bind_ok, up_capacity_spec, Std.bind_ok, ok.injEq, decide_eq_decide]
+  exact physicalLimit
 
-theorem pending_arp_count_lt_of_available_slot {s : ArrayLink} {row : Neighbour}
-    (member : row ∈ s.neighbours.val) (notPending : isPendingArp row = false) :
-    pendingArpCount s < 8 := by
-  have length : s.neighbours.val.length = 8 := s.neighbours.property
-  apply Nat.lt_of_lt_of_le (List.countP_lt_length_iff.mpr ⟨row, member, by simp [notPending]⟩)
-  rw [length]
-
-/-- When a default table has a slot for a new resolution, denial of its
-reservation implies unread upward work will wake the driver. -/
-theorem denied_resolution_has_upward_work {s : ArrayLink} {ipv6 : Bool}
-    (width : s.owed_up_len.val ≤ 32)
-    (available : if ipv6 then pendingNdCount s < 8 else pendingArpCount s < 8)
-    (denied : Link.has_resolution_credit Mem s ipv6 = ok false) :
-    0 < s.owed_up_len.val := by
+/-- A lookup is refused only while Link owes IP a notice. -/
+theorem denied_resolution_has_upward_work {s : ArrayLink} {ipv6 : Bool} (width : s.owed_up_len.val ≤ 32)
+    (denied : Link.has_resolution_credit Mem s ipv6 = ok false) : 0 < s.owed_up_len.val := by
   have arp := pending_arp_count_le s
   have nd := pending_nd_count_le s
   rw [has_resolution_credit_spec s ipv6 width, ok.injEq, decide_eq_false_iff_not] at denied
-  by_contra noWork
-  apply denied
-  cases ipv6
-  · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and, decide_eq_true_eq] at available denied
-    split_ifs at denied <;> omega
-  · simp only [↓reduceIte, Bool.not_true, Bool.false_and, Bool.false_eq_true] at available denied
-    omega
+  split_ifs at denied <;> omega
 
 /-- Once the native admission guard succeeds, a single new live row can
 use its reservation without displacing any previously admitted report. -/
@@ -469,7 +429,6 @@ theorem ResolutionCapacity.admitted {s after : ArrayLink} {ipv6 : Bool}
   rw [has_resolution_credit_spec s ipv6 width, ok.injEq, decide_eq_true_eq] at guard
   unfold ResolutionCapacity
   rw [sameLength]
-  have available := guard.2
   omega
 
 /-! ## Conversions between translated interface types and `Link.Calls` -/

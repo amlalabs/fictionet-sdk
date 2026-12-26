@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsSequence
-import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsCalls
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsCommit
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsPolls
 import StackProofs.Effect.Sockets.Close

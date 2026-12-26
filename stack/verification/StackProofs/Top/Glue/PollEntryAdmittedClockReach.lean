@@ -1,7 +1,5 @@
-import StackProofs.Top.Glue.PollEntryAcquireSpec
+import StackProofs.Top.Glue.PollEntryUdpErrors
 import StackProofs.Top.Glue.PollEntryRoutesSpec
-import StackProofs.Top.Glue.PollEntrySocketSyncSpec
-import StackProofs.Top.Glue.PollTransportIdleSpec
 
 /-! # Admitted-clock reachability (`ReachAt`) and closing-sweep history preservation
 

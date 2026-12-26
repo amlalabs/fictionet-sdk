@@ -1,4 +1,8 @@
-import StackProofs.Top.Glue.PollTcpSentLinkSending6Fields
+import LinkLayer.Effect.Discovery.SendingQuiet
+import LinkLayer.Effect.WrapResolved
+import StackProofs.Top.Driven.Call
+import StackProofs.Effect.Tx.Memory
+import LinkLayer.Top.Deps.Wrap
 import LinkLayer.Top.Deps.SolicitAtInv
 import LinkLayer.Top.Deps.NdReady
 import LinkLayer.Top.RequestHeaderReads
