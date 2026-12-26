@@ -181,9 +181,10 @@ theorem row_answer_opens (lwE : PoolProofs.Lawful eR eM) {lawful : PoolProofs.La
     (run : arrive_row_with_mtu iR iM eR eM row key decoded seg bytes net sp dp ce offers now mtu = ok (reply, next)) :
     next.incarnation.state = .Closed ∧ TcpEffect.StaysEmpty row next ∨
       Offered next (2 ^ 32 + seg.seq.val) (min (lawful.view row.recv_buffer.storage).length 65535) := by
-  obtain ⟨ticked, tick, ended, waits⟩ := ticks_first run
+  obtain ⟨ticked, handled, tick, rfl, ended, waits⟩ := ticks_first run
   rcases row_ticked lwE timed tick with closed | ⟨timed, kept⟩
-  · exact .inl (ended closed ▸ ⟨closed, row_ticked_empty tick⟩)
+  · obtain rfl := ended closed
+    exact .inl ⟨closed, row_ticked_empty tick⟩
   have answer := answer.kept kept
   have run := waits answer.state (by rw [TcpLayerHas.has_eq, answer.flags, arrive.ACK_eq]; rfl)
   rw [unscaled] at run

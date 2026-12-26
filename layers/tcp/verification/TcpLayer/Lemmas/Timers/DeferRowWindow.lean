@@ -14,7 +14,7 @@ began to wait. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpProtoSpec
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
