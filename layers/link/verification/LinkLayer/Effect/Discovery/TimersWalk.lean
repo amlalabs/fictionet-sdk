@@ -91,9 +91,9 @@ private theorem cache_walk {now : U64} : ∀ (st : ArrayLink) (place : Usize) (r
     · rename_i held
       have held : row.address ≠ 0#u128 := by simpa using held
       obtain ⟨want, _, wants, step⟩ := bind_pair_ok_elim step
-      obtain ⟨_, timed, step⟩ := bind_ok_elim step
       obtain rfl : want = row.want_ns := by
         cases is : row.want_ns <;> rw [is] at wants <;> exact (Prod.mk.inj (Library.ok_inj wants)).1.symm
+      obtain ⟨_, timed, step⟩ := bind_ok_elim step
       refine .single (.neighbour read held ?_ step)
       split at timed
       · exact .inr timed
