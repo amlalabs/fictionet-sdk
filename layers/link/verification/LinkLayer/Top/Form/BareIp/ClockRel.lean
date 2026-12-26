@@ -69,9 +69,6 @@ theorem request6_step (rel : BareIpClockRel (ahead := ahead) c₀ s t l h) (now 
   rw [rel.clock] at after
   exact ⟨next, own, reports, ran, rel.set after rfl, clock⟩
 
-#print axioms later
-#print axioms request6_step
-
 end BareIpClockRel
 
 end LinkLayerForm

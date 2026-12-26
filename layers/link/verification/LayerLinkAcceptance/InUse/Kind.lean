@@ -55,9 +55,9 @@ structure Kind (medium : Medium) (mtu : U32) (c₀ : _root_.Link.Calls.Config)
       Behind s' t (l ++ [.directSetIpv4Broadcasts
         ((broadcasts.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h
   request : ∀ {s t l h} (request : fictionet_interface_packets.AddressRequest), Behind s t l h →
-    ∃ s' time own reports ticks, discovery.Link.request Mem s t request = ok s' ∧ s'.now = s.now ∧
-      OnlyTime t.val ticks ∧ time ≤ t.val ∧ (medium = .Ethernet → 1280 ≤ mtu.val → time = t.val) ∧
-      Behind s' t (l ++ ticks.map .normal ++
+    ∃ s' time own reports events, discovery.Link.request Mem s t request = ok s' ∧ s'.now = s.now ∧
+      CallStarts c₀ l t events ∧ time ≤ t.val ∧ (medium = .Ethernet → 1280 ≤ mtu.val → time = t.val) ∧
+      Behind s' t (l ++ events ++
         [.directRequest6 time (readAddressRequest request) own reports]) h
   station : ∀ {s t l h} (mac : Std.Array U8 6#usize) (individual : _root_.Link.Eth.isGroup (macOf mac) = false),
     medium = .Ethernet → Behind s t l h →
