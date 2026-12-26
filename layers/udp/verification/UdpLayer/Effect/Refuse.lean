@@ -44,4 +44,16 @@ theorem refuse_effect (s : Udp X M P R AD) (at_ : Usize) (s2 : Udp X M P R AD) :
     | absent write => simp [Udp.refuse, write]
     | popped write pop => simp [Udp.refuse, write, pop]
 
+/-- Every run of `unsent` refuses the first datagram of the chosen row, and writes neither the rows nor the time of
+the deferral besides. -/
+theorem unsent_run {s s' : Udp X M P R AD} {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why = ok s') :
+    ∃ s2, Udp.refuse mem { s with chosen := core.num.Usize.MAX } s.chosen = ok s2 ∧ s'.rows = s2.rows ∧
+      s'.deferred_at = s2.deferred_at := by
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent at run
+  obtain ⟨s2, refused, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  exact ⟨s2, refused, rfl, rfl⟩
+
 end UdpLayerSim
