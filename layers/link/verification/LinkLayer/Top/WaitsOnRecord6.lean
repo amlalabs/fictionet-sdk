@@ -47,9 +47,8 @@ private theorem looked_up (inv : StateInv c s q) {row : nd.Neighbour6} (member :
   refine ⟨readEntry row.entry, by rw [cache_of_mem inv member some_, looks.2]; rfl, ?_⟩
   simp [readEntry, readReach, looks.1]
 
-private theorem recorded (inv : StateInv c s q) (early : t.val < s.due.val) (told : s.owed_up_len.val = 0)
-    (known : ∀ {b e}, q.nd.cache b = some e → ¬ q.nd.CoolingDown b t.val) {u : U64}
-    (asks : 0 < s.owed_up_len.val ∨ RowOpen6 s address ∨ noSource s.nd = true ∨ NoPlace6 s u address) :
+private theorem recorded (inv : StateInv c s q) (early : t.val < s.due.val) (known : ∀ {b e}, q.nd.cache b = some e → ¬ q.nd.CoolingDown b t.val) {u : U64}
+    (asks : RowOpen6 s address ∨ noSource s.nd = true ∨ NoPlace6 s u address) :
     NoneAssigned6 s ∨ WaitRecorded6 q.nd (ip6Of address) t.val := by
   cases source : noSource s.nd with
   | true =>
@@ -59,8 +58,7 @@ private theorem recorded (inv : StateInv c s q) (early : t.val < s.due.val) (tol
     simp [isAssigned, is] at this
   | false =>
   refine .inr ?_
-  rcases asks with owed | ⟨some_, row, member, looks, rfl⟩ | none_ | none_
-  · omega
+  rcases asks with ⟨some_, row, member, looks, rfl⟩ | none_ | none_
   · exact .inl (looked_up inv member some_ looks)
   · exact absurd none_ (by simp [source])
   have eight : s.nd.cache.val.length = 8 := s.nd.cache.property
@@ -105,9 +103,9 @@ theorem _root_.LinkLayerForm.LinkClockRel.wait_recorded6 {target u : U64} (rel :
       WaitRecorded6 cs.state.nd (ip6Of address) t.val := by
   obtain ⟨cs, body⟩ := rel
   have there := body.at_target
-  exact (recorded there.inv early told (body.not_cooling · past)
-    (asks.owed.imp_right (.imp_right (.imp_right fun lacks =>
-      (lacks late).kept body.clock_le rfl rfl rfl fun _ => .inl)))).imp_right (⟨cs, there.runs, ·⟩)
+  have waits := ((asks.resolve_left (by omega)).waits late).resolve_left fun owed => owed.owed.ne' told
+  exact (recorded there.inv early (body.not_cooling · past)
+    (waits.imp_right (.imp (·.source) (·.kept body.clock_le rfl rfl rfl fun _ => .inl)))).imp_right (⟨cs, there.runs, ·⟩)
 
 /-- Without IPv6 the host has no address. -/
 theorem _root_.LinkLayerForm.DisabledV6EthClockRel.none_assigned6 {target : U64}
