@@ -161,6 +161,7 @@ theorem offNotices_step {c : Config} {q q' : State} {e : Ev}
   | retargetNa _ _ => obtain ⟨-, h6, -⟩ := st; rw [hd] at h6; cases h6
   | ns _ _ _ _ _ _ _ _ => obtain ⟨-, -, h6, -⟩ := st; rw [hd] at h6; cases h6
   | nsUnsendable _ _ _ => obtain ⟨-, h6, -⟩ := st; rw [hd] at h6; cases h6
+  | nsEnds _ _ => obtain ⟨-, h6, -⟩ := st; rw [hd] at h6; cases h6
   | dadNs _ _ _ _ _ _ _ => obtain ⟨-, -, h6, -⟩ := st; rw [hd] at h6; cases h6
   | dadEnd _ a =>
     obtain ⟨-, _, htest, -⟩ := st

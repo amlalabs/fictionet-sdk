@@ -1,5 +1,9 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollPull
-import StackProofs.Top.Glue.PollEgressFrame
+import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpRestTimers
+import TcpLayer.Top.Join.TimersRun
+import StackProofs.Top.Glue.PollEgressPhase
+import StackProofs.Top.Glue.PollTcpTurn
+import StackProofs.Top.Glue.PollUdpTurn
 import StackProofs.Top.Glue.PollPullDue
 import StackProofs.Top.Glue.PollUdpRetryClock
 import StackProofs.Top.Glue.PollRankLower
@@ -249,10 +253,7 @@ private theorem egress_round_polled {isIp udpEmpty tcpIdle : Bool} {s : State} {
       refine ⟨this.clock, fun bound => TcpSocketsPolled.trans ?_ (this.tcp bound)⟩
       exact .of_host rfl rfl rfl (fun _ => .refl _) (fun _ => rfl) id fun _ same => ⟨same, .refl _⟩
     cases went with
-    | Sent | Full => cases Library.ok_inj round; exact h1
-    | Nothing =>
-      obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
-      cases Library.ok_inj round; exact h1
+    | Sent | Full | Nothing => cases Library.ok_inj round; exact h1
     | Retry =>
       obtain ⟨⟨lower, st2, dev2⟩, lowerStep, round⟩ := Library.bind_ok_inv round
       simp only [uncurry_apply_pair] at round
@@ -285,10 +286,17 @@ private theorem until_blocked_polled {isIp udpEmpty tcpIdle : Bool} {start out :
     induction run with
     | stop ran => exact egress_round_polled tcpRows ran
     | next ran _ ih => exact (egress_round_polled tcpRows ran).trans ih
-  refine run.keeps (fun run => ?_) fun called kept => kept.trans ⟨rfl, fun bound =>
-    .of_host rfl rfl rfl (.of_held_text_waits · called) id
-      (fun idle => idle.held_text_waits tcpRows (stack_time_low bound) called)
-      fun laws same => ⟨same, .of_held_text_waits laws called⟩⟩
+  refine run.keeps ⟨fun turn kept => kept.trans (match turn with
+      | .turn _ _ => .of_tcp rfl rfl
+      | .told _ _ above => ⟨rfl, fun _ => socket_unblocked_tcp_polled tcpRows above⟩),
+    fun called kept => kept.trans ⟨rfl, fun bound =>
+      .of_host rfl rfl rfl (.of_held_text_waits · called) id
+        (fun idle => idle.held_text_waits tcpRows (stack_time_low bound) called)
+        fun laws same => ⟨same, .of_held_text_waits laws called⟩⟩,
+    fun ran kept => kept.trans ⟨rfl, fun bound =>
+      .of_host rfl rfl rfl (fun laws => (TcpLayerTopJoin.RowsKept.of_run_timers laws ran).fronts) id
+        (fun idle => idle.run_timers tcpRows (stack_time_low bound) ran)
+        fun _ same => nomatch same⟩⟩ fun run => ?_
   cases run with
   | full lower _ =>
     exact (EgressTcpPolled.of_tcp (b := { start.ifaceState with stack := _ }) (lower_drain_polled lower) rfl).trans
@@ -308,7 +316,5 @@ theorem egress_loop_tcp_polled {isIp udpEmpty : Bool} {start out : State} {befor
     (until_blocked_polled tcpRows)
 
 end
-
-#print axioms egress_loop_tcp_polled
 
 end StackGlue.Poll
