@@ -530,7 +530,7 @@ theorem ipEvolvedAt_arrive_v4
       refine ⟨pre ++ [.normal ev1], (fun h0 => absurd rfl h0), hAt1, hOn1, fun _ => ?_, (fun _ h0 => by cases h0)⟩
       exact ipEvolvedRel_heldThen_v4 (plain4 := plain4) (st := { st0 with q := q1 }) now atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
         hrun1 hinv6_q1 hkept1 hnow1 (by rw [hnow_t, hclk]; exact Nat.le_max_left _ _) hhd
-    · -- Subcase 2d: Dropped for an overlap or at a full table (`.discardOverlap4`, `.dropFull4`)
+    · -- Subcase 2d: The fragment and its reassembly are discarded for a partial overlap.
       obtain ⟨hbel1, habv1, hup1, hdwn1, htm1, hnr1, hns1⟩ :=
         fragment4_reads (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) (.inr hev1)
       have htm1' : ipEvolvedTime c₀ (.normal ev1) = some t := by

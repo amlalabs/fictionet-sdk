@@ -9,6 +9,7 @@ import LinkLayer.Lemmas.Arp.Cache
 import LinkLayer.Lemmas.Arp.Held
 import LinkLayer.Lemmas.Arp.Place
 import LinkLayer.Lemmas.Arp.Ring
+import LinkLayer.Lemmas.OwesFailure
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Constants
 
@@ -68,9 +69,16 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     obtain ⟨failed, failedRead, assessment⟩ := failed4_read_at s s.now addr
     cases failed with
     | true =>
-      exact ⟨s, { run := ofRun s (.failed groupRead failedRead), frame := rfl, inv := inv, requests_recorded := id, rows := .inl rfl, scheduled := (fun _ _ fresh _ =>
+      exact ⟨s, { run := ofRun s (.failed groupRead (.cooling failedRead)), frame := rfl, inv := inv, requests_recorded := id, rows := .inl rfl, scheduled := (fun _ _ fresh _ =>
         Bool.noConfusion (Result.ok_injective (failedRead.symm.trans fresh))) }⟩
     | false =>
+    obtain ⟨owes, owesRead, owed⟩ := LinkLayerOwesFailure.owes_failure4 inv addr
+    cases owes with
+    | true =>
+      exact ⟨s, { run := ofRun s (.failed groupRead (.owed failedRead owesRead)), frame := rfl, inv := inv, requests_recorded := id, rows := .inl rfl, scheduled := fun _ _ _ _ =>
+        .inl (LinkLayerOwesFailure.owes_failure_waits owesRead) }⟩
+    | false =>
+    have told : _root_.Link.Calls.Up.unreachable (bytes4 addr) ∉ q.nd.owedUp := fun here => Bool.false_ne_true (owed.mpr here)
     have notGroup : ¬ (addr.val / 2 ^ 28 = 14 ∨ addr = core.num.U32.MAX ∨
         (addr &&& 3#u32) = 3#u32 ∧ addr ∈ s.ipv4_broadcasts.val.take s.broadcasts_len.val) :=
       fun group => Bool.noConfusion (groupOf.mpr (by simpa only [Array.val_to_slice] using group))
@@ -84,7 +92,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     have hne_max : addr ≠ core.num.U32.MAX := fun h => notGroup (Or.inr (Or.inl h))
     have hne_14 : addr.val / 2 ^ 28 ≠ 14 := fun h => notGroup (Or.inl h)
     by_cases h0 : s.addresses_len = 0#usize
-    · refine ⟨s, { run := ofRun s (.unaddressed groupRead failedRead h0), frame := rfl, inv := inv, requests_recorded := id, rows := .inl rfl,
+    · refine ⟨s, { run := ofRun s (.unaddressed groupRead ⟨failedRead, owesRead⟩ h0), frame := rfl, inv := inv, requests_recorded := id, rows := .inl rfl,
                      scheduled := fun hpos _ _ _ => ?_ }⟩
       exfalso
       rw [h0] at hpos
@@ -106,7 +114,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         have hidx_lt : idx.val < 8 := by scalar_tac
         obtain ⟨n, hn_get, hne, haddr⟩ := hidx_ok hidx_lt
         by_cases hheld : n.kept = .Resolved ∧ s.now.val < n.until.val
-        · exact ⟨s, { run := (ofRun s (.held groupRead failedRead h0 (neighbours_len_eq s) hidx hidx_ne
+        · exact ⟨s, { run := (ofRun s (.held groupRead ⟨failedRead, owesRead⟩ h0 (neighbours_len_eq s) hidx hidx_ne
             (by rw [held_eq_spec, hn_get]; simp [hheld]))), frame := rfl, inv := inv, requests_recorded := id, rows := .inl rfl, scheduled := fun _ _ _ hnot => absurd hheld (hnot n (List.mem_of_getElem? hn_get) haddr) }⟩
         · have heldFalse : fictionet_layer_link.Link.held Mem s idx s.now = ok false := by
             rw [held_eq_spec, hn_get]; simp [hheld]
@@ -134,7 +142,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             have settled : pendingAt idx 8#usize before = false := by
               rw [beforeEq]; unfold pendingAt; rw [ite_eq_right hidx_ne]
               cases hk : n.kept <;> simp_all
-            exact ⟨s, { run := (ofRun s (.taken groupRead failedRead h0 (neighbours_len_eq s) hidx
+            exact ⟨s, { run := (ofRun s (.taken groupRead ⟨failedRead, owesRead⟩ h0 (neighbours_len_eq s) hidx
               (.own hidx_ne heldFalse) (.noCredit (mem_nb_ref s.neighbours) beforeRead settled noCredit))),
                         frame := same, inv := inv, requests_recorded := id, rows := .inl rfl, scheduled := fun _ _ _ _ => Or.inl work }⟩
           obtain ⟨used1, hused1, hused1_val⟩ := LinkStationSend.ok_of_spec
@@ -291,6 +299,9 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       rcases List.mem_or_eq_of_mem_set member with old | rfl
                       · exact inv.nb_arp_unresolved_wanted row old unresolved
                       · rfl
+                case nbTold =>
+                  rw [hs'_nb]
+                  exact inv.nb_told.set fun _ => by rw [newAddress, haddr]; exact told
                 case nbArpAttempts =>
                   exact fun row member unresolved => by
                       rw [hs'_nb] at member
@@ -387,7 +398,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                   | true => exact credit
                   | false => exact False.elim (blocked ⟨by rw [hk]; decide, credit⟩)
                 rw [pend]; exact .credit granted
-            exact ofRun s' (.taken groupRead failedRead h0 (neighbours_len_eq s) hidx (.own hidx_ne heldFalse)
+            exact ofRun s' (.taken groupRead ⟨failedRead, owesRead⟩ h0 (neighbours_len_eq s) hidx (.own hidx_ne heldFalse)
               (.write (mem_nb_ref s.neighbours) beforeRead' creditP hused1 hforget
                 (by rw [mem_nb_mut, array_as_mut_eq]) hmut
                 (by rw [row]; exact hrdy) (by rw [row]; exact hask)))
@@ -423,7 +434,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           have capacity := place_post.none (by rw [hfp8]; rfl)
           have unchangedRows : s'.neighbours = s.neighbours := by rw [hs'_f]
           have unchangedClock : s'.now = s.now := by rw [hs'_f]
-          refine ⟨s', { run := ofRun s' (.full groupRead failedRead h0 (neighbours_len_eq s) hidx hidx_eq
+          refine ⟨s', { run := ofRun s' (.full groupRead ⟨failedRead, owesRead⟩ h0 (neighbours_len_eq s) hidx hidx_eq
                           (by rw [hfp8] at hfp; exact hfp) hfreed hdue0 hask),
                         frame := by rw [hs'_f]
                         inv := hinv'
@@ -525,7 +536,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                 arp_due := s.arp_due } := by
               cases s
               rfl
-            exact ⟨s, { run := (ofRun s (.taken groupRead failedRead h0 (neighbours_len_eq s) hidx
+            exact ⟨s, { run := (ofRun s (.taken groupRead ⟨failedRead, owesRead⟩ h0 (neighbours_len_eq s) hidx
               (.fresh hidx_eq hfp hfp8) (.noCredit (mem_nb_ref s.neighbours) beforeRead notPendingAt credit))),
                         frame := same, inv := inv, requests_recorded := id, rows := .inl rfl, scheduled := fun _ _ _ _ => Or.inl work }⟩
           obtain ⟨used1, hused1, hused1_val⟩ := LinkStationSend.ok_of_spec
@@ -688,6 +699,9 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       rcases List.mem_or_eq_of_mem_set member with old | rfl
                       · exact inv.nb_arp_unresolved_wanted row old unresolved
                       · rfl
+                case nbTold =>
+                  rw [hs'_nb]
+                  exact inv.nb_told.set fun _ => told
                 case nbArpAttempts =>
                   exact fun row member unresolved => by
                       rw [hs'_nb] at member
@@ -752,7 +766,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                         rows := .inr ⟨fp.val, _, _, hold_get, rfl, rfl, hs'_nb⟩, scheduled := fun _ _ _ _ => Or.inr ⟨hdue_lt, by rw [hs'_f]; exact hpos, Or.inl ⟨n_new, ?_, rfl, rfl⟩⟩ }⟩
           · have row : lookupRow idx 8#usize (pendingAt idx 8#usize before) addr old = n_new := by
               rw [notPendingAt]; unfold lookupRow startRow; rw [ite_eq_left hidx_eq]; rfl
-            exact ofRun s' (.taken groupRead failedRead h0 (neighbours_len_eq s) hidx (.fresh hidx_eq hfp hfp8)
+            exact ofRun s' (.taken groupRead ⟨failedRead, owesRead⟩ h0 (neighbours_len_eq s) hidx (.fresh hidx_eq hfp hfp8)
               (.write (mem_nb_ref s.neighbours) beforeRead (by rw [notPendingAt]; exact .credit credit)
                 hused1 hforget (by rw [mem_nb_mut, array_as_mut_eq]) hmut (by rw [row]; exact hrdy) (by rw [row]; exact hask)))
           rw [hs'_nb]

@@ -334,7 +334,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
               obtain ⟨_, nb, hnb, hnb_a⟩ := place_post.found found
               exact absurd hnb_a (habs1 nb (List.mem_of_getElem? hnb))
             | owed _ _ _ _ _ _ owes =>
-              exact (hhat1 (Or.inl (LinkLayerOwesFailure.owes_failure_waits inv1.owed_up_start_lt owes))).elim
+              exact (hhat1 (Or.inl (LinkLayerOwesFailure.owes_failure_waits owes))).elim
             | noSource _ source =>
               obtain ⟨_, run, _, none_⟩ := assigned_source_spec s'.nd inv1.own_len_le
                 (fun i hi o ho => (inv1.own_nonzero i hi o ho).1)

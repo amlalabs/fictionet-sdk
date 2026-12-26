@@ -195,14 +195,14 @@ theorem until_blocked_walked {start out : p.State} {before changed resume : Bool
       PhaseRun (recordingDevice p.driver) now p.tcp p.udp isIp udpEmpty tcpIdle (start.recorded a) before
         (out.recorded b) changed resume) ∧ isIp = isIpMediumBool out.ifaceState.stack.link.medium := by
   obtain ⟨mid, marked, ended, run, settled⟩ := run
-  obtain ⟨_, _, _, _, _, -, made, listed, rfl⟩ := made
+  obtain ⟨_, _, _, _, calls, -, made, listed, rfl⟩ := made
   obtain ⟨_, _, same, _⟩ := EgressEnd.settle_iface settled
   have walked := until_blocked_run_walked run medium made
-  have writes_nothing := by obtain rfl | ⟨_, rfl⟩ := EgressEnd.ipCalls_told listed <;> rfl
+  have writes_nothing : ipCallsWriting calls = [] := by obtain rfl | ⟨_, rfl⟩ := EgressEnd.ipCalls_told listed <;> rfl
   rw [EgressEnd.settle_dev settled, same]
   exact ⟨walked.1.then (second := fun a b => b = a)
     ⟨[], [], .one (.still _ (.inr (.inr (.inr (.inr (.inr rfl))))) writes_nothing), List.append_nil⟩
-    fun _ b _ again same => by subst same; exact ⟨_, _, _, again, EgressEnd.settle_recorded settled b⟩, walked.2⟩
+    fun _ _ _ again same => by subst same; exact ⟨_, _, _, again, EgressEnd.settle_recorded settled _⟩, walked.2⟩
 
 theorem resume_walked {start out : p.State} (run : ResumeRun p.driver now p.tcp p.udp isIp start out) {steps : Steps}
     (medium : isIp = isIpMediumBool start.ifaceState.stack.link.medium) (made : ResumeSteps p isIp now start steps) :

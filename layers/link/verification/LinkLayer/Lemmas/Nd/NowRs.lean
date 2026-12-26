@@ -70,7 +70,7 @@ theorem bind_pair_ok_elim {α₁ α₂ β : Type} {m : Result (α₁ × α₂)} 
 
 abbrev LinkTuple38 :=
   Medium × Usize × U32 × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
-    Std.Array U32 4#usize × Usize × Usize × Std.Array Neighbour 8#usize × Usize × NeighbourHint × U64 × U64 × U64 × Std.Array nd.Own 4#usize × Usize ×
+    Std.Array U32 4#usize × Usize × Usize × Std.Array Neighbour 8#usize × Usize × NeighbourHint × U64 × U64 × Std.Array nd.Own 4#usize × Usize ×
     Std.Array nd.Neighbour6 8#usize × Std.Array nd.Router6 2#usize × U64 × U64 × U64 ×
     U8 × U32 × U8 × U8 × U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 ×
     fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 × U64 × U128 × Usize × Std.Array nd.Dest6 8#usize ×
@@ -379,7 +379,7 @@ theorem apply6_now_rs {s s' : ArrayLink} {now : U64} {addr : U128}
     cases rest with
     | absent _ | full _ _ _ => exact routerStep
     | forget _ forgotten => exact chain routerStep (forget6_now_rs forgotten)
-    | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact chain routerStep (give_up_place_now_rs giveUp)
+    | evictRefused _ _ _ _ _ _ _ _ giveUp => exact chain routerStep (give_up_place_now_rs giveUp)
     | fresh _ _ _ _ place | update _ place =>
       have finished := finish_apply6_now_rs place.finish
       exact chain (chain routerStep (evictionKeepsClock place.evict)) finished

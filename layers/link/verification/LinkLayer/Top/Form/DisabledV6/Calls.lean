@@ -355,6 +355,7 @@ theorem disabledV6EthConfigRel_pull_with_arp_record {c₀ : _root_.Link.Calls.Co
           (by frame_same) (by frame_same)
           (by
             state_frame_rest
+            case nbTold => exact (hq2_up ▸ inv2.shadow.nb_told).tail
             case owedUpStartLt => simp [s3, shadowLink, withMtu, hnxt_v, hcap_32]; exact Nat.mod_lt _ (by decide)
             case owedUpLenLe => have hle2 : s2.owed_up_len.val ≤ 32 := inv2.shadow.owed_up_len_le; change len1.val ≤ 32; omega
             case owedUpEq => rfl)

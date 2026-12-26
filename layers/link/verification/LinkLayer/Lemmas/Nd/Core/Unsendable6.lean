@@ -81,6 +81,8 @@ theorem let_go {told : ArrayLink} (inv : StateInv c s q) (live : row.failed = fa
         (by frame_same [post.frame]) (by frame_same)
         (by
           state_frame_rest
+          case nbTold =>
+            exact inv.nb_told.of_failures4 ((failures4_append ..).trans (by rw [failures4_unreachable6, List.append_nil]))
           case owedUpLenLe => omega
           case owedUpEq => rw [post.ring, List.map_append, ← inv.owed_up_eq]; rfl)
 

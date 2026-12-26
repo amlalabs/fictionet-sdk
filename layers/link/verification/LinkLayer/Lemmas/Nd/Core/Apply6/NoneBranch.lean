@@ -47,12 +47,23 @@ theorem MakesRoom.silentAt {c : _root_.Link.Calls.Config} {s : ArrayLink} {addre
     SilentAt c s.now.val e := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := room <;> exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
 
+theorem evict_failures4 {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} {t : Nat}
+    {claim : _root_.Link.Calls.EvictClaim} {a : _root_.Link.Nd.Ip6} {m : Bool} (removes : claim.Removes c q t a m q') :
+    failures4 q'.nd.owedUp = failures4 q.nd.owedUp := by
+  cases claim with
+  | peer | send => rcases removes with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+  | router =>
+    rcases removes with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
+    · exact (failures4_append ..).trans (by rw [failures4_unreachable6, List.append_nil]; rfl)
+    all_goals rfl
+
 /-- What a step that takes another neighbour's place leaves as it was. -/
 structure RoomKeeps (q q' : _root_.Link.Calls.State) : Prop where
   failed4 : q'.failed4 = q.failed4
   dadNonce : q'.nd.dadNonce = q.nd.dadNonce
   deferrals : q'.nd.deferrals = q.nd.deferrals
   dadRefused : q'.nd.dadRefused = q.nd.dadRefused
+  failures4 : failures4 q'.nd.owedUp = failures4 q.nd.owedUp
 
 theorem MakesRoom.keeps {c : _root_.Link.Calls.Config} {s : ArrayLink} {address : U128}
     {solicit : nd.Solicit} {e : _root_.Link.Calls.Ev} {q q' : _root_.Link.Calls.State}
@@ -61,10 +72,10 @@ theorem MakesRoom.keeps {c : _root_.Link.Calls.Config} {s : ArrayLink} {address 
   · have refused := step_evict_dadRefused step
     obtain ⟨_, read⟩ := LinkStep.evict_iff.mp step
     obtain ⟨_, failed4, nonce, deferrals⟩ := read.frame
-    exact ⟨failed4, nonce, deferrals, refused⟩
+    exact ⟨failed4, nonce, deferrals, refused, evict_failures4 read.body⟩
   · obtain ⟨_, _, read⟩ := LinkStep.collect_iff.mp step
     rw [read.next]
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Silent events that `apply6` may emit after its base transition. -/
 def Apply6SilentEvent (c : _root_.Link.Calls.Config) (s : ArrayLink)
@@ -601,6 +612,9 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                 exact howed_nd'
               case owedUpStartLt =>
                 exact hs2_ust
+              case nbTold =>
+                rw [hs2_keep.neighbours]
+                exact inv.nb_told.of_failures4 (failures4_act ..)
               case owedUpLenLe =>
                 exact hs2_ulen
               case owedUpEq =>
@@ -837,6 +851,9 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                   have hqb_arp : q_base.arp = q.arp := hqb_keep.arp
                   have hqb_own : q_base.nd.own = q.nd.own := hqb_keep.own
                   exact hl.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned, hqb_arp, hqb_own, hqb_cache] using h⟩
+            case nbTold =>
+              rw [hs2_keep.neighbours]
+              exact inv.nb_told.of_failures4 (failures4_act ..)
             case owedUpLenLe =>
               exact hs2_ulen
             case owedUpEq =>

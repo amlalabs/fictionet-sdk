@@ -254,10 +254,10 @@ theorem bareIpConfig_pull {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
           match item0 with
           | .Address rep => ok (fictionet_core.layer.Pulled.Up (.Address rep), popped)
           | .Parameters par => ok (fictionet_core.layer.Pulled.Up (.Parameters par), popped)
-          | .Unreachable hop resolution => do
+          | .Unreachable hop => do
               let a ← lift (core.num.U128.to_be_bytes hop)
               let s_e ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
-              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V6 a, resolution, packet := s_e }), popped)
+              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V6 a, packet := s_e }), popped)
           | .Unreachable4 hop => do
               let a ← lift (core.num.U32.to_be_bytes hop)
               let s_e ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()

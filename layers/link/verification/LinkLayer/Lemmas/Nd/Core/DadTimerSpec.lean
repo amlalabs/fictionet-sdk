@@ -175,6 +175,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
                   reply_link_ok := by rw [hrep_n]; exact hrel.reply_link_ok
                   anycast_at_ok := by rw [hany_n]; exact hrel.anycast_at_ok
                   target_assigned := hass_mono sol.target hrel.target_assigned }
+            case nbTold => exact inv.nb_told.of_failures4 (failures4_push _ _ rfl)
             case owedUpLenLe =>
               exact hs'_ulen
             case owedUpEq =>

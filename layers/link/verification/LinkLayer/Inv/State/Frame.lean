@@ -123,6 +123,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         arp_due_bound := h (.arp .arpDueBound)
         nb_want_unicast := h (.arp .nbWantUnicast)
         nb_arp_unresolved_wanted := h (.arp .nbArpUnresolvedWanted)
+        nb_told := h (.arp .nbTold)
         nb_arp_attempts := h (.arp .nbArpAttempts)
         nb_arp_counted := h (.arp .nbArpCounted)
         nb_hold_ends := h (.arp .nbHoldEnds)

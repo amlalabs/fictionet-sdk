@@ -377,7 +377,9 @@ private theorem settle_tcp {s out : p.State} {ended : EgressEnd} {marked : Bool}
   obtain ⟨turn, -⟩ | ⟨-, _, _, _, -, over, -, -, rfl⟩ := EgressEnd.settle_ran run
   · cases turn with
     | turn => exact here.covers
-    | told => exact .inl (Nat.zero_le _)
+    | told _ _ above =>
+      obtain ⟨_, _, _, _, rfl⟩ := StackEffect.socket_unblocked_ran above
+      exact .inl (by change (0#u64 : U64).val ≤ _; simp)
   · exact .inl over
 
 private theorem tcp_loop_carries : LoopCarries p isIp now (TcpInLoop p) (TcpInLoop p) where

@@ -1,3 +1,4 @@
+import LinkLayer.Effect.ReceiveLimit.TakesKnown
 import LinkLayer.Effect.ReceiveLimit.EgressHeaderCalls
 import LinkLayer.Effect.ReceiveLimit.EgressResolving
 import LinkLayer.Effect.ReceiveLimit.EgressWant
@@ -92,9 +93,10 @@ theorem send_to_free (s : ArrayLink) (d : Usize) (request : fictionet_interface_
 /-- Stated on the fields, so that it rewrites the call in any body. -/
 theorem sync_link_due_free (a b c e : U64) (f : U32 × U128)
     (g : fictionet_layer_udp.memory.Addresses (Std.Array U32 4#usize) (Std.Array U128 4#usize)) (h : Usize × Usize)
-    (link : ArrayLink) (ip : StackDriven.IpState R MB) (turn : layer.Turn) (lim : Usize) (gen : U64) :
-    Stack.sync_link_due (Stack.mk a b gen e f g h (withLimit lim link) ip turn) =
-      (Stack.sync_link_due (Stack.mk a b c e f g h link ip turn) >>= fun r => ok (limited (lim, gen) r)) := by
+    (link : ArrayLink) (ip : StackDriven.IpState R MB) (turn : layer.Turn) (lookups : Lookups) (lim : Usize)
+    (gen : U64) :
+    Stack.sync_link_due (Stack.mk a b gen e f g h (withLimit lim link) ip turn lookups) =
+      (Stack.sync_link_due (Stack.mk a b c e f g h link ip turn lookups) >>= fun r => ok (limited (lim, gen) r)) := by
   unfold Stack.sync_link_due
   by_cases due : link.due < link.arp_due <;>
     simp only [due, ↓reduceIte, bind_tc_eq, Std.bind_ok, limited, withLimit]
@@ -120,8 +122,8 @@ theorem defer_tcp_eth_free (s : Stack R MB) (d : Usize × U64) (tcp : fictionet_
     (request : fictionet_interface_packets.Frame U32) :
     tx.Stack.defer_tcp_eth mem (limited d s) tcp now request =
       (tx.Stack.defer_tcp_eth mem s tcp now request >>= fun r => ok (putFst d r)) := by
-  exact StackEffect.Tx.defer_tcp_eth_link (withLimit d.1) d.2 (want_free ..) (fun _ => resolving_free ..)
-    fun _ => sync_link_due_free (c := s.config_gen) ..
+  exact StackEffect.Tx.defer_tcp_eth_link (withLimit d.1) d.2 (LinkReceiveLimit.takes_known_same ..) (want_free ..)
+    (fun _ => resolving_free ..) fun s => sync_link_due_free (c := s.config_gen) ..
 
 theorem prepare_tcp_eth_free (s : Stack R MB) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) :
     tx.Stack.prepare_tcp_eth mem (limited d s) tcp =
@@ -160,8 +162,8 @@ theorem prepare_udp_unresolved_eth_free (s : Stack R MB) (d : Usize × U64) (udp
     (request : fictionet_interface_packets.Frame U32) :
     tx.Stack.prepare_udp_unresolved_eth mem (limited d s) udp now request =
       (tx.Stack.prepare_udp_unresolved_eth mem s udp now request >>= fun r => ok (putFst d r)) := by
-  exact StackEffect.Tx.prepare_udp_unresolved_eth_link (withLimit d.1) d.2 (want_free ..) (fun _ => resolving_free ..)
-    fun _ => sync_link_due_free (c := s.config_gen) ..
+  exact StackEffect.Tx.prepare_udp_unresolved_eth_link (withLimit d.1) d.2 (LinkReceiveLimit.takes_known_same ..) (want_free ..)
+    (fun _ => resolving_free ..) fun s => sync_link_due_free (c := s.config_gen) ..
 
 theorem prepare_udp_eth_free (s : Stack R MB) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) :
     tx.Stack.prepare_udp_eth mem (limited d s) udp =

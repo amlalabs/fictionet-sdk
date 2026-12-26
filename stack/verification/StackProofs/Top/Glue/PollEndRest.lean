@@ -27,6 +27,8 @@ structure RestKept (p : PublicProfile) (isIp : Bool) (now : time.Instant) (Rest 
   udp : ∀ {a b : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {went : iface.Went}, Rest a.stack →
     went = .Sent ∨ went = .Full →
     iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set') → Rest b.stack
+  /-- The turn of the lookups may change. -/
+  lookups : ∀ {s : Stack p.R p.MB} {lookups : Lookups}, Rest s → Rest { s with lookups }
 
 variable {Rest : Stack p.R p.MB → Prop} (kept : RestKept p isIp now Rest)
 
@@ -147,8 +149,8 @@ theorem EgressLoopAnswered.rests {start out : p.State} {before changed noFull : 
   obtain ⟨quiet, _, _, _, _, _, _, carried, _, _, rfl, last⟩ := ended.cases
   refine ⟨public_, quiet, ?_⟩
   obtain ⟨_, rfl⟩ | ⟨_, _, turn⟩ := last
-  · exact carried
-  · exact turn_rests kept carried turn nofun
+  · exact kept.lookups carried
+  · exact kept.lookups (turn_rests kept carried turn nofun)
 
 #print axioms EgressLoopAnswered.rests
 

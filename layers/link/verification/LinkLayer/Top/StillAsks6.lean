@@ -40,7 +40,7 @@ private structure MayAsk6 (link : ArrayLink) (address : U128) : Prop where
   unknown : ∀ row ∈ link.nd.cache.val, row.address = address → LooksUp row
 
 private theorem MayAsk6.looked_up (ask : MayAsk6 a address) (distinct : CacheNodup a) (places : 0 < a.upward_notices.val)
-    (start : a.owed_up_start.val < 32) (width : a.owed_up_len.val ≤ 32)
+    (width : a.owed_up_len.val ≤ 32)
     (run : discovery.Link.resolve6_now Mem a now address = ok b) :
     LookupOwed6 b address ∨ NoPlace6 b address := by
   cases (resolve6_now_effect Mem _ _ _ _).mp run with
@@ -58,7 +58,7 @@ private theorem MayAsk6.looked_up (ask : MayAsk6 a address) (distinct : CacheNod
       obtain ⟨-, row, read, named⟩ := post.found (by simpa using found)
       have member := List.mem_of_getElem? read
       exact .inl ⟨distinct, places, .inr (.inl ⟨ask.specified, row, member, ask.unknown row member named, named⟩)⟩
-    | owed _ _ _ _ _ _ owes => exact .inl ⟨distinct, places, .inl (LinkLayerOwesFailure.owes_failure_waits start owes)⟩
+    | owed _ _ _ _ _ _ owes => exact .inl ⟨distinct, places, .inl (LinkLayerOwesFailure.owes_failure_waits owes)⟩
     | noSource _ none_ => exact .inl ⟨distinct, places, .inr (.inr (ask.source none_))⟩
     | noCredit _ _ _ denied => exact .inl ⟨distinct, places, .inl (denied_resolution_has_upward_work width denied)⟩
     | full allowed claim full =>
@@ -69,7 +69,7 @@ private theorem MayAsk6.looked_up (ask : MayAsk6 a address) (distinct : CacheNod
     cases lookup_steps absent run with
     | full _ claim full => exact .inr ⟨_, claim, full⟩
     | update found => exact absurd rfl found
-    | evictRefused _ _ _ _ _ _ _ _ _ giveUp =>
+    | evictRefused _ _ _ _ _ _ _ _ giveUp =>
       cases (give_up_place_effect Mem _ _ _ _).mp giveUp with
       | resolving _ _ capacity queue =>
         obtain rfl := Library.ok_inj ((up_capacity_spec _).symm.trans capacity)
@@ -148,7 +148,7 @@ theorem LinkCalled.looks_up6 {defers : Prop} (called : LinkCalled .DEFAULT defer
       · rename_i late
         exact absurd (show headed.due.val ≤ headed.now.val from late) (Nat.not_le.mpr early)
       · obtain rfl := Library.ok_inj timers
-        exact ask.looked_up distinct called.notices called.ready.1.owed_up_start called.ready.1.owed_up_len look
+        exact ask.looked_up distinct called.notices called.ready.1.owed_up_len look
   · have owes : LookupOwed6 headed (core.num.U128.from_be_bytes hop) := ⟨distinct, called.notices, .inl owed⟩
     exact .inl (want_preserves lookupOwed6Keeper owes ran)
 

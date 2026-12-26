@@ -268,6 +268,12 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
                 · change isPending n.kept at unresolved
                   rw [hnr] at unresolved
                   cases unresolved
+          case nbTold =>
+            rw [hs2_nb_val]
+            exact inv1.nb_told.set fun pending => by
+              change isPending n.kept at pending
+              rw [hnr] at pending
+              cases pending
           case nbArpAttempts =>
             exact fun row member unresolved => by
                 rw [hs2_nb_val] at member

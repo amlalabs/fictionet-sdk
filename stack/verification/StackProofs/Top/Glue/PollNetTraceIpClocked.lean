@@ -97,6 +97,7 @@ theorem heldCalls_clocked (made : heldCalls up ip u now = ok calls) : IpCallsAt 
 theorem packetCalls_clocked {packet : fictionet_interface_packets.ToIp (Slice U8)}
     (made : packetCalls up ip u now packet = ok calls) : IpCallsAt now calls := by
   unfold packetCalls at made
+  obtain ⟨_, _, made⟩ := StackEffect.RouteTold.of_run made
   obtain ⟨⟨answer, _⟩, _, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
   cases answer with

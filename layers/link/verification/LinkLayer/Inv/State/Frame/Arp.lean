@@ -23,7 +23,7 @@ namespace LinkStateFrame
 inductive ArpFld where
   | clockEq | addrs4Len | addrs4Nodup | addrs4Perm | nbNodup | nbUnfailed | nbResolvedInTable
   | tablePro | tableNodup | askedBound | askedSpacing | nbAskedLe | arpDueBound
-  | nbWantUnicast | nbArpUnresolvedWanted | nbArpAttempts | nbArpCounted | nbHoldEnds | nbArpWaiting
+  | nbWantUnicast | nbArpUnresolvedWanted | nbTold | nbArpAttempts | nbArpCounted | nbHoldEnds | nbArpWaiting
   | nbArpCooldown
   | nbUsedBound | nbHintValid | nbEmptyCleared
   deriving DecidableEq, Repr
@@ -46,6 +46,7 @@ def ArpFld.reads : ArpFld → List Part
   | .arpDueBound => [.addressesLen, .neighbours, .arpDue]
   | .nbWantUnicast => [.neighbours]
   | .nbArpUnresolvedWanted => [.neighbours]
+  | .nbTold => [.neighbours]
   | .nbArpAttempts => [.neighbours]
   | .nbArpCounted => [.neighbours]
   | .nbHoldEnds => [.neighbours, .now, .unreachableMs]
@@ -72,6 +73,7 @@ def ArpFld.specReads : ArpFld → List SpecPart
   | .arpDueBound => []
   | .nbWantUnicast => []
   | .nbArpUnresolvedWanted => []
+  | .nbTold => [.ndOwedUp]
   | .nbArpAttempts => [.arpUnanswered, .failed4]
   | .nbArpCounted => [.arpUnanswered, .failed4]
   | .nbHoldEnds => []
@@ -115,6 +117,7 @@ def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q
   | .nbWantUnicast => ∀ n ∈ s.neighbours.val, LinkEffect.isPending n.kept → n.want = .Yes →
         n.address ≠ core.num.U32.MAX ∧ n.address.val / 2 ^ 28 ≠ 14
   | .nbArpUnresolvedWanted => ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept → row.want = .Yes
+  | .nbTold => LookupsTold s.neighbours.val q.nd.owedUp
   | .nbArpAttempts => ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept →
         row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q row)
   | .nbArpCounted => ArpCounted s.neighbours.val q.arp.unanswered q.failed4
@@ -156,6 +159,7 @@ theorem ArpFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | arpDueBound => exact h.arp_due_bound
   | nbWantUnicast => exact h.nb_want_unicast
   | nbArpUnresolvedWanted => exact h.nb_arp_unresolved_wanted
+  | nbTold => exact h.nb_told
   | nbArpAttempts => exact h.nb_arp_attempts
   | nbArpCounted => exact h.nb_arp_counted
   | nbHoldEnds => exact h.nb_hold_ends
@@ -263,6 +267,10 @@ theorem ArpFld.frame (f : ArpFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLi
     simp only [ArpFld.holds] at h ⊢
     simp only [e0]
     exact h
+  | nbTold =>
+    have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    have g0 : q'.nd.owedUp = q.nd.owedUp := hq .ndOwedUp (by decide)
+    simpa only [ArpFld.holds, e0, g0] using h
   | nbArpAttempts =>
     have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
     have g0 : q'.arp.unanswered = q.arp.unanswered := hq .arpUnanswered (by decide)

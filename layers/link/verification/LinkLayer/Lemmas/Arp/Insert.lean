@@ -270,6 +270,8 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                   exact inv₁.nb_want_unicast _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw
           case nbArpUnresolvedWanted =>
             exact fun row member unresolved => inv₁.nb_arp_unresolved_wanted row (waiting row member unresolved).1 unresolved
+          case nbTold =>
+            exact fun row member unresolved => inv₁.nb_told row (waiting row member unresolved).1 unresolved
           case nbArpAttempts =>
             intro row member unresolved
             obtain ⟨there, different⟩ := waiting row member unresolved

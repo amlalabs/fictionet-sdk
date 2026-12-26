@@ -1,6 +1,9 @@
 import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Top.Glue.PollNativeUnifiedIpControl
+import StackProofs.Top.Glue.PollPublicPollJoinRun
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsFull
+import StackProofs.Top.Glue.PollPublicPollJoinSocketsRooms
+import StackProofs.Top.Glue.PollPublicPollJoinSocketsUdpRan
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
 import StackProofs.Top.Glue.PollPublicPollJoinUdpQuiet
@@ -43,7 +46,8 @@ private theorem ip_told {ip : StackEffect.StackIp p.R p.MB} (lookups : Lookups)
     lower := ?_
     ready := ⟨ready.linkDue, ready.linkClock, by change ip.host.now.val ≤ _; rw [host]; exact ready.ipClock⟩
     sources := { at_.lower.sources with }, anyIpCopied := at_.lower.anyIpCopied.trans (by rw [host])
-    installed := at_.lower.installed.of_same (by rw [host]; exact .refl _), owed := ⟨rfl⟩
+    installed := at_.lower.installed.of_same (by
+      change SameSettled _ ip; unfold SameSettled; rw [host]; exact .refl _), owed := ⟨rfl⟩
     held := at_.lower.held.same_link rfl (by simp only [liveAddrs4, host]) (by simp only [liveGateway4, host])
       (configured6 := by simp only [ipConfiguredCidrs6, host])
     arp := at_.lower.arp.frame rfl (List.append_nil _) rfl }
@@ -71,16 +75,18 @@ private theorem udp_told {next : p.UdpTable} (run : sockets.udp.UdpSockets.unblo
   rw [socket_udp_unblock_eq] at run
   obtain ⟨layer, told, run⟩ := Library.bind_ok_inv run
   obtain rfl := Library.ok_inj run
-  obtain ⟨_, _, _, since⟩ := at_.udpSince
+  obtain ⟨_, _, _, since⟩ := PublicPollAt.udpSince at_
   obtain ⟨_, ran, after⟩ := since.unblocked
   obtain rfl := Library.ok_inj (told.symm.trans ran)
   have fields := (udp_unblocked_of_run (udpRowsOkOfLawful p.storage.udpLayer.rows) since.state.body.count told).1.fields
   have aged : UdpTableAged p.udp before.sockets.udp { before.sockets.udp with udp := layer } :=
     .of_rows rfl rfl rfl (udpUnblocked_aged p.storage.udpLayer told)
-  exact (at_.udpStep (synced.withUdp (by rw [fields]; rfl)) (items := []) (List.forall_mem_nil _) after
-    (List.append_nil _).symm
+  exact (PublicPollAt.udpStep at_
+    (synced.withUdp (next := { before.sockets.udp with udp := layer }) (by rw [fields])) (items := [])
+    (List.forall_mem_nil _) after (List.append_nil _).symm
     (aged.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows)
-    (aged.rooms p.storage.udpEntries at_.udp.rooms) (·.resolve_right nofun)
+    (aged.rooms p.storage.udpEntries at_.udp.rooms)
+    (fun marks => marks.elim id fun ⟨_, no⟩ => (List.not_mem_nil no).elim)
     (.of_entries rfl fun _ => rfl)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩
 
 theorem public_lookups_law (p : PublicProfile) : PublicLookupsLaw p := by
@@ -89,6 +95,6 @@ theorem public_lookups_law (p : PublicProfile) : PublicLookupsLaw p := by
   | turn lookups => exact ip_told lookups (.inl rfl)
   | told lookups heard above =>
     obtain ⟨_, _, tcp, udp, rfl⟩ := StackEffect.socket_unblocked_ran above
-    exact .then .trans (ip_told lookups (.inr heard)) (.then .trans (tcp_told tcp).sent (udp_told udp).sent)
+    exact .then .trans (ip_told lookups (.inr heard)) (.then .trans (.sent (tcp_told tcp)) (.sent (udp_told udp)))
 
 end StackGlue.Poll

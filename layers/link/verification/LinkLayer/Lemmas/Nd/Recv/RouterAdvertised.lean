@@ -680,10 +680,12 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         dueBound sf →
         NdCooldownInv sf.nd.cache.val sf.now.val q_final.nd →
         StateInv c sf q_final := by
-      exact router_advertised_mk_inv c s q inv env rd hop lifetime retrans_timer s1 q1 hs1_eq hs1_now base_new
+      exact fun sf changed own cache due cool => router_advertised_mk_inv c s q inv env rd hop lifetime retrans_timer s1 q1 hs1_eq hs1_now base_new
           reach_new seed_new hreach_pos hbase_le hreach_rok hseed_ok hretrans_bounds' hmtu_bounds' s1_rl
           fullOmit hs1_rl_eq inv1_rl s3 hs3_up_le hs3_eq hq1_rd o_rl r_rl hq1_rl_eq m1_ra hm_rl_mono hs4_f
-          hs4_own hs4_cache hbc4 hbcl4 hs4_sol hs4_last
+          hs4_own hs4_cache hbc4 hbcl4 hs4_sol hs4_last sf changed own cache due cool (by
+            have ring := congrArg failures4 hs3_read
+            rwa [failures4_push _ _ (by split <;> rfl), hs2_read, ← inv1_rl.owed_up_eq] at ring)
     by_cases htc : (((reachable != 0#u64) && (reachable != s1.nd.base_reachable_ms)) || (retrans_timer != 0#u32)) = true
     · have hown4 : s4.nd.own_len.val ≤ 4 := by rw [hs4_f.keeps.nd_own_len]; exact inv1_rl.own_len_le
       obtain ⟨s5, refresh_deadlines_post⟩ := deps.refresh_deadlines_spec s4 hown4

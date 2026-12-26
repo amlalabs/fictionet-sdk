@@ -78,12 +78,12 @@ private theorem pop_owed_with_now {s s' : ArrayLink} {off : Usize} {item : Owed}
 private def linkOfDropTuple
     (r : Medium × Usize × U32 × Array U8 6#usize × Array U32 4#usize × Usize ×
       Array U32 4#usize × Usize × Usize × Array Neighbour 8#usize × Usize × NeighbourHint ×
-      U64 × U64 × U64 × nd.Nd memory.Arrays (Array U32 4#usize) (Array Neighbour 8#usize)
+      U64 × U64 × nd.Nd memory.Arrays (Array U32 4#usize) (Array Neighbour 8#usize)
         (Array nd.Own 4#usize) (Array nd.Neighbour6 8#usize) (Array nd.Router6 2#usize)
         (Array nd.Dest6 8#usize) (Array Owed 8#usize) (Array OwedUp 32#usize) ×
       Array Owed 8#usize × Usize × Usize × Array OwedUp 32#usize × Usize × Usize × Usize ×
       U64 × U64 × U64 × When × When × When) : ArrayLink :=
-  let (m, i, i1, a, t, i2, t1, i3, i4, t2, i5, nh, i6, i7, i8, n, t3, i9, i10, t4, i11, i12, i13,
+  let (m, i, i1, a, t, i2, t1, i3, i4, t2, i5, nh, i6, i7, n, t3, i9, i10, t4, i11, i12, i13,
     i14, i15, i16, w, w1, w2) := r
   { medium := m, receive_limit := i, device_mtu := i1, address := a, addresses := t,
     addresses_len := i2, ipv4_broadcasts := t1, broadcasts_capacity := i3, broadcasts_len := i4,

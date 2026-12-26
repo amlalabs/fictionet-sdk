@@ -333,21 +333,22 @@ private theorem timers_iff {c : Prop} [Decidable c] {now ms since deadline since
   · rw [ite_eq_left stamped, ite_eq_left stamped]
     constructor
     · intro run
-      cases state : reach <;> simp only [state, lift, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at run
+      cases state : reach <;>
+        simp only [state, lift, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, Library.bind_eq_ok, ok.injEq,
+          Prod.mk.injEq] at run
       case Reachable | Delay =>
-        obtain ⟨_, timer, run⟩ := Library.bind_ok_inv run
-        cases run
+        obtain ⟨_, timer, rfl, rfl, rfl⟩ := run
         first | exact ⟨rfl, .reachable rfl timer, rfl⟩ | exact ⟨rfl, .delay rfl timer, rfl⟩
-      all_goals cases run
+      all_goals obtain ⟨rfl, rfl, rfl⟩ := run
       · exact ⟨rfl, .incomplete rfl, rfl⟩
       · exact ⟨rfl, .stale rfl, rfl⟩
       · exact ⟨rfl, .probe rfl, rfl⟩
     · rintro ⟨rfl, timer, rfl⟩
       cases timer with
-      | incomplete state | stale state | probe state => subst state; rfl
+      | incomplete state | stale state | probe state => subst state; simp [apply6IsReachable]
       | reachable state timer | delay state timer =>
         subst state
-        simp [lift, Std.bind_ok, timer, apply6IsReachable]
+        simp [lift, timer, apply6IsReachable]
   · simp only [ite_eq_right stamped, ok.injEq, Prod.mk.injEq, eq_comm]
 
 /-- The same where the body hands the link on with the timers. -/
@@ -372,15 +373,15 @@ private theorem timers_state_iff {c : Prop} [Decidable c] {now since deadline si
         ok (st, now, deadline, last)
       else ok (st, since, deadline, kept) : Result (Link M A N O N6 R6 D6 Ow OU × U64 × U64 × When)) =
         ok (st', since', deadline', last) ↔
-    st' = st ∧ if c then since' = now ∧ Apply6Deadline now st.nd.reachable_ms reach deadline' ∧
+    st = st' ∧ if c then since' = now ∧ Apply6Deadline now st.nd.reachable_ms reach deadline' ∧
         last = (if apply6IsReachable reach = true then .At now else kept)
       else since' = since ∧ deadline' = deadline ∧ last = kept := by
   rw [← timers_iff (c := c) (now := now) (ms := st.nd.reachable_ms) (since := since) (deadline := deadline)
     (reach := reach) (kept := kept)]
   by_cases stamped : c
   · simp only [ite_eq_left stamped]
-    cases reach <;> simp [lift, Std.bind_ok, Library.bind_eq_ok, eq_comm, and_left_comm]
-  · simp [ite_eq_right stamped, eq_comm]
+    cases reach <;> simp [lift, Library.bind_eq_ok, and_left_comm]
+  · simp [ite_eq_right stamped]
 
 /-- The timers of the row are those of `Apply6Stamp`, and the last confirmation is `apply6Confirmed`. -/
 private theorem stamp_of_timers {now ms since deadline : U64} {reach : nd.Reach} {before : nd.Neighbour6}
@@ -448,8 +449,10 @@ local macro "place_tail_to_run" : tactic => `(tactic| (
     subst hw1
     rw [restamp_body] at ht
     first
-      | obtain ⟨rfl, read⟩ := timers_state_iff.mp ht
-      | have read := timers_iff.mp ht
+      | obtain ⟨_, since, deadline, last⟩ := timers
+        obtain ⟨rfl, read⟩ := timers_state_iff.mp ht
+      | obtain ⟨since, deadline, last⟩ := timers
+        have read := timers_iff.mp ht
     simp only [uncurry_apply_pair] at h
     obtain ⟨stamp, rfl⟩ := stamp_of_timers read
     have place := Apply6Place.mk (mem := mem) (slice := hsl) (row := hbefore) (evict := evict) (sameReach := hsame)

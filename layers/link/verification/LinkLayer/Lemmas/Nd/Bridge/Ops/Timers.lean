@@ -221,7 +221,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
     have eq := Library.ok_inj (hy'.symm.trans hy)
     cases y'; cases y
     simp only [LinkMarkFree.rowOf, Prod.mk.injEq] at eq
-    rcases eq with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    rcases eq with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     rfl
   subst hyEq
   refine ⟨fun nb hnb => ?_, fun hup0 nb hnb hnz hfl => ?_⟩

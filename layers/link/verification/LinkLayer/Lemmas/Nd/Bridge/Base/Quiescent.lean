@@ -314,8 +314,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
     (hsol_ok : (actions.solicit = .Multicast → ∃ en, after = some en ∧ en.reach = .Incomplete) ∧
       (actions.solicit = .Unicast → ∃ en, after = some en ∧ en.reach = .Probe))
     (hinc_sol : ∀ en, after = some en → (en.reach = .Incomplete ∨ en.reach = .Probe) →
-      en.reach ≠ n.entry.reach → actions.solicit ≠ .Nothing)
-    (existingIncomplete : ∀ en, after = some en → en.reach = .Incomplete → n.entry.reach = .Incomplete) :
+      en.reach ≠ n.entry.reach → actions.solicit ≠ .Nothing) :
     ∃ s1 : ArrayLink, Apply6ExistingSlotPurePost s place n after actions s1 := by
   have ⟨hret_pos, hreach_pos, hunreach_pos, hown_le, host_lt, holen_le, houst_lt, houlen_le, hnodup, hdl_inv, hwn_inv, hnotices, hrnext⟩ := hcp
   cases hqq : actions.queued with

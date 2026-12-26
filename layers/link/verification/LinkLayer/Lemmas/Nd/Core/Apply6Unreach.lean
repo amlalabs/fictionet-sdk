@@ -262,6 +262,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
               · exact Or.inl h
               · exact Or.inr h)
           exact hlive'.imp (fun a b hab => hcongr a b hab)
+        case nbTold => exact inv.nb_told.of_failures4 (failures4_act ..)
         case owedUpLenLe =>
           show s'.owed_up_len.val ≤ 32; omega
         case owedUpEq =>

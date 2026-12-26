@@ -298,9 +298,6 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             (fun _ _ hall => absurd rfl (hall n hn_mem))
             (fun _ _ hall => absurd rfl (hall n hn_mem)) false
             (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive]))
-            (fun en proposal incomplete => by
-              obtain rfl := Option.some.inj proposal
-              exact Or.inr ⟨n, hn_mem, rfl, hlive, incomplete⟩)
           (hkeep := by simp [acts, LinkEffect.no_actions_eq])
         have hruns := hruns.resolve_right (fun refused => refused.fresh n hn_mem rfl)
         have hnt_exec : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
@@ -473,7 +470,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             (by simp [acts])
             (by simp [acts])
             (fun _ ha => by cases ha)
-            (fun _ ha => by cases ha) false (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive])) (by simp)
+            (fun _ ha => by cases ha) false (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive]))
         have hruns := hruns.resolve_right Apply6Refusal.no_proposal
         exact ⟨s', .nud s.now.val (ip6Of n.address) (.retransTimeout 3) :: es, q',
           { run := hnt_of s' happly,

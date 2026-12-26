@@ -22,7 +22,7 @@ theorem lookup_kept {s s' : ArrayLink} {address : U128} {listed : Bool} (held : 
   cases lookup_steps absent run with
   | full => exact .refl _
   | update found => exact absurd rfl found
-  | evictRefused _ _ _ _ _ _ _ _ _ giveUp =>
+  | evictRefused _ _ _ _ _ _ _ _ giveUp =>
     have told := (give_up_told giveUp).2
     rw [ite_eq_right (by simp)] at told
     exact told.none
