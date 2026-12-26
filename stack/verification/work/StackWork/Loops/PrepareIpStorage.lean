@@ -51,20 +51,21 @@ theorem configured_ip_unsent_work {R MB : Usize} (self : StackEffect.StackIp R M
     (StackEffect.stackMem R MB) self now why
 
 /-- IP output preparation with the stack's actual storage: the IP prepare
-    and unsent bounds are the storage certificates; the two Link call bounds
-    remain premises. -/
-theorem tx.Stack.prepare_ip_configured_work {R MB : Usize} (self : Stack R MB) (H W : Nat)
+    and unsent bounds are the storage certificates; the Link call bounds remain premises. -/
+theorem tx.Stack.prepare_ip_configured_work {R MB : Usize} (self : Stack R MB) (H K W : Nat)
     (headerCost : ∀ request, Bounded
       (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
         LinkLayerState.Mem self.link request) H)
+    (knownCost : ∀ link hop, Bounded
+      (fictionet_layer_link.Counted.Link.takes_known LinkLayerState.Mem link hop) K)
     (wantCost : ∀ link request, Bounded
       (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
         LinkLayerState.Mem link self.last_now request) W) :
     Bounded (tx.Stack.prepare_ip self)
-      (1 + (configured_ip_prepare_bound self.ip + (H + (max W
+      (1 + (configured_ip_prepare_bound self.ip + (H + (max (1 + K + W)
         fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.cost +
         Stack.sync_link_due.cost)))) :=
-  tx.Stack.prepare_ip_work self _ H W _ (configured_ip_prepare_work self.ip self.last_now)
-    headerCost wantCost (fun ip why => configured_ip_unsent_work ip self.last_now why)
+  tx.Stack.prepare_ip_work self _ H K W _ (configured_ip_prepare_work self.ip self.last_now)
+    headerCost knownCost wantCost (fun ip why => configured_ip_unsent_work ip self.last_now why)
 
 end fictionet_stack.Counted
