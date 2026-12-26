@@ -19,12 +19,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {c : TcpInit M Bf Rn Rw Ow} {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv}
   {h h' : List LayerEvSettle} {t : Nat} {now : U64}
 
-theorem GivesRel.dated (given : GivesOf mem laws c s l h) : ArrivalsDated (project l) := by
+theorem GivesRel.dated (given : GivesOf mem laws c s l h) : OwedResets (project l) := by
   obtain ⟨_, rel⟩ := given.base
   exact rel.clock_inv.arrivals_dated
 
 /-- Entries at `t` take segments at `t` or later. -/
-private theorem arrivalsFrom_of_at (at_ : (settleFormOf c).At t es) (dated : ArrivalsDated (project es)) :
+private theorem arrivalsFrom_of_at (at_ : (settleFormOf c).At t es) (dated : OwedResets (project es)) :
     ArrivalsFrom t (project es) := by
   induction es with
   | nil => exact fun _ _ _ inside => nomatch inside
