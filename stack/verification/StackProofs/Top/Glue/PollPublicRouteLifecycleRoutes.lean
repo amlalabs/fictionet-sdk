@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollInstalledRoutes
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollRoutes
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
-import StackProofs.Top.Glue.PollPublicGrantObservations
+import StackProofs.Top.Glue.PollDeviceGrantTrace
 
 /-! # Route-capable public `configure`/`poll` actions, sequences, and observations
 

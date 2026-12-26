@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingState
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressNoSend
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressStep
-import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressEthernetSent
 import StackProofs.Top.Glue.PollUdpColdWildcardManyPullOwedOutcome
 
 /-! # What native steps do while a cold UDP wildcard waits for an IPv6 lookup

@@ -1,8 +1,7 @@
 import StackProofs.Top.Glue.PollIpExpireStep
 import LinkLayer.Top.Form.DisabledV6.Pull
 import StackProofs.Top.Glue.PollConfigureBareIpLink
-import StackProofs.Top.Glue.PollEntryRoutesReplay
-import StackProofs.Top.Glue.PollLayerLiveHistoryParametric
+import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import LinkLayer.Top.Mtu.Ipv6Up
 import LinkLayer.Effect.Discovery.Resolving
 import LinkLayer.Top.Form.BareIp.Meets

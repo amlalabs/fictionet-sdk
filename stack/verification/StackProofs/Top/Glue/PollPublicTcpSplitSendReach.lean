@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollPublicUdpSelectedBindSegments
 import StackProofs.Top.Glue.PollTcpSendInPlaceRefusalsCore
 import StackProofs.Top.Glue.PollPublicTcpSplitSendState
 

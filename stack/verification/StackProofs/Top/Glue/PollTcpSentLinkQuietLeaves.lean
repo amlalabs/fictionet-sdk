@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollTcpSentLinkSending6Fields
+import StackProofs.Top.Glue.PollEgressFrameLower
 import StackProofs.Top.Glue.PollTcpSentLinkPrepareTransfer
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp

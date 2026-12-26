@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollIpExpireStep
-import StackProofs.Top.Glue.PollLayerLiveHistoryParametric
+import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Lemmas.StackStorageSliceVec
 import IpLayer.Lemmas.SpecFields.Coherent
 import IpLayer.Top.Join.V6UpFromBelow

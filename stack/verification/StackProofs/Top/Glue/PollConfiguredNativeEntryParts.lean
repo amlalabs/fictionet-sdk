@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.PollConfiguredNativeSyncSteps
+import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
+import StackProofs.Top.Glue.PollEntryLinkClockSpec
+import StackProofs.Top.Glue.PollClosingTcpCalls
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 
 /-! # Native poll entry steps for the staged invariant

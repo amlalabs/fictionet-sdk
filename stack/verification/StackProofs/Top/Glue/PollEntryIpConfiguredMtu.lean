@@ -1,6 +1,5 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredAcquire
+import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Top.Glue.PollEntryIpConfiguredInv
-import StackProofs.Top.Glue.PollLayerLiveHistoryParametric
 
 /-! The native configuration writes preserve the IP MTU and the payload
 bounds used by bare-IP egress. -/

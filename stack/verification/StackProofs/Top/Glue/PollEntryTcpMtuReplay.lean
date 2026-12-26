@@ -1,5 +1,4 @@
 import TcpLayer.Top.DeviceMtu.AfterWrite
-import StackProofs.Top.Glue.PollEntrySocketSyncSpec
 import StackProofs.Top.Glue.PollEntrySocketSyncReplay
 import TcpLayer.Effect.Tcp.LayerUnblocked
 import TcpLayer.Effect.Tcp.ClearDeferred

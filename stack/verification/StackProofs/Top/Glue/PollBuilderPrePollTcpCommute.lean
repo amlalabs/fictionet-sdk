@@ -1,6 +1,5 @@
 import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Top.Glue.PollBuilderOrderInit
-import StackProofs.Top.Glue.PollPublicTcpLifecycleOpenOps
 import TcpLayer.Top.DeviceMtu.AfterWrite
 import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 

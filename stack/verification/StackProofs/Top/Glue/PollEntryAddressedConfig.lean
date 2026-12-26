@@ -1,13 +1,12 @@
 import FictionetStack.Groups.iface_InterfaceOf_set_addressing
 import StackProofs.Top.Glue.ClockedSockets
-import StackProofs.Top.Glue.PollAddressedTransportReplay
-import StackProofs.Top.Glue.PollEntryAcquireReplay
-import StackProofs.Top.Glue.PollEntrySocketSyncRows
-import StackProofs.Top.Glue.PollEntryRoutesReplay
-import StackProofs.Top.Glue.PollEntryDrainRows
-import StackProofs.Top.Glue.PollEntryReceiveRows
+import StackProofs.Top.Glue.PollUdpTransportChoice
+import StackProofs.Top.Glue.PollTcpTransportChoice
+import StackProofs.Top.Glue.PollTransportRows
+import StackProofs.Top.Glue.PollEntryRoutesSpec
+import StackProofs.Top.Glue.PollEntrySocketSyncReplay
+import StackProofs.Top.Glue.PollLowerMatch
 import StackProofs.Top.Glue.PollStateInvariant
-import StackProofs.Top.Glue.PollTcpIngressRows
 import StackProofs.Effect.Stack.ConfigGen
 
 /-! Entry replay under the same configuration and transport API as egress. -/

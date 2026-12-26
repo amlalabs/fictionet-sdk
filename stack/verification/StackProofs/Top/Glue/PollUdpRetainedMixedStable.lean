@@ -3,7 +3,6 @@ import StackProofs.Top.Glue.PollUdpRetainedMixedRecheck
 import StackProofs.Top.Glue.PollUdpConfiguredCalls
 import StackProofs.Top.Glue.PollUdpConfiguredMeets
 import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
-import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedBatch
 
 /-! Retained-event stable UDP relation (`RetainedUdpStable`) carrying original
 pending requests and accepted-source provenance across public enqueues, first

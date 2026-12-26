@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepare
 import StackProofs.Top.Glue.PollNativeUnifiedIpControl
-import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveSpec
 
 /-! Callable native prepare and its egress continuations on the unified relation. -/
 
