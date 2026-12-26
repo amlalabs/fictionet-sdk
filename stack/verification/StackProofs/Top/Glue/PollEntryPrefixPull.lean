@@ -51,7 +51,7 @@ private theorem chain_pull_taken
     (tL : layer.Takes L Bl Ab Rf Ur Rd2 Rd N2 K)
     (toldL : layer.Told L Ls) (learnsU : layer.Learns U Ls)
     {lo lo1 lo2 : L} {up up1 up2 : U} {pending : layer.Pending Rd2} {now : U64}
-    {failure : Option U64}
+    {failure : Option U128}
     (hlo : tL.pull lo now = ok (.Taken, lo1))
     (hread : tL.LayerInst.take_failed_v6 lo1 = ok (failure, lo2))
     (hfail : (match failure with | none => ok up | some hop => tU.LayerInst.failed_v6 up now hop) = ok up1)
@@ -91,7 +91,7 @@ theorem chain_take_failed_v6
     (lU : layer.Layer U Rq2 Rd2 N2)
     (tL : layer.Takes L Bl Ab Rf Ur Rd2 Rd N2 K)
     (toldL : layer.Told L Ls) (learnsU : layer.Learns U Ls)
-    {lo : L} {up up1 : U} {pending : layer.Pending Rd2} {failure : Option U64}
+    {lo : L} {up up1 : U} {pending : layer.Pending Rd2} {failure : Option U128}
     (hread : lU.take_failed_v6 up = ok (failure, up1)) :
     (layer.Chain.Insts.Fictionet_coreLayerTakes tU lU tL toldL learnsU).LayerInst.take_failed_v6
       ⟨lo, up, pending⟩ = ok (failure, ⟨lo, up1, pending⟩) := by
@@ -374,7 +374,7 @@ def FailedV6ReportReplay
       Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses → Prop) : Prop :=
   ∀ (l0 l1 : StackDriven.LinkState) (i0 i1 i2 : StackDriven.IpState R MB)
     (u0 u1 u2 : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    (control : Control) (turn : layer.Turn) (now hop : U64)
+    (control : Control) (turn : layer.Turn) (now : U64) (hop : U128)
     (rec : fictionet_interface_packets.ToIp (Slice U8))
     (tFail : fictionet_layer_tcp.Tcp TM B Runs Rows Owed)
     (uFail : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses)

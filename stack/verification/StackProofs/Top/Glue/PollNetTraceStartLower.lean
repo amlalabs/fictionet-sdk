@@ -82,7 +82,8 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
   have tcpKept := tcpLive.1
   let base : PublicBase p :=
     { mtu := start.fresh.cx.device_ip_mtu, medium := start.fresh.stack.link.medium, freshLink := link
-      linkCfg, linkMtu, link := pack, linkRfc := form, linkRel := related
+      linkCfg, linkMtu, linkHold := by obtain ⟨_, _, _, _, -, -, -, made⟩ := id linkMade; rw [made]; exact le_rfl
+      link := pack, linkRfc := form, linkRel := related
       ipCfg := initStackIpConfig mtu caps.loopback start.ipv4Ids.seed, ipMtu := mtuEq.symm, ipStart
       tcpCfg := start.tcpCfg, tcpKey := start.tcpKey, cookieKey := start.cookieKey
       udpCfg := udp.udpCfg, udpFacts := udp.udpFacts, udpLayer := udp.udpLayer, udpRows := udp.udpRows }

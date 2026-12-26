@@ -83,7 +83,7 @@ theorem drain_link_up_loop_after_notice {U : Type} (upperInst : Upper U)
 of any resolution failure before unblocking, is one step of the drain. -/
 theorem drain_link_up_loop_step_up_notice {U : Type} (UpperInst : Upper U)
     (l l1 : DrainLink) (ip ip1 ip2 : StackIp R MB) (upper reported upper1 : U)
-    (now : U64) (failure : Option U64) (rec : fictionet_interface_packets.ToIp (Slice U8))
+    (now : U64) (failure : Option U128) (rec : fictionet_interface_packets.ToIp (Slice U8))
     (hpull : linkPull l now = ok (.Up rec, l1))
     (receipt : deliver_link_up_notice ip now rec = ok (true, ip1))
     (read : takeResolutionFailure ip1 = ok (failure, ip2))
@@ -109,7 +109,7 @@ inductive DrainRun {U : Type} (UpperInst : Upper U) (now : Std.U64) :
       DrainRun UpperInst now l i u (l₁, i, u)
   /-- The link handed a notice up, IP took it, and the upper layer was told. -/
   | up {l l₁ : DrainLink} {i i₁ i₂ : DrainIp R MB} {u u₁ u₂ : U}
-      {r : DrainLink × DrainIp R MB × U} {failure : Option U64}
+      {r : DrainLink × DrainIp R MB × U} {failure : Option U128}
       {x : fictionet_interface_packets.ToIp (Slice Std.U8)}
       (pull : linkPull l now = ok (.Up x, l₁))
       (done : deliver_link_up_notice i now x = ok (true, i₁))

@@ -362,7 +362,7 @@ theorem tcpPull_kept (laws : TcpStorageLaws mem) (slot : Usize) {host next : Hos
     exact .refl _ _
 
 /-- A failed IPv6 lookup leaves every row as it was to SEND. -/
-theorem tcpFailedV6_kept (laws : TcpStorageLaws mem) (slot : Usize) {host next : Host} {now token : U64}
+theorem tcpFailedV6_kept (laws : TcpStorageLaws mem) (slot : Usize) {host next : Host} {now : U64} {token : U128}
     (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem host now token = ok next) :
     TcpRowSendKept mem slot host next := by
   intro row read

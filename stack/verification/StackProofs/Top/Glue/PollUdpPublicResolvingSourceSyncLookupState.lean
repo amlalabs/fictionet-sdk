@@ -34,7 +34,7 @@ private abbrev uRowsWt (mem : memory.Memory UM U P Rows Addr) :=
 
 /-- Native `waiting_for_v6`: the chosen row waits for `hop`. Nothing else is
 written. -/
-structure UdpWaitStarted (mem : memory.Memory UM U P Rows Addr) (u u' : UdpState) (hop : U64) : Prop where
+structure UdpWaitStarted (mem : memory.Memory UM U P Rows Addr) (u u' : UdpState) (hop : U128) : Prop where
   frame : u' = { u with rows := u'.rows }
   count : (uRowsWt mem).count u'.rows = (uRowsWt mem).count u.rows
   row : ∃ sock, (uRowsWt mem).row u.rows u.chosen = ok (some sock) ∧

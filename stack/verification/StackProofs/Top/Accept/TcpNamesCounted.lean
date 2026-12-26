@@ -97,13 +97,13 @@ theorem NamesCounted.step {step : Step} (counted : NamesCounted r) (reached : Pu
   rw [shown.said] at told_
   cases saw with
   | nothing | receiveLimit => exact quiet rfl
-  | tcp _ calls _ steps _ _ _ _ opened =>
+  | tcp _ calls _ steps _ _ _ _ ran =>
     have is : (recordsSeen (tcpRanSeen (p := p) steps calls) items).tcpEvents = tcpHostEvents calls :=
       congrArg Records.tcpEvents (recordsSeen_tcpRanSeen steps calls)
     unfold NamesCounted
     rw [show (r.and (recordsSeen (tcpRanSeen steps calls) items)).tcpEvents = r.tcpEvents ++ tcpHostEvents calls from
       congrArg (r.tcpEvents ++ ·) is, userCalls_append_tcpHostEvents, List.countP_append, List.countP_append]
-    exact Nat.add_le_add counted (names_of_calls opened)
+    exact Nat.add_le_add counted (names_of_calls ran.1.named_by_opens)
   | poll _ polls => exact quiet (by cases call <;> first | exact told_ | cases polls)
   | udp _ _ _ named | setting _ _ _ _ named | made _ _ _ _ named =>
     exact quiet (by cases call <;> first | exact told_ | exact (named : False).elim)

@@ -40,7 +40,7 @@ theorem UdpLookupsCleared.put_row {s p s' p' : UdpState} {i : Usize} {o : Option
   · have eq : j ≠ i := fun h => some_ (h ▸ idle)
     exact cleared.waits j sk some_ ((otherS j eq).symm.trans read)
 
-theorem udp_waiting_cleared (laws : RowsOk (uRowsOn mem)) {s s' p : UdpState} {hop : U64}
+theorem udp_waiting_cleared (laws : RowsOk (uRowsOn mem)) {s s' p : UdpState} {hop : U128}
     (idle : lookups s.chosen = .none) (cleared : UdpLookupsCleared mem lookups s p)
     (run : udpWaitingV6 mem s hop = ok s') :
     (∃ p', udpWaitingV6 mem p hop = ok p' ∧ UdpLookupsCleared mem lookups s' p') ∧

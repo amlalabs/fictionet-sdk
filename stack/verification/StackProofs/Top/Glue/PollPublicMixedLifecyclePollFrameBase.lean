@@ -186,7 +186,7 @@ theorem socket_failed_v6_pollFrame
     (udpRows : RowsLawful (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {ss after : Socks} {now hop : U64}
+    {ss after : Socks} {now : U64} {hop : U128}
     (hRead : ∃ n, (udpRowsOf udp).count ss.udp.udp.rows = ok n)
     (run : (socketUpper tcp udp).failed_v6 ss now hop = ok after) :
     UdpSocketsPollFrame udp ss.udp after.udp := by

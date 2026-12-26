@@ -146,7 +146,7 @@ theorem chain_failed_pull_at
     {okT : U64 → Prop} {inside : L → U64 → Prop}
     (laws : Lawful lo api bound back backMid lowerInv sizedMid sizedDown okT inside (fun _ => True) headerEvidence)
     (res : JoinResolution lo up lowerInv upperInv okT)
-    {state : layer.Chain L U Rq' Rq N} {tick hop : U64} {middle lower : L}
+    {state : layer.Chain L U Rq' Rq N} {tick : U64} {hop : U128} {middle lower : L}
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
     (timeOk : okT tick)
     (inv : ChainInv lo up lowerInv upperInv state history)

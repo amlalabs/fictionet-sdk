@@ -72,7 +72,7 @@ theorem UdpConfiguredStable.failed_v6 {mem : memory.Memory UM U P Rows Addr}
     {l : List UdpConfiguredEvent} {h : List UdpPullHistoryItem}
     {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     (st : UdpConfiguredStable mem c₀ facts₀ n s l h q tagged)
-    (rows : RowsOk (uRowsPr mem)) (now token : U64) :
+    (rows : RowsOk (uRowsPr mem)) (now : U64) (token : U128) :
     ∃ next after tagged' es,
       (UdpLayer mem).failed_v6 s now token = ok next ∧
       UdpConfiguredStable mem c₀ facts₀ n next (l ++ es) (h ++ [.failed token.val]) after tagged' ∧
@@ -84,7 +84,7 @@ theorem UdpConfiguredStable.failed_v6 {mem : memory.Memory UM U P Rows Addr}
 /-- Resolution failure callback on `UdpConfiguredStableRel` (matching `UdpBundlePack.failedV6`). -/
 theorem udpConfiguredStableRel_failed_v6 {mem : memory.Memory UM U P Rows Addr}
     (hRows : RowsLawful (uRowsPr mem)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {s : UdpState} {h : List UdpPullHistoryItem} (now token : U64)
+    {s : UdpState} {h : List UdpPullHistoryItem} (now : U64) (token : U128)
     (related : ∃ l, UdpConfiguredStableRel mem c₀ facts₀ n s l h) :
     ∃ next, (UdpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
       ∃ l, UdpConfiguredStableRel mem c₀ facts₀ n next l (h ++ [.failed token.val]) := by
@@ -98,7 +98,7 @@ theorem udpConfiguredStableRel_waiting_v6 {mem : memory.Memory UM U P Rows Addr}
     (hM : SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hRows : RowsLawful (uRowsPr mem)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {s₀ s : UdpState} {h₀ h : List UdpPullHistoryItem} {now : U64}
-    {hd : fictionet_core.layer.Header Rd} (token : U64)
+    {hd : fictionet_core.layer.Header Rd} (token : U128)
     (before : ∃ l, UdpConfiguredStableRel mem c₀ facts₀ n s₀ l h₀)
     (prepare : (UdpTakes mem).LayerInst.prepare s₀ now = ok (some hd, s))
     (ipv6 : ∃ a, hd.requested.destination = .V6 a)

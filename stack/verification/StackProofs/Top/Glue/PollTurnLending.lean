@@ -231,7 +231,7 @@ theorem turn_step_retry_tcp_wait
     (offer : layer.Header (IpSend U32 Unit))
     (initial headerState waiting finalNetwork : Network R MB)
     (lowerOffer : Option (layer.Header fictionet_interface_frames.Device))
-    (linkDue : U64) (token : Option U64)
+    (linkDue : U64) (token : Option U128)
     (related : Related s set control joined)
     (tcpReady : (tcpLayer tcpMem.fictionet_layer_tcpmemoryMemoryInst).prepare
       set.tcp.host s.stack.last_now = ok (some offer, offered))
@@ -287,7 +287,7 @@ theorem turn_step_retry_udp_wait
     (offer : layer.Header (IpSend U32 Unit))
     (initial headerState waiting finalNetwork : Network R MB)
     (lowerOffer : Option (layer.Header fictionet_interface_frames.Device))
-    (linkDue : U64) (token : Option U64)
+    (linkDue : U64) (token : Option U128)
     (related : Related s set control joined)
     (udpReady : (udpLayer udpMem.fictionet_layer_udpmemoryMemoryInst).prepare
       set.udp.udp s.stack.last_now = ok (some offer, offered))

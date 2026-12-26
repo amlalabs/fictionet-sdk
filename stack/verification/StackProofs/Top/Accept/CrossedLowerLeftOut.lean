@@ -14,6 +14,7 @@ The records of `Replay` leave out the first `n` events of the model's Link log, 
 too, at every reached state. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack Machines Machines.Calls
+open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 

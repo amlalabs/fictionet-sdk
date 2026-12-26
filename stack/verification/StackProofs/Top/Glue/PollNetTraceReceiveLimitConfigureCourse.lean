@@ -1,6 +1,6 @@
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureAddress4
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureBroadcasts
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureRequest
+import LinkLayer.Effect.ReceiveLimit.ConfigureAddress4
+import LinkLayer.Effect.ReceiveLimit.ConfigureBroadcasts
+import LinkLayer.Effect.ReceiveLimit.ConfigureRequest
 import StackProofs.Top.Driven.Call
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 
@@ -13,6 +13,7 @@ each of these Links, and every one keeps the actual limit. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
 open StackEffect.Tx (linkMem)
+open LinkReceiveLimit (unboundedReceive unboundedReceive_address4 unboundedReceive_request unboundedReceive_set_ipv4_broadcasts)
 
 set_option autoImplicit false
 

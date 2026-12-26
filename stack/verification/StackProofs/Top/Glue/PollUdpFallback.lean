@@ -339,7 +339,7 @@ theorem iface_prepare_udp_wait_after_lower (s : Stack R MB)
     (quiet : (networkTakes R MB).LayerInst.prepare startNetwork s.last_now = ok (none, initial))
     (header : (networkTakes R MB).LayerInst.header initial offer.requested = ok (.Later, headerState))
     (want : (networkTakes R MB).LayerInst.want headerState s.last_now offer.requested = ok waiting)
-    (token : Option U64)
+    (token : Option U128)
     (resolving : (networkTakes R MB).LayerInst.resolving_v6 waiting offer.requested = ok (token, waiting))
     (recorded : (match (generalizing := false) token with
       | none => ok offered
@@ -409,7 +409,7 @@ theorem iface_prepare_udp_wait (s : Stack R MB)
     (quiet : (networkTakes R MB).LayerInst.prepare ⟨s.link, s.ip, inner⟩ s.last_now = ok (none, initial))
     (header : (networkTakes R MB).LayerInst.header initial offer.requested = ok (.Later, headerState))
     (want : (networkTakes R MB).LayerInst.want headerState s.last_now offer.requested = ok waiting)
-    (token : Option U64)
+    (token : Option U128)
     (resolving : (networkTakes R MB).LayerInst.resolving_v6 waiting offer.requested = ok (token, waiting))
     (recorded : (match (generalizing := false) token with
       | none => ok offered
@@ -697,7 +697,7 @@ theorem prepare_udp_eth_link_wait_after_lower (s : Stack R MB)
     (ready : (ipLayer R MB).header s.ip offer.requested = ok (.Now header, s.ip))
     (unresolved : Link.prepare_header linkMem s.link header.requested = ok (.Later, link))
     (asks : StackEffect.Tx.ask { s with link := link, turn := .Second } s.last_now header.requested = ok asked)
-    (token : Option U64)
+    (token : Option U128)
     (resolving : linkTakes.LayerInst.resolving_v6 asked.link header.requested = ok (token, asked.link))
     (recorded : (match (generalizing := false) token with
       | none => ok offered
@@ -778,7 +778,7 @@ theorem prepare_udp_eth_link_wait_any_eq (s : Stack R MB)
     (ready : (ipLayer R MB).header s.ip offer.requested = ok (.Now header, s.ip))
     (unresolved : Link.prepare_header linkMem s.link header.requested = ok (.Later, link))
     (asks : StackEffect.Tx.ask { s with link := link, turn := .Second } s.last_now header.requested = ok asked)
-    (token : Option U64)
+    (token : Option U128)
     (resolving : linkTakes.LayerInst.resolving_v6 asked.link header.requested = ok (token, asked.link))
     (recorded : (match (generalizing := false) token with
       | none => ok offered

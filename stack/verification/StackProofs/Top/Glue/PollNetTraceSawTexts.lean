@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNetTraceStepLearnNeighbour4
 import StackProofs.Top.Glue.PollNetTraceStepSyncSockets
 import StackProofs.Top.Glue.PollPublicTcpReportReadsAgain
 import StackProofs.Top.Glue.PollReturnsTcpTable
+import StackProofs.Top.Glue.PublicCallSets
 
 /-! # Text that waited through a call counts its wait as before
 
@@ -44,6 +45,40 @@ private theorem unblocked_texts (reached : PublicReached p before m) {told : p.S
   exact (TcpTop.TextStood.of_call (fun rel' timed => timed.of_unblocked reached.tcp.1 run rel')
     fun _ _ from_ => from_.of_unblocked p.storage.tcpLayer run).later steps
 
+/-- A call that is no poll and makes no host call of TCP, and does not set the stack, leaves TCP's host. -/
+private theorem PublicCall.host_kept
+    (other : call.layerFree = true ∨ (∃ record, call.UdpCallsOf m record) ∨ call.UdpMadeOf m next seen ∨
+      call.SettingOf m next seen) (still : call.setsStack = false) : after.sockets.tcp.host = before.sockets.tcp.host := by
+  cases call with
+  | addTcp _ _ ran => exact (add_tcp_keeps_host ran).2
+  | takeTcpIcmpError handle _ _ _ ran =>
+    obtain ⟨_, _, again, read⟩ := tcpSockets_take_icmp_error_returns p.storage.tcpEntries before.sockets.tcp handle
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans again)
+    rcases read.same_or_written with rfl | ⟨_, _, _, written, _⟩
+    · rfl
+    · exact congrArg (·.host) written.frame
+  | takeAbandoned handle _ _ _ ran =>
+    obtain ⟨_, _, again, read⟩ := tcpSockets_take_abandoned_returns p.storage.tcpEntries before.sockets.tcp handle
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans again)
+    rcases read.same_or_written with rfl | ⟨_, _, _, written, _⟩
+    · rfl
+    · exact congrArg (·.host) written.frame
+  | addUdp _ _ ran =>
+    unfold sockets.SocketSet.add_udp at ran
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    rw [← (Library.ok_pair_inj ran).2]
+  | bindUdp _ _ _ _ _ ran =>
+    obtain ⟨_, _, _, -, -, -, rfl⟩ := StackEffect.bind_udp_iff.mp ran
+    rfl
+  | tcpPeekSlice _ _ _ _ _ _ ran => exact (StackEffect.tcpSockets_peek_slice_effect.mp ran).host
+  | removeUdp _ _ _ _ ran => exact congrArg (·.host) (remove_udp_tcp ran)
+  | permitBootstrap _ _ _ _ ran => exact congrArg (·.host) (permit_ipv4_bootstrap_tcp ran)
+  | endBootstrap _ _ _ _ ran => exact congrArg (·.host) (end_ipv4_bootstrap_tcp ran)
+  | _ => first
+    | rfl
+    | cases still
+    | simp [PublicCall.layerFree, PublicCall.UdpCallsOf, PublicCall.UdpMadeOf, PublicCall.SettingOf] at other
+
 /-- A call that is no poll and makes no host call of TCP. -/
 private theorem PublicCall.texts (reached : PublicReached p before m)
     (other : call.layerFree = true ∨ (∃ record, call.UdpCallsOf m record) ∨ call.UdpMadeOf m next seen ∨
@@ -58,33 +93,25 @@ private theorem PublicCall.texts (reached : PublicReached p before m)
     · exact .same rfl
     · exact sync_texts reached ((set_ip_addrs_keeps_device_mtu gives).trans reached.lower.deviceMtu) syncs
   | learnNeighbour4 _ _ _ _ ran => exact unblocked_texts reached (stack_learn_neighbour4_told ran).2
-  | addTcp _ _ ran => exact .same (add_tcp_keeps_host ran).2
-  | takeTcpIcmpError handle _ _ _ ran =>
-    obtain ⟨_, _, again, read⟩ := tcpSockets_take_icmp_error_returns p.storage.tcpEntries before.sockets.tcp handle
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans again)
-    rcases read.same_or_written with rfl | ⟨_, _, _, written, _⟩
-    · exact .same rfl
-    · exact .same (congrArg (·.host) written.frame)
-  | takeAbandoned handle _ _ _ ran =>
-    obtain ⟨_, _, again, read⟩ := tcpSockets_take_abandoned_returns p.storage.tcpEntries before.sockets.tcp handle
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans again)
-    rcases read.same_or_written with rfl | ⟨_, _, _, written, _⟩
-    · exact .same rfl
-    · exact .same (congrArg (·.host) written.frame)
-  | addUdp _ _ ran =>
-    unfold sockets.SocketSet.add_udp at ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    exact .same (by rw [← (Library.ok_pair_inj ran).2])
-  | bindUdp _ _ _ _ _ ran =>
-    obtain ⟨_, _, _, -, -, -, rfl⟩ := StackEffect.bind_udp_iff.mp ran
-    exact .same rfl
-  | tcpPeekSlice _ _ _ _ _ _ ran => exact .same (StackEffect.tcpSockets_peek_slice_effect.mp ran).host
-  | removeUdp _ _ _ _ ran => exact .same (congrArg (·.host) (remove_udp_tcp ran))
-  | permitBootstrap _ _ _ _ ran => exact .same (congrArg (·.host) (permit_ipv4_bootstrap_tcp ran))
-  | endBootstrap _ _ _ _ ran => exact .same (congrArg (·.host) (end_ipv4_bootstrap_tcp ran))
   | _ => first
+    | exact .same (PublicCall.host_kept other rfl)
     | exact .same rfl
     | simp [PublicCall.layerFree, PublicCall.UdpCallsOf, PublicCall.UdpMadeOf, PublicCall.SettingOf] at other
+
+/-- A call that does not set the stack made its host calls of TCP, or leaves TCP's host. -/
+theorem PublicCall.Saw.tcp_or_kept (saw : call.Saw m next seen) (still : call.setsStack = false) :
+    (∃ calls opens, call.TcpCallsOf calls ∧
+      TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp) ∨
+      after.sockets.tcp.host = before.sockets.tcp.host := by
+  cases saw with
+  | tcp _ calls named _ _ _ _ _ ran => exact .inl ⟨calls, _, named, ran⟩
+  | poll _ polls => cases call <;> first | cases polls | cases still
+  | receiveLimit => cases still
+  | nothing _ free => exact .inr (PublicCall.host_kept (m := m) (next := m) (seen := []) (.inl free) still)
+  | udp _ _ record named =>
+    exact .inr (PublicCall.host_kept (m := m) (next := m) (seen := []) (.inr (.inl ⟨record, named⟩)) still)
+  | made _ _ _ _ named => exact .inr (PublicCall.host_kept (.inr (.inr (.inl named))) still)
+  | setting _ _ _ _ named => exact .inr (PublicCall.host_kept (.inr (.inr (.inr named))) still)
 
 /-- **Every call.** -/
 theorem PublicCall.Saw.texts (saw : call.Saw m next seen) (reached : PublicReached p before m) :
@@ -99,5 +126,6 @@ theorem PublicCall.Saw.texts (saw : call.Saw m next seen) (reached : PublicReach
   | setting _ _ _ _ named => exact PublicCall.texts reached (.inr (.inr (.inr named)))
 
 #print axioms PublicCall.Saw.texts
+#print axioms PublicCall.Saw.tcp_or_kept
 
 end StackGlue.Poll

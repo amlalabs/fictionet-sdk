@@ -107,10 +107,10 @@ private structure EthPlanned (m : PublicModel p) (s s' : Stack p.R p.MB) (u : Ud
 
 private theorem unresolved_returns {s : Stack p.R p.MB} {u : UdpState} {now : U64}
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} (sends : UnitSends (udpOf p) u now unit)
-    {rq : fictionet_interface_packets.Frame U32} {asked : StackDriven.LinkState} {token : Option U64}
+    {rq : fictionet_interface_packets.Frame U32} {asked : StackDriven.LinkState} {token : Option U128}
     (wants : StackDriven.Prepare.linkTakes.LayerInst.want s.link now rq = ok asked)
     (resolving : StackDriven.Prepare.linkTakes.LayerInst.resolving_v6 asked rq = ok (token, asked))
-    (named : ∀ hop, token = some hop → hop ≠ 0#u64 ∧ ∃ a, unit.requested.destination = .V6 a) :
+    (named : ∀ hop, token = some hop → hop ≠ 0#u128 ∧ ∃ a, unit.requested.destination = .V6 a) :
     ∃ after u', StackEffect.Tx.DeferUdpEth UdpMem s u now rq after u' := by
   obtain ⟨due, dues⟩ := link_due_returns { s with link := asked }
   cases token with

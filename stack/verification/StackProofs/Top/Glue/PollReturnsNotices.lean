@@ -45,7 +45,7 @@ theorem ip_notice_done {ip ip' : StackDriven.IpState R MB} {now : U64}
 A lookup that failed has a number other than 0. -/
 structure UpperTold {U : Type} (upper : Upper U) (K : U → Prop) : Prop where
   unblocked : ∀ {u}, K u → ∃ u', upper.unblocked u = ok u' ∧ K u'
-  failed : ∀ {u} (now hop : U64), hop ≠ 0#u64 → K u → ∃ u', upper.failed_v6 u now hop = ok u' ∧ K u'
+  failed : ∀ {u} (now : U64) (hop : U128), hop ≠ 0#u128 → K u → ∃ u', upper.failed_v6 u now hop = ok u' ∧ K u'
 
 section Drain
 
@@ -58,7 +58,7 @@ private theorem ip_takes_notice {ip : StackDriven.IpState R MB} {mtu : U32} {now
     (live : IpNativeUnifiedRel cfg e4 g4 g6 six ctor ip l h) (ipMtu : cfg.mtu.val = mtu.val)
     (clock : ip.host.now.val ≤ callTime now) (notice : LinkEffect.UpNotice x) (fits : linkSixNoticeMtuOk mtu x) :
     ∃ taken failure read l' h', deliver_link_up_notice ip now x = ok (true, taken) ∧
-      takeResolutionFailure taken = ok (failure, read) ∧ (∀ hop, failure = some hop → hop ≠ 0#u64) ∧
+      takeResolutionFailure taken = ok (failure, read) ∧ (∀ hop, failure = some hop → hop ≠ 0#u128) ∧
       IpNativeUnifiedRel cfg e4 g4 g6 six ctor read l' h' ∧
       read.host.now.val ≤ callTime now := by
   obtain ⟨a, taken, ran, _, branches⟩ := ipNativeUnifiedRel_arrive ipMtu now x live clock fits

@@ -164,7 +164,7 @@ private theorem pair_unsent_rows (law : Machines.Storage.RowsLawful rowOps)
     exact ⟨other, by rw [ran, Std.bind_ok], same⟩
 
 private theorem pair_waiting_for_v6_rows (law : Machines.Storage.RowsLawful rowOps)
-    {pair next : Pair} {other : C} {hop : U64}
+    {pair next : Pair} {other : C} {hop : U128}
     (same : RowsAgree rowOps pair.first.rows other) (run : (transportsTakes tcp udp).LayerInst.waiting_for_v6 pair hop = ok next) :
     ∃ written, (transportsTakes tcp udp).LayerInst.waiting_for_v6 (withPairRows pair other) hop = ok (withPairRows next written) ∧
       RowsAgree rowOps next.first.rows written := by
@@ -254,13 +254,13 @@ theorem iface_emit_rows (law : Machines.Storage.RowsLawful rowOps)
   exact ⟨written, by erw [emittedOther, Std.bind_ok, uncurry_apply_pair]; rfl, agrees⟩
 
 private def pairMark (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
-    (udp : fictionet_layer_udp.memory.Memory U M P D A) (pair : Pair) (token : Option U64) : Result Pair :=
+    (udp : fictionet_layer_udp.memory.Memory U M P D A) (pair : Pair) (token : Option U128) : Result Pair :=
   match token with
   | none => ok pair
   | some hop => (transportsTakes tcp udp).LayerInst.waiting_for_v6 pair hop
 
 private theorem pair_resolution_rows (law : Machines.Storage.RowsLawful rowOps)
-    {pair next : Pair} {other : C} {token : Option U64}
+    {pair next : Pair} {other : C} {token : Option U128}
     (same : RowsAgree rowOps pair.first.rows other) (run : pairMark tcp udp pair token = ok next) :
     ∃ written, pairMark tcp udp (withPairRows pair other) token = ok (withPairRows next written) ∧
       RowsAgree rowOps next.first.rows written := by

@@ -17,6 +17,13 @@ set_option autoImplicit false
 
 namespace TcpRowKept
 
+/-- ECN is agreed only where the row uses it. -/
+theorem «TcpEffect.synReceivedRow» {B E : Type} {row : conn.Conn B E} {ece cwr : Bool} {window : U64} :
+    PlainKept (TcpEffect.synReceivedRow row (TcpEffect.synAgreed row ece cwr) window) row := fun plain =>
+  ⟨plain.offers, plain.enabled, by
+    simp [TcpEffect.synReceivedRow, TcpEffect.synAgreed, TcpEffect.synEcnEnabled, plain.enabled, plain.agreed],
+    plain.lives, plain.reset⟩
+
 theorem «fictionet_layer_tcp.user.Conn.accept_syn_with_mtu»
     {B : Type}
     {E : Type}
@@ -35,7 +42,8 @@ theorem «fictionet_layer_tcp.user.Conn.accept_syn_with_mtu»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.user.Conn.accept_syn_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss window_scale sack_permitted seg ends now mtu = ok r) :
     RowKept r self := by
-  refine ⟨by kept_read _root_.TcpEffect.accept_syn_with_mtu_effect, ?_⟩
+  refine ⟨by kept_read _root_.TcpEffect.accept_syn_with_mtu_effect, ?_,
+    by kept_read _root_.TcpEffect.accept_syn_with_mtu_effect⟩
   cases (_root_.TcpEffect.accept_syn_with_mtu_effect _ _ _ _ _ _ _ _ _ _ _ _ _).mp h with
   | accepted _ _ _ _ starts _ _ _ _ agree _ _ refresh offer =>
     exact fun marked => (start_sending_unmarked starts ((«fictionet_layer_tcp.arrive.Conn.agree» agree).mark

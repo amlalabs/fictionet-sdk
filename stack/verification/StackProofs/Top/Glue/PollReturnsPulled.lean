@@ -9,6 +9,7 @@ history does not know. Neither stops the loop. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls StackEffect
 open StackDriven.Prepare (linkTakes ipTakes)
+open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 
@@ -20,7 +21,7 @@ variable {p : PublicProfile}
 private theorem limited_pull {link next : StackDriven.LinkState} {now : U64} {a}
     (run : linkPull (unboundedReceive link) now = ok (a, next)) :
     ∃ after, linkPull link now = ok (a, after) ∧ unboundedReceive after = next := by
-  obtain ⟨same, kept⟩ := ReceiveLimit.pull_kept StackEffect.Tx.linkMem now run
+  obtain ⟨same, kept⟩ := LinkReceiveLimit.pull_kept StackEffect.Tx.linkMem now run
   refine ⟨_, same link.receive_limit, ?_⟩
   have limit : next.receive_limit = core.num.Usize.MAX := (congrArg (fun r => r.2.receive_limit) kept).symm
   change { next with receive_limit := core.num.Usize.MAX } = next

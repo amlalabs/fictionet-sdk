@@ -90,7 +90,7 @@ inductive ColdWildcardPullReadMove (mem : memory.Memory UM U P Rows Addr) (c₀ 
   whose lookup had failed, leaves its queue and fills the slot again. -/
   | reportedWildcard (u' : UdpState) (why : Nr) (l₁ : List RetainedUdpEvent) (h₁ : List UdpPullHistoryItem)
       (q₁ : RunWithConfig) (wcLog₁ : List ColdWildcardEvent) (before after : List ColdWildcardTracked)
-      (occ : ColdWildcardOccurrence) (phase : ColdWildcardPhase) (hop : U64)
+      (occ : ColdWildcardOccurrence) (phase : ColdWildcardPhase) (hop : U128)
       (owed : a.table.u.send_error = some why)
       (taken : ColdWildcardOwedTaken c₀ facts₀ n a.table.u a.table.l a.table.h a.table.q a.table.wcLog why
         (.Up (.IpResult (some a.table.u.send_error_at) (.Refused why))) a.table.refusal l₁ h₁ q₁ wcLog₁)

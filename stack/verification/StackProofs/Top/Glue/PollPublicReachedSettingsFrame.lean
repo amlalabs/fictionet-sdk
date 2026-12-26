@@ -1,6 +1,7 @@
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Effect.Sockets.RoomsEnded
 import StackProofs.Effect.Stack.DrainLinkUpLoop
+import StackProofs.Top.Glue.PollClosingSweepSettle
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 import StackProofs.Top.Glue.PollReceivePrepPull
 import StackProofs.Top.Glue.SocketSync
@@ -49,13 +50,54 @@ structure TcpPhaseFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks �
   marked : ∀ {a b : TcpSocks}, I a → TcpEntriesSame b a → b.due_at = 0#u64 → I b
   learned : ∀ {a : TcpSocks} {lesson host}, I a →
     tcpLearned tcp.fictionet_layer_tcpmemoryMemoryInst a.host = ok (lesson, host) → I { a with host }
-  failed : ∀ {a : TcpSocks} {now hop : U64} {host}, I a →
+  failed : ∀ {a : TcpSocks} {now : U64} {hop : U128} {host}, I a →
     tcpFailedV6 tcp.fictionet_layer_tcpmemoryMemoryInst a.host now hop = ok host → I { a with host }
   reports : ∀ {a b : TcpSocks} {now : U64} {more : Bool},
     sockets.tcp.TcpSockets.pull_reports tcp a now = ok (more, b) → I a → I b
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {I : sockets.tcp.TcpSockets TM TE B G C O → Prop}
+
+/-- What is handed to the sockets leaves TCP's table, or TCP takes it and the table is due. -/
+theorem socket_arrive_tcp {ss after : Socks} {tick : U64} {record answer}
+    (run : (socketUpper tcp udp).arrive ss tick record = ok (answer, after)) :
+    after.tcp = ss.tcp ∨ (∃ took, (tcpTakesOf tcp.fictionet_layer_tcpmemoryMemoryInst).arrive ss.tcp.host tick record =
+      ok (took, after.tcp.host)) ∧ TcpEntriesSame after.tcp ss.tcp ∧ after.tcp.due_at = 0#u64 := by
+  have cold : ∀ {u1 : Socks} {rec1 ans1},
+      sockets.upper.SocketSet.arrive_udp_cold tcp udp ss tick rec1 = ok (ans1, u1) → u1.tcp = ss.tcp := by
+    intro u1 rec1 ans1 run
+    unfold sockets.upper.SocketSet.arrive_udp_cold at run
+    obtain ⟨⟨a, u⟩, _, run⟩ := Library.bind_ok_inv run
+    cases a with
+    | Done | Held | Refused => cases (Library.ok_pair_inj run).2; rfl
+    | Up rep =>
+      cases rep <;> try (cases (Library.ok_pair_inj run).2; rfl)
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      cases (Library.ok_pair_inj run).2
+      rfl
+  change sockets.SocketSet.Insts.Fictionet_stackUpper.arrive tcp udp ss tick record = ok (answer, after) at run
+  unfold sockets.SocketSet.Insts.Fictionet_stackUpper.arrive at run
+  pop run; split at run
+  · unfold sockets.tcp.TcpSockets.mark_input at run
+    rw [Std.bind_ok] at run
+    pop run
+    obtain ⟨⟨a, _⟩, took, run⟩ := Library.bind_ok_inv run
+    cases a <;> (cases (Library.ok_pair_inj run).2; exact .inr ⟨⟨_, took⟩, ⟨rfl, rfl, rfl⟩, rfl⟩)
+  · split at run
+    · cases record with
+      | ProbeDue => exact .inl (cold run)
+      | Upward r =>
+        cases r with
+        | Error _ _ => exact .inl (cold run)
+        | Transport _ _ =>
+          unfold sockets.upper.SocketSet.arrive_udp at run
+          obtain ⟨⟨_, acquiring⟩, _, run⟩ := Library.bind_ok_inv run
+          cases acquiring with
+          | true => exact .inl (cold run)
+          | false =>
+            obtain ⟨⟨a, u⟩, _, run⟩ := Library.bind_ok_inv run
+            cases a <;> (cases (Library.ok_pair_inj run).2; exact .inl rfl)
+    · cases (Library.ok_pair_inj run).2; exact .inl rfl
 
 namespace TcpPhaseFrame
 
@@ -109,41 +151,9 @@ theorem prepare_sockets_bootstrap (frame : TcpPhaseFrame tcp I) {s : iface.Inter
 
 theorem arrive (frame : TcpPhaseFrame tcp I) {ss after : Socks} {tick : U64} {record answer}
     (run : (socketUpper tcp udp).arrive ss tick record = ok (answer, after)) (start : I ss.tcp) : I after.tcp := by
-  have cold : ∀ {u1 : Socks} {rec1 ans1},
-      sockets.upper.SocketSet.arrive_udp_cold tcp udp ss tick rec1 = ok (ans1, u1) → u1.tcp = ss.tcp := by
-    intro u1 rec1 ans1 run
-    unfold sockets.upper.SocketSet.arrive_udp_cold at run
-    obtain ⟨⟨a, u⟩, _, run⟩ := Library.bind_ok_inv run
-    cases a with
-    | Done | Held | Refused => cases (Library.ok_pair_inj run).2; rfl
-    | Up rep =>
-      cases rep <;> try (cases (Library.ok_pair_inj run).2; rfl)
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases (Library.ok_pair_inj run).2
-      rfl
-  change sockets.SocketSet.Insts.Fictionet_stackUpper.arrive tcp udp ss tick record = ok (answer, after) at run
-  unfold sockets.SocketSet.Insts.Fictionet_stackUpper.arrive at run
-  pop run; split at run
-  · unfold sockets.tcp.TcpSockets.mark_input at run
-    rw [Std.bind_ok] at run
-    pop run
-    obtain ⟨⟨a, host⟩, _, run⟩ := Library.bind_ok_inv run
-    cases a <;> (cases (Library.ok_pair_inj run).2; exact frame.marked start ⟨rfl, rfl, rfl⟩ rfl)
-  · split at run
-    · cases record with
-      | ProbeDue => rw [cold run]; exact start
-      | Upward r =>
-        cases r with
-        | Error _ _ => rw [cold run]; exact start
-        | Transport _ _ =>
-          unfold sockets.upper.SocketSet.arrive_udp at run
-          obtain ⟨⟨_, acquiring⟩, _, run⟩ := Library.bind_ok_inv run
-          cases acquiring with
-          | true => rw [cold run]; exact start
-          | false =>
-            obtain ⟨⟨a, u⟩, _, run⟩ := Library.bind_ok_inv run
-            cases a <;> (cases (Library.ok_pair_inj run).2; exact start)
-    · cases (Library.ok_pair_inj run).2; exact start
+  rcases socket_arrive_tcp run with same | ⟨-, entries, due⟩
+  · rw [same]; exact start
+  · exact frame.marked start entries due
 
 theorem unblocked (frame : TcpPhaseFrame tcp I) {ss after : Socks}
     (run : (socketUpper tcp udp).unblocked ss = ok after) (start : I ss.tcp) : I after.tcp :=
@@ -160,7 +170,7 @@ theorem too_big_taken (frame : TcpPhaseFrame tcp I) {ss after : Socks} {lesson}
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
     cases (Library.ok_pair_inj run).2; exact frame.learned start read
 
-theorem failed_v6 (frame : TcpPhaseFrame tcp I) {ss after : Socks} {now hop : U64}
+theorem failed_v6 (frame : TcpPhaseFrame tcp I) {ss after : Socks} {now : U64} {hop : U128}
     (run : (socketUpper tcp udp).failed_v6 ss now hop = ok after) (start : I ss.tcp) : I after.tcp := by
   change sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 tcp udp ss now hop = ok after at run
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 sockets.upper.SocketSet.report_failed_v6 at run

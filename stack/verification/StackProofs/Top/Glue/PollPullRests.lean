@@ -1,7 +1,7 @@
 import LinkLayer.Top.TestsRest
 import StackProofs.Top.Glue.PollLowerCrossed
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressPull
+import LinkLayer.Effect.ReceiveLimit.EgressPull
 
 /-! # After a pull of a poll no address waits to be reported
 
@@ -11,6 +11,7 @@ send that a poll makes after it keep that (`link_rests_sends`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open LinkLayerState LinkLayerTop LinkEffect
+open LinkReceiveLimit (unboundedReceive unboundedReceive_pull)
 
 set_option autoImplicit false
 

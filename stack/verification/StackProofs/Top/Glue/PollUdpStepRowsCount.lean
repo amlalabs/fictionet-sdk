@@ -186,7 +186,7 @@ private theorem udp_deferred_keeps_count {mem : UdpMem} (law : RowsLawful (UdpRo
   · cases Library.ok_inj h; exact hcnt
 
 private theorem udp_waiting_for_v6_keeps_count {mem : UdpMem} (law : RowsLawful (UdpRowsOf mem))
-    {u u' : UdpState} {hop : U64} {n : Usize}
+    {u u' : UdpState} {hop : U128} {n : Usize}
     (hcnt : (UdpRowsOf mem).count u.rows = ok n)
     (h : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
       mem u hop = ok u') :

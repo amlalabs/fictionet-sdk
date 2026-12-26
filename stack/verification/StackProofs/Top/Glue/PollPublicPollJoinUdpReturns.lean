@@ -113,7 +113,7 @@ theorem udp_queue_failed_returns {mem : memory.Memory UM U P Rows Addr} (rows : 
     exact ⟨_, rfl⟩
 
 theorem udp_failed_v6_returns {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (rowsRt mem)) {n : Usize}
-    {u : UdpState} (table : TableReads mem n u) (now token : U64) :
+    {u : UdpState} (table : TableReads mem n u) (now : U64) (token : U128) :
     ∃ u', (UdpLayer mem).failed_v6 u now token = ok u' := by
   obtain ⟨after, read, count, run⟩ := failed_resolution_effect mem rows u now token n table.count
   have table' : TableReads mem n { u with rows := after } := by

@@ -31,8 +31,8 @@ theorem ip_router6_moves {router : U128} (ran : Ip.router6 mem ip now router = o
     exact .marked (six := { ip.host.six with router }) ⟨rfl, rfl⟩ (ip_apply6_moves ran)
 
 /-- A next hop that the link gave up ends the Redirect through it. -/
-theorem ip_unreachable_moves {hop : fictionet_core.addresses.Address} {resolution : U64}
-    (ran : Ip.unreachable mem ip hop resolution = ok ip') :
+theorem ip_unreachable_moves {hop : fictionet_core.addresses.Address}
+    (ran : Ip.unreachable mem ip hop = ok ip') :
     IpMoves mem now ip ip' (redirOf ip'.host = none) := by
   obtain ⟨_, -, rfl⟩ := IpLayerDropTo.unreachable_ran ran
   unfold IpLayerDropTo.gaveUp

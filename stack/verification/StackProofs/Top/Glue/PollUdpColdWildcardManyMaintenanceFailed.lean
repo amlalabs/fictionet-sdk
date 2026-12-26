@@ -62,7 +62,7 @@ theorem ColdWildcardManyOwingState.failed_v6 {mem : memory.Memory UM U P Rows Ad
     {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     {tracked : List ColdWildcardTracked}
     {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {now token : U64}
+    {now : U64} {token : U128}
     (st : ColdWildcardManyOwingState mem c₀ facts₀ n s l h q tagged tracked refusal)
     (run : (UdpLayer mem).failed_v6 s now token = ok next) :
     ColdWildcardManyFailedOutcome mem c₀ facts₀ n s next token l h q tagged tracked refusal := by
@@ -216,7 +216,7 @@ theorem coldWildcardMany_failed_v6_of_run {mem : memory.Memory UM U P Rows Addr}
     {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
     {tracked : List ColdWildcardTracked}
     {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {wcLog : List ColdWildcardEvent} {now token : U64}
+    {wcLog : List ColdWildcardEvent} {now : U64} {token : U128}
     (rel : ColdWildcardManyRel mem c₀ facts₀ n s l h tracked refusal wcLog)
     (run : (UdpLayer mem).failed_v6 s now token = ok next) :
     (∃ q tagged, ColdWildcardManyTableState mem c₀ facts₀ n s l h q tagged tracked refusal wcLog ∧
@@ -248,7 +248,7 @@ theorem coldWildcardMany_failed_v6_of_run {mem : memory.Memory UM U P Rows Addr}
 theorem coldWildcardMany_failed_v6_untracked {mem : memory.Memory UM U P Rows Addr}
     (law : RowsLawful (uRowsFv mem))
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {s next : UdpState}
-    {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem} {now token : U64}
+    {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem} {now : U64} {token : U128}
     (rel : RetainedUdpBundleRel mem c₀ facts₀ n s l h)
     (run : (UdpLayer mem).failed_v6 s now token = ok next) :
     ∃ es, RetainedUdpBundleRel mem c₀ facts₀ n next (l ++ retainedFailedV6 token :: es)

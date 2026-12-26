@@ -31,14 +31,27 @@ theorem «fictionet_layer_tcp.conn.Conn.refresh_cold_mask»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok r) :
     RowKept r self := by
-  refine ⟨by kept_read _root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask_eq, ?_⟩
+  have storage : r.send_buffer.storage = self.send_buffer.storage := by
+    kept_read _root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask_eq
   rw [_root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask_eq] at h
-  iterate 10 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+  iterate 2 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+  obtain ⟨⟨_, _⟩, hop, h⟩ := Library.bind_ok_inv h
+  obtain ⟨⟨_, _⟩, enabled, h⟩ := Library.bind_ok_inv h
+  obtain ⟨⟨_, _⟩, agreed, h⟩ := Library.bind_ok_inv h
+  obtain ⟨⟨state, _⟩, read, h⟩ := Library.bind_ok_inv h
+  have listens : state = .Listen → self.incarnation.state = .Listen := by listens_by read
+  iterate 4 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, shifted, h⟩ := Library.bind_ok_inv h
   have cold := shifted_bit shifted
   obtain rfl := Library.ok_inj h
-  refine .bits (fun marked => ?_) rfl rfl
+  refine ⟨storage, .bits (fun marked => ?_) rfl rfl listens, .same ?_⟩
+  rotate_left
+  · simp only [plainReads, Prod.mk.injEq, true_and, and_true]
+    refine ⟨?_, ?_, ?_⟩
+    · split at enabled <;> (cases Library.ok_inj enabled; symm; assumption)
+    · split at agreed <;> (cases Library.ok_inj agreed; symm; assumption)
+    · split at hop <;> (cases Library.ok_inj hop; first | rfl | (symm; assumption))
   simpa [conn.COLD_DEFERRED, conn.COLD_IW, conn.COLD_LIMITED,
     (BitVec.getLsbD_eq_getElem (by decide)).symm.trans cold, flag_bit] using marked
 

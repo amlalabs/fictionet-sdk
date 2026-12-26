@@ -44,18 +44,18 @@ structure ColdWildcardManyOwingState (mem : memory.Memory UM U P Rows Addr)
   slotSound : u.send_error = none → q.res.ReportSlotSound
 
 /-- The notice that the IPv6 lookup `token` failed, as an event of the ordinary run. -/
-abbrev retainedFailedV6 (token : U64) : RetainedUdpEvent :=
+abbrev retainedFailedV6 (token : U128) : RetainedUdpEvent :=
   .configured (.pull (.base (.notice (.failed token.val))))
 
 /-- A queued ordinary packet after that notice. -/
-abbrev pendingAfterFailedV6 (token : U64) (entry : Usize × Udp.Host.PendingSend) :
+abbrev pendingAfterFailedV6 (token : U128) (entry : Usize × Udp.Host.PendingSend) :
     Usize × Udp.Host.PendingSend :=
   (entry.1, { entry.2 with resolution := entry.2.resolution.recordFailure token.val })
 
 /-- The native result `next` of `failed_v6` for `token` on the state `s`, whose
 queues hold the ordinary packets `tagged` and the wildcards `tracked`. -/
 inductive ColdWildcardManyFailedOutcome (mem : memory.Memory UM U P Rows Addr)
-    (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (s next : UdpState) (token : U64)
+    (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (s next : UdpState) (token : U128)
     (l : List RetainedUdpEvent) (h : List UdpPullHistoryItem) (q : RunWithConfig)
     (tagged : List (Usize × Udp.Host.PendingSend)) (tracked : List ColdWildcardTracked)
     (refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)) : Prop

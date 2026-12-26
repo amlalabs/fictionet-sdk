@@ -1,3 +1,4 @@
+import IpLayer.Effect.V4.DeliverIcmp
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalV4Icmp
 import StackProofs.Top.Glue.PollNativeRoutedArrivalV4Redirect
 
@@ -61,7 +62,6 @@ theorem native_v4_deliver_icmp_quiet
   let mem := StackEffect.Tx.ipMem R MB
 
   have hacc : Accepted4 (hostOf cs es e6 g4 g6) (wire p.val) (castOf link) := ⟨hwf, hwh, haddr, hclean⟩
-  have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
   have hlen : (wire p.val).length = p.length := by simp [Slice.length]
   have hp1 := icmp
   have hp1v : v4Protocol (wire p.val) = 1 := by rw [← hpr, hp1]; rfl
@@ -82,61 +82,6 @@ theorem native_v4_deliver_icmp_quiet
   have hmsg_wlen : (payload4 (wire p.val)).length = msg.length := by rw [← hmsg_w, wire_length]
   obtain ⟨csum, hcsum_op, hcsum_iff⟩ := ok_of_spec (IpCodecWire.checksum_verifies msg)
   have hcsum_cv : csum.val = 0 ↔ ChecksumVerifies (payload4 (wire p.val)) := by rw [← hmsg_w]; exact hcsum_iff
-  have htick_assoc : ∀ {β : Type} (hx : StackHost R MB) (f : StackHost R MB → Result β),
-      (do let (now1, host1') ← Host.tick mem hx now
-          let host2 ← if host1'.routes4_len != 0#usize then Host.set_now mem host1' now1 else ok host1'
-          f host2) =
-      ((do let (now1, host1') ← Host.tick mem hx now
-           if host1'.routes4_len != 0#usize then Host.set_now mem host1' now1 else ok host1') >>= f) := by
-    intro β hx f; obtain ⟨_, _, htp⟩ := host_tick_val mem hx now; rw [htp.run, bind_ok, bind_ok]; rfl
-  have htick_bind : ∀ {β : Type} (f : StackHost R MB → Result β),
-      (do let (now1, host1') ← Host.tick mem s.host now
-          let host2 ← if host1'.routes4_len != 0#usize then Host.set_now mem host1' now1 else ok host1'
-          f host2) = f host1 := fun f => by rw [htick_assoc s.host f, htick_set, bind_tc_ok]
-  have htick_done :
-      (do let (now1, host1') ← Host.tick mem s.host now
-          if host1'.routes4_len != 0#usize then do
-            let host2 ← Host.set_now mem host1' now1
-            ok (fictionet_core.layer.Arrival.Done, host2)
-          else ok (fictionet_core.layer.Arrival.Done, host1')) =
-      (ok (.Done, host1) : Result (fictionet_core.layer.Arrival
-        (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
-          (fictionet_interface_datagrams.Errored (Slice U8)))
-        fictionet_interface_packets.Taken × StackHost R MB)) := by
-    have ht := htick_set; obtain ⟨eff0, h10, htp⟩ := host_tick_val mem s.host now
-    rw [htp.run, bind_ok] at ht ⊢
-    change (if h10.routes4_len != 0#usize then Host.set_now mem h10 eff0 else ok h10) = ok host1 at ht
-    change (if h10.routes4_len != 0#usize then do
-        let h2 ← Host.set_now mem h10 eff0; ok (fictionet_core.layer.Arrival.Done, h2)
-      else ok (fictionet_core.layer.Arrival.Done, h10)) = _
-    by_cases hr : (h10.routes4_len != 0#usize) = true
-    · simp only [hr, ↓reduceIte] at ht ⊢; rw [ht, bind_ok]
-    · simp only [hr, Bool.false_eq_true, ↓reduceIte] at ht ⊢; rw [Result.ok_injective ht]
-  have bind_congr : ∀ {α β : Type} (x : Result α) (f g : α → Result β),
-      (∀ a, f a = g a) → (do let y ← x; f y) = (do let y ← x; g y) :=
-    fun _ _ _ hf => by rw [funext hf]; rfl
-  let echoK : StackHost R MB → Result (fictionet_core.layer.Arrival
-      (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
-        (fictionet_interface_datagrams.Errored (Slice U8)))
-      fictionet_interface_packets.Taken × StackHost R MB) := fun hx => do
-    let (now1, host2) ← Host.tick mem hx now
-    let host3 ← if host2.routes4_len != 0#usize then Host.set_now mem host2 now1 else ok host2
-    let i2 ← Slice.index_usize msg 4#usize
-    let i3 ← Slice.index_usize msg 5#usize
-    let i4 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i2, i3]))
-    let i5 ← Slice.index_usize msg 6#usize
-    let i6 ← Slice.index_usize msg 7#usize
-    let i7 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i5, i6]))
-    let host4 ← v4.echo mem host3 h { identifier := i4, sequence := i7 } p
-    ok (fictionet_core.layer.Arrival.Done, host4)
-  let redirK : StackHost R MB → Result (fictionet_core.layer.Arrival
-      (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
-        (fictionet_interface_datagrams.Errored (Slice U8)))
-      fictionet_interface_packets.Taken × StackHost R MB) := fun hx => do
-    let (now1, host2) ← Host.tick mem hx now
-    let host3 ← if host2.routes4_len != 0#usize then Host.set_now mem host2 now1 else ok host2
-    let host4 ← v4.handle_redirect mem host3 h.source msg
-    ok (fictionet_core.layer.Arrival.Done, host4)
   have hdeliv_prefix : v4.deliver mem s.host now h { cast := cast, link := link } p =
       (if (Slice.len msg < 8#usize) || (csum != 0#u16) then ok (fictionet_core.layer.Arrival.Done, host1)
        else do
@@ -147,14 +92,11 @@ theorem native_v4_deliver_icmp_quiet
            if b then
              if s.host.icmp.len >= s.host.icmp.count then do
                let hs ← Host.settle_owed mem s.host now
-               if hs.icmp.len >= hs.icmp.count then ok (fictionet_core.layer.Arrival.Done, hs) else echoK hs
-             else echoK s.host
+               if hs.icmp.len >= hs.icmp.count then ok (fictionet_core.layer.Arrival.Done, hs)
+               else IpEffect.echoAnswered mem now h msg p hs
+             else IpEffect.echoAnswered mem now h msg p s.host
            else ok (fictionet_core.layer.Arrival.Done, host1)
-         else if kind = 5#u8 then
-           if s.host.icmp.len > 0#usize then do
-             let hs ← Host.settle_owed mem s.host now
-             if hs.icmp.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, hs) else redirK hs
-           else redirK s.host
+         else if kind = 5#u8 then IpEffect.redirectFollowed mem now h msg s.host
          else
            if ((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8) then ok (fictionet_core.layer.Arrival.Done, host1)
            else do
@@ -162,22 +104,9 @@ theorem native_v4_deliver_icmp_quiet
              match o1 with
              | none => ok (fictionet_core.layer.Arrival.Done, host1)
              | some e => ok (fictionet_core.layer.Arrival.Up e, host1)) := by
-    unfold v4.deliver v4.icmp
-    simp only [hicmp_n, hp1, ↓reduceIte, hot, bind_ok, hmsg_op, hcsum_op]
-    by_cases hbad0 : ((Slice.len msg < 8#usize) || (csum != 0#u16)) = true
-    · simp only [hbad0, ↓reduceIte]; exact htick_done
-    · simp only [hbad0, Bool.false_eq_true, ↓reduceIte]
-      refine bind_congr _ _ _ fun kind => ?_
-      by_cases hk80 : kind = 8#u8
-      · simp only [hk80, ↓reduceIte]
-        refine bind_congr _ _ _ fun b => ?_
-        by_cases hcb0 : b = true
-        · simp only [hcb0, ↓reduceIte]; rfl
-        · simp only [hcb0, Bool.false_eq_true, ↓reduceIte]; exact htick_done
-      · simp only [hk80, ↓reduceIte]
-        by_cases hk50 : kind = 5#u8
-        · simp only [hk50, ↓reduceIte]; rfl
-        · simp only [hk50, ↓reduceIte]; exact htick_bind _
+    rw [IpEffect.deliver_icmp_eq mem s.host now { cast := cast, link := link } ⟨hot, hp1, hmsg_op, hcsum_op⟩]
+    simp only [show IpEffect.ticked4 mem s.host now = ok host1 from htick_set, bind_ok]
+    rfl
   let w := wire p.val
   let cfg := hostOf cs es e6 g4 g6
   have allowed := taken_source_route_allowed hot

@@ -3,10 +3,10 @@ import TcpLayer.Top.Calls.Relation
 import TcpLayer.Top.Join.NamesGiven
 import TcpLayer.Top.Join.ProjectCrossed
 
-/-! # The SENDs, the time limits and the keep-alives that a call puts on record
+/-! # What a call gives a connection to keep, on its record
 
-TCP's record of a connection has the octets of a SEND, a time limit, or whether keep-alives go, when a call asked for that
-and TCP took it, and only then (`given_entry`; `sent_entry` for the SENDs alone, `limit_entry` for the limits). -/
+TCP's record of a connection has the octets of a SEND, a time limit, whether keep-alives go, or a Differentiated Services
+field, when a call asked for that and TCP took it, and only then (`given_entry`; `sent_entry` for the SENDs alone, `limit_entry` for the limits). -/
 
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopJoin
@@ -23,16 +23,19 @@ def sendsOf {Message : Type} (record : List (Tagged Message)) : List Bytes :=
     | .entry (.user _ (.send octets _ _)) => some octets
     | _ => none
 
-/-- What a call gives a connection to keep: octets to send, the time limit, or whether keep-alives go. -/
+/-- What a call gives a connection to keep: octets to send, the time limit, whether keep-alives go, or the Differentiated
+Services field. -/
 inductive Given where
   | octets (octets : Bytes)
   | limit (ms : Option Nat)
   | probes (on : Bool)
+  | service (field : Nat)
 
 def givenOf : UserAsk → Option Given
   | .send octets _ _ => some (.octets octets)
   | .setUserTimeout ms => some (.limit ms)
   | .setKeepAlive on _ => some (.probes on)
+  | .setDiffserv field => some (.service field)
   | _ => none
 
 /-- What a connection's record says it was given, in order. -/
@@ -55,6 +58,10 @@ def limitsOf {Message : Type} (record : List (Tagged Message)) : List (Option Na
 /-- Whether keep-alives go, as often as a connection's record says it, in order. -/
 def probesOf {Message : Type} (record : List (Tagged Message)) : List Bool :=
   (givenOn record).filterMap fun | .probes on => some on | _ => none
+
+/-- The Differentiated Services fields in a connection's record, in order. -/
+def servicesOf {Message : Type} (record : List (Tagged Message)) : List Nat :=
+  (givenOn record).filterMap fun | .service field => some field | _ => none
 
 /-- The time limit that a call gave the connection `nm`, by its answer. -/
 def limitsBy (nm : Nat) (call : TcpSettleCall × TcpSettleAnswer) : List (Option Nat) :=

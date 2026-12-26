@@ -421,7 +421,7 @@ theorem stack_reach_joined_real
       change (ipTakes ipMem).LayerInst.take_failed_v6 ip = _ at read
       rw [read] at taken
       have answer := (Prod.mk.inj (Library.ok_inj taken)).1
-      have nonzero : token ≠ 0#u64 := by
+      have nonzero : token ≠ 0#u128 := by
         split at answer
         · cases answer
         · rename_i live
@@ -826,7 +826,7 @@ theorem stack_reach_joined_open_api
       change (ipTakes ipMem).LayerInst.take_failed_v6 ip = _ at read
       rw [read] at taken
       have answer := (Prod.mk.inj (Library.ok_inj taken)).1
-      have nonzero : token ≠ 0#u64 := by
+      have nonzero : token ≠ 0#u128 := by
         split at answer
         · cases answer
         · rename_i live

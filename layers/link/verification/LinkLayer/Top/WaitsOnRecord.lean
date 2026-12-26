@@ -1,4 +1,5 @@
 import LinkLayer.Top.NotLearned
+import LinkLayer.Top.RestsUntilReady
 import LinkLayer.Top.Waits
 
 /-! # What the rules' record shows of a lookup that waits
@@ -27,26 +28,13 @@ def WaitRecorded (q : _root_.Link.Calls.State) (address : _root_.Link.Bytes) (no
 variable {c c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State} {address : U32} {t target : U64}
   {l : List LinkConfigEv} {h : LinkCrossed} {row : Neighbour}
 
-/-- A row that rests past `t` was asked for less than a second before: the failure its place remembers is over by then. -/
+/-- A row that rests past `t` was asked for less than a second before. -/
 private theorem asked_lately (inv : StateInv c s q) (hold : s.unreachable_ms.val ≤ 3000) (member : row ∈ s.neighbours.val)
     (rests : t.val < restsUntil row) : ∃ last : U64, row.asked = .At last ∧ t.val < last.val + 1000 := by
-  have ready (young : t.val < whenReady row.asked 1000) : ∃ last : U64, row.asked = .At last ∧ t.val < last.val + 1000 := by
-    cases asked : row.asked with
-    | Never => rw [asked] at young; exact absurd young (Nat.not_lt_zero _)
-    | At last => rw [asked] at young; exact ⟨last, rfl, young.trans_le (Nat.min_le_right _ _)⟩
-  unfold restsUntil arpRetryAt at rests
-  split at rests
-  · rename_i open_
-    split at rests
-    · rename_i three
-      obtain ⟨last, history⟩ := ((inv.nb_arp_attempts row member open_).2 (by omega)).2
-      have ends := (inv.nb_hold_ends row member).2 open_ (by omega) last history.asked
-      rw [three] at ends
-      rcases lt_max_iff.mp rests with young | held
-      · exact ready young
-      · exact ⟨last, history.asked, by omega⟩
-    · exact ready rests
-  · exact ready rests
+  have young := rests.trans_le (rests_until_ready inv hold member)
+  cases asked : row.asked with
+  | Never => rw [asked] at young; exact absurd young (Nat.not_lt_zero _)
+  | At last => rw [asked] at young; exact ⟨last, rfl, young.trans_le (Nat.min_le_right _ _)⟩
 
 private theorem recorded (inv : StateInv c s q) (hold : c.unreachableMs ≤ 3000) (late : s.now.val ≤ t.val)
     (table : ∀ entry ∈ q.arp.table, ArpEntryHasRow s entry) (requests : ArpRequestsRecorded s q)

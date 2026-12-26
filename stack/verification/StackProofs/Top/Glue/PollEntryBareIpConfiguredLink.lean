@@ -187,10 +187,10 @@ theorem bareIpConfig_joinResolution_of_ip
     (Rel₂ : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → List E₂ → List PollIpEv → Prop)
     (okTime : U64 → Prop)
     (hFailed : ∀ {s : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-      {l : List E₂} {h : List PollIpEv} (token : U64),
+      {l : List E₂} {h : List PollIpEv} (token : U128),
       Rel₂ s l h → Rel₂ s l (h ++ [.failed token.val]))
     (hWaiting : ∀ {s : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-      {l : List E₂} {h : List PollIpEv} {now : Nat} (token : U64),
+      {l : List E₂} {h : List PollIpEv} {now : Nat} (token : U128),
       Rel₂ s l (h ++ [.deferred now]) → Rel₂ s l (h ++ [.waiting token.val, .deferred now])) :
     JoinResolution
       (Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple Mem)

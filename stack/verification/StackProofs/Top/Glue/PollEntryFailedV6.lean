@@ -29,7 +29,7 @@ abbrev socketPair (s : Socks) (turn holder : layer.Turn) : Hosts :=
 /-- The resolution callback preserves the number of named UDP sockets
 through every report, including the errors written to a socket's entry. -/
 theorem socket_failed_v6_fields
-    {s after : Socks} {now hop : U64}
+    {s after : Socks} {now : U64} {hop : U128}
     (run : (socketUpper tcp udp).failed_v6 s now hop = ok after) :
     ∃ failed : Udp,
       fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
@@ -43,7 +43,7 @@ theorem socket_failed_v6_fields
 /-- The callback is the pair's resolution failure and then the pulls of UDP's refusals, each noted in the entry of its
 row. TCP's entries stay. -/
 theorem socket_failed_v6_reported
-    {s after : Socks} (turn holder : layer.Turn) {now hop : U64}
+    {s after : Socks} (turn holder : layer.Turn) {now : U64} {hop : U128}
     (run : (socketUpper tcp udp).failed_v6 s now hop = ok after) :
     ∃ (failed : Udp) (reports : List UdpLayerSim.Ab),
       (PairOps).LayerInst.failed_v6 (socketPair s turn holder) now hop =
@@ -62,7 +62,7 @@ theorem socket_failed_v6_reported
 /-- Project the exact socket callback to the pair's resolution failure and
 a finite drain. Writing an error to the socket's entry keeps the UDP layer. -/
 theorem socket_failed_v6_drain
-    {s after : Socks} (turn holder : layer.Turn) {now hop : U64}
+    {s after : Socks} (turn holder : layer.Turn) {now : U64} {hop : U128}
     (run : (socketUpper tcp udp).failed_v6 s now hop = ok after) :
     ∃ failed : Udp,
       (PairOps).LayerInst.failed_v6 (socketPair s turn holder) now hop =

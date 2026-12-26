@@ -206,7 +206,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
             NsSourced s3.nd.ns_unheld (s.nd.cache.val.set at1.val nd.NO_NEIGHBOUR6)
               q_col.nd.cache q_col.nd.nsTimes q_col.nd.lost := by
           have based : NsSourced s.nd.ns_unheld s.nd.cache.val q_base.nd.cache q_base.nd.nsTimes q_base.nd.lost :=
-            inv.ns_sourced.entry ..
+            inv.ns_sourced.entry s.now.val _ _ false
           by_cases hbnz : before.address ≠ 0#u128
           · have hbef_ne_addr : before.address ≠ address := hnot_in at1.val hat1_lt8 before hbef_get
             have hbef_ne_ip : ip6Of before.address ≠ ip6Of address := fun e => hbef_ne_addr (ip6Of_inj e)

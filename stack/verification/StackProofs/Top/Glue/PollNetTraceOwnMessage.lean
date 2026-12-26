@@ -68,11 +68,6 @@ private theorem udp_took_arrival {h : List PublicUdpHistoryItem} {a : Udp.Host.A
     · obtain ⟨b, inside⟩ := ih later
       exact ⟨b, List.mem_cons_of_mem _ inside⟩
 
-private theorem came_of_arrivals {Bl Ab Rq Ur Rd Rf Q A N : Type} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {b : Bl}
-    (here : b ∈ arrivals h) : .record b ∈ came h := by
-  obtain ⟨e, inside, is⟩ := List.mem_filterMap.mp here
-  exact List.mem_filterMap.mpr ⟨e, inside, by cases e <;> simp_all [Ev.asArrival]⟩
-
 /-- A refusal the pair gives is of a record its number names to neither layer, or one of the layers gave it. -/
 private theorem merge_refusal {Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₁ Q₂ X₁ X₂ N : Type} {num : layer.Routed Bl}
     {n₁ n₂ : U8} {H h₁ h₂}
@@ -124,7 +119,7 @@ theorem PublicCrossed.refused_after_up {p : PublicProfile} {m : PublicModel p} (
           obtain ⟨b, below⟩ := udp_took_arrival took
           have arrived : b ∈ arrivals crossed := List.mem_filterMap.mpr ⟨_, cross.took below, rfl⟩
           rw [merged.arrivals_second] at arrived
-          exact ⟨b, came_of_arrivals (List.mem_filter.mp arrived).1⟩
+          exact ⟨b, StackJoinParts.came_of_arrivals (List.mem_filter.mp arrived).1⟩
         | _ => exact reads.elim
     | _ => cases asDown
   | _ => cases is

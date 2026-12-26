@@ -21,7 +21,7 @@ variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ : Cfg} {facts₀ : 
 theorem TransportRetryCrossed.token_v6 {isIp : Bool} {s s' : Stack R MB}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {answer : TransportRetryAnswer}
     {linkCrossed : List PollLinkEv} {ipCrossed : List IpLayerTop.IpEv}
-    (crossed : TransportRetryCrossed isIp s s' rq answer linkCrossed ipCrossed) (hop : U64)
+    (crossed : TransportRetryCrossed isIp s s' rq answer linkCrossed ipCrossed) (hop : U128)
     (named : answer = .later (some hop)) : ∃ address, rq.destination = .V6 address := by
   subst named
   obtain ⟨_, _, _, hd, _, _, _, header, next, _⟩ := crossed.token_names_next_hop

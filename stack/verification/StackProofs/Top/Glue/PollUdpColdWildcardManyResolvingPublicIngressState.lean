@@ -50,7 +50,7 @@ def coldWildcardOrdinaryLeft (tracked : List ColdWildcardTracked) (failed : List
 
 /-- The history after the lookup `token` failed: the notice, the refusal `owed`
 before it, then the rows in `failed`. -/
-def ColdWildcardResolvingHistory.afterFailedLookup (history : ColdWildcardResolvingHistory) (token : U64)
+def ColdWildcardResolvingHistory.afterFailedLookup (history : ColdWildcardResolvingHistory) (token : U128)
     (slot : Usize) (owed : Option fictionet_interface_datagrams.SendRefusal) (failed : List Usize) :
     ColdWildcardResolvingHistory :=
   history.next
@@ -94,7 +94,7 @@ structure ColdWildcardResolvingIngress (udp : sockets.UdpMemory UM UE U P Rows A
 /-- What `socketUpper.failed_v6` for `token` did from `before` to `after`.
 `failed` are the rows whose first entry was refused, in order. -/
 structure ColdWildcardResolvingLookupRefused (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (now token : U64)
+    (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (now : U64) (token : U128)
     (history : ColdWildcardResolvingHistory) (tagged : List (Usize × Udp.Host.PendingSend))
     (before after : Socks) (failed : List Usize) (reports : List Ab) : Prop where
   /-- The rows that wait for `token`, and the rows whose lookup had failed while
@@ -173,7 +173,7 @@ inductive ColdWildcardResolvingNotices (tcp : sockets.TcpMemory TM TE B G C O)
   | failed {link next link' : DrainLink} {ip told asked ip' : DrainIp R MB}
       {history history' : ColdWildcardResolvingHistory}
       {tagged tagged' : List (Usize × Udp.Host.PendingSend)} {before refused after last : Socks}
-      {packet : fictionet_interface_packets.ToIp (Slice U8)} {token : U64} {failed : List Usize}
+      {packet : fictionet_interface_packets.ToIp (Slice U8)} {token : U128} {failed : List Usize}
       {reports later : List Ab}
       (pull : linkPull link now = ok (.Up packet, next))
       (done : deliver_link_up_notice ip now packet = ok (true, told))

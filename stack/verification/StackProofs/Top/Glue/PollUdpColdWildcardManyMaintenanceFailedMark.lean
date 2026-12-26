@@ -60,7 +60,7 @@ theorem ColdWildcardManyBody.mark_failed {mem : memory.Memory UM U P Rows Addr}
     {c : Cfg} {s : UdpState} {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)} {tracked : List ColdWildcardTracked}
     {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {token : U64} {after : Rows}
+    {token : U128} {after : Rows}
     (b : ColdWildcardManyBody mem c s q ups n tagged tracked refusal)
     (all : UdpEverySocket mem (markResolutionFailed token) s.rows after) :
     ColdWildcardManyBody mem c { s with rows := after }

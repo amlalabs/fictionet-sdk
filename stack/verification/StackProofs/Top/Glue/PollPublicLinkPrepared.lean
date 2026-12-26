@@ -10,6 +10,7 @@ answers as a link that stands at the log (`LinkRelated`). On Ethernet Link's inv
 open Aeneas Aeneas.Std Result fictionet_stack
 open LinkLayerTop LinkReceiveLimit
 open StackDriven.Prepare (linkTakes)
+open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 
@@ -47,21 +48,27 @@ private theorem whole (limit : link.receive_limit = core.num.Usize.MAX) : unboun
   unfold unboundedReceive; rw [← limit]
 
 private theorem read (related : LinkRelated b link) :
-    link.medium = b.medium ∧ (b.medium = .Ethernet → EthernetAt link) := by
+    link.medium = b.medium ∧ (b.medium = .Ethernet → EthernetAt link ∧ link.unreachable_ms.val ≤ 3000) := by
   obtain ⟨_, _, rel⟩ := related
   rw [b.linkRel] at rel
+  have hold := b.linkHold
   generalize b.medium = medium at rel ⊢
   unfold configuredLinkLogRelForMedium at rel
   split at rel
   · obtain ⟨⟨_, body⟩, -⟩ := rel
     exact ⟨body.inv.medium, nofun⟩
   · split at rel <;> obtain ⟨⟨_, body⟩, limit⟩ := rel
-    · exact ⟨body.inv.medium, fun _ => .inl ⟨_, _, (whole limit).symm ▸ body.inv, (whole limit).symm ▸ body.solicit_at⟩⟩
-    · exact ⟨body.inv.shadow.medium, fun _ => .inr ⟨_, _, (whole limit).symm ▸ body.inv⟩⟩
+    · exact ⟨body.inv.medium, fun _ => ⟨.inl ⟨_, _, (whole limit).symm ▸ body.inv, (whole limit).symm ▸ body.solicit_at⟩,
+        body.inv.unreachable_eq.symm.trans_le hold⟩⟩
+    · exact ⟨body.inv.shadow.medium, fun _ => ⟨.inr ⟨_, _, (whole limit).symm ▸ body.inv⟩,
+        body.inv.shadow.unreachable_eq.symm.trans_le hold⟩⟩
 
 theorem medium (related : LinkRelated b link) : link.medium = b.medium := related.read.1
 
-theorem ethernet (related : LinkRelated b link) (medium : b.medium = .Ethernet) : EthernetAt link := related.read.2 medium
+theorem ethernet (related : LinkRelated b link) (medium : b.medium = .Ethernet) : EthernetAt link := (related.read.2 medium).1
+
+theorem hold (related : LinkRelated b link) (medium : b.medium = .Ethernet) : link.unreachable_ms.val ≤ 3000 :=
+  (related.read.2 medium).2
 
 end LinkRelated
 

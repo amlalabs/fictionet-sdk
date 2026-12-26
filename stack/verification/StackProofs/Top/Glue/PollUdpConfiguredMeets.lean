@@ -234,10 +234,10 @@ theorem udpConfigured_bundle_witness_of_new
         (fun _ _ => True) (fun rq len => len = rq.payload.val) false (some Udp.Host.udpArrivalEvidence) ∧
       (∀ {u l h}, UdpConfiguredStableRel mem c₀ facts₀ n u l h →
         UdpConfiguredStableRel mem c₀ facts₀ n { u with too_big := none } l h) ∧
-      (∀ {u h} (now token : U64), (∃ l, UdpConfiguredStableRel mem c₀ facts₀ n u l h) →
+      (∀ {u h} (now : U64) (token : U128), (∃ l, UdpConfiguredStableRel mem c₀ facts₀ n u l h) →
         ∃ u', (StackHeadlineJoin.udpTakes mem).LayerInst.failed_v6 u now token = ok u' ∧
           ∃ l, UdpConfiguredStableRel mem c₀ facts₀ n u' l (h ++ [.failed token.val])) ∧
-      (∀ {u₀ u h₀ h now hd} (token : U64),
+      (∀ {u₀ u h₀ h now hd} (token : U128),
         (∃ l, UdpConfiguredStableRel mem c₀ facts₀ n u₀ l h₀) →
         (StackHeadlineJoin.udpTakes mem).LayerInst.prepare u₀ now = ok (some hd, u) →
         (∃ a, hd.requested.destination = .V6 a) →

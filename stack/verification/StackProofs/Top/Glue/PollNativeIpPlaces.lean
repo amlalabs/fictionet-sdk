@@ -50,23 +50,26 @@ def Clocked4 (host : StackDifftest.StackHost R MB) (now : U64) (ready : StackDif
   ∃ clock moved, Host.tick (ipMem R MB) host now = ok (clock, moved) ∧
     (if (moved.routes4_len != 0#usize) = true then Host.set_now (ipMem R MB) moved clock else ok moved) = ok ready
 
-/-- The host at which `v4::icmp` acts on a datagram that came whole: the call entered IPv4,
-`full` holds no more, and the clock has moved. -/
-def ReadyAt4 (full : StackDifftest.StackHost R MB → Prop) (call : IpCallAt R MB)
-    (ready : StackDifftest.StackHost R MB) : Prop :=
+/-- The host at which `v4::icmp` answers an Echo Request that came whole: the call entered IPv4,
+the reply ring has room, and the clock has moved. -/
+def Ready4 (call : IpCallAt R MB) (ready : StackDifftest.StackHost R MB) : Prop :=
   ∃ now entered settled, Entered4 call now entered ∧
-    Settled full entered.host now settled ∧ Clocked4 settled now ready
+    Settled (fun host => host.icmp.len >= host.icmp.count) entered.host now settled ∧ Clocked4 settled now ready
 
-/-- The host at which `v4::icmp` answers an Echo Request: the reply ring has room. -/
-abbrev Ready4 (call : IpCallAt R MB) (ready : StackDifftest.StackHost R MB) : Prop :=
-  ReadyAt4 (fun host => host.icmp.len >= host.icmp.count) call ready
+/-- The host at which `v4::icmp` reads a Redirect: the call entered IPv4, and the clock has moved. -/
+def ReadyRedirect4 (call : IpCallAt R MB) (ready : StackDifftest.StackHost R MB) : Prop :=
+  ∃ now entered, Entered4 call now entered ∧ Clocked4 entered.host now ready
 
-/-- The host at which `v4::icmp` reads a Redirect: nothing is owed any more. -/
-abbrev ReadyRedirect4 (call : IpCallAt R MB) (ready : StackDifftest.StackHost R MB) : Prop :=
-  ReadyAt4 (fun host => host.icmp.len > 0#usize) call ready
+theorem ReadyRedirect4.one {call : IpCallAt R MB} {first second : StackDifftest.StackHost R MB}
+    (one : ReadyRedirect4 call first) (two : ReadyRedirect4 call second) : first = second := by
+  obtain ⟨_, _, a1, _, _, a2, a3⟩ := one
+  obtain ⟨_, _, b1, _, _, b2, b3⟩ := two
+  obtain ⟨rfl, rfl⟩ := a1.one b1
+  cases Library.ok_inj (a2.symm.trans b2)
+  exact Library.ok_inj (a3.symm.trans b3)
 
-theorem ReadyAt4.one {full : StackDifftest.StackHost R MB → Prop} {call : IpCallAt R MB}
-    {first second : StackDifftest.StackHost R MB} (one : ReadyAt4 full call first) (two : ReadyAt4 full call second) :
+theorem Ready4.one {call : IpCallAt R MB} {first second : StackDifftest.StackHost R MB}
+    (one : Ready4 call first) (two : Ready4 call second) :
     first = second := by
   obtain ⟨_, entered, settled, a1, settles, _, _, a2, a3⟩ := one
   obtain ⟨_, _, other, b1, again, _, _, b2, b3⟩ := two

@@ -47,6 +47,7 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       tcp := .start
       texts := ⟨.start (made.tcpLog ▸ reached.tcp.1), nofun⟩
       link := .of_start start made
+      paths := PathsRest.start start
       messages := .start start made rfl rfl rfl
       cause := .start _ _
       stale := .start made reached
@@ -55,6 +56,7 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       lost := .start s
       timed := .start s
       limits := .start s
+      services := .start
       answers := .start s _ }⟩
 
 /-- **The whole stack, for the steps the code made.** NOT PROVED: it rests on the open lemmas of the

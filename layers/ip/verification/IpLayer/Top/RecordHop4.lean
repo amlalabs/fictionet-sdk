@@ -33,6 +33,13 @@ theorem RoutedInv.reads4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads :
   cases Library.ok_inj (readR4.symm.trans tableR4)
   exact ⟨reads.config.trans inv.cfgEq, is4, isR4⟩
 
+/-- The host of the record holds the IPv4 addresses that the reading of IP holds. -/
+theorem RoutedInv.record_holds4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
+    (source : U32) :
+    (hostOf c e4 e6 g4 g6).local4 (natBytes 4 source.val) = view.holds4 source := by
+  rw [Bool.eq_iff_iff, IpLayerV4.local4_hostOf_iff, IpAdmissionView.holds4, (inv.reads4 reads).2.1]
+  simp [IpLayerV4.IsLocal4, UScalar.eq_equiv]
+
 /-- The invariant and the reading of IP give what a choice of a route reads. -/
 theorem RoutedInv.admission_reads (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view) :
     IpAdmissionReads mem ip.host view.toIpAdmissionView := by
@@ -63,9 +70,12 @@ theorem RoutedInv.record_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (fr
   exact routed_orderedFirstHopWithStatic_iff_orderedHop4 inv.paths (redirUnicast_of_host inv.redirGateway) fresh
     (selectRoute4_ordered _ _ _)
 
-/-- `after` has what `view` has of all that a next hop depends on: every field of `IpAdmissionView` but the clock. -/
+/-- `after` has what `view` has of all that a next hop depends on: every field of `IpAdmissionView` but the clock and the
+time a packet has to be whole. -/
 def IpHostView.Routed (view after : IpHostView) : Prop :=
-  after.toIpAdmissionView = { view.toIpAdmissionView with stored := after.stored }
+  after.toIpAdmissionView = { view.toIpAdmissionView with
+    stored := after.stored
+    config := { view.config with reassembly_timeout_ms := after.config.reassembly_timeout_ms } }
 
 theorem IpHostView.Routed.trans (a b c : IpHostView) (first : a.Routed b) (second : b.Routed c) : a.Routed c := by
   rw [Routed, second, first]
@@ -75,7 +85,8 @@ theorem IpHostView.Routed.next_hop4 {view after : IpHostView} (routed : view.Rou
     (held : view.holds4 source = true) (clock : U64) (destination : U32) (tos : U8) :
     after.nextHop4 clock source destination tos = view.nextHop4 clock source destination tos := by
   rw [routed]
-  simp [IpAdmissionView.nextHop4, view.not_taken held]
+  simp only [IpAdmissionView.nextHop4, view.not_taken held, Bool.and_false]
+  rfl
 
 /-- A call that leaves the host's routing as it was keeps every next hop. -/
 theorem keeps_routed (laws : MemLaws mem) (same : routing next.host = routing ip.host) :
@@ -106,6 +117,18 @@ theorem keeps_routed (laws : MemLaws mem) (same : routing next.host = routing ip
   · rw [isR6', isR6, routes6_len]
   · rw [read.redirect4, reads.redirect4, redirect]
 
+/-- How long a packet has to be whole is no part of a next hop. -/
+theorem reassembly_timeout_routed {ms : U64} : Keeps IpHostView.Routed mem ip
+    { ip with host := { ip.host with config := { ip.host.config with reassembly_timeout_ms := ms } } } := fun view reads =>
+  ⟨{ view with config := { view.config with reassembly_timeout_ms := ms } },
+    { reads with
+      config := by rw [reads.config]
+      redirect4 := reads.redirect4 }, rfl⟩
+
+/-- Nor are the groups the host is in, and what it owes for them. -/
+theorem groups_routed (laws : MemLaws mem) {groups4 groups4_len groups6 groups6_len icmp} : Keeps IpHostView.Routed mem ip
+    { ip with host := { ip.host with groups4, groups4_len, groups6, groups6_len, icmp } } := keeps_routed laws rfl
+
 /-- Writing the headers of a transport's packet keeps every next hop. -/
 theorem wrap_routed (laws : MemLaws mem) {send : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now send out =
@@ -127,6 +150,8 @@ theorem prepare_routed (laws : MemLaws mem)
 
 #print axioms RoutedInv.record_hop4
 #print axioms IpHostView.Routed.next_hop4
+#print axioms reassembly_timeout_routed
+#print axioms groups_routed
 #print axioms wrap_routed
 #print axioms emit_routed
 #print axioms prepare_routed

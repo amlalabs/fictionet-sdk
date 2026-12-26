@@ -33,7 +33,7 @@ theorem PublicSourceState.moved {mem : memory.Memory UM U P Rows Addr} {c₀ : C
   ⟨st.run, st.kept, body, by rw [error]; exact st.slotSound,
     fun free i hop failed => st.lookupSound (error.symm.trans free) i hop (sound i hop failed), checks⟩
 
-theorem set_none_failed {lookups : ColdWildcardLookups} {k i : Usize} {hop : U64}
+theorem set_none_failed {lookups : ColdWildcardLookups} {k i : Usize} {hop : U128}
     (failed : lookups.set k .none i = .failed hop) : lookups i = .failed hop := by
   by_cases here : i = k
   · subst here

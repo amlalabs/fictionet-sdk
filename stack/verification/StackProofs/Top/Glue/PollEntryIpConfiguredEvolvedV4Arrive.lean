@@ -154,7 +154,7 @@ theorem v4_arrive_evolved
             · rw [h224]; decide
             · exact (hinv.cfgOk.groups4_ok h.destination hmem).1
           exact ⟨h1, hclsD, h2, h3, h4⟩
-        obtain ⟨a, h', hdp⟩ := v4_deliver_evolved (plain4 := plain4) hinv hns now t link p h ac hot
+        obtain ⟨a, h', hdp⟩ := v4_deliver_evolved (plain4 := plain4) hinv hns (hredir4.imp id .inr) now t link p h ac hot
           hwf hclean hwh hmean_ex hhl htl httl hpr hsrc hdst hac_not hac_acq haddr hours hbc hmc'
         have hlim' : h'.limit.last = s.host.limit.last := by
           obtain ⟨_, _, _, _, hcase⟩ := hdp.outcome

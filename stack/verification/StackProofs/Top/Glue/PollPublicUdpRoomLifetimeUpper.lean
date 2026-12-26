@@ -290,7 +290,7 @@ theorem udpSocketLearned_aged {before after : Socks} {lesson}
   · cases (Library.ok_pair_inj run).2; exact .refl _
 
 theorem udpSocketFailedV6_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {before after : Socks} {now hop : U64} (run : (socketUpper tcp udp).failed_v6 before now hop = ok after) :
+    {before after : Socks} {now : U64} {hop : U128} (run : (socketUpper tcp udp).failed_v6 before now hop = ok after) :
     UdpTableAged udp before.udp after.udp := by
   obtain ⟨_, _, _, _, lost, pulls, noted, _⟩ := socket_failed_v6_eq run
   have first := udpFailedV6_aged storage (now := now) lost

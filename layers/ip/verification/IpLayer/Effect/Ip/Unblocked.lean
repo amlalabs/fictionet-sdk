@@ -51,8 +51,8 @@ theorem ip_lower_progress_timed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
 theorem ip_take_failed_v6_effect (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6 mem s =
-      ok (if s.failed_v6 = 0#u64 then none else some s.failed_v6,
-        { s with failed_v6 := 0#u64 }) := by
+      ok (if s.failed_v6 = 0#u128 then none else some s.failed_v6,
+        { s with failed_v6 := 0#u128 }) := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6
   split <;> simp_all
 

@@ -26,7 +26,11 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       (∀ b f out, e = .ip b f out →
         ¬ (c.station.recog.Recognizes f.dst ∧ ∃ ip icmp, CarriesNd b f ip icmp) ∧
         (q.nd.ipv6Disabled = false ∨ ¬ ∃ data, f.payload = .typed etherTypeIPv6 data)) ∧
-      (e = .taken ∨ c.bareIp = false)
+      (e = .taken ∨ c.bareIp = false) ∧
+      -- "The link layer MUST NOT report a Destination Unreachable error to IP solely because there is no ARP cache entry
+      -- for a destination" (RFC 1122 section 2.4). IP knows a failure by its address alone, so it would take one told
+      -- after a new request for that of the packets that wait for the new lookup.
+      (∀ t target p r w, e = .request t target p r w → Up.unreachable target ∉ q.nd.owedUp)
   | .ipv6DisabledDrop b f, q' => c.bareIp = false ∧ q.nd.ipv6Disabled = true ∧
       Eth.Receives b (.ok f) ∧ (∃ data, f.payload = .typed etherTypeIPv6 data) ∧ q' = q
   | .tick t, q' => q.arp.clock ≤ t ∧ ∃ m, missedAt c q.nd t m ∧
@@ -537,16 +541,16 @@ theorem stepOwn_iff_step (c : Config) (q : State) (d : OwnRefused) (q' : State)
     simp only [StepOwn, OwnRefused.toEv, Step]
     constructor
     · rintro ⟨arp', m, hs, hm, hq, hb⟩
-      exact ⟨arp', m, hs, hm, hq, (fun _ _ _ h => by cases h), Or.inr hb⟩
-    · rintro ⟨arp', m, hs, hm, hq, -, hb⟩
+      exact ⟨arp', m, hs, hm, hq, (fun _ _ _ h => by cases h), Or.inr hb, nofun⟩
+    · rintro ⟨arp', m, hs, hm, hq, -, hb, -⟩
       exact ⟨arp', m, hs, hm, hq, hb.resolve_left (by intro h; cases h)⟩
   | request t target req r w =>
     simp only [StepOwn, OwnRefused.toEv, Step]
     constructor
-    · rintro ⟨arp', m, hs, hm, hq, hb⟩
-      exact ⟨arp', m, hs, hm, hq, (fun _ _ _ h => by cases h), Or.inr hb⟩
-    · rintro ⟨arp', m, hs, hm, hq, -, hb⟩
-      exact ⟨arp', m, hs, hm, hq, hb.resolve_left (by intro h; cases h)⟩
+    · rintro ⟨arp', m, hs, hm, hq, hb, told⟩
+      exact ⟨arp', m, hs, hm, hq, (fun _ _ _ h => by cases h), Or.inr hb, fun | _, _, _, _, _, rfl => told⟩
+    · rintro ⟨arp', m, hs, hm, hq, -, hb, told⟩
+      exact ⟨arp', m, hs, hm, hq, hb.resolve_left (by intro h; cases h), told _ _ _ _ _ rfl⟩
 
 /-- Every `OwnRefused` timestamp other than a refused Duplicate Address
 Detection solicitation's matches its underlying own-output event. -/

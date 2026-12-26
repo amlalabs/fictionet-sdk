@@ -130,7 +130,7 @@ theorem link_ip_failed_token
         mem
     ∀ {s next token},
       (chainT up lo tells learns).LayerInst.take_failed_v6 s = ok (some token, next) →
-      s.upper.failed_v6 = token ∧ token ≠ 0#u64 := by
+      s.upper.failed_v6 = token ∧ token ≠ 0#u128 := by
   intro lo up s next token taken
   change fictionet_core.layer.Chain.Insts.Fictionet_coreLayerLayer.take_failed_v6
     up up.LayerInst lo tells learns s = _ at taken
@@ -160,7 +160,7 @@ theorem link_ip_resolution_token
         mem
     ∀ {s next token} (request : fictionet_interface_datagrams.IpSend U32 Unit),
       (chainT up lo tells learns).LayerInst.resolving_v6 s request = ok (some token, next) →
-      token ≠ 0#u64 ∧ ∃ address, request.destination = .V6 address := by
+      token ≠ 0#u128 ∧ ∃ address, request.destination = .V6 address := by
   intro lo up s next token request reported
   change fictionet_core.layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6
     up up.LayerInst lo tells learns s request = _ at reported
@@ -228,7 +228,7 @@ theorem udp_waiting_on_link_ip
         ipMem
     let udp := fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal udpMem
     let related := fun s h => ∃ l q tagged, UdpLayerTop.StableCallRel udpMem c facts n s l h q tagged
-    ∀ {net net' s₀ h₀ s h now hd} (token : U64),
+    ∀ {net net' s₀ h₀ s h now hd} (token : U128),
       (chainT ip lo tells learns).LayerInst.resolving_v6 net hd.requested = ok (some token, net') →
       related s₀ h₀ → udp.prepare s₀ now = ok (some hd, s) → related s h →
       ∃ marked deferred,

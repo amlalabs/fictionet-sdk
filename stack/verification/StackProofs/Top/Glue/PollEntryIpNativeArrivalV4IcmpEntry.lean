@@ -32,7 +32,8 @@ def NativeSilentIcmp4Delivery
     ((full s.host ∧ NativeArrivalSettlePost c e4 e6 r4 r6 g4 g6 s q now host state pre) ∨
       (¬ full s.host ∧ host = s.host ∧ state = q ∧ pre = [])) ∧
     v4.deliver (ipMem R MB) s.host now header { cast := cast, link := link } p = ok (.Done, host') ∧
-    ((host' = host ∧ LeftOwed (ipMem R MB) s.host now) ∨
+    ((host' = host ∧ LeftOwed (ipMem R MB) s.host now ∧
+        Whole.controlOnly (hostOf c e4 e6 g4 g6) [] (.input (.ipv4 (wire p.val) (castOf link)))) ∨
       ∃ sg action owe paths owed,
         (∀ gw, sg = some gw → ∃ dst,
           LongestPrefixRoute4 (r4.map toSpecRoute4) dst t (some gw.bv)) ∧
@@ -98,7 +99,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (low : c₀.mtu.val < 576)
     (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
-    (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
+    (whole : Whole4 (wire p.val))
     (deliver : ∀ (sE : StackDriven.IpState R MB) (qE : Whole.State),
       IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 sE qE → qE.aged = sE.host.now.val →
       redirOf sE.host = redirOf s.host → qE.paths.routes = st.q.paths.routes →
@@ -268,7 +269,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
       exact ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k value mem _ => atSt.inv.sound k value mem)
         (initRuns runs) inv.heldNone (inv.owedFits mtu) atTime
     refine ⟨.Done, s', ran, trivial, ?_⟩
-    rcases result with ⟨sameHost, left⟩ | ⟨sg, action, owe, paths, owed, selected, received, clock, inv⟩
+    rcases result with ⟨sameHost, left, control⟩ | ⟨sg, action, owe, paths, owed, selected, received, clock, inv⟩
     · subst host'
       have kept : Kept r RfcFormIpReading.ipReading ((l ++ preN) ++ preE) (h ++ [.offered b]) := by
         refine kept_native_evolved_append (initRuns runsPre) atE.kept ?_ ?_ ?_ ?_
@@ -287,7 +288,8 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
       obtain ⟨related, onTime⟩ :=
         finalize runsPre sInv reasmPre kept latest sAged (Machines.Calls.at_append atN' atPre)
           (atSt.places.kept (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws ran)).settled.limits)
-      exact Or.inr ⟨rfl, waiting (leftOwed_of_entered entered left), preN ++ preE, (fun _ _ => icmp), related,
+      exact Or.inr ⟨rfl, waiting (leftOwed_of_entered entered left), preN ++ preE, (fun _ runs => by
+        rw [ipNativeEvolvedRuns_hostConfig_det runs (initRuns runsPre), cfgEq]; exact control), related,
         Machines.Calls.at_append atN' atPre, onTime⟩
     · let q1 := { state with paths := paths, owed := owed }
       let recv := Whole.Ev.icmp4 t (wire p.val) (castOf link) .none action owe

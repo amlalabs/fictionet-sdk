@@ -62,11 +62,14 @@ def heldParts (s : ArrayLink) := (settingParts s, broadcastParts s)
 /-- The IPv4 addresses of the link, which only `Link::address4` changes. -/
 def addressParts (s : ArrayLink) := (s.addresses, s.addresses_len)
 
+/-- The IPv4 addresses and the ARP timer. Of the steps that leave the ARP table only `Link::address4` and `Link::ask_at` change them. -/
+def timerParts (s : ArrayLink) := (addressParts s, s.arp_due)
+
 /-- A step that leaves the ARP table, the settings and the directed broadcasts, moves the link's clock as `ClockOn`
-says, takes no notice owed to IP, and leaves the IPv4 addresses unless `moved`. -/
+says, takes no notice owed to IP, and leaves the IPv4 addresses and the ARP timer unless `moved`. -/
 def TableKept (a b : ArrayLink) (moved : Prop := False) : Prop :=
   ArpCacheUnchanged a b ∧ ClockOn a.now b.now ∧ heldParts b = heldParts a ∧ a.owed_up_len.val ≤ b.owed_up_len.val ∧
-    (moved ∨ addressParts b = addressParts a)
+    (moved ∨ timerParts b = timerParts a)
 
 theorem TableKept.refl (a : ArrayLink) : TableKept a a :=
   ⟨.refl a, .refl _, rfl, Nat.le_refl _, .inr rfl⟩
@@ -77,7 +80,7 @@ theorem TableKept.trans {a b c : ArrayLink} (first : TableKept a b) (next : Tabl
 
 /-- What a step that does not write the ARP table keeps: the table, the settings, the
 directed broadcasts, the notices owed to IP, the link's clock as
-`ClockOn` says, a ready link, and the IPv4 addresses unless `moved`. -/
+`ClockOn` says, a ready link, and the IPv4 addresses and the ARP timer unless `moved`. -/
 structure StepKept (a b : ArrayLink) (moved : Prop := False) : Prop where
   table : TableKept a b moved
   ready : LinkReady a → LinkReady b
@@ -98,7 +101,10 @@ theorem StepKept.notices {a b : ArrayLink} {moved : Prop} (step : StepKept a b m
   step.table.2.2.2.1
 
 theorem StepKept.own {a b : ArrayLink} (step : StepKept a b) : addressParts b = addressParts a :=
-  step.table.2.2.2.2.resolve_left id
+  congrArg (·.1) (step.table.2.2.2.2.resolve_left id)
+
+theorem StepKept.timer {a b : ArrayLink} (step : StepKept a b) : b.arp_due = a.arp_due :=
+  congrArg (·.2) (step.table.2.2.2.2.resolve_left id)
 
 theorem StepKept.refl (a : ArrayLink) : StepKept a a := ⟨.refl a, id⟩
 
@@ -112,7 +118,7 @@ theorem StepKept.mono {a b : ArrayLink} {moved may : Prop} (step : StepKept a b 
 
 /-- The parts `StepKept` reads. -/
 def keptParts (s : ArrayLink) :=
-  (s.neighbours, s.neighbours_used, s.neighbour_hint, s.now, heldParts s, addressParts s, readyParts s)
+  (s.neighbours, s.neighbours_used, s.neighbour_hint, s.now, heldParts s, timerParts s, readyParts s)
 
 /-- A step that changes none of them. -/
 theorem StepKept.kept {a b : ArrayLink} (same : keptParts b = keptParts a) : StepKept a b := by
@@ -153,7 +159,7 @@ private theorem owed_step_kept {a b : ArrayLink} (keep : LinkRecord.Keeps [.owed
     by simp only [heldParts, settingParts, broadcastParts, keep.device_mtu, keep.broadcasts_capacity,
         keep.upward_notices, keep.address, keep.medium,
       keep.ipv4_broadcasts, keep.broadcasts_len], (congrArg (·.val) keep.owed_up_len).ge,
-    .inr (by simp only [addressParts, keep.addresses, keep.addresses_len])⟩, fun ready => ?_⟩
+    .inr (by simp only [timerParts, addressParts, keep.addresses, keep.addresses_len, keep.arp_due])⟩, fun ready => ?_⟩
   have len : b.owed_len.val ≤ 8 := by
     rcases room with same | ⟨places, back, read, most⟩
     · rw [same]; exact ready.owed_len
@@ -179,13 +185,14 @@ theorem owe_nd_step_kept {s s' : ArrayLink} {out : ndwire.NdOut} {b : Bool}
     (h : discovery.Link.owe_nd Mem s out = ok (b, s')) : StepKept s s' :=
   owed_step_kept (owe_nd_keeps_parts Mem h) (owe_nd_room Mem h)
 
-theorem ask_at_step_kept {s s' : ArrayLink} {at_ : U64} (h : Link.ask_at Mem s at_ = ok s') : StepKept s s' := by
+/-- The ARP timer moves, and the rest stays. -/
+theorem ask_at_step_kept {s s' : ArrayLink} {at_ : U64} (h : Link.ask_at Mem s at_ = ok s') : StepKept s s' True := by
   have keep := ask_at_keeps_parts Mem h
-  refine .kept ?_
-  simp only [keptParts, heldParts, settingParts, broadcastParts, addressParts, readyParts, keep.device_mtu,
-    keep.medium, keep.address, keep.addresses, keep.addresses_len, keep.broadcasts_capacity, keep.ipv4_broadcasts,
-    keep.broadcasts_len, keep.neighbours, keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd,
-    keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
+  refine ⟨⟨⟨keep.neighbours, keep.neighbours_used, keep.neighbour_hint⟩, by rw [keep.now],
+    by simp only [heldParts, settingParts, broadcastParts, keep.device_mtu, keep.broadcasts_capacity,
+        keep.upward_notices, keep.address, keep.medium,
+      keep.ipv4_broadcasts, keep.broadcasts_len], (congrArg (·.val) keep.owed_up_len).ge, .inl trivial⟩, fun ready => ready.unread ?_⟩
+  simp only [readyParts, keep.nd, keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
 
 theorem address4_step_kept {s s' : ArrayLink} {req : fictionet_interface_packets.Address4Request}
     (h : Link.address4 Mem s req = ok s') : StepKept s s' True := by
@@ -254,7 +261,7 @@ theorem queue_up_step_kept {s s' : ArrayLink} {item : OwedUp} {limit : Usize} {b
     by simp only [heldParts, settingParts, broadcastParts, keep.device_mtu, keep.broadcasts_capacity,
         keep.upward_notices, keep.address, keep.medium,
       keep.ipv4_broadcasts, keep.broadcasts_len], ?_,
-    .inr (by simp only [addressParts, keep.addresses, keep.addresses_len])⟩, fun ready => ?_⟩
+    .inr (by simp only [timerParts, addressParts, keep.addresses, keep.addresses_len, keep.arp_due])⟩, fun ready => ?_⟩
   · cases (queue_up_effect Mem s item limit b s').mp h with
     | full _ => exact Nat.le_refl _
     | @queued _ _ len _ _ _ _ _ _ _ _ _ count => change s.owed_up_len.val ≤ len.val; omega

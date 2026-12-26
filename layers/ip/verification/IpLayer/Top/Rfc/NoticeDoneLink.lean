@@ -90,11 +90,11 @@ theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
         retry := s'.retry
         failed_v6 := match u_.next_hop with
           | .V4 _ => s.failed_v6
-          | .V6 _ => u_.resolution } := by
+          | .V6 hop => core.num.U128.from_be_bytes hop } := by
   have hrun := hrq.runsInit
   have hinv := hrq.inv
   obtain ⟨s1, hunr, hnow1, hinv1⟩ :=
-    IpLayerDropTo.unreachable_spec mem c e4 e6 g4 g6 s q hinv u_.next_hop u_.resolution
+    IpLayerDropTo.unreachable_spec mem c e4 e6 g4 g6 s q hinv u_.next_hop
   obtain ⟨s', hlower, hhost, hinv'⟩ := ipInv_lower_progress hinv1
   have hnow' : s'.host.now = s.host.now := by rw [hhost]; exact hnow1
   obtain ⟨_, _, hs1⟩ := IpLayerDropTo.unreachable_ran hunr
@@ -105,7 +105,7 @@ theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
     unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
     rw [call_time_eq, bind_ok]
     change (do
-      let s1 ← Ip.unreachable mem s u_.next_hop u_.resolution
+      let s1 ← Ip.unreachable mem s u_.next_hop
       let s2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s1
       ok (fictionet_core.layer.Arrival.Done, s2)) = _
     rw [hunr, bind_tc_ok, hlower, bind_tc_ok]
@@ -130,7 +130,7 @@ theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
     rfl
 
 /-- Immediately after IP takes an IPv6 unreachable notice, taking the
-pending failure reads that notice's token and records it on the same history. -/
+pending failure reads that notice's next hop and records it on the same history. -/
 theorem notice_unreachable_take_failed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (H : Whole.Hosts)
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
@@ -140,28 +140,26 @@ theorem notice_unreachable_take_failed (mem : memory.Memory M A4 A6 R4 R6 Sl Re 
     (gateway : GatewayOf c₀ c) (now : U64)
     (notice : fictionet_interface_packets.AddressUnreachable (Slice U8))
     {address : Std.Array U8 16#usize} (hop : notice.next_hop = .V6 address)
-    (nonzero : notice.resolution ≠ 0#u64) :
+    (nonzero : core.num.U128.from_be_bytes address ≠ 0#u128) :
     let record := fictionet_interface_packets.ToIp.Unreachable notice
     let event := Whole.Ev.linkUnreachable (RfcFormIpReading.ipAddrOf notice.next_hop)
     ∃ received next,
       NoticeDone mem H c e4 e6 g4 g6 ct s l h now record event received
         (IpLayerDropTo.hopLost notice.next_hop q) ∧
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6 mem received =
-        ok (some notice.resolution, next) ∧
+        ok (some (core.num.U128.from_be_bytes address), next) ∧
       IpRelHosts mem H c₀ e4 g4 g6 ct next (l ++ [event])
         ((h ++ .below record :: Machines.Calls.answer .Done) ++
-          [.failedUp notice.resolution.val]) := by
+          [.failedUp (core.num.U128.from_be_bytes address).val]) := by
   dsimp only
   obtain ⟨received, taken, fields⟩ := notice_unreachable_done mem H related now notice
-  have slot : received.failed_v6 = notice.resolution := by
+  have slot : received.failed_v6 = core.num.U128.from_be_bytes address := by
     simpa only [hop] using congrArg Ip.failed_v6 fields
   have read := IpEffect.ip_take_failed_v6_effect mem received
   rw [slot, ite_eq_right nonzero] at read
   obtain ⟨token, next, found, kept⟩ := (taken.hosts gateway).take_failed_v6
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (read.symm.trans found)
   exact ⟨received, _, taken, read, kept⟩
-
-#print axioms notice_unreachable_take_failed
 
 /-- The link's parameters naming the default router IP has (`ToIp::Parameters`, RFC 4861 6.3.4;
 `Ip::router6` then changes nothing): IP answers `Done`; the RFC host takes `linkMtu` of the

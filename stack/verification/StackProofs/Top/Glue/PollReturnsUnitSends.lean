@@ -24,7 +24,7 @@ structure UnitSends {U Rq : Type}
     ∃ u' out', L.emit u now out = ok (u', out') ∧ out'.length = out.length
   unsent : ∀ why, ∃ u', L.unsent u now why = ok u'
   deferred : ∃ u', L.deferred u now = ok u'
-  waiting : ∀ hop : U64, hop ≠ 0#u64 → (∃ a, unit.requested.destination = .V6 a) →
+  waiting : ∀ hop : U128, hop ≠ 0#u128 → (∃ a, unit.requested.destination = .V6 a) →
     ∃ marked u', L.waiting_for_v6 u hop = ok marked ∧ L.deferred marked now = ok u'
 
 variable {p : PublicProfile} {before : p.State} {m : PublicModel p}

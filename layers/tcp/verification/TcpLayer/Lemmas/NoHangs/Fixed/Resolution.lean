@@ -44,6 +44,6 @@ theorem HostKept.of_failed (laws : TcpStorageLaws mem) (kept : HostKept mem s₁
     | none => cases Library.ok_inj read
     | some row =>
       obtain rfl := Option.some.inj (Library.ok_inj read)
-      exact ⟨row, before, by dsimp only; split <;> exact .same rfl rfl⟩
+      exact ⟨row, before, by dsimp only; split <;> exact ⟨.same rfl rfl, .same rfl⟩⟩
 
 end TcpLayerNoHangs

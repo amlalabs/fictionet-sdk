@@ -89,9 +89,9 @@ theorem TableKept.of_rowsHeld (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow
     (held : TcpLayerTopFrameSendHeld.RowsHeld mem laws s rows₁) : TableKept mem s.rows rows₁ where
   count := held.count
   ticks := placeTicks_of_rowsHeld laws held
-  marks i row' read := by
+  rows i row' read := by
     obtain ⟨row, before, _, rfl, -⟩ := held.back i row' read
-    exact ⟨row, before, .same rfl rfl⟩
+    exact ⟨row, before, .same rfl rfl, .same rfl⟩
 
 /-- A caller's write of `d` in the send room of `nm`, on a host whose named
 row's send ring is well formed, keeps `HostKept`: the write keeps every row's
@@ -174,7 +174,7 @@ theorem host_set_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {no
     {nm : fictionet_interface_streams.tcp.TcpName}
     {setting : fictionet_interface_streams.tcp.TcpSetting}
     {x : fictionet_interface_streams.tcp.TcpHostAnswer}
-    (h : Tcp.host_set mem s now nm setting = ok (x, s')) (hq : HostKept mem s₁ s) :
+    (h : Tcp.host_set mem s now nm setting = ok (x, s')) (noEcn : setting ≠ .Ecn true) (hq : HostKept mem s₁ s) :
     HostKept mem s₁ s' := by
   rw [TcpEffect.Tcp.host_set_eq] at h
   host_walk
@@ -199,11 +199,45 @@ theorem host_release_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     cases hrow; cases hr'
     kept_auto
 
-/-- **Every host call keeps the arena counts.** -/
+/-- Every setting keeps the arena counts. -/
+theorem host_set_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+    {nm : fictionet_interface_streams.tcp.TcpName} {setting : fictionet_interface_streams.tcp.TcpSetting}
+    {x : fictionet_interface_streams.tcp.TcpHostAnswer} (h : Tcp.host_set mem s now nm setting = ok (x, s'))
+    (p : Fixed mem s₁ s) : Fixed mem s₁ s' := by
+  have counts {t} (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows) (ticks : placeTicks mem t = placeTicks mem s.rows) :
+      Fixed mem s₁ { s with rows := t } := p.of_frame count rfl ticks
+  rw [TcpEffect.Tcp.host_set_eq] at h
+  obtain ⟨⟨row, back⟩, slot, h⟩ := Library.bind_ok_inv h
+  cases row with
+  | none =>
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
+    exact counts (count_none laws slot) (ticks_none laws slot)
+  | some row =>
+    obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+    obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+    split at h
+    · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
+      exact counts (count_some laws slot row) (ticks_some laws slot rfl)
+    · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+      obtain ⟨row', applied, h⟩ := Library.bind_ok_inv h
+      have storage := TcpRowKept.apply_setting_storage applied
+      obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+      split at h
+      · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+        obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
+        exact counts (count_some laws slot _) (ticks_some laws slot storage)
+      · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
+        exact counts (count_some laws slot _) (ticks_some laws slot storage)
+
+/-- The call offers ECN on a connection. -/
+def OffersEcn (call : fictionet_interface_streams.tcp.TcpHostCall) : Prop := ∃ slot, call = .Set slot (.Ecn true)
+
+/-- **Every host call that does not offer ECN keeps the host.** -/
 theorem host_call_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {c : fictionet_interface_streams.tcp.TcpHostCall}
     {x : fictionet_interface_streams.tcp.TcpHostAnswer}
-    (h : Tcp.host_call mem s now c = ok (x, s')) (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by
+    (h : Tcp.host_call mem s now c = ok (x, s')) (noEcn : ¬ OffersEcn c) (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by
   rw [TcpEffect.Tcp.host_call_eq] at h
   obtain ⟨⟨now1, s1⟩, clock, h⟩ := Library.bind_ok_inv h
   try simp only [uncurry_apply_pair] at h
@@ -220,15 +254,16 @@ theorem host_call_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {n
     obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
     exact hq
-  case Set => exact host_set_kept laws h hq
+  case Set => exact host_set_kept laws h (fun is => noEcn ⟨_, congrArg _ is⟩) hq
 
-/-- **The host API's call keeps the arena counts**: SEND writes its octets
+/-- **The host API's call keeps the host** where it does not offer ECN: SEND writes its octets
 through `send_room` first, RECEIVE reads through `readable`, then the host
 call. -/
 theorem in_place_call_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {q : fictionet_interface_streams.tcp.TcpHostCall × Slice U8}
     {x : fictionet_interface_streams.tcp.TcpHostAnswer × List U8}
-    (h : TcpProtoSpec.HostCalls.inPlaceCall mem s now q = ok (x, s')) (hq : HostKept mem s₁ s)
+    (h : TcpProtoSpec.HostCalls.inPlaceCall mem s now q = ok (x, s')) (noEcn : ¬ OffersEcn q.1)
+    (hq : HostKept mem s₁ s)
     (hwf : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i =
       ok (some row) → RingWf (bufLaw laws) row.send_buffer) :
     HostKept mem s₁ s' := by
@@ -240,16 +275,16 @@ theorem in_place_call_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow
     try simp only [uncurry_apply_pair] at h
     obtain ⟨⟨ans, s2⟩, hc, h⟩ := Library.bind_ok_inv h
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
-    refine host_call_kept laws hc ?_
+    refine host_call_kept laws hc (fun ⟨_, is⟩ => nomatch is) ?_
     exact room_written_kept (d := data) laws hr (hwf _) hq
   case ReceiveRead =>
     obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨⟨ans, s2⟩, hc, h⟩ := Library.bind_ok_inv h
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
-    exact host_call_kept laws hc hq
+    exact host_call_kept laws hc noEcn hq
   all_goals
     obtain ⟨⟨ans, s2⟩, hc, h⟩ := Library.bind_ok_inv h
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
-    exact host_call_kept laws hc hq
+    exact host_call_kept laws hc noEcn hq
 
 end TcpLayerNoHangs

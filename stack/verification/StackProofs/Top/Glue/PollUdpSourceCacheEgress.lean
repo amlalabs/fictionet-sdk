@@ -1,9 +1,11 @@
 import StackProofs.Top.Glue.PollUdpSourceCacheIngress
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
+import StackProofs.Top.Glue.LookupsStayPutOff
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.PrepareIp
 
-/-! Native lower egress preserves the UDP source cache, whose turn it is, and the turn that the lookups have. -/
+/-! Native lower egress preserves the UDP source cache, whose turn it is, the count of the configuration, and the turn
+that the lookups have. A lookup put off stays put off. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -29,19 +31,21 @@ theorem sync_link_due_send_kept {before out : Stack R MB} (run : Stack.sync_link
 
 /-- What the lower layers' output leaves of the stack. -/
 private abbrev LowerKept (before out : Stack R MB) : Prop :=
-  SendKept before out ∧ out.turn = before.turn
+  SendKept before out ∧ out.turn = before.turn ∧ out.config_gen = before.config_gen ∧ LookupsStayPutOff before out
 
 private theorem LowerKept.trans {before mid out : Stack R MB} (next : LowerKept mid out)
     (prior : LowerKept before mid) : LowerKept before out :=
-  ⟨next.1.trans prior.1, next.2.trans prior.2⟩
+  ⟨next.1.trans prior.1, next.2.1.trans prior.2.1, next.2.2.1.trans prior.2.2.1, next.2.2.2 ∘ prior.2.2.2⟩
 
 /-- A new Link or IP state leaves the rest as it is. -/
 private theorem LowerKept.layers {s : Stack R MB} {link ip} : LowerKept s { s with link, ip } :=
-  ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl⟩
+  ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl, rfl, id⟩
 
 private theorem sync_link_due_kept {before out : Stack R MB} (run : Stack.sync_link_due before = ok out) :
-    LowerKept before out :=
-  ⟨sync_link_due_send_kept run, by rw [StackEffect.sync_link_due_run] at run; cases Library.ok_inj run; rfl⟩
+    LowerKept before out := by
+  refine ⟨sync_link_due_send_kept run, ?_⟩
+  rw [StackEffect.sync_link_due_run] at run
+  cases Library.ok_inj run; exact ⟨rfl, rfl, id⟩
 
 local macro "popResult" h:ident : tactic =>
   `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
@@ -82,8 +86,9 @@ private theorem prepare_ip_keeps_cache {before out : Stack R MB} {plan : Option 
       obtain ⟨⟨_, _⟩, retried, asked⟩ := Library.bind_ok_inv asked
       cases Library.ok_inj asked
       have now := StackEffect.Tx.askRetry_keeps_now retried
-      obtain ⟨_, _, rfl⟩ | ⟨rfl, _⟩ := StackEffect.Tx.askRetry_ran retried <;>
-        exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, now⟩, rfl⟩
+      obtain ⟨_, _, rfl⟩ | ⟨rfl, _⟩ := StackEffect.Tx.askRetry_ran retried
+      · exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, now⟩, rfl, rfl, id⟩
+      · exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, now⟩, rfl, rfl, fun _ => rfl⟩
 
 private theorem prepare_lower_ip_keeps_cache {before out : Stack R MB} {plan : Option tx.LowerStep}
     (returned : tx.Stack.prepare_lower_ip before = ok (plan, out)) : LowerKept before out := by
@@ -235,11 +240,21 @@ theorem lower_step_keeps_lookups_now {driver : device.Device D} {now : time.Inst
 theorem lower_step_keeps_turn {driver : device.Device D} {now : time.Instant}
     {before out : Stack R MB} {dev dev' : D} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.lower_step driver before now dev = ok (went, out, dev')) :
-    out.turn = before.turn := (lower_step_kept returned).2
+    out.turn = before.turn := (lower_step_kept returned).2.1
+
+theorem lower_step_keeps_config_gen {driver : device.Device D} {now : time.Instant}
+    {before out : Stack R MB} {dev dev' : D} {went : iface.Went}
+    (returned : iface.egress.InterfaceOf.lower_step driver before now dev = ok (went, out, dev')) :
+    out.config_gen = before.config_gen := (lower_step_kept returned).2.2.1
+
+theorem lower_step_lookups_stay_put_off {driver : device.Device D} {now : time.Instant}
+    {before out : Stack R MB} {dev dev' : D} {went : iface.Went}
+    (returned : iface.egress.InterfaceOf.lower_step driver before now dev = ok (went, out, dev')) :
+    LookupsStayPutOff before out := (lower_step_kept returned).2.2.2
 
 theorem lower_drain_keeps_turn {driver : device.Device D} {now : time.Instant}
     {before out : Stack R MB} {dev dev' : D} {prior continues marked : Bool}
     (run : LowerDrain driver now before dev prior out dev' continues marked) :
-    out.turn = before.turn := (lower_drain_kept run).2
+    out.turn = before.turn := (lower_drain_kept run).2.1
 
 end StackGlue.Poll

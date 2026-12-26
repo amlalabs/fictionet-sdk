@@ -7,7 +7,7 @@ import LinkLayer.Top.Form.DisabledV6.Clock
 import LinkLayer.Top.Form.Setters.LearnStep
 import LinkLayer.Top.LimitKept
 import StackProofs.Top.Glue.PollPublicLearnNeighbourModel
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitArp
+import LinkLayer.Effect.ReceiveLimit.Arp
 import StackProofs.Top.Glue.PollLinkCallClock
 
 /-! # The public neighbour call, for the Link of any medium
@@ -17,6 +17,7 @@ time passes first, with no call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
 open LinkLayerForm LinkLayerState
+open LinkReceiveLimit (unboundedReceive unbounded_receive_learn_neighbour)
 
 set_option autoImplicit false
 
@@ -32,7 +33,7 @@ theorem stack_learn_neighbour4_unlimited (ran : Stack.learn_neighbour4 above bef
       ok ({ after with link := unboundedReceive after.link }, u') := by
   obtain ⟨merged, link, ip, learned, told, heard, rfl⟩ := StackEffect.learn_neighbour4_ran ran
   exact StackEffect.learn_neighbour4_of (s := { before with link := unboundedReceive before.link })
-    (unbounded_receive_learn_neighbour learned).1 told heard
+    (unbounded_receive_learn_neighbour core.num.Usize.MAX learned).1 told heard
 
 /-- The call writes the ARP table, its used count, its hint and its next work, notes when Link is next due, tells IP
 that it may send, and writes no other field, whatever is in the table. -/

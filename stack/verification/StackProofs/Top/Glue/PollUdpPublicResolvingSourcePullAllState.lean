@@ -28,7 +28,7 @@ inductive PublicSourcePullReason where
   | answered (why : fictionet_interface_datagrams_with_ports.SendRefusal)
   /-- Its IPv6 lookup had failed. A later pull hands its report up. `token` is the
   lookup of an entry of the public history. -/
-  | lookup (token : Option U64)
+  | lookup (token : Option U128)
 
 /-- One entry that left the front of row `slot`. `occ` is none for an ordinary
 packet. -/

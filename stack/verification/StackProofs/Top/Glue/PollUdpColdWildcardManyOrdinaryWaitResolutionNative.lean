@@ -41,7 +41,7 @@ structure UdpRowsWhere (mem : memory.Memory UM U P Rows Addr) (rows : Rows) (n :
 
 /-- The wait of a row whose first entry leaves when the lookup `token` fails. An
 older failed lookup may still hold an entry while another report is owed. -/
-abbrev udpLookupLost (token : U64) (wait : WaitV6) : Prop := wait = .Failed ∨ wait = .Resolving token
+abbrev udpLookupLost (token : U128) (wait : WaitV6) : Prop := wait = .Failed ∨ wait = .Resolving token
 
 namespace UdpRowsWhere
 
@@ -127,7 +127,7 @@ theorem nodup (list : UdpRowsWhere mem rows n wait found) : found.Nodup :=
   list.ordered.imp fun lt eq => by rw [eq] at lt; exact lt_irrefl _ lt
 
 /-- The rows before the marks, from the rows after them. -/
-theorem before_marks {token : U64} (marks : UdpEverySocket mem (markResolutionFailed token) rows rows')
+theorem before_marks {token : U128} (marks : UdpEverySocket mem (markResolutionFailed token) rows rows')
     (after : UdpRowsWhere mem rows' n (· = .Failed) found) :
     UdpRowsWhere mem rows n (udpLookupLost token) found := by
   refine ⟨after.ordered, fun i => (after.mem_iff i).trans (and_congr_right fun _ => ⟨?_, ?_⟩)⟩
@@ -141,7 +141,7 @@ end UdpRowsWhere
 
 /-- `out` is `s` after the lookup `token` failed and every report was handed up:
 each row of `failed` lost its first entry and waits for nothing. -/
-structure UdpFailedHeadsGone (mem : memory.Memory UM U P Rows Addr) (token : U64) (s out : UdpState)
+structure UdpFailedHeadsGone (mem : memory.Memory UM U P Rows Addr) (token : U128) (s out : UdpState)
     (failed : List Usize) : Prop where
   fields : out = { s with rows := out.rows, send_error := none, send_error_at := out.send_error_at }
   count : (uRowsWn mem).count out.rows = (uRowsWn mem).count s.rows
@@ -278,7 +278,7 @@ private theorem drain_reports {mem : memory.Memory UM U P Rows Addr} (rows : Row
       rw [fields]
 
 theorem udp_failed_v6_reports_of_run {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (uRowsWn mem))
-    {s marked out : UdpState} {n : Usize} {now token : U64}
+    {s marked out : UdpState} {n : Usize} {now : U64} {token : U128}
     (count : (uRowsWn mem).count s.rows = ok n)
     (run : (UdpLayer mem).failed_v6 s now token = ok marked)
     (drain : UdpSendErrorDrain mem now marked out) :

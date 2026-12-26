@@ -24,7 +24,7 @@ private abbrev uRowsFn (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
 theorem udp_failed_v6_marks {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (uRowsFn mem))
-    {s next : UdpState} {n : Usize} {now token : U64}
+    {s next : UdpState} {n : Usize} {now : U64} {token : U128}
     (count : (uRowsFn mem).count s.rows = ok n)
     (run : (UdpLayer mem).failed_v6 s now token = ok next) :
     ∃ after, UdpEverySocket mem (markResolutionFailed token) s.rows after ∧

@@ -254,7 +254,7 @@ theorem udpQueueFailed_aged (storage : UdpStorageLaws mem) {u next : Udp}
   | unchanged => exact .refl _
   | queued _ read _ waits drop => exact (udpRefuse_aged storage drop).owes rfl ⟨_, read, waits⟩
 
-theorem udpFailedV6_aged (storage : UdpStorageLaws mem) {u next : Udp} {now hop : U64}
+theorem udpFailedV6_aged (storage : UdpStorageLaws mem) {u next : Udp} {now : U64} {hop : U128}
     (run : (udpLayerTakes mem).LayerInst.failed_v6 u now hop = ok next) : UdpAged mem u next := by
   have law := storage.rows
   have rows := udpRowsOk storage
@@ -465,7 +465,7 @@ theorem udpDeferred_aged (storage : UdpStorageLaws mem) {u next : Udp} {now : U6
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred at run
   exact udpDeferredChosen_aged storage run
 
-theorem udpWaitingForV6_aged (storage : UdpStorageLaws mem) {u next : Udp} {hop : U64}
+theorem udpWaitingForV6_aged (storage : UdpStorageLaws mem) {u next : Udp} {hop : U128}
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem u hop = ok next) :
     UdpAged mem u next := by
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 at run

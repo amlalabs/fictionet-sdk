@@ -10,6 +10,7 @@ Within the receive limit it goes the way of the joined layers. Past it, Link dro
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
 open StackDriven.Prepare (linkTakes ipTakes)
+open LinkReceiveLimit (public_receive_fitting_of_run)
 
 set_option autoImplicit false
 
@@ -247,7 +248,7 @@ private theorem deliver_within_limit {U : Type} {above : Upper U} {s next : Stac
       cases Library.ok_inj went
       have back : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
           fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-          own s.last_now why = _ := (ReceiveLimit.refused_kept StackEffect.Tx.linkMem _ _ refused).1 own.receive_limit
+          own s.last_now why = _ := (LinkReceiveLimit.refused_kept StackEffect.Tx.linkMem _ _ refused).1 own.receive_limit
       simp only [back, told, Std.bind_ok]
       exact ⟨_, rfl⟩
 
