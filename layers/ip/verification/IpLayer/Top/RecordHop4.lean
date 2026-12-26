@@ -68,7 +68,8 @@ theorem IpHostView.Routed.next_hop4 {view after : IpHostView} (routed : view.Rou
     (held : view.holds4 source = true) (clock : U64) (destination : U32) (tos : U8) :
     after.nextHop4 clock source destination tos = view.nextHop4 clock source destination tos := by
   rw [routed]
-  simp [IpAdmissionView.nextHop4, view.not_taken held]
+  simp only [IpAdmissionView.nextHop4, view.not_taken held, Bool.and_false]
+  rfl
 
 /-- A call that leaves the host's routing as it was keeps every next hop. -/
 theorem keeps_routed (laws : MemLaws mem) (same : routing next.host = routing ip.host) :

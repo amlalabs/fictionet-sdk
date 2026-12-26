@@ -30,24 +30,22 @@ private theorem add_tcp_count {answer} (ran : sockets.SocketSet.add_tcp tcp udp 
 private theorem remove_tcp_count {handle answer}
     (ran : sockets.SocketSet.remove_tcp tcp udp ss handle = ok (answer, after)) : after.config_gen = ss.config_gen := by
   unfold sockets.SocketSet.remove_tcp at ran
+  obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨found, -, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Ok => obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran; cases Library.ok_inj ran; rfl
-  | Err => cases Library.ok_inj ran; rfl
+  cases found <;> (obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran; cases Library.ok_inj ran; rfl)
 
 private theorem release_tcp_count {handle answer}
     (ran : sockets.SocketSet.release_tcp tcp udp ss handle = ok (answer, after)) : after.config_gen = ss.config_gen := by
   unfold sockets.SocketSet.release_tcp at ran
+  obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨found, -, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Ok => obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran; cases Library.ok_inj ran; rfl
-  | Err => cases Library.ok_inj ran; rfl
+  cases found <;> (obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran; cases Library.ok_inj ran; rfl)
 
 private theorem ListenFreshRun.count {endpoint options fresh} (run : ListenFreshRun tcp udp ss endpoint options fresh after) :
     after.config_gen = ss.config_gen := by
   cases run with
   | noName => rfl
-  | full _ add | listening _ add => exact add_tcp_count add
+  | full _ add | listening _ add => exact (add_tcp_count add :)
 
 private theorem accept_count {listener answer kept}
     (ran : sockets.listener.SocketSet.accept tcp udp ss listener = ok (answer, after, kept)) :
@@ -89,10 +87,9 @@ private theorem end_count {handle answer}
     (ran : sockets.SocketSet.end_ipv4_bootstrap tcp udp ss handle = ok (answer, after)) :
     after.config_gen = ss.config_gen := by
   unfold sockets.SocketSet.end_ipv4_bootstrap at ran
+  obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨found, -, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Ok => obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran; cases Library.ok_inj ran; rfl
-  | Err => cases Library.ok_inj ran; rfl
+  cases found <;> (obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran; cases Library.ok_inj ran; rfl)
 
 end Sockets
 
@@ -125,7 +122,7 @@ theorem PublicCall.leaves_count {call : PublicCall p before after} (other : call
   | accept _ _ _ _ _ ran => exact congrArg (· &&& _) (accept_count ran)
   | addUdp _ _ ran => exact congrArg (· &&& _) (add_udp_count ran)
   | removeUdp _ _ _ _ ran => exact congrArg (· &&& _) (remove_udp_count ran)
-  | bindUdp _ _ _ _ _ ran => obtain ⟨_, _, _, -, -, -, same⟩ := StackEffect.bind_udp_iff.mp ran; rw [same]; rfl
+  | bindUdp _ _ _ _ _ ran => obtain ⟨_, _, _, -, -, -, same⟩ := StackEffect.bind_udp_iff.mp ran; rw [same]
   | permitBootstrap _ _ _ _ ran => exact permit_count ran
   | endBootstrap _ _ _ _ ran => exact congrArg (· &&& _) (end_count ran)
   | _ => first | rfl | cases other
