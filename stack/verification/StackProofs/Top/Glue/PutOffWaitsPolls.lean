@@ -30,7 +30,7 @@ theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) :
   rest := ⟨fun _ _ => trivial, fun _ _ => trivial, fun _ _ => trivial⟩
   tcp _ _ held ran := (tcp_step_keeps_ip_property ipKeeper.toIpQuietKeeper _ _ _ _ ran).1
     (tcp_step_keeps_link linkKeeps ran held)
-  udp _ held ran := (udp_step_keeps_ip_property ipKeeper.toIpQuietKeeper _ _ _ _ ran).1
+  udp _ _ held ran := (udp_step_keeps_ip_property ipKeeper.toIpQuietKeeper _ _ _ _ ran).1
     (udp_step_keeps_link linkKeeps ran held)
   table held _ := held
   enters := id

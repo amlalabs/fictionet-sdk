@@ -14,6 +14,7 @@ import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 import StackProofs.Top.Glue.PollEntryPrefixPull
 import StackProofs.Top.Glue.PollNetTraceSettings
+import StackProofs.Top.Glue.SocketsInStep
 
 /-! # One received frame as a step of the model
 
@@ -32,36 +33,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {p : PublicProfile}
-
-private theorem deliver_frame_keeps_config_gen {R MB : Usize} {U : Type} (above : Upper U) {before out : Stack R MB}
-    {u u' : U} {frame : Slice U8} (run : Stack.deliver_frame above before u frame = ok (out, u')) :
-    out.config_gen = before.config_gen := by
-  unfold Stack.deliver_frame at run
-  obtain ⟨⟨arrival, _⟩, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨mid, _⟩, finish, run⟩ := Library.bind_ok_inv run
-  obtain ⟨last, deadline, run⟩ := Library.bind_ok_inv run
-  rw [← (Library.ok_pair_inj run).1]
-  have same_ : last.config_gen = mid.config_gen := by
-    rw [StackEffect.sync_link_due_eq] at deadline
-    split at deadline <;> cases Library.ok_inj deadline <;> rfl
-  refine same_.trans ?_
-  cases arrival with
-  | Done =>
-    unfold Stack.link_took at finish
-    obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish
-    obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish
-    cases Library.ok_inj finish; rfl
-  | Held => obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish; cases Library.ok_inj finish; rfl
-  | Refused => cases Library.ok_inj finish; rfl
-  | Up =>
-    obtain ⟨⟨refused, _, _⟩, _, finish⟩ := Library.bind_ok_inv finish
-    cases refused with
-    | none => cases Library.ok_inj finish; rfl
-    | some =>
-      unfold Stack.ip_refused at finish
-      obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish
-      obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish
-      cases Library.ok_inj finish; rfl
 
 /-- The joined layers where nothing has passed: each layer at its history. -/
 private theorem PublicJoinedSince.at_rest {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64}
