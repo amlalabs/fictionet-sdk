@@ -24,7 +24,7 @@ theorem stopped_late (stood : Stood codeOffsets s n state m g r) (dialled : d �
         StoppedByR2 c.agreed (entries log) y (msOf clock)) :
     d.now + 180000000 ≤ clock := by
   obtain ⟨cs, c, log, named, reads, now, -, young, y, first, -, -, -, ⟨r2, limit, hit⟩, -⟩ := stopped
-  obtain ⟨e, inside, starts, late⟩ := TcpTop.r2_of_syn young first limit hit
+  obtain ⟨e, inside, starts, late⟩ := TcpTop.r2_of_syn young (.inl first) limit hit
   obtain ⟨x, there, is⟩ := stood.dial_entry dialled named reads now inside
     (fun _ _ same => by subst same; exact starts) (fun _ _ _ same => by subst same; exact starts)
   have := (stood.timed d dialled).2 x there e is starts

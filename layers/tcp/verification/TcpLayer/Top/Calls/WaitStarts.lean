@@ -82,10 +82,14 @@ theorem rtoStall_from_entry (young : (sndState a (proj tr)).synAcked = false) (s
 
 /-- R2 of a SYN is a millisecond over three minutes, whatever the program set. -/
 theorem r2_of_syn (young : (sndState a (proj tr)).synAcked = false) {t : Nat} {r2 : Threshold}
-    (first : (sndState a (proj tr)).iss = some y) (limit : (thresholds tcpEndpointConfig a tr y).2 = some r2)
+    (first : (sndState a (proj tr)).iss = some y ∨
+      (deferredRtoOrigin a tr).any (fun origin => origin.seq == y && origin.syn) = true)
+    (limit : (thresholds tcpEndpointConfig a tr y).2 = some r2)
     (hit : reached a tr y t r2 = true) : ∃ e ∈ tr, StartsWait e ∧ e.time + 180001 ≤ t := by
   obtain rfl : r2 = .timeoutsAndElapsed 4 180001 := by
-    simp only [thresholds, first, young, BEq.rfl, Bool.true_or, Bool.not_false, Bool.and_self, ↓reduceIte] at limit
+    have syn : ((sndState a (proj tr)).iss == some y ||
+        (deferredRtoOrigin a tr).any fun origin => origin.seq == y && origin.syn) = true := by simpa using first
+    simp only [thresholds, syn, young, Bool.not_false, Bool.and_self, ↓reduceIte] at limit
     exact (Option.some.inj limit).symm
   simp only [reached, Bool.and_eq_true, Option.any_eq_true, decide_eq_true_eq] at hit
   obtain ⟨-, f, stalled, late⟩ := hit

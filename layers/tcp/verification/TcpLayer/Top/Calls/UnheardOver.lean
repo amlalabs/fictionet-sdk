@@ -101,12 +101,13 @@ theorem proto_unheard {k : Nat} {c : Inc Message} (at_ : (cs nm)[k]? = some c) :
 
 include stays
 
-/-- **A connection that heard nothing and is over has timed out**, three minutes after one of its segments, or when the
-time that the program set for it has passed since one. -/
-theorem over_unheard {k : Nat} {c : Inc Message} (at_ : (cs nm)[k]? = some c) (over : ended c.proto = true) :
+/-- **A connection that heard nothing and is over has timed out**, a millisecond over three minutes after one of its
+segments, or when the time that the program set for it has passed since one. -/
+theorem over_unheard (putOff : ∀ x ∈ subLog nm log, ∀ t y, x.ev ≠ .entry (.lowerDeferred t y false)) {k : Nat}
+    {c : Inc Message} (at_ : (cs nm)[k]? = some c) (over : ended c.proto = true) :
     ∃ pre t post, entries c.log = pre ++ .wire (.closed t .timeout) :: post ∧
       ∃ e ∈ pre, StartsWait e ∧
-        (e.time + 180000 ≤ t ∨ ∃ ms, userTimeoutNow pre = some ms ∧ e.time + ms ≤ t) := by
+        (e.time + 180001 ≤ t ∨ ∃ ms, userTimeoutNow pre = some ms ∧ e.time + ms ≤ t) := by
   obtain ⟨_, -, -, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c (List.mem_of_getElem? at_)
   rw [not_reopened reads named unheard at_] at trace
   have recorded {e : Entry Message} (inside : e ∈ entries c.log) := entry_of_unheard reads named unheard at_ inside
@@ -119,6 +120,7 @@ theorem over_unheard {k : Nat} {c : Inc Message} (at_ : (cs nm)[k]? = some c) (o
     cases e with
     | wire w => cases w <;> trivial
     | user t call => simpa [UserLeft, Alone, not_or] using left
+    | lowerDeferred t y syn => cases syn <;> first | rfl | exact (putOff x mem t y is).elim
     | received | icmp | reclaimed => first | exact heard trivial | exact left trivial
     | optionReset =>
       have own := (reads.1 nm named).2.2.2.2.2.1 ▸ List.mem_map.mpr ⟨x, mem, is⟩
