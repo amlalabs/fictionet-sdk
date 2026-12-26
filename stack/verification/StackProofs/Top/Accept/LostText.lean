@@ -10,9 +10,7 @@ import TcpLayer.Top.Wake.TextTimer
 /-! # At rest, an answered dial whose first text is in no frame has a cause
 
 `lost_text`: the text was lost for a hop that did not answer, and it waits for its timer; or it is put off now; or R2 stopped
-it.
-
-NOT PROVED: what `put_off_unsent` rests on. -/
+it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
