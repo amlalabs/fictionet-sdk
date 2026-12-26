@@ -58,12 +58,13 @@ theorem sent_row_progress {B E : Type}
     (hka_ms : c.incarnation.state ≠ .TimeWait → c.settings.keep_alive_ms = seq.FAR ∨ 1 ≤ c.settings.keep_alive_ms.val)
     (hut_ms : c.incarnation.state ≠ .TimeWait → c.settings.user_timeout_ms = seq.FAR ∨ 1 ≤ c.settings.user_timeout_ms.val)
     (hidle : IdleDeadlineOk c)
+    (armed : ArmedFirstHandoff c)
     (hpf : PlanFacts c built.plan)
     (hno_fin : c.incarnation.state = .SynReceived → c.incarnation.send.fin = .None → (built.plan.flags &&& arrive.FIN) = 0#u8)
     (h : output.Conn.sent iR iM eR eM c built now = ok c1) :
     SentRowProgress now c c1 built.plan := by
   exact (sent_walk iR iM eR eM now c c1 built h).2 hnext_lt hmax_lt _hiss_una hiss_next hnext_max
-    huna_max hrto hka_ms hut_ms hidle hpf hno_fin
+    huna_max hrto hka_ms hut_ms hidle armed hpf hno_fin
 
 /-- The actual sent callback retains its initial-window counter through
 text housekeeping, SYN/FIN handling, idle arming and the final row write. -/

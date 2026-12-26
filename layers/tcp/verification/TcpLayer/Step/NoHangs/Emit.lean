@@ -33,7 +33,7 @@ theorem emit_work_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     nhWork mem now s' < nhWork mem now s :=
   nhWork_lt_of_burst mem
     (TcpLayerTopTimersBurstHost.prepare_emit_burst_lt now hd out out' rel.toRel hprep
-      nextRel.toRel len hemit)
+      nextRel len hemit)
 
 #print axioms emit_work_lt
 
