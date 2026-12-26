@@ -81,7 +81,7 @@ theorem iface_new_configured {D : Type} {driver : device.Device D}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB}
     (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
-    ∃ blank v4 n4 v6 n6 routing applied stack, Stack.configure blank v4 n4 v6 n6 routing = ok (applied, stack) ∧
+    ∃ (blank : Stack R MB), ∃ v4 n4 v6 n6 routing applied stack, Stack.configure blank v4 n4 v6 n6 routing = ok (applied, stack) ∧
       blank.config_gen = 1#u64 ∧ blank.lookups = .Last ∧
       s.stack.config_gen = stack.config_gen ∧ s.stack.lookups = stack.lookups := by
   unfold iface.InterfaceOf.new at hNew

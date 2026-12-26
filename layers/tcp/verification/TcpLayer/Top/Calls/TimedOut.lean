@@ -84,6 +84,11 @@ theorem userTimeoutNow_record {record : List (Tagged Message)} (whole : ∀ x �
     userTimeoutNow (entries (record.map Tagged.ev)) = (limitsOf record).getLast?.getD none :=
   congrArg (Option.getD · none) (lastCall_record (fun call => by cases call <;> rfl) whole)
 
+/-- The Differentiated Services field in force is the last one on the record. -/
+theorem diffservNow_record {record : List (Tagged Message)} (whole : ∀ x ∈ record, ∀ e, x.ev ≠ .rebuilt e) :
+    diffservNow tcpEndpointConfig (entries (record.map Tagged.ev)) = (servicesOf record).getLast?.getD 0 :=
+  congrArg (Option.getD · 0) (lastCall_record (fun call => by cases call <;> rfl) whole)
+
 /-- Keep-alives go when the record says so last. -/
 theorem keepAliveNow_record {record : List (Tagged Message)} (whole : ∀ x ∈ record, ∀ e, x.ev ≠ .rebuilt e) :
     (keepAliveNow tcpEndpointConfig (entries (record.map Tagged.ev))).1 = (probesOf record).getLast?.getD false := by

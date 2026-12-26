@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollTcpHostRanNumbers
 import StackProofs.Top.Glue.PollTcpHostRanRelated
 import TcpLayer.Top.Calls.AbortShuts
 import TcpLayer.Top.Calls.NamesBelow
+import TcpLayer.Top.Calls.SetRefused
 import TcpLayer.Top.Join.RowsHeldRel
 import TcpLayer.Top.Join.HoldersInPlace
 
@@ -10,6 +11,7 @@ import TcpLayer.Top.Join.HoldersInPlace
 * `TcpHostRan.nameKept`: a connection that is over stays over, and one that its user ended stays ended.
 * `TcpHostRan.closed_after_abort`: after an ABORT, taken or refused, it is over.
 * `TcpHostRan.shut_after_release`: after a RELEASE, taken or refused, it is over or its user ended it.
+* `TcpHostRan.closed_after_refused_set`: after a SET that was refused, it is over, if the program still holds its row.
 * `TcpHostRan.not_reported`: no report before an OPEN is on the name the OPEN gives. -/
 
 open Aeneas Aeneas.Std Result fictionet_core
@@ -82,6 +84,29 @@ theorem TcpHostRan.shut_after_release
   obtain ⟨_, there⟩ := start.related live
   obtain ⟨_, _, after⟩ := related_call there admitted release
   exact (more.nameKept after (named_append (named_append named))).shut (.of_release there after release)
+
+/-- A run in which a SET was refused, with only SETs after it: the connection is over, if the program still holds its
+row then. -/
+theorem TcpHostRan.closed_after_refused_set {pre : List (TcpSettleCall × TcpSettleAnswer)}
+    {setting : fictionet_interface_streams.tcp.TcpSetting} {why : fictionet_interface_streams.tcp.TcpError} {out : List U8}
+    (ran : TcpHostRan mem laws deviceMtu opens now host
+      (pre ++ (.inl (.Set nm setting, data), .inl (.Refused why, out)) :: rest) last)
+    (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events)
+    (sets : ∀ c ∈ rest, ∃ nm setting data, c.1 = .inl (.Set nm setting, data))
+    {row : fictionet_layer_tcp.conn.Conn B G} (slot : TcpLayerTopInv.SlotSome mem last nm.row row)
+    (same : row.generation = nm.generation) (owned : row.orphaned = false) : TcpTop.NameClosed mem last nm := by
+  obtain ⟨_, _, start, admitted, refused, more⟩ := ran.at_call ⟨by simp, by simp⟩
+  obtain ⟨_, there⟩ := start.related live
+  obtain ⟨_, _, after⟩ := related_call there admitted refused
+  have quiet : ∀ c ∈ rest, TcpLayerTopJoin.NumbersWithin (fun _ => False) c.1 c.2 := by
+    rintro ⟨question, answer⟩ member
+    obtain ⟨_, _, _, rfl⟩ := sets _ member
+    exact TcpLayerTopJoin.OpensWithin.numbers (fun _ => nofun) _
+  obtain ⟨old, prior, held⟩ := ((TcpLayerTopJoin.RowsHeldBut.of_call laws (related_counted there) refused trivial).trans
+    (more.heldBut after quiet)) _ row slot id
+  have closed := held.closed (TcpTop.closed_of_set_refused laws refused prior (held.generation.symm.trans same)
+    (held.orphaned.symm.trans owned))
+  exact fun _ at_ _ => TcpLayerTopJoin.SlotSome.unique slot at_ ▸ closed
 
 /-- The name an OPEN of the run gave is above the names of the log before the run. -/
 theorem TcpHostRan.opened_above (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
@@ -161,6 +186,7 @@ theorem TcpHostRan.not_reported (ran : TcpHostRan mem laws deviceMtu opens now h
 #print axioms TcpHostRan.nameKept
 #print axioms TcpHostRan.closed_after_abort
 #print axioms TcpHostRan.shut_after_release
+#print axioms TcpHostRan.closed_after_refused_set
 #print axioms TcpHostRan.not_reported
 
 end StackGlue.Poll

@@ -29,13 +29,13 @@ variable {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM 
   {ss after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {handle : sockets.TcpHandle}
   {calls : HostCalls}
 
-/-- No OPEN comes after a SET. -/
+/-- After a SET come only SETs. -/
 def SetsLast (calls : HostCalls) : Prop :=
   calls.Pairwise fun c d => (∃ nm setting data, c.1 = .inl (.Set nm setting, data)) →
-    ∀ call data, d.1 = .inl (call, data) → opensCall call = false
+    ∃ nm setting data, d.1 = .inl (.Set nm setting, data)
 
 /-- Every SET among the calls is on the connection an entry in use of the table keeps, is of an option, and is behind
-every OPEN. -/
+every other call. -/
 structure SetsKept (tcp : sockets.TcpMemory TM TE B G C O) (calls : HostCalls)
     (ts : sockets.tcp.TcpSockets TM TE B G C O) : Prop where
   kept : ∀ c ∈ calls, ∀ nm setting data, c.1 = .inl (.Set nm setting, data) →
@@ -72,15 +72,14 @@ private theorem opened_sets_kept {who : TcpName} {call : TcpHostCall} {data : Sl
       cases opens
   refine ⟨fun c mem nm setting data is => ?_, List.pairwise_append.mpr
     ⟨List.pairwise_of_forall_mem_list fun c mem _ _ is => (unset c mem is).elim,
-      List.pairwise_of_forall_mem_list fun _ _ d there _ _ _ asked => ?_, fun c mem _ _ is => (unset c mem is).elim⟩⟩
+      List.pairwise_of_forall_mem_list fun _ _ d there _ => ?_, fun c mem _ _ is => (unset c mem is).elim⟩⟩
   · obtain ⟨_, _, rfl⟩ := later c ((List.mem_append.mp mem).resolve_left fun mem => unset c mem ⟨_, _, _, is⟩)
     cases is
     exact ⟨tcpGiveChangedCalls_options gave.choose_spec _
       ((List.mem_append.mp mem).resolve_left fun mem => unset _ mem ⟨_, _, _, rfl⟩) _ _ _ rfl,
       es, e, read, here, inUse, opened⟩
   · obtain ⟨_, _, rfl⟩ := later d there
-    cases asked
-    rfl
+    exact ⟨_, _, _, rfl⟩
 
 variable (entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
@@ -107,10 +106,10 @@ theorem tcp_set_options_sets_kept (counted : TcpEntriesCounted tcp one) (tag : h
       exact .nil
     | some _ =>
       rw [opened] at sets
-      refine ⟨fun c mem nm setting data is => ?_, List.pairwise_of_forall_mem_list fun _ _ d there _ _ _ asked => ?_⟩
+      refine ⟨fun c mem nm setting data is => ?_, List.pairwise_of_forall_mem_list fun _ _ d there _ => ?_⟩
       swap
       · obtain ⟨_, _, rfl⟩ := sets.2 d there
-        cases asked; rfl
+        exact ⟨_, _, _, rfl⟩
       obtain ⟨_, _, rfl⟩ := sets.2 c mem
       cases is
       have inUse := counted.named tag row read here
@@ -248,21 +247,29 @@ private theorem PublicCall.TcpCallsOf.sets_kept (has : call.TcpCallsOf calls)
   | releaseTcp => exact (tcpReleaseTcpCalls_set_nothing entries).kept has
   | _ => exact has.elim
 
+/-- **The program holds the row of a connection a call sets an option of**, after the call. -/
+theorem PublicReached.set_held (reached : PublicReached p before m) (kept : PublicTcpTableKept p before.sockets.tcp)
+    (has : call.TcpCallsOf calls) {nm : TcpName} {setting data answer}
+    (set : (.inl (.Set nm setting, data), answer) ∈ calls) :
+    ∃ row, TcpLayerTopInv.SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst after.sockets.tcp.host nm.row row ∧
+      HeldFor (some nm.generation) row := by
+  obtain ⟨-, es, e, read, here, inUse, opened⟩ := (has.sets_kept kept.ready).kept _ set _ _ _ rfl
+  have kept := reached.tcpTableKept kept call
+  obtain ⟨row, slot⟩ := kept.seated es read _ e here
+  exact ⟨row, slot, opened ▸ kept.named es read _ e row here inUse slot⟩
+
 /-- **A SET a call made is on a connection TCP's log names after the call**, and is of an option. -/
 theorem PublicReached.set_named (reached : PublicReached p before m)
     (kept : PublicTcpTableKept p before.sockets.tcp) (reached' : PublicReached p after next)
     (has : call.TcpCallsOf calls) {nm : TcpName} {setting data answer}
     (set : (.inl (.Set nm setting, data), answer) ∈ calls) :
     OfOptions setting ∧ tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project next.tcpLog)) := by
-  obtain ⟨other, es, e, read, here, inUse, opened⟩ := (has.sets_kept kept.ready).kept _ set _ _ _ rfl
-  have kept := reached.tcpTableKept kept call
-  obtain ⟨row, slot⟩ := kept.seated es read _ e here
-  have held := kept.named es read _ e row here inUse slot
-  rw [opened] at held
+  obtain ⟨other, -⟩ := (has.sets_kept kept.ready).kept _ set _ _ _ rfl
+  obtain ⟨row, slot, held⟩ := reached.set_held kept has set
   exact ⟨other, TcpTop.row_named reached'.tcp.1 slot.choose_spec.2.2 held.generation
     fun zero => held.numbered (congrArg some zero)⟩
 
-/-- **No OPEN of a call comes after a SET of it.** -/
+/-- **After a SET of a call come only SETs.** -/
 theorem PublicCall.TcpCallsOf.sets_last (has : call.TcpCallsOf calls) (kept : PublicTcpTableKept p before.sockets.tcp) :
     SetsLast calls :=
   (has.sets_kept kept.ready).last
@@ -272,6 +279,7 @@ theorem PublicCall.TcpCallsOf.sets_options (has : call.TcpCallsOf calls) (kept :
     {nm : TcpName} {setting data answer} (set : (.inl (.Set nm setting, data), answer) ∈ calls) : OfOptions setting :=
   ((has.sets_kept kept.ready).kept _ set _ _ _ rfl).1
 
+#print axioms PublicReached.set_held
 #print axioms PublicReached.set_named
 #print axioms PublicCall.TcpCallsOf.sets_last
 #print axioms PublicCall.TcpCallsOf.sets_options

@@ -74,6 +74,13 @@ theorem CallsOnRecord.limits {log calls steps} (on : CallsOnRecord log calls ste
   rw [TcpTop.limitsOf, on.given, List.filterMap_flatMap]
   rfl
 
+/-- The Differentiated Services fields on record are those that TCP took, in order. -/
+theorem CallsOnRecord.services {log calls steps} (on : CallsOnRecord log calls steps) (nm : Nat) :
+    TcpTop.servicesOf (TcpProtoSpec.HostForm.subLog nm (toHostLog (TcpLayerTopJoin.project steps))) =
+      calls.flatMap (TcpTop.servicesBy nm) := by
+  rw [TcpTop.servicesOf, on.given, List.filterMap_flatMap]
+  rfl
+
 variable {TM B G C O : Type}
 
 variable {mem : fictionet_layer_tcp.memory.Memory TM B G C O}

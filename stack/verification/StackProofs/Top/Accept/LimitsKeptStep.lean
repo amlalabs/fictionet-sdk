@@ -158,8 +158,8 @@ theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries
           rcases List.mem_append.mp opened with first | later
           · exact .inr ⟨_, _, first⟩
           · have later := (List.mem_cons.mp later).resolve_left nofun
-            exact (Bool.false_ne_true ((List.pairwise_cons.mp (List.pairwise_append.mp last).2.1).1 _ later
-              ⟨_, _, _, rfl⟩ _ _ rfl).symm).elim)
+            obtain ⟨_, _, _, is⟩ := (List.pairwise_cons.mp (List.pairwise_append.mp last).2.1).1 _ later ⟨_, _, _, rfl⟩
+            cases is)
       rw [← with_.records.tcpLog] at there
       rcases stopped with heard | closes | ⟨_, is⟩
       · exact unheard x there heard
