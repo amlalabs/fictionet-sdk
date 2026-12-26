@@ -5,8 +5,7 @@ import IpLayer.Top.LaterClock
 
 /-! Exact refusal classification for `Link.header`, Bare IP constructor MTU
 coherence and refusal exclusion (preserving the sub-1280 IPv6 qualification),
-`Ip.unsent` single-entry pop framing, and post-refusal IP prepare leaves for
-Lane 24 (`PollLowerRefusalReadySuccessor`). -/
+`Ip.unsent` single-entry pop framing, and IP prepare after a refusal. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackDriven.Prepare (ipLayer linkTakes)

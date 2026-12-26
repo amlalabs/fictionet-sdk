@@ -46,7 +46,8 @@ private theorem any_ip_off_at (room : 40 ≤ MB.val) (ip : IpHeld R MB) (now : U
       after.host.icmp.len.val = if now.val < 3000 then 1 else 0 := by
   let host := owing room ip.host
   obtain ⟨four, run4, frame4, count4, owes4⟩ := four_looks host now (Nat.zero_le _) (ring_owes room) (ring_half room ip)
-  obtain ⟨six, run6, left⟩ := six_looks four now (by rw [frame4]; rfl) (by rw [frame4]; exact (by decide : 1 ≤ 4))
+  obtain ⟨six, run6, left⟩ := six_looks four now (by rw [frame4]; rfl) (by rw [frame4]; rfl)
+    (by rw [frame4]; exact (by decide : 1 ≤ 4))
     (by rw [frame4]; rfl) (by rw [frame4]; rfl) (by rw [frame4]; rfl) (by rw [frame4]; rfl) owes4
     (by rw [count4]; exact ring_half room ip)
   refine ⟨{ ip with host := six }, ?_, left⟩
@@ -148,7 +149,7 @@ private theorem configured_at (room : 40 ≤ MB.val) (ip : IpHeld R MB) (ready :
   replace value4 : s4.val = [] := value4
   replace value6 : s6.val = [⟨own, 64#u8⟩] := value6
   have may : ∀ cidr ∈ s6.val, cidr.«prefix».val ≤ 128 ∧ FictionetSpec.Ip.Host.Assignable
-      (IpLayerHost.hostOf ip.host.config [] [⟨own, 64#u8⟩] [] []) true
+      (IpLayerHost.hostOf ip.host.config [] ⟨[⟨own, 64#u8⟩], []⟩ [] []) true
       (FictionetSpec.Ip.natBytes 16 cidr.address.val) := by
     rw [value6]
     intro cidr inside
@@ -188,7 +189,8 @@ private theorem configured_at (room : 40 ≤ MB.val) (ip : IpHeld R MB) (ready :
       rfl
     have frame := post.frame
     have framed {α : Type} (field : IpHeld R MB → α) : field next = _ := congrArg field frame
-    obtain ⟨looked, run6, left⟩ := six_looks last now holds fits
+    obtain ⟨looked, run6, left⟩ := six_looks last now holds
+      (post.table.addresses.trans (by rw [post.kept, value6]; rfl)) fits
       (by change next.host.routes6.val.take next.host.routes6_len.val = _
           rw [framed (·.host.routes6), framed (·.host.routes6_len)]; exact kept.routed)
       (by change next.host.config.any_ip = _; rw [framed (·.host.config.any_ip)]; exact kept.off)

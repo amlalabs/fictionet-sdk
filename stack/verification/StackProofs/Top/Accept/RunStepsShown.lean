@@ -14,8 +14,7 @@ A call that is not one of the three polls leaves none.
 
 `steps_run` is the part `StepsOf (shows p) calls steps` of the whole statement, for the steps of the
 run (`RunStepOf`, RunSteps.lean): a network the public constructor made and any trace of public
-calls from it has such steps. A step of the run is fixed by its call (`RunStepOf.unique`,
-RunStepsOnce.lean), so these are the only ones. -/
+calls from it has such steps. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 

@@ -14,7 +14,7 @@ prepares under `chainTransportIdleApi`:
   requiring `skippedUdpPrepare` or `exactLowerQuiet`, preserving stale
   `udp.chosen`),
 - Reusable addressed UDP-idle receipts before actual TCP fallback (feeding
-  `TcpFallbackPrep` / `PollTcpEgressConcrete` or composing directly with
+  `TcpFallbackPrep` or composing directly with
   terminal TCP-idle without simultaneous idle-pair replay). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack

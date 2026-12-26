@@ -462,6 +462,7 @@ impl<M: Memory> Link<M> {
             address,
             ipv6_disabled: false,
         }));
+        self.due = self.next_due();
     }
 
     /// Puts `after`, the new entry of the neighbour `address`, into the
@@ -485,9 +486,7 @@ impl<M: Memory> Link<M> {
         let mut at = self.nd.place(address);
         let Some(en) = after else {
             if at < self.nd.cache_len() {
-                let evicted = self.nd.cache.as_ref()[at];
-                self.note_ns_evicted(evicted);
-                self.nd.cache.as_mut()[at] = NO_NEIGHBOUR6;
+                self.forget6(at);
             }
             return;
         };
@@ -629,19 +628,11 @@ impl<M: Memory> Link<M> {
 
     /// Commits `place` into `self.nd.cache[at]`, schedules its timers, and
     /// updates any queued unicast Neighbor Advertisements now resolved.
-    fn finish_apply6(&mut self, now: u64, at: usize, mut place: Neighbour6) {
-        if !matches!(place.want_ns, Solicit::Nothing) & (self.nd.assigned_source() == 0) {
-            place.want_ns = Solicit::Nothing;
-            place.sent = place.sent.saturating_add(1);
-            place.since = now;
-            if matches!(place.entry.reach, Reach::Incomplete | Reach::Probe) {
-                place.deadline = active_at(now.saturating_add(self.nd.retrans_ms));
-            }
-        }
+    fn finish_apply6(&mut self, now: u64, at: usize, place: Neighbour6) {
         self.nd.cache.as_mut()[at] = place;
         self.schedule(place.deadline);
         if !matches!(place.want_ns, Solicit::Nothing) {
-            self.schedule(active_at(self.ns_ready_at(place.ns_spaced_from)));
+            self.schedule(self.ns_due(place));
         }
         self.resolve_owed_na(now, place.address, place.entry);
     }
@@ -692,6 +683,11 @@ impl<M: Memory> Link<M> {
 
     /// Keeps the time the next solicitation of a neighbour that loses its
     /// entry is spaced from.
+    fn forget6(&mut self, at: usize) {
+        self.note_ns_evicted(self.nd.cache.as_ref()[at]);
+        self.nd.cache.as_mut()[at] = NO_NEIGHBOUR6;
+    }
+
     const fn note_ns_evicted(&mut self, evicted: Neighbour6) {
         self.nd
             .ns_unheld
@@ -704,6 +700,17 @@ impl<M: Memory> Link<M> {
     #[must_use]
     pub const fn ns_ready_at(&self, ns_spaced_from: When) -> u64 {
         crate::when_ready_at(ns_spaced_from, self.nd.retrans_ms)
+    }
+
+    /// When the solicitation `n` wants is due. While the address to send it
+    /// from is tested it waits for the end of the test, which has its own
+    /// timer (RFC 4862 section 5.4).
+    fn ns_due(&self, n: Neighbour6) -> u64 {
+        if (self.nd.assigned_source() == 0) & self.nd.has_tentative() {
+            u64::MAX
+        } else {
+            active_at(self.ns_ready_at(n.ns_spaced_from))
+        }
     }
 
     /// Whether a solicitation for a neighbour whose solicitations are spaced
@@ -892,6 +899,7 @@ impl<M: Memory> Link<M> {
         self.nd.own_len += 1;
         self.nd.generation = self.nd.generation.wrapping_add(1);
         if assigned_now {
+            self.schedule(active_at(now));
             let _ = self.owe_up(crate::OwedUp::Address(AddressReport::Assigned(address)));
         }
     }
@@ -1033,17 +1041,10 @@ impl<M: Memory> Link<M> {
         while place < self.nd.cache_len() {
             let n = self.nd.cache.as_ref()[place];
             if n.address != 0 {
-                if !matches!(n.want_ns, Solicit::Nothing) & (self.nd.assigned_source() == 0) {
-                    let entry = &mut self.nd.cache.as_mut()[place];
-                    entry.want_ns = Solicit::Nothing;
-                    entry.sent = entry.sent.saturating_add(1);
-                    entry.since = now;
-                    if matches!(n.entry.reach, Reach::Incomplete | Reach::Probe) {
-                        entry.deadline = active_at(now.saturating_add(self.nd.retrans_ms));
-                    }
-                } else if matches!(n.want_ns, Solicit::Nothing) & (n.deadline <= now) {
+                if matches!(n.want_ns, Solicit::Nothing) & (n.deadline <= now) {
                     self.neighbour_timer(now, n);
                 }
+                self.unsendable6(now, place);
             }
             place += 1;
         }
@@ -1071,6 +1072,21 @@ impl<M: Memory> Link<M> {
             self.nd.own.as_mut()[at].deadline = u64::MAX;
             self.nd.generation = self.nd.generation.wrapping_add(1);
             let _ = self.owe_up(crate::OwedUp::Address(AddressReport::Assigned(own.address)));
+        }
+    }
+
+    /// The solicitation the neighbour at `place` wants is due and no address
+    /// is left to send it from: the entry goes and IP is told if it was looked
+    /// up. It is not counted as sent (RFC 4861 section 7.2.2), and no failure
+    /// is remembered: a later packet starts a new lookup.
+    fn unsendable6(&mut self, now: u64, place: usize) {
+        let n = self.nd.cache.as_ref()[place];
+        if !matches!(n.want_ns, Solicit::Nothing)
+            & (self.nd.assigned_source() == 0)
+            & (self.ns_due(n) <= now)
+            && self.give_up_place(n)
+        {
+            self.forget6(place);
         }
     }
 
@@ -1342,7 +1358,7 @@ impl<M: Memory> Link<M> {
                     due = n.deadline;
                 }
                 if !matches!(n.want_ns, Solicit::Nothing) {
-                    let ready = active_at(self.ns_ready_at(n.ns_spaced_from));
+                    let ready = self.ns_due(n);
                     if ready < due {
                         due = ready;
                     }

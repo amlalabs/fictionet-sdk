@@ -15,9 +15,9 @@ public import FictionetLayerLink.Groups.nd_DELAY_FIRST_PROBE_TIME_MS
 public import FictionetLayerLink.Groups.unheld_Unheld_asked
 public import FictionetLayerLink.Groups.nd_Nd_victim_loop
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
-public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.discovery_same_reach
 public import FictionetLayerLink.Groups.discovery_Link_note_ns_evicted
+public import FictionetLayerLink.Groups.discovery_Link_forget6
 public import FictionetLayerLink.Groups.discovery_Link_finish_apply6
 public import FictionetLayerLink.Groups.discovery_Link_fail_resolution6
 public import FictionetLayerLink.Groups.discovery_Link_give_up_place
@@ -81,19 +81,7 @@ def discovery.Link.apply6
     | none =>
       let i ← nd.Nd.cache_len memoryMemoryInst self1.nd
       if «at» < i
-      then
-        let s ←
-          memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
-            self1.nd.cache
-        let evicted ← Slice.index_usize s «at»
-        let self2 ←
-          discovery.Link.note_ns_evicted memoryMemoryInst self1 evicted
-        let (s1, as_mut_back) ←
-          memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
-            self2.nd.cache
-        let s2 ← Slice.update s1 «at» nd.NO_NEIGHBOUR6
-        let t := as_mut_back s2
-        ok { self2 with nd := { self2.nd with cache := t } }
+      then discovery.Link.forget6 memoryMemoryInst self1 «at»
       else ok self1
     | some en =>
       let i ← nd.Nd.cache_len memoryMemoryInst self1.nd

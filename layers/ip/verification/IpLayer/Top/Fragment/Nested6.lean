@@ -71,22 +71,21 @@ theorem Fragment6.nested {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   cases post with
   | @dropped _ before _ ev first quiet kind drop left =>
     obtain ⟨stx0, ran, held0⟩ := held.run first quiet
-    rcases kind with rfl | rfl
-    · refine ⟨_, [], _, stx, rfl, .nil rfl, List.forall_mem_nil _, .inr (.inl ⟨rfl, left, before, stx0,
-        .completeReasm6 k full group .none, none, rfl, ran, quiet, trivial, ?_, ?_⟩)⟩
-      · rw [(routedEv_shows _ _ _ _).2.2.1]; rfl
-      · refine held0.instead (ev := .recv6 full group .none) (by not_sets_host) ⟨id, id⟩ ⟨rfl, rfl⟩ rfl rfl rfl
-          (fun cfg q' step => ?_) ?_ drop
-        · obtain ⟨⟨silent, no_echo, why⟩ | ⟨-, -, long⟩, rfl⟩ := step
-          · exact done.dropped held0.held silent no_echo why
-          · omega
-        · have reason := drop.2.1
-          unfold Reasoned6 at reason ⊢
-          rw [routedEv_reads] at reason ⊢
-          dsimp only at reason ⊢
-          rw [show released stx0.q k = _ from held0.held.released, held0.same, held0.held.state_eq]
-          exact reason
-    · exact absurd drop (full_with_a_free_slot_refused held0.free)
+    cases kind
+    refine ⟨_, [], _, stx, rfl, .nil rfl, List.forall_mem_nil _, .inr (.inl ⟨rfl, left, before, stx0,
+      .completeReasm6 k full group .none, none, rfl, ran, quiet, trivial, ?_, ?_⟩)⟩
+    · rw [(routedEv_shows _ _ _ _).2.2.1]; rfl
+    · refine held0.instead (ev := .recv6 full group .none) (by not_sets_host) ⟨id, id⟩ ⟨rfl, rfl⟩ rfl rfl rfl
+        (fun cfg q' step => ?_) ?_ drop
+      · obtain ⟨⟨silent, no_echo, why⟩ | ⟨-, -, long⟩, rfl⟩ := step
+        · exact done.dropped held0.held silent no_echo why
+        · omega
+      · have reason := drop.2.1
+        unfold Reasoned6 at reason ⊢
+        rw [routedEv_reads] at reason ⊢
+        dsimp only at reason ⊢
+        rw [show released stx0.q k = _ from held0.held.released, held0.same, held0.held.state_eq]
+        exact reason
   | @kept _ _ before es st0 st1 _ position field first quiet keep rest =>
     obtain ⟨stx0, ran, held0⟩ := held.run first quiet
     obtain ⟨turns, after, st2, rfl, more, each, last⟩ := rest

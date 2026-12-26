@@ -5,6 +5,7 @@ import all FictionetLayerLink.Groups.discovery_Link_apply6
 public import FictionetLayerLinkCounted.discovery_Link_claim_of
 public import FictionetLayerLinkCounted.discovery_Link_fail_resolution6
 public import FictionetLayerLinkCounted.discovery_Link_finish_apply6
+public import FictionetLayerLinkCounted.discovery_Link_forget6
 public import FictionetLayerLinkCounted.discovery_Link_give_up_place
 public import FictionetLayerLinkCounted.discovery_Link_note_ns_evicted
 public import FictionetLayerLinkCounted.discovery_Link_remove_router_loop
@@ -65,19 +66,7 @@ def discovery.Link.apply6
     | none =>
       let i ← nd.Nd.cache_len memoryMemoryInst self1.nd
       if «at» < i
-      then
-        let s ←
-          _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
-            self1.nd.cache)
-        let evicted ← _root_.Counted.lift (Slice.index_usize s «at»)
-        let self2 ←
-          discovery.Link.note_ns_evicted memoryMemoryInst self1 evicted
-        let (s1, as_mut_back) ←
-          _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
-            self2.nd.cache)
-        let s2 ← _root_.Counted.lift (Slice.update s1 «at» nd.NO_NEIGHBOUR6)
-        let t := as_mut_back s2
-        _root_.Counted.C.pure { self2 with nd := { self2.nd with cache := t } }
+      then discovery.Link.forget6 memoryMemoryInst self1 «at»
       else _root_.Counted.C.pure self1
     | some en =>
       let i ← nd.Nd.cache_len memoryMemoryInst self1.nd
@@ -543,11 +532,12 @@ theorem discovery.Link.apply6.up
   have := @fictionet_layer_link.Counted.discovery.Link.fail_resolution6.up
   have := @fictionet_layer_link.Counted.nd.Nd.place.up
   have := @fictionet_layer_link.Counted.nd.Nd.cache_len.up
-  have := @fictionet_layer_link.Counted.discovery.Link.note_ns_evicted.up
+  have := @fictionet_layer_link.Counted.discovery.Link.forget6.up
   have := @fictionet_layer_link.Counted.discovery.Link.claim_of.up
   have := @fictionet_layer_link.Counted.nd.Nd.victim.up
   have := @fictionet_layer_link.Counted.discovery.same_reach.up
   have := @fictionet_layer_link.Counted.discovery.Link.give_up_place.up
+  have := @fictionet_layer_link.Counted.discovery.Link.note_ns_evicted.up
   have := @fictionet_layer_link.Counted.unheld.Unheld.asked.up
   have := @fictionet_layer_link.Counted.discovery.Link.resolution_for.up
   have := @fictionet_layer_link.Counted.discovery.active_at.up
@@ -572,11 +562,12 @@ theorem discovery.Link.apply6.down
   have := @fictionet_layer_link.Counted.discovery.Link.fail_resolution6.down
   have := @fictionet_layer_link.Counted.nd.Nd.place.down
   have := @fictionet_layer_link.Counted.nd.Nd.cache_len.down
-  have := @fictionet_layer_link.Counted.discovery.Link.note_ns_evicted.down
+  have := @fictionet_layer_link.Counted.discovery.Link.forget6.down
   have := @fictionet_layer_link.Counted.discovery.Link.claim_of.down
   have := @fictionet_layer_link.Counted.nd.Nd.victim.down
   have := @fictionet_layer_link.Counted.discovery.same_reach.down
   have := @fictionet_layer_link.Counted.discovery.Link.give_up_place.down
+  have := @fictionet_layer_link.Counted.discovery.Link.note_ns_evicted.down
   have := @fictionet_layer_link.Counted.unheld.Unheld.asked.down
   have := @fictionet_layer_link.Counted.discovery.Link.resolution_for.down
   have := @fictionet_layer_link.Counted.discovery.active_at.down

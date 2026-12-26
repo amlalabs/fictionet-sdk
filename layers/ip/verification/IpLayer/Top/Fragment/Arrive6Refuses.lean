@@ -19,11 +19,10 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {c₀ : Config} {st st' : IpEv
   {address : TakenAddress} {router : Option U128} {p : List UInt8} {group : Bool} {k : Key}
 
 /-- A fragment that no reason of `Arrive6` drops is not lost without a word (`recv6 .none`), on a link of 1280 octets
-or more. A smaller link may drop one that is too long for its slot, and `full_with_a_free_slot_refused` is about the
-other way to drop a fragment, the full table. -/
+or more. A smaller link may drop one that is too long for its slot. -/
 theorem lost_fragment_refused
     (large : ∀ read, 1280 ≤ (hostConfigTaking (st.hostConfig c₀) read).mtu6)
-    (wanted : ∀ read, ¬ Silent6 (hostConfigTaking (st.hostConfig c₀) read) st.q st.q.aged p) :
+    (wanted : ∀ read, ¬ Silent6 (hostConfigTaking (st.hostConfig c₀) read) st.q p) :
     ¬ ReasonedStep c₀ st (routedEv (.recv6 p group .none) now address router) st' := by
   rintro ⟨_, reason, _⟩
   unfold Reasoned6 at reason
@@ -35,7 +34,7 @@ theorem lost_fragment_refused
 /-- A packet put together, a fragment itself for one, that no reason of `Arrive6` drops is not lost. -/
 theorem lost_made_fragment_refused
     (large : ∀ read, 1280 ≤ (hostConfigTaking (st.hostConfig c₀) read).mtu6)
-    (wanted : ∀ read, ¬ Silent6 (hostConfigTaking (st.hostConfig c₀) read) (released st.q k) st.q.aged p) :
+    (wanted : ∀ read, ¬ Silent6 (hostConfigTaking (st.hostConfig c₀) read) (released st.q k) p) :
     ¬ ReasonedStep c₀ st (routedEv (.completeReasm6 k p group .none) now address router) st' := by
   rintro ⟨_, reason, _⟩
   unfold Reasoned6 at reason
@@ -57,13 +56,6 @@ theorem Fragment6.answers {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
     · exact .inl done
     · exact .inl done
     · exact .inr held
-
-/-- No fragment is dropped because the table is full while a slot is free. -/
-theorem full_with_a_free_slot_refused {at_ : Nat} (free : st.q.reasm.length < st.q.slots) :
-    ¬ ReasonedStep c₀ st (routedEv (.dropFull6 at_ p group) now address router) st' := by
-  rintro ⟨step, _⟩
-  obtain ⟨_, ⟨_, _, full, _⟩, _⟩ := routedEv_own_step step id
-  omega
 
 /-- What IP holds for a transport is a packet the rules put together, not another one. -/
 theorem other_packet_held_refused {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {h : Hosted}

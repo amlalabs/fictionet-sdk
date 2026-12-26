@@ -51,14 +51,13 @@ theorem takenFor6_destination {p : List UInt8} {destination : U128}
     rw [to_, addr6_natBytes]
   · cases named
 
-/-- Without its last entry, the held reassembly of `k`, the table is as before that came. -/
-theorem released_last {q : Whole.State} {k : Key} {entry : Reassembly} (free : q.held = none) :
-    released { q with reasm := (q.reasm.filter fun e => decide (e.1 ≠ k)) ++ [(k, entry)], held := some k } k =
+/-- Without the held reassembly of `k`, the table is as before that came. -/
+theorem released_of_filter {q : Whole.State} {k : Key} {entries : List (Key × Reassembly)} (free : q.held = none)
+    (others : entries.filter (fun e => decide (e.1 ≠ k)) = q.reasm.filter fun e => decide (e.1 ≠ k)) :
+    released { q with reasm := entries, held := some k } k =
       { q with reasm := q.reasm.filter fun e => decide (e.1 ≠ k) } := by
-  cases q
-  dsimp only at free
-  subst free
-  simp [released, List.filter_filter]
+  unfold released
+  simp only [↓reduceIte, free, others]
 
 open scoped Classical in
 /-- What `v6.held` reads of the packet `made`, put together in `st`, is what the event that ends its reassembly hands
@@ -148,11 +147,15 @@ theorem RoutedAt.freed (at_ : RoutedAt mem c₀ h s st) {free : reasm.Reassembly
 
 open scoped Classical in
 /-- **IP holds the packet `made`** that the reassembly `entry` of `k` makes, in the slot `i` of the table `table`. `s`
-and `st` are the states before the last fragment came, at the time of the call; `entries` are the other reassemblies. -/
+and `st` are the states before the last fragment came, at the time of the call; `entries` are the reassemblies with `k`
+updated in place. -/
 theorem RoutedAt.holds6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = now.val)
     {table : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {i : Usize} {k : Key} {entry : Reassembly}
-    {entries : List (Key × Reassembly)} (others : entries = st.q.reasm.filter fun e => decide (e.1 ≠ k))
-    {tables : HostConfig} (inv : ReasmHeldInv mem tables table entries i k) (count : table.count = s.reasm.count)
+    {entries : List (Key × Reassembly)} (distinct : entries.Pairwise fun a b => a.1 ≠ b.1)
+    (stored : (k, entry) ∈ entries)
+    (others : entries.filter (fun e => decide (e.1 ≠ k)) = st.q.reasm.filter fun e => decide (e.1 ≠ k))
+    {tables : HostConfig} (inv : ReasmHeldInv mem tables table (st.q.reasm.filter fun e => decide (e.1 ≠ k)) i k)
+    (count : table.count = s.reasm.count)
     (data_max : table.data_max = s.reasm.data_max) {cast : fictionet_interface_packets.LinkCast}
     (slot : ∀ slots, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref table.slots = ok slots →
       ∃ within : i.val < slots.val.length, (slots.val[i.val]'within).key.version = .V6 ∧
@@ -164,25 +167,25 @@ theorem RoutedAt.holds6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = now
     {above : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8))} (held : v6.held cast made = ok (some above)) :
     Holds6 mem c₀ h now (st.takenFor6 c₀ now (wire made.val)) { s with reasm := table }
-      { st with q := { st.q with reasm := entries ++ [(k, entry)], held := some k } } := by
-  subst others
-  have left := released_last (k := k) (entry := entry) at_.inv.heldNone
+      { st with q := { st.q with reasm := entries, held := some k } } := by
+  have left := released_of_filter at_.inv.heldNone others
   obtain ⟨free, frees⟩ := reasm_release_spec mem tables table _ i k inv
   have slot6 : HeldSlot6 mem { s with reasm := table } i cast made := inv.slot6 slot unit
   obtain ⟨ev, up, kind, step, tells, reads, formed, packet⟩ := reads_held6
-    (st := { st with q :=
-      { st.q with reasm := (st.q.reasm.filter fun e => decide (e.1 ≠ k)) ++ [(k, entry)], held := some k } })
-    at_.inv.cfgOk at_.host at_.inv.loopback aged (List.mem_append_right _ (List.mem_singleton_self (k, entry)))
+    (st := { st with q := { st.q with reasm := entries, held := some k } })
+    at_.inv.cfgOk at_.host at_.inv.loopback aged stored
     whole length short addressed held
   obtain ⟨n, z, body, code, key, live, fits, finished, bytes, ecn, full, group⟩ := whole
   refine ⟨k, wire made.val, _, ev, above, up, { s with reasm := free }, rfl,
-    ⟨entry, n, z, body, code, List.mem_append_right _ (List.mem_singleton_self _), key, live, fits, finished, bytes,
+    ⟨entry, n, z, body, code, stored, key, live, fits, finished, bytes,
       ecn, full, group⟩, rfl, fun e inside same => ?_, kind, step, tells, slot6.held.trans held, reads,
     fun protocol d same => ?_, ?_, rfl,
     slot6.release (Nat.lt_of_lt_of_le (by decide) (wire_length made.val ▸ formed.1)) formed.2.1 frees.ok_eq packet⟩
-  · rcases List.mem_append.mp inside with other | last
-    · exact absurd same (of_decide_eq_true (List.mem_filter.mp other).2)
-    · cases List.mem_singleton.mp last
+  · cases e with
+    | mk k' r' =>
+      dsimp only at same ⊢
+      subst same
+      rw [pairwise_unique_val distinct inside stored]
       exact ⟨n, z, finished⟩
   · obtain ⟨rfl, rfl⟩ := packet protocol d same
     exact ⟨rfl, by unfold IpLayerV4.castOf; cases d.link <;> simp [bne, BEq.beq]⟩

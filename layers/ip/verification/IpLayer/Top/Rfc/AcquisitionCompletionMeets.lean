@@ -167,12 +167,12 @@ theorem ip_meets_rfc_with_acquisition
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
     config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
-    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val
+    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val limits.slots.val
   have hH : HostsOf H config addrs4.val g4' g6' := fun held router gateway4 _ _ =>
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
   have initial : IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True) s₀ [] [] :=
     ⟨config, ⟨addrs6.val, addrs6.val⟩, by unfold GatewayOf; rfl,
-      ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl⟩
+      ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl (congrArg UScalar.val hb.slots_eq.symm)⟩
   exact ⟨IpRelWithCompletion mem H config addrs4.val g4' g6' (fun _ => True),
     ⟨initial, ⟨(ipRelHosts_kept initial).allowed, rfl, rfl, .nil, .nil⟩⟩,
     ip_meets_rfc_with_acquisition_exceptIds4 hH⟩

@@ -69,63 +69,46 @@ private theorem RoutedAt.keeps6 (at_ : RoutedAt mem c₀ h s st) (again : callNo
   have slots := at_.inv.slotsFrozen
   have keep : ∀ {q1}, Whole.Step (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) ipChoices st.q
         (.frag6 now.val (wire p.val) (cast != .Unicast) position field) q1 → q1.owed = st.q.owed →
-      (st.q.reasm.filter fun e => decide (e.1 ≠ .v6 (source6 (wire p.val)) (destination6 (wire p.val))
-        (fragId (wire p.val) position))).length < s.reasm.count.val →
       ReasonedStep c₀ st (routedEv (.frag6 now.val (wire p.val) (cast != .Unicast) position field) now
-        (st.takenFor6 c₀ now (wire p.val)) none) { st with q := q1 } := fun step owed slot =>
+        (st.takenFor6 c₀ now (wire p.val)) none) { st with q := q1 } := fun step owed =>
     reasonedStep6 to_ aged (by not_sets_host) id rfl rfl (by rw [at_.host]; exact step) owed (by
       unfold Reasoned6
-      rw [routedEv_rule, at_.host, aged]
-      exact frag6_told step at_.inv.loopback some_ near (room ▸ fits) (slots ▸ slot))
+      rw [routedEv_rule, at_.host]
+      exact frag6_told step at_.inv.loopback some_ near (room ▸ fits))
   cases keeps with
-  | full step =>
-    refine ⟨_, s, _, st, rfl, .dropped (.nil rfl) (List.forall_mem_nil _) (.inr rfl)
-      (reasonedStep6 to_ aged (by not_sets_host) id rfl rfl (by rw [at_.host]; exact step) rfl ?_) at_, rfl, rfl, rfl, rfl,
-      .inr clock⟩
-    obtain ⟨-, ⟨position, ⟨-, -, ⟨field, walk⟩, queueable⟩, all, others⟩, -⟩ := step
-    unfold Reasoned6
-    rw [routedEv_rule, at_.host, aged]
-    exact .inr (.inr ⟨position, field, walk, queueable, .inr (.inr (.inr
-      ⟨fun e inside => (others e inside).1, all, fun e inside => (others e inside).2⟩))⟩)
   | waits step next open_ =>
-    have slot : (st.q.reasm.filter fun e => decide (e.1 ≠ .v6 (source6 (wire p.val)) (destination6 (wire p.val))
-        (fragId (wire p.val) position))).length < s.reasm.count.val := by
-      obtain ⟨-, -, -, -, -, _, -, ⟨-, same⟩ | ⟨-, same⟩⟩ := id step
-      all_goals
-        have entries := congrArg Whole.State.reasm same
-        dsimp only at entries
-        rw [← next.count]
-        exact IpLayerExpire.slot_was_free (entries ▸ next.inv)
-    exact ⟨_, _, _, _, rfl, .kept (.nil rfl) (List.forall_mem_nil _) (keep step rfl slot)
+    exact ⟨_, _, _, _, rfl, .kept (.nil rfl) (List.forall_mem_nil _) (keep step rfl)
       ⟨[], [], _, rfl, .nil rfl, List.forall_mem_nil _, .inl ⟨rfl, rfl, rfl, next.routed native at_ open_⟩⟩,
       rfl, rfl, rfl, rfl, .inr clock⟩
-  | @ends _ k entry q1 keyed step stored unfit slot rest next =>
-    have left : RoutedAt mem c₀ h { s with reasm := r' } { st with q := { st.q with
-        reasm := st.q.reasm.filter fun e => decide (e.1 ≠ k) } } :=
-      next.routed native at_ fun e inside => at_.unfinished e (List.mem_filter.mp inside).1
+  | @ends _ k entry q1 rest keyed step stored unfit rest_eq sub dropped next =>
+    have left : RoutedAt mem c₀ h { s with reasm := r' } { st with q := { st.q with reasm := rest } } :=
+      next.routed native at_ fun e inside => at_.unfinished e (sub e inside)
     obtain ⟨table, held, rfl⟩ : ∃ table held, q1 = { st.q with reasm := table, held } := by
       refine ⟨q1.reasm, q1.held, ?_⟩
       cases q1
-      simp only [Whole.State.mk.injEq] at rest ⊢
-      simp only [rest, and_self]
+      simp only [Whole.State.mk.injEq] at dropped ⊢
+      simp only [dropped, and_self]
     have same : ({ st with q := { st.q with reasm := table, held } } : IpEvolvedState).takenFor6 c₀ now (wire p.val) =
         st.takenFor6 c₀ now (wire p.val) := rfl
-    have drop := reasonedStep6 (c₀ := c₀) (st := { st with q := { st.q with reasm := table, held } }) to_ aged
+    have drop := reasonedStep6 (c₀ := c₀) (st := { st with q := { st.q with reasm := table, held } })
+      (q := { st.q with reasm := rest }) to_ aged
       (ev := .dropReasm6 k) (by not_sets_host) id rfl rfl
-      (StepDropReasm6Facts.step_of stored ⟨_, _, _, keyed⟩ (unfit.reason _ _ _) rest) (congrArg Whole.State.owed rest).symm (by
+      (StepDropReasm6Facts.step_of stored ⟨_, _, _, keyed⟩ (unfit.reason _ _ _)
+        (by dsimp only at rest_eq ⊢; rw [← rest_eq]; exact dropped))
+      (congrArg Whole.State.owed dropped).symm (by
         unfold Reasoned6
         rw [routedEv_rule]
         refine ⟨entry, stored, unfit.imp_right fun ⟨last, extra, past⟩ => .inl ?_⟩
         exact ⟨last, past.final_mem, past.final, extra, past.mem, past.past⟩)
     rw [same] at drop
-    refine ⟨_, _, _, _, rfl, .kept (.nil rfl) (List.forall_mem_nil _) (keep step rfl (keyed ▸ slot))
+    refine ⟨_, _, _, _, rfl, .kept (.nil rfl) (List.forall_mem_nil _) (keep step rfl)
       ⟨[], _, _, rfl, .nil rfl, List.forall_mem_nil _, .inr (.inl ⟨rfl, left, [], _, .dropReasm6 k, none, rfl, .nil rfl,
         List.forall_mem_nil _, trivial, ?_, drop⟩)⟩,
       rfl, rfl, rfl, rfl, .inr clock⟩
     rw [(routedEv_shows _ _ _ _).2.2.1]; rfl
-  | @whole _ i k entry entries octets keyed step next finished fewer =>
-    have kept := keep step rfl (by rw [← next.count, ← keyed]; exact IpLayerExpire.slot_was_free next.inv)
-    rcases at_.reassembled6 again clock aged next finished long
+  | @whole _ i k entry entries octets keyed step stored rest_eq next finished fewer =>
+    have kept := keep step rfl
+    rcases at_.reassembled6 again clock aged next stored rest_eq finished long
         (fun _ _ _ same => (Key.v6.inj (keyed.symm.trans same)).2.1) addressed with
       ⟨a, s', es, st', run, last, same, routes, six, redirect, late⟩ |
       ⟨r_made, r_free, cast', made, header, at_f, nested, there, left⟩
@@ -139,9 +122,8 @@ private theorem RoutedAt.keeps6 (at_ : RoutedAt mem c₀ h s st) (again : callNo
       have props := decode_fragment_props h.config h.addresses4 h.addresses6 h.groups4 h.groups6 made header at_f
         nested.decoded nested.tail
       obtain ⟨es', turned⟩ := post.nested (k := k) (r := entry)
-        (stx := { st with q := { st.q with
-          reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, entry)], held := some k } })
-        { held := { state_eq := rfl, mem := List.mem_append_right _ List.mem_cons_self, rest := by simp
+        (stx := { st with q := { st.q with reasm := st.q.keep k entry, held := some k } })
+        { held := { state_eq := rfl, mem := stored, rest := rest_eq
                     none_held := at_.inv.heldNone }
           same := rfl
           fits := by have := IpLayerExpire.reasm_length_le next.inv; rw [next.count, ← slots] at this; exact this }

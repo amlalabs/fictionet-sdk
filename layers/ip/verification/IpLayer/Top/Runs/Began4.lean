@@ -43,16 +43,13 @@ private theorem began4_frag6 {cfg : HostConfig} {ch : Choices} {came : List Whol
     {now : Nat} {p : List UInt8} {group : Bool} {position field : Nat}
     (step : Whole.Step cfg ch q (.frag6 now p group position field) q') (h : Began4 came q) : Began4 came q' := by
   obtain ⟨r', facts⟩ := Whole.step_frag6_facts step
-  have table : q'.reasm =
-      q.reasm.filter (fun e => decide (e.1 ≠ .v6 (source6 p) (destination6 p) (fragId p position))) ++
-      [(.v6 (source6 p) (destination6 p) (fragId p position), r')] := by
+  have table : q'.reasm = q.keep (.v6 (source6 p) (destination6 p) (fragId p position)) r' := by
     rcases facts.next_state with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
   intro k r held v4
   rw [table] at held
-  rcases List.mem_append.mp held with old | new
-  · exact h k r (List.mem_filter.mp old).1 v4
-  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (List.mem_singleton.mp new)
-    obtain ⟨_, _, _, _, other⟩ := v4; cases other
+  rcases IpLayerRuns.mem_keep_old held with ⟨rfl, -⟩ | ⟨-, old⟩
+  · obtain ⟨_, _, _, _, other⟩ := v4; cases other
+  · exact h k r old v4
 
 theorem wholeStep_began4 {cfg : HostConfig} {came : List Whole.Below} {q q' : Whole.State} {e : Whole.Ev}
     (h : Began4 came q) (step : Whole.Step cfg IpLayerHost.ipChoices q e q') (c₀ : fictionet_layer_ip.Config) :
@@ -63,15 +60,13 @@ theorem wholeStep_began4 {cfg : HostConfig} {came : List Whole.Below} {q q' : Wh
     · exact h.kept fun e held => by
         rw [(IpLayerRuns.step_remove step gone).1] at held; exact (List.mem_filter.mp held).1
     · obtain ⟨r', facts⟩ := Whole.step_frag4_facts step
-      have table : q'.reasm = q.reasm.filter (fun e => decide (e.1 ≠ Host.key4 p)) ++ [(Host.key4 p, r')] := by
+      have table : q'.reasm = q.keep (Host.key4 p) r' := by
         rcases facts.next_state with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
       have before := h.kept (more := ipEvolvedBelow c₀ (.normal (.frag4 now p link))) (q' := q) fun _ same => same
       intro k r held v4
       rw [table] at held
-      rcases List.mem_append.mp held with old | new
-      · exact before k r (List.mem_filter.mp old).1 v4
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (List.mem_singleton.mp new)
-        have input : .input (.ipv4 p link) ∈ came ++ ipEvolvedBelow c₀ (.normal (.frag4 now p link)) :=
+      rcases IpLayerRuns.mem_keep_old held with ⟨rfl, rfl⟩ | ⟨-, old⟩
+      · have input : .input (.ipv4 p link) ∈ came ++ ipEvolvedBelow c₀ (.normal (.frag4 now p link)) :=
           List.mem_append_right _ (List.mem_singleton.mpr rfl)
         have fresh : ∀ z, zeroIf4 cfg p link (piece4 p) = some z →
             FirstCame4 (came ++ ipEvolvedBelow c₀ (.normal (.frag4 now p link))) (Host.key4 p) z := by
@@ -81,7 +76,7 @@ theorem wholeStep_began4 {cfg : HostConfig} {came : List Whole.Below} {q q' : Wh
           · exact ⟨cfg, p, link, input, rfl,
               (Option.some.inj made).symm, facts.well_formed, facts.clean.2⟩
           · cases made
-        rcases facts.entry with ⟨_, rfl⟩ | ⟨r0, there, _, _, rfl⟩
+        rcases facts.entry with ⟨_, _, rfl⟩ | ⟨r0, there, _, _, rfl⟩
         · exact ⟨fun z zero => fresh _ zero, fun f member =>
             ⟨p, link, input, rfl, (List.mem_singleton.mp member).symm⟩⟩
         · obtain ⟨first, all⟩ := before _ r0 there v4
@@ -90,6 +85,7 @@ theorem wholeStep_began4 {cfg : HostConfig} {came : List Whole.Below} {q q' : Wh
           cases had : r0.zero with
           | none => rw [had] at zero; exact fresh _ zero
           | some z0 => rw [had] at zero; exact first z (had.trans zero)
+      · exact before k r old v4
     · exact began4_frag6 step (h.kept fun _ held => held)
     · obtain ⟨facts⟩ := Whole.step_complete_reasm_frag6_facts step
       exact began4_frag6 facts.kept (h.kept fun _ held => (List.mem_filter.mp held).1)
@@ -135,7 +131,7 @@ theorem ipNativeRoutedStep_began4 {c₀ : fictionet_layer_ip.Config} {came : Lis
       obtain ⟨_, _, _, _, _, _, rfl⟩ := step
       exact h.kept fun _ held => (List.mem_filter.mp held).1
     | configuredReconfig6 =>
-      obtain ⟨_, _, _, cases⟩ := step
+      obtain ⟨_, _, _, _, cases⟩ := step
       rcases cases with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact h.kept fun _ held => held
 
 /-- In every run the fragments of an open IPv4 reassembly are packets that came. -/

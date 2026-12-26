@@ -59,16 +59,9 @@ theorem free_of_new (laws : MemLaws mem) (new : Ip.new mem config limits arenas 
     cases Library.ok_inj reasmNew
     obtain ⟨_, _, law⟩ := laws.lawSl.fields_at arenas.slots
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (law.mut_eq.symm.trans taken)
-    obtain ⟨_, ran, length, value⟩ := IpLayerReassemble.slice_fill_slot_ok _ reasm.FREE
-    cases Library.ok_inj (ran.symm.trans fill)
+    obtain ⟨length, free⟩ := IpLayerReassemble.init_slots_free fill
     obtain ⟨_, read, get⟩ := here
     cases Library.ok_inj ((law.back_ref filled length).symm.trans read)
-    rw [value] at get
-    rw [List.eq_of_mem_replicate (List.mem_of_getElem? get)]
-    unfold reasm.FREE
-    rfl
-
-#print axioms ring_of_new
-#print axioms free_of_new
+    exact free _ (List.mem_of_getElem? get)
 
 end IpLayerTop

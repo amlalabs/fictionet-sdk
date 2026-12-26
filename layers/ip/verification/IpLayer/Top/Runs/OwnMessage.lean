@@ -242,7 +242,7 @@ private theorem ipNativeRoutedStep_owesOwn {c₀ : Config} {st st' : IpEvolvedSt
       rw [reasm] at member
       cases member
     | configuredReconfig6 =>
-      obtain ⟨-, -, -, step⟩ := step
+      obtain ⟨-, -, -, -, step⟩ := step
       rcases step with ⟨_, rfl, rfl⟩ | ⟨_, rfl, rfl⟩ <;>
         exact ⟨own.same rfl (filterMap_octets (recheck_octets _ _ _) _), fun _ => List.not_mem_nil⟩
 

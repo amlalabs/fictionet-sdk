@@ -78,7 +78,7 @@ inductive Fragment6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ 
       Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → List IpNativeRoutedEv → IpEvolvedState → Prop where
   | dropped {s'} {before : List IpNativeRoutedEv} {st0 : IpEvolvedState} {ev : Whole.Ev}
       (first : ReasonedRun c₀ st before st0) (quiet : ∀ e ∈ before, Between now.val e)
-      (kind : ev = .recv6 p group .none ∨ ev = .dropFull6 now.val p group)
+      (kind : ev = .recv6 p group .none)
       (drop : ReasonedStep c₀ st0 (routedEv ev now (st.takenFor6 c₀ now p) none) st0)
       (left : RoutedAt mem c₀ h s' st0) :
       Fragment6 mem c₀ h now p group st .Done s' (before ++ [routedEv ev now (st.takenFor6 c₀ now p) none]) st0

@@ -54,35 +54,31 @@ private theorem Keeps6.settles {p : Slice U8} {group : Bool} {position field : N
     ∃ a s', (match answer with
         | none => ok (.Done, { s with reasm := r' })
         | some i => v6.completed mem { s with reasm := r' } s.host.now i) = ok (a, s') ∧
-      (a = .Done ∧ s' = s ∧
-          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropFull6 s.host.now.val (wire p.val) group) q ∨
-        s'.host.now = s.host.now ∧ ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
-            (.frag6 s.host.now.val (wire p.val) group position field) q1 ∧
-          Settles6 mem c e4 e6 g4 g6 s.host.now.val (ReasmV6Carried (hostOf c e4 e6 g4 g6) live)
-            (V6HeldCarried mem c e4 e6 g4 g6 live) q q1 a s') := by
+      s'.host.now = s.host.now ∧ ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+          (.frag6 s.host.now.val (wire p.val) group position field) q1 ∧
+        Settles6 mem c e4 e6 g4 g6 s.host.now.val (ReasmV6Carried (hostOf c e4 e6 g4 g6) live)
+          (V6HeldCarried mem c e4 e6 g4 g6 live) q q1 a s' := by
   cases keeps with
-  | full step => exact ⟨_, _, rfl, .inl ⟨rfl, rfl, step⟩⟩
   | waits step next open_ =>
-    exact ⟨_, _, rfl, .inr ⟨rfl, _, step, .waits (next.ipInv inv) ⟨next.stored, fun _ => next.stored⟩ rfl⟩⟩
-  | ends keyed step stored unfit _ rest next =>
+    exact ⟨_, _, rfl, rfl, _, step, .waits (next.ipInv inv) ⟨next.stored, fun _ => next.stored⟩ rfl⟩
+  | ends keyed step stored unfit rest_eq _ dropped next =>
     have six : ∃ s d i, _ = Key.v6 s d i := ⟨_, _, _, keyed⟩
-    exact ⟨_, _, rfl, .inr ⟨rfl, _, step, .silent ⟨[], _, .dropReasm6 _, _,
+    exact ⟨_, _, rfl, rfl, _, step, .silent ⟨[], _, .dropReasm6 _, _,
       AgedRun6.nil (IpLayerFrontFitting.not_ringRefuses_drop6 stored six (unfit.reason _ _)),
-      { step := StepDropReasm6Facts.step_of (mem := stored) (key_v6 := six) (state_eq := rest) (reason := unfit.reason _ _ _)
+      { step := StepDropReasm6Facts.step_of (mem := stored) (key_v6 := six) (state_eq := rest_eq ▸ dropped)
+          (reason := unfit.reason _ _ _)
         below := rfl, above := rfl, up := rfl, down := rfl, time := .inl rfl, inv := next.ipInv inv
-        table := ⟨next.stored, fun _ => next.stored⟩, sent4_eq := rfl }⟩⟩⟩
-  | @whole _ i k entry slots octets keyed step next finished fewer =>
+        table := ⟨next.stored, fun _ => next.stored⟩, sent4_eq := rfl }⟩⟩
+  | @whole _ i k entry slots octets keyed step stored rest_eq next finished fewer =>
     obtain ⟨within, gathers, version, matches_, known, z, done, bytes⟩ := finished.slot
-    have stored : (k, entry) ∈ q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, entry)] :=
-      List.mem_append_right _ List.mem_cons_self
-    have carried : ReasmV6Carried (hostOf c e4 e6 g4 g6) live
-        (q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, entry)]) := ⟨next.stored, fun _ => next.stored⟩
+    have carried : ReasmV6Carried (hostOf c e4 e6 g4 g6) live (q.keep k entry) :=
+      ⟨next.stored, fun _ => next.stored⟩
     rcases v6_reassembled_static_spec mem c e4 e6 g4 g6 { s with reasm := r' } _ (next.ipInv inv)
         (protocolConfig6 (hostOf c e4 e6 g4 g6)) carried.1 s.host.now rfl i finished.inside slots octets
         finished.slices.slots_ref finished.slices.memory_ref within gathers version k entry z stored matches_ known done
         bytes (wire p.val) addressed fun _ _ _ same => (Key.v6.inj (keyed.symm.trans same)).2.1 with
       ⟨a, s', post⟩ | ⟨r_made, r_free, cast, made, h, at_f, nested⟩
-    · refine ⟨a, s', v6_completed_once post.reassembled_ok, .inr ⟨post.core.now_eq, _, step, ?_⟩⟩
+    · refine ⟨a, s', v6_completed_once post.reassembled_ok, post.core.now_eq, _, step, ?_⟩
       rcases post.outcome with ⟨rfl, ⟨data⟩⟩ | ⟨rfl, ag, qa, ev, q2, aged, silent⟩
       · exact .held ⟨data, fun input => reasmV6Inv_filter (carried.2 input) _⟩ rfl
       · have no_fragment : ∀ t p group position field, ev ≠ .frag6 t p group position field := by
@@ -91,13 +87,11 @@ private theorem Keeps6.settles {p : Slice U8} {group : Bool} {position field : N
         exact .silent ⟨ag, qa, ev, q2, aged, { silent with
           table := ⟨silent.table, fun input => reasmV6Entries_of_step silent.step no_fragment silent.not_kept
             (by rw [aged.reasm_eq]; exact carried.2 input)⟩ }⟩
-    · have rest : (q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, entry)]).filter (fun e => decide (e.1 ≠ k)) =
-          q.reasm.filter (fun e => decide (e.1 ≠ k)) := by simp
-      obtain ⟨a, s', ran, clock, settled⟩ := nested.settles smaller stored (next.ipInv inv)
-        (by dsimp only; rw [rest]; omega) (reasmV6Carried_filter carried _)
-        (by dsimp only; rw [rest]; exact fun e inside => unfinished e (List.mem_filter.mp inside).1) rfl now_lt
+    · obtain ⟨a, s', ran, clock, settled⟩ := nested.settles smaller stored (next.ipInv inv)
+        (by dsimp only; rw [rest_eq]; omega) (reasmV6Carried_filter carried _)
+        (by dsimp only; rw [rest_eq]; exact fun e inside => unfinished e (List.mem_filter.mp inside).1) rfl now_lt
         (before := q) rfl
-      exact ⟨a, s', ran, .inr ⟨clock, _, step, settled⟩⟩
+      exact ⟨a, s', ran, clock, _, step, settled⟩
 
 /-- `v6_gather_carried_spec`, when it holds with fewer reassemblies: a packet put together that is a fragment itself
 goes to a table without its own. -/
@@ -157,9 +151,8 @@ private theorem gather_of_smaller {live : Prop} (inv : IpInv mem c e4 e6 g4 g6 s
     rw [keep, bind_ok]
     cases answer <;> exact ran
   · rw [clock]
-    rcases becomes with ⟨rfl, rfl, step⟩ | ⟨at_, q2, step, settled⟩
-    · exact .inr (.inl ⟨rfl, rfl, rfl, inv2, step⟩)
-    · exact .inr (.inr ⟨congrArg UScalar.val at_, q2, step, settled⟩)
+    obtain ⟨at_, q2, step, settled⟩ := becomes
+    exact .inr ⟨congrArg UScalar.val at_, q2, step, settled⟩
 
 /-- **Specification of `v6.gather`** on a decoded IPv6 fragment (`h.tail = .Fragment at_f`): the fragment is
 dropped, or `Ip::expire_key` first ends the expired reassemblies it must, and then

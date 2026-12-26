@@ -74,13 +74,13 @@ theorem waiting_sound : IpLayerRuns.Sound waiting where
 theorem start_reached : IpNativeRoutedRuns settings addresses [] [] noAddress6 [] start :=
   .nil ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl,
     ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by decide, by decide, rfl, rfl, rfl, rfl⟩,
-    ⟨rfl, rfl, rfl, rfl⟩, trivial⟩
+    ⟨rfl, rfl, rfl, rfl, rfl⟩, trivial⟩
 
 theorem half_reached : IpNativeRoutedRuns settings addresses [] [] noAddress6 [arrival] half := by
   refine .snoc start_reached ⟨IpEvolvedStep.normal id _ (by intro h; cases h) ?_, IpEvolvedEv.noEnd4 rfl⟩
   have input := frag4a_input
   refine ⟨rfl, input.1, ⟨?_, ?_⟩, ?_, input.2.2.2, frag4a_aligned, waiting,
-    .inl ⟨fun r inside => (List.not_mem_nil inside).elim, ?_⟩, .inl ⟨waiting_open, rfl⟩⟩
+    .inl ⟨fun r inside => (List.not_mem_nil inside).elim, nofun, ?_⟩, .inl ⟨waiting_open, rfl⟩⟩
   · unfold Clean4 optionsFault4 routeOpen4 frag4a frag4aHdr udp16Payload; decide +kernel
   · trivial
   · unfold Addressed4 frag4a frag4aHdr udp16Payload; decide +kernel

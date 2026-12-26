@@ -103,9 +103,8 @@ theorem Fragment6.shows (post : Fragment6 mem c₀ h now p group st a s' es st')
   cases post with
   | dropped _ quiet kind _ _ =>
     refine (shows_all fun e member => (quiet e member).shows).append (x := []) ?_
-    rcases kind with rfl | rfl
-    · exact one _ _ _ rfl rfl rfl rfl (.inl rfl)
-    · exact one _ _ _ rfl rfl rfl rfl (.inr rfl)
+    cases kind
+    exact one _ _ _ rfl rfl rfl rfl (.inl rfl)
   | @kept _ _ _ _ _ _ _ position field _ quiet _ rest =>
     obtain ⟨turns, after, st2, rfl, _, each, last⟩ := rest
     refine (shows_all fun e member => (quiet e member).shows).append (x := []) ?_

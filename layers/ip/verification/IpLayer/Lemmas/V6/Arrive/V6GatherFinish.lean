@@ -47,24 +47,13 @@ theorem V6ReassembledNested.settles
   have still : WithHeld k entry { q with held := some k }
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) } := ⟨rfl, stored, rfl, inv.heldNone⟩
   refine ⟨a, s', nested.completed c nested.inv.memLaws clock ran, at_now, ?_⟩
-  rcases arrival.body with ⟨rfl, rfl, step⟩ | ⟨-, -, -, -, step⟩ | taken
+  rcases arrival.body with ⟨rfl, rfl, step⟩ | taken
   · rcases (step_recv6_facts step).recv with ⟨silent, no_echo, why⟩ | ⟨-, -, large⟩
     · exact nested.completes.settles_dropped still arrival.pre_ok.runs arrival.pre_ok.expiries silent no_echo why
         (arrival.sent4_eq.trans sent) arrival.inv arrival.table
     · have small := props.payload_le
       unfold limit6 payloadLength6 at large
       omega
-  · obtain ⟨_, facts⟩ := step_drop_full6_facts step
-    have full := facts.full
-    rw [IpLayerExpire.expiries_slots arrival.pre_ok.runs arrival.pre_ok.expiries] at full
-    have slots := inv.slotsFrozen
-    have room := IpLayerExpire.reasm_length_le inv.reasm
-    have less : (q.reasm.filter (fun e => decide (e.1 ≠ k))).length < q.reasm.length :=
-      List.length_filter_lt_length_iff_exists.mpr ⟨_, stored, by simp⟩
-    have most := List.Subperm.length_le (List.subperm_of_subset
-      (arrival.inv.reasm.pairwise.imp fun apart same => apart (congrArg Prod.fst same)) arrival.pre_ok.reasm_sub)
-    dsimp only at full most
-    omega
   · obtain ⟨q1, step, settled⟩ := taken.next
     exact nested.completes.settles still arrival.pre_ok.runs arrival.pre_ok.expiries step (arrival.sent4_eq.trans sent)
       settled

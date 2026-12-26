@@ -87,7 +87,7 @@ def owing (room : 40 ≤ MB.val) (host : IpHost R MB) : IpHost R MB :=
 
 /-- The route takes the message until it ends. -/
 theorem stays_until (now : U64) :
-    revalidate_frame6_static 0#u128 [⟨own, 64#u8⟩] [route] now owed = if now.val < 3000 then some owed else none := by
+    revalidate_frame6_static 0#u128 ⟨[⟨own, 64#u8⟩], [⟨own, 64#u8⟩]⟩ [route] now owed = if now.val < 3000 then some owed else none := by
   have chosen : selectRoute6 [route] 0x20010db8000100000000000000000009#u128 now =
       if now.val < 3000 then some route.gateway else none := by
     by_cases early : now.val < 3000
@@ -121,6 +121,7 @@ theorem four_looks (host : IpHost R MB) (now : U64) (fits : host.v4_len.val ≤ 
 /-- The recheck of the IPv6 messages at `now`, on a host that holds `own` and has the route alone:
 the message stays until the route ends, and goes no more after. -/
 theorem six_looks (host : IpHost R MB) (now : U64) (holds : host.v6.val.take host.v6_len.val = [⟨own, 64#u8⟩])
+    (given : IpLayerHost.configuredCidrs host.six = [⟨own, 64#u8⟩])
     (fits : host.v6_len.val ≤ 4) (routed : host.routes6.val.take host.routes6_len.val = [route])
     (off : host.config.any_ip = false) (direct : host.config.gateway6 = 0#u128) (begun : host.now = 0#u64)
     (owes : Owes (ipMem R MB) host.icmp [owed]) (half : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
@@ -130,7 +131,7 @@ theorem six_looks (host : IpHost R MB) (now : U64) (holds : host.v6.val.take hos
     now host.v6.to_slice host.routes6.to_slice rfl (by simpa [Array.to_slice, Slice.length] using fits) rfl off
     [owed] owes half
   refine ⟨after, run, ?_⟩
-  rw [← left.frames_len, Array.val_to_slice, Array.val_to_slice, holds, routed, direct, begun,
+  rw [← left.frames_len, Array.val_to_slice, Array.val_to_slice, holds, given, routed, direct, begun,
     List.filterMap_cons, stays_until, List.filterMap_nil]
   have clock : (core.cmp.impls.OrdU64.max now 0#u64).val = now.val := by
     unfold core.cmp.impls.OrdU64.max

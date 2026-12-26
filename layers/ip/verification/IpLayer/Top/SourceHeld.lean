@@ -30,7 +30,7 @@ structure HoldsAddresses (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   four : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4 ∧
     h.v4_len.val ≤ s4.length ∧ s4.val.take h.v4_len.val = e4
   six : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
-    h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6
+    h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6.held
   last6 : ∀ source destination hop, h.last6 = (source, destination, some hop) →
     e6.held.any (fun e => decide (e.address = source)) = true
 
