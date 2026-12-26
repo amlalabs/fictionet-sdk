@@ -211,17 +211,17 @@ impl GivenRoutes {
         view: [NO_GIVEN_ROUTE; IFACE_MAX_ROUTE_COUNT],
     };
 
-    /// `routes` as one list; `None` for more than [`IFACE_MAX_ROUTE_COUNT`]
+    /// `entries` as one list; `None` for more than [`IFACE_MAX_ROUTE_COUNT`]
     /// or for a loopback or multicast gateway or the IPv6 unspecified address.
     #[must_use]
-    pub const fn of(routes: &[GivenRoute]) -> Option<Self> {
-        if routes.len() > IFACE_MAX_ROUTE_COUNT {
+    pub const fn of(entries: &[GivenRoute]) -> Option<Self> {
+        if entries.len() > IFACE_MAX_ROUTE_COUNT {
             return None;
         }
         let mut list = Self::NONE;
         let mut i = 0;
-        while i < routes.len() {
-            let route = routes[i];
+        while i < entries.len() {
+            let route = entries[i];
             let valid = match route.via_router {
                 Address::V4(a) => {
                     let address = u32::from_be_bytes(a);
@@ -235,7 +235,7 @@ impl GivenRoutes {
             list.view[i] = route;
             i += 1;
         }
-        list.len = routes.len();
+        list.len = entries.len();
         Some(list)
     }
 

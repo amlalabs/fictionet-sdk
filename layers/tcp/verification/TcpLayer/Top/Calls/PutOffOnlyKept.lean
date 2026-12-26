@@ -58,10 +58,10 @@ theorem prepare {offer} (run : (tcpTakes mem).LayerInst.prepare s now = ok (offe
 theorem emit {out out' : Slice U8} (run : (tcpTakes mem).LayerInst.emit s now out = ok (s', out')) :
     PutOffOnly mem t Q s' := put.kept (emit_kept laws (.refl _) run)
 
-theorem waiting_for_v6 {token : U128} (run : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok s') :
+theorem waiting_for_v6 {hop : U128} (run : (tcpTakes mem).LayerInst.waiting_for_v6 s hop = ok s') :
     PutOffOnly mem t Q s' := put.kept (.of_waiting laws (.refl _) run)
 
-theorem failed_v6 {token : U128} (run : (tcpTakes mem).LayerInst.failed_v6 s now token = ok s') : PutOffOnly mem t Q s' :=
+theorem failed_v6 {hop : U128} (run : (tcpTakes mem).LayerInst.failed_v6 s now hop = ok s') : PutOffOnly mem t Q s' :=
   put.kept (.of_failed laws (.refl _) run)
 
 theorem held_text_waits (run : Tcp.held_text_waits mem s now = ok s') : PutOffOnly mem t Q s' :=

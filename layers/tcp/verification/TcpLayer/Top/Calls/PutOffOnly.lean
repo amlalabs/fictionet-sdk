@@ -102,16 +102,16 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
     exact ⟨row.incarnation.ends.network, _, there (by rw [prepared]; exact ⟨row, read, connects, rfl, octet.symm⟩), asks⟩
 
 /-- The hop of an IPv6 segment is still looked up. TCP offers the same segment. -/
-theorem Offers.waiting (laws : TcpStorageLaws mem) {now : U64} {token : U128} {network tos} (offers : Offers mem now network tos s)
-    (run : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok s') : Offers mem now network tos s' := by
+theorem Offers.waiting (laws : TcpStorageLaws mem) {now : U64} {hop : U128} {network tos} (offers : Offers mem now network tos s)
+    (run : (tcpTakes mem).LayerInst.waiting_for_v6 s hop = ok s') : Offers mem now network tos s' := by
   have asks := offers.asks
   cases prepared : s.prepared with
   | Nothing => rw [prepared] at asks; exact asks.elim
-  | Reset => exact Library.ok_inj ((TcpEffect.waiting_v6_reset mem prepared token).symm.trans run) ▸ offers
+  | Reset => exact Library.ok_inj ((TcpEffect.waiting_v6_reset mem prepared hop).symm.trans run) ▸ offers
   | Row i =>
     rw [prepared] at asks
     obtain ⟨row, read, named⟩ := asks
-    obtain ⟨_, ran, same, -, reads⟩ := TcpEffect.waiting_v6_row mem laws.rows s token prepared read
+    obtain ⟨_, ran, same, -, reads⟩ := TcpEffect.waiting_v6_row mem laws.rows s hop prepared read
     obtain rfl := Library.ok_inj (ran.symm.trans run)
     rw [same]
     refine ⟨offers.fresh, fun {j _} read' marked => ?_, ?_⟩

@@ -56,7 +56,7 @@ theorem Ip.expire_loop_capacity_sizes
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6} {bytes : Clause0_Reassembly}
   {slots : Clause0_Slots} {count : Std.Usize}
   {rest : Std.Usize × Std.Usize × Std.U64 × Std.U64 × (Option (fictionet_core.addresses.Address ×
-    fictionet_core.layer.Retry)) × Std.U64} {cost : Nat}
+    fictionet_core.layer.Retry)) × Std.U128} {cost : Nat}
     (h : (Ip.expire_loop memoryMemoryInst self now j).run =
       ok ((host, bytes, slots, count, rest), cost)) :
     count = self.reasm.count ∧

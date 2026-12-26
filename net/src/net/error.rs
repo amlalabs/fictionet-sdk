@@ -89,7 +89,8 @@ pub enum Error {
     /// under 1280 octets (RFC 8200 section 5), or more than four addresses
     /// of one family.
     Address,
-    /// The route table is full, or a router is an IPv4 group.
+    /// The route table is full, or a gateway is loopback, multicast, or
+    /// the IPv6 unspecified address.
     RouteTableFull,
     /// A prefix longer than its family's addresses.
     PrefixTooLong,

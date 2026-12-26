@@ -36,7 +36,6 @@ theorem ipNativeUnifiedPreparedFrameFits_of_mtu_le_1280
     IpNativeUnifiedPreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s l h := by
   intro c e4 e6 r4 r6 state related frame rest queue _
   have member : frame ∈ state.q.owed := by
-    change frame ∈ state.q.owed
     rw [queue]
     exact List.mem_cons_self
   have bound := (related.inv.owedWire frame member).1
@@ -348,9 +347,5 @@ theorem ipNativeUnifiedRel_prepare_spec
   exact ⟨o, s', es, actual, hrel.1, timed, ready, quiet⟩
 
 end UnifiedPrepareFull
-
-#print axioms ipNativeUnifiedPreparedFrameFits_of_mtu_le_1280
-#print axioms ipNativeUnifiedPreparedFrameFits_of_head_check
-#print axioms ipNativeUnifiedRel_prepare_spec
 
 end StackGlue.Poll

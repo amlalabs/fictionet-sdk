@@ -89,26 +89,32 @@ theorem udp_ingress_deliver_ip_packet
     (run : deliver_ip_packet SocketOps ip before now packet = ok (refused, out, after)) :
     ∃ es hs, Rel after (l ++ es) (h ++ hs) := by
   unfold deliver_ip_packet at run
+  obtain ⟨ended, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨mid, hmid, run⟩ := Library.bind_ok_inv run
+  have state1 : Rel mid l h := by
+    cases ended with
+    | false => cases Library.ok_inj hmid; exact state
+    | true => exact actions.unblock state hmid
   obtain ⟨⟨arrival, reached⟩, native, run⟩ := Library.bind_ok_inv run
   cases arrival with
   | Done =>
     obtain ⟨next, unblocked, run⟩ := Library.bind_ok_inv run
-    have kept : Rel next l h := actions.unblock state unblocked
+    have kept : Rel next l h := actions.unblock state1 unblocked
     cases Library.ok_inj run
     exact ⟨[], [], by simpa using kept⟩
   | Refused why =>
     cases Library.ok_inj run
-    exact ⟨[], [], by simpa using state⟩
+    exact ⟨[], [], by simpa using state1⟩
   | Held =>
     obtain ⟨⟨_, _⟩, held, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
-    exact udp_ingress_deliver_ip_held tcp udp actions state
+    exact udp_ingress_deliver_ip_held tcp udp actions state1
       (fun _ read => receipt.udp_evidence_held native read) held
   | Up record =>
     obtain ⟨err, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨_, _⟩, arrive, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨es, hs, next⟩ := actions.arrive state
+    obtain ⟨es, hs, next⟩ := actions.arrive state1
       (fun _ => receipt.udp_evidence_up native) arrive
     cases err with
     | false =>
@@ -157,8 +163,5 @@ theorem coldWildcard_deliver_ip_packet
       (l ++ es) (h ++ hs) marked := by
   exact udp_ingress_deliver_ip_packet tcp udp (coldWildcard_socketUdpIngress tcp udp storage entries layerFacts)
     state receipt run
-
-#print axioms udp_ingress_deliver_ip_packet
-#print axioms coldWildcard_deliver_ip_packet
 
 end StackGlue.Poll

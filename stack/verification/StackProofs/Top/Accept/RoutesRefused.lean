@@ -3,8 +3,8 @@ import StackProofs.Top.Glue.PollNativeGivenSetters
 
 /-! # `noRoutes` for one public call
 
-`SettingsAsked.noRoutes`: a list of routes is refused only when it has more than eight, or a router that
-is a group. The stack refuses these and no other.
+`SettingsAsked.noRoutes`: a list of routes is refused only when it has more than eight, or a route by an
+address no router has. The stack refuses these and no other.
 
 `routesRefused` says the clause for one public call, from any state, for every step the call shows
 (`StepOf`). -/
@@ -21,8 +21,7 @@ variable {p : PublicProfile}
 
 /-- The clause `noRoutes` of `SettingsAsked`, word for word. -/
 def RoutesRefused (step : Step) : Prop :=
-  ∀ asked, step.call = .routes asked false → 8 < asked.length ∨
-    ∃ route ∈ asked, isV6 route.via_router = false ∧ valueOf route.via_router / 2 ^ 28 = 14
+  ∀ asked, step.call = .routes asked false → 8 < asked.length ∨ ∃ route ∈ asked, NotForRouters route.via_router
 
 /-- It is the one of the text. -/
 theorem _root_.StackAccept.SettingsAsked.routesRefused {s : Settings} {g : Program} {r more : Records} {step : Step}
@@ -36,7 +35,7 @@ theorem routesRefused {before after : p.State} (call : PublicCall p before after
   cases call <;> simp only [shownBy, ProgramCall.routes.injEq, reduceCtorEq] at said
   rename_i routes answer next ran
   obtain ⟨rfl, rfl⟩ := said
-  exact given_routes_of_refused (set_routes_refused ran)
+  exact given_routes_of_refused.mp (set_routes_refused ran)
 
 #print axioms routesRefused
 

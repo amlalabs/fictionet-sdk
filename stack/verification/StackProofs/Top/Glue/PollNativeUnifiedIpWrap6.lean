@@ -60,7 +60,7 @@ theorem IpNativeUnifiedAt.wrap_v6_quiet
   let ageEv : IpNativeRoutedEv := .evolved (.normal (.age s'.host.now.val k4 k6))
   let es : List IpNativeRoutedEv := [ev, ageEv]
   have ageStep : IpNativeRoutedStep c₀ afterWrap ageEv { st with q := q₂ } := by
-    refine ⟨(IpEvolvedStep.normal id q₂ (by simp [Whole.Ev.Reconfig]) ?_), IpEvolvedEv.noEnd4 rfl⟩
+    refine ⟨(IpEvolvedStep.normal id q₂ (by simp [Whole.Ev.Reconfig]) ?_ rfl), IpEvolvedEv.noEnd4 rfl⟩
     change Whole.Step (st.hostConfig c₀) ipChoices q₁ _ q₂
     rwa [atSt.hostConfig_eq]
   have localRun : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q₂ } := by
@@ -69,7 +69,6 @@ theorem IpNativeUnifiedAt.wrap_v6_quiet
     exact .snoc (.snoc initial wrapStep') ageStep
   have eff : s'.host.now.val = r.clock l now := by
     rw [clock, show r.clock l now = max (callTime now) (r.latest l) by rfl, ← atSt.now_eq]
-    rfl
   have timed : r.At (r.clock l now) es := by
     intro event member t eventTime
     rcases List.mem_cons.mp member with rfl | member
@@ -95,7 +94,7 @@ theorem IpNativeUnifiedAt.wrap_v6_quiet
     simp [RfcFormIpReading.ipReading, frame, ipAddrOf_eq, ipWire_eq_ev]
   have reached := atSt.of_routed_suffix localRun (atSt.hops_after localRun)
     after fitted.settled.limits fitted.limit4_eq redirect
-    (by rw [shape]; rfl) (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down
+    (by rw [shape]) (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down
     (taken := by simp [xs])
   exact ⟨s', out', es, actual, wroteLen, suffix, fresh,
     ⟨⟨c, e4, e6, r4, r6, _, reached⟩,
@@ -106,7 +105,7 @@ theorem IpNativeUnifiedAt.wrap_v6_quiet
       ipNativeRouted_onTime_from_of_runs atSt.runsInit (fun k a member _ => atSt.inv.sound k a member)
         reached.runsInit after.heldNone
         (after.owedFits atSt.mtu_eq_base) timed
-        (by rw [shape]; rfl) later⟩
+        (by rw [shape]) later⟩
 
 /-- The actual wrapped bytes are recorded at the admitted egress clock while
 the selected IPv6 route is recorded at the native header clock. -/
@@ -131,8 +130,5 @@ theorem IpNativeUnifiedAt.wrap_v6
   obtain ⟨s', out', es, actual, wlen, suf, fresh, hrel, timed, onTime⟩ :=
     atSt.wrap_v6_quiet .refl destination header now admitted out length
   exact ⟨s', out', es, actual, wlen, suf, fresh, hrel.1, timed, onTime⟩
-
-#print axioms IpNativeUnifiedAt.wrap_v6_quiet
-#print axioms IpNativeUnifiedAt.wrap_v6
 
 end StackGlue.Poll

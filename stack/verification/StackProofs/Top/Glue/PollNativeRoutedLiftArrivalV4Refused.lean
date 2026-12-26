@@ -143,7 +143,7 @@ theorem routed_v4_refused_error
         [.evolved (.normal (.errorBack pr.val (RfcFormIpReading.ipErrorOf err)))] q := by
   have ordinary : ¬ (Whole.Ev.errorBack pr.val (RfcFormIpReading.ipErrorOf err)).Reconfig := by
     simp [Whole.Ev.Reconfig]
-  refine ⟨?_, .untimed (st := { st with q := q }) (base.normal ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4 ordinary rfl) rfl,
+  refine ⟨?_, .untimed (st := { st with q := q }) (base.normal ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4 ordinary rfl) ordinary rfl,
     .one rfl rfl rfl rfl, ready, fun past counted => by
       change ErrorsCounted _ _ (past ++ [])
       rw [List.append_nil]; exact counted, fun _ _ _ _ _ no => by simp at no⟩
@@ -152,8 +152,5 @@ theorem routed_v4_refused_error
   simp [refusal_of]
 
 end
-
-#print axioms routed_v4_refused_datagram
-#print axioms routed_v4_refused_error
 
 end StackGlue.Poll

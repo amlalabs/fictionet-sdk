@@ -37,7 +37,7 @@ theorem IpNativeUnifiedAt.waiting_of_leftOwed
       ipNativeRouted_prepare_stages_from now related.inv related.v6_entries related.hostConfig_eq
           related.cfgBase related.addrs4Eq
       related.routes4Eq related.routes6Eq (ipNativeRoutedRuns_specInv related.runsInit) related.runs related.noStale4
-          (by rw [hostEq]; exact clock)
+          related.clean6 (by rw [hostEq]; exact clock)
     have owedAtStart := stages.owed_of_left (by rw [hostEq]; exact left)
     obtain ⟨extra, append, _⟩ := stages.owed_extra
     have owedAtEnd : st2.q.owed ≠ [] := by

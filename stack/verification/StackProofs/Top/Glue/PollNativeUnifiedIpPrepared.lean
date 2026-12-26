@@ -45,7 +45,7 @@ theorem ipNativeUnifiedRel_want_of_header_quiet
   obtain ⟨hd, rawHeader, _⟩ := Library.bind_ok_inv header
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
   obtain ⟨wake, wanted⟩ := want_of_header (ipMem R MB) now ⟨_, rawHeader⟩
-  refine ⟨_, [], wanted, rfl, ?_, (fun _ member => by cases member), (fun recoverable => by simpa using recoverable)⟩
+  refine ⟨_, [], wanted, ?_, (fun _ member => by cases member), (fun recoverable => by simpa using recoverable)⟩
   rw [List.append_nil]
   exact ⟨⟨c, e4, e6, r4, r6, st,
     { atSt with places := atSt.places.kept rfl, inv := atSt.inv.with_wake }⟩, htail⟩
@@ -143,7 +143,7 @@ theorem ipNativeUnifiedRel_prepared_emit_quiet
     htail.append (fun e he => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at he
       rcases he with rfl | rfl <;> simp [ev, ageEvent, IpEvQuiet])⟩, hAt, ?_⟩
-  · obtain ⟨⟨⟨_, _, _, stateEq⟩, _⟩, _⟩ := stepAge
+  · have ⟨⟨⟨_, _, _, stateEq⟩, _⟩, _⟩ := stepAge
     have hShape : after = { state with q := after.q } := by
       rw [stateEq]
     exact {
@@ -161,9 +161,9 @@ theorem ipNativeUnifiedRel_prepared_emit_quiet
       kept := hKept
       control := related.control.after (.snoc (log := [_]) (.snoc (log := []) (.nil rfl) step1) stepAge)
       left := related.left.append (by simp)
-      noRedirect := related.noRedirect_after
+      noRedirect := related.noRedirect_after hRedirEq.trans
       hops := related.hops_after (.snoc (log := [_]) (.snoc (log := []) (.nil rfl) step1) stepAge)
-      errors := related.errors_after
+      errors := related.errors_after (SameFitted.of (IpLayerTop.emit_reads StackDriven.ipMem_laws ran)).limit4_eq
       now_eq := by
         change s'.host.now.val = r.latest (l ++ [ev, ageEvent])
         have hLatest : r.latest [ev, ageEvent] = effVal := by
@@ -239,7 +239,7 @@ theorem ipNativeUnifiedRel_prepared_unsent_quiet
         List.filterMap_nil, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedDown,
         ipEvolvedDown, ev, List.flatMap_append] using unified_forall₂_snoc related.kept.down hreq
   have hMtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
-  obtain ⟨⟨_, _, _, _, stateEq⟩, _⟩ := step
+  have ⟨⟨_, _, _, _, stateEq⟩, _⟩ := step
   have hShape : next = { state with q := next.q } := by
     rw [stateEq]
   refine ⟨s', [ev], ran, ⟨⟨c, e4, e6, r4, r6, next, {
@@ -287,9 +287,5 @@ theorem ipNativeUnifiedRel_prepared_unsent
   exact ⟨s', es, ran, hrel.1, hAt, hOn⟩
 
 end UnifiedIpCoreOps
-
-#print axioms ipNativeUnifiedRel_want_of_header
-#print axioms ipNativeUnifiedRel_prepared_emit
-#print axioms ipNativeUnifiedRel_prepared_unsent
 
 end StackGlue.Poll

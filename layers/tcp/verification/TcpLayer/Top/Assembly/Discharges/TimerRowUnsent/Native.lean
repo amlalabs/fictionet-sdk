@@ -22,7 +22,7 @@ namespace TcpLayerTopAssemblyDischarges
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- `unsent_chosen` clears the chosen row's resolution waiter before
+/-- `unsent_chosen` ends the chosen row's wait in
 recording its segment and the refusal. -/
 theorem unsent_chosen_row (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn Rw Ow}
     {now : U64} {at_ : Usize} {x after : conn.Conn Bf Rn}

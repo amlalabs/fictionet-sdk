@@ -45,19 +45,20 @@ theorem interface_routes_reads (on : iface.InterfaceOf R MB) :
   unfold iface.InterfaceOf.routes
   exact IpGiven.given_routes_as_slice on.cx.given_routes
 
-/-- The list `GivenRoutes::of` makes holds the routes it was given. -/
+/-- A retained route list is the list given, and each gateway is permitted. -/
 theorem given_routes_of_taken {routes : Slice fictionet_layer_ip.given.GivenRoute}
     {list : fictionet_layer_ip.given.GivenRoutes}
     (made : fictionet_layer_ip.given.GivenRoutes.of routes = ok (some list)) :
-    list.list = routes.val ∧ ∀ r ∈ routes.val, ¬ IpGiven.GroupAddress4 r.via_router := by
+    list.list = routes.val ∧ ∀ r ∈ routes.val, ¬ IpGiven.RefusedGateway r.via_router := by
   obtain ⟨refused, kept⟩ := IpGiven.given_routes_of_spec routes
-  by_cases why : 8 < routes.length ∨ ∃ r ∈ routes.val, IpGiven.GroupAddress4 r.via_router
-  · cases Library.ok_inj ((refused why).symm.trans made)
-  · rw [not_or] at why
-    have single := fun r inside group => why.2 ⟨r, inside, group⟩
-    obtain ⟨r, made', _, held⟩ := kept (Nat.not_lt.mp why.1) single
-    obtain rfl : r = list := Option.some.inj (Library.ok_inj (made'.symm.trans made))
-    exact ⟨held, single⟩
+  have allowed : ¬ (8 < routes.length ∨ ∃ r ∈ routes.val, IpGiven.RefusedGateway r.via_router) :=
+    fun why => by cases Library.ok_inj ((refused.mpr why).symm.trans made)
+  rw [not_or] at allowed
+  have valid (r) (inside : r ∈ routes.val) : ¬ IpGiven.RefusedGateway r.via_router :=
+    fun invalid => allowed.2 ⟨r, inside, invalid⟩
+  obtain ⟨r, made', _, held⟩ := kept (Nat.not_lt.mp allowed.1) valid
+  obtain rfl : r = list := Option.some.inj (Library.ok_inj (made'.symm.trans made))
+  exact ⟨held, valid⟩
 
 /-- `Stack::has_group4` reads IP alone. -/
 theorem has_group4_of_host {s s' : Stack R MB} (same : s'.ip.host = s.ip.host) (group : U32) :

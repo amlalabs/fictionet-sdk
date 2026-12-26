@@ -130,7 +130,7 @@ theorem ipNativeUnifiedRel_call_pathTooBig_quiet
   have hinvT := atSt.inv.with_now heff_ge (by omega)
   have hnowT : min now.val (U64.max - 1) ≤ eff.val := by omega
   obtain ⟨k4, k6, qa, hStepA, hInvA, hShapeA⟩ :=
-    hinvT.age_step eff.val (by change st.q.aged ≤ eff.val; rw [atSt.aged]; exact heff_ge) (le_refl _)
+    hinvT.age_step eff.val (by rw [atSt.aged]; exact heff_ge) (le_refl _)
   have htickT : Host.tick (ipMem R MB) { s.host with now := eff } now =
       ok (eff, { s.host with now := eff }) := by
     rw [host_tick_spec]
@@ -156,9 +156,8 @@ theorem ipNativeUnifiedRel_call_pathTooBig_quiet
   let eva : IpNativeRoutedEv := .evolved (.normal (.age eff.val k4 k6))
   let evp : IpNativeRoutedEv := .evolved (.normal (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)))
   have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
-    have keeps := takenStep_keeps_host (takenStep_self.2 hStepA) (by simp [Whole.Ev.SetsHost])
-    (IpEvolvedState.hostConfig_of_now (q := st.q) (q' := qa) rfl keeps.1 keeps.2
-      (ipEvolved_takenStep_gateway4 (takenStep_self.2 hStepA))).trans atSt.hostConfig_eq
+    (IpEvolvedState.hostConfig_of_now (q := st.q) (q' := qa) (by rw [hShapeA]) (by rw [hShapeA])
+      (by rw [hShapeA]) (by rw [hShapeA])).trans atSt.hostConfig_eq
   have more : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [eva, evp] { st with q := q' } :=
     .snoc (log := [eva]) (.snoc (log := []) (.nil rfl) (atSt.step_normal hStepA (by simp [Whole.Ev.Reconfig]))) ⟨(IpEvolvedStep.normal id q' (by simp [Whole.Ev.Reconfig]) (by
       change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ q'
@@ -168,9 +167,7 @@ theorem ipNativeUnifiedRel_call_pathTooBig_quiet
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       hRunsP
   have hRoutesEq : q'.paths.routes = st.q.paths.routes := by
-    show q'.paths.routes = st.q.paths.routes
     rw [hroutes', hShapeA]
-    rfl
   have hB : [eva, evp].flatMap (ipNativeRoutedBelow c₀) = [] := rfl
   have hA : [eva, evp].flatMap (ipNativeRoutedAbove c₀) =
       [.pathTooBig (RfcFormIpReading.ipReportOf t)] := rfl
@@ -274,9 +271,5 @@ theorem ipNativeUnifiedRel_call_spec
   exact ⟨a, s', es, hcall, hrel'.1, hAt, hOn⟩
 
 end UnifiedIpCoreOps
-
-#print axioms ipNativeUnifiedRel_call_maxSizes
-#print axioms ipNativeUnifiedRel_call_pathTooBig
-#print axioms ipNativeUnifiedRel_call_spec
 
 end StackGlue.Poll
