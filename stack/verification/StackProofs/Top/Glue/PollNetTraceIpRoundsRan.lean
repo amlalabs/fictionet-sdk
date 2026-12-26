@@ -114,18 +114,19 @@ theorem phase_steps {start out : p.State} {before changed resume : Bool}
     obtain ⟨_, then_, after⟩ := rounds_steps turns
     exact ⟨_, .ready drain made then_, ran.steps after⟩
 
-theorem resume_steps {start out : p.State}
-    (run : ResumeRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start out) :
-    ∃ steps, ResumeSteps p isIp udpEmpty tcpIdle now start steps ∧
+theorem resume_steps {start out : p.State} (run : ResumeRun p.driver now p.tcp p.udp isIp start out) :
+    ∃ steps, ResumeSteps p isIp now start steps ∧
       IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip out.ifaceState.stack.ip := by
   induction run with
-  | @stop start _ set _ pulled phase =>
-    obtain ⟨_, made, ran⟩ := phase_steps (start := start.withSockets set) (egress_phase_to_run phase)
-    exact ⟨_, .stop pulled phase made, ran⟩
-  | @again start _ _ set _ pulled phase _ ih =>
-    obtain ⟨_, made, ran⟩ := phase_steps (start := start.withSockets set) (egress_phase_to_run phase)
+  | stop pulled phase =>
+    obtain ⟨_, listed, first⟩ := pull_phase_steps pulled
+    obtain ⟨_, made, ran⟩ := phase_steps phase
+    exact ⟨_, .stop pulled listed phase made, first.steps ran⟩
+  | again pulled phase _ ih =>
+    obtain ⟨_, listed, first⟩ := pull_phase_steps pulled
+    obtain ⟨_, made, ran⟩ := phase_steps phase
     obtain ⟨_, then_, after⟩ := ih
-    exact ⟨_, .again pulled phase made then_, ran.steps after⟩
+    exact ⟨_, .again pulled listed phase made then_, (first.steps ran).steps after⟩
 
 theorem egress_steps {start out : p.State} {before changed : Bool}
     (run : EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start out before changed) :

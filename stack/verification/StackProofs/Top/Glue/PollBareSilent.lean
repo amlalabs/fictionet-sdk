@@ -52,11 +52,12 @@ theorem pull_phase_silent {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sock
     (none_ : start.stack.link.owed_up_len = 0#usize)
     (ran : iface.InterfaceOf.pull_phase tcp udp start before = ok (idle, final, after)) :
     final.stack.ip = start.stack.ip ∧ final.stack.last_now = start.stack.last_now ∧
-      final.stack.link.owed_up_len = 0#usize := by
+      BareQuiet final.stack.link ∧ final.stack.link.owed_up_len = 0#usize := by
   obtain ⟨drained, copied, _, _, _, calls⟩ := pull_phase_calls ran
-  have first : drained.ip = start.stack.ip ∧ drained.last_now = start.stack.last_now ∧ drained.link.owed_up_len = 0#usize := by
+  have first : drained.ip = start.stack.ip ∧ drained.last_now = start.stack.last_now ∧
+      BareQuiet drained.link ∧ drained.link.owed_up_len = 0#usize := by
     cases calls.notices with
-    | idle => exact ⟨rfl, rfl, none_⟩
+    | idle => exact ⟨rfl, rfl, quiet, none_⟩
     | drained _ loop synced =>
       obtain ⟨link, ip, now⟩ := sync_link_due_frame synced
       cases loop with

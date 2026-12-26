@@ -177,7 +177,7 @@ theorem public_poll_tcp_table_polled
   obtain ⟨input, mid, changed, swept, prepared, egress, sweep, _, same, _⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 returned
   obtain ⟨before, inputBound⟩ := poll_before_egress_tcp_polled tcpRows tcpEntries bound clock prepared
-  have loop := egress_loop_tcp_polled tcpRows egress
+  have loop := egress_loop_tcp_polled tcpRows tcpEntries egress
   rw [← same, loop.clock]
   exact .swept (before.trans (loop.tcp inputBound)) sweep
 

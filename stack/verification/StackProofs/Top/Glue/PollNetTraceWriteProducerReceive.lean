@@ -133,13 +133,20 @@ theorem PullSteps.no_device {s : Stack p.R p.MB} {set : p.Sockets} {steps : Step
 theorem acquiringStep_still (on : Bool) (before after : Stack p.R p.MB) :
     StillSteps [acquiringStep p on before after] := .one (.inr (.inr (.inl ⟨_, rfl⟩))) rfl
 
+/-- Steps before a walk that leave the device alone. -/
+theorem ProducedRun.after {front steps : Steps} {dev next : p.D} {again : Entries → Entries → Prop}
+    (run : ProducedRun p now steps dev next again) (before : StillSteps front) :
+    ProducedRun p now (front ++ steps) dev next again :=
+  let ⟨entries, device, walk, all⟩ := run
+  ⟨entries, device, (before dev now).append walk, all⟩
+
 /-- Steps before and after a walk that leave the device alone. -/
 theorem ProducedRun.within {front steps back : Steps} {dev next : p.D} {again : Entries → Entries → Prop}
     (run : ProducedRun p now steps dev next again) (before : StillSteps front) (after : StillSteps back) :
     ProducedRun p now (front ++ steps ++ back) dev next again := by
-  obtain ⟨entries, device, walk, all⟩ := run
+  obtain ⟨entries, device, walk, all⟩ := run.after before
   refine ⟨entries, device, ?_, all⟩
-  simpa only [List.nil_append, List.append_nil] using ((before dev now).append walk).append (after next now)
+  simpa only [List.append_nil] using walk.append (after next now)
 
 theorem StillSteps.nil : StillSteps (p := p) [] := fun dev _ => .done dev
 

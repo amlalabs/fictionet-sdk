@@ -1,8 +1,10 @@
+import StackProofs.Effect.Sockets.ReportsTaken
 import StackProofs.Top.Glue.PollEndWakeRound
 import StackProofs.Top.Glue.PollEgressSkipped
 import StackProofs.Top.Glue.PollUdpRetryClock
 import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
 import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
+import StackProofs.Top.Glue.PollPublicReachedSettingsFrame
 import StackProofs.Effect.TcpQuietWake
 import TcpLayer.Top.Wake.IdleUntil
 
@@ -26,6 +28,23 @@ variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty tcpIdle : Bool}
 def TcpDueCovers (p : PublicProfile) (table : p.TcpTable) (clock : U64) : Prop :=
   table.due_at.val ≤ clock.val ∨
     TcpTop.IdleUntil p.tcp.fictionet_layer_tcpmemoryMemoryInst table.host table.due_at
+
+/-- What a poll writes to the table outside its loop keeps the deadline: it marks the table due, or gives the
+host no work. -/
+theorem tcp_due_covers_frame (clock : U64) : TcpPhaseFrame p.tcp fun table => TcpDueCovers p table clock where
+  same covers _ host due := by unfold TcpDueCovers at *; rw [host, due]; exact covers
+  marked _ _ due := .inl (by rw [due]; exact Nat.zero_le _)
+  learned covers run := by
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+    exact covers.imp_right fun idle => idle.frame (rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩)
+  failed covers run := covers.imp_right fun idle => idle.failed_v6 p.storage.tcpLayer run
+  reports {a _ _ _} run covers := by
+    have taken := StackEffect.tcpSockets_pull_reports_taken run
+    have due := (StackEffect.reports_taken_keep (I := fun _ => True) (fun _ _ => trivial) taken trivial).2.1
+    unfold TcpDueCovers at *
+    rw [due]
+    exact covers.imp_right fun idle => (StackEffect.reports_taken_keep (I := (TcpTop.IdleUntil _ · a.due_at))
+      (fun idle pull => idle.pull p.storage.tcpLayer pull) taken idle).1
 
 /-- TCP is at rest at `clock`, the time its table has, or later. -/
 def TcpAtRest (p : PublicProfile) (table : p.TcpTable) (clock : U64) : Prop :=
@@ -344,7 +363,7 @@ private theorem lower_tcp {s : p.State} {stack : Stack p.R p.MB} {dev : p.D} (he
   ⟨by show TcpDueCovers p _ stack.last_now; rw [clock]; exact here.covers,
     fun idle => by show stack.last_now.val < _; rw [clock]; exact here.idle idle⟩
 
-theorem tcp_loop_kept {afterFull : Prop} :
+private theorem tcp_loop_kept {afterFull : Prop} :
     LoopKept p isIp udpEmpty tcpIdle now (TcpInLoop p tcpIdle) (TcpInLoop p tcpIdle) afterFull where
   lower := fun {s dev _ set _ _} _ here step =>
     lower_tcp (s := ⟨s, dev, set⟩) here (lower_step_keeps_last_now p.driver now step).1
@@ -371,6 +390,14 @@ theorem tcp_loop_kept {afterFull : Prop} :
           fun idle => by rw [same, clock]; show _ < set.tcp.due_at.val; rw [tcp]; exact here.idle idle⟩
     exact ⟨kept, fun _ => kept⟩
   expire := fun here _ => lower_tcp here rfl
+
+private theorem tcp_loop_carries {afterFull : Prop} :
+    LoopCarries p isIp now (TcpInLoop p) (TcpInLoop p) afterFull where
+  phase := fun _ _ => tcp_loop_kept laws
+  again := fun ⟨_, at_, _⟩ carried pulled => by
+    refine ⟨?_, nofun⟩
+    rw [(pull_phase_keeps_ready p.tcp p.udp pulled at_.lower.ready).2.1]
+    exact (tcp_due_covers_frame _).pull_phase pulled carried.covers
 
 omit laws in
 /-- Where the round read that TCP is not due, TCP is at rest. -/
@@ -408,7 +435,7 @@ theorem egress_loop_tcp_covers {start out : p.State} {before changed noFull : Bo
     (here : PublicLoopState p isIp start)
     (covers : TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now) :
     TcpDueCovers p out.sockets.tcp out.ifaceState.stack.last_now :=
-  have ⟨_, _, out⟩ := run.keeps laws here (fun _ => tcp_loop_kept laws) fun _ => covers.in_loop
+  have ⟨_, _, out⟩ := run.keeps laws here (tcp_loop_carries laws) fun _ => covers.in_loop
   out.covers
 
 /-- Where a last round ended the loop, TCP is at rest. -/
@@ -436,7 +463,7 @@ theorem egress_loop_tcp_rests {start out : p.State} {before changed noFull : Boo
     (none : noFull = true) (here : PublicLoopState p isIp start)
     (covers : TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now) :
     TcpAtRest p out.sockets.tcp out.ifaceState.stack.last_now :=
-  let ⟨_, _, ended⟩ := run.last_round laws none here (fun _ => tcp_loop_kept laws) fun _ => covers.in_loop
+  let ⟨_, _, _, _, ended⟩ := run.last_round laws none here (tcp_loop_carries laws) fun _ => covers.in_loop
   ended_rests laws ended
 
 /-- **Where any loop ends**, TCP is at rest, or the device was full and the text TCP holds back got its time. -/
@@ -448,7 +475,7 @@ theorem egress_loop_tcp_ends {start out : p.State} {before changed noFull : Bool
     TcpAtRest p out.sockets.tcp out.ifaceState.stack.last_now ∨ ∃ host,
       fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst host
         out.ifaceState.stack.last_now = ok out.sockets.tcp.host := by
-  obtain ⟨_, ended | ⟨_, _, carried, settled⟩⟩ := run.ends laws here (fun _ => tcp_loop_kept laws) fun _ => covers.in_loop
+  obtain ⟨_, _, ended | ⟨_, _, carried, settled⟩⟩ := run.ends laws here (tcp_loop_carries laws) fun _ => covers.in_loop
   · exact .inl (ended_rests laws ended)
   · obtain ⟨early, rfl⟩ | ⟨_, _, waits, rfl⟩ := EgressEnd.settle_cases settled
     · exact .inl (carried.covers.at_rest time (early rfl))

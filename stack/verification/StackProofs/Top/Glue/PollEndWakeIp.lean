@@ -95,7 +95,7 @@ theorem egress_loop_ip_later (laws : PublicPollStepLaws p) {start out : p.State}
   obtain ⟨⟨_, at_, _⟩, quiet, _, waits⟩ := run.rests ip_rest_kept laws none here
   have early := at_.clock_early
   have behind := at_.lower.ready.ipClock
-  have later := waits.wake_later quiet (by rw [Machines.callNow_val]; omega) woke
+  have later := waits.wake_later (Bool.or_eq_false_iff.mp quiet).1 (by rw [Machines.callNow_val]; omega) woke
   rw [Machines.callNow_val] at later
   omega
 

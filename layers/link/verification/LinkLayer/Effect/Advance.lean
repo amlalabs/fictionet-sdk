@@ -49,6 +49,25 @@ theorem advance_eq
   · simp [h]
   · simp only [h, ↓reduceIte]
 
+/-- A link already at the clock of a call keeps it. -/
+theorem advancedLink_at {M A N O N6 R6 D6 Ow OU : Type _} {s : Link M A N O N6 R6 D6 Ow OU} {now : U64}
+    (le : min now.val (U64.max - 1) ≤ s.now.val) : advancedLink s now = s := by
+  unfold advancedLink advancedNow
+  rw [ite_eq_right (Machines.not_callNow_gt le)]
+
+/-- A link whose clock advanced to `now` is at the clock of a call at `now`. -/
+theorem advancedLink_reaches {M A N O N6 R6 D6 Ow OU : Type _} (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) :
+    min now.val (U64.max - 1) ≤ (advancedLink s now).now.val := by
+  unfold advancedLink
+  rw [advancedNow_val]
+  exact Nat.le_max_left _ _
+
+/-- The clock of a call is the clock of a call at that clock. -/
+theorem advancedLink_callNow {M A N O N6 R6 D6 Ow OU : Type _} (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) :
+    advancedLink s (Machines.callNow now) = advancedLink s now := by
+  unfold advancedLink advancedNow
+  rw [Machines.callNow_callNow]
+
 @[step] theorem advance_spec
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)

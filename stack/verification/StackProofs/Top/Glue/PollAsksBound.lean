@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollReturnsWhole
 
 /-! # The egress loop asks for no more than the longest frame of the interface
 
-`InEgress.loop` keeps what holds of a device that answers. The recording device, made to answer
+`InEgress.looped` keeps what holds of a device that answers. The recording device, made to answer
 always (`answering`), is one, and "no ask in its list is for more than `frameMost` octets" holds of
 it. The run of the caller's device is the run of that one, so its list has the bound too. -/
 
@@ -91,17 +91,11 @@ theorem PublicReached.loop_asks {entry mid : p.State} {m : PublicModel p} (reach
   obtain ⟨entries, calls, order, _, all⟩ := egress_loop_recorded loop
   refine ⟨entries, calls, order, ?_, all⟩
   obtain rfl : isIp = isIpMediumBool m.base.medium := medium.trans (congrArg _ reached.lower.medium)
-  have own := egress_loop_iff.mpr (egress_loop_answering (all []))
-  obtain ⟨_, out, ran, last, stands⟩ := InEgress.loop (p := p.recording.answers) (b := m.recording.answers.base)
+  obtain ⟨_, stands⟩ := InEgress.looped (p := p.recording.answers) (b := m.recording.answers.base)
     (Holds := fun dev => AskedAtMost m.base.frameMost dev.2) (transport_steps _)
-    (answering_recording_sends p.driver m.base.frameMost) now udpEmpty received (s := entry.recorded [])
-    (tick := entry.ifaceState.stack.last_now)
-    ⟨m.recording.answers, rfl, (reached.recording []).answers, synced, .nil, rfl⟩
-  have same : out.dev = (mid.dev, [] ++ entries) :=
-    (congrArg (fun r => r.2.2.1) (Library.ok_inj (own.symm.trans ran))).symm
-  have holds := stands.holds
-  rw [same] at holds
-  exact holds
+    (answering_recording_sends p.driver m.base.frameMost) (tick := entry.ifaceState.stack.last_now)
+    ⟨m.recording.answers, rfl, (reached.recording []).answers, synced, .nil, rfl⟩ (egress_loop_answering (all []))
+  exact stands.holds
 
 #print axioms AskedAtMost.noRoom
 #print axioms answering_recording_sends

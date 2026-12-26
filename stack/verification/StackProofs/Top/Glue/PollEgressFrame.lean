@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEgressFrameSteps
+import StackProofs.Top.Glue.PollPullDue
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollUdpTurn
 
@@ -220,7 +221,7 @@ private theorem until_run_keeps_iface_invariants {isIp udpEmpty tcpIdle : Bool}
     obtain ⟨h2, hn2, hl2⟩ := ih h1
     exact ⟨h2, hn2.trans hn1, hl2.trans hl1⟩
 
-private theorem until_blocked_keeps_iface_invariants {isIp udpEmpty tcpIdle : Bool}
+theorem until_blocked_keeps_iface_invariants {isIp udpEmpty tcpIdle : Bool}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {start out : State} {before changed resume : Bool}
@@ -243,26 +244,6 @@ private theorem until_blocked_keeps_iface_invariants {isIp udpEmpty tcpIdle : Bo
     obtain ⟨h2, hn2, hl2⟩ := until_run_keeps_iface_invariants turns h1
     exact ⟨h2, hn2, hl2.trans hl1⟩
 
-private theorem resume_run_keeps_iface_invariants {isIp udpEmpty tcpIdle : Bool}
-    {driver : device.Device D} {now : time.Instant}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start out : State}
-    (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out)
-    (hInv : PollIfaceInvariants start.ifaceState) :
-    PollIfaceInvariants out.ifaceState ∧
-    out.ifaceState.now = start.ifaceState.now ∧
-    out.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
-  induction run with
-  | @stop st _ ready _ _ phase =>
-    have hRes := until_blocked_keeps_iface_invariants
-      (egress_phase_to_run (start := { st with sockets := ready }) phase) hInv
-    exact hRes
-  | @again st _ _ ready _ _ phase _ ih =>
-    obtain ⟨h1, hn1, hl1⟩ := until_blocked_keeps_iface_invariants
-      (egress_phase_to_run (start := { st with sockets := ready }) phase) hInv
-    obtain ⟨h2, hn2, hl2⟩ := ih h1
-    exact ⟨h2, hn2.trans hn1, hl2.trans hl1⟩
-
 /-- Every returned `EgressLoopRun` preserves `PollIfaceInvariants` (`lastNowLeMax`,
 `clockMicros`, `linkDue`), `ifaceState.now`, and `ifaceState.stack.last_now`
 unconditionally. -/
@@ -274,17 +255,17 @@ theorem egress_loop_keeps_iface_invariants {isIp udpEmpty : Bool}
     (hInv : PollIfaceInvariants start.ifaceState) :
     PollIfaceInvariants out.ifaceState ∧
     out.ifaceState.now = start.ifaceState.now ∧
-    out.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
-  obtain ⟨_, _, resume, _, blocking, tail⟩ := run
-  obtain ⟨h1, hn1, hl1⟩ := until_blocked_keeps_iface_invariants blocking hInv
-  cases resume with
-  | false =>
-    cases tail; exact ⟨h1, hn1, hl1⟩
-  | true =>
-    obtain ⟨h2, hn2, hl2⟩ := resume_run_keeps_iface_invariants tail h1
-    exact ⟨h2, hn2.trans hn1, hl2.trans hl1⟩
-
-#print axioms turn_keeps_iface_invariants
-#print axioms egress_loop_keeps_iface_invariants
+    out.ifaceState.stack.last_now = start.ifaceState.stack.last_now :=
+  run.keeps
+    (Rel := fun a b => PollIfaceInvariants a.ifaceState → PollIfaceInvariants b.ifaceState ∧
+      b.ifaceState.now = a.ifaceState.now ∧ b.ifaceState.stack.last_now = a.ifaceState.stack.last_now)
+    (fun first second inv =>
+      have ⟨mid, now₁, last₁⟩ := first inv
+      have ⟨final, now₂, last₂⟩ := second mid
+      ⟨final, now₂.trans now₁, last₂.trans last₁⟩)
+    (fun pulled inv =>
+      have ⟨now, last, due⟩ := pull_phase_keeps_due pulled
+      ⟨⟨last ▸ inv.lastNowLeMax, by rw [now, last]; exact inv.clockMicros, due inv.linkDue⟩, now, last⟩)
+    until_blocked_keeps_iface_invariants hInv
 
 end StackGlue.Poll

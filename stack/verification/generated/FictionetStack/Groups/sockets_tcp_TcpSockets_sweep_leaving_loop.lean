@@ -6,8 +6,8 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_leaving
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_pull_reports
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_leaving
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

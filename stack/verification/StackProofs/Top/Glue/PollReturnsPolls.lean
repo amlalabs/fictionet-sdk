@@ -25,12 +25,13 @@ private theorem PollLive.is_ip {s : p.State} (entered : PollEntered b s) :
   rw [(stack_is_ip_medium_spec s.ifaceState.stack).1, ← base, ← reached.lower.medium]
 
 /-- The egress and the sweep after it. -/
-theorem PollLive.frame_cycle (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
-    (received empty : Bool) {s : p.State} (live : PollLive b s) (holds : Holds s.dev) : ∃ answer out,
+theorem PollLive.frame_cycle (steps : TransportSteps p) (premises : PollPremises p)
+    (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant) (received empty : Bool)
+    {s : p.State} (live : PollLive b s) (holds : Holds s.dev) : ∃ answer out,
       iface.InterfaceOf.finish_frame_cycle (isIpMediumBool b.medium) p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets
         received empty = ok (answer, EgressState.toTuple out) := by
   obtain ⟨m, base, reached, synced⟩ := live
-  obtain ⟨changed, mid, loop, _, stands⟩ := InEgress.loop steps sends now empty received
+  obtain ⟨changed, mid, loop, _, stands⟩ := InEgress.loop steps sends premises now empty received
     (s := s) (tick := s.ifaceState.stack.last_now) ⟨m, base, reached, synced, holds, rfl⟩
   obtain ⟨swept, set, sweep, _⟩ := PollLive.sweep ⟨_, stands.base, stands.reached, stands.synced⟩
   unfold iface.InterfaceOf.finish_frame_cycle
@@ -52,7 +53,7 @@ private theorem PollLive.ready_egress (steps : TransportSteps p) (premises : Pol
       obtain ⟨_, next, run, live⟩ := live.entered.prepare premises
       exact ⟨next, by simp only [↓reduceIte, run, Std.bind_ok, Std.uncurry_apply_pair], live⟩
   have medium := PollLive.is_ip live.entered
-  obtain ⟨answer, out, cycle⟩ := live.frame_cycle steps sends now false false holds
+  obtain ⟨answer, out, cycle⟩ := live.frame_cycle steps premises sends now false false holds
   refine ⟨answer, out, ?_⟩
   unfold iface.egress.InterfaceOf.ready_egress
   unfold iface.InterfaceOf.finish_frame_cycle at cycle
@@ -120,7 +121,7 @@ private theorem PollLive.frames_cycle (steps : TransportSteps p) (premises : Pol
   obtain ⟨_, _, _, pull0, live⟩ := live.pull_phase premises
   obtain ⟨got, mid, frames, live, holds⟩ := live.receive_loop device premises now _ false (fun _ => rfl) holds false
   obtain ⟨empty, next, set, pull, live⟩ := live.pull_phase premises
-  obtain ⟨answer, out, cycle⟩ := live.frame_cycle steps sends now got empty holds
+  obtain ⟨answer, out, cycle⟩ := live.frame_cycle steps premises sends now got empty holds
   refine ⟨answer, out, ?_⟩
   unfold iface.ingress.InterfaceOf.receive_frames
   dsimp only [EgressState.toTuple] at frames
@@ -141,7 +142,7 @@ private theorem PollEntered.acquisition (steps : TransportSteps p) (premises : P
   obtain ⟨closed, closes, live⟩ := live.acquiring false
   obtain ⟨_, i₂, set₃, last, live⟩ := live.pull_phase premises
   have medium := PollLive.is_ip live.entered
-  obtain ⟨answer, out, cycle⟩ := live.frame_cycle steps sends now got false holds
+  obtain ⟨answer, out, cycle⟩ := live.frame_cycle steps premises sends now got false holds
   refine ⟨answer, out, ?_⟩
   unfold iface.InterfaceOf.acquisition_poll iface.ingress.InterfaceOf.receive_frames
   dsimp only [EgressState.withSockets, EgressState.withStack, EgressState.toTuple] at prepares pull again opens frames closes last medium cycle

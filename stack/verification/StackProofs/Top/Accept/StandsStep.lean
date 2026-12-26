@@ -14,7 +14,7 @@ import StackProofs.Top.Glue.PollPublicUdpUnowed
 
 `StandsWith` is what a replay carries along a trace, with the model named: the state is reached with
 the model, the records are the model's, the ledger is what the native state holds, the TCP table
-is kept, IP holds what the program set (`SettingsHeld`), the model holds the settings of the run
+is kept with the deadline TCP saved (`TcpDueKept`), IP holds what the program set (`SettingsHeld`), the model holds the settings of the run
 (`HoldsSettings`), UDP owes no refusal, TCP's log names every connection with a SET on record
 (`SetsNamed`), the connection of a socket that listens was opened passively (`ListensPassive`), a room
 with octets in the ledger is lent in the code (`RoomsLent`), a row that its socket left and that is
@@ -29,16 +29,16 @@ the model for the call, the step shown, what the call told and TCP's clock after
 call, at the ledger and the records `Replay.next` goes on with.
 
 Of the parts the step proves all but one for every call: the state after is reached with the model
-after (given), the records (`RecordsOf.step`), the table (`PublicReached.tcpTableKept`, Glue), the
-settings (`SettingsHeld.step`, `HoldsSettings.follows`), that nothing is owed
+after (given), the records (`RecordsOf.step`), the table (`PublicReached.tcpTableKept`, Glue) and its
+deadline (`TcpDueKept.step`), the settings (`SettingsHeld.step`, `HoldsSettings.follows`), that nothing is owed
 (`PublicReached.udpUnowed`, Glue), the SETs (`SetsNamed.step`), the listeners (`ListensPassive.step`),
 the rows left (`PublicReached.leaving_kept`), the names of TCP (`NamesCounted.step`), the names of UDP's rows
 (`UdpNamesHeld.step`), the rows of UDP that are bound to nothing (`udpUnboundIdle_step`), the dials
 (`DialsKept.step`, `DialSyns.step`, `DialsSent.step`, `DialsHeard.step`, `StandsWith.answered_step`,
 `SynsFrom.kept`, `StandsWith.not_left_step`), the datagrams placed (`DraftsHeld.step`), the permissions
 (`PermitsHeld.step`, `PermittedRows.step`), and the rooms (`RoomsLent.step`), given the ledger. The one, the
-ledger (`ProgramOf`), is `KeepsProgram`, one statement for each call. `keepsProgram_joined` (KeepsJoined) proves
-it for every call but `poll` and `poll_egress`.
+ledger (`ProgramOf`), is `KeepsProgram`, one statement for each call. `keepsProgram` (KeepsJoined) proves
+it for every call.
 
 `KeepsProgram o s call Saw` takes what the step of the model saw as `Saw seen`: the per-call proof
 reads the call's records off it. It is what the law of the call gives for its own step (for a call
@@ -93,6 +93,7 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     records
     program
     table := stands.reached.tcpTableKept stands.table call
+    tcpDue := stands.tcpDue.step stands.reached reached call
     settings := .step stands.reached stands.settings ran.shown tells
     holds := stands.holds.follows valid.follows
     unowed := stands.reached.udpUnowed stands.unowed call

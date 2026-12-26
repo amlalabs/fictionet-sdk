@@ -56,6 +56,7 @@ private theorem thenOk4 {α β γ δ ε : Type} {run : Result (α × β × γ ×
 private theorem borrow_poll2_finish_cycle {R MB : Usize}
     (iface2 : iface.InterfaceOf R MB) (sPull : AppBorrowSockets)
     (hLinkOwed : iface2.stack.link.owed_len = 0#usize)
+    (hLinkUp : iface2.stack.link.owed_up_len = 0#usize)
     (hLinkDue : iface2.stack.link_due = core.num.U64.MAX)
     (hLastLe : iface2.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (hTurnFirst : iface2.stack.turn = .First)
@@ -163,7 +164,7 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
     apply thenOk2 (a := sPull.udp) (b := false) rfl
     rw [ite_eq_left (by decide)]
     have owes : StackEffect.owesNow iface3.stack = false :=
-      StackEffect.owesNow_empty hIcmp
+      StackEffect.owesNow_empty hIcmp (by rcases hLinkShape with rfl | ⟨_, rfl⟩ <;> exact hLinkUp)
     exact thenOk hTurn (by simp [StackEffect.goesOn, owes])
   have hEgressUntil := egress_phase_of_run (driver := bareIpLoopbackDevice) (now := iface2.now)
     (tcp := borrowTcpSocketsMemory) (udp := borrowUdpSockMem)
@@ -196,7 +197,7 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
     apply thenOk2 (a := (true, false)) (b := (iface3, ⟨[], none⟩, sAfterTcp)) hEgressUntil
     exact (show (if false = true then (do
         let (self2, device2, socket_set2) ←
-          iface.egress.InterfaceOf.resume_egress true true false bareIpLoopbackDevice borrowTcpSocketsMemory
+          iface.egress.InterfaceOf.resume_egress true bareIpLoopbackDevice borrowTcpSocketsMemory
             borrowUdpSockMem iface3 iface2.now ⟨[], none⟩ sAfterTcp
         ok (true, self2, device2, socket_set2))
       else ok (true, iface3, ⟨[], none⟩, sAfterTcp)) = _ from ite_eq_right (by decide))
@@ -381,7 +382,7 @@ theorem borrowed_udp_loopback_poll2_ingress
     borrow_pull_phase_empty p1.linkOwedUpLen p1.stackLinkDue p1.lastNowLeMax
       p1.generationEq p1.tcpRepOwed rfl p1.udpSendErr hQEmptyLen rfl
   obtain ⟨iface3, s₇, hFinishCycle, hUdpEq7⟩ :=
-    borrow_poll2_finish_cycle iface2 sPull p1.linkOwedLen p1.stackLinkDue p1.lastNowLeMax
+    borrow_poll2_finish_cycle iface2 sPull p1.linkOwedLen p1.linkOwedUpLen p1.stackLinkDue p1.lastNowLeMax
       p1.turnFirst p1.ipIcmpLen p1.ipRoutes4Len p1.ipRoutes6Len p1.ipHasPmtu4 p1.ipHasPmtu6
       p1.ipWantWake p1.ipReasmEarliest p1.tcpRows p1.tcpOwedLen p1.tcpDefMask
       p1.tcpPrep p1.tcpDueAt p1.tcpInput p1.tcpPending p1.tcpCalled p1.tcpReported p1.tcpRoomGiven

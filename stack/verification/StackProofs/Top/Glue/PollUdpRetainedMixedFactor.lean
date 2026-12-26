@@ -122,38 +122,6 @@ private theorem untilBlockedRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : 
     have h := untilRun_pollFrame udpRows entries turns hRead
     exact h
 
-private theorem udpPulled_pollFrame
-    (udpRows : RowsLawful (udpRowsOf udp))
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {s : State} {ready : Socks}
-    (hRead : ∃ n, (udpRowsOf udp).count s.sockets.udp.udp.rows = ok n)
-    (hPull : udpPulled udp s = ok ready) :
-    UdpSocketsPollFrame udp s.sockets.udp ready.udp := by
-  obtain ⟨_, _, _, _, pulled, rfl⟩ := udpPulled_ran hPull
-  exact udp_pull_all_pollFrame udpRows entries hRead pulled
-
-private theorem resumeRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
-    (udpRows : RowsLawful (udpRowsOf udp))
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {s out : State}
-    (hRead : ∃ n, (udpRowsOf udp).count s.sockets.udp.udp.rows = ok n)
-    (hRun : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle s out) :
-    UdpSocketsPollFrame udp s.sockets.udp out.sockets.udp := by
-  induction hRun with
-  | @stop start finish ready changed pulled phase =>
-    have h1 := udpPulled_pollFrame udpRows entries hRead pulled
-    obtain ⟨n, hCnt⟩ := hRead
-    exact h1.trans (untilBlockedRun_pollFrame udpRows entries (s := { start with sockets := ready })
-      ⟨n, h1.2.2.2.1.trans hCnt⟩ (egress_phase_to_run (start := { start with sockets := ready }) phase))
-  | @again start mid finish ready changed pulled phase _ ih =>
-    have h1 := udpPulled_pollFrame udpRows entries hRead pulled
-    obtain ⟨n, hCnt⟩ := hRead
-    have h2 := untilBlockedRun_pollFrame udpRows entries (s := { start with sockets := ready })
-      ⟨n, h1.2.2.2.1.trans hCnt⟩ (egress_phase_to_run (start := { start with sockets := ready }) phase)
-    exact (h1.trans h2).trans (ih ⟨n, h2.2.2.2.1.trans (h1.2.2.2.1.trans hCnt)⟩)
-
 /-- Every `EgressLoopRun` preserves `UdpSocketsPollFrame` (and therefore
 `UdpSocketTableInv`) unconditionally across all turns, retries, and pulls. -/
 theorem egressLoopRun_pollFrame {isIp udpEmpty : Bool} {now : time.Instant}
@@ -164,13 +132,13 @@ theorem egressLoopRun_pollFrame {isIp udpEmpty : Bool} {now : time.Instant}
     (hRead : ∃ n, (udpRowsOf udp).count s.sockets.udp.udp.rows = ok n)
     (hRun : EgressLoopRun driver now tcp udp isIp udpEmpty s out before changed) :
     UdpSocketsPollFrame udp s.sockets.udp out.sockets.udp := by
-  obtain ⟨tcpIdle, mid, resume, _, hPhase, hRes⟩ := hRun
-  have h1 := untilBlockedRun_pollFrame udpRows entries hRead hPhase
-  cases resume with
-  | false => rw [hRes]; exact h1
-  | true =>
-    obtain ⟨n, hCnt⟩ := hRead
-    exact h1.trans (resumeRun_pollFrame udpRows entries ⟨n, h1.2.2.2.1.trans hCnt⟩ hRes)
+  exact hRun.keeps (Rel := fun a b => (∃ n, (udpRowsOf udp).count a.sockets.udp.udp.rows = ok n) →
+      UdpSocketsPollFrame udp a.sockets.udp b.sockets.udp)
+    (fun first next read =>
+      have frame := first read
+      frame.trans (next (read.imp fun _ => frame.2.2.2.1.trans)))
+    (fun pulled read => pull_phase_pollFrame udpRows entries read pulled)
+    (fun phase read => untilBlockedRun_pollFrame udpRows entries read phase) hRead
 
 /-- `Stack.poll_maintenance_now` preserves `UdpSocketsPollFrame` (and therefore
 `UdpSocketTableInv`) right up to Location 2 (`pull_phase` slow sync). -/

@@ -9,7 +9,7 @@ arrivals go behind the datagrams that wait. So the rows are the same (`SameUdpRo
 `next` of `ProgramOf`), and of a socket (`UdpSocketOf`)
 `named`, `options`, `slot`, `placed` and `draft` hold after it with the ledger as it was.
 
-NOT PROVED here: `error` of a socket, and `bound` and `permitted`, which read UDP's record.
+For the whole table, `error`, `bound` and `permitted` with it, see `PolledTables`.
 
 Nothing here is a clause of the whole-stack statement. -/
 

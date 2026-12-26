@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollTcpTableRanCloseEntries
-import TcpLayer.Effect.Stream.CloseAt
+import TcpLayer.Top.Answers.CloseAt
 import TcpLayer.Top.Answers.Host
 
 /-! # What `close` asks of the host at the row of its handle
@@ -10,7 +10,7 @@ and not released the CLOSE is on the connection of the row (RFC 9293 3.10.4). Th
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open Machines.Storage
-open TcpLayerStepClock (stepped stepped_eq step_clock_eq)
+open TcpLayerStepClock (stepped_eq step_clock_eq)
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer)
 
 set_option autoImplicit false
@@ -86,13 +86,6 @@ private theorem close_call (law : RowsLawful TcpRows) (named : tcpCloseCalls tcp
   obtain rfl := Library.ok_inj (seen.symm.trans read)
   exact ⟨said, host, rfl, called⟩
 
-private theorem row_lent (law : RowsLawful TcpRows) {host : Tcp TM B G C O} {now : U64}
-    (read : layer.Rows.row TcpRows host.rows at_ = ok (some row)) :
-    ∃ back, layer.Rows.row_mut TcpRows (stepped host now).rows at_ = ok (some row, back) := by
-  obtain ⟨_, back, seen, lent⟩ := law.1 host.rows at_
-  obtain rfl := Library.ok_inj (seen.symm.trans read)
-  exact ⟨back, by rw [stepped_eq]; exact lent⟩
-
 /-- `close` at a CLOSED row. -/
 theorem public_tcp_close_closed (law : RowsLawful TcpRows)
     (run : sockets.tcp_calls.TcpSockets.close tcp ts h = ok (answer, ts')) (named : tcpCloseCalls tcp ts h = ok calls)
@@ -101,8 +94,7 @@ theorem public_tcp_close_closed (law : RowsLawful TcpRows)
     answer = .Err .InvalidState ∧
       ∃ who, calls = [(.inl (.Close who, tcpNoOctets), .inl (.Refused .ConnectionDoesNotExist, []))] := by
   obtain ⟨_, close, outcome⟩ := close_at_row run slot
-  obtain ⟨_, lent⟩ := row_lent law (now := ts.now) read
-  obtain ⟨rfl, -⟩ := Library.ok_pair_inj (close.symm.trans (TcpEffect.close_at_closed _ _ _ _ lent closed))
+  obtain rfl := TcpLayerAnswers.close_at_closed_answer law read closed close
   obtain ⟨_, _, rfl, called⟩ := close_call law named slot read
   have notNamed : ¬ TcpEffect.ownsName row (tcpPlaceName at_ (some row)).generation := by
     rintro ⟨same, -⟩
@@ -122,21 +114,14 @@ theorem public_tcp_close_open (law : RowsLawful TcpRows)
       Tcp.host_call TcpMem ts.host ts.now (.Close ⟨at_, row.generation⟩) = ok (said, ts'.host) ∧
       (answer = .Ok () ∨ said = .Refused .ConnectionDoesNotExist) := by
   obtain ⟨res, close, outcome⟩ := close_at_row run slot
-  obtain ⟨_, lent⟩ := row_lent law (now := ts.now) read
-  have seated := TcpEffect.close_at_seated _ _ _ _ lent fun is => absurd is open_
-  rw [close, Std.bind_ok, uncurry_apply_pair] at seated
   obtain ⟨_, _, rfl, called⟩ := close_call law named slot read
   have asked : tcpPlaceName at_ (some row) = ⟨at_, row.generation⟩ := by
     cases state : row.incarnation.state <;> simp_all [tcpPlaceName, tcpStateClosed]
   rw [asked] at called ⊢
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (called.symm.trans seated)
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (called.symm.trans (TcpLayerAnswers.close_at_open law read open_ close))
   refine ⟨_, rfl, called, outcome.symm.imp And.left fun ⟨_, none_⟩ => ?_⟩
   unfold StackEffect.NoConnection at none_
   split at none_ <;> first | rfl | exact none_.elim
 
-#print axioms tcp_close_row
-#print axioms public_tcp_close_entries
-#print axioms public_tcp_close_closed
-#print axioms public_tcp_close_open
 
 end StackGlue.Poll

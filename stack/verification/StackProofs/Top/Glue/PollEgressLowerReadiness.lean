@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollUdpTurn
 
 /-! Pure native `LowerStackReady` preservation across full egress turns, rounds
 (including `.Retry` followed by lower steps and `LowerDrain`), `UntilRun`,
-`UntilBlockedRun`, `ResumeRun`, `EgressLoopRun`, and full public
+`UntilBlockedRun`, `EgressLoopRun`, and full public
 `InterfaceOf.poll` (composing the constructor boundary
 `stack_new_lowerStackReady` / `iface_new_lowerStackReady` and the full
 pre-egress prefix `poll_before_egress_keeps_ready`).
@@ -291,28 +291,6 @@ theorem until_blocked_keeps_ready {isIp udpEmpty tcpIdle : Bool}
     obtain ⟨hr2, hn2, hl2⟩ := until_run_keeps_ready turns hr1
     exact ⟨hr2, hn2, hl2.trans hl1⟩
 
-/-- Every `ResumeRun` preserves `LowerStackReady`, `now`, and `stack.last_now`
-unconditionally. -/
-theorem resume_run_keeps_ready {isIp udpEmpty tcpIdle : Bool}
-    {driver : device.Device D} {now : time.Instant}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start out : State}
-    (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out)
-    (hr : LowerStackReady start.ifaceState.stack) :
-    LowerStackReady out.ifaceState.stack ∧
-    out.ifaceState.now = start.ifaceState.now ∧
-    out.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
-  induction run with
-  | @stop st _ ready _ _ phase =>
-    have h := until_blocked_keeps_ready
-      (egress_phase_to_run (start := { st with sockets := ready }) phase) hr
-    exact h
-  | @again st _ _ ready _ _ phase _ ih =>
-    obtain ⟨h1, hn1, hl1⟩ := until_blocked_keeps_ready
-      (egress_phase_to_run (start := { st with sockets := ready }) phase) hr
-    obtain ⟨h2, hn2, hl2⟩ := ih h1
-    exact ⟨h2, hn2.trans hn1, hl2.trans hl1⟩
-
 /-- Every returned `EgressLoopRun` preserves `LowerStackReady`, `now`, and
 `stack.last_now` unconditionally. -/
 theorem egress_loop_keeps_ready {isIp udpEmpty : Bool}
@@ -324,14 +302,14 @@ theorem egress_loop_keeps_ready {isIp udpEmpty : Bool}
     LowerStackReady out.ifaceState.stack ∧
     out.ifaceState.now = start.ifaceState.now ∧
     out.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
-  obtain ⟨_, _, resume, _, blocking, tail⟩ := run
-  obtain ⟨h1, hn1, hl1⟩ := until_blocked_keeps_ready blocking hr
-  cases resume with
-  | false =>
-    cases tail; exact ⟨h1, hn1, hl1⟩
-  | true =>
-    obtain ⟨h2, hn2, hl2⟩ := resume_run_keeps_ready tail h1
-    exact ⟨h2, hn2.trans hn1, hl2.trans hl1⟩
+  refine run.keeps (Rel := fun a b => LowerStackReady a.ifaceState.stack → LowerStackReady b.ifaceState.stack ∧
+      b.ifaceState.now = a.ifaceState.now ∧ b.ifaceState.stack.last_now = a.ifaceState.stack.last_now)
+    (fun first rest ready => ?_) (fun pulled ready => ?_) until_blocked_keeps_ready hr
+  · obtain ⟨mid, now₁, last₁⟩ := first ready
+    obtain ⟨done, now₂, last₂⟩ := rest mid
+    exact ⟨done, now₂.trans now₁, last₂.trans last₁⟩
+  · obtain ⟨done, last, now_⟩ := pull_phase_keeps_ready tcp udp pulled ready
+    exact ⟨done, now_, last⟩
 
 /-! ## Section 3: Explicit initial readiness bridge and full public poll -/
 

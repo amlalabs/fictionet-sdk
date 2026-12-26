@@ -97,6 +97,15 @@ theorem PublicLoopState.pull {start : p.State} {set : p.Sockets} (here : PublicL
   obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, after, _⟩ := laws.udpPull pulled m at_ synced
   exact ⟨next, there, after, by rw [follows.base]; exact medium⟩
 
+/-- The pull phase before a phase that is taken again. -/
+theorem PublicLoopState.pull_phase {start : p.State} {quiet : Bool} {face : p.Iface} {set : p.Sockets}
+    (here : PublicLoopState p isIp start)
+    (run : iface.InterfaceOf.pull_phase p.tcp p.udp start.ifaceState start.sockets = ok (quiet, face, set)) :
+    PublicLoopState p isIp ⟨face, start.dev, set⟩ := by
+  obtain ⟨m, at_, synced, medium⟩ := here
+  obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, after, _⟩ := laws.pullPhase run m at_ synced
+  exact ⟨next, there, after, by rw [follows.base]; exact medium⟩
+
 /-- Readiness for a turn is of the stack alone, so the pull keeps it. -/
 theorem PublicTurnState.pull {start : p.State} {set : p.Sockets} (here : PublicTurnState p isIp start)
     (ready : ∀ m, PublicPollAt p (start.withSockets set) m → PublicTurnReady p (start.withSockets set) m)
@@ -237,10 +246,21 @@ variable {Between Turn : p.State → Prop} {afterFull : Prop}
   (kept : LoopKept p isIp udpEmpty tcpIdle now Between Turn afterFull)
 
 omit laws in
+/-- What the whole loop carries, by whether TCP is left out: a phase that is taken again starts with a pull and
+leaves out no transport. -/
+structure LoopCarries (p : PublicProfile) (isIp : Bool) (now : time.Instant) (Between Turn : Bool → p.State → Prop)
+    (afterFull : Prop := False) : Prop where
+  phase : ∀ udpEmpty tcpIdle, LoopKept p isIp udpEmpty tcpIdle now (Between tcpIdle) (Turn tcpIdle) afterFull
+  again : ∀ {tcpIdle quiet : Bool} {s : p.State} {face : p.Iface} {set : p.Sockets},
+    PublicLoopState p isIp s → Between tcpIdle s →
+    iface.InterfaceOf.pull_phase p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set) →
+    Between false ⟨face, s.dev, set⟩
+
+omit laws in
 /-- A loop that carries nothing. -/
-theorem LoopKept.nothing : LoopKept p isIp udpEmpty tcpIdle now (fun _ => True) (fun _ => True) afterFull :=
-  ⟨fun _ _ _ => trivial, fun _ _ _ => trivial, fun _ _ => trivial, fun _ _ => trivial, fun _ _ _ _ => trivial,
-    fun _ _ => trivial, fun _ _ _ _ _ => ⟨trivial, fun _ => trivial⟩, fun _ _ => trivial⟩
+theorem LoopCarries.nothing : LoopCarries p isIp now (fun _ _ => True) (fun _ _ => True) afterFull :=
+  ⟨fun _ _ => ⟨fun _ _ _ => trivial, fun _ _ _ => trivial, fun _ _ => trivial, fun _ _ => trivial, fun _ _ _ _ => trivial,
+    fun _ _ => trivial, fun _ _ _ _ _ => ⟨trivial, fun _ => trivial⟩, fun _ _ => trivial⟩, fun _ _ _ => trivial⟩
 
 omit laws in
 /-- A round that ended the loop, with the public state it started from and what the loop carried to it. -/
@@ -364,67 +384,76 @@ private theorem phase_kept {start out : p.State} {before changed resume noFull :
       | quiet => cases once; exact .inl (Library.ok_inj settled ▸ last rfl)
       | full => exact .inr ⟨Bool.eq_false_iff.mpr fun none => (by cases turns.quiet none), _, between, settled⟩
 
-private theorem resume_kept {start out : p.State} {noFull : Bool}
-    (run : EgressResumeAnswered p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start out noFull)
-    (full : noFull = false → afterFull) (here : PublicLoopState p isIp start) (carried : Between start) :
-    PublicLoopState p isIp out ∧ Between out ∧
-      LoopEnd p isIp udpEmpty tcpIdle now Between Turn out noFull := by
+omit kept in
+private theorem resume_kept {Between Turn : Bool → p.State → Prop} (kept : LoopCarries p isIp now Between Turn afterFull)
+    {start out : p.State} {noFull : Bool} (run : EgressResumeAnswered p.driver now p.tcp p.udp isIp start out noFull)
+    (full : noFull = false → afterFull) (here : PublicLoopState p isIp start) (carried : ∃ tcpIdle, Between tcpIdle start) :
+    PublicLoopState p isIp out ∧ Between false out ∧
+      LoopEnd p isIp false false now (Between false) (Turn false) out noFull := by
   induction run with
   | stop pulled phase =>
-    obtain ⟨out, between, last⟩ := phase_kept laws kept phase full (here.pull laws pulled) (kept.pull carried pulled)
+    obtain ⟨_, carried⟩ := carried
+    obtain ⟨out, between, last⟩ := phase_kept laws (kept.phase _ _) phase full (here.pull_phase laws pulled)
+      (kept.again here carried pulled)
     exact ⟨out, between, last rfl⟩
   | again pulled phase _ ih =>
-    obtain ⟨mid, carried, _⟩ := phase_kept laws kept phase (fun one => full (by simp [one])) (here.pull laws pulled)
-      (kept.pull carried pulled)
-    obtain ⟨out, between, last⟩ := ih (fun later => full (by simp [later])) mid carried
+    obtain ⟨_, carried⟩ := carried
+    obtain ⟨mid, carried, _⟩ := phase_kept laws (kept.phase _ _) phase (fun one => full (by simp [one]))
+      (here.pull_phase laws pulled) (kept.again here carried pulled)
+    obtain ⟨out, between, last⟩ := ih (fun later => full (by simp [later])) mid ⟨_, carried⟩
     exact ⟨out, between, last.imp_right (.imp_left fun full => by simp [full])⟩
 
 omit kept in
 private theorem loop_kept {start out : p.State} {before changed noFull : Bool}
     (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
     (full : noFull = false → afterFull) (here : PublicLoopState p isIp start) {Between Turn : Bool → p.State → Prop}
-    (kept : ∀ tcpIdle, LoopKept p isIp udpEmpty tcpIdle now (Between tcpIdle) (Turn tcpIdle) afterFull)
+    (kept : LoopCarries p isIp now Between Turn afterFull)
     (carried : ∀ tcpIdle, EgressQueueChoice p.tcp start udpEmpty tcpIdle → Between tcpIdle start) :
-    PublicLoopState p isIp out ∧ ∃ tcpIdle, Between tcpIdle out ∧
-      LoopEnd p isIp udpEmpty tcpIdle now (Between tcpIdle) (Turn tcpIdle) out noFull := by
+    PublicLoopState p isIp out ∧ (∃ tcpIdle, Between tcpIdle out) ∧
+      ∃ leftOut tcpIdle, (leftOut = true → udpEmpty = true) ∧
+        LoopEnd p isIp leftOut tcpIdle now (Between tcpIdle) (Turn tcpIdle) out noFull := by
   cases run with
   | once choice phase =>
-    obtain ⟨out, between, last⟩ := phase_kept laws (kept _) phase full here (carried _ choice)
-    exact ⟨out, _, between, last rfl⟩
+    obtain ⟨out, between, last⟩ := phase_kept laws (kept.phase _ _) phase full here (carried _ choice)
+    exact ⟨out, ⟨_, between⟩, _, _, id, last rfl⟩
   | resumed choice phase tail =>
-    obtain ⟨mid, carried, _⟩ := phase_kept laws (kept _) phase (fun one => full (by simp [one])) here (carried _ choice)
-    obtain ⟨out, between, last⟩ := resume_kept laws (kept _) tail (fun later => full (by simp [later])) mid carried
-    exact ⟨out, _, between, last.imp_right (.imp_left fun full => by simp [full])⟩
+    obtain ⟨mid, carried, _⟩ := phase_kept laws (kept.phase _ _) phase (fun one => full (by simp [one])) here
+      (carried _ choice)
+    obtain ⟨out, between, last⟩ := resume_kept laws kept tail (fun later => full (by simp [later])) mid ⟨_, carried⟩
+    exact ⟨out, ⟨_, between⟩, false, false, nofun, last.imp_right (.imp_left fun full => by simp [full])⟩
 
 omit kept in
-/-- **The last round of a loop in which no step answered Full**, with what the loop carried to it. -/
+/-- **The last round of a loop in which no step answered Full**, with what the loop carried to it. A round that
+leaves UDP out belongs to a loop that was started without UDP. -/
 theorem EgressLoopAnswered.last_round {start out : p.State} {before changed noFull : Bool}
     (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
     (none : noFull = true) (here : PublicLoopState p isIp start) {Between Turn : Bool → p.State → Prop}
-    (kept : ∀ tcpIdle, LoopKept p isIp udpEmpty tcpIdle now (Between tcpIdle) (Turn tcpIdle))
+    (kept : LoopCarries p isIp now Between Turn)
     (carried : ∀ tcpIdle, EgressQueueChoice p.tcp start udpEmpty tcpIdle → Between tcpIdle start) :
-    PublicLoopState p isIp out ∧ ∃ tcpIdle, EndedByRound p isIp udpEmpty tcpIdle now (Turn tcpIdle) out := by
-  obtain ⟨out, tcpIdle, _, last⟩ := loop_kept laws run (by simp [none]) here kept carried
-  exact ⟨out, tcpIdle, last.resolve_right (by simp [none])⟩
+    PublicLoopState p isIp out ∧ ∃ leftOut tcpIdle, (leftOut = true → udpEmpty = true) ∧
+      EndedByRound p isIp leftOut tcpIdle now (Turn tcpIdle) out :=
+  let ⟨out, _, _, _, named, last⟩ := loop_kept laws run (by simp [none]) here kept carried
+  ⟨out, _, _, named, last.resolve_right (by simp [none])⟩
 
 omit kept in
 /-- What outlasts every step holds where the loop ends, a Full or not. -/
 theorem EgressLoopAnswered.keeps {start out : p.State} {before changed noFull : Bool}
     (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
     (here : PublicLoopState p isIp start) {Between Turn : Bool → p.State → Prop}
-    (kept : ∀ tcpIdle, LoopKept p isIp udpEmpty tcpIdle now (Between tcpIdle) (Turn tcpIdle) True)
+    (kept : LoopCarries p isIp now Between Turn True)
     (carried : ∀ tcpIdle, EgressQueueChoice p.tcp start udpEmpty tcpIdle → Between tcpIdle start) :
     PublicLoopState p isIp out ∧ ∃ tcpIdle, Between tcpIdle out :=
-  (loop_kept laws run (fun _ => trivial) here kept carried).imp_right (·.imp fun _ => And.left)
+  (loop_kept laws run (fun _ => trivial) here kept carried).imp_right And.left
 
 omit kept in
 /-- **How any loop ends**: by its last round, or with the device full. -/
 theorem EgressLoopAnswered.ends {start out : p.State} {before changed noFull : Bool}
     (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
     (here : PublicLoopState p isIp start) {Between Turn : Bool → p.State → Prop}
-    (kept : ∀ tcpIdle, LoopKept p isIp udpEmpty tcpIdle now (Between tcpIdle) (Turn tcpIdle) True)
+    (kept : LoopCarries p isIp now Between Turn True)
     (carried : ∀ tcpIdle, EgressQueueChoice p.tcp start udpEmpty tcpIdle → Between tcpIdle start) :
-    ∃ tcpIdle, LoopEnd p isIp udpEmpty tcpIdle now (Between tcpIdle) (Turn tcpIdle) out noFull :=
-  (loop_kept laws run (fun _ => trivial) here kept carried).2.imp fun _ => And.right
+    ∃ leftOut tcpIdle, LoopEnd p isIp leftOut tcpIdle now (Between tcpIdle) (Turn tcpIdle) out noFull :=
+  let ⟨_, _, _, _, _, last⟩ := loop_kept laws run (fun _ => trivial) here kept carried
+  ⟨_, _, last⟩
 
 end StackGlue.Poll

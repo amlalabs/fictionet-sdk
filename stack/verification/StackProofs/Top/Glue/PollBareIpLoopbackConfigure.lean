@@ -319,6 +319,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
       (core.slice.index.SliceIndexRangeToUsizeSlice Cidr4)) bareIpLoopbackAddressing.v4
       { «end» := 1#usize } = ok v4 := by
     rwa [n4] at addressPrefix
+  have noneOwed : out.link.owed_up_len = 0#usize := by rw [copyLink]; exact fresh.noNotices
   refine ⟨next, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, nextLater, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [fictionet_stack.Stack.configure, n4, n6, routing]
     refine thenOk (count_within _ (by decide)) (thenOk (count_within _ (by decide)) ?_)
@@ -371,8 +372,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     split <;> exact limits
   · dsimp only [next]
     split <;> exact generation
-  · have noneOwed : out.link.owed_up_len = 0#usize := by rw [copyLink]; exact fresh.noNotices
-    dsimp only [next]
+  · dsimp only [next]
     split <;> exact noneOwed
   · dsimp only [next]
     split <;> exact sixCurrent.symm

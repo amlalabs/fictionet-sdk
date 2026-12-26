@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.OwedTurnStep
 import StackProofs.Top.Accept.RecordedOrder
 import StackProofs.Top.Glue.LowerDrain
+import StackProofs.Top.Glue.PollBareSilent
 import StackProofs.Top.Glue.PollEgressStepsKeep
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderLoop
 
@@ -88,14 +89,23 @@ private theorem silent_kept (dev₀ : D) :
     obtain ⟨owes, _, more, order, quiet⟩ := owed_udp_step owes ran
     exact ⟨owes, _, asked.append ⟨_, order⟩, none_.append quiet⟩
 
+private theorem silent_pulled {s s' : iface.InterfaceOf R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr}
+    {quiet : Bool} {dev₀ dev : D} (ran : iface.InterfaceOf.pull_phase tcp udp s set = ok (quiet, s', set')) :
+    Silent driver dev₀ s dev → Silent driver dev₀ s' dev := fun ⟨owes, asked⟩ =>
+  have ⟨ip, _, link, silent⟩ := pull_phase_silent owes.link owes.silent ran
+  ⟨⟨link, silent, ip ▸ owes.ip, nofun⟩, asked⟩
+
 private theorem owed_loop_on {start out : State}
     (run : EgressLoopRun driver now tcp udp true udpEmpty start out before changed)
     (owes : BareOwes rest start.ifaceState.stack) :
     ∃ calls left, Asked driver start.dev calls out.dev ∧ SendsOwed rest calls left ∧ RefusedNext calls left := by
-  obtain ⟨tcpIdle, mid, resume, -, blocking, tail⟩ := run
+  obtain ⟨tcpIdle, mid, resume, -, ⟨_, ended, blocking, settled, resumes⟩, tail⟩ := run
+  have device := ended.settle_dev settled
   cases blocking with
   | full lower _ =>
+    cases resumes
     cases tail
+    rw [device]
     obtain ⟨calls, left, asked, sends, -, refused, -⟩ := owed_drain lower owes
     exact ⟨calls, left, asked, sends, refused⟩
   | @ready _ _ dev _ _ _ _ lower turns =>
@@ -103,9 +113,10 @@ private theorem owed_loop_on {start out : State}
     cases done rfl
     have ⟨more, asked', none_⟩ : ∃ calls, Asked driver dev calls out.dev ∧ NoIcmp4 calls := by
       have first := (silent_kept dev).rounds turns ⟨owes, [], ⟨_, .done _⟩, rfl⟩
+      rw [← device, ← ended.settle_iface settled] at first
       cases resume with
       | false => cases tail; exact first.2
-      | true => rcases (silent_kept dev).resume tail first with silent | ⟨_, _, silent, -, -⟩ <;> exact silent.2
+      | true => rcases (silent_kept dev).resume silent_pulled tail first with silent | ⟨_, _, silent, -, -⟩ <;> exact silent.2
     exact ⟨_, [], asked.append asked', sends.append ⟨[], rfl, by rw [none_]; rfl⟩, .inl rfl⟩
 
 /-- **The egress loop on bare IP**, for the entries that the recording device leaves. -/

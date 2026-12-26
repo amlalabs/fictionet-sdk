@@ -149,13 +149,14 @@ private theorem PhaseSteps.along {start : p.State} {before : Bool}
   | ready drained made rounds =>
     exact .append made.along (rounds.along.after ((along_kept (isIp := isIp) _).drain drained rfl))
 
-private theorem ResumeSteps.along {start : p.State}
-    (made : ResumeSteps p isIp udpEmpty tcpIdle now start steps) : TurnsAlong start.ifaceState steps := by
+private theorem ResumeSteps.along {start : p.State} (made : ResumeSteps p isIp now start steps) :
+    TurnsAlong start.ifaceState steps := by
   induction made with
-  | stop _ _ made => exact made.along
-  | @again start _ set _ _ _ _ phase made _ ih =>
-    exact .append made.along
-      (ih.after ((along_kept _).phase (egress_phase_to_run (start := start.withSockets set) phase) rfl))
+  | stop pulled listed _ made =>
+    exact .append (.none listed.no_turns _) (made.along.after (pull_phase_keeps_apart pulled))
+  | again pulled listed phase made _ ih =>
+    exact .append (.append (.none listed.no_turns _) (made.along.after (pull_phase_keeps_apart pulled)))
+      (ih.after (((along_kept _).phase phase rfl).trans (pull_phase_keeps_apart pulled)))
 
 private theorem EgressSteps.along {start : p.State} {before : Bool}
     (made : EgressSteps p isIp udpEmpty now start before steps) : TurnsAlong start.ifaceState steps := by

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollHistoryAssemblyCore
+import StackProofs.Top.Glue.PollInterfaceApart
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Tx.TcpFirst
 
@@ -387,60 +388,77 @@ theorem until_blocked_history
         exact EgressCursor.afterLowerIdle hR hT hIdle hSock hIface hPre hPost
       exact until_run_history spec turns hCur (spec.readyAfterLowerDrain startPt hInv lower)
 
-/-- Fold every resume iteration (`ResumeRun`: `udpPulled` + `UntilBlockedRun`)
-into one `PollReach` and ordered `TxDeviceTrace`. -/
-theorem resume_run_history
-    {phase : Option (State → Prop)}
+/-- From a point of `inv`, a pull phase leads to a point of `entry`, where the next phase of egress starts. The
+settings of the interface are `cx`. -/
+abbrev PullEnters (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    {Q A : Type} (api : Machines.Calls.Api Layers Q A) (initial : Layers) (cx : iface.context.Context)
+    (inv entry : Point → Prop) : Prop :=
+  ∀ {point : Point} {quiet : Bool} {face : iface.InterfaceOf R MB} {set : Sockets}, inv point →
+    point.concrete.ifaceState.cx = cx → PollReach tcp udp api initial point.joined →
+    iface.InterfaceOf.pull_phase tcp udp point.concrete.ifaceState point.concrete.sockets = ok (quiet, face, set) →
+    ∃ next : Point, next.concrete = ⟨face, point.concrete.dev, set⟩ ∧
+      PollReach tcp udp api initial next.joined ∧ entry next
+
+/-- From a point of `entry`, a phase of egress is one `PollReach` and one ordered `TxDeviceTrace`, and ends in `inv`. -/
+abbrev PhaseReplays (driver : device.Device D) (now : time.Instant)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) (isIp : Bool)
+    {Q A : Type} (api : Machines.Calls.Api Layers Q A) (initial : Layers) (entry inv : Point → Prop) : Prop :=
+  ∀ {udpEmpty tcpIdle before changed resume : Bool} {first : Point} {last : State}, entry first →
+    PollReach tcp udp api initial first.joined →
+    PhaseRun driver now tcp udp isIp udpEmpty tcpIdle first.concrete before last changed resume →
+    ∃ final ops, final.concrete = last ∧ PollReach tcp udp api initial final.joined ∧
+      TxDeviceTrace driver now first.concrete.dev ops last.dev ∧ inv final
+
+/-- The phases that are taken again, each behind its pull phase. -/
+private theorem resume_run_history
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {isIp udpEmpty tcpIdle : Bool}
-    {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
-    {inv : Point → Prop} {dev0 : D}
-    {start out : State}
-    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
-    (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
-    ∀ {startPt : Point} {ops0 : List (FrameOp D)},
-      startPt.concrete = start →
-      PollReach tcp udp api initial startPt.joined →
-      TxDeviceTrace driver now dev0 ops0 start.dev →
-      inv startPt →
-      ∃ final ops,
-        final.concrete = out ∧
-        PollReach tcp udp api initial final.joined ∧
-        TxDeviceTrace driver now dev0 ops out.dev ∧
-        inv final := by
+    {isIp : Bool} {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
+    {cx : iface.context.Context} {inv entry : Point → Prop} {start out : State}
+    (pull : PullEnters tcp udp api initial cx inv entry)
+    (phase : PhaseReplays driver now tcp udp isIp api initial entry inv)
+    (run : ResumeRun driver now tcp udp isIp start out) :
+    ∀ {point : Point}, point.concrete = start → start.ifaceState.cx = cx →
+      PollReach tcp udp api initial point.joined → inv point →
+      ∃ final ops, final.concrete = out ∧ PollReach tcp udp api initial final.joined ∧
+        TxDeviceTrace driver now start.dev ops out.dev ∧ inv final := by
   induction run with
-  | @stop s finish ready changed pulled nativePhase =>
-    intro startPt ops0 hConc hReach hTx hInv
-    subst hConc
-    obtain ⟨readyPt, hReadyConc, hReadyReach, hReadyInv⟩ :=
-      udp_pulled_history spec hReach hInv pulled
-    have hPhase := egress_phase_to_run (start := { startPt.concrete with sockets := ready }) nativePhase
-    have hPhase' : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle
-        readyPt.concrete true finish changed false := by
-      simpa only [hReadyConc] using hPhase
-    have hReadyTx : TxDeviceTrace driver now dev0 ops0 readyPt.concrete.dev := by
-      rw [hReadyConc]
-      exact hTx
-    exact until_blocked_history spec hReadyReach hReadyTx hReadyInv hPhase'
-  | @again s mid finish ready changed pulled nativePhase _ ih =>
-    intro startPt ops0 hConc hReach hTx hInv
-    subst hConc
-    obtain ⟨readyPt, hReadyConc, hReadyReach, hReadyInv⟩ :=
-      udp_pulled_history spec hReach hInv pulled
-    have hPhase := egress_phase_to_run (start := { startPt.concrete with sockets := ready }) nativePhase
-    have hPhase' : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle
-        readyPt.concrete true mid changed true := by
-      simpa only [hReadyConc] using hPhase
-    have hReadyTx : TxDeviceTrace driver now dev0 ops0 readyPt.concrete.dev := by
-      rw [hReadyConc]
-      exact hTx
-    obtain ⟨midPt, midOps, hMidConc, hMidReach, hMidTx, hMidInv⟩ :=
-      until_blocked_history spec hReadyReach hReadyTx hReadyInv hPhase'
-    exact ih hMidConc hMidReach hMidTx hMidInv
+  | stop pulled ran =>
+    rintro point rfl same reached live
+    obtain ⟨⟨_, _, _⟩, rfl, reached, enters⟩ := pull live same reached pulled
+    have ended := phase enters reached ran
+    exact ended
+  | again pulled ran _ rest =>
+    rintro point rfl same reached live
+    obtain ⟨⟨_, _, _⟩, rfl, reached, enters⟩ := pull live same reached pulled
+    obtain ⟨mid, ops, at_, reached, sent, live⟩ := phase enters reached ran
+    have kept := ((egress_steps_keep_apart _ isIp).phase ran rfl).trans (pull_phase_keeps_apart pulled)
+    obtain ⟨final, more, last, reached, sent', live⟩ := rest at_ ((congrArg (·.1) kept).trans same) reached live
+    exact ⟨final, ops ++ more, last, reached, sent.append sent', live⟩
 
-/-- Fold a complete `EgressLoopRun` (`egress_loop_iff`: initial `UntilBlockedRun`
-plus optional `ResumeRun`) into one `PollReach` and paired ordered `TxDeviceTrace`. -/
+/-- The whole egress loop as one `PollReach` and one ordered `TxDeviceTrace`: its first phase, and the phases that are
+taken again. -/
+theorem egress_loop_history_of_phases
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {isIp udpEmpty : Bool} {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
+    {inv entry : Point → Prop} {start : Point} {out : State} {before changed : Bool}
+    (pull : PullEnters tcp udp api initial start.concrete.ifaceState.cx inv entry)
+    (phase : PhaseReplays driver now tcp udp isIp api initial entry inv)
+    (reach : PollReach tcp udp api initial start.joined) (enters : entry start)
+    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start.concrete out before changed) :
+    ∃ final ops, final.concrete = out ∧ PollReach tcp udp api initial final.joined ∧
+      TxDeviceTrace driver now start.concrete.dev ops out.dev ∧ inv final := by
+  obtain ⟨_, _, resume, _, blocking, tail⟩ := run
+  obtain ⟨mid, ops, at_, reached, sent, live⟩ := phase enters reach blocking
+  cases resume with
+  | false => cases tail; exact ⟨mid, ops, at_, reached, sent, live⟩
+  | true =>
+    have kept := congrArg (·.1) ((egress_steps_keep_apart _ isIp).phase blocking rfl)
+    obtain ⟨final, more, last, reached, sent', live⟩ := resume_run_history pull phase tail at_ kept reached live
+    exact ⟨final, ops ++ more, last, reached, sent.append sent', live⟩
+
+/-- The loop over a stable scheduler, whose invariant each pull phase keeps. -/
 theorem egress_loop_history
     {phase : Option (State → Prop)}
     {driver : device.Device D} {now : time.Instant}
@@ -449,8 +467,8 @@ theorem egress_loop_history
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
     {inv : Point → Prop}
     {startPt : Point} {out : State} {before changed : Bool}
-    (egressSpec : ∀ tcpIdle, EgressQueueChoice tcp startPt.concrete udpEmpty tcpIdle →
-      EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
+    (egressSpec : ∀ udpEmpty tcpIdle, EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
+    (pull : PullEnters tcp udp api initial startPt.concrete.ifaceState.cx inv inv)
     (hReach : PollReach tcp udp api initial startPt.joined)
     (hInv : inv startPt)
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty startPt.concrete out before changed) :
@@ -458,17 +476,9 @@ theorem egress_loop_history
       final.concrete = out ∧
       PollReach tcp udp api initial final.joined ∧
       TxDeviceTrace driver now startPt.concrete.dev ops out.dev ∧
-      inv final := by
-  obtain ⟨tcpIdle, mid, resume, queueChoice, blocking, tail⟩ := run
-  have spec := egressSpec tcpIdle queueChoice
-  obtain ⟨midPt, ops1, hMidConc, hMidReach, hMidTx, hMidInv⟩ :=
-    until_blocked_history spec hReach (.nil _) hInv blocking
-  cases resume with
-  | false =>
-    cases tail
-    exact ⟨midPt, ops1, hMidConc, hMidReach, hMidTx, hMidInv⟩
-  | true =>
-    exact resume_run_history spec tail hMidConc hMidReach hMidTx hMidInv
+      inv final :=
+  egress_loop_history_of_phases pull
+    (fun live reached ran => until_blocked_history (egressSpec _ _) reached (.nil _) live ran) hReach hInv run
 
 /-- End-to-end public poll composition: combines an entry/receive prefix receipt
 (`pollBeforeEgress`), `egress_loop_history` (with paired ordered `TxDeviceTrace`),
@@ -491,10 +501,11 @@ theorem public_poll_history_and_rfc
         entryPt.concrete = input.state ∧
         PollReach tcp udp api initial entryPt.joined ∧
         inv input entryPt)
-    (egressSpec : ∀ input tcpIdle,
+    (egressSpec : ∀ input udpEmpty tcpIdle,
       pollBeforeEgress driver tcp udp start timestamp = ok input →
-      EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
-      EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle api initial (inv input) phase)
+      EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle api initial (inv input) phase)
+    (pull : ∀ input, pollBeforeEgress driver tcp udp start timestamp = ok input →
+      PullEnters tcp udp api initial input.state.ifaceState.cx (inv input) (inv input))
     (closingMatch : ∀ input (midPt : Point) swept,
       pollBeforeEgress driver tcp udp start timestamp = ok input →
       inv input midPt →
@@ -523,8 +534,8 @@ theorem public_poll_history_and_rfc
       entryPt.concrete mid input.received changed := by
     simpa only [hEntryConc] using egress
   obtain ⟨midPt, tx, hMidConc, hMidReach, hTx, hMidInv⟩ :=
-    egress_loop_history (fun tcpIdle choice => egressSpec input tcpIdle prepared
-      (by simpa only [hEntryConc] using choice)) hEntryReach hEntryInv hEgress'
+    egress_loop_history (fun _ _ => egressSpec input _ _ prepared) (hEntryConc ▸ pull input prepared)
+      hEntryReach hEntryInv hEgress'
   have hSweep' : sockets.upper.SocketSet.finish_egress_poll tcp udp midPt.concrete.sockets =
       ok (swept, out.sockets) := by
     simpa only [hMidConc] using sweep

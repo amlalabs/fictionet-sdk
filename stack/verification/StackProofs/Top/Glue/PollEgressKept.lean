@@ -49,6 +49,8 @@ structure EgressKept (driver : device.Device D) (now : time.Instant) (tcp : sock
   pull : ∀ {s : State} {handed next}, Here s →
     sockets.udp.UdpSockets.pull_all udp s.sockets.udp s.ifaceState.stack.last_now = ok (handed, next) →
     Here { s with sockets := { s.sockets with udp := next } }
+  pullPhase : ∀ {s : State} {quiet face set}, Here s →
+    iface.InterfaceOf.pull_phase tcp udp s.ifaceState s.sockets = ok (quiet, face, set) → Here ⟨face, s.dev, set⟩
   textWaits : ∀ {s : State} {host}, Here s →
     fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host
       s.ifaceState.stack.last_now = ok host →
@@ -215,23 +217,10 @@ private theorem phase {s out : State} {before changed resume : Bool} (at_ : Here
 
 /-- **The whole egress loop**, with the drain it starts with and the phases it resumes. -/
 theorem loop {s out : State} {before changed : Bool} (at_ : Here s)
-    (run : EgressLoopRun driver now tcp udp isIp udpEmpty s out before changed) : Here out := by
-  obtain ⟨idle, mid, resume, _, blocking, tail⟩ := run
-  have first := kept.phase at_ blocking
-  have again {a b : State} (run : ResumeRun driver now tcp udp isIp udpEmpty idle a b) : Here a → Here b := by
-    induction run with
-    | @stop s _ set _ pulled phase =>
-      exact fun at_ => kept.phase (kept.pulled at_ pulled)
-        (egress_phase_to_run (start := { s with sockets := set }) phase)
-    | @again s _ _ set _ pulled phase _ ih =>
-      exact fun at_ => ih (kept.phase (kept.pulled at_ pulled)
-        (egress_phase_to_run (start := { s with sockets := set }) phase))
-  cases resume with
-  | false => cases tail; exact first
-  | true => exact again tail first
+    (run : EgressLoopRun driver now tcp udp isIp udpEmpty s out before changed) : Here out :=
+  run.keeps (Rel := fun a b => Here a → Here b) (fun first rest at_ => rest (first at_))
+    (fun pulled at_ => kept.pullPhase at_ pulled) (fun ran at_ => kept.phase at_ ran) at_
 
 end EgressKept
-
-#print axioms EgressKept.loop
 
 end StackGlue.Poll

@@ -110,8 +110,9 @@ structure PublicStepFrame (before after : p.State) (m : PublicModel p) : Prop wh
   limit : after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit
   changed : after.ifaceState.changed = before.ifaceState.changed
   context : after.ifaceState.cx = before.ifaceState.cx
-  link {P : LinkLayerState.ArrayLink → Prop} (keeps : LinkKeeps P) (stands : P before.ifaceState.stack.link) :
-    P after.ifaceState.stack.link
+  link {P : U64 → LinkLayerState.ArrayLink → Prop} (keeps : LinkKeeps P)
+    (stands : P before.ifaceState.stack.last_now before.ifaceState.stack.link) :
+    P after.ifaceState.stack.last_now after.ifaceState.stack.link
   table : UdpSocketOccupiedTable p.udp after.sockets.udp m.base.udpRows
   rooms : UdpRoomsMade p.udp after.sockets.udp
   synced : PublicSynced p after m

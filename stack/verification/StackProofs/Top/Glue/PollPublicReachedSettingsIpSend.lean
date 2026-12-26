@@ -32,7 +32,7 @@ variable {R MB : Usize} {P : StackEffect.StackIp R MB → Prop} {D TM UM TE UE B
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P' Rows Addr
 
-theorem tcp_step_keeps_ip_property (keep : IpQuietKeeper P) (isIp : Bool) (driver : device.Device D)
+theorem tcp_step_keeps_ip_property (keep : IpSendKeeper P) (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P' Rows Addr)
     {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
@@ -131,7 +131,7 @@ theorem tcp_step_keeps_ip_property (keep : IpQuietKeeper P) (isIp : Bool) (drive
         have hr2 := hr1.trans (hEmitEth hemit)
         split at step <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact ⟨hr2, rfl, rfl⟩)
 
-theorem udp_step_keeps_ip_property (keep : IpQuietKeeper P) (isIp : Bool) (driver : device.Device D)
+theorem udp_step_keeps_ip_property (keep : IpSendKeeper P) (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P' Rows Addr)
     {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}

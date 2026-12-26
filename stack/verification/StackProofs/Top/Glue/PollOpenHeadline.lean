@@ -103,9 +103,12 @@ theorem public_poll_history_joined_open_api
     (entered : ∀ {input : Input} {control' : Control} {joined' : Layers},
       EgressEntryInv tcp udp live control input control' joined' →
       inv input ⟨input.state, control', joined'⟩)
-    (egress : ∀ input tcpIdle, pollBeforeEgress driver tcp udp start timestamp = ok input →
-      EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
-      EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle (openPollTransportIdleApi tcp udp deviceMtu) initial (inv input))
+    (egress : ∀ input udpEmpty tcpIdle, pollBeforeEgress driver tcp udp start timestamp = ok input →
+      EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle
+        (openPollTransportIdleApi tcp udp deviceMtu) initial (inv input))
+    (pull : ∀ input, pollBeforeEgress driver tcp udp start timestamp = ok input →
+      PullEnters tcp udp (openPollTransportIdleApi tcp udp deviceMtu) initial input.state.ifaceState.cx
+        (inv input) (inv input))
     (related : Related start.ifaceState start.sockets control joined)
     (prior : PollReach tcp udp (openPollTransportIdleApi tcp udp deviceMtu) initial joined)
     (lastNowLeMax : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
@@ -159,7 +162,7 @@ theorem public_poll_history_joined_open_api
         Machines.Calls.Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
         JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ TcpLayerTopJoin.tcpReadingWithSettle
           r₄ UdpLayerTop.udpPullReading ipUpRouted final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
-  refine public_poll_history_of_live_receipts live entry inv entered egress related prior lastNowLeMax
+  refine public_poll_history_of_live_receipts live entry inv entered egress pull related prior lastNowLeMax
     clockMicros linkDue quiet startLive ?_ ?_ returned
   · intro input point swept invariant reach sweep ifaceEq
     obtain ⟨final, _, reached, kept, _⟩ :=
@@ -220,10 +223,12 @@ theorem poll_headline_of_live_state
     (entered : ∀ {input : Input} {control' : Control} {joined' : Layers},
       EgressEntryInv tcp udp live control input control' joined' →
       inv input ⟨input.state, control', joined'⟩)
-    (egress : ∀ input tcpIdle, pollBeforeEgress driver tcp udp start timestamp = ok input →
-      EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
-      EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
+    (egress : ∀ input udpEmpty tcpIdle, pollBeforeEgress driver tcp udp start timestamp = ok input →
+      EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle
         (openPollTransportIdleApi tcp udp deviceMtu) initial (inv input))
+    (pull : ∀ input, pollBeforeEgress driver tcp udp start timestamp = ok input →
+      PullEnters tcp udp (openPollTransportIdleApi tcp udp deviceMtu) initial input.state.ifaceState.cx
+        (inv input) (inv input))
     (stateInv : PollLiveState tcp udp (openPollTransportIdleApi tcp udp deviceMtu) live initial
       start.ifaceState start.sockets control joined)
     (closingRelated : ∀ (input : Input) (point : Point), inv input point →
@@ -268,7 +273,7 @@ theorem poll_headline_of_live_state
   public_poll_history_joined_open_api linkCfg linkArenas medium linkAddr linkSources deviceMtu
     hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey cookieKey hUM hUP hURows udpCfg udpHost udpArenas
-    startLink startIp startTcp installed onDevice startUdp live entry inv entered egress
+    startLink startIp startTcp installed onDevice startUdp live entry inv entered egress pull
     stateInv.related stateInv.prior stateInv.lastNowLeMax stateInv.clockMicros stateInv.linkDue
     stateInv.quiet stateInv.startLive closingRelated returned
 

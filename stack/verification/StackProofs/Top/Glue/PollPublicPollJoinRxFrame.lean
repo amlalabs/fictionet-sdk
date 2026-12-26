@@ -90,7 +90,7 @@ private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicM
     (synced : PublicSynced p ⟨{ before.ifaceState with stack }, dev, set⟩ m) :
     PublicStepFrame before ⟨{ before.ifaceState with stack }, dev, set⟩ m := by
   obtain ⟨ready, clock⟩ := deliver_frame_keeps_ready (socketUpper p.tcp p.udp) run at_.lower.ready
-  obtain ⟨sources, addresses, sizes⟩ := deliver_frame_keeps_udp_source_fields (socketUpper p.tcp p.udp) run
+  obtain ⟨sources, addresses, sizes, _⟩ := deliver_frame_keeps_udp_source_fields (socketUpper p.tcp p.udp) run
   have table := udpDeliverFrame_aged p.storage.udpLayer p.storage.udpEntries run
   exact {
     ready

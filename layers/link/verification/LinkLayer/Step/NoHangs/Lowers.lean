@@ -20,10 +20,10 @@ namespace LinkNoHangs
 theorem ground_step_lowers {s s' : ArrayLink} {now : U64} {sent : Bool}
     (g : NhGround s) (up' : s'.owed_up_len.val ≤ 32) (st : Step linkTakes now s sent s') :
     work now s' < work now s := by
-  obtain ⟨c, q, inv, hsol, cap⟩ := g
+  obtain ⟨c, q, inv, hsol, -⟩ := g
   cases st with
   | taken e => exact (LinkLayerTop.pull_ne_taken _ _ _ e).elim
-  | up e => exact up_lowers inv cap e
+  | up e => exact up_lowers inv e
   | emit e len w => exact emit_lowers inv hsol up' e len w
   | unsent e u => exact unsent_lowers inv hsol up' e u
   | deferred e d => exact deferred_lowers inv hsol up' e d

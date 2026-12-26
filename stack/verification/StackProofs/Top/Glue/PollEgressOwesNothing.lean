@@ -223,11 +223,10 @@ private theorem phase_ended {start out : State} {before changed : Bool}
   | full lower => exact .inl (lower_drain_full lower)
   | ready _ turns => exact until_ended turns ends
 
-private theorem resume_ended {start out : State} (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
+private theorem resume_ended {start out : State} (run : ResumeRun driver now tcp udp isIp start out) :
     Ended driver now out := by
   induction run with
-  | @stop start finish ready _ _ phase =>
-    exact phase_ended (start := { start with sockets := ready }) (egress_phase_to_run phase)
+  | stop _ phase => exact phase_ended phase
   | again _ _ _ ih => exact ih
 
 /-- **Egress that the device did not stop leaves IP no message but one that waits**: a retry holds
@@ -244,8 +243,6 @@ theorem egress_leaves_no_message {start out : State} {before changed : Bool}
     cases resume with
     | true => exact resume_ended rest
     | false => obtain rfl : out = mid := rest; exact phase_ended phase
-  exact ended.imp_right IpEffect.of_ipReady_false
-
-#print axioms egress_leaves_no_message
+  exact ended.imp_right fun rests => IpEffect.of_ipReady_false (Bool.or_eq_false_iff.mp rests).1
 
 end StackGlue.Poll

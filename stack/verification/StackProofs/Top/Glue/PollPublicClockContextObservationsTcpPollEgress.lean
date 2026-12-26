@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollPull
 import StackProofs.Top.Glue.PollEgressFrame
+import StackProofs.Top.Glue.PollPullDue
 import StackProofs.Top.Glue.PollUdpRetryClock
 import StackProofs.Top.Glue.PollRankLower
 import StackProofs.Top.Glue.PollRankTcp
@@ -296,30 +297,15 @@ private theorem until_blocked_polled {isIp udpEmpty tcpIdle : Bool} {start out :
     exact (EgressTcpPolled.of_tcp (b := { start.ifaceState with stack := _ }) (lower_drain_polled lower) rfl).trans
       (rounds turns)
 
-omit tcpRows in
-private theorem pulled_polled {s : State} {ready : Socks} (run : udpPulled udp s = ok ready) :
-    EgressTcpPolled tcp s.ifaceState s.sockets s.ifaceState ready := by
-  obtain ⟨_, _, _, _, _, rfl⟩ := udpPulled_ran run
-  exact .of_tcp rfl rfl
-
 /-- The whole egress loop keeps the TCP sockets as a poll does, and the stack's clock. -/
 theorem egress_loop_tcp_polled {isIp udpEmpty : Bool} {start out : State} {before changed : Bool}
+    (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
-    EgressTcpPolled tcp start.ifaceState start.sockets out.ifaceState out.sockets := by
-  obtain ⟨tcpIdle, mid, resume, _, blocking, tail⟩ := run
-  have first := until_blocked_polled tcpRows blocking
-  have again {a b : State} (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle a b) :
-      EgressTcpPolled tcp a.ifaceState a.sockets b.ifaceState b.sockets := by
-    induction run with
-    | @stop st _ ready _ pulled phase =>
-      exact (pulled_polled pulled).trans
-        (until_blocked_polled tcpRows (egress_phase_to_run (start := { st with sockets := ready }) phase))
-    | @again st _ _ ready _ pulled phase _ ih =>
-      exact ((pulled_polled pulled).trans
-        (until_blocked_polled tcpRows (egress_phase_to_run (start := { st with sockets := ready }) phase))).trans ih
-  cases resume with
-  | false => cases tail; exact first
-  | true => exact first.trans (again tail)
+    EgressTcpPolled tcp start.ifaceState start.sockets out.ifaceState out.sockets :=
+  run.keeps (Rel := fun a b => EgressTcpPolled tcp a.ifaceState a.sockets b.ifaceState b.sockets) .trans
+    (fun pulled => ⟨(pull_phase_keeps_due pulled).2.1, fun bound => (pull_phase_tcp_polled tcpRows tcpEntries bound pulled).1⟩)
+    (until_blocked_polled tcpRows)
 
 end
 

@@ -6,6 +6,7 @@ import LinkLayer.Effect.Wrap
 import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Lemmas.BareIp.Call
 import LinkLayer.Lemmas.BareIp.Inv
+import LinkLayer.Top.BarePull
 import LinkLayer.Top.Form.BareIp.Rel
 
 /-! # A bare IP link has no frame of its own
@@ -35,17 +36,18 @@ theorem BareIpLogRel.quiet {ahead : Prop} {c₀ : _root_.Link.Calls.Config} {l :
   exact ⟨_, _, body.inv.to_ahead⟩
 
 theorem BareQuiet.advance {now : U64} (quiet : BareQuiet s) (ran : Link.advance Mem s now = ok s') :
-    BareQuiet s' ∧ s'.device_mtu = s.device_mtu := by
+    BareQuiet s' ∧ s'.device_mtu = s.device_mtu ∧ s'.owed_up_len = s.owed_up_len := by
   obtain ⟨_, _, inv⟩ := quiet
   obtain rfl := Library.ok_inj ((advance_eq Mem s now).symm.trans ran)
-  exact ⟨⟨_, _, (bare_log_tick inv now).2.2.2⟩, rfl⟩
+  exact ⟨⟨_, _, (bare_log_tick inv now).2.2.2⟩, rfl, rfl⟩
 
 theorem BareQuiet.prepare {now : U64} {offer} (quiet : BareQuiet s)
     (ran : linkLayer.prepare s now = ok (offer, s')) :
-    offer = none ∧ BareQuiet s' ∧ s'.device_mtu = s.device_mtu := by
+    offer = none ∧ BareQuiet s' ∧ s'.device_mtu = s.device_mtu ∧ s'.owed_up_len = s.owed_up_len := by
   obtain ⟨_, _, inv⟩ := quiet
   obtain ⟨rfl, moved⟩ := Library.ok_pair_inj ((bare_prepare_none inv now).symm.trans (unboundedReceive_prepare ran).1)
-  refine ⟨rfl, ⟨_, _, moved ▸ (bare_log_tick inv now).2.2.2⟩, (congrArg Link.device_mtu moved).symm⟩
+  refine ⟨rfl, ⟨_, _, moved ▸ (bare_log_tick inv now).2.2.2⟩, (congrArg Link.device_mtu moved).symm,
+    (congrArg Link.owed_up_len moved).symm⟩
 
 /-- A frame over IPv4 goes now if it fits the device, and no frame has to wait. -/
 theorem BareQuiet.header {request : fictionet_interface_packets.Frame U32} {answer} (quiet : BareQuiet s)
@@ -76,11 +78,23 @@ theorem BareQuiet.wake (quiet : BareQuiet s) :
 
 /-- With no notice for IP a pull hands nothing up, and there is none after it. -/
 theorem BareQuiet.pull {now : U64} {answer} (quiet : BareQuiet s) (none_ : s.owed_up_len = 0#usize)
-    (ran : linkTakes.pull s now = ok (answer, s')) : answer = .Nothing ∧ s'.owed_up_len = 0#usize := by
+    (ran : linkTakes.pull s now = ok (answer, s')) :
+    answer = .Nothing ∧ BareQuiet s' ∧ s'.owed_up_len = 0#usize := by
   obtain ⟨_, _, inv⟩ := quiet
-  have held := bare_pull_idle inv now (unboundedReceive_pull ran).1
+  have ran := (unboundedReceive_pull ran).1
+  have held := bare_pull_idle inv now ran
   cases answer with
-  | Nothing => exact ⟨rfl, held.2.trans held.1⟩
+  | Nothing =>
+    refine ⟨rfl, ?_, held.2.trans held.1⟩
+    rcases pull_nothing_read Mem _ now ran with ⟨_, _, same⟩ | owed
+    · exact ⟨_, _, same ▸ inv⟩
+    · cases (pull_owed_effect Mem _ _ _ _).mp owed with
+      | nothing passes _ =>
+        obtain ⟨idle, idleArp⟩ := LinkLayerTop.bare_passes_idle inv now
+        cases Library.ok_inj (idle.symm.trans passes.timers)
+        have moved : BareIpInv (ahead := True) _ (advancedLink (unboundedReceive s) now) _ := (bare_log_tick inv now).2.2.2
+        rw [Library.ok_inj (idleArp.symm.trans passes.arp)] at moved
+        exact ⟨_, _, moved⟩
   | Up _ => exact (held none_).elim
   | Taken => exact held.elim
 

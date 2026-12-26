@@ -6,7 +6,7 @@ import LinkLayer.Effect.Wake
 behind the time `t` the caller is at. It is then no later than the wake read with the clock at
 `t`, or no later than `t` itself.
 
-`wake_later`: with nothing owed and no timer at 0, the wake is not 0.
+`wake_later`: with nothing owed and both timers after `t`, the wake is after `t`.
 
 `wake_never`: with nothing owed and both timers off, there is no wake. -/
 
@@ -65,10 +65,11 @@ theorem wake_behind (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N
   obtain ⟨w', run', new⟩ := LinkEffect.wake_effect mem { s with now := t }
   exact ⟨w, w', run, run', behind before old new⟩
 
-/-- Nothing owed and both timers after 0: the wake is after 0. -/
+/-- Nothing owed and both timers after `t`: the wake is after `t`. -/
 theorem wake_later (mem : memory.Memory M A N O N6 R6 D6 Ow OU) {s : Link M A N O N6 R6 D6 Ow OU}
-    (owed : s.owed_len = 0#usize) (up : s.owed_up_len = 0#usize) (due : 0 < s.due.val) (arp : 0 < s.arp_due.val) :
-    ∃ w, Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake mem s = ok w ∧ 0 < w.val := by
+    {t : Nat} (owed : s.owed_len = 0#usize) (up : s.owed_up_len = 0#usize)
+    (due : t < s.due.val) (arp : t < s.arp_due.val) (last : t < U64.max - 1) :
+    ∃ w, Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake mem s = ok w ∧ t < w.val := by
   obtain ⟨w, run, read⟩ := LinkEffect.wake_effect mem s
   refine ⟨w, run, ?_⟩
   cases read with
@@ -76,9 +77,9 @@ theorem wake_later (mem : memory.Memory M A N O N6 R6 D6 Ow OU) {s : Link M A N 
   | held _ run =>
     cases run with
     | up some_ => rw [up] at some_; simp at some_
-    | next _ _ value =>
-      have : 1 < U64.max := by simp [U64.max, U64.numBits]
-      omega
+    | next _ now value =>
+      have : ¬ s.owed_len > 0#usize := by rw [owed]; simp
+      rcases now with some_ | past | past <;> first | exact absurd some_ this | scalar_tac
     | timer _ _ => split <;> assumption
 
 /-- Nothing owed and no timer runs. -/

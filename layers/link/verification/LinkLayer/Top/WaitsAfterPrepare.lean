@@ -24,7 +24,7 @@ private theorem LookupOwed.prepared {address : U32} (held : LookupOwed waiting a
     (ran : linkLayer.prepare waiting now = ok (o, next)) (free : next.deferred ≠ .At next.now) {wake t : U64}
     (wakes : linkLayer.wake next = ok wake) (soon : t.val < wake.val) : WaitsUntil next address t := by
   have after := (LookupsKept.prepare ran).owed held
-  exact ⟨after.table, prepare_preserves emptyClearedKeeper cleared ran,
+  exact ⟨after.table, prepare_preserves emptyClearedKeeper.sending cleared ran,
     fun _ => after.waits (eth.prepare ran) free wakes soon⟩
 
 /-- Link had nothing to do, answered `Later` for an IPv4 hop, looked the hop up and prepared its next frame. -/

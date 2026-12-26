@@ -254,27 +254,26 @@ theorem PhaseSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R
       rw [made.one made', then_.one then_']
 
 theorem ResumeSteps.one {s : p.State} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
-    (x : ResumeSteps p isIp udpEmpty tcpIdle now s a) (y : ResumeSteps p isIp udpEmpty tcpIdle now s b) : a = b := by
+    (x : ResumeSteps p isIp now s a) (y : ResumeSteps p isIp now s b) : a = b := by
   induction x generalizing b with
-  | stop pulled phase made =>
+  | stop pulled listed phase made =>
     cases y with
-    | stop pulled' _ made' =>
-      obtain rfl := Library.ok_inj (pulled.symm.trans pulled')
-      exact made.one made'
-    | again pulled' phase' =>
-      obtain rfl := Library.ok_inj (pulled.symm.trans pulled')
-      have same := (Library.ok_pair_inj (phase.symm.trans phase')).1
-      cases same
-  | again pulled phase made _ ih =>
+    | stop pulled' listed' _ made' =>
+      cases Library.ok_inj (pulled.symm.trans pulled')
+      rw [listed.one listed', made.one made']
+    | again pulled' _ phase' =>
+      cases Library.ok_inj (pulled.symm.trans pulled')
+      cases (Library.ok_pair_inj ((egress_phase_of_run phase).symm.trans (egress_phase_of_run phase'))).1
+  | again pulled listed phase made _ ih =>
     cases y with
-    | stop pulled' phase' =>
-      obtain rfl := Library.ok_inj (pulled.symm.trans pulled')
-      have same := (Library.ok_pair_inj (phase.symm.trans phase')).1
-      cases same
-    | again pulled' phase' made' then_ =>
-      obtain rfl := Library.ok_inj (pulled.symm.trans pulled')
-      obtain rfl := EgressState.toTuple_inj (Library.ok_pair_inj (phase.symm.trans phase')).2
-      rw [made.one made', ih then_]
+    | stop pulled' _ phase' =>
+      cases Library.ok_inj (pulled.symm.trans pulled')
+      cases (Library.ok_pair_inj ((egress_phase_of_run phase).symm.trans (egress_phase_of_run phase'))).1
+    | again pulled' listed' phase' made' then_ =>
+      cases Library.ok_inj (pulled.symm.trans pulled')
+      obtain rfl := EgressState.toTuple_inj
+        (Library.ok_pair_inj ((egress_phase_of_run phase).symm.trans (egress_phase_of_run phase'))).2
+      rw [listed.one listed', made.one made', ih then_]
 
 theorem EgressSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
     (x : EgressSteps p isIp udpEmpty now s before a) (y : EgressSteps p isIp udpEmpty now s before b) : a = b := by

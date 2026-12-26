@@ -31,13 +31,13 @@ theorem wrap_resolved_preserves_coherent {s s' : ArrayLink} {now : U64}
     {req : fictionet_interface_packets.Frame U32} {to_ : Std.Array U8 6#usize}
     {out out' : Slice U8} (coh : LinkCoherent s)
     (h : Link.wrap_resolved Mem s now req to_ out = ok (s', out')) : LinkCoherent s' :=
-  wrap_resolved_preserves coherentKeeper coh h
+  wrap_resolved_preserves coherentKeeper.sending coh h
 
 theorem wrap_preserves_coherent {s s' : ArrayLink} {now : U64}
     {req : fictionet_interface_packets.Frame U32} {out out' : Slice U8} (coh : LinkCoherent s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now req out =
       ok (s', out')) : LinkCoherent s' :=
-  wrap_preserves coherentKeeper coh h
+  wrap_preserves coherentKeeper.sending coh h
 
 theorem call_preserves_coherent {s s' : ArrayLink} {now : U64}
     {c : fictionet_interface_packets.LinkCall} {ans : fictionet_interface_packets.LinkAnswer}
@@ -48,26 +48,26 @@ theorem want_preserves_coherent {s s' : ArrayLink} {now : U64}
     {req : fictionet_interface_packets.Frame U32} (coh : LinkCoherent s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now req = ok s') :
     LinkCoherent s' :=
-  want_preserves coherentKeeper coh h
+  want_preserves coherentKeeper.sending coh h
 
 theorem prepare_preserves_coherent {s s' : ArrayLink} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (coh : LinkCoherent s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now =
       ok (o, s')) : LinkCoherent s' :=
-  prepare_preserves coherentKeeper coh h
+  prepare_preserves coherentKeeper.sending coh h
 
 theorem emit_preserves_coherent {s s' : ArrayLink} {now : U64} {out out' : Slice U8}
     (coh : LinkCoherent s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s now out =
       ok (s', out')) : LinkCoherent s' :=
-  emit_preserves coherentKeeper coh h
+  emit_preserves coherentKeeper.sending coh h
 
 theorem unsent_preserves_coherent {s s' : ArrayLink} {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal} (coh : LinkCoherent s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s now why =
       ok s') : LinkCoherent s' :=
-  unsent_preserves coherentKeeper coh h
+  unsent_preserves coherentKeeper.sending coh h
 
 theorem pull_preserves_coherent {s s' : ArrayLink} {now : U64}
     {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}

@@ -403,9 +403,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             already_changed,
         );
         if resume {
-            self.resume_egress::<D, TM, UM, IS_IP, UDP_EMPTY, TCP_IDLE>(
-                timestamp, device, socket_set,
-            );
+            self.resume_egress::<D, TM, UM, IS_IP>(timestamp, device, socket_set);
         }
         changed
     }
@@ -539,37 +537,34 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     }
 
     /// What `egress_until_blocked` answers when the transports have nothing
-    /// more to send: egress resumes when IP has a message to send now, and
-    /// when UDP, asked for a datagram, gave none and still wants a poll now.
-    /// Its next datagram may then not go as it stands, and waits for `pull`.
+    /// more to send: egress resumes when IP has a message to send now, when
+    /// Link holds a notice for IP, and when UDP, asked for a datagram, gave
+    /// none and still wants a poll now. Its next datagram may then not go as
+    /// it stands, and waits for `pull`.
     #[inline]
     fn quiet<UM: UdpMemory>(&self, udp: &Udp<UM>, udp_asked: bool, changed: bool) -> (bool, bool) {
-        let resume = self.stack.ip.ready(self.stack.last_now()) || (udp_asked && udp.wake() == 0);
+        let resume = self.stack.ip.ready(self.stack.last_now())
+            || self.stack.link.owed_up_len > 0
+            || (udp_asked && udp.wake() == 0);
         (changed | resume, resume)
     }
 
-    /// Pulls what UDP owes its sockets and goes on sending until nothing is
-    /// left to resume for. It ends: past a pull UDP gives its next datagram
-    /// or has none to send now, so each resume follows a unit sent or
-    /// refused.
+    /// Pulls what Link owes IP and UDP its sockets, and goes on sending until
+    /// nothing is left to resume for. It ends: Link has only so many notices
+    /// to give at one time, whatever is sent, and past a pull UDP gives its
+    /// next datagram or has none to send now, so each other resume follows a
+    /// unit sent or refused.
     #[cold]
     #[inline(never)]
-    fn resume_egress<
-        D: Device + ?Sized,
-        TM: TcpMemory,
-        UM: UdpMemory,
-        const IS_IP: bool,
-        const UDP_EMPTY: bool,
-        const TCP_IDLE: bool,
-    >(
+    fn resume_egress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
         timestamp: Instant,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
     ) {
         loop {
-            let _ = socket_set.udp.pull_all(self.stack.last_now());
-            let (_, resume) = self.egress_until_blocked::<D, TM, UM, IS_IP, UDP_EMPTY, TCP_IDLE>(
+            let _ = self.pull_phase(socket_set);
+            let (_, resume) = self.egress_until_blocked::<D, TM, UM, IS_IP, false, false>(
                 timestamp, device, socket_set, true,
             );
             if !resume {

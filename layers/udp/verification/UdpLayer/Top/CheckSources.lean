@@ -123,6 +123,15 @@ theorem udp_check_sources
   simp only [UdpEffect.source4_of_eq reads, show fictionet_core.layer.Rows.count _ s.rows = ok n from count, run,
     Std.bind_ok]
 
+variable (mem) in
+/-- It leaves the path lesson UDP owes IP as it is. -/
+theorem check_sources_keeps_too_big {s s' : Udp X M P R AD} (run : Udp.check_sources mem s = ok s') :
+    s'.too_big = s.too_big := by
+  unfold Udp.check_sources at run
+  iterate 3 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  rfl
+
 #print axioms udp_check_sources
 
 end UdpLayerTop

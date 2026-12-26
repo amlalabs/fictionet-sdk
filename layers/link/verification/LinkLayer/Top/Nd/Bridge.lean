@@ -10,6 +10,7 @@ import LinkLayer.Lemmas.WakeProgress.PruneOwed
 import LinkLayer.Lemmas.WakeProgress.Rank
 import LinkLayer.Lemmas.WakeProgress.Timers
 import LinkLayer.Lemmas.WakeProgress.WakeStep
+import LinkLayer.Lemmas.NoHangs.PrepareNone
 import LinkLayer.Step.Nd.Bridge.Ops.RequestTop
 import LinkLayer.Step.Nd.Bridge.Ops.Resolve6Top
 import LinkLayer.Step.Nd.Bridge.Arrive
@@ -290,8 +291,10 @@ def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps c where
       hclean.2.2⟩
   prepare_ns_ready := fun inv cap settle => LinkLayerWakeProgress.prepare_ns_ready inv cap settle
   prepare_settled := fun inv cap settle => LinkLayerWakeProgress.prepare_settled inv cap settle
-  wake_step_progress := fun now s' s'' w inv hsol hprep hpull hwake hw_ne hhalf =>
-    LinkLayerWakeProgress.wake_step_progress now s' s'' w inv hsol hprep hpull hwake hw_ne hhalf
+  wake_step_progress := fun now s' _ w inv hsol hprep hpull hwake hw_ne hhalf => by
+    obtain ⟨⟨_, inv'⟩, clock, -⟩ := LinkNoHangs.prepare_none_read inv hsol hprep
+    have up := LinkLayerNdCore.owed_up_zero_of_pull_nothing inv' (by rw [clock, LinkEffect.advancedNow_val]; omega) hpull
+    exact LinkLayerWakeProgress.wake_step_progress now s' w inv hsol hprep up hwake hw_ne hhalf
   request_spec := fun inv rq => request_top_spec inv rq
   confirm6_spec := fun inv cf => confirm6_top_spec inv cf
   timers_spec := fun {s q} inv hdue => by
