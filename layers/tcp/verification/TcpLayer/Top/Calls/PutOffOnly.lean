@@ -22,7 +22,7 @@ set_option autoImplicit false
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {t : Nat}
-  {Q : fictionet_proto_tcp.segment.Network → Prop} {s s' : Tcp M Bf Rn Rw Ow}
+  {Q : fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
 
 /-- **`prepare` offers a segment** from and to the addresses its header names. -/
 theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -53,7 +53,7 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
         obtain rfl := Library.ok_inj clear
         exact ⟨TcpLayerStepClock.stepped_clock .., fun on => (off (bne_iff_ne.mpr on)).elim⟩)
     (fun none_ => ⟨rfl, fun on => (on none_).elim⟩) chosen
-  have there {network} (asks) : Offers mem now network s' :=
+  have there {network tos} (asks) : Offers mem now network tos s' :=
     ⟨by rw [clock, TcpLayerStepClock.effNow_val]; omega, fun on => (fresh on).trans clock.symm,
       TcpLayerLetGo.marked_flagged after, asks⟩
   cases ran with
@@ -70,8 +70,8 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
     exact ⟨row.incarnation.ends.network, _, _, there (by rw [prepared]; exact ⟨row, read, rfl⟩), request⟩
 
 /-- The hop of an IPv6 segment is still looked up. TCP offers the same segment. -/
-theorem Offers.waiting (laws : TcpStorageLaws mem) {now token : U64} {network} (offers : Offers mem now network s)
-    (run : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok s') : Offers mem now network s' := by
+theorem Offers.waiting (laws : TcpStorageLaws mem) {now token : U64} {network tos} (offers : Offers mem now network tos s)
+    (run : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok s') : Offers mem now network tos s' := by
   have asks := offers.asks
   cases prepared : s.prepared with
   | Nothing => rw [prepared] at asks; exact asks.elim
@@ -93,8 +93,8 @@ theorem Offers.waiting (laws : TcpStorageLaws mem) {now token : U64} {network} (
       exact ⟨_, by rw [reads i, if_pos rfl], named⟩
 
 /-- **The layers below take no segment.** What TCP offered is put off, and `Q` holds of it. -/
-theorem PutOffOnly.deferred (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {now : U64} {network}
-    (offers : Offers mem now network s) (holds : Q network) (run : (tcpTakes mem).LayerInst.deferred s now = ok s') :
+theorem PutOffOnly.deferred (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {now : U64} {network tos}
+    (offers : Offers mem now network tos s) (holds : Q network tos) (run : (tcpTakes mem).LayerInst.deferred s now = ok s') :
     PutOffOnly mem t Q s' :=
   TcpLayerLetGo.deferred_chosen_put_off laws put offers holds
     ((TcpEffect.Tcp.layer_deferred_eq mem s now).symm.trans run)
@@ -108,7 +108,7 @@ theorem PutOffOnly.row {laws : TcpStorageLaws mem} {config : memory.Config} {key
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h} (put : PutOffOnly mem t Q s)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (now_ : s.deferred_at.val = t) {i row}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
-    (marked : Marked row) : Q row.incarnation.ends.network :=
+    (marked : Marked row) : Q row.incarnation.ends.network row.settings.tos :=
   put.rows (TcpLayerLetGo.marked_flagged rel read marked) now_ read marked
 
 end TcpTop

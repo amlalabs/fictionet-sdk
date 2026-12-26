@@ -38,7 +38,7 @@ theorem «fictionet_layer_tcp.conn.Conn.refresh_cold_mask»
   obtain ⟨_, shifted, h⟩ := Library.bind_ok_inv h
   have cold := shifted_bit shifted
   obtain rfl := Library.ok_inj h
-  refine .bits (fun marked => ?_) rfl
+  refine .bits (fun marked => ?_) rfl rfl
   simpa [conn.COLD_DEFERRED, conn.COLD_IW, conn.COLD_LIMITED,
     (BitVec.getLsbD_eq_getElem (by decide)).symm.trans cold, flag_bit] using marked
 

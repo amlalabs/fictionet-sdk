@@ -1,10 +1,10 @@
 import TcpLayer.Effect.RowKept.Walk
 import TcpLayer.Effect.User.ResetSettings
 
-/-! # `user::Conn::reset_settings` keeps its row (`RowKept`)
+/-! # `user::Conn::reset_settings` keeps the send buffer's storage
 
-A run of `user.Conn.reset_settings` on the row `self` answers a row `r` with
-`RowKept r self`, read through `reset_settings_eq` (`Walk.lean`). -/
+It writes the type of service octet and leaves the mark, so it does not keep its row (`RowKept`). An OPEN calls it, on a
+row that is not put off. Read through `reset_settings_eq` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -23,7 +23,7 @@ theorem «fictionet_layer_tcp.user.Conn.reset_settings»
     {self : conn.Conn B E}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.user.Conn.reset_settings coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok r) :
-    RowKept r self := by
+    r.send_buffer.storage = self.send_buffer.storage := by
   kept_read _root_.TcpEffect.reset_settings_eq
 
 end TcpRowKept

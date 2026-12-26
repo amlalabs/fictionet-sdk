@@ -17,7 +17,7 @@ set_option autoImplicit false
 namespace TcpLayerLetGo
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {t : Nat}
-  {Q : fictionet_proto_tcp.segment.Network → Prop} {s s' : Tcp M Bf Rn Rw Ow}
+  {Q : fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
 
 /-- A row put off leaves the flag of the reset. -/
 private theorem owed_after_row (mask : U8) : ((mask ||| DEFERRED_ROWS) &&& DEFERRED_OWED) = mask &&& DEFERRED_OWED := by
@@ -25,27 +25,27 @@ private theorem owed_after_row (mask : U8) : ((mask ||| DEFERRED_ROWS) &&& DEFER
   simp only [UScalar.bv_and, UScalar.bv_or]
   exact (by decide : ∀ bits : BitVec 8, ((bits ||| 1#8) &&& 2#8) = bits &&& 2#8) mask.bv
 
-private theorem armed_ends {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+private theorem armed_path {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row out : conn.Conn B E} {plan : output.Plan} {now : U64}
     (run : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok out) :
-    out.incarnation.ends = row.incarnation.ends := by
+    out.incarnation.ends = row.incarnation.ends ∧ out.settings.tos = row.settings.tos := by
   cases TcpEffect.arm_deferred_first_to_run iR iM eR eM run with
-  | unchanged _ => rfl
+  | unchanged _ => exact ⟨rfl, rfl⟩
   | armed _ _ set_ok =>
     rw [conn.Conn.set_retransmit_eq] at set_ok
     obtain rfl := Library.ok_inj set_ok
-    rfl
+    exact ⟨rfl, rfl⟩
 
 /-- What TCP offered is put off, and `Q` holds of it. -/
-theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {network}
-    {now : U64} (offers : Offers mem now network s) (holds : Q network) (run : Tcp.deferred_chosen mem s now = ok s') :
+theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {network tos}
+    {now : U64} (offers : Offers mem now network tos s) (holds : Q network tos) (run : Tcp.deferred_chosen mem s now = ok s') :
     PutOffOnly mem t Q s' := by
   have time : TcpLayerStepClock.effNow s now = s.clock :=
     UScalar.eq_of_val_eq (by have := offers.clock; rw [TcpLayerStepClock.effNow_val]; omega)
   have still {i row} (now_ : s.clock.val = t)
       (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
-      (marked : Marked row) : Q row.incarnation.ends.network :=
+      (marked : Marked row) : Q row.incarnation.ends.network row.settings.tos :=
     have on := offers.known read marked
     put.rows on (offers.fresh on ▸ now_) read marked
   rw [TcpEffect.Tcp.deferred_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok, TcpLayerStepClock.stepped_eq,
@@ -59,7 +59,7 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
     · obtain ⟨_, or_, run⟩ := Library.bind_ok_inv run
       obtain rfl := Library.ok_inj or_
       obtain rfl := Library.ok_inj run
-      obtain ⟨owed, first, rfl⟩ := asks
+      obtain ⟨owed, first, rfl, rfl⟩ := asks
       exact ⟨fun _ now_ _ _ => still now_, fun _ _ => ⟨owed, first, holds⟩⟩
     · obtain ⟨⟨_, taken⟩, take, run⟩ := Library.bind_ok_inv run
       obtain rfl := Library.ok_inj run
@@ -67,7 +67,7 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
         (HostKept.refl s).of_frame (.refl _)
       exact put.kept ((take_owed_kept stepped take).of_frame (.refl _))
   · next at_ =>
-    obtain ⟨row, read, rfl⟩ := asks
+    obtain ⟨row, read, rfl, rfl⟩ := asks
     obtain ⟨⟨slot, back⟩, edit, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, read', edit'⟩ := laws.rows.1 s.rows at_
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (edit'.symm.trans edit)
@@ -82,19 +82,20 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
     obtain ⟨tables, rfl⟩ := Library.ok_pair_inj wrote
     have rows (now_ : s.clock.val = t) : ∀ {i row'},
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table i = ok (some row') →
-        Marked row' → Q row'.incarnation.ends.network := by
+        Marked row' → Q row'.incarnation.ends.network row'.settings.tos := by
       intro i row' read' marked
       rw [← tables, (laws.rows.2.1 s.rows at_ row _ edit _).2 i] at read'
       split at read'
       · obtain rfl := Option.some.inj (Library.ok_inj read')
-        exact armed_ends arm ▸ holds
+        have ⟨ends, tos⟩ := armed_path arm
+        exact ends ▸ tos ▸ holds
       · exact still now_ read' marked
     obtain ⟨_, mask, run⟩ := Library.bind_ok_inv run
     obtain rfl := Library.ok_inj mask
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     have reset (now_ : s.clock.val = t) : ((s.deferred_mask ||| DEFERRED_ROWS) &&& DEFERRED_OWED) ≠ 0#u8 →
-        ∃ owed, FirstOwed mem s owed ∧ Q owed.ends.network := fun on => by
+        ∃ owed, FirstOwed mem s owed ∧ Q owed.ends.network owed.tos := fun on => by
       rw [owed_after_row] at on
       exact put.reset on (offers.fresh (mask_of_owed on) ▸ now_)
     split at run <;> (obtain rfl := Library.ok_inj run

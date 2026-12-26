@@ -171,9 +171,11 @@ partial def TcpRowKept.field (e : Expr) (fs : List Name) : MetaM Expr := do
     -- a value read off another row is read there
     let fn := e.getAppFn
     if let .const n _ := fn then
-      if n == ``fictionet_layer_tcp.conn.Incarnation.cold_mask || n == ``fictionet_layer_tcp.conn.Incarnation.ends then
+      if n == ``fictionet_layer_tcp.conn.Incarnation.cold_mask || n == ``fictionet_layer_tcp.conn.Incarnation.ends ||
+          n == ``fictionet_layer_tcp.conn.Settings.tos then
         let inner ← whnfD e.appArg!
-        if inner.isAppOf ``fictionet_layer_tcp.conn.Incarnation.mk then return ← TcpRowKept.field inner [n]
+        if inner.isAppOf ``fictionet_layer_tcp.conn.Incarnation.mk ||
+            inner.isAppOf ``fictionet_layer_tcp.conn.Settings.mk then return ← TcpRowKept.field inner [n]
     return e
   | f :: rest =>
     let v ← whnfD e
@@ -183,15 +185,16 @@ partial def TcpRowKept.field (e : Expr) (fs : List Name) : MetaM Expr := do
         return ← TcpRowKept.field (v.getArg! (info.numParams + info.i)).headBeta rest
     TcpRowKept.field (← mkAppM f #[e]) rest
 
-/-- `MarkKept a b` where `a` was written from `b` with the mark and the ends read back. -/
+/-- `MarkKept a b` where `a` was written from `b` with the mark, the ends and the type of service octet read back. -/
 def TcpRowKept.leaf (g : MVarId) (a b : Expr) : MetaM Bool := g.withContext do
-  let reads := [``fictionet_layer_tcp.conn.Incarnation.cold_mask, ``fictionet_layer_tcp.conn.Incarnation.ends]
   let row := ``fictionet_layer_tcp.conn.Conn.incarnation
-  for read in reads do
+  let reads := [(row, ``fictionet_layer_tcp.conn.Incarnation.cold_mask), (row, ``fictionet_layer_tcp.conn.Incarnation.ends),
+    (``fictionet_layer_tcp.conn.Conn.settings, ``fictionet_layer_tcp.conn.Settings.tos)]
+  for (row, read) in reads do
     let x ← TcpRowKept.field a [row, read]
     let y ← TcpRowKept.field b [row, read]
     unless ← withReducible (isDefEq x y) do return false
-  let same ← reads.mapM fun read => do
+  let same ← reads.mapM fun (row, read) => do
     let x ← mkAppM read #[← mkAppM row #[a]]
     mkExpectedTypeHint (← mkEqRefl x) (← mkEq x (← mkAppM read #[← mkAppM row #[b]]))
   g.assign (← mkAppM ``TcpRowKept.MarkKept.same same.toArray)
@@ -253,7 +256,7 @@ partial def TcpRowKept.closeMark (fuel : Nat) (used : List Expr) : TacticM Unit 
         evalTactic (← `(tactic| refine TcpRowKept.MarkKept.trans ?_ (TcpRowKept.MarkKept.trans $f ?_)))
       let bit :: more ← getGoals | throwError "mark_close: no goal"
       let rest ← Tactic.run bit <| withoutRecover <|
-        evalTactic (← `(tactic| (refine TcpRowKept.MarkKept.bits ?_ rfl; mark_show; mark_bits)))
+        evalTactic (← `(tactic| (refine TcpRowKept.MarkKept.bits ?_ rfl rfl; mark_show; mark_bits)))
       unless rest.isEmpty do throwError "mark_close: the mark was written otherwise"
       setGoals more
       if t.isSome then TcpRowKept.closeMark (fuel - 1) ((t.map (·.1)).toList ++ used)
