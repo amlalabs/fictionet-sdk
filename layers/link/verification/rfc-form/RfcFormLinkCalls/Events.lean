@@ -95,9 +95,15 @@ inductive Ev where
   /-- An owed solicitation for `target`, at `t`. -/
   | ns (t : Nat) (target : Ip6) (act : Action) (opts : List RawOption) (ip : IpFields)
       (icmp : Bytes) (r : Request) (w : Bytes)
-  /-- An owed solicitation the host cannot send at `t`: it has no assigned
-  address to send it from (`solicitationSource`). -/
+  /-- An owed solicitation the host cannot send at `t`, while the address to
+  send it from is tested (`NdState.AwaitsTest`): it stays owed, its timer
+  starts again, and it is not counted. RFC 4861 section 7.2.2 counts the
+  solicitations sent. -/
   | nsUnsendable (t : Nat) (target : Ip6) (act : Action)
+  /-- The host gives up the neighbor `target` at `t`, when its next
+  solicitation is due: no address is assigned to send it from and none is
+  tested (`Rfc.Step`). -/
+  | nsEnds (t : Nat) (target : Ip6)
   /-- A Duplicate Address Detection solicitation for `a`, at `t`. -/
   | dadNs (t : Nat) (a : Ip6) (opts : List RawOption) (ip : IpFields) (icmp : Bytes)
       (r : Request) (w : Bytes)
@@ -238,7 +244,7 @@ deferred at every time since its deadline: the deferral's own step reads the
 deadlines at `t - 1` first (`missedAt`), and a frame not moved there was
 missed then. A solicitation is moved only when an address was assigned at
 `t - 1` to send it from: without one it could not have gone then
-(`nsUnsendable` makes no frame), and the deferral did not delay it. No other
+(`NdState.AwaitsTest`), and the deferral did not delay it. No other
 timer moves, and nothing moves past the time after the last deferral.
 -/
 /-- The layer below deferred at `t - 1`, a frame due by `due` was due by
@@ -263,6 +269,13 @@ def NaAnswers (c : Config) (n : NdState) (s : Solicited) (t : Nat) (reply : Repl
         (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)]
         [(s.received + maxAnycastDelayTime, reply)])
 
+/-- No address is assigned to send a solicitation from, and one is tested.
+RFC 4862 section 5.4: "A tentative address is not considered "assigned to an
+interface" in the traditional sense." The solicitation waits for the end of the
+test, which has its own timer. -/
+def NdState.AwaitsTest (n : NdState) : Prop :=
+  (¬ ∃ a, n.assigned a = true) ∧ ∃ a, n.tentative a = true
+
 /-- Whether any active Neighbor Discovery timer in `n` has already passed its
 deadline plus `c.timerSlack` at time `t` (while IPv6 is enabled), a frame
 moved by a deferral (`NdState.Moved`) not counting at `t`. -/
@@ -285,7 +298,7 @@ def NdState.Overdue (c : Config) (n : NdState) (t : Nat) : Prop :=
        ((en.reach = .incomplete ∨ en.reach = .probe) ∧
         (a, .multicastNs) ∉ n.owedNs ∧ (a, .unicastNs) ∉ n.owedNs ∧
         max (n.since a + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t))) ∨
-    (∃ a act, (a, act) ∈ n.owedNs ∧
+    (∃ a act, (a, act) ∈ n.owedNs ∧ ¬ n.AwaitsTest ∧
       max (max ((n.nsTimes a).getLast?.getD 0) (n.since a) + n.vars.retransTimer) n.retransChangedAt +
         c.timerSlack < t ∧
       ¬ n.Moved t (max (max ((n.nsTimes a).getLast?.getD 0) (n.since a) + n.vars.retransTimer)
