@@ -573,7 +573,7 @@ theorem finish_apply6_cache_update {s s' : ArrayLink} {now : U64} {at' : Usize} 
     (h : discovery.Link.finish_apply6 Mem s now at' p = ok s') :
     FinishApply6CacheUpdatePost s s' at' p := by
   unfold discovery.Link.finish_apply6 at h
-  simp only [mem_cache_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
+  simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
   obtain ⟨sl, update, h⟩ := result_bind_eq_ok h
   obtain ⟨inside, value⟩ := slice_update_ok_bounds s.nd.cache at' p sl update
   rw [cache_len_8] at inside

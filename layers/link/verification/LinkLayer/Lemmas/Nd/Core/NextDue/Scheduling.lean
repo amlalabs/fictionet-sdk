@@ -124,7 +124,7 @@ theorem ns_due_spec (s : ArrayLink) (n : nd.Neighbour6) (small : s.nd.own_len.va
   unfold discovery.Link.ns_due nsDueAt awaitsTest
   rw [assigned_source_eq s.nd small, Std.bind_ok, test, Std.bind_ok, spaced, ← isTested]
   by_cases waits : sourceIn (s.nd.own.val.take s.nd.own_len.val) = 0#u128 ∧ tested = true
-  · exact ⟨_, by simp [waits], by simp [waits, u64_max_val]⟩
+  · exact ⟨core.num.U64.MAX, by simp [waits], by simp [waits]⟩
   · exact ⟨due, by simp [waits, active], by simp [waits, dueValue, readyValue, activeAt]⟩
 
 /-- What `next_due_loop1_spec` gives about `d`. -/
@@ -177,11 +177,13 @@ theorem next_due_loop1_spec (s : ArrayLink) (small : s.nd.own_len.val ≤ 4) :
     have hstep : ∃ due1 : U64,
         (if n.address != 0#u128 then do
           let due2 ← if n.deadline < due then ok n.deadline else ok due
-          let b ← match n.want_ns with
-            | nd.Solicit.Nothing => ok true | nd.Solicit.Multicast => ok false | nd.Solicit.Unicast => ok false
+          let (wanted, b) ← match n.want_ns with
+            | nd.Solicit.Nothing => ok (nd.Solicit.Nothing, true)
+            | nd.Solicit.Multicast => ok (nd.Solicit.Multicast, false)
+            | nd.Solicit.Unicast => ok (nd.Solicit.Unicast, false)
           if b then ok due2
           else do
-            let ready ← discovery.Link.ns_due Mem s n
+            let ready ← discovery.Link.ns_due Mem s { n with want_ns := wanted }
             if ready < due2 then ok ready else ok due2
         else ok due) = ok due1 ∧
         due1.val ≤ due.val ∧
@@ -206,12 +208,12 @@ theorem next_due_loop1_spec (s : ArrayLink) (small : s.nd.own_len.val ≤ 4) :
         rw [hdue2_eq, Std.bind_ok]
         cases hwn : n.want_ns with
         | Nothing =>
-          simp only [Std.bind_ok, ↓reduceIte]
+          simp only [Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
           exact ⟨due2, rfl, hle2_d, fun _ => ⟨hle2_n, fun h => absurd rfl h⟩,
             hcase2.imp id (fun h => ⟨hnz, Or.inl h⟩)⟩
         | Multicast | Unicast =>
-          simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
-          obtain ⟨ready, hready, hrv_act⟩ := ns_due_spec s n small
+          simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+          obtain ⟨ready, hready, hrv_act⟩ := ns_due_spec s { n with want_ns := _ } small
           rw [hready, Std.bind_ok]
           by_cases hrlt : ready < due2
           · rw [ite_eq_left_of_eq_true _ _ (eq_true hrlt)]

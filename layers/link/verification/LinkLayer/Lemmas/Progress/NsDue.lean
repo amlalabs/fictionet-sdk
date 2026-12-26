@@ -368,7 +368,13 @@ theorem step_nsFine {c : _root_.Link.Calls.Config}
     by_cases hpt : p.1 = target
     · left; simp [hpt]
     · right; right
-      exact ⟨List.mem_of_mem_erase hp, by simp [hpt], rfl, rfl, rfl⟩
+      exact ⟨hp, by simp [hpt], rfl, rfl, rfl⟩
+  | nsEnds t _ =>
+    replace hstep := LinkStep.nsEnds_iff.mp hstep
+    obtain ⟨m, en, hstep⟩ := hstep
+    have hle := hstep.clock_le
+    obtain rfl := hstep.next
+    exact ⟨hle, ((nsFine_setEntry _ t _ _ false).frame rfl rfl rfl rfl rfl).mono hle⟩
   | dadNs t _ _ _ _ _ _ =>
     replace hstep := LinkStep.dadNs_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep

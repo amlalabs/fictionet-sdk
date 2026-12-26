@@ -232,11 +232,16 @@ theorem step_nsKind {c : _root_.Link.Calls.Config}
     obtain ⟨m, hstep⟩ := hstep
     obtain rfl := hstep.next
     exact h.sub (fun _ hp => List.mem_of_mem_erase hp) rfl
-  | nsUnsendable t target act =>
+  | nsUnsendable _ _ _ =>
     replace hstep := LinkStep.nsUnsendable_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     obtain rfl := hstep.next
-    exact h.sub (fun _ hp => List.mem_of_mem_erase hp) rfl
+    kind_same h
+  | nsEnds t _ =>
+    replace hstep := LinkStep.nsEnds_iff.mp hstep
+    obtain ⟨m, en, hstep⟩ := hstep
+    obtain rfl := hstep.next
+    kind_same (nsKind_setEntry h t _ _ false)
   | dadNs t _ _ _ _ _ _ =>
     replace hstep := LinkStep.dadNs_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep

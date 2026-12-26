@@ -199,7 +199,8 @@ theorem forget6_now_rs {s s' : ArrayLink} {place : Usize}
   obtain ⟨_, noted, h⟩ := bind_ok_elim h
   obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
-  rw [ok.injEq] at h; rw [← h]; exact note_ns_evicted_now_rs noted
+  have kept := note_ns_evicted_now_rs noted
+  rw [ok.injEq] at h; rw [← h]; exact ⟨kept.1, kept.2⟩
 
 theorem drop_router_rs {n n' : ArrayNd} {r : U128}
     (h : nd.Nd.drop_router Mem n r = ok n') : rsFields n' = rsFields n := by
