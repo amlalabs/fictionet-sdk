@@ -81,7 +81,6 @@ private theorem transport_wrap_v4_suffix
     exact .snoc (.snoc initial wrapStep') ageStep
   have eff : s'.host.now.val = r.clock l now := by
     rw [clock, show r.clock l now = max (callTime now) (r.latest l) by rfl, ← atSt.now_eq]
-    rfl
   have timed : r.At (r.clock l now) es := by
     intro event member t eventTime
     rcases List.mem_cons.mp member with rfl | member
@@ -167,7 +166,6 @@ private theorem transport_wrap_v6_suffix
     exact .snoc (.snoc initial wrapStep') ageStep
   have eff : s'.host.now.val = r.clock l now := by
     rw [clock, show r.clock l now = max (callTime now) (r.latest l) by rfl, ← atSt.now_eq]
-    rfl
   have timed : r.At (r.clock l now) es := by
     intro event member t eventTime
     rcases List.mem_cons.mp member with rfl | member
@@ -193,7 +191,7 @@ private theorem transport_wrap_v6_suffix
     simp [RfcFormIpReading.ipReading, frame, ipAddrOf_eq, ipWire_eq_ev]
   have reached := atSt.of_routed_suffix localRun (atSt.hops_after localRun)
     after fitted.settled.limits fitted.limit4_eq redirect
-    (by rw [shape]; rfl) (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down
+    (by rw [shape]) (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down
     (taken := by simp [xs])
   have frameEvent : NativeTransportFrameEvent s'.host.now.val s.host.now.val
       (sendOf rq (wire (out.val.drop hd.len.val))) frame ev := by
@@ -241,8 +239,5 @@ theorem IpNativeUnifiedRel.transport_route_of_append
       IpNativeRoutedStep c₀ before event after ∧
       NativeTransportRouteAt before event :=
   reached.transport_route_history l event tail rfl
-
-#print axioms IpNativeUnifiedRel.transport_wrap_suffix
-#print axioms IpNativeUnifiedRel.transport_route_of_append
 
 end StackGlue.Poll
