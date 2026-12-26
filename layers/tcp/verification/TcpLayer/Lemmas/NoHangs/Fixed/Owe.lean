@@ -71,9 +71,7 @@ theorem queue_owed_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {o :
       have same : (Slice.set places slot o).length = places.length := by simp
       rw [same, Slice.set_val_eq, List.getElem?_set] at held
       split at held
-      · split at held
-        · exact Option.some.inj held ▸ lives was
-        · cases held
+      · exact Option.some.inj held ▸ lives was
       next other =>
       refine (hq.plain was).owed reset ⟨_, read, k, lt_of_le_of_ne (by scalar_tac) fun last => other ?_, held⟩
       have total := TcpLayerArrive.add_ok _ _ _ sum
