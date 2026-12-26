@@ -134,7 +134,7 @@ theorem TransportRetryCrossed.token_names_next_hop {isIp : Bool} {s s' : Stack R
       (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip) ∧ hd.requested.next_hop = .V6 address ∧
       index.val < 8 ∧ s'.link.nd.cache.val[index.val]? = some row ∧
       row.address = core.num.U128.from_be_bytes address ∧ row.failed = false ∧
-      row.entry.reach = .Incomplete ∧ row.resolution = hop ∧ hop ≠ 0#u128 := by
+      row.entry.reach = .Incomplete ∧ core.num.U128.from_be_bytes address = hop ∧ hop ≠ 0#u128 := by
   cases crossed with
   | linkWait ethernet header _ _ resolving _ =>
     obtain ⟨_, read, found⟩ := LinkEffect.resolving_v6_read s'.link _
