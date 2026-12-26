@@ -271,17 +271,16 @@ theorem cooled_hop6 {c : Config} {log : List LinkEvent} {x : LinkHost}
   | @snoc log q q' e ran step ih =>
     have earlier why dropped (mem : .rule (.deviceRefusedOwn why dropped) ∈ log) : False :=
       none_ why dropped (List.mem_append_left _ mem)
-    have plain : PlainSolicits log := fun _ _ _ _ _ _ _ _ mem => plain _ _ _ _ _ _ _ _ (List.mem_append_left _ mem)
+    have plainly : PlainSolicits log := fun _ _ _ _ _ _ _ _ mem => plain _ _ _ _ _ _ _ _ (List.mem_append_left _ mem)
     have old (cools : q.state.nd.failedUntil a = some til) : LookupFailed c (log ++ [e]) q' a.toList :=
-      (ih earlier plain cools).step step
+      (ih earlier plainly cools).step step
     cases e with
     | rule | address4 | address6 =>
       obtain ⟨_, stepped, rfl⟩ : ∃ state, _root_.Link.Calls.Step (q.settings c) q.state _ state ∧
           q' = { q with state } := by first | exact step.2 | exact step
-      rcases step_cooled6 stepped (by first | exact nofun | exact fun why dropped is => none_ why dropped (by simp [is])) cools
-        with was | ⟨owed, counted⟩
+      rcases step_cooled6 stepped (fun why dropped is => none_ why dropped (by cases is <;> simp)) cools with was | ⟨owed, counted⟩
       · exact old was
-      · obtain ⟨ether, wire, made, asks⟩ := solicited_made ran earlier plain counted
+      · obtain ⟨ether, wire, made, asks⟩ := solicited_made ran earlier plainly counted
         exact ⟨.inl owed, made_more _ ⟨ether, wire, made, .inr asks⟩⟩
     | broadcasts | neighbour | station => cases step; exact old cools
     | dropped => obtain ⟨-, rfl⟩ := id step; exact old cools
