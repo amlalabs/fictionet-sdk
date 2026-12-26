@@ -154,9 +154,10 @@ public import FictionetStack.Groups.Stack_sync6
 public import FictionetStack.Groups.Stack_poll_maintenance_now
 public import FictionetStack.Groups.Stack_impl_config_gen
 public import FictionetStack.Groups.sockets_upper_SocketSet_has_ipv4_bootstrap
-public import FictionetStack.Groups.Stack_impl_sizes
 public import FictionetStack.Groups.Stack_impl_addresses
 public import FictionetStack.Groups.Stack_impl_sources
+public import FictionetStack.Groups.Stack_impl_sizes
+public import FictionetStack.Groups.iface_InterfaceOf_copy_to_udp
 public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets_slow
 public import FictionetStack.Groups.iface_InterfaceOf_pull_phase
 public import FictionetStack.Groups.tx_Stack_tcp_first
