@@ -25,7 +25,7 @@ structure PublicSourceDrop where
   occ : Option PublicSourceOccurrence
   /-- That lookup, for an entry of the public history. An ordinary packet has its token in
   the model's run. -/
-  token : Option U64
+  token : Option U128
 
 /-- What the pull that empties the slot answers. -/
 def PublicSourceDrop.report (d : PublicSourceDrop) : Ab := .IpResult (some d.slot) (.Refused .AddressUnreachable6)
