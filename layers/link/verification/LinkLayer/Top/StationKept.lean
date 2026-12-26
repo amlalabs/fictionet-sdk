@@ -1,8 +1,10 @@
 import LinkLayer.Effect.Entry.Deferred
 import LinkLayer.Effect.Header
 import LinkLayer.Effect.HeaderFrame
+import LinkLayer.Effect.MtuFor
 import LinkLayer.Effect.Refused
 import LinkLayer.Lemmas.Arp.Clock
+import LinkLayer.Top.Hardware
 import LinkLayer.Top.ReceiveLimit
 import LinkLayer.Top.WantRetry
 
@@ -34,6 +36,17 @@ theorem trans (first : StationLater a b) (next : StationLater b c) : StationLate
 theorem address (later : StationLater a b) : b.address = a.address := congrArg (·.2.2.2.1) later.1
 
 theorem medium (later : StationLater a b) : b.medium = a.medium := congrArg (·.2.2.2.2) later.1
+
+theorem device_mtu (later : StationLater a b) : b.device_mtu = a.device_mtu := congrArg (·.1) later.1
+
+/-- `Link::hardware_addr` answers what it did: the station's address, or none on bare IP. -/
+theorem hardware_addr (later : StationLater a b) : Link.hardware_addr Mem b = Link.hardware_addr Mem a := by
+  rw [LinkHardware.hardware_addr_spec, LinkHardware.hardware_addr_spec, later.medium, later.address]
+
+/-- The link MTU toward an IPv4 next hop is what it was. Toward an IPv6 one a router may change it. -/
+theorem mtu_for_v4 (later : StationLater a b) (hop : Std.Array U8 4#usize) :
+    Link.mtu_for Mem b (.V4 hop) = Link.mtu_for Mem a (.V4 hop) := by
+  rw [LinkEffect.mtu_for_v4, LinkEffect.mtu_for_v4, later.device_mtu]
 
 /-- Every step keeps both. -/
 private theorem keeper (start : ArrayLink) : Keeper (StationLater start) :=
