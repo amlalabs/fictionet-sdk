@@ -644,12 +644,12 @@ theorem onTime_of_cleanAt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (fun missed settled live perm related => hclean ⟨missed, settled, live, perm, related⟩)
 
 /-- Any `StateInv` state at `s'.now ≤ t` with `missedDeadline = false` and `¬ Overdue c t`
-automatically has `dropped = []`, hence satisfies `CleanAt c s' q' t`. -/
-theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
+automatically has `dropped = []`, hence satisfies `SettledAt c s' q' t`. -/
+theorem settledAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
     {q' : _root_.Link.Calls.State} {t : Nat}
     (inv' : StateInv c s' q') (hle : s'.now.val ≤ t)
-    (hnm' : q'.nd.missedDeadline = false) (hnod' : ¬ Late c q'.nd t) :
-    CleanAt c s' q' t := by
+    (hnm' : q'.nd.missedDeadline = false) (hnod' : ¬ q'.nd.Overdue c t) :
+    SettledAt c s' q' t := by
   obtain ⟨dropped, live, hperm, hdrop, hlive⟩ := inv'.owed_nd_rel
   have hdnil : dropped = [] := by
     cases hd : dropped with
@@ -669,6 +669,14 @@ theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
           cases hb
   rw [hdnil, List.nil_append] at hperm
   exact ⟨hnm', hnod', live, hperm, hlive⟩
+
+/-- The same inside a call, where nothing is late. -/
+theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
+    {q' : _root_.Link.Calls.State} {t : Nat}
+    (inv' : StateInv c s' q') (hle : s'.now.val ≤ t)
+    (hnm' : q'.nd.missedDeadline = false) (hnod' : ¬ Late c q'.nd t) :
+    CleanAt c s' q' t :=
+  ⟨hnm', hnod', (settledAt_of_not_overdue inv' hle hnm' fun over => hnod' (.of_overdue over)).2.2⟩
 
 /-- `CleanAt` is preserved by advancing the clock from `s.now` to `now'` when `t = now'.val`. -/
 theorem cleanAt_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}

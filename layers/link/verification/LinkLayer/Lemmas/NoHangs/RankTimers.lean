@@ -21,7 +21,7 @@ namespace LinkNoHangs
 
 /-- **The timers lower or keep the core and put the ND flag down.** -/
 theorem timers_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
+    (inv : StateInv c s q)
     (htm : discovery.Link.timers Mem s s.now = ok s') :
     coreWakeRank s' ≤ coreWakeRank s ∧ unresolvedCount s' = unresolvedCount s ∧
       arpFlag s' = arpFlag s ∧ dueFlag s' = 0 ∧ nhRank s' ≤ nhRank s := by
@@ -46,11 +46,10 @@ theorem prune_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root_
       arpFlag s1 = arpFlag s ∧ dueFlag s1 ≤ dueFlag s ∧ (s.due.val ≤ s.now.val → dueFlag s1 = 0) := by
     by_cases hge : s.now ≥ s.due
     · rw [ite_eq_left hge] at h1
-      have hdue : s.due.val ≤ s.now.val := hge
       obtain ⟨s2, _, q2, tpost⟩ := timers_spec inv
       rw [tpost.run, ok.injEq] at h1
       subst h1
-      obtain ⟨core, unres, arp, due, -⟩ := timers_rank inv hdue tpost.run
+      obtain ⟨core, unres, arp, due, -⟩ := timers_rank inv tpost.run
       exact ⟨q2, tpost.inv, tpost.now_eq, core, unres, arp, by rw [due]; exact Nat.zero_le _,
         fun _ => due⟩
     · rw [ite_eq_right hge, ok.injEq] at h1

@@ -62,15 +62,14 @@ theorem settle_wake {c : _root_.Link.Calls.Config} {s a s2 s3 : ArrayLink}
       (nhRank a ≤ nhRank s2 → pureNextDue s2 = pureNextDue a ∧
         knownNdCount s2 = knownNdCount a ∧ (a.due.val ≤ a.now.val → dueFlag a = 0)) := by
     cases settle.timers with
-    | due hge run =>
-      have hdue : a.due.val ≤ a.now.val := hge
+    | due _ run =>
       obtain ⟨s2', es, q2, tpost⟩ := timers_spec inv1
       rw [tpost.run, ok.injEq] at run
       subst run
-      refine ⟨q2, tpost.inv, tpost.now_eq, (timers_rank inv1 hdue tpost.run).2.2.2.2,
+      refine ⟨q2, tpost.inv, tpost.now_eq, (timers_rank inv1 tpost.run).2.2.2.2,
         tpost.fields_kept.2.2.2.2.2.1, tpost.fields_kept.2.2.2.1,
         timers_arp_count inv1 tpost.run, tpost.fields_kept.1, fun eq => ?_⟩
-      obtain ⟨d0, pn, kn⟩ := timers_same inv1 hdue tpost.run eq
+      obtain ⟨d0, pn, kn⟩ := timers_same inv1 tpost.run eq
       exact ⟨pn, kn, fun _ => d0⟩
     | early hnot =>
       exact ⟨_, inv1, rfl, le_refl _, le_refl _, rfl, rfl, rfl,
