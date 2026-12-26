@@ -106,7 +106,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         exact ⟨s4, fun K => by simp [Std.bind_ok], rfl, by omega, by omega, fun h => absurd rfl h⟩
       | Multicast | Unicast =>
         obtain ⟨ready, hready, hreadyv⟩ := ns_due_spec s4 place small
-        rw [nsDueAt_congr hs3_nd_f.nd_own hs3_nd_f.nd_own_len hs3_nd_f.nd_retrans_ms] at hreadyv
+        rw [nsDueAt_congr (n' := s4.nd) hs3_nd_f.nd_own hs3_nd_f.nd_own_len hs3_nd_f.nd_retrans_ms] at hreadyv
         have hs5_due : (if ready < s4.due then ready else s4.due).val = min s4.due.val ready.val := by
           split <;> scalar_tac
         have hrow : { place with want_ns := place.want_ns } = place := rfl
@@ -219,8 +219,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     have hfin_exec : discovery.Link.finish_apply6 Mem
         { s3 with resolution_serial := serial } s.now at1 place = ok s' := by
       unfold discovery.Link.finish_apply6
-      rw [array_as_mut_eq, Std.bind_ok]
-      simp only [uncurry_apply_pair, hsl3, Std.bind_ok]
+      simp only [array_as_mut_eq, uncurry_apply_pair, hsl3, Std.bind_ok]
       change (Link.schedule Mem s4_pre place.deadline >>= _) = _
       rw [hsch1, Std.bind_ok]
       refine (hs5_exec _).trans ?_
@@ -375,7 +374,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       have hinv_m := inv.with_missedDeadline q_fin.nd.missedDeadline (fun h => hmd_ret (hqcol_f.missed_deadline (by unfold _root_.Link.Calls.missedAt at hm; exact hm.mpr (Or.inl h))))
       have hq_f4 : q_fin.failed4 = q.failed4 := by
         rw [hqfin_eq]
-        exact runs_preserve_failed4 hruns_col (fun e he _ _ hs => ((hsil_col e he).keeps hs).failed4)
+        exact (runs_preserve_failed4 hruns_col (fun e he _ _ hs => ((hsil_col e he).keeps hs).failed4)).trans rfl
       have hqfin_arp : q_fin.arp = q.arp := by rw [hqfin_eq]; exact hqcol_f.arp
       have hqfin_rt : q_fin.nd.routerTold = q.nd.routerTold := by rw [hqfin_eq]; exact hqcol_f.router_told
       have hqfin_addrs4 : q_fin.addrs4 = q.addrs4 := by rw [hqfin_eq]; exact hqcol_f.addrs4
@@ -522,7 +521,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             case ownRefusedInv =>
               have hdr : q_fin.nd.dadRefused = q.nd.dadRefused := by
                 rw [hqfin_eq]
-                exact runs_preserve_dadRefused hruns_col (fun e he _ _ hs => ((hsil_col e he).keeps hs).dadRefused)
+                exact (runs_preserve_dadRefused hruns_col (fun e he _ _ hs => ((hsil_col e he).keeps hs).dadRefused)).trans rfl
               rw [hdr, hqfin_started]; (try rw [hs'_nd]); (try rw [hs'_keep.now])
               exact inv.own_refused_inv
             case cacheNodup =>
@@ -557,23 +556,6 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               intro a hanz dl hdl
               have hfu : q_fin.nd.failedUntil (ip6Of a) = q_col.nd.failedUntil (ip6Of a) := by rw [hqfin_eq]
               rw [hfu, hcooldown_col a hanz dl hdl]
-              constructor
-              · rintro ⟨row, hrow, haddr, hrf, hrdl⟩
-                obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hrow
-                by_cases hja : j = at1.val
-                · subst hja; rw [List.getElem_set_self] at hrf; rw [hpl_live] at hrf; cases hrf
-                · rw [List.getElem_set_ne (Ne.symm hja)] at haddr hrf hrdl
-                  have hms : (s.nd.cache.val.set at1.val place)[j]'(by simpa using hj) = s.nd.cache.val[j]'(by simpa using hj) :=
-                    List.getElem_set_ne (Ne.symm hja) _
-                  exact ⟨_, hms ▸ List.getElem_mem (by simpa using hj), haddr, hrf, hrdl⟩
-              · rintro ⟨row, hrow, haddr, hrf, hrdl⟩
-                obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hrow
-                by_cases hja : j = at1.val
-                · subst hja; rw [List.getElem_set_self] at hrf; rw [hpl_live] at hrf; cases hrf
-                · rw [List.getElem_set_ne (Ne.symm hja)] at haddr hrf hrdl
-                  have hms : (s.nd.cache.val.set at1.val place)[j]'(by simpa using hj) = s.nd.cache.val[j]'(by simpa using hj) :=
-                    List.getElem_set_ne (Ne.symm hja) _
-                  exact ⟨_, hms ▸ List.getElem_mem (by simpa using hj), haddr, hrf, hrdl⟩
             case owedNsPerm =>
               rw [hqfin_eq, hs'_nd]; dsimp only; rw [hc_val]; exact hns_perm'
             case nsTimesBound =>

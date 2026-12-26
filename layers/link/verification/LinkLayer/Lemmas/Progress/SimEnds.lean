@@ -64,7 +64,8 @@ theorem sim_step_nsEnds (si : SimInv c dom rdom q t) (answered : q.nd.owedNa = [
     simp [q', _root_.Link.Calls.NdState.setEntry]
   have inv : SimInv c dom rdom q' t :=
     { dom_nodup := si.dom_nodup, dom_valid := si.dom_valid, arp_owed_nil := si.arp_owed_nil
-      clock_le := le_refl _, ipv6_enabled := si.ipv6_enabled, missed_false := rfl, not_overdue := fun late => si.not_overdue (overdue_after_collect late)
+      clock_le := le_refl _, ipv6_enabled := si.ipv6_enabled, missed_false := rfl
+      not_overdue := fun late => si.not_overdue (overdue_after_collect (m := false) late)
       transmits_one := si.transmits_one, bareIp_false := si.bareIp_false, mtu_bounds := si.mtu_bounds
       own_nodup := si.own_nodup, own_valid := si.own_valid, dad_inv := si.dad_inv
       cache_dom := fun x en' there => si.cache_dom x en' (held there).2

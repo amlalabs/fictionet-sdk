@@ -119,14 +119,14 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     have hm := hstep.missed
     obtain rfl := hstep.next
     exact ⟨missedAt_false hm hnm hnod, fun late =>
-      hnod (late_after_refresh_since (fun _ _ _ there => there) (fun _ there => there) late), hmatch⟩
+      hnod (late_after_refresh_since (fun _ _ _ there => there) (fun _ there => there) (m := m) late), hmatch⟩
   | nsEnds t' target =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.nsEnds_iff.mp hstep
     obtain ⟨m, en, hstep⟩ := hstep
     have hm := hstep.missed
     obtain rfl := hstep.next
-    exact ⟨missedAt_false hm hnm hnod, fun late => hnod (overdue_after_collect late), hmatch.forgotten t target⟩
+    exact ⟨missedAt_false hm hnm hnod, fun late => hnod (overdue_after_collect (m := m) late), hmatch.forgotten t target⟩
   | dadEnd t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.dadEnd_iff.mp hstep
@@ -300,14 +300,14 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     have hrc := hstep.collectable
     have hm := hstep.missed
     obtain rfl := hstep.next
-    exact ⟨missedAt_false hm hnm hnod, fun late => hnod (overdue_after_collect late), hmatch.forgotten t a⟩
+    exact ⟨missedAt_false hm hnm hnod, fun late => hnod (overdue_after_collect (m := m) late), hmatch.forgotten t a⟩
   | evict t' cl a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.evict_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hm_f := missedAt_false hstep.missed hnm hnod
     have hset_nod : ¬ Late c ({ q.nd.setEntry t a none false with missedDeadline := m } : _root_.Link.Calls.NdState) t :=
-      fun late => hnod (overdue_after_collect late)
+      fun late => hnod (overdue_after_collect (m := m) late)
     have hset_match : OwedNsMatched { q.nd.setEntry t a none false with missedDeadline := m } := hmatch.forgotten t a
     have hb := hstep.body
     cases cl with
