@@ -26,7 +26,7 @@ def NoCallAbove (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : Prop :=
   ∀ asked, .down (.request asked) ∈ h → ∃ why, .unsent why ∈ h
 
 theorem NoCallAbove.nil : NoCallAbove ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :=
-  ⟨fun _ no => nomatch no, fun _ no => nomatch no⟩
+  ⟨(fun _ no => nomatch no), fun _ no => nomatch no⟩
 
 theorem NoCallAbove.append {a b : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (first : NoCallAbove a) (next : NoCallAbove b) :
     NoCallAbove (a ++ b) :=

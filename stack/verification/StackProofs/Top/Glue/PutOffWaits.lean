@@ -74,7 +74,7 @@ theorem ipKeeper : IpKeeper (R := R) (MB := MB) (PutOffWaits medium l) where
   lower_progress ran held := held.ip (.lower_progress ran)
   set_acquiring4 ran held := held.ip (.set_acquiring4 ran)
   emit ran held := held.ip (.emit ran)
-  unsent ran held := held.ip (.unsent ran)
+  unsent {_ _ now why} ran held := held.ip (.unsent (now := now) (why := why) ran)
   want ran held := held.ip (.want ran)
   wrap ran held := held.ip (.wrap ran)
   prepare ran held := held.ip (.prepare StackDriven.ipMem_laws ran)

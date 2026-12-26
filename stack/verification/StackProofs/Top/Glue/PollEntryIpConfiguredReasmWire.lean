@@ -258,6 +258,7 @@ theorem reasmInv_weaken_cfg {cfg₁ cfg₂ : HostConfig}
       exact ⟨r', hm, slotMatches_weaken_cfg hDest hsm⟩
     · obtain ⟨i, hi⟩ := hmem k r' hk
       exact ⟨i, { hi with slot_matches := slotMatches_weaken_cfg hDest hi.slot_matches }⟩
+  turnOrder := h.turnOrder
 
 /-- From any `IpConfiguredInv`, obtain a single merged `reasmCfg` that agrees on
 all timeouts, contains all current `hostOf c e4 e6 g4 g6` destinations, and
