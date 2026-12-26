@@ -1,6 +1,7 @@
 import FictionetStack.Groups.arena_mtu
 import IpLayer.Top.Rfc.Reasm6Delivers
 import LinkLayer.Top.Driven
+import LinkLayer.Top.Settings
 import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Lemmas.LinkNotices
 import StackProofs.Top.Driven.Own
@@ -71,10 +72,8 @@ theorem stack_new_own {R MB : Usize}
   obtain ⟨⟨larenas, link0, _, hlinkNew, hlinkEq⟩, hnow, _, hdue, hldue, harp,
       _, hdmtu, hlmtu, hcast, _, _, _, _, _, _, _, _, hcfgEq, hipNow⟩ :=
     stack_new_set_loopback_parts medium address mtu sources ipv4Ids initMs loopback start setLb
-  have hlink0Now : link0.now = 0#u64 := by
-    match LinkEffect.link_new_to_run linkMem fictionet_layer_link.memory.Config.DEFAULT
-        larenas medium address sources (UScalar.cast .U32 mtu) (some link0) hlinkNew with
-    | .created (fields := f) .. => exact f.nowEq
+  have hlink0Now : link0.now = 0#u64 :=
+    (link_new_initial_fields larenas medium address sources (UScalar.cast .U32 mtu) link0 hlinkNew).2.2.2.2.2.2.2.2.1
   refine ⟨?_, ?_, ?_, ?_⟩
   · dsimp only
     rw [hdue, hldue, harp, min_self]
@@ -151,10 +150,8 @@ theorem link_advanced_driven_and_inv
       obtain ⟨_, _, _, _, q0, _, _, hInv0⟩ :=
         LinkLayerState.new_ok_refines_eth fictionet_layer_link.memory.Config.DEFAULT
           arenas address sources deviceMtu h1280 link0 start
-      have hNow0 : link0.now = 0#u64 := by
-        match LinkEffect.link_new_to_run linkMem fictionet_layer_link.memory.Config.DEFAULT
-            arenas .Ethernet address sources deviceMtu (some link0) start with
-        | .created (fields := f) .. => exact f.nowEq
+      have hNow0 : link0.now = 0#u64 :=
+        (link_new_initial_fields arenas .Ethernet address sources deviceMtu link0 start).2.2.2.2.2.2.2.2.1
       have hLe : link0.now.val ≤ (LinkEffect.advancedNow link0.now initMs).val := by
         rw [hNow0]; exact Nat.zero_le _
       exact Or.inl ⟨_, q0.at (LinkEffect.advancedNow link0.now initMs).val,
@@ -342,10 +339,8 @@ theorem iface_new_initial_facts {R MB : Usize} {D : Type}
     obtain ⟨⟨larenas, link0, hArenas, hLinkNew, hLinkEq⟩, hNow, hTurn, hDue, hLDue, hArp,
         _, _, _, hCast, ip0, ipCfg, limits, hLim, hValid, hIpNew, hIpCfg, hIpEq, hIpCfgEq, hIpNow⟩ :=
       stack_new_set_loopback_parts medium linkAddr mtu1 linkSources ipv4Ids initMs caps.loopback hStackNew hSetLb
-    have hLink0Now : link0.now = 0#u64 := by
-      match LinkEffect.link_new_to_run linkMem fictionet_layer_link.memory.Config.DEFAULT
-          larenas medium linkAddr linkSources (UScalar.cast .U32 mtu1) (some link0) hLinkNew with
-      | .created (fields := f) .. => exact f.nowEq
+    have hLink0Now : link0.now = 0#u64 :=
+      (link_new_initial_fields larenas medium linkAddr linkSources (UScalar.cast .U32 mtu1) link0 hLinkNew).2.2.2.2.2.2.2.2.1
     refine
       { devEq := rfl
         nowEq := rfl
@@ -426,9 +421,7 @@ theorem iface_new_network_invariants {R MB : Usize} {D : Type}
     linkSources s.cx.device_ip_mtu s.stack.last_now link0 hLinkNew
   have hLinkMed : s.stack.link.medium = medium := by
     rw [hLinkEq]
-    match LinkEffect.link_new_to_run linkMem fictionet_layer_link.memory.Config.DEFAULT
-        larenas medium linkAddr linkSources s.cx.device_ip_mtu (some link0) hLinkNew with
-    | .created (fields := lf) .. => exact lf.mediumEq
+    exact (LinkLayerTop.link_new_settings hLinkNew).1
   have hBuild := ip_build_of_stack_ip_new mtu caps.loopback limits ip0 ipCfg
     (by rw [← hMtuVal]; exact hMtuLo) hLimValid hIpNew hIpCfg
   obtain ⟨g4, g6, hIpRel⟩ :=
