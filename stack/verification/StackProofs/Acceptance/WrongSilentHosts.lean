@@ -357,6 +357,7 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     · exact short a is
     · exact (fine (asks runs)).2 some_
     · exact short a is
+    · exact short a is
   · exact no rfl
   · cases no
   · cases no
