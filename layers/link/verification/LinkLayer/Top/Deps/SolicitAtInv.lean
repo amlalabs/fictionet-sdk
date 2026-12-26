@@ -252,7 +252,8 @@ private theorem timerStep_now_rs {s s' : ArrayLink} {now : U64} (step : LinkLaye
       exact ⟨ended.1.trans timed.1, ended.2.trans timed.2⟩
   | router _ _ _ _ drop run =>
     have changed := routers_changed_now_rs run
-    exact ⟨changed.1, changed.2.trans (drop_router_rs drop)⟩
+    have dropped := drop_router_rs drop
+    exact ⟨changed.1, changed.2.trans dropped⟩
   | due => exact ⟨rfl, rfl⟩
 
 theorem timers_now_solicit {s s' : ArrayLink} {now : U64}

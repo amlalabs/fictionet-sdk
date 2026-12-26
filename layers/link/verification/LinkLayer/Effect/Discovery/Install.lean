@@ -357,7 +357,9 @@ theorem install_rows {s : ArrayLink} (ready : LinkReady s) (now : U64) (address 
     exact rows
   simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, write, more, lift]
   split <;> rename_i isNow
-  · refine Std.WP.spec_bind (owe_up_rows done _) fun ⟨_, s5⟩ ⟨sameNd, mtu5, ready5, told⟩ => ?_
+  · refine Std.WP.spec_bind (Pₘ := fun _ => True) (by split <;> simp only [Std.WP.spec_ok]) fun due _ => ?_
+    refine Std.WP.spec_bind (owe_up_rows ?ready _) fun ⟨_, s5⟩ ⟨sameNd, mtu5, ready5, told⟩ => ?_
+    case ready => exact { done with }
     change s5.nd = _ at sameNd
     rw [uncurry_apply_pair, Std.WP.spec_ok]
     refine result (by rw [sameNd]) (by rw [sameNd]) mtu5 ready5 ?_
@@ -471,7 +473,8 @@ theorem install_table_kept {s s' : ArrayLink} {now : U64} {address : U128}
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       split at h
-      · obtain ⟨_, s5, hs5, h⟩ := bind_pair_ok_elim h
+      · obtain ⟨_, -, h⟩ := bind_ok_elim h
+        obtain ⟨_, s5, hs5, h⟩ := bind_pair_ok_elim h
         rw [ok.injEq] at h; rw [← h]
         exact h4.trans (owe_up_step_kept hs5).table
       · rw [ok.injEq] at h; rw [← h]; exact h4
@@ -642,6 +645,7 @@ theorem install_missing_rows {s s' : ArrayLink} {now : U64} {address : U128} {an
       exact ⟨rfl, rfl, rfl⟩
     | true =>
       simp only [↓reduceIte] at run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨⟨_, _⟩, owe, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       have same := RowsKept.of_keeps (queue_up_keeps_parts Mem ((owe_up_run Mem).mp owe))

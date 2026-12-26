@@ -446,9 +446,10 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
           (neighbour_timer_preserves_resCapInv kept (by simpa using inside) read rfl held rfl rfl timer) there ?_ run
         rcases held' with same | rfl
         · exact fun _ => same ▸ held
-        · exact fun wants => absurd rfl wants
+        · exact fun wants => (wants (by simp [nd.NO_NEIGHBOUR6])).elim
     | router _ _ _ _ drop run =>
-      exact routers_changed_preserves_resCapInv run (resCapInv_frame kept rfl (drop_router_cache drop) (le_refl _))
+      have cache := drop_router_cache drop
+      exact routers_changed_preserves_resCapInv run (resCapInv_frame kept rfl cache (le_refl _))
     | due _ => exact resCapInv_frame kept rfl rfl (le_refl _)
 
 private theorem resolve6_now_preserves_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
