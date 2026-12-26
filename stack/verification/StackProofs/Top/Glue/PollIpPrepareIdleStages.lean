@@ -1,7 +1,6 @@
 import StackProofs.Top.Driven.Call
 import UdpLayer.Lemmas.Sim.Bind
 import StackProofs.Effect.Tx.Memory
-import LinkLayer.Inv.State.Memory
 import IpLayer.Step.Prepare
 import IpLayer.Top.LaterClock
 
