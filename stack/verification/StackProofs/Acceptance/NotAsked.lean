@@ -52,7 +52,7 @@ theorem step_asked {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.Stat
   case deviceRefusedOwn why dropped =>
     simp only [_root_.Link.Calls.Step] at step
     cases dropped
-    case request => obtain ⟨_, _, -, -, -, ether⟩ := step; exact .inr ⟨ether, .inr ⟨_, _, rfl⟩⟩
+    case request => obtain ⟨_, _, -, -, -, ether⟩ := step; exact .inr ⟨ether.1, .inr ⟨_, _, rfl⟩⟩
     all_goals left; simp only [_root_.Link.Calls.StepOwn, _root_.Link.Calls.State.at, _root_.Link.Station.Step] at step; grind
   all_goals left; simp only [_root_.Link.Calls.Step, _root_.Link.Calls.State.at] at step; grind
 
