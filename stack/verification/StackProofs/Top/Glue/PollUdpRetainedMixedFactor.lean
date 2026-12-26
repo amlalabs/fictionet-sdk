@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
-import StackProofs.Top.Glue.PollPublicMixedLifecycle
+import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrame
+import StackProofs.Top.Glue.PollConfiguredNativeHooks
 
 /-! Non-bootstrap `InterfaceOf.poll` slow-sync factorization and `UdpSocketTableInv`
 preservation across every phase of `InterfaceOf.poll`:

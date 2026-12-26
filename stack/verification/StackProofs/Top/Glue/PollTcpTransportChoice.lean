@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollTransportChoice
-import StackProofs.Top.Glue.PollTcpEgressConcreteSteps
-import StackProofs.Top.Glue.PollTcpEgressSpec
+import StackProofs.Top.Glue.PollTcpEgressSpecCore
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.PrepareTcpEth
 

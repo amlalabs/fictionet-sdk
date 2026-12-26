@@ -12,11 +12,9 @@ import StackProofs.Top.Glue.PollNetTraceUdpRooms
 import StackProofs.Top.Glue.PollPublicPollJoinIpLog
 import StackProofs.Top.Glue.PollBuilderOrderInit
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceFrameLiftCarrier
-import StackProofs.Top.Glue.PollMixedAppliedRoutes
 import StackProofs.Top.Glue.PollNativeOwedOutputContract
 import StackProofs.Top.Glue.PollNativeTransportRouteHistory
 import StackProofs.Top.Glue.PollPublicUdpFacadeHistory
-import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedCore
 
 /-! # What holds at a state a public trace reached
 

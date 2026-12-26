@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollUdpConfiguredSync
+import StackProofs.Top.Glue.PollUdpConfiguredCheck
+import LinkLayer.Effect.Entry
 import StackProofs.Top.Glue.UdpStackHolds
 
 /-! Per-row native retained-source readback for `Socket.check_source` and

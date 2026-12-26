@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollTcpEgressSpecCore
-import StackProofs.Top.Glue.PollLowerLive
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Top.SameHeader
 import LinkLayer.Effect.Header

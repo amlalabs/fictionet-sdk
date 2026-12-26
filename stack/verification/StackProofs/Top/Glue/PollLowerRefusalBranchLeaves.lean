@@ -1,4 +1,7 @@
-import StackProofs.Top.Glue.PollEgressNetworkQuiet
+import StackProofs.Effect.Tx.LinkIpChain
+import StackProofs.Top.Driven.Call
+import UdpLayer.Lemmas.Sim.Bind
+import IpLayer.Top.Ready
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Top.Glue.PollInitialIfaceReadback
 import IpLayer.Top.LaterClock

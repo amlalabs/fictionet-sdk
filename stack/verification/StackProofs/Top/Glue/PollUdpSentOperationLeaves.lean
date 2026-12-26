@@ -2,7 +2,6 @@ import StackProofs.Top.Glue.IpWrapReading
 import LinkLayer.Top.NextHop
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
-import StackProofs.Top.Glue.PollEgressNetworkQuiet
 import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 import IpLayer.Lemmas.Wire
 

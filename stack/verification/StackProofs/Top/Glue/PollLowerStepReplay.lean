@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollEgressState
-import StackProofs.Top.Glue.PollLowerLive
-import StackProofs.Top.Glue.PollEgressSocketReplay
+import StackProofs.Top.Glue.PollTransportChoice
+import StackProofs.Top.Glue.PollEntryLiveSocket
+import StackProofs.Top.Glue.PollEgressTx
+import StackProofs.Lemmas.IpLessons
 import RfcFormIpReading
 
 /-! Exact native `InterfaceOf.lower_step` replay into `LowerCall` +

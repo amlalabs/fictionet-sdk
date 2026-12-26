@@ -8,7 +8,6 @@ import StackProofs.Top.Glue.PollUdpFullOperations
 import StackProofs.Top.Glue.PollUdpRetryOperations
 import StackProofs.Top.Glue.PollUdpSentOperationLeaves
 import StackProofs.Top.Glue.PollTcpFallbackPrep
-import StackProofs.Top.Glue.PollAdmittedClockTransportRetry
 
 /-! # What a transport step leaves of the interface and the socket tables -/
 
