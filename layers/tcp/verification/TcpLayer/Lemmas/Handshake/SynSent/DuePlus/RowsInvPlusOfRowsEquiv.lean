@@ -99,10 +99,10 @@ and remainder continuations:
    `Tcp.tick_row_for_take` on a due sent `SYN-SENT` row (idle close, R2 active
    abort, RTO backoff, and calm tick).
 5. **`SynSentDuePlusInputs`, `arrive_synSent_due_sent_plus`,
-   `synSent_due_arrive_plus`, and `synSentRemainder_of_plus`**: mirror
+   and `synSent_due_arrive_plus`**: mirror
    `SynSentDueInputs` with `H : TcpTopInvPlus mem laws config key after l' h`
    handed to `processOwedPos` and `processTakenEmptyQueue`, and discharge the
-   full `SYN-SENT` due-tick arrival arm and `SynSentRemainder`.
+   full `SYN-SENT` due-tick arrival arm.
 -/
 
 /-! ## Section 1: `TcpRowsEquiv` transfer for `RecordsInv` and `RowsInvPlus` -/

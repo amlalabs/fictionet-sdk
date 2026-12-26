@@ -47,7 +47,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Arrive.CrossingSynAck
 import TcpLayer.Effect.Tcp.TransportNetwork
 
-/-! # The SYN-RECEIVED crossing SYN,ACK (`SynRecvCrossingArm`)
+/-! # The SYN-RECEIVED crossing SYN,ACK (`SynRecvCrossingStepOk`)
 
 RFC 9293 section 3.10.7.4 with RFC 7323 sections 2.2 and 3.2: in a
 simultaneous open, the SYN-RECEIVED row awaiting the peer's SYN,ACK takes the
@@ -79,9 +79,6 @@ on under another `Agreed`, as at the SYN-SENT crossing
   the record's last log, with the decision appended, is read
   (`SynRecvCrossingLog`: `HostReads`, the SYN option agreement and the ACK
   deadlines), and the per-slot clauses of the final row (`ProcRowOk`).
-* `synRecv_crossing_arm`: `SynRecvCrossingArm` from it, through the host step
-  `TcpLayerTopDataGeneralProcHost.arrive_process_step_rel` (which reads no
-  action of the decision) and the host's take of the row (`synRecv_take_none`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -247,7 +244,7 @@ structure SynRecvCrossingLog (mem : memory.Memory M Bf Rn Rw Ow)
         AckDeferredBelow (l ++ [procEv nm inc.pair x m]) nm r
 
 /-- Named: what is left of the crossing step past the host's own update. On
-the marked run (the premises of `SynRecvCrossingArm`), some `Agreed` (the one
+the marked run, some `Agreed` (the one
 the crossing SYN,ACK's options complete, RFC 7323 sections 2.2 and 3.2) reads
 the old log as before (`Same`) and
 the record's last log with the decision appended (`SynRecvCrossingLog`), and

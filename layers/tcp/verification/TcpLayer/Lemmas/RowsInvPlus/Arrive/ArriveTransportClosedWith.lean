@@ -335,7 +335,7 @@ theorem arrive_transport_closed_general {s s0 : Tcp M Bf Rn Rw Ow} {l : List (Ca
       ⟨hRel2, hcnt2, hrow2, hreads1, hrows2, hnb2, hdue2⟩, hAt, hOT⟩
 
 
-/-- `arrive_transport_closed` at a named witness `cs`: unmatched port with room in the
+/-- A segment for an unmatched port, with room in the
 reply queue (`s.owed_len.val < cap`). The take on `s` itself reaches `.Closed` at `next`,
 whose row table reads as that of `s` at the witness `cs` (`RowsSameAt`). It names the take,
 not the public arrival, so it also serves a take on a host reached by an earlier step

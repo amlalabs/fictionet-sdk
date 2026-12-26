@@ -76,7 +76,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- `arrive_transport_listener_zero_mss` at a named witness `cs`. -/
+/-- A `<SYN>` for a listener whose MSS leaves no room is answered with a reset, from the witness `cs`. -/
 theorem arrive_transport_listener_zero_mss_records
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))

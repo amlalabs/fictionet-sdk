@@ -79,9 +79,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 /-! # The marked crossing SYN,ACK over the carried relation
 
 RFC 9293 section 3.10.7.4 with RFC 7323 sections 2.2 and 3.2: a SYN-RECEIVED row awaiting
-the crossing SYN,ACK answers it with an ACK and takes its options (`crossing_syn_ack`). The
-plain arm is `TcpLayerTopHandshakeSynRecvCrossingArm.synRecv_crossing_arm_taken`; this module
-carries it.
+the crossing SYN,ACK answers it with an ACK and takes its options (`crossing_syn_ack`).
 
 * `rowReads_crossing`: `RowReads` of the row the crossing leaves (`finalRow`) against the
   record's new last log (`crossingInc`), by the frame: the step changes the agreed options,
@@ -379,7 +377,7 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hreply := crossing.reply_none
   subst hreply
-  -- the record's log and the agreed options after the crossing (`synRecvCrossing_step`)
+  -- the record's log and the agreed options after the crossing
   obtain ⟨aw, hshift⟩ := TcpLayerTopHandshakeSynRecvCrossingStep.awaitedLog_of_reads hm hreads hsr
     crossing.awaited env.phase
   obtain ⟨hcross, hsame, hlog⟩ :=
@@ -457,7 +455,7 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
     fun old => rowRecords_crossing (m := segIn.ip) old RF hsame
     (by show RxAction.replyAck ≠ .process; decide) rfl hcross hsa hpeer hchal
     (TcpLayerTopHandshakeSynRecvCrossingRowStep.established_false_of_sr env.phase)
-  -- the host step (as `synRecv_crossing_arm_taken`), carried
+  -- the host step, carried
   obtain ⟨hgen', hends', hst', hnow', hrep', hretr', -, hdef', -, -, -⟩ :=
     TcpLayerTopHandshakeSynRecvCrossingArm.crossing_final_frame crossing.row hfin
   have hst'' : (finalRow row eff k).state = .SynReceived := by rw [hst']; exact hsr

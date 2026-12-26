@@ -63,9 +63,7 @@ accepted SYN, and the reset for a SYN whose MSS leaves no room.
 variable {M Bf Rn Rw Ow : Type}
 
 /-- A listener that takes the segment (`ListenerTakes`) is one the host may
-dispatch the arrival to, and it listens on the segment's destination port. (The same facts
-as `TcpLayerTopHandshakeArrivalRoute.selected_listener_dispatch`, whose module
-does not build on this base.) -/
+dispatch the arrival to, and it listens on the segment's destination port. -/
 theorem listener_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}

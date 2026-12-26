@@ -30,9 +30,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 The front half of the SYN-RECEIVED arrival (RFC 9293 §3.10.7.4): a decoded,
 non-ignored segment that `find_for` sends to a SYN-RECEIVED row whose timers
 are not reached at the stepped clock. `synRecv_front` follows the host from
-`Takes::arrive` to the row's `arrive_open_with`, as
-`TcpLayerTopHandshakeArriveDispatch.arrive_transport_listen_non_syn` does for
-a LISTEN row:
+`Takes::arrive` to the row's `arrive_open_with`:
 
 * the take is `take_general` on a host `s0` with the stepped clock `eff`
   (`take_eq_take_general_of_phase1`);

@@ -81,8 +81,7 @@ Route 14 of `TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_matched_plus`
 `TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome` over the carried
 relation (`TakenArriveOblPlus`).
 
-* `synRecv_arm_process_taken_plus`: the `process` arm. `synRecvProcArmTakenPlus_of_go`'s
-  run, its host step `arrive_process_step_records_of_out`: the processed row's records
+* `synRecv_arm_process_taken_plus`: the `process` arm, by the host step `arrive_process_step_records_of_out`. The processed row's records
   come from the records premise (`goRecords`), and the processed row is
   not SYN-RECEIVED (`synRecv_go_send`: SND.UNA moved past ISS, while a SYN-RECEIVED row
   has SND.UNA = ISS, `ProcRowOk.syn_una_iss_sync`), so `ReopenKept` holds.
