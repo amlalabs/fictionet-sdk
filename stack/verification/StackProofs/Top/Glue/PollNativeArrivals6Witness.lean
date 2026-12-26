@@ -8,8 +8,8 @@ import StackProofs.Top.Glue.PollInitialIfaceReadback
 /-! # What is said of an IPv6 arrival can hold and can fail
 
 A host with one address and nothing owed. Silence is right about a packet for another host and wrong about
-a UDP datagram for this one. A fragment without data may not be kept. One of a
-new datagram may be dropped when the table is full, not when a slot is free. A reassembly whose last
+a UDP datagram for this one. A fragment without data may not be kept. A valid fragment of a new datagram
+may not be dropped in silence even when the table is full; keeping it is allowed. A reassembly whose last
 fragment is passed by another may be dropped; one that only waits for more may not. An Echo Request the
 host can answer may not go without an answer, to an address of its own or to a group. A host with no address
 does not answer one to a group, and the reply to one comes from an address of the host. A packet with too
@@ -30,7 +30,7 @@ private def here : U128 := 0x20010db8000000000000000000000001#u128
 /-- 2001:db8::2, on its link. -/
 private def there : U128 := 0x20010db8000000000000000000000002#u128
 
-private def host : HostConfig := hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] [⟨here, 64#u8⟩] [] []
+private def host : HostConfig := hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] ⟨[⟨here, 64#u8⟩], []⟩ [] []
 
 private def idle : Whole.State := initialWholeState 4 4 (arenaData4 := some 1480)
 
@@ -46,7 +46,7 @@ private def fragment (data : List UInt8) : List UInt8 := packet 44 here ([17, 0,
 private def ask : List UInt8 := packet 58 here [128, 0, 0x24, 0x48, 0, 0, 0, 0]
 
 /-- Silence about a packet for another host has its reason. -/
-theorem silent6_foreign (now : Nat) : Silent6 host idle now (datagram there) :=
+theorem silent6_foreign : Silent6 host idle (datagram there) :=
   .inl (.inr (.inr (.inl (.inl (by unfold Addressed6; decide +kernel)))))
 
 /-- A packet whose headers are all right has no error that ends its processing. -/
@@ -60,7 +60,7 @@ private theorem no_stop {p : List UInt8} {tail : Ipv6Tail} (right : (ipv6Walk (p
   · rw [right] at stop; cases stop
 
 /-- Silence about a datagram for this host has none. -/
-theorem silent6_datagram_refused (now : Nat) : ¬ Silent6 host idle now (datagram here) := by
+theorem silent6_datagram_refused : ¬ Silent6 host idle (datagram here) := by
   have walk : walked host (datagram here) = .upper 17 40 := by decide +kernel
   rintro (dropped | ⟨e, stops, _⟩ | ⟨position, field, other, _⟩)
   · exact not_dropped6 (by unfold WellFormed6; decide +kernel) (by unfold Addressed6; decide +kernel) (.inl ⟨_, _, walk⟩) (by decide +kernel) (by decide +kernel) dropped
@@ -69,7 +69,7 @@ theorem silent6_datagram_refused (now : Nat) : ¬ Silent6 host idle now (datagra
 
 /-- To keep a fragment without data is refused. -/
 theorem told6_empty_fragment_refused (now most : Nat) (hop : Prop) :
-    ¬ Told6 host idle now hop most (.frag6 now (fragment []) false 40 6) :=
+    ¬ Told6 host idle hop most (.frag6 now (fragment []) false 40 6) :=
   fun told => told.2 (.inl (by decide +kernel))
 
 /-- A fragment that a reassembly makes is not one to drop whatever it is, so silence about it is refused. -/
@@ -111,27 +111,23 @@ theorem reasmDrop6_waiting_refused : ¬ ReasmDrop6 host idle (held [piece 0 true
 private def full : Whole.State :=
   { idle with slots := 1, reasm := [(.v6 (natBytes 16 there.val) (natBytes 16 here.val) 8, held [piece 0 true])] }
 
-/-- A fragment of a new datagram may be dropped when the table is full. -/
-theorem told6_full_table (most : Nat) (hop : Prop) :
-    Told6 host full 5 hop most (.dropFull6 5 (fragment [1, 2, 3, 4, 5, 6, 7, 8]) false) := by
-  refine .inr (.inr ⟨40, 6, by decide +kernel, by unfold Queueable Aligned; decide +kernel, .inr (.inr (.inr ⟨?_, ?_, ?_⟩))⟩)
-  · intro e member
-    rw [List.mem_singleton.mp member]
-    decide +kernel
-  · decide +kernel
-  · intro e member
-    rw [List.mem_singleton.mp member]
-    decide +kernel
-
-/-- With a free slot it may not. -/
-theorem told6_free_slot_refused (now most : Nat) (hop : Prop) :
-    ¬ Told6 host idle now hop most (.dropFull6 now (fragment [1, 2, 3, 4, 5, 6, 7, 8]) false) := by
+/-- A valid fragment of a new datagram may not be dropped in silence even when the table is full. -/
+theorem silent6_full_table_refused :
+    ¬ Silent6 host full (fragment [1, 2, 3, 4, 5, 6, 7, 8]) := by
   have walk : walked host (fragment [1, 2, 3, 4, 5, 6, 7, 8]) = .fragment 40 6 := by decide +kernel
   rintro (dropped | ⟨e, stops, _⟩ | ⟨position, field, other, _, drop⟩)
   · exact not_dropped6 (by unfold WellFormed6; decide +kernel) (by unfold Addressed6; decide +kernel) (.inr ⟨_, _, walk⟩) (by decide +kernel) (by decide +kernel) dropped
   · exact no_stop (tail := .fragmentData 48) (by decide +kernel) (by decide +kernel) (by decide +kernel) e stops
   · rw [walk] at other; cases other
-    rcases drop with drop | drop | drop | ⟨_, drop, _⟩ <;> exact absurd drop (by decide +kernel)
+    rcases drop with drop | drop | ⟨drop, _⟩ <;> exact absurd drop (by decide +kernel)
+
+/-- Keeping it is allowed even when the table is full. -/
+theorem told6_full_table_kept (most : Nat) (hop : Prop) :
+    Told6 host full hop most (.frag6 5 (fragment [1, 2, 3, 4, 5, 6, 7, 8]) false 40 6) := by
+  have walk : walked host (fragment [1, 2, 3, 4, 5, 6, 7, 8]) = .fragment 40 6 := by decide +kernel
+  refine ⟨not_dropped6 (by unfold WellFormed6; decide +kernel) (by unfold Addressed6; decide +kernel)
+    (.inr ⟨_, _, walk⟩) (by decide +kernel) (by decide +kernel), ?_⟩
+  rintro (drop | drop | ⟨drop, _⟩) <;> exact absurd drop (by decide +kernel)
 
 /-- ff02::1, all nodes on the link. -/
 private def allNodes : U128 := 0xff020000000000000000000000000001#u128
@@ -144,7 +140,7 @@ private theorem own_here : (nodeAddresses host).ownUnicast here.bv := by
 
 /-- An Echo Request that the host can answer may not go without an answer. -/
 theorem told6_unanswered_refused (now : Nat) (group : Bool) (out : Upward) (act : Icmp6Action) (p : List UInt8)
-    (one : p = ask ∨ p = askAll) : ¬ Told6 host idle now True 1280 (.icmp6 now p group out act []) := by
+    (one : p = ask ∨ p = askAll) : ¬ Told6 host idle True 1280 (.icmp6 now p group out act []) := by
   have walk : walked host p = .upper 58 40 := by rcases one with rfl | rfl <;> decide +kernel
   have asked : EchoRequest6 host p := by
     refine ⟨40, walk, ?_⟩
@@ -165,11 +161,11 @@ theorem told6_unanswered_refused (now : Nat) (group : Bool) (out : Upward) (act 
 
 /-- A host without an address may leave one to a group unanswered, and not one to an address. -/
 theorem echoDrop6_no_address (hop : Prop) (path : hop) :
-    EchoDrop6 (hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] [] [] []) idle hop 1280 askAll ∧
-      ¬ EchoDrop6 (hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] [] [] []) idle hop 1280 ask := by
+    EchoDrop6 (hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] ⟨[], []⟩ [] []) idle hop 1280 askAll ∧
+      ¬ EchoDrop6 (hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] ⟨[], []⟩ [] []) idle hop 1280 ask := by
   refine ⟨.inr (.inr (.inr (.inr (.inr ⟨by decide +kernel, ?_⟩)))), ?_⟩
   · rintro ⟨a, own⟩
-    change (hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] [] [] []).own6 (natBytes 16 a.toNat) = true at own
+    change (hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] ⟨[], []⟩ [] []).own6 (natBytes 16 a.toNat) = true at own
     rw [hostOf_own6] at own
     cases own
   · rintro (full | none_ | loop | no | ⟨position, there_, long⟩ | ⟨group, _⟩)
@@ -177,7 +173,7 @@ theorem echoDrop6_no_address (hop : Prop) (path : hop) :
     · exact absurd none_ (by decide +kernel)
     · exact absurd loop (by decide +kernel)
     · exact no path
-    · have walk : walked (hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] [] [] []) ask = .upper 58 40 := by decide +kernel
+    · have walk : walked (hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] ⟨[], []⟩ [] []) ask = .upper 58 40 := by decide +kernel
       rw [walk] at there_
       injection there_ with _ same
       subst same
@@ -196,7 +192,7 @@ theorem group_reply6_other_source_refused {cfg : Ipv6Config} {request reply : Li
 
 /-- The same when it came in fragments. -/
 theorem told6_unanswered_completed_refused (now : Nat) (k : Key) (out : Upward) (act : Icmp6Action) :
-    ¬ Told6 host idle now True 1280 (.completeReasmIcmp6 now k ask false out act []) :=
+    ¬ Told6 host idle True 1280 (.completeReasmIcmp6 now k ask false out act []) :=
   told6_unanswered_refused now false out act ask (.inl rfl)
 
 /-- An empty UDP datagram after a Destination Options header with an unknown option that asks for a message. -/
@@ -204,7 +200,7 @@ private def wrong : List UInt8 := packet 60 here [17, 0, 0x9e, 4, 0, 0, 0, 0, 0,
 
 /-- The host may answer the error of a packet that came in fragments. -/
 theorem told6_completed_error (now most : Nat) (hop : Prop) (k : Key) (owe : Option StackBoundary.Frame) :
-    Told6 host idle now hop most (.completeReasmReject6 now k wrong false (.optionUnrecognized 42 2) owe) := by
+    Told6 host idle hop most (.completeReasmReject6 now k wrong false (.optionUnrecognized 42 2) owe) := by
   refine ⟨Refused6.not_dropped (e := .optionUnrecognized 42 2) ⟨?_, ?_, ?_, ?_⟩ rfl, ?_⟩
   case refine_1 | refine_5 =>
     exact ⟨⟨by decide +kernel, by decide +kernel, .inr ⟨by decide +kernel, .inr ⟨[.optionUnrecognized 42 2],
@@ -215,7 +211,7 @@ theorem told6_completed_error (now most : Nat) (hop : Prop) (k : Key) (owe : Opt
 
 /-- It may not name an error the packet does not have. -/
 theorem told6_completed_no_error_refused (now most : Nat) (hop : Prop) (k : Key) (owe : Option StackBoundary.Frame) :
-    ¬ Told6 host idle now hop most (.completeReasmReject6 now k (datagram here) false (.optionUnrecognized 42 2) owe) :=
+    ¬ Told6 host idle hop most (.completeReasmReject6 now k (datagram here) false (.optionUnrecognized 42 2) owe) :=
   fun told => no_stop (tail := .upper 17 40) (by decide +kernel) (by decide +kernel) (by decide +kernel) _ told.2
 
 /-- The same datagram after an unknown option that says to discard the packet and send nothing. -/
@@ -226,7 +222,7 @@ private theorem discarded_walk :
 
 /-- The host may refuse a completed packet for an error that needs no message, and send none. -/
 theorem told6_completed_quiet_error (now most : Nat) (hop : Prop) (k : Key) :
-    Told6 host idle now hop most (.completeReasmReject6 now k discarded false (.optionUnrecognized 42 1) none) := by
+    Told6 host idle hop most (.completeReasmReject6 now k discarded false (.optionUnrecognized 42 1) none) := by
   have stops : Stops6 host discarded (.optionUnrecognized 42 1) :=
     ⟨⟨by decide +kernel, by decide +kernel, .inr ⟨by decide +kernel, .inr ⟨_, discarded_walk,
       List.mem_singleton_self _⟩⟩⟩, .inl rfl, nofun, nofun, nofun⟩
@@ -237,7 +233,7 @@ theorem told6_completed_quiet_error (now most : Nat) (hop : Prop) (k : Key) :
 private def overPad : List UInt8 := packet 60 here ([17, 1] ++ List.replicate 14 0 ++ [0, 7, 0, 9, 0, 8, 0, 0])
 
 /-- The host drops it in silence, and the decoder's limit is the reason. -/
-theorem silent6_over_limit (now : Nat) : Silent6 host idle now overPad :=
+theorem silent6_over_limit : Silent6 host idle overPad :=
   .inl (.inr (.inr (.inr (.inl (overPadded6_of_limit (at_ := 49) (by decide +kernel))))))
 
 /-- With seven octets of it in a row, the packet keeps the limits. -/
@@ -255,12 +251,12 @@ theorem limits_differ : OverPadded6 host optionFirst ∧ ipv6OptionLimitAt Ipv6W
   ⟨by unfold OverPadded6; decide +kernel, by decide +kernel, by decide +kernel⟩
 
 /-- Silence about it is right. -/
-theorem silent6_option_first (now : Nat) : Silent6 host idle now optionFirst :=
+theorem silent6_option_first : Silent6 host idle optionFirst :=
   .inl (.inr (.inr (.inr (.inl limits_differ.1))))
 
 /-- A refusal of it is no event the rules allow. -/
 theorem told6_option_first_refused (now most : Nat) (hop : Prop) (owe : Option StackBoundary.Frame) :
-    ¬ Told6 host idle now hop most (.reject6 now optionFirst true (.optionUnrecognized 42 3) owe) :=
+    ¬ Told6 host idle hop most (.reject6 now optionFirst true (.optionUnrecognized 42 3) owe) :=
   fun told => told.1 (.inr (.inr (.inr (.inl limits_differ.1))))
 
 end StackGlue.Poll

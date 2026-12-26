@@ -140,11 +140,11 @@ theorem nd.Nd.cache_len_configured_work (self : ArrayNd) :
   bound_done
 
 theorem discovery.Link.timers_loop1_work (self : ArrayLink) (now : U64) (at_ : Usize)
-    (A T : Nat)
-    (sourceCost : ∀ self : ArrayNd, Bounded (nd.Nd.assigned_source Mem self) A)
-    (timerCost : ∀ self entry, Bounded (discovery.Link.neighbour_timer Mem self now entry) T) :
+    (T U : Nat)
+    (timerCost : ∀ self entry, Bounded (discovery.Link.neighbour_timer Mem self now entry) T)
+    (unsendableCost : ∀ self place, Bounded (discovery.Link.unsendable6 Mem self now place) U) :
     Bounded (discovery.Link.timers_loop1 Mem self now at_)
-      (2 + (8 - at_.val) * (6 + A + T + discovery.active_at.cost)) := by
+      (2 + (8 - at_.val) * (4 + T + U)) := by
   generalize hk : 8 - at_.val = k
   induction k using Nat.strong_induction_on generalizing self at_ with
   | _ k ih =>
@@ -159,7 +159,7 @@ theorem discovery.Link.timers_loop1_work (self : ArrayLink) (now : U64) (at_ : U
     bound_ite
     · obtain ⟨next, hn, hv⟩ := Loop.loopIndex_next at_ 8#usize (by scalar_tac)
       have IH : ∀ self, Bounded (discovery.Link.timers_loop1 Mem self now next)
-          (2 + (8 - next.val) * (6 + A + T + discovery.active_at.cost)) :=
+          (2 + (8 - next.val) * (4 + T + U)) :=
         fun self => ih _ (by scalar_tac) self next rfl
       have remaining : 8 - at_.val = (8 - next.val) + 1 := by scalar_tac
       rw [remaining, Nat.add_mul, Nat.one_mul]

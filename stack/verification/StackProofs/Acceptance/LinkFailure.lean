@@ -209,6 +209,13 @@ theorem step_moves {c : Config} {q q' : State} {e : Ev} (step : _root_.Link.Call
       obtain ⟨_, took, -, rfl⟩ := is
       exact .timed after rfl ⟨(AddsTold.accepts took).each⟩
     | routerRedirect => exact is.elim
+  case nsEnds t target =>
+    simp only [_root_.Link.Calls.Step] at step
+    obtain ⟨after, _, _, _, _, _, _, _, _, _, ⟨_, _, rfl⟩ | ⟨_, rfl⟩⟩ := step
+    · refine .timed after rfl (.append fun u mem => ?_)
+      rw [List.mem_singleton.mp mem]
+      exact AddsTold.six target
+    · exact .timed after rfl (.same _)
   case dadEnd t a =>
     simp only [_root_.Link.Calls.Step] at step
     obtain ⟨after, _, -, -, _, _, ended, -, rfl⟩ := step

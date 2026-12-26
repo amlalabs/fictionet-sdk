@@ -43,6 +43,7 @@ theorem discovery.Link.apply6_work (self : ArrayLink) (now : U64) (address : U12
   have victimCost : ∀ s claim, Bounded (nd.Nd.victim Mem s claim) victimWork :=
     nd.Nd.victim_configured_work
   have noteCost := discovery.Link.note_ns_evicted_work Mem
+  have forgetCost := discovery.Link.forget6_configured_work
   have askedCost := unheld.Unheld.asked_work
   unfold discovery.Link.apply6 apply6_bound
   bound_walk
@@ -55,8 +56,8 @@ theorem discovery.Link.timers_loop1_composed_work (self : ArrayLink) (now : U64)
     (finishCost : ∀ l at_ place, Bounded (discovery.Link.finish_apply6 Mem l now at_ place) G) :
     Bounded (discovery.Link.timers_loop1 Mem self now at_)
       (2 + (8 - at_.val) *
-        (6 + (1 + (nd.Nd.owned.cost + 4)) +
-          (1 + (elapsed.cost + nd.nud_step.cost + apply6_bound F G)) + discovery.active_at.cost)) := by
+        (4 + (1 + (elapsed.cost + nd.nud_step.cost + apply6_bound F G)) +
+          discovery.Link.configured_unsendable6_cost)) := by
   apply discovery.Link.timers_loop1_configured_source_work self now at_ _
   intro l address after actions
   exact discovery.Link.apply6_work l now address after actions discovery.Confirmed.No F G failCost finishCost

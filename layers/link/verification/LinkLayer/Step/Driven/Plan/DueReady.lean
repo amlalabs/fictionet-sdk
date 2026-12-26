@@ -73,10 +73,13 @@ theorem due_le_of_nd_ready {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have ej : j = ns := by have := npost.run; rw [post.ns_run, ok.injEq] at this; exact this.symm
     subst ej
     by_cases hns : j.val < 8
-    · obtain ⟨-, n, hn, pred⟩ := npost.found hns
+    · obtain ⟨source, n, hn, pred⟩ := npost.found hns
       obtain ⟨nz, want, spacedNs⟩ := pred
+      have assigned := Library.ok_inj (npost.assigned.symm.trans (assigned_source_eq s.nd own))
+      have sends : ¬ awaitsTest s.nd := fun waiting => source (assigned.trans waiting.1)
       have bound := (hdb.2.2.1 n (List.mem_of_getElem? hn) nz).2 want
       have : nsDueAt s.nd n.ns_spaced_from ≤ s.now.val := by
+        rw [nsDueAt_sends sends]
         unfold activeAt whenReady
         cases hs : n.ns_spaced_from with
         | Never => simp
