@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressBase
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressArp
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitTimersApply
+import LinkLayer.Effect.ReceiveLimit.TimersApply
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitTimersRun
 
 /-! # A neighbour asked for: no read of the receive limit
@@ -97,7 +97,7 @@ theorem resolve6Now_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M
     discovery.Link.resolve6_now mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 resolutionSerial f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now address = (resolve6NowN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 resolutionSerial f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now address >>= fun r => ok (withLimit d r)) := by
   unfold resolve6NowN
   limit_free_lite [Bool.false_eq_true, discovery.Link.resolve6_now, hasResolutionCredit_limit, noteNsEvicted_limit,
-    claimOf_limit, apply6_limit]
+    claimOf_limit, LinkReceiveLimit.apply6_limit]
 
 /-- `discovery.Link.resolve6` with the receive limit zero in what it returns. -/
 def resolve6N {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U128) : Result (Link M A N O N6 R6 D6 Ow OU) :=

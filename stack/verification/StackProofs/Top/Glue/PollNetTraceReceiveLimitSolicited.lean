@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitTimers
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitTimersApply
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitSolicitedCalls
+import LinkLayer.Effect.ReceiveLimit.TimersApply
+import LinkLayer.Effect.ReceiveLimit.SolicitedCalls
 
 /-! A Neighbor Solicitation is answered in the same way under any receive limit. -/
 
@@ -20,8 +20,9 @@ def solicitedN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R
 theorem solicited_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (resolutionSerial : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (now : U64) (envelope : ndwire.Envelope) (target : U128) (read : ndwire.Read) :
     discovery.Link.solicited mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 resolutionSerial f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now envelope target read = (solicitedN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 resolutionSerial f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now envelope target read >>= fun r => ok (withLimit d r)) := by
   unfold solicitedN
-  limit_free_lite [Bool.false_eq_true, discovery.Link.solicited, discovery.Link.reply_link, foundDuplicate_limit,
-    admitSolicited_limit, apply6_limit, oweNd_limit]
+  limit_free_lite [Bool.false_eq_true, discovery.Link.solicited, discovery.Link.reply_link,
+    LinkReceiveLimit.foundDuplicate_limit, LinkReceiveLimit.admitSolicited_limit,
+    LinkReceiveLimit.apply6_limit, LinkReceiveLimit.oweNd_limit]
 
 theorem solicited_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (now : U64) (envelope : ndwire.Envelope) (target : U128) (read : ndwire.Read) :
     Kept (fun s => discovery.Link.solicited mem s now envelope target read) :=
