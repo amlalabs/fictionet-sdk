@@ -25,13 +25,16 @@ theorem limit_passed (stood : Stood codeOffsets s n state m g r) {ms : Nat} (ear
   intro clock later
   obtain ⟨cs, c, log, named, reads, now, -, over⟩ := over
   obtain ⟨last, rfl⟩ := TcpTop.last_now reads named now
+  have reads := tcpHost_code s ▸ reads
+  have answers := TcpTop.AnswersHeard.of_unheard unheard
   obtain ⟨before, x, after, t, split, is, opens, y, there, e, read, starts, late⟩ :=
-    TcpTop.timed_out (tcpHost_code s ▸ reads) named (.of_unheard unheard) (stood.with_.notLeft d dialled)
+    TcpTop.timed_out reads named answers ((answers.shaped reads named).finless unheard)
+      (stood.with_.notLeft d dialled)
       (fun _ first ⟨x, there, heard⟩ => (unheard x (first.subset there) heard).elim) last over
   change recordOf r (tcpNameId d.nm) = _ at split
   have first := (stood.timed d dialled).2 y (split ▸ List.mem_append_left _ there) e read starts
   have passed : t ≤ msOf clock :=
-    (stood.with_.reached.tcp.1.record_time_le (id := tcpNameId d.nm) (stood.with_.records.tcpLog ▸
+    (TcpTop.TcpRel.record_time_le stood.with_.reached.tcp.1 (id := tcpNameId d.nm) (stood.with_.records.tcpLog ▸
       (split ▸ List.mem_append_right _ List.mem_cons_self : x ∈ recordOf r (tcpNameId d.nm))) is).trans
       (stood.tcp_clock.trans (early.trans later))
   rcases late with late | ⟨ms, limit, late⟩
@@ -49,8 +52,9 @@ theorem limit_passed (stood : Stood codeOffsets s n state m g r) {ms : Nat} (ear
     split at asked
     · cases asked
     have asked := Option.some.inj asked
-    unfold tcpClampIdleMs limitOf at asked
-    have big : U64.max = 18446744073709551615 := by decide
+    have value : limitOf (some wait) = (wait.micros.val + 999) / 1000 + 1 := rfl
+    have big : U64.max = 18446744073709551615 := U64.max_eq
+    unfold tcpClampIdleMs at asked
     unfold msOf at first passed
     split at asked
     · omega
