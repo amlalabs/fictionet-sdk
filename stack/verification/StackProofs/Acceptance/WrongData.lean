@@ -291,7 +291,7 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   rcases here_ with ⟨_, _, data, mem, seq, _, first_⟩ | ⟨_, alone⟩ | ⟨long, _⟩ | why
   · rw [went data (List.mem_of_mem_drop mem), medium, flows] at first_
     exact (dialFrame_only _ _ []).1 first_
-  · rcases alone with ⟨hop, _, _, goes, -, -, unanswered⟩ | passed
+  · rcases alone with ⟨hop, _, _, goes, -, -, unanswered⟩ | passed | ⟨_, set, _⟩
     · refine early_answered replay (by simp) ?_ goes ?_ ?_ (joined ▸ unanswered)
       · show msOf z.now < 1000
         rw [nowZ]
@@ -301,6 +301,7 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
       · show (RfcFormIpReading.ipAddrOf d.remote.address).length = 4
         rw [k.remote]; rfl
     · exact soon passed
+    · cases (show g₀.timeout d.handle = none by rw [k.handle, k.timeout]).symm.trans set
   · exact soon long
   · refine no_unsent ?_ (fun hop goes => joined ▸ replay.never_spaced (by simp)
         (changed_all (P := fun step => step.refused = []) (fun _ => rfl) all)
