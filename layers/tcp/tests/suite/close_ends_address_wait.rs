@@ -1,6 +1,6 @@
-//! A connection waits for an address as long as it has the segment that the
-//! link put off. When it has ended, the segment went, or an acknowledgment
-//! left nothing to send, a later failure of that address is not reported.
+//! A connection whose segment the link put off waits for the address until a
+//! segment of it goes, the lookup fails or the connection ends. A failure
+//! after that is not reported.
 
 use crate::common::{F_RST, Host, Opens, flags_of, made, quoted_error};
 use fictionet_core::layer::{Layer, Pulled, Takes};
@@ -130,18 +130,19 @@ fn a_later_lookup_that_fails_is_not_reported_once_the_segment_went() {
 }
 
 /// The octet goes again and waits for the address; then the first copy is
-/// acknowledged, so nothing is left to go. The next lookup of that address
-/// fails.
+/// acknowledged, so nothing is left to go. The connection sent nothing since
+/// it began to wait, so it is told when the lookup fails.
 #[test]
-fn a_later_lookup_that_fails_is_not_reported_once_nothing_is_left_to_send() {
+fn a_lookup_that_fails_is_reported_also_once_the_octet_is_acknowledged() {
     let (mut a, mut b, _) = octet_to_send();
     assert!(wire::moved(&mut a, &mut b, 2), "the octet");
     wait_for_address(&mut a, 5000);
     assert!(wire::moved(&mut b, &mut a, 5000), "its acknowledgment");
     a.unblocked();
     assert!(a.prepare(5001).is_none(), "nothing is left to send");
+    while !matches!(Takes::pull(&mut a, 5001), Pulled::Nothing) {}
     a.failed_v6(5002, HOP);
-    assert!(matches!(Takes::pull(&mut a, 5002), Pulled::Nothing));
+    assert!(!matches!(Takes::pull(&mut a, 5002), Pulled::Nothing));
 }
 
 /// The reset an ABORT owes waits for the address too. When the resolution
