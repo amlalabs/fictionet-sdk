@@ -144,8 +144,6 @@ theorem idle_sent_spec {B E : Type}
     (row : conn.Conn B E) (plan : output.Plan) (now : U64) :
     let isKa : Bool := decide (plan.seq.val < row.incarnation.send.una.val ∧ plan.text = 0#u64 ∧
       (plan.flags &&& arrive.FIN) = 0#u8)
-    let occupies : Bool := decide (0 < plan.text.val ∨
-      (plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
     alive.Conn.idle_sent bR bM eR eM row plan now =
       ok { row with
         incarnation.keep_alive_owed := if isKa then conn.KeepAlive.No else row.incarnation.keep_alive_owed,
@@ -634,16 +632,5 @@ theorem offered_syn_spec {B E : Type}
     (.offered hedge hedge')
   rw [hfrom] at hedgev
   exact ⟨edge', hrun, by omega⟩
-
-#print axioms resent_spec
-#print axioms idle_sent_spec
-#print axioms after_fin_sent_spec
-#print axioms sent_karn_spec
-#print axioms sent_zwp_spec
-
-#print axioms initial_window_spec
-#print axioms idle_restart_spec
-#print axioms cubic_idle_restart_spec
-#print axioms offered_spec
 
 end TcpLayerTopTimersEmitSent
