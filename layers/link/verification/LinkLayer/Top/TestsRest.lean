@@ -163,6 +163,7 @@ theorem fail_due_arp {t : U64} (rests : TestsRest now owed a) (run : Link.fail_d
   obtain ⟨_, _, read, scan⟩ := fail_due_arp_read a t rests.ready.owed_up_start rests.ready.owed_up_len
   obtain rfl := Library.ok_inj (read.symm.trans run)
   clear read run
+  generalize 0 = place at scan
   induction scan with
   | done => exact rests
   | skip _ _ _ ih => exact ih rests
