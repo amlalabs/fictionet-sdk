@@ -80,7 +80,7 @@ private theorem ip_takes_notice {ip : StackDriven.IpState R MB} {mtu : U32} {now
     · rename_i nonzero
       exact nonzero (Option.some.inj gives |>.trans zero)
   · obtain ⟨c, e4', e6, r4, r6, q, rel⟩ := reached
-    exact ⟨c, e4', e6, r4, r6, q, { rel with inv := rel.inv.with_failed_v6 0#u64 }⟩
+    exact ⟨c, e4', e6, r4, r6, q, { rel with inv := rel.inv.with_failed_v6 0#u128 }⟩
 
 /-- **The loop returns** from a Link at its history and an IP at its own. -/
 theorem notices_taken {U : Type} {upper : Upper U} {K : U → Prop} (above : UpperTold upper K)

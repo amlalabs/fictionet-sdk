@@ -23,7 +23,7 @@ theorem ipNativeEvolvedBoundaryWitness
     exact rel.with_retry deferAt retry
   · rintro s l h ⟨cfg, addrs4, addrs6, routes4, routes6, state, atIp⟩
     refine ⟨cfg, addrs4, addrs6, routes4, routes6, state,
-      { atIp with inv := atIp.inv.with_failed_v6 0#u64, kept := ?_ }⟩
+      { atIp with inv := atIp.inv.with_failed_v6 0#u128, kept := ?_ }⟩
     by_cases empty : s.failed_v6 = 0#u128
     · simpa [empty] using atIp.kept
     · simpa [empty] using kept_append_failedUp atIp.kept s.failed_v6.val
