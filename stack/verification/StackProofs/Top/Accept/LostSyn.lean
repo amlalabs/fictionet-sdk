@@ -38,7 +38,7 @@ theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest s
       List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage) → Prop} (is : P c log) :
       ConnectionNow codeOffsets s r d.nm P := ⟨cs, c, log, named, reads, now, took, is⟩
   have cause {tx : Tx} (among : tx ∈ txs (proj (entries log))) (syn : tx.seg.isSyn = true) :=
-    (FinalOpen.held_syn stood rest dialled (current live) syn (held tx among syn)).imp_left
+    (FinalOpen.held_syn stood rest dialled syn (current ⟨live, among, held⟩)).imp_left
       fun ⟨_, _, four, lost⟩ => lost_hop stood rest four lost
   by_cases acked : (sndState c.agreed (proj (entries log))).synAcked = true
   · obtain ⟨_, ours⟩ := List.exists_mem_of_ne_nil _ some_

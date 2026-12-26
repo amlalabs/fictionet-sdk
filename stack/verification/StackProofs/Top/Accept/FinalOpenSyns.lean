@@ -33,8 +33,9 @@ theorem limit_passed (stood : Stood codeOffsets s n state m g r) (rest : AtRest 
 /-- A SYN of a dial that TCP has as sent and held back was lost for a local network error over IPv4 (then `lost_hop`
 says why), or there is another cause. -/
 theorem held_syn (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
-    (live : ConnectionNow codeOffsets s r d.nm fun _ log => ended (proj (entries log)) = false) {tx : Tx}
-    (syn : tx.seg.isSyn = true) (held : Withheld (tcpNameId d.nm) d.toFlow.pair tx r.tcpLog) :
+    {tx : Tx} (syn : tx.seg.isSyn = true) (held : ConnectionNow codeOffsets s r d.nm fun _ log =>
+      ended (proj (entries log)) = false ∧ tx ∈ txs (proj (entries log)) ∧
+        ∀ tx ∈ txs (proj (entries log)), tx.seg.isSyn = true → Withheld (tcpNameId d.nm) d.toFlow.pair tx r.tcpLog) :
     (∃ a more, d.remote.address = .V4 a ∧
       .unsentSeg (tcpNameId d.nm) d.toFlow.pair tx more (.refused .localNetwork) true ∈
         TcpLayerTopJoin.project r.tcpLog) ∨
