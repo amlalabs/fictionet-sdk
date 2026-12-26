@@ -31,6 +31,9 @@ open scoped Classical in
 /-- Whether a request may go for a row of the ARP table at `t`. -/
 noncomputable def arpMayAsk (t : U64) (row : Neighbour) : Bool := decide (row.kept = .Empty ∨ Spaced row t)
 
+theorem arpMayAsk_iff {t : U64} {row : Neighbour} : arpMayAsk t row = true ↔ row.kept = .Empty ∨ Spaced row t := by
+  simp [arpMayAsk]
+
 def testsLeft (t : U64) (s : ArrayLink) : Nat :=
   (s.nd.own.val.take s.nd.own_len.val).countP (dadMayAsk t s.nd.retrans_ms)
 

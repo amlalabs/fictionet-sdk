@@ -1,4 +1,6 @@
 import LinkLayer.Effect.Entry.Deferred
+import LinkLayer.Effect.Header
+import LinkLayer.Effect.HeaderFrame
 import LinkLayer.Effect.Refused
 import LinkLayer.Lemmas.Arp.Clock
 import LinkLayer.Top.ReceiveLimit
@@ -9,8 +11,8 @@ import LinkLayer.Top.WantRetry
 `StationLater before after`: the link has the settings it had, the station's address and the medium among them, and
 its clock is not turned back. Every other public call of the link leaves it so. -/
 
-open Aeneas Aeneas.Std fictionet_layer_link
-open LinkLayerState LinkLayerArp
+open Aeneas Aeneas.Std Result fictionet_layer_link
+open LinkEffect LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
 
@@ -47,7 +49,7 @@ theorem pull {answer} (ran : linkTakes.pull a now = ok (answer, b)) : StationLat
   pull_preserves (keeper a) (.refl a) ran
 
 theorem refused {why} (ran : linkTakes.refused a now why = ok b) : StationLater a b :=
-  Library.ok_inj ((LinkEffect.refused_eq Mem a now why).symm.trans ran) ▸ .refl a
+  Library.ok_inj ((refused_eq Mem a now why).symm.trans ran) ▸ .refl a
 
 theorem prepare {answer} (ran : linkLayer.prepare a now = ok (answer, b)) : StationLater a b :=
   prepare_preserves (keeper a).sending (.refl a) ran
@@ -103,7 +105,7 @@ theorem set_receive_limit {limit} (ran : Link.set_receive_limit Mem a limit = ok
 
 theorem learn {address mac insert announced merged}
     (ran : Link.learn Mem a address mac now insert announced = ok (merged, b)) : StationLater a b := by
-  rw [((LinkEffect.learn_effect Mem _ _ _ _ _ _ _ _).mp ran).frame]; exact .refl a
+  rw [((learn_effect Mem _ _ _ _ _ _ _ _).mp ran).frame]; exact .refl a
 
 end StationLater
 

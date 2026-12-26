@@ -58,11 +58,11 @@ private theorem fail_resolution6_frames {address : U128}
   · exact .refl t _
   obtain ⟨_, -, sweep⟩ := (drop_owed_na_to_effect Mem _ _ _).mp drop
   have before : FramesLe t s s2 := (frames_kept (queue_up_keeps_parts Mem queue)).trans
-    (frames_owed (sweep_keeps_parts Mem sweep) (sweep_no_more Mem sweep))
+    (frames_owed (sweep_keeps_parts sweep) (sweep_no_more sweep))
   refine (before.trans (frames_cache keeps (congrArg (·.val) keeps.owed_len).le ?_)).trans
     (frames_kept (pass_router_keeps_parts Mem pass))
   unfold solicitsLeft
-  rw [keeps.nd_retrans_ms, keeps.nd_ns_unheld, (sweep_keeps_parts Mem sweep).nd, (queue_up_keeps_parts Mem queue).nd]
+  rw [keeps.nd_retrans_ms, keeps.nd_ns_unheld, (sweep_keeps_parts sweep).nd, (queue_up_keeps_parts Mem queue).nd]
   rcases marked with ⟨-, same⟩ | ⟨row, deadline, read, -, write⟩
   · rw [same]
   · rw [write]
@@ -83,13 +83,13 @@ theorem apply6_frames {address : U128} {after : Option nd.Entry} {actions : nd.A
     obtain rfl := Library.ok_inj (settle.place.symm.trans spec.run)
     obtain rfl := Library.ok_inj ((cache_len_eq s1.nd).symm.trans settle.size)
     cases rest with
-    | absent _ | full _ _ _ | exhaustedFresh | exhaustedUpdate => exact .refl t s1
+    | absent _ | full _ _ _ | exhaustedFresh | exhaustedUpdate => exact .refl t _
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact give_up_place_frames giveUp
     | forget _ forgotten => exact forget6_frames forgotten
     | @fresh _ _ taken _ before _ _ _ _ _ _ _ _ _ missing _ _ _ placed =>
       have rowless : address ≠ 0#u128 → ∀ n ∈ s1.nd.cache.val, n.address ≠ address := fun used n member => by
         obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
-        exact spec.no_dup used j (by simpa [missing, cache_len_8] using inside) _ (List.getElem?_eq_getElem inside)
+        exact spec.no_dup used j (by simpa [missing, LinkLayerNdCore.cache_len_8] using inside) _ (List.getElem?_eq_getElem inside)
       obtain rfl := Library.ok_inj placed.slice
       have read := (slice_index_ok_bounds s1.nd.cache taken before placed.row).2
       have state := resolution_for_state Mem placed.allocation
@@ -184,27 +184,27 @@ private theorem prune_owed_frames (run : discovery.Link.prune_owed Mem s now = o
   rw [prune_owed_eq] at run
   obtain ⟨_, timed, expire⟩ := Library.bind_ok_inv run
   obtain ⟨_, -, sweep⟩ := (expire_anycast_owed_effect Mem _ _ _).mp expire
-  exact (timed_frames timed).trans (frames_owed (sweep_keeps_parts Mem sweep) (sweep_no_more Mem sweep))
+  exact (timed_frames timed).trans (frames_owed (sweep_keeps_parts sweep) (sweep_no_more sweep))
 
 private theorem sending6_frames {hop destination : U128} (run : discovery.Link.sending6 Mem s now hop destination = ok s') :
     FramesLe t s s' := by
   obtain ⟨s1, dest, run⟩ := sending6_steps run
   have remembered : FramesLe t s s1 := by
     cases dest with
-    | remembered run => exact frames_kept (changed := [.ndDests, .ndDestNext]) (by rw [set_dest_frame Mem run]; frame_same)
+    | remembered set => exact frames_kept (changed := [.ndDests, .ndDestNext]) (by rw [set_dest_frame Mem set]; frame_same)
     | passed => exact .refl t s
   refine remembered.trans ?_
   cases run with
-  | unheld => exact .refl t s1
+  | unheld => exact .refl t _
   | @held _ _ _ s2 _ _ _ timer _ use =>
     have timed : FramesLe t s1 s2 := by
       cases timer with
       | reachable _ _ run => exact neighbour_timer_frames run
-      | passed => exact .refl t s1
+      | passed => exact .refl t _
     refine timed.trans ?_
     cases use with
     | stale _ _ run => exact apply6_frames run
-    | passed => exact .refl t s2
+    | passed => exact .refl t _
 
 private theorem resolve6_frames {hop : U128} (run : discovery.Link.resolve6 Mem s now hop = ok s') : FramesLe t s s' := by
   rcases resolve6_steps run with rfl | ⟨_, timed, look⟩
@@ -242,11 +242,9 @@ private theorem countP_forall₂ {α : Type} {R : α → α → Prop} {p : α �
   | nil => exact Nat.le_refl _
   | cons first _ ih =>
     have := back first
-    simp only [List.countP_cons]
-    split_ifs <;> simp_all
-    omega
+    grind [List.countP_cons]
 
-private theorem Spaced.later {row : Neighbour} (spaced : Spaced row now) (le : now.val ≤ t.val) : Spaced row t := by
+private theorem spaced_later {row : Neighbour} (spaced : Spaced row now) (le : now.val ≤ t.val) : Spaced row t := by
   unfold LinkLearn.Spaced at spaced ⊢
   split at spaced <;> simp_all
   omega
@@ -258,7 +256,7 @@ private theorem fail_due_arp_frames (clock : now.val ≤ t.val) (run : Link.fail
   refine frames_requests (by rw [frame]; frame_same) (countP_forall₂ (fun {row new} change may => ?_) ended)
   rcases change with rfl | ⟨_, spaced, _⟩
   · exact may
-  · exact decide_eq_true (.inr (spaced.later clock))
+  · exact arpMayAsk_iff.mpr (.inr (spaced_later spaced clock))
 
 /-- The row of a lookup may ask no sooner than the row it is written over. -/
 private theorem resolve4_frames {address : U32} (run : Link.resolve4 Mem s t address = ok s') : FramesLe t s s' := by
@@ -268,8 +266,8 @@ private theorem resolve4_frames {address : U32} (run : Link.resolve4 Mem s t add
   rcases table with same | ⟨i, row, new, read, write, waits, asked⟩
   · rw [same]
   · rw [write]
-    refine countP_set_le read fun may => decide_eq_true ?_
-    rcases of_decide_eq_true may with empty | spaced
+    refine countP_set_le read fun may => arpMayAsk_iff.mpr ?_
+    rcases arpMayAsk_iff.mp may with empty | spaced
     · simp [LinkLearn.Waiting, empty] at waits
     rcases asked with kept | (unused | late) | late
     · exact .inr (by unfold LinkLearn.Spaced at spaced ⊢; rwa [kept] at spaced)
@@ -298,7 +296,7 @@ theorem quiet_frames (step : QuietStep s s') (writes : ∀ {out out' : Slice U8}
   | sending6 run => exact sending6_frames run
   | resolve6 run => exact resolve6_frames run
   | writeNd run => exact writes run
-  | popOwed run => exact ⟨(pop_owed_frames run).1.le, (pop_owed_frames run).2⟩
+  | popOwed run => exact ⟨(pop_owed_frames run).1.le, (pop_owed_frames (t := s.now) run).2⟩
   | dadRefused run => exact dad_refused_frames run
 
 /-- Every step of the sending side, given that a frame written takes one away. -/
