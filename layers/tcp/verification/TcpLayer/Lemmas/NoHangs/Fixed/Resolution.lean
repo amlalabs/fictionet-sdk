@@ -11,10 +11,10 @@ set_option autoImplicit false
 
 namespace TcpLayerNoHangs
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s₁ s s' : Tcp M Bf Rn Rw Ow} {now token : U64}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s₁ s s' : Tcp M Bf Rn Rw Ow} {now : U64} {hop : U128}
 
 theorem HostKept.of_waiting (laws : TcpStorageLaws mem) (kept : HostKept mem s₁ s)
-    (run : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok s') : HostKept mem s₁ s' := by
+    (run : (tcpTakes mem).LayerInst.waiting_for_v6 s hop = ok s') : HostKept mem s₁ s' := by
   rcases TcpEffect.waiting_v6_effect mem run with rfl | ⟨slot, row, back, select, rfl⟩
   · exact kept
   · cases row with
@@ -22,8 +22,8 @@ theorem HostKept.of_waiting (laws : TcpStorageLaws mem) (kept : HostKept mem s�
     | some row => exact kept.of_frame (.some laws select (.same rfl rfl rfl))
 
 theorem HostKept.of_failed (laws : TcpStorageLaws mem) (kept : HostKept mem s₁ s)
-    (run : (tcpTakes mem).LayerInst.failed_v6 s now token = ok s') : HostKept mem s₁ s' := by
-  by_cases names : token = 0#u64
+    (run : (tcpTakes mem).LayerInst.failed_v6 s now hop = ok s') : HostKept mem s₁ s' := by
+  by_cases names : hop = 0#u128
   · subst names
     exact Library.ok_inj ((TcpEffect.failed_v6_zero mem s now).symm.trans run) ▸ kept
   obtain ⟨count, counted⟩ := TcpEffect.failed_v6_count mem (now := now) names run
