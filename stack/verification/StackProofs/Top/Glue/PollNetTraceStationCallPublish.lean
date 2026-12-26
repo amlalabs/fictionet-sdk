@@ -11,7 +11,7 @@ it may be equal to what the buffer held before. Each branch writes the station a
 set then. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
-open LinkEffect LinkLayerState StackGlue.Poll.StationKeeps
+open LinkEffect LinkLayerState
 open private write_nd_ready_head write_arp_head from StackProofs.Top.Glue.PollPublicLinkStationAddressReachedWrites
 
 set_option autoImplicit false
@@ -112,7 +112,7 @@ theorem wrap_publishes {link after : ArrayLink} {now : U64} {request : fictionet
       cases (destination_for_send_effect Mem _ _ _).mp asked with
       | kept => exact ethernet
       | remembered _ _ remember => rw [((remember_neighbour_effect Mem _ _ _).mp remember).frame]; exact ethernet
-    exact .inl (.wrap medium (destination_for_send_later asked).address ran)
+    exact .inl (.wrap medium ((LinkLayerTop.stationKeeper _).dfs (.refl _) asked).1 ran)
 
 variable {R MB : Usize}
 

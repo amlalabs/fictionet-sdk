@@ -86,7 +86,7 @@ theorem other_told {told : List (Nat × List U8)} {places : Usize} {defers : Pro
     split at ran
     · split at ran <;> cases ran
       · exact h
-      · exact (K.step both (.kept rfl)).2
+      · exact h
     all_goals cases ran; exact h
   | set_receive_limit ran =>
     have keep := set_receive_limit_keeps_parts Mem ran

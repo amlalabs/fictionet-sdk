@@ -83,15 +83,17 @@ theorem wrap_resolved {request mac} {out out' : Slice U8}
     (ran : Link.wrap_resolved Mem a now request mac out = ok (b, out')) : LookupsKept a b :=
   of_keeper fun K held => wrap_resolved_preserves K.sending held ran
 
-/-- A header writes only the hint of the table. -/
-theorem header {request answer} (ran : linkLayer.header a request = ok (answer, b)) : LookupsKept a b := by
-  have frame := header_frame Mem ran
-  refine ⟨fun held => ?_, fun held => ?_, by rw [frame]; rfl⟩ <;>
-    have coherent := (header_preserves_coherent held.table.1 ran).2
+/-- A call that writes the station's address or the hint of the table, and nothing else. -/
+private theorem of_frame (frame : b = { a with address := b.address, neighbour_hint := b.neighbour_hint })
+    (hint : LinkCoherent a → LinkCoherent b) : LookupsKept a b := by
+  refine ⟨fun held => ?_, fun held => ?_, by rw [frame]; rfl⟩ <;> have coherent := hint held.table.1
   · exact ⟨⟨coherent, held.table.2.same (by rw [frame])⟩, by rw [frame]; exact held.cleared,
       fun le => (held.waits (by rwa [frame] at le)).of_rows (by rw [frame])⟩
   · exact ⟨held.ready.unread (by rw [frame]; rfl), ⟨coherent, held.table.2.same (by rw [frame])⟩,
       by rw [frame]; exact held.addressed, held.owed_of (by rw [frame]) (rowOpen_of_rows (by rw [frame]))⟩
+
+theorem header {request answer} (ran : linkLayer.header a request = ok (answer, b)) : LookupsKept a b :=
+  of_frame (by rw [header_frame Mem ran]) fun held => (header_preserves_coherent held ran).2
 
 theorem send_to {request answer} (ran : Link.send_to Mem a request = ok (answer, b)) : LookupsKept a b :=
   header (header_of_send_to Mem _ _ _ _ ran).choose_spec
@@ -100,11 +102,14 @@ theorem set_receive_limit {limit} (ran : Link.set_receive_limit Mem a limit = ok
   cases Library.ok_inj ((LinkLayerTop.set_receive_limit_eq Mem a limit).symm.trans ran)
   exact .step (.kept rfl)
 
-theorem set_hardware_addr {address taken} (ran : Link.set_hardware_addr Mem a address = ok (taken, b)) : LookupsKept a b := by
+theorem set_hardware_addr {address taken} (ran : Link.set_hardware_addr Mem a address = ok (taken, b)) :
+    LookupsKept a b := by
   rw [LinkHardware.set_hardware_addr_spec, ok.injEq] at ran
   split at ran
-  · split at ran <;> cases ran <;> exact .step (.kept rfl)
-  all_goals cases ran; exact .step (.kept rfl)
+  · split at ran <;> cases ran
+    · exact .refl a
+    · exact of_frame rfl (LinkCoherent.of_unchanged · ⟨rfl, rfl, rfl⟩)
+  all_goals cases ran; exact .refl a
 
 /-- A frame that Link does not take itself. -/
 theorem arrive {below answer} (ran : linkTakes.arrive a now below = ok (answer, b)) (more : answer ≠ .Done) :
