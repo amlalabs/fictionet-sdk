@@ -41,6 +41,7 @@ structure reasm.Slot where
   key : reasm.Key
   deadline : Std.U64
   first : Std.U64
+  turn : Std.Usize
   timeout_ms : Std.U64
   head : Std.Usize
   zero : Std.Usize

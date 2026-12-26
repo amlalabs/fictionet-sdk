@@ -14,6 +14,8 @@ Lean's foundations alone (`RestsOnFoundations`). They are apart from `Required.S
   StackAccept.padded_refuted
   StackAccept.group_echo_refuted
   StackAccept.fragment_keeps_live_reassemblies
+  StackAccept.newer_given_up_refuted
+  StackAccept.given_up_with_a_free_place_refuted
 
 #rests_on_foundations
   StackAccept.dropped_refuted

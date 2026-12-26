@@ -45,6 +45,7 @@ theorem v6.keep.work (now : U64) (cast : fictionet_interface_packets.LinkCast) (
   have hExpire := fun st key t => Ip.expire_key_actual_work mem st key t N hRef hMut
   have hSizes := fun st key t out c h => (Ip.expire_key_capacity_sizes mem (out := out) (cost := c) st key t h).1
   have hSlot := v4.slot_for_count mem
+  have hSlotWork := fun r key t tout => v4.slot_for.work mem r key t tout N hMut
   have hPlace := fun r j start data overlaps => reasm.Reassembly.place.work mem r j start data overlaps N hRef hMut
   have hPlaced := reasm.Reassembly.place_count mem
   have hJoin := fun r j placed f hd cast head => v6.join.work mem r j placed f hd cast head N hRef hMut

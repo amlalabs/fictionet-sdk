@@ -103,7 +103,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
       unfold Aligned piece4 icmp4Frag0 icmp4Frag0Hdr icmp4EchoReqMsg; decide +kernel
     have hm : (piece4 icmp4Frag0).more = true := by
       unfold piece4 icmp4Frag0 icmp4Frag0Hdr icmp4EchoReqMsg; decide +kernel
-    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rIcmp4a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none rIcmp4a rfl, rfl⟩⟩
+    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rIcmp4a, Or.inl ⟨(fun _ hr => nomatch hr), (fun _ _ he => nomatch he), ?_⟩, Or.inl ⟨not_finished_of_last_none rIcmp4a rfl, rfl⟩⟩
     simp [rIcmp4a, hm, timeout, testCfg]; split <;> rfl
   have hstep2 : Step testCfg testCh qIcmp4a (.frag4 5 icmp4Frag1 .unicast) qIcmp4abHeld := by
     have hwf : WellFormed4 icmp4Frag1 := by
@@ -130,7 +130,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
     · simp [qIcmp4a, hkeq]
     · decide +kernel
     · simp [rIcmp4ab, rIcmp4a, hm, hf, hzeroI4]
-    · simp [qIcmp4abHeld, qIcmp4ab, qIcmp4a, hkeq]
+    · simp [qIcmp4abHeld, qIcmp4ab, qIcmp4a, hkeq, State.keep]
   cases hmReq : ipv4Meaning fullIcmp4Echo false testCh.timestampOption with
   | none =>
     exfalso; revert hmReq
@@ -422,10 +422,10 @@ theorem r3_c4_positive_frag_icmp6_echo_reply :
       decide +kernel
     have hm : (piece6 icmp6Frag0 (limit6 icmp6Frag0) 40).more = true := by
       unfold piece6 icmp6Frag0 icmp6EchoReqMsg withIcmp6Checksum peerIp6 hostIp6; decide +kernel
-    refine ⟨rfl, hwf, had, hwalk, hq, rIcmp6a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩,
+    refine ⟨rfl, hwf, had, hwalk, hq, rIcmp6a, Or.inl ⟨(fun _ hr => nomatch hr), (fun _ _ he => nomatch he), ?_⟩,
       Or.inl ⟨not_finished_of_last_none rIcmp6a rfl, ?_⟩⟩
     · simp [rIcmp6a, hm, timeout, testCfg]
-    · simp [qIcmp6a, initState, hk0]
+    · simp [qIcmp6a, initState, hk0, State.keep]
   have hstep2 : Step testCfg testCh qIcmp6a (.frag6 5 icmp6Frag1 false 40 6) qIcmp6abHeld := by
     have hwf : WellFormed6 icmp6Frag1 := by
       unfold WellFormed6 icmp6Frag1 icmp6EchoReqMsg withIcmp6Checksum peerIp6 hostIp6; decide +kernel
@@ -461,7 +461,7 @@ theorem r3_c4_positive_frag_icmp6_echo_reply :
     · decide +kernel
     · simp only [rIcmp6ab, rIcmp6a, hm, hf, hzeroI6, Bool.false_eq_true, ↓reduceIte,
         List.cons_append, List.nil_append]
-    · simp [qIcmp6abHeld, qIcmp6ab, qIcmp6a, hk1]
+    · simp [qIcmp6abHeld, qIcmp6ab, qIcmp6a, hk1, State.keep]
   refine ⟨hstep1, hstep2, ?_⟩
   have hntoolong : ¬ rIcmp6ab.TooLong := by
     unfold Reassembly.TooLong Reassembly.reach rIcmp6ab piece6 Fragment.finish
@@ -689,7 +689,7 @@ theorem r3_c4_positive_ecn_notect_ce_silent_drop :
       unfold Aligned piece4 ecnFrag0 ecnFrag0Hdr udp16Payload; decide +kernel
     have hm : (piece4 ecnFrag0).more = true := by
       unfold piece4 ecnFrag0 ecnFrag0Hdr udp16Payload; decide +kernel
-    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rEcn0, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none rEcn0 rfl, rfl⟩⟩
+    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rEcn0, Or.inl ⟨(fun _ hr => nomatch hr), (fun _ _ he => nomatch he), ?_⟩, Or.inl ⟨not_finished_of_last_none rEcn0 rfl, rfl⟩⟩
     simp [rEcn0, hm, timeout, testCfg]; split <;> rfl
   have hstep2 : Step testCfg testCh qEcn0 (.frag4 5 ecnFrag1 .unicast) qEcn01Held := by
     have hwf : WellFormed4 ecnFrag1 := by
@@ -713,7 +713,7 @@ theorem r3_c4_positive_ecn_notect_ce_silent_drop :
     · simp [qEcn0, hkeq]
     · decide +kernel
     · simp [rEcn01, rEcn0, hm, hf, hzeroEcn]
-    · simp [qEcn01Held, qEcn01, qEcn0, hkeq]
+    · simp [qEcn01Held, qEcn01, qEcn0, hkeq, State.keep]
   have hfin : Finished rEcn01 16 (zero4of testCfg ecnFrag0 .unicast) := by
     refine ⟨rfl, ?_, hzeroEcn⟩
     exact complete_two_8 (piece4 ecnFrag0) (piece4 ecnFrag1)

@@ -939,11 +939,10 @@ fn fragment<'a, M: Memory>(
 
 /// The slot gathering `key`'s fragments, opened with a deadline of
 /// `timeout_ms` from `now` when none is; the slots' count when there is no
-/// room, or the slot was given up. When every slot is in use the fragment
-/// is dropped: no live reassembly is given up for it (`rfc/ip`'s
-/// DEVIATIONS, "Reassembly uses fixed storage"; Linux's `inet_frag_find`
-/// drops the new fragment over its memory limit). The expired ones have
-/// ended before, each with its Time Exceeded (`Ip::expire_key`).
+/// room, or the slot was given up. When every slot is in use, the incomplete
+/// datagram that was begun first is given up for the new one (`rfc/ip`'s
+/// DEVIATIONS, "Reassembly uses fixed storage"). The expired ones have ended
+/// before, each with its Time Exceeded (`Ip::expire_key`).
 pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout_ms: u64) -> usize {
     let found = gathered.find(key);
     if found < gathered.count {
@@ -952,7 +951,11 @@ pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout
         }
         return found;
     }
-    gathered.open(*key, now, timeout_ms)
+    let at = gathered.open(*key, now, timeout_ms);
+    if at < gathered.count {
+        return at;
+    }
+    gathered.open_oldest(*key, now, timeout_ms)
 }
 
 /// The datagram slot `at` completed: its header made the whole

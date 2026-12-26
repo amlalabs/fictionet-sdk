@@ -107,7 +107,7 @@ theorem frag4b_inv {now : Nat} {q' : State}
     · exact absurd ⟨16, _, finished_r4ab⟩ hnf
     · refine ⟨hb, ?_⟩
       rw [hq']
-      simp [q4abHeld, q4abInit, q4aInit, key4_frag4b]
+      simp [q4abHeld, q4abInit, q4aInit, key4_frag4b, State.keep]
 
 /-! ## `recv4` drops a fragment `frag4` could take only for an RFC reason -/
 
@@ -143,12 +143,6 @@ theorem r4_1_positive_fragment_taken :
     ∃ q', Step testCfg testCh initState (.frag4 0 frag4a .unicast) q' ∧ q'.reasm ≠ [] :=
   ⟨q4aInit, r3_c3_positive_2frag_udp4_complete.1, by simp [q4aInit]⟩
 
-/-- Positive: a host with no slot at all drops a fragment that would need one. -/
-theorem r4_1_positive_drop_when_there_is_no_slot :
-    Step testCfg testCh { initState with slots := 0 } (.dropFull4 0 frag4a .unicast)
-      { initState with slots := 0 } := by
-  refine ⟨rfl, trivial, frag4a_input, ?_, ?_, rfl⟩ <;> simp [initState]
-
 /-! ## a completed slot is held, and never expires -/
 
 /-- Negative: the fragment that completes the slot cannot leave it
@@ -170,7 +164,7 @@ theorem r4_2_positive_completed_slot_held :
   · simp [q4aInit, key4_frag4b]
   · decide +kernel
   · simp [r4ab, r4a, frag4b_more, frag4b_finish, zeroIf4_frag4a]
-  · simp [q4abHeld, q4abInit, q4aInit, key4_frag4b]
+  · simp [q4abHeld, q4abInit, q4aInit, key4_frag4b, State.keep]
 
 /-- Negative: a completed slot never expires (it is handed up, not timed
 out), at any time and whatever is owed. -/
@@ -233,11 +227,11 @@ theorem r4_3_positive_late_fragment_opens_fresh_slot :
     cases hz
   refine ⟨rfl, frag4b_input.left, ⟨frag4b_input.right.left, trivial⟩,
     frag4b_input.right.right.left, frag4b_input.right.right.right,
-    frag4b_aligned, rFresh4b, Or.inl ⟨?_, ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
+    frag4b_aligned, rFresh4b, Or.inl ⟨?_, by simp [qExp4, initState], ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
   · intro r hr
     simp [qExp4, initState] at hr
   · simp [rFresh4b, frag4b_more, frag4b_finish, frag4b_not_zero]; simp [timeout, testCfg]; split <;> rfl
-  · simp [qExp4, initState]
+  · simp [qExp4, initState, State.keep]
 
 /-! ## IPv6 completion and expiry -/
 
@@ -315,7 +309,7 @@ theorem frag6b_inv {now : Nat} {q' : State}
       · exact absurd ⟨16, _, finished_rIcmp6ab⟩ hnf
       · refine ⟨hb, ?_⟩
         rw [hq']
-        simp [qIcmp6abHeld, qIcmp6ab, qIcmp6a, icmp6Frag1_key]
+        simp [qIcmp6abHeld, qIcmp6ab, qIcmp6a, icmp6Frag1_key, State.keep]
 
 /-- Negative IPv6 witness: the fragment that completes the slot cannot leave it
 unheld. -/
@@ -369,11 +363,11 @@ theorem r4_3_positive_late_fragment_opens_fresh_slot_v6 :
       rintro ⟨n, z, _, _, hz⟩
       cases hz
     obtain ⟨hwf, had, hwalk, hq⟩ := icmp6Frag1_input
-    refine ⟨rfl, hwf, had, hwalk, hq, rFresh6b, Or.inl ⟨?_, ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
+    refine ⟨rfl, hwf, had, hwalk, hq, rFresh6b, Or.inl ⟨?_, by simp [initState], ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
     · intro r hr
       simp [initState] at hr
     · simp [rFresh6b, icmp6Frag1_more, icmp6Frag1_finish, icmp6Frag1_not_zero]; simp [timeout]
-    · simp [icmp6Frag1_key, initState]
+    · simp [icmp6Frag1_key, initState, State.keep]
 
 /-! ## an abandoned IPv6 slot expires, it is not dropped -/
 
@@ -662,11 +656,11 @@ theorem frag4b_opens (now : Nat) (q0 : State) (hheld : q0.held = none) (hre : q0
   have hnf := rB_open now
   refine ⟨hheld, frag4b_input.left, ⟨frag4b_input.right.left, trivial⟩,
     frag4b_input.right.right.left, frag4b_input.right.right.right,
-    frag4b_aligned, rB now, Or.inl ⟨?_, ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
+    frag4b_aligned, rB now, Or.inl ⟨?_, by simp [hre], ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
   · intro r hr
     simp [hre] at hr
   · simp [rB, frag4b_more, frag4b_finish, frag4b_not_zero]; simp [timeout, testCfg]; split <;> rfl
-  · simp [hre]
+  · simp [hre, State.keep]
 
 /-- What the first step of a run of `frag4b` at 0 leaves. -/
 theorem frag4b_first_inv {q0 q : State} (h0 : q0.Initial)
@@ -674,14 +668,14 @@ theorem frag4b_first_inv {q0 q : State} (h0 : q0.Initial)
     q.reasm = [(Host.key4 frag4b, rB 0)] ∧ q.held = none ∧ q.owed = [] := by
   obtain ⟨_, ho, _, _, _, _, hre, hhe, _, _⟩ := h0
   obtain ⟨_, _, _, _, _, _, r', hjoin, hq⟩ := h
-  rcases hjoin with ⟨_, hr'⟩ | ⟨r, hmem, _⟩
+  rcases hjoin with ⟨_, _, hr'⟩ | ⟨r, hmem, _⟩
   · have hr'' : r' = rB 0 := by
       rw [hr']
       simp [rB, frag4b_more, frag4b_finish, frag4b_not_zero]; simp [timeout, testCfg]; split <;> rfl
     subst hr''
     rcases hq with ⟨_, hq'⟩ | ⟨⟨n, z, hfin⟩, _⟩
     · rw [hq']
-      simp [hre, ho, hhe]
+      simp [hre, ho, hhe, State.keep]
     · exact absurd ⟨n, z, hfin⟩ (rB_open 0)
   · simp [hre] at hmem
 
@@ -784,7 +778,7 @@ def dl : List Ev := [Ev.frag4 0 frag4b .unicast]
 theorem dl_runs : ∃ q, Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ testHosts.Start q₀) (HostStep testHosts testCh) dl q :=
   ⟨{ initState with reasm := [(Host.key4 frag4b, rB 0)] },
     Machines.Rfc.Runs.snoc (log := []) (e := Ev.frag4 0 frag4b .unicast)
-      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl, rfl, rfl, rfl⟩) (frag4b_opens 0 initState rfl rfl)⟩
+      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl, rfl, rfl, rfl, rfl⟩) (frag4b_opens 0 initState rfl rfl)⟩
 
 /-- Along any run that goes on from `dl` by events the host owns, at 60001 ms or
 later, and keeps every deadline, the slot is still there. -/
@@ -857,7 +851,7 @@ theorem deadline_positive_open_slot_recoverable_before_deadline :
   have hq1 : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ testHosts.Start q₀) (HostStep testHosts testCh) dl
       { initState with reasm := [(Host.key4 frag4b, rB 0)] } :=
     Machines.Rfc.Runs.snoc (log := []) (e := Ev.frag4 0 frag4b .unicast)
-      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl, rfl, rfl, rfl⟩) (frag4b_opens 0 initState rfl rfl)
+      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl, rfl, rfl, rfl, rfl⟩) (frag4b_opens 0 initState rfl rfl)
   refine ⟨extB, ?_, ?_, ?_⟩
   · intro e he
     simp only [extB, List.mem_singleton] at he

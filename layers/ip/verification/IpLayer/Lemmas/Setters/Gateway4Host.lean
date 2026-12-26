@@ -46,7 +46,7 @@ theorem reasmInv_gateway4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (g6 : List U128) {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {qr : List (Key × Reassembly)} (h : ReasmInv mem (hostOf c e4 e6 g4 g6) r qr) :
     ReasmInv mem (hostOf { c with gateway4 := g } e4 e6 g4 g6) r qr := by
-  refine { wf := h.wf, pairwise := h.pairwise, matchSlices := fun ss bs h1 h2 => ?_ }
+  refine { wf := h.wf, pairwise := h.pairwise, matchSlices := fun ss bs h1 h2 => ?_, turnOrder := h.turnOrder }
   obtain ⟨a, d1, d2⟩ := h.matchSlices ss bs h1 h2
   refine ⟨a, fun i hi hl ha => ?_, fun k q hk => ?_⟩
   · obtain ⟨q, hq, hm⟩ := d1 i hi hl ha

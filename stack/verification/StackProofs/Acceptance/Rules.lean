@@ -135,8 +135,8 @@ theorem linkSettings_eq (medium : fictionet_layer_link.Medium) (address : Std.Ar
 /-- Link's rules. The settings it changes later are events of its record. -/
 abbrev linkRules (s : Settings) := linkForm s.link
 
-/-- No IPv6 address and no router, and places for four addresses. -/
-def noSix : StartSix := { table := RfcFormIpReading.ipSixOf 0#u128 [], places := 4 }
+/-- No IPv6 address and no router, and places for four addresses and for four datagrams in reassembly. -/
+def noSix : StartSix := { table := RfcFormIpReading.ipSixOf 0#u128 [], places := 4, slots := 4 }
 
 /-- IP's rules, from a host with no address, no route and no group. They are the host rules of
 `rfc/ip`, with one of them replaced. Both rules are named here (`rfc/ip/DEVIATIONS.md`, "IPv4 Identification repeats once a

@@ -49,7 +49,7 @@ theorem Ip.new.work
       (1 + config_valid.cost + memory.limits_valid.cost + memory.layout.cost + memory.Arenas.fit.cost + (3 + n) +
         (17 + 6 * n + icmp.Limit.new.cost + payload_limits.cost +
         fictionet_core.Counted.siphash.fold_key.cost) +
-        (3 + n + limits.slots.val * (4 + limits.data_max.val))) := by
+        (4 + n + limits.slots.val * (5 + limits.data_max.val))) := by
   have hIcmp : ∀ l, Bounded (icmp.Icmp.new memoryMemoryInst arenas.messages
       arenas.message_bytes l) (3 + n) :=
     fun l => icmp.Icmp.new.work memoryMemoryInst arenas.messages arenas.message_bytes l h6
@@ -60,7 +60,7 @@ theorem Ip.new.work
     fun owed => Host.new.work memoryMemoryInst config arenas.addresses4 arenas.addresses6
       arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6) h0 h1 h2 h3 h4 h5
   have hProduct : ∀ l c, (memory.layout limits).run = ok (l, c) →
-      l.slots.val * (4 + l.data_max.val) ≤ limits.slots.val * (4 + limits.data_max.val) := by
+      l.slots.val * (5 + l.data_max.val) ≤ limits.slots.val * (5 + limits.data_max.val) := by
     intro l c h
     have native := (memory.layout.erase limits l).2 ⟨c, h⟩
     obtain ⟨_, rel⟩ := IpEffect.layout_to_run limits l native

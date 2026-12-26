@@ -438,7 +438,7 @@ theorem hole_positive_frag4_held_and_releaseHeld :
   refine ⟨⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, r4ab, Or.inr ⟨r4a, by simp [q4aInit, hkeq],
     by decide +kernel, by simp [testCh], by simp [r4ab, r4a, hm, hf, hzero4a]⟩,
     Or.inr ⟨⟨16, zero4of testCfg frag4a .unicast, hfin⟩,
-    by simp [q4abInit, q4aInit, hkeq]⟩⟩,
+    by simp [q4abInit, q4aInit, hkeq, State.keep]⟩⟩,
     ⟨rfl, r4ab, 16, zero4of testCfg frag4a .unicast, initPaths, initState.pmtu4, by simp [q4abInit], hfin,
       by simp [HeldReleased, Host.key4, q4abInit, initState],
       by

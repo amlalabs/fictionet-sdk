@@ -223,7 +223,14 @@ theorem v6_gather_keep_zero_spec
   have hsl4_gath : sl4.phase = .Gathering := by rw [hsl4_fields]; exact hgath0
   have hsl4_nf : sl4.phase ≠ .Free := by rw [hsl4_gath]; intro hc; cases hc
   have hwf5 : ReasmWf mem r5 := by
-    refine hwf4.with_slots hsl4 ss5 ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct
+    refine hwf4.with_slots hsl4 ss5 ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct ?turnsValid
+    case turnsValid =>
+      exact hsl4.turns_valid.of_same (by simp only [Slice.length] at hcnt4_le; omega) fun i hi hl hl' => by
+        rw [show ss5.val[i]'hl' = (ss4.val.set atIdx.val sl5)[i]'(by rw [← hss5_val]; exact hl') by
+          simp only [hss5_val]]
+        by_cases hieq : i = atIdx.val
+        · subst hieq; rw [List.getElem_set_self]; exact congrArg reasm.Slot.turn hsl4_eq
+        · rw [List.getElem_set_ne (Ne.symm hieq)]
     case slotsRef => exact hss5_ref
     case countLe => rw [hss5_len]; exact hcnt4_le
     case slotWf =>

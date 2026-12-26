@@ -105,7 +105,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
           hostCfg.reassembly_timeout_ms hostCfg.loopback
           (hostAddrs4.val.map fun e => (e.address, e.«prefix»))
           (hostAddrs6.val.map fun e => (e.address, e.«prefix»))
-          emptyG4.val emptyG6.val)
+          emptyG4.val emptyG6.val hostLimits.slots.val)
         RfcFormIpReading.ipHostChoices).down :=
       by
         have first : d0 ∈ d0 :: ds := List.mem_cons_self
