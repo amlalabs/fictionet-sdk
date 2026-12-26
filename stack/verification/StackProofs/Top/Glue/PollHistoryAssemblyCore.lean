@@ -402,6 +402,15 @@ structure EgressHistorySpec
       PollReach tcp udp api point.joined joined' ∧
       inv ⟨{ point.concrete with sockets := { point.concrete.sockets with
         tcp := { point.concrete.sockets.tcp with host } } }, control', joined'⟩
+  /-- When the device is full and TCP is due, TCP's timers run and the table is marked touched. -/
+  runTimers : ∀ (point : Point) (host : fictionet_layer_tcp.Tcp TM B G C O), inv point →
+    point.concrete.sockets.tcp.due_at ≤ point.concrete.ifaceState.stack.last_now →
+    fictionet_layer_tcp.Tcp.run_timers tcp.fictionet_layer_tcpmemoryMemoryInst point.concrete.sockets.tcp.host
+      point.concrete.ifaceState.stack.last_now = ok host →
+    ∃ control' joined',
+      PollReach tcp udp api point.joined joined' ∧
+      inv ⟨{ point.concrete with sockets := { point.concrete.sockets with
+        tcp := { point.concrete.sockets.tcp with host, touched := true } } }, control', joined'⟩
   udpPullAfterIdle : ∀ (pre post : Point) (us' : sockets.udp.UdpSockets UM UE U P Rows Addr),
     LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
       udp.fictionet_layer_udpmemoryMemoryInst pre .Nothing none post →

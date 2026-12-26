@@ -112,6 +112,14 @@ theorem AdmittedClockJoinedBundle.text_waits_keep_outer_at {bundle : Bundle} {ti
     OuterChainInvAtIpCeiling bundle tick { joined with upper := { joined.upper with first := out } } :=
   outer.imp fun _ inv => chain_pair_first_text_waits bundle.textWaits inv run
 
+/-- TCP's timers keep the admitted history. -/
+theorem AdmittedClockJoinedBundle.run_timers_keep_outer_at {bundle : Bundle} {tick time : U64} {joined : Layers}
+    {out : fictionet_layer_tcp.Tcp TM B G C O}
+    (outer : OuterChainInvAtIpCeiling bundle tick joined)
+    (run : fictionet_layer_tcp.Tcp.run_timers Tcp joined.upper.first time = ok out) :
+    OuterChainInvAtIpCeiling bundle tick { joined with upper := { joined.upper with first := out } } :=
+  outer.imp fun _ inv => chain_pair_first_text_waits bundle.runTimers inv run
+
 /-- Build stable egress history from the actual native lower and UDP drain
 returns. The caller proves only the selected active transport turn. -/
 theorem admitted_stable_egress_history_of_turn
@@ -187,6 +195,7 @@ theorem admitted_stable_egress_history_of_turn
     setTcpNow := ?_
     udpPullAll := ?_
     textWaits := ?_
+    runTimers := ?_
     udpPullAfterIdle := ?_
     quietRound := ?_
     turn := turn
@@ -223,6 +232,11 @@ theorem admitted_stable_egress_history_of_turn
     exact ⟨_, _, tcp_text_waits_reaches .start ran, related,
       ⟨native.socketsReady, native.lowerReady, native.lastNowLeMax, native.udpSources⟩, clock,
       bundle.text_waits_keep_outer_at outer ran⟩
+  · intro _ _ ⟨rows, native, clock, outer⟩ _ run
+    obtain ⟨_, ran, related⟩ := run_timers_by_rows tcpRows rows run
+    exact ⟨_, _, tcp_run_timers_reaches .start ran, related,
+      ⟨native.socketsReady, native.lowerReady, native.lastNowLeMax, native.udpSources⟩, clock,
+      bundle.run_timers_keep_outer_at outer ran⟩
   · intro pre post out idle socketsEq preLive postLive _ pull
     have prePull := pull
     rw [socketsEq, idle.idle_keeps_last_now] at prePull

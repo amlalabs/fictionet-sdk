@@ -31,8 +31,8 @@ theorem PublicReached.poll_clock (reached : PublicReached p before m) {eff : tim
 
 theorem PublicReached.tcp_host_sound (reached : PublicReached p before m) :
     TcpHostSound p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host := by
-  obtain ⟨rows, clock, ring, order⟩ := tcp_host_sound_of_open_resolution reached.tcp.1
-  exact ⟨rows, clock, ring, order⟩
+  obtain ⟨rows, clock, ring, order, armed⟩ := tcp_host_sound_of_open_resolution reached.tcp.1
+  exact ⟨rows, clock, ring, order, armed⟩
 
 theorem refreshed_polled {one two : p.Sockets} {active : Bool} {reads : U64}
     (refresh : sockets.upper.SocketSet.refresh_ipv4_bootstrap p.tcp p.udp one = ok (active, two)) :
