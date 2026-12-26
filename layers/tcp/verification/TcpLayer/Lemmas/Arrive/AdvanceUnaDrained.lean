@@ -83,12 +83,11 @@ private theorem ring_of_run {row after : conn.Conn B E} {ack : U64} {stamps : Op
     cases timer with
     | set set =>
       exact ⟨_, Eq.mpr (congrArg (AdvanceUnaBuffer iR iM row _) ((timer_keeps_ring iR iM eR eM set).trans same)) buffer⟩
-  | in_flight _ _ _ _ buffer _ edge cong _ _ timer idle =>
+  | in_flight _ _ _ _ buffer _ edge cong _ _ timer =>
     have same := kept edge cong
     cases timer with
     | set set =>
-      have ring := (timer_keeps_ring iR iM eR eM set).trans same
-      cases idle <;> exact ⟨_, Eq.mpr (congrArg (AdvanceUnaBuffer iR iM row _) ring) buffer⟩
+      exact ⟨_, Eq.mpr (congrArg (AdvanceUnaBuffer iR iM row _) ((timer_keeps_ring iR iM eR eM set).trans same)) buffer⟩
 
 /-- A hot ACK that empties the send ring puts its start back to 0. -/
 theorem advance_una_inner_hot_drained_start {row after : conn.Conn B E} {ack : U64} {stamps : Option (U32 × U32)}
@@ -165,14 +164,11 @@ theorem advance_una_inner_hot_iw_cleared {row after : conn.Conn B E} {ack : U64}
     | set set =>
       rw [(timer_preserves_hot_fields iR iM eR eM set).1]
       exact clear
-  | in_flight iss _ _ _ _ _ edge cong _ _ timer idle =>
+  | in_flight iss _ _ _ _ _ edge cong _ _ timer =>
     have clear := cleared iss edge cong
     cases timer with
     | set set =>
-      have next := (timer_preserves_hot_fields iR iM eR eM set).1
-      cases idle <;> exact next ▸ clear
-
-#print axioms advance_una_inner_hot_drained_start
-#print axioms advance_una_inner_hot_iw_cleared
+      rw [(timer_preserves_hot_fields iR iM eR eM set).1]
+      exact clear
 
 end TcpEffect

@@ -272,14 +272,13 @@ private theorem advanced_kept {x z : conn.Conn B E} {ack : U64}
     | set set =>
       obtain ⟨k, f, m⟩ := timer_kept iR iM eR eM set
       exact ⟨kept.trans { k with }, iw.of_mask m, fun idle => f.trans (tracked idle)⟩
-  | in_flight next _ _ _ _ table edge cong _ _ timer idle =>
+  | in_flight next _ _ _ _ table edge cong _ _ timer =>
     obtain ⟨kept, iw, tracked⟩ := middle next table edge cong
     cases timer with
     | set set =>
       obtain ⟨k, f, m⟩ := timer_kept iR iM eR eM set
-      cases idle <;>
-        exact ⟨kept.trans { k with advice := fun _ => k.advice rfl }, iw.of_mask m,
-          fun idle => f.trans (tracked idle)⟩
+      exact ⟨kept.trans { k with advice := fun _ => k.advice rfl }, iw.of_mask m,
+        fun idle => f.trans (tracked idle)⟩
 
 /-! ## The window, and what follows the ACK -/
 
@@ -452,7 +451,5 @@ theorem plain_after (laws : TcpStorageLaws mem) {b a : conn.Conn Bf Rn} {seqWire
   intro plain positive tx
   obtain ⟨p, t, c, i, f⟩ := plain_after_capped laws sound ready opened steps plain positive tx
   exact ⟨p, t, c sound.windowCap.1, i, f⟩
-
-#print axioms plain_after
 
 end TcpLayerPureAck
