@@ -121,6 +121,9 @@ private theorem Tells.connects {step : Step} (tells : Tells o s r more g told st
     · obtain ⟨-, _, _, once, listens, -⟩ := tcp
       exact once.no_dial listens
     · exact fun c inside => (tcp.1 c inside).no_dial
+  case sync | other =>
+    change userCalls more.tcpEvents = [] at tcp
+    simp [tcp]
   all_goals
     rename_i answer
     cases answer <;> dsimp only [TellsTcp] at tcp <;>
@@ -148,7 +151,7 @@ theorem OpensAway.step {step : Step} (away : OpensAway r) (reached : PublicReach
     OpensAway (r.and (recordsSeen seen items)) := by
   intro id x inside port remote t here b route opens is
   change x ∈ subLog id (toHostLog (TcpLayerTopJoin.project (r.tcpLog ++ (recordsSeen seen items).tcpLog))) at inside
-  rw [TcpLayerTopJoin.project_append, toHostLog_append, subLog_append] at inside
+  rw [TcpLayerTopJoin.project_append, TcpLayerTopJoin.subLog_hostLog_append] at inside
   rcases List.mem_append.mp inside with old | new
   · exact away id x old port remote t here b route opens is
   have rel := reached.tcp.1

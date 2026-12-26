@@ -10,7 +10,7 @@ import StackProofs.Top.Glue.PollWakeInTime
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
-open StackGlue.Poll NetCalls
+open IpLayerTop StackGlue.Poll NetCalls
 
 set_option autoImplicit false
 
@@ -53,8 +53,9 @@ theorem wakes_are_in_time : WakesAreInTime := by
   obtain ⟨due, delay, atRun, delayRun, read⟩ := reads asked
   change iface.InterfaceOf.poll_at p.tcp p.udp n.iface.core asked n.sockets = ok (due, n.iface.core) at atRun
   change iface.InterfaceOf.poll_delay p.tcp p.udp n.iface.core asked n.sockets = ok (delay, n.iface.core) at delayRun
-  refine ⟨due, delay, ?_, ?_, before_deadline read inTime.link, before_deadline read inTime.ip,
-    before_deadline read inTime.tcp, fun i sock busy free => at_once read (inTime.udp i sock busy free),
+  refine ⟨due, delay, ?_, ?_, before_deadline read inTime.link,
+    fun t due => before_deadline read inTime.ip t (ipRoutedExceptIds4_counted .. ▸ due), before_deadline read inTime.tcp,
+    fun i sock busy free => at_once read (inTime.udp i sock busy free),
     wake, selected, read⟩
   · change fictionet_net.net.Net.poll_at p.tcp p.udp n asked = _
     rw [poll_at_eq, atRun, Std.bind_ok]

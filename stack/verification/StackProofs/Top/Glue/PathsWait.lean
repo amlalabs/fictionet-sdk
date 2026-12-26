@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollTcpEgressSpecCore
 import StackProofs.Top.Glue.PollTcpFullOperations
 import StackProofs.Top.Glue.PollTcpRetryOperations
 import StackProofs.Top.Glue.PollTcpStepCalls
+import StackProofs.Top.Glue.TransportProtocolNumbers
 import TcpLayer.Top.Wake.PutOffSince
 
 /-! # The paths of the segments TCP put off still wait
@@ -89,7 +90,7 @@ private theorem asks4 {source destination : U32} {tos : U8} {request} (asks : Tc
 
 private theorem asks6 {source destination : U128} {tos : U8} {request} (asks : TcpTop.AsksFor (.V6 source destination) tos request) :
     AsksPath6 source destination request :=
-  ⟨(asks.six rfl).1, (asks.six rfl).2, asks.protocol⟩
+  ⟨(asks.six rfl).1, (asks.six rfl).2, asks.protocol.trans tcp_protocol_number⟩
 
 /-- IP does not carry the segment, and not because it is too large: its path has no hop. -/
 private theorem SegmentWaits.no_hop {m : PublicModel p} {i : p.Iface} (at_ : LowerAt m (unlimitedStack i.stack))

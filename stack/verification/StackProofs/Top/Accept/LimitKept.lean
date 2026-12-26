@@ -35,9 +35,8 @@ theorem LimitHeld.step {before after : p.State} {m : PublicModel p} {call : Publ
   have said : c = shownBy call := shown.said
   rw [← said] at native
   unfold LimitHeld at held ⊢
-  rw [native]
-  cases c <;> first | exact text.trans held | rfl
-
-#print axioms LimitHeld.step
+  cases c with
+  | receiveLimit limit => exact (Library.ok_inj native).symm
+  | _ => exact text.trans (held.trans (Library.ok_inj native).symm)
 
 end StackAccept

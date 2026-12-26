@@ -40,7 +40,7 @@ theorem step_asked {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.Stat
     obtain ⟨arp, m, own, -, rfl, -, sole⟩ := step
     cases e
     case request t target p r w =>
-      refine .inr ⟨sole.resolve_left (by rintro ⟨⟩), .inl ⟨w, List.mem_singleton.mpr rfl, ?_⟩⟩
+      refine .inr ⟨sole.1.resolve_left (by rintro ⟨⟩), .inl ⟨w, List.mem_singleton.mpr rfl, ?_⟩⟩
       obtain ⟨-, -, -, ⟨-, -, frame, encodes⟩ | ⟨-, -, -, ⟨_, -, -, -, frame⟩, encodes⟩, -, -⟩ := own
       · exact ofArp_encodes frame encodes
       · exact ofArp_encodes frame encodes

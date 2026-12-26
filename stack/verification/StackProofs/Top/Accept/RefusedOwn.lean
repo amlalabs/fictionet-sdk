@@ -1,3 +1,4 @@
+import StackProofs.Lemmas.TookMem
 import StackProofs.Top.Accept.CarriedRead
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Glue.PollNetTraceReplay
@@ -31,20 +32,6 @@ theorem not_told_refused {seen : List (PublicObservation p)}
   obtain ⟨o, _, shows⟩ := List.mem_filterMap.mp counted
   cases o <;> simp at shows
 
-/-- A refusal the rules took from below is one Link was told of. -/
-private theorem told_of_took {why : StackBoundary.SendRefusal} (done events : List LinkEv)
-    (took : .deviceRefused why ∈ tookBelow _root_.Link.Calls.linkReading done events) :
-    ∃ told, .unsent told ∈ events := by
-  induction events generalizing done with
-  | nil => cases took
-  | cons event rest ih =>
-    rcases List.mem_append.mp took with now | later
-    · cases event with
-      | unsent told => exact ⟨told, .head _⟩
-      | _ => simp [_root_.Link.Calls.linkReading] at now
-    · obtain ⟨told, there⟩ := ih _ later
-      exact ⟨told, .tail _ there⟩
-
 /-- **No event of a call takes a refusal of the device**, whatever the device refused. -/
 theorem run_not_refused {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
     {seen : List (PublicObservation p)} (reached : PublicReached p before m) (valid : call.Valid p m next seen)
@@ -57,8 +44,11 @@ theorem run_not_refused {before after : p.State} {call : PublicCall p before aft
     List.nil_append, before_] at after_
   have took := List.append_cancel_left after_
   rw [m.base.linkRfc] at took
-  obtain ⟨told, crossed⟩ := told_of_took _ _ (took ▸ List.mem_flatMap.mpr ⟨_, step, takes⟩)
-  exact not_told_refused valid.frames told crossed
+  rcases mem_tookBelow (took ▸ List.mem_flatMap.mpr ⟨_, step, takes⟩) with ⟨x, came_, _, is⟩ | ⟨_, no | no | no⟩
+  · cases x with
+    | never told => exact not_told_refused valid.frames told (mem_came_never.mp came_)
+    | record => cases is
+  all_goals cases no
 
 /-- A call puts no refused frame of Link's own on record. -/
 theorem run_refusedOwn {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
@@ -73,8 +63,5 @@ theorem run_refusedOwn {before after : p.State} {call : PublicCall p before afte
     | normal ev => cases ev <;> cases is_; rfl
     | _ => cases is_
   exact run_not_refused reached valid there step why (.head _)
-
-#print axioms run_not_refused
-#print axioms run_refusedOwn
 
 end StackAccept

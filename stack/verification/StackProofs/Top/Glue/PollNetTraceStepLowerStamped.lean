@@ -50,8 +50,8 @@ theorem PublicCall.Saw.lower_settings {before after : p.State} {call : PublicCal
     rw [links, ips]
     rcases gave with ⟨_, _, _, rfl⟩ |
       ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, _, rfl⟩ | ⟨_, link, ip, adds, _, rfl⟩⟩
-    · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), requestsPutOff_of_no_request6 (by simp)⟩
-    · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), requestsPutOff_of_no_request6 (by simp)⟩
+    · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), requestsPutOff_of_no_request6 (fun _ _ _ _ no => nomatch no)⟩
+    · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), requestsPutOff_of_no_request6 (fun _ _ _ _ no => nomatch no)⟩
     · obtain ⟨linkRead, ipRead, _⟩ := configurationSeen_reads (p := p) link ip
       rw [linkRead, ipRead]
       exact ⟨adds.settingAt, adds.ipUntimed, adds.requestsPutOff⟩

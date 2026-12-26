@@ -92,7 +92,4 @@ theorem LinkSent.asked {state : p.State} {m : PublicModel p} (kept : LinkSent g 
   let ⟨ether, _, made, asks⟩ := waiting_hop_made waits four kept.refused
   kept.asks reached records holds ether made (.inl asks)
 
-#print axioms LinkSent.step
-#print axioms LinkSent.asked
-
 end StackAccept
