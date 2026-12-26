@@ -668,7 +668,6 @@ theorem stateInv_replace_nd {c : _root_.Link.Calls.Config} {s1 s2 : ArrayLink}
     {q1 q2 : _root_.Link.Calls.State}
     (inv1 : StateInv c s1 q1) (inv2 : StateInv c s2 q2)
     (hnd : s2.nd = s1.nd) (hnow : s2.now = s1.now)
-    (hserial : s2.resolution_serial = s1.resolution_serial)
     (hno_nd : ∀ out, Owed.Nd out ∉ ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8)
     (hona : q1.nd.owedNa = []) (hdef : q2.nd.deferrals = q1.nd.deferrals) :
     StateInv c s2 { q2 with nd := { q1.nd with owedUp := q2.nd.owedUp } } :=

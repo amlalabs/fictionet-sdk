@@ -61,7 +61,6 @@ structure Resolve6TopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
   waiting : ∀ (a : Std.Array U8 16#usize), addr = core.num.U128.from_be_bytes a →
       (Link.destination Mem s (.V6 a) = ok none ∧
         addr ≠ 0#u128 ∧ addr ≠ 1#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff ∧
-        (s.resolution_serial ≠ core.num.U64.MAX ∨ HasActiveOrTentative s) ∧
         (∃ src, nd.Nd.assigned_source Mem s.nd = ok src ∧
           (src ≠ 0#u128 ∨ nd.Nd.has_tentative Mem s.nd = ok true))) →
       Machines.Calls.Busy linkTakes s' s'.now ∧

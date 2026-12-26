@@ -556,7 +556,7 @@ theorem resolve4_during_cooldown (s : ArrayLink) (now : U64) (target : U32)
   subst failedTrue
   cases group with
   | true => exact (LinkEffect.resolve4_effect Mem s now target s).mpr (.group groupRead)
-  | false => exact (LinkEffect.resolve4_effect Mem s now target s).mpr (.failed groupRead read)
+  | false => exact (LinkEffect.resolve4_effect Mem s now target s).mpr (.failed groupRead (.cooling read))
 
 /-- The native IPv4 query reads exactly the unexpired failure records. -/
 theorem resolution_failed4_read (s : ArrayLink) (address : Std.Array U8 4#usize) :

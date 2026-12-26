@@ -186,7 +186,6 @@ theorem disabledV6EthConfigRel_pull_with_arp_record {c₀ : _root_.Link.Calls.Co
           exact stateInv_replace_nd inv1.shadow post_a.inv
             (by dsimp [shadowLink, withMtu]; rw [hnd2])
             (by dsimp [shadowLink, withMtu]; exact hnow2)
-            (congrArg (·.resolution_serial) post_a.frame)
             (by dsimp [shadowLink, withMtu]; rw [ho2, hos2, hol2]; exact inv1.nd_empty.owed_no_nd)
             inv1.nd_empty.q_owedNa_nil
             (LinkLayerProgress.runs_keeps_deferrals post_a.runs

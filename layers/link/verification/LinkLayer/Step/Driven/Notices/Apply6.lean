@@ -55,7 +55,7 @@ theorem placeLeft_empty {n : ArrayNd} {now : U64} {row : nd.Neighbour6}
 
 /-- What the write of the entry `en` for `address` over `before` leaves, when it restarts the entry's timer,
 recording the solicitation field of the written row. -/
-theorem placed_ns {s s2 resolved s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
+theorem placed_ns {s s2 s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
     {fresh same : Bool} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
     {since deadline : U64} {sent : U8} {spaced : When}
     (place : Apply6Place Mem s now address en actions .No fresh slot sl before s2 same since deadline sent
@@ -65,19 +65,17 @@ theorem placed_ns {s s2 resolved s' : ArrayLink} {now : U64} {address : U128} {e
     ∃ new, RowWritten s2 s' slot.val before new ∧ new.address = address ∧ new.entry = en ∧ new.failed = false ∧
       new.since = now ∧ new.want_ns = apply6WantNs actions.solicit (apply6Moved fresh before same) before.want_ns := by
   obtain ⟨kept, _, _, written⟩ := finish_apply6_cache_update place.finish
-  have serial : LinkRecord.Keeps [.resolutionSerial] s2 resolved := by
-    frame_same [resolution_for_state Mem place.allocation]
   have clock : since = now := by
     cases place.stamp with
     | stamp => rfl
     | keep no => rw [restarts] at no; cases no
   obtain rfl : s.nd.cache.to_slice = sl := Library.ok_inj place.slice
   obtain ⟨_, read⟩ := slice_index_ok_bounds s.nd.cache slot before place.row
-  exact ⟨_, ⟨by rw [cache]; exact read, by rw [written, serial.nd_cache], (serial.trans kept).mono⟩, rfl, rfl, rfl,
+  exact ⟨_, ⟨by rw [cache]; exact read, written, kept.mono⟩, rfl, rfl, rfl,
     clock, rfl⟩
 
 /-- What the write of the entry `en` for `address` over `before` leaves, when it restarts the entry's timer. -/
-theorem placed {s s2 resolved s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
+theorem placed {s s2 s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
     {fresh same : Bool} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
     {since deadline : U64} {sent : U8} {spaced : When}
     (place : Apply6Place Mem s now address en actions .No fresh slot sl before s2 same since deadline sent
@@ -90,7 +88,7 @@ theorem placed {s s2 resolved s' : ArrayLink} {now : U64} {address : U128} {en :
   exact ⟨new, w, named, entry, live, clock⟩
 
 /-- An entry written in its own place evicts none. -/
-theorem update_evicts_none {s s2 resolved s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
+theorem update_evicts_none {s s2 s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
     {same : Bool} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
     {since deadline : U64} {sent : U8} {spaced : When}
     (place : Apply6Place Mem s now address en actions .No false slot sl before s2 same since deadline sent

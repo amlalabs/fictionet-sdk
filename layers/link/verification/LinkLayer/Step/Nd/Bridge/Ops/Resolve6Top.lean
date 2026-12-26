@@ -79,10 +79,8 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
           exact resolve6_now_preserves_hasActiveOrTentative inv1 addr (hs1_now ▸ hres) hhat1
         · rw [ite_eq_right hdue, Std.bind_ok] at hres
           exact resolve6_now_preserves_hasActiveOrTentative inv addr hres hhat
-    obtain ⟨hdest_none, h0, h1, hm, admitted, src, hsrc, hsrc_or_tent⟩ := hpre
+    obtain ⟨hdest_none, h0, h1, hm, src, hsrc, hsrc_or_tent⟩ := hpre
     · -- `assigned_source s.nd = ok src` (`src ≠ 0#u128` or `has_tentative = true`), `destination s (.V6 a) = ok none`
-      refine admitted.elim ?_ hresolve_pres
-      intro room
       by_cases hhat0 : HasActiveOrTentative s
       · exact hresolve_pres hhat0
       ·
@@ -95,7 +93,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
             simp only [hdis_f, Std.bind_ok, Bool.false_or, (is_multicast_spec addr).1, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u
             have hphase1 : ∃ s1 q1,
                 (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
-                s1.now = s.now ∧ s1.resolution_serial = s.resolution_serial ∧ StateInv c s1 q1 ∧
+                s1.now = s.now ∧ StateInv c s1 q1 ∧
                 (∃ o ∈ s1.nd.own.val.take s1.nd.own_len.val, o.state = .Assigned) ∧
                 (∀ nb ∈ s1.nd.cache.val, nb.address ≠ addr) ∧
                 (¬ HasActiveOrTentative s1 → activeCount s1.nd.cache.val = 0) := by
@@ -240,7 +238,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 have htim_u := htim
                 rw [LinkEffect.timers_of_steps Mem hl0 (hs0_now ▸ hl1) (hs0_now ▸ loop2.run) due_run, ok.injEq] at htim_u
                 subst htim_u
-                refine ⟨_, q1, by rw [ite_eq_left hdue]; exact htim, hs1_now, timers_quiescent_full_post.serial_eq, inv1,
+                refine ⟨_, q1, by rw [ite_eq_left hdue]; exact htim, hs1_now, inv1,
                   by change ∃ o ∈ n3.nd.own.val.take n3.nd.own_len.val, o.state = .Assigned; rw [hn3_own, hn3_ownl, hs2_own, hs2_ownl]; exact hass_s0,
                   by change ∀ nb ∈ n3.nd.cache.val, nb.address ≠ addr; rw [hn3_cache]; exact habs2, ?_⟩
                 · intro hnh
@@ -285,7 +283,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   have h1 := (habs_or_failed_s nb hnb heq).1
                   have h2 := hno_failed_s nb hnb (heq ▸ h0)
                   rw [h2] at h1; cases h1
-                refine ⟨s, q, by rw [ite_eq_right hdue], rfl, rfl, inv, hseed.2 hdue, habs_s, ?_⟩
+                refine ⟨s, q, by rw [ite_eq_right hdue], rfl, inv, hseed.2 hdue, habs_s, ?_⟩
                 · intro hnh
                   by_contra hpos
                   have hac_pos : 0 < activeCount s.nd.cache.val := by omega
@@ -315,7 +313,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                       rw [hdl] at hdb; unfold cacheDeadline at hdb
                       simp only [hwn, hrc] at hdb; unfold activeAt at hdb; omega
                     · left; exact hwn
-            obtain ⟨s1, q1, hs1_exec, hs1_now, serial1, inv1, hass1, habs1, hac1_zero⟩ := hphase1
+            obtain ⟨s1, q1, hs1_exec, hs1_now, inv1, hass1, habs1, hac1_zero⟩ := hphase1
             rw [hs1_exec, Std.bind_ok] at hres_u
             by_cases hhat1 : HasActiveOrTentative s1
             · exact (resolve6_now_preserves_hasActiveOrTentative inv1 addr (hs1_now ▸ hres_u) hhat1)
@@ -325,8 +323,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
             cases why with
             | unaskable read no =>
               rw [(is_multicast_spec addr).1, ok.injEq] at read; subst read
-              rcases no with h | h | h | h
-              · exact absurd h (by rwa [serial1])
+              rcases no with h | h | h
               · exact absurd h h0
               · exact absurd h h1
               · exact absurd (of_decide_eq_true h) hm
@@ -336,6 +333,8 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
               obtain rfl := Library.ok_inj (place.symm.trans place_post.run)
               obtain ⟨_, nb, hnb, hnb_a⟩ := place_post.found found
               exact absurd hnb_a (habs1 nb (List.mem_of_getElem? hnb))
+            | owed _ _ _ _ _ _ owes =>
+              exact (hhat1 (Or.inl (LinkLayerOwesFailure.owes_failure_waits inv1.owed_up_start_lt owes))).elim
             | noSource _ source =>
               obtain ⟨_, run, _, none_⟩ := assigned_source_spec s'.nd inv1.own_len_le
                 (fun i hi o ho => (inv1.own_nonzero i hi o ho).1)

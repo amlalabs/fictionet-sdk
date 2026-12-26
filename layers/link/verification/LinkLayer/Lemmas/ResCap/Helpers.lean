@@ -584,25 +584,15 @@ row of the address is marked if it has one, and a default router at the address 
 has no room. -/
 theorem fail_resolution6_run {s s' : ArrayLink} {now : U64} {address : U128}
     (run : discovery.Link.fail_resolution6 Mem s now address = ok s') :
-    s' = s ∨ ∃ (at_ : Usize) (token : U64) (s1 s2 mid : ArrayLink), nd.Nd.place Mem s.nd address = ok at_ ∧
+    s' = s ∨ ∃ (at_ : Usize) (s1 s2 mid : ArrayLink), nd.Nd.place Mem s.nd address = ok at_ ∧
       Link.queue_up Mem s (.Unreachable address) 32#usize = ok (true, s1) ∧
       discovery.Link.drop_owed_na_to Mem s1 address = ok s2 ∧ LinkRecord.Keeps [.ndCache, .due] s2 mid ∧
       (¬ at_ < 8#usize ∧ mid.nd.cache = s.nd.cache ∨ ∃ row deadline, s.nd.cache.val[at_.val]? = some row ∧
-        token = row.resolution ∧ mid.nd.cache.val = s.nd.cache.val.set at_.val (failedRow row deadline)) ∧
+        mid.nd.cache.val = s.nd.cache.val.set at_.val (failedRow row deadline)) ∧
       discovery.Link.pass_router Mem mid address = ok s' := by
   unfold discovery.Link.fail_resolution6 at run
   obtain ⟨at_, place, run⟩ := result_bind_eq_ok run
-  rw [cache_len_eq, Std.bind_ok] at run
-  obtain ⟨⟨n, token⟩, look, run⟩ := result_bind_eq_ok run
-  obtain ⟨rfl, found⟩ : n = s.nd ∧ (at_ < 8#usize → ∃ row, s.nd.cache.val[at_.val]? = some row ∧ token = row.resolution) := by
-    split at look
-    · simp only [array_as_ref_eq, Std.bind_ok] at look
-      obtain ⟨row, read, look⟩ := result_bind_eq_ok look
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj look)
-      exact ⟨rfl, fun _ => ⟨row, (slice_index_ok_bounds _ _ _ read).2, rfl⟩⟩
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj look)
-      exact ⟨rfl, fun inside => absurd inside ‹_›⟩
-  simp only [uncurry_apply_pair, up_capacity_spec, Std.bind_ok] at run
+  simp only [up_capacity_spec, Std.bind_ok] at run
   obtain ⟨⟨told, s1⟩, queue, run⟩ := result_bind_eq_ok run
   cases told with
   | false =>
@@ -616,20 +606,18 @@ theorem fail_resolution6_run {s s' : ArrayLink} {now : U64} {address : U128}
       (LinkEffect.queue_up_keeps_parts Mem queue).nd
     rw [cache_len_eq, Std.bind_ok] at run
     obtain ⟨mid, mark, pass⟩ := result_bind_eq_ok run
-    refine .inr ⟨at_, token, s1, s2, mid, place, queue, drop, ?_⟩
+    refine .inr ⟨at_, s1, s2, mid, place, queue, drop, ?_⟩
     split at mark
     · next inside =>
-      obtain ⟨row, read, resolution⟩ := found inside
       obtain ⟨_, -, mark⟩ := result_bind_eq_ok mark
       obtain ⟨deadline, -, mark⟩ := result_bind_eq_ok mark
       simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at mark
       obtain ⟨⟨_, back⟩, index, schedule⟩ := result_bind_eq_ok mark
-      obtain ⟨_, read', write⟩ := slice_index_mut_ok_bounds s2.nd.cache at_ _ back index
-      rw [same, read, Option.some.injEq] at read'
-      subst read'
+      obtain ⟨_, read, write⟩ := slice_index_mut_ok_bounds s2.nd.cache at_ _ back index
+      rw [same] at read
       have scheduled := LinkEffect.schedule_keeps_parts Mem schedule
       refine ⟨(LinkRecord.Keeps.trans (cs₁ := [.ndCache]) (by frame_same) scheduled).mono,
-        .inr ⟨row, deadline, read, resolution, ?_⟩, pass⟩
+        .inr ⟨_, deadline, read, ?_⟩, pass⟩
       rw [scheduled.nd_cache, ← same]
       exact write _
     · next outside =>
@@ -645,9 +633,9 @@ theorem fail_resolution6_steps {s s' : ArrayLink} {now : U64} {addr : U128} {j :
       discovery.Link.drop_owed_na_to Mem s1 addr = ok s2 ∧ LinkRecord.Keeps [.ndCache, .due] s2 mid ∧
       mid.nd.cache.val = s2.nd.cache.val.set j (failedRow nb deadline) ∧
       discovery.Link.pass_router Mem mid addr = ok s' := by
-  refine (fail_resolution6_run h).imp_right fun ⟨at_, _, s1, s2, mid, place, queue, drop, keeps, marked, pass⟩ => ?_
+  refine (fail_resolution6_run h).imp_right fun ⟨at_, s1, s2, mid, place, queue, drop, keeps, marked, pass⟩ => ?_
   obtain rfl := Library.ok_inj (place.symm.trans (place_eq_of_nodup hnd hj hread haddr hnz))
-  rcases marked with ⟨outside, -⟩ | ⟨row, deadline, read, rfl, write⟩
+  rcases marked with ⟨outside, -⟩ | ⟨row, deadline, read, write⟩
   · exact absurd hj outside
   · obtain rfl := Option.some.inj (hread.symm.trans read)
     have same : s2.nd = s.nd := (LinkEffect.drop_owed_na_to_keeps_parts Mem drop).nd.trans

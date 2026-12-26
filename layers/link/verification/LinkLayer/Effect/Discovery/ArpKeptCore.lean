@@ -182,7 +182,7 @@ theorem StepKept.of_cache {a b : ArrayLink} (kept : LinkRecord.Keeps [.ndCache, 
 
 theorem fail_resolution6_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.fail_resolution6 Mem s now address = ok s') : StepKept s s' := by
-  rcases LinkLayerResCap.fail_resolution6_run h with rfl | ⟨_, _, _, _, _, -, queue, drop, keeps, -, pass⟩
+  rcases LinkLayerResCap.fail_resolution6_run h with rfl | ⟨_, _, _, _, -, queue, drop, keeps, -, pass⟩
   · exact .refl _
   · exact (((queue_up_step_kept queue fun _ => Nat.le_refl _).trans (drop_owed_na_to_step_kept drop)).trans
       (.of_cache keeps)).trans (pass_router_step_kept pass)

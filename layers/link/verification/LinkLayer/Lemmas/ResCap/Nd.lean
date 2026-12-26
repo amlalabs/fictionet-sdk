@@ -28,34 +28,15 @@ set_option autoImplicit false
 namespace LinkLayerResCap
 
 set_option hygiene false in
-/-- Read the native stamp. It adds the resolution serial and otherwise keeps
-the input to the final cache write. -/
-local macro "read_finish_state" state:ident : tactic => `(tactic| (
+/-- Read past what `apply6` works out of the row before it settles its times. -/
+local macro "read_row_fields" : tactic => `(tactic| (
   obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨⟨serial, resolved⟩, allocation, h⟩ := result_bind_eq_ok h
-  have allocationState := LinkEffect.resolution_for_state _ allocation
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨⟨stamped, _, _, _⟩, stamp, h⟩ := result_bind_eq_ok h
-  have state_eq : ∃ serial, stamped = { $state with resolution_serial := serial } := by
-    split at stamp
-    · obtain ⟨_, -, stamp⟩ := result_bind_eq_ok stamp
-      obtain ⟨_, -, stamp⟩ := result_bind_eq_ok stamp
-      obtain ⟨⟨next, deadline⟩, timer, stamp⟩ := result_bind_eq_ok stamp
-      have same := congrArg Prod.fst (Library.ok_inj stamp)
-      dsimp only at same
-      rw [← same]
-      cases reach <;> simp only [lift, Std.bind_ok] at timer
-      all_goals first
-        | exact ⟨_, (Prod.mk.inj (Library.ok_inj timer)).1.symm.trans allocationState⟩
-        | obtain ⟨_, -, timer⟩ := result_bind_eq_ok timer
-          exact ⟨_, (Prod.mk.inj (Library.ok_inj timer)).1.symm.trans allocationState⟩
-    · exact ⟨_, (congrArg Prod.fst (Library.ok_inj stamp)).symm.trans allocationState⟩
-  obtain ⟨_, rfl⟩ := state_eq))
+  obtain ⟨⟨reach, _⟩, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h))
 
 /-- General capacity + `CacheNodup` preservation for `apply6` when `actions.queued ≠ .Unreachable`.
 - Either every new `.Incomplete` entry already has a pending cache row for `addr` (capacity preserved directly),
@@ -215,17 +196,6 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
             hs'n.trans (hs3_n.trans arpAfterRouter),
             by rw [hs3_ow, owedLenAfterRouter] at hs'ow; exact hs'ow⟩
         obtain ⟨same, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨⟨reach, incomplete⟩, reachRead, h⟩ := result_bind_eq_ok h
-        have reachEq : reach = en.reach := by
-          cases kind : en.reach <;> rw [kind, Result.ok.injEq, Prod.mk.injEq] at reachRead <;>
-            exact reachRead.1.symm
-        simp only [uncurry_apply_pair] at h
-        by_cases exhausted : (decide (s1.resolution_serial = core.num.U64.MAX) &&
-            (decide (pl = 8#usize) || ev.failed || decide (¬ same = true)) && incomplete) = true
-        · rw [ite_eq_left exhausted, ok.injEq] at h
-          subst h
-          exact ⟨hr1, arpAfterRouter, by rw [owedLenAfterRouter]⟩
-        rw [ite_eq_right exhausted] at h
         by_cases hcond : ((pl = 8#usize) && (ev.address != 0#u128)) = true
         · rw [ite_eq_left hcond] at h
           have hev_nz : ev.address ≠ 0#u128 := by
@@ -253,16 +223,30 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
             rw [ite_eq_left hpl8, unheld_asked_eq, Std.bind_ok] at spaced
             obtain rfl := (Prod.mk.inj (Library.ok_inj spaced)).1
             simp only [uncurry_apply_pair] at h
-            read_finish_state s3
+            read_row_fields
+            obtain ⟨⟨stamped, _, _, _⟩, stamp, h⟩ := result_bind_eq_ok h
+            obtain rfl : stamped = s3 := by
+              split at stamp
+              · obtain ⟨_, -, stamp⟩ := result_bind_eq_ok stamp
+                obtain ⟨_, -, stamp⟩ := result_bind_eq_ok stamp
+                obtain ⟨⟨next, _⟩, timer, stamp⟩ := result_bind_eq_ok stamp
+                refine (congrArg Prod.fst (Library.ok_inj stamp)).symm.trans ?_
+                cases reach <;> simp only [lift, Std.bind_ok] at timer
+                all_goals first
+                  | exact (Prod.mk.inj (Library.ok_inj timer)).1.symm
+                  | obtain ⟨_, -, timer⟩ := result_bind_eq_ok timer
+                    exact (Prod.mk.inj (Library.ok_inj timer)).1.symm
+              · exact (congrArg Prod.fst (Library.ok_inj stamp)).symm
             exact hfin_fresh _ _ h (noteArp.trans evictArp) (noteCache.trans (congrArg nd.Nd.cache evictNd))
-              (noteOwedLen.trans evictOwedLen) hs3_un hs3_up rfl (by rw [reachEq])
+              (noteOwedLen.trans evictOwedLen) hs3_un hs3_up rfl rfl
         · rw [ite_eq_right hcond] at h
           have hev_z : ev.address = 0#u128 := by
             simp only [hpl8, decide_true, Bool.true_and, bne_iff_ne, not_not] at hcond
             exact hcond
           obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          read_finish_state s1
-          exact hfin_fresh _ _ h rfl rfl rfl rfl (by simp [hev_z]) rfl (by rw [reachEq])
+          read_row_fields
+          obtain ⟨⟨_, _, _⟩, -, h⟩ := result_bind_eq_ok h
+          exact hfin_fresh _ _ h rfl rfl rfl rfl (by simp [hev_z]) rfl rfl
     · rw [ite_eq_right hpl8] at h
       have hpl_lt8 : pl.val < 8 := by have : pl.val ≠ 8 := fun e => hpl8 (UScalar.eq_of_val_eq e); omega
       obtain ⟨haddr_nz, nb0, hread0, hnb0_a⟩ := hpl_lt hpl_lt8
@@ -272,25 +256,15 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
       have hcur_eq : cur = nb0 := by rw [hread0, Option.some.injEq] at hread_cur; exact hread_cur.symm
       subst cur
       obtain ⟨same, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨⟨reach, incomplete⟩, reachRead, h⟩ := result_bind_eq_ok h
-      have reachEq : reach = en.reach := by
-        cases kind : en.reach <;> rw [kind, Result.ok.injEq, Prod.mk.injEq] at reachRead <;>
-          exact reachRead.1.symm
-      simp only [uncurry_apply_pair] at h
-      by_cases exhausted : (decide (s1.resolution_serial = core.num.U64.MAX) &&
-          (decide (pl = 8#usize) || nb0.failed || decide (¬ same = true)) && incomplete) = true
-      · rw [ite_eq_left exhausted, ok.injEq] at h
-        subst h
-        exact ⟨hr1, arpAfterRouter, by rw [owedLenAfterRouter]⟩
-      rw [ite_eq_right exhausted] at h
       have hcond_f : ((pl = 8#usize) && (nb0.address != 0#u128)) = false := by simp [hpl8]
       simp only [hcond_f, Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      read_finish_state s1
+      read_row_fields
+      obtain ⟨⟨_, _, _⟩, -, h⟩ := result_bind_eq_ok h
       obtain ⟨kept, hs'ow, _, written⟩ := finish_apply6_cache_update h
       obtain ⟨p', hc_val, hp'_a, entry⟩ : ∃ p' : nd.Neighbour6,
           s'.nd.cache.val = s1.nd.cache.val.set pl.val p' ∧ p'.address = addr ∧ p'.entry = en :=
-        ⟨_, written, rfl, by rw [reachEq]⟩
+        ⟨_, written, rfl, rfl⟩
       have hs'n := kept.neighbours
       have hs'up := kept.owed_up_len
       have hs'unot := kept.upward_notices

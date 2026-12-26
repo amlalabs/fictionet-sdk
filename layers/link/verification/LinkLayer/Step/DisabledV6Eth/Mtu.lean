@@ -322,8 +322,7 @@ theorem owe_withMtu (mtu : U32) (s : ArrayLink) (item : Owed) :
     ∀ b s', Link.owe Mem s item = ok (b, s') →
       Link.owe Mem (withMtu mtu s) item = ok (b, withMtu mtu s') ∧
       s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due ∧ s'.now = s.now ∧
-      s'.owed_up = s.owed_up ∧ s'.owed_up_start = s.owed_up_start ∧ s'.owed_up_len = s.owed_up_len ∧
-      s'.resolution_serial = s.resolution_serial := by
+      s'.owed_up = s.owed_up ∧ s'.owed_up_start = s.owed_up_start ∧ s'.owed_up_len = s.owed_up_len := by
   intro b s' h
   unfold Link.owe at h ⊢
   dsimp only [withMtu]
@@ -335,55 +334,49 @@ theorem owe_withMtu (mtu : U32) (s : ArrayLink) (item : Owed) :
     obtain ⟨sl, hsl, h⟩ := bind_ok_elim h; rw [hsl, Std.bind_ok]
     obtain ⟨nlen, hnlen, h⟩ := bind_ok_elim h; rw [hnlen, Std.bind_ok]
     rw [ok.injEq, Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl⟩
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · simp only [hlt, ↓reduceIte] at h ⊢
     rw [ok.injEq, Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl⟩
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem arp_withMtu (mtu : U32) (s : ArrayLink) (now : U64) (p : Slice U8) :
     ∀ s', Link.arp Mem s now p = ok s' →
       Link.arp Mem (withMtu mtu s) now p = ok (withMtu mtu s') ∧
       s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due ∧ s'.now = s.now ∧
       s'.owed_up = s.owed_up ∧ s'.owed_up_start = s.owed_up_start ∧ s'.owed_up_len = s.owed_up_len ∧
-      s'.resolution_serial = s.resolution_serial ∧
       ((∀ out, Owed.Nd out ∉ ringElems s.owed.val s.owed_start.val s.owed_len.val 8) →
         s.owed_start.val < 8 → s.owed_len.val ≤ 8 →
         ∀ out, Owed.Nd out ∉ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) := by
   intro s' h
-  have learns {start finish : ArrayLink} {sender : U32} {addr : Std.Array U8 6#usize}
-      {insert : Insert} {announced : Announced} {merged : Bool}
-      (run : Link.learn Mem start sender addr now insert announced = ok (merged, finish)) :
-      finish.resolution_serial = start.resolution_serial :=
-    congrArg (·.resolution_serial) ((LinkEffect.learn_effect Mem start sender addr now insert announced merged finish).mp run).frame
   cases (LinkEffect.arp_effect Mem s now p s').mp h with
   | undecoded hdec =>
     exact ⟨(LinkEffect.arp_effect Mem (withMtu mtu s) now p _).mpr (.undecoded hdec),
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hno _ _ => hno⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hno _ _ => hno⟩
   | refused hdec hhw hpr href =>
     exact ⟨(LinkEffect.arp_effect Mem (withMtu mtu s) now p _).mpr (.refused hdec hhw hpr href),
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hno _ _ => hno⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hno _ _ => hno⟩
   | unaddressed hdec hhw hpr hacc h0 =>
     exact ⟨(LinkEffect.arp_effect Mem (withMtu mtu s) now p _).mpr (.unaddressed hdec hhw hpr hacc h0),
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hno _ _ => hno⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hno _ _ => hno⟩
   | badSender hdr hbad =>
     exact ⟨(LinkEffect.arp_effect Mem (withMtu mtu s) now p _).mpr (.badSender { hdr with } hbad),
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hno _ _ => hno⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hno _ _ => hno⟩
   | groupSender hdr hok hspa htpa hg =>
     exact ⟨(LinkEffect.arp_effect Mem (withMtu mtu s) now p _).mpr
         (.groupSender { hdr with } hok hspa htpa (by rw [arp_group4_withMtu]; exact hg)),
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hno _ _ => hno⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hno _ _ => hno⟩
   | groupTarget hdr hok hspa htpa hgs hgt =>
     exact ⟨(LinkEffect.arp_effect Mem (withMtu mtu s) now p _).mpr
         (.groupTarget { hdr with } hok hspa htpa
           (by rw [arp_group4_withMtu]; exact hgs) (by rw [arp_group4_withMtu]; exact hgt)),
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hno _ _ => hno⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hno _ _ => hno⟩
   | elsewhere hdr hok hspa htpa hgs hgt hlearn hours =>
     obtain ⟨hl', hd1, hnd1, hdue1, hnow1, ho1, hos1, hol1, hou1, hous1, houl1⟩ :=
       learn_withMtu mtu s _ _ now .No _ _ _ hlearn
     exact ⟨(LinkEffect.arp_effect Mem (withMtu mtu s) now p _).mpr
         (.elsewhere { hdr with } hok hspa htpa
           (by rw [arp_group4_withMtu]; exact hgs) (by rw [arp_group4_withMtu]; exact hgt) hl' hours),
-      hd1, hnd1, hdue1, hnow1, hou1, hous1, houl1, learns hlearn, fun hno _ _ => by rw [ho1, hos1, hol1]; exact hno⟩
+      hd1, hnd1, hdue1, hnow1, hou1, hous1, houl1, fun hno _ _ => by rw [ho1, hos1, hol1]; exact hno⟩
   | @toUs d hardware protocol senderLink sender target merged s1 s2 s3_out hdr hok hspa htpa hgs hgt hlearn hours hadd hans =>
     obtain ⟨hl', hd1, hnd1, hdue1, hnow1, ho1, hos1, hol1, hou1, hous1, houl1⟩ :=
       learn_withMtu mtu s sender senderLink now .No (LinkEffect.arpAnnounced sender target) merged s1 hlearn
@@ -391,25 +384,24 @@ theorem arp_withMtu (mtu : U32) (s : ArrayLink) (now : U64) (p : Slice U8) :
           (LinkEffect.arpAnnounced sender target) merged (withMtu mtu s2) ∧
         s2.device_mtu = s1.device_mtu ∧ s2.nd = s1.nd ∧ s2.due = s1.due ∧ s2.now = s1.now ∧
         s2.owed = s1.owed ∧ s2.owed_start = s1.owed_start ∧ s2.owed_len = s1.owed_len ∧
-        s2.owed_up = s1.owed_up ∧ s2.owed_up_start = s1.owed_up_start ∧ s2.owed_up_len = s1.owed_up_len ∧
-        s2.resolution_serial = s1.resolution_serial := by
+        s2.owed_up = s1.owed_up ∧ s2.owed_up_start = s1.owed_up_start ∧ s2.owed_up_len = s1.owed_up_len := by
       cases hadd with
-      | merged => exact ⟨.merged, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      | merged => exact ⟨.merged, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | added hlearn2 =>
         obtain ⟨hl2', hd2, hnd2, hdue2, hnow2, ho2, hos2, hol2, hou2, hous2, houl2⟩ :=
           learn_withMtu mtu s1 sender senderLink now .Peer (LinkEffect.arpAnnounced sender target) _ s2 hlearn2
-        exact ⟨.added hl2', hd2, hnd2, hdue2, hnow2, ho2, hos2, hol2, hou2, hous2, houl2, learns hlearn2⟩
-    obtain ⟨hadd_r, hd2, hnd2, hdue2, hnow2, ho2, hos2, hol2, hou2, hous2, houl2, serial2⟩ := hadd'
+        exact ⟨.added hl2', hd2, hnd2, hdue2, hnow2, ho2, hos2, hol2, hou2, hous2, houl2⟩
+    obtain ⟨hadd_r, hd2, hnd2, hdue2, hnow2, ho2, hos2, hol2, hou2, hous2, houl2⟩ := hadd'
     cases hans with
     | request hop howe =>
-      obtain ⟨howe', hd3, hnd3, hdue3, hnow3, hou3, hous3, houl3, serial3⟩ := owe_withMtu mtu s2 _ _ _ howe
+      obtain ⟨howe', hd3, hnd3, hdue3, hnow3, hou3, hous3, houl3⟩ := owe_withMtu mtu s2 _ _ _ howe
       refine ⟨(LinkEffect.arp_effect Mem (withMtu mtu s) now p (withMtu mtu _)).mpr
           (.toUs { hdr with } hok hspa htpa
             (by rw [arp_group4_withMtu]; exact hgs) (by rw [arp_group4_withMtu]; exact hgt)
             hl' hours hadd_r (.request hop howe')),
         hd3.trans (hd2.trans hd1), hnd3.trans (hnd2.trans hnd1),
         hdue3.trans (hdue2.trans hdue1), hnow3.trans (hnow2.trans hnow1),
-        hou3.trans (hou2.trans hou1), hous3.trans (hous2.trans hous1), houl3.trans (houl2.trans houl1), serial3.trans (serial2.trans (learns hlearn)), ?_⟩
+        hou3.trans (hou2.trans hou1), hous3.trans (hous2.trans hous1), houl3.trans (houl2.trans houl1), ?_⟩
       intro hno hst hlen out hout
       have hst2 : s2.owed_start.val < 8 := by rw [hos2, hos1]; exact hst
       have hlen2 : s2.owed_len.val ≤ 8 := by rw [hol2, hol1]; exact hlen
@@ -440,7 +432,7 @@ theorem arp_withMtu (mtu : U32) (s : ArrayLink) (now : U64) (p : Slice U8) :
             (by rw [arp_group4_withMtu]; exact hgs) (by rw [arp_group4_withMtu]; exact hgt)
             hl' hours hadd_r (.other hop hne)),
         hd2.trans hd1, hnd2.trans hnd1, hdue2.trans hdue1, hnow2.trans hnow1,
-        hou2.trans hou1, hous2.trans hous1, houl2.trans houl1, serial2.trans (learns hlearn),
+        hou2.trans hou1, hous2.trans hous1, houl2.trans houl1,
         fun hno _ _ => by rw [ho2, hos2, hol2, ho1, hos1, hol1]; exact hno⟩
 
 private theorem resolve4Credit_withMtu (mtu : U32) {s : ArrayLink} {pend : Bool}

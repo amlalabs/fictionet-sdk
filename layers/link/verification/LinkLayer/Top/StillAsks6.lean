@@ -36,19 +36,18 @@ private structure MayAsk6 (link : ArrayLink) (address : U128) : Prop where
   specified : address ≠ 0#u128
   notLoopback : address ≠ 1#u128
   unicast : nd.is_multicast address = ok false
-  token : link.resolution_serial = core.num.U64.MAX → RowOpen6 link address
   source : nd.Nd.assigned_source Mem link.nd = ok 0#u128 → NoSource6 link
   unknown : ∀ row ∈ link.nd.cache.val, row.address = address → LooksUp row
 
 private theorem MayAsk6.looked_up (ask : MayAsk6 a address) (distinct : CacheNodup a) (places : 0 < a.upward_notices.val)
-    (width : a.owed_up_len.val ≤ 32) (run : discovery.Link.resolve6_now Mem a now address = ok b) :
+    (start : a.owed_up_start.val < 32) (width : a.owed_up_len.val ≤ 32)
+    (run : discovery.Link.resolve6_now Mem a now address = ok b) :
     LookupOwed6 b address ∨ NoPlace6 b address := by
   cases (resolve6_now_effect Mem _ _ _ _).mp run with
   | stays why =>
     cases why with
     | unaskable group no =>
-      rcases no with none_ | zero | one | many
-      · exact .inl ⟨distinct, places, .inr (.inl (ask.token none_))⟩
+      rcases no with zero | one | many
       · exact absurd zero ask.specified
       · exact absurd one ask.notLoopback
       · exact absurd (Library.ok_inj ((many ▸ group).symm.trans ask.unicast)) (by decide)
@@ -59,6 +58,7 @@ private theorem MayAsk6.looked_up (ask : MayAsk6 a address) (distinct : CacheNod
       obtain ⟨-, row, read, named⟩ := post.found (by simpa using found)
       have member := List.mem_of_getElem? read
       exact .inl ⟨distinct, places, .inr (.inl ⟨ask.specified, row, member, ask.unknown row member named, named⟩)⟩
+    | owed _ _ _ _ _ _ owes => exact .inl ⟨distinct, places, .inl (LinkLayerOwesFailure.owes_failure_waits start owes)⟩
     | noSource _ none_ => exact .inl ⟨distinct, places, .inr (.inr (ask.source none_))⟩
     | noCredit _ _ _ denied => exact .inl ⟨distinct, places, .inl (denied_resolution_has_upward_work width denied)⟩
     | full allowed claim full =>
@@ -68,9 +68,6 @@ private theorem MayAsk6.looked_up (ask : MayAsk6 a address) (distinct : CacheNod
     have absent := wanted_absent allowed.wanted
     cases lookup_steps absent run with
     | full _ claim full => exact .inr ⟨_, claim, full⟩
-    | exhaustedFresh _ _ _ _ _ _ _ exhausted =>
-      rw [(apply6Exhausted_eq_false _ _ _).mpr fun _ _ => allowed.wanted.serial] at exhausted
-      cases exhausted
     | update found => exact absurd rfl found
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp =>
       cases (give_up_place_effect Mem _ _ _ _).mp giveUp with
@@ -93,22 +90,16 @@ private theorem may_ask6 (eth : EthernetAt a) (early : a.now.val < a.due.val)
     obtain rfl := fictionet_core.addresses.Address.V6.inj (to_.symm.trans hop6)
     have mtu : 1280 ≤ a.device_mtu.val := by rw [min_link_mtu_eq] at enabled; scalar_tac
     cases send with
-    | waiting usable unknown warm room =>
+    | waiting usable unknown warm =>
       obtain ⟨specified, notLoopback⟩ := not_or.mp usable
       obtain ⟨_, dest, group, host⟩ := destination_v6_spec a _ mtu
       obtain rfl := Library.ok_inj (dest.symm.trans unknown)
       have single : ¬ _ = 255#u8 := fun is => by obtain ⟨_, some_, -⟩ := group is; cases some_
       have unresolved := (host single).symm.trans unknown
-      refine ⟨ethernet, ipv6_disabled_false Mem a mtu, specified, notLoopback, ?_, fun max => ?_, fun none_ => ?_,
+      refine ⟨ethernet, ipv6_disabled_false Mem a mtu, specified, notLoopback, ?_, fun none_ => ?_,
         fun row member named => ?_⟩
       · rw [(is_multicast_spec _).1, (is_multicast_spec _).2]
         exact congrArg ok (Bool.eq_false_iff.mpr (mt (isMulticast_from_be_bytes _).mp single))
-      · obtain ⟨token, going⟩ := room.resolve_left (not_not.mpr max)
-        obtain ⟨_, read, holds⟩ := resolving_v6_read a request
-        obtain rfl := (Library.ok_pair_inj ((resolving_v6_of_next a request to_ going).symm.trans read)).1
-        obtain ⟨_, _, row, next, -, -, here, named, live, looks, -⟩ := holds _ rfl
-        obtain rfl := fictionet_core.addresses.Address.V6.inj (to_.symm.trans next)
-        exact ⟨specified, row, List.mem_of_getElem? here, ⟨looks, live⟩, named⟩
       · obtain ⟨_, source, ⟨i, inside, own, read, -, zero⟩ | ⟨-, none_'⟩⟩ := assigned_source_first a.nd inv.own_len_le
         · exact absurd (zero.trans (Library.ok_inj (source.symm.trans none_))) (inv.own_nonzero i inside own read).1
         · exact none_'
@@ -157,7 +148,7 @@ theorem LinkCalled.looks_up6 {defers : Prop} (called : LinkCalled .DEFAULT defer
       · rename_i late
         exact absurd (show headed.due.val ≤ headed.now.val from late) (Nat.not_le.mpr early)
       · obtain rfl := Library.ok_inj timers
-        exact ask.looked_up distinct called.notices called.ready.1.owed_up_len look
+        exact ask.looked_up distinct called.notices called.ready.1.owed_up_start called.ready.1.owed_up_len look
   · have owes : LookupOwed6 headed (core.num.U128.from_be_bytes hop) := ⟨distinct, called.notices, .inl owed⟩
     exact .inl (want_preserves lookupOwed6Keeper owes ran)
 

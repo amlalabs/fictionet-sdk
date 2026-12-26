@@ -121,20 +121,13 @@ theorem apply6_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Sta
       obtain ⟨_, _, emptied, kept⟩ := forget6_fields forgotten
       exact .of_row read emptied (gone rfl) kept.mono (by rw [kept.owed_len])
         (knownNdCount_congr kept.owed kept.owed_start kept.owed_len).le
-    | @update en _ _ s₂ _ _ _ _ _ _ resolved _ _ place =>
+    | @update en _ _ s₂ _ _ _ _ _ _ _ place =>
       obtain rfl : s = s₂ := by cases place.evict with
         | note fresh => cases fresh
         | keep => rfl
-      have serial := resolution_for_state Mem place.allocation
       have post := finish_apply6_cache_update place.finish
-      have kept : LinkRecord.Keeps [.resolutionSerial] s resolved := by frame_same [serial]
-      have written := post.cache_set
-      rw [kept.nd_cache] at written
-      refine .of_row read written (changed _ rfl rfl rfl ?_) (kept.trans post.keeps).mono
-        (post.owed_len_le.trans_eq (by rw [kept.owed_len]))
-        ((finish_apply6_known_le place.finish (by rw [kept.owed_start]; exact inv.owed_start_lt)
-          (by rw [kept.owed_len]; exact inv.owed_len_le)).trans_eq
-          (knownNdCount_congr kept.owed kept.owed_start kept.owed_len))
+      refine .of_row read post.cache_set (changed _ rfl rfl rfl ?_) post.keeps.mono post.owed_len_le
+        (finish_apply6_known_le place.finish inv.owed_start_lt inv.owed_len_le)
       intro asks live reach
       obtain rfl := Library.ok_inj ((array_as_ref_eq _).symm.trans place.slice)
       have found := (slice_index_ok_bounds s.nd.cache _ _ place.row).2
