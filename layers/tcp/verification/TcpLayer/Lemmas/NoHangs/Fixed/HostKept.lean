@@ -117,6 +117,15 @@ theorem PlainHost.kept (plain : PlainHost mem s) (table : TableKept mem s.rows s
   rows i row' read := have ⟨row, before, _, kept⟩ := table.rows i row' read; kept (plain.rows i row before)
   owed := owed ▸ plain.owed
 
+/-- The row that `row_mut` hands out is plain. -/
+theorem PlainHost.slot (plain : PlainHost mem s) (laws : TcpStorageLaws mem) {i : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back)) :
+    PlainRow row := by
+  obtain ⟨_, _, read, again⟩ := laws.rows.1 s.rows i
+  obtain ⟨rfl, -⟩ := Library.ok_pair_inj (again.symm.trans slot)
+  exact plain.rows i row read
+
 /-- **The frame of `HostKept`**: the table kept, the resets owed and what is put off as they were. -/
 theorem HostKept.of_frame (p : HostKept mem s₁ s) (table : TableKept mem s.rows s'.rows)
     (same : SameOwed s s' := by first

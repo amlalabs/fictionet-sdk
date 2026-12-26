@@ -32,6 +32,7 @@ theorem reset_settings_plain {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
     (h : user.Conn.reset_settings iR iM eR eM row = ok next) : PlainKept next row := by
   rw [_root_.TcpEffect.reset_settings_eq] at h
   obtain rfl := Library.ok_inj h
-  exact fun plain => ⟨rfl, plain.enabled, plain.agreed, nofun, plain.reset⟩
+  unfold _root_.TcpEffect.settingsReset conn.Settings.DEFAULT conn.EcnState.OFF
+  exact fun plain => ⟨rfl, rfl, plain.agreed, nofun, plain.reset⟩
 
 end TcpRowKept

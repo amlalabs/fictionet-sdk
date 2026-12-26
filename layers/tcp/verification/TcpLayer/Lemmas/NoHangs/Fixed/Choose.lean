@@ -88,12 +88,15 @@ theorem offer_reset_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} 
       split at h
       · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
         exact hq.of_frame (.some laws hmut (.same rfl rfl rfl))
-      · obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
+      · next owedReset =>
+        obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
         simp only [uncurry_apply_pair] at h
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
         obtain ⟨s1, h1, h⟩ := Library.bind_ok_inv h
         have q1 := owe_with_ts_kept laws h1
-          (hq.of_frame (.some laws hmut (.same rfl rfl rfl)))
+          (fun was => by simpa only [owedReset] using ((hq.plain was).slot laws hmut).reset)
+          (hq.of_frame (.some laws hmut
+            ⟨rfl, .same rfl rfl, fun plain => { plain with reset := TcpRowKept.reset_none_lives }⟩))
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
@@ -235,8 +238,9 @@ theorem clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
     TcpLayerTopTimersDeferred.clear_deferred_spec mem laws.rows s (fun _ => hcnt)
   rw [hc, ok.injEq] at h
   subst h
-  refine .cleared (hq.table.trans ⟨hcount, placeTicks_congr hcount fun n hn u hu => ?_, fun i row' read => ?_⟩)
-    ((owedPlaces_congr rfl).trans hq.owed) rfl fun was => (hq.plain was).kept ⟨hcount, ?ticks, ?rows⟩ rfl
+  suffices table : TableKept mem s.rows t' from .cleared (hq.table.trans table) ((owedPlaces_congr rfl).trans hq.owed) rfl
+    fun was => (hq.plain was).kept table rfl
+  refine ⟨hcount, placeTicks_congr hcount fun n hn u hu => ?_, fun i row' read => ?_⟩
   rotate_left
   · obtain ⟨n, counted⟩ := hcnt
     by_cases inside : i.val < n.val
@@ -246,10 +250,11 @@ theorem clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
       split
       · split
         · next was =>
-          exact fun _ =>
-            ⟨fun none_ => bne_iff_ne.mp was (UScalar.eq_of_val_eq (by rw [UScalar.val_and]; exact none_)), rfl, rfl⟩
-        · exact .same rfl rfl
-      · exact .same rfl rfl
+          exact ⟨fun _ =>
+            ⟨fun none_ => bne_iff_ne.mp was (UScalar.eq_of_val_eq (by rw [UScalar.val_and]; exact none_)), rfl, rfl⟩,
+            .same rfl⟩
+        · exact ⟨.same rfl rfl, .same rfl⟩
+      · exact ⟨.same rfl rfl, .same rfl⟩
     · rw [laws.rows.2.2.1 t' n i (hcount.trans counted) (by omega)] at read
       cases Library.ok_inj read
   obtain ⟨o, _, hrow, -⟩ := laws.rows.1 s.rows u
