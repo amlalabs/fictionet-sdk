@@ -53,7 +53,8 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       frameClocks := .start s
       limits := .start s
       services := .start
-      answers := .start s _ }⟩
+      answers := .start s _
+      installs := .start run.asked }⟩
 
 /-- **The whole stack, for the steps the code made.** NOT PROVED: it rests on the open lemmas of the
 FinalOpen files. -/

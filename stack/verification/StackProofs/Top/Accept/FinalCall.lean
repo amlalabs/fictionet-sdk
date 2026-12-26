@@ -80,7 +80,8 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     limits := c.limitsKept c.stood.limits tells with_
     services := c.servicesKept c.stood.services
     answers := c.answersKept tells with_
-      (tcp.inTime.host_clock with_.program c.there with_.holds with_.records) }
+      (tcp.inTime.host_clock with_.program c.there with_.holds with_.records)
+    installs := c.stood.installs.step fun a new => (shows.settings.link4 _ new).2 a rfl }
 
 /-- **The law of one call.** NOT proved: see the FinalOpen files. -/
 theorem callReplays (s : Settings) (n : Nat) :

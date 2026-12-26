@@ -10,6 +10,7 @@ import StackProofs.Top.Accept.StaleHeld
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.UdpNamesStart
 import StackProofs.Top.Accept.ProgramTrace
+import StackProofs.Top.Accept.RequestsFour
 import StackProofs.Top.Accept.RunSteps
 import StackProofs.Top.Accept.LastNow
 import StackProofs.Top.Accept.LinkStand
@@ -32,8 +33,8 @@ clock and the dials of TCP (`TcpStand`); since when text waits after the polls o
 was asked of Link (`LinkStand`); that the path of every segment TCP put off waits (`PathsRest`); what the answers of a
 poll need (`MessagesStand`); what a long frame can be of (`CauseStand`); that no datagram whose permission was
 withdrawn may go (`StaleHeld`); that IP has only addresses the interface shows (`HeldIn`), and as assigned only those
-assigned at Link (`AssignedStand`); that the ledger has what
-the stations of its frames rest on (`StationsStand`).
+assigned at Link (`AssignedStand`); that the ledger has what the stations of its frames rest on (`StationsStand`); that
+Link was given only addresses of four octets as IPv4 addresses (`InstallsFour`).
 
 `Stands` is the same with the device and the model under an exists: it has the type `CallReplays` asks,
 since a program trace names no device between two calls.
@@ -78,6 +79,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   limits : LimitsKept g r
   services : ServicesKept p.tcp.fictionet_layer_tcpmemoryMemoryInst state.sockets.tcp.host r
   answers : AnswersKept state.ifaceState.stack.last_now.val g r
+  installs : InstallsFour s r
 
 /-- The medium of the native Link is the one of the settings. -/
 theorem Stood.medium {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}

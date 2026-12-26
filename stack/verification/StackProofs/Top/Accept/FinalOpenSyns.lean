@@ -5,8 +5,7 @@ import StackProofs.Top.Accept.FinalStands
 
 NOT PROVED. `syn_gone_at_rest` and `syn_again_at_rest` read these lemmas; nothing else is in this file.
 
-* `held_syn6`: why a SYN was held back over IPv6. `held_syn4` is the same over IPv4, and proved.
-* `waiting_hop6_asked`: false of the code while Link lets a message wait for an IPv6 hop and asks nothing. -/
+* `held_syn6`: why a SYN was held back over IPv6. `held_syn4` is the same over IPv4, and proved. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -27,8 +26,5 @@ theorem held_syn6 (stood : Stood codeOffsets s n state m g r) (rest : AtRest sta
       ended (proj (entries log)) = false ∧ tx ∈ txs (proj (entries log)) ∧
         ∀ tx ∈ txs (proj (entries log)), tx.seg.isSyn = true → Withheld (tcpNameId d.nm) d.toFlow.pair tx r.tcpLog) :
     NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := sorry
-
-theorem waiting_hop6_asked {t : Nat} (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t) {hop : List UInt8}
-    (waits : LinkWaits s r hop) (six : hop.length ≠ 4) : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop := sorry
 
 end StackAccept.FinalOpen
