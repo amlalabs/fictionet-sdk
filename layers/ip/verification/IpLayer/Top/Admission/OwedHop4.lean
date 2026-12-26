@@ -39,19 +39,19 @@ theorem OrderedFirstHopWithStatic.hop4
     ∃ next, st.hop4 c₀ clock bytes = some next ∧ hop = natBytes 4 next.val := by
   rw [key4_words long] at first
   have near : direct4 (hostConfigTaking (st.hostConfig c₀) address) (natBytes 4 (wireSource4 bytes).val)
-      (natBytes 4 (wireDestination4 bytes).val) = direct4 (hostOf { c₀ with gateway4 := st.gateway4 } st.addrs4 [] [] [])
+      (natBytes 4 (wireDestination4 bytes).val) = direct4 (hostOf { c₀ with gateway4 := st.gateway4 } st.addrs4 ⟨[], []⟩ [] [])
         (natBytes 4 (wireSource4 bytes).val) (natBytes 4 (wireDestination4 bytes).val) := by
     unfold direct4 connected4 sameNet4
     simp only [hostConfigTaking, own, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
     rfl
-  have router {gateway : U32} (far : direct4 (hostOf { c₀ with gateway4 := st.gateway4 } st.addrs4 [] [] [])
+  have router {gateway : U32} (far : direct4 (hostOf { c₀ with gateway4 := st.gateway4 } st.addrs4 ⟨[], []⟩ [] [])
         (natBytes 4 (wireSource4 bytes).val) (natBytes 4 (wireDestination4 bytes).val) = false)
       (legal : LinkBroadcastLegal (hostConfigTaking (st.hostConfig c₀) address) ⟨false, natBytes 4 (wireSource4 bytes).val,
         natBytes 4 (wireDestination4 bytes).val, (wireTos4 bytes).val⟩ (natBytes 4 gateway.val))
       (chosen : (selectRoute4 st.routes4 (wireDestination4 bytes) clock).getD st.gateway4 = gateway)
       (set_ : selectRoute4 st.routes4 (wireDestination4 bytes) clock = none → gateway ≠ 0#u32) :
       ∃ next, st.hop4 c₀ clock bytes = some next ∧ natBytes 4 gateway.val = natBytes 4 next.val := by
-    have open_ := not_bcastHop4_of_legal { c₀ with gateway4 := st.gateway4 } st.addrs4 [] [] []
+    have open_ := not_bcastHop4_of_legal { c₀ with gateway4 := st.gateway4 } st.addrs4 ⟨[], []⟩ [] []
       ⟨false, natBytes 4 (wireSource4 bytes).val, natBytes 4 (wireDestination4 bytes).val, (wireTos4 bytes).val⟩ rfl far gateway legal
     refine ⟨gateway, ?_, rfl⟩
     unfold IpEvolvedState.hop4 hop4WithStatic

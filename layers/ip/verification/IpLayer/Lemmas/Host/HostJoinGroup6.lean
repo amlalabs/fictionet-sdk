@@ -152,7 +152,7 @@ theorem host_add4_spec
 the address `cidr` is appended exactly when `b`. -/
 structure HostAdd6Frame
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : Addresses6) (cidr : Cidr6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : List Cidr6) (cidr : Cidr6)
     (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   /-- The configuration and the link MTU are kept. -/
   config_mtu : h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6
@@ -186,7 +186,7 @@ structure HostAdd6Frame
 /-- What `Host.add6` answers, with what it keeps when the address is not added. -/
 structure HostAdd6ReadbackPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : Addresses6) (cidr : Cidr6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : List Cidr6) (cidr : Cidr6)
     (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : Host.add6 mem h cidr = ok (b, h')
   frame : HostAdd6Frame mem h e6 cidr b h'
@@ -201,7 +201,7 @@ address arena and count, including when the arena is full. -/
 theorem host_add6_readback_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hlaws : MemLaws mem)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : Addresses6) (cidr : Cidr6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : List Cidr6) (cidr : Cidr6)
     (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
       h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
     ∃ b h', HostAdd6ReadbackPost mem h e6 cidr b h' := by
@@ -297,7 +297,7 @@ theorem host_add6_readback_spec
 /-- What `Host.add6` answers: `HostAdd6Frame` and the shape of the host after. -/
 structure HostAdd6StateFramePost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : Addresses6) (cidr : Cidr6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : List Cidr6) (cidr : Cidr6)
     (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : Host.add6 mem h cidr = ok (b, h')
   frame : HostAdd6Frame mem h e6 cidr b h'
@@ -307,7 +307,7 @@ structure HostAdd6StateFramePost
 theorem host_add6_state_frame_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hlaws : MemLaws mem)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : Addresses6) (cidr : Cidr6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : List Cidr6) (cidr : Cidr6)
     (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
       h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
     ∃ b h', HostAdd6StateFramePost mem h e6 cidr b h' := by
@@ -318,7 +318,7 @@ theorem host_add6_state_frame_spec
 theorem host_add6_with_false_frame_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hlaws : MemLaws mem)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : Addresses6) (cidr : Cidr6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : List Cidr6) (cidr : Cidr6)
     (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
       h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
     ∃ b h', Host.add6 mem h cidr = ok (b, h') ∧ HostAdd6Frame mem h e6 cidr b h' := by
@@ -330,7 +330,7 @@ theorem host_add6_with_false_frame_spec
 /-- What `Host.add6` answers: whether `cidr` was added (`b`) and the host `h'` after. -/
 structure HostAdd6Post
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : Addresses6) (cidr : Cidr6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : List Cidr6) (cidr : Cidr6)
     (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : Host.add6 mem h cidr = ok (b, h')
   /-- The configuration and the link MTU are kept. -/
@@ -363,7 +363,7 @@ structure HostAdd6Post
 theorem host_add6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hlaws : MemLaws mem)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : Addresses6) (cidr : Cidr6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : List Cidr6) (cidr : Cidr6)
     (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
       h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
     ∃ b h', HostAdd6Post mem h e6 cidr b h' := by
