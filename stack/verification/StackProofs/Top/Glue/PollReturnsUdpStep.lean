@@ -1,3 +1,5 @@
+import LinkLayer.Top.Called.TakesKnown
+import LinkLayer.Top.ReceiveLimit
 import StackProofs.Top.Glue.PollReturnsStepParts
 import StackProofs.Top.Glue.PollPublicPollJoinTurnLimit
 import StackProofs.Effect.Tx.PrepareUdpIp
@@ -107,23 +109,23 @@ private structure EthPlanned (m : PublicModel p) (s s' : Stack p.R p.MB) (u : Ud
 
 private theorem unresolved_returns {s : Stack p.R p.MB} {u : UdpState} {now : U64}
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} (sends : UnitSends (udpOf p) u now unit)
-    {rq : fictionet_interface_packets.Frame U32} {asked : StackDriven.LinkState} {token : Option U128}
-    (wants : StackDriven.Prepare.linkTakes.LayerInst.want s.link now rq = ok asked)
-    (resolving : StackDriven.Prepare.linkTakes.LayerInst.resolving_v6 asked rq = ok (token, asked))
-    (named : ∀ hop, token = some hop → hop ≠ 0#u128 ∧ ∃ a, unit.requested.destination = .V6 a) :
+    {rq : fictionet_interface_packets.Frame U32} {asked : Stack p.R p.MB}
+    (asks : StackEffect.Tx.ask s now rq = ok asked)
+    (named : ∀ a, rq.next_hop = .V6 a → ∃ a, unit.requested.destination = .V6 a) :
     ∃ after u', StackEffect.Tx.DeferUdpEth UdpMem s u now rq after u' := by
-  obtain ⟨due, dues⟩ := link_due_returns { s with link := asked }
+  obtain ⟨due, dues⟩ := link_due_returns asked
+  obtain ⟨token, resolving, token_⟩ := LinkEffect.resolving_v6_read asked.link rq
   cases token with
   | none =>
     obtain ⟨u', defers⟩ := sends.deferred
-    exact ⟨_, _, .waits wants resolving rfl dues defers⟩
+    exact ⟨_, _, .waits asks resolving rfl dues defers⟩
   | some hop =>
-    obtain ⟨some_, six⟩ := named hop rfl
-    obtain ⟨marked, u', marks, defers⟩ := sends.waiting hop some_ six
-    exact ⟨_, _, .waits wants resolving marks dues defers⟩
+    obtain ⟨a, _, _, six, _, _, _, _, _, _, _, some_⟩ := token_ hop rfl
+    obtain ⟨marked, u', marks, defers⟩ := sends.waiting hop some_ (named a six)
+    exact ⟨_, _, .waits asks resolving marks dues defers⟩
 
 private theorem prepare_udp_eth_returns {s : Stack p.R p.MB} (at_ : LowerAt m s) (medium : s.link.medium = .Ethernet)
-    {u : UdpState} (prepares : UdpPrepares u s.last_now) :
+    (called : LinkLayerTop.LinkCalled .DEFAULT False s.link) {u : UdpState} (prepares : UdpPrepares u s.last_now) :
     ∃ step s' u', tx.Stack.prepare_udp_eth UdpMem s u = ok (step, s', u') ∧
       ∀ plan, step = .Emit plan → EthPlanned m s s' u' plan := by
   obtain ⟨unit, next, run, some_⟩ := prepares
@@ -151,17 +153,17 @@ private theorem prepare_udp_eth_returns {s : Stack p.R p.MB} (at_ : LowerAt m s)
         obtain ⟨said, answers⟩ := transport_refusal_returns why hd.len
         obtain ⟨u', refuses⟩ := sends.unsent said
         exact ⟨_, _, _, (StackEffect.Tx.PrepareUdpEth.refused run carries.header sendTo answers refuses).run, nofun⟩
-      | later sendTo wants resolving named =>
-        obtain ⟨after, u', defers⟩ := unresolved_returns (s := { s with link := link, turn := .Second }) sends wants
-          resolving fun hop is => by
-            obtain ⟨some_, a, six⟩ := named hop is
-            refine ⟨some_, ?_⟩
-            cases family : unit.requested.destination with
-            | V6 b => exact ⟨b, rfl⟩
-            | V4 b =>
-              obtain ⟨_, hop4⟩ := IpLayerPads.ipv4_header_hop (ipMem p.R p.MB) s.ip s.ip unit.requested hd family carries.header
-              rw [hop4] at six
-              cases six
+      | later sendTo wants =>
+        obtain ⟨_, asks⟩ := StackEffect.Tx.ask_returns (s := { s with link := link, turn := .Second })
+          ((called.send_to sendTo).takes_known_returns hd.requested.next_hop) wants
+        obtain ⟨after, u', defers⟩ := unresolved_returns sends asks fun _ six => by
+          cases family : unit.requested.destination with
+          | V6 b => exact ⟨b, rfl⟩
+          | V4 b =>
+            obtain ⟨_, hop4⟩ := IpLayerPads.ipv4_header_hop (ipMem p.R p.MB) s.ip s.ip unit.requested hd family
+              carries.header
+            rw [hop4] at six
+            cases six
         exact ⟨_, _, _, (StackEffect.Tx.PrepareUdpEth.unresolved run carries.header sendTo defers).run, nofun⟩
       | now sendTo _ =>
         obtain ⟨first, total, adds, sums, low, high⟩ :=
@@ -256,7 +258,9 @@ private theorem send_udp_eth_returns (device : DeviceSends p.driver Holds most) 
 
 /-- The step on a Link without the receive limit, which it does not read. -/
 private theorem unlimited_step_returns (device : DeviceSends p.driver Holds m.base.frameMost) {i : p.Iface} {ss : p.Sockets}
-    {dev : p.D} (at_ : LowerAt m i.stack) (prepares : UdpPrepares ss.udp.udp i.stack.last_now) (now : time.Instant)
+    {dev : p.D} (at_ : LowerAt m i.stack)
+    (called : LinkLayerTop.LinkCalled .DEFAULT False i.stack.link)
+    (prepares : UdpPrepares ss.udp.udp i.stack.last_now) (now : time.Instant)
     (holds : Holds dev) :
     ∃ r, iface.egress.InterfaceOf.udp_step (isIpMediumBool i.stack.link.medium) p.driver p.tcp p.udp i now dev ss = ok r ∧
       Holds r.2.2.1 := by
@@ -283,7 +287,7 @@ private theorem unlimited_step_returns (device : DeviceSends p.driver Holds m.ba
       simp only [uncurry_apply_pair]
       cases sent <;> exact ⟨_, rfl, holds'⟩
   | Ethernet =>
-    obtain ⟨step, s', u', run, plans⟩ := prepare_udp_eth_returns at_ kind prepares
+    obtain ⟨step, s', u', run, plans⟩ := prepare_udp_eth_returns at_ kind called prepares
     simp only [isIpMediumBool, Bool.false_eq_true, ↓reduceIte]
     rw [run, Std.bind_ok, uncurry_apply_pair]
     cases step with
@@ -306,7 +310,9 @@ private theorem unlimited_step_returns (device : DeviceSends p.driver Holds m.ba
 theorem udp_step_returns (p : PublicProfile) : UdpStepReturns p := fun {Holds before m} now device holds reached _ ready => by
   let free : p.Iface := { before.ifaceState with stack := unlimitedStack before.ifaceState.stack }
   obtain ⟨⟨went, i, dev, ss⟩, run, holds'⟩ := unlimited_step_returns device (i := free) (ss := before.sockets)
-    ready.lowerAt (reached.udp_prepares before.ifaceState.stack.last_now) now holds
+    ready.lowerAt
+    (reached.lower.called.set_receive_limit (LinkLayerTop.set_receive_limit_eq StackEffect.Tx.linkMem _ _))
+    (reached.udp_prepares before.ifaceState.stack.last_now) now holds
   have own := TurnLimit.udp_step_free p.driver p.tcp p.udp (isIpMediumBool before.ifaceState.stack.link.medium) free
     (before.ifaceState.stack.link.receive_limit, before.ifaceState.stack.config_gen) now before.dev before.sockets
   rw [show iface.egress.InterfaceOf.udp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.driver p.tcp p.udp free

@@ -202,10 +202,9 @@ private theorem prepare_udp_unresolved_eth_work_le
     pullWork mem n st.last_now u₂ < pullWork mem n st.last_now u ∧
     st'.last_now = st.last_now := by
   cases StackEffect.Tx.DeferUdpEth.of_run hunres with
-  | @waits _ _ o _ st1 _ _ _ hwait hsync hdef =>
-    have hstNow : st1.last_now = st.last_now := by
-      have hnow1 := sync_link_due_last_now hsync
-      exact hnow1
+  | @waits _ _ o _ st1 _ asks _ hwait hsync hdef =>
+    have hstNow : st1.last_now = st.last_now :=
+      (sync_link_due_last_now hsync).trans (congrArg (·.last_now) (StackEffect.Tx.ask_frame asks))
     cases o with
     | none =>
       obtain rfl := Library.ok_inj hwait
