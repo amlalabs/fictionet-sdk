@@ -214,7 +214,7 @@ theorem move_addresses {c₀ : fictionet_layer_ip.Config} {st st' : IpEvolvedSta
   | configuredOut => obtain ⟨_, -, -, -, -, rfl⟩ := step; rfl
   | configuredOutUnsent => obtain ⟨_, -, -, -, rfl⟩ := step; rfl
   | configuredExpire4 => obtain ⟨_, -, -, -, -, -, rfl⟩ := step; rfl
-  | configuredReconfig6 => obtain ⟨-, -, ⟨_, -, rfl⟩ | ⟨_, -, rfl⟩⟩ := step <;> rfl
+  | configuredReconfig6 => obtain ⟨-, -, -, ⟨_, -, rfl⟩ | ⟨_, -, rfl⟩⟩ := step <;> rfl
 
 theorem run_addresses {s : Settings} {log : List IpNativeRoutedEv} {st : IpEvolvedState}
     (run : ControlRun s.ip (ipStart s) log st) : st.addrs4 = givenLast log := by
