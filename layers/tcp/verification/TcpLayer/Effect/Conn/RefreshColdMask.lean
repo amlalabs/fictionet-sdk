@@ -1,10 +1,10 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
-public import FictionetLayerTcp.Groups.conn_COLD_IW
+public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 import Library
 import all FictionetLayerTcp.Groups.conn_COLD_DEFERRED
-import all FictionetLayerTcp.Groups.conn_COLD_IW
+import all FictionetLayerTcp.Groups.conn_COLD_LIMITED
 
 /-! # `Conn::refresh_cold_mask`, the one place proofs read it
 

@@ -31,8 +31,8 @@ theorem give_up_told {s s1 : ArrayLink} {row : nd.Neighbour6} {given : Bool}
   | idle not =>
     refine ⟨.refl _ _, .refl _ _, id, fun _ => Nat.le_add_right _ _⟩
 
-theorem note_ns_evicted_kept {a b : ArrayLink} {spaced : When}
-    (run : discovery.Link.note_ns_evicted Mem a spaced = ok b) :
+theorem note_ns_evicted_kept {a b : ArrayLink} {row : nd.Neighbour6}
+    (run : discovery.Link.note_ns_evicted Mem a row = ok b) :
     LinkRecord.Keeps [.ndNsUnheld] a b ∧ CountKept a b := by
   rw [note_ns_evicted_spec, ok.injEq] at run
   subst run
@@ -43,7 +43,7 @@ theorem taken_covers {s : ArrayLink} {address : U128} {claim : nd.Claim} {solici
     {before new : nd.Neighbour6} (claimed : ClaimOfRun Mem s address solicit claim) (asks : solicit ≠ .Nothing)
     (named : new.address = address) (looks : new.entry.reach = .Incomplete) (live : before.failed = false)
     (unlisted : ¬ Listed s.nd before.address)
-    (rank : (placeRankValue before).val ≤ (claimMostValue claim).val) :
+    (may : mayTake claim (placeRankValue before) = true) :
     takenLeft s.nd new + (if LooksUp before then 1 else 0) ≤ takenLeft s.nd before := by
   unfold takenLeft
   rw [ite_eq_left looks, ite_eq_right unlisted]
@@ -55,16 +55,16 @@ theorem taken_covers {s : ArrayLink} {address : U128} {claim : nd.Claim} {solici
   | peer _ idle => exact absurd idle asks
   | send =>
     have waits : before.entry.reach ≠ .Incomplete := fun waits => by
-      simp [placeRankValue, claimMostValue, live, waits] at rank
+      simp [placeRankValue, mayTake, live, waits] at may
     rw [ite_eq_right waits, ite_eq_right (show ¬ LooksUp before from fun looks => waits looks.1)]
     split_ifs <;> omega
 
 /-- A new lookup in the place `slot` counts for its own entry, no longer for the old one, with the notice of the
 lookup given up there. -/
 theorem fresh_due {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry} {actions : nd.Actions}
-    {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6} {same : Bool} {since deadline token : U64} {sent : U8}
+    {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6} {same : Bool} {since deadline token : U64} {sent : U8} {spaced : When}
     (place : Apply6Place Mem s s.now address en actions .No true slot sl before s2 same since deadline sent token
-      resolved s')
+      spaced resolved s')
     (ready : LinkReady s → LinkReady s') (absent : ∀ row ∈ s.nd.cache.val, row.address ≠ address) (held : address ≠ 0#u128)
     (looks : en.reach = .Incomplete) (free : before.address = 0#u128 ∨ ¬ Listed s.nd before.address)
     (counted : CacheCounted s) :
@@ -106,11 +106,11 @@ theorem fresh_due {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry
 /-- A new lookup in the place the search for `claim` found. -/
 theorem fresh_kept {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry} {actions : nd.Actions}
     {claim : nd.Claim} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6} {same : Bool}
-    {since deadline token : U64} {sent : U8}
+    {since deadline token : U64} {sent : U8} {spaced : When}
     (claimed : discovery.Link.claim_of Mem s address actions.solicit = ok claim)
     (victim : nd.Nd.victim Mem s.nd claim = ok slot)
     (place : Apply6Place Mem s s.now address en actions .No true slot sl before s2 same since deadline sent token
-      resolved s')
+      spaced resolved s')
     (ready : LinkReady s → LinkReady s') (absent : ∀ row ∈ s.nd.cache.val, row.address ≠ address) (held : address ≠ 0#u128)
     (asks : actions.solicit ≠ .Nothing) (looks : en.reach = .Incomplete) : CountKept s s' := by
   obtain ⟨found, post⟩ := victim_spec s.nd claim
@@ -121,9 +121,9 @@ theorem fresh_kept {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entr
   obtain ⟨row, read', free⟩ := post.found (by simpa using inside)
   obtain rfl := Option.some.inj (read'.symm.trans read)
   have free : row.address = 0#u128 ∨ ¬ Listed s.nd row.address ∧
-      (placeRankValue row).val ≤ (claimMostValue claim).val := free.imp_right fun ⟨unlisted, rank⟩ => by
+      mayTake claim (placeRankValue row) = true := free.imp_right fun ⟨unlisted, may⟩ => by
     rw [is_router_spec, ok.injEq, decide_eq_false_iff_not] at unlisted
-    exact ⟨unlisted, rank⟩
+    exact ⟨unlisted, may⟩
   have steps := fresh_due place ready absent held looks (free.imp_right (·.1))
   refine ⟨fun counted => (steps counted).1, fun counted => (steps counted).2.1, fun counted => ?_⟩
   obtain ⟨-, -, new, named, entry, due⟩ := steps counted
@@ -133,9 +133,9 @@ theorem fresh_kept {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entr
     have := takenLeft_le s.nd new
     omega
   · obtain ⟨lives, live⟩ := not_or.mp idle
-    obtain ⟨unlisted, rank⟩ := free.resolve_left lives
+    obtain ⟨unlisted, may⟩ := free.resolve_left lives
     have covers := taken_covers ((claim_of_effect Mem _ _ _ _).mp claimed) asks named (by rw [entry]; exact looks)
-      (Bool.eq_false_iff.mpr live) unlisted rank
+      (Bool.eq_false_iff.mpr live) unlisted may
     have least := takenLeft_le_placeLeft (n := s.nd) (now := s.now) idle
     simp only [ne_eq, lives, not_false_eq_true, true_and] at due
     omega

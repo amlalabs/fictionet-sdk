@@ -131,7 +131,7 @@ theorem link_starts_net_default :
       enabled_at := 0#u64
       rs_delay := 0#u64
       last_rs := .Never
-      ns_unheld := .Never
+      ns_unheld := unheld.Unheld.NONE
       dest_next := 0#usize }
   have hnd : nd.Nd.new Mem defaultSources.nd defaultSources.dad defaultArenas.own defaultArenas.neighbours6
       defaultArenas.routers6 defaultArenas.destinations6 1500#u32 = ok nd₀ := by

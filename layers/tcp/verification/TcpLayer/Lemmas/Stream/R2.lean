@@ -131,7 +131,6 @@ theorem syn_retry_threshold_of_denial {nm : Nat}
     change row.retrans.r2_syn_ms.val ≤ row.now.val - row.retrans.retry_since.val at elapsed
     rw [limit] at elapsed ⊢
     change conn.r2SynMs.val ≤ _ at elapsed
-    change _ + conn.r2SynMs.val ≤ _
     have := conn.r2SynMs_val
     omega
   have iss := (matchRow.snd_sync four (issLe.trans_lt flight)).1

@@ -13,7 +13,7 @@ public import FictionetLayerTcpCounted.assemble_Runs_clear
 public import FictionetLayerTcpCounted.congestion_cubic_timeout
 public import FictionetLayerTcpCounted.congestion_flight
 public import FictionetLayerTcpCounted.congestion_timeout
-public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.conn_Conn_clear_limited_transmit
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.conn_Conn_unsent

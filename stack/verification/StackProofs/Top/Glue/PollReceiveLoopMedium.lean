@@ -52,8 +52,8 @@ private theorem advance_keeps_medium {s s' : ArrayLink} {now : U64}
   rw [← h]
   rfl
 
-private theorem note_ns_evicted_keeps_medium {s s' : ArrayLink} {w : When}
-    (h : discovery.Link.note_ns_evicted Mem s w = ok s') : s'.medium = s.medium := by
+private theorem note_ns_evicted_keeps_medium {s s' : ArrayLink} {row : nd.Neighbour6}
+    (h : discovery.Link.note_ns_evicted Mem s row = ok s') : s'.medium = s.medium := by
   unfold discovery.Link.note_ns_evicted at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   rw [ok.injEq] at h; rw [← h]

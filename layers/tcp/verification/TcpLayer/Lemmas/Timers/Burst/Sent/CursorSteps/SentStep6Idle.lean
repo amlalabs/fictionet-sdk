@@ -120,7 +120,13 @@ private theorem sent_idle_deadline_step {B E : Type}
           cases owed : c_pre6.incarnation.keep_alive_owed <;>
             simp only [owed, reduceCtorEq, Bool.false_eq_true, or_false, or_true, not_true_eq_false, ↓reduceIte] at h1 ⊢
           simp only [h1, hpr, ↓reduceIte]
-          split_ifs <;> (constructor <;> omega)
+          have wait := min_le_min (Nat.add_le_add_left ((le_max_right c_pre6.settings.keep_alive_intvl_ms.val
+            (min c.incarnation.rtt.rto.val seq.FAR.val)).trans (Nat.le_succ _)) now.val) (le_refl seq.FAR.val)
+          split_ifs
+          · exact ⟨min_le_right _ _, le_rfl⟩
+          · exact ⟨wait.trans (le_max_right _ _), max_le (min_le_right _ _) (min_le_right _ _)⟩
+          · exact ⟨(wait.trans (le_max_right _ _)).trans (le_max_left _ _),
+              max_le (max_le (min_le_right _ _) (min_le_right _ _)) (min_le_right _ _)⟩
         obtain ⟨hge1, hge2⟩ := hge
         have hntw_c : c.incarnation.state ≠ .TimeWait := by
           intro htw; apply h1; right; left
@@ -143,7 +149,7 @@ private theorem sent_idle_deadline_step {B E : Type}
           exact ite_eq_left h1
         rw [heq]
         unfold kaDeadline keepAliveDeadline; dsimp only
-        split_ifs <;> omega
+        split_ifs <;> simp only [max_le_iff, min_le_right, le_refl, and_self]
       · have h2 : ¬ (c.settings.keep_alive_ms = seq.FAR ∨
             (match c.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false ∨
             c.incarnation.send.max ≠ c.incarnation.send.una ∨ c.incarnation.keep_alive_owed = conn.KeepAlive.Owed) := by
@@ -245,8 +251,9 @@ private theorem sent_idle_deadline_step {B E : Type}
                   · rw [hkaf] at hup
                     rw [hup]
                     rcases hnow_lt with hlt | heq
-                    · left; omega
-                    · right; left; omega
+                    · exact .inl (lt_max_of_lt_right (lt_min (Nat.lt_add_of_pos_right (Nat.succ_pos _)) hlt))
+                    · exact .inr (.inl (le_antisymm (max_le (min_le_right _ _) (min_le_right _ _))
+                        (le_max_of_le_right (le_min (heq ▸ Nat.le_add_right _ _) le_rfl))))
                   · rw [hkaf] at hup
                     have hka2_c : c.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.incarnation.probes_unanswered.val := by
                       rw [← hpr]; exact hka2

@@ -8,8 +8,8 @@ import TcpLayer.Top.Wake.TextWaited
 
 /-! # A call of the application keeps the time from which text waits
 
-Only a row that the call leaves CLOSED, or found so, may count from another time, and the text of such a row does not
-wait. -/
+Text that rests after the call waits from the same time (`Called`). It rested before the call too, but for text that a
+SEND brought: then a persist timer runs or the host marks the text. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -23,47 +23,67 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h h' : List LayerEvSettle} {now : U64} {nm since : Nat}
 
-/-- A row with nothing in flight keeps the time from which its text waits, or it is CLOSED after the step. -/
-private def RestKept (old row : conn.Conn Bf Rn) : Prop :=
-  Stands old → row.incarnation.state = .Closed ∨ TextKept old row
+/-- Text that rests in `row` waits from the same time as in `old`. It rested there too, or its timer runs, or the host
+marks it. The sequence numbers of `old` are those of the invariant. -/
+def Called (mark : Bool) (old row : conn.Conn Bf Rn) : Prop :=
+  (HasFourTuple old.state → old.send.iss.val ≤ old.send.una.val) → TextRests row →
+    TimeKept old row ∧ (mark = false → TextRests old ∨ row.timers.persist ≠ seq.FAR)
 
-private theorem RestKept.refl (row : conn.Conn Bf Rn) : RestKept row row := fun _ => .inr (.refl row)
+theorem _root_.TcpLayerLate.Resting.called {mark : Bool} {old row : conn.Conn Bf Rn} (kept : Resting old row) :
+    Called mark old row := fun _ rests =>
+  have ⟨before, time⟩ := kept rests
+  ⟨time, fun _ => .inl before⟩
 
-private theorem open_kept (same : OpenSame mem s s') : RowsRel mem (fun _ => RestKept) s s' :=
-  same.mono fun _ old _ same stands => same.elim (fun closed => (stands.not_opening.1 closed).elim)
-    fun same => by rw [same]; exact .inr (.refl old)
+private theorem Called.refl {mark : Bool} (row : conn.Conn Bf Rn) : Called mark row row := (Resting.refl row).called
+
+private theorem open_kept {mark : Bool} (same : OpenSame mem s s') : RowsRel mem (fun _ => Called mark) s s' :=
+  same.mono fun _ old _ same => (same.elim .of_not fun same => by rw [same]; exact .refl old : Resting old _).called
 
 /-- A setting of such a row, and then its TIMESTAMP offset. -/
-private theorem setting_kept {iR iM eR eM} {old row : conn.Conn Bf Rn} {at_ : U64} {setting} (ts_offset : U32)
+private theorem setting_kept {mark : Bool} {iR iM eR eM} {old row : conn.Conn Bf Rn} {at_ : U64} {setting} (ts_offset : U32)
     (later : old.now.val ≤ at_.val) (applied : conn.Conn.apply_setting iR iM eR eM { old with now := at_ } setting = ok row) :
-    RestKept old row ∧ RestKept old { row with incarnation.send_cold.ts_offset := ts_offset } := by
-  have kept (stands : Stands old) : TextKept old row := by
+    Called mark old row ∧ Called mark old { row with incarnation.send_cold.ts_offset := ts_offset } := by
+  have kept (ordered : HasFourTuple old.state → old.send.iss.val ≤ old.send.una.val) : SameSend old row := by
     obtain ⟨_, shaped, kept, -⟩ := TcpLayerTopHandshakeRowSpecs.apply_setting_spec iR iM eR eM { old with now := at_ }
-      setting fun _ => stands.acked.le
+      setting ordered
     obtain rfl := Library.ok_inj (shaped.symm.trans applied)
-    exact (TextKept.of_clock later).trans (.of_setting kept)
-  exact ⟨fun stands => .inr (kept stands), fun stands => .inr ((kept stands).trans fun _ waits => waits.of_frame id)⟩
+    exact .trans { kept := .of_clock later } (.of_setting kept)
+  exact ⟨fun ordered => (kept ordered).resting.called ordered, fun ordered =>
+    ((kept ordered).trans { kept := fun _ waits => waits.of_frame id }).resting.called ordered⟩
+
+/-- A SEND, at the time of the call. -/
+theorem send_kept {mark : Bool} {iR iM eR eM} {old : conn.Conn Bf Rn} {at_ : U64} {count urgent answer}
+    (later : old.now.val ≤ at_.val)
+    (sent : user.Conn.send_written_urgent iR iM eR eM { old with now := at_ } count urgent = ok answer)
+    (marked : count ≠ 0#usize → answer.1 = .Ok () → TcpEffect.textUntimed answer.2 = true → mark = true) :
+    Called mark old answer.2 := fun _ rests => by
+  have clocked : SameSend old { old with now := at_ } := { kept := .of_clock later }
+  refine ⟨clocked.kept.trans (.of_send sent), fun off => ?_⟩
+  rcases rests.before_send sent with before | ⟨some_, taken, timed⟩
+  · exact .inl (clocked.resting before).1
+  · refine .inr (timed (Bool.eq_false_iff.mpr fun untimed => ?_))
+    exact nomatch off.symm.trans (marked some_ taken untimed)
 
 private theorem host_call_kept (laws : TcpStorageLaws mem) {call answer}
-    (run : Tcp.host_call mem s now call = ok (answer, s')) : RowsRel mem (fun _ => RestKept) s s' := by
+    (run : Tcp.host_call mem s now call = ok (answer, s')) : RowsRel mem (fun _ => Called s'.text_untimed) s s' := by
   rw [TcpEffect.Tcp.host_call_eq] at run
   obtain ⟨⟨_, clocked⟩, clock, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   refine (RowsRel.of_rows (R := fun _ old row => row = old) (fun _ _ => rfl) (step_clock_rows clock).1).comp
-    (S := fun _ => RestKept) ?_ fun _ _ _ _ same kept => same ▸ kept
+    (S := fun _ => Called s'.text_untimed) ?_ fun _ _ _ _ same kept => same ▸ kept
   cases call <;> dsimp only at run
   case OpenActive => exact open_kept (open_active_same laws run)
   case OpenPassive => exact open_kept (open_passive_same laws run)
   case SendWritten =>
-    exact .of_host_send laws .refl (fun later sent _ => .inr ((TextKept.of_clock later).trans (.of_send sent))) run
+    exact .of_host_send laws .refl (fun later sent marked => send_kept later sent fun _ => marked) run
   case ReceiveRead =>
     exact .of_host_receive laws (fun _ => .refl)
-      (fun _ later consumed _ => .inr ((TextKept.of_clock later).trans (.of_consume consumed)))
-      (fun later _ => .inr (.of_clock later)) run
+      (fun _ later consumed => (SameSend.trans { kept := .of_clock later } (.of_consume consumed)).resting.called)
+      (fun later => (SameSend.resting { kept := .of_clock later }).called) run
   case Close =>
     exact .of_host_close laws .refl
-      (fun later closed _ => (TextKept.of_close closed).imp_right (TextKept.of_clock later).trans) run
-  case Abort => exact (RowsRel.of_host_abort laws .refl (fun _ aborted _ => .inl (closed_of_abort aborted)) run).1
+      (fun later closed => ((SameSend.resting { kept := .of_clock later }).trans (.of_close closed)).called) run
+  case Abort => exact (RowsRel.of_host_abort laws .refl (fun _ aborted => (Resting.of_abort aborted).called) run).1
   case Set => exact .of_host_set laws .refl (fun offset later applied => setting_kept offset later applied) run
   case Status =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -76,32 +96,33 @@ private theorem host_call_kept (laws : TcpStorageLaws mem) {call answer}
     cases o with
     | none =>
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact .of_named_mut (R := RestKept) laws .refl named none fun _ _ found => by cases found
+      exact .of_named_mut (R := Called s'.text_untimed) laws .refl named none fun _ _ found => by cases found
     | some =>
       obtain ⟨_, released, run⟩ := Library.bind_ok_inv run
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      have kept := RowsRel.of_named_mut (R := RestKept) laws .refl named (some _) fun _ _ found next _ => by
-        cases found; cases next; exact TextKept.of_release released
+      have kept := RowsRel.of_named_mut (R := Called s'.text_untimed) laws .refl named (some _) fun _ _ found next _ => by
+        cases found; cases next; exact (Resting.of_release released).called
       exact ⟨kept.back, kept.forth, kept.count⟩
 
 private theorem settle_kept (laws : TcpStorageLaws mem)
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) {at_ : Usize}
-    {did : Bool} (run : Tcp.settle mem s at_ = ok (did, s')) : RowsRel mem (fun _ => RestKept) s s' := by
+    {did : Bool} (run : Tcp.settle mem s at_ = ok (did, s')) : RowsRel mem (fun _ => Called s'.text_untimed) s s' := by
   have others := settle_others laws run
   rcases settle_rows laws counted run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩
   · exact .of_rows (fun _ => .refl) rfl
   · have held {i : Usize} {old row : conn.Conn Bf Rn} (slot : SlotSome mem s' i row) (same : i ≠ at_ → row = old) :
-        RestKept old row := by
+        Called s'.text_untimed old row := by
       by_cases here : i = at_
-      · subst here; exact fun _ => .inl (cleared.closed row slot)
+      · subst here; exact (Resting.of_closed (cleared.closed row slot)).called
       · rw [same here]; exact .refl old
     exact ⟨fun i row slot => (others.back i row slot).imp fun _ prior => ⟨prior.1, held slot prior.2⟩,
       fun i old slot => (others.forth i old slot).imp fun _ next => ⟨next.1, held next.1 next.2⟩, others.count⟩
 
-private theorem call_kept (laws : TcpStorageLaws mem)
+/-- What a call of the application does to each row. -/
+theorem call_kept (laws : TcpStorageLaws mem)
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     {q : TcpSettleCall} {a : TcpSettleAnswer} (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now q = ok (a, s')) :
-    RowsRel mem (fun _ => RestKept) s s' := by
+    RowsRel mem (fun _ => Called s'.text_untimed) s s' := by
   match q with
   | .inr (.inl at_) =>
     obtain ⟨⟨_, _⟩, settle, run⟩ := Library.bind_ok_inv run
@@ -110,8 +131,8 @@ private theorem call_kept (laws : TcpStorageLaws mem)
   | .inr (.inr ()) =>
     obtain ⟨⟨_, _⟩, pull, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact (RowsRel.of_pull laws pull).mono fun _ _ _ ⟨_, same⟩ _ => by
-      subst same; exact .inr fun _ waits => waits.of_frame id
+    exact (RowsRel.of_pull laws pull).mono fun _ _ _ ⟨_, same⟩ => by
+      subst same; exact (SameSend.resting { kept := fun _ waits => waits.of_frame id }).called
   | .inl (call, data) =>
     obtain ⟨⟨_, _⟩, inner, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
@@ -124,8 +145,10 @@ private theorem call_kept (laws : TcpStorageLaws mem)
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj inner
       have written := RowsRel.of_send_room laws roomRun
       refine RowsRel.comp (by split <;> exact written _) (host_call_kept laws host) ?_
-      rintro _ old _ row ⟨held, -, rfl⟩ kept rest
-      exact (kept { rest with }).imp_right fun kept since waits => kept since (waits.of_frame id)
+      rintro _ old _ row ⟨held, len, rfl⟩ kept ordered rests
+      obtain ⟨time, before⟩ := kept ordered rests
+      exact ⟨fun since waits => time since (waits.of_frame id), fun off => (before off).imp_left fun before =>
+        ⟨before.opened, before.acked, before.una, before.next, len ▸ before.text, before.window⟩⟩
     case ReceiveRead =>
       obtain ⟨_, _, inner⟩ := Library.bind_ok_inv inner
       obtain ⟨⟨_, _⟩, host, inner⟩ := Library.bind_ok_inv inner
@@ -136,15 +159,21 @@ private theorem call_kept (laws : TcpStorageLaws mem)
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj inner
       exact host_call_kept laws host
 
-private theorem TextSince.of_rests_kept (from_ : TextSince mem s nm since)
-    (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (kept : RowsRel mem (fun _ => RestKept) s s')
+/-- The invariant orders the sequence numbers of a row. -/
+theorem una_ordered (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {i : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) : row.send.iss.val ≤ row.send.una.val := by
+  obtain ⟨-, _, inv, -⟩ := rel
+  obtain ⟨_, -, rows, -⟩ := inv.witness
+  exact ((rows.rows.slot_wf i row slot).connected four).iss_le_una
+
+private theorem TextSince.of_called {mark : Bool} (from_ : TextSince mem s nm since)
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (kept : RowsRel mem (fun _ => Called mark) s s')
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
     (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since := by
-  refine from_.of_rows rel' waited fun i old row slot slot' called _ rests => ?_
+  refine from_.of_rows rel' waited fun i old row slot slot' _ _ rests => ?_
   obtain ⟨_, prior, kept⟩ := kept.back i row slot'
   obtain rfl := SlotSome.unique slot prior
-  exact (kept (waited.before rel rel' slot called).1).resolve_left
-    (fun closed => by have := closed ▸ rests.opened; simp [TcpEffect.Opened] at this) since
+  exact (kept (una_ordered rel slot) rests).1 since
 
 /-- A SEND on a row of the table. -/
 theorem TextSince.of_send_in_place (from_ : TextSince mem s nm since)
@@ -157,7 +186,8 @@ theorem TextSince.of_send_in_place (from_ : TextSince mem s nm since)
     (written : s'.rows = back (some answer.2))
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
     (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since :=
-  from_.of_rests_kept rel (.of_write laws place written (fun _ => .refl) fun _ => .inr (.of_send ran)) rel' waited
+  from_.of_called (mark := true) rel (.of_write laws place written (fun _ => .refl)
+    (send_kept le_rfl ran fun _ _ _ => rfl)) rel' waited
 
 /-- A read on a row of the table. -/
 theorem TextSince.of_consume_in_place (from_ : TextSince mem s nm since)
@@ -170,7 +200,8 @@ theorem TextSince.of_consume_in_place (from_ : TextSince mem s nm since)
     (written : s'.rows = back (some row'))
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
     (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since :=
-  from_.of_rests_kept rel (.of_write laws place written (fun _ => .refl) fun _ => .inr (.of_consume ran)) rel' waited
+  from_.of_called (mark := true) rel (.of_write laws place written (fun _ => .refl)
+    (SameSend.of_consume ran).resting.called) rel' waited
 
 /-- A call of the application. -/
 theorem TextSince.of_host_call (from_ : TextSince mem s nm since)
@@ -179,6 +210,6 @@ theorem TextSince.of_host_call (from_ : TextSince mem s nm since)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
     (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since :=
   have ⟨_, _, ⟨n, count, _⟩, _⟩ := from_
-  from_.of_rests_kept rel (call_kept laws ⟨n, count⟩ run) rel' waited
+  from_.of_called rel (call_kept laws ⟨n, count⟩ run) rel' waited
 
 end TcpTop

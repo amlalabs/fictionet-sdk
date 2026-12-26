@@ -409,7 +409,7 @@ theorem link_wrap_resolved_v6_stale_at_clock_end_breaks_nd_future
           | exhaustedUpdate _ _ _ _ hexh =>
             simp only [LinkEffect.apply6Exhausted, Bool.and_eq_true] at hexh
             exact absurd hexh.2 (by decide)
-          | @update _ _ _ _ same _ deadline _ _ resolved _ _ place =>
+          | @update _ _ _ _ same _ deadline _ _ _ resolved _ _ place =>
             cases place.evict with
             | note hf => cases hf
             | keep =>

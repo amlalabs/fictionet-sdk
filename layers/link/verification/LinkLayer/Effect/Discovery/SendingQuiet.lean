@@ -74,8 +74,8 @@ private theorem LinkQuietFields.with_nd (a : ArrayLink) (n : ArrayNd) :
     LinkQuietFields a { a with nd := n } :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-private theorem note_ns_evicted_quiet {l l' : ArrayLink} {w : When}
-    (h : discovery.Link.note_ns_evicted Mem l w = ok l') :
+private theorem note_ns_evicted_quiet {l l' : ArrayLink} {row : nd.Neighbour6}
+    (h : discovery.Link.note_ns_evicted Mem l row = ok l') :
     LinkQuietFields l l' ∧ l'.due = l.due := by
   unfold discovery.Link.note_ns_evicted at h
   pop h; cases Library.ok_inj h; exact ⟨LinkQuietFields.with_nd _ _, rfl⟩
@@ -283,7 +283,7 @@ theorem apply6_update_no_actions_quiet {l l' : ArrayLink} {now : U64}
       | fresh hmiss => exact absurd hmiss hne
       | exhaustedUpdate =>
         exact ⟨LinkQuietFields.refl _, fun hnd _ _ => hnd, fun _ _ => settle.place⟩
-      | @update en sl before s2 same since deadline sent token resolved _ _ place =>
+      | @update en sl before s2 same since deadline sent token _ resolved _ _ place =>
         cases place.evict with
         | note hfr => cases hfr
         | keep =>

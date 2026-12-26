@@ -4,7 +4,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack
 import all FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack
 public import FictionetLayerTcpCounted.arrive_Conn_syn_ack_ecn
 public import FictionetLayerTcpCounted.arrive_has
-public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

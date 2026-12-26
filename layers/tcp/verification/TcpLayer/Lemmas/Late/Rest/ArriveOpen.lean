@@ -31,23 +31,11 @@ private theorem Received.of_general {sack : Array fictionet_proto_tcp.segment.Sa
 private theorem Received.of_reset {old : conn.Conn B E} (run : arrive.Conn.reset iR iM eR eM row = ok next) :
     Received old next := fun _ rests => by
   have opened := rests.opened
-  have masked {shown out : conn.Conn B E} (refresh : conn.Conn.refresh_cold_mask iR iM eR eM shown = ok out) :
-      out.incarnation.state = shown.incarnation.state := by
-    obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM shown
-    exact congrArg (·.incarnation.state) (Library.ok_inj (refresh.symm.trans shaped))
   cases (TcpLayerReset.reset_effect iR iM eR eM row next).mp run with
-  | listen _ _ back refresh =>
-    cases (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM row _).mp back with
-    | mk listen =>
-      rw [listen_again_eq] at listen
-      obtain rfl := Library.ok_inj listen
-      have state := masked refresh
-      unfold TcpLayerPassiveBackToListen.abandon at state
-      split at state <;> simp [Opened, state] at opened
+  | listen _ _ back refresh => simp [Opened, refreshed_state refresh, listening_row back] at opened
   | close _ _ closed _ _ _ refresh =>
-    have state := masked refresh
-    have shut := closed_row closed
-    simp [Opened, state, shut] at opened
+    have state := closed_row closed
+    simp [Opened, refreshed_state refresh, state] at opened
 
 theorem Received.of_open (run : arrive.Conn.arrive_open iR iM eR eM row seg bytes = ok (reply, next)) :
     Received row next := by

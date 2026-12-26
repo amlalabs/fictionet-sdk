@@ -6,7 +6,7 @@ public import FictionetLayerTcpCounted.arrive_Conn_ep_round_ack
 public import FictionetLayerTcpCounted.arrive_Conn_finish_fast_recovery
 public import FictionetLayerTcpCounted.arrive_Conn_recovery_acked
 public import FictionetLayerTcpCounted.congestion_recovery_ack
-public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

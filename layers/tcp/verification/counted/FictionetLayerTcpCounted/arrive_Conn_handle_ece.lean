@@ -6,7 +6,7 @@ public import FictionetLayerTcpCounted.arrive_Conn_hold_for_rto
 public import FictionetLayerTcpCounted.congestion_cubic_on_ece
 public import FictionetLayerTcpCounted.congestion_flight
 public import FictionetLayerTcpCounted.congestion_loss_threshold
-public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.conn_Conn_set_retransmit
 public import FictionetLayerTcpCounted.conn_Sending_data_end
 public import FictionetLayerTcpCounted.seq_max64

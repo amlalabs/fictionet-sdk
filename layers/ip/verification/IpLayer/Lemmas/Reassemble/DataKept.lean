@@ -149,15 +149,101 @@ theorem expire_key_kept {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {key : rea
       exact end_slot_kept wf inside (reasm_expired_not_held wf inside checked) ran
     · cases Library.ok_inj ran; exact ⟨wf, .refl _⟩
 
-/-- `slot_for` writes no memory at all. -/
+private theorem open_kept {key : reasm.Key} {now timeout : U64} {i : Usize}
+    (ran : reasm.Reassembly.open mem r key now timeout = ok (i, r')) :
+    DataKept mem r r' := by
+  have h : r'.memory = r.memory ∧ r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding := by
+    unfold reasm.Reassembly.open at ran
+    simp only [lift, Std.bind_ok] at ran
+    split at ran
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact ⟨rfl, rfl, rfl, rfl⟩
+    · obtain ⟨free, _, ran⟩ := Library.bind_ok_inv ran
+      split at ran
+      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact ⟨rfl, rfl, rfl, rfl⟩
+      · obtain ⟨mid, hpl, ran⟩ := Library.bind_ok_inv ran
+        have hpl_fields : mid.memory = r.memory ∧ mid.count = r.count ∧
+            mid.data_max = r.data_max ∧ mid.holding = r.holding := by
+          unfold reasm.Reassembly.put_last at hpl
+          obtain ⟨_, _, hpl⟩ := Library.bind_ok_inv hpl
+          obtain ⟨_, _, hpl⟩ := Library.bind_ok_inv hpl
+          obtain ⟨⟨_, _⟩, _, hpl⟩ := Library.bind_ok_inv hpl
+          simp only [Std.uncurry_apply_pair] at hpl
+          obtain ⟨_, _, hpl⟩ := Library.bind_ok_inv hpl
+          cases Library.ok_inj hpl
+          exact ⟨rfl, rfl, rfl, rfl⟩
+        obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+        simp only [Std.uncurry_apply_pair] at ran
+        obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+        simp only [Std.uncurry_apply_pair] at ran
+        obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+        split at ran <;> (obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact hpl_fields)
+  obtain ⟨hm, hc, hd, hh⟩ := h
+  exact ⟨hc, hd, hh, fun bs read => ⟨bs, by rw [hm]; exact read, rfl, fun _ _ _ _ => rfl⟩⟩
+
+private theorem open_oldest_kept {key : reasm.Key} {now timeout : U64} {i : Usize}
+    (wf : ReasmWf mem r) (ran : reasm.Reassembly.open_oldest mem r key now timeout = ok (i, r')) :
+    DataKept mem r r' := by
+  unfold reasm.Reassembly.open_oldest at ran
+  split at ran
+  · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .refl _
+  · obtain ⟨old, hold, ran⟩ := Library.bind_ok_inv ran
+    split at ran
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .refl _
+    · rename_i hne
+      obtain ⟨mid, hfree, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨ss, bs, hsl⟩ := wf.memSlices
+      obtain ⟨out, hout, hle, _, hsome⟩ := reasm_oldest_spec mem r wf ss hsl.slots_ref
+      cases Library.ok_inj (hold.symm.trans hout)
+      have hlt : old.val < r.count.val :=
+        Nat.lt_of_le_of_ne hle fun heq => hne (UScalar.eq_of_val_eq heq)
+      obtain ⟨hol, hact, _⟩ := hsome hlt
+      have hnot_held : r.holding.val ≠ old.val := by
+        intro heq
+        have hh := (hsl.held_iff old.val hlt).mpr heq.symm
+        rw [hh] at hact; cases hact
+      obtain ⟨_, hkept1⟩ := reasm_free_kept wf hlt hnot_held hfree
+      exact hkept1.trans (open_kept ran)
+
+/-- `slot_for` writes block marks at most: every slot's headers and data stay where they are. -/
 theorem slot_for_kept {key : reasm.Key} {now timeout : U64} {i : Usize}
-    (ran : v4.slot_for mem r key now timeout = ok (i, r')) :
-    r'.memory = r.memory ∧ r'.count = r.count ∧ r'.data_max = r.data_max := by
-  have all : ∀ out, v4.slot_for mem r key now timeout = ok out →
-      out.2.memory = r.memory ∧ out.2.count = r.count ∧ out.2.data_max = r.data_max := by
-    unfold v4.slot_for reasm.Reassembly.open
-    answer_steps
-    all_goals exact ⟨rfl, rfl, rfl⟩
-  exact all _ ran
+    (wf : ReasmWf mem r) (ran : v4.slot_for mem r key now timeout = ok (i, r')) :
+    DataKept mem r r' := by
+  unfold v4.slot_for at ran
+  obtain ⟨found, _, ran⟩ := Library.bind_ok_inv ran
+  split at ran
+  · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    split at ran <;> (obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .refl _)
+  · obtain ⟨⟨j, mid⟩, hopen, ran2⟩ := Library.bind_ok_inv ran
+    simp only [Std.uncurry_apply_pair] at ran2
+    split at ran2
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran2
+      exact open_kept hopen
+    · rename_i hge
+      have hmid : mid = r := by
+        obtain ⟨ss, bs, hsl⟩ := wf.memSlices
+        have hopen' := hopen
+        unfold reasm.Reassembly.open at hopen'
+        simp only [lift, Std.bind_ok] at hopen'
+        split at hopen'
+        · exact (Library.ok_pair_inj hopen').2.symm
+        · obtain ⟨free, hff, hopen'⟩ := Library.bind_ok_inv hopen'
+          split at hopen'
+          · exact (Library.ok_pair_inj hopen').2.symm
+          · rename_i hne
+            have hfl := IpLayerMoves.reasm_first_free_lt hff hne
+            obtain ⟨mid0, hpl, hopen'⟩ := Library.bind_ok_inv hopen'
+            obtain ⟨⟨_, _⟩, _, hopen'⟩ := Library.bind_ok_inv hopen'
+            simp only [Std.uncurry_apply_pair] at hopen'
+            obtain ⟨⟨_, _⟩, _, hopen'⟩ := Library.bind_ok_inv hopen'
+            simp only [Std.uncurry_apply_pair] at hopen'
+            obtain ⟨_, _, hopen'⟩ := Library.bind_ok_inv hopen'
+            have hcnt : mid.count = r.count := (open_kept hopen).count
+            split at hopen' <;>
+            · obtain ⟨rfl, _⟩ := Library.ok_pair_inj hopen'
+              exfalso; apply hge; show free.val < mid.count.val; rw [hcnt]; exact hfl
+      subst hmid
+      exact open_oldest_kept wf ran2
 
 end IpLayerReassemble

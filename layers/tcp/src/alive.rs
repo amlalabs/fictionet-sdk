@@ -256,6 +256,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         )
     }
 
+    /// Ends a listener's half-open connection whose user timeout is over once
+    /// its SYN,ACK was due again, for a device that takes no frame: the resend
+    /// the connection is kept for cannot go. Whether it ended.
+    pub(crate) const fn end_half_open(&mut self, now: u64) -> bool {
+        let ends = self.half_open_passive()
+            & (self.settings.user_timeout_ms != FAR)
+            & (self.incarnation.retrans.retransmissions != 0)
+            & (self.incarnation.send.max > self.incarnation.send.una)
+            & (crate::seq::sub0(now, self.incarnation.outstanding_since)
+                >= self.settings.user_timeout_ms);
+        if ends {
+            self.delete_timed_out(CloseReport::UserTimeout);
+        }
+        ends
+    }
+
     /// Marks the row's segment as put off by the layer below, or takes the
     /// mark off. The user timeout of a half-open connection reads it.
     pub(crate) const fn put_off(&mut self, waits: bool) {
