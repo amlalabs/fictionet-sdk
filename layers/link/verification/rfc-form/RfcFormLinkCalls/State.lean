@@ -289,6 +289,8 @@ structure NdState where
   each time it answered "later", whether an address was assigned at the last
   one then to send a solicitation from. -/
   deferrals : Nat → Option Bool := fun _ => none
+  /-- The last solicitation each neighbor was sent before its entry went. -/
+  lost : Ip6 → Option Nat := fun _ => none
 
 /-- The host's state: the station's (`Station.State`, whose clock is the
 host's), the dynamic IPv4 addresses configured on the interface, the IPv6
@@ -400,7 +402,8 @@ def CarriesNd (b : Bytes) (f : Frame) (ip : IpFields) (icmp : Bytes) : Prop :=
 when its state changed or `confirmed` (a reachability confirmation), its
 solicitation count restarts with a new state, and any pending Neighbor
 Solicitations for `a` that no longer match `e`'s state are dropped
-(RFC 4861 sections 7.2.5 and 7.3.2). -/
+(RFC 4861 sections 7.2.5 and 7.3.2). When the entry goes, the time `a` was
+last solicited stays (`lost`). -/
 def NdState.setEntry (n : NdState) (t : Nat) (a : Ip6) (e : Option Entry) (confirmed : Bool) :
     NdState :=
   let moved := decide ((n.cache a).map (·.reach) ≠ e.map (·.reach))
@@ -410,6 +413,7 @@ def NdState.setEntry (n : NdState) (t : Nat) (a : Ip6) (e : Option Entry) (confi
     cache := fun x => if x = a then e else n.cache x
     since := fun x => if x = a ∧ (moved || confirmed) = true then t else n.since x
     sent := fun x => if x = a ∧ moved = true then 0 else n.sent x
+    lost := fun x => if x = a ∧ (moved && e.isNone) = true then (n.nsTimes a).getLast? else n.lost x
     resolutionSerial :=
       if moved && keepM then min (2 ^ 64 - 1) (n.resolutionSerial + 1) else n.resolutionSerial
     owedNs := n.owedNs.filter fun p =>

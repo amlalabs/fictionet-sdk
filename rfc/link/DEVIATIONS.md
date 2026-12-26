@@ -206,10 +206,19 @@ is, why, and whether it is meant to go away. Kinds are as in
   ends. It does not wait for a place to age.
   An eligible INCOMPLETE entry ranks ahead of a REACHABLE one for a router's
   claim, so granting that claim can terminate an unfinished resolution.
+  Link keeps the times of the last eight neighbors that lost their place, since
+  each may be solicited again only RetransTimer after its last solicitation.
+  When more than eight were solicited and lost their place within one
+  RetransTimer, a neighbor that gets an entry and is not among the eight kept
+  waits for its first solicitation as if it were the one that fell out, for
+  RetransTimer at most.
 - **RFC 4861 sections 5.3 and 7.2.2:** section 5.3 leaves Neighbor Cache
   replacement policy to the implementation; section 7.2.2 specifies failure after
   `MAX_MULTICAST_SOLICIT` unanswered solicitations without describing early
   eviction of an `INCOMPLETE` entry under cache pressure.
+- **RFC 4861 section 7.3.3:** "Neighbor Solicitations are rate-limited on a
+  per-neighbor basis. A node MUST NOT send Neighbor Solicitations to the same
+  neighbor more frequently than once every RetransTimer milliseconds."
 - **Kind:** Adds a limit.
 - **Why:** keeps default router reachability intact under spoofed peer churn and
   matches Linux neighbor garbage collection freeing a destroyed neighbor's
