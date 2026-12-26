@@ -124,7 +124,7 @@ theorem held_unsent {clock : Int} (stood : Stood codeOffsets s n state m g r) (r
   | noHop no => exact .noRoute (no_hop_unsent stood (dial_family ends current) no) no
   | waits no =>
     obtain ⟨hop, goes, waits⟩ := no
-    exact .asked hop goes (waiting_hop_asked stood rest waits) (.inl waits)
+    exact waits.elim (fun waits => .asked hop goes (waiting_hop_asked stood rest waits) (.inl waits)) (.spaced hop goes)
   | refused no => exact no.elim
 
 /-- **What was put off of a dial is `Unsent`.** -/
