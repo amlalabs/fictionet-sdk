@@ -84,7 +84,7 @@ theorem list_take_append_set {α : Type} (l : List α) (k : Nat) (x v : α) (hk 
   simp [hl]
 
 theorem ring_at_spec (start offset size : Usize)
-    (hs : start.val < size.val) (ho : offset.val < size.val) (hsize : size.val ≤ 16) :
+    (hs : start.val < size.val) (ho : offset.val < size.val) (hsize : size.val ≤ 32) :
     ∃ r, ring_at start offset size = ok r ∧ r.val = (start.val + offset.val) % size.val := by
   unfold ring_at
   obtain ⟨at', hat, hatv⟩ := LinkStationSend.ok_of_spec

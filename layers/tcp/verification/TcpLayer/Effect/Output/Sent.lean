@@ -274,7 +274,7 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
   have hres_run : SentResendRun iR iM eR eM { self with flight := f0, incarnation.wait_v6 := 0#u128 } built.plan self1 := by
     by_cases hno : self.incarnation.resend = .No
     · simp only [hno, isNoResend_no, ↓reduceIte, Result.ok.injEq] at h1
-      subst h1; exact .no_resend hno
+      subst h1; exact .no_resend (by exact hno)
     · simp only [isNoResend_false hno, Bool.false_eq_true, ↓reduceIte] at h1
       by_cases htxt : built.plan.text > 0#u64
       · simp only [htxt, ↓reduceIte] at h1; exact .resent_text hno htxt h1

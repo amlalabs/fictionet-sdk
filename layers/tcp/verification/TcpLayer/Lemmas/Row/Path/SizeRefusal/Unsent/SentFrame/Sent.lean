@@ -37,7 +37,7 @@ namespace TcpLayerSentFrame
     (fields : SendFields)
     (p : State × AckOwed × Idle × Resend × KeepAliveOwed × TsRecent × ColdMask × HasRxAckWindow ×
       LastRxAckWindow × LastAckSent × LastSend × Ends × TxBaseSum × TxMaxLen × Agreed ×
-      Retransmit × Persist × TimeWait × Ack × IdleTimer × Wake × Send × Recv × Congestion × U64 ×
+      Retransmit × Persist × TimeWait × Ack × IdleTimer × Wake × Send × Recv × Congestion × U128 ×
       Rtt × MinRtt × RttConfig × Opened × Isn × ProbesUnanswered × ProbeAnswered × TwAtFar ×
       LastHeard × KeepAliveFrom × LastKeepAlive × OutstandingSince × KeepAliveAt × UserTimeoutAt × Ended ×
       Option fictionet_interface_datagrams.IcmpMessage × Retrans × Karn × Challenge × Ecn ×

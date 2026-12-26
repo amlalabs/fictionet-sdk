@@ -121,7 +121,7 @@ theorem passive_back_to_listen_waiter {row out : conn.Conn B E}
     rw [listen_again_eq] at listen
     obtain rfl := Library.ok_inj listen
     unfold TcpLayerPassiveBackToListen.abandon
-    split <;> exact .of_unshut rfl nofun
+    split <;> exact .of_unshut rfl
       (fun over => (over.resolve_left fun closed => by simp [closed] at opening).2 noFin)
       (fun past => opening.elim past.2.2.1 past.2.2.2) fun _ => rfl
 

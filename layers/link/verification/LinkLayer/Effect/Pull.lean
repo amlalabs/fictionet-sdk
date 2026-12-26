@@ -18,8 +18,8 @@ set_option autoImplicit false
 def LinkLayerState.queuedNotice : OwedUp → fictionet_interface_packets.ToIp (Slice U8)
   | .Address report => .Address report
   | .Parameters parameters => .Parameters parameters
-  | .Unreachable hop resolution => .Unreachable
-      { next_hop := .V6 (core.num.U128.to_be_bytes hop), resolution, packet := EMPTY_PACKET.to_slice }
+  | .Unreachable hop => .Unreachable
+      { next_hop := .V6 (core.num.U128.to_be_bytes hop), packet := EMPTY_PACKET.to_slice }
   | .Unreachable4 hop => .Unreachable
       { next_hop := .V4 (core.num.U32.to_be_bytes hop), packet := EMPTY_PACKET.to_slice }
 

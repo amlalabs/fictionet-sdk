@@ -121,20 +121,11 @@ inductive HeaderV6 (s : Link M A N O N6 R6 D6 Ow OU) (a : Std.Array U8 16#usize)
       (dest : Link.destination mem s (.V6 a) = ok none)
       (failed : Link.resolution_failed mem s (.V6 a) = ok true) :
       HeaderV6 s a (.Never .LocalNetwork)
-  /-- The hop needs a new resolution episode and the serial is exhausted. -/
-  | exhausted
-      (usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128))
-      (dest : Link.destination mem s (.V6 a) = ok none)
-      (failed : Link.resolution_failed mem s (.V6 a) = ok false)
-      (exhausted : s.resolution_serial = core.num.U64.MAX)
-      (absent : Link.resolving6 mem s (core.num.U128.from_be_bytes a) = ok none) :
-      HeaderV6 s a (.Never .LocalNetwork)
   /-- Not resolved, and no address to solicit from: refused. -/
   | noSource {source : U128} {tentative : Bool}
       (usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128))
       (dest : Link.destination mem s (.V6 a) = ok none)
       (failed : Link.resolution_failed mem s (.V6 a) = ok false)
-      (room : ResolutionRoom mem s a)
       (assigned : nd.Nd.assigned_source mem s.nd = ok source)
       (tentatives : nd.Nd.has_tentative mem s.nd = ok tentative)
       (none : source = 0#u128 ∧ tentative = false) :
@@ -144,7 +135,6 @@ inductive HeaderV6 (s : Link M A N O N6 R6 D6 Ow OU) (a : Std.Array U8 16#usize)
       (usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128))
       (dest : Link.destination mem s (.V6 a) = ok none)
       (failed : Link.resolution_failed mem s (.V6 a) = ok false)
-      (room : ResolutionRoom mem s a)
       (assigned : nd.Nd.assigned_source mem s.nd = ok source)
       (tentatives : nd.Nd.has_tentative mem s.nd = ok tentative)
       (some : ¬ (source = 0#u128 ∧ tentative = false)) :
@@ -351,7 +341,6 @@ private theorem v4_of_unresolved {s : Link M A N O N6 R6 D6 Ow OU} {a : Std.Arra
   | unaddressed _ failed unaddressed =>
     exact ⟨_, .unaddressed dest failed unaddressed, rfl, fun _ e => by cases e⟩
   | waitingV4 _ failed addressed => exact ⟨_, .waiting dest failed addressed, rfl, fun _ e => by cases e⟩
-  | exhausted v6 => cases v6
   | noSource v6 => cases v6
   | waitingV6 v6 => cases v6
 
@@ -365,15 +354,12 @@ private theorem v6_of_unresolved {s : Link M A N O N6 R6 D6 Ow OU} {a : Std.Arra
   | failed failed => exact ⟨_, .failed usable dest failed, rfl, fun _ e => by cases e⟩
   | unaddressed v4 => cases v4
   | waitingV4 v4 => cases v4
-  | exhausted v6 failed exhausted absent =>
+  | noSource v6 failed assigned tentatives none =>
     cases v6
-    exact ⟨_, .exhausted usable dest failed exhausted absent, rfl, fun _ e => by cases e⟩
-  | noSource v6 failed room assigned tentatives none =>
+    exact ⟨_, .noSource usable dest failed assigned tentatives none, rfl, fun _ e => by cases e⟩
+  | waitingV6 v6 failed assigned tentatives some =>
     cases v6
-    exact ⟨_, .noSource usable dest failed room assigned tentatives none, rfl, fun _ e => by cases e⟩
-  | waitingV6 v6 failed room assigned tentatives some =>
-    cases v6
-    exact ⟨_, .waiting usable dest failed room assigned tentatives some, rfl, fun _ e => by cases e⟩
+    exact ⟨_, .waiting usable dest failed assigned tentatives some, rfl, fun _ e => by cases e⟩
 
 /-! ## The effect -/
 
@@ -462,18 +448,14 @@ theorem decide_of_run {s : Link M A N O N6 R6 D6 Ow OU} {rq : fictionet_interfac
         obtain ⟨slot, slotted⟩ := (destination_effect mem s _ _).mp dest
         rw [decide_v6_none mem s rq _ eth hop enabled fits' usable slotted]
         exact unresolved_of_run mem (.failed failed)
-      | exhausted usable dest failed exhausted absent =>
+      | noSource usable dest failed assigned tentatives none =>
         obtain ⟨slot, slotted⟩ := (destination_effect mem s _ _).mp dest
         rw [decide_v6_none mem s rq _ eth hop enabled fits' usable slotted]
-        exact unresolved_of_run mem (.exhausted rfl failed exhausted absent)
-      | noSource usable dest failed room assigned tentatives none =>
+        exact unresolved_of_run mem (.noSource rfl failed assigned tentatives none)
+      | waiting usable dest failed assigned tentatives some =>
         obtain ⟨slot, slotted⟩ := (destination_effect mem s _ _).mp dest
         rw [decide_v6_none mem s rq _ eth hop enabled fits' usable slotted]
-        exact unresolved_of_run mem (.noSource rfl failed room assigned tentatives none)
-      | waiting usable dest failed room assigned tentatives some =>
-        obtain ⟨slot, slotted⟩ := (destination_effect mem s _ _).mp dest
-        rw [decide_v6_none mem s rq _ eth hop enabled fits' usable slotted]
-        exact unresolved_of_run mem (.waitingV6 rfl failed room assigned tentatives some)
+        exact unresolved_of_run mem (.waitingV6 rfl failed assigned tentatives some)
   | now run eth slotted =>
     generalize ho : (fictionet_core.layer.Sending.Now resolvedHeader : Sending) = o at run
     cases run with
@@ -495,7 +477,6 @@ theorem decide_of_run {s : Link M A N O N6 R6 D6 Ow OU} {rq : fictionet_interfac
       | resolved usable dest => exact decide_v6_some mem s rq _ eth hop enabled fits' usable slotted
       | special => cases ho
       | failed => cases ho
-      | exhausted => cases ho
       | noSource => cases ho
       | waiting => cases ho
 
@@ -533,14 +514,11 @@ theorem decide_of_header {s : Link M A N O N6 R6 D6 Ow OU} {rq : fictionet_inter
       exact ⟨_, _, .answer (.v6 enabled fits eth hop (.special unusable)) (fun _ e => by cases e)⟩
     | failed usable dest failed =>
       exact ⟨_, _, .answer (.v6 enabled fits eth hop (.failed usable dest failed)) (fun _ e => by cases e)⟩
-    | exhausted usable dest failed exhausted absent =>
-      exact ⟨_, _, .answer (.v6 enabled fits eth hop (.exhausted usable dest failed exhausted absent))
+    | noSource usable dest failed assigned tentatives none =>
+      exact ⟨_, _, .answer (.v6 enabled fits eth hop (.noSource usable dest failed assigned tentatives none))
         (fun _ e => by cases e)⟩
-    | noSource usable dest failed room assigned tentatives none =>
-      exact ⟨_, _, .answer (.v6 enabled fits eth hop (.noSource usable dest failed room assigned tentatives none))
-        (fun _ e => by cases e)⟩
-    | waiting usable dest failed room assigned tentatives some =>
-      exact ⟨_, _, .answer (.v6 enabled fits eth hop (.waiting usable dest failed room assigned tentatives some))
+    | waiting usable dest failed assigned tentatives some =>
+      exact ⟨_, _, .answer (.v6 enabled fits eth hop (.waiting usable dest failed assigned tentatives some))
         (fun _ e => by cases e)⟩
 
 end LinkEffect

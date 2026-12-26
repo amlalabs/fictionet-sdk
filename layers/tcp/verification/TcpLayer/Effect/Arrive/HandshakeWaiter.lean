@@ -112,7 +112,7 @@ theorem accept_syn_with_mtu_waiter {row next : conn.Conn B E} {mss : Option U16}
     (run : user.Conn.accept_syn_with_mtu iR iM eR eM row mss scaling sack seg ends now mtu = ok next)
     (listening : row.incarnation.state = .Listen) : Keeps next row := by
   obtain ⟨same, opened, front⟩ := accept_syn_with_mtu_same_waiter run
-  refine .of_unshut same (by rw [opened]; nofun) (fun over => ?_) (fun past => past.2.1 listening)
+  refine .of_unshut same (fun over => ?_) (fun past => past.2.1 listening)
     (fun now => nomatch opened.symm.trans now) (front.trans (Nat.zero_le _))
   rcases over with closed | past
   · rw [listening] at closed; cases closed
