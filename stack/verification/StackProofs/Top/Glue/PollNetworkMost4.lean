@@ -34,7 +34,8 @@ theorem PublicReached.network_most4 (reached : PublicReached p state m) {lower n
     · exact staged.ip
     · exact still.ip
   change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipStill p.R p.MB) (ipStill p.R p.MB).LayerInst
-    StackDriven.Prepare.linkTakes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns p.R p.MB) lower request = _ at run
+    StackDriven.Prepare.linkTakes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns p.R p.MB) lower request =
+      _ at run
   unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through at run
   obtain ⟨⟨_, _, _⟩, run, same⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at same
@@ -51,7 +52,8 @@ theorem PublicReached.network_most4 (reached : PublicReached p state m) {lower n
   | Never =>
     cases (Prod.mk.inj (Library.ok_inj run)).1
     rw [← at_.mtu_eq_base]
-    exact at_.inv.routed.header_most4 at_.aged (at_.mtu_eq_base ▸ IpLayerTop.ipNativeRoutedRuns_floor4 at_.runsInit) ready four
+    exact at_.inv.routed.header_most4 at_.aged
+      (at_.mtu_eq_base ▸ IpLayerTop.ipNativeRoutedRuns_floor4 at_.runsInit) ready four
   | Now head =>
     obtain ⟨⟨answer, _⟩, linked, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run

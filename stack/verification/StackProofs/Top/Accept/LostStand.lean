@@ -6,7 +6,8 @@ import StackProofs.Top.Glue.PollSegmentsPlaced
 
 `LostPlaced s r`: each segment that TCP's record has as lost for a local network error is a SEND that IP's record has as
 refused for a next hop, and over IPv4 the lookup of that hop had failed. One refused for its size over IPv4 is over the limit
-that the refusal names, and none is refused for a neighbor that did not answer. It stands before the first call, and every call keeps it (`CallRan.lostPlaced`). -/
+that the refusal names, and none is refused for a neighbor that did not answer. It stands before the first call, and every
+call keeps it (`CallRan.lostPlaced`). -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopJoin (project)

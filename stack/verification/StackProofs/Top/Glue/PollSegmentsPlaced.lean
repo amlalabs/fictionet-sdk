@@ -39,7 +39,8 @@ def LinkRefused (c : _root_.Link.Calls.Config) (log : List LinkConfigEv) (why : 
   ∃ e ∈ log, .sendRequest hop bytes ∈ (linkConfigRfc c).above e ∧ .sendRefused why ∈ (linkConfigRfc c).up e
 
 /-- `e` is a segment `tx` of the connection of `pair` that was refused for its size. -/
-def TooLarge (pair : Lookup.Pair HostForm.Address) (tx : Tx) (e : CallsEv fictionet_interface_datagrams.IcmpMessage) : Prop :=
+def TooLarge (pair : Lookup.Pair HostForm.Address) (tx : Tx) (e : CallsEv fictionet_interface_datagrams.IcmpMessage) :
+    Prop :=
   (∃ nm more limit lost, e = .unsentSeg nm pair tx more (.tooLarge limit) lost) ∨
   (∃ nm more lost, e = .unsentSeg nm pair tx more (.refused .tooLarge) lost) ∨
   ∃ nm t limit more lost, e = .pathLimited nm pair t limit tx more lost
