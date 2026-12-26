@@ -46,11 +46,34 @@ theorem RoutedInv.reads (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
     ⟨a6, run6, fits6, congrArg₂ Addresses6.mk is6.symm inv.six.networks⟩,
         ⟨t4, table4, rows4.symm⟩, ⟨t6, table6, rows6.symm⟩⟩
 
+/-- Any reading of the host is that one. -/
+theorem RoutedInv.view_eq (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {view : IpAdmissionView}
+    (reads : IpAdmissionReads mem s.host view) : view = hostView c e4 e6 r4 r6 s.host := by
+  obtain ⟨config, stored, redirect, ⟨_, a4, _, is4⟩, ⟨_, a6, _, is6⟩, ⟨_, t4, rows4⟩, ⟨_, t6, rows6⟩⟩ := reads
+  obtain ⟨config', stored', redirect', ⟨_, a4', _, is4'⟩, ⟨_, a6', _, is6'⟩, ⟨_, t4', rows4'⟩, ⟨_, t6', rows6'⟩⟩ :=
+    inv.reads
+  cases Library.ok_inj (a4.symm.trans a4')
+  cases Library.ok_inj (a6.symm.trans a6')
+  cases Library.ok_inj (t4.symm.trans t4')
+  cases Library.ok_inj (t6.symm.trans t6')
+  cases view
+  exact (IpAdmissionView.mk.injEq ..).mpr ⟨config.trans config'.symm, is4.trans is4'.symm, is6.trans is6'.symm,
+    rows4.trans rows4'.symm, rows6.trans rows6'.symm, redirect.trans redirect'.symm, stored.trans stored'.symm⟩
+
 /-- The host with the router its routes give for `source`, and with the destination it takes in for a datagram from
 there among its own. -/
 abbrev askedHost (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (g4 : List U32)
     (g6 : List U128) (now : U64) (source : U32) (address : TakenAddress) : HostConfig :=
   hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) (selectRoute4 r4 source now) none) address
+
+/-- An address the host holds or takes in is that of one host. -/
+theorem RoutedInv.single4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {source destination a : U32}
+    (own : (hostView c e4 e6 r4 r6 s.host).holds4 a = true ∨
+      ((hostView c e4 e6 r4 r6 s.host).arrivesFor4 source destination).v4 = some a) : SingleHost4 e4 a := by
+  rcases own with held | taken
+  · obtain ⟨cidr, inside, same⟩ := List.any_eq_true.mp held
+    exact .of_local (inv.cfgOk.at1280 (any := false)) ⟨cidr, inside, congrArg UScalar.val (of_decide_eq_true same)⟩
+  · exact IpAdmissionView.arrivesFor4_single taken
 
 /-- The next hop of a message back to `source`, from an address the host holds or takes in, is its first hop. -/
 theorem RoutedInv.first_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
@@ -143,17 +166,6 @@ theorem RoutedInv.reply4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
   set view := hostView c e4 e6 r4 r6 s.host with viewIs
   have own : view.holds4 from_ = true ∨ (view.arrivesFor4 source destination).v4 = some from_ :=
     which.elim (fun same => same ▸ ours) .inl
-  have single {a : U32} (own : view.holds4 a = true ∨ (view.arrivesFor4 source destination).v4 = some a) :
-      SingleHost4 e4 a := by
-    rcases own with held | taken
-    · have local_ := (local4_hostOf_iff c e4 e6 g4 g6 a).mp (by
-        have both := (IpAdmissionView.taking_local4 view e6 g4 g6 0#u32 0#u32 a).mpr (.inl held)
-        rw [hostOf_local4]
-        obtain ⟨cidr, inside, same⟩ := List.any_eq_true.mp held
-        exact List.any_eq_true.mpr ⟨cidr, inside, by rw [of_decide_eq_true same]; simp⟩)
-      obtain ⟨narrow, low, notZero, notLoop⟩ := local4_facts _ e4 e6 g4 g6 (inv.cfgOk.at1280 (any := false)) a local_
-      exact ⟨narrow, low, notZero, notLoop⟩
-    · exact IpAdmissionView.arrivesFor4_single taken
   rw [kept.source_octets, validSource4_hostOf_iff] at valid
   have sourceFacts : source.val / 2 ^ 28 ≠ 14 ∧ source.val / 2 ^ 24 ≠ 127 ∧
       source ≠ core.num.U32.MAX ∧ ¬ ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = source.val := by
@@ -165,7 +177,7 @@ theorem RoutedInv.reply4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, ← value, Nat.mod_eq_of_lt (u32_lt a)]; rfl)
   have response := timeExceeded4_response (cfg := askedHost c e4 e6 r4 g4 g6 s.host.now source
       (view.arrivesFor4 source destination)) (broadcast4_hostOf_iff c e4 e6 g4 g6) (broadcastTo4_hostOf_iff c e4 e6 g4 g6)
-    ((IpAdmissionView.taking_local4 view e6 g4 g6 _ _ _).mpr own) (single own) (single ours) sourceFacts kept.trusted
+    ((IpAdmissionView.taking_local4 view e6 g4 g6 _ _ _).mpr own) (inv.single4 own) (inv.single4 ours) sourceFacts kept.trusted
     kept.first kept.more alone kept.kept kept.destination_octets (word kept.source_val) (word kept.destination_val) named
     notClassE noError kept.quoted sent.carries.1.choose_spec sent.unfragmented
     (by rw [sent.ttl_eq]; have := inv.cfgOk.hop_limit_pos; omega) sent.protocol_icmp sent.src_eq sent.dst_eq
@@ -174,10 +186,7 @@ theorem RoutedInv.reply4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     q.paths sent.carries kept.quoted sent.fits
   refine ⟨by simp, noError, out, part, _, response, cut, fits, fun f' inside => ?_⟩
   obtain rfl := List.mem_singleton.mp inside
-  have keyIs : Whole.key4 f'.bytes = ⟨false, natBytes 4 from_.val, natBytes 4 source.val, (0#u8 : U8).val⟩ := by
-    rw [key4_of_carriesCut sent.carries]; unfold Whole.key4Datagram
-    rw [sent.src_eq, sent.dst_eq, sent.tos_zero]; rfl
-  exact ⟨sent.fits, sent.tos, by rw [keyIs, sent.next_hop]; exact (inv.first_hop4 fresh own).mpr ⟨next, found, rfl⟩⟩
+  exact ⟨sent.fits, sent.tos, by rw [sent.key4, sent.next_hop]; exact (inv.first_hop4 fresh own).mpr ⟨next, found, rfl⟩⟩
 
 /-- The rule for a destination the host holds asks the same of an error, at the host with the address it takes in. -/
 theorem ordered_reply4_iff {cfg : HostConfig} {paths : HostPaths} (live : paths.failed = []) (address : TakenAddress)

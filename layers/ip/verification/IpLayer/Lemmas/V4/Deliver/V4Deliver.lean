@@ -6,6 +6,7 @@ import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.Host.IsDirect4Loop
 import IpLayer.Lemmas.Host.StaticRouteLifetime
 import IpLayer.Lemmas.V4.Deliver.HandleRedirect
+import IpLayer.Lemmas.V4.Echo.EchoRequest
 
 /-! # IP layer proofs: V4 Deliver (`v4.deliver`)
 
@@ -198,44 +199,17 @@ theorem v4_deliver_spec
     have hk8 : kind = 8#u8 := UScalar.eq_of_val_eq (hbt0.symm.trans ht8)
     subst hk8 hcast_ours
     obtain ⟨_, hloc_d, _⟩ := hours.mp rfl
-    have hloc_w : (hostOf c e4 e6 g4 g6).local4 (destination4 (wire p.val)) = true := by
-      have := hwf.1
-      rw [← IpLayerWireFacts.destination4_natBytes (wire p.val) (by omega) h.destination hdst, local4_hostOf_iff]
-      exact hloc_d
-    obtain ⟨i2, hi2, hi2v⟩ := slice_idx_ok msg 4#usize 4 rfl (by omega)
-    obtain ⟨i3, hi3, hi3v⟩ := slice_idx_ok msg 5#usize 5 rfl (by omega)
-    obtain ⟨i5, hi5, hi5v⟩ := slice_idx_ok msg 6#usize 6 rfl (by omega)
-    obtain ⟨i6, hi6, hi6v⟩ := slice_idx_ok msg 7#usize 7 rfl (by omega)
-    let idU : U16 := core.num.U16.from_be_bytes (Array.make 2#usize [i2, i3])
-    let sqU : U16 := core.num.U16.from_be_bytes (Array.make 2#usize [i5, i6])
-    have hid_eq : idU.bv = BitVec.ofNat 16 (be16 (payload4 (wire p.val)) 4) := by
-      apply BitVec.eq_of_toNat_eq; simp only [UScalar.bv_toNat, BitVec.toNat_ofNat]
-      have hval : idU.val = i2.val * 256 + i3.val := by
-        dsimp only [idU]; rw [CodecMeaning.u16_from_be_bytes, Array.make_val]
-        simp [Wire.beNat]
-      have hbe : be16 (payload4 (wire p.val)) 4 = i2.val * 256 + i3.val := by
-        rw [← hmsg_w]; unfold be16 beNat byteAt wire
-        simp [List.range_succ, hi2v, hi3v,
-          List.getElem?_eq_getElem (show 4 < msg.val.length by simpa [Slice.length] using (show 4 < msg.length by omega)),
-          List.getElem?_eq_getElem (show 5 < msg.val.length by simpa [Slice.length] using (show 5 < msg.length by omega))]
-      rw [hval, hbe, Nat.mod_eq_of_lt (by have := u8_lt i2; have := u8_lt i3; omega)]
-    have hsq_eq : sqU.bv = BitVec.ofNat 16 (be16 (payload4 (wire p.val)) 6) := by
-      apply BitVec.eq_of_toNat_eq; simp only [UScalar.bv_toNat, BitVec.toNat_ofNat]
-      have hval : sqU.val = i5.val * 256 + i6.val := by
-        dsimp only [sqU]; rw [CodecMeaning.u16_from_be_bytes, Array.make_val]
-        simp [Wire.beNat]
-      have hbe : be16 (payload4 (wire p.val)) 6 = i5.val * 256 + i6.val := by
-        rw [← hmsg_w]; unfold be16 beNat byteAt wire
-        simp [List.range_succ, hi5v, hi6v,
-          List.getElem?_eq_getElem (show 6 < msg.val.length by simpa [Slice.length] using (show 6 < msg.length by omega)),
-          List.getElem?_eq_getElem (show 7 < msg.val.length by simpa [Slice.length] using (show 7 < msg.length by omega))]
-      rw [hval, hbe, Nat.mod_eq_of_lt (by have := u8_lt i5; have := u8_lt i6; omega)]
-    have hmean_echo : icmp4Meaning (payload4 (wire p.val)) =
-        some (.echo (BitVec.ofNat 8 (byteAt (payload4 (wire p.val)) 1)) idU.bv sqU.bv
-        ((payload4 (wire p.val)).drop 8)) := by
-      unfold icmp4Meaning icmp4MinLength icmpType icmpCode
-      rw [ht8, ← hid_eq, ← hsq_eq]
-      simp [show ¬ (payload4 (wire p.val)).length < 8 by omega]
+    have octets := IpLayerWireFacts.destination4_natBytes (wire p.val) (by have := hwf.1; omega) h.destination hdst
+    have hloc_n := (local4_hostOf_iff c e4 e6 g4 g6 h.destination).mpr hloc_d
+    have hloc_w : (hostOf c e4 e6 g4 g6).local4 (destination4 (wire p.val)) = true := by rw [← octets]; exact hloc_n
+    obtain ⟨i2, i3, i5, i6, hi2, hi3, hi5, hi6, hmean_echo⟩ := echo_request (message := msg) (by rw [hmsg_w]; exact h8)
+      (by rw [hmsg_w]; exact ht8)
+    rw [hmsg_w] at hmean_echo
+    have asked : EchoAsked (hostOf c e4 e6 g4 g6) e4 (wire p.val) (castOf link) h
+        { identifier := core.num.U16.from_be_bytes (Array.make 2#usize [i2, i3])
+          sequence := core.num.U16.from_be_bytes (Array.make 2#usize [i5, i6]) } :=
+      ⟨hwf, hwh, hclean, haddr, allowed, hp1v, hhl, htl, hsrc, hdst, ⟨d_m, hdm, hdm_pay⟩, h8, hcv, ht8, ⟨_, hmean_echo⟩,
+        hloc_n, .of_local hinv.cfgOk hloc_d⟩
     -- From a host whose reply ring has room (`s.host` itself, or the settled one).
     have hecho_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qx : Whole.State),
         IpInv mem c e4 e6 g4 g6 { s with host := hx } qx → hx.icmp.len.val < hx.icmp.count.val →
@@ -253,10 +227,7 @@ theorem v4_deliver_spec
         ipInv_with_now hinvx effx (by rw [heffx]; exact Nat.le_max_left _ _)
           (by have : hx.now.val < U64.max := hinvx.nowBelowMax; omega)
       obtain ⟨h', hecho_post⟩ :=
-        v4_echo_spec mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx hinvx1
-          h { identifier := idU, sequence := sqU } p
-          (wire p.val) rfl hwf hwh hclean allowed hp1v (castOf link) haddr hloc_d
-          hhl htl hsrc hdst d_m hdm hdm_pay h8 hcv ht8 hmean_echo t
+        v4_echo_spec hinvx1 asked t
       have hecho := hecho_post.run
       have hlim' := hecho_post.limit_last
       have hnow' := hecho_post.now_kept
@@ -269,7 +240,7 @@ theorem v4_deliver_spec
           run := ?_, answer := hans, inv := hinv',
           now_eq := by rw [hnow']; exact heffx', limit_last := hlim' }⟩
         refine (htick_bindx hx effx _ htickx hinvx.routes4Empty).trans ?_
-        simp only [bind_ok, hi2, hi3, hi5, hi6, lift, idU, sqU, hecho]
+        simp only [bind_ok, hi2, hi3, hi5, hi6, lift, hecho]
     by_cases hicmp_pos : s.host.icmp.len >= s.host.icmp.count
     · obtain ⟨settled⟩ :=
         IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv

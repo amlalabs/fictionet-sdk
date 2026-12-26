@@ -201,9 +201,7 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
   obtain rfl : cast = .Ours := ours.mpr ⟨addressed, own, unicast⟩
   obtain ⟨host, state, pre, host', settled, delivered, result⟩ :=
     native_v4_deliver_echo_routed ready.inv ready.noStale (callNow now) (callNow_callNow now) ready.aged link p header taken
-      info.well_formed whole info.clean addressed own info.header_len_eq info.total_len_eq info.source_eq
-      info.destination_eq info.protocol_eq (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) info.meaning
-      length valid kind
+      (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) whole addressed own valid length kind
   refine ⟨.Done, _, routed_v4_whole_call taken info whole classRun (by simp) delivered, ?_⟩
   obtain ⟨es, suffix, obs, settledReady⟩ := settle_suffix_echo (c₀ := c₀) base ready atCall settled
   rcases result with ⟨rfl, full, left⟩ | ⟨host1, atTime, nowSame, redirect, inv1, answered⟩

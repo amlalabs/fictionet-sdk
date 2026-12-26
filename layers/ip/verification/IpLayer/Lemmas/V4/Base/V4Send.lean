@@ -44,10 +44,7 @@ theorem _root_.IpLayerTop.SentFrame4.owed_ok {c : Config} {from_ to_ nh : U32} {
     {f : StackBoundary.Frame} {out : Ipv4Datagram} (sent : SentFrame4 c from_ to_ meaning whole data nh f out)
     {e4 : List Cidr4} {redir : Option (U32 × U32 × U8 × U32)} (hop : hop4For c e4 redir from_ to_ 0#u8 = some nh)
     (e6 : Addresses6) (g4 : List U32) (g6 : List U128) : OwedFrameOk c e4 e6 g4 g6 redir f := by
-  have key : Whole.key4 f.bytes = ⟨false, natBytes 4 from_.val, natBytes 4 to_.val, 0⟩ := by
-    rw [key4_of_carriesCut sent.carries]
-    unfold key4Datagram
-    rw [sent.src_eq, sent.dst_eq, sent.tos_zero]; rfl
+  have key := sent.key4
   obtain ⟨_, carried, carries, same⟩ := sent.carries
   have header : carried.header.ihl.toNat = 5 ∧ carried.header.df = true ∧ carried.header.mf = false ∧
       carried.header.fragmentOffset.toNat = 0 := by
@@ -65,6 +62,38 @@ theorem _root_.IpLayerTop.SentFrame4.owed_ok {c : Config} {from_ to_ nh : U32} {
     have first_hop := firstHop4_of_hop4For c e4 e6 g4 g6 redir st paths from_ to_ 0#u8
     rw [hop] at first_hop
     exact first_hop
+
+/-- The next hop a host without static routes finds. -/
+theorem next_hop4_of_inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (from_ to_ : U32) :
+    Host.next_hop4_for mem s.host from_ to_ 0#u8 =
+      ok ((hop4For c e4 (redirOf s.host) from_ to_ 0#u8).map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) := by
+  obtain ⟨addresses, read, bound, same⟩ := hinv.addr4
+  obtain ⟨hop, next, hop_eq⟩ := ok_of_spec (next_hop4_for_spec mem s.host addresses read bound hinv.routes4Empty from_ to_
+    0#u8 ⟨false, hinv.none_taken4 _, fun no => Bool.noConfusion no⟩)
+  rwa [hop_eq, hinv.cfgEq, same] at next
+
+/-- `v4.send` keeps the invariant of a host without static routes. -/
+theorem _root_.IpLayerTop.Sent4.ip_inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config}
+    {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {q : Whole.State} {h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {owe : List StackBoundary.Frame} {from_ to_ : U32}
+    {msg : fictionet_proto_ip.icmp.Message} {x : Icmp4Message} {whole data : Slice U8}
+    (sent : Sent4 mem c s.host q.owed from_ to_ msg x whole data (hop4For c e4 (redirOf s.host) from_ to_ 0#u8) h' owe)
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) :
+    IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } := by
+  rw [sent.kept]
+  exact IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
+    (by ip_frame_same [sent.count, sent.size]) (by ip_frame_same) (by
+      ip_frame_rest
+      case owed => exact sent.owes
+      case owedOk =>
+        intro f member
+        refine (List.mem_append.mp member).elim (hinv.owedOk f) fun member => ?_
+        rcases sent.outcome with ⟨none_, _⟩ | ⟨_, _, _, one, hop, frame⟩
+        · simp [none_] at member
+        · obtain rfl := List.mem_singleton.mp (one ▸ member)
+          exact frame.owed_ok hop e6 g4 g6)
 
 /-- `v4.send` queues one ICMPv4 message for the next hop, or nothing, and keeps the invariant. -/
 theorem v4_send_spec
@@ -87,31 +116,13 @@ theorem v4_send_spec
       | _ => True)
     (hfit_u32 : 28 + data.length ≤ Usize.max) :
     ∃ h', V4SendPost mem c e4 e6 g4 g6 s q from_ to_ msg data x h' := by
-  obtain ⟨addresses, read, bound, same⟩ := hinv.addr4
   obtain ⟨mtu_ge, mtu_le⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
-  obtain ⟨hop, next, hop_eq⟩ := ok_of_spec (next_hop4_for_spec mem s.host addresses read bound hinv.routes4Empty from_ to_
-    0#u8 ⟨false, hinv.none_taken4 _, fun no => Bool.noConfusion no⟩)
-  rw [hop_eq, hinv.cfgEq, same] at next
   obtain ⟨h', owe, sent⟩ := v4_send_hop hinv.memLaws hinv.cfgEq (by omega) mtu_le hinv.owed hinv.icmpSizeMtu
-    hinv.icmpCountHalf from_ to_ msg (.inl rfl) x hmsg_ok hquote_ok hfit_u32 next
-  have owing (frame : Option StackBoundary.Frame) (is : owe = frame.toList)
-      (ready : ∀ f ∈ owe, OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f) :
-      IpInv mem c e4 e6 g4 g6 { s with host := h' } (q.owe q.paths frame) := by
-    rw [sent.kept]
-    exact IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
-      (by ip_frame_same [sent.count, sent.size]) (by ip_frame_same) (by
-        ip_frame_rest
-        case owed => rw [State.owe, ← is]; exact sent.owes
-        case owedOk =>
-          intro f member
-          rw [State.owe, ← is] at member
-          exact (List.mem_append.mp member).elim (hinv.owedOk f) (ready f))
+    hinv.icmpCountHalf from_ to_ msg (.inl rfl) x hmsg_ok hquote_ok hfit_u32 (next_hop4_of_inv hinv from_ to_)
+  have inv := sent.ip_inv hinv
   refine ⟨h', { run := sent.run, kept := sent.kept, count := sent.count, outcome := ?_ }⟩
   rcases sent.outcome with ⟨none_, why⟩ | ⟨nh, f, out, one, hop_, frame⟩
-  · exact .inl ⟨why, by simpa [State.owe] using owing none none_ (by simp [none_])⟩
-  · refine .inr ⟨nh, f, out, hop_, frame, ?_⟩
-    exact owing (some f) one fun g member => by
-      obtain rfl := List.mem_singleton.mp (one ▸ member)
-      exact frame.owed_ok hop_ e6 g4 g6
+  · exact .inl ⟨why, by simpa [none_] using inv⟩
+  · exact .inr ⟨nh, f, out, hop_, frame, by rw [one] at inv; exact inv⟩
 
 end IpLayerV4

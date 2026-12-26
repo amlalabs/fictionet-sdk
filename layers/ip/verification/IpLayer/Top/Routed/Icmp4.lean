@@ -1,7 +1,7 @@
 import IpLayer.Lemmas.V4.Deliver.QuietIcmp4
 import IpLayer.Top.Admission.Taken4AsHeld
 import IpLayer.Top.Routed.Config
-import IpLayer.Top.Routed.SettleOwed
+import IpLayer.Top.Routed.Ticks4
 import IpLayer.Top.Runs.TakenState
 
 /-! # An ICMPv4 message that asks for nothing is delivered
@@ -22,25 +22,6 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {g4 : List U32} {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
   {p : Slice U8} {h : fictionet_proto_ip.ipv4.Header} {link : fictionet_interface_packets.LinkCast}
 
-/-- The clock of a host moves to `now` as an IPv4 message moves it. -/
-private theorem RoutedInv.ticks4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
-    ∃ host, IpEffect.ticked4 mem s.host now = ok host ∧ host.now.val = max (callNow now).val s.host.now.val ∧
-      host.address_limits = s.host.address_limits ∧ RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host } q := by
-  obtain ⟨eff, _, tick⟩ := host_tick_val mem s.host now
-  obtain rfl := tick.host_eq
-  have value := tick.eff_val
-  have below := inv.nowBelowMax
-  have ticked := inv.withNow (now := eff) (by omega) (by omega)
-  unfold IpEffect.ticked4
-  rw [tick.run, bind_ok]
-  by_cases routed : (s.host.routes4_len != 0#usize) = true
-  · have run := set_now_route_cache_eq mem { s.host with now := eff } eff
-    refine ⟨_, (ite_eq_left routed).trans run, ?_, rfl, (ticked.set_now run).1⟩
-    rw [set_now_now_val mem _ _ _ run, callNow_val, callNow_val]
-    dsimp only
-    omega
-  · exact ⟨_, ite_eq_right routed, by rw [callNow_val]; dsimp only; omega, rfl, ticked⟩
-
 /-- **A message that asks for nothing, to an address the host holds or has joined.** -/
 theorem RoutedInv.deliver_quiet4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (now : U64) {cast : v4.Cast4}
     (taken : v4.taken_ingress p = ok (some h)) (icmp : h.protocol = 1#u8) (whole : Whole4 (wire p.val))
@@ -60,7 +41,7 @@ theorem RoutedInv.deliver_quiet4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (
       RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host } q ∧
       ((a = .Done ∧ out = .none) ∨
         ∃ u, a = .Up u ∧ ReadUp4 u (.upward out) ∧ ∃ pr err, u = .Upward (.Error pr err)) := by
-  obtain ⟨host, ticks, clock, limits, after⟩ := inv.ticks4 now
+  obtain ⟨host, ticks, clock, limits, -, -, after⟩ := inv.ticks4 now
   obtain ⟨a, out, act, run, step, told⟩ := IpLayerV4.deliver_quiet4 q (max (callNow now).val s.host.now.val) taken icmp whole named
     known ⟨_, inv.cfgOk.at1280⟩ (fun _ => after.addr4) addressed ours broadcast multicast ticks quiet
   exact ⟨a, host, out, act, run, step, clock, limits, after, told⟩
@@ -82,7 +63,7 @@ theorem RoutedInv.deliver_quiet_taken4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 
       RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host } q ∧
       ((a = .Done ∧ out = .none) ∨
         ∃ u, a = .Up u ∧ ReadUp4 u (.upward out) ∧ ∃ pr err, u = .Upward (.Error pr err)) := by
-  obtain ⟨host, ticks, clock, limits, after⟩ := inv.ticks4 now
+  obtain ⟨host, ticks, clock, limits, -, -, after⟩ := inv.ticks4 now
   have same := hostOf_withTaken4 free
   -- Only the loopback setting differs, which no test of the addresses reads.
   have addressed' : Addressed4 (hostOf (ownSources c) (withTaken4 e4 h.destination) e6 g4 g6) (wire p.val)

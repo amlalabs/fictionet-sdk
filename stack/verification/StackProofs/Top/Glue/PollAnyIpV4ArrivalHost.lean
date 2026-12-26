@@ -3,6 +3,8 @@ import StackProofs.Top.Glue.PollNativeIpAdmissionSlot
 import StackProofs.Top.Glue.PollNativeRoutedLiftBase
 import IpLayer.Top.Admission.Arrive4
 import IpLayer.Top.Admission.Words4
+import IpLayer.Top.Error4.EndReply
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
 
 /-! # The host and the event of an IPv4 arrival, with `any_ip` on or off
 
@@ -65,6 +67,17 @@ theorem IpNativeEvolvedInv.reading (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
   obtain rfl : addrs6 = s.host.v6.to_slice := (Library.ok_inj read6).symm
   exact ⟨ipAdmissionView_reads s.host (by simpa using fits) (by simpa using fits6), inv.cfgEq,
     by simpa [ipAdmissionView] using taken, inv.routes4Take⟩
+
+/-- The stack's reading is IP's own. -/
+theorem IpNativeEvolvedInv.view_eq (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
+    ipAdmissionView s.host = hostView c e4 e6 r4 r6 s.host := inv.routed.view_eq inv.reading.1
+
+/-- The stack takes in for a datagram what IP does for its source and destination. -/
+theorem IpNativeEvolvedInv.takenFor4_eq (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : List UInt8}
+    {source destination : U32} (from_ : source.val = v4Src p) (to_ : destination.val = v4Dst p) :
+    takenFor4 s.host p = (hostView c e4 e6 r4 r6 s.host).arrivesFor4 source destination := by
+  unfold takenFor4
+  rw [inv.view_eq, show wireSource4 p = source from word4_of from_, show wireDestination4 p = destination from word4_of to_]
 
 /-- The stack takes in for a datagram what the state of the relation does at its clock. -/
 theorem takenFor4_state {c₀ : Config} {st : IpEvolvedState} (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
