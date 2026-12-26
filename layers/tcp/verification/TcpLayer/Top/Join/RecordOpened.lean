@@ -1,5 +1,6 @@
 import RfcFormTcpHeldEveryReading
 import RfcFormTcpHost.Facts2
+import TcpLayer.Lemmas.Cookie.OwnRebuilt
 import TcpLayer.Top.Join.UnopenedTrace
 
 /-! # A record with no OPEN holds nothing and never ends
@@ -27,11 +28,17 @@ section Reading
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {log : List (HostEv Message)}
   {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm : Nat} {c : Inc Message}
 
-/-- Where the host log has an event of its own of a connection log, and what the record holds just before it. -/
+/-- The connection log that a place of a record is in is the one that the record is in just before it. -/
+theorem incAt_of_current {zs : List (Inc Message)} {k : Nat} {c d : Inc Message} {evs : List (Ev Message)}
+    (now_ : current zs k = some (c, evs)) (in_ : incAt zs k = some d) : d = c := by
+  fun_induction current zs k <;> grind [incAt]
+
+/-- Where the host log has an event of its own of a connection log, for its pair, and what the record holds just before
+it. -/
 theorem place_of_own (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies) (inside : nm ∈ names log)
     (member : c ∈ cs nm) {k : Nat} {e : Ev Message} (own : c.own[k]? = some e) :
     ∃ i x, log[i]? = some (.conn nm x) ∧ x.ev = e ∧ x ∈ subLog nm log ∧
-      (e.addressed = true → ∃ p, x.pair = some p) ∧
+      TagOk c.pair x ∧
       current (cs nm) (subLog nm (log.take i)).length = some (c, c.carried ++ c.own.take k) := by
   obtain ⟨before, after, split⟩ := List.append_of_mem member
   have record := reads.1 nm inside
@@ -42,10 +49,11 @@ theorem place_of_own (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig lo
   rw [List.getElem?_map, Option.map_eq_some_iff] at at_
   obtain ⟨x, place, is⟩ := at_
   obtain ⟨i, atLog, count⟩ := Uniq.subLog_index place
-  obtain ⟨d, -, tag⟩ := record.2.2.2.2.2.2.2.1 _ x place
-  refine ⟨i, x, atLog, is, List.mem_of_getElem? place, fun addressed => ⟨d.pair, tag.2.1 (is ▸ addressed)⟩, ?_⟩
-  have := PrivateHelpers.current_append_add before after c k small
-  rwa [foldl_own_length_eq, Nat.zero_add, ← split, ← count] at this
+  obtain ⟨d, in_, tag⟩ := record.2.2.2.2.2.2.2.1 _ x place
+  have now_ := PrivateHelpers.current_append_add before after c k small
+  rw [foldl_own_length_eq, Nat.zero_add, ← split] at now_
+  obtain rfl := incAt_of_current now_ in_
+  exact ⟨i, x, atLog, is, List.mem_of_getElem? place, tag, count ▸ now_⟩
 
 /-- A record holds nothing in a connection log with no segment and no OPEN. -/
 theorem holds_nothing {evs : List (Ev Message)} {pre : List (HostEv Message)}
@@ -65,10 +73,29 @@ theorem holds_nothing {evs : List (Ev Message)} {pre : List (HostEv Message)}
   rw [state] at holds
   cases w <;> first | exact holds | cases holds
 
-/-- A connection log with no OPEN that carries no segment has none. -/
-theorem noSegments_of_unopened (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies)
+/-- A connection log with no segment and no active OPEN holds no pair. -/
+theorem holds_no_pair {evs : List (Ev Message)} {pre : List (HostEv Message)}
+    (now_ : current (cs nm) (subLog nm pre).length = some (c, evs)) (none_ : NoSegments (proj (entries evs)))
+    (passive : activeOpen evs = false) : (recordAt cs pre nm).tcbs = [] := by
+  unfold recordAt stateOf
+  rw [now_]
+  dsimp only
+  rw [phase_of_noSegments none_, passive]
+  grind
+
+/-- A log where the last OPEN is active has an active OPEN. -/
+theorem active_mem {es : List (Entry Message)} (active : openedActively es = true) :
+    ∃ t here b route, Entry.user t (.openActive here b route) ∈ es := by
+  obtain ⟨t, call, inside, read⟩ := Uniq.lastCall_some (beq_iff_eq.mp active)
+  cases call <;> first | exact ⟨_, _, _, _, inside⟩ | cases read
+
+/-- **What starts a connection that no active OPEN started.** Unless its record has a passive OPEN and heard a segment of
+the connection's pair with a specified source, a connection log that carries no segment has none. -/
+theorem noSegments_of_unheard (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies)
     (inside : nm ∈ names log) (member : c ∈ cs nm) (carried : NoSegments (proj (entries c.carried)))
-    (unopened : (entries c.log).any Entry.openCall = false) :
+    (passive : ∀ t here b route, Entry.user t (.openActive here b route) ∉ entries c.log)
+    (unheard : (entries c.log).any Entry.openCall = true → ∀ x ∈ subLog nm log, ∀ r m, x.pair = some c.pair →
+      x.ev = .entry (.received r m) → r.arrival.sourceUnspecified = true) :
     ∀ k, NoSegments (proj (entries (c.carried ++ c.own.take k))) := by
   intro k
   induction k with
@@ -82,10 +109,16 @@ theorem noSegments_of_unopened (reads : HostReads cfgOf secret tolPpm tcpEndpoin
           List.take_append_drop]
         rfl
       obtain ⟨net, -, -, trace⟩ := (reads.1 nm inside).2.2.2.2.2.2.2.2 c member
-      rw [cut, entries_append, entries_append] at trace unopened
-      simp only [List.any_append, Bool.or_eq_false_iff] at unopened
-      obtain ⟨i, x, atLog, is, -, paired, now_⟩ := place_of_own reads inside member own
-      have free := holds_nothing now_ none_ unopened.1.1
+      rw [cut, entries_append, entries_append] at trace passive unheard
+      simp only [List.any_append, Bool.or_eq_true] at unheard
+      have inactive : openedActively (entries (c.carried ++ c.own.take k)) = false := Bool.eq_false_iff.mpr fun active =>
+        let ⟨_, _, _, _, there⟩ := active_mem active
+        passive _ _ _ _ (List.mem_append_left _ (List.mem_append_left _ there))
+      obtain ⟨i, x, atLog, is, onRecord, ⟨-, paired, -⟩, now_⟩ := place_of_own reads inside member own
+      rw [is] at paired
+      have opened : ∀ {l}, Holds cs (log.take i) nm (.listen l) →
+          (entries (c.carried ++ c.own.take k)).any Entry.openCall = true := fun holds =>
+        Bool.of_not_eq_false fun none_open => holds_nothing now_ none_ none_open _ holds
       have rule := reads.2.1 i _ atLog
       rw [List.take_add_one, own, Option.toList_some, ← List.append_assoc, entries_append]
       unfold proj
@@ -97,20 +130,27 @@ theorem noSegments_of_unopened (reads : HostReads cfgOf secret tolPpm tcpEndpoin
         cases ev <;> first | (obtain rfl := List.mem_singleton.mp isEv; rfl) | cases isEv
       rw [single, List.append_assoc] at trace
       cases e with
-      | sent y m => exact no_send_of_noSegments trace none_ unopened.1.1 y m rfl
+      | sent y m => exact no_send_of_noSegments trace none_ inactive y m rfl
       | received r m =>
         cases ev with
         | entry =>
           cases List.mem_singleton.mp isEv
-          obtain ⟨p, pair⟩ := paired rfl
+          have pair := paired rfl
           simp only [EvOk, is, pair] at rule
-          obtain ⟨w, -, holds, -⟩ := rule
-          exact free w holds
+          obtain ⟨w, -, holds, heard⟩ := rule
+          cases w with
+          | tcb => cases (holds_no_pair now_ none_ inactive).symm.trans holds
+          | listen l =>
+            have := unheard (.inl (.inl (opened holds))) x onRecord r m pair is
+            grind [(heard l rfl).2, ListenOpens, discardsSyn]
+          | _ => exact holds
         | rebuilt =>
           cases List.mem_singleton.mp isEv
-          obtain ⟨-, -, -, -, -, -, -, -, -, -, l, -, -, -, -, -, -, -, -, -, holds, -⟩ :=
+          obtain ⟨p, _, _, _, _, y, my, _, _, _, l, -, -, pair, -, came, -, -, -, -, holds, -, -, -, opens, -, arrival, -⟩ :=
             reads.2.cookieOpensOk.1 i nm x r m atLog is
-          exact free _ holds
+          have := unheard (.inl (.inl (opened holds))) _
+            (TcpLayerCookie.mem_subLog_of_conn_mem' (List.mem_of_getElem? came)) y my (pair.symm.trans (paired rfl)) rfl
+          grind [ListenOpens, discardsSyn]
         | _ => simp [entries] at isEv
       | wire v =>
         cases read
@@ -118,6 +158,14 @@ theorem noSegments_of_unopened (reads : HostReads cfgOf secret tolPpm tcpEndpoin
         rcases segment with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact shape
       | user t c => cases c <;> cases read; rcases segment with ⟨_, no⟩ | ⟨_, no⟩ <;> cases no
       | _ => cases read
+
+/-- A connection log with no OPEN that carries no segment has none. -/
+theorem noSegments_of_unopened (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies)
+    (inside : nm ∈ names log) (member : c ∈ cs nm) (carried : NoSegments (proj (entries c.carried)))
+    (unopened : (entries c.log).any Entry.openCall = false) :
+    ∀ k, NoSegments (proj (entries (c.carried ++ c.own.take k))) :=
+  noSegments_of_unheard reads inside member carried (fun _ _ _ _ there => List.any_eq_false.mp unopened _ there rfl)
+    fun opened => (Bool.false_ne_true (unopened.symm.trans opened)).elim
 
 end Reading
 
@@ -182,7 +230,8 @@ theorem idle_of_unopened {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
     cases own : c.own[k]? with
     | none => rwa [List.take_add_one, own, Option.toList_none, List.append_nil]
     | some ev =>
-      obtain ⟨i, x, atLog, is, inRecord, paired, now_⟩ := place_of_own reads inside member own
+      obtain ⟨i, x, atLog, is, inRecord, ⟨-, paired, -⟩, now_⟩ := place_of_own reads inside member own
+      rw [is] at paired
       rw [uncarried, List.nil_append] at now_
       have free := holds_nothing now_ (noSegments_of_idle idle) (no_open idle)
       have rule := reads.2.1 i _ atLog
@@ -233,8 +282,7 @@ theorem idle_of_unopened {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
         | _ => trivial
       | dropped => cases new
       | reset t s d =>
-        obtain ⟨p, pair⟩ := paired rfl
-        simp only [EvOk, is, pair] at rule
+        simp only [EvOk, is, paired rfl] at rule
         exact (free _ rule).elim
       | rebuilt v =>
         obtain rfl := List.mem_singleton.mp new
