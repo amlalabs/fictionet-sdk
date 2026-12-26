@@ -142,11 +142,10 @@ def onNewTcp {S : Type} (n : NetOf p)
       let (_, ss) ← sockets.SocketSet.remove_tcp p.tcp p.udp left.sockets h
       ok (.Err e, withSockets left ss)
 
-/-- The same for a UDP socket. The sockets are first told of the interface's addresses. -/
+/-- The same for a UDP socket. -/
 def onNewUdp {S : Type} (n : NetOf p) (opening : NetOf p → sockets.UdpHandle → Result (SocketAnswer S × NetOf p)) :
     Result (SocketAnswer S × NetOf p) := do
-  let told ← iface.InterfaceOf.sync_sockets p.tcp p.udp n.iface.core n.sockets
-  let (added, ss) ← sockets.SocketSet.add_udp p.tcp p.udp told
+  let (added, ss) ← sockets.SocketSet.add_udp p.tcp p.udp n.sockets
   match added with
   | .Err _ => ok (.Err .Full, withSockets n ss)
   | .Ok h => do
@@ -202,8 +201,8 @@ structure RunsMeet (calls : OpenCalls) : Prop where
     calls.bindUdp p into n at_ = do
       let named ← into.into at_
       onNewUdp n fun n h => do
-        let (answer, udp) ← sockets.udp_calls.UdpSockets.bind p.udp n.sockets.udp h (stackListenEndpoint named)
-        ok (told bindRefused (fun _ => { h }) answer, withUdp n udp)
+        let (answer, ss) ← iface.InterfaceOf.bind_udp p.tcp p.udp n.iface.core n.sockets h (stackListenEndpoint named)
+        ok (told bindRefused (fun _ => { h }) answer, withSockets n ss)
   /-- A stream is given only when the stack gives its row; the listener is the one the stack left. -/
   accept : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), calls.accept p n listener = do
     let (answer, ss, listening) ← sockets.listener.SocketSet.accept p.tcp p.udp n.sockets listener.listening

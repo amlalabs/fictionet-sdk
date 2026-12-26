@@ -35,6 +35,8 @@ structure PublicSourceTxQueue (mem : memory.Memory UM U P Rows Addr) (c : Cfg)
   ordinary : List.Forall₂ (RetainedSendOf c ports boots pay.val) (publicOrdinaryFrom entries i 0 es) pending
   /-- No ordinary packet stands for an entry from 0.0.0.0: each of those is one of `entries`. -/
   plain : ∀ m ∈ publicOrdinaryFrom entries i 0 es, ¬ IsBootstrapMeta m
+  /-- Behind a wrap no octets are free. -/
+  packed : UdpRing.Packed pay.length (es.map run)
 
 structure PublicSourceRow (mem : memory.Memory UM U P Rows Addr) (c : Cfg) (q : Udp.Host.Run)
     (ups : List Up') (entries : List PublicSourceEntry) (i : Usize) (sock : Socket U P)

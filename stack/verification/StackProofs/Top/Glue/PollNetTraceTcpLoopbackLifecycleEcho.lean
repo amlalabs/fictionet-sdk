@@ -78,6 +78,7 @@ def echoOf (mintedServer : server.tag ≠ 0#u64) (mintedClient : client.tag ≠ 
   setServer := setServer
   setClient := setClient
   queued := first.queued.tcp
+  shown := app.shown.tcp
   replied := app.sent.tcp
   consumed := app.consumed.tcp
   taken := last.app.read.tcp

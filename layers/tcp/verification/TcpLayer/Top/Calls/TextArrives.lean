@@ -81,6 +81,28 @@ private theorem ring_is {row : conn.Conn Bf Rn} {data : List UInt8} (wf : RingWf
   rw [List.getElem?_eq_getElem inside'] at this
   exact octet.trans (Option.some_inj.mp this).symm
 
+/-- A connection whose row took the answer alone gave its user nothing. -/
+private theorem Answered.none_received (answered : Answered row irs edge)
+    (dialled : DialledRow laws config key cookieKey deviceMtu s l nm row cs c net) {x : Rx}
+    (answer : AnswerIn c.proto x) : receivedStream (entries c.log) = [] := by
+  obtain ⟨four, begun⟩ := four_of_synchronized answered.past
+  obtain ⟨nothing, -⟩ := dialled.active.2.2.2.recv_buf_bytes four begun
+  rw [(answer.reads _).1] at nothing
+  exact List.eq_nil_of_length_eq_zero (by omega)
+
+/-- **No RECEIVE gave octets** of a connection whose row took the answer to its SYN alone. -/
+theorem NameAnswered.none_received (answered : NameAnswered mem s nm irs edge)
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {pair : Lookup.Pair Address} {seq window : Nat}
+    (on : DialOn mem s l nm pair 1 seq window) (slot : SlotSome mem s nm.row row)
+    (same : row.generation = nm.generation) : Spent row ∨ receivedOn l nm = [] := by
+  refine (answered row slot same).imp_right fun was => ?_
+  obtain ⟨_, _, _, _, opened⟩ := on.opened
+  have one := on.ran rel
+  obtain ⟨cs, c, _, dialled, -⟩ := dialledRow_of_open rel opened (.of_one one) slot same was.past.1
+  obtain ⟨_, _, answer, -⟩ := was.log dialled one
+  have none_ := was.none_received dialled (dialled.ran ▸ answer)
+  rwa [dialled.log] at none_
+
 /-- What waits on a row whose connection received the first text after the answer: the text. -/
 private theorem text_waits (dialled : DialledRow laws config key cookieKey deviceMtu s l nm row cs c net)
     (past : TcpEffect.Synchronized row.incarnation.state) {p before later : List Event} {x r : Rx}
@@ -212,13 +234,11 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
   have off : r.seg.header.flags.fin = false ∧ r.seg.header.flags.syn = false := by
     rw [headerIs]; rcases flags with is | is <;> rw [is] <;> exact ⟨rfl, rfl⟩
   have given_ : receivedStream (entries c'.log) = [] := by
-    have before_ : receivedStream (entries c.log) = [] := by
-      exact List.eq_nil_of_length_eq_zero (by omega)
+    have before_ := was.none_received dialled (dialled.ran ▸ answer)
     rw [dialled.log] at before_
     rw [dialled'.log, project_append, toHostLog_append, TcpLayerTopRecoverable.subLog_append, List.map_append,
-      TcpLayerTopJoin.entries_append, receivedStream_append', before_,
-      none_received rel.1 rel'.1 fun _ _ _ inside => (none_ _ inside).elim]
-    rfl
+      TcpLayerTopJoin.entries_append, receivedStream_append', before_]
+    exact none_received rel.1 rel'.1 fun _ _ _ inside => (none_ _ inside).elim
   refine .inr ((text_waits dialled' past answer joined early quiet given_ ?_ (by omega)
     (joined ▸ peerFinSeq_next still off.1 quiet) (size ▸ nextIs)).trans data)
   obtain ⟨_, is, same, -⟩ := matched.rcv_sync four begun
@@ -230,5 +250,7 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
   · refine .trans ?_ (same.symm)
     rw [show old.recv.next.val = irs + 1 from was.next, UInt32.ofNat_add]
     rfl
+
+#print axioms NameAnswered.none_received
 
 end TcpTop

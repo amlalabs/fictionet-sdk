@@ -6,7 +6,7 @@ public import FictionetLayerTcp.Groups.stream_Tcp_row_ready
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_TcpHandle
-public import FictionetStack.Groups.sockets_InvalidHandle
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_RecvError
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_none

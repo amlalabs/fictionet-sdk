@@ -13,6 +13,7 @@ public import FictionetLayerLink.Groups.nd_NO_ROUTER6
 public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.nd_sample_from
 public import FictionetLayerLink.Groups.nd_NO_OWN
+public import FictionetLayerLink.Groups.unheld_Unheld_NONE
 public import FictionetLayerLink.Groups.nd_Dest6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Router6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Neighbour6_Insts_CoreCloneClone_clone
@@ -112,7 +113,7 @@ def nd.Nd.new
       enabled_at := 0#u64,
       rs_delay := 0#u64,
       last_rs := When.Never,
-      ns_unheld := When.Never,
+      ns_unheld := unheld.Unheld.NONE,
       dest_next := 0#usize
     }
 

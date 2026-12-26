@@ -218,11 +218,15 @@ inductive BindRefused (h : sockets.UdpHandle) (at_ : sockets.ListenEndpoint) : s
 /-- The octets of UDP's header and IP's. -/
 def headers (v6 : Bool) : Nat := if v6 then 48 else 28
 
-/-- The path takes no datagram of this length whole. -/
+/-- The path takes no datagram of this length whole. What the host learned of an IPv4 path is in a cache of its own (`MaxSizesWithPmtu4`).
+An IPv6 path takes no more than the link does now, which a router may have lowered since: the path MTU is "the minimum link MTU of all
+the links in a path" (RFC 8201 2). -/
 def PathTakesLess (from_ to_ : addresses.Address) (len : Nat) : Prop :=
   ∃ st, Machines.Rfc.Runs (ipStart s) (IpNativeRoutedStep s.ip) r.ipLog st ∧
-    st.q.paths.sendLimit (st.q.cfg6 (st.hostConfig s.ip)) ⟨isV6 to_, RfcFormIpReading.ipAddrOf from_,
-      RfcFormIpReading.ipAddrOf to_, 0⟩ < headers (isV6 to_) + len
+    let path : Host.PathKey := ⟨isV6 to_, RfcFormIpReading.ipAddrOf from_, RfcFormIpReading.ipAddrOf to_, 0⟩
+    let host := st.q.cfg6 (st.hostConfig s.ip)
+    let limit := st.q.paths.sendLimit host path
+    (if isV6 to_ then min host.mtu6 limit else st.q.pmtu4.limit limit (Host.addr4 path.destination)) < headers (isV6 to_) + len
 
 inductive DatagramRefused (h : sockets.UdpHandle) (len : Nat) (to_ : sockets.udp.UdpTo) :
     sockets.udp.UdpSendError → Prop where

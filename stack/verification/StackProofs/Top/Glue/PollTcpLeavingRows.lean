@@ -44,7 +44,7 @@ theorem TcpTablePolled.leaving_rows {after : sockets.SocketSet TM UM TE B G C O 
     (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst) : TcpLeavingRowsKept tcp one after.tcp := by
   have frame : TcpRowsFrame tcp (TcpLeavingRowsKept tcp one) :=
     { phase := fun held entries kept =>
-        kept.trans fun i leaves => ⟨leaving_of_meta tcpEntries entries leaves, held.back i⟩
+        kept.trans fun i leaves => ⟨leaving_of_meta tcpEntries entries leaves, held.holders.back i⟩
       settled := by
         rintro a b at_ ⟨_, settle, ⟨rfl, entries⟩ | ⟨rfl, _, _, lent, wrote⟩⟩ kept
         · exact kept.trans fun i leaves => ⟨leaving_of_meta tcpEntries (.of_entries entries) leaves,

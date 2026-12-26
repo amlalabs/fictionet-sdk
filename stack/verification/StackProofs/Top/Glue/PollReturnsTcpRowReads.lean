@@ -40,17 +40,24 @@ theorem tcp_named_returns (table : p.TcpTable) (nm : fictionet_interface_streams
     · exact ⟨_, (TcpEffect.named_effect _ _ _ _).mpr (.live read owns), fun _ same => by cases same; exact read⟩
     · exact ⟨_, (TcpEffect.named_effect _ _ _ _).mpr (.stale read owns), fun _ same => by cases same⟩
 
-theorem TcpTableLive.readable (live : TcpTableLive p m one) (nm : fictionet_interface_streams.tcp.TcpName) :
-    ∃ first second, stream.Tcp.readable TcpMem one.host nm = ok (first, second) := by
+/-- The two runs of a receive ring are no longer than a slice can be. -/
+theorem TcpTableLive.readable_small (live : TcpTableLive p m one) (nm : fictionet_interface_streams.tcp.TcpName) :
+    ∃ first second, stream.Tcp.readable TcpMem one.host nm = ok (first, second) ∧
+      first.length + second.length ≤ Usize.max := by
   unfold stream.Tcp.readable
   obtain ⟨found, read, held⟩ := tcp_named_returns one nm
   simp only [read, Std.bind_ok]
   cases found with
-  | none => exact ⟨_, _, by simp only [lift, Std.bind_ok]; rfl⟩
+  | none => exact ⟨_, _, by simp only [lift, Std.bind_ok]; rfl, Nat.zero_le _⟩
   | some row =>
-    obtain ⟨first, second, run, _⟩ := tcpUnreadRuns_of_front (bufLaw p.storage.tcpLayer) row.recv_buffer
+    obtain ⟨first, second, run, runs⟩ := tcpUnreadRuns_of_front (bufLaw p.storage.tcpLayer) row.recv_buffer
       (live.rings (held row rfl)).2
-    exact ⟨first, second, run⟩
+    exact ⟨first, second, run, by rw [runs.total]; scalar_tac⟩
+
+theorem TcpTableLive.readable (live : TcpTableLive p m one) (nm : fictionet_interface_streams.tcp.TcpName) :
+    ∃ first second, stream.Tcp.readable TcpMem one.host nm = ok (first, second) := by
+  obtain ⟨first, second, run, _⟩ := live.readable_small nm
+  exact ⟨first, second, run⟩
 
 theorem tcp_error_returns (error : user.CallError) : ∃ said, tcp_error_of error = ok said := by
   rw [TcpEffect.tcp_error_of_eq]

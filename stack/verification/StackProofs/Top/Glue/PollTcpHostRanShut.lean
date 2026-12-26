@@ -35,19 +35,6 @@ theorem named_append {id : Nat} {l es : List TcpLayerTopJoin.TcpSettleEv}
   rw [List.flatMap_append, toHostLog_append, Uniq.names_append]
   exact List.mem_append_left _ named
 
-/-- The relation after a call the run made. -/
-private theorem related_call {next : fictionet_layer_tcp.Tcp TM B G C O} {question : TcpSettleCall}
-    {answer : TcpSettleAnswer}
-    (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events)
-    (admitted : (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu).admits host question)
-    (ran : (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu).call host now question = ok (answer, next)) :
-    ∃ es more, TcpTop.TcpRel mem laws config key cookieKey deviceMtu next (log ++ es) (events ++ more) := by
-  obtain ⟨_, _, es, native, after, _, _⟩ :=
-    (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle (laws := laws) (config := config) (key := key)
-      (cookieKey := cookieKey)).call _ _ admitted live
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans native)
-  exact ⟨es, _, after⟩
-
 theorem TcpHostRan.nameKept (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
     (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events)
     (named : tcpNameId nm ∈ names (toHostLog (project log))) : TcpTop.NameKept mem host last nm := by

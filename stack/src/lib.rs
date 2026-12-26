@@ -852,7 +852,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     }
 
     /// The first assigned IPv4 and IPv6 addresses.
-    const fn first_addresses(&self) -> (u32, u128) {
+    pub(crate) const fn first_addresses(&self) -> (u32, u128) {
         let host = &self.ip.host;
         let v4 = if host.v4_len > 0 {
             host.v4[0].address
@@ -868,7 +868,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     }
 
     /// Every assigned IPv4 and IPv6 address, as many as UDP holds.
-    const fn all_addresses(&self) -> UdpAddresses {
+    pub(crate) const fn all_addresses(&self) -> UdpAddresses {
         let host = &self.ip.host;
         let mut v4 = [0; UDP_ADDRESSES];
         let mut v6 = [0; UDP_ADDRESSES];

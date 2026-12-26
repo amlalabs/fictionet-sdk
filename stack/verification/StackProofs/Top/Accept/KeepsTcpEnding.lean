@@ -80,6 +80,8 @@ private theorem keeps_ending {next : p.TcpTable} {call : PublicCall p before (be
       shown := stands.shown_after reached made rfl rfl (k := handle) (taken := [])
         (fun _ _ c mem => (made.1.within c mem).mono fun _ => False.elim)
         fun _ _ => gave_nothing fun _ _ _ _ mem => by obtain ⟨_, is | is⟩ := ended mem <;> cases is
+      ahead := fun nm has => (stands.program.ahead handle old nm written.was has).ran stands.reached.tcpLive stands.holds
+        made (List.prefix_append _ _) fun _ _ _ _ mem => by obtain ⟨_, is | is⟩ := ended mem <;> cases is
       runs := fun nm has => ?_ }
   · constructor <;> intro k ne <;> simp_all [Program.ending, put]
   · change RunsWith (userCalls (r.tcpEvents ++ tcpHostEvents calls)) nm (g.options handle)

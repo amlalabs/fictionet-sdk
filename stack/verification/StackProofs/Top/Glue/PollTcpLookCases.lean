@@ -1,5 +1,5 @@
+import StackProofs.Effect.Sockets.TcpPeekSlice
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek_slice
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_readable
 import StackProofs.Top.Glue.PollCopyRuns
 import StackProofs.Top.Glue.PollTcpDataCases
@@ -152,51 +152,29 @@ theorem tcp_peek_cases {most : Usize} {answer : core.result.Result (Slice U8) so
             (List.take_of_length_le (Nat.le_of_not_lt size)).symm, .octets row held runs (octets_of_some some_)⟩⟩
 
 theorem tcp_peek_slice_cases {out filled : Slice U8} {answer : core.result.Result Usize sockets.tcp.RecvError}
-    (run : sockets.tcp_data.TcpSockets.peek_slice tcp ts h out = ok (answer, filled)) :
+    {ts' : sockets.tcp.TcpSockets TM TE B G C O}
+    (run : sockets.tcp_data.TcpSockets.peek_slice tcp ts h out = ok (answer, ts', filled)) :
     (∃ e, answer = .Err e ∧ TcpLooked tcp ts h (.refused e)) ∨
       ∃ count, answer = .Ok count ∧ ((count = 0#usize ∧ TcpLooked tcp ts h .nothing) ∨
         ∃ first second, filled.val.take count.val = (first.val ++ second.val).take out.length ∧
           TcpLooked tcp ts h (.octets first second)) := by
-  unfold sockets.tcp_data.TcpSockets.peek_slice at run
-  obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | Err _ =>
-    dsimp only at run
-    exact .inl ⟨_, (Library.ok_pair_inj run).1.symm, .unknown row⟩
-  | Ok at_ =>
-    dsimp only at run
-    obtain ⟨looked, held, run⟩ := Library.bind_ok_inv run
-    cases looked with
-    | Err e =>
-      obtain rfl := tcp_recv_name_refused held
-      simp only [core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-        Std.bind_ok, Std.bind_tc_ok] at run
-      exact .inl ⟨_, (Library.ok_pair_inj run).1.symm, .unnamed row held⟩
-    | Ok nm =>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
-      obtain ⟨⟨first, second⟩, runs, run⟩ := Library.bind_ok_inv run
-      simp only [Std.uncurry_apply_pair, core.slice.Slice.is_empty, Std.bind_ok] at run
-      split at run
-      next empty =>
-        obtain ⟨said, asked, run⟩ := Library.bind_ok_inv run
-        cases said with
-        | Err e =>
-          simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-            core.convert.FromSame.from, Std.bind_ok, Std.bind_tc_ok] at run
-          exact .inl ⟨e, (Library.ok_pair_inj run).1.symm, .over row held runs (nil_of_empty empty) asked⟩
-        | Ok _ =>
-          simp only [Std.bind_ok] at run
-          exact .inr ⟨_, (Library.ok_pair_inj run).1.symm,
-            .inl ⟨rfl, .nothing row held runs (nil_of_empty empty) asked⟩⟩
-      next some_ =>
-        obtain ⟨count, written, copy, counted, is⟩ := observed_copy_runs first second out
-        rw [copy, Std.bind_ok, Std.uncurry_apply_pair] at run
-        obtain ⟨said, rfl⟩ := Library.ok_pair_inj run
-        refine .inr ⟨count, said.symm, .inr ⟨first, second, ?_, .octets row held runs (octets_of_some some_)⟩⟩
-        have all : (first.val ++ second.val).length = first.length + second.length := List.length_append
-        rw [is, List.take_append_of_le_length (by rw [List.length_take]; omega), List.take_take, Nat.min_self,
-          List.take_eq_take_min (i := out.length), all, counted]
+  cases StackEffect.tcpSockets_peek_slice_effect.mp run with
+  | badHandle row => exact .inl ⟨_, rfl, .unknown row⟩
+  | noConnection row held =>
+    obtain rfl := tcp_recv_name_refused held
+    exact .inl ⟨_, rfl, .unnamed row held⟩
+  | @noneReady _ _ _ _ said row held runs none_ asked =>
+    have empty := List.length_eq_zero_iff.mp none_
+    cases said with
+    | Err _ => exact .inl ⟨_, rfl, .over row held runs empty asked⟩
+    | Ok _ => exact .inr ⟨_, rfl, .inl ⟨rfl, .nothing row held runs empty asked⟩⟩
+  | @copied _ _ _ _ first second _ _ row held runs some_ copy _ _ =>
+    obtain ⟨_, _, copied, counted, is⟩ := observed_copy_runs first second out
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (copy.symm.trans copied)
+    refine .inr ⟨_, rfl, .inr ⟨first, second, ?_, .octets row held runs fun none_ => some_ (by simp [none_])⟩⟩
+    have all : (first.val ++ second.val).length = first.length + second.length := List.length_append
+    rw [is, List.take_append_of_le_length (by rw [List.length_take]; omega), List.take_take, Nat.min_self,
+      List.take_eq_take_min (i := out.length), all, counted]
 
 #print axioms tcp_readable_cases
 #print axioms tcp_peek_cases

@@ -220,7 +220,7 @@ theorem udpSockets_send_room_then_written {udp : sockets.UdpMemory UM UE U P Row
     obtain ⟨after, ran'⟩ :=
       udpSockets_send_written_of_reserve storage entriesLaw now count rows.wrote placed' judged reserved
     have appended := udpQueue_reserve_appended storage.metas storage.payload reserved
-    obtain ⟨waited, met', pay₂, view'', _, kept, same_⟩ := appended.view view'
+    obtain ⟨waited, met', pay₂, view'', _, kept, same_, _⟩ := appended.view view'
     cases udpSockets_send_written_call storage entriesLaw ran' with
     | queued sel' _ _ ran'' _ rows' _ _ found' =>
       obtain ⟨rfl, rfl⟩ := now.unique sel'

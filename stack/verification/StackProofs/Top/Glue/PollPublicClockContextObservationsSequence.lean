@@ -31,6 +31,7 @@ def NativeRoutedMixedCall.TcpHandleTagged {deviceMtu : U32} {before after : Stat
   | .set_options h .. => h.tag ≠ 0#u64
   | .send_inplace h .. => h.tag ≠ 0#u64
   | .consume h .. => h.tag ≠ 0#u64
+  | .peek_slice h .. => h.tag ≠ 0#u64
   | .send_slice h .. => h.tag ≠ 0#u64
   | .recv_slice h .. => h.tag ≠ 0#u64
   | .close h .. => h.tag ≠ 0#u64
@@ -101,11 +102,12 @@ theorem NativeRoutedMixedCall.keeps_tcp_table {deviceMtu : U32} {before after : 
     rw [sockEq]
     exact (ready.call tagged (tcp_send_room_kept tcpEntries room _)).call tagged
       (tcp_send_written_kept tcpEntries written)
-  | consume _ _ _ _ ran _ _ sockEq => rw [sockEq]; exact ready.call tagged (tcp_consume_kept ran)
+  | consume _ _ _ _ ran _ _ sockEq => rw [sockEq]; exact ready.call tagged (tcp_consume_kept tcpEntries ran)
+  | peek_slice _ _ _ _ _ ran _ _ sockEq => rw [sockEq]; exact ready.call tagged (tcp_peek_slice_kept tcpEntries ran)
   | send_slice _ _ _ _ _ ran _ _ sockEq =>
     rw [sockEq]; exact ready.call tagged (tcp_send_slice_kept tcpEntries ran)
   | recv_slice _ _ _ _ _ _ ran _ _ sockEq =>
-    rw [sockEq]; exact ready.call tagged (tcp_recv_slice_kept ran)
+    rw [sockEq]; exact ready.call tagged (tcp_recv_slice_kept tcpEntries ran)
   | close _ _ _ ran _ _ sockEq => rw [sockEq]; exact ready.call tagged (tcp_close_kept tcpEntries ran)
   | abort _ _ _ ran _ _ sockEq => rw [sockEq]; exact ready.call tagged (tcp_abort_kept tcpEntries ran)
   | remove_tcp _ _ ran => exact ready.remove_tcp tcpEntries tcpRows tagged ran

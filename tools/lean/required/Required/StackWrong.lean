@@ -126,6 +126,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.by_broadcast_refuted
   StackAccept.silent_refuted
   StackAccept.early_refusal_refuted
+  StackAccept.large_refusal_refuted
   StackAccept.kept_refuted
   StackAccept.waits_for_hop
   StackAccept.far_source_refuted

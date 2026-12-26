@@ -2,8 +2,8 @@ import StackProofs.Top.Accept.ProgramOfFrame
 
 /-! # The frame of `ProgramOf` for a call that writes TCP entries
 
-A call that leaves the UDP table as it was, and every TCP row with its tag, its state and its
-generation, keeps every part of `ProgramOf` but what an entry holds of its socket (`TcpSocketOf`) and
+A call that leaves the UDP table as it was, and every TCP row with its tag, its state, its generation
+and no less shown, keeps every part of `ProgramOf` but what an entry holds of its socket (`TcpSocketOf`) and
 the interface's parts. Those are asked anew.
 
 Nothing here is a clause of the whole-stack statement. -/
@@ -42,18 +42,19 @@ theorem Program.SameButTcpSockets.refl (g : Program) : Program.SameButTcpSockets
 
 variable {p : PublicProfile}
 
-/-- Every TCP row of the two sets has the same tag, state and generation. -/
+/-- Every TCP row of the two sets has the same tag, state and generation, and no fewer octets are marked shown. -/
 structure SameTcpRows (set set' : p.Sockets) : Prop where
   back : ∀ row e', TcpEntryAt set' row e' →
-    ∃ e, TcpEntryAt set row e ∧ e'.tag = e.tag ∧ e'.state = e.state ∧ e'.generation = e.generation
+    ∃ e, TcpEntryAt set row e ∧ e'.tag = e.tag ∧ e'.state = e.state ∧ e'.generation = e.generation ∧
+      e.shown.val ≤ e'.shown.val
   forth : ∀ row e, TcpEntryAt set row e →
     ∃ e', TcpEntryAt set' row e' ∧ e'.tag = e.tag ∧ e'.state = e.state ∧ e'.generation = e.generation
 
 theorem ProgramOf.frame_tcp {o : Offsets} {s : Settings} {state state' : p.State} {g g' : Program} {r : Records}
     (before : ProgramOf o s state g r) (udp : state'.sockets.udp = state.sockets.udp)
     (rows : SameTcpRows state.sockets state'.sockets)
-    (held : TcpLayerTopJoin.RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst (fun _ => False)
-      state.sockets.tcp.host state'.sockets.tcp.host)
+    (kept : TcpLayerTopJoin.RunsKept p.tcp.fictionet_layer_tcpmemoryMemoryInst state.sockets.tcp.host
+      state'.sockets.tcp.host)
     (places : TcpPlaces s state'.sockets.tcp)
     (same : Program.SameButTcpSockets g g')
     (tcp : ∀ h e, TcpNamed state'.sockets h e → TcpSocketOf state'.sockets g' h e)
@@ -85,17 +86,22 @@ theorem ProgramOf.frame_tcp {o : Offsets} {s : Settings} {state state' : p.State
   tcp := tcp
   leaving := by
     intro row e' at' left
-    obtain ⟨e, at_, -, state_, -⟩ := rows.back row e' at'
+    obtain ⟨e, at_, -, state_, -, -⟩ := rows.back row e' at'
     rw [same.leaving]
     obtain ⟨x, mem, is, had⟩ := before.leaving row e at_ (state_.symm.trans left)
-    exact ⟨x, mem, is, had.step held id⟩
+    exact ⟨x, mem, is, had.step (opens := fun _ => False) kept.holders.heldBut id⟩
   tcpRows := by
     intro row e' at'
-    obtain ⟨e, at_, -, -, generation⟩ := rows.back row e' at'
+    obtain ⟨e, at_, -, -, generation, -⟩ := rows.back row e' at'
     rw [same.tcpRows, generation]
     exact before.tcpRows row e at_
   over := by rw [same.over, same.nm]; exact before.over
   shown := before.shown.same same.shown same.nm
+  ahead := by
+    rintro h e' nm ⟨minted, at', tag⟩
+    obtain ⟨e, at_, tag', -, -, marks⟩ := rows.back _ e' at'
+    rw [same.nm, same.shown]
+    exact fun has => (before.ahead h e nm ⟨minted, at_, tag'.symm.trans tag⟩ has).of_runs kept marks
   runs := by rw [same.nm, same.options]; exact before.runs
   udps := by
     intro h

@@ -104,11 +104,12 @@ theorem closed_read_runs : ClosedReadRuns := by
     octets := start.holds.octets }
   have some_ : hello.val ≠ [] := fun none_ => absurd (congrArg List.length none_) (by change ¬ (6 = 0); decide)
   obtain ⟨closed, statusClosed, closedState, closedRecv, closedQueue⟩ := at_.status
-  obtain ⟨count, buffer, cold, mask, filled, drained, read, counted, bytes, left, kept⟩ := at_.read some_ room
+  obtain ⟨count, shown, buffer, cold, mask, filled, drained, read, counted, bytes, left, wrote, kept⟩ := at_.read some_ room
   obtain ⟨empty, statusEmpty, emptyState, emptyRecv, emptyQueue⟩ := left.status
   obtain ⟨clean, released, release, cleanClosed, unread, unsent, host, entries, set_, count_⟩ :=
-    ClosedRowAt.release (ss := { ss with tcp := drained }) left (kept.now.trans table.tableNow)
-      ((congrArg (fun e => e.val) kept.entries).trans table.entries) start.serverReports start.serverReset
+    ClosedRowAt.release (ss := { ss with tcp := drained }) (second := start.clientEntry)
+      (third := spare.map Prod.snd) left (kept.now.trans table.tableNow)
+      (wrote.trans (by rw [table.entries]; cases spare <;> rfl)) start.serverReports start.serverReset
       (by rw [kept.host]; exact table.prepared) (by rw [kept.host]; exact table.reportsOwed)
   have few : released.tcp.count.val < Usize.max := by
     have three : ss.tcp.count.val ≤ 3 := by

@@ -33,7 +33,7 @@ private theorem PublicSourceTxQueue.filled {c : Cfg} {ports boots : List Udp.Hos
     (tx : PublicSourceTxQueue mem c ports boots entries i q pending es met pay) (filled : UdpTxFilled mem q q') :
     ∃ pay', PublicSourceTxQueue mem c ports boots entries i q' pending es met pay' := by
   obtain ⟨pay', view, size, same_⟩ := filled.octets es met pay tx.view
-  refine ⟨pay', view, by rw [size]; exact tx.cap, fun e he at_ => ?_, ?_, tx.plain⟩
+  refine ⟨pay', view, by rw [size]; exact tx.cap, fun e he at_ => ?_, ?_, tx.plain, by rw [size]; exact tx.packed⟩
   · obtain ⟨m, get, entry⟩ := tx.tracked e he at_
     exact ⟨m, get, entry.octets (same_ m (List.mem_of_getElem? get))⟩
   · refine (List.forall₂_iff_get.mpr ?_)

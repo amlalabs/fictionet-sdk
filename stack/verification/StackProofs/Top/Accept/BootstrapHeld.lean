@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Accept.NoPermit
 import StackProofs.Top.Accept.UdpNamesCall
 import StackProofs.Top.Glue.PollNetTraceBootstrapHolding
@@ -69,7 +70,7 @@ theorem PublicCall.Valid.holds_back {call : PublicCall p before after} (valid : 
     -- The holder before keeps its port, and no other row has the port of a holder.
     obtain ⟨j, held⟩ := was
     obtain ⟨row, read, port_, _⟩ := id held
-    obtain ⟨new, now, steady⟩ := (udpSockets_bind_steady p.storage.udpLayer ran).some_ j row read
+    obtain ⟨new, now, steady⟩ := (public_bind_steady ran).some_ j row read
     obtain ⟨holder, at_, port', boot⟩ := holds
     by_cases here : j = i
     · rw [← here]; exact held

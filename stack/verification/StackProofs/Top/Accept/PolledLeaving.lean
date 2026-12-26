@@ -31,6 +31,23 @@ theorem _root_.StackGlue.Poll.TcpSlotPolled.untouched {slot : Usize} {before aft
 variable {call : PublicCall p before after} {s : Settings} {n : Nat} {m next : PublicModel p}
   {seen : List (PublicObservation p)} {items : List UdpItem} {g : Program} {r : Records}
 
+/-- A row that is left after a poll was left before it, and its name still fits. -/
+theorem StandsWith.left_before (stands : StandsWith codeOffsets s n before m g r)
+    (isPoll : polls (shownBy call) = true) {row : U32} {e : sockets.TcpEntry}
+    (at_ : TcpEntryAt after.sockets row e) (leaves : e.state = .Leaving) :
+    ∃ x ∈ g.leaving, x.1 = row ∧ LeftRow after.sockets.tcp x := by
+  obtain ⟨_, moved⟩ := stands.reached.tcp_polled call isPoll
+  obtain ⟨es, held, here⟩ := at_
+  have slotVal := handleRow_val row
+  obtain ⟨was, rows⟩ := moved.leaving_rows p.storage.tcpEntries p.storage.tcpLayer (UScalar.cast .Usize row)
+    (leaving_entry.mpr ⟨es, e, held, by rw [slice_getElem?_eq_val, slotVal]; exact here, leaves⟩)
+  obtain ⟨es₀, e₀, held₀, here₀, leaves₀⟩ := leaving_entry.mp was
+  obtain ⟨x, member, rfl, place, same⟩ := stands.program.leaving row e₀
+    ⟨es₀, held₀, by rw [slice_getElem?_eq_val, slotVal] at here₀; exact here₀⟩ leaves₀
+  refine ⟨x, member, rfl, place, fun now slot => ?_⟩
+  obtain ⟨old, prior, as_⟩ := rows now (place ▸ slot)
+  exact as_.generation.trans (same old (place ▸ prior))
+
 /-- `ProgramOf.leaving` after a poll that ends with its sweep. -/
 theorem StandsWith.leaving_polled (stands : StandsWith codeOffsets s n before m g r)
     (isPoll : polls (shownBy call) = true) (untouched : after.sockets.tcp.touched = false)
@@ -40,28 +57,19 @@ theorem StandsWith.leaving_polled (stands : StandsWith codeOffsets s n before m 
     ∃ x ∈ g.leaving, ¬ (Over codeOffsets s (r.and (recordsSeen seen items)) x.2 ∧
         ¬ OwesReset (r.and (recordsSeen seen items))) ∧ x.1 = row ∧ LeftRow after.sockets.tcp x := by
   have rel := tcpRel_of_reached reached (stands.records.step valid read) (stands.holds.follows valid.follows)
-  obtain ⟨_, moved⟩ := stands.reached.tcp_polled call isPoll
+  obtain ⟨x, member, rfl, place, number⟩ := stands.left_before isPoll at_ leaves
   obtain ⟨es, held, here⟩ := at_
-  have slotVal := handleRow_val row
-  have leaving : sockets.tcp.TcpSockets.leaving p.tcp after.sockets.tcp (UScalar.cast .Usize row) = ok true :=
-    leaving_entry.mpr ⟨es, e, held, by rw [slice_getElem?_eq_val, slotVal]; exact here, leaves⟩
-  obtain ⟨was, rows⟩ := moved.leaving_rows p.storage.tcpEntries p.storage.tcpLayer _ leaving
-  obtain ⟨es₀, e₀, held₀, here₀, leaves₀⟩ := leaving_entry.mp was
-  obtain ⟨x, member, rfl, place, same⟩ := stands.program.leaving row e₀
-    ⟨es₀, held₀, by rw [slice_getElem?_eq_val, slotVal] at here₀; exact here₀⟩ leaves₀
-  have number (now) (slot : TcpLayerTopInv.SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst after.sockets.tcp.host
-      x.2.row now) : now.generation = x.2.generation := by
-    obtain ⟨old, prior, as_⟩ := rows now (place ▸ slot)
-    exact as_.generation.trans (same old (place ▸ prior))
+  replace here : es[UScalar.cast .Usize x.1]? = some e := by rw [slice_getElem?_eq_val, handleRow_val]; exact here
   refine ⟨x, member, ?_, rfl, place, number⟩
   rintro ⟨⟨_, _, _, _, reads, now, _, over⟩, nothing⟩
   rw [tcpHost_code, codeOffsets_cookie] at reads
   obtain ⟨now_, slot⟩ := (stands.reached.tcpTableKept stands.table call).seated es held (UScalar.cast .Usize x.1) e
-    (by rw [slice_getElem?_eq_val, slotVal]; exact here)
-  exact (stands.reached.leaving_kept reached stands.table stands.leaving call).left untouched _ now_ leaving slot
+    here
+  exact (stands.reached.leaving_kept reached stands.table stands.leaving call).left untouched _ now_ (leaving_entry.mpr ⟨es, e, held, here, leaves⟩) slot
     (TcpTop.row_over rel nothing reads now over (place ▸ slot) (number now_ (place ▸ slot)))
 
 #print axioms TcpSlotPolled.untouched
+#print axioms StandsWith.left_before
 #print axioms StandsWith.leaving_polled
 
 end StackAccept

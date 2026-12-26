@@ -63,7 +63,8 @@ def sockets.tcp.TcpSockets.finish_open
               listen,
               icmp := none,
               abandoned := 0#u64,
-              room := 0#usize
+              room := 0#usize,
+              shown := 0#usize
           })
       let t1 := as_mut_back s1
       ok (t1, «name»)

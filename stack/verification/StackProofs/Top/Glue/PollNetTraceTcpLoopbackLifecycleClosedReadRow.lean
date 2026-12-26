@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackShown
 import StackProofs.Top.Glue.PollTcpClosedReadCall
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleStatus
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveStatus
@@ -78,28 +79,35 @@ theorem status (at_ : ClosedRowAt table handle entry row other extra data) :
 /-- The read of all the octets. It leaves the row as it was but for its buffer, which is empty. -/
 theorem read (at_ : ClosedRowAt table handle entry row other extra data) {out : Slice U8} (some_ : data ≠ [])
     (room : data.length ≤ out.length) :
-    ∃ count buffer cold mask filled drained,
+    ∃ count shown buffer cold mask filled drained,
       sockets.tcp_data.TcpSockets.recv_slice Net.tcp table handle out = ok (.Ok count, drained, filled) ∧
       count.val = data.length ∧ filled.val = data ++ out.val.drop data.length ∧
-      ClosedRowAt drained handle entry (closedRead row row.now buffer cold mask) other extra [] ∧
-      TcpOnlyRows table drained (loopbackTcpRowsOf (closedRead row row.now buffer cold mask) other extra) := by
+      ClosedRowAt drained handle { entry with shown := shown } (closedRead row row.now buffer cold mask) other extra [] ∧
+      drained.entries.val = table.entries.val.set 0 { entry with shown := shown } ∧
+      TcpOnlyRows Net.tcp 0#usize table drained (loopbackTcpRowsOf (closedRead row row.now buffer cold mask) other extra) := by
   have pos : 0 < data.length := List.length_pos_iff.mpr some_
   have len := at_.length
   obtain ⟨back, place, put⟩ := loopbackTcpRowsOf_row_mut0 row other extra
   obtain ⟨count, buffer, cold, mask, filled, drained, run, kept, counted, ring, left, bytes⟩ :=
-    tcpSockets_recv_slice_closed (tcp := Net.tcp) vecTcpStorageLaws at_.live (back := back) (out := out)
+    tcpSockets_recv_slice_closed (tcp := Net.tcp) vecTcpStorageLaws vecTcpEntriesLawful at_.live (back := back)
+      (out := out)
       (by rw [at_.rows]; exact place) at_.closed at_.received (by omega) (by omega)
-  replace kept : TcpOnlyRows table drained (loopbackTcpRowsOf (closedRead row row.now buffer cold mask) other extra) :=
+  replace kept : TcpOnlyRows Net.tcp 0#usize table drained (loopbackTcpRowsOf (closedRead row row.now buffer cold mask) other extra) :=
     put _ ▸ kept
   have all : count.val = data.length := by omega
   have zero : buffer.len.val = 0 := by omega
-  refine ⟨count, buffer, cold, mask, filled, drained, run, all, ?_, ?_, kept⟩
+  obtain ⟨mid, moved, same⟩ := kept.entries
+  obtain ⟨shown, wrote⟩ := loopback_shown_moved moved at_.entryAt
+  rw [← same] at wrote
+  have entryAt : drained.entries.val[0]? = some { entry with shown := shown } := by
+    rw [wrote]; exact List.getElem?_set_self (List.getElem?_eq_some_iff.mp at_.entryAt).1
+  refine ⟨count, shown, buffer, cold, mask, filled, drained, run, all, ?_, ?_, wrote, kept⟩
   · have octets : ringBytes (bufLaw vecTcpStorageLaws) row.recv_buffer = data := at_.octets
     exact bytes.trans (by erw [octets]; rw [all, List.take_length])
   · exact {
       named := row_of_at_entry (UScalar.eq_of_val_eq (by rw [U32.cast_Usize_val_eq, at_.slot]; rfl))
-        (by rw [kept.entries]; exact at_.entryAt) at_.tag.symm
-      slot := at_.slot, entryAt := by rw [kept.entries]; exact at_.entryAt, tag := at_.tag, opened := at_.opened
+        entryAt at_.tag.symm
+      slot := at_.slot, entryAt := entryAt, tag := at_.tag, opened := at_.opened
       rows := by rw [kept.host], closed := at_.closed, owned := at_.owned, finished := at_.finished
       received := ring, sends := at_.sends
       octets := by

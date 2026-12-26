@@ -80,7 +80,17 @@ theorem rearmed_options (h : BareIpLoopbackThreeHandshake sources ports ipv4Ids 
   obtain ⟨serverRun, clientRun, _⟩ :=
     loopback_echo_set_options_pair_of_rows_with_server_name after.sockets.tcp h.fixture.server h.fixture.client
       h.established.server h.third.ackTx.clientQuiet (some listening') oldServer oldClient
-      [loopbackRearmedListenerEntry fresh.tag serverPort] table rows castServer castClient serverId.tag clientId.tag
+      [loopbackRearmedListenerEntry fresh.tag serverPort] table (by
+        intro entry inside
+        rw [show after.sockets.tcp.entries.val = _ from table] at inside
+        have before_ := h.opened.noneShown
+        rw [LoopbackNoneShown, show h.opened.ssConnect.tcp.entries.val = _ from openedEntries] at before_
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at inside before_
+        rcases inside with rfl | rfl | rfl
+        · exact before_ _ (.inl eqServer)
+        · exact before_ _ (.inr (.inl eqClient))
+        · rfl)
+      rows castServer castClient serverId.tag clientId.tag
       (by rw [serverId.opened, h.established.serverQuiet.generation]) (by rw [clientId.opened, row.generation])
       (by rwa [eqServer]) (by rwa [eqClient])
       (by rw [h.established.serverState]; intro closed; cases closed)

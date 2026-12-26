@@ -140,10 +140,7 @@ theorem NativeTcpRoomCall.keeps_or_ends (laws : TcpStorageLaws TcpMem)
     | icmpError handle answer ran _ => exact keep (TcpIcmpErrorRead.of_run entries ran).frame
     | abandoned handle answer ran _ => exact keep (TcpAbandonedRead.of_run entries ran).frame
   | bind _ _ _ _ tcpEq _ _ => exact still tcpEq
-  | maintenance _ ran _ =>
-    obtain ⟨_, _, _, _, _, -, -, told, pull⟩ := poll_maintenance_ran ran
-    exact keep (((TcpSlotFrame.clocked loan.slot before.sockets _).trans (sync_sockets_frame laws loan.slot told)).trans
-      (pull_phase_frame laws entries loan.slot pull))
+  | maintenance _ ran _ => exact keep (poll_maintenance_frame laws entries loan.slot ran)
   | pollEgress _ _ ran => exact .inr ⟨.egressPolled, stands.over_by_poll_egress entries ran⟩
   | pollIngress _ _ ran => exact .inr ⟨.ingressPolled, stands.over_by_poll_ingress_single entries ran⟩
   | splitSend call =>
@@ -198,14 +195,16 @@ theorem NativeTcpRoomCall.keeps_or_ends (laws : TcpStorageLaws TcpMem)
         have middle := stands.of_frame one
         exact keep (by rw [sockEq]; exact one.trans (second.other laws (middle.other own)))
     | consume _ _ _ _ ran _ _ sockEq =>
-      exact keep (by rw [sockEq]; exact tcpSockets_consume_frame laws loan.slot ran)
+      exact keep (by rw [sockEq]; exact tcpSockets_consume_frame laws entries loan.slot ran)
+    | peek_slice _ _ _ _ _ ran _ _ sockEq =>
+      exact keep (by rw [sockEq]; exact tcpSockets_peek_slice_frame entries loan.slot ran)
     | send_slice h _ _ _ _ ran _ _ sockEq =>
       by_cases own : h = loan.handle
       · subst own
         exact .inr ⟨.copied, by rw [sockEq]; exact tcpSockets_send_slice_over entries stands.given ran⟩
       · exact keep (by rw [sockEq]; exact tcpSockets_send_slice_other laws entries (stands.other own) ran)
     | recv_slice _ _ _ _ _ _ ran _ _ sockEq =>
-      exact keep (by rw [sockEq]; exact tcpSockets_recv_slice_frame laws loan.slot ran)
+      exact keep (by rw [sockEq]; exact tcpSockets_recv_slice_frame laws entries loan.slot ran)
     | close h res _ ran _ _ sockEq =>
       by_cases own : h = loan.handle
       · subst own

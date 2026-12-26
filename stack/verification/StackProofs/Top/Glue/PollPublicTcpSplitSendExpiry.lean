@@ -223,7 +223,7 @@ theorem tcpSockets_room_ended_by_open (law : SliceLawful EntriesRef EntriesMut) 
   obtain ⟨settings, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨entries, back, write, at_, written⟩ := tcpEntry_write law selected
     { entry with opened := some connection.generation, listen := endpoint, icmp := none, abandoned := 0#u64,
-                 room := 0#usize }
+                 room := 0#usize, shown := 0#usize }
   simp only [write, Std.bind_ok, uncurry_apply_pair, core.slice.Slice.get_mut, at_,
     sockets.tcp.TcpSockets.mark_input] at ran
   obtain ⟨_, _, same⟩ := tcpSockets_give_changed_keeps_meta ran

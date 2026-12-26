@@ -1,6 +1,5 @@
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Accept.ProgramOf
-import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 import StackProofs.Top.Glue.PollPublicReachedSettingsPolls
 import StackProofs.Top.Glue.PollReturnsTcpTablePolls
 import StackProofs.Top.Glue.PollTcpRowsFrame
@@ -41,9 +40,7 @@ theorem tcp_aged {before after : p.State} (call : PublicCall p before after)
   | poll _ _ _ ran => exact frame.poll ran start
   | pollEgress _ _ _ ran => exact frame.poll_egress ran start
   | pollIngressSingle _ _ _ ran => exact frame.phase.poll_ingress_single frame.finish_egress_poll ran start
-  | pollMaintenance _ _ _ ran =>
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.mp ran
-    exact start
+  | pollMaintenance _ _ _ ran => exact frame.phase.poll_maintenance ran start
   | _ => cases isPoll
 
 /-- Each of the four polls moves the TCP table as a poll does. -/
@@ -56,10 +53,7 @@ theorem _root_.StackGlue.Poll.PublicReached.tcp_polled {before after : p.State} 
       reached.lower.timeRead ran).from_start⟩
   | pollEgress _ _ _ ran => exact ⟨_, (reached.poll_egress_polled ran).from_start⟩
   | pollIngressSingle _ _ _ ran => exact ⟨_, (reached.poll_ingress_single_polled ran).from_start⟩
-  | pollMaintenance _ _ _ ran =>
-    obtain ⟨_, _, _, _, _, _, same⟩ := public_maintenance_iff.mp ran
-    rw [same]
-    exact ⟨_, .polled (.clocked before.sockets)⟩
+  | pollMaintenance _ _ _ ran => exact ⟨_, (reached.poll_maintenance_polled ran).from_start⟩
   | _ => cases isPoll
 
 variable {R : sockets.TcpEntry → sockets.TcpEntry → Prop} {set set' : p.Sockets} {row : U32}

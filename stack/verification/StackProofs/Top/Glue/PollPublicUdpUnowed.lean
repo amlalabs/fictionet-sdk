@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
@@ -88,12 +89,15 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
       (by rw [(socketSet_add_udp_layer_frame layer.rows entries table ran).2.2.2.fields])
   | removeUdp _ minted _ _ ran => exact closed minted (socketSet_remove_udp_closes ran).1
   | closeUdp _ minted _ _ ran => exact closed minted ran
-  | bindUdp _ _ _ _ next ran =>
-    change next.udp.send_error = none
-    cases udpSockets_checked_bind_of_run ran with
-    | invalidHandle | missingRow | occupiedRow => exact unowed
+  | bindUdp _ _ _ _ _ ran =>
+    obtain ⟨_, copied, _, table, bind, rfl⟩ := public_bind_of_run ran
+    have still : copied.udp.send_error = none := by
+      obtain ⟨_, _, _, checks, rfl⟩ := copy_to_udp_iff.1 table.2
+      exact (UdpLayerTop.check_sources_keeps_send_error _ checks).trans unowed
+    cases udpSockets_checked_bind_of_run bind with
+    | invalidHandle | missingRow | occupiedRow => exact still
     | checked _ _ _ _ _ _ _ bound =>
-      exact kept (by rw [(UdpLayerSim.bind_at_frame (udpRowsOkOfLawful layer.rows) bound).fields])
+      exact Eq.trans (by rw [(UdpLayerSim.bind_at_frame (udpRowsOkOfLawful layer.rows) bound).fields]) still
   | setUdpOptions _ _ _ _ next ran => exact kept (next := next) (by rw [(udp_set_options_of_run entries ran).2])
   | takeUdpError _ _ _ next ran => exact kept (next := next) (by rw [(udp_take_error_of_run entries ran).2])
   | permitBootstrap _ _ _ next ran =>

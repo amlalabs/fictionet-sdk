@@ -55,6 +55,4 @@ theorem UdpEndsNow.of_chosen4 {slot len : Usize} {mode : fictionet_interface_dat
   unfold sockets.udp_calls.ends_of
   simp [bound, to_, lift, remote, small, source_of_explicit_unchecked free picked.nonzero]
 
-#print axioms UdpSourceFor.held4
-#print axioms UdpEndsNow.of_chosen4
 end StackGlue.Poll

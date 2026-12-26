@@ -81,7 +81,8 @@ private theorem tellsTcp_shown_octets (stands : StandsWith codeOffsets s n befor
   cases looked with
   | @octets _ nm _ _ row named runs some_ =>
     have has : g.nm handle = some nm := recv_name_says stands.program minted row named
-    have owns := TcpTop.readable_nonempty_owns (tcpRel_of_reached stands.reached stands.records stands.holds) runs some_
+    have owns := TcpTop.readable_nonempty_owns (tcpRel_of_reached stands.reached stands.records stands.holds) runs
+      fun none_ => some_ (List.append_eq_nil_iff.mp none_).1
     refine ⟨_, rfl, fits, nm, has,
       agree_with_shown stands.reached stands.records stands.holds stands.program has owns runs front, ?_, rfl⟩
     split
@@ -103,7 +104,7 @@ private theorem tellsTcp_shown_refused {handle : sockets.TcpHandle} {e : sockets
   ⟨g, fun _ no => absurd no List.not_mem_nil, rfl, why⟩
 
 /-- A look at the unread octets, from what it showed. -/
-private theorem tellsCall_shown {call : PublicCall p before before} {handle : sockets.TcpHandle} {most : Nat}
+private theorem tellsCall_shown {after : p.State} {call : PublicCall p before after} {handle : sockets.TcpHandle} {most : Nat}
     {answer : core.result.Result (List U8) sockets.tcp.RecvError} (free : call.layerFree = true)
     (shows : shownBy call = .tcpShown handle most answer)
     (tells : ∀ {n : Nat} {m : PublicModel p} {g : Program} {r : Records} (step : Step),
@@ -141,10 +142,10 @@ theorem tellsCall_tcpPeek (handle : sockets.TcpHandle) (minted : handle.tag ≠ 
       (List.length_take_le _ _) (fun some_ nil => (List.take_eq_nil_iff.mp nil).resolve_right some_) step
 
 theorem tellsCall_tcpPeekSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
-    (answer : core.result.Result Usize sockets.tcp.RecvError) (filled : Slice U8)
-    (ran : sockets.tcp_data.TcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok (answer, filled)) :
+    (answer : core.result.Result Usize sockets.tcp.RecvError) (next : p.TcpTable) (filled : Slice U8)
+    (ran : sockets.tcp_data.TcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok (answer, next, filled)) :
     TellsCall codeOffsets s
-      (PublicCall.tcpPeekSlice (p := p) (before := before) handle minted out answer filled ran) := by
+      (PublicCall.tcpPeekSlice (p := p) (before := before) handle minted out answer next filled ran) := by
   refine tellsCall_shown rfl rfl fun step stands => ?_
   rcases tcp_peek_slice_cases ran with ⟨e, rfl, looked⟩ | ⟨count, rfl, ⟨rfl, looked⟩ | ⟨first, second, is, looked⟩⟩
   · exact tellsTcp_shown_refused (receiveRefused_of_looked stands minted looked) _ step

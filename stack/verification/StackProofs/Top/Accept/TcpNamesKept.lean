@@ -14,7 +14,6 @@ Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName)
-open TcpLayerTopJoin (HoldersKept)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
@@ -31,7 +30,7 @@ theorem TcpTablePolled.name_kept {table : p.TcpTable} {set : p.Sockets} {reads :
     TcpTop.NameKept p.tcp.fictionet_layer_tcpmemoryMemoryInst table.host set.tcp.host nm := by
   have frame : TcpRowsFrame p.tcp fun now : p.TcpTable => (∃ n, (Rows).count now.host.rows = ok n) ∧
       TcpTop.NameKept p.tcp.fictionet_layer_tcpmemoryMemoryInst table.host now.host nm :=
-    { phase := fun held _ ⟨counted, kept⟩ => ⟨held.count ▸ counted, kept.trans (.of_holders held)⟩
+    { phase := fun held _ ⟨counted, kept⟩ => ⟨held.count ▸ counted, kept.trans (.of_holders held.holders)⟩
       settled := fun ⟨_, settle, _⟩ ⟨counted, kept⟩ =>
         ⟨(TcpTop.settle_others p.storage.tcpLayer settle).count ▸ counted,
           kept.trans (.of_settle p.storage.tcpLayer numbered counted settle)⟩ }
@@ -86,7 +85,10 @@ theorem PublicReached.name_kept (reached : PublicReached p before m) (call : Pub
       exact made (public_tcp_recv_slice_ran (fun _ _ place =>
         (open_resolution_rows_ringWf reached.tcp.1 place).2) ran)
     | tcpConsume _ _ _ _ _ ran => exact made (public_tcp_consume_calls ran).choose_spec.2.ran
+    | tcpPeekSlice _ _ _ _ _ _ ran =>
+      rw [(StackEffect.tcpSockets_peek_slice_effect.mp ran).frame]; exact .refl _
     | addUdp _ _ ran => rw [StackEffect.add_udp_tcp ran]; exact .refl _
+    | bindUdp _ _ _ _ _ ran => rw [public_bind_tcp ran]; exact .refl _
     | removeUdp _ _ _ _ ran => rw [remove_udp_tcp ran]; exact .refl _
     | permitBootstrap _ _ _ _ ran => rw [permit_ipv4_bootstrap_tcp ran]; exact .refl _
     | endBootstrap _ _ _ _ ran => rw [end_ipv4_bootstrap_tcp ran]; exact .refl _

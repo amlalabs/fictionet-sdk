@@ -151,9 +151,11 @@ structure TcpHandleHeld (o : Offsets) (s : Settings) (set : p.Sockets) (g : Prog
   unreported : ∀ nm, g.nm h = some nm → reportsOn nm (tcpHostEvents calls) = []
   over : ∀ {how nm}, g.over h = some how → g.nm h = some nm → ConnectionNow o s r nm fun _ log => OverAs how log
   shown : ShownWaits o s r (g.nm h) (g.shown h)
+  ahead : ∀ nm, g.nm h = some nm → RunAhead p.tcp.fictionet_layer_tcpmemoryMemoryInst s.tcp r.tcpLog set.tcp.host nm
+    (g.shown h).length e.shown.val
   runs : ∀ nm, g.nm h = some nm → RunsWith (userCalls r.tcpEvents) nm (g.options h)
 
-/-- The TCP table after a call on the handle `h`. `over` and `shown` are asked of the other handles. -/
+/-- The TCP table after a call on the handle `h`. `over`, `shown` and `ahead` are asked of the other handles. -/
 theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWritten set set' h calls old new)
     (held : RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst (· = UScalar.cast .Usize h.row) set.tcp.host
       set'.tcp.host)
@@ -163,7 +165,9 @@ theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWri
     (sets : ∀ c ∈ calls, ∀ n setting data, c.1 = .inl (.Set n setting, data) → n.row = UScalar.cast .Usize h.row)
     (over : ∀ {how} k nm, k ≠ h → g'.over k = some how → g'.nm k = some nm →
       ConnectionNow o s r' nm fun _ log => OverAs how log)
-    (shown : ∀ k, k ≠ h → ShownWaits o s r' (g'.nm k) (g'.shown k)) :
+    (shown : ∀ k, k ≠ h → ShownWaits o s r' (g'.nm k) (g'.shown k))
+    (ahead : ∀ k e nm, k ≠ h → TcpNamed set k e → g'.nm k = some nm →
+      RunAhead p.tcp.fictionet_layer_tcpmemoryMemoryInst s.tcp r'.tcpLog set'.tcp.host nm (g'.shown k).length e.shown.val) :
     TcpTableOf o s set' (g'.reported (tcpHostEvents calls)) r' := by
   have isHeld : h ∈ g.tcps := (table.tcps h).mpr ⟨_, written.was⟩
   have keeps := fun (row : U32) e => tcpEntryAfterCalls_keeps (UScalar.cast .Usize row) e calls
@@ -189,6 +193,7 @@ theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWri
       tcpRows := fun row e at_ => ?_
       over := fun {how} k nm is has => ?_
       shown := fun k => ?_
+      ahead := fun k e nm named has => ?_
       runs := table.runs_after isHeld events sets (fun k ne => ⟨same.nm k ne, same.options k ne⟩) here.runs }
   · change k ∈ g'.tcps ↔ _
     by_cases row : k.row = h.row
@@ -234,6 +239,12 @@ theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWri
   · by_cases eq : k = h
     · subst eq; exact here.shown
     · exact shown k eq
+  · by_cases row : k.row = h.row
+    · obtain ⟨rfl, -, rfl⟩ := on_row named row
+      exact here.ahead nm has
+    · obtain ⟨e₀, was, rfl⟩ := (off_row row).1 named
+      rw [(keeps _ _).2.2.2.2.2.2.2.2]
+      exact ahead k e₀ nm (fun is => row (is ▸ rfl)) was has
 
 /-- `set_options` that is taken writes the settings of the options asked for, and makes no host call but SETs on the
 connection of the entry. -/

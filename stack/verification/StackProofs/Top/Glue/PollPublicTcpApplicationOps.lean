@@ -1,3 +1,6 @@
+import StackProofs.Effect.Sockets.TcpConsume
+import StackProofs.Effect.Sockets.TcpPeekSlice
+import StackProofs.Effect.Sockets.TcpReadInto
 import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollPublicTcpPeekConsume
 import StackProofs.Top.Glue.PollPublicTcpReadySend
@@ -61,13 +64,13 @@ theorem tcpSockets_send_slice_invalid_handle {ts : TcpSocks} {h : sockets.TcpHan
 
 theorem tcpSockets_peek_slice_invalid_handle {ts : TcpSocks} {h : sockets.TcpHandle} {out : Slice U8}
     (hRow : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Err ())) :
-    sockets.tcp_data.TcpSockets.peek_slice tcp ts h out = ok (.Err .InvalidHandle, out) := by
-  unfold sockets.tcp_data.TcpSockets.peek_slice; rw [hRow, Std.bind_ok]
+    sockets.tcp_data.TcpSockets.peek_slice tcp ts h out = ok (.Err .InvalidHandle, ts, out) :=
+  StackEffect.tcpSockets_peek_slice_effect.mpr (.badHandle hRow)
 
 theorem tcpSockets_consume_invalid_handle {ts : TcpSocks} {h : sockets.TcpHandle} {n : Usize}
     (hRow : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Err ())) :
-    sockets.tcp_data.TcpSockets.consume tcp ts h n = ok (.Err .InvalidHandle, ts) := by
-  unfold sockets.tcp_data.TcpSockets.consume; rw [hRow, Std.bind_ok]
+    sockets.tcp_data.TcpSockets.consume tcp ts h n = ok (.Err .InvalidHandle, ts) :=
+  StackEffect.tcpSockets_consume_effect.mpr (.badHandle hRow)
 
 theorem tcpSockets_close_invalid_handle {ts : TcpSocks} {h : sockets.TcpHandle}
     (hRow : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Err ())) :
@@ -149,11 +152,13 @@ theorem tcpSockets_recv_slice_empty_established
 /-- Native `TcpSockets.recv_slice` on an `Established` row holding a single
 contiguous readable run with sufficient window headroom: copies the exact run
 into `out`, clears `recv_buffer` to `(start := 0, len := 0)`, and preserves
-every other row. -/
+every other row, and the entries where no octet was shown before. -/
 theorem tcpSockets_recv_slice_single_run_clear
     {ts : TcpSocks} {handle : sockets.TcpHandle} {at_ : Usize}
     {row : conn.Conn B G} {first second out : Slice U8}
     (storage : TcpStorageLaws TcpMem)
+    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     (lookup : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok at_))
     (rowRead : layer.Rows.row TcpRows ts.host.rows at_ = ok (some row))
     (hEst : row.incarnation.state = .Established)
@@ -180,7 +185,8 @@ theorem tcpSockets_recv_slice_single_run_clear
       layer.Rows.row TcpRows after.host.rows at_ = ok (some nextRow) ∧
       layer.Rows.count TcpRows after.host.rows = layer.Rows.count TcpRows ts.host.rows ∧
       (∀ i, i ≠ at_ → layer.Rows.row TcpRows after.host.rows i = layer.Rows.row TcpRows ts.host.rows i) ∧
-      after.entries = ts.entries ∧ after.set = ts.set ∧ after.count = ts.count ∧ after.now = ts.now ∧
+      (sockets.tcp_data.TcpSockets.shown_at tcp ts at_ = ok 0#usize → after.entries = ts.entries) ∧
+      after.set = ts.set ∧ after.count = ts.count ∧ after.now = ts.now ∧
       after.pending = ts.pending ∧ after.room_given = ts.room_given ∧
       (∀ r' : C, (∃ put, layer.Rows.row_mut TcpRows ts.host.rows at_ = ok (some row, put) ∧
         put (some nextRow) = r') → after.host = { ts.host with clock := tcpCallClock ts, rows := r' }) := by
@@ -245,24 +251,24 @@ theorem tcpSockets_recv_slice_single_run_clear
     rw [hConsume, Std.bind_ok, TcpLayerStepClock.step_clock_eq, Std.bind_ok,
       Std.uncurry_apply_pair, TcpLayerStepClock.stepped_eq]
     rfl
-  let after : TcpSocks :=
-    if nextRow.owes then { ts with host := hostAfter, due_at := 0#u64, input := true, touched := true }
-    else { ts with host := hostAfter }
+  obtain ⟨mid, moved, unshown, taken⟩ := StackEffect.TcpReadIntoRun.given_returns entriesLaw hReadAt
+  let after : TcpSocks := StackEffect.tcpReadMarked nextRow.owes { mid with host := hostAfter }
   have hRecv : sockets.tcp_data.TcpSockets.recv_slice tcp ts handle out = ok (.Ok first.len, after, out') := by
     unfold sockets.tcp_data.TcpSockets.recv_slice
     rw [lookup, Std.bind_ok]
     dsimp only
     rw [hRowReady, Std.bind_ok]
     simp only [↓reduceIte]
-    unfold sockets.tcp_data.TcpSockets.read_into
-    rw [hReadAt, Std.bind_ok]
-    dsimp only [after]
-    cases nextRow.owes <;> simp [sockets.tcp.TcpSockets.mark_input]
+    exact StackEffect.tcpSockets_read_into_effect.mpr taken
   obtain ⟨sameCount, rowsAfter⟩ := storage.rows.2.1 ts.host.rows at_ row put rowMut nextRow
   have hHostEq : after.host = hostAfter := by dsimp only [after]; cases nextRow.owes <;> rfl
-  have hAfterF : after.entries = ts.entries ∧ after.set = ts.set ∧ after.count = ts.count ∧
+  have frame := moved.frame
+  have hAfterF : (sockets.tcp_data.TcpSockets.shown_at tcp ts at_ = ok 0#usize → after.entries = ts.entries) ∧
+      after.set = ts.set ∧ after.count = ts.count ∧
       after.now = ts.now ∧ after.pending = ts.pending ∧ after.room_given = ts.room_given := by
-    dsimp only [after]; cases nextRow.owes <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    dsimp only [after]
+    cases nextRow.owes <;> exact ⟨fun none_ => congrArg (·.entries) (unshown none_), congrArg (·.set) frame,
+      congrArg (·.count) frame, congrArg (·.now) frame, congrArg (·.pending) frame, congrArg (·.room_given) frame⟩
   refine ⟨after, out', nextRow, hRecv, hBytes, hOutLen, rfl,
     (by rw [hHostEq]; exact (rowsAfter at_).trans (by rw [ite_eq_left rfl])),
     (by rw [hHostEq]; exact sameCount),

@@ -2,9 +2,9 @@ import StackProofs.Top.Glue.PollPublicPollJoinUdpSilent
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookup
 import StackProofs.Top.Glue.PollPublicSlowSyncLogged
 
-/-! # The slow sync, with the number of each accepted datagram
+/-! # The interface's settings, with the number of each accepted datagram
 
-The sync writes the settings and checks each source queued. No datagram ends, so each keeps its
+The slow sync, and the copy to UDP that a bind does, write the settings and checks each source queued. No datagram ends, so each keeps its
 number and its place, and nothing passes between UDP and its neighbors. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
@@ -44,30 +44,59 @@ private theorem rechecks_pass_nothing {old : List PublicUdpSend} {log : PublicUd
 
 variable {p : PublicProfile} {m : PublicModel p}
 
-/-- UDP after the slow sync, and what it logged. -/
-theorem PublicUdpAt.synced {s : p.Iface} {ss ss' : p.Sockets} {h : List PublicUdpHistoryItem}
-    {next : PublicSourceHistory} {log : PublicUdpLog} {accepted : List PublicUdpOrdinalEntry}
-    {ends : List (Nat × UdpOutcome)} {owing : Option Nat} {q : RunWithConfig}
-    {tagged : List (Usize × Udp.Host.PendingSend)}
-    (at_ : PublicUdpAt m ss.udp.udp h next log accepted ends owing q tagged) (sources : StackUdpSourcesValid s.stack)
-    (sizes : PayloadsAt m.base.mtu.val s.stack.sizes)
-    (run : iface.InterfaceOf.sync_sockets_slow p.tcp p.udp s ss = ok ss') :
-    ∃ run last log' accepted' ends' owing' q' tagged',
-      PublicUdpAt m ss'.udp.udp h last log' accepted' ends' owing' q' tagged' ∧ last.ordinary = next.ordinary ++ run ∧
-      SlowSyncRun s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max run ∧
-      (∃ added, log' = log ++ added ∧ UdpSilentLog added) ∧ udpSizes ss'.udp.udp = s.stack.sizes := by
-  obtain ⟨⟨_, _, _, _, _, _, table, cleared⟩, state⟩ :=
-    at_.state.sync_sockets_slow p.storage.udpLayer p.storage.setAddresses sources run
+/-- UDP went from `u` to `u'` by taking the settings of `stack`, with nothing past its sides. -/
+def PublicUdpTook (m : PublicModel p) (stack : Stack p.R p.MB) (u u' : Udp p.UM p.U p.P p.Rows p.Addr)
+    (h : List PublicUdpHistoryItem) (next : PublicSourceHistory) (log : PublicUdpLog) : Prop :=
+  ∃ run last log' accepted' ends' owing' q' tagged',
+    PublicUdpAt m u' h last log' accepted' ends' owing' q' tagged' ∧ last.ordinary = next.ordinary ++ run ∧
+    SlowSyncRun stack u.size4_max u.size6_max run ∧
+    (∃ added, log' = log ++ added ∧ UdpSilentLog added) ∧ udpSizes u' = stack.sizes
+
+variable {s : p.Iface} {h : List PublicUdpHistoryItem} {next : PublicSourceHistory} {log : PublicUdpLog}
+  {accepted : List PublicUdpOrdinalEntry} {ends : List (Nat × UdpOutcome)} {owing : Option Nat} {q : RunWithConfig}
+  {tagged : List (Usize × Udp.Host.PendingSend)}
+
+private theorem PublicUdpAt.took {u u' : Udp p.UM p.U p.P p.Rows p.Addr}
+    (at_ : PublicUdpAt m u h next log accepted ends owing q tagged) (sizes : PayloadsAt m.base.mtu.val s.stack.sizes)
+    (slot : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at)
+    (state : PublicSourceState (udpMemOf p.udp) m.base.udpCfg m.base.udpFacts m.base.udpRows u'
+      (next.ordinary ++ [.refresh (udpSyncTold s.stack u.size4_max u.size6_max),
+        .configured (.configure (udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2)),
+        .refresh (udpSyncLive s.stack)])
+      next.log.model { q with live := some (udpSyncLive s.stack) } tagged
+      (next.entries.map
+        (·.rechecked (udpSyncLive s.stack).s4 (udpSyncLive s.stack).s6 (udpSyncLive s.stack).addrs))
+      next.lookups next.refusal) :
+    PublicUdpTook m s.stack u u' h next log := by
   obtain ⟨crossing, looks⟩ := rechecks_pass_nothing (udpSyncLive s.stack) next.entries at_.crossing
   exact ⟨_, _, _, _, _, _, _, _, at_.silent _ (fun e => ⟨e.rechecked_occ _ _ _, e.rechecked_pos _ _ _⟩)
     (.rechecked _ _ _) crossing
     ⟨publicSourceSyncRechecks_model .., publicSourceSyncRechecks_sends .., looks⟩
-    ⟨by rw [cleared.fields, table.fields], by rw [cleared.fields, table.fields]⟩ state
+    slot state
     fun _ last => by cases Option.some.inj last; exact sizes, rfl, rfl, ⟨_, rfl,
     publicSourceSyncRechecks_sends .., publicSourceSyncRechecks_model ..,
       fun _ => (rechecks_pass_nothing _ next.entries .nil).1⟩, state.sizes.trans (by
         rw [List.filterMap_append, List.getLast?_append]; rfl)⟩
 
+/-- UDP after the slow sync, and what it logged. -/
+theorem PublicUdpAt.synced {ss ss' : p.Sockets} (at_ : PublicUdpAt m ss.udp.udp h next log accepted ends owing q tagged)
+    (sources : StackUdpSourcesValid s.stack) (sizes : PayloadsAt m.base.mtu.val s.stack.sizes)
+    (run : iface.InterfaceOf.sync_sockets_slow p.tcp p.udp s ss = ok ss') :
+    PublicUdpTook m s.stack ss.udp.udp ss'.udp.udp h next log := by
+  obtain ⟨⟨_, _, _, _, _, _, table, cleared⟩, state⟩ :=
+    at_.state.sync_sockets_slow p.storage.udpLayer p.storage.setAddresses sources run
+  exact at_.took sizes ⟨by rw [cleared.fields, table.fields], by rw [cleared.fields, table.fields]⟩ state
+
+/-- UDP after the copy, and what it logged. -/
+theorem PublicUdpAt.copied {t t' : p.UdpTable} (at_ : PublicUdpAt m t.udp h next log accepted ends owing q tagged)
+    (sources : StackUdpSourcesValid s.stack) (sizes : PayloadsAt m.base.mtu.val s.stack.sizes)
+    (run : iface.InterfaceOf.copy_to_udp p.udp s t s.stack.sources s.stack.addresses = ok t') :
+    PublicUdpTook m s.stack t.udp t'.udp h next log := by
+  obtain ⟨_, _, stored, checks, rfl⟩ := copy_to_udp_iff.1 run
+  obtain ⟨_, table, state⟩ := at_.state.copied p.storage.udpLayer p.storage.setAddresses sources stored checks
+  exact at_.took sizes ⟨by rw [table.fields], by rw [table.fields]⟩ state
+
 #print axioms PublicUdpAt.synced
+#print axioms PublicUdpAt.copied
 
 end StackGlue.Poll

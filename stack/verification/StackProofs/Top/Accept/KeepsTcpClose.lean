@@ -51,6 +51,8 @@ theorem keepsProgram_setTcpOptions_ok (handle : sockets.TcpHandle) (minted : han
       shown := stands.shown_after reached made rfl rfl (k := handle) (taken := [])
         (fun _ _ c mem => (made.1.within c mem).mono fun _ => False.elim)
         fun _ _ => gave_nothing fun _ _ _ _ mem => by obtain ⟨_, _, _, -, is⟩ := sets _ mem; cases is
+      ahead := fun nm has => (stands.program.ahead handle old nm written.was has).ran stands.reached.tcpLive stands.holds
+        made (List.prefix_append _ _) fun _ _ _ _ mem => by obtain ⟨_, _, _, -, is⟩ := sets _ mem; cases is
       runs := fun nm has => by simpa [put] using runs nm has }
   constructor <;> intro k ne <;> simp_all [put]
 
@@ -129,6 +131,7 @@ private theorem keeps_withoutTcp {next : p.Sockets} {call : PublicCall p before 
       unreported := fun _ has => nomatch unnamed.symm.trans has
       over := fun _ has => nomatch unnamed.symm.trans has
       shown := fun some_ => by simp [Program.withoutTcp, put] at some_
+      ahead := fun _ has => nomatch unnamed.symm.trans has
       runs := fun _ has => nomatch unnamed.symm.trans has }
   · constructor <;> intro k ne <;> simp_all [Program.withoutTcp, put]
   · obtain ⟨some_, same⟩ := left leaves

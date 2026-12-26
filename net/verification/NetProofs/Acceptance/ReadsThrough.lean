@@ -57,10 +57,6 @@ structure ReadsThroughMeet (reads : ReadsThrough) : Prop where
   tcpPeek : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream) (max : Usize),
     reads.stream p (fun table view => fictionet_net.net.view.Tcp.peek p.tcp table view max) n stream =
       lentBy (sockets.tcp_data.TcpSockets.peek p.tcp n.sockets.tcp stream.h max) recvRefused id n
-  tcpPeekSlice : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream) (out : Slice U8),
-    reads.stream p (fun table view => fictionet_net.net.view.Tcp.peek_slice p.tcp table view out) n stream =
-      showing (sockets.tcp_data.TcpSockets.peek_slice p.tcp n.sockets.tcp stream.h out) fun got =>
-        ((told recvRefused id got.1, got.2), n)
   udpStatus : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle),
     bound.privateUdpInst.handle socket () = ok h →
       reads.datagrams p bound (fictionet_net.net.view.Udp.status p.udp) n socket =
