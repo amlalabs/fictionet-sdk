@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.AnswersKept
 import StackProofs.Top.Accept.CauseStand
+import StackProofs.Top.Accept.DialFrameClocks
 import StackProofs.Top.Accept.DialsTimed
 import StackProofs.Top.Accept.LimitsKept
 import StackProofs.Top.Accept.IpHeldStep
@@ -70,6 +71,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   stations : StationsStand state m g
   lost : LostPlaced s r
   timed : DialsTimed g r
+  frameClocks : DialFrameClocks s.medium g r
   limits : LimitsKept g r
   services : ServicesKept p.tcp.fictionet_layer_tcpmemoryMemoryInst state.sockets.tcp.host r
   answers : AnswersKept state.ifaceState.stack.last_now.val g r
