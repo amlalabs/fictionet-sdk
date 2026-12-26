@@ -22,7 +22,7 @@ inductive UpperRetry (lower : layer.Layer L Rq Rd N) (upper : layer.Layer U Rq' 
       (header : lower.header s.lower unit.requested = ok (.Never why, resolved))
       (unsent : upper.unsent offered tick why = ok written) :
       UpperRetry lower upper s tick ⟨resolved, written, .Nothing⟩
-  | waited {unit : layer.Header Rq} {token : Option U64} {offered waiting written : U} {resolved asked left : L}
+  | waited {unit : layer.Header Rq} {token : Option U128} {offered waiting written : U} {resolved asked left : L}
       (prepared : upper.prepare s.upper tick = ok (some unit, offered))
       (header : lower.header s.lower unit.requested = ok (.Later, resolved))
       (asks : lower.want resolved tick unit.requested = ok asked ∨ asked = resolved)

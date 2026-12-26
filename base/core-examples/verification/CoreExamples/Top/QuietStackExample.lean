@@ -381,7 +381,7 @@ theorem new_parts {port : U16} {s₀ : QuietState}
 its relation within the calls at `T` holds with the failure it took recorded. -/
 theorem top_failed {g : List (Crossed quiet_stack.Packet layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit)}
     {T : U64} {a : quiet_stack.Top}
-    {h : List (Crossed quiet_stack.Packet layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit)} (now t : U64)
+    {h : List (Crossed quiet_stack.Packet layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit)} (now : U64) (t : U128)
     (i : Within (Related quiet_stack.Top.taken) topRfc g T a h) :
     ∃ a', topOf.LayerInst.failed_v6 a now t = ok a' ∧
       Within (Related quiet_stack.Top.taken) topRfc g T a' (h ++ [.failed t.val]) := by
