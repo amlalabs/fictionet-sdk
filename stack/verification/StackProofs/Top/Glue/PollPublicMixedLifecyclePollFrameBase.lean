@@ -1,3 +1,4 @@
+import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
 import StackProofs.Effect.Stack.ConfigGen
 
@@ -236,12 +237,17 @@ theorem deliver_frame_pollFrame
       UdpSocketsPollFrame udp b.udp a.udp := by
     intro i i' tick p answer b a hRb hp
     unfold deliver_ip_packet at hp
+    obtain ⟨mid, told, hp⟩ := StackEffect.RouteTold.of_run hp
+    have first : UdpSocketsPollFrame udp b.udp mid.udp := told.keeps (P := fun next => UdpSocketsPollFrame udp b.udp next.udp)
+      (.refl _) (socket_unblocked_pollFrame udpRows hRb)
+    refine first.trans ?_
+    obtain ⟨n, hn⟩ := hRb
     obtain ⟨⟨act, _⟩, _, hp⟩ := Library.bind_ok_inv hp
     cases act with
     | Done =>
       obtain ⟨_, hunb, hp⟩ := Library.bind_ok_inv hp
       cases (Prod.mk.inj (Library.ok_pair_inj hp).2).2
-      exact socket_unblocked_pollFrame udpRows hRb hunb
+      exact socket_unblocked_pollFrame udpRows ⟨n, first.2.2.2.1.trans hn⟩ hunb
     | Up =>
       obtain ⟨isErr, _, hp⟩ := Library.bind_ok_inv hp
       obtain ⟨⟨_, _⟩, harr, hp⟩ := Library.bind_ok_inv hp

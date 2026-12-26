@@ -39,9 +39,10 @@ theorem intact_brought (reached : PublicReached p state m)
     (cut : whole <+: packet.val)
     (plain : TakenPacket (netsOf (ipAdmissionView state.ifaceState.stack.ip.host).addresses4) whole) {flow : Flow}
     (intact : Intact flow whole) (header : octet whole 32 = 0x50)
-    (away : valueOf flow.remote.address / 2 ^ 24 ≠ 0) {stack : Stack p.R p.MB} {set : p.Sockets}
+    (away : valueOf flow.remote.address / 2 ^ 24 ≠ 0) {stack : Stack p.R p.MB} {mid set : p.Sockets}
+    (first : FrameTold (socketUpper p.tcp p.udp) state.ifaceState.stack frame state.sockets mid)
     (run : Stack.deliver_frame (socketUpper p.tcp p.udp) state.ifaceState.stack state.sockets frame = ok (stack, set)) :
-    ∃ x, TcpTop.Brought p.tcp.fictionet_layer_tcpmemoryMemoryInst m.base.mtu state.sockets.tcp.host set.tcp.host
+    ∃ x, TcpTop.Brought p.tcp.fictionet_layer_tcpmemoryMemoryInst m.base.mtu mid.tcp.host set.tcp.host
       flow.pair x ∧ x.bytes = segmentOf whole := by
   obtain ⟨pad, is⟩ := cut
   have least := plain.long
@@ -50,7 +51,7 @@ theorem intact_brought (reached : PublicReached p state m)
   have words {i : Nat} (inside : i < 17) : wordAt packet.val i = wordAt whole i := by
     simp (disch := omega) only [wordAt, long, word, same]
   obtain ⟨b, a, x, takes, evidence, bytes, alone, valid, source, reads⟩ :=
-    frame_to_tcp reached up (is ▸ plain.padded pad) ((same (by decide)).trans intact.2.2.2.2.2.2.2.1) run
+    frame_to_tcp reached up (is ▸ plain.padded pad) ((same (by decide)).trans intact.2.2.2.2.2.2.2.1) first run
   rw [show word packet.val 2 = whole.length by rw [word, same (by decide), same (by decide)]; exact intact.2.2.2.1,
     ← is, List.take_left] at bytes
   rw [words (by decide)] at source

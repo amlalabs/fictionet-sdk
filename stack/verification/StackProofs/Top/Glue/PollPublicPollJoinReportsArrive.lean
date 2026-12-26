@@ -71,21 +71,24 @@ private theorem socket_arrive_told {now : U64} {record refusal turn holder answe
       exact .none (.refl _)
 
 /-- What the joined layers hand up for a frame is in the entries after its delivery, and it marks the sockets. -/
-theorem deliver_frame_told {s next : Stack p.R p.MB} {frame : Slice U8} {pending turn holder}
+theorem deliver_frame_told {s next : Stack p.R p.MB} {mid : p.Sockets} {frame : Slice U8} {pending turn holder}
     {told : List (Told (layer.Either TcpNotice UdpLayerSim.Ab) A fictionet_interface_datagrams.SendRefusal)}
     (run : Stack.deliver_frame (socketUpper p.tcp p.udp) s before frame = ok (next, after))
+    (first : FrameTold (socketUpper p.tcp p.udp) s frame before mid)
     (hands : HandsOn (networkTakes p.R p.MB) (transportsTakes PTcp PUdp) ⟨s.link, s.ip, pending⟩
-      (socketPair before turn holder) s.last_now { bytes := frame } told) :
+      (socketPair mid turn holder) s.last_now { bytes := frame } told) :
     (told ≠ [] → SocketsMarked after) ∧ EntriesTold mtu before after told := by
+  have heard : SocketsKept before mid := first.keeps (.refl _) unblocked_kept
   rcases hands with ⟨none_, rfl⟩ | ⟨record, answer, _, handed, arrived, rfl⟩ <;>
-    rcases deliver_frame_given run pending with ⟨silent, kept⟩ | ⟨_, _, _, again, gave, kept⟩
-  · exact ⟨fun up => (up rfl).elim, .none kept⟩
+    rcases deliver_frame_given run first pending with ⟨silent, kept⟩ | ⟨_, _, _, again, gave, kept⟩
+  · exact ⟨fun up => (up rfl).elim, .none (heard.trans kept)⟩
   · exact (none_ _ again).elim
   · exact (silent _ handed).elim
   · obtain rfl := handed.unique again
-    refine ⟨fun up => ?_, by simpa using (socket_arrive_told gave arrived).trans (.none kept)⟩
+    refine ⟨fun up => ?_, by
+      simpa using (EntriesTold.none heard).trans ((socket_arrive_told gave arrived).trans (.none kept))⟩
     cases answer with
-    | Up _ => exact (deliver_frame_tells run handed).2 arrived
+    | Up _ => exact (deliver_frame_tells run first handed).2 arrived
     | _ => exact (up rfl).elim
 
 end StackGlue.Poll

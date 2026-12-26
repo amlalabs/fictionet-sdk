@@ -30,13 +30,12 @@ theorem StandsWith.reset_polled (stands : StandsWith codeOffsets s n before m g 
   obtain ⟨frames, _, _, is, run⟩ := frames_read stands.reached ran finished (by rw [brought]; nofun)
   obtain ⟨frame, _, rfl, rfl, -⟩ := List.map_eq_cons_iff.mp (is.symm.trans brought)
   cases run with | frame here synced delivered rest =>
-  obtain ⟨x, brought, bytes⟩ :=
+  obtain ⟨_, x, found, brought, bytes⟩ :=
     stands.brought finished ran dialled went takes (stands.hands_bare ip fits resets.1.2.2.1 here) List.prefix_rfl resets.1
-      resets.2.1 here delivered
+      resets.2.1 here synced delivered
   obtain ⟨rst, ack, noSyn, acks⟩ := reset_header resets
   rw [← bytes] at rst ack noSyn acks
-  have closed := TcpTop.reset_closes (tcp_synced here.reached synced) (here.dial_on stands.reached on) brought rst ack
-    noSyn acks
+  have closed := TcpTop.reset_closes found.rel (found.dial_on (here.dial_on stands.reached on)) brought rst ack noSyn acks
   obtain ⟨_, moved⟩ := rest.moved
   refine connectionNow_of_log ((TcpTop.unheld_connectionLog (tcpRel_of_reached reached (stands.records.step valid read)
     (stands.holds.follows valid.follows)) (named_after rfl (stands.records.tcpLog ▸ on.named))

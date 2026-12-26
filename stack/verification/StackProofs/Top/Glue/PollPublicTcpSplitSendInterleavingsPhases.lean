@@ -1,3 +1,4 @@
+import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsPull
 import StackProofs.Top.Glue.PollUdpTcpFrame
 import StackProofs.Top.Glue.PollEgressPhase
@@ -147,6 +148,8 @@ theorem deliver_ip_packet_marks {i i' : StackDriven.IpState R MB} {tick p answer
         exact socketSet_arrive_marks arrived
     exact first.trans (learned read)
   unfold deliver_ip_packet at run
+  obtain ⟨_, told, run⟩ := StackEffect.RouteTold.of_run run
+  refine (told.keeps (P := fun next => TcpRoomMarksSame before.tcp next.tcp) (.refl _) socketSet_unblocked_marks).trans ?_
   obtain ⟨⟨act, _⟩, _, run⟩ := Library.bind_ok_inv run
   cases act with
   | Done =>

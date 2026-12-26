@@ -72,7 +72,7 @@ theorem linkConfigRel_pull_step {c₀ : _root_.Link.Calls.Config}
             · rw [post.up_out]; exact .cons rfl .nil)
         (by rcases post.cases with rfl | ⟨x, rfl⟩ <;> (rw [post.down_nil]; exact .nil))
         post.inv post.solicit_at hcap' hnowLe hnodef
-        (by rw [post.now_eq]; exact post.clean)
+        (by rw [post.now_eq]; exact post.clean) post.puts
     refine ⟨p, s', es_all.map LinkConfigEv.normal, hpull, post.cases,
       ⟨{ cs with state := qf }, body'⟩, ?_⟩
     intro x hpEq
@@ -83,17 +83,22 @@ theorem linkConfigRel_pull_step {c₀ : _root_.Link.Calls.Config}
     have hrun_t : Machines.Rfc.Runs (fun z => z = qf)
         (_root_.Link.Calls.Step (effectiveConfig c₀ { cs with state := qf })) [.station .taken] qf :=
       runs_single hrf.step
-    obtain ⟨es_r, qr, body'', -⟩ :=
-      body'.normal_extend (xs := [.above (.refusal why)]) hrun_t
-        (by simp [Machines.Calls.tookBelow, hrf.below_nil])
-        (by simp [Machines.Calls.tookAbove, hrf.above_eq, linkReading])
-        (by simp [Machines.Calls.ups, hrf.up_nil])
-        (by simp [Machines.Calls.downs, hrf.down_nil])
-        hrf.inv body'.solicit_at body'.cap_fresh.1 (le_refl _)
-        (fun e he _ => by simp at he; subst he; intro hc; cases hc)
-        id
-    refine ⟨s', es_r.map LinkConfigEv.normal, hrf.refused_ok, ⟨{ cs with state := qr }, ?_⟩⟩
-    simpa [Machines.Calls.pulled, List.append_assoc] using body''
+    have hkept'' : Machines.Calls.Kept (linkConfigRfc c₀) linkReading
+        (g₁ ++ es_all.map LinkConfigEv.normal ++ [.normal (.station .taken)])
+        (h₁ ++ [.up (.record x), .above (.refusal why)]) := by
+      simpa [Machines.Calls.pulled, List.append_assoc] using
+        linkConfigKept_extend_normal body'.runs hrun_t body'.kept
+          (xs := [.above (.refusal why)])
+          (by simp [Machines.Calls.tookBelow, hrf.below_nil])
+          (by simp [Machines.Calls.tookAbove, hrf.above_eq, linkReading])
+          (by simp [Machines.Calls.ups, hrf.up_nil])
+          (by simp [Machines.Calls.downs, hrf.down_nil])
+    exact ⟨s', [.normal (.station .taken)], hrf.refused_ok,
+      ⟨{ cs with state := qf },
+        { body' with
+          runs := by simpa using linkConfigRuns_append_normal body'.runs hrun_t
+          kept := hkept''
+          typed := body'.typed.event }⟩⟩
 
 private theorem owes_nothing_after_pull {s s' : ArrayLink} {now : U64}
     (ran : linkTakes.pull s now = ok (.Nothing, s')) : s'.owed_up_len = 0#usize := by

@@ -82,16 +82,21 @@ theorem StandsWith.answer_heard (stands : StandsWith o s n before m g r) (finish
         e.time + 180001 ≤ after.ifaceState.stack.last_now.val := by
     obtain ⟨x, inside, e, is, starts, late⟩ := still.since rel rel' quiet stays (TcpTop.mem_subLog_of_entry first) sent syn closed
     exact ⟨x, inside, e, is, starts, late.trans early⟩
-  -- Before the frame.
+  -- Before the frame's segment.
   obtain ⟨_, follows₁, few, quiet₁⟩ := here.follows
-  have rel₁ := rel_after here.reached follows₁
+  obtain ⟨told, x, found, brought, -, flags, acks⟩ :=
+    stands.answer_brought finished ran dialled went takes up cut answers here synced delivered
+  have rel₁ := found.rel
+  rw [follows₁.base, follows₁.tcpLog, follows₁.tcpEvents] at rel₁
+  have clock₁ : told.tcp.host.clock.val ≤ _ :=
+    (((TcpTop.latest_eq_host_clock found.rel).symm.trans
+      (TcpTop.latest_eq_host_clock (tcp_synced here.reached synced)) :) ▸ here.clock clock :)
   by_cases closed : NameClosed Memory _ d.nm
   · exact .inl (waited rel₁ (uncalled quiet₁) (follows₁.tcpLog ▸ still_through alone stands.reached here.reached follows₁
-      on.named few quiet₁) (now ▸ here.clock clock) closed)
-  -- By the frame.
-  obtain ⟨x, brought, -, flags, acks⟩ := stands.answer_brought finished ran dialled went takes up cut answers here delivered
-  obtain ⟨es, more, rel₂, none₂, heard₂⟩ := TcpTop.dial_heard (tcp_synced here.reached synced)
-    (here.dial_on stands.reached on) closed brought flags acks
+      on.named few quiet₁) (now ▸ clock₁) closed)
+  -- By the segment.
+  obtain ⟨es, more, rel₂, none₂, heard₂⟩ := TcpTop.dial_heard found.rel
+    (found.dial_on (here.dial_on stands.reached on)) closed brought flags acks
   rw [follows₁.base, follows₁.tcpLog, follows₁.tcpEvents, List.append_assoc, List.append_assoc] at rel₂
   rw [follows₁.tcpLog, List.append_assoc] at heard₂
   have quiet₂ : ∀ call, .above (.call (.inl call)) ∉ _ ++ more := fun call inside =>
