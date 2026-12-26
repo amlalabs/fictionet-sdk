@@ -37,8 +37,7 @@ import TcpLayer.Effect.Assemble.RunsFirstHole
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Congestion.InitialWindowSegments
 import TcpLayer.Effect.Seq.Max64
-import TcpLayer.Effect.Tcp.PullReportAt
-import TcpLayer.Effect.Tcp.TakesPull
+import TcpLayer.Lemmas.Close.Pull
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportLoop
 import TcpLayer.Effect.Conn.Unsent
@@ -542,10 +541,10 @@ theorem pull_ne_taken
     {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     (h : (tcpTakes mem).pull s now = ok (.Taken, s')) : False := by
   change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull mem s now = ok (.Taken, s') at h
-  simp only [TcpEffect.Tcp.takes_pull_eq] at h
+  rw [TcpLayerTopClosePull.takes_pull_spec] at h
   split at h
-  · simp only [TcpEffect.Tcp.pull_report_at_eq, TcpEffect.Tcp.pull_report_eq] at h
-    rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
+  · change Tcp.pull_report mem (stepped s now) = _ at h
+    rw [TcpEffect.Tcp.pull_report_eq] at h
     obtain ⟨count, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨p, t', b'⟩, hloop, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     have hp : p = .Taken := (Prod.mk.inj (ok_inj h)).1
@@ -557,10 +556,10 @@ theorem pull_ne_taken
 theorem pull_clock_le {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {p}
     (h : (tcpTakes mem).pull s now = ok (p, s')) : s.clock.val ≤ s'.clock.val := by
   change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull mem s now = ok (p, s') at h
-  simp only [TcpEffect.Tcp.takes_pull_eq] at h
+  rw [TcpLayerTopClosePull.takes_pull_spec] at h
   split at h
-  · simp only [TcpEffect.Tcp.pull_report_at_eq, TcpEffect.Tcp.pull_report_eq] at h
-    rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
+  · change Tcp.pull_report mem (stepped s now) = _ at h
+    rw [TcpEffect.Tcp.pull_report_eq] at h
     obtain ⟨count, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨p1, t', b'⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     have hs' : s' = { stepped s now with rows := t', reports_owed := b' } :=
@@ -569,8 +568,8 @@ theorem pull_clock_le {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {p}
     change s.clock.val ≤ (stepped s now).clock.val
     rw [stepped_clock, effNow_val]
     exact Nat.le_max_right _ _
-  · have hs' : s' = s := (Prod.mk.inj (ok_inj h)).2.symm
-    rw [hs']
+  · rw [← (Prod.mk.inj (ok_inj h)).2]
+    exact (TcpLayerTopClosePull.quietClock_between s now).1
 
 theorem take_report_some_of_pending {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

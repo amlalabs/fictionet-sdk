@@ -40,11 +40,11 @@ theorem OpenKeeps.trans {a b c : Tcp M Bf Rn Rw Ow} (first : OpenKeeps mem a b) 
   owed := second.owed.trans first.owed
   owed_len := second.owed_len.trans first.owed_len
 
-/-- A pull with no report owed changes nothing; else it steps the clock and walks the rows. -/
+/-- A pull with no report owed changes the clock alone; else it steps the clock and walks the rows. -/
 private theorem pull_ran (laws : TcpStorageLaws mem) {now : U64} {up} {count : Usize}
     (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (run : (tcpTakes mem).pull s now = ok (up, next)) :
-    (s.reports_owed = false ∧ next = s) ∨ ∃ clock rows owed, next = { s with clock, rows, reports_owed := owed } ∧
+    (s.reports_owed = false ∧ ∃ clock, next = { s with clock }) ∨ ∃ clock rows owed, next = { s with clock, rows, reports_owed := owed } ∧
       TcpLayerTopClosePull.LoopOut mem s.rows s.reports_owed count 0#usize up rows owed := by
   have spec := run.symm.trans (TcpLayerTopClosePull.takes_pull_spec mem s now)
   split at spec
@@ -56,14 +56,14 @@ private theorem pull_ran (laws : TcpStorageLaws mem) {now : U64} {up} {count : U
     rw [stepped] at spec
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (spec.trans pulled)
     exact .inr ⟨clock, rows, owed, rfl, out⟩
-  next quiet => exact .inl ⟨Bool.eq_false_of_not_eq_true quiet, (Library.ok_pair_inj spec).2⟩
+  next quiet => exact .inl ⟨Bool.eq_false_of_not_eq_true quiet, _, (Library.ok_pair_inj spec).2⟩
 
 theorem OpenKeeps.of_pull (laws : TcpStorageLaws mem) {now : U64} {up}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (run : (tcpTakes mem).pull s now = ok (up, next)) : OpenKeeps mem s next := by
   have rows := RowsRel.of_pull laws run
   obtain ⟨_, counted⟩ := counted
-  rcases pull_ran laws counted run with ⟨-, rfl⟩ | ⟨_, _, _, rfl, -⟩ <;> exact ⟨rows, rfl, rfl, rfl⟩
+  rcases pull_ran laws counted run with ⟨-, _, rfl⟩ | ⟨_, _, _, rfl, -⟩ <;> exact ⟨rows, rfl, rfl, rfl⟩
 
 /-- A refused OPEN steps the clock of the host alone. -/
 theorem open_refused_clock (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64}

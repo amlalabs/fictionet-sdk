@@ -94,7 +94,8 @@ A call the host refuses by itself (the name has no connection) is one `hostRefus
 - ABORT: `abortOwe` with the reset the row owes the peer, or the call and the end of the connection where
   no reset is due. A TIME-WAIT that is over ends first, with its report, and the call is refused.
 - a settlement: one event (`settleSteps`).
-- a pull: `pullReport`; the report handed up; or a `clockTick` if there was none but a row had the mark. -/
+- a pull: `pullReport`; the report handed up; or a `clockTick` if there was none but a row had the mark, or if a
+  segment is put off and the call moved the clock. -/
 def hostSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     TcpSettleCall → TcpSettleAnswer → List TcpSettleEv
   | .inl q, .inl x => (callSteps mem s q (effNow s now).val x).map .base

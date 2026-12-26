@@ -713,13 +713,29 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
                     (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
     · -- pull
       intro s l h now ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, rowFacts, hk⟩
-      refine ⟨.Nothing, s, [], TcpTop.pull_nothing mem hrep_s, ?_, (fun _ he => by cases he),
-        (fun _ => by rw [List.append_nil]; exact recov hnc hoq hprs hnd _),
-        (fun _ h => by cases h)⟩
-      rw [List.append_nil, show pulled (Bl := Bl) (Ab := Ab) (Rq := fictionet_core.layer.NoUnit)
-        (Ur := Ur) (Rd := Rd) (Rf := Rf) (Q := Empty) (A := Empty) (N := Nr) .Nothing = [] from rfl,
-        List.append_nil]
-      exact ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, rowFacts, hk⟩
+      have silent : h ++ pulled (Bl := Bl) (Ab := Ab) (Rq := fictionet_core.layer.NoUnit)
+        (Ur := Ur) (Rd := Rd) (Rf := Rf) (Q := Empty) (A := Empty) (N := Nr) .Nothing = h := List.append_nil h
+      rcases hdef_s with free | put
+      · refine ⟨.Nothing, s, [], TcpTop.pull_nothing_same mem hrep_s (.inl free), ?_, (fun _ he => by cases he),
+          (fun _ => by rw [List.append_nil]; exact recov hnc hoq hprs hnd _),
+          (fun _ h => by cases h)⟩
+        rw [List.append_nil, silent]
+        exact ⟨q, hcl, hrep_s, .inl free, hqm, hoq, hprs, hnd, hnc, hclk, rowFacts, hk⟩
+      · -- the clock moves on while a reply is put off: the call logs a clock tick
+        obtain ⟨hoqT, hprsT, hndT, hncT⟩ := tickOf (rfc.clock l now) (Nat.le_max_right _ _) hnc hoq hprs hnd
+        have moved : TcpLayerTopClosePull.quietClock s now = TcpLayerStepClock.effNow s now :=
+          ite_eq_right (by rw [put.1, DEFERRED_OWED_eq]; decide)
+        refine ⟨.Nothing, _, [.clockTick (rfc.clock l now)], TcpTop.pull_nothing mem hrep_s, ?_,
+          (fun e he t' ht' => by rw [List.mem_singleton] at he; subst he; cases ht'; rfl),
+          (fun _ => recov hncT hoqT hprsT hndT _), (fun _ h => by cases h)⟩
+        rw [silent]
+        exact ⟨q, hcl, hrep_s, .inr put, (by cases hqm; constructor <;> assumption), hoqT, hprsT, hndT, hncT,
+          clkStep now _ hclk moved rfl, rowFacts,
+          kept_step cfgOf secret tolPpm cfg hk (allowedOf hncT hoqT hprsT hndT)
+            (by simp [TcpProtoSpec.HostCalls.CallsEv.below])
+            (by simp [TcpProtoSpec.HostCalls.CallsEv.above])
+            (by simp [TcpProtoSpec.HostCalls.CallsEv.up])
+            (by simp [TcpProtoSpec.HostCalls.CallsEv.down])⟩
     · -- prepare
       exact tcp_meets_rfc_prepare mem cfgOf secret tolPpm cfg s₀ n hclock lw hRows' rowsOk keepRows
     · -- unblocked

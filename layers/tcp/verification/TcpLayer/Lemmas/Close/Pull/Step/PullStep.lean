@@ -439,72 +439,6 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
       hsro tEv htEv hlt
   exact ⟨before, after, matched, noDup, popped, next⟩
 
-theorem pull_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
-    let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    let Rel := TcpTopRel mem laws config key cookieKey deviceMtu
-    ∃ p s' es, m.pull s now = ok (p, s') ∧ Rel s' (l ++ es) (h ++ pulled p) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
-  dsimp only
-  have hspec := takes_pull_spec mem s now
-  cases hro : s.reports_owed
-  · rw [hro] at hspec
-    simp only [Bool.false_eq_true, ↓reduceIte] at hspec
-    refine ⟨.Nothing, s, [], hspec, ?_, ?_, fun hrec => by simpa using hrec⟩
-    · simpa [pulled] using hrel
-    · intro e he; cases he
-  · obtain ⟨cs, -, hrows, -, -⟩ := hrel.witness
-    obtain ⟨count, hcount, -⟩ := hrows.count_ok
-    let now1 : U64 := if s.clock.val < (TcpLayerStepClock.clockAt now).val then TcpLayerStepClock.clockAt now else s.clock
-    have hnow1Val : now1.val = max s.clock.val (callTime now) := by
-      have := TcpLayerStepClock.clockAt_val now
-      dsimp only [now1]; split <;> omega
-    have hnow1Clk : now1.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
-      rw [hnow1Val, hrel.clock_inv.clock_eq]
-      change max ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) (callTime now) =
-        max (callTime now) ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l)
-      omega
-    have hnowLe : s.clock.val ≤ now1.val := by omega
-    have hfar : now1.val < seq.FAR.val := by rw [hnow1Clk]; exact hrel.clock_inv.call_lt_far now
-    have hlt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ now1.val := by
-      rw [← hrel.clock_inv.clock_eq]; exact hnowLe
-    have hs1 : (if s.clock.val < (TcpLayerStepClock.clockAt now).val then { s with clock := TcpLayerStepClock.clockAt now } else s) =
-        { s with clock := now1 } := by
-      dsimp only [now1]; split <;> rfl
-    rw [hs1] at hspec
-    have hif : (if s.reports_owed = true then Tcp.pull_report mem { s with clock := now1 }
-        else ok (.Nothing, s)) = Tcp.pull_report mem { s with clock := now1 } := by
-      rw [hro]; rfl
-    rw [hif] at hspec
-    obtain ⟨p, t', b', hpr, hout⟩ := pull_report_spec mem laws.rows { s with clock := now1 } count hcount
-    rw [hpr] at hspec
-    rcases hout with ⟨rfl, rfl, hsk⟩ |
-      ⟨i, r0, rep, rs, tr, -, -, hsk, hrow, hpend, -, htake, hct, hrows', rfl, tr', htr, rfl⟩
-    · -- Nothing left: clear `reports_owed`, log `clockTick`
-      refine ⟨.Nothing, { s with clock := now1, rows := t', reports_owed := false },
-        [.clockTick ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)],
-        hspec, ?_, ?_, ?_⟩
-      · simpa [pulled] using
-          rel_pull_nothing hrel hnowLe hfar hcount hsk _ hnow1Clk.symm (hnow1Clk ▸ hlt)
-      · intro e he t' ht'
-        rw [List.mem_singleton] at he; subst he; cases ht'; rfl
-      · exact onTime_neutral config.receive_bytes key (neutral_clockTick _) rfl (hnow1Clk ▸ hlt)
-    · -- Report found on row `i`: hand up and log `pullReport`
-      let rr : fictionet_interface_streams.tcp.TcpRowReport :=
-        { «name» := { row := i, generation := r0.generation }, report := tr' }
-      obtain ⟨prs, prs', hprs, hndSlot, hrem, hrel'⟩ :=
-        rel_pull_up hrel hnowLe hfar hsk hrow hpend htake hct hrows' htr hro
-          ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) hnow1Clk.symm (hnow1Clk ▸ hlt)
-      refine ⟨.Up (.Report rr), { s with clock := now1, rows := t', reports_owed := s.reports_owed },
-        [.pullReport ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-          (tcpNameId rr.name) (tcpReportOf rr.report)],
-        ?_, hrel', ?_, ?_⟩
-      · simpa [hro] using hspec
-      · intro e he t' ht'
-        rw [List.mem_singleton] at he; subst he; cases ht'; rfl
-      · exact onTime_pullReport config.receive_bytes key hprs hndSlot hrem (hnow1Clk ▸ hlt)
-
 /-- A pull that hands up a record emits a timed event, even when the log
 also admits untimed local input events. -/
 theorem pull_up_clock (rb : Usize) (key : Std.Array U8 32#usize)
@@ -546,53 +480,7 @@ theorem pull_up_clock (rb : Usize) (key : Std.Array U8 32#usize)
   rw [atClock] at beforeLatest
   exact Nat.le_trans (Nat.le_max_left (callTime now) _) beforeLatest
 
-/-- **Phase 3, Field 1 (`pull_step`)**: complete `Takes.pull` + `Takes.refused`
-proof for `MeetsRfc.pull`, over all valid configs,
-arenas, memory, and keys. -/
-theorem pull_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
-    let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    let Rel := TcpTopRel mem laws config key cookieKey deviceMtu
-    ∃ p s' es, m.pull s now = ok (p, s') ∧ Rel s' (l ++ es) (h ++ pulled p) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-      ∀ x, p = .Up x → ∀ why, (fun _ _ => True) why x → ∃ s'' es', m.refused s' now why = ok s'' ∧
-        Rel s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
-        r.At (r.clock (l ++ es) now) es' ∧
-        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
-  obtain ⟨p, s', es, hpull, hrel', hat, hot⟩ := pull_core now hrel
-  refine ⟨p, s', es, hpull, hrel', hat, hot, ?_⟩
-  intro x hp why _
-  subst hp
-  let t' := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now
-  have hlt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es) ≤ t' := Nat.le_max_right _ _
-  have hne := neutral_upperRefusal t'
-  have hh := toHostLog_neutral hne (l ++ es) []
-  have ho := owedState_neutral hne (l ++ es) []
-  have hp' := pendingReports_neutral hne (l ++ es) []
-  simp only [List.append_nil] at hh ho hp'
-  have hclk_eq : s'.clock.val =
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es ++ [.upperRefusal t']) := by
-    have hnow_le := pull_up_clock config.receive_bytes key now hrel.kept
-      (by simpa only [pulled] using hrel'.kept) hat
-    have ht'_eq : t' = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es) := by
-      dsimp only [t', Machines.Rfc.clock]; omega
-    rw [TcpLayerTopCloseLog.latest_append _ _ (l ++ es) [.upperRefusal t'], latest_single]
-    change s'.clock.val = max ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es)) t'
-    rw [hrel'.clock_inv.clock_eq, ht'_eq]; clock_max
-  have hk' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading
-      (l ++ es ++ [.upperRefusal t']) (h ++ [.up (.record x), .above (.refusal why)]) := by
-    have h1 := kept_upperRefusal config.receive_bytes key why hlt hrel'.kept
-    simpa [pulled, List.append_assoc] using h1
-  refine ⟨s', [.upperRefusal t'], rfl, ?_, ?_, ?_⟩
-  · exact frame laws config hrel' (step_refl hrel')
-      ⟨hh, ho, hp', fun _ _ hx => List.mem_append_left _ hx, hk'.allowed.2.2.2.1, by owed_resets_kept⟩
-      hclk_eq hrel'.clock_inv.clock_lt_far hk'
-  · intro e he t0 ht0
-    rw [List.mem_singleton] at he; subst he; cases ht0; rfl
-  · exact onTime_neutral config.receive_bytes key hne rfl hlt
-
 end TcpLayerTopClosePullStep
 
-#print axioms TcpLayerTopClosePullStep.pull_core
-#print axioms TcpLayerTopClosePullStep.pull_step
+#print axioms TcpLayerTopClosePullStep.rel_pull_up_with
+#print axioms TcpLayerTopClosePullStep.pull_up_clock

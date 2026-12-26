@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Close.Stale
 import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import TcpLayer.Lemmas.RowsInvPlus.Host.Unblocked
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.StepClock.StepClockPlus
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
@@ -173,11 +174,22 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   cases hro : s.reports_owed
   · rw [hro] at hspec
     simp only [Bool.false_eq_true, ↓reduceIte] at hspec
-    refine ⟨.Nothing, s, [], by simp only [pullSteps, hro, Bool.false_eq_true, ↓reduceIte], hspec, ?_, ?_, (fun hrec => by simpa using hrec), ?_,
-      pullRowsFrame_of_same (fun _ _ slot => slot)⟩
-    · simpa [pulled] using H
-    · intro e he; cases he
-    · simpa using witness
+    by_cases free : s.deferred_mask = 0#u8
+    · rw [TcpLayerTopClosePull.quietClock, ite_eq_left free] at hspec
+      refine ⟨.Nothing, s, [], by simp only [pullSteps, hro, free, Bool.false_eq_true, ↓reduceIte], hspec, ?_, ?_,
+        (fun hrec => by simpa using hrec), ?_, pullRowsFrame_of_same (fun _ _ slot => slot)⟩
+      · simpa [pulled] using H
+      · intro e he; cases he
+      · simpa using witness
+    · obtain ⟨-, sameRows, -, clock, moved, reads, rows, notBefore, due, atTime, onTime⟩ :=
+        TcpLayerTopRowsInvPlusPrepare.step_clock_rel_with_reads_plus now H.toRel witness.1 witness.2.1 witness.2.2.1
+          witness.2.2.2
+      rw [← movedClock_effNow, clock] at moved reads rows notBefore due atTime onTime
+      rw [TcpLayerTopClosePull.quietClock, ite_eq_right free, ← TcpLayerStepClock.stepped_eq] at hspec
+      refine ⟨.Nothing, _, _, by simp only [pullSteps, hro, free, Bool.false_eq_true, ↓reduceIte], hspec,
+        by simpa [pulled] using moved, atTime, onTime, ⟨reads, rows, notBefore, due⟩,
+        pullRowsFrame_of_same fun _ _ slot => ?_⟩
+      rwa [SlotSome, sameRows] at slot
   · obtain ⟨count, hcount, -⟩ := witness.2.1.1.count_ok
     let now1 : U64 := if s.clock.val < (TcpLayerStepClock.clockAt now).val then TcpLayerStepClock.clockAt now else s.clock
     have hnow1Val : now1.val = max s.clock.val (callTime now) := by
@@ -256,8 +268,7 @@ theorem pull_core_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
   obtain ⟨p, s', _, rfl, run, rel, atTime, onTime, _, _⟩ := pull_core_plus_at now H witness
   exact ⟨p, s', run, rel, atTime, onTime⟩
 
-/-- **Field 4 (`pull_step_plus`)**: exact `TcpTopInvPlus` twin of
-`TcpLayerTopClosePullStep.pull_step`, including the `Takes.refused` branch. -/
+/-- **Field 4 (`pull_step_plus`)**: `Takes.pull`, including the `Takes.refused` branch. -/
 theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
     (witness : RowsWitnessAt mem laws config key cookieKey deviceMtu s l cs) :

@@ -130,7 +130,7 @@ theorem OnlyAborts.release (nm : TcpName) (data : Slice U8) (x : HostA) :
   · exact .nil
 
 theorem OnlyAborts.pull (report : fictionet_core.layer.Pulled Ab) : OnlyAborts (pullSteps s t report) := by
-  unfold pullSteps; only_aborts
+  unfold pullSteps movedClock; only_aborts
 
 theorem OnlyAborts.abort (nm : TcpName) (data : Slice U8) (x : HostA) :
     OnlyAborts (abortSteps mem s nm data t x) := by

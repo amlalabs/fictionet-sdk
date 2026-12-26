@@ -50,12 +50,8 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-! # Phase 3 (close): `Takes.pull` step (`pull_core`)
+/-! # Phase 3 (close): the steps of `Tcp.pull_report` in the relation
 
-Proves the `Takes.pull` transition of `MeetsRfc` for all
-valid configs, arenas, memory, and keys:
-
-* When `s.reports_owed = false`: `pull` returns `(.Nothing, s)` with `es = []`.
 * When `s.reports_owed = true` and no row has a report: `pull` steps the clock
   to `max s.clock now`, clears `reports_owed`, leaves every row unchanged
   (since `pending = true ↔ rowPendingReports ≠ [] ↔ firstReport ≠ none`), and
@@ -63,9 +59,6 @@ valid configs, arenas, memory, and keys:
 * When `s.reports_owed = true` and row `i` holds a report `rep`: `pull` steps
   the clock, takes `rep` from row `i`, keeps `reports_owed = true`, and logs
   `[.pullReport (r.clock l now) (slotRecordId i r) (tcpReportOf tr')]`.
-
-`pull_core` proves the entire `pull_step` obligation up to the `m.refused`
-continuation (which will plug in `CallsEv.upperRefusal` as soon as it lands).
 -/
 
 /-! ## `skim` is the identity on every row of a `TcpTopRel` state -/

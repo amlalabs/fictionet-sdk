@@ -190,7 +190,9 @@ theorem pull_gives_no_work (laws : TcpStorageLaws mem) {now : U64}
   split at run
   swap
   · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact ⟨{ rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩ }, .inl rfl⟩
+    refine ⟨{ rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩ }, ?_⟩
+    obtain ⟨least, most⟩ := TcpLayerTopClosePull.quietClock_between s now
+    exact or_iff_not_imp_right.mpr fun reached => UScalar.eq_of_val_eq (by dsimp only; omega)
   obtain ⟨mid, stepped, clock, rows, owed, length, mask, at_⟩ : ∃ mid : Tcp M Bf Rn Rw Ow,
       (if s.clock.val < (TcpLayerStepClock.clockAt now).val then
         { s with clock := TcpLayerStepClock.clockAt now } else s) = mid ∧

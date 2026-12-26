@@ -280,6 +280,15 @@ def closeSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm :
 def movedClock (s : Tcp M Bf Rn Rw Ow) (t : Nat) : List (CallsEv Msg) :=
   if s.clock.val < t then [.clockTick t] else []
 
+/-- The event of `step_clock`, by the clock it answers. -/
+theorem movedClock_effNow (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+    movedClock s (TcpLayerStepClock.effNow s now).val =
+      if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else [] := by
+  unfold movedClock TcpLayerStepClock.effNow
+  split
+  · rename_i later; exact ite_eq_left later
+  · exact ite_eq_right (Nat.lt_irrefl _)
+
 /-- RELEASE. A connection that it ends at once has the move of the clock as a step of its own. -/
 def releaseSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) (data : Slice U8)
     (t : Nat) (x : HostA) : List (CallsEv Msg) :=
@@ -298,10 +307,11 @@ def releaseSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm
   | _ => []
 
 /-- A pull hands up one report. With none to give, it clears the mark that some row has one
-(`reports_owed`), which moves the clock and is no step of a connection; without the mark it does nothing. -/
+(`reports_owed`), which moves the clock and is no step of a connection; without the mark it moves the clock alone, and
+only while a segment is put off. -/
 def pullSteps (s : Tcp M Bf Rn Rw Ow) (t : Nat) : fictionet_core.layer.Pulled Ab → List (CallsEv Msg)
   | .Up (.Report report) => [.pullReport t (tcpNameId report.name) (tcpReportOf report.report)]
-  | .Nothing => if s.reports_owed then [.clockTick t] else []
+  | .Nothing => if s.reports_owed then [.clockTick t] else if s.deferred_mask = 0#u8 then [] else movedClock s t
   | _ => []
 
 section Closes

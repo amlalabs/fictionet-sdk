@@ -4,7 +4,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 /-! # What a `pull` that finds nothing changes
 
 `pull_nothing_frame`: TCP's `pull` answering `Nothing` steps the clock to
-`now` at most (with a report owed), clears the pending marks of rows that
+`now` at most, clears the pending marks of rows that
 hold no report, and keeps the owed ring, the deferral marks and every
 row's `owes`, `reset` and connection (`Tcp::pull`, `Tcp::pull_report`). -/
 
@@ -73,7 +73,8 @@ theorem pull_nothing_frame
     · cases hp
   · simp only [ok.injEq, Prod.mk.injEq] at h
     obtain ⟨-, rfl⟩ := h
-    refine ⟨le_refl _, Nat.le_max_left _ _, rfl, rfl, rfl, rfl, hcnt, ?_⟩
+    obtain ⟨least, most⟩ := TcpLayerTopClosePull.quietClock_between s now
+    refine ⟨least, most, rfl, rfl, rfl, rfl, hcnt, ?_⟩
     intro j row _ hr
     exact ⟨row, hr, rfl, rfl, rfl⟩
 

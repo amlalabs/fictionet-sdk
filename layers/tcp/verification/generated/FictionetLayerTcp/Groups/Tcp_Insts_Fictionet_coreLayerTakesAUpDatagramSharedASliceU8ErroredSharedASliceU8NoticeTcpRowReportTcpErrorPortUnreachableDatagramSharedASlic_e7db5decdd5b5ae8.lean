@@ -7,6 +7,7 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetInterfaceStreams.Groups.tcp_TcpRowReport
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.Tcp_pull_report_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,8 +41,15 @@ def
     fictionet_interface_streams.tcp.TcpError)) × (Tcp M Clause0_Buffer
     Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
-  if self.reports_owed
-  then Tcp.pull_report_at memoryMemoryInst self now
-  else ok (fictionet_core.layer.Pulled.Nothing, self)
+  let self1 ←
+    if self.deferred_mask != 0#u8
+    then
+      do
+      let (_, self2) ← Tcp.step_clock memoryMemoryInst self now
+      ok self2
+    else ok self
+  if self1.reports_owed
+  then Tcp.pull_report_at memoryMemoryInst self1 now
+  else ok (fictionet_core.layer.Pulled.Nothing, self1)
 
 end fictionet_layer_tcp

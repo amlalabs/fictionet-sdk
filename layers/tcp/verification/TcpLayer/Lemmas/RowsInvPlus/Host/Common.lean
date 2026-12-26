@@ -39,8 +39,7 @@ Discharges `TcpTopInvPlus` (`RowsInvPlus` = `RowsInv` + `RecordsInv`) across all
    and `unblocked_step_plus`.
 2. `release`: `release_of_same_hostLog` (host-log-neutral `Holds.release`).
 3. `refused`: `refused_of_same_hostLog` and `refused_upperRefusal_plus`.
-4. `pull`: `pull_core_plus`, `pull_step_plus` (exact `TcpTopInvPlus` twin of
-   `TcpLayerTopClosePullStep.pull_step`, including `Takes.refused`), and
+4. `pull`: `pull_core_plus`, `pull_step_plus` (including `Takes.refused`), and
    `pull_of_same_hostLog`.
 5. `deferred`: `deferred_nothing_plus`, `deferred_reset_plus` and
    `deferred_of_same_hostLog` (the prepared-row callback is

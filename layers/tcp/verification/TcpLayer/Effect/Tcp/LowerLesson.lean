@@ -138,6 +138,14 @@ theorem unblocked_keeps_aside (run : (TcpLayerTopInv.tcpTakes mem).LayerInst.unb
 theorem pull_keeps_aside {p : fictionet_core.layer.Pulled TcpLayerTopInv.Ab}
     (run : (TcpLayerTopInv.tcpTakes mem).pull s now = ok (p, t)) : aside t = aside s := by
   replace run := (Tcp.takes_pull_eq mem s now).symm.trans run
+  obtain ⟨mid, moved, run⟩ := Library.bind_ok_inv run
+  have same : aside mid = aside s := by
+    split at moved
+    · obtain ⟨⟨_, _⟩, clock, moved⟩ := Library.bind_ok_inv moved
+      obtain rfl := Library.ok_inj moved
+      exact step_clock_keeps_aside mem clock
+    · obtain rfl := Library.ok_inj moved; rfl
+  rw [← same]
   split at run
   · rw [Tcp.pull_report_at_eq] at run
     obtain ⟨⟨_, _⟩, clock, run⟩ := Library.bind_ok_inv run

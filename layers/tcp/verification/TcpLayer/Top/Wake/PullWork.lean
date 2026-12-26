@@ -32,6 +32,11 @@ private theorem skimmed_agrees (laws : TcpStorageLaws mem) {f : conn.Conn Bf Rn 
   · obtain ⟨o, _, seen, _⟩ := laws.rows.1 t u
     exact ⟨o, o, seen, ((walk.2 u).2 fun both => inside both.2).trans seen, rfl⟩
 
+/-- Neither does the step of the clock. -/
+private theorem _root_.TcpLayerNoHangs.WorkLe.stepped (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+    (now : U64) : WorkLe mem (stepped s now) s :=
+  .inr ⟨retryBurst_stepped_le mem s now, le_of_eq (by unfold TcpLayerStepClock.stepped; split <;> rfl)⟩
+
 /-- **Pulling a report leaves no more egress work.** -/
 theorem pull_work_le (laws : TcpStorageLaws mem) {now : U64} {up : _}
     (run : (tcpTakes mem).pull s now = ok (up, next)) :
@@ -41,10 +46,13 @@ theorem pull_work_le (laws : TcpStorageLaws mem) {now : U64} {up : _}
   rw [spec] at run
   split at run
   swap
-  · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact .refl mem _
+  · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+    unfold quietClock
+    split
+    · exact .refl mem _
+    · rw [← stepped_eq]; exact .stepped mem s now
   change Tcp.pull_report mem (stepped s now) = _ at run
-  refine WorkLe.trans mem ?_
-    (.inr ⟨retryBurst_stepped_le mem s now, le_of_eq (by unfold stepped; split <;> rfl)⟩ : WorkLe mem (stepped s now) s)
+  refine WorkLe.trans mem ?_ (.stepped mem s now)
   generalize stepped s now = mid at run
   obtain ⟨count, counted⟩ : ∃ count,
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count mid.rows = ok count := by

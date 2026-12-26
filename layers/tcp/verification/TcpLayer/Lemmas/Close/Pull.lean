@@ -260,8 +260,22 @@ theorem pull_report_spec
   simp only [TcpEffect.Tcp.pull_report_eq]
   simp [hcount, hloop]
 
+/-- The clock after a pull at `now` that finds no report owed: it moves on while a segment is put off. -/
+def quietClock (s : Tcp M Bf Rn Rw Ow) (now : U64) : U64 :=
+  if s.deferred_mask = 0#u8 then s.clock else TcpLayerStepClock.effNow s now
+
+theorem quietClock_free {s : Tcp M Bf Rn Rw Ow} (free : s.deferred_mask = 0#u8) (now : U64) :
+    quietClock s now = s.clock := ite_eq_left free
+
+theorem quietClock_between (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+    s.clock.val ≤ (quietClock s now).val ∧ (quietClock s now).val ≤ max s.clock.val (Machines.callTime now) := by
+  unfold quietClock
+  split
+  · omega
+  · rw [TcpLayerStepClock.effNow_val]; omega
+
 /-- `Takes::pull` for TCP: with no report owed (`reports_owed` false) it
-answers `Nothing` and changes nothing; else the host clock steps to `now` read by
+answers `Nothing` and changes the clock at most (`quietClock`); else the host clock steps to `now` read by
 `seq::clock_at` (`TcpLayerStepClock.step_clock_ite`) and it is `Tcp::pull_report`. -/
 theorem takes_pull_spec (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
@@ -269,11 +283,20 @@ theorem takes_pull_spec (s : Tcp M Bf Rn Rw Ow) (now : U64) :
       if s.reports_owed then
         Tcp.pull_report mem (if s.clock.val < (TcpLayerStepClock.clockAt now).val then
           { s with clock := TcpLayerStepClock.clockAt now } else s)
-      else ok (.Nothing, s) := by
-  simp only [TcpEffect.Tcp.takes_pull_eq]
-  simp only [TcpEffect.Tcp.pull_report_at_eq]
-  rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped]
-  cases s.reports_owed <;> simp
+      else ok (.Nothing, { s with clock := quietClock s now }) := by
+  rw [TcpEffect.Tcp.takes_pull_eq]
+  simp only [TcpEffect.Tcp.pull_report_at_eq, TcpLayerStepClock.step_clock_eq, bind_ok, uncurry_apply_pair]
+  unfold quietClock
+  by_cases free : s.deferred_mask = 0#u8
+  · simp only [free, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+    rfl
+  · have again : TcpLayerStepClock.stepped (TcpLayerStepClock.stepped s now) now = TcpLayerStepClock.stepped s now :=
+      TcpLayerStepClock.stepped_of_le _ _ (by
+        rw [TcpLayerStepClock.stepped_clock, TcpLayerStepClock.effNow_val]; exact Nat.le_max_left _ _)
+    simp only [bne_iff_ne, ne_eq, free, not_false_eq_true, ↓reduceIte, bind_ok, again]
+    rw [show (TcpLayerStepClock.stepped s now).reports_owed = s.reports_owed by rw [TcpLayerStepClock.stepped_eq],
+      ← TcpLayerStepClock.stepped_eq]
+    rfl
 
 end loop
 
