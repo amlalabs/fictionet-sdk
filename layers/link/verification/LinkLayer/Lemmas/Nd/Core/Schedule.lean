@@ -51,6 +51,17 @@ theorem forget6_spec (s : ArrayLink) (at' : Usize) {row : nd.Neighbour6} (read :
   rw [mem_cache_ref, Std.bind_ok, index, Std.bind_ok, note_ns_evicted_spec, Std.bind_ok, mem_cache_mut, array_as_mut_eq,
     Std.bind_ok, uncurry_apply_pair, update, Std.bind_ok]
 
+/-- `apply6` with no entry to write and nothing to tell forgets the row it finds. -/
+theorem apply6_forgets (s : ArrayLink) (now : U64) {address : U128} {place : Usize} {actions : nd.Actions}
+    (found : nd.Nd.place Mem s.nd address = ok place) (inside : place.val < 8)
+    (keeps : actions.routers = .Keep) (quiet : actions.queued ≠ .Unreachable) :
+    discovery.Link.apply6 Mem s now address none actions .No = discovery.Link.forget6 Mem s place := by
+  have inside : place < 8#usize := inside
+  unfold discovery.Link.apply6
+  cases queued : actions.queued <;>
+    simp only [keeps, queued, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, found, cache_len_eq, inside]
+  exact absurd queued quiet
+
 export LinkLayerState (owe_up_spec)
 
 /-- What `owe_up_any_spec` gives about `b`, `s'`. -/
