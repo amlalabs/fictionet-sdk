@@ -171,6 +171,22 @@ fn a_listeners_syn_ack_goes_on_for_three_minutes() {
     goes_on_for_three_minutes(&mut host);
 }
 
+/// The answer to the SYN and the data come in the millisecond of the dial, and the peer acknowledges no data.
+#[test]
+fn data_goes_on_for_three_minutes_after_the_dial() {
+    let mut host = Host::new();
+    host.net.poll(Instant::from_micros(900), &mut host.wire);
+    let stream = host.dial();
+    host.net.poll(Instant::from_micros(900), &mut host.wire);
+    let syn = host.wire.tx.remove(0);
+    let port = u16::from_be_bytes([syn[20], syn[21]]);
+    let nxt = u32::from_be_bytes([syn[24], syn[25], syn[26], syn[27]]).wrapping_add(1);
+    host.wire.rx.push(peer(port, ISS, nxt, SYN | ACK, 1000, b""));
+    assert_eq!(poll(&mut host, 900), [ACK]);
+    host.net.tcp_mut(&stream).send(b"abc").unwrap();
+    goes_on_for_three_minutes(&mut host);
+}
+
 /// The peer is heard last at `HEARD`. Keep-alives go `every` so often, but for the first no sooner than the
 /// retransmission timeout of a second after the one before, and each 900 us into a millisecond. Gives when the last
 /// one went and when the connection is over.
