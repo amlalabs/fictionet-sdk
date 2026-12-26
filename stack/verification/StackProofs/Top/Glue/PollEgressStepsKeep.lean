@@ -35,13 +35,14 @@ structure EgressStepsKeep (Q : iface.InterfaceOf R MB → D → Prop) (isIp : Bo
   lower_step : ∀ {s : iface.InterfaceOf R MB} {stack : Stack R MB} {dev dev' : D} {went : iface.Went},
     iface.egress.InterfaceOf.lower_step driver s.stack now dev = ok (went, stack, dev') →
       Q s dev → Q { s with stack } dev'
+  lookups : ∀ {s s' : iface.InterfaceOf R MB} {dev : D}, LookupsTold s s' → Q s dev → Q s' dev
 
 /-- `Q` holds, or held before the one end of the reassemblies past their deadline that follows a drain into a
 full device and ends the loop. -/
 def EgressEndsWith (Q : iface.InterfaceOf R MB → D → Prop) (s : iface.InterfaceOf R MB) (dev : D) : Prop :=
   Q s dev ∨ ∃ (before : iface.InterfaceOf R MB) (ip : StackEffect.StackIp R MB), Q before dev ∧
     fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) before.stack.ip before.stack.last_now = ok ip ∧
-    s = { before with stack := { before.stack with ip } }
+    LookupsTold { before with stack := { before.stack with ip } } s
 
 variable {Q : iface.InterfaceOf R MB → D → Prop} {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -159,12 +160,16 @@ theorem phase (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : St
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     (holds : Q start.ifaceState start.dev) :
     EgressEndsWith Q out.ifaceState out.dev ∧ (resume = true → Q out.ifaceState out.dev) := by
-  refine run.keeps_end
-    (Holds := fun s resume => EgressEndsWith Q s.ifaceState s.dev ∧ (resume = true → Q s.ifaceState s.dev))
-    (fun run => ?_) (fun _ _ kept => kept) fun _ _ kept => kept
+  obtain ⟨_, _, _, run, settled⟩ := run
+  have told := EgressEnd.settle_iface settled
+  rw [EgressEnd.settle_dev settled]
   cases run with
-  | full lower ended => exact ⟨.inr ⟨_, _, keep.drain lower holds, ended, rfl⟩, nofun⟩
-  | ready lower turns => exact have kept := keep.rounds turns (keep.drain lower holds); ⟨.inl kept, fun _ => kept⟩
+  | full lower ended =>
+    obtain rfl := EgressEnd.full_stops settled
+    exact ⟨.inr ⟨_, _, keep.drain lower holds, ended, told⟩, nofun⟩
+  | ready lower turns =>
+    have kept := keep.lookups told (keep.rounds turns (keep.drain lower holds))
+    exact ⟨.inl kept, fun _ => kept⟩
 
 section Loop
 
@@ -210,8 +215,8 @@ variable {Q : iface.InterfaceOf R MB → D → Prop} {isIp udpEmpty tcpIdle : Bo
 
 private theorem ends (keep : EgressLoopKeep Q isIp driver now tcp udp) {s : iface.InterfaceOf R MB} {dev : D}
     (ended : EgressEndsWith Q s dev) : Q s dev := by
-  rcases ended with holds | ⟨_, _, holds, ran, rfl⟩
-  exacts [holds, keep.expire ran holds]
+  rcases ended with holds | ⟨_, _, holds, ran, told⟩
+  exacts [holds, keep.lookups told (keep.expire ran holds)]
 
 theorem phase (keep : EgressLoopKeep Q isIp driver now tcp udp) {start out : State} {before changed resume : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)

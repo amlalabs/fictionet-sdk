@@ -42,6 +42,7 @@ theorem egress_steps_keep_copy :
     tcp_step := fun ran => current ((tcp_step_keeps_ip_property (six_kept _) isIp driver tcp udp ran).1 rfl)
       (tcp_step_keeps_cache ran)
     udp_step := fun ran => current ((udp_step_keeps_ip_property (six_kept _) isIp driver tcp udp ran).1 rfl)
-      (udp_step_keeps_cache ran) }
+      (udp_step_keeps_cache ran)
+    lookups := fun told => current (congrArg (·.six) told.host) (by obtain ⟨_, _, rfl, _⟩ := told; exact ⟨rfl, rfl, rfl, rfl⟩) }
 
 end StackGlue.Poll

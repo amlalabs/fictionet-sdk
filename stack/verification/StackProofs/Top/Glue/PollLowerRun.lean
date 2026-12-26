@@ -207,64 +207,6 @@ theorem lower_idle_then_transport_idle
 
 #print axioms lower_idle_then_transport_idle
 
-/-- A blocking round asks for resume when it ended with a message IP can send now, with a datagram
-of UDP that it still wants to send now, or after a transport retry whose lower step found no frame. The resumed state includes that idle writeback. -/
-theorem egress_round_retry_of_resume
-    {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {changed marked : Bool} {ended : EgressEnd}
-    (step : egressRound isIp udpEmpty tcpIdle driver now tcp udp start changed = ok (.stop out marked ended))
-    (again : ended.resumes = true) :
-    StackEffect.owesNow out.ifaceState.stack = true ∨
-    (udpEmpty = false ∧ fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-      udp.fictionet_layer_udpmemoryMemoryInst out.sockets.udp.udp = ok 0#u64) ∨
-    ∃ tick udpState due waits ifaceState dev afterSockets changedAfter stack nextDev,
-      Stack.impl.last_now start.ifaceState.stack = ok tick ∧ (due || waits) = true ∧
-      iface.egress.InterfaceOf.turn isIp driver tcp udp start.ifaceState now start.dev
-        { start.sockets with tcp := { start.sockets.tcp with now := tick }, udp := udpState }
-        (due, waits) changed =
-        ok (.Retry, ifaceState, dev, afterSockets, changedAfter) ∧
-      iface.egress.InterfaceOf.lower_step driver ifaceState.stack now dev =
-        ok (.Nothing, stack, nextDev) ∧
-      out = ⟨{ ifaceState with stack }, nextDev, afterSockets⟩ ∧ marked = true := by
-  unfold egressRound egressRoundBody at step
-  obtain ⟨tick, clock, step⟩ := Library.bind_ok_inv step
-  obtain ⟨due, _, step⟩ := Library.bind_ok_inv step
-  obtain ⟨⟨udpState, waits⟩, asks, step⟩ := Library.bind_ok_inv step
-  simp only [uncurry_apply_pair] at step
-  by_cases enabled : (due || waits) = true
-  · simp only [enabled, ↓reduceIte] at step
-    obtain ⟨⟨went, state, dev, sockets, changedAfter⟩, turn, step⟩ := Library.bind_ok_inv step
-    cases went with
-    | Retry =>
-      obtain ⟨⟨lower, stack, nextDev⟩, sent, step⟩ := Library.bind_ok_inv step
-      cases lower with
-      | Nothing =>
-        have eq := Library.ok_inj step
-        cases eq
-        exact .inr (.inr ⟨tick, udpState, due, waits, state, dev, sockets, changedAfter, stack, nextDev,
-          clock, enabled, turn, sent, rfl, rfl⟩)
-      | Retry => exact (lower_step_not_retry driver now _ _ _ _ sent).elim
-      | Full => obtain ⟨_, _, step⟩ := Library.bind_ok_inv step; cases Library.ok_inj step; cases again
-      | Sent =>
-        obtain ⟨⟨canContinue, drained, outDev, changed⟩, _, step⟩ := Library.bind_ok_inv step
-        obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
-        cases canContinue <;> cases Library.ok_inj step
-        cases again
-    | Sent => cases Library.ok_inj step
-    | Nothing =>
-      obtain ⟨_, on, step⟩ := Library.bind_ok_inv step
-      cases Library.ok_inj step
-      obtain rfl : _ = true := again
-      refine (StackEffect.goesOn_true on).imp_right fun ⟨asked, wake⟩ => .inl ⟨?_, wake⟩
-      cases udpEmpty with
-      | false => rfl
-      | true => cases asked; cases Library.ok_inj asks
-    | Full => cases Library.ok_inj step; cases again
-  · simp only [enabled] at step
-    cases Library.ok_inj step; exact .inl again
-
-#print axioms egress_round_retry_of_resume
 
 #print axioms lower_step_not_retry
 #print axioms lower_drain_lift

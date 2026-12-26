@@ -237,7 +237,7 @@ theorem pull_phase_maintained {s s' : iface.InterfaceOf R MB} {ss after : Socks}
 theorem pull_phase_keeps_link (K : LinkSends Kept)
     {s s' : iface.InterfaceOf R MB} {ss after : Socks} {quiet : Bool}
     (ran : iface.InterfaceOf.pull_phase tcp udp s ss = ok (quiet, s', after)) (ready : Kept s.stack.last_now s.stack.link) :
-    Kept s'.stack.link :=
+    Kept s'.stack.last_now s'.stack.link :=
   have ⟨_, _, maintained⟩ := pull_phase_maintained ran
   maintenance_now_keeps_link K maintained ready
 
@@ -373,7 +373,8 @@ theorem udp_step_keeps_link (K : LinkSendKeeps Kept)
 theorem LinkSends.steps (K : LinkSends Kept) {isIp : Bool} :
     EgressStepsKeep (fun (s : iface.InterfaceOf R MB) _ => Kept s.stack.last_now s.stack.link)
       isIp driver now tcp udp :=
-  ⟨⟨tcp_step_keeps_link K.toLinkSendKeeps, udp_step_keeps_link K.toLinkSendKeeps⟩, lower_step_keeps_link K⟩
+  ⟨⟨tcp_step_keeps_link K.toLinkSendKeeps, udp_step_keeps_link K.toLinkSendKeeps⟩, lower_step_keeps_link K,
+    fun ⟨_, _, same, _⟩ kept => same ▸ kept⟩
 
 private theorem egress_loop_keeps_link (K : LinkSends Kept) {isIp udpEmpty : Bool} {start out : State}
     {before changed : Bool} (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :

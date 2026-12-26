@@ -52,6 +52,9 @@ theorem reasm_steps_keep :
     unfold ReasmSettled
     rw [udp_step_keeps_clock ran]
     exact (udp_step_keeps_ip_property (reasmKeeper _) isIp p.driver p.tcp p.udp ran).1 later
+  lookups := fun ⟨_, _, same, heard⟩ later => by
+    subst same
+    exact heard.elim (· ▸ later) fun ran => later.same (by rw [unblocked_shape ran])
   expire ran later := later.expire StackDriven.ipMem_laws ran
 
 /-- After the end of the reassemblies past their deadline. -/
