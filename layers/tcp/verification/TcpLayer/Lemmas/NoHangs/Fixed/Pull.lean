@@ -47,8 +47,8 @@ theorem TableKept.skimmed (laws : TcpStorageLaws mem) {t t' : Rw} {lo hi : Nat}
     | some row =>
       refine ⟨row, before, ?_⟩
       dsimp only [skim] at same
-      split at same <;> (obtain rfl := Option.some.inj same; exact .same rfl rfl)
-  · exact ⟨row', ((hs.2 i).2 inside).symm.trans read, .same rfl rfl⟩
+      split at same <;> (obtain rfl := Option.some.inj same; exact ⟨.same rfl rfl, .same rfl⟩)
+  · exact ⟨row', ((hs.2 i).2 inside).symm.trans read, .same rfl rfl, id⟩
 
 theorem TableKept.loopOut (laws : TcpStorageLaws mem) {t t' : Rw} {b b' : Bool} {count at_ : Usize}
     {p : fictionet_core.layer.Pulled (fictionet_interface_streams.Notice
@@ -68,8 +68,8 @@ theorem TableKept.loopOut (laws : TcpStorageLaws mem) {t t' : Rw} {b b' : Bool} 
       split at read
       · next at_ =>
         obtain rfl := Option.some.inj (Library.ok_inj read)
-        exact ⟨r, at_ ▸ htr, .same rfl rfl⟩
-      · exact ⟨row', read, .same rfl rfl⟩
+        exact ⟨r, at_ ▸ htr, .same rfl rfl, .same rfl⟩
+      · exact ⟨row', read, .same rfl rfl, id⟩
 
 /-- **The trait's `pull` keeps the host.** -/
 theorem pull_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow} {now : U64} {n : Usize} {pl}

@@ -2,9 +2,7 @@ import StackProofs.Top.Accept.DialOver
 import StackProofs.Top.Accept.DialsBefore
 import StackProofs.Top.Accept.LimitsKept
 import StackProofs.Top.Accept.LimitsTold
-import StackProofs.Top.Accept.QuietSends
-import StackProofs.Top.Accept.TcpRunsKept
-import StackProofs.Top.Glue.PollTcpSetsNamed
+import StackProofs.Top.Accept.OptionsOnRecord
 
 /-! # Every call keeps the time limits and the keep-alives of the dials
 
@@ -26,82 +24,6 @@ open StackGlue.Poll
 variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {call : PublicCall p before after}
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g told : Program} {r : Records} {step : Step}
-
-section Given
-
-variable {A : Type} {pick : TcpTop.Given → Option A} {kind : fictionet_interface_streams.tcp.TcpSetting → Option Nat}
-  {asked : Nat → A} {nm : fictionet_interface_streams.tcp.TcpName} {made : List (TcpSettleCall × TcpSettleAnswer)}
-
-/-- The last setting of a kind that TCP took is the one of the last SET, when TCP refused none. -/
-private theorem given_of_calls (sends : ∀ octets, pick (.octets octets) = none)
-    (reads : ∀ setting, (TcpTop.givenOf (tcpSettingAsk setting)).bind pick = (kind setting).map asked)
-    (taken : ∀ c ∈ made, ∀ setting data why out, c ≠ (.inl (.Set nm setting, data), .inl (.Refused why, out)))
-    (ms : Nat) : ((made.flatMap (TcpTop.givenBy (tcpNameId nm))).filterMap pick).getLast?.getD (asked ms) =
-      asked (settingNow (userCalls (tcpHostEvents made)) nm kind ms) := by
-  induction made generalizing ms with
-  | nil => rfl
-  | cons c rest ih =>
-    have one : ((TcpTop.givenBy (tcpNameId nm) c).filterMap pick).getLast?.getD (asked ms) =
-        asked (settingNow (userCalls (tcpHostEvents [c])) nm kind ms) := by
-      have taken := taken c List.mem_cons_self
-      obtain ⟨⟨call, data⟩ | _, ⟨answer, out⟩ | _⟩ := c <;> try rfl
-      rw [userCalls_tcpHostEvents_cons_inl]
-      cases call <;> cases answer <;> try rfl
-      · rename_i who setting
-        by_cases same : who = nm
-        · subst same
-          have reads := reads setting
-          cases given : TcpTop.givenOf (tcpSettingAsk setting) <;> cases is : kind setting <;>
-            simp_all [TcpTop.givenBy, tcpReading, settingNow, userCallOf, userCalls, tcpHostEvents]
-        · simp [TcpTop.givenBy, tcpReading, settingNow, userCallOf, userCalls, tcpHostEvents, same,
-            fun is => same (tcpNameId_inj is)]
-      · rename_i who setting why
-        have other : who ≠ nm := fun is => taken setting data why out (is ▸ rfl)
-        cases why <;> simp [TcpTop.givenBy, settingNow, userCallOf, userCalls, tcpHostEvents, other]
-      · simp only [TcpTop.givenBy, tcpReading, TcpTop.givenOf]
-        split <;> simp [sends, settingNow, userCallOf, userCalls, tcpHostEvents]
-    rw [← List.singleton_append, userCalls_tcpHostEvents_append, settingNow_append,
-      ← ih (fun c there => taken c (List.mem_cons_of_mem _ there)), ← one, List.flatMap_append, List.flatMap_singleton,
-      List.filterMap_append, List.getLast?_append]
-    cases ((rest.flatMap (TcpTop.givenBy (tcpNameId nm))).filterMap pick).getLast? <;> simp
-
-/-- So the record goes on as the calls do. -/
-private theorem given_goes_on (sends : ∀ octets, pick (.octets octets) = none)
-    (reads : ∀ setting, (TcpTop.givenOf (tcpSettingAsk setting)).bind pick = (kind setting).map asked)
-    (taken : ∀ c ∈ made, ∀ setting data why out, c ≠ (.inl (.Set nm setting, data), .inl (.Refused why, out)))
-    {ms : Nat} {old new : List TcpTop.Given} {events : List TcpLayerTopJoin.LayerEvSettle}
-    (past : (old.filterMap pick).getLast?.getD (asked ms) = asked (settingNow (userCalls events) nm kind ms))
-    (added : new = made.flatMap (TcpTop.givenBy (tcpNameId nm))) :
-    ((old ++ new).filterMap pick).getLast?.getD (asked ms) =
-      asked (settingNow (userCalls (events ++ tcpHostEvents made)) nm kind ms) := by
-  rw [userCalls_append_tcpHostEvents, settingNow_append, ← given_of_calls sends reads taken, ← past, ← added,
-    List.filterMap_append, List.getLast?_append]
-  cases (new.filterMap pick).getLast? <;> rfl
-
-end Given
-
-/-- The host calls of a call that is no poll, on TCP's record. No OPEN of them comes after a SET. -/
-theorem _root_.StackGlue.Poll.PublicCall.Saw.madeCalls (saw : call.Saw m next seen) (noPoll : call.isPoll = false)
-    (kept : PublicTcpTableKept p before.sockets.tcp) :
-    ∃ made, PublicObservation.tcps seen = tcpHostEvents made ∧
-      CallsOnRecord m.tcpLog made (PublicObservation.tcpSteps seen) ∧ SetsLast made := by
-  have none_ (steps : PublicObservation.tcpSteps seen = []) (events : PublicObservation.tcps seen = []) :
-      ∃ made, PublicObservation.tcps seen = tcpHostEvents made ∧
-        CallsOnRecord m.tcpLog made (PublicObservation.tcpSteps seen) ∧ SetsLast made :=
-    ⟨[], events, steps ▸ .nil, .nil⟩
-  have whole := saw
-  cases saw with
-  | nothing | receiveLimit => exact none_ rfl rfl
-  | poll _ polls => cases noPoll.symm.trans polls
-  | tcp _ made named steps _ _ onRecord =>
-    exact ⟨made, congrArg Records.tcpEvents (recordsSeen_tcpRanSeen steps made), by rwa [tcpRanSeen_tcpSteps],
-      named.sets_last kept⟩
-  | udp _ _ _ named | made _ _ _ _ named =>
-    have quiet := whole.udp_noTcp (by cases call <;> first | rfl | exact (named : False).elim)
-    exact none_ quiet.1 quiet.2
-  | setting _ _ _ _ named =>
-    have quiet := quiet_of_saw (by cases call <;> first | rfl | exact (named : False).elim) whole
-    exact none_ quiet.tcpSteps quiet.tcps
 
 theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (limits : LimitsKept g r)
@@ -137,14 +59,12 @@ theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries
   have opens : ∀ x ∈ recordOf r (tcpNameId d.nm), ¬ TcpTop.Closes x.ev := fun x there is => closed ⟨x, there, is⟩
   cases polled : call.isPoll with
   | true =>
-    obtain ⟨uncalled, rfl⟩ : userCalls (recordsSeen seen items).tcpEvents = [] ∧ told = g := by
-      obtain ⟨tt, -, ti⟩ := tells
-      rw [c.ran.shown.said] at tt ti
-      cases call <;> first | exact ⟨tt, ti rfl⟩ | cases polled
+    have none_ := c.poll_gives_nothing polled (tcpNameId d.nm)
+    obtain rfl : told = g := by
+      obtain ⟨-, -, same⟩ := tells
+      rw [c.ran.shown.said] at same
+      cases call <;> first | exact same rfl | cases polled
     have old := limits d dialled quiet
-    have none_ : TcpTop.givenOn (recordOf (recordsSeen seen items) (tcpNameId d.nm)) = [] :=
-      TcpTop.no_given_entry (tcpRel_of_reached with_.reached with_.records with_.holds)
-        (tcpRel_of_reached c.there c.records c.holds) (no_call_of_userCalls uncalled) _
     refine ⟨?_, fun _ => old.option opens, fun _ => ?_⟩
     · have none_ : TcpTop.limitsOf (untilClosed (recordOf (recordsSeen seen items) (tcpNameId d.nm))) = [] :=
         List.filterMap_eq_nil_iff.mpr fun given inside => by
@@ -172,7 +92,7 @@ theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries
       · rw [same, options]; exact (limits d was quiet).option opens
       · exact settled fun is => let ⟨x, there, is⟩ := over.mp is; opens' x there is
       · exact settled
-    obtain ⟨made, events, onRecord, last⟩ := c.saw.madeCalls polled with_.table
+    obtain ⟨made, events, onRecord, last, -⟩ := c.saw.madeCalls polled with_.reached with_.table
     have came := (tells.dials.2.2.2 d dialled).imp_right fun ⟨_, _, _, _, opened⟩ => opened
     have taken : ∀ c ∈ made, ∀ setting data why out,
         c ≠ (.inl (.Set d.nm setting, data), .inl (.Refused why, out)) := by

@@ -19,7 +19,7 @@ them; a reset it owes, or a cookie SYN,ACK it queues, goes through
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpLayerTopInv
+open TcpLayerTopInv TcpRowKept
 
 set_option autoImplicit false
 
@@ -43,8 +43,8 @@ theorem cookie_overflow_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
     (h : cookie.Tcp.cookie_overflow mem s n d sg now mtu = ok r) (hq : HostKept mem s₁ s) :
     HostKept mem s₁ r.2 := by
   cases (TcpEffect.Cookie.cookie_overflow_effect mem s n d sg now mtu r).mp h with
-  | queued _ _ _ _ _ _ _ queue => exact queue_owed_kept laws queue hq
-  | full _ _ _ _ _ _ _ queue => exact queue_owed_kept laws queue hq
+  | queued _ _ _ _ _ _ _ queue => exact queue_owed_kept laws queue (fun _ => by simp [TcpEffect.Cookie.cookieOwed, NO_RESET]) hq
+  | full _ _ _ _ _ _ _ queue => exact queue_owed_kept laws queue (fun _ => by simp [TcpEffect.Cookie.cookieOwed, NO_RESET]) hq
   | _ => exact hq
 
 /-- `open_cookie_listener` writes the listening row back where it read it. -/
@@ -79,14 +79,19 @@ theorem at_row_kept (laws : TcpStorageLaws mem) {h h' : Tcp M Bf Rn Rw Ow} {at' 
         exact hq.of_frame (.some laws slot (by kept_auto))
     cases arrive with
     | vacant slot => exact kept.of_frame (.none laws slot)
-    | @live _ _ row' back _ _ _ _ _ slot _ _ _ owe =>
+    | @live row _ row' back _ _ _ _ _ slot _ _ fields owe =>
+      have row_ : RowKept row' row := by kept_auto
       have hp : HostKept mem s₁ (if row'.reports.pending
           then { h1 with rows := back (some row'), reports_owed := true }
           else { h1 with rows := back (some row') }) := by
-        split <;> exact kept.of_frame (.some laws slot (by kept_auto))
+        split <;> exact kept.of_frame (.some laws slot row_)
       cases owe with
       | none => exact hp
-      | reset _ _ owe => exact owe_with_ts_kept laws owe hp
+      | reset _ _ owe =>
+        refine owe_with_ts_kept laws owe (fun was => ?_) hp
+        cases fields with
+        | quiet _ => exact reset_none_lives
+        | live _ _ _ _ _ => exact (row_.plain ((kept.plain was).slot laws slot)).lives
 
 /-- The segment on the host after its clock step: `Found` keeps the arena counts. -/
 theorem found_kept (laws : TcpStorageLaws mem) {s1 s' : Tcp M Bf Rn Rw Ow}
@@ -98,7 +103,7 @@ theorem found_kept (laws : TcpStorageLaws mem) {s1 s' : Tcp M Bf Rn Rw Ow}
   cases found with
   | untaken _ overflow => exact cookie_overflow_kept laws overflow hq
   | closed _ overflow _ _ _ _ owe =>
-    exact owe_with_ts_kept laws owe (cookie_overflow_kept laws overflow hq)
+    exact owe_with_ts_kept laws owe (fun _ => reset_none_lives) (cookie_overflow_kept laws overflow hq)
   | cookie _ overflow => exact cookie_overflow_kept laws overflow hq
   | row _ tick confirm atRow =>
     exact at_row_kept laws
@@ -106,7 +111,7 @@ theorem found_kept (laws : TcpStorageLaws mem) {s1 s' : Tcp M Bf Rn Rw Ow}
   | gone _ tick _ overflow =>
     exact cookie_overflow_kept laws overflow (tick_row_for_take_kept laws tick hq)
   | goneClosed _ tick _ overflow _ _ _ _ _ owe =>
-    exact owe_with_ts_kept laws owe
+    exact owe_with_ts_kept laws owe (fun _ => reset_none_lives)
       (cookie_overflow_kept laws overflow (tick_row_for_take_kept laws tick hq))
   | goneCookie _ tick _ overflow =>
     exact cookie_overflow_kept laws overflow (tick_row_for_take_kept laws tick hq)

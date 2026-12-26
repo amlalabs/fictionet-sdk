@@ -17,6 +17,14 @@ set_option autoImplicit false
 
 namespace TcpRowKept
 
+/-- The marks of ECN alone are written. -/
+theorem «TcpEffect.enterSackPreRefresh» {B E : Type} {self row : conn.Conn B E} :
+    PlainKept (TcpEffect.enterSackPreRefresh self row) row := fun plain =>
+  ⟨plain.offers, by
+    unfold TcpEffect.enterSackPreRefresh TcpEffect.enterSackEcnState
+    dsimp only
+    split <;> exact plain.enabled, plain.agreed, plain.lives, plain.reset⟩
+
 theorem «TcpEffect.EnterSackDupStep»
     {B E : Type}
     {iR : core.convert.AsRef B (Slice Std.U8)}

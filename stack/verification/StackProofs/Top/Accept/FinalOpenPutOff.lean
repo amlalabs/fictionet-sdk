@@ -1,16 +1,14 @@
 import StackProofs.Acceptance.Late
 import StackProofs.Top.Accept.AtRest
 import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Accept.PutOffAtRest
 import TcpLayer.Top.Wake.PutOff
 
 /-! # OPEN: what TCP put off is held, in a stack at rest
 
-NOT PROVED. Maintenance that takes a Link notice and setters that change the socket configuration tell TCP to try again.
-A lookup the stack puts off gets a turn before a quiet poll ends, or is made ready for the next poll if the device refused
-a frame. A full cache can still make a hop wait without a request on the log, as allowed by `NoRequestYet` when its
-conditions hold.
-
-A frame delivered to a transport can advance IP's clock past a route's end without waking TCP to use the new next hop. -/
+NOT PROVED. A connection over IPv4 that is put off waits for its next hop at the time of the rest, or its source or its
+next hop is missing in IP's record (`Stood.connection_held4`). What is left: the paths over IPv6, a destination in 0/8 or
+127/8, and that a path with no next hop in one run of IP's record has none in any other. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

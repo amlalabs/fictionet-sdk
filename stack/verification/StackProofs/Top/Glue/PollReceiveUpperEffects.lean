@@ -54,13 +54,16 @@ private theorem deliver_ip_held_upper_run {start out : Ip} {before after : S} {n
     cases (Library.ok_pair_inj handoff).1
     exact (ReceiveUpperRun.arrive arrive).trans follow
 
-private theorem deliver_ip_packet_upper_run {start out : Ip} {before after : S} {now : U64}
+/-- What the transports hear of a packet once they are told of a route that ends. -/
+theorem deliver_ip_packet_told_run {start out : Ip} {before told after : S} {now : U64}
     {packet : fictionet_interface_packets.ToIp (Slice U8)} {refusal : Option fictionet_interface_packets.Taken}
-    (run : deliver_ip_packet upper start before now packet = ok (refusal, out, after)) :
-    ReceiveUpperRun upper before after := by
+    (first : StackEffect.RouteTold upper start now before told)
+    (run : deliver_ip_packet upper start before now packet = ok (refusal, out, after)) : ReceiveUpperRun upper told after := by
   unfold deliver_ip_packet at run
-  obtain ⟨_, told, run⟩ := StackEffect.RouteTold.of_run run
-  refine (told.keeps (P := ReceiveUpperRun upper before) .same .unblock).trans ?_
+  obtain ⟨_, ⟨_, reads, tells⟩, run⟩ := StackEffect.RouteTold.of_run run
+  obtain ⟨_, read, tell⟩ := first
+  cases Library.ok_inj (read.symm.trans reads)
+  cases Library.ok_inj (tell.symm.trans tells)
   obtain ⟨⟨arrival, ip⟩, _, run⟩ := Library.bind_ok_inv run
   cases arrival with
   | Done =>
@@ -91,6 +94,15 @@ private theorem deliver_ip_packet_upper_run {start out : Ip} {before after : S} 
       have equality := Library.ok_inj run
       cases equality
       exact (ReceiveUpperRun.arrive arrive).trans (error_taken_upper_run learned)
+
+theorem deliver_ip_packet_upper_run {start out : Ip} {before after : S} {now : U64}
+    {packet : fictionet_interface_packets.ToIp (Slice U8)} {refusal : Option fictionet_interface_packets.Taken}
+    (run : deliver_ip_packet upper start before now packet = ok (refusal, out, after)) :
+    ReceiveUpperRun upper before after := by
+  have whole := run
+  unfold deliver_ip_packet at run
+  obtain ⟨_, told, -⟩ := StackEffect.RouteTold.of_run run
+  exact (told.keeps (P := ReceiveUpperRun upper before) .same .unblock).trans (deliver_ip_packet_told_run told whole)
 
 /-- Factor the actual native frame return, including held delivery, the
 optional path lesson, and notification of unblocked transports. -/

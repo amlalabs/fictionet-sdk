@@ -254,7 +254,7 @@ private theorem InEgress.settle {s : p.State} (live : InEgress b Holds tick s) (
 /-- The rounds leave the lookups the turn that they have. -/
 private theorem rounds_keep_now {isIp : Bool} {now : time.Instant} :
     EgressStepsKeep (fun (s : p.Iface) _ => s.stack.lookups = .Now) isIp p.driver now p.tcp p.udp :=
-  ⟨⟨fun ran => (tcp_step_send_kept ran).lookups, fun ran => (udp_step_send_kept ran).lookups⟩,
+  ⟨⟨fun ran => (tcp_step_send_kept ran).2, fun ran => (udp_step_send_kept ran).2⟩,
     lower_step_keeps_lookups_now⟩
 
 /-- A phase: the drain, and rounds until the egress is blocked. Where another follows, the lookups got their turn, or

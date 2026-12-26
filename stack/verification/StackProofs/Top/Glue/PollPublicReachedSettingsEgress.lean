@@ -205,13 +205,14 @@ private theorem until_blocked_entries {isIp udpEmpty tcpIdle : Bool} {start out 
     induction run with
     | stop ran => exact egress_round_entries ran
     | next ran _ ih => exact ih.trans (egress_round_entries ran)
-  refine run.keeps ⟨fun turn kept => ?_, fun _ kept => ⟨kept.entries, kept.receive, kept.send⟩,
-    fun _ kept => ⟨kept.entries, kept.receive, kept.send⟩⟩ fun run => ?_
-  · cases turn with
-    | turn _ => exact kept
-    | told _ _ above =>
-      obtain ⟨_, _, _, _, rfl⟩ := StackEffect.socket_unblocked_ran above
-      exact ⟨kept.entries, kept.receive, kept.send⟩
+  refine run.keeps {
+    lookups := fun turn kept => match turn with
+      | .turn .. => kept
+      | .told _ _ above => by
+        obtain ⟨_, _, -, -, rfl⟩ := StackEffect.socket_unblocked_ran above
+        exact ⟨kept.entries, kept.receive, kept.send⟩
+    textWaits := fun _ kept => ⟨kept.entries, kept.receive, kept.send⟩
+    runTimers := fun _ kept => ⟨kept.entries, kept.receive, kept.send⟩ } fun run => ?_
   cases run with
   | full _ => exact ⟨rfl, rfl, rfl⟩
   | ready _ turns => have kept := rounds turns; exact ⟨kept.entries, kept.receive, kept.send⟩

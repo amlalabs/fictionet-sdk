@@ -105,7 +105,7 @@ theorem StandsWith.not_left_step {seen : List (PublicObservation p)} {step : Ste
       cases asked with
       | Set _ setting =>
         cases setting with
-        | R2Ms ms => exact ((stands.reached.set_named stands.table reached made taken).1 ms rfl).elim
+        | R2Ms ms => exact (made.sets_options stands.table taken : False).elim
         | _ => exact leaves.elim
       | Close => cases leaves; exact .inl rfl
       | Abort => cases leaves; exact .inr (.inl rfl)

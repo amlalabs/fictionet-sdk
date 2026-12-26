@@ -24,6 +24,15 @@ theorem «fictionet_layer_tcp.user.Conn.queue_active_reset»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.user.Conn.queue_active_reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok r) :
     RowKept r self := by
-  kept_read _root_.TcpEffect.queue_active_reset_eq
+  rw [_root_.TcpEffect.queue_active_reset_eq] at h
+  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+  split at h
+  · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+    cases Library.ok_inj h
+    exact ⟨rfl, .same rfl rfl, fun plain => { plain with reset := plain.lives }⟩
+  · cases Library.ok_inj h
+    exact ⟨rfl, .same rfl rfl, fun plain => { plain with reset := plain.lives }⟩
 
 end TcpRowKept

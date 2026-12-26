@@ -40,7 +40,7 @@ theorem messages_at_rest (stood : Stood o s n state m g r) (rest : AtRest state 
     obtain ⟨to_, _, -, is, -⟩ := id put
     rw [← is] at put ⊢
     cases to_ with
-    | V4 hop => exact put_off_waits4 stood rest medium put
+    | V4 hop => exact put_off_waits4 stood rest put
     | V6 hop => exact FinalOpen.put_off_waits6 stood rest medium put
 
 end StackAccept

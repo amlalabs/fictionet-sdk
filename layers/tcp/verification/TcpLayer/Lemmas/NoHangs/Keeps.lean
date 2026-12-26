@@ -16,14 +16,14 @@ import TcpLayer.Effect.Tcp.DeferredChosen
 
 /-! # What every call keeps of TCP's host
 
-`keeps_host`: every call `MeetsRfc` makes of the TCP layer and of its host API but `deferred`, from a
-related state, keeps the host (`HostKept`): the rows are written only through `row_mut`, each row
+Every call `MeetsRfc` makes of the TCP layer and of its host API but `deferred`, and the setting that
+offers ECN, keeps the host (`HostKept`) from a related state: the rows are written only through `row_mut`, each row
 written back kept (`Effect/RowKept`), or with its send room written, which keeps the buffer's length
 (`send_room_write_spec`); and the owed arena only through `as_mut`, whose write-back keeps its length
-(`SliceLawful`). So a fact a kept host keeps, and `deferred` too, is kept by every call.
+(`SliceLawful`).
 
-`deferred` puts a row or a reset off, so it does not keep `HostKept`; it keeps the arena counts
-(`deferred_fixed`), and with them every call does (`keeps_fixed`). -/
+`deferred` puts a row or a reset off, so it does not keep `HostKept`. It and that setting keep the arena
+counts (`deferred_fixed`, `call_fixed`), and with them every call does (`keeps_fixed`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -89,17 +89,33 @@ theorem deferred_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw O
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     split at e' <;> (rw [ok.injEq] at e'; subst e'; exact p1.of_frame hc.1 rfl hc.2)
 
-/-- Every call of the application keeps the host. -/
+/-- Every call of the application that does not offer ECN keeps the host. -/
 theorem call_kept {s s' : Tcp M Bf Rn Rw Ow} {l h now q x}
-    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (e : (tcpHostApi mem).call s now q = ok (x, s')) :
-    HostKept mem s s' := by
+    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (e : (tcpHostApi mem).call s now q = ok (x, s'))
+    (noEcn : ¬ OffersEcn q.1) : HostKept mem s s' := by
   obtain ⟨_, _, rows, _, _⟩ := rel.toRel.witness
-  refine in_place_call_kept laws e (.refl _) fun i row read => ?_
+  refine in_place_call_kept laws e noEcn (.refl _) fun i row read => ?_
   obtain ⟨n, counted, _⟩ := rows.count_ok
   by_cases inside : i.val < n.val
   · exact (rows.slot_wf i row ⟨n, counted, inside, read⟩).send_ring
   · rw [laws.rows.2.2.1 s.rows n i counted (by omega)] at read
     cases Library.ok_inj read
+
+/-- Every call of the application keeps the arena counts. -/
+theorem call_fixed {s₁ s s' : Tcp M Bf Rn Rw Ow} {l h now q x}
+    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (e : (tcpHostApi mem).call s now q = ok (x, s'))
+    (p : Fixed mem s₁ s) : Fixed mem s₁ s' := by
+  by_cases ecn : OffersEcn q.1
+  · obtain ⟨_, data⟩ := q
+    obtain ⟨slot, rfl⟩ := ecn
+    change TcpProtoSpec.HostCalls.inPlaceCall mem s now (.Set slot (.Ecn true), data) = ok (x, s') at e
+    unfold TcpProtoSpec.HostCalls.inPlaceCall at e
+    obtain ⟨⟨_, _⟩, run, e⟩ := Library.bind_ok_inv e
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj e
+    rw [TcpEffect.Tcp.host_call_eq] at run
+    obtain ⟨⟨_, _⟩, clock, run⟩ := Library.bind_ok_inv run
+    exact host_set_fixed laws run (p.kept (step_clock_kept clock (.refl _)))
+  · exact p.kept (call_kept rel e ecn)
 
 /-- The layers below take segments again: the host is kept. -/
 theorem unblocked_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
@@ -110,21 +126,20 @@ theorem unblocked_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
   · exact clear_deferred_kept laws counted e (.refl _)
   · exact Library.ok_inj e ▸ .refl _
 
-/-- **What a kept host keeps, and `deferred` too, every call keeps.** -/
-theorem keeps_host {P : Tcp M Bf Rn Rw Ow → Prop} (kept : ∀ {s s'}, HostKept mem s s' → P s → P s')
-    (deferred : ∀ {s s' now}, P s → (tcpTakes mem).LayerInst.deferred s now = ok s' → P s') :
+/-- **Every call keeps the arena counts.** -/
+theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
     Keeps (tcpTakes mem) (tcpHostApi mem)
-      (fun s => ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) P where
-  arrive _ p e := kept (arrive_kept laws e (.refl _)) p
+      (fun s => ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (Fixed mem s₁) where
+  arrive _ p e := p.kept (arrive_kept laws e (.refl _))
   refused {s _ now why} _ p e := by
     obtain rfl := Library.ok_inj ((TcpEffect.Tcp.takes_refused_eq mem s now why).symm.trans e)
     exact p
-  call := fun ⟨_, _, rel⟩ p e => kept (call_kept rel e) p
+  call := fun ⟨_, _, rel⟩ p e => call_fixed rel e p
   pull rel p e :=
     let ⟨_, _, rel⟩ := rel
     let ⟨_, _, rows, _, _⟩ := rel.toRel.witness
     let ⟨_, counted, _⟩ := rows.count_ok
-    kept (pull_kept laws counted (.refl _) e) p
+    p.kept (pull_kept laws counted (.refl _) e)
   header := by
     intro _ _ rq
     cases rq
@@ -138,22 +153,16 @@ theorem keeps_host {P : Tcp M Bf Rn Rw Ow → Prop} (kept : ∀ {s s'}, HostKept
     let ⟨_, _, rel⟩ := rel
     let ⟨_, _, rows, _, _⟩ := rel.toRel.witness
     let ⟨_, counted, _⟩ := rows.count_ok
-    kept (prepare_kept laws counted e (.refl _)) p
-  emit _ p e := kept (emit_kept laws (.refl _) e) p
-  unsent _ p e := (unsent_kept laws (.refl _) e).elim (kept · p) (deferred p ·.2)
-  deferred _ p e := deferred p e
+    p.kept (prepare_kept laws counted e (.refl _))
+  emit _ p e := p.kept (emit_kept laws (.refl _) e)
+  unsent _ p e := (unsent_kept laws (.refl _) e).elim p.kept (deferred_fixed laws p ·.2.2)
+  deferred _ p e := deferred_fixed laws p e
   unblocked := fun ⟨_, _, rel⟩ p e =>
     let ⟨_, _, rows, _, _⟩ := rel.toRel.witness
     let ⟨n, counted, _⟩ := rows.count_ok
-    kept (unblocked_kept laws ⟨n, counted⟩ e) p
+    p.kept (unblocked_kept laws ⟨n, counted⟩ e)
   release {s _ now k} p e := by
     obtain rfl := Library.ok_inj ((TcpEffect.Tcp.holds_release_eq mem s now k).symm.trans e)
     exact p
-
-/-- **Every call keeps the arena counts.** -/
-theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
-    Keeps (tcpTakes mem) (tcpHostApi mem)
-      (fun s => ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (Fixed mem s₁) :=
-  keeps_host (fun kept p => p.kept kept) (deferred_fixed laws)
 
 end TcpLayerNoHangs

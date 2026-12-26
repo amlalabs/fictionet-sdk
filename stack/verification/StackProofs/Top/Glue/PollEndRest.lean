@@ -36,7 +36,7 @@ section transports
 
 variable {a b : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {went : iface.Went}
 
-private theorem tcp_step_rests (rests : Rest a.stack)
+theorem tcp_step_rests (rests : Rest a.stack)
     (step : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set'))
     (on : went ≠ .Retry) :
     Rest b.stack := by
@@ -46,7 +46,7 @@ private theorem tcp_step_rests (rests : Rest a.stack)
   | Nothing => rwa [tcp_step_nothing_keeps_stack step]
   | Retry => exact (on rfl).elim
 
-private theorem udp_step_rests (rests : Rest a.stack)
+theorem udp_step_rests (rests : Rest a.stack)
     (step : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set'))
     (on : went ≠ .Retry) :
     Rest b.stack := by

@@ -24,6 +24,12 @@ namespace TcpLayerNoHangs
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s₁ : Tcp M Bf Rn Rw Ow}
 
+/-- The options leave the terms agreed. -/
+private theorem options_agreed {row : conn.Conn Bf Rn} {bytes : Slice U8} {offset : Usize} {flags : U8} {a : conn.Agreed}
+    {pass : Bool} {sum : U64} {stamps : Option (U32 × U32)}
+    (options : TcpEffect.PredictedOptions mem row bytes offset flags a pass sum stamps) : a = row.incarnation.agreed := by
+  cases options <;> rfl
+
 theorem take_predicted_state_ack_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {at' : Usize} {bytes : Slice U8} {now : U64} {o : Option Arrived}
     (h : Tcp.take_predicted_state_ack mem s at' bytes now = ok (o, s')) (hq : HostKept mem s₁ s) :
@@ -48,13 +54,17 @@ theorem take_predicted_state_ack_kept (laws : TcpStorageLaws mem) {s s' : Tcp M 
     exact hq.of_frame (.none laws row_none)
   | declined _ _ row_some =>
     exact hq.of_frame (.some laws row_some (.same rfl rfl rfl))
-  | options_bad _ _ row_some =>
+  | options_bad _ _ row_some _ _ _ options =>
+    obtain rfl := options_agreed options
     exact hq.of_frame (.some laws row_some (.same rfl rfl rfl))
-  | ack_outside _ _ row_some =>
+  | ack_outside _ _ row_some _ _ _ options =>
+    obtain rfl := options_agreed options
     exact hq.of_frame (.some laws row_some (.same rfl rfl rfl))
-  | bad_sum _ _ row_some =>
+  | bad_sum _ _ row_some _ _ _ options =>
+    obtain rfl := options_agreed options
     exact hq.of_frame (.some laws row_some (.same rfl rfl rfl))
-  | taken_go _ _ row_some _ _ _ _ _ _ _ _ _ _ o _ advance_ok window_ok after_ok =>
+  | taken_go _ _ row_some _ _ _ options _ _ _ _ _ _ o _ advance_ok window_ok after_ok =>
+    obtain rfl := options_agreed options
     refine kept row_some ?_
     have h4 := TcpRowKept.«fictionet_layer_tcp.arrive.Conn.after_ack» after_ok
     have h3 := TcpRowKept.«fictionet_layer_tcp.arrive.Conn.take_window» window_ok
@@ -63,7 +73,8 @@ theorem take_predicted_state_ack_kept (laws : TcpStorageLaws mem) {s s' : Tcp M 
     unfold TcpLayerTopDataGeneralPredictedAckState.owedAfter TcpLayerTopDataGeneralPredictedSpec.tsAfter
     split <;> (try split) <;> (try split) <;> (try split) <;> (try split) <;>
       (refine .written (all.from_written ?_ ?_ ?_) ?_ ?_ ?_ <;> rfl)
-  | taken_other _ _ row_some _ _ _ _ _ _ _ _ _ _ o _ advance_ok window_ok after_ok =>
+  | taken_other _ _ row_some _ _ _ options _ _ _ _ _ _ o _ advance_ok window_ok after_ok =>
+    obtain rfl := options_agreed options
     refine kept row_some ?_
     have h4 := TcpRowKept.«fictionet_layer_tcp.arrive.Conn.after_ack» after_ok
     have h3 := TcpRowKept.«fictionet_layer_tcp.arrive.Conn.take_window» window_ok
@@ -77,6 +88,15 @@ theorem take_predicted_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
     (h : Tcp.take_predicted mem s at' bytes seq_wire ack_wire w3 w4 data_offset header_len flags window
       now = ok (o, s')) (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by
   rw [TcpEffect.Tcp.take_predicted_eq] at h
-  host_walk_with (refine take_predicted_state_ack_kept laws h ?_; host_close)
+  host_walk_with
+    first
+    | (refine take_predicted_state_ack_kept laws h ?_; host_close)
+    | -- the options leave the terms agreed
+      (have hb := Library.bind_ok_inv h; obtain ⟨⟨agreed, _, _, _⟩, options, h⟩ := hb
+       split at options <;>
+        (repeat (first
+          | (with_reducible (have ho := Library.bind_ok_inv options; obtain ⟨_, -, options⟩ := ho); split_pairs)
+          | simp only [Aeneas.Std.uncurry_apply_pair] at options)
+         obtain rfl : (_ : conn.Agreed) = agreed := (Prod.mk.inj (Library.ok_inj options)).1))
 
 end TcpLayerNoHangs

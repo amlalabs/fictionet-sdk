@@ -12,6 +12,8 @@ import StackProofs.Top.Accept.LimitsKeptStep
 import StackProofs.Top.Accept.LostPlaced
 import StackProofs.Top.Accept.Replays
 import StackProofs.Top.Accept.RunStepsShown
+import StackProofs.Top.Accept.ServicesKeptStep
+import StackProofs.Top.Accept.TcpAtRest
 import StackProofs.Top.Accept.TellsJoined
 import StackProofs.Top.Accept.TextSincePollsStep
 import StackProofs.Top.Glue.PollNetTraceCallSaw
@@ -59,6 +61,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     texts := c.stood.texts.step c.stood.with_.tcpDue c.stood.with_.reached c.there c.saw c.ordered.valid.follows c.ran.shown tells
       with_.records (tcp.inTime.host_clock with_.program c.there with_.holds with_.records)
     link := c.stood.link.step c.stood.with_.reached c.low c.ordered.valid.follows
+    paths := PathsRest.step c.saw c.stood.with_.reached c.there c.stood.with_.tcpDue c.stood.with_.table c.stood.tcp_clock c.stood.paths
     messages := c.stood.messages.step c.stood.with_.reached c.ordered c.there c.ran tells
     cause := c.stood.cause.step c.stood.with_ c.saw c.ordered.valid c.there c.ran.shown shows.frames tells
       with_.program
@@ -69,6 +72,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     lost := c.lostPlaced c.stood.lost
     timed := c.dialsTimed c.stood.timed tells with_.notLeft (CallRan.tcpNow g step)
     limits := c.limitsKept c.stood.limits tells with_
+    services := c.servicesKept c.stood.services
     answers := c.answersKept tells with_
       (tcp.inTime.host_clock with_.program c.there with_.holds with_.records) }
 

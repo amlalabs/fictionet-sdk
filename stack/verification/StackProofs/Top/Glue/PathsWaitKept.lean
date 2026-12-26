@@ -1,0 +1,83 @@
+import StackProofs.Top.Glue.PathsWait
+import StackProofs.Top.Glue.PollTcpHostRan
+import StackProofs.Top.Glue.PollTcpSetsNoLimit
+import StackProofs.Top.Glue.WaitsKept
+
+/-! # The paths of the segments TCP put off still wait: a poll and the calls on a socket
+
+TCP's part of the walk through a poll (`PathsWait.kept`), and the calls of the application on TCP's table. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile}
+
+private theorem PutOffUpToNow.carried {Q : Stack p.R p.MB → U64 → Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
+    (unmoved : ∀ {a b t reset network tos}, Q a t reset network tos → Unmoved a b → Q b t reset network tos) :
+    WaitsCarried p (PutOffUpToNow p Q) where
+  unmoved waits same := fun t past => (waits t (same.clock ▸ past)).weaker fun _ _ _ waits => unmoved waits same
+  told waits run _ := fun _ _ => SegmentsPutOff.unblocked (waits 0#u64 (Nat.zero_le _)) run
+  failed waits failed run _ := fun _ _ => (SegmentsPutOff.failed_v6 (waits 0#u64 (Nat.zero_le _)) failed).unblocked run
+  sync waits run _ := fun _ _ => SegmentsPutOff.sync (waits 0#u64 (Nat.zero_le _)) run
+  count := id
+  table waits same := fun t past => by unfold SegmentsPutOff; rw [same]; exact waits t past
+
+/-- What the calls on the sockets do to the segments TCP put off, in a poll that sends nothing. -/
+theorem PutOffUpToNow.intake {Q : Stack p.R p.MB → U64 → Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
+    (unmoved : ∀ {a b t reset network tos}, Q a t reset network tos → Unmoved a b → Q b t reset network tos) :
+    WaitsIntake p (PutOffUpToNow p Q) (PutOffUpToNow p Q) where
+  toWaitsCarried := .carried unmoved
+  first := .carried unmoved
+  before := id
+  arrive waits run := fun t past => SegmentsPutOff.arrive (waits t past) run
+  learned waits run := fun t past => SegmentsPutOff.learned (waits t past) run
+  pull waits run := fun t past => SegmentsPutOff.pull (waits t past) run
+  finish waits run := fun t past => SegmentsPutOff.finish (waits t past) run
+
+/-- What each call on the sockets does to them. -/
+theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsWait p) (PathsWait p) where
+  toWaitsIntake := .intake fun waits unmoved => waits.untold unmoved.toUntold
+  untold := PathsWait.untold
+  pulled waits run := by obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run; exact waits
+  textWaits waits run := fun t past => .held_text_waits p.storage.tcpLayer (waits t past) run
+  runTimers waits run := fun t past => .run_timers p.storage.tcpLayer (waits t past) run
+  tcp here rest waits ran := waits.tcp_step here rest.1 rest.2 ran
+  udp here _ waits ran := by
+    intro t past
+    unfold SegmentsPutOff
+    rw [udp_step_keeps_tcp _ _ _ _ ran]
+    exact waits.untold (.udp_step here.choose_spec.1.lower.ready ran) t past
+
+/-- The calls of the application on TCP's table put nothing off, where none offers ECN. -/
+theorem TcpHostRan.keeps_put_off {t : Nat} {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} {mem laws deviceMtu opens now}
+    {host last : fictionet_layer_tcp.Tcp p.TM p.TB p.TG p.TC p.TO} {calls config key cookieKey log events}
+    (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
+    (live : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log events)
+    (options : ∀ {nm setting data answer}, (.inl (.Set nm setting, data), answer) ∈ calls → OfOptions setting)
+    (put : TcpTop.PutOffOnly mem t Q host) : TcpTop.PutOffOnly mem t Q last := by
+  induction ran generalizing log events with
+  | nil => exact put
+  | call admitted _ ran _ ih =>
+    obtain ⟨_, _, _, native, after, -⟩ :=
+      (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle (laws := laws) (config := config) (key := key)
+        (cookieKey := cookieKey)).call now _ admitted live
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans native)
+    exact ih after (fun set => options (.tail _ set))
+      (put.call laws live.1 ran fun _ is ⟨_, set⟩ => by subst is; exact options (setting := .Ecn true) (by rw [← set]; exact .head _))
+  | rows same _ ih => exact ih (openResolutionRelWithSettle_of_rowsAgree same live) options (put.of_rows_agree same)
+  | room held _ ih => exact ih (live.of_rowsHeld held) options (put.of_rows_held laws held)
+  | sent place owned ran written _ ih =>
+    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open _ _ live place owned ran written
+    exact ih after (fun set => options (.tail _ set)) (put.send_in_place laws place ran)
+  | received place owned some_ held consumed _ ih =>
+    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open _ live _ place owned some_ held consumed
+    exact ih after (fun set => options (.tail _ set)) (put.consume_in_place laws place consumed)
+
+#print axioms PutOffUpToNow.intake
+#print axioms PathsWait.kept
+#print axioms TcpHostRan.keeps_put_off
+
+end StackGlue.Poll

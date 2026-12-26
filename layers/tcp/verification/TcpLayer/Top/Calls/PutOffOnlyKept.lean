@@ -3,6 +3,7 @@ import TcpLayer.Effect.RowKept.User.Consume
 import TcpLayer.Effect.RowKept.User.SendWrittenUrgent
 import TcpLayer.Lemmas.NoHangs.Fixed.HeldTextWaits
 import TcpLayer.Lemmas.NoHangs.Fixed.Resolution
+import TcpLayer.Lemmas.NoHangs.Fixed.RunTimers
 import TcpLayer.Lemmas.NoHangs.KeepsSettle
 import TcpLayer.Top.Calls.PutOffOnly
 import TcpLayer.Top.Calls.Relation
@@ -10,7 +11,8 @@ import TcpLayer.Top.Join.Learned
 
 /-! # The calls that put nothing off
 
-What holds of all that is put off at `t` (`PutOffOnly`) holds after every call but `deferred`. A refusal (`unsent`) can
+What holds of all that is put off at `t` (`PutOffOnly`) holds after every call but `deferred` and the setting that offers
+ECN. A refusal (`unsent`) can
 put the segment off too. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -23,19 +25,20 @@ set_option autoImplicit false
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {t : Nat} {now : U64}
-  {Q : fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
+  {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
 
 namespace PutOffOnly
 
 /-- The device MTU has no part in it. -/
 theorem at_mtu {mtu : U32} : PutOffOnly mem t Q { s with device_mtu := mtu } ↔ PutOffOnly mem t Q s :=
-  ⟨fun put => ⟨put.counted, put.rows, put.reset⟩, fun put => ⟨put.counted, put.rows, put.reset⟩⟩
+  ⟨fun put => ⟨put.counted, put.rows, put.reset, ⟨put.plain.rows, put.plain.owed⟩⟩,
+    fun put => ⟨put.counted, put.rows, put.reset, ⟨put.plain.rows, put.plain.owed⟩⟩⟩
 
 /-- The lesson on a path is taken. -/
 theorem learned (put : PutOffOnly mem t Q s) {lesson} (run : (TcpLayerTopJoin.tcpLearns mem).learned s = ok (lesson, s')) :
     PutOffOnly mem t Q s' := by
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj ((TcpLayerTopJoin.learned_eq mem s).symm.trans run)
-  exact ⟨put.counted, put.rows, put.reset⟩
+  exact ⟨put.counted, put.rows, put.reset, ⟨put.plain.rows, put.plain.owed⟩⟩
 
 variable (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s)
 include laws put
@@ -64,12 +67,17 @@ theorem failed_v6 {token : U64} (run : (tcpTakes mem).LayerInst.failed_v6 s now 
 theorem held_text_waits (run : Tcp.held_text_waits mem s now = ok s') : PutOffOnly mem t Q s' :=
   put.kept (held_text_waits_kept laws run (.refl _))
 
-/-- A refused segment is given up, or is put off where it has no route. -/
+theorem run_timers (run : Tcp.run_timers mem s now = ok s') : PutOffOnly mem t Q s' :=
+  put.kept (run_timers_kept laws put.counted run (.refl _))
+
+/-- A refused segment is given up, or is put off where it has no route. A refused reset is always given up. -/
 theorem unsent {network tos} (offers : Offers mem now network tos s) {why}
-    (holds : why = .Arguments ∨ why = .NoRoute → Q network tos) (run : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
+    (holds : why = .Arguments ∨ why = .NoRoute → Machines.callTime now ≤ t → Q false network tos)
+    (run : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
     PutOffOnly mem t Q s' :=
-  (unsent_kept laws (.refl _) run).elim put.kept fun ⟨none_, put_⟩ =>
-    TcpLayerLetGo.deferred_chosen_put_off laws put offers (holds none_) put_
+  (unsent_kept laws (.refl _) run).elim put.kept fun ⟨none_, row, put_⟩ =>
+    TcpLayerLetGo.deferred_chosen_put_off laws put offers
+      (fun past _ is => (Bool.eq_false_iff.mpr (row ∘ is)) ▸ holds none_ past) put_
 
 /-- The table with a row written back. -/
 private theorem written {row row' : conn.Conn Bf Rn} {i : Usize} {back : Option (conn.Conn Bf Rn) → Rw} {untimed : Bool}
@@ -109,14 +117,23 @@ theorem of_rows_agree {rows : Rw} (same : RowsAgree mem.fictionet_corelayerPlace
   counted := put.counted.imp fun _ => same.count.trans
   rows on now_ _ _ read := put.rows on now_ ((same.row _).symm.trans read)
   reset := put.reset
+  plain := ⟨fun _ _ read => put.plain.rows _ _ ((same.row _).symm.trans read), put.plain.owed⟩
 
-/-- A call of the application, a settlement or the pull of a report. -/
+/-- A call of the application that does not offer ECN, a settlement or the pull of a report. -/
 theorem call {config key cookieKey deviceMtu l h question answer}
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu).call s now question = ok (answer, s')) :
-    PutOffOnly mem t Q s' := by
+    (run : (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu).call s now question = ok (answer, s'))
+    (noEcn : ∀ call, question = .inl call → ¬ OffersEcn call.1) : PutOffOnly mem t Q s' := by
   obtain ⟨_, _, base, _⟩ := rel
-  exact put.kept (settle_call_kept base run)
+  exact put.kept (settle_call_kept base run noEcn)
+
+omit put in
+/-- What TCP put off, it put off no later than its clock. -/
+theorem past_clock {config key cookieKey deviceMtu l h} (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (put : PutOffOnly mem t Q s) {t' : Nat} {Q' : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
+    (past : s.clock.val < t') : PutOffOnly mem t' Q' s := by
+  obtain ⟨_, _, base, _⟩ := rel
+  exact put.other fun on => ((base.clock_inv.deferred_clock on).trans_lt past).ne
 
 #print axioms arrive
 #print axioms pull
@@ -126,9 +143,11 @@ theorem call {config key cookieKey deviceMtu l h question answer}
 #print axioms waiting_for_v6
 #print axioms failed_v6
 #print axioms held_text_waits
+#print axioms run_timers
 #print axioms unsent
 #print axioms send_in_place
 #print axioms consume_in_place
+#print axioms past_clock
 #print axioms of_rows_held
 #print axioms of_rows_agree
 #print axioms call

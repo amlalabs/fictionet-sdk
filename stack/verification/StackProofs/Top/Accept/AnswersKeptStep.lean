@@ -50,15 +50,10 @@ private theorem CallRan.sends (c : CallRan codeOffsets s n call m next seen entr
   have with_ := c.stood.with_
   cases polled : call.isPoll with
   | true =>
-    have uncalled : userCalls (recordsSeen seen items).tcpEvents = [] := by
-      have tt := tells.1
-      rw [c.ran.shown.said] at tt
-      cases call <;> first | exact tt | cases polled
-    rw [OnlySends, recordOf, TcpTop.no_given_entry (tcpRel_of_reached with_.reached with_.records with_.holds)
-      (tcpRel_of_reached c.there c.records c.holds) (no_call_of_userCalls uncalled)]
+    rw [OnlySends, c.poll_gives_nothing polled]
     nofun
   | false =>
-    obtain ⟨made, events, onRecord, -⟩ := c.saw.madeCalls polled with_.table
+    obtain ⟨made, events, onRecord, -⟩ := c.saw.madeCalls polled with_.reached with_.table
     rw [OnlySends, recordOf, show (recordsSeen seen items).tcpLog = PublicObservation.tcpSteps seen from rfl,
       onRecord.given]
     refine only_sends fun setting set => ?_

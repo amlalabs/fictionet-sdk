@@ -29,6 +29,8 @@ structure PublicBase (p : PublicProfile) where
   freshLink : StackDriven.LinkState
   linkCfg : _root_.Link.Calls.Config
   linkMtu : linkCfg.deviceMtu = mtu.val
+  /-- A lookup that failed is remembered for three seconds at most. -/
+  linkHold : linkCfg.unreachableMs ≤ 3000
   link : LinkBundlePack freshLink mtu LinkConfigEv
   linkRfc : link.r₁ = linkConfigRfc linkCfg
   linkRel : link.Rel₁ = configuredLinkLogRelForMedium linkCfg mtu medium True

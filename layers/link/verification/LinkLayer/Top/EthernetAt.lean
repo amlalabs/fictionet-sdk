@@ -5,6 +5,7 @@ import LinkLayer.Lemmas.NoHangs.SettleWake
 import LinkLayer.Step.Arp.Resolve4
 import LinkLayer.Step.DisabledV6Eth.Output
 import LinkLayer.Top.LookupOwed
+import LinkLayer.Top.RestsUntilReady
 
 /-! # A link on Ethernet in order, whatever its MTU and its receive limit
 
@@ -47,13 +48,16 @@ structure LookedUp (a b : ArrayLink) : Prop where
   now : b.now = a.now
   owed : b.owed_len = a.owed_len
   due : b.due = a.due
+  wanted : ∀ n ∈ b.neighbours.val, isPending n.kept → n.want = .Yes
+  ready : a.unreachable_ms.val ≤ 3000 → ∀ n ∈ b.neighbours.val, restsUntil n ≤ whenReady n.asked 1000
 
 private theorem lookedUp (inv : StateInv c a q) {address : U32} (ran : Link.resolve4 Mem a a.now address = ok b) :
     LookedUp a b := by
   obtain ⟨_, post⟩ := resolve4_spec inv address
   obtain rfl := Library.ok_inj (ran.symm.trans post.run)
   exact ⟨rowsDue post.inv, congrArg (·.addresses_len) post.frame, congrArg (·.now) post.frame,
-    congrArg (·.owed_len) post.frame, congrArg (·.due) post.frame⟩
+    congrArg (·.owed_len) post.frame, congrArg (·.due) post.frame, post.inv.nb_arp_unresolved_wanted,
+    fun hold _ => rests_until_ready post.inv ((congrArg (·.unreachable_ms.val) post.frame).trans_le hold)⟩
 
 theorem EthernetAt.want (eth : EthernetAt a) (same : now.val ≤ a.now.val)
     {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 4#usize} (to_ : request.next_hop = .V4 hop)
@@ -63,11 +67,11 @@ theorem EthernetAt.want (eth : EthernetAt a) (same : now.val ≤ a.now.val)
   have ran : linkLayer.want _ now request = _ := (unboundedReceive_want ran).1
   rcases eth with ⟨_, _, inv, -⟩ | ⟨_, _, inv⟩
   · rw [want_v4_eq (s := unboundedReceive a) inv.medium to_, clock] at ran
-    obtain ⟨due, addresses, now, owed, next⟩ := lookedUp inv ran
-    exact ⟨due, addresses, now, owed, next⟩
+    obtain ⟨due, addresses, now, owed, next, wanted, ready⟩ := lookedUp inv ran
+    exact ⟨due, addresses, now, owed, next, wanted, ready⟩
   · rw [want_v4_eq (s := unboundedReceive a) inv.shadow.medium to_, clock] at ran
-    obtain ⟨due, addresses, now, owed, next⟩ := lookedUp inv.shadow (resolve4_withMtu 1500#u32 _ _ _ _ ran).1
-    exact ⟨due, addresses, now, owed, next⟩
+    obtain ⟨due, addresses, now, owed, next, wanted, ready⟩ := lookedUp inv.shadow (resolve4_withMtu 1500#u32 _ _ _ _ ran).1
+    exact ⟨due, addresses, now, owed, next, wanted, ready⟩
 
 private theorem prepared {o} (inv : StateInv c a q) (ran : linkLayer.prepare a now = ok (o, b)) : RowsDue b :=
   rowsDue (prepare_rank inv ran).2.1.choose_spec

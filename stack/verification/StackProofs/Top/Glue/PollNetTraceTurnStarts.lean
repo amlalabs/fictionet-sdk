@@ -91,6 +91,7 @@ private theorem along_kept (s : p.Iface) :
   lookups told along := by obtain ⟨_, _, rfl, _⟩ := told; exact along
   tcp_step ran along := (tcp_step_keeps_apart ran).trans along
   udp_step ran along := (udp_step_keeps_apart ran).trans along
+  lookups := fun ⟨_, _, same, _⟩ along => same ▸ along
   expire _ along := along
 
 private theorem LowerSteps.along {s : p.State} (made : LowerSteps p now s steps) : TurnsAlong s.ifaceState steps := by

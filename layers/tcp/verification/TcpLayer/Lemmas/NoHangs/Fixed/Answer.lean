@@ -29,6 +29,28 @@ namespace TcpLayerNoHangs
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
+/-- The resets behind the first one are owed on. -/
+private theorem owes_behind {s : Tcp M Bf Rn Rw Ow} {places : Slice Owed} {start len : Usize}
+    (read : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places)
+    (inside : s.owed_start.val < places.length) (step : after s.owed_start (Slice.len places) = ok start)
+    (fewer : s.owed_len - 1#usize = ok len) {reset : Owed}
+    (owes : OwesReset mem { s with owed_start := start, owed_len := len } reset) :
+    OwesReset mem s reset := by
+  obtain ⟨_, read', k, lt, held⟩ := owes
+  obtain rfl := Library.ok_inj (read.symm.trans read')
+  have less := TcpLayerArrive.sub_ok _ _ _ fewer
+  refine ⟨places, read, k + 1, by scalar_tac, ?_⟩
+  suffices same : (s.owed_start.val + (k + 1)) % places.length = (start.val + k) % places.length by rw [same]; exact held
+  rw [TcpEffect.after_eq] at step
+  obtain ⟨_, next, step⟩ := Library.bind_ok_inv step
+  have next := TcpLayerArrive.add_ok _ _ _ next
+  split at step
+  · obtain rfl := Library.ok_inj step
+    congr 1; scalar_tac
+  · obtain rfl := Library.ok_inj step
+    rw [show s.owed_start.val + (k + 1) = places.length + k by scalar_tac, Nat.add_mod_left]
+    congr 1; scalar_tac
+
 /-- The first reset leaves: none is put off after it. -/
 theorem take_owed_kept {s₁ s s' : Tcp M Bf Rn Rw Ow} {o : Owed} (p : HostKept mem s₁ s)
     (h : Tcp.take_owed mem s = ok (o, s')) : HostKept mem s₁ s' := by
@@ -37,13 +59,23 @@ theorem take_owed_kept {s₁ s s' : Tcp M Bf Rn Rw Ow} {o : Owed} (p : HostKept 
     simp only [UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc, BitVec.not_and_self]
     exact BitVec.and_zero
   rw [TcpEffect.Tcp.take_owed_eq] at h
-  iterate 4 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+  obtain ⟨places, read, h⟩ := Library.bind_ok_inv h
+  obtain ⟨_, first, h⟩ := Library.bind_ok_inv h
+  obtain ⟨_, step, h⟩ := Library.bind_ok_inv h
+  obtain ⟨_, fewer, h⟩ := Library.bind_ok_inv h
+  have inside : s.owed_start.val < places.length := by
+    unfold Slice.index_usize at first
+    split at first
+    · simp at first
+    · next found => exact (List.getElem?_eq_some_iff.mp found).1
+  have owed (was) := fun reset owes => (p.plain was).owed reset (owes_behind read inside step fewer owes)
   simp only [lift, bind_ok] at h
   split at h
-  · next none_ => obtain ⟨-, rfl⟩ := Library.ok_pair_inj h; exact .cleared p.table p.owed none_
+  · next none_ => obtain ⟨-, rfl⟩ := Library.ok_pair_inj h; exact .cleared p.table p.owed none_ fun was => ⟨(p.plain was).rows, owed was⟩
   · next more =>
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
-    exact ⟨p.table, p.owed, fun _ => p.time fun none_ => more (by simp [none_]), fun on => (on off).elim⟩
+    exact ⟨p.table, p.owed, fun _ => p.time fun none_ => more (by simp [none_]), fun on => (on off).elim,
+      fun was => ⟨(p.plain was).rows, owed was⟩⟩
 
 theorem write_reset_kept {s₁ s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8} (p : HostKept mem s₁ s)
     (h : Tcp.write_reset mem s out = ok (s', out')) : HostKept mem s₁ s' := by
@@ -167,7 +199,7 @@ route, as `deferred` does. -/
 theorem unsent_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal} (p : HostKept mem s₁ s)
     (e : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
-    HostKept mem s₁ s' ∨ (why = .Arguments ∨ why = .NoRoute) ∧ Tcp.deferred_chosen mem s now = ok s' := by
+    HostKept mem s₁ s' ∨ (why = .Arguments ∨ why = .NoRoute) ∧ s.prepared ≠ .Reset ∧ Tcp.deferred_chosen mem s now = ok s' := by
   have e' := (TcpEffect.Tcp.layer_unsent_eq mem s now why).symm.trans e
   cases why with
   | TooLarge limit => exact .inl (too_large_chosen_kept laws p e')
@@ -175,7 +207,7 @@ theorem unsent_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow} 
   | Arguments | NoRoute =>
     dsimp only at e'
     split at e'
-    · exact .inr ⟨by simp, e'⟩
+    · exact .inr ⟨by simp, by simp [*], e'⟩
     all_goals exact .inl (unsent_chosen_kept laws p e')
   | AddressUnreachable6 =>
     left
