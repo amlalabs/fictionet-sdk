@@ -306,7 +306,7 @@ theorem fw1_kept_quiet_procRowOk
   obtain ⟨hcms', howes', hgen, -, -, hntw_k, hackt_k, hrto_fl, hpers_fl,
     hut_v, hidle_pos, hidle_ex, hwake_eq, hftw, hkam_wf, hutm_wf, hidle_iff, hrlo, hrhi,
     hkaf, hus, hos, hlh, hps, hidle', had_eq, hch_eq, hsum_eq, hlen_eq, hnag', hop', htos',
-    hhop', hkam', hutm', hkao', hon_pr, hpa_eq, hpr_off_eq, hout_since⟩ :=
+    hhop', hkam', hutm', hkao', hon_pr, hpa_eq, hpr_off_eq, -⟩ :=
     kept_join_timers_fw hRows hNB hslot hcs_nm hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes
       hkf1 hrfin htext (fun h0 => by rw [hfw1] at h0; cases h0)
       (hrel.clock_inv.row_ecn_hold_clock at_ c hslot)
@@ -532,14 +532,14 @@ theorem fw1_kept_quiet_procRowOk
       rw [hsa1, Bool.true_and, Bool.eq_iff_iff, decide_eq_true_eq]
       exact hadz
     exact TcpLayerTopDataArriveQuietResidual.same_ack_retrans_sync_row hmatch0 hft
-      (by rw [hfw1]; intro h; cases h) (Nat.le_of_lt hiu) env.una_le_max env.flight_le k_una g_max hidle'
+      (by rw [hfw1]; intro h; cases h) (Nat.le_of_lt hiu) env.una_le_max env.flight_le k_una g_max
       (by simpa only [decide_eq_true hiu] using hsa1) huna1
       (by simpa only [decide_eq_true hiu, Bool.true_and] using hzw1) hack hsyn rfl rfl hes
       (fun flight _ hz => by
-        rw [htk.retrans, hout_since]
+        rw [htk.retrans]
         exact w_zero flight hiu (by rwa [htk.send] at hz))
       (fun h0 h1 => by
-        rw [htk.retrans, hout_since]
+        rw [htk.retrans]
         exact w_nz.1 h0 (by rwa [htk.send] at h1))
       (fun _ before => (Nat.not_le_of_lt hiu before).elim)
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by

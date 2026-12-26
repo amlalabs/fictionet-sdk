@@ -123,7 +123,6 @@ structure PeerFinTailKept {Bf Rn : Type} (c5 y : conn.Conn Bf Rn) : Prop where
   probes_unanswered : y.probes_unanswered = c5.probes_unanswered
   rtt : y.rtt = c5.rtt
   retrans : y.retrans = c5.retrans
-  retry_since : y.retrans.retry_since = c5.retrans.retry_since
   reopen : y.reopen = c5.reopen
   send : y.send = c5.send
   agreed : y.agreed = c5.agreed
@@ -142,12 +141,9 @@ structure PeerFinTailFacts {Bf Rn : Type} (c5 c6 : conn.Conn Bf Rn) : Prop where
   cold_mask_sound : ColdMaskSound c6
   kept : PeerFinTailKept c5 c6
 
-/-- **What a peer FIN taken in order keeps of the held runs' table and the outstanding mark**
-(case (A) of `peerFin_bare_early_and_outstanding`): the run table's capacity
-(`arrive_text_open_total_frame_spec`; the text may rewrite the runs, the FIN step empties them,
-`early.len = 0`) and the ACK check's outstanding mark. The bare lemma's `c'.early.rows =
-c.early.rows` is not claimed: text joining held runs rewrites the table. -/
-theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+/-- A peer FIN taken in order keeps the capacity of the held runs' table: the text may rewrite the runs,
+and the FIN step empties them. -/
+theorem peerFin_in_order_early_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
@@ -161,9 +157,6 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
     (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = true)
     (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
@@ -172,143 +165,78 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sackLen ce =
         ok (arrive.Reply.None, c'))
     (htaken : c'.recv.fin = true) :
-    ((runsLaw laws).view c'.early.rows).length = ((runsLaw laws).view c.early.rows).length ∧
-      c'.retrans.retry_since = c2.retrans.retry_since := by
+    ((runsLaw laws).view c'.early.rows).length = ((runsLaw laws).view c.early.rows).length := by
   have hopen : IsOpenDataState c.state := by rcases hst with h0 | h0 | h0 <;> simp [IsOpenDataState, h0]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
-  obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
-  have ackStage :=
-    open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot) (hRows.cold_mask_sound _ _ hslot)
-      hlift hgo
-  have hst2 := ackStage.state_after
-  have hrecv2 := ackStage.recv_kept
-  obtain ⟨c3, c4, c5, c0, y, c6, hc3, a2, a3, a4, a5, -, -, -, -, h5fin, -, -, -, -, -,
-    -, -, -, hylt, -, hyfresh, hyst2, hyT, -, -, -, hyfin, -, -, -, -, -, hc'eq, -⟩ :=
-    peerFin_in_order_step hRows hslot hmatch0 env hst hfresh hnoKept hseg hrst hsyn hack hfin
-      hverd hbytes hpass hgo hrun htaken
-  obtain ⟨hc5shape, -⟩ :=
-    pre_text_shape_any (isAcc := true) (by rw [hrecv2]; exact env.next_lim) hc3 (fun _ => a2)
-      (fun h => a3 (h rfl)) (fun _ => a4) (fun h => a5 (fun hc => h rfl hc))
-  have hyopen : y.state = .Established ∨ y.state = .FinWait1 ∨ y.state = .FinWait2 := by
-    rw [hyst2]
-    obtain ⟨-, -, -, -, -, -, -, -, h2st⟩ :=
-      TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) env hgo
+  -- The run table's capacity, over the whole receive tail (`open_tail_shape_fin`).
+  have hwf := hRows.slot_wf at_ c hslot
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have hroom := (hwf.connected hft).window_storage
+  have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
+  have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft)
+  obtain ⟨hcms2, h2recv, -, -, -, -, -, -, h2st⟩ :=
+    TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) env hgo
+  have h2st' : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
     rcases h2st with e | ⟨-, e⟩ | ⟨e, -⟩
     · rw [e]; exact hst
     · exact Or.inr (Or.inr e)
     · rcases hst with e' | e' | e' <;> rw [e'] at e <;> cases e
-  have hedge_lim : c.recv.edge.val < seq.LIMIT.val := by
-    have h1 := ((hRows.connected hslot hft)).edge_lt_limit
-    omega
-  have hylim : y.recv.next.val < seq.LIMIT.val := by omega
-  obtain ⟨c6'', hrun'', -, hfreshSpec⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    y hylim
-  rw [hyfin] at hrun''
-  obtain rfl := TcpLayerArrive.ok_inj hrun''
-  obtain ⟨_, _, _, _, _, hestF, hfw1F, hfw2F, -⟩ := hfreshSpec hyfresh
-  have h6os : c6.retrans.retry_since = y.retrans.retry_since := by
-    rcases hyopen with h5 | h5 | h5
-    · obtain ⟨hoff, hon⟩ := hestF h5
-      cases hid : y.idle with
-      | Off => rw [hoff hid]
-      | On => obtain ⟨_, _, e, _, _⟩ := hon hid; rw [e]
-    · obtain ⟨huns, hsent⟩ := hfw1F h5
-      cases hsf : y.incarnation.send.fin with
-      | None =>
-        obtain ⟨hoff, hon⟩ := huns (Or.inl hsf)
-        cases hid : y.idle with
-        | Off => rw [hoff hid]
-        | On => obtain ⟨_, _, e, _, _⟩ := hon hid; rw [e]
-      | Queued =>
-        obtain ⟨hoff, hon⟩ := huns (Or.inr hsf)
-        cases hid : y.idle with
-        | Off => rw [hoff hid]
-        | On => obtain ⟨_, _, e, _, _⟩ := hon hid; rw [e]
-      | Sent a0 =>
-        obtain ⟨hacked, hpend⟩ := hsent a0 hsf
-        by_cases hgt : y.send.una.val > a0.val
-        · obtain ⟨_, e, _⟩ := hacked hgt; rw [e]
-        · obtain ⟨hoff, hon⟩ := hpend hgt
-          cases hid : y.idle with
-          | Off => rw [hoff hid]
-          | On => obtain ⟨_, _, e, _, _⟩ := hon hid; rw [e]
-    · obtain ⟨_, e, _⟩ := hfw2F h5; rw [e]
-  refine ⟨?_, ?_⟩
-  · -- The run table's capacity, over the whole receive tail (`open_tail_shape_fin`).
-    have hwf := hRows.slot_wf at_ c hslot
-    have hle := (hwf.connected hft).next_le_edge
-    have hedge := (hwf.connected hft).edge_lt_limit
-    have hroom := (hwf.connected hft).window_storage
-    have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
-    have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft)
-    obtain ⟨hcms2, h2recv, -, -, -, -, -, -, h2st⟩ :=
-      TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) env hgo
-    have h2st' : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
-      rcases h2st with e | ⟨-, e⟩ | ⟨e, -⟩
-      · rw [e]; exact hst
-      · exact Or.inr (Or.inr e)
-      · rcases hst with e' | e' | e' <;> rw [e'] at e <;> cases e
-    have hne0 : TcpLayerArrive.KeptFin c → ¬ c.early.len = 0#usize := by
-      intro hk h0
-      obtain ⟨r, hr, -⟩ := hmatch0.kept_fin_backed hft (by
-        unfold keptPeerFin
-        rw [ite_eq_left ⟨hfresh, hk.1, hk.2⟩]
-        rfl)
-      rw [h0, TcpLayerTopDataRunsMem.boardOf_zero] at hr
-      cases hr
-    obtain ⟨-, d3, d4, d5, d0, d6, dx, -, -, -, -, -, h5st, h5recv, h5buf, h5early, h5fin', hcms5,
-      hrun6, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hkrows, hfinal⟩ :=
-      TcpLayerTopCloseArriveFinTakeKept.open_tail_shape_fin_taken (bufLaw laws) (runsLaw laws)
-        env.next_lo env.next_lim env.wnd_le hwf.recv_ring hwf.early_runs hroom hle hedge' hnot hseg
-        hrst hsyn hack hfin (Or.inl hverd) hfresh hnoKept hne0 hbytes hgo hrun h2st' h2recv hcms2
-        htaken
-        (TcpLayerGoReplyOpen.go_ack_kept (bufLaw laws) (runsLaw laws) env hgo)
-    have hin : rxInWin c arv.segment = true := rxInWin_of_accept hverd
-    have hc'6 : c'.early = d6.early := by
-      rcases hfinal with ⟨-, u, -, h⟩ | ⟨h, -⟩
-      · rw [h]
-      · rw [hin] at h; cases h
-    by_cases hk : TcpLayerArrive.KeptFin c
-    · rw [hc'6, hkrows hk, h5early]
-    · have hnk5 : ¬ TcpLayerArrive.KeptFin d5 := by
-        change ¬ (d5.recv.next.val ≤ d5.recv_cold.early_fin.val ∧
-          d5.recv_cold.early_fin.val < d5.recv.edge.val)
-        rw [h5recv, h5fin']; exact hk
-      have hlim_eq : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
-      have h32 : 2 ^ 32 ≤ 2 ^ UScalarTy.Usize.numBits := by
-        apply Nat.pow_le_pow_right (by decide)
-        rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]
-      have hskip : ∀ pos : U64, seq.lift_seq d5.recv.next sg.seq = ok pos →
-          d5.recv.next.val - pos.val < 2 ^ UScalarTy.Usize.numBits := by
-        intro pos hpos
-        have hnext_lt : d5.recv.next.val < 2 ^ 62 := by
-          rw [h5recv]; have := env.next_lim; omega
-        obtain ⟨pos', hpos', hposv⟩ :=
-          TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec d5.recv.next sg.seq hnext_lt)
-        rw [hpos] at hpos'; obtain rfl := TcpLayerArrive.ok_inj hpos'
-        have : d5.recv.next.val ≤ pos.val + 2147483648 := by
-          rw [hposv]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist; split <;> omega
-        omega
-      obtain ⟨final, hrunF, -, -, -, -, -, hearlyLen, -⟩ :=
-        TcpLayerTopCloseArriveTextSpec.arrive_text_open_total_frame_spec
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          (bufLaw laws) (runsLaw laws) d5 sg bytes (by rw [h5st]; exact h2st')
-          (by rw [h5recv]; exact hfresh) hcms5 (by rw [h5buf]; exact hwf.recv_ring)
-          (by rw [h5early, h5recv, h5buf]; exact hwf.early_runs) (by rw [h5recv]; exact hle)
-          (by rw [h5recv]; exact env.next_lim) (by rw [h5recv]; exact hedge') hbytes hskip hnk5
-          (Nat.lt_of_le_of_lt hseg.text_le (by decide))
-      rw [hrun6] at hrunF
-      obtain rfl := TcpLayerArrive.ok_inj hrunF
-      rw [hc'6, hearlyLen, h5early]
-  · have h1 : c'.retrans.retry_since = c6.retrans.retry_since := by rw [hc'eq]
-    have hy : y.retrans.retry_since = c5.retrans.retry_since := by rw [hyT]
-    have h2 : c5.retrans.retry_since = c2.retrans.retry_since := by rw [hc5shape]
-    rw [h1, h6os, hy, h2]
+  have hne0 : TcpLayerArrive.KeptFin c → ¬ c.early.len = 0#usize := by
+    intro hk h0
+    obtain ⟨r, hr, -⟩ := hmatch0.kept_fin_backed hft (by
+      unfold keptPeerFin
+      rw [ite_eq_left ⟨hfresh, hk.1, hk.2⟩]
+      rfl)
+    rw [h0, TcpLayerTopDataRunsMem.boardOf_zero] at hr
+    cases hr
+  obtain ⟨-, d3, d4, d5, d0, d6, dx, -, -, -, -, -, h5st, h5recv, h5buf, h5early, h5fin', hcms5,
+    hrun6, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hkrows, hfinal⟩ :=
+    TcpLayerTopCloseArriveFinTakeKept.open_tail_shape_fin_taken (bufLaw laws) (runsLaw laws)
+      env.next_lo env.next_lim env.wnd_le hwf.recv_ring hwf.early_runs hroom hle hedge' hnot hseg
+      hrst hsyn hack hfin (Or.inl hverd) hfresh hnoKept hne0 hbytes hgo hrun h2st' h2recv hcms2
+      htaken
+      (TcpLayerGoReplyOpen.go_ack_kept (bufLaw laws) (runsLaw laws) env hgo)
+  have hin : rxInWin c arv.segment = true := rxInWin_of_accept hverd
+  have hc'6 : c'.early = d6.early := by
+    rcases hfinal with ⟨-, u, -, h⟩ | ⟨h, -⟩
+    · rw [h]
+    · rw [hin] at h; cases h
+  by_cases hk : TcpLayerArrive.KeptFin c
+  · rw [hc'6, hkrows hk, h5early]
+  · have hnk5 : ¬ TcpLayerArrive.KeptFin d5 := by
+      change ¬ (d5.recv.next.val ≤ d5.recv_cold.early_fin.val ∧
+        d5.recv_cold.early_fin.val < d5.recv.edge.val)
+      rw [h5recv, h5fin']; exact hk
+    have hlim_eq : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
+    have h32 : 2 ^ 32 ≤ 2 ^ UScalarTy.Usize.numBits := by
+      apply Nat.pow_le_pow_right (by decide)
+      rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]
+    have hskip : ∀ pos : U64, seq.lift_seq d5.recv.next sg.seq = ok pos →
+        d5.recv.next.val - pos.val < 2 ^ UScalarTy.Usize.numBits := by
+      intro pos hpos
+      have hnext_lt : d5.recv.next.val < 2 ^ 62 := by
+        rw [h5recv]; have := env.next_lim; omega
+      obtain ⟨pos', hpos', hposv⟩ :=
+        TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec d5.recv.next sg.seq hnext_lt)
+      rw [hpos] at hpos'; obtain rfl := TcpLayerArrive.ok_inj hpos'
+      have : d5.recv.next.val ≤ pos.val + 2147483648 := by
+        rw [hposv]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist; split <;> omega
+      omega
+    obtain ⟨final, hrunF, -, -, -, -, -, hearlyLen, -⟩ :=
+      TcpLayerTopCloseArriveTextSpec.arrive_text_open_total_frame_spec
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        (bufLaw laws) (runsLaw laws) d5 sg bytes (by rw [h5st]; exact h2st')
+        (by rw [h5recv]; exact hfresh) hcms5 (by rw [h5buf]; exact hwf.recv_ring)
+        (by rw [h5early, h5recv, h5buf]; exact hwf.early_runs) (by rw [h5recv]; exact hle)
+        (by rw [h5recv]; exact env.next_lim) (by rw [h5recv]; exact hedge') hbytes hskip hnk5
+        (Nat.lt_of_le_of_lt hseg.text_le (by decide))
+    rw [hrun6] at hrunF
+    obtain rfl := TcpLayerArrive.ok_inj hrunF
+    rw [hc'6, hearlyLen, h5early]
 
-#print axioms peerFin_in_order_early_and_outstanding
+#print axioms peerFin_in_order_early_rows
 
 /-- **`ts_sync` and the probe count after a peer FIN taken in order** (case (A) of
 `peerFin_bare_ts_and_probes`): the probe count of an idle-off row is the old row's (the text

@@ -377,7 +377,7 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst
     hsyn hack hverd hgo hrun
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h | h <;> rw [h] <;> trivial
-  obtain ⟨ack', _r, hlift', -, s_una, -, -, -, -, -, -, -, s_idle, -, -, -, -⟩ :=
+  obtain ⟨ack', _r, hlift', -, s_una, -⟩ :=
     close_go_stage lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
@@ -387,7 +387,6 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
       hseg hrst hsyn hack hverd hgo hrun
   have e_retrans : c'.retrans = c2.retrans := by rw [hshape]
-  have e_os : c'.retrans.retry_since = c2.retrans.retry_since := by rw [hshape]
   have e_send : c'.send = c2.send := by rw [hshape]
   -- the shared same-ACK walk
   have hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
@@ -445,16 +444,16 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     show x.arrival.segment.header.flags.syn = false; rw [hxa]; exact hsyn
   have synced := TcpLayerTopDataArriveQuietResidual.same_ack_retrans_sync_row
     (l' := l') (nm' := nm') (m := m) (rs := optEntry optRtt (Entry.rtt t) ++ es2) hm hft hntw
-    env.iss_le_una env.una_le_max env.flight_le k_una k.max s_idle hsa1 huna1 hzw1
+    env.iss_le_una env.una_le_max env.flight_le k_una k.max hsa1 huna1 hzw1
     hack_x hsyn_x hact hxt (split_react (optRtt := optRtt) (t := t) hes2)
     (fun flight acked hz => by
-      rw [e_retrans, e_os]
+      rw [e_retrans]
       exact w_zero flight acked (by rwa [e_send] at hz))
     (fun h0 h1 => by
-      rw [e_retrans, e_os]
+      rw [e_retrans]
       exact w_nz h0 (by rwa [e_send] at h1))
     (fun flight early => by
-      rw [e_retrans, e_os, e_send]
+      rw [e_retrans, e_send]
       exact w_preSyn flight early)
   exact synced hft' flight
 

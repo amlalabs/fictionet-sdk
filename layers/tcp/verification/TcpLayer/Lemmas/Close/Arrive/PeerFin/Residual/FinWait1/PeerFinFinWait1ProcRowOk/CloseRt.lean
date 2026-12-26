@@ -334,9 +334,6 @@ theorem peerFin_fw1_close_rt {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg
   have hntw' : c'.state ≠ .TimeWait := by rw [hcl]; intro h; cases h
   have hft' : HasFourTuple c'.state := by rw [hcl]; trivial
   have hrt_c2 : c'.timers.retransmit = c2.timers.retransmit := (hntw_t hntw').1
-  obtain ⟨-, hout_since⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_early_and_outstanding hRows hslot hmatch0 env
-    (Or.inr (Or.inl hfw1)) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes
-    hchecks hgo hrun htaken
   by_cases hadv : c.send.una.val < ack.val
   · obtain ⟨huna2, -, r_rt, r_lt, -, r_probe, -⟩ :=
       peerFin_est_adv_ack_stage env (Or.inl hnacked) hlift hadv hhi0 hgo
@@ -345,7 +342,7 @@ theorem peerFin_fw1_close_rt {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg
     have hret : Fld.retrans_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs)
         (slotRecordId at_ c) c' (procInc inc (Entry.received x m :: es)) := by
       by_cases hlt_m : ack.val < c.send.max.val
-      · obtain ⟨hru, hrr1, hros⟩ := r_lt hlt_m
+      · obtain ⟨hru, hrr1⟩ := r_lt hlt_m
         have hmoved : ((sndState inc.agreed inc.proto).una !=
             (sndState inc.agreed (inc.proto ++ [.received x])).una) = true := by
           have h1 : acksNew inc.agreed inc.proto x = true := by
@@ -362,9 +359,6 @@ theorem peerFin_fw1_close_rt {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg
           hntw' hack rfl
           (by rw [htk.retrans, hru]; rfl)
           (by rw [htk.retrans]; exact hrr1)
-          (fun hon => by
-            have hon0 : c.idle = .On := by rw [← hidle']; exact hon
-            rw [hout_since, htk.retrans, hru]; exact hros hon0)
           (fun hw0 => by rw [htk.retrans]; exact r_probe (by rw [← htk.send]; exact hw0))
       · intro _ hlt; rw [huna_eq, g_max] at hlt; omega
     -- retransmission timer
@@ -560,17 +554,17 @@ theorem peerFin_fw1_close_rt {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg
           rw [hsa1, decide_eq_false hiu, Bool.false_and, Bool.false_and]
       exact TcpLayerTopDataArriveQuietResidual.same_ack_retrans_sync_row hmatch0 hft
         (by rw [hfw1]; intro h; cases h) env.iss_le_una env.una_le_max env.flight_le k_una g_max
-        hidle' hsa1 huna1 hzw1 hack hsyn rfl rfl hes
+        hsa1 huna1 hzw1 hack hsyn rfl rfl hes
         (fun flight hiu0 hz => by
-          rw [htk.retrans, hout_since]
+          rw [htk.retrans]
           exact w_zero flight hiu0 (by rwa [htk.send] at hz))
         (fun h0 h1 => by
-          rw [htk.retrans, hout_since]
+          rw [htk.retrans]
           exact w_nz h0 (by rwa [htk.send] at h1))
         (fun flight early => by
-          obtain ⟨p1, p2, p3, p4⟩ := w_pre flight early
-          rw [htk.retrans, hout_since]
-          exact ⟨p1, p2, p3, fun hw => p4 (by rwa [htk.send] at hw)⟩)
+          obtain ⟨p1, p2, p3⟩ := w_pre flight early
+          rw [htk.retrans]
+          exact ⟨p1, p2, fun hw => p3 (by rwa [htk.send] at hw)⟩)
     refine ⟨hret, ?_⟩
     -- retransmission timer: the stage's kept-or-armed timer
     obtain ⟨step3, c3, r, hrun3, -, -, -, -, -, -, -, -, -, -, r_same, -, -, -, -, r_after⟩ :=

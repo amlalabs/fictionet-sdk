@@ -301,7 +301,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
   obtain ⟨hcms', hrt_c2, hrt_ack, _, htw_far, htwf_false, hrto_fl, hpers_fl, hut_v, hidle_pos,
       hidle_ex, hwake_eq, hftw, hkam_wf, hutm_wf, hidle_iff, hrlo, hrhi, hkaf, hus, hos, hlh, hps,
       hidle', had_eq, hch_eq, hsum_eq, hlen_eq, hnag', hop', htos', hhop', hkam', hutm', hon_pr,
-      hos_eq, hpa_eq⟩ :=
+      -, hpa_eq⟩ :=
     peerFin_closeWait_dup_timers hRows hNB hslot hcs_nm hmatch0 env hcw hrfin hseg hrst hsyn hack
       hfin hchecks hgo hrun (hrel.clock_inv.row_ecn_hold_clock at_ c hslot)
   obtain ⟨-, -, -, -, -, g_iss, g_max, g_uge, g_un, g_nm, -, -, -, -, -, -, -, g_agr, g_ends,
@@ -421,7 +421,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         hhi0 hgo
       have huna_eq : c'.send.una = ack := by rw [htk.send, huna2]
       by_cases hlt_m : ack.val < c.send.max.val
-      · obtain ⟨hru, hrr1, hros⟩ := r_lt hlt_m
+      · obtain ⟨hru, hrr1⟩ := r_lt hlt_m
         have hmoved : ((sndState inc.agreed inc.proto).una !=
             (sndState inc.agreed (inc.proto ++ [.received x])).una) = true := by
           have h1 : acksNew inc.agreed inc.proto x = true := by
@@ -438,9 +438,6 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
           hntw' hack rfl
           (by rw [htk.retrans, hru]; rfl)
           (by rw [htk.retrans]; exact hrr1)
-          (fun hon => by
-            have hon0 : c.idle = .On := by rw [← hidle']; exact hon
-            rw [hos_eq, htk.retrans, hru]; exact hros hon0)
           (fun hw0 => by rw [htk.retrans]; exact r_probe (by rw [← htk.send]; exact hw0))
       · intro _ hlt; rw [huna_eq, g_max] at hlt; omega
     · have k_una : c'.send.una = c.send.una := hstay_una hadv
@@ -478,14 +475,14 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         rw [hsa1, Bool.true_and, Bool.eq_iff_iff, decide_eq_true_eq]
         exact hadz
       exact TcpLayerTopDataArriveQuietResidual.same_ack_retrans_sync_row hmatch0 hft
-        (by rw [hcw]; intro h; cases h) (Nat.le_of_lt hiu) env.una_le_max env.flight_le k_una g_max hidle'
+        (by rw [hcw]; intro h; cases h) (Nat.le_of_lt hiu) env.una_le_max env.flight_le k_una g_max
         (by simpa only [decide_eq_true hiu] using hsa1) huna1
         (by simpa only [decide_eq_true hiu, Bool.true_and] using hzw1) hack hsyn rfl rfl hes
         (fun flight _ hz => by
-          rw [htk.retrans, hos_eq]
+          rw [htk.retrans]
           exact w_zero flight hiu (by rwa [htk.send] at hz))
         (fun h0 h1 => by
-          rw [htk.retrans, hos_eq]
+          rw [htk.retrans]
           exact w_nz.1 h0 (by rwa [htk.send] at h1))
         (fun _ before => (Nat.not_le_of_lt hiu before).elim)
   have hrlku :

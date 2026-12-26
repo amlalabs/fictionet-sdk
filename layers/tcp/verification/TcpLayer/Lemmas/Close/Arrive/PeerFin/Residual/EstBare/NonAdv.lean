@@ -380,8 +380,6 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
   -- `same_ack_retrans_sync_row`; the stage's kept-or-armed retransmission timer past the last
   -- send plus its RTO. Our FIN is unsent, so the ACK stage keeps its row; the receive tail keeps
   -- the retransmission state, the send record, the outstanding time and the timer.
-  obtain ⟨-, hout_since⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_early_and_outstanding hRows hslot hmatch0 env (Or.inl hest)
-    hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks hgo hrun htaken
   have hrt_c2 : c'.timers.retransmit = c2.timers.retransmit := (hntw_t hntw').1
   obtain ⟨ack0, hlift0, hlo0, hhi0⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   rw [hlift] at hlift0
@@ -441,14 +439,14 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
       rw [hsa1, Bool.true_and, Bool.eq_iff_iff, decide_eq_true_eq]
       exact hadz
     exact TcpLayerTopDataArriveQuietResidual.same_ack_retrans_sync_row hmatch0 hft
-      (by rw [hest]; intro h; cases h) (Nat.le_of_lt hiu) env.una_le_max env.flight_le k_una g_max hidle'
+      (by rw [hest]; intro h; cases h) (Nat.le_of_lt hiu) env.una_le_max env.flight_le k_una g_max
       (by simpa only [decide_eq_true hiu] using hsa1) huna1
       (by simpa only [decide_eq_true hiu, Bool.true_and] using hzw1) hack hsyn rfl rfl hes
       (fun flight _ hz => by
-        rw [htk.retrans, hout_since]
+        rw [htk.retrans]
         exact w_zero flight hiu (by rwa [htk.send] at hz))
       (fun h0 h1 => by
-        rw [htk.retrans, hout_since]
+        rw [htk.retrans]
         exact w_nz.1 h0 (by rwa [htk.send] at h1))
       (fun _ before => (Nat.not_le_of_lt hiu before).elim)
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
@@ -593,8 +591,8 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
     (fun hui _ => by
       rcases (hRows.syn_una_iss_sync at_ c hslot (by rw [hest]; trivial)).2 hui with s | s | s | s <;>
         rw [hest] at s <;> cases s)
-  obtain ⟨hearly_rows, _⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_early_and_outstanding hRows hslot hmatch0 env (Or.inl hest)
-    hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks hgo hrun htaken
+  have hearly_rows := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_early_rows hRows hslot hmatch0 env (Or.inl hest)
+    hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hgo hrun htaken
   refine ⟨?_, hrtoEst',
     (fun t y h => pinReaction_loss_una c c2 c' ack sg c.now.val t y h)⟩
   exact peerFin_procRowOk_of_match hR hRows hNB hslot hopen hcs_nm hmatch0 env hgo htk hrs hgen
