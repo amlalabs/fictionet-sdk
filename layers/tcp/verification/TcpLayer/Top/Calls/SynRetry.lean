@@ -63,8 +63,10 @@ theorem syn_retry_before_wake (rel : TcpRel mem laws config key cookieKey device
     · intro counted
       exact TcpLayerLate.syn_retry_count_bound samples young early counted
     · intro dial begun silent timed
-      exact TcpLayerLate.syn_retry_elapsed_bound trace.2.2.2.2.2.2.2.2.1 young trace.2.1 split quiet
-        early begun silent timed
+      have samples := trace.2.2.2.2.2.2.2.2.1
+      have bounds := TcpLayerLate.SynExpiryBound.of_managed (cap := 60000) rfl (by decide) (by decide)
+        (by decide) samples young timed silent
+      exact TcpLayerLate.syn_retry_elapsed_bound samples young trace.2.1 split quiet early begun bounds
   · omega
   · obtain ⟨clock, i, row, slot, matchesName, openRow, deferred⟩ := put
     obtain ⟨-, _, inv, -⟩ := rel

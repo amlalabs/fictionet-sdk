@@ -64,7 +64,7 @@ private theorem Expiries.snoc {v : Entry Message} (before : Expiries p a tr)
     exact new t (by simpa using found)
 
 /-- A new anchor sets a deadline no earlier than its time plus the record RTO. -/
-theorem armed {v : Entry Message} {at_ : U64} {nativeRto : Nat}
+private theorem deadline_armed {v : Entry Message} {at_ : U64} {nativeRto : Nat}
     (arm : Arm a tr v)
     (rto : (rtoAfter p a (tr ++ [v])).rto ≤ nativeRto)
     (deadline : at_ = seq.FAR ∨ min (v.time + nativeRto) seq.FAR.val ≤ at_.val) :
@@ -83,10 +83,19 @@ theorem armed {v : Entry Message} {at_ : U64} {nativeRto : Nat}
   have cast : (v.time : Rat) + nativeRto ≤ at_.val := by exact_mod_cast bound
   exact .inr ⟨_, _, LastArm.snoc arm, (add_le_add (le_refl _) rto).trans cast⟩
 
-/-- A send or first deferral extends the record without adding an expiry. -/
-theorem Expiries.arm {v : Entry Message} (before : Expiries p a tr)
+/-- A record suffix that adds no expiry keeps the earlier expiry bounds. -/
+theorem Expiries.snoc_nonexpiry {v : Entry Message} (before : Expiries p a tr)
     (new : ∀ (t : Nat), v ≠ .timerExpired t) : Expiries p a (tr ++ [v]) :=
   before.snoc fun t eq => (new t eq).elim
+
+/-- A send or first deferral sets its new deadline and keeps all earlier expiries. -/
+theorem arm {v : Entry Message} {at_ : U64} {nativeRto : Nat}
+    (before : Expiries p a tr) (anchor : Arm a tr v)
+    (noExpiry : ∀ (t : Nat), v ≠ .timerExpired t)
+    (rto : (rtoAfter p a (tr ++ [v])).rto ≤ nativeRto)
+    (deadline : at_ = seq.FAR ∨ min (v.time + nativeRto) seq.FAR.val ≤ at_.val) :
+    Expiries p a (tr ++ [v]) ∧ Deadline p a (tr ++ [v]) at_ :=
+  ⟨before.snoc_nonexpiry noExpiry, deadline_armed anchor rto deadline⟩
 
 /-- Reaching a finite deadline records an on-time expiry, independently of
 whether the call closes the row or rearms it. -/
@@ -96,6 +105,15 @@ theorem Expiries.expire {at_ : U64} {t : Nat} (before : Expiries p a tr)
   obtain ⟨k, e, last, bound⟩ := timer.resolve_left finite
   have cast : (at_.val : Rat) ≤ t := by exact_mod_cast due
   exact before.snoc fun _ eq => by cases eq; exact ⟨k, e, last, bound.trans cast⟩
+
+/-- When a finite timer expires, the record keeps its bound and the new
+deadline is read against the expiry. A row that closes can use `FAR`. -/
+theorem expire {at_ next : U64} {t nativeRto : Nat} (before : Expiries p a tr)
+    (timer : Deadline p a tr at_) (finite : at_ ≠ seq.FAR) (due : at_.val ≤ t)
+    (rto : (rtoAfter p a (tr ++ [.timerExpired t])).rto ≤ nativeRto)
+    (deadline : next = seq.FAR ∨ min (t + nativeRto) seq.FAR.val ≤ next.val) :
+    Expiries p a (tr ++ [.timerExpired t]) ∧ Deadline p a (tr ++ [.timerExpired t]) next :=
+  ⟨before.expire timer finite due, deadline_armed trivial rto deadline⟩
 
 /-- A record entry that neither anchors the timer nor changes the RTO
 preserves its deadline. -/
