@@ -63,7 +63,7 @@ theorem iface_new_any_ip {D : Type} {driver : device.Device D}
     {s : iface.InterfaceOf R MB}
     (made : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     (addressListsOf s.stack.addresses).any_ip = s.stack.ip.host.config.any_ip := by
-  obtain ⟨_, _, _, _, _, configured, stack⟩ := iface_new_configured made
+  obtain ⟨_, _, _, _, _, configured, -, -, stack⟩ := iface_new_configured made
   have copied := stack_configure_taken_any_ip configured
   rw [stack]; exact copied
 

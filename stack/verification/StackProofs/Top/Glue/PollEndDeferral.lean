@@ -50,7 +50,8 @@ private theorem public_deferral_ran (at_ : PublicPollAt p state m) (offered : Fr
   have medium : m.base.medium = .Ethernet := at_.lower.medium.symm.trans offered.1
   have rel := at_.lower.link_at time
   rw [medium] at rel
-  obtain ⟨after, onTime, ahead⟩ := configured_deferral rel offered none_ state.ifaceState.stack.last_now
+  obtain ⟨after, onTime, ahead⟩ := configured_deferral rel
+    (.any_limit (limit := state.ifaceState.stack.link.receive_limit) offered) none_ state.ifaceState.stack.last_now
   have latest := configuredLinkRel_latest rel
   have rules : m.linkRules = linkConfigRfc m.base.linkCfg := m.base.linkRfc
   have clock : m.linkRules.clock m.linkLog state.ifaceState.stack.last_now = state.ifaceState.stack.link.now.val := by

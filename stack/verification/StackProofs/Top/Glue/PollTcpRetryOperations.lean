@@ -136,7 +136,7 @@ inductive TcpRetryOps
   | ethLinkWait {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
       {set set' : Sockets} {unit : layer.Header (IpSend U32 Unit)}
       {offered marked afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {ipHdr : layer.Header (Frame U32)}
-      {asked : Stack R MB} {token : Option U64}
+      {asked : Stack R MB} {token : Option U128}
       (tcpPrep : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok (some unit, offered))
       (carried : Link.supports_family linkMem s.stack.link unit.requested.destination = ok true)
       (ipReady : (ipLayer R MB).header s.stack.ip unit.requested = ok (.Now ipHdr, s.stack.ip))
@@ -276,7 +276,7 @@ inductive TcpRetryNetworkOps
     (s s' : iface.InterfaceOf R MB) (set set' : Sockets)
     (netPending : layer.Pending (Frame U32)) : Prop
   | deferred {unit : layer.Header (IpSend U32 Unit)}
-      {offered marked afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {token : Option U64}
+      {offered marked afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {token : Option U128}
       (tcpPrep : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok (some unit, offered))
       (netHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (.Later, ⟨s.stack.link, s.stack.ip, netPending⟩))

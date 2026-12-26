@@ -26,14 +26,15 @@ theorem stack_configure_empty_taken {before out : Stack R MB} {addrs4 : Std.Arra
     cases Library.ok_inj ((empty_prefix _).symm.trans prefix6)
     cases Library.ok_inj (empty_addresses_valid.symm.trans invalid)
 
-/-- A new interface's stack is one a configuration of no address gave, with IP's setting for a loopback device. -/
+/-- A new interface's stack is one a configuration of no address gave, with IP's setting for a loopback device. Before it
+the configuration has the count 1, and no lookup is put off. -/
 theorem iface_new_configured {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
     {now : time.Instant} {s : iface.InterfaceOf R MB}
     (made : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ (before out : Stack R MB) (addrs4 : Std.Array Cidr4 8#usize) (addrs6 : Std.Array Cidr6 8#usize) (loopback : Bool),
       Stack.configure before addrs4 0#usize addrs6 0#usize given.Routing.NONE = ok (true, out) ∧
-      s.stack = { out with ip := IpLayerBuild.withLoopback out.ip loopback } := by
+      before.config_gen = 1#u64 ∧ before.lookups = .Last ∧ s.stack = { out with ip := IpLayerBuild.withLoopback out.ip loopback } := by
   unfold iface.InterfaceOf.new at made
   obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
   obtain ⟨⟨_, _, _⟩, _, made⟩ := Library.bind_ok_inv made
@@ -64,7 +65,7 @@ theorem iface_new_configured {D : Type} {driver : device.Device D} {address : Op
         obtain ⟨⟨_, _⟩, configure, new⟩ := Library.bind_ok_inv new
         cases Option.some.inj (Library.ok_inj new)
         obtain rfl := stack_configure_empty_taken configure
-        exact ⟨_, _, _, _, _, configure, rfl⟩
+        exact ⟨_, _, _, _, _, configure, rfl, rfl, rfl⟩
 
 #print axioms iface_new_configured
 

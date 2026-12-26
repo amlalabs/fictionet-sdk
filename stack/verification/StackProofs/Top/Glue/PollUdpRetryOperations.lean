@@ -58,7 +58,7 @@ theorem udp_unresolved_eth_operations
     {tick : U64} {frame : Frame U32}
     (returned : tx.Stack.prepare_udp_unresolved_eth udp.fictionet_layer_udpmemoryMemoryInst
       stack offered tick frame = ok (next, after)) :
-    ∃ (asked : Stack R MB) (token : Option U64)
+    ∃ (asked : Stack R MB) (token : Option U128)
       (marked : fictionet_layer_udp.Udp UM U P Rows Addr),
       StackEffect.Tx.ask stack tick frame = ok asked ∧
       linkTakes.LayerInst.resolving_v6 asked.link frame = ok (token, asked.link) ∧
@@ -204,7 +204,7 @@ inductive UdpRetryOps
   | ethLinkWait
       (hIsIp : isIp = false) (unit : layer.Header (IpSend U32 Unit))
       (offered marked afterUdp : fictionet_layer_udp.Udp UM U P Rows Addr)
-      (ipHdr : layer.Header (Frame U32)) (linkWaiting : StackDriven.LinkState) (token : Option U64)
+      (ipHdr : layer.Header (Frame U32)) (linkWaiting : StackDriven.LinkState) (token : Option U128)
       (udpOffer : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare set.udp.udp s.stack.last_now = ok (some unit, offered))
       (ipHeader : (ipLayer R MB).header s.stack.ip unit.requested = ok (.Now ipHdr, s.stack.ip))
       (sendTo : Link.send_to linkMem s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
@@ -226,7 +226,7 @@ inductive UdpRetryOps
   | ethLookupPutOff
       (hIsIp : isIp = false) (unit : layer.Header (IpSend U32 Unit))
       (offered marked afterUdp : fictionet_layer_udp.Udp UM U P Rows Addr)
-      (ipHdr : layer.Header (Frame U32)) (token : Option U64)
+      (ipHdr : layer.Header (Frame U32)) (token : Option U128)
       (udpOffer : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare set.udp.udp s.stack.last_now = ok (some unit, offered))
       (ipHeader : (ipLayer R MB).header s.stack.ip unit.requested = ok (.Now ipHdr, s.stack.ip))
       (sendTo : Link.send_to linkMem s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
@@ -448,7 +448,7 @@ inductive UdpRetryNetworkOps
     (set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr)
     (netPending : layer.Pending (Frame U32)) : Prop
   | deferred {unit : layer.Header (IpSend U32 Unit)}
-      {offered marked afterUdp : fictionet_layer_udp.Udp UM U P Rows Addr} {token : Option U64}
+      {offered marked afterUdp : fictionet_layer_udp.Udp UM U P Rows Addr} {token : Option U128}
       (udpPrep : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare set.udp.udp s.stack.last_now = ok (some unit, offered))
       (netHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (.Later, ⟨s.stack.link, s.stack.ip, netPending⟩))
@@ -464,7 +464,7 @@ inductive UdpRetryNetworkOps
       (socketsEq : set' = { set with udp := { set.udp with udp := afterUdp } }) :
       UdpRetryNetworkOps udp s s' set set' netPending
   | putOff {unit : layer.Header (IpSend U32 Unit)}
-      {offered marked afterUdp : fictionet_layer_udp.Udp UM U P Rows Addr} {token : Option U64}
+      {offered marked afterUdp : fictionet_layer_udp.Udp UM U P Rows Addr} {token : Option U128}
       (udpPrep : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare set.udp.udp s.stack.last_now = ok (some unit, offered))
       (netHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (.Later, ⟨s.stack.link, s.stack.ip, netPending⟩))

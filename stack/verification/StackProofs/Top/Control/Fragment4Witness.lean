@@ -20,9 +20,10 @@ private def cfg : HostConfig := start.hostConfig settings
 
 private theorem normal {q q' : Whole.State} {ev : Whole.Ev} (reconfig : ¬ ev.Reconfig) (kind : ¬ ev.SetsHost)
     (noEnd : endsReasm4 ev = false)
-    (step : Whole.Step ((hostWith q).hostConfig settings) ipChoices q ev q') :
+    (step : Whole.Step ((hostWith q).hostConfig settings) ipChoices q ev q')
+    (silent : ev.readsIds4 = false := by reads_no_ids4) :
     IpNativeRoutedStep settings (hostWith q) (.evolved (.normal ev)) (hostWith q') :=
-  ⟨IpEvolvedStep.normal kind _ reconfig step, IpEvolvedEv.noEnd4 noEnd⟩
+  ⟨IpEvolvedStep.normal kind _ reconfig step silent, IpEvolvedEv.noEnd4 noEnd⟩
 
 /-! ## A fragment the host keeps -/
 
@@ -43,40 +44,66 @@ theorem frag4_hides_no_message :
     ¬ RoutedOwn settings start (hostWith { half.q with owed := [stray] }) arrival :=
   stray_refused (q := start.q) (fun no => nomatch no) rfl rfl rfl rfl
 
-/-! ## A fragment that finds the table full -/
+/-! ## A fragment that finds the table full
+
+The first fragment of another datagram takes the only place, and nothing is sent about the datagram that had it. -/
 
 /-- One place, taken by the datagram of `frag4a`. -/
 private def full : Whole.State := { half.q with slots := 1 }
 
-private def noPlace : IpNativeRoutedEv := .evolved (.normal (.dropFull4 5 icmp4Frag0 .unicast))
+private def newcomer : IpNativeRoutedEv := .evolved (.normal (.frag4 5 icmp4Frag0 .unicast))
 
-private theorem noPlace_step : IpNativeRoutedStep settings (hostWith full) noPlace (hostWith full) := by
+/-- The reassembly the fragment opens at 5. -/
+private def opened : Reassembly where
+  first := 5
+  deadline := 60005
+  fragments := [piece4 icmp4Frag0]
+  last := none
+  zero := zeroIf4 cfg icmp4Frag0 .unicast (piece4 icmp4Frag0)
+  abandoned := false
+
+private def replaced : Whole.State := { full with reasm := [(Host.key4 icmp4Frag0, opened)] }
+
+private theorem newcomer_step : IpNativeRoutedStep settings (hostWith full) newcomer (hostWith replaced) := by
+  have more : (piece4 icmp4Frag0).more = true := by decide +kernel
   refine normal (by simp [Whole.Ev.Reconfig]) (by not_sets_host) rfl
-    ⟨rfl, by unfold SourceRouteAllowed4; decide +kernel, ⟨?_, ?_, ?_, ?_⟩, Nat.le_refl 1, fun e inside => ?_, rfl⟩
+    ⟨rfl, ?_, ⟨?_, by unfold SourceRouteAllowed4; decide +kernel⟩, ?_, ?_, ?_, opened,
+      .inl ⟨fun r there => ?_, fun _ e there => ?_, ?_⟩, .inl ⟨not_finished_of_last_none opened rfl, ?_⟩⟩
   · unfold WellFormed4 ChecksumVerifies; decide +kernel
   · unfold Clean4 optionsFault4 routeOpen4; decide +kernel
   · unfold Addressed4; decide +kernel
   · unfold Host.Whole4; decide +kernel
-  · cases List.mem_singleton.mp inside
-    exact ⟨key4_frag4a_ne_icmp, by decide⟩
+  · unfold Aligned; decide +kernel
+  · exact key4_frag4a_ne_icmp (congrArg Prod.fst (List.mem_singleton.mp there)).symm
+  · cases List.mem_singleton.mp there; decide
+  · rw [more]; rfl
+  · simp [replaced, full, half, start, initState, State.keep, key4_frag4a_ne_icmp]
 
 /-- Whatever state the rules step to with this event, the step is accounted for. -/
-private theorem noPlace_accounted {after : IpEvolvedState}
-    (step : IpNativeRoutedStep settings (hostWith full) noPlace after) :
-    Accounted settings [] (hostWith full) noPlace after :=
+private theorem newcomer_accounted {after : IpEvolvedState}
+    (step : IpNativeRoutedStep settings (hostWith full) newcomer after) :
+    Accounted settings [] (hostWith full) newcomer after :=
   answerRule4_explained [] step (answerRule4_normal trivial rfl) fun _ _ _ => List.not_mem_nil
 
-theorem dropFull4_holds : IpNativeRoutedStep settings (hostWith full) noPlace (hostWith full) ∧
-    Explained settings [] (hostWith full) noPlace ∧ RoutedOwn settings (hostWith full) (hostWith full) noPlace ∧
-    Arrived settings (hostWith full) noPlace :=
-  ⟨noPlace_step, (noPlace_accounted noPlace_step).text⟩
+theorem fullTable4_holds : IpNativeRoutedStep settings (hostWith full) newcomer (hostWith replaced) ∧
+    Explained settings [] (hostWith full) newcomer ∧ RoutedOwn settings (hostWith full) (hostWith replaced) newcomer ∧
+    Arrived settings (hostWith full) newcomer :=
+  ⟨newcomer_step, (newcomer_accounted newcomer_step).text⟩
 
-theorem dropFull4_hides_no_message :
-    ¬ RoutedOwn settings (hostWith full) (hostWith { full with owed := [stray] }) noPlace ∧
-    ¬ IpNativeRoutedStep settings (hostWith full) noPlace (hostWith { full with owed := [stray] }) :=
-  have wrong : ¬ RoutedOwn settings (hostWith full) (hostWith { full with owed := [stray] }) noPlace :=
+/-- The rules leave no other table: not the one there was, and none with both datagrams. -/
+theorem fullTable4_gives_way {after : IpEvolvedState}
+    (step : IpNativeRoutedStep settings (hostWith full) newcomer after) :
+    ∃ r, after.q.reasm = [(Host.key4 icmp4Frag0, r)] := by
+  obtain ⟨⟨⟨_, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩, -⟩, -⟩ := step
+  obtain ⟨_, _, _, _, _, _, r, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := (hostStep_iff id).1 step <;>
+    exact ⟨r, by simp [hostWith, full, half, State.keep, key4_frag4a_ne_icmp]⟩
+
+theorem fullTable4_hides_no_message :
+    ¬ RoutedOwn settings (hostWith full) (hostWith { replaced with owed := [stray] }) newcomer ∧
+    ¬ IpNativeRoutedStep settings (hostWith full) newcomer (hostWith { replaced with owed := [stray] }) :=
+  have wrong : ¬ RoutedOwn settings (hostWith full) (hostWith { replaced with owed := [stray] }) newcomer :=
     stray_refused (fun no => nomatch no) rfl rfl rfl rfl
-  ⟨wrong, fun step => wrong (noPlace_accounted step).2.1⟩
+  ⟨wrong, fun step => wrong (newcomer_accounted step).2.1⟩
 
 /-! ## A reassembly the host drops -/
 
