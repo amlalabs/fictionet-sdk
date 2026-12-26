@@ -4,7 +4,6 @@ import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Top.Calls.FailedV6
 import TcpLayer.Top.Wake.QuietRow
-import TcpLayer.Effect.Tcp.PullReportAt
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportLoop
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
@@ -334,26 +333,33 @@ theorem call_time_low {now : U64} (low : now.val < seq.FAR.val / 2) : Machines.c
   have : U64.max = 18446744073709551615 := U64.max_eq
   omega
 
+/-- The clock moves on, no further than a time that is not high. -/
+private theorem TcpHostIdle.tick {host : Tcp TM B G C O} {now clock : U64} (idle : TcpHostIdle mem host)
+    (low : now.val < seq.FAR.val / 2)
+    (moved : host.clock.val ≤ clock.val ∧ clock.val ≤ max host.clock.val (Machines.callTime now)) :
+    TcpHostIdle mem { host with clock } := by
+  rw [call_time_low low] at moved
+  have below := idle.sound.clock
+  exact idle.of_rows mem (.refl mem _) rfl rfl id (by unfold TcpClockHigh; dsimp only; omega) (by dsimp only; omega)
+
 /-- A pull of one report keeps the host at rest. -/
 theorem TcpHostIdle.pull (law : RowsLawful rowOps) {host next : Tcp TM B G C O} {now : U64} {report}
     (idle : TcpHostIdle mem host) (low : now.val < seq.FAR.val / 2)
     (run : (tcpLayerTakes mem).pull host now = ok (report, next)) : TcpHostIdle mem next := by
-  change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-    mem host now = ok (report, next) at run
-  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at run
+  rw [show (tcpLayerTakes mem).pull host now = _ from TcpLayerTopClosePull.takes_pull_spec mem host now] at run
   split at run
-  · rw [TcpEffect.Tcp.pull_report_at_eq] at run
-    obtain ⟨eff, stepped, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem host now
-    rw [stepped, Std.bind_ok] at run
-    simp only [uncurry_apply_pair] at run
+  · have begun : TcpHostIdle mem (if host.clock.val < (TcpLayerStepClock.clockAt now).val then
+        { host with clock := TcpLayerStepClock.clockAt now } else host) := by
+      split
+      · exact idle.tick low (by rw [← TcpLayerStepClock.clockAt_val]; omega)
+      · exact idle
     rw [TcpEffect.Tcp.pull_report_eq] at run
     obtain ⟨count, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨p, rows, owed⟩, loop, run⟩ := Library.bind_ok_inv run
     cases (Library.ok_pair_inj run).2
-    rw [call_time_low low] at effVal
-    obtain ⟨high, below⟩ := tcp_clock_step low (.inl effVal) idle.sound.clock
-    exact idle.of_rows mem (pull_loop_reported law count _ _ _ loop).1 rfl rfl id high below
-  · cases (Library.ok_pair_inj run).2; exact idle
+    exact begun.of_rows mem (pull_loop_reported law count _ _ _ loop).1 rfl rfl id .rfl begun.sound.clock
+  · cases (Library.ok_pair_inj run).2
+    exact idle.tick low (TcpLayerTopClosePull.quietClock_between host now)
 
 /-- A whole run of report pulls keeps the host at rest. -/
 theorem TcpHostIdle.pull_run (law : RowsLawful rowOps) {host next : Tcp TM B G C O} {now : U64}
