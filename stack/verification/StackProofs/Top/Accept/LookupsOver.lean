@@ -27,6 +27,7 @@ off. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll
+open IpLayerTop (MulticastCall)
 
 set_option autoImplicit false
 
@@ -92,7 +93,10 @@ private theorem configured {R MB : Usize} {a b : Stack R MB} {v4 n4 v6 n6 routin
     iterate 10 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, copied, ran⟩ := Library.bind_ok_inv ran
     rw [StackEffect.sync_link_due_eq] at ran
-    split at ran <;> cases Library.ok_inj ran <;> exact (copied_preserves_layers copied).2.2.2.2.2.1
+    split at ran <;>
+    · simp only [Std.bind_ok, ok.injEq, Prod.mk.injEq] at ran
+      obtain ⟨-, rfl⟩ := ran
+      exact (copied_preserves_layers copied).2.2.2.2.2.1
 
 private theorem entered {s timed cfg : p.Iface} {timestamp eff : time.Instant}
     (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed))
@@ -108,10 +112,10 @@ private theorem entered {s timed cfg : p.Iface} {timestamp eff : time.Instant}
 
 private theorem pulled {s s' : p.Iface} {ss ss' : p.Sockets} {quiet : Bool}
     (run : iface.InterfaceOf.pull_phase p.tcp p.udp s ss = ok (quiet, s', ss')) : s'.stack.lookups = s.stack.lookups := by
-  obtain ⟨_, _, _, _, _, calls⟩ := pull_phase_calls run
+  obtain ⟨noticed, _, _, _, _, calls⟩ := pull_phase_calls run
   have copy := calls.copy
   rw [calls.returned]
-  refine Eq.trans ?_ (show _ = s.stack.lookups from ?_)
+  refine Eq.trans (b := noticed.lookups) ?_ ?_
   rotate_left
   · cases calls.notices with
     | idle => rfl
@@ -126,14 +130,14 @@ private theorem pulled {s s' : p.Iface} {ss ss' : p.Sockets} {quiet : Bool}
       cases Library.ok_inj copy
       exact (copied_preserves_layers copied).2.2.2.2.2.1
 
-private theorem acquiring {R MB : Usize} {a b : Stack R MB} {active : Bool}
-    (ran : Stack.set_acquiring4 a active = ok b) : b.lookups = a.lookups := by
-  unfold Stack.set_acquiring4 at ran
-  cases medium : a.link.medium <;>
-    (rw [medium] at ran
-     obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
-     cases Library.ok_inj ran
-     rfl)
+private theorem acquiring {R MB : Usize} {a b : Stack R MB} {marks active : Bool}
+    (ran : (if marks then Stack.set_acquiring4 a active else ok a) = ok b) : b.lookups = a.lookups := by
+  split at ran
+  · unfold Stack.set_acquiring4 at ran
+    split at ran <;>
+    · obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+      cases Library.ok_inj ran; rfl
+  · cases Library.ok_inj ran; rfl
 
 /-- **Every public call** leaves no lookup put off. -/
 theorem _root_.StackGlue.Poll.PublicCall.keeps_lookups_over {m : PublicModel p} (call : PublicCall p before after)
@@ -157,13 +161,14 @@ theorem _root_.StackGlue.Poll.PublicCall.keeps_lookups_over {m : PublicModel p} 
   case pollIngressSingle ran =>
     obtain ⟨_, _, _, _, _, asked, _, advance, routes, entry, -, receive⟩ := ingress_single_run_iff.1 ran
     have asked_ : asked.ifaceState.stack.lookups ≠ .PutOff := by
-      cases entry <;> (rename_i pull; first | rw [pulled pull, entered advance routes] | skip) <;> exact over
+      cases entry with
+      | matched _ pull | regular _ _ _ pull | acquiring _ _ _ pull =>
+        rw [pulled pull, entered advance routes]; exact over
     cases receive with
     | empty => exact asked_
     | frame _ _ enter deliver leave _ pull =>
-      have into := (deliver_frame_keeps_config_gen _ deliver).2
-      rw [pulled pull]
-      split at leave <;> split at enter <;> grind [acquiring enter, acquiring leave, Library.ok_inj]
+      rw [pulled pull, acquiring leave, (deliver_frame_keeps_config_gen _ deliver).2, acquiring enter]
+      exact asked_
   case pollMaintenance ran =>
     obtain ⟨_, _, _, _, _, advance, routes, -, pull⟩ := poll_maintenance_ran ran
     rw [pulled pull, entered advance routes]; exact over
@@ -174,9 +179,9 @@ theorem _root_.StackGlue.Poll.PublicCall.keeps_lookups_over {m : PublicModel p} 
     · exact over
     · exact over
     · unfold iface.InterfaceOf.configure at takes
-      obtain ⟨⟨_, _⟩, ran, made⟩ := Library.bind_ok_inv takes
-      cases Library.ok_inj made
-      split <;> exact configured ran ▸ over
+      obtain ⟨⟨applied, _⟩, ran, made⟩ := Library.bind_ok_inv takes
+      have same := configured ran
+      cases applied <;> cases Library.ok_inj made <;> exact fun off => over (same.symm.trans off)
   case setAnyIp ran =>
     obtain ⟨sets, -, -⟩ := StackEffect.set_any_ip_ran ran
     unfold Stack.set_any_ip at sets
