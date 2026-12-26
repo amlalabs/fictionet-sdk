@@ -38,20 +38,26 @@ theorem given_of_calls (sends : ∀ octets, pick (.octets octets) = none)
       have taken := taken c List.mem_cons_self
       obtain ⟨⟨call, data⟩ | _, ⟨answer, out⟩ | _⟩ := c <;> try rfl
       rw [userCalls_tcpHostEvents_cons_inl]
-      cases call <;> cases answer <;> try rfl
-      · rename_i who setting
-        by_cases same : who = nm
-        · subst same
-          have reads := reads setting
-          cases given : TcpTop.givenOf (tcpSettingAsk setting) <;> cases is : kind setting <;>
-            simp_all [TcpTop.givenBy, tcpReading, settingNow, userCallOf, userCalls, tcpHostEvents]
-        · have apart : tcpNameId who ≠ tcpNameId nm := fun is => same (tcpNameId_inj is)
-          simp [TcpTop.givenBy, tcpReading, settingNow, userCallOf, userCalls, tcpHostEvents, same, apart]
-      · rename_i who setting why
-        have other : who ≠ nm := fun is => taken setting data why out (is ▸ rfl)
-        cases why <;> simp [TcpTop.givenBy, settingNow, userCallOf, userCalls, tcpHostEvents, other]
-      · simp only [TcpTop.givenBy, tcpReading, TcpTop.givenOf]
-        split <;> simp [sends, settingNow, userCallOf, userCalls, tcpHostEvents]
+      cases call with
+      | Set who setting =>
+        cases answer with
+        | Taken =>
+          by_cases same : who = nm
+          · subst same
+            have reads := reads setting
+            cases given : TcpTop.givenOf (tcpSettingAsk setting) <;> cases is : kind setting <;>
+              simp_all [TcpTop.givenBy, tcpReading, settingNow, userCallOf, userCalls, tcpHostEvents]
+          · have apart : tcpNameId who ≠ tcpNameId nm := fun is => same (tcpNameId_inj is)
+            simp [TcpTop.givenBy, tcpReading, settingNow, userCallOf, userCalls, tcpHostEvents, same, apart]
+        | Refused why =>
+          have other : who ≠ nm := fun is => taken setting data why out (is ▸ rfl)
+          cases why <;> simp [TcpTop.givenBy, settingNow, userCallOf, userCalls, tcpHostEvents, other]
+        | _ => rfl
+      | _ =>
+        cases answer <;> first
+          | rfl
+          | simp only [TcpTop.givenBy, tcpReading, TcpTop.givenOf]
+            split <;> simp [sends, settingNow, userCallOf, userCalls, tcpHostEvents]
     rw [← List.singleton_append, userCalls_tcpHostEvents_append, settingNow_append,
       ← ih (fun c there => taken c (List.mem_cons_of_mem _ there)), ← one, List.flatMap_append, List.flatMap_singleton,
       List.filterMap_append, List.getLast?_append]
@@ -115,10 +121,10 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.noTcpCall (saw : call.Saw m next se
   cases saw with
   | poll _ _ _ _ _ kept =>
     exact ⟨fun _ here => kept.noUserCall _ here trivial, fun _ here => kept.noUserCall _ here trivial⟩
-  | receiveLimit => cases polled
-  | nothing _ free => cases call <;> first | cases polled | cases free
+  | receiveLimit => exact nomatch (show false = true from polled)
+  | nothing _ free => cases call <;> first | exact nomatch (show false = true from polled) | exact nomatch (show false = true from free)
   | tcp _ _ named | udp _ _ _ named | made _ _ _ _ named | setting _ _ _ _ named =>
-    cases call <;> first | cases polled | exact (named : False).elim
+    cases call <;> first | exact (named : False).elim | exact nomatch (show false = true from polled)
 
 variable {s : Settings} {n : Nat} {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
   {items : List UdpItem} {g : Program} {r : Records} {step : Step}
