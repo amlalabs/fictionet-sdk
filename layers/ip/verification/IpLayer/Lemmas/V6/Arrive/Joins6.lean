@@ -79,7 +79,7 @@ theorem Joining6.fits (j : Joining6 mem tables host q t group p h at_f (gatherKe
     (room : start.val + data.length ≤ r0.data_max.val) (within : i.val < slots.val.length)
     (placed : PlaceExcPost mem r0 i start data .Refused .In r1) :
     (∃ r2, v6.join mem r1 i .In f h cast head = ok (false, r2) ∧
-      Next6 mem tables r q.reasm r2 (q.reasm.filter fun e => decide (e.1 ≠ k)) ∧
+      Next6 mem tables r q.reasm r2 (before.filter fun e => decide (e.1 ≠ k)) ∧
       Unfit6 (joined6 host (wire p.val) at_f.val h.field.val group base)) ∨
     ∃ r2 slots2 octets2 end_ total ecn reach, end_.val = start.val + data.length ∧ JoinFits mem p f start data i r1 r2 ∧
       Filled6 mem r0 r2 i start end_ data slots slots2 octets octets2 within

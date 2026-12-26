@@ -21,13 +21,13 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {tables host : Ho
   {slots slots2 slots3 : Slice reasm.Slot} {octets octets2 octets3 : Slice U8} {k : Key} {base : Reassembly}
 
 /-- A datagram that is whole had a reassembly before: a last fragment is not the first, and the first has more behind it. -/
-theorem Joining6.fewer
+theorem Joining6.had
     (j : Joining6 mem tables host q t group p h at_f (gatherKey h f) r r0 i before slots octets k base)
     (a : Arrived6 host p h at_f f start from_ data)
     (whole : ∃ n z, Finished (joined6 host (wire p.val) at_f.val h.field.val group base) n z) :
-    (q.reasm.filter fun e => decide (e.1 ≠ k)).length < q.reasm.length := by
+    ∃ old, (k, old) ∈ q.reasm := by
   rcases j.old with old | ⟨-, open_, none_⟩
-  · exact List.length_filter_lt_length_iff_exists.mpr ⟨_, old, by simp⟩
+  · exact ⟨base, old⟩
   obtain ⟨n, z, last, -, zero⟩ := whole
   have first : fragOffset (wire p.val) at_f.val = 0 := by
     by_contra later
@@ -62,17 +62,18 @@ theorem Joining6.settled
     (within3 : i.val < slots3.val.length) (gathers : (slots3.val[i.val]'within3).phase = .Gathering)
     (deadline : (slots3.val[i.val]'within3).deadline = (slots.val[i.val]'within).deadline)
     (keyed : (slots3.val[i.val]'within3).key = gatherKey h f)
+    (turn : (slots3.val[i.val]'within3).turn = (slots.val[i.val]'within).turn)
     (matches_ : SlotMatches tables r0.data_max.val octets3 i.val (slots3.val[i.val]'within3) k
       (joined6 host (wire p.val) at_f.val h.field.val group base)) :
     ∃ whole, reasm.Reassembly.complete mem r3 i = ok whole ∧
       Keeps6 mem tables host q t (wire p.val) group at_f.val h.field.val r (if whole then some i else none) r3 :=
   (j.joins apart).settles j.table j.unfinished
-    (j.gathering.written _ r3 slots3 octets3 wf count data_max earliest slots_ref memory_ref long_s long_o slots_other
-      (fun _ _ => ⟨by rw [gathers]; rfl, deadline, keyed, matches_⟩) octets_other)
+    (j.keep_eq _ ▸ j.gathering.written _ r3 slots3 octets3 wf count data_max earliest slots_ref memory_ref long_s long_o
+      slots_other (fun _ _ => ⟨by rw [gathers]; rfl, deadline, keyed, turn, matches_⟩) octets_other)
     (count.trans j.count) (data_max.trans j.data_max) (holding.trans j.holding) j.key_eq
     ⟨fun z zero => (stored z zero).1, j.nonempty a, fun z zero source destination ident same => by
       rw [(stored z zero).2]; exact (Key.v6.inj (j.key_eq.symm.trans same)).2.1⟩
-    (j.fewer a) (count ▸ j.gathering.inside) slots_ref memory_ref within3 gathers (by rw [keyed])
+    (j.had a) (count ▸ j.gathering.inside) slots_ref memory_ref within3 gathers (by rw [keyed])
     (by rw [data_max]; exact matches_)
 
 /-- The end and the ECN code fit: `v6.join` keeps the headers of a first fragment, and looks whether the datagram is whole. -/
@@ -125,11 +126,11 @@ theorem Joining6.filled {end_ total : Usize} {ecn : U8} {reach : Usize}
       filled.ecn_eq filled.unmixed base (by rw [j.gathering.key_eq]; exact old)
       (fun part member => by cases part <;> first | exact rfl | (exfalso; revert member; decide))
     have within3 : i.val < slots3.val.length := by have := post.slots_len; simp only [Slice.length] at this; omega
-    obtain ⟨gathers3, deadline3, keyed3⟩ := post.slot_at within3
+    obtain ⟨gathers3, deadline3, keyed3, turn3⟩ := post.slot_at within3
     obtain ⟨whole, complete, keeps⟩ := j.settled a apart
       (fun z zero => ⟨j.native ▸ post.zero_stored z zero, post.zero_destination z zero⟩) within post.wf post.count
       post.data_max post.holding post.earliest post.slots_ok post.memory_ok post.slots_len post.memory_len
-      (post.slots_other post.slots_len) post.memory_other within3 gathers3 deadline3 keyed3 (post.slot_matches within3)
+      (post.slots_other post.slots_len) post.memory_other within3 gathers3 deadline3 keyed3 turn3 (post.slot_matches within3)
     exact ⟨whole, r3, post.run complete, keeps⟩
   · have same : (joined6 host (wire p.val) at_f.val h.field.val (cast != .Unicast) base).zero = base.zero := by
       cases zero : base.zero with
@@ -145,7 +146,7 @@ theorem Joining6.filled {end_ total : Usize} {ecn : U8} {reach : Usize}
         exact ⟨j.stored.1 z zero, j.stored.2.2 z zero _ _ _ j.key_eq⟩)
       within filled.wf filled.count filled.data_max filled.holding filled.earliest filled.slots_ref filled.memory_ref long_s
       filled.long (fun n _ other => by simp only [filled.wrote, List.getElem_set_ne (Ne.symm other)]) filled.others within2
-      (by rw [own]; exact gathers) (by rw [own]) (by rw [own]; exact keyed)
+      (by rw [own]; exact gathers) (by rw [own]) (by rw [own]; exact keyed) (by rw [own])
       (v6_gather_nonfirst_slot_match tables r0 i start end_ total reach ecn (gatherKey h f) k base
         (joined6 host (wire p.val) at_f.val h.field.val (cast != .Unicast) base)
         (piece6 (wire p.val) (limit6 (wire p.val)) at_f.val) slots slots2 octets octets2 j.gathering.inside within within2

@@ -42,22 +42,20 @@ theorem hostStep_reasm_entry {H : Whole.Hosts} {ch : Whole.Choices} {q0 q1 : Who
   cases e with
   | frag4 now p link =>
     obtain ⟨r', hf⟩ := step_frag4_facts hstep
-    intro kr hmem
+    intro ⟨k, r⟩ hmem
     rcases hf.next_state with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
       rw [hq1] at hmem
-      simp only [List.mem_append, List.mem_singleton] at hmem
-      rcases hmem with hmf | rfl
-      · exact Or.inl (List.mem_filter.mp hmf).1
-      · exact Or.inr (Or.inl ⟨_, _, _, _, rfl⟩))
+      rcases IpLayerRuns.mem_keep_old hmem with ⟨rfl, _⟩ | ⟨_, hmf⟩
+      · exact Or.inr (Or.inl ⟨_, _, _, _, rfl⟩)
+      · exact Or.inl hmf)
   | frag6 now p g pos fld =>
     obtain ⟨r', hf⟩ := step_frag6_facts hstep
-    intro kr hmem
+    intro ⟨k, r⟩ hmem
     rcases hf.next_state with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
       rw [hq1] at hmem
-      simp only [List.mem_append, List.mem_singleton] at hmem
-      rcases hmem with hmf | rfl
-      · exact Or.inl (List.mem_filter.mp hmf).1
-      · exact Or.inr (Or.inr (Or.inl ⟨p, g, rfl⟩)))
+      rcases IpLayerRuns.mem_keep_old hmem with ⟨rfl, _⟩ | ⟨_, hmf⟩
+      · exact Or.inr (Or.inr (Or.inl ⟨p, g, rfl⟩))
+      · exact Or.inl hmf)
   | completeReasmFrag6 now k p g pos fld =>
     obtain ⟨r, _, _, _, _, there, key, _, _, _, _, _, _, _, _⟩ := hstep
     exact fun _ _ => Or.inr (Or.inr (Or.inr ⟨(k, r), there, key⟩))
@@ -98,14 +96,8 @@ theorem hostStep_reasm_entry {H : Whole.Hosts} {ch : Whole.Choices} {q0 q1 : Who
   | expireReasm6 _ _ _ =>
     obtain ⟨_, hf⟩ := step_expire_reasm6_facts hstep
     intro kr hm; rw [hf.state_eq] at hm; exact Or.inl (List.mem_filter.mp hm).1
-  | dropFull4 _ _ _ =>
-    have hf := step_drop_full4_facts hstep
-    intro kr hm; rw [hf.state_eq] at hm; exact Or.inl hm
   | recv4 _ _ _ =>
     have hf := step_recv4_facts hstep
-    intro kr hm; rw [hf.state_eq] at hm; exact Or.inl hm
-  | dropFull6 _ _ _ =>
-    obtain ⟨_, hf⟩ := step_drop_full6_facts hstep
     intro kr hm; rw [hf.state_eq] at hm; exact Or.inl hm
   | recv6 _ _ _ =>
     have hf := step_recv6_facts hstep

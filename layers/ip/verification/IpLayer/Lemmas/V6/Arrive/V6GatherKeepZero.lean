@@ -73,7 +73,8 @@ structure GatherKeepZeroPost
   slot_at : (∀ (h5 : atIdx.val < ss5.val.length),
       (ss5.val[atIdx.val]'h5).phase = .Gathering ∧
       (ss5.val[atIdx.val]'h5).deadline = (ss0.val[atIdx.val]'hvl0).deadline ∧
-      (ss5.val[atIdx.val]'h5).key = key)
+      (ss5.val[atIdx.val]'h5).key = key ∧
+      (ss5.val[atIdx.val]'h5).turn = (ss0.val[atIdx.val]'hvl0).turn)
   memory_other : (∀ j, j ≠ atIdx.val → ∀ pos, slotBase r0.data_max.val j ≤ pos →
       pos < slotBase r0.data_max.val (j + 1) → bs4.val[pos]? = bs0.val[pos]?)
   slot_matches : (∀ (h5 : atIdx.val < ss5.val.length),
@@ -229,7 +230,7 @@ theorem v6_gather_keep_zero_spec
         rw [show ss5.val[i]'hl' = (ss4.val.set atIdx.val sl5)[i]'(by rw [← hss5_val]; exact hl') by
           simp only [hss5_val]]
         by_cases hieq : i = atIdx.val
-        · subst hieq; rw [List.getElem_set_self]; exact congrArg reasm.Slot.turn hsl4_eq
+        · subst hieq; rw [List.getElem_set_self]; show sl4.turn = _; exact congrArg reasm.Slot.turn hsl4_eq
         · rw [List.getElem_set_ne (Ne.symm hieq)]
     case slotsRef => exact hss5_ref
     case countLe => rw [hss5_len]; exact hcnt4_le
@@ -458,7 +459,8 @@ theorem v6_gather_keep_zero_spec
     have hg5 : ss5.val[atIdx.val]'h5 = sl5 := by simp only [hss5_val, List.getElem_set_self]
     exact ⟨by rw [hg5]; exact hsl4_gath,
       by rw [hg5]; show sl4.deadline = _; rw [hsl4_fields],
-      by rw [hg5]; show sl4.key = key; rw [hsl4_fields]; exact hkey0⟩
+      by rw [hg5]; show sl4.key = key; rw [hsl4_fields]; exact hkey0,
+      by rw [hg5]; show sl4.turn = _; rw [hsl4_fields]⟩
   · intro j hjne pos hp1 hp2
     exact (hbs4_ot j hjne pos (by rw [hdm3]; exact hp1) (by rw [hdm3]; exact hp2)).trans (hbs3_ot j hjne pos hp1 hp2)
   · intro h5
