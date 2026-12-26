@@ -91,20 +91,12 @@ theorem egress_round_walked {start : p.State} {prior : Bool} {result : EgressAdv
       have turned := turn_walked turn medium made
       simp only [uncurry_apply_pair] at returned
       cases went with
-      | Sent | Full =>
+      | Sent | Full | Nothing =>
         have none_ := waited.2 (by simp)
         subst none_
         rw [List.append_nil]
         cases Library.ok_inj returned
         exact ⟨turned.1.imp fun _ _ again => by simp only [again, Std.bind_ok, uncurry_apply_pair], turned.2⟩
-      | Nothing =>
-        have none_ := waited.2 (by simp)
-        subst none_
-        rw [List.append_nil]
-        obtain ⟨_, goes, returned⟩ := Library.bind_ok_inv returned
-        cases Library.ok_inj returned
-        exact ⟨turned.1.imp fun _ _ again => by
-          simp only [again, goes, Std.bind_ok, uncurry_apply_pair], turned.2⟩
       | Retry =>
         obtain ⟨⟨lower, _, _⟩, step, returned⟩ := Library.bind_ok_inv returned
         obtain ⟨one, rest, rfl, first, ends, goes⟩ := lower_steps_first step (waited.1 rfl)
@@ -176,12 +168,13 @@ theorem until_blocked_walked {start out : p.State} {before changed resume : Bool
     ProducedRun p now steps start.dev out.dev (fun a b =>
       PhaseRun (recordingDevice p.driver) now p.tcp p.udp isIp udpEmpty tcpIdle (start.recorded a) before
         (out.recorded b) changed resume) ∧ isIp = isIpMediumBool out.ifaceState.stack.link.medium := by
-  obtain ⟨mid, ended, run, settled, resumes⟩ := run
+  obtain ⟨mid, marked, ended, run, settled⟩ := run
   suffices walked : ProducedRun p now steps start.dev mid.dev (fun a b =>
       UntilBlockedRun (recordingDevice p.driver) now p.tcp p.udp isIp udpEmpty tcpIdle (start.recorded a) before
-        (mid.recorded b) changed ended) ∧ isIp = isIpMediumBool mid.ifaceState.stack.link.medium by
-    rw [EgressEnd.settle_dev settled, EgressEnd.settle_iface settled]
-    exact ⟨walked.1.imp fun _ b again => ⟨_, _, again, EgressEnd.settle_recorded settled b, resumes⟩, walked.2⟩
+        (mid.recorded b) marked ended) ∧ isIp = isIpMediumBool mid.ifaceState.stack.link.medium by
+    obtain ⟨_, _, same, _⟩ := EgressEnd.settle_iface settled
+    rw [EgressEnd.settle_dev settled, same]
+    exact ⟨walked.1.imp fun _ b again => ⟨_, _, _, again, EgressEnd.settle_recorded settled b⟩, walked.2⟩
   have same {c c' ch ch' : Bool} {stack stack' : Stack p.R p.MB} {dev dev' : p.D}
       (x : LowerDrain p.driver now start.ifaceState.stack start.dev before stack dev c ch)
       (y : LowerDrain p.driver now start.ifaceState.stack start.dev before stack' dev' c' ch') :

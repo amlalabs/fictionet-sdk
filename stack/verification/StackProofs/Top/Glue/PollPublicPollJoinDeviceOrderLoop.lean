@@ -65,13 +65,9 @@ theorem egress_round_recorded {start : State} {prior : Bool} {result : EgressAdv
     have turned := turn_recorded turn
     simp only [uncurry_apply_pair] at returned
     cases went with
-    | Sent | Full =>
+    | Sent | Full | Nothing =>
       cases Library.ok_inj returned
       exact turned.imp fun _ _ again => by simp only [again, Std.bind_ok, uncurry_apply_pair]
-    | Nothing =>
-      obtain ⟨_, goes, returned⟩ := Library.bind_ok_inv returned
-      cases Library.ok_inj returned
-      exact turned.imp fun _ _ again => by simp only [again, goes, Std.bind_ok, uncurry_apply_pair]
     | Retry =>
       obtain ⟨⟨lower, _, _⟩, step, returned⟩ := Library.bind_ok_inv returned
       have lowered := turned.then (whole := fun x z => ∃ y, _ ∧ _) (lower_step_run step)
@@ -113,26 +109,27 @@ theorem egress_rounds_recorded {start out : State} {before changed : Bool} {ende
   | next advanced _ ih => exact (egress_round_recorded advanced).then ih fun _ _ _ => .next
 
 /-- The end of a phase is settled the same way with a list beside the device. -/
-theorem EgressEnd.settle_recorded {mid out : State} {ended : EgressEnd} (run : ended.settle tcp mid = ok out)
-    (l : List (PublicDeviceEntry D)) : ended.settle tcp (mid.recorded l) = ok (out.recorded l) := by
+theorem EgressEnd.settle_recorded {mid out : State} {ended : EgressEnd} {marked : Bool} {answer : Bool × Bool}
+    (run : ended.settle tcp udp mid marked = ok (answer, out)) (l : List (PublicDeviceEntry D)) :
+    ended.settle tcp udp (mid.recorded l) marked = ok (answer, out.recorded l) := by
   cases ended with
-  | quiet => cases Library.ok_inj run; rfl
-  | full =>
-    obtain ⟨_, waits, run⟩ := Library.bind_ok_inv run
+  | again => cases Library.ok_inj run; rfl
+  | full | quiet =>
+    obtain ⟨_, ran, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
-    simp only [EgressEnd.settle, EgressState.recorded, waits, Std.bind_ok]
+    simp only [EgressEnd.settle, EgressState.recorded, ran, Std.bind_ok]
 
 theorem until_blocked_recorded {start out : State} {before changed resume : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     PublicRecordedRun driver now start.dev out.dev fun a b =>
       PhaseRun (recordingDevice driver) now tcp udp isIp udpEmpty tcpIdle (start.recorded a) before
         (out.recorded b) changed resume := by
-  obtain ⟨mid, ended, run, settled, resumes⟩ := run
+  obtain ⟨mid, marked, ended, run, settled⟩ := run
   suffices again : PublicRecordedRun driver now start.dev mid.dev fun a b =>
       UntilBlockedRun (recordingDevice driver) now tcp udp isIp udpEmpty tcpIdle (start.recorded a) before
-        (mid.recorded b) changed ended by
+        (mid.recorded b) marked ended by
     rw [EgressEnd.settle_dev settled]
-    exact again.imp fun _ b again => ⟨_, _, again, EgressEnd.settle_recorded settled b, resumes⟩
+    exact again.imp fun _ b again => ⟨_, _, _, again, EgressEnd.settle_recorded settled b⟩
   cases run with
   | full lower ended => exact (lower_drain_recorded lower).imp fun a _ again => .full (start := start.recorded a) again ended
   | ready lower turns =>

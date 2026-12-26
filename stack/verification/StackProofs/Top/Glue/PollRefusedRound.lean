@@ -39,23 +39,20 @@ of it answered Full. -/
 inductive EgressRoundAnswered (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) :
     State → Bool → EgressAdvance State → Bool → Prop
-  /-- Neither transport was due: no turn. The phase is run again when a layer below has a message to send now. -/
+  /-- Neither transport was due: no turn. -/
   | quiet {s : State} {set : Socks} {due waits before : Bool}
       (reads : egressRoundReads udpEmpty tcpIdle tcp udp s = ok (due, waits, set))
       (idle : ¬ (due || waits) = true) :
       EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before
-        (.stop { s with sockets := set } (before || StackEffect.owesNow s.ifaceState.stack)
-          (.quiet (StackEffect.owesNow s.ifaceState.stack))) true
-  /-- The turn answered Nothing. The phase is run again when a layer below has a message to send now, or UDP still
-  wants a poll now. -/
-  | nothing {s : State} {set set' : Socks} {due waits before marked resume : Bool} {st : iface.InterfaceOf R MB} {dev : D}
+        (.stop { s with sockets := set } before (.quiet false)) true
+  /-- The turn answered Nothing. -/
+  | nothing {s : State} {set set' : Socks} {due waits before marked : Bool} {st : iface.InterfaceOf R MB} {dev : D}
       (reads : egressRoundReads udpEmpty tcpIdle tcp udp s = ok (due, waits, set))
       (enabled : (due || waits) = true)
       (turn : iface.egress.InterfaceOf.turn isIp driver tcp udp s.ifaceState now s.dev set (due, waits) before =
-        ok (.Nothing, st, dev, set', marked))
-      (goes : StackEffect.goesOn udp st.stack set'.udp.udp waits = ok resume) :
+        ok (.Nothing, st, dev, set', marked)) :
       EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before
-        (.stop ⟨st, dev, set'⟩ (marked || resume) (.quiet resume)) true
+        (.stop ⟨st, dev, set'⟩ marked (.quiet waits)) true
   /-- The turn answered Full. -/
   | full {s : State} {set set' : Socks} {due waits before marked : Bool} {st : iface.InterfaceOf R MB} {dev : D}
       (reads : egressRoundReads udpEmpty tcpIdle tcp udp s = ok (due, waits, set))
@@ -80,7 +77,7 @@ inductive EgressRoundAnswered (isIp udpEmpty tcpIdle : Bool) (driver : device.De
       (step : iface.egress.InterfaceOf.lower_step driver st.stack now dev = ok (lower, stack, nextDev))
       (idle : lower = .Nothing ∨ lower = .Retry) :
       EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before
-        (.stop ⟨{ st with stack }, nextDev, set'⟩ true (.quiet true)) true
+        (.stop ⟨{ st with stack }, nextDev, set'⟩ true .again) true
   /-- The turn answered Retry and the lower step answered Full. Then the UDP pull, and the
   loop stops. -/
   | retryFull {s : State} {set set' ready : Socks} {due waits before marked : Bool} {st : iface.InterfaceOf R MB}

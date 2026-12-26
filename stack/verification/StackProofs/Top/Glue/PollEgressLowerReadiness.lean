@@ -278,7 +278,13 @@ theorem until_blocked_keeps_ready {isIp udpEmpty tcpIdle : Bool}
     LowerStackReady out.ifaceState.stack ∧
     out.ifaceState.now = start.ifaceState.now ∧
     out.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+  obtain ⟨mid, _, _, run, settled⟩ := run
+  have told := EgressEnd.settle_iface settled
+  have host := told.host
+  obtain ⟨_, _, same, _⟩ := told
+  rw [same] at host ⊢
+  refine And.imp_left (fun ready : LowerStackReady mid.ifaceState.stack =>
+    ⟨ready.linkDue, ready.linkClock, (congrArg (·.now.val) host).trans_le ready.ipClock⟩) ?_
   cases run with
   | full lower ended =>
     obtain ⟨hr1, hl1⟩ := lower_drain_keeps_ready lower hr

@@ -227,7 +227,11 @@ theorem until_blocked_keeps_iface_invariants {isIp udpEmpty tcpIdle : Bool}
     PollIfaceInvariants out.ifaceState ∧
     out.ifaceState.now = start.ifaceState.now ∧
     out.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+  obtain ⟨mid, _, _, run, settled⟩ := run
+  obtain ⟨_, _, same, _⟩ := EgressEnd.settle_iface settled
+  rw [same]
+  refine And.imp_left (fun kept : PollIfaceInvariants mid.ifaceState =>
+    ⟨kept.lastNowLeMax, kept.clockMicros, kept.linkDue⟩) ?_
   cases run with
   | full lower ended =>
     obtain ⟨hl, hd⟩ := lower_drain_keeps_due lower hInv.linkDue
