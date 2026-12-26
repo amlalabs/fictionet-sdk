@@ -9,7 +9,7 @@ import LinkLayer.Top.WantRetry
 /-! # Calls that keep every lookup
 
 `LookupsKept a b`: what waits for a lookup at `a` waits for it at `b`, and the directed broadcasts, whose addresses
-are never looked up, are the same. Every call but a new list of broadcasts keeps the lookups but one that
+are never looked up, and the medium, are the same. Every call but a new list of broadcasts keeps the lookups but one that
 reads an ARP packet, and a pull that hands IP a notice: that one keeps the waits (`WaitsUntil.pull`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
@@ -25,6 +25,10 @@ variable {a b c : ArrayLink} {address : U32} {now t : U64}
 theorem broadcastsKeeper {held} : Keeper fun s => broadcastParts s = held :=
   heldKeeper fun same old => (congrArg (·.2) same).trans old
 
+/-- No call changes the medium. -/
+theorem mediumKeeper {held} : Keeper fun s => s.medium = held :=
+  heldKeeper fun same old => (congrArg (·.1.2.2.2.2) same).trans old
+
 /-- A lookup that waits until after a time at `a` does at `b`, and so does one that has no place. One whose end IP hears
 of at `a` is so at `b`, and an IPv6 hop that Link still asks for at `a` it asks for at `b`. -/
 structure LookupsKept (a b : ArrayLink) : Prop where
@@ -33,6 +37,7 @@ structure LookupsKept (a b : ArrayLink) : Prop where
   owed : ∀ {address}, LookupOwed a address → LookupOwed b address
   asks6 : ∀ {address t}, StillAsks6 a address t → StillAsks6 b address t
   broadcasts : broadcastParts b = broadcastParts a
+  medium : b.medium = a.medium
 
 /-- A pull keeps the waits, whatever it hands up. -/
 theorem WaitsUntil.pull {answer} (waits : WaitsUntil a address t) (ran : linkTakes.pull a now = ok (answer, b)) :
@@ -51,21 +56,22 @@ namespace LookupsKept
 theorem broadcast_list (kept : LookupsKept a b) :
     b.ipv4_broadcasts = a.ipv4_broadcasts ∧ b.broadcasts_len = a.broadcasts_len := Prod.mk.inj kept.broadcasts
 
-theorem refl (a : ArrayLink) : LookupsKept a a := ⟨id, id, id, id, rfl⟩
+theorem refl (a : ArrayLink) : LookupsKept a a := ⟨id, id, id, id, rfl, rfl⟩
 
 theorem trans (first : LookupsKept a b) (second : LookupsKept b c) : LookupsKept a c :=
   ⟨second.waits ∘ first.waits, second.lacks ∘ first.lacks, second.owed ∘ first.owed, second.asks6 ∘ first.asks6,
-    second.broadcasts.trans first.broadcasts⟩
+    second.broadcasts.trans first.broadcasts, second.medium.trans first.medium⟩
 
 private theorem of_sending (kept : ∀ {P : ArrayLink → Prop}, SendKeeper now P → P a → P b) : LookupsKept a b :=
-  ⟨kept waitsKeeper.sending, kept noPlaceKeeper.sending, kept lookupOwedKeeper.sending, kept stillAsks6Keeper, kept broadcastsKeeper.sending rfl⟩
+  ⟨kept waitsKeeper.sending, kept noPlaceKeeper.sending, kept lookupOwedKeeper.sending, kept stillAsks6Keeper,
+    kept broadcastsKeeper.sending rfl, kept mediumKeeper.sending rfl⟩
 
 /-- A step that writes none of what the lookups read. -/
 theorem step (kept : StepKept a b) (nd : b.nd = a.nd := by rfl) (places : b.upward_notices = a.upward_notices := by rfl) :
     LookupsKept a b :=
   ⟨fun held => waitsKeeper.unch held kept.unchanged (kept.mono False.elim), (noPlaceKeeper.step · kept),
     (lookupOwedKeeper.step · kept),
-    fun held => held.same nd kept.clock places kept.notices, kept.broadcasts⟩
+    fun held => held.same nd kept.clock places kept.notices, kept.broadcasts, congrArg (·.1.2.2.2.2) kept.held⟩
 
 theorem prepare {o} (ran : linkLayer.prepare a now = ok (o, b)) : LookupsKept a b :=
   of_sending fun K held => prepare_preserves K held ran
@@ -91,7 +97,7 @@ theorem wrap_resolved {request mac} {out out' : Slice U8}
 private theorem of_frame (frame : b = { a with address := b.address, neighbour_hint := b.neighbour_hint })
     (hint : LinkCoherent a → LinkCoherent b) : LookupsKept a b := by
   refine ⟨fun held => ?_, fun held => ?_, fun held => ?_, (·.same (by rw [frame]) (by rw [frame]) (by rw [frame]) (by rw [frame])),
-    by rw [frame]; rfl⟩ <;> have coherent := hint held.table.1
+    by rw [frame]; rfl, by rw [frame]⟩ <;> have coherent := hint held.table.1
   · exact ⟨⟨coherent, held.table.2.same (by rw [frame])⟩, by rw [frame]; exact held.cleared,
       fun le => (held.waits (by rwa [frame] at le)).of_rows (by rw [frame])⟩
   · exact ⟨⟨coherent, held.table.2.same (by rw [frame])⟩, by rw [frame]; exact held.cleared,
@@ -123,12 +129,14 @@ theorem set_hardware_addr {address taken} (ran : Link.set_hardware_addr Mem a ad
 theorem arrive {below answer} (ran : linkTakes.arrive a now below = ok (answer, b)) (more : answer ≠ .Done) :
     LookupsKept a b :=
   ⟨(·.arrive ran more), (arrive_passes_preserves noPlaceKeeper.sending · ran more), (arrive_passes_preserves lookupOwedKeeper.sending · ran more),
-    (arrive_passes_preserves stillAsks6Keeper · ran more), arrive_preserves broadcastsKeeper rfl ran⟩
+    (arrive_passes_preserves stillAsks6Keeper · ran more), arrive_preserves broadcastsKeeper rfl ran,
+    arrive_preserves mediumKeeper rfl ran⟩
 
 /-- A pull that hands nothing up. -/
 theorem pull (ran : linkTakes.pull a now = ok (.Nothing, b)) : LookupsKept a b :=
   ⟨(·.pull ran), (pull_nothing_preserves noPlaceKeeper.sending · ran), (pull_nothing_preserves lookupOwedKeeper.sending · ran),
-    (pull_nothing_preserves stillAsks6Keeper · ran), pull_preserves broadcastsKeeper rfl ran⟩
+    (pull_nothing_preserves stillAsks6Keeper · ran), pull_preserves broadcastsKeeper rfl ran,
+    pull_preserves mediumKeeper rfl ran⟩
 
 end LookupsKept
 
