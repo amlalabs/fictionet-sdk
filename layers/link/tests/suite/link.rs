@@ -1249,6 +1249,10 @@ fn a_failed_arp_entry_honors_the_configured_hold_time() {
     assert!(drain(&mut link, failed).is_empty());
     assert_eq!(link.free_place(failed), 0, "free at once");
     assert_eq!(link.neighbours()[0].failed.until, expires);
+    assert!(matches!(
+        link.pull(failed),
+        Pulled::Up(ToIp::Unreachable(_))
+    ));
     link.want(expires - 1, &hop(YOU));
     assert!(drain(&mut link, expires - 1).is_empty(), "still refused");
     link.want(expires, &hop(YOU));
@@ -1444,4 +1448,33 @@ fn a_frame_the_layer_below_defers_waits_until_time_moves() {
     assert!(l.prepare(10).is_none());
     assert_eq!(l.wake(), 11, "polled again at the next time");
     assert!(l.prepare(11).is_some(), "offered again once time moves");
+}
+
+/// Two hosts that do not answer fail at once, and IP takes one failure of the
+/// two. The other one's is that of the packets that waited till then, so a new
+/// lookup of its address starts only once IP has taken it.
+#[test]
+fn no_arp_lookup_starts_while_ip_is_owed_the_failure_of_the_last_one() {
+    let mut l = link();
+    let hold = Config::DEFAULT.unreachable_ms;
+    let other = YOU + 1;
+    for at in [0, 1000, 2000] {
+        l.want(at, &hop(YOU));
+        l.want(at, &hop(other));
+        assert_eq!(drain(&mut l, at).len(), 2, "both asked at {at}");
+    }
+    let told = |l: &mut Link<Arrays>, now| match l.pull(now) {
+        Pulled::Up(ToIp::Unreachable(failed)) => Some(failed.next_hop),
+        _ => None,
+    };
+    assert_eq!(told(&mut l, 3000), Some(Address::v4(YOU)));
+
+    let later = 3000 + hold;
+    l.want(later, &hop(other));
+    assert!(!l.resolving(Address::v4(other)), "its failure is owed");
+    assert_eq!(told(&mut l, later), Some(Address::v4(other)));
+    l.want(later, &hop(other));
+    assert!(l.resolving(Address::v4(other)), "a new one");
+    assert_eq!(told(&mut l, later), None);
+    assert_eq!(drain(&mut l, later).len(), 1, "it asks");
 }

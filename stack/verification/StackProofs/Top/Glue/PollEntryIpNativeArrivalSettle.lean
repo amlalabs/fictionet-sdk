@@ -23,7 +23,7 @@ structure NativeArrivalSettlePost
     (host : StackHost R MB) (state : Whole.State) (events : List Whole.Ev) : Prop where
   run : Host.settle_owed (ipMem R MB) s.host now = ok host
   runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) events state
-  timed : ∀ ev ∈ events, (Whole.wholeAnyIds4 (hostsOfConfig c c.gateway4 e4 g4 g6 q.six) ipChoices).time ev =
+  timed : ∀ ev ∈ events, (Whole.wholeAnyIds4 (hostsOfConfig c c.gateway4 e4 g4 g6 q.six q.slots) ipChoices).time ev =
     some (max now.val s.host.now.val)
   ordinary : ∀ ev ∈ events, ¬ ev.Reconfig
   keepsRoutes : state.paths.routes = q.paths.routes
@@ -155,7 +155,5 @@ theorem native_settle_owed_for_arrival
       · simp [Whole.Ev.Reconfig]
       · obtain ⟨frame, _, rfl⟩ := List.mem_map.mp drop
         simp [Whole.Ev.Reconfig]
-
-#print axioms native_settle_owed_for_arrival
 
 end StackGlue.Poll

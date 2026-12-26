@@ -990,9 +990,9 @@ pub struct Incarnation {
     pub(crate) recv: Receiving,
     /// RFC 5681's state.
     pub(crate) congestion: Congestion,
-    /// Address resolution of the last segment the link put off. A
-    /// subsequent resolution of the same neighbour has a different identifier.
-    pub(crate) wait_v6: u64,
+    /// The IPv6 next hop whose address resolution the segment the link put
+    /// off waits for; zero for none.
+    pub(crate) wait_v6: u128,
     /// RTT (RFC 6298).
     pub(crate) rtt: Estimator,
     /// Smallest RTT sample taken in the current incarnation.
@@ -1413,6 +1413,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             sacked: Runs::new(sacked),
             flight: Flight::new(flights),
         }
+    }
+
+    /// The row has no segment to send, so none waits for an address either.
+    pub(crate) const fn owes_nothing(&mut self) {
+        self.owes = false;
+        self.incarnation.wait_v6 = 0;
     }
 
     /// Reinitializes the row while retaining its backing allocations.

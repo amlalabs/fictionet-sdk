@@ -1,8 +1,8 @@
 import StackProofs.Top.Glue.PollUdpSourceCacheIngress
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
+import StackProofs.Top.Glue.LookupsStayPutOff
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.PrepareIp
-import StackProofs.Top.Glue.LookupsStayPutOff
 
 /-! Native lower egress preserves the UDP source cache, whose turn it is, the count of the configuration, and the turn
 that the lookups have. A lookup put off stays put off. -/
@@ -17,13 +17,12 @@ variable {R MB : Usize} {D : Type}
 
 /-- What a step of egress leaves of the stack: the copy that UDP reads, and the turn of the lookups once they have
 it. -/
-structure SendKept (before out : Stack R MB) : Prop where
-  cache : UdpSourceCacheEq before out
-  lookups : before.lookups = .Now → out.lookups = .Now
+abbrev SendKept (before out : Stack R MB) : Prop :=
+  UdpSourceCacheEq before out ∧ (before.lookups = .Now → out.lookups = .Now)
 
 theorem SendKept.trans {before mid out : Stack R MB} (next : SendKept mid out) (prior : SendKept before mid) :
     SendKept before out :=
-  ⟨next.cache.trans prior.cache, next.lookups ∘ prior.lookups⟩
+  ⟨next.1.trans prior.1, next.2 ∘ prior.2⟩
 
 theorem sync_link_due_send_kept {before out : Stack R MB} (run : Stack.sync_link_due before = ok out) :
     SendKept before out := by
@@ -38,12 +37,9 @@ private theorem LowerKept.trans {before mid out : Stack R MB} (next : LowerKept 
     (prior : LowerKept before mid) : LowerKept before out :=
   ⟨next.1.trans prior.1, next.2.1.trans prior.2.1, next.2.2.1.trans prior.2.2.1, next.2.2.2 ∘ prior.2.2.2⟩
 
-/-- What becomes of Link and IP themselves is not asked. -/
-private theorem LowerKept.of_layers {before out : Stack R MB} {link link' ip ip'}
-    (kept : LowerKept (R := R) (MB := MB) { before with link := link, ip := ip }
-      { out with link := link', ip := ip' }) :
-    LowerKept before out :=
-  ⟨⟨kept.1.cache, kept.1.lookups⟩, kept.2⟩
+/-- A new Link or IP state leaves the rest as it is. -/
+private theorem LowerKept.layers {s : Stack R MB} {link ip} : LowerKept s { s with link, ip } :=
+  ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl, rfl, id⟩
 
 private theorem sync_link_due_kept {before out : Stack R MB} (run : Stack.sync_link_due before = ok out) :
     LowerKept before out := by
@@ -62,7 +58,7 @@ private theorem prepare_link_keeps_cache {before out : Stack R MB} {plan : Optio
   unfold tx.Stack.prepare_link at returned
   obtain ⟨⟨next, _⟩, _, rest⟩ := Library.bind_ok_inv returned
   obtain ⟨_, refresh, rest⟩ := Library.bind_ok_inv rest
-  have kept := (sync_link_due_kept refresh).of_layers
+  have kept := (sync_link_due_kept refresh).trans .layers
   cases next with
   | none => cases (Library.ok_pair_inj rest).2; exact kept
   | some _ =>
@@ -74,7 +70,7 @@ private theorem prepare_ip_keeps_cache {before out : Stack R MB} {plan : Option 
   rw [StackEffect.Tx.prepare_ip_eq] at returned
   obtain ⟨⟨next, _⟩, _, rest⟩ := Library.bind_ok_inv returned
   cases next with
-  | none => cases (Library.ok_pair_inj rest).2; exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl, rfl, id⟩
+  | none => cases (Library.ok_pair_inj rest).2; exact .layers
   | some _ =>
     obtain ⟨⟨sending, _⟩, _, rest⟩ := Library.bind_ok_inv rest
     obtain ⟨⟨left, _⟩, asked, rest⟩ := Library.bind_ok_inv rest
@@ -84,8 +80,8 @@ private theorem prepare_ip_keeps_cache {before out : Stack R MB} {plan : Option 
     cases sending with
     | Now _ =>
       popResult asked; popResult asked
-      cases Library.ok_inj asked; exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl, rfl, id⟩
-    | Never _ => popResult asked; cases Library.ok_inj asked; exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl, rfl, id⟩
+      cases Library.ok_inj asked; exact .layers
+    | Never _ => popResult asked; cases Library.ok_inj asked; exact .layers
     | Later =>
       obtain ⟨⟨_, _⟩, retried, asked⟩ := Library.bind_ok_inv asked
       cases Library.ok_inj asked
@@ -110,7 +106,7 @@ private theorem prepare_lower_ip_keeps_cache {before out : Stack R MB} {plan : O
       obtain ⟨afterRetry, deferred, rest⟩ := Library.bind_ok_inv rest
       have retryKept : LowerKept afterLink afterRetry := by
         cases retry with
-        | none => cases Library.ok_inj deferred; exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl, rfl, id⟩
+        | none => cases Library.ok_inj deferred; exact .layers
         | some _ =>
           obtain ⟨⟨timed, _⟩, clock, deferred⟩ := Library.bind_ok_inv deferred
           have same : timed = afterLink := by
@@ -123,7 +119,7 @@ private theorem prepare_lower_ip_keeps_cache {before out : Stack R MB} {plan : O
           subst timed
           popResult deferred
           cases Library.ok_inj deferred
-          exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl, rfl, id⟩
+          exact .layers
       cases next <;> cases (Library.ok_pair_inj rest).2 <;>
         exact retryKept.trans ((prepare_link_keeps_cache preparedLink).trans kept)
 
@@ -151,7 +147,7 @@ private theorem prepare_lower_kept {before out : Stack R MB} {plan : Option tx.L
         rw [ite_eq_right Bool.false_ne_true] at rest
         popResult rest
         cases (Library.ok_pair_inj rest).2
-        exact .of_layers kept
+        exact .trans .layers kept
   | false =>
     rw [ite_eq_right Bool.false_ne_true] at rest
     popResult rest
@@ -159,12 +155,12 @@ private theorem prepare_lower_kept {before out : Stack R MB} {plan : Option tx.L
     cases ipDue with
     | true =>
       rw [ite_eq_left rfl] at rest
-      exact (prepare_lower_ip_keeps_cache rest).of_layers
+      exact (prepare_lower_ip_keeps_cache rest).trans .layers
     | false =>
       rw [ite_eq_right Bool.false_ne_true] at rest
       popResult rest
       cases (Library.ok_pair_inj rest).2
-      exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl, rfl, id⟩
+      exact .layers
 
 private theorem emit_lower_kept
     {before out : Stack R MB} {step : tx.LowerStep} {buffer written : Slice U8}
@@ -182,9 +178,9 @@ private theorem emit_lower_kept
       popResult returned
       obtain ⟨_, refresh, rest⟩ := Library.bind_ok_inv returned
       cases (Library.ok_pair_inj rest).1
-      exact (sync_link_due_kept refresh).of_layers
+      exact (sync_link_due_kept refresh).trans .layers
     · cases (Library.ok_pair_inj returned).1
-      exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl, rfl, id⟩
+      exact .layers
   | Ip _ =>
     unfold tx.Stack.emit_ip at returned
     dsimp only at returned
@@ -193,9 +189,9 @@ private theorem emit_lower_kept
       popResult returned
       obtain ⟨_, refresh, rest⟩ := Library.bind_ok_inv returned
       cases (Library.ok_pair_inj rest).1
-      exact (sync_link_due_kept refresh).of_layers
+      exact (sync_link_due_kept refresh).trans .layers
     · cases (Library.ok_pair_inj returned).1
-      exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl, rfl, id⟩
+      exact .layers
 
 private theorem lower_step_kept {driver : device.Device D} {now : time.Instant}
     {before out : Stack R MB} {dev dev' : D} {went : iface.Went}
@@ -234,12 +230,12 @@ private theorem lower_drain_kept {driver : device.Device D} {now : time.Instant}
 theorem lower_step_keeps_udp_source_fields {driver : device.Device D} {now : time.Instant}
     {before out : Stack R MB} {dev dev' : D} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.lower_step driver before now dev = ok (went, out, dev')) :
-    UdpSourceCacheEq before out := (lower_step_kept returned).1.cache
+    UdpSourceCacheEq before out := (lower_step_kept returned).1.1
 
 theorem lower_step_keeps_lookups_now {driver : device.Device D} {now : time.Instant}
     {before out : Stack R MB} {dev dev' : D} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.lower_step driver before now dev = ok (went, out, dev')) :
-    before.lookups = .Now → out.lookups = .Now := (lower_step_kept returned).1.lookups
+    before.lookups = .Now → out.lookups = .Now := (lower_step_kept returned).1.2
 
 theorem lower_step_keeps_turn {driver : device.Device D} {now : time.Instant}
     {before out : Stack R MB} {dev dev' : D} {went : iface.Went}
@@ -260,10 +256,5 @@ theorem lower_drain_keeps_turn {driver : device.Device D} {now : time.Instant}
     {before out : Stack R MB} {dev dev' : D} {prior continues marked : Bool}
     (run : LowerDrain driver now before dev prior out dev' continues marked) :
     out.turn = before.turn := (lower_drain_kept run).2.1
-
-#print axioms lower_step_keeps_udp_source_fields
-
-#print axioms lower_step_keeps_turn
-#print axioms lower_drain_keeps_turn
 
 end StackGlue.Poll

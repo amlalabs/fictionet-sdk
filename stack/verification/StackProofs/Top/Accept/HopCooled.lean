@@ -280,7 +280,7 @@ theorem cooled_hop6 {c : Config} {log : List LinkEvent} {x : LinkHost}
           q' = { q with state } := by first | exact step.2 | exact step
       rcases step_cooled6 stepped (fun why dropped is => none_ why dropped (by grind)) cools with was | ⟨owed, counted⟩
       · exact old was
-      · obtain ⟨ether, wire, made, asks⟩ := solicited_made ran earlier plainly counted
+      · obtain ⟨ether, wire, made, asks⟩ := solicited_made ran earlier plainly (.inl counted)
         exact ⟨.inl owed, made_more _ ⟨ether, wire, made, .inr asks⟩⟩
     | broadcasts | neighbour | station => cases step; exact old cools
     | dropped => obtain ⟨-, rfl⟩ := id step; exact old cools

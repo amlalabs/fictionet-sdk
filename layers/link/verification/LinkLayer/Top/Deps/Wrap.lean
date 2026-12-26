@@ -356,6 +356,7 @@ structure WrapV6FullPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _ro
   down_eq : es.flatMap (_root_.Link.Calls.rfc c).down =
       [.frame ((Machines.Calls.pad 60 out'.val).map _root_.Link.ofWire)]
   time_ok : ∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some s.now.val
+  plain : ∀ e ∈ es, PlainFrame e
   inv : StateInv c s1 q1
   now_eq : s1.now.val = s.now.val
   solicit_at : SolicitAtInv s → SolicitAtInv s1
@@ -518,7 +519,7 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
   rw [at_] at clean clean_next hs1_now
   refine ⟨s1, out', es, q',
     { run := hwrap_ok, len_eq := hout'_len, drop_eq := hdrop14, runs := hrun_all, below_nil := ?_, above_eq := ?_
-      up_nil := ?_, down_eq := ?_, time_ok := ?_, inv := inv', now_eq := hs1_now
+      up_nil := ?_, down_eq := ?_, time_ok := ?_, plain := ?_, inv := inv', now_eq := hs1_now
       solicit_at := solicitAtInv_of_rsFields (wrapping6_rs_eq hwrap6), clean, clean_next }⟩
   · dsimp only [es]; rw [List.flatMap_append, List.flatMap_append, hb_pre, hb_post]
     simp [ev_send, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
@@ -535,6 +536,12 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
     · exact (hsil_pre e h1).time_eq
     · exact Or.inr rfl
     · exact (hsil_post e h2).time_eq
+  · intro e there
+    simp only [es, List.mem_append, List.mem_singleton] at there
+    rcases there with (first | rfl) | last
+    · exact plainFrame_of_silent (hsil_pre e first).below_nil (hsil_pre e first).down_nil
+    · trivial
+    · exact plainFrame_of_silent (hsil_post e last).below_nil (hsil_post e last).down_nil
 
 private theorem timers_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
     {s s' : ArrayLink} {q' : _root_.Link.Calls.State} {now : U64}

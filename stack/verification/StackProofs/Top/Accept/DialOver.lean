@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.DialNow
+import TcpLayer.Top.Calls.DialLog
 import TcpLayer.Top.Calls.TimedOut
 
 /-! # When a dial that heard nothing is over

@@ -125,13 +125,18 @@ theorem quiet_put_off {asked : Bool} (off : s.stack.lookups = .PutOff)
   simp only [Bool.false_eq_true, off, ↓reduceIte]
   exact congrArg (Std.bind _) (funext fun ⟨_, _⟩ => rfl)
 
-/-- With UDP not asked and no lookup put off, the layers below decide. -/
-theorem quiet_unasked (off : s.stack.lookups ≠ .PutOff) (changed : Bool) :
-    iface.egress.InterfaceOf.quiet tcp udp s set false changed =
-      if owesNow s.stack then ok ((true, true), s, set)
-      else ok ((changed, false), { s with stack := { s.stack with lookups := .Last } }, set) := by
-  rw [quiet_eq]
-  cases owes : owesNow s.stack <;> simp [goesOn, owes, off]
+/-- With nothing to go on for and the lookups' last turn over, the egress ends as it is. -/
+theorem quiet_last {asked : Bool} (last : s.stack.lookups = .Last)
+    (idle : goesOn udp s.stack set.udp.udp asked = ok false) (changed : Bool) :
+    iface.egress.InterfaceOf.quiet tcp udp s set asked changed = ok ((changed, false), s, set) := by
+  have same : { s with stack := { s.stack with lookups := .Last } } = s := by rw [← last]
+  rw [quiet_eq, idle, Std.bind_ok, same]
+  simp [last]
+
+/-- `quiet_last` when UDP was not asked. -/
+theorem quiet_unasked (last : s.stack.lookups = .Last) (owes : owesNow s.stack = false) (changed : Bool) :
+    iface.egress.InterfaceOf.quiet tcp udp s set false changed = ok ((changed, false), s, set) :=
+  quiet_last last (by simp [goesOn, owes]) changed
 
 /-- The outcome of a returned quiet call. -/
 theorem quiet_ran {asked changed : Bool} {answer : Bool × Bool}

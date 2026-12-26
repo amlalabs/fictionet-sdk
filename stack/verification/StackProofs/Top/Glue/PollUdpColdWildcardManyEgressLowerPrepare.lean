@@ -52,8 +52,7 @@ private theorem want_retry_after {before link headed waiting : StackDriven.LinkS
   have answer := (Library.ok_pair_inj ((LinkLayerTop.want_retry_of_want _
     (LinkLayerTop.want_of_want_retry _ wanted) wakes).symm.trans wanted)).1
   have prepared := LinkLayerTop.prepare_now_ge idle
-  have kept := (LinkLayerArp.want_preserves (LinkLayerTop.stationKeeper headed).sending (.refl _)
-    (LinkLayerTop.want_of_want_retry _ wanted)).2
+  have kept := (LinkLayerTop.StationLater.want_retry wanted).2
   rw [link_header_keeps_now header] at kept
   unfold LinkLayerTop.retryAt at answer
   split at answer

@@ -278,6 +278,7 @@ theorem disabledV6EthConfigRel_prepare_owed {c₀ : _root_.Link.Calls.Config}
             (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
             (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
             (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading]) inv2
+            (.inr (by simp [PlainFrame]))
           exact ⟨s2, out', [.normal (.station (.reply r (out'.val.map _root_.Link.ofWire)))], hemit_real,
             by dsimp only; rw [h60]; exact post_rep.out_len, ⟨{ cs with state := q2 }, body2⟩,
             (fun e he t' ht' => by simp at he; subst he; simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht'),

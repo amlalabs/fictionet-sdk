@@ -62,7 +62,7 @@ theorem LinkConfigRelBody.deferral (body : LinkConfigRelBody c₀ s l h cs) (set
         (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-      typed := body.typed.event
+      plain := body.plain.event
       inv
       solicit_at := solicit
       cap_fresh := ⟨cap, body.cap_fresh.2⟩

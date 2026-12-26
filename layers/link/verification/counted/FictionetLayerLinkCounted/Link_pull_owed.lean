@@ -86,18 +86,15 @@ def Link.pull_owed
     | OwedUp.Parameters params =>
       _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
         (fictionet_interface_packets.ToIp.Parameters params), self4)
-    | OwedUp.Unreachable hop resolution =>
+    | OwedUp.Unreachable hop =>
       let a ← _root_.Counted.lift (lift (core.num.U128.to_be_bytes hop))
       let s1 ←
         _root_.Counted.lift (core.array.Array.index (core.ops.index.IndexSlice
           (core.slice.index.SliceIndexRangeFullSlice Std.U8)) EMPTY_PACKET ())
       _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
         (fictionet_interface_packets.ToIp.Unreachable
-        {
-          next_hop := (fictionet_core.addresses.Address.V6 a),
-          resolution,
-          packet := s1
-        }), self4)
+        { next_hop := (fictionet_core.addresses.Address.V6 a), packet := s1 }),
+        self4)
     | OwedUp.Unreachable4 hop =>
       let a ← _root_.Counted.lift (lift (core.num.U32.to_be_bytes hop))
       let s1 ←
@@ -105,11 +102,8 @@ def Link.pull_owed
           (core.slice.index.SliceIndexRangeFullSlice Std.U8)) EMPTY_PACKET ())
       _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
         (fictionet_interface_packets.ToIp.Unreachable
-        {
-          next_hop := (fictionet_core.addresses.Address.V4 a),
-          resolution := 0#u64,
-          packet := s1
-        }), self4)
+        { next_hop := (fictionet_core.addresses.Address.V4 a), packet := s1 }),
+        self4)
 
 theorem Link.pull_owed.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}

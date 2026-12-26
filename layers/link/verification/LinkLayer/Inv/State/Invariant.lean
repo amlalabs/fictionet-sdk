@@ -320,7 +320,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     ((∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → ip6Of n.address ≠ a) ∧
       ∃ u : U64, lastAsked s.nd.ns_unheld a = .At u ∧ t ≤ u.val)
   ns_unheld_le : NotAfter s.nd.ns_unheld s.now.val
-  ns_sourced : NsSourced s.nd.ns_unheld s.nd.cache.val q.nd.nsTimes
+  ns_sourced : NsSourced s.nd.ns_unheld s.nd.cache.val q.nd.cache q.nd.nsTimes q.nd.lost
   /-- An entry's solicitations are spaced from a time no later than its
   timer's start, so each one is due within RetransTimer of `since`. -/
   cache_spaced_le_since : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →

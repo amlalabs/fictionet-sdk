@@ -1,10 +1,12 @@
 import LinkLayer.Top.Called
+import LinkLayer.Top.StationKept
 
 /-! # What the calls a poll makes of the link keep
 
 `P t link` is a fact of the link while the stack's clock is `t`, the time the stack gives in each call. `LinkSends P`:
 each call the stack makes of its link outside a setting and a frame's arrival leaves `P` true; `LinkKeeps P`: an arrival
-does too. `LinkSendKeeps P` says it of the calls a transport makes to send. The walks through the native code (`PollPublicReachedSettingsLinkSend`, `PollPublicReachedSettingsLinkPolls`)
+does too. `LinkSendKeeps P` says it of the calls a transport makes to send, `LinkDrains P` of the ones a
+lower step makes. The walks through the native code (`PollPublicReachedSettingsLinkSend`, `PollPublicReachedSettingsLinkPolls`)
 are stated once, for every such `P`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
@@ -21,10 +23,9 @@ structure LinkSendKeeps (P : U64 → ArrayLink → Prop) : Prop where
   wrap_resolved {s now request mac out s' out'} (before : P now s)
     (ran : Link.wrap_resolved Mem s now request mac out = ok (s', out')) : P now s'
 
-/-- The calls a poll makes of the link once its frames were received leave `P` true. -/
-structure LinkSends (P : U64 → ArrayLink → Prop) : Prop extends LinkSendKeeps P where
+/-- The calls a lower step makes of the link leave `P` true. -/
+structure LinkDrains (P : U64 → ArrayLink → Prop) : Prop where
   advance {s now s'} (before : P now s) (ran : Link.advance Mem s now = ok s') : P now s'
-  pull {s now answer s'} (before : P now s) (ran : linkTakes.pull s now = ok (answer, s')) : P now s'
   prepare {s now answer s'} (before : P now s) (ran : linkLayer.prepare s now = ok (answer, s')) : P now s'
   emit {s now out s' out'} (before : P now s) (ran : linkLayer.emit s now out = ok (s', out')) : P now s'
   want_retry {s now request answer s'} (before : P now s)
@@ -32,12 +33,30 @@ structure LinkSends (P : U64 → ArrayLink → Prop) : Prop extends LinkSendKeep
   header {s now request answer s'} (before : P now s) (ran : linkLayer.header s request = ok (answer, s')) : P now s'
   wrap {s now request out s' out'} (before : P now s) (ran : linkLayer.wrap s now request out = ok (s', out')) : P now s'
 
+/-- The calls a poll makes of the link once its frames were received leave `P` true. -/
+structure LinkSends (P : U64 → ArrayLink → Prop) : Prop extends LinkSendKeeps P, LinkDrains P where
+  pull {s now answer s'} (before : P now s) (ran : linkTakes.pull s now = ok (answer, s')) : P now s'
+
 /-- The calls a poll makes of the link, a configuration apart, leave `P` true. -/
 structure LinkKeeps (P : U64 → ArrayLink → Prop) : Prop extends LinkSends P where
   arrive {s now frame answer s'} (before : P now s) (ran : linkTakes.arrive s now frame = ok (answer, s')) : P now s'
 
 /-- That calls lead to the link is such a fact. -/
-theorem linkCalled_keeps {places : Usize} {defers : Prop} : LinkKeeps fun _ => LinkCalled places defers :=
-  ⟨⟨⟨.want, .send_to, .wrap_resolved⟩, .advance, .pull, .prepare, .emit, .want_retry, .header, .wrap⟩, .arrive⟩
+theorem linkCalled_keeps {config : fictionet_layer_link.memory.Config} {defers : Prop} : LinkKeeps fun _ => LinkCalled config defers :=
+  ⟨⟨⟨.want, .send_to, .wrap_resolved⟩, ⟨.advance, .prepare, .emit, .want_retry, .header, .wrap⟩, .pull⟩, .arrive⟩
+
+/-- So is the medium of the link. -/
+theorem medium_keeps (medium : Medium) : LinkKeeps fun _ link => link.medium = medium where
+  want before ran := (StationLater.want ran).medium.trans before
+  send_to before ran := (StationLater.send_to ran).medium.trans before
+  wrap_resolved before ran := (StationLater.wrap_resolved ran).medium.trans before
+  advance before ran := (StationLater.advance ran).medium.trans before
+  prepare before ran := (StationLater.prepare ran).medium.trans before
+  emit before ran := (StationLater.emit ran).medium.trans before
+  want_retry before ran := (StationLater.want_retry ran).medium.trans before
+  header before ran := (StationLater.header ran).medium.trans before
+  wrap before ran := (StationLater.wrap ran).medium.trans before
+  pull before ran := (StationLater.pull ran).medium.trans before
+  arrive before ran := (StationLater.arrive ran).medium.trans before
 
 end StackGlue.Poll

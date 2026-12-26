@@ -201,8 +201,9 @@ theorem sender6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6) 
       have none_ : src = 0#u128 := UScalar.eq_of_val_eq zero
       rw [none_] at is
       simp [takenSender6, unicastSource6] at is
-    obtain ⟨out', written⟩ := ipv6_built_of_write c e4 [⟨src, 128#u8⟩] g4 g6 rq s d nh out hsrc_eq hdst_eq h40 hmax
-      hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 hdmc hs1 hsmc (.inr ⟨set', by simp [← srcIs]⟩)
+    obtain ⟨out', written⟩ := ipv6_built_of_write c e4 { e6 with held := [⟨src, 128#u8⟩] } g4 g6 rq s d nh out
+      hsrc_eq hdst_eq h40 hmax hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 hdmc hs1 hsmc
+      (.inr ⟨set', by simp [← srcIs]⟩)
     refine ⟨out', written.write_eq, written.length_eq, written.drop_eq, written.source_eq, written.destination_eq,
       written.traffic_class_eq, written.next_header_eq, ?_⟩
     obtain ⟨pk, off, fields⟩ := written.built.fields
@@ -213,11 +214,5 @@ theorem sender6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6) 
     show (hostConfigTaking _ _).own6 (natBytes 16 pk.header.src.toNat) = true
     simp only [↓reduceIte, hostConfigTaking, TakenAddress.names6, Bool.or_eq_true]
     exact .inr (by simpa using own)
-
-#print axioms IpNativeEvolvedInv.takenSender6_run
-#print axioms IpNativeEvolvedInv.sendSource6_of_pick
-#print axioms IpNativeEvolvedInv.pick6_of_sendSource
-#print axioms IpNativeEvolvedInv.later6_of_not_sendSource
-#print axioms sender6_built_of_write
 
 end StackGlue.Poll

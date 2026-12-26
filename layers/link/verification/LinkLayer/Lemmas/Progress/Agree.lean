@@ -331,24 +331,10 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     have hb1 := h1.body
     have hb2 := h2.body
     cases cl with
-    | peer =>
+    | peer | send =>
       rcases hb1 with ⟨_, hc1, _, _, _, rfl⟩ | ⟨hc1, _, rfl⟩ <;>
         rcases hb2 with ⟨_, hc2, _, _, _, rfl⟩ | ⟨hc2, _, rfl⟩
       · exact { hse with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq], missedDeadline_eq := hmd }
-      · rw [h.cache_eq] at hc1; rw [hc1] at hc2; cases hc2
-      · rw [h.cache_eq] at hc1; rw [hc1] at hc2; cases hc2
-      · exact { h with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq], missedDeadline_eq := hmd }
-    | send =>
-      rcases hb1 with ⟨e1, hc1, hst1, _, _, rfl⟩ | ⟨e1, hc1, hinc1, _, rfl⟩ | ⟨hc1, _, rfl⟩ <;>
-        rcases hb2 with ⟨e2, hc2, hst2, _, _, rfl⟩ | ⟨e2, hc2, hinc2, _, rfl⟩ | ⟨hc2, _, rfl⟩
-      · exact { hse with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq], missedDeadline_eq := hmd }
-      · rw [h.cache_eq] at hc1; rw [hc1, Option.some.injEq] at hc2; subst hc2; rw [hst1] at hinc2; cases hinc2
-      · rw [h.cache_eq] at hc1; rw [hc1] at hc2; cases hc2
-      · rw [h.cache_eq] at hc1; rw [hc1, Option.some.injEq] at hc2; subst hc2; rw [hinc1] at hst2; cases hst2
-      · exact { hse with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq],
-                         owedUp_perm := by dsimp only; exact h.owedUp_perm.append_right _,
-                         missedDeadline_eq := hmd }
-      · rw [h.cache_eq] at hc1; rw [hc1] at hc2; cases hc2
       · rw [h.cache_eq] at hc1; rw [hc1] at hc2; cases hc2
       · rw [h.cache_eq] at hc1; rw [hc1] at hc2; cases hc2
       · exact { h with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq], missedDeadline_eq := hmd }

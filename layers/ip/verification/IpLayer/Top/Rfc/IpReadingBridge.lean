@@ -39,7 +39,7 @@ theorem ipAddrOf_eq (a : fictionet_core.addresses.Address) :
 theorem step_hopLost (cfg : HostConfig) (q : Whole.State) (hop : fictionet_core.addresses.Address) :
     Whole.Step cfg ipChoices q (.linkUnreachable (RfcFormIpReading.ipAddrOf hop)) (IpLayerDropTo.hopLost hop q) := by
   rw [ipAddrOf_eq]
-  exact ⟨_, .inl rfl, rfl⟩
+  exact ⟨_, ⟨.inl rfl, fun _ => rfl⟩, rfl⟩
 
 theorem ipCastOf_eq (c : fictionet_interface_packets.LinkCast) :
     RfcFormIpReading.ipCastOf c = castOf c := by

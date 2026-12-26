@@ -24,13 +24,16 @@ def clockParts (s : ArrayLink) := (s.now, heldParts s, addressParts s)
 private theorem clockParts_kept {changed : List LinkRecord.Part} (keep : LinkRecord.Keeps changed a b)
     (now : LinkRecord.Part.now ∉ changed := by decide) (mtu : LinkRecord.Part.deviceMtu ∉ changed := by decide)
     (room : LinkRecord.Part.broadcastsCapacity ∉ changed := by decide)
+    (notices : LinkRecord.Part.upwardNotices ∉ changed := by decide)
     (station : LinkRecord.Part.address ∉ changed := by decide)
+    (medium : LinkRecord.Part.medium ∉ changed := by decide)
     (list : LinkRecord.Part.ipv4Broadcasts ∉ changed := by decide)
     (count : LinkRecord.Part.broadcastsLen ∉ changed := by decide)
     (own : LinkRecord.Part.addresses ∉ changed := by decide)
     (used : LinkRecord.Part.addressesLen ∉ changed := by decide) : clockParts b = clockParts a := by
   simp only [clockParts, heldParts, settingParts, broadcastParts, addressParts, keep.now now, keep.device_mtu mtu,
-    keep.broadcasts_capacity room, keep.address station, keep.ipv4_broadcasts list, keep.broadcasts_len count,
+    keep.broadcasts_capacity room, keep.upward_notices notices, keep.address station, keep.medium medium,
+    keep.ipv4_broadcasts list, keep.broadcasts_len count,
     keep.addresses own, keep.addresses_len used]
 
 theorem clock_of_clockParts (same : clockParts b = clockParts a) : b.now = a.now := congrArg (·.1) same

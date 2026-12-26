@@ -1,5 +1,6 @@
 import Library
 import FictionetLayerLink
+import LinkLayer.Effect.RememberNeighbour
 
 /-! # `Link::destination_for_send`, the one place proofs read it
 
@@ -90,5 +91,13 @@ theorem destination_for_send_effect (s : Link M A N O N6 R6 D6 Ow OU)
     (r : Option (Std.Array U8 6#usize) × Link M A N O N6 R6 D6 Ow OU) :
     Link.destination_for_send mem s hop = ok r ↔ DestinationForSendRun mem s hop r :=
   ⟨destination_for_send_to_run mem, destination_for_send_of_run mem⟩
+
+/-- Only the hint of an IPv4 neighbour is written. -/
+theorem destination_for_send_frame {mem : memory.Memory M A N O N6 R6 D6 Ow OU} {s s' : Link M A N O N6 R6 D6 Ow OU}
+    {hop : fictionet_core.addresses.Address} {o : Option (Std.Array U8 6#usize)}
+    (run : Link.destination_for_send mem s hop = ok (o, s')) : s' = { s with neighbour_hint := s'.neighbour_hint } := by
+  cases destination_for_send_to_run mem run with
+  | kept => rfl
+  | remembered _ _ remember => exact ((remember_neighbour_effect mem _ _ _).mp remember).frame
 
 end LinkEffect

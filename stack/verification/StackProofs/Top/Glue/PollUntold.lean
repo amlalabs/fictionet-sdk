@@ -205,7 +205,7 @@ theorem deliver_frame {octets} (ran : Stack.deliver_frame upper a u octets = ok 
   obtain ⟨⟨_, _⟩, step, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, due, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-  have link := (sync_link_due_frame due).1
+  have link := (StackEffect.sync_link_due_frame due).1
   have ip := sync_link_due_keeps_ip_state due
   cases arrival with
   | Done =>
@@ -289,7 +289,7 @@ theorem lower_step {p : PublicProfile} {i : p.Iface} {m : PublicModel p} {stack 
     Untold i.stack stack := by
   refine ⟨?_, native_lower_step_keeps_ip_property (sendKeeper _).toIpLowerKeeper
       (fun _ _ _ _ _ ran => (·.trans (deferred_for_routed StackDriven.ipMem_laws ran))) run (.refl _),
-    (lower_step_keeps_last_now p.driver now run).1, lower_step_lookups_stay_put_off run⟩
+    lower_step_keeps_last_now run, lower_step_lookups_stay_put_off run⟩
   obtain ⟨_, _, _, crossed⟩ := lower_step_crossed reached run
   have prepared {mid plan link ip} (ran : ColdWildcardLowerPrepared (unlimitedStack i.stack) mid plan link ip) :
       LookupsKept i.stack.link mid.link := by

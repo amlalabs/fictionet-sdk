@@ -21,7 +21,7 @@ open StackGlue.Poll
 variable {p : PublicProfile} {before after : p.State} {m next : PublicModel p}
 
 structure LinkStand (state : p.State) (m : PublicModel p) : Prop where
-  called : LinkLayerTop.LinkCalled 4#usize False state.ifaceState.stack.link
+  called : LinkLayerTop.LinkCalled .DEFAULT False state.ifaceState.stack.link
   noAnycast : ∀ e ∈ m.linkLog, SetsNoAnycast e
   putOff : PutOffWaits m.base.medium state.ifaceState.stack.link state.ifaceState.stack.ip
   over : state.ifaceState.stack.lookups ≠ .PutOff

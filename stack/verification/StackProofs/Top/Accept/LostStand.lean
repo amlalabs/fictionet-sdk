@@ -1,4 +1,5 @@
 import RfcFormLinkWorth.Runs
+import StackProofs.Acceptance.Rules
 import StackProofs.Top.Accept.HopCooled
 import StackProofs.Top.Glue.PollSegmentsPlaced
 
@@ -11,7 +12,7 @@ call keeps it (`CallRan.lostPlaced`). -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopJoin (project)
-open StackAcceptJoin StackGlue.Poll
+open StackGlue.Poll
 
 set_option autoImplicit false
 

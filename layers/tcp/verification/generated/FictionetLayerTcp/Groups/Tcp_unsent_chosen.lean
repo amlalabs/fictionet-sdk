@@ -58,12 +58,7 @@ def Tcp.unsent_chosen
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-            {
-              conn
-                with
-                incarnation := { conn.incarnation with wait_v6 := 0#u64 },
-                now := i
-            } self1.built now1
+            { conn with now := i } self1.built now1
         let conn2 ←
           output.Conn.refused_after_sent
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst

@@ -401,7 +401,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               nsTimes_bound := by intro a t ht; simp [_root_.Link.Calls.State.initial] at ht
               ns_unheld_le := .none _
               ns_sourced := by
-                refine ⟨.none _, fun n hn hnz => ?_⟩
+                refine ⟨⟨fun _ _ => rfl, fun _ _ at_ => nomatch at_⟩, .none _, fun n hn hnz => ?_⟩
                 change n ∈ (arrayMutBack arenas.neighbours6 c1).val at hn
                 rw [hcv] at hn
                 exact absurd ((List.mem_replicate.mp hn).2 ▸ hno_nb6_addr) hnz

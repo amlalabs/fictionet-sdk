@@ -148,7 +148,7 @@ fn open_pair(v6: bool, mut a: Host, mut b: Host, timestamps: bool) -> (Host, Hos
 
 #[test]
 fn late_ipv6_resolution_failure_does_not_report_on_a_reopened_row() {
-    const OLD_WAIT: u64 = 7;
+    const OLD_WAIT: u128 = 7;
     for passive in [false, true] {
         let mut tcp = made(4096, 1000);
         let old = tcp

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollPullRoutes
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
+import StackProofs.Effect.Tx.PrepareIp
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
@@ -54,38 +55,12 @@ private theorem prepare_link_keeps_ip {s mid : Stack R MB} {o : Option tx.LinkPl
 
 private theorem prepare_ip_keeps_installed_routes {s mid : Stack R MB} {o : Option tx.IpStep}
     (h : tx.Stack.prepare_ip s = ok (o, mid)) :
-    SameSettled s.ip mid.ip := by
-  unfold tx.Stack.prepare_ip at h
-  obtain ⟨⟨oi, ip1⟩, hprep, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  have h1 := (SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws hprep)).settled
-  cases oi with
-  | none => cases (Library.ok_pair_inj h).2; exact h1
-  | some _ =>
-    obtain ⟨⟨sending, _⟩, -, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h
-    obtain ⟨⟨_, ip2, _⟩, hbranch, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h
-    have h2 : SameSettled s.ip ip2 := by
-      cases sending with
-      | Now _ =>
-        dsimp only at hbranch; pop hbranch; pop hbranch
-        simp only [ok.injEq, Prod.mk.injEq] at hbranch
-        obtain ⟨-, rfl, -⟩ := hbranch; exact h1
-      | Later =>
-        dsimp only at hbranch; pop2 hbranch
-        simp only [ok.injEq, Prod.mk.injEq] at hbranch
-        obtain ⟨-, rfl, -⟩ := hbranch; exact h1
-      | Never why =>
-        dsimp only at hbranch
-        obtain ⟨_, huns, hbranch⟩ := Library.bind_ok_inv hbranch
-        simp only [ok.injEq, Prod.mk.injEq] at hbranch
-        obtain ⟨-, rfl, -⟩ := hbranch
-        exact h1.trans ((SameFitted.of (IpLayerTop.unsent_reads (now := s.last_now) (why := why) StackDriven.ipMem_laws huns)).settled)
-    obtain ⟨_, hsync, h⟩ := Library.bind_ok_inv h
-    cases (Library.ok_pair_inj h).2
-    rw [sync_link_due_keeps_ip_routes hsync]
-    exact h2
+    SameSettled s.ip mid.ip :=
+  StackEffect.Tx.prepare_ip_ip h
+    (fun prepared => (SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws prepared)).settled)
+    fun {_ why _} kept unsent =>
+      kept.trans (SameFitted.of (IpLayerTop.unsent_reads (now := s.last_now) (why := why)
+        StackDriven.ipMem_laws unsent)).settled
 
 private theorem prepare_lower_ip_keeps_installed_routes {s mid : Stack R MB} {o : Option tx.LowerStep}
     (h : tx.Stack.prepare_lower_ip s = ok (o, mid)) :
@@ -231,7 +206,8 @@ theorem tcp_step_keeps_installed_routes (isIp : Bool) (driver : device.Device D)
       b.ip = a.ip := by
     intro a b t t' n req hd
     cases StackEffect.Tx.DeferTcpEth.of_run hd with
-    | waits _ _ _ hsync _ => exact (sync_link_due_keeps_ip_routes hsync :)
+    | waits asks _ _ hsync _ =>
+      exact (sync_link_due_keeps_ip_routes hsync).trans (congrArg Stack.ip (StackEffect.Tx.ask_frame asks) :)
   have hPrepIp : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {st},
       tx.Stack.prepare_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst a t = ok (st, b, t') →
       SameSettled a.ip b.ip := by
@@ -330,7 +306,8 @@ theorem udp_step_keeps_installed_routes (isIp : Bool) (driver : device.Device D)
       b.ip = a.ip := by
     intro a b u u' n req hd
     cases StackEffect.Tx.DeferUdpEth.of_run hd with
-    | waits _ _ _ hsync _ => exact (sync_link_due_keeps_ip_routes hsync :)
+    | waits asks _ _ hsync _ =>
+      exact (sync_link_due_keeps_ip_routes hsync).trans (congrArg Stack.ip (StackEffect.Tx.ask_frame asks) :)
   have hPrepIp : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {st},
       tx.Stack.prepare_udp_ip udp.fictionet_layer_udpmemoryMemoryInst a u = ok (st, b, u') →
       SameSettled a.ip b.ip := by

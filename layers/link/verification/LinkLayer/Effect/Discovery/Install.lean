@@ -2,6 +2,7 @@ import LinkLayer.Effect.Decide
 import LinkLayer.Effect.Discovery.ArpKeptCore
 import LinkLayer.Effect.Discovery.DropOwedNa
 import LinkLayer.Effect.Ipv6Disabled
+import LinkLayer.Effect.Medium
 import LinkLayer.Effect.Nd.OwnCapacity
 import LinkLayer.Effect.OweUp
 import LinkLayer.Effect.Schedule
@@ -421,7 +422,8 @@ theorem new_own_table_kept {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.new_own Mem s now address anycast = ok (own, s')) :
     TableKept s s' := by
   unfold discovery.Link.new_own at h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+  obtain ⟨_, _, read, h⟩ := bind_pair_ok_elim h
+  cases LinkEffect.medium_is read
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   split at h
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
@@ -452,7 +454,8 @@ theorem install_table_kept {s s' : ArrayLink} {now : U64} {address : U128}
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     split at h
     · rw [ok.injEq] at h; rw [← h]; exact h2
-    · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+    · obtain ⟨_, _, read, h⟩ := bind_pair_ok_elim h
+      cases LinkEffect.medium_is read
       obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
       obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
       have h3 : TableKept s2 s3 := by

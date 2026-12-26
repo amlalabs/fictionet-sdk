@@ -401,10 +401,8 @@ theorem owned_of_step {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
     obtain ⟨m, hstep⟩ := hstep
     have hb := hstep.body
     cases cl with
-    | peer =>
+    | peer | send =>
       rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact unchanged
-    | send =>
-      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact unchanged
     | router =>
       rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact unchanged
   | retargetNa _ _ =>

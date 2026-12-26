@@ -211,7 +211,4 @@ theorem public_poll_sets_tcp_clock
     out.sockets.tcp.now = out.ifaceState.stack.last_now :=
   (public_poll_tcp_table_polled tcpRows tcpEntries bound clock returned).clock tcpRows rfl
 
-#print axioms public_poll_keeps_tcp_table
-#print axioms public_poll_sets_tcp_clock
-
 end StackGlue.Poll

@@ -391,6 +391,10 @@ structure Choices where
   last octet of a packet at which its Fragment header may start for the host to take the fragment.
   With `none` the header may start anywhere. -/
   lastFragmentHeader6 : Option Nat := none
+  /-- The host's own limit (DEVIATIONS, The host keeps one IPv4 Redirect): a Redirect the host follows takes the
+  place of every other IPv4 entry of the route cache, and an entry whose gateway the link gave up goes, with no
+  list of failed gateways. Without it the host keeps as many entries as it likes (RFC 1122 3.3.1.3). -/
+  oneRedirect4 : Bool := false
 
 /-- The host profile's decision for IPv4 source-route options. -/
 def SourceRouteAllowed4 (ch : Choices) (p : List UInt8) : Prop :=
@@ -437,12 +441,20 @@ def errorContext4 (cfg : HostConfig) (supports : Nat → Bool) : Icmp4ErrorConte
   arrivalNetwork a := cfg.onNet4 (natBytes 4 a.toNat) = true
   requiredOptionAbsent _ := False
 
+/-- The routing state after a Redirect (`RedirectReceived4`, RFC 1122 3.2.2.2). In a host that keeps one Redirect no
+IPv4 entry but its own is left once the host follows it. -/
+def RedirectKept4 (cfg : HostConfig) (ch : Choices) (st : HostPaths) (sender : List UInt8) (k : PathKey)
+    (g : List UInt8) (st' : HostPaths) : Prop :=
+  RedirectReceived4 cfg st sender k g st' ∧
+    (ch.oneRedirect4 = true → RedirectAcceptable4 cfg st sender k g →
+      ∀ e ∈ st'.routes, e.key.ipv6 = false → e = ⟨k, g⟩)
+
 /-- How an accepted IPv4 ICMP message `p` is answered at millisecond time `now`
 (`Icmp4AllowedAction` with this host's addresses, routes, its fixed choices and the outbound reply
 path's effective send limit `min cfg.mtu4 (st.sendLimit cfg replyKey)` — never the reversed inbound
 key `key4 p`; it originates no Echo of its own), and what the answer leaves: an Echo or Timestamp
 Reply owed as `owe` (whole or fragmented within the outbound limit via `Carries4Reply`), a
-Redirect's route change (keyed by the quoted datagram's source, destination and TOS, RFC 1122
+Redirect's route change (`RedirectKept4`, keyed by the quoted datagram's source, destination and TOS, RFC 1122
 3.2.2.2), a Datagram Too Big PMTU reduction (`TooBigReceived4`, RFC 1191 3), or nothing. A message
 `rfc/ip` does not accept (`ValidIcmp`) is discarded. -/
 def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (p : List UInt8)
@@ -478,7 +490,7 @@ def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (p : 
                 st' = st
             | .updateRoute dst g _ => owe = [] ∧
                 let k : PathKey := ⟨false, qSrc, natBytes 4 dst.toNat, qTos⟩
-                RedirectReceived4 cfg st (source4 p) k (natBytes 4 g.toNat) st'
+                RedirectKept4 cfg ch st (source4 p) k (natBytes 4 g.toNat) st'
             | .toTransport _ (.destinationUnreachable c nextMtu q) =>
                 owe = [] ∧
                 if c.toNat = 4 ∧ !ch.transportValidatedPmtu then

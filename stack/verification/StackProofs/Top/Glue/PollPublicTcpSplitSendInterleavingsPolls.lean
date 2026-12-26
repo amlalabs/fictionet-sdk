@@ -148,12 +148,13 @@ private theorem until_blocked_marks {isIp udpEmpty tcpIdle : Bool} {now : time.I
     induction walk with
     | stop done => exact egress_round_marks done
     | next round _ ih => exact (egress_round_marks round).trans ih
-  refine run.keeps {
-    lookups := fun turn kept => match turn with
-      | .turn .. => kept
-      | .told _ _ above => kept.trans (socketSet_unblocked_marks above)
-    textWaits := fun _ kept => ⟨kept.entries, kept.epoch, kept.given, kept.touched⟩
-    runTimers := fun _ kept => ⟨kept.entries, kept.epoch, kept.given, fun _ => rfl⟩ } fun run => ?_
+  refine run.keeps ⟨fun turn kept => ?_, fun _ kept => ⟨kept.entries, kept.epoch, kept.given, kept.touched⟩,
+    fun _ kept => ⟨kept.entries, kept.epoch, kept.given, fun _ => rfl⟩⟩ fun run => ?_
+  · cases turn with
+    | turn _ _ => exact kept
+    | told _ _ above =>
+      obtain ⟨_, _, _, _, rfl⟩ := StackEffect.socket_unblocked_ran above
+      exact ⟨kept.entries, kept.epoch, kept.given, fun _ => rfl⟩
   cases run with
   | full _ => exact .refl _
   | ready _ turns =>

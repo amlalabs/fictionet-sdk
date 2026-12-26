@@ -1,5 +1,5 @@
-import StackProofs.Top.Accept.AtRest
 import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Accept.TcpAtRest
 
 /-! # A dial that heard only the answer to its SYN and is over waited out its time
 

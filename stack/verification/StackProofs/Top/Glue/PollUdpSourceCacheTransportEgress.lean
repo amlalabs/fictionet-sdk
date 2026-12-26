@@ -55,7 +55,8 @@ private theorem prepare_tcp_eth_send_kept (mem : fictionet_layer_tcp.memory.Memo
   | idle | emit | refused | later | never => exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
   | unresolved _ _ _ waits =>
     obtain ⟨asks, _, _, sync, _⟩ := waits
-    exact (sync_link_due_send_kept sync).trans (ask_send_kept asks)
+    have asked := ask_send_kept asks
+    exact (sync_link_due_send_kept sync).trans asked
 
 private theorem emit_tcp_ip_send_kept (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
     {before out : Stack R MB} {transport updated : fictionet_layer_tcp.Tcp TM B G C O}
@@ -169,7 +170,8 @@ private theorem prepare_udp_eth_send_kept (mem : fictionet_layer_udp.memory.Memo
   | idle | emit | refused | later | never => exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
   | unresolved _ _ _ waits =>
     obtain ⟨asks, _, _, sync, _⟩ := waits
-    exact (sync_link_due_send_kept sync).trans (ask_send_kept asks)
+    have asked := ask_send_kept asks
+    exact (sync_link_due_send_kept sync).trans asked
 
 private theorem emit_udp_ip_send_kept (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
     {before out : Stack R MB} {transport updated : fictionet_layer_udp.Udp UM U P Rows Addr}

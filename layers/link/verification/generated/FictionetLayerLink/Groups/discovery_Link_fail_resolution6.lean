@@ -46,31 +46,19 @@ def discovery.Link.fail_resolution6
     Clause0_OwedUp)
   := do
   let «at» ← nd.Nd.place memoryMemoryInst self.nd address
-  let i ← nd.Nd.cache_len memoryMemoryInst self.nd
-  let (n, resolution) ←
-    if «at» < i
-    then
-      do
-      let s ←
-        memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
-          self.nd.cache
-      let n1 ← Slice.index_usize s «at»
-      ok (self.nd, n1.resolution)
-    else ok (self.nd, 0#u64)
-  let i1 ← Link.up_capacity memoryMemoryInst { self with nd := n }
+  let i ← Link.up_capacity memoryMemoryInst self
   let (b, self1) ←
-    Link.queue_up memoryMemoryInst { self with nd := n } (OwedUp.Unreachable
-      address resolution) i1
+    Link.queue_up memoryMemoryInst self (OwedUp.Unreachable address) i
   if b
   then
     let self2 ← discovery.Link.drop_owed_na_to memoryMemoryInst self1 address
-    let i2 ← nd.Nd.cache_len memoryMemoryInst self2.nd
+    let i1 ← nd.Nd.cache_len memoryMemoryInst self2.nd
     let self3 ←
-      if «at» < i2
+      if «at» < i1
       then
         do
-        let i3 ← lift (core.num.U64.saturating_add now self2.unreachable_ms)
-        let deadline ← discovery.active_at i3
+        let i2 ← lift (core.num.U64.saturating_add now self2.unreachable_ms)
+        let deadline ← discovery.active_at i2
         let (s, as_mut_back) ←
           memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
             self2.nd.cache

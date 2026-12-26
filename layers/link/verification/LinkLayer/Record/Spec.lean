@@ -19,7 +19,7 @@ inductive SpecPart where
   | arpTable | arpOwed | arpAsked | arpClock | arpUnanswered
   | addrs4 | dups | failed4
   | ndCache | ndResolutionSerial | ndFailedUntil | ndSince | ndSent | ndOwn | ndStarted | ndDadTimes
-  | ndRouters | ndDest | ndVars | ndOwedNa | ndOwedNs | ndNsTimes | ndRs | ndRas
+  | ndRouters | ndDest | ndVars | ndOwedNa | ndOwedNs | ndNsTimes | ndLost | ndRs | ndRas
   | ndEnabled | ndOwedUp | ndIpv6Disabled | ndRetransChangedAt | ndDadFinished
   | ndMissedDeadline | ndDadRefused | ndDadNonce | ndDeferrals | ndRouterTold
   | ndRouterPlaces | ndRouterNext
@@ -49,6 +49,7 @@ def SpecPart.Same : SpecPart → _root_.Link.Calls.State → _root_.Link.Calls.S
   | .ndOwedNa, q, q' => q'.nd.owedNa = q.nd.owedNa
   | .ndOwedNs, q, q' => q'.nd.owedNs = q.nd.owedNs
   | .ndNsTimes, q, q' => q'.nd.nsTimes = q.nd.nsTimes
+  | .ndLost, q, q' => q'.nd.lost = q.nd.lost
   | .ndRs, q, q' => q'.nd.rs = q.nd.rs
   | .ndRas, q, q' => q'.nd.ras = q.nd.ras
   | .ndEnabled, q, q' => q'.nd.enabled = q.nd.enabled

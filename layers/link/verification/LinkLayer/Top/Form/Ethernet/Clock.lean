@@ -138,9 +138,9 @@ theorem LinkConfigRel.tick_to {c₀ : _root_.Link.Calls.Config}
     { cs with state := qf },
     { runs := linkConfigRuns_append_normal body.runs hrun_all
       kept := hkept_all
-      typed := body.typed.extend fun e there => (List.mem_append.mp there).elim
+      plain := body.plain.extend fun e there => (List.mem_append.mp there).elim
         (fun h1 => by rw [List.mem_singleton.mp h1]; trivial)
-        (fun h2 => LinkLayerArp.typedFrame_of_silent (flPost.silent e h2).below_nil)
+        (fun h2 => plainFrame_of_silent (flPost.silent e h2).below_nil (flPost.silent e h2).down_nil)
       inv := flPost.inv
       solicit_at := body.solicit_at
       cap_fresh := ⟨body.cap_fresh.1, flPost.fresh⟩
@@ -486,7 +486,7 @@ theorem LinkClockRel.arrive_recovers {c₀ : _root_.Link.Calls.Config}
             · rw [hu]; exact .nil
             · rw [hu]; exact .cons rfl .nil)
         (by rcases post.cases with rfl | ⟨x, rfl⟩ <;> (rw [post.down_nil]; exact .nil))
-        post.inv hsol' hcap' hnowLe hnodef hclean' post.puts (.inr post.typedFrame)
+        post.inv hsol' hcap' hnowLe hnodef hclean' post.puts (.inr post.plainFrame)
     exact ⟨a, s', es_all, hrun_s, post.cases, Or.inl ⟨{ cs with state := qf }, body'⟩⟩
   · have hnodef : ∀ e ∈ es, ∀ t, e ≠ .deferred t :=
       LinkLayerProgress.no_deferred_of_below_nil (List.flatMap_eq_nil_iff.mp hb)

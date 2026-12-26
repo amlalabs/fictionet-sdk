@@ -2,7 +2,7 @@ import LinkLayer.Inv.State.CleanAt
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
-import LinkLayer.Lemmas.TypedFrame
+import LinkLayer.Lemmas.PlainFrame
 import LinkLayer.Lemmas.Nd.Bridge.Base.CleanAt
 import LinkLayer.Lemmas.Progress.NsDue
 
@@ -113,16 +113,16 @@ structure ArriveDispatchTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLin
        es.flatMap (_root_.Link.Calls.rfc c).up = []))
   /-- The frame has a type field, or no ARP and no IPv4 packet was taken from it. -/
   typed : (∃ f kind data, _root_.Link.Eth.Receives (below.bytes.val.map _root_.Link.ofWire) (.ok f) ∧
-      f.payload = .typed kind data) ∨ ∀ e ∈ es, LinkLayerArp.TypedFrame e := by exact .inr (by simp [LinkLayerArp.TypedFrame])
+      f.payload = .typed kind data) ∨ ∀ e ∈ es, LinkLayerArp.PlainFrame e := by exact .inr (by simp [LinkLayerArp.PlainFrame])
 
 /-- What the arrival takes came under its EtherType. -/
-theorem ArriveDispatchTopSpecPost.typedFrame {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem ArriveDispatchTopSpecPost.plainFrame {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q q' : _root_.Link.Calls.State} {now : U64} {below : fictionet_interface_frames.Wire (Slice U8)}
     {a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_frames.Device}
     {es : List _root_.Link.Calls.Ev} (post : ArriveDispatchTopSpecPost c s q now below a s' es q') :
-    ∀ e ∈ es, LinkLayerArp.TypedFrame e := by
+    ∀ e ∈ es, LinkLayerArp.PlainFrame e := by
   rcases post.typed with ⟨_, _, _, receives, typed⟩ | typed
-  · refine LinkLayerArp.typedFrame_of_frame receives typed post.runs fun x took => ?_
+  · refine LinkLayerArp.plainFrame_of_frame receives typed post.runs (fun x took => ?_) post.down_nil
     rcases post.below_eq with ⟨one, _⟩ | ⟨_, _, _, _, none_, _⟩
     · rw [one] at took; exact List.mem_singleton.mp took
     · rw [none_] at took; exact absurd took List.not_mem_nil

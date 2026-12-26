@@ -3,7 +3,6 @@ module
 public import FictionetLayerLink.Groups.Link_unresolved
 import all FictionetLayerLink.Groups.Link_unresolved
 public import FictionetLayerLinkCounted.Link_resolution_failed
-public import FictionetLayerLinkCounted.Link_resolving6
 public import FictionetLayerLinkCounted.nd_Nd_assigned_source_loop
 public import FictionetLayerLinkCounted.nd_Nd_has_tentative_loop
 public import CoreProofs.Lemmas.CountedBound
@@ -45,32 +44,14 @@ def Link.unresolved
         _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
           fictionet_interface_datagrams.SendRefusal.LocalNetwork)
       else _root_.Counted.C.pure fictionet_core.layer.Sending.Later
-    | fictionet_core.addresses.Address.V6 a =>
-      if self.resolution_serial = core.num.U64.MAX
+    | fictionet_core.addresses.Address.V6 _ =>
+      let i ← nd.Nd.assigned_source memoryMemoryInst self.nd
+      let b1 ← nd.Nd.has_tentative memoryMemoryInst self.nd
+      if (i = 0#u128) && (¬ b1)
       then
-        let i ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
-        let o ← Link.resolving6 memoryMemoryInst self i
-        let b1 := core.option.Option.is_none o
-        if b1
-        then
-          _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
-            fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-        else
-          let i1 ← nd.Nd.assigned_source memoryMemoryInst self.nd
-          let b2 ← nd.Nd.has_tentative memoryMemoryInst self.nd
-          if (i1 = 0#u128) && (¬ b2)
-          then
-            _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
-              fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-          else _root_.Counted.C.pure fictionet_core.layer.Sending.Later
-      else
-        let i ← nd.Nd.assigned_source memoryMemoryInst self.nd
-        let b1 ← nd.Nd.has_tentative memoryMemoryInst self.nd
-        if (i = 0#u128) && (¬ b1)
-        then
-          _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
-            fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-        else _root_.Counted.C.pure fictionet_core.layer.Sending.Later
+        _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
+          fictionet_interface_datagrams.SendRefusal.LocalNetwork)
+      else _root_.Counted.C.pure fictionet_core.layer.Sending.Later
 
 theorem Link.unresolved.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -84,7 +65,6 @@ theorem Link.unresolved.up
   Clause0_OwedUp) (hop : fictionet_core.addresses.Address)  :
     Up (fictionet_layer_link.Link.unresolved memoryMemoryInst self hop) (Link.unresolved memoryMemoryInst self hop) := by
   have := @fictionet_layer_link.Counted.Link.resolution_failed.up
-  have := @fictionet_layer_link.Counted.Link.resolving6.up
   have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.up
   have := @fictionet_layer_link.Counted.nd.Nd.has_tentative.up
   unfold fictionet_layer_link.Link.unresolved Link.unresolved
@@ -102,7 +82,6 @@ theorem Link.unresolved.down
   Clause0_OwedUp) (hop : fictionet_core.addresses.Address)  :
     Down (fictionet_layer_link.Link.unresolved memoryMemoryInst self hop) (Link.unresolved memoryMemoryInst self hop) := by
   have := @fictionet_layer_link.Counted.Link.resolution_failed.down
-  have := @fictionet_layer_link.Counted.Link.resolving6.down
   have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.down
   have := @fictionet_layer_link.Counted.nd.Nd.has_tentative.down
   unfold fictionet_layer_link.Link.unresolved Link.unresolved

@@ -133,16 +133,17 @@ theorem PublicLowerReached.link_addresses_few {p : PublicProfile} {s : p.Iface} 
   · exact related.1.addresses_few
   · split at related <;> exact related.1.addresses_few
 
+/-- Link is related to its log at a clock between its own and the stack's. -/
 theorem PublicReached.link_log_held {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) :
-    ∃ now, now.val ≤ state.ifaceState.stack.last_now.val ∧
+    ∃ now, (state.ifaceState.stack.link.now.val ≤ now.val ∧ now.val ≤ state.ifaceState.stack.last_now.val) ∧
       configuredLinkLogRelForMedium m.base.linkCfg m.base.mtu m.base.medium True
         { (unlimitedStack state.ifaceState.stack).link with now } m.linkLog m.linkEvents := by
   obtain ⟨linkDue, linkClock, ipClock⟩ := reached.lower.ready
   obtain ⟨target, staged⟩ := reached.lower.lower.staged ⟨linkDue, linkClock, ipClock⟩ reached.lower.maxTime
   have early := staged.targetTime
   rw [(callNow_eq_of_le_max_instant_ms reached.lower.maxTime).2] at early
-  exact ⟨target, early, m.base.link_log_at staged.link⟩
+  exact ⟨target, ⟨m.base.linkClock.clock_le staged.link, early⟩, m.base.link_log_at staged.link⟩
 
 theorem PublicReached.link_device_mtu {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) : state.ifaceState.stack.link.device_mtu = m.base.mtu :=

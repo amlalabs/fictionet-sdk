@@ -730,6 +730,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                   up_nil := by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
                   down_eq := by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
                   time_ok := by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
+                  plain := by simp [ev, PlainFrame]
                   inv := inv''
                   solicit_at := hsol''
                   clean := fun hcl => cleanAt_of_nd_eq hcl (le_refl _)
@@ -797,6 +798,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               up_nil := by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
               down_eq := by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
               time_ok := by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
+              plain := by simp [ev, PlainFrame]
               inv := inv''
               solicit_at := hsol''
               clean := emit_frame_step_preserves_cleanAt hstep_na rfl rfl rfl rfl rfl inv'' },

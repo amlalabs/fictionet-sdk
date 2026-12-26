@@ -45,7 +45,7 @@ private abbrev Eth : PublicProfile := .owned 7172#usize 6000#usize quiet .Off
 private def station : Std.Array U8 6#usize := Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] (by decide)
 
 /-- A network on it, as constructed: no address, no neighbour, one probe for each address. -/
-private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) ∧ LinkLayerTop.LinkCalled 4#usize False n.iface.core.stack.link ∧
+private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) ∧ LinkLayerTop.LinkCalled .DEFAULT False n.iface.core.stack.link ∧
     n.iface.core.stack.ip.host.config.any_ip = false ∧ n.iface.core.stack.link.medium = .Ethernet ∧
     n.iface.core.stack.link.nd.dad_transmits = 1#u8 ∧ n.iface.core.stack.link.broadcasts_len = 0#usize ∧
     n.iface.core.stack.link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR := by

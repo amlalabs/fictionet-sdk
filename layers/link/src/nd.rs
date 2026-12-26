@@ -706,8 +706,6 @@ pub const NO_OWN: Own = Own {
 pub struct Neighbour6 {
     /// The neighbour's address; zero for an empty place.
     pub address: u128,
-    /// The current address resolution's identifier, or zero when absent.
-    pub resolution: u64,
     /// The entry.
     pub entry: Entry,
     /// When the entry's current state timer was set.
@@ -734,7 +732,6 @@ pub struct Neighbour6 {
 /// An empty Neighbor Cache place.
 pub const NO_NEIGHBOUR6: Neighbour6 = Neighbour6 {
     address: 0,
-    resolution: 0,
     entry: Entry {
         reach: Reach::Incomplete,
         link: [0; 6],
@@ -926,12 +923,12 @@ pub const fn first_hop_router_in(
 }
 
 /// Who a new Neighbor Cache entry is for, which says what places it may
-/// take (RFC 4861 section 5.3 leaves the choice to the host).
+/// take (RFC 4861 section 5.3 leaves the choice to the host). Each may take
+/// an empty place or a failed resolution's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Claim {
     /// A peer's message (a solicitation's or advertisement's source, a
-    /// Redirect's target): an empty place, a failed resolution's or a STALE
-    /// one.
+    /// Redirect's target): a STALE one that is no listed router's.
     Peer,
     /// A packet of this host's to a neighbour: any place but a listed
     /// router's and one whose resolution is under way.
@@ -1345,7 +1342,7 @@ impl<M: Memory> Nd<M> {
     /// The place a new neighbour takes for `claim`: an empty one, else the
     /// lowest ranked ([`place_rank`]) that `claim` may take, the oldest of
     /// equals; `cache_len()` for none. The entry of a router on the
-    /// Default Router List is never taken: its places are kept for it.
+    /// Default Router List is taken only once its resolution failed.
     #[must_use]
     pub fn victim(&self, claim: Claim) -> usize {
         let count = self.cache_len();
@@ -1361,10 +1358,10 @@ impl<M: Memory> Nd<M> {
         while at < count {
             let n = cache[at];
             let rank = place_rank(n);
-            let listed = self.is_router(n.address);
+            let kept = self.is_router(n.address) & !n.failed;
             let age = place_age(n);
             let better = (rank < best_rank) | ((rank == best_rank) & (age < best_age));
-            if !listed & may_take(claim, rank) & better {
+            if !kept & may_take(claim, rank) & better {
                 best = at;
                 best_rank = rank;
                 best_age = age;

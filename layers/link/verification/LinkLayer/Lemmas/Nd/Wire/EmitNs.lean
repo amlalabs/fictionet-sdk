@@ -32,6 +32,7 @@ structure EmitNsSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _ro
   out_len : out'.val.length = 86
   step : _root_.Link.Calls.Step c q
       (.ns s.now.val (ip6Of n.address) act opts ip icmp r (out'.val.map _root_.Link.ofWire)) q'
+  no_headers : ip.extensionHeaders = [] ∧ ip.securityOverhead = 0
   inv : StateInv c s' q'
 
 theorem emit_ns_spec
@@ -429,17 +430,8 @@ theorem emit_ns_spec
                 · exact fun e => ha e.symm
                 · exact hnc x (by rw [hcsplit]; simp [h2]) hxz
           case nsSourced =>
-            have later : LaterTimes q.nd.nsTimes q'.nd.nsTimes := by
-              intro a t last
-              by_cases ha : a = ip6Of n.address
-              · exact ⟨s.now.val, by simp [q', ha], inv.nsTimes_le (List.mem_of_getLast? last)⟩
-              · exact ⟨t, by simpa [q', ha] using last, le_rfl⟩
-            refine ⟨inv.ns_sourced.memory.mono later, fun x hx hxz l hl => ?_⟩
-            rw [hc'split, List.mem_append, List.mem_cons] at hx
-            rcases hx with h1 | rfl | h2
-            · exact (inv.ns_sourced.rows x (by rw [hcsplit]; simp [h1]) hxz l hl).mono later le_rfl
-            · exact .inl ⟨s.now.val, by simp [q', n'], by simp [n'] at hl; rw [hl]⟩
-            · exact (inv.ns_sourced.rows x (by rw [hcsplit]; simp [h2]) hxz l hl).mono later le_rfl
+            rw [hc'split]
+            exact (hcsplit ▸ inv.ns_sourced).solicited (by simp [hcache_n]) (fun _ => inv.nsTimes_le) rfl rfl
           case cacheSpacedLeSince =>
             intro x hx hxz l hl
             rw [hc'split, List.mem_append, List.mem_cons] at hx
@@ -452,6 +444,7 @@ theorem emit_ns_spec
   exact ⟨s', out', act, optRawList msg s.address, ⟨ip6Of src, ip6Of dst, 255, [], 0, none⟩, icmp, r, q', { run := hrun,
                                                                                                            out_len := by rw [hout'_len, hlen],
                                                                                                            step := hstep,
+                                                                                                           no_headers := ⟨rfl, rfl⟩,
                                                                                                            inv := hinv' }⟩
 
 /-- What `emit_rs_spec` gives about `s'`, `out'`, `opts`, `ip`, `icmp`, `r`, `q'`. -/

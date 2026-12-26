@@ -92,7 +92,7 @@ theorem borrowed_udp_told_poll1_egress
     hPktLen, hUdpOutLen, hDrop20, hIpEnc, hIhl, hTot, hDf, hMf, hFrag, hTtl, hProto,
     hSrc, hDst, hOpts, hPay, hUdpEnc, _⟩ :=
     borrow_poll1_finish_cycle iface1 { set with udp_quiet := false } qTx m met pay data portA portB
-      cfg.linkOwedLen cfg.linkOwedUpLen cfg.stackLinkDue cfg.lastNowLeMax cfg.turnEq cfg.ipV4Len cfg.ipV4Head
+      cfg.linkOwedLen cfg.linkOwedUpLen cfg.stackLinkDue cfg.lastNowLeMax cfg.turnEq cfg.lookupsEq cfg.ipV4Len cfg.ipV4Head
       (by rw [cfg.ipConfig]; rfl) cfg.ipLast4 cfg.ipRedirect4 cfg.ipRoutes4Len cfg.ipRoutes6Len
       cfg.ipIcmpLen cfg.ipHasPmtu4 cfg.ipHasPmtu6 cfg.ipPayloadMax4 cfg.ipWantWake
       cfg.ipReasmEarliest
@@ -138,7 +138,7 @@ theorem borrowed_udp_told_poll1_egress
   refine ⟨iface2, s₆, pkt, udpOut, d, by rw [hTcpHost6],
     ⟨hPoll1, rfl, cfg.changedFalse, hLinkMed, hLinkRL, hLinkOL, hLinkOUL, hLinkDue, hLinkArpDue,
       cfg.stackLinkDue, rfl, cfg.lastNowLeMax,
-      hGen6, cfg.generationEq, rfl, cfg.ipConfig, cfg.ipV4Len, cfg.ipV4Head, cfg.ipV6Len,
+      hGen6, cfg.generationEq, rfl, cfg.lookupsEq, cfg.ipConfig, cfg.ipV4Len, cfg.ipV4Head, cfg.ipV6Len,
       cfg.ipIcmpLen, cfg.ipRoutes4Len, cfg.ipRoutes6Len, cfg.ipHasPmtu4, cfg.ipHasPmtu6,
       cfg.ipWantWake, cfg.ipGroups4Len, cfg.ipAcquiring4, cfg.ipReasmEarliest,
       by rw [hTcpHost6]; change s₄.tcp.host.rows = _; rw [tcp]; exact start.tcpRows,

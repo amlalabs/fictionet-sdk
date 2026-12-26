@@ -131,15 +131,10 @@ theorem deliver_link_up_notice_unreachable
       (Std.Array fictionet_layer_ip.icmp.Message 4#usize) (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
     (hicmp : ip.host.icmp.len = 0#usize) :
-    deliver_link_up_notice ip now (.Unreachable u) = ok (true, afterLowerProgress
-      { ip with
-        host := { ip.host with redirect4_set := IpLayerDropTo.holdsPast ip.host u.next_hop }
-        failed_v6 := match (generalizing := false) u.next_hop with
-          | .V4 _ => ip.failed_v6
-          | .V6 _ => u.resolution }) := by
+    deliver_link_up_notice ip now (.Unreachable u) = ok (true,
+      afterLowerProgress (IpLayerDropTo.gaveUp ip u.next_hop u.resolution)) := by
   rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop u.resolution hicmp, Std.bind_ok,
     lower_progress_eq, Std.bind_ok]
-  rfl
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
 /-- Delivering the actual unreachable notice filters just this next hop

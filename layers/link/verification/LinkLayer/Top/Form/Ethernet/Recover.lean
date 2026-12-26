@@ -210,8 +210,7 @@ theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
     (hxs : ∀ t, Machines.Calls.Ev.deferred t ∉ xs := by
       intro t hmem
       simp [deferred_not_mem_pulled, deferred_not_mem_answer] at hmem)
-    (heard : (∀ b, .below b ∉ xs) ∨ ∀ e ∈ es, LinkLayerArp.TypedFrame e := by
-      exact .inl fun b there => by simp [below_not_mem_pulled] at there) :
+    (plain : NoFrame xs ∨ ∀ e ∈ es, PlainFrame e := by exact .inl (by simp [NoFrame])) :
     ∃ es_all q_fin, FinishLinkConfigPost c₀ s s' l cs now h xs q' es_all q_fin := by
   have hN : s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by
     rw [← inv'.clock_eq, hclk_eq]
@@ -273,8 +272,8 @@ theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
       { cs with state := qf } :=
     { runs := linkConfigRuns_append_normal body.runs hrun_all
       kept := hkept_all
-      typed := body.typed.extend fun e there => (List.mem_append.mp there).elim (LinkLayerArp.typedFrame_of_heard hb heard e)
-        fun last => LinkLayerArp.typedFrame_of_silent (flPost.silent e last).below_nil
+      plain := body.plain.extend fun e there => (List.mem_append.mp there).elim (plainFrame_of_crossed hb hd plain e)
+        fun last => plainFrame_of_silent (flPost.silent e last).below_nil (flPost.silent e last).down_nil
       inv := flPost.inv
       solicit_at := hsol'
       cap_fresh := ⟨hcap', flPost.fresh⟩
@@ -322,8 +321,7 @@ theorem finish_linkConfigCall {c₀ : _root_.Link.Calls.Config}
     (undeferred : ∀ t, Machines.Calls.Ev.deferred t ∉ xs := by
       intro t member
       simp [deferred_not_mem_pulled, deferred_not_mem_answer] at member)
-    (heard : (∀ b, .below b ∉ xs) ∨ ∀ e ∈ es, LinkLayerArp.TypedFrame e := by
-      exact .inl fun b there => by simp [below_not_mem_pulled] at there) :
+    (plain : NoFrame xs ∨ ∀ e ∈ es, PlainFrame e := by exact .inl (by simp [NoFrame])) :
     ∃ es_all q_fin, FinishLinkConfigPost c₀ s s' l cs now h xs q' es_all q_fin := by
   refine finish_linkConfigRel body (runs_append start.runs runs)
     (by rwa [List.flatMap_append, start.below_nil, List.nil_append])
@@ -333,8 +331,8 @@ theorem finish_linkConfigCall {c₀ : _root_.Link.Calls.Config}
     (fun e member => ?_) inv solicit capacity
     ((LinkLayerNdBridge.runs_clock_const runs times (by rw [start.arp])).trans clock)
     (fun settled => ?_) (start.puts.append es) undeferred
-    (heard.imp_right fun ok e member => (List.mem_append.mp member).elim
-      (fun first => LinkLayerArp.typedFrame_of_silent (start.silent e first).below_nil) (ok e))
+    (plain.imp_right fun ok e member => (List.mem_append.mp member).elim
+      (fun first => plainFrame_of_silent (start.silent e first).below_nil (start.silent e first).down_nil) (ok e))
   · rw [← clock]
     exact (List.mem_append.mp member).elim (fun first => .inr (start.silent e first).time_eq) (times e)
   · rw [← clock] at settled ⊢

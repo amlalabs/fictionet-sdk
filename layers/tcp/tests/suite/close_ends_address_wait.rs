@@ -1,6 +1,6 @@
-//! A connection that has ended waits for no address: when the IPv6 address
-//! resolution its segment waited for fails later, the user gets no report,
-//! and the next OPEN of the row is taken.
+//! A connection waits for an address as long as it has the segment that the
+//! link put off. When it has ended, the segment went, or an acknowledgment
+//! left nothing to send, a later failure of that address is not reported.
 
 use crate::common::{F_RST, Host, Opens, flags_of, made, quoted_error};
 use fictionet_core::layer::{Layer, Pulled, Takes};
@@ -12,7 +12,7 @@ use fictionet_proto_tcp::segment::Network;
 #[path = "../wire/mod.rs"]
 mod wire;
 
-const HOP: u64 = 7;
+const HOP: u128 = 7;
 const ENDS: Ends = Ends {
     network: Network::V6 {
         source: 0x2001_0db8_0000_0000_0000_0000_0000_0001,
@@ -99,10 +99,8 @@ fn a_failed_lookup_after_a_hard_icmp_error_reports_nothing() {
     lookup_fails_then_open(a, name, 5001);
 }
 
-/// The reset an ABORT owes waits for the address too. When the resolution
-/// fails the user gets no report, and the reset still goes.
-#[test]
-fn a_failed_lookup_under_an_owed_reset_reports_nothing() {
+/// An established connection with an octet to send, and its peer.
+fn octet_to_send() -> (Host, Host, TcpName) {
     let (mut a, name) = opened();
     let mut b = made(4096, 900_000);
     b.listen(0, 80, Bound::Any).expect("LISTEN");
@@ -116,6 +114,41 @@ fn a_failed_lookup_under_an_owed_reset_reports_nothing() {
         urgent,
     };
     call(&mut a, 2, send);
+    (a, b, name)
+}
+
+/// The lookup that the octet waited for found the address, and the octet
+/// went. The next lookup of that address fails.
+#[test]
+fn a_later_lookup_that_fails_is_not_reported_once_the_segment_went() {
+    let (mut a, _, _) = octet_to_send();
+    wait_for_address(&mut a, 2);
+    a.unblocked();
+    wire::out(&mut a, 3, &mut vec![0; 1600]).expect("the octet");
+    a.failed_v6(4, HOP);
+    assert!(matches!(Takes::pull(&mut a, 4), Pulled::Nothing));
+}
+
+/// The octet goes again and waits for the address; then the first copy is
+/// acknowledged, so nothing is left to go. The next lookup of that address
+/// fails.
+#[test]
+fn a_later_lookup_that_fails_is_not_reported_once_nothing_is_left_to_send() {
+    let (mut a, mut b, _) = octet_to_send();
+    assert!(wire::moved(&mut a, &mut b, 2), "the octet");
+    wait_for_address(&mut a, 5000);
+    assert!(wire::moved(&mut b, &mut a, 5000), "its acknowledgment");
+    a.unblocked();
+    assert!(a.prepare(5001).is_none(), "nothing is left to send");
+    a.failed_v6(5002, HOP);
+    assert!(matches!(Takes::pull(&mut a, 5002), Pulled::Nothing));
+}
+
+/// The reset an ABORT owes waits for the address too. When the resolution
+/// fails the user gets no report, and the reset still goes.
+#[test]
+fn a_failed_lookup_under_an_owed_reset_reports_nothing() {
+    let (mut a, _, name) = octet_to_send();
     wait_for_address(&mut a, 2);
     call(&mut a, 2, TcpHostCall::Abort { name });
     wait_for_address(&mut a, 2);

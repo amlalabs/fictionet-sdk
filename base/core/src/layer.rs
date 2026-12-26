@@ -111,8 +111,8 @@ pub trait Layer {
         None
     }
 
-    /// Identifies the IPv6 address resolution holding this request.
-    fn resolving_v6(&mut self, _request: &Self::Request) -> Option<u64> {
+    /// The IPv6 next hop whose address resolution holds this request.
+    fn resolving_v6(&mut self, _request: &Self::Request) -> Option<u128> {
         None
     }
 
@@ -142,16 +142,16 @@ pub trait Layer {
         self.deferred(now);
     }
 
-    /// Records the address resolution for the output selected by `prepare`.
-    fn waiting_for_v6(&mut self, _resolution: u64) {}
+    /// The output selected by `prepare` waits for the resolution of `_hop`.
+    fn waiting_for_v6(&mut self, _hop: u128) {}
 
-    /// The IPv6 resolution failure just taken from below, if any.
-    fn take_failed_v6(&mut self) -> Option<u64> {
+    /// The IPv6 next hop whose resolution failed, as just taken from below.
+    fn take_failed_v6(&mut self) -> Option<u128> {
         None
     }
 
-    /// Delivers a resolution failure to the outputs waiting for it.
-    fn failed_v6(&mut self, _now: u64, _resolution: u64) {}
+    /// Tells the outputs that wait for the resolution of `_hop` that it failed.
+    fn failed_v6(&mut self, _now: u64, _hop: u128) {}
 
     /// The lower layer emitted its own output, which may have started a timer.
     fn lower_progress(&mut self) {}
@@ -811,7 +811,7 @@ where
         }
     }
 
-    fn resolving_v6(&mut self, request: &U::Request) -> Option<u64> {
+    fn resolving_v6(&mut self, request: &U::Request) -> Option<u128> {
         match self.upper.header(request) {
             Sending::Now(inner) => self.lower.resolving_v6(&inner.requested),
             Sending::Later => self.upper.resolving_v6(request),
@@ -819,7 +819,7 @@ where
         }
     }
 
-    fn take_failed_v6(&mut self) -> Option<u64> {
+    fn take_failed_v6(&mut self) -> Option<u128> {
         self.upper.take_failed_v6()
     }
 
@@ -1174,14 +1174,14 @@ where
         }
     }
 
-    fn waiting_for_v6(&mut self, hop: u64) {
+    fn waiting_for_v6(&mut self, hop: u128) {
         match self.turn {
             Turn::First => self.first.waiting_for_v6(hop),
             Turn::Second => self.second.waiting_for_v6(hop),
         }
     }
 
-    fn failed_v6(&mut self, now: u64, hop: u64) {
+    fn failed_v6(&mut self, now: u64, hop: u128) {
         self.first.failed_v6(now, hop);
         self.second.failed_v6(now, hop);
     }

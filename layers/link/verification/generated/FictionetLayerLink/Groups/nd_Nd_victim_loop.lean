@@ -59,7 +59,7 @@ def nd.Nd.victim_loop
   then
     let n ← Slice.index_usize cache «at»
     let rank ← nd.place_rank n
-    let listed ←
+    let b ←
       nd.Nd.is_router memoryMemoryInst
         {
           own := t,
@@ -88,10 +88,10 @@ def nd.Nd.victim_loop
           dest_next := i14
         } n.address
     let age ← nd.place_age n
-    let b ← nd.may_take claim rank
+    let b1 ← nd.may_take claim rank
     let (best1, best_rank1, best_age1) ←
-      if ((¬ listed) && b) && ((rank < best_rank) || ((rank = best_rank) &&
-        (age < best_age)))
+      if ((¬ (b && (¬ n.failed))) && b1) && ((rank < best_rank) || ((rank =
+        best_rank) && (age < best_age)))
       then ok («at», rank, age)
       else ok (best, best_rank, best_age)
     let at1 ← «at» + 1#usize

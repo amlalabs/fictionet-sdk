@@ -1,3 +1,4 @@
+import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Lemmas.Revalidate
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.UnresolvedHop
@@ -143,22 +144,28 @@ theorem revalidate_owed6_spec
     simp only [bind_ok, uncurry_apply_pair]
   · simpa only [List.nil_append] using stillOwed
 
-/-- What `Ip::unreachable` returns: IP without the owed messages to the failed hop and without a
-Redirect through it, the notice of an IPv6 one kept. -/
+/-- IP once the link could not resolve `hop`, but for the messages it owes: it has no Redirect through the hop and no
+wait for it, and keeps the notice of an IPv6 one. -/
+def gaveUp (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hop : fictionet_core.addresses.Address) (resolution : U64) :
+    Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
+  let waited := ip.retry.any fun wait => decide (addrOf wait.1 = addrOf hop)
+  { ip with
+    host := { ip.host with redirect4_set := holdsPast ip.host hop }
+    deferred_at := if waited then core.num.U64.MAX else ip.deferred_at
+    retry := if waited then none else ip.retry
+    failed_v6 := match (generalizing := false) hop with | .V4 _ => ip.failed_v6 | .V6 _ => resolution }
+
+/-- What `Ip::unreachable` returns: IP that gave the hop up, without the owed messages to it. -/
 theorem unreachable_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hop : fictionet_core.addresses.Address} {resolution : U64} {left}
     (dropped : icmp.Icmp.drop_to mem ip.host.icmp hop = ok left) :
     Ip.unreachable mem ip hop resolution =
-      ok { ip with host := { ip.host with icmp := left, redirect4_set := holdsPast ip.host hop }, failed_v6 :=
-        match (generalizing := false) hop with | .V4 _ => ip.failed_v6 | .V6 _ => resolution } := by
-  unfold Ip.unreachable
+      ok { gaveUp ip hop resolution with host := { (gaveUp ip hop resolution).host with icmp := left } } := by
+  unfold Ip.unreachable gaveUp
   rw [dropped, bind_ok]
-  cases hop with
-  | V6 router => rw [holdsPast_v6]
-  | V4 router =>
-    rw [holdsPast_v4]
-    simp only [lift, bind_ok]
-    split <;> rfl
+  cases hop <;> rcases ip.retry with _ | ⟨waited, _⟩ <;>
+    simp [same_hop_spec, IpEffect.ip_unblocked_effect, holdsPast_v6, holdsPast_v4, lift] <;>
+    repeat' (split <;> try simp_all)
 
 open IpLayerSend in
 /-- `Ip::unreachable hop` drops the owed messages to the failed hop and what the host routes through it. -/
@@ -175,7 +182,7 @@ theorem unreachable_spec
   have hO := hdropPost.owes
   refine ⟨_, unreachable_run (resolution := resolution) hi, rfl, ?_⟩
   exact
-    IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .redirect4Set] [.owed, .paths]
+    IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .redirect4Set, .deferredAt] [.owed, .paths]
         (by ip_frame_same [hdropPost.count_eq, hdropPost.size_eq])
         (by ip_frame_same)
         (by
@@ -189,9 +196,8 @@ theorem unreachable_spec
           case owedOk =>
             intro f hf
             obtain ⟨old, other⟩ := List.mem_filter.mp hf
-            rw [redirOf_past]
-            exact owedOk_past hinv.paths (hinv.owedOk f old) (of_decide_eq_true other)
-          case paths => rw [redirOf_past]; exact pathsInv_past hinv.paths _
+            exact (redirOf_past s.host hop i).symm ▸ owedOk_past hinv.paths (hinv.owedOk f old) (of_decide_eq_true other)
+          case paths => exact (redirOf_past s.host hop i).symm ▸ pathsInv_past hinv.paths _
           case pmtu => exact hinv.pmtu)
 
 /-- What a run of `Ip::unreachable` did: it dropped the owed messages to the failed hop, and left the state of
@@ -200,8 +206,7 @@ theorem unreachable_ran {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hop : fictionet_core.addresses.Address} {resolution : U64}
     (ran : Ip.unreachable mem ip hop resolution = ok ip') :
     ∃ left, icmp.Icmp.drop_to mem ip.host.icmp hop = ok left ∧
-      ip' = { ip with host := { ip.host with icmp := left, redirect4_set := holdsPast ip.host hop }, failed_v6 :=
-        match (generalizing := false) hop with | .V4 _ => ip.failed_v6 | .V6 _ => resolution } := by
+      ip' = { gaveUp ip hop resolution with host := { (gaveUp ip hop resolution).host with icmp := left } } := by
   have read := ran
   unfold Ip.unreachable at read
   obtain ⟨left, dropped, -⟩ := Library.bind_ok_inv read

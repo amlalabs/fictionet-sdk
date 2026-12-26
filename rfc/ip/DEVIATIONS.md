@@ -244,6 +244,28 @@
   follow it here.
 - **Goes away** No.
 
+## The host keeps one IPv4 Redirect
+
+- **Does** A Redirect the host follows takes the place of the one before, for
+  whatever path that was. The path of the one before goes by its own route
+  again, or nowhere if it has none. A Redirect to a gateway whose link address
+  the link gave up on is forgotten. The host keeps no list of failed gateways.
+  Linux keeps a table of 2048 rows for each next hop, and drops the oldest entry
+  of a row that has grown past a limit of five to nine (`FNHE_HASH_SIZE`,
+  `FNHE_RECLAIM_DEPTH`, `update_or_create_fnhe`).
+- **RFC 1122 section 3.3.1.3** "The cache needs to be large enough to include
+  entries for the maximum number of destination hosts that may be in use at one
+  time." and "A route cache entry may also include control information used to
+  choose an entry for replacement." Both stand under IMPLEMENTATION.
+- **RFC 1122 section 3.3.1.4** "The IP layer MUST be able to detect the failure
+  of a "next-hop" gateway that is listed in its route cache and to choose an
+  alternate gateway". A path whose entry is forgotten goes by its route.
+- **Kind** Adds a limit.
+- **Why** One Redirect fits a fixed place in the host. The rules say which
+  entry stays (`Choices.oneRedirect4`), so what the host may do next follows from
+  what came.
+- **Goes away** No.
+
 ## IPv6 zero Payload Length with a complete Hop-by-Hop header and no Jumbo Payload option
 
 - **Does** For an IPv6 packet with Payload Length 0, Next Header 0, a complete

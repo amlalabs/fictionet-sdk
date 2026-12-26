@@ -188,14 +188,14 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
       · exact .inl (Library.ok_inj said).symm
       · repeat obtain ⟨_, -, said⟩ := Library.bind_ok_inv said
         exact .inr ⟨_, (Library.ok_inj said).symm⟩
-    | ethLinkWait prepare _ ready _ _ hop want resolving told deferred stack _ _ same =>
+    | ethLinkWait prepare _ ready _ _ hop asked resolving told deferred stack _ _ same =>
       refine put_off prepare told deferred same fun asks _ _ _ four _ => ?_
       subst four
       rw [stack]
-      exact PathWaits4.refused there.lower turn.ready.lowerAt none_ routes (asks4 asks) ready hop want resolving
-        ⟨rfl, rfl⟩
-    | ethLookupPutOff prepare told deferred stack _ _ same =>
-      exact put_off prepare told deferred same fun _ _ _ _ _ _ _ _ _ _ _ => .inr (stack ▸ rfl)
+      obtain ⟨_, want, rfl⟩ | rfl := StackEffect.Tx.ask_ran asked
+      · exact PathWaits4.refused there.lower turn.ready.lowerAt none_ routes (asks4 asks) ready hop want resolving
+          ⟨rfl, rfl⟩
+      · exact fun _ _ _ _ _ => .inr rfl
 
 #print axioms PathsWait.rests
 #print axioms PathsWait.tcp_step

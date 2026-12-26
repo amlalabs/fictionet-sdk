@@ -123,7 +123,6 @@ public import FictionetLayerLink.Groups.discovery_Link_pass_router
 public import FictionetLayerLink.Groups.discovery_Link_fail_resolution6
 public import FictionetLayerLink.Groups.discovery_Link_give_up_place
 public import FictionetLayerLink.Groups.discovery_Link_claim_of
-public import FictionetLayerLink.Groups.discovery_Link_resolution_for
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.discovery_Link_apply6
 public import FictionetLayerLink.Groups.discovery_Link_neighbour_timer
@@ -174,6 +173,7 @@ public import FictionetLayerLink.Groups.discovery_Link_discovery
 public import FictionetLayerLink.Groups.discovery_Link_takes_known6
 public import FictionetLayerLink.Groups.pending
 public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
+public import FictionetLayerLink.Groups.Link_owes_failure_loop
 public import FictionetLayerLink.Groups.discovery_Link_resolve6_now
 public import FictionetLayerLink.Groups.discovery_Link_resolve6
 public import FictionetLayerLink.Groups.discovery_Link_sending6
@@ -342,9 +342,9 @@ public import FictionetLayerLink.Groups.Link_resolving
 public import FictionetLayerLink.Groups.Link_destination_slot
 public import FictionetLayerLink.Groups.Link_destination
 public import FictionetLayerLink.Groups.Link_destination_for_send
-public import FictionetLayerLink.Groups.Link_resolving6
 public import FictionetLayerLink.Groups.Link_unresolved
 public import FictionetLayerLink.Groups.Link_decide
+public import FictionetLayerLink.Groups.Link_resolving6
 public import FictionetLayerLink.Groups.Link_prepare_header
 public import FictionetLayerLink.Groups.SendTo
 public import FictionetLayerLink.Groups.Link_deferred_now

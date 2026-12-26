@@ -53,7 +53,8 @@ def CacheFld.specReads : CacheFld → List SpecPart
   | .cacheFailed => []
   | .ndCooldown => [.ndFailedUntil]
   | .owedNsPerm => [.ndOwedNs]
-  | .nsTimesBound | .nsSourced => [.ndNsTimes]
+  | .nsTimesBound => [.ndNsTimes]
+  | .nsSourced => [.ndCache, .ndNsTimes, .ndLost]
   | .nsUnheldLe => []
   | .cacheSpacedLeSince => []
   | .retransChangedAtLe => [.ndRetransChangedAt]
@@ -92,7 +93,7 @@ def CacheFld.holds (f : CacheFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink
         ((∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → ip6Of n.address ≠ a) ∧
           ∃ u : U64, lastAsked s.nd.ns_unheld a = .At u ∧ t ≤ u.val)
   | .nsUnheldLe => NotAfter s.nd.ns_unheld s.now.val
-  | .nsSourced => NsSourced s.nd.ns_unheld s.nd.cache.val q.nd.nsTimes
+  | .nsSourced => NsSourced s.nd.ns_unheld s.nd.cache.val q.nd.cache q.nd.nsTimes q.nd.lost
   | .cacheSpacedLeSince => ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
         ∀ l : U64, n.ns_spaced_from = .At l → l.val ≤ n.since.val
   | .retransChangedAtLe => q.nd.retransChangedAt ≤ s.now.val
@@ -191,9 +192,11 @@ theorem CacheFld.frame (f : CacheFld) {c : _root_.Link.Calls.Config} {s s' : Arr
   | nsSourced =>
     have e0 : s'.nd.cache = s.nd.cache := ha .ndCache (by decide)
     have e1 : s'.nd.ns_unheld = s.nd.ns_unheld := ha .ndNsUnheld (by decide)
-    have g0 : q'.nd.nsTimes = q.nd.nsTimes := hq .ndNsTimes (by decide)
+    have g0 : q'.nd.cache = q.nd.cache := hq .ndCache (by decide)
+    have g1 : q'.nd.nsTimes = q.nd.nsTimes := hq .ndNsTimes (by decide)
+    have g2 : q'.nd.lost = q.nd.lost := hq .ndLost (by decide)
     simp only [CacheFld.holds] at h ⊢
-    simp only [e0, e1, g0]
+    simp only [e0, e1, g0, g1, g2]
     exact h
   | nsUnheldLe =>
     have e0 : s'.nd.ns_unheld = s.nd.ns_unheld := ha .ndNsUnheld (by decide)

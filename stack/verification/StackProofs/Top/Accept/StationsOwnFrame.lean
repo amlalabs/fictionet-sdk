@@ -2,13 +2,13 @@ import IpLayer.Top.FrontWritten
 import LinkLayer.Top.LookupsKept
 import LinkLayer.Top.PreparedFrame
 import LinkLayer.Top.PreparedRows
+import LinkLayer.Top.StationKept
 import StackProofs.Top.Accept.StationsReplies
 import StackProofs.Top.Accept.StationsTransportFrame
 import StackProofs.Top.Glue.PollDeviceGrantLengths
 import StackProofs.Top.Glue.PollNativeOwedLinkPayload
 import StackProofs.Top.Glue.PollNativeOwedPreparedPlan
 import StackProofs.Top.Glue.PollNetTraceWriteProducer
-import StackProofs.Top.Glue.PollNetTraceWriteProducerMediumLink
 import StackProofs.Top.Glue.PollRankLowerIp
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerPrepare
 
@@ -43,18 +43,18 @@ structure OwedRight (g : Program) (step : Step) (e4 : List Cidr4) (f : StackBoun
 variable {R MB : Usize} {s : Stack R MB}
 
 /-- What Link has when IP is asked for its message, after Link had no frame of its own or only its clock went on. -/
-private theorem entry_link {entry : Stack R MB} (called : LinkCalled 4#usize False s.link)
+private theorem entry_link {entry : Stack R MB} (called : LinkCalled .DEFAULT False s.link)
     (entered : tx.Stack.prepare_link s = ok (none, entry) ∨
       ∃ link, fictionet_layer_link.Link.advance StackEffect.Tx.linkMem s.link s.last_now = ok link ∧
         entry = { s with link := link }) :
-    LinkCalled 4#usize False entry.link ∧ entry.link.medium = s.link.medium ∧
+    LinkCalled .DEFAULT False entry.link ∧ entry.link.medium = s.link.medium ∧
       (entry.link.ipv4_broadcasts = s.link.ipv4_broadcasts ∧ entry.link.broadcasts_len = s.link.broadcasts_len) ∧
       ∀ row ∈ LinkLearn.rows entry.link, LinkLearn.Live row entry.link.now →
         ∃ old ∈ LinkLearn.rows s.link, LinkLearn.Live old (advancedNow s.link.now s.last_now) ∧
           old.address = row.address ∧ old.link = row.link := by
   rcases entered with idle | ⟨_, ran, rfl⟩
   · obtain ⟨_, ran, -⟩ := prepare_link_native idle
-    exact ⟨called.prepare ran, link_prepare_keeps_medium ran, (LookupsKept.prepare ran).broadcast_list,
+    exact ⟨called.prepare ran, (StationLater.prepare ran).medium, (LookupsKept.prepare ran).broadcast_list,
       fun _ => prepare_row called ran⟩
   · cases Library.ok_inj ((advance_eq _ _ _).symm.trans ran)
     exact ⟨called.advance ran, rfl, ⟨rfl, rfl⟩, fun row member live => ⟨row, member, live, rfl, rfl⟩⟩
@@ -69,7 +69,7 @@ the routes gave (`HopRight`). `single`: no router is a group; `set_routes` refus
 theorem LowerProduced.station {D : Type} {s' : Stack R MB} {now at_ : time.Instant} {calls : List (IpCallAt R MB)}
     {went : iface.Went} {write : DeviceTransmitFrame D} (made : LowerProduced s s' now calls went [.wrote at_ write])
     (writes : ipCallsWriting calls ≠ [])
-    (called : LinkCalled 4#usize False s.link) (ethernet : s.link.medium = .Ethernet) {g : Program} {step : Step}
+    (called : LinkCalled .DEFAULT False s.link) (ethernet : s.link.medium = .Ethernet) {g : Program} {step : Step}
     (settings : HasSettings s (heldBy step.addressing false) g.routes)
     (heard : ∀ row ∈ LinkLearn.rows s.link, LinkLearn.Live row (advancedNow s.link.now s.last_now) →
       (row.address.val, row.link.val) ∈ g.named ++ (g.got.map Prod.snd ++ step.read).filterMap claims)
@@ -83,7 +83,7 @@ theorem LowerProduced.station {D : Type} {s' : Stack R MB} {now at_ : time.Insta
   | unwritten _ none_ => exact absurd none_ writes
   | link prepared _ _ _ emit _ is =>
     cases prepare_lower_spec prepared with
-    | link _ _ _ _ _ prep => exact absurd (is ▸ ipv4) (emit_not_ipv4 prep emit)
+    | link _ _ _ prep => exact absurd (is ▸ ipv4) (emit_not_ipv4 prep emit)
   | @ip write _ plan room written framed wire_ prepared _ used fits ran behind wrapped _ carries _ is =>
     change word write.emitted.val 12 = 0x0800 at ipv4
     change RightStation g step write.emitted.val
@@ -100,7 +100,7 @@ theorem LowerProduced.station {D : Type} {s' : Stack R MB} {now at_ : time.Insta
       omega
     obtain ⟨f, answers, hop, bytes⟩ := owes prepared front (asked.trans size) ran
     have offset : plan.link_len.val = 14 := by
-      rw [linkLen, native_link_header_payload_offset headed, link_header_keeps_medium headed, medium]
+      rw [linkLen, native_link_header_payload_offset headed, (StationLater.header headed).medium, medium]
     have headerFits : 14 ≤ wire_.val.length := by
       have same : wire_.val.length = _ := (link_wrap_length wrapped).trans filled
       omega

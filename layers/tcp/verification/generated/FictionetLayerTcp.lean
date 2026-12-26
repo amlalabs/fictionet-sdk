@@ -495,6 +495,7 @@ public import FictionetLayerTcp.Groups.flight_Flight_new
 public import FictionetLayerTcp.Groups.conn_Conn_with_flight_arena
 public import FictionetLayerTcp.Groups.conn_Conn_closed
 public import FictionetLayerTcp.Groups.conn_Conn_closed_with_flight
+public import FictionetLayerTcp.Groups.conn_Conn_owes_nothing
 public import FictionetLayerTcp.Groups.conn_Conn_reset_closed_in_place
 public import FictionetLayerTcp.Groups.conn_Conn_takes_ts_offset
 public import FictionetLayerTcp.Groups.user_Conn_release_nagle

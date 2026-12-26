@@ -26,7 +26,7 @@ private theorem start {there link headed waiting next : StackDriven.LinkState}
     {ip offered after : StackDriven.IpState p.R p.MB} {now : U64}
     {unit : layer.Header (fictionet_interface_packets.Frame U32)} {first retry : layer.Retry} {o}
     (related : LinkRelated b there) (idle : linkTakes.LayerInst.prepare there now = ok (none, link))
-    (called : LinkCalled 4#usize False link) (clock : link.now = now) (low : now.val < U64.max / 2)
+    (called : LinkCalled .DEFAULT False link) (clock : link.now = now) (low : now.val < U64.max / 2)
     (ready : (ipTakes p.R p.MB).LayerInst.prepare ip now = ok (some unit, offered))
     (later : linkTakes.LayerInst.header link unit.requested = ok (.Later, headed))
     (wanted : linkTakes.LayerInst.want_retry headed now unit.requested = ok (some first, waiting))
@@ -56,7 +56,7 @@ private theorem start {there link headed waiting next : StackDriven.LinkState}
 private theorem prepared {there : StackDriven.LinkState} (held : PutOffWaits b.medium s.link s.ip)
     (related : LinkRelated b there)
     (same : linkTakes.LayerInst.prepare s.link s.last_now = linkTakes.LayerInst.prepare there s.last_now)
-    (called : LinkCalled 4#usize False s.link) (clock : s.link.now ≤ s.last_now) (low : s.last_now.val < U64.max / 2)
+    (called : LinkCalled .DEFAULT False s.link) (clock : s.link.now ≤ s.last_now) (low : s.last_now.val < U64.max / 2)
     (ran : ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed) : PutOffWaits b.medium mid.link mid.ip := by
   cases ran with
   | idle link ip => exact (held.ip (.prepare StackDriven.ipMem_laws ip)).link (.prepare link)

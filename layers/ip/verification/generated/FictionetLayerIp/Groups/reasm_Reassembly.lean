@@ -57,7 +57,7 @@ structure Ip (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   deferred_at : Std.U64
   retry : Option (fictionet_core.addresses.Address ×
     fictionet_core.layer.Retry)
-  failed_v6 : Std.U64
+  failed_v6 : Std.U128
 
 /-- [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::clone]:
     Source: 'layers/ip/src/lib.rs'

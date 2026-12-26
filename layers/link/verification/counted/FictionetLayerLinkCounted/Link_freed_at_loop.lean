@@ -27,18 +27,18 @@ def Link.freed_at_loop
   (m : Medium) (i : Std.Usize) (i1 : Std.U32) (a : Array Std.U8 6#usize)
   (t : Clause0_Addresses) (i2 : Std.Usize) (t1 : Clause0_Addresses)
   (i3 : Std.Usize) (i4 : Std.Usize) (t2 : Clause0_Neighbours) (i5 : Std.Usize)
-  (nh : NeighbourHint) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
+  (nh : NeighbourHint) (i6 : Std.U64) (i7 : Std.U64)
   (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (t3 : Clause0_Owed) (i9 : Std.Usize) (i10 : Std.Usize)
-  (t4 : Clause0_OwedUp) (i11 : Std.Usize) (i12 : Std.Usize) (i13 : Std.Usize)
-  (i14 : Std.U64) (i15 : Std.U64) (i16 : Std.U64) (w : When) (w1 : When)
+  Clause0_OwedUp) (t3 : Clause0_Owed) (i8 : Std.Usize) (i9 : Std.Usize)
+  (t4 : Clause0_OwedUp) (i10 : Std.Usize) (i11 : Std.Usize) (i12 : Std.Usize)
+  (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.U64) (w : When) (w1 : When)
   (w2 : When) (neighbours : Slice Neighbour) (earliest : Std.U64)
   («at» : Std.Usize) :
   C Std.U64
   := counted_do
-  let i17 := Slice.len neighbours
-  if «at» < i17
+  let i16 := Slice.len neighbours
+  if «at» < i16
   then
     _root_.Counted.tick.{0}
     let n1 ← _root_.Counted.lift (Slice.index_usize neighbours «at»)
@@ -48,10 +48,10 @@ def Link.freed_at_loop
       if b
       then
         counted_do
-        let i18 ← _root_.Counted.lift (lift (core.num.U8.saturating_sub ARP_ATTEMPTS n1.sent))
-        let i19 ← _root_.Counted.lift (lift (core.convert.num.FromU64U8.from i18))
-        let retry_ms ← _root_.Counted.lift (i19 * RETRY_MS)
-        let i20 ←
+        let i17 ← _root_.Counted.lift (lift (core.num.U8.saturating_sub ARP_ATTEMPTS n1.sent))
+        let i18 ← _root_.Counted.lift (lift (core.convert.num.FromU64U8.from i17))
+        let retry_ms ← _root_.Counted.lift (i18 * RETRY_MS)
+        let i19 ←
           Link.ready_at memoryMemoryInst
             {
               medium := m,
@@ -68,23 +68,22 @@ def Link.freed_at_loop
               neighbour_hint := nh,
               keep_ms := i6,
               unreachable_ms := i7,
-              resolution_serial := i8,
               nd := n,
               owed := t3,
-              owed_start := i9,
-              owed_len := i10,
+              owed_start := i8,
+              owed_len := i9,
               owed_up := t4,
-              owed_up_start := i11,
-              owed_up_len := i12,
-              upward_notices := i13,
-              now := i14,
-              due := i15,
-              arp_due := i16,
+              owed_up_start := i10,
+              owed_up_len := i11,
+              upward_notices := i12,
+              now := i13,
+              due := i14,
+              arp_due := i15,
               deferred := w,
               last_deferral := w1,
               prior_deferral := w2
             } «at»
-        let free_at2 ← _root_.Counted.lift (lift (core.num.U64.saturating_add i20 retry_ms))
+        let free_at2 ← _root_.Counted.lift (lift (core.num.U64.saturating_add i19 retry_ms))
         if n1.failed.until > free_at2
         then _root_.Counted.C.pure n1.failed.until
         else _root_.Counted.C.pure free_at2
@@ -93,9 +92,8 @@ def Link.freed_at_loop
                       then _root_.Counted.C.pure free_at1
                       else _root_.Counted.C.pure earliest
     let at1 ← _root_.Counted.lift («at» + 1#usize)
-    Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7
-      i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 neighbours earliest1
-      at1
+    Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n
+      t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 neighbours earliest1 at1
   else _root_.Counted.C.pure earliest
 partial_fixpoint
 
@@ -119,11 +117,10 @@ def Link.freed_at
     self.device_mtu self.address self.addresses self.addresses_len
     self.ipv4_broadcasts self.broadcasts_capacity self.broadcasts_len
     self.neighbours self.neighbours_used self.neighbour_hint self.keep_ms
-    self.unreachable_ms self.resolution_serial self.nd self.owed
-    self.owed_start self.owed_len self.owed_up self.owed_up_start
-    self.owed_up_len self.upward_notices self.now self.due self.arp_due
-    self.deferred self.last_deferral self.prior_deferral neighbours
-    core.num.U64.MAX 0#usize
+    self.unreachable_ms self.nd self.owed self.owed_start self.owed_len
+    self.owed_up self.owed_up_start self.owed_up_len self.upward_notices
+    self.now self.due self.arp_due self.deferred self.last_deferral
+    self.prior_deferral neighbours core.num.U64.MAX 0#usize
 
 theorem Link.freed_at_loop.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -135,22 +132,22 @@ theorem Link.freed_at_loop.up
   (m : Medium) (i : Std.Usize) (i1 : Std.U32) (a : Array Std.U8 6#usize)
   (t : Clause0_Addresses) (i2 : Std.Usize) (t1 : Clause0_Addresses)
   (i3 : Std.Usize) (i4 : Std.Usize) (t2 : Clause0_Neighbours) (i5 : Std.Usize)
-  (nh : NeighbourHint) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
+  (nh : NeighbourHint) (i6 : Std.U64) (i7 : Std.U64)
   (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (t3 : Clause0_Owed) (i9 : Std.Usize) (i10 : Std.Usize)
-  (t4 : Clause0_OwedUp) (i11 : Std.Usize) (i12 : Std.Usize) (i13 : Std.Usize)
-  (i14 : Std.U64) (i15 : Std.U64) (i16 : Std.U64) (w : When) (w1 : When)
+  Clause0_OwedUp) (t3 : Clause0_Owed) (i8 : Std.Usize) (i9 : Std.Usize)
+  (t4 : Clause0_OwedUp) (i10 : Std.Usize) (i11 : Std.Usize) (i12 : Std.Usize)
+  (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.U64) (w : When) (w1 : When)
   (w2 : When) (neighbours : Slice Neighbour) (earliest : Std.U64)
   («at» : Std.Usize)  :
-    Up (fictionet_layer_link.Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 neighbours earliest «at») (Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 neighbours earliest «at») := by
+    Up (fictionet_layer_link.Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 neighbours earliest «at») (Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 neighbours earliest «at») := by
   have := @fictionet_layer_link.Counted.spaced_from.up
   have := @fictionet_layer_link.Counted.pending.up
   have := @fictionet_layer_link.Counted.Link.ready_at.up
   apply (up_iff_okThen _ _).mpr
   revert earliest «at»
   apply fictionet_layer_link.Link.freed_at_loop.fixpoint_induct (motive := fun countedF => ∀ earliest «at»,
-    OkThen (countedF earliest «at») (fun countedR => ∃ countedC, (Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 neighbours earliest «at»).run = ok (countedR, countedC)))
+    OkThen (countedF earliest «at») (fun countedR => ∃ countedC, (Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 neighbours earliest «at»).run = ok (countedR, countedC)))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -171,22 +168,22 @@ theorem Link.freed_at_loop.down
   (m : Medium) (i : Std.Usize) (i1 : Std.U32) (a : Array Std.U8 6#usize)
   (t : Clause0_Addresses) (i2 : Std.Usize) (t1 : Clause0_Addresses)
   (i3 : Std.Usize) (i4 : Std.Usize) (t2 : Clause0_Neighbours) (i5 : Std.Usize)
-  (nh : NeighbourHint) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
+  (nh : NeighbourHint) (i6 : Std.U64) (i7 : Std.U64)
   (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (t3 : Clause0_Owed) (i9 : Std.Usize) (i10 : Std.Usize)
-  (t4 : Clause0_OwedUp) (i11 : Std.Usize) (i12 : Std.Usize) (i13 : Std.Usize)
-  (i14 : Std.U64) (i15 : Std.U64) (i16 : Std.U64) (w : When) (w1 : When)
+  Clause0_OwedUp) (t3 : Clause0_Owed) (i8 : Std.Usize) (i9 : Std.Usize)
+  (t4 : Clause0_OwedUp) (i10 : Std.Usize) (i11 : Std.Usize) (i12 : Std.Usize)
+  (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.U64) (w : When) (w1 : When)
   (w2 : When) (neighbours : Slice Neighbour) (earliest : Std.U64)
   («at» : Std.Usize)  :
-    Down (fictionet_layer_link.Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 neighbours earliest «at») (Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 neighbours earliest «at») := by
+    Down (fictionet_layer_link.Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 neighbours earliest «at») (Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 neighbours earliest «at») := by
   have := @fictionet_layer_link.Counted.spaced_from.down
   have := @fictionet_layer_link.Counted.pending.down
   have := @fictionet_layer_link.Counted.Link.ready_at.down
   apply (down_iff_okThen _ _).mpr
   revert earliest «at»
   apply Link.freed_at_loop.fixpoint_induct (motive := fun countedG => ∀ earliest «at»,
-    OkThen (countedG earliest «at»).run (fun countedP => fictionet_layer_link.Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 neighbours earliest «at» = ok countedP.1))
+    OkThen (countedG earliest «at»).run (fun countedP => fictionet_layer_link.Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 neighbours earliest «at» = ok countedP.1))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -207,16 +204,16 @@ theorem Link.freed_at_loop.erase
   (m : Medium) (i : Std.Usize) (i1 : Std.U32) (a : Array Std.U8 6#usize)
   (t : Clause0_Addresses) (i2 : Std.Usize) (t1 : Clause0_Addresses)
   (i3 : Std.Usize) (i4 : Std.Usize) (t2 : Clause0_Neighbours) (i5 : Std.Usize)
-  (nh : NeighbourHint) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
+  (nh : NeighbourHint) (i6 : Std.U64) (i7 : Std.U64)
   (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (t3 : Clause0_Owed) (i9 : Std.Usize) (i10 : Std.Usize)
-  (t4 : Clause0_OwedUp) (i11 : Std.Usize) (i12 : Std.Usize) (i13 : Std.Usize)
-  (i14 : Std.U64) (i15 : Std.U64) (i16 : Std.U64) (w : When) (w1 : When)
+  Clause0_OwedUp) (t3 : Clause0_Owed) (i8 : Std.Usize) (i9 : Std.Usize)
+  (t4 : Clause0_OwedUp) (i10 : Std.Usize) (i11 : Std.Usize) (i12 : Std.Usize)
+  (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.U64) (w : When) (w1 : When)
   (w2 : When) (neighbours : Slice Neighbour) (earliest : Std.U64)
   («at» : Std.Usize)  :
-    Erases (fictionet_layer_link.Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 neighbours earliest «at») (Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 neighbours earliest «at») :=
-  Erases.of (Link.freed_at_loop.up memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 neighbours earliest «at») (Link.freed_at_loop.down memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 neighbours earliest «at»)
+    Erases (fictionet_layer_link.Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 neighbours earliest «at») (Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 neighbours earliest «at») :=
+  Erases.of (Link.freed_at_loop.up memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 neighbours earliest «at») (Link.freed_at_loop.down memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 neighbours earliest «at»)
 
 theorem Link.freed_at.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}

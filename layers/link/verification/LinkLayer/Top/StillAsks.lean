@@ -24,7 +24,7 @@ theorem StillAsks.later (asks : StillAsks a address t) (clock : a.now.val ≤ t.
     StillAsks a address u := asks.imp_left (·.later clock early)
 
 /-- Link had nothing to do, answered `Later` for an IPv4 hop and was asked to look it up. -/
-theorem LinkCalled.still_asks {places : Usize} {defers : Prop} (called : LinkCalled places defers link) (eth : EthernetAt headed)
+theorem LinkCalled.still_asks {config : memory.Config} {defers : Prop} (called : LinkCalled config defers link) (eth : EthernetAt headed)
     (hold : link.unreachable_ms.val ≤ 3000) (idle : Idle link) (low : link.now.val < U64.max / 2)
     {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 4#usize} (to_ : request.next_hop = .V4 hop)
     (later : linkLayer.header link request = ok (.Later, headed)) (ran : linkLayer.want headed link.now request = ok asked) :

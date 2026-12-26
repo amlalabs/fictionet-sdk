@@ -41,8 +41,8 @@ theorem arrive_unreachable_redirect4 {mem : Mem} (laws : MemLaws mem) {ip next :
   have hostEq : next.host =
       { ip.host with icmp := left, redirect4_set := IpLayerDropTo.holdsPast ip.host notice.next_hop } := by
     rcases IpEffect.ip_lower_progress_effect mem _ with kept | clear
-    · rw [Library.ok_inj (prog.symm.trans kept)]
-    · rw [Library.ok_inj (prog.symm.trans clear)]
+    · rw [Library.ok_inj (prog.symm.trans kept)]; rfl
+    · rw [Library.ok_inj (prog.symm.trans clear)]; rfl
   refine ⟨after, read, ?_⟩
   dsimp only
   rw [read.redirect4, reads.redirect4, hostEq]

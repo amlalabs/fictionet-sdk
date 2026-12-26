@@ -344,9 +344,9 @@ private theorem lower_tcp {s : p.State} {stack : Stack p.R p.MB} {dev : p.D} (he
 private theorem tcp_loop_kept :
     LoopKept p isIp udpEmpty tcpIdle now (TcpInLoop p tcpIdle) (TcpInLoop p tcpIdle) where
   lower := fun {s dev _ set _ _} _ here step =>
-    lower_tcp (s := ⟨s, dev, set⟩) here (lower_step_keeps_last_now p.driver now step).1
+    lower_tcp (s := ⟨s, dev, set⟩) here (lower_step_keeps_last_now step)
   drained := fun _ here drain => lower_tcp here
-    (lower_drain_keeps_last_now_of_step (fun _ _ _ _ _ step => (lower_step_keeps_last_now p.driver now step).1) drain)
+    (lower_drain_keeps_last_now drain)
   pull := pull_tcp
   pullTurn := pull_tcp
   quiet := fun {s set _ _} here reads => by

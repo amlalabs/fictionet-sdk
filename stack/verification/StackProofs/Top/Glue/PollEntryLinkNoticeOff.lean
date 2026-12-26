@@ -161,6 +161,7 @@ theorem offNotices_step {c : Config} {q q' : State} {e : Ev}
   | retargetNa _ _ => obtain ⟨-, h6, -⟩ := st; rw [hd] at h6; cases h6
   | ns _ _ _ _ _ _ _ _ => obtain ⟨-, -, h6, -⟩ := st; rw [hd] at h6; cases h6
   | nsUnsendable _ _ _ => obtain ⟨-, h6, -⟩ := st; rw [hd] at h6; cases h6
+  | nsEnds _ _ => obtain ⟨-, h6, -⟩ := st; rw [hd] at h6; cases h6
   | dadNs _ _ _ _ _ _ _ => obtain ⟨-, -, h6, -⟩ := st; rw [hd] at h6; cases h6
   | dadEnd _ a =>
     obtain ⟨-, _, htest, -⟩ := st
@@ -198,13 +199,8 @@ theorem offNotices_step {c : Config} {q q' : State} {e : Ev}
   | evict _ claim a =>
     obtain ⟨-, -, -, -, _, -, hrem⟩ := st
     cases claim with
-    | peer _ =>
+    | peer _ | send _ =>
       rcases hrem with ⟨_, hc, -⟩ | ⟨-, hf, -⟩
-      · rw [h.cacheNone a] at hc; cases hc
-      · rw [h.failedNone a] at hf; cases hf
-    | send _ =>
-      rcases hrem with ⟨_, hc, -⟩ | ⟨_, hc, -⟩ | ⟨-, hf, -⟩
-      · rw [h.cacheNone a] at hc; cases hc
       · rw [h.cacheNone a] at hc; cases hc
       · rw [h.failedNone a] at hf; cases hf
     | router _ =>

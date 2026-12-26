@@ -214,8 +214,10 @@ private theorem defer_tcp_eth_keeps_ip_and_clock
     (h : tx.Stack.defer_tcp_eth tcpMem st t now req = ok (st', t')) :
     st'.ip = st.ip ∧ st'.last_now = st.last_now := by
   cases StackEffect.Tx.DeferTcpEth.of_run h with
-  | waits _ _ _ hsync _ =>
-    rw [StackEffect.sync_link_due_eq] at hsync; split at hsync <;> (cases Library.ok_inj hsync; exact ⟨rfl, rfl⟩)
+  | waits asks _ _ sync _ =>
+    cases Library.ok_inj ((StackEffect.sync_link_due_run _).symm.trans sync)
+    rw [StackEffect.Tx.ask_frame asks]
+    exact ⟨rfl, rfl⟩
 
 private theorem prepare_udp_unresolved_eth_keeps_ip_and_clock
     (udpMem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
@@ -223,8 +225,10 @@ private theorem prepare_udp_unresolved_eth_keeps_ip_and_clock
     (h : tx.Stack.prepare_udp_unresolved_eth udpMem st u now req = ok (st', u')) :
     st'.ip = st.ip ∧ st'.last_now = st.last_now := by
   cases StackEffect.Tx.DeferUdpEth.of_run h with
-  | waits _ _ _ hsync _ =>
-    rw [StackEffect.sync_link_due_eq] at hsync; split at hsync <;> (cases Library.ok_inj hsync; exact ⟨rfl, rfl⟩)
+  | waits asks _ _ sync _ =>
+    cases Library.ok_inj ((StackEffect.sync_link_due_run _).symm.trans sync)
+    rw [StackEffect.Tx.ask_frame asks]
+    exact ⟨rfl, rfl⟩
 
 /-! ## Section 3: Exact read sites and clock freshness for all 4 prepares -/
 

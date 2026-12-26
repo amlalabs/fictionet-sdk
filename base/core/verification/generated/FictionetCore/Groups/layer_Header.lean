@@ -49,16 +49,16 @@ structure layer.Layer (Self : Type _) (Self_Request : Type _) (Self_Requested :
   want : Self → Std.U64 → Self_Request → Result Self
   want_retry : Self → Std.U64 → Self_Request → Result ((Option
     layer.Retry) × Self)
-  resolving_v6 : Self → Self_Request → Result ((Option Std.U64) × Self)
+  resolving_v6 : Self → Self_Request → Result ((Option Std.U128) × Self)
   prepare : Self → Std.U64 → Result ((Option (layer.Header Self_Requested))
     × Self)
   emit : Self → Std.U64 → Slice Std.U8 → Result (Self × (Slice Std.U8))
   unsent : Self → Std.U64 → Self_Unsendable → Result Self
   deferred : Self → Std.U64 → Result Self
   deferred_for : Self → Std.U64 → layer.Retry → Result Self
-  waiting_for_v6 : Self → Std.U64 → Result Self
-  take_failed_v6 : Self → Result ((Option Std.U64) × Self)
-  failed_v6 : Self → Std.U64 → Std.U64 → Result Self
+  waiting_for_v6 : Self → Std.U128 → Result Self
+  take_failed_v6 : Self → Result ((Option Std.U128) × Self)
+  failed_v6 : Self → Std.U64 → Std.U128 → Result Self
   lower_progress : Self → Result Self
   unblocked : Self → Result Self
   wrap : Self → Std.U64 → Self_Request → Slice Std.U8 → Result (Self ×

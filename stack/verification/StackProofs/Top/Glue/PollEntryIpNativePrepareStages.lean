@@ -105,9 +105,9 @@ private theorem runs_normal_to_native
         exact ⟨(Whole.step_six hs0).trans six, (Whole.step_now hs0
           (hns_pre e' (List.mem_append_right _ (List.mem_singleton_self _)))).trans now⟩
     have hHost0 : ({ st with q := q0 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-      have same : ({ st with q := q0 } : IpEvolvedState).hosts c₀ = st.hosts c₀ := by
-        simp only [IpEvolvedState.hosts, hsix.1]
-      rw [IpEvolvedState.hostConfig, same, hsix.2]; exact hHost
+      have same : ({ st with q := q0 } : IpEvolvedState).hostConfig c₀ = (st.hosts c₀).now q0 := by
+        simp only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now]
+      rw [same, hsix.2]; exact hHost
     rw [List.map_append, List.map_singleton]
     exact (ih hnr_pre hns_pre fun x hx => hRd x (List.mem_append_left _ hx)).snoc (IpEvolvedStep.normal (hNs e (List.mem_append_right _ (List.mem_singleton_self _))) q1 hnr_e (by
       change Whole.Step (({ st with q := q0 } : IpEvolvedState).hostConfig c₀) ipChoices q0 e q1
@@ -788,10 +788,5 @@ theorem IpNativeEvolvedAt.timed_tail
       hAt_fin, by dsimp only [st_fin]; rw [hqFinEq], by dsimp only [st_fin]; rw [hqFinEq]⟩
 
 end NativePrepareStages
-
-#print axioms IpNativeEvolvedCleanRel.toNative
-#print axioms IpNativeEvolvedCleanRel.of_routes4_empty
-#print axioms ipNativeEvolvedCleanRel_prepare_stages
-#print axioms IpNativeEvolvedAt.timed_tail
 
 end StackGlue.Poll

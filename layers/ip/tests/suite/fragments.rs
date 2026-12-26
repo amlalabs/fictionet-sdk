@@ -1604,7 +1604,6 @@ fn messages_to_an_unresolvable_hop_are_dropped_and_the_others_kept() {
     }
     assert_eq!(l.host.icmp.len, 2);
     let gone = fictionet_interface_packets::AddressUnreachable {
-        resolution: 0,
         next_hop: Address::V4(YOU.to_be_bytes()),
         packet: &[][..],
     };

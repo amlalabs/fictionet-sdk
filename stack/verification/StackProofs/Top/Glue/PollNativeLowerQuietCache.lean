@@ -24,47 +24,15 @@ private theorem prepare_ip_last6_fresh {s next : Stack R MB} {offered : Option t
     (hClock : s.ip.host.now.val ≤ callTime s.last_now)
     (run : tx.Stack.prepare_ip s = ok (offered, next)) :
     next.last_now = s.last_now ∧ IpLast6FreshAtPollClock next := by
-  unfold tx.Stack.prepare_ip at run
-  obtain ⟨⟨header, ip⟩, hPrep, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨_, hSetClock, hFresh⟩ := ipNative_prepare_last6Fresh hClock hPrep
-  cases header with
-  | none =>
-      cases Library.ok_inj run
-      exact ⟨rfl, hSetClock, hFresh⟩
-  | some unit =>
-      obtain ⟨⟨answer, _⟩, _, run⟩ := Library.bind_ok_inv run
-      simp only [uncurry_apply_pair] at run
-      obtain ⟨⟨link, ipAfter, result⟩, hBranch, run⟩ := Library.bind_ok_inv run
-      simp only [uncurry_apply_pair] at run
-      obtain ⟨next', hSync, run⟩ := Library.bind_ok_inv run
-      cases (Library.ok_pair_inj run).2
-      obtain ⟨_, hIp, hNow⟩ := sync_link_due_frame hSync
-      have hClockAfter : ipAfter.host.now = ip.host.now ∧
-          (HasRoutes ipAfter → HasRoutes ip) ∧ IpSendLast6Fresh (liveRoutes6 ipAfter) ipAfter := by
-        cases answer with
-        | Now _ =>
-            obtain ⟨_, _, hBranch⟩ := Library.bind_ok_inv hBranch
-            obtain ⟨_, _, hBranch⟩ := Library.bind_ok_inv hBranch
-            obtain rfl := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hBranch)).2).1
-            exact ⟨rfl, id, hFresh⟩
-        | Later =>
-            obtain ⟨⟨_, _⟩, _, hBranch⟩ := Library.bind_ok_inv hBranch
-            simp only [uncurry_apply_pair] at hBranch
-            obtain rfl := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hBranch)).2).1
-            exact ⟨rfl, id, hFresh⟩
-        | Never _ =>
-            obtain ⟨unsent, hUnsent, hBranch⟩ := Library.bind_ok_inv hBranch
-            obtain rfl := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hBranch)).2).1
-            unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at hUnsent
-            obtain ⟨_, _, hUnsent⟩ := Library.bind_ok_inv hUnsent
-            cases Library.ok_inj hUnsent
-            exact ⟨rfl, id, hFresh⟩
-      obtain ⟨hHostClock, hRoutes, hCache⟩ := hClockAfter
-      refine ⟨hNow, ?_⟩
-      unfold IpLast6FreshAtPollClock
-      rw [hIp, hNow]
-      exact ⟨fun live => hHostClock ▸ hSetClock (hRoutes live), hCache⟩
+  obtain ⟨-, now⟩ := StackEffect.Tx.prepare_ip_link (P := fun _ => True) run trivial (fun _ => trivial) fun _ _ => trivial
+  obtain ⟨clock, fresh⟩ := StackEffect.Tx.prepare_ip_ip
+    (P := fun ip => (HasRoutes ip → ip.host.now.val = callTime s.last_now) ∧ IpSendLast6Fresh (liveRoutes6 ip) ip)
+    run (fun prepared => (ipNative_prepare_last6Fresh hClock prepared).2) fun {_ _ _} kept unsent => by
+      unfold StackEffect.Tx.ipUnsent Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at unsent
+      obtain ⟨_, _, unsent⟩ := Library.bind_ok_inv unsent
+      cases Library.ok_inj unsent
+      exact kept
+  exact ⟨now, now ▸ clock, fresh⟩
 
 private theorem prepare_lower_ip_last6_fresh {s next : Stack R MB}
     {offered : Option tx.LowerStep}

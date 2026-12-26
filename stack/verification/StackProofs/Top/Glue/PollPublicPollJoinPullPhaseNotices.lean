@@ -62,7 +62,7 @@ theorem drain_link_up_unlimited {U : Type} {upper : Upper U} {start out : Stack 
   obtain ⟨loop', limit⟩ := drain_unlimited ((StackEffect.drain_link_up_loop_iff ..).1 loop)
   have again := (StackEffect.drain_link_up_loop_iff upper (unboundedReceive start.link) start.ip before start.last_now
     (unboundedReceive link, ip, _)).2 loop'
-  have kept := (sync_link_due_frame deadline).1
+  have kept := (StackEffect.sync_link_due_frame deadline).1
   refine ⟨bind_ran again (bind_ran ?_ rfl),
     (congrArg (·.receive_limit) kept).trans limit⟩
   rw [StackEffect.sync_link_due_eq] at deadline ⊢

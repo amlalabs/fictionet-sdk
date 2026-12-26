@@ -115,6 +115,47 @@ fn resolution_failure_does_not_report_an_empty_socket() {
     assert!(matches!(udp.pull(1), Pulled::Nothing));
 }
 
+/// A datagram waits for the address of its next hop, which is found, and it
+/// goes. The next lookup of that address fails: the datagram behind it, which
+/// did not wait for that lookup, is not refused.
+#[test]
+fn a_later_lookup_that_fails_refuses_no_datagram_once_the_one_that_waited_went() {
+    const HOP: u128 = 7;
+    let host = HostConfig {
+        source6: 0x2001_0db8 << 96 | 1,
+        size6_max: 1280,
+        ..HostConfig::ZERO
+    };
+    let arenas = Arenas {
+        rows: vec![row(53), row(0)],
+        addresses: Addresses::NONE,
+    };
+    let mut udp: Udp<Heap> = Udp::new(&CONFIG, &host, arenas).expect("the arenas fit the layout");
+    let ToUdp::Send(request) = send_req(53, b"x") else {
+        unreachable!("a send")
+    };
+    let request = SendRequest {
+        destination: Address::v6(0x2001_0db8 << 96 | 2),
+        ..request
+    };
+    for _ in 0..2 {
+        let sent = udp.call(0, ToUdp::Send(request), &mut []);
+        let Some(FromUdp::Sent(SendOutcome::Sent { .. })) = sent else {
+            panic!("the send is taken")
+        };
+    }
+    assert!(udp.prepare(0).is_some(), "the first datagram");
+    udp.waiting_for_v6(HOP);
+    udp.deferred(0);
+    udp.unblocked();
+    let len = udp.prepare(1).expect("the first datagram goes now").len;
+    udp.emit(1, &mut vec![0; len]);
+
+    udp.failed_v6(2, HOP);
+    assert!(matches!(udp.pull(2), Pulled::Nothing));
+    assert!(udp.prepare(2).is_some(), "the second datagram still goes");
+}
+
 /// The layer takes its arenas once and refuses any that differ from the
 /// layout of its configuration: too few sockets, or a queue with more or
 /// fewer entries or octets, or an invalid host/buffer config.

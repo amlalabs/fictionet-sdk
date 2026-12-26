@@ -82,6 +82,7 @@ theorem routed_loopback_restack (r0 r1 r0' r1' : routes.Route4) (s : Stack R0 MB
     neighboursUsed := restack.neighboursUsed
     ndEmpty := restack.ndEmpty
     turn := ready.turn
+    lookups := ready.lookups
     reassembly := ready.reassembly
     resolution := ready.resolution
     noPmtu4 := ready.noPmtu4

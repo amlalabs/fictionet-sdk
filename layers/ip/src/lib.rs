@@ -2035,7 +2035,9 @@ pub struct Ip<M: Memory> {
     /// at that clock. `u64::MAX` for none.
     pub deferred_at: u64,
     retry: Option<(Address, Retry)>,
-    failed_v6: u64,
+    /// The IPv6 next hop whose resolution failed, for the transports; zero for
+    /// none.
+    failed_v6: u128,
 }
 
 impl<M: Memory> Clone for Ip<M>
@@ -2625,18 +2627,24 @@ impl<M: Memory> Ip<M> {
     /// The link could not resolve `hop` (RFC 4861 section 7.2.2): the ICMP
     /// messages owed to it are dropped, so they no longer hold up the ones
     /// behind them. A Redirect to `hop` ends (RFC 1122 section 3.3.1.4), so
-    /// its path goes by its route again.
+    /// its path goes by its route again. A wait for that lookup is over too:
+    /// the next message to `hop` is offered to the link at once.
     #[cold]
     #[inline(never)]
-    fn unreachable(&mut self, hop: Address, resolution: u64) {
+    fn unreachable(&mut self, hop: Address) {
         self.host.icmp.drop_to(hop);
+        if let Some((waited, _)) = self.retry
+            && icmp::same_hop(waited, hop)
+        {
+            self.unblocked();
+        }
         match hop {
             Address::V4(router) => {
                 if self.host.redirect4_gw == u32::from_be_bytes(router) {
                     self.host.redirect4_set = false;
                 }
             }
-            Address::V6(_) => self.failed_v6 = resolution,
+            Address::V6(hop) => self.failed_v6 = u128::from_be_bytes(hop),
         }
     }
 
@@ -2703,7 +2711,7 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
                 v6::arrive(self, now, cast6(multicast), bytes)
             }
             ToIp::Unreachable(u) => {
-                self.unreachable(u.next_hop, u.resolution);
+                self.unreachable(u.next_hop);
                 self.lower_progress();
                 Arrival::Done
             }
@@ -2927,14 +2935,10 @@ impl<M: Memory> Layer for Ip<M> {
         }
     }
 
-    fn take_failed_v6(&mut self) -> Option<u64> {
-        let resolution = self.failed_v6;
+    fn take_failed_v6(&mut self) -> Option<u128> {
+        let hop = self.failed_v6;
         self.failed_v6 = 0;
-        if resolution == 0 {
-            None
-        } else {
-            Some(resolution)
-        }
+        if hop == 0 { None } else { Some(hop) }
     }
 
     /// The layer below may now take what it deferred.

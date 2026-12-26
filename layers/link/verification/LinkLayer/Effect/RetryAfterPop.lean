@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Discovery.OweParameters
+import LinkLayer.Effect.Medium
 
 /-! # The router report `Link::pull_owed` retries after a pop
 
@@ -38,16 +39,12 @@ theorem retryAfterPop_ethernet {before popped : Link M A N O N6 R6 D6 Ow OU}
           if router != before.nd.router_told then discovery.Link.owe_parameters mem popped
           else ok popped
         else ok popped) := by
-  have same : { popped with medium := Medium.Ethernet } = popped := by
-    rw [← media, ← kept]
-  simp [retryAfterPop, media, same]
+  simp [retryAfterPop, media, medium_same (kept.trans media)]
 
 theorem retryAfterPop_bare {before popped : Link M A N O N6 R6 D6 Ow OU}
     (media : before.medium = .Ip) (kept : popped.medium = before.medium) :
     retryAfterPop mem before popped = ok popped := by
-  have same : { popped with medium := Medium.Ip } = popped := by
-    rw [← media, ← kept]
-  simp [retryAfterPop, media, same]
+  simp [retryAfterPop, media, medium_same (kept.trans media)]
 
 /-- A retry touches only the last reported router and the upward queue. -/
 theorem retryAfterPop_fields {before popped out : Link M A N O N6 R6 D6 Ow OU}

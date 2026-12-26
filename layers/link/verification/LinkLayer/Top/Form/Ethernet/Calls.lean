@@ -54,7 +54,7 @@ theorem linkConfigRel_refused_tail_with_arp_record {c₀ : _root_.Link.Calls.Con
       { body_r with
         runs := by simpa using linkConfigRuns_append_normal body_r.runs hrun_t
         kept := hkept''
-        typed := body_r.typed.event }⟩,
+        plain := body_r.plain.event }⟩,
     hat_ok, hon', by simp,
     fun pairs => ⟨cs, by simpa using linkConfigRuns_append_normal body_r.runs hrun_t, pairs.read body_r.runs⟩,
     fun requests => ⟨cs, by simpa using linkConfigRuns_append_normal body_r.runs hrun_t, requests.read body_r.runs⟩⟩
@@ -375,7 +375,7 @@ theorem linkConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
             · rw [hu]; exact .nil
             · rw [hu]; exact .cons rfl .nil)
         (by rcases post.cases with rfl | ⟨x, rfl⟩ <;> (rw [post.down_nil]; exact .nil))
-        post.time_ok post.inv hsol' hcap' hclk_q' post.clean post.puts (heard := .inr post.typedFrame)
+        post.time_ok post.inv hsol' hcap' hclk_q' post.clean post.puts (plain := .inr post.plainFrame)
     refine ⟨es_all.map LinkConfigEv.normal, fpost.rel, fpost.at_time, fpost.on_time, ?_, ?_, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (linkUncalled_arrived below a), carries fpost⟩
     · intro hheld; rcases post.cases with h | ⟨_, h⟩ <;> rw [h] at hheld <;> cases hheld
     · intro x ha_up why _

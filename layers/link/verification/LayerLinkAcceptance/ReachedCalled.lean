@@ -8,9 +8,9 @@ set_option autoImplicit false
 namespace Link.Calls
 
 theorem Reached.called {s : LinkOfArrays} (reached : Reached s) :
-    ∃ places, LinkLayerTop.LinkCalled places True s := by
+    ∃ config, LinkLayerTop.LinkCalled config True s := by
   induction reached with
-  | new ran => exact ⟨_, .new ran rfl⟩
+  | new ran => exact ⟨_, .new ran⟩
   | advance _ ran ih => exact ⟨_, ih.choose_spec.advance ran⟩
   | arrive _ ran ih => exact ⟨_, ih.choose_spec.arrive ran⟩
   | @refused s now why s' _ ran ih => exact ⟨_, ih.choose_spec.refused (now := now) (why := why) ran⟩

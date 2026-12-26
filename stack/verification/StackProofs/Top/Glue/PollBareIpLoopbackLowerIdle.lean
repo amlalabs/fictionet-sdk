@@ -23,6 +23,7 @@ structure BareIpLoopbackLowerIdle {R MB : Usize} (s : Stack R MB) : Prop where
   resolutionLater : s.last_now < s.ip.host.want_wake
   noPmtu4 : s.ip.host.has_pmtu4 = false
   noPmtu6 : s.ip.host.has_pmtu6 = false
+  lookups : s.lookups = .Last
 
 theorem BareIpLoopbackLowerIdle.prepare {R MB : Usize} {s : Stack R MB}
     (idle : BareIpLoopbackLowerIdle s) : tx.Stack.prepare_lower s = ok (none, s) := by

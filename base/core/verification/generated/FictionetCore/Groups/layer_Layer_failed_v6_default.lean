@@ -26,7 +26,7 @@ namespace fictionet_core
 def layer.Layer.failed_v6.default
   {Self : Type _} (Clause0_Request : Type _) (Clause0_Requested : Type _)
   (Clause0_Unsendable : Type _) (self : Self) (_now : Std.U64)
-  (_resolution : Std.U64) :
+  (_hop : Std.U128) :
   Result Self
   := do
   ok self

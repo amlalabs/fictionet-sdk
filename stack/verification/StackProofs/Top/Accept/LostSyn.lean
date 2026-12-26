@@ -65,7 +65,7 @@ theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest s
   rcases TcpTop.wake_by_syn stood.with_.reached.tcp.1 run reads' named' now' live young some_
       (option := codeOffsets.option) (fun _ _ => rfl) (fun syn others came => (took syn others came).2)
       (stood.tcp_clock.trans rest.clock) with
-    ⟨before, x, more, after, split, syn, quiet, by_⟩ | zero | put | ⟨y, first, waits, stopped⟩
+    ⟨before, x, more, after, split, syn, _, quiet, by_⟩ | zero | put | ⟨y, first, waits, stopped⟩
   · refine (cause (by simp [split, proj, Entry.event?, txs, Event.tx?]) syn).elim (fun ⟨hop, went, no, lost⟩ => ?_) id
     have past : (msOf clock : Rat) < w.val := by exact_mod_cast later
     have full : 0 < x.seg.segLen := by simp [Segment.segLen, syn]

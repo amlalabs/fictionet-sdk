@@ -1,4 +1,6 @@
 import LinkLayer.Effect.Discovery.ArpKeptRx
+import LinkLayer.Effect.EmitSteps
+import LinkLayer.Effect.Medium
 import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.Pull
 import LinkLayer.Top.Deps.NdReady
@@ -19,7 +21,6 @@ namespace LinkLayerArp
 
 /-- A step of the sending side that leaves the ARP table, at the link's clock. -/
 inductive QuietStep (s : ArrayLink) : ArrayLink → Prop
-  | medium (medium : Medium) : QuietStep s { s with medium }
   | due (due : U64) : QuietStep s { s with due }
   | timers {s' : ArrayLink} (run : discovery.Link.timers Mem s s.now = ok s') : QuietStep s s'
   | prune {s' : ArrayLink} (run : discovery.Link.prune_owed Mem s s.now = ok s') : QuietStep s s'
@@ -34,7 +35,7 @@ inductive QuietStep (s : ArrayLink) : ArrayLink → Prop
 
 theorem QuietStep.kept {a b : ArrayLink} (step : QuietStep a b) : StepKept a b := by
   cases step with
-  | medium | due => exact .kept rfl
+  | due => exact .kept rfl
   | timers run => exact timers_step_kept run
   | prune run => exact prune_owed_step_kept run
   | sending6 run => exact sending6_step_kept run
@@ -58,7 +59,6 @@ inductive SendStep (s : ArrayLink) : ArrayLink → Prop
 an IPv4 neighbour is set, and by each step once the clock advanced. -/
 structure SendKeeper (now : U64) (P : ArrayLink → Prop) : Prop where
   advance : ∀ {s : ArrayLink}, P s → P (LinkEffect.advancedLink s now)
-  medium : ∀ {s : ArrayLink} (medium : Medium), P s → P { s with medium }
   dfs : ∀ {a b : ArrayLink} {hop : fictionet_core.addresses.Address} {o : Option (Std.Array U8 6#usize)},
     P a → Link.destination_for_send Mem a hop = ok (o, b) → P b
   step : ∀ {a b : ArrayLink}, min now.val (U64.max - 1) ≤ a.now.val → P a → SendStep a b → P b
@@ -98,18 +98,16 @@ theorem wrap_resolved_preserves (K : SendKeeper now P) {s s' : ArrayLink}
     {out out' : Slice U8} (old : P s)
     (h : Link.wrap_resolved Mem s now req to_ out = ok (s', out')) : P s' := by
   unfold Link.wrap_resolved at h
-  cases hm : s.medium with
-  | Ip =>
-    simp only [hm, bind_ok, uncurry_apply_pair, ite_true] at h
-    exact (Library.ok_pair_inj h).1 ▸ K.medium .Ip old
-  | Ethernet =>
-    simp only [hm, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ite_false] at h
-    cases hop : req.next_hop with
+  obtain ⟨medium, _, read, h⟩ := bind_pair_ok_elim h
+  rw [LinkEffect.medium_read read] at h
+  split at h
+  · exact (Library.ok_pair_inj h).1 ▸ old
+  · cases hop : req.next_hop with
     | V4 hop4 =>
       rw [hop] at h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
-      exact (Library.ok_pair_inj h).1 ▸ K.medium .Ethernet old
+      exact (Library.ok_pair_inj h).1 ▸ old
     | V6 hop6 =>
       rw [hop] at h
       obtain ⟨called, call, h⟩ := bind_ok_elim h
@@ -123,18 +121,19 @@ theorem wrap_resolved_preserves (K : SendKeeper now P) {s s' : ArrayLink}
       obtain ⟨_, -, wrap⟩ := bind_ok_elim wrap
       rw [Machines.call_time_eq, ok.injEq] at call
       rw [← call, LinkEffect.advance_eq, LinkEffect.advancedLink_callNow, ← LinkEffect.advance_eq Mem] at advance
-      exact (K.next (K.start (K.medium .Ethernet old) advance) (.sending6 wrap)).holds
+      exact (K.next (K.start old advance) (.sending6 wrap)).holds
 
 theorem wrap_preserves (K : SendKeeper now P) {s s' : ArrayLink}
     {req : fictionet_interface_packets.Frame U32} {out out' : Slice U8} (old : P s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now req out =
       ok (s', out')) : P s' := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap at h
-  obtain ⟨medium, _, -, h⟩ := bind_pair_ok_elim h
+  obtain ⟨medium, _, read, h⟩ := bind_pair_ok_elim h
+  rw [LinkEffect.medium_read read] at h
   split at h
-  · rw [← (Library.ok_pair_inj h).1]; exact K.medium medium old
+  · rw [← (Library.ok_pair_inj h).1]; exact old
   · obtain ⟨o, s1, hs1, h⟩ := bind_pair_ok_elim h
-    have looked := K.dfs (K.medium medium old) hs1
+    have looked := K.dfs old hs1
     cases o with
     | none => rw [← (Library.ok_pair_inj h).1]; exact looked
     | some _ => exact wrap_resolved_preserves K looked h
@@ -144,11 +143,12 @@ theorem want_preserves (K : SendKeeper now P) {s s' : ArrayLink}
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now req = ok s') :
     P s' := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want at h
-  obtain ⟨medium, _, -, h⟩ := bind_pair_ok_elim h
+  obtain ⟨medium, _, read, h⟩ := bind_pair_ok_elim h
+  rw [LinkEffect.medium_read read] at h
   split at h
-  · rw [← Library.ok_inj h]; exact K.medium medium old
+  · rw [← Library.ok_inj h]; exact old
   · obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-    have advanced := K.start (K.medium medium old) hs1
+    have advanced := K.start old hs1
     cases hh : req.next_hop <;> rw [hh] at h
     · obtain ⟨_, -, h⟩ := bind_ok_elim h
       exact K.step advanced.clock advanced.holds (.resolve4 h)
@@ -160,6 +160,14 @@ theorem want_v4_eq {s : ArrayLink} {now : U64} {request : fictionet_interface_pa
     (ethernet : s.medium = .Ethernet) (to_ : request.next_hop = .V4 hop) :
     linkLayer.want s now request = Link.resolve4 Mem { s with now := LinkEffect.advancedNow s.now now }
       (LinkEffect.advancedNow s.now now) (core.num.U32.from_be_bytes hop) := by
+  show Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now request = _
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
+  simp [ethernet, to_, LinkEffect.advance_eq, LinkEffect.advancedLink, lift]
+
+theorem want_v6_eq {s : ArrayLink} {now : U64} {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize}
+    (ethernet : s.medium = .Ethernet) (to_ : request.next_hop = .V6 hop) :
+    linkLayer.want s now request = discovery.Link.resolve6 Mem { s with now := LinkEffect.advancedNow s.now now }
+      (LinkEffect.advancedNow s.now now) (core.num.U128.from_be_bytes hop) := by
   show Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now request = _
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
   simp [ethernet, to_, LinkEffect.advance_eq, LinkEffect.advancedLink, lift]
@@ -197,25 +205,14 @@ private theorem emit_advanced (K : SendKeeper now P) {s s' : ArrayLink} {at_ : U
     (old : Advanced now P s) (stays : LinkEffect.advancedLink s at_ = s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s at_ out = ok (s', out')) :
     P s' := by
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at h
-  rw [LinkEffect.advance_eq, stays, Std.bind_ok] at h
-  split at h
-  · obtain ⟨b, s2, _, hs2, h⟩ := bind_triple_ok_elim h
-    have written := K.next old (.writeNd hs2)
-    split at h
-    · rw [← (Library.ok_pair_inj h).1]; exact written.holds
-    · exact K.step written.clock written.holds (.writeRequest h)
-  · obtain ⟨owed, s2, hs2, h⟩ := bind_pair_ok_elim h
-    have popped := K.next old (.popOwed hs2)
-    cases owed with
-    | Arp _ =>
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      rw [← (Library.ok_pair_inj h).1]; exact popped.holds
-    | Nd _ =>
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      rw [← (Library.ok_pair_inj h).1]; exact popped.holds
+  have steps := LinkEffect.emit_steps h
+  rw [stays] at steps
+  cases steps with
+  | owed _ run => exact (K.next old (.popOwed run)).holds
+  | nd _ run => exact (K.next old (.writeNd run)).holds
+  | arp _ idle run =>
+    have quiet := K.next old (.writeNd idle)
+    exact K.step quiet.clock quiet.holds (.writeRequest run)
 
 theorem emit_preserves (K : SendKeeper now P) {s s' : ArrayLink} {out out' : Slice U8}
     (old : P s)

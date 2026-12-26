@@ -13,7 +13,7 @@ use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
+    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
 };
 
 use fictionet_net::{Net, OwnedNet, UdpMetadata};
@@ -96,24 +96,29 @@ fn settle(now: Instant, pairs: &mut [(&mut OwnedNet, &mut Pipe); 2]) {
     panic!("the link never went quiet");
 }
 
-fn serve_as_site(medium: Medium) {
+fn pipes(medium: Medium) -> (Pipe, Pipe) {
     let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
     let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
     let n = Rc::new(RefCell::new(0));
-    let mut dg = Pipe {
+    let dg = Pipe {
         frame: Vec::new(),
         rx: x.clone(),
         tx: y.clone(),
         medium,
         sent: n.clone(),
     };
-    let mut ds = Pipe {
+    let ds = Pipe {
         frame: Vec::new(),
         rx: y,
         tx: x,
         medium,
         sent: n,
     };
+    (dg, ds)
+}
+
+fn serve_as_site(medium: Medium) {
+    let (mut dg, mut ds) = pipes(medium);
     let mut guest = net(&mut dg, 1);
     guest
         .set_routes(&[Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 2))])
@@ -188,6 +193,49 @@ fn any_ip_serves_a_site_address_over_ip() {
 #[test]
 fn any_ip_serves_a_site_address_over_ethernet() {
     serve_as_site(Medium::Ethernet);
+}
+
+fn serve_as_ipv6_site(medium: Medium) {
+    let (mut dg, mut ds) = pipes(medium);
+    let mut guest = net(&mut dg, 1);
+    let mut server = net(&mut ds, 2);
+    let guest_addr = Ipv6Address::new(0xfd00, 1, 0, 0, 0, 0, 0, 1);
+    let server_addr = Ipv6Address::new(0xfd00, 1, 0, 0, 0, 0, 0, 2);
+    let site = IpEndpoint::new(IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 5), 80);
+    guest
+        .set_ip_addrs(&[IpCidr::new(guest_addr.into(), 64).unwrap()])
+        .unwrap();
+    server
+        .set_ip_addrs(&[IpCidr::new(server_addr.into(), 64).unwrap()])
+        .unwrap();
+    let route = Route::new_ipv6_gateway(server_addr);
+    guest.set_routes(&[route]).unwrap();
+    server.set_any_ip(true);
+    server.set_routes(&[route]).unwrap();
+
+    let mut peers = [(&mut guest, &mut dg), (&mut server, &mut ds)];
+    settle(Instant::ZERO, &mut peers);
+    // Ethernet addresses become usable after duplicate address detection.
+    let now = Instant::from_millis(if medium == Medium::Ethernet { 1000 } else { 0 });
+    settle(now, &mut peers);
+
+    let mut listener = server.listen(80).unwrap();
+    let client = guest.connect(site, 10000).unwrap();
+    settle(now, &mut [(&mut guest, &mut dg), (&mut server, &mut ds)]);
+    let accepted = server.accept(&mut listener).unwrap().expect("a connection");
+    let status = server.tcp(&accepted).status().unwrap();
+    assert_eq!(status.state, tcp::State::Established);
+    assert_eq!(status.local, Some(site.into()));
+    assert_eq!(
+        guest.tcp(&client).status().unwrap().state,
+        tcp::State::Established
+    );
+}
+
+#[test]
+fn any_ip_serves_an_ipv6_site_through_a_local_default_route() {
+    serve_as_ipv6_site(Medium::Ip);
+    serve_as_ipv6_site(Medium::Ethernet);
 }
 
 /// IP refuses the data of a stream from an address the server only takes in while `any_ip` is off. Right after `any_ip`

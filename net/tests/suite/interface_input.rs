@@ -183,3 +183,39 @@ fn a_prefix_longer_than_the_address_is_refused() {
     );
     assert!(IpCidr::new(IpAddress::Ipv6(Ipv6Address::LOCALHOST), 128).is_ok());
 }
+
+#[test]
+fn an_invalid_gateway_keeps_the_existing_routes() {
+    let (mut link, _) = links();
+    let mut net = net_at(&mut link, 1, 1, net_limits(0, 0));
+    let own = Ipv6Address::new(0xfd00, 1, 0, 0, 0, 0, 0, 1);
+    net.set_ip_addrs(&[IpCidr::new(own.into(), 64).unwrap()])
+        .unwrap();
+    let good = Route::new_ipv6_gateway(Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 2));
+    net.set_routes(&[good]).unwrap();
+
+    for bad in [
+        Route::new_ipv4_gateway(Ipv4Address::LOCALHOST),
+        Route::new_ipv6_gateway(Ipv6Address::LOCALHOST),
+        Route::new_ipv6_gateway(Ipv6Address::UNSPECIFIED),
+        Route::new_ipv6_gateway(Ipv6Address::new(0xff02, 0, 0, 0, 0, 0, 0, 1)),
+    ] {
+        let network = Route {
+            cidr: match bad.via_router {
+                IpAddress::Ipv4(_) => IpCidr::new(IpAddress::v4(198, 51, 100, 0), 24).unwrap(),
+                IpAddress::Ipv6(_) => {
+                    IpCidr::new(IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 0), 64).unwrap()
+                }
+            },
+            ..bad
+        };
+        for candidate in [bad, network] {
+            assert_eq!(
+                net.set_routes(&[candidate]),
+                Err(Error::RouteTableFull),
+                "{candidate:?}"
+            );
+            assert_eq!(&net.routes()[..], &[good]);
+        }
+    }
+}

@@ -254,7 +254,7 @@ private theorem InEgress.settle {s : p.State} (live : InEgress b Holds tick s) (
 /-- The rounds leave the lookups the turn that they have. -/
 private theorem rounds_keep_now {isIp : Bool} {now : time.Instant} :
     EgressStepsKeep (fun (s : p.Iface) _ => s.stack.lookups = .Now) isIp p.driver now p.tcp p.udp :=
-  ⟨⟨fun ran => (tcp_step_send_kept ran).lookups, fun ran => (udp_step_send_kept ran).lookups⟩,
+  ⟨⟨fun ran => (tcp_step_send_kept ran).2, fun ran => (udp_step_send_kept ran).2⟩,
     lower_step_keeps_lookups_now⟩
 
 /-- A phase: the drain, and rounds until the egress is blocked. Where another follows, the lookups got their turn, or
@@ -268,7 +268,7 @@ private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p
         egressLeft b tick out ≤ egressLeft b tick s ∧
         (egressLeft b tick out < egressLeft b tick s ∨ ipLeft out.ifaceState.stack < ipLeft s.ifaceState.stack ∨
           out.ifaceState.stack.link.owed_up_len > 0#usize ∨ UdpWants tick s)) := by
-  have retrans := live.retrans_pos
+  have called := live.called
   obtain ⟨stack, dev, continues, changed, drained, live, ready⟩ := live.drain sends now before
   cases continues with
   | false =>
@@ -296,7 +296,7 @@ private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p
         · dsimp only at same
           rw [same] at owes ⊢
           simp only [StackEffect.owesNow, Bool.or_eq_true, decide_eq_true_eq] at owes
-          exact owes.imp (lower_drain_owes_burst_lt retrans drained) .inl
+          exact owes.imp (lower_drain_owes_burst_lt called drained) .inl
         · exact .inr (.inr wants)
       · obtain ⟨_, _, _, rfl⟩ := StackEffect.link_took_ran took
         exact .inl ⟨fun has => nomatch off.symm.trans (turn has), rfl⟩

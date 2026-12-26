@@ -232,7 +232,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
   have hinv_m := inv.with_missedDeadline m (fun h => hm.mpr (Or.inl h))
   rw [hs'_eq]
   exact
-    (LinkStateFrame.inv_frame hinv_m [.owed, .owedStart, .owedLen, .owedUp, .owedUpLen, .due, .ndCache] [.ndCache, .ndFailedUntil, .ndSince, .ndSent, .ndOwedNa, .ndOwedNs, .ndOwedUp]
+    (LinkStateFrame.inv_frame hinv_m [.owed, .owedStart, .owedLen, .owedUp, .owedUpLen, .due, .ndCache] [.ndCache, .ndLost, .ndFailedUntil, .ndSince, .ndSent, .ndOwedNa, .ndOwedNs, .ndOwedUp]
       (by frame_same [hs'_eq, hfm.1, hfx])
       (by
         have serial : q_base.nd.resolutionSerial = q.nd.resolutionSerial := by
@@ -351,7 +351,8 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
         case nsSourced =>
           dsimp only
           rw [hcache']
-          exact inv.ns_sourced.write _ (inv.ns_sourced.rows n hn_mem)
+          have based := inv.ns_sourced.entry s.now.val (ip6Of n.address) none false
+          exact based.write _ (based.rows n hn_mem)
         case cacheSpacedLeSince =>
           intro nb hnb hnbz l hl
           rcases hmem_set nb hnb with rfl | ⟨hm', -⟩ | hz

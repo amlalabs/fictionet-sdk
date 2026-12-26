@@ -24,7 +24,7 @@ private theorem prepare_advanced (s : ArrayLink) (now : U64) :
   rw [advance_eq, advance_eq, twice]
 
 /-- **A row in date after `prepare` was one before it**, in date at the clock of the call. -/
-theorem prepare_row {places : Usize} {defers : Prop} (called : LinkCalled places defers s) {answer} (ran : linkLayer.prepare s now = ok (answer, s_)) {row : Neighbour}
+theorem prepare_row {config : memory.Config} {defers : Prop} (called : LinkCalled config defers s) {answer} (ran : linkLayer.prepare s now = ok (answer, s_)) {row : Neighbour}
     (member : row ∈ LinkLearn.rows s_) (live : LinkLearn.Live row s_.now) :
     ∃ old ∈ LinkLearn.rows s, LinkLearn.Live old (advancedNow s.now now) ∧ old.address = row.address ∧ old.link = row.link := by
   classical

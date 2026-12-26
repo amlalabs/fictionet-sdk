@@ -391,15 +391,11 @@ theorem link_parameters_frame (h : StackHost R MB) (p : fictionet_interface_pack
   · rw [ite_eq_right valid]
     exact ⟨h, rfl, rfl, rfl, rfl⟩
 
-/-- With no ICMP message owed, a failure ends a Redirect through the hop and changes the IPv6 handoff field. -/
+/-- With no ICMP message owed, IP gives the hop up and nothing else. -/
 theorem unreachable_empty (ip : StackIp R MB) (hop : fictionet_core.addresses.Address)
     (resolution : U64) (hicmp : ip.host.icmp.len = 0#usize) :
     Ip.unreachable (StackEffect.stackMem R MB) ip hop resolution =
-      ok { ip with
-        host := { ip.host with redirect4_set := IpLayerDropTo.holdsPast ip.host hop }
-        failed_v6 := match (generalizing := false) hop with
-          | .V4 _ => ip.failed_v6
-          | .V6 _ => resolution } := by
+      ok (IpLayerDropTo.gaveUp ip hop resolution) := by
   refine IpLayerDropTo.unreachable_run ?_
   unfold icmp.Icmp.drop_to
   rw [icmp.Icmp.drop_to_loop]
@@ -468,13 +464,8 @@ theorem deliver_quiet (ip : StackIp R MB) (now : U64) (record : fictionet_interf
     refine ⟨ip2, ?_, (q0.trans q1).trans (keepsQuiet_of_host host2 reasm2)⟩
     rw [deliver_parameters_eq, run0, bind_ok, run1, bind_ok, run2, bind_ok]
   | Unreachable u =>
-    let ip1 := { ip with
-      host := { ip.host with redirect4_set := IpLayerDropTo.holdsPast ip.host u.next_hop }
-      failed_v6 := match u.next_hop with
-        | .V4 _ => ip.failed_v6
-        | .V6 _ => u.resolution }
-    have quiet : KeepsQuiet ip ip1 := ⟨rfl, rfl, rfl, rfl⟩
-    obtain ⟨ip2, run2, host2, reasm2⟩ := lower_progress_frame ip1
+    have quiet : KeepsQuiet ip (IpLayerDropTo.gaveUp ip u.next_hop u.resolution) := ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨ip2, run2, host2, reasm2⟩ := lower_progress_frame (IpLayerDropTo.gaveUp ip u.next_hop u.resolution)
     refine ⟨ip2, ?_, quiet.trans (keepsQuiet_of_host host2 reasm2)⟩
     rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop u.resolution hicmp, bind_ok]
     rw [run2, bind_ok]

@@ -27,7 +27,7 @@ namespace fictionet_layer_link
 inductive OwedUp where
 | Address : fictionet_interface_packets.AddressReport → OwedUp
 | Parameters : fictionet_interface_packets.LinkParameters → OwedUp
-| Unreachable : Std.U128 → Std.U64 → OwedUp
+| Unreachable : Std.U128 → OwedUp
 | Unreachable4 : Std.U32 → OwedUp
 
 end fictionet_layer_link

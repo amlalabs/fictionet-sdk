@@ -61,37 +61,31 @@ inductive StationLinkCall (link : ArrayLink) : ArrayLink → List (Slice U8) →
       (ran : Link.wrap_resolved Mem link now request neighbour before = ok (after, octets)) :
       StationLinkCall link after (if octets.val = before.val then [] else [octets])
 
-/-- No call changes the address or turns the clock back. -/
+/-- No call changes the settings or turns the clock back. -/
 theorem StationLinkCall.later {link after : ArrayLink} {written : List (Slice U8)}
     (ran : StationLinkCall link after written) : StationLater link after := by
-  have keeper := stationKeeper link
-  have start := StationLater.refl link
-  have headed {request answer} (ran : native_header link request = ok (answer, after)) : StationLater link after := by
-    rw [header_frame Mem ran]; exact start
   cases ran with
-  | advance ran => exact keeper.step start (advance_step_kept ran)
-  | arrive ran => exact arrive_preserves keeper start ran
-  | pull ran => exact pull_preserves keeper start ran
-  | refused ran => rw [refused_eq, ok.injEq] at ran; exact ran ▸ start
-  | prepare ran => exact prepare_preserves keeper.sending start ran
-  | unsent ran => exact unsent_preserves keeper.sending start ran
-  | deferred ran => exact deferred_preserves keeper start ran
-  | unblocked ran => exact unblocked_preserves keeper start ran
-  | want ran => exact want_preserves keeper.sending start ran
-  | want_retry ran => exact want_preserves keeper.sending start (want_of_want_retry Mem ran)
-  | header ran => exact headed ran
-  | send_to ran => exact headed (header_of_send_to Mem _ _ _ _ ran).choose_spec
-  | call ran => exact call_preserves keeper start ran
-  | address4 ran => exact keeper.step start (address4_step_kept ran) id
-  | request ran => exact keeper.step start (request_step_kept ran)
-  | broadcasts ran => rw [set_ipv4_broadcasts_frame ran]; exact start
-  | receive_limit ran =>
-    have kept := set_receive_limit_keeps_parts Mem ran
-    exact ⟨kept.address, by rw [kept.now]⟩
-  | learn ran => rw [((learn_effect Mem _ _ _ _ _ _ _ _).mp ran).frame]; exact start
-  | emit ran => exact emit_preserves keeper.sending start ran
-  | wrap ran => exact wrap_preserves keeper.sending start ran
-  | wrap_resolved ran => exact wrap_resolved_preserves keeper.sending start ran
+  | advance ran => exact .advance ran
+  | arrive ran => exact .arrive ran
+  | pull ran => exact .pull ran
+  | @refused now why _ ran => exact .refused (now := now) (why := why) ran
+  | prepare ran => exact .prepare ran
+  | @unsent now why _ ran => exact .unsent (now := now) (why := why) ran
+  | deferred ran => exact .deferred ran
+  | unblocked ran => exact .unblocked ran
+  | want ran => exact .want ran
+  | want_retry ran => exact .want_retry ran
+  | header ran => exact .header ran
+  | send_to ran => exact .send_to ran
+  | call ran => exact .call ran
+  | address4 ran => exact .address4 ran
+  | request ran => exact .request ran
+  | broadcasts ran => exact .set_ipv4_broadcasts ran
+  | receive_limit ran => exact .set_receive_limit ran
+  | learn ran => exact .learn ran
+  | emit ran => exact .emit ran
+  | wrap ran => exact .wrap ran
+  | wrap_resolved ran => exact .wrap_resolved ran
 
 /-- Every frame a call writes has the address set now. -/
 theorem StationLinkCall.source {link after : ArrayLink} {written : List (Slice U8)}

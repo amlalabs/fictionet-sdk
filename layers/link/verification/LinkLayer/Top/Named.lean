@@ -70,7 +70,7 @@ private theorem claim_of_taken {frame : List U8} {f : _root_.Link.Eth.Frame} {pa
   · cases taken
 
 private theorem named (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
-    (kept : Machines.Calls.Kept (linkConfigRfc c₀) linkReading l h) (typed : TypedLog l) {address : U32}
+    (kept : Machines.Calls.Kept (linkConfigRfc c₀) linkReading l h) (plain : PlainLog l) {address : U32}
     {mac : Std.Array U8 6#usize} {t : Nat}
     (there : (⟨0x0800, bytes4 address, mac.val.map _root_.Link.ofWire⟩, t) ∈ cs.state.arp.table) :
     Named l h (address.val, mac.val) := by
@@ -78,8 +78,8 @@ private theorem named (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c�
   · cases bytes4_inj (congrArg _root_.Link.Arp.Entry.spa same)
     exact .inl ⟨address, mac_, clock, inside,
       by rw [LinkLayerReceive.map_ofWire_inj (congrArg _root_.Link.Arp.Entry.sha same)]⟩
-  · have named := typed e inside
-    unfold TypedFrame at named
+  · have named := plain e inside
+    unfold PlainFrame at named
     unfold TakenFrom at taken
     split at taken
     · obtain ⟨same, received, packet⟩ := taken
@@ -96,7 +96,7 @@ theorem LinkConfigRel.row_named (rel : LinkConfigRel c₀ s l h) {row : Neighbou
     (live : LinkLearn.Live row s.now) : Named l h (row.address.val, row.link.val) := by
   obtain ⟨_, body⟩ := rel
   obtain ⟨_, held⟩ := body.inv.nb_resolved_in_table row member live.1 live.2
-  exact named body.runs body.kept body.typed held.mem
+  exact named body.runs body.kept body.plain held.mem
 
 /-- The same without IPv6. -/
 theorem DisabledV6EthConfigRel.row_named (rel : DisabledV6EthConfigRel c₀ s l h) {row : Neighbour}
@@ -104,7 +104,7 @@ theorem DisabledV6EthConfigRel.row_named (rel : DisabledV6EthConfigRel c₀ s l 
     Named l h (row.address.val, row.link.val) := by
   obtain ⟨_, body⟩ := rel
   obtain ⟨_, held⟩ := body.inv.shadow.nb_resolved_in_table row member live.1 live.2
-  exact named body.runs (linkReading_eq_core ▸ body.kept) body.typed held.mem
+  exact named body.runs (linkReading_eq_core ▸ body.kept) body.plain held.mem
 
 #print axioms LinkConfigRel.row_named
 #print axioms DisabledV6EthConfigRel.row_named

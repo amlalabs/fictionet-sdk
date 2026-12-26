@@ -1,4 +1,5 @@
 import LinkLayer.Top.HasIpv4Broadcasts
+import StackProofs.Effect.Stack.ConfigureLookups
 import StackProofs.Top.Glue.PollBareIpLoopbackLowerIdle
 import StackProofs.Top.Glue.PollBareIpLoopbackAddress
 import StackProofs.Top.Glue.PollInitialIface
@@ -37,6 +38,7 @@ private structure FreshBareIpStack (s : Stack R0 MB0) : Prop where
   receiveLimit : s.link.receive_limit = core.num.Usize.MAX
   linkClock : Machines.callNow s.last_now ≤ s.link.now
   turn : s.turn = .First
+  lookups : s.lookups = .Last
   reassembly : s.ip.reasm.earliest = core.num.U64.MAX
   resolution : s.ip.host.want_wake = core.num.U64.MAX
   noPmtu4 : s.ip.host.has_pmtu4 = false
@@ -153,6 +155,7 @@ private theorem bare_ip_loopback_fresh (s : iface.InterfaceOf R0 MB0)
       · exact le_rfl
       · exact le_of_not_gt ‹_›
     turn := made.turnFirst
+    lookups := StackEffect.iface_new_lookups make
     reassembly := reassembly
     resolution := resolution
     noPmtu4 := noPmtu4
@@ -384,7 +387,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     split <;> exact first
   · have lowers (deadline : U64) (later : out.last_now < deadline) :
         BareIpLoopbackLowerIdle { out with link_due := deadline } := by
-      refine ⟨?_, ?_, later, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨?_, ?_, later, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, (StackEffect.copied_keeps_lookups copied).trans fresh.lookups⟩
       · rw [copyLink]; exact fresh.noNotices
       · rw [copyLink]; exact fresh.linkOwed
       · rw [copyLink, copyNow]; exact fresh.linkClock

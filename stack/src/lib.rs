@@ -1051,7 +1051,7 @@ pub trait Upper {
     fn unblocked(&mut self) {}
 
     /// Delivers a failed IPv6 neighbor resolution to the waiting transports.
-    fn failed_v6(&mut self, _now: u64, _hop: u64) {}
+    fn failed_v6(&mut self, _now: u64, _hop: u128) {}
 
     /// What a transport took of the ICMP error last handed to it: the path
     /// a Fragmentation Needed or Packet Too Big about a packet it sent

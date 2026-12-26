@@ -25,7 +25,7 @@ namespace fictionet_core
 @[expose, trait_default]
 def layer.Layer.waiting_for_v6.default
   {Self : Type _} (Clause0_Request : Type _) (Clause0_Requested : Type _)
-  (Clause0_Unsendable : Type _) (self : Self) (_resolution : Std.U64) :
+  (Clause0_Unsendable : Type _) (self : Self) (_hop : Std.U128) :
   Result Self
   := do
   ok self

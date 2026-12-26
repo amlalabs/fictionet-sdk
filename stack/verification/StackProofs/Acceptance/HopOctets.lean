@@ -64,7 +64,7 @@ theorem answer4_names {cfg : HostConfig} {ch : Whole.Choices} {now : Nat} {st st
     · obtain ⟨x, spec, -, -, _, _, _, _, _, -, is⟩ := right (not_exists.mp error)
       split at is
       · rw [is.2]; exact named
-      · obtain ⟨-, right, wrong⟩ := is
+      · obtain ⟨-, ⟨right, wrong⟩, -⟩ := is
         rcases Classical.em _ with good | good
         · exact named.add (right good).2.1 fun _ _ => FictionetSpec.Ip.Host.Witness.natBytes_length ..
         · rw [wrong good]; exact named
@@ -157,7 +157,7 @@ theorem step_names {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} 
     · exact is.1.symm ▸ named
   case linkUnreachable =>
     simp only [Whole.Step] at step
-    obtain ⟨_, rfl | ⟨-, is⟩, rfl⟩ := step
+    obtain ⟨_, ⟨rfl | ⟨-, is⟩, -⟩, rfl⟩ := step
     · exact named.filter _
     · exact is.1.symm ▸ named
   case raise =>
