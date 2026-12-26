@@ -55,6 +55,19 @@ theorem askRetry_ran {s asked : Stack R MB} {request : fictionet_interface_packe
   · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj rest
     exact .inr ⟨rfl, rfl⟩
 
+/-- The link is asked, or need not be. -/
+theorem askRetry_returns {s : Stack R MB} {request : fictionet_interface_packets.Frame U32}
+    (known : ∃ known, fictionet_layer_link.Link.takes_known linkMem s.link request.next_hop = ok known)
+    (want : ∃ r, linkWantRetry s.link s.last_now request = ok r) :
+    ∃ asked retry, askRetry s request = ok (asked, retry) := by
+  obtain ⟨_, want⟩ := want
+  obtain ⟨_, _, put⟩ := puts_off_returns known
+  unfold askRetry
+  rw [put, bind_ok]
+  rcases puts_off_ran put with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, want, bind_ok]; exact ⟨_, _, rfl⟩
+  · exact ⟨_, _, rfl⟩
+
 /-- A turn that the lookups have stays theirs. -/
 theorem askRetry_keeps_now {s asked : Stack R MB} {request : fictionet_interface_packets.Frame U32}
     {retry : Option layer.Retry} (ran : askRetry s request = ok (asked, retry)) (turn : s.lookups = .Now) :

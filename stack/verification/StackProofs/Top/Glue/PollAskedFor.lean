@@ -188,7 +188,10 @@ private theorem lower_step_asked {stack : Stack p.R p.MB} {dev : p.recording.D}
       | @deferred _ _ _ _ _ _ _ next idle _ later wanted again =>
         cases next with
         | none => cases planned
-        | some _ => cases planned; exact link (((called.prepare idle).header later).want_retry wanted) again
+        | some _ =>
+          cases planned
+          have headed := (called.prepare idle).header later
+          exact link (wanted.elim headed.want_retry (·.1 ▸ headed)) again
     unfold iface.egress.InterfaceOf.lower_send at step
     dsimp only at step
     rw [StackEffect.Tx.frame_len_eq, Std.bind_ok] at step

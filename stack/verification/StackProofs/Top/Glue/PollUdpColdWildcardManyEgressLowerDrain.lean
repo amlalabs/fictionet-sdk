@@ -54,7 +54,8 @@ theorem ColdWildcardLowerReturn.trans {start mid final : Stack R MB}
       ipAt := at_append first.ipAt ipAt
       ipOnTime := fun x => by simpa using ipOnTime (first.ipOnTime x)
       stack := next.stack.trans (congrArg
-        (fun x : Stack R MB => { x with link := final.link, ip := final.ip, link_due := final.link_due }) first.stack)
+        (fun x : Stack R MB => { x with
+          link := final.link, ip := final.ip, link_due := final.link_due, lookups := final.lookups }) first.stack)
       ready := next.ready }
 
 /-- The frames sent are exactly the units Link handed down, in order. -/

@@ -128,18 +128,13 @@ theorem chosen_writable (bare : BareLinkFacts pack medium) (ipMtu : cfg.mtu.val 
     exact link_writable bare (heads _ live never) nowIs again _ chosen.symm
   | @deferred _ _ after _ _ _ _ _ linkIdle _ later wanted again =>
     obtain ⟨_, live⟩ := idle linkIdle
-    obtain ⟨asked, _, want, waiting, _⟩ := pack.m₁.want s.last_now _ (heads _ live later)
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry _ _ _ _ = _ at wanted
-    unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry at wanted
-    obtain ⟨next, want', wanted⟩ := Library.bind_ok_inv wanted
-    obtain ⟨_, _, wanted⟩ := Library.bind_ok_inv wanted
-    have same : asked = next := Library.ok_inj (want.symm.trans want')
-    subst same
-    have last : asked = after := by
-      split at wanted
-      · split at wanted <;> exact (Library.ok_pair_inj wanted).2
-      · exact (Library.ok_pair_inj wanted).2
-    subst last
+    have waiting : ∃ lw, pack.Rel₁ after lw lh := by
+      rcases wanted with wanted | ⟨rfl, -⟩
+      · obtain ⟨_, _, want, waiting, _⟩ := pack.m₁.want s.last_now _ (heads _ live later)
+        cases Library.ok_inj (want.symm.trans (LinkLayerTop.want_of_want_retry _ wanted))
+        exact ⟨_, waiting⟩
+      · exact ⟨_, heads _ live later⟩
+    obtain ⟨_, waiting⟩ := waiting
     exact link_writable bare waiting nowIs again _ chosen.symm
   | @ip link unit hd total linkIdle ipReady resolved size =>
     cases chosen
@@ -215,10 +210,12 @@ theorem PublicReached.lower_step_returns {p : PublicProfile} {before : p.State} 
     ⟨reached.lower.ready.linkDue, reached.lower.ready.linkClock, reached.lower.ready.ipClock⟩
   have aligned : ∀ {s : Stack p.R p.MB} {ll lh il ih}, LowerStackReady s → m.base.link.Rel₁ s.link ll lh →
       IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart s.ip il ih →
-      s.ip.host.now.val ≤ callTime s.last_now → ∃ went stack dev,
+      s.ip.host.now.val ≤ callTime s.last_now →
+      (∀ {header link}, linkTakes.LayerInst.prepare s.link s.last_now = ok (header, link) →
+        LinkLayerTop.LinkCalled .DEFAULT False link) → ∃ went stack dev,
         iface.egress.InterfaceOf.lower_step p.driver s now before.dev = ok (went, stack, dev) ∧ Holds dev := by
-    intro s ll lh il ih ready linkLive ipLive clock
-    obtain ⟨plan, mid, prepared⟩ := prepare_lower_returns m.base.ipMtu ready linkLive ipLive clock
+    intro s ll lh il ih ready linkLive ipLive clock called
+    obtain ⟨plan, mid, prepared⟩ := prepare_lower_returns m.base.ipMtu ready linkLive ipLive clock called
     unfold iface.egress.InterfaceOf.lower_step
     simp only [prepared, Std.bind_ok, uncurry_apply_pair]
     cases plan with
@@ -231,6 +228,8 @@ theorem PublicReached.lower_step_returns {p : PublicProfile} {before : p.State} 
       split
       · rename_i ip; exact bare ip
       · exact bound
+  have called : LinkLayerTop.LinkCalled .DEFAULT False (unlimitedStack before.ifaceState.stack).link :=
+    reached.lower.called.set_receive_limit (LinkLayerState.set_receive_limit_eq StackEffect.Tx.linkMem _ _)
   have free : ∃ went stack dev, iface.egress.InterfaceOf.lower_step p.driver (unlimitedStack before.ifaceState.stack) now
       before.dev = ok (went, stack, dev) ∧ Holds dev := by
     rcases reached.lower.lower with staged | there
@@ -242,12 +241,13 @@ theorem PublicReached.lower_step_returns {p : PublicProfile} {before : p.State} 
           link := m.base.linkClock.atTarget (unlimitedStack before.ifaceState.stack).link m.linkTarget })
         ⟨by rw [media.2.1, media.2.2.1]; exact ready.linkDue, by
           rw [time]; have := staged.targetTime; rw [late.2] at this; exact this, ready.ipClock⟩
-        (m.base.linkClock.at_target staged.link) staged.ip staged.clock
+        (m.base.linkClock.at_target staged.link) staged.ip staged.clock fun ran =>
+          called.prepare ((m.base.linkClock.prepare_bridge staged.link staged.targetTime).trans ran)
       refine ⟨went, stack, dev, ?_, kept⟩
       unfold iface.egress.InterfaceOf.lower_step at ran ⊢
       rw [m.base.linkClock.prepare_lower_bridge staged.link staged.targetTime]
       exact ran
-    · exact aligned ready there.link there.ip there.clock
+    · exact aligned ready there.link there.ip there.clock called.prepare
   obtain ⟨_, _, _, ran, kept⟩ := free
   have same := LowerLimit.lower_step_free p.driver before.ifaceState.stack core.num.Usize.MAX now before.dev
   change iface.egress.InterfaceOf.lower_step p.driver (unlimitedStack before.ifaceState.stack) now before.dev = _ at same
