@@ -1,4 +1,5 @@
-import StackProofs.Acceptance.Sent
+import StackProofs.Acceptance.LinkRules
+import StackProofs.Acceptance.Wire
 
 /-! # An IPv6 hop that Link counts as solicited was asked for in a frame that Link made
 
