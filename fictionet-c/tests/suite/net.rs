@@ -334,7 +334,7 @@ fn a_loopback_gateway_is_refused_through_the_c_api() {
             c(Code::RouteTableFull)
         );
         assert_eq!(
-            fnet_set_default_route(h.net, &loopback6),
+            fnet_set_default_route(h.net, &raw const loopback6),
             c(Code::RouteTableFull)
         );
     }
