@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.SettledPollDue
 import TcpLayer.Top.Wake.TextRest
+import TcpLayer.Top.Wake.TextRunTimers
 
 /-! # After a poll that sends, text that waits counts from that poll at the latest
 
@@ -32,14 +33,15 @@ private theorem loop_text_polled {start mid : p.State} {next : p.Sockets} {now :
   obtain ⟨here, covers⟩ := start_
   have swept_ {I} := finish_egress_poll_keeps (I := I) (ss := mid.sockets) (after := next) (swept := swept)
   have kept := (swept_ (I := fun _ => True) (fun _ _ => trivial) (fun _ _ => trivial) sweep trivial).2.2
-  rcases egress_loop_tcp_ends laws loop here covers (kept.symm.trans time) with rests | ⟨_, waits⟩
-  · obtain ⟨⟨_, public_, synced, _⟩, -⟩ := loop.keeps laws here (fun _ => .nothing) fun _ _ => trivial
+  rcases egress_loop_tcp_ends laws loop here covers (kept.symm.trans time) with rests | ⟨_, _, -, waits, timers⟩
+  · obtain ⟨⟨_, public_, synced, _⟩, -⟩ := loop.keeps laws here .nothing fun _ _ => trivial
     obtain ⟨_, _, _, rests⟩ := sweep_tcp_rests public_ synced rests sweep
     have rests := rests.frame (next := tcpAtMtu next.tcp.host n.base.mtu)
       { rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩ } fun _ => rfl
     exact (TcpTop.TextSince.of_rest there.1 rests waited).later early
   · have off := (swept_ (I := fun host => host.text_untimed = false) (fun off run => (TcpTop.pull_keeps_timed run).trans off)
-      (fun off run => (TcpTop.settle_keeps_timed run).trans off) sweep (TcpTop.held_text_waits_timed waits)).1
+      (fun off run => (TcpTop.settle_keeps_timed run).trans off) sweep
+      ((TcpTop.run_timers_keeps_timed timers).trans (TcpTop.held_text_waits_timed waits))).1
     exact (TcpTop.TextSince.of_timed there.1 timed off waited).later early
 
 /-- **A poll that sends** leaves no text waiting that counts from later than the poll. -/

@@ -114,7 +114,8 @@ local notation "Entries" => List (PublicDeviceEntry p.D)
 def StillSteps (steps : Steps) : Prop := ∀ dev : p.D, ∀ now, StepsProduced p now steps dev [] [] dev
 
 theorem StillSteps.one {kind : IpStepKind p.TransportTurn} {calls : List (IpCallAt p.R p.MB)}
-    (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull ∨ kind = .expire)
+    (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull ∨ kind = .expire ∨
+        kind = .lookups)
     (none_ : ipCallsWriting calls = []) : StillSteps (p := p) [⟨kind, calls⟩] := fun dev _ =>
   .one (.still dev kind_ none_)
 

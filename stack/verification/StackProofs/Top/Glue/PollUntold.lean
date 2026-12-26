@@ -75,7 +75,7 @@ theorem sync6 {changed : Bool} (ran : Stack.sync6 a = ok (changed, b)) : Untold 
   · obtain ⟨_, copied, ran⟩ := Library.bind_ok_inv ran
     cases (Library.ok_pair_inj ran).2
     have same := copied_preserves_layers copied
-    exact .copy same.1 same.2.1 same.2.2.2.1 same.2.2.2.2.2.2
+    exact .copy same.1 same.2.1 same.2.2.2.1 same.2.2.2.2.2.1
 
 theorem set_acquiring4 {active : Bool} (ran : Stack.set_acquiring4 a active = ok b) : Untold a b := by
   unfold Stack.set_acquiring4 at ran

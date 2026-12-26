@@ -92,7 +92,7 @@ private theorem configured {R MB : Usize} {a b : Stack R MB} {v4 n4 v6 n6 routin
     iterate 10 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, copied, ran⟩ := Library.bind_ok_inv ran
     rw [StackEffect.sync_link_due_eq] at ran
-    split at ran <;> cases Library.ok_inj ran <;> exact (copied_preserves_layers copied).2.2.2.2.2.2
+    split at ran <;> cases Library.ok_inj ran <;> exact (copied_preserves_layers copied).2.2.2.2.2.1
 
 private theorem entered {s timed cfg : p.Iface} {timestamp eff : time.Instant}
     (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed))
@@ -124,7 +124,7 @@ private theorem pulled {s s' : p.Iface} {ss ss' : p.Sockets} {quiet : Bool}
     · cases Library.ok_inj copy; rfl
     · obtain ⟨_, copied, copy⟩ := Library.bind_ok_inv copy
       cases Library.ok_inj copy
-      exact (copied_preserves_layers copied).2.2.2.2.2.2
+      exact (copied_preserves_layers copied).2.2.2.2.2.1
 
 private theorem acquiring {R MB : Usize} {a b : Stack R MB} {active : Bool}
     (ran : Stack.set_acquiring4 a active = ok b) : b.lookups = a.lookups := by
@@ -181,7 +181,7 @@ theorem _root_.StackGlue.Poll.PublicCall.keeps_lookups_over {m : PublicModel p} 
     obtain ⟨sets, -, -⟩ := StackEffect.set_any_ip_ran ran
     unfold Stack.set_any_ip at sets
     obtain ⟨_, -, copied⟩ := Library.bind_ok_inv sets
-    rw [(copied_preserves_layers copied).2.2.2.2.2.2]; exact over
+    rw [(copied_preserves_layers copied).2.2.2.2.2.1]; exact over
   case joinGroup4 address _ _ ran => exact group (call := .join4 address) ran
   case joinGroup6 address _ _ ran => exact group (call := .join6 address) ran
   case leaveGroup4 address _ _ ran => exact group (call := .leave4 address) ran

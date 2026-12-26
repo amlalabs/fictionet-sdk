@@ -88,6 +88,14 @@ theorem ask_ran (ran : ask s now request = ok asked) :
     exact .inl ⟨link, want, (Library.ok_inj rest).symm⟩
   · exact .inr (Library.ok_inj rest).symm
 
+/-- A turn that the lookups have stays theirs. -/
+theorem ask_keeps_now (ran : ask s now request = ok asked) (turn : s.lookups = .Now) : asked.lookups = .Now := by
+  unfold ask at ran
+  rw [puts_off_eq, ite_eq_left turn, bind_ok] at ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  exact turn
+
 /-- No field but the link and the turn of the lookups changes. -/
 theorem ask_frame (ran : ask s now request = ok asked) :
     asked = { s with link := asked.link, lookups := asked.lookups } := by

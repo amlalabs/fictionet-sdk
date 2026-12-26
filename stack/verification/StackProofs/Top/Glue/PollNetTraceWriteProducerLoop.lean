@@ -91,20 +91,12 @@ theorem egress_round_walked {start : p.State} {prior : Bool} {result : EgressAdv
       have turned := turn_walked turn medium made
       simp only [uncurry_apply_pair] at returned
       cases went with
-      | Sent | Full =>
+      | Sent | Full | Nothing =>
         have none_ := waited.2 (by simp)
         subst none_
         rw [List.append_nil]
         cases Library.ok_inj returned
         exact ⟨turned.1.imp fun _ _ again => by simp only [again, Std.bind_ok, uncurry_apply_pair], turned.2⟩
-      | Nothing =>
-        have none_ := waited.2 (by simp)
-        subst none_
-        rw [List.append_nil]
-        obtain ⟨_, goes, returned⟩ := Library.bind_ok_inv returned
-        cases Library.ok_inj returned
-        exact ⟨turned.1.imp fun _ _ again => by
-          simp only [again, goes, Std.bind_ok, uncurry_apply_pair], turned.2⟩
       | Retry =>
         obtain ⟨⟨lower, _, _⟩, step, returned⟩ := Library.bind_ok_inv returned
         obtain ⟨one, rest, rfl, first, ends, goes⟩ := lower_steps_first step (waited.1 rfl)
@@ -169,6 +161,31 @@ theorem egress_rounds_walked {start out : p.State} {before changed : Bool} {ende
       have rest := ih one.2 then_
       exact ⟨one.1.then rest.1 fun _ _ _ => .next, rest.2⟩
 
+private theorem until_blocked_run_walked {start mid : p.State} {before marked : Bool} {ended : EgressEnd} {steps : Steps}
+    (run : UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before mid marked ended)
+    (medium : isIp = isIpMediumBool start.ifaceState.stack.link.medium)
+    (made : UntilBlockedSteps p isIp udpEmpty tcpIdle now start before steps) :
+    ProducedRun p now steps start.dev mid.dev (fun a b =>
+      UntilBlockedRun (recordingDevice p.driver) now p.tcp p.udp isIp udpEmpty tcpIdle (start.recorded a) before
+        (mid.recorded b) marked ended) ∧ isIp = isIpMediumBool mid.ifaceState.stack.link.medium := by
+  cases run with
+  | full lower ended =>
+    cases made with
+    | full _ made =>
+      exact ⟨(lower_drain_walked (i := start.ifaceState) lower made).then (second := fun a b => b = a)
+          ⟨[], [], .one (.still _ (.inr (.inr (.inr (.inr (.inl rfl))))) rfl), List.append_nil⟩
+          fun a _ _ again same => by subst same; exact .full (start := start.recorded a) again ended,
+        by rw [lower_drain_keeps_medium lower]; exact medium⟩
+    | ready drained => cases (drained_one lower drained).1
+  | ready lower turns =>
+    cases made with
+    | full drained => cases (drained_one lower drained).1
+    | ready drained made then_ =>
+      obtain ⟨_, rfl, rfl, rfl⟩ := drained_one lower drained
+      have rest := egress_rounds_walked turns (by rw [lower_drain_keeps_medium lower]; exact medium) then_
+      exact ⟨(lower_drain_walked (i := start.ifaceState) lower made).then rest.1 fun a _ _ again more =>
+        .ready (start := start.recorded a) again more, rest.2⟩
+
 theorem until_blocked_walked {start out : p.State} {before changed resume : Bool} {steps : Steps}
     (run : PhaseRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before out changed resume)
     (medium : isIp = isIpMediumBool start.ifaceState.stack.link.medium)
@@ -176,36 +193,15 @@ theorem until_blocked_walked {start out : p.State} {before changed resume : Bool
     ProducedRun p now steps start.dev out.dev (fun a b =>
       PhaseRun (recordingDevice p.driver) now p.tcp p.udp isIp udpEmpty tcpIdle (start.recorded a) before
         (out.recorded b) changed resume) ∧ isIp = isIpMediumBool out.ifaceState.stack.link.medium := by
-  obtain ⟨mid, ended, run, settled, resumes⟩ := run
-  suffices walked : ProducedRun p now steps start.dev mid.dev (fun a b =>
-      UntilBlockedRun (recordingDevice p.driver) now p.tcp p.udp isIp udpEmpty tcpIdle (start.recorded a) before
-        (mid.recorded b) changed ended) ∧ isIp = isIpMediumBool mid.ifaceState.stack.link.medium by
-    rw [EgressEnd.settle_dev settled, EgressEnd.settle_iface settled]
-    exact ⟨walked.1.imp fun _ b again => ⟨_, _, again, EgressEnd.settle_recorded settled b, resumes⟩, walked.2⟩
-  have same {c c' ch ch' : Bool} {stack stack' : Stack p.R p.MB} {dev dev' : p.D}
-      (x : LowerDrain p.driver now start.ifaceState.stack start.dev before stack dev c ch)
-      (y : LowerDrain p.driver now start.ifaceState.stack start.dev before stack' dev' c' ch') :
-      c = c' ∧ stack = stack' ∧ dev = dev' ∧ ch = ch' := by
-    have same := Library.ok_inj ((lower_drain_of_run x).symm.trans (lower_drain_of_run y))
-    simp only [Prod.mk.injEq] at same
-    exact ⟨same.1, congrArg (·.stack) same.2.1, same.2.2.1, same.2.2.2⟩
-  cases run with
-  | full lower ended =>
-    cases made with
-    | full _ made =>
-      exact ⟨(lower_drain_walked (i := start.ifaceState) lower made).then (second := fun a b => b = a)
-          ⟨[], [], .one (.still _ (.inr (.inr (.inr (.inr rfl)))) rfl), List.append_nil⟩
-          fun a _ _ again same => by subst same; exact .full (start := start.recorded a) again ended,
-        by rw [lower_drain_keeps_medium lower]; exact medium⟩
-    | ready drained => cases (same lower drained).1
-  | ready lower turns =>
-    cases made with
-    | full drained => cases (same lower drained).1
-    | ready drained made then_ =>
-      obtain ⟨_, rfl, rfl, rfl⟩ := same lower drained
-      have rest := egress_rounds_walked turns (by rw [lower_drain_keeps_medium lower]; exact medium) then_
-      exact ⟨(lower_drain_walked (i := start.ifaceState) lower made).then rest.1 fun a _ _ again more =>
-        .ready (start := start.recorded a) again more, rest.2⟩
+  obtain ⟨mid, marked, ended, run, settled⟩ := run
+  obtain ⟨_, _, _, _, _, -, made, listed, rfl⟩ := made
+  obtain ⟨_, _, same, _⟩ := EgressEnd.settle_iface settled
+  have walked := until_blocked_run_walked run medium made
+  have writes_nothing := by obtain rfl | ⟨_, rfl⟩ := EgressEnd.ipCalls_told listed <;> rfl
+  rw [EgressEnd.settle_dev settled, same]
+  exact ⟨walked.1.then (second := fun a b => b = a)
+    ⟨[], [], .one (.still _ (.inr (.inr (.inr (.inr (.inr rfl))))) writes_nothing), List.append_nil⟩
+    fun _ b _ again same => by subst same; exact ⟨_, _, _, again, EgressEnd.settle_recorded settled b⟩, walked.2⟩
 
 theorem resume_walked {start out : p.State} (run : ResumeRun p.driver now p.tcp p.udp isIp start out) {steps : Steps}
     (medium : isIp = isIpMediumBool start.ifaceState.stack.link.medium) (made : ResumeSteps p isIp now start steps) :

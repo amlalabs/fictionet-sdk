@@ -125,9 +125,8 @@ private theorem loop_rests :
   drained := fun {s _ _ _ _} here _ drain => drained_rests kept laws (s := s.ifaceState) drain rfl here
   pull := fun _ _ => trivial
   pullTurn := fun rests _ => rests
-  textWaits := fun _ _ _ _ => trivial
   quiet := fun _ _ => trivial
-  turn := fun _ rests _ run _ => ⟨trivial, fun sent => turn_rests kept rests (.inl sent) run⟩
+  turn := fun _ rests _ run => ⟨trivial, fun sent => turn_rests kept rests (.inl sent) run⟩
   expire := fun _ _ => trivial
 
 /-- **Where a loop ends in which no step answered Full**, `Rest` holds, and the layers below have nothing to do now. -/
@@ -136,8 +135,8 @@ theorem EgressLoopAnswered.rests {start out : p.State} {before changed noFull : 
     (none : noFull = true) (here : PublicLoopState p isIp start) :
     PublicLoopState p isIp out ∧ StackEffect.owesNow out.ifaceState.stack = false ∧ Rest out.ifaceState.stack := by
   obtain ⟨public_, _, _, _, ended⟩ := run.last_round laws none here (Between := fun _ _ => True)
-    ⟨fun _ _ => loop_rests kept laws, fun _ _ _ => trivial⟩ fun _ _ => trivial
-  obtain ⟨quiet, _, _, _, _, _, carried, _, _, last⟩ := ended.cases
+    ⟨fun _ _ => loop_rests kept laws, fun _ _ => trivial, fun _ _ _ => trivial⟩ fun _ _ => trivial
+  obtain ⟨quiet, _, _, _, _, _, _, carried, _, _, rfl, last⟩ := ended.cases
   refine ⟨public_, quiet, ?_⟩
   obtain ⟨_, rfl⟩ | ⟨_, _, turn⟩ := last
   · exact carried

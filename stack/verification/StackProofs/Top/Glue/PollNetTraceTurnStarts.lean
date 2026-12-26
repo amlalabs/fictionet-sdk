@@ -90,6 +90,7 @@ private theorem along_kept (s : p.Iface) :
   lower_step _ along := along
   tcp_step ran along := (tcp_step_keeps_apart ran).trans along
   udp_step ran along := (udp_step_keeps_apart ran).trans along
+  lookups := fun ⟨_, _, same, _⟩ along => same ▸ along
   expire _ along := along
 
 private theorem LowerSteps.along {s : p.State} (made : LowerSteps p now s steps) : TurnsAlong s.ifaceState steps := by
@@ -142,12 +143,17 @@ private theorem RoundsSteps.along {start : p.State} {before : Bool}
   | stop _ made => exact made.along
   | next advanced made _ ih => exact .append made.along (ih.after ((along_kept _).round advanced rfl))
 
-private theorem PhaseSteps.along {start : p.State} {before : Bool}
-    (made : PhaseSteps p isIp udpEmpty tcpIdle now start before steps) : TurnsAlong start.ifaceState steps := by
+private theorem UntilBlockedSteps.along {start : p.State} {before : Bool}
+    (made : UntilBlockedSteps p isIp udpEmpty tcpIdle now start before steps) : TurnsAlong start.ifaceState steps := by
   cases made with
   | full _ made _ => exact .append made.along (by simp [TurnsAlong])
   | ready drained made rounds =>
     exact .append made.along (rounds.along.after ((along_kept (isIp := isIp) _).drain drained rfl))
+
+private theorem PhaseSteps.along {start : p.State} {before : Bool}
+    (made : PhaseSteps p isIp udpEmpty tcpIdle now start before steps) : TurnsAlong start.ifaceState steps := by
+  obtain ⟨_, _, _, _, _, -, first, -, rfl⟩ := made
+  exact .append first.along (by simp [TurnsAlong])
 
 private theorem ResumeSteps.along {start : p.State} (made : ResumeSteps p isIp now start steps) :
     TurnsAlong start.ifaceState steps := by
