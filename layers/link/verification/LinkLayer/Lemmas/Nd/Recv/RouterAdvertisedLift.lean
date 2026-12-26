@@ -296,7 +296,7 @@ theorem router_advertised_nd_and_lift
           | router => rcases hb with ⟨_, _, _, _, hq⟩ | ⟨_, _, _, hq⟩ | ⟨_, _, hq⟩ <;> (rw [hq] at hmd; exact hmd)
         rcases hstep_ev'.missed.mp hmev_t with h1 | h2
         · exact hm0_to_mnd h1
-        · exact hm0_to_mnd (hov_app0 h2)
+        · exact hm0_to_mnd (hov_app0 (Late.of_overdue h2))
       have hov_mid : Late c q_mid.nd s.now.val → q_mid.nd.missedDeadline = true ∨ OverdueAnycastNa q_mid.nd s.now.val := by
         intro hov
         replace hstep_ev' := LinkStep.evict_iff.mp hstep_ev
@@ -322,7 +322,7 @@ theorem router_advertised_nd_and_lift
               have hov' : Late c ({ (q_app0.nd.setEntry s.now.val v none false) with missedDeadline := m_ev } : _root_.Link.Calls.NdState) s.now.val := hov
               exact overdue_after_collect (m := m_ev) hov'
             · rw [hq] at hov; exact overdue_after_failed_cleared hov
-        have hmev_t : m_ev = true := hstep_ev'.missed.mpr (Or.inr hov_qapp)
+        have hmev_t : m_ev = true := hstep_ev'.missed.mpr (Or.inl (hmd_app0.trans (hov_app0 hov_qapp)))
         left
         cases cl with
         | peer => rcases hb with ⟨_, _, _, _, _, hq⟩ | ⟨_, _, hq⟩ <;> (rw [hq]; exact hmev_t)
