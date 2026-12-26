@@ -122,6 +122,7 @@ theorem resolve6_now_effect (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (addre
       cases Library.ok_inj h
       exact .stays (.held unicast place size found)
     rename_i absent
+    rw [lift, Std.bind_ok] at h
     obtain ⟨owes, owed, h⟩ := Library.bind_ok_inv h
     cases owes with
     | true =>

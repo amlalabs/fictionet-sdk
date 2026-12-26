@@ -76,7 +76,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     cases owes with
     | true =>
       exact ⟨s, { run := ofRun s (.failed groupRead (.owed failedRead owesRead)), frame := rfl, inv := inv, requests_recorded := id, rows := .inl rfl, scheduled := fun _ _ _ _ =>
-        .inl (LinkLayerOwesFailure.owes_failure_waits inv.owed_up_start_lt owesRead) }⟩
+        .inl (LinkLayerOwesFailure.owes_failure_waits owesRead) }⟩
     | false =>
     have told : _root_.Link.Calls.Up.unreachable (bytes4 addr) ∉ q.nd.owedUp := fun here => Bool.false_ne_true (owed.mpr here)
     have notGroup : ¬ (addr.val / 2 ^ 28 = 14 ∨ addr = core.num.U32.MAX ∨

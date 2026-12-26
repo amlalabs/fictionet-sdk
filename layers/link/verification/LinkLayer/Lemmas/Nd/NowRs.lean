@@ -70,7 +70,7 @@ theorem bind_pair_ok_elim {α₁ α₂ β : Type} {m : Result (α₁ × α₂)} 
 
 abbrev LinkTuple38 :=
   Medium × Usize × U32 × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
-    Std.Array U32 4#usize × Usize × Usize × Std.Array Neighbour 8#usize × Usize × NeighbourHint × U64 × U64 × U64 × Std.Array nd.Own 4#usize × Usize ×
+    Std.Array U32 4#usize × Usize × Usize × Std.Array Neighbour 8#usize × Usize × NeighbourHint × U64 × U64 × Std.Array nd.Own 4#usize × Usize ×
     Std.Array nd.Neighbour6 8#usize × Std.Array nd.Router6 2#usize × U64 × U64 × U64 ×
     U8 × U32 × U8 × U8 × U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 ×
     fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 × U64 × U128 × Usize × Std.Array nd.Dest6 8#usize ×

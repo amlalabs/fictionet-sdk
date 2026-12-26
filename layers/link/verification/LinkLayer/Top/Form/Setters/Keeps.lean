@@ -50,13 +50,13 @@ theorem LinkRequest6Keeps.trans {a b c : ArrayLink}
 private def ofFields
     (t : Medium × Usize × U32 × (Array U8 6#usize) × (Array U32 4#usize) × Usize ×
       (Array U32 4#usize) × Usize × Usize × (Array Neighbour 8#usize) × Usize × NeighbourHint ×
-      U64 × U64 × U64 × (nd.Nd memory.Arrays (Array U32 4#usize) (Array Neighbour 8#usize)
+      U64 × U64 × (nd.Nd memory.Arrays (Array U32 4#usize) (Array Neighbour 8#usize)
         (Array nd.Own 4#usize) (Array nd.Neighbour6 8#usize) (Array nd.Router6 2#usize)
         (Array nd.Dest6 8#usize) (Array Owed 8#usize) (Array OwedUp 32#usize)) ×
       (Array Owed 8#usize) × Usize × Usize × (Array OwedUp 32#usize) × Usize × Usize ×
       Usize × U64 × U64 × U64 × When × When × When) : ArrayLink :=
   match t with
-  | (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, i8, n, a4, i9, i10,
+  | (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, n, a4, i9, i10,
      a5, i11, i12, i13, i14, i15, i16, w, w1, w2) =>
     { medium := m, receive_limit := i, device_mtu := i1, address := a,
       addresses := a1, addresses_len := i2, ipv4_broadcasts := a2,

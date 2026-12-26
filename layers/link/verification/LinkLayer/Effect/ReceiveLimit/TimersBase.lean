@@ -38,7 +38,7 @@ def limitRow {M A N O N6 R6 D6 Ow OU : Type} (d : Usize) (t : Row M A N O N6 R6 
       owed, owedStart, owedLen, owedUp, owedUpStart, owedUpLen, upwardNotices,
       now, due, arpDue, deferred, lastDeferral, priorDeferral)
 
-/-- The receive limit `d` in a 52-field row. -/
+/-- The receive limit `d` in a 51-field row. -/
 def limitRow49 {M A N O N6 R6 D6 Ow OU : Type} (d : Usize) (t : Row49 M A N O N6 R6 D6 Ow OU) : Row49 M A N O N6 R6 D6 Ow OU :=
   let (medium, _, deviceMtu, address, addresses, addressesLen, broadcasts,
       broadcastsCapacity, broadcastsLen, neighbours, neighboursUsed, hint, keepMs,

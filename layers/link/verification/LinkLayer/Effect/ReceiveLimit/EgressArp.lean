@@ -13,36 +13,36 @@ set_option autoImplicit false
 namespace LinkReceiveLimit
 
 /-- `Link.next_arp_loop` with the receive limit zero in its arguments. -/
-def nextArpLoopN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (y0 : Medium) (y2 : U32) (y3 : Array U8 6#usize) (y4 : A) (y5 : Usize) (y6 : A) (y7 : Usize) (y8 : Usize) (y9 : N) (y10 : Usize) (y11 : NeighbourHint) (y12 : U64) (y13 : U64) (y14 : U64) (y15 : nd.Nd M A N O N6 R6 D6 Ow OU) (y16 : Ow) (y17 : Usize) (y18 : Usize) (y19 : OU) (y20 : Usize) (y21 : Usize) (y22 : Usize) (y23 : U64) (y24 : U64) (y25 : U64) (y26 : When) (y27 : When) (y28 : When) (y29 : Usize) (y30 : U64) (y31 : Usize) : Result U64 :=
-  Link.next_arp_loop mem y0 0#usize y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31
+def nextArpLoopN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (y0 : Medium) (y2 : U32) (y3 : Array U8 6#usize) (y4 : A) (y5 : Usize) (y6 : A) (y7 : Usize) (y8 : Usize) (y9 : N) (y10 : Usize) (y11 : NeighbourHint) (y12 : U64) (y13 : U64) (y14 : nd.Nd M A N O N6 R6 D6 Ow OU) (y15 : Ow) (y16 : Usize) (y17 : Usize) (y18 : OU) (y19 : Usize) (y20 : Usize) (y21 : Usize) (y22 : U64) (y23 : U64) (y24 : U64) (y25 : When) (y26 : When) (y27 : When) (y28 : Usize) (y29 : U64) (y30 : Usize) : Result U64 :=
+  Link.next_arp_loop mem y0 0#usize y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30
 
-theorem nextArpLoop_limit_meas {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (y29 : Usize) :
-    ∀ (k : Nat) (y31 : Usize) (y0 : Medium) (y1 : Usize) (y2 : U32) (y3 : Array U8 6#usize) (y4 : A) (y5 : Usize) (y6 : A) (y7 : Usize) (y8 : Usize) (y9 : N) (y10 : Usize) (y11 : NeighbourHint) (y12 : U64) (y13 : U64) (y14 : U64) (y15 : nd.Nd M A N O N6 R6 D6 Ow OU) (y16 : Ow) (y17 : Usize) (y18 : Usize) (y19 : OU) (y20 : Usize) (y21 : Usize) (y22 : Usize) (y23 : U64) (y24 : U64) (y25 : U64) (y26 : When) (y27 : When) (y28 : When) (y30 : U64), Usize.max - y31.val ≤ k →
-      Link.next_arp_loop mem y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 = nextArpLoopN mem y0 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 := by
+theorem nextArpLoop_limit_meas {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (y28 : Usize) :
+    ∀ (k : Nat) (y30 : Usize) (y0 : Medium) (y1 : Usize) (y2 : U32) (y3 : Array U8 6#usize) (y4 : A) (y5 : Usize) (y6 : A) (y7 : Usize) (y8 : Usize) (y9 : N) (y10 : Usize) (y11 : NeighbourHint) (y12 : U64) (y13 : U64) (y14 : nd.Nd M A N O N6 R6 D6 Ow OU) (y15 : Ow) (y16 : Usize) (y17 : Usize) (y18 : OU) (y19 : Usize) (y20 : Usize) (y21 : Usize) (y22 : U64) (y23 : U64) (y24 : U64) (y25 : When) (y26 : When) (y27 : When) (y29 : U64), Usize.max - y30.val ≤ k →
+      Link.next_arp_loop mem y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 = nextArpLoopN mem y0 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 := by
   intro k
   induction k with
   | zero =>
-    intro y31 y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y30 hm
+    intro y30 y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y29 hm
     conv_lhs => rw [Link.next_arp_loop]
     conv_rhs => rw [nextArpLoopN, Link.next_arp_loop]
-    have hno : ∀ i : Usize, ¬ (y31 < i) := fun i hi => by scalar_tac
+    have hno : ∀ i : Usize, ¬ (y30 < i) := fun i hi => by scalar_tac
     limit_free [Link.ready_at, hno]
   | succ k ih =>
-    intro y31 y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y30 hm
+    intro y30 y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y29 hm
     conv_lhs => rw [Link.next_arp_loop]
     conv_rhs => rw [nextArpLoopN, Link.next_arp_loop]
-    by_cases hlt : y31.val < Usize.max
-    · obtain ⟨next, step, after⟩ := Library.ok_of_spec (Usize.add_spec (x := y31) (y := 1#usize) (by scalar_tac))
-      have rest : ∀ (y0 : Medium) (y1 : Usize) (y2 : U32) (y3 : Array U8 6#usize) (y4 : A) (y5 : Usize) (y6 : A) (y7 : Usize) (y8 : Usize) (y9 : N) (y10 : Usize) (y11 : NeighbourHint) (y12 : U64) (y13 : U64) (y14 : U64) (y15 : nd.Nd M A N O N6 R6 D6 Ow OU) (y16 : Ow) (y17 : Usize) (y18 : Usize) (y19 : OU) (y20 : Usize) (y21 : Usize) (y22 : Usize) (y23 : U64) (y24 : U64) (y25 : U64) (y26 : When) (y27 : When) (y28 : When) (y30 : U64), Link.next_arp_loop mem y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 next = nextArpLoopN mem y0 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 next :=
-        fun y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y30 => ih next y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y30 (by scalar_tac)
+    by_cases hlt : y30.val < Usize.max
+    · obtain ⟨next, step, after⟩ := Library.ok_of_spec (Usize.add_spec (x := y30) (y := 1#usize) (by scalar_tac))
+      have rest : ∀ (y0 : Medium) (y1 : Usize) (y2 : U32) (y3 : Array U8 6#usize) (y4 : A) (y5 : Usize) (y6 : A) (y7 : Usize) (y8 : Usize) (y9 : N) (y10 : Usize) (y11 : NeighbourHint) (y12 : U64) (y13 : U64) (y14 : nd.Nd M A N O N6 R6 D6 Ow OU) (y15 : Ow) (y16 : Usize) (y17 : Usize) (y18 : OU) (y19 : Usize) (y20 : Usize) (y21 : Usize) (y22 : U64) (y23 : U64) (y24 : U64) (y25 : When) (y26 : When) (y27 : When) (y29 : U64), Link.next_arp_loop mem y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 next = nextArpLoopN mem y0 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 next :=
+        fun y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y29 => ih next y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y29 (by scalar_tac)
       limit_free [Link.ready_at, step, rest]
-    · have hno : ∀ i : Usize, ¬ (y31 < i) := fun i hi => hlt (by scalar_tac)
+    · have hno : ∀ i : Usize, ¬ (y30 < i) := fun i hi => hlt (by scalar_tac)
       limit_free [Link.ready_at, hno]
 
 /-- `Link.next_arp_loop` reads no receive limit. -/
-theorem nextArpLoop_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (y0 : Medium) (y1 : Usize) (y2 : U32) (y3 : Array U8 6#usize) (y4 : A) (y5 : Usize) (y6 : A) (y7 : Usize) (y8 : Usize) (y9 : N) (y10 : Usize) (y11 : NeighbourHint) (y12 : U64) (y13 : U64) (y14 : U64) (y15 : nd.Nd M A N O N6 R6 D6 Ow OU) (y16 : Ow) (y17 : Usize) (y18 : Usize) (y19 : OU) (y20 : Usize) (y21 : Usize) (y22 : Usize) (y23 : U64) (y24 : U64) (y25 : U64) (y26 : When) (y27 : When) (y28 : When) (y29 : Usize) (y30 : U64) (y31 : Usize) :
-    Link.next_arp_loop mem y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 = nextArpLoopN mem y0 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 := by
-  exact nextArpLoop_limit_meas mem y29 _ y31 y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y30 (le_refl _)
+theorem nextArpLoop_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (y0 : Medium) (y1 : Usize) (y2 : U32) (y3 : Array U8 6#usize) (y4 : A) (y5 : Usize) (y6 : A) (y7 : Usize) (y8 : Usize) (y9 : N) (y10 : Usize) (y11 : NeighbourHint) (y12 : U64) (y13 : U64) (y14 : nd.Nd M A N O N6 R6 D6 Ow OU) (y15 : Ow) (y16 : Usize) (y17 : Usize) (y18 : OU) (y19 : Usize) (y20 : Usize) (y21 : Usize) (y22 : U64) (y23 : U64) (y24 : U64) (y25 : When) (y26 : When) (y27 : When) (y28 : Usize) (y29 : U64) (y30 : Usize) :
+    Link.next_arp_loop mem y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 = nextArpLoopN mem y0 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 := by
+  exact nextArpLoop_limit_meas mem y28 _ y30 y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y29 (le_refl _)
 
 /-- `Link.next_arp` on the link: it reads no receive limit. -/
 def nextArpN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) : Result U64 :=

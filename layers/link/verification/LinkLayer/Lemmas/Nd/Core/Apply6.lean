@@ -238,7 +238,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
   cases owes with
   | true =>
     exact stays (.owed haddr_nz haddr_ne1 unicast place_post.run (cache_len_eq _) hpl8 told_run)
-      (fun _ quiet => absurd (LinkLayerOwesFailure.owes_failure_waits inv.owed_up_start_lt told_run) (by simp [quiet]))
+      (fun _ quiet => absurd (LinkLayerOwesFailure.owes_failure_waits told_run) (by simp [quiet]))
   | false =>
   have wanted : LinkEffect.Resolve6Wanted Mem s address 8#usize :=
     ⟨haddr_nz, haddr_ne1, unicast, cache_len_eq _, ⟨pl, place_post.run, hpl8⟩, told_run⟩

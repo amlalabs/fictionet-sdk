@@ -416,6 +416,7 @@ private theorem resolve4_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (a
     exact .failed group (.cooling failed)
   | false =>
   rw [ite_eq_right Bool.false_ne_true] at h
+  rw [lift, Std.bind_ok] at h
   obtain ⟨isOwed, owes, h⟩ := Library.bind_ok_inv h
   cases isOwed with
   | true =>

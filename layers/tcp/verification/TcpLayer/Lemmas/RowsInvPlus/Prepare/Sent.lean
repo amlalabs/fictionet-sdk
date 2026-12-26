@@ -130,12 +130,12 @@ theorem sent_preserves_path_and_cmss {B E : Type}
     c1.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss ∧
     c1.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
     (c1.reopen = c.reopen ∨ c1.reopen.from_tw = false) := by
-  have resent_p : ∀ (tracked : flight.Flight E) r_out, output.Conn.resent bR bM eR eM { c with flight := tracked } b.plan.seq b.plan.text c.incarnation.send.max = ok r_out →
+  have resent_p : ∀ (tracked : flight.Flight E) r_out, output.Conn.resent bR bM eR eM { c with incarnation.wait_v6 := 0#u128, flight := tracked } b.plan.seq b.plan.text c.incarnation.send.max = ok r_out →
       r_out.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss ∧
       r_out.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
       (r_out.reopen = c.reopen ∨ r_out.reopen.from_tw = false) ∧ ColdMaskSound r_out := by
     intro tracked r_out hro
-    match (TcpEffect.resent_effect bR bM eR eM { c with flight := tracked } b.plan.seq b.plan.text c.incarnation.send.max r_out).mp hro with
+    match (TcpEffect.resent_effect bR bM eR eM { c with incarnation.wait_v6 := 0#u128, flight := tracked } b.plan.seq b.plan.text c.incarnation.send.max r_out).mp hro with
     | .not_resend .. => exact ⟨rfl, rfl, Or.inl rfl, hcms⟩
     | .first .. => exact ⟨rfl, rfl, Or.inl rfl, hcms⟩
     | .other .. => exact ⟨rfl, rfl, Or.inl rfl, hcms⟩

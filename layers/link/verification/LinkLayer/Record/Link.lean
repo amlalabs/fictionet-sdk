@@ -21,7 +21,7 @@ fields). -/
 inductive Part where
   | medium | receiveLimit | deviceMtu | address | addresses | addressesLen | ipv4Broadcasts
   | broadcastsCapacity | broadcastsLen | neighbours | neighboursUsed | neighbourHint
-  | keepMs | unreachableMs | | owed | owedStart | owedLen | owedUp | owedUpStart | owedUpLen | upwardNotices
+  | keepMs | unreachableMs | owed | owedStart | owedLen | owedUp | owedUpStart | owedUpLen | upwardNotices
   | now | due | arpDue | deferred | lastDeferral | priorDeferral
   | ndOwn | ndOwnLen | ndCache | ndRouters | ndBaseReachableMs | ndReachableMs
   | ndRetransMs | ndCurHopLimit | ndLinkMtu | ndDadTransmits

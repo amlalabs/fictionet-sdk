@@ -104,18 +104,15 @@ theorem owes_failure_spec (s : ArrayLink) (hop : fictionet_core.addresses.Addres
   simp [ringElems]
 
 /-- With nothing owed to IP, no failure is. -/
-theorem owes_failure_quiet {s : ArrayLink} (start : s.owed_up_start.val < 32) (quiet : s.owed_up_len.val = 0)
+theorem owes_failure_quiet {s : ArrayLink} (quiet : s.owed_up_len.val = 0)
     (hop : fictionet_core.addresses.Address) : Link.owes_failure Mem s hop = ok false := by
-  obtain ⟨owes, run, iff⟩ := owes_failure_spec s hop start (by omega)
-  rw [run, ok.injEq, ← Bool.not_eq_true, iff, quiet]
-  exact List.not_mem_nil
+  rw [Link.owes_failure, mem_owed_up_ref, Std.bind_ok, Link.owes_failure_loop, ite_eq_right (by scalar_tac)]
 
 /-- A failure owed to IP is a notice owed to it. -/
-theorem owes_failure_waits {s : ArrayLink} (start : s.owed_up_start.val < 32)
-    {hop : fictionet_core.addresses.Address} (owes : Link.owes_failure Mem s hop = ok true) :
-    0 < s.owed_up_len.val := by
+theorem owes_failure_waits {s : ArrayLink} {hop : fictionet_core.addresses.Address}
+    (owes : Link.owes_failure Mem s hop = ok true) : 0 < s.owed_up_len.val := by
   by_contra none_
-  exact Bool.false_ne_true (Library.ok_inj ((owes_failure_quiet start (by omega) hop).symm.trans owes))
+  exact Bool.false_ne_true (Library.ok_inj ((owes_failure_quiet (by omega) hop).symm.trans owes))
 
 section Invariant
 
