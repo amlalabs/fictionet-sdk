@@ -81,7 +81,7 @@ theorem bare_ipv6DisabledDrop_refused (q q' : State) (b : Bytes) (f : Frame) :
 medium. -/
 theorem bare_taken_allowed :
     Step xBare (State.initial xBare) (.station .taken) (State.initial xBare) :=
-  ⟨_, false, rfl, rfl, rfl, (fun _ _ _ h => by cases h), Or.inl rfl⟩
+  ⟨_, false, rfl, rfl, rfl, (fun _ _ _ h => by cases h), Or.inl rfl, nofun⟩
 
 /-! ## DELAY becomes PROBE -/
 
