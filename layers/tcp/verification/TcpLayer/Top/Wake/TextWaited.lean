@@ -1,6 +1,6 @@
 import RfcFormTcpHeldEveryReading
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitEmpty
-import TcpLayer.Lemmas.Late.Rest.Kept
+import TcpLayer.Lemmas.Late.Rest.Resting
 import TcpLayer.Lemmas.Late.RowBefore
 import TcpLayer.Lemmas.Late.WaitedBefore
 import TcpLayer.Lemmas.Late.Window.Open
@@ -152,5 +152,15 @@ theorem TextSince.of_rows (from_ : TextSince mem s nm since)
   obtain ⟨_, row, slot', called', rests⟩ := waited.after rel'
   obtain rfl := TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff (called'.trans called.symm)
   exact ⟨_, row, slot', called', step _ old row slot slot' called called' rests from_⟩
+
+/-- A call that keeps the time of each row whose text rests. -/
+theorem TextSince.of_resting (from_ : TextSince mem s nm since)
+    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
+    (waited : WaitedOn config key cookieKey deviceMtu l es nm) (kept : RowsRel mem (fun _ => Resting) s s') :
+    TextSince mem s' nm since := by
+  refine from_.of_rows rel' waited fun i old row slot slot' _ _ rests => ?_
+  obtain ⟨_, prior, kept⟩ := kept.back i row slot'
+  obtain rfl := SlotSome.unique slot prior
+  exact (kept rests).2 since
 
 end TcpTop

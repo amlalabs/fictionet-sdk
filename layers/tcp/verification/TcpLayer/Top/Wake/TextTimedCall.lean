@@ -23,7 +23,7 @@ private theorem TextTimed.of_called (timed : TextTimed mem s)
   .of_rows rel' fun off i row slot rests => by
     obtain ⟨old, prior, kept⟩ := kept.back i row slot
     obtain ⟨time, before⟩ := kept (una_ordered rel prior) rests
-    refine (before off).symm.imp (fun runs _ far => (runs far).elim) fun before => ?_
+    refine (before off).symm.imp (fun runs _ far _ => (runs far).elim) fun before => ?_
     exact (time _ (timed (Bool.eq_false_iff.mpr fun on => nomatch off.symm.trans (mark on)) i old prior before)).later
       (clock_grows rel rel')
 
@@ -94,10 +94,8 @@ private theorem call_keeps_mark {q : TcpSettleCall} {a : TcpSettleAnswer}
 theorem TextTimed.of_host_call (timed : TextTimed mem s)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {q : TcpSettleCall} {a : TcpSettleAnswer}
     (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now q = ok (a, s'))
-    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') : TextTimed mem s' := by
-  obtain ⟨-, _, inv, -⟩ := id rel
-  obtain ⟨_, -, rows, -⟩ := inv.witness
-  exact timed.of_called rel (call_kept laws (rows.rows.count_ok.imp fun _ => And.left) run) (call_keeps_mark run) rel'
+    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') : TextTimed mem s' :=
+  timed.of_called rel (call_kept laws (rows_counted rel) run) (call_keeps_mark run) rel'
 
 #print axioms TextTimed.of_host_call
 

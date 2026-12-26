@@ -1,4 +1,4 @@
-import TcpLayer.Lemmas.Late.Rest.Kept
+import TcpLayer.Lemmas.Late.Rest.Tick
 import TcpLayer.Lemmas.Late.Window.Timed
 
 /-! # Text that rests after a step of its row
@@ -6,7 +6,7 @@ import TcpLayer.Lemmas.Late.Window.Timed
 `Resting old row`: text that rests in `row` rested in `old`, and it waits from the same time. `Carried` leaves out a row
 whose timer the step may have started (`Timed`). Both are relations of rows alone and go from step to step. -/
 
-open Aeneas.Std fictionet_layer_tcp
+open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv
 
 set_option autoImplicit false
@@ -59,6 +59,11 @@ theorem Resting.of_not (shut : ¬ TcpEffect.Opened row.incarnation.state) : Rest
 
 theorem Resting.of_closed (closed : row.incarnation.state = .Closed) : Resting old row :=
   .of_not (by simp [TcpEffect.Opened, closed])
+
+theorem Resting.of_tick {iR iM eR eM} {now : U64} (run : output.Conn.tick iR iM eR eM old now = ok row) :
+    Resting old row := fun rests =>
+  (tick_rests run (.inr rests.una)).elim (fun ended => (ended.not_opened rests.opened).elim) fun ⟨frame, waits⟩ =>
+    ⟨frame.rests rests, fun since from_ => ⟨frame.una_since ▸ from_.una_since, waits rests since from_.waits⟩⟩
 
 def Carried (old row : conn.Conn B E) : Prop := TextRests row → Timed row ∨ (TextRests old ∧ TimeKept old row)
 

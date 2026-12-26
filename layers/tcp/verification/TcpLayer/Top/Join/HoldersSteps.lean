@@ -87,7 +87,7 @@ theorem RunsKept.of_pull (laws : TcpStorageLaws mem) {now : U64} {up}
 theorem RunsKept.of_held_text_waits (laws : TcpStorageLaws mem) {now : U64}
     (run : Tcp.held_text_waits mem before now = ok after) : RunsKept mem before after :=
   RowsKept.fronts
-    (held_text_waits_rows laws (fun _ => .refl) (fun _ _ _ _ => .trans) (fun _ => heldRow_holder _) run)
+    (held_text_waits_rows laws (fun _ => .refl) (fun _ => heldRow_holder _) run)
 
 /-! ## The segment chosen last: sent, put off or refused -/
 

@@ -16,12 +16,13 @@ namespace TcpLayerLate
 
 variable {M B E : Type} {row : conn.Conn B E}
 
-/-- A persist timer that stands still, with no first segment put off, leaves the text its time. -/
+/-- A row that owes text, with its persist timer still and no first segment put off, has a time for the text. -/
 def Timed (row : conn.Conn B E) : Prop :=
-  row.retrans.first_handoff = .None → row.timers.persist = seq.FAR → TextWaitsFrom row row.now.val
+  row.retrans.first_handoff = .None → row.timers.persist = seq.FAR → row.owes = true →
+    TextWaitsFrom row row.now.val
 
 /-- `start_wait` changes nothing on the row, so its timer runs already. -/
-theorem Timed.of_waited (still : TcpEffect.waitedRow row = row) (rests : TextRests row) : Timed row := fun first _ =>
+theorem Timed.of_waited (still : TcpEffect.waitedRow row = row) (rests : TextRests row) : Timed row := fun first _ _ =>
   have started := Started.of_waited row
   have due := (still ▸ started) first rests.una.symm rests.acked rests.waits
   .inl ((due.trans (Nat.add_le_add_left (TcpEffect.persistMsOf_open rests.window _) _)).trans (le_max_right _ _))

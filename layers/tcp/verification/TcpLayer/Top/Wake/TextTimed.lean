@@ -10,7 +10,7 @@ import TcpLayer.Top.Wake.TextWaited
 A SEND of text that no timer runs for sets the mark `text_untimed` of the host, and `held_text_waits` clears it. With the
 mark off, the text of every row that rests counts its wait from the host's clock at the latest (`TextTimed`). -/
 
-open Aeneas.Std fictionet_layer_tcp
+open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopJoin TcpLayerLate
 
 set_option autoImplicit false
@@ -35,7 +35,7 @@ theorem TextTimed.of_rows (rel : TcpRel mem laws config key cookieKey deviceMtu 
   obtain ⟨own, -, whole, -, due⟩ := inv.witness
   obtain ⟨inc, active, four, live, waits⟩ := rests_waits whole.rows slot rests
   have clock := inv.toRel.clock_inv.row_now_le i row slot
-  have from_ := ((due.window_waits i row inc active).now live waits).elim id fun ⟨first, far, _⟩ => timed first far
+  have from_ := ((due.window_waits i row inc active).now live waits).elim id fun ⟨first, far, owes⟩ => timed first far owes
   exact ⟨((whole.rows.slot_wf i row slot).connected four).una_since.trans clock, from_.later clock⟩
 
 /-- A new host has no connection. -/
@@ -59,22 +59,26 @@ theorem clock_grows (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
   rw [← latest_eq_host_clock rel, ← latest_eq_host_clock rel', TcpLayerTopTimersReset.latest_append]
   exact le_max_left _ _
 
-/-- A call after which the mark is off only when it was off, and that keeps the time of each row. -/
-theorem TextTimed.of_resting (timed : TextTimed mem s) (clock : s.clock.val ≤ s'.clock.val)
-    (mark : s'.text_untimed = false → s.text_untimed = false) (kept : RowsRel mem (fun _ => Resting) s s') :
-    TextTimed mem s' := fun off i row slot rests =>
-  have ⟨old, prior, resting⟩ := kept.back i row slot
-  have ⟨before, keeps⟩ := resting rests
-  (keeps _ (timed (mark off) i old prior before)).later clock
-
-/-- Such a call that may also start the timer of a row. -/
+/-- A call that keeps the mark, and starts the timer of a row or keeps the time of its text. -/
 theorem TextTimed.of_carried (timed : TextTimed mem s) (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
-    (mark : s'.text_untimed = false → s.text_untimed = false)
-    (kept : s'.text_untimed = false → RowsRel mem (fun _ => Carried) s s') : TextTimed mem s' :=
+    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') (mark : s'.text_untimed = s.text_untimed)
+    (kept : RowsRel mem (fun _ => Carried) s s') : TextTimed mem s' :=
   .of_rows rel' fun off i row slot rests =>
-    have ⟨old, prior, carried⟩ := (kept off).back i row slot
+    have ⟨old, prior, carried⟩ := kept.back i row slot
     (carried rests).imp_right fun ⟨before, keeps⟩ =>
-      (keeps _ (timed (mark off) i old prior before)).later (clock_grows rel rel')
+      (keeps _ (timed (mark.symm.trans off) i old prior before)).later (clock_grows rel rel')
+
+/-- A call that keeps the mark and the time of each row. -/
+theorem TextTimed.of_resting (timed : TextTimed mem s) (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') (mark : s'.text_untimed = s.text_untimed)
+    (kept : RowsRel mem (fun _ => Resting) s s') : TextTimed mem s' :=
+  timed.of_carried rel rel' mark (kept.mono fun _ _ _ => Resting.carried)
+
+/-- The table of a host in the relation has a count. -/
+theorem rows_counted (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) :
+    ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n := by
+  obtain ⟨-, _, inv, -⟩ := rel
+  obtain ⟨_, -, rows, -⟩ := inv.witness
+  exact rows.rows.count_ok.imp fun _ => And.left
 
 end TcpTop
