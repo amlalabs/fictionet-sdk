@@ -62,6 +62,7 @@ def PhaseRun
     ended.settle tcp udp mid marked = ok ((changed, resume), out)
 
 /-- What the rounds leave true, and the end of a phase keeps, holds after the phase. -/
+@[elab_as_elim]
 theorem PhaseRun.keeps
     {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {before changed resume : Bool}
     {Holds : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Prop}

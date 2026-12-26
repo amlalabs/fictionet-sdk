@@ -396,11 +396,7 @@ private theorem egress_round_tx_grant_trace
     simp only [uncurry_apply_pair] at returned
     obtain ⟨frames, turned⟩ := transport_turn_native_tx_grant_trace turn
     cases went with
-    | Sent | Full =>
-      cases Library.ok_inj returned
-      exact ⟨frames, turned⟩
-    | Nothing =>
-      obtain ⟨_, _, returned⟩ := Library.bind_ok_inv returned
+    | Sent | Full | Nothing =>
       cases Library.ok_inj returned
       exact ⟨frames, turned⟩
     | Retry =>
@@ -431,7 +427,8 @@ private theorem blocking_tx_grant_trace
     {start out : State} {before changed resume : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     ∃ frames, TxGrantTrace driver now start.dev frames out.dev := by
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+  obtain ⟨_, _, _, run, settled⟩ := run
+  rw [EgressEnd.settle_dev settled]
   cases run with
   | full drain => exact lower_drain_tx_grant_trace drain
   | ready drain turns =>

@@ -34,6 +34,13 @@ structure IpOwesFirst (rest : List StackBoundary.Frame) (ip : StackIp R MB) : Pr
   clock : ip.host.now.val < U64.max
   payload : ip.host.payload_max.1.val ≤ 65515 ∧ ip.host.payload_max.2.val ≤ 65535
 
+/-- IP told that it may send owes the same and still waits for nothing. -/
+theorem IpOwesFirst.unblocked (owes : IpOwesFirst rest before)
+    (ran : (ipTakes R MB).LayerInst.unblocked before = ok after) : IpOwesFirst rest after := by
+  have waits := unblocked_no_wait (mem := ipMem R MB) ran
+  rw [unblocked_shape (mem := ipMem R MB) ran] at waits ⊢
+  exact ⟨owes.owes, owes.gathers, waits, owes.clock, owes.payload⟩
+
 /-- A message settled away was an IPv6 one. -/
 private theorem NativeOwedTooBig.six {entries : Slice Pmtu6} {link : U32} {now expiry : U64}
     {packet : StackBoundary.Frame} (big : NativeOwedTooBig entries link now expiry packet) :
