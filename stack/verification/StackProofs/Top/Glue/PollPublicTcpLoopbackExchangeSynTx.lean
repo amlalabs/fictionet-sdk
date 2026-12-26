@@ -418,8 +418,9 @@ theorem bare_ip_loopback_native_syn_tx
       have h1 : (1#u64 : U64).val = 1 := rfl
       have hLim : seq.LIMIT.val ≤ U64.max := by unfold seq.LIMIT; scalar_tac
       omega))
-  have hEndRun : TcpEffect.SentEndRun bRef bMut eRef eMut rowSeated synPlan 32#usize false
-      rowSeated iss64 next64 := by
+  let cleared : LoopbackTcpRow := { rowSeated with incarnation.wait_v6 := 0#u128 }
+  have hEndRun : TcpEffect.SentEndRun bRef bMut eRef eMut cleared synPlan 32#usize false
+      cleared iss64 next64 := by
     have hTxt0 : (iss64 + 0#u64 : Result U64) = ok iss64 := by
       obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec (U64.add_spec (x := iss64) (y := 0#u64) (by scalar_tac))
       rwa [show v = iss64 from UScalar.eq_of_val_eq (by simpa using hvv)] at hv
@@ -432,13 +433,14 @@ theorem bare_ip_loopback_native_syn_tx
       unfold TcpEffect.sentHasFin TcpEffect.sentSynFin; dsimp only [synPlan]; unfold arrive.SYN arrive.FIN; decide
     exact .syn_only (by unfold TcpEffect.sentSynFin; dsimp only [synPlan]; unfold arrive.SYN arrive.FIN; decide)
       hHasFin hTxt0 (by rw [hHasSyn]; exact hNextAdd) (by rw [hHasFin]; exact hEnd0)
-  have hKarn : output.Conn.sent_karn bRef bMut eRef eMut rowSeated iss64 next64
+  have hKarn : output.Conn.sent_karn bRef bMut eRef eMut cleared iss64 next64
       rowSeated.incarnation.send.max 0#u64 =
-      ok { rowSeated with incarnation := { rowSeated.incarnation with
+      ok { cleared with incarnation := { cleared.incarnation with
         karn := { seq := next64, sent_at := 0#u64, active := true } } } :=
-    TcpEffect.sent_karn_arm_any bRef bMut eRef eMut rowSeated iss64 next64
-      rowSeated.incarnation.send.max 0#u64 (by rw [hSeatedEq]) (by rw [hSeatedEq]; exact hS.karnActive)
-  let self4 : LoopbackTcpRow := { rowSeated with incarnation := { rowSeated.incarnation with
+    TcpEffect.sent_karn_arm_any bRef bMut eRef eMut cleared iss64 next64
+      rowSeated.incarnation.send.max 0#u64 (by rw [hSeatedEq])
+      (by change rowSeated.incarnation.karn.active = false; rw [hSeatedEq]; exact hS.karnActive)
+  let self4 : LoopbackTcpRow := { cleared with incarnation := { cleared.incarnation with
     karn := { seq := next64, sent_at := 0#u64, active := true } } }
   let self5 : LoopbackTcpRow := TcpEffect.sentWithSend self4 synPlan next64 self4.flight
   have hRto : conn.Conn.rto_ms bRef bMut eRef eMut self5 = ok 1000#u64 := by
@@ -530,8 +532,8 @@ theorem bare_ip_loopback_native_syn_tx
       (.skip (by intro h; rw [hSeatedEq] at h; exact lt_irrefl _ h.1))
       (.no_resend (by rw [hSeatedEq]; exact hS.resend))
       (.off (by unfold alive.Conn.idle_on; rw [hSeatedEq, hS.idle]))
-      (by show TcpEffect.SentEndRun bRef bMut eRef eMut rowSeated synPlan 32#usize
-            (TcpEffect.sentRepairsFin rowSeated synPlan) rowSeated iss64 next64
+      (by show TcpEffect.SentEndRun bRef bMut eRef eMut cleared synPlan 32#usize
+            (TcpEffect.sentRepairsFin rowSeated synPlan) cleared iss64 next64
           rw [hRepFinFalse]; exact hEndRun)
       (.karn hNextNe hKarn)
       (.small_text (by change next64 > rowSeated.incarnation.send.max; rw [hSeatedEq]; exact hNextGt)

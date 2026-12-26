@@ -30,7 +30,7 @@ private theorem bare_prepare_ip {step : Option tx.IpStep} (quiet : BareQuiet s.l
   | some head =>
     obtain ⟨⟨_, _⟩, header, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨rfl, answer⟩ := quiet.header header
-    obtain ⟨⟨_, _, _⟩, answered, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨⟨_, _⟩, answered, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, synced, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
     rw [(StackEffect.sync_link_due_frame synced).1]

@@ -3,12 +3,14 @@ import LinkLayer.Top.WaitsAfterPrepare
 import LinkLayer.Top.ClockBound
 import StackProofs.Top.Glue.PollLowerCrossed
 import StackProofs.Top.Glue.PollPublicLinkPrepared
+import StackProofs.Top.Glue.PollUdpSourceCacheEgress
 import StackProofs.Top.Glue.PutOffWaits
 
 /-! # What IP put off, Link still waits for: a step below the transports
 
 The one place where a wait starts. IP offers its first message, Link has to look the hop up first, and IP keeps the
-message until the time Link named or, where it named none, until Link's wake or its progress. -/
+message until the time Link named or, where it named none, until Link's wake or its progress. Or the stack puts the
+lookup off, and Link does not hear of the hop before the lookups have their turn. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open LinkLayerTop IpLayerTop
@@ -57,46 +59,54 @@ private theorem prepared {there : StackDriven.LinkState} (held : PutOffWaits b.m
     (related : LinkRelated b there)
     (same : linkTakes.LayerInst.prepare s.link s.last_now = linkTakes.LayerInst.prepare there s.last_now)
     (called : LinkCalled .DEFAULT False s.link) (clock : s.link.now ≤ s.last_now) (low : s.last_now.val < U64.max / 2)
-    (ran : ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed) : PutOffWaits b.medium mid.link mid.ip := by
+    (ran : ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed) :
+    PutOffHeld b.medium mid := by
   cases ran with
-  | idle link ip => exact (held.ip (.prepare StackDriven.ipMem_laws ip)).link (.prepare link)
+  | idle link ip => exact .inr <| (held.ip (.prepare StackDriven.ipMem_laws ip)).link (.prepare link)
   | link link ip =>
+    refine .inr ?_
     rw [ip]
     exact held.link (.prepare link)
   | ip link ip now_ _ =>
-    exact ((held.ip (.prepare StackDriven.ipMem_laws ip)).link (.prepare link)).link (.header now_)
+    exact .inr <| ((held.ip (.prepare StackDriven.ipMem_laws ip)).link (.prepare link)).link (.header now_)
   | @refused _ _ _ _ why _ link ip refused dropped again =>
     have offered := held.ip (.prepare StackDriven.ipMem_laws ip)
-    exact (((offered.ip (.unsent (now := s.last_now) (why := why) dropped)).link (.prepare link)).link
+    exact .inr <| (((offered.ip (.unsent (now := s.last_now) (why := why) dropped)).link (.prepare link)).link
       (.header refused)).link (.prepare again)
   | deferred link ip later wanted again kept _ chosen =>
-    refine start related (same ▸ link) (called.prepare link) ?_ low ip later wanted again kept chosen
+    rcases wanted with wanted | ⟨-, -, off⟩
+    case inr => exact .inl off
+    refine .inr <| start related (same ▸ link) (called.prepare link) ?_ low ip later wanted again kept chosen
     have least := prepare_now_ge link
     have most := LinkLayerTop.ClockBound.prepare clock le_rfl link
     exact UScalar.eq_of_val_eq (by omega)
 
-/-- **A step below the transports keeps the wait.** -/
-theorem lower_step {i : p.Iface} {m : PublicModel p} {stack : Stack p.R p.MB} {now : time.Instant} {dev dev' : p.D}
-    {went : iface.Went} (held : PutOffWaits m.base.medium i.stack.link i.stack.ip) (reached : PublicLowerReached p i m)
+/-- **A step below the transports keeps the wait**, or puts a lookup off. -/
+theorem _root_.StackGlue.Poll.PutOffHeld.lower_step {i : p.Iface} {m : PublicModel p} {stack : Stack p.R p.MB}
+    {now : time.Instant} {dev dev' : p.D} {went : iface.Went} (held : PutOffHeld m.base.medium i.stack)
+    (reached : PublicLowerReached p i m)
     (run : iface.egress.InterfaceOf.lower_step p.driver i.stack now dev = ok (went, stack, dev')) :
-    PutOffWaits m.base.medium stack.link stack.ip := by
+    PutOffHeld m.base.medium stack := by
+  rcases held with off | held
+  · exact .inl (lower_step_lookups_stay_put_off run off)
   obtain ⟨_, staged⟩ := reached.lower.staged reached.unlimited_ready reached.maxTime
   obtain ⟨_, _, _, crossed⟩ := lower_step_crossed reached run
   obtain ⟨_, related, same⟩ := staged.prepared
   have free := set_receive_limit_eq StackEffect.Tx.linkMem i.stack.link core.num.Usize.MAX
   have prepared {mid plan linkCrossed ipCrossed}
       (ran : ColdWildcardLowerPrepared (unlimitedStack i.stack) mid plan linkCrossed ipCrossed) :
-      PutOffWaits m.base.medium mid.link mid.ip :=
+      PutOffHeld m.base.medium mid :=
     prepared (s := unlimitedStack i.stack) (held.link (.set_receive_limit free)) related same
       (reached.called.set_receive_limit free) reached.ready.linkClock (stack_time_half reached.maxTime) ran
-  suffices PutOffWaits m.base.medium (unlimitedStack stack).link stack.ip from
-    this.link (.set_receive_limit (set_receive_limit_eq StackEffect.Tx.linkMem _ stack.link.receive_limit))
+  suffices PutOffHeld m.base.medium (unlimitedStack stack) from
+    this.imp_right (·.link (.set_receive_limit
+      (set_receive_limit_eq StackEffect.Tx.linkMem _ stack.link.receive_limit)))
   cases crossed with
   | nothing ran | full ran => exact prepared ran
-  | link ran _ _ _ emitted _ progress =>
-    exact ((prepared ran).link (.emit emitted)).timed (.lower_progress progress) (lower_progress_put_off progress) id
-  | ip ran _ _ _ emitted _ wrapped => exact ((prepared ran).ip (.emit emitted)).link (.wrap wrapped)
-
-#print axioms lower_step
+  | link ran _ _ _ emitted _ progress _ _ same =>
+    exact (prepared ran).imp same.trans fun held =>
+      (held.link (.emit emitted)).timed (.lower_progress progress) (lower_progress_put_off progress) id
+  | ip ran _ _ _ emitted _ wrapped _ _ _ _ same =>
+    exact (prepared ran).imp same.trans fun held => (held.ip (.emit emitted)).link (.wrap wrapped)
 
 end StackGlue.Poll.PutOffWaits

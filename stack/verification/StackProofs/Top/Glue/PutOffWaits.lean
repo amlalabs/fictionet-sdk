@@ -32,6 +32,11 @@ structure PutOffWaits (medium : fictionet_layer_link.Medium) (link : ArrayLink) 
     WaitsUntil link (core.num.U32.from_be_bytes hop) t ∨
       LookupOwed link (core.num.U32.from_be_bytes hop) ∧ ∀ later, PutOff ip later (IpLayerWire.addrOf (.V4 hop))
 
+/-- `PutOffWaits` on the stack in a poll. A lookup that is put off is not Link's yet: IP hears of it when the lookups
+have their turn. -/
+def PutOffHeld (medium : fictionet_layer_link.Medium) (s : Stack R MB) : Prop :=
+  s.lookups = .PutOff ∨ PutOffWaits medium s.link s.ip
+
 namespace PutOffWaits
 
 /-- Link's calls that keep the lookups. -/
