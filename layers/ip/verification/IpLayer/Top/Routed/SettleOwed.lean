@@ -40,17 +40,19 @@ theorem RoutedAt.ticked (at_ : RoutedAt mem c₀ h s st) {eff : U64} (run : Host
   exact ⟨at_.with_host (at_.inv.withNow (by omega) (by omega)) rfl, rfl, by rw [callNow_val]; omega⟩
 
 /-- The clock goes on, and the next hops whose time has come are forgotten. -/
-theorem RoutedAt.set_now (at_ : RoutedAt mem c₀ h s st) (run : Host.set_now mem s.host now = ok host) :
-    RoutedAt mem c₀ h { s with host } st := by
+theorem RoutedInv.set_now {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+    {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
+    (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (run : Host.set_now mem s.host now = ok host) :
+    RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host } q ∧ redirOf host = redirOf s.host := by
   have value := set_now_now_val mem _ _ _ run
-  have below := at_.inv.nowBelowMax
+  have below := inv.nowBelowMax
   rw [callNow_val] at value
   rw [set_now_route_cache_eq] at run
   cases Library.ok_inj run
   dsimp only at value
   generalize (if callNow now > s.host.now then callNow now else s.host.now) = eff at value ⊢
-  have inv := at_.inv.withNow (now := eff) (by omega) (by omega)
-  refine at_.with_host (routedInv_frame inv [.last4, .last4Until, .last6, .last6Until] [] (by ip_frame_same)
+  have inv := inv.withNow (now := eff) (by omega) (by omega)
+  refine ⟨routedInv_frame inv [.last4, .last4Until, .last6, .last6Until] [] (by ip_frame_same)
     (by ip_frame_same) (by
       routed_frame_rest
       case last4 =>
@@ -76,7 +78,12 @@ theorem RoutedAt.set_now (at_ : RoutedAt mem c₀ h s st) (run : Host.set_now me
           · cases same
           · rename_i later
             simp only [ite_eq_right later]
-            exact inv.routeCache.last6_valid src dst nh same)) rfl
+            exact inv.routeCache.last6_valid src dst nh same), rfl⟩
+
+/-- The clock goes on, and the next hops whose time has come are forgotten. -/
+theorem RoutedAt.set_now (at_ : RoutedAt mem c₀ h s st) (run : Host.set_now mem s.host now = ok host) :
+    RoutedAt mem c₀ h { s with host } st :=
+  at_.with_host (at_.inv.set_now run).1 (at_.inv.set_now run).2
 
 /-- **`settle_owed` drops the first messages owed while they do not fit their paths**, each with an event of the rules
 at any time `t` one asks for. A message still owed is what `LeftOwed` names. -/

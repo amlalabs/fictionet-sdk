@@ -125,7 +125,7 @@ theorem v4_arrive_spec
       s, q, [], Or.inl (.refl ..), hinv, rfl, rfl, Or.inr ⟨.recv4 (wire p.val) (castOf link) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
         Or.inl ⟨rfl, rfl, Or.inl ⟨hinv, rfl, rfl⟩⟩⟩⟩
   | some h =>
-    obtain ⟨hwf, hclean, _, hmean_ex, hhl, htl, htos, hid, _, hmf, hfo, httl, hpr, hsrc, hdst⟩ := htaken.left
+    obtain ⟨hwf, hclean, _, hmean_ex, hhl, htl, htos, hid, _, hmf, hfo, _, hpr, hsrc, hdst⟩ := htaken.left
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
       (addressed4_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
         hinv.groups4Len hinv.groups4Take hinv.none_taken4 (by rw [hinv.cfgEq]) h.source h.destination link)
@@ -246,7 +246,7 @@ theorem v4_arrive_spec
           exact ⟨h1, hclsD, h2, h3, h4⟩
         obtain ⟨a, h', hdel⟩ :=
           v4_deliver_spec mem c e4 e6 g4 g6 s q hinv now t link p h ac hot hwf hclean hwh hmean_ex
-            hhl htl httl hpr hsrc hdst hac_not hac_acq haddr hours hbc hmc'
+            hhl htl hpr hsrc hdst hac_not hac_acq haddr hours hbc hmc'
         have hdel_op := hdel.run
         have ha_ok := hdel.not_refused
         have hres := hdel.settle
