@@ -4,9 +4,9 @@ import StackProofs.Top.Accept.HeldBack
 
 NOT PROVED. `lost_text` reads this lemma; nothing else is in this file.
 
-* `text_fits`: over IPv4 TCP loses no segment of text for its size. TCP makes no segment longer than the path it knows takes,
-  and takes a shorter path from IP's refusal before it sends again. IP refuses only what is longer than the path, whose MTU is
-  the device's or at least 552. No Top fact of IP says so of the size that its refusal names. -/
+* `text_fits`: over IPv4 TCP loses no segment of text for its size. Such a segment is no longer than the device takes, and
+  fits the limit that IP's refusal names, unless that is below 68 (`TcpRel.lost_size`). IP refuses only what is longer than the
+  path, whose MTU is the device's or at least 552; but no Top fact of IP says so of the limit that it names. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
