@@ -9,6 +9,7 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.LowersPath
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.PathCong
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Timer.SmallLimit
 import TcpLayer.Effect.Tcp.TooLargeChosen
+import TcpLayer.Lemmas.Timers.RowUnsent.LossesDue
 import TcpLayer.Lemmas.Timers.RowUnsent.ResolutionReport
 import TcpLayer.Lemmas.Timers.RowUnsent.Told
 
@@ -42,7 +43,7 @@ open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 open TcpLayerTopRowsInvPlusPrepare (TimerRowUnsentPlus)
 open TcpLayerTopTimersRowEmit (prepare_row_origin_spec)
 open TcpLayerTopRowPath (RowPathCong cfgPath rowIpVersion rowOptions)
-open TcpLayerTopTimersRowUnsentCond (RefusalTold RefusedIn)
+open TcpLayerTopTimersRowUnsentCond (LossesDue RefusalTold RefusedIn)
 open TcpLayerScoreboard (ok_inj ok_of_spec)
 
 set_option autoImplicit false
@@ -56,12 +57,13 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- `Layer.unsent` on `Prepared.Row at_` keeps `TcpTopInvPlus`, and a wait that it ends is told. -/
-theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+/-- A refusal that puts nothing off keeps `TcpTopInvPlus`, and a wait that it ends is told. -/
+private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s')) (selected : s'.prepared = .Row at_)
-    (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) (f : Nr) :
+    (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) (f : Nr)
+    (waits : ¬ TcpEffect.PutsOff s' f) :
     ∃ s'' es', (tcpTakes mem).LayerInst.unsent s' now f = ok s'' ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
         (h ++ [.down (.request hd.requested), .unsent f]) ∧
@@ -75,8 +77,6 @@ theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
   have rel' := H'.toRel
   obtain ⟨row, hslot, ready0, _, _, _, heff_eq, hrow_now0, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
-  by_cases waits : TcpEffect.PutsOff s' f
-  · exact put_off_step now hd at_ H prep selected H' waits hslot
   have ⟨cnt, hcnt, hat_lt, hr_at⟩ := hslot
   have clockAt : Machines.callTime now ≤ s'.clock.val := by
     have v := congrArg UScalar.val heff_eq
@@ -433,11 +433,33 @@ theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
         exact ⟨rfl, TcpLayerSizeRefusal.lowersPath_small _ cs₀ _ _ _ limit.val (smallLimit limit rfl)⟩
       | _ => trivial)
 
+/-- `Layer.unsent` on `Prepared.Row at_` keeps `TcpTopInvPlus`, a wait that it ends is told, and no segment is lost
+for want of a route. -/
+theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (at_ : Usize) (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s')) (selected : s'.prepared = .Row at_)
+    (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) (f : Nr) :
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+    ∃ s'' es', (tcpTakes mem).LayerInst.unsent s' now f = ok s'' ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
+        (h ++ [.down (.request hd.requested), .unsent f]) ∧
+      r.At (r.clock (l ++ es) now) es' ∧
+      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
+      RefusalTold mem at_ s' s'' es' ∧ LossesDue es' := by
+  by_cases waits : TcpEffect.PutsOff s' f
+  · obtain ⟨_, slot, -⟩ := prepare_row_origin_spec now hd at_ H.toRel prep selected H'.toRel
+    exact put_off_step now hd at_ H prep selected H' waits slot
+  obtain ⟨s'', es', run, kept, atTime, onTime, told⟩ := lost_told now hd at_ H prep selected H' f waits
+  refine ⟨s'', es', run, kept, atTime, onTime, told, .of_crossed rfl H'.kept kept.kept fun why here => ?_⟩
+  obtain rfl : why = f := by simpa using here
+  exact ⟨fun is => waits ⟨⟨at_, selected⟩, .inr is⟩, fun is => waits ⟨⟨at_, selected⟩, .inl is⟩⟩
+
 /-- Direct `TcpTopInvPlus` discharge of `Layer.unsent` on `Prepared.Row at_`. -/
 theorem timer_row_unsent_plus_of_minimal :
     TimerRowUnsentPlus mem laws config key cookieKey deviceMtu := by
   intro s s' l es h now hd at_ m r H prep selected H' f
-  obtain ⟨s'', es', run, kept, atTime, onTime, _⟩ := timer_row_unsent_told now hd at_ H prep selected H' f
+  obtain ⟨s'', es', run, kept, atTime, onTime, -⟩ := timer_row_unsent_told now hd at_ H prep selected H' f
   exact ⟨s'', es', run, kept, atTime, onTime⟩
 
 end TcpLayerTopAssemblyDischarges

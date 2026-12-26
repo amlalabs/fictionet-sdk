@@ -42,7 +42,8 @@ theorem step_on_clock {s s' : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {es : 
 theorem OpenResolutionRelWithSettle.of_rows_step
     {s s' : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {h : List LayerEvSettle} (now : U64) {crossed : List LayerEv}
     (related : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h)
-    (quiet : crossed.filterMap crossedResolution = []) {taken : Usize → Nat} (rows : RowsTaken mem taken s s')
+    (quiet : crossed.filterMap crossedResolution = []) (whole : ∀ why, .unsent why ∉ crossed)
+    {taken : Usize → Nat} (rows : RowsTaken mem taken s s')
     (step : ∀ {l hBase settled}, Lasting settled → TcpTopInvPlus mem laws config key cookieKey deviceMtu s l hBase →
       NamesOk mem settled s l →
       let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -55,7 +56,8 @@ theorem OpenResolutionRelWithSettle.of_rows_step
   obtain ⟨kept, hBase, base⟩ := related
   obtain ⟨es, after, timed, onTime, names⟩ := step (lasting_settledBefore log) base.1 base.2.1
   exact ⟨_, step_on_clock kept base
-    (base.of_ordinary ⟨after, names⟩ quiet (·.of_waiterKept (.of_taken rows)) (·.of_taken · rows)) timed onTime⟩
+    (base.of_ordinary ⟨after, names⟩ quiet (·.of_waiterKept (.of_taken rows)) (·.of_taken · rows)
+      (.of_crossed rfl base.1.kept after.kept fun why here => (whole why here).elim)) timed onTime⟩
 
 /-- A step of the rows that the base history reads as one call of the application at the time `now`, which sends nothing. -/
 theorem OpenResolutionRelWithSettle.of_in_place
@@ -77,7 +79,8 @@ theorem OpenResolutionRelWithSettle.of_in_place
   obtain ⟨kept, hBase, base⟩ := related
   obtain ⟨es, after, timed, onTime, names, sends⟩ := step (lasting_settledBefore log) base.1 base.2.1
   obtain ⟨rel, timed, onTime⟩ := step_on_clock kept base
-    (base.of_ordinary ⟨after, names⟩ rfl (·.of_waiterKept (.of_taken rows)) (·.of_taken · rows)) timed onTime
+    (base.of_ordinary ⟨after, names⟩ rfl (·.of_waiterKept (.of_taken rows)) (·.of_taken · rows)
+      (.of_crossed rfl base.1.kept after.kept (by simp))) timed onTime
   exact ⟨_, rel, timed, onTime, by rwa [project_map_base]⟩
 
 end TcpLayerTopJoin
