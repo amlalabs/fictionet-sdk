@@ -55,33 +55,47 @@ theorem entries_take (l : List (TcpProtoSpec.Ev Message)) (j : Nat) : ∃ a, a <
       | dropped => exact ⟨_ :: b, List.cons_prefix_cons.mpr ⟨rfl, begins'⟩, is'⟩
       | _ => exact ⟨_ :: a, List.cons_prefix_cons.mpr ⟨rfl, begins⟩, by simp [entries, is]⟩
 
-/-- The time limit in force is the last one on the record. -/
-theorem userTimeoutNow_record {record : List (Tagged Message)} (whole : ∀ x ∈ record, ∀ e, x.ev ≠ .rebuilt e) :
-    userTimeoutNow (entries (record.map Tagged.ev)) = (limitsOf record).getLast?.getD none := by
-  suffices (entries (record.map Tagged.ev)).filterMap (fun
-      | .user _ (.setUserTimeout ms) => some ms
-      | _ => none) = limitsOf record by
-    rw [← this]
-    simp only [userTimeoutNow, lastCall, ← List.head?_reverse, List.filterMap_reverse]
-    congr 3
-    refine List.filterMap_congr fun e _ => ?_
-    cases e with
-    | user _ call => cases call <;> rfl
-    | _ => rfl
+/-- The last call of one kind is the last such thing that the record was given. -/
+private theorem lastCall_record {A : Type} {pick : TcpProtoSpec.UserCall → Option A} {read : Given → Option A}
+    (same : ∀ call, pick call = (givenOf call.toAsk).bind read) {record : List (Tagged Message)}
+    (whole : ∀ x ∈ record, ∀ e, x.ev ≠ .rebuilt e) :
+    lastCall (entries (record.map Tagged.ev)) pick = ((givenOn record).filterMap read).getLast? := by
+  rw [lastCall, List.filterMap_reverse, List.head?_reverse]
+  congr 1
   induction record with
   | nil => rfl
   | cons x rest ih =>
-    rw [← List.singleton_append, List.map_append, Uniq.entries_append, List.filterMap_append, limitsOf_append,
-      ih fun y there => whole y (List.mem_cons_of_mem _ there)]
+    rw [← List.singleton_append, List.map_append, Uniq.entries_append, List.filterMap_append, givenOn_append,
+      List.filterMap_append, ih fun y there => whole y (List.mem_cons_of_mem _ there)]
     congr 1
     obtain ⟨_, _, ev⟩ := x
     cases ev with
     | rebuilt e => exact (whole _ List.mem_cons_self e rfl).elim
     | entry e =>
       cases e with
-      | user _ call => cases call <;> rfl
+      | user _ call =>
+        simp only [List.map_cons, List.map_nil, entries, givenOn, same, List.filterMap_cons, List.filterMap_nil]
+        cases givenOf call.toAsk <;> simp [List.filterMap_cons]
       | _ => rfl
     | _ => rfl
+
+/-- The time limit in force is the last one on the record. -/
+theorem userTimeoutNow_record {record : List (Tagged Message)} (whole : ∀ x ∈ record, ∀ e, x.ev ≠ .rebuilt e) :
+    userTimeoutNow (entries (record.map Tagged.ev)) = (limitsOf record).getLast?.getD none :=
+  congrArg (Option.getD · none) (lastCall_record (fun call => by cases call <;> rfl) whole)
+
+/-- Keep-alives go when the record says so last. -/
+theorem keepAliveNow_record {record : List (Tagged Message)} (whole : ∀ x ∈ record, ∀ e, x.ev ≠ .rebuilt e) :
+    (keepAliveNow tcpEndpointConfig (entries (record.map Tagged.ev))).1 = (probesOf record).getLast?.getD false := by
+  rw [probesOf, ← lastCall_record (pick := fun | .setKeepAlive on _ => some on | _ => none)
+    (fun call => by cases call <;> rfl) whole]
+  simp only [keepAliveNow, lastCall]
+  induction (entries (record.map Tagged.ev)).reverse with
+  | nil => rfl
+  | cons e rest ih =>
+    cases e with
+    | user _ call => cases call <;> first | rfl | exact ih
+    | _ => exact ih
 
 theorem Closes.closed {ev : TcpProtoSpec.Ev Message} (closes : Closes ev) :
     ∃ t cause, ev = .entry (.wire (.closed t cause)) := by
@@ -109,7 +123,7 @@ def KeepsOff (record : List (Tagged Message)) : Prop :=
 /-- **A connection that heard no more than the answer to its SYN and is over has timed out**, a millisecond over three
 minutes after one of its segments, or when the time that the program set for it has passed since one. -/
 theorem timed_out (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies) (named : nm ∈ names log)
-    (answers : AnswersHeard (subLog nm log)) (stays : ∀ x ∈ subLog nm log, ¬ UserLeft x.ev)
+    (answers : AnswersHeard (subLog nm log)) (finless : Finless (subLog nm log)) (stays : ∀ x ∈ subLog nm log, ¬ UserLeft x.ev)
     (off : KeepsOff (subLog nm log)) {c : Inc Message} (last : (cs nm).getLast? = some c)
     (over : ended c.proto = true) :
     ∃ before x after t, subLog nm log = before ++ x :: after ∧ x.ev = .entry (.wire (.closed t .timeout)) ∧
@@ -146,7 +160,7 @@ theorem timed_out (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log c
       | user _ call => cases call <;> cases read
       | _ => cases read
     | _ => rfl
-  obtain ⟨pre, t, post, split, e, inside, starts, late⟩ := over_answered reads named stays answers at_ still over
+  obtain ⟨pre, t, post, split, e, inside, starts, late⟩ := over_answered reads named stays answers finless at_ still over
   obtain ⟨a, v, b, own, rfl, closes⟩ := entries_split split
   have whole := (reads.1 nm named).2.2.2.2.2.1
   rw [logs, List.map_cons, List.flatten_cons, show first.own = first.log by rw [Conn.log, carried, List.nil_append],
@@ -182,7 +196,5 @@ theorem TcpRel.record_time_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     (inside : x ∈ subLog id (toHostLog (project l))) {e : Entry Msg} (is : x.ev = .entry e) : e.time ≤ s.clock.val := by
   obtain ⟨-, _, inv, -⟩ := rel
   exact inv.toRel.clock_inv.host_time_le _ (Uniq.mem_subLog inside) _ (congrArg Ev.time is)
-
-#print axioms timed_out
 
 end TcpTop

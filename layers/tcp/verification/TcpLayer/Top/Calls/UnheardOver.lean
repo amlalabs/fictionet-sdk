@@ -25,12 +25,48 @@ def UserLeft : TcpProtoSpec.Ev Message → Prop
   | .entry (.reclaimed _) => True
   | _ => False
 
+/-- What the entries of a record say to the protocol. -/
+def protoOf (record : List (Tagged Message)) : List Event := proj (entries (record.map Tagged.ev))
+
 /-- All that a record heard is the answer to its SYN. -/
 def AnswersHeard (record : List (Tagged Message)) : Prop :=
   ∀ x ∈ record, Heard x.ev → ∃ y m, x.ev = .entry (.received y m) ∧ IsAnswer y
 
 theorem AnswersHeard.of_unheard {record : List (Tagged Message)} (unheard : ∀ x ∈ record, ¬ Heard x.ev) :
     AnswersHeard record := fun x there heard => (unheard x there heard).elim
+
+/-- The connection took no FIN of the peer. -/
+def Finless (record : List (Tagged Message)) : Prop := ∀ a, peerFinSeq a (protoOf record) = none
+
+/-- Every event of the record is an entry of its own, and has the segment that it received. -/
+def Shaped (record : List (Tagged Message)) : Prop :=
+  ∀ x ∈ record, (∀ e, x.ev ≠ .rebuilt e) ∧ ∀ r, x.ev ≠ .entry (.wire (.received r))
+
+/-- A segment that the protocol received is on such a record, as it came. -/
+theorem Shaped.received {record : List (Tagged Message)} (shaped : Shaped record) {r : Rx}
+    (inside : .received r ∈ protoOf record) : ∃ m, ∃ x ∈ record, x.ev = .entry (.received r m) := by
+  obtain ⟨e, inside, read⟩ := List.mem_filterMap.mp inside
+  have logged := Uniq.entry_mem (by rintro _ _ _ rfl; cases read) (fun rebuilt => by
+    obtain ⟨x, there, is⟩ := List.mem_map.mp rebuilt
+    exact (shaped x there).1 _ is) inside
+  obtain ⟨x, there, is⟩ := List.mem_map.mp logged
+  cases e with
+  | received _ m => cases read; exact ⟨m, x, there, is⟩
+  | wire e => obtain rfl := Option.some.inj read; exact ((shaped x there).2 _ is).elim
+  | user _ call => cases call <;> cases read
+  | _ => cases read
+
+theorem Shaped.unheard {record : List (Tagged Message)} (shaped : Shaped record) (unheard : ∀ x ∈ record, ¬ Heard x.ev) :
+    rxs (protoOf record) = [] := List.eq_nil_iff_forall_not_mem.mpr fun r inside => by
+  obtain ⟨e, there, is⟩ := List.mem_filterMap.mp inside
+  cases e <;> cases is
+  obtain ⟨_, x, there, is⟩ := shaped.received there
+  exact unheard x there (is ▸ trivial)
+
+theorem Shaped.finless {record : List (Tagged Message)} (shaped : Shaped record) (unheard : ∀ x ∈ record, ¬ Heard x.ev) :
+    Finless record := fun _ => peerFin_of_finless fun _ inside =>
+  let ⟨_, x, there, is⟩ := shaped.received inside
+  (unheard x there (is ▸ trivial)).elim
 
 theorem no_hard_icmp (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (answers : AnswersHeard (subLog nm log)) :
     ∀ x ∈ subLog nm log, ∀ t passive, x.ev ≠ .entry (.wire (.closed t (.hardIcmp passive))) := by
@@ -74,6 +110,15 @@ theorem AnswersHeard.plain (reads : HostReads cfgOf secret tolPpm cfg log cs coo
   refine ⟨no_rebuilt reads answers x there, fun _ _ _ is => ?_⟩
   obtain ⟨_, _, segment, -⟩ := answers x there (by rw [is]; trivial)
   cases is.symm.trans segment
+
+theorem AnswersHeard.shaped (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log)
+    (answers : AnswersHeard (subLog nm log)) : Shaped (subLog nm log) := fun x inside =>
+  ⟨no_rebuilt reads answers x inside, fun r is => by
+    have logged := (reads.1 nm named).ownEvents ▸ List.mem_map_of_mem (f := Tagged.ev) inside
+    obtain ⟨_, own, logged⟩ := List.mem_flatten.mp logged
+    obtain ⟨c, member, rfl⟩ := List.mem_map.mp own
+    obtain ⟨_, -, -, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c member
+    exact trace.1 (.wire (.received r)) (mem_entries (.inl is) (List.mem_append_right _ logged))⟩
 
 variable (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies) (named : nm ∈ names log)
   (unheard : ∀ x ∈ subLog nm log, ¬ Heard x.ev) (stays : ∀ x ∈ subLog nm log, ¬ UserLeft x.ev)
@@ -174,7 +219,9 @@ theorem closed_by_timeout (unheard : ∀ x ∈ subLog nm log, ¬ Heard x.ev) {x 
   have silent := proto_unheard reads named unheard at_
   rw [Conn.proto, split] at silent
   rw [split] at trace alone
-  refine (closed_alone trace (fun e there => alone e (List.mem_append_left _ there)) (fun j _ => ?_) fun passive same =>
+  refine (closed_alone trace (fun e there => alone e (List.mem_append_left _ there))
+    (AnswersOnly.of_unheard (List.eq_nil_of_sublist_nil (silent ▸
+      ((List.sublist_append_left ..).filterMap _).filterMap _))).fin (fun j _ => ?_) fun passive same =>
     no_hard_icmp reads (.of_unheard unheard) x inside t passive (same ▸ is)).1
   exact List.eq_nil_of_sublist_nil (silent ▸
     (((List.take_sublist j pre).trans (List.sublist_append_left ..)).filterMap _).filterMap _)
@@ -182,7 +229,7 @@ theorem closed_by_timeout (unheard : ∀ x ∈ subLog nm log, ¬ Heard x.ev) {x 
 /-- **When the first log of a record that heard only the answer is over, it has timed out**, a millisecond over three
 minutes after one of its segments, or when the time that the program set for it has passed since one. After the answer
 keep-alives were never on (`still`). -/
-theorem over_answered (answers : AnswersHeard (subLog nm log)) {c : Inc Message} (at_ : (cs nm)[0]? = some c)
+theorem over_answered (answers : AnswersHeard (subLog nm log)) (finless : Finless (subLog nm log)) {c : Inc Message} (at_ : (cs nm)[0]? = some c)
     (still : ∀ j, (keepAliveNow tcpEndpointConfig ((entries c.log).take j)).1 = true →
       rxs (proj ((entries c.log).take j)) = []) (over : ended c.proto = true) :
     ∃ pre t post, entries c.log = pre ++ .wire (.closed t .timeout) :: post ∧
@@ -194,12 +241,13 @@ theorem over_answered (answers : AnswersHeard (subLog nm log)) {c : Inc Message}
   have begins := first_begins reads named at_
   have recorded e (inside : e ∈ entries c.log) := List.mem_map.mp (begins.subset (Plain.entry
     (fun ev there => AnswersHeard.plain reads answers ev (begins.subset there)) inside))
-  refine over_alone trace (alone_of_answers reads named stays answers member recorded) still (fun t passive inside => ?_) over
+  have fin : peerFinSeq c.agreed (proj (entries c.log)) = none := by
+    obtain ⟨more, whole⟩ := begins
+    refine peerFin_append (q := proj (entries more)) ?_
+    rw [← SendStream.proj_append, ← Uniq.entries_append, whole]
+    exact finless _
+  refine over_alone trace (alone_of_answers reads named stays answers member recorded) fin still (fun t passive inside => ?_) over
   obtain ⟨x, there, is⟩ := recorded _ inside
   exact no_hard_icmp reads answers x there t passive is
-
-#print axioms over_answered
-#print axioms closed_by_timeout
-#print axioms proto_unheard
 
 end TcpTop

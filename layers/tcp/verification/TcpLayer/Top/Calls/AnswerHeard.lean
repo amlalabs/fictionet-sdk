@@ -1,4 +1,3 @@
-import RfcFormTcpHeldActiveOpen
 import RfcFormTcpSettle.Form
 import TcpLayer.Lemmas.Close.Abort.Records.PathLimitGe32OfRoom
 import TcpLayer.Top.Calls.AloneOver
@@ -10,7 +9,7 @@ import TcpLayer.Top.Calls.SegmentOnRecord
 
 "If the ACK is acceptable ... the SYN bit is on ... change the connection state to ESTABLISHED" (RFC 9293 3.10.7.3).
 `answer_processed`: nothing else can become of it while the path has room for an octet. `answer_heard`: the path has room
-(`OnlyLogged.path_carries`), so the first segment on the record is the answer to the SYN (`IsAnswer`). -/
+(`OnlyLogged.path_carries`), so the first segment on the record is the answer to the SYN (`IsAnswer`), without a FIN. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.HostCalls.Uniq
@@ -76,9 +75,9 @@ theorem answer_heard (reads : HostReads (tcpLocalConfigOf receiveBytes mtu) key 
     (below : ∀ done, tcpReadingWithSettle.below done (.record u) = .host (.segment src dst (r.input m)))
     (took : .segment src dst (r.input m) ∈ x.below nm) (enters : Enters src (r.input m))
     (bare : optionArea r.bytes = []) (flags : (parseHeader r.bytes).flags = .ofNat 18)
-    (acks : (parseHeader r.bytes).ack = tx.seg.header.seq + 1) : IsAnswer r := by
-  have record := reads.1 nm (mem_names_of_conn_mem (mem_subLog opened))
-  obtain ⟨c, net, q, first, carried, over, tag, proto, events, recv, waits, selected⟩ :=
+    (acks : (parseHeader r.bytes).ack = tx.seg.header.seq + 1) :
+    IsAnswer r ∧ r.seg.header.flags.fin = false := by
+  obtain ⟨c, net, _, -, -, over, tag, -, events, recv, waits, selected⟩ :=
     first_came reads openFirst clean opened notRebuilt place came unheard went sent syn
   obtain ⟨_, isPair, rfl, rfl, -⟩ := took_segment took
   obtain rfl := tag.1 _ isPair
@@ -109,15 +108,7 @@ theorem answer_heard (reads : HostReads (tcpLocalConfigOf receiveBytes mtu) key 
   have processed := answer_processed events recv waits selected flags (by rw [header, acks]) (no_timestamps recv.1 bare)
     admitted.2 (Bool.eq_false_iff.mpr fun is => Bool.false_ne_true (admitted.1.symm.trans (group is))) (by omega)
   have syn : r.seg.isSyn = true := by simp [Segment.isSyn, flags]; rfl
-  have none_ : peerSyn (protoOf ((subLog nm log).take n)) = none := by
-    unfold phase at waits
-    split at waits <;> [cases waits; (split at waits <;> [cases waits; simp_all])]
-  obtain ⟨i, at_⟩ := List.mem_iff_getElem?.mp opened
-  have passiveFirst := passiveFirst_of_hostRules reads.2 nm
-  obtain rfl := open_index_zero record openFirst passiveFirst at_ rfl
-  exact ⟨syn, processed, by rw [flags]; rfl, start_rx_active_of_active record openFirst passiveFirst at_ rfl first
-    (by rw [(first_of_recReads record first).1]; rfl) _ r q proto none_ syn processed⟩
-
-#print axioms answer_heard
+  exact ⟨⟨syn, processed, first_active reads openFirst clean opened notRebuilt place came unheard syn processed⟩,
+    by rw [flags]; rfl⟩
 
 end TcpTop
