@@ -375,7 +375,9 @@ theorem ipNativeRouted_prepare_stages_from
       refine ⟨{ h0c with icmp := P.ring, now := P.clock }, { st_a with q := q_restored },
         (P.drops.map (Whole.Ev.outTooBig (callNow now).val)).map (fun e => .evolved (.normal e)),
         by simp [hne0, hrun_settle], hinv1_r, .of_plain hrun_nat (fun e he _ is_ => by
-          obtain ⟨ev, hev, rfl⟩ := List.mem_map.mp he; obtain ⟨f, _, rfl⟩ := List.mem_map.mp hev; cases is_; rfl),
+          obtain ⟨ev, hev, rfl⟩ := List.mem_map.mp he; obtain ⟨f, _, rfl⟩ := List.mem_map.mp hev; cases is_; rfl)
+          (fun e he => by
+            obtain ⟨ev, hev, rfl⟩ := List.mem_map.mp he; obtain ⟨f, _, rfl⟩ := List.mem_map.mp hev; rfl),
         (fun e he => by
           obtain ⟨ev, hev, rfl⟩ := List.mem_map.mp he; obtain ⟨f, _, rfl⟩ := List.mem_map.mp hev
           rfl),
