@@ -376,8 +376,9 @@ private theorem rounds_kept {s out : p.State} {before changed noFull : Bool} {en
       Turn s ∧ EgressRoundAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp s before
         (.stop out changed (.quiet asked)) true := by
   induction run with
-  | stop done =>
-    refine ⟨here.stop laws done, round_stop laws kept here carried done, fun asked once => ⟨_, _, here, carried, ?_⟩⟩
+  | @stop _ _ before _ _ _ done =>
+    refine ⟨here.stop laws done, round_stop laws kept here carried done, fun asked once =>
+      ⟨_, before, here, carried, ?_⟩⟩
     subst once
     cases done with
     | quiet reads idle => exact .quiet reads idle
@@ -404,7 +405,7 @@ private theorem phase_ends {start out : p.State} {before changed resume noFull :
     have there := (here.lower_drain laws lower).expire laws ended
     exact ⟨there.settle laws settled, ⟨_, _, _, expired lower ended, settled⟩,
       fun _ => .inr ⟨rfl, _, _, _, there, expired lower ended, settled⟩⟩
-  | @ready _ _ _ _ _ _ _ _ _ _ _ last lower turns settled =>
+  | @ready _ _ _ _ _ _ _ _ _ _ last lower turns settled =>
     obtain ⟨there, between, round⟩ := rounds_kept laws kept turns (here.drained laws lower) (drained lower)
     refine ⟨there.settle laws settled, ⟨_, _, _, between, settled⟩, fun once => ?_⟩
     subst once
@@ -422,9 +423,10 @@ private theorem phase_kept {start out : p.State} {before changed resume noFull :
     (here : PublicLoopState p isIp start) (carried : Between tcpIdle start) :
     PublicLoopState p isIp out ∧ Between false out ∧
       (resume = false → LoopEnd p isIp udpEmpty tcpIdle now (Between tcpIdle) (Turn tcpIdle) out noFull) := by
-  have ⟨there, ⟨_, _, _, between, settled⟩, last⟩ := phase_ends laws (kept.phase _ _) phase here
-    (fun lower ended => (kept.phase _ _).expire (LowerDrain.keeps laws (kept.phase _ _).lower lower here carried) ended)
-    ((kept.phase _ _).drained here carried)
+  have once := kept.phase udpEmpty tcpIdle
+  have ⟨there, ⟨_, _, _, between, settled⟩, last⟩ := phase_ends laws once phase here
+    (fun lower ended => once.expire (LowerDrain.keeps laws once.lower lower here carried) ended)
+    (once.drained here carried)
   exact ⟨there, kept.ended between settled, last⟩
 
 omit kept in

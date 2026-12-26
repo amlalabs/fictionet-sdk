@@ -77,12 +77,17 @@ private def asIs {T : Type} : core.convert.Into T T := ⟨ok⟩
 
 private def port (n : U16) : LocalEnd := { addr := none, port := n }
 
+/-- The network of the run, once its interface has its addresses. -/
+private theorem addressed {i : Lo.Iface} {ss : Lo.Sockets} (start : PublicNetStart Lo (rest i ss))
+    (run : Opening 80#u16 1024#u16 i ss) : Reached (p := Lo) { iface := { core := run.iface1 }, sockets := run.told } :=
+  ⟨_, _, ⟨start⟩, ⟨.cons (.setIpAddrs bareIpLoopbackCidrs true run.iface1 run.told run.setIpAddrs) (.nil _)⟩⟩
+
 /-- A network the constructors make, and the row its first `add_tcp` gives. -/
 private theorem some_net : ∃ (n : NetOf Lo) (h : sockets.TcpHandle) (added : Lo.Sockets), Reached n ∧
     sockets.SocketSet.add_tcp Lo.tcp Lo.udp n.sockets = ok (.Ok h, added) := by
   obtain ⟨i, ss, start, run, _⟩ := tcp_loopback_rearmed_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨zeros⟩ 1#u32 zeros 80#u16 1024#u16
     (by decide) (by decide) (by decide) six six (by decide) (by decide)
-  exact ⟨{ iface := { core := i }, sockets := ss }, run.server, run.added₁, ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩, run.addServer⟩
+  exact ⟨_, run.server, run.added₁, addressed start run, run.addServer⟩
 
 /-- A row that `add_tcp` takes was free. -/
 private theorem room {n : NetOf Lo} {h : sockets.TcpHandle} {added : Lo.Sockets}
@@ -237,7 +242,7 @@ theorem open_calls_real_use : ∃ (n : NetOf Lo) (server client : sockets.TcpHan
         ok (.Ok (), connecting, cx) := by
   obtain ⟨i, ss, start, run, _⟩ := tcp_loopback_rearmed_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨zeros⟩ 1#u32 zeros 80#u16 1024#u16
     (by decide) (by decide) (by decide) six six (by decide) (by decide)
-  exact ⟨{ iface := { core := i }, sockets := ss }, _, _, _, _, _, _, _, ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩, room run.addServer, rfl,
+  exact ⟨_, _, _, _, _, _, _, _, addressed start run, room run.addServer, rfl,
     run.addServer, run.addClient, run.listen, run.connect⟩
 
 #print axioms alwaysCloses_refuted

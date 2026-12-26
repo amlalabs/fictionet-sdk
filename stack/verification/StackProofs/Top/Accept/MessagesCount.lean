@@ -131,6 +131,7 @@ private theorem packet_counts {set : sockets.SocketSet TM UM TE B G C O UE U P R
     (ran : IpCallsRan calls ip ip') (within : ErrorsWithin ip.host.limit4 n) :
     ErrorsWithin ip'.host.limit4 n ∨ (ErrorsWithin ip'.host.limit4 (n + 1) ∧ notEcho frame.val = true) := by
   unfold packetCalls at made
+  obtain ⟨_, _, made⟩ := StackEffect.RouteTold.of_run made
   obtain ⟨⟨answer, arrived⟩, arrives, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
   have here : ErrorsWithin arrived.host.limit4 n := (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws arrives)).limit4_eq ▸ within

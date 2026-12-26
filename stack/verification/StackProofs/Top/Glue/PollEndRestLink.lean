@@ -130,6 +130,7 @@ theorem link_kept (laws : PublicPollStepLaws p) {Kept : StackDriven.LinkState �
     (wrap_resolved : ∀ {s mid s' rq mac out out' t}, Kept s t → Link.send_to linkMem s rq = ok (.Now mac, mid) →
       Link.wrap_resolved linkMem mid t rq mac out = ok (s', out') → Kept s' t) :
     RestKept p isIp now fun stack => Kept stack.link stack.last_now where
+  lookups := fun kept => kept
   lower := fun here run =>
     let ⟨⟨_, _, prepared, left⟩, never, clock, early⟩ := here.lower_unsent_link laws run nofun
     let ⟨same, idle⟩ := left.resolve_right fun sent => sent.1.2 rfl

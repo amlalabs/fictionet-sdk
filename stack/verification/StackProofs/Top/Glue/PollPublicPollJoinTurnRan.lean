@@ -47,6 +47,15 @@ def PublicTurnWrote (m : PublicModel p) (T : U64) (now : time.Instant) (before a
       framesOf H = writes.map (fun write => .transmitted write.operation.emitted.val) ∧ came H = [] ∧
       ∀ op, .fromIp op ∈ writes → before.ifaceState.stack.link.medium = .Ip
 
+/-- A retry asks the layers below for no output of their own. -/
+private theorem retry_still {U Rq' : Type} {upper : layer.Layer U Rq' _ _} {s after} {tick : U64}
+    (retry : UpperRetry (networkTakes p.R p.MB).LayerInst upper s tick after) :
+    UpperRetry (networkStill p.R p.MB).LayerInst upper s tick after := by
+  cases retry with
+  | refused prepared header unsent => exact .refused prepared header unsent
+  | waited prepared header asks resolving wait deferred =>
+    exact .waited prepared header asks resolving wait deferred
+
 section Step
 
 variable {m : PublicModel p} {before after : p.State} {turn : layer.Turn} {isIp : Bool} {now : time.Instant}
@@ -180,7 +189,8 @@ theorem PublicPollAt.turn_wrote {went : iface.Went} (medium : isIp = isIpMediumB
     obtain ⟨sameDev, retried⟩ := scheduled_upper_retry_of_native_step (turn := turn) (before := u) (after := v)
       control ran fun _ request header run => at_.header_bound spec request header run
     obtain ⟨H, grew, kept⟩ := UpperRetry.keeps_history_grown net transports
-      ((turnOuter_lookups (T := Tick) spec udpLaws).unlessoned ipLessonCall ipLessonAnswer) rfl start retried
+      ((turnOuter_lookups (T := Tick) spec udpLaws).unlessoned ipLessonCall ipLessonAnswer) rfl start
+      (retry_still (p := p) retried)
     obtain ⟨frames, took, _⟩ := framesOf_grown grew
     exact ⟨_, H, [], kept, by rw [show after.dev = before.dev from sameDev]; exact .nil _, frames, took, nofun⟩
   | Full =>

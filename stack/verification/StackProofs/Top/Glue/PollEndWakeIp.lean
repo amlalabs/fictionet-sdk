@@ -78,6 +78,7 @@ theorem PublicLoopState.lower_nothing_ip {s : p.Iface} {dev dev' : p.D} {set : p
   | link | ip => cases planned
 
 theorem ip_rest_kept : RestKept p isIp now IpWaits where
+  lookups := fun waits => waits
   lower := PublicLoopState.lower_nothing_ip
   tcp := fun waits on step => by
     obtain rfl | rfl := on

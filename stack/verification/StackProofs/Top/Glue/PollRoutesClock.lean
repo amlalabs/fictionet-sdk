@@ -33,6 +33,7 @@ theorem IpRoutesNow.wrap {R MB : Usize} {s s' : Stack R MB} {request : fictionet
   exact ⟨at_.1, at_.2.wrap StackDriven.ipMem_laws at_.1 run⟩
 
 theorem ip_routes_now_kept : RestKept p isIp now IpRoutesNow where
+  lookups := fun at_ => at_
   lower := fun {s _ _ _ stack} here run => by
     obtain ⟨_, at_, _⟩ := id here
     obtain ⟨⟨_, _, prepared⟩, same⟩ := coldWildcardLowerPrepared_of_run at_.lower.ready (lower_step_nothing_prepared run)
