@@ -23,7 +23,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
 
 include laws in
-private theorem PrepareSteps.clear_if_needed (steps : PrepareSteps mem R) {before after : Tcp M Bf Rn Rw Ow}
+theorem PrepareSteps.clear_if_needed (steps : PrepareSteps mem R) {before after : Tcp M Bf Rn Rw Ow}
     {now : U64} (held : RowsRel mem (fun _ => R) origin before)
     (run : (if before.deferred_mask != 0#u8 then Tcp.maybe_clear_deferred mem before now
       else ok before) = ok after) : RowsRel mem (fun _ => R) origin after := by
@@ -231,6 +231,13 @@ theorem PrepareSteps.prepare (steps : PrepareSteps mem R) {before after : Tcp M 
     ok (header, after) at run
   obtain ⟨_, choose⟩ := ((TcpEffect.Tcp.prepare_effect mem before now _ _).mp run).chosen_len
   exact steps.choose_len (laws := laws) held choose
+
+include laws in
+theorem RowsKept.of_clear_if_needed {before after : Tcp M Bf Rn Rw Ow} {now : U64}
+    (held : RowsKept mem origin before)
+    (run : (if before.deferred_mask != 0#u8 then Tcp.maybe_clear_deferred mem before now
+      else ok before) = ok after) : RowsKept mem origin after :=
+  PrepareSteps.holders.clear_if_needed (laws := laws) held run
 
 include laws in
 theorem RowsKept.of_prepare {before after : Tcp M Bf Rn Rw Ow} {now : U64}
