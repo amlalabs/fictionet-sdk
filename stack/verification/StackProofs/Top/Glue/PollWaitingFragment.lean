@@ -162,10 +162,7 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
   obtain ⟨eff, timed, cfg, acquiring, active, polled, frame, steps⟩ :=
     (ingress_single_run_iff (start := (⟨next, loopedDevice, told⟩ : Lo.State))).mp run
   obtain ⟨advance, routes, entry, device, receive⟩ := steps
-  have effective : iface.InterfaceOf.advance_time next ⟨0#i64⟩ = ok (⟨0#i64⟩, next) := by
-    unfold iface.InterfaceOf.advance_time
-    simp [now, StackTime.total_micros_eq]
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (effective.symm.trans advance)
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((advance_time_still now).symm.trans advance)
   simp only [unchanged, Bool.false_eq_true, ↓reduceIte] at routes
   obtain rfl := Library.ok_inj routes
   obtain ⟨ready_, dev, socks⟩ := polled

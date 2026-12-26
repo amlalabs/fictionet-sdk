@@ -150,13 +150,11 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
     rw [home_octets] at run
     rw [tcp_listen_marks listenRun]
     exact run
-  · refine (poll_after_sync (told := synced) (eff := loopbackZeroInstant) ?_ unchanged fresh marked ?_).trans ?_
-    · unfold iface.InterfaceOf.advance_time
-      rw [zero]
-      rfl
+  · refine (poll_after_sync (told := synced) zero unchanged fresh marked ?_).trans ?_
     · rw [quiet.lastNow, clockedSockets_self _ clock]
       exact sync
     · rw [← keeps]
+      rfl
 
 /-- Two rows. -/
 theorem began_two {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {id : U32}
