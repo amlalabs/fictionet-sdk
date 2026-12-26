@@ -12,7 +12,7 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPhase
 A datagram queued under the permission to send from 0.0.0.0 goes only while its check is the one it
 was queued with and a row holds the permission on its port (`UdpGoes`). A row that holds the
 permission after a call held it before, but for the row a new permission was given to, and that
-call revokes what was queued on the port. So a datagram that may not go before a call may not go
+call revokes what was queued on the port (`holds_back`; the other way round, `holds_forth`). So a datagram that may not go before a call may not go
 after it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
@@ -22,7 +22,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-open StackAccept (asksPermission noPermit_of_saw shownBy udpNames)
+open StackAccept (asksEnd asksPermission noEnd_of_saw noPermit_of_saw shownBy udpNames)
 
 variable {p : PublicProfile} {before after : p.State} {m next : PublicModel p} {seen : List (PublicObservation p)}
 
@@ -87,6 +87,25 @@ theorem PublicCall.Valid.holds_back {call : PublicCall p before after} (valid : 
       have closed := (udpNameAt_of now).symm.trans ((congrFun names i).trans (Function.update_self ..))
       exact bound (port_.symm.trans (Prod.mk.inj (Library.ok_inj closed)).2)
   | _ => exact reached.same_holder holds bound (congrFun names i) was
+
+/-- **A call that ends no permission leaves every holder**: a row that holds it before holds it after. -/
+theorem PublicCall.Valid.holds_forth {call : PublicCall p before after} (valid : call.Valid p m next seen)
+    (saw : call.Saw m next seen) (reached : PublicReached p before m) (there : PublicReached p after next)
+    (no : asksEnd (shownBy call) = false) {port : U16} {i : Usize} (holds : PublicHolds p before.sockets port i) :
+    PublicHolds p after.sockets port i := by
+  have now := reached.held_after there valid.follows (noEnd_of_saw no saw) holds
+  have bound := reached.held_port holds
+  have names := StackAccept.PublicCall.udp_names reached call
+  cases call with
+  | bindUdp _ _ _ _ _ ran =>
+    -- A row with a port keeps it and its address.
+    obtain ⟨row, read, port_, _⟩ := id holds
+    obtain ⟨new, at_, steady⟩ := (public_bind_steady ran).some_ i row read
+    obtain ⟨ports, addresses, -⟩ := steady.bound (port_ ▸ bound)
+    refine there.same_holder holds bound ((udpNameAt_of read).trans (.trans ?_ (udpNameAt_of at_).symm)) now
+    simp [ports, addresses]
+  | closeUdp | removeUdp | endBootstrap => cases no
+  | _ => exact there.same_holder holds bound (congrFun names i).symm now
 
 /-- A new permission revokes what waits on its port, so a datagram that may go after the call has a holder
 that held the permission before. -/

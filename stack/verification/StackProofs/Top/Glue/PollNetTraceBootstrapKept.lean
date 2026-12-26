@@ -186,4 +186,9 @@ def NoPermitItem : PublicUdpHistoryItem → Prop
   | .above (.call (.inl (.inl (.PermitBootstrap _, _)))) => False
   | _ => True
 
+/-- Nor is it one that ends the permission of a port. -/
+def NoEndItem : PublicUdpHistoryItem → Prop
+  | .above (.call (.inl (.inl (.EndBootstrap _, _)))) | .above (.call (.inl (.inl (.Close _, _)))) => False
+  | _ => True
+
 end StackGlue.Poll

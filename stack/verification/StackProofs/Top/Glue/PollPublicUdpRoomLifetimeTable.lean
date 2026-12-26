@@ -251,17 +251,18 @@ theorem udpSockets_send_slice_fields (storage : UdpStorageLaws (memOf udp)) (ent
 /-- What `close` leaves: for a refused handle the table as it was, else an entry that
 has no tag and no reservation, on its own row only. -/
 inductive UdpCloseWritten (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks)
-    (handle : sockets.UdpHandle) : Prop
-  | refused (lookup : sockets.udp.UdpSockets.row_of udp before handle = ok (.Err ())) (same_ : after = before)
+    (handle : sockets.UdpHandle) : core.result.Result Unit sockets.InvalidHandle → Prop
+  | refused (lookup : sockets.udp.UdpSockets.row_of udp before handle = ok (.Err ())) (same_ : after = before) :
+      UdpCloseWritten udp before after handle (.Err ())
   | closed {slot : Usize} {entry next : sockets.UdpEntry} (selected : UdpSplitEntryAt udp before handle slot entry)
       (wrote : UdpSlotWritten udp slot entry next before after) (tag : next.tag = 0#u64)
-      (none_ : next.pending.len = core.num.Usize.MAX) : UdpCloseWritten udp before after handle
+      (none_ : next.pending.len = core.num.Usize.MAX) : UdpCloseWritten udp before after handle (.Ok ())
 
 theorem udpSockets_close_written (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : UdpSocks} {handle : sockets.UdpHandle} {answer : core.result.Result Unit sockets.InvalidHandle}
     {capacity : Usize} (table : UdpSocketOccupiedTable udp before capacity) (minted : handle.tag ≠ 0#u64)
     (ran : sockets.udp_calls.UdpSockets.close udp before handle = ok (answer, after)) :
-    UdpCloseWritten udp before after handle ∧ UdpSocketOccupiedTable udp after capacity := by
+    UdpCloseWritten udp before after handle answer ∧ UdpSocketOccupiedTable udp after capacity := by
   obtain ⟨native, occupied⟩ := udpSockets_close_native_exact storage.rows entriesLaw table minted ran
   refine ⟨?_, occupied⟩
   cases native with
