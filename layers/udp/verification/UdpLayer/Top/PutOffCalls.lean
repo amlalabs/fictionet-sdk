@@ -30,7 +30,7 @@ set_option autoImplicit false
 
 namespace UdpLayerTop
 
-variable {X M P R AD : Type} {mem : memory.Memory X M P R AD} {t : Nat} {Q : Address → Address → Prop}
+variable {X M P R AD : Type} {mem : memory.Memory X M P R AD} {t : Nat} {Q : Address → Address → U8 → Prop}
   {s s' : Udp X M P R AD} {now : U64}
 
 /-- A refusal takes the first datagram of a row that is not put off, or whose lookup failed. -/
@@ -44,6 +44,26 @@ private theorem refuse_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsS
     obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj (access.row_mut.symm.trans write))
     exact .write laws.law write rfl rfl fun on => ⟨on, nofun, fun live => absurd (gone sock access.row on) live⟩
 
+private theorem rechecked_tos {s4 s6 a} {m m' : Meta} (checked : QueueRechecked s4 s6 a m m') : tosOf m' = tosOf m := by
+  obtain ⟨-, entry⟩ := checked
+  unfold tosOf
+  split at entry
+  · next is =>
+    split at entry
+    · rw [entry]
+    · rw [entry]
+    all_goals obtain ⟨_, entry, -⟩ := entry; rw [entry, is]
+  · rw [entry]
+
+private theorem revoked_tos (port : U16) (m : Meta) : tosOf (revokeMeta port m) = tosOf m := by
+  unfold revokeMeta
+  split
+  · next is =>
+    split
+    · simp [tosOf, is]
+    · rfl
+  · rfl
+
 /-- A check of the sources changes no datagram's ends. -/
 private theorem checked_kept (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     {sock sock' : Socket M P} {s4 s6 ad a} (reads : ReadsAs mem.AddressListInst ad a)
@@ -51,12 +71,12 @@ private theorem checked_kept (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceM
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst sock s4 s6 ad = ok sock')
     (on : sock'.deferred = true) : RowPutOffKept mem sock sock' := by
   obtain ⟨_, _, _, rfl⟩ := socket_check_source_writes run
-  refine ⟨on, id, fun _ _ _ ⟨m, later, _, _, view, source, destination⟩ => ?_⟩
+  refine ⟨on, id, fun _ _ _ _ ⟨m, later, _, _, view, source, destination, tos⟩ => ?_⟩
   obtain ⟨_, _, _, out⟩ := check_source_view _ _ _ mem.coreconvertAsMutSelf_PayloadSliceU8Inst _ metas sock view s4 s6 ad a reads
   have after := out.view
   rw [Library.ok_inj (out.call.symm.trans run)] at after
   cases out.rechecked with
-  | cons entry _ => exact ⟨_, _, _, _, after, by rw [entry.1]; exact source, by rw [entry.1]; exact destination⟩
+  | cons entry _ => exact ⟨_, _, _, _, after, by rw [entry.1]; exact source, by rw [entry.1]; exact destination, (rechecked_tos entry).trans tos⟩
 
 /-- What the choice of the sender whose turn it is leaves. -/
 private structure Turned (mem : memory.Memory X M P R AD) (s : Udp X M P R AD) (now : U64) (turn : Option Usize)
@@ -85,12 +105,13 @@ private theorem turned (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocket
       exact Option.some.inj (Library.ok_inj (there.symm.trans read)) ▸ free
     · exact none_ fun _ _ => clear_deferred_free mem laws cleared
 
-/-- At `now` UDP offers a datagram from `source` to `destination`: the first of the chosen row, which is not put off.
-What is put off was put off then. -/
-structure Offers (mem : memory.Memory X M P R AD) (now : U64) (source destination : Address) (s : Udp X M P R AD) : Prop where
+/-- At `now` UDP offers a datagram from `source` to `destination` with the octet `tos`: the first of the chosen row,
+which is not put off. What is put off was put off then. -/
+structure Offers (mem : memory.Memory X M P R AD) (now : U64) (source destination : Address)
+    (tos : U8) (s : Udp X M P R AD) : Prop where
   fresh : ∀ i sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) → sock.deferred = true → s.deferred_at = now
   asks : ∃ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows s.chosen = ok (some sock) ∧
-    sock.deferred = false ∧ sock.wait_v6 ≠ .Failed ∧ HeadGoes mem sock source destination
+    sock.deferred = false ∧ sock.wait_v6 ≠ .Failed ∧ HeadGoes mem sock source destination tos
 
 /-- While no error waits, no socket's first datagram is one whose lookup failed. -/
 def FailuresTold (mem : memory.Memory X M P R AD) (s : Udp X M P R AD) : Prop :=
@@ -139,13 +160,13 @@ theorem prepare_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketIn
 resolves to. -/
 theorem prepare_offers (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {n} (before : TableReads mem n s) (after : TableReads mem n s')
     (timed : Timed mem s) (told : FailuresTold mem s') {header} (run : prepare mem s now = ok (some header, s')) :
-    ∃ own destination source entry initializing, Offers mem now own destination s' ∧
-      (source = own ∨ resolved own s'.source4 s'.source6 = ok source) ∧
-      send_of source destination entry header.len initializing = ok header.requested := by
+    ∃ m source initializing, Offers mem now m.local m.remote (tosOf m) s' ∧
+      (source = m.local ∨ resolved m.local s'.source4 s'.source6 = ok source) ∧
+      send_of source m.remote m.entry header.len initializing = ok header.requested := by
   have quiet := prepare_keeps_send_error mem run
   obtain ⟨at_, s1, m, source, initializing, free, next, rfl, first, sourced, asked⟩ := prepare_some run
   have turn := turned laws before.count timed next
-  refine ⟨m.local, m.remote, source, m.entry, initializing, ⟨turn.fresh, ?_⟩, sourced, asked⟩
+  refine ⟨m, source, initializing, ⟨turn.fresh, ?_⟩, sourced, asked⟩
   cases (first_effect mem s1 at_ _).mp first with
   | @socket sock _ read front =>
     have below : at_.val < n.val := by
@@ -159,12 +180,13 @@ theorem prepare_offers (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocket
       | cons e _ =>
         obtain rfl := Option.some.inj (Library.ok_inj ((front_view _ mem.coreconvertAsMutSelf_MetaSliceMetaInst _
           mem.coreconvertAsMutSelf_PayloadSliceU8Inst view).symm.trans front))
-        exact ⟨sock, read, turn.free _ _ rfl read, told (quiet.trans free) _ _ read nonempty, _, _, _, _, view, rfl, rfl⟩
+        exact ⟨sock, read, turn.free _ _ rfl read, told (quiet.trans free) _ _ read nonempty, _, _, _, _, view, rfl, rfl, rfl⟩
 
 /-- The hop of an IPv6 datagram is still looked up. Nothing is put off, and UDP offers the same datagram. -/
 theorem waiting_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {token : U64}
     (run : waiting_for_v6 mem s token = ok s') :
-    PutOffKept mem s s' ∧ ∀ {source destination}, Offers mem now source destination s → Offers mem now source destination s' := by
+    PutOffKept mem s s' ∧ ∀ {source destination tos}, Offers mem now source destination tos s →
+      Offers mem now source destination tos s' := by
   obtain ⟨_, ran, effect⟩ := waiting_for_v6_effect mem laws s token
   rw [Library.ok_inj (ran.symm.trans run)] at effect
   rcases effect with ⟨rfl, _⟩ | ⟨sock, there, writes, _, reads⟩
@@ -179,7 +201,7 @@ theorem waiting_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketIn
         refine ⟨time, sock, here ▸ there, ?_⟩
         split at on
         · next none_ => rw [ite_eq_left none_]; exact .same on rfl rfl rfl
-        · next some_ => rw [ite_eq_right some_]; exact ⟨on, nofun, fun _ _ _ head => head⟩
+        · next some_ => rw [ite_eq_right some_]; exact ⟨on, nofun, fun _ _ _ _ head => head⟩
       · exact ⟨time, new, read, .same on rfl rfl rfl⟩
     refine ⟨kept, fun offers => ⟨fun i new read on => ?_, ?_⟩⟩
     · obtain ⟨_, old, before, row⟩ := kept i new read on
@@ -192,8 +214,8 @@ theorem waiting_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketIn
       · exact ⟨free, nofun, head⟩
 
 /-- **The layers below take no datagram.** What UDP offered is put off, and `Q` holds of it. -/
-theorem PutOffOnly.deferred (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (put : PutOffOnly mem t Q s) {source destination}
-    (offers : Offers mem now source destination s) (holds : now.val = t → Q source destination)
+theorem PutOffOnly.deferred (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (put : PutOffOnly mem t Q s) {source destination tos}
+    (offers : Offers mem now source destination tos s) (holds : now.val = t → Q source destination tos)
     (run : deferred mem s now = ok s') : PutOffOnly mem t Q s' := by
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred at run
   obtain ⟨sock, there, _, live, head⟩ := offers.asks
@@ -205,13 +227,13 @@ theorem PutOffOnly.deferred (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsS
     replace read := ((laws.law.write _ _ _ _ row _).rows i).symm.trans read
     split at read
     · obtain rfl := Option.some.inj (Library.ok_inj read)
-      exact ⟨live, source, destination, head, holds⟩
-    · obtain ⟨live, source, destination, head, holds⟩ := put.rows read on
-      exact ⟨live, source, destination, head, offers.fresh i new read on ▸ holds⟩
+      exact ⟨live, source, destination, tos, head, holds⟩
+    · obtain ⟨live, source, destination, tos, head, holds⟩ := put.rows read on
+      exact ⟨live, source, destination, tos, head, offers.fresh i new read on ▸ holds⟩
   · exact put.kept (.of_rows rfl rfl)
 
-theorem emit_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {source destination}
-    (offers : Offers mem now source destination s) {out out'} (run : emit mem s now out = ok (s', out')) :
+theorem emit_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {source destination tos}
+    (offers : Offers mem now source destination tos s) {out out'} (run : emit mem s now out = ok (s', out')) :
     PutOffKept mem s s' := by
   obtain ⟨sock, there, free, _⟩ := offers.asks
   obtain ⟨time, slot, back, new, row, rows, alike⟩ := emit_run mem run
@@ -222,8 +244,8 @@ theorem emit_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
   | none => cases alike
   | some _ => exact .write laws.law row rows time fun on => nomatch ((Option.some.inj alike).trans free).symm.trans on
 
-theorem unsent_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {source destination why}
-    (offers : Offers mem now source destination s) (run : unsent mem s now why = ok s') : PutOffKept mem s s' := by
+theorem unsent_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {source destination tos why}
+    (offers : Offers mem now source destination tos s) (run : unsent mem s now why = ok s') : PutOffKept mem s s' := by
   obtain ⟨sock, there, free, _⟩ := offers.asks
   obtain ⟨_, refused, rows, time⟩ := unsent_run mem run
   refine .trans (refuse_kept (s := { s with chosen := core.num.Usize.MAX }) laws (fun _ read on => ?_) refused) (.of_rows time rows)
@@ -366,10 +388,11 @@ theorem permit_bootstrap_kept (metas : Lawful mem.coreconvertAsRefSelf_MetaSlice
     | empty _ after => cases Library.ok_inj (after.symm.trans read)
     | @socket sock _ before call after =>
       obtain rfl := Option.some.inj (Library.ok_inj (after.symm.trans read))
-      refine ⟨rfl, sock, before, on, id, fun _ _ _ ⟨m, later, _, _, view, source, destination⟩ => ?_⟩
+      refine ⟨rfl, sock, before, on, id, fun _ _ _ _ ⟨m, later, _, _, view, source, destination, tos⟩ => ?_⟩
       obtain ⟨_, _, revoke⟩ := revoke_view _ _ _ mem.coreconvertAsMutSelf_PayloadSliceU8Inst metas view port
       obtain rfl := Library.ok_inj (revoke.call.symm.trans call)
-      exact ⟨_, _, _, _, revoke.view, by rw [revokeMeta_rest]; exact source, by rw [revokeMeta_rest]; exact destination⟩
+      exact ⟨_, _, _, _, revoke.view, by rw [revokeMeta_rest]; exact source, by rw [revokeMeta_rest]; exact destination,
+        (revoked_tos port m).trans tos⟩
   · exact ⟨rfl, new, (out.outside i (.inr (by omega))).symm.trans read, .same on rfl rfl rfl⟩
 
 /-- A datagram joins the queue behind the first. -/
@@ -378,11 +401,11 @@ private theorem joined_kept {sock : Socket M P} {tx : Queue M P} (on : sock.defe
       sock.tx es met pay → tx = sock.tx ∨ ∃ gap last met' pay', View mem.coreconvertAsRefSelf_MetaSliceMetaInst
         mem.coreconvertAsRefSelf_PayloadSliceU8Inst tx (es.map (moved gap) ++ [last]) met' pay') :
     RowPutOffKept mem sock { sock with tx } := by
-  refine ⟨on, id, fun _ _ _ head => ?_⟩
-  obtain ⟨m, later, met, pay, view, source, destination⟩ := head
+  refine ⟨on, id, fun _ _ _ _ head => ?_⟩
+  obtain ⟨m, later, met, pay, view, ends⟩ := head
   obtain rfl | ⟨gap, last, _, _, after⟩ := joins view
-  · exact ⟨m, later, met, pay, view, source, destination⟩
-  · exact ⟨_, _, _, _, after, source, destination⟩
+  · exact ⟨m, later, met, pay, view, ends⟩
+  · exact ⟨_, _, _, _, after, ends⟩
 
 theorem push_kept (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (payloads : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
