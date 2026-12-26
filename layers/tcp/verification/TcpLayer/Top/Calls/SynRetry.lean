@@ -74,7 +74,7 @@ private theorem synExpiryOfReading {cs : Nat → List (Inc Msg)} {nm : Nat} {inc
   exact TcpLayerLate.SynExpiryBound.of_shared_tail frontLocal frontOther
     (fun n => (along n).2.rto _) elapsed
 
-/-- The record bounds the RTO of an outstanding SYN by the number of backoffs, or gives a reason it waits. -/
+/-- An outstanding SYN is timed, currently put off by the layer below, or stopped by R2. -/
 theorem syn_retry_before_wake (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (run : (tcpTakes mem).LayerInst.wake s = ok w)
     (time : (tcpForm config key cookieKey deviceMtu).latest l ≤ t) (beforeWake : t < w.val)
@@ -98,7 +98,7 @@ theorem syn_retry_before_wake (rel : TcpRel mem laws config key cookieKey device
         (∀ dial : Nat, (∀ e ∈ entries log, StartsWait e → dial ≤ e.time) →
           (∀ x m, .received x m ∉ entries log) →
           (t : Rat) < x.t + (x.t + 1000 - dial))) ∨
-      CallsEv.deferred ((tcpForm config key cookieKey deviceMtu).latest l) nm ∈ project l ∨
+      (PutOff mem s nm ∧ CallsEv.deferred ((tcpForm config key cookieKey deviceMtu).latest l) nm ∈ project l) ∨
       ∃ y, (sndState c.agreed (proj (entries log))).iss = some y ∧
         earliestRtoPosition c.agreed (entries log) = some y ∧ StoppedByR2 c.agreed (entries log) y t := by
   rw [latest_eq_host_clock rel] at time ⊢
@@ -131,11 +131,12 @@ theorem syn_retry_before_wake (rel : TcpRel mem laws config key cookieKey device
       | lowerDeferred => trivial
       | _ => cases start
   · omega
-  · obtain ⟨clock, i, row, slot, matchesName, openRow, deferred⟩ := put
+  · refine .inr (.inl ⟨put, ?_⟩)
+    obtain ⟨clock, i, row, slot, matchesName, openRow, deferred⟩ := put
     obtain ⟨-, _, inv, -⟩ := rel
     have logged := inv.toRel.host_queue.deferred_row_logged i row slot openRow deferred
     rw [← clock, matchesName] at logged
-    exact .inr (.inl logged)
+    exact logged
   · exact .inr (.inr stopped)
 
 end TcpTop

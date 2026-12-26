@@ -91,9 +91,9 @@ theorem routed_first_poll_ready (r0 r1 : routes.Route4)
   have pollRun := bare_ip_loopback_first_poll configured ss synced stamp now unchanged ready.medium
     idle.generation ready.generation syncRun
   have pulled := bare_ip_loopback_pull_after_receive configured synced _ _ syncedRows empty empty
-    idle.udpError idle.tcpReports ready.noNotices ready.linkLater ready.sixCurrent
+    idle.udpError idle.tcpReports idle.tcpDeferred ready.noNotices ready.linkLater ready.sixCurrent
   have pulled2 := bare_ip_loopback_pull_after_receive configured { synced with udp_quiet := true } _ _ syncedRows empty empty
-    idle.udpError idle.tcpReports ready.noNotices ready.linkLater ready.sixCurrent
+    idle.udpError idle.tcpReports idle.tcpDeferred ready.noNotices ready.linkLater ready.sixCurrent
   have syncedIdle : OwnedTcpIdle synced.tcp.host :=
     ⟨idle.tcpIdle.row, idle.tcpIdle.count, idle.tcpIdle.owed, idle.tcpIdle.deferred, idle.tcpIdle.prepared⟩
   have finish := routed_finish configured r0 r1 { synced with udp_quiet := true } stamp ready syncedIdle

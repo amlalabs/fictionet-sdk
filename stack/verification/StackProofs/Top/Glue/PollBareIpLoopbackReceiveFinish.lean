@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollBareIpLoopbackUdpDelivery
 import StackProofs.Effect.Iface.PollResultOf
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Tx.TcpFirst
+import StackProofs.Top.Glue.TcpPullQuiet
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec
@@ -48,17 +49,14 @@ private theorem no_udp_waiting (ss : AppVecSockets) (a b : Row)
 the receiver's newly written queue intact. -/
 theorem bare_ip_loopback_pull_after_receive {R MB : Usize} (s : iface.InterfaceOf R MB) (ss : AppVecSockets)
     (a b : Row) (rows : ss.udp.udp.rows.slice.val = [a, b]) (emptyA : a.tx.len = 0#usize) (emptyB : b.tx.len = 0#usize)
-    (noError : ss.udp.udp.send_error = none) (noReports : ss.tcp.host.reports_owed = false)
+    (noError : ss.udp.udp.send_error = none) (noReports : ss.tcp.host.reports_owed = false) (noneDeferred : ss.tcp.host.deferred_mask = 0#u8)
     (noNotices : s.stack.link.owed_up_len = 0#usize) (linkLater : s.stack.last_now < s.stack.link_due)
     (sixCurrent : s.stack.ip.host.six.changes = s.stack.generation) :
     iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory s ss =
       ok (true, s, { ss with udp_quiet := true }) := by
   have waiting := no_udp_waiting ss a b rows emptyA emptyB
   have tcpPull : sockets.tcp.TcpSockets.pull_reports vecTcpSocketsMemory ss.tcp s.stack.last_now =
-      ok (false, ss.tcp) := by
-    unfold sockets.tcp.TcpSockets.pull_reports sockets.tcp.TcpSockets.pull_one
-    simp [fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
-      noReports]
+      ok (false, ss.tcp) := tcp_pull_reports_quiet noReports (.inl noneDeferred)
   have transports : sockets.upper.SocketSet.pull_transports vecTcpSocketsMemory udpMemory ss s.stack.last_now =
       ok { ss with udp_quiet := true } := by
     unfold sockets.upper.SocketSet.pull_transports

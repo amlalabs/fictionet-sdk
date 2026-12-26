@@ -102,7 +102,7 @@ theorem v4_quoted_time_exceeded_ext
   have hw : WellFormed4 errorDatagram4 := by
     unfold WellFormed4 ChecksumVerifies; decide +kernel
   have h8 : 8 ≤ (payload4 errorDatagram4).length := by decide +kernel
-  have hq := quoted_spec mem c e4 e6 g4 g6 hok host s4 hs4 hs4le hs4eq h arrived d errorDatagram4
+  have hq := quoted_spec mem c e4 e6 g4 g6 hok host h arrived d (fun _ => ⟨s4, hs4, hs4le, hs4eq⟩) errorDatagram4
     hd.symm hw hhl htl httl hsrc hdst h8 hcast_ne haddr hours hbc
   obtain ⟨ou, hou, hm⟩ := ok_of_spec hq
   rw [quote4] at hm

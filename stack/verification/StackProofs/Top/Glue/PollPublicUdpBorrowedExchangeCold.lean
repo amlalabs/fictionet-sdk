@@ -78,7 +78,8 @@ theorem borrowed_udp_told_poll1_egress
     change s₄.udp.udp.bootstrap = _; rw [pair.udp₄]; exact start.udpBootstrap
   have pull (quiet : Bool) := borrow_pull_phase_queued (iface1 := iface1) (sSync := { set with udp_quiet := quiet })
     cfg.linkOwedUpLen cfg.stackLinkDue cfg.lastNowLeMax cfg.generationEq
-    (by change s₄.tcp.host.reports_owed = _; rw [tcp]; exact start.tcpReportsOwed) pair.count rfl turn noError noDeferred
+    (by change s₄.tcp.host.reports_owed = _; rw [tcp]; exact start.tcpReportsOwed)
+    (by change s₄.tcp.host.deferred_mask = _; rw [tcp]; exact start.tcpDeferredMask) pair.count rfl turn noError noDeferred
     bootOff (by change 0 < qTx.len.val; simp [view.len])
     (UdpQueue.front_view bMetaRead bMetaWrite bPayRead bPayWrite view) hEnt sendable
   have receive : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice borrowTcpSocketsMemory

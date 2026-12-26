@@ -35,6 +35,12 @@ def HeldBack {Message : Type} (nm : Nat) (pair : Lookup.Pair HostForm.Address) (
 def Withheld (nm : Nat) (pair : Lookup.Pair HostForm.Address) (tx : Tx) (log : List TcpSettleEv) : Prop :=
   ∃ e ∈ project log, HeldBack nm pair tx e
 
+theorem Withheld.mono {nm : Nat} {pair : Lookup.Pair HostForm.Address} {tx : Tx} {log log' : List TcpSettleEv}
+    (held : Withheld nm pair tx log) (logged : log ⊆ log') : Withheld nm pair tx log' := by
+  obtain ⟨e, inside, back⟩ := held
+  obtain ⟨step, among, gives⟩ := List.mem_flatMap.mp inside
+  exact ⟨e, List.mem_flatMap.mpr ⟨step, logged among, gives⟩, back⟩
+
 /-- What came of the segment `tx` of `nm` between the sockets of `pair`, by the frames that went out and TCP's log: a
 frame has its unit, or it was withheld. -/
 inductive SegmentWent (medium : fictionet_layer_link.Medium) (nm : Nat) (pair : Lookup.Pair HostForm.Address) (tx : Tx)
@@ -49,10 +55,7 @@ theorem SegmentWent.mono {medium : fictionet_layer_link.Medium} {nm : Nat} {pair
     (more : frames ⊆ frames') (logged : log ⊆ log') : SegmentWent medium nm pair tx frames' log' := by
   cases went with
   | framed wrote unit carries => exact .framed (more wrote) unit carries
-  | withheld why =>
-    obtain ⟨e, inside, back⟩ := why
-    obtain ⟨step, among, gives⟩ := List.mem_flatMap.mp inside
-    exact .withheld ⟨e, List.mem_flatMap.mpr ⟨step, logged among, gives⟩, back⟩
+  | withheld why => exact .withheld (why.mono logged)
 
 /-- The step that put a segment on record is the one that sent it, or held it back. -/
 private theorem sent_or_held {Message : Type} {log : List (CallsEv Message)} {nm : Nat} {x : Tagged Message} {tx : Tx}
@@ -100,6 +103,32 @@ theorem frame_of_unit (reached : PublicReached p before m) (there : PublicReache
   rw [← first.base, ← at_.lower.medium]
   exact ⟨_, wrote, frame.framed.carries frame.header frame.holds⟩
 
+/-- A framed segment came from the host event that records its transmission. -/
+theorem went_of_sent_event (reached : PublicReached p before m) (there : PublicReached p after next)
+    (saw : call.Saw m next seen) (ordered : call.Ordered m next seen entries calls) (ran : RunStepOf call step) {nm : Nat}
+    {x : Tagged fictionet_interface_datagrams.IcmpMessage} {tx : Tx} {more : SendMore}
+    {pair : Lookup.Pair HostForm.Address}
+    (entry : .conn nm x ∈ toHostLog (project (PublicObservation.tcpSteps seen)))
+    (sent : x.ev = .entry (.sent tx more)) (ends : x.pair = some pair) :
+    (TcpSettleEv.base (.host (.conn nm x)) ∈ PublicObservation.tcpSteps seen ∧ call.isPoll = true ∧
+      ∃ frame ∈ step.wrote, ∃ request octets, UnitOf pair request octets tx.bytes ∧
+        CarriesUnit m.base.medium request octets frame) ∨
+      Withheld nm pair tx (PublicObservation.tcpSteps seen) := by
+  rcases sent_or_held entry sent ends with here | back
+  · have event : TcpSettleEv.base (.host (.conn nm x)) ∈ PublicObservation.tcpSteps seen := by
+      obtain ⟨step, there, projected⟩ := List.mem_flatMap.mp here
+      cases step <;> simp_all [TcpSettleEv.toBase]
+    obtain ⟨_, _, ev⟩ := x
+    cases sent; cases ends
+    cases polls : call.isPoll with
+    | false => exact nomatch saw.onlyAborts polls _ here
+    | true =>
+      obtain ⟨request, octets, crossed, source, destination, protocol, -, -, -, -, -, octets⟩ :=
+        (saw.poll_kept polls).1.placed.gave _ here _ (List.mem_singleton_self _)
+      obtain ⟨frame, wrote, carries⟩ := frame_of_unit reached there ordered ran crossed
+      exact .inl ⟨event, rfl, frame, wrote, request, _, ⟨protocol, source, destination, octets⟩, carries⟩
+  · exact .inr back
+
 /-- **What came of a segment that a call put on the record of a connection.** -/
 theorem went_of_sent (reached : PublicReached p before m) (there : PublicReached p after next)
     (saw : call.Saw m next seen) (ordered : call.Ordered m next seen entries calls) (ran : RunStepOf call step) {nm : Nat}
@@ -108,16 +137,9 @@ theorem went_of_sent (reached : PublicReached p before m) (there : PublicReached
     (entry : .conn nm x ∈ toHostLog (project (PublicObservation.tcpSteps seen)))
     (sent : x.ev = .entry (.sent tx more)) (ends : x.pair = some pair) :
     SegmentWent m.base.medium nm pair tx step.wrote (PublicObservation.tcpSteps seen) := by
-  rcases sent_or_held entry sent ends with here | back
-  · obtain ⟨_, _, ev⟩ := x
-    cases sent; cases ends
-    cases polls : call.isPoll with
-    | false => exact nomatch saw.onlyAborts polls _ here
-    | true =>
-      obtain ⟨request, octets, crossed, source, destination, protocol, -, -, -, -, -, octets⟩ :=
-        (saw.poll_kept polls).1.placed.gave _ here _ (List.mem_singleton_self _)
-      obtain ⟨frame, wrote, carries⟩ := frame_of_unit reached there ordered ran crossed
-      exact .framed wrote ⟨protocol, source, destination, octets⟩ carries
+  rcases went_of_sent_event reached there saw ordered ran entry sent ends with
+    ⟨_, _, _, wrote, _, _, unit, carries⟩ | back
+  · exact .framed wrote unit carries
   · exact .withheld back
 
 #print axioms went_of_sent

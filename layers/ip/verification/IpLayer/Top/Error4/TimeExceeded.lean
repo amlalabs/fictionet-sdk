@@ -24,6 +24,12 @@ structure SingleHost4 (e4 : List Cidr4) (a : U32) : Prop where
   notZero : a.val / 16777216 ≠ 0
   notLoop : a.val / 16777216 ≠ 127
 
+/-- An address the host holds is one. -/
+theorem SingleHost4.of_local {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+    (valid : ConfigOk c e4 e6 g4 g6) {a : U32} (held : IsLocal4 e4 a) : SingleHost4 e4 a :=
+  let ⟨narrow, low, notZero, notLoop⟩ := local4_facts c e4 e6 g4 g6 valid a held
+  ⟨narrow, low, notZero, notLoop⟩
+
 theorem timeExceeded4_response {cfg : HostConfig} {e4 : List Cidr4}
     (broadcast : ∀ a : U32, cfg.broadcast4 (natBytes 4 a.val) = true ↔
       ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = a.val)

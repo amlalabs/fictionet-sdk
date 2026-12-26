@@ -170,8 +170,11 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
     simp [unspecified_source, held]
   have sendable : Udp.sendable (vecUdpMemory .Off) synced.udp.udp held = ok true := by
     simp [Udp.sendable, show held.entry = .Outbound portA .Held 0#u8 none .Want from rfl, fit]
+  have sizedIdle : OwnedTcpIdle synced.tcp.host := by
+    rw [syncedTcp]
+    exact ⟨idle.tcpIdle.row, idle.tcpIdle.count, idle.tcpIdle.owed, idle.tcpIdle.deferred, idle.tcpIdle.prepared⟩
   have maintenance := bare_ip_loopback_pull_phase configured synced rowA rowB held met' pay syncedRows names
-    empty syncedView named sendable noError noDeferred (reports.trans idle.tcpReports)
+    empty syncedView named sendable noError noDeferred (reports.trans idle.tcpReports) sizedIdle.deferred
     ready.noNotices ready.linkLater ready.sixCurrent
   -- the send inside the frame cycle
   have src : resolved held.local synced.udp.udp.source4 synced.udp.udp.source6 =
@@ -206,9 +209,6 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
     change Udp.Encodes { addrs := routedUdpAddresses } ⟨portA.val, held.port.val, octs _⟩ _ at udpWire
     rw [bodyOfHeld, show held.port = portB from toPort] at udpWire
     exact udpWire
-  have sizedIdle : OwnedTcpIdle synced.tcp.host := by
-    rw [syncedTcp]
-    exact ⟨idle.tcpIdle.row, idle.tcpIdle.count, idle.tcpIdle.owed, idle.tcpIdle.deferred, idle.tcpIdle.prepared⟩
   have waiting : sockets.udp.UdpSockets.waiting udpMemory synced.udp = ok true :=
     bare_ip_loopback_udp_waiting synced rowA rowB syncedRows names (by
       change 0 < rowA.tx.len.val
@@ -234,7 +234,7 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
     arrived_changed := false }
   have maintenance2 := bare_ip_loopback_pull_phase configured { synced with udp_quiet := false }
     rowA rowB held met' pay syncedRows names
-    empty syncedView named sendable noError noDeferred (reports.trans idle.tcpReports)
+    empty syncedView named sendable noError noDeferred (reports.trans idle.tcpReports) sizedIdle.deferred
     ready.noNotices ready.linkLater ready.sixCurrent
   have pollRun := bare_ip_loopback_first_poll configured queued synced stamp now unchanged ready.medium
     idle.generation ready.generation sync

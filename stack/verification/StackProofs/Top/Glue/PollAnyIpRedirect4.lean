@@ -1,7 +1,8 @@
 import StackProofs.Top.Glue.PollAnyIpRedirect4Model
 import StackProofs.Top.Glue.PollAnyIpNextHopWithin4
 import StackProofs.Top.Glue.PollAnyIpV4Arrival
-import StackProofs.Top.Glue.PollAnyIpTakenAsHeld4
+import IpLayer.Top.Admission.Taken4AsHeld
+import StackProofs.Top.Glue.PollAnyIpV4ArrivalHost
 import StackProofs.Top.Glue.PollNativeRoutedV4Redirect
 
 /-! # An IPv4 Redirect, with `any_ip` on or off

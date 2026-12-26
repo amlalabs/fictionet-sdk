@@ -366,7 +366,7 @@ theorem borrowed_udp_loopback_poll2_ingress
       (clockedSockets s₆ iface2.stack.last_now) =
       ok (true, iface2, s₆Pre) :=
     borrow_pull_phase_empty p1.linkOwedUpLen p1.stackLinkDue p1.lastNowLeMax
-      p1.generationEq p1.tcpRepOwed hRows6 p1.udpSendErr hQEmptyLen rfl
+      p1.generationEq p1.tcpRepOwed p1.tcpDefMask hRows6 p1.udpSendErr hQEmptyLen rfl
   obtain ⟨qRx1, mRx, metRx, payRx, hDeliv, hRxView, hMRxLoc, hMRxRem, hMRxPort, hMRxEnt, hMRxOct⟩ :=
     borrow_deliver_frame_ip_loopback iface2.stack s₆Pre rowA pkt udpOut data portA portB d
       p1.mediumIp p1.receiveLimit p1.linkDue p1.linkArpDue p1.stackLinkDue
@@ -385,7 +385,7 @@ theorem borrowed_udp_loopback_poll2_ingress
   have hPullEmpty : iface.InterfaceOf.pull_phase borrowTcpSocketsMemory borrowUdpSockMem iface2 sPull =
       ok (true, iface2, sPull) :=
     borrow_pull_phase_empty p1.linkOwedUpLen p1.stackLinkDue p1.lastNowLeMax
-      p1.generationEq p1.tcpRepOwed rfl p1.udpSendErr hQEmptyLen rfl
+      p1.generationEq p1.tcpRepOwed p1.tcpDefMask rfl p1.udpSendErr hQEmptyLen rfl
   obtain ⟨iface3, s₇, hFinishCycle, hUdpEq7⟩ :=
     borrow_poll2_finish_cycle iface2 sPull p1.linkOwedLen p1.linkOwedUpLen p1.stackLinkDue p1.lastNowLeMax
       p1.turnFirst p1.lookups p1.ipIcmpLen p1.ipRoutes4Len p1.ipRoutes6Len p1.ipHasPmtu4 p1.ipHasPmtu6

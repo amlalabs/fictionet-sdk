@@ -36,6 +36,7 @@ structure LoopbackAnyListenerPreSweep (serverPort : U16) (fresh : sockets.TcpHan
   closedReset : closed.reset = .None
   prepared : ss.tcp.host.prepared = .Nothing
   reports : ss.tcp.host.reports_owed = false
+  now : ss.tcp.now = 0#u64
   touched : ss.tcp.touched = true
   room : ss.tcp.room_given = false
   pending : ss.tcp.pending = true
@@ -156,7 +157,7 @@ theorem bare_ip_loopback_any_listener_sweep_reuse
     intro impossible
     cases impossible
   obtain ⟨sweepCall, entries⟩ := finish_egress_poll_leaving_slot0_settles ss resetHost
-    start.leaving start.clientEntry (some e2) start.touched start.room start.pending start.reports
+    start.leaving start.clientEntry (some e2) start.touched start.room start.pending start.reports start.now
     nonzero threeRows resetCount start.entries start.leavingState clientKept listenerKept settle
   let free := { start.leaving with state := sockets.Use.Free }
   let swept : AppVecSockets := { ss with

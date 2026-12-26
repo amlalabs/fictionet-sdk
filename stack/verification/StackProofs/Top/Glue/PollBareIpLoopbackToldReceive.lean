@@ -58,11 +58,11 @@ theorem bare_ip_loopback_told_receive {s next : iface.InterfaceOf 7172#usize 600
     wire.ihl (by rw [ready.limit]; exact frame.length_ineq) ready.due
     ready.lower.routes4Empty ready.lower.routes6Empty arrive specific take
   have before := bare_ip_loopback_pull_after_receive next emitted sender rowB went.rows went.drained sent.idleB went.noError
-    reports ready.lower.noNotices ready.lower.linkLater ready.sixCurrent
+    reports host.deferred ready.lower.noNotices ready.lower.linkLater ready.sixCurrent
   have pulled := bare_ip_loopback_pull_after_receive next
     { emitted with udp := { emitted.udp with udp := after }, udp_quiet := true } sender receiver rows went.drained
     (by rw [receives]; exact sent.idleB) (by change after.send_error = none; rw [kept]; exact went.noError) reports
-    ready.lower.noNotices ready.lower.linkLater ready.sixCurrent
+    host.deferred ready.lower.noNotices ready.lower.linkLater ready.sixCurrent
   have poll := bare_ip_loopback_poll_after_send next emitted { emitted with udp_quiet := true } _ next.stack stamp frame true
     ready.now ready.unchanged ready.medium (went.generation.trans same_.symm)
     (by rw [clockedSockets_self emitted (by rw [went.tcp, clock])]; exact before) deliver
