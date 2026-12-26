@@ -117,6 +117,16 @@ theorem publicJoined_pull {s next : Layers} {H} {net}
 
 omit linked spec linkMtu cap
 
+/-- The sockets are told that they may try again. -/
+theorem publicJoined_told {lower : Network p.R p.MB} {before after : p.Sockets} {turn holder outer} {H}
+    (at_ : PublicJoinedSince m host T (PublicAtMost p T) heard (⟨lower, socketPair before turn holder, outer⟩ : Layers) H)
+    (told : (socketUpper p.tcp p.udp).unblocked before = ok after) :
+    PublicJoinedSince m host T (PublicAtMost p T) heard (⟨lower, socketPair after turn holder, outer⟩ : Layers) H := by
+  obtain ⟨h₁, h₂, net, transport, frame⟩ := at_
+  obtain ⟨_, ran, reached⟩ := (publicTransports_lawful udpLaws).unblocked transport
+  obtain rfl := Library.ok_inj (ran.symm.trans (pair_unblocked_socket_eq p.tcp p.udp turn holder told).1)
+  exact ⟨h₁, h₂, net, reached, frame⟩
+
 /-- UDP gives up what it waits for, when no one below has anything: one report of its own
 is one item above it. -/
 theorem publicJoined_udpPull {s : Layers} {H} {u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr} {result}
@@ -217,11 +227,7 @@ private theorem publicJoined_failed :
   obtain ⟨H, joined, quiet, up⟩ := publicJoined_udpPulls udpLaws
     (s := ⟨lower, pair, control.transportPending⟩) refusals.toPulls told none_
   have errors := UdpErrorsKept.pulled refusals.toPulls noted (joined.sizes from_ synced.2)
-  obtain ⟨h₁, h₂, net, transport, frame⟩ := joined
-  have unblocked := (pair_unblocked_socket_eq p.tcp p.udp turn control.holder resume).1
-  obtain ⟨_, ran, reached⟩ := (publicTransports_lawful (m := m) (T := now) udpLaws).unblocked transport
-  obtain rfl := Library.ok_inj (ran.symm.trans unblocked)
-  refine ⟨rfl, H, ⟨h₁, h₂, net, reached, frame⟩, quiet, fun _ =>
+  refine ⟨rfl, H, publicJoined_told udpLaws joined resume, quiet, fun _ =>
     (unblocked_kept resume).marked (.inl (failed_v6_error_marks callback lost owed)), ?_⟩
   rw [up]
   simpa using (written.trans ⟨tcpEntries, reports, rfl, errors⟩).trans (.none (unblocked_kept resume))

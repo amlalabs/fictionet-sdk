@@ -1,3 +1,4 @@
+import IpLayer.Top.RouteEnds
 import IpLayer.Top.LoopedFragment
 import LinkLayer.Top.WakeClock
 import StackProofs.Top.Glue.BareIngress
@@ -56,6 +57,7 @@ theorem loopback_new_any {R MB : Usize} {sources : fictionet_layer_link.Sources}
 theorem looped_fragment_deliver {R MB : Usize} {U : Type} (upper : Upper U) (s : Stack R MB) (u u' : U)
     {ip : StackEffect.StackIp R MB} (fits : IpLayerTop.loopedFragment.len ≤ s.link.receive_limit)
     (due : Stack.sync_link_due s = ok s) (routes4 : s.ip.host.routes4_len = 0#usize)
+    (routes6 : s.ip.host.routes6_len = 0#usize)
     (kept : v4.arrive (ipMem R MB) s.ip (Machines.callNow s.last_now) .Unicast IpLayerTop.loopedFragment = ok (.Done, ip))
     (freed : upper.unblocked u = ok u') :
     Stack.deliver_frame_ip upper s u IpLayerTop.loopedFragment = ok ({ s with ip }, u') := by
@@ -71,7 +73,7 @@ theorem looped_fragment_deliver {R MB : Usize} {U : Type} (upper : Upper U) (s :
     rwa [eq] at run
   have ingress : deliver_ip_packet upper s.ip u s.last_now
       (.Packet (.Ipv4 IpLayerTop.loopedFragment .Unicast)) = ok (none, ip, u') := by
-    simp [deliver_ip_packet,
+    simp [deliver_ip_packet, IpLayerTop.route_ends_none _ routes4 routes6,
       Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
       Machines.call_time_eq, routes4, kept, freed]
   have still : Stack.sync_link_due { s with ip } = ok { s with ip } := by
@@ -185,7 +187,7 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
       obtain rfl := Library.ok_inj enter
       obtain rfl := Library.ok_inj leave
       have delivered := looped_fragment_deliver (socketUpper Lo.tcp Lo.udp) next.stack _ _
-        (by rw [limit]; simp [IpLayerTop.loopedFragment, core.num.Usize.MAX]; scalar_tac) due ready.emptyRoutes kept
+        (by rw [limit]; simp [IpLayerTop.loopedFragment, core.num.Usize.MAX]; scalar_tac) due ready.emptyRoutes quiet.ipRoutes6Len kept
         (owned_unblocked_cold { synced with udp_quiet := true } idle.tcpDeferred idle.udpDeferred)
       replace delivered := (deliver_frame_ip_eq _ _ _ _ medium).symm.trans delivered
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (delivered.symm.trans deliver)

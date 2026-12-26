@@ -1,3 +1,4 @@
+import IpLayer.Top.RouteEnds
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynEgress
 import IpLayer.Lemmas.V4.Base.Taken
 import TcpLayer.Effect.Tcp.TakesArrive
@@ -430,6 +431,8 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
         tcp := { ss.tcp with host := t', due_at := 0#u64, input := true, touched := true },
         arrived_changed := true }) := by
     unfold deliver_ip_packet
+    apply thenOk (IpLayerTop.route_ends_none _ hQuiet.ipRoutes4Len hQuiet.ipRoutes6Len _)
+    apply thenOk (a := ss) rfl
     apply thenOk2 hIpArr
     apply thenOk (a := false) rfl
     apply thenOk2 hUpperArr
