@@ -133,7 +133,8 @@ private theorem send6_nud_preserves {c : _root_.Link.Calls.Config} {t : Nat}
         List.contains_nil, List.filter_nil, List.map_nil, List.append_nil, Bool.false_eq_true, ↓reduceIte]
       rw [hq1nd] at hc hns_f
       dsimp only at hc hns_f
-      simp only [hc, ne_eq, not_true_eq_false, decide_false, Bool.or_false, Bool.false_eq_true, and_false, ↓reduceIte]
+      simp only [hc, ne_eq, not_true_eq_false, decide_false, Bool.or_false, Bool.false_and, Bool.false_eq_true, and_false,
+        ↓reduceIte]
       congr 1
       funext x; by_cases hxh : x = hop <;> simp [hxh, hc]
     rw [hnud]; dsimp only; rw [hnd_eq]

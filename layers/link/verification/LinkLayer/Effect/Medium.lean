@@ -17,11 +17,17 @@ theorem medium_same {s : Link M A N O N6 R6 D6 Ow OU} {medium : Medium} (is : s.
     { s with medium } = s := by
   rw [← is]
 
-/-- The read of the medium that begins a call. -/
-theorem medium_read {s : Link M A N O N6 R6 D6 Ow OU} {medium : Medium} {bare : Bool}
-    (read : (match s.medium with
-      | .Ethernet => ok (Medium.Ethernet, false)
-      | .Ip => ok (Medium.Ip, true)) = ok (medium, bare)) : { s with medium } = s := by
-  cases is : s.medium <;> rw [is] at read <;> exact medium_same (is.trans (Library.ok_pair_inj read).1)
+variable {s : Link M A N O N6 R6 D6 Ow OU} {medium : Medium} {ethernet bare found : Bool}
+
+/-- The medium a call reads is the link's. -/
+theorem medium_is (read : (match s.medium with
+      | .Ethernet => ok (Medium.Ethernet, ethernet)
+      | .Ip => ok (Medium.Ip, bare)) = ok (medium, found)) : s.medium = medium := by
+  cases is : s.medium <;> rw [is] at read <;> exact (Library.ok_pair_inj read).1
+
+theorem medium_read (read : (match s.medium with
+      | .Ethernet => ok (Medium.Ethernet, ethernet)
+      | .Ip => ok (Medium.Ip, bare)) = ok (medium, found)) : { s with medium } = s :=
+  medium_same (medium_is read)
 
 end LinkEffect
