@@ -495,12 +495,17 @@ theorem receive_taken
       (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]; exact hnow_le) hdef'
       howes_mono hack_mono
       (fun hel => by
+        have hund : TcpEffect.undelivered row1 = TcpEffect.undelivered row := by
+          have hsd : row1.incarnation.send = row.incarnation.send := hr_send
+          have hrt0 : row1.incarnation.retrans = row.incarnation.retrans := by rw [hrow'_eq]
+          unfold TcpEffect.undelivered
+          rw [hsd, hrt0]
         unfold IdleEligibleOrUserTimeoutActive at hel ⊢
         rw [show row1.idle = row.idle from by rw [hrow'_eq],
             show row1.keep_alive_at = row.keep_alive_at from by rw [hrow'_eq],
             show row1.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq],
             show row1.keep_alive_owed = row.keep_alive_owed from by rw [hrow'_eq],
-            hr_state, hr_send,
+            hr_state, hr_send, hund,
             show row1.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq],
             show row1.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq],
             show row1.probe_answered = row.probe_answered from by rw [hrow'_eq],
@@ -545,10 +550,15 @@ theorem receive_taken
             TcpEffect.resendLeft_congr (congrArg conn.Sending.una hr_send) (congrArg conn.Sending.next hr_send) hdef'
           have htm_eq : TcpEffect.resendUntil row1 = TcpEffect.resendUntil row :=
             TcpEffect.resendUntil_congr (by rw [hrow'_eq]) (by rw [hrow'_eq])
+          have hund : TcpEffect.undelivered row1 = TcpEffect.undelivered row := by
+            have hsd : row1.incarnation.send = row.incarnation.send := hr_send
+            have hrt0 : row1.incarnation.retrans = row.incarnation.retrans := by rw [hrow'_eq]
+            unfold TcpEffect.undelivered
+            rw [hsd, hrt0]
           unfold userTimeoutDeadline at eu ⊢
           rw [show row1.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq], hr_state,
               show row1.probe_answered = row.probe_answered from by rw [hrow'_eq],
-              show row1.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq], hr_send,
+              show row1.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq], hr_send, hund,
               show row1.retrans.retry_since = row.retrans.retry_since from by rw [hrow'_eq],
               show row1.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq],
               show row1.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq],

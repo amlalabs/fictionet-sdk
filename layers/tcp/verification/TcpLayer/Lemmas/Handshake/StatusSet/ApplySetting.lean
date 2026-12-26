@@ -105,6 +105,7 @@ theorem apply_setting_wf {B E : Type}
       conn.Conn.apply_setting bR bM eR eM c setting = ok c' ∧
       SettingWf c c' setting ∧
       SettingReadsStep c c' setting := by
+  have _ := huna_le
   obtain ⟨c', hset, hpres, hreads⟩ := apply_setting_spec bR bM eR eM c setting hiss_le
   refine ⟨c', hset, ?_, hreads⟩
   have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
@@ -164,17 +165,22 @@ theorem apply_setting_wf {B E : Type}
         (congrArg TcpEffect.resendLimits hretrans_eq)
     have hleft_eq : TcpEffect.resendLeft c0 = TcpEffect.resendLeft c :=
       TcpEffect.resendLeft_congr (congrArg conn.Sending.una h2) (congrArg conn.Sending.next h2) hmask_eq
+    have hund : TcpEffect.undelivered c0 = TcpEffect.undelivered c := by
+      have hsd : c0.incarnation.send = c.incarnation.send := h2
+      have hrt0 : c0.incarnation.retrans = c.incarnation.retrans := hretrans_eq
+      unfold TcpEffect.undelivered
+      rw [hsd, hrt0]
     have hut_d : userTimeoutDeadline c0 = userTimeoutDeadline c := by
-      unfold userTimeoutDeadline; rw [h1, h2, h3, h5, h6, h8, h11, h12, h13, h14, hho_d, hcnt_eq, hrt_eq, hleft_eq]
+      unfold userTimeoutDeadline; rw [h1, h2, h3, h5, h6, h8, h11, h12, h13, h14, hho_d, hcnt_eq, hrt_eq, hleft_eq, hund]
     have hie : IdleEligibleOrUserTimeoutActive c0 ↔ IdleEligibleOrUserTimeoutActive c := by
-      unfold IdleEligibleOrUserTimeoutActive; rw [h1, h2, h4, h5, h6, h7, h9, h10, h13, h14]
+      unfold IdleEligibleOrUserTimeoutActive; rw [h1, h2, h4, h5, h6, h7, h9, h10, h13, h14, hund]
     refine ⟨⟨by rw [h15, h9, h10]; exact hidle_dl.1,
              by rw [h5, h7]; exact hidle_dl.2.1,
              by rw [h4, h9, h10, h7]; exact hidle_dl.2.2.1,
              fun hon => by rw [h9, h10, hka_d, hut_d]; exact hidle_dl.2.2.2.1 (h4 ▸ hon),
              KaOwedDue.frame hidle_dl.2.2.2.2 h7 (by rw [h2]) (by rw [h2]) h8 h5 h17 (by rw [h3])
                (le_of_eq (by rw [h16])) h13 (fun k st => (k (h1 ▸ st)).imp howes (by rw [hmask_eq]; exact id))⟩,
-            fun hne => by rw [h6, h1, h2, h5, h13]; exact hut_val (h10 ▸ hne),
+            fun hne => by rw [h6, h1, hund, h5, h13]; exact hut_val (h10 ▸ hne),
             fun hne => by
               obtain ⟨he, ta, hta, hlt⟩ := hidle_pos (h15 ▸ hne)
               exact ⟨hie.mpr he, ta, by rw [h16]; exact hta, by rw [h15]; exact hlt⟩⟩

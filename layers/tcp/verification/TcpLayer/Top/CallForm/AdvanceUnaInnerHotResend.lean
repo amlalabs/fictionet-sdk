@@ -120,11 +120,11 @@ theorem advance_una_inner_hot_resend {row after : conn.Conn B E} {ack : U64}
     rw [ite_eq_left (show row.send.max.val ≤ ack.val from congrArg UScalar.val max ▸ reached)]
     cases timer with
     | set set => exact (set_retransmit_kept iR iM eR eM set).1
-  | in_flight _ _ _ _ _ _ edge cong below _ timer idle =>
+  | in_flight _ _ _ _ _ _ edge cong below _ timer =>
     obtain ⟨resend, max, -⟩ := hot_kept iR iM eR eM edge cong mask nonFast
     rw [ite_eq_right (show ¬ row.send.max.val ≤ ack.val from Nat.not_le.mpr (congrArg UScalar.val max ▸ below))]
     cases timer with
-    | set set => cases idle <;> exact (set_retransmit_kept iR iM eR eM set).1.trans resend
+    | set set => exact (set_retransmit_kept iR iM eR eM set).1.trans resend
 
 /-- The hot advancing ACK counts no segment as sent in the initial window. -/
 theorem advance_una_inner_hot_iw_sent {row after : conn.Conn B E} {ack : U64} {stamps : Option (U32 × U32)}
@@ -136,11 +136,10 @@ theorem advance_una_inner_hot_iw_sent {row after : conn.Conn B E} {ack : U64} {s
   | all_acked _ _ _ _ _ _ edge cong _ timer =>
     cases timer with
     | set set => exact (set_retransmit_kept iR iM eR eM set).2.2.trans (hot_kept iR iM eR eM edge cong mask nonFast).2.2
-  | in_flight _ _ _ _ _ _ edge cong _ _ timer idle =>
+  | in_flight _ _ _ _ _ _ edge cong _ _ timer =>
     cases timer with
     | set set =>
-      cases idle <;>
-        exact (set_retransmit_kept iR iM eR eM set).2.2.trans (hot_kept iR iM eR eM edge cong mask nonFast).2.2
+      exact (set_retransmit_kept iR iM eR eM set).2.2.trans (hot_kept iR iM eR eM edge cong mask nonFast).2.2
 
 /-- An ACK of everything sent leaves no retransmission owed, on every path. -/
 theorem advance_una_inner_all_acked_resend {row after : conn.Conn B E} {ack : U64} {stamps : Option (U32 × U32)}
@@ -152,12 +151,12 @@ theorem advance_una_inner_all_acked_resend {row after : conn.Conn B E} {ack : U6
   | all_acked _ _ _ _ _ _ _ _ _ timer =>
     cases timer with
     | set set => exact (set_retransmit_kept iR iM eR eM set).1
-  | in_flight _ _ _ _ _ _ _ _ below _ timer idle =>
+  | in_flight _ _ _ _ _ _ _ _ below _ timer =>
     cases timer with
     | set set =>
       have kept := (set_retransmit_kept iR iM eR eM set).2.1
       refine absurd all (Nat.not_le.mpr ?_)
       rw [← max]
-      cases idle <;> exact congrArg UScalar.val kept ▸ below
+      exact congrArg UScalar.val kept ▸ below
 
 end TcpLayerTop

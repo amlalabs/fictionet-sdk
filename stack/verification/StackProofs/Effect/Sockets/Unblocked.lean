@@ -33,15 +33,22 @@ theorem socket_unblocked_ran (run : sockets.SocketSet.Insts.Fictionet_stackUpper
   obtain rfl := Library.ok_inj run
   exact ⟨host, us, clears, unblocks, rfl⟩
 
-/-- The UDP sockets' `unblock` changes the layer alone. -/
-theorem udp_unblock_keeps {u u' : sockets.udp.UdpSockets UM UE U P D A}
-    (run : sockets.udp.UdpSockets.unblock udp u = ok u') : ∃ layer, u' = { u with udp := layer } := by
+/-- The UDP sockets' `unblock` tells the layer, or leaves the sockets as they are. -/
+theorem udp_unblock_ran {u u' : sockets.udp.UdpSockets UM UE U P D A}
+    (run : sockets.udp.UdpSockets.unblock udp u = ok u') : u' = u ∨ ∃ layer,
+      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+        udp.fictionet_layer_udpmemoryMemoryInst u.udp = ok layer ∧ u' = { u with udp := layer } := by
   unfold sockets.udp.UdpSockets.unblock at run
   split at run
   · unfold sockets.udp.UdpSockets.unblock_cold at run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    exact ⟨_, (Library.ok_inj run).symm⟩
-  · exact ⟨u.udp, (Library.ok_inj run).symm⟩
+    obtain ⟨_, tells, run⟩ := Library.bind_ok_inv run
+    exact .inr ⟨_, tells, (Library.ok_inj run).symm⟩
+  · exact .inl (Library.ok_inj run).symm
+
+/-- The UDP sockets' `unblock` changes the layer alone. -/
+theorem udp_unblock_keeps {u u' : sockets.udp.UdpSockets UM UE U P D A}
+    (run : sockets.udp.UdpSockets.unblock udp u = ok u') : ∃ layer, u' = { u with udp := layer } := by
+  rcases udp_unblock_ran run with rfl | ⟨_, -, rfl⟩ <;> exact ⟨_, rfl⟩
 
 theorem udp_unblock_entries {u u' : sockets.udp.UdpSockets UM UE U P D A}
     (run : sockets.udp.UdpSockets.unblock udp u = ok u') : u'.entries = u.entries := by
