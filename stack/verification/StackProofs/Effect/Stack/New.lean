@@ -120,7 +120,8 @@ theorem new_eq
                 sizes := (0#usize, 0#usize),
                 link := link1,
                 ip,
-                turn := fictionet_core.layer.Turn.First
+                turn := fictionet_core.layer.Turn.First,
+                lookups := Lookups.Last
               } a1 0#usize a2 0#usize fictionet_layer_ip.given.Routing.NONE
           ok (some stack)) := by
   unfold Stack.new
