@@ -2,7 +2,9 @@ import CoreProofs.Lemmas.Loop.Admissible
 import LinkLayer.Effect.Constants
 import LinkLayer.Effect.Discovery.Apply6
 import LinkLayer.Effect.Discovery.ArpKeptNd
+import LinkLayer.Effect.RequestHeader
 import LinkLayer.Effect.Schedule
+import LinkLayer.Lemmas.ResCap.Helpers
 
 /-! # `sending6` with no frame owed: nothing but Neighbor Discovery moves, and its timer stays ahead
 
@@ -431,21 +433,15 @@ theorem link_sending6_preserves_quiet_fields {l l' : ArrayLink}
                   have hlt_at : at_.val < sl.val.length := (slice_index_ok_val hrow).1
                   unfold nd.Nd.cache_len at hlen; rw [has, Std.bind_ok] at hlen; cases Library.ok_inj hlen
                   exact absurd hlt_at (by simpa [Slice.len] using hna)
-                | @forget _ _ s2f _ sl3 _ _ _ _ hnote hmut hupd =>
+                | forget _ forgotten =>
                   have hrow_no : n1 = nd.NO_NEIGHBOUR6 := by
-                    obtain ⟨hltU, hsl3Val⟩ := slice_update_ok_val hupd
-                    rw [LinkLayerState.mem_cache_mut, LinkLayerState.array_as_mut_eq] at hmut
-                    cases Library.ok_inj hmut
+                    obtain ⟨_, found, emptied, -⟩ := LinkLayerResCap.forget6_fields forgotten
                     rw [LinkLayerState.mem_cache_ref] at has2
                     cases Library.ok_inj has2
-                    have hvalEq : (LinkLayerState.arrayMutBack s2f.nd.cache sl3).val =
-                        List.set s2f.nd.cache.val at_.val nd.NO_NEIGHBOUR6 := by
-                      have hb := LinkLayerState.arrayMutBack_val s2f.nd.cache sl3
-                        (by rw [hsl3Val, List.length_set, Array.val_to_slice]; exact s2f.nd.cache.property)
-                      simpa [Array.val_to_slice] using hb.trans hsl3Val
-                    have hget2 := (slice_index_ok_val hrow2).2
-                    rw [Array.val_to_slice, hvalEq, List.getElem?_set_self (by simpa [Array.val_to_slice] using hltU)] at hget2
-                    exact (Option.some.inj hget2).symm
+                    have there := (slice_index_ok_val hrow2).2
+                    rw [Array.val_to_slice, emptied,
+                      List.getElem?_set_self (List.getElem?_eq_some_iff.mp found).1] at there
+                    exact (Option.some.inj there).symm
                   rw [hrow_no] at hStale; simp [nd.NO_NEIGHBOUR6] at hStale
           · rw [ite_eq_right hfail, hrReach.2] at hs2
             pop hs2; split at hs2

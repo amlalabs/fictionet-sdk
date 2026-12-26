@@ -476,6 +476,10 @@ private theorem step_owedUp_prefix {c : _root_.Link.Calls.Config}
   | nsUnsendable _ _ _ =>
     rcases hst with ⟨-, -, -, -, _, -, hq'⟩
     subst hq'; exact ⟨[], by simp⟩
+  | nsEnds _ _ =>
+    obtain ⟨_, _, step⟩ := LinkStep.nsEnds_iff.mp hst
+    rw [step.next]
+    exact ⟨_, rfl⟩
   | dadNs _ _ _ _ _ _ _ =>
     obtain ⟨_, _, step⟩ := LinkStep.dadNs_iff.mp hst
     obtain rfl := step.next
@@ -787,6 +791,13 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
       | nsUnsendable t _ _ =>
         rcases hst with ⟨hclk, -, -, -, _, -, hq'⟩; subst hq'
         exact htick_proj t rfl rfl rfl hclk rfl rfl rfl rfl rfl
+      | nsEnds t a =>
+        obtain ⟨_, _, step⟩ := LinkStep.nsEnds_iff.mp hst
+        have clock := step.clock_le
+        have next := step.next
+        have kept : qf.nd.owedUp = qm.nd.owedUp := onlyIPv4 a (by rw [next]; dsimp only; split <;> simp)
+        subst next
+        exact htick_proj t rfl rfl rfl clock rfl rfl rfl rfl kept
       | resolve t a =>
         obtain ⟨_, step⟩ := LinkStep.resolve_iff.mp hst
         have hclk := step.clock_le
