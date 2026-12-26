@@ -579,9 +579,64 @@ theorem place_eq_of_nodup {s : ArrayLink} {j : Nat} {nb : nd.Neighbour6} {addr :
 def failedRow (nb : nd.Neighbour6) (deadline : U64) : nd.Neighbour6 :=
   { nb with deadline, failed := true }
 
-/-- What `fail_resolution6` does for the address of row `j`: its notice is queued, the Neighbor
-Advertisements owed to it are dropped, the row is marked and a default router at the address passed over;
-nothing when the notice has no room. -/
+/-- What `fail_resolution6` does: its notice is queued, the Neighbor Advertisements owed to the address are dropped, the
+row of the address is marked if it has one, and a default router at the address is passed over; nothing when the notice
+has no room. -/
+theorem fail_resolution6_run {s s' : ArrayLink} {now : U64} {address : U128}
+    (run : discovery.Link.fail_resolution6 Mem s now address = ok s') :
+    s' = s ∨ ∃ (at_ : Usize) (token : U64) (s1 s2 mid : ArrayLink), nd.Nd.place Mem s.nd address = ok at_ ∧
+      Link.queue_up Mem s (.Unreachable address token) 32#usize = ok (true, s1) ∧
+      discovery.Link.drop_owed_na_to Mem s1 address = ok s2 ∧ LinkRecord.Keeps [.ndCache, .due] s2 mid ∧
+      (¬ at_ < 8#usize ∧ mid.nd.cache = s.nd.cache ∨ ∃ row deadline, s.nd.cache.val[at_.val]? = some row ∧
+        token = row.resolution ∧ mid.nd.cache.val = s.nd.cache.val.set at_.val (failedRow row deadline)) ∧
+      discovery.Link.pass_router Mem mid address = ok s' := by
+  unfold discovery.Link.fail_resolution6 at run
+  obtain ⟨at_, place, run⟩ := result_bind_eq_ok run
+  rw [cache_len_eq, Std.bind_ok] at run
+  obtain ⟨⟨n, token⟩, look, run⟩ := result_bind_eq_ok run
+  obtain ⟨rfl, found⟩ : n = s.nd ∧ (at_ < 8#usize → ∃ row, s.nd.cache.val[at_.val]? = some row ∧ token = row.resolution) := by
+    split at look
+    · rw [array_as_ref_eq, Std.bind_ok] at look
+      obtain ⟨row, read, look⟩ := result_bind_eq_ok look
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj look)
+      exact ⟨rfl, fun _ => ⟨row, (slice_index_ok_bounds _ _ _ read).2, rfl⟩⟩
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj look)
+      exact ⟨rfl, fun inside => absurd inside ‹_›⟩
+  simp only [uncurry_apply_pair, up_capacity_spec, Std.bind_ok] at run
+  obtain ⟨⟨told, s1⟩, queue, run⟩ := result_bind_eq_ok run
+  cases told with
+  | false =>
+    obtain rfl := Library.ok_inj run
+    cases (LinkEffect.queue_up_effect Mem _ _ _ _ _).mp queue
+    exact .inl rfl
+  | true =>
+    simp only [uncurry_apply_pair, ↓reduceIte] at run
+    obtain ⟨s2, drop, run⟩ := result_bind_eq_ok run
+    have same : s2.nd = s.nd := (LinkEffect.drop_owed_na_to_keeps_parts Mem drop).nd.trans
+      (LinkEffect.queue_up_keeps_parts Mem queue).nd
+    rw [cache_len_eq, Std.bind_ok] at run
+    obtain ⟨mid, mark, pass⟩ := result_bind_eq_ok run
+    refine .inr ⟨at_, token, s1, s2, mid, place, queue, drop, ?_⟩
+    split at mark
+    · next inside =>
+      obtain ⟨row, read, resolution⟩ := found inside
+      obtain ⟨_, -, mark⟩ := result_bind_eq_ok mark
+      obtain ⟨deadline, -, mark⟩ := result_bind_eq_ok mark
+      simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at mark
+      obtain ⟨⟨_, back⟩, index, schedule⟩ := result_bind_eq_ok mark
+      obtain ⟨_, read', write⟩ := slice_index_mut_ok_bounds s2.nd.cache at_ _ back index
+      rw [same, read, Option.some.injEq] at read'
+      subst read'
+      have scheduled := LinkEffect.schedule_keeps_parts Mem schedule
+      refine ⟨(LinkRecord.Keeps.trans (cs₁ := [.ndCache]) (by frame_same) scheduled).mono,
+        .inr ⟨row, deadline, read, resolution, ?_⟩, pass⟩
+      rw [scheduled.nd_cache, ← same]
+      exact write _
+    · next outside =>
+      obtain rfl := Library.ok_inj mark
+      exact ⟨.refl _ _, .inl ⟨outside, by rw [same]⟩, pass⟩
+
+/-- The same, for the address of row `j`. -/
 theorem fail_resolution6_steps {s s' : ArrayLink} {now : U64} {addr : U128} {j : Nat} {nb : nd.Neighbour6}
     (hnd : CacheNodup s) (hj : j < 8) (hread : s.nd.cache.val[j]? = some nb) (haddr : nb.address = addr)
     (hnz : addr ≠ 0#u128) (h : discovery.Link.fail_resolution6 Mem s now addr = ok s') :
@@ -590,52 +645,14 @@ theorem fail_resolution6_steps {s s' : ArrayLink} {now : U64} {addr : U128} {j :
       discovery.Link.drop_owed_na_to Mem s1 addr = ok s2 ∧ LinkRecord.Keeps [.ndCache, .due] s2 mid ∧
       mid.nd.cache.val = s2.nd.cache.val.set j (failedRow nb deadline) ∧
       discovery.Link.pass_router Mem mid addr = ok s' := by
-  have hpl := place_eq_of_nodup hnd hj hread haddr hnz
-  let at_ : Usize := UScalar.ofNat j (by scalar_tac)
-  have atValue : at_.val = j := by dsimp [at_]; scalar_tac
-  have atBound : at_ < (8#usize) := by change at_.val < 8; omega
-  have cacheBound : at_.val < s.nd.cache.to_slice.val.length := by
-    rw [Array.val_to_slice, s.nd.cache.property, atValue]
-    exact hj
-  obtain ⟨entry, read, entryValue⟩ := LinkStationSend.ok_of_spec
-    (Slice.index_usize_spec s.nd.cache.to_slice at_ cacheBound)
-  have isRow : entry = nb := by
-    have here := (slice_index_ok_bounds s.nd.cache at_ entry read).2
-    rw [atValue, hread, Option.some.injEq] at here
-    exact here.symm
-  change nd.Nd.place Mem s.nd addr = ok at_ at hpl
-  unfold discovery.Link.fail_resolution6 at h
-  rw [hpl, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_left atBound] at h
-  simp only [array_as_ref_eq, read, Std.bind_ok, uncurry_apply_pair] at h
-  rw [up_capacity_spec, Std.bind_ok, isRow] at h
-  obtain ⟨⟨b, s1⟩, hqu, h⟩ := result_bind_eq_ok h
-  cases b with
-  | false =>
-    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
-    cases (LinkEffect.queue_up_effect Mem _ _ _ _ _).mp hqu
-    exact .inl h.symm
-  | true =>
-    simp only [uncurry_apply_pair, ↓reduceIte] at h
-    obtain ⟨s2, hdrop, h⟩ := result_bind_eq_ok h
-    have cache : s2.nd = s.nd := (LinkEffect.drop_owed_na_to_keeps_parts Mem hdrop).nd.trans
-      (LinkEffect.queue_up_keeps_parts Mem hqu).nd
-    rw [cache, cache_len_eq, Std.bind_ok, ite_eq_left atBound] at h
-    obtain ⟨mid, h, hpass⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨deadline, -, h⟩ := result_bind_eq_ok h
-    simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
-    obtain ⟨⟨en, back⟩, him, h_sched⟩ := result_bind_eq_ok h
-    simp only [uncurry_apply_pair] at h_sched
-    obtain ⟨_, hread_en, hback⟩ := slice_index_mut_ok_bounds s.nd.cache at_ en back him
-    rw [atValue, hread, Option.some.injEq] at hread_en
-    subst en
-    have scheduled := LinkEffect.schedule_keeps_parts Mem h_sched
-    have marked : LinkRecord.Keeps [.ndCache] s2
-        { s2 with nd := { s.nd with cache := arrayMutBack s.nd.cache (back (failedRow nb deadline)) } } := by
-      frame_same [cache]
-    refine .inr ⟨s1, s2, mid, deadline, hqu, hdrop, (marked.trans scheduled).mono, ?_, hpass⟩
-    rw [scheduled.nd_cache, cache, ← atValue]
-    exact hback _
+  refine (fail_resolution6_run h).imp_right fun ⟨at_, _, s1, s2, mid, place, queue, drop, keeps, marked, pass⟩ => ?_
+  obtain rfl := Library.ok_inj (place.symm.trans (place_eq_of_nodup hnd hj hread haddr hnz))
+  rcases marked with ⟨outside, -⟩ | ⟨row, deadline, read, rfl, write⟩
+  · exact absurd hj outside
+  · obtain rfl := Option.some.inj (hread.symm.trans read)
+    have same : s2.nd = s.nd := (LinkEffect.drop_owed_na_to_keeps_parts Mem drop).nd.trans
+      (LinkEffect.queue_up_keeps_parts Mem queue).nd
+    exact ⟨s1, s2, mid, deadline, queue, drop, keeps, by rw [same]; exact write, pass⟩
 
 theorem fail_resolution6_preserves_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
     {j : Nat} {nb : nd.Neighbour6}

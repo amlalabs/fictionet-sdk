@@ -84,14 +84,14 @@ theorem asksLeft_asked (at_ : rows[i]? = some old) (used : old.address ≠ 0#u12
 
 /-- A neighbor loses its row. -/
 theorem asksLeft_lost (early : ∀ {v w}, whenRank v ≤ whenRank w → can w = true → can v = true)
-    (at_ : rows[i]? = some old) (used : old.address ≠ 0#u128) (free : new.address = 0#u128) :
+    (at_ : rows[i]? = some old) (free : new.address = 0#u128) :
     asksLeft can (rows.set i new) (noted u old) ≤ asksLeft can rows u := by
   have count := countP_row (can := can) (new := new) at_
   have kept : ∀ a ∈ askable can (rows.set i new) (noted u old),
       a ∈ askable can rows u ∨ a = old.address ∧ rowAskable can old = true := fun a ⟨some_, none_, may⟩ => by
     by_cases own : a = old.address
     · subst own
-      exact .inr ⟨rfl, by simpa [rowAskable, used] using early (whenRank_noted_own u old) may⟩
+      exact .inr ⟨rfl, by simpa [rowAskable, some_] using early (whenRank_noted_own u old) may⟩
     · exact .inl ⟨some_, unlisted at_ (.inr (Ne.symm own)) none_,
         early (whenRank_noted_other fun same => own (ip6Of_inj same)) may⟩
   rw [rowAskable_free free] at count

@@ -33,13 +33,6 @@ theorem arp_row_kept {s s' : ArrayLink} {i : Nat} {old new : Neighbour} (read : 
     split_ifs at one <;> first | omega | exact absurd (spent ‹_›) ‹_›
   omega
 
-theorem destination_for_send_frame {s s' : ArrayLink} {hop : fictionet_core.addresses.Address}
-    {o : Option (Std.Array U8 6#usize)} (run : Link.destination_for_send Mem s hop = ok (o, s')) :
-    s' = { s with neighbour_hint := s'.neighbour_hint } := by
-  cases (destination_for_send_effect Mem _ _ _).mp run with
-  | kept => rfl
-  | remembered _ _ remember => exact ((remember_neighbour_effect Mem _ _ _).mp remember).frame
-
 /-- The row a lookup writes is spent only when the row it goes on with was. -/
 theorem lookupRow_spent {at_ count : Usize} {address : U32} {row : Neighbour} {now : U64}
     (due : ArpFailureDue (lookupRow at_ count (pendingAt at_ count row) address row) now) : ArpFailureDue row now := by

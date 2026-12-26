@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Discovery.ArpKeptRx
+import LinkLayer.Effect.EmitSteps
 import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.Pull
 import LinkLayer.Top.Deps.NdReady
@@ -197,25 +198,14 @@ private theorem emit_advanced (K : SendKeeper now P) {s s' : ArrayLink} {at_ : U
     (old : Advanced now P s) (stays : LinkEffect.advancedLink s at_ = s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s at_ out = ok (s', out')) :
     P s' := by
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at h
-  rw [LinkEffect.advance_eq, stays, Std.bind_ok] at h
-  split at h
-  · obtain ⟨b, s2, _, hs2, h⟩ := bind_triple_ok_elim h
-    have written := K.next old (.writeNd hs2)
-    split at h
-    · rw [← (Library.ok_pair_inj h).1]; exact written.holds
-    · exact K.step written.clock written.holds (.writeRequest h)
-  · obtain ⟨owed, s2, hs2, h⟩ := bind_pair_ok_elim h
-    have popped := K.next old (.popOwed hs2)
-    cases owed with
-    | Arp _ =>
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      rw [← (Library.ok_pair_inj h).1]; exact popped.holds
-    | Nd _ =>
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      rw [← (Library.ok_pair_inj h).1]; exact popped.holds
+  have steps := LinkEffect.emit_steps h
+  rw [stays] at steps
+  cases steps with
+  | owed _ run => exact (K.next old (.popOwed run)).holds
+  | nd _ run => exact (K.next old (.writeNd run)).holds
+  | arp _ idle run =>
+    have quiet := K.next old (.writeNd idle)
+    exact K.step quiet.clock quiet.holds (.writeRequest run)
 
 theorem emit_preserves (K : SendKeeper now P) {s s' : ArrayLink} {out out' : Slice U8}
     (old : P s)

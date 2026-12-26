@@ -2,6 +2,7 @@ import LinkLayer.Effect.Discovery.Sending6
 import LinkLayer.Effect.Discovery.TimersWalk
 import LinkLayer.Effect.Discovery.Unsendable6
 import LinkLayer.Effect.Discovery.ExpireAnycastOwed
+import LinkLayer.Effect.Discovery.NeighbourTimer
 import LinkLayer.Effect.Discovery.ArpKeptCore
 import LinkLayer.Effect.ArpKept
 import LinkLayer.Effect.Schedule
@@ -73,31 +74,9 @@ theorem unsendable6_step_kept {s s' : ArrayLink} {now : U64} {place : Usize}
 
 theorem neighbour_timer_step_kept {s s' : ArrayLink} {now : U64} {n : nd.Neighbour6}
     (h : discovery.Link.neighbour_timer Mem s now n = ok s') : StepKept s s' := by
-  unfold discovery.Link.neighbour_timer at h
-  split at h
-  · exact apply6_step_kept h
-  · cases hr : n.entry.reach <;> rw [hr] at h
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        exact apply6_step_kept h
-      · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        exact apply6_step_kept h
-      · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
-    · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        exact apply6_step_kept h
-      · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        exact apply6_step_kept h
-      · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
+  rcases neighbour_timer_applies h with rfl | ⟨_, _, run⟩
+  · exact .refl _
+  · exact apply6_step_kept run
 
 theorem confirm6_step_kept {s s' : ArrayLink} {now : U64}
     {confirm : fictionet_interface_packets.Confirm}
@@ -150,14 +129,6 @@ theorem dad_timer_step_kept {s s' : ArrayLink} {now : U64} {at_ : Usize}
     refine StepKept.trans ?_ (owe_up_step_kept howe)
     exact .rows ((write_row asMut' read' (by rfl)).trans (write_row asMut read (by rfl))) rfl
   · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
-
-/-- A step that writes the Neighbor Cache alone. -/
-theorem StepKept.of_cache {a b : ArrayLink} (kept : LinkRecord.Keeps [.ndCache] a b) : StepKept a b :=
-  .kept (by simp only [keptParts, heldParts, settingParts, broadcastParts, addressParts, readyParts, kept.device_mtu,
-    kept.addresses, kept.addresses_len, kept.broadcasts_capacity, kept.ipv4_broadcasts, kept.broadcasts_len,
-    kept.neighbours, kept.neighbours_used, kept.neighbour_hint, kept.now, kept.nd_own, kept.nd_own_len,
-    kept.nd_dad_transmits, kept.nd_random, kept.nd_nonces, kept.nd_retrans_ms, kept.owed_start, kept.owed_len, kept.owed_up_start,
-    kept.owed_up_len, kept.upward_notices])
 
 theorem TimerStep.step_kept {now : U64} {s s' : ArrayLink} (step : TimerStep now s s') : StepKept s s' := by
   cases step with
