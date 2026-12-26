@@ -337,12 +337,12 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
     exact ⟨.Done, s', run, trivial, Or.inl ⟨_, fun _ => view.close reads' ready next.runs next.kept next.latest next.errors next.control next.left next.plain next.tail,
       suffix.at_call, log.onTime next ready.inv.heldNone (owedWire ready) suffix.at_call,
       (fun no => by cases no), (fun _ no => by cases no)⟩⟩
-  | @waiting _ es q asks left full suffix obs ready =>
+  | @waiting _ es q1 asks left full suffix obs ready =>
     have settled := log.append (xs := []) suffix le obs rfl rfl .nil rfl
       (fun k r member _ => ready.inv.sound k r member) (quiet suffix obs) (control suffix obs) (routes suffix obs ready)
     rw [List.append_nil] at settled
     have allowed : r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (downs h) (.record (.Packet (.Ipv4 p link)))) :=
-      fun reached runs => by
+      ipNativeRouted_controlOnly.mpr fun reached runs => by
         obtain ⟨_, addresses, routes, _⟩ := ipNativeRoutedRuns_det runs settled.runsInit
         rw [← settled.latest]
         change reached.ControlOnlyAt c₀ _ (.input (.ipv4 (wire p.val) (RfcFormIpReading.ipCastOf link)))
