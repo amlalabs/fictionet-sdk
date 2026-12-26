@@ -33,12 +33,12 @@ theorem queue_owed_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {o :
   | full asMut _ =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans asMut)
     refine ⟨hq.table, (owedPlaces_back laws asMut rfl rfl).trans hq.owed, hq.time, fun on =>
-      ⟨(hq.reset on).1, fun owed first => ?_⟩, fun was => ⟨(hq.plain was).rows, fun _ left => ?_⟩⟩
+      ⟨(hq.reset on).1, fun owed first => ?_⟩, fun was => ⟨(hq.plain was).rows, fun reset ⟨_, left, owes⟩ => ?_⟩⟩
     · obtain ⟨some_, _, read', at_⟩ := (hq.reset on).2 owed first
       obtain rfl := Library.ok_inj (read.symm.trans read')
       exact ⟨some_, _, back _ rfl, at_⟩
     · obtain rfl := Library.ok_inj ((back _ rfl).symm.trans left)
-      exact (hq.plain was).owed _ read
+      exact (hq.plain was).owed reset ⟨_, read, owes⟩
   | @queued _ written _ tail slot _ asMut room sum wrap write grow =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans asMut)
     have length := TcpLayerQueue.update_len write
@@ -50,7 +50,8 @@ theorem queue_owed_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {o :
     obtain ⟨_, again', rfl⟩ := Library.ok_of_spec (Slice.update_spec places slot o inside)
     obtain rfl := Library.ok_inj (again'.symm.trans write)
     refine ⟨hq.table, (owedPlaces_back laws asMut length rfl).trans hq.owed, hq.time,
-      fun on => ⟨(hq.reset on).1, fun owed first => ?_⟩, fun was => ⟨(hq.plain was).rows, fun _ left reset held => ?_⟩⟩
+      fun on => ⟨(hq.reset on).1, fun owed first => ?_⟩, fun was =>
+        ⟨(hq.plain was).rows, fun reset ⟨_, left, k, lt, held⟩ => ?_⟩⟩
     · obtain ⟨some_, _, read', at_⟩ := (hq.reset on).2 owed first
       obtain rfl := Library.ok_inj (read.symm.trans read')
       have start : s.owed_start.val < places.val.length := (List.getElem?_eq_some_iff.mp at_).1
@@ -66,8 +67,23 @@ theorem queue_owed_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {o :
       refine ⟨by rw [len]; omega, _, back _ length, ?_⟩
       simpa [List.getElem?_set_ne other] using at_
     · obtain rfl := Library.ok_inj ((back _ length).symm.trans left)
-      rw [Slice.set_val_eq] at held
-      exact (List.mem_or_eq_of_mem_set held).elim ((hq.plain was).owed _ read reset) fun is => is ▸ lives was
+      have len := TcpLayerArrive.add_ok _ _ _ grow
+      have same : (Slice.set places slot o).length = places.length := by simp
+      rw [same, Slice.set_val_eq, List.getElem?_set] at held
+      split at held
+      · split at held
+        · exact Option.some.inj held ▸ lives was
+        · cases held
+      next other =>
+      refine (hq.plain was).owed reset ⟨_, read, k, lt_of_le_of_ne (by scalar_tac) fun last => other ?_, held⟩
+      have total := TcpLayerArrive.add_ok _ _ _ sum
+      rw [last, ← total]
+      unfold TcpEffect.wrapAt at wrap
+      split at wrap
+      · have := TcpLayerArrive.sub_ok _ _ _ wrap
+        rw [Nat.mod_eq_sub_mod (by scalar_tac), Nat.mod_eq_of_lt] <;> scalar_tac
+      · obtain rfl := Library.ok_inj wrap
+        exact (Nat.mod_eq_of_lt inside).symm
 
 theorem owe_with_ts_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {ends : conn.Ends}
     {reply : arrive.Reply}

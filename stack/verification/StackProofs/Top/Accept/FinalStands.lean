@@ -12,6 +12,7 @@ import StackProofs.Top.Accept.LastNow
 import StackProofs.Top.Accept.LinkStand
 import StackProofs.Top.Accept.LostStand
 import StackProofs.Top.Accept.MessagesStand
+import StackProofs.Top.Accept.PathsWaitStand
 import StackProofs.Top.Accept.StartsWithTicks
 import StackProofs.Top.Accept.StationsStand
 import StackProofs.Top.Accept.SettingsStand
@@ -23,8 +24,9 @@ import StackProofs.Top.Accept.TextSincePolls
 `Stood o s n state m g r` is all that the clauses proved for one call read of the state before it, one
 field a group: the state is reached at the model `m`, with the records `r` and the ledger `g` true of it
 (`StandsWith`); the settings (`SettingsStand`); where the record of Link started (`StartsWithTicks`); the
-clock and the dials of TCP (`TcpStand`); since when text waits after the polls of the program (`TextSincePolls`); what was asked of Link (`LinkStand`); what the answers of a poll
-need (`MessagesStand`); what a long frame can be of (`CauseStand`); that no datagram whose permission was
+clock and the dials of TCP (`TcpStand`); since when text waits after the polls of the program (`TextSincePolls`); what
+was asked of Link (`LinkStand`); that the path of every segment TCP put off waits (`PathsWait`); what the answers of a
+poll need (`MessagesStand`); what a long frame can be of (`CauseStand`); that no datagram whose permission was
 withdrawn may go (`StaleHeld`); that IP has only addresses the interface shows (`HeldIn`); that the ledger has what
 the stations of its frames rest on (`StationsStand`).
 
@@ -58,6 +60,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   tcp : TcpStand o s g r
   texts : TextSincePolls state m g
   link : LinkStand state m
+  paths : WaitsStand (PathsWait p) state.ifaceState.stack state.sockets
   messages : MessagesStand state m g
   cause : CauseStand g r
   stale : StaleHeld state m g.stale
@@ -98,6 +101,7 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
     starts := { stood.starts with }
     texts := ⟨stood.texts.timed, stood.texts.polls⟩
     link := { stood.link with }
+    paths := { stood.paths with }
     messages := stood.messages.on driver device
     stations := stood.stations.on driver device
     stale := ⟨stood.stale.owns, stood.stale.never⟩ }
@@ -124,6 +128,7 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
     starts := { stood.starts with }
     texts := ⟨stood.texts.timed, stood.texts.polls⟩
     link := { stood.link with }
+    paths := { stood.paths with }
     messages := stood.messages.back device
     stations := stood.stations.back device
     stale := ⟨stood.stale.owns, stood.stale.never⟩ }

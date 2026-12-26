@@ -250,7 +250,7 @@ theorem clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
   rw [hc, ok.injEq] at h
   subst h
   suffices table : TableKept mem s.rows t' from .cleared (hq.table.trans table) ((owedPlaces_congr rfl).trans hq.owed) rfl
-    fun was => (hq.plain was).kept table rfl
+    fun was => (hq.plain was).kept table ⟨rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨hcount, placeTicks_congr hcount fun n hn u hu => ?_, fun i row' read => ?_⟩
   rotate_left
   · obtain ⟨n, counted⟩ := hcnt

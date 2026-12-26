@@ -41,11 +41,20 @@ def FirstOwed (s : Tcp M Bf Rn Rw Ow) (owed : Owed) : Prop :=
   0 < s.owed_len.val ∧ ∃ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places ∧
     places.val[s.owed_start.val]? = some owed
 
-/-- No row offers or uses ECN, and no hop limit that TCP names is zero, in a row or in a place for a reset. -/
+/-- `owed` is a reset TCP owes. -/
+def OwesReset (s : Tcp M Bf Rn Rw Ow) (owed : Owed) : Prop :=
+  ∃ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places ∧
+    ∃ k < s.owed_len.val, places.val[(s.owed_start.val + k) % places.length]? = some owed
+
+variable {mem} in
+theorem FirstOwed.owes {s : Tcp M Bf Rn Rw Ow} {owed : Owed} (first : FirstOwed mem s owed) : OwesReset mem s owed := by
+  obtain ⟨some_, places, read, at_⟩ := first
+  exact ⟨places, read, 0, some_, by rwa [Nat.add_zero, Nat.mod_eq_of_lt (List.getElem?_eq_some_iff.mp at_).1]⟩
+
+/-- No row offers or uses ECN, and no hop limit that TCP names is zero, in a row or in a reset it owes. -/
 structure PlainHost (s : Tcp M Bf Rn Rw Ow) : Prop where
   rows : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) → PlainRow row
-  owed : ∀ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places →
-    ∀ reset ∈ places.val, reset.hop_limit ≠ some 0#u8
+  owed : ∀ reset, OwesReset mem s reset → reset.hop_limit ≠ some 0#u8
 
 /-- What a call keeps of the host `s₁`. -/
 structure HostKept (s₁ s : Tcp M Bf Rn Rw Ow) : Prop where
@@ -112,10 +121,10 @@ theorem HostKept.refl (s : Tcp M Bf Rn Rw Ow) : HostKept mem s s :=
   ⟨.refl _, rfl, fun on => ⟨on, rfl⟩, fun on => ⟨on, fun _ => id⟩, id⟩
 
 /-- A host is plain whose table is kept, with the same resets. -/
-theorem PlainHost.kept (plain : PlainHost mem s) (table : TableKept mem s.rows s'.rows) (owed : s'.owed = s.owed) :
+theorem PlainHost.kept (plain : PlainHost mem s) (table : TableKept mem s.rows s'.rows) (same : SameOwed s s') :
     PlainHost mem s' where
   rows i row' read := have ⟨row, before, _, kept⟩ := table.rows i row' read; kept (plain.rows i row before)
-  owed := owed ▸ plain.owed
+  owed := by unfold OwesReset; rw [same.owed, same.start, same.len]; exact plain.owed
 
 /-- The row that `row_mut` hands out is plain. -/
 theorem PlainHost.slot (plain : PlainHost mem s) (laws : TcpStorageLaws mem) {i : Usize} {row : conn.Conn Bf Rn}
@@ -135,7 +144,7 @@ theorem HostKept.of_frame (p : HostKept mem s₁ s) (table : TableKept mem s.row
   owed := (owedPlaces_congr same.owed).trans p.owed
   time := by rw [same.mask, same.at_]; exact p.time
   reset := by unfold FirstOwed; rw [same.mask, same.owed, same.start, same.len]; exact p.reset
-  plain was := (p.plain was).kept table same.owed
+  plain was := (p.plain was).kept table same
 
 /-- Nothing is put off now. -/
 theorem HostKept.cleared (table : TableKept mem s₁.rows s.rows) (owed : owedPlaces mem s = owedPlaces mem s₁)

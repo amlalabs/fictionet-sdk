@@ -79,8 +79,7 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
       split at first
       · simp at first
       · next found => exact found.trans (congrArg some (Library.ok_inj first))
-    exact ⟨reply.ends.network, _, there (by rw [prepared]; exact ⟨reply, first, rfl, rfl⟩), asks_for request (first.elim fun _ ⟨places, view, at_⟩ =>
-        plain.owed places view _ (List.mem_of_getElem? at_))⟩
+    exact ⟨reply.ends.network, _, there (by rw [prepared]; exact ⟨reply, first, rfl, rfl⟩), asks_for request (plain.owed _ first.owes)⟩
   | @row _ at_ _ row _ _ _ _ prepared read fields request =>
     obtain ⟨_, -, rows', -⟩ := after.witness
     have slot : SlotSome mem s' at_ row := TcpLayerLetGo.slot_of_read rows' read
