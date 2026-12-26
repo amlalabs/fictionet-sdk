@@ -201,7 +201,8 @@ theorem linkConfigRuns_dadNonce_bound {c₀ : _root_.Link.Calls.Config}
     | directLearn4 _ _ _ => rw [hstep.2]; exact ih
 
 /-- Two `linkConfigRfc c₀` runs over the same event log agree on the settings and
-satisfy `LinkLayerProgress.StateAgree`. -/
+agree on the solicitation history of removed entries, along with the other fields of
+`LinkLayerProgress.StateAgree`. -/
 theorem linkConfigRuns_agree {c₀ : _root_.Link.Calls.Config}
     {l : List LinkConfigEv} {cs₁ cs₂ : LinkConfigState}
     (h1 : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs₁)
