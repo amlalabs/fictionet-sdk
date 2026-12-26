@@ -161,7 +161,7 @@ theorem quiet_step (rests : TestsRest now owed a) (reached : min now.val (U64.ma
 theorem fail_due_arp {t : U64} (rests : TestsRest now owed a) (run : Link.fail_due_arp Mem a t = ok b) :
     TestsRest now owed b :=
   fail_due_arp_preserves (P := TestsRest now owed)
-    (fun {_ _ _ _ _ places} rests queued => rests.step (.queue_up queued (fun _ => up_capacity_places places) (by nofun)))
+    (fun {_ _ _ _ _ places} rests queued => rests.step (.queue_up queued (fun _ => up_capacity_places places) fun _ other => OwedUp.noConfusion other))
     (fun rests _ _ _ => rests.unread) rests run
 
 end TestsRest
@@ -287,7 +287,8 @@ theorem of_pull {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {cl
 theorem of_untested (ready : LinkReady a)
     (none_ : ∀ i < a.nd.own_len.val, ∀ own, a.nd.own.val[i]? = some own → own.state = .Assigned) :
     TestsRest now True a :=
-  ⟨ready, fun i inside own read tentative => nomatch (none_ i inside own read).symm.trans tentative, fun _ _ => trivial⟩
+  ⟨ready, fun i inside own read tentative => absurd ((none_ i inside own read).symm.trans tentative) nofun,
+    fun _ _ => trivial⟩
 
 /-- Once nothing is queued, no address is reported. -/
 theorem emptied (rests : TestsRest now owed a) (empty : a.owed_up_len = 0#usize) : TestsRest now False a :=
@@ -297,8 +298,6 @@ theorem emptied (rests : TestsRest now owed a) (empty : a.owed_up_len = 0#usize)
     exact List.not_mem_nil told⟩
 
 /-! ## The calls to send, and later pulls, at the same time -/
-
-variable {out out' : Slice U8}
 
 theorem pull (rests : TestsRest now owed a) (run : linkTakes.pull a now = ok (answer, b)) : TestsRest now owed b := by
   by_cases quiet : Quiet a now
