@@ -12,6 +12,7 @@ import LinkLayer.Top.Deps.Now
 import LinkLayer.Effect.Discovery.GiveUpPlace
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.Apply6
+import LinkLayer.Effect.Discovery.FinishApply6
 
 /-! # The station's address across the Link's small steps
 
@@ -352,22 +353,7 @@ theorem finish_apply6_station_same {s s' : ArrayLink} {now : U64}
     {at_ : Usize} {place : nd.Neighbour6}
     (h : discovery.Link.finish_apply6 Mem s now at_ place = ok s') :
     StationSame s s' := by
-  unfold discovery.Link.finish_apply6 at h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h; dsimp only at h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-  have h1 : StationSame s s1 := station_of_eq (schedule_station_same hs1)
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
-  have h2 : StationSame s1 s2 := by
-    split at hs2
-    · rw [ok.injEq] at hs2; rw [← hs2]; exact ⟨rfl, rfl, rfl⟩
-    · obtain ⟨_, -, hs2⟩ := bind_ok_elim hs2
-      obtain ⟨_, -, hs2⟩ := bind_ok_elim hs2
-      exact schedule_station_same hs2
-  exact (h1.trans h2).trans (resolve_owed_na_station_same h)
+  have keep := finish_apply6_keeps_parts Mem h
+  exact ⟨keep.address, keep.device_mtu, keep.now⟩
 
 end StackGlue.Poll.StationKeeps
