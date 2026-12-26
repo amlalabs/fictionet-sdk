@@ -1,14 +1,16 @@
 import StackProofs.Top.Accept.DialNow
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.SentInFrame
+import TcpLayer.Top.Calls.LostSize
 import TcpLayer.Top.Calls.SynHeldBack
 import TcpLayer.Top.Calls.SynNoReset
 
 /-! # Over IPv4, only a local network error loses a segment of a dial that fits
 
 `held_back4`. TCP puts a segment off that IP refused for want of a route or of the source address (`TcpRel.lost_for`). A SYN
-has 40 octets at most (`TcpRel.lost_syn`), and no path over IPv4 refuses that for its size (`LostPlaced.large`):
-`held_syn4`. -/
+has 40 octets at most (`TcpRel.lost_syn`), and no refusal over IPv4 names a limit under 48 (`LostPlaced.large`):
+`held_syn4`. A segment of text fits the device and the limit that a refusal names, unless that is under 68
+(`TcpRel.lost_size`): `text_fits`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -64,6 +66,11 @@ theorem held_back4 (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ 
   | pathLimited => obtain ⟨rfl, rfl, rfl, rfl⟩ := back; exact (fits (.inr (.inr ⟨_, _, _, _, _, rfl⟩))).elim
   | _ => exact back.elim
 
+theorem Stood.ip_mtu_least (stood : Stood codeOffsets s n state m g r) : 68 ≤ s.ip.mtu.val := by
+  obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip stood.with_.reached
+  rw [stood.with_.holds.ip, ← at_.mtu_eq_base]
+  exact (nativeConfigOk_mtu4_ge_68 at_.inv.cfgOk).1
+
 theorem held_syn4 (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials) {a : Std.Array U8 4#usize}
     (four : d.remote.address = .V4 a) (syn : tx.seg.isSyn = true) (held : HeldNow s r d tx) :
     ∃ more, .unsentSeg (tcpNameId d.nm) d.toFlow.pair tx more (.refused .localNetwork) true ∈ project r.tcpLog := by
@@ -72,11 +79,27 @@ theorem held_syn4 (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g
     obtain ⟨_, there, _, is⟩ := stood.dial_sent dialled named reads now sent
     exact TcpTop.syn_no_reset reads there is syn
   refine held_back4 stood dialled plain (fun e there back large => ?_) held
-  have long := stood.lost.large e there d.toFlow.pair tx large ⟨_, congrArg tcpToAddr four⟩
+  obtain ⟨_, -, over, floor⟩ := stood.lost.large e there d.toFlow.pair tx large ⟨_, congrArg tcpToAddr four⟩
+  have least := stood.ip_mtu_least
   have short := stood.with_.reached.tcp.1.lost_syn (nm := tcpNameId d.nm) (pair := d.toFlow.pair) syn
     (stood.with_.records.tcpLog ▸ there) (by
       rcases large with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ <;> obtain ⟨rfl, -, -, rfl⟩ := back
       exacts [.inl ⟨_, _, rfl⟩, .inl ⟨_, _, rfl⟩, .inr ⟨_, _, _, rfl⟩])
+  omega
+
+/-- Over IPv4 TCP loses no segment of text for its size. -/
+theorem text_fits (stood : Stood codeOffsets s n state m g r) {a : Std.Array U8 4#usize}
+    (four : d.remote.address = .V4 a) : ∀ e ∈ project r.tcpLog, HeldBack (tcpNameId d.nm) d.toFlow.pair tx e →
+      ¬ TooLarge d.toFlow.pair tx e := by
+  intro e there back large
+  obtain ⟨limit, told, over, floor⟩ := stood.lost.large e there d.toFlow.pair tx large ⟨_, congrArg tcpToAddr four⟩
+  have least := stood.ip_mtu_least
+  have ⟨fits, device⟩ := stood.with_.reached.tcp.1.lost_size (nm := tcpNameId d.nm) (limit := limit)
+    (pair := d.toFlow.pair) (tx := tx) (congrArg tcpToAddr four) (stood.with_.records.tcpLog ▸ there) (by
+      rcases large with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ <;> obtain ⟨rfl, -, -, rfl⟩ := back <;>
+        simp_all [CallsEv.below])
+  have mtu : s.ip.mtu.val = m.base.mtu.val := stood.with_.holds.ip ▸ m.base.ipMtu
+  unfold tcpDeviceMms at device
   omega
 
 end StackAccept

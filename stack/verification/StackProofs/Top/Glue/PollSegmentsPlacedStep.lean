@@ -36,7 +36,7 @@ theorem PublicCrossed.segments_placed (crossed : PublicCrossed p m) {linkLog lin
     (lower : LinkedRecords link ip) (upper : LinkedRecords (unlesson ipLessonCall ipLessonAnswer ip) H)
     (merged : Merge (Bl := PollIpUp) ipUpRouted fictionet_layer_tcp.PROTOCOL fictionet_layer_udp.PROTOCOL H tcp udp)
     (answered : ∀ asked, .down (.request asked) ∈ tcp → ∃ why, .unsent why ∈ tcp)
-    (one : NoUnitAbove ip ∨ (downs H).length ≤ 1) :
+    (one : NoUnitAbove ip ∨ OneSend m.base.ipCfg.mtu.val H) :
     SegmentsPlaced m.base.ipCfg m.base.linkCfg tcpLog tcp ipLog linkLog := by
   have linkWas := crossed.lower.lower
   rw [m.base.linkRfc] at linkWas linkKept
@@ -48,8 +48,8 @@ theorem PublicCrossed.segments_placed (crossed : PublicCrossed p m) {linkLog lin
   refine .of_step ((flatMap_project _ (fun _ _ => rfl) _).trans tcpBelow)
     ((flatMap_project _ (fun _ _ => rfl) tcpLog).symm ▸ tcpDown) (fun e here => ?_) (fun e here => ?_)
     ipBelow ipAbove ipUp ipDown linkAbove linkUp lower upper merged answered one
-  · obtain ⟨_, _, _, before, step⟩ := LinkMtu.runs_mem ipRuns (List.mem_append_right _ here)
-    exact ⟨_, _, fun least => ipNativeRoutedRuns_atLeast68 least before, step⟩
+  · obtain ⟨_, _, _, _, step⟩ := LinkMtu.runs_mem ipRuns (List.mem_append_right _ here)
+    exact ⟨_, _, step⟩
   · obtain ⟨_, _, _, before, step⟩ := LinkMtu.runs_mem linkRuns (List.mem_append_right _ here)
     exact ⟨_, _, runs_owe_notices before, step⟩
 

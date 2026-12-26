@@ -9,7 +9,7 @@ import StackProofs.Top.Accept.RefusedSource
 
 Only a poll sends (`PublicCall.Saw.onlyAborts`). Link refuses an IPv4 hop for a local network error while it holds it
 back after a failed lookup, and when it has no address; but then IP has none, and asks nothing for TCP
-(`asked_with_address`). For its size it refuses only what is over the MTU of the device (`refused_over`). -/
+(`asked_with_address`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -67,14 +67,6 @@ private theorem refused_cools {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
   · exact ⟨til, cools⟩
   · omega
   · rw [← is] at four; simp at four
-
-/-- **Link refuses an IPv4 packet for its size** only when it is over the MTU of the device. -/
-private theorem refused_over {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {bytes : Nat}
-    (refused : SendRefusable c q hop bytes .tooLarge) (four : hop.length = 4) : c.deviceMtu < bytes := by
-  rcases refused with ⟨-, ⟨-, over⟩ | ⟨six, -⟩⟩ | ⟨no, -⟩ | ⟨no, -⟩ | ⟨no, -⟩
-  · exact over
-  · omega
-  all_goals cases no
 
 private theorem never_unreachable {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {bytes : Nat} :
     ¬ SendRefusable c q hop bytes .addressUnreachable6 := by
@@ -217,15 +209,7 @@ theorem CallRan.lostPlaced (c : CallRan o s n call m next seen entries calls ite
     | false => rcases large with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ <;> exact nomatch c.saw.onlyAborts polls _ new
     | true =>
       obtain ⟨kept, -⟩ := c.saw.poll_kept polls
-      obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip c.stood.with_.reached
-      have least : 68 ≤ m.base.ipCfg.mtu.val := at_.mtu_eq_base ▸ (nativeConfigOk_mtu4_ge_68 at_.inv.cfgOk).1
-      refine (kept.placed.large least e new pair tx large v4).elim id fun ⟨hop, ip, link⟩ => ?_
-      obtain ⟨a, v4⟩ := v4
-      obtain ⟨_, refused⟩ := refused_by_rule c kept.linkNormal link
-      have over : m.base.linkCfg.deviceMtu < _ := refused_over refused (asked_with_address c kept.addressing ip v4).2
-      have := m.base.ipMtu
-      have := m.base.linkMtu
-      omega
+      exact c.stood.with_.holds.ip ▸ kept.placed.large e new pair tx large v4
   · intro nm pair tx more why lost here unreachable
     rcases split here with old | new
     · exact placed.reached nm pair tx more why lost old unreachable

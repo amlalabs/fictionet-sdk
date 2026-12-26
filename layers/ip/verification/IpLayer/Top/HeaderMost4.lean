@@ -45,24 +45,40 @@ theorem RoutedInv.payload_limit4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) 
     omega
   · omega
 
+/-- What IP answers for an IPv4 packet whose arguments it takes comes from the IPv4 header. -/
+private theorem header4_of {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {request : fictionet_interface_datagrams.IpSend U32 Unit} (four : ∃ to_, request.destination = .V4 to_) {answer}
+    (run : Host.header_for mem host request = ok answer) (takes : answer ≠ .Never .Arguments) :
+    ∃ destination hop, Host.header4 mem host request destination hop = ok answer := by
+  obtain ⟨_, four⟩ := four
+  cases (IpEffect.header_for_effect mem _ _ _).mp run with
+  | mixed | zeroTtl | unspecifiedRefused | unowned => exact (takes rfl).elim
+  | v6 there | v6Refused there => cases four.symm.trans there
+  | unspecified _ _ _ _ _ _ route | held _ _ _ _ _ _ route => cases route with
+    | badDestination => exact (takes rfl).elim
+    | routed _ _ _ _ _ header => exact ⟨_, _, header⟩
+  | anyIp _ _ _ _ _ _ _ route => cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp route with
+    | refused | broadcast => exact (takes rfl).elim
+    | routed _ _ _ _ _ header => exact ⟨_, _, header⟩
+
 theorem RoutedInv.header_most4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (aged : q.aged = ip.host.now.val)
     (floor : KeepsFloor4 c.mtu.val q.pmtu4) {request : fictionet_interface_datagrams.IpSend U32 Unit} {most : U32}
     (run : Host.header_for mem ip.host request = ok (.Never (.TooLarge most))) : Over4 c.mtu.val request most := by
-  rintro ⟨to_, four⟩
-  have over {destination : U32} {address}
-      (header : Host.header4 mem ip.host request destination address = ok (.Never (.TooLarge most))) :
-      most.val < request.payload.val ∧ min c.mtu.val 552 ≤ most.val + 20 := by
-    obtain ⟨_, read, made⟩ := IpEffect.header4_run mem header
-    obtain ⟨_, again, limit⟩ := inv.payload_limit4 aged (destination := destination)
-    cases Library.ok_inj (again.symm.trans read)
-    cases (IpEffect.header_to_effect _ _ _ _ _).mp made with
-    | tooLarge more => exact ⟨more, limit ▸ floor.limit⟩
-  cases (IpEffect.header_for_effect mem _ _ _).mp run with
-  | v6 there | v6Refused there => cases four.symm.trans there
-  | unspecified _ _ _ _ _ _ route | held _ _ _ _ _ _ route => cases route with
-    | routed _ _ _ _ _ header => exact over header
-  | anyIp _ _ _ _ _ _ _ route =>
-    cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp route with
-    | routed _ _ _ _ _ header => exact over header
+  intro four
+  obtain ⟨destination, _, header⟩ := header4_of four run nofun
+  obtain ⟨_, read, made⟩ := IpEffect.header4_run mem header
+  obtain ⟨_, again, limit⟩ := inv.payload_limit4 aged (destination := destination)
+  cases Library.ok_inj (again.symm.trans read)
+  cases (IpEffect.header_to_effect _ _ _ _ _).mp made with
+  | tooLarge over => exact ⟨over, limit ▸ floor.limit⟩
+
+/-- An IPv4 header has 20 octets. -/
+theorem header_len4 {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+    (four : ∃ to_, request.destination = .V4 to_) {head}
+    (run : Host.header_for mem host request = ok (.Now head)) : head.len.val = 20 := by
+  obtain ⟨_, _, header⟩ := header4_of four run nofun
+  obtain ⟨_, _, made⟩ := IpEffect.header4_run mem header
+  cases (IpEffect.header_to_effect _ _ _ _ _).mp made with
+  | now => rw [IpEffect.v4_HEADER_eq]; rfl
 
 end IpLayerTop
