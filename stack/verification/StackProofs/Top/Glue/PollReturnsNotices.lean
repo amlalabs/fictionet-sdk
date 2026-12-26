@@ -1,3 +1,4 @@
+import LinkLayer.Top.Deps.TopDeps
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedPull
 import StackProofs.Top.Glue.PollReturnsLinkPull
@@ -99,7 +100,7 @@ theorem notices_taken {U : Type} {upper : Upper U} {K : U → Prop} (above : Upp
   obtain ⟨a, link', es, pull, reached, _⟩ := pack.m₁.pull now linkLive
   cases a with
   | Nothing => exact ⟨_, _, _, .stop pull, told, ⟨_, _, reached⟩, ⟨_, _, ipLive⟩, clock⟩
-  | Taken => exact (link_pull_ne_taken pull rfl).elim
+  | Taken => exact (LinkLayerTop.pull_ne_taken _ _ _ pull).elim
   | Up x =>
     have fits := hands _ _ x ⟨ll ++ es, reached⟩ (by simp [Machines.Calls.pulled])
     obtain ⟨taken, failure, read, _, _, done, gave, named, ipNext, bound⟩ := ip_takes_notice ipLive ipMtu clock

@@ -1,3 +1,4 @@
+import LinkLayer.Top.WakeRuns
 import StackProofs.Top.Glue.PollNativeUnifiedIpControl
 import StackProofs.Top.Glue.PollPublicClockContextObservationsReached
 import StackProofs.Top.Glue.PollPublicPollJoinUdpReturns
@@ -26,7 +27,7 @@ variable {p : PublicProfile} {before : p.State} {m : PublicModel p}
 
 theorem PublicReached.lower_wake_returns (reached : PublicReached p before m) :
     ∃ wake, Stack.lower_wake before.ifaceState.stack = ok wake := by
-  obtain ⟨link, linkRun⟩ := link_wake_ok before.ifaceState.stack.link
+  obtain ⟨link, linkRun⟩ := LinkLayerTop.wake_runs before.ifaceState.stack.link
   have ip : ∃ l h, IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
       before.ifaceState.stack.ip l h := by
     rcases reached.lower.lower with staged | aligned

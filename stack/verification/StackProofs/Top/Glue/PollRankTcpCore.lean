@@ -296,7 +296,7 @@ theorem tcp_emit_egressWork_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {now : U64}
     (deviceMtu := deviceMtu) mem laws.buf laws.runs laws.rows laws.owed config key
   have hkeep := keepsStep_of_meetsRfc hm ⟨l, h, rel⟩ (.emit hprep hlen hemit)
   exact ⟨tcpEgressWork_lt_of_burst mem
-    (TcpLayerTopTimersBurstHost.prepare_emit_burst_lt now hd out out' rel.toRel hprep rel₁.toRel
+    (TcpLayerTopTimersBurstHost.prepare_emit_burst_lt now hd out out' rel.toRel hprep rel₁
       hlen hemit), hkeep⟩
 
 /-- `Tcp.prepare` followed by `Tcp.unsent` strictly lowers `tcpEgressWork` and preserves `TcpLive`. -/

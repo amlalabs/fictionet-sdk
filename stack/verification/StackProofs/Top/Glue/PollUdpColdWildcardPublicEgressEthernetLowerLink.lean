@@ -20,18 +20,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- Link's layer `wrap` is `wrap_resolved` when the state still resolves the
-request to that address. -/
-private theorem wrap_eq_resolved (link : StackDriven.LinkState) (now : U64)
-    (rq : fictionet_interface_packets.Frame U32) (mac : Std.Array U8 6#usize) (out : Slice U8)
-    (medium : link.medium = .Ethernet)
-    (chosen : Link.destination_for_send linkMem link rq.next_hop = ok (some mac, link)) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap linkMem link now rq out =
-      Link.wrap_resolved linkMem link now rq mac out := by
-  have same : { link with medium := .Ethernet } = link := by rw [← medium]
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
-  simp only [medium, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, same, chosen]
-
 /-- The relation after both native calls, with the packet taken from IP and the
 frame, padded to 60 octets, handed to the device. -/
 theorem LinkBundlePack.send_to_wrap_resolved {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
@@ -63,7 +51,7 @@ theorem LinkBundlePack.send_to_wrap_resolved {E : Type} {linkBase : StackDriven.
       (by change framed.length - HEADER.val = _; rw [fourteen]; exact size)
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap linkMem planned now rq framed = _
     at wrapped
-  rw [wrap_eq_resolved planned now rq mac framed same chosen, wrap] at wrapped
+  rw [LinkEffect.wrap_to_destination linkMem same chosen, wrap] at wrapped
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj wrapped
   refine ⟨es, ?_, timed, ordered, ?_⟩
   · simpa only [fourteen, sixty] using live
