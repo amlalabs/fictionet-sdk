@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PathsWait
 import StackProofs.Top.Glue.PollTcpHostRan
+import StackProofs.Top.Glue.PollTcpSetsNoLimit
 import StackProofs.Top.Glue.WaitsKept
 
 /-! # The paths of the segments TCP put off still wait: a poll and the calls on a socket
@@ -39,11 +40,12 @@ theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsWait p) (PathsWai
     rw [udp_step_keeps_tcp _ _ _ _ ran]
     exact waits.untold (.udp_step here.choose_spec.1.lower.ready ran)
 
-/-- The calls of the application on TCP's table put nothing off. -/
+/-- The calls of the application on TCP's table put nothing off, where none offers ECN. -/
 theorem TcpHostRan.keeps_put_off {t : Nat} {Q : fictionet_proto_tcp.segment.Network → U8 → Prop} {mem laws deviceMtu opens now}
     {host last : fictionet_layer_tcp.Tcp p.TM p.TB p.TG p.TC p.TO} {calls config key cookieKey log events}
     (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
     (live : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log events)
+    (options : ∀ {nm setting data answer}, (.inl (.Set nm setting, data), answer) ∈ calls → OfOptions setting)
     (put : TcpTop.PutOffOnly mem t Q host) : TcpTop.PutOffOnly mem t Q last := by
   induction ran generalizing log events with
   | nil => exact put
@@ -52,15 +54,16 @@ theorem TcpHostRan.keeps_put_off {t : Nat} {Q : fictionet_proto_tcp.segment.Netw
       (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle (laws := laws) (config := config) (key := key)
         (cookieKey := cookieKey)).call now _ admitted live
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans native)
-    exact ih after (put.call laws live.1 ran)
-  | rows same _ ih => exact ih (openResolutionRelWithSettle_of_rowsAgree same live) (put.of_rows_agree same)
-  | room held _ ih => exact ih (live.of_rowsHeld held) (put.of_rows_held laws held)
+    exact ih after (fun set => options (.tail _ set))
+      (put.call laws live.1 ran fun _ is ⟨_, set⟩ => by subst is; exact options (setting := .Ecn true) (by rw [← set]; exact .head _))
+  | rows same _ ih => exact ih (openResolutionRelWithSettle_of_rowsAgree same live) options (put.of_rows_agree same)
+  | room held _ ih => exact ih (live.of_rowsHeld held) options (put.of_rows_held laws held)
   | sent place owned ran written _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open _ _ live place owned ran written
-    exact ih after (put.send_in_place laws place ran)
+    exact ih after (fun set => options (.tail _ set)) (put.send_in_place laws place ran)
   | received place owned some_ held consumed _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open _ live _ place owned some_ held consumed
-    exact ih after (put.consume_in_place laws place consumed)
+    exact ih after (fun set => options (.tail _ set)) (put.consume_in_place laws place consumed)
 
 #print axioms PathsWait.kept
 #print axioms TcpHostRan.keeps_put_off

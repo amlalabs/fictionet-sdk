@@ -34,7 +34,7 @@ exactly those calls and their answers. TCP's own log (`tcpLog`) goes on by `step
 with after the calls, since no fact of the TCP layer names the step of a host call from the run. Of the
 entries among them, the OPEN of each name answered, and each CLOSE, RELEASE, ABORT and new R2, are tied to
 the calls (`onRecord`). They are on the clock of the TCP table (`timed`). Text that waited through them counts its wait
-as before (`texts`).
+as before (`texts`). The table went through the run of these calls (`ran`).
 Stated so far for: `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom`, `setTcpOptions`, `tcpRecvSlice`,
 `tcpSendSlice`, `removeTcp`, `releaseTcp`, `listen`, `connect`, `accept`, `tcpSendWritten`.
 
@@ -103,7 +103,8 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
       (steps : List TcpLayerTopJoin.TcpSettleEv) (quiet : calls = [] → steps = [])
       (model : PublicModel p) (onRecord : CallsOnRecord model.tcpLog calls steps)
       (timed : Machines.Calls.Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps))
-      (opened : NamedByOpens calls)
+      {opens : Usize → Prop}
+      (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
       (texts : PublicTextStood model before.sockets.tcp.host after.sockets.tcp.host steps) :
       PublicCall.Saw call model (model.tcpRan steps calls) (tcpRanSeen steps calls)
   /-- A poll is quiet for Link and IP, its answer tells of what the transports heard, and TCP's events are on
@@ -159,7 +160,7 @@ theorem PublicCall.StepsSaw.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=
   let ⟨steps, quiet, onRecord, timed, texts, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran.1 ran.2.1 ip
-  ⟨_, _, .tcp call calls named steps quiet model onRecord timed ran.1.named_by_opens texts, valid, after⟩
+  ⟨_, _, .tcp call calls named steps quiet model onRecord timed ran texts, valid, after⟩
 
 /-- A call on the TCP table whose host calls are the ones its code made. -/
 theorem PublicCall.StepsSaw.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}
