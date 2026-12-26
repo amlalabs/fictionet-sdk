@@ -295,8 +295,6 @@ theorem bareIpConfig_parametricJoinedBundle
       (fun t => ∃ l h, Rel₄ t l h))
     (textWaits : ∀ {s s' : fictionet_layer_tcp.Tcp TM B G C O} {h} {now : U64}, (∃ l, Rel₃ s l h) →
       fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst s now = ok s' → ∃ l, Rel₃ s' l h)
-    (runTimers : ∀ {s s' : fictionet_layer_tcp.Tcp TM B G C O} {h} {now : U64}, (∃ l, Rel₃ s l h) →
-      fictionet_layer_tcp.Tcp.run_timers tcp.fictionet_layer_tcpmemoryMemoryInst s now = ok s' → ∃ l, Rel₃ s' l h)
     (hb : max 60 (14 + c₀.station.deviceMtu) + b₂ + max b₃ b₄ ≤ Usize.max)
     (join : JoinLessons (StackDriven.Prepare.networkTakes R MB)
       (StackDriven.Prepare.transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -343,7 +341,6 @@ theorem bareIpConfig_parametricJoinedBundle
   p₃ := p₃
   p₄ := p₄
   textWaits := textWaits
-  runTimers := runTimers
   hb := hb
   joini := StackHeadlineJoin.link_ip_lessons (StackEffect.Tx.ipMem R MB)
   join := join

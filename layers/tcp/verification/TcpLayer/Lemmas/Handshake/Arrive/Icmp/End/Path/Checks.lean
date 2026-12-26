@@ -251,7 +251,8 @@ theorem path_reduction_uncapped_frame
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, frame.1, addressed⟩
 
 theorem path_reduction_keeps_lifecycle (error : IcmpError Msg)
-    (recordId time limit : Nat) (pair : Lookup.Pair Address) (current : Option CongestionVars) :
+    (recordId time limit : Nat) (carries : 48 ≤ limit) (pair : Lookup.Pair Address)
+    (current : Option CongestionVars) :
     let tags : List (Tagged Msg) :=
       [⟨some pair, none, .entry (.icmp time error)⟩,
         ⟨none, none, .entry (.wire (.pathMtuReduced time limit))⟩] ++
@@ -263,8 +264,8 @@ theorem path_reduction_keeps_lifecycle (error : IcmpError Msg)
   · apply OnlyLogged.taggedList
     intro tag member entry same
     cases current <;> simp [tags] at member
-    · rcases member with rfl | rfl <;> cases same <;> rfl
-    · rcases member with rfl | rfl | rfl <;> cases same <;> rfl
+    · rcases member with rfl | rfl <;> cases same <;> grind [neverLogged]
+    · rcases member with rfl | rfl | rfl <;> cases same <;> grind [neverLogged]
   · refine NoOpenOrTimer.taggedList ?_ (by cases current <;> rfl)
     intro tag member t address bound peer impossible
     cases current <;> simp [tags] at member

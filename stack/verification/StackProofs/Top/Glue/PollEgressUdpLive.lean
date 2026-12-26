@@ -263,12 +263,76 @@ theorem udp_pull_all_preserves_waiting_false {before after : UdpSockets} {tick :
 variable {R MB : Usize} {D TM TE B G C O : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O}
 
+theorem EgressQuietFacts.pull_all {ready : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    {next : UdpSockets} {udpEmpty tcpIdle : Bool}
+    (law : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (facts : EgressQuietFacts tcp udp udpEmpty tcpIdle ready)
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp ready.sockets.udp ready.ifaceState.stack.last_now = ok (handed, next)) :
+    EgressQuietFacts tcp udp udpEmpty tcpIdle { ready with sockets := { ready.sockets with udp := next } } := by
+  have live : PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst ready.sockets.udp.count ready.sockets.udp.udp :=
+    ⟨facts.udpCount, facts.udpNoNamed⟩
+  obtain ⟨kept, time, chosen⟩ := live.pull_all law facts.udpDeferred run
+  exact ⟨facts.tcpCache, facts.skippedTcp, fun empty => udp_pull_all_preserves_waiting_false
+    law live facts.udpDeferred (facts.skippedUdp empty) run, kept.readable, kept.empty, time,
+    chosen.elim (fun same => same.trans facts.udpUnchosen) id⟩
+
 local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
+
+/-- The addressed retry drain supplies both the joined call history and
+the scheduler facts for the exact returned UDP socket state. -/
+theorem egress_udp_pull_all_quiet {Q A : Type}
+    {tcpApi : Machines.Calls.Api (fictionet_layer_tcp.Tcp TM B G C O) Q A}
+    {point : Point} {next : UdpSockets} {udpEmpty tcpIdle : Bool}
+    (law : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (before : LiveEgressPoint tcp (EgressQuietFacts tcp udp udpEmpty tcpIdle) point)
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
+      point.concrete.ifaceState.stack.last_now = ok (handed, next)) :
+    ∃ control joined,
+      PollReach tcp udp (pollUdpCallsApi udp tcpApi) point.joined joined ∧
+      LiveEgressPoint tcp (EgressQuietFacts tcp udp udpEmpty tcpIdle)
+        ⟨{ point.concrete with sockets := { point.concrete.sockets with udp := next } }, control, joined⟩ := by
+  obtain ⟨reached, related⟩ := egress_udp_pull_all_reaches_addressed (tcpApi := tcpApi) before.1 run
+  exact ⟨_, _, reached, related, before.2.pull_all law run⟩
+
+/-- Moving the drain ahead of an already executed idle lower call retains
+the scheduler facts at both points. -/
+theorem egress_udp_pull_after_idle_quiet {Q A : Type}
+    {tcpApi : Machines.Calls.Api (fictionet_layer_tcp.Tcp TM B G C O) Q A}
+    {driver : device.Device D} {now : time.Instant} {pre post : Point}
+    {next : UdpSockets} {udpEmpty tcpIdle : Bool}
+    (law : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (idle : LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
+      udp.fictionet_layer_udpmemoryMemoryInst pre .Nothing none post)
+    (socketsEq : post.concrete.sockets = pre.concrete.sockets)
+    (preLive : LiveEgressPoint tcp (EgressQuietFacts tcp udp udpEmpty tcpIdle) pre)
+    (postLive : LiveEgressPoint tcp (EgressQuietFacts tcp udp udpEmpty tcpIdle) post)
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp post.concrete.sockets.udp
+      post.concrete.ifaceState.stack.last_now = ok (handed, next)) :
+    ∃ pre' post',
+      PollReach tcp udp (pollUdpCallsApi udp tcpApi) pre.joined pre'.joined ∧
+      LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
+        udp.fictionet_layer_udpmemoryMemoryInst pre' .Nothing none post' ∧
+      pre'.concrete = { pre.concrete with sockets := { pre.concrete.sockets with udp := next } } ∧
+      post'.concrete = { post.concrete with sockets := { post.concrete.sockets with udp := next } } ∧
+      post'.concrete.sockets = pre'.concrete.sockets ∧
+      LiveEgressPoint tcp (EgressQuietFacts tcp udp udpEmpty tcpIdle) pre' ∧
+      LiveEgressPoint tcp (EgressQuietFacts tcp udp udpEmpty tcpIdle) post' := by
+  obtain ⟨pre', post', reached, idle', preConcrete, postConcrete, same, hpre, hpost, _, _⟩ :=
+    egress_udp_pull_after_idle_addressed (tcpApi := tcpApi) idle socketsEq preLive.1 postLive.1 run
+  have runBefore := run
+  rw [socketsEq, idle.idle_keeps_last_now] at runBefore
+  have beforeFacts := preLive.2.pull_all law runBefore
+  have afterFacts := postLive.2.pull_all law run
+  exact ⟨pre', post', reached, idle', preConcrete, postConcrete, same,
+    ⟨hpre, preConcrete.symm ▸ beforeFacts⟩, ⟨hpost, postConcrete.symm ▸ afterFacts⟩⟩
 
 #print axioms udp_pull_all_preserves_count
 #print axioms PrefixUdp.pull_all
 #print axioms PrefixUdp.pull_all_ready
 #print axioms udp_pull_all_preserves_waiting_false
+#print axioms EgressQuietFacts.pull_all
+#print axioms egress_udp_pull_all_quiet
+#print axioms egress_udp_pull_after_idle_quiet
 
 end StackGlue.Poll

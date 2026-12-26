@@ -162,7 +162,7 @@ structure TimersTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : 
 /-- Bridge for `LinkLayerTop.TopDeps.timers_spec` (all non-rank conjuncts). -/
 theorem timers_top_spec {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hdue_le : s.due.val ≤ s.now.val) :
+    (_ : s.due.val ≤ s.now.val) :
     ∃ s' es q', TimersTopSpecPost c s q s' es q' := by
   obtain ⟨s', es, q', timers_post⟩ := LinkLayerNdCore.timers_spec inv
   have htim := timers_post.run

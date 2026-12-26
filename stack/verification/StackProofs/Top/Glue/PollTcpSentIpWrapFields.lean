@@ -471,8 +471,69 @@ theorem or_ne_zero_of_right {a b : Usize} (hb : b ≠ 0#usize) : (a ||| b) ≠ 0
   have hb0 : b.bv = (0#usize).bv := (BitVec.or_eq_zero_iff.mp hv).2
   exact hb (UScalar.eq_of_val_eq (congrArg BitVec.toNat hb0))
 
+/-- `Ip.wrap` preserves `IpPrepareQuietAt ip tick` unconditionally across all
+address families, DF modes, installed static routes, and deferred/retry ICMP heads. -/
+theorem ip_wrap_keeps_ipPrepareQuietAt {ip ip' : StackDriven.IpState R MB} {tick : U64}
+    {req : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
+    (quiet : IpPrepareQuietAt ip tick)
+    (hwrap : (ipLayer R MB).wrap ip tick req out = ok (ip', out')) :
+    IpPrepareQuietAt ip' tick := by
+  have f := ip_wrap_fields_preserved hwrap
+  have hNowEq : ip'.host.now = core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now :=
+    f.now_eq
+  have hEffEq : core.cmp.impls.OrdU64.max (Machines.callNow tick) ip'.host.now =
+      core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now := by
+    apply UScalar.eq_of_val_eq
+    rw [hNowEq]
+    simp only [core.cmp.impls.OrdU64.max_val]
+    omega
+  have hNowGe : (Machines.callNow tick).val ≤ ip'.host.now.val := by
+    rw [hNowEq, core.cmp.impls.OrdU64.max_val]; omega
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [f.want_wake]
+    rcases quiet.wantFuture with hmax | ⟨ht, hh⟩
+    · exact Or.inl hmax
+    · right; refine ⟨ht, ?_⟩
+      show ip'.host.now.val < ip.host.want_wake.val
+      rw [hNowEq, core.cmp.impls.OrdU64.max_val]
+      have : (Machines.callNow tick).val < ip.host.want_wake.val := ht
+      have : ip.host.now.val < ip.host.want_wake.val := hh
+      omega
+  · intro hne
+    rw [f.routes4_len, f.routes6_len] at hne
+    obtain ⟨_, hlt4, hlt6⟩ := set_now_eq_self_inv (quiet.routeClock hne)
+    exact set_now_eq_self_of_parts hNowGe (f.last4_until_gt hlt4) (f.last6_until_gt hlt6)
+  · rw [IpLayerPmtu.path_mtu_clock_eq]
+    split
+    · unfold Host.tick
+      rw [Machines.call_time_eq, callNow_callNow_eq, bind_ok]
+      have hnot : ¬ (Machines.callNow tick > ip'.host.now) := by
+        intro hgt; have : ip'.host.now.val < (Machines.callNow tick).val := hgt; omega
+      simp [hnot]
+    · rfl
+  · intro hne
+    rw [f.icmp] at hne
+    exact settle_owed_transfer f hEffEq (quiet.owedSettled hne)
+  · rw [f.reasm]
+    rcases quiet.reassemblyFuture with hmax | ⟨ht, hh⟩
+    · exact Or.inl hmax
+    · right; refine ⟨ht, ?_⟩
+      show ip'.host.now.val < ip.reasm.earliest.val
+      rw [hNowEq, core.cmp.impls.OrdU64.max_val]
+      have : (Machines.callNow tick).val < ip.reasm.earliest.val := ht
+      have : ip.host.now.val < ip.reasm.earliest.val := hh
+      omega
+  · rw [hEffEq]
+    cases quiet.head with
+    | empty read => exact .empty (by rw [f.icmp]; exact read)
+    | deferred read retry hnow => exact .deferred (by rw [f.icmp]; exact read) (by rw [f.retry]; exact retry) (by rw [f.deferred_at]; exact hnow)
+    | retry read pend same wait =>
+      exact .retry (by rw [f.icmp]; exact read) (by rw [f.retry]; exact pend) same wait
+
+
 #print axioms earliest_expiry6_gt_of_le
 #print axioms earliest_expiry6_gt
 #print axioms ip_wrap_fields_preserved
+#print axioms ip_wrap_keeps_ipPrepareQuietAt
 
 end StackGlue.Poll

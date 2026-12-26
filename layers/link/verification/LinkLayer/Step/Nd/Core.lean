@@ -136,11 +136,8 @@ theorem next_due_eq_max_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     obtain ⟨h1, h2, h3, h4⟩ := hdb
     dsimp only at h1 h2 h3 h4
     rw [hmax] at h1
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · apply UScalar.eq_of_val_eq
-      have := s.nd.solicit_at.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *
-      omega
-    · intro i hi o ho ht
+    have hno_tent : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state ≠ .Tentative := by
+      intro i hi o ho ht
       have hdl_le := h2 i hi o ho ht
       rw [hmax] at hdl_le
       have hdad := inv.own_dad_inv i hi o ho ht
@@ -150,6 +147,18 @@ theorem next_due_eq_max_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
         · have hs1 : o.dad.sent.val = 1 := by have := hdad.sent_le; omega
           rw [(hdad.sent_once hs1).2.2]; exact hact_lt _
       omega
+    have hno_await : ¬ awaitsTest s.nd := by
+      rintro ⟨_, o, ho, ht⟩
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ho
+      rw [List.length_take] at hi
+      have hi_len : i < s.nd.own_len.val := by omega
+      have hi_val : i < s.nd.own.val.length := by omega
+      rw [List.getElem_take] at ht
+      exact hno_tent i hi_len _ (List.getElem?_eq_getElem hi_val) ht
+    refine ⟨?_, hno_tent, ?_, ?_⟩
+    · apply UScalar.eq_of_val_eq
+      have := s.nd.solicit_at.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *
+      omega
     · intro n hn hnz
       obtain ⟨hnl, hnw⟩ := h3 n hn hnz
       rw [hmax] at hnl
@@ -157,7 +166,7 @@ theorem next_due_eq_max_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
       have hwn : n.want_ns = .Nothing := by
         by_contra hne
         have hle := hnw hne
-        rw [hmax] at hle
+        rw [hmax, nsDueAt, ite_eq_right hno_await] at hle
         have := hact_lt (whenReady n.ns_spaced_from s.nd.retrans_ms.val)
         omega
       refine ⟨?_, hwn⟩

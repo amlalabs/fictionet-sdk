@@ -286,7 +286,6 @@ theorem AdmittedClockJoinedBundle.outerChainInvAtIpCeiling_of_configured_reachAt
   exact chain_transport_idle_reachAt_of
     (Lawful.weaken_okT (okT' := fun now => now = T) (fun _ _ => trivial) bundle.m₃.lawful)
     (Lawful.weaken_okT (okT' := fun now => now = T) (fun _ _ => trivial) bundle.m₄.lawful) bundle.textWaits
-    bundle.runTimers
     (fun {_ _ _} sub inv => hChoice sub ⟨_, inv⟩) run hStart
 
 /-- Any upper-transport API call (`chainApi (pairApi a₃ a₄)`) at ANY `now : U64`

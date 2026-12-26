@@ -1,3 +1,4 @@
+import CoreProofs.Lemmas.Loop.Admissible
 import UdpLayer.Effect.Arrive
 import UdpLayer.Effect.BindAt
 import UdpLayer.Effect.CheckSource
@@ -85,8 +86,8 @@ private structure Turned (mem : memory.Memory X M P R AD) (s : Udp X M P R AD) (
   fresh : ∀ i sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i = ok (some sock) → sock.deferred = true → s'.deferred_at = now
   free : ∀ i sock, turn = some i → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i = ok (some sock) → sock.deferred = false
 
-private theorem turned (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {n turn}
-    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n) (timed : Timed mem s) (next : NextTurn mem s now turn s') :
+private theorem turned (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {turn}
+    (timed : Timed mem s) (next : NextTurn mem s now turn s') :
     Turned mem s now turn s' := by
   have none_ (free : ∀ i sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i = ok (some sock) → sock.deferred = false) :
       Turned mem s now turn s' :=
@@ -97,6 +98,9 @@ private theorem turned (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocket
   | some_wait _ next =>
     rcases next_sender_maybe_deferred_run mem next with ⟨rfl, at_, chosen⟩ | cleared
     · refine ⟨.of_rows rfl rfl, fun _ _ _ _ => at_.symm, fun i sock some_ read => ?_⟩
+      have counted := chosen
+      unfold Udp.next_sender_deferred at counted
+      obtain ⟨n, count, -⟩ := Library.bind_ok_inv counted
       obtain ⟨_, found, meets⟩ := next_sender_deferred_spec mem s' n count fun j =>
         have ⟨o, _, access⟩ := laws.law.agree s'.rows j
         ⟨o, access.row⟩
@@ -138,13 +142,13 @@ theorem arrive_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketIns
       | _ => exact .of_rows rfl rfl
     | _ => exact .of_rows rfl rfl
 
-theorem prepare_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {n header}
-    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n) (timed : Timed mem s) (run : prepare mem s now = ok (header, s')) :
+theorem prepare_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {header}
+    (timed : Timed mem s) (run : prepare mem s now = ok (header, s')) :
     PutOffKept mem s s' := by
   cases header with
   | some _ =>
     obtain ⟨_, _, _, _, _, _, next, rfl, _⟩ := prepare_some run
-    exact (turned laws count timed next).kept
+    exact (turned laws timed next).kept
   | none =>
     cases owed : s.send_error with
     | some _ =>
@@ -154,18 +158,18 @@ theorem prepare_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketIn
       exact .of_rows rfl rfl
     | none =>
       obtain ⟨_, _, next, rfl, _⟩ := prepare_none owed run
-      exact (turned laws count timed next).kept
+      exact (turned laws timed next).kept
 
-/-- **`prepare` offers a datagram** to the address its header names, from its own source or from the one that
-resolves to. -/
-theorem prepare_offers (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {n} (before : TableReads mem n s) (after : TableReads mem n s')
+/-- **`prepare` offers a datagram** to the address its header names: from the source it names while the host acquires
+its address, else from the one that resolves to. -/
+theorem prepare_offers (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {n} (after : TableReads mem n s')
     (timed : Timed mem s) (told : FailuresTold mem s') {header} (run : prepare mem s now = ok (some header, s')) :
     ∃ m source initializing, Offers mem now m.local m.remote (tosOf m) s' ∧
-      (source = m.local ∨ resolved m.local s'.source4 s'.source6 = ok source) ∧
+      (if initializing then source = m.local else resolved m.local s'.source4 s'.source6 = ok source) ∧
       send_of source m.remote m.entry header.len initializing = ok header.requested := by
   have quiet := prepare_keeps_send_error mem run
   obtain ⟨at_, s1, m, source, initializing, free, next, rfl, first, sourced, asked⟩ := prepare_some run
-  have turn := turned laws before.count timed next
+  have turn := turned laws timed next
   refine ⟨m, source, initializing, ⟨turn.fresh, ?_⟩, sourced, asked⟩
   cases (first_effect mem s1 at_ _).mp first with
   | @socket sock _ read front =>
@@ -263,16 +267,16 @@ private theorem refill_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsS
     exact Option.some.inj (Library.ok_inj (read.symm.trans read')) ▸ failed
 
 theorem pull_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {n answer} (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n) (timed : Timed mem s)
+    {answer} (timed : Timed mem s)
     (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
       mem).pull s now = ok (answer, s')) : PutOffKept mem s s' := by
   cases pulls_of_pull mem run with
   | owed _ refill => exact refill_kept (s := { s with send_error := none }) laws refill
-  | idle _ next => exact (turned laws count timed next).kept
-  | empty _ next _ => exact (turned laws count timed next).kept
-  | ready _ next _ _ => exact (turned laws count timed next).kept
+  | idle _ next => exact (turned laws timed next).kept
+  | empty _ next _ => exact (turned laws timed next).kept
+  | ready _ next _ _ => exact (turned laws timed next).kept
   | @judged at_ _ s1 _ _ _ next _ _ verdict =>
-    have turn := turned laws count timed next
+    have turn := turned laws timed next
     refine turn.kept.trans ?_
     cases verdict with
     | empty _ => exact .of_rows rfl rfl
@@ -294,9 +298,11 @@ theorem pull_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
         cases (turn.free _ _ rfl read).symm.trans before.was
 
 /-- A lookup failed. A row whose first datagram waited for it may still be put off: only the time is known. -/
-theorem failed_v6_timed (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {n}
-    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n) (timed : Timed mem s) {hop : U64}
+theorem failed_v6_timed (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (timed : Timed mem s) {hop : U64}
     (run : failed_v6 mem s now hop = ok s') : Timed mem s' := by
+  have counted := run
+  unfold failed_v6 at counted
+  obtain ⟨n, count, -⟩ := Library.bind_ok_inv counted
   obtain ⟨after, marks, counted, ran⟩ := failed_resolution_effect mem laws s now hop n count
   refine Timed.kept (s := { s with rows := after }) (fun i sock read on => ?_) (refill_kept laws (ran.symm.trans run))
   by_cases inside : i.val < n.val
@@ -316,6 +322,52 @@ theorem PutOffOnly.unblocked (laws : RowsOk mem.fictionet_corelayerRowsSelf_Rows
   · obtain rfl := Library.ok_inj ((unblocked_quiet mem quiet).symm.trans run)
     exact .none_ fun {i sock} read => Bool.eq_false_iff.mpr fun on => timed i sock read on quiet
   · exact .none_ (clear_deferred_free mem laws ((unblocked_held mem quiet).symm.trans run))
+
+private theorem check_loop_deferred (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {source4 source6 addresses count} :
+    ∀ rows at_ rows', Udp.check_sources_loop mem rows source4 source6 addresses count at_ = ok rows' → ∀ i sock,
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok (some sock) → sock.deferred = true →
+      ∃ old, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some old) ∧ old.deferred = true := by
+  apply Udp.check_sources_loop.fixpoint_induct mem source4 source6 addresses count
+    (motive := fun loop => ∀ rows at_ rows', loop rows at_ = ok rows' → ∀ i sock,
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok (some sock) → sock.deferred = true →
+      ∃ old, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some old) ∧ old.deferred = true)
+    (Loop.answers_admissible2 _)
+  intro loop ih rows at_ rows' run i sock read on
+  dsimp only at run
+  split at run
+  · obtain ⟨⟨slot, back⟩, row, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, wrote, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨mid, read, on⟩ := ih _ _ _ run i sock read on
+    cases slot with
+    | none =>
+      cases Library.ok_inj wrote
+      exact ⟨mid, laws.none_back _ _ _ row ▸ read, on⟩
+    | some old =>
+      obtain ⟨new, check, wrote⟩ := Library.bind_ok_inv wrote
+      cases Library.ok_inj wrote
+      rw [(laws.law.write _ _ _ _ row new).rows i] at read
+      split at read
+      · next here =>
+        cases Library.ok_inj read
+        obtain ⟨_, _, _, rfl⟩ := socket_check_source_writes check
+        obtain ⟨_, _, access⟩ := laws.law.agree rows at_
+        obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj (access.row_mut.symm.trans row))
+        exact ⟨old, here ▸ access.row, on⟩
+      · exact ⟨mid, read, on⟩
+  · cases Library.ok_inj run; exact ⟨sock, read, on⟩
+
+/-- A check of the sources puts off nothing. -/
+theorem check_sources_timed (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (timed : Timed mem s) (run : Udp.check_sources mem s = ok s') :
+    Timed mem s' := by
+  unfold Udp.check_sources at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, loop, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  intro i sock read on
+  obtain ⟨old, before, on⟩ := check_loop_deferred laws _ _ _ loop i sock read on
+  exact timed i old before on
 
 theorem check_sources_kept (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {n} (table : TableReads mem n s) (run : Udp.check_sources mem s = ok s') : PutOffKept mem s s' := by

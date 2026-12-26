@@ -173,6 +173,7 @@ theorem egress_round_history
         rw [hSt]
         exact EgressCursor.exact hReach hTx hInv
       | Nothing =>
+        obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
         have hEq := Library.ok_inj ran
         subst adv
         exact ⟨pt, ops, hAfter.symm, hReach, hDevEq.symm ▸ hTx, hInv⟩

@@ -1,5 +1,4 @@
 import TcpLayer.Top.Calls.HeldTextWaits
-import TcpLayer.Top.Join.TimersRun
 import StackProofs.Top.Glue.PollConfiguredBundleOfNew
 import StackProofs.Top.Glue.PollEntryAdmittedClockBundle
 import StackProofs.Top.Glue.PollAdmittedClockIpBoundary
@@ -115,9 +114,6 @@ theorem admitted_joined_seed_at_ip_evidence
     p₃ := fun t pr rq hd _ h => TcpLayerTop.pads_nothing Tcp t pr rq hd trivial h
     p₄ := UdpLayerTop.pads_nothing Udp _
     textWaits := TcpTop.held_text_waits_keeps_rel
-    runTimers := fun ⟨_, rel⟩ run =>
-      let ⟨_, _, ran, kept, -⟩ := TcpLayerTopJoin.run_timers_keeps_settle _ rel
-      ⟨_, Library.ok_inj (ran.symm.trans run) ▸ kept⟩
     hb := iface_bounds_le_usize_max s.cx.device_ip_mtu mtuMax
     joini := boundary.joini
     join := boundary.join

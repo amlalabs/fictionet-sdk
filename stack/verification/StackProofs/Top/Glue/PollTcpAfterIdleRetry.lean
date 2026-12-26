@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTurnIdleFrame
 import IpLayer.Top.Ready
 import StackProofs.Top.Glue.PollRankUdpFrame
 import StackProofs.Top.Glue.PollTcpRetryLive
@@ -218,8 +219,223 @@ theorem tcp_link_disabled_live
 
 /-! ## Section 3: All 5 TCP-first (`turn = .First`) retry cases after `LowerCall.idle` -/
 
+/-- IP refusal on TCP's turn after an idle lower step replays onto the actual joined TCP row table. -/
+theorem tcp_ip_refused_after_idle_lower
+    {before ready : Point} {out : State} {went : iface.Went} (isIp : Bool)
+    {offered : fictionet_layer_tcp.Tcp TM B G C O} {offer : layer.Header (IpSend U32 Unit)} {why : SendRefusal}
+    {finalNetwork : Network R MB} {lowerOffer : Option (layer.Header fictionet_interface_frames.Device)}
+    {TEv TF TU TW TN TQ TA : Type} {tcpApi : Api (fictionet_layer_tcp.Tcp TM B G C O) TQ TA}
+    {tcpRfc : Machines.Rfc TEv TF TU TW TN}
+    {tcpReading tcpBound tcpBack tcpBackUp tcpRel tcpSized tcpSizedDown tcpWait tcpArrival tcpLogs tcpHistory}
+    (tcpSpec : MeetsRfc TcpTakes tcpApi tcpRfc
+      tcpReading tcpBound tcpBack tcpBackUp tcpRel tcpSized tcpSizedDown tcpWait tcpArrival)
+    (tcpLive : tcpRel ready.concrete.sockets.tcp.host tcpLogs tcpHistory)
+    (rowsLaw : RowsLawful rowOps)
+    (beforeRelated : RelatedByRows rowOps before.concrete.ifaceState before.concrete.sockets before.control before.joined)
+    (readyRelated : RelatedByRows rowOps ready.concrete.ifaceState ready.concrete.sockets ready.control ready.joined)
+    (lower : LowerCall driver now Tcp Udp before .Nothing none ready)
+    (socketsEq : ready.concrete.sockets = before.concrete.sockets)
+    (tcpFirst : ready.concrete.ifaceState.stack.turn = .First)
+    (tcpReady : (tcpLayer Tcp).prepare ready.concrete.sockets.tcp.host
+      ready.concrete.ifaceState.stack.last_now = ok (some offer, offered))
+    (refused : (ipLayer R MB).header ready.concrete.ifaceState.stack.ip offer.requested =
+      ok (.Never why, ready.concrete.ifaceState.stack.ip))
+    (nextLower : (networkTakes R MB).LayerInst.prepare
+      ⟨ready.concrete.ifaceState.stack.link, ready.concrete.ifaceState.stack.ip, ready.control.networkPending⟩
+      ready.concrete.ifaceState.stack.last_now = ok (lowerOffer, finalNetwork))
+    (returned : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp ready.concrete.ifaceState now
+      ready.concrete.dev ready.concrete.sockets = ok (went, out.toTuple)) :
+    ∃ control joined frames,
+      TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
+        before.concrete.sockets before.control before.joined went frames out.ifaceState out.dev out.sockets control joined := by
+  obtain ⟨turn, clock, device, prepared⟩ := idle_lower_prepare_receipts beforeRelated readyRelated lower
+  have udpSecond (second : ready.concrete.ifaceState.stack.turn = .Second) : False := by rw [tcpFirst] at second; cases second
+  obtain ⟨control, joined, frames, step⟩ := tcp_ip_refused_live (start := exactPoint before) isIp
+    (idleUdp := before.concrete.sockets.udp.udp) tcpSpec tcpLive rfl turn clock device
+    (fun second => (udpSecond second).elim) (by rw [tcpFirst, socketsEq]; rfl) (congrArg (fun ss => ss.tcp.host) socketsEq)
+    prepared tcpReady refused nextLower returned
+  obtain ⟨joined', replayed⟩ := replay_turn_step_from_exact rowsLaw beforeRelated step
+  exact ⟨control, joined', frames, replayed⟩
+
+/-- IP wait on TCP's turn after an idle lower step replays onto the actual joined TCP row table. -/
+theorem tcp_ip_wait_after_idle_lower
+    {before ready : Point} {out : State} {went : iface.Went} (isIp : Bool)
+    {offered : fictionet_layer_tcp.Tcp TM B G C O} {offer : layer.Header (IpSend U32 Unit)}
+    {waitingIp : StackDriven.IpState R MB} {finalNetwork : Network R MB}
+    {lowerOffer : Option (layer.Header fictionet_interface_frames.Device)}
+    {TEv TF TU TW TN TQ TA : Type} {tcpApi : Api (fictionet_layer_tcp.Tcp TM B G C O) TQ TA}
+    {tcpRfc : Machines.Rfc TEv TF TU TW TN}
+    {tcpReading tcpBound tcpBack tcpBackUp tcpRel tcpSized tcpSizedDown tcpWait tcpArrival tcpLogs tcpHistory}
+    {IE IF IU IW IN IQ IA : Type} {ipApi : Api (StackDriven.IpState R MB) IQ IA}
+    {ipRfc : Machines.Rfc IE IF IU IW IN}
+    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival ipLogs ipHistory}
+    (ipSpec : MeetsRfc (ipTakes R MB) ipApi ipRfc ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival)
+    (ipLive : ipRel ready.concrete.ifaceState.stack.ip ipLogs ipHistory)
+    (tcpSpec : MeetsRfc TcpTakes tcpApi tcpRfc
+      tcpReading tcpBound tcpBack tcpBackUp tcpRel tcpSized tcpSizedDown tcpWait tcpArrival)
+    (tcpLive : tcpRel ready.concrete.sockets.tcp.host tcpLogs tcpHistory)
+    (rowsLaw : RowsLawful rowOps)
+    (beforeRelated : RelatedByRows rowOps before.concrete.ifaceState before.concrete.sockets before.control before.joined)
+    (readyRelated : RelatedByRows rowOps ready.concrete.ifaceState ready.concrete.sockets ready.control ready.joined)
+    (lower : LowerCall driver now Tcp Udp before .Nothing none ready)
+    (socketsEq : ready.concrete.sockets = before.concrete.sockets)
+    (tcpFirst : ready.concrete.ifaceState.stack.turn = .First)
+    (tcpReady : (tcpLayer Tcp).prepare ready.concrete.sockets.tcp.host
+      ready.concrete.ifaceState.stack.last_now = ok (some offer, offered))
+    (waiting : (ipLayer R MB).header ready.concrete.ifaceState.stack.ip offer.requested =
+      ok (.Later, ready.concrete.ifaceState.stack.ip))
+    (want : (ipLayer R MB).want ready.concrete.ifaceState.stack.ip ready.concrete.ifaceState.stack.last_now
+      offer.requested = ok waitingIp)
+    (noResolution : (networkTakes R MB).LayerInst.resolving_v6
+      ⟨ready.concrete.ifaceState.stack.link, waitingIp, ready.control.networkPending⟩ offer.requested =
+      ok (none, ⟨ready.concrete.ifaceState.stack.link, waitingIp, ready.control.networkPending⟩))
+    (nextLower : (networkTakes R MB).LayerInst.prepare
+      ⟨ready.concrete.ifaceState.stack.link, waitingIp, ready.control.networkPending⟩
+      ready.concrete.ifaceState.stack.last_now = ok (lowerOffer, finalNetwork))
+    (returned : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp ready.concrete.ifaceState now
+      ready.concrete.dev ready.concrete.sockets = ok (went, out.toTuple)) :
+    ∃ control joined frames,
+      TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
+        before.concrete.sockets before.control before.joined went frames out.ifaceState out.dev out.sockets control joined := by
+  obtain ⟨turn, clock, device, prepared⟩ := idle_lower_prepare_receipts beforeRelated readyRelated lower
+  have udpSecond (second : ready.concrete.ifaceState.stack.turn = .Second) : False := by rw [tcpFirst] at second; cases second
+  obtain ⟨control, joined, frames, step⟩ := tcp_ip_wait_live (start := exactPoint before) isIp
+    (idleUdp := before.concrete.sockets.udp.udp) ipSpec ipLive tcpSpec tcpLive rfl turn clock device
+    (fun second => (udpSecond second).elim) (by rw [tcpFirst, socketsEq]; rfl) (congrArg (fun ss => ss.tcp.host) socketsEq)
+    prepared tcpReady waiting want noResolution nextLower returned
+  obtain ⟨joined', replayed⟩ := replay_turn_step_from_exact rowsLaw beforeRelated step
+  exact ⟨control, joined', frames, replayed⟩
+
+/-- Disabled-family (`v6DisabledHop`) TCP refusal on TCP's turn after an idle lower step, on either medium. -/
+theorem tcp_link_disabled_after_idle_lower
+    {before ready : Point} {out : State} {went : iface.Went} (isIp : Bool)
+    {offered : fictionet_layer_tcp.Tcp TM B G C O} {offer : layer.Header (IpSend U32 Unit)}
+    {header : layer.Header (Frame U32)} {finalNetwork : Network R MB}
+    {lowerOffer : Option (layer.Header fictionet_interface_frames.Device)}
+    {TEv TF TU TW TN TQ TA : Type} {tcpApi : Api (fictionet_layer_tcp.Tcp TM B G C O) TQ TA}
+    {tcpRfc : Machines.Rfc TEv TF TU TW TN}
+    {tcpReading tcpBound tcpBack tcpBackUp tcpRel tcpSized tcpSizedDown tcpWait tcpArrival tcpLogs tcpHistory}
+    (tcpSpec : MeetsRfc TcpTakes tcpApi tcpRfc
+      tcpReading tcpBound tcpBack tcpBackUp tcpRel tcpSized tcpSizedDown tcpWait tcpArrival)
+    (tcpLive : tcpRel ready.concrete.sockets.tcp.host tcpLogs tcpHistory)
+    (rowsLaw : RowsLawful rowOps)
+    (beforeRelated : RelatedByRows rowOps before.concrete.ifaceState before.concrete.sockets before.control before.joined)
+    (readyRelated : RelatedByRows rowOps ready.concrete.ifaceState ready.concrete.sockets ready.control ready.joined)
+    (lower : LowerCall driver now Tcp Udp before .Nothing none ready)
+    (socketsEq : ready.concrete.sockets = before.concrete.sockets)
+    (tcpFirst : ready.concrete.ifaceState.stack.turn = .First)
+    (tcpReady : (tcpLayer Tcp).prepare ready.concrete.sockets.tcp.host
+      ready.concrete.ifaceState.stack.last_now = ok (some offer, offered))
+    (ipReady : (ipLayer R MB).header ready.concrete.ifaceState.stack.ip offer.requested =
+      ok (.Now header, ready.concrete.ifaceState.stack.ip))
+    (destination : LinkEffect.v6DisabledHop ready.concrete.ifaceState.stack.link offer.requested.destination)
+    (nextHop : LinkEffect.v6DisabledHop ready.concrete.ifaceState.stack.link header.requested.next_hop)
+    (headerBound : header.len.val ≤ U32.max)
+    (nextLower : (networkTakes R MB).LayerInst.prepare
+      ⟨ready.concrete.ifaceState.stack.link, ready.concrete.ifaceState.stack.ip, ready.control.networkPending⟩
+      ready.concrete.ifaceState.stack.last_now = ok (lowerOffer, finalNetwork))
+    (returned : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp ready.concrete.ifaceState now
+      ready.concrete.dev ready.concrete.sockets = ok (went, out.toTuple)) :
+    ∃ control joined frames,
+      TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
+        before.concrete.sockets before.control before.joined went frames out.ifaceState out.dev out.sockets control joined := by
+  obtain ⟨turn, clock, device, prepared⟩ := idle_lower_prepare_receipts beforeRelated readyRelated lower
+  have udpSecond (second : ready.concrete.ifaceState.stack.turn = .Second) : False := by rw [tcpFirst] at second; cases second
+  obtain ⟨control, joined, frames, step⟩ := tcp_link_disabled_live (start := exactPoint before) isIp
+    (idleUdp := before.concrete.sockets.udp.udp) tcpSpec tcpLive rfl turn clock device
+    (fun second => (udpSecond second).elim) (by rw [tcpFirst, socketsEq]; rfl) (congrArg (fun ss => ss.tcp.host) socketsEq)
+    prepared tcpReady ipReady destination nextHop headerBound nextLower returned
+  obtain ⟨joined', replayed⟩ := replay_turn_step_from_exact rowsLaw beforeRelated step
+  exact ⟨control, joined', frames, replayed⟩
+
+/-- Ethernet Link refusal on TCP's turn after an idle lower step replays onto the actual joined TCP row table. -/
+theorem tcp_ethernet_link_refused_after_idle_lower
+    {before ready : Point} {out : State} {went : iface.Went}
+    {offered : fictionet_layer_tcp.Tcp TM B G C O} {offer : layer.Header (IpSend U32 Unit)}
+    {header : layer.Header (Frame U32)} {why : SendRefusal} {link : StackDriven.LinkState}
+    {finalNetwork : Network R MB} {lowerOffer : Option (layer.Header fictionet_interface_frames.Device)}
+    {TEv TF TU TW TN TQ TA : Type} {tcpApi : Api (fictionet_layer_tcp.Tcp TM B G C O) TQ TA}
+    {tcpRfc : Machines.Rfc TEv TF TU TW TN}
+    {tcpReading tcpBound tcpBack tcpBackUp tcpRel tcpSized tcpSizedDown tcpWait tcpArrival tcpLogs tcpHistory}
+    {IE IF IU IW IN IQ IA : Type} {ipApi : Api (StackDriven.IpState R MB) IQ IA}
+    {ipRfc : Machines.Rfc IE IF IU IW IN}
+    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival ipLogs ipHistory}
+    (ipSpec : MeetsRfc (ipTakes R MB) ipApi ipRfc ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival)
+    (ipLive : ipRel ready.concrete.ifaceState.stack.ip ipLogs ipHistory)
+    (tcpSpec : MeetsRfc TcpTakes tcpApi tcpRfc
+      tcpReading tcpBound tcpBack tcpBackUp tcpRel tcpSized tcpSizedDown tcpWait tcpArrival)
+    (tcpLive : tcpRel ready.concrete.sockets.tcp.host tcpLogs tcpHistory)
+    (rowsLaw : RowsLawful rowOps)
+    (beforeRelated : RelatedByRows rowOps before.concrete.ifaceState before.concrete.sockets before.control before.joined)
+    (readyRelated : RelatedByRows rowOps ready.concrete.ifaceState ready.concrete.sockets ready.control ready.joined)
+    (lower : LowerCall driver now Tcp Udp before .Nothing none ready)
+    (socketsEq : ready.concrete.sockets = before.concrete.sockets)
+    (tcpFirst : ready.concrete.ifaceState.stack.turn = .First)
+    (tcpReady : (tcpLayer Tcp).prepare ready.concrete.sockets.tcp.host
+      ready.concrete.ifaceState.stack.last_now = ok (some offer, offered))
+    (carried : Link.supports_family linkMem ready.concrete.ifaceState.stack.link offer.requested.destination = ok true)
+    (readyIp : (ipLayer R MB).header ready.concrete.ifaceState.stack.ip offer.requested =
+      ok (.Now header, ready.concrete.ifaceState.stack.ip))
+    (refused : Link.prepare_header linkMem ready.concrete.ifaceState.stack.link header.requested = ok (.Never why, link))
+    (sizeBound : ipBound ≤ U32.max)
+    (nextLower : (networkTakes R MB).LayerInst.prepare ⟨link, ready.concrete.ifaceState.stack.ip, ready.control.networkPending⟩
+      ready.concrete.ifaceState.stack.last_now = ok (lowerOffer, finalNetwork))
+    (returned : iface.egress.InterfaceOf.tcp_step false driver tcp udp ready.concrete.ifaceState now
+      ready.concrete.dev ready.concrete.sockets = ok (went, out.toTuple)) :
+    ∃ control joined frames,
+      TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
+        before.concrete.sockets before.control before.joined went frames out.ifaceState out.dev out.sockets control joined := by
+  obtain ⟨turn, clock, device, prepared⟩ := idle_lower_prepare_receipts beforeRelated readyRelated lower
+  have udpSecond (second : ready.concrete.ifaceState.stack.turn = .Second) : False := by rw [tcpFirst] at second; cases second
+  obtain ⟨control, joined, frames, step⟩ := tcp_ethernet_link_refused_live (start := exactPoint before)
+    (idleUdp := before.concrete.sockets.udp.udp) ipSpec ipLive tcpSpec tcpLive rfl turn clock device
+    (fun second => (udpSecond second).elim) (by rw [tcpFirst, socketsEq]; rfl) (congrArg (fun ss => ss.tcp.host) socketsEq)
+    prepared tcpReady carried readyIp refused sizeBound nextLower returned
+  obtain ⟨joined', replayed⟩ := replay_turn_step_from_exact rowsLaw beforeRelated step
+  exact ⟨control, joined', frames, replayed⟩
+
+/-- Ethernet Link wait on TCP's turn after an idle lower step replays onto the actual joined TCP row table. -/
+theorem tcp_ethernet_link_wait_after_idle_lower
+    {before ready : Point} {out : State} {went : iface.Went}
+    {offered : fictionet_layer_tcp.Tcp TM B G C O} {offer : layer.Header (IpSend U32 Unit)}
+    {header : layer.Header (Frame U32)} {link : StackDriven.LinkState}
+    {finalNetwork : Network R MB} {lowerOffer : Option (layer.Header fictionet_interface_frames.Device)}
+    (rowsLaw : RowsLawful rowOps)
+    (beforeRelated : RelatedByRows rowOps before.concrete.ifaceState before.concrete.sockets before.control before.joined)
+    (readyRelated : RelatedByRows rowOps ready.concrete.ifaceState ready.concrete.sockets ready.control ready.joined)
+    (lower : LowerCall driver now Tcp Udp before .Nothing none ready)
+    (socketsEq : ready.concrete.sockets = before.concrete.sockets)
+    (tcpFirst : ready.concrete.ifaceState.stack.turn = .First)
+    (tcpReady : (tcpLayer Tcp).prepare ready.concrete.sockets.tcp.host
+      ready.concrete.ifaceState.stack.last_now = ok (some offer, offered))
+    (carried : Link.supports_family linkMem ready.concrete.ifaceState.stack.link offer.requested.destination = ok true)
+    (readyIp : (ipLayer R MB).header ready.concrete.ifaceState.stack.ip offer.requested =
+      ok (.Now header, ready.concrete.ifaceState.stack.ip))
+    (unresolved : Link.prepare_header linkMem ready.concrete.ifaceState.stack.link header.requested = ok (.Later, link))
+    (nextLower : (networkTakes R MB).LayerInst.prepare
+      ⟨out.ifaceState.stack.link, out.ifaceState.stack.ip, ready.control.networkPending⟩
+      ready.concrete.ifaceState.stack.last_now = ok (lowerOffer, finalNetwork))
+    (returned : iface.egress.InterfaceOf.tcp_step false driver tcp udp ready.concrete.ifaceState now
+      ready.concrete.dev ready.concrete.sockets = ok (went, out.toTuple)) :
+    ∃ control joined frames,
+      TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
+        before.concrete.sockets before.control before.joined went frames out.ifaceState out.dev out.sockets control joined := by
+  obtain ⟨turn, clock, device, prepared⟩ := idle_lower_prepare_receipts beforeRelated readyRelated lower
+  have udpSecond (second : ready.concrete.ifaceState.stack.turn = .Second) : False := by rw [tcpFirst] at second; cases second
+  obtain ⟨control, joined, frames, step⟩ := tcp_ethernet_link_wait_live (start := exactPoint before)
+    (idleUdp := before.concrete.sockets.udp.udp) rfl turn clock device
+    (fun second => (udpSecond second).elim) (by rw [tcpFirst, socketsEq]; rfl) (congrArg (fun ss => ss.tcp.host) socketsEq)
+    prepared tcpReady carried readyIp unresolved nextLower returned
+  obtain ⟨joined', replayed⟩ := replay_turn_step_from_exact rowsLaw beforeRelated step
+  exact ⟨control, joined', frames, replayed⟩
+
 #print axioms tcp_step_keeps_last_now
 #print axioms prepare_tcp_link_disabled_after_lower
 #print axioms tcp_link_disabled_live
+#print axioms tcp_ip_refused_after_idle_lower
+#print axioms tcp_ip_wait_after_idle_lower
+#print axioms tcp_link_disabled_after_idle_lower
+#print axioms tcp_ethernet_link_refused_after_idle_lower
+#print axioms tcp_ethernet_link_wait_after_idle_lower
 
 end StackGlue.Poll

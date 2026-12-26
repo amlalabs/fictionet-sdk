@@ -557,14 +557,27 @@ theorem kept_extend {c : _root_.Link.Calls.Config}
         simp only [Machines.Calls.downs, Machines.Rfc.madeDown, List.filterMap_append, List.flatMap_append]
         exact forall₂_append hkept.down hd }
 
-/-- Clean non-overdue state at time `t` (no missed deadline, not overdue, no dropped NAs). -/
-def CleanAt (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
-    (t : Nat) : Prop :=
+private def CleanWith (c : _root_.Link.Calls.Config) (s : ArrayLink)
+    (q : _root_.Link.Calls.State) (late : Prop) : Prop :=
   q.nd.missedDeadline = false ∧
-  ¬ Late c q.nd t ∧
+  ¬ late ∧
   ∃ live, q.nd.owedNa.Perm live ∧
     List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live
+
+/-- The state inside a call, with waiting solicitations included in the lateness check. -/
+def CleanAt (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
+    (t : Nat) : Prop :=
+  CleanWith c s q (Late c q.nd t)
+
+/-- The state at a call boundary, where only work that is overdue is counted. -/
+def SettledAt (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
+    (t : Nat) : Prop :=
+  CleanWith c s q (q.nd.Overdue c t)
+
+theorem CleanAt.settled {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} {t : Nat} (clean : CleanAt c s q t) : SettledAt c s q t :=
+  ⟨clean.1, fun overdue => clean.2.1 (.of_overdue overdue), clean.2.2⟩
 
 /-- Body of `TopRel` for a concrete model state `q`. -/
 structure TopRelBody (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link.Calls.Ev)
@@ -625,15 +638,7 @@ theorem onTime_of_cleanAt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
     (inv : StateInv c s q) (inv' : StateInv c s' q') (quiet : Quiet c s q)
     (hclk_pre : s.now.val ≤ t') (hclk_post : q'.arp.clock ≤ t)
-    (hclean :
-      (q.nd.missedDeadline = false ∧ ¬ q.nd.Overdue c t' ∧
-        ∃ live, q.nd.owedNa.Perm live ∧
-          List.Forall₂ (NdNaRel c q s.address)
-            (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live) →
-      q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
-        ∃ live', q'.nd.owedNa.Perm live' ∧
-          List.Forall₂ (NdNaRel c q' s'.address)
-            (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) live') :
+    (hclean : SettledAt c s q t' → SettledAt c s' q' t) :
     Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es t t' :=
   LinkLayerProgress.onTime_of_stateInv hrun hrun_es inv inv' quiet hclk_pre hclk_post
     (fun missed settled live perm related => hclean ⟨missed, settled, live, perm, related⟩)

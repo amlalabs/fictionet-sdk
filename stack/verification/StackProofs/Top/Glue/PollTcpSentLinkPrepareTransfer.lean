@@ -1,4 +1,3 @@
-import StackProofs.Effect.Tx.LinkIpChain
 import LinkLayer.Effect.Discovery.SendingQuiet
 import LinkLayer.Effect.WrapResolved
 import StackProofs.Top.Driven.Call

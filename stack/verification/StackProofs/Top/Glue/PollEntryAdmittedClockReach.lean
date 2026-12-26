@@ -559,7 +559,7 @@ theorem chain_transport_idle_reachAt_of
     {sizedUp : layer.Either Rq₁ Rq₂ → Nat → Prop}
     (hA : Lawful la a₁ bA backMid u₁ IA szA szMid okT dA okA)
     (hB : Lawful lb a₂ bB backMid u₂ IB szB szMid okT dB okB)
-    {waits timers : A → U64 → Result A} (hW : TextWaitsStep waits IA) (hT : TextWaitsStep timers IA)
+    {waits : A → U64 → Result A} (hW : TextWaitsStep waits IA)
     (baseStep : ∀ {before after history},
       ReachAt chain baseApi backUp okT before sizedUp after →
       ChainInv lo (pairT num lb la) lowerInv (PairInv num IA IB) before history →
@@ -567,7 +567,7 @@ theorem chain_transport_idle_reachAt_of
     {initial final : layer.Chain L
       (layer.Pair A B Ab' Ab₁ Rf' Ur₁ Rq₁ Rq₀ N KA Ab₂ Ur₂ Rq₂ Rq₀ N KB Rq₂)
       (layer.Either Rq₁ Rq₂) Rq₀ N}
-    (run : ReachAt chain (chainTransportIdleApiOf la.LayerInst lb.LayerInst waits timers baseApi)
+    (run : ReachAt chain (chainTransportIdleApiOf la.LayerInst lb.LayerInst waits baseApi)
       backUp okT initial sizedUp final)
     {history}
     (start : ChainInv lo (pairT num lb la) lowerInv (PairInv num IA IB) initial history) :
@@ -613,10 +613,6 @@ theorem chain_transport_idle_reachAt_of
         obtain ⟨_, ran, done⟩ := Library.bind_ok_inv returned
         obtain ⟨-, rfl⟩ := Library.ok_pair_inj done
         exact ⟨h, chain_pair_first_text_waits hW inv ran⟩
-      | runTimers =>
-        obtain ⟨_, ran, done⟩ := Library.bind_ok_inv returned
-        obtain ⟨-, rfl⟩ := Library.ok_pair_inj done
-        exact ⟨h, chain_pair_first_text_waits hT inv ran⟩
 
 end GenericReachAt
 

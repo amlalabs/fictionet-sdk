@@ -162,13 +162,6 @@ theorem closeEvs_timerFirst {p : Lookup.Pair AddressesRoutes.Address} {es : List
     simp only [List.cons_append, List.map_cons, Uniq.timerFirst, quiet, ↓reduceIte]
     exact ih (List.filterMap_eq_nil_iff.mpr fun y member => both y (List.mem_cons_of_mem _ member))
 
-/-- A closing tick puts no segment off. -/
-theorem closeEvs_onlySynOff {p : Lookup.Pair AddressesRoutes.Address} {t : Nat} {es : List (Entry Msg)}
-    (closes : ∀ e ∈ es, CloseEntry t e) : OnlySynOff (es.map (tickTag p)) := fun x inside u y is => by
-  obtain ⟨e, member, rfl⟩ := List.mem_map.mp inside
-  obtain rfl := Ev.entry.inj is
-  rcases closes _ member with same | ⟨_, same⟩ | ⟨_, same⟩ | same | same <;> cases same
-
 theorem closeEntry_quiet {t : Nat} {e : Entry Msg} (h : CloseEntry t e)
     (notHard : ∀ t0 passive, e ≠ .wire (.closed t0 (.hardIcmp passive))) : QuietEntry e := by
   rcases h with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;> try trivial

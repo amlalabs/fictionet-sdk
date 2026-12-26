@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseQueues
+import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseNative
+import UdpLayer.Lemmas.QueueEntries
 import StackProofs.Top.Glue.PollPublicUdpLifecycleAddCompatibility
 import FictionetStack.Groups.sockets_udp_UdpSockets_handle_at
 import FictionetStack.Groups.sockets_SocketSet_udp_at

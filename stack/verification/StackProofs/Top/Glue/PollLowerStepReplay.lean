@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollLowerLive
 import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.PollTransportChoice
 import StackProofs.Top.Glue.PollEntryLiveSocket
@@ -402,6 +401,82 @@ theorem lower_step_replay_ip_max
   lower_step_replay_by_rows linkSpec ipSpec retryCalls linkLive ipLive related ready
     header_plus_ip_max_le_usize_max deviceExact returned
 
+/-- Direct discharge of the `lower` argument of
+`egressHistorySpec_of_socket_replay` (`PollEgressSocketReplay.lean:142-151`). -/
+theorem lower_step_replay_for_socket_replay
+    {LE LF LU LW LN LQ LA : Type} {linkApi : Api StackDriven.LinkState LQ LA}
+    {linkRfc : Machines.Rfc LE LF LU LW LN}
+    {linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown}
+    {IE IF IU IW IN IQ IA : Type} {ipApi : Api (StackDriven.IpState R MB) IQ IA}
+    {ipRfc : Machines.Rfc IE IF IU IW IN}
+    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait}
+    (linkSpec : MeetsRfc linkTakes linkApi linkRfc
+      linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown)
+    (ipSpec : MeetsRfc (ipTakes R MB) ipApi ipRfc
+      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait)
+    (retryCalls : JoinCalls linkTakes.LayerInst (ipLayer R MB)
+      (fun state history => ∃ log, ipRel state log history))
+    (ipSizeBound : HEADER.val + ipBound ≤ Usize.max)
+    (liveReady : ∀ (point : Point),
+      LiveEgressPoint tcp (fun state => PrefixSockets tcp udp state.ifaceState.stack.last_now state.sockets) point →
+      (∃ logs history, linkRel point.concrete.ifaceState.stack.link logs history) ∧
+      (∃ logs history, ipRel point.concrete.ifaceState.stack.ip logs history) ∧
+      LowerStackReady point.concrete.ifaceState.stack ∧
+      DeviceTransmitExact driver point.concrete.dev now)
+    (point : Point) (answer : iface.Went) (stack : Stack R MB) (dev : D)
+    (live : LiveEgressPoint tcp (fun state => PrefixSockets tcp udp state.ifaceState.stack.last_now state.sockets) point)
+    (returned : iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
+      point.concrete.dev = ok (answer, stack, dev)) :
+    ∃ control joined output,
+      let concrete := { point.concrete with ifaceState := { point.concrete.ifaceState with stack }, dev }
+      let next : Point := ⟨concrete, control, joined⟩
+      LowerCall driver now Tcp Udp point answer output next ∧
+      RelatedByRows TcpRows next.concrete.ifaceState next.concrete.sockets next.control next.joined := by
+  obtain ⟨⟨_, _, linkLive⟩, ⟨_, _, ipLive⟩, ready, deviceExact⟩ := liveReady point live
+  exact lower_step_replay_by_rows linkSpec ipSpec retryCalls linkLive ipLive live.1 ready ipSizeBound deviceExact returned
+
+/-- Assemble `EgressHistorySpec` from `egressHistorySpec_of_socket_replay` with
+its `lower` argument completely discharged by `lower_step_replay_for_socket_replay`. -/
+theorem egressHistorySpec_of_lower_replay
+    {Q A : Type} {tcpApi : Api TcpState Q A} {initial : Layers} {isIp udpEmpty tcpIdle : Bool}
+    {LE LF LU LW LN LQ LA : Type} {linkApi : Api StackDriven.LinkState LQ LA}
+    {linkRfc : Machines.Rfc LE LF LU LW LN}
+    {linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown}
+    {IE IF IU IW IN IQ IA : Type} {ipApi : Api (StackDriven.IpState R MB) IQ IA}
+    {ipRfc : Machines.Rfc IE IF IU IW IN}
+    {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait}
+    (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
+    (linkSpec : MeetsRfc linkTakes linkApi linkRfc
+      linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown)
+    (ipSpec : MeetsRfc (ipTakes R MB) ipApi ipRfc
+      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait)
+    (retryCalls : JoinCalls linkTakes.LayerInst (ipLayer R MB)
+      (fun state history => ∃ log, ipRel state log history))
+    (ipSizeBound : HEADER.val + ipBound ≤ Usize.max)
+    (liveReady : ∀ (point : Point),
+      LiveEgressPoint tcp (fun state => PrefixSockets tcp udp state.ifaceState.stack.last_now state.sockets) point →
+      (∃ logs history, linkRel point.concrete.ifaceState.stack.link logs history) ∧
+      (∃ logs history, ipRel point.concrete.ifaceState.stack.ip logs history) ∧
+      LowerStackReady point.concrete.ifaceState.stack ∧
+      DeviceTransmitExact driver point.concrete.dev now)
+    (clock : ∀ point : Point, LiveEgressPoint tcp (fun state => PrefixSockets tcp udp state.ifaceState.stack.last_now state.sockets) point →
+      point.concrete.ifaceState.stack.ip.host.now.val ≤ Machines.callTime point.concrete.ifaceState.stack.last_now)
+    (turn : ∀ {dev0 : D} {ready after : State} {due waits changed marked : Bool} {went : iface.Went},
+      EgressCursor driver now tcp udp (chainTransportIdleApi tcp udp (pollTransportChoiceApi (pollSocketReplayApi tcp udp tcpApi))) initial
+        (LiveEgressPoint tcp (fun state => PrefixSockets tcp udp state.ifaceState.stack.last_now state.sockets))
+        dev0 ready →
+      EgressEligibility tcp udp ready udpEmpty tcpIdle due waits →
+      (due || waits) = true →
+      iface.egress.InterfaceOf.turn isIp driver tcp udp ready.ifaceState now ready.dev ready.sockets
+        (due, waits) changed = ok (went, after.ifaceState, after.dev, after.sockets, marked) →
+      TurnHistoryOutcome driver now tcp udp (chainTransportIdleApi tcp udp (pollTransportChoiceApi (pollSocketReplayApi tcp udp tcpApi))) initial
+        (LiveEgressPoint tcp (fun state => PrefixSockets tcp udp state.ifaceState.stack.last_now state.sockets))
+        dev0 went after) :
+    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (chainTransportIdleApi tcp udp (pollTransportChoiceApi (pollSocketReplayApi tcp udp tcpApi))) initial
+      (LiveEgressPoint tcp (fun state => PrefixSockets tcp udp state.ifaceState.stack.last_now state.sockets)) :=
+  egressHistorySpec_of_socket_replay tcpRows udpRows clock
+    (lower_step_replay_for_socket_replay linkSpec ipSpec retryCalls ipSizeBound liveReady) turn
+
 #print axioms deviceTransmitExact_of_exactTxGrant
 #print axioms link_header_len_le_header
 #print axioms header_plus_ip_max_le_usize_max
@@ -413,5 +488,7 @@ theorem lower_step_replay_ip_max
 #print axioms lower_step_replay_full
 #print axioms lower_step_replay_sent
 #print axioms lower_step_replay_ip_max
+#print axioms lower_step_replay_for_socket_replay
+#print axioms egressHistorySpec_of_lower_replay
 
 end StackGlue.Poll

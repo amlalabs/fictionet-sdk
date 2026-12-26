@@ -117,9 +117,6 @@ theorem egressHistorySpec_with_poll_frame_inv {Q A : Type} {api : Api Layers Q A
   textWaits := fun pt host ⟨hI, hP⟩ due run => by
     obtain ⟨ctrl', j', hReach, hI'⟩ := base.textWaits pt host hI due run
     exact ⟨ctrl', j', hReach, hI', hInvPred hP (.refl _)⟩
-  runTimers := fun pt host ⟨hI, hP⟩ due run => by
-    obtain ⟨ctrl', j', hReach, hI'⟩ := base.runTimers pt host hI due run
-    exact ⟨ctrl', j', hReach, hI', hInvPred hP (.refl _)⟩
   udpPullAfterIdle := fun pre post us' hLow hS ⟨hI1, hP1⟩ ⟨hI2, hP2⟩ _ hPull => by
     obtain ⟨pre', post', hReach, hLow', hPre, hPost, hS', hI1', hI2'⟩ :=
       base.udpPullAfterIdle pre post us' hLow hS hI1 hI2 hPull

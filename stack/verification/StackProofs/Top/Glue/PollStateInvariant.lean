@@ -1,4 +1,3 @@
-import StackProofs.Lemmas.HeadlineJoinCore
 import StackProofs.Top.Glue.PollEntryLive
 import StackProofs.Top.Glue.PollCachedGuardsCore
 
