@@ -64,13 +64,13 @@ const fn on_link(host: u8) -> IpAddress {
 }
 
 /// The last octet of the address an ARP request asks for.
-fn asked_for(frame: &[u8]) -> Option<u8> {
+pub fn asked_for(frame: &[u8]) -> Option<u8> {
     (frame.len() >= 42 && frame[12..14] == [0x08, 0x06] && frame[20..22] == [0, 1])
         .then(|| frame[41])
 }
 
 /// The reply of the host 10.0.0.`host`, at the link address `mac`.
-fn reply(host: u8, mac: [u8; 6]) -> Vec<u8> {
+pub fn reply(host: u8, mac: [u8; 6]) -> Vec<u8> {
     let mut frame = [&MAC[..], &mac, &[8, 6, 0, 1, 8, 0, 6, 4, 0, 2], &mac].concat();
     frame.extend([10, 0, 0, host]);
     frame.extend(MAC);
