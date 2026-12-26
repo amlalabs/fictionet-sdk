@@ -523,7 +523,7 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
       have hpr := Prod.mk.inj (ok_inj h_plan)
       have hpr2 := Prod.mk.inj hpr.2
       rw [← hpr2.1]
-      exact hold_preserves_iss iR iM eR eM { waited with owes := false } row2 now hrow2
+      exact hold_preserves_iss iR iM eR eM (TcpEffect.owesNothing waited) row2 now hrow2
     | Nothing =>
       have hpr := Prod.mk.inj (ok_inj h_plan)
       have hpr2 := Prod.mk.inj hpr.2

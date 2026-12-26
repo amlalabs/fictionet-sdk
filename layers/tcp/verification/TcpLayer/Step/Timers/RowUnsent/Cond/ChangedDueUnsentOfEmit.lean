@@ -124,7 +124,7 @@ theorem rowMatchesInc_unsent_of_emit {Bf Rn : Type} {occ : Bool}
     -- acknowledgment alone leaves the row as `sent` made it, a held SYN,ACK still owed
     (cursor : occ = true → after.state ≠ .TimeWait → after.send.next ≠ after.send.iss) :
     RowMatchesInc deviceMtu lwB lwE (l' ++ [CallsEv.unsentSeg nm pair tx more refusal true]) nm
-      (unsentWithWaitCleared occ after) inc2 := by
+      (unsentAfterSent occ after) inc2 := by
   have hlog : toHostLog (l' ++ [CallsEv.unsentSeg nm pair tx more refusal true]) =
       toHostLog (l' ++ emitCallsEvs nm pair t tx more emitAuxNil) := by
     rw [toHostLog_append, toHostLog_append, toHostLog_unsentSeg_eq_emitCallsEvs]
@@ -140,9 +140,9 @@ theorem rowMatchesInc_unsent_of_emit {Bf Rn : Type} {occ : Bool}
   rcases hm.owed_sync four r member with ack | ⟨rfl, owed, nextMax, rest⟩ | ⟨rfl, nextIss⟩
   · exact Or.inl ack
   · refine Or.inr (Or.inl ⟨rfl, owed, ?_, rest⟩)
-    change (unsentWithWaitCleared occ after).incarnation.send.next = after.incarnation.send.max
+    change (unsentAfterSent occ after).incarnation.send.next = after.incarnation.send.max
     cases recovery : refusalPhase occ after <;>
-      simp only [unsentWithWaitCleared, unsentAfterSent, recovery] <;> exact nextMax
+      simp only [unsentAfterSent, recovery] <;> exact nextMax
   · by_cases timeWait : after.state = .TimeWait
     · refine Or.inr (Or.inr ⟨rfl, ?_⟩)
       have unaMax := congrArg UScalar.val (hm.tw_una_max timeWait)
@@ -150,14 +150,14 @@ theorem rowMatchesInc_unsent_of_emit {Bf Rn : Type} {occ : Bool}
       have nextMax : after.send.next = after.send.max := by
         apply UScalar.eq_of_val_eq
         omega
-      change (unsentWithWaitCleared occ after).incarnation.send.next = after.incarnation.send.iss
+      change (unsentAfterSent occ after).incarnation.send.next = after.incarnation.send.iss
       cases recovery : refusalPhase occ after <;>
-        simp only [unsentWithWaitCleared, unsentAfterSent, recovery] <;> first | exact nextIss | exact nextMax.symm.trans nextIss
+        simp only [unsentAfterSent, recovery] <;> first | exact nextIss | exact nextMax.symm.trans nextIss
     · cases hocc : occ with
       | true => exact (cursor hocc timeWait nextIss).elim
       | false =>
         refine Or.inr (Or.inr ⟨rfl, ?_⟩)
-        change (unsentWithWaitCleared false after).incarnation.send.next = after.incarnation.send.iss
+        change (unsentAfterSent false after).incarnation.send.next = after.incarnation.send.iss
         exact nextIss
 
 variable {M Bf Rn Rw Ow : Type}
@@ -173,7 +173,7 @@ theorem changedRows_unsent_of_emit {occ : Bool}
     {refusal : IpRefusal} {inc2 : Inc Msg}
     (hslot_emit : SlotSome mem s_emit at_ after)
     (hslot'' : SlotSome mem s'' at_
-      (unsentWithWaitCleared occ after))
+      (unsentAfterSent occ after))
     (hft : HasFourTuple after.state)
     (hgl : (cs' (slotRecordId at_ after)).getLast? = some inc2)
     (hrm_emit : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
@@ -182,17 +182,17 @@ theorem changedRows_unsent_of_emit {occ : Bool}
     (hrm_unsent : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal true])
       (slotRecordId at_ after)
-      (unsentWithWaitCleared occ after) inc2)
+      (unsentAfterSent occ after) inc2)
     (hCR : ChangedRows mem laws config key cookieKey deviceMtu s_emit cs'
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2) :
     let row' : conn.Conn Bf Rn :=
-      (unsentWithWaitCleared occ after)
+      (unsentAfterSent occ after)
     ChangedRows mem laws config key cookieKey deviceMtu s'' cs'
       (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal true])
       at_ row' inc2 := by
   let row' : conn.Conn Bf Rn :=
-    (unsentWithWaitCleared occ after)
+    (unsentAfterSent occ after)
   have hft' : HasFourTuple row'.state := hft
   have hne_cl : after.state ≠ .Closed := fun hc => by rw [hc] at hft; exact hft
   have hne_cl' : row'.state ≠ .Closed := hne_cl
@@ -239,21 +239,21 @@ space was a transmission, so SND.NXT is past SND.UNA before and after it. -/
 theorem userTimeoutDeadline_unsent {B E : Type} {occ : Bool} (after : conn.Conn B E)
     (nextMax : after.send.next.val ≤ after.send.max.val)
     (past : TcpEffect.halfOpenPassive after = true → occ = true → after.send.una.val < after.send.next.val) :
-    userTimeoutDeadline (unsentWithWaitCleared occ after) = userTimeoutDeadline after := by
-  have passive : TcpEffect.halfOpenPassive (unsentWithWaitCleared occ after) =
+    userTimeoutDeadline (unsentAfterSent occ after) = userTimeoutDeadline after := by
+  have passive : TcpEffect.halfOpenPassive (unsentAfterSent occ after) =
       TcpEffect.halfOpenPassive after := rfl
-  have until_ : TcpEffect.resendUntil (unsentWithWaitCleared occ after) = TcpEffect.resendUntil after :=
+  have until_ : TcpEffect.resendUntil (unsentAfterSent occ after) = TcpEffect.resendUntil after :=
     TcpEffect.resendUntil_congr rfl rfl
   unfold userTimeoutDeadline
   rw [passive, until_]
   by_cases half : TcpEffect.halfOpenPassive after = true
-  · have left : TcpEffect.resendLeft (unsentWithWaitCleared occ after) = TcpEffect.resendLeft after := by
+  · have left : TcpEffect.resendLeft (unsentAfterSent occ after) = TcpEffect.resendLeft after := by
       cases occupied : occ with
       | false => exact TcpEffect.resendLeft_congr rfl rfl rfl
       | true =>
         have before : after.incarnation.send.next > after.incarnation.send.una := past half occupied
-        have later : (unsentWithWaitCleared true after).incarnation.send.next >
-            (unsentWithWaitCleared true after).incarnation.send.una :=
+        have later : (unsentAfterSent true after).incarnation.send.next >
+            (unsentAfterSent true after).incarnation.send.una :=
           (past half occupied).trans_le (unsentAfterSent_next_bounds (occ := true) after nextMax).1
         unfold TcpEffect.resendLeft
         rw [decide_eq_true before, decide_eq_true later, Bool.true_or, Bool.true_or]
@@ -285,7 +285,7 @@ theorem changedNotBefore_unsent_of_emit {occ : Bool}
       at_ after inc2)
     (cursor : occ = true → after.state ≠ .TimeWait → after.send.next ≠ after.send.iss) :
     let row' : conn.Conn Bf Rn :=
-      (unsentWithWaitCleared occ after)
+      (unsentAfterSent occ after)
     ChangedNotBefore deviceMtu mem laws s'' cs'
       (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal true])
       at_ row' inc2 := by
@@ -299,7 +299,7 @@ theorem changedNotBefore_unsent_of_emit {occ : Bool}
     { rto_floor := fun _ => hCNB.rto_floor hact_emit
       persist_floor := fun _ armed => by
         have kept := unsentAfterSent_finite_persist (sent := after) armed
-        have persisted : (unsentWithWaitCleared occ after).timers.persist = after.timers.persist := kept
+        have persisted : (unsentAfterSent occ after).timers.persist = after.timers.persist := kept
         rw [persisted] at armed ⊢
         exact hCNB.persist_floor hact_emit armed
       persist_at_una := fun _ => by
@@ -343,7 +343,7 @@ theorem changedDue_unsent_of_emit {occ : Bool}
       at_ after inc2)
     (moved : occ = true → after.send.una.val < after.send.next.val) :
     let row' : conn.Conn Bf Rn :=
-      (unsentWithWaitCleared occ after)
+      (unsentAfterSent occ after)
     ChangedDue deviceMtu mem laws s'' cs'
       (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal true])
       at_ row' inc2 := by
@@ -358,8 +358,8 @@ theorem changedDue_unsent_of_emit {occ : Bool}
   have flight := (hCR.slot_wf.connected hft).send_room
   have nextBounds := unsentAfterSent_next_bounds (occ := occ) after nextMax
   have persist := unsentAfterSent_persist (occ := occ) nextMax
-  have persist_of_no_progress (hle : (unsentWithWaitCleared occ after).send.next.val ≤ after.send.una.val) :
-      (unsentWithWaitCleared occ after).timers.persist = after.timers.persist := by
+  have persist_of_no_progress (hle : (unsentAfterSent occ after).send.next.val ≤ after.send.una.val) :
+      (unsentAfterSent occ after).timers.persist = after.timers.persist := by
     rcases persist with kept | ⟨_, advanced⟩
     · exact kept
     · exact (Nat.not_lt_of_ge hle advanced).elim
@@ -378,7 +378,7 @@ theorem changedDue_unsent_of_emit {occ : Bool}
         apply hCDue.active_open_syn_due hact_emit syn
         apply UScalar.eq_of_val_eq
         have lower := nextBounds.1
-        have newEq : (unsentWithWaitCleared occ after).send.next.val = after.send.iss.val :=
+        have newEq : (unsentAfterSent occ after).send.next.val = after.send.iss.val :=
           congrArg UScalar.val nextIss
         exact Nat.le_antisymm (lower.trans_eq newEq) (issUna.trans unaNext)
       ack_deadline_armed := fun idx rx _ hidx hna hno => by
@@ -400,7 +400,7 @@ theorem changedDue_unsent_of_emit {occ : Bool}
         rw [hclk_eq]
         refine ⟨?_, ?_⟩
         · intro unaEq
-          have newEq : after.send.una.val = (unsentWithWaitCleared occ after).send.next.val :=
+          have newEq : after.send.una.val = (unsentAfterSent occ after).send.next.val :=
             congrArg UScalar.val unaEq
           rw [persist_of_no_progress newEq.ge]
           apply (hCDue.zwp_armed b hact_emit window buffer).1
@@ -421,7 +421,7 @@ theorem changedDue_unsent_of_emit {occ : Bool}
         rw [hclk_eq]
         rcases persist with kept | ⟨_, advanced⟩
         · simp only [TcpLayerTopInv.QueuedOutputTimer, TcpLayerTopInv.QueuedTimerArmed]
-          have persisted : (unsentWithWaitCleared occ after).timers.persist = after.timers.persist := kept
+          have persisted : (unsentAfterSent occ after).timers.persist = after.timers.persist := kept
           rw [persisted]
           exact hCDue.fin_queued_progress hact_emit queued
         · exact Or.inr (Or.inl (advanced.trans_le nextBounds.2))
@@ -590,25 +590,8 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type} {occ : Bool}
   · exact h
   · exact rowRecords_refusedRow after inc h (hto rfl) nextMax
 
-private theorem rowRecords_clear_wait {Bf Rn : Type}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
-    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (records : RowRecords deviceMtu lwE row inc) :
-    RowRecords deviceMtu lwE { row with incarnation.wait_v6 := 0#u128 } inc := by
-  obtain ⟨recovery, reads, path, sack⟩ := records
-  exact ⟨{ recovery with
-             deferred_origin := fun live => { recovery.deferred_origin live with }
-             r1 := { recovery.r1 with }
-             timer_start := recovery.timer_start.of_same id rfl rfl rfl rfl rfl rfl
-             hold_start := recovery.hold_start.of_same id rfl rfl rfl rfl ⟨rfl, rfl⟩ rfl },
-         TcpLayerTopRowReads.RowReads.frame reads [] (by parts_same) [] (by xparts_same)
-           TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
-           TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) (by reads_rest),
-         { path with }, { sack with }⟩
-
 /-- Full `RecordsInv` preservation across a single-slot `Layer.unsent` `SlotStep`
-`row' = unsentWithWaitCleared occ after`,
+`row' = unsentAfterSent occ after`,
 discharging `RowPathCong` and `RowSackCong` unconditionally and reducing `RowRecovery`,
 `RowReads`, and `ReopenKept` on `row'` to `after`. -/
 theorem recordsInv_after_unsent {occ : Bool}
@@ -617,7 +600,7 @@ theorem recordsInv_after_unsent {occ : Bool}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize}
     {row after row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {tx : Tx} {more : SendMore}
-    (hrow' : row' = unsentWithWaitCleared occ after)
+    (hrow' : row' = unsentAfterSent occ after)
     (H : SlotStep deviceMtu mem laws s' s'' cs cs' l evs tq at_ row row' init inc
       (Inc.appendOwn inc [.entry (.sent tx more)]))
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) row'
@@ -654,8 +637,7 @@ theorem recordsInv_after_unsent {occ : Bool}
       rowPathCong_after_emit hp0 hcore hpm hcm,
       rowSackCong_after_emit hs0 hcore hmax hfirst⟩
   exact recordsInv_after H hold
-    (rowRecords_unsentAfterSent { after with incarnation.wait_v6 := 0#u128 } _
-      (rowRecords_clear_wait hrec_after) hto nextMax)
+    (rowRecords_unsentAfterSent after _ hrec_after hto nextMax)
     (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match matched (TcpLayerTopFrame.appendOwn_entries inc _)
       rfl rfl hcore.closing_state.1.mp
       hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq)

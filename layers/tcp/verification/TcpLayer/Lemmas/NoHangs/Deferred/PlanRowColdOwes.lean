@@ -176,7 +176,7 @@ theorem plan_row_cold_owes {B E : Type}
     rcases Prod.mk.inj hr with ⟨rfl, _⟩
     cases TcpEffect.hold_to_run iR iM eR eM hhold with
     | @mk self1 room settled harm _ _ =>
-      have same : coldBit self1 = coldBit { waited with owes := false } ∧ self1.owes = false := by
+      have same : coldBit self1 = coldBit (TcpEffect.owesNothing waited) ∧ self1.owes = false := by
         cases (TcpEffect.arm_persist_effect iR iM eR eM _ now _).mp harm <;> exact ⟨rfl, rfl⟩
       exact ⟨same.1.trans h1.1, Or.inr ⟨same.2, hres.symm⟩⟩
   | Nothing =>

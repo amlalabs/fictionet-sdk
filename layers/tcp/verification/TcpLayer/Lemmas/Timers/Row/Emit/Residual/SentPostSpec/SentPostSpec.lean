@@ -70,7 +70,7 @@ theorem sent_post_spec {B E : Type}
       (karn_run := hkarn_run) (ack_run := hack_run) (retrans_run := hretrans_run)
       (syn_fin_cold_run := hsyn_fin_run) (tail_run := htail_run) =>
     -- Step 1: resent / resend_waits
-    have hres_f : ∀ c0, output.Conn.resent bR bM eR eM { c with flight := f0 } b.plan.seq b.plan.text c.incarnation.send.max = ok c0 →
+    have hres_f : ∀ c0, output.Conn.resent bR bM eR eM { c with flight := f0, incarnation.wait_v6 := 0#u128 } b.plan.seq b.plan.text c.incarnation.send.max = ok c0 →
         ColdMaskSound c0 ∧ c0.incarnation.state = c.incarnation.state ∧ c0.incarnation.send = c.incarnation.send ∧
         c0.incarnation.recv = c.incarnation.recv ∧ c0.incarnation.agreed = c.incarnation.agreed ∧
         c0.incarnation.congestion = c.incarnation.congestion ∧ c0.incarnation.cc = c.incarnation.cc ∧
@@ -93,7 +93,7 @@ theorem sent_post_spec {B E : Type}
         c0.settings = c.settings ∧ c0.owes = c.owes ∧ c0.reset = c.reset ∧
         c0.reopen = c.reopen ∧ c0.send_buffer = c.send_buffer ∧ c0.recv_buffer = c.recv_buffer := by
       intro c0 hc0
-      obtain ⟨c0', hc0', h1, h2⟩ := TcpLayerTopTimersEmitSent.resent_spec bR bM eR eM { c with flight := f0 }
+      obtain ⟨c0', hc0', h1, h2⟩ := TcpLayerTopTimersEmitSent.resent_spec bR bM eR eM { c with flight := f0, incarnation.wait_v6 := 0#u128 }
         b.plan.seq b.plan.text c.incarnation.send.max (fun _ _ => by omega)
       obtain rfl := ok_inj (hc0'.symm.trans hc0)
       by_cases hsk : c.incarnation.send.max.val ≤ b.plan.seq.val ∨ b.plan.text = 0#u64

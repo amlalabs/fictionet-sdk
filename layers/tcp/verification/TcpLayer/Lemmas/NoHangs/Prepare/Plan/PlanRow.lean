@@ -213,7 +213,7 @@ theorem plan_row_silent_le {B E : Type}
     obtain ⟨row2, hhold, h⟩ := bind_ok_inv h
     rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
     rcases Prod.mk.inj hr with ⟨rfl, _⟩
-    exact PlanStep.trans (b := { waited with owes := false }) ⟨Or.inr rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    exact PlanStep.trans (b := TcpEffect.owesNothing waited) ⟨Or.inr rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ (hold_plan_step iR iM eR eM now _ row2 hhold)
   | Nothing =>
     rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩

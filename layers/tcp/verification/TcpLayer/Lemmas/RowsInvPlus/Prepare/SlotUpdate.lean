@@ -158,7 +158,7 @@ theorem rmi_denied_shape_update_local
     let current : conn.Conn Bf Rn :=
       { row with
         incarnation.timers := { row.timers with persist := persist, wake := wake } }
-    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm { current with owes := false } inc ∧
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm (TcpEffect.owesNothing current) inc ∧
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm { current with now := eff } inc := by
   intro current
   have hcur : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm current inc :=

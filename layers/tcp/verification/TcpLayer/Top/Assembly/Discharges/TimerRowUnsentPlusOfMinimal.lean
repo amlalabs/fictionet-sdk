@@ -167,7 +167,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     refine ⟨_, es', ?_, hPlus, hAt, hOn, ⟨row, hslot, .inr told⟩, lost⟩
     rw [heq]
     exact unsent_chosen_row mem (s := { s' with rows := t_ref }) selected clockAt hmut hrow_now0
-      (TcpLayerSentFrame.sent_ok_clear_wait (TcpLayerSentFrame.sent_ok_path pm hsent)) ((backCount _).trans hcnt) hnext
+      (TcpLayerSentFrame.sent_ok_path pm hsent) ((backCount _).trans hcnt) hnext
   -- A size refusal goes to `too_large_chosen`.
   by_cases big : ∃ limit, f = .TooLarge limit ∧ ¬ limit.val - 20 < 48
   · obtain ⟨limit, rfl, big⟩ := big
@@ -256,7 +256,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
       refine ⟨_, es', ?_, hPlus, hAt, hOn, ⟨row, hslot, .inr told⟩, lost⟩
       exact heq.trans (unsent_chosen_row mem
         (s := { s' with rows := back₀ (some (TcpLayerSentFrame.setPath pm row)) })
-        selected clockAt hmut hrow_now0 (TcpLayerSentFrame.sent_ok_clear_wait (TcpLayerSentFrame.sent_ok_path pm hsent))
+        selected clockAt hmut hrow_now0 (TcpLayerSentFrame.sent_ok_path pm hsent)
         ((backCount _).trans hcnt) hnext)
     · -- the limit lowers no path limit: a plain `unsentSeg … (.tooLarge limit)`
       exact viaTable pm _ tCount tRow heq
@@ -300,7 +300,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     let ev : CallsEv Msg := .unsentSeg id inc.pair tx more reason true
     let inc' := Inc.appendOwn inc [.entry (.sent tx more)]
     let cs' := TcpLayerTopTimersTickReads.csAppend cs id init inc [.entry (.sent tx more)]
-    let plainRow := TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared
+    let plainRow := TcpLayerTopTimersBurst.unsentAfterSent
       (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after
     let ordinary : Tcp M Bf Rn Rw Ow :=
       { s' with rows := back (some plainRow), turn := turn, prepared := .Nothing }
@@ -348,7 +348,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
       rw [idAfter, oldSettings] at queue
       exact queue
     let fields : TcpLayerSentFrame.SendFields := {
-      waitToken := some 0#u64
+      waitToken := some 0#u128
       softError := some fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6
       reports := some marked.reports
       markChanged := true }

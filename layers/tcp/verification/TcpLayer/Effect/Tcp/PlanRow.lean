@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.PLAN_AGAIN
+import TcpLayer.Effect.Conn.OwesNothing
 
 /-! # `plan_row`, the one place proofs read it
 
@@ -101,7 +102,7 @@ theorem plan_row_eq
                         {
                           row3
                             with
-                            incarnation := { row3.incarnation with timers := t },
+                            incarnation := { row3.incarnation with timers := t, wait_v6 := 0#u128 },
                             owes := false
                         }, built)
                     | some ack =>
@@ -189,7 +190,7 @@ theorem plan_row_eq
                       {
                         row2
                           with
-                          incarnation := { row2.incarnation with timers := t },
+                          incarnation := { row2.incarnation with timers := t, wait_v6 := 0#u128 },
                           owes := false
                       }, built)
                   | some ack =>
@@ -276,7 +277,7 @@ theorem plan_row_eq
                     {
                       row2
                         with
-                        incarnation := { row2.incarnation with timers := t },
+                        incarnation := { row2.incarnation with timers := t, wait_v6 := 0#u128 },
                         owes := false
                     }, built)
                 | some ack =>
@@ -324,9 +325,9 @@ theorem plan_row_eq
         let row3 ←
           output.Conn.hold coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst { row2 with owes := false } now
+            coreconvertAsMutESliceRunInst (owesNothing row2) now
         ok (0#u8, row3, built)
-      | output.Planned.Nothing => ok (0#u8, { row2 with owes := false }, built)
+      | output.Planned.Nothing => ok (0#u8, owesNothing row2, built)
       ) : Result (Std.U8 × (conn.Conn B E) × output.Built)) := rfl
 
 /-- The clock write of `plan_row` on a row at the call's time leaves the row's clock. -/

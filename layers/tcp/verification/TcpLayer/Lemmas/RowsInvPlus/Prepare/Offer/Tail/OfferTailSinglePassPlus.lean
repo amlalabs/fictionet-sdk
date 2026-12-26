@@ -204,17 +204,17 @@ theorem offer_tail_single_pass_plus
         TcpLayerTopTimersProgress.offer_tail_planned_nothing_records mem now nextRel nextReads
           nextRows.1 nextNotBefore nextDue nextSlot nextMut clockSettled owes noReset atStepped hSynFalse settled hp nextRto records
       have updateN : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now)
-          { stepped s now with rows := back (some { row with owes := false }) }
-          i { row with owes := false } := by
+          { stepped s now with rows := back (some (TcpEffect.owesNothing row)) }
+          i (TcpEffect.owesNothing row) := by
         obtain ⟨sameCountN, readBackN⟩ :=
-          laws.rows.2.1 (stepped s now).rows i row back nextMut { row with owes := false }
+          laws.rows.2.1 (stepped s now).rows i row back nextMut (TcpEffect.owesNothing row)
         refine { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl,
                  key_eq := rfl, turn := rfl, deferred_mask := rfl, deferred_at := rfl,
                  count := sameCountN, other := ?_, at_row := ?_ }
         · intro j dj
-          change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some { row with owes := false })) j = _
+          change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some (TcpEffect.owesNothing row))) j = _
           rw [readBackN]; simp only [dj, ↓reduceIte]
-        · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some { row with owes := false })) i = _
+        · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some (TcpEffect.owesNothing row))) i = _
           rw [readBackN]; simp
       obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same
         ⟨rel', rows', nb', due'⟩ nextRows.2 nextSlot updateN rfl
@@ -228,21 +228,21 @@ theorem offer_tail_single_pass_plus
       have hPlanRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
-            ok (0#u8, { row with owes := false }, s.built) := by
+            ok (0#u8, TcpEffect.owesNothing row, s.built) := by
         obtain ⟨_, kept, planned⟩ :=
           TcpLayerTopTimersPlan.plan_row_nothing_any_time (key := s.key) (built := s.built) (effNow s now)
             hSynFalse settled hp
         obtain rfl := kept atTime
         exact planned
-      have afterEq : ({ stepped s now with rows := back (some { row with owes := false }) } : Tcp M Bf Rn Rw Ow) =
-          { s with rows := back (some { row with owes := false }), clock := effNow s now } := by
+      have afterEq : ({ stepped s now with rows := back (some (TcpEffect.owesNothing row)) } : Tcp M Bf Rn Rw Ow) =
+          { s with rows := back (some (TcpEffect.owesNothing row)), clock := effNow s now } := by
         unfold stepped effNow; split <;> rfl
       have plus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu
-          { s with rows := back (some { row with owes := false }), clock := effNow s now } (l ++ es) h := by
+          { s with rows := back (some (TcpEffect.owesNothing row)), clock := effNow s now } (l ++ es) h := by
         rw [← afterEq]
         exact ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.only_logged, relP.opened⟩
-      exact ⟨0#u8, { row with owes := false }, s.built, none,
-        { s with rows := back (some { row with owes := false }), clock := effNow s now }, es,
+      exact ⟨0#u8, TcpEffect.owesNothing row, s.built, none,
+        { s with rows := back (some (TcpEffect.owesNothing row)), clock := effNow s now }, es,
         hPlanRun, Or.inl rfl, fun _ => ⟨rfl, rfl, rfl⟩,
         fun h1 => ((by decide : (0#u8 : U8) ≠ 1#u8) h1).elim,
         offer_tail_plan_row_none_local now owes noReset hPlanRun, plus', atClock, timely⟩
@@ -280,7 +280,7 @@ theorem offer_tail_single_pass_plus
           owes noReset atStepped hSynFalse rfl settled hp hPrevFloor hRtFloor hRtoPos
       rw [clockSettled] at hHold hFloor hArmed hWake hSpent
       let nextRow : conn.Conn Bf Rn :=
-        { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
+        { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.timers with persist := persist, wake := wake } }
       let after : Tcp M Bf Rn Rw Ow :=
         { s with rows := back (some nextRow), clock := effNow s now }
       have hPlanRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -590,7 +590,7 @@ theorem offer_tail_single_pass_plus
                 have hPlanRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
                     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
                     mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
-                      ok (0#u8, { current with owes := false }, s.built) := by
+                      ok (0#u8, TcpEffect.owesNothing current, s.built) := by
                   rw [hDeniedPlan, hAckRun, bind_ok]
                 have hNoAckOwed : row2.state ≠ .Closed → row2.state ≠ .Listen → row2.state ≠ .SynSent →
                     row2.ack_owed = false := by
@@ -600,7 +600,7 @@ theorem offer_tail_single_pass_plus
                   | true =>
                     obtain ⟨p', hp'⟩ := hAckSome ha h1 h2 h3
                     cases hp'
-                let nextRow : conn.Conn Bf Rn := { current with owes := false }
+                let nextRow : conn.Conn Bf Rn := TcpEffect.owesNothing current
                 let after : Tcp M Bf Rn Rw Ow :=
                   { s with rows := back (some nextRow), clock := effNow s now }
                 obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMut nextRow

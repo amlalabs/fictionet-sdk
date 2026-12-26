@@ -105,13 +105,13 @@ theorem sent_flight_trace {before after : conn.Conn B E} {built : output.Built} 
       (repair_run := repair) (resend_run := resend) (idle_run := idleRun) (end_run := ends)
       (karn_run := karn) (flight_record_run := record) (ack_run := ack)
       (retrans_run := retrans) (syn_fin_cold_run := cold) (tail_run := tail) =>
-    have k1 : Kept { before with flight := f0 } self1 := by
+    have k1 : Kept { before with flight := f0, incarnation.wait_v6 := 0#u128 } self1 := by
       cases resend with
       | no_resend _ => exact .refl _
       | waits _ _ _ => exact .refl _
       | resent_text _ _ resent => exact resent_kept iR iM eR eM resent
       | resent_empty _ _ _ resent => exact resent_kept iR iM eR eM resent
-    have k2 : Kept { before with flight := f0 } self2 := by
+    have k2 : Kept { before with flight := f0, incarnation.wait_v6 := 0#u128 } self2 := by
       cases idleRun with
       | off _ => exact k1
       | on _ sent =>

@@ -15,7 +15,7 @@ namespace UdpLayerSim
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 theorem waiting_for_v6_effect (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (s : Udp X M P R AD) (t : U64) :
+    (s : Udp X M P R AD) (t : U128) :
     ∃ s', Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s t = ok s' ∧
       ((s' = s ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows s.chosen = ok none) ∨ ∃ sock,
         mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows s.chosen = ok (some sock) ∧

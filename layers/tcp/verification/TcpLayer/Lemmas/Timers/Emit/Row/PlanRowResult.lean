@@ -363,7 +363,7 @@ theorem plan_row_denied_shape {B E : Type}
       plan_row bR bM eR eM initial key built now = (do
         let ack ← output.Conn.plan_ack bR bM eR eM current
         match ack with
-        | none => ok (0#u8, { current with owes := false }, built)
+        | none => ok (0#u8, TcpEffect.owesNothing current, built)
         | some ack => do
           let out ← output.Conn.build bR bM eR eM current ack
           match out with
@@ -377,7 +377,7 @@ theorem plan_row_denied_shape {B E : Type}
       let current := { row with incarnation.timers := timers }
       let ack ← output.Conn.plan_ack bR bM eR eM current
       match ack with
-      | none => ok (0#u8, { current with owes := false }, built)
+      | none => ok (0#u8, TcpEffect.owesNothing current, built)
       | some ack => do
         let out ← output.Conn.build bR bM eR eM current ack
         match out with

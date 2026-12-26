@@ -90,7 +90,7 @@ theorem failed_slots
     exact ⟨count, sameCount.trans counted, inside, by rw [reads, old, bind_ok, Option.map_some]⟩
 
 private abbrev failureFields (row : conn.Conn Bf Rn) : TcpLayerSentFrame.SendFields :=
-  { waitToken := some 0#u64
+  { waitToken := some 0#u128
     softError := some fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6
     reports := some (TcpEffect.failedResolutionRow row).reports
     markChanged := true }

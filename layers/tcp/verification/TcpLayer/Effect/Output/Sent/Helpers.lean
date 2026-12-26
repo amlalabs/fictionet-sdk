@@ -219,8 +219,8 @@ theorem with_stage0_flight_eq (c : conn.Conn B E) (f : flight.Flight E) :
     { c with
       incarnation := { c.incarnation with
         resend := c.incarnation.resend, agreed := c.incarnation.agreed,
-        congestion := c.incarnation.congestion },
-      flight := f } = { c with flight := f } := rfl
+        congestion := c.incarnation.congestion, wait_v6 := 0#u128 },
+      flight := f } = { c with flight := f, incarnation.wait_v6 := 0#u128 } := rfl
 
 theorem next_seq_step_eq (self4 : conn.Conn B E) (plan : output.Plan) (endSeq : U64) :
     (if (endSeq != plan.seq) && (endSeq > self4.incarnation.send.next) then ok endSeq else ok self4.incarnation.send.next) =

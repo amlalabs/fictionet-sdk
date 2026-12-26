@@ -103,7 +103,7 @@ private theorem unsent_rows (rel : TcpRel mem laws config key cookieKey deviceMt
     · exact .refl _
     · exact (SameSend.of_limited limited).resting
     · have chosen := ChosenRow.of_prepare now hd i base.toRel prep selected chose.toRel old slot
-      have marked : SameSend sent { marks.row sent with incarnation.wait_v6 := 0#u128 } :=
+      have marked : SameSend sent (marks.sent.row sent) :=
         { kept := fun _ waits => waits.of_frame id }
       have ordered := chosen.ordered chose.toRel native
       exact ((chosen.resting chose.toRel native).trans marked.resting).trans (Resting.of_refused ordered)

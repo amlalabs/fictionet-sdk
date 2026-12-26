@@ -43,7 +43,7 @@ theorem RowsRel.of_failed (laws : TcpStorageLaws mem) {count : Usize} {now : U64
     (countRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok count)
     (run : (tcpTakes mem).LayerInst.failed_v6 before now token = ok after) :
     RowsRel mem (fun _ old row => HeldFront old row ∧ row.incarnation.wait_v6 =
-      if old.incarnation.wait_v6 = token then 0#u64 else old.incarnation.wait_v6) before after :=
+      if old.incarnation.wait_v6 = token then 0#u128 else old.incarnation.wait_v6) before after :=
   .of_failed_rows laws (fun row => by
     split
     · rename_i waited

@@ -278,7 +278,7 @@ theorem path_reduction_queue_to
     {l clockLog batch L' : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
-    {pathMss sendMss congestionMss congestionWindow waitToken : U64} {owes : Bool} {stored : flight.Flight Rn}
+    {pathMss sendMss congestionMss congestionWindow : U64} {waitToken : U128} {owes : Bool} {stored : flight.Flight Rn}
     (oldQueue : HostQueueInv mem laws s l)
     (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
@@ -414,7 +414,7 @@ theorem path_reduction_queue
     {l clockLog batch calls : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
-    {pathMss sendMss congestionMss congestionWindow waitToken : U64} {owes : Bool} {stored : flight.Flight Rn}
+    {pathMss sendMss congestionMss congestionWindow : U64} {waitToken : U128} {owes : Bool} {stored : flight.Flight Rn}
     (oldQueue : HostQueueInv mem laws s l)
     (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
@@ -461,7 +461,7 @@ theorem path_reduction_due_checks
     {clockLog batch : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
-    {pathMss sendMss congestionMss congestionWindow waitToken : U64} {owes changed reportPending : Bool}
+    {pathMss sendMss congestionMss congestionWindow : U64} {waitToken : U128} {owes changed reportPending : Bool}
     {softError : Option fictionet_interface_datagrams.IcmpMessage}
     {icmp : conn.IcmpReport} {stored : flight.Flight Rn}
     (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws sClock final cs csNext
@@ -505,7 +505,7 @@ theorem path_reduction_row_checks
     {clockLog batch L' : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
-    {pathMss sendMss congestionMss congestionWindow waitToken : U64} {owes changed reportPending : Bool}
+    {pathMss sendMss congestionMss congestionWindow : U64} {waitToken : U128} {owes changed reportPending : Bool}
     {softError : Option fictionet_interface_datagrams.IcmpMessage}
     {icmp : conn.IcmpReport} {stored : flight.Flight Rn}
     (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws sClock final cs csNext
@@ -623,7 +623,7 @@ theorem path_reduction_not_before_checks
     {clockLog batch : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
-    {pathMss sendMss congestionMss congestionWindow waitToken : U64} {owes : Bool} {stored : flight.Flight Rn}
+    {pathMss sendMss congestionMss congestionWindow : U64} {waitToken : U128} {owes : Bool} {stored : flight.Flight Rn}
     (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
     (pathNotBefore : NotBeforeInv deviceMtu mem laws sClock cs clockLog)

@@ -28,7 +28,7 @@ theorem WaitersAccounted.of_unsent_chosen
   · exact accounted.of_same_rows (unsent_chosen_reset_progress mem before after now reset run).rows
   · obtain ⟨_, sentRow, read, sent, _, write, _⟩ :=
       unsent_chosen_row_spec mem laws.rows before after now i row selected observed run
-    exact accounted.of_row_write laws read write (.inr (TcpLayerSentFrame.sent_keeps_waiter sent))
+    exact accounted.of_row_write laws read write (.inr (TcpLayerSentFrame.sent_ends_wait sent))
 
 include laws in
 /-- The prepared row is written with the waiter it had, or with none, and then refused. -/

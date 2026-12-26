@@ -106,13 +106,13 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len →
       ∀ next, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s' now) { row with incarnation.wait_v6 := 0#u128 }) s'.built (effNow s' now) = ok next →
-        TcpLayerTopTimersRowEmit.SentCorePreserved (rowAtClock (effNow s' now) { row with incarnation.wait_v6 := 0#u128 }) next ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s' now) row) s'.built (effNow s' now) = ok next →
+        TcpLayerTopTimersRowEmit.SentCorePreserved (rowAtClock (effNow s' now) row) next ∧
         TcpLayerTopTimersRowEmit.SentFlightPost (runsLaw laws) mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst (rowAtClock (effNow s' now) { row with incarnation.wait_v6 := 0#u128 }) next s'.built.plan :=
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst (rowAtClock (effNow s' now) row) next s'.built.plan :=
     fun {at_} {row} selected present _ _ sent => TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_resolution_fields now hd hRel hprep nextRel
       selected present (by obtain ⟨_, _, rows', _⟩ := nextRel.witness; exact (rows'.slot_wf at_ row present).planning.bounds)
-      row.incarnation.send_cold.path_mss 0#u64 row.incarnation.soft_error row.changed row.reports sent
+      row.incarnation.send_cold.path_mss row.incarnation.wait_v6 row.incarnation.soft_error row.changed row.reports sent
   cases f with
   | Arguments | NoRoute | LocalNetwork =>
     replace run : Tcp.unsent_chosen mem s' now = ok s'' := by
@@ -160,13 +160,13 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
         obtain ⟨_, _, rows', _⟩ := nextRel.witness
         exact (rows'.slot_wf at_ row ⟨n, counted, index, observed⟩).planning.bounds
       have failedReady : PreparedRowReady _ _ _ _ failed s'.built hd.len :=
-        ready.resolution_fields 0#u64 failed.incarnation.soft_error failed.changed failed.reports
+        ready.resolution_fields 0#u128 failed.incarnation.soft_error failed.changed failed.reports
       have less := refused_prepared_row laws.rows (s := marked) selected
         ⟨n, countBack.trans counted, index, atRow⟩ failedReady
         (fun _ sent =>
           TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_resolution_fields now hd
             hRel hprep nextRel selected ⟨n, counted, index, observed⟩ flight
-            row.incarnation.send_cold.path_mss 0#u64 failed.incarnation.soft_error
+            row.incarnation.send_cold.path_mss 0#u128 failed.incarnation.soft_error
             failed.changed failed.reports sent) refused
       exact less.trans_le (sameBurst.trans_le bound)
   | TooLarge limit =>
@@ -179,9 +179,9 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
       exact lt_of_lt_of_le (too_large_row_retry_burst_lt laws.rows selected counted index observed ready
         (fun next sent => by
           refine ⟨?_, sent_next_le_max _ _ _ _ (effNow s' now)
-            (rowAtClock (effNow s' now) { row with incarnation.wait_v6 := 0#u128 })
+            (rowAtClock (effNow s' now) row)
             next s'.built ready.next_max sent⟩
-          cases prepared_sent_row_progress (ready.wait_v6 0#u128) sent
+          cases prepared_sent_row_progress ready sent
               (rowSent selected ⟨n, counted, index, observed⟩ ready next sent) with
           | ordinary less => exact .ordinary less
           | repair work mss shrinks => exact .repair work mss shrinks)

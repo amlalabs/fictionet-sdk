@@ -316,6 +316,7 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row)
         { row with
           owes := false,
+          incarnation.wait_v6 := 0#u128,
           incarnation.timers := { row.timers with
             persist := if row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val
               then seq.FAR else row.timers.persist,
@@ -338,6 +339,7 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
     SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i
       { row with
         owes := false,
+        incarnation.wait_v6 := 0#u128,
         incarnation.timers := { row.timers with
           persist := if reached then seq.FAR else row.timers.persist,
           wake := wake } } := by
@@ -346,6 +348,7 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
   let after : conn.Conn Bf Rn :=
     { row with
       owes := false,
+      incarnation.wait_v6 := 0#u128,
       incarnation.timers := { row.timers with
         persist := if reached then seq.FAR else row.timers.persist,
         wake := wake } }

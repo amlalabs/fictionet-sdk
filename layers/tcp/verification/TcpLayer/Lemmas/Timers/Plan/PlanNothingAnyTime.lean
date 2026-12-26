@@ -232,7 +232,7 @@ theorem plan_row_nothing_any_time {key : Array U8 32#usize} {built : output.Buil
     (settled : output.Conn.resume_wait iR iM eR eM row = ok row)
     (run : output.Conn.plan iR iM eR eM row = ok .Nothing) :
     ∃ t, (row.now = now → t = row.now) ∧
-      plan_row iR iM eR eM row key built now = ok (0#u8, { row with owes := false, now := t }, built) := by
+      plan_row iR iM eR eM row key built now = ok (0#u8, { row with owes := false, incarnation.wait_v6 := 0#u128, now := t }, built) := by
   have seatedAt (t : U64) : user.Conn.syn_unsent iR iM eR eM { row with now := t } = ok false := by
     rw [syn_unsent_eq] at seated ⊢
     exact seated

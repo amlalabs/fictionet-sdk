@@ -80,12 +80,12 @@ theorem plain_unsent_step
       output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built s'.clock = ok after ∧
-      (TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared (TcpLayerTopTimersBurst.planOccupies s'.built.plan)
+      (TcpLayerTopTimersBurst.unsentAfterSent (TcpLayerTopTimersBurst.planOccupies s'.built.plan)
         after).send_cold.path_mss = row.send_cold.path_mss ∧
       ∃ es', TcpTopInvPlus mem laws config key cookieKey
           deviceMtu { s' with
             rows := back (some (TcpLayerSentFrame.setPath pm
-              (TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared
+              (TcpLayerTopTimersBurst.unsentAfterSent
                 (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after))),
             turn := turn', prepared := .Nothing }
           (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
@@ -114,7 +114,7 @@ theorem plain_unsent_step
   set ev : CallsEv Msg := CallsEv.unsentSeg nm inc.pair tx more (tcpRefusalOf f) true with hev
   set s'' : Tcp M Bf Rn Rw Ow :=
     { s' with
-      rows := back (some (TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared
+      rows := back (some (TcpLayerTopTimersBurst.unsentAfterSent
         (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after)),
       turn := turn', prepared := .Nothing }
   set inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
@@ -126,7 +126,7 @@ theorem plain_unsent_step
       P.live P.proto P.owns htx (le_refl _) downOk
       (fun cs₀ hr₀ => sized cs₀ tx more hr₀) hclk_form
   -- the path MSS written before `Conn::sent` ran
-  set row' := TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared
+  set row' := TcpLayerTopTimersBurst.unsentAfterSent
     (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after
   have newSlot : SlotSome mem s'' at_ row' := TcpLayerTopFrameHost.slot_at P.step
   have newSelected : cs' (slotRecordId at_ row') = init ++ [inc2] := by

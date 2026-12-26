@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Conn.OwesNothing
 import TcpLayer.Effect.Seq.Max64
 
 /-! # What a step keeps of who holds a row
@@ -5,8 +6,8 @@ import TcpLayer.Effect.Seq.Max64
 `waiter row` says whose row it is. `SendShut row` says that no SEND can begin on it: it is
 CLOSED, or its FIN is queued or sent. Only an OPEN opens the send side again: the other
 functions that clear the FIN close the row, or return to LISTEN a row with no FIN, or accept a
-SYN in LISTEN. `Keeps next row` says that a step keeps the first, except that a step that closes
-the row ends its wait for an IPv6 address, never undoes the second, leaves a CLOSED row
+SYN in LISTEN. `Keeps next row` says that a step keeps the first, except that a step may
+end its wait for an IPv6 address, never undoes the second, leaves a CLOSED row
 CLOSED, with nothing unread if it had nothing unread, leaves nothing to send on a row in LISTEN
 (`ListenEmpty`), moves neither RCV.NXT nor the right edge of the receive window back once the row is past
 the handshake (`Synchronized`), unless it closes the row, and does not move the start of the receive ring up: only a
@@ -22,7 +23,7 @@ variable {B E : Type}
 
 /-- What says whose row it is: its generation, its IPv6 resolution marker, and whether the
 application released it. -/
-def waiter (row : conn.Conn B E) : Nat × U64 × Bool :=
+def waiter (row : conn.Conn B E) : Nat × U128 × Bool :=
   (row.generation.val, row.incarnation.wait_v6, row.orphaned)
 
 /-- The send side is over: the row is CLOSED, or it is past LISTEN and its FIN is queued or
@@ -89,7 +90,7 @@ theorem received_widened {row : conn.Conn B E} {candidate edge : U64}
 
 /-- The fields `Keeps` reads: `waiter`, the state, the FIN, the lengths of the receive and send rings, the receive
 side, and the start of the receive ring. -/
-abbrev Holder : Type := (Nat × U64 × Bool) × conn.State × conn.Fin × Usize × Usize × Received × Usize
+abbrev Holder : Type := (Nat × U128 × Bool) × conn.State × conn.Fin × Usize × Usize × Received × Usize
 
 /-- What `Keeps` reads of a row. -/
 def holder (row : conn.Conn B E) : Holder :=
@@ -102,12 +103,8 @@ if `row` was, with nothing unread if `row` had nothing unread. In LISTEN it has 
 structure HolderKept (next row : Holder) : Prop where
   generation : next.1.1 = row.1.1
   orphaned : next.1.2.2 = row.1.2.2
-  /-- A row the step leaves open waits as before. -/
-  waits : next.2.1 ≠ .Closed → next.1.2.1 = row.1.2.1
-  /-- A row the step closed waits for nothing (`Conn::close_row`); one it found CLOSED and did
-  not close again is as it was. -/
-  ended : next.2.1 = .Closed →
-    next.1.2.1 = 0#u64 ∨ (row.2.1 = .Closed ∧ next.1.2.1 = row.1.2.1)
+  /-- The row waits as before, or for nothing: a wait ends with the segment it was for. -/
+  waits : next.1.2.1 = 0#u128 ∨ next.1.2.1 = row.1.2.1
   shut : sendShut row.2.1 row.2.2.1 → sendShut next.2.1 next.2.2.1
   closed : row.2.1 = .Closed → next.2.1 = .Closed
   /-- No text comes to a CLOSED row. -/
@@ -124,20 +121,14 @@ structure HolderKept (next row : Holder) : Prop where
 abbrev Keeps (next row : conn.Conn B E) : Prop := HolderKept (holder next) (holder row)
 
 theorem HolderKept.refl (row : Holder) : HolderKept row row :=
-  ⟨rfl, rfl, fun _ => rfl, fun closed => .inr ⟨closed, rfl⟩, id, id, fun _ => id, id,
+  ⟨rfl, rfl, .inr rfl, id, id, fun _ => id, id,
     fun past => .inr ⟨past, le_refl _⟩, le_rfl⟩
 
 theorem HolderKept.trans {last mid row : Holder} (late : HolderKept last mid) (early : HolderKept mid row) :
     HolderKept last row :=
   { generation := late.generation.trans early.generation
     orphaned := late.orphaned.trans early.orphaned
-    waits := fun live =>
-      (late.waits live).trans (early.waits fun closed => live (late.closed closed))
-    ended := fun closed => by
-      rcases late.ended closed with gone | ⟨midClosed, last⟩
-      · exact .inl gone
-      · rw [last]
-        exact early.ended midClosed
+    waits := late.waits.elim .inl fun same => early.waits.imp same.trans same.trans
     shut := fun over => late.shut (early.shut over)
     closed := fun closed => late.closed (early.closed closed)
     drained := fun closed empty => late.drained (early.closed closed) (early.drained closed empty)
@@ -147,15 +138,16 @@ theorem HolderKept.trans {last mid row : Holder} (late : HolderKept last mid) (e
     front := late.front.trans early.front }
 
 /-- A row that still waits after the step waited for the same address before it. -/
-theorem HolderKept.same_wait {next row : Holder} (kept : HolderKept next row) (waiting : next.1.2.1 ≠ 0#u64) :
-    next.1.2.1 = row.1.2.1 := by
-  by_cases closed : next.2.1 = .Closed
-  · exact ((kept.ended closed).resolve_left waiting).2
-  · exact kept.waits closed
+theorem HolderKept.same_wait {next row : Holder} (kept : HolderKept next row) (waiting : next.1.2.1 ≠ 0#u128) :
+    next.1.2.1 = row.1.2.1 := kept.waits.resolve_left waiting
 
 theorem Keeps.of_eq {next row : conn.Conn B E} (same : next = row) : Keeps next row := by
   rw [same]
   exact .refl _
+
+/-- A row that owes no segment afterwards waits for nothing. -/
+theorem Keeps.owes_nothing {next row : conn.Conn B E} (kept : Keeps next row) : Keeps (owesNothing next) row :=
+  { kept with waits := .inl rfl }
 
 /-- The step leaves the start of the receive ring, or clears the ring. -/
 macro "keeps_front" : tactic => `(tactic| first | exact le_rfl | exact Nat.zero_le _)
@@ -168,8 +160,7 @@ theorem Keeps.of_state {next row : conn.Conn B E} (waiter : waiter next = waiter
     (sent : row.incarnation.state = .Listen → row.send_buffer.len = 0#usize → next.send_buffer.len = 0#usize)
     (forward : received row ≤ received next)
     (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row :=
-  ⟨congrArg (·.1) waiter, congrArg (·.2.2) waiter, fun _ => congrArg (·.2.1) waiter,
-    fun closed => .inr ⟨state.symm.trans closed, congrArg (·.2.1) waiter⟩, shut, state.trans, fun _ => drained,
+  ⟨congrArg (·.1) waiter, congrArg (·.2.2) waiter, .inr (congrArg (·.2.1) waiter), shut, state.trans, fun _ => drained,
     fun empty now => sent (state.symm.trans now) (empty (state.symm.trans now)),
     fun past => .inr ⟨state.symm.subst (motive := Synchronized) past, forward⟩, front⟩
 
@@ -208,7 +199,7 @@ theorem Keeps.of_closed {next row : conn.Conn B E}
     (closed : next.incarnation.state = .Closed) (gone : next.incarnation.wait_v6 = 0#u128)
     (drained : row.recv_buffer.len = 0#usize → next.recv_buffer.len = 0#usize)
     (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row :=
-  ⟨generation, orphaned, fun live => (live closed).elim, fun _ => .inl gone, fun _ => .inl closed,
+  ⟨generation, orphaned, .inl gone, fun _ => .inl closed,
     fun _ => closed, fun _ => drained, fun _ now => (nomatch closed.symm.trans now), fun _ => .inl closed, front⟩
 
 /-- A step of a row that is not CLOSED to a state past LISTEN, with its FIN. -/
@@ -243,9 +234,7 @@ theorem Keeps.of_text {next mid row : conn.Conn B E} (live : row.incarnation.sta
     (front : next.recv_buffer.start.val ≤ mid.recv_buffer.start.val := by keeps_front) : Keeps next row where
   generation := (congrArg (·.1) same).trans kept.generation
   orphaned := (congrArg (·.2.2) same).trans kept.orphaned
-  waits opened := (congrArg (·.2.1) same).trans (kept.waits fun closed => opened (state.trans closed))
-  ended closed := (kept.ended (state.symm.trans closed)).imp (congrArg (·.2.1) same).trans
-    fun was => (live was.1).elim
+  waits := kept.waits.imp (congrArg (·.2.1) same).trans (congrArg (·.2.1) same).trans
   shut over := by
     show sendShut next.incarnation.state next.incarnation.send.fin
     rw [state, fin]

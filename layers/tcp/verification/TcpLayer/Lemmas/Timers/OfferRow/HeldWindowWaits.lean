@@ -62,11 +62,11 @@ theorem windowWaits_held {persist wake : U64} {inc : Inc Msg}
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row)
     (holding : output.Conn.hold mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } clock =
-        ok { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } })
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.owesNothing row) clock =
+        ok { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.timers with persist := persist, wake := wake } })
     (spent : TcpLayerTopTimersPlan.StampSpent row → persist.val ≤ clock.val + 1)
     (wakes : persist ≠ seq.FAR → (row.send.max = row.send.una ∧ TcpLayerTopTimersWaits.Waits row) ∨ persist.val ≤ clock.val + 1) :
-    WindowWaits { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
+    WindowWaits { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.timers with persist := persist, wake := wake } }
       inc.agreed (entries inc.log) := by
   subst atTime
   obtain ⟨_, _, _, notTimeWait, four⟩ := plan_held_four_tuple mem row held

@@ -446,9 +446,9 @@ private theorem slotWf_held (mem : memory.Memory M Bf Rn Rw Ow)
     (notClosed : row.state ≠ .Closed) (notListen : row.state ≠ .Listen)
     (rmiKeep : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row)
-        { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } inc) :
+        { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.timers with persist := persist, wake := wake } } inc) :
     let after : conn.Conn Bf Rn :=
-      { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
+      { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.timers with persist := persist, wake := wake } }
     RowSlotWf deviceMtu laws config (cs (slotRecordId i after)).getLast? l (slotRecordId i after) after := by
   have h1 := wf.recv_ring
   have h2 := wf.send_ring
@@ -485,10 +485,10 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
       persist ≠ seq.FAR ∨ (row.ecn.timer_hold = true ∧ row.timers.retransmit = seq.FAR) ∨
         seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
     (pWake : PersistWake s.clock
-      { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } })
+      { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.timers with persist := persist, wake := wake } })
     (rmiKeep : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row)
-        { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } inc)
+        { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.timers with persist := persist, wake := wake } } inc)
     (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
@@ -501,12 +501,12 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row)
     (holding : output.Conn.hold mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } s.clock =
-        ok { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.owesNothing row) s.clock =
+        ok { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.timers with persist := persist, wake := wake } }) :
     SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i
-      { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } := by
+      { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.timers with persist := persist, wake := wake } } := by
   let after : conn.Conn Bf Rn :=
-    { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
+    { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.timers with persist := persist, wake := wake } }
   obtain ⟨notClosed, notListen, notSyn, notTimeWait, four⟩ := plan_held_four_tuple mem row held
   obtain ⟨_, -, kept⟩ := records four
   have hback : ∀ inc, ActiveAt deviceMtu laws cs l i after inc → ActiveAt deviceMtu laws cs l i row inc := fun inc ha =>

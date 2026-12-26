@@ -43,8 +43,7 @@ theorem RowsKept.of_emit
         (fun written bytes native => write_ok_of_built _ _ _ _ row prepared.built.plan
           prepared.built out bytes written ready.cold_tx_sound ready.tx_ok ready.built_ok
           (by rw [len, ready.len_eq]) native) run
-    have token := TcpLayerSentFrame.sent_keeps_waiter sent
-    exact held.of_row_write laws read write { HeldFront.of_sent sent with marker := .inr token }
+    exact held.of_row_write laws read write { HeldFront.of_sent sent with marker := .inl (TcpLayerSentFrame.sent_ends_wait sent) }
 
 /-- After a refusal of the segment chosen in `chosen`: the row is held as it was, or it is the row
 of that segment, whoever held it holds it, and it waits for nothing. -/
@@ -59,7 +58,7 @@ theorem RefusedRow.trans {B E : Type} {chosen : Prepared} {i : Usize} {a b c : c
     (first : RefusedRow chosen i a b) (second : RefusedRow chosen i b c) : RefusedRow chosen i a c := by
   rcases second with same | ⟨here, held, none_⟩
   · refine first.imp (·.trans same) fun ⟨here, held, none_⟩ => ⟨here, held.trans same.toHeldAs, ?_⟩
-    exact same.marker.elim (·.2) (·.trans none_)
+    exact same.marker.elim id (·.trans none_)
   · exact .inr ⟨here, first.held.trans held, none_⟩
 
 /-- What a refusal that loses the segment chosen in `s` makes of each row: nothing, a lower send MSS, or, of the row of that
@@ -74,7 +73,7 @@ def RefusedSent (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (i :
     output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built s.clock =
       ok sent ∧
-    row = unsentAfterSent (planOccupies s.built.plan) { marks.row sent with incarnation.wait_v6 := 0#u128 }
+    row = unsentAfterSent (planOccupies s.built.plan) (marks.sent.row sent)
 
 /-- `unsent_chosen` on the host with its chosen row marked. -/
 private theorem RowsRel.of_unsent_marked (laws : TcpStorageLaws mem) {before marked after : Tcp M Bf Rn Rw Ow}
@@ -90,11 +89,10 @@ private theorem RowsRel.of_unsent_marked (laws : TcpStorageLaws mem) {before mar
     (run : Tcp.unsent_chosen mem marked now = ok after) : RowsRel mem (RefusedSent mem before) before after := by
   obtain ⟨back, _, edit, sent, _, write, _⟩ :=
     unsent_chosen_row_spec mem laws.rows marked after now i _ selected' ((reads i).trans (ite_eq_left rfl)) run
-  rw [settled, built, rowAtClock_same (row := { marks.row row with incarnation.wait_v6 := 0#u128 }) rowNow] at sent
-  obtain ⟨_, unwaited, rfl⟩ := TcpLayerSentFrame.sent_of_unwaited (c := marks.row row) sent
-  obtain ⟨sentRow, native, rfl⟩ := TcpLayerSentFrame.sent_of_fields marks unwaited
+  rw [settled, built, rowAtClock_same (row := marks.row row) rowNow] at sent
+  obtain ⟨sentRow, native, rfl⟩ := TcpLayerSentFrame.sent_of_fields marks sent
   obtain ⟨count', reads'⟩ := laws.rows.2.1 marked.rows i _ back edit
-    (unsentAfterSent (planOccupies marked.built.plan) { marks.row sentRow with incarnation.wait_v6 := 0#u128 })
+    (unsentAfterSent (planOccupies marked.built.plan) (marks.sent.row sentRow))
   refine .of_reads (fun _ _ => .inl rfl) (by rw [write]; exact count'.trans count) fun j => ?_
   rw [write]
   by_cases here : j = i
@@ -137,7 +135,7 @@ theorem RowsRel.of_unsent_sent (lost : ¬ TcpEffect.PutsOff prepared why)
     · rfl
   | AddressUnreachable6 =>
     let marks : TcpLayerSentFrame.SendFields :=
-      { waitToken := some 0#u64, softError := some .ADDRESS_UNREACHABLE6, markChanged := true
+      { waitToken := some 0#u128, softError := some .ADDRESS_UNREACHABLE6, markChanged := true
         reports := some (TcpEffect.failedResolutionRow row).reports }
     exact .of_unsent_marked laws marks selected
       (marked := { prepared with

@@ -44,7 +44,7 @@ theorem conn_resolution_failed_v6_eq (row : conn.Conn B E) :
 def failIfWaiting (token : U128) (row : conn.Conn B E) : conn.Conn B E :=
   if row.incarnation.wait_v6 = token then failedResolutionRow row else row
 
-def failureOwesReport (t : U64) (rows : R) (i : Usize) : Prop :=
+def failureOwesReport (t : U128) (rows : R) (i : Usize) : Prop :=
   ∃ row, (connRows mem).row rows i = ok (some row) ∧
     row.incarnation.wait_v6 = t ∧ (failedResolutionRow row).reports.pending = true
 

@@ -67,7 +67,7 @@ theorem HeldRun.closed (run : HeldRun iR iM eR eM row persist) (idle : IdleWaits
     (window : row.incarnation.send.window = 0#u64)
     (counted : row.incarnation.send_cold.ts_bytes_at.val ≤ row.incarnation.retrans.una_since.val)
     (rto : 1 ≤ row.incarnation.rtt.rto.val) :
-    ClosedDue { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } := by
+    ClosedDue { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.timers with persist := persist, wake := wake } } := by
   have still : TcpEffect.waitedFrom row row.incarnation.retrans.una_since = row :=
     Library.ok_inj (((TcpEffect.resume_wait_effect ..).mpr (.closed window)).symm.trans run.resumed)
   have due := idle.persist_le still
@@ -91,7 +91,7 @@ theorem HeldRun.text (run : HeldRun iR iM eR eM row persist) (idle : IdleWaits r
     (window : row.incarnation.send.window ≠ 0#u64) (buffered : 0 < row.send_buffer.len.val)
     (counted : row.incarnation.send_cold.ts_bytes_at.val ≤ row.incarnation.retrans.una_since.val) {since : Nat}
     (unaSince : row.incarnation.retrans.una_since.val ≤ since) (from_ : TextWaitsFrom row since) :
-    TextWaitsFrom { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
+    TextWaitsFrom { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.timers with persist := persist, wake := wake } }
       since := by
   have override := output.SWS_OVERRIDE_MS_val
   have inTime (spent : StampSpent row) : persist.val ≤ max row.now.val (since + output.SWS_OVERRIDE_MS.val) := by

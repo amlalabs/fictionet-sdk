@@ -94,7 +94,7 @@ theorem too_large_row_retry_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built len)
     (hsent : ∀ c1, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u128 })
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) old)
         s.built (effNow s now) = ok c1 →
       RowRetryProgress (effNow s now) old c1 ∧ c1.send.next.val ≤ c1.send.max.val)
     (flightWf : RowFlightWf law old)
@@ -185,7 +185,7 @@ theorem too_large_row_retry_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
       rw [cgEq] at sentRun ⊢
       let written := segmentWritten old old.incarnation.agreed.send_mss
         { cg with recovery := old.incarnation.congestion.recovery } pm old.owes
-      let sendRow := rowAtClock (effNow s now) { written with incarnation.wait_v6 := 0#u128 }
+      let sendRow := rowAtClock (effNow s now) written
       refine ⟨?_, sent_next_le_max _ _ _ _ _
         sendRow
         c1 s.built ready.next_max sentRun⟩

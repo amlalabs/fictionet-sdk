@@ -99,7 +99,7 @@ theorem RestKept.of_plan_row {key : Array U8 32#usize} {built next : output.Buil
   cases planned with
   | Nothing =>
     obtain rfl := planned_row run
-    have frame : RestFrame resumed { resumed with owes := false } := {}
+    have frame : RestFrame resumed (TcpEffect.owesNothing resumed) := {}
     exact fun rests => ((frame.rests rests).plans plan).elim
   | Held =>
     obtain ⟨_, held, run⟩ := Library.bind_ok_inv run
