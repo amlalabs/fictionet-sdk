@@ -93,7 +93,7 @@ private theorem WaitsCarried.drained {now : U64} {link ip u out} {s : Stack p.R 
     (run : StackEffect.DrainRun (socketUpper p.tcp p.udp) now link ip u out) (waits : Waits { s with link, ip } u) :
     Waits { s with link := out.1, ip := out.2.1 } out.2.2 ∧ out.2.2.config_gen = u.config_gen := by
   induction run with
-  | stop pull => exact ⟨kept.untold waits ⟨.pull pull, .refl _, rfl⟩, rfl⟩
+  | stop pull => exact ⟨kept.untold waits ⟨.pull pull, .refl _, rfl, id⟩, rfl⟩
   | taken _ told _ ih =>
     have ⟨last, count⟩ := ih (kept.told waits told _)
     exact ⟨last, count.trans (unblocked_keeps_config_gen told)⟩
@@ -115,7 +115,7 @@ private theorem WaitsCarried.notices (held : WaitsInStep Waits a ss) (run : Pull
     have ⟨waits, count⟩ := kept.drained (s := a) loop held.waits
     rw [StackEffect.sync_link_due_eq] at deadline
     split at deadline <;> cases Library.ok_inj deadline <;>
-      exact ⟨held.same rfl count, kept.untold waits (.copy rfl rfl rfl)⟩
+      exact ⟨held.same rfl count, kept.untold waits (.copy rfl rfl rfl rfl)⟩
 
 private theorem WaitsCarried.refresh {active : Bool} (held : WaitsInStep Waits a ss)
     (run : sockets.upper.SocketSet.refresh_ipv4_bootstrap p.tcp p.udp ss = ok (active, after)) : WaitsInStep Waits a after := by
@@ -182,7 +182,7 @@ theorem polls (medium : fictionet_layer_link.Medium) :
   synced held := { held with waits := kept.before held.waits }
   pull := kept.pull_phase
   acquiring held run := ⟨held.same (set_acquiring4_keeps_config_gen run) rfl, kept.untold held.waits (.set_acquiring4 run)⟩
-  frame held run := ⟨held.same (deliver_frame_keeps_config_gen _ run) (deliver_frame_upper_run run).keeps_config_gen,
+  frame held run := ⟨held.same (deliver_frame_keeps_config_gen _ run).1 (deliver_frame_upper_run run).keeps_config_gen,
     kept.frame held.waits run⟩
   lower _ reached held run :=
     ⟨held.same (lower_step_keeps_config_gen run) rfl, kept.untold held.waits (.lower_step reached run)⟩

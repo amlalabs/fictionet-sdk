@@ -6,11 +6,14 @@ import StackProofs.Top.Glue.PollEgressLowerReadiness
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpEgress
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
 import StackProofs.Top.Glue.PollRankLower
+import StackProofs.Top.Glue.PollUdpSourceCacheEgress
+import StackProofs.Top.Glue.SocketsInStep
 
 /-! # What the stack does without telling the transports
 
 The transports hear of a change below them by `unblocked`. `Untold a b`: from `a` to `b` the stack called Link and IP and
-did not tell them. Then Link's lookups are as they were, and so is the next hop IP picks for every path.
+did not tell them. Then Link's lookups are as they were, a lookup put off still is, and so is the next hop IP picks for
+every path.
 
 A frame either does this or ends with `unblocked`. -/
 
@@ -47,19 +50,21 @@ structure Untold (a b : Stack R MB) : Prop where
   link : LookupsKept a.link b.link
   ip : HopsKept a.ip b.ip
   clock : b.last_now = a.last_now
+  lookups : LookupsStayPutOff a b
 
 namespace Untold
 
 variable {a b c : Stack R MB}
 
-theorem refl (a : Stack R MB) : Untold a a := ⟨.refl _, .refl _, rfl⟩
+theorem refl (a : Stack R MB) : Untold a a := ⟨.refl _, .refl _, rfl, id⟩
 
 theorem trans (first : Untold a b) (second : Untold b c) : Untold a c :=
-  ⟨first.link.trans second.link, first.ip.trans second.ip, second.clock.trans first.clock⟩
+  ⟨first.link.trans second.link, first.ip.trans second.ip, second.clock.trans first.clock, second.lookups ∘ first.lookups⟩
 
 /-- The stack copies what Link is due and IP's addresses. -/
-theorem copy (link : b.link = a.link) (ip : b.ip = a.ip) (clock : b.last_now = a.last_now) : Untold a b :=
-  ⟨link ▸ .refl _, ip ▸ .refl _, clock⟩
+theorem copy (link : b.link = a.link) (ip : b.ip = a.ip) (clock : b.last_now = a.last_now)
+    (lookups : b.lookups = a.lookups) : Untold a b :=
+  ⟨link ▸ .refl _, ip ▸ .refl _, clock, lookups.trans⟩
 
 theorem sync6 {changed : Bool} (ran : Stack.sync6 a = ok (changed, b)) : Untold a b := by
   unfold Stack.sync6 at ran
@@ -69,7 +74,7 @@ theorem sync6 {changed : Bool} (ran : Stack.sync6 a = ok (changed, b)) : Untold 
   · obtain ⟨_, copied, ran⟩ := Library.bind_ok_inv ran
     cases (Library.ok_pair_inj ran).2
     have same := copied_preserves_layers copied
-    exact .copy same.1 same.2.1 same.2.2.2.1
+    exact .copy same.1 same.2.1 same.2.2.2.1 same.2.2.2.2.2.2
 
 theorem set_acquiring4 {active : Bool} (ran : Stack.set_acquiring4 a active = ok b) : Untold a b := by
   unfold Stack.set_acquiring4 at ran
@@ -77,7 +82,7 @@ theorem set_acquiring4 {active : Bool} (ran : Stack.set_acquiring4 a active = ok
     (rw [medium] at ran
      obtain ⟨_, set, ran⟩ := Library.bind_ok_inv ran
      cases Library.ok_inj ran
-     exact ⟨.refl _, set_acquiring4_routed StackDriven.ipMem_laws set, rfl⟩)
+     exact ⟨.refl _, set_acquiring4_routed StackDriven.ipMem_laws set, rfl, id⟩)
 
 section Frame
 
@@ -140,6 +145,7 @@ private theorem packet {ip ip' : StackDriven.IpState R MB} {now : U64} {packet r
 theorem deliver_frame {octets} (ran : Stack.deliver_frame upper a u octets = ok (b, u')) :
     Untold a b ∨ upper.unblocked u = ok u' := by
   have clock := (deliver_frame_keeps_fields upper ran).1
+  have lookups := (deliver_frame_keeps_config_gen upper ran).2.trans
   unfold Stack.deliver_frame at ran
   obtain ⟨⟨arrival, _⟩, arrived, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨_, _⟩, step, ran⟩ := Library.bind_ok_inv ran
@@ -160,14 +166,14 @@ theorem deliver_frame {octets} (ran : Stack.deliver_frame upper a u octets = ok 
     exact .inr told
   | Refused =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj step
-    exact .inl ⟨link ▸ .arrive arrived nofun, ip ▸ .refl _, clock⟩
+    exact .inl ⟨link ▸ .arrive arrived nofun, ip ▸ .refl _, clock, lookups⟩
   | Up =>
     obtain ⟨⟨refusal, _, _⟩, delivered, step⟩ := Library.bind_ok_inv step
     have handed := packet delivered
     cases refusal with
     | none =>
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj step
-      exact handed.imp_left fun kept => ⟨link ▸ .arrive arrived nofun, ip ▸ kept, clock⟩
+      exact handed.imp_left fun kept => ⟨link ▸ .arrive arrived nofun, ip ▸ kept, clock, lookups⟩
     | some =>
       unfold Stack.ip_refused at step
       obtain ⟨_, -, step⟩ := Library.bind_ok_inv step
@@ -184,7 +190,7 @@ private theorem linkKeeper (start : StackDriven.LinkState) : LinkSendKeeps fun _
 
 /-- IP ends its reassemblies. -/
 theorem expire {ip} (ran : fictionet_layer_ip.Ip.expire (ipMem R MB) a.ip a.last_now = ok ip) : Untold a { a with ip } :=
-  ⟨.refl _, expire_routed StackDriven.ipMem_laws ran, rfl⟩
+  ⟨.refl _, expire_routed StackDriven.ipMem_laws ran, rfl, id⟩
 
 section Egress
 
@@ -198,7 +204,7 @@ theorem tcp_step {s s' : iface.InterfaceOf R MB} {dev dev' : D} {isIp : Bool}
     Untold s.stack s'.stack :=
   ⟨tcp_step_keeps_link (linkKeeper _) ran (.refl _),
     (tcp_step_keeps_ip_property (sendKeeper _) isIp driver tcp udp ran).1 (.refl _),
-    (tcp_step_keeps_ready isIp driver tcp udp ran ready).2.2⟩
+    (tcp_step_keeps_ready isIp driver tcp udp ran ready).2.2, tcp_step_lookups_stay_put_off ran⟩
 
 theorem udp_step {s s' : iface.InterfaceOf R MB} {dev dev' : D} {isIp : Bool}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went} (ready : LowerStackReady s.stack)
@@ -206,7 +212,7 @@ theorem udp_step {s s' : iface.InterfaceOf R MB} {dev dev' : D} {isIp : Bool}
     Untold s.stack s'.stack :=
   ⟨udp_step_keeps_link (linkKeeper _) ran (.refl _),
     (udp_step_keeps_ip_property (sendKeeper _) isIp driver tcp udp ran).1 (.refl _),
-    (udp_step_keeps_ready isIp driver tcp udp ran ready).2.2⟩
+    (udp_step_keeps_ready isIp driver tcp udp ran ready).2.2, udp_step_lookups_stay_put_off ran⟩
 
 end Egress
 
@@ -217,7 +223,7 @@ theorem lower_step {p : PublicProfile} {i : p.Iface} {m : PublicModel p} {stack 
     Untold i.stack stack := by
   refine ⟨?_, native_lower_step_keeps_ip_property (sendKeeper _).toIpLowerKeeper
       (fun _ _ _ _ _ ran => (·.trans (deferred_for_routed StackDriven.ipMem_laws ran))) run (.refl _),
-    (lower_step_keeps_last_now p.driver now run).1⟩
+    (lower_step_keeps_last_now p.driver now run).1, lower_step_lookups_stay_put_off run⟩
   obtain ⟨_, _, _, crossed⟩ := lower_step_crossed reached run
   have prepared {mid plan link ip} (ran : ColdWildcardLowerPrepared (unlimitedStack i.stack) mid plan link ip) :
       LookupsKept i.stack.link mid.link := by

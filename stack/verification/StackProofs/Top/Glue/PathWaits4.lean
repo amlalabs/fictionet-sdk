@@ -8,7 +8,7 @@ import StackProofs.Top.Glue.PollUntold
 /-! # An IPv4 path that waits for its next hop
 
 `PathWaits4 s source destination tos`: where IP sends this path, Link still asks for the next hop, at the clock of the
-stack. It holds where IP has no hop (`PathWaits4.no_hop`). It starts
+stack, or a lookup is put off until the rest of the output is out. It holds where IP has no hop (`PathWaits4.no_hop`). It starts
 where a transport's datagram has to wait for a lookup (`PathWaits4.refused`), and it lasts until the
 transports are told to go on (`PathWaits4.untold`). -/
 
@@ -25,7 +25,8 @@ namespace StackGlue.Poll
 def PathWaits4 {R MB : Usize} (s : Stack R MB) (source destination : U32) (tos : U8) : Prop :=
   ∀ view hop, IpReads (ipMem R MB) s.ip view → view.holds4 source = true →
     destination.val / 2 ^ 24 ≠ 0 ∧ destination.val / 2 ^ 24 ≠ 127 →
-    view.nextHop4 s.last_now source destination tos = some hop → StillAsks s.link hop s.last_now
+    view.nextHop4 s.last_now source destination tos = some hop →
+      StillAsks s.link hop s.last_now ∨ s.lookups = .PutOff
 
 theorem PathWaits4.untold {R MB : Usize} {a b : Stack R MB} {source destination : U32} {tos : U8}
     (waits : PathWaits4 a source destination tos) (untold : Untold a b) : PathWaits4 b source destination tos := by
@@ -36,7 +37,8 @@ theorem PathWaits4.untold {R MB : Usize} {a b : Stack R MB} {source destination 
   have held : before.holds4 source = true := by
     rwa [show view.toIpAdmissionView = _ from routed] at held
   rw [untold.clock] at route ⊢
-  exact (waits before hop read held away ((routed.next_hop4 held _ _ _).symm.trans route)).kept untold.link
+  exact (waits before hop read held away ((routed.next_hop4 held _ _ _).symm.trans route)).imp (·.kept untold.link)
+    untold.lookups
 
 /-- `request` asks IP to carry a datagram from `source` to `destination`, with the octet `tos`. -/
 structure Asks4 (source destination : U32) (tos : U8) (request : fictionet_interface_datagrams.IpSend U32 Unit) : Prop where
@@ -80,36 +82,39 @@ theorem PathWaits4.no_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : I
     · exact absurd rfl (small _)
 
 /-- **The start.** IP has a header for the datagram, Link has nothing to do and has to look the hop up first. The stack
-asks Link for it, as a transport's step does. -/
+asks Link for it or puts the lookup off, as a transport's step does. -/
 theorem PathWaits4.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (unlimitedStack i.stack))
     (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) (routes : IpRoutesNow i.stack)
     (asks : Asks4 source destination tos request) {header : layer.Header (fictionet_interface_packets.Frame U32)}
-    {ip} (ready : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (.Now header, ip)) {headed asked link token}
-    (hop : linkTakes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
-    (want : linkTakes.LayerInst.want headed i.stack.last_now header.requested = ok asked)
-    (resolving : linkTakes.LayerInst.resolving_v6 asked header.requested = ok (token, link))
-    (same : synced.link = link ∧ synced.ip = ip ∧ synced.last_now = i.stack.last_now) :
+    {ip} (ready : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (.Now header, ip)) {start asked : Stack p.R p.MB} {link token}
+    (hop : linkTakes.LayerInst.header i.stack.link header.requested = ok (.Later, start.link))
+    (asks_ : StackEffect.Tx.ask start i.stack.last_now header.requested = ok asked)
+    (resolving : linkTakes.LayerInst.resolving_v6 asked.link header.requested = ok (token, link))
+    (same : synced.link = link ∧ synced.ip = ip ∧ synced.last_now = i.stack.last_now ∧ synced.lookups = asked.lookups) :
     PathWaits4 synced source destination tos := by
   intro view next reads held away route
+  rcases StackEffect.Tx.ask_ran asks_ with ⟨_, want, rfl⟩ | rfl
+  swap
+  · exact .inr same.2.2.2
   obtain ⟨_, carries⟩ := at_.ip_carries request
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (carries.header.symm.trans ready)
-  obtain ⟨_, read, -⟩ := LinkEffect.resolving_v6_read asked header.requested
+  obtain ⟨_, read, -⟩ := LinkEffect.resolving_v6_read _ header.requested
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (read.symm.trans resolving)
   rw [same.2.1] at reads
-  rw [same.2.2] at route ⊢
+  rw [same.2.2.1] at route ⊢
   have answers := answers at_ routes asks ready reads held away
   rw [route] at answers
   obtain ⟨_, is, goes⟩ := answers
   cases is
   have related : LinkRelated m.base (unlimitedStack i.stack).link := ⟨_, _, at_.link⟩
-  have eth : EthernetAt headed := (related.header (LinkReceiveLimit.unboundedReceive_header hop).1).ethernet
+  have eth : EthernetAt start.link := (related.header (LinkReceiveLimit.unboundedReceive_header hop).1).ethernet
     (related.medium.symm.trans (later_ethernet hop))
   have now_ : i.stack.link.now = i.stack.last_now :=
     UScalar.eq_of_val_eq (Nat.le_antisymm there.ready.linkClock none_.1)
   have asks := there.called.still_asks eth none_.idle (now_ ▸ stack_time_half there.maxTime) goes hop (now_ ▸ want)
   rw [AddressOctets.u32_from_to, now_] at asks
   rw [same.1]
-  exact asks
+  exact .inl asks
 
 #print axioms PathWaits4.untold
 #print axioms PathWaits4.no_hop

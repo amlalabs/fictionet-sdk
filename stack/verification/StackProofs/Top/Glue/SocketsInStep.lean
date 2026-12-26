@@ -28,35 +28,36 @@ variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 section Stack
 
+/-- A frame leaves the count and whose turn the lookups have. -/
 theorem deliver_frame_keeps_config_gen {R MB : Usize} {U : Type} (above : Upper U) {before out : Stack R MB}
     {u u' : U} {frame : Slice U8} (run : Stack.deliver_frame above before u frame = ok (out, u')) :
-    out.config_gen = before.config_gen := by
+    out.config_gen = before.config_gen ∧ out.lookups = before.lookups := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨arrival, _⟩, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨mid, _⟩, finish, run⟩ := Library.bind_ok_inv run
   obtain ⟨last, deadline, run⟩ := Library.bind_ok_inv run
   rw [← (Library.ok_pair_inj run).1]
-  have same_ : last.config_gen = mid.config_gen := by
+  have same_ : last.config_gen = mid.config_gen ∧ last.lookups = mid.lookups := by
     rw [StackEffect.sync_link_due_eq] at deadline
-    split at deadline <;> cases Library.ok_inj deadline <;> rfl
-  refine same_.trans ?_
+    split at deadline <;> cases Library.ok_inj deadline <;> exact ⟨rfl, rfl⟩
+  rw [same_.1, same_.2]
   cases arrival with
   | Done =>
     unfold Stack.link_took at finish
     obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish
     obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish
-    cases Library.ok_inj finish; rfl
-  | Held => obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish; cases Library.ok_inj finish; rfl
-  | Refused => cases Library.ok_inj finish; rfl
+    cases Library.ok_inj finish; exact ⟨rfl, rfl⟩
+  | Held => obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish; cases Library.ok_inj finish; exact ⟨rfl, rfl⟩
+  | Refused => cases Library.ok_inj finish; exact ⟨rfl, rfl⟩
   | Up =>
     obtain ⟨⟨refused, _, _⟩, _, finish⟩ := Library.bind_ok_inv finish
     cases refused with
-    | none => cases Library.ok_inj finish; rfl
+    | none => cases Library.ok_inj finish; exact ⟨rfl, rfl⟩
     | some =>
       unfold Stack.ip_refused at finish
       obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish
       obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish
-      cases Library.ok_inj finish; rfl
+      cases Library.ok_inj finish; exact ⟨rfl, rfl⟩
 
 /-- `sync6` counts exactly where it says so. -/
 theorem sync6_counts {a b : Stack R MB} {changed : Bool} (run : Stack.sync6 a = ok (changed, b))
