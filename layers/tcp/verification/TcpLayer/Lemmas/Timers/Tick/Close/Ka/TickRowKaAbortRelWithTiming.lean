@@ -214,11 +214,12 @@ theorem tick_row_ka_abort_rel_with_timing
           0#u32 := by
     rcases hbranch with ⟨hut_or_far, _, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, hrc, hw_ex⟩
     · exfalso
-      rcases hut_or_far with ⟨_, _, hlt, _, _, _, _, _⟩ | ⟨_, _, _, _, _, _, huna_lt, _⟩
+      rcases hut_or_far with ⟨_, _, hlt, _, _, _, _, _⟩ | ⟨atFar, _, _, _, _, _, _, _⟩
       · rw [show bumpedRow.incarnation.user_timeout_at = seq.FAR from hut_far] at hlt
         exact absurd hlt (lt_irrefl _)
-      · rw [show bumpedRow.incarnation.send.max = bumpedRow.incarnation.send.una from hmax] at huna_lt
-        exact absurd huna_lt (lt_irrefl _)
+      · have hlt_far := hRel.clock_inv.clock_lt_far
+        rw [hnow, atFar] at hlt_far
+        exact absurd hlt_far (lt_irrefl _)
     · exact ⟨hrc, hw_ex⟩
   obtain ⟨hclose_rep, w, tv, hwv, htvv, hreset_eq⟩ := hka_detail
   have hst : row1.state = .Closed := by rw [hrow]
@@ -858,8 +859,6 @@ theorem tick_row_ka_abort_rel_with_timing
         (by simp [E, Entry.discards]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) hgen1
         (by decide) (by decide) (by rw [hrow]; exact ⟨_, rfl, Or.inl rfl⟩)⟩,
     honTime after.clock_inv after.host_queue foundRows⟩
-
-#print axioms tick_row_ka_abort_rel_with_timing
 
 end
 

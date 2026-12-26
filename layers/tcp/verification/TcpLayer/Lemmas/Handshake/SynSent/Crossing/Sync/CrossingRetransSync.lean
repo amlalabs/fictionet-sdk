@@ -451,8 +451,10 @@ theorem crossing_retrans_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc
   have hnp' : NoProc (proj (entries inc.log)) := hnp
   have hsent : row.send.una.val < row.send.max.val := by rw [huna0]; omega
   have hold := rowMatchesInc_field hm .retrans_sync
+  have _ := hidle
+  have _ := houts
   simp only [Fld.holds] at hold
-  obtain ⟨r1, r2, -, r4⟩ := hold hft hsent
+  obtain ⟨r1, -, r4⟩ := hold hft hsent
   have hsw := TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a' _ hnp
   have hsnd := sndState_crossingInc (a' := a') hs hnp hact hackf hinit
   have hout0 : outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) =
@@ -482,8 +484,8 @@ theorem crossing_retrans_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc
     exact hout0
   simp only [Fld.holds, crossingInc_agreed, crossingInc_entries]
   intro _ _
-  rw [huna, hus, hps, hr1, hidle, houts]
-  refine ⟨?_, r2, fun _ => ?_, fun ha hrep => ?_⟩
+  rw [huna, hus, hps, hr1]
+  refine ⟨?_, fun _ => ?_, fun ha hrep => ?_⟩
   · rw [stalledSince_snoc_crossing a' _ x m _ hackf hunaA houtA,
       ← TcpLayerTopHandshakeSynSentAgreedUserTimers.stalledSince_noProc inc.agreed a' hnp']
     exact r1
@@ -594,22 +596,3 @@ theorem ite_ecn_pos (p : Prop) [Decidable p] (t e : conn.Agreed) (h : p) (ht : t
   · contradiction
 
 end TcpLayerTopHandshakeSynSentCrossingSync
-
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.foldl_inv
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.peerSyns_noProc
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.rtoProbeSince_none_noProc
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.stalledSince_snoc_crossing
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.probeTransmissions_snoc_crossing
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.sameStall_snoc_crossing
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.crossing_hclose
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.crossing_ts_sync
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.crossing_alive_sync
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.crossing_karn_sync
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.crossing_retrans_sync
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.agreeTs_karn_eta
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.agreeTs_karn_imp
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.agreeTs_karn_off
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.agreeTs_ts_on
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.stamps_of_ite
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.ite_ecn_on
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.ite_ecn_pos
