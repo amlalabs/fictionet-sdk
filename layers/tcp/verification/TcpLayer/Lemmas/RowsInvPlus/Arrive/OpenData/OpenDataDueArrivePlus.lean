@@ -441,8 +441,11 @@ theorem openData_due_arrive_plus
       injection hb' with hu; injection hu with hp hd; subst hp; subst hd
       rw [hdec] at hdec'; injection (ok_inj hdec') with hdd; subst hdd
       exact hfind
+    have sTarget : TargetsRow mem s b at_ row hasFin :=
+      ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec, hsy, hign,
+        hfind, hslot, hfin⟩
     exact arrive_open_tick_closed_plus (v6ev := TcpEffect.arrival_of_v6Device v6ev haddr hnet) hrel0 prepare offerRead hopen hunicast_fn sameOwedStart sFind_fn
-      hslot startRel effEq startObserved startTarget publicRun hstep htick frame curSlot
+      hslot reads0 rowsPlus0 sTarget startRel effEq startObserved startTarget publicRun hstep htick frame curSlot
       (isClosed.mp rfl) keptPlus' fullAt fullOnTime
       (fun defDue reached full proto' dg' net' bytes' decoded' seg' hb' hd' hdec' hseg' hnr' =>
         deferredControl defDue reached full proto' dg' net' bytes' decoded' seg' hb' hd' hdec' hseg' hnr')
