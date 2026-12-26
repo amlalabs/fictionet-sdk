@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceDeviceReplayCall
-import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderRecord
+import StackProofs.Top.Glue.PollRefusedCalls
 
 /-! # The device calls of one public call, in order
 
@@ -45,6 +45,11 @@ theorem PublicCall.DeviceOrder.unique {p : PublicProfile} {before after : p.Stat
   | poll | pollEgress | pollIngressSingle =>
     exact congrArg (fun r => r.2.2.1.2) (Library.ok_inj (first.symm.trans second))
   | _ => exact first.trans second.symm
+
+/-- The device refused a frame in this call: one of its calls found no room. -/
+def PublicCall.Refused {p : PublicProfile} {before after : p.State} (call : PublicCall p before after) : Prop :=
+  ∃ entries calls, call.DeviceOrder entries ∧ PublicDeviceOrder p.driver before.dev entries calls after.dev ∧
+    ¬ PublicDeviceCall.NoneRefused calls
 
 /-- What a public call showed, with every device call of its native run. -/
 structure PublicCall.Ordered {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)

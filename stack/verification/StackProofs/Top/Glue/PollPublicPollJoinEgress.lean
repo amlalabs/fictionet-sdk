@@ -97,11 +97,13 @@ private theorem pull_quiet {start : p.State} {tick : U64} {next : p.UdpTable}
 private theorem settle_sent {start out : p.State} {ended : EgressEnd} {marked : Bool} {answer : Bool × Bool}
     (run : ended.settle p.tcp p.udp start marked = ok (answer, out)) {m : PublicModel p} (at_ : PublicPollAt p start m)
     (here : PublicInLoop p isIp start m) :
-    PublicSent p now start out m (fun steps => ∃ calls, ended.ipCalls p.udp start = ok calls ∧ steps = [⟨.lookups, calls⟩])
+    PublicSent p now start out m
+      (fun steps => ∃ calls, ended.ipCalls p.udp start = ok calls ∧ steps = [⟨.lookups, calls⟩])
       (PublicInLoop p isIp out) := by
   obtain ⟨_, listed, ran⟩ := EgressEnd.settle_calls run
   refine .quiet (PublicPollRan.still_ at_ ((laws.settle run m at_ here.synced).weaken (fun _ h => h)
-    fun _ base _ h => ⟨⟨h.1, by rw [base]; exact here.medium⟩, h.2⟩) (by rw [ipCallsOf_one]; exact ran) ?_ ⟨_, listed, rfl⟩
+    fun _ base _ h => ⟨⟨h.1, by rw [base]; exact here.medium⟩, h.2⟩)
+    (by rw [ipCallsOf_one]; exact ran) ?_ ⟨_, listed, rfl⟩
     fun _ _ h => ⟨h.synced, h.medium⟩)
   intro call mem
   rw [ipCallsOf_one] at mem

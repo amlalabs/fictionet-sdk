@@ -120,7 +120,7 @@ theorem bare_ip_loopback_finish_after_receive {R MB : Usize} (s : iface.Interfac
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
     have owes : StackEffect.owesNow s.stack = false :=
       StackEffect.owesNow_empty lower.icmpEmpty lower.noNotices
-    simp [readTime, dueAtClock, clocked, exactTurn, StackEffect.quiet_unasked, owes]
+    simp [readTime, dueAtClock, clocked, exactTurn, StackEffect.quiet_unasked lower.lookups owes]
   have drain := lower.drain bareIpLoopbackDevice s stamp ⟨[], none⟩ true
   simp [iface.InterfaceOf.finish_frame_cycle, iface.egress.InterfaceOf.egress_loop,
     iface.egress.InterfaceOf.egress_for_queues, iface.egress.InterfaceOf.egress_until_blocked,

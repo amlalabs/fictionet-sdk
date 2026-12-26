@@ -5,8 +5,8 @@ import StackProofs.Top.Glue.PollRankUdp
 /-! # A layer at rest where the egress loop ends
 
 `EgressLoopAnswered.rests`: when no step of the loop answered Full, `Rest` holds of the stack the loop left. A layer's
-proof gives `RestKept`: the step below the transports that had nothing to send leaves the stack so, and what a transport
-sends after it keeps it. -/
+proof gives `RestKept`: the step below the transports that had nothing to send leaves the stack so, and a transport that
+sends after it, or that the device refuses, keeps it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -21,10 +21,12 @@ structure RestKept (p : PublicProfile) (isIp : Bool) (now : time.Instant) (Rest 
   lower : ∀ {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : Stack p.R p.MB},
     PublicLoopState p isIp ⟨s, dev, set⟩ →
     iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (.Nothing, stack, dev') → Rest stack
-  tcp : ∀ {a b : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}, Rest a.stack →
-    iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp a now dev set = ok (.Sent, b, dev', set') → Rest b.stack
-  udp : ∀ {a b : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}, Rest a.stack →
-    iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp a now dev set = ok (.Sent, b, dev', set') → Rest b.stack
+  tcp : ∀ {a b : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {went : iface.Went}, Rest a.stack →
+    went = .Sent ∨ went = .Full →
+    iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set') → Rest b.stack
+  udp : ∀ {a b : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {went : iface.Went}, Rest a.stack →
+    went = .Sent ∨ went = .Full →
+    iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set') → Rest b.stack
 
 variable {Rest : Stack p.R p.MB → Prop} (kept : RestKept p isIp now Rest)
 
@@ -34,74 +36,80 @@ section transports
 
 variable {a b : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {went : iface.Went}
 
-theorem RestKept.tcp_step (rests : Rest a.stack) (on : went = .Sent ∨ went = .Nothing)
-    (step : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set')) :
+theorem tcp_step_rests (rests : Rest a.stack)
+    (step : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set'))
+    (on : went ≠ .Retry) :
     Rest b.stack := by
-  rcases on with rfl | rfl
-  · exact kept.tcp rests step
-  · rwa [tcp_step_nothing_keeps_stack step]
+  cases went with
+  | Sent => exact kept.tcp rests (.inl rfl) step
+  | Full => exact kept.tcp rests (.inr rfl) step
+  | Nothing => rwa [tcp_step_nothing_keeps_stack step]
+  | Retry => exact (on rfl).elim
 
-theorem RestKept.udp_step (rests : Rest a.stack) (on : went = .Sent ∨ went = .Nothing)
-    (step : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set')) :
+theorem udp_step_rests (rests : Rest a.stack)
+    (step : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set'))
+    (on : went ≠ .Retry) :
     Rest b.stack := by
-  rcases on with rfl | rfl
-  · exact kept.udp rests step
-  · rwa [(udp_step_nothing_keeps_stack step).1]
+  cases went with
+  | Sent => exact kept.udp rests (.inl rfl) step
+  | Full => exact kept.udp rests (.inr rfl) step
+  | Nothing => rwa [(udp_step_nothing_keeps_stack step).1]
+  | Retry => exact (on rfl).elim
 
-private theorem tcp_turn_rests {may x y : Bool} (rests : Rest a.stack) (on : went = .Sent ∨ went = .Nothing)
+private theorem tcp_turn_rests {may x y : Bool} (rests : Rest a.stack)
     (run : iface.egress.InterfaceOf.tcp_turn isIp p.driver p.tcp p.udp a now dev set may x =
-      ok (went, b, dev', set', y)) : Rest b.stack := by
+      ok (went, b, dev', set', y)) (on : went ≠ .Retry) : Rest b.stack := by
   obtain ⟨_, _, _, steps, -⟩ := tcp_turn_to_run run
   clear run
   generalize false = sent at steps
   induction steps with
-  | stop _ step => exact kept.tcp_step rests on step
-  | sentIdle step | sentYieldWake step | sentYield step => exact kept.tcp_step rests (.inl rfl) step
-  | sentMoreWake step _ _ _ _ _ ih | sentMore step _ _ _ ih => exact ih (kept.tcp_step rests (.inl rfl) step) on
+  | stop _ step => exact tcp_step_rests kept rests step on
+  | sentIdle step | sentYieldWake step | sentYield step => exact tcp_step_rests kept rests step nofun
+  | sentMoreWake step _ _ _ _ _ ih | sentMore step _ _ _ ih => exact ih (tcp_step_rests kept rests step nofun) on
 
-private theorem udp_turn_rests {due x y : Bool} (rests : Rest a.stack) (on : went = .Sent ∨ went = .Nothing)
+private theorem udp_turn_rests {due x y : Bool} (rests : Rest a.stack)
     (run : iface.egress.InterfaceOf.udp_turn isIp p.driver p.tcp p.udp a now dev set due x =
-      ok (went, b, dev', set', y)) : Rest b.stack := by
+      ok (went, b, dev', set', y)) (on : went ≠ .Retry) : Rest b.stack := by
   obtain ⟨_, steps, -⟩ := udp_turn_to_run run
   clear run
   generalize false = sent at steps
   induction steps with
-  | stop _ step => exact kept.udp_step rests on step
-  | sentYield step => exact kept.udp_step rests (.inl rfl) step
-  | sentMore step _ _ ih => exact ih (kept.udp_step rests (.inl rfl) step) on
+  | stop _ step => exact udp_step_rests kept rests step on
+  | sentYield step => exact udp_step_rests kept rests step nofun
+  | sentMore step _ _ ih => exact ih (udp_step_rests kept rests step nofun) on
 
-/-- A turn that sent, or had nothing to send. -/
-private theorem turn_rests {due may x y : Bool} (rests : Rest a.stack) (on : went = .Sent ∨ went = .Nothing)
+/-- A turn that sent, had nothing to send, or met a full device. -/
+theorem turn_rests {due may x y : Bool} (rests : Rest a.stack)
     (run : iface.egress.InterfaceOf.turn isIp p.driver p.tcp p.udp a now dev set (due, may) x =
-      ok (went, b, dev', set', y)) : Rest b.stack := by
+      ok (went, b, dev', set', y)) (on : went ≠ .Retry) : Rest b.stack := by
   cases due with
   | false =>
     rw [turn_tcp_skipped_eq ⟨a, dev, set⟩ may x] at run
     cases may with
     | false => cases Library.ok_inj run; exact rests
-    | true => exact udp_turn_rests kept rests on run
+    | true => exact udp_turn_rests kept rests run on
   | true =>
     cases first : a.stack.turn with
     | First =>
       rw [turn_tcp_first_eq _ _ _ _ _ _ _ _ _ _ _ first] at run
       obtain ⟨⟨one, _, _, _, _⟩, ran, rest⟩ := Library.bind_ok_inv run
       cases one with
-      | Sent | Retry | Full => cases Library.ok_inj rest; exact tcp_turn_rests kept rests on ran
+      | Sent | Retry | Full => cases Library.ok_inj rest; exact tcp_turn_rests kept rests ran on
       | Nothing =>
-        have half := tcp_turn_rests kept rests (.inr rfl) ran
+        have half := tcp_turn_rests kept rests ran nofun
         cases may with
         | false => cases Library.ok_inj rest; exact half
-        | true => exact udp_turn_rests kept half on rest
+        | true => exact udp_turn_rests kept half rest on
     | Second =>
       rw [turn_udp_first_eq _ _ _ _ _ _ _ _ _ _ _ first] at run
       obtain ⟨⟨one, i, _, _, _⟩, ran, rest⟩ := Library.bind_ok_inv run
-      have half (on : one = .Sent ∨ one = .Nothing) : Rest i.stack := by
+      have half (on : one ≠ .Retry) : Rest i.stack := by
         cases may with
         | false => cases Library.ok_inj ran; exact rests
-        | true => exact udp_turn_rests kept rests on ran
+        | true => exact udp_turn_rests kept rests ran on
       cases one with
       | Sent | Retry | Full => cases Library.ok_inj rest; exact half on
-      | Nothing => exact tcp_turn_rests kept (half (.inr rfl)) on rest
+      | Nothing => exact tcp_turn_rests kept (half nofun) rest on
 
 end transports
 
@@ -126,7 +134,7 @@ private theorem loop_rests :
   pull := fun _ _ => trivial
   pullTurn := fun rests _ => rests
   quiet := fun _ _ => trivial
-  turn := fun _ rests _ run => ⟨trivial, fun sent => turn_rests kept rests (.inl sent) run⟩
+  turn := fun _ rests _ run => ⟨trivial, fun sent => turn_rests kept rests run (by simp [sent])⟩
   expire := fun _ _ => trivial
 
 /-- **Where a loop ends in which no step answered Full**, `Rest` holds, and the layers below have nothing to do now. -/
@@ -140,7 +148,7 @@ theorem EgressLoopAnswered.rests {start out : p.State} {before changed noFull : 
   refine ⟨public_, quiet, ?_⟩
   obtain ⟨_, rfl⟩ | ⟨_, _, turn⟩ := last
   · exact carried
-  · exact turn_rests kept carried (.inr rfl) turn
+  · exact turn_rests kept carried turn nofun
 
 #print axioms EgressLoopAnswered.rests
 

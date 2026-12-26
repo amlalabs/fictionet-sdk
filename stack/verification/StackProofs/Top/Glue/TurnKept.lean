@@ -37,10 +37,10 @@ private structure At (Rest : Stack p.R p.MB → Prop) (Held : Stack p.R p.MB →
     (went : iface.Went) (s : p.State) : Prop where
   here : PublicTurnState p isIp s
   held : Held s.ifaceState.stack s.sockets
-  rests : went = .Sent ∨ went = .Nothing → Rest s.ifaceState.stack
+  rests : went ≠ .Retry → Rest s.ifaceState.stack
 
 private theorem At.sent {s : p.State} (at_ : At Rest Held isIp .Sent s) : At Rest Held isIp w s :=
-  { at_ with rests := fun _ => at_.rests (.inl rfl) }
+  { at_ with rests := fun _ => at_.rests nofun }
 
 variable (kept : TurnKept p Rest Held)
 
@@ -53,16 +53,16 @@ private theorem around {s : p.State} {next : p.TcpTable} (at_ : At Rest Held isI
 private theorem tcp_one {s after : p.State} (at_ : At Rest Held isIp .Nothing s)
     (ran : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple)) : At Rest Held isIp went after :=
-  have rests := at_.rests (.inr rfl)
+  have rests := at_.rests nofun
   ⟨at_.here.tcp_step (public_poll_step_laws p) ran, kept.tcp at_.here rests at_.held ran,
-    fun on => kept.rest.tcp_step rests on ran⟩
+    tcp_step_rests kept.rest rests ran⟩
 
 private theorem udp_one {s after : p.State} (at_ : At Rest Held isIp .Nothing s)
     (ran : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple)) : At Rest Held isIp went after :=
-  have rests := at_.rests (.inr rfl)
+  have rests := at_.rests nofun
   ⟨at_.here.udp_step (public_poll_step_laws p) ran, kept.udp at_.here rests at_.held ran,
-    fun on => kept.rest.udp_step rests on ran⟩
+    udp_step_rests kept.rest rests ran⟩
 
 variable {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {before marked : Bool}
 
@@ -110,7 +110,7 @@ theorem turn {due may : Bool} (here : PublicTurnState p isIp ⟨s, dev, set⟩) 
     (ran : iface.egress.InterfaceOf.turn isIp p.driver p.tcp p.udp s now dev set (due, may) before =
       ok (went, s', dev', set', marked)) : Held s'.stack set' ∧ (went = .Sent → Rest s'.stack) := by
   have start : At Rest Held isIp .Nothing ⟨s, dev, set⟩ := ⟨here, held, fun _ => rests⟩
-  suffices last : At Rest Held isIp went ⟨s', dev', set'⟩ from ⟨last.held, fun sent => last.rests (.inl sent)⟩
+  suffices last : At Rest Held isIp went ⟨s', dev', set'⟩ from ⟨last.held, fun sent => last.rests (by simp [sent])⟩
   cases order : s.stack.turn with
   | First =>
     rw [turn_tcp_first_eq _ _ _ _ _ _ _ _ _ _ _ order] at ran

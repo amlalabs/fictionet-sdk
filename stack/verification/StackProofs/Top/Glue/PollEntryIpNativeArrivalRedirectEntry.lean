@@ -16,7 +16,14 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- Native IPv4 Redirect arrival uses the actual settlement and route update. -/
+private theorem redirect_off_entered {a b : StackHost R MB} (same : redirOf a = redirOf b)
+    (off : b.redirect4_set = false) : a.redirect4_set = false := by
+  unfold redirOf at same
+  rw [off] at same
+  by_contra on
+  simp [Bool.eq_true_of_not_eq_false on] at same
+
+/-- Native IPv4 Redirect arrival uses the actual route update. -/
 theorem ipNativeEvolvedAt_arrive_v4_redirect_of_lt_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -26,7 +33,9 @@ theorem ipNativeEvolvedAt_arrive_v4_redirect_of_lt_576
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (low : c₀.mtu.val < 576)
-    (ready : IpEvolvedArriveReady c e4 r4 r6 s st now)
+    (noStale4 : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
+    (noRedir4 : r4 = [] ∨ s.host.redirect4_set = false)
+    (plain4 : c.any_ip = false ∨ r4 = [])
     (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
     (valid : ChecksumVerifies (payload4 (wire p.val))) (length : 8 ≤ (payload4 (wire p.val)).length)
@@ -36,29 +45,19 @@ theorem ipNativeEvolvedAt_arrive_v4_redirect_of_lt_576
     have same : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
     rw [same]
     omega
-  apply ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576 (plain4 := ready.plain4)
-    (full := fun host => host.icmp.len > 0#usize) now p link atSt low addressed whole icmp _
-    (ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 (plain4 := ready.plain4) atSt.inv mtu now)
-  intro sE qE inv aged redir routes header cast taken info _
-  obtain ⟨host, state, pre, host', settled, run, result⟩ :=
-    native_v4_deliver_redirect (plain4 := ready.plain4) inv (noStaleRoute4_entered redir routes ready.noStale4)
-      (callNow now) (callNow_callNow now) aged
+  apply ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576 (plain4 := plain4)
+    (full := fun _ => False) now p link atSt low addressed whole _
+    (ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 (plain4 := plain4) atSt.inv mtu now)
+  intro sE qE inv _ redir routes header cast taken info _
+  obtain ⟨host', sg, action, paths, owed, run, selected, step, clock, inv, _, _⟩ :=
+    native_v4_deliver_redirect (plain4 := plain4) inv (noStaleRoute4_entered redir routes noStale4)
+      (noRedir4.imp id fun off => .inr (redirect_off_entered redir off))
+      (callNow now) (callNow_callNow now)
       link p header taken info.well_formed whole info.clean addressed info.header_len_eq info.total_len_eq
       info.source_eq info.protocol_eq (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp))
       info.meaning length valid redirect cast
-  refine ⟨host, state, pre, host', ?_, run, ?_⟩
-  · by_cases start : sE.host.icmp.len > 0#usize
-    · exact Or.inl ⟨start, settled⟩
-    · have empty : pre = [] := by
-        by_contra some
-        have := settled.dropped some
-        change ¬ 0 < sE.host.icmp.len.val at start
-        omega
-      obtain ⟨sameHost, sameState⟩ := settled.unchanged empty
-      exact Or.inr ⟨start, sameHost, sameState, empty⟩
-  rcases result with left | ⟨sg, action, paths, owed, selected, step, clock, inv, _, _⟩
-  · exact Or.inl left
-  · exact Or.inr ⟨sg, action, [], paths, owed, selected, step, clock, inv⟩
+  exact ⟨sE.host, qE, [], host', Or.inr ⟨id, rfl, rfl, rfl⟩, run,
+    Or.inr ⟨sg, action, [], paths, owed, selected, step, clock, inv⟩⟩
 
 #print axioms ipNativeEvolvedAt_arrive_v4_redirect_of_lt_576
 

@@ -4,6 +4,8 @@ import StackProofs.Top.Glue.PollPublicPollJoinReportsKept
 import StackProofs.Top.Glue.PollNetTraceTcpCalls
 import StackProofs.Top.Glue.PollNetTraceStepQuietPollCore
 import StackProofs.Top.Glue.PollPublicOnClock
+import StackProofs.Top.Glue.PollLinkRestsOnRecord
+import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderCall
 import StackProofs.Top.Glue.PollNetTraceUdpSends
 import StackProofs.Top.Glue.PollNetTraceSettingCalls
 
@@ -55,7 +57,8 @@ THE FOUR POLLS (`poll`): the step is quiet for Link and IP (`PublicPollQuiet`: n
 from a configuration that was due), what UDP logged reads as what crossed its sides in the call, and TCP's own
 events are on the clock the stack has after the call (`PublicOnClock`). Each socket's entry holds what TCP and UDP
 handed up for it (`TcpReportsKept`, `UdpErrorsKept`), and text that waited through the poll counts its wait as before
-(`PublicTextStood`). Which events they are is NOT FIXED here: `Valid` and
+(`PublicTextStood`). After a poll that sends, no timer of Link is due, or the device refused Link's own frame and its
+"later" ends Link's record (`LinkRestsOnRecord`). Which events they are is NOT FIXED here: `Valid` and
 `PublicReached`, which stand beside `Saw` everywhere it is used, say what they fit.
 
 Every public call has a case, and its native code made such a step (`public_call_stepsSaw`,
@@ -87,6 +90,11 @@ def PublicCall.Tells {before after : p.State} : PublicCall p before after → Pr
   | .pollIngressSingle _ answer .. => answer ≠ .PacketProcessed
   | _ => True
 
+/-- The two polls that send. -/
+def PublicCall.sendsFrames {before after : p.State} : PublicCall p before after → Bool
+  | .poll .. | .pollEgress .. => true
+  | _ => false
+
 /-- What the native code of the call did to the model, and what it showed. -/
 inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → PublicCall p before after →
     PublicModel p → PublicModel p → List (PublicObservation p) → Prop where
@@ -108,11 +116,12 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
       (texts : PublicTextStood model before.sockets.tcp.host after.sockets.tcp.host steps) :
       PublicCall.Saw call model (model.tcpRan steps calls) (tcpRanSeen steps calls)
   /-- A poll is quiet for Link and IP, its answer tells of what the transports heard, and TCP's events are on
-  the clock the stack has after it. -/
+  the clock the stack has after it. After one that sends, no timer of Link is late by its record. -/
   | poll {before after : p.State} (call : PublicCall p before after) (polls : call.isPoll = true)
       (model next : PublicModel p) (seen : List (PublicObservation p))
       (kept : PublicPollKept before after seen model call.Tells)
-      (timed : PublicOnClock after.ifaceState.stack model next after.ifaceState.stack.last_now) :
+      (timed : PublicOnClock after.ifaceState.stack model next after.ifaceState.stack.last_now)
+      (rests : call.sendsFrames = true → LinkRestsOnRecord call.Refused after next) :
       PublicCall.Saw call model next seen
   /-- A call on the UDP table added the record its native reads name, and no other. -/
   | udp {before after : p.State} (call : PublicCall p before after) (model : PublicModel p) (record : UdpRecord)

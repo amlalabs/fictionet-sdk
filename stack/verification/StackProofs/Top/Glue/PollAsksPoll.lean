@@ -33,7 +33,7 @@ theorem poll_answered {start out : State} {timestamp : time.Instant} {answer : i
       EgressLoopAnswered driver input.now tcp udp input.isIp input.udpEmpty input.state mid input.received changed
         noFull ∧
       sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets) ∧
-      mid.withSockets out.sockets = out ∧
+      iface.poll_result_of (changed || swept) = ok answer ∧ mid.withSockets out.sockets = out ∧
       (PublicDeviceCall.NoneRefused loopCalls ↔ noFull = true) ∧
       RxDeviceTrace driver input.now start.dev frames input.state.dev ∧
       PublicDeviceOrder driver start.dev rxEntries
@@ -53,7 +53,7 @@ theorem poll_answered {start out : State} {timestamp : time.Instant} {answer : i
   obtain rfl : entries = rx := list
   have sendOrder : PublicDeviceOrder driver input.state.dev more sends out.dev := sameDev ▸ order
   have state : mid.withSockets out.sockets = out := by cases out; cases sameIface; cases sameDev; rfl
-  exact ⟨input, mid, changed, swept, noFull, frames, entries, more, sends, prepared, loop, answered, sweep, state,
+  exact ⟨input, mid, changed, swept, noFull, frames, entries, more, sends, prepared, loop, answered, sweep, result, state,
     refused, plain, rxOrder, sendOrder, asks, times,
     (public_poll_run_iff (recordingDevice driver) tcp udp (start.recorded []) (out.recorded (entries ++ more))
       timestamp answer).2 ⟨input.recorded entries, mid.recorded (entries ++ more), changed, swept, first,
@@ -74,7 +74,7 @@ theorem poll_asks {start out : State} {timestamp : time.Instant} {answer : iface
       PublicDeviceCall.AsksOnly loopCalls ∧ (∀ call ∈ loopCalls, call.now = input.now) ∧
       iface.InterfaceOf.poll (recordingDevice driver) tcp udp start.ifaceState timestamp (start.dev, [])
         start.sockets = ok (answer, (out.recorded (rxEntries ++ loopEntries)).toTuple) :=
-  let ⟨input, _, _, _, _, frames, rx, sent, calls, prepared, _, _, _, _, _, rest⟩ := poll_answered returned limit
+  let ⟨input, _, _, _, _, frames, rx, sent, calls, prepared, _, _, _, _, _, _, rest⟩ := poll_answered returned limit
   ⟨input, frames, rx, sent, calls, prepared, rest⟩
 
 /-- The native `poll_egress`, with its egress loop by what its steps answered. -/

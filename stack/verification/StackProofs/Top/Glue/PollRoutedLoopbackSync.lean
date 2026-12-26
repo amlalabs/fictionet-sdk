@@ -126,7 +126,7 @@ theorem routed_finish (s : iface.InterfaceOf R0 MB0) (r0 r1 : routes.Route4)
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
     have owes : StackEffect.owesNow polled.stack = false :=
       StackEffect.owesNow_empty ready.icmpEmpty ready.noNotices
-    simp [readTime, dueAtClock, clocked, exactTurn, StackEffect.quiet_unasked, owes]
+    simp [readTime, dueAtClock, clocked, exactTurn, StackEffect.quiet_unasked (s := polled) ready.lookups owes]
   have drain := routed_loopback_lower_drain s r0 r1 ready stamp ⟨[], none⟩ false
   simp [iface.InterfaceOf.finish_frame_cycle, iface.egress.InterfaceOf.egress_loop,
     iface.egress.InterfaceOf.egress_for_queues, iface.egress.InterfaceOf.egress_until_blocked,

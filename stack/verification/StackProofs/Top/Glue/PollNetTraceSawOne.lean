@@ -114,12 +114,14 @@ theorem PublicCall.Saw.of_setting (several : call.oneSetting = false) (saw : cal
   | udp _ _ _ named => cases call <;> cases several <;> exact (named : False).elim
   | made _ _ _ _ named => cases call <;> cases several <;> exact (named : False).elim
 
-/-- The step of a poll is quiet for Link and IP, told by its answer, and on the clock the stack has after it. -/
+/-- The step of a poll is quiet for Link and IP, told by its answer, and on the clock the stack has after it. When it
+sends, no timer of Link is late by its record. -/
 theorem PublicCall.Saw.poll_kept (polls : call.isPoll = true) (saw : call.Saw m a seen) :
     PublicPollKept before after seen m call.Tells ∧
-      PublicOnClock after.ifaceState.stack m a after.ifaceState.stack.last_now := by
+      PublicOnClock after.ifaceState.stack m a after.ifaceState.stack.last_now ∧
+        (call.sendsFrames = true → LinkRestsOnRecord call.Refused after a) := by
   cases saw with
-  | poll _ _ _ _ _ kept timed => exact ⟨kept, timed⟩
+  | poll _ _ _ _ _ kept timed rests => exact ⟨kept, timed, rests⟩
   | nothing _ free => rw [PublicCall.layerFree_no_poll free] at polls; cases polls
   | receiveLimit => cases polls
   | tcp _ _ named => rw [named.no_poll] at polls; cases polls
@@ -130,7 +132,8 @@ theorem PublicCall.Saw.poll_kept (polls : call.isPoll = true) (saw : call.Saw m 
 theorem PublicCall.Saw.of_poll (polls : call.isPoll = true) (saw : call.Saw m a seen) :
     PublicPollQuiet before after seen m.udp.log.sends call.Tells ∧
       PublicOnClock after.ifaceState.stack m a after.ifaceState.stack.last_now :=
-  (saw.poll_kept polls).imp_left (·.toPublicPollQuiet)
+  let ⟨kept, timed, _⟩ := saw.poll_kept polls
+  ⟨kept.toPublicPollQuiet, timed⟩
 
 /-- A poll whose answer tells nothing took no record for TCP, and no transport handed anything up in it. -/
 theorem PublicCall.Saw.unheard (polls : call.isPoll = true) (saw : call.Saw m a seen) (untold : ¬ call.Tells) :

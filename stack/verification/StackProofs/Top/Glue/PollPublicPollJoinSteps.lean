@@ -151,11 +151,12 @@ def PublicLookupsLaw : Prop := ∀ {before after : p.State}, LookupsTurn p.tcp p
   PublicSyncedStep p PublicNoneSent before after
 
 /-- The sweep at the end of a poll pulls TCP's reports at the clock of the TCP table, which a poll has set
-to the stack's. Its answer tells of the marks it clears and of a report. -/
+to the stack's. Its answer tells of the marks it clears and of a report. Link is not called. -/
 def PublicSweepLaw : Prop := ∀ {before : p.State} {swept : Bool} {next : p.Sockets},
   sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp before.sockets = ok (swept, next) →
   before.sockets.tcp.now = before.ifaceState.stack.last_now →
-    PublicSyncedStep p PublicBookStill before (before.withSockets next) (swept = true)
+    PublicSyncedStep p (fun m last => PublicBookStill m last ∧ last.linkLog = m.linkLog) before (before.withSockets next)
+      (swept = true)
 
 /-- `poll_ingress_single` settles both tables at its end, at the stack's clock. -/
 def PublicFinishPollLaw : Prop := ∀ {before : p.State} {tick : U64} {swept : Bool} {next : p.Sockets},
@@ -230,7 +231,8 @@ structure PublicPollStepLaws : Prop where
 /-- What a phase does last. -/
 theorem PublicPollStepLaws.settle {p : PublicProfile} (laws : PublicPollStepLaws p) {before after : p.State}
     {ended : EgressEnd} {marked : Bool} {answer : Bool × Bool}
-    (run : ended.settle p.tcp p.udp before marked = ok (answer, after)) : PublicSyncedStep p PublicNoneSent before after := by
+    (run : ended.settle p.tcp p.udp before marked = ok (answer, after)) :
+    PublicSyncedStep p PublicNoneSent before after := by
   obtain ⟨turn, -⟩ | ⟨-, _, _, _, turn, -, waits, timers, rfl⟩ := EgressEnd.settle_ran run
   · exact laws.lookups turn
   · exact .then .trans (laws.lookups turn) (.then .trans (laws.textWaits waits).sent (laws.runTimers timers).sent)

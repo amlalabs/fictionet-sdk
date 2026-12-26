@@ -51,7 +51,8 @@ inductive TransportProduced (now : time.Instant) (calls : List (IpCallAt p.R p.M
 
 /-- What one step left on the device, from the device before it to the one after. -/
 inductive StepProduced (now : time.Instant) : IpStepMade p.R p.MB p.TransportTurn → p.D → Entries → DeviceCalls → p.D → Prop
-  /-- A configure, an acquisition, a pull, a setter, the end of a reassembly and the turn of the lookups do not touch the device. -/
+  /-- A configure, an acquisition, a pull, a setter, the end of a reassembly and the turn of the lookups
+  do not touch the device. -/
   | still {kind : IpStepKind p.TransportTurn} {calls : List (IpCallAt p.R p.MB)} (dev : p.D)
       (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull ∨ kind = .expire ∨
         kind = .lookups)

@@ -161,7 +161,8 @@ theorem egress_rounds_walked {start out : p.State} {before changed : Bool} {ende
       have rest := ih one.2 then_
       exact ⟨one.1.then rest.1 fun _ _ _ => .next, rest.2⟩
 
-private theorem until_blocked_run_walked {start mid : p.State} {before marked : Bool} {ended : EgressEnd} {steps : Steps}
+private theorem until_blocked_run_walked {start mid : p.State} {before marked : Bool} {ended : EgressEnd}
+    {steps : Steps}
     (run : UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before mid marked ended)
     (medium : isIp = isIpMediumBool start.ifaceState.stack.link.medium)
     (made : UntilBlockedSteps p isIp udpEmpty tcpIdle now start before steps) :

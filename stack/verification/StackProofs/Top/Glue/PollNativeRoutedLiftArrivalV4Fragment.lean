@@ -145,7 +145,7 @@ theorem routed_v4_fragment_arrival
     exact .done closed (obs.quiet quiet) done
   rcases body with ⟨rfl, rfl, step⟩ | ⟨rfl, clock, q1, step, rest⟩ |
       ⟨rfl, clock, q1, step, ⟨held⟩, v6, _, _, paths1, redirect'⟩ |
-      ⟨rfl, clock, q1, step, inv', v6, _, _, paths1, redirect'⟩ | ⟨rfl, clock, step, inv', redirect'⟩
+      ⟨rfl, clock, q1, step, inv', v6, _, _, paths1, redirect'⟩
   · have ordinary : ¬ (Whole.Ev.recv4 (wire p.val) (castOf link) .none).Reconfig := by simp [Whole.Ev.Reconfig]
     obtain ⟨belowN, aboveN, upN, downN, timeN⟩ := arrivalEv4_reads (c₀ := c₀) (.recv4 w (castOf link) .none) s.host.now
       (asTaken4 s.host w) none
@@ -216,15 +216,6 @@ theorem routed_v4_fragment_arrival
           (arrivalEv4_preservesSix ordinary _ _ _) (timeN.trans rfl)))
       (obsE.after (.one (belowN.trans rfl) (aboveN.trans rfl) (upN.trans rfl) (downN.trans rfl)))
       inv' v6 (by rw [redirect', paths1]; exact noStale1) (by rw [paths1]; exact clean1) (Or.inr clock)
-  · have ordinary : ¬ (Whole.Ev.dropFull4 t w (castOf link)).Reconfig := by intro no; cases no
-    obtain ⟨belowN, aboveN, upN, downN, timeN⟩ := arrivalEv4_reads (c₀ := c₀)
-      (.dropFull4 t w (castOf link)) s.host.now (asTaken4 s.host w) none
-    exact finish (by
-        rw [clock]
-        exact suffixE.append (.at_clock (st := { st with q := q0 }) (stepM ordinary rfl rfl id rfl (by rw [hostM] at step; exact step))
-          (arrivalEv4_preservesSix ordinary _ _ _) (timeN.trans rfl)))
-      (obsE.after (.one (belowN.trans rfl) (aboveN.trans rfl) (upN.trans rfl) (downN.trans rfl)))
-      inv' v61 (by rw [redirect']; exact noStale1) clean1 (Or.inr clock)
 
 /-- The routed relation reads its own state directly. It says nothing of the IPv4 error count. -/
 theorem routedV4View_self
@@ -314,8 +305,5 @@ theorem ipNativeRoutedAt_arrive_v4_fragment
 
 end
 
-#print axioms routed_v4_fragment_arrival
-#print axioms ipNativeRoutedAt_v4_fragment_receipt
-#print axioms ipNativeRoutedAt_arrive_v4_fragment
 
 end StackGlue.Poll

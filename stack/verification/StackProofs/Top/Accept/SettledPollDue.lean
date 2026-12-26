@@ -127,7 +127,7 @@ theorem TcpDueKept.poll (kept : TcpDueKept before) (reached : PublicReached p be
     (there : PublicReached p after n) {answer : iface.PollResult}
     (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) : TcpDueKept after := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, entry, loop, _, sweep, same, _⟩ := poll_answered ran 0#usize
+  obtain ⟨_, _, _, _, _, _, _, _, _, entry, loop, _, sweep, _, same, _⟩ := poll_answered ran 0#usize
   obtain ⟨here, covers⟩ := kept.at_loop reached there ran entry loop same
   refine .of_poll (reached.poll_sets_tcp_clock ran) ?_
   have covers := loop_covers loop sweep here covers

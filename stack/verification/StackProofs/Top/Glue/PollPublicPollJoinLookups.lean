@@ -77,7 +77,8 @@ private theorem udp_told {next : p.UdpTable} (run : sockets.udp.UdpSockets.unblo
   have fields := (udp_unblocked_of_run (udpRowsOkOfLawful p.storage.udpLayer.rows) since.state.body.count told).1.fields
   have aged : UdpTableAged p.udp before.sockets.udp { before.sockets.udp with udp := layer } :=
     .of_rows rfl rfl rfl (udpUnblocked_aged p.storage.udpLayer told)
-  exact (at_.udpStep (synced.withUdp (by rw [fields]; rfl)) (items := []) (List.forall_mem_nil _) after (List.append_nil _).symm
+  exact (at_.udpStep (synced.withUdp (by rw [fields]; rfl)) (items := []) (List.forall_mem_nil _) after
+    (List.append_nil _).symm
     (aged.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows)
     (aged.rooms p.storage.udpEntries at_.udp.rooms) (·.resolve_right nofun)
     (.of_entries rfl fun _ => rfl)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩

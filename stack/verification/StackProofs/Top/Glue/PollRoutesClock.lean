@@ -48,11 +48,15 @@ theorem ip_routes_now_kept : RestKept p isIp now IpRoutesNow where
     | refused _ ran _ dropped _ => exact (asked ran).unsent StackDriven.ipMem_laws dropped
     | deferred _ ran _ _ _ kept _ _ => exact (asked ran).deferred_for StackDriven.ipMem_laws kept
     | link | ip => cases planned
-  tcp := fun at_ step => by
+  tcp := fun at_ on step => by
+    obtain rfl | rfl := on
+    case inr => obtain ⟨clock, ip, _⟩ := tcp_step_full_link step; exact at_.same clock ip
     obtain ⟨clock, ip | ⟨_, _, _, wrapped⟩⟩ := tcp_step_sent_ip_step step
     · exact at_.same clock ip
     · exact at_.wrap clock wrapped
-  udp := fun at_ step => by
+  udp := fun at_ on step => by
+    obtain rfl | rfl := on
+    case inr => obtain ⟨clock, ip, _⟩ := udp_step_full_link step; exact at_.same clock ip
     obtain ⟨⟨_, ops⟩, _, clock, _⟩ := udp_step_sent_lower_ops isIp p.driver p.tcp p.udp step
     cases ops <;> first | exact at_.same clock ‹_› | exact at_.wrap clock ‹_›
 

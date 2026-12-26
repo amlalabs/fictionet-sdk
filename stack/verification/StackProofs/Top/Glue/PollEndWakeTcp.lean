@@ -371,7 +371,8 @@ private theorem tcp_loop_kept :
 omit laws in
 /-- What a phase does last: TCP told that it may send is due, and so it is where its two calls ran. -/
 private theorem settle_tcp {s out : p.State} {ended : EgressEnd} {marked : Bool} {answer : Bool × Bool}
-    (here : TcpInLoop p tcpIdle s) (run : ended.settle p.tcp p.udp s marked = ok (answer, out)) : TcpInLoop p false out := by
+    (here : TcpInLoop p tcpIdle s) (run : ended.settle p.tcp p.udp s marked = ok (answer, out)) :
+    TcpInLoop p false out := by
   refine ⟨?_, nofun⟩
   obtain ⟨turn, -⟩ | ⟨-, _, _, _, -, over, -, -, rfl⟩ := EgressEnd.settle_ran run
   · cases turn with

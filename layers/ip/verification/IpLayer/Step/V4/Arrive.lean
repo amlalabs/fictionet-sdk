@@ -43,7 +43,8 @@ structure V4ArriveAfterPre
   inv : IpInv mem c e4 e6 g4 g6 s1 q0
   sent4 : q0.sent4 = q.sent4
   limit_last : s'.host.limit.last = s1.host.limit.last
-  outcome : (a = .Done ∧ s' = s1 ∧ Whole4 (wire p.val) ∧ v4Protocol (wire p.val) = 1 ∧
+  outcome : (a = .Done ∧ s' = s1 ∧
+     (∀ link, Whole.controlOnly (hostOf c e4 e6 g4 g6) [] (.input (.ipv4 (wire p.val) link))) ∧
      IpLayerFrontFitting.LeftOwed mem s.host now) ∨
    ∃ ev q',
    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧
@@ -94,7 +95,7 @@ structure V4ArrivePost
 
 /-- **100% unconditional IPv4 arrival refinement (`v4.arrive`)**:
 - Non-ICMP transport packets NEVER bail out on `icmp.len > 0`!
-- Only ICMPv4 Echo/Redirect (`v4Protocol = 1`) can bail out when `0 < s.host.icmp.len.val` (Form 2 `controlOnly`).
+- Only an ICMPv4 Echo Request can bail out while the queue of owed messages is full (Form 2 `controlOnly`).
 - Fragments refine `Whole.Step.recv4` (early drops) or `Whole.Step.frag4` (+ optional `dropReasm4`/`completeReasmIcmp4`/`Held` with `V4HeldData`).
 - Preserves `s'.host.now.val = max now.val s.host.now.val` whenever a timed event is logged, and `s'.host.now = s.host.now` whenever only untimed events (or bail-out) occur! -/
 theorem v4_arrive_spec
@@ -259,7 +260,7 @@ theorem v4_arrive_spec
         obtain ⟨h1, hinv1, hlim1, hnil1, hcons1⟩ := hset.host
         have hres := hset.outcome
         rcases hres with ⟨ev, q', hst, hbel, habv, hup, hdwn, htm, hinv', hlim', hs4', he6'⟩ |
-            ⟨rfl, hlim0, hp1v, hrest, hinv0, hnil0⟩
+            ⟨rfl, hlim0, hctl, hrest, hinv0, hnil0⟩
         · refine ⟨a, { s with host := h' }, {
             run := harr_op,
             not_refused := by cases a <;> simp at ha_ok ⊢,
@@ -299,7 +300,7 @@ theorem v4_arrive_spec
               inv := hinv0,
               sent4 := by rw [hq0],
               limit_last := rfl,
-              outcome := Or.inl ⟨rfl, rfl, hwh, hp1v, hrest⟩ }⟩ }⟩
+              outcome := Or.inl ⟨rfl, rfl, hctl, hrest⟩ }⟩ }⟩
 
 end IpLayerV4
 

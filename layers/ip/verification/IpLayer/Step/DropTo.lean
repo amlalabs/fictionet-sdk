@@ -146,21 +146,21 @@ theorem revalidate_owed6_spec
 
 /-- IP once the link could not resolve `hop`, but for the messages it owes: it has no Redirect through the hop and no
 wait for it, and keeps the notice of an IPv6 one. -/
-def gaveUp (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hop : fictionet_core.addresses.Address) (resolution : U64) :
+def gaveUp (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hop : fictionet_core.addresses.Address) :
     Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
   let waited := ip.retry.any fun wait => decide (addrOf wait.1 = addrOf hop)
   { ip with
     host := { ip.host with redirect4_set := holdsPast ip.host hop }
     deferred_at := if waited then core.num.U64.MAX else ip.deferred_at
     retry := if waited then none else ip.retry
-    failed_v6 := match (generalizing := false) hop with | .V4 _ => ip.failed_v6 | .V6 _ => resolution }
+    failed_v6 := match (generalizing := false) hop with | .V4 _ => ip.failed_v6 | .V6 hop6 => core.num.U128.from_be_bytes hop6 }
 
 /-- What `Ip::unreachable` returns: IP that gave the hop up, without the owed messages to it. -/
 theorem unreachable_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hop : fictionet_core.addresses.Address} {resolution : U64} {left}
+    {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hop : fictionet_core.addresses.Address} {left}
     (dropped : icmp.Icmp.drop_to mem ip.host.icmp hop = ok left) :
-    Ip.unreachable mem ip hop resolution =
-      ok { gaveUp ip hop resolution with host := { (gaveUp ip hop resolution).host with icmp := left } } := by
+    Ip.unreachable mem ip hop =
+      ok { gaveUp ip hop with host := { (gaveUp ip hop).host with icmp := left } } := by
   unfold Ip.unreachable gaveUp
   rw [dropped, bind_ok]
   cases hop <;> rcases ip.retry with _ | ⟨waited, _⟩ <;>
@@ -173,14 +173,14 @@ theorem unreachable_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (hop : fictionet_core.addresses.Address) (resolution : U64) :
-    ∃ s', Ip.unreachable mem s hop resolution = ok s' ∧ s'.host.now = s.host.now ∧
+    (hop : fictionet_core.addresses.Address) :
+    ∃ s', Ip.unreachable mem s hop = ok s' ∧ s'.host.now = s.host.now ∧
       IpInv mem c e4 e6 g4 g6 s' (hopLost hop q) := by
   obtain ⟨i, hdropPost⟩ :=
     drop_to_spec mem hinv.memLaws s.host.icmp q.owed hop hinv.owed hinv.icmpCountHalf
   have hi := hdropPost.run; have hc := hdropPost.count_eq; have hsz := hdropPost.size_eq
   have hO := hdropPost.owes
-  refine ⟨_, unreachable_run (resolution := resolution) hi, rfl, ?_⟩
+  refine ⟨_, unreachable_run hi, rfl, ?_⟩
   exact
     IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .redirect4Set, .deferredAt] [.owed, .paths]
         (by ip_frame_same [hdropPost.count_eq, hdropPost.size_eq])
@@ -203,10 +203,10 @@ theorem unreachable_spec
 /-- What a run of `Ip::unreachable` did: it dropped the owed messages to the failed hop, and left the state of
 `unreachable_run`. -/
 theorem unreachable_ran {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hop : fictionet_core.addresses.Address} {resolution : U64}
-    (ran : Ip.unreachable mem ip hop resolution = ok ip') :
+    {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hop : fictionet_core.addresses.Address}
+    (ran : Ip.unreachable mem ip hop = ok ip') :
     ∃ left, icmp.Icmp.drop_to mem ip.host.icmp hop = ok left ∧
-      ip' = { gaveUp ip hop resolution with host := { (gaveUp ip hop resolution).host with icmp := left } } := by
+      ip' = { gaveUp ip hop with host := { (gaveUp ip hop).host with icmp := left } } := by
   have read := ran
   unfold Ip.unreachable at read
   obtain ⟨left, dropped, -⟩ := Library.bind_ok_inv read

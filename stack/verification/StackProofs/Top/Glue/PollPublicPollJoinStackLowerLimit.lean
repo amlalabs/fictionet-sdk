@@ -1,3 +1,4 @@
+import StackProofs.Effect.Tx.PrepareIp
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressPrepare
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressEmit
@@ -73,6 +74,10 @@ theorem wrap_free (s : ArrayLink) (d : Usize) (now : U64) (request : fictionet_i
 
 theorem wake_free (s : ArrayLink) (d : Usize) : wake Mem (withLimit d s) = wake Mem s := wake_same Mem s d
 
+theorem takes_known_free (s : ArrayLink) (d : Usize) (hop : fictionet_core.addresses.Address) :
+    fictionet_layer_link.Link.takes_known Mem (withLimit d s) hop = fictionet_layer_link.Link.takes_known Mem s hop :=
+  rfl
+
 theorem advance_free (s : ArrayLink) (d : Usize) (now : U64) :
     fictionet_layer_link.Link.advance Mem (withLimit d s) now =
       (fictionet_layer_link.Link.advance Mem s now >>= fun r => ok (withLimit d r)) := by
@@ -84,23 +89,38 @@ end Link
 /-- Stated on the fields, so that each rewrites the call in any body. -/
 theorem sync_link_due_free (a b c e : U64) (f : U32 × U128)
     (g : fictionet_layer_udp.memory.Addresses (Std.Array U32 4#usize) (Std.Array U128 4#usize)) (h : Usize × Usize)
-    (link : ArrayLink) (ip : StackDriven.IpState R MB) (turn : layer.Turn) (d : Usize) :
-    Stack.sync_link_due (Stack.mk a b c e f g h (withLimit d link) ip turn) =
-      (Stack.sync_link_due (Stack.mk a b c e f g h link ip turn) >>= fun r => ok (limited d r)) := by
+    (link : ArrayLink) (ip : StackDriven.IpState R MB) (turn : layer.Turn) (lookups : Lookups)
+    (d : Usize) :
+    Stack.sync_link_due (Stack.mk a b c e f g h (withLimit d link) ip turn lookups) =
+      (Stack.sync_link_due (Stack.mk a b c e f g h link ip turn lookups) >>= fun r => ok (limited d r)) := by
   unfold Stack.sync_link_due
   by_cases due : link.due < link.arp_due <;>
     simp only [due, ↓reduceIte, bind_tc_eq, Std.bind_ok, limited, withLimit]
 
-local macro "lower_free" "[" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| (
+theorem puts_off_free (a b c e : U64) (f : U32 × U128)
+    (g : fictionet_layer_udp.memory.Addresses (Std.Array U32 4#usize) (Std.Array U128 4#usize)) (h : Usize × Usize)
+    (link : ArrayLink) (ip : StackDriven.IpState R MB) (turn : layer.Turn) (lookups : Lookups)
+    (request : fictionet_interface_packets.Frame U32) (d : Usize) :
+    tx.Stack.puts_off (Stack.mk a b c e f g h (withLimit d link) ip turn lookups) request =
+      (tx.Stack.puts_off (Stack.mk a b c e f g h link ip turn lookups) request >>= fun r => ok (putSnd d r)) := by
+  rw [StackEffect.Tx.puts_off_eq, StackEffect.Tx.puts_off_eq, takes_known_free]
+  split
+  · rfl
+  · simp only [bind_tc_eq, Std.bind_assoc, Std.bind_ok]
+    refine bind_congr' fun known => ?_
+    cases known <;> rfl
+
+local macro "limit_out" "[" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic|
   simp only [$ls,*, limited, putFst, putSnd, putMid, limitSnd, limitFst, prepare_free, emit_free, header_free,
-    want_retry_free, wrap_free, wake_free, advance_free, sync_link_due_free, bind_tc_eq, Std.bind_assoc, Std.bind_ok, uncurry_eta]
+    want_retry_free, wrap_free, wake_free, advance_free, sync_link_due_free, puts_off_free, bind_tc_eq, Std.bind_assoc,
+    Std.bind_ok, uncurry_eta])
+
+local macro "lower_free" "[" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| (
+  limit_out [$ls,*]
   repeat' (first
     | rfl
-    | (refine bind_congr' (fun _ => ?_)
-       try simp only [$ls,*, limited, putFst, putSnd, putMid, limitSnd, limitFst, prepare_free, emit_free, header_free,
-         want_retry_free, wrap_free, wake_free, advance_free, sync_link_due_free, bind_tc_eq, Std.bind_assoc, Std.bind_ok, uncurry_eta])
-    | (split <;> try simp only [$ls,*, limited, putFst, putSnd, putMid, limitSnd, limitFst, prepare_free, emit_free, header_free,
-         want_retry_free, wrap_free, wake_free, advance_free, sync_link_due_free, bind_tc_eq, Std.bind_assoc, Std.bind_ok, uncurry_eta, *]))))
+    | (refine bind_congr' (fun _ => ?_); try limit_out [$ls,*])
+    | (split <;> (try simp only [*]) <;> try limit_out [$ls,*]))))
 
 theorem prepare_link_free (s : Stack R MB) (d : Usize) :
     tx.Stack.prepare_link (limited d s) = (tx.Stack.prepare_link s >>= fun r => ok (putSnd d r)) := by

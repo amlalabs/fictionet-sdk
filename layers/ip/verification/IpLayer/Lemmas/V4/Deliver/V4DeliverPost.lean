@@ -73,7 +73,7 @@ structure V4DeliverBailed
     Prop where
   arrival_done : a = .Done
   limit_last : h'.limit.last = s.host.limit.last
-  icmp_protocol : v4Protocol (wire p.val) = 1
+  control : ∀ link, Whole.controlOnly (hostOf c e4 e6 g4 g6) [] (.input (.ipv4 (wire p.val) link))
   /-- The owed queue, settled at the arrival's time, still holds a message. -/
   owed_left : IpLayerFrontFitting.LeftOwed mem s.host now
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } q0

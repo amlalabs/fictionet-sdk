@@ -1,3 +1,4 @@
+import IpLayer.Effect.V4.DeliverIcmp
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalSettle
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalV4Icmp
 import StackProofs.Top.Glue.PollEntryIpNativeV4Echo
@@ -59,7 +60,6 @@ theorem native_v4_deliver_echo
   let t := max now.val s.host.now.val
   have hlen : (wire p.val).length = p.length := wire_length p.val
   have hp1v : v4Protocol (wire p.val) = 1 := by rw [← hpr, icmp]; rfl
-  have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
   have hhl_tl : v4HeaderLen (wire p.val) ≤ v4TotalLength (wire p.val) := hwf.fields.header_le_total
   have htl_le : v4TotalLength (wire p.val) ≤ p.length := by rw [← hlen]; exact hwf.fields.total_le_len
   obtain ⟨msg, hmsg_op, hmsg_eq, hmsg_len⟩ := ok_of_spec (show
@@ -114,25 +114,16 @@ theorem native_v4_deliver_echo
   let echoK : StackHost R MB → Result (fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
-      fictionet_interface_packets.Taken × StackHost R MB) := fun hx => do
-    let (now1, host2) ← Host.tick mem hx now
-    let host3 ← if host2.routes4_len != 0#usize then Host.set_now mem host2 now1 else ok host2
-    let i2 ← Slice.index_usize msg 4#usize
-    let i3 ← Slice.index_usize msg 5#usize
-    let i4 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i2, i3]))
-    let i5 ← Slice.index_usize msg 6#usize
-    let i6 ← Slice.index_usize msg 7#usize
-    let i7 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i5, i6]))
-    let host4 ← v4.echo mem host3 h { identifier := i4, sequence := i7 } p
-    ok (fictionet_core.layer.Arrival.Done, host4)
+      fictionet_interface_packets.Taken × StackHost R MB) :=
+    IpEffect.echoAnswered mem now h msg p
   have deliveryPrefix : v4.deliver mem s.host now h { cast := .Ours, link := link } p =
       (if s.host.icmp.len >= s.host.icmp.count then do
         let host ← Host.settle_owed mem s.host now
         if host.icmp.len >= host.icmp.count then ok (.Done, host) else echoK host
       else echoK s.host) := by
-    unfold v4.deliver v4.icmp
-    simp only [hicmp_n, icmp, ↓reduceIte, taken, bind_ok, hmsg_op, hcsum_op, sumZero, notShort,
-      decide_false, bne_self_eq_false, Bool.or_self, Bool.false_eq_true, hkind_op, kindEq]
+    rw [IpEffect.deliver_icmp_eq mem s.host now { cast := .Ours, link := link } ⟨taken, icmp, hmsg_op, hcsum_op⟩]
+    simp only [sumZero, notShort, decide_false, bne_self_eq_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
+      hkind_op, kindEq, show IpEffect.castOurs .Ours = ok true from rfl, bind_ok]
     rfl
   have normalizedVal : min now.val (U64.max - 1) = now.val := by rw [← callNow_val, normalized]
   -- The answer from a host whose reply ring has room: `s.host` itself, or the settled one.
@@ -176,7 +167,7 @@ theorem native_v4_deliver_echo
         intro β f
         rw [tick.run, bind_ok, bind_ok]
         rfl
-      dsimp only [echoK]
+      dsimp only [echoK, IpEffect.echoAnswered]
       rw [assoc, ticks, bind_tc_ok]
       simp only [hi2, hi3, hi5, hi6, lift, bind_ok]
       change (do let finish ← v4.echo mem host1 h { identifier := idU, sequence := sqU } p; ok (layer.Arrival.Done, finish)) = _

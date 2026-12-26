@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderModel
+import StackProofs.Top.Glue.PollRefusedCalls
 
 /-! # Two ends of the recording device say which calls were made
 
@@ -46,6 +47,49 @@ private theorem asked_of {dev : D × List (PublicDeviceEntry D)} {len : Usize} {
   obtain ⟨⟨_, back'⟩, native, rest⟩ := Library.bind_ok_inv transmit
   cases Library.ok_inj rest
   exact ⟨back', native, fun _ => rfl⟩
+
+/-- Behind a call that found room, a refusal on the one side is a refusal on the other. -/
+private theorem refused_later {A B : Type} {one : PublicDeviceCall A} {own : List (PublicDeviceCall A)}
+    {two : PublicDeviceCall B} {calls : List (PublicDeviceCall B)} (room : ∀ now len, two ≠ .noRoom now len)
+    (same : PublicDeviceCall.NoneRefused own → PublicDeviceCall.NoneRefused calls)
+    (none_ : PublicDeviceCall.NoneRefused (one :: own)) : PublicDeviceCall.NoneRefused (two :: calls) :=
+  (PublicDeviceCall.noneRefused_cons room).2 (same fun now len here => none_ now len (List.mem_cons_of_mem _ here))
+
+/-- The list at the second end is the calls of the device itself, and a call refused on the one was refused on the other. -/
+theorem PublicDeviceOrder.entries {dev next : D × List (PublicDeviceEntry D)}
+    {entries : List (PublicDeviceEntry (D × List (PublicDeviceEntry D)))}
+    {calls : List (PublicDeviceCall (D × List (PublicDeviceEntry D)))}
+    (order : PublicDeviceOrder (recordingDevice driver) dev entries calls next) :
+    ∃ more own, next.2 = dev.2 ++ more ∧ PublicDeviceOrder driver dev.1 more own next.1 ∧
+      (PublicDeviceCall.NoneRefused own → PublicDeviceCall.NoneRefused calls) := by
+  induction order with
+  | done => exact ⟨[], [], (List.append_nil _).symm, .done _, fun _ => .nil⟩
+  | nothing receive _ ih =>
+    obtain ⟨native, list⟩ := received_of receive
+    obtain ⟨_, _, whole, order, same⟩ := ih
+    exact ⟨_, _, by rw [whole, list, List.append_assoc]; rfl, .nothing native order,
+      refused_later (fun _ _ no => nomatch no) same⟩
+  | received receive release _ ih =>
+    obtain ⟨native, list⟩ := received_of receive
+    obtain ⟨native', list'⟩ := released_of release
+    obtain ⟨_, _, whole, order, same⟩ := ih
+    exact ⟨_, _, by rw [whole, list', list, List.append_assoc, List.append_assoc]; rfl,
+      .received (limit := 0#usize) native native' order,
+      refused_later (fun _ _ no => nomatch no) same⟩
+  | noRoom transmit unavailable _ ih =>
+    obtain ⟨_, native, given⟩ := asked_of transmit
+    obtain ⟨_, _, whole, order, -⟩ := ih
+    rw [given] at whole order
+    exact ⟨_, _, by rw [whole, List.append_assoc]; rfl, .noRoom native unavailable order,
+      fun none_ => (none_ _ _ (List.mem_cons_self ..)).elim⟩
+  | @wrote _ _ _ _ _ _ _ _ _ write _ _ transmit enough length filled send operation _ ih =>
+    obtain ⟨_, native, given⟩ := asked_of transmit
+    rw [given] at send
+    obtain ⟨native', list⟩ := sent_of send
+    obtain ⟨_, _, whole, order, same⟩ := ih
+    exact ⟨_, _, by rw [whole, list, List.append_assoc, List.append_assoc]; rfl,
+      .wrote native enough length filled native' (by rw [write.plain_operation, operation]) order,
+      refused_later (fun _ _ no => nomatch no) same⟩
 
 /-- The receives, each with its release, and the time there was none. -/
 theorem RxDeviceTrace.entries {dev next : D × List (PublicDeviceEntry D)} {frames : List (Slice U8)}

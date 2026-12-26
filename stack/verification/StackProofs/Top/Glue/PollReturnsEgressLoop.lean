@@ -283,7 +283,8 @@ private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p
     obtain ⟨⟨_, resume⟩, out, settled, live⟩ := live.settle marked ended
     refine ⟨out, _, resume, ⟨_, _, _, .ready drained rounds, settled⟩, live, fun on => ?_⟩
     subst on
-    have turn (has : s.ifaceState.stack.lookups = .Now) := rounds_keep_now.rounds rounds (rounds_keep_now.drain drained has)
+    have turn (has : s.ifaceState.stack.lookups = .Now) :=
+      rounds_keep_now.rounds rounds (rounds_keep_now.drain drained has)
     cases ended with
     | full => cases EgressEnd.full_stops settled
     | again => cases Library.ok_inj settled; exact .inr ⟨turn, le, .inl less⟩
@@ -306,7 +307,8 @@ private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p
 still owe, then the work of the transports, then IP's. -/
 private noncomputable def resumeLeft (b : PublicBase p) (tick : U64) (s : p.State) : Nat × Nat × Nat × Nat :=
   let link := s.ifaceState.stack.link
-  (if s.ifaceState.stack.lookups = .Now then 0 else 1, 2 * LinkDriven.pullsLeft tick link + if link.owed_up_len = 0#usize then 1 else 0, egressLeft b tick s,
+  (if s.ifaceState.stack.lookups = .Now then 0 else 1,
+    2 * LinkDriven.pullsLeft tick link + if link.owed_up_len = 0#usize then 1 else 0, egressLeft b tick s,
     ipLeft s.ifaceState.stack)
 
 private abbrev Less : Nat × Nat × Nat × Nat → Nat × Nat × Nat × Nat → Prop :=

@@ -28,7 +28,7 @@ theorem IpNativeUnifiedAt.v6_control_waits {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six�
     unfold IpEvolvedState.takenFor6
     dsimp only
     split <;> rfl
-  refine ⟨(st.takenFor6 c₀ t p).v6, fun d named => ⟨s.host.now, atSt.now_eq, ?_⟩, ?_⟩
+  refine ⟨none, (st.takenFor6 c₀ t p).v6, (fun _ no => by cases no), fun d named => ⟨s.host.now, atSt.now_eq, ?_⟩, ?_⟩
   · have takes := takenFor6_takes d named
     rw [← clock.resolve_left (by rw [named]; nofun)] at takes
     unfold IpEvolvedState.takes6 at takes ⊢

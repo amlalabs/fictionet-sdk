@@ -12,7 +12,7 @@ joined `(transportsTakes TcpMem UdpMem).LayerInst` operations at the native
 `tick` and `token`, matching the generated `layer.Pair`'s intermediate turn and
 holder, switching the turn on refusal or deferral, preserving the opposite
 transport and holder, and requiring zero lower prepare or quiet premise.
-Feeds `Machines.Calls.scheduledUpperRetry.of_refusal` and `.of_deferral`. -/
+Feeds `UpperRetry`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack

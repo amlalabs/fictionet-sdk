@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicPollJoinParts
-import LayerJoin.ChainIdle
+import StackProofs.Top.Glue.PollUpperRetry
 
 /-! # What one transport turn adds to the joined history
 
@@ -18,7 +18,7 @@ section Retry
 variable {L U Bl Ab Ab' Rq Rq' Rd Rf Ur Ur' Q A Q' A' N KL KU : Type}
 
 /-- A refused or deferred SEND adds deferrals to what crossed the join, and nothing else. -/
-theorem scheduledUpperRetry.keeps_history_grown
+theorem UpperRetry.keeps_history_grown
     {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
     {api₁ : Api L Q A} {api₂ : Api U Q' A'} {b₁ b₂ : Nat}
@@ -35,59 +35,27 @@ theorem scheduledUpperRetry.keeps_history_grown
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
     (timeOk : okT tick)
     (inv : ChainInv lo up lowerInv upperInv s history)
-    (retry : scheduledUpperRetry lo.LayerInst up.LayerInst s tick = ok (some after)) :
+    (retry : UpperRetry lo.LayerInst up.LayerInst s tick after) :
     ∃ nextHistory, GrownOnly True (callTime tick) history nextHistory ∧ ChainInv lo up lowerInv upperInv after nextHistory := by
   obtain ⟨lowerHistory, upperHistory, lowerLive, upperLive, linked, below, came,
     down, out, above, lost, deferrals⟩ := inv
-  obtain ⟨answer, upper, preparedHistory, prepared, grewUpper, keptUpper, outputs⟩ :=
-    upperLaws.prepare tick timeOk upperLive
-  cases answer with
-  | none => simp [scheduledUpperRetry, prepared] at retry
-  | some unit =>
-    obtain ⟨_, _, _, refuseUpper, deferUpper⟩ := outputs unit rfl
-    obtain ⟨resolved, lower, header, keptLower, _, _, refuseLower⟩ :=
-      lowerLaws.header unit.requested lowerLive
-    obtain ⟨next, grew, linked, below, came, down, out, above, lost, deferrals⟩ :=
-      chain_grown (GrownOnly.refl (P := False) (now := callTime tick) lowerHistory) grewUpper
-        linked below came down out above lost deferrals
-    cases resolved with
-    | Now _ => simp [scheduledUpperRetry, prepared, header] at retry
-    | Never why =>
-      obtain ⟨written, unsent, keptUpper⟩ := refuseUpper why
-      have eq := Option.some.inj (Library.ok_inj
-        ((scheduledUpperRetry.of_refusal prepared header unsent).symm.trans retry))
-      subst after
-      exact ⟨next, grew.mono fun _ => trivial, _, _, refuseLower why rfl tick timeOk, keptUpper,
-        ⟨by simp [linked.up], by simp [Item.asked, linked.down], by simp [linked.failed],
-          by simp [linked.waiting]⟩, by simp [below], by simp [came], by simp [down],
-        by simp [out], by simp [above], lost, by simp [deferrals.lower], by simp [deferrals.upper],
-        by simp [deferrals.resolving], by simp [deferrals.failed]⟩
-    | Later =>
-      obtain ⟨wanted, want, keptWanted⟩ := lowerLaws.want tick timeOk unit.requested keptLower
-      obtain ⟨token, lowerWritten, resolving, keptResolved⟩ := res.resolving unit.requested keptWanted
-      obtain ⟨defaultWritten, defaultDeferred, defaultKept⟩ := deferUpper
-      obtain ⟨waiting, written, wait, deferred, keptDeferred⟩ : ∃ waiting written,
-          (match token with
-            | none => ok upper
-            | some t => up.LayerInst.waiting_for_v6 upper t) = ok waiting ∧
-          up.LayerInst.deferred waiting tick = ok written ∧
-          upperInv written ((preparedHistory ++ token.toList.map fun t => Ev.waiting t.val) ++
-            [Ev.deferred (callTime tick)]) := by
-        cases token with
-        | none => exact ⟨upper, defaultWritten, rfl, defaultDeferred, by simpa using defaultKept⟩
-        | some t =>
-          obtain ⟨waiting, written, wait, deferred, kept⟩ :=
-            res.waiting t keptWanted resolving timeOk defaultDeferred defaultKept upperLive prepared keptUpper
-          exact ⟨waiting, written, wait, deferred, by simpa using kept⟩
-      have eq := Option.some.inj (Library.ok_inj
-        ((scheduledUpperRetry.of_deferral prepared header want resolving wait deferred).symm.trans retry))
-      subst after
-      obtain ⟨linked, below, came, down, out, above, lost, deferrals⟩ :=
-        chain_resolution_step token linked below came down out above lost deferrals
-      obtain ⟨last, grewLast, linked, below, came, down, out, above, lost, deferrals⟩ :=
-        chain_grown (GrownOnly.refl (P := False) (now := callTime tick) _)
-          (GrownOnly.one (P := True) trivial _) linked below came down out above lost deferrals
-      exact ⟨last, (grew.mono fun _ => trivial).trans (grewLast.mono fun _ => trivial), _, _, keptResolved, keptDeferred, linked, below, came, down, out, above, lost, deferrals⟩
+  obtain ⟨_, grewUpper, ended⟩ := retry.histories lowerLaws upperLaws res timeOk lowerLive upperLive
+  obtain ⟨next, grew, linked, below, came, down, out, above, lost, deferrals⟩ :=
+    chain_grown (GrownOnly.refl (P := False) (now := callTime tick) lowerHistory) grewUpper
+      linked below came down out above lost deferrals
+  rcases ended with ⟨_, _, _, -, keptLower, keptUpper⟩ | ⟨token, keptLower, keptUpper⟩
+  · exact ⟨next, grew.mono fun _ => trivial, _, _, keptLower, keptUpper,
+      ⟨by simp [linked.up], by simp [Item.asked, linked.down], by simp [linked.failed],
+        by simp [linked.waiting]⟩, by simp [below], by simp [came], by simp [down],
+      by simp [out], by simp [above], lost, by simp [deferrals.lower], by simp [deferrals.upper],
+      by simp [deferrals.resolving], by simp [deferrals.failed]⟩
+  · obtain ⟨linked, below, came, down, out, above, lost, deferrals⟩ :=
+      chain_resolution_step token linked below came down out above lost deferrals
+    obtain ⟨last, grewLast, linked, below, came, down, out, above, lost, deferrals⟩ :=
+      chain_grown (GrownOnly.refl (P := False) (now := callTime tick) _)
+        (GrownOnly.one (P := True) trivial _) linked below came down out above lost deferrals
+    exact ⟨last, (grew.mono fun _ => trivial).trans (grewLast.mono fun _ => trivial), _, _, keptLower, keptUpper,
+      linked, below, came, down, out, above, lost, deferrals⟩
 
 end Retry
 
@@ -116,7 +84,6 @@ theorem framesOf_sent {P : Prop} {now : Nat} {more : List LinkEv} (grew : GrownO
 
 end Frames
 
-#print axioms scheduledUpperRetry.keeps_history_grown
 #print axioms framesOf_grown
 #print axioms framesOf_sent
 

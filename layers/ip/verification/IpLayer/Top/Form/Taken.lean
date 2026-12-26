@@ -168,12 +168,13 @@ theorem takenStep_six {wide cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole
   | _ => simp only [TakenStep] at hs; exact Whole.step_six hs
 
 /-- An input that may wait while the ring of owed messages is full, at the time `t`: one that concerns
-IP's control messages only, for the host that accepts it. That host may take one address in, by its
-routes at that very time. -/
+IP's control messages only, for the host that accepts it. That host may take one address of each
+family in, by its routes at that very time. -/
 def IpEvolvedState.ControlOnlyAt (c₀ : Config) (st : IpEvolvedState) (t : Nat) (b : Whole.Below) :
     Prop :=
-  ∃ address : Option U128,
-    (∀ d, address = some d → ∃ clock : U64, clock.val = t ∧ st.takes6 clock d = true) ∧
-      Whole.controlOnly (hostConfigTaking (st.hostConfig c₀) { v6 := address }) [] b
+  ∃ (four : Option U32) (six : Option U128),
+    (∀ d, four = some d → ∃ clock : U64, clock.val = t ∧ st.takes4 clock d = true) ∧
+    (∀ d, six = some d → ∃ clock : U64, clock.val = t ∧ st.takes6 clock d = true) ∧
+      Whole.controlOnly (hostConfigTaking (st.hostConfig c₀) { v4 := four, v6 := six }) [] b
 
 end IpLayerTop

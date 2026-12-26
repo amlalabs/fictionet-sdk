@@ -86,7 +86,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
           · exact Or.inr (by rw [← hC]; exact h2)
         clear hC
         omega
-      rcases hres with ⟨rfl, hs_eq, _, hp1, hfits⟩ |
+      rcases hres with ⟨rfl, hs_eq, control, hfits⟩ |
         ⟨ev, q', hstep, hbel, habv, hdwn, htm, hbody⟩
       · right
         obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s') hrun
@@ -94,7 +94,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
           { runs := hrun_preC, host := hH_pre, inv := by rw [hs_eq]; exact hinv1, v6_entries := hinv6_pre,
             kept := kept_offered _ hkept_pre, now_eq := by rw [hs_eq]; exact hnow_pre }
           hat_pre (by rw [hs_eq, ← hclk_pre]; exact hmove_pre _ _ hinv1.agedLe (Or.inl rfl) (Or.inl rfl))
-        exact ⟨rfl, howes_of_fits now hinv hinv6 (hinv.unfinished hrun) hfits, controlOnly_of_now hrun hHq.now hp1, es_c, ⟨c, e6, hc, q_c, hrel_c⟩,
+        exact ⟨rfl, howes_of_fits now hinv hinv6 (hinv.unfinished hrun) hfits, controlOnly_of_now hrun hHq.now (control (castOf link)), es_c, ⟨c, e6, hc, q_c, hrel_c⟩,
           hat_c, hon_c⟩
       · left
         rw [← hclk_pre] at htm hbody
