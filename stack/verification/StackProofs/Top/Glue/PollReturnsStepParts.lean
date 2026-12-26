@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Decide
 import StackProofs.Top.Glue.PollReturnsRoom
 import StackProofs.Top.Glue.PollReturnsUnitSends
 import StackProofs.Top.Glue.PollReturnsUnitCarried
@@ -23,7 +24,7 @@ theorem IpCarries.stack_header {s : Stack p.R p.MB} {rq answer} (carries : IpCar
     ∃ sending, tx.Stack.tx_ip_header { s with turn } rq = ok sending ∧
       (sending = answer ∨ ∃ why, sending = .Never why) := by
   obtain ⟨carried, family⟩ : ∃ b, fictionet_layer_link.Link.supports_family linkMem s.link rq.destination = ok b :=
-    ⟨_, link_supports_family_eq s.link rq.destination⟩
+    ⟨_, LinkEffect.supports_family_eq linkMem s.link rq.destination⟩
   have decides : fictionet_layer_ip.Host.header_for (ipMem p.R p.MB) s.ip.host { rq with options := () } = ok answer :=
     carries.decides
   unfold tx.Stack.tx_ip_header

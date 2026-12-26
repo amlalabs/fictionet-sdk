@@ -894,7 +894,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     hrto_fl hpers_fl (fun htw => absurd htw hntw')
     (fun _ => ⟨htw_far, htwf_false⟩) hut_v hidle_pos hidle_ex hwake_eq
     hftw hkam_wf hutm_wf hidle_iff hrlo hrhi hkaf hus hos hlh hps hmatch'
-    (peerFin_ecn_hold_clock hRows hslot hopen env hgo htk
+    (peerFin_ecn_hold_clock hRows hslot hopen env hgo htk (by rw [hcw_st]; nofun)
       (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk hnow_le hnow' hrhi hrlo
       (fun _ => by
         rcases hverd with hv | hv

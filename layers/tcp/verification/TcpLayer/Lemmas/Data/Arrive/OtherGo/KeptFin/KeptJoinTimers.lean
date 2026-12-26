@@ -535,7 +535,7 @@ theorem kept_join_timers
       exact ⟨rfl, rfl, hidl⟩
     obtain ⟨e_kao, e_kaf, _, e_pr0⟩ := hkao_on_all hon0
     exact idleClauses_of_rearm c' (hidle'.trans hon0) hft' (by rw [hkam']; exact o_kam)
-      (by rw [hutm']; exact o_utm) e_kao e_pr0 (e_kaf.trans hnow'.symm)
+      (by rw [hutm']; exact o_utm) e_pr0 (e_kaf.trans hnow'.symm)
       (by rw [hos', hnow']; exact hos2) (by rw [hsend']; exact hisu2) hkOn.1 hkOn.2.1
       (by rw [k_tm, tmI]; exact hkOn.2.2)
   refine ⟨hcms', howes', hgen', hrt',

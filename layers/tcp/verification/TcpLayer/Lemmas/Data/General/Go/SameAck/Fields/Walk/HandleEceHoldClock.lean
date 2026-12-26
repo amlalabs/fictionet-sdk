@@ -277,43 +277,5 @@ theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece ended newSack : Bool}
       cases x.incarnation.agreed.ecn <;> rfl
     exact ⟨Or.inr ⟨hEcn, k3.1.2.1, k3.1.2.2, hr, rfl⟩, k3.2⟩
 
-open TcpLayerTopCloseArriveAckSpec (handle_ece_hold EcnHoldSource)
-
-/-- The hold after an ECE receive: a new one ends one RTO after now, an older one is not cut short,
-and a saturated pacing timer comes only from a bounded allocation or an older hold. -/
-theorem handle_ece_hold_clock {x d : conn.Conn B E}
-    (run : arrive.Conn.handle_ece iR iM eR eM x = ok d)
-    (wellFormed : CongestionWf x.congestion x.cc.cubic)
-    (rtoLeast : 1000 ≤ x.rtt.rto.val) (rtoBound : x.rtt.rto.val ≤ 60000) {beforeClock afterClock : U64}
-    (prior : EcnHoldClock x beforeClock)
-    (clockMono : beforeClock.val ≤ afterClock.val)
-    (rowClock : x.now.val ≤ afterClock.val) : EcnHoldClock d afterClock := by
-  have rowKept : d.state = x.state ∧ d.now = x.now := by
-    obtain ⟨_, _, _, _, _, chosen, _⟩ :=
-      TcpLayerTopCloseArriveAckSpec.handle_ece_total_frame_spec iR iM eR eM x wellFormed
-    rw [run] at chosen
-    obtain rfl := ok_inj chosen
-    exact ⟨rfl, rfl⟩
-  obtain ⟨state, now⟩ := rowKept
-  intro four live held
-  have old := fun oldHeld => prior (state ▸ four) (state ▸ live) oldHeld
-  refine ⟨fun far => TcpLayerTopDataGeneralGo.ecn_hold_source_clock
-    (TcpLayerTopCloseArriveAckSpec.handle_ece_hold_source run wellFormed held far) prior
-    (state ▸ four) (state ▸ live) rtoBound clockMono rowClock, ?_⟩
-  rcases TcpLayerTopCloseArriveAckSpec.handle_ece_hold_end run with ⟨same, kept⟩ | ⟨-, started⟩
-  · rw [kept]
-    rw [now]
-    exact (old (same.symm.trans held)).2
-  · rw [started]
-    rcases TcpEffect.holdEndFrom_cases x.ecn
-        (core.num.U64.saturating_add x.now (TcpEffect.rtoMs x)) with own | ⟨oldHeld, kept⟩
-    · rw [own]
-      exact HoldSpan.of_now rtoLeast rtoBound (by rw [now])
-    · rw [kept]
-      rw [now]
-      exact (old oldHeld).2
-
-#print axioms handle_ece_hold
-
 end Walk
 end TcpLayerTopDataGeneralGoSameAckFields

@@ -418,10 +418,8 @@ theorem advance_una_inner_ece_with_epoch {x d : conn.Conn B E} {ack : U64}
       exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨after, timer, done⟩ := bind_ok_inv h
-      have timed : frame after := by
-        exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-      obtain ⟨_, _, done⟩ := bind_ok_inv done
-      split at done <;> (rw [← ok_inj done]; exact timed)
+      rw [← ok_inj done]
+      exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
   exact ⟨pass, r, hfin.1.trans hc1, LossKeep.cold_right hk1 hfin.2.1, hfin.2.2.2.trans epoch⟩
 
 theorem advance_una_inner_ece {x d : conn.Conn B E} {ack : U64}

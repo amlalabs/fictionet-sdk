@@ -113,11 +113,12 @@ def HoldSpan (holdEnd clock : U64) : Prop :=
 
 /-- The hold of an ECN-Echo on a live connection (RFC 3168 section 6.1.2): it ends one RTO after
 the echo that started it, and a saturated timer under it requires a clock near its limit.
-TIME-WAIT stops the retransmission timer. -/
+TIME-WAIT stops the retransmission timer. SYN-RECEIVED has no hold: only an ACK that opens the
+connection comes to the echo (`accept_ack`). -/
 def EcnHoldClock {Bf Rn : Type} (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
   HasFourTuple row.state → row.state ≠ .TimeWait → row.ecn.timer_hold = true →
     (row.timers.retransmit = seq.FAR → seq.FAR.val / 2 ≤ clock.val) ∧
-      HoldSpan row.ecn.hold_end row.now
+      HoldSpan row.ecn.hold_end row.now ∧ row.state ≠ .SynReceived
 
 /-- A TIME-WAIT row deferred at `at_` (`deferred_chosen`, lib.rs) has its 2 MSL
 deadline past `at_`, or a FAR deadline that never fires (`tw_at_far` clear): the

@@ -296,8 +296,8 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
             rw [shape]
             intro four live held
             change r0.ecn.timer_hold = true at held
-            obtain ⟨saturated, span⟩ := prior four live held
-            refine ⟨fun far => ?_, span⟩
+            obtain ⟨saturated, rest⟩ := prior four live held
+            refine ⟨fun far => ?_, rest⟩
             change deadline = seq.FAR at far
             have sameTimer : deadline = r0.timers.retransmit := by
               apply UScalar.eq_of_val_eq

@@ -1,3 +1,4 @@
+import LinkLayer.Top.Resolving
 import StackProofs.Top.Glue.PollLinkKeeps
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Top.Glue.PollEgressFrameLower
@@ -39,14 +40,6 @@ theorem sync_link_due_keeps_link {a b : Stack R MB} (ran : Stack.sync_link_due a
   rw [link, clock]
   exact ready
 
-private theorem resolving {a b : ArrayLink} {request answer}
-    (ran : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem a request = ok (answer, b)) :
-    b = a := by
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 at ran
-  split at ran
-  · exact (Library.ok_pair_inj ran).2.symm
-  · pop ran; pop ran; exact (Library.ok_pair_inj ran).2.symm
-
 private theorem asked_keeps_link (K : LinkSendKeeps Kept) {a asked b : Stack R MB} {request answer link}
     (asks : StackEffect.Tx.ask a a.last_now request = ok asked)
     (told : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem asked.link request =
@@ -55,7 +48,7 @@ private theorem asked_keeps_link (K : LinkSendKeeps Kept) {a asked b : Stack R M
     Kept b.last_now b.link := by
   refine sync_link_due_keeps_link due ?_
   change Kept asked.last_now link
-  rw [resolving told, show asked.last_now = a.last_now by rw [StackEffect.Tx.ask_frame asks]]
+  rw [resolving_v6_same told, show asked.last_now = a.last_now by rw [StackEffect.Tx.ask_frame asks]]
   exact StackEffect.Tx.ask_link asks ready fun _ => K.want ready
 
 theorem prepare_link_keeps_link (K : LinkDrains Kept)

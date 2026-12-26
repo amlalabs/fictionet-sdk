@@ -494,6 +494,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
         hroom hle (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes)
       priorHold hft (by rcases hest with e | e | e <;> rw [e] <;> exact conn.State.noConfusion)
       o_rhi h_rto_range.2 (hRows.connected hslot hft).rto_min h_rto_range.1 hclk hnow' k_now
+      (by rw [h'st]; rcases hest with e | e | e <;> rw [e] <;> nofun)
   have h_unacked_rto_armed : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto =
         some t0 →
       c'.send.una.val < c'.send.max.val ∧

@@ -469,8 +469,8 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
             · exact hnb.user_timeout_valid j rj hsj hne
           idle_positive_and_eligible := fun j rj hsj hid => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · have h0 := hnb.idle_positive_and_eligible at_ row hslot hid
-              simpa [row_fl, IdleEligibleOrUserTimeoutActive, hcl] using h0
+            · have h0 := (hnb.idle_positive_and_eligible at_ row hslot hid).1
+              simp [IdleEligibleOrUserTimeoutActive, HasFourTuple, hcl] at h0
             · exact hnb.idle_positive_and_eligible j rj hsj hid
           idle_deadlines_exact := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩

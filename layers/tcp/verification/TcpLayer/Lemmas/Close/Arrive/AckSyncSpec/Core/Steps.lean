@@ -95,19 +95,19 @@ theorem accept_ack_step4_take_window
     (h3_wl2 : self3.send.wl2 = c.send.wl2)
     (h3_taken : TcpLayerEdge.Same c.send self3.send) :
     let s3_rx : conn.Conn B E := { self3 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window }
-    let row4 (w4 wl1_4 wl2_4 tk4 ed4 : U64) (cm4 : U8) (pa4 : conn.Answered) (os4 : U64) (ret4 : conn.RetransLimits)
+    let row4 (w4 wl1_4 wl2_4 tk4 ed4 : U64) (cm4 : U8) (pa4 : conn.Answered) (ret4 : conn.RetransLimits)
         (owes4 : Bool) (tm4 : conn.Timers) : conn.Conn B E := { s3_rx with
       owes := owes4
       incarnation.send := { self3.send with window := w4, wl1 := wl1_4, wl2 := wl2_4, taken := tk4, edge := ed4 }
       incarnation.cold_mask := cm4, incarnation.probe_answered := pa4, incarnation.retrans := ret4, incarnation.timers := tm4 }
-    ∃ (w4 wl1_4 wl2_4 tk4 ed4 : U64) (cm4 : U8) (pa4 : conn.Answered) (os4 : U64)
+    ∃ (w4 wl1_4 wl2_4 tk4 ed4 : U64) (cm4 : U8) (pa4 : conn.Answered)
       (ret4 : conn.RetransLimits) (owes4 : Bool),
       (∃ tm4 : conn.Timers, (if (self2.send.una <= ack) && (ack <= self3.send.max) then do
         let position ← seq.lift_seq self3.recv.next seg.seq
         arrive.Conn.take_window iR iM eR eM s3_rx position self2.send.una ack offered
        else ok s3_rx) =
-      ok (row4 w4 wl1_4 wl2_4 tk4 ed4 cm4 pa4 os4 ret4 owes4 tm4) ∧
-      TimersWaited self3 (row4 w4 wl1_4 wl2_4 tk4 ed4 cm4 pa4 os4 ret4 owes4 tm4)) ∧
+      ok (row4 w4 wl1_4 wl2_4 tk4 ed4 cm4 pa4 ret4 owes4 tm4) ∧
+      TimersWaited self3 (row4 w4 wl1_4 wl2_4 tk4 ed4 cm4 pa4 ret4 owes4 tm4)) ∧
       (c.send.una.val ≤ ack.val →
         ∃ pos : U64, seq.lift_seq c.recv.next seg.seq = ok pos ∧
           ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
@@ -126,7 +126,7 @@ theorem accept_ack_step4_take_window
                 (TcpEffect.offeredWindow c.agreed.send_shift seg))) ∧
       (ack.val < c.send.una.val → w4 = c.send.window ∧ wl1_4 = c.send.wl1 ∧ wl2_4 = c.send.wl2 ∧
         TcpLayerEdge.Same c.send { self3.send with taken := tk4, edge := ed4 }) ∧
-      ((cm4 = self3.cold_mask ∧ pa4 = self3.probe_answered ∧ os4 = self3.retrans.retry_since ∧
+      ((cm4 = self3.cold_mask ∧ pa4 = self3.probe_answered ∧
           ∃ since : U64, ret4 = { self3.retrans with una_since := since }) ∨
         (w4 = 0#u64 ∧
           (cm4.val &&& conn.COLD_DEFERRED.val) = (self3.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -137,7 +137,7 @@ theorem accept_ack_step4_take_window
             (pa4 = conn.Answered.Yes ∧ self3.retrans.probe_seen = true)))) ∧
       (¬ self3.send.iss.val < self3.send.una.val →
         ret4.retry_since = self3.retrans.retry_since ∧
-        ret4.r1_advised = self3.retrans.r1_advised ∧ os4 = self3.retrans.retry_since ∧
+        ret4.r1_advised = self3.retrans.r1_advised ∧
         ret4.retransmissions = self3.retrans.retransmissions) ∧
       StallClocks self3.now self3.retrans ret4 ∧
       (ret4.retransmissions = self3.retrans.retransmissions ∨ ret4.retransmissions = 0#u8) ∧
@@ -181,13 +181,13 @@ theorem accept_ack_step4_take_window
     · simp only [hnew, ↓reduceIte] at hc4
       subst hc4
       have hk := hkept ⟨rfl, rfl⟩
-      refine ⟨offered, i2, ack, offered, TcpEffect.offeredEdge s3_rx ack offered, self3.cold_mask, self3.probe_answered, self3.retrans.retry_since,
+      refine ⟨offered, i2, ack, offered, TcpEffect.offeredEdge s3_rx ack offered, self3.cold_mask, self3.probe_answered,
         { self3.retrans with una_since := _ },
         (if offered > s3_rx.incarnation.send.window then
           (if s3_rx.flight.retry_end != 0#u64 then true else s3_rx.owes) else s3_rx.owes),
         ⟨_, taken.trans hk, waits hk rfl⟩,
         fun _ => ⟨i2, hi2', fun _ => ⟨hoff_eq, rfl, rfl, hoff_eq, raised⟩, fun hf => ?_⟩,
-        fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, _, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩,
+        fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, _, rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩,
           closes hk rfl (.refl _ _), Or.inl rfl,
           fun owed => by split <;> (try split) <;> first | rfl | exact owed⟩
       rw [hwl1, hwl2] at hnew
@@ -202,11 +202,11 @@ theorem accept_ack_step4_take_window
       by_cases hk : s3_rx.send.wl1 = i2 ∧ s3_rx.send.wl2 = ack
       · have hkc : c.send.wl1 = i2 ∧ c.send.wl2 = ack := ⟨hwl1 ▸ hk.1, hwl2 ▸ hk.2⟩
         refine ⟨self3.send.window, self3.send.wl1, self3.send.wl2, self3.send.taken, TcpEffect.offeredEdge s3_rx ack offered, self3.cold_mask,
-          self3.probe_answered, self3.retrans.retry_since, { self3.retrans with una_since := _ }, self3.owes,
+          self3.probe_answered, { self3.retrans with una_since := _ }, self3.owes,
           ⟨_, taken.trans (hkept hk), waits (hkept hk) rfl⟩,
           fun _ => ⟨i2, hi2', fun ht => (hnotT ht).elim,
             fun _ => ⟨by simp only [hkc.1, hkc.2, and_self, ↓reduceIte]; rw [h3_win], h3_wl1, h3_wl2, h3_taken.1, raised⟩⟩,
-          fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, _, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩,
+          fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, _, rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩,
           (closes (hkept hk) rfl (.refl _ _) :), Or.inl rfl, id⟩
       · have hkc : ¬ (c.send.wl1 = i2 ∧ c.send.wl2 = ack) := fun h => hk ⟨hwl1 ▸ h.1, hwl2 ▸ h.2⟩
         obtain ⟨w, hwv, hnz, hz⟩ := hshr hk
@@ -219,7 +219,6 @@ theorem accept_ack_step4_take_window
                 window := w, edge := TcpEffect.offeredEdge s3_rx ack offered } } acked
             refine ⟨w, self3.send.wl1, self3.send.wl2, self3.send.taken, TcpEffect.offeredEdge s3_rx ack offered, cm,
               (if self3.retrans.probe_seen then conn.Answered.Yes else self3.probe_answered),
-              self3.now,
               { self3.retrans with
                 una_since := _,
                 retry_since := self3.now,
@@ -242,19 +241,19 @@ theorem accept_ack_step4_take_window
                 window := w, edge := TcpEffect.offeredEdge s3_rx ack offered } }
                 (Nat.le_of_not_gt acked)
             refine ⟨w, self3.send.wl1, self3.send.wl2, self3.send.taken, TcpEffect.offeredEdge s3_rx ack offered, cm, self3.probe_answered,
-              self3.retrans.retry_since, { self3.retrans with una_since := _, probe_since := seq.FAR }, self3.owes,
+              { self3.retrans with una_since := _, probe_since := seq.FAR }, self3.owes,
               ⟨_, taken.trans (hz hw0 _ hzwp), waits (hz hw0 _ hzwp) rfl⟩,
               fun _ => ⟨i2, hi2', fun ht => (hnotT ht).elim,
                 fun _ => ⟨by simp only [hkc, ↓reduceIte]; exact hwv', h3_wl1, h3_wl2, h3_taken.1, raised⟩⟩,
               fun h => absurd hle (by omega),
-              Or.inr ⟨UScalar.eq_of_val_eq (by rw [hw0]; rfl), hdef, rfl, rfl, rfl, id, Or.inl rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩,
+              Or.inr ⟨UScalar.eq_of_val_eq (by rw [hw0]; rfl), hdef, rfl, rfl, rfl, id, Or.inl rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩,
               closes (hz hw0 _ hzwp) rfl (.refl _ _), Or.inl rfl, id⟩
         · refine ⟨w, self3.send.wl1, self3.send.wl2, self3.send.taken, TcpEffect.offeredEdge s3_rx ack offered, self3.cold_mask,
-            self3.probe_answered, self3.retrans.retry_since, { self3.retrans with una_since := _ }, self3.owes,
+            self3.probe_answered, { self3.retrans with una_since := _ }, self3.owes,
             ⟨_, taken.trans (hnz hw0), waits (hnz hw0) rfl⟩,
             fun _ => ⟨i2, hi2', fun ht => (hnotT ht).elim,
               fun _ => ⟨by simp only [hkc, ↓reduceIte]; exact hwv', h3_wl1, h3_wl2, h3_taken.1, raised⟩⟩,
-            fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, _, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩,
+            fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, _, rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩,
             closes (hnz hw0) rfl (.refl _ _), Or.inl rfl, id⟩
   · have hnot : ¬ c.send.una.val ≤ ack.val := by
       intro hle
@@ -264,14 +263,14 @@ theorem accept_ack_step4_take_window
       rw [hu2]
       exact ⟨hle, hm⟩
     exact ⟨self3.send.window, self3.send.wl1, self3.send.wl2, self3.send.taken, self3.send.edge, self3.cold_mask,
-      self3.probe_answered, self3.retrans.retry_since, self3.retrans, self3.owes,
+      self3.probe_answered, self3.retrans, self3.owes,
       ⟨self3.timers, by simp only [huw, Bool.false_eq_true, ↓reduceIte]; rfl, .of_eq rfl⟩,
-      fun h => absurd h hnot, fun _ => ⟨h3_win, h3_wl1, h3_wl2, h3_taken⟩, Or.inl ⟨rfl, rfl, rfl, _, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩,
+      fun h => absurd h hnot, fun _ => ⟨h3_win, h3_wl1, h3_wl2, h3_taken⟩, Or.inl ⟨rfl, rfl, _, rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩,
       .refl _ _, Or.inl rfl, id⟩
 
 theorem accept_ack_step5_zwp_acked
     (c self3 : conn.Conn B E) (seg : arrive.Seg)
-    (w4 wl1_4 wl2_4 tk4 ed4 : U64) (cm4 : U8) (pa4 : conn.Answered) (os4 : U64)
+    (w4 wl1_4 wl2_4 tk4 ed4 : U64) (cm4 : U8) (pa4 : conn.Answered)
     (ret4 : conn.RetransLimits) (owes4 : Bool) (tm4 : conn.Timers)
     (h3_cms : ColdMaskSound self3)
     (h3_def : (self3.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val))
@@ -279,7 +278,7 @@ theorem accept_ack_step5_zwp_acked
     (h3_r2sm : self3.retrans.r2_syn_ms = c.retrans.r2_syn_ms)
     (h3_ps : self3.retrans.probe_seen = c.retrans.probe_seen)
     (h3_nao : self3.retrans.negative_advice_owed = c.retrans.negative_advice_owed)
-    (h4_zwp : (cm4 = self3.cold_mask ∧ pa4 = self3.probe_answered ∧ os4 = self3.retrans.retry_since ∧
+    (h4_zwp : (cm4 = self3.cold_mask ∧ pa4 = self3.probe_answered ∧
         ∃ since : U64, ret4 = { self3.retrans with una_since := since }) ∨
       (w4 = 0#u64 ∧
         (cm4.val &&& conn.COLD_DEFERRED.val) = (self3.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -290,7 +289,7 @@ theorem accept_ack_step5_zwp_acked
           (pa4 = conn.Answered.Yes ∧ self3.retrans.probe_seen = true))))
     (ret4_before_syn : ¬ self3.send.iss.val < self3.send.una.val →
       ret4.retry_since = self3.retrans.retry_since ∧
-      ret4.r1_advised = self3.retrans.r1_advised ∧ os4 = self3.retrans.retry_since ∧
+      ret4.r1_advised = self3.retrans.r1_advised ∧
       ret4.retransmissions = self3.retrans.retransmissions)
     (clocks4 : StallClocks self3.now self3.retrans ret4) :
     let s3_rx : conn.Conn B E := { self3 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window }
@@ -298,7 +297,7 @@ theorem accept_ack_step5_zwp_acked
       owes := owes4,
       incarnation.send := { self3.send with window := w4, wl1 := wl1_4, wl2 := wl2_4, taken := tk4, edge := ed4 },
       incarnation.cold_mask := cm4, incarnation.probe_answered := pa4, incarnation.retrans := ret4, incarnation.timers := tm4 }
-    ∃ (cm5 : U8) (pa5 : conn.Answered) (os5 : U64) (ret5 : conn.RetransLimits),
+    ∃ (cm5 : U8) (pa5 : conn.Answered) (ret5 : conn.RetransLimits),
       (if (self3.send.window = 0#u64) || (self4.send.window = 0#u64) then
         alive.Conn.zwp_acked iR iM eR eM self4
        else ok self4) =
@@ -309,7 +308,6 @@ theorem accept_ack_step5_zwp_acked
       ret5.negative_advice_owed = c.retrans.negative_advice_owed ∧
       StallClocks c.now self3.retrans ret5 ∧
       (ret5.probe_since = self3.retrans.probe_since ∨ ret5.probe_since = seq.FAR) ∧
-      (os5 = self3.retrans.retry_since ∨ os5 = c.now) ∧
       (ret5.r1_advised = true → self3.retrans.r1_advised = true) ∧
       ((self3.send.window = 0#u64 ∨ w4 = 0#u64) → ret5.probe_since = seq.FAR) ∧
       (pa5 = self3.probe_answered ∨ (pa5 = conn.Answered.Yes ∧ c.retrans.probe_seen = true)) ∧
@@ -335,7 +333,7 @@ theorem accept_ack_step5_zwp_acked
     · exact h
   have hret4 : ret4.r2_syn_ms = c.retrans.r2_syn_ms ∧ ret4.probe_seen = c.retrans.probe_seen ∧
       ret4.negative_advice_owed = c.retrans.negative_advice_owed := by
-    rcases h4_zwp with ⟨-, -, -, h⟩ | ⟨-, -, syn, seen, advice, -⟩
+    rcases h4_zwp with ⟨-, -, h⟩ | ⟨-, -, syn, seen, advice, -⟩
     · obtain ⟨_, rfl⟩ := h; exact ⟨h3_r2sm, h3_ps, h3_nao⟩
     · exact ⟨syn.trans h3_r2sm, seen.trans h3_ps, advice.trans h3_nao⟩
   by_cases hz : (self3.send.window = 0#u64) || (self4.send.window = 0#u64)
@@ -343,10 +341,9 @@ theorem accept_ack_step5_zwp_acked
     · obtain ⟨cm5, hzwp, hdef5, hcms5⟩ := zwp_acked_spec iR iM eR eM self4 acked
       refine ⟨cm5,
         (if self4.retrans.probe_seen then conn.Answered.Yes else self4.probe_answered),
-        self4.now,
         (TcpEffect.zwpAckedAfterSyn self4).retrans, (ite_eq_left hz).trans hzwp, hdef5.trans (hdef4.trans h3_def), hcms5,
         hret4.1, hret4.2.1, hret4.2.2, clocks4.trans (h3_now ▸ StallClocks.of_zwp self4),
-        Or.inr rfl, Or.inr h3_now,
+        Or.inr rfl,
         (fun h => by cases h), fun _ => rfl, ?_, ?_, ?_⟩
       · have hseen4 : self4.retrans.probe_seen = c.retrans.probe_seen := hret4.2.1
         cases hc : c.retrans.probe_seen
@@ -368,24 +365,24 @@ theorem accept_ack_step5_zwp_acked
         exact ⟨fun _ => ⟨h3_now, rfl, rfl⟩, fun noProbe => (noProbe ⟨acked, zero⟩).elim⟩
     · obtain ⟨cm5, hzwp, hdef5, hcms5⟩ :=
         zwp_acked_before_syn_ack iR iM eR eM self4 (Nat.le_of_not_gt acked)
-      obtain ⟨retryKept, r1Kept, osKept, countKept⟩ := ret4_before_syn acked
-      exact ⟨cm5, pa4, os4, { ret4 with probe_since := seq.FAR },
+      obtain ⟨retryKept, r1Kept, countKept⟩ := ret4_before_syn acked
+      exact ⟨cm5, pa4, { ret4 with probe_since := seq.FAR },
         (ite_eq_left hz).trans hzwp,
         hdef5.trans (hdef4.trans h3_def), hcms5, hret4.1, hret4.2.1, hret4.2.2,
-        clocks4, Or.inr rfl, Or.inl osKept,
+        clocks4, Or.inr rfl,
         by change ret4.r1_advised = true → _; rw [r1Kept]; exact id,
         fun _ => rfl, hpa4, fun h => (acked h).elim,
         ⟨fun probe => (acked probe.1).elim, fun _ => ⟨retryKept, countKept⟩⟩⟩
   · have either := hz
     simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at either
     have hw4_nz : self4.send.window ≠ 0#u64 := either.2
-    rcases h4_zwp with ⟨e1, e2, e3, since, e4⟩ | ⟨hw0, -⟩
-    · subst e1 e2 e3 e4
+    rcases h4_zwp with ⟨e1, e2, since, e3⟩ | ⟨hw0, -⟩
+    · subst e1 e2 e3
       have hcms4 : ColdMaskSound self4 :=
         coldMaskSound_of_window_nz h3_cms rfl rfl rfl rfl rfl rfl rfl rfl
           (fun h => absurd h hw4_nz) rfl rfl rfl rfl rfl rfl rfl rfl
-      exact ⟨self3.cold_mask, self3.probe_answered, self4.retrans.retry_since, self4.retrans, ite_eq_right hz,
-        h3_def, hcms4, h3_r2sm, h3_ps, h3_nao, clocks4, Or.inl rfl, Or.inl rfl,
+      exact ⟨self3.cold_mask, self3.probe_answered, self4.retrans, ite_eq_right hz,
+        h3_def, hcms4, h3_r2sm, h3_ps, h3_nao, clocks4, Or.inl rfl,
         id, fun h => h.elim (absurd · either.1) (absurd · either.2),
         Or.inl rfl, fun _ h => absurd h hw4_nz,
         ⟨fun probe => probe.2.elim (absurd · either.1) (absurd · either.2),

@@ -961,7 +961,7 @@ theorem fw1_iss_kept_adv_procRowOk
     (fun hntw => ⟨(hntw_k hntw).2.2.1, (hntw_k hntw).2.2.2⟩) hut_v hidle_pos ⟨hidle_ex.1, hidle_ex.2.1, hidle_ex.2.2.1, hidle_ex.2.2.2,
       KaOwedDue.of_no hkao'⟩ hwake_eq
     hftw hkam_wf hutm_wf hidle_iff hrlo hrhi hkaf hus hos hlh hps hmatch'
-    (peerFin_ecn_hold_clock hRows hslot hopen env hgo htk
+    (peerFin_ecn_hold_clock hRows hslot hopen env hgo htk (by rcases hst_or with h | h <;> rw [h] <;> nofun)
       (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le hnow_le hnow' hrhi hrlo
       (fun _ => by
         rw [htail]

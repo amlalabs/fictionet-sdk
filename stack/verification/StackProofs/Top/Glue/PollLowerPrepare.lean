@@ -1,3 +1,4 @@
+import LinkLayer.Top.PreparedReady
 import StackProofs.Top.Glue.PollRelation
 import StackProofs.Top.Driven.PrepareLower
 import StackProofs.Effect.Tx.NeedsIpDrain
@@ -21,72 +22,6 @@ variable {R MB : Usize}
 variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 
 /-! ## Uniform `prepare_lower` against `chainPrepare` and `ifacePrepare` -/
-
-private theorem request_header_least_zero (l l' : StackDriven.LinkState)
-    (header : layer.Header fictionet_interface_frames.Device)
-    (run : fictionet_layer_link.Link.request_header linkMem l = ok (some header, l')) :
-    header.least = 0#usize := by
-  unfold fictionet_layer_link.Link.request_header at run
-  split at run
-  · cases Library.ok_inj run
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    split at run
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      split at run <;> cases Library.ok_inj run
-    · have h := Library.ok_inj run
-      injection h with hOpt _
-      injection hOpt with hEq
-      rw [← hEq]
-
-/-- Every frame offered by `Link.prepare` carries `least = 0`. -/
-theorem link_prepare_least_zero (l l' : StackDriven.LinkState) (now : U64)
-    (header : layer.Header fictionet_interface_frames.Device)
-    (prepared : linkTakes.LayerInst.prepare l now = ok (some header, l')) :
-    header.least = 0#usize := by
-  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-    linkMem l now = _ at prepared
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at prepared
-  obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
-  obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
-  obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
-  split at prepared
-  · split at prepared
-    · obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
-      split at prepared
-      · obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
-        split at prepared
-        · cases Library.ok_inj prepared
-        · have h := Library.ok_inj prepared
-          injection h with hOpt _
-          injection hOpt with hEq
-          rw [← hEq]
-      · obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
-        split at prepared
-        · cases Library.ok_inj prepared
-        · obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
-          split at prepared
-          · cases Library.ok_inj prepared
-          · exact request_header_least_zero _ _ header prepared
-    · split at prepared
-      · cases Library.ok_inj prepared
-      · obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
-        split at prepared
-        · cases Library.ok_inj prepared
-        · exact request_header_least_zero _ _ header prepared
-  · obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
-    split at prepared
-    · cases Library.ok_inj prepared
-    · obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
-      obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
-      obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
-      have h := Library.ok_inj prepared
-      injection h with hOpt _
-      injection hOpt with hEq
-      rw [← hEq]
 
 private theorem call_time_idem (now : U64) :
     Machines.callNow (Machines.callNow now) = Machines.callNow now := by
@@ -392,7 +327,7 @@ theorem prepare_lower_iface_link_ready
     Related { s with stack := nextStack } socketSet
       { control with networkPending := .Lower, transportPending := .Lower } joined' := by
   have hDrain := needs_link_drain_of_offer cache linkClock prepared
-  have hLeast := link_prepare_least_zero s.stack.link l s.stack.last_now header prepared
+  have hLeast := LinkLayerTop.prepared_least_zero prepared
   have hFits : ¬ (header.len < header.least) := by
     rw [hLeast]; intro h; have : header.len.val < 0 := h; omega
   obtain ⟨hFast, hIface⟩ := StackDriven.Prepare.iface_link_ready tcp udp s.stack
@@ -779,7 +714,6 @@ theorem prepare_lower_lift_link_offer
     simp [joinedView, turnSame]
 
 
-#print axioms link_prepare_least_zero
 #print axioms ip_prepare_when_stack_skips
 #print axioms chainPrepare_pending_irrel
 #print axioms networkPrepareQuiet_iff

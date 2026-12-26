@@ -408,10 +408,13 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         e_ut (fun _ => by
           show offered.send.iss.val ≤ offered.send.una.val
           rw [hO_iss, hO_una]; omega)
+      have sent : row.send.una.val < row.send.max.val := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at accepts
+        exact Nat.lt_of_lt_of_le accepts.1 accepts.2
       have hut_far : userTimeoutDeadline offered = seq.FAR.val :=
-        TcpLayerTopHandshakeSynSentEstProcRow.userTimeoutDeadline_syn_acked hum
-          (congrArg conn.RetransLimits.first_handoff hf.retrans)
-          (hRows.slot_wf at_ row hslot).deferred_first (by omega) pr'
+        TcpLayerTopHandshakeSynSentEstProcRow.userTimeoutDeadline_syn_acked (before := row) hum
+          (by rw [show offered.retrans = _ from hf.retrans])
+          (hRows.slot_wf at_ row hslot).deferred_first sent pr'
       have ut' : offered.user_timeout_at = seq.FAR := UScalar.eq_of_val_eq (ut_exact.trans hut_far)
       have e_idle' : offered.timers.idle.val =
           min offered.keep_alive_at.val offered.user_timeout_at.val := e_idle

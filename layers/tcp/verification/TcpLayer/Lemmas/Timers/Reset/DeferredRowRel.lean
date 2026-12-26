@@ -288,8 +288,9 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             have oldFour : HasFourTuple r0.state := by simpa only [frame] using four
             have oldLive : r0.state ≠ .TimeWait := by simpa only [frame] using live
             have oldHeld : r0.ecn.timer_hold = true := by simpa only [frame] using held
-            obtain ⟨saturated, span⟩ := old oldFour oldLive oldHeld
-            exact ⟨fun _ => (saturated stopped).trans hclk_le, by simpa only [frame] using span⟩
+            obtain ⟨saturated, span, opened⟩ := old oldFour oldLive oldHeld
+            exact ⟨fun _ => (saturated stopped).trans hclk_le, by simpa only [frame] using span,
+              by simpa only [frame] using opened⟩
       case row_fresh_isn =>
         intro j r' hs
         obtain ⟨r0, hs0, slot⟩ := hslot_back j r' hs

@@ -194,7 +194,7 @@ theorem close_go_ecn_hold_clock (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     have a_now := (hin2 hrangeInside).clock_kept
     exact a_now
   exact TcpLayerTopDataGeneralGo.ack_hold_source_at_host hsource hprior hft hntw hrto hrto' hleast hleast' hclk
-    hnow (k_now.trans hnow2)
+    hnow (k_now.trans hnow2) (by rw [k_st]; rcases h2st with h | h | h | h <;> rw [h] <;> nofun)
 
 #print axioms close_go_ecn_hold_clock
 
