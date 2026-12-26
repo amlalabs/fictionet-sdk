@@ -123,6 +123,4 @@ theorem HoldersKept.of_waiting (laws : TcpStorageLaws mem) {marked : Tcp M Bf Rn
     exact first.trans ((RowsKept.refl _).of_deferred_chosen laws
       (.inr ⟨i, _, still, count, sameCount.trans counted, inside, (reads i).trans (ite_eq_left rfl)⟩) defer).holders
 
-#print axioms HoldersKept.of_waiting
-
 end TcpLayerTopJoin
