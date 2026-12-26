@@ -1,5 +1,6 @@
 import StackProofs.Effect.Sockets.RoomsEnded
 import StackProofs.Effect.Stack.DrainLinkUpLoop
+import StackProofs.Top.Glue.PollClosingSweepSettle
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 import StackProofs.Top.Glue.PollReceivePrepPull
 import StackProofs.Top.Glue.SocketSync
