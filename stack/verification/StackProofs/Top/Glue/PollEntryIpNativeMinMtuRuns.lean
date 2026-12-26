@@ -134,6 +134,12 @@ theorem ipNativeEvolvedRuns_settings {l : List IpEvolvedEv} {st : IpEvolvedState
     simp only [List.foldl_append, List.foldl_cons, List.foldl_nil]
     exact ⟨by rw [a, a'], by rw [b, b'], by rw [c, c'], by rw [d, d']⟩
 
+private theorem ipNativeEvolvedRuns_slots {l : List IpEvolvedEv} {st : IpEvolvedState}
+    (h : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l st) : st.q.slots = six₀.slots := by
+  induction h with
+  | nil hi => exact hi.2.2.2.2.2.1.2.2.2.2
+  | snoc _ hs ih => exact (ipEvolvedStep_slots hs).trans ih
+
 theorem ipNativeEvolvedRuns_det {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
     (h1 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l s1)
     (h2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l s2) :
@@ -151,7 +157,7 @@ theorem ipNativeEvolvedRuns_det {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
       hi1.2.2.2.2.1.fields.held_none.trans hi2.2.2.2.2.1.fields.held_none.symm,
       hi1.2.2.2.2.2.1.1.trans hi2.2.2.2.2.2.1.1.symm,
       hi1.2.2.2.2.2.1.2.2.1.trans hi2.2.2.2.2.2.1.2.2.1.symm,
-      hi1.2.2.2.2.2.1.2.2.2.trans hi2.2.2.2.2.2.1.2.2.2.symm,
+      hi1.2.2.2.2.2.1.2.2.2.1.trans hi2.2.2.2.2.2.1.2.2.2.1.symm,
       hi1.2.2.2.2.2.1.2.1.trans hi2.2.2.2.2.2.1.2.1.symm⟩
   | snoc hprev1 hs1 ih =>
     obtain ⟨s0, hprev2, hs2⟩ := ipNativeEvolvedRuns_snoc_inv h2
@@ -159,6 +165,7 @@ theorem ipNativeEvolvedRuns_det {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
     obtain ⟨_, p4, p6, _⟩ := ipNativeEvolvedRuns_settings hprev1
     obtain ⟨_, r4, r6, _⟩ := ipNativeEvolvedRuns_settings hprev2
     exact ipEvolvedStep_det (ipNativeEvolvedRuns_specInv hprev1).1 lb tm qg
+      ((ipNativeEvolvedRuns_slots hprev1).trans (ipNativeEvolvedRuns_slots hprev2).symm)
       (p4.trans r4.symm) (p6.trans r6.symm) a b c d e f g hs1 hs2
 
 theorem ipNativeEvolved_overdue_runs {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState} {t : Nat}
@@ -523,16 +530,5 @@ theorem ipNativeEvolved_kept_of_evolved {l : List IpEvolvedEv} {h : List IpEv}
   down := hKept.down
 
 end NativeEvolvedRunTheory
-
-#print axioms ipNativeEvolvedRuns_specInv
-#print axioms ipNativeEvolvedRuns_det
-#print axioms ipNativeEvolved_overdue_mono
-#print axioms ipNativeEvolved_step_keeps_entry
-#print axioms ipNativeEvolved_not_overdue_of_recoverable
-#print axioms ipNativeEvolved_recoverable_of_not_overdue
-#print axioms ipNativeEvolved_onTime_of_runs
-#print axioms ipNativeEvolved_finished_of_nil
-#print axioms ipNativeEvolved_latest_eq_evolved
-#print axioms ipNativeEvolved_kept_of_evolved
 
 end StackGlue.Poll
