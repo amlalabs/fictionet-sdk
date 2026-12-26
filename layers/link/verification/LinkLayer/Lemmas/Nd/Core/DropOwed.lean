@@ -168,22 +168,8 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
   have hidx_lt : idx < 8#usize := by
     have : idx.val < 8 := by omega
     exact this
-  have hidx_len : idx.val < s.nd.cache.val.length := by rw [cache_len_8]; omega
-  have hread : Slice.index_usize s.nd.cache.to_slice idx = ok n := by
-    obtain ⟨item, read, item_eq⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.nd.cache.to_slice idx (by
-        simpa only [Slice.length, Array.val_to_slice] using hidx_len))
-    have value := List.getElem?_eq_getElem hidx_len
-    conv_lhs at value => rw [hidx_v, hn]
-    simp only [Array.val_to_slice] at item_eq
-    rw [item_eq] at read
-    rw [← Option.some.inj value] at read
-    exact read
   have hrun : discovery.Link.fail_resolution6 Mem s now address = _ := discovery.Link.fail_resolution6.eq_1 ..
-  rw [place_post.run, Std.bind_ok, cache_len_eq, Std.bind_ok,
-    ite_eq_left_of_eq_true _ _ (eq_true hidx_lt)] at hrun
-  simp only [array_as_ref_eq, hread, Std.bind_ok, uncurry_apply_pair] at hrun
-  rw [up_capacity_spec, Std.bind_ok] at hrun
+  rw [place_post.run, Std.bind_ok, up_capacity_spec, Std.bind_ok] at hrun
   obtain ⟨s1, queue_up_post⟩ :=
     queue_up_spec s (OwedUp.Unreachable address) 32#usize hst (by decide) hroom
   have hs1_len := queue_up_post.len_eq
