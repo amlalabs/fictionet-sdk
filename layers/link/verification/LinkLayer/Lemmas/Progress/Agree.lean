@@ -740,6 +740,7 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
   | expireUnresolvedAnycastNa t _ => replace h := LinkStep.expireUnresolvedAnycastNa_iff.mp h; obtain ⟨_, _, _, h⟩ := h; obtain rfl := h.next; rfl
   | ns t _ _ _ _ _ _ _ => replace h := LinkStep.ns_iff.mp h; obtain ⟨_, h⟩ := h; obtain rfl := h.next; rfl
   | nsUnsendable t _ _ => replace h := LinkStep.nsUnsendable_iff.mp h; obtain ⟨_, h⟩ := h; obtain rfl := h.next; rfl
+  | nsEnds t _ => replace h := LinkStep.nsEnds_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
   | dadNs t _ _ _ _ _ _ => replace h := LinkStep.dadNs_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
   | dadEnd t _ => replace h := LinkStep.dadEnd_iff.mp h; obtain ⟨_, _, _, h⟩ := h; obtain rfl := h.next; rfl
   | rs t _ _ _ _ _ => replace h := LinkStep.rs_iff.mp h; obtain ⟨_, h⟩ := h; obtain rfl := h.next; rfl

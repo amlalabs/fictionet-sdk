@@ -149,6 +149,12 @@ theorem step_missed_from {c : _root_.Link.Calls.Config}
     have hmiss := hstep.missed
     obtain rfl := hstep.next
     exact (hmiss.mp hm).imp_right fun od => ⟨_, rfl, od⟩
+  | nsEnds t _ =>
+    replace hstep := LinkStep.nsEnds_iff.mp hstep
+    obtain ⟨m, _, hstep⟩ := hstep
+    have hmiss := hstep.missed
+    obtain rfl := hstep.next
+    exact (hmiss.mp hm).imp_right fun od => ⟨_, rfl, od⟩
   | dadNs t _ _ _ _ _ _ =>
     replace hstep := LinkStep.dadNs_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep

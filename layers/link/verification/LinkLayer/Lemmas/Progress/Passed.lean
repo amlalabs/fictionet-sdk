@@ -40,7 +40,7 @@ variable {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat
 
 /-- What is overdue has passed. -/
 theorem passed_of_overdue (overdue : n.Overdue c t) : TimerPassed c n t ∨ AnswerPassed n t := by
-  obtain ⟨-, ⟨a, d, test, late⟩ | ⟨a, en, found, late⟩ | ⟨a, act, owed, late, -⟩ |
+  obtain ⟨-, ⟨a, d, test, late⟩ | ⟨a, en, found, late⟩ | ⟨a, act, owed, -, late, -⟩ |
     ⟨s, owed, any, ready, late, -⟩ | ⟨a, d, router, late⟩⟩ := overdue
   · refine .inl (.inl ⟨a, d, test, ?_⟩)
     rcases late with ⟨left, late, -⟩ | ⟨sent, late⟩

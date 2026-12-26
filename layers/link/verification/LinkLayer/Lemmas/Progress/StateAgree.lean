@@ -685,6 +685,8 @@ private theorem step_dadNonce_bound {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.ns_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
   | nsUnsendable _ _ _ =>
     replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
+  | nsEnds _ _ =>
+    replace hstep := LinkStep.nsEnds_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
   | dadNs _ _ _ _ _ _ _ =>
     replace hstep := LinkStep.dadNs_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
   | dadEnd _ _ =>

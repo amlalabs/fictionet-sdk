@@ -56,14 +56,28 @@ theorem apply6_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
     have routerStep := routersKept settle.routers
     cases rest with
     | absent _ | full _ _ _ | exhaustedFresh | exhaustedUpdate => exact routerStep
-    | forget _ _ _ note _ _ =>
-      have resetKept := note_ns_evicted_step_kept note
-      exact (routerStep.trans resetKept).before
+    | forget _ forgotten => exact routerStep.trans (forget6_step_kept forgotten)
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact routerStep.trans (give_up_place_step_kept giveUp)
     | fresh _ _ _ _ place | update _ place =>
       have finished := finish_apply6_step_kept place.finish
       rw [LinkEffect.resolution_for_state Mem place.allocation] at finished
       exact (routerStep.trans (evictionKept place.evict)).trans finished.after
+
+theorem unsendable6_step_kept {s s' : ArrayLink} {now : U64} {place : Usize}
+    (h : discovery.Link.unsendable6 Mem s now place = ok s') : StepKept s s' := by
+  unfold discovery.Link.unsendable6 at h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  split at h
+  · obtain ⟨_, _, gaveUp, h⟩ := bind_pair_ok_elim h
+    refine (give_up_place_step_kept gaveUp).trans ?_
+    split at h
+    · exact forget6_step_kept h
+    · rw [ok.injEq] at h; rw [← h]; exact .refl _
+  · rw [ok.injEq] at h; rw [← h]; exact .refl s
 
 theorem neighbour_timer_step_kept {s s' : ArrayLink} {now : U64} {n : nd.Neighbour6}
     (h : discovery.Link.neighbour_timer Mem s now n = ok s') : StepKept s s' := by
@@ -156,7 +170,7 @@ theorem StepKept.of_cache {a b : ArrayLink} (kept : LinkRecord.Keeps [.ndCache] 
 theorem TimerStep.step_kept {now : U64} {s s' : ArrayLink} (step : TimerStep now s s') : StepKept s s' := by
   cases step with
   | dad _ _ _ run => exact dad_timer_step_kept run
-  | unsendable _ _ _ kept => exact .of_cache kept
+  | unsendable run => exact unsendable6_step_kept run
   | neighbour _ _ run => exact neighbour_timer_step_kept run
   | router _ _ _ _ drop run => exact (routers_changed_step_kept run).after (by rw [drop_router_frame Mem drop]; rfl)
   | due => exact .kept rfl

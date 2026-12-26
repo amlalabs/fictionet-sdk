@@ -205,17 +205,10 @@ whether the cache holds the address. -/
 inductive Apply6Rest (s1 : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U128)
     (actions : nd.Actions) (confirmed : discovery.Confirmed) (pl len : Usize) :
     Option nd.Entry → Link M A N O N6 R6 D6 Ow OU → Prop
-  /-- No entry, a row for the address: its spacing is noted and the row cleared. -/
-  | forget {sl : Slice nd.Neighbour6} {evicted : nd.Neighbour6} {s2 : Link M A N O N6 R6 D6 Ow OU}
-      {sl2 sl3 : Slice nd.Neighbour6} {back : Slice nd.Neighbour6 → N6}
-      (found : pl < len)
-      (slice : mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s1.nd.cache = ok sl)
-      (row : Slice.index_usize sl pl = ok evicted)
-      (note : discovery.Link.note_ns_evicted mem s1 evicted = ok s2)
-      (borrow : mem.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut s2.nd.cache = ok (sl2, back))
-      (clear : Slice.update sl2 pl nd.NO_NEIGHBOUR6 = ok sl3) :
-      Apply6Rest s1 now address actions confirmed pl len none
-        { s2 with nd := { s2.nd with cache := back sl3 } }
+  /-- No entry, a row for the address: the row is forgotten. -/
+  | forget {s2 : Link M A N O N6 R6 D6 Ow OU} (found : pl < len)
+      (forgotten : discovery.Link.forget6 mem s1 pl = ok s2) :
+      Apply6Rest s1 now address actions confirmed pl len none s2
   /-- No entry, no row for the address: nothing changes. -/
   | absent (missing : ¬ pl < len) : Apply6Rest s1 now address actions confirmed pl len none s1
   /-- An entry for an address the cache does not hold, and no row to take. -/
@@ -611,19 +604,7 @@ theorem apply6_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
       { routers := routers, kept := hq, place := hpl, size := hlen }
     replace h := ite_ok_cases h
     rcases h with ⟨found, h⟩ | ⟨missing, h⟩
-    · obtain ⟨sl, hsl, h⟩ := Library.bind_ok_inv h
-      replace h := Library.bind_ok_inv h
-      obtain ⟨evicted, hrow, h⟩ := h
-      replace h := Library.bind_ok_inv h
-      obtain ⟨s2, hnote, h⟩ := h
-      replace h := Library.bind_ok_inv h
-      obtain ⟨⟨sl2, back⟩, hborrow, h⟩ := h
-      try simp only [uncurry_apply_pair] at h
-      replace h := Library.bind_ok_inv h
-      obtain ⟨sl3, hclear, h⟩ := h
-      simp only [ok.injEq] at h
-      subst h
-      exact .kept settle (.forget found hsl hrow hnote hborrow hclear)
+    · exact .kept settle (.forget found h)
     · rw [ok.injEq] at h
       subst h
       exact .kept settle (.absent missing)
@@ -724,17 +705,10 @@ theorem apply6_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
     refine ite_intro_neg Bool.false_ne_true ?_
     refine Library.bind_eq_ok.mpr ⟨_, settle.place, ?_⟩
     cases rest with
-    | forget found slice row note borrow clear =>
+    | forget found forgotten =>
       try simp only []
       refine Library.bind_eq_ok.mpr ⟨_, settle.size, ?_⟩
-      refine ite_intro_pos found ?_
-      refine Library.bind_eq_ok.mpr ⟨_, slice, ?_⟩
-      refine Library.bind_eq_ok.mpr ⟨_, row, ?_⟩
-      refine Library.bind_eq_ok.mpr ⟨_, note, ?_⟩
-      refine Library.bind_eq_ok.mpr ⟨_, borrow, ?_⟩
-      try simp only [uncurry_apply_pair]
-      refine Library.bind_eq_ok.mpr ⟨_, clear, ?_⟩
-      rfl
+      exact ite_intro_pos found forgotten
     | absent missing =>
       try simp only []
       refine Library.bind_eq_ok.mpr ⟨_, settle.size, ?_⟩

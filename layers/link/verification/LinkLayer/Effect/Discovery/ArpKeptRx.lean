@@ -189,8 +189,9 @@ theorem found_duplicate_step_kept {s s' : ArrayLink} {at_ : Usize}
   obtain ⟨_, _, read', h⟩ := bind_pair_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, s1, hs1, h⟩ := bind_pair_ok_elim h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
   rw [ok.injEq] at h; rw [← h]
-  refine StepKept.trans ?_ (owe_up_step_kept hs1)
+  refine StepKept.trans ?_ (owe_up_step_kept hs1).before
   exact .rows ((write_row asMut' read' (by rfl)).trans (write_row asMut read (by rfl))) rfl
 
 theorem advertised_step_kept {s s' : ArrayLink} {now : U64} {target : U128}

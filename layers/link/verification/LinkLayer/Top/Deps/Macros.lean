@@ -395,6 +395,8 @@ theorem step_clock {c : _root_.Link.Calls.Config}
     replace hs := LinkStep.ns_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | nsUnsendable t _ _ =>
     replace hs := LinkStep.nsUnsendable_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
+  | nsEnds t _ =>
+    replace hs := LinkStep.nsEnds_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | dadNs t _ _ _ _ _ _ =>
     replace hs := LinkStep.dadNs_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | dadEnd t _ =>
@@ -865,7 +867,7 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
     | send6 _ _ _ _ _ | bareIpOut _ =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ha
     | arpResolutionFailed _ | ipv6DisabledDrop _ _ | tick _ | nd _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
-    | expireUnresolvedAnycastNa _ _ | retargetNa _ _ | evict _ _ _ | nsUnsendable _ _ _ | dadEnd _ _ | nud _ _ _ _
+    | expireUnresolvedAnycastNa _ _ | retargetNa _ _ | evict _ _ _ | nsUnsendable _ _ _ | nsEnds _ _ | dadEnd _ _ | nud _ _ _ _
     | resolve _ _ | collect _ _ | collectDest _ | collectRouter _ _
     | routerExpires _ _ | age _ _ _ | address4 _ | request _ _ _ _ | confirm _ _
     | queryReport _ _ | queryParameters _ | sendRefused _ _ _ | deviceRefusedSend _ _ _

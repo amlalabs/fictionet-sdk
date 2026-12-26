@@ -104,6 +104,8 @@ theorem linkStep_dadNonce_bound {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.ns_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
   | nsUnsendable _ _ _ =>
     replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
+  | nsEnds _ _ =>
+    replace hstep := LinkStep.nsEnds_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
   | dadNs _ _ _ _ _ _ _ =>
     replace hstep := LinkStep.dadNs_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
   | dadEnd _ _ =>
@@ -365,6 +367,8 @@ private theorem step_failure_requests {c : _root_.Link.Calls.Config}
   | ns _ _ _ _ _ _ _ _ => obtain ⟨_, got⟩ := LinkStep.ns_iff.mp step; obtain rfl := got.next; exact prior
   | nsUnsendable _ _ _ =>
     obtain ⟨_, got⟩ := LinkStep.nsUnsendable_iff.mp step; obtain rfl := got.next; exact prior
+  | nsEnds _ _ =>
+    obtain ⟨_, _, got⟩ := LinkStep.nsEnds_iff.mp step; obtain rfl := got.next; exact prior
   | dadNs _ _ _ _ _ _ _ =>
     obtain ⟨_, _, got⟩ := LinkStep.dadNs_iff.mp step; obtain rfl := got.next; exact prior
   | dadEnd _ _ => obtain ⟨_, _, _, got⟩ := LinkStep.dadEnd_iff.mp step; obtain rfl := got.next; exact prior

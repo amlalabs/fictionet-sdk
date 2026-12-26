@@ -61,6 +61,8 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
     have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | nsUnsendable _ _ _ =>
     replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']
+  | nsEnds _ _ =>
+    replace hstep := LinkStep.nsEnds_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']
   | dadNs _ _ _ _ _ _ _ =>
     have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | dadEnd _ _ =>

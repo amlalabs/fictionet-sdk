@@ -21,11 +21,9 @@ inductive TimerStep (now : U64) (s : ArrayLink) : ArrayLink → Prop
   | dad {at_ : Usize} {own : nd.Own} {s' : ArrayLink} (inside : at_ < s.nd.own_len)
       (read : s.nd.own.val[at_.val]? = some own) (tentative : own.state = .Tentative)
       (run : discovery.Link.dad_timer Mem s now at_ = ok s') : TimerStep now s s'
-  /-- No own address is assigned to solicit from. -/
-  | unsendable {place : Nat} {row : nd.Neighbour6} {deadline : U64} {sent : U8} {s' : ArrayLink}
-      (read : s.nd.cache.val[place]? = some row) (held : row.address ≠ 0#u128)
-      (write : s'.nd.cache.val = s.nd.cache.val.set place { row with since := now, deadline, sent, want_ns := .Nothing })
-      (kept : LinkRecord.Keeps [.ndCache] s s') : TimerStep now s s'
+  /-- A solicitation that has no address to go from. -/
+  | unsendable {place : Usize} {s' : ArrayLink} (run : discovery.Link.unsendable6 Mem s now place = ok s') :
+      TimerStep now s s'
   | neighbour {place : Nat} {row : nd.Neighbour6} {s' : ArrayLink} (read : s.nd.cache.val[place]? = some row)
       (held : row.address ≠ 0#u128)
       (run : discovery.Link.neighbour_timer Mem s now { row with want_ns := .Nothing } = ok s') : TimerStep now s s'
@@ -94,33 +92,16 @@ private theorem cache_walk {now : U64} : ∀ (st : ArrayLink) (place : Usize) (r
     · rename_i held
       have held : row.address ≠ 0#u128 := by simpa using held
       obtain ⟨want, idle, wants, step⟩ := bind_pair_ok_elim step
-      obtain ⟨_, -, step⟩ := bind_ok_elim step
-      split at step
-      · obtain ⟨slice, back, asMut, step⟩ := bind_pair_ok_elim step
-        obtain ⟨entry, set, index', step⟩ := bind_pair_ok_elim step
-        obtain ⟨_, -, step⟩ := bind_ok_elim step
-        obtain ⟨_, -, step⟩ := bind_ok_elim step
-        obtain ⟨deadline, back', deadlines, step⟩ := bind_pair_ok_elim step
-        obtain rfl := Library.ok_inj step
-        have same : back' = fun s => s := by
-          split at deadlines
-          · obtain ⟨_, -, deadlines⟩ := bind_ok_elim deadlines
-            obtain ⟨_, -, deadlines⟩ := bind_ok_elim deadlines
-            exact (Prod.mk.inj (Library.ok_inj deadlines)).2.symm
-          · exact (Prod.mk.inj (Library.ok_inj deadlines)).2.symm
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj asMut)
-        obtain ⟨_, here, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds _ _ _ _ index'
-        obtain rfl : row = entry := Option.some.inj (read.symm.trans here)
-        subst same
-        exact .single (.unsendable read held (wrote _) (by frame_same))
-      · obtain ⟨due, isDue, step⟩ := bind_ok_elim step
-        split at step
-        · rename_i ran
-          obtain rfl : want = .Nothing := by
-            cases want <;> first | rfl | (obtain rfl := Library.ok_inj isDue; simp at ran)
-          exact .single (.neighbour read held step)
-        · obtain rfl := Library.ok_inj step
-          exact .refl
+      obtain ⟨_, timed, step⟩ := bind_ok_elim step
+      refine .tail ?_ (.unsendable step)
+      split at timed
+      · rename_i ran
+        obtain rfl : want = .Nothing := by
+          cases is : row.want_ns <;> rw [is] at wants <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj wants) <;>
+            first | rfl | simp at ran
+        exact .single (.neighbour read held timed)
+      · obtain rfl := Library.ok_inj timed
+        exact .refl
     · obtain rfl := Library.ok_inj step
       exact .refl
   · obtain rfl := Library.ok_inj run

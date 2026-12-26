@@ -79,6 +79,7 @@ private theorem other_keeps {c : _root_.Link.Calls.Config} {q q' : _root_.Link.C
   | retargetNa => obtain ⟨_, _, step⟩ := LinkStep.retargetNa_iff.mp step; rw [step.next]; exact ⟨rfl, rfl⟩
   | ns => obtain ⟨_, step⟩ := LinkStep.ns_iff.mp step; rw [step.next]; exact ⟨rfl, rfl⟩
   | nsUnsendable => obtain ⟨_, step⟩ := LinkStep.nsUnsendable_iff.mp step; rw [step.next]; exact ⟨rfl, rfl⟩
+  | nsEnds => obtain ⟨_, _, step⟩ := LinkStep.nsEnds_iff.mp step; rw [step.next]; exact ⟨rfl, rfl⟩
   | dadNs => obtain ⟨_, _, step⟩ := LinkStep.dadNs_iff.mp step; rw [step.next]; exact ⟨rfl, rfl⟩
   | dadEnd => obtain ⟨_, _, _, step⟩ := LinkStep.dadEnd_iff.mp step; rw [step.next]; exact ⟨rfl, rfl⟩
   | rs => obtain ⟨_, step⟩ := LinkStep.rs_iff.mp step; rw [step.next]; exact ⟨rfl, rfl⟩

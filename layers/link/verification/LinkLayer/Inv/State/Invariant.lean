@@ -82,7 +82,7 @@ theorem moved_congr {n n' : _root_.Link.Calls.NdState} (h : n'.deferrals = n.def
 theorem not_overdue_zero (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState) :
     ¬ n.Overdue c 0 := by
   rintro ⟨-, ⟨_, _, _, ⟨-, h, -⟩ | ⟨-, h⟩⟩ | ⟨_, _, _, ⟨-, h⟩ | ⟨-, -, -, h⟩⟩ |
-    ⟨_, _, _, h, -⟩ | ⟨_, _, -, -, h, -⟩ | ⟨_, _, _, h⟩⟩ <;> omega
+    ⟨_, _, _, -, h, -⟩ | ⟨_, _, -, -, h, -⟩ | ⟨_, _, _, h⟩⟩ <;> omega
 
 /-- `Overdue` at `t` reads the deferrals only at `t - 1`: a state whose
 deferrals and missed flag changed, and whose deferral at `t - 1` did not,
@@ -92,6 +92,7 @@ theorem overdue_with_deferrals (c : _root_.Link.Calls.Config) (n : _root_.Link.C
     ({ n with deferrals := d, missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t ↔
       n.Overdue c t := by
   unfold _root_.Link.Calls.NdState.Overdue _root_.Link.Calls.NdState.Moved
+    _root_.Link.Calls.NdState.AwaitsTest _root_.Link.Calls.NdState.assigned _root_.Link.Calls.NdState.tentative
     _root_.Link.Calls.NdState.test _root_.Link.Calls.NdState.dadRetryAt
   dsimp only
   rw [hd]
