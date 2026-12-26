@@ -206,6 +206,8 @@ theorem next_due_loop1_spec (s : ArrayLink) (small : s.nd.own_len.val ≤ 4) :
             exact ⟨due, rfl, le_refl _, by scalar_tac, Or.inl rfl⟩
         obtain ⟨due2, hdue2_eq, hle2_d, hle2_n, hcase2⟩ := hdue2
         rw [hdue2_eq, Std.bind_ok]
+        simp only [show ∀ wanted, discovery.Link.ns_due Mem s { n with want_ns := wanted } = discovery.Link.ns_due Mem s n
+          from fun _ => rfl]
         cases hwn : n.want_ns with
         | Nothing =>
           simp only [Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
@@ -213,7 +215,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (small : s.nd.own_len.val ≤ 4) :
             hcase2.imp id (fun h => ⟨hnz, Or.inl h⟩)⟩
         | Multicast | Unicast =>
           simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-          obtain ⟨ready, hready, hrv_act⟩ := ns_due_spec s { n with want_ns := hwn ▸ n.want_ns } small
+          obtain ⟨ready, hready, hrv_act⟩ := ns_due_spec s n small
           rw [hready, Std.bind_ok]
           by_cases hrlt : ready < due2
           · rw [ite_eq_left_of_eq_true _ _ (eq_true hrlt)]

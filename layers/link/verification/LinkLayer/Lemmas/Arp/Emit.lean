@@ -266,7 +266,7 @@ abbrev ArpSilentAt (c : _root_.Link.Calls.Config) (now : U64)
 /-- A silent ARP scan may append upper notices while preserving current IPv6 work. -/
 def ArpPreservesNdAt (c : _root_.Link.Calls.Config) (now : U64)
     (before after : _root_.Link.Calls.State) : Prop :=
-  before.nd.missedDeadline = false → ¬ Late c before.nd now.val →
+  before.nd.missedDeadline = false → ¬ before.nd.Overdue c now.val →
     after.nd = { before.nd with owedUp := after.nd.owedUp }
 
 /-- What `arp_failure_scan_runs` gives about `es`, `q'`. -/
@@ -393,7 +393,7 @@ theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
         rw [beforeFlush]
         conv_rhs => rw [← ndSame]
       have missed' : failedState.nd.missedDeadline = false := by rw [failedFrame]; exact missed
-      have overdue' : ¬ Late c failedState.nd now.val := by rw [failedFrame]; exact overdue
+      have overdue' : ¬ failedState.nd.Overdue c now.val := by rw [failedFrame]; exact overdue
       rw [ndRest missed' overdue', failedFrame]
 
 theorem arp_failure_scan_finished {now : U64} {index : Nat}
