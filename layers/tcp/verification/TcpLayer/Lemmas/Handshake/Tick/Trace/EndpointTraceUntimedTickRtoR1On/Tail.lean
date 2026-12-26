@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.AckStay
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
+import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 
 open TcpProtoSpec
 open TcpLayerTopHandshakeUserTrace
@@ -79,9 +80,9 @@ theorem endpointTraceUntimed_and_noPending_tick_tail {cookie : Bool}    {Secret 
     (_hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ kind.suffix M t)))
     (hut_close : kind = .userTimeoutClose →
       probesAnswered a (proj tr) = false ∧
-      ∃ ms y f, userTimeoutNow tr = some ms ∧ earliestOutstanding a (proj tr) = some y ∧
+      ∃ ms y f, userTimeoutNow tr = some ms ∧ earliestRtoPosition a tr = some y ∧
         (relistens a (proj tr) = false ∨ 0 < retransmissionTimeouts a tr y) ∧
-        stalledSince a tr y = some f ∧ f + ms ≤ t)
+        ordinaryRtoStallSince a tr y = some f ∧ f + ms ≤ t)
     (hr2_close : kind = .r2Close →
       userTimeoutExpiredAt a tr t = false ∧
       relistens a (proj tr) = false ∧
@@ -311,27 +312,9 @@ theorem endpointTraceUntimed_and_noPending_tick_tail {cookie : Bool}    {Secret 
               rw [List.take_append, List.take_of_length_le (by omega)]
               simp
             rw [htk] at hexp
-            have hut_eq : userTimeoutNow (tr ++ [.timerExpired t]) = userTimeoutNow tr := by
-              unfold userTimeoutNow
-              rw [settings_read_snoc_nonUser {} tr (.timerExpired t) (fun _ _ h => nomatch h)]
-            have hutf := (hr2_close rfl).1
-            have hrel_f := (hr2_close rfl).2.1
-            unfold userTimeoutExpiredAt at hexp hutf
-            rw [proj_snoc_none tr (.timerExpired t) rfl, hut_eq, hrel_f] at hexp
-            rw [hrel_f] at hutf
-            cases hms : userTimeoutNow tr with
-            | none => simp [hms] at hexp
-            | some ms =>
-              cases heo : earliestOutstanding a (proj tr) with
-              | none => simp [hms, heo] at hexp
-              | some y =>
-                have hout := outstanding_of_earliestOutstanding heo
-                rw [hms, heo] at hexp hutf
-                dsimp only at hexp hutf
-                simp only [Bool.not_false, Bool.true_or, Bool.true_and] at hexp hutf
-                rw [stalledSince_snoc_none a tr (.timerExpired t) rfl (fun _ _ h => by cases h)
-                  (fun _ _ h => by cases h) y hout] at hexp
-                rw [hutf] at hexp; cases hexp
+            rw [TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_timerExpired_of_not_relistens a tr t t
+              (hr2_close rfl).2.1, (hr2_close rfl).1] at hexp
+            cases hexp
           | rtoOnly | rtoR1Off | rtoR1On =>
             have hm := List.mem_of_getElem? hi; simp [suf, TickKind.suffix] at hm
     -- ReportSoundOk
@@ -704,27 +687,9 @@ theorem endpointTraceUntimed_and_noPending_tick_tail {cookie : Bool}    {Secret 
             rw [List.take_append, List.take_of_length_le (by omega)]
             simp
           rw [htk] at hexp
-          have hut_eq : userTimeoutNow (tr ++ [.timerExpired t]) = userTimeoutNow tr := by
-            unfold userTimeoutNow
-            rw [settings_read_snoc_nonUser {} tr (.timerExpired t) (fun _ _ h => nomatch h)]
-          have hutf := (hr2_close rfl).1
-          have hrel_f := (hr2_close rfl).2.1
-          unfold userTimeoutExpiredAt at hexp hutf
-          rw [proj_snoc_none tr (.timerExpired t) rfl, hut_eq, hrel_f] at hexp
-          rw [hrel_f] at hutf
-          cases hms : userTimeoutNow tr with
-          | none => simp [hms] at hexp
-          | some ms =>
-            cases heo : earliestOutstanding a (proj tr) with
-            | none => simp [hms, heo] at hexp
-            | some y =>
-              have hout := outstanding_of_earliestOutstanding heo
-              rw [hms, heo] at hexp hutf
-              dsimp only at hexp hutf
-              simp only [Bool.not_false, Bool.true_or, Bool.true_and] at hexp hutf
-              rw [stalledSince_snoc_none a tr (.timerExpired t) rfl (fun _ _ h => by cases h)
-                (fun _ _ h => by cases h) y hout] at hexp
-              rw [hutf] at hexp; cases hexp
+          rw [TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_timerExpired_of_not_relistens a tr t t
+            (hr2_close rfl).2.1, (hr2_close rfl).1] at hexp
+          cases hexp
         | rtoOnly | rtoR1Off | rtoR1On =>
           have hm := List.mem_of_getElem? hi; simp [suf, TickKind.suffix] at hm
 

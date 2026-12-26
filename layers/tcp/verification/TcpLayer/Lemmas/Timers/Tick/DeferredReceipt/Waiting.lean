@@ -65,7 +65,6 @@ open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped)
 open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
-open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
 

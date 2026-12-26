@@ -9,7 +9,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 open TcpLayerTopTimersCloseRfc (TimerCloseKind TimerCloseCond)
 open TcpLayerTopTimersUserTimeout (userTimeoutExpiredAt_eq_true_of
   userTimeoutExpiredAt_eq_false_of_none_timeout
-  userTimeoutExpiredAt_eq_false_of_none_outstanding
+  userTimeoutExpiredAt_eq_false_of_none_waiting
   userTimeoutExpiredAt_eq_false_of_probes_answered
   userTimeoutExpiredAt_eq_false_of_half_open_zero
   userTimeoutExpiredAt_eq_false_of_lt)
@@ -136,7 +136,7 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
       exact userTimeoutExpiredAt_eq_false_of_lt inc.agreed (entries inc.log) now.val
         row.settings.user_timeout_ms.val row.incarnation.outstanding_since.val (UInt32.ofNat row.incarnation.send.una.val)
         hset heo hst hlt
-  · apply userTimeoutExpiredAt_eq_false_of_none_outstanding
+  · apply userTimeoutExpiredAt_eq_false_of_none_waiting
     have heo := earliestOutstanding_of_row hrm hft hiss huna hdiff
     simp only [hmax, ↓reduceIte] at heo
     exact heo

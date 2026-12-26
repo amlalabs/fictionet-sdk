@@ -327,8 +327,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           exact held.1.retransmit_due
         obtain ⟨hok', hno'⟩ := TcpLayerTopTimersTickEcnRfc.ecn_hold_released_ok
           hok hmI.no_pending_obl timeOrder
-          (TcpLayerTopTimersTickEcnRfc.ecn_release_deadlines hmI hftI hntwI
-            (bounds hftI).1 hunaI hretI).2
+          (TcpLayerTopTimersTickEcnRfc.ecn_pacing_deadline hmI hftI hntwI hretI)
         have hpair : inc.pair = p := (hmI.pair_eq hftI).symm.trans (by rw [keptIdleFields.ends])
         set inc' := extendLast inc (.entry release)
         set newCs := csSnoc cs nm pre inc (.entry release)

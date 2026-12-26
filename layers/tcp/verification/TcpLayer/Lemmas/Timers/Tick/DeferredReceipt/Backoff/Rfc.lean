@@ -62,7 +62,7 @@ open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped)
 open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
-open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
+open TcpLayerTopTimersTickEcnRfc (ecn_pacing_deadline)
 open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
 
@@ -119,6 +119,7 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hretry_le : row.retrans.retry_since.val ≤ now.val)
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hret : row.timers.retransmit.val ≤ now.val)
+    (unexpired : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
     (hnoR2 : ¬ RtoR2Hit row now)
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig offer handed)
@@ -132,13 +133,12 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     after.proto = inc.proto := by
   dsimp only
   obtain ⟨net, hnet, hown, htr⟩ := hok
-  obtain ⟨hut, hece⟩ := ecn_release_deadlines hrm hft hntw hiss huna
-    ⟨hret, (u64_lt_far_iff _).mpr armed⟩
+  have hece := ecn_pacing_deadline hrm hft hntw ⟨hret, (u64_lt_far_iff _).mpr armed⟩
   obtain ⟨_, hpos, _, _, hcntAfter⟩ :=
     deferred_rtoStallSince_and_count (now := now) hrm hft hntw hiss huna hdef hrec horig htr armed
   obtain ⟨hth1, _⟩ := deferred_thresholds_of_row hrm hft hiss huna hdef horig htr
   have hcond : TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
-    refine ⟨hut, ?_, ?_⟩
+    refine ⟨unexpired, ?_, ?_⟩
     · intro y hy r2 hr2Th hr2Reach
       obtain rfl := Option.some.inj (hy.symm.trans hpos)
       change probesAnswered inc.agreed inc.proto = true

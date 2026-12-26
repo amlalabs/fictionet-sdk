@@ -108,10 +108,6 @@ theorem outstanding_of_noSegments (quiet : NoSegments p) (y : UInt32) : outstand
   unfold outstanding
   rw [(Uniq.sndState_synAcked_of_txs_nil a _ (txs_of_noSegments quiet)).1]; rfl
 
-theorem earliest_of_noSegments (quiet : NoSegments p) : earliestOutstanding a p = none := by
-  unfold earliestOutstanding
-  simp [(Uniq.sndState_synAcked_of_txs_nil a _ (txs_of_noSegments quiet)).1]
-
 theorem owed_of_noSegments (quiet : NoSegments p) : owedReplies a p = [] :=
   fold_noSegments quiet _ _ fun _ w none_ => by
     cases w <;> first | rfl | exact (none_ (.inl ⟨_, rfl⟩)).elim | exact (none_ (.inr ⟨_, rfl⟩)).elim
@@ -182,21 +178,23 @@ theorem stall_of_idle (idle : ∀ e ∈ tr, Idle e) {y : UInt32} {f : Nat}
   · exact ⟨seq, syn, inside⟩
   · exact (idle _ inside).elim
 
+/-- A connection that did nothing has the settings that it started with. -/
+theorem settings_of_idle (idle : ∀ e ∈ tr, Idle e) (start : Settings) : Settings.read start tr = start := by
+  refine Settings.read_of_noSettings _ _ fun e member => ?_
+  have quiet := idle e member
+  cases e with
+  | user t c => exact quiet.1
+  | _ => rfl
+
 /-- R2 needs 180 seconds of stall on a connection with no setting. -/
 theorem r2_of_idle (idle : ∀ e ∈ tr, Idle e) {y : UInt32} {t : Nat} {r2 : Threshold}
     (limit : (thresholds tcpEndpointConfig a tr y).2 = some r2) (hit : reached a tr y t r2 = true) :
     ∃ f seq syn, Entry.lowerDeferred f seq syn ∈ tr ∧ f + 180000 ≤ t := by
-  have unset : ∀ e ∈ tr, e.setting = false := by
-    intro e member
-    have quiet := idle e member
-    cases e with
-    | user t c => exact quiet.1
-    | _ => rfl
   obtain ⟨ms, long, rfl⟩ : ∃ ms, 180000 ≤ ms ∧ r2 = .timeoutsAndElapsed 4 ms := by
     unfold thresholds at limit
     have now_ : r2Now tcpEndpointConfig tr = tcpEndpointConfig.r2 := by
       unfold r2Now settingsNow
-      rw [Settings.read_of_noSettings _ _ unset]
+      rw [settings_of_idle idle]
     rw [now_] at limit
     dsimp only at limit
     split at limit <;> exact ⟨_, by decide, (Option.some.inj limit).symm⟩
@@ -298,12 +296,15 @@ theorem no_close_of_idle
     have rule : TimeoutCloseOk tcpEndpointConfig a (pre ++ .wire (.closed t c) :: post) := by
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rule, _⟩ := trace; exact rule
     rcases rule pre.length t c cause here with
-      ⟨j, te, y, r2, response, expired, _, _, limit, hit, _⟩ | ⟨_, _, _, y, _, _, earliest, _⟩ | ⟨_, _, _, two, _⟩
+      ⟨j, te, y, r2, response, expired, _, _, limit, hit, _⟩ | ⟨_, _, _, _, _, set_, _⟩ | ⟨_, _, _, two, _⟩
     · have before := lt_of_inResponse response
       rw [cutAt before] at limit hit
       obtain ⟨f, seq, syn, inside, late⟩ := r2_of_idle (idleAt (j + 1)) limit hit
       exact absurd (near f seq syn te (List.mem_of_mem_take inside) (old before expired)) (by omega)
-    · rw [cut, earliest_of_noSegments (noSegments_of_idle idle)] at earliest; cases earliest
+    · rw [cut] at set_
+      unfold userTimeoutNow at set_
+      rw [settings_of_idle idle] at set_
+      cases set_
     · rw [cut, keepAlives_of_noSegments (noSegments_of_idle idle)] at two; omega
   cases c with
   | timeout => exact timeout (.inl rfl)
