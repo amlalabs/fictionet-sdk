@@ -208,20 +208,112 @@ namespace TestsRest
 
 variable {answer : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
 
-/-- The notice handed up is no longer queued. What may be queued then is the report of a router. -/
-private theorem popped {timed swept : ArrayLink} (rests : TestsRest now owed timed)
-    (passes : Swept Mem a now timed swept) (run : PullOwed Mem a now answer b)
-    (same : ∀ timed' swept', Swept Mem a now timed' swept' → swept' = swept) : TestsRest now owed b := by
-  have rests : TestsRest now owed swept := by
+/-- A `pull` that hands up a notice, or finds none after its passes, from what the timers left. The notice handed up is no
+longer queued, and the report that may take its place is of a router. -/
+private theorem owed_pulled (timed : ∀ timed swept, Swept Mem a now timed swept → TestsRest now owed timed)
+    (run : Link.pull_owed Mem a now = ok (answer, b)) : TestsRest now owed b := by
+  have swept {mid swept : ArrayLink} (passes : Swept Mem a now mid swept) : TestsRest now owed swept := by
+    have rests := timed _ _ passes
     have arp := passes.arp
     split at arp
     · exact rests.fail_due_arp arp
     · exact Library.ok_inj arp ▸ rests
-  cases run with
-  | nothing passes => exact same _ _ passes ▸ rests
-  | @up _ _ _ _ _ capacity start used passes _ _ places next count retry =>
-    obtain rfl := same _ _ passes
-    sorry
+  cases (pull_owed_effect Mem _ _ _ _).mp run with
+  | nothing passes => exact swept passes
+  | @up _ mid _ _ _ capacity start used passes _ _ places next count retry =>
+    have rests := swept passes
+    obtain rfl := Library.ok_inj ((up_capacity_spec mid).symm.trans places)
+    obtain ⟨_, ran, value⟩ := after_spec mid.owed_up_start 32#usize rests.ready.owed_up_start (by scalar_tac)
+    obtain rfl := Library.ok_inj (next.symm.trans ran)
+    have popped : TestsRest now owed { mid with owed_up_start := start, owed_up_len := used } := by
+      refine ⟨{ rests.ready with owed_up_start := ?_, owed_up_len := ?_ }, rests.tested, fun address told =>
+        rests.told address ?_⟩
+      · change start.val < 32
+        rw [value]
+        exact Nat.mod_lt _ (by decide)
+      · have := rests.ready.owed_up_len
+        change used.val ≤ 32
+        omega
+      · unfold AssignedOwed toldUp at told ⊢
+        rw [← count, ringElems_pop _ _ _ _ (by decide)]
+        dsimp only at told
+        rw [value] at told
+        exact .tail _ told
+    cases media : mid.medium with
+    | Ip =>
+      rw [retryAfterPop_bare Mem media (by rfl)] at retry
+      exact Library.ok_inj retry ▸ popped
+    | Ethernet =>
+      rw [retryAfterPop_ethernet Mem media (by rfl)] at retry
+      split at retry
+      · obtain ⟨_, -, retry⟩ := Library.bind_ok_inv retry
+        split at retry
+        · exact popped.step (.owe_parameters retry)
+        · exact Library.ok_inj retry ▸ popped
+      · exact Library.ok_inj retry ▸ popped
+
+/-- **A `pull` leaves no test over at its time.** The clock of the link may be behind the one its rules have. -/
+theorem of_pull {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {clock : U64} (ready : LinkReady a)
+    (inv : StateInv c { a with now := clock } q) (behind : a.now.val ≤ clock.val)
+    (reached : clock.val ≤ min now.val (U64.max - 1)) (run : linkTakes.pull a now = ok (answer, b)) :
+    TestsRest now True b := by
+  have at_ : callClock now a = min now.val (U64.max - 1) := by unfold callClock; omega
+  by_cases quiet : Quiet a now
+  · obtain ⟨-, rfl⟩ := Library.ok_pair_inj ((pull_quiet Mem quiet).symm.trans run)
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at quiet
+    have early : now.val < a.due.val := quiet.1.2
+    exact ⟨ready, at_ ▸ tested_of_early inv (Nat.lt_of_le_of_lt (Nat.min_le_left _ _) early), fun _ _ => trivial⟩
+  refine owed_pulled (fun timed swept passes => ?_) ((pull_busy Mem quiet).symm.trans run)
+  have moved : (advancedLink a now).now.val = min now.val (U64.max - 1) := by
+    unfold advancedLink
+    rw [advancedNow_val]
+    exact at_
+  have inv := inv.tick (advancedLink a now).now (moved ▸ reached)
+  have timers := passes.timers
+  split at timers
+  · obtain ⟨_, _, _, post⟩ := LinkLayerNdBridge.timers_quiescent_full inv
+    obtain rfl := Library.ok_inj (post.run.symm.trans timers)
+    refine ⟨(timers_step_kept timers).ready ready.unread, ?_, fun _ _ => trivial⟩
+    rw [show callClock now timed = timed.now.val by unfold callClock; rw [post.now_eq]; exact Nat.max_eq_right moved.ge]
+    exact post.quiescent.1
+  · rename_i early
+    obtain rfl := Library.ok_inj timers
+    refine ⟨ready.unread, ?_, fun _ _ => trivial⟩
+    rw [show callClock now (advancedLink a now) = (advancedLink a now).now.val from Nat.max_eq_right moved.ge]
+    exact tested_of_early inv (Nat.lt_of_not_le early)
+
+/-- A link that tests no address. -/
+theorem of_untested (ready : LinkReady a)
+    (none_ : ∀ i < a.nd.own_len.val, ∀ own, a.nd.own.val[i]? = some own → own.state = .Assigned) :
+    TestsRest now True a :=
+  ⟨ready, fun i inside own read tentative => by rw [none_ i inside own read] at tentative; cases tentative,
+    fun _ _ => trivial⟩
+
+/-- Once nothing is queued, no address is reported. -/
+theorem emptied (rests : TestsRest now owed a) (empty : a.owed_up_len = 0#usize) : TestsRest now False a :=
+  ⟨rests.ready, rests.tested, fun _ told => by
+    unfold AssignedOwed toldUp ringElems at told
+    rw [empty] at told
+    exact List.not_mem_nil told⟩
+
+/-! ## The calls to send, and later pulls, at the same time -/
+
+variable {out out' : Slice U8}
+
+theorem pull (rests : TestsRest now owed a) (run : linkTakes.pull a now = ok (answer, b)) : TestsRest now owed b := by
+  by_cases quiet : Quiet a now
+  · exact (Library.ok_pair_inj ((pull_quiet Mem quiet).symm.trans run)).2 ▸ rests
+  · exact owed_pulled (fun _ _ passes => rests.advance.due_timers (advancedLink_reaches a now) passes.timers)
+      ((pull_busy Mem quiet).symm.trans run)
+
+theorem header {request answer} (rests : TestsRest now owed a) (run : linkLayer.header a request = ok (answer, b)) :
+    TestsRest now owed b := by
+  rw [header_frame Mem run]
+  exact rests.unread
+
+theorem send_to {request answer} (rests : TestsRest now owed a) (run : Link.send_to Mem a request = ok (answer, b)) :
+    TestsRest now owed b :=
+  rests.header (header_of_send_to Mem _ _ _ _ run).choose_spec
 
 end TestsRest
 

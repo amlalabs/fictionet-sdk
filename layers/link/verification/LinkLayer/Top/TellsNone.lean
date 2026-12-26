@@ -206,7 +206,7 @@ theorem sending6 {hop destination : U128} (run : discovery.Link.sending6 Mem a n
   refine first.trans ?_
   cases steps with
   | unheld => exact .refl _
-  | @held _ _ _ used _ _ timer _ use =>
+  | @held _ _ _ used _ _ _ timer _ use =>
     have timed : TellsNone mid used := by
       cases timer with
       | reachable _ _ run => exact neighbour_timer run
