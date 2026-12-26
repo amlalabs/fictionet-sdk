@@ -134,7 +134,7 @@ theorem idle_due_false_gt {B E : Type}
     self1.reopen = row.reopen := by
   have harm_gt : ∀ (c1 c2 : conn.Conn B E),
       alive.Conn.arm_idle iR iM eR eM c1 = ok c2 →
-      now.val < kaDeadline c1 → now.val < utDeadline c1 →
+      now.val < kaDeadline c1 → now.val < userTimeoutDeadline c1 →
       c1.incarnation.state = row.incarnation.state → c1.now = row.now → c1.owes = row.owes → c1.reset = row.reset →
       c1.incarnation.send = row.incarnation.send → c1.incarnation.rtt = row.incarnation.rtt → c1.incarnation.rtt_config = row.incarnation.rtt_config → c1.incarnation.agreed = row.incarnation.agreed →
       c1.incarnation.timers.retransmit = row.incarnation.timers.retransmit →
@@ -158,7 +158,6 @@ theorem idle_due_false_gt {B E : Type}
     have prepared := ok_inj (harm.symm.trans arm)
     subst c2
     rw [← kaDeadline_eq_keepAliveDeadline c1] at kaVal
-    rw [← utDeadline_eq_userTimeoutDeadline c1 established] at utVal
     refine ⟨?_, hs, hn, ho, hr, hsn, hrtt, hrc, hag, htr, hta, htt, htp, hreo⟩
     change now.val < idle.val
     rw [idleVal, kaVal, utVal]
@@ -278,19 +277,13 @@ theorem idle_due_false_gt {B E : Type}
     obtain ⟨b4, c1, hb4, hc1, hc2⟩ := rearm_steps _ _ rearm
     have hka_p := hka_step_gt row c1 b4 hb4 hc1
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    have hut_gt : now.val < utDeadline c1 := by
-      unfold utDeadline
-      rw [hka_p.user_timeout_ms, hka_p.state, hka_p.send, hka_p.probe_answered]
-      split
-      · exact hnow_lt
-      · cases hst : row.incarnation.state with
-        | Closed | Listen | TimeWait => exact hnow_lt
-        | _ =>
-          dsimp only
-          split
-          · exact hnow_lt
-          · rename_i hno_zw
-            exact absurd answered hno_zw
+    have hut_gt : now.val < userTimeoutDeadline c1 := by
+      have different : (row.incarnation.send.una == row.incarnation.send.iss) = false :=
+        beq_eq_false_iff_ne.mpr fun same => answered.2.2.ne (congrArg UScalar.val same.symm)
+      cases state : row.incarnation.state <;>
+        simpa [userTimeoutDeadline, conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered,
+          conn.Conn.user_timeout_ms, hka_p.user_timeout_ms, hka_p.state, hka_p.send,
+          hka_p.probe_answered, answered.1, answered.2.1, different, state] using hnow_lt
     exact harm_gt c1 self1 hc2 hka_p.deadline_gt hut_gt hka_p.state hka_p.now hka_p.owes hka_p.reset
       hka_p.send hka_p.rtt hka_p.rtt_config hka_p.agreed
       hka_p.timers_retransmit hka_p.timers_ack hka_p.timers_time_wait hka_p.timers_persist
@@ -346,23 +339,17 @@ theorem idle_due_false_gt {B E : Type}
         simp only [↓reduceIte] at hc1
         match (TcpEffect.keep_alive_due_effect iR iM eR eM row now (false, c1)).mp hc1 with
         | .owed .. | .owedAck .. | .restart .. => exact ⟨rfl, rfl⟩
-    have hut_gt : now.val < utDeadline c1 := by
-      have hut_ge_row : utDeadline row ≤ utDeadline c1 := by
-        unfold utDeadline
-        rw [hum1, hs1, hsn1, hpa1, hos1, hkm1, hpu1, hlh1, hrtt1, hho1, hop_rt1.2, hwaits1.1, hwaits1.2, hleft1]
-        split
-        · exact le_refl _
-        · cases row.incarnation.state with
-          | Closed | Listen | TimeWait => exact le_refl _
-          | _ =>
-            dsimp only
-            split
-            · exact le_refl _
-            · split
-              · exact le_refl _
-              · split
-                · exact max_le_max le_rfl (min_le_min (Nat.add_le_add_right hkf1 _) le_rfl)
-                · exact le_refl _
+    have hut_gt : now.val < userTimeoutDeadline c1 := by
+      have hut_ge_row : userTimeoutDeadline row ≤ userTimeoutDeadline c1 := by
+        unfold userTimeoutDeadline
+        dsimp only [conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered, conn.Conn.retrans,
+          conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered,
+          conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
+        simp only [hum1, hs1, hsn1, hpa1, hos1, hkm1, hpu1, hlh1, hrtt1, hho1,
+          hop_rt1.2, hwaits1.1, hwaits1.2, hleft1]
+        split_ifs <;> first
+          | exact le_rfl
+          | exact max_le_max le_rfl (min_le_min (Nat.add_le_add_right hkf1 _) le_rfl)
       cases hi : row.incarnation.idle with
       | Off =>
         exfalso
@@ -635,11 +622,10 @@ theorem walkRow_preserves_quiet_wf
     by_cases deferred : ((r.incarnation.cold_mask &&& conn.COLD_DEFERRED) != 0#u8) = true
     · simp only [deferred, ↓reduceIte] at burst ⊢
       have idle := burst.idle_exact
-      have iss : HasFourTuple r.state → r.send.iss.val ≤ r.send.una.val := fun four => (hwf.burst.ft four).2.1
       exact ⟨burst, hwf.live_no_reset, hwf.tw_only, TcpLayerRowTimers.putOff_wake false hwf.wake_eq,
         ⟨idle.1, fun off => ⟨(idle.2.1 off).1, (idle.2.1 off).2, (hwf.idle_exact.2.1 off).2.2⟩,
           fun on => ⟨(idle.2.2 on).1.trans (kaDeadline_eq_keepAliveDeadline _).symm,
-            (idle.2.2 on).2.trans (utDeadline_eq_userTimeoutDeadline (TcpEffect.putOff false r) iss).symm⟩⟩,
+            (idle.2.2 on).2⟩⟩,
         hwf.send_mss_le, hwf.tw_sent, hwf.native_limits,
         ⟨fun closed _ => hwf.waits_open.closed closed
           (.inr ((TcpLayerTopTimersDeferred.deferred_bit_iff _).mp deferred)), hwf.waits_open.opened⟩, hwf.syn_una⟩

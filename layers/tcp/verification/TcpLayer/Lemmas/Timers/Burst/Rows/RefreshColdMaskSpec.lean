@@ -177,8 +177,10 @@ structure ArmIdleFields {B E : Type} (row row' : conn.Conn B E) : Prop where
   timers_retransmit : row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit
   timers_ack : row'.incarnation.timers.ack = row.incarnation.timers.ack
   keep_alive_deadline : row'.incarnation.keep_alive_at.val = kaDeadline row
-  user_timeout_deadline : row'.incarnation.user_timeout_at.val = utDeadline row
-  idle_deadline : row'.incarnation.timers.idle.val = min (kaDeadline row) (utDeadline row)
+  user_timeout_deadline : (HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) →
+    row'.incarnation.user_timeout_at.val = userTimeoutDeadline row
+  idle_deadline : (HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) →
+    row'.incarnation.timers.idle.val = min (kaDeadline row) (userTimeoutDeadline row)
   rtt : row'.incarnation.rtt = row.incarnation.rtt
   rtt_config : row'.incarnation.rtt_config = row.incarnation.rtt_config
 

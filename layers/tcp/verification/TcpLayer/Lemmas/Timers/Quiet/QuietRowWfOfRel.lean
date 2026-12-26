@@ -96,12 +96,10 @@ theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨cs, _, hRows, hNb, _⟩ := hRel.witness
   have hde := hNb.idle_deadlines_exact i row hslot
   have hwf := hRows.slot_wf i row hslot
-  have hiss_una : HasFourTuple row.incarnation.state → row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := fun hft =>
-    (hwf.connected hft).iss_le_una
   refine ⟨burstRowWf_of_rel hRel hslot, hRows.live_no_reset i row hslot,
     hNb.time_wait_only i row hslot, hNb.timers_wake_eq i row hslot,
     ⟨hde.1, hde.2.2.1, fun hi => ⟨by rw [(hde.2.2.2.1 hi).1, kaDeadline_eq_keepAliveDeadline],
-      by rw [(hde.2.2.2.1 hi).2, utDeadline_eq_userTimeoutDeadline row hiss_una]⟩⟩,
+      (hde.2.2.2.1 hi).2⟩⟩,
     fun hft => ?_, fun htw => timeWait_sent_of_rel hRel hslot htw, ?_, ?_, fun syn => ?_⟩
   · -- `device_mss_sync`: the send MSS and the Timestamps option fit the device MSS, at most
     -- 65495 octets for a device MTU in the relation's range.

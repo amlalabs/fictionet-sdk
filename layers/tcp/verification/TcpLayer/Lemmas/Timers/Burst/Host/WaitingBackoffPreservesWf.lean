@@ -429,8 +429,7 @@ theorem idle_due_preserves_wf {B E : Type}
         congrArg conn.Settings.user_timeout_ms settingsSame
       have hka_d : kaDeadline updated = keepAliveDeadline row1 := by
         rw [kaDeadline_eq_keepAliveDeadline]; rfl
-      have hut_d : utDeadline updated = userTimeoutDeadline row1 := by
-        rw [utDeadline_eq_userTimeoutDeadline _ (fun _ => by rw [sendSame]; exact hiss)]; rfl
+      have hut_d : userTimeoutDeadline updated = userTimeoutDeadline row1 := rfl
       have cold : ColdTxSound updated := by
         intro hct
         unfold coldTx at hct
@@ -487,7 +486,8 @@ theorem idle_due_preserves_wf {B E : Type}
         · rwa [rttSame]
         · rwa [rttSame]
         · rwa [cfgSame]
-        · exact ⟨rearmed.idle_val, Nat.le_of_eq (rearmed.keep_alive_val.trans hka_d.symm), Nat.le_of_eq (rearmed.user_timeout_val.trans hut_d.symm), fun _ _ => idleOn⟩
+        · exact ⟨rearmed.idle_val, Nat.le_of_eq (rearmed.keep_alive_val.trans hka_d.symm), Nat.le_of_eq (rearmed.user_timeout_val.trans hut_d.symm), fun _ _ => idleOn, fun four => by
+            rw [sendSame]; exact (hwf.ft (stateSame ▸ four)).2.1⟩
         · rwa [stateSame, resendSame, sackedSame, sendSame]
       · rw [clockSame]
         exact hwf.now_le
@@ -523,23 +523,30 @@ theorem retransmit_timeout_idle_ok {B E : Type}
     (hho_same : TcpEffect.halfOpenPassive c_res = TcpEffect.halfOpenPassive row)
     (hno_ho : TcpEffect.halfOpenPassive row = false ∨ row.settings.user_timeout_ms = seq.FAR) :
     IdleDeadlineOk c_res := by
-  refine ⟨by rw [h1, h2, h3]; exact hidle.1, ?_, ?_, fun hnt ho => by rw [h5]; exact hidle.2.2.2 (h6 ▸ hnt) (h4 ▸ ho)⟩
+  refine ⟨by rw [h1, h2, h3]; exact hidle.1, ?_, ?_, fun hnt ho => by rw [h5]; exact hidle.2.2.2.1 (h6 ▸ hnt) (h4 ▸ ho),
+    fun four => by
+      change HasFourTuple c_res.incarnation.state at four
+      change c_res.incarnation.send.iss.val ≤ c_res.incarnation.send.una.val
+      rw [h6] at four
+      rw [h7, h8]
+      exact hidle.2.2.2.2 four⟩
   · have hne : row.incarnation.send.max ≠ row.incarnation.send.una := fun heq => by have := congrArg UScalar.val heq; omega
     have hka1 : kaDeadline row = seq.FAR.val := by unfold kaDeadline keepAliveDeadline; simp [hne]
     have hka2 : kaDeadline c_res = seq.FAR.val := by unfold kaDeadline keepAliveDeadline; rw [h8, h9]; simp [hne]
     rw [h2, hka2, ← hka1]; exact hidle.2.1
-  · have hut_eq : utDeadline c_res = utDeadline row := by
-      unfold utDeadline; rw [h11, h6, h10, h12, h7, h8, h13, hho_same,
-        TcpEffect.undelivered_of_outstanding hgt, TcpEffect.undelivered_of_outstanding (by rw [h8, h9]; exact hgt)]
+  · have hut_eq : userTimeoutDeadline c_res = userTimeoutDeadline row := by
+      unfold userTimeoutDeadline
+      simp only [conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered, conn.Conn.retrans,
+        conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered,
+        conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
+      rw [TcpEffect.undelivered_of_outstanding hgt,
+        TcpEffect.undelivered_of_outstanding (show c_res.incarnation.send.una.val < c_res.incarnation.send.max.val from
+          by rw [h8, h9]; exact hgt)]
+      simp only [h11, h6, h10, h12, h7, h8, h13, hho_same]
       by_cases hms : row.settings.user_timeout_ms = seq.FAR
       · simp [hms]
       · have hho_f : TcpEffect.halfOpenPassive row = false := hno_ho.resolve_right hms
         simp only [hms, hho_f, Bool.false_eq_true, ↓reduceIte]
-        cases row.incarnation.state with
-        | Closed | Listen | TimeWait => rfl
-        | _ =>
-          by_cases hza : row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧ row.incarnation.send.iss.val < row.incarnation.send.una.val <;>
-            simp [hza]
     rw [h3, hut_eq]; exact hidle.2.2.1
 
 theorem stopped_burst_wf {B E : Type}
@@ -718,21 +725,19 @@ theorem waiting_backoff_preserves_wf {B E : Type}
   have active : ¬ (armed.state = .Closed ∨ armed.state = .Listen) := by
     change ¬ (row.state = .Closed ∨ row.state = .Listen)
     rintro (st | st) <;> simp [HasFourTuple, st] at tuple
-    have hut_armed : userTimeoutDeadline armed = userTimeoutDeadline pending := by
-      have hho : TcpEffect.halfOpenPassive armed = TcpEffect.halfOpenPassive pending := rfl
-      have hleft : TcpEffect.resendLeft armed = TcpEffect.resendLeft pending := rfl
-      have huntil : TcpEffect.resendUntil armed = TcpEffect.resendUntil pending :=
-        TcpEffect.resendUntil_congr retxSame rfl
-      have hwait : TcpEffect.undelivered armed = TcpEffect.undelivered pending := rfl
-      unfold userTimeoutDeadline
-      simp only [armed, conn.Conn.timers, hho, hleft, huntil, hwait]
+  have hut_armed : userTimeoutDeadline armed = userTimeoutDeadline pending := by
+    have hho : TcpEffect.halfOpenPassive armed = TcpEffect.halfOpenPassive pending := rfl
+    have hleft : TcpEffect.resendLeft armed = TcpEffect.resendLeft pending := rfl
+    have huntil : TcpEffect.resendUntil armed = TcpEffect.resendUntil pending :=
+      TcpEffect.resendUntil_congr retxSame rfl
+    have hwait : TcpEffect.undelivered armed = TcpEffect.undelivered pending := rfl
+    unfold userTimeoutDeadline
+    simp only [armed, conn.Conn.timers, hho, hleft, huntil, hwait]
   have idleOk : IdleDeadlineOk armed := by
-    have snd : HasFourTuple armed.state → armed.send.iss.val ≤ armed.send.una.val := fun _ => iss
-    refine ⟨idleRead, ?_, ?_, ?_⟩
+    refine ⟨idleRead, ?_, ?_, ?_, fun _ => iss⟩
     · rw [kaDeadline_eq_keepAliveDeadline]
       exact le_of_eq kaRead
-    · rw [utDeadline_eq_userTimeoutDeadline armed snd]
-      rw [hut_armed]
+    · rw [hut_armed]
       exact le_of_eq utRead
     · intro _ ho
       change row.incarnation.idle = .On

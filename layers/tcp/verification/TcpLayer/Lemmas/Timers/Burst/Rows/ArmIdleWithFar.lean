@@ -57,96 +57,11 @@ namespace TcpLayerTopTimersBurstRows
 
 /-! ## 3. Exact `arm_idle` / `user_timeout_deadline` model (`IdleDeadlineOk`) -/
 
-/-- The user timeout, as the burst measure reads it. -/
-theorem userTimeoutAt_val_eq_utDeadline {B E : Type} (row : conn.Conn B E) :
-    (TcpEffect.userTimeoutAt row).val = utDeadline row := by
-  have hfu : U64.max = seq.FAR.val := by
-    rw [seq.FAR_val]; simp [U64.max, UScalar.max, U64.numBits]
-  unfold TcpEffect.userTimeoutAt utDeadline
-  by_cases hms : row.settings.user_timeout_ms = seq.FAR
-  · simp [hms]
-  · cases hst : row.incarnation.state with
-    | Closed | Listen | TimeWait =>
-      simp [TcpEffect.inactive, hst, hms]
-    | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
-      cases hpa : row.incarnation.probe_answered with
-      | No =>
-        simp only [TcpEffect.inactive, TcpEffect.answeredFlag, hst, hpa, hms,
-          Bool.false_eq_true, ↓reduceIte, Bool.and_false, Bool.false_and,
-          reduceCtorEq, and_false, false_and]
-        by_cases hwait : TcpEffect.undelivered row = true
-        · simp only [hwait, ↓reduceIte]
-          by_cases hho : TcpEffect.halfOpenPassive row = true
-          · simp only [hho, ↓reduceIte, TcpEffect.halfOpenUserTimeoutAt]
-            split_ifs <;> simp only [TcpEffect.greater_val, sat_add_val, hfu]
-          · simp only [hho, Bool.false_eq_true, ↓reduceIte, sat_add_val, hfu]
-        · simp only [hwait, Bool.false_eq_true, ↓reduceIte]
-          by_cases hka : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
-          · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
-                decide (row.incarnation.probes_unanswered ≥ 2#u8)) = true := by
-              simp [hka.1, UScalar.le_equiv, hka.2]
-            rw [ite_eq_left hka_b, ite_eq_left hka]
-            simp only [sat_add_val, TcpEffect.greater_val, hfu, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
-          · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
-                decide (row.incarnation.probes_unanswered ≥ 2#u8)) = false := by
-              simp only [Bool.and_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not, UScalar.le_equiv]
-              by_cases h1 : row.settings.keep_alive_ms = seq.FAR
-              · exact Or.inl h1
-              · exact Or.inr (fun h2 => hka ⟨h1, h2⟩)
-            simp only [hka_b, Bool.false_eq_true, ↓reduceIte]
-            rw [ite_eq_right hka]
-      | Yes =>
-        simp only [TcpEffect.inactive, TcpEffect.answeredFlag, hst, hpa, hms,
-          Bool.false_eq_true, ↓reduceIte, Bool.and_true, eq_self_iff_true, true_and, and_true]
-        by_cases hzw : row.incarnation.send.window = 0#u64 ∧
-            row.incarnation.send.iss.val < row.incarnation.send.una.val
-        · have hgt : row.incarnation.send.una > row.incarnation.send.iss :=
-            (UScalar.lt_equiv _ _).mpr hzw.2
-          simp only [hzw.1, hzw.2, hgt, decide_true, Bool.and_true, and_self, ↓reduceIte]
-        · have hzw1 : (decide (row.incarnation.send.window = 0#u64) &&
-              decide (row.incarnation.send.una > row.incarnation.send.iss)) = false := by
-            simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, UScalar.lt_equiv]
-            by_cases hw : row.incarnation.send.window = 0#u64
-            · exact Or.inr (fun h2 => hzw ⟨hw, h2⟩)
-            · exact Or.inl hw
-          simp only [hzw1, Bool.false_eq_true, ↓reduceIte]
-          rw [ite_eq_right hzw]
-          by_cases hwait : TcpEffect.undelivered row = true
-          · simp only [hwait, ↓reduceIte]
-            by_cases hho : TcpEffect.halfOpenPassive row = true
-            · simp only [hho, ↓reduceIte, TcpEffect.halfOpenUserTimeoutAt]
-              split_ifs <;> simp only [TcpEffect.greater_val, sat_add_val, hfu]
-            · simp only [hho, Bool.false_eq_true, ↓reduceIte, sat_add_val, hfu]
-          · simp only [hwait, Bool.false_eq_true, ↓reduceIte]
-            by_cases hka : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
-            · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
-                  decide (row.incarnation.probes_unanswered ≥ 2#u8)) = true := by
-                simp [hka.1, UScalar.le_equiv, hka.2]
-              rw [ite_eq_left hka_b, ite_eq_left hka]
-              simp only [sat_add_val, TcpEffect.greater_val, hfu, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
-            · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
-                  decide (row.incarnation.probes_unanswered ≥ 2#u8)) = false := by
-                simp only [Bool.and_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not, UScalar.le_equiv]
-                by_cases h1 : row.settings.keep_alive_ms = seq.FAR
-                · exact Or.inl h1
-                · exact Or.inr (fun h2 => hka ⟨h1, h2⟩)
-              simp only [hka_b, Bool.false_eq_true, ↓reduceIte]
-              rw [ite_eq_right hka]
-
-private theorem user_timeout_deadline_val {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (u : U64)
-    (h : alive.Conn.user_timeout_deadline iR iM eR eM row = ok u) :
-    u.val = utDeadline row := by
-  rw [TcpEffect.user_timeout_deadline_eq] at h
-  obtain rfl := ok_inj h
-  exact userTimeoutAt_val_eq_utDeadline row
-
 theorem arm_idle_spec_with_far {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row row' : conn.Conn B E)
+    (hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
     (h : alive.Conn.arm_idle iR iM eR eM row = ok row') :
     row'.incarnation.state = row.incarnation.state ∧
     row'.incarnation.cold_mask = row.incarnation.cold_mask ∧
@@ -163,29 +78,31 @@ theorem arm_idle_spec_with_far {B E : Type}
     row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
     row'.incarnation.timers.ack = row.incarnation.timers.ack ∧
     row'.incarnation.keep_alive_at.val = kaDeadline row ∧
-    row'.incarnation.user_timeout_at.val = utDeadline row ∧
-    row'.incarnation.timers.idle.val = min (kaDeadline row) (utDeadline row) ∧
+    row'.incarnation.user_timeout_at.val = userTimeoutDeadline row ∧
+    row'.incarnation.timers.idle.val = min (kaDeadline row) (userTimeoutDeadline row) ∧
     row'.incarnation.rtt = row.incarnation.rtt ∧
     row'.incarnation.rtt_config = row.incarnation.rtt_config := by
   rw [TcpEffect.arm_idle_eq] at h
   obtain rfl := ok_inj h
   refine ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    TcpLayerTopTimersTickRow.keepAliveAt_val_eq row, userTimeoutAt_val_eq_utDeadline row, ?_, rfl, rfl⟩
+    TcpLayerTopTimersTickRow.keepAliveAt_val_eq row, TcpLayerTopTimersTickRow.userTimeoutAt_val_eq row hiss, ?_, rfl, rfl⟩
   dsimp only [TcpEffect.armed, TcpEffect.idleAt]
-  rw [TcpEffect.lesser_val, TcpLayerTopTimersTickRow.keepAliveAt_val_eq row, userTimeoutAt_val_eq_utDeadline row]
+  rw [TcpEffect.lesser_val, TcpLayerTopTimersTickRow.keepAliveAt_val_eq row, TcpLayerTopTimersTickRow.userTimeoutAt_val_eq row hiss]
 
 theorem arm_idle_cache_bound {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row after : conn.Conn B E) (run : alive.Conn.arm_idle iR iM eR eM row = ok after) :
-    after.timers.idle.val ≤ min (kaDeadline after) (utDeadline after) := by
+    (row after : conn.Conn B E)
+    (hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
+    (run : alive.Conn.arm_idle iR iM eR eM row = ok after) :
+    after.timers.idle.val ≤ min (kaDeadline after) (userTimeoutDeadline after) := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, idleRead, _, _⟩ :=
-    arm_idle_spec_with_far iR iM eR eM row after run
+    arm_idle_spec_with_far iR iM eR eM row after hiss run
   obtain ⟨ka, ut, idle, wake, actual, _, _, _, _, _⟩ :=
     TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM row
   have same := ok_inj (run.symm.trans actual)
   rw [same] at idleRead ⊢
-  change idle.val ≤ min (kaDeadline row) (utDeadline row)
+  change idle.val ≤ min (kaDeadline row) (userTimeoutDeadline row)
   exact le_of_eq idleRead
 
 end TcpLayerTopTimersBurstRows

@@ -362,7 +362,9 @@ theorem sent_walk {B E : Type}
       · simp only [Bool.false_eq_true, ↓reduceIte] at hs6_op
         rw [← ok_inj hs6_op]
       · simp only [↓reduceIte] at hs6_op
-        exact (arm_idle_spec_with_far iR iM eR eM c_pre6 self6 hs6_op).2.2.1.2
+        rw [TcpEffect.arm_idle_eq] at hs6_op
+        obtain rfl := ok_inj hs6_op
+        rfl
     have finalFar : self6.incarnation.tw_at_far = c.incarnation.tw_at_far := by
       rw [armedFar]
       change self6_cold.incarnation.tw_at_far = c.incarnation.tw_at_far

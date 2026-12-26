@@ -68,7 +68,7 @@ open Classical in
 theorem utDeadline_noncl {B E : Type} (row : conn.Conn B E)
     (hums : row.settings.user_timeout_ms ≠ seq.FAR)
     (hncl : row.incarnation.state ≠ .Closed) (hnli : row.incarnation.state ≠ .Listen) (hntw : row.incarnation.state ≠ .TimeWait) :
-    utDeadline row =
+    userTimeoutDeadline row =
       if row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
          row.incarnation.send.iss.val < row.incarnation.send.una.val
       then seq.FAR.val
@@ -83,7 +83,7 @@ theorem utDeadline_noncl {B E : Type} (row : conn.Conn B E)
         max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
           (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
       else seq.FAR.val := by
-  unfold utDeadline
+  unfold userTimeoutDeadline
   rw [ite_eq_right hums]
   cases h : row.incarnation.state
   · exact absurd h hncl

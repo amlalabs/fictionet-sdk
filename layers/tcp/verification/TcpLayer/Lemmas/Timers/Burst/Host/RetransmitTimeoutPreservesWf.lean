@@ -141,8 +141,8 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
         conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send, conn.Conn.probe_answered,
         conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered, conn.Conn.last_heard,
         conn.Conn.keep_alive_from, conn.Conn.rtt, hnlt_m, ↓reduceIte]
-    have hutd_m_eq : utDeadline marked = utDeadline row := by
-      unfold utDeadline
+    have hutd_m_eq : userTimeoutDeadline marked = userTimeoutDeadline row := by
+      unfold userTimeoutDeadline
       simp only [marked, before, TcpLayerRetransmitTimeout.advised,
         TcpLayerTopTimersTickRto.clearLimitedTransmit, TcpLayerRetransmitTimeout.retransmitCancelled,
         hnlt_m, ↓reduceIte]
@@ -383,10 +383,10 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
           TcpLayerTopTimersTickRow.userTimeoutAt_val_eq cleared (fun _ => au)
         have hka_e' : (TcpEffect.armed cleared).keep_alive_at.val = kaDeadline (TcpEffect.armed cleared) :=
           hka_e
-        have hut_e' : (TcpEffect.armed cleared).user_timeout_at.val = utDeadline (TcpEffect.armed cleared) := by
+        have hut_e' : (TcpEffect.armed cleared).user_timeout_at.val = userTimeoutDeadline (TcpEffect.armed cleared) := by
           rw [hut_e]
           have hho_arm : TcpEffect.halfOpenPassive (TcpEffect.armed cleared) = TcpEffect.halfOpenPassive cleared := rfl
-          unfold userTimeoutDeadline utDeadline
+          unfold userTimeoutDeadline userTimeoutDeadline
           rw [hho_arm]
           dsimp only [TcpEffect.armed, conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send,
             conn.Conn.probe_answered, conn.Conn.retrans, conn.Conn.keep_alive_ms,
@@ -564,8 +564,8 @@ theorem tick_preserves_ft_wf {B E : Type}
         simp only [conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send, conn.Conn.probe_answered,
           conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered, conn.Conn.last_heard,
           conn.Conn.keep_alive_from, conn.Conn.rtt, hnlt_e, ↓reduceIte]
-      have hutd_eq_r : utDeadline ready = utDeadline self1 := by
-        rw [hm_eq]; unfold utDeadline
+      have hutd_eq_r : userTimeoutDeadline ready = userTimeoutDeadline self1 := by
+        rw [hm_eq]; unfold userTimeoutDeadline
         simp only [hnlt_e, ↓reduceIte]
       refine ⟨⟨by rw [hm_eq]; exact hwf1.ka_ms_ok,
         by rw [hm_eq]; exact hwf1.ut_ms_ok,
@@ -677,7 +677,7 @@ theorem tick_preserves_ft_wf {B E : Type}
             a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10,
             ⟨by rw [ht_id]; exact idleDeadline,
              by unfold kaDeadline keepAliveDeadline at keepAliveAt ⊢; exact keepAliveAt,
-             by unfold utDeadline at userTimeoutAt ⊢; rw [huntil]; exact userTimeoutAt,
+             by unfold userTimeoutDeadline at userTimeoutAt ⊢; rw [huntil]; exact userTimeoutAt,
              idleAt⟩,
             a12, a13⟩,
         hwf2.now_le, hwf2.rto_cap⟩, ?_, work2.trans work1,

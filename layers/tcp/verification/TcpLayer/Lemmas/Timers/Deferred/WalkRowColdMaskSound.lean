@@ -499,33 +499,13 @@ namespace TcpLayerTopTimersBurstRows
 
 abbrev kaDeadline {B E : Type} (row : conn.Conn B E) : Nat := keepAliveDeadline row
 
-open Classical in
-/-- Exact user-timeout deadline computed by `alive.Conn.user_timeout_deadline` (via `rto_ms`). -/
-noncomputable def utDeadline {B E : Type} (row : conn.Conn B E) : Nat :=
-  if row.settings.user_timeout_ms = seq.FAR then seq.FAR.val
-  else match row.incarnation.state with
-  | .Closed | .Listen | .TimeWait => seq.FAR.val
-  | _ =>
-    if row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
-        row.incarnation.send.iss.val < row.incarnation.send.una.val then seq.FAR.val
-    else if TcpEffect.undelivered row then
-      if TcpEffect.halfOpenPassive row = true then
-        if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-        else if TcpEffect.resendLeft row then min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
-          else max (min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-            (TcpEffect.resendUntil row).val
-      else min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
-    else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
-      max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-        (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
-    else seq.FAR.val
-
 /-- Idle-timer deadline consistency invariant matching `alive.Conn.arm_idle`. -/
 def IdleDeadlineOk {B E : Type} (row : conn.Conn B E) : Prop :=
   row.incarnation.timers.idle.val = min row.incarnation.keep_alive_at.val row.incarnation.user_timeout_at.val ∧
   row.incarnation.keep_alive_at.val ≤ kaDeadline row ∧
-  row.incarnation.user_timeout_at.val ≤ utDeadline row ∧
-  (row.incarnation.state ≠ .TimeWait → row.incarnation.keep_alive_owed = conn.KeepAlive.Owed → row.incarnation.idle = conn.Idle.On)
+  row.incarnation.user_timeout_at.val ≤ userTimeoutDeadline row ∧
+  (row.incarnation.state ≠ .TimeWait → row.incarnation.keep_alive_owed = conn.KeepAlive.Owed → row.incarnation.idle = conn.Idle.On) ∧
+  (HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
 
 end TcpLayerTopTimersBurstRows
 
@@ -554,30 +534,6 @@ theorem rto_le_standard_cap (cfg : fictionet_core.rtt.TcpConfig) (value : Nat)
 theorem kaDeadline_eq_keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) :
     kaDeadline row = keepAliveDeadline row := rfl
 
-theorem utDeadline_eq_userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn)
-    (hiss_una : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) :
-    utDeadline row = userTimeoutDeadline row := by
-  unfold utDeadline userTimeoutDeadline
-  simp only [conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms,
-    conn.Conn.send, conn.Conn.probe_answered, conn.Conn.probes_unanswered,
-    conn.Conn.retrans, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
-  cases hs : row.incarnation.state with
-  | Closed | Listen | TimeWait => simp
-  | _ =>
-    have hle : row.send.iss.val ≤ row.send.una.val := hiss_una (by simp [HasFourTuple, hs])
-    have hiff : (row.send.iss.val < row.send.una.val) ↔ (row.send.una == row.send.iss) = false := by
-      simp only [beq_eq_false_iff_ne]
-      constructor
-      · intro hlt heq; rw [heq] at hlt; exact lt_irrefl _ hlt
-      · intro hne
-        have hnv : row.send.una.val ≠ row.send.iss.val := fun hv => hne (UScalar.eq_of_val_eq hv)
-        omega
-    cases row.incarnation.probe_answered <;>
-      by_cases hms : row.settings.user_timeout_ms = seq.FAR <;>
-      by_cases hwin : row.incarnation.send.window = 0#u64 <;>
-      by_cases hlt : row.incarnation.send.iss.val < row.incarnation.send.una.val <;>
-      simp [hms, hwin, hlt, hiff.mp, mt hiff.mpr]
-
 /-- The nonclosing idle handler leaves a cached deadline no later than its current clocks. -/
 theorem idle_due_cached_deadline {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -590,7 +546,7 @@ theorem idle_due_cached_deadline {B E : Type}
       (row.idle = .On →
         row.keep_alive_at.val = keepAliveDeadline row ∧ row.user_timeout_at.val = userTimeoutDeadline row))
     (run : alive.Conn.idle_due iR iM eR eM row now = ok (false, after)) :
-    after.timers.idle.val ≤ min (kaDeadline after) (utDeadline after) := by
+    after.timers.idle.val ≤ min (kaDeadline after) (userTimeoutDeadline after) := by
   obtain ⟨_, _, exactRun, _, nonclosing⟩ :=
     TcpLayerTopTimersTickRow.idle_due_spec iR iM eR eM row now sender idleExact
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (exactRun.symm.trans run))
@@ -604,18 +560,8 @@ theorem idle_due_cached_deadline {B E : Type}
         incarnation.timers := { watched.incarnation.timers with idle := deadlines.idle_at, wake := deadlines.wake_at }
         incarnation.keep_alive_at := deadlines.keep_alive_at
         incarnation.user_timeout_at := deadlines.user_timeout_at }
-    have stable : watched.incarnation.state = row.incarnation.state ∧
-        watched.incarnation.send = row.incarnation.send := by
-      rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl⟩
-    have hsender : HasFourTuple armed.state → armed.send.iss.val ≤ armed.send.una.val := by
-      intro tuple
-      change HasFourTuple watched.incarnation.state at tuple
-      rw [stable.1] at tuple
-      change watched.incarnation.send.iss.val ≤ watched.incarnation.send.una.val
-      rw [stable.2]
-      exact sender tuple
-    change deadlines.idle_at.val ≤ min (kaDeadline armed) (utDeadline armed)
-    rw [kaDeadline_eq_keepAliveDeadline, utDeadline_eq_userTimeoutDeadline armed hsender]
+    change deadlines.idle_at.val ≤ min (kaDeadline armed) (userTimeoutDeadline armed)
+    rw [kaDeadline_eq_keepAliveDeadline]
     exact le_of_eq (rearmed.idle_val.trans (congrArg₂ min rearmed.keep_alive_val rearmed.user_timeout_val))
 
 end TcpLayerTopTimersBurstHost

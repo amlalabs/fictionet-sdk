@@ -72,9 +72,9 @@ private theorem sent_idle_deadline_step {B E : Type}
       TcpEffect.resendLimits c_pre6.incarnation.retrans = TcpEffect.resendLimits c.incarnation.retrans)
     (hret_tm : c_pre6.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∨
       c_pre6.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max)
-    (hreach : min (kaDeadline c_pre6) (utDeadline c_pre6) < seq.FAR.val ∧
-      min (kaDeadline c_pre6) (utDeadline c_pre6) ≤ now.val) :
-    c.incarnation.timers.idle.val ≤ min (kaDeadline c_pre6) (utDeadline c_pre6) ∨
+    (hreach : min (kaDeadline c_pre6) (userTimeoutDeadline c_pre6) < seq.FAR.val ∧
+      min (kaDeadline c_pre6) (userTimeoutDeadline c_pre6) ≤ now.val) :
+    c.incarnation.timers.idle.val ≤ min (kaDeadline c_pre6) (userTimeoutDeadline c_pre6) ∨
       (c.incarnation.state = .SynReceived ∧ TcpEffect.resendLeft c = false ∧
         TcpEffect.resendLeft c_pre6 = true) := by
   by_cases again : c.incarnation.state = .SynReceived ∧ TcpEffect.resendLeft c = false ∧
@@ -97,7 +97,7 @@ private theorem sent_idle_deadline_step {B E : Type}
     rcases hst with heq | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> simp_all
   have htw_iff : c_pre6.incarnation.state = .TimeWait ↔ c.incarnation.state = .TimeWait := by
     rcases hst with heq | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> simp_all
-  -- Show both `kaDeadline c_pre6` and `utDeadline c_pre6` satisfy `> now ∨ = FAR ∨ ≥ old`.
+  -- Show both `kaDeadline c_pre6` and `userTimeoutDeadline c_pre6` satisfy `> now ∨ = FAR ∨ ≥ old`.
   have hka_ok : now.val < kaDeadline c_pre6 ∨ kaDeadline c_pre6 = seq.FAR.val ∨
       kaDeadline c ≤ kaDeadline c_pre6 := by
     rcases hka_case with ⟨hkaf, hpr⟩ | ⟨hkao, hkaf, hpr, hlka⟩
@@ -169,16 +169,16 @@ private theorem sent_idle_deadline_step {B E : Type}
         cases owed : c.incarnation.keep_alive_owed <;>
           simp only [owed, reduceCtorEq, Bool.false_eq_true, or_false, or_true, not_true_eq_false, ↓reduceIte] at h1 h2 ⊢
         split_ifs <;> first | exact le_rfl | contradiction
-  have hut_ok : now.val < utDeadline c_pre6 ∨ utDeadline c_pre6 = seq.FAR.val ∨
-      utDeadline c ≤ utDeadline c_pre6 := by
+  have hut_ok : now.val < userTimeoutDeadline c_pre6 ∨ userTimeoutDeadline c_pre6 = seq.FAR.val ∨
+      userTimeoutDeadline c ≤ userTimeoutDeadline c_pre6 := by
     by_cases hums_eq : c.settings.user_timeout_ms = seq.FAR
-    · right; left; unfold utDeadline; rw [hums, ite_eq_left hums_eq]
+    · right; left; unfold userTimeoutDeadline; rw [hums, ite_eq_left hums_eq]
     · by_cases hcl : c_pre6.incarnation.state = .Closed
-      · right; left; unfold utDeadline; rw [hums, hcl, ite_eq_right hums_eq]
+      · right; left; unfold userTimeoutDeadline; rw [hums, hcl, ite_eq_right hums_eq]
       · by_cases hli : c_pre6.incarnation.state = .Listen
-        · right; left; unfold utDeadline; rw [hums, hli, ite_eq_right hums_eq]
+        · right; left; unfold userTimeoutDeadline; rw [hums, hli, ite_eq_right hums_eq]
         · by_cases htw : c_pre6.incarnation.state = .TimeWait
-          · right; left; unfold utDeadline; rw [hums, htw, ite_eq_right hums_eq]
+          · right; left; unfold userTimeoutDeadline; rw [hums, htw, ite_eq_right hums_eq]
           · have hncl_c : c.incarnation.state ≠ .Closed := fun h => hcl (hcl_iff.mpr h)
             have hnli_c : c.incarnation.state ≠ .Listen := fun h => hli (hli_iff.mpr h)
             have hntw_c : c.incarnation.state ≠ .TimeWait := fun h => htw (htw_iff.mpr h)
@@ -436,7 +436,7 @@ theorem sent_final_progress {B E : Type}
         · unfold resendRank; rw [hlo, hlost, hrxt_eq hrxt_lt]; dsimp only; omega
       left
       exact rowSendProgress_lt_of_same_next c self6 hsyn_le hnx_eq (le_of_lt hrr) hkao6_le hao6_le (Or.inl hrr)
-    · have hon : c.incarnation.idle = .On := hidle.2.2.2 hntw hka_ow
+    · have hon : c.incarnation.idle = .On := hidle.2.2.2.1 hntw hka_ow
       have hkao_no : self6.incarnation.keep_alive_owed = .No := hka_clear hon
         ⟨hsq_lt.trans_le (hnext_max.trans_eq (congrArg UScalar.val hmu)), htx0, hfin0⟩
       have hrr_le : resendRank self6 ≤ resendRank c := by

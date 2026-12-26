@@ -505,7 +505,8 @@ theorem tick_quiet_timers {B E : Type}
                       have count : marked.incarnation.retrans.retransmissions =
                           TcpLayerTopTimersTickRto.rtoExpiryCount ready := by unfold marked; split <;> rfl
                       have dueLater := waiting_idle_later iR iM eR eM (before := ready) (marked := marked)
-                        ((UserTimeoutCovered.of_cached (TcpLayerTopTimersBurstHost.idle_due_cached_deadline iR iM eR eM
+                        ((UserTimeoutCovered.of_cached (fun _ => by rw [sameSend]; exact hiss)
+                          (TcpLayerTopTimersBurstHost.idle_due_cached_deadline iR iM eR eM
                             { row with owes := true, now := i_now } self1 now (fun _ => hiss)
                             idleOk hwf_now.burst.idle_exact hid_sp)).released
                           ((TcpLayerTier1.reached_iff _ now true hdue).1 rfl) _ _
@@ -639,7 +640,8 @@ theorem tick_quiet_timers {B E : Type}
                     have count : marked.incarnation.retrans.retransmissions =
                         TcpLayerTopTimersTickRto.rtoExpiryCount self1 := by unfold marked; split <;> rfl
                     have dueLater := waiting_idle_later iR iM eR eM (before := self1) (marked := marked)
-                      (.of_cached (TcpLayerTopTimersBurstHost.idle_due_cached_deadline iR iM eR eM
+                      (.of_cached (fun _ => by rw [sameSend]; exact hiss)
+                        (TcpLayerTopTimersBurstHost.idle_due_cached_deadline iR iM eR eM
                           { row with owes := true, now := i_now } self1 now (fun _ => hiss)
                           idleOk hwf_now.burst.idle_exact hid_sp))
                       ((TcpLayerTier1.reached_iff _ now true hdue).1 rfl)
@@ -671,7 +673,9 @@ theorem tick_quiet_timers {B E : Type}
                       split <;> rfl
                     have ⟨_, _, _, _, _, _, _, _, _, _, _, _, idleOk, _, _⟩ := hwf_now.burst.ft hft
                     have least : self1.timers.idle.val ≤ (TcpEffect.userTimeoutAt self1).val := by
-                      rw [userTimeoutAt_val_eq_utDeadline]
+                      rw [TcpLayerTopTimersTickRow.userTimeoutAt_val_eq self1 (fun _ => by
+                        rw [(hidle_basic.2.2.2.2.1 : self1.incarnation.send = row.incarnation.send)]
+                        exact hiss)]
                       exact (TcpLayerTopTimersBurstHost.idle_due_cached_deadline iR iM eR eM
                         { row with owes := true, now := i_now } self1 now (fun _ => hiss)
                         idleOk hwf_now.burst.idle_exact hid_sp).trans (min_le_right _ _)
