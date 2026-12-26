@@ -34,13 +34,14 @@ private theorem Other.notice (other : Other u) : Notice n u := by
   rcases other with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
 
 /-- The change from `n` to `n'` keeps each assigned address, if none is held twice and none has a lifetime that ends, and
-adds only notices to what waits for IP. -/
+adds only notices to what waits for IP. It gives none a lifetime that ends. -/
 structure Tells (n n' : NdState) : Prop where
+  untimed : Untimed n → Untimed n'
   kept : OwnNodup n → Untimed n → ∀ a, n.assigned a = true → n'.assigned a = true
   owed : ∀ u ∈ n'.owedUp, u ∈ n.owedUp ∨ Notice n' u
 
 private theorem Tells.of_own (own : n'.own = n.own) (owed : ∀ u ∈ n'.owedUp, u ∈ n.owedUp ∨ Other u) : Tells n n' :=
-  ⟨fun _ _ a assigned => by rwa [NdState.assigned, own], fun u here => (owed u here).imp_right Other.notice⟩
+  ⟨fun old => by rwa [Untimed, own], fun _ _ a assigned => by rwa [NdState.assigned, own], fun u here => (owed u here).imp_right Other.notice⟩
 
 private theorem Tells.still (own : n'.own = n.own := by rfl) (owed : n'.owedUp = n.owedUp := by rfl) : Tells n n' :=
   .of_own own fun _ here => .inl (owed ▸ here)
@@ -53,7 +54,8 @@ private theorem Tells.failed {hop : List UInt8} (own : n'.own = n.own := by rfl)
 private theorem Tells.unread {m : NdState} (tells : Tells n m) (own : n'.own = m.own := by rfl)
     (owed : n'.owedUp = m.owedUp := by rfl) : Tells n n' := by
   have still : ∀ a, n'.assigned a = m.assigned a := fun a => by rw [NdState.assigned, own]; rfl
-  refine ⟨fun once untimed a assigned => still a ▸ tells.kept once untimed a assigned, fun u here =>
+  refine ⟨fun old => by rw [Untimed, own]; exact tells.untimed old,
+    fun once untimed a assigned => still a ▸ tells.kept once untimed a assigned, fun u here =>
     (tells.owed u (owed ▸ here)).imp_right fun notice => ?_⟩
   unfold Notice at notice ⊢
   simpa only [still] using notice
@@ -120,7 +122,15 @@ private theorem ends_tells {v : DadVerdict} (ends : n.Ends c a v n') (tested : �
     · exact here
   obtain ⟨d, test⟩ := tested
   obtain ⟨o, there, same, tentative⟩ := mem_of_test test
-  refine ⟨fun once _ b assigned => stays ?_, fun u here => (mem_push here).imp_right fun new => ?_⟩
+  refine ⟨fun old o here => ?_, fun once _ b assigned => stays ?_, fun u here => (mem_push here).imp_right fun new => ?_⟩
+  · have inside : o ∈ own := by dsimp only at here; split at here; exacts [(List.mem_filter.mp here).1, here]
+    clear here
+    cases v <;> dsimp only at verdict <;> subst verdict
+    · exact old o inside
+    · exact old o (List.mem_filter.mp inside).1
+    · obtain ⟨_, there, rfl⟩ := List.mem_map.mp inside
+      have never := old _ there
+      split <;> exact never
   · obtain ⟨o', here, same', deprecated, status⟩ := assigned_iff.mp assigned
     have other : o'.address ≠ a := fun eq => by
       have := once
@@ -140,20 +150,20 @@ private theorem ends_tells {v : DadVerdict} (ends : n.Ends c a v n') (tested : �
       exact ⟨a, rfl, stays (verdict ▸ ⟨_, List.mem_map_of_mem there, by rw [ite_eq_left same]; exact ⟨same, _, rfl⟩⟩)⟩
 
 private theorem setTest_tells (n : NdState) (a : Ip6) (d : Dad) : Tells n (n.setTest a d) := by
-  refine ⟨fun _ _ b assigned => ?_, fun _ here => .inl here⟩
+  refine ⟨fun old o here => ?_, fun _ _ b assigned => ?_, fun _ here => .inl here⟩
+  · obtain ⟨_, there, rfl⟩ := List.mem_map.mp here
+    have never := old _ there
+    split <;> [split; skip] <;> exact never
   obtain ⟨o, here, same, _, status⟩ := assigned_iff.mp assigned
   refine assigned_iff.mpr ⟨o, List.mem_map.mpr ⟨o, here, ?_⟩, same, _, status⟩
   rw [status]
   split <;> rfl
 
 private theorem Tells.after_test {d : Dad} (next : Tells (n.setTest a d) n') : Tells n n' where
-  kept once untimed b assigned := by
-    refine next.kept (ownNodup_setTest once _ _) (fun o here => ?_) b ((setTest_tells n a d).kept once untimed b assigned)
-    obtain ⟨old, there, rfl⟩ := List.mem_map.mp here
-    have := untimed old there
-    split
-    · split <;> exact this
-    · exact this
+  untimed old := next.untimed ((setTest_tells n a d).untimed old)
+  kept once untimed b assigned :=
+    next.kept (ownNodup_setTest once _ _) ((setTest_tells n a d).untimed untimed) b
+      ((setTest_tells n a d).kept once untimed b assigned)
   owed := next.owed
 
 private theorem observe_own_owed (n : NdState) (t : Nat) (a : Ip6) (entry : Option Entry) (declined : Bool) :
@@ -215,6 +225,12 @@ private theorem accepts_tells {t : Nat} {ip : IpFields} {icmp : List UInt8} {bod
 
 private theorem ages_tells {now : Nat} {reports : List StackBoundary.AddressReport} (ages : Ages now n.own n'.own reports)
     {cap : Option Nat} (owed : n'.owedUp = pushOwedUp cap n.owedUp (reports.map Up.report)) : Tells n n' where
+  untimed old o here := by
+    rw [ages.1] at here
+    obtain ⟨before, there, aged⟩ := List.mem_filterMap.mp here
+    have never := old before there
+    unfold age at aged
+    split at aged <;> cases aged <;> exact never
   kept _ untimed a assigned := by
     obtain ⟨o, here, same, d, status⟩ := assigned_iff.mp assigned
     have never := untimed o here
@@ -341,6 +357,23 @@ theorem request_owed (step : Step c q (.request t rq own reports) q') :
         cases List.mem_singleton.mp told
         exact ⟨addr, rfl, assigned_iff.mpr ⟨_, List.mem_append_right _ (List.mem_singleton_self _), rfl, _, rfl⟩⟩
     · cases told
+
+/-- A request for an address without a lifetime gives none a lifetime that ends. -/
+theorem request_untimed (step : Step c q (.request t rq own reports) q')
+    (lasts : ∀ b anycast preferred valid, rq = .install b anycast preferred valid → valid = none)
+    (old : Untimed q.nd) : Untimed q'.nd := by
+  obtain ⟨-, _, -, ⟨-, -, -, rfl⟩ | ⟨allowed, -, _, -, -, rfl⟩⟩ := step
+  · exact old
+  have kept {addr : Ip6} (o) (here : o ∈ without q.nd.own addr) : o.validUntil = none := old o (List.mem_filter.mp here).1
+  cases rq with
+  | withdraw => rcases allowed with ⟨_, -, rfl, -⟩ | ⟨-, rfl, -⟩ <;> [exact kept; exact old]
+  | install =>
+    cases lasts _ _ _ _ rfl
+    rcases allowed with ⟨_, -, -, -, -, h⟩ | ⟨-, rfl, -⟩
+    · intro o here
+      split at h <;> obtain ⟨rfl, -⟩ := h <;>
+        exact (List.mem_append.mp here).elim (kept o) fun new => by cases List.mem_singleton.mp new; rfl
+    · exact old
 
 /-- One for an address that has a test first has nothing wait for IP. -/
 theorem request_owes_none (tests : c.transmits ≠ 0) (step : Step c q (.request t rq own reports) q')

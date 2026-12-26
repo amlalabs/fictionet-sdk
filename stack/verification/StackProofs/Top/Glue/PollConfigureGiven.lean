@@ -238,13 +238,13 @@ theorem NativeStackConfigureStages.gives (stages : NativeStackConfigureStages be
     (fits : FitsTables before.link ⟨v4, n4, v6, n6, routing⟩) : LinkGiven out.link ⟨v4, n4, v6, n6, routing⟩ := by
   obtain ⟨_, _, calls⟩ := stages.linkCalls
   obtain ⟨called, mtu, list⟩ := stages.after_broadcasts ready.called ready.places
-  have one : ∀ {link next now} {request : fictionet_interface_packets.AddressRequest},
+  have one : ∀ {link next now} {request : fictionet_interface_packets.AddressRequest}, LinkLayerTop.Plain request →
       LinkRequest6Keeps stages.withBroadcasts link → discovery.Link.request linkMem link now request = ok next →
-      LinkRequest6Keeps stages.withBroadcasts next := fun kept ran => kept.trans (request6_keeps ran)
+      LinkRequest6Keeps stages.withBroadcasts next := fun _ kept ran => kept.trans (request6_keeps ran)
   have kept := calls.installs.keeps one (calls.withdrawals.keeps one (.refl _))
   obtain ⟨called', mtu'⟩ := calls.withdrawals.keeps
     (P := fun link => LinkCalled .DEFAULT False link ∧ link.device_mtu = before.link.device_mtu)
-    (fun left ran => ⟨left.1.request ran, (left.1.request_device_mtu ran).trans left.2⟩) ⟨called, mtu⟩
+    (fun _ left ran => ⟨left.1.request ran, (left.1.request_device_mtu ran).trans left.2⟩) ⟨called, mtu⟩
   obtain ⟨rows, -, -⟩ := calls.withdrawals.heldOwn_eq called.own_len called.own_distinct
   have addrs4 := stages.gives4 ready fits.four
   rw [stages.returned_layers.1] at addrs4 ⊢
@@ -282,7 +282,7 @@ theorem stack_configure_device_mtu (ran : Stack.configure before v4 n4 v6 n6 rou
   (stack_configure_keeps_link (P := fun link => LinkCalled .DEFAULT False link ∧ link.device_mtu = before.link.device_mtu)
     (fun left ran => ⟨left.1.address4 ran, by rw [LinkAddress4.address4_frame _ ran]; exact left.2⟩)
     (fun left ran => ⟨left.1.set_ipv4_broadcasts ran, by rw [set_ipv4_broadcasts_frame ran]; exact left.2⟩)
-    (fun left ran => ⟨left.1.request ran, (left.1.request_device_mtu ran).trans left.2⟩) ran ⟨called, rfl⟩).2
+    (fun _ left ran => ⟨left.1.request ran, (left.1.request_device_mtu ran).trans left.2⟩) ran ⟨called, rfl⟩).2
 
 #print axioms NativeStackConfigureStages.gives
 #print axioms NativeStackConfigureStages.broadcasts_new

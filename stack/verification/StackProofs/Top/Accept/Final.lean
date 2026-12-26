@@ -46,6 +46,7 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       cause := .start _ _
       stale := .start made reached
       ipHeld := .start made reached _
+      assigned := .of_start made reached
       stations := .start made rfl
       lost := .start s
       timed := .start s
