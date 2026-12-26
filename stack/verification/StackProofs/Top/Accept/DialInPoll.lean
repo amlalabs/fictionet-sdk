@@ -21,7 +21,7 @@ open fictionet_layer_ip IpLayerHost IpLayerTop
 open TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopJoin (project)
 open TcpTop (Heard DialOn NameAnswered NameKept)
-open StackGlue.Poll
+open StackGlue StackGlue.Poll
 
 set_option autoImplicit false
 
@@ -110,7 +110,7 @@ theorem InPoll.found (here : InPoll before m k at_ next) (synced : PublicSynced 
 theorem Found.dial_on {set told : p.Sockets} (found : Found next set told)
     (on : DialOn Memory set.tcp.host next.tcpLog nm pair n seq window) :
     DialOn Memory told.tcp.host next.tcpLog nm pair n seq window := by
-  simpa using on.step (es := []) (k := 0) (.of_holders found.rows.holders) (by simp [project, toHostLog])
+  simpa using on.step (es := []) (k := 0) (.of_holders found.rows.holders) (by simp [project, toHostLog, subLog])
 
 /-- On bare IP Link hands up a packet in a poll that is no longer than the limits. -/
 theorem StandsWith.hands_bare (stands : StandsWith o s n before m g r) (ip : s.medium = .Ip) {frame : Slice U8}
@@ -149,7 +149,8 @@ theorem StandsWith.brought (stands : StandsWith o s n before m g r) (finished : 
   obtain ⟨_, inside, carries, -⟩ := went
   obtain ⟨away, single⟩ := stands.syns.to_host dialled inside carries intact.2.1
   obtain ⟨told, first⟩ := FrameTold.of_run run
-  refine ⟨told, (intact_brought here.reached up cut ?_ intact header away first run).imp fun _ => ⟨here.found synced first, ·⟩⟩
+  refine ⟨told, (intact_brought here.reached up cut ?_ intact header away first run).imp fun _ there =>
+    ⟨here.found synced first, there⟩⟩
   rw [here.nets, ← polled_context call finished, ← ran.shown.addressing_eq]
   exact intact_taken intact takes single
 
