@@ -6,6 +6,7 @@ import TcpLayer.Top.Wake.TextEmit
 import TcpLayer.Top.Wake.TextHostCall
 import TcpLayer.Top.Wake.TextPrepare
 import TcpLayer.Top.Wake.TextQuiet
+import TcpLayer.Top.Wake.TextTimed
 
 /-! # Text that waited through a run of calls
 

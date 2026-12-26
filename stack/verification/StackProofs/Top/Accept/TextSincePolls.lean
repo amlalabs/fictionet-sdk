@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.Program
 import StackProofs.Top.Glue.PollNetTraceReached
+import TcpLayer.Top.Wake.TextTimed
 import TcpLayer.Top.Wake.TextWaited
 
 /-! # Text waits since the program's polls
