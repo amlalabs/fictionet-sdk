@@ -357,12 +357,14 @@ theorem idle_due_burst {B E : Type}
                       row.incarnation.send.iss.val < row.incarnation.send.una.val
                    · simp [h1]
                    · simp only [h1, ↓reduceIte]
-                     by_cases h2 : row.incarnation.send.una.val < row.incarnation.send.max.val
-                     · simp only [h2, ↓reduceIte, TcpEffect.halfOpenPassive, TcpEffect.inSynReceived,
+                     by_cases h2 : TcpEffect.undelivered row = true
+                     · simp only [TcpEffect.undelivered] at h2 ⊢
+                       simp only [h2, ↓reduceIte, TcpEffect.halfOpenPassive, TcpEffect.inSynReceived,
                          TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
                          TcpLayerReturnsToListen.noFin, hst_r]
                        exact le_refl _
-                     · simp only [h2, ↓reduceIte]
+                     · simp only [TcpEffect.undelivered] at h2 ⊢
+                       simp only [h2, Bool.false_eq_true, ↓reduceIte]
                        split
                        · exact max_le_max le_rfl (min_le_min (Nat.add_le_add_right hnow _) le_rfl)
                        · exact le_refl _))
@@ -431,12 +433,14 @@ theorem idle_due_burst {B E : Type}
                       row.incarnation.send.iss.val < row.incarnation.send.una.val
                    · simp [h1]
                    · simp only [h1, ↓reduceIte]
-                     by_cases h2 : row.incarnation.send.una.val < row.incarnation.send.max.val
-                     · simp only [h2, ↓reduceIte, TcpEffect.halfOpenPassive, TcpEffect.inSynReceived,
+                     by_cases h2 : TcpEffect.undelivered row = true
+                     · simp only [TcpEffect.undelivered] at h2 ⊢
+                       simp only [h2, ↓reduceIte, TcpEffect.halfOpenPassive, TcpEffect.inSynReceived,
                          TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
                          TcpLayerReturnsToListen.noFin, hst_r]
                        exact le_refl _
-                     · simp only [h2, ↓reduceIte]
+                     · simp only [TcpEffect.undelivered] at h2 ⊢
+                       simp only [h2, Bool.false_eq_true, ↓reduceIte]
                        split
                        · exact max_le_max le_rfl (min_le_min (Nat.add_le_add_right hnow _) le_rfl)
                        · exact le_refl _))

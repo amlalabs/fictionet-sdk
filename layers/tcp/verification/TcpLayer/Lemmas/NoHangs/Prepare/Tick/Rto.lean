@@ -36,7 +36,8 @@ theorem retransmit_timeout_weight {B E : Type}
     (hbnd : (RttProofs.tcp row.incarnation.rtt).Bounded)
     (hmin : 1000 ≤ row.incarnation.rtt_config.minimum.val)
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
-    (cached : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row))
+    (ordered : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
+    (covered : UserTimeoutCovered row now)
     (hnodef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hreach : reachedAt row.incarnation.timers.retransmit now.val = 1)
     (h : output.Conn.retransmit_timeout iR iM eR eM row now = ok row') :
@@ -81,7 +82,7 @@ theorem retransmit_timeout_weight {B E : Type}
     omega
   | waitingFirst clear _ _ waiting backoff =>
     obtain rfl := ok_inj (clear.symm.trans cleared)
-    exact rto_waiting_weight iR iM eR eM now row row' hcfg hbnd hmin hcap cached hreach waiting backoff
+    exact rto_waiting_weight iR iM eR eM now row row' hcfg hbnd hmin hcap ordered covered hreach waiting backoff
   | @retransmit _ x _ _ _ _ _ un rto _ _ _ _ _ t clear _ _ outstanding _ _ _ _ refresh expire _ rtoMs rearm =>
     obtain rfl := ok_inj (clear.symm.trans cleared)
     have hbase := rto_retransmit_weight iR iM eR eM now row x hcfg hbnd hmin hreach outstanding refresh expire
@@ -121,7 +122,7 @@ theorem retransmit_timeout_weight {B E : Type}
           cases hreach
         have htr : timerReached (TcpEffect.armed r_re).incarnation.timers.idle now ≤
             timerReached row.incarnation.timers.idle now := by
-          rcases retransmit_timeout_burst iR iM eR eM now row _ hcfg hbnd hmin hcap cached hnodef due h with
+          rcases retransmit_timeout_burst iR iM eR eM now row _ hcfg hbnd hmin hcap ordered covered hnodef due h with
             hlt | ⟨_, ⟨_, _, hcl, _⟩ | ⟨_, hls, _, _⟩⟩ | ⟨_, _, _, _, _, hid, _, _⟩
           · rw [hp_eq] at hlt; exact absurd hlt (Nat.lt_irrefl _)
           · change r_re.incarnation.state = .Closed at hcl

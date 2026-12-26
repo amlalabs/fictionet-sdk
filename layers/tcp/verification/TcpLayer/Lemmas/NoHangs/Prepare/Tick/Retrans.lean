@@ -61,14 +61,15 @@ theorem tick_retrans_weight {B E : Type}
     (hbnd : (RttProofs.tcp row.incarnation.rtt).Bounded)
     (hmin : 1000 ≤ row.incarnation.rtt_config.minimum.val)
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
-    (cached : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row))
+    (ordered : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
+    (covered : UserTimeoutCovered row now)
     (hnodef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (h : TcpEffect.TickRetransRun iR iM eR eM row now row') :
     rowWeight now.val row' ≤ rowWeight now.val row ∧ (SeatReady row → SeatReady row') := by
   cases h with
   | not_due => exact ⟨le_refl _, id⟩
   | timeout due _ run =>
-    exact retransmit_timeout_weight iR iM eR eM now row row' hcfg hbnd hmin hcap cached hnodef
+    exact retransmit_timeout_weight iR iM eR eM now row row' hcfg hbnd hmin hcap ordered covered hnodef
       (reachedAt_of_reached due) run
   | ecn_hold_none due _ _ _ refresh =>
     obtain ⟨hm_eq, _⟩ := refresh_cold_mask_spec iR iM eR eM _ _ refresh
@@ -121,18 +122,12 @@ theorem tick_retrans_weight {B E : Type}
     have hmin3 : 1000 ≤ self3.incarnation.rtt_config.minimum.val := by rw [hm_eq]; exact hmin
     have hcap3 : ∀ cap, (RttProofs.config self3.rtt_config).maximum = some cap →
         self3.rtt.rto.val ≤ cap := by rw [hm_eq]; exact hcap
-    have cached3 : self3.timers.idle.val ≤ min (kaDeadline self3) (utDeadline self3) := by
-      have hmx : row.incarnation.send.max = row.incarnation.send.una := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at held; exact held.1
-      have hnlt : ¬ row.incarnation.send.una.val < row.incarnation.send.max.val := by
-        rw [hmx]; exact Nat.lt_irrefl _
+    have ordered3 : self3.incarnation.send.next.val ≤ self3.incarnation.send.max.val := by rw [hm_eq]; exact ordered
+    have covered3 : UserTimeoutCovered self3 now := by
       rw [hm_eq]
-      unfold utDeadline at cached ⊢
-      unfold TcpEffect.tickEcnReleased
-      simp only [hnlt, ↓reduceIte] at cached ⊢
-      exact cached
+      exact covered.released ((TcpLayerTier1.reached_iff _ now true due).1 rfl) _ _ mark
     obtain ⟨w, sr⟩ := retransmit_timeout_weight iR iM eR eM now self3 row' hcfg3 hbnd3 hmin3 hcap3
-      cached3 (mark.trans hnodef) hr3 run
+      ordered3 covered3 (mark.trans hnodef) hr3 run
     exact ⟨le_trans w mid, sr ∘ seat3⟩
 
 end TcpLayerNoHangs

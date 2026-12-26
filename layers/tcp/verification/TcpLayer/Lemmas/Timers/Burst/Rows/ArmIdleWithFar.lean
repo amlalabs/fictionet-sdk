@@ -39,8 +39,7 @@ import TcpLayer.Effect.Conn.TimersSettle
 /-! # `arm_idle` with its deadlines spelled out, for the burst measure
 
 `arm_idle_spec_with_far` states the deadlines `arm_idle` sets, with `FAR` for a
-timer that is off; `waiting_idle_rearm_owed` and `arm_idle_cache_bound` are what the
-burst proofs read of it. -/
+timer that is off; `arm_idle_cache_bound` is what the burst proofs read of it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -75,17 +74,13 @@ theorem userTimeoutAt_val_eq_utDeadline {B E : Type} (row : conn.Conn B E) :
         simp only [TcpEffect.inactive, TcpEffect.answeredFlag, hst, hpa, hms,
           Bool.false_eq_true, ↓reduceIte, Bool.and_false, Bool.false_and,
           reduceCtorEq, and_false, false_and]
-        by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
-        · have hgt : row.incarnation.send.max > row.incarnation.send.una :=
-            (UScalar.lt_equiv _ _).mpr hmax
-          simp only [hgt, hmax, ↓reduceIte]
+        by_cases hwait : TcpEffect.undelivered row = true
+        · simp only [hwait, ↓reduceIte]
           by_cases hho : TcpEffect.halfOpenPassive row = true
           · simp only [hho, ↓reduceIte, TcpEffect.halfOpenUserTimeoutAt]
             split_ifs <;> simp only [TcpEffect.greater_val, sat_add_val, hfu]
           · simp only [hho, Bool.false_eq_true, ↓reduceIte, sat_add_val, hfu]
-        · have hngt : ¬ (row.incarnation.send.max > row.incarnation.send.una) := by
-            intro h; exact hmax ((UScalar.lt_equiv _ _).mp h)
-          simp only [hngt, hmax, Bool.false_eq_true, ↓reduceIte]
+        · simp only [hwait, Bool.false_eq_true, ↓reduceIte]
           by_cases hka : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
           · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
                 decide (row.incarnation.probes_unanswered ≥ 2#u8)) = true := by
@@ -116,17 +111,13 @@ theorem userTimeoutAt_val_eq_utDeadline {B E : Type} (row : conn.Conn B E) :
             · exact Or.inl hw
           simp only [hzw1, Bool.false_eq_true, ↓reduceIte]
           rw [ite_eq_right hzw]
-          by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
-          · have hgt : row.incarnation.send.max > row.incarnation.send.una :=
-              (UScalar.lt_equiv _ _).mpr hmax
-            simp only [hgt, hmax, ↓reduceIte]
+          by_cases hwait : TcpEffect.undelivered row = true
+          · simp only [hwait, ↓reduceIte]
             by_cases hho : TcpEffect.halfOpenPassive row = true
             · simp only [hho, ↓reduceIte, TcpEffect.halfOpenUserTimeoutAt]
               split_ifs <;> simp only [TcpEffect.greater_val, sat_add_val, hfu]
             · simp only [hho, Bool.false_eq_true, ↓reduceIte, sat_add_val, hfu]
-          · have hngt : ¬ (row.incarnation.send.max > row.incarnation.send.una) := by
-              intro h; exact hmax ((UScalar.lt_equiv _ _).mp h)
-            simp only [hngt, hmax, Bool.false_eq_true, ↓reduceIte]
+          · simp only [hwait, Bool.false_eq_true, ↓reduceIte]
             by_cases hka : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
             · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
                   decide (row.incarnation.probes_unanswered ≥ 2#u8)) = true := by
@@ -182,77 +173,6 @@ theorem arm_idle_spec_with_far {B E : Type}
     TcpLayerTopTimersTickRow.keepAliveAt_val_eq row, userTimeoutAt_val_eq_utDeadline row, ?_, rfl, rfl⟩
   dsimp only [TcpEffect.armed, TcpEffect.idleAt]
   rw [TcpEffect.lesser_val, TcpLayerTopTimersTickRow.keepAliveAt_val_eq row, userTimeoutAt_val_eq_utDeadline row]
-
-/-- The rearm of `backoff_waiting_first` with the keep-alive owed exactly when its deadline,
-with nothing owed, is reached: the idle timer stays past a clock it was past, and is reached
-only if it was before. -/
-theorem waiting_idle_rearm_owed {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row after : conn.Conn B E) (rtt : fictionet_core.rtt.Tcp) (retransmit now : U64)
-    (ko : conn.KeepAlive)
-    (old : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row))
-    (grows : row.incarnation.rtt.rto.val ≤ rtt.rto.val)
-    (hwait : row.incarnation.send.max = row.incarnation.send.una ∨
-      row.incarnation.timers.retransmit.val ≤ retransmit.val := by left; assumption)
-    (hko : ko = conn.KeepAlive.Owed ↔
-      (keepAliveDeadline ({ row with
-          incarnation.rtt := rtt,
-          incarnation.timers.retransmit := retransmit,
-          incarnation.keep_alive_owed := conn.KeepAlive.No } : conn.Conn B E) ≤ now.val ∧
-        keepAliveDeadline ({ row with
-          incarnation.rtt := rtt,
-          incarnation.timers.retransmit := retransmit,
-          incarnation.keep_alive_owed := conn.KeepAlive.No } : conn.Conn B E) < seq.FAR.val))
-    (run : alive.Conn.arm_idle iR iM eR eM
-      { row with
-        incarnation.rtt := rtt, incarnation.timers.retransmit := retransmit,
-        incarnation.keep_alive_owed := ko } = ok after) :
-    (now.val < seq.FAR.val → now.val < row.incarnation.timers.idle.val →
-      now.val < after.incarnation.timers.idle.val) ∧
-    timerReached after.incarnation.timers.idle now ≤ timerReached row.incarnation.timers.idle now := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exactIdle, _, _⟩ :=
-    arm_idle_spec_with_far iR iM eR eM _ after run
-  have utLater : utDeadline row ≤ utDeadline ({ row with
-      incarnation.rtt := rtt,
-      incarnation.timers.retransmit := retransmit,
-      incarnation.keep_alive_owed := ko } : conn.Conn B E) :=
-    (idleDeadlines_mono_rto row rtt retransmit grows hwait).2
-  have kaCases : kaDeadline ({ row with
-        incarnation.rtt := rtt,
-        incarnation.timers.retransmit := retransmit,
-        incarnation.keep_alive_owed := ko } : conn.Conn B E) = seq.FAR.val ∨
-      ¬ (kaDeadline ({ row with
-        incarnation.rtt := rtt,
-        incarnation.timers.retransmit := retransmit,
-        incarnation.keep_alive_owed := ko } : conn.Conn B E) ≤ now.val ∧
-        kaDeadline ({ row with
-        incarnation.rtt := rtt,
-        incarnation.timers.retransmit := retransmit,
-        incarnation.keep_alive_owed := ko } : conn.Conn B E) < seq.FAR.val) := by
-    cases ko with
-    | Owed =>
-      left
-      unfold kaDeadline keepAliveDeadline
-      simp
-    | No =>
-      right
-      rw [TcpLayerTopTimersBurstHost.kaDeadline_eq_keepAliveDeadline]
-      intro h
-      have := hko.mpr h
-      cases this
-  have rowUt : row.incarnation.timers.idle.val ≤ utDeadline row := le_trans old (min_le_right _ _)
-  rw [exactIdle]
-  refine ⟨fun nonFar before => ?_, ?_⟩
-  · rcases kaCases with h | h <;> omega
-  · unfold timerReached
-    split
-    · rename_i reached
-      have hB : row.incarnation.timers.idle.val < seq.FAR.val ∧
-          row.incarnation.timers.idle.val ≤ now.val := by
-        rcases kaCases with h | h <;> constructor <;> omega
-      rw [ite_eq_left hB]
-    · exact Nat.zero_le _
 
 theorem arm_idle_cache_bound {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

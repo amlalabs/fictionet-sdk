@@ -70,6 +70,7 @@ theorem tick_retransmit_burst {B E : Type}
     (hbnd : (RttProofs.tcp row.incarnation.rtt).Bounded)
     (hmin : 1000 ≤ row.incarnation.rtt_config.minimum.val)
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
+    (ordered : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
     (hidle_due : alive.Conn.idle_due iR iM eR eM (TcpEffect.tickOwedRow row now) now = ok (false, self1))
     (hb2 : seq.reached self1.incarnation.timers.retransmit now = ok b2)
     (hret : TcpEffect.TickRetransRun iR iM eR eM self1 now self2) :
@@ -95,6 +96,8 @@ theorem tick_retransmit_burst {B E : Type}
   obtain ⟨_, _, id_nc⟩ := idle_due_burst iR iM eR eM now (TcpEffect.tickOwedRow row now)
     self1 false hka_le hidle hidle_due
   obtain ⟨_, s1_rtt, s1_rcfg, s1_cm, s1_st, s1_reo, s1_tw, s1_ret, s1_ack, s1_id0, _, s1_cached⟩ := id_nc rfl
+  have s1_ordered : self1.incarnation.send.next.val ≤ self1.incarnation.send.max.val := by
+    rw [idle_due_send hidle_due]; exact ordered
   have hb2_of : ∀ {b : Bool}, seq.reached self1.incarnation.timers.retransmit now = ok b → b2 = b :=
     fun h0 => ok_inj (hb2.symm.trans h0)
   have hret1_of : b2 = true → timerReached row.incarnation.timers.retransmit now = 1 := by
@@ -139,7 +142,7 @@ theorem tick_retransmit_burst {B E : Type}
       rw [s1_rtt]
       exact hcap cap configured
     rcases retransmit_timeout_burst iR iM eR eM now self1 self2
-        hs1_cfg.1 hs1_cfg.2.1 hs1_cfg.2.2 hs1_cap s1_cached (by rw [s1_cm]; exact hnodef)
+        hs1_cfg.1 hs1_cfg.2.1 hs1_cfg.2.2 hs1_cap s1_ordered (.of_cached s1_cached) (by rw [s1_cm]; exact hnodef)
         ((TcpLayerTier1.reached_iff _ now true hb2).1 rfl) hself2 with
       hlt | ⟨hle, ⟨_, hcm0, hcl0, htim0⟩ | ⟨hsr, hlsn, hcm0, htim0⟩⟩ |
         ⟨rp, rcm, rst, rreo, rtw, rid, rack, rret0⟩
@@ -186,17 +189,12 @@ theorem tick_retransmit_burst {B E : Type}
         rw [s1_rcfg] at configured
         rw [s1_rtt]
         exact hcap cap configured
-      have hr_cached : ready.timers.idle.val ≤ min (kaDeadline ready) (utDeadline ready) := by
-        have hmx : self1.incarnation.send.max = self1.incarnation.send.una := by
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at held; exact held.1
-        have hnlt : ¬ self1.incarnation.send.una.val < self1.incarnation.send.max.val := by
-          rw [hmx]; exact Nat.lt_irrefl _
+      have hr_covered : UserTimeoutCovered ready now := by
         rw [hm_eq]
-        unfold utDeadline at s1_cached ⊢
-        simp only [hnlt, ↓reduceIte] at s1_cached ⊢
-        exact s1_cached
+        exact (UserTimeoutCovered.of_cached s1_cached).released
+          ((TcpLayerTier1.reached_iff _ now true hb2).1 rfl) _ _ hcm
       rcases retransmit_timeout_burst iR iM eR eM now ready self2
-          hr_cfg.1 hr_cfg.2.1 hr_cfg.2.2 hr_cap hr_cached (by rw [hcm, s1_cm]; exact hnodef)
+          hr_cfg.1 hr_cfg.2.1 hr_cfg.2.2 hr_cap (by rw [hm_eq]; exact s1_ordered) hr_covered (by rw [hcm, s1_cm]; exact hnodef)
           ((TcpLayerTier1.reached_iff _ now true readyDue).1 rfl) hself2 with
         hlt | ⟨hle, ⟨_, hcm0, hcl0, htim0⟩ | ⟨hsr, hlsn, hcm0, htim0⟩⟩ |
           ⟨rp, rcm, rst, rreo, rtw, rid, rack, rret0⟩
