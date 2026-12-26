@@ -125,7 +125,7 @@ theorem udpHolding_append_keeps {l more : List RetainedUdpEvent} (no : ∀ e ∈
   refine List.foldlRecOn more udpHoldingAfter (motive := (q ∈ ·)) held fun held here e there => ?_
   unfold udpHoldingAfter
   split
-  · by_cases same : q = ‹_› <;> simp [same, here]
+  · by_cases is_ : q = ‹_› <;> simp [is_, here]
   · exact (no _ there ⟨_, _, .inl rfl⟩).elim
   · exact (no _ there ⟨_, _, .inr rfl⟩).elim
   · exact here

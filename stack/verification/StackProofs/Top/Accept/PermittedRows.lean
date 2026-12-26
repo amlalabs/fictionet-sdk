@@ -98,10 +98,10 @@ theorem PermittedRows.step (held : PermittedRows before g) (reached : PublicReac
       | invalidHandle | noRow => exact holds
       | ended selected rows => exact ⟨own, (rows.other slot (apart rfl selected.row)).trans read, is_⟩
     | closeUdp _ minted _ _ ran =>
-      exact ⟨own, (close_keeps reached minted ran fun yes => apart (by rw [yes]; rfl)).trans read, is_⟩
+      exact ⟨own, (close_keeps reached minted ran fun yes => apart (by subst yes; rfl)).trans read, is_⟩
     | removeUdp _ minted _ next ran =>
       have ran := (udpRoomCall_of_remove (before := before) (after := before.withSockets next) ran).1
-      exact ⟨own, (close_keeps reached minted ran fun yes => apart (by rw [yes]; rfl)).trans read, is_⟩
+      exact ⟨own, (close_keeps reached minted ran fun yes => apart (by subst yes; rfl)).trans read, is_⟩
     | _ => exact valid.holds_forth saw reached there rfl holds
   · cases call with
     | permitBootstrap _ _ answer _ ran =>
