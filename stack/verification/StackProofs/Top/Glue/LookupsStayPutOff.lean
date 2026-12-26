@@ -1,3 +1,4 @@
+import FictionetStack.Groups.iface_egress_InterfaceOf_udp_step
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.PrepareTcpEth
 import StackProofs.Effect.Tx.PrepareTcpIp
@@ -33,14 +34,10 @@ private theorem synced (ran : Stack.sync_link_due a = ok b) : LookupsStayPutOff 
   cases Library.ok_inj ran
   exact id
 
-/-- A planned frame is written: every path ends in the stack with its turn. -/
-local macro "written" run:ident "[" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| (
-  simp only [$ls,*, StackEffect.sync_link_due_run, bind_tc_eq, Std.bind_assoc, Std.bind_ok, Std.uncurry_apply_pair]
-      at $run:ident <;>
-    repeat first
-      | split at $run:ident
-      | (obtain ⟨_, -, $run⟩ := Library.bind_ok_inv $run; try simp only [Std.uncurry_apply_pair] at $run:ident)
-      | (cases Library.ok_inj $run; exact id)))
+local macro "pop" run:ident : tactic => `(tactic| obtain ⟨_, _, $run⟩ := Library.bind_ok_inv $run)
+
+local macro "pop2" run:ident : tactic =>
+  `(tactic| (obtain ⟨⟨_, _⟩, _, $run⟩ := Library.bind_ok_inv $run; simp only [Std.uncurry_apply_pair] at $run:ident))
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
   {driver : device.Device D} {now : time.Instant} {dev dev' : D}
@@ -49,26 +46,62 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 private theorem emit_tcp_ip {host host' plan out out'}
     (ran : tx.Stack.emit_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst s host plan out = ok (s', host', out')) :
     LookupsStayPutOff s s' := by
-  unfold tx.Stack.emit_tcp_ip at ran
-  written ran []
+  unfold tx.Stack.emit_tcp_ip at ran; dsimp only at ran
+  split at ran
+  · pop2 ran
+    split at ran
+    · pop2 ran; pop2 ran; pop2 ran; pop2 ran; cases (Library.ok_pair_inj ran).1; exact id
+    · cases (Library.ok_pair_inj ran).1; exact id
+  · cases (Library.ok_pair_inj ran).1; exact id
 
 private theorem emit_tcp_eth {host host' plan out out'}
     (ran : tx.Stack.emit_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst s host plan out = ok (s', host', out')) :
     LookupsStayPutOff s s' := by
-  unfold tx.Stack.emit_tcp_eth at ran
-  cases family : plan.link_request.next_hop <;> written ran [family]
+  unfold tx.Stack.emit_tcp_eth at ran; dsimp only at ran
+  split at ran
+  · pop2 ran; pop2 ran; pop2 ran; pop2 ran; pop2 ran
+    obtain ⟨⟨mid, _⟩, addressed, ran⟩ := Library.bind_ok_inv ran
+    simp only [Std.uncurry_apply_pair] at ran
+    have kept : LookupsStayPutOff s mid := by
+      cases family : plan.link_request.next_hop with
+      | V4 =>
+        rw [family] at addressed; pop2 addressed; pop addressed; pop addressed; pop2 addressed; pop addressed
+        pop addressed; pop2 addressed; pop addressed; pop addressed
+        cases (Library.ok_pair_inj addressed).1; exact id
+      | V6 =>
+        rw [family] at addressed; pop2 addressed; pop2 addressed
+        obtain ⟨_, sync, addressed⟩ := Library.bind_ok_inv addressed
+        cases (Library.ok_pair_inj addressed).1; exact (synced sync :)
+    split at ran
+    · pop2 ran; pop ran; cases (Library.ok_pair_inj ran).1; exact kept
+    · cases (Library.ok_pair_inj ran).1; exact kept
+  · cases (Library.ok_pair_inj ran).1; exact id
 
 private theorem emit_udp_ip {host host' plan out out'}
     (ran : tx.Stack.emit_udp_ip udp.fictionet_layer_udpmemoryMemoryInst s host plan out = ok (s', host', out')) :
     LookupsStayPutOff s s' := by
-  unfold tx.Stack.emit_udp_ip at ran
-  written ran []
+  unfold tx.Stack.emit_udp_ip at ran; dsimp only at ran
+  split at ran
+  · pop2 ran; pop2 ran; pop2 ran; pop2 ran; cases (Library.ok_pair_inj ran).1; exact id
+  · cases (Library.ok_pair_inj ran).1; exact id
 
 private theorem emit_udp_eth {host host' plan out out'}
     (ran : tx.Stack.emit_udp_eth udp.fictionet_layer_udpmemoryMemoryInst s host plan out = ok (s', host', out')) :
     LookupsStayPutOff s s' := by
-  unfold tx.Stack.emit_udp_eth at ran
-  cases family : plan.link_request.next_hop <;> written ran [family]
+  unfold tx.Stack.emit_udp_eth at ran; dsimp only at ran
+  split at ran
+  · pop2 ran; pop2 ran; pop2 ran; pop2 ran; pop2 ran; pop2 ran
+    obtain ⟨⟨_, v6⟩, -, ran⟩ := Library.bind_ok_inv ran
+    simp only [Std.uncurry_apply_pair] at ran
+    obtain ⟨mid, turned, ran⟩ := Library.bind_ok_inv ran
+    have kept : LookupsStayPutOff s mid := by
+      cases v6 <;> simp only [Bool.false_eq_true, ↓reduceIte] at turned
+      · cases Library.ok_inj turned; exact id
+      · exact (synced turned :)
+    split at ran
+    · pop2 ran; pop ran; cases (Library.ok_pair_inj ran).1; exact kept
+    · cases (Library.ok_pair_inj ran).1; exact kept
+  · cases (Library.ok_pair_inj ran).1; exact id
 
 variable {isIp : Bool} {i i' : iface.InterfaceOf R MB} {went : iface.Went}
 
@@ -80,7 +113,9 @@ theorem tcp_step_lookups_stay_put_off
     obtain ⟨⟨step, mid, _⟩, prepared, ran⟩ := Library.bind_ok_inv ran
   · have first : LookupsStayPutOff i.stack mid := by
       cases PrepareTcpEth.of_run prepared with
-      | unresolved _ _ _ waits => cases waits with | waits asks _ _ sync _ => exact fun off => synced sync (asked asks off)
+      | unresolved _ _ _ waits =>
+        cases waits with
+        | waits asks _ _ sync _ => exact fun off => (synced sync :) ((asked asks :) off)
       | _ => exact id
     cases step with
     | None | Retry => cases Library.ok_inj ran; exact first
@@ -110,7 +145,9 @@ theorem udp_step_lookups_stay_put_off
     obtain ⟨⟨step, mid, _⟩, prepared, ran⟩ := Library.bind_ok_inv ran
   · have first : LookupsStayPutOff i.stack mid := by
       cases PrepareUdpEth.of_run prepared with
-      | unresolved _ _ _ waits => cases waits with | waits asks _ _ sync _ => exact fun off => synced sync (asked asks off)
+      | unresolved _ _ _ waits =>
+        cases waits with
+        | waits asks _ _ sync _ => exact fun off => (synced sync :) ((asked asks :) off)
       | _ => exact id
     cases step with
     | None | Retry => cases Library.ok_inj ran; exact first
