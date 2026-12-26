@@ -240,16 +240,15 @@ theorem prepare_lower_spec {R MB : Usize}
       exact .link hs1N (fun _ ready => ready) (by unfold ipLeft; rw [hs1I]) hs1Prep hplen hpbounds
   | false =>
     rw [ite_eq_right Bool.false_ne_true] at h
-    rw [LinkEffect.advance_eq, Std.bind_ok] at h
+    obtain ⟨link', hAdv, h⟩ := Library.bind_ok_inv h
     obtain ⟨b1, -, h⟩ := Library.bind_ok_inv h
     cases b1 with
     | true =>
       rw [ite_eq_left rfl] at h
-      have hSub := prepare_lower_ip_spec
-        (s := { s with link := LinkEffect.advancedLink s.link s.last_now }) h
+      have hSub := prepare_lower_ip_spec (s := { s with link := link' }) h
       cases hSub with
       | link hN kept hIp hPrep hLen hBnd =>
-        exact .link hN (fun K ready => kept K (K.advance ready (LinkEffect.advance_eq Mem _ _))) hIp hPrep hLen hBnd
+        exact .link hN (fun K ready => kept K (K.advance ready hAdv)) hIp hPrep hLen hBnd
       | ip hN hPrep hTot hBnd => exact .ip hN hPrep hTot hBnd
     | false =>
       rw [ite_eq_right Bool.false_ne_true] at h

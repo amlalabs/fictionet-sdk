@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollEntryBareIpConfiguredLink
 import LinkLayer.Top.Form.DisabledV6.Meets
 import StackProofs.Top.Glue.PollEntryDisabledV6ConfiguredReplay
 import LinkLayer.Top.ReceiveLimit
+import LinkLayer.Top.Settings
 
 /-! Constructor and silent initialization receipts for the evolving Link media. -/
 
@@ -225,9 +226,7 @@ theorem made_link_log_pack_of_iface_new_ticks
     s.cx.device_ip_mtu
   have actualMedium : s.stack.link.medium = medium := by
     rw [linkEq]
-    match LinkEffect.link_new_to_run linkMem config arenas medium linkAddr sources
-      s.cx.device_ip_mtu (some link) linkNew with
-    | .created (fields := fields) .. => exact fields.mediumEq
+    exact (LinkLayerTop.link_new_settings linkNew).1
   have madeWith : LinkMadeWith driver address sources dev s.stack.link.medium s.cx.device_ip_mtu
       (cfg (isIpMediumBool medium)) := by
     rw [actualMedium]
@@ -316,9 +315,5 @@ theorem configuredLinkBundlePack_of_iface_new
       ∃ events, LinkSilentAdvance pack.r₁ pack.Rel₁ link s.stack.last_now events :=
   let ⟨cfg, link, pack, _, rest⟩ := made_link_pack_of_iface_new constructed
   ⟨cfg, link, pack, rest⟩
-
-#print axioms bareIpConfigBundlePack_of_new
-#print axioms disabledV6EthConfigBundlePack_of_new
-#print axioms configuredLinkBundlePack_of_iface_new
 
 end StackGlue.Poll

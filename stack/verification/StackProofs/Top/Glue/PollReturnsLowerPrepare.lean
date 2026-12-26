@@ -1,3 +1,4 @@
+import LinkLayer.Top.HeaderLength
 import LinkLayer.Top.WantRetry
 import LinkLayer.Top.Called.TakesKnown
 import StackProofs.Top.Glue.PollConfiguredBoundaryLessons
@@ -52,11 +53,8 @@ theorem prepare_link_returns {s : Stack R MB} {ll lh} (live : pack.Rel₁ s.link
 private theorem link_header_short {link headed : StackDriven.LinkState} {rq : fictionet_interface_packets.Frame U32}
     {hd : layer.Header fictionet_interface_frames.Device} (run : linkTakes.LayerInst.header link rq = ok (.Now hd, headed)) :
     hd.len.val ≤ 14 := by
-  have read := LinkEffect.header_answer_of_ok StackEffect.Tx.linkMem link headed rq (.Now hd) run
-  cases (LinkEffect.header_effect StackEffect.Tx.linkMem link rq (.Now hd)).mp read with
-  | bare _ _ _ => simp
-  | v4 _ _ _ four => cases four; simp [LinkEffect.resolvedHeader, fictionet_layer_link.HEADER]
-  | v6 _ _ _ _ sixth => cases sixth; simp [LinkEffect.resolvedHeader, fictionet_layer_link.HEADER]
+  rw [LinkLayerTop.header_len run]
+  cases link.medium <;> decide
 
 /-- IP keeps the time to try again. -/
 private theorem deferred_for_returns {ip : StackDriven.IpState R MB} {l h} {now : U64} (retry : layer.Retry)
@@ -206,9 +204,5 @@ theorem prepare_lower_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB} {
     simp only [asks, Std.bind_ok]
     exact prepare_after_link_returns (s := { s with link := LinkEffect.advancedLink s.link s.last_now }) ipMtu idleLive
       ipLive clock (called skips) asks
-
-#print axioms prepare_lower_returns
-#print axioms prepare_link_returns
-#print axioms prepare_lower_ip_returns
 
 end StackGlue.Poll
