@@ -219,36 +219,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     exact ⟨j', hj'_lt, by rw [← List.getElem?_take_of_lt hj'_lt, List.getElem?_eq_getElem hj']⟩
   have hs1_rand : LinkEffect.Nd.StreamOk s1.nd.random := by rw [hs1_nd_eq]; exact inv.random
   -- Step 2: optional IPv6 enablement (`enabled = .No` -> `.Yes`, with `1 ≤ rs_delay ≤ 1000`)
-  have henable_step : ∃ s2 : ArrayLink,
-      (∀ {α : Type} (K : ArrayLink → Result α),
-        (do
-          let (m_, ethernet) ← match s1.medium with | .Ethernet => ok (Medium.Ethernet, true) | .Ip => ok (Medium.Ip, false)
-          let (e_, b1) ← match s1.nd.enabled with | .No => ok (nd.Enabled.No, true) | .Yes => ok (nd.Enabled.Yes, false)
-          let self2 ← if ethernet && b1 then do
-              let i1 ← nd.MAX_RTR_SOLICITATION_DELAY_MS - 1#u64
-              let (i2, n) ← nd.Nd.draw Mem { s1.nd with enabled := .Yes, enabled_at := s.now } i1
-              let delay ← 1#u64 + i2
-              let i3 ← lift (core.num.U64.saturating_add s.now delay)
-              let i4 ← discovery.active_at i3
-              Link.schedule Mem { s1 with medium := m_, nd := { n with solicitations := 0#u8, solicit_at := i4, rs_delay := delay, last_rs := When.Never } } i4
-            else ok { s1 with medium := m_, nd := { s1.nd with enabled := e_ } }
-          K self2) = K s2) ∧
-      s2 = { s1 with
-        nd := { s1.nd with
-          enabled := .Yes, enabled_at := s2.nd.enabled_at, random := s2.nd.random,
-          solicitations := s2.nd.solicitations, solicit_at := s2.nd.solicit_at,
-          rs_delay := s2.nd.rs_delay, last_rs := s2.nd.last_rs }
-        due := s2.due } ∧
-      (match s1.nd.enabled with
-       | .No => s2.nd.enabled_at = s.now ∧ s2.nd.solicitations = 0#u8 ∧
-                1 ≤ s2.nd.rs_delay.val ∧ s2.nd.rs_delay.val ≤ 1000 ∧ s2.nd.last_rs = .Never
-       | .Yes => s2.nd.enabled_at = s1.nd.enabled_at ∧ s2.nd.solicitations = s1.nd.solicitations ∧
-                 s2.nd.solicit_at = s1.nd.solicit_at ∧ s2.nd.rs_delay = s1.nd.rs_delay ∧ s2.nd.last_rs = s1.nd.last_rs) ∧
-      s2.due.val ≤ s1.due.val ∧ s2.due.val ≤ s2.nd.solicit_at.val ∧
-      (s1.nd.enabled = .No → s2.nd.solicit_at.val = activeAt (s2.nd.enabled_at.val + s2.nd.rs_delay.val)) ∧
-      LinkEffect.Nd.StreamOk s2.nd.random := by
-    exact install_enable s s1 hs1_due_b hs1_med hs1_rand
-  obtain ⟨s2, hs2_exec, hs2_eq, hs2_en, hs2_due_le, hs2_due_sol, hs2_sol_act, hs2_rand⟩ := henable_step
+  obtain ⟨s2, hs2_exec, hs2_eq, hs2_en, hs2_due_le, hs2_due_sol, hs2_sol_act, hs2_rand⟩ :=
+    install_enable s s1 hs1_due_b hs1_med hs1_rand
   have hs2_now : s2.now = s.now := by rw [hs2_eq]; exact hs1_now
   have hs2_med : s2.medium = .Ethernet := by rw [hs2_eq]; exact hs1_med
   have hs2_nd_keep : s2.nd.own = s1.nd.own ∧ s2.nd.own_len = s1.nd.own_len ∧ s2.nd.dad_transmits = s.nd.dad_transmits ∧
@@ -309,7 +281,9 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     have hlt : s1.nd.own_len.val < s1.nd.own.val.length := by omega
     rw [List.take_succ_eq_append_getElem (by rw [List.length_set]; exact hlt),
         List.take_set_of_le (le_refl _), List.getElem_set_self]
-  let s4_pre : ArrayLink := { s3 with nd := { s3.nd with own := t_own, own_len := len2, generation := gen2 } }
+  let s4_pre : ArrayLink := { s3 with
+    nd := { s3.nd with own := t_own, own_len := len2, generation := gen2 }
+    due := match own_new.state with | .Assigned => 0#u64 | _ => s3.due }
   -- Step 4: optional `owe_up` if `assigned_now`
   have hown_props : InstalledOwn c.transmits s.now.val address anycast own_new := by
     by_cases hnd : _root_.Link.Nd.Host.NeedsDad s2.nd.dad_transmits.val anycast = true
@@ -344,9 +318,11 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         let i1 ← s3.nd.own_len + 1#usize
         let i2 ← lift (core.num.U64.wrapping_add s3.nd.generation 1#u64)
         if assigned_now then do
+          let i3 ← if true = true then ok 0#u64 else ok s3.due
           let s1_ := index_mut_back { own_new with state := os }
           let t := as_mut_back s1_
-          let (_, self4) ← Link.owe_up Mem { s3 with nd := { s3.nd with own := t, own_len := i1, generation := i2 } }
+          let (_, self4) ← Link.owe_up Mem
+            { s3 with nd := { s3.nd with own := t, own_len := i1, generation := i2 }, due := i3 }
             (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned address))
           ok self4
         else
@@ -375,12 +351,16 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       refine ⟨s4_pre, ?_, rfl, by rw [hs4_ust]; exact inv.owed_up_start_lt, by rw [hs4_ulen]; exact inv.owed_up_len_le, ?_⟩
       · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, ho_mut, hlen2, lift,
           Bool.false_eq_true, ↓reduceIte, hrec]
+        simp only [s4_pre, hst]
         rfl
       · simp only [reports, hnd_t, ↓reduceIte, List.map_nil, List.append_nil, ite_self]
         rw [hs4_up, hs4_ust, hs4_ulen]; exact inv.owed_up_eq.symm
     · have hnd_f : _root_.Link.Nd.Host.NeedsDad c.transmits anycast = false := hown_props.assigned_iff.mp hst
       have hrec : { own_new with state := nd.OwnState.Assigned } = own_new := by
         cases own_new; simp at hst; subst hst; rfl
+      have hs4 : s4_pre = { s3 with
+          nd := { s3.nd with own := t_own, own_len := len2, generation := gen2 }, due := 0#u64 } := by
+        simp only [s4_pre, hst]
       by_cases hulen_lt16 : s4_pre.owed_up_len.val < s4_pre.upward_notices.val
       · obtain ⟨s', owe_up_post⟩ := owe_up_spec s4_pre
           (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned address))
@@ -398,8 +378,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           by have := inv.upward_notices_le; rw [hs4_unot] at hulen_lt16; omega, ?_⟩
         · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, ho_mut, hlen2, lift,
             ↓reduceIte, hrec]
-          change (do let (_, self4) ← Link.owe_up Mem s4_pre _; ok self4) = ok s'
-          rw [howe_exec, Std.bind_ok]; simp only [uncurry_apply_pair]
+          rw [hs4] at howe_exec
+          exact (congrArg (· >>= _) howe_exec).trans (by simp only [Std.bind_ok, uncurry_apply_pair])
         · simp only [hcap_up, Bool.false_eq_true, ↓reduceIte, reports, hnd_f, List.map_cons, List.map_nil]
           rw [hs'_ring, List.map_append, List.map_singleton, hs4_up, hs4_ust, hs4_ulen, ← inv.owed_up_eq]
           rfl
@@ -415,8 +395,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         refine ⟨s4_pre, ?_, rfl, by rw [hs4_ust]; exact inv.owed_up_start_lt, by rw [hs4_ulen]; exact inv.owed_up_len_le, ?_⟩
         · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, ho_mut, hlen2, lift,
             ↓reduceIte, hrec]
-          change (do let (_, self4) ← Link.owe_up Mem s4_pre _; ok self4) = ok s4_pre
-          rw [howe_noop, Std.bind_ok]; simp only [uncurry_apply_pair]
+          rw [hs4] at howe_noop ⊢
+          exact (congrArg (· >>= _) howe_noop).trans (by simp only [Std.bind_ok, uncurry_apply_pair])
         · simp only [hcap_up, ↓reduceIte]
           rw [hs4_up, hs4_ust, hs4_ulen]; exact inv.owed_up_eq.symm
   obtain ⟨s', hs'_step4, hs'_eq4, hs'_ust, hs'_ulen, hs'_upeq⟩ := howe_step
@@ -534,7 +514,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]
   have hs'_keep_a : LinkRecord.Keeps ([.owedUp, .owedUpLen, .due] ++ LinkRecord.ndParts) s1_a s' := by
     rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; frame_same [hs1a_eq]
-  have hs'_keep3 : LinkRecord.Keeps [.owedUp, .owedUpLen, .ndOwn, .ndOwnLen, .ndGeneration] s3 s' := by
+  have hs'_keep3 : LinkRecord.Keeps [.owedUp, .owedUpLen, .due, .ndOwn, .ndOwnLen, .ndGeneration] s3 s' := by
     rw [hs'_eq4]; dsimp only [s4_pre]; frame_same
   have hnot_in_s1 : ∀ o ∈ s1.nd.own.val.take s1.nd.own_len.val, o.address ≠ address := by
     intro o ho; rw [hs1_take] at ho
@@ -966,7 +946,12 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
             exact inv.rs_asked (hen_s1.symm.trans he) (by rw [← hsol, ← hs2_en.2.1]; exact h0)
               (by rw [← hsa, ← hs2_en.2.2.1]; exact hmax)
         case dueBoundFld =>
-          unfold dueBound; rw [hs'_nd, hs'_keep3.due]; dsimp only
+          rcases hown_props.tentative_or_assigned with tested | assigned
+          swap
+          · have now : s'.due.val = 0 := by rw [hs'_eq4]; simp [s4_pre, assigned]
+            refine ⟨?_, fun _ _ _ _ _ => ?_, fun _ _ _ => ⟨?_, fun _ => ?_⟩, fun _ _ _ => ?_⟩ <;> omega
+          have kept : s'.due = s3.due := by rw [hs'_eq4]; simp only [s4_pre, tested]
+          unfold dueBound; rw [hs'_nd, kept]; dsimp only
           have hdb1 := hs1_due_b
           refine ⟨by omega, ?_, ?_, ?_⟩
           · intro j hj o hget hst
@@ -978,9 +963,12 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
               have := hdb1.2.1 j (by omega) o hget hst; omega
           · intro n hn hnz
             have h1 := hdb1.2.2.1 n (by rw [hs1_nd_eq]; exact hn) hnz
-            have hns_eq : s1.nd.retrans_ms = s.nd.retrans_ms := by rw [hs1_nd_eq]
-            rw [hns_eq] at h1
-            exact ⟨by omega, fun hwn => by have := h1.2 hwn; omega⟩
+            exact ⟨by omega, fun hwn => by
+              have := h1.2 hwn
+              have := nsDueAt_le_of_test_begins (n := s1.nd) (n' := { s.nd with own := t_own, own_len := len2 })
+                tested ht_own_take (by rw [hs1_nd_eq]) n.ns_spaced_from
+              have := hs3_eq_due.2.1
+              exact Nat.le_trans (by omega) this⟩
           · intro r hr hnz
             have := hdb1.2.2.2 r (by rw [hs1_nd_eq]; exact hr) hnz; omega))
 

@@ -54,7 +54,6 @@ theorem router_advertised_nd_and_lift
     (q1 : Link.Calls.State)
     (hkind1 : ∀ e ∈ es1,
         (∃ (cl : Link.Calls.EvictClaim) (a : Ip6), a ≠ ip6Of env.source ∧ e = Link.Calls.Ev.evict (s.now.val) cl a) ∨
-          (∃ (act : Action), e = Link.Calls.Ev.nsUnsendable (s.now.val) (ip6Of env.source) act) ∨
             ∃ (sol : Link.Calls.Solicited) (mac : Mac), e = Link.Calls.Ev.retargetNa sol mac)
     (htail1 : ∀ e ∈ es1.tail, ¬∃ (cl : Link.Calls.EvictClaim) (a : Ip6), e = Link.Calls.Ev.evict (s.now.val) cl a)
     (declined : Bool)
@@ -130,7 +129,6 @@ theorem router_advertised_nd_and_lift
     (∀ {qa qb : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev},
         Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) es qb →
         (∀ e ∈ es,
-          (∃ act, e = .nsUnsendable s.now.val (ip6Of env.source) act) ∨
           (∃ sol mac, e = .retargetNa sol mac)) →
         qb.nd.owedUp = qa.nd.owedUp ∧ qb.nd.cache = qa.nd.cache ∧ qb.nd.routerTold = qa.nd.routerTold) →
     (∀ {qa qb : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev} {es : List _root_.Link.Calls.Ev},
@@ -154,7 +152,6 @@ theorem router_advertised_nd_and_lift
   let ev_nd := _root_.Link.Calls.Ev.nd b f s.now.val ip icmp
     (.accept (LinkNdValidate.bodyView rd.header) os) false declined selected
   have hno_ev_branch : (∀ e ∈ es1,
-        (∃ act, e = .nsUnsendable s.now.val (ip6Of env.source) act) ∨
         (∃ sol mac, e = .retargetNa sol mac)) →
       ∃ es_pre m1_ra,
         (q1.nd.missedDeadline = true → m1_ra = true) ∧
@@ -228,20 +225,15 @@ theorem router_advertised_nd_and_lift
         cases declined <;> simp [n_nd, _root_.Link.Calls.NdState.observe,
           _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hm0_or]
     obtain ⟨m1_ra, hm1_ra, hov1_ra, hrun1_lift⟩ :=
-      lift_runs_ra_fields vars' routers_ra places_ra dest_ra ras_ra rca_ra owedUp_ra routerTold m0 (hmd_app0 ▸ id) hov_app0' hrun1'
-        (fun e he => by
-          rcases hnoev e he with ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩
-          · exact Or.inl ⟨ip6Of env.source, act, rfl⟩
-          · exact Or.inr ⟨sol, mac, rfl⟩)
+      lift_runs_ra_fields vars' routers_ra places_ra dest_ra ras_ra rca_ra owedUp_ra routerTold m0 (hmd_app0 ▸ id) hov_app0' hrun1' hnoev
     have hq_nd : { q_app0 with nd := { q_app0.nd with
         vars := vars', routers := routers_ra, routerPlaces := places_ra, dest := dest_ra, ras := ras_ra,
         retransChangedAt := rca_ra, owedUp := owedUp_ra, routerTold := routerTold, missedDeadline := m0 } } = q_nd := by
       cases declined <;> rfl
     rw [hq_nd] at hrun1_lift
     have hsil1 : ∀ e ∈ es1, SilentAt c s.now.val e := fun e he => by
-      rcases hnoev e he with ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩
-      · exact nd_step_silent_of_nsUnsendable
-      · exact nd_step_silent_of_retargetNa
+      obtain ⟨sol, mac, rfl⟩ := hnoev e he
+      exact nd_step_silent_of_retargetNa
     refine ⟨[ev_nd] ++ es1, m1_ra, hm1_ra, hov1_ra,
       runs_append (runs_single hstep_nd) hrun1_lift,
       by rw [List.flatMap_append, flatMap_silent_below hsil1]; rfl,
@@ -255,13 +247,12 @@ theorem router_advertised_nd_and_lift
     · intro e he
       rcases List.mem_append.mp he with h1 | h2
       · simp only [List.mem_singleton] at h1; subst h1; rfl
-      · rcases hnoev e h2 with ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩ <;> first | rfl | trivial
+      · obtain ⟨sol, mac, rfl⟩ := hnoev e h2; first | rfl | trivial
   cases hes1 : es1 with
   | nil => exact hno_ev_branch (fun _ h => by rw [hes1] at h; cases h)
   | cons e0 es_rest =>
     have hk0 := hkind1 e0 (by rw [hes1]; exact List.mem_cons_self)
     have hrest_noev : ∀ e ∈ es_rest,
-        (∃ act, e = .nsUnsendable s.now.val (ip6Of env.source) act) ∨
         (∃ sol mac, e = .retargetNa sol mac) := by
       intro e he
       rcases hkind1 e (by rw [hes1]; exact List.mem_cons_of_mem _ he) with ⟨cl, a, _, evict⟩ | rest
@@ -446,15 +437,10 @@ theorem router_advertised_nd_and_lift
         congrArg (fun st : _root_.Link.Calls.State => { st with nd := { st.nd with routerTold := routerTold } })
           (hcomm vars' routers_ra places_ra dest_ra ras_ra rca_ra owedUp_ra m_nd)
       obtain ⟨m1_ra, hm1_ra, hov1_ra, hrun_rest_lift⟩ :=
-        lift_runs_ra_fields vars' routers_ra places_ra dest_ra ras_ra rca_ra owedUp_ra routerTold m_nd hqmid_md_to_mnd hov_mid hrun_rest
-          (fun e he => by
-            rcases hrest_noev e he with ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩
-            · exact Or.inl ⟨ip6Of env.source, act, rfl⟩
-            · exact Or.inr ⟨sol, mac, rfl⟩)
+        lift_runs_ra_fields vars' routers_ra places_ra dest_ra ras_ra rca_ra owedUp_ra routerTold m_nd hqmid_md_to_mnd hov_mid hrun_rest hrest_noev
       have hsil_rest : ∀ e ∈ es_rest, SilentAt c s.now.val e := fun e he => by
-        rcases hrest_noev e he with ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩
-        · exact nd_step_silent_of_nsUnsendable
-        · exact nd_step_silent_of_retargetNa
+        obtain ⟨sol, mac, rfl⟩ := hrest_noev e he
+        exact nd_step_silent_of_retargetNa
       refine ⟨[.evict s.now.val cl v, ev_nd] ++ es_rest, m1_ra, hm1_ra, hov1_ra,
         runs_append (runs_append (runs_single hstep_ev0) (runs_single (hqnd_eq_mid ▸ hstep_nd_ev))) hrun_rest_lift,
         by rw [List.flatMap_append, flatMap_silent_below hsil_rest]; rfl,
@@ -472,7 +458,7 @@ theorem router_advertised_nd_and_lift
         · rcases List.mem_cons.mp h1 with rfl | h1'
           · rfl
           · simp only [List.mem_singleton] at h1'; subst h1'; rfl
-        · rcases hrest_noev e h2 with ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩ <;> first | rfl | trivial
+        · obtain ⟨sol, mac, rfl⟩ := hrest_noev e h2; first | rfl | trivial
     · exact hno_ev_branch fun e he => by
         rw [hes1] at he
         rcases List.mem_cons.mp he with rfl | ht

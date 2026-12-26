@@ -25,7 +25,6 @@ namespace LinkLayerProgress
 theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {t : Nat}
     (inv : StateInv c s q)
-    (hnm : q.nd.missedDeadline = false)
     (hnod : ¬ q.nd.Overdue c t)
     (hclk : q.arp.clock ≤ t)
     {live : List _root_.Link.Calls.Solicited}
@@ -399,7 +398,7 @@ theorem settled_finishes {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _ro
     ∃ ext fin, SimFinishPost c q t ext fin := by
   obtain ⟨replies, own, untimed, sent⟩ :=
     drain_arp_owed inv.bareIp_false q.arp.owed.length q rfl (arp_owed_encodable_of_stateInv inv)
-  obtain ⟨dom, rdom, si⟩ := stateInv_to_simInv inv hnm hnod hclk hperm hnodrop
+  obtain ⟨dom, rdom, si⟩ := stateInv_to_simInv inv hnod hclk hperm hnodrop
   obtain ⟨ext, fin, post⟩ := sim_finish inv.answerOnlyKnownNs_eq
     (fun k hk => by rw [inv.maxResolutionOwedUp_eq] at hk; cases hk; decide) si
   have post := SimFinishPost.started (q := { q with arp := { q.arp with owed := [] } }) hclk le_rfl
