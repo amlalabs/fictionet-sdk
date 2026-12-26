@@ -475,8 +475,8 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
               exact od.syn_prefix_sync _ (List.prefix_refl _) o ho)
           (by rw [hag, hlog, hdef2])
   case timer_start =>
-    exact (old.timer_start.log_append hag (by rw [hlog, List.append_assoc])
-      (by simp [Entry.isReaction])).of_same id rfl rfl rfl rfl rfl rfl
+    exact (old.timer_start.log_append hag (by rw [hlog, List.append_assoc]; rfl) (by simp [Entry.isReaction])
+      (.arrival (TcpLayerTopDataArriveRfcCore.acksNew_false_of_ne_process _ _ _ hne) (by simp))).of_same id rfl rfl rfl rfl rfl rfl
   case hold_start =>
     exact (old.hold_start.arrival hag (by rw [hlog, List.append_assoc]; rfl) (fun echo => hne echo.1)
       (by simp) (by simp [Entry.ecnHoldExpiry?])).of_same id rfl rfl rfl rfl ⟨rfl, rfl⟩ rfl

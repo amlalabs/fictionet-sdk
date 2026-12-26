@@ -44,12 +44,13 @@ theorem emit_timer_start (C : EmitRecCtx mem laws config key cookieKey deviceMtu
   have rtt : row'.rtt = row.rtt := C.hcore.rtt_eq
   have noSample : ∀ x ∈ [Entry.sent (Message := Msg) tx more].takeWhile Entry.isReaction, x.isRtt = false := by
     simp [List.takeWhile, Entry.isReaction]
+  have noNew : NoneNew inc.agreed (entries inc.log) [.sent tx more] := .of_quiet (by simp)
   -- a deadline of `now` and the timeout is one the segment sets
   have sets (P : List (Entry Msg) → Entry Msg → Prop) (is_ : P (entries inc.log) (.sent tx more))
       (deadline : Nat) (bound : deadline ≤ s'.clock.val + row.rtt.rto.val) :
       TimerFrom (Inc.appendOwn inc [.entry (.sent tx more)]) P deadline :=
     TimerFrom.set (row := row') (now := s'.clock.val) log is_
-      (by change _ ≤ tx.t; rw [C.htx]) (by simp [List.takeWhile]) (by simp)
+      (by change _ ≤ tx.t; rw [C.htx]) (by simp [List.takeWhile]) (by simp) (.inr (by simp))
       (C.hrm'.rto_sync (C.hcore.hasFourTuple_iff.mpr C.hfour)).2.2 (by rw [rtt]; exact bound)
   -- a segment that takes sequence space from `at'` on takes `at'`
   have takes (occ : 0 < s'.built.plan.text.val ∨
@@ -91,7 +92,7 @@ theorem emit_timer_start (C : EmitRecCtx mem laws config key cookieKey deviceMtu
   · by_cases waited : row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred
     · have old := h.timer_start.waits (emit_timed C f) waited
       by_cases less : row'.timers.retransmit.val ≤ row.timers.retransmit.val
-      · have kept := StartedBy.append old (Nat.cast_le.mpr less) noSample
+      · have kept := StartedBy.append old (Nat.cast_le.mpr less) noSample noNew
         unfold TimerFrom TcpLayerTopRowRecovery.startsUna
         rw [log, una]
         exact kept
@@ -129,7 +130,7 @@ theorem emit_timer_start (C : EmitRecCtx mem laws config key cookieKey deviceMtu
       | true =>
         rcases value with same | armed
         · have old := StartedBy.append (h.hold_start.idle (emit_timed C f) on idle (UInt32.ofNat row.send.una.val))
-            (le_refl _) noSample
+            (le_refl _) noSample noNew
           unfold TimerFrom TcpLayerTopRowRecovery.startsUna
           rw [log, una, show row'.timers.retransmit = row.timers.retransmit from same]
           exact old
@@ -149,7 +150,7 @@ theorem emit_timer_start (C : EmitRecCtx mem laws config key cookieKey deviceMtu
       · exact kept.symm.trans deferred
     have since : row'.retrans.retry_since = row.retrans.retry_since :=
       ((sent_stall_cases _ _ _ _ s'.clock row row' s'.built C.hsent).2 (Or.inr was)).1
-    have old := StartedBy.append (h.timer_start.stall (emit_timed C f) was) (le_refl _) noSample
+    have old := StartedBy.append (h.timer_start.stall (emit_timed C f) was) (le_refl _) noSample noNew
     unfold TimerFrom TcpLayerTopRowRecovery.startsUna
     rw [log, since, rtt, una]
     exact old

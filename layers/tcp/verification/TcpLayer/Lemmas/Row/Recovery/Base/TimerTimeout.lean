@@ -53,7 +53,8 @@ theorem TimerStart.of_timeout {now : U64} {cong : Option CongestionVars} {cut ad
   have sets {P : List (Entry Msg) → Entry Msg → Prop} (is_ : P (entries inc.log) (.timerExpired now.val))
       {until_ : Nat} (bound : until_ ≤ now.val + row'.rtt.rto.val) : TimerFrom inc' P until_ :=
     TimerFrom.set split is_ (le_refl now.val) (by rw [agreed]; exact quiet)
-      (fun e member => kinds e ((List.dropWhile_suffix _).subset member)) below bound
+      (fun e member => kinds e ((List.dropWhile_suffix _).subset member))
+      (.inr fun _ _ member => by rcases restKind_of_mem member with ⟨_, e⟩ | e | e | e <;> nomatch e) below bound
   have una {until_ : Nat} : until_ ≤ now.val + row'.rtt.rto.val → TimerFrom inc' (startsUna row' inc') until_ :=
     sets (by unfold startsUna; rw [agreed]; exact waits)
   refine ⟨fun _ _ => una ?_, fun _ deferred => una ?_⟩

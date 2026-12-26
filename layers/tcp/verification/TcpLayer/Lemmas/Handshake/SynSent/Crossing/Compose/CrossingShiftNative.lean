@@ -539,10 +539,7 @@ theorem crossing_retry_log {B E : Type} {row : conn.Conn B E} {inc : Inc Msg}
     rw [subsequent, ← prior]
   have outstandingAfter : outstanding (sndState a (proj tr ++ [.received x])) y = true :=
     TcpLayerTopHandshakeTickTrace.outstanding_of_earliestOutstanding (protoAfter ▸ earliestAfter)
-  have noNew : acksNew a (proj tr) x = false := by
-    unfold acksNew
-    rw [una]
-    exact TcpLayerTopHandshakePreEstRxTrace.lt32_self_false _
+  have noNew := TcpLayerTopHandshakeSynSentCrossingStep.acksNew_of_no_ack a (proj tr) noAck
   simp only [crossingInc_entries, TcpLayerTopHandshakeSynSentCrossingFields.crossingInc_agreed]
   refine ⟨position, ?_, ?_, ?_⟩
   · unfold ordinaryRtoStallSince
@@ -603,12 +600,8 @@ theorem crossing_last_send_native {B E : Type}
 
 /-- Reinterpreting a pre-handshake history under the negotiated agreement and
 appending its crossing SYN leaves the NewReno recovery end in the log. -/
-theorem crossing_newreno_log {B E : Type} {row : conn.Conn B E} {inc : Inc Msg}
-    {a : Agreed} {x : Rx} {more : RecvMore}
-    (send : TcpLayerTopHandshakeSynSentEstFields.SynSentSnd row inc)
-    (noProc : NoProc inc.proto)
-    (action : x.d.action = .process) (noAck : x.seg.header.flags.ack = false)
-    (initial : x.seg.isInitialSyn = true) :
+theorem crossing_newreno_log {inc : Inc Msg} {a : Agreed} {x : Rx} {more : RecvMore}
+    (noProc : NoProc inc.proto) (noAck : x.seg.header.flags.ack = false) :
     newRenoRecoveryEnd a (entries (crossingInc inc a x more).log) =
       newRenoRecoveryEnd inc.agreed (entries inc.log) := by
   let tr := entries inc.log
@@ -638,15 +631,7 @@ theorem crossing_newreno_log {B E : Type} {row : conn.Conn B E} {inc : Inc Msg}
       TcpLayerTopHandshakeSynSentAgreedCongFns.lossEpisode_eqA a inc.agreed before,
       TcpLayerTopHandshakeSynSentAgreedCongFns.dupAcks_eqA a inc.agreed before,
       TcpLayerTopHandshakeSynSentAgreedCongFns.sndState_snoc_eqA a inc.agreed before]
-  have sndBefore := TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a inc.agreed _ noProc
-  change sndState a inc.proto = sndState inc.agreed inc.proto at sndBefore
-  have sndAfter := TcpLayerTopHandshakeSynSentCrossingFields.sndState_crossingInc
-    (a' := a) send noProc action noAck initial
-  have noNew : acksNew a (proj tr) x = false := by
-    change acksNew a inc.proto x = false
-    unfold acksNew
-    rw [sndBefore, sndAfter]
-    exact TcpLayerTopHandshakePreEstRxTrace.lt32_self_false _
+  have noNew := TcpLayerTopHandshakeSynSentCrossingStep.acksNew_of_no_ack a (proj tr) noAck
   have noDup : isDuplicateAck a (proj tr) x = false := by simp [isDuplicateAck, noAck]
   rw [crossingInc_entries]
   change newRenoRecoveryEnd a (tr ++ [.received x more]) = _

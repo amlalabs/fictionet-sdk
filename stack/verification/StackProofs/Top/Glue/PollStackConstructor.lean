@@ -135,8 +135,8 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
   let before : Stack R0 MB0 :=
     { last_now := now, link_due := core.num.U64.MAX, config_gen := 1#u64, generation := 0#u64
       sources := (0#u32, 0#u128), addresses := fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
-      sizes := (0#usize, 0#usize), link := active, ip := ip, turn := fictionet_core.layer.Turn.First
-      lookups := Lookups.Last }
+      sizes := (0#usize, 0#usize), link := active, ip := ip,
+      turn := fictionet_core.layer.Turn.First, lookups := .Last }
   have ip6Step : fictionet_layer_ip.Ip.configure6 (ipMem R0 MB0) configuredIp before.last_now
       (initEmptySlice fictionet_layer_ip.Cidr6) fictionet_layer_ip.given.Routing.NONE.gateway6 = ok ip6 := by
     rw [show fictionet_layer_ip.given.Routing.NONE.gateway6 = 0#u128 from by unfold fictionet_layer_ip.given.Routing.NONE; rfl]

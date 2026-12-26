@@ -196,14 +196,9 @@ theorem ack_timer_start (k : TailKeep c2 c')
   have sets {P : List (Entry Msg) → Entry Msg → Prop} (is_ : P (entries inc.log) (.received x m))
       {deadline : Nat} (bound : deadline ≤ c.now.val + c2.rtt.rto.val) : TimerFrom inc' P deadline :=
     TimerFrom.set hlog is_ (by rw [show (Entry.received x m : Entry Msg).time = x.t from rfl, time])
-      (rtoAfter_arrival samples hes) (no_sample_after_loss samples hes) rto bound
-  -- a deadline of the old row
-  have keeps {P : List (Entry Msg) → Entry Msg → Prop} {deadline deadline' : Nat}
-      (from_ : TimerFrom inc P deadline) (same : deadline' = deadline) : TimerFrom inc' P deadline' := by
-    unfold TimerFrom
-    rw [hagreed, hlog, same]
-    exact StartedBy.append from_ (le_refl _) (by
-      intro _ member; simp [List.takeWhile, Entry.isReaction] at member)
+      (rtoAfter_arrival samples hes) (no_sample_after_loss samples hes) (.inl ⟨x, m, rfl⟩) rto bound
+  have noSample : ∀ e ∈ (.received x m :: es).takeWhile Entry.isReaction, e.isRtt = false := by
+    simp [List.takeWhile, Entry.isReaction]
   by_cases adv : c.send.una.val < ack.val
   · -- an ACK of new data: what is in flight after it was in flight before, so nothing was put off
     have une2 : c2.send.una = ack := by rw [una]; simp [adv]
@@ -227,12 +222,20 @@ theorem ack_timer_start (k : TailKeep c2 c')
       unfold startsUna
       rw [hagreed]
       exact Or.inl new
-    · have echo := keeps (hrec.1.hold_start.standing timed held (UInt32.ofNat c2.send.una.val))
-        (congrArg UScalar.val (timer.trans older))
-      unfold startsUna
-      rw [hagreed]
-      exact echo
-  · -- an ACK of nothing new
+    · have goesOn := (hrec.1.hold_start.held timed held).append (es := .received x m :: es)
+        (List.forall_mem_cons.mpr ⟨rfl, fun e there => by
+          rcases hes e there with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl⟩) noSample
+      unfold TimerFrom startsUna
+      rw [hagreed, hlog, timer, older]
+      exact goesOn.starts _
+  · -- an ACK of nothing new: a deadline of the old row stands
+    have old_ : acksNew inc.agreed (proj (entries inc.log)) x = false := newLog.trans (decide_eq_false adv)
+    have keeps {P : List (Entry Msg) → Entry Msg → Prop} {deadline deadline' : Nat}
+        (from_ : TimerFrom inc P deadline) (same : deadline' = deadline) : TimerFrom inc' P deadline' := by
+      unfold TimerFrom
+      rw [hagreed, hlog, same]
+      exact StartedBy.append from_ (le_refl _) noSample (.arrival old_ fun _ _ there => by
+        rcases hes _ there with ⟨_, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, _, e⟩ <;> cases e)
     have une2 : c2.send.una = c.send.una := by rw [una]; simp [adv]
     obtain ⟨rtt, quiet, reacts⟩ :=
       TcpLayerTopOpenGoReads.ack_same_una_timer (bufLaw laws) (runsLaw laws) henv hack timeWait lifted adv

@@ -605,13 +605,6 @@ theorem RFld.recover_cover_logKept {inc inc' : Inc Msg} (agreed : inc'.agreed = 
     RFld.LogKept (Bf := Bf) (Rn := Rn) .recover_cover inc inc' :=
   fun _ h => RecoverCover.append h agreed es log quiet
 
-/-- `timer_start` across entries with no sample next. -/
-theorem RFld.timer_start_logKept {inc inc' : Inc Msg} (agreed : inc'.agreed = inc.agreed)
-    (es : List (Entry Msg)) (log : entries inc'.log = entries inc.log ++ es)
-    (noSample : ∀ e ∈ es.takeWhile Entry.isReaction, e.isRtt = false) :
-    RFld.LogKept (Bf := Bf) (Rn := Rn) .timer_start inc inc' :=
-  fun _ h => TimerStart.log_append h agreed log noSample
-
 /-- The fields that read no log, kept across any log change. -/
 theorem RFld.logKept_rowOnly (inc inc' : Inc Msg) :
     ∀ f ∈ ([.una_since_far, .lost_owed] : List RFld),

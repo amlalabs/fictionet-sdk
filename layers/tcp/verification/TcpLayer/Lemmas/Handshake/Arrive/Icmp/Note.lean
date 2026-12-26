@@ -116,7 +116,8 @@ theorem rowRecords_of_icmp_note {Bf Rn : Type}
       (TcpLayerTopRowRecovery.noSample_of_all fun x member => by
         rw [List.mem_singleton.mp member]
         rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl)
-      id rfl rfl rfl rfl rfl rfl)
+      id rfl rfl rfl rfl rfl rfl
+      (.of_quiet fun _ _ member => TcpLayerTopRowRecovery.not_received (quiet _ member) _ _ rfl))
     (holdStart := fun o => by
       rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
         exact (o.log_append hag hlog (by simp) (by simp [Entry.ecnHoldExpiry?])
