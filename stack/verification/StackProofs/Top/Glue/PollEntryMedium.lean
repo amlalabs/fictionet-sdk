@@ -1,7 +1,5 @@
-import StackProofs.Top.Glue.PollReceiveLoopMedium
+import LinkLayer.Top.StationKept
 import StackProofs.Top.Glue.PollEntryPrefixPull
-import LinkLayer.Effect.FailDueArp
-import LinkLayer.Effect.Pull
 
 /-! Neither a timer pass nor the drain of pending link reports changes
 which medium the interface will use on its next frame. -/
@@ -13,42 +11,6 @@ open LinkLayerState LinkLayerTop
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-private theorem swept_medium {s timers after : ArrayLink} {now : U64}
-    (tick : (if (LinkEffect.advancedLink s now).now ≥ (LinkEffect.advancedLink s now).due then
-        discovery.Link.timers Mem (LinkEffect.advancedLink s now) (LinkEffect.advancedLink s now).now
-      else ok (LinkEffect.advancedLink s now)) = ok timers)
-    (arp : (if (LinkEffect.advancedLink s now).now ≥ timers.arp_due then
-        Link.fail_due_arp Mem timers (LinkEffect.advancedLink s now).now else ok timers) = ok after) :
-    after.medium = s.medium := by
-  have first : timers.medium = s.medium := by
-    split at tick
-    · exact timers_keeps_medium (s := LinkEffect.advancedLink s now) tick
-    · rw [← Library.ok_inj tick]
-      rfl
-  split at arp
-  · exact LinkEffect.fail_due_arp_preserves (P := fun t => t.medium = s.medium)
-      (fun old run => (LinkEffect.queue_up_keeps_parts Mem run).medium.trans old)
-      (fun old _ _ _ => old) first arp
-  · cases Library.ok_inj arp
-    exact first
-
-theorem link_pull_keeps_medium {s after : ArrayLink} {now : U64} {result}
-    (read : StackEffect.linkPull s now = ok (result, after)) : after.medium = s.medium := by
-  cases result with
-  | Taken => exact (link_pull_ne_taken read rfl).elim
-  | Nothing =>
-    rcases LinkEffect.pull_nothing_read Mem s now read with ⟨_, _, eq⟩ | pass
-    · rw [eq]
-    obtain ⟨_, tick, arp, _⟩ := LinkEffect.pull_owed_nothing Mem s now pass
-    exact swept_medium tick arp
-  | Up =>
-    obtain ⟨_, before, popped, tick, arp, _, fields, retry, _⟩ :=
-      LinkEffect.pull_owed_pops Mem s now (LinkEffect.pull_up_owed Mem s now read)
-    have kept : popped.medium = before.medium := by rw [fields]
-    have out := LinkEffect.retryAfterPop_fields Mem kept retry
-    rw [out]
-    exact kept.trans (swept_medium tick arp)
 
 variable {R MB : Usize}
 
@@ -64,8 +26,8 @@ theorem drain_link_up_keeps_medium {U : Type} {upper : Upper U} {s after : Stack
       upper s.last_now start ip first out → out.1.medium = start.medium := by
     intro start ip first out steps
     induction steps with
-    | stop read => exact link_pull_keeps_medium read
-    | taken read _ _ ih | up read _ _ _ _ _ ih => exact ih.trans (link_pull_keeps_medium read)
+    | stop read => exact (StationLater.pull read).medium
+    | taken read _ _ ih | up read _ _ _ _ _ ih => exact ih.trans (StationLater.pull read).medium
   rw [StackEffect.sync_link_due_eq] at sync
   split at sync <;> (rw [← Library.ok_inj sync]; exact keeps history)
 
@@ -90,8 +52,5 @@ theorem maintenance_keeps_medium
   · exact drain_link_up_keeps_medium branch
   · cases (Library.ok_pair_inj branch).1
     rfl
-
-#print axioms link_pull_keeps_medium
-#print axioms maintenance_keeps_medium
 
 end StackGlue.Poll

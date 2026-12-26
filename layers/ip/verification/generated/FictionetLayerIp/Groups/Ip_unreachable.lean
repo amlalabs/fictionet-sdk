@@ -3,8 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.icmp_same_hop
 public import FictionetLayerIp.Groups.icmp_Icmp_drop_to_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,21 +47,25 @@ def Ip.unreachable
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
   let i ← icmp.Icmp.drop_to memoryMemoryInst self.host.icmp hop
+  let self1 ←
+    match self.retry with
+    | none => ok { self with host := { self.host with icmp := i } }
+    | some p =>
+      do
+      let (waited, _) := p
+      let b ← icmp.same_hop waited hop
+      if b
+      then
+        Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+          memoryMemoryInst { self with host := { self.host with icmp := i } }
+      else ok { self with host := { self.host with icmp := i } }
   match hop with
   | fictionet_core.addresses.Address.V4 router =>
     let i1 ← lift (core.num.U32.from_be_bytes router)
-    if self.host.redirect4_gw = i1
-    then
-      ok
-        {
-          self
-            with
-            host := { self.host with icmp := i, redirect4_set := false }
-        }
-    else ok { self with host := { self.host with icmp := i } }
+    if self1.host.redirect4_gw = i1
+    then ok { self1 with host := { self1.host with redirect4_set := false } }
+    else ok self1
   | fictionet_core.addresses.Address.V6 _ =>
-    ok
-      { self with host := { self.host with icmp := i }, failed_v6 := resolution
-      }
+    ok { self1 with failed_v6 := resolution }
 
 end fictionet_layer_ip

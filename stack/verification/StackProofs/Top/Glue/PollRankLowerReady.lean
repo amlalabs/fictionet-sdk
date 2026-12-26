@@ -10,6 +10,7 @@ last can leave a message to send now, and `ipLeft` falls with it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
+open LinkLayerTop (LinkCalled)
 
 set_option autoImplicit false
 
@@ -37,7 +38,7 @@ private theorem prepare_lower_ip_quiet {s mid : Stack R MB} (run : tx.Stack.prep
     obtain ⟨⟨left, res⟩, answered, prepares⟩ := Library.bind_ok_inv prepares
     simp only [Std.uncurry_apply_pair] at prepares
     obtain ⟨synced, sync, prepares⟩ := Library.bind_ok_inv prepares
-    obtain ⟨_, ipIs, clockIs⟩ := sync_link_due_frame sync
+    obtain ⟨_, ipIs, clockIs⟩ := StackEffect.sync_link_due_frame sync
     cases Library.ok_inj prepares
     cases sending with
     | Now header =>
@@ -137,7 +138,7 @@ private theorem prepare_lower_quiet {s mid : Stack R MB} (run : tx.Stack.prepare
 
 /-- **A drain that ends with a message IP can send now has dropped another.** -/
 theorem lower_drain_owes_burst_lt {driver : device.Device D} {now : time.Instant} {s out : Stack R MB} {dev outDev : D}
-    {before changed : Bool} (retransPos : 0 < s.link.nd.retrans_ms.val)
+    {before changed : Bool} (called : LinkCalled .DEFAULT False s.link)
     (drain : LowerDrain driver now s dev before out outDev true changed) (owes : IpEffect.ipReady out.ip out.last_now = true) :
     ipLeft out < ipLeft s := by
   generalize ends : true = continues at drain
@@ -163,7 +164,7 @@ theorem lower_drain_owes_burst_lt {driver : device.Device D} {now : time.Instant
   | retry step => exact (lower_step_not_retry driver now _ _ _ _ step).elim
   | blocked _ => cases ends
   | sent step _ ih =>
-    have pos := (lower_step_keeps_last_now driver now step).2
-    exact Nat.lt_of_lt_of_le (ih (pos ▸ retransPos) owes ends) (lower_step_sent_rank_lt driver now retransPos step).2
+    exact (ih (lower_step_keeps_link linkCalled_keeps.toLinkDrains step called) owes ends).trans_le
+      (lower_step_sent_rank_lt driver now called step).2
 
 end StackGlue.Poll

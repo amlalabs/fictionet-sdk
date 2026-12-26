@@ -19,10 +19,10 @@ use super::v6::eth_icmpv6;
 /// One neighbour place is a router's alone, so this many other lookups fill
 /// the rest.
 const SILENT: u16 = 7;
-const ROUTERS: [u16; 2] = [0xa1, 0xa2];
+pub const ROUTERS: [u16; 2] = [0xa1, 0xa2];
 
 /// A neighbour that does not answer.
-const fn silent(host: u16) -> IpAddress {
+pub const fn silent(host: u16) -> IpAddress {
     IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 100 + host)
 }
 
@@ -31,7 +31,7 @@ const fn link_local(last: u16) -> IpAddress {
 }
 
 /// An off-link host behind the router `router`.
-const fn behind(router: u16) -> IpAddress {
+pub const fn behind(router: u16) -> IpAddress {
     IpAddress::v6(0x2001, 0xdb8, router, 0, 0, 0, 0, 1)
 }
 
@@ -52,7 +52,7 @@ fn advertisement(router: u16) -> Vec<u8> {
 
 /// A host at 5000 ms that knows two default routers, neither one's link
 /// address, and a route through each.
-fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
+pub fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
     let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
         .limits(Limits::new().tcp(1, 2048, 2048).udp(20, 4, 2048))
@@ -83,7 +83,7 @@ fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     net
 }
 
-fn send(net: &mut OwnedNet, to: IpAddress) -> UdpSocket {
+pub fn send(net: &mut OwnedNet, to: IpAddress) -> UdpSocket {
     let socket = net.bind_udp(0).unwrap();
     net.udp_mut(&socket)
         .send_to(b"anyone", IpEndpoint::new(to, 9000))
@@ -99,15 +99,15 @@ enum Asks {
     EchoReply,
 }
 
-/// An Echo Request to the host from behind the second router.
-fn echo_request() -> Vec<u8> {
-    let from = 0x2001_0db8 << 96 | u128::from(ROUTERS[1]) << 80 | 1;
-    let us = [2, 0, 0, 0, 0, 1];
-    let router = [2, 0, 0, 0, 0, ROUTERS[1] as u8];
+/// An Echo Request to the host from `from`, with `mac` as its link address.
+fn echo_request(from: IpAddress, mac: u16) -> Vec<u8> {
+    let IpAddress::Ipv6(from) = from else {
+        panic!("an IPv6 host");
+    };
     eth_icmpv6(
-        us,
-        router,
-        from,
+        [2, 0, 0, 0, 0, 1],
+        [2, 0, 0, 0, 0, mac as u8],
+        u128::from(from),
         0xfd00 << 112 | 1,
         vec![128, 0, 0, 0, 0, 1, 0, 1],
     )
@@ -124,7 +124,7 @@ fn second_router_asked(net: &mut OwnedNet, port: &mut FixedPipe, wire: &mut Fixe
     assert_eq!(lookups, usize::from(SILENT) + 1, "control: one a place");
     match asks {
         Asks::Datagram => drop(send(net, behind(ROUTERS[1]))),
-        Asks::EchoReply => put(wire, &echo_request()),
+        Asks::EchoReply => put(wire, &echo_request(behind(ROUTERS[1]), ROUTERS[1])),
     }
     net.poll(now, port);
     let again = net.poll_at(now);
@@ -266,4 +266,59 @@ fn a_routers_lookup_takes_a_place_beside_a_full_arp_table() {
         let router = 0xfe80 << 112 | u128::from(ROUTERS[1]);
         assert_eq!(asked, [router.to_be_bytes()], "beside {arp} ARP lookups");
     }
+}
+
+/// `host` says its link address, asked for or not.
+fn neighbour_advertisement(host: u16) -> Vec<u8> {
+    let from = 0xfd00 << 112 | u128::from(100 + host);
+    let mac = [2, 0, 0, 0, 0, 100 + host as u8];
+    let mut told = vec![136, 0, 0, 0, 0x60, 0, 0, 0];
+    told.extend_from_slice(&from.to_be_bytes());
+    told.extend_from_slice(&[2, 1]);
+    told.extend_from_slice(&mac);
+    eth_icmpv6([2, 0, 0, 0, 0, 1], mac, from, 0xfd00 << 112 | 1, told)
+}
+
+/// The Echo Reply to a host that lost its place is dropped, and its wait for
+/// the lookup ends with it. The host pings again, so it is looked up again, and
+/// its answer to the first solicitation, late as it is, completes that lookup
+/// (RFC 4861 section 7.2.5: an advertisement counts for an entry that is
+/// there). The second reply goes then, and waits for no other solicitation.
+#[test]
+fn a_late_answer_lets_the_next_echo_reply_to_a_host_that_lost_its_place_go() {
+    let (mut port, mut wire) = FixedPipe::pair();
+    let mut net = host(&mut port, &mut wire);
+    let now = Instant::from_millis(5000);
+    let known = 1..=SILENT;
+    for host in known.clone() {
+        let _ = send(&mut net, silent(host));
+    }
+    net.poll(now, &mut port);
+    for host in known {
+        put(&mut wire, &neighbour_advertisement(host));
+    }
+    net.poll(now, &mut port);
+    frames(&mut wire);
+    put(&mut wire, &echo_request(silent(0), 100));
+    net.poll(now, &mut port);
+    assert_eq!(frames(&mut wire).len(), 1, "control: the host is asked for");
+    let _ = send(&mut net, behind(ROUTERS[1]));
+    net.poll(now, &mut port);
+    assert_eq!(
+        frames(&mut wire).len(),
+        1,
+        "control: the router is asked for"
+    );
+    put(&mut wire, &echo_request(silent(0), 100));
+    net.poll(now, &mut port);
+    assert!(
+        frames(&mut wire).is_empty(),
+        "control: not asked for again yet"
+    );
+    let late = Instant::from_millis(5200);
+    put(&mut wire, &neighbour_advertisement(0));
+    net.poll(late, &mut port);
+    // An Echo Reply (RFC 4443 section 4.2).
+    let replies = frames(&mut wire).iter().filter(|f| f[54] == 129).count();
+    assert_eq!(replies, 1);
 }

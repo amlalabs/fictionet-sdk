@@ -207,7 +207,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           by_cases hbnz : before.address ≠ 0#u128
           · have hbef_ne_addr : before.address ≠ address := hnot_in at1.val hat1_lt8 before hbef_get
             have hbef_ne_ip : ip6Of before.address ≠ ip6Of address := fun e => hbef_ne_addr (ip6Of_inj e)
-            obtain ⟨hnr_run, takes⟩ : nd.Nd.is_router Mem s2.nd before.address = ok false ∧
+            obtain ⟨unlisted, takes⟩ : (nd.Nd.is_router Mem s2.nd before.address = ok false ∨ before.failed = true) ∧
                 LinkEffect.mayTake claim (LinkEffect.placeRankValue before) = true := by
               rcases hbef_kind with h0 | hok
               · exact absurd h0 hbnz
@@ -225,9 +225,9 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                 exact ⟨addr ▸ nonzero, r, member, addr⟩
               · rintro ⟨nonzero, r, member, rfl⟩
                 exact ⟨r, member, nonzero, rfl⟩
-            have hnot_router : (q_base.nd.routers (ip6Of before.address)).isNone = true := by
-              rw [is_router_spec, ok.injEq] at hnr_run
-              exact Option.isSome_eq_false_iff.mp ((listed before.address).trans hnr_run)
+            have hnot_router (live : before.failed = false) : (q_base.nd.routers (ip6Of before.address)).isNone = true := by
+              rw [is_router_spec, ok.injEq] at unlisted
+              exact Option.isSome_eq_false_iff.mp ((listed before.address).trans (unlisted.resolve_right (by simp [live])))
             have claimAllowed :
                 (readEvictClaim (ip6Of address) claim).Allowed q_base.nd (ip6Of before.address) := by
               dsimp only [claim, apply6ClaimVal]
@@ -343,7 +343,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                   refine LinkStep.evict_iff.mpr ⟨m_ev, {
                     clock_le := by rw [hqb_keep.arp, inv.clock_eq]
                     enabled := inv.allowClaimEviction_eq
-                    vacant := .inl hnot_router
+                    vacant := .inr hbef_q_none
                     claim_allowed := claimAllowed
                     missed := hm_ev
                     body := ?_ }⟩
@@ -427,7 +427,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                   refine LinkStep.evict_iff.mpr ⟨m_ev, {
                     clock_le := by rw [hqb_keep.arp, inv.clock_eq]
                     enabled := inv.allowClaimEviction_eq
-                    vacant := .inl hnot_router
+                    vacant := .inl (hnot_router hbf)
                     claim_allowed := claimAllowed
                     missed := hm_ev
                     body := ?_ }⟩
@@ -478,7 +478,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                     exact ⟨.collect s.now.val (ip6Of before.address), ⟨_, hbef_ne_ip, Or.inr ⟨solicits, rfl⟩⟩,
                       LinkStep.collect_iff.mpr ⟨readEntry before.entry, m_ev, {
                         clock_le := by rw [hqb_keep.arp, inv.clock_eq]
-                        not_router := hnot_router
+                        not_router := hnot_router hbf
                         cache_eq := hbef_q
                         collectable := by simp [readEntry, readReach, hbr]
                         missed := hm_ev
@@ -487,7 +487,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                     ⟨_, hbef_ne_ip, Or.inl ⟨_, rfl⟩⟩, LinkStep.evict_iff.mpr ⟨m_ev, {
                     clock_le := by rw [hqb_keep.arp, inv.clock_eq]
                     enabled := inv.allowClaimEviction_eq
-                    vacant := .inl hnot_router
+                    vacant := .inl (hnot_router hbf)
                     claim_allowed := claimAllowed
                     missed := hm_ev
                     body := ?_ }⟩⟩

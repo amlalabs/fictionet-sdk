@@ -121,7 +121,7 @@ theorem own_written {i : Nat} {own new : nd.Own} (rests : TestsRest now owed a) 
 theorem quiet_step (rests : TestsRest now owed a) (reached : min now.val (U64.max - 1) ≤ a.now.val)
     (step : QuietStep a b) : TestsRest now owed b := by
   cases step with
-  | medium | due => exact rests.step (.same rfl rfl)
+  | due => exact rests.step (.same rfl rfl)
   | timers run => exact rests.timers reached run
   | prune run =>
     rw [prune_owed_eq] at run
@@ -184,7 +184,6 @@ end TestsRest
 /-- Every step of the sending side keeps it. -/
 theorem testsRestKeeper : SendKeeper now (TestsRest now owed) where
   advance := .advance
-  medium _ rests := rests.step (.same rfl rfl)
   dfs rests ran := by
     cases (destination_for_send_effect Mem _ _ _).mp ran with
     | kept => exact rests

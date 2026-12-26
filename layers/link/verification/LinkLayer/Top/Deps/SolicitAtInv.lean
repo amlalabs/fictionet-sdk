@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Discovery.DadTimer
+import LinkLayer.Effect.Discovery.NeighbourTimer
 import LinkLayer.Effect.Discovery.TimersWalk
 import LinkLayer.Effect.Discovery.Unsendable6
 import LinkLayer.Effect.Discovery.ExpireAnycastOwed
@@ -46,31 +47,9 @@ private theorem dad_timer_now_rs {s s' : ArrayLink} {now : U64} {at' : Usize}
 private theorem neighbour_timer_now_rs {s s' : ArrayLink} {now : U64} {n : nd.Neighbour6}
     (h : discovery.Link.neighbour_timer Mem s now n = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  unfold discovery.Link.neighbour_timer at h
-  split at h
-  · exact apply6_now_rs h
-  · cases hr : n.entry.reach <;> rw [hr] at h
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        exact apply6_now_rs h
-      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        exact apply6_now_rs h
-      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-    · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        exact apply6_now_rs h
-      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        exact apply6_now_rs h
-      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
+  rcases LinkEffect.neighbour_timer_applies h with rfl | ⟨_, _, run⟩
+  · exact ⟨rfl, rfl⟩
+  · exact apply6_now_rs run
 
 private theorem unsendable6_now_rs {s s' : ArrayLink} {now : U64} {place : Usize}
     (h : discovery.Link.unsendable6 Mem s now place = ok s') :

@@ -502,27 +502,37 @@ fn a_deferral_at_a_later_call_waits_until_the_time_after_that_call() {
     assert!(ip.prepare(21).is_some(), "offered again at 21");
 }
 
-/// A reply put off until 1000 is dropped when its hop does not resolve. The
-/// wait stays: a later reply to that hop waits until 1000 too, unless the
-/// layer below says it may go.
+/// A reply put off until 1000 is dropped when its hop does not resolve, and
+/// its wait ends with it: the next reply to that hop is offered at once.
 #[test]
-fn a_reply_put_off_and_dropped_leaves_its_wait_to_the_next_one_to_that_hop() {
+fn a_reply_put_off_and_dropped_takes_its_wait_with_it() {
+    let mut ip = build();
+    let _ = arrive(&mut ip, 10, &echo_request(100));
+    let next_hop = ip.prepare(10).expect("owed").requested.next_hop;
+    ip.deferred_for(10, Retry::At(1000));
+    assert!(matches!(
+        ip.arrive(20, unreachable(next_hop)),
+        Arrival::Done
+    ));
+    assert_eq!(ip.host.icmp.len, 0, "dropped with its hop");
+    let _ = arrive(&mut ip, 30, &echo_request(100));
+    assert_eq!(ip.wake(), 0);
+    assert!(ip.prepare(30).is_some());
+}
+
+/// A reply put off until 1000 waits on when another hop does not resolve,
+/// unless the layer below says it may go.
+#[test]
+fn a_reply_put_off_waits_on_when_another_hop_does_not_resolve() {
     for told in [false, true] {
         let mut ip = build();
         let _ = arrive(&mut ip, 10, &echo_request(100));
         let next_hop = ip.prepare(10).expect("owed").requested.next_hop;
         ip.deferred_for(10, Retry::At(1000));
-        let gone = AddressUnreachable {
-            next_hop,
-            packet: &[][..],
-        };
-        assert!(matches!(
-            ip.arrive(20, ToIp::Unreachable(gone)),
-            Arrival::Done
-        ));
-        assert_eq!(ip.host.icmp.len, 0, "dropped with its hop");
-        let _ = arrive(&mut ip, 30, &echo_request(100));
-        assert_eq!(ip.host.icmp.len, 1, "the next one is owed");
+        let other = Address::V6(ME6.to_be_bytes());
+        assert_ne!(next_hop, other);
+        assert!(matches!(ip.arrive(20, unreachable(other)), Arrival::Done));
+        assert_eq!(ip.host.icmp.len, 1, "still owed");
         assert!(ip.prepare(30).is_none());
         assert_eq!(ip.wake(), 1000);
         if told {
@@ -533,6 +543,14 @@ fn a_reply_put_off_and_dropped_leaves_its_wait_to_the_next_one_to_that_hop() {
             assert!(ip.prepare(1000).is_some());
         }
     }
+}
+
+/// The link's report that `next_hop` does not resolve.
+const fn unreachable(next_hop: Address) -> ToIp<&'static [u8]> {
+    ToIp::Unreachable(AddressUnreachable {
+        next_hop,
+        packet: &[],
+    })
 }
 
 /// An Echo Request with a code other than 0 (RFC 4443 4.1 gives 0 and says

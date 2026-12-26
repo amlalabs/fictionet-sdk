@@ -460,7 +460,7 @@ theorem LowerCall.idle_keeps_last_now
     (call : LowerCall driver now tcp udp before .Nothing none after) :
     after.concrete.ifaceState.stack.last_now = before.concrete.ifaceState.stack.last_now := by
   cases call with
-  | idle step _ _ _ _ => exact (lower_step_keeps_last_now driver now step).1
+  | idle step _ _ _ _ => exact lower_step_keeps_last_now step
 
 /-- Helper: whenever `udpPullAll` updates only `joined.upper` (leaving `lower`
 and `pending` unchanged) and `inv` frames over `(sockets.udp, joined.upper)`

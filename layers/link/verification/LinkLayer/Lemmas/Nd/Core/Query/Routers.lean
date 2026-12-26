@@ -33,11 +33,12 @@ structure VictimLoopSpecPost (n : ArrayNd) (claim : nd.Claim) (best : Usize) (be
     best best_rank best_age at' = ok idx
   idx_le : idx.val ≤ 8
   found : idx.val < 8 → ∃ nb, n.cache.val[idx.val]? = some nb ∧
-    nd.Nd.is_router Mem n nb.address = ok false ∧
+    (nd.Nd.is_router Mem n nb.address = ok false ∨ nb.failed = true) ∧
     LinkEffect.mayTake claim (LinkEffect.placeRankValue nb) = true
   all_miss : idx.val = 8 → best.val = 8 ∧
     ∀ j, at'.val ≤ j → j < 8 → ∀ nb, n.cache.val[j]? = some nb →
-      nd.Nd.is_router Mem n nb.address = ok true ∨ LinkEffect.mayTake claim (LinkEffect.placeRankValue nb) = false
+      (nd.Nd.is_router Mem n nb.address = ok true ∧ nb.failed = false) ∨
+        LinkEffect.mayTake claim (LinkEffect.placeRankValue nb) = false
 
 private theorem placeRankValue_lt_five (n : nd.Neighbour6) :
     (LinkEffect.placeRankValue n).val < 5 := by
@@ -56,7 +57,7 @@ theorem victim_loop_spec (n : ArrayNd) (claim : nd.Claim) :
       8 - at'.val = k → at'.val ≤ 8 → best.val ≤ 8 →
       (best.val = 8 → best_rank.val = 5) →
       (best.val < 8 → ∃ nb, n.cache.val[best.val]? = some nb ∧
-        nd.Nd.is_router Mem n nb.address = ok false ∧
+        (nd.Nd.is_router Mem n nb.address = ok false ∨ nb.failed = true) ∧
         LinkEffect.mayTake claim (LinkEffect.placeRankValue nb) = true) →
       ∃ idx, VictimLoopSpecPost n claim best best_rank best_age at' idx := by
   intro k
@@ -103,20 +104,20 @@ theorem victim_loop_spec (n : ArrayNd) (claim : nd.Claim) :
     obtain ⟨listed, hlisted⟩ : ∃ listed, nd.Nd.is_router Mem n nb.address = ok listed :=
       ⟨_, is_router_spec n nb.address⟩
     set cond : Bool :=
-      ((!listed) && LinkEffect.mayTake claim rank) &&
+      ((!(listed && !nb.failed)) && LinkEffect.mayTake claim rank) &&
       (decide (rank < best_rank) || (decide (rank = best_rank) && decide (age < best_age)))
     by_cases hcond : cond = true
     · have hc := hcond
-      simp only [cond, Bool.and_eq_true, Bool.not_eq_true'] at hc
-      have hlisted_f : listed = false := hc.1.1
+      simp only [cond, Bool.and_eq_true, Bool.not_eq_true', Bool.and_eq_false_iff, Bool.not_eq_false'] at hc
+      have free : listed = false ∨ nb.failed = true := hc.1.1
       have htaken : LinkEffect.mayTake claim rank = true := hc.1.2
       obtain ⟨idx, hpost⟩ := ih at' rank age at1 hat1_sub hat1_le hle
         (fun h => absurd h (Nat.ne_of_lt hlt_nat))
-        (fun _ => ⟨nb, hget, hlisted_f ▸ hlisted, htaken⟩)
+        (fun _ => ⟨nb, hget, free.imp_left fun (is : listed = false) => is ▸ hlisted, htaken⟩)
       have h8 := hpost.all_miss
       refine ⟨idx, { run := ?_, idx_le := hpost.idx_le, found := hpost.found,
                      all_miss := fun heq => absurd (h8 heq).1 (Nat.ne_of_lt hlt_nat) }⟩
-      have hite : ((((¬ listed = true) && LinkEffect.mayTake claim rank) &&
+      have hite : ((((¬ (listed && (¬ nb.failed = true)) = true) && LinkEffect.mayTake claim rank) &&
           ((rank < best_rank) || ((rank = best_rank) && (age < best_age)))) = true) := by
         simpa [cond] using hcond
       rw [nd.Nd.victim_loop.eq_1]
@@ -127,7 +128,7 @@ theorem victim_loop_spec (n : ArrayNd) (claim : nd.Claim) :
       have h8 := hpost.all_miss
       refine ⟨idx, { run := ?_, idx_le := hpost.idx_le, found := hpost.found,
                      all_miss := fun heq => ⟨(h8 heq).1, fun j h1 h2 nb' hnb' => ?_⟩ }⟩
-      · have hite : ¬ ((((¬ listed = true) && LinkEffect.mayTake claim rank) &&
+      · have hite : ¬ ((((¬ (listed && (¬ nb.failed = true)) = true) && LinkEffect.mayTake claim rank) &&
             ((rank < best_rank) || ((rank = best_rank) && (age < best_age)))) = true) := by
           simpa [cond] using hcond
         rw [nd.Nd.victim_loop.eq_1]
@@ -138,11 +139,10 @@ theorem victim_loop_spec (n : ArrayNd) (claim : nd.Claim) :
           rw [hget] at hnb'; cases hnb'
           have hbr : best_rank.val = 5 := hbr6 (h8 heq).1
           have hr_lt_br : rank < best_rank := by scalar_tac
-          cases hl : listed with
-          | true => exact Or.inl (hl ▸ hlisted)
-          | false =>
-            refine Or.inr (Bool.eq_false_iff.mpr fun (taken : LinkEffect.mayTake claim rank = true) => hcond ?_)
-            simp [cond, hl, taken, hr_lt_br]
+          by_cases kept : listed = true ∧ nb.failed = false
+          · exact Or.inl ⟨kept.1 ▸ hlisted, kept.2⟩
+          · refine Or.inr (Bool.eq_false_iff.mpr fun (taken : LinkEffect.mayTake claim rank = true) => hcond ?_)
+            simp_all [cond]
         · exact (h8 heq).2 j (by omega) h2 nb' hnb'
 
 /-- What `victim_spec` gives about `idx`. -/
@@ -151,11 +151,11 @@ structure VictimSpecPost (n : ArrayNd) (claim : nd.Claim) (idx : Aeneas.Std.Usiz
   idx_le : idx.val ≤ 8
   found : idx.val < 8 → ∃ nb, n.cache.val[idx.val]? = some nb ∧
     (nb.address = 0#u128 ∨
-      (nd.Nd.is_router Mem n nb.address = ok false ∧
+      ((nd.Nd.is_router Mem n nb.address = ok false ∨ nb.failed = true) ∧
         LinkEffect.mayTake claim (LinkEffect.placeRankValue nb) = true))
   full : idx.val = 8 → ∀ nb ∈ n.cache.val,
     nb.address ≠ 0#u128 ∧
-    (nd.Nd.is_router Mem n nb.address = ok true ∨
+    ((nd.Nd.is_router Mem n nb.address = ok true ∧ nb.failed = false) ∨
       LinkEffect.mayTake claim (LinkEffect.placeRankValue nb) = false)
   empty : (∃ nb ∈ n.cache.val, nb.address = 0#u128) → ∀ nb, n.cache.val[idx.val]? = some nb → nb.address = 0#u128
 
@@ -230,13 +230,13 @@ private theorem not_all_listed {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have length := distinct.length_le_of_subset subset
   simp [peers] at length
 
-/-- A listed router can take any row of a neighbour that is no listed router. -/
+/-- A listed router can take any row but a listed router's whose lookup has not failed. -/
 theorem victim_router_has_place {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {idx : Usize}
     (victim : VictimSpecPost s.nd .Router idx) : idx.val < 8 := by
   by_contra missing
   exact not_all_listed inv fun nb member =>
-    (victim.full (by have := victim.idx_le; omega) nb member).2.resolve_right (by simp [LinkEffect.mayTake])
+    ((victim.full (by have := victim.idx_le; omega) nb member).2.resolve_right (by simp [LinkEffect.mayTake])).1
 
 /-- A packet to send finds no place only while a lookup is under way. -/
 theorem lookup_of_no_place {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -247,7 +247,7 @@ theorem lookup_of_no_place {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have quiet := List.countP_eq_zero.mp (Nat.eq_zero_of_not_pos idle)
   refine not_all_listed inv fun nb member => ?_
   obtain ⟨nonzero, known | kept⟩ := victim.full none_ nb member
-  · exact known
+  · exact known.1
   · have still := quiet nb member
     cases claim <;> cases live : nb.failed <;> cases reach : nb.entry.reach <;> cases solicits : nb.want_ns <;>
       simp_all [LinkEffect.placeRankValue, LinkEffect.mayTake]

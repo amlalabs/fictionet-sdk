@@ -41,7 +41,7 @@ theorem schedule_step_kept {s s' : ArrayLink} {at_ : U64}
   have keep := schedule_keeps_parts Mem h
   refine .kept ?_
   simp only [keptParts, heldParts, settingParts, broadcastParts, addressParts, readyParts, keep.device_mtu,
-    keep.address, keep.addresses, keep.addresses_len, keep.broadcasts_capacity, keep.ipv4_broadcasts,
+    keep.medium, keep.address, keep.addresses, keep.addresses_len, keep.broadcasts_capacity, keep.ipv4_broadcasts,
     keep.broadcasts_len, keep.neighbours, keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd,
     keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
 
@@ -172,38 +172,20 @@ theorem resolve_owed_na_step_kept {s s' : ArrayLink} {now : U64} {destination : 
     | drop _ _ _ pop _ ih => exact (pop_owed_step_kept pop).trans ih
     | write _ _ _ _ _ _ _ _ ih => exact ih.after
 
+/-- A step that writes the Neighbor Cache and its timer alone. -/
+theorem StepKept.of_cache {a b : ArrayLink} (kept : LinkRecord.Keeps [.ndCache, .due] a b) : StepKept a b :=
+  .kept (by simp only [keptParts, heldParts, settingParts, broadcastParts, addressParts, readyParts, kept.device_mtu,
+    kept.medium, kept.address, kept.addresses, kept.addresses_len, kept.broadcasts_capacity, kept.ipv4_broadcasts, kept.broadcasts_len,
+    kept.neighbours, kept.neighbours_used, kept.neighbour_hint, kept.now, kept.nd_own, kept.nd_own_len,
+    kept.nd_dad_transmits, kept.nd_random, kept.nd_nonces, kept.nd_retrans_ms, kept.owed_start, kept.owed_len, kept.owed_up_start,
+    kept.owed_up_len, kept.upward_notices])
+
 theorem fail_resolution6_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.fail_resolution6 Mem s now address = ok s') : StepKept s s' := by
-  unfold discovery.Link.fail_resolution6 at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨readNd, token, read, h⟩ := bind_pair_ok_elim h
-  have sameNd : readNd = s.nd := by
-    split at read
-    · obtain ⟨_, -, read⟩ := bind_ok_elim read
-      obtain ⟨_, -, read⟩ := bind_ok_elim read
-      exact (Prod.mk.inj (Library.ok_inj read)).1.symm
-    · exact (Prod.mk.inj (Library.ok_inj read)).1.symm
-  subst readNd
-  obtain ⟨_, places, h⟩ := bind_ok_elim h
-  obtain ⟨b, s1, hqu, h⟩ := bind_pair_ok_elim h
-  have h1 := queue_up_step_kept hqu fun _ => up_capacity_places places
-  cases b with
-  | false => rw [ite_eq_right Bool.false_ne_true, ok.injEq] at h; rw [← h]; exact h1
-  | true =>
-    rw [ite_eq_left rfl] at h
-    obtain ⟨s2, hdrop, h⟩ := bind_ok_elim h
-    have h2 := h1.trans (drop_owed_na_to_step_kept hdrop)
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨s3, h3, hpass⟩ := bind_ok_elim h
-    have h4 := pass_router_step_kept hpass
-    split at h3
-    · obtain ⟨_, -, h3⟩ := bind_ok_elim h3
-      obtain ⟨_, -, h3⟩ := bind_ok_elim h3
-      obtain ⟨_, _, -, h3⟩ := bind_pair_ok_elim h3
-      obtain ⟨_, _, -, h3⟩ := bind_pair_ok_elim h3
-      exact (h2.trans (StepKept.after (schedule_step_kept h3))).trans h4
-    · rw [ok.injEq] at h3; subst h3; exact h2.trans h4
+  rcases LinkLayerResCap.fail_resolution6_run h with rfl | ⟨_, _, _, _, _, -, queue, drop, keeps, -, pass⟩
+  · exact .refl _
+  · exact (((queue_up_step_kept queue fun _ => Nat.le_refl _).trans (drop_owed_na_to_step_kept drop)).trans
+      (.of_cache keeps)).trans (pass_router_step_kept pass)
 
 theorem finish_apply6_step_kept {s s' : ArrayLink} {now : U64}
     {at_ : Usize} {place : nd.Neighbour6}

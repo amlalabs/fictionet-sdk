@@ -360,7 +360,7 @@ theorem handle_redirect_spec
               spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
               received_clock := 0, transmitted_clock := 0,
               allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩,
-              outcome := ⟨rfl, ⟨fun hacc => (refuses hacc).elim, fun _ => rfl⟩⟩ },
+              outcome := ⟨rfl, redirect_let_go refuses⟩ },
           fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
           fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
             unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩) }⟩
@@ -650,8 +650,10 @@ theorem handle_redirect_spec
                   spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
                   received_clock := 0, transmitted_clock := 0,
                   allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩,
-                  outcome := ⟨rfl, ⟨fun _ => by dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]; exact hred_ok,
-                  fun refuses => (refuses hacc).elim⟩⟩ },
+                  outcome := ⟨rfl, redirect_followed hacc
+                    (by dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]; exact hred_ok)
+                    fun e inside _ => by
+                      dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]; exact List.mem_singleton.mp inside⟩ },
               fun ⟨e, he⟩ => False.elim (hno_err e he)⟩,
              fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
                unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩,

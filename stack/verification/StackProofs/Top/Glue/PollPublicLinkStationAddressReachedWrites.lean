@@ -278,7 +278,7 @@ theorem wrap_station {link after : ArrayLink} {now : U64}
     cases found with
     | none => exact .inl (Library.ok_pair_inj ran).2.symm
     | some neighbour =>
-      have same : mid.address = link.address := ((LinkLayerTop.stationKeeper _).dfs (.refl _) asked).1
+      have same : mid.address = link.address := (LinkLayerTop.StationLater.destination_for_send asked).address
       rw [← same]
       exact wrap_resolved_frame ran
 

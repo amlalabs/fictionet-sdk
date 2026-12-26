@@ -56,7 +56,7 @@ theorem egress_lower_step_keeps_socket_ready {state : State} {stack : Stack R MB
     (step : iface.egress.InterfaceOf.lower_step driver state.ifaceState.stack now state.dev =
       ok (answer, stack, deviceOut)) :
     Ready { state with ifaceState := { state.ifaceState with stack }, dev := deviceOut } := by
-  have clock := (lower_step_keeps_last_now driver now step).1
+  have clock := lower_step_keeps_last_now step
   exact ⟨fun tick after legal => ready.cache tick (clock ▸ after) legal, ready.ready⟩
 
 /-- The round's TCP socket clock write changes neither the joined host

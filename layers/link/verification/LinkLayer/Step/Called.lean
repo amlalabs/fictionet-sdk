@@ -100,7 +100,7 @@ private theorem LinkCalled.ready_and_requests {config : memory.Config} {defers :
     have keep := set_receive_limit_keeps_parts Mem ran
     refine K.step ih (.kept ?_)
     simp only [keptParts, heldParts, settingParts, broadcastParts, addressParts, readyParts, keep.device_mtu,
-      keep.address, keep.addresses, keep.addresses_len,
+      keep.medium, keep.address, keep.addresses, keep.addresses_len,
       keep.broadcasts_capacity, keep.ipv4_broadcasts, keep.broadcasts_len, keep.neighbours,
       keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd,
       keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]

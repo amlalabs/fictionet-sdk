@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollTransportChoice
 import StackProofs.Top.Glue.PollUdpRetryOperations
 import StackProofs.Top.Glue.PollTcpRetryOperations
 import StackProofs.Top.Glue.PollTransportRetryPair
+import StackProofs.Top.Glue.PollUpperRetry
 
 /-! Replay native retry operations in the joined scheduler. -/
 
@@ -26,22 +27,21 @@ private theorem scheduled_tcp_retry_of_network_operations
     {before after : State} (control : Control)
     (ops : TcpRetryNetworkOps tcp before.ifaceState after.ifaceState before.sockets after.sockets
       control.networkPending) :
-    scheduledUpperRetry (networkTakes R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
-      (joinedView (before.chooseTransport .First).ifaceState before.sockets control)
-      before.ifaceState.stack.last_now =
-      ok (some (joinedView after.ifaceState after.sockets { control with transportPending := .Nothing })) := by
+    UpperRetry (networkTakes R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
+      (joinedView (before.chooseTransport .First).ifaceState before.sockets control) before.ifaceState.stack.last_now
+      (joinedView after.ifaceState after.sockets { control with transportPending := .Nothing }) := by
   cases ops with
   | @deferred _ _ _ _ token prepare header want resolve wait defer turn sockets =>
     obtain ⟨pairPrepare, pairWait, pairDefer⟩ :=
       preferred_tcp_retry_deferral_pair (tcp := tcp) (udp := udp) control.holder token prepare wait defer
-    have ran := scheduledUpperRetry.of_deferral
+    have ran := UpperRetry.waited
       (s := joinedView (before.chooseTransport .First).ifaceState before.sockets control)
       pairPrepare header want resolve pairWait pairDefer
     simpa only [joinedView, socketPair, turn, sockets] using ran
   | refused prepare header unsent link ip turn sockets =>
     obtain ⟨pairPrepare, pairUnsent⟩ :=
       preferred_tcp_retry_refusal_pair (tcp := tcp) (udp := udp) control.holder prepare unsent
-    have ran := scheduledUpperRetry.of_refusal
+    have ran := UpperRetry.refused
       (s := joinedView (before.chooseTransport .First).ifaceState before.sockets control)
       pairPrepare header pairUnsent
     simpa only [joinedView, socketPair, link, ip, turn, sockets] using ran
@@ -50,22 +50,28 @@ private theorem scheduled_udp_retry_of_network_operations
     {before after : State} (control : Control)
     (ops : UdpRetryNetworkOps udp before.ifaceState after.ifaceState before.sockets after.sockets
       control.networkPending) :
-    scheduledUpperRetry (networkTakes R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
-      (joinedView (before.chooseTransport .Second).ifaceState before.sockets control)
-      before.ifaceState.stack.last_now =
-      ok (some (joinedView after.ifaceState after.sockets { control with transportPending := .Nothing })) := by
+    UpperRetry (networkTakes R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
+      (joinedView (before.chooseTransport .Second).ifaceState before.sockets control) before.ifaceState.stack.last_now
+      (joinedView after.ifaceState after.sockets { control with transportPending := .Nothing }) := by
   cases ops with
   | @deferred _ _ _ _ token prepare header want resolve wait defer turn sockets =>
     obtain ⟨pairPrepare, pairWait, pairDefer⟩ :=
       preferred_udp_retry_deferral_pair (tcp := tcp) (udp := udp) control.holder token prepare wait defer
-    have ran := scheduledUpperRetry.of_deferral
+    have ran := UpperRetry.waited
       (s := joinedView (before.chooseTransport .Second).ifaceState before.sockets control)
-      pairPrepare header want resolve pairWait pairDefer
+      pairPrepare header (.inl want) resolve pairWait pairDefer
     simpa only [joinedView, socketPair, turn, sockets] using ran
+  | @putOff _ _ _ _ token prepare header resolve wait defer link ip turn _ sockets =>
+    obtain ⟨pairPrepare, pairWait, pairDefer⟩ :=
+      preferred_udp_retry_deferral_pair (tcp := tcp) (udp := udp) control.holder token prepare wait defer
+    have ran := UpperRetry.waited
+      (s := joinedView (before.chooseTransport .Second).ifaceState before.sockets control)
+      pairPrepare header (.inr rfl) resolve pairWait pairDefer
+    simpa only [joinedView, socketPair, link, ip, turn, sockets] using ran
   | refused prepare header unsent link ip turn sockets =>
     obtain ⟨pairPrepare, pairUnsent⟩ :=
       preferred_udp_retry_refusal_pair (tcp := tcp) (udp := udp) control.holder prepare unsent
-    have ran := scheduledUpperRetry.of_refusal
+    have ran := UpperRetry.refused
       (s := joinedView (before.chooseTransport .Second).ifaceState before.sockets control)
       pairPrepare header pairUnsent
     simpa only [joinedView, socketPair, link, ip, turn, sockets] using ran
@@ -82,10 +88,9 @@ theorem scheduled_upper_retry_of_native_step
       (ipLayer R MB).header before.ifaceState.stack.ip req =
         ok (.Now header, before.ifaceState.stack.ip) → header.len.val ≤ U32.max) :
     after.dev = before.dev ∧
-      scheduledUpperRetry (networkTakes R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
-        (joinedView (before.chooseTransport turn).ifaceState before.sockets control)
-        before.ifaceState.stack.last_now =
-        ok (some (joinedView after.ifaceState after.sockets { control with transportPending := .Nothing })) := by
+      UpperRetry (networkTakes R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
+        (joinedView (before.chooseTransport turn).ifaceState before.sockets control) before.ifaceState.stack.last_now
+        (joinedView after.ifaceState after.sockets { control with transportPending := .Nothing }) := by
   cases turn with
   | First =>
     exact ⟨(tcp_step_retry_frame_and_handoff_state step).2.1,
@@ -96,7 +101,5 @@ theorem scheduled_upper_retry_of_native_step
       scheduled_udp_retry_of_network_operations control
         (udp_retry_network_operations (udp_step_retry_operations isIp driver tcp udp step)
           control.networkPending headerBound)⟩
-
-#print axioms scheduled_upper_retry_of_native_step
 
 end StackGlue.Poll

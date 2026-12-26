@@ -1,173 +1,17 @@
 import StackProofs.Top.Glue.PollRankLowerIp
 import StackProofs.Effect.Tx.FrameLen
-import LinkLayer.Top.Solicited
 
-/-! Concrete lower-drain rank across Link
-emits, ARP/ND resolution retries, `emit_link -> Ip.lower_progress`, and IP
-emits. -/
+/-! # A drain of Link and IP comes to an end
+
+Every frame it sends lowers `lowerDrainRank`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
-open LinkLayerState
+open LinkLayerState LinkLayerTop
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-/-! ## Public lower-step frame, strict rank drop, and `LowerDrain` discharge -/
-
-/-- `InterfaceOf.lower_step` preserves `last_now` and `link.nd.retrans_ms` on every outcome. -/
-theorem lower_step_keeps_last_now
-    {R MB : Usize} {D : Type}
-    (driver : device.Device D) (now : time.Instant)
-    {s next : Stack R MB} {dev nextDev : D} {ans : iface.Went}
-    (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (ans, next, nextDev)) :
-    next.last_now = s.last_now ∧ next.link.nd.retrans_ms = s.link.nd.retrans_ms := by
-  unfold iface.egress.InterfaceOf.lower_step at step
-  obtain ⟨⟨plan, mid⟩, hprep, step⟩ := Library.bind_ok_inv step
-  simp only [Std.uncurry_apply_pair] at step
-  obtain ⟨hMidN, hMidR⟩ := prepare_lower_keeps_last_now hprep
-  cases plan with
-  | none =>
-    cases Library.ok_inj step
-    exact ⟨hMidN, hMidR⟩
-  | some lowerStep =>
-    change iface.egress.InterfaceOf.lower_send driver mid now dev lowerStep = _ at step
-    unfold iface.egress.InterfaceOf.lower_send at step
-    obtain ⟨len, -, step⟩ := Library.bind_ok_inv step
-    obtain ⟨⟨lent, back⟩, -, step⟩ := Library.bind_ok_inv step
-    simp only [Std.uncurry_apply_pair] at step
-    cases lent with
-    | none =>
-      cases Library.ok_inj step
-      exact ⟨hMidN, hMidR⟩
-    | some buf =>
-      obtain ⟨⟨final, _⟩, hemit, step⟩ := Library.bind_ok_inv step
-      simp only [Std.uncurry_apply_pair] at step
-      obtain ⟨_, -, step⟩ := Library.bind_ok_inv step
-      cases Library.ok_inj step
-      unfold tx.Stack.emit_lower at hemit
-      cases lowerStep with
-      | Link lplan =>
-        unfold tx.Stack.emit_link at hemit
-        dsimp only at hemit
-        split at hemit
-        · obtain ⟨⟨_, _⟩, -, hemit⟩ := Library.bind_ok_inv hemit
-          simp only [Std.uncurry_apply_pair] at hemit
-          obtain ⟨⟨l2, _⟩, hlemit, hemit⟩ := Library.bind_ok_inv hemit
-          simp only [Std.uncurry_apply_pair] at hemit
-          obtain ⟨_, -, hemit⟩ := Library.bind_ok_inv hemit
-          obtain ⟨_, -, hemit⟩ := Library.bind_ok_inv hemit
-          obtain ⟨s1, hsync, hemit⟩ := Library.bind_ok_inv hemit
-          have heq := (Prod.mk.inj (Library.ok_inj hemit)).1
-          subst heq
-          obtain ⟨hL, _, hN⟩ := sync_link_due_frame hsync
-          -- `Link.emit` preserves `nd.retrans_ms`
-          have hRet2 : l2.nd.retrans_ms = mid.link.nd.retrans_ms := by
-            unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at hlemit
-            rw [LinkEffect.advance_eq, Std.bind_ok] at hlemit
-            by_cases howed0 : (LinkEffect.advancedLink mid.link mid.last_now).owed_len = 0#usize
-            · rw [ite_eq_left howed0] at hlemit
-              obtain ⟨⟨wrote, sm, _⟩, hnd, hlemit⟩ := Library.bind_ok_inv hlemit
-              simp only [Std.uncurry_apply_pair] at hlemit
-              have hndRet : sm.nd.retrans_ms = mid.link.nd.retrans_ms := by
-                unfold fictionet_layer_link.discovery.Link.write_nd_ready at hnd
-                obtain ⟨_, -, hnd⟩ := Library.bind_ok_inv hnd
-                split at hnd
-                · obtain ⟨⟨s1, _⟩, hed, hnd⟩ := Library.bind_ok_inv hnd
-                  simp only [Std.uncurry_apply_pair] at hnd
-                  have hs1 := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hnd)).2).1
-                  subst hs1
-                  obtain ⟨_, _, _, _, _, _, _, hfr⟩ := LinkLayerNdWire.emit_dad_own_update hed
-                  rw [← hfr]; rfl
-                · obtain ⟨_, -, hnd⟩ := Library.bind_ok_inv hnd
-                  obtain ⟨_, -, hnd⟩ := Library.bind_ok_inv hnd
-                  split at hnd
-                  · obtain ⟨⟨s1, _⟩, hens, hnd⟩ := Library.bind_ok_inv hnd
-                    simp only [Std.uncurry_apply_pair] at hnd
-                    have hs1 := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hnd)).2).1
-                    subst hs1
-                    unfold fictionet_layer_link.discovery.Link.emit_ns at hens
-                    simp only [array_as_ref_eq, Std.bind_ok] at hens
-                    obtain ⟨_, -, hens⟩ := Library.bind_ok_inv hens
-                    obtain ⟨_, -, hens⟩ := Library.bind_ok_inv hens
-                    obtain ⟨⟨_, _, _⟩, -, hens⟩ := Library.bind_ok_inv hens
-                    simp only [Std.uncurry_apply_pair] at hens
-                    obtain ⟨_, -, hens⟩ := Library.bind_ok_inv hens
-                    obtain ⟨⟨_, _⟩, -, hens⟩ := Library.bind_ok_inv hens
-                    simp only [Std.uncurry_apply_pair] at hens
-                    obtain ⟨_, -, hens⟩ := Library.bind_ok_inv hens
-                    obtain ⟨⟨_, _⟩, -, hens⟩ := Library.bind_ok_inv hens
-                    simp only [Std.uncurry_apply_pair] at hens
-                    simp only [array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair] at hens
-                    obtain ⟨⟨_, _⟩, -, hens⟩ := Library.bind_ok_inv hens
-                    simp only [Std.uncurry_apply_pair, lift, Std.bind_ok] at hens
-                    obtain ⟨_, -, hens⟩ := Library.bind_ok_inv hens
-                    have hfr := (Prod.mk.inj (Library.ok_inj hens)).1
-                    rw [← hfr]; rfl
-                  · obtain ⟨_, -, hnd⟩ := Library.bind_ok_inv hnd
-                    split at hnd
-                    · obtain ⟨⟨s1, _⟩, hers, hnd⟩ := Library.bind_ok_inv hnd
-                      simp only [Std.uncurry_apply_pair] at hnd
-                      have hs1 := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hnd)).2).1
-                      subst hs1
-                      obtain ⟨-, _, _, _, left⟩ := LinkSolicited.emit_rs _ hers
-                      exact (congrArg (·.nd.retrans_ms) left.link).trans rfl
-                    · have hs1 := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hnd)).2).1
-                      subst hs1; rfl
-              cases wrote with
-              | true =>
-                rw [ite_eq_left rfl] at hlemit
-                have hl := (Prod.mk.inj (Library.ok_inj hlemit)).1
-                subst hl; exact hndRet
-              | false =>
-                rw [ite_eq_right Bool.false_ne_true] at hlemit
-                obtain ⟨at', count, _, _, hsame, hrow⟩ := LinkEffect.write_request_effect Mem hlemit
-                by_cases hEq : at' = count
-                · rw [hsame hEq]; exact hndRet
-                · have hRet : l2.nd.retrans_ms = sm.nd.retrans_ms := by
-                    simpa [LinkRecord.Part.Same] using (hrow hEq).keeps .ndRetransMs (by decide)
-                  rw [hRet]; exact hndRet
-            · rw [ite_eq_right howed0] at hlemit
-              obtain ⟨⟨owed, sPop⟩, hpop, hlemit⟩ := Library.bind_ok_inv hlemit
-              simp only [Std.uncurry_apply_pair] at hlemit
-              have hNd := (LinkLayerResCap.pop_owed_fields hpop).2.1
-              have hl2Pop : l2 = sPop := by
-                cases owed with
-                | Arp _ =>
-                  obtain ⟨_, -, hlemit⟩ := Library.bind_ok_inv hlemit
-                  exact (Prod.mk.inj (Library.ok_inj hlemit)).1.symm
-                | Nd _ =>
-                  obtain ⟨_, -, hlemit⟩ := Library.bind_ok_inv hlemit
-                  obtain ⟨⟨_, _⟩, -, hlemit⟩ := Library.bind_ok_inv hlemit
-                  simp only [Std.uncurry_apply_pair] at hlemit
-                  obtain ⟨_, -, hlemit⟩ := Library.bind_ok_inv hlemit
-                  exact (Prod.mk.inj (Library.ok_inj hlemit)).1.symm
-              rw [hl2Pop, hNd]
-              rfl
-          exact ⟨hN.trans hMidN, by rw [hL, hRet2, hMidR]⟩
-        · cases Library.ok_inj hemit
-          exact ⟨hMidN, hMidR⟩
-      | Ip iplan =>
-        unfold tx.Stack.emit_ip at hemit
-        dsimp only at hemit
-        split at hemit
-        · obtain ⟨⟨_, _⟩, -, hemit⟩ := Library.bind_ok_inv hemit
-          simp only [Std.uncurry_apply_pair] at hemit
-          obtain ⟨⟨_, _⟩, -, hemit⟩ := Library.bind_ok_inv hemit
-          simp only [Std.uncurry_apply_pair] at hemit
-          obtain ⟨⟨_, _⟩, -, hemit⟩ := Library.bind_ok_inv hemit
-          simp only [Std.uncurry_apply_pair] at hemit
-          obtain ⟨⟨l2, _⟩, hwrap, hemit⟩ := Library.bind_ok_inv hemit
-          simp only [Std.uncurry_apply_pair] at hemit
-          obtain ⟨_, -, hemit⟩ := Library.bind_ok_inv hemit
-          obtain ⟨s1, hsync, hemit⟩ := Library.bind_ok_inv hemit
-          have heq := (Prod.mk.inj (Library.ok_inj hemit)).1
-          subst heq
-          obtain ⟨hL, _, hN⟩ := sync_link_due_frame hsync
-          exact ⟨hN.trans hMidN, by rw [hL, (link_wrap_work_le hwrap).2.2, hMidR]⟩
-        · cases Library.ok_inj hemit
-          exact ⟨hMidN, hMidR⟩
 
 /-- Every `.Sent` step of `InterfaceOf.lower_step` strictly decreases `lowerDrainRank`,
 and leaves IP no more to do. -/
@@ -175,10 +19,10 @@ theorem lower_step_sent_rank_lt
     {R MB : Usize} {D : Type}
     (driver : device.Device D) (now : time.Instant)
     {s next : Stack R MB} {dev nextDev : D}
-    (retransPos : 0 < s.link.nd.retrans_ms.val)
+    (called : LinkCalled .DEFAULT False s.link)
     (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (.Sent, next, nextDev)) :
     lowerDrainRank next < lowerDrainRank s ∧
-      IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) next.ip ≤ IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) s.ip := by
+      ipLeft next ≤ ipLeft s := by
   unfold iface.egress.InterfaceOf.lower_step at step
   obtain ⟨⟨plan, mid⟩, hprep, step⟩ := Library.bind_ok_inv step
   simp only [Std.uncurry_apply_pair] at step
@@ -215,7 +59,7 @@ theorem lower_step_sent_rank_lt
       have hfinalEq := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj step)).2).1
       subst hfinalEq
       cases hPrep with
-      | @link lplan lPre hd hMidN hEffPre hRetPre hWorkPre hIpLe hLinkPrep hPlanLen hPlanBnd =>
+      | @link lplan asked hd hMidN kept hIpLe hLinkPrep hPlanLen hPlanBnd =>
         simp only [StackEffect.Tx.frame_len_eq] at hflen
         cases Library.ok_inj hflen
         unfold tx.Stack.emit_lower tx.Stack.emit_link at hemit
@@ -233,26 +77,19 @@ theorem lower_step_sent_rank_lt
         obtain ⟨s1, hsync, hemit⟩ := Library.bind_ok_inv hemit
         have heq := (Prod.mk.inj (Library.ok_inj hemit)).1
         subst heq
-        obtain ⟨hL, hI, hN⟩ := sync_link_due_frame hsync
+        obtain ⟨hL, hI, hN⟩ := StackEffect.sync_link_due_frame hsync
         rw [hMidN] at hlemit
-        have hRetPosPre : 0 < lPre.nd.retrans_ms.val := by rw [hRetPre]; exact retransPos
-        obtain ⟨hEmitLt, hNow2, _⟩ := link_emit_after_prepare_lowerLinkWork_lt hRetPosPre hLinkPrep hlemit
-        rw [hEffPre] at hEmitLt hNow2
-        have hEffFinal : lowerEffNow s1.last_now s1.link.now = lowerEffNow s.last_now s.link.now := by
-          rw [hN, hMidN, hL, hNow2]
-          exact lowerEffNow_idem s.last_now s.link.now
-        have hIpFinal : IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) s1.ip ≤
-            IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) s.ip := by
+        obtain ⟨askedCalled, most⟩ := kept (link_frames _) ⟨called, Nat.le_refl _⟩
+        have hLinkLt := (emit_uses_up askedCalled hLinkPrep hlemit).trans_le most
+        have hIpFinal : ipLeft s1 ≤ ipLeft s := by
+          unfold ipLeft at hIpLe ⊢
           rw [hI, ip_lower_progress_burst_eq hprog]
           exact hIpLe
         unfold lowerDrainRank
-        rw [hEffFinal, hL]
-        dsimp only
-        have hLinkLt : lowerLinkWork (lowerEffNow s.last_now s.link.now) l2 <
-            lowerLinkWork (lowerEffNow s.last_now s.link.now) s.link :=
-          Nat.lt_of_lt_of_le hEmitLt hWorkPre
-        exact ⟨by omega, hIpFinal⟩
-      | @ip iplan hd hMidN hEffMid hRetMid hLinkMid hIpPrep hPlanTot hPlanBnd =>
+        rw [hN, hMidN, hL]
+        exact ⟨Nat.add_lt_add_of_le_of_lt hIpFinal hLinkLt, hIpFinal⟩
+      | @ip iplan hd hMidN hIpPrep hPlanTot hPlanBnd =>
+        have mostMid := prepare_lower_keeps_link (link_frames _) hprep ⟨called, Nat.le_refl _⟩
         simp only [StackEffect.Tx.frame_len_eq] at hflen
         cases Library.ok_inj hflen
         unfold tx.Stack.emit_lower tx.Stack.emit_ip at hemit
@@ -288,19 +125,14 @@ theorem lower_step_sent_rank_lt
         obtain ⟨s1, hsync, hemit⟩ := Library.bind_ok_inv hemit
         have heq := (Prod.mk.inj (Library.ok_inj hemit)).1
         subst heq
-        obtain ⟨hL, hI, hN⟩ := sync_link_due_frame hsync
+        obtain ⟨hL, hI, hN⟩ := StackEffect.sync_link_due_frame hsync
         rw [hMidN] at hipEmit hwrap
         have hIpLt := ip_emit_after_prepare_burst_lt hIpPrep hipEmit
-        obtain ⟨hWrapLe, hWrapEff, _⟩ := link_wrap_work_le hwrap
-        rw [hEffMid] at hWrapLe hWrapEff
-        have hEffFinal : lowerEffNow s1.last_now s1.link.now = lowerEffNow s.last_now s.link.now := by
-          rw [hN, hMidN, hL]
-          exact hWrapEff
-        unfold lowerDrainRank
-        rw [hEffFinal, hL, hI]
-        dsimp only
-        have hLinkLe := hWrapLe.trans hLinkMid
-        exact ⟨by omega, Nat.le_of_lt hIpLt⟩
+        rw [hMidN] at mostMid
+        have hLinkLe := (wrap_no_more mostMid.1 hwrap).trans mostMid.2
+        unfold lowerDrainRank ipLeft
+        rw [hN, hMidN, hL, hI]
+        exact ⟨Nat.add_lt_add_of_lt_of_le hIpLt hLinkLe, Nat.le_of_lt hIpLt⟩
 
 /-- Discharge `LowerDrain` from one-step `lower_step` totality and preservation
 using well-founded induction on `lowerDrainRank`. -/
@@ -308,7 +140,7 @@ theorem lower_drain_of_step_progress
     {R MB : Usize} {D : Type}
     (driver : device.Device D) (now : time.Instant)
     {live : Stack R MB → D → Prop}
-    (retransPos : ∀ s dev, live s dev → 0 < s.link.nd.retrans_ms.val)
+    (called : ∀ s dev, live s dev → LinkCalled .DEFAULT False s.link)
     (stepOk : ∀ s dev, live s dev →
       ∃ answer next nextDev,
         iface.egress.InterfaceOf.lower_step driver s now dev = ok (answer, next, nextDev) ∧
@@ -332,23 +164,20 @@ theorem lower_drain_of_step_progress
     | Sent =>
       have hlt : lowerDrainRank next < k := by
         rw [← hrank]
-        exact (lower_step_sent_rank_lt driver now (retransPos s dev hlive) hstep).1
+        exact (lower_step_sent_rank_lt driver now (called s dev hlive) hstep).1
       obtain ⟨stack, dev', continues, changed, hrest, hfinal⟩ :=
         ih (lowerDrainRank next) hlt next nextDev true rfl hnext
       exact ⟨stack, dev', continues, changed, .sent hstep hrest, hfinal⟩
   exact hrec (lowerDrainRank s) s dev before rfl initial
 
-/-- A drain keeps the clock when each of its steps does. -/
-theorem lower_drain_keeps_last_now_of_step
+/-- A drain keeps the clock of the stack. -/
+theorem lower_drain_keeps_last_now
     {R MB : Usize} {D : Type} {driver : device.Device D} {now : time.Instant}
-    (stepClock : ∀ (stack stack' : Stack R MB) (dev dev' : D) (went : iface.Went),
-      iface.egress.InterfaceOf.lower_step driver stack now dev = ok (went, stack', dev') →
-      stack'.last_now = stack.last_now)
     {s out : Stack R MB} {dev outDev : D} {before cont ch : Bool}
     (drain : LowerDrain driver now s dev before out outDev cont ch) :
     out.last_now = s.last_now := by
   induction drain with
-  | idle step | retry step | blocked step => exact stepClock _ _ _ _ _ step
-  | sent step _ ih => exact ih.trans (stepClock _ _ _ _ _ step)
+  | idle step | retry step | blocked step => exact lower_step_keeps_last_now step
+  | sent step _ ih => exact ih.trans (lower_step_keeps_last_now step)
 
 end StackGlue.Poll

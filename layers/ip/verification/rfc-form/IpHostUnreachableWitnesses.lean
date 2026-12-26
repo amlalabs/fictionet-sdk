@@ -38,7 +38,7 @@ def owedBoth : State :=
 /-- Positive witness (RFC 4861 7.2.2): the message to `gone` is dropped, the one to `other` kept. -/
 theorem unreachable_drops_its_own (cfg : HostConfig) (ch : Choices) :
     Step cfg ch owedBoth (.linkUnreachable gone) { owedBoth with owed := [toOther] } :=
-  ⟨_, .inl rfl, rfl⟩
+  ⟨_, ⟨.inl rfl, fun _ => rfl⟩, rfl⟩
 
 /-- Negative witness: the messages to another next hop are not dropped with it. -/
 theorem unreachable_keeps_others (cfg : HostConfig) (ch : Choices) :
@@ -61,18 +61,25 @@ def redirected : State := { owedBoth with owed := [], paths := ⟨[⟨moved, gon
 /-- Positive witness (RFC 1122 3.3.1.4): the path loses its entry, so it has its own first hop again. -/
 theorem unreachable_ends_redirect (cfg : HostConfig) (ch : Choices) :
     Step cfg ch redirected (.linkUnreachable gone) { redirected with paths := ⟨[], [], [], []⟩ } :=
-  ⟨_, .inl rfl, rfl⟩
+  ⟨_, ⟨.inl rfl, fun _ => rfl⟩, rfl⟩
 
 /-- Positive witness (RFC 1122 3.3.1.4): the entry stays, and the router counts as failed. -/
-theorem unreachable_marks_router (cfg : HostConfig) (ch : Choices) :
+theorem unreachable_marks_router (cfg : HostConfig) (ch : Choices) (many : ch.oneRedirect4 = false) :
     Step cfg ch redirected (.linkUnreachable gone)
       { redirected with paths := { redirected.paths with failed := [gone] } } :=
-  ⟨{ redirected.paths with failed := [gone] }, .inr ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+  ⟨{ redirected.paths with failed := [gone] }, ⟨.inr ⟨rfl, rfl, rfl, rfl, rfl⟩, by simp [many]⟩, rfl⟩
+
+/-- Negative witness: a host that keeps one Redirect does not keep the entry of a router the link gave up. -/
+theorem one_redirect_marks_none (cfg : HostConfig) (ch : Choices) (one : ch.oneRedirect4 = true) :
+    ¬ Step cfg ch redirected (.linkUnreachable gone)
+      { redirected with paths := { redirected.paths with failed := [gone] } } := by
+  rintro ⟨_, ⟨-, same⟩, is⟩
+  exact absurd ((congrArg (fun q => q.paths.failed) is).trans (same one)) (by decide)
 
 /-- Negative witness: the entry does not stay as if nothing had happened. -/
 theorem unreachable_changes_nothing_refuted (cfg : HostConfig) (ch : Choices) :
     ¬ Step cfg ch redirected (.linkUnreachable gone) redirected := by
-  rintro ⟨paths, new, is⟩
+  rintro ⟨paths, ⟨new, -⟩, is⟩
   obtain rfl : paths = redirected.paths := (congrArg State.paths is).symm
   rcases new with new | ⟨-, -, -, new, -⟩
   · exact absurd (congrArg HostPaths.routes new) (by decide)
@@ -84,7 +91,7 @@ theorem unreachable_leaves_router (cfg : HostConfig) (ch : Choices) (q q' : Stat
     (step : Step cfg ch q (.linkUnreachable nh) q') (v4 : k.ipv6 = false)
     (remote : direct cfg k.ipv6 k.source k.destination = false) (notDefault : nh ∉ cfg.gateways4)
     (works : ∃ d ∈ cfg.gateways4, d ∉ q'.paths.failed) : ¬ FirstHop cfg q'.paths k nh := by
-  obtain ⟨paths, new, rfl⟩ := step
+  obtain ⟨paths, ⟨new, -⟩, rfl⟩ := step
   intro hop
   cases hop with
   | onLink here => rw [here] at remote; cases remote

@@ -334,10 +334,9 @@ theorem native_v4_handle_redirect
               x := _, dest_spec := spec_c, meaning := hmean5, spec_dest := hspec_c, frag_reply := false
               received_at := none, transmitted_at := none, received_clock := 0, transmitted_clock := 0
               allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩
-              outcome := ⟨rfl, ⟨(fun hacc => by
-                exfalso; rw [UScalar.bv_toNat] at hacc
-                exact StackGlue.Redirect.low_gateway_unacceptable (u32_lt gw) low hacc),
-                fun _ => rfl⟩⟩ },
+              outcome := ⟨rfl, redirect_let_go fun hacc => by
+                rw [UScalar.bv_toNat] at hacc
+                exact StackGlue.Redirect.low_gateway_unacceptable (u32_lt gw) low hacc⟩ },
             fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
            fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
              unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
@@ -392,10 +391,9 @@ theorem native_v4_handle_redirect
               x := _, dest_spec := spec_c, meaning := hmean5, spec_dest := hspec_c, frag_reply := false
               received_at := none, transmitted_at := none, received_clock := 0, transmitted_clock := 0
               allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩
-              outcome := ⟨rfl, ⟨(fun hacc => by
-                exfalso; obtain ⟨_, _, hrem, _, hleg, -⟩ := hacc; dsimp only at hrem hleg; rw [UScalar.bv_toNat] at hleg
-                have hnb := bcastHop4_false_of_legal hleg rfl hrem; rw [hnb] at hbb_eq; cases hbb_eq),
-                fun _ => rfl⟩⟩ },
+              outcome := ⟨rfl, redirect_let_go fun hacc => by
+                obtain ⟨_, _, hrem, _, hleg, -⟩ := hacc; dsimp only at hrem hleg; rw [UScalar.bv_toNat] at hleg
+                have hnb := bcastHop4_false_of_legal hleg rfl hrem; rw [hnb] at hbb_eq; cases hbb_eq⟩ },
             fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
            fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
              unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
@@ -410,9 +408,9 @@ theorem native_v4_handle_redirect
               x := _, dest_spec := spec_c, meaning := hmean5, spec_dest := hspec_c, frag_reply := false
               received_at := none, transmitted_at := none, received_clock := 0, transmitted_clock := 0
               allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩
-              outcome := ⟨rfl, ⟨(fun hacc => by
+              outcome := ⟨rfl, redirect_let_go fun hacc => by
                 dsimp only at hacc; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat] at hacc
-                exact absurd hacc hnot), fun _ => rfl⟩⟩ },
+                exact absurd hacc hnot⟩ },
             fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
            fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
              unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
@@ -467,11 +465,10 @@ theorem native_v4_handle_redirect
               x := _, dest_spec := spec_c, meaning := hmean5, spec_dest := hspec_c, frag_reply := false
               received_at := none, transmitted_at := none, received_clock := 0, transmitted_clock := 0
               allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩
-              outcome := ⟨rfl, ⟨(fun hacc => by
-                exfalso; have hdt := hacc.2.2.1; dsimp only at hdt; rw [hqsrc_w, hqdst_bv] at hdt
+              outcome := ⟨rfl, redirect_let_go fun hacc => by
+                have hdt := hacc.2.2.1; dsimp only at hdt; rw [hqsrc_w, hqdst_bv] at hdt
                 change direct4 (hostOf c e4 e6 g4 g6) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false at hdt
-                rw [← hbdir_eq] at hdt; cases hdt),
-                fun _ => rfl⟩⟩ },
+                rw [← hbdir_eq] at hdt; cases hdt⟩ },
             fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
            fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
              unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
@@ -702,8 +699,9 @@ theorem native_v4_handle_redirect
                   x := _, dest_spec := spec_c, meaning := hmean5, spec_dest := hspec_c, frag_reply := false
                   received_at := none, transmitted_at := none, received_clock := 0, transmitted_clock := 0
                   allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩
-                  outcome := ⟨rfl, ⟨fun _ => by dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]; exact hred_ok,
-                    fun hno => (hno (by dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]; exact hacc)).elim⟩⟩ },
+                  outcome := ⟨rfl, by
+                    dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]
+                    exact redirect_followed hacc hred_ok fun e inside _ => List.mem_singleton.mp inside⟩ },
                 fun ⟨e, he⟩ => False.elim (hno_err e he)⟩,
                fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
                  unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩

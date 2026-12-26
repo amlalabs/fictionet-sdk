@@ -102,7 +102,7 @@ theorem firstHop_loopback {cfg : HostConfig} {on : Bool} {paths : HostPaths} {k 
 theorem answer4_loopback {cfg : HostConfig} {on : Bool} {ch : Whole.Choices} {now : Nat} {paths next : HostPaths}
     {p : List UInt8} {link : StackBoundary.LinkCast} {act : Icmp4Action} {owe : List StackBoundary.Frame} :
     Whole.Answer4 { cfg with loopback := on } ch now paths p link act owe next ↔ Whole.Answer4 cfg ch now paths p link act owe next := by
-  simp only [Whole.Answer4, RedirectReceived4, RedirectAcceptable4, firstHop_loopback]
+  simp only [Whole.Answer4, Whole.RedirectKept4, RedirectReceived4, RedirectAcceptable4, firstHop_loopback]
   exact Iff.rfl
 
 /-- It is validly configured when `d` is a unicast address, not held, and no broadcast

@@ -35,7 +35,10 @@ theorem ip_unreachable_moves {hop : fictionet_core.addresses.Address} {resolutio
     (ran : Ip.unreachable mem ip hop resolution = ok ip') :
     IpMoves mem now ip ip' (redirOf ip'.host = none) := by
   obtain ⟨_, -, rfl⟩ := IpLayerDropTo.unreachable_ran ran
+  unfold IpLayerDropTo.gaveUp
+  dsimp only
   refine .of_host ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inl ⟨rfl, rfl⟩, rfl, ?_⟩ rfl
+    (by unfold DeferralKept; split <;> [exact .inr ⟨rfl, rfl⟩; exact .inl ⟨rfl, rfl⟩])
   rw [IpLayerDropTo.redirOf_past]
   unfold IpLayerDropTo.redirectPast
   cases redirOf ip.host with

@@ -243,7 +243,7 @@ def Queued6 (cfg : HostConfig) (ch : Choices) (q : State) (now : Nat) (p : List 
 could not resolve (`linkUnreachable`) takes with it the ICMP messages owed to
 it: they are this host's own replies and errors, so the indication RFC 4861
 7.2.2 asks for has no one to go to. An IPv4 route through it is forgotten, or it
-counts as failed (`NextHopUnresolved`). -/
+counts as failed (`NextHopUnresolved`); a host that keeps one Redirect forgets it. -/
 def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .recv4 p link out, q' =>
       ((SourceRouteAllowed4 ch p ∧
@@ -541,7 +541,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .advice sense k, q' => ∃ paths, AdviceReceived cfg q.paths sense k paths ∧ q' = { q with paths := paths }
   | .linkFailure f, q' => ∃ paths, LinkFailureReceived q.paths f paths ∧ q' = { q with paths := paths }
   | .linkUnreachable nh, q' =>
-      ∃ paths, NextHopUnresolved q.paths nh paths ∧
+      ∃ paths, (NextHopUnresolved q.paths nh paths ∧ (ch.oneRedirect4 = true → paths.failed = q.paths.failed)) ∧
         q' = { q with owed := q.owed.filter (fun f => decide (f.nextHop ≠ nh)), paths := paths }
   | .raise now k pmtu, q' => ∃ paths, PmtuRaised (q.cfg6 cfg) q.paths now k pmtu paths ∧ q' = { q with paths := paths }
   | .forget now k, q' => ∃ paths, PathForgotten cfg q.paths now k paths ∧ q' = { q with paths := paths }

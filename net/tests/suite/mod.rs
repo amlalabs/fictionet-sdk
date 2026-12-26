@@ -25,6 +25,7 @@ mod configure;
 mod entropy;
 mod ethernet_jumbo;
 mod facade;
+mod failed_router_place;
 mod full_table;
 mod half_open_device_full;
 mod host_calls;

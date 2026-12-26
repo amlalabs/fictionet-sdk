@@ -85,8 +85,8 @@ private theorem looped {isIp udpEmpty before changed : Bool} {now : time.Instant
     Held mid.ifaceState.stack.link mid.ifaceState.stack.ip := by
   let Loop (s : p.State) := s.ifaceState.stack.link.medium = medium ∧ Held s.ifaceState.stack.link s.ifaceState.stack.ip
   have turns : TurnStepsKeep (fun s dev => Loop ⟨s, dev, start.sockets⟩) isIp p.driver now p.tcp p.udp :=
-    ⟨fun ran loop => ⟨(tcp_step_keeps_medium _ _ _ _ ran).trans loop.1, kept.turn.tcp_step ran loop.2⟩,
-      fun ran loop => ⟨(udp_step_keeps_medium _ _ _ _ ran).trans loop.1, kept.turn.udp_step ran loop.2⟩⟩
+    ⟨fun ran loop => ⟨(tcp_step_keeps_medium ran).trans loop.1, kept.turn.tcp_step ran loop.2⟩,
+      fun ran loop => ⟨(udp_step_keeps_medium ran).trans loop.1, kept.turn.udp_step ran loop.2⟩⟩
   have lower {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : Stack p.R p.MB} {went : iface.Went}
       (here : PublicLoopState p isIp ⟨s, dev, set⟩) (loop : Loop ⟨s, dev, set⟩)
       (step : iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (went, stack, dev')) :

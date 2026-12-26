@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollNetTraceWrapBehind
 import StackProofs.Top.Glue.PollPublicPollJoinTurnRan
 import StackProofs.Top.Glue.PollNativeOwedLinkPayload
 import StackProofs.Top.Glue.PollNativeTransportRouteSuffix
-import StackProofs.Top.Glue.PollNetTraceWriteProducerMediumLink
+import LinkLayer.Top.StationKept
 
 /-! # The unit of the model is the one the native turn wrapped
 
@@ -180,7 +180,7 @@ theorem network_header_length {lower prepared : Network p.R p.MB}
       have whole := UScalar.add_equiv first.len head.len
       rw [added] at whole
       have offset := native_link_header_payload_offset linked
-      rw [link_header_keeps_medium linked] at offset
+      rw [(LinkLayerTop.StationLater.header linked).medium] at offset
       refine ⟨head, ip, ?_⟩
       have length : outer.len = sum := by
         split at run <;> (obtain ⟨is_, _⟩ := Prod.mk.inj (Library.ok_inj run); rw [← layer.Sending.Now.inj is_])
