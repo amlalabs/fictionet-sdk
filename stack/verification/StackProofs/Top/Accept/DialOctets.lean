@@ -11,6 +11,7 @@ did, as no RECEIVE gave octets of it (`StandsWith.dial_whole`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopJoin (project)
 open TcpTop (DialOn NameAnswered NameTaken RunHolds receivedOn)
 open StackGlue.Poll
 
@@ -75,7 +76,7 @@ theorem StandsWith.dial_whole (stands : StandsWith codeOffsets s n before m g r)
     (dialled : d ∈ g.dials) (here : InPoll before m k at_ last) (synced : PublicSynced p at_ last)
     (moved : ∃ reads, TcpTablePolled p.tcp p.udp reads at_.sockets.tcp after.sockets)
     (on : DialOn Memory at_.sockets.tcp.host last.tcpLog d.nm d.toFlow.pair 1 seq window) {irs edge : Nat}
-    (answered : NameAnswered Memory at_.sockets.tcp.host d.nm irs edge) :
+    (answered : NameAnswered Memory at_.sockets.tcp.host d.nm irs edge offered) :
     RunHolds Memory s.tcp after.sockets.tcp.host d.nm.row s.tcp.receive_bytes.val := by
   have has := (stands.dials.each d dialled).nm
   by_cases none_ : receivedOn last.tcpLog d.nm = []
@@ -121,7 +122,7 @@ theorem StandsWith.text_shown (stands : StandsWith codeOffsets s n before m g r)
   have length : x.bytes.length = frame.val.length - 20 := by simp [bytes]
   have taken := TcpTop.text_arrives found.rel (found.dial_on on)
     (answered.still (es := []) (more := []) (.of_holders found.rows.holders) (tcp_synced here.reached synced)
-      (by simpa using found.rel) on (by simp [project, toHostLog])) brought
+      (by simpa using found.rel) on (by simp [project, toHostLog, subLog])) brought
     (flags.imp (flagsIs.trans <| congrArg _ ·) (flagsIs.trans <| congrArg _ ·))
     (seqIs.trans (congrArg (· + 1) (UInt32.toNat_inj.mp (by simp)))) ackIs (by omega) (by omega)
   rw [bytes, segmentOf, TcpSegmentRfc.tb, ← List.map_drop, List.drop_drop] at taken

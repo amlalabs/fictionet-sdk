@@ -111,7 +111,7 @@ theorem stack_configure_returns {s : Stack R MB} (runs : LinkRequestsRun s.last_
   | true =>
     simp only [↓reduceIte]
     obtain ⟨redirect, takesOut⟩ := ready.take_redirect s.last_now
-    obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, withdraws4, takes0⟩ :=
+    obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, withdraws4, takes0⟩ :=
       runs.withdraw4 v4 len4 _ 0#usize (Nat.le_refl _) takes
     obtain ⟨kept, keeps⟩ := StackEffect.kept_addrs4_spec (runs.rows4 takes0) v4 fits4
     obtain ⟨host1, link1, broadcasts, count, installs, few, ready1, takes1⟩ :=
@@ -120,7 +120,7 @@ theorem stack_configure_returns {s : Stack R MB} (runs : LinkRequestsRun s.last_
     obtain ⟨part, parts⟩ := prefix_returns broadcasts (limit := count) few
     obtain ⟨same, link2, holds, sets, takes2⟩ := runs.settle_broadcasts part takes1
     obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩,
+        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩,
       withdraws, takes3⟩ := runs.withdraw6 v6 len6 _ 0#usize (Nat.le_refl _) takes2
     obtain ⟨link4, adds, _⟩ := runs.install6 v6 fits6 _ 0#usize (Nat.le_refl _) takes3
     obtain ⟨host2, sized, gw, ip, routes, sizes, gwSets, configures⟩ :=

@@ -333,7 +333,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       have noRetryI : earliestRtoPosition inc.agreed (entries inc.log) = none :=
         noRetry inc (by rw [hcs]; simp)
       obtain ⟨hok', hno'⟩ :=
-        TcpLayerTopTimersTickEcnRfc.ecn_release_ok hmI hftI hntwI hissI hunaI
+        TcpLayerTopTimersTickEcnRfc.ecn_release_ok hmI hftI hntwI
           noRetryI hretI hok hevt
       have hpair : inc.pair = p := (hmI.pair_eq hftI).symm.trans (by rw [keptIdleFields.ends])
       set inc' := extendLast inc (.entry (.timerExpired now.val)) with hinc'

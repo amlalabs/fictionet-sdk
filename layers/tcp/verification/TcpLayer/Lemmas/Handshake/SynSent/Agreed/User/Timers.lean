@@ -164,10 +164,15 @@ theorem earliestRtoPosition_noProc (a a' : Agreed) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) : earliestRtoPosition a tr = earliestRtoPosition a' tr := by
   simp only [earliestRtoPosition, earliestOutstanding_noProc a a' h, deferredRtoOrigin_noProc a a' h]
 
+theorem ordinaryRtoStallSince_noProc (a a' : Agreed) {tr : List (Entry Message)}
+    (h : NoProc (proj tr)) (y : UInt32) :
+    ordinaryRtoStallSince a tr y = ordinaryRtoStallSince a' tr y := by
+  simp only [ordinaryRtoStallSince, deferredRtoOrigin_noProc a a' h, stalledSince_noProc a a' h]
+
 theorem rtoStallSince_noProc (a a' : Agreed) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) (y : UInt32) : rtoStallSince a tr y = rtoStallSince a' tr y := by
-  simp only [rtoStallSince, ordinaryRtoStallSince, rtoProbeSince, zeroWindowRegime_agreed_noProc a a' h,
-    deferredRtoOrigin_noProc a a' h, stalledSince_noProc a a' h, probeTransmissions_noProc a a' h]
+  simp only [rtoStallSince, rtoProbeSince, zeroWindowRegime_agreed_noProc a a' h,
+    ordinaryRtoStallSince_noProc a a' h, deferredRtoOrigin_noProc a a' h, probeTransmissions_noProc a a' h]
 
 theorem retransmissionTimeouts_noProc (a a' : Agreed) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) (y : UInt32) :
@@ -200,8 +205,8 @@ theorem thresholds_noProc (cfg : EndpointConfig) (a a' : Agreed) {tr : List (Ent
 theorem userTimeoutExpiredAt_noProc (a a' : Agreed) {pre : List (Entry Message)}
     (h : NoProc (proj pre)) (t : Nat) : userTimeoutExpiredAt a pre t = userTimeoutExpiredAt a' pre t := by
   unfold userTimeoutExpiredAt
-  simp only [probesAnswered_noProc a a' h, earliestOutstanding_noProc a a' h,
+  simp only [probesAnswered_noProc a a' h, earliestRtoPosition_noProc a a' h,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' (proj pre),
-    retransmissionTimeouts_noProc a a' h, stalledSince_noProc a a' h]
+    retransmissionTimeouts_noProc a a' h, ordinaryRtoStallSince_noProc a a' h]
 
 end TcpLayerTopHandshakeSynSentAgreedUserTimers

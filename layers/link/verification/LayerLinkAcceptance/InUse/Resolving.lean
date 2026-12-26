@@ -104,8 +104,7 @@ theorem resolving_iff {c : _root_.Link.Calls.Config} {cs : LinkConfigState} (inv
       have := (found used at_index is').symm.trans (found used at_ named)
       exact Option.some.inj this
     subst same_row
-    have token_ := inv.cache_tokens row' member is_row.1 live open_
-    have resolves := LinkEffect.resolving6_at s address index row' spec.run at_index live open_ token_
+    have resolves := LinkEffect.resolving6_at s address index row' spec.run at_index live open_ used
     have answers := LinkEffect.resolving_v6_of_next s request next resolves
     rw [← (Library.ok_pair_inj (answers.symm.trans ran)).1]
     rfl

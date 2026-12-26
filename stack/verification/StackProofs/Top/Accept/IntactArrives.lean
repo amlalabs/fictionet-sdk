@@ -10,7 +10,7 @@ sockets of the flow. `header_segmentOf`: what the header of the segment says. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip IpLayerHost IpLayerTop
 open TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open StackGlue.Poll
+open StackGlue StackGlue.Poll
 
 set_option autoImplicit false
 

@@ -62,7 +62,7 @@ open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due)
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped)
 open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
-open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
+open TcpLayerTopTimersTickEcnRfc (ecn_pacing_deadline)
 open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
 
@@ -293,7 +293,8 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
     | user t' uc => cases uc with | setR2 r => exact absurd rfl (hnr2 t' r) | _ => rfl
     | _ => rfl
   have hutEq : userTimeoutExpiredAt a (tr ++ [e]) t = userTimeoutExpiredAt a tr t :=
-    TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_nonTxRx a tr e t hnt (by rw [hproj]) hnexp hnut
+    TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_nonTxRx a tr e t hnt (horig.trans ho.symm)
+      (by rw [hproj]) hnexp hnut
   have hth : thresholds cfg a (tr ++ [e]) o.seq = thresholds cfg a tr o.seq := by
     unfold thresholds; rw [hsnd, hr2Eq, horig, ho]
   have hordVal : ∀ xs : List (Entry M), deferredRtoOrigin a xs = some o →
@@ -527,11 +528,11 @@ private theorem deferred_r2_core_cond {Secret : Type} {cfgOf : Secret → LocalC
     (hretry_le : row.retrans.retry_since.val ≤ now.val)
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hret : row.timers.retransmit.val ≤ now.val)
+    (unexpired : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
     (hr2 : RtoR2Hit row now)
     (armed : row.timers.retransmit ≠ seq.FAR) :
     TimerR2CloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val := by
-  obtain ⟨hut, hece⟩ := ecn_release_deadlines hrm hft hntw hiss huna
-    ⟨hret, (u64_lt_far_iff _).mpr armed⟩
+  have hece := ecn_pacing_deadline hrm hft hntw ⟨hret, (u64_lt_far_iff _).mpr armed⟩
   obtain ⟨_, hpos, _, _, _⟩ :=
     deferred_rtoStallSince_and_count (now := now) hrm hft hntw hiss huna hdef hrec horig htr armed
   obtain ⟨_, hth2⟩ := deferred_thresholds_of_row hrm hft hiss huna hdef horig htr
@@ -548,7 +549,7 @@ private theorem deferred_r2_core_cond {Secret : Type} {cfgOf : Secret → LocalC
       · simp [hf] at hr2Th
       · simp only [hf, ↓reduceIte, Option.some.injEq] at hr2Th
         subst hr2Th; exact hr2Reach
-  refine ⟨hut, ⟨{
+  refine ⟨unexpired, ⟨{
     sequence := _, threshold := r2, probes_unanswered := hnoPa, selected_position := hpos
     selected_threshold := hr2Th, threshold_reached := hr2Reach', syn_floor := ?_
   }⟩, ?_⟩
@@ -590,12 +591,13 @@ theorem deferred_r2_close_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hretry_le : row.retrans.retry_since.val ≤ now.val)
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hret : row.timers.retransmit.val ≤ now.val)
+    (unexpired : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
     (hr2 : RtoR2Hit row now)
     (armed : row.timers.retransmit ≠ seq.FAR)
     (hnot_rel : relistens inc.agreed inc.proto = false) :
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .r2Timeout :=
   ⟨deferred_r2_core_cond hrm hft hntw hiss huna hdef hr2s hrec horig htr hretry_le hprobe_le
-    hret hr2 armed, hnot_rel⟩
+    hret unexpired hr2 armed, hnot_rel⟩
 
 /-- `TimerCloseCond .r2ToListen` on a `SYN-RECEIVED` waiting deferred handoff reaching
 `RtoR2Hit` whose log returns to LISTEN (`relistens`). -/
@@ -614,13 +616,14 @@ theorem deferred_r2ToListen_cond {Secret : Type} {cfgOf : Secret → LocalConfig
     (hretry_le : row.retrans.retry_since.val ≤ now.val)
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hret : row.timers.retransmit.val ≤ now.val)
+    (unexpired : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
     (hr2 : RtoR2Hit row now)
     (armed : row.timers.retransmit ≠ seq.FAR) :
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .r2ToListen := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hntw : row.state ≠ .TimeWait := by rw [hst]; intro h; cases h
   exact ⟨deferred_r2_core_cond hrm hft hntw hiss huna hdef hr2s hrec horig htr hretry_le hprobe_le
-      hret hr2 armed, hrel⟩
+      hret unexpired hr2 armed, hrel⟩
 
 /-- When `RtoR2Hit` holds on a waiting deferred handoff, the R1 report threshold is
 also reached on the pre-expiry trace (since `retransmissions + 1 > 3 → retransmissions ≥ 3`). -/

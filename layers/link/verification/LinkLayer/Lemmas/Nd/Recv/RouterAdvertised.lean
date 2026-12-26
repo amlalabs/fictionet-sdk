@@ -685,7 +685,22 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           fullOmit hs1_rl_eq inv1_rl s3 hs3_up_le hs3_eq hq1_rd o_rl r_rl hq1_rl_eq m1_ra hm_rl_mono hs4_f
           hs4_own hs4_cache hbc4 hbcl4 hs4_sol hs4_last sf changed own cache due cool (by
             have ring := congrArg failures4 hs3_read
-            rwa [failures4_push _ _ (by split <;> rfl), hs2_read, ← inv1_rl.owed_up_eq] at ring)
+            rw [failures4_push _ _ (by split <;> rfl), hs2_read, failures4_append] at ring
+            have quiet : failures4 (if s1.owed_up_len.val < s1_rl.owed_up_len.val then [_root_.Link.Calls.Up.parameters (readParameters { link_mtu := nd_vars.link_mtu, cur_hop_limit := nd_vars.cur_hop_limit, router := selectedRouter s1_rl.nd })] else []) = [] := by
+              split <;> rfl
+            rw [quiet, List.append_nil, ← inv1.owed_up_eq] at ring
+            refine ring.trans ?_
+            have listedOwed : (lifetimeListed q1.nd env.source lifetime s1.now.val).owedUp = q1.nd.owedUp := by
+              unfold lifetimeListed; split <;> rfl
+            split
+            · rfl
+            · dsimp only [lifetimeTold]
+              split
+              · exact congrArg failures4 listedOwed.symm
+              · dsimp only [toldOf]
+                split
+                · exact congrArg failures4 listedOwed.symm
+                · rw [failures4_tell, listedOwed])
     by_cases htc : (((reachable != 0#u64) && (reachable != s1.nd.base_reachable_ms)) || (retrans_timer != 0#u32)) = true
     · have hown4 : s4.nd.own_len.val ≤ 4 := by rw [hs4_f.keeps.nd_own_len]; exact inv1_rl.own_len_le
       obtain ⟨s5, refresh_deadlines_post⟩ := deps.refresh_deadlines_spec s4 hown4

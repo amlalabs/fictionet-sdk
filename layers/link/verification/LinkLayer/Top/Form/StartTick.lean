@@ -220,7 +220,7 @@ private theorem calls_untimed {c : _root_.Link.Calls.Config} {q q' : _root_.Link
       cases held
     have here4 : ∀ hop, ¬ q.ArpCoolingDown hop := cool4 q.arp.clock
     have here6 : ∀ hop, ¬ q.nd.CoolingDown hop q.arp.clock := cool6 q.arp.clock
-    simp only [_root_.Link.Calls.SendRefusable, cool4, cool6, here4, here6, false_or, or_false] at why ⊢
+    simp only [_root_.Link.Calls.SendRefusable, cool4, cool6, here4, here6, or_false] at why ⊢
     exact why
   | deviceRefusedOwn _ dropped =>
     cases dropped with
@@ -629,8 +629,5 @@ theorem taught_needs_tick (address : Aeneas.Std.U32) (mac : Aeneas.Std.Array Aen
   rw [runs_nil_iff] at runs
   subst runs
   exact absurd same (Nat.ne_of_gt late)
-
-#print axioms ticks_left_out
-#print axioms onlyTicks_of_start
 
 end LinkLayerForm

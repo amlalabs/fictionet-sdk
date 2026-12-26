@@ -227,7 +227,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
   by_cases hpl8 : pl < 8#usize
   · obtain ⟨_, nb, hnb, hnb_a⟩ := place_post.found hpl8
     exact stays (.held unicast place_post.run (cache_len_eq _) hpl8)
-      (fun _ _ _ _ _ _ _ => ⟨nb, List.mem_of_getElem? hnb, hnb_a ▸ haddr_nz, hnb_a⟩)
+      (fun _ _ _ _ _ _ => ⟨nb, List.mem_of_getElem? hnb, hnb_a ▸ haddr_nz, hnb_a⟩)
   have hno : ∀ nb ∈ s.nd.cache.val, nb.address ≠ address := by
     intro nb hnb ha
     have hpl_ge : ¬ pl.val < 8 := hpl8
@@ -246,7 +246,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
     (fun i hi o ho => (inv.own_nonzero i hi o ho).1)
   by_cases has0 : asrc = 0#u128
   · exact stays (.noSource wanted (has0 ▸ hasrc))
-      (fun _ _ _ _ _ _ ⟨o, ho, hasg⟩ => absurd hasg (hasrc_z has0 o ho))
+      (fun _ _ _ _ _ ⟨o, ho, hasg⟩ => absurd hasg (hasrc_z has0 o ho))
   have credit := has_resolution_credit_spec s true inv.owed_up_len_le
   obtain ⟨granted, credit_run⟩ : ∃ granted, Link.has_resolution_credit Mem s true = ok granted :=
     ⟨_, credit⟩

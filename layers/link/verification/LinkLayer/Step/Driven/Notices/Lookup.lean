@@ -13,8 +13,8 @@ namespace LinkDriven
 /-- An address Link may look up has no entry. -/
 theorem wanted_absent {s : ArrayLink} {address : U128} {len : Usize} (wanted : Resolve6Wanted Mem s address len) :
     nd.Nd.place Mem s.nd address = ok 8#usize := by
-  obtain ⟨_, _, _, _, size, _, place, missing⟩ := wanted
-  obtain rfl := Library.ok_inj ((cache_len_eq _).symm.trans size)
+  obtain ⟨_, place, missing⟩ := wanted.absent
+  obtain rfl := Library.ok_inj ((cache_len_eq _).symm.trans wanted.size)
   obtain ⟨i, post⟩ := place_spec s.nd address
   obtain rfl := Library.ok_inj (post.run.symm.trans place)
   have full : i = 8#usize := UScalar.eq_of_val_eq (by have := post.idx_le; scalar_tac)

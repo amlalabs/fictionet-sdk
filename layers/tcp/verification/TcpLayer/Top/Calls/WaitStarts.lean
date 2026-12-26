@@ -122,15 +122,21 @@ theorem probe_went (probes : (probeTransmissions a tr y).2 = some f) : WentBy tr
       cases was <;> grind
     | _ => grind
 
-theorem rtoStall_went (shape : ShapeOk tr) (times : EntryTimesOk tr) (stalled : rtoStallSince a tr y = some f) : WentBy tr f := by
-  unfold rtoStallSince rtoProbeSince ordinaryRtoStallSince at stalled
-  split at stalled <;> rcases Option.or_eq_some_iff.mp stalled with put | ⟨-, went⟩
-  · obtain ⟨d, found, probe⟩ := Option.bind_eq_some_iff.mp put
-    exact (deferred_went times (Option.filter_eq_some_iff.mp found).1).2 f probe
-  · exact probe_went went
+theorem ordinaryStall_went (shape : ShapeOk tr) (times : EntryTimesOk tr) (stalled : ordinaryRtoStallSince a tr y = some f) :
+    WentBy tr f := by
+  rcases Option.or_eq_some_iff.mp stalled with put | ⟨-, went⟩
   · obtain ⟨d, found, rfl⟩ := Option.map_eq_some_iff.mp put
     exact (deferred_went times (Option.filter_eq_some_iff.mp found).1).1
   · exact stalled_went shape times went
+
+theorem rtoStall_went (shape : ShapeOk tr) (times : EntryTimesOk tr) (stalled : rtoStallSince a tr y = some f) : WentBy tr f := by
+  unfold rtoStallSince at stalled
+  split at stalled
+  · rcases Option.or_eq_some_iff.mp stalled with put | ⟨-, went⟩
+    · obtain ⟨d, found, probe⟩ := Option.bind_eq_some_iff.mp put
+      exact (deferred_went times (Option.filter_eq_some_iff.mp found).1).2 f probe
+    · exact probe_went went
+  · exact ordinaryStall_went shape times stalled
 
 /-- R2 stays the one of the profile when no call sets another. -/
 theorem r2_kept (calls : ∀ e ∈ tr, ∀ t r2, e ≠ .user t (.setR2 r2)) :

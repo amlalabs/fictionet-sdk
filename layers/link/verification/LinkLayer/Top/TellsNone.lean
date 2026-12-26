@@ -129,14 +129,6 @@ theorem fail_resolution6 {address : U128} (run : discovery.Link.fail_resolution6
     TellsNone a b := by
   unfold discovery.Link.fail_resolution6 at run
   obtain ⟨_, -, run⟩ := bind_ok_elim run
-  obtain ⟨_, -, run⟩ := bind_ok_elim run
-  obtain ⟨readNd, _, read, run⟩ := bind_pair_ok_elim run
-  obtain rfl : readNd = a.nd := by
-    split at read
-    · obtain ⟨_, -, read⟩ := bind_ok_elim read
-      obtain ⟨_, -, read⟩ := bind_ok_elim read
-      exact (Prod.mk.inj (Library.ok_inj read)).1.symm
-    · exact (Prod.mk.inj (Library.ok_inj read)).1.symm
   obtain ⟨_, places, run⟩ := bind_ok_elim run
   obtain ⟨queued, _, queue, run⟩ := bind_pair_ok_elim run
   have told := queue_up queue (fun _ => up_capacity_places places) nofun

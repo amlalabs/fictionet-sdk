@@ -48,7 +48,6 @@ open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
 open TcpLayerTopTimersRtoRfc (rtoBackoffEntries)
 open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount rtoExpiryCount_of_eligible)
 open TcpLayerTopTimersTickRtoRmiQuiet
-open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
 

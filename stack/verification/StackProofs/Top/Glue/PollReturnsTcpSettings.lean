@@ -128,7 +128,9 @@ private theorem user_timeout_us_returns (duration : Option time.Duration) :
   | some duration =>
     simp only [Std.bind_ok]
     split
-    · exact ⟨_, rfl⟩
+    · obtain ⟨_, less, -⟩ := Library.ok_of_spec (U64.sub_spec (x := sockets.tcp.FAR) (y := 1#u64) (by
+        simp [sockets.tcp.FAR, core.num.U64.MAX, U64.rMax]))
+      exact ⟨_, less⟩
     · exact ⟨_, rfl⟩
 
 private theorem ack_delay_ms_returns (duration : Option time.Duration) :

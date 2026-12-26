@@ -175,7 +175,7 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
     have k0 := StackWork.ConfigureFrames.take_redirect4_keeps _ _ host0 _ redirect
       ((fictionet_layer_ip.Counted.Host.take_redirect4.erase _ _ _ _).mpr ⟨c0, takeRun⟩)
     apply Bounded.bind first
-    rintro ⟨m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, i8, n, a4, i9,
+    rintro ⟨m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, n, a4, i9,
       i10, a5, i11, i12, i13, i14, i15, i16, w, w1, w2⟩
     apply Bounded.bind (kept_addrs4_work _ addrs4 count4 h4)
     intro kept
@@ -194,7 +194,7 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
       · exact broadcastCost link broadcastRows)
     intro link1
     apply Bounded.bind (withdrawCost link1 count6 h6)
-    rintro ⟨m1, i17, i18, a6, a7, i19, a8, i20, i21, a9, i22, nh1, i23, i24, i25,
+    rintro ⟨m1, i17, i18, a6, a7, i19, a8, i20, i21, a9, i22, nh1, i23, i24,
       a10, i26, a11, a12, i27, i28, i29, i30, i31, i32, i33, i34, s3, s4, i35,
       i36, i37, a13, e, i38, i39, w3, w4, i40, a14, i41, i42, a15, i43, i44,
       i45, i46, i47, i48, w5, w6, w7⟩

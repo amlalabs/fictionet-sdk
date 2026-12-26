@@ -133,68 +133,41 @@ def EcnPacingDeadline {M : Type} (p : RtoProfile) (a : Agreed) (tr : List (Entry
       e.ecnHoldExpiry? = none) →
     (x.t : Rat) + rtoAtReaction p a tr i ≤ (now : Rat)
 
-/-- The reached native hold deadline covers each outstanding ECN reaction's
-pacing interval. An empty wire flight cannot trigger the user timeout. -/
-theorem ecn_release_deadlines {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+/-- The reached native hold deadline covers each outstanding ECN reaction's pacing interval. -/
+theorem ecn_pacing_deadline {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {now : U64}
     (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
-    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hret : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val) :
-    userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false ∧
     EcnPacingDeadline tcpEndpointConfig.rto inc.agreed (entries inc.log) now.val := by
-  have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
-    earliestOutstanding_none hrm hft hiss huna
-  constructor
-  · unfold userTimeoutExpiredAt
-    rw [heo]
-    cases userTimeoutNow (entries inc.log) <;> simp
-  · intro i r m' hget hact hece hmay hred c hc hcwnd hno
-    obtain ⟨_, _, _, _, _, _, _, e9, _⟩ := hrm.ecn_sync hft
-    have h := (e9 hntw i r m' hget hact hece hmay hred c hc hcwnd
-      hno).2.1
-    have hr : ((row.timers.retransmit.val : Nat) : Rat) ≤ ((now.val : Nat) : Rat) := by
-      exact_mod_cast hret.1
-    exact (ecnDeadline_le_of_finite hret.2 h).trans hr
+  intro i r m' hget hact hece hmay hred c hc hcwnd hno
+  obtain ⟨_, _, _, _, _, _, _, e9, _⟩ := hrm.ecn_sync hft
+  have h := (e9 hntw i r m' hget hact hece hmay hred c hc hcwnd hno).2.1
+  have hr : ((row.timers.retransmit.val : Nat) : Rat) ≤ ((now.val : Nat) : Rat) := by
+    exact_mod_cast hret.1
+  exact (ecnDeadline_le_of_finite hret.2 h).trans hr
 
-#print axioms ecn_release_deadlines
-theorem ecn_release_cond_of_no_r2 {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
-    {inc : Inc Msg} {net : Network} {now : U64}
-    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
-    (hntw : row.state ≠ .TimeWait)
-    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
-    (noR2 : ∀ y, earliestRtoPosition inc.agreed (entries inc.log) = some y →
-      ∀ r2, (thresholds tcpEndpointConfig inc.agreed (entries inc.log) y).2 = some r2 →
-      r2ReachedAtTimeout inc.agreed (entries inc.log) y now.val r2 = true →
-      probesAnswered inc.agreed inc.proto = true)
-    (hret : row.timers.retransmit.val ≤ now.val ∧
-      row.timers.retransmit.val < seq.FAR.val) :
-    TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
-  obtain ⟨userTimeout, ece⟩ := ecn_release_deadlines hrm hft hntw hiss huna hret
-  refine ⟨userTimeout, noR2, ?_⟩
-  intro i x m _ received processed echo marked fresh c congestion slow quiet
-  exact ece i x m received processed echo marked fresh c congestion slow
-    (fun j lo hi e found => by cases e <;> exact quiet j lo hi _ found)
-
-/-- **The RFC conditions of the expiry.** On a row outside TIME-WAIT with nothing
-outstanding whose retransmission timer is reached at `now`, an expiry at `now` meets
-`TimerAuxCond .timerExpired`: the user timeout and R2 need something outstanding,
+/-- **The RFC conditions of the expiry.** On a row outside TIME-WAIT with no segment
+waiting for its timer whose retransmission timer is reached at `now`, an expiry at `now`
+meets `TimerAuxCond .timerExpired`: the user timeout and R2 need a waiting segment,
 and `RowMatchesInc.ecn_sync` puts every unanswered reaction to ECE at least one RTO
 before the timer. -/
 theorem ecn_release_cond {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {net : Network} {now : U64}
     (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
-    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (hret : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val) :
     TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
-  apply ecn_release_cond_of_no_r2 hrm hft hntw hiss huna _ hret
-  intro y hy
-  rw [noRetryPosition] at hy
-  cases hy
+  refine ⟨TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_none_waiting _ _ _ noRetryPosition,
+    fun y hy => ?_, ?_⟩
+  · rw [noRetryPosition] at hy
+    cases hy
+  · intro i x m _ received processed echo marked fresh c congestion slow quiet
+    exact ecn_pacing_deadline hrm hft hntw hret i x m received processed echo marked fresh c congestion slow
+      (fun j lo hi e found => by cases e <;> exact quiet j lo hi _ found)
 
 /-- **The endpoint log with the expiry** meets the endpoint rules and owes nothing. -/
 theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
@@ -202,7 +175,6 @@ theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
     {now : U64}
     (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
-    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (hret : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val)
@@ -222,7 +194,7 @@ theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
         dsimp only [TimerAuxEntry.toEntry]
         rw [TcpLayerTopTimersTickRfc.proj_snoc_timerExpired]
         exact htr.valid_trace)
-      (ecn_release_cond hrm hft hntw hiss huna noRetryPosition hret) trivial
+      (ecn_release_cond hrm hft hntw noRetryPosition hret) trivial
   exact ⟨h1, h2⟩
 
 /-- **The record's last log with the expiry is correct for its pair.** -/
@@ -230,7 +202,6 @@ theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
     (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
-    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (hret : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val)
@@ -242,7 +213,7 @@ theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
       (entries (extendLast inc (.entry (.timerExpired now.val))).log) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
   obtain ⟨net, hnet, hown, htr⟩ := hok
   obtain ⟨htr', hno'⟩ :=
-    ecn_release_trace hrm hft hntw hiss huna noRetryPosition hret htr (entries_time_le ht)
+    ecn_release_trace hrm hft hntw noRetryPosition hret htr (entries_time_le ht)
   refine ⟨⟨net, hnet, ?_, ?_⟩, ?_⟩
   · intro e he
     change e ∈ inc.own ++ [Ev.entry (Entry.timerExpired now.val)] at he

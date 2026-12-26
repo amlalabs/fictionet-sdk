@@ -175,7 +175,10 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
                   reply_link_ok := by rw [hrep_n]; exact hrel.reply_link_ok
                   anycast_at_ok := by rw [hany_n]; exact hrel.anycast_at_ok
                   target_assigned := hass_mono sol.target hrel.target_assigned }
-            case nbTold => exact inv.nb_told.of_failures4 (failures4_push _ _ rfl)
+            case nbTold =>
+              rw [hs'_keep]
+              exact inv.nb_told.of_failures4
+                (failures4_push c.maxOwedUp q.nd.owedUp (more := [.report (.assigned (bytes16 o.address))]) rfl)
             case owedUpLenLe =>
               exact hs'_ulen
             case owedUpEq =>
@@ -366,7 +369,7 @@ abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
   let bcasts := addresses.2.2
   let neighbours := bcasts.2.2.2
   let keep := neighbours.2.2.2
-  let owed := keep.2.2.2.2
+  let owed := keep.2.2.2
   let owedUp := owed.2.2.2
   let clocks := owedUp.2.2.2.2
   { medium := fields.1
@@ -383,7 +386,7 @@ abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
     neighbour_hint := neighbours.2.2.1
     keep_ms := keep.1
     unreachable_ms := keep.2.1
-    nd := keep.2.2.2.1
+    nd := keep.2.2.1
     owed := owed.1
     owed_start := owed.2.1
     owed_len := owed.2.2.1

@@ -29,9 +29,9 @@ private theorem allowed {ms t : Nat}
     (first : userTimeoutExpiredAt agreed ((putOffEnd ms t).take 3) 1000 = false)
     (answered : probesAnswered agreed (proj ((putOffEnd ms t).take 4)) = false)
     (setting : userTimeoutNow ((putOffEnd ms t).take 4) = some ms)
-    (oldest : earliestOutstanding agreed (proj ((putOffEnd ms t).take 4)) = some 5000)
+    (oldest : earliestRtoPosition agreed ((putOffEnd ms t).take 4) = some 5000)
     (counted : 0 < retransmissionTimeouts agreed ((putOffEnd ms t).take 4) 5000)
-    (since : stalledSince agreed ((putOffEnd ms t).take 4) 5000 = some 0)
+    (since : ordinaryRtoStallSince agreed ((putOffEnd ms t).take 4) 5000 = some 0)
     (reported : inResponse (putOffEnd ms t) 4 5 = true) (out : ms ≤ t) :
     TimeoutCloseOk ecfg agreed (putOffEnd ms t) ∧ UserTimeoutOk agreed (putOffEnd ms t) := by
   have entry {i : Nat} {e : Entry Unit} (at_ : (putOffEnd ms t)[i]? = some e) :

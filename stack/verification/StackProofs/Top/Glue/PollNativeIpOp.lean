@@ -38,7 +38,7 @@ inductive IpOp where
   | unsent (why : SendRefusal)
   | deferred
   | deferredFor (retry : layer.Retry)
-  | takeFailed6 (answer : Option U64)
+  | takeFailed6 (answer : Option U128)
   | lowerProgress
   | unblocked
   | expire
