@@ -58,7 +58,7 @@ theorem MarkKept.trans (h : MarkKept a b) (k : MarkKept b c) : MarkKept a c := f
 
 theorem MarkKept.same (mask : a.incarnation.cold_mask = b.incarnation.cold_mask)
     (ends : a.incarnation.ends = b.incarnation.ends) (tos : a.settings.tos = b.settings.tos := by rfl)
-    (listens : a.incarnation.state = .Listen → b.incarnation.state = .Listen := by first | exact id | exact nofun) :
+    (listens : a.incarnation.state = .Listen → b.incarnation.state = .Listen := by first | exact id | (intro h; cases h)) :
     MarkKept a b :=
   fun marked => ⟨by unfold Marked at *; rwa [mask] at marked, ends, tos, listens⟩
 
@@ -81,7 +81,7 @@ theorem RowKept.trans (h : RowKept a b) (k : RowKept b c) : RowKept a c :=
 theorem RowKept.same (storage : a.send_buffer.storage = b.send_buffer.storage)
     (mask : a.incarnation.cold_mask = b.incarnation.cold_mask) (ends : a.incarnation.ends = b.incarnation.ends)
     (tos : a.settings.tos = b.settings.tos := by rfl) (reads : plainReads a = plainReads b := by rfl)
-    (listens : a.incarnation.state = .Listen → b.incarnation.state = .Listen := by first | exact id | exact nofun) :
+    (listens : a.incarnation.state = .Listen → b.incarnation.state = .Listen := by first | exact id | (intro h; cases h)) :
     RowKept a b :=
   ⟨storage, .same mask ends tos listens, .same reads⟩
 
@@ -89,7 +89,7 @@ theorem RowKept.same (storage : a.send_buffer.storage = b.send_buffer.storage)
 theorem RowKept.written (h : RowKept b c) (storage : a.send_buffer.storage = b.send_buffer.storage)
     (mask : a.incarnation.cold_mask = b.incarnation.cold_mask) (ends : a.incarnation.ends = b.incarnation.ends)
     (tos : a.settings.tos = b.settings.tos := by rfl) (reads : plainReads a = plainReads b := by rfl)
-    (listens : a.incarnation.state = .Listen → b.incarnation.state = .Listen := by first | exact id | exact nofun) :
+    (listens : a.incarnation.state = .Listen → b.incarnation.state = .Listen := by first | exact id | (intro h; cases h)) :
     RowKept a c :=
   (RowKept.same storage mask ends tos reads listens).trans h
 
@@ -97,7 +97,7 @@ theorem RowKept.written (h : RowKept b c) (storage : a.send_buffer.storage = b.s
 theorem RowKept.from_written (h : RowKept a b) (storage : b.send_buffer.storage = c.send_buffer.storage)
     (mask : b.incarnation.cold_mask = c.incarnation.cold_mask) (ends : b.incarnation.ends = c.incarnation.ends)
     (tos : b.settings.tos = c.settings.tos := by rfl) (reads : plainReads b = plainReads c := by rfl)
-    (listens : b.incarnation.state = .Listen → c.incarnation.state = .Listen := by first | exact id | exact nofun) :
+    (listens : b.incarnation.state = .Listen → c.incarnation.state = .Listen := by first | exact id | (intro h; cases h)) :
     RowKept a c := h.trans (.same storage mask ends tos reads listens)
 
 /-- The mark is bit 2 of `cold_mask`. -/
@@ -110,7 +110,7 @@ theorem marked_iff : Marked a ↔ a.incarnation.cold_mask.bv.getLsbD 2 = true :=
 theorem MarkKept.bits
     (mask : a.incarnation.cold_mask.bv.getLsbD 2 = true → b.incarnation.cold_mask.bv.getLsbD 2 = true)
     (ends : a.incarnation.ends = b.incarnation.ends) (tos : a.settings.tos = b.settings.tos)
-    (listens : a.incarnation.state = .Listen → b.incarnation.state = .Listen := by first | exact id | exact nofun) :
+    (listens : a.incarnation.state = .Listen → b.incarnation.state = .Listen := by first | exact id | (intro h; cases h)) :
     MarkKept a b :=
   fun marked => ⟨marked_iff.mpr (mask (marked_iff.mp marked)), ends, tos, listens⟩
 
