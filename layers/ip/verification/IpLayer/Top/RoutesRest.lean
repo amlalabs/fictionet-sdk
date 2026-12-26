@@ -35,7 +35,7 @@ theorem RoutesRest.of_wake {wake : U64}
     fun _ route after => early.trans_le (wake_before_route_end mem read4 read6 run (.inr ⟨_, route, rfl⟩) after)⟩
 
 /-- A packet that takes the clock past no end. -/
-theorem RoutesRest.back (laws : MemLaws mem) (goes : Ip.route_ends mem ip now = ok false)
+theorem RoutesRest.back (goes : Ip.route_ends mem ip now = ok false)
     (kept : Keeps IpHostView.Routed mem ip next) (late : next.host.now.val ≤ max ip.host.now.val now.val)
     (small : u.val < U64.max) (rest : RoutesRest mem next u) : RoutesRest mem ip u := by
   intro view reads
@@ -43,9 +43,9 @@ theorem RoutesRest.back (laws : MemLaws mem) (goes : Ip.route_ends mem ip now = 
   have ⟨rest4, rest6⟩ := rest after read
   rw [congrArg IpAdmissionView.routes4 (show after.toIpAdmissionView = _ from routed), read.stored] at rest4
   rw [congrArg IpAdmissionView.routes6 (show after.toIpAdmissionView = _ from routed), read.stored] at rest6
-  obtain ⟨_, read4, is4⟩ := reads.routes4
-  obtain ⟨_, read6, is6⟩ := reads.routes6
-  have stays {ends : U64} (listed : ends.val ∈ IpEffect.routeEnds ip.host _ _) (after : view.stored.val < ends.val)
+  obtain ⟨table4, read4, is4⟩ := reads.routes4
+  obtain ⟨table6, read6, is6⟩ := reads.routes6
+  have stays {ends : U64} (listed : ends.val ∈ IpEffect.routeEnds ip.host table4 table6) (after : view.stored.val < ends.val)
       (rest : next.host.now.val < ends.val → u.val < ends.val) : u.val < ends.val := by
     have later := IpEffect.route_ends_no read4 read6 goes listed (reads.stored ▸ after)
     rw [Machines.callNow_val] at later
