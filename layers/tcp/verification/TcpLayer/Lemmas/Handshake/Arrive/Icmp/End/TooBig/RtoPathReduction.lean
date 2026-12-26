@@ -9,11 +9,12 @@ set_option autoImplicit false
 namespace TcpLayerTopHandshakeArriveIcmpEnd
 
 /-- ICMP and its path and congestion notices leave the retransmission estimate alone. -/
-theorem rtoAfter_path_reduction {Message : Type} (p : RtoProfile) (a : Agreed) (tr : List (Entry Message))
-    (t limit : Nat) (err : IcmpError Message) (current : Option CongestionVars) :
+theorem rtoAfter_path_reduction (p : RtoProfile) (a : Agreed)
+    (tr : List (Entry fictionet_interface_datagrams.IcmpMessage)) (t limit : Nat)
+    (err : IcmpError fictionet_interface_datagrams.IcmpMessage) (current : Option CongestionVars) :
     rtoAfter p a (((tr ++ [.icmp t err]) ++ [.wire (.pathMtuReduced t limit)]) ++
       current.toList.map (Entry.congestion t)) = rtoAfter p a tr := by
-  have path (log : List (Entry Message)) :
+  have path (log : List (Entry fictionet_interface_datagrams.IcmpMessage)) :
       rtoAfter p a (log ++ [.wire (.pathMtuReduced t limit)]) = rtoAfter p a log := by
     have quiet : TcpProtoSpec.Progress.Quiet (.pathMtuReduced t limit) := ⟨rfl, rfl⟩
     have same : established a (proj (log ++ [.wire (.pathMtuReduced t limit)])) =
@@ -27,7 +28,7 @@ theorem rtoAfter_path_reduction {Message : Type} (p : RtoProfile) (a : Agreed) (
     dsimp only [rtoStep]
     rw [same, Bool.and_assoc, Bool.and_not_self, Bool.and_false]
     rfl
-  have tail (log : List (Entry Message)) :
+  have tail (log : List (Entry fictionet_interface_datagrams.IcmpMessage)) :
       rtoAfter p a (log ++ current.toList.map (Entry.congestion t)) = rtoAfter p a log := by
     cases current with
     | none => simp
