@@ -107,18 +107,18 @@ private theorem addrs_of_loop (cidrs : Slice given.GivenCidr) (h : cidrs.length 
       rw [← heq, hinv, heq]
       exact List.take_length
 
-private theorem gateway_spec (address : fictionet_core.addresses.Address) :
-    (match address with
+private theorem gateway_spec (route : given.GivenRoute) :
+    (match route.via_router with
     | .V4 octets => do
       let a ← lift (core.num.U32.from_be_bytes octets)
       let high ← a >>> 24#i32
       let group ← a >>> 28#i32
-      ok (address, (high != 127#u32) && (group != 14#u32))
+      ok (route.via_router, (high != 127#u32) && (group != 14#u32))
     | .V6 octets => do
       let a ← lift (core.num.U128.from_be_bytes octets)
       let valid ← routes.is_unicast6 a
-      ok (address, valid)) ⦃ p => p.1 = address ∧ (p.2 = true ↔ ¬ RefusedGateway address) ⦄ := by
-  cases address with
+      ok (route.via_router, valid)) ⦃ p => p.1 = route.via_router ∧ (p.2 = true ↔ ¬ RefusedGateway route.via_router) ⦄ := by
+  cases route.via_router with
   | V4 octets =>
     simp only [lift, bind_ok]
     step as ⟨high, highVal⟩
@@ -158,7 +158,7 @@ private theorem routes_of_loop (routes : Slice given.GivenRoute) (h : routes.len
     · simp only [hlt, ↓reduceIte]
       have hil : i.val < routes.length := by scalar_tac
       step with Slice.index_usize_spec routes i hil as ⟨x, hx⟩
-      obtain ⟨⟨a, valid⟩, checked, same, accepted⟩ := ok_of_spec (gateway_spec x.via_router)
+      obtain ⟨⟨a, valid⟩, checked, same, accepted⟩ := ok_of_spec (gateway_spec x)
       rw [checked, bind_ok]
       simp only at same accepted
       subst a
@@ -240,7 +240,7 @@ theorem given_routes_of_spec (routes : Slice given.GivenRoute) :
         fun _ valid => absurd invalid (valid r inside)⟩
     | some list =>
       obtain ⟨len, view, valid⟩ := holds
-      refine ⟨Iff.intro (fun no => nomatch no) (fun why => ?_),
+      refine ⟨Iff.intro (fun no => by cases no) (fun why => ?_),
         fun _ _ => ⟨list, rfl, len, by rw [given.GivenRoutes.list, len, view]⟩⟩
       rcases why with past | ⟨r, inside, invalid⟩
       · exact absurd past long
