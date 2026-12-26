@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Handshake.EstRxTrace.AnyAbortCallEstBurst
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.ArmIdleResult
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.SynAckOfferedRowFacts
+import TcpLayer.Lemmas.Handshake.SynSent.Est.ProcRow.NothingWaits
 import TcpLayer.Lemmas.Handshake.SynSent.Est.ProcRow.OfferWindowRoom
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.SynAckedKept
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
@@ -407,20 +408,10 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         e_ut (fun _ => by
           show offered.send.iss.val ≤ offered.send.una.val
           rw [hO_iss, hO_una]; omega)
-      have hho_off : TcpEffect.halfOpenPassive offered = false := by
-        unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
-        have hst_e : offered.incarnation.state = .Established := hO_st
-        simp [hst_e]
-      have hut_far : userTimeoutDeadline offered = seq.FAR.val := by
-        unfold userTimeoutDeadline
-        dsimp only
-        simp only [hho_off, Bool.false_eq_true, ↓reduceIte]
-        split_ifs with h1 h2 h3 h4
-        · rfl
-        · rfl
-        · exfalso; omega
-        · exfalso; exact absurd h4.2 (by omega)
-        · rfl
+      have hut_far : userTimeoutDeadline offered = seq.FAR.val :=
+        TcpLayerTopHandshakeSynSentEstProcRow.userTimeoutDeadline_syn_acked hum
+          (congrArg conn.RetransLimits.first_handoff hf.retrans)
+          (hRows.slot_wf at_ row hslot).deferred_first (by omega) pr'
       have ut' : offered.user_timeout_at = seq.FAR := UScalar.eq_of_val_eq (ut_exact.trans hut_far)
       have e_idle' : offered.timers.idle.val =
           min offered.keep_alive_at.val offered.user_timeout_at.val := e_idle
@@ -554,7 +545,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     keepAliveDeadline_open hO_st hA_st e_kao e_kam e_send e_kaf e_probes e_rtt e_lka e_lh
       (congrArg conn.Settings.keep_alive_intvl_ms e_settings)
   have hut_dl : userTimeoutDeadline after = userTimeoutDeadline offered :=
-    userTimeoutDeadline_open hO_st hA_st e_utm e_send e_pans e_os e_kam e_probes e_lh e_kaf e_rtt
+    userTimeoutDeadline_open hO_st hA_st e_utm e_send e_pans e_retrans e_kam e_probes e_lh e_kaf e_rtt
   obtain ⟨⟨i_kaf, i_lh⟩, i_ut, i_pos, i_min, i_owed, i_off, i_on⟩ := hidleO
   -- The receive side: RCV.NXT moved up over the text taken, the edge stays.
   have hv_edge : after.recv.edge.val = offered.recv.edge.val := by rw [aft.edge]
@@ -731,12 +722,12 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       rw [keep.user_timeout_at] at h
       obtain ⟨u1, -, u3⟩ := i_ut h
       refine ⟨by rw [e_utm]; exact u1, hftA, ?_⟩
-      rw [e_send, e_kam, e_probes]
+      rw [undelivered_open e_send e_retrans, e_kam, e_probes]
       exact u3
     idle_positive_and_eligible := fun h => by
       rw [keep.idle] at h ⊢
       obtain ⟨p1, t, p2, p3⟩ := i_pos h
-      refine ⟨idleEligible_open hA_st e_idle keep.keep_alive_at e_kam e_kao e_send
+      refine ⟨idleEligible_open hA_st e_idle keep.keep_alive_at e_kam e_kao e_send e_retrans
         keep.user_timeout_at e_utm e_pans e_probes p1, t, by rw [aft.now]; exact p2, p3⟩
     idle_deadlines_exact := by
       refine ⟨by rw [keep.idle, keep.keep_alive_at, keep.user_timeout_at]; exact i_min,

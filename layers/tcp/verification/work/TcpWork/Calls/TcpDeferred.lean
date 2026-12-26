@@ -35,9 +35,9 @@ private theorem no_wait {row : conn.Conn B E} (handoff : row.incarnation.retrans
 
 private theorem arm_then_wait (row : conn.Conn B E) (plan : output.Plan) (now : Std.U64) :
     Bounded (C.bind (output.Conn.arm_deferred_first i1 i2 i3 i4 row plan now) (output.Conn.start_wait i1 i2 i3 i4))
-      16 := by
+      38 := by
   cases off : TcpEffect.armDeferredEligible row plan with
-  | false => exact (arm_unchanged i1 i2 i3 i4 now off).bind (output.Conn.start_wait.bounded i1 i2 i3 i4)
+  | false => exact ((arm_unchanged i1 i2 i3 i4 now off).bind (output.Conn.start_wait.bounded i1 i2 i3 i4)).mono (by decide)
   | true =>
     refine (Bounded.bind_dep (output.Conn.arm_deferred_first.bounded i1 i2 i3 i4 row plan now)
       fun armed c run => no_wait i1 i2 i3 i4 ?_).mono (by decide)
@@ -47,14 +47,15 @@ private theorem arm_then_wait (row : conn.Conn B E) (plan : output.Plan) (now : 
     | armed _ _ set_ok =>
       rw [conn.Conn.set_retransmit_eq] at set_ok
       rw [← Library.ok_inj set_ok]
+      rfl
 end
 
 theorem Tcp.deferred.work {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (self : Tcp M Bf Rn Rw Ow) (now : Std.U64) :
-    Bounded (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem self now) 41 := by
+    Bounded (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem self now) 64 := by
   have mark := @alive.Conn.put_off.work Bf Rn
   obtain ⟨timed, bounded, joined⟩ : ∃ timed : conn.Conn Bf Rn → output.Plan → Std.U64 → C (conn.Conn Bf Rn),
-      (∀ row plan now, Bounded (timed row plan now) 16) ∧
+      (∀ row plan now, Bounded (timed row plan now) 38) ∧
       ∀ row plan now (rest : conn.Conn Bf Rn → C (Rw × output.Built)),
         C.bind (output.Conn.arm_deferred_first mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

@@ -49,16 +49,16 @@ theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest s
   by_cases acked : (sndState c.agreed (proj (entries log))).synAcked = true
   · obtain ⟨_, ours⟩ := List.exists_mem_of_ne_nil _ some_
     obtain ⟨among, syn⟩ := List.mem_filter.mp ours
-    obtain ⟨tx, among, rfl⟩ := List.mem_map.mp among
-    refine (cause among syn).elim (fun ⟨hop, went, no, lost⟩ => ?_) id
+    obtain ⟨tx, sent, rfl⟩ := List.mem_map.mp among
+    refine (cause sent syn).elim (fun ⟨hop, went, no, lost⟩ => ?_) id
     obtain ⟨member, rfl⟩ := TcpTop.open_now reads named now
     refine .acknowledged hop went no tx (by simpa [Segment.isSyn] using syn) lost (fun same => ?_)
       (current (TcpTop.established_of_acked reads named member acked))
     have few := stood.with_.heard d dialled
     obtain ⟨_, place⟩ := List.mem_iff_getElem?.mp member
-    exact absurd acked (Bool.eq_false_iff.mp (TcpTop.window_of_unheard (TcpTop.proto_unheard (tcpHost_code s ▸ reads) named
-      (by simpa using List.countP_eq_zero.mp
-        (show (recordOf r (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) = 0 by omega)) place)).2.2.1)
+    have none_ : (recordOf r (tcpNameId d.nm)).countP (fun x => TcpTop.Heard x.ev) = 0 := by omega
+    exact absurd acked (Bool.eq_false_iff.mp (TcpTop.window_of_unheard (TcpTop.proto_unheard
+      (tcpHost_code s ▸ reads) named (by simpa [recordOf] using List.countP_eq_zero.mp none_) place)).2.2.1)
   have young := Bool.eq_false_iff.mpr acked
   obtain ⟨w, run, later⟩ := rest.tcp_wake_past stood.with_.reached stood.with_.table.ready
   obtain ⟨named', reads', now'⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
@@ -68,13 +68,13 @@ theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest s
     ⟨before, x, more, after, split, syn, _, quiet, by_⟩ | zero | put | ⟨y, first, waits, stopped⟩
   · refine (cause (by simp [split, proj, Entry.event?, txs, Event.tx?]) syn).elim (fun ⟨hop, went, no, lost⟩ => ?_) id
     have past : (msOf clock : Rat) < w.val := by exact_mod_cast later
-    have full : 0 < x.seg.segLen := by simp [Segment.segLen, syn]
+    have full : 0 < x.seg.segLen := by
+      simp [Segment.segLen, show x.seg.header.flags.syn = true by simpa [Segment.isSyn] using syn]
     exact .unsent (.lost hop went no
       (current ⟨x, more, ⟨before, after, split, full, quiet, by rw [wholeRto_eq]; linarith⟩, lost⟩))
   · omega
   · exact .unsent (put_off_unsent stood rest ends (current rfl) put)
   · exact .stopped ⟨stopped_late stood dialled (current ⟨y, stopped⟩),
       current ⟨y, waits, stopped⟩⟩
-
 
 end StackAccept

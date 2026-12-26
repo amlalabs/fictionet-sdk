@@ -308,10 +308,10 @@ theorem tick_row_burst {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.conver
     have hft := fourTuple_of_wakeActive hwf hwake
     obtain ⟨tickWf, mss, work, flight⟩ := tick_preserves_ft_wf _ _ _ _ lwE clk eff row row1 hwf hft heff hto
     refine ⟨tickWf, (fun hce => ?_), mss, work, flight⟩
-    obtain ⟨_, _, _, _, _, _, _, hcfg, hbnd, _, hmin, hka_le, hidle, _, _⟩ := hwf.ft hft
+    obtain ⟨_, _, _, _, ordered, _, _, hcfg, hbnd, _, hmin, hka_le, hidle, _, _⟩ := hwf.ft hft
     rw [hce] at htk
     exact tick_if_not_deferred_burst_le _ _ _ _ clk row row1 _ hka_le hidle
-      (fun runs => unanswered_of_timeout hwf.idle_exact.2 runs) hcfg hbnd hmin (hwf.rto_cap hft) htk
+      (fun runs => unanswered_of_timeout hwf.idle_exact.2 runs) hcfg hbnd hmin (hwf.rto_cap hft) ordered htk
   · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred _ _ _ _ eff row row1 _ hnd htk
     exact ⟨burstRowWf_mono hwf heff, (fun _ => rowBurstLe_refl _ _), le_refl _, le_refl _, id⟩
 

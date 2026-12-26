@@ -288,7 +288,7 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         rw [e_ut]
         exact utd_far_of_utm after hutm
       have hut_le := TcpLayerTopHandshakeSynSentEstProcRow.u64_le_far after.user_timeout_at
-      refine ⟨⟨by omega, by omega⟩, fun hne => ⟨hutm_ne hne, by rw [hA_st]; trivial, Or.inl hlt⟩,
+      refine ⟨⟨by omega, by omega⟩, fun hne => ⟨hutm_ne hne, by rw [hA_st]; trivial, Or.inl (TcpEffect.undelivered_of_outstanding hlt)⟩,
         fun hne => ?_, ⟨by rw [e_idle, e_ka]; omega, fun _ => e_kao,
           fun h => (by rw [n_idle, hidr] at h; cases h),
           fun _ => ⟨by rw [e_ka, kad_far after hA_st], e_ut⟩, KaOwedDue.of_no e_kao⟩, e_wake⟩
@@ -322,7 +322,7 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       have hos : after.retrans.retry_since.val ≤ after.now.val := by
         rw [n_os]; omega
       refine ⟨⟨n_idle.trans hidr, Or.inr ⟨hut_ne, hutm, by rw [hA_st]; trivial,
-        fun h => h.2.2 huna_A, Or.inl hlt⟩⟩, after.retrans.retry_since.val, hos, ?_⟩
+        fun h => h.2.2 huna_A, Or.inl (TcpEffect.undelivered_of_outstanding hlt)⟩⟩, after.retrans.retry_since.val, hos, ?_⟩
       rw [e_idle]
       omega
   ------------------------------------------------------------------

@@ -318,9 +318,10 @@ theorem tick_burst_le {B E : Type}
     (hbnd : (RttProofs.tcp row.incarnation.rtt).Bounded)
     (hmin : 1000 ≤ row.incarnation.rtt_config.minimum.val)
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
+    (ordered : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
     (h : output.Conn.tick iR iM eR eM row now = ok row') :
     rowBurstLe now row row' :=
-  tick_body_burst_le iR iM eR eM now row row' hnodef hka_le hidle hcfg hbnd hmin hcap
+  tick_body_burst_le iR iM eR eM now row row' hnodef hka_le hidle hcfg hbnd hmin hcap ordered
     ((TcpEffect.tick_effect iR iM eR eM row now row').mp h)
 
 /-- `tick_if_not_deferred` leaves a row it does not tick, and reports nothing. -/
@@ -380,10 +381,11 @@ theorem tick_if_not_deferred_burst_le {B E : Type}
     (hbnd : (RttProofs.tcp row.incarnation.rtt).Bounded)
     (hmin : 1000 ≤ row.incarnation.rtt_config.minimum.val)
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
+    (ordered : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
     (h : tick_if_not_deferred iR iM eR eM row now = ok (res, row')) :
     rowBurstLe now row row' := by
   by_cases hnodef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
-  · exact tick_burst_le iR iM eR eM now row row' hnodef hka_le hidle hcfg hbnd hmin hcap
+  · exact tick_burst_le iR iM eR eM now row row' hnodef hka_le hidle hcfg hbnd hmin hcap ordered
       (tick_if_not_deferred_ticked iR iM eR eM now row row' res (Or.inl hnodef) h).1
   by_cases runs : TcpEffect.TickRuns row now
   · rcases tick_if_not_deferred_timed_out iR iM eR eM now row row' res hnodef runs unanswered h with

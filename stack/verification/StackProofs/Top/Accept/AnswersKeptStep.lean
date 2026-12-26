@@ -39,7 +39,10 @@ private theorem only_sends {nm : fictionet_interface_streams.tcp.TcpName}
     have asked := mem_userCalls_answered there
     by_cases same : who = nm
     · exact (none_ setting (same ▸ asked)).elim
-    · simp [TcpTop.givenBy, tcpReading, fun is => same (tcpNameId_inj is)] at by_
+    · simp only [TcpTop.givenBy, tcpReading] at by_
+      split at by_
+      · exact (same (tcpNameId_inj ‹_›)).elim
+      · cases by_
   | _ => simp_all [TcpTop.givenBy, tcpReading, TcpTop.givenOf]
 
 /-- **A call gives the record of an answered dial nothing but octets to send.** -/
@@ -76,11 +79,13 @@ private theorem Stood.alone {state : p.State} (stood : Stood codeOffsets s n sta
   refine ⟨⟨_, [], (List.append_nil _).symm, fun x there => ⟨unheard x there, opens x there⟩, ?_, ?_, nofun⟩,
     fun x there heard => (unheard x there heard).elim, ?_⟩
   · have limit := kept.onRecord
-    rwa [untilClosed_open opens, kept.option opens, timeout] at limit
+    rw [untilClosed_open opens, kept.option opens, timeout] at limit
+    exact limit.trans (by simp [limitAsked, limitOf])
   · have probes := kept.probes opens
-    rwa [keepAlive] at probes
-  · exact (TcpTop.dial_shaped (tcpRel_of_reached stood.with_.reached stood.with_.records stood.with_.holds) opened).finless
-      unheard
+    rw [keepAlive] at probes
+    exact probes.trans (by simp [probesAsked, millisOf])
+  · exact TcpTop.Shaped.finless
+      (TcpTop.dial_shaped (tcpRel_of_reached stood.with_.reached stood.with_.records stood.with_.holds) opened) unheard
 
 theorem CallRan.answersKept (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) {tcpNow : Nat}
@@ -107,8 +112,10 @@ theorem CallRan.answersKept (c : CallRan codeOffsets s n call m next seen entrie
     have finished := c.ran.shown.finishes (by simp [read])
     obtain rfl := tells.of_finished c.ran.shown finished
     have quiet : ∀ x ∈ recordOf r (tcpNameId d'.nm), ¬ TcpTop.Heard x.ev := by
-      simpa [none_] using List.countP_eq_zero.mp (Nat.le_zero.mp ((with_.heard d' dialled').trans (by
-        rw [← List.length_drop, none_]; rfl)))
+      have few := with_.heard d' dialled'
+      have all := List.drop_eq_nil_iff.mp none_
+      simpa using List.countP_eq_zero.mp (Nat.le_zero.mp
+        (Nat.le_of_add_le_add_right ((few.trans all).trans (Nat.zero_add _).ge)))
     by_cases closed : ∃ x ∈ recordOf r (tcpNameId d'.nm), TcpTop.Closes x.ev
     · exact .inl (limit_passed c.stood later dialled' ((with_.over_iff_closes dialled' quiet).mpr closed) quiet)
     have alone := c.stood.alone dialled' timeout keepAlive quiet fun x there is => closed ⟨x, there, is⟩
@@ -135,7 +142,8 @@ theorem CallRan.answersKept (c : CallRan codeOffsets s n call m next seen entrie
       (·.later later (tells.known_timeout known)) fun alone => ?_
     obtain ⟨_, _, _, _, opened⟩ := with_.syns.opened old
     have still := alone.still (tcpRel_of_reached c.there c.records c.holds) (mem_names_of_conn_mem opened)
-      (c.sends tells old known) (by simpa using List.countP_eq_zero.mp (show _ = 0 by omega))
+      (c.sends tells old known)
+      (by simpa [recordOf] using List.countP_eq_zero.mp (Nat.le_zero.mp (heard.trans (by omega))))
     exact still
 
 end StackAccept

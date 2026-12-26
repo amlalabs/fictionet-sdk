@@ -136,7 +136,7 @@ theorem TextShape.idle_fields {c y : conn.Conn B E} (h : TextShape c y) :
     y.send = c.send ∧ y.keep_alive_from = c.keep_alive_from ∧
     y.probes_unanswered = c.probes_unanswered ∧ y.rtt = c.rtt ∧
     y.user_timeout_ms = c.user_timeout_ms ∧ y.probe_answered = c.probe_answered ∧
-    y.retrans.retry_since = c.retrans.retry_since ∧ y.last_heard = c.last_heard ∧
+    y.retrans = c.retrans ∧ y.last_heard = c.last_heard ∧
     y.idle = c.idle ∧ y.last_keep_alive = c.last_keep_alive := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -161,13 +161,18 @@ theorem keepAliveDeadline_open {c d : conn.Conn B E}
   rcases hd with hd | hd <;>
     simp only [keepAliveDeadline, hc, hd, owed, ms, send, since, probes, rtt, lka, heard, intvl]
 
+/-- Whether a segment waits for delivery reads the same likewise. -/
+theorem undelivered_open {c d : conn.Conn B E} (send : d.send = c.send) (retrans : d.retrans = c.retrans) :
+    TcpEffect.undelivered d = TcpEffect.undelivered c := by
+  simp only [TcpEffect.undelivered, send, retrans]
+
 /-- The user-timeout deadline reads the same likewise (`alive.rs`: neither
 state is inactive). -/
 theorem userTimeoutDeadline_open {c d : conn.Conn B E}
     (hc : c.state = .Established) (hd : d.state = .Established ∨ d.state = .CloseWait)
     (utms : d.user_timeout_ms = c.user_timeout_ms) (send : d.send = c.send)
     (answered : d.probe_answered = c.probe_answered)
-    (outstanding : d.retrans.retry_since = c.retrans.retry_since)
+    (retrans : d.retrans = c.retrans)
     (ms : d.keep_alive_ms = c.keep_alive_ms)
     (probes : d.probes_unanswered = c.probes_unanswered) (heard : d.last_heard = c.last_heard)
     (since : d.keep_alive_from = c.keep_alive_from) (rtt : d.rtt = c.rtt) :
@@ -178,7 +183,7 @@ theorem userTimeoutDeadline_open {c d : conn.Conn B E}
     have hho_d : TcpEffect.halfOpenPassive d = false := by
       simp [TcpEffect.halfOpenPassive, TcpEffect.inSynReceived, show d.incarnation.state = _ from hd]
     simp only [userTimeoutDeadline, hc, hd, hho_c, hho_d, Bool.false_eq_true, ↓reduceIte,
-      utms, send, answered, outstanding, ms, probes, heard, since, rtt])
+      undelivered_open send retrans, utms, send, answered, retrans, ms, probes, heard, since, rtt])
 
 /-- `arm_idle` on a CLOSE-WAIT row with the idle fields of an ESTABLISHED row
 `c` whose idle deadlines are exact sets the same deadlines and idle timer. -/
@@ -190,7 +195,7 @@ theorem arm_values {c c2 : conn.Conn B E} {idl : U64}
     (probes : c2.probes_unanswered = c.probes_unanswered) (rtt : c2.rtt = c.rtt)
     (utms : c2.user_timeout_ms = c.user_timeout_ms)
     (answered : c2.probe_answered = c.probe_answered)
-    (outstanding : c2.retrans.retry_since = c.retrans.retry_since)
+    (retrans : c2.retrans = c.retrans)
     (heard : c2.last_heard = c.last_heard)
     (lka : c2.last_keep_alive = c.last_keep_alive)
     (hiss : c.send.iss.val ≤ c.send.una.val)
@@ -204,7 +209,7 @@ theorem arm_values {c c2 : conn.Conn B E} {idl : U64}
   have hka : keepAliveDeadline c2 = keepAliveDeadline c :=
     keepAliveDeadline_open hc (Or.inr h2) owed ms send since probes rtt lka heard intvl
   have hut : userTimeoutDeadline c2 = userTimeoutDeadline c :=
-    userTimeoutDeadline_open hc (Or.inr h2) utms send answered outstanding ms probes heard since rtt
+    userTimeoutDeadline_open hc (Or.inr h2) utms send answered retrans ms probes heard since rtt
   obtain ⟨k1, k2⟩ := idleOn hon
   have e1 : keepAliveVal c2 = c.keep_alive_at := UScalar.eq_of_val_eq (by
     rw [TcpLayerTopCloseArriveSpec.keepAliveVal_val_eq_keepAliveDeadline, hka, k1])
@@ -406,12 +411,12 @@ theorem idleEligible_open {c d : conn.Conn B E}
     (hd : d.state = .Established ∨ d.state = .CloseWait)
     (idle : d.idle = c.idle) (ka : d.keep_alive_at = c.keep_alive_at)
     (ms : d.keep_alive_ms = c.keep_alive_ms) (owed : d.keep_alive_owed = c.keep_alive_owed)
-    (send : d.send = c.send) (ut : d.user_timeout_at = c.user_timeout_at)
+    (send : d.send = c.send) (retrans : d.retrans = c.retrans) (ut : d.user_timeout_at = c.user_timeout_at)
     (utms : d.user_timeout_ms = c.user_timeout_ms) (answered : d.probe_answered = c.probe_answered)
     (probes : d.probes_unanswered = c.probes_unanswered)
     (h : IdleEligibleOrUserTimeoutActive c) : IdleEligibleOrUserTimeoutActive d := by
   unfold IdleEligibleOrUserTimeoutActive at h ⊢
-  rw [idle, ka, ms, owed, send, ut, utms, answered, probes]
+  rw [undelivered_open send retrans, idle, ka, ms, owed, send, ut, utms, answered, probes]
   obtain ⟨h1, h2⟩ := h
   refine ⟨h1, ?_⟩
   have four : HasFourTuple d.state := by rcases hd with hd | hd <;> rw [hd] <;> trivial
