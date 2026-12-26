@@ -55,8 +55,6 @@ local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "RouteLive" => AdmittedRouteLifecycleStagedLive bundle linkLaws
-
 /-- What the literal call did. -/
 theorem NativeTcpSplitSend.observe
     (law : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
@@ -142,27 +140,6 @@ theorem NativeTcpSplitSend.keeps
   exact ⟨rest, by rw [rest], by rw [rest], by rw [rest], by rw [frame], by rw [frame], by rw [frame],
     by rw [frame], by rw [frame], by rw [frame], by rw [frame], naming.2, naming.1⟩
 
-/-- The step that the applied-routes history reads. -/
-theorem TcpSplitSendKeeps.deferredObservation {driver : device.Device D} {before after : State}
-    (keeps : TcpSplitSendKeeps tcp before after) :
-    PublicMixedDeferredObservation driver tcp udp before after := by
-  exact .socket (by rw [keeps.ifaceState]) (by rw [keeps.ifaceState]) (by rw [keeps.ifaceState]) keeps.dev
-
-/-- The TCP relation's ring facts, at a reached state. -/
-theorem tcpSendRingsWf_of_live (laws : TcpStorageLaws TcpMem) {socketPred : Socks → Prop}
-    (rings : ∀ {host log events slot conn}, Rel₃ host log events →
-      (TcpRows).row host.rows slot = ok (some conn) → RingWf (bufLaw laws) conn.send_buffer)
-    {Q A : Type} {api : Api Layers Q A} {initial joined : Layers} {s : iface.InterfaceOf R MB} {ss : Socks}
-    {control : Control}
-    (live : PollLiveStateByRows tcp udp api (RouteLive socketPred) initial s ss control joined) :
-    TcpSendRingsWf laws ss.tcp := by
-  intro slot conn read
-  have at_ := (live.related.1.row slot).symm.trans read
-  rcases live.startLive.2.2.2 with ⟨_, _, _, _, ⟨_, _, ⟨_, related⟩, _⟩, _⟩ |
-    ⟨_, _, _, _, _, _, ⟨_, _, ⟨_, related⟩, _⟩, _⟩
-  · exact rings related at_
-  · exact rings related at_
-
 /-- The joined call that a split send made. `kept`: none. `filled`: the caller's octets
 written in the room lent, and no SEND. `sent`: one SEND, which the layer answered; when
 it took the octets, the ones recorded are those that lay in the buffer. -/
@@ -190,38 +167,6 @@ inductive TcpSplitSendReached (laws : TcpStorageLaws TcpMem) (deviceMtu : U32) (
         (.inl (.SendWritten connection count false, octets)) = ok (.inl (said, []), final.upper.first))
       (reached : final = { joined with upper := { joined.upper with first := final.upper.first } })
 
-/-- The joined state with another TCP host that the socket table agrees with. -/
-theorem routeLive_with_tcp {socketPred : Socks → Prop} {Q A : Type} {api : Api Layers Q A}
-    {initial joined : Layers} {s : iface.InterfaceOf R MB} {ss : Socks} {control : Control}
-    {table : sockets.tcp.TcpSockets TM TE B G C O} {first : Tcp TM B G C O}
-    (live : PollLiveStateByRows tcp udp api (RouteLive socketPred) initial s ss control joined)
-    (agree : RowsAgree TcpRows table.host.rows first.rows) (host : first = { table.host with rows := first.rows })
-    (quiet : table.host.too_big = ss.tcp.host.too_big) (pred : socketPred { ss with tcp := table })
-    (prior : PollReach tcp udp api initial { joined with upper := { joined.upper with first := first } })
-    (staged : AdmittedStagedOuter bundle linkLaws s.stack
-      { joined with upper := { joined.upper with first := first } }) :
-    PollLiveStateByRows tcp udp api (RouteLive socketPred) initial s { ss with tcp := table } control
-      { joined with upper := { joined.upper with first := first } } := by
-  refine ⟨⟨agree, ?_⟩, prior, live.lastNowLeMax, live.clockMicros, live.linkDue,
-    ⟨quiet.trans live.quiet.1, live.quiet.2⟩,
-    ⟨⟨live.startLive.1.socketsReady, live.startLive.1.lowerReady, live.startLive.1.lastNowLeMax,
-      live.startLive.1.udpSources⟩, live.startLive.2.1, pred, staged⟩⟩
-  conv_lhs => rw [live.related.2, host]
-  rfl
-
-/-- The same joined state, for a table whose rows read the same. -/
-theorem routeLive_with_same_rows {socketPred : Socks → Prop} {Q A : Type} {api : Api Layers Q A}
-    {initial joined : Layers} {s : iface.InterfaceOf R MB} {ss : Socks} {control : Control}
-    {table : sockets.tcp.TcpSockets TM TE B G C O}
-    (live : PollLiveStateByRows tcp udp api (RouteLive socketPred) initial s ss control joined)
-    (host : table.host = { ss.tcp.host with rows := table.host.rows })
-    (agree : RowsAgree TcpRows table.host.rows ss.tcp.host.rows) (pred : socketPred { ss with tcp := table }) :
-    PollLiveStateByRows tcp udp api (RouteLive socketPred) initial s { ss with tcp := table } control joined := by
-  have first : joined.upper.first = { ss.tcp.host with rows := joined.upper.first.rows } :=
-    congrArg (fun j : Layers => j.upper.first) live.related.2
-  exact routeLive_with_tcp (first := joined.upper.first) live (agree.trans live.related.1)
-    (by rw [host]; exact first) (by rw [host]) pred live.prior live.startLive.2.2.2
-
 /-- A write in a free room keeps the joined layers' history, whole or with Link's
 clock behind. -/
 theorem admittedStagedOuter_tcp_room_write {laws : TcpStorageLaws TcpMem} (kept : TcpRoomWriteKept laws Rel₃)
@@ -235,117 +180,5 @@ theorem admittedStagedOuter_tcp_room_write {laws : TcpStorageLaws TcpMem} (kept 
   · exact .inl ⟨history, net, trans, low, ⟨tcpEvents, udpEvents, ⟨log, kept held tcpRel⟩, udpRel, merge⟩, rest⟩
   · exact .inr ⟨target, bounded, history, net, trans, low,
       ⟨tcpEvents, udpEvents, ⟨log, kept held tcpRel⟩, udpRel, merge⟩, rest⟩
-
-/-- One literal `send_room`, with its loan, or one literal `send_written`, at any reached
-state: every answer, on any recorded base of calls `api` that the addressed poll calls
-replay into. The state reached is the one the call returned. -/
-theorem public_tcp_split_send_preserves_live
-    (laws : TcpStorageLaws TcpMem)
-    (entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
-      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    (buffers : BufferAsRefInjective (TcpMem).coreconvertAsRefSelf_BufferSliceU8Inst)
-    (rings : ∀ {host log events slot conn}, Rel₃ host log events →
-      (TcpRows).row host.rows slot = ok (some conn) → RingWf (bufLaw laws) conn.send_buffer)
-    (kept : TcpRoomWriteKept laws Rel₃) {socketPred : Socks → Prop}
-    (socketsKept : ∀ {ss ss' : Socks}, ss'.udp = ss.udp → socketPred ss → socketPred ss')
-    {allowTcp : Bool} {Q A : Type} {api : Api Layers Q A}
-    (lift : ∀ {initial current : Layers},
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial current →
-      PollReach tcp udp api initial current)
-    {before after : State} {initial joined : Layers} {control : Control}
-    (call : NativeTcpSplitSend tcp before after)
-    (live : PollLiveStateByRows tcp udp (pollApiWithTcpRoomWrite TcpMem api) (RouteLive socketPred) initial
-      before.ifaceState before.sockets control joined) :
-    ∃ final, TcpSplitSendReached laws deviceMtu before after joined final ∧
-      PollLiveStateByRows tcp udp (pollApiWithTcpRoomWrite TcpMem api) (RouteLive socketPred) initial
-        after.ifaceState after.sockets control final := by
-  have same : after.sockets = { before.sockets with tcp := after.sockets.tcp } ∧
-      after.ifaceState = before.ifaceState := by
-    have keeps := call.keeps entries
-    exact ⟨congrArg (·.sockets) keeps.state, keeps.ifaceState⟩
-  have wf := tcpSendRingsWf_of_live laws rings live
-  have pred : socketPred { before.sockets with tcp := after.sockets.tcp } :=
-    socketsKept (ss := before.sockets) rfl live.startLive.2.2.1
-  have first : joined.upper.first = { before.sockets.tcp.host with rows := joined.upper.first.rows } :=
-    congrArg (fun j : Layers => j.upper.first) live.related.2
-  have wfJoined : ∀ slot conn, (TcpRows).row joined.upper.first.rows slot = ok (some conn) →
-      RingWf (bufLaw laws) conn.send_buffer :=
-    fun slot conn read => wf slot conn ((live.related.1.row slot).trans read)
-  rw [same.1, same.2]
-  have unmoved : after.sockets.tcp.host = { before.sockets.tcp.host with rows := after.sockets.tcp.host.rows } →
-      RowsAgree TcpRows after.sockets.tcp.host.rows before.sockets.tcp.host.rows → _ :=
-    fun host agree => (⟨joined, .kept rfl agree, routeLive_with_same_rows live host agree pred⟩ :
-      ∃ final, TcpSplitSendReached laws deviceMtu before after joined final ∧
-        PollLiveStateByRows tcp udp (pollApiWithTcpRoomWrite TcpMem api) (RouteLive socketPred) initial
-          before.ifaceState { before.sockets with tcp := after.sockets.tcp } control final)
-  have observed := call.observe entries
-  cases call with
-  | room handle answer back octets ran length returned rest =>
-    change TcpSendRoomCall tcp _ _ _ _ _ at observed
-    cases answer with
-    | Err e =>
-      obtain ⟨host, agree⟩ := tcp_send_room_refused_rows_agree laws buffers wf ran (tcpRoomReturned (.Err e) octets)
-      rw [← returned] at host agree
-      exact unmoved host agree
-    | Ok lentRun =>
-      have size := length lentRun rfl
-      obtain ⟨_, _, _, _, _, _, _, held⟩ := TcpSendRoomCall.filled laws wf size observed
-      generalize after.sockets.tcp = last at observed held pred ⊢
-      cases observed with
-      | @room _ slot entry connection _ second hostBack selected named state lent nonempty left kept' =>
-        have hostLast : last.host = hostBack (some (octets, second)) := by rw [left]
-        obtain ⟨joinedBack, lent', backs⟩ := tcp_send_room_rows laws.rows live.related.1 lent
-        rw [← first] at lent'
-        obtain ⟨hostL, hostR, agree⟩ := backs (some (octets, second))
-        obtain ⟨_, _, lent'', rows, shape, heldJoined, _⟩ :=
-          TcpLayerTopDataSendRoom.send_room_write_spec TcpMem laws joined.upper.first connection octets
-            (fun conn at_ => wfJoined _ conn at_)
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (lent'.symm.trans lent'')
-        obtain ⟨over, rest'⟩ := writtenOver_runs (second := second) size
-        unfold TcpLayerTopDataSendRoom.roomWritten at shape
-        simp only [over, rest'] at shape
-        have staged := admittedStagedOuter_tcp_room_write (bundle := bundle) (linkLaws := linkLaws) kept heldJoined live.startLive.2.2.2
-        rw [← shape] at staged
-        obtain ⟨_, _, prior⟩ := pollReach_tcp_room_write (now := before.sockets.tcp.now) live.prior lent' size
-        refine ⟨_, .filled selected named size lent' rfl, ?_⟩
-        refine routeLive_with_tcp live (by rw [hostLast]; exact agree) ?_ (by rw [hostLast, hostL]) pred prior staged
-        rw [hostLast, hostL]
-        exact hostR
-  | written handle count answer ran rest =>
-    change TcpSendWrittenCall tcp _ _ _ _ _ at observed
-    have idle : after.sockets.tcp.host = before.sockets.tcp.host → _ := fun host =>
-      unmoved (by rw [host]) (by rw [host]; exact .refl _ _)
-    generalize after.sockets.tcp = last at observed pred idle ⊢
-    cases observed with
-    | invalidHandle _ => exact idle rfl
-    | zero _ _ cleared | invalidCount _ _ _ cleared | noConnection _ _ _ _ _ cleared =>
-      exact idle (by rw [cleared.frame])
-    | @called _ slot entry connection said selected positive current fits named called left cleared =>
-      obtain ⟨conn, read, owner⟩ := named.owner laws
-      have place := named.row
-      have read' := place ▸ read
-      obtain ⟨rows, size, own, replay, agree, quiet⟩ := tcp_send_written_replay laws buffers live.related.1
-        (fun conn at_ => wf _ conn at_) read' called
-      rw [← first] at replay
-      have step : (tcpHostApiWithSettleOn TcpMem deviceMtu).call joined.upper.first before.sockets.tcp.now
-          (.inl (.SendWritten connection count false,
-            tcpWrittenOctets (bufLaw laws) conn.send_buffer count)) =
-          ok (.inl (said, []), { last.host with rows := rows }) := by
-        dsimp only [tcpHostApiWithSettleOn]
-        rw [replay]
-        simp only [Std.bind_ok, uncurry_apply_pair]
-      obtain ⟨reached, staged⟩ := tcp_settle_call_reaches_and_staged (bundle := bundle) (linkLaws := linkLaws)
-        (allowTcp := allowTcp) .start live.startLive.2.2.2 trivial step
-      refine ⟨{ joined with upper := { joined.upper with first := { last.host with rows := rows } } },
-        .sent selected named size (fun taken => ⟨conn, read, own ?_⟩) step rfl, ?_⟩
-      · have wrote := tcp_send_written_rows laws (wf _ _ read) read' owner called
-        obtain ⟨conn', _, at_, _, outcome⟩ := wrote.row
-        obtain rfl := Option.some.inj (Library.ok_inj (read'.symm.trans at_))
-        rcases outcome with ⟨_, counted⟩ | ⟨⟨_, refused⟩, _⟩
-        · exact counted.room
-        · rw [taken] at refused
-          cases refused
-      · exact routeLive_with_tcp live agree rfl quiet pred
-          (live.prior.append (pollReach_with_tcp_room_write (lift reached))) staged
 
 end StackGlue.Poll

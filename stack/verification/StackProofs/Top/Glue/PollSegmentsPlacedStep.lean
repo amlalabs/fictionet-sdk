@@ -27,7 +27,8 @@ private theorem flatMap_project {C : Type} (f : CallsEv fictionet_interface_data
 variable {p : PublicProfile} {m : PublicModel p}
 
 /-- **What one step adds** to the records of a reached state places its segments. -/
-theorem PublicCrossed.segments_placed (crossed : PublicCrossed p m) {linkLog link ipLog ip tcpLog tcp H udp}
+theorem PublicCrossed.segments_placed {Ab Rq Ur Q A : Type} (crossed : PublicCrossed p m)
+    {linkLog link ipLog ip tcpLog tcp H} {udp : List (Calls.Ev _ Ab Rq Ur _ _ Q A _)}
     (linkKept : Kept m.base.link.r₁ _root_.Link.Calls.linkReading (m.linkLog ++ linkLog) (m.linkEvents ++ link))
     (ipKept : Kept (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) RfcFormIpReading.ipReading
       (m.ipLog ++ ipLog) (m.ipEvents ++ ip))

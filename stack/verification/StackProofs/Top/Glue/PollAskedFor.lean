@@ -343,8 +343,8 @@ private theorem LoopPoint.ends : SettleKeeps p.tcp p.udp fun s : p.recording.Sta
       exact ⟨next, cur', asks⟩
     | told _ _ above =>
       obtain ⟨_, _, told, -, rfl⟩ := StackEffect.socket_unblocked_ran above
-      have rows : TcpLayerTopJoin.RowsKept _ _ _ := .of_unblocked p.storage.tcpLayer .refl .of_walk told
-      obtain ⟨next, cur', -⟩ := cur.ran ran quiet (fun _ _ more => more.1) rows.holders
+      obtain ⟨next, cur', -⟩ := cur.ran ran quiet (fun _ _ more => more.1)
+        (TcpLayerTopJoin.RunsKept.of_unblocked p.storage.tcpLayer told).holders
       exact ⟨next, cur', asks⟩
   · obtain ⟨_, _, ran, kept, -⟩ := TcpTop.held_text_waits_step (cur.reached.tcpLive cur.synced).1 _
     obtain rfl := Library.ok_inj (called.symm.trans ran)

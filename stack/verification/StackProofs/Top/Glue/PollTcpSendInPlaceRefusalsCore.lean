@@ -148,35 +148,6 @@ local notation "TcpBundleAt" devMtu:max init:max =>
       (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
     r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ init
-local notation "IoLive" b:max ll:max i:max m:max a:max s:max ss:max c:max j:max =>
-  PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp m a)
-    (AdmittedNativeEmptyRoutesStagedLive b ll) i s ss c j
-
-/-- Helper: updating `ss.tcp` to a state whose host agrees with `ss.tcp.host`
-via `RowsAgree` preserves `PollLiveStateByRows` with `final = joined`. -/
-theorem tcp_rows_agree_update_preserves_live
-    {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {bundle : TcpBundleAt deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
-    {s : iface.InterfaceOf R MB} {ss : Socks} {ts' : TcpSocks} {control : Control}
-    (live : IoLive bundle linkLaws initial deviceMtu allowTcp s ss control joined)
-    (hFields : ts'.host = { ss.tcp.host with rows := ts'.host.rows })
-    (hAgree : RowsAgree TcpRows ts'.host.rows ss.tcp.host.rows) :
-    IoLive bundle linkLaws initial deviceMtu allowTcp s ({ ss with tcp := ts' }) control joined := by
-  have hRel1 : RowsAgree TcpRows ts'.host.rows joined.upper.first.rows :=
-    hAgree.trans live.related.1
-  have hRel2 : joined = withTcpRows (joinedView s ({ ss with tcp := ts' }) control)
-      joined.upper.first.rows := by
-    have h2 := live.related.2
-    have hHost : ({ ss.tcp.host with rows := joined.upper.first.rows } :
-        fictionet_layer_tcp.Tcp TM B G C O) =
-        { ts'.host with rows := joined.upper.first.rows } := by
-      rw [hFields]
-    simpa only [withTcpRows, joinedView, hHost] using h2
-  have hTooBig : ts'.host.too_big = none := by rw [hFields]; exact live.quiet.1
-  exact PollLiveStateByRows.of_parts ⟨hRel1, hRel2⟩ live.prior live.ifaceInvariants ⟨hTooBig, live.quiet.2⟩
-    ⟨⟨live.startLive.1.socketsReady, live.startLive.1.lowerReady,
-      live.startLive.1.lastNowLeMax, live.startLive.1.udpSources⟩, live.startLive.2⟩
-
 /-- Exact row and host characterization for every refused `TcpSockets.send_room`
 call (`Err .InvalidHandle`, `Err .InvalidState`, or `Err .WouldBlock`) on the
 actual returned socket state `back w`. -/
@@ -217,26 +188,6 @@ theorem tcp_send_room_refused_rows_agree
             obtain ⟨⟨o1, _⟩, _, hRoom⟩ := Library.bind_ok_inv hRoom; simp only [Std.uncurry_apply_pair] at hRoom
             cases o1 <;> cases (Library.ok_pair_inj hRoom).1
       · obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRoom; exact ⟨rfl, Machines.Storage.RowsAgree.refl TcpRows ts.host.rows⟩
-
-/-- Every refused `TcpSockets.send_room` (`Err .InvalidHandle`, `Err .InvalidState`,
-or `Err .WouldBlock`) preserves `PollLiveStateByRows` on the actual returned
-socket state `back w` with `final = joined` (zero protocol step). -/
-theorem public_tcp_send_room_refused_preserves_live
-    {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {bundle : TcpBundleAt deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
-    (laws : TcpStorageLaws TcpMem)
-    (inj : BufferAsRefInjective (TcpMem).coreconvertAsRefSelf_BufferSliceU8Inst)
-    {s : iface.InterfaceOf R MB} {ss : Socks} {control : Control}
-    {h : sockets.TcpHandle} {err : sockets.tcp.SendError}
-    {back : core.result.Result (Slice U8) sockets.tcp.SendError → TcpSocks}
-    (hwf : ∀ at_ row, layer.Rows.row TcpRows ss.tcp.host.rows at_ = ok (some row) →
-      RingWf (bufLaw laws) row.send_buffer)
-    (live : IoLive bundle linkLaws initial deviceMtu allowTcp s ss control joined)
-    (hRoom : sockets.tcp_data.TcpSockets.send_room tcp ss.tcp h = ok (.Err err, back))
-    (w : core.result.Result (Slice U8) sockets.tcp.SendError) :
-    IoLive bundle linkLaws initial deviceMtu allowTcp s ({ ss with tcp := back w }) control joined := by
-  obtain ⟨hFields, hAgree⟩ := tcp_send_room_refused_rows_agree laws inj hwf hRoom w
-  exact tcp_rows_agree_update_preserves_live live hFields hAgree
 
 /-- Uncommitted `TcpSockets.send_room` (`.Ok first` followed by an arbitrary
 free-room write `writtenOver first payload.val` with `payload.val.length ≤ first.val.length`)
@@ -315,7 +266,6 @@ end TcpSendInPlaceRefusals
 
 #print axioms stream_send_room_unchanged_rows_agree
 #print axioms tcp_send_room_refused_rows_agree
-#print axioms public_tcp_send_room_refused_preserves_live
 #print axioms public_tcp_send_room_uncommitted_rowsHeld
 
 end StackGlue.Poll

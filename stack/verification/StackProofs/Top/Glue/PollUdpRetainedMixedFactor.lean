@@ -387,60 +387,6 @@ theorem pollBeforeEgress_factor_both_slow_sync_locations
     obtain ⟨preSynced, hSync1, hUnfold⟩ := Library.bind_ok_inv hUnfold
     exact finishRxPull preSynced (Or.inr ⟨hGenNe, hBootF, hSync1⟩) hUnfold
 
-/-- Any non-bootstrap `InterfaceOf.poll` preserves `UdpSocketTableInv`
-unconditionally across Location 1 slow sync, `receive_frames`, `pull_phase`
-(including Location 2 slow sync), `EgressLoopRun`, and `finish_egress_poll`. -/
-theorem poll_preserves_tableInv_nonbootstrap
-    (tcpRows : RowsLawful TcpRows)
-    (udpRows : RowsLawful (udpRowsOf udp))
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (hTable : UdpSocketTableInv udp start.sockets.udp)
-    (hNoBoot : ∀ (timed cfg : iface.InterfaceOf R MB) (now : time.Instant),
-      iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (now, timed) →
-      (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg →
-      start.sockets.config_gen ≠ cfg.stack.config_gen →
-      sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp start.sockets = ok false)
-    (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
-      ok (answer, out.toTuple)) :
-    UdpSocketTableInv udp out.sockets.udp := by
-  obtain ⟨input, mid, changed, swept, hPrep, hEgress, hSweep, _, _, _⟩ :=
-    (public_poll_run_iff driver tcp udp start out timestamp answer).1 returned
-  obtain ⟨hFac⟩ := pollBeforeEgress_factor_both_slow_sync_locations hNoBoot hPrep
-  obtain ⟨n0, hCnt0, _⟩ := hTable.count
-  have hFr1 : UdpSocketsPollFrame udp start.sockets.udp hFac.preSynced.udp := by
-    rcases hFac.location1 with ⟨_, hEq1⟩ | ⟨_, _, hSync1⟩
-    · rw [hEq1, clockedSockets_udp]; exact .refl _
-    · have frame := sync_sockets_slow_pollFrame udpRows
-        ⟨n0, by rw [clockedSockets_udp]; exact hCnt0⟩ hSync1
-      rw [clockedSockets_udp] at frame
-      exact frame
-  have hTable1 : UdpSocketTableInv udp hFac.preSynced.udp :=
-    PollFrameInvariant.of_tableInv udp hTable hFr1
-  obtain ⟨n1, hCnt1, _⟩ := hTable1.count
-  have hFrPrePull := pull_phase_pollFrame udpRows entries ⟨n1, hCnt1⟩ hFac.prePulled
-  have hTablePrePull : UdpSocketTableInv udp hFac.prePullSocks.udp :=
-    PollFrameInvariant.of_tableInv udp hTable1 hFrPrePull
-  obtain ⟨nPre, hCntPre, _⟩ := hTablePrePull.count
-  have hMedSpec := is_ip_medium_spec hFac.mediumEq
-  have hFrRx := receive_frames_pollFrame udpRows entries ⟨nPre, hCntPre⟩
-    (fun _ => ⟨fun ip => hFac.prePullMedium.trans (hFac.cfgMedium.trans (hMedSpec.1 ip)),
-      fun eth => hFac.prePullMedium.trans (hFac.cfgMedium.trans (hMedSpec.2 eth))⟩)
-    hFac.received
-  have hTableRx : UdpSocketTableInv udp hFac.rxSocks.udp :=
-    PollFrameInvariant.of_tableInv udp hTablePrePull hFrRx
-  obtain ⟨nRx, hCntRx, _⟩ := hTableRx.count
-  have hFrPull := pull_phase_pollFrame udpRows entries ⟨nRx, hCntRx⟩ hFac.pulled
-  have hTableIn : UdpSocketTableInv udp input.state.sockets.udp :=
-    PollFrameInvariant.of_tableInv udp hTableRx hFrPull
-  obtain ⟨nIn, hCntIn, _⟩ := hTableIn.count
-  have hFrEg := egressLoopRun_pollFrame udpRows entries ⟨nIn, hCntIn⟩ hEgress
-  have hTableMid : UdpSocketTableInv udp mid.sockets.udp :=
-    PollFrameInvariant.of_tableInv udp hTableIn hFrEg
-  have hUdpOut := (finish_egress_poll_keeps_too_big tcpRows hSweep).2
-  rw [hUdpOut]; exact hTableMid
-
 end EgressAndPollFactorization
 
 end StackGlue.Poll
