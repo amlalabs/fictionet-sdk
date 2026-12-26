@@ -2,7 +2,7 @@ import FictionetLayerIp.Groups.given_GivenRoutes
 import FictionetLayerIp.Groups.given_GivenRoutes_NONE
 import FictionetLayerIp.Groups.given_GivenRoutes_as_slice
 import FictionetLayerIp.Groups.given_GivenRoutes_of_loop
-import FictionetLayerIp.Groups.given_is_group4
+import FictionetLayerIp.Groups.routes_is_unicast6
 import FictionetLayerIp.Groups.ADDRESSES
 import FictionetLayerIp.Groups.given_GivenAddrs
 import FictionetLayerIp.Groups.given_GivenAddrs_as_slice
@@ -13,7 +13,8 @@ import FictionetLayerIp.Groups.given_GivenAddrs_of_loop
 `given.GivenAddrs` and `given.GivenRoutes` keep what an interface was given in
 a fixed array of 8 and a length. `list` is the list they hold: the first `len`
 entries, in the order given. `of` keeps a slice of at most 8 as exactly that
-list and refuses a longer one, and a route by an IPv4 group; `as_slice` gives the list back. -/
+list and refuses a longer one or a route through a refused gateway.
+`as_slice` gives the list back. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -37,6 +38,14 @@ namespace IpGiven
 def GroupAddress4 : fictionet_core.addresses.Address → Prop
   | .V4 octets => (core.num.U32.from_be_bytes octets).val / 2 ^ 28 = 14
   | .V6 _ => False
+
+/-- Refused gateways are IPv4 loopback and multicast, and IPv6 unspecified, loopback and multicast. -/
+def RefusedGateway : fictionet_core.addresses.Address → Prop
+  | .V4 octets =>
+    (core.num.U32.from_be_bytes octets).val / 2 ^ 24 = 127 ∨ GroupAddress4 (.V4 octets)
+  | .V6 octets =>
+    let a := (core.num.U128.from_be_bytes octets).val
+    a = 0 ∨ a = 1 ∨ a / 2 ^ 120 = 255
 
 theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -98,51 +107,69 @@ private theorem addrs_of_loop (cidrs : Slice given.GivenCidr) (h : cidrs.length 
       rw [← heq, hinv, heq]
       exact List.take_length
 
-/-- `is_group4` says whether the address is an IPv4 group. -/
-theorem is_group4_spec (address : fictionet_core.addresses.Address) :
-    given.is_group4 address ⦃ b => b = true ↔ GroupAddress4 address ⦄ := by
-  unfold given.is_group4 GroupAddress4
+private theorem gateway_spec (address : fictionet_core.addresses.Address) :
+    (match address with
+    | .V4 octets => do
+      let a ← lift (core.num.U32.from_be_bytes octets)
+      let high ← a >>> 24#i32
+      let group ← a >>> 28#i32
+      ok (address, (high != 127#u32) && (group != 14#u32))
+    | .V6 octets => do
+      let a ← lift (core.num.U128.from_be_bytes octets)
+      let valid ← routes.is_unicast6 a
+      ok (address, valid)) ⦃ p => p.1 = address ∧ (p.2 = true ↔ ¬ RefusedGateway address) ⦄ := by
   cases address with
   | V4 octets =>
     simp only [lift, bind_ok]
-    step as ⟨top, value⟩
-    rw [Nat.shiftRight_eq_div_pow] at value
-    simp [UScalar.eq_equiv, value]
-  | V6 octets => simp
+    step as ⟨high, highVal⟩
+    step as ⟨group, groupVal⟩
+    rw [Nat.shiftRight_eq_div_pow] at highVal groupVal
+    simp [RefusedGateway, GroupAddress4, Bool.and_eq_true, bne_iff_ne, UScalar.eq_equiv,
+      highVal, groupVal]
+  | V6 octets =>
+    simp only [lift, bind_ok, routes.is_unicast6]
+    step as ⟨high, highVal, _⟩
+    rw [Nat.shiftRight_eq_div_pow] at highVal
+    simp [RefusedGateway, Bool.and_eq_true, bne_iff_ne, UScalar.eq_equiv, highVal, and_assoc]
 
 private theorem routes_of_loop (routes : Slice given.GivenRoute) (h : routes.length ≤ 8) :
     ∀ (n : Nat) (list : given.GivenRoutes) (i : Usize),
       routes.length - i.val ≤ n → i.val ≤ routes.length →
       list.view.val.take i.val = routes.val.take i.val →
-      (∀ r ∈ routes.val.take i.val, ¬ GroupAddress4 r.via_router) →
+      (∀ r ∈ routes.val.take i.val, ¬ RefusedGateway r.via_router) →
       given.GivenRoutes.of_loop routes list i ⦃ made => match made with
-        | none => ∃ r ∈ routes.val, GroupAddress4 r.via_router
+        | none => ∃ r ∈ routes.val, RefusedGateway r.via_router
         | some l' => l'.len.val = routes.length ∧ l'.view.val.take routes.length = routes.val ∧
-            ∀ r ∈ routes.val, ¬ GroupAddress4 r.via_router ⦄ := by
+            ∀ r ∈ routes.val, ¬ RefusedGateway r.via_router ⦄ := by
   intro n
   induction n with
   | zero =>
-    intro list i hn hle hinv none4
+    intro list i hn hle hinv validPrefix
     rw [given.GivenRoutes.of_loop]
     have hge : ¬ i < Slice.len routes := by scalar_tac
     have heq : i.val = routes.val.length := by simp only [Slice.length] at hn hle; omega
     simp only [hge, ↓reduceIte, WP.spec_ok]
-    rw [heq, List.take_length] at hinv none4
-    exact ⟨by simp, hinv, none4⟩
+    rw [heq, List.take_length] at hinv validPrefix
+    exact ⟨by simp, hinv, validPrefix⟩
   | succ n ih =>
-    intro list i hn hle hinv none4
+    intro list i hn hle hinv validPrefix
     rw [given.GivenRoutes.of_loop]
     by_cases hlt : i < Slice.len routes
     · simp only [hlt, ↓reduceIte]
       have hil : i.val < routes.length := by scalar_tac
       step with Slice.index_usize_spec routes i hil as ⟨x, hx⟩
-      step with is_group4_spec x.via_router as ⟨b, group⟩
-      cases b with
-      | true =>
-        simp only [↓reduceIte, WP.spec_ok]
-        exact ⟨x, hx ▸ List.getElem_mem _, group.mp rfl⟩
+      step with gateway_spec x.via_router as ⟨⟨a, valid⟩, same, accepted⟩
+      simp only at same accepted
+      subst a
+      have sameRoute : { x with via_router := x.via_router } = x := by cases x; rfl
+      rw [sameRoute]
+      cases valid with
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte]
+        simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+        exact ⟨x, hx ▸ List.getElem_mem _, Classical.byContradiction fun good =>
+          Bool.noConfusion (accepted.mpr good)⟩
+      | true =>
+        simp only [↓reduceIte]
         step with Array.update_spec list.view i x (by simp; omega) as ⟨v, hv⟩
         step as ⟨i2, hi2⟩
         have next : routes.val.take (i.val + 1) = routes.val.take i.val ++ [x] := by
@@ -155,13 +182,13 @@ private theorem routes_of_loop (routes : Slice given.GivenRoute) (h : routes.len
         · rw [hi2, next]
           intro r inside
           rcases List.mem_append.mp inside with before | last
-          · exact none4 r before
+          · exact validPrefix r before
           · rw [List.mem_singleton.mp last]
-            exact fun is => Bool.noConfusion (group.mpr is)
+            exact accepted.mp rfl
     · simp only [hlt, ↓reduceIte, WP.spec_ok]
       have heq : i.val = routes.val.length := by scalar_tac
-      rw [heq, List.take_length] at hinv none4
-      exact ⟨by simp, hinv, none4⟩
+      rw [heq, List.take_length] at hinv validPrefix
+      exact ⟨by simp, hinv, validPrefix⟩
 
 /-- I1. `GivenAddrs.of` refuses more than 8 addresses and keeps at most 8 as
 exactly the list given. -/
@@ -186,18 +213,19 @@ theorem given_addrs_of_spec (cidrs : Slice given.GivenCidr) :
     simp only [given.GivenAddrs.list, Slice.len_val]
     exact hview
 
-/-- I2. `GivenRoutes.of` refuses more than 8 routes and a route by an IPv4 group, and keeps any other
-list as exactly the list given. -/
+/-- A route list is refused exactly when it is too long or contains a refused gateway.
+Every other list is kept in order. -/
 theorem given_routes_of_spec (routes : Slice given.GivenRoute) :
-    ((8 < routes.length ∨ ∃ r ∈ routes.val, GroupAddress4 r.via_router) → given.GivenRoutes.of routes = ok none) ∧
-    (routes.length ≤ 8 → (∀ r ∈ routes.val, ¬ GroupAddress4 r.via_router) →
+    (given.GivenRoutes.of routes = ok none ↔
+      8 < routes.length ∨ ∃ r ∈ routes.val, RefusedGateway r.via_router) ∧
+    (routes.length ≤ 8 → (∀ r ∈ routes.val, ¬ RefusedGateway r.via_router) →
       ∃ r : given.GivenRoutes, given.GivenRoutes.of routes = ok (some r) ∧
         r.len.val = routes.length ∧ r.list = routes.val) := by
   unfold given.GivenRoutes.of
   by_cases long : 8 < routes.length
   · have hgt : Slice.len routes > 8#usize := by scalar_tac
     simp only [route_count, hgt, ↓reduceIte]
-    exact ⟨fun _ => trivial, fun short => absurd long (by omega)⟩
+    exact ⟨⟨fun _ => .inl long, fun _ => rfl⟩, fun short => absurd long (by omega)⟩
   · have hng : ¬ Slice.len routes > 8#usize := by scalar_tac
     simp only [route_count, hng, ↓reduceIte]
     obtain ⟨made, ran, holds⟩ := ok_of_spec
@@ -206,14 +234,16 @@ theorem given_routes_of_spec (routes : Slice given.GivenRoute) :
     rw [ran]
     cases made with
     | none =>
-      obtain ⟨r, inside, group⟩ := holds
-      exact ⟨fun _ => rfl, fun _ no => absurd group (no r inside)⟩
+      obtain ⟨r, inside, invalid⟩ := holds
+      exact ⟨⟨fun _ => .inr ⟨r, inside, invalid⟩, fun _ => rfl⟩,
+        fun _ valid => absurd invalid (valid r inside)⟩
     | some list =>
-      obtain ⟨len, view, no⟩ := holds
-      refine ⟨fun why => ?_, fun _ _ => ⟨list, rfl, len, by rw [given.GivenRoutes.list, len, view]⟩⟩
-      rcases why with past | ⟨r, inside, group⟩
+      obtain ⟨len, view, valid⟩ := holds
+      refine ⟨⟨fun no => by cases no, fun why => ?_⟩,
+        fun _ _ => ⟨list, rfl, len, by rw [given.GivenRoutes.list, len, view]⟩⟩
+      rcases why with past | ⟨r, inside, invalid⟩
       · exact absurd past long
-      · exact absurd group (no r inside)
+      · exact absurd invalid (valid r inside)
 
 /-- The first `len` entries of an array of 8, as `&a[..len]` takes them. -/
 theorem index_to {T : Type} (a : Std.Array T 8#usize) (len : Usize) (h : len.val ≤ 8) :
