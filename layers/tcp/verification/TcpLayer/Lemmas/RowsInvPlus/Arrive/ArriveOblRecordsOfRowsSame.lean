@@ -20,6 +20,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Arrive.Over
 import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Frame.Reads.KeptTo

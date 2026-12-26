@@ -114,12 +114,13 @@ theorem TimerFrom.set {P : List (Entry Msg) → Entry Msg → Prop} {before es :
 hold the timer is one of the old log. -/
 theorem TimerStart.put_off {e : Entry Msg}
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [e])
-    (is_ : startsUna row' inc (entries inc.log) e) (noSample : e.isRtt = false) (quiet : ∀ x m, e ≠ .received x m)
+    (is_ : startsUna row' inc (entries inc.log) e) (noSample : e.isRtt = false)
     (rto : (row'.rtt.rto.val : Rat) ≤
       TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto inc'.agreed (entries inc'.log))
     (held : row.ecn.timer_hold = true → TimerFrom inc (startsUna row' inc) row'.timers.retransmit.val)
     (free : row.ecn.timer_hold = false → row'.timers.retransmit.val ≤ e.time + row'.rtt.rto.val)
-    (since : row'.retrans.retry_since.val ≤ e.time) : TimerStart row' inc' := by
+    (since : row'.retrans.retry_since.val ≤ e.time)
+    (quiet : ∀ x m, e ≠ .received x m := by nofun) : TimerStart row' inc' := by
   have sets {deadline : Nat} (bound : deadline ≤ e.time + row'.rtt.rto.val) :
       TimerFrom inc' (startsUna row' inc') deadline :=
     TimerFrom.set (row := row') log (by unfold startsUna; rw [agreed]; exact is_) (le_refl _) rfl
@@ -134,6 +135,26 @@ theorem TimerStart.put_off {e : Entry Msg}
     unfold TimerFrom startsUna
     rw [agreed, log]
     exact old
+
+/-- The hold ends while a segment is put off: its timer runs from the start of its stall. -/
+theorem TimerStart.released {es : List (Entry Msg)} (h : TimerStart row inc)
+    (log : entries inc'.log = entries inc.log ++ es) (agreed : inc'.agreed = inc.agreed)
+    (noSample : ∀ x ∈ es.takeWhile Entry.isReaction, x.isRtt = false)
+    (noNew : NoneNew inc.agreed (entries inc.log) es)
+    (four : Timed row' → Timed row)
+    (una : row'.send.una = row.send.una) (since : row'.retrans.retry_since = row.retrans.retry_since)
+    (rto : row'.rtt.rto = row.rtt.rto) (deferred : row.retrans.first_handoff = .Deferred)
+    (until_ : row'.timers.retransmit.val ≤ row.retrans.retry_since.val + row.rtt.rto.val) :
+    TimerStart row' inc' := by
+  have stalls (f : Timed row') {deadline : Nat}
+      (bound : deadline ≤ row.retrans.retry_since.val + row.rtt.rto.val) :
+      TimerFrom inc' (startsUna row' inc') deadline := by
+    have old := StartedBy.append (h.stall (four f) deferred) (Nat.cast_le.mpr bound) noSample noNew
+    unfold TimerFrom startsUna
+    rw [agreed, log, una]
+    exact old
+  exact ⟨fun f _ => stalls f until_,
+    fun f _ => stalls f (by rw [since, rto])⟩
 
 /-- A deadline that saturates is no later than the exact one. -/
 theorem saturated_le (now rto : U64) : (core.num.U64.saturating_add now rto).val ≤ now.val + rto.val := by

@@ -678,7 +678,7 @@ theorem rowRecords_of_held_future
         (congrArg conn.SendCold.limited_credit hsendCold)
         (TcpLayerTopRowIwCount.LtLogKept.rfl _) (by rw [hstate]; exact id))
       (es := [release]) (timerStart := fun old => old.released logEq rfl
-        (by simp [release, List.takeWhile, Entry.isReaction]) timed
+        (by simp [release, List.takeWhile, Entry.isReaction]) (.of_quiet (by simp [release])) timed
         (by rw [hsend]) (by rw [hretrans]) (by rw [hrtt]) hdef until_)
       (holdStart := fun old => old.release rfl logEq (by simp [release]) timed hhold_false fun _ =>
         ⟨release, by rw [logEq]; exact List.mem_append_right _ List.mem_cons_self, by

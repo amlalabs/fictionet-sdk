@@ -578,7 +578,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
                 refine ⟨by rw [hmarked_send], ?_⟩
                 unfold earliestRtoPosition
                 rw [show earliestOutstanding inc.agreed (proj (entries inc.log)) = none from heo_none, fresh]
-                rfl) rfl nofun ?_ (fun held => ?_) (fun free => ?_) (by
+                rfl) rfl ?_ (fun held => ?_) (fun free => ?_) (by
                 change armed.incarnation.retrans.retry_since.val ≤ tick.val; rw [hSince])
             · rw [m_rtt, show inc2.agreed = inc.agreed from rfl, htr', TcpLayerRtoWhole.wholeRto_same
                 (TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral tcpEndpointConfig.rto inc.agreed
