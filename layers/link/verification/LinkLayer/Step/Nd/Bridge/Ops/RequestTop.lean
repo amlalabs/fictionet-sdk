@@ -164,7 +164,7 @@ theorem timers_top_spec {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (hdue_le : s.due.val ≤ s.now.val) :
     ∃ s' es q', TimersTopSpecPost c s q s' es q' := by
-  obtain ⟨s', es, q', timers_post⟩ := LinkLayerNdCore.timers_spec inv hdue_le
+  obtain ⟨s', es, q', timers_post⟩ := LinkLayerNdCore.timers_spec inv
   have htim := timers_post.run
   have hruns := timers_post.runs
   have hsil := timers_post.silent

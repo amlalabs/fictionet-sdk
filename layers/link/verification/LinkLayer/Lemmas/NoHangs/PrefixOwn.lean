@@ -42,7 +42,7 @@ theorem settle_ownSum_le {c : _root_.Link.Calls.Config} {s s1 s2 s3 : ArrayLink}
     | due hge htm =>
       have hdue : (LinkEffect.advancedLink s now).due.val ≤
           (LinkEffect.advancedLink s now).now.val := hge
-      obtain ⟨t, es, q', post⟩ := LinkLayerNdCore.timers_spec inva hdue
+      obtain ⟨t, es, q', post⟩ := LinkLayerNdCore.timers_spec inva
       rw [post.run, ok.injEq] at htm
       subst htm
       exact ⟨q', post.inv, post.now_eq, (linkBurst_timers_le inva hdue post.run).2.2.2 f hf⟩
@@ -86,7 +86,7 @@ theorem settle_tightCore_le {c : _root_.Link.Calls.Config} {s s1 s2 s3 : ArrayLi
     | due hge htm =>
       have hdue : (LinkEffect.advancedLink s now).due.val ≤
           (LinkEffect.advancedLink s now).now.val := hge
-      obtain ⟨t, es, q', post⟩ := LinkLayerNdCore.timers_spec inva hdue
+      obtain ⟨t, es, q', post⟩ := LinkLayerNdCore.timers_spec inva
       rw [post.run, ok.injEq] at htm
       subst htm
       exact ⟨q', post.inv, post.now_eq, core_of (timers_parts inva hdue post.run)⟩

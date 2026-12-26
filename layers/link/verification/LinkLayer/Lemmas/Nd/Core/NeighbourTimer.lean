@@ -141,7 +141,7 @@ theorem resolve6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         (∀ e ∈ es1, SilentAt c s.now.val e) ∧
         s1.now = s.now ∧ RsFieldsUnchangedOrCleared s s1 ∧ StateInv c s1 q1 := by
       by_cases hdue : s.due ≤ s.now
-      · obtain ⟨s1, es1, q1, timers_post⟩ := timers_spec inv hdue
+      · obtain ⟨s1, es1, q1, timers_post⟩ := timers_spec inv
         have ht := timers_post.run
         have hr := timers_post.runs
         have hs := timers_post.silent

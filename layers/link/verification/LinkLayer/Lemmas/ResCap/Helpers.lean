@@ -572,20 +572,8 @@ theorem place_eq_of_nodup {s : ArrayLink} {j : Nat} {nb : nd.Neighbour6} {addr :
     (hnd : CacheNodup s) (hj : j < 8) (hread : s.nd.cache.val[j]? = some nb)
     (haddr : nb.address = addr) (hnz : addr ≠ 0#u128) :
     nd.Nd.place Mem s.nd addr = ok (UScalar.ofNat j (by scalar_tac)) := by
-  obtain ⟨pl, place_post⟩ := place_spec s.nd addr
-  have hpl := place_post.run
-  have hpl_le := place_post.idx_le
-  have hpl_lt := place_post.found
-  have hpl_ge := place_post.no_dup
-  have hlt : pl.val < 8 := by
-    by_contra hge
-    have h8 : pl.val = 8 := by omega
-    exact hpl_ge hnz j (by omega) nb hread haddr
-  obtain ⟨_, nb', hread', haddr'⟩ := hpl_lt hlt
-  have hjeq : pl.val = j := by
-    by_contra hne
-    exact hnd pl.val j hlt hj hne nb' nb hread' hread (haddr' ▸ hnz) (haddr ▸ hnz) (haddr'.trans haddr.symm)
-  rw [hpl]; congr 1; apply UScalar.eq_of_val_eq; simpa using hjeq
+  subst haddr
+  exact place_of_row s.nd hnd (by simpa using hj) (by simpa using hread) hnz
 
 /-- The row `nb` with its lookup failed until `deadline`. -/
 def failedRow (nb : nd.Neighbour6) (deadline : U64) : nd.Neighbour6 :=

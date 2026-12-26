@@ -516,6 +516,22 @@ theorem place_spec (n : ArrayNd) (addr : U128) :
     rw [ite_eq_right_of_eq_false _ _ (eq_false hz)]
     exact hpost.run
 
+/-- The place of a row in use is the one `Nd.place` finds for its address. -/
+theorem place_of_row (n : ArrayNd) {place : Usize} {row : nd.Neighbour6}
+    (distinct : ∀ i j, i < 8 → j < 8 → i ≠ j → ∀ x y, n.cache.val[i]? = some x → n.cache.val[j]? = some y →
+      x.address ≠ 0#u128 → y.address ≠ 0#u128 → x.address ≠ y.address)
+    (inside : place.val < 8) (read : n.cache.val[place.val]? = some row) (held : row.address ≠ 0#u128) :
+    nd.Nd.place Mem n row.address = ok place := by
+  obtain ⟨at_, post⟩ := place_spec n row.address
+  obtain rfl : at_ = place := by
+    apply UScalar.eq_of_val_eq
+    by_contra other
+    by_cases found : at_.val < 8
+    · obtain ⟨-, x, there, same⟩ := post.found found
+      exact distinct _ _ found inside other x row there read (same ▸ held) held same
+    · exact post.no_dup held place.val (by omega) row read rfl
+  exact post.run
+
 theorem cache_find_iff_place (n : ArrayNd) (addr : U128) (idx : Usize)
     (hle : idx.val ≤ 8) (hz : addr = 0#u128 → idx.val = 8)
     (hlt : idx.val < 8 → addr ≠ 0#u128 ∧ ∃ nb, n.cache.val[idx.val]? = some nb ∧ nb.address = addr)

@@ -47,7 +47,7 @@ theorem prune_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root_
     by_cases hge : s.now ≥ s.due
     · rw [ite_eq_left hge] at h1
       have hdue : s.due.val ≤ s.now.val := hge
-      obtain ⟨s2, _, q2, tpost⟩ := timers_spec inv hdue
+      obtain ⟨s2, _, q2, tpost⟩ := timers_spec inv
       rw [tpost.run, ok.injEq] at h1
       subst h1
       obtain ⟨core, unres, arp, due, -⟩ := timers_rank inv hdue tpost.run

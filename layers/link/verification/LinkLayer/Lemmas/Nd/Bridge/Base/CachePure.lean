@@ -34,6 +34,42 @@ structure CachePure (s : ArrayLink) : Prop where
   upward_notices_le : s.upward_notices.val ≤ 32
   router_next_lt : s.nd.router_next.val < 2
 
+/-- An emptied place keeps `CachePure`. -/
+theorem CachePure.empty {s s' : ArrayLink} (pure : CachePure s) {place : Nat}
+    (kept : LinkRecord.Keeps [.ndCache, .ndNsUnheld, .owedUp, .owedUpLen] s s')
+    (cache : s'.nd.cache.val = s.nd.cache.val.set place nd.NO_NEIGHBOUR6) (len : s'.owed_up_len.val ≤ 32) :
+    CachePure s' := by
+  have stays {n : nd.Neighbour6} (member : n ∈ s'.nd.cache.val) (held : n.address ≠ 0#u128) : n ∈ s.nd.cache.val := by
+    rw [cache] at member
+    exact (List.mem_or_eq_of_mem_set member).resolve_right fun same => held (by simp [same, LinkEffect.no_neighbour6_eq])
+  have there {i : Nat} {n : nd.Neighbour6} (read : s'.nd.cache.val[i]? = some n) (held : n.address ≠ 0#u128) :
+      s.nd.cache.val[i]? = some n := by
+    rw [cache, List.getElem?_set] at read
+    split at read
+    · split at read
+      · obtain rfl := Option.some.inj read
+        simp [LinkEffect.no_neighbour6_eq] at held
+      · cases read
+    · exact read
+  have deadline (n : nd.Neighbour6) : cacheDeadline s'.nd n = cacheDeadline s.nd n := by
+    unfold cacheDeadline; rw [kept.nd_reachable_ms, kept.nd_retrans_ms]
+  exact {
+    retrans_pos := by rw [kept.nd_retrans_ms]; exact pure.retrans_pos
+    reachable_pos := by rw [kept.nd_reachable_ms]; exact pure.reachable_pos
+    unreachable_pos := by rw [kept.unreachable_ms]; exact pure.unreachable_pos
+    own_len_le := by rw [kept.nd_own_len]; exact pure.own_len_le
+    owed_start_lt := by rw [kept.owed_start]; exact pure.owed_start_lt
+    owed_len_le := by rw [kept.owed_len]; exact pure.owed_len_le
+    owed_up_start_lt := by rw [kept.owed_up_start]; exact pure.owed_up_start_lt
+    owed_up_len_le := len
+    cache_nodup := fun i j hi hj other a b readA readB heldA heldB =>
+      pure.cache_nodup i j hi hj other a b (there readA heldA) (there readB heldB) heldA heldB
+    cache_deadline_eq := fun n member held live waits =>
+      (pure.cache_deadline_eq n (stays member held) held live waits).trans (deadline n).symm
+    want_ns_live := fun n member held => pure.want_ns_live n (stays member held) held
+    upward_notices_le := by rw [kept.upward_notices]; exact pure.upward_notices_le
+    router_next_lt := by rw [kept.nd_router_next]; exact pure.router_next_lt }
+
 theorem cachePure_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) : CachePure s :=
   ⟨by have := inv.retrans_bounds.1; omega,

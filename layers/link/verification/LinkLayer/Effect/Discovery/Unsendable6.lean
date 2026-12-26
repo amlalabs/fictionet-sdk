@@ -12,11 +12,23 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
-/-- Row `row` wants a solicitation, the host has no address to send it from, and its timer ran out by `now`. -/
+/-- Row `row` wants a solicitation and its last went `RetransTimer` ago, but the host has no address to send it
+from and tests none. -/
 structure Unsendable (s : ArrayLink) (now : U64) (row : nd.Neighbour6) : Prop where
   wants : row.want_ns ≠ .Nothing
   source : nd.Nd.assigned_source Mem s.nd = ok 0#u128
-  due : ∃ at_ : U64, discovery.Link.ns_due Mem s row = ok at_ ∧ at_.val ≤ now.val
+  untested : nd.Nd.has_tentative Mem s.nd = ok false
+  spaced : discovery.Link.ns_ready Mem s row.ns_spaced_from now = ok true
+
+/-- Only the own addresses, `RetransTimer` and the row matter. -/
+theorem Unsendable.of_same {s s' : ArrayLink} {now : U64} {row : nd.Neighbour6} (unsendable : Unsendable s now row)
+    (own : s'.nd.own = s.nd.own) (len : s'.nd.own_len = s.nd.own_len) (retrans : s'.nd.retrans_ms = s.nd.retrans_ms) :
+    Unsendable s' now row := by
+  obtain ⟨wants, source, untested, spaced⟩ := unsendable
+  refine ⟨wants, ?_, ?_, ?_⟩
+  · simpa only [nd.Nd.assigned_source, nd.Nd.owned, own, len] using source
+  · simpa only [nd.Nd.has_tentative, nd.Nd.owned, own, len] using untested
+  · simpa only [discovery.Link.ns_ready, retrans] using spaced
 
 /-- The effect relation of `discovery::Link::unsendable6` on row `row` at `place`. -/
 inductive Unsendable6Run (s : ArrayLink) (now : U64) (place : Usize) (row : nd.Neighbour6) : ArrayLink → Prop
@@ -40,12 +52,13 @@ theorem unsendable6_run {s s' : ArrayLink} {now : U64} {place : Usize}
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj read) <;> simp
   rw [uncurry_apply_pair] at run
   obtain ⟨source, assigned, run⟩ := result_bind_eq_ok run
-  obtain ⟨at_, due, answer⟩ := result_bind_eq_ok run
+  obtain ⟨tests, test, run⟩ := result_bind_eq_ok run
+  obtain ⟨ready, spacing, answer⟩ := result_bind_eq_ok run
   split at answer
   · rename_i ends
-    obtain ⟨⟨wants, rfl⟩, passed⟩ : (row.want_ns ≠ .Nothing ∧ source = 0#u128) ∧ at_ ≤ now := by
+    obtain ⟨⟨⟨wants, rfl⟩, rfl⟩, rfl⟩ : ((row.want_ns ≠ .Nothing ∧ source = 0#u128) ∧ tests = false) ∧ ready = true := by
       simpa [← same] using ends
-    have unsendable : Unsendable s now row := ⟨wants, assigned, at_, due, by scalar_tac⟩
+    have unsendable : Unsendable s now row := ⟨wants, assigned, test, spacing⟩
     obtain ⟨⟨told, mid⟩, giveUp, rest⟩ := result_bind_eq_ok answer
     cases told with
     | true => exact .ends unsendable giveUp rest
@@ -55,9 +68,10 @@ theorem unsendable6_run {s s' : ArrayLink} {now : U64} {place : Usize}
       exact .full unsendable giveUp
   · rename_i stays
     obtain rfl := Library.ok_inj answer
-    refine .stays fun ⟨wants, source', at', due', passed⟩ => stays ?_
+    refine .stays fun ⟨wants, source', untested, spaced⟩ => stays ?_
     obtain rfl := Library.ok_inj (assigned.symm.trans source')
-    obtain rfl := Library.ok_inj (due.symm.trans due')
-    simpa [← same, show nothing = false by simpa [← same] using wants] using (by scalar_tac : at_ ≤ now)
+    obtain rfl := Library.ok_inj (test.symm.trans untested)
+    obtain rfl := Library.ok_inj (spacing.symm.trans spaced)
+    simpa [← same] using wants
 
 end LinkEffect

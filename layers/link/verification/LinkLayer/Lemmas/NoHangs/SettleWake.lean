@@ -64,7 +64,7 @@ theorem settle_wake {c : _root_.Link.Calls.Config} {s a s2 s3 : ArrayLink}
     cases settle.timers with
     | due hge run =>
       have hdue : a.due.val ≤ a.now.val := hge
-      obtain ⟨s2', es, q2, tpost⟩ := timers_spec inv1 hdue
+      obtain ⟨s2', es, q2, tpost⟩ := timers_spec inv1
       rw [tpost.run, ok.injEq] at run
       subst run
       refine ⟨q2, tpost.inv, tpost.now_eq, (timers_rank inv1 hdue tpost.run).2.2.2.2,
