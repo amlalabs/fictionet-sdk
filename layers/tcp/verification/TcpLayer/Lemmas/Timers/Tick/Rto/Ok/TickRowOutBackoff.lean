@@ -296,7 +296,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       noTimeWait issUna (unaNext.trans nextMax) (span_of_room flight) idleOff
       (fun on => (slot.idle_deadlines_exact.2.2.2.1 on).2)
       (fun on pending => ((hrm.retrans_sync four pending).2.1 on)) noIdleClose.1 ?_
-      hho_rel hcnt_zero (fun _ _ _ => TcpEffect.resendUntil_due branch.retransmit_due)
+      hho_rel hcnt_zero (fun _ _ _ => .inr (TcpEffect.resendUntil_due branch.retransmit_due))
     intro atFar configured pending hnot_ho sumAtFar
     apply noIdleClose.2.1
     have farPositive : 0 < seq.FAR.val := by

@@ -8,13 +8,14 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Effect.Alive.EndHalfOpen
 import TcpLayer.Effect.Alive.ResendUntil
 
 /-! # After a `prepare` that has no segment, no open connection is past its user timeout
 
 `user_timeout_row`: of a row, in the invariant's own reading, at any time before the row's deadline. The timeout of a listener's half-open connection
 waits for a resend of its SYN,ACK, and one that is due goes, or the layer below put it off, or the limit R2 has
-passed (`DueInv.resend_kept`). `unexpired_in_readings` carries it to
+passed (`DueInv.resend_kept`); or the host ended it (`TcpEffect.halfOpenOver`). `unexpired_in_readings` carries it to
 every reading of the log, and `user_timeout_not_over` is the case of a `prepare`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -60,7 +61,7 @@ theorem unexpired_of_acked (rel : TcpTopRel mem laws config key cookieKey device
   exact unexpired_of_none first
 
 /-- The user timeout of a row has not run out by `t` in the reading that matches the row, when the row's own
-deadline is later and a resend that is due waits for nothing but R2. -/
+deadline is later and a resend that is due waits for nothing but R2, or the half-open connection is not over. -/
 theorem user_timeout_row (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {t : U64}
     (clock : s.clock.val ≤ t.val) (near : t.val < seq.FAR.val)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -70,7 +71,7 @@ theorem user_timeout_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (active : ActiveRowInc deviceMtu mem laws s own l at_ row inc) (four : HasFourTuple row.state)
     (ahead : row.incarnation.user_timeout_at.val < seq.FAR.val → t.val < row.incarnation.user_timeout_at.val)
-    (goes : row.state = .SynReceived → row.send.next = row.send.iss → row.owes = true →
+    (goes : TcpEffect.halfOpenOver row t = true → row.state = .SynReceived → row.send.next = row.send.iss → row.owes = true →
       (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 → False) :
     userTimeoutExpiredAt inc.agreed (entries inc.log) t.val = false := by
   have matched := active.2.2.2
@@ -88,7 +89,7 @@ theorem user_timeout_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
     (fun on pending => (matched.retrans_sync four pending).2.1 on)
     (fun reached => Nat.not_le_of_lt (ahead reached.2) reached.1)
     (fun atFar => absurd (congrArg UScalar.val atFar) near.ne) (fun half => ?_) (fun _ _ zero => ?_)
-    fun half _ gone => ?_
+    fun half some_ gone => ?_
   · have := matched.tw_una_max waits
     rw [this] at sent; exact Nat.lt_irrefl _ sent
   · obtain ⟨state, back⟩ := (TcpEffect.halfOpenPassive_iff row).mp half
@@ -100,7 +101,9 @@ theorem user_timeout_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
     change 0 = min (retransmissionTimeouts inc.agreed (entries inc.log)
       (UInt32.ofNat row.incarnation.send.una.val)) U8.max at count
     omega
-  · obtain ⟨state, -⟩ := (TcpEffect.halfOpenPassive_iff row).mp half
+  · refine or_iff_not_imp_left.mpr fun passed => ?_
+    have over := (TcpEffect.halfOpenOver_iff row t).mpr ⟨half, fun never => passed (by rw [never]; omega), some_, sent, by omega⟩
+    obtain ⟨state, -⟩ := (TcpEffect.halfOpenPassive_iff row).mp half
     have una : row.send.una = row.send.iss := (rows.1.syn_una_iss_sync at_ row active.1 four).1 (.inr state)
     obtain ⟨late, stays⟩ := TcpEffect.resendLeft_eq_false_iff.mp gone
     have next : row.send.next = row.send.iss := by
@@ -110,7 +113,7 @@ theorem user_timeout_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
       exact UScalar.eq_of_val_eq (by change row.incarnation.send.next.val = row.incarnation.send.una.val; omega)
     have out : row.send.iss.val < row.send.max.val := by rw [← una]; exact sent
     rcases (due.resend_kept at_ row inc active).synAck state una next out with (owes | deferred) | blocked
-    · exact (goes state next owes stays).elim
+    · exact (goes over state next owes stays).elim
     · exact absurd stays deferred
     · obtain ⟨-, -, -, elapsed, past⟩ := blocked
       have until_ := TcpEffect.resendUntil_le_r2 past
@@ -199,7 +202,7 @@ theorem user_timeout_not_over (rel : TcpTopRel mem laws config key cookieKey dev
     fun own reads₀ rows notBefore due at_ row inc₀ active four _ =>
       user_timeout_row after.toRel (by omega) near reads₀ rows notBefore due active four
         (fun armed => by have := user_timeout_ahead rel run after.toRel active.1 armed; omega)
-        fun _ _ owes stays => ?_
+        fun _ _ _ owes stays => ?_
   obtain ⟨quiet, -⟩ := TcpLayerTopTimersQuiet.prepare_none_quiet mem now rel run at_ row active.1
     fun deferred => deferred.2 stays
   rcases quiet with idle | ⟨-, closed, -⟩

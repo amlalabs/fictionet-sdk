@@ -8,7 +8,7 @@ import TcpLayer.Top.Join.RowsKept
 /-! # One place of `Tcp::run_timers`
 
 The pass ticks the row there if it is due, and ends a half-open connection whose user timeout is over. The invariant
-and the log are kept, and neither TIME-WAIT nor the user timeout of the row is due after it. -/
+and the log are kept, and neither TIME-WAIT nor the user timeout of the row is over after it. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostCalls
@@ -22,14 +22,19 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
 
-/-- Neither TIME-WAIT nor the user timeout of the row is over at `now`. -/
-def NotOver (now : U64) (row : conn.Conn Bf Rn) : Prop :=
+/-- The deadlines of TIME-WAIT and of the user timeout are after `now`. -/
+def Ahead (now : U64) (row : conn.Conn Bf Rn) : Prop :=
   (row.state = .TimeWait → now.val < row.timers.time_wait.val) ∧ now.val < row.user_timeout_at.val
+
+/-- Neither TIME-WAIT nor the user timeout of the row is over at `now`, nor that of a half-open connection, which has
+a deadline of its own only after its last resend. -/
+def NotOver (now : U64) (row : conn.Conn Bf Rn) : Prop :=
+  Ahead now row ∧ TcpEffect.halfOpenOver row now = false
 
 /-- What is put off was put off at the time of the clock. -/
 def DeferredNow (s : Tcp M Bf Rn Rw Ow) : Prop := s.deferred_mask ≠ 0#u8 → s.deferred_at = s.clock
 
-/-- What the pass does at one place: the rest of the host stays, and the row there is not over. -/
+/-- What the pass does at one place: the rest of the host stays, and the deadlines of the row there are ahead. -/
 structure Ran (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (at_ : Usize)
@@ -39,21 +44,21 @@ structure Ran (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (c
   onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
     s.clock.val s.clock.val
   frame : TcpLayerTopTimersTickRelOut.TickFrame mem s next at_
-  notOver : ∀ row, SlotSome mem next at_ row → NotOver s.clock row
+  ahead : ∀ row, SlotSome mem next at_ row → Ahead s.clock row
 
-private theorem notOver_of_idle (H : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {i : Usize}
+private theorem ahead_of_idle (H : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {i : Usize}
     {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) {now : U64}
     (timeWait : now.val < row.timers.time_wait.val) (idle : now.val < row.timers.idle.val) :
-    NotOver now row := by
+    Ahead now row := by
   obtain ⟨_, -, -, notBefore, -⟩ := H.witness
   have least := (notBefore.idle_deadlines_exact i row slot).1
   exact ⟨fun _ => timeWait, by omega⟩
 
-/-- A row that is not ticked is not over. -/
-private theorem notOver_of_not_ticked (H : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+/-- A row that is not ticked has its deadlines ahead. -/
+private theorem ahead_of_not_ticked (H : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (deferred : DeferredNow s) {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row)
     (stays : ¬ (row.incarnation.timers.wake ≤ s.clock ∧ TcpEffect.TickRuns row s.clock)) :
-    NotOver s.clock row := by
+    Ahead s.clock row := by
   obtain ⟨_, -, rows, notBefore, -⟩ := H.witness
   have far := H.clock_inv.clock_lt_far
   by_cases due : row.incarnation.timers.wake ≤ s.clock
@@ -73,12 +78,12 @@ private theorem notOver_of_not_ticked (H : TcpTopRel mem laws config key cookieK
     have later : s.clock.val < row.timers.wake.val := by
       change s.clock.val < row.incarnation.timers.wake.val
       scalar_tac
-    exact notOver_of_idle H slot (by omega) (by omega)
+    exact ahead_of_idle H slot (by omega) (by omega)
 
-/-- A place that reads as before, with a row that was not over. -/
+/-- A place that reads as before, with the deadlines of its row ahead. -/
 private theorem ran_of_same (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) {at_ : Usize}
     {next : Tcp M Bf Rn Rw Ow} (same : TcpLayerTopDataGeneralDefs.TcpObsEq mem next s)
-    (clean : ∀ row, SlotSome mem s at_ row → NotOver s.clock row) :
+    (clean : ∀ row, SlotSome mem s at_ row → Ahead s.clock row) :
     Ran mem laws config key cookieKey deviceMtu s l h at_ next [] := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
   obtain ⟨rel, rows', notBefore', due'⟩ :=
@@ -102,10 +107,10 @@ private theorem Ran.trans {at_ : Usize} {mid next : Tcp M Bf Rn Rw Ow} {es more 
     (one : Ran mem laws config key cookieKey deviceMtu s l h at_ mid es)
     (two : Ran mem laws config key cookieKey deviceMtu mid (l ++ es) h at_ next more) :
     Ran mem laws config key cookieKey deviceMtu s l h at_ next (es ++ more) := by
-  obtain ⟨kept, atNow, onTime, frame, notOver⟩ := two
-  rw [one.frame.clock] at atNow onTime notOver
+  obtain ⟨kept, atNow, onTime, frame, ahead⟩ := two
+  rw [one.frame.clock] at atNow onTime ahead
   refine ⟨by rw [← List.append_assoc]; exact kept,
-    fun e member => (List.mem_append.mp member).elim (one.atNow e) (atNow e), fun can => ?_, ?_, notOver⟩
+    fun e member => (List.mem_append.mp member).elim (one.atNow e) (atNow e), fun can => ?_, ?_, ahead⟩
   · rw [← List.append_assoc]
     exact onTime (one.onTime can)
   · exact { clock := frame.clock.trans one.frame.clock, key_eq := frame.key_eq.trans one.frame.key_eq,
@@ -156,7 +161,7 @@ private theorem tick_at (H : TcpTopInvPlus mem laws config key cookieKey deviceM
         obtain ⟨_, _, _, there'⟩ := found
         exact Option.some.inj (Library.ok_inj (there'.symm.trans there))
       obtain ⟨-, -, timeWait, idle, -⟩ := quiet.2.1 far
-      exact notOver_of_idle rel found timeWait idle
+      exact ahead_of_idle rel found timeWait idle
   · obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 s.rows at_ row back readMut row
     have ⟨_, _, _, read⟩ := slot
     refine ⟨false, false, row, [], ?_, ran_of_same H ⟨by simp only [Bool.or_false], sameCount, fun j => ?_⟩ ?_⟩
@@ -171,7 +176,7 @@ private theorem tick_at (H : TcpTopInvPlus mem laws config key cookieKey deviceM
     · rintro row' ⟨_, _, _, there⟩
       rw [read] at there
       obtain rfl := Option.some.inj (Library.ok_inj there)
-      exact notOver_of_not_ticked H.toRel deferred slot ticks
+      exact ahead_of_not_ticked H.toRel deferred slot ticks
 
 /-- The end of a half-open connection whose user timeout is over. -/
 private theorem end_at (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) {at_ : Usize}
@@ -196,18 +201,19 @@ private theorem end_at (H : TcpTopInvPlus mem laws config key cookieKey deviceMt
     cases owed : s.advice_owed with
     | true => exact Bool.or_true _
     | false => rw [H.host_queue.advice_owed_sound owed at_ row slot]; rfl
-  refine ⟨es ++ [], ended.trans (ran_of_same kept ⟨?_, sameCount.trans update.count.symm, fun j => ?_⟩ ended.notOver)⟩
+  refine ⟨es ++ [], ended.trans (ran_of_same kept ⟨?_, sameCount.trans update.count.symm, fun j => ?_⟩ ended.ahead)⟩
   · simp only [TcpLayerTickRowForTake.raiseFlags, TcpEffect.timedOutRow, TcpEffect.discardedRow, advised, Bool.true_or]
   · rw [written j]
     split
     · rename_i here; rw [here]; exact update.at_row.symm
     · rename_i other; exact (update.other j other).symm
 
-/-- One place. -/
+/-- One place. The row there is not over after it. -/
 theorem timers_at (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (deferred : DeferredNow s)
     (at_ : Usize) (receipt : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu) :
     ∃ next es, TcpEffect.timersAt mem s at_ s.clock = ok next ∧
-      Ran mem laws config key cookieKey deviceMtu s l h at_ next es := by
+      Ran mem laws config key cookieKey deviceMtu s l h at_ next es ∧
+      ∀ row, SlotSome mem next at_ row → NotOver s.clock row := by
   obtain ⟨_, -, rows, -, -⟩ := H.witness
   obtain ⟨slot, back, read, readMut⟩ := laws.rows.1 s.rows at_
   unfold TcpEffect.timersAt
@@ -215,19 +221,18 @@ theorem timers_at (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l
   cases slot with
   | none =>
     have same := laws.rows.2.2.2 s.rows at_ back readMut
-    refine ⟨_, [], rfl, ran_of_same H ⟨rfl, ?_, ?_⟩ ?_⟩
+    have none_ {row} : ¬ SlotSome mem s at_ row := fun ⟨_, _, _, there⟩ => nomatch Library.ok_inj (read.symm.trans there)
+    refine ⟨_, [], rfl, ran_of_same H ⟨rfl, ?_, ?_⟩ fun _ found => (none_ found).elim, ?_⟩
     · dsimp only; rw [same]
     · intro j; dsimp only; rw [same]
-    · rintro row ⟨_, _, _, there⟩
-      rw [read] at there
-      cases Library.ok_inj there
+    · rw [same]; exact fun _ found => (none_ found).elim
   | some row =>
     have slot := TcpLayerTopJoin.slotSome_of_read laws (rows.1.count_ok.imp fun _ => And.left) read
     obtain ⟨reported, advised, ticked, es, tick, ran⟩ := tick_at H deferred slot readMut receipt
     simp only [uncurry_apply_pair, TcpEffect.rowTimers, tick, bind_ok, TcpEffect.end_half_open_eq]
+    obtain ⟨sameCount, first⟩ := laws.rows.2.1 s.rows at_ row back readMut ticked
     by_cases over : TcpEffect.halfOpenOver ticked s.clock = true
-    · obtain ⟨sameCount, first⟩ := laws.rows.2.1 s.rows at_ row back readMut ticked
-      obtain ⟨sameCount', second⟩ := laws.rows.2.1 s.rows at_ row back readMut (timedOut ticked)
+    · obtain ⟨sameCount', second⟩ := laws.rows.2.1 s.rows at_ row back readMut (timedOut ticked)
       obtain ⟨n, counted, inside, _⟩ := slot
       obtain ⟨more, ended⟩ := end_at ran.kept (rows := back (some (timedOut ticked)))
         ⟨n, sameCount.trans counted, inside, (first at_).trans (ite_eq_left rfl)⟩ over
@@ -236,9 +241,15 @@ theorem timers_at (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l
           split
           · rfl
           · rename_i other; exact ((first j).trans (ite_eq_right other)).symm
-      refine ⟨_, es ++ more, ?_, ran.trans ended⟩
-      simp only [over, ↓reduceIte, delete_timed_out_run, bind_ok, uncurry_apply_pair, Bool.or_true]
-    · refine ⟨_, es, ?_, ran⟩
-      simp only [over, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair, Bool.or_false]
+      refine ⟨_, es ++ more, ?_, ran.trans ended, fun row' found => ⟨(ran.trans ended).ahead row' found, ?_⟩⟩
+      · simp only [over, ↓reduceIte, delete_timed_out_run, bind_ok, uncurry_apply_pair, Bool.or_true]
+      · obtain ⟨_, _, _, there⟩ := found
+        obtain rfl := Option.some.inj (Library.ok_inj (there.symm.trans ((second at_).trans (ite_eq_left rfl))))
+        rfl
+    · refine ⟨_, es, ?_, ran, fun row' found => ⟨ran.ahead row' found, ?_⟩⟩
+      · simp only [over, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair, Bool.or_false]
+      · obtain ⟨_, _, _, there⟩ := found
+        obtain rfl := Option.some.inj (Library.ok_inj (there.symm.trans ((first at_).trans (ite_eq_left rfl))))
+        exact Bool.not_eq_true _ ▸ over
 
 end TcpLayerTimersRun

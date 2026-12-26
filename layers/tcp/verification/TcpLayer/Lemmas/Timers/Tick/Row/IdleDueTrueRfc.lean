@@ -58,7 +58,8 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
     (hrto_due : TcpEffect.halfOpenPassive row = true →
       row.incarnation.retrans.retransmissions ≠ 0#u8 →
       TcpEffect.resendLeft row = false →
-      (TcpEffect.resendUntil row).val ≤ now.val ∧ (TcpEffect.resendUntil row).val < seq.FAR.val) :
+      now.val < row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val ∨
+        (TcpEffect.resendUntil row).val ≤ now.val ∧ (TcpEffect.resendUntil row).val < seq.FAR.val) :
     userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false := by
   by_cases hms : row.settings.user_timeout_ms = seq.FAR
   · apply userTimeoutExpiredAt_eq_false_of_none_timeout
@@ -108,11 +109,12 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
             simp only [hleft, ↓reduceIte] at hut_val
             rwa [hut_val] at hnr
           | false =>
-            have hrto := hrto_due hho hnz hleft
             simp only [hleft, Bool.false_eq_true, ↓reduceIte] at hut_val
             rw [hut_val] at hnr
             intro ⟨hle, hlt⟩
-            exact hnr ⟨max_le hle hrto.1, max_lt hlt hrto.2⟩
+            rcases hrto_due hho hnz hleft with early | hrto
+            · omega
+            · exact hnr ⟨max_le hle hrto.1, max_lt hlt hrto.2⟩
         · simp only [hho, ↓reduceIte] at hut_val
           rwa [hut_val] at hnr
       have hlt : now.val < row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val := by

@@ -41,7 +41,7 @@ theorem wake_before_user_timeout_over (rel : TcpTopInvPlus mem laws config key c
     fun own reads₀ rows notBefore due i row inc₀ active four _ =>
       user_timeout_row rel.toRel (by omega) near reads₀ rows notBefore due active four
         (fun (armed : row.user_timeout_at.val < seq.FAR.val) => ?_)
-        fun state atIss owes stays => ?_
+        fun _ state atIss owes stays => ?_
   all_goals have row_ := wake_row rows.1 rel.toRel.host_queue active.1 active.2.1 run
   · change _ < row.user_timeout_at.val
     have wakes := notBefore.timers_wake_eq i row active.1
