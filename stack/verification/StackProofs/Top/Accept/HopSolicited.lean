@@ -214,8 +214,8 @@ theorem NoNewLookup.of_step {q q' : State} {e : Ev} (step : _root_.Link.Calls.St
       | (obtain ⟨_, -, -, -, -, rfl⟩ := step; exact ⟨(entry t a none).count, id⟩)
   | confirm t cf =>
     obtain ⟨-, _, -, ⟨a, -, rfl⟩ | ⟨-, rfl⟩⟩ := step
-    · have seen e confirmed : NoNewLookup q.nd (q.nd.setObservedEntry t a e confirmed) := quiet_seen
-      exact ⟨(seen _ _).count, (seen _ _).cools⟩
+    · have seen e : NoNewLookup q.nd (q.nd.setObservedEntry t a e false) := quiet_seen
+      exact ⟨(seen _).count, (seen none).cools⟩
     · exact .of_same rfl rfl
   | collectRouter =>
     obtain ⟨-, -, _, -, _, changed, rfl⟩ := step
