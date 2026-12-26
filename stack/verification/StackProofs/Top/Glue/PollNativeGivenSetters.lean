@@ -224,8 +224,12 @@ theorem set_routes_refused {s next : iface.InterfaceOf R MB} {routes : Slice fic
 /-- The gateways IP refuses are the addresses no router has. -/
 theorem refusedGateway_iff (a : fictionet_core.addresses.Address) :
     IpGiven.RefusedGateway a ↔ StackAccept.NotForRouters a := by
-  cases a <;> simp [IpGiven.RefusedGateway, IpGiven.GroupAddress4, StackAccept.NotForRouters, StackAccept.isV6,
-    StackAccept.valueOf] <;> omega
+  cases a with
+  | V4 _ => simp [IpGiven.RefusedGateway, StackAccept.NotForRouters,
+      StackAccept.isV6, StackAccept.valueOf]
+  | V6 _ =>
+    simp [IpGiven.RefusedGateway, StackAccept.NotForRouters, StackAccept.isV6, StackAccept.valueOf]
+    omega
 
 /-- `GivenRoutes::of` refuses a list for the two reasons of `SettingsAsked.noRoutes`, and for no other. -/
 theorem given_routes_of_refused {routes : Slice fictionet_layer_ip.given.GivenRoute} :

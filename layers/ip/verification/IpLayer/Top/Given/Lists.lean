@@ -34,15 +34,11 @@ end fictionet_layer_ip
 
 namespace IpGiven
 
-/-- The address is an IPv4 group: 224.0.0.0 to 239.255.255.255 (RFC 1112 section 4). -/
-def GroupAddress4 : fictionet_core.addresses.Address → Prop
-  | .V4 octets => (core.num.U32.from_be_bytes octets).val / 2 ^ 28 = 14
-  | .V6 _ => False
-
 /-- Refused gateways are IPv4 loopback and multicast, and IPv6 unspecified, loopback and multicast. -/
 def RefusedGateway : fictionet_core.addresses.Address → Prop
   | .V4 octets =>
-    (core.num.U32.from_be_bytes octets).val / 2 ^ 24 = 127 ∨ GroupAddress4 (.V4 octets)
+    let a := (core.num.U32.from_be_bytes octets).val
+    a / 2 ^ 24 = 127 ∨ a / 2 ^ 28 = 14
   | .V6 octets =>
     let a := (core.num.U128.from_be_bytes octets).val
     a = 0 ∨ a = 1 ∨ a / 2 ^ 120 = 255
@@ -124,7 +120,7 @@ private theorem gateway_spec (route : given.GivenRoute) :
     step as ⟨high, highVal⟩
     step as ⟨group, groupVal⟩
     rw [Nat.shiftRight_eq_div_pow] at highVal groupVal
-    simp [RefusedGateway, GroupAddress4, Bool.and_eq_true, bne_iff_ne, UScalar.eq_equiv,
+    simp [RefusedGateway, Bool.and_eq_true, bne_iff_ne, UScalar.eq_equiv,
       highVal, groupVal]
   | V6 octets =>
     simp only [lift, bind_ok, routes.is_unicast6]
