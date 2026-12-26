@@ -123,16 +123,19 @@ def discovery.Link.install
       then
         let s1 := index_mut_back { own with state := os }
         let t := as_mut_back s1
-        let (_, self5) ←
-          Link.owe_up memoryMemoryInst
+        let i3 ← discovery.active_at now
+        let self5 ←
+          Link.schedule memoryMemoryInst
             {
               self4
                 with
                 nd :=
                   { self4.nd with own := t, own_len := i1, generation := i2 }
-            } (OwedUp.Address
+            } i3
+        let (_, self6) ←
+          Link.owe_up memoryMemoryInst self5 (OwedUp.Address
             (fictionet_interface_packets.AddressReport.Assigned address))
-        _root_.Counted.C.pure self5
+        _root_.Counted.C.pure self6
       else
         let s1 := index_mut_back { own with state := os }
         let t := as_mut_back s1

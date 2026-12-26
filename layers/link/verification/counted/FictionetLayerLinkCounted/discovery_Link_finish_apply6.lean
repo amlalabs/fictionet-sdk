@@ -3,10 +3,8 @@ module
 public import FictionetLayerLink.Groups.discovery_Link_finish_apply6
 import all FictionetLayerLink.Groups.discovery_Link_finish_apply6
 public import FictionetLayerLinkCounted.Link_schedule
-public import FictionetLayerLinkCounted.discovery_Link_ns_ready_at
+public import FictionetLayerLinkCounted.discovery_Link_ns_due
 public import FictionetLayerLinkCounted.discovery_Link_resolve_owed_na_loop
-public import FictionetLayerLinkCounted.discovery_active_at
-public import FictionetLayerLinkCounted.nd_Nd_assigned_source_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,62 +33,30 @@ def discovery.Link.finish_apply6
     Clause0_OwedUp)
   := counted_do
   _root_.Counted.tick.{0}
-  let (s, b) ←
+  let (s, as_mut_back) ←
+    _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
+      self.nd.cache)
+  let s1 ← _root_.Counted.lift (Slice.update s «at» place)
+  let t := as_mut_back s1
+  let self1 ←
+    Link.schedule memoryMemoryInst
+      { self with nd := { self.nd with cache := t } } place.deadline
+  let (s2, b) ←
     match place.want_ns with
     | nd.Solicit.Nothing => _root_.Counted.C.pure (nd.Solicit.Nothing, true)
     | nd.Solicit.Multicast => _root_.Counted.C.pure (nd.Solicit.Multicast, false)
     | nd.Solicit.Unicast => _root_.Counted.C.pure (nd.Solicit.Unicast, false)
-  let i ← nd.Nd.assigned_source memoryMemoryInst self.nd
-  let (n, e, i1, i2, i3, s1) ←
-    if (¬ b) && (i = 0#u128)
-    then
-      counted_do
-      let i4 ← _root_.Counted.lift (lift (core.num.U8.saturating_add place.sent 1#u8))
-      let (r, b1) ←
-        match place.entry.reach with
-        | nd.Reach.Incomplete => _root_.Counted.C.pure (nd.Reach.Incomplete, true)
-        | nd.Reach.Reachable => _root_.Counted.C.pure (nd.Reach.Reachable, false)
-        | nd.Reach.Stale => _root_.Counted.C.pure (nd.Reach.Stale, false)
-        | nd.Reach.Delay => _root_.Counted.C.pure (nd.Reach.Delay, false)
-        | nd.Reach.Probe => _root_.Counted.C.pure (nd.Reach.Probe, true)
-      let (n1, i5) ←
-        if b1
-        then
-          counted_do
-          let i6 ← _root_.Counted.lift (lift (core.num.U64.saturating_add now self.nd.retrans_ms))
-          let i7 ← discovery.active_at i6
-          _root_.Counted.C.pure (self.nd, i7)
-        else _root_.Counted.C.pure (self.nd, place.deadline)
-      _root_.Counted.C.pure (n1, { place.entry with reach := r }, now, i5, i4, nd.Solicit.Nothing)
-    else _root_.Counted.C.pure (self.nd, place.entry, place.since, place.deadline, place.sent, s)
-  let (s2, as_mut_back) ←
-    _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
-      n.cache)
-  let s3 ←
-    _root_.Counted.lift (Slice.update s2 «at»
-      {
-        place
-          with
-          entry := e, since := i1, deadline := i2, sent := i3, want_ns := s1
-      })
-  let t := as_mut_back s3
-  let self1 ←
-    Link.schedule memoryMemoryInst { self with nd := { n with cache := t } } i2
-  let b1 ←
-    match s1 with
-    | nd.Solicit.Nothing => _root_.Counted.C.pure true
-    | nd.Solicit.Multicast => _root_.Counted.C.pure false
-    | nd.Solicit.Unicast => _root_.Counted.C.pure false
   let self2 ←
-    if b1
+    if b
     then _root_.Counted.C.pure self1
     else
       counted_do
-      let i4 ←
-        discovery.Link.ns_ready_at memoryMemoryInst self1 place.ns_spaced_from
-      let i5 ← discovery.active_at i4
-      Link.schedule memoryMemoryInst self1 i5
-  discovery.Link.resolve_owed_na memoryMemoryInst self2 now place.address e
+      let i ←
+        discovery.Link.ns_due memoryMemoryInst self1
+          { place with want_ns := s2 }
+      Link.schedule memoryMemoryInst self1 i
+  discovery.Link.resolve_owed_na memoryMemoryInst self2 now place.address
+    place.entry
 
 theorem discovery.Link.finish_apply6.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -104,10 +70,8 @@ theorem discovery.Link.finish_apply6.up
   Clause0_OwedUp) (now : Std.U64) («at» : Std.Usize) (place : nd.Neighbour6)
    :
     Up (fictionet_layer_link.discovery.Link.finish_apply6 memoryMemoryInst self now «at» place) (discovery.Link.finish_apply6 memoryMemoryInst self now «at» place) := by
-  have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.up
-  have := @fictionet_layer_link.Counted.discovery.active_at.up
   have := @fictionet_layer_link.Counted.Link.schedule.up
-  have := @fictionet_layer_link.Counted.discovery.Link.ns_ready_at.up
+  have := @fictionet_layer_link.Counted.discovery.Link.ns_due.up
   have := @fictionet_layer_link.Counted.discovery.Link.resolve_owed_na.up
   unfold fictionet_layer_link.discovery.Link.finish_apply6 discovery.Link.finish_apply6
   count_walk
@@ -124,10 +88,8 @@ theorem discovery.Link.finish_apply6.down
   Clause0_OwedUp) (now : Std.U64) («at» : Std.Usize) (place : nd.Neighbour6)
    :
     Down (fictionet_layer_link.discovery.Link.finish_apply6 memoryMemoryInst self now «at» place) (discovery.Link.finish_apply6 memoryMemoryInst self now «at» place) := by
-  have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.down
-  have := @fictionet_layer_link.Counted.discovery.active_at.down
   have := @fictionet_layer_link.Counted.Link.schedule.down
-  have := @fictionet_layer_link.Counted.discovery.Link.ns_ready_at.down
+  have := @fictionet_layer_link.Counted.discovery.Link.ns_due.down
   have := @fictionet_layer_link.Counted.discovery.Link.resolve_owed_na.down
   unfold fictionet_layer_link.discovery.Link.finish_apply6 discovery.Link.finish_apply6
   count_walk

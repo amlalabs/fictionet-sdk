@@ -3,6 +3,7 @@ module
 public import FictionetLayerLink.Groups.discovery_Link_found_duplicate
 import all FictionetLayerLink.Groups.discovery_Link_found_duplicate
 public import FictionetLayerLinkCounted.Link_owe_up
+public import FictionetLayerLinkCounted.discovery_Link_next_due_loop0
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -49,7 +50,8 @@ def discovery.Link.found_duplicate
       { self with nd := { self.nd with own := t1, generation := i } }
       (OwedUp.Address (fictionet_interface_packets.AddressReport.Duplicate
       o.address false))
-  _root_.Counted.C.pure self1
+  let i1 ← discovery.Link.next_due memoryMemoryInst self1
+  _root_.Counted.C.pure { self1 with due := i1 }
 
 theorem discovery.Link.found_duplicate.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -63,6 +65,7 @@ theorem discovery.Link.found_duplicate.up
   Clause0_OwedUp) («at» : Std.Usize)  :
     Up (fictionet_layer_link.discovery.Link.found_duplicate memoryMemoryInst self «at») (discovery.Link.found_duplicate memoryMemoryInst self «at») := by
   have := @fictionet_layer_link.Counted.Link.owe_up.up
+  have := @fictionet_layer_link.Counted.discovery.Link.next_due.up
   unfold fictionet_layer_link.discovery.Link.found_duplicate discovery.Link.found_duplicate
   count_walk
 
@@ -78,6 +81,7 @@ theorem discovery.Link.found_duplicate.down
   Clause0_OwedUp) («at» : Std.Usize)  :
     Down (fictionet_layer_link.discovery.Link.found_duplicate memoryMemoryInst self «at») (discovery.Link.found_duplicate memoryMemoryInst self «at») := by
   have := @fictionet_layer_link.Counted.Link.owe_up.down
+  have := @fictionet_layer_link.Counted.discovery.Link.next_due.down
   unfold fictionet_layer_link.discovery.Link.found_duplicate discovery.Link.found_duplicate
   count_walk
 
@@ -95,5 +99,3 @@ theorem discovery.Link.found_duplicate.erase
   Erases.of (discovery.Link.found_duplicate.up memoryMemoryInst self «at») (discovery.Link.found_duplicate.down memoryMemoryInst self «at»)
 
 end fictionet_layer_link.Counted
-
-counted_cost fictionet_layer_link.Counted.discovery.Link.found_duplicate
