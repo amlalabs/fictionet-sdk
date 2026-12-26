@@ -28,7 +28,7 @@ theorem counted_user_timeout_val {us ms : U64} (run : sockets.tcp.counted_user_t
   unfold sockets.tcp.counted_user_timeout at run
   unfold countedTimeout
   split at run
-  next is => cases Library.ok_inj run; rw [is, far, if_pos rfl]
+  next is => cases Library.ok_inj run; rw [is, far, ite_eq_left rfl]
   next limited =>
     obtain ⟨whole, divided, least, most⟩ :=
       Library.ok_of_spec (core.num.U64.div_ceil.spec_bounds us 1000#u64 (by decide))
@@ -36,7 +36,7 @@ theorem counted_user_timeout_val {us ms : U64} (run : sockets.tcp.counted_user_t
     cases Library.ok_inj run
     have thousand : (1000#u64 : U64).val = 1000 := rfl
     have below : us.val ≠ U64.max := fun is => limited (UScalar.eq_of_val_eq (is.trans far.symm))
-    rw [if_neg below, TcpEffect.fullLimit_val, TcpEffect.fullMs, fictionet_layer_tcp.seq.FAR_val_max]
+    rw [ite_eq_right below, TcpEffect.fullLimit_val, TcpEffect.fullMs, fictionet_layer_tcp.seq.FAR_val_max]
     rw [thousand] at least most
     scalar_tac
 
