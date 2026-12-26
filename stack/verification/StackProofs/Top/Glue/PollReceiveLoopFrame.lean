@@ -5,7 +5,6 @@ import StackProofs.Top.Glue.IpUp
 import StackProofs.Top.Glue.Ingress
 import LinkLayer.Top.LimitKept
 import LinkLayer.Top.StationKept
-import LinkLayer.Effect.Refused
 import StackProofs.Effect.Stack.SyncLinkDue
 
 /-! # The socket set as the upper layer of a delivery, and what a delivery keeps -/
@@ -61,10 +60,10 @@ theorem deliver_frame_keeps_fields {U : Type} (upper : Upper U)
       | some why =>
         unfold Stack.ip_refused at hstep
         simp only [uncurry_apply_pair] at hstep
-        rw [LinkEffect.refused_eq, Std.bind_ok] at hstep
+        obtain ⟨l', href, hstep⟩ := Library.bind_ok_inv hstep
         obtain ⟨_, -, hstep⟩ := Library.bind_ok_inv hstep
         cases Library.ok_inj hstep
-        exact ⟨rfl, rfl, hmed⟩
+        exact ⟨rfl, rfl, (LinkLayerTop.StationLater.refused href).medium.trans hmed⟩
     | Held =>
       obtain ⟨_, -, hstep⟩ := Library.bind_ok_inv hstep
       cases Library.ok_inj hstep
@@ -77,5 +76,4 @@ theorem deliver_frame_keeps_fields {U : Type} (upper : Upper U)
   rw [StackEffect.sync_link_due_eq] at hdue
   split at hdue <;> (cases Library.ok_inj hdue; exact h1)
 
-#print axioms deliver_frame_keeps_fields
 end StackGlue.Poll
