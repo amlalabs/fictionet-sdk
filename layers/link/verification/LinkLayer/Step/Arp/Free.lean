@@ -129,7 +129,7 @@ structure WriteRequestSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q
   table_held : (∀ entry ∈ q.arp.table, ArpEntryHasRow s entry) →
     ∀ entry ∈ q'.arp.table, ArpEntryHasRow s' entry
   requests_recorded : ArpRequestsRecorded s q → ArpRequestsRecorded s' q'
-  nd_same : (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val → q'.nd = q.nd)
+  nd_same : (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val → q'.nd = q.nd)
   not_dad : (∀ e ∈ es, (_root_.Link.Calls.rfc c).down e ≠ [] →
       ∀ t a opts ip icmp r w, e ≠ .dadNs t a opts ip icmp r w)
 

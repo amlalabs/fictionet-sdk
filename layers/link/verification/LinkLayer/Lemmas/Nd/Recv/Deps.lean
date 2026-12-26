@@ -77,7 +77,7 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
           (∃ r ∈ s.nd.routers.val, r.address ≠ 0#u128 ∧ d = r.until))
   found_duplicate_spec :
     ∀ (s : ArrayLink) (at' : Usize) (o : nd.Own),
-      at'.val < 4 → s.nd.own.val[at'.val]? = some o →
+      at'.val < 4 → s.nd.own.val[at'.val]? = some o → s.nd.own_len.val ≤ 4 →
       s.owed_up_start.val < 32 → s.owed_up_len.val ≤ 32 → s.upward_notices.val ≤ 32 →
       ∃ s', LinkLayerNdCore.FoundDuplicateSpecPost s at' o s'
   refresh_deadlines_spec :

@@ -1,5 +1,6 @@
 import LinkLayer.Effect.Discovery.Sending6
 import LinkLayer.Effect.Discovery.TimersWalk
+import LinkLayer.Effect.Discovery.Unsendable6
 import LinkLayer.Effect.Discovery.ExpireAnycastOwed
 import LinkLayer.Effect.Discovery.ArpKeptCore
 import LinkLayer.Effect.ArpKept
@@ -65,19 +66,10 @@ theorem apply6_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
 
 theorem unsendable6_step_kept {s s' : ArrayLink} {now : U64} {place : Usize}
     (h : discovery.Link.unsendable6 Mem s now place = ok s') : StepKept s s' := by
-  unfold discovery.Link.unsendable6 at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · obtain ⟨_, _, gaveUp, h⟩ := bind_pair_ok_elim h
-    refine (give_up_place_step_kept gaveUp).trans ?_
-    split at h
-    · exact forget6_step_kept h
-    · rw [ok.injEq] at h; rw [← h]; exact .refl _
-  · rw [ok.injEq] at h; rw [← h]; exact .refl s
+  obtain ⟨_, -, run⟩ := LinkEffect.unsendable6_run h
+  cases run with
+  | stays _ | full _ _ => exact .refl s
+  | ends _ giveUp forget => exact (give_up_place_step_kept giveUp).trans (forget6_step_kept forget)
 
 theorem neighbour_timer_step_kept {s s' : ArrayLink} {now : U64} {n : nd.Neighbour6}
     (h : discovery.Link.neighbour_timer Mem s now n = ok s') : StepKept s s' := by

@@ -140,12 +140,12 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       | Duplicate =>
         have hdad_dup : _root_.Link.Nd.Host.dadOnNsNonce ip.src (_root_.Link.Nd.Host.firstNonceSix os)
             (q.nd.dadNonce (ip6Of target)) o.dad.sent.val = .duplicate := hdad_rfc.symm
-        obtain ⟨s', hfd_ok, hs'_eq, hown_val', hup_len', hup_ring'⟩ :=
-          deps.found_duplicate_spec s idx o hidx4 ho inv.owed_up_start_lt hup_len
+        obtain ⟨s', hfd_ok, hs'_eq, hbound, hown_val', hup_len', hup_ring'⟩ :=
+          deps.found_duplicate_spec s idx o hidx4 ho inv.own_len_le inv.owed_up_start_lt hup_len
             (Nat.le_trans inv.upward_notices_le (by decide))
         obtain ⟨hends, _, ht_b, ht_a, ha_a, inv'⟩ :=
           found_duplicate_stateInv inv idx o o.dad hlt_val ho host
-            hs'_eq hown_val' hup_len' hup_ring' hm0
+            hs'_eq hbound hown_val' hup_len' hup_ring' hm0
         let n' : _root_.Link.Calls.NdState :=
           { q.nd with
             own := _root_.Link.Nd.Host.without q.nd.own (ip6Of o.address)

@@ -12,9 +12,10 @@ namespace LinkLayerNdCore
 attribute [local instance] LinkLayerNdCore.instDecidableEqOwnState_linkLayer
 
 /-- Pure spec for `discovery.Link.found_duplicate` (marks `own[at']` as `Duplicate` with
-`deadline = U64.MAX`, increments `generation` with `wrapping_add`, pushes `AddressReport.Duplicate`). -/
+`deadline = U64.MAX`, increments `generation` with `wrapping_add`, pushes `AddressReport.Duplicate`, and takes
+the next deadline of what is left). -/
 theorem found_duplicate_spec (s : ArrayLink) (at' : Usize) (o : nd.Own)
-    (hat : at'.val < 4) (ho : s.nd.own.val[at'.val]? = some o)
+    (hat : at'.val < 4) (ho : s.nd.own.val[at'.val]? = some o) (small : s.nd.own_len.val ≤ 4)
     (hup_st : s.owed_up_start.val < 32) (hup_len : s.owed_up_len.val ≤ 32)
     (hcap : s.upward_notices.val ≤ 32) :
     ∃ s', FoundDuplicateSpecPost s at' o s' := by
@@ -53,7 +54,8 @@ theorem found_duplicate_spec (s : ArrayLink) (at' : Usize) (o : nd.Own)
     owe_up_any_spec s0 (OwedUp.Address (.Duplicate o.address false)) hup_st hup_len hcap
   have hs' := owe_post.run
   have hs'_eq := owe_post.frame
-  refine ⟨s', { run := ?_, frame := ?_, own_set := ?_, len_le := owe_post.len_le, ring := owe_post.ring }⟩
+  obtain ⟨due, next, bound, -⟩ := next_due_spec s' (by rw [hs'_eq]; exact small)
+  refine ⟨{ s' with due }, { run := ?_, frame := ?_, bound, own_set := ?_, len_le := owe_post.len_le, ring := owe_post.ring }⟩
   · unfold discovery.Link.found_duplicate
     rw [mem_own_ref, Std.bind_ok, ho0, Std.bind_ok, mem_own_mut, array_as_mut_eq, Std.bind_ok]
     change (do
@@ -66,7 +68,8 @@ theorem found_duplicate_spec (s : ArrayLink) (at' : Usize) (o : nd.Own)
       let s4 := index_mut_back1 { o2 with deadline := core.num.U64.MAX }
       let t1_ := as_mut_back1 s4
       let (_, self1) ← Link.owe_up Mem { s with nd := { s.nd with own := t1_, generation := g } } (OwedUp.Address (.Duplicate o.address false))
-      ok self1) = ok s'
+      let due ← discovery.Link.next_due Mem self1
+      ok { self1 with due }) = ok { s' with due }
     rw [hmut1, Std.bind_ok]
     change (do
       let (s3, as_mut_back1) ← Mem.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut t
@@ -75,7 +78,8 @@ theorem found_duplicate_spec (s : ArrayLink) (at' : Usize) (o : nd.Own)
       let s4 := index_mut_back1 { o2 with deadline := core.num.U64.MAX }
       let t1_ := as_mut_back1 s4
       let (_, self1) ← Link.owe_up Mem { s with nd := { s.nd with own := t1_, generation := g } } (OwedUp.Address (.Duplicate o.address false))
-      ok self1) = ok s'
+      let due ← discovery.Link.next_due Mem self1
+      ok { self1 with due }) = ok { s' with due }
     rw [mem_own_mut, array_as_mut_eq, Std.bind_ok]
     change (do
       let (o2, index_mut_back1) ← t.to_slice.index_mut_usize at'
@@ -83,10 +87,13 @@ theorem found_duplicate_spec (s : ArrayLink) (at' : Usize) (o : nd.Own)
       let s4 := index_mut_back1 { o2 with deadline := core.num.U64.MAX }
       let t1_ := arrayMutBack t s4
       let (_, self1) ← Link.owe_up Mem { s with nd := { s.nd with own := t1_, generation := g } } (OwedUp.Address (.Duplicate o.address false))
-      ok self1) = ok s'
+      let due ← discovery.Link.next_due Mem self1
+      ok { self1 with due }) = ok { s' with due }
     rw [hmut2, Std.bind_ok]; simp only [lift, Std.bind_ok]
-    change (do let (_, self1) ← Link.owe_up Mem s0 (OwedUp.Address (.Duplicate o.address false)); ok self1) = ok s'
-    rw [hs', Std.bind_ok]; rfl
+    change (do let (_, self1) ← Link.owe_up Mem s0 (OwedUp.Address (.Duplicate o.address false))
+               let due ← discovery.Link.next_due Mem self1
+               ok { self1 with due }) = ok { s' with due }
+    rw [hs', Std.bind_ok, uncurry_apply_pair, next, Std.bind_ok]
   · rw [hs'_eq]
   · have : s'.nd = s0.nd := by rw [hs'_eq]
     rw [this]; exact ht1_val

@@ -205,7 +205,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     obtain rfl := h2.next
     exact { h.setEntry_agree t target none false with
             arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
-            owedUp_eq := by dsimp only; rw [h.owedUp_eq]
+            owedUp_perm := h.owedUp_perm.append_right _
             missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
   | dadNs t a opts _ _ _ _ =>
     replace h1 := LinkStep.dadNs_iff.mp h1
@@ -769,7 +769,6 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
     · simp only [hmc, Bool.false_eq_true, ↓reduceIte] at hrest
       obtain ⟨_, _, -, -, -, -, rfl⟩ := hrest; split <;> rfl
   | collect t _ => replace h := LinkStep.collect_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
-  | nsEnds t _ => obtain ⟨_, _, h⟩ := LinkStep.nsEnds_iff.mp h; obtain rfl := h.next; rfl
   | evict t _ _ =>
     obtain ⟨_, read⟩ := LinkStep.evict_iff.mp h
     exact read.frame.1
