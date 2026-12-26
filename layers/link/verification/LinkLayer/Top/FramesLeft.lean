@@ -7,7 +7,7 @@ import LinkLayer.Top.PreparedReady
 /-! # A poll that sends Link's own frames comes to an end
 
 `framesLeft now` is how many frames Link can still send of its own at `now`. A frame that `prepare` offers and `emit`
-writes takes one away (`emit_uses_up`), and no other call at that time adds one. -/
+writes takes one away (`emit_uses_up`), and no call of the sending side adds one at that time. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkEffect LinkLayerState LinkLayerArp LinkLayerReady LinkNoHangs

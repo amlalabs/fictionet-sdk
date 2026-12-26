@@ -198,7 +198,7 @@ theorem prepare_lower_ip_spec {R MB : Usize}
           cases Library.ok_inj h
           obtain ⟨_, rfl, hplen, hpbounds⟩ := hs2Some plan rfl
           have hipLt := ip_unsent_after_prepare_burst_lt hipPrep hunsent
-          refine .link (hs2N.trans hs1N) (fun K ready => by rw [hs1L]; exact K.header ready hhdr)
+          refine .link (asked := s1.link) (hs2N.trans hs1N) (fun K ready => by rw [hs1L]; exact K.header ready hhdr)
             (by unfold ipLeft; rw [hs2I, hs1I]; exact le_of_lt hipLt)
             (by simpa only [hs1N] using hlinkPrep)
             hplen hpbounds
