@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollTcpHostRan
+import TcpLayer.Top.Calls.DialSyn
 import TcpLayer.Top.Calls.LeftEntry
 import TcpLayer.Top.Calls.OpenedEntry
 import TcpLayer.Top.Calls.SentEntry
@@ -21,9 +22,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- What the entries among the steps have to do with the calls. -/
-structure CallsOnRecord (calls : List (TcpSettleCall × TcpSettleAnswer)) (steps : List TcpLayerTopJoin.TcpSettleEv) :
-    Prop where
+/-- What the entries among the steps, which come after `log`, have to do with the calls. -/
+structure CallsOnRecord (log : List TcpLayerTopJoin.TcpSettleEv) (calls : List (TcpSettleCall × TcpSettleAnswer))
+    (steps : List TcpLayerTopJoin.TcpSettleEv) : Prop where
   /-- Each name that a host call answered with is on the entry of that very OPEN. -/
   opened : ∀ (call : fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
     (nm : fictionet_interface_streams.tcp.TcpName) (out : List U8), (.inl call, .inl (.Named nm, out)) ∈ calls →
@@ -37,9 +38,14 @@ structure CallsOnRecord (calls : List (TcpSettleCall × TcpSettleAnswer)) (steps
   /-- The SENDs on record are those that TCP took, in order. -/
   sent : ∀ nm, TcpTop.sendsOf (TcpProtoSpec.HostForm.subLog nm (toHostLog (TcpLayerTopJoin.project steps))) =
     calls.flatMap (TcpTop.sentBy nm)
+  /-- Right after each active OPEN answered with a name, no SYN between its sockets waits. -/
+  quiet : ∀ place la lp ra rp data nm out,
+    (.inl (.OpenActive place la lp ra rp, data), .inl (.Named nm, out)) ∈ calls →
+    ∃ past later, steps = past ++ later ∧ TcpTop.OpenQuiet (log ++ past) nm (TcpTop.askedPair la ra lp rp)
 
-theorem CallsOnRecord.nil : CallsOnRecord [] [] :=
-  ⟨fun _ _ _ here => (List.not_mem_nil here).elim, fun _ _ _ _ entry => (List.not_mem_nil entry).elim, fun _ => rfl⟩
+theorem CallsOnRecord.nil {log : List TcpLayerTopJoin.TcpSettleEv} : CallsOnRecord log [] [] :=
+  ⟨fun _ _ _ here => (List.not_mem_nil here).elim, fun _ _ _ _ entry => (List.not_mem_nil entry).elim, fun _ => rfl,
+    fun _ _ _ _ _ _ _ _ here => (List.not_mem_nil here).elim⟩
 
 variable {TM B G C O : Type}
 
@@ -56,7 +62,9 @@ theorem CallsOnRecord.cons {next : fictionet_layer_tcp.Tcp TM B G C O} {question
     (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events)
     (after : TcpTop.TcpRel mem laws config key cookieKey deviceMtu next (log ++ es)
       (events ++ [.above (.call question), .up (.answer answer)]))
-    (rest : CallsOnRecord calls steps) : CallsOnRecord ((question, answer) :: calls) (es ++ steps) where
+    (quiet : ∀ place la lp ra rp data nm out, question = .inl (.OpenActive place la lp ra rp, data) →
+      answer = .inl (.Named nm, out) → TcpTop.OpenQuiet (log ++ es) nm (TcpTop.askedPair la ra lp rp))
+    (rest : CallsOnRecord (log ++ es) calls steps) : CallsOnRecord log ((question, answer) :: calls) (es ++ steps) where
   opened call nm out here := by
     rw [TcpLayerTopJoin.project_append, toHostLog_append]
     rcases List.mem_cons.mp here with is | later
@@ -77,6 +85,25 @@ theorem CallsOnRecord.cons {next : fictionet_layer_tcp.Tcp TM B G C O} {question
   sent nm := by
     rw [TcpLayerTopJoin.project_append, TcpLayerTopJoin.subLog_hostLog_append, TcpTop.sendsOf_append,
       TcpTop.sent_entry live after, rest.sent, List.flatMap_cons]
+  quiet place la lp ra rp data nm out here := by
+    rcases List.mem_cons.mp here with is | later
+    · obtain ⟨asked, answered⟩ := Prod.mk.inj is
+      exact ⟨es, steps, rfl, quiet _ _ _ _ _ _ _ _ asked.symm answered.symm⟩
+    · obtain ⟨past, more, rfl, opened⟩ := rest.quiet _ _ _ _ _ _ _ _ later
+      exact ⟨es ++ past, more, (List.append_assoc ..).symm, List.append_assoc .. ▸ opened⟩
+
+/-- An active OPEN that was answered with a name ran the host's call. -/
+private theorem open_ran {next : fictionet_layer_tcp.Tcp TM B G C O} {place : Usize} {la ra : addresses.Address}
+    {lp rp : U16} {data : Slice U8} {nm : fictionet_interface_streams.tcp.TcpName} {out : List U8}
+    (ran : (tcpHostApiWithSettleOn mem deviceMtu).call host now (.inl (.OpenActive place la lp ra rp, data)) =
+      ok (.inl (.Named nm, out), next)) :
+    fictionet_layer_tcp.Tcp.host_call mem host now (.OpenActive place la lp ra rp) = ok (.Named nm, next) := by
+  obtain ⟨⟨_, _⟩, called, is⟩ := Library.bind_ok_inv ran
+  obtain ⟨⟨_, _⟩, called, is'⟩ := Library.bind_ok_inv
+    ((TcpLayerTopInv.tcpHostApi_call_other mem (c := .OpenActive place la lp ra rp) trivial).symm.trans called)
+  cases Library.ok_inj is'
+  cases Library.ok_inj is
+  exact called
 
 /-- The relation after the calls, with the steps they added to TCP's log: none for no call. A log that went
 on from `from_` on the clock at `now` still does after them. `CallsOnRecord` says what the calls put on record, and
@@ -84,7 +111,7 @@ text that waited through them counts its wait as before. -/
 theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
     (live : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log events) :
     ∃ steps, TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu last (log ++ steps)
-        (events ++ tcpHostEvents calls) ∧ (calls = [] → steps = []) ∧ CallsOnRecord calls steps ∧
+        (events ++ tcpHostEvents calls) ∧ (calls = [] → steps = []) ∧ CallsOnRecord log calls steps ∧
       TcpTop.TextStood mem laws config key cookieKey deviceMtu host log last (log ++ steps) ∧
       (∀ from_,
         Stamped (TcpLayerTopJoin.openResolutionFormWithSettle config deviceMtu key cookieKey) from_ now log →
@@ -100,7 +127,9 @@ theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens now host c
         (cookieKey := cookieKey)).call now _ admitted live
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans native)
     obtain ⟨steps, done, _, onRecord, stood, stamped⟩ := ih after
-    exact ⟨es ++ steps, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, .cons live after onRecord,
+    exact ⟨es ++ steps, by simpa [tcpHostEvents, List.append_assoc] using done, nofun,
+      .cons live after (fun _ _ _ _ _ _ _ _ asked answered => by
+        subst asked answered; exact .of_open live after (open_ran ran)) onRecord,
       by simpa only [List.append_assoc] using ((TcpTop.TextStood.of_call fun _ _ _ _ rel' waited from_ =>
         from_.of_host_call live ran rel' waited).later es).trans after stood,
       fun from_ so_far => by
@@ -117,7 +146,7 @@ theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens now host c
   | sent place owned ran written _ ih =>
     obtain ⟨es, after, at', onTime⟩ := TcpLayerTopJoin.send_in_place_open _ _ live place owned ran written
     obtain ⟨steps, done, _, onRecord, stood, stamped⟩ := ih after
-    exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, .cons live after onRecord,
+    exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, .cons live after nofun onRecord,
       by simpa only [List.append_assoc] using ((TcpTop.TextStood.of_call fun _ _ _ _ rel' waited from_ =>
         from_.of_send_in_place live place ran rfl rel' waited).later es).trans after stood,
       fun from_ so_far => by
@@ -126,7 +155,7 @@ theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens now host c
     obtain ⟨es, after, at', onTime⟩ :=
       TcpLayerTopJoin.consume_in_place_open _ live _ place owned some_ held consumed
     obtain ⟨steps, done, _, onRecord, stood, stamped⟩ := ih after
-    exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, .cons live after onRecord,
+    exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, .cons live after nofun onRecord,
       by simpa only [List.append_assoc] using ((TcpTop.TextStood.of_call fun _ _ _ _ rel' waited from_ =>
         from_.of_consume_in_place live place consumed rfl rel' waited).later es).trans after stood,
       fun from_ so_far => by

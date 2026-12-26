@@ -1,4 +1,5 @@
-import LinkLayer.Inv.State.Invariant.Cooldown
+import LinkLayer.Inv.State.Invariant.ArpCounted
+import LinkLayer.Inv.State.Unheld
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
@@ -176,6 +177,8 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   nb_arp_unresolved_wanted : ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept → row.want = .Yes
   nb_arp_attempts : ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept →
     row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q row)
+  nb_arp_counted : ArpCounted s.neighbours.val q.arp.unanswered q.failed4
+  nb_hold_ends : ∀ row ∈ s.neighbours.val, HoldEnds s.now.val s.unreachable_ms.val row
   nb_arp_waiting : ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept →
     0 < row.sent.val → ∀ entry ∈ q.arp.table, entry.1.spa = bytes4 row.address →
       entry.2 + s.keep_ms.val ≤ s.now.val
@@ -286,14 +289,15 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
       if n.address == 0#u128 then none
       else (readSolicit n.want_ns).map (ip6Of n.address, ·))
   /-- Every solicitation to `a` went no later than the time `a`'s next one is
-  spaced from: its entry's `ns_spaced_from` while it has one, else `ns_unheld`
-  (where a new entry for `a` starts). -/
+  spaced from: its entry's `ns_spaced_from` while it has one, else what
+  `ns_unheld` has for it (where a new entry for `a` starts). -/
   nsTimes_bound : ∀ a t, t ∈ q.nd.nsTimes a →
     (∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ ip6Of n.address = a ∧
       ∃ l : U64, n.ns_spaced_from = .At l ∧ t ≤ l.val) ∨
     ((∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → ip6Of n.address ≠ a) ∧
-      ∃ u : U64, s.nd.ns_unheld = .At u ∧ t ≤ u.val)
-  ns_unheld_le : ∀ u : U64, s.nd.ns_unheld = .At u → u.val ≤ s.now.val
+      ∃ u : U64, lastAsked s.nd.ns_unheld a = .At u ∧ t ≤ u.val)
+  ns_unheld_le : NotAfter s.nd.ns_unheld s.now.val
+  ns_sourced : NsSourced s.nd.ns_unheld s.nd.cache.val q.nd.nsTimes
   /-- An entry's solicitations are spaced from a time no later than its
   timer's start, so each one is due within RetransTimer of `since`. -/
   cache_spaced_le_since : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
@@ -430,6 +434,25 @@ theorem StateInv.no_failed_of_used {c : _root_.Link.Calls.Config} {s : ArrayLink
   have found := (inv.nb_arp_cooldown used.address _ live).mpr ⟨row, inside, same, rfl⟩
   exact absurd (inv.nb_unfailed used member nonempty _ found) (Nat.not_le.mpr live)
 
+/-- An address has one row in use. -/
+theorem StateInv.row_unique {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) {row other : Neighbour} (member : row ∈ s.neighbours.val) (there : other ∈ s.neighbours.val)
+    (used : row.kept ≠ .Empty) (busy : other.kept ≠ .Empty) (same : row.address = other.address) : row = other := by
+  obtain ⟨i, insideI, rfl⟩ := List.getElem_of_mem member
+  obtain ⟨j, insideJ, rfl⟩ := List.getElem_of_mem there
+  by_contra differ
+  exact inv.nb_nodup i j (by simpa using insideI) (by simpa using insideJ) (fun equal => differ (by subst equal; rfl)) _ _
+    (List.getElem?_eq_getElem insideI) (List.getElem?_eq_getElem insideJ) used busy same
+
+/-- The row in use for an address counts all the requests for it since its last failure on record. -/
+theorem StateInv.row_counts {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) {row : Neighbour} (member : row ∈ s.neighbours.val) (used : row.kept ≠ .Empty) :
+    arpAttempts q.arp.unanswered q.failed4 (bytes4 row.address) = [] ∨
+      RowCounts row row.address (arpAttempts q.arp.unanswered q.failed4 (bytes4 row.address)) := by
+  refine (inv.nb_arp_counted row.address).imp_right fun ⟨other, there, counts⟩ => ?_
+  obtain rfl := inv.row_unique there member (by rw [counts.unresolved]; nofun) used counts.named
+  exact counts
+
 /-- Taking away the failures of an address of which none is in force changes no hold. -/
 theorem StateInv.arp_cooldown_filter {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (sender : U32)
@@ -539,6 +562,13 @@ theorem nb_clone_eq (v : Neighbour) :
 theorem up_clone_eq (v : OwedUp) :
     OwedUp.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
   simp [OwedUp.Insts.CoreCloneClone.clone]
+
+/-- Each solicitation on record went at the link's time or before. -/
+theorem StateInv.nsTimes_le {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) {a : _root_.Link.Nd.Ip6} {t : Nat} (went : t ∈ q.nd.nsTimes a) : t ≤ s.now.val := by
+  rcases inv.nsTimes_bound a t went with ⟨n, member, live, -, l, spaced, le⟩ | ⟨-, u, asked, le⟩
+  · exact le.trans ((inv.cache_fields n member live).spaced_le l spaced)
+  · exact le.trans (inv.ns_unheld_le.lastAsked asked)
 
 /-- Helper: when the Ethernet MAC check in `Link.new` passes (`(address[0] &&& 1#u8) = 0#u8`),
 `macOf address` is an individual MAC (`isGroup = false`). -/

@@ -20,13 +20,12 @@ variable {link headed waiting next : ArrayLink} {now : U64}
 
 /-- Until Link's wake after a `prepare` the lookup waits. -/
 private theorem LookupOwed.prepared {address : U32} (held : LookupOwed waiting address) (eth : EthernetAt waiting)
-    (addressed : 0 < waiting.addresses_len.val) (cleared : EmptyCleared waiting.neighbours) {o}
+    (cleared : EmptyCleared waiting.neighbours) {o}
     (ran : linkLayer.prepare waiting now = ok (o, next)) (free : next.deferred ≠ .At next.now) {wake t : U64}
     (wakes : linkLayer.wake next = ok wake) (soon : t.val < wake.val) : WaitsUntil next address t := by
   have after := (LookupsKept.prepare ran).owed held
-  obtain ⟨due, addresses⟩ := eth.prepare ran
   exact ⟨after.table, prepare_preserves emptyClearedKeeper cleared ran,
-    fun _ => after.waits due (addresses ▸ addressed) free wakes soon⟩
+    fun _ => after.waits (eth.prepare ran) free wakes soon⟩
 
 /-- Link had nothing to do, answered `Later` for an IPv4 hop, looked the hop up and prepared its next frame. -/
 theorem asked_waits {places : Usize} {defers : Prop} (called : LinkCalled places defers link)
@@ -55,9 +54,9 @@ theorem asked_waits {places : Usize} {defers : Prop} (called : LinkCalled places
   have idle : Idle headed := by rw [frame]; exact ⟨idle.frames, idle.timers⟩
   obtain ⟨timed, untimed⟩ := retry_waits eth ready table cleared idle (clock ▸ low) (clock ▸ same) to_ twice wanted (by simp [marked])
   refine ⟨fun w is t soon => (LookupsKept.prepare again).waits (timed w is t soon), fun is => ?_⟩
-  obtain ⟨held, addressed⟩ := untimed is
+  have held := untimed is
   exact ⟨(LookupsKept.prepare again).owed held, fun wake wakes t soon =>
-    held.prepared eth' addressed calledWaiting.ready.2.2.1 again (by simp [markedNext]) wakes soon⟩
+    held.prepared eth' calledWaiting.ready.2.2.1 again (by simp [markedNext]) wakes soon⟩
 
 /-- Only a link on Ethernet answers `Later`. -/
 theorem later_ethernet {request : fictionet_interface_packets.Frame U32}

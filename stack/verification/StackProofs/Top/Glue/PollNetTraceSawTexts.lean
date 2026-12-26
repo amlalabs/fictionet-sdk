@@ -75,8 +75,8 @@ private theorem PublicCall.texts (reached : PublicReached p before m)
 theorem PublicCall.Saw.texts (saw : call.Saw m next seen) (reached : PublicReached p before m) :
     PublicTextStood m before.sockets.tcp.host after.sockets.tcp.host (PublicObservation.tcpSteps seen) := by
   cases saw with
-  | tcp _ calls _ steps _ _ _ _ _ texts => rwa [(tcpRanSeen_steps steps calls)]
-  | poll _ _ _ _ _ _ _ _ texts => exact texts
+  | tcp _ calls _ steps _ _ _ _ _ texts => rwa [tcpRanSeen_tcpSteps steps calls]
+  | poll _ _ _ _ _ kept => exact kept.texts
   | receiveLimit => exact .same rfl
   | nothing _ free => exact PublicCall.texts (next := m) (seen := []) reached (.inl free)
   | udp _ _ record named => exact PublicCall.texts (next := m) (seen := []) reached (.inr (.inl ⟨record, named⟩))

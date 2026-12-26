@@ -100,19 +100,19 @@ theorem nonDecreasing_append_singleton {l : List (CallsEv Msg)} {ev : CallsEv Ms
 variable {M Bf Rn Rw Ow : Type}
 
 theorem calls_time_le_clock {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    (hClk : ClockInv mem laws receiveBytes key cookieKey deviceMtu s l) :
+    (hClk : ClockInv mem laws config key cookieKey deviceMtu s l) :
     ∀ e ∈ l, ∀ ta, e.time = some ta → ta ≤ s.clock.val := by
   intro e he ta hta
   rw [hClk.clock_eq]
-  exact latest_ge_of_mem (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) he hta
+  exact latest_ge_of_mem (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) he hta
 
 theorem effNow_eq_clock {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} (now : U64)
-    (hClk : ClockInv mem laws receiveBytes key cookieKey deviceMtu s l) :
-    (effNow s now).val = (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
+    (hClk : ClockInv mem laws config key cookieKey deviceMtu s l) :
+    (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
   rw [effNow_val, hClk.clock_eq]
   rfl
 

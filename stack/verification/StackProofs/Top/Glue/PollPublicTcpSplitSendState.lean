@@ -57,7 +57,7 @@ inductive TcpSendRoomCall (tcp : sockets.TcpMemory TM TE B G C O) (before : TcpS
   /-- The connection takes no data in its state. -/
   | notSending {slot : Usize} {entry : sockets.TcpEntry} {connection : fictionet_interface_streams.tcp.TcpName}
       (selected : TcpEntryAt tcp before handle slot entry) (named : TcpSendNamed tcp before slot entry connection)
-      (state : fictionet_layer_tcp.stream.Tcp.row_may_send tcp.fictionet_layer_tcpmemoryMemoryInst
+      (state : fictionet_layer_tcp.stream.Tcp.row_takes_send tcp.fictionet_layer_tcpmemoryMemoryInst
         before.host slot = ok false) :
       TcpSendRoomCall tcp before handle written (.Err .InvalidState) before
   /-- The send buffer is full. -/
@@ -65,7 +65,7 @@ inductive TcpSendRoomCall (tcp : sockets.TcpMemory TM TE B G C O) (before : TcpS
       {room : Option (Slice U8 × Slice U8)}
       {back : Option (Slice U8 × Slice U8) → fictionet_layer_tcp.Tcp TM B G C O}
       (selected : TcpEntryAt tcp before handle slot entry) (named : TcpSendNamed tcp before slot entry connection)
-      (state : fictionet_layer_tcp.stream.Tcp.row_may_send tcp.fictionet_layer_tcpmemoryMemoryInst
+      (state : fictionet_layer_tcp.stream.Tcp.row_takes_send tcp.fictionet_layer_tcpmemoryMemoryInst
         before.host slot = ok true)
       (lent : fictionet_layer_tcp.stream.Tcp.send_room tcp.fictionet_layer_tcpmemoryMemoryInst
         before.host connection = ok (room, back))
@@ -78,7 +78,7 @@ inductive TcpSendRoomCall (tcp : sockets.TcpMemory TM TE B G C O) (before : TcpS
       {connection : fictionet_interface_streams.tcp.TcpName} {first second : Slice U8}
       {back : Option (Slice U8 × Slice U8) → fictionet_layer_tcp.Tcp TM B G C O}
       (selected : TcpEntryAt tcp before handle slot entry) (named : TcpSendNamed tcp before slot entry connection)
-      (state : fictionet_layer_tcp.stream.Tcp.row_may_send tcp.fictionet_layer_tcpmemoryMemoryInst
+      (state : fictionet_layer_tcp.stream.Tcp.row_takes_send tcp.fictionet_layer_tcpmemoryMemoryInst
         before.host slot = ok true)
       (lent : fictionet_layer_tcp.stream.Tcp.send_room tcp.fictionet_layer_tcpmemoryMemoryInst
         before.host connection = ok (some (first, second), back))

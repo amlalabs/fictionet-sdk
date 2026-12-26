@@ -28,7 +28,8 @@ theorem PublicPollRan.arrivalMark {before after : p.State} {m : PublicModel p}
       := by
   obtain ⟨next, seen, follows, events, frames, bypass, read, over, limit, quiet, timed, at_, kept⟩ := ran
   exact ⟨next, seen, follows, events, frames, bypass, read, over, limit,
-    ⟨{ quiet.toPublicPollQuiet with }, quiet.tcpReports, quiet.udpErrors, quiet.texts⟩, timed, at_.arrivalMark mark, kept⟩
+    ⟨{ quiet.toPublicPollQuiet with }, quiet.tcpReports, quiet.udpErrors, quiet.placed, quiet.texts⟩, timed,
+    at_.arrivalMark mark, kept⟩
 
 #print axioms PublicPollAt.arrivalMark
 #print axioms PublicPollRan.arrivalMark

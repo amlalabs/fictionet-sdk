@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsTable
-import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrameBase
+import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
 import StackProofs.Effect.Stack.ConfigGen
 
 /-! # What a poll does to a room before it asks the device
@@ -42,7 +42,7 @@ theorem socketSet_failed_v6_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) 
   obtain ⟨_, failed, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨out, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := out
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := out
   obtain rfl := Library.ok_inj run
   exact .of_host (tcpFailedV6_kept laws slot failed) rfl rfl id id
 
@@ -69,7 +69,7 @@ theorem socketSet_pull_transports_frame (laws : TcpStorageLaws TcpMem) (law : Sl
 theorem sync_sockets_slow_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {s : iface.InterfaceOf R MB}
     {before after : Socks} (run : iface.InterfaceOf.sync_sockets_slow tcp udp s before = ok after) :
     TcpSlotFrame tcp slot before.tcp after.tcp := by
-  obtain ⟨_, _, _, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
+  obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   have last := socketSet_unblocked_frame (udp := udp) laws slot sync.unblocked
   refine TcpSlotFrame.trans ?_ last
   exact .of_host (.of_rows rfl) rfl rfl id id

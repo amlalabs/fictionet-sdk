@@ -36,7 +36,7 @@ theorem routed_first_poll_unused_udp {r0 r1 : routes.Route4} {sources : fictione
   obtain ⟨_, _, start, _, _, now, unchanged, _, _, _, _, _, _, _, _, _, _, _, _, polled, _, _, _, noUdp, _⟩ := first
   obtain ⟨x, rowsNow, free, emptyRx, emptyTx, txStart, txTail, metaSize, paySize, _⟩ :=
     standard_owned_udp_initial_rows start
-  obtain ⟨_, _, _, _, _, _, _, _, newSet, _, _, _, _, _, unused, udpRowsEq, _, _, _, idle⟩ := start
+  obtain ⟨_, _, _, _, _, _, _, _, newSet, _, _, _, _, _, unused, udpRowsEq, _, _, idle⟩ := start
   have fields := socket_set_new_fields newSet
   have addr : x.address = none := by
     have initial : ss.udp.udp.rows.slice.val[0]? = some x := by rw [rowsNow]; rfl
@@ -59,9 +59,7 @@ theorem routed_first_poll_unused_udp {r0 r1 : routes.Route4} {sources : fictione
         addresses := configured.stack.addresses
         size4_max := 1480#usize
         size6_max := 1460#usize
-        rows }
-      payload4_max := 1472#usize
-      payload6_max := 1452#usize },
+        rows } },
     config_gen := gen }
   have pollRun := bare_ip_loopback_first_poll configured ss synced stamp now unchanged ready.medium
     idle.generation ready.generation syncRun
@@ -78,7 +76,5 @@ theorem routed_first_poll_unused_udp {r0 r1 : routes.Route4} {sources : fictione
   refine ⟨?_, noUdp, routedCheckedRow x, ?_, free, emptyRx, emptyTx, txStart, txTail, metaSize, paySize⟩
   · exact (congrArg (fun set : AppVecSockets => set.udp.entries.slice.val) outEq).trans unused
   · exact (congrArg (fun set : AppVecSockets => set.udp.udp.rows.slice.val) outEq).trans syncedRows
-
-#print axioms routed_first_poll_unused_udp
 
 end StackGlue.Poll

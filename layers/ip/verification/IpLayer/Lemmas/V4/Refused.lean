@@ -103,7 +103,7 @@ theorem mayReport4Bool_elim (a : v4.Cast4) (l : fictionet_interface_packets.Link
 /-- What `v4.held` hands up as `u` for a whole IPv4 datagram `unit` that it hands
 to ICMP's error delivery. -/
 structure V4HeldIcmpError
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (cast : fictionet_interface_packets.LinkCast) (unit : Slice U8)
     (u : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8))) : Prop where
@@ -115,7 +115,7 @@ structure V4HeldIcmpError
 
 /-- What `v4.held` hands up as `u` for a whole IPv4 datagram `unit` it delivers. -/
 structure V4HeldDelivered
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (cast : fictionet_interface_packets.LinkCast) (unit : Slice U8)
     (u : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8))) : Prop where
@@ -134,7 +134,7 @@ returns `some u` with `Recv4` (non-ICMP) or `RecvIcmp4 + Answer4` (ICMP error),
 or `none` when not destined for a transport. -/
 theorem v4_held_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hcfg : host.config = c) (hok : ConfigOk c e4 e6 g4 g6)
     (none4 : ∀ a, v4.Host.any_ip_ours4 mem host a = ok false)
@@ -550,7 +550,7 @@ theorem v4_time_exceeded_witness (src dst : U32) (ttl : U8) (quote : Bytes)
 /-- What `v4_expirable_of_zero` needs of an IPv4 reassembly's offset-zero fragment `z`
 of the datagram from `src` to `dst` with protocol `prot`. -/
 structure ZeroExpirable4
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (src dst : U32) (prot : U8) (z : FictionetSpec.Ip.Host.Zero) : Prop where
   header_take : z.invoking.take (v4HeaderLen z.invoking) = z.header
   trusted : V4HeaderTrusted z.invoking
@@ -567,7 +567,7 @@ structure ZeroExpirable4
 /-- Unconditional `V4ExpirableWith` witness for any IPv4 reassembly entry whose
 offset-zero fragment (if present) satisfies `SlotMatches` (proving `IpInv.reasmV4Ok`). -/
 theorem v4_expirable_of_zero
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
     (r : FictionetSpec.Ip.Host.Reassembly) (src dst : U32) (prot : U8)
     (hz_inv : ∀ z, r.zero = some z → ZeroExpirable4 c e4 e6 g4 g6 src dst prot z)

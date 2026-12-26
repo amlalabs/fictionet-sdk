@@ -17,7 +17,7 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {c c₀ : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+  {c c₀ : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {g4 : List U32} {g6 : List U128} {h : Hosted} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
   {st : IpEvolvedState} {p : List UInt8} {destination : U128}
 

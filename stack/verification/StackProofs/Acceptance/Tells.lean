@@ -87,16 +87,19 @@ def Ends (o : Offsets) (s : Settings) (r : Records) (calls : List UserCall) (nm 
       ended (proj (entries log)) = true ∨ userEnded log = true)
 
 /-- Why `accept` was refused: as its LISTEN, or the options the listener gives a connection. -/
-inductive AcceptRefused (r : Records) (g : Program) (listener : sockets.listener.Listening) :
+inductive AcceptRefused (s : Settings) (r : Records) (g : Program) (listener : sockets.listener.Listening) :
     sockets.listener.AcceptError → Prop where
   | handle (h : sockets.TcpHandle) (has : listener.row = some h) (unknown : h ∉ g.tcps) :
-      AcceptRefused r g listener .InvalidHandle
-  | port (zero : listener.«local».port = 0#u16) : AcceptRefused r g listener .Unaddressable
-  | option (zero : listener.options.hop_limit = some 0#u8) : AcceptRefused r g listener .InvalidOption
+      AcceptRefused s r g listener .InvalidHandle
+  | port (zero : listener.«local».port = 0#u16) : AcceptRefused s r g listener .Unaddressable
+  | option (zero : listener.options.hop_limit = some 0#u8) : AcceptRefused s r g listener .InvalidOption
   /-- The program made the socket's connection itself. -/
   | state (h : sockets.TcpHandle) (has : listener.row = some h) (no : g.listens h = none) :
-      AcceptRefused r g listener .InvalidState
-  | names (used : NamesUsed r) : AcceptRefused r g listener .InvalidState
+      AcceptRefused s r g listener .InvalidState
+  /-- As for a LISTEN: "If there is no room to create a new connection, return "error: insufficient resources"" (RFC 9293 3.10.1). -/
+  | reset (h : sockets.TcpHandle) (has : listener.row = some h) (full : NoRoomForReset s r g h) :
+      AcceptRefused s r g listener .InvalidState
+  | names (used : NamesUsed r) : AcceptRefused s r g listener .InvalidState
 
 /-- Why CLOSE closed nothing: the socket is unknown, or it has no connection, or one that is over
 ("If the user does not have access to this connection, return 'error: connection illegal for this
@@ -106,6 +109,7 @@ def CloseRefused (o : Offsets) (s : Settings) (r : Records) (g : Program) (h : s
   | .unknownHandle => h ∉ g.tcps
   | .noConnection => h ∈ g.tcps ∧ ∀ nm, g.nm h = some nm → Over o s r nm
 
+open Classical in
 /-- What a TCP call told its caller. `calls` is what TCP's record says the user did in
 it, `r` the records after it; `g` is what the program knew, and `g'` what it knows now. -/
 def TellsTcp (o : Offsets) (s : Settings) (r : Records) (step : Step) (calls : List UserCall) (g g' : Program) :
@@ -137,7 +141,7 @@ def TellsTcp (o : Offsets) (s : Settings) (r : Records) (step : Step) (calls : L
               ConnectionNow o s r nm fun c log => handshakeDone c.agreed log = false)) ∨
             Relisted calls g g' r h listener)
   | .tcpAccept listener (.Err e) kept => (∀ c ∈ calls, AroundOpen (listener.row.bind g.nm) none c) ∧ g' = g ∧
-      kept = listener ∧ AcceptRefused r g listener e
+      kept = listener ∧ AcceptRefused s r g listener e
   | .tcpClose h .closed => h ∈ g.tcps ∧ g' = g.ending h (some .closing) ∧ g.over h ≠ some .aborted ∧ g.over h ≠ some .reset ∧ ∃ n, g.nm h = some n ∧ (calls = [.closed n] ∨
       (Refusals calls ∧ ConnectionNow o s r n fun _ log => ended (proj (entries log)) = false ∧ userEnded log = true))
   | .tcpClose h no => Refusals calls ∧ g' = g.ending h none ∧ CloseRefused o s r g h no
@@ -150,7 +154,9 @@ def TellsTcp (o : Offsets) (s : Settings) (r : Records) (step : Step) (calls : L
   | .tcpRemove h (.Ok ()) => h ∈ g.tcps ∧ Ends o s r calls (g.nm h) .aborted ∧ g' = g.withoutTcp h
   | .tcpAbort h (.Err _) | .tcpRelease h (.Err _) | .tcpRemove h (.Err _) => h ∉ g.tcps ∧ calls = [] ∧ g' = g
   | .tcpOptions h asked (.Ok ()) => h ∈ g.tcps ∧
-      g' = { g with options := put g.options h asked, answered := put g.answered h none } ∧
+      g' = { g with
+        options := put g.options h asked, answered := put g.answered h none
+        timeout := put g.timeout h (if ∃ nm, g.nm h = some nm ∧ Over o s r nm then g.timeout h else asked.timeout) } ∧
       asked.hop_limit ≠ some 0#u8 ∧
       (∀ c ∈ calls, (∃ n v, c = .set n v ∧ g.nm h = some n) ∨ ∃ call why, c = .refused call why) ∧
       ∀ nm, g.nm h = some nm → RunsWith (userCalls r.tcpEvents) nm asked
@@ -187,6 +193,15 @@ def TellsTcp (o : Offsets) (s : Settings) (r : Records) (step : Step) (calls : L
   | .tcpError h (.Err _) | .tcpAbandoned h (.Err _) => calls = [] ∧ h ∉ g.tcps ∧ g' = g
   | _ => calls = []
 
+/-- The source a send asks for: the address it names, or the one its socket is bound to; `none` leaves it to the host. The unspecified
+address names none. For IPv4 the host then chooses, whatever the socket is bound to (Linux v6.12, `ip_cmsg_send` in
+net/ipv4/ip_sockglue.c and `udp_sendmsg` in net/ipv4/udp.c), but by the permission 0.0.0.0 is the source. For IPv6, "if an address is
+currently bound to the socket, it is used as the source address" (RFC 3542 6.2). -/
+def Program.asksSource (g : Program) (h : sockets.UdpHandle) (to_ : sockets.udp.UdpTo) : Option addresses.Address :=
+  match to_.«local» with
+  | none => g.bound h
+  | some a => if valueOf a ≠ 0 then some a else if isV6 a then g.bound h else if g.permitted h then some a else none
+
 /-- `sent` was queued as the program asked, and it is one that can go: to an address and a port that
 name something, no longer than UDP's length can say (RFC 768), and from an address of the host (RFC
 1122 4.1.3.6), from one that is left to the interface, or from 0.0.0.0 by the permission, to the
@@ -196,8 +211,12 @@ structure QueuedAs (s : Settings) (r : Records) (sent : Datagram) (g : Program) 
   port : g.port h = some (sent.slot, sent.srcPort)
   dest : sent.to_ = to_
   data : sent.data = data
-  /-- The source is the one asked for, where the caller named it. -/
-  source : ∀ a, to_.«local».orElse (fun _ => g.bound h) = some a → sent.source = a
+  /-- The source is the one asked for, of the family of the remote. -/
+  source : ∀ a, g.asksSource h to_ = some a → sent.source = a
+  family : ∀ a, to_.«local» = some a → isV6 a = isV6 to_.remote.address
+  /-- Where the unspecified address leaves it to the host, it is one the host may choose for the remote: "the networking software MUST
+  choose a source address" (RFC 1122 3.3.4.2). -/
+  chosen : to_.«local» ≠ none → g.asksSource h to_ = none → SourceFor s r addressing to_.remote.address (some sent.source)
   held : g.anyIp = true ∨ Unspecified sent.source ∨ (HoldsNow addressing sent.source ∧ ¬ Tentative s r addressing sent.source)
   remote : ¬ Unspecified to_.remote.address ∧ to_.remote.port ≠ 0#u16 ∧ isV6 sent.source = isV6 to_.remote.address
   long : (if isV6 to_.remote.address then 8 else 28) + sent.data.length ≤ 65535

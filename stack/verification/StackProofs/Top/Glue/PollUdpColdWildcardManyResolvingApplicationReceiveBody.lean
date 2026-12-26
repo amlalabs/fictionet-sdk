@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationReceiveNative
+import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationFrame
 import StackProofs.Top.Glue.PollUdpColdWildcardManyArrive
 import StackProofs.Top.Glue.PollUdpRetainedBundleCalls
 

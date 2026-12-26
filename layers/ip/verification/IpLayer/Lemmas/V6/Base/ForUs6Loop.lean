@@ -285,11 +285,11 @@ private theorem for_us6_loop_spec
 address or a group it is in, and no interface-local group but on a loopback link. -/
 theorem for_us6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (loopback : host.config.loopback = c.loopback)
     (addresses : ∃ held, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok held ∧
-      host.v6_len.val ≤ held.length ∧ held.val.take host.v6_len.val = e6)
+      host.v6_len.val ≤ held.length ∧ held.val.take host.v6_len.val = e6.held)
     (groupsLen : host.groups6_len.val ≤ 8)
     (groupsTake : host.groups6.val.take host.groups6_len.val = g6)
     (multicast : ∀ g ∈ g6, g.val / 2 ^ 120 = 255) (d : U128)
@@ -350,7 +350,7 @@ theorem for_us6_spec
         subst hgd'
         exact Or.inr ⟨multicast g hg, g, hg, rfl⟩
 
-theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6) (P : List UInt8) :
     Addressed6 (hostOf c e4 e6 g4 g6) P ↔
       (multicast6 (source6 P) = false ∧ loopback6 (source6 P) = false) ∧
@@ -436,7 +436,7 @@ theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : Li
 /-- A stored packet's source legality is unchanged by configuration.
 Current destination admission can be supplied by a newly admitted packet
 with the same destination. -/
-theorem addressed6_of_source_and_current_destination (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem addressed6_of_source_and_current_destination (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (hok : ConfigOk c e4 e6 g4 g6)
     (stored current : Bytes)
     (sourceLegal : multicast6 (source6 stored) = false ∧ loopback6 (source6 stored) = false)
@@ -448,7 +448,7 @@ theorem addressed6_of_source_and_current_destination (c : Config) (e4 : List Cid
   exact ⟨sourceLegal, ((addressed6_iff c e4 e6 g4 g6 hok current).mp isAdmitted).2⟩
 
 
-theorem addressed6_of_current_destination (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem addressed6_of_current_destination (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (hok : ConfigOk c e4 e6 g4 g6)
     (storedCfg : HostConfig) (stored current : Bytes)
     (wasAdmitted : Addressed6 storedCfg stored)
@@ -482,8 +482,8 @@ theorem addressed6_static_dst_props (cfg : HostConfig) (p : Bytes) (h40 : 40 ≤
 
 
 /-- With no unspecified address in use, `::` is none of the host's own. -/
-theorem own6_unspecified {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    (held : ∀ e ∈ e6, e.address.val ≠ 0) : (hostOf c e4 e6 g4 g6).own6 (natBytes 16 0) = false := by
+theorem own6_unspecified {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+    (held : ∀ e ∈ e6.held, e.address.val ≠ 0) : (hostOf c e4 e6 g4 g6).own6 (natBytes 16 0) = false := by
   rw [hostOf_own6, List.any_eq_false]
   intro e member same
   exact held e member (natBytes16_inj e.address.val 0 (u128_lt _) (by norm_num) (beq_iff_eq.mp same).symm)
@@ -530,13 +530,13 @@ theorem addressed6_destined (cfg : HostConfig) (unspecified : cfg.own6 (natBytes
 
 /-! ## `protocolConfig6` = `Ipv6Walk.C`, `quotedUpper` = `chainUpperAt`, `walkChain` ↔ `walkFrom` -/
 
-theorem upperHeaderSize_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (nh : Nat) (b : Bytes) :
+theorem upperHeaderSize_hostOf (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (nh : Nat) (b : Bytes) :
     upperHeaderSize (protocolConfig6 (hostOf c e4 e6 g4 g6)) nh b = upperHeaderSize Ipv6Walk.C nh b := by
   unfold upperHeaderSize protocolConfig6 hostOf RfcFormIpReading.ipHostOf Ipv6Walk.C
   dsimp only
   split_ifs <;> first | rfl | omega
 
-theorem chainHeaderSize_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (nh : Nat) (b : Bytes) :
+theorem chainHeaderSize_hostOf (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (nh : Nat) (b : Bytes) :
     chainHeaderSize (protocolConfig6 (hostOf c e4 e6 g4 g6)) nh b = chainHeaderSize Ipv6Walk.C nh b := by
   refine v6_bytes_strong_rec (P := fun b => ∀ nh,
     chainHeaderSize (protocolConfig6 (hostOf c e4 e6 g4 g6)) nh b = chainHeaderSize Ipv6Walk.C nh b) (fun b ih => ?_) b nh
@@ -561,12 +561,12 @@ theorem chainHeaderSize_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) 
           · rw [v6_dif_f hfit]; try rw [v6_dif_f hfit]
     · rw [v6_if_f hext, v6_if_f hext, upperHeaderSize_hostOf]
 
-theorem chainComplete_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (nh : Nat) (b : Bytes) :
+theorem chainComplete_hostOf (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (nh : Nat) (b : Bytes) :
     chainComplete (protocolConfig6 (hostOf c e4 e6 g4 g6)) nh b = chainComplete Ipv6Walk.C nh b := by
   unfold chainComplete
   rw [chainHeaderSize_hostOf]
 
-theorem walkOptions_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem walkOptions_hostOf (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (isHbh : Bool) (hdrPos basePl pos : Nat) (b : Bytes) :
     walkOptions (protocolConfig6 (hostOf c e4 e6 g4 g6)) isHbh hdrPos basePl pos b =
       walkOptions Ipv6Walk.C isHbh hdrPos basePl pos b := by
@@ -594,7 +594,7 @@ theorem walkOptions_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 
               Ipv6Walk.C.recognizesOption t.toNat := rfl
           simp only [hrec, hopt]
 
-theorem walkChain_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem walkChain_hostOf (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (pl nh nhPos : Nat) (fromHdr : Bool) (pos : Nat) (l : Bytes) (basePl : Nat) :
     walkChain (protocolConfig6 (hostOf c e4 e6 g4 g6)) pl nh nhPos fromHdr pos l basePl =
       withoutIpsec (walkChain Ipv6Walk.C pl nh nhPos fromHdr pos l basePl) nhPos := by
@@ -680,7 +680,7 @@ theorem walkChain_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : 
     simp only [h51, h50, or_self, false_and, named, ↓reduceIte]
     exact noIpsec _ rfl
 
-theorem ipv6Walk_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (b : Bytes) :
+theorem ipv6Walk_hostOf (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (b : Bytes) :
     ipv6Walk (protocolConfig6 (hostOf c e4 e6 g4 g6)) b =
       withoutIpsec (ipv6Walk Ipv6Walk.C b) 6 := by
   unfold ipv6Walk
@@ -702,7 +702,7 @@ theorem ipv6Walk_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : L
     · rfl
   · rw [walkChain_hostOf]
 
-theorem earlyHbhError_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (b : Bytes) :
+theorem earlyHbhError_hostOf (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (b : Bytes) :
     v6EarlyHbhError (protocolConfig6 (hostOf c e4 e6 g4 g6)) b = v6EarlyHbhError Ipv6Walk.C b := by
   unfold v6EarlyHbhError
   split_ifs
@@ -711,7 +711,7 @@ theorem earlyHbhError_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g
 
 /-- What an IPv6 packet means to this host: nothing when it brings an AH or ESP, else what it
 means to a node with IPsec. -/
-theorem ipv6Meaning_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (b : Bytes) :
+theorem ipv6Meaning_hostOf (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (b : Bytes) :
     ipv6Meaning (protocolConfig6 (hostOf c e4 e6 g4 g6)) b =
       match (ipv6Walk Ipv6Walk.C b).result with
       | .ok (.ipsec _ _) => none
@@ -742,7 +742,7 @@ theorem ipv6Meaning_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 
 /-- The errors an IPv6 packet has at this host: those it has at a node with IPsec but for a
 malformed AH or ESP, and an unrecognized Next Header at the field that names an AH or ESP,
 whole or malformed. -/
-theorem ipv6HasError_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (b : Bytes) (e : Ipv6Error) :
+theorem ipv6HasError_hostOf (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (b : Bytes) (e : Ipv6Error) :
     Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) b e ↔
       (Ipv6HasError Ipv6Walk.C b e ∧ ∀ at_, e ≠ .ipsecMalformed at_) ∨
       (b.length ≥ 40 ∧ v6Version b = 6 ∧ b.length ≥ 40 + v6PacketPayloadLength b ∧

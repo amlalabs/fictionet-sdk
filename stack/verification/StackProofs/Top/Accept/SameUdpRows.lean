@@ -1,0 +1,107 @@
+import StackProofs.Top.Accept.UdpNamedLookup
+import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeLayer
+import StackProofs.Top.Glue.PollPublicUdpSplitSendTable
+
+/-! # The UDP rows over a call that takes no datagram
+
+Such a call leaves each row's tag, state and generation, and an arrival goes behind the datagrams that wait
+(`SameUdpRows`). So the first datagram of each socket stays the first one (`UdpHeadIs.same_rows`).
+
+Nothing here is a clause of the whole-stack statement. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll
+
+variable {p : PublicProfile}
+
+/-- Every UDP row is there still, and its receive queue only grew. -/
+abbrev UdpQueuesGrown (set set' : p.Sockets) : Prop :=
+  ∀ slot row, (udpRowsOf p.udp).row set.udp.udp.rows slot = ok (some row) →
+    ∃ row', (udpRowsOf p.udp).row set'.udp.udp.rows slot = ok (some row') ∧
+      UdpRxGrown (udpMemOf p.udp) row.rx row'.rx
+
+theorem UdpQueuesGrown.of_same {set set' : p.Sockets}
+    (same : ∀ j, (udpRowsOf p.udp).row set'.udp.udp.rows j = (udpRowsOf p.udp).row set.udp.udp.rows j) :
+    UdpQueuesGrown set set' :=
+  fun slot row read => ⟨row, (same slot).trans read, .refl _⟩
+
+/-- One row was written, with the receive queue it had. -/
+theorem UdpQueuesGrown.of_row {set set' : p.Sockets} {slot : Usize} {row next : Socket p.U p.P}
+    (read : (udpRowsOf p.udp).row set.udp.udp.rows slot = ok (some row))
+    (wrote : (udpRowsOf p.udp).row set'.udp.udp.rows slot = ok (some next)) (rx : next.rx = row.rx)
+    (other : ∀ j, j ≠ slot →
+      (udpRowsOf p.udp).row set'.udp.udp.rows j = (udpRowsOf p.udp).row set.udp.udp.rows j) :
+    UdpQueuesGrown set set' := by
+  intro at_ was here
+  by_cases is : at_ = slot
+  · subst is
+    cases Library.ok_inj (read.symm.trans here)
+    exact ⟨_, wrote, rx ▸ .refl _⟩
+  · exact ⟨was, (other at_ is).trans here, .refl _⟩
+
+/-- Every UDP row of the two sets has the same tag and generation, and its receive queue only grew. -/
+structure SameUdpRows (set set' : p.Sockets) : Prop where
+  back : ∀ row e', UdpEntryAt set' row e' →
+    ∃ e, UdpEntryAt set row e ∧ e'.tag = e.tag ∧ e'.generation = e.generation
+  forth : ∀ row e, UdpEntryAt set row e →
+    ∃ e', UdpEntryAt set' row e' ∧ e'.tag = e.tag ∧ e'.generation = e.generation
+  queues : UdpQueuesGrown set set'
+
+theorem SameUdpRows.of_entries {set set' : p.Sockets} (entries : set'.udp.entries = set.udp.entries)
+    (queues : UdpQueuesGrown set set') : SameUdpRows set set' where
+  back _ e at_ := ⟨e, by simpa only [UdpEntryAt, entries] using at_, rfl, rfl⟩
+  forth _ e at_ := ⟨e, by simpa only [UdpEntryAt, entries] using at_, rfl, rfl⟩
+  queues := queues
+
+theorem SameUdpRows.refl (set : p.Sockets) : SameUdpRows set set :=
+  .of_entries rfl fun _ row read => ⟨row, read, .refl _⟩
+
+/-- Rows that aged have receive queues that only grew. -/
+theorem _root_.StackGlue.Poll.UdpRowsAged.queues {set set' : p.Sockets}
+    (aged : UdpRowsAged (udpMemOf p.udp) set.udp.udp.rows set'.udp.udp.rows) : UdpQueuesGrown set set' :=
+  fun slot row read => (aged.some_ slot row read).imp fun _ next => ⟨next.1, next.2.rx⟩
+
+/-- The first datagram of a socket stays the first one where its entry has the same tag and its queue only grew. -/
+theorem UdpHeadIs.grown {table table' : p.UdpTable} {h : sockets.UdpHandle} {d : List U8 × sockets.udp.UdpTo}
+    (head : UdpHeadIs table h d)
+    (entry : ∃ es' e', p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref table'.entries = ok es' ∧
+      es'.val[h.row.val]? = some e' ∧ e'.tag = h.tag)
+    (queue : ∀ slot row, slot.val = h.row.val → (udpRowsOf p.udp).row table.udp.rows slot = ok (some row) →
+      ∃ row', (udpRowsOf p.udp).row table'.udp.rows slot = ok (some row') ∧
+        UdpRxGrown (udpMemOf p.udp) row.rx row'.rx) : UdpHeadIs table' h d := by
+  obtain ⟨slot, row, _, m, rest, _, _, found, rfl⟩ := head
+  obtain ⟨es', e', read, here, tag⟩ := entry
+  obtain ⟨place, _⟩ := udp_selected found.rowOf
+  obtain ⟨row', now, grown⟩ := queue slot row place found.read
+  obtain ⟨more, met, pay, view, octets⟩ := grown _ _ _ found.view
+  obtain ⟨_, back, again, access⟩ := p.storage.udpLayer.rows.1 table'.udp.rows slot
+  obtain rfl := Library.ok_inj (again.symm.trans now)
+  refine ⟨slot, row', back, m, rest ++ more, met, pay, ⟨?_, now, access, view, found.datagram⟩, ?_⟩
+  · rw [udpRow_of_eq read, here]
+    simp only [tag, ↓reduceIte]
+    exact congrArg (fun x => ok (core.result.Result.Ok x)) (UScalar.eq_of_val_eq (by rw [place]; scalar_tac))
+  · rw [udpReadOctets, udpReadOctets, octets m List.mem_cons_self]
+
+theorem UdpHeadIs.same_rows {set set' : p.Sockets} (rows : SameUdpRows set set') {h : sockets.UdpHandle}
+    {d : List U8 × sockets.udp.UdpTo} (head : UdpHeadIs set.udp h d) : UdpHeadIs set'.udp h d := by
+  obtain ⟨_, _, _, _, _, _, _, found, -⟩ := id head
+  obtain ⟨place, es, e, read, here, tag⟩ := udp_selected found.rowOf
+  obtain ⟨e', ⟨es', read', here'⟩, same, -⟩ := rows.forth h.row e ⟨es, read, by rw [← place]; exact here⟩
+  exact head.grown ⟨es', e', read', here', same.trans tag⟩ fun slot row _ => rows.queues slot row
+
+/-- A minted handle whose queue has a first datagram is held. -/
+theorem ProgramOf.udp_head_held {o : Offsets} {s : Settings} {state : p.State} {g : Program} {r : Records}
+    (program : ProgramOf o s state g r) {h : sockets.UdpHandle} (minted : h.tag ≠ 0#u64)
+    {d : List U8 × sockets.udp.UdpTo} (head : UdpHeadIs state.sockets.udp h d) : h ∈ g.udps := by
+  obtain ⟨_, _, _, _, _, _, _, found, -⟩ := head
+  obtain ⟨_, e, _, _, _, named⟩ := udp_selected_named minted found.rowOf
+  exact (program.udps h).mpr ⟨e, named⟩
+
+#print axioms UdpHeadIs.same_rows
+
+end StackAccept

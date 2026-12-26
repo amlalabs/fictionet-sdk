@@ -34,6 +34,7 @@ local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
 variable (tcp udp) in
+
 /-- What the two public wake reads answer at a state: the deadline of the
 joined layers, its four sources, and both answers at every timestamp. -/
 structure PublicWakeObserved (s : iface.InterfaceOf R MB) (ss : Socks) : Prop where
@@ -289,10 +290,5 @@ theorem public_wake_observed_after_first_poll
     tcpSound liveFirst installedFirst firstTable calls tagged
 
 end Reached
-
-#print axioms public_wake_observed
-#print axioms public_wake_observed_after_calls
-#print axioms public_wake_observed_after_startup
-#print axioms public_wake_observed_after_first_poll
 
 end StackGlue.Poll

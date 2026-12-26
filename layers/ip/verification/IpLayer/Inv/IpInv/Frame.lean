@@ -21,7 +21,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 namespace IpInvFrame
 
 theorem inv0_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
-    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q : Whole.State) :
     IpInv0 mem c e4 e6 g4 g6 s q ↔ ∀ f : Fld, f.holds mem c e4 e6 g4 g6 s q := by
   constructor
@@ -82,7 +82,7 @@ theorem inv0_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Conf
         sixFit := h .sixFit }
 
 theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
-    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q : Whole.State) :
     IpInv mem c e4 e6 g4 g6 s q ↔ ∀ f : InvFld, f.holds mem c e4 e6 g4 g6 s q := by
   constructor
@@ -149,7 +149,7 @@ theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Confi
 none of them. -/
 theorem inv0_frame
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
-    {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q' : Whole.State}
     (h : IpInv0 mem c e4 e6 g4 g6 s q) (changed : List Part) (specChanged : List SpecPart)
     (same : ∀ p, p ∉ changed → p.Same s s')
@@ -168,7 +168,7 @@ theorem inv0_frame
 none of them. -/
 theorem inv_frame
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
-    {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q' : Whole.State}
     (h : IpInv mem c e4 e6 g4 g6 s q) (changed : List Part) (specChanged : List SpecPart)
     (same : ∀ p, p ∉ changed → p.Same s s')

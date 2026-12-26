@@ -131,11 +131,11 @@ private theorem loop4_iff : pull_single_loop4 udp s now had = ok (handed, b) ↔
 private abbrev headsOut (out : U32 × Rows × Usize × Usize × U32 × U128 × Addr × Usize × Usize ×
     Option fictionet_interface_datagrams.SendRefusal × Usize × Array U8 32#usize × U64 × U64 ×
     BootstrapMode UM × Option fictionet_interface_datagrams.TooBig × memory.Config × UE × Usize × Usize × Usize ×
-    Usize × Usize × Bool) : Bool × UdpSet :=
+    Bool) : Bool × UdpSet :=
   let (places, rows, turn, chosen, source4, source6, addresses, size4_max, size6_max, send_error, send_error_at,
     ephemeral_key, ephemeral_binds, deferred_at, bootstrap, too_big, config, entries, count, queue_entries, queue_bytes,
-    payload4_max, payload6_max, handed) := out
-  (handed, { set := places, entries, count, queue_entries, queue_bytes, payload4_max, payload6_max,
+    handed) := out
+  (handed, { set := places, entries, count, queue_entries, queue_bytes,
              udp := { rows, turn, chosen, source4, source6, addresses, size4_max, size6_max, send_error, send_error_at,
                       ephemeral_key, ephemeral_binds, deferred_at, bootstrap, too_big, config } })
 
@@ -280,16 +280,6 @@ theorem udpSockets_pull_all_several {rows : Usize}
   have read : sockets.udp.UdpSockets.rows udp s = ok rows := count
   unfold pull_all
   rw [read, Std.bind_ok, ite_eq_right several, heads_iff]
-
-/-- On the fast case `pull_all` returns and writes nothing. -/
-theorem udpSockets_pull_all_fast (fast : UdpPullAllFast udp.fictionet_layer_udpmemoryMemoryInst s.udp) :
-    pull_all udp s now = ok (false, s) := by
-  obtain ⟨sock, m, row, front, sendable⟩ := fast.head
-  refine udpSockets_pull_all_of_taken fast.one (fun _ => ⟨_, row, ?_⟩) (.last fast.idle (.inl (by simp)))
-  rintro _ ⟨⟩
-  refine ⟨_, front, ?_⟩
-  rintro _ ⟨⟩
-  exact ⟨_, sendable⟩
 
 /-- The UDP half of `pull_transports`: the sockets take what `pull_all` left, and are marked if it handed
 something up. -/

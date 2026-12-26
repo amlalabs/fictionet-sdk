@@ -142,9 +142,7 @@ private theorem stack_configure_keeps {before after : Stack R MB} {addrs4 n4 add
       have kept := congrArg limitsAndSet gw.host_frame
       exact kept
     have configured : limitsAndSet stages.configured.host = limitsAndSet stages.routed := by
-      obtain ⟨_, _, same⟩ := native_configured_readback
-        (before := { before with ip := { before.ip with host := stages.routed } })
-        (after := { before with ip := stages.configured }) stages.configureIp
+      obtain ⟨_, _, same⟩ := native_configured_readback stages.configureIp
       exact congrArg (fun ip : StackEffect.StackIp R MB => limitsAndSet ip.host) same
     have six : limitsAndSet stages.configuredV6.host = limitsAndSet stages.gatewaySet.host := by
       have ran := stages.configure6

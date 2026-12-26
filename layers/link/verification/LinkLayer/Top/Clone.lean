@@ -39,8 +39,7 @@ theorem nd_copies {m : core.clone.Clone M} {own : core.clone.Clone Own}
   have hr6 := hr6 x.routers
   have hd6 := hd6 x.dests
   have hrs : When.Insts.CoreCloneClone.clone x.last_rs = ok x.last_rs := when_copies x.last_rs
-  have hns : When.Insts.CoreCloneClone.clone x.ns_unheld = ok x.ns_unheld :=
-    when_copies x.ns_unheld
+  have hns : unheld.Unheld.Insts.CoreCloneClone.clone x.ns_unheld = ok x.ns_unheld := rfl
   have hon : nd.Enabled.Insts.CoreCloneClone.clone x.enabled = ok x.enabled :=
     enabled_copies x.enabled
   simp [nd.Nd.Insts.CoreCloneClone.clone, hown, hn6, hr6, hd6, lift,

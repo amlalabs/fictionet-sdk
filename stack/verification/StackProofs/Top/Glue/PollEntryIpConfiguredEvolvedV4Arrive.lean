@@ -31,7 +31,7 @@ private theorem arr4_bind {α β : Type} {x : Result α} {a : α} {f : α → Re
 
 /-- Complete postcondition of `v4.arrive` on `IpEvolvedInv`. -/
 structure V4ArriveEvolvedPost
-    (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (st : IpEvolvedState)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -63,7 +63,7 @@ structure V4ArriveEvolvedPost
 `r4`/`r6`, retained legacy IPv4 reassemblies, and retained legacy IPv4 owed
 frames. Completely unconditional when `r4 = []`. -/
 theorem v4_arrive_evolved
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)

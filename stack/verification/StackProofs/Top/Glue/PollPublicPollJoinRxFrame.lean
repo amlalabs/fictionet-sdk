@@ -135,7 +135,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
     obtain ⟨holder, H, reached, frames, quiet, up, written⟩ := publicJoined_deliver spec m.base.linkMtu cap
       (public_udp_lawful_since p) at_.crossed.lower.linked (s := start) (control := initControl) rfl whole joined
     exact (PublicJoinedSince.ran (after := after) (shown := [.received frame])
-      (device := fun events => events = [.received frame]) at_ reached (at_.deliver_frame_facts run limit (reached.synced at_ synced))
+      (device := fun events => events = [.received frame]) at_ reached (·.2) (at_.deliver_frame_facts run limit (reached.synced at_ synced))
       (·.elim (deliver_frame_keeps_marks run).marked (·.elim id up)) written
       (by simp [PublicObservation.ofDevice]) rfl frames.symm (by simp) (.inr quiet)
       (by simpa [PublicObservation.framesRead] using fits) (by simp [PublicObservation.framesOverLimit])).weaken
@@ -176,7 +176,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       · rw [same_]
       · rw [same_]; rfl
     exact (PublicJoinedSince.ran (after := after) (shown := [.overLimit frame]) (H := [])
-      (device := fun events => events = [.received frame]) at_ rested (at_.deliver_frame_facts run limit (rested.synced at_ synced))
+      (device := fun events => events = [.received frame]) at_ rested (·.2) (at_.deliver_frame_facts run limit (rested.synced at_ synced))
       (·.elim (deliver_frame_keeps_marks run).marked (·.elim False.elim (absurd rfl)))
       (.none (unblocked_kept over.told))
       (by simp [PublicObservation.ofDevice]) rfl rfl (by simp) (.inl rfl)

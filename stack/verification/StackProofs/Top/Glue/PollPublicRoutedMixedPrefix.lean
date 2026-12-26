@@ -449,8 +449,4 @@ theorem admitted_routedMixed_poll_step_at_reached_clock
 
 end RoutedMixedPrefix
 
-#print axioms routedMixed_poll_before_egress_with_sync
-#print axioms admitted_routedMixed_poll_step_from_prefix
-#print axioms admitted_routedMixed_poll_step_at_reached_clock
-
 end StackGlue.Poll

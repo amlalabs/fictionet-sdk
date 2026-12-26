@@ -95,7 +95,7 @@ def commitOf (before out : Stack R MB) : IpCommit where
   gateway4 := liveGateway4 out.ip
   gateway6 := liveGateway6 out.ip
   addrs4 := liveAddrs4 out.ip
-  addrs6 := liveAddrs6 out.ip
+  addrs6 := liveAddresses6 out.ip
   routes4 := liveRoutes4 out.ip
   routes6 := liveRoutes6 out.ip
   six := ⟨configuredOf out.ip.host.six, (liveAddrs6 out.ip).map cidr6Of,
@@ -173,16 +173,14 @@ theorem commit_redirect_native {before out : Stack R MB}
     have returned := post.configEq
     rw [config] at returned
     rw [returned, post.gateway4Eq, post.gateway6Eq]
-  have nowOut : out.ip.host.now = before.ip.host.now := post.aux.stable.2.2.2.2.1
+  have nowOut : out.ip.host.now = before.ip.host.now := post.aux.stable.now
   have addrsSame : stages.written.v4.val.take stages.written.v4_len.val =
       liveAddrs4 out.ip := by rw [v4Same, lenSame]; rfl
   have routesSame : stages.written.routes4.val.take stages.written.routes4_len.val =
       liveRoutes4 out.ip := by rw [tableSame, countSame]; rfl
   have fits4 : stages.written.v4_len.val ≤ 4 := by rw [lenSame]; exact post.bounds.v4Len
   have off : redirOf stages.written = none := by
-    obtain ⟨_, _, same⟩ := native_configured_readback
-      (before := { before with ip := { before.ip with host := stages.routed } })
-      (after := { before with ip := stages.configured }) stages.configureIp
+    obtain ⟨_, _, same⟩ := native_configured_readback stages.configureIp
     have e := congrArg (fun ip : StackDriven.IpState R MB => redirOf ip.host) same
     rw [stages.written_eq]
     exact e
@@ -193,7 +191,7 @@ theorem commit_redirect_native {before out : Stack R MB}
     exact e
   -- reads of the configured host, whatever its IPv6 side is
   let view : IpAdmissionView :=
-    { ipAdmissionView stages.written with addresses6 := [], routes6 := [] }
+    { ipAdmissionView stages.written with addresses6 := ⟨[], []⟩, routes6 := [] }
   have v6Fits : stages.written.v6_len.val ≤ 4 := by
     have host4 := stages.recheck4_host
     have kept := keep_redirect4_host_readback stages.keepWritten
@@ -218,7 +216,7 @@ theorem commit_redirect_native {before out : Stack R MB}
     rw [reads.next_hop4_run source destination tos before.last_now]
     congr 1
     show IpAdmissionView.nextHop4 ⟨stages.written.config,
-      stages.written.v4.val.take stages.written.v4_len.val, [],
+      stages.written.v4.val.take stages.written.v4_len.val, ⟨[], []⟩,
       stages.written.routes4.val.take stages.written.routes4_len.val, [],
       redirOf stages.written, stages.written.now⟩ _ _ _ _ = _
     rw [off, addrsSame, routesSame, middleConfig, nowSame, nowOut]
@@ -236,7 +234,7 @@ theorem commit_redirect_native {before out : Stack R MB}
       Host.is_direct4 (ipMem R MB) stages.written source destination =
         ok ((commitOf before out).direct base source destination) := by
     obtain ⟨_, ran, meaning⟩ := Library.ok_of_spec (is_direct4_taken_spec (ipMem R MB)
-      stages.written [] [] [] stages.written.v4.to_slice rfl
+      stages.written ⟨[], []⟩ [] [] stages.written.v4.to_slice rfl
       (by simpa [Array.to_slice, Slice.length] using fits4) source destination
       (reads.takes4_run source))
     rw [ran, meaning, Bool.or_comm]
@@ -319,6 +317,7 @@ theorem commit_fits_native {before out : Stack R MB}
     (clock : q.aged = before.ip.host.now.val) :
     (commitOf before out).Fits c.gateway4 q where
   held := rfl
+  networks := configuredOf_cidrs out.ip.host.six
   held_assigned := by
     show (liveAddrs6 out.ip).map cidr6Of = _
     have valid : (assignedFrom out.ip.host.six 0).filter addsSix = assignedFrom out.ip.host.six 0 := by
@@ -394,7 +393,7 @@ theorem commit_native {before out : Stack R MB}
     have returned := post.configEq
     rw [config] at returned
     rw [returned, post.gateway4Eq, post.gateway6Eq]
-  have nowOut : out.ip.host.now = before.ip.host.now := post.aux.stable.2.2.2.2.1
+  have nowOut : out.ip.host.now = before.ip.host.now := post.aux.stable.now
   have view : ipAdmissionView out.ip.host =
       change.view base (change.redirect base (routing4Of before.ip)) := by
     rw [← redirect]

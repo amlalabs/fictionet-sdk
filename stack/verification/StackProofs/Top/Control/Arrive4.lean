@@ -44,36 +44,18 @@ theorem answerRule4_explained {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
     · cases ev <;> first | exact kind.elim | simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]
     · cases is_.symm.trans known; rw [silent] at inside; cases inside
 
-private theorem answerRule4_with_six {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (rule : AnswerRule4 c₀ st e st')
-    (real : Whole.Six) (held : real.held = st.q.six.held) (router : real.defaultRouter = st.q.six.defaultRouter) :
-    AnswerRule4 c₀ { st with q := { st.q with six := real } } e { st' with q := { st'.q with six := real } } := by
-  have host := IpEvolvedState.hostConfig_withSix c₀ st real held router
-  refine ⟨rule.1, fun ev address is_ => ?_⟩
-  rw [host]
-  exact rule.2 ev address is_
-
 variable {start : IpEvolvedState → Prop} {l0 es : List IpNativeRoutedEv} {st last : IpEvolvedState}
 
-/-- A record in which every event is explained stays one behind such events, over the IPv6 table the
-host really has. -/
-theorem RunsAnswered4.control (run : RunsAnswered4 c₀ st es last) (keeps : ∀ e ∈ es, e.PreservesSix)
-    (none_ : ∀ e ∈ es, HandsNoneBack c₀ e) (real : Whole.Six)
-    (held : real.held = st.q.six.held) (router : real.defaultRouter = st.q.six.defaultRouter)
-    (before : AccountedLog c₀ start l0 { st with q := { st.q with six := real } }) :
-    last.q.six = st.q.six ∧ AccountedLog c₀ start (l0 ++ es) { last with q := { last.q with six := real } } := by
+/-- A record in which every event is explained stays one behind such events. -/
+theorem RunsAnswered4.control (run : RunsAnswered4 c₀ st es last) (none_ : ∀ e ∈ es, HandsNoneBack c₀ e)
+    (before : AccountedLog c₀ start l0 st) : AccountedLog c₀ start (l0 ++ es) last := by
   induction run with
-  | nil same => subst same; exact ⟨rfl, by rw [List.append_nil]; exact before⟩
+  | nil same => subst same; rw [List.append_nil]; exact before
   | @snoc log a b e _ one ih =>
-    have here := List.mem_append_right log (List.mem_singleton_self e)
-    obtain ⟨same, runs⟩ := ih (fun x inside => keeps x (List.mem_append_left _ inside))
-      (fun x inside => none_ x (List.mem_append_left _ inside))
-    have held' := held.trans (congrArg Whole.Six.held same.symm)
-    have router' := router.trans (congrArg Whole.Six.defaultRouter same.symm)
-    obtain ⟨next, step⟩ := ipNativeRoutedStep_lift_six (keeps e here) held' router' one.1
     have accounted := one.2.elim
-      (fun ends => (ends.2 (l0 ++ log)).withSix real held' router')
-      fun rule => answerRule4_explained _ step (answerRule4_with_six rule real held' router') (none_ e here)
+      (fun ends => ends.2 (l0 ++ log))
+      fun rule => answerRule4_explained _ one.1 rule (none_ e (List.mem_append_right log (List.mem_singleton_self e)))
     rw [← List.append_assoc]
-    exact ⟨next.trans same, .next runs step accounted⟩
+    exact .next (ih fun x inside => none_ x (List.mem_append_left _ inside)) one.1 accounted
 
 end StackGlue.Poll

@@ -38,7 +38,7 @@ structure TookBack6 (c₀ : Config) (hosted : Hosted) (now : U64) (s : StackDriv
   timed : ∀ e ∈ es, ipNativeRoutedTime c₀ e = none ∨ ipNativeRoutedTime c₀ e = some now.val
   left : RoutedAt (ipMem R MB) c₀ hosted s' st'
   same : st' = { st with q := st'.q } ∧ st'.q.paths.routes = st.q.paths.routes ∧ st'.q.six = st.q.six
-  host : s'.host.six = s.host.six ∧ tableLimits s'.host = tableLimits s.host ∧ s'.host.limit4 = s.host.limit4 ∧
+  host : tableLimits s'.host = tableLimits s.host ∧ s'.host.limit4 = s.host.limit4 ∧
     redirOf s'.host = redirOf s.host
   clock : (s'.host.now = s.host.now ∧ st' = st ∧ ∀ e ∈ es, ipNativeRoutedTime c₀ e = none) ∨ s'.host.now = now
 
@@ -67,7 +67,7 @@ theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem R MB) c₀ ho
       quiet4 := by unfold routedEv; split <;> rfl
       timed := fun e inside => .inr (by rw [List.mem_singleton.mp inside, (routedEv_shows ..).2.2.2.2]; rfl)
       left, same
-      host := ⟨by rw [host], by rw [host]; rfl, limit4, by rw [host]; rfl⟩
+      host := ⟨by rw [host]; rfl, limit4, by rw [host]; rfl⟩
       clock := .inr (by rw [host]) }⟩ <;>
       rw [List.nil_append, List.flatMap_singleton]
     · exact (routedEv_shows ..).1
@@ -90,7 +90,7 @@ theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem R MB) c₀ ho
           timed := fun e inside => .inl (by rw [List.mem_singleton.mp inside]; rfl)
           left := at_
           same := ⟨rfl, rfl, rfl⟩
-          host := ⟨rfl, rfl, rfl, rfl⟩
+          host := ⟨rfl, rfl, rfl⟩
           clock := .inl ⟨rfl, rfl, fun e inside => by rw [List.mem_singleton.mp inside]; rfl⟩ }⟩
   · exact handBack .Port is_ rfl (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
 

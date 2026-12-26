@@ -59,11 +59,11 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
     cases turn with
     | First =>
       obtain ⟨ready, sameNow, sameClock⟩ := tcp_step_keeps_ready isIp p.driver p.tcp p.udp step at_.lower.ready
-      exact ⟨ready, sameNow, sameClock, tcp_step_keeps_cache step, (tcp_step_keeps_link · step),
+      exact ⟨ready, sameNow, sameClock, tcp_step_keeps_cache step, (tcp_step_keeps_link ·.toLinkSendKeeps step),
         tcp_step_keeps_installed_routes isIp p.driver p.tcp p.udp step⟩
     | Second =>
       obtain ⟨ready, sameNow, sameClock⟩ := udp_step_keeps_ready isIp p.driver p.tcp p.udp step at_.lower.ready
-      exact ⟨ready, sameNow, sameClock, udp_step_keeps_cache step, (udp_step_keeps_link · step),
+      exact ⟨ready, sameNow, sameClock, udp_step_keeps_cache step, (udp_step_keeps_link ·.toLinkSendKeeps step),
         udp_step_keeps_installed_routes isIp p.driver p.tcp p.udp step⟩
   exact ⟨{ ready, medium, marked, limit, changed, table, synced, link, context
            sources := at_.lower.sources.of_cache_eq sources addresses

@@ -22,12 +22,12 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+  {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {g4 : List U32} {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {taken : TakenAddress}
 
 /-- The host the rules answer an Echo Request to `source` with: it goes by the router IP picks, and has the address
 the host takes in. -/
-abbrev echoHost (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r6 : List routes.Route6) (g4 : List U32)
+abbrev echoHost (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r6 : List routes.Route6) (g4 : List U32)
     (g6 : List U128) (taken : TakenAddress) (source : U128) (now : U64) : HostConfig :=
   hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (selectRoute6 r6 source now)) taken
 
@@ -73,7 +73,7 @@ abbrev pathBack6 (cfg : HostConfig) (q : Whole.State) (p : List UInt8) : Nat :=
 
 /-- What `v6.echo` leaves for the request `p`, whose ICMPv6 message is at `offset`: the host `host`, the answer `act`
 of the rules and the messages `owe` it owes for it. A full ring takes no answer. -/
-structure Echoed6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+structure Echoed6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128) (taken : TakenAddress)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (header : fictionet_proto_ip.ipv6.Packet)
     (offset : Usize) (echo : fictionet_proto_ip.icmp.Echo) (p : Slice U8) (fragments : Bool)
@@ -93,7 +93,7 @@ structure Echoed6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Con
     Goes6 e6 (router6 c r6 header.source s.host.now) header.source f ∧
     40 + (limit6 (wire p.val) - offset.val) ≤ pathBack6 (hostOf c e4 e6 g4 g6) q (wire p.val)
   discarded : act = .discard → q.ring ≤ q.owed.length ∨ source6 (wire p.val) = List.replicate 16 0 ∨
-    (multicast6 (destination6 (wire p.val)) = true ∧ e6 = [])
+    (multicast6 (destination6 (wire p.val)) = true ∧ e6.held = [])
   replied : ∀ out, act = .reply out → source6 (wire p.val) ≠ List.replicate 16 0
   unsent : ∀ out, act = .reply out → owe = [] →
     hop6Of (router6 c r6 header.source s.host.now) e6 header.source = none ∨
@@ -106,7 +106,7 @@ structure Echoed6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Con
         ⟨true, destination6 (wire p.val), source6 (wire p.val), 0⟩ hop) (pathBack6 cfg q (wire p.val)) (wire p.val))
 
 /-- A full ring takes no answer. -/
-theorem Echoed6.full {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+theorem Echoed6.full {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128} {taken : TakenAddress} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     {header : fictionet_proto_ip.ipv6.Packet} {offset : Usize} {echo : fictionet_proto_ip.icmp.Echo} {p : Slice U8}
     {fragments : Bool} {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {act : Icmp6Action} {owe : List StackBoundary.Frame}
@@ -171,10 +171,10 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
       · exact ⟨.inl ⟨none, carries, by simp, nofun⟩, rfl⟩
       · exact ⟨rfl, rfl, rfl⟩
   have quiet : v6.echo mem s.host header offset echo p = ok s.host →
-      (v6IsMulticast header.destination.val = true ∧ e6 = []) ∨ header.source.val = 0 →
+      (v6IsMulticast header.destination.val = true ∧ e6.held = []) ∨ header.source.val = 0 →
       ∃ host act owe, Echoed6 mem c e4 e6 r4 r6 g4 g6 taken s q header offset echo p fragments host act owe :=
     fun run why => by
-    have reason : source6 (wire p.val) = List.replicate 16 0 ∨ (multicast6 (destination6 (wire p.val)) = true ∧ e6 = []) :=
+    have reason : source6 (wire p.val) = List.replicate 16 0 ∨ (multicast6 (destination6 (wire p.val)) = true ∧ e6.held = []) :=
       why.symm.imp (fun zero => by rw [from_, zero]; decide) fun group =>
         ⟨by rw [to_, multicast6_natBytes _ (u128_lt _)]; exact group.1, group.2⟩
     refine ⟨s.host, .discard, [], {

@@ -28,7 +28,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 host has now, extends a run; the host then has the configuration `c'` the invariant holds for. -/
 theorem IpRelPre.snoc_sets_host
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c₀ c c' : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c₀ c c' : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
     {q q' : Whole.State} {e : Whole.Ev}
@@ -93,7 +93,7 @@ theorem ipRelHosts_set_any_ip
 /-- `Ip.any_ip` answers the RFC state's `any_ip` in every state the IP relation relates. -/
 theorem IpRelAt.any_ip_answers
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
     (r : IpRelAt mem H c e4 e6 g4 g6 ct zeroOk ip l h q) : Ip.any_ip mem ip = ok q.anyIp := by

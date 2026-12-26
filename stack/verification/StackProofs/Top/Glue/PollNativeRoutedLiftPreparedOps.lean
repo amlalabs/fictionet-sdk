@@ -26,8 +26,28 @@ private theorem step_bind_prep {α β : Type} {x : Result α} {a : α} {f : α �
 
 /-! ## Section 1: Prepared-frame `emit` & `unsent` on `IpNativeRoutedInv` -/
 
+/-- Emitting a queued frame leaves the Redirect in force. -/
+theorem ip_emit_keeps_redirect {s s' : StackDriven.IpState R MB} {now : U64} {out out' : Slice U8}
+    (ran : (ipTakes R MB).LayerInst.emit s now out = ok (s', out')) : redirOf s'.host = redirOf s.host := by
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit (ipMem R MB) s now out = _ at ran
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at ran
+  obtain ⟨eff, _, tick⟩ := host_tick_val (ipMem R MB) s.host now
+  rw [tick.run, bind_ok, tick.host_eq] at ran
+  obtain ⟨⟨_, _⟩, _, last⟩ := Library.bind_ok_inv ran
+  rw [← (Library.ok_pair_inj last).1]
+  rfl
+
+/-- Dropping a queued frame leaves the Redirect in force. -/
+theorem ip_unsent_keeps_redirect {s s' : StackDriven.IpState R MB} {now : U64} {why : SendRefusal}
+    (ran : (ipTakes R MB).LayerInst.unsent s now why = ok s') : redirOf s'.host = redirOf s.host := by
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent (ipMem R MB) s now why = _ at ran
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at ran
+  obtain ⟨_, _, last⟩ := Library.bind_ok_inv ran
+  rw [← Library.ok_inj last]
+  rfl
+
 theorem ipNativeRoutedInv_prepared_emit
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {hd : layer.Header (Frame U32)} (now : U64) (out : Slice U8)
@@ -115,7 +135,7 @@ theorem ipNativeRoutedInv_prepared_emit
       agedInv, by rw [ageEq], by rw [ageEq], heff, by rw [ageEq]; exact heff⟩
 
 theorem ipNativeRoutedInv_prepared_unsent
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {hd : layer.Header (Frame U32)} (now : U64) (why : SendRefusal)
@@ -163,7 +183,7 @@ theorem ipNativeRoutedInv_prepared_unsent
 
 /-- Exact deterministic `OrderedRoute4Match` lookup on `IpNativeRoutedInv`. -/
 theorem ipNativeRouted_next_hop4_at_ordered_lookup
-    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (src dst : U32) (tos : U8) (now : U64)

@@ -205,6 +205,22 @@ impl Configured6 {
         }
         (false, false)
     }
+
+    /// Whether `destination` is on the network of a configured address,
+    /// whatever the link reported of the address (RFC 5942 section 1: "The
+    /// on-link determination is separate from the address assignment.").
+    const fn on_link(&self, destination: u128) -> bool {
+        let mut at = 0;
+        while (at < self.len) & (at < CONFIGURED6) {
+            let cidr = self.addresses[at];
+            let mask = mask6(cidr.prefix);
+            if (cidr.address & mask) == (destination & mask) {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
 }
 
 /// No IPv6 address configured and no router.
@@ -1621,15 +1637,19 @@ impl<M: Memory> Host<M> {
     }
 
     /// The IPv6 next hop for `destination` at time `now`: the destination when
-    /// it is link-local, multicast or on one of the interface's prefixes, else
-    /// the longest-prefix unexpired static route, else the default router;
-    /// `None` without one (RFC 4861 section 5.2).
+    /// it is link-local, multicast or on the network of an address held or
+    /// configured (`Configured6::on_link`), else the longest-prefix unexpired
+    /// static route, else the default router; `None` without one (RFC 4861
+    /// section 5.2).
     #[must_use]
     pub fn next_hop6_at(&self, destination: u128, now: u64) -> Option<Address> {
         if destination >> 120 == 0xff {
             return Some(Address::v6(destination));
         }
         if destination >> 118 == 0x3fa {
+            return Some(Address::v6(destination));
+        }
+        if self.six.on_link(destination) {
             return Some(Address::v6(destination));
         }
         let addresses = self.v6.as_ref();
@@ -2404,11 +2424,14 @@ impl<M: Memory> Ip<M> {
     }
 
     /// Forgets the routes looked up and the Redirect learned, after a change
-    /// to the configuration. A learned path MTU stays (RFC 1191 section 3: no
-    /// larger datagram is tried less than five minutes after a Datagram Too
-    /// Big), still bounded by the link's MTU; so does the Redirect when it is
-    /// taken before the change and kept after ([`Host::keep_redirect4`]).
-    pub const fn configured(&mut self) {
+    /// to the configuration, and offers a message again that the layer below
+    /// put off: its next hop may be a broadcast address now. A learned path
+    /// MTU stays (RFC 1191 section 3: no larger datagram is tried less than
+    /// five minutes after a Datagram Too Big), still bounded by the link's
+    /// MTU; so does the Redirect when it is taken before the change and kept
+    /// after ([`Host::keep_redirect4`]).
+    pub fn configured(&mut self) {
+        self.unblocked();
         self.host.last4 = (0, None);
         self.host.last4_until = u64::MAX;
         self.host.last6 = (0, 0, None);

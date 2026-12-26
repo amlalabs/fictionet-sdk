@@ -22,7 +22,7 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The reading of the host `host` with these settings, addresses and routes. -/
-def hostView (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r4 : List routes.Route4) (r6 : List routes.Route6)
+def hostView (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : IpAdmissionView where
   config := c
   addresses4 := e4
@@ -32,7 +32,7 @@ def hostView (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r4 : List routes.
   redirect4 := redirOf host
   stored := host.now
 
-variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c c₀ : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c c₀ : Config} {e4 : List Cidr4} {e6 : Addresses6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
   {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
 
@@ -42,12 +42,13 @@ theorem RoutedInv.reads (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
   obtain ⟨a6, run6, fits6, is6⟩ := inv.addr6
   obtain ⟨t4, table4, _, rows4⟩ := inv.routes4Take
   obtain ⟨t6, table6, _, rows6⟩ := inv.routes6Take
-  exact ⟨inv.cfgEq.symm, rfl, rfl, ⟨a4, run4, fits4, is4.symm⟩, ⟨a6, run6, fits6, is6.symm⟩, ⟨t4, table4, rows4.symm⟩,
-    ⟨t6, table6, rows6.symm⟩⟩
+  exact ⟨inv.cfgEq.symm, rfl, rfl, ⟨a4, run4, fits4, is4.symm⟩,
+    ⟨a6, run6, fits6, congrArg₂ Addresses6.mk is6.symm inv.six.networks⟩,
+        ⟨t4, table4, rows4.symm⟩, ⟨t6, table6, rows6.symm⟩⟩
 
 /-- The host with the router its routes give for `source`, and with the destination it takes in for a datagram from
 there among its own. -/
-abbrev askedHost (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r4 : List routes.Route4) (g4 : List U32)
+abbrev askedHost (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (g4 : List U32)
     (g6 : List U128) (now : U64) (source : U32) (address : TakenAddress) : HostConfig :=
   hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) (selectRoute4 r4 source now) none) address
 

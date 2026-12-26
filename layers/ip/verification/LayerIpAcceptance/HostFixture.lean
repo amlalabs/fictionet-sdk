@@ -395,7 +395,7 @@ theorem ip_starts_net_default :
           simp only [need, hostArenas, slOf, Slice.length, Slice.from_val]; decide⟩
         ⟨hostArenas.reassembly, by simp [testMem, idAsRef], by
           simp only [need, hostArenas, slOf, Slice.length, Slice.from_val, List.length_replicate]
-          simp [IpLayerReassemble.slotBytesNat, IpLayerReassemble.ceilDiv8]⟩ (IpLayerHost.hostOf hostCfg [hostV4] [] [] [])
+          simp [IpLayerReassemble.slotBytesNat, IpLayerReassemble.ceilDiv8]⟩ (IpLayerHost.hostOf hostCfg [hostV4] ⟨[], []⟩ [] [])
       exact ⟨r0, hr0⟩
     obtain ⟨r0, hr0⟩ := hreasm
     rw [IpEffect.ip_new_eq]
@@ -559,7 +559,7 @@ theorem ip_starts_net_default :
   obtain ⟨c6, hc6⟩ := hheld
   have hconf : ∃ ip5, Ip.configured testMem { ip2 with host := { ip2.host with six := c6 } } = ok ip5 := by
     unfold Ip.configured
-    rw [hcfg2, hpm, bind_ok]
+    rw [IpEffect.ip_unblocked_effect, bind_ok, hcfg2, hpm, bind_ok]
     unfold Host.mtu6
     rcases pm with ⟨p4, p6⟩
     simp only [hlink2, ↓reduceIte, bind_ok, hcfg2, hpm, uncurry_apply_pair]

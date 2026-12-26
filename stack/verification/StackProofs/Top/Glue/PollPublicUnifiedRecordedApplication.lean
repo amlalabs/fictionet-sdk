@@ -60,7 +60,7 @@ theorem IpNativeUnifiedRel.commit_readback
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) cfg e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeLiveBounds s ∧ ∃ frames, IpLayerQueue.Owes (StackEffect.Tx.ipMem R MB) s.host.icmp frames := by
   obtain ⟨_, _, _, _, _, st, atSt⟩ := rel
-  exact ⟨atSt.inv.nativeBounds, st.q.owed, atSt.inv.shadowRouted.owed⟩
+  exact ⟨atSt.inv.nativeBounds, st.q.owed, atSt.inv.owed⟩
 
 theorem ipNativeUnifiedRel_configureStep
     {cfg e4₀ g4 g6 six₀ ctor} :
@@ -250,8 +250,5 @@ theorem admitted_warm_recorded_routed_application_of_unified_seed
     calls finalPoll
 
 end UnifiedRecordedApplication
-
-#print axioms admitted_warm_recorded_routed_application_of_unified_seed
-#print axioms admitted_cold_recorded_routed_application_of_unified_seed
 
 end StackGlue.Poll

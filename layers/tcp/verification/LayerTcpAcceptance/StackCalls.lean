@@ -8,7 +8,7 @@ reads, closes and aborts by place, and passes on what the layers below say (amla
 `StackCalls takes settle caller fns` is the release theorem's statement with these functions, for one relation
 `Rel` between a host and its log, in every state the calls reach:
 
-* the reads by name and by place say what the log says (`NameReads.Say`, `PlaceReads.Say`, `InUse`);
+* the reads by name and by place say what the log says (`NameReads.Say`, `PlaceReads.Say`, `InUse`, `NamesLeft`);
 * a call by place is the call on the name the place holds, and is answered as that call (`Made`, `AnswerOk`);
   a write takes what fits (`WriteAnswer`);
 * writing in the send room, a lesson taken, and the device MTU set again change nothing;
@@ -40,6 +40,7 @@ structure StackFns (M Bf Rn Rw Ow : Type) where
     Result (Option (Slice U8 × Slice U8) × (Option (Slice U8 × Slice U8) → Tcp M Bf Rn Rw Ow))
   places : Tcp M Bf Rn Rw Ow → Usize → Result PlaceReads
   inUse : Tcp M Bf Rn Rw Ow → Result Bool
+  namesLeft : Tcp M Bf Rn Rw Ow → Result Bool
   waitsBelow : Tcp M Bf Rn Rw Ow → Result Bool
   idleWake : Tcp M Bf Rn Rw Ow → Result U64
   isRow : Tcp M Bf Rn Rw Ow → Result Bool
@@ -76,6 +77,7 @@ def stackFns : Fns := fun mem =>
       let canSend ← stream.Tcp.row_can_send mem s slot
       ok { state, unread, ready, maySend, mayRecv, canSend }
     inUse := stream.Tcp.in_use mem
+    namesLeft := stream.Tcp.names_left mem
     waitsBelow := Tcp.waits_below mem
     idleWake := Tcp.single_row_idle_wake mem
     isRow := Tcp.prepared_is_row mem
@@ -109,6 +111,10 @@ def InUseOk (cs : Nat → List (Inc Msg)) (l : List TcpSettleEv) (said : Bool) :
   (said = true → InUse cs l ∨ ∃ nm, NameGiven l nm ∧
     releasedIn ((subLog nm (toHostLog (project l))).map Tagged.ev) = true ∧
     ¬ SettledBefore l (project l).length nm)
+
+/-- A name is left for a new connection: the last of the host's names was not given (as in `NoRoom`, RFC 9293 3.10.1). -/
+def NamesLeft (l : List TcpSettleEv) : Prop :=
+  ¬ ∃ nm ∈ names (toHostLog (project l)), nm % 2 ^ 64 = 2 ^ 64 - 1
 
 /-- A write of `count` octets takes those that fit (RFC 9293 3.10.2). -/
 def WriteAnswer {Message : Type} (buffer : Nat) (a : Agreed) (tr : List (Entry Message)) (count : Nat)
@@ -215,6 +221,7 @@ def ReadsOk (mem : memory.Memory M Bf Rn Rw Ow) (f : StackFns M Bf Rn Rw Ow)
         (NameHeld l nm → r.Say buffer last.agreed (entries last.log)
           (standsOf (recordAt cs (toHostLog (project l)) nm)))) ∧
   (∃ said, f.inUse s = ok said ∧ ∀ cs, Reads c l cs → InUseOk cs l said) ∧
+  (∃ said, f.namesLeft s = ok said ∧ (said = true ↔ NamesLeft l)) ∧
   -- A nonzero quick wake is the wake.
   (∃ w, f.idleWake s = ok w ∧ (w.val ≠ 0 → m.LayerInst.wake s = ok w)) ∧
   -- Whether something was put off until the layers below move on.

@@ -28,11 +28,11 @@ theorem schedule_spec (s : ArrayLink) (at' : U64) :
   unfold fictionet_layer_link.Link.schedule
   split <;> rfl
 
-theorem note_ns_evicted_spec (s : ArrayLink) (ns_spaced_from : When) :
-    discovery.Link.note_ns_evicted Mem s ns_spaced_from =
-      ok { s with nd := { s.nd with ns_unheld := whenMax s.nd.ns_unheld ns_spaced_from } } := by
+theorem note_ns_evicted_spec (s : ArrayLink) (row : nd.Neighbour6) :
+    discovery.Link.note_ns_evicted Mem s row =
+      ok { s with nd := { s.nd with ns_unheld := noted s.nd.ns_unheld row } } := by
   unfold discovery.Link.note_ns_evicted
-  rw [when_latest_spec, Std.bind_ok]; rfl
+  rw [unheld_note_eq, Std.bind_ok]
 
 export LinkLayerState (owe_up_spec)
 

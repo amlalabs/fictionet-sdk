@@ -72,9 +72,8 @@ private theorem holding_ones {p : PublicProfile} (n : NetOf p) (v4 : Std.Array f
   simp only [lift, Std.bind_ok, view.holds4_run, number]
   rw [UdpLayerTop.holds_none
       (lists := ⟨(Array.repeat 4#usize 0#u32).to_slice, (Array.repeat 4#usize 0#u128).to_slice, false⟩) ⟨rfl, rfl, rfl⟩
-      (by simp [Array.val_to_slice, Array.repeat_val]) (by simp [Array.val_to_slice, Array.repeat_val]) rfl,
-    Std.bind_ok, Bool.or_false]
-  rfl
+      (by simp [Array.val_to_slice, Array.repeat_val]) (by simp [Array.val_to_slice, Array.repeat_val]) rfl]
+  exact Bool.rec (motive := fun held => (if held then ok true else ok false) = ok held) rfl rfl _
 
 private def one_ : IpAddress := .Ipv4 { octets := Array.repeat 4#usize 1#u8 }
 
@@ -87,7 +86,7 @@ theorem refusesAll_refuted : ¬ AddressesMeetTheirUse refusesAll := by
     have empty : nothing.val.map givenCidr = [] := by simp [nothing]
     have none_ := (IpLayerHost.addrs_valid_taken (mem := StackEffect.Tx.ipMem 7172#usize 6000#usize)
       (addrs4 := Slice.from [] (by scalar_tac)) (addrs6 := Slice.from [] (by scalar_tac))
-      (IpLayerTop.no_addresses_valid _ (Slice.from_val ..) (Slice.from_val ..)) config groups4 groups6).mp rfl
+      (IpLayerTop.no_addresses_valid _ (Slice.from_val ..) (Slice.from_val ..)) config [] groups4 groups6).mp rfl
     simp only [empty, IpGiven.fours, IpGiven.sixes, List.filterMap_nil]
     simp only [Slice.from_val] at none_
     exact none_

@@ -70,7 +70,7 @@ variable (laws : PublicPollStepLaws p)
 include laws
 
 /-- The egress loop and the sweep after it, told by the bits of the two. -/
-private theorem egress_and_sweep {start mid : p.State} {after : p.Sockets} {now : time.Instant}
+theorem egress_and_sweep {start mid : p.State} {after : p.Sockets} {now : time.Instant}
     {isIp udpEmpty marked changed swept : Bool}
     (medium : isIp = isIpMediumBool start.ifaceState.stack.link.medium)
     (loop : EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start mid marked changed)

@@ -29,10 +29,11 @@ theorem PublicPollRan.of_same_model {before after : p.State} {m : PublicModel p}
     (changed : after.ifaceState.changed = before.ifaceState.changed)
     (addressing : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
     (at_ : PublicPollAt p after m) (holds : extra m) (time : after.ifaceState.stack.last_now = T := by rfl)
-    (kept : SocketsKept before.sockets after.sockets := by exact ⟨⟨id, id, id⟩, rfl, rfl⟩) :
+    (kept : SocketsKept before.sockets after.sockets := by exact ⟨⟨id, id, id⟩, rfl, rfl⟩)
+    (host : after.sockets.tcp.host = before.sockets.tcp.host := by rfl) :
     PublicPollRan p before after m (PublicNoDevice before after) extra T :=
   ⟨m, [], .refl m, ⟨rfl, dev⟩, rfl, by simp, by simp [PublicObservation.framesRead],
-    by simp [PublicObservation.framesOverLimit], limit, .of_none changed addressing kept, .same time rfl rfl rfl, at_, holds⟩
+    by simp [PublicObservation.framesOverLimit], limit, .of_none changed addressing kept host, .same time rfl rfl rfl, at_, holds⟩
 
 /-- The clock step does not read the receive limit. -/
 theorem MaintenanceClock.unlimited {R MB : Usize} {before timed : iface.InterfaceOf R MB} {timestamp : time.Instant}

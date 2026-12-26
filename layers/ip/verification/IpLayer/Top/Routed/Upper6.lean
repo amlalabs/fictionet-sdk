@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {taken : TakenAddress}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {taken : TakenAddress}
   {p : Slice U8} {header : fictionet_proto_ip.ipv6.Packet} {protocol : U8} {offset : Usize}
 
 theorem not_stops6_of_decode

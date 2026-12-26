@@ -268,7 +268,7 @@ theorem arrive_process_step_rel_with
   have hlat' : r.latest (l ++ es) = t :=
     hlat_gen es l hle_l (fun e he => by
       rw [← hxt']; exact time_burst (p := inc.pair) (m := m) hrest e he) (List.cons_ne_nil _ _)
-  have hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ es) := by
+  have hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es) := by
     refine hclk.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs'_clk]; omega

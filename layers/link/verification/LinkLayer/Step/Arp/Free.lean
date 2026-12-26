@@ -342,55 +342,23 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
       rw [hback_nb, slice_set_val, Array.val_to_slice]
     rw [arrayMutBack_val s.neighbours (back_nb n_new) (by rw [hbn, List.length_set, hnb8]; rfl), hbn]
   have over := inv1.nb_unfailed n0 hn0_mem (isPending_ne_empty hku)
-  let since (target : _root_.Link.Bytes) :=
-    ((q1.failed4.find? fun entry => entry.1 == target).map Prod.snd).getD 0
-  let attempts (target : _root_.Link.Bytes) :=
-    (q1.arp.unanswered.filter fun entry => decide (entry.1 = target ∧ since target ≤ entry.2)).map Prod.snd
-  have sinceElapsed : since (bytes4 n0.address) ≤ s.now.val := by
-    dsimp only [since]
-    cases recorded : q1.failed4.find? (fun entry => entry.1 == bytes4 n0.address) with
-    | none => exact Nat.zero_le _
-    | some pair =>
-      have same : pair.1 = bytes4 n0.address :=
-        beq_iff_eq.mp (List.find?_some (p := fun entry : _root_.Link.Bytes × Nat => entry.1 == bytes4 n0.address) recorded)
-      have member := List.mem_of_find?_eq_some recorded
-      have found : (bytes4 n0.address, pair.2) ∈ q1.failed4 := by rwa [← same]
-      exact over pair.2 found
-  have attemptLog (target : _root_.Link.Bytes) :
-      ((q'.arp.unanswered.filter fun entry => decide (entry.1 = target ∧ since target ≤ entry.2)).map Prod.snd) =
-        if bytes4 n0.address = target then attempts target ++ [s.now.val] else attempts target := by
-    by_cases same : bytes4 n0.address = target
-    · subst target
-      simp [q', attempts, List.filter_append, sinceElapsed]
-    · simp [q', attempts, List.filter_append, same]
+  -- the request counts for its address, and for no other
   have counted : n_new.sent.val = n0.sent.val + 1 := by
     simpa [n_new] using countValue
+  have attempts : arpAttempts q'.arp.unanswered q'.failed4 (bytes4 n0.address) =
+      arpAttempts q1.arp.unanswered q1.failed4 (bytes4 n0.address) ++ [(bytes4 n0.address, s.now.val)] := by
+    simp [q', arpAttempts, List.filter_append, lastFailure_le over]
+  have otherAsks {hop : _root_.Link.Bytes} (different : bytes4 n0.address ≠ hop) :
+      ofHop q'.arp.unanswered hop = ofHop q1.arp.unanswered hop := by
+    simp [q', ofHop, List.filter_append, different]
   have updatedHistory : ArpFailureAttemptHistory q' n_new := by
-    refine ⟨s.now, rfl, ?_, ?_, over⟩
-    · change ((q'.arp.unanswered.filter fun entry => decide (entry.1 = bytes4 n0.address ∧
-        since (bytes4 n0.address) ≤ entry.2)).map Prod.snd).getLast? = some s.now.val
-      rw [attemptLog, ite_eq_left rfl]
-      simp
-    · change n_new.sent.val ≤ ((q'.arp.unanswered.filter fun entry => decide (entry.1 = bytes4 n0.address ∧
-        since (bytes4 n0.address) ≤ entry.2)).map Prod.snd).length
-      rw [attemptLog, ite_eq_left rfl, List.length_append, counted]
-      by_cases positive : 0 < n0.sent.val
-      · obtain ⟨_, _, _, available, _⟩ := (inv1.nb_arp_attempts n0 hn0_mem hku).2 positive |>.2
-        exact Nat.add_le_add_right available 1
-      · simp only [List.length_singleton]
-        omega
-  have updateOther (row : Neighbour) (different : bytes4 n0.address ≠ bytes4 row.address)
-      (history : ArpFailureAttemptHistory q1 row) : ArpFailureAttemptHistory q' row := by
-    obtain ⟨t, asked, last, enough, previous⟩ := history
-    refine ⟨t, asked, ?_, ?_, previous⟩
-    · change ((q'.arp.unanswered.filter fun entry => decide (entry.1 = bytes4 row.address ∧
-        since (bytes4 row.address) ≤ entry.2)).map Prod.snd).getLast? = some t.val
-      rw [attemptLog, ite_eq_right different]
-      exact last
-    · change row.sent.val ≤ ((q'.arp.unanswered.filter fun entry => decide (entry.1 = bytes4 row.address ∧
-        since (bytes4 row.address) ≤ entry.2)).map Prod.snd).length
-      rw [attemptLog, ite_eq_right different]
-      exact enough
+    refine ⟨s.now, rfl, by rw [attempts]; simp, ?_, over⟩
+    rw [attempts, List.map_append, List.length_append, counted]
+    refine Nat.add_le_add_right ?_ 1
+    by_cases positive : 0 < n0.sent.val
+    · obtain ⟨_, _, _, available, _⟩ := (inv1.nb_arp_attempts n0 hn0_mem hku).2 positive |>.2
+      exact available
+    · omega
   have hinv' : StateInv c s' q' :=
     (LinkStateFrame.inv_frame inv1 [.neighbours, .arpDue] [.arpAsked, .arpUnanswered, .ndMissedDeadline]
       (by frame_same [hs1_nb_val])
@@ -517,7 +485,51 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                 have jWithin : j < 8 := by rwa [hnb8] at inside'
                 have other := inv1.nb_nodup j idx.val jWithin hidx_lt same old n0
                   (List.getElem?_eq_getElem inside') hn_get (isPending_ne_empty unresolved) (isPending_ne_empty hku)
-                exact ⟨wanted, updateOther old (fun equal => other (bytes4_inj equal).symm) history⟩
+                exact ⟨wanted, history.congr (otherAsks fun equal => other (bytes4_inj equal).symm) rfl⟩
+        case nbArpCounted =>
+          rw [hs1_nb_val]
+          intro address
+          by_cases same : address = n0.address
+          · subst same
+            have here : n_new ∈ s.neighbours.val.set idx.val n_new := List.mem_set (by rw [hnb8]; exact hidx_lt) _
+            refine .inr ⟨n_new, here, { unresolved := rfl, named := rfl, enough := ?_, latest := fun x member => ⟨s.now, rfl, ?_⟩ }⟩
+            all_goals rw [attempts] at *
+            · rw [List.length_append, counted]
+              refine Nat.add_le_add_right ?_ 1
+              rcases inv1.row_counts hn0_mem (isPending_ne_empty hku) with none_ | counts
+              · rw [none_]; exact Nat.zero_le _
+              · exact counts.enough
+            · rcases List.mem_append.mp member with before | now
+              · rcases inv1.row_counts hn0_mem (isPending_ne_empty hku) with none_ | counts
+                · rw [none_] at before; cases before
+                · obtain ⟨last, asked, past⟩ := counts.latest x before
+                  exact past.trans (inv1.nb_asked_le n0 hn0_mem last asked)
+              · rw [List.mem_singleton.mp now]
+          · rw [arpAttempts_congr (otherAsks fun equal => same (bytes4_inj equal).symm) rfl]
+            refine (inv1.nb_arp_counted address).imp_right fun ⟨row, member, counts⟩ => ⟨row, ?_, counts⟩
+            obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
+            have apart : idx.val ≠ j := by
+              rintro rfl
+              obtain rfl := Option.some.inj ((List.getElem?_eq_getElem inside).symm.trans hn_get)
+              exact same counts.named.symm
+            exact List.mem_of_getElem? ((List.getElem?_set_ne apart).trans (List.getElem?_eq_getElem inside))
+        case nbHoldEnds =>
+          intro row member
+          rw [hs1_nb_val] at member
+          rcases List.mem_or_eq_of_mem_set member with old | rfl
+          · exact inv1.nb_hold_ends row old
+          · obtain ⟨soon, spacedBefore⟩ := inv1.nb_hold_ends n0 hn0_mem
+            refine ⟨soon, fun _ _ last asked => ?_⟩
+            obtain rfl := When.At.inj asked
+            rw [counted]
+            change n0.failed.until.val + (n0.sent.val + 1 - 1) * 1000 ≤ s.now.val + s.unreachable_ms.val
+            by_cases positive : 0 < n0.sent.val
+            · obtain ⟨_, before, asks, _⟩ := (inv1.nb_arp_attempts n0 hn0_mem hku).2 positive
+              have := spacedBefore hku positive before asks
+              rw [asks] at hspaced
+              clear * - this hspaced positive
+              grind
+            · omega
         case nbArpWaiting =>
           exact fun row member unresolved => by
               rw [hs1_nb_val] at member

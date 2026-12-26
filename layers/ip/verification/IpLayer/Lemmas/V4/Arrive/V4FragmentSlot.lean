@@ -27,7 +27,7 @@ open scoped Classical
 before the IPv4 fragment `p` arrives, and what its arrival then does, ending in `a` and `s'`. -/
 structure V4FragmentAfterPre
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
@@ -47,7 +47,7 @@ structure V4FragmentAfterPre
 and the events before it and what it refines. -/
 structure V4FragmentPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
@@ -63,7 +63,7 @@ structure V4FragmentPost
 time of `s`, and what it does from `s`, `q` (`FragBody`). -/
 structure FragmentRun4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
@@ -84,7 +84,7 @@ theorem v4_fragment_free_drop
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config)
     (e4 : List Cidr4)
-    (e6 : List Cidr6)
+    (e6 : Addresses6)
     (g4 : List U32)
     (g6 : List U128)
     (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -232,7 +232,7 @@ theorem v4_fragment_past_last_drops
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config)
     (e4 : List Cidr4)
-    (e6 : List Cidr6)
+    (e6 : Addresses6)
     (g4 : List U32)
     (g6 : List U128)
     (s_o : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -428,7 +428,7 @@ data area, has an ECN value below 4, and a last fragment fixes the end. -/
 theorem v4_fragment_new_fragments
     (c : Config)
     (e4 : List Cidr4)
-    (e6 : List Cidr6)
+    (e6 : Addresses6)
     (g4 : List U32)
     (g6 : List U128)
     (link : fictionet_interface_packets.LinkCast)
@@ -515,7 +515,7 @@ theorem v4_fragment_reasm_inv
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config)
     (e4 : List Cidr4)
-    (e6 : List Cidr6)
+    (e6 : Addresses6)
     (g4 : List U32)
     (g6 : List U128)
     (link : fictionet_interface_packets.LinkCast)
@@ -652,7 +652,7 @@ theorem v4_fragment_reasm_inv
 theorem v4_fragment_slot_matches
     (c : Config)
     (e4 : List Cidr4)
-    (e6 : List Cidr6)
+    (e6 : Addresses6)
     (g4 : List U32)
     (g6 : List U128)
     (link : fictionet_interface_packets.LinkCast)

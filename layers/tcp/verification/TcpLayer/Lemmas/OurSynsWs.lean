@@ -23,7 +23,7 @@ theorem OurSynsWs.none {p : List Event} (none_ : ourSyns p = []) : OurSynsWs p :
   unfold OurSynsWs OurSynsAlike
   rw [none_]
   exact ⟨fun _ _ h => (List.not_mem_nil h).elim, fun _ h => (List.not_mem_nil h).elim,
-    fun _ _ h => (List.not_mem_nil h).elim⟩
+    fun _ _ h => (List.not_mem_nil h).elim, fun _ h => (List.not_mem_nil h).elim⟩
 
 theorem OurSynsAlike.append {lacks : Segment → Bool} {p q : List Event} (h : OurSynsAlike lacks p)
     (same : ourSyns (p ++ q) = ourSyns p) : OurSynsAlike lacks (p ++ q) := by
@@ -51,7 +51,7 @@ theorem OurSynsAlike.sent {lacks : Segment → Bool} {p : List Event} {x : Tx} (
 
 theorem OurSynsWs.append {p q : List Event} (h : OurSynsWs p) (same : ourSyns (p ++ q) = ourSyns p) :
     OurSynsWs (p ++ q) := by
-  refine ⟨h.1.append same, fun s inside lacks => ?_, h.2.2.append same⟩
+  refine ⟨h.1.append same, fun s inside lacks => ?_, h.2.2.1.append same, same ▸ h.2.2.2⟩
   rw [same] at inside
   obtain ⟨syn, first, lacked⟩ := h.2.1 s inside lacks
   exact ⟨syn, peerInitialSyn_append_of_some first, lacked⟩

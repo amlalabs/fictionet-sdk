@@ -124,10 +124,7 @@ theorem reads_of_stateInv (inv : StateInv c s cs.state)
       exact List.mem_map.mpr ⟨_, member, rfl⟩
   asked4 n member open_ sent := by
     obtain ⟨last, history⟩ := ((inv.nb_arp_attempts n member (LinkLearn.waiting_iff.mpr open_)).2 sent).2
-    obtain ⟨entry, found, _⟩ := List.mem_map.mp (List.mem_of_getLast? history.last_attempt)
-    obtain ⟨held, same⟩ := List.mem_filter.mp found
-    have same := (of_decide_eq_true same).1
-    exact ⟨entry.2, by rw [← same]; exact held⟩
+    exact ⟨_, history.on_record⟩
   asked6 a nonzero := by
     rw [inv.cache_eq]
     constructor

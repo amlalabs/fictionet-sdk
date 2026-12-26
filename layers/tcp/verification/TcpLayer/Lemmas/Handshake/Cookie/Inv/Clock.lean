@@ -59,14 +59,14 @@ and the final row `c'` in slot `at_`; the log grows by the rebuilt <SYN> `r`,
 the rebuilt <SYN,ACK> `sx`, the <ACK> `y` and its reaction events `rest`, all
 at the call's clock. -/
 theorem seated_clockInv
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {receiveBytes : Usize}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize} {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
     {at_ : Usize} {c' : conn.Conn Bf Rn}
     {nm : Nat} {p : Pair Address} {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore}
     {y : Rx} {ym : RecvMore} {rest : List (CallsEv Msg)}
-    (hclk : ClockInv mem laws receiveBytes key cookieKey deviceMtu s l)
+    (hclk : ClockInv mem laws config key cookieKey deviceMtu s l)
     -- the events
-    (hxt : y.t = (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+    (hxt : y.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (synAt : r.t = y.t) (synAckAt : sx.t = y.t)
     (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e)
     -- the host the take leaves
@@ -90,24 +90,24 @@ theorem seated_clockInv
     (hnow' : c'.now.val ≤ s'.clock.val)
     (hecn : EcnHoldClock c' s'.clock)
     (hfresh : FreshIsnClock key c' s'.clock) :
-    ClockInv mem laws receiveBytes key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) := by
-  set t := (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now with ht_def
+    ClockInv mem laws config key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) := by
+  set t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now with ht_def
   have ht_val : t = max (callTime now) s.clock.val := by
     rw [ht_def]
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l = s.clock.val :=
+    have hlat : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l = s.clock.val :=
       hclk.clock_eq.symm
-    change max (callTime now) ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l) =
+    change max (callTime now) ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) =
       max (callTime now) s.clock.val
     rw [hlat]
-  have hle_l : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t :=
+  have hle_l : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t :=
     latest_le_clock l now
   have hs'_clk_t : s'.clock.val = t := by rw [hs'_clk, ht_val]
-  have hat' := at_open (cookieKey := cookieKey) (deviceMtu := deviceMtu) (receiveBytes := receiveBytes) (key := key)
+  have hat' := at_open (cookieKey := cookieKey) (deviceMtu := deviceMtu) (receiveBytes := config.receive_bytes) (key := key)
     (p := p) (rm := rm) (sm := sm) (ym := ym) hxt synAt synAckAt hrest
   have hnd' : NonDecreasing (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) :=
     nonDecreasing_append_at hclk.non_decreasing hle_l hat'
-  have hlat' : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest
+  have hlat' : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest
       (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) = t :=
     latest_append_at _ l hle_l
       (fun e he => by rw [← hxt]; exact time_open synAt synAckAt hrest e he)

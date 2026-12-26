@@ -27,34 +27,6 @@ local notation "UdpState" => Udp UM U P Rows Addr
 private abbrev uRowsWcP (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
-/-- `ColdWildcardBody` is invariant under extending `ups` when `handlePort` is
-preserved at every row index. -/
-theorem ColdWildcardBody.with_ups {mem : memory.Memory UM U P Rows Addr}
-    {c : Cfg} {s : UdpState} {q : Udp.Host.RunWithResolution} {ups ups' : List Up'}
-    {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {occ : ColdWildcardOccurrence} {pos : Nat} {phase : ColdWildcardPhase}
-    (b : ColdWildcardBody mem c s q ups n tagged occ pos phase)
-    (hSame : ∀ i : Usize, handlePort ups' i = handlePort ups i) :
-    ColdWildcardBody mem c s q ups' n tagged occ pos phase :=
-  { b with
-    far := fun i hi => by rw [hSame]; exact b.far i hi,
-    emptyRow := fun i hi hr => by
-      obtain ⟨hne, hp, hh⟩ := b.emptyRow i hi hr
-      exact ⟨hne, hp, by rw [hSame]; exact hh⟩,
-    fifoOther := fun i sk hi hne hr =>
-      let r := b.fifoOther i sk hi hne hr
-      ⟨by rw [hSame]; exact r.handle, r.rx, r.tx⟩,
-    fifoAtSlot := by
-      obtain ⟨sk, hR, hAt⟩ := b.fifoAtSlot
-      refine ⟨sk, hR, ?_⟩
-      cases phase with
-      | unchecked => exact ⟨by rw [hSame]; exact hAt.handle, hAt.rx, hAt.tx⟩
-      | syncedHeld => exact ⟨hAt.1, ⟨by rw [hSame]; exact hAt.2.handle, hAt.2.rx, hAt.2.tx⟩⟩
-      | prepared r =>
-        exact ⟨hAt.1, hAt.2.1, hAt.2.2.1, hAt.2.2.2.1, hAt.2.2.2.2.1,
-          ⟨by rw [hSame]; exact hAt.2.2.2.2.2.handle, hAt.2.2.2.2.2.rx, hAt.2.2.2.2.2.tx⟩⟩
-      | pendingUnsentRefusal _ => exact ⟨by rw [hSame]; exact hAt.handle, hAt.rx, hAt.tx⟩ }
-
 /-- `ColdWildcardBody` updates cleanly when `size4_max`/`size6_max` change in
 `c` and `s` simultaneously (in `.unchecked` or `.syncedHeld`). -/
 theorem ColdWildcardBody.with_sizes {mem : memory.Memory UM U P Rows Addr}
@@ -638,7 +610,6 @@ theorem ColdWildcardBody.pop_ordinary_at_row {mem : memory.Memory UM U P Rows Ad
 
 end ColdWildcardPop
 
-#print axioms ColdWildcardBody.with_ups
 #print axioms ColdWildcardBody.with_sizes
 #print axioms ColdWildcardBody.with_sources
 #print axioms ColdWildcardBody.pop_wildcard_at_head

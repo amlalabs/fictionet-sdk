@@ -46,7 +46,7 @@ theorem discovery.Link.next_due_loop1_rounds_le
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (s1 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (i17 : Std.U64) (routerTold : Std.U128) (routerNext : Std.Usize) (t6 : Clause0_Destinations6) (e : nd.Enabled) (i18 : Std.U64)
-  (i19 : Std.U64) (w : When) (w1 : When) (i20 : Std.Usize) (t7 : Clause0_Owed)
+  (i19 : Std.U64) (w : When) (w1 : unheld.Unheld) (i20 : Std.Usize) (t7 : Clause0_Owed)
   (i21 : Std.Usize) (i22 : Std.Usize) (t8 : Clause0_OwedUp) (i23 : Std.Usize)
   (i24 : Std.Usize) (i25 : Std.Usize) (i26 : Std.U64) (i27 : Std.U64)
   (i28 : Std.U64) (w2 : When) (w3 : When) (w4 : When) (due : Std.U64) (cache : Slice nd.Neighbour6)

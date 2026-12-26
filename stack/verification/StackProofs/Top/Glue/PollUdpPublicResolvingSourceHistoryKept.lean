@@ -56,21 +56,6 @@ theorem publicSource_send_refused_of_run {udp : sockets.UdpMemory UM UE U P Rows
   obtain ⟨refused, same_, fields⟩ := udp_send_slice_refused_of_run storage entriesLaw ran
   exact ⟨refused, by rw [fields], initial.same_rows same_⟩
 
-/-- `set_options`, `take_error`, and a refused `bind`, `send_slice` or
-`send_written`. -/
-theorem NativeUdpFacadeCall.preserves_public {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ : Cfg}
-    {facts₀ : Udp.Host.Facts} {n : Usize} {history : PublicSourceHistory} {set : Sockets} {us' : UdpSocks}
-    (storage : UdpStorageLaws (udpMemOf udp))
-    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (call : NativeUdpFacadeCall udp set.udp us') (table : UdpSocketTableInv udp set.udp)
-    (tag : call.handle.tag ≠ 0#u64) (initial : history.OnRows udp c₀ facts₀ n set) :
-    UdpSocketTableInv udp us' ∧ history.OnRows udp c₀ facts₀ n { set with udp := us' } := by
-  obtain ⟨table', same_⟩ := call.rows_of_run storage entriesLaw table tag
-  exact ⟨table', initial.same_rows same_⟩
-
 #print axioms PublicSourceHistory.OnRows.same_rows
 #print axioms publicSource_send_refused_of_run
-#print axioms NativeUdpFacadeCall.preserves_public
-
 end StackGlue.Poll

@@ -24,8 +24,8 @@ theorem addr6Ok_iff_assignable {cfg : HostConfig} {cidr : Cidr6}
   tauto
 
 /-- The host that holds the IPv6 addresses `held` may use each of them that `Ip::addrs_valid` takes. -/
-theorem assignable_of_held {config : Config} {held4 : List Cidr4} {held : List Cidr6} {groups4 : List U32}
-    {groups6 : List U128} {cidr : Cidr6} (inside : cidr ∈ held) (takes : Addr6Ok cidr) :
+theorem assignable_of_held {config : Config} {held4 : List Cidr4} {held : Addresses6} {groups4 : List U32}
+    {groups6 : List U128} {cidr : Cidr6} (inside : cidr ∈ held.held) (takes : Addr6Ok cidr) :
     cidr.«prefix».val ≤ 128 ∧
       Assignable (hostOf config held4 held groups4 groups6) true (natBytes 16 cidr.address.val) :=
   (addr6Ok_iff_assignable (by

@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState R MB} {q : Whole.State}
   {most : Nat} {p : List U8}
 
@@ -44,7 +44,7 @@ theorem source_plain (p : List U8) : wordAt p 12 = wireSource4 (ipWire p) :=
   UScalar.eq_of_val_eq (by rw [wordAt, wireSource4, v4Src, be32_ipWire])
 
 /-- The stack holds the address that a plain packet goes to. -/
-theorem holds_plain (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (plain : PlainPacket (netsOf e4) most p) :
+theorem holds_plain (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (plain : TakenPacket (netsOf e4) p) :
     (ipAdmissionView s.host).holds4 (wordAt p 16) = true := by
   obtain ⟨-, -, addresses, -⟩ := inv.reading
   obtain ⟨e, member, same⟩ := plain_held plain
@@ -52,7 +52,7 @@ theorem holds_plain (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (plain : P
   exact ⟨e, member, decide_eq_true (UScalar.eq_of_val_eq same)⟩
 
 /-- So the host that judges the packet is the configured one. -/
-theorem hostTaking4_plain (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (plain : PlainPacket (netsOf e4) most p) :
+theorem hostTaking4_plain (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (plain : TakenPacket (netsOf e4) p) :
     takenFor4 s.host (ipWire p) = {} ∧ hostTaking4 c e4 e6 g4 g6 s.host (ipWire p) = hostOf c e4 e6 g4 g6 := by
   have free : takenFor4 s.host (ipWire p) = {} := by
     refine takenFor4_named.2.1 (Option.eq_none_iff_forall_ne_some.mpr fun d is => ?_)
@@ -72,9 +72,9 @@ theorem firstHop_back (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     ∀ to_, OrderedFirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 q.paths s.host.now.val
         ⟨false, natBytes 4 (long p 16), natBytes 4 (long p 12), tos.val⟩ to_ ↔
       ∃ hop, hopBack s.host p tos = some hop ∧ to_ = natBytes 4 hop.val := by
-  obtain ⟨-, cfg⟩ := hostTaking4_plain inv plain
+  obtain ⟨-, cfg⟩ := hostTaking4_plain inv plain.taken
   have own : (hostTaking4 c e4 e6 g4 g6 s.host (ipWire p)).local4 (natBytes 4 (wordAt p 16).val) = true := by
-    rw [cfg, local4_hostOf_iff]; exact plain_held plain
+    rw [cfg, local4_hostOf_iff]; exact plain_held plain.taken
   have ordered (hop) := hostTaking4_orderedFirstHop (tos := tos) (hop := hop) inv noStale (source_plain p) own
   simp only [cfg, wordAt_val] at ordered
   have chosen : OrderedRoute4Match r4 (addr4 (natBytes 4 (long p 12))) s.host.now.val (selectRoute4 r4 (wordAt p 12) s.host.now) := by

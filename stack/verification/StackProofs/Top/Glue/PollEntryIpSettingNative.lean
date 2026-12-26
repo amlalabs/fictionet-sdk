@@ -22,7 +22,7 @@ variable {R MB : Usize}
 /-- What a change of `any_ip` on the native stack reads of IP. -/
 def anyIpReadingOf (before : Stack R MB) : IpAnyIpReading where
   gateway6 := liveGateway6 before.ip
-  addrs6 := liveAddrs6 before.ip
+  addrs6 := liveAddresses6 before.ip
   redirect := redirOf before.ip.host
   now := before.last_now
   stored := before.ip.host.now
@@ -78,12 +78,12 @@ theorem _root_.IpLayerTop.IpAdmissionView.recheckBoth_timeout (view : IpAdmissio
 /-- `set_any_ip` is its event: the reading is the state's, and the messages owed after the
 call are those the event leaves. It holds for both values and from both values. -/
 theorem stack_set_any_ip_native {before out : Stack R MB} {on : Bool} {c₀ c : Config}
-    {st : IpEvolvedState} {e6 : List Cidr6} {room floor : Nat} {stored : U64}
+    {st : IpEvolvedState} {e6 : Addresses6} {room floor : Nat} {stored : U64}
     (run : Stack.set_any_ip before on = ok out)
     (bounds : IpLiveBounds before.ip floor)
     (config : before.ip.host.config = { st.settings c₀ with
       gateway4 := st.gateway4, gateway6 := before.ip.host.config.gateway6, reassembly_timeout_ms := stored })
-    (addrs4 : liveAddrs4 before.ip = st.addrs4) (addrs6 : liveAddrs6 before.ip = e6)
+    (addrs4 : liveAddrs4 before.ip = st.addrs4) (addrs6 : liveAddresses6 before.ip = e6)
     (routes4 : liveRoutes4 before.ip = st.routes4) (routes6 : liveRoutes6 before.ip = st.routes6)
     (owed : Owes (ipMem R MB) before.ip.host.icmp st.q.owed)
     (paths : RoutedPaths c (redirOf before.ip.host) st.q.paths) (router4 : c.gateway4 = st.gateway4)
@@ -100,12 +100,14 @@ theorem stack_set_any_ip_native {before out : Stack R MB} {on : Bool} {c₀ c : 
   have view : ipAdmissionView out.ip.host = { (anyIpReadingOf before).view c₀ st on with
       config := { ((anyIpReadingOf before).view c₀ st on).config with reassembly_timeout_ms := stored } } := by
     rw [kept.ip]
-    show (⟨{ before.ip.host.config with any_ip := on }, liveAddrs4 before.ip, liveAddrs6 before.ip,
+    show (⟨{ before.ip.host.config with any_ip := on }, liveAddrs4 before.ip, liveAddresses6 before.ip,
       liveRoutes4 before.ip, liveRoutes6 before.ip, redirOf before.ip.host, before.ip.host.now⟩ :
         IpAdmissionView) = _
     rw [addrs4, routes4, routes6, config]
     rfl
-  refine ⟨kept, ⟨by rw [six.held, ← addrs6]; rfl, six.defaultRouter, clock, paths.inForce, ?_⟩, view, ?_⟩
+  refine ⟨kept, ⟨by rw [six.held, ← addrs6]; rfl,
+    by rw [six.configured]; exact configuredOf_cidrs before.ip.host.six, six.defaultRouter, clock,
+        paths.inForce, ?_⟩, view, ?_⟩
   · intro entry inside v4
     rcases paths.entries4 entry inside v4 with ⟨rs, rd, rt, rg, known, key, gateway⟩ | ⟨_, gateway⟩
     · left

@@ -36,7 +36,7 @@ structure LostPart1Out (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
   rows : RowsInvPlus mem laws config key cookieKey deviceMtu s1 cs1 (L ++ es1)
   notBefore : NotBeforeInv deviceMtu mem laws s1 cs1 (L ++ es1)
   due : DueInv deviceMtu mem laws s1 cs1 (L ++ es1)
-  clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s1 (L ++ es1)
+  clock : ClockInv mem laws config key cookieKey deviceMtu s1 (L ++ es1)
   queue : HostQueueInv mem laws s1 (L ++ es1)
   step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s' s1 cs cs1 L es1 t at_ row row1 init inc next
   slot : SlotSome mem s1 at_ row1

@@ -40,6 +40,5 @@ structure sockets.udp.Pending where
   «to» : sockets.udp.UdpTo
   place : Std.Usize
   len : Std.Usize
-  bootstrap : Bool
 
 end fictionet_stack

@@ -27,50 +27,15 @@ inductive IngressEntryShape : Bool → Bool → List IngressSingleCall → Prop
       IngressEntryShape true active ((if first then [.sync] else []) ++ [.mark firstActive] ++ pull ++
         (if second then [.sync] else []) ++ [.mark active])
 
-/-- The calls from the device on. Without a frame there is one. -/
+/-- The calls from the device on. The poll ends with or without a frame. -/
 inductive IngressReceiveShape (eff : time.Instant) (acquiring active : Bool) :
     Option (Slice U8) → List IngressSingleCall → Prop
-  | empty : IngressReceiveShape eff acquiring active none [.receive eff none]
+  | empty (swept changed : Bool) :
+      IngressReceiveShape eff acquiring active none [.receive eff none, .finish swept, .keep changed]
   | frame {pull : List IngressSingleCall} (frame : Slice U8) (swept : Bool) (pulled : IngressPullShape pull) :
       IngressReceiveShape eff acquiring active (some frame)
         ([.receive eff (some frame)] ++ (if acquiring then [.acquiring active] else []) ++ [.deliver frame] ++
           (if acquiring then [.acquiring false] else []) ++ [.release] ++ pull ++ [.finish swept])
-
-/-- The last call that can leave a SEND error owed is followed by a transport pull. -/
-def IngressSettled (calls : List IngressSingleCall) : Prop :=
-  ∃ before after, calls = before ++ .transports :: after ∧
-    ∀ call ∈ after, call ≠ .notices ∧ ∀ frame, call ≠ .deliver frame
-
-theorem IngressSettled.after {calls : List IngressSingleCall} (settled : IngressSettled calls)
-    (first : List IngressSingleCall) : IngressSettled (first ++ calls) := by
-  obtain ⟨before, after, rfl, quiet⟩ := settled
-  exact ⟨first ++ before, after, (List.append_assoc ..).symm, quiet⟩
-
-private theorem IngressSettled.then {calls last : List IngressSingleCall} (settled : IngressSettled calls)
-    (quiet : ∀ call ∈ last, call ≠ .notices ∧ ∀ frame, call ≠ .deliver frame) : IngressSettled (calls ++ last) := by
-  obtain ⟨before, after, rfl, kept⟩ := settled
-  exact ⟨before, after ++ last, by simp, fun call found => (List.mem_append.mp found).elim (kept call) (quiet call)⟩
-
-theorem IngressPullShape.settled {calls : List IngressSingleCall} (shape : IngressPullShape calls) :
-    IngressSettled calls := by
-  obtain ⟨due, changed, again, _⟩ := shape
-  refine ⟨if due then [.notices] else [], .addresses changed :: if again then [.sync] else [], by simp, ?_⟩
-  cases again <;> simp
-
-theorem IngressEntryShape.settled {acquiring active : Bool} {calls : List IngressSingleCall}
-    (shape : IngressEntryShape acquiring active calls) : IngressSettled calls := by
-  cases shape with
-  | matched pulled => exact pulled.settled
-  | regular pulled => exact pulled.settled.after [.sync]
-  | acquiring first second _ _ pulled =>
-    rw [List.append_assoc]
-    exact (pulled.settled.after _).then (by cases second <;> simp)
-
-theorem IngressReceiveShape.settled {acquiring active : Bool} {eff : time.Instant} {frame : Slice U8}
-    {calls : List IngressSingleCall} (shape : IngressReceiveShape eff acquiring active (some frame) calls) :
-    IngressSettled calls := by
-  cases shape with
-  | frame _ swept pulled => exact (pulled.settled.after _).then (by simp)
 
 private theorem IngressPullShape.delivered {calls : List IngressSingleCall} (shape : IngressPullShape calls) :
     calls.flatMap IngressSingleCall.delivered = [] := by
@@ -159,7 +124,8 @@ private theorem receive_calls {ready out : State} {acquiring active : Bool} {eff
       IngressSingleCalls driver tcp udp ready calls out := by
   obtain ⟨s, dev, waiting⟩ := ready
   cases run with
-  | empty receive => exact ⟨_, .empty, (IngressSingleCall.Ran.receive receive).calls⟩
+  | empty receive _ finish _ =>
+    exact ⟨_, .empty _ _, .call (.receive receive) (.call (.finish finish) (IngressSingleCall.Ran.keep ..).calls)⟩
   | @frame _ dev₁ dev₂ entered delivered cleared _ arrived _ _ _ swept _ _ receive _ enter deliver leave release pull
       finish _ =>
     obtain ⟨_, shape, pulled⟩ := pull_calls (driver := driver) (dev := dev₂) pull

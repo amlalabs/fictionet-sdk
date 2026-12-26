@@ -117,6 +117,14 @@ private theorem TcpOpenedKept.write (kept : TcpOpenedKept tcp but one two) {es :
 /-- Every write but `add_tcp`'s and an OPEN's keeps it. -/
 theorem tcpOpenedKept_frame (one : TcpSocks) (but : Usize → Prop) : TcpEntryFrame tcp (TcpOpenedKept tcp but one) where
   same kept same := fun es read => kept es (same.entries ▸ read)
+  forgot rooms kept := by
+    intro es read
+    obtain ⟨_, _, was, now, _, same⟩ := rooms.read tcpEntries
+    obtain rfl := Library.ok_inj (now.symm.trans read)
+    obtain ⟨start, first, before⟩ := kept _ was
+    refine ⟨start, first, fun i e' other here' inUse => ?_⟩
+    obtain ⟨old, here, rfl⟩ := same i.val e' here'
+    exact before i old other here inUse
   written kept lent left := kept.write tcpEntries lent rfl fun new eq inUse =>
     let ⟨old, here, _, named⟩ := left new eq
     .inr ⟨old, here, (named inUse).1, (named inUse).2.2⟩

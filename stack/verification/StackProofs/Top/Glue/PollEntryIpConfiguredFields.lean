@@ -377,8 +377,8 @@ private theorem stack_configure_post_commit_native_with_events
   have sixFrame := IpLayerDropTo.native_configure6_field_frame (StackEffect.Tx.ipMem R MB) before.last_now
     stages.valid6 routing.gateway6 hConfigure6
   have hAuxAll : IpConfigAuxPreserved before.ip out.ip := hAuxToV.trans hAux6
-  have nowK : stages.gw.kept.now = before.ip.host.now := ((hAuxToC.trans hAuxW).trans hAuxK).stable.2.2.2.2.1
-  have nowV : ipV.host.now = before.ip.host.now := hAuxToV.stable.2.2.2.2.1
+  have nowK : stages.gw.kept.now = before.ip.host.now := ((hAuxToC.trans hAuxW).trans hAuxK).stable.now
+  have nowV : ipV.host.now = before.ip.host.now := hAuxToV.stable.now
   -- field readbacks through the two silent stages
   have v4V : ipV.host.v4 = stages.configured.host.v4 := by have e := congrArg Host.v4 frame; exact e
   have v4lV : ipV.host.v4_len = stages.configured.host.v4_len := by have e := congrArg Host.v4_len frame; exact e
@@ -410,7 +410,7 @@ private theorem stack_configure_post_commit_native_with_events
       (routes := ipV.host.routes6.to_slice) rfl rfl _ howV4 hbV.icmpCountHalf
     obtain rfl : other = out.ip := Result.ok_injective (answers.run.symm.trans hConfigure6)
     obtain ⟨⟨held, read, value⟩, gate⟩ := answers.holds
-      (cfg := hostOf ipV.host.config [] stages.valid6.val [] [])
+      (cfg := hostOf ipV.host.config [] ⟨stages.valid6.val, []⟩ [] [])
       fun cidr inside => assignable_of_held inside (hS6Valid cidr inside)
     obtain rfl : out.ip.host.v6.to_slice = held := Result.ok_injective read
     have four : ipV.host.v6.to_slice.length = 4 := by simp [Array.to_slice, Slice.length]

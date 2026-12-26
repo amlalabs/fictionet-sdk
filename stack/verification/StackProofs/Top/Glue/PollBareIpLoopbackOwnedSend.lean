@@ -44,7 +44,8 @@ private theorem sync_link_due_after_ip {R MB : Usize} (s : Stack R MB) (ip : Sta
 
 /-- Starting at the public constructors and configuration, two named owned
 sockets bind and enqueue a datagram. Two actual polls send and receive the
-exact frame, and the destination handle reads the original payload. -/
+exact frame, and the destination handle reads the original payload. The datagram is queued with the
+host's address as its source. -/
 theorem bare_ip_loopback_owned_send_and_sync
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
@@ -63,8 +64,11 @@ theorem bare_ip_loopback_owned_send_and_sync
       StandardOwnedSocketStart id tcpKey udpKey initialTcpMtu ss ∧ StandardOwnedUdpPair ss s₁ s₂ a b ∧
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)) ∧
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
+        UdpSourceFor st (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) → data.length ≤ (udpLimits st).1.val →
+        ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
+      s.stack.ip.host.v4_len.val ≤ 4 ∧
+      UdpSourceFor s.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) ∧
       (∀ out, ownedUdpRecv queued a out = ok (.Err .WouldBlock, queued, out) ∧
         ownedUdpRecv queued b out = ok (.Err .WouldBlock, queued, out)) ∧
       iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory udpMemory s
@@ -78,7 +82,7 @@ theorem bare_ip_loopback_owned_send_and_sync
       sockets.udp.UdpSockets.row_of udpMemory synced.udp b = ok (.Ok 1#usize) ∧
       rowA.port = portA ∧ rowB.port = portB ∧
       rowA.rx.len = 0#usize ∧ rowB.rx.len = 0#usize ∧ rowB.tx.len = 0#usize ∧
-      m.local = .V4 (Array.repeat 4#usize 0#u8) ∧ m.remote = .V4 bareIpLoopbackOctets ∧
+      m.local = .V4 bareIpLoopbackOctets ∧ m.remote = .V4 bareIpLoopbackOctets ∧
       m.port = portB ∧ m.len = data.len ∧
       (∃ len total,
         m.entry = .Outbound portA .Held 0#u8 none .Want ∧ len.val = 8 + data.length ∧
@@ -166,7 +170,9 @@ theorem bare_ip_loopback_owned_send_and_sync
       rows, atA, atB, view, loc, remote, toPort, _, frontRead, octets, bytes, emptyA, emptyB,
       emptySendB, entries, lookupA, lookupB, wildA, wildB, outbound, len, idle, count, originalRemoteA, originalSpaceB⟩ :=
     standard_owned_udp_pair_send start pair portA portB nonzeroA nonzeroB differentPorts
-      bareIpLoopbackOctets destination data nonempty fits
+      bareIpLoopbackOctets bareIpLoopbackOctets destination data nonempty fits
+  have addresses : s.stack.ip.host.v4_len.val ≤ 4 := by rw [ipReady.addressCount]; decide
+  have picked := bare_ip_loopback_picks_own ipReady.addressCount ipReady.address bareIpLoopbackOctets
   have bootOff : facade.has_aux_flag queued.config_gen = ok false := by
     rw [idle.generation]
     simp [facade.has_aux_flag, aux_gen_bit_ok, lift]
@@ -174,7 +180,7 @@ theorem bare_ip_loopback_owned_send_and_sync
     rw [len]
     change data.length ≤ 1472
     omega
-  obtain ⟨synced, rowA, rowB, met', sync, syncedRows, source4, _, _, kept, _, _, rxA, rxB,
+  obtain ⟨synced, rowA, rowB, met', sync, syncedRows, source4, kept, _, _, rxA, rxB,
       txB, _, syncedView, frameA, frameB, native, auxFlag, genCall, reports, syncedCount, syncedTcp⟩ :=
     bare_ip_loopback_sync_sockets_slow s (clockedSockets queued s.stack.last_now) aRow bRow m met pay source limits rows
       idle.tcpDeferred idle.udpDeferred bootOff wildA wildB emptySendB view portA 0#u8 none .Want
@@ -220,11 +226,14 @@ theorem bare_ip_loopback_owned_send_and_sync
     rowA rowB held met' pay syncedRows names empty
     syncedView ⟨portA, 0#u8, none, .Want, rfl⟩ fit noError noDeferred (reports.trans idle.tcpReports)
     noNotices linkLater sixCurrent
+  have leaves : resolved held.local synced.udp.udp.source4 synced.udp.udp.source6 = ok (.V4 bareIpLoopbackOctets) := by
+    rw [show held.local = _ from loc, source4, show synced.udp.udp.source6 = _ from congrArg Udp.source6 native]
+    exact bare_ip_loopback_own_resolved _ _
   obtain ⟨packetLen, packetSize, prepare⟩ :=
     bare_ip_loopback_udp_prepare synced.udp.udp rowA rowB held met' pay s.stack.last_now syncedRows empty
-      syncedView noError noDeferred source4
+      syncedView noError noDeferred leaves
       ⟨congrArg Udp.size4_max native, congrArg Udp.size6_max native⟩
-      portA none .Want rfl loc remote length
+      portA none .Want rfl remote length
   have packetLength : packetLen.val = 8 + data.length := by rw [packetSize]; exact congrArg (fun l => 8 + l.val) len
   have lengthFits : packetLen.val ≤ 1480 := by omega
   obtain ⟨total, totalLength, plan⟩ :=
@@ -233,7 +242,7 @@ theorem bare_ip_loopback_owned_send_and_sync
   obtain ⟨afterSend, sent, sender, frame, packet, sentStep, sentRows, drained, sentRx, sentRow, sentEntries, sentGen, sentUdp, nextFrame,
     frameSize, framing, ihl, ipLength, df, mf, offset, proto, src, dst, packetBytes, frameBytes, udpWire, hNativeEmit⟩ :=
     bare_ip_loopback_udp_step_sent s { synced with udp_quiet := false } stamp rowA rowB held met' pay
-      packetLen total ipReady plan syncedRows syncedView source4 portA rfl loc remote packetSize
+      packetLen total ipReady plan syncedRows syncedView leaves portA rfl remote packetSize
       lengthFits totalLength
   have bodyOfHeld : UdpQueue.octetsOf pay.val held = data.val := heldOctets.symm.trans (sameOctets.trans octets)
   have entireFrame : frame.length = 28 + data.length :=
@@ -417,7 +426,7 @@ theorem bare_ip_loopback_owned_send_and_sync
   simp only [maintenance, maintenance2, Std.bind_ok, Std.uncurry_apply_pair] at pollRun
   refine ⟨fresh, s, ss, s₁, s₂, s₃, s₄, queued, synced, a, b, rowA, rowB, held, met', pay, read,
     makeIface, configure, addressing, mtu, source, limits, medium, start, pair, bindA, bindB, send,
-    missingPoll, sync, syncedRows, source4, ?_, ?_, ?_, ?_, kept.trans entries,
+    addresses, picked, missingPoll, sync, syncedRows, source4, ?_, ?_, ?_, ?_, kept.trans entries,
     (syncedLookup a).trans lookupA, (syncedLookup b).trans lookupB, ?_, ?_, ?_, ?_, ?_,
     loc, remote, toPort, len, ⟨packetLen, total, rfl, packetLength, frameLength, prepare, plan⟩,
     syncedView, heldRead, sameOctets.trans octets,
@@ -464,8 +473,11 @@ theorem bare_ip_loopback_owned_udp_exchange
       a ≠ b ∧
       ownedUdpBind two a portA = ok (.Ok (), firstBound) ∧
       ownedUdpBind firstBound b portB = ok (.Ok (), bothBound) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        ownedUdpSend bothBound st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)) ∧
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
+        UdpSourceFor st (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) → data.length ≤ (udpLimits st).1.val →
+        ownedUdpSend bothBound st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
+      configured.stack.ip.host.v4_len.val ≤ 4 ∧
+      UdpSourceFor configured.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) ∧
       iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory configured stamp ⟨[], none⟩ queued =
         ok (.SocketStateChanged, polled, ⟨[frame], none⟩, sent) ∧
       sent.tcp.host.device_mtu = configured.cx.device_ip_mtu ∧
@@ -478,7 +490,7 @@ theorem bare_ip_loopback_owned_udp_exchange
           ⟨⟨.V4 bareIpLoopbackOctets, portA⟩, some (.V4 bareIpLoopbackOctets)⟩ data.val ∧
         ownedUdpRecv received a output = ok (.Err .WouldBlock, received, output) := by
   obtain ⟨fresh, configured, ss, one, two, firstBound, bothBound, queued, _, a, b, _, _, _, _, _, _,
-    make, configure, _, _, _, _, _, start, pair, bindA, bindB, send, missing,
+    make, configure, _, _, _, _, _, start, pair, bindA, bindB, send, addresses, picked, missing,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wireRun⟩ :=
     bare_ip_loopback_owned_send_and_sync sources ports ipv4Ids stamp id tcpKey udpKey portA portB nonzeroA nonzeroB
@@ -489,7 +501,7 @@ theorem bare_ip_loopback_owned_udp_exchange
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, received, pollReceive, read⟩ := receiveRun
   exact ⟨fresh, configured, polled, ss, one, two, firstBound, bothBound, queued, sent, received, a, b, frame,
     make, configure, start, fun mtu => (mtu ▸ start).before_sync, pair.first, pair.second, pair.distinct,
-    bindA, bindB, send, pollSend, sentMtu, pollReceive,
+    bindA, bindB, send, addresses, picked, pollSend, sentMtu, pollReceive,
     missing, read⟩
 
 #print axioms bareIpLoopbackOctets

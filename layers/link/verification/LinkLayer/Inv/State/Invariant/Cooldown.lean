@@ -267,12 +267,6 @@ def dadDeadlineVal (o : nd.Own) (retrans_ms : U64) : Nat :=
   | .At t => activeAt (t.val + retrans_ms.val)
   | .Never => if o.dad.sent.val = 0 then o.deadline.val else activeAt (o.last.val + retrans_ms.val)
 
-/-- The later of two `When`s. -/
-def whenMax : When → When → When
-  | .Never, y => y
-  | x, .Never => x
-  | .At x, .At y => if x.val ≥ y.val then .At x else .At y
-
 /-- A neighbor no cache place holds stays so after one place is set to an
 entry that is not for it. -/
 theorem uncached_set {c : List nd.Neighbour6} {a : _root_.Link.Nd.Ip6} {i : Nat}
@@ -341,6 +335,12 @@ def dueBound (s : ArrayLink) : Prop :=
 
 /-! ## The full state invariant `StateInv` -/
 
+/-- The requests for `hop` since its last failure on record. -/
+def arpAttempts (unanswered failed4 : List (_root_.Link.Bytes × Nat)) (hop : _root_.Link.Bytes) :
+    List (_root_.Link.Bytes × Nat) :=
+  unanswered.filter fun x => decide (x.1 = hop ∧
+    ((failed4.find? fun e => e.1 == hop).map Prod.snd).getD 0 ≤ x.2)
+
 /-- Facts about the latest current-round ARP failure attempt for `row`,
 parameterized only by the fields it reads so unrelated updates keep it
 definitionally equal. -/
@@ -348,54 +348,71 @@ structure ArpFailureAttemptBody (askedLog : List (_root_.Link.Bytes × Nat))
     (failed4 : List (_root_.Link.Bytes × Nat)) (address : U32) (rowAsked : When) (sent : U8)
     (last : U64) : Prop where
   asked : rowAsked = .At last
-  last_attempt : ((askedLog.filter fun (entry : _root_.Link.Bytes × Nat) =>
-    decide (entry.1 = bytes4 address ∧
-      ((failed4.find? fun e => e.1 == bytes4 address).map Prod.snd).getD 0 ≤ entry.2)).map Prod.snd).getLast? =
-    some last.val
-  sent_le : sent.val ≤ ((askedLog.filter fun (entry : _root_.Link.Bytes × Nat) =>
-    decide (entry.1 = bytes4 address ∧
-      ((failed4.find? fun e => e.1 == bytes4 address).map Prod.snd).getD 0 ≤ entry.2)).map Prod.snd).length
+  last_attempt : ((arpAttempts askedLog failed4 (bytes4 address)).map Prod.snd).getLast? = some last.val
+  sent_le : sent.val ≤ ((arpAttempts askedLog failed4 (bytes4 address)).map Prod.snd).length
   expiry_le : ∀ expiry, (bytes4 address, expiry) ∈ failed4 → expiry ≤ last.val
+
+/-- The last request is on record. -/
+theorem ArpFailureAttemptBody.on_record {askedLog failed4 : List (_root_.Link.Bytes × Nat)} {address : U32} {rowAsked : When}
+    {sent : U8} {last : U64} (attempt : ArpFailureAttemptBody askedLog failed4 address rowAsked sent last) :
+    (bytes4 address, last.val) ∈ askedLog := by
+  obtain ⟨entry, found, time⟩ := List.mem_map.mp (List.mem_of_getLast? attempt.last_attempt)
+  obtain ⟨held, counted⟩ := List.mem_filter.mp found
+  rw [← time, ← (of_decide_eq_true counted).1]
+  exact held
 
 /-- The recorded current-round attempts cover the native counter and end at
 the time stored in the row. An observed previous cooldown predates that attempt. -/
 def ArpFailureAttemptHistory (q : _root_.Link.Calls.State) (row : Neighbour) : Prop :=
   ∃ last : U64, ArpFailureAttemptBody q.arp.unanswered q.failed4 row.address row.asked row.sent last
 
-theorem filter_find?_of_pred_true {α : Type} {p : _root_.Link.Bytes → Bool}
-    (xs : List (_root_.Link.Bytes × α)) (k : _root_.Link.Bytes) (hp : p k = true) :
-    (xs.filter (fun x => p x.1)).find? (fun e => e.1 == k) = xs.find? (fun e => e.1 == k) := by
-  induction xs with
-  | nil => rfl
-  | cons x rest ih =>
-    by_cases hpx : p x.1 = true
-    · simp only [List.filter_cons, hpx, ↓reduceIte, List.find?_cons]
-      cases hkx : (x.1 == k) <;> simp [ih]
-    · have hpf : p x.1 = false := Bool.eq_false_iff.mpr hpx
-      have hne : (x.1 == k) = false := by
-        cases hkx : (x.1 == k)
-        · rfl
-        · have heq : x.1 = k := beq_iff_eq.mp hkx
-          rw [heq, hp] at hpf; cases hpf
-      simp only [List.filter_cons, hpf, Bool.false_eq_true, ↓reduceIte, List.find?_cons, hne]
-      exact ih
+/-- The entries of `hop`. -/
+def ofHop (entries : List (_root_.Link.Bytes × Nat)) (hop : _root_.Link.Bytes) : List (_root_.Link.Bytes × Nat) :=
+  entries.filter fun e => decide (e.1 = hop)
 
-/-- Taking away failures, none of them of this row's address, preserves its current request round. -/
-theorem ArpFailureAttemptHistory.filter {q : _root_.Link.Calls.State} {row : Neighbour}
-    (history : ArpFailureAttemptHistory q row) (p : _root_.Link.Bytes × Nat → Bool)
-    (keeps : ∀ e ∈ q.failed4, e.1 = bytes4 row.address → p e = true) :
-    ArpFailureAttemptHistory { q with failed4 := q.failed4.filter p } row := by
+variable {unanswered failed4 unanswered' failed4' : List (_root_.Link.Bytes × Nat)} {hop : _root_.Link.Bytes}
+
+/-- What a filter that keeps the entries of `hop` leaves of them. -/
+theorem ofHop_filter {entries : List (_root_.Link.Bytes × Nat)} (p : _root_.Link.Bytes × Nat → Bool)
+    (keeps : ∀ e ∈ entries, e.1 = hop → p e = true) : ofHop (entries.filter p) hop = ofHop entries hop := by
+  unfold ofHop
+  rw [List.filter_filter]
+  refine List.filter_congr fun e member => ?_
+  by_cases named : e.1 = hop
+  · simp [keeps e member named]
+  · simp [named]
+
+/-- The requests that count for `hop` read only the entries of `hop`. -/
+theorem arpAttempts_congr (asks : ofHop unanswered' hop = ofHop unanswered hop)
+    (fails : ofHop failed4' hop = ofHop failed4 hop) :
+    arpAttempts unanswered' failed4' hop = arpAttempts unanswered failed4 hop := by
+  have read (asked failed : List (_root_.Link.Bytes × Nat)) : arpAttempts asked failed hop =
+      (ofHop asked hop).filter fun x => decide ((((ofHop failed hop).head?).map Prod.snd).getD 0 ≤ x.2) := by
+    simp only [arpAttempts, ofHop, List.head?_filter, List.filter_filter, beq_eq_decide, Bool.decide_and, Bool.and_comm]
+  rw [read, read, asks, fails]
+
+/-- The requests that count start no later than a time that all failures of `hop` end by. -/
+theorem lastFailure_le {t : Nat} (past : ∀ expiry, (hop, expiry) ∈ failed4 → expiry ≤ t) :
+    ((failed4.find? fun e => e.1 == hop).map Prod.snd).getD 0 ≤ t := by
+  cases failure : failed4.find? (fun e => e.1 == hop) with
+  | none => exact Nat.zero_le _
+  | some old =>
+    have named : old.1 = hop :=
+      beq_iff_eq.mp (List.find?_some (p := fun e : _root_.Link.Bytes × Nat => e.1 == hop) failure)
+    exact past old.2 (named ▸ List.mem_of_find?_eq_some failure)
+
+/-- What happens to the entries of other addresses leaves this row's current request round as it is. -/
+theorem ArpFailureAttemptHistory.congr {q q' : _root_.Link.Calls.State} {row : Neighbour}
+    (history : ArpFailureAttemptHistory q row)
+    (asks : ofHop q'.arp.unanswered (bytes4 row.address) = ofHop q.arp.unanswered (bytes4 row.address))
+    (fails : ofHop q'.failed4 (bytes4 row.address) = ofHop q.failed4 (bytes4 row.address)) :
+    ArpFailureAttemptHistory q' row := by
   obtain ⟨last, asked, latest, count, expiry⟩ := history
-  have same : (q.failed4.filter p).find? (fun e => e.1 == bytes4 row.address) =
-      q.failed4.find? (fun e => e.1 == bytes4 row.address) := by
-    rw [List.find?_filter]
-    refine List.find?_congr fun e member => ?_
-    by_cases named : e.1 = bytes4 row.address
-    · simp [keeps e member named, beq_eq_decide]
-    · simp [named]
-  refine ⟨last, asked, ?_, ?_, fun t member => expiry t (List.mem_filter.mp member).1⟩
-  · simpa only [same] using latest
-  · simpa only [same] using count
+  have same := arpAttempts_congr asks fails
+  refine ⟨last, asked, same ▸ latest, same ▸ count, fun t member => expiry t ?_⟩
+  have found : (bytes4 row.address, t) ∈ ofHop q'.failed4 (bytes4 row.address) :=
+    List.mem_filter.mpr ⟨member, decide_eq_true rfl⟩
+  exact (List.mem_filter.mp (fails ▸ found)).1
 
 /-- The model records each cache row's failure deadline while it is live.
 Elapsed deadlines need no physical row once the native timer removes it. -/

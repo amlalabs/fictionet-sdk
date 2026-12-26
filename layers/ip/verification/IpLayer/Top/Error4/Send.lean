@@ -312,7 +312,7 @@ theorem Sent4.len_le {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : 
 
 /-- With static routes, the host may owe more ICMP messages that fit its link. -/
 theorem RoutedInv.owing4 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
-    {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     {icmp : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {owe : List StackBoundary.Frame}
     (owes : Owes mem icmp (q.owed ++ owe)) (count : icmp.count = s.host.icmp.count) (size : icmp.size = s.host.icmp.size)
@@ -323,7 +323,7 @@ theorem RoutedInv.owing4 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
 
 /-- `v4.send` keeps the invariant of a host with static routes. -/
 theorem Sent4.routed_inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
-    {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {owe : List StackBoundary.Frame} {from_ to_ : U32} {msg : fictionet_proto_ip.icmp.Message}
     {meaning : Icmp4Message} {whole data : Slice U8} {hop : Option U32}

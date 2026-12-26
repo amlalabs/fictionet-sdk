@@ -57,7 +57,7 @@ asked of the Redirect, of the owed messages, or of the addresses before or after
 theorem IpNativeEvolvedInv.commit
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
     {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    {base c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {base c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State}
     (run : Stack.configure before addrs4 len4 addrs6 len6 routing = ok (true, out))
@@ -86,7 +86,7 @@ theorem IpNativeEvolvedInv.commit
   rw [routing4] at redirect owed
   replace redirect : redirOf out.ip.host = change.redirect base ⟨c.gateway4, e4, r4⟩ := redirect
   have aux := post.aux
-  have now : out.ip.host.now = before.ip.host.now := aux.stable.2.2.2.2.1
+  have now : out.ip.host.now = before.ip.host.now := aux.stable.now
   have cfg : out.ip.host.config =
       { c with gateway4 := change.gateway4, gateway6 := change.gateway6 } := by
     show _ = { c with gateway4 := liveGateway4 out.ip, gateway6 := liveGateway6 out.ip }
@@ -98,20 +98,20 @@ theorem IpNativeEvolvedInv.commit
   have room : change.room = min 4 before.ip.host.address_limits.2.val := by
     show min 4 out.ip.host.address_limits.2.val = _
     rw [aux.addressLimitsEq]
-  have installed : ∀ e ∈ change.addrs6,
+  have installed : ∀ e ∈ change.addrs6.held,
       e ∈ out.ip.host.six.addresses.val.take out.ip.host.six.len.val := by
     intro e inside
     have inside' : e ∈ liveAddrs6 out.ip := inside
     rw [post.addrs6Eq] at inside'
     exact IpLayerReconfig.mem_assignedFrom (List.mem_filter.mp (List.mem_of_mem_take inside')).1
-  have mtu : (if change.addrs6 = [] then 68 else 1280) ≤ c.mtu.val := by
+  have mtu : (if change.addrs6.held = [] then 68 else 1280) ≤ c.mtu.val := by
     have old := inv.cfgOk.mtu_ge
     split
     · split at old <;> omega
     · rename_i some'
       have held := fits.held_before (by rw [room]; exact inv.six.held_assigned) some'
       rw [inv.six.held] at held
-      have some6 : e6 ≠ [] := by simpa using held
+      have some6 : e6.held ≠ [] := by simpa using held
       simpa only [some6, ↓reduceIte] using old
   refine ⟨post, fits, redirect, { inv with
     cfgEq := cfg
@@ -140,7 +140,7 @@ theorem IpNativeEvolvedInv.commit
     last4Redir := fun _ => post.last4Cleared
     redirGateway := post.redirectGateway
     routeCache := .of_cleared post.last4Cleared post.last6Cleared.1
-    reasm := by rw [aux.stable.1]; exact inv.reasm
+    reasm := by rw [aux.stable.reasm]; exact inv.reasm
     owed := owed
     icmpCountHalf := post.bounds.icmpCountHalf
     icmpSizeMtu := by rw [aux.icmpSizeEq]; exact inv.icmpSizeMtu
@@ -162,10 +162,10 @@ theorem IpNativeEvolvedInv.commit
     routes6Len := post.bounds.routes6Len
     routes6Take := rfl
     agedLe := by rw [now]; exact inv.agedLe
-    slotsFrozen := by rw [aux.stable.1]; exact inv.slotsFrozen
+    slotsFrozen := by rw [aux.stable.reasm]; exact inv.slotsFrozen
     ringFrozen := by rw [aux.icmpCountEq]; exact inv.ringFrozen
-    dataRoom := by rw [aux.stable.1]; exact inv.dataRoom
-    reassemblyData4 := by rw [aux.stable.1]; exact inv.reassemblyData4
+    dataRoom := by rw [aux.stable.reasm]; exact inv.dataRoom
+    reassemblyData4 := by rw [aux.stable.reasm]; exact inv.reassemblyData4
     pmtu := by
       have kept := inv.pmtu
       simp only [Pmtu6Related, IpLayerPmtu.Pmtu6View] at kept ⊢
@@ -176,10 +176,11 @@ theorem IpNativeEvolvedInv.commit
       simp only [Pmtu4Related, IpLayerPmtu.Pmtu4View] at kept ⊢
       rw [post.pmtu4Kept.1, post.pmtu4Kept.2, aux.pathMtuEntriesEq, aux.pmtuExpiryEq, aux.mtuEq]
       exact kept
-    acquiring4 := by rw [aux.stable.2.2.2.2.2]; exact inv.acquiring4
+    acquiring4 := by rw [aux.stable.acquiring4]; exact inv.acquiring4
     sixLen := post.bounds.sixLen
     six := {
       configured := rfl
+      networks := rfl
       held := fits.held
       held_assigned := fits.held_assigned
       gateway := rfl
@@ -188,7 +189,7 @@ theorem IpNativeEvolvedInv.commit
         show liveGateway6 out.ip = _
         rw [post.gateway6Eq, IpLayerReconfig.gatewayOf_eq] }
     sixValid := post.sixValid
-    holdNone := by rw [aux.stable.1]; exact inv.holdNone }⟩
+    holdNone := by rw [aux.stable.reasm]; exact inv.holdNone }⟩
 
 #print axioms IpCommit.Fits.assigned_before
 #print axioms commitOf_assignedFrom_nil

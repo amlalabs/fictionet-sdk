@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredPathsFit
 import StackProofs.Top.Glue.PollNativeDefaultHops4
-import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareStages
+import StackProofs.Top.Glue.PollNativeRoutedLiftPrepareStages
+import StackProofs.Top.Glue.PollNativeUnifiedIpTimed
 import StackProofs.Top.Glue.PollEntryIpNativePrepare
 
 /-! Full native `Ip.prepare`, `emit`, `unsent`, and `deferred` refinement over
@@ -34,17 +35,17 @@ theorem ipNativeUnifiedPreparedFrameFits_of_mtu_le_1280
     (small : s.host.config.mtu.val ≤ 1280) :
     IpNativeUnifiedPreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s l h := by
   intro c e4 e6 r4 r6 state related frame rest queue _
-  have member : frame ∈ (withShadowQSix state.q s.host.six e6).owed := by
+  have member : frame ∈ state.q.owed := by
     change frame ∈ state.q.owed
     rw [queue]
     exact List.mem_cons_self
-  have bound := (related.inv.shadowRouted.owedWire frame member).1
+  have bound := (related.inv.owedWire frame member).1
   have mtu : c.mtu.val ≤ 1280 := by
-    have eq : s.host.config.mtu = c.mtu := related.inv.shadowRouted.mtuEq
+    have eq : s.host.config.mtu = c.mtu := related.inv.mtuEq
     rwa [eq] at small
-  have fits := related.inv.shadowRouted.paths.fitsCurrentLink6 (q := withShadowQSix state.q s.host.six e6)
+  have fits := related.inv.paths.fitsCurrentLink6 (q := state.q)
     (k := Whole.key6 frame.bytes) rfl
-    (le_min bound (bound.trans mtu)) related.inv.shadowRouted.pmax.mtu6_floor related.inv.shadowRouted.pmax.mtu6_le
+    (le_min bound (bound.trans mtu)) related.inv.pmax.mtu6_floor related.inv.pmax.mtu6_le
   rw [related.hostConfig_eq]
   exact Nat.le_min.mp fits
 
@@ -61,7 +62,7 @@ theorem ipNativeUnifiedPreparedFrameFits_of_head_check
       s.host.now s.host.config.path_mtu_expiry_ms.2) :
     IpNativeUnifiedPreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s l h := by
   intro c e4 e6 r4 r6 state related frame rest queue ipv6
-  have raw : Owes (ipMem R MB) s.host.icmp state.q.owed := related.inv.shadowRouted.owed
+  have raw : Owes (ipMem R MB) s.host.icmp state.q.owed := related.inv.owed
   have owed := queue ▸ raw
   rcases headFits with empty | ⟨first, _, gotFirst, check, _⟩
   · have count := owed.frames_len; rw [empty] at count; simp at count
@@ -80,13 +81,13 @@ theorem ipNativeUnifiedPreparedFrameFits_of_head_check
     · exact (version.2 (show v6Version frame.bytes = 6 from is6.2)).elim
   | some v6 =>
     obtain ⟨forty, _, _, _, _, _, destination⟩ := parses
-    obtain ⟨stored, view, _, _, _⟩ := related.inv.shadowRouted.pmtu
+    obtain ⟨stored, view, _, _, _⟩ := related.inv.pmtu
     have modelRead : (ipMem R MB).coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref s.host.pmtu6 = ok stored := view.read
     have entriesEq := Library.ok_inj (modelRead.symm.trans read); subst entries
     obtain ⟨cachePrefix, otherRead, payloadRead, _⟩ := IpLayerPmtu.owed_cache6_spec (ipMem R MB) s.host stored view
     cases Library.ok_inj (otherRead.symm.trans prefixRead)
     obtain ⟨limit, limitRead, limitValue⟩ :=
-      ip_payload_max6_of_readback (nativeConfigOk_mtu4_ge_68 related.inv.shadowRouted.cfgOk).1 related.inv.shadowRouted.pmax related.inv.shadowRouted.pmtu
+      ip_payload_max6_of_readback (nativeConfigOk_mtu4_ge_68 related.inv.cfgOk).1 related.inv.pmax related.inv.pmtu
         s.host.now (fun _ => related.aged) v6.destination (source6 frame.bytes) (trafficClass6 frame.bytes)
     simp only [parsed, bind_ok] at check
     change Host.payload_max6 (ipMem R MB) s.host v6.destination = ok limit at limitRead
@@ -168,7 +169,7 @@ the silent maintenance interval with quiet events and returns the checked queue 
 theorem ipNativeUnifiedAt_prepare_spec_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64)
@@ -194,15 +195,18 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
               QuietEnd true m s' (r.Finished (l ++ es)))) := by
   intro m r
   have hns := atSt.noStale4
-  have hinv := atSt.inv.shadowRouted
+  have hinv := atSt.inv
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   have hcall_eq : (callNow now).val = callTime now := callNow_val now
   have hclk : r.clock l now = (callNow now).val := by
     simp only [Machines.Rfc.clock, r, ← atSt.now_eq, ← hcall_eq]; omega
   have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-  obtain ⟨o, s3, st1, st2, E, sp⟩ := ipNativeUnifiedAt_prepare_stages now atSt hClk
+  obtain ⟨o, s3, st1, st2, E, sp⟩ :=
+    ipNativeRouted_prepare_stages_from now atSt.inv atSt.v6_entries atSt.hostConfig_eq atSt.cfgBase atSt.addrs4Eq
+      atSt.routes4Eq atSt.routes6Eq (ipNativeRoutedRuns_specInv atSt.runsInit) atSt.runs atSt.noStale4 atSt.clean6 hClk
   obtain ⟨es, st_fin, hAtFin, hQuiet_es, hTimer, hRoutesEq, hAt_es, hFinOwed, hFinReasm⟩ :=
-    atSt.timed_tail hClk sp.toUnifiedTimedSteps
+    atSt.timed_tail hClk (s3 := s3) (st2 := st2) (E := E) { sp with
+      fitted := SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws sp.prep_ok) }
   have hns_fin : r4 = [] ∨ NoStaleRoute4 (redirOf s3.host) st_fin.q.paths := by
     rw [sp.redir_eq]
     exact hns.imp id (fun h0 e he => h0 e (by rw [← hRoutesEq]; exact he))
@@ -210,7 +214,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
     fun hc => hc.of_subset_routes (fun e he => Or.inl (by rw [← hRoutesEq]; exact he))
   have hOnTime0 : OnTime r l es (r.clock l now) (r.clock l now) :=
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => hinv.sound k r0 hm)
-      hAtFin.runsInit hAtFin.inv.shadowRouted.heldNone (hAtFin.inv.shadowRouted.owedFits hMtu) hAt_es
+      hAtFin.runsInit hAtFin.inv.heldNone (hAtFin.inv.owedFits hMtu) hAt_es
   refine ⟨o, s3, es, st_fin, sp.prep_ok, hAtFin, hQuiet_es, hns_fin, hclean6_fin, hTimer, hAt_es, ?_, ?_⟩
   · intro hd ho
     refine ⟨hOnTime0, fun hgt1280 => ?_⟩
@@ -223,23 +227,23 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
       | cons f rest =>
         have hf1280 : f.bytes.length ≤ 1280 := hextra_le f (by rw [← hextra_eq, hq2]; exact List.mem_cons_self)
         intro c' e4' e6' r4' r6' state' related' frame rest' hq' _
-        obtain ⟨fb1, hfb1, hw1⟩ := first_bytes_spec (ipMem R MB) s3.host.icmp f rest (hq2 ▸ sp.inv3.shadowRouted.owed)
-        obtain ⟨fb2, hfb2, hw2⟩ := first_bytes_spec (ipMem R MB) s3.host.icmp frame rest' (hq' ▸ related'.inv.shadowRouted.owed)
+        obtain ⟨fb1, hfb1, hw1⟩ := first_bytes_spec (ipMem R MB) s3.host.icmp f rest (hq2 ▸ sp.inv3.owed)
+        obtain ⟨fb2, hfb2, hw2⟩ := first_bytes_spec (ipMem R MB) s3.host.icmp frame rest' (hq' ▸ related'.inv.owed)
         have hfbEq : fb1 = fb2 := Library.ok_inj (hfb1.symm.trans hfb2)
         have hbytesEq : frame.bytes = f.bytes := by rw [← hw2, ← hfbEq, hw1]
         have hmtu' : 1280 < c'.mtu.val := by
-          have hCfg : s3.host.config.mtu = c'.mtu := related'.inv.shadowRouted.mtuEq
+          have hCfg : s3.host.config.mtu = c'.mtu := related'.inv.mtuEq
           rwa [hCfg] at hgt1280
-        have hfits := related'.inv.shadowRouted.paths.fitsCurrentLink6 (q := withShadowQSix state'.q s3.host.six e6')
+        have hfits := related'.inv.paths.fitsCurrentLink6 (q := state'.q)
           (k := Whole.key6 frame.bytes) rfl
           (show frame.bytes.length ≤ min c'.mtu.val 1280 by rw [hbytesEq]; omega)
-          related'.inv.shadowRouted.pmax.mtu6_floor related'.inv.shadowRouted.pmax.mtu6_le
+          related'.inv.pmax.mtu6_floor related'.inv.pmax.mtu6_le
         rw [related'.hostConfig_eq]; exact Nat.le_min.mp hfits
     | cons f rest =>
       obtain ⟨q1, entries, active, how1, hEnt3, hAct3, hFits1, hClock⟩ := sp.head_fit f rest hq1
       obtain ⟨extra, hextra_eq, _⟩ := sp.owed_extra
       have how2 : Owes (ipMem R MB) s3.host.icmp (f :: (rest ++ extra)) := by
-        have h : Owes (ipMem R MB) s3.host.icmp st2.q.owed := sp.inv3.shadowRouted.owed
+        have h : Owes (ipMem R MB) s3.host.icmp st2.q.owed := sp.inv3.owed
         rw [hextra_eq, hq1, List.cons_append] at h
         exact h
       have hFits3 : IpHeadFitsAt (ipMem R MB) s3.host.icmp active s3.host.payload_max.2
@@ -251,21 +255,20 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
     refine ⟨fun hrec => ?_, fun _ => ⟨fun _ _ _ hdue => hdue, fun w hw_ok hw_max hrec => ?_⟩⟩
     · have hrec1 := hOnTime0 hrec
       have hlog1 := routedOnTimeLog_of_recoverable hrec1
-      refine ipNativeRouted_recoverable_of_not_overdue hAtFin.runsInit hlog1 hAtFin.inv.shadowRouted.heldNone
-        (hAtFin.inv.shadowRouted.owedFits hMtu) (r.clock l now + 1) ?_
+      refine ipNativeRouted_recoverable_of_not_overdue hAtFin.runsInit hlog1 hAtFin.inv.heldNone
+        (hAtFin.inv.owedFits hMtu) (r.clock l now + 1) ?_
       rintro ⟨k0, r0, hm0, _, hlt0⟩
       have hnd := sp.not_due (k0, r0) (by rw [← hFinReasm]; exact hm0)
       dsimp only at hnd; change r0.deadline < _ at hlt0; rw [hclk] at hlt0; omega
-    · obtain ⟨w0, hwk⟩ := ipNativeRoutedInv_wake_native hAtFin.inv.shadowRouted
+    · obtain ⟨w0, hwk⟩ := ipNativeRoutedInv_wake_native hAtFin.inv
       have hw0_ok : m.LayerInst.wake s3 = ok w0 :=
-        sixLim_transport_read (f := fun ip => m.LayerInst.wake ip)
-          (fun ip x lim => ip_layer_wake_sixLim (ipMem R MB) ip x lim) hwk.wake_eq
+        hwk.wake_eq
       rw [hw_ok, Result.ok.injEq] at hw0_ok; subst hw0_ok
       show QuietEnd true m s3 (r.Finished (l ++ es))
       by_cases hnil_q : st_fin.q.owed = []
       · have hlog1 := routedOnTimeLog_of_recoverable hrec
         exact Or.inl ⟨⟨st_fin, hAtFin.runsInit, hnil_q, (hwk.max_idle hnil_q hw_max).1,
-          hAtFin.inv.shadowRouted.heldNone⟩, hlog1⟩
+          hAtFin.inv.heldNone⟩, hlog1⟩
       · have hpos : 0 < U64.max := by simp [U64.max, U64.numBits]
         cases hret3 : s3.retry with
         | none =>
@@ -276,11 +279,10 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
         | some _ =>
           let cleared := { s3 with deferred_at := core.num.U64.MAX, retry := none }
           have invCleared := hAtFin.inv.with_retry core.num.U64.MAX none
-          obtain ⟨w1, hwk1⟩ := ipNativeRoutedInv_wake_native invCleared.shadowRouted
+          obtain ⟨w1, hwk1⟩ := ipNativeRoutedInv_wake_native invCleared
           have hz := hwk1.owed_zero hnil_q rfl (fun hl => hl.1 hmax64)
           have clearedWake : m.LayerInst.wake cleared = ok w1 :=
-            sixLim_transport_read (f := fun ip => m.LayerInst.wake ip)
-              (fun ip x lim => ip_layer_wake_sixLim (ipMem R MB) ip x lim) hwk1.wake_eq
+            hwk1.wake_eq
           exact Or.inr ⟨_, w1, IpEffect.ip_unblocked_effect (ipMem R MB) s3, clearedWake, by omega⟩
 
 /-- Preparation from the existential native relation, keeping the quiet-event tail from `l₀`. -/

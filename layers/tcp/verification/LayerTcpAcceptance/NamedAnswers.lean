@@ -117,7 +117,7 @@ theorem exists_time_of_le_latest {receiveBytes : Usize} {t : Nat} (positive : 0 
 
 /-- ABORT on a connection. -/
 theorem abort_named {log : List TcpSettleEv} (base : project log = l)
-    (clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (clock : ClockInv mem laws config key cookieKey deviceMtu s l)
     (bounds : NotBeforeInv deviceMtu mem laws s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l who.row row inc)
     (named : ownsName row who.generation)

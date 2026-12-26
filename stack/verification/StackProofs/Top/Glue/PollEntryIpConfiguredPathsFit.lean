@@ -13,7 +13,7 @@ namespace StackGlue.Poll
 
 /-- `fitsCurrentLink6` from `RoutedPaths`: the limit reads the learned path MTUs and
 no cached route. -/
-theorem _root_.IpLayerTop.RoutedPaths.fitsCurrentLink6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem _root_.IpLayerTop.RoutedPaths.fitsCurrentLink6 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {redirect : Option (U32 × U32 × U8 × U32)}
     {q : Whole.State} (paths : RoutedPaths c redirect q.paths)
     {k : PathKey} (six : k.ipv6 = true) {n : Nat} (small : n ≤ min c.mtu.val 1280)

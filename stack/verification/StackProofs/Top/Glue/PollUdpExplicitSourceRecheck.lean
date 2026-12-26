@@ -12,7 +12,7 @@ The native code reads the entry again at these places:
   whole row is checked again; any other is dropped and refused, and the entries
   behind it are checked again.
 So a poll with no address change moves an unchecked entry only when a pull
-reaches its row. `udp_explicit_unchecked_recheck_of_run` reads back each case. -/
+reaches its row. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -260,16 +260,6 @@ theorem udp_explicit_recheck_of_run {mem : memory.Memory UM U P Rows Addr}
       | other different hRow' =>
         exact .untouched ⟨hRow', queued.view, queued.entry⟩
           (.otherRow hSelect fun h => different (Option.some.inj h))
-      | waits isHead _ verdict hRow' =>
-        subst isHead
-        refine .untouched ⟨hRow', queued.view, queued.entry⟩ (.behind fun hNil => ?_)
-        cases verdict with
-        | specified first _ _ hWaits _ =>
-          have hm := Library.ok_inj ((hHeadFirst hNil).symm.trans ((first_copy_ok mem _ _ _).mp first))
-          obtain rfl := Option.some.inj hm
-          rw [awaits_source_false_of_nonzero mem s1 (by rw [queued.entry.localEq]; exact occ.nonzero)]
-            at hWaits
-          cases Library.ok_inj hWaits
       | @checked isHead m₁ queueHead held notLocal verdict sock' es' met' row =>
         subst isHead
         have hEntries := row.entries
@@ -291,12 +281,13 @@ theorem udp_explicit_recheck_of_run {mem : memory.Memory UM U P Rows Addr}
             subst hb
             have hBehind : List.Forall₂ (QueueRechecked c.s4 c.s6 c.addrs) after es' := by
               simpa using hEntries
+            have judged := verdict
             cases verdict with
             | unspecified first unspec _ =>
               obtain rfl := Option.some.inj
                 (Library.ok_inj (hHead.symm.trans ((first_copy_ok mem _ _ _).mp first)))
               cases Library.ok_inj (hUnspec.symm.trans unspec)
-            | specified first _ hHeld _ hFit =>
+            | specified first unspec hHeld hFit =>
               obtain rfl := Option.some.inj
                 (Library.ok_inj (hHead.symm.trans ((first_copy_ok mem _ _ _).mp first)))
               obtain rfl := Library.ok_inj (hFits.symm.trans hFit)
@@ -310,16 +301,13 @@ theorem udp_explicit_recheck_of_run {mem : memory.Memory UM U P Rows Addr}
                 have sameFamily : same_family m.local m.remote = ok true := by
                   rw [queued.entry.localEq, queued.entry.remoteEq]
                   exact occ.sameFamily
-                have nonzero : (toAddress m.local).zero = false := by
-                  rw [queued.entry.localEq]
-                  exact occ.nonzero
-                have namedHead := udp_namedOf_of_nonzero sameFamily nonzero
+                have notLocal := (udpVerdict_unique judged (udpVerdict_named first unspec sameFamily hHeld hFit)).2.2
                 rcases named with rfl | rfl | rfl
-                · exact .refused rfl ⟨now, by simp [namedHead, answerOf]⟩
+                · exact .refused rfl ⟨now, by rw [← notLocal]; rfl⟩
                     (.neverHeld hFitsC hAbsent rfl) row.rowAt row.view hBehind
                 · have := hSendableIff.mpr ⟨Or.inl (by simp [checkedOf, queued.entry.entryEq]), hFits⟩
                   cases this
-                · exact .refused rfl ⟨now, by simp [namedHead, answerOf]⟩
+                · exact .refused rfl ⟨now, by rw [← notLocal]; rfl⟩
                     (.withdrawn hFitsC hAbsent rfl) row.rowAt row.view hBehind
 
 /-- The next native source check or pull after a send from a named nonzero
@@ -371,9 +359,5 @@ theorem explicitUdpRefusal_model {c : Cfg} {occ : ExplicitUdpOccurrence} {sc : S
   | withdrawn size absent tag => exact Or.inr (Or.inl ⟨tag, rfl, hLost absent⟩)
 
 end ExplicitUdpRecheck
-
-#print axioms udp_explicit_recheck_of_run
-#print axioms udp_explicit_unchecked_recheck_of_run
-#print axioms explicitUdpRefusal_model
 
 end StackGlue.Poll

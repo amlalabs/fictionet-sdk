@@ -104,9 +104,9 @@ theorem IpEvolvedStep.beside {a b a' b' : IpEvolvedState} {ev : IpEvolvedEv} (al
     obtain ⟨_, rfl⟩ := first
     exact ⟨second, by obtain ⟨_, rfl⟩ := second; exact ⟨rfl, alike.2⟩⟩
   | configuredReconfig6 =>
-    obtain ⟨reported, _, _, one⟩ := first
+    obtain ⟨reported, _, _, _, one⟩ := first
     refine ⟨⟨by rw [← alike.1, ← alike.2]; exact reported, second⟩, ?_⟩
-    obtain ⟨_, _, two⟩ := second
+    obtain ⟨_, _, _, two⟩ := second
     rcases one with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rcases two with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
       exact ⟨rfl, alike.2⟩
   | _ =>

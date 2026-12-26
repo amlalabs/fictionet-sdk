@@ -12,14 +12,7 @@ private abbrev mem := vecUdpMemory .Off
 private abbrev udpMemory := vecUdpSocketsMemory .Off
 private abbrev Row := Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)
 private abbrev metaRead := mem.coreconvertAsRefSelf_MetaSliceMetaInst
-private abbrev metaWrite := mem.coreconvertAsMutSelf_MetaSliceMetaInst
 private abbrev payloadRead := mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-private abbrev payloadWrite := mem.coreconvertAsMutSelf_PayloadSliceU8Inst
-
-private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
-    (first : run = ok a) (rest : f a = target) :
-    (do let x ← run; f x) = target := by
-  rw [first, Std.bind_ok, rest]
 
 private def seededSockets {R MB : Usize} (s : iface.InterfaceOf R MB) (ss : AppVecSockets) :
     AppVecSockets :=
@@ -28,9 +21,7 @@ private def seededSockets {R MB : Usize} (s : iface.InterfaceOf R MB) (ss : AppV
 
 private def sizedSockets (ss : AppVecSockets) : AppVecSockets :=
   { ss with udp := { ss.udp with
-    udp := { ss.udp.udp with size4_max := 1480#usize, size6_max := 1460#usize }
-    payload4_max := 1472#usize
-    payload6_max := 1452#usize } }
+    udp := { ss.udp.udp with size4_max := 1480#usize, size6_max := 1460#usize } } }
 
 private theorem unblock_cold_owned (ss : AppVecSockets)
     (tcpCold : ss.tcp.host.deferred_mask = 0#u8) (udpCold : ss.udp.udp.deferred_at = core.num.U64.MAX) :
@@ -57,13 +48,12 @@ theorem bare_ip_loopback_sync_sockets_slow {R MB : Usize} (s : iface.InterfaceOf
     (view : UdpQueue.View metaRead payloadRead rowA.tx [m] met pay)
     (port : U16) (tos : U8) (hopLimit : Option U8) (df : fictionet_interface_datagrams.DfMode)
     (entry : m.entry = .Outbound port .Unchecked tos hopLimit df)
-    (localAddr : m.local = .V4 (Array.repeat 4#usize 0#u8))
+    (localAddr : m.local = .V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address))
     (ip : Array U8 4#usize) (remote : m.remote = .V4 ip) :
     ∃ (out : AppVecSockets) (rowA' rowB' : Row) (met' : Slice Meta),
       iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory udpMemory s ss = ok out ∧
       out.udp.udp.rows.slice.val = [rowA', rowB'] ∧
       out.udp.udp.source4 = bareIpLoopbackCidr.address ∧
-      out.udp.payload4_max = 1472#usize ∧ out.udp.payload6_max = 1452#usize ∧
       out.udp.entries = ss.udp.entries ∧
       rowA'.checked4 = .Held ∧ rowB'.checked4 = .Held ∧
       rowA'.rx = rowA.rx ∧ rowB'.rx = rowB.rx ∧ rowB'.tx = rowB.tx ∧
@@ -110,12 +100,10 @@ theorem bare_ip_loopback_sync_sockets_slow {R MB : Usize} (s : iface.InterfaceOf
       size4_max := 1480#usize
       size6_max := 1460#usize } := by
     simpa only [out, ready, base, sized, sizedSockets, seed, seededSockets, sources] using udpFrame
-  refine ⟨out, a', b', met', ?_, checkedRows, usedSource, rfl, rfl, rfl, flagA, flagB,
+  refine ⟨out, a', b', met', ?_, checkedRows, usedSource, rfl, flagA, flagB,
     rxA, rxB, txB, bytes, queued, frameA, frameB, udpFrame', auxFlag, genCall, rfl, rfl, rfl⟩
-  exact sync_sockets_slow_iff.2 ⟨s.stack.addresses, u, _, _, false, gen,
+  exact sync_sockets_slow_iff.2 ⟨s.stack.addresses, u, false, gen,
     { stored := rfl
-      longest4 := by rw [sizes]; exact loopback_payload_limits.1
-      longest6 := by rw [sizes]; exact loopback_payload_limits.2
       checks := by unfold syncedUdp; rw [sizes]; exact checked
       flag := bootOff, keeps := genCall
       unblocked := unblock_cold_owned ready tcpCold (deferred.trans udpCold) }⟩

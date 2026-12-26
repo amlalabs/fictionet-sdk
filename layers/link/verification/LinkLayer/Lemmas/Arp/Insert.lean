@@ -21,25 +21,34 @@ namespace LinkLayerArp
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 attribute [local instance] LinkLayerArp.instDecidableEqWant_linkLayer
 
-/-- The failures of `address` end where none is in force and no lookup of it has sent a request. -/
+/-- The failures of `address` end where none is in force and no request for it is on record. -/
 theorem _root_.LinkLayerState.StateInv.hold_ended {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (address : U32)
     (over : ∀ row ∈ s.neighbours.val, row.failed.address = address → row.failed.until.val ≤ s.now.val)
-    (others : ∀ row ∈ s.neighbours.val, isPending row.kept → 0 < row.sent.val → row.address ≠ address) :
-    StateInv c s { q with failed4 := q.failed4.filter (fun row => row.1 != bytes4 address) } :=
-  LinkStateFrame.inv_frame inv [] [.failed4] (by frame_same) (by frame_same) (by
+    (unasked : ∀ e ∈ q.arp.unanswered, e.1 ≠ bytes4 address) :
+    StateInv c s { q with failed4 := q.failed4.filter (fun row => row.1 != bytes4 address) } := by
+  have kept {host : U32} (other : host ≠ address) :
+      ofHop (q.failed4.filter fun row => row.1 != bytes4 address) (bytes4 host) = ofHop q.failed4 (bytes4 host) :=
+    ofHop_filter _ fun e _ named => bne_iff_ne.mpr fun same => other (bytes4_inj (named.symm.trans same))
+  exact LinkStateFrame.inv_frame inv [] [.failed4] (by frame_same) (by frame_same) (by
     state_frame_rest
     case nbUnfailed =>
       exact fun row member used expiry found => inv.nb_unfailed row member used expiry (List.mem_filter.mp found).1
     case nbArpAttempts =>
       intro row member pending
       obtain ⟨few, history⟩ := inv.nb_arp_attempts row member pending
-      refine ⟨few, fun counted => ⟨(history counted).1, (history counted).2.filter _ fun failure _ named => ?_⟩⟩
-      exact bne_iff_ne.mpr fun same => others row member pending counted (bytes4_inj (named.symm.trans same))
+      refine ⟨few, fun counted => (history counted).imp_right fun history => history.congr rfl (kept fun same => ?_)⟩
+      obtain ⟨last, attempt⟩ := history
+      exact unasked _ attempt.on_record (congrArg bytes4 same)
+    case nbArpCounted =>
+      refine inv.nb_arp_counted.kept fun host => ?_
+      by_cases same : host = address
+      · exact .inl (arpAttempts_nil (same ▸ unasked))
+      · exact .inr ⟨arpAttempts_congr rfl (kept same), fun row member _ _ => ⟨row, member, rfl, rfl, rfl, rfl⟩⟩
     case nbArpCooldown => exact inv.arp_cooldown_filter address over)
 
 /-- `learn` at an address no live row has, while the rule's table has no pair for it either. The
-table takes the new pair whether or not the cache had a place, and the hold on its address ends. -/
+table takes the new pair whether or not the cache had a place, and the requests for its address and the hold on it end. -/
 theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (sender : U32) (sender_link : Std.Array U8 6#usize) {insert : Insert}
     (adds : insert ≠ .No) (announced : Announced) (ordinary : Link.arp_group4 Mem s sender = ok false)
@@ -52,8 +61,9 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         neighbour_hint := out.neighbour_hint
         arp_due := out.arp_due } ∧
       StateInv c out { q with
-        arp := { q.arp with table := q.arp.table ++
-          [(⟨0x0800, bytes4 sender, sender_link.val.map _root_.Link.ofWire⟩, s.now.val)] }
+        arp := { q.arp with
+          table := q.arp.table ++ [(⟨0x0800, bytes4 sender, sender_link.val.map _root_.Link.ofWire⟩, s.now.val)]
+          unanswered := q.arp.unanswered.filter (fun row => row.1 != bytes4 sender) }
         failed4 := q.failed4.filter (fun row => row.1 != bytes4 sender) } ∧
       (ArpRequestsRecorded s q → ArpRequestsRecorded out q) := by
   obtain ⟨s₁, forgotten, s3, learned, frame, used3, hint3, cases3⟩ :=
@@ -64,7 +74,12 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
   have over := forgotten.none_in_force
   have inv₁ : StateInv c s₁ (withoutHold q sender s₁.now) := by rw [now₁]; exact forgotten.inv inv
   refine ⟨s3, learned, by rw [frame, rest], ?_⟩
-  rw [← withoutHold_filter q sender s.now, ← now₁]
+  rw [← withoutHold_filter q sender s.now, ← withoutHold_asks q sender s.now, ← now₁]
+  let asks := (withoutHold q sender s₁.now).arp.unanswered.filter fun row => row.1 != bytes4 sender
+  have unasked : ∀ e ∈ asks, e.1 ≠ bytes4 sender := fun e member => bne_iff_ne.mp (List.mem_filter.mp member).2
+  have others {host : U32} (other : host ≠ sender) :
+      ofHop asks (bytes4 host) = ofHop (withoutHold q sender s₁.now).arp.unanswered (bytes4 host) :=
+    ofHop_filter _ fun e _ named => bne_iff_ne.mpr fun same => other (bytes4_inj (named.symm.trans same))
   let pair : _root_.Link.Arp.Entry × Nat := (⟨0x0800, bytes4 sender, sender_link.val.map _root_.Link.ofWire⟩, s₁.now.val)
   have paired_nodup : ((q.arp.table ++ [pair]).map (fun ea => ea.1.spa)).Nodup := by
     rw [List.map_append, List.nodup_append]
@@ -90,8 +105,9 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
   · -- No place for the sender: the cache keeps no pair, and the hold is over.
     have different : ∀ row ∈ s3.neighbours.val, isPending row.kept → row.address ≠ sender :=
       fun row member pending => noSender row member (isPending_ne_empty pending)
-    have paired : StateInv c s3 { withoutHold q sender s3.now with arp := { q.arp with table := q.arp.table ++ [pair] } } :=
-      LinkStateFrame.inv_frame inv₁ [] [.arpTable] (by frame_same) (by frame_same) (by
+    have paired : StateInv c s3 { withoutHold q sender s3.now with
+        arp := { q.arp with table := q.arp.table ++ [pair], unanswered := asks } } :=
+      LinkStateFrame.inv_frame inv₁ [] [.arpTable, .arpUnanswered] (by frame_same) (by frame_same) (by
         state_frame_rest
         case nbResolvedInTable =>
           intro m member resolved live
@@ -99,9 +115,17 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           exact ⟨t, { held with mem := List.mem_append_left _ held.mem }⟩
         case tablePro => exact paired_pro
         case tableNodup => exact paired_nodup
+        case nbArpAttempts =>
+          exact fun row member pending => (inv₁.nb_arp_attempts row member pending).imp_right fun history counted =>
+            (history counted).imp_right fun history => history.congr (others (different row member pending)) rfl
+        case nbArpCounted =>
+          refine inv₁.nb_arp_counted.kept fun host => ?_
+          by_cases same : host = sender
+          · exact .inl (arpAttempts_nil (same ▸ unasked))
+          · exact .inr ⟨arpAttempts_congr (others same) rfl, fun row member _ _ => ⟨row, member, rfl, rfl, rfl, rfl⟩⟩
         case nbArpWaiting =>
           exact fun row member pending => paired_waiting row member pending (different row member pending))
-    exact ⟨paired.hold_ended sender over fun row member pending _ => different row member pending, forgotten.requests_recorded⟩
+    exact ⟨paired.hold_ended sender over unasked, forgotten.requests_recorded⟩
   · -- Inserted at slot `idx` in `s3.neighbours`
     let n_ins : Neighbour :=
       LinkEffect.learnedRow old sender sender_link (LinkEffect.learnUntil s₁.now s₁.keep_ms) s₁.now asked origin
@@ -133,8 +157,9 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         · exact fun named => inv₁.nb_nodup j idx (by rwa [nb_len_8] at oldInside) hidx8 sameIndex _ old
             (List.getElem?_eq_getElem oldInside) hold_get notEmpty same.1 (named.trans same.2.symm)
         · exact (hask_new same).2.2 _ there notEmpty
-    have written : StateInv c s3 { withoutHold q sender s₁.now with arp := { q.arp with table := q.arp.table ++ [pair] } } :=
-      LinkStateFrame.inv_frame inv₁ [.neighbours, .neighboursUsed, .neighbourHint] [.arpTable]
+    have written : StateInv c s3 { withoutHold q sender s₁.now with
+        arp := { q.arp with table := q.arp.table ++ [pair], unanswered := asks } } :=
+      LinkStateFrame.inv_frame inv₁ [.neighbours, .neighboursUsed, .neighbourHint] [.arpTable, .arpUnanswered]
         (by frame_same [frame, hs3_now, hs3_nb_val, hs3_keep])
         (by frame_same)
         (by
@@ -246,7 +271,29 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           case nbArpUnresolvedWanted =>
             exact fun row member unresolved => inv₁.nb_arp_unresolved_wanted row (waiting row member unresolved).1 unresolved
           case nbArpAttempts =>
-            exact fun row member unresolved => inv₁.nb_arp_attempts row (waiting row member unresolved).1 unresolved
+            intro row member unresolved
+            obtain ⟨there, different⟩ := waiting row member unresolved
+            exact (inv₁.nb_arp_attempts row there unresolved).imp_right fun history counted =>
+              (history counted).imp_right fun history => history.congr (others different) rfl
+          case nbArpCounted =>
+            refine inv₁.nb_arp_counted.kept fun host => ?_
+            by_cases same : host = sender
+            · exact .inl (arpAttempts_nil (same ▸ unasked))
+            refine .inr ⟨arpAttempts_congr (others same) rfl, fun row member unresolved named => ⟨row, ?_, rfl, rfl, rfl, rfl⟩⟩
+            obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
+            have apart : idx ≠ j := by
+              rintro rfl
+              obtain rfl := Option.some.inj ((List.getElem?_eq_getElem inside).symm.trans hold_get)
+              rcases hold_ok with empty | own | ⟨open_, _⟩
+              · rw [unresolved] at empty; cases empty
+              · exact same (named.symm.trans own)
+              · have wanted := (open_ (by rw [unresolved]; rfl)).2
+                rw [unresolved] at wanted; cases wanted
+            rw [hs3_nb_val]
+            exact List.mem_of_getElem? ((List.getElem?_set_ne apart).trans (List.getElem?_eq_getElem inside))
+          case nbHoldEnds =>
+            rw [hs3_now, show s3.unreachable_ms = s₁.unreachable_ms by rw [frame], hs3_nb_val]
+            exact HoldEnds.set inv₁.nb_hold_ends hold_get rfl nofun
           case nbArpWaiting =>
             intro row member unresolved
             obtain ⟨there, different⟩ := waiting row member unresolved
@@ -260,7 +307,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
               (learnUntil s₁.now s₁.keep_ms) s₁.now asked origin) hold_get rfl address expiry live
           case nbUsedBound => exact used3
           case nbHintValid => exact hint3)
-    refine ⟨written.hold_ended sender ?_ fun row member pending _ => (waiting row member pending).2, fun before => ?_⟩
+    refine ⟨written.hold_ended sender ?_ unasked, fun before => ?_⟩
     · intro row member named
       rw [hs3_nb_val] at member
       rw [hs3_now]

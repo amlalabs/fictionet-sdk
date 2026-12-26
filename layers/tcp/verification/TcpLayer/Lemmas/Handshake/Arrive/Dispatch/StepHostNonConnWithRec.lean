@@ -255,6 +255,7 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
             case clock_lt_far => rw [hs'_clk, heff]; exact hRel.clock_inv.max_call_lt_far now
             case owed_cap_pos => rw [hs'_cap]; exact hRel.clock_inv.owed_cap_pos
             case owed_cap_ok => rw [hs'_cap]; exact hRel.clock_inv.owed_cap_ok
+            case owed_room => rw [hs'_cap]; exact hRel.clock_inv.owed_room
             case owed_start_lt => rw [hs'_cap, hs'_start]; exact hRel.clock_inv.owed_start_lt
             case non_decreasing => exact hnd'
             case clock_eq => rw [hs'_clk]; exact hclk_eq

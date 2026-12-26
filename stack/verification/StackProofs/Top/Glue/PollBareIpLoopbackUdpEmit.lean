@@ -33,10 +33,10 @@ theorem bare_ip_loopback_udp_emit (u : AppVecUdpState) (a b : Row)
     (m : Meta) (met : Slice Meta) (pay out : Slice U8) (len : Usize) (now : U64)
     (rows : u.rows.slice.val = [a, b]) (chosen : u.chosen = 0#usize)
     (view : UdpQueue.View metaRead payloadRead a.tx [m] met pay)
-    (source : u.source4 = bareIpLoopbackCidr.address)
+    (src : resolved m.local u.source4 u.source6 = ok localIp)
     (sourcePort : U16) (hop : Option U8) (df : fictionet_interface_datagrams.DfMode)
     (held : m.entry = .Outbound sourcePort .Held 0#u8 hop df)
-    (localAddr : m.local = .V4 (Array.repeat 4#usize 0#u8)) (remote : m.remote = localIp)
+    (remote : m.remote = localIp)
     (length : len.val = 8 + m.len.val) (room : out.length = len.val) (fits : len.val ≤ 1480) :
     ∃ (u' : AppVecUdpState) (a' : Row) (wire : Slice U8),
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem u now out =
@@ -59,7 +59,6 @@ theorem bare_ip_loopback_udp_emit (u : AppVecUdpState) (a b : Row)
     rw [head, Std.bind_ok]
     apply UdpLayerSim.boots_false_of
     simp [unspecified_source, held]
-  have resolved := bare_ip_loopback_resolve_ipv4 m u.source4 u.source6 localAddr source
   have count : a.tx.len = 1#usize := UScalar.eq_of_val_eq view.len
   have nonempty : a.tx.len ≠ 0#usize := by rw [count]; decide
   have metadata : met.val[a.tx.start.val]'view.start = m := by
@@ -117,7 +116,7 @@ theorem bare_ip_loopback_udp_emit (u : AppVecUdpState) (a b : Row)
     frameLength, frameData, correct⟩
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
   rw [chosen]
-  simp [u', a', lift, boots, edit, front, lenRun, outSize, held, resolved, frontData,
+  simp [u', a', lift, boots, edit, front, lenRun, outSize, held, src, frontData,
     remote, wire.begin_ok, wire.tail_ok, wire.copy_ok, wire.seal_ok, popped,
     StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl]
 

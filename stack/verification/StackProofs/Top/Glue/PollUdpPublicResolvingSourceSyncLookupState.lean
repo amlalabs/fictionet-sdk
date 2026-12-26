@@ -47,22 +47,6 @@ variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "UdpState" => Udp UM U P Rows Addr
 
-/-- Native `failed_v6` for `token`, from the sockets `set` to the UDP state `u'`.
-Every row that waits for `token` is marked. Then, if no report is owed, the first entry of the
-first row marked leaves. -/
-structure PublicSourceFailed (udp : sockets.UdpMemory UM UE U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts)
-    (n : Usize) (history : PublicSourceHistory) (set : Sockets) (u' : UdpState) (token : U64) (marked : Rows)
-    (first : List PublicSourceDrop) (entries' : List PublicSourceEntry) (lookups' : ColdWildcardLookups) :
-    Prop where
-  rows : UdpEverySocket (udpMemOf udp) (markResolutionFailed token) set.udp.udp.rows marked
-  scan : PublicSourceScan (udpMemOf udp) n { set.udp.udp with rows := marked } u' history.entries
-    (fun i => (history.lookups i).fail token) first entries' lookups'
-  at_ : (history.next (retainedFailedV6 token :: publicSourceRefillEvents first)
-    (publicLayerLog [.failed token.val] ++ publicSourceLookupFailures history.entries history.lookups token ++
-      first.flatMap (·.leftLog))
-    (entries'.map (·.settled)) (publicSourceRefusalAfter history.refusal first) lookups').OnRows udp c₀ facts₀ n
-      { set with udp := { set.udp with udp := u' } }
-
 /-- The run's events when the pull hands up the ordinary refusal `why`. -/
 def publicSourceDeliverEvents
     (refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal))
@@ -70,23 +54,6 @@ def publicSourceDeliverEvents
   if refusal.isNone then
     [.configured (.pull (.reportPull none)), coldWildcardDeliverEvent (ipSendRefusalOf why)]
   else []
-
-/-- Native `pull` with the report `why` owed, from the sockets `set` to the UDP
-state `u'`. The same call may take one more entry whose lookup had failed. -/
-structure PublicSourceOwedPulled (udp : sockets.UdpMemory UM UE U P Rows Addr) (c₀ : Cfg)
-    (facts₀ : Udp.Host.Facts) (n : Usize) (history : PublicSourceHistory) (set : Sockets) (u' : UdpState)
-    (why : fictionet_interface_datagrams.SendRefusal) (p : layer.Pulled Ab) (first : List PublicSourceDrop)
-    (entries' : List PublicSourceEntry) (lookups' : ColdWildcardLookups) : Prop where
-  answer : p = .Up (.IpResult (some set.udp.udp.send_error_at) (.Refused why))
-  /-- An entry's refusal is for its own row. -/
-  owner : ∀ r, history.refusal = some r → r.2 = why ∧ set.udp.udp.send_error_at = r.1.slot
-  scan : PublicSourceScan (udpMemOf udp) n { set.udp.udp with send_error := none } u'
-    history.entries history.lookups first entries' lookups'
-  at_ : (history.next (publicSourceDeliverEvents history.refusal why ++ publicSourceRefillEvents first)
-    (publicSourceHandedLog (history.refusal.map Prod.fst) why
-        (.IpResult (some set.udp.udp.send_error_at) (.Refused why)) ++ first.flatMap (·.leftLog))
-    entries' (publicSourceRefusalAfter none first) lookups').OnRows udp c₀ facts₀ n
-      { set with udp := { set.udp with udp := u' } }
 
 /-- What UDP holds during the sync, at the sizes `z4` and `z6`: the new addresses, and the
 stack's sources as they are. Only the source check, last, fills a zero IPv4 source from the
@@ -103,8 +70,8 @@ structure PublicSourceSynced
   ret : SyncSocketsSlowReturn tcp udp s ss ss'
   /-- The native stages. The sources, addresses and sizes are written, then every source is
   checked, then the marks are cleared. -/
-  stages : ∃ addrs checked payload4 payload6 acquiring generation,
-    SocketsSync tcp udp s ss ss' addrs checked payload4 payload6 acquiring generation ∧
+  stages : ∃ addrs checked acquiring generation,
+    SocketsSync tcp udp s ss ss' addrs checked acquiring generation ∧
     UdpEffect.ReadsAs (udpMemOf udp).AddressListInst addrs (addressListsOf s.stack.addresses) ∧
     UdpTableChecked (udpMemOf udp) (addressListsOf s.stack.addresses) (syncedUdp s ss.udp.udp addrs) checked ∧
     UdpUnblocked (udpMemOf udp) checked ss'.udp.udp

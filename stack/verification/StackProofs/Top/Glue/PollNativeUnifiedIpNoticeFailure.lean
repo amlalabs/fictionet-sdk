@@ -64,7 +64,7 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
     (rel : IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Unreachable u) := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
-  obtain ⟨s', actual, host, left⟩ := atSt.inv.toRoutedInv.arrive_unreachable now u
+  obtain ⟨s', actual, host, left⟩ := atSt.inv.arrive_unreachable now u
   have redir := kept_of (arrive_unreachable_redirect4 StackDriven.ipMem_laws actual)
   dsimp only [ipHostView, tablesView] at redir
   let ev : IpNativeRoutedEv := .evolved (.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u.next_hop)))
@@ -76,10 +76,9 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
       hi.2.2.2.2.2.1, trivial⟩) runs
   exact atSt.notice_arrives_quiet (ev := ev) htail (ipEvQuiet_of_normal _) rfl actual (st' := { st with q := hopLost u.next_hop st.q }) { atSt with
     places := atSt.places.kept (congrArg tableLimits host :)
-    runs, inv := IpNativeRoutedInv.toUnified left
+    runs, inv := left
     noStale4 := by rw [redir]; exact atSt.noStale4.imp_right (·.past _)
     clean6 := atSt.clean6.of_subset_routes fun _ left => .inl (List.mem_filter.mp left).1
-    lt1280NoV6 := by rw [host]; exact atSt.lt1280NoV6
     kept := kept_native_routed_append runsInit atSt.kept rfl rfl .nil .nil
     control := atSt.control.step step
     left := atSt.left.append (by simp)

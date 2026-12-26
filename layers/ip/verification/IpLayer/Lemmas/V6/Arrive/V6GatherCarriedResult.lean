@@ -18,7 +18,7 @@ open scoped Classical
 /-- An IPv6 fragment taken in (`frag6`), and what becomes of it (`Settles6`). -/
 structure FragTaken6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (at_f : Usize) (field : Nat) (q : Whole.State)
     (a : fictionet_core.layer.Arrival
             (fictionet_interface_datagrams.Up
@@ -38,7 +38,7 @@ key past its deadline has ended (see `FragBody` for IPv4): a drop is `recv6` wit
 full table, which moves the clock. -/
 abbrev FragBody6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat) (eff : U64)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat) (eff : U64)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (at_f : Usize) (field : Nat)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (a : fictionet_core.layer.Arrival
@@ -61,7 +61,7 @@ abbrev FragBody6
 returned state and completed or held disposition. -/
 theorem FragBody6.map
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {t : Nat} {eff : U64} {cast : fictionet_interface_packets.LinkCast}
     {p : Slice U8} {at_f : Usize} {field : Nat}
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
@@ -85,7 +85,7 @@ theorem FragBody6.map
 it leaves, and what the fragment then does (`FragBody6`). -/
 structure GatherArrival6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (t : Nat)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_f : Usize)
@@ -109,7 +109,7 @@ structure GatherArrival6
 and the expiry logged ahead of it with the state it leaves (carried invariant). -/
 structure V6GatherCarriedPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (live : Prop) (now : U64) (t : Nat)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_f : Usize)
@@ -127,7 +127,7 @@ structure V6GatherCarriedPost
 /-- `V6GatherCarriedPost` holds for every fragment that comes to a host with fewer than `n` reassemblies. -/
 def GathersBelow
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (live : Prop) (n : Nat) : Prop :=
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (live : Prop) (n : Nat) : Prop :=
   ∀ (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State), q.reasm.length < n → IpInv mem c e4 e6 g4 g6 s q →
     ReasmV6Carried (hostOf c e4 e6 g4 g6) live q.reasm → (∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) →
     ∀ (now : U64) (t : Nat), t = max now.val s.host.now.val → t < U64.max →

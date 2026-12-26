@@ -103,6 +103,4 @@ theorem routed_loopback_restack (r0 r1 r0' r1' : routes.Route4) (s : Stack R0 MB
     frameChanges, frameKey⟩
   rw [frameLink, ← restack.linkCount, ← restack.arpDue]
 
-#print axioms routed_loopback_restack
-
 end StackGlue.Poll

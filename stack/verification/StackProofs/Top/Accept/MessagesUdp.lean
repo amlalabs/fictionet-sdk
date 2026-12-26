@@ -1,7 +1,5 @@
-import StackProofs.Top.Accept.MessagesHop
-import StackProofs.Top.Accept.MessagesRefusal
 import StackProofs.Top.Accept.MessagesUdpWire
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4WholeLocal
+import StackProofs.Top.Accept.PlainHanded
 import RfcFormUdpReading
 import Udp.Spec.HostSpec
 
@@ -20,7 +18,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {most : Nat} {p : Slice U8}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {most : Nat} {p : Slice U8}
 
 /-- An address of a single host, as UDP reads its octets. -/
 theorem udp_single_host {n : Nat} (some_ : n / 2 ^ 24 ≠ 0) (outside : n / 2 ^ 24 ≠ 127) (low : n / 2 ^ 24 < 224)
@@ -51,23 +49,6 @@ theorem udp_single_host {n : Nat} (some_ : n / 2 ^ 24 ≠ 0) (outside : n / 2 ^ 
   · exact apart 0 (by decide) some_
   · omega
 
-/-- What IP hands up for a plain packet that carries no ICMP message is the packet, addressed to this host alone. -/
-theorem hands_plain (plain : PlainPacket (netsOf e4) most p.val) {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    (up : HandsUp4 c e4 e6 g4 g6 p .Unicast dg) :
-    dg.packet.val = p.val ∧ dg.start.val = 20 ∧ dg.«end».val = p.val.length ∧
-      dg.endpoints = .V4 (wordAt p.val 12) (wordAt p.val 16) := by
-  have packet : dg.packet.val = p.val := ipWire_inj (up.packet.trans (datagram_plain plain))
-  obtain ⟨_, _, read⟩ := up.read
-  obtain ⟨source, destination, ends⟩ := read.read.fields.endpoints
-  obtain ⟨here, -⟩ := read.read.fields.wire
-  rw [ends, packet] at here
-  obtain ⟨-, from_, to_, -⟩ := here
-  obtain ⟨src, dst⟩ := addresses_wire plain.2.2.2.1
-  refine ⟨packet, up.start.trans (headerLen_plain plain.1), up.stop.trans ?_, ends.trans ?_⟩
-  · rw [show wire p.val = ipWire p.val from rfl, v4TotalLength, be16_ipWire, plain.2.2.1]
-  · rw [UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) (from_.trans (src.trans (by rw [wordAt_val])))),
-      UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) (to_.trans (dst.trans (by rw [wordAt_val]))))]
-
 theorem udp_reads (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : PlainPacket (netsOf e4) most p.val) (least : 28 ≤ p.val.length)
     (length : word p.val 24 = p.val.length - 20)
     (sum : word p.val 26 = 0 ∨
@@ -77,37 +58,16 @@ theorem udp_reads (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : PlainPacket (nets
     ∃ ctx d, (Udp.Host.udpArrivalOf dg).ctx {} = some ctx ∧
       Udp.Receive ctx (Udp.Host.udpArrivalOf dg).bytes (.accept d) ∧ d.dstPort = word p.val 22 ∧
       ¬ Udp.Host.IcmpErrorForbidden (Udp.Host.udpArrivalOf dg) ctx.addrs := by
-  obtain ⟨packet, start, stop, ends⟩ := hands_plain plain up
-  obtain ⟨specific, interfaces, read⟩ := up.read
-  have fields := read.read.fields
-  have here := plain_held plain
+  obtain ⟨packet, start, stop, ends⟩ := hands_plain plain.taken up
+  rw [plain.uncut] at packet
+  rw [packet] at stop
+  have here := plain_held plain.taken
   obtain ⟨notAll, low, some_, notLoop⟩ := local4_facts _ e4 e6 g4 g6 (ok.at1280 (any := false)) _ here
   obtain ⟨zero, loop, below, -⟩ := plain.2.2.2.2.2.2.2.2.2
   rw [wordAt_val] at low some_ notLoop
   obtain ⟨src, dst⟩ := addresses_wire plain.2.2.2.1
-  have narrow : dg.directed_broadcast = false := by
-    rw [← fields.directed_broadcast_eq]
-    change ((hostOf c e4 e6 g4 g6).broadcast4 (destination4 (ipWire p.val)) || zero4 (destination4 (ipWire p.val))) = false
-    rw [dst, plain_no_broadcast ok plain _ (by simp), Bool.false_or, ← wordAt_val, Bool.eq_false_iff, Ne, zero4_natBytes]
-    exact fun none_ => notAll (.inr (.inl none_))
-  have toUs : broadcastTo4 (hostOf c e4 e6 g4 g6) (natBytes 4 (wordAt p.val 16).val) = false :=
-    Bool.eq_false_iff.mpr (mt (broadcastTo4_hostOf_iff c e4 e6 g4 g6 _).mp notAll)
-  have class_ : dg.source_class = .Unicast := by
-    obtain ⟨-, -, reads, -⟩ := fields.wire
-    rw [ends, ← fields.source_directed_broadcast_eq, ← fields.source_anycast_eq] at reads
-    change fictionet_interface_datagrams.DatagramEndpoints.source_class _
-      ((hostOf c e4 e6 g4 g6).broadcast4 (source4 (ipWire p.val))) false = _ at reads
-    rw [src, plain_no_broadcast ok plain _ (by simp), IpLayerWireFacts.source_class4_unicast _ _
-      (by rw [wordAt_val]; omega) (by rw [wordAt_val]; omega), wordAt_val, ite_eq_right zero] at reads
-    exact (Library.ok_inj reads).symm
-  have own : dg.specific ≠ .Acquiring := fun acquiring => by
-    have named := read.spec_dest
-    have reads : specific = specOf _ dg.specific := fields.specific_eq
-    rw [reads, acquiring] at named
-    unfold SpecDest specOf at named
-    rw [show destination4 (wire p.val) = _ from dst, ← wordAt_val, toUs, Bool.eq_false_iff.mpr
-      (mt (multicast4_natBytes _).mp (by rw [wordAt_val]; omega))] at named
-    simp at named
+  obtain ⟨own, narrow, -, class_⟩ := hands_alone ok plain.taken up
+  rw [wordAt_val, ite_eq_right zero] at class_
   have four : ∀ n, (natBytes 4 n).length = 4 := fun n => by simp [natBytes]
   have octets : ∀ x : U32, Udp.Host.udpOcts (core.num.U32.to_be_bytes x).val = natBytes 4 x.val := u32_to_be_bytes_wire
   obtain ⟨dstGroup, -, -, -, -, dstLow⟩ := udp_single_host some_ notLoop (by omega) (four (long p.val 16))
@@ -142,8 +102,9 @@ theorem udp_reads (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : PlainPacket (nets
     (by simp; omega) (by rw [word_drop, length, List.length_drop])
     (by rw [word_drop, words, List.length_drop]; exact sum)
   rw [← reads, bytes]
-  refine ⟨own, fun _ _ => ⟨fields.classified own, fun six => by rw [ends] at six; cases six⟩, _, d, at_, accepted,
-    port.trans (word_drop _ _ _), ?_⟩
+  obtain ⟨_, _, read⟩ := up.read
+  refine ⟨own, fun _ _ => ⟨read.read.fields.classified own, fun six => by rw [ends] at six; cases six⟩, _, d, at_,
+    accepted, port.trans (word_drop _ _ _), ?_⟩
   have limited := (Bool.or_eq_false_iff.mp srcGroup).2
   have multicast := (Bool.or_eq_false_iff.mp srcGroup).1
   rintro (group | wide' | cast | away)

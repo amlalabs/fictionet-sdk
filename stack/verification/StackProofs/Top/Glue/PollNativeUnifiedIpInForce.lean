@@ -34,7 +34,7 @@ theorem IpNativeUnifiedRel.in_force {l : List IpNativeRoutedEv} {h : List IpEv} 
   obtain ⟨gateway4, addresses4, routes4, routes6, _, _, six⟩ := ipNativeRoutedRuns_det runs at_.runsInit
   obtain ⟨anyIp, _, _, timeout4⟩ := ipNativeRoutedRuns_settings runs
   obtain ⟨anyIp1, _, _, timeout1⟩ := ipNativeRoutedRuns_settings at_.runsInit
-  have whole := at_.inv.toRoutedInv
+  have whole := at_.inv
   have config : s.host.config = _ := whole.cfgEq.trans at_.cfgBase
   exact {
     anyIp := (anyIp.trans anyIp1.symm).trans (congrArg (·.any_ip) config).symm

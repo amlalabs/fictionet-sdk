@@ -19,11 +19,10 @@ lifecycle over translated `FictionetStack` calls:
    `hReuse ≠ hAccepted`, `row_of ... hReuse = Ok slot`, and stale-handle
    rejection `row_of ... hAccepted = Err ()` / `status ... hAccepted = Err ()`
    even after same-slot reuse.
-4. **`NetListenerEchoReleaseReuseTrace`** and
-   **`NetListenerMixedEchoReleaseReuseTrace`**: full end-to-end traces preserving
+4. **`NetListenerEchoReleaseReuseTrace`**: full end-to-end traces preserving
    the listener's configured `(local, options)` and the exact accepted
    handle identity `hAccepted` from handoff through echo, release, and reuse,
-   embedding into `PublicTcpSixFitSequence` and `PublicMixedLifecycleSequence`. -/
+   embedding into `PublicTcpSixFitSequence`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Storage StackEffect.StorageSliceVec
@@ -253,6 +252,8 @@ inductive NetSameSlotReuseStep
       {hReuse : sockets.TcpHandle} {es : Slice sockets.TcpEntry}
       {tsOpts tsListen : TcpSocks}
       (hRowNone : l.row = none)
+      (hLeft : fictionet_layer_tcp.stream.Tcp.names_left tcp.fictionet_layer_tcpmemoryMemoryInst
+        before.sockets.tcp.host = ok true)
       (hRef : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.sockets.tcp.entries = ok es)
       (hRowsLe : ∀ r, sockets.tcp.TcpSockets.rows tcp before.sockets.tcp = ok r → r.val ≤ U32.max)
       (hOldTag : sockets.tag_of before.sockets.tcp.set gOld = ok hOld.tag)
@@ -287,7 +288,7 @@ theorem NetSameSlotReuseStep.fresh_and_stale_rejected
   | directAdd hRef hRowsLe hOldTag hGenPres hAdd _ _ hSameRow =>
     have p := socketSet_add_tcp_same_slot_reuse_fresh entriesLaw hRef hRowsLe hOldTag hGenPres hAdd hSameRow
     exact ⟨hSameRow, p⟩
-  | unarmedRearm _ hRef hRowsLe hOldTag hGenPres hAdd _ hOpts hSt2 hListen hAfter hSameRow =>
+  | unarmedRearm _ _ hRef hRowsLe hOldTag hGenPres hAdd _ hOpts hSt2 hListen hAfter hSameRow =>
     have ⟨hTagNe, hNe, hRowNew1, hOldErr1, _⟩ :=
       socketSet_add_tcp_same_slot_reuse_fresh entriesLaw hRef hRowsLe hOldTag hGenPres hAdd hSameRow
     have ⟨_, _, hM1⟩ := tcpSockets_set_options_metaEq entriesLaw hOpts
@@ -306,9 +307,9 @@ theorem NetSameSlotReuseStep.toTcpSixFitSequence {deviceMtu : U32}
   cases step with
   | directAdd _ _ _ _ hAdd hIface hDev _ =>
     exact .cons (.add_tcp (.Ok hReuse) hAdd hIface hDev) (.nil _)
-  | unarmedRearm hRowNone _ _ _ _ hAdd hSt1 hOpts hSt2 hListen hAfter _ =>
+  | unarmedRearm hRowNone hLeft _ _ _ _ hAdd hSt1 hOpts hSt2 hListen hAfter _ =>
     subst hAfter hSt2
-    have run := (accept_unarmed hRowNone).1 _ (listen_fresh_rearmed hAdd hOpts hListen)
+    have run := accept_unarmed hRowNone (listen_fresh_rearmed hLeft hAdd hOpts hListen) (.of_taken hOpts hListen)
     exact accept_toTcpSixFit hSt1 run
 
 theorem NetSameSlotReuseStep.toMixedLifecycleSequence {deviceMtu : U32}
@@ -319,9 +320,9 @@ theorem NetSameSlotReuseStep.toMixedLifecycleSequence {deviceMtu : U32}
   cases step with
   | directAdd _ _ _ _ hAdd hIface hDev _ =>
     exact .cons (.add_tcp (.Ok hReuse) hAdd hIface hDev) (.nil _)
-  | unarmedRearm hRowNone _ _ _ _ hAdd hSt1 hOpts hSt2 hListen hAfter _ =>
+  | unarmedRearm hRowNone hLeft _ _ _ _ hAdd hSt1 hOpts hSt2 hListen hAfter _ =>
     subst hAfter hSt2
-    have run := (accept_unarmed hRowNone).1 _ (listen_fresh_rearmed hAdd hOpts hListen)
+    have run := accept_unarmed hRowNone (listen_fresh_rearmed hLeft hAdd hOpts hListen) (.of_taken hOpts hListen)
     exact accept_toMixedLifecycle hSt1 run
 
 /-- End-to-end TCP listener handoff → exact echo → release → same-slot reuse
@@ -438,12 +439,5 @@ theorem NetListenerMixedEchoReleaseReuseTrace.toPrefixSequence {deviceMtu : U32}
   tr.hCloseListener.toMixedLifecycleSequence
 
 end NetListenerEchoReuse
-
-#print axioms NetExactEchoStep.toTcpSixFitSequence
-#print axioms NetExactEchoStep.toMixedLifecycleSequence
-#print axioms NetStreamReleaseStep.invalidates_handle
-#print axioms NetSameSlotReuseStep.fresh_and_stale_rejected
-#print axioms NetListenerEchoReleaseReuseTrace.toPrefixSequence
-#print axioms NetListenerMixedEchoReleaseReuseTrace.toPrefixSequence
 
 end StackGlue.Poll

@@ -16,8 +16,7 @@ theorem PublicCall.poll_steps {p : PublicProfile} {before : p.State} {model : Pu
         ok (answer, next.toTuple)) :
     (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).StepsSaw model :=
   let ⟨after, seen, valid, there, kept, timed⟩ := PublicCall.poll_shows reached ran
-  ⟨after, seen, .poll _ rfl model after seen kept.toPublicPollQuiet kept.tcpReports kept.udpErrors
-    kept.texts timed, valid, there⟩
+  ⟨after, seen, .poll _ rfl model after seen kept timed, valid, there⟩
 
 #print axioms PublicCall.poll_steps
 

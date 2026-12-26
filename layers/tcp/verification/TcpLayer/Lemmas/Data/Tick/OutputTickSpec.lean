@@ -430,6 +430,7 @@ theorem output_tick_spec {B E : Type}
          c'.incarnation.send.una = c.incarnation.send.una ∧
          c'.incarnation.send.max = c.incarnation.send.max ∧
          c'.incarnation.send.window = c.incarnation.send.window ∧
+         c'.incarnation.send.max_window = c.incarnation.send.max_window ∧
          c'.send_buffer = c.send_buffer ∧
          c'.incarnation.send.fin = c.incarnation.send.fin ∧
          c'.incarnation.recv = c.incarnation.recv ∧
@@ -469,7 +470,7 @@ theorem output_tick_spec {B E : Type}
         TcpEffect.tick_of_run bR bM eR eM (.quiet htw_due hwake)
       exact ⟨TcpEffect.tickClocked c now, hrun, hwf_tx, hwf_rx, rfl, rfl, rfl, rfl,
         hrtt_cfg, hrtt_b, rfl, rfl, hnow'v,
-        Or.inr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => h, fun h => h,
+        Or.inr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => h, fun h => h,
           rfl, fun h => h, rfl, rfl⟩⟩
     | true =>
       cases hfw2 : TcpEffect.isFinWait2Due c now with
@@ -523,6 +524,7 @@ theorem output_tick_spec {B E : Type}
                  c2.incarnation.send.una = c.incarnation.send.una ∧
                  c2.incarnation.send.max = c.incarnation.send.max ∧
                  c2.incarnation.send.window = c.incarnation.send.window ∧
+                 c2.incarnation.send.max_window = c.incarnation.send.max_window ∧
                  c2.send_buffer = c.send_buffer ∧ c2.incarnation.send.fin = c.incarnation.send.fin ∧
                  c2.incarnation.recv = c.incarnation.recv ∧
                  c2.recv_buffer = c.recv_buffer ∧ c2.early = c.early ∧
@@ -542,7 +544,7 @@ theorem output_tick_spec {B E : Type}
                 by rw [hc1eq]; exact hrtt_cfg, by rw [hc1eq]; exact hrtt_b,
                 by rw [hc1eq], by rw [hc1eq], by rw [hc1eq]; exact hnow'v,
                 Or.inr ⟨by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
-                  by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
+                  by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
                   by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], fun h => hc1_da.owed_mono h,
                   by rw [hc1eq], fun h => by rw [hc1eq]; exact h, by rw [hc1eq], hc1_tw⟩⟩
             | true =>
@@ -561,6 +563,7 @@ theorem output_tick_spec {B E : Type}
                     by rw [hc2eq, hc1eq]; exact hrtt_b, by rw [hc2eq, hc1eq],
                     by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq]; exact hnow'v,
                     Or.inr ⟨by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+                      by rw [hc2eq, hc1eq],
                       by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
                       by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
                       by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
@@ -587,6 +590,7 @@ theorem output_tick_spec {B E : Type}
                       by rw [hc2eq, hc1eq]; exact hrtt_b, by rw [hc2eq, hc1eq],
                       by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq]; exact hnow'v,
                       Or.inr ⟨by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+                        by rw [hc2eq, hc1eq],
                         by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
                         by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
                         by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
@@ -611,13 +615,13 @@ theorem output_tick_spec {B E : Type}
                       by rw [hest, hs3eq, hc1eq], by rw [hsst, hs3eq, hc1eq], hrtt_c2, hrtt_b2,
                       by rw [hgen2, hs3eq, hc1eq], by rw [hends2, hs3eq, hc1eq],
                       by rw [hnow2, hs3eq, hc1eq]; exact hnow'v, ?_⟩
-                    rcases hdisj with ⟨hcl2, -, -⟩ | ⟨hst2, hiss2, huna2, hmax2, hwin2, -, hbuf2, hfin2,
+                    rcases hdisj with ⟨hcl2, -, -⟩ | ⟨hst2, hiss2, huna2, hmax2, hwin2, hmw2, hbuf2, hfin2,
                       hrecv2, hrb2, hear2, hag2, howes2, hack2, hrst2, -, -, -, -, -, -, -, -, hdef2, hrep2,
                       hm2, -, -, -, -, htw2, -, -⟩
                     · exact Or.inl hcl2
                     · exact Or.inr ⟨by rw [hst2, hs3eq, hc1eq], by rw [hiss2, hs3eq, hc1eq],
                         by rw [huna2, hs3eq, hc1eq], by rw [hmax2, hs3eq, hc1eq],
-                        by rw [hwin2, hs3eq, hc1eq], by rw [hbuf2, hs3eq, hc1eq],
+                        by rw [hwin2, hs3eq, hc1eq], by rw [hmw2, hs3eq, hc1eq], by rw [hbuf2, hs3eq, hc1eq],
                         by rw [hfin2, hs3eq, hc1eq], by rw [hrecv2, hs3eq, hc1eq],
                         by rw [hrb2, hs3eq, hc1eq], by rw [hear2, hs3eq, hc1eq],
                         by rw [hag2, hs3eq, hc1eq], by rw [hrst2, hs3eq, hc1eq],
@@ -637,12 +641,12 @@ theorem output_tick_spec {B E : Type}
                   htx2, hrx2, by rw [htxst, hc1eq], by rw [hrxst, hc1eq],
                   by rw [hest, hc1eq], by rw [hsst, hc1eq], hrtt_c2, hrtt_b2,
                   by rw [hgen2, hc1eq], by rw [hends2, hc1eq], by rw [hnow2, hc1eq]; exact hnow'v, ?_⟩
-                rcases hdisj with ⟨hcl2, -, -⟩ | ⟨hst2, hiss2, huna2, hmax2, hwin2, -, hbuf2, hfin2,
+                rcases hdisj with ⟨hcl2, -, -⟩ | ⟨hst2, hiss2, huna2, hmax2, hwin2, hmw2, hbuf2, hfin2,
                   hrecv2, hrb2, hear2, hag2, howes2, hack2, hrst2, -, -, -, -, -, -, -, -, hdef2, hrep2,
                   hm2, -, -, -, -, htw2, -, -⟩
                 · exact Or.inl hcl2
                 · exact Or.inr ⟨by rw [hst2, hc1eq], by rw [hiss2, hc1eq], by rw [huna2, hc1eq],
-                    by rw [hmax2, hc1eq], by rw [hwin2, hc1eq], by rw [hbuf2, hc1eq], by rw [hfin2, hc1eq],
+                    by rw [hmax2, hc1eq], by rw [hwin2, hc1eq], by rw [hmw2, hc1eq], by rw [hbuf2, hc1eq], by rw [hfin2, hc1eq],
                     by rw [hrecv2, hc1eq], by rw [hrb2, hc1eq], by rw [hear2, hc1eq],
                     by rw [hag2, hc1eq], by rw [hrst2, hc1eq], by rw [howes2, hc1eq],
                     fun h => hack2.owed_mono (hc1_da.owed_mono h), by rw [hdef2, hc1eq],
@@ -667,10 +671,10 @@ theorem output_tick_spec {B E : Type}
             cases ackDue <;> simp
           refine ⟨TcpEffect.tickTailRow c2 ackDue t', hrun, htx2, hrx2, htxst, hrxst, hest, hsst,
             hrtt_c2, hrtt_b2, hgen2, hends2, hnow2, ?_⟩
-          rcases hdisj with hcl2 | ⟨hst2, hiss2, huna2, hmax2, hwin2, hbuf2, hfin2, hrecv2, hrb2, hear2,
+          rcases hdisj with hcl2 | ⟨hst2, hiss2, huna2, hmax2, hwin2, hmw2, hbuf2, hfin2, hrecv2, hrb2, hear2,
             hag2, hrst2, howes2, hack2, hdef2, hrep2, hm2, htw2⟩
           · exact Or.inl hcl2
-          · exact Or.inr ⟨hst2, hiss2, huna2, hmax2, hwin2, hbuf2, hfin2, hrecv2, hrb2, hear2, hag2, hrst2,
+          · exact Or.inr ⟨hst2, hiss2, huna2, hmax2, hwin2, hmw2, hbuf2, hfin2, hrecv2, hrb2, hear2, hag2, hrst2,
               fun _ => howes2, fun h => hack_owed (hack2 h), hdef2, hrep2, hm2, by rw [ht'eq]; exact htw2⟩
 
 #print axioms output_retransmit_timeout_guarded_spec

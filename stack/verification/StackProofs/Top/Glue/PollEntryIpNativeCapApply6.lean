@@ -63,7 +63,8 @@ theorem standalone_apply6_five_assigned_truncates_and_refutes_sixRel
       s'.host.v6_len.val = 4 ∧
       s'.host.v6.val.take 4 = (assignedFrom s.host.six 0).take 4 ∧
       s'.host.v6.val.take 4 ≠ assignedFrom s.host.six 0 ∧
-      ¬ ∃ (v : Whole.Six), SixRel s'.host.six (s'.host.v6.val.take 4) s'.host.config.gateway6 v := by
+      ¬ ∃ (v : Whole.Six), SixRel s'.host.six ⟨s'.host.v6.val.take 4, configuredCidrs s'.host.six⟩
+          s'.host.config.gateway6 v := by
   obtain ⟨s', post⟩ := apply6_static_trunc_spec s now r6 hlaws hsmall hvalid hr6 fs howed hcnt
   have hCap : stackV6Cap s = 4 := by unfold stackV6Cap; omega
   obtain ⟨s6', hRef, _, hLenEq, hTake⟩ := post.addresses
@@ -117,7 +118,8 @@ theorem standalone_apply6_low_mtu_synthetic_assigned_refutes_nativeConfigOk
     (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
     ∃ s', Apply6StaticTruncPost s now r6 fs s' ∧
       1 ≤ s'.host.v6_len.val ∧
-      ∀ e4 g4 g6, ¬ RoutedConfigOk s'.host.config e4 (installedAssigned6 s s.host.six) g4 g6 := by
+      ∀ e4 g4 g6, ¬ RoutedConfigOk s'.host.config e4 ⟨installedAssigned6 s s.host.six, configuredCidrs s.host.six⟩
+          g4 g6 := by
   obtain ⟨s', post⟩ := apply6_static_trunc_spec s now r6 hlaws hsmall hvalid hr6 fs howed hcnt
   obtain ⟨_, _, _, hLenEq, _⟩ := post.addresses
   have hCapPos : 1 ≤ stackV6Cap s := by unfold stackV6Cap; omega

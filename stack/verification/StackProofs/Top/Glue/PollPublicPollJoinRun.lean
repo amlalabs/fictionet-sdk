@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollLinkAddressesKept
 import StackProofs.Top.Glue.PollPublicPollJoinSince
 import StackProofs.Top.Glue.PollPublicPollJoinParts
 import StackProofs.Top.Glue.PollPublicPollJoinReportsJoined
+import StackProofs.Top.Glue.PollSegmentsPlacedStep
 
 /-! # From the joined layers to one step of the model
 
@@ -189,6 +190,9 @@ theorem publicStepSeen_linkSteps (dev : ∀ o ∈ shown, o.ofDevice) : linkSteps
 theorem publicStepSeen_ipSteps (dev : ∀ o ∈ shown, o.ofDevice) : ipSteps Shown = ipLog := by
   read_shown
   exact List.filterMap_eq_nil_iff.mp (shown_none dev (fun _ => rfl) (fun _ => rfl) fun _ => rfl)
+theorem publicStepSeen_tcpSteps (dev : ∀ o ∈ shown, o.ofDevice) : tcpSteps Shown = tcpLog := by
+  read_shown
+  exact List.filterMap_eq_nil_iff.mp (shown_none dev (fun _ => rfl) (fun _ => rfl) fun _ => rfl)
 theorem publicStepSeen_tcps (dev : ∀ o ∈ shown, o.ofDevice) : tcps Shown = tcp := by
   read_shown
   exact List.filterMap_eq_nil_iff.mp (shown_none dev (fun _ => rfl) (fun _ => rfl) fun _ => rfl)
@@ -253,12 +257,13 @@ theorem PublicJoinedSince.synced {before : p.State} {m : PublicModel p} {host : 
 that passed `H`. `shown` is what the native step took from the device and wrote to it; a
 frame past the receive limit is shown as such and is not in `H`. One step takes frames or
 writes them, not both. Where it returned, Link is at its clock. What a transport heard in it marks the sockets
-(`marks`), and their entries hold what the transports handed up (`written`). -/
+(`marks`), and their entries hold what the transports handed up (`written`). No transport asks IP for a SEND in it
+(`unasked`). -/
 theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
     {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop} {heard : Prop} {control : Control} {H}
     (at_ : PublicPollAt p before m)
     (reached : PublicJoinedSince m (tcpAtMtu before.sockets.tcp.host m.base.mtu) before.ifaceState.stack.last_now clock heard (publicView after control) H)
-    (frame : PublicStepFrame before after m)
+    (unasked : ∀ {s h}, clock s h → NoUnitAbove h) (frame : PublicStepFrame before after m)
     (marks : SocketsMarked before.sockets ∨ heard ∨ outs H ≠ [] → SocketsMarked after.sockets)
     (written : EntriesTold m.base.mtu.val before.sockets after.sockets (outs H))
     {shown : List (PublicObservation p)} (dev : ∀ o ∈ shown, o.ofDevice)
@@ -324,7 +329,10 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       (told fun still silent => unheard_of_calls dev merged crossing
         (fun record here isTcp => still (hears.arrivals record here isTcp)) (outNet.symm.trans silent)),
       by rwa [publicStepSeen_tcps dev], ⟨_, by rwa [publicStepSeen_udps dev], udpErrors⟩,
-      by rw [publicStepSeen_tcpSteps dev]; exact frame.synced.tcp_at_mtu ▸ texts⟩,
+      by rw [publicStepSeen_tcpSteps dev, publicStepSeen_tcps dev, publicStepSeen_ipSteps dev, publicStepSeen_linkSteps dev]
+         exact at_.crossed.segments_placed linkKept ipRel.1.kept tcpRel.1.1 inner.records passed merged noCall.2
+           (.inl (unasked passedIp)),
+      by rw [publicStepSeen_tcpSteps dev, PublicTextStood, frame.synced.tcp_at_mtu]; exact texts⟩,
     ⟨?_, linkStamped, ipStamped, tcpStamped⟩, ?_, frame.synced, ?_⟩
   · rw [publicStepSeen_device]; exact native
   · rw [publicStepSeen_links dev, publicStepSeen_deviceLink, linkFrames, frames]

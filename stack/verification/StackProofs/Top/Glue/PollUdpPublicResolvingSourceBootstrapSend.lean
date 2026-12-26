@@ -93,11 +93,11 @@ private theorem bootstrapUdpZero_zero : (UdpLayerRfc.toAddress bootstrapUdpZero)
 
 /-- When native code gives a send the check `.Unspecified`: exactly when the socket
 holds the permission and the caller names 0.0.0.0. -/
-theorem udpSplitEnds_unspecified {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks}
+theorem udpSplitEnds_unspecified {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     {row : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize} {loc rem : addresses.Address} {check : SourceCheck}
     (plain : UdpRowChecksPlain row)
-    (found : udpSplitEnds udp table st row to_ len = ok (.Ok (loc, rem, check))) :
+    (found : udpSplitEnds udp st row to_ len = ok (.Ok (loc, rem, check))) :
     (check = .Unspecified ↔ row.bootstrap = .Acquiring ∧ to_.local = some bootstrapUdpZero) ∧
       check ≠ .Revoked ∧
       (check = .Unspecified → loc = bootstrapUdpZero ∧ ∃ r, to_.remote.address = .V4 r ∧ rem = .V4 r ∧
@@ -109,10 +109,11 @@ theorem udpSplitEnds_unspecified {udp : sockets.UdpMemory UM UE U P Rows Addr} {
         (check = .Unspecified ↔ row.bootstrap = .Acquiring ∧ to_.local = some bootstrapUdpZero) ∧
           check ≠ .Revoked ∧ (check = .Unspecified → loc = bootstrapUdpZero) := by
       intro unnamed is_
-      have asked : to_.local = none := by
-        cases sourced with
-        | named | nothing => exact unnamed
-        | chosen => cases unnamed
+      have asked : ¬ (row.bootstrap = .Acquiring ∧ to_.local = some bootstrapUdpZero) := by
+        rintro ⟨boot, names⟩
+        rw [boot] at sourced
+        rw [sourced.permitted names, names] at unnamed
+        cases unnamed
       have two : check = .Unchecked ∨ check = .Held := by
         rw [is_]; cases loc <;> [exact plain.1; exact plain.2]
       rcases two with rfl | rfl <;> simp [asked]
@@ -122,7 +123,8 @@ theorem udpSplitEnds_unspecified {udp : sockets.UdpMemory UM UE U P Rows Addr} {
       refine ⟨⟨fun h => ?_, fun h => iff_.mpr ⟨h.1, ?_⟩⟩, no, fun h => (iff_.mp h).2⟩
       · obtain ⟨boot, rfl⟩ := iff_.mp h
         exact ⟨boot, sourced.zero_asked asked bootstrapUdpZero_zero⟩
-      · obtain rfl := sourced.kept (.inl (by simp [h.2]))
+      · rw [h.1] at sourced
+        obtain rfl := sourced.permitted h.2
         exact Option.some.inj (asked.symm.trans h.2)
     | bound asked _ checked => exact kept asked checked
     | wildcard asked _ _ checked => exact kept asked checked
@@ -170,8 +172,8 @@ theorem bootstrapUdp_send_slice {udp : sockets.UdpMemory UM UE U P Rows Addr} (s
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (push.symm.trans outRan))
     obtain ⟨place, waited, met', pay', queued⟩ := out.joined rfl
     obtain ⟨iff_, notRevoked, unspecified_⟩ :=
-      udpSplitEnds_unspecified (udp := udp) (table := before) (table.checks slot row read) ends
-    obtain ⟨srcPort, dstPort, _, same_, _⟩ := udpSplitEnds_source (udp := udp) (table := before) ends
+      udpSplitEnds_unspecified (udp := udp) (table.checks slot row read) ends
+    obtain ⟨srcPort, dstPort, _, same_, _⟩ := udpSplitEnds_source (udp := udp) ends
     have family_ : same_family loc to_.remote.address = ok true := by
       revert same_
       cases loc <;> cases to_.remote.address <;> intro same_ <;> first | rfl | exact same_.elim
@@ -219,8 +221,8 @@ theorem bootstrapUdp_send_written {udp : sockets.UdpMemory UM UE U P Rows Addr}
     obtain ⟨es, met, pay, view⟩ := table.views slot row read
     obtain ⟨waited, met', pay', view', _, kept, bytes_⟩ := appended.view view
     obtain ⟨iff_, notRevoked, unspecified_⟩ :=
-      udpSplitEnds_unspecified (udp := udp) (table := before) (table.checks slot row read) ends
-    obtain ⟨srcPort, dstPort, _, same_, _⟩ := udpSplitEnds_source (udp := udp) (table := before) ends
+      udpSplitEnds_unspecified (udp := udp) (table.checks slot row read) ends
+    obtain ⟨srcPort, dstPort, _, same_, _⟩ := udpSplitEnds_source (udp := udp) ends
     have family_ : same_family loc entry.pending.to.remote.address = ok true := by
       revert same_
       cases loc <;> cases entry.pending.to.remote.address <;> intro same_ <;> first | rfl | exact same_.elim

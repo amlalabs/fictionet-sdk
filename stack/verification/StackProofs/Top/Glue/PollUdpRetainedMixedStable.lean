@@ -1,7 +1,9 @@
+import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrame
 import StackProofs.Top.Glue.PollUdpRetainedMixedRecheck
 import StackProofs.Top.Glue.PollUdpConfiguredCalls
 import StackProofs.Top.Glue.PollUdpConfiguredMeets
-import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrame
+import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
+import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedBatch
 
 /-! Retained-event stable UDP relation (`RetainedUdpStable`) carrying original
 pending requests and accepted-source provenance across public enqueues, first
@@ -337,13 +339,5 @@ theorem RetainedUdpStable.toConfiguredStable_of_same_sources
   ref.toConfiguredStable_of_same_sources hS4 hS6 hAddrs hFits
 
 end RetainedUdpStableRelation
-
-#print axioms RetainedUdpStable.of_configured
-#print axioms retainedUdpStable_of_new
-#print axioms RetainedUdpStable.send_public_enqueue
-#print axioms retainedUdpStable_of_sync_sockets_slow
-#print axioms retainedUdpStable_of_retained_sync_sockets_slow
-#print axioms RetainedUdpStable.toConfiguredStable_of_noDriftOrLost
-#print axioms RetainedUdpStable.toConfiguredStable_of_same_sources
 
 end StackGlue.Poll

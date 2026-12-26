@@ -413,9 +413,4 @@ theorem mixed_poll_retained_configure_then_second_poll
 
 end MixedPublicPollRetainedPipeline
 
-#print axioms mixed_poll_pre_ingress_slow_sync_retained
-#print axioms mixed_poll_post_ingress_slow_sync_retained
-#print axioms mixed_poll_no_slow_sync_retained_head
-#print axioms mixed_poll_retained_configure_then_second_poll
-
 end StackGlue.Poll

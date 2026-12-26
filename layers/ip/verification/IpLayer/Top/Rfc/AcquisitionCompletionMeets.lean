@@ -171,7 +171,7 @@ theorem ip_meets_rfc_with_acquisition
   have hH : HostsOf H config addrs4.val g4' g6' := fun held router gateway4 _ _ =>
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
   have initial : IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True) s₀ [] [] :=
-    ⟨config, addrs6.val, by unfold GatewayOf; rfl,
+    ⟨config, ⟨addrs6.val, addrs6.val⟩, by unfold GatewayOf; rfl,
       ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl⟩
   exact ⟨IpRelWithCompletion mem H config addrs4.val g4' g6' (fun _ => True),
     ⟨initial, ⟨(ipRelHosts_kept initial).allowed, rfl, rfl, .nil, .nil⟩⟩,

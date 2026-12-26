@@ -20,25 +20,6 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-private theorem filter_filter_of_pred_true {α : Type} {p : _root_.Link.Bytes → Bool}
-    (xs : List (_root_.Link.Bytes × α)) (k : _root_.Link.Bytes) (P : _root_.Link.Bytes × α → Prop)
-    [DecidablePred P] (hp : p k = true) :
-    (xs.filter (fun x => p x.1)).filter (fun e => decide (e.1 = k ∧ P e)) =
-      xs.filter (fun e => decide (e.1 = k ∧ P e)) := by
-  induction xs with
-  | nil => rfl
-  | cons x rest ih =>
-    by_cases hpx : p x.1 = true
-    · simp only [List.filter_cons, hpx, ↓reduceIte]
-      by_cases hdec : x.1 = k ∧ P x
-      · simp only [hdec, ih]
-      · simp only [hdec, decide_false, Bool.false_eq_true, ↓reduceIte, ih]
-    · have hpf : p x.1 = false := Bool.eq_false_iff.mpr hpx
-      have hne : x.1 ≠ k := fun heq => by rw [heq, hp] at hpf; cases hpf
-      have hnot : ¬ (x.1 = k ∧ P x) := fun h => hne h.1
-      simp only [List.filter_cons, hpf, Bool.false_eq_true, ↓reduceIte, hnot, decide_false]
-      exact ih
-
 private theorem pendingArpCount_le_of_pointwise {a b : List Neighbour}
     (hlen : a.length = b.length)
     (hpt : ∀ j (hj : j < a.length),
@@ -72,12 +53,13 @@ private def Became (station : _root_.Link.Station.Config) (clock : U64) (old n :
     (isIpv4BroadcastBool station (bytes4 old.address) = true ∧
       (∀ t : U64, old.asked = .At t → t.val + 1000 ≤ clock.val) ∧
       n.kept = .Empty ∧ n.asked = .Never ∧ n.«until» = 0#u64) ∨
-    (old.kept ≠ .Empty ∧ ∃ failed, n = { old with kept := .Resolved, «until» := clock, want := .No, failed := failed }))
+    (isIpv4BroadcastBool station (bytes4 old.address) = true ∧ old.kept ≠ .Empty ∧
+      ∃ failed, n = { old with kept := .Resolved, «until» := clock, want := .No, failed := failed }))
 
 /-- A row still in use was in use, for the same address. -/
 private theorem Became.named {station : _root_.Link.Station.Config} {clock : U64} {old n : Neighbour}
     (after : Became station clock old n) (kept : n.kept ≠ .Empty) : old.kept ≠ .Empty ∧ n.address = old.address := by
-  rcases after.2 with ⟨_, _, rfl⟩ | ⟨_, _, empty, _⟩ | ⟨some_, _, rfl⟩
+  rcases after.2 with ⟨_, _, rfl⟩ | ⟨_, _, empty, _⟩ | ⟨_, some_, _, rfl⟩
   · exact ⟨kept, rfl⟩
   · exact absurd empty kept
   · exact ⟨some_, rfl⟩
@@ -98,10 +80,10 @@ private theorem row_became {c : _root_.Link.Calls.Config} {s s0 : ArrayLink} {q 
     · rcases failed with ⟨struck, gone⟩ | ⟨plain, same⟩
       · exact .inl ⟨struck, by rw [gone]; simp [LinkEffect.no_neighbour_eq]⟩
       · exact .inr ⟨Bool.eq_false_iff.mpr fun is => plain (congrArg ok is), same⟩
-    · rcases row with ⟨plain, same⟩ | ⟨struck, late, gone⟩ | ⟨_, ⟨t, asked, _⟩, stays⟩
+    · rcases row with ⟨plain, same⟩ | ⟨struck, late, gone⟩ | ⟨struck, ⟨t, asked, _⟩, stays⟩
       · exact .inl ⟨Bool.eq_false_iff.mpr fun is => plain (congrArg ok is), _, same⟩
       · exact .inr (.inl ⟨struck, late, by rw [gone]; rfl, by rw [gone]; rfl, by rw [gone]; rfl⟩)
-      · refine .inr (.inr ⟨fun empty => ?_, _, stays⟩)
+      · refine .inr (.inr ⟨struck, fun empty => ?_, _, stays⟩)
         rw [(cleared empty).1] at asked
         cases asked
   · obtain rfl := others used
@@ -165,10 +147,15 @@ theorem stateInv_set_ipv4_broadcasts_at
         ∃ failed, n = { old with failed := failed } := by
     intro n member unresolved
     obtain ⟨old, oldMember, _, after⟩ := backMem n member
-    rcases after with ⟨plain, same⟩ | ⟨_, _, empty, _⟩ | ⟨_, _, rfl⟩
+    rcases after with ⟨plain, same⟩ | ⟨_, _, empty, _⟩ | ⟨_, _, _, rfl⟩
     · exact ⟨old, oldMember, plain, same⟩
     · exact absurd empty (LinkEffect.isPending_ne_empty unresolved)
     · cases unresolved
+  -- what is dropped says nothing of an address that is no broadcast
+  have plainOnly {entries : List (_root_.Link.Bytes × Nat)} {hop : _root_.Link.Bytes}
+      (plain : isIpv4BroadcastBool c'.station hop = false) :
+      ofHop (entries.filter fun e => !isIpv4BroadcastBool c'.station e.1) hop = ofHop entries hop :=
+    ofHop_filter _ fun e _ named => by simp [named, plain]
   -- the station takes the new list
   have listed : StateInv c'
       { s with ipv4_broadcasts := s0.ipv4_broadcasts, broadcasts_len := s0.broadcasts_len } q :=
@@ -197,7 +184,7 @@ theorem stateInv_set_ipv4_broadcasts_at
     case nbResolvedInTable =>
       intro n member resolved live
       obtain ⟨old, oldMember, after⟩ := backMem n member
-      rcases after.2 with ⟨_, _, rfl⟩ | ⟨_, _, empty, _⟩ | ⟨_, _, rfl⟩
+      rcases after.2 with ⟨_, _, rfl⟩ | ⟨_, _, empty, _⟩ | ⟨_, _, _, rfl⟩
       · have keep : s0.keep_ms = s.keep_ms := keeps .keepMs (by decide)
         obtain ⟨t, held⟩ := inv.nb_resolved_in_table old oldMember resolved live
         rw [← keep] at held
@@ -208,7 +195,7 @@ theorem stateInv_set_ipv4_broadcasts_at
       intro request found
       rcases inv.asked_bound request found with ⟨old, oldMember, kept, address, t, asked, le⟩ | past
       · obtain ⟨n, member, after⟩ := forth old oldMember
-        rcases after.2 with ⟨_, _, rfl⟩ | ⟨_, late, _⟩ | ⟨_, _, rfl⟩
+        rcases after.2 with ⟨_, _, rfl⟩ | ⟨_, late, _⟩ | ⟨_, _, _, rfl⟩
         · exact .inl ⟨_, member, kept, address, t, asked, le⟩
         · exact .inr (Nat.le_trans (Nat.add_le_add_right le 1000) (Nat.le_trans (late t asked) early))
         · exact .inl ⟨_, member, fun empty => (by cases empty), address, t, asked, le⟩
@@ -216,14 +203,14 @@ theorem stateInv_set_ipv4_broadcasts_at
     case nbAskedLe =>
       intro n member t asked
       obtain ⟨old, oldMember, after⟩ := backMem n member
-      rcases after.2 with ⟨_, _, rfl⟩ | ⟨_, _, _, never, _⟩ | ⟨_, _, rfl⟩
+      rcases after.2 with ⟨_, _, rfl⟩ | ⟨_, _, _, never, _⟩ | ⟨_, _, _, rfl⟩
       · exact inv.nb_asked_le old oldMember t asked
       · rw [never] at asked; cases asked
       · exact inv.nb_asked_le old oldMember t asked
     case nbEmptyCleared =>
       intro n member empty
       obtain ⟨old, oldMember, after⟩ := backMem n member
-      rcases after.2 with ⟨_, _, rfl⟩ | ⟨_, _, _, never, none_⟩ | ⟨_, _, rfl⟩
+      rcases after.2 with ⟨_, _, rfl⟩ | ⟨_, _, _, never, none_⟩ | ⟨_, _, _, rfl⟩
       · exact inv.nb_empty_cleared old oldMember empty
       · exact ⟨never, none_⟩
       · cases empty
@@ -254,30 +241,37 @@ theorem stateInv_set_ipv4_broadcasts_at
       intro found member unresolved
       obtain ⟨row, old, plain, _, rfl⟩ := looking found member unresolved
       obtain ⟨few, history⟩ := inv.nb_arp_attempts row old unresolved
-      refine ⟨few, fun positive => ?_⟩
-      obtain ⟨want, last, body⟩ := history positive
-      have kept : (!isIpv4BroadcastBool c'.station (bytes4 row.address)) = true := by simp [plain]
-      have since := filter_find?_of_pred_true (p := fun x => !isIpv4BroadcastBool c'.station x)
-        q.failed4 (bytes4 row.address) kept
-      have attempts := filter_filter_of_pred_true (p := fun x => !isIpv4BroadcastBool c'.station x)
-        q.arp.unanswered (bytes4 row.address)
-        (fun e => ((q.failed4.find? fun x => x.1 == bytes4 row.address).map Prod.snd).getD 0 ≤ e.2) kept
-      have same :
-          ((filterBroadcastArp c' q).arp.unanswered.filter fun entry =>
-            decide (entry.1 = bytes4 row.address ∧
-              (((filterBroadcastArp c' q).failed4.find? fun e => e.1 == bytes4 row.address).map Prod.snd).getD 0 ≤
-                entry.2)) =
-          (q.arp.unanswered.filter fun entry =>
-            decide (entry.1 = bytes4 row.address ∧
-              ((q.failed4.find? fun e => e.1 == bytes4 row.address).map Prod.snd).getD 0 ≤ entry.2)) := by
-        dsimp only [filterBroadcastArp]
-        simp only [since]
-        exact attempts
-      exact ⟨want, last, {
-        asked := body.asked
-        last_attempt := by rw [same]; exact body.last_attempt
-        sent_le := by rw [same]; exact body.sent_le
-        expiry_le := fun expiry found => body.expiry_le expiry (List.mem_filter.mp found).1 }⟩
+      exact ⟨few, fun positive => (history positive).imp_right fun history =>
+        history.congr (plainOnly plain) (plainOnly plain)⟩
+    case nbArpCounted =>
+      refine inv.nb_arp_counted.kept fun address => ?_
+      cases named : isIpv4BroadcastBool c'.station (bytes4 address) with
+      | true =>
+        refine .inl (arpAttempts_nil fun e member same => ?_)
+        have plain := (List.mem_filter.mp member).2
+        rw [same, named] at plain
+        cases plain
+      | false =>
+        refine .inr ⟨arpAttempts_congr (plainOnly named) (plainOnly named), fun old member unresolved is => ?_⟩
+        subst is
+        obtain ⟨n, there, after⟩ := forth old member
+        rcases after.2 with ⟨_, _, rfl⟩ | ⟨broadcast, _⟩ | ⟨broadcast, _⟩
+        · exact ⟨_, there, rfl, rfl, rfl, rfl⟩
+        all_goals rw [named] at broadcast; cases broadcast
+    case nbHoldEnds =>
+      intro n member
+      obtain ⟨old, oldMember, after⟩ := backMem n member
+      obtain ⟨soon, spaced⟩ := inv.nb_hold_ends old oldMember
+      have less : n.failed.until.val ≤ old.failed.until.val := by
+        rcases after.1 with ⟨_, zero⟩ | ⟨_, same⟩
+        · rw [zero]; exact Nat.zero_le _
+        · rw [same]
+      rw [show s0.unreachable_ms = s.unreachable_ms from keeps .unreachableMs (by decide)]
+      refine ⟨less.trans soon, fun pending counted last asked => (Nat.add_le_add_right less _).trans ?_⟩
+      rcases after.2 with ⟨_, _, rfl⟩ | ⟨_, _, empty, _⟩ | ⟨_, _, _, rfl⟩
+      · exact spaced pending counted last asked
+      · exact absurd empty (LinkEffect.isPending_ne_empty pending)
+      · cases pending
     case nbArpWaiting =>
       intro found member unresolved
       obtain ⟨row, old, _, _, rfl⟩ := looking found member unresolved
@@ -321,7 +315,7 @@ theorem stateInv_set_ipv4_broadcasts_at
       · obtain ⟨old, here, after⟩ := back j hj n read
         have empty := inv.nb_used_bound.2 j (Nat.le_of_not_lt ltOld) hj old here
         refine ⟨?_, ?_⟩
-        · rcases after.2 with ⟨_, _, rfl⟩ | ⟨_, _, gone, _⟩ | ⟨some_, _⟩
+        · rcases after.2 with ⟨_, _, rfl⟩ | ⟨_, _, gone, _⟩ | ⟨_, some_, _⟩
           · exact empty.1
           · exact gone
           · exact absurd empty.1 some_
@@ -358,7 +352,7 @@ theorem stateInv_set_ipv4_broadcasts_at
       refine pendingArpCount_le_of_pointwise (by rw [s.neighbours.property, s0.neighbours.property]) fun j hj => ?_
       rcases (rows j _ _ (List.getElem?_eq_getElem hj)
         (List.getElem?_eq_getElem (by rw [s0.neighbours.property]; rwa [s.neighbours.property] at hj))).2 with
-        ⟨_, _, same⟩ | ⟨_, _, empty, _⟩ | ⟨_, _, stays⟩
+        ⟨_, _, same⟩ | ⟨_, _, empty, _⟩ | ⟨_, _, _, stays⟩
       · exact .inl (by rw [same]; rfl)
       · right; unfold isPendingArp; rw [empty]; rfl
       · right; rw [stays]; rfl

@@ -163,7 +163,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
         else if n ∈ names (toHostLog l) then cs n else []
     let xs : List LayerEv := .below (.Upward (.Transport proto dg)) :: answer .Done
     Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ [.host he]) (h ++ xs) ∧
-    ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2 (l ++ [.host he]) ∧
+    ClockInv mem laws config key cookieKey deviceMtu s2 (l ++ [.host he]) ∧
     HostQueueInv mem laws s2 (l ++ [.host he]) ∧
     HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [.host he])) cs' (tcpCookieTags cookieKey) ∧
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) [.host he] ∧
@@ -320,7 +320,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
         simp [xs, answer, downs, Calls.Ev.asDown, CallsEv.down, HostEv.down, Tagged.down,
           TcpProtoSpec.Ev.down, he])
   -- `ClockInv`
-  have hclk_inv' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2 (l ++ [.host he]) := by
+  have hclk_inv' : ClockInv mem laws config key cookieKey deviceMtu s2 (l ++ [.host he]) := by
     refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs2_clk]; exact hclk_le

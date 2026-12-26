@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
-import StackProofs.Top.Glue.PollNativeUnifiedIpPacketFrame
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
 import StackProofs.Top.Glue.PollNetTraceStepQuietMeets
 import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
@@ -95,8 +94,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q' })
     (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q' })
-    (inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
-    (six : s'.host.six = s.host.six)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (limits : tableLimits s'.host = tableLimits s.host)
     (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s.host = none → redirOf s'.host = none)
@@ -130,7 +128,6 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     clean6 := clean
     noRedirect := atSt.noRedirect_after redirect
     hops
-    lt1280NoV6 := fun mtu => by rw [six]; exact atSt.lt1280NoV6 mtu
     v6_entries := reasm
     kept := kept_native_routed_append runsInit atSt.kept below above up down
     now_eq := now
@@ -147,7 +144,6 @@ theorem IpNativeUnifiedAt.of_routed_suffix
     (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q' })
     (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q' })
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
-    (six : s'.host.six = s.host.six)
     (limits : tableLimits s'.host = tableLimits s.host)
     (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s'.host = redirOf s.host)
@@ -165,7 +161,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix
     (taken : ∀ b, .offered b ∉ xs := by simp) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
       { st with q := q' } :=
-  atSt.of_routed_suffix_with_paths run hops inv.toUnified six limits limit4
+  atSt.of_routed_suffix_with_paths run hops inv limits limit4
     redirect.trans
     (atSt.noStale4.imp id (fun clean e member ipv4 => by
       rw [redirect]
@@ -185,90 +181,9 @@ theorem IpNativeUnifiedAt.leave6 {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l
   { atSt with
     kept := atSt.kept.offered _
     left := atSt.left.leave atSt.kept control fun covered => ⟨st, (atSt.control covered).control, by
-      have inv := atSt.inv.toRoutedInv
-      have ring : st.q.ring ≤ st.q.owed.length := by rw [inv.ringFrozen, inv.owed.frames_len]; exact full
+      have ring : st.q.ring ≤ st.q.owed.length := by
+        rw [atSt.inv.ringFrozen, atSt.inv.owed.frames_len]; exact full
       rw [← atSt.hostConfig_eq] at asks
       exact ⟨ring, asks⟩⟩ }
-
-/-- The shadow state has the default router the state has. -/
-theorem IpNativeUnifiedAt.shadow_router
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    st.q.six.defaultRouter = (shadowQSixOf e6 s.host.six).defaultRouter := by
-  unfold Whole.Six.defaultRouter
-  rw [atSt.inv.six.gateway, atSt.inv.six.router]
-  rfl
-
-/-- Restore the reached Six on a local routed run and append the run to the
-original unified history. The post-step route readbacks carry freshness. -/
-theorem IpNativeUnifiedAt.of_routed_shadow_suffix_with_paths
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' es xs} {s' : StackDriven.IpState R MB}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (run : Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 })
-      (IpNativeRoutedStep c₀) es { st with q := q' })
-    (preservesSix : ∀ e ∈ es, IpNativeRoutedEv.PreservesSix e)
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s' e6) q')
-    (six : s'.host.six = s.host.six)
-    (limits : tableLimits s'.host = tableLimits s.host)
-    (limit4 : s'.host.limit4 = s.host.limit4)
-    (redirect : redirOf s.host = none → redirOf s'.host = none)
-    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q'.paths)
-    (clean : IpNativeStaticRoutes6Clean r6 q'.paths)
-    (reasm : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q'.reasm)
-    (now : s'.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es))
-    (aged : q'.aged = s'.host.now.val)
-    (below : es.flatMap (ipNativeRoutedBelow c₀) = tookBelow RfcFormIpReading.ipReading h xs)
-    (above : es.flatMap (ipNativeRoutedAbove c₀) = tookAbove RfcFormIpReading.ipReading h xs)
-    (up : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) (es.flatMap (ipNativeRoutedUp c₀)))
-    (down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀)))
-    (quiet4 : errorTimes4 es = [] := by rfl)
-    (about : es.all unjudged = true ∨
-      Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 }) (JudgedStep c₀) es { st with q := q' } :=
-        by exact .inl rfl)
-    (taken : ∀ b, .offered b ∉ xs := by simp) (still : es.any (·.touchesHops4) = false := by rfl) :
-    IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
-      { st with q := { q' with six := st.q.six } } := by
-  obtain ⟨shadowSix, lifted⟩ := ipNativeRoutedRuns_lift_six preservesSix atSt.inv.six.held atSt.shadow_router run
-  have suffix : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es
-      { st with q := { q' with six := st.q.six } } := by
-    simpa only [withShadowQSix] using lifted
-  exact atSt.of_routed_suffix_with_paths suffix (atSt.hops_after suffix still) (atSt.inv.of_shadowStep six (address_limits_eq limits) shadowSix inv) six limits limit4
-    redirect noStale clean reasm now aged below above up down quiet4
-    (atSt.control.judged (about.elim (runs_judged run) id) preservesSix atSt.inv.six.held atSt.shadow_router) taken
-
-/-- Restore the reached Six on a local routed run and append the run to the
-original unified history. The route and Redirect readbacks carry freshness. -/
-theorem IpNativeUnifiedAt.of_routed_shadow_suffix
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' es xs} {s' : StackDriven.IpState R MB}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (run : Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 })
-      (IpNativeRoutedStep c₀) es { st with q := q' })
-    (preservesSix : ∀ e ∈ es, IpNativeRoutedEv.PreservesSix e)
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s' e6) q')
-    (six : s'.host.six = s.host.six)
-    (limits : tableLimits s'.host = tableLimits s.host)
-    (limit4 : s'.host.limit4 = s.host.limit4)
-    (redirect : redirOf s'.host = redirOf s.host)
-    (routes : q'.paths.routes = st.q.paths.routes)
-    (reasm : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q'.reasm)
-    (now : s'.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es))
-    (aged : q'.aged = s'.host.now.val)
-    (below : es.flatMap (ipNativeRoutedBelow c₀) = tookBelow RfcFormIpReading.ipReading h xs)
-    (above : es.flatMap (ipNativeRoutedAbove c₀) = tookAbove RfcFormIpReading.ipReading h xs)
-    (up : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) (es.flatMap (ipNativeRoutedUp c₀)))
-    (down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀)))
-    (quiet4 : errorTimes4 es = [] := by rfl)
-    (about : es.all unjudged = true ∨
-      Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 }) (JudgedStep c₀) es { st with q := q' } :=
-        by exact .inl rfl)
-    (taken : ∀ b, .offered b ∉ xs := by simp) (still : es.any (·.touchesHops4) = false := by rfl) :
-    IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
-      { st with q := { q' with six := st.q.six } } :=
-  atSt.of_routed_shadow_suffix_with_paths run preservesSix inv six limits limit4
-    redirect.trans
-    (atSt.noStale4.imp id (fun clean e member ipv4 => by
-      rw [redirect]
-      exact clean e (routes ▸ member) ipv4))
-    (atSt.clean6.of_same_routes routes) reasm now aged below above up down quiet4 about taken still
 
 end StackGlue.Poll

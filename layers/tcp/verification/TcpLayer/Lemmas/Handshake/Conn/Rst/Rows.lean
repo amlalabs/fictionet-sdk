@@ -49,7 +49,7 @@ theorem rowsInv_after {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey))
-    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev])) :
+    (hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev])) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) := by
   have step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s s' cs cs' l [ev] tq at_ row
       { row with now := row.now, owes := ow } init inc inc2 :=

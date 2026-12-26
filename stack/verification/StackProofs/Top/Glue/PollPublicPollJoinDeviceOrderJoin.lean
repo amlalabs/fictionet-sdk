@@ -54,7 +54,8 @@ private theorem rows_plain {rows : List (PublicStepRow p.recording)} {m next : P
   | @step row _ m _ _ _ _ follows made stands _ ih =>
     rw [List.map_append, List.map_append]
     refine .step (row := rowPlain row) (PublicModel.Follows.plain (start := m.plain) follows)
-      (PublicModel.Follows.plain (start := row.before.plain) made) ⟨fun turn is_ => ?_, fun turn is_ => ?_⟩ ih
+      (PublicModel.Follows.plain (start := row.before.plain) made)
+      ⟨fun turn is_ => ?_, fun turn is_ => ?_, stands.alone⟩ ih
     · obtain ⟨⟨dev, entries⟩, start⟩ := stands.starts turn is_
       exact ⟨dev, PublicReached.plain (p := p) (state := ⟨turn.iface, dev, turn.sockets⟩) (entries := entries) start⟩
     · obtain ⟨synced, clock, link, ⟨dev, entries⟩, finish⟩ := stands.transport turn is_
@@ -134,10 +135,12 @@ private theorem saw_plain {before after : p.State} {one two : List (PublicDevice
       m.recording call.Tells)
     (timed : PublicOnClock (p := p.recording) after.ifaceState.stack m.recording next after.ifaceState.stack.last_now) :
     call.Saw m next.plain (seen.map PublicObservation.plain) :=
-  .poll call polls m _ _ (quiet_plain kept.toPublicPollQuiet)
-    (by rw [PublicObservation.plain_tcps]; exact kept.tcpReports)
-    (by rw [PublicObservation.plain_udps]; exact kept.udpErrors)
-    (by rw [PublicObservation.plain_tcpSteps]; exact kept.texts) ⟨timed.time, timed.link, timed.ip, timed.tcp⟩
+  .poll call polls m _ _ ⟨quiet_plain kept.toPublicPollQuiet,
+    by rw [PublicObservation.plain_tcps]; exact kept.tcpReports,
+    by rw [PublicObservation.plain_udps]; exact kept.udpErrors,
+    by rw [PublicObservation.plain_tcpSteps, PublicObservation.plain_tcps, PublicObservation.plain_ipSteps,
+        PublicObservation.plain_linkSteps]; exact kept.placed,
+    by rw [PublicObservation.plain_tcpSteps]; exact kept.texts⟩ ⟨timed.time, timed.link, timed.ip, timed.tcp⟩
 
 theorem PublicCall.poll_ordered {before next : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {timestamp : time.Instant} {answer : iface.PollResult}

@@ -118,6 +118,8 @@ public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCmpPartialEqCidr6_eq
 public import FictionetLayerIp.Groups.Configured6_Insts_CoreCmpPartialEqConfigured6_eq
 public import FictionetLayerIp.Groups.Configured6_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerIp.Groups.Configured6_reported_loop
+public import FictionetLayerIp.Groups.mask6
+public import FictionetLayerIp.Groups.Configured6_on_link_loop
 public import FictionetLayerIp.Groups.NO_CONFIGURED6
 public import FictionetLayerIp.Groups.configured6_of
 public import FictionetLayerIp.Groups.held6_loop
@@ -153,7 +155,6 @@ public import FictionetLayerIp.Groups.SOLICITED_NODE_PREFIX
 public import FictionetLayerIp.Groups.ALL_ROUTERS6
 public import FictionetLayerIp.Groups.initialization6
 public import FictionetLayerIp.Groups.mask4
-public import FictionetLayerIp.Groups.mask6
 public import FictionetLayerIp.Groups.Redirect4
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Acquiring_Insts_CoreCloneClone_clone
@@ -304,6 +305,7 @@ public import FictionetLayerIp.Groups.Ip_mtu
 public import FictionetLayerIp.Groups.Ip_gateway4
 public import FictionetLayerIp.Groups.Ip_gateway6
 public import FictionetLayerIp.Groups.Ip_set_gateway4
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
 public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.Ip_build_loop0
 public import FictionetLayerIp.Groups.Ip_max_sizes4
@@ -352,7 +354,6 @@ public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerHoldsOptionRef
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
 public import FictionetLayerIp.Groups.wrap6
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_take_failed_v6
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_lower_progress
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_deferred

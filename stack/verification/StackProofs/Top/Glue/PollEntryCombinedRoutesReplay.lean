@@ -42,7 +42,7 @@ abbrev CombinedLiveLookups {R MB : Usize} (ip : StackDriven.IpState R MB) (now :
     LongestPrefixRoute6 ((liveRoutes6 ip).map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
       dst6.bv now.val (staticGw.map UScalar.bv) ∧
     Host.next_hop6_at (StackEffect.Tx.ipMem R MB) ip.host dst6 now =
-      ok ((hop6Of (staticGw.getD (liveGateway6 ip)) (liveAddrs6 ip) dst6).map (fun gw => .V6 (core.num.U128.to_be_bytes gw))))
+      ok ((hop6Of (staticGw.getD (liveGateway6 ip)) (liveAddresses6 ip) dst6).map (fun gw => .V6 (core.num.U128.to_be_bytes gw))))
 
 /-- Effective post-configuration IPv4/IPv6 routes and default routers after `Stack.configure`. -/
 abbrev CombinedEffectiveRoutes {R MB : Usize} (beforeIp afterIp : StackDriven.IpState R MB) (routing : fictionet_layer_ip.given.Routing) : Prop :=
@@ -379,7 +379,7 @@ theorem routes_applied_combined_in_addressed_config_by_rows
     stack_configure_preserves_combinedRoutesRel hcfg hGuard rel
   rw [← hLinkF, ← hIpF] at hComb; rw [← hLinkF] at hLinkRep; rw [← hIpF] at hGw4 hR4 hR6 hV6 hGw6 hIpRep
   exact ⟨final, es₁, es₂, hReach, hRelRows, hUpper, hMed, hTurn, hLastNow, hComb, hLSt, hISt,
-    ⟨hGw4, hR4, hR6, hV6, hGw6⟩, hIpF.symm ▸ hISt.2.2.2.1, hLinkRep, hIpRep⟩
+    ⟨hGw4, hR4, hR6, hV6, hGw6⟩, hIpF.symm ▸ hISt.failed_v6, hLinkRep, hIpRep⟩
 
 /-- Explicit `applied = false` addressed-config rejection receipt under `RelatedByRows`
 with zero extra guard. -/

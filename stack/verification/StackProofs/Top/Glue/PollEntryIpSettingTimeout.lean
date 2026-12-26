@@ -27,7 +27,7 @@ theorem withReassemblyTimeout_ip (stack : Stack R MB) (ms : U64) :
 
 /-- **Frame for a timeout IP takes.** Storing a timeout `reassemblyTimeoutOk` takes changes the
 configuration's timeout and the RFC state's, and nothing else the invariant reads. -/
-theorem IpNativeEvolvedInv.with_timeout {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeEvolvedInv.with_timeout {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {ms : U64}
@@ -50,7 +50,7 @@ theorem IpNativeEvolvedInv.with_timeout {c : Config} {e4 : List Cidr4} {e6 : Lis
 
 /-- **The timeout call on the model.** The model's step for the call is the one the native
 answer names, and the invariant holds after it for the settings it leaves. -/
-theorem IpNativeEvolvedInv.set_timeout {c₀ : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeEvolvedInv.set_timeout {c₀ : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {st : IpEvolvedState} {gateway4 : U32} {gateway6 : U128} {stack next : Stack R MB}
     {timeout : time.Duration} {answer : Bool}

@@ -176,9 +176,7 @@ theorem NativeStackConfigureStages.recheck4_host {before out : Stack R MB}
   obtain ⟨_, _, _, _, routeRun, _⟩ := StackEffect.install_routes_readback stages.hostV4 routing
   have routeEq := Library.ok_inj (stages.routes.symm.trans routeRun)
   have routed : lengths stages.routed = lengths stages.hostV4 := by rw [routeEq]; rfl
-  obtain ⟨_, _, configured⟩ := native_configured_readback
-    (before := { before with ip := { before.ip with host := stages.routed } })
-    (after := { before with ip := stages.configured }) stages.configureIp
+  obtain ⟨_, _, configured⟩ := native_configured_readback stages.configureIp
   have configuredLen : lengths stages.configured.host = lengths stages.routed :=
     congrArg (fun ip : StackEffect.StackIp R MB => lengths ip.host) configured
   have kept := keep_redirect4_host_readback stages.keepConfigured

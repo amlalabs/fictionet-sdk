@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingFailed
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingPull
-import StackProofs.Top.Glue.PollUdpColdWildcardManyResolutionDrain
 
 /-! # The socket layer's `failed_v6` while cold wildcards wait
 

@@ -74,7 +74,7 @@ silent-to-the-link `pathTooBig` at the host clock; the clock stays, `IpInv` hold
 reassemblies and when the estimates were aged are kept. -/
 theorem path_report_v6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (t : fictionet_interface_datagrams.TooBig) (d : Array U8 16#usize)
     (hd : t.destination = .V6 d)

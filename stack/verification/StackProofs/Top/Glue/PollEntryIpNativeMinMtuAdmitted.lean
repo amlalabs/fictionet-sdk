@@ -37,6 +37,14 @@ theorem IpNativeEvolvedInv.with_retry {c e4 e6 r4 r6 g4 g6 s q}
   { h with pmax := h.pmax.frame rfl rfl rfl
            routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }
 
+/-- `want` writes the time to ask again, which the invariant does not read. -/
+theorem IpNativeEvolvedInv.with_wake {c e4 e6 r4 r6 g4 g6 s q}
+    (inv : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) {wake : U64} :
+    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with want_wake := wake } } q :=
+  { inv with
+    pmax := inv.pmax.frame rfl rfl rfl
+    routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩ }
+
 theorem IpNativeEvolvedInv.with_failed_v6 {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (tok : U64) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with failed_v6 := tok } q :=
@@ -46,7 +54,7 @@ theorem IpNativeEvolvedInv.with_failed_v6 {c e4 e6 r4 r6 g4 g6 s q}
 theorem IpNativeEvolvedAt.hostConfig_eq
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
@@ -58,7 +66,7 @@ theorem IpNativeEvolvedAt.hostConfig_eq
 theorem IpNativeEvolvedAt.runsInit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
@@ -69,7 +77,7 @@ theorem IpNativeEvolvedAt.runsInit
 theorem IpNativeEvolvedAt.snoc_counted
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState} {q' : Whole.State} {ev : Whole.Ev}
@@ -86,7 +94,7 @@ theorem IpNativeEvolvedAt.snoc_counted
 theorem IpNativeEvolvedAt.snoc_normal
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState} {q' : Whole.State} {ev : Whole.Ev}
@@ -397,7 +405,7 @@ theorem ipNativeEvolvedRel_lower_progress
 
 /-- Every active reassembly slot's deadline is at least `s.reasm.earliest` (below `U64.max`). -/
 theorem ipNativeEvolvedInv_earliest_le_first_timeout
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -476,9 +484,7 @@ theorem ipNativeEvolvedRel_want_of_header
   obtain ⟨wake, wanted⟩ := want_of_header (ipMem R MB) now ⟨_, rawHeader⟩
   have next : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor
       { s with host := { s.host with want_wake := wake } } l h :=
-    ⟨c, e4, e6, r4, r6, st, { atSt with inv := { atSt.inv with
-      pmax := atSt.inv.pmax.frame rfl rfl rfl
-      routeCache := ⟨atSt.inv.routeCache.last4_empty, atSt.inv.routeCache.last6_valid⟩ } }⟩
+    ⟨c, e4, e6, r4, r6, st, { atSt with inv := atSt.inv.with_wake }⟩
   exact ⟨_, [], wanted, by simpa using next, (fun _ member => by cases member),
     (fun recoverable => by simpa using recoverable)⟩
 

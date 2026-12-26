@@ -1,5 +1,6 @@
-import StackProofs.Top.Glue.PollPublicRoutedMixedTrace
 import StackProofs.Top.Glue.PollPublicMixedLifecycleSequence
+import StackProofs.Top.Glue.PollPublicRoutedMixedPrefix
+import StackProofs.Top.Glue.PollPublicRoutedMixedTrace
 import StackProofs.Top.Glue.PollDeferredRouteSequence
 import StackProofs.Top.Glue.PollMixedAppliedRoutes
 
@@ -594,10 +595,5 @@ theorem admitted_routed_mixed_sequence
     hFinal, hFinal.related, hFinal.prior⟩
 
 end RoutedMixedSequenceInduction
-
-#print axioms admitted_routed_mixed_step
-#print axioms admitted_routed_mixed_sequence_at_reached_clock
-#print axioms admitted_empty_routes_interleaved_at_reached_clock
-#print axioms admitted_routed_mixed_sequence
 
 end StackGlue.Poll

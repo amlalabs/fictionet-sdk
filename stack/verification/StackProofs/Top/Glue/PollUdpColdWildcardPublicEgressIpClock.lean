@@ -77,7 +77,7 @@ private theorem stack_configure_true_entry_and_clocks {st st' : Stack R MB}
   obtain ⟨_, _, ipStable, _, clock⟩ := stack_configure_factor run
   obtain ⟨stages⟩ := Stack_configure_native_stages run
   obtain ⟨entry, ends⟩ := ip_configure6_clears_last6 stages.configure6
-  refine ⟨?_, clock, ipStable.2.2.2.2.1⟩
+  refine ⟨?_, clock, ipStable.now⟩
   rw [stages.returned_layers.2.1]
   exact Prod.ext entry ends
 

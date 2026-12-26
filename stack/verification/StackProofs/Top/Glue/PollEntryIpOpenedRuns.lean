@@ -47,7 +47,7 @@ theorem ipEvolvedStep_untimed_keeps {st st' : IpEvolvedState} {e : IpEvolvedEv}
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact hmem
   | configuredExpire4 _ _ _ => cases untimed
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, _, hc⟩ := hs
+    obtain ⟨_, _, _, _, hc⟩ := hs
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmem
 
 end StackGlue.Poll

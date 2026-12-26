@@ -31,7 +31,7 @@ theorem stack_configure_keeps_ready
       rw [linkStable.2.1, clock]
       exact hReady.linkClock
     have ipClock : st'.ip.host.now.val ≤ st'.last_now.val := by
-      rw [ipStable.2.2.2.2.1, clock]
+      rw [ipStable.now, clock]
       exact hReady.ipClock
     exact ⟨⟨due, linkClock, ipClock⟩, clock⟩
 

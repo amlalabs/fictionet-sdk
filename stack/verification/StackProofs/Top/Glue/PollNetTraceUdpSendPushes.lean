@@ -103,9 +103,10 @@ inductive UdpPushReceipt.Sends {p : PublicProfile} (before : p.State) :
       (view : View (udpMemOf p.udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf p.udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay)
       (placed : udpSplitPlace p.udp row entry.pending.len = ok (some entry.pending.place))
-      (found : udpSendEnds p.udp before.sockets.udp before.ifaceState.stack entry.df_mode row
+      (found : udpSendEnds p.udp before.ifaceState.stack entry.df_mode row
         entry.pending.to entry.pending.len = ok (.Ok (loc, entry.pending.to.remote.address, check)))
-      (held : check = .Unspecified ∨ udpStackHolds before.ifaceState.stack loc = true) :
+      (goes : udpSourceRefused before.ifaceState.stack row.bootstrap
+        (loc, entry.pending.to.remote.address, check) = ok false) :
       Sends before (.written handle ran) (udpWrittenSend slot row entry loc check (octetsOf pay.val (udpSplitMeta row entry loc check)))
 
 /-- The datagram `s` is last on its row in `next`, and nothing else of the rows changed. -/
@@ -159,14 +160,14 @@ theorem PublicReached.pushExact {p : PublicProfile} {before : p.State} {model : 
         check_of_ends (udpSendEnds_of_run (st.checks slot row input.rowAt) input.source) (st.checks slot row input.rowAt).1⟩
   | written _ ran =>
     cases udpSockets_send_written_call storage p.storage.udpEntries ran with
-    | @queued _ slot entry row tx loc check selected _ placed _ appended rows _ frame found held =>
+    | @queued _ slot entry row tx loc check selected _ placed _ appended rows _ frame found goes =>
     have inside := within rows.read
     obtain ⟨es, met, pay, queue⟩ := (st₀.body.fifo slot row inside rows.read).tx
     obtain ⟨waited, met', pay', view, length, keeps, bytes_⟩ := appended.view queue.view
     have fits := (udpPlace_placement queue.view placed).fits
     have ends := udpSendEnds_of_run (st₀.checks slot row rows.read) (udpSendEnds_taken found)
     refine ⟨udpWrittenSend slot row entry loc check (octetsOf pay.val (udpSplitMeta row entry loc check)),
-      .written (ran := ran) selected rows.read queue.view placed found held, inside,
+      .written (ran := ran) selected rows.read queue.view placed found goes, inside,
       ⟨row, tx, es, waited, met, met', pay, pay', _,
         ⟨by rw [frame], rows.count, rows.read, rows.wrote, rows.other, rfl, rfl, rfl, rfl, rfl⟩,
         ⟨queue.view, view, length, keeps⟩, rfl, rfl, rfl, rfl, bytes_, ?_⟩,

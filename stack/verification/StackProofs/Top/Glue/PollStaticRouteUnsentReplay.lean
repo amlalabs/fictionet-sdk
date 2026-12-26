@@ -52,7 +52,7 @@ private theorem staticRouteSendReplay_unsent6
 observed reason. Its provisional send leaves the persistent state intact. -/
 theorem ipNative_route4_headerRefusal_replay
     {s : StackDriven.IpState R MB} {q : Whole.State} {c₀ c : Config}
-    {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {rq : IpSend U32 Unit} {hd : layer.Header (fictionet_interface_packets.Frame U32)}
     {staticGateway : Option U32} {lookupNow now : Nat} {why : fictionet_interface_datagrams.SendRefusal}
     {selected : Bool}
@@ -90,7 +90,7 @@ theorem ipNative_route4_headerRefusal_replay
 observed reason. Its provisional send leaves the persistent state intact. -/
 theorem ipNative_static_route4_headerRefusal_replay
     {s : StackDriven.IpState R MB} {q : Whole.State} {c₀ c : Config}
-    {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {rq : IpSend U32 Unit} {hd : layer.Header (fictionet_interface_packets.Frame U32)}
     {gateway : U32} {lookupNow now : Nat} {why : fictionet_interface_datagrams.SendRefusal}
     {selected : Bool}
@@ -121,7 +121,7 @@ theorem ipNative_static_route4_headerRefusal_replay
 offered request, with no change to the persistent state, from a source held or taken in. -/
 theorem ipNative_route6_headerRefusal_replay
     {s : StackDriven.IpState R MB} {q : Whole.State} {c₀ c : Config}
-    {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {rq : IpSend U32 Unit} {hd : layer.Header (fictionet_interface_packets.Frame U32)}
     {staticGateway : Option U128} {clock : U64} {address : TakenAddress} {now : Nat} {why : fictionet_interface_datagrams.SendRefusal}
     {selected : Bool}
@@ -163,7 +163,7 @@ theorem ipNative_route6_headerRefusal_replay
 offered request, with no change to the persistent state, from a source held or taken in. -/
 theorem ipNative_static_route6_headerRefusal_replay
     {s : StackDriven.IpState R MB} {q : Whole.State} {c₀ c : Config}
-    {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {rq : IpSend U32 Unit} {hd : layer.Header (fictionet_interface_packets.Frame U32)}
     {gateway : U128} {clock : U64} {address : TakenAddress} {now : Nat} {why : fictionet_interface_datagrams.SendRefusal}
     {selected : Bool}

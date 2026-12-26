@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceTcpFrame
 import StackProofs.Top.Glue.PollTcpHostRanAnswered
-import StackProofs.Top.Glue.PollPublicPollJoinReports
+import StackProofs.Top.Glue.PollPublicPollJoinReportsKept
 import StackProofs.Top.Glue.PollNetTraceTcpCalls
 import StackProofs.Top.Glue.PollNetTraceStepQuietPollCore
 import StackProofs.Top.Glue.PollPublicOnClock
@@ -100,7 +100,7 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
   | tcp {before after : p.State} (call : PublicCall p before after)
       (calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)) (named : call.TcpCallsOf calls)
       (steps : List TcpLayerTopJoin.TcpSettleEv) (quiet : calls = [] → steps = [])
-      (onRecord : CallsOnRecord calls steps) (model : PublicModel p)
+      (model : PublicModel p) (onRecord : CallsOnRecord model.tcpLog calls steps)
       (timed : Machines.Calls.Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps))
       (opened : NamedByOpens calls)
       (texts : PublicTextStood model before.sockets.tcp.host after.sockets.tcp.host steps) :
@@ -109,11 +109,7 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
   the clock the stack has after it. -/
   | poll {before after : p.State} (call : PublicCall p before after) (polls : call.isPoll = true)
       (model next : PublicModel p) (seen : List (PublicObservation p))
-      (quiet : PublicPollQuiet before after seen model.udp.log.sends call.Tells)
-      (tcpReports : TcpReportsKept before.sockets.tcp after.sockets.tcp (PublicObservation.tcps seen))
-      (udpErrors : ∃ crossed, PublicUdpCrossing model.udp.log.sends (PublicObservation.udps seen) crossed ∧
-        UdpErrorsKept model.base.mtu.val before.sockets.udp after.sockets.udp crossed)
-      (texts : PublicTextStood model before.sockets.tcp.host after.sockets.tcp.host (PublicObservation.tcpSteps seen))
+      (kept : PublicPollKept before after seen model call.Tells)
       (timed : PublicOnClock after.ifaceState.stack model next after.ifaceState.stack.last_now) :
       PublicCall.Saw call model next seen
   /-- A call on the UDP table added the record its native reads name, and no other. -/
@@ -162,7 +158,7 @@ theorem PublicCall.StepsSaw.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=
   let ⟨steps, quiet, onRecord, timed, texts, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran.1 ran.2.1 ip
-  ⟨_, _, .tcp call calls named steps quiet onRecord model timed ran.1.named_by_opens texts, valid, after⟩
+  ⟨_, _, .tcp call calls named steps quiet model onRecord timed ran.1.named_by_opens texts, valid, after⟩
 
 /-- A call on the TCP table whose host calls are the ones its code made. -/
 theorem PublicCall.StepsSaw.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}

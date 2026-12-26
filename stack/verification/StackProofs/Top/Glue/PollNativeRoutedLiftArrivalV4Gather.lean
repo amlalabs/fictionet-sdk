@@ -31,7 +31,7 @@ device MTUs, with the silent ends of reassemblies past their deadline (`pre`)
 and the exact body refinement by the host that judged the fragment. A reassembly that opens takes
 the reassembly timeout set now as its deadline. -/
 structure V4FragmentRoutedPost
-    (c₀ c cM : Config) (e4 e4M : List Cidr4) (e6 : List Cidr6)
+    (c₀ c cM : Config) (e4 e4M : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (st : IpEvolvedState)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -59,7 +59,7 @@ device MTUs with arbitrary live static routes `r4`/`r6`, preserving retained
 legacy IPv4 reassemblies and owed frames while emitting exact
 `IpEvolvedStep` / `Whole.Step` witnesses. -/
 theorem v4_fragment_routed
-    {c₀ c cM : Config} {e4 e4M : List Cidr4} {e6 : List Cidr6}
+    {c₀ c cM : Config} {e4 e4M : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)

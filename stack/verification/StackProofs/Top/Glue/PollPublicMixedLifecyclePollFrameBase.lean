@@ -52,7 +52,7 @@ theorem sync_sockets_slow_pollFrame
     (hRead : ∃ n, (udpRowsOf udp).count ss.udp.udp.rows = ok n)
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok after) :
     UdpSocketsPollFrame udp ss.udp after.udp := by
-  obtain ⟨addresses, uChk, max4, max6, _, _, sync⟩ := sync_sockets_slow_iff.1 run
+  obtain ⟨addresses, uChk, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   have run := sync.unblocked
   unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input at run
   rw [Std.bind_ok] at run
@@ -63,7 +63,7 @@ theorem sync_sockets_slow_pollFrame
     (UdpRowsTxEmptyMonotone.of_rows_eq (u := ss.udp.udp) (u' := syncedUdp s ss.udp.udp addresses) rfl).trans
       (udp_check_sources_txMonotone udpRows sync.checks)
   have hChkFr : UdpSocketsPollFrame udp ss.udp
-      { ss.udp with udp := uChk, payload4_max := max4, payload6_max := max6 } := .of_rows rfl rfl rfl hChk
+      { ss.udp with udp := uChk } := .of_rows rfl rfl rfl hChk
   refine hChkFr.trans ?_
   unfold sockets.udp.UdpSockets.unblock at hUnb
   split at hUnb
@@ -320,7 +320,6 @@ theorem receive_frames_pollFrame
         exact ⟨fun y => sameMed.trans (hi y), fun m => sameMed.trans (he m)⟩
       exact hDel.trans (ih ⟨n, hDel.2.2.2.1.trans hn⟩ hMed')
   exact hLoop ((receive_frames_loop_iff isIp acquiring driver tcp udp tick s d before false _).mp run) hRead medium
-
 
 end PollPhaseFrames
 

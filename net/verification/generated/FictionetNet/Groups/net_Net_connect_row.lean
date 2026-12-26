@@ -7,8 +7,8 @@ public import FictionetStack.Groups.sockets_SocketSet_remove_tcp
 public import FictionetStack.Groups.sockets_SocketSet_tcp_mut
 public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_tcp_OptionsError
 public import FictionetStack.Groups.sockets_tcp_TcpOptions
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_set_options
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_connect
 public import FictionetNet.Groups.iface_InterfaceOf_context
 public import FictionetNet.Groups.net_error_Error

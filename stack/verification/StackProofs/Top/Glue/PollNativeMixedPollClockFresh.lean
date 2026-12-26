@@ -415,7 +415,7 @@ theorem public_poll_egress_header_sites_clock_fresh
 
 /-- The IPv6 header clause at a reached cursor, for device MTUs across `68..65535` with arbitrary route tables. -/
 theorem nativeHeaderReadSite_v6_header_clause
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {site : NativeHeaderReadSite R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -493,7 +493,7 @@ theorem ipNativeEvolvedRel_header_v6_empty_routes_projection
 
 /-- Unmodified established IPv6 header projection. -/
 theorem ipNativeEvolvedAt_header_v6_established_fresh_projection
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -508,7 +508,7 @@ theorem ipNativeEvolvedAt_header_v6_established_fresh_projection
 egress call-site cursor property rather than an invariant of arbitrary
 clock-advancing `Ip.wrap` transitions. -/
 theorem ipNative_wrap4_breaks_last6Fresh_counterexample
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {now : U64} {out out' : Slice U8}

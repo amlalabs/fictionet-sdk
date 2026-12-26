@@ -396,30 +396,32 @@ fn a_datagram_queued_from_zero_never_goes_after_the_permission_ends() {
     assert_eq!(t.received(), vec![b"new".to_vec()]);
 }
 
+/// The commit is the send, and it is judged by the permission there is then: with
+/// none, 0.0.0.0 is no source of the host (RFC 1122 section 4.1.3.6).
 #[test]
-fn a_place_from_zero_is_given_up_when_the_permission_ends() {
+fn a_place_from_zero_is_refused_for_its_source_after_the_permission_ended() {
     let mut t = Bootstrapping::new();
     let mut u = t.client_net.udp_mut(t.client.as_ref().unwrap());
     let place = u.reserve(3, from_zero()).unwrap();
     place.copy_from_slice(b"old");
     t.end_and_permit(|net, plain| {
-        assert_eq!(net.udp_mut(plain).commit(), Err(Error::InvalidCount));
+        assert_eq!(net.udp_mut(plain).commit(), Err(Error::Unaddressable));
     });
     t.poll();
     assert!(t.received().is_empty());
 }
 
 #[test]
-fn a_place_from_zero_stays_given_up_when_the_permission_is_given_again() {
+fn a_place_from_zero_goes_under_the_permission_given_again() {
     let mut t = Bootstrapping::new();
     let mut u = t.client_net.udp_mut(t.client.as_ref().unwrap());
     let place = u.reserve(3, from_zero()).unwrap();
-    place.copy_from_slice(b"old");
+    place.copy_from_slice(b"new");
     t.end_and_permit(|_, _| {});
     let mut u = t.client_net.udp_mut(t.client.as_ref().unwrap());
-    assert_eq!(u.commit(), Err(Error::InvalidCount));
+    assert_eq!(u.commit(), Ok(()));
     t.poll();
-    assert!(t.received().is_empty());
+    assert_eq!(t.received(), vec![b"new".to_vec()]);
 }
 
 /// Two datagrams from 0.0.0.0 that a socket without the permission reserves,

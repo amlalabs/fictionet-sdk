@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEgressPull
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEgressCheck
+import FictionetLayerUdp.Groups.Udp_unsendable
 import StackProofs.Top.Glue.PollNetTraceBootstrapPermissionTable
 import StackProofs.Top.Glue.PollPublicPollJoinUdpHead
 
@@ -98,8 +100,5 @@ theorem PublicReached.permission_pulled {p : PublicProfile} {state : p.State} {m
         ∃ id entry, PublicBootstrapSend model.accepted t id entry := by
   obtain ⟨owing, carried⟩ := reached.udpCarried
   exact carried.permission_pulled p.storage.udpLayer free run
-
-#print axioms UdpCarried.permission_pulled
-#print axioms PublicReached.permission_pulled
 
 end StackGlue.Poll

@@ -14,22 +14,20 @@ open LinkLayerForm
 
 namespace StackGlue.Poll
 
-/-- Fields of `Ip` unchanged across every stage of `Stack.configure`
-(reassembly, deferred timestamp, retry slot, failure queue, clock, and
-acquisition mode). -/
-def IpConfigStable {R MB : Usize} (a b : StackDriven.IpState R MB) : Prop :=
-  b.reasm = a.reasm ∧ b.deferred_at = a.deferred_at ∧
-  b.retry = a.retry ∧ b.failed_v6 = a.failed_v6 ∧
-  b.host.now = a.host.now ∧ b.host.acquiring4 = a.host.acquiring4
+/-- Fields of `Ip` unchanged across every stage of `Stack.configure`. The wait of a message put off is not one:
+`Ip.configured` ends it. -/
+structure IpConfigStable {R MB : Usize} (a b : StackDriven.IpState R MB) : Prop where
+  reasm : b.reasm = a.reasm
+  failed_v6 : b.failed_v6 = a.failed_v6
+  now : b.host.now = a.host.now
+  acquiring4 : b.host.acquiring4 = a.host.acquiring4
 
 theorem IpConfigStable.refl {R MB : Usize} (a : StackDriven.IpState R MB) : IpConfigStable a a :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl⟩
 
 theorem IpConfigStable.trans {R MB : Usize} {a b c : StackDriven.IpState R MB}
     (h1 : IpConfigStable a b) (h2 : IpConfigStable b c) : IpConfigStable a c :=
-  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1,
-    h2.2.2.2.1.trans h1.2.2.2.1, h2.2.2.2.2.1.trans h1.2.2.2.2.1,
-    h2.2.2.2.2.2.trans h1.2.2.2.2.2⟩
+  ⟨h2.reasm.trans h1.reasm, h2.failed_v6.trans h1.failed_v6, h2.now.trans h1.now, h2.acquiring4.trans h1.acquiring4⟩
 
 private theorem add_route4_keeps_host {R MB : Usize} {host host' : StackHost R MB}
     {r : routes.Route4} {added : Bool}
@@ -158,10 +156,8 @@ theorem ip_configured_keeps {R MB : Usize} {ip ip' : StackDriven.IpState R MB}
     ip'.host.routes4_len = ip.host.routes4_len ∧ ip'.host.routes6_len = ip.host.routes6_len ∧
     ip'.host.config = ip.host.config ∧ ip'.host.icmp = ip.host.icmp ∧
     ip'.host.six = ip.host.six := by
-  unfold Ip.configured at run
-  iterate 3 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  cases Result.ok_injective run
-  exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨_, _, rfl⟩ := native_configured_readback run
+  exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private def unpackHold6 {R MB : Usize}
     (t : Config × Array Cidr4 4#usize × Usize × Array Cidr6 4#usize × Usize ×
@@ -294,7 +290,7 @@ theorem ip_configure6_keeps {R MB : Usize} {ip ip' : StackDriven.IpState R MB}
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · cases Result.ok_injective hh2
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  exact ⟨⟨rfl, rfl, rfl, rfl, kh2.1.trans (kh1.1.trans kh0.1),
+  exact ⟨⟨rfl, rfl, kh2.1.trans (kh1.1.trans kh0.1),
       kh2.2.1.trans (kh1.2.1.trans kh0.2.1)⟩,
     kh2.2.2.1.trans (kh1.2.2.1.trans kh0.2.2.1),
     kh2.2.2.2.1.trans (kh1.2.2.2.1.trans kh0.2.2.2.1),
@@ -340,18 +336,16 @@ theorem stack_configure_factor {R MB : Usize}
   have v4 := configure_loop1_keeps stages.address4
   have routes := install_routes_keeps stages.routes
   have routedStable : IpConfigStable self.ip { self.ip with host := stages.routed } :=
-    ⟨rfl, rfl, rfl, rfl, routes.1.trans (v4.2.2.2.2.2.2.1.trans takenStable.1),
+    ⟨rfl, rfl, routes.1.trans (v4.2.2.2.2.2.2.1.trans takenStable.1),
       routes.2.1.trans (v4.2.2.2.2.2.2.2.1.trans takenStable.2)⟩
   have configuredStable := (ip_configured_keeps stages.configureIp).1
   obtain ⟨gw⟩ := set_gateway4_stages stages.setGateway
   have gatewayStable : IpConfigStable stages.configured stages.gatewaySet := by
     have reasmEq := congrArg Ip.reasm gw.shape
-    have deferredEq := congrArg Ip.deferred_at gw.shape
-    have retryEq := congrArg Ip.retry gw.shape
     have failedEq := congrArg Ip.failed_v6 gw.shape
     have nowEq := congrArg Host.now gw.host_frame
     have acqEq := congrArg Host.acquiring4 gw.host_frame
-    exact ⟨reasmEq, deferredEq, retryEq, failedEq, nowEq, acqEq⟩
+    exact ⟨reasmEq, failedEq, nowEq, acqEq⟩
   have ipStable : IpConfigStable self.ip out.ip := by
     rw [ipEq]
     exact routedStable.trans <| configuredStable.trans <| gatewayStable.trans

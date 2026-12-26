@@ -1,10 +1,10 @@
 import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpRestPrepare
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
-import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrameBase
+import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
+import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Top.Glue.PollRankLower
 import StackProofs.Top.Glue.PollReceiveLoopFrame
-import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Effect.Time.MaxInstantMs
 import TcpLayer.Top.Calls.OverBack
 import TcpLayer.Top.Join.HoldersSteps
@@ -126,7 +126,7 @@ theorem unblocked_cold_tcp_polled {ss after : Socks}
 theorem sync_sockets_slow_tcp_polled {s : iface.InterfaceOf R MB} {ss after : Socks}
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok after) :
     TcpSocketsPolled tcp reads ss.tcp after.tcp := by
-  obtain ⟨_, _, _, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
+  obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   exact (TcpSocketsPolled.of_host (before := ss.tcp)
     (after := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } }) rfl rfl rfl
     (fun _ => .of_device_mtu rfl) id
@@ -237,7 +237,7 @@ theorem socket_failed_v6_tcp_polled {ss after : Socks} {now hop : U64}
   pop run
   obtain ⟨out, _, run⟩ := Library.bind_ok_inv run
   have shape : after.tcp = { ss.tcp with host } := by
-    rcases out with ⟨i, t1, i1, i2, i3, i4, t2, i5, i6, o, i7, a, i8, i9, bm, o1, t3, i10, i11, i12, i13, i14, b⟩
+    rcases out with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     exact congrArg sockets.SocketSet.tcp (Library.ok_inj run).symm
   rw [shape]
   exact .of_host rfl rfl rfl (fun laws => .of_failed laws (now := now) failed) id

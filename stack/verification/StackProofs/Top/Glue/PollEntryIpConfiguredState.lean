@@ -37,10 +37,11 @@ theorem _root_.IpLayerTop.RoutedPaths.configured {c c' : Config} {before after :
 
 /-- The RFC state's IPv6 addresses are those of the native table, and IP holds the ones
 reported unique, as many as it has places for. -/
-structure ConfiguredSix (six : Configured6) (e6 : List Cidr6) (gateway6 : U128) (room : Nat)
+structure ConfiguredSix (six : Configured6) (e6 : Addresses6) (gateway6 : U128) (room : Nat)
     (v : Whole.Six) : Prop where
   configured : v.configured = configuredOf six
-  held : v.held = e6.map cidr6Of
+  networks : e6.configured = configuredCidrs six
+  held : v.held = e6.held.map cidr6Of
   held_assigned : v.held = v.assigned.take room
   gateway : v.gateway = routerOf six.gateway
   router : v.router = routerOf six.router

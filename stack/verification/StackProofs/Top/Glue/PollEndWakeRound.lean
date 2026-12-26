@@ -176,6 +176,22 @@ theorem PublicTurnState.stop {s out : p.State} {before changed noFull : Bool} {e
     exact pull_after_retry_keeps (PublicLoopState.pull laws)
       ((turned.between.lower_step laws step).lower_drain laws (s := st) drain) pulled
 
+/-- What a step below the transports keeps, a drain of them keeps. -/
+theorem LowerDrain.keeps {Between : p.State → Prop}
+    (lower : ∀ {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : Stack p.R p.MB} {went : iface.Went},
+      PublicLoopState p isIp ⟨s, dev, set⟩ → Between ⟨s, dev, set⟩ →
+      iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (went, stack, dev') →
+      Between ⟨{ s with stack }, dev', set⟩)
+    {s : p.Iface} {stack stack' : Stack p.R p.MB} {dev dev' : p.D} {set : p.Sockets}
+    {marked continues changed : Bool} (run : LowerDrain p.driver now stack dev marked stack' dev' continues changed)
+    (here : PublicLoopState p isIp ⟨{ s with stack }, dev, set⟩) (carried : Between ⟨{ s with stack }, dev, set⟩) :
+    Between ⟨{ s with stack := stack' }, dev', set⟩ := by
+  induction run with
+  | @idle stack _ _ _ _ step | @retry stack _ _ _ _ step | @blocked stack _ _ _ _ step =>
+    exact lower (s := { s with stack }) here carried step
+  | @sent stack _ _ _ _ _ _ _ _ step _ ih =>
+    exact ih (here.lower_step laws (s := { s with stack }) step) (lower (s := { s with stack }) here carried step)
+
 /-- What a phase does last leaves a public state. -/
 theorem PublicLoopState.settle {s out : p.State} {ended : EgressEnd} (here : PublicLoopState p isIp s)
     (run : ended.settle p.tcp s = ok out) : PublicLoopState p isIp out := by
@@ -265,16 +281,6 @@ theorem EndedByRound.cases {Turn : p.State → Prop} {out : p.State} (ended : En
 
 include kept
 
-private theorem drain_kept {s : p.Iface} {stack stack' : Stack p.R p.MB} {dev dev' : p.D} {set : p.Sockets}
-    {marked continues changed : Bool} (run : LowerDrain p.driver now stack dev marked stack' dev' continues changed)
-    (here : PublicLoopState p isIp ⟨{ s with stack }, dev, set⟩) (carried : Between ⟨{ s with stack }, dev, set⟩) :
-    Between ⟨{ s with stack := stack' }, dev', set⟩ := by
-  induction run with
-  | @idle stack _ _ _ _ step | @retry stack _ _ _ _ step | @blocked stack _ _ _ _ step =>
-    exact kept.lower (s := { s with stack }) here carried step
-  | @sent stack _ _ _ _ _ _ _ _ step _ ih =>
-    exact ih (here.lower_step laws (s := { s with stack }) step) (kept.lower (s := { s with stack }) here carried step)
-
 private theorem round_next {s next : p.State} {before after noFull : Bool} (here : PublicTurnState p isIp s) (carried : Turn s)
     (round : EgressRoundAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp s before (.next next after) noFull) :
     Turn next := by
@@ -321,7 +327,7 @@ private theorem round_stop {s out : p.State} {before changed noFull : Bool} {end
     have ready := here.reads reads
     have public_ : PublicLoopState p isIp ⟨st, dev, set'⟩ := (ready.turn laws (after := ⟨_, _, _⟩) turn).between
     have between := (kept.turn (after := ⟨st, dev, set'⟩) ready carried reads turn nofun).1
-    exact pull_after_retry_keeps kept.pull (drain_kept laws kept (s := st) drain (public_.lower_step laws step)
+    exact pull_after_retry_keeps kept.pull (LowerDrain.keeps laws kept.lower (s := st) drain (public_.lower_step laws step)
       (kept.lower public_ between step)) pulled
 
 private theorem rounds_kept {s out : p.State} {before changed noFull : Bool} {ended : EgressEnd}
@@ -347,7 +353,7 @@ private theorem phase_kept {start out : p.State} {before changed resume noFull :
       (resume = false → LoopEnd p isIp udpEmpty tcpIdle now Between Turn out noFull) := by
   cases phase with
   | full lower ended settled =>
-    have drained := kept.expire (drain_kept laws kept lower here carried) ended
+    have drained := kept.expire (LowerDrain.keeps laws kept.lower lower here carried) ended
     exact ⟨((here.lower_drain laws lower).expire laws ended).settle laws settled,
       settle_kept kept (fun _ => full rfl) drained settled, fun _ => .inr ⟨rfl, _, drained, settled⟩⟩
   | ready lower turns settled =>

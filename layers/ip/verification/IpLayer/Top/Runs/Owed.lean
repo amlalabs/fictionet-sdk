@@ -214,7 +214,7 @@ theorem ipEvolvedStep_owed {c₀ : Config}
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step
     simp [owedSent, owedMade]
   | configuredReconfig6 =>
-    obtain ⟨_, _, _, cases⟩ := step
+    obtain ⟨_, _, _, _, cases⟩ := step
     rcases cases with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
       simpa [owedSent, owedMade] using
         filterMap_owedWire (fun _ _ => recheck_six_owedWire) st.q.owed

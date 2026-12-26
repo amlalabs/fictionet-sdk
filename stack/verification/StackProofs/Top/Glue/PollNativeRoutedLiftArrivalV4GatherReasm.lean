@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollAnyIpRedirect4Deliver
 import StackProofs.Top.Glue.PollNativeRoutedV4Redirect
 import StackProofs.Top.Glue.PollNativeRoutedLiftBase
 import StackProofs.Top.Glue.PollNativeRoutedLiftSettleOwed
-import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
+import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import StackProofs.Top.Glue.PollNativeRoutedReassembledV4Redirect
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedArriveV4
 import IpLayer.Lemmas.V4.Reasm.V4Reassembled
@@ -34,7 +34,7 @@ variable {R MB : Usize}
 
 /-- Silent completion step emitted by `v4.reassembled` when `v4.held = none`. -/
 structure V4ReassembledWholeRouted
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s s' : StackDriven.IpState R MB) (q : Whole.State) (t : Nat) (k : Key)
     (ev : Whole.Ev) (address : TakenAddress) (sg4 : Option U32) (q' : Whole.State) : Prop where
@@ -68,7 +68,7 @@ structure V4ReassembledWholeRouted
 /-- One silent routed event that closes a gathered IPv4 reassembly, from the
 exact specification state `q` before it to `q'` after it. -/
 structure V4SilentRouted
-    (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s s' : StackDriven.IpState R MB) (q q' : Whole.State) (t : Nat) (ev : IpNativeRoutedEv) : Prop where
   step : ∀ st : IpEvolvedState, st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
@@ -102,7 +102,7 @@ theorem ringRefusesRouted_arrivalEv4 {hc : HostConfig} {q : Whole.State} (ev : W
 
 /-- A whole-datagram completion event, with its optional static IPv4 gateway,
 is one silent routed event. -/
-theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s s' : StackDriven.IpState R MB} {q q' : Whole.State} {t : Nat} {k : Key} {ev : Whole.Ev}
     {address : TakenAddress} {sg4 : Option U32}
@@ -165,7 +165,7 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
 /-- Postcondition of `v4.reassembled`: the datagram is held, or the messages `drops` at the head of
 a full ring go and one silent step ends the reassembly. Stated directly on `IpNativeRoutedInv`. -/
 structure V4ReassembledRoutedPost
-    (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64) (t : Nat) (atIdx : Usize) (k : Key)
     (a : fictionet_core.layer.Arrival
@@ -186,7 +186,7 @@ structure V4ReassembledRoutedPost
       ∀ e ∈ q'.reasm, e ∈ q.reasm)
 
 private theorem answer4_reassembled_other_routed
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     (groups : ∀ g ∈ g4, g.val / 2 ^ 28 = 14) (q : Whole.State) (t : Nat) (sl : reasm.Slot)
     (unit1 : Slice U8) (h1 : fictionet_proto_ip.ipv4.Header)
     (hdst1 : h1.destination.val = v4Dst (wire unit1.val)) (ac : v4.Cast4)
@@ -240,7 +240,7 @@ private theorem answer4_reassembled_other_routed
 /-- Native `v4.reassembled` across all `68..65535` device MTUs directly on
 `IpNativeRoutedInv` with arbitrary live static routes `r4`/`r6`. -/
 theorem v4_reassembled_routed
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)

@@ -62,11 +62,11 @@ inductive Pulls (s : Udp X M P R AD) (now : U64) : PulledUp â†’ Udp X M P R AD â
       (turn : NextTurn mem s now (some at_) s1) (first : Udp.first mem s1 at_ = ok (some m))
       (can : CanGo mem s1 m true) :
       Pulls s now .Nothing s1
-  /-- It cannot go: it waits for an address, or is dropped. -/
+  /-- It cannot go as it stands: its source is looked up, or it is dropped. -/
   | judged {at_ : Usize} {m : Meta} {s1 s' : Udp X M P R AD} {p : PulledUp} (free : s.send_error = none)
       (turn : NextTurn mem s now (some at_) s1) (first : Udp.first mem s1 at_ = ok (some m))
       (cannot : CanGo mem s1 m false)
-      (verdict : UnsendableRun mem s1 at_ now p s') :
+      (verdict : UnsendableRun mem s1 at_ p s') :
       Pulls s now p s'
 
 /-- The selection as `pull` and `prepare` write it. -/

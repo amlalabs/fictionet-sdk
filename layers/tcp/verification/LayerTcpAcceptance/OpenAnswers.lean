@@ -32,15 +32,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 theorem lastName_iff (rows : RowsInv mem laws config key cookieKey deviceMtu s own (project l)) :
     (∃ nm ∈ names (toHostLog (project l)), nm % 2 ^ 64 = 2 ^ 64 - 1) ↔
       s.generation = core.num.U64.MAX := by
-  have mod (who : fictionet_interface_streams.tcp.TcpName) :
-      tcpNameId who % 2 ^ 64 = who.generation.val := by
-    have small : who.generation.val < 2 ^ 64 := who.generation.hBounds
-    unfold tcpNameId
-    omega
   constructor
   · rintro ⟨nm, named, last⟩
     obtain ⟨who, rfl, -, below⟩ := rows.names_given nm named
-    rw [mod] at last
+    rw [tcpNameId_mod] at last
     have small : s.generation.val < 2 ^ 64 := s.generation.hBounds
     refine UScalar.eq_of_val_eq ?_
     change s.generation.val = 2 ^ 64 - 1
@@ -48,7 +43,7 @@ theorem lastName_iff (rows : RowsInv mem laws config key cookieKey deviceMtu s o
   · intro last
     obtain ⟨i, given⟩ := rows.gen_given (by rw [last]; decide)
     refine ⟨_, given, ?_⟩
-    rw [mod, last]
+    rw [tcpNameId_mod, last]
     rfl
 
 section Place
@@ -308,13 +303,13 @@ theorem open_answers {c : TcpInit M Bf Rn Rw Ow} {now : U64} {call : TcpHostCall
       (by rw [clock.device_mtu_eq]; exact clock.device_mtu_range)
     exact active_answer rel reads (present slot) taken (.of_clock (clock := effNow s now)
       (open_active_says (s := { s with clock := effNow s now }) laws count clock.owed_start_lt
-        clock.owed_cap_ok clock.owed_len_le carries asked))
+        clock.owed_cap_ok clock.owed_len_le carries asked).1)
   | OpenPassive slot port bound =>
     dsimp only at asked
     rw [stepped_eq] at asked
     exact passive_answer rel reads (present slot) taken
       (.of_clock (clock := effNow s now) (open_passive_says (s := { s with clock := effNow s now }) laws
-        clock.owed_start_lt clock.owed_cap_ok asked))
+        clock.owed_start_lt clock.owed_cap_ok asked).1)
   | _ => cases opens
 
 end TcpLayerAcceptance

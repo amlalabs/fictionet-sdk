@@ -59,8 +59,8 @@ private theorem seen_others : linkSteps (tcpRanSeen (p := p) steps calls) = [] �
     simp [tcpRanSeen, linkSteps, links, ipSteps, ips, udpSteps, udps, udpEnds, deviceLinkFrames, device, framesRead,
       framesOverLimit]
 
-/-- TCP's own log has the steps. -/
-theorem tcpRanSeen_steps : tcpSteps (tcpRanSeen (p := p) steps calls) = steps := (seen_tcp steps calls).1
+/-- TCP's log has the steps of the calls. -/
+theorem tcpRanSeen_tcpSteps : tcpSteps (tcpRanSeen (p := p) steps calls) = steps := (seen_tcp steps calls).1
 
 /-- TCP's events are the host calls with their answers. -/
 theorem tcpRanSeen_tcps : tcps (tcpRanSeen (p := p) steps calls) = tcpHostEvents calls := (seen_tcp steps calls).2
@@ -96,7 +96,7 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
         (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
-    ∃ steps, (calls = [] → steps = []) ∧ CallsOnRecord calls steps ∧
+    ∃ steps, (calls = [] → steps = []) ∧ CallsOnRecord model.tcpLog calls steps ∧
       Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps) ∧
       PublicTextStood model before.sockets.tcp.host next.host steps ∧
       call.Valid p model (model.tcpRan steps calls) (tcpRanSeen steps calls) ∧

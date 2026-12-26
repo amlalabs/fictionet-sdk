@@ -9,7 +9,7 @@ the link, stands for `RfcFormIpReading.ipSixOf`: every address it was built with
 held. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerSend
+open fictionet_layer_ip IpLayerSend IpLayerHost
 open FictionetSpec.Ip.Host
 
 set_option autoImplicit false
@@ -35,7 +35,7 @@ theorem sixRel_held6 {addrs6 : Slice Cidr6} {gw : U128} {six : Configured6}
     (hasg : six.assigned.val.take six.len.val = List.replicate six.len.val true)
     (hdep : six.deprecated.val.take six.len.val = List.replicate six.len.val false)
     (hgw : six.gateway = gw) (hrt : six.router = 0#u128) :
-    SixRel six addrs6.val gw
+    SixRel six ⟨addrs6.val, addrs6.val⟩ gw
       (RfcFormIpReading.ipSixOf gw (addrs6.val.map fun e => (e.address, e.«prefix»))) where
   configured := by
     have hall : six.len.val = addrs6.val.length := by
@@ -44,6 +44,11 @@ theorem sixRel_held6 {addrs6 : Slice Cidr6} {gw : U128} {six : Configured6}
     dsimp only
     rw [haddr, hasg, hdep, hall, List.take_length, places_held, List.map_map]
     rfl
+  networks := by
+    have hall : six.len.val = addrs6.val.length := by
+      simp only [Slice.length] at hlen few; omega
+    show addrs6.val = _
+    rw [configuredCidrs, haddr, hall, List.take_length]
   held := by
     unfold RfcFormIpReading.ipSixOf
     simp only [List.map_map]

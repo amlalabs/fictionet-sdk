@@ -39,7 +39,7 @@ theorem next_hop4_for_of_at {s : StackDriven.IpState R MB} {from_ to_ : U32} {to
 across all `68..65535` MTUs, certifying that if the chosen source still has no
 native next hop then every local IPv4 address has `ConfiguredHop4 ... none`. -/
 theorem native_v4_source_for_error4_spec
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -126,7 +126,7 @@ theorem native_v4_source_for_error4_spec
     exact step_bind4 hnh (step_bind4 hs4 hrun_l)
 
 /-- `v4.cut_to_fit` gives the part of an error's quote that is sent, and it fits the host's MTU. -/
-theorem native_cut_to_fit {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+theorem native_cut_to_fit {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {host : StackHost R MB} (cfgEq : host.config = c) (cfgOk : RoutedConfigOk c e4 e6 g4 g6)
     {quote : Slice U8} (short : 28 + quote.length ≤ 65535) :
     ∃ data, v4.cut_to_fit host.config.mtu quote = ok data ∧ IpLayerTop.QuoteSent c.mtu.val quote data ∧
@@ -137,7 +137,7 @@ theorem native_cut_to_fit {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 :
 /-- Postcondition of `v4.send` for ICMPv4 Time Exceeded (code 1) on
 `IpNativeEvolvedInv` across all `68..65535` MTUs, for the part `data` of the quote `quote` that fits. -/
 structure NativeV4SendPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
@@ -173,7 +173,7 @@ structure NativeV4SendPost
 
 /-- What `v4.send` leaves, from any source, when the host's next hop is `hop`. -/
 structure NativeV4IcmpSendHopPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
@@ -212,7 +212,7 @@ structure NativeV4IcmpSendHopPost
 /-- Native IPv4 ICMP transmit path (`v4.send`) from any source, over `IpNativeEvolvedInv`
 for Echo Reply, Destination Unreachable, and Time Exceeded. -/
 theorem native_v4_icmp_send_hop
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -263,7 +263,7 @@ theorem native_v4_icmp_send_hop
 /-- Native IPv4 response send with the message and payload encoding carried
 through to the queued frame. -/
 structure NativeV4IcmpSendPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
@@ -301,7 +301,7 @@ structure NativeV4IcmpSendPost
 /-- The native IPv4 transmit path for Echo Reply, Destination Unreachable
 and Time Exceeded uses the same MTU, first-hop and queue checks. -/
 theorem native_v4_icmp_send_spec
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -331,7 +331,7 @@ theorem native_v4_icmp_send_spec
 /-- Native `v4.send` specification for ICMPv4 Time Exceeded (code 1) on
 `IpNativeEvolvedInv` across the full `68..65535` device MTU range. -/
 theorem native_v4_send_time_exceeded_spec
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

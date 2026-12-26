@@ -133,7 +133,7 @@ private def fallbackHop4 (c : Config) (e4 : List Cidr4) : Option U32 → Option 
 
 private theorem hop4WithStatic_eq_of_not_direct (c : Config) (e4 : List Cidr4)
     (redir : Option (U32 × U32 × U8 × U32)) (sg : Option U32) (src dst : U32) (tos : U8)
-    (hd : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false) :
+    (hd : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false) :
     hop4WithStatic c e4 redir sg src dst tos =
       match redir with
       | some (rs, rd, rt, rg) =>
@@ -145,7 +145,7 @@ private theorem hop4WithStatic_eq_of_not_direct (c : Config) (e4 : List Cidr4)
 
 /-- A native IPv4 hop supplies the matching RFC first hop with an aligned route cache. -/
 theorem firstHopWithStatic_of_configuredHop4_some_of_noStaleRoute4
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
@@ -165,16 +165,16 @@ theorem firstHopWithStatic_of_configuredHop4_some_of_noStaleRoute4
     have hf := hPaths.failed; have hred := hPaths.inForce
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
     have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
-        direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
+        direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
       simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
     have hrep : ∀ g, ¬ Replaceable (hostOf c e4 e6 g4 g6) paths false g := by
       intro g hr; unfold Replaceable at hr; rw [hf] at hr; exact List.not_mem_nil hr.2.1
-    by_cases hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true
+    by_cases hdir : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true
     · unfold hop4WithStatic at hEq
       simp only [hdir, ↓reduceIte, Option.some.injEq] at hEq
       subst hEq
       exact .onLink (hd_eq.trans hdir)
-    · have hdf_b : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
+    · have hdf_b : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
         Bool.eq_false_iff.mpr hdir
       have hdf : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
         hd_eq.trans hdf_b
@@ -251,7 +251,7 @@ theorem firstHopWithStatic_of_configuredHop4_some_of_noStaleRoute4
 /-- An absent native IPv4 hop excludes an RFC first hop when active
 longest-prefix matches agree on broadcast legality for the same lookup. -/
 theorem no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
@@ -273,10 +273,10 @@ theorem no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie
   · obtain ⟨sg, hlpm, hEq⟩ := hNone
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, 0⟩
     have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
-        direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
+        direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
       simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
-    have hdf_b : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false := by
-      cases h : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
+    have hdf_b : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false := by
+      cases h : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
       | false => rfl
       | true => unfold hop4WithStatic at hEq; simp [h] at hEq
     have hdf : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
@@ -362,7 +362,7 @@ theorem no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie
 /-- A legal IPv4 expiry response is impossible when each local source has
 no native hop and the active longest-prefix route choices agree. -/
 theorem no_expire4ReplyOk_of_all_none_of_noBcastTie
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
@@ -410,7 +410,7 @@ theorem no_expire4ReplyOk_of_all_none_of_noBcastTie
 
 /-- Exact IPv4 expiry response for a queued native frame with an aligned route cache. -/
 theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}

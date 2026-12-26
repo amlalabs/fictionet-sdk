@@ -200,7 +200,7 @@ theorem problemAt_none {pos : Usize} {code : U8} {group : Bool} (h : IpEffect.pr
   · cases h
 
 /-- A packet the decoder refuses has the error `hostError6` names, if any, at this host. -/
-theorem host_error_of_refusal (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem host_error_of_refusal (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (p : Slice U8) {refusal : fictionet_proto_ip.ipv6.Error}
     (run : fictionet_proto_ip.ipv6.decode
       fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Err refusal))
@@ -223,7 +223,7 @@ theorem host_error_of_refusal (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
 is the report of an error `p` has at this host, `hostError6` by name, and `p` is refused or read as far as an AH or ESP; with none, no error of `p` that a node must
 reject for asks this host for a message, unless `p` has 2^32 octets or more and the error lies
 past every pointer, or `p` breaks a receive option limit, for which it is dropped in silence. -/
-theorem problemOf_report (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem problemOf_report (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (p : Slice U8) (decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error)
     (run : fictionet_proto_ip.ipv6.decode
       fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok decoded) :

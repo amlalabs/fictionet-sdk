@@ -106,7 +106,7 @@ theorem publicIp_mtu {s : StackDriven.IpState p.R p.MB} {h : List PollIpEv}
     (at_ : LayerTimed (PublicIpKept m) m.ipRules T m.ipLog m.ipEvents s h) :
     m.base.mtu.val ≤ 65535 := by
   obtain ⟨l, ⟨⟨⟨c, _, _, _, _, _, rel⟩, _⟩, _⟩, _⟩ := at_
-  have small := rel.inv.shadowRouted.cfgOk.mtu_le
+  have small := rel.inv.cfgOk.mtu_le
   rw [rel.cfgBase] at small
   rw [← m.base.ipMtu]
   exact small
@@ -256,7 +256,8 @@ theorem publicOuter_lessons : JoinLessons (networkStill p.R p.MB) (transportsTak
     link_ip_lessons_below (ipMem p.R p.MB) (valid := fun _ => True)
       (LearnsQuiet.pair
         (tcp_learns_quiet_of (fun ⟨⟨l, rel, stamped⟩, none_⟩ =>
-          ⟨⟨l, ⟨rel.1.with_too_big none, rel.2⟩, stamped⟩, none_⟩) (fun _ _ _ => trivial))
+          ⟨⟨l, ⟨⟨rel.1.1.with_too_big none, rel.1.2⟩, rel.2.trans rel.1.1 (.of_call fun _ _ _ _ _ _ from_ => from_)⟩,
+            stamped⟩, none_⟩) (fun _ _ _ => trivial))
         (configured_udp_learns_quiet PUdp (fun at_ => (udpLaws m).2.2.2.2 at_) (fun _ _ _ => trivial)))
       (by rintro s h now x rfl at_ -; exact publicIp_told spec cap x at_)
   exact JoinLessons.upperFromBelow

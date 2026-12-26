@@ -698,6 +698,10 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.nb_arp_unresolved_wanted
         case nbArpAttempts =>
           rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.nb_arp_attempts
+        case nbArpCounted =>
+          rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.nb_arp_counted
+        case nbHoldEnds =>
+          rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.nb_hold_ends
         case nbArpWaiting =>
           rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.nb_arp_waiting
         case nbArpCooldown =>
@@ -843,6 +847,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           rw [hs'_nd]; exact inv.owedNs_perm
         case nsTimesBound =>
           rw [hs'_nd]; exact inv.nsTimes_bound
+        case nsSourced =>
+          rw [hs'_nd]; exact inv.ns_sourced
         case nsUnheldLe =>
           rw [hs'_nd, hs'_keep.now]; exact inv.ns_unheld_le
         case cacheSpacedLeSince =>

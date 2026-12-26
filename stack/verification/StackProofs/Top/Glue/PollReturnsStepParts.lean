@@ -55,7 +55,7 @@ structure EthLengths (b : PublicBase p) (header unit : Nat) (first total frame :
 
 theorem LowerAt.mtu_small {s : Stack p.R p.MB} (at_ : LowerAt m s) : m.base.mtu.val ≤ 65535 := by
   obtain ⟨_, _, _, _, _, _, rel⟩ := at_.ip
-  have small := rel.inv.shadowRouted.cfgOk.mtu_le
+  have small := rel.inv.cfgOk.mtu_le
   rw [rel.cfgBase] at small
   rw [← m.base.ipMtu]
   exact small

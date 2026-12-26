@@ -86,7 +86,7 @@ structure NdNewRun
   enabledAtEq : out.enabled_at = 0#u64
   rsDelayEq : out.rs_delay = 0#u64
   lastRsEq : out.last_rs = When.Never
-  nsUnheldEq : out.ns_unheld = When.Never
+  nsUnheldEq : out.ns_unheld = unheld.Unheld.NONE
   destNextEq : out.dest_next = 0#usize
   isRouterEq : mem.IS_ROUTER = ok w.isRouter
 

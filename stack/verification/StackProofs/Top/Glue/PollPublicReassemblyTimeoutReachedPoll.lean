@@ -5,6 +5,7 @@ import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollPublicPollEquations
 import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
+import StackProofs.Top.Glue.PollPublicIngressSingleRun
 
 /-! # The polling calls
 
@@ -225,76 +226,25 @@ theorem poll_egress_timed {before after : iface.InterfaceOf R MB} {timestamp : t
     simp only [Std.uncurry_apply_pair] at ran
     exact (pull_phase_timed tcp udp pull).1.trans (ready_egress_timed ran)
 
-private theorem socket_ingress_timed {acquiring : Bool} {s s' : iface.InterfaceOf R MB} {now : time.Instant}
-    {dev dev' : D} {ss ss' : Socks} {answer : iface.PollIngressSingleResult}
-    (ran : iface.ingress.InterfaceOf.socket_ingress acquiring driver tcp udp s now dev ss =
-      ok (answer, s', dev', ss')) : StackTimed s.stack s'.stack := by
-  unfold iface.ingress.InterfaceOf.socket_ingress at ran
-  obtain ⟨⟨_, active⟩, -, ran⟩ := Library.bind_ok_inv ran
-  simp only [Std.uncurry_apply_pair] at ran
-  obtain ⟨⟨frame, _⟩, -, ran⟩ := Library.bind_ok_inv ran
-  simp only [Std.uncurry_apply_pair] at ran
-  cases frame with
-  | none => obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj ran); exact .refl _
-  | some frame =>
-    dsimp only at ran
-    pop ran
-    obtain ⟨⟨st, _⟩, deliver, ran⟩ := Library.bind_ok_inv ran
-    simp only [Std.uncurry_apply_pair] at ran
-    have first : StackTimed s.stack st := by
-      cases acquiring with
-      | true =>
-        simp only [↓reduceIte] at deliver
-        obtain ⟨_, set1, deliver⟩ := Library.bind_ok_inv deliver
-        obtain ⟨⟨_, _⟩, taken, deliver⟩ := Library.bind_ok_inv deliver
-        simp only [Std.uncurry_apply_pair] at deliver
-        obtain ⟨_, set2, deliver⟩ := Library.bind_ok_inv deliver
-        cases (Library.ok_pair_inj deliver).1
-        exact ((set_acquiring4_timed set1).trans (deliver_frame_timed _ taken)).trans
-          (set_acquiring4_timed set2)
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at deliver
-        exact deliver_frame_timed _ deliver
-    pop ran
-    obtain ⟨⟨_, s1, _⟩, pull, ran⟩ := Library.bind_ok_inv ran
-    simp only [Std.uncurry_apply_pair] at ran
-    have timed : StackTimed s.stack s1.stack := first.trans (pull_phase_timed tcp udp pull).1
-    pop ran
-    obtain ⟨⟨_, _⟩, -, ran⟩ := Library.bind_ok_inv ran
-    simp only [Std.uncurry_apply_pair] at ran
-    pop ran
-    split at ran <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj ran); exact timed)
-
 theorem poll_ingress_single_timed {before after : iface.InterfaceOf R MB} {timestamp : time.Instant}
     {dev dev' : D} {ss ss' : Socks} {answer : iface.PollIngressSingleResult}
     (start : StackClockOk before.stack)
     (ran : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp before timestamp dev ss =
       ok (answer, after, dev', ss')) : PublicTimed before.stack after.stack := by
-  rw [poll_ingress_single_eq] at ran
-  obtain ⟨⟨_, _⟩, advance, ran⟩ := Library.bind_ok_inv ran
-  simp only [Std.uncurry_apply_pair] at ran
-  obtain ⟨s2, routes, ran⟩ := Library.bind_ok_inv ran
-  refine public_prefix_timed start advance routes ?_
-  split at ran
-  · obtain ⟨boot, -, ran⟩ := Library.bind_ok_inv ran
-    cases boot with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at ran
-      pop ran
-      obtain ⟨⟨_, _, _⟩, pull, ran⟩ := Library.bind_ok_inv ran
-      simp only [Std.uncurry_apply_pair] at ran
-      exact (pull_phase_timed tcp udp pull).1.trans (socket_ingress_timed ran)
-    | true =>
-      simp only [↓reduceIte] at ran
-      unfold iface.ingress.InterfaceOf.acquisition_ingress at ran
-      obtain ⟨⟨_, _⟩, -, ran⟩ := Library.bind_ok_inv ran
-      simp only [Std.uncurry_apply_pair] at ran
-      obtain ⟨⟨_, _, _⟩, pull, ran⟩ := Library.bind_ok_inv ran
-      simp only [Std.uncurry_apply_pair] at ran
-      exact (pull_phase_timed tcp udp pull).1.trans (socket_ingress_timed ran)
-  · obtain ⟨⟨_, _, _⟩, pull, ran⟩ := Library.bind_ok_inv ran
-    simp only [Std.uncurry_apply_pair] at ran
-    exact (pull_phase_timed tcp udp pull).1.trans (socket_ingress_timed ran)
+  obtain ⟨_, _, cfg, acquiring, _, ⟨ready, _, _⟩, _, run⟩ :=
+    (ingress_single_run_iff (start := ⟨before, dev, ss⟩) (out := ⟨after, dev', ss'⟩)).mp ran
+  have entered : StackTimed cfg.stack ready.stack := by
+    rcases run.entry with ⟨_, pull⟩ | ⟨_, _, _, pull⟩ | ⟨_, _, _, pull, _⟩ <;> exact (pull_phase_timed tcp udp pull).1
+  refine public_prefix_timed start run.advance run.routes (entered.trans ?_)
+  have marked {a : Bool} {x y : Stack R MB}
+      (ran : (if acquiring then Stack.set_acquiring4 x a else ok x) = ok y) : StackTimed x y := by
+    split at ran
+    · exact set_acquiring4_timed ran
+    · cases Library.ok_inj ran; exact .refl _
+  cases run.receive with
+  | empty => exact .refl _
+  | frame _ _ enter deliver leave _ pull =>
+    exact (((marked enter).trans (deliver_frame_timed _ deliver)).trans (marked leave)).trans (pull_phase_timed tcp udp pull).1
 
 theorem poll_maintenance_timed {before after : iface.InterfaceOf R MB} {timestamp : time.Instant}
     {ss ss' : Socks} (start : StackClockOk before.stack)

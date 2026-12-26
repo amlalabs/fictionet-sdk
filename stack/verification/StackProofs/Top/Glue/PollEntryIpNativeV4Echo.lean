@@ -19,7 +19,7 @@ variable {R MB : Usize}
 
 /-- Exact native Echo Reply execution and its receive-side result. -/
 structure NativeV4EchoPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (w : List UInt8) (link : StackBoundary.LinkCast) (t : Nat)
@@ -44,7 +44,7 @@ private structure ReplyMaySendEv (cfg : Ipv4HostConfig) (out : Ipv4Datagram) : P
   dst_not_limited_broadcast : ¬ v4IsLimitedBroadcast out.header.dst
   dst_not_multicast : ¬ v4IsMulticast out.header.dst
 
-private theorem native_local4_facts {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+private theorem native_local4_facts {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} (config : RoutedConfigOk c e4 e6 g4 g6)
     (dest : U32) (localDest : IsLocal4 e4 dest) :
     ¬ IsBcast4 e4 dest ∧ dest.val / 268435456 < 14 ∧ dest.val / 16777216 ≠ 0 ∧
@@ -62,7 +62,7 @@ private theorem native_local4_facts {c : Config} {e4 : List Cidr4} {e6 : List Ci
 
 /-- The native Echo Reply uses the actual device MTU and live IPv4 next hop. -/
 theorem native_v4_echo
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

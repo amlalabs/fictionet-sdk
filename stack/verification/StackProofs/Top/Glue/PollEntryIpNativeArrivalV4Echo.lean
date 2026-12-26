@@ -23,7 +23,7 @@ private theorem echo_bind {α β : Type} {x : Result α} {a : α}
 /-- Native delivery of a validated local Echo Request either proceeds after
 settlement or leaves the packet for a later call while a response is pending. -/
 theorem native_v4_deliver_echo
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

@@ -65,10 +65,6 @@ private theorem loopback_sr28 : bareIpLoopbackCidr.address >>> 28#i32 = ok 12#u3
     (U32.ShiftRight_IScalar_spec (x := bareIpLoopbackCidr.address) (y := 28#i32) (by decide) (by decide))
   rwa [UScalar.eq_of_val_eq (by rw [hvv]; decide : v.val = (12#u32 : U32).val)] at hv
 
-private theorem loopback_to_be_bytes :
-    core.num.U32.to_be_bytes bareIpLoopbackCidr.address = borrowedBareIpLoopbackOctets := by
-  apply Std.Array.ext; rw [CodecMeaning.u32_to_be_bytes]; rfl
-
 /-- `InterfaceOf.advance_time` at `self.now` is a pure no-op. -/
 theorem borrow_advance_time_same {R MB : Usize} (self : iface.InterfaceOf R MB) :
     iface.InterfaceOf.advance_time self self.now = ok (self.now, self) := by
@@ -283,7 +279,7 @@ theorem borrow_tx_ip_header_loopback {R MB : Usize} (st : Stack R MB) (payLen : 
   obtain ⟨bytes, hBytes, _⟩ := Library.ok_of_spec
     (U32.add_spec (x := 20#u32) (y := payLen) (by scalar_tac))
   have hAddrV4 : addresses.Address.v4 bareIpLoopbackCidr.address = ok (.V4 borrowedBareIpLoopbackOctets) := by
-    unfold addresses.Address.v4; simp [lift, loopback_to_be_bytes]
+    unfold addresses.Address.v4; simp [lift, borrowedBareIpLoopbackOctets_to_be_bytes]
   have hNextHop : fictionet_layer_ip.Host.next_hop4_for_at (ipMem R MB) st.ip.host
       bareIpLoopbackCidr.address bareIpLoopbackCidr.address 0#u8 st.ip.host.now =
       ok (some bareIpLoopbackCidr.address) := by
@@ -380,10 +376,9 @@ theorem borrow_emit_udp_ip_loopback
     (portA portB : U16) (payLen : U32) (udpLen total : Usize)
     (hRows : u.rows = mkSlice [rowA, rowB] (by simp))
     (hChosen : u.chosen = 0#usize)
-    (hSrc4 : u.source4 = bareIpLoopbackCidr.address)
+    (hResolved : resolved m.local u.source4 u.source6 = ok (.V4 borrowedBareIpLoopbackOctets))
     (hBoot : u.bootstrap = { mode := .Off, memory := () })
     (view : UdpQueue.View bMetaRead bPayRead rowA.tx [m] met pay)
-    (hLoc : m.local = .V4 (Array.repeat 4#usize 0#u8))
     (hRem : m.remote = .V4 borrowedBareIpLoopbackOctets) (hPort : m.port = portB)
     (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
     (hOct : UdpQueue.octetsOf pay.val m = data.val)
@@ -482,11 +477,6 @@ theorem borrow_emit_udp_ip_loopback
     have hEq : v = udpLen := UScalar.eq_of_val_eq (by omega)
     rwa [hEq] at hv
   have hSUdpLenEq : sUdp.len = udpLen := UScalar.eq_of_val_eq (by simpa [Slice.len] using hSUdpLen)
-  have hResolved : resolved m.local u.source4 u.source6 = ok (.V4 borrowedBareIpLoopbackOctets) := by
-    have hZero : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by
-      apply UScalar.eq_of_val_eq; rw [CodecMeaning.u32_from_be_bytes]; decide
-    unfold resolved addresses.Address.v4
-    rw [hLoc, hSrc4]; simp [lift, hZero, loopback_to_be_bytes]
   have hStartLt : rowA.tx.start.val < met.length := view.start
   have hAt0 : met.val[rowA.tx.start.val]'hStartLt = m := by
     have hS := view.slots 0 (by simp)

@@ -69,42 +69,16 @@ theorem EthernetAt.want (eth : EthernetAt a) (same : now.val ≤ a.now.val)
     obtain ⟨due, addresses, now, owed, next⟩ := lookedUp inv.shadow (resolve4_withMtu 1500#u32 _ _ _ _ ran).1
     exact ⟨due, addresses, now, owed, next⟩
 
-/-- `prepare` adds and drops no IPv4 address. -/
-private theorem prepare_addresses {o} (inv : StateInv c a q) (ran : linkLayer.prepare a now = ok (o, b)) :
-    b.addresses_len = a.addresses_len := by
-  have arp : ∀ {at_ s next answer q}, StateInv c s q → PrepareArp Mem at_ s answer next →
-      next.addresses_len = s.addresses_len := by
-    intro at_ s next answer q inv tail
-    cases tail with
-    | quiet _ => rfl
-    | request _ request =>
-      obtain ⟨_, _, _, _, post⟩ := request_header_spec inv
-      cases Library.ok_inj (request.symm.trans post.run)
-      rw [post.frame]
-  cases (prepare_effect Mem a now o b).mp ran with
-  | owed settle | nd settle => exact (settle_wake inv settle).addresses
-  | due settle _ _ _ _ _ due tail =>
-    have kept := settle_wake inv settle
-    exact (arp (with_next_due_rank kept.inv.choose_spec due).2.1 tail).trans kept.addresses
-  | idle settle _ _ _ tail =>
-    have kept := settle_wake inv settle
-    exact (arp kept.inv.choose_spec tail).trans kept.addresses
-  | held settle _ tail =>
-    have kept := (settle_wake inv settle).addresses
-    cases tail <;> exact kept
+private theorem prepared {o} (inv : StateInv c a q) (ran : linkLayer.prepare a now = ok (o, b)) : RowsDue b :=
+  rowsDue (prepare_rank inv ran).2.1.choose_spec
 
-private theorem prepared {o} (inv : StateInv c a q) (ran : linkLayer.prepare a now = ok (o, b)) :
-    RowsDue b ∧ b.addresses_len = a.addresses_len :=
-  ⟨rowsDue (prepare_rank inv ran).2.1.choose_spec, prepare_addresses inv ran⟩
-
-theorem EthernetAt.prepare {o} (eth : EthernetAt a) (ran : linkLayer.prepare a now = ok (o, b)) :
-    RowsDue b ∧ b.addresses_len = a.addresses_len := by
+theorem EthernetAt.prepare {o} (eth : EthernetAt a) (ran : linkLayer.prepare a now = ok (o, b)) : RowsDue b := by
   have ran := (unboundedReceive_prepare ran).1
   rcases eth with ⟨_, _, inv, -⟩ | ⟨_, _, inv⟩
-  · obtain ⟨due, addresses⟩ := prepared inv ran
-    exact ⟨due, addresses⟩
-  · obtain ⟨due, addresses⟩ := prepared inv.shadow (prepare_shadow_comm inv now _ _ ran).1
-    exact ⟨due, addresses⟩
+  · have due := prepared inv ran
+    exact due
+  · have due := prepared inv.shadow (prepare_shadow_comm inv now _ _ ran).1
+    exact due
 
 /-- Link has nothing to do at its clock. -/
 structure Idle (link : ArrayLink) : Prop where
