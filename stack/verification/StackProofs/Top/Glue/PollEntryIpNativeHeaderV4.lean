@@ -30,7 +30,7 @@ variable {R MB : Usize}
 produces `IpNativeHeaderPost` for arbitrary live static routes `r4`/`r6`, plus
 `IpNativeHeaderRfcPost` (`Whole.Step` events) whenever `r4 = []`. -/
 theorem ipNativeEvolvedInv_header_v4_both
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
@@ -496,7 +496,7 @@ theorem ipNativeEvolvedInv_header_v4_both
 `Never` specification on `IpNativeEvolvedInv` with arbitrary live static routes
 `r4`/`r6` (zero `Last6Fresh` premise). -/
 theorem ipNativeEvolvedInv_header_v4
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
@@ -509,7 +509,7 @@ theorem ipNativeEvolvedInv_header_v4
 /-- Full native `68..65535` IPv4 `Whole.Step` header specification on
 `IpNativeEvolvedInv` when `r4 = []`. -/
 theorem ipNativeEvolvedInv_header_v4_rfc
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}

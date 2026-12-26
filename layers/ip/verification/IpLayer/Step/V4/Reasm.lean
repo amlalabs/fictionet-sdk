@@ -28,7 +28,7 @@ open scoped Classical
 under `transportValidatedPmtu`. -/
 theorem V4HeldData.released_step
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hd : V4HeldData mem c e4 e6 g4 g6 s q) (now : Nat) :
     Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
@@ -45,7 +45,7 @@ theorem V4HeldData.released_step
 `u` at `now`; `r` is the whole host. -/
 structure CompletedStep4
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hd : V4HeldData mem c e4 e6 g4 g6 s q) (now : Nat)
     (r : Machines.Rfc Whole.Ev Whole.Below Whole.Up Whole.FromTransport Whole.Down)
@@ -61,7 +61,7 @@ structure CompletedStep4
 /-- Passing up the held record observes the same notice at completion. -/
 theorem V4HeldData.completed_step
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hd : V4HeldData mem c e4 e6 g4 g6 s q) (now : Nat) :
     let r := Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices
@@ -103,7 +103,7 @@ theorem V4HeldData.completed_step
 `IpLayerTop.reasm4_delivers_rfc` with zero `layers/ip/verification` terms in the statement). -/
 theorem reasm4_delivers_internal
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (atIdx : Usize)
     (s4 : Slice Cidr4) (ss : Slice reasm.Slot) (bs : Slice U8)
     (fs : List Ipv4Datagram) (first last : Ipv4Datagram) (hdr : Bytes)

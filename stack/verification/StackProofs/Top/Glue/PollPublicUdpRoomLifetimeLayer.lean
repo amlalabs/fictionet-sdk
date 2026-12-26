@@ -249,9 +249,10 @@ theorem UdpAged.owes {u mid next : Udp} (aged : UdpAged mem u mid) (rows : next.
 
 theorem udpQueueFailed_aged (storage : UdpStorageLaws mem) {u next : Udp}
     (run : fictionet_layer_udp.Udp.queue_failed_v6 mem u = ok next) : UdpAged mem u next := by
-  obtain rfl | ⟨_, _, _, read, waits, drop, rfl⟩ := UdpLayerTop.udp_queue_failed_v6 run
-  · exact .refl _
-  · exact (udpRefuse_aged storage drop).owes rfl ⟨_, read, waits⟩
+  obtain ⟨_, effect⟩ := UdpLayerSim.queue_failed_v6_run mem run
+  cases effect with
+  | unchanged => exact .refl _
+  | queued _ read _ waits drop => exact (udpRefuse_aged storage drop).owes rfl ⟨_, read, waits⟩
 
 theorem udpFailedV6_aged (storage : UdpStorageLaws mem) {u next : Udp} {now hop : U64}
     (run : (udpLayerTakes mem).LayerInst.failed_v6 u now hop = ok next) : UdpAged mem u next := by
@@ -364,21 +365,27 @@ theorem udpPull_aged (storage : UdpStorageLaws mem) {u next : Udp} {tick : U64}
       · obtain ⟨⟨_, _⟩, found, chose⟩ := Library.bind_ok_inv chose
         cases (Library.ok_pair_inj chose).1
         exact udpNextSenderMaybeDeferred_aged storage found
-    obtain ⟨_, rfl, _⟩ | ⟨slot, m, _, first, _, verdict⟩ := left
-    · exact picked
-    refine picked.trans ?_
-    obtain ⟨_, _, mid, rows, _, _, drop, again, rfl⟩ :=
+    obtain ⟨rfl, rfl, _⟩ | ⟨slot, m, _, first, _, verdict⟩ := left
+    · exact ⟨picked, fun _ _ _ _ here => nomatch here⟩
+    obtain ⟨held, _, mid, rows, rfl, _, drop, again, rfl⟩ :=
       UdpLayerTop.udp_unsendable_head ((UdpLayerSim.first_copy_ok mem _ _ _).mpr first) verdict
-    have check : ∀ {u0 : Udp} {r0 : Rows}, UdpLayerSim.Rechecked mem u0 slot r0 → UdpRowsAged mem u0.rows r0 := by
-      intro u0 r0 hr
-      cases hr with
+    have check : UdpAged mem mid { mid with rows } := .of_rows <| by
+      cases again with
       | none row => exact .missing storage.rows row
       | some row ran =>
         obtain ⟨aged, permit⟩ := udpCheckSource_aged storage ran
         exact .write storage.rows row aged permit.trans
-    cases drop with
-    | kept => exact check again
-    | dropped refused => exact (udpRefuse_aged storage refused).trans (check again)
+    have dropped : UdpAged mem sel mid := by
+      cases drop with
+      | kept => exact .refl _
+      | dropped refused => exact udpRefuse_aged storage refused
+    refine ⟨picked.trans (dropped.trans check), fun i was sizes note here => ?_⟩
+    cases held with
+    | true => cases here
+    | false =>
+      obtain rfl := List.mem_singleton.mp here
+      rintro rfl
+      exact (udpFirst_waits first).not_idle (picked.idle _ was)
 
 /-- So does a run of pulls. -/
 theorem udpPulls_aged (storage : UdpStorageLaws mem) {u next : Udp} {now : U64} {reports : List UdpLayerSim.Ab}

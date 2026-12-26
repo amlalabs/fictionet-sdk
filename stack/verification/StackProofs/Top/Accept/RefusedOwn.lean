@@ -2,7 +2,7 @@ import StackProofs.Top.Accept.CarriedRead
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Glue.PollNetTraceReplay
 
-/-! # The whole-stack statement, `CallShows.refusedOwn`: Link has no frame of its own as refused
+/-! # Link has no frame of its own as refused
 
 The stack never tells Link that the device refused a frame: it asks the device for room before Link makes
 one. The trace theorem says so of each call (`PublicCall.Valid.frames`): Link counts what the device events
@@ -45,7 +45,7 @@ private theorem told_of_took {why : StackBoundary.SendRefusal} (done events : Li
     · obtain ⟨told, there⟩ := ih _ later
       exact ⟨told, .tail _ there⟩
 
-/-- **`CallShows.refusedOwn`** for a call of the trace, whatever the device refused. -/
+/-- **A call puts no refused frame of Link's own on record**, whatever the device refused. -/
 theorem run_refusedOwn {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
     {seen : List (PublicObservation p)} (reached : PublicReached p before m) (valid : call.Valid p m next seen)
     (there : PublicReached p after next) (items : List UdpItem) (why : StackBoundary.SendRefusal)

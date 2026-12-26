@@ -79,7 +79,7 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
       borrowedUdpBind s₂ hA portA = ok (.Ok (), s₃) ∧
       borrowedUdpBind s₃ hB portB = ok (.Ok (), s₄) ∧
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
-        UdpSourceFor st (.V4 ip) (some (.V4 src)) →
+        UdpSourceFor st (.V4 ip) (some (.V4 src)) → data.length ≤ (udpLimits st).1.val →
         borrowedUdpSend s₄ st hA data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅)) ∧
       (∀ (now : U64) (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8))
           (sendOut : Slice U8), req.options.val = [] →
@@ -285,11 +285,6 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
   let rowA1 : BorrowRow := { rowA0 with tx := qTx }
   let s₅ : AppBorrowSockets :=
     { s₂ with udp := { s₂.udp with udp := { ss.udp.udp with rows := mkSlice [rowA1, rowB0] (by simp) } } }
-  have hSizeOk : data.len.val ≤ s₄.udp.payload4_max.val := by
-    change data.len.val ≤ ss.udp.payload4_max.val
-    rw [start.udpPay4Max]
-    change data.len.val ≤ Usize.max
-    scalar_tac
   have hNotDo : e1.df_mode ≠ .Do := by simp [e1, sockets.UdpEntry.EMPTY]
   have hSend : ∀ {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {asked : Option addresses.Address},
       UdpEndsNow borrowUdpSockMem s₄.udp st 0#usize e1.df_mode ⟨⟨.V4 ip, portB⟩, asked⟩ data.len
@@ -347,8 +342,8 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
       | succ k => simp at hE
   refine ⟨hA, hB, s₁, s₂, s₃, s₄, s₅, qTx, _, met, pay,
     hAdd1, hAdd2, hBindA, hBindB,
-    fun _ _ _ addresses picked => hSend (.of_chosen4 hNotDo (borrow_rows_get0 rowA0 rowB0) rfl nonzeroA nonzeroB
-      remoteValid hSizeOk addresses picked),
+    fun _ _ _ addresses picked short => hSend (.of_chosen4 hNotDo (borrow_rows_get0 rowA0 rowB0) rfl nonzeroA nonzeroB
+      remoteValid short addresses picked),
     hColdCallSend, rfl, rfl, hNz1, hNz1, hNe,
     rfl, start.configGen, start.arrivedChanged, start.udpQuiet, rfl, start.udpSet,
     hEntriesLen, hNoPending,

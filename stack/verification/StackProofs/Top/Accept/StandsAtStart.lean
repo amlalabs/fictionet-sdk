@@ -39,8 +39,12 @@ theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : 
   idle := start.udp_unbound_idle
   dials := .start s
   syns := .start s
+  sent := .start s
   heard := .start s
   answered := .start s state
+  from_ := .start s state
+  made := .start s
+  notLeft := fun _ dialled => (List.not_mem_nil dialled).elim
 
 #print axioms standsWith_start
 

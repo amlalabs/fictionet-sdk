@@ -62,7 +62,7 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
     (_ : PublicTrace Lo initial (stateOf n dev)) (rowA rowB : _), n.iface.core.now = ⟨0#i64⟩ ∧
       n.sockets.udp.udp.deferred_at = core.num.U64.MAX ∧
       n.sockets.udp.udp.rows.slice.val = [rowA, rowB] ∧ rowA.tx.len ≠ 0#usize := by
-  obtain ⟨fresh, next, make, configured, _, _, _, _, _, _, _, _, now, _, _, _, _, _, ready, _⟩ :=
+  obtain ⟨fresh, next, make, configured, _, _, _, _, _, _, _, sizes, now, _, _, _, _, _, ready, _⟩ :=
     bare_ip_loopback_interface_configure keys ports ipv4Ids ⟨0#i64⟩
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf make set
@@ -77,7 +77,7 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
   obtain ⟨boundA, ranA, rfl⟩ := ownedUdpBind_run bindA
   obtain ⟨boundB, ranB, rfl⟩ := ownedUdpBind_run bindB
   obtain ⟨u, ranSend, rfl⟩ := ownedUdpSend_run (send _ _ next.stack (by rw [ready.addressCount]; decide)
-    (bare_ip_loopback_picks_own ready.addressCount ready.address _))
+    (bare_ip_loopback_picks_own ready.addressCount ready.address _) (loopback_send_fits sizes (by decide)))
   refine ⟨_, { iface := { core := next }, sockets := { s₂ with udp := u } }, ⟨[], none⟩, start,
     .cons (.setIpAddrs bareIpLoopbackCidrs true next (by exact configured)) <|
     .cons (.addUdp (.Ok a) s₁ (by exact addA)) <| .cons (.addUdp (.Ok b) s₂ (by exact addB)) <|
@@ -199,9 +199,8 @@ theorem always_refuted : ¬ WakesMeet always := by
         simp only at this
         omega
     have later : n.iface.core.stack.last_now.val < n.iface.core.stack.link_due.val := lower.linkLater
-    obtain ⟨link, linkRun, linkVal⟩ := LinkLayerTop.wake_later StackEffect.Tx.linkMem
-      (t := n.iface.core.stack.last_now.val) lower.linkOwed up (by omega) (by omega)
-      (Nat.lt_of_le_of_lt reached.lower.maxTime (by rw [StackTime.max_instant_ms_eq]; scalar_tac))
+    obtain ⟨link, linkRun, linkVal⟩ := LinkLayerTop.wake_later StackEffect.Tx.linkMem lower.linkOwed up
+      (by omega) (by omega)
     have reasm : n.iface.core.stack.last_now.val < n.iface.core.stack.ip.reasm.earliest.val := lower.reassemblyLater
     have want : n.iface.core.stack.last_now.val < n.iface.core.stack.ip.host.want_wake.val := lower.resolutionLater
     obtain ⟨ip, ipRun, ipVal⟩ := IpLayerTop.wake_later (StackEffect.Tx.ipMem _ _)

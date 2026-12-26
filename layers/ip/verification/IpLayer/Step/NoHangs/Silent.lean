@@ -24,7 +24,7 @@ def DeferralUsed (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) : Prop :=
 
 theorem _root_.IpLayerExpire.PreparePost.deferral_unused_of_offer
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {q q' : Whole.State} {now : U64}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
@@ -51,7 +51,7 @@ noncomputable def silentMeasure (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
 /-- Dropping an offered frame lowers the queue and reassembly measure.
 The old state had a same-clock deferral available. -/
 theorem unsent_silent_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop}
     {s s' s'' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
     {q : Whole.State} {now : U64}
@@ -91,7 +91,7 @@ theorem unsent_silent_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {
 
 /-- **`unsent` after `prepare` lowers `silentMeasure`.** -/
 theorem unsent_silentMeasure_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop}
     {s s' s'' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
     {q : Whole.State} {now : U64}
@@ -111,7 +111,7 @@ theorem unsent_silentMeasure_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
 /-- **`deferred` after `prepare` lowers `silentMeasure`**: the slots and
 messages owed do not rise, and the deferral, not set before, is set. -/
 theorem deferred_silentMeasure_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop}
     {s s' s'' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
     {q : Whole.State} {now : U64}

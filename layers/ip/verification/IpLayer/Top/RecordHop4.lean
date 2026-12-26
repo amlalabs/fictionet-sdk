@@ -20,11 +20,6 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {ip next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
-/-- Of the addresses IP configured for itself the reading has only how many they are. -/
-theorem IpReads.with_six {view : IpHostView} (reads : IpReads mem ip view) (six : Configured6) :
-    IpReads mem { ip with host := { ip.host with six } } { view with configured6 := six.len.val } :=
-  { reads with configured6 := rfl }
-
 /-- No address the host holds is one it only takes in. -/
 private theorem not_taken {view : IpHostView} {source : U32} (held : view.holds4 source = true) {destination : U32} :
     takenDirect4 view.addresses4 source destination = false := by
@@ -32,7 +27,7 @@ private theorem not_taken {view : IpHostView} {source : U32} (held : view.holds4
   simp [takenDirect4, held]
 
 /-- The next hop of a path from an address the host holds is the first hop its record gives. -/
-theorem RoutedInv.record_hop4 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+theorem RoutedInv.record_hop4 {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
     {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {q : Whole.State} {view : IpHostView}
     (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (fresh : r4 = [] ∨ NoStaleRoute4 (redirOf ip.host) q.paths)
     (reads : IpReads mem ip view) {source destination : U32} {tos : U8} {hop : List UInt8}
@@ -109,7 +104,6 @@ theorem prepare_routed (laws : MemLaws mem)
       ok (owed, next)) : Keeps IpHostView.Routed mem ip next :=
   keeps_routed laws (prepare_keeps_routing run)
 
-#print axioms IpReads.with_six
 #print axioms RoutedInv.record_hop4
 #print axioms IpHostView.Routed.next_hop4
 #print axioms wrap_routed

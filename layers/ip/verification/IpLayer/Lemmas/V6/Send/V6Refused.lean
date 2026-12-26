@@ -23,7 +23,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- What `v6.refused` leaves of `s` for the datagram `p`, which the host `wide` accepts: the host `h'` and the error
 `owe`, if any. It goes from an address held, whatever more `wide` counts as its own. -/
 structure HandedBack6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r4 : List routes.Route4) (r6 : List routes.Route6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128) (wide : HostConfig) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
     (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (owe : Option StackBoundary.Frame) : Prop
@@ -38,7 +38,7 @@ structure HandedBack6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 open scoped Classical in
 /-- The error goes, or has a reason not to. -/
 theorem v6_refused_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
-    {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     {now : U64} (clock : s.host.now = now) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
     {taken : TakenAddress} (unicast : ∀ d, taken.v6 = some d → unicastSource6 d = true) {protocol position : Nat}

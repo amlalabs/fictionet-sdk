@@ -26,7 +26,7 @@ private def nativeV6Cfg : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ 
 
 /-- Updating only `want_wake` preserves `IpNativeEvolvedInv`. -/
 theorem IpNativeEvolvedInv.with_want_wake
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (ww : U64) :
@@ -37,7 +37,7 @@ theorem IpNativeEvolvedInv.with_want_wake
 
 /-- Bitwise-or test `(routes4_len ||| routes6_len) = 0` iff both static route tables are empty. -/
 theorem IpNativeEvolvedInv.routes_or_eq_zero_iff
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -55,7 +55,7 @@ theorem IpNativeEvolvedInv.routes_or_eq_zero_iff
 /-- Exact PMTU6 limit read by `Host.settle_owed` at a clock `T` matching `q.aged`
 on `IpNativeEvolvedInv` across the full `68..65535` MTU range. -/
 theorem IpNativeEvolvedInv.owed_limit_at
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -77,7 +77,7 @@ theorem IpNativeEvolvedInv.owed_limit_at
 
 /-- Postcondition of dropping outgrown head IPv6 owed frames on `IpNativeEvolvedInv`. -/
 structure NativeSettled
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (t : Nat)
@@ -96,7 +96,7 @@ structure NativeSettled
   same : drops = [] → i' = s.host.icmp
 
 private structure NativeFrontFittingLoopPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128) (t : Nat)
     (s : StackDriven.IpState R MB) (q : Whole.State) (active : Slice Pmtu6)
@@ -114,7 +114,7 @@ private structure NativeFrontFittingLoopPost
   headFits : IpHeadFitsAt (ipMem R MB) ring active s.host.payload_max.2 nowArg expiryArg
 
 private theorem native_front_fitting_loop
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128) (t : Nat)
     (active : Slice Pmtu6) (nowArg expiryArg : U64) :
@@ -280,7 +280,7 @@ theorem native_settle_owed_eq_of_front
 
 /-- Exact `Host.settle_owed` postcondition on `IpNativeEvolvedInv` across all `68..65535` MTUs. -/
 structure NativeSettleOwedPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64) (t : Nat)  where
@@ -308,7 +308,7 @@ structure NativeSettleOwedPost
 
 /-- Exact `Host.settle_owed` specification on `IpNativeEvolvedInv` across all `68..65535` MTUs. -/
 theorem ipNativeEvolvedInv_settle_owed
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} (now : U64) (t : Nat)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -355,7 +355,7 @@ theorem ipNativeEvolvedInv_settle_owed
 
 /-- Exact native `Ip.wake` specification on `IpNativeEvolvedInv` across all `68..65535` MTUs. -/
 theorem ipNativeEvolvedInv_wake_native
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :

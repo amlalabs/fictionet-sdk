@@ -52,7 +52,7 @@ theorem intact_taken {addressing : iface.Addressing} {d : Dial} (intact : Intact
   rw [here] at held
   have peer := long_of_address there from_
   rw [← peer] at single
-  refine ⟨first, total, by omega, whole, sum, ?_, single, ?_, fun c inside shares short all => wide
+  refine ⟨first, total.le, by omega, whole, sum, ?_, single, ?_, fun c inside shares short all => wide
     ⟨there, c, inside, short, ?_⟩⟩
   · rw [long_of_address here to_]
     exact List.mem_map.mpr ⟨own, held, isOwn⟩

@@ -18,7 +18,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {most : Nat} {p : Slice U8}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {most : Nat} {p : Slice U8}
 
 /-- An address of a single host, as UDP reads its octets. -/
 theorem udp_single_host {n : Nat} (some_ : n / 2 ^ 24 ≠ 0) (outside : n / 2 ^ 24 ≠ 127) (low : n / 2 ^ 24 < 224)
@@ -59,6 +59,8 @@ theorem udp_reads (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : PlainPacket (nets
       Udp.Receive ctx (Udp.Host.udpArrivalOf dg).bytes (.accept d) ∧ d.dstPort = word p.val 22 ∧
       ¬ Udp.Host.IcmpErrorForbidden (Udp.Host.udpArrivalOf dg) ctx.addrs := by
   obtain ⟨packet, start, stop, ends⟩ := hands_plain plain.taken up
+  rw [plain.uncut] at packet
+  rw [packet] at stop
   have here := plain_held plain.taken
   obtain ⟨notAll, low, some_, notLoop⟩ := local4_facts _ e4 e6 g4 g6 (ok.at1280 (any := false)) _ here
   obtain ⟨zero, loop, below, -⟩ := plain.2.2.2.2.2.2.2.2.2

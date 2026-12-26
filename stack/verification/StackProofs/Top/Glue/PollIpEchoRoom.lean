@@ -20,7 +20,7 @@ variable {R MB : Usize}
 owed, and the invariant `Kept` holds. If the ring is still full, the head of `rest` fits its path at
 `now`. -/
 structure IpEchoRoom (Kept : StackDriven.IpState R MB → Whole.State → Prop) (c : Config)
-    (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (ring : icmp.Icmp (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
@@ -68,7 +68,7 @@ theorem IpSettles.at_clock {Kept : StackDriven.IpState R MB → Whole.State → 
   exact ⟨ring, drops, q'.owed, run, owed, long, kept⟩
 
 /-- What the room reads of an invariant between the native host and the rule's state. -/
-structure IpRoomReads (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+structure IpRoomReads (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) : Prop where
   config : s.host.config = c
   mtu : 68 ≤ c.mtu.val
@@ -83,7 +83,7 @@ structure IpRoomReads (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : Lis
 invariant relates to `s`; read once more from the state aged to `now` (`age`), it says where the drops
 stop. -/
 theorem ipEchoRoom_of_settle {Kept : StackDriven.IpState R MB → Whole.State → Prop} {c : Config}
-    {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {now : U64} {t : Nat}
     (reads : ∀ {s q}, Kept s q → IpRoomReads c e4 e6 g4 g6 s q)
     (kept : Kept s q) (clock : now.val = s.host.now.val)

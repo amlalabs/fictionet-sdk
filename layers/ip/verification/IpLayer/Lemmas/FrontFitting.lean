@@ -37,7 +37,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 theorem ipInv_with_now
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (now' : U64) (hge : s.host.now.val ≤ now'.val)
     (hlt : now'.val < U64.max) :
@@ -119,7 +119,7 @@ and then reads the learned estimates): the `outTooBig` events and then `ag`, the
 `(s1, q0)`; with no events the host is as it was, and the clock is at `t` when there are any. -/
 structure SettleDrops
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q q0 : Whole.State) (pre : List Whole.Ev)
     (ds : List StackBoundary.Frame) (ag : List Whole.Ev) : Prop where
   pre_eq : pre = ds.map (Whole.Ev.outTooBig t) ++ ag
@@ -141,14 +141,14 @@ structure SettleDrops
 and, when it then reads the learned estimates at its time, ages them (`SettleDrops`). -/
 def SettlePre
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q q0 : Whole.State) (pre : List Whole.Ev) : Prop :=
   ∃ (ds : List StackBoundary.Frame) (ag : List Whole.Ev), SettleDrops mem c e4 e6 g4 g6 t s s1 q q0 pre ds ag
 
 /-- No event before the arrival's own. -/
 theorem settlePre_nil
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {t : Nat}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     SettlePre mem c e4 e6 g4 g6 t s s q q [] :=
@@ -161,7 +161,7 @@ theorem settlePre_nil
 host `h1` has its clock at `t`. -/
 theorem settlePre_aged
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {t : Nat}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q1 qa : Whole.State} {ds : List StackBoundary.Frame}
     {h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ev : Whole.Ev}
     (runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
@@ -189,7 +189,7 @@ theorem settlePre_aged
 `owed` changes) and the ring `i'`. -/
 structure Settled
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (t : Nat)
     (i' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State)
     (drops : List StackBoundary.Frame) : Prop where
@@ -215,7 +215,7 @@ structure FitRest (hc : HostConfig) (q q' : Whole.State) : Prop where
 drops `drops`, `Settled`, and `FitRest` when the limits are read exactly (`exact`). -/
 structure FrontFittingLoopPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (active : Slice Pmtu6)
     (nowArg expiryArg : U64) (exact : Prop) where
   head : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
@@ -233,7 +233,7 @@ is outgrown (`outTooBig` at `t`). When the limits read are exactly the RFC ones 
 drops exactly the longest outgrown prefix, and the head left fits. -/
 theorem front_fitting_loop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (active : Slice Pmtu6) (nowArg expiryArg : U64) (exact : Prop)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (reads : ∀ (d : U128) (src : List UInt8) (tos : Nat), ∃ r : U32,
@@ -337,7 +337,7 @@ at `t`, `FitRest` when the limits are read at the clock the estimates were aged 
 clock ticked exactly when something was dropped, and the invariant kept. -/
 structure SettleOwedPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (t : Nat) (exact : Prop) where
   ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
   clock : U64
@@ -360,7 +360,7 @@ structure SettleOwedPost
 /-- A message left owed by `Host.settle_owed` is what `LeftOwed` names. -/
 theorem SettleOwedPost.leftOwed
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {now : U64} {t : Nat} {exact : Prop}
     (P : SettleOwedPost mem c e4 e6 g4 g6 s q now t exact) (pos : 0 < P.ring.len.val) :
     LeftOwed mem s.host now := by
@@ -370,7 +370,7 @@ theorem SettleOwedPost.leftOwed
 /-- When the owed queue settles to a message (`LeftOwed`), `Host.settle_owed` leaves it. -/
 theorem SettleOwedPost.ring_pos
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {now : U64} {t : Nat} {exact : Prop}
     (P : SettleOwedPost mem c e4 e6 g4 g6 s q now t exact) (left : LeftOwed mem s.host now) :
     0 < P.ring.len.val := by
@@ -412,7 +412,7 @@ theorem settle_owed_reads {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 least the RFC ones (`reads`), and exactly them when `exact` holds. -/
 private theorem settle_owed_core
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (t : Nat)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (exact : Prop)
     (limits : ∀ (entries : Slice Pmtu6), IpLayerPmtu.Pmtu6View mem s.host entries →
@@ -494,7 +494,7 @@ host is left with the ring and its clock ticked to `max (callNow now) s.host.now
 something was dropped, and the invariant is kept. -/
 theorem settle_owed_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (t : Nat)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (aged : s.host.has_pmtu6 = true → q.aged = max now.val s.host.now.val) :
@@ -516,7 +516,7 @@ is outgrown in `q` (`outTooBig` at `t`); the host is left with the ring and its 
 `max (callNow now) s.host.now` exactly when something was dropped, and the invariant is kept. -/
 theorem settle_owed_drops_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (t : Nat)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     Nonempty (SettleOwedPost mem c e4 e6 g4 g6 s q now t False) := by

@@ -62,7 +62,7 @@ theorem IpNativeUnifiedAt.record_header_never_quiet
       (by rw [List.flatMap_singleton, show ipNativeRoutedUp c₀ ev = _ from up]
           exact .cons (by simp [RfcFormIpReading.ipReading, ipSendRefusalOf_eq]) .nil)
       (by rw [List.flatMap_singleton, show ipNativeRoutedDown c₀ ev = _ from down]; exact .nil) }
-  have inv := atSt.inv.toRoutedInv
+  have inv := atSt.inv
   exact ⟨[ev], ⟨⟨c, e4, e6, r4, r6, _, reached⟩, htail.snoc hquiet⟩, timed,
     fun _ later => ipNativeRouted_onTime_from_of_runs atSt.runsInit (fun k a member _ => inv.sound k a member)
       runsInit inv.heldNone
@@ -70,15 +70,15 @@ theorem IpNativeUnifiedAt.record_header_never_quiet
       rfl later⟩
 
 private theorem header_never_v6_event
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {shadow : IpEvolvedState}
+    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {why : SendRefusal} {da : Array U8 16#usize}
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s shadow.q)
-    (view : SendView c₀ c e4 e6 r4 r6 g4 g6 shadow) (aged : shadow.q.aged = s.host.now.val)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (view : SendView c₀ c e4 e6 r4 r6 g4 g6 st) (aged : st.q.aged = s.host.now.val)
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) :
-    ∃ e : IpEvolvedEv, IpEvolvedStep c₀ shadow e shadow ∧ e.PreservesSix ∧
+    ∃ e : IpEvolvedEv, IpEvolvedStep c₀ st e st ∧ e.PreservesSix ∧
       ipEvolvedBelow c₀ e = [] ∧
       ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)] ∧
       ipEvolvedUp c₀ e = [.refused (sendRefusalOf why)] ∧
@@ -97,15 +97,15 @@ private theorem header_never_v6_event
     simp only [NativeHeaderRefusal, destination] at refused
     rcases refused with ⟨_, invalid⟩ | ⟨bad, _⟩ | ⟨_, bad, _⟩
     · refine ⟨.normal (.send6Refused (RfcFormIpReading.ipRequestOf rq) .arguments), ?_, (by simp [IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig]), rfl, rfl, rfl, rfl, rfl⟩
-      have hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices shadow.q
-          (.send6Refused (RfcFormIpReading.ipRequestOf rq) .arguments) shadow.q := by
+      have hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+          (.send6Refused (RfcFormIpReading.ipRequestOf rq) .arguments) st.q := by
         apply Whole.StepSend6RefusedFacts.step
         refine ⟨fun pay hpay => ?_, rfl⟩
         exact ⟨hv6 pay, (fun bad => by cases bad),
           Or.inr ⟨rfl, Or.inl ⟨rfl, invalid pay hpay⟩⟩,
           (fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩)), (fun _ _ _ bad => by cases bad)⟩
-      exact (IpEvolvedStep.normal id shadow.q (by simp [Whole.Ev.Reconfig]) (by
-        change Whole.Step (shadow.hostConfig c₀) ipChoices shadow.q _ shadow.q
+      exact (IpEvolvedStep.normal id st.q (by simp [Whole.Ev.Reconfig]) (by
+        change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
         rwa [view.host]))
     · cases bad
     · cases bad
@@ -122,8 +122,8 @@ private theorem header_never_v6_event
       have hno := ipNative_no_firstHop6_of_configuredHop6_none (e4 := e4) (g4 := g4) (g6 := g6)
         (src := RfcFormIpReading.ipAddrOf rq.source) (tos := rq.tos.val) inv.toEvolvedV6Only.paths hConf
       refine ⟨.normal (.send6Refused (RfcFormIpReading.ipRequestOf rq) .noRoute), ?_, (by simp [IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig]), rfl, rfl, rfl, rfl, rfl⟩
-      have hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices shadow.q
-          (.send6Refused (RfcFormIpReading.ipRequestOf rq) .noRoute) shadow.q := by
+      have hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+          (.send6Refused (RfcFormIpReading.ipRequestOf rq) .noRoute) st.q := by
         apply Whole.StepSend6RefusedFacts.step
         refine ⟨fun pay _ => ?_, rfl⟩
         exact ⟨hv6 pay, (fun bad => by cases bad),
@@ -132,8 +132,8 @@ private theorem header_never_v6_event
             exact hno ⟨nh, (firstHop_v6_filter_iff rfl).mpr hfh⟩⟩)⟩,
           (fun _ _ => Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))),
           (fun _ _ _ bad => by cases bad)⟩
-      exact (IpEvolvedStep.normal id shadow.q (by simp [Whole.Ev.Reconfig]) (by
-        change Whole.Step (shadow.hostConfig c₀) ipChoices shadow.q _ shadow.q
+      exact (IpEvolvedStep.normal id st.q (by simp [Whole.Ev.Reconfig]) (by
+        change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
         rwa [view.host]))
     · cases bad
   | TooLarge most6 =>
@@ -159,7 +159,7 @@ theorem IpNativeUnifiedAt.header_never_v6_quiet
         (h ++ [.above (.request rq), .up (.never why)]) ∧
       r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   obtain ⟨ev, step, six, below, above, up, down, untimed⟩ :=
-    header_never_v6_event atSt.inv.toRoutedInv atSt.sendView atSt.aged destination header
+    header_never_v6_event atSt.inv atSt.sendView atSt.aged destination header
   exact atSt.record_header_never_quiet htail rq why now ev (ipEvQuiet_of_evolved_preservesSix six)
     step below above up down untimed
 

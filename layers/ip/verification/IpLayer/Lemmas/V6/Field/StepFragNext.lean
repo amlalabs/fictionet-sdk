@@ -95,7 +95,7 @@ theorem chainUpperBy_passes {p : Slice U8} {bd : ipv6.Bounds} (hE : bd.end.val �
   | atomic kind atom _ ih => rw [kind]; exact (chainUpperBy_past_atomic hE atom).trans ih
 
 /-- A step past an extension header, against the receiver's options walk. -/
-private theorem walk_match_frag_options (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+private theorem walk_match_frag_options (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (p : Slice U8) (bd : ipv6.Bounds) (hbd_le : bd.end.val ≤ p.length)
     (hbd_base : bd.base.val = v6PayloadLength (wire p.val)) (nx n' : U8) (a a' : Usize)
     (ext : Ipv6Walk.ExtensionProps Ipv6Walk.C p bd nx n' a a') (kind : nx.val ≠ nhRouting) :
@@ -111,7 +111,7 @@ private theorem walk_match_frag_options (c : Config) (e4 : List Cidr4) (e6 : Lis
     (a.val + (8 + 8 * byteAt (wire p.val) (a.val + 1))) (by rw [wire_length]; show _ ≤ p.length; omega) (by omega) (by omega)).mp ⟨pass, hlim⟩
 
 /-- The host rules' walk passes the headers the decoder's walk passes, and stops at the same Fragment header. -/
-theorem walk_follows (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem walk_follows (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (p : Slice U8) (bd : ipv6.Bounds) (at_f : Usize)
     (hno_mj : ¬ (v6PayloadLength (wire p.val) = 0 ∧ v6NextHeader (wire p.val) = nhHopByHop ∧ v6ValidJumboField (wire p.val) = none))
     (hbd_le : bd.end.val ≤ p.length)

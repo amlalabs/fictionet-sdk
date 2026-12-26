@@ -20,7 +20,7 @@ variable {R MB : Usize}
 /-- Exact native transport refusal at low IPv4 MTU, with the packet and
 any ICMP reply recorded in the host transition. -/
 structure NativeV4RefusedPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
@@ -38,7 +38,7 @@ structure NativeV4RefusedPost
 routes `r4`/`r6`. Because `HandBack4` is independent of next-hop selection, every
 refusal step is a plain `.normal (.handBack4 ...)` step with zero route caveats. -/
 theorem native_v4_refused_of_lt_576
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (low : c.mtu.val < 576)
@@ -271,7 +271,7 @@ theorem native_v4_refused_of_lt_576
 private theorem ipNativeEvolvedAt_refused_v4_datagram_of_lt_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -375,7 +375,7 @@ and its timed hand-back, including any ICMP reply. -/
 theorem ipNativeEvolvedRel_refused_v4_of_lt_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64)

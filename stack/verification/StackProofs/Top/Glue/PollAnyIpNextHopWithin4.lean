@@ -18,7 +18,7 @@ namespace StackGlue.Poll
 
 /-- `nextHop4_firstHop` in the settings `c`, where the host stores another reassembly timeout. -/
 theorem nextHop4_firstHop_within {view : IpAdmissionView} {c : Config} {stored : U64} {e4 : List Cidr4}
-    {e6 : List Cidr6} {r4 : List routes.Route4} {g4 : List U32} {g6 : List U128}
+    {e6 : Addresses6} {r4 : List routes.Route4} {g4 : List U32} {g6 : List U128}
     {source destination : U32} {tos : U8} {clock : U64} {paths : HostPaths} {hop : List UInt8}
     (config : view.config = { c with reassembly_timeout_ms := stored }) (addresses : view.addresses4 = e4)
     (rows : view.routes4 = r4)

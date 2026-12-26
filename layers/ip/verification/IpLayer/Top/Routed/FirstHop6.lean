@@ -38,7 +38,7 @@ private theorem legal6 (cfg : HostConfig) (src dst hop : List UInt8) (tos : Nat)
   simp [LinkBroadcastLegal, linkBroadcastLegal, linkBroadcastHop]
 
 /-- A static route picked gives a next hop, so with none no route was picked. -/
-theorem unselected6 {c : Config} {r6 : List routes.Route6} {e6 : List Cidr6} {dst : U128} {now : U64}
+theorem unselected6 {c : Config} {r6 : List routes.Route6} {e6 : Addresses6} {dst : U128} {now : U64}
     (none_ : hop6Of (router6 c r6 dst now) e6 dst = none) : selectRoute6 r6 dst now = none := by
   cases chosen : selectRoute6 r6 dst now with
   | none => rfl
@@ -50,7 +50,7 @@ theorem unselected6 {c : Config} {r6 : List routes.Route6} {e6 : List Cidr6} {ds
 
 /-- Without a next hop by `router6` the path has no first hop by the static routes, whatever entries the rules have. -/
 theorem RoutedPaths.no_ordered_hop6 {c : Config} {redirect : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
-    (kept : RoutedPaths c redirect paths) {r6 : List routes.Route6} {e6 : List Cidr6} {dst : U128} {now : U64}
+    (kept : RoutedPaths c redirect paths) {r6 : List routes.Route6} {e6 : Addresses6} {dst : U128} {now : U64}
     (longest : LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv now.val ((selectRoute6 r6 dst now).map UScalar.bv))
     (none_ : hop6Of (router6 c r6 dst now) e6 dst = none)
     (e4 : List Cidr4) (r4 : List routes.Route4) (g4 : List U32) (g6 : List U128) (src : List UInt8) (tos : Nat) :
@@ -78,7 +78,7 @@ theorem RoutedPaths.first_hop6 {c : Config} {redirect : Option (U32 × U32 × U8
     (kept : RoutedPaths c redirect paths) {r6 : List routes.Route6}
     (entries : r6 ≠ [] → ∀ e ∈ paths.routes, e.key.ipv6 = false) {dst : U128} {now : U64}
     (longest : LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv now.val ((selectRoute6 r6 dst now).map UScalar.bv))
-    (e4 : List Cidr4) (e6 : List Cidr6) (r4 : List routes.Route4) (g4 : List U32) (g6 : List U128)
+    (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (g4 : List U32) (g6 : List U128)
     (src : List UInt8) (tos : Nat) :
     match hop6Of (router6 c r6 dst now) e6 dst with
     | some hop => OrderedFirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 paths now.val
@@ -127,12 +127,12 @@ theorem RoutedPaths.first_hop6 {c : Config} {redirect : Option (U32 × U32 × U8
 
 /-- A host with no IPv6 address holds none to send from. -/
 theorem no_own_unicast6 (c : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) :
-    ¬ ∃ a, (nodeAddresses (hostOf c e4 [] g4 g6)).ownUnicast a := by
+    ¬ ∃ a, (nodeAddresses (hostOf c e4 ⟨[], []⟩ g4 g6)).ownUnicast a := by
   rintro ⟨a, own⟩
   simp [nodeAddresses, hostOf, RfcFormIpReading.ipHostOf] at own
 
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
-    {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
 
 /-- The routes IP holds, in the rules. -/
@@ -147,8 +147,9 @@ theorem RoutedInv.next_hop6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (dst :
       ok ((hop6Of (router6 c r6 dst s.host.now) e6 dst).map fun y => .V6 (core.num.U128.to_be_bytes y)) := by
   obtain ⟨addresses, read, bound, same⟩ := inv.addr6
   obtain ⟨table, readTable, _, rows⟩ := inv.routes6Take
-  rw [Host.next_hop6, next_hop6_at_static_exact mem s.host addresses table read bound readTable, same, rows,
-    inv.cfgEq]
+  rw [Host.next_hop6, next_hop6_at_static_exact mem s.host addresses table read bound readTable, same,
+      ← inv.six.networks,
+    rows, inv.cfgEq]
 
 /-- A frame that goes by `router6` goes to a first hop of its own path. -/
 theorem _root_.IpLayerV6.Goes6.first_hop {redirect : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}

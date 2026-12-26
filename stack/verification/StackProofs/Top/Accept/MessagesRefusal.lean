@@ -14,8 +14,12 @@ namespace StackAccept
 
 variable {held : List (Nat × Nat)} {most : Nat} {p : List U8} {cfg : HostConfig} {link : StackBoundary.LinkCast}
 
-theorem datagram_plain (plain : TakenPacket held p) : datagram4 (ipWire p) = ipWire p := by
-  rw [datagram4, v4TotalLength, be16_ipWire, plain.total, ← ipWire_length, List.take_length]
+/-- The datagram of a packet goes to its total length. -/
+theorem datagram_cut (p : List U8) : datagram4 (ipWire p) = ipWire (p.take (word p 2)) := by
+  rw [datagram4, v4TotalLength, be16_ipWire, ipWire_take]
+
+theorem datagram_plain (plain : PlainPacket held most p) : datagram4 (ipWire p) = ipWire p := by
+  rw [datagram_cut, plain.uncut]
 
 /-- The code that says why no transport took the packet (RFC 792). -/
 def refusalCode : HandBack → Nat
@@ -31,7 +35,7 @@ theorem refusal_owed {st : HostPaths} {why : HandBack} {owe : List StackBoundary
   rcases answer with none_ | ⟨full, out, x, cut, carried, error⟩
   · exact .inl none_
   have header := headerLen_plain plain.1
-  rw [datagram_plain plain.taken] at cut error
+  rw [datagram_plain plain] at cut error
   obtain rfl : out = full := by
     refine cut.resolve_right fun shorter => ?_
     have := room (key4Datagram full) rfl

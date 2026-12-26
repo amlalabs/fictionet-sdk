@@ -393,7 +393,7 @@ theorem tcpEntry_empty_fields :
     sockets.TcpEntry.EMPTY.settings.timestamps = false ∧ sockets.TcpEntry.EMPTY.settings.nagle = true ∧
     sockets.TcpEntry.EMPTY.settings.hop_limit = none ∧ sockets.TcpEntry.EMPTY.settings.tos = 0#u8 ∧
     sockets.TcpEntry.EMPTY.settings.algorithm = .Reno ∧
-    sockets.TcpEntry.EMPTY.settings.user_timeout_ms.val = U64.max ∧
+    sockets.TcpEntry.EMPTY.settings.user_timeout_us.val = U64.max ∧
     sockets.TcpEntry.EMPTY.settings.keep_alive_ms.val = U64.max := by
   unfold sockets.TcpEntry.EMPTY sockets.tcp.Settings.NEW sockets.tcp.Settings.OPENED
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩ <;>

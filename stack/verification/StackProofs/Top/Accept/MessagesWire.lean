@@ -369,4 +369,20 @@ theorem unreachable4_of_encodes {p f quote : List U8} {out : Ipv4Datagram} {code
     by simpa only [icmpCode, byteAt_ipWire, octet_drop, Nat.reduceAdd] using byte21, words, hmost, by omega,
     by rw [quoted]; exact hquote⟩
 
+theorem octet_append {l : List U8} (more : List U8) {i : Nat} (inside : i < l.length) :
+    octet (l ++ more) i = octet l i := by
+  simp [octet, List.getElem?_append_left inside]
+
+/-- The two octets of a number. -/
+theorem pair_of_word {l : List U8} {i : Nat} {a b : U8} (is : word l i = a.val * 256 + b.val) (long : i + 1 < l.length) :
+    (l.drop i).take 2 = [a, b] := by
+  have first : i < l.length := Nat.lt_of_succ_lt long
+  simp only [word, octet, List.getElem?_eq_getElem first, List.getElem?_eq_getElem long, Option.map_some,
+    Option.getD_some] at is
+  have small := l[i + 1].hBounds
+  have small' := b.hBounds
+  rw [List.drop_eq_getElem_cons first, List.drop_eq_getElem_cons long, List.take_succ_cons, List.take_succ_cons,
+    List.take_zero, UScalar.eq_of_val_eq (i := l[i]) (j := a) (by scalar_tac),
+    UScalar.eq_of_val_eq (i := l[i + 1]) (j := b) (by scalar_tac)]
+
 end StackAccept

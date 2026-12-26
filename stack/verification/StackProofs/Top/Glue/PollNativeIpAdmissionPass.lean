@@ -102,7 +102,7 @@ theorem _root_.IpLayerTop.IpAdmissionView.recheck_both (view : IpAdmissionView) 
     exact ite_eq_right four
 
 /-- The IPv4 check reads neither the IPv6 addresses, the IPv6 routes nor the IPv6 router. -/
-theorem _root_.IpLayerTop.IpAdmissionView.recheck_v4_ignores6 (view : IpAdmissionView) (addresses6 : List Cidr6)
+theorem _root_.IpLayerTop.IpAdmissionView.recheck_v4_ignores6 (view : IpAdmissionView) (addresses6 : Addresses6)
     (routes6 : List routes.Route6) (gateway6 : U128) (clock : U64) :
     IpAdmissionView.recheck { view with
       config := { view.config with gateway6 := gateway6 }, addresses6 := addresses6,

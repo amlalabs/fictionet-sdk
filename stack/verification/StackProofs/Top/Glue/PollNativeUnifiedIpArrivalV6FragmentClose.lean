@@ -69,7 +69,7 @@ theorem UnifiedFragmentSuffix.of_shows {st st' : IpEvolvedState} {now : Nat} {be
   quiet4 := errorTimes4_silent run (List.Subset.refl _) (List.flatMap_eq_nil_iff.mpr shows.above)
   taken
 
-variable {c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+variable {c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop} {s s' : StackDriven.IpState R MB}
   {l₀ l es : List IpNativeRoutedEv} {h xs : List IpEv} {st : IpEvolvedState} {q' : Whole.State} {t : Nat} {now : U64}
 
@@ -78,7 +78,7 @@ theorem IpNativeUnifiedAt.native (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six�
     (left : RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q := q' })
     (table : q'.six = st.q.six) (limits : tableLimits s'.host = tableLimits s.host) :
     IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
-  .of_routed left.inv (by rw [table, address_limits_eq limits]; exact atSt.inv.toRoutedInv.six.held_assigned)
+  .of_routed left.inv (by rw [table, address_limits_eq limits]; exact atSt.inv.six.held_assigned)
 
 /-- **The steps `es` go on the record**, and the clock's own after them when the call moved it to `t`. Without that no
 step has a time (`sync`). -/
@@ -86,7 +86,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) (quiet : EventTailFrom IpEvQuiet l₀ l)
     (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' }) (shows : UnifiedFragmentSuffix c₀ h xs es)
     (left : RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q := q' })
-    (table : q'.six = st.q.six) (six : s'.host.six = s.host.six)
+    (table : q'.six = st.q.six)
     (limits : tableLimits s'.host = tableLimits s.host) (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
     (admitted : s.host.now.val ≤ t) (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es)
@@ -109,10 +109,10 @@ theorem IpNativeUnifiedAt.close_v6_fragment
       (JudgedStep.hops4 ran (fun e inside => let ⟨_, event⟩ := obs.events e inside; event.ruled)
         (fun e inside => plain e (List.mem_append_right _ inside)) (fitsClock_of_latest clock)
         (atSt.defaultHops fun e inside => plain e (List.mem_append_left _ inside))).hops
-    have result := atSt.of_routed_suffix (steps_of_judged ran) hops live six limits limit4 redirect routes here.stored
+    have result := atSt.of_routed_suffix (steps_of_judged ran) hops live limits limit4 redirect routes here.stored
       clock aged obs.below obs.above obs.up obs.down obs.quiet4 (.inr ran) obs.taken
     exact ⟨result, table, quiet.append (fun e he => let ⟨_, event⟩ := obs.events e he; ipEvQuiet_of_preservesSix (event.preservesSix c₀)), atTime,
-      ipNativeRouted_onTime_of_runs atSt.runsInit (fun k entry member _ => atSt.inv.toRoutedInv.sound k entry member)
+      ipNativeRouted_onTime_of_runs atSt.runsInit (fun k entry member _ => atSt.inv.sound k entry member)
         result.runsInit live.heldNone (live.owedFits atSt.mtu_eq_base) atTime⟩
   rcases sync with ⟨aged, clock⟩ | nowT
   · exact ⟨[], q', by rw [List.append_nil]; exact close run shows left table routes clock aged timed⟩

@@ -34,7 +34,7 @@ private structure ReplyMaySendEv (cfg : Ipv4HostConfig) (out : Ipv4Datagram) : P
 /-- A whole Echo Request to an address the host sends from at its stored clock, held or taken
 in: the reply goes from that address, to a first hop of its own path. -/
 theorem native_v4_echo_from
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -426,7 +426,7 @@ theorem native_v4_echo_from
 /-- A datagram accepted for one of the wider host's own addresses, read again after the clock
 of the host has moved: if the host still sends from that address, the wider host of the new
 clock accepts it too, and takes in what a reply needs. -/
-theorem takenFor4_later {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem takenFor4_later {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s s1 : StackDriven.IpState R MB} {q q1 : Whole.State}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (inv1 : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q1)
@@ -520,7 +520,7 @@ theorem native_v4_echo_silent {s : StackDriven.IpState R MB}
     step as ⟨sl, hsl, hsll⟩; exact ⟨hsl, hsll⟩)
   obtain ⟨s4, hs4, hs4le, _⟩ := reads.addresses4
   obtain ⟨forbidden, run, _⟩ := ok_of_spec (reply_target_forbidden_spec (ipMem R MB) (ipAdmissionView s.host).config
-    (s4.val.take s.host.v4_len.val) [] [] [] s.host s4 hs4 hs4le rfl h.source)
+    (s4.val.take s.host.v4_len.val) ⟨[], []⟩ [] [] s.host s4 hs4 hs4le rfl h.source)
   rw [IpEffect.echo_effect _ _ _ _ _ _ hs24]
   split
   · rfl

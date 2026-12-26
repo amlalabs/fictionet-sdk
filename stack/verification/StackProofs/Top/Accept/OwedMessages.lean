@@ -32,7 +32,7 @@ theorem owed_messages_written {now : time.Instant} {udpEmpty before changed : Bo
         (out.recorded (l ++ entries)) before changed) ∧
       ∃ k ≤ owed.length, ((wroteIn calls).filter isIcmp4).map wire = (owed.take k).map (·.bytes) ∧
         (k = owed.length ∨ ∃ f, owed[k]? = some f ∧ f.bytes.length ∈ refusedIn calls) := by
-  have inv := ip.inv.shadowRouted
+  have inv := ip.inv
   have link := PublicLowerReached.bare_link reached.lower bare
   obtain ⟨_, deviceMtu, -⟩ := link.outgoing_mtus
   have mtu : c.mtu.val = mid.ifaceState.stack.link.device_mtu.val := by

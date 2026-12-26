@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {s : StackDriven.IpState R MB} {q : Whole.State}
 
 theorem V4HeldRouted.age (held : V4HeldRouted c e4 e6 r4 r6 g4 g6 s q) (after : q.aged ≤ s.host.now.val) :

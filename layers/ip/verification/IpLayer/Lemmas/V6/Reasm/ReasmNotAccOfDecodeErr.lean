@@ -47,10 +47,10 @@ structure V6ZeroOk (cfg : HostConfig) (z : FictionetSpec.Ip.Host.Zero) : Prop
 /-- The native host's protocol profile is independent of its configured
 addresses, routes and groups. Stored facts survive those changes without
 asserting that either old packet is still addressed to the current host. -/
-theorem V6ZeroOk.stored_for_host {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem V6ZeroOk.stored_for_host {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {z : FictionetSpec.Ip.Host.Zero}
     (saved : V6ZeroOk (hostOf c e4 e6 g4 g6) z)
-    (c' : Config) (e4' : List Cidr4) (e6' : List Cidr6) (g4' : List U32) (g6' : List U128) :
+    (c' : Config) (e4' : List Cidr4) (e6' : Addresses6) (g4' : List U32) (g6' : List U128) :
     V6ZeroStored (protocolConfig6 (hostOf c' e4' e6' g4' g6')) z :=
   saved.toV6ZeroStored
 
@@ -160,11 +160,11 @@ theorem reasmV6Carried_append_v6 {cfg : HostConfig} {live : Prop}
     fun input => reasmV6Entries_append_v6 (entries.2 input) (admitted input) positive keyed⟩
 
 
-theorem reasmV6Inv_stored_for_host {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem reasmV6Inv_stored_for_host {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128}
     {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     (saved : ReasmV6Inv (hostOf c e4 e6 g4 g6) qr)
-    (c' : Config) (e4' : List Cidr4) (e6' : List Cidr6) (g4' : List U32) (g6' : List U128) :
+    (c' : Config) (e4' : List Cidr4) (e6' : Addresses6) (g4' : List U32) (g6' : List U128) :
     ReasmV6Stored (protocolConfig6 (hostOf c' e4' e6' g4' g6')) qr :=
   saved
 

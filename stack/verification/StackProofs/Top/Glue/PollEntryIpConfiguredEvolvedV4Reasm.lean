@@ -32,7 +32,7 @@ private abbrev IpHostV4Re (R MB : Usize) :=
 
 /-- Silent completion step emitted by `v4.reassembled` when `v4.held = none`. -/
 structure V4ReassembledSilentEvolved
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s s' : StackDriven.IpState R MB) (q : Whole.State) (t : Nat) (k : Key)
     (ev : Whole.Ev) (sg4 : Option U32) (q' : Whole.State) : Prop where
@@ -55,7 +55,7 @@ structure V4ReassembledSilentEvolved
 /-- Postcondition of `v4.reassembled`: the datagram is held, or the messages `drops` at the head of
 a full ring go and one silent step ends the reassembly. Stated directly on `IpEvolvedInv`. -/
 structure V4ReassembledEvolvedPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64) (t : Nat) (atIdx : Usize) (k : Key)
     (a : fictionet_core.layer.Arrival
@@ -75,7 +75,7 @@ structure V4ReassembledEvolvedPost
       V4ReassembledSilentEvolved c e4 e6 r4 r6 g4 g6 s s' { q with owed := left } t k ev sg4 q')
 
 private theorem answer4_reassembled_other
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     (hcfgOk : ConfigOk c e4 e6 g4 g6) (q : Whole.State) (t : Nat) (sl : reasm.Slot)
     (unit1 : Slice U8) (h1 : fictionet_proto_ip.ipv4.Header)
     (hdst1 : h1.destination.val = v4Dst (wire unit1.val)) (ac : v4.Cast4)
@@ -129,7 +129,7 @@ private theorem answer4_reassembled_other
 /-- Native `v4.reassembled` directly on `IpEvolvedInv` with live static routes
 `r4`/`r6`. Completely unconditional when `r4 = []`. -/
 theorem v4_reassembled_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

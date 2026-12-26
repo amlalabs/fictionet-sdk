@@ -107,7 +107,7 @@ theorem refused_cause (stands : StandsWith o s n before m g r)
       segment_sent point (stands.reached.recording []) ready (by omega)
     refine .inr (.inr ((stands.program.row_known stands.table slot opened).imp_right fun ⟨h, named⟩ => ⟨h, ?_⟩))
     rw [stand.ledger.gave h _ named]
-    exact stand.sent _ (stands.records.tcpLog ▸ sent)
+    exact fun none_ => TcpTop.nameSent_iff.mp (stands.records.tcpLog ▸ sent) ((stand.sent _).trans (none_ ▸ rfl))
 
 #print axioms refused_cause
 

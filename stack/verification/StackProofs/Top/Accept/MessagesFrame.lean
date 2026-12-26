@@ -20,15 +20,19 @@ set_option autoImplicit false
 namespace StackAccept
 
 variable {p : PublicProfile} {m : PublicModel p} {s s' : Stack p.R p.MB} {set set' : p.Sockets} {frame : Slice U8}
-  {told : List PublicUdpHistoryItem} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+  {told : List PublicUdpHistoryItem} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
   {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState} {most : Nat} {owed : List StackBoundary.Frame}
+
+/-- Link hands up the IPv4 packet that came in the frame. -/
+def LinkHands {R MB : Usize} (stack : Stack R MB) (frame packet : Slice U8) : Prop :=
+  ∃ link, StackDriven.Prepare.linkTakes.arrive stack.link stack.last_now { bytes := frame } =
+    ok (.Up (.Packet (.Ipv4 packet .Unicast)), link)
 
 /-- A link on bare IP hands up a plain packet that is no longer than its receive limit. -/
 theorem link_hands_plain (bare : s.link.medium = .Ip) (fits : frame.length ≤ s.link.receive_limit.val)
     (first : octet frame.val 0 = 0x45) :
-    ∃ link, StackDriven.Prepare.linkTakes.arrive s.link s.last_now { bytes := frame } =
-      ok (.Up (.Packet (.Ipv4 frame .Unicast)), link) := by
+    LinkHands s frame frame := by
   refine ⟨s.link, (LinkLayerTop.bare_arrive_eq _ bare _ _).trans ?_⟩
   cases bytes : frame.val with
   | nil => rw [bytes] at first; cases first
@@ -66,7 +70,7 @@ theorem frame_left (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e
       · exact fun one => other (by simp [one])
     obtain ⟨_, _, _, arrives, carries, hands, answered⟩ :=
       refused_left atSt owes room within le_rfl none_.1 other s.last_now
-    obtain ⟨why, _, refuses, reason⟩ := plain_refused on atSt.inv.shadowRouted.cfgOk none_ carries hands s.last_now
+    obtain ⟨why, _, refuses, reason⟩ := plain_refused on atSt.inv.cfgOk none_ carries hands s.last_now
     obtain ⟨_, owed', refused, left⟩ := answered why reason
     rw [arrives] at made
     simp only [bind_ok, uncurry_apply_pair] at made

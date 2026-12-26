@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.Program
+import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Top.Accept.ProgramOf
 import StackProofs.Top.Accept.TcpCallsBridge
 import StackProofs.Top.Glue.PollTcpTableRanSettings
@@ -74,7 +75,8 @@ structure RunsAs (calls : List UserCall) (nm : TcpName) (s : sockets.tcp.Setting
   tos : settingNow calls nm (fun | .Tos v => some v | _ => none) 0#u8 = s.tos
   cubic : settingNow calls nm (fun | .Cubic b => some b | _ => none) false =
     (match s.algorithm with | .Cubic => true | .Reno => false)
-  userTimeout : settingNow calls nm (fun | .UserTimeoutMs v => some v.val | _ => none) U64.max = s.user_timeout_ms.val
+  userTimeout : settingNow calls nm (fun | .UserTimeoutMs v => some v.val | _ => none) U64.max =
+    StackEffect.countedTimeout s.user_timeout_us.val
   keepAlive : settingNow calls nm (fun | .KeepAliveMs v => some v.val | _ => none) U64.max = s.keep_alive_ms.val
 
 theorem SettingsOf.runs_iff {asked : sockets.tcp.TcpOptions} {kept : sockets.tcp.Settings} (of : SettingsOf asked kept)
@@ -85,13 +87,18 @@ theorem SettingsOf.runs_iff {asked : sockets.tcp.TcpOptions} {kept : sockets.tcp
   have cubic : (match kept.algorithm with | .Cubic => true | .Reno => false) =
       (match asked.congestion_control with | .Cubic => true | .Reno => false) := by
     rw [of.algorithm]
+  have userTimeout : StackEffect.countedTimeout kept.user_timeout_us.val = limitOf asked.timeout := by
+    rw [of.userTimeout]
+    cases asked.timeout with
+    | none => exact if_pos rfl
+    | some d => simp only [Option.elim_some, StackEffect.countedTimeout, limitOf]; scalar_tac
   exact ⟨fun runs => ⟨runs.ackDelay.trans ackDelay.symm, runs.timestamps.trans of.timestamps.symm,
       runs.nagle.trans of.nagle.symm, runs.hopLimit.trans of.hopLimit.symm, runs.tos.trans of.tos.symm,
-      runs.cubic.trans cubic.symm, runs.userTimeout.trans of.userTimeout.symm,
+      runs.cubic.trans cubic.symm, runs.userTimeout.trans userTimeout.symm,
       runs.keepAlive.trans of.keepAlive.symm⟩,
     fun runs => ⟨runs.ackDelay.trans ackDelay, runs.timestamps.trans of.timestamps, runs.nagle.trans of.nagle,
       runs.hopLimit.trans of.hopLimit, runs.tos.trans of.tos, runs.cubic.trans cubic,
-      runs.userTimeout.trans of.userTimeout, runs.keepAlive.trans of.keepAlive⟩⟩
+      runs.userTimeout.trans userTimeout, runs.keepAlive.trans of.keepAlive⟩⟩
 
 section Give
 
@@ -161,6 +168,7 @@ theorem tcpGiveChangedCalls_gives (named : tcpGiveChangedCalls tcp ts nm old new
     obtain ⟨⟨_, _⟩, tos, named⟩ := Library.bind_ok_inv named
     obtain ⟨sameAlgorithm, algorithm, named⟩ := Library.bind_ok_inv named
     obtain ⟨⟨_, _⟩, cubic, named⟩ := Library.bind_ok_inv named
+    obtain ⟨_, counted, named⟩ := Library.bind_ok_inv named
     obtain ⟨⟨_, _⟩, userTimeout, named⟩ := Library.bind_ok_inv named
     obtain ⟨⟨_, _⟩, interval, named⟩ := Library.bind_ok_inv named
     obtain ⟨⟨_, _⟩, keepAlive, named⟩ := Library.bind_ok_inv named
@@ -188,7 +196,8 @@ theorem tcpGiveChangedCalls_gives (named : tcpGiveChangedCalls tcp ts nm old new
     · by_cases is : new.tos = old.tos <;> simp [runs.tos, is]
     · have same := same_algorithm_iff algorithm
       by_cases is : new.algorithm = old.algorithm <;> simp [runs.cubic, same, is]
-    · by_cases is : new.user_timeout_ms = old.user_timeout_ms <;> simp [runs.userTimeout, is]
+    · by_cases is : new.user_timeout_us = old.user_timeout_us <;>
+        simp [runs.userTimeout, StackEffect.counted_user_timeout_val counted, is]
     · by_cases is : new.keep_alive_ms = old.keep_alive_ms <;> simp [runs.keepAlive, is]
 
 /-- `give_changed` from the settings of the old options to those of the new. -/

@@ -88,7 +88,7 @@ theorem PublicUdpAt.sizes {m : PublicModel p} {u : fictionet_layer_udp.Udp p.UM 
 /-- Without calls of TCP's API there are none of the program. -/
 theorem NoCallAbove.noUser {h : List TcpLayerTopJoin.LayerEvSettle} (none_ : NoCallAbove h) :
     ∀ e ∈ h, ¬ TcpUserEvent e := fun e here user => by
-  have quiet := none_ e here
+  have quiet := none_.1 e here
   unfold TcpUserEvent at user
   split at user <;> first | exact quiet | exact user
 

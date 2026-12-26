@@ -12,7 +12,7 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 /-- A packet accepted for a protocol decodes to that protocol. -/
-theorem accepted6_decodes {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+theorem accepted6_decodes {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
     {g6 : List U128} (p : Slice U8) {protocol position : Nat}
     (accepted : Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) protocol position) :
     ∃ h pr at_, fictionet_proto_ip.ipv6.decode

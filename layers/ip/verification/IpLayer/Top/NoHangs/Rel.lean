@@ -66,7 +66,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
   have post : ∀ {s l h} {now : U64} {o s'},
       IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h →
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s') →
-      ∃ (c : Config) (e6 : List Cidr6), ∃ q q1 ag ds es, PreparePost mem c e4 e6 g4 g6 s q now o s' q1 ag ds es := by
+      ∃ (c : Config) (e6 : Addresses6), ∃ q q1 ag ds es, PreparePost mem c e4 e6 g4 g6 s q now o s' q1 ag ds es := by
     intro s l h now o s' ⟨c, e6, _, q, hrq⟩ e
     obtain ⟨q1, ag, ds, es, P⟩ :=
       ip_prepare_spec_at mem c e4 e6 g4 g6 s q now hrq.inv hrq.v6_entries

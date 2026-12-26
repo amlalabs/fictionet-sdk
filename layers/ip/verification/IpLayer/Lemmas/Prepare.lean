@@ -165,7 +165,7 @@ theorem prepare_want_wake_spec (ww now hnow : U64) :
 held messages `ds` were dropped (`outTooBig`). -/
 structure PrepareSettlePost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State)
     (ds : List StackBoundary.Frame) : Prop where
@@ -202,7 +202,7 @@ drops `ds`, exactly the longest outgrown prefix of the queue (`outTooBig` at
 changes. -/
 theorem prepare_settle_part
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hinv0 : IpInv mem c e4 e6 g4 g6 { s with host := h0 } q)
@@ -245,7 +245,7 @@ theorem prepare_settle_part
 `es` at `max now s1.host.now`. -/
 structure PrepareExpirePost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) (now : U64)
     (s2 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q2 : Whole.State) (es : List Whole.Ev) : Prop where
   run : (if s1.reasm.earliest != core.num.U64.MAX then do
@@ -294,7 +294,7 @@ queue has room and a reassembly deadline is due at `max now s1.host.now`,
 `Ip.expire` runs (`es`, at that time); otherwise nothing changes. -/
 theorem prepare_expire_part
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) (now : U64)
     (hinv1 : IpInv mem c e4 e6 g4 g6 s1 q1)
     (hinv6_1 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm)

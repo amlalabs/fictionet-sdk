@@ -80,7 +80,7 @@ private theorem reply_target_forbidden_loop_spec (len : Usize) (target : U32) (s
 
 theorem reply_target_forbidden_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
@@ -134,7 +134,7 @@ theorem reply_target_forbidden_spec
       · omega
 
 /-- What the host has on its networks: every entry counts by its own mask. -/
-theorem hostOf_onNet4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (x : U32) :
+theorem hostOf_onNet4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (x : U32) :
     (hostOf c e4 e6 g4 g6).onNet4 (natBytes 4 x.val) = onNet4 e4 x := by
   have word : BitVec.ofNat 32 (be32 (natBytes 4 x.val) 0) = x.bv := by
     unfold be32; rw [beNat_natBytes, Nat.mod_eq_of_lt (show x.val < 256 ^ 4 from u32_lt x)]
@@ -150,7 +150,7 @@ theorem hostOf_onNet4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : Lis
 
 /-- An address on the network of an address of the host, by that address's mask, is on a
 connected network of the host. -/
-theorem onNet4_of_sameNet4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {g : List UInt8}
+theorem onNet4_of_sameNet4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) {g : List UInt8}
     (near : ∃ a, (hostOf c e4 e6 g4 g6).local4 a = true ∧ sameNet4 (hostOf c e4 e6 g4 g6) a g = true) :
     (hostOf c e4 e6 g4 g6).onNet4 g = true := by
   obtain ⟨a, -, net⟩ := near
@@ -181,7 +181,7 @@ theorem onNet4_of_sameNet4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 
 /-- `v4.on_arrival_net` tells whether the gateway is on a connected network of the host. -/
 theorem on_arrival_net_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
@@ -193,7 +193,7 @@ theorem on_arrival_net_spec
 
 /-- Under `PathsInv c redir st`, `FirstHop` on any IPv4 `PathKey` is uniquely
 determined by `hop4For c e4 redir`. -/
-theorem firstHop4_iff_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem firstHop4_iff_hop4For (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
     (hp : PathsInv c redir st) (src dst : U32) (tos : U8) (hop : List UInt8) :
     FirstHop (hostOf c e4 e6 g4 g6) st ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop ↔
@@ -201,7 +201,7 @@ theorem firstHop4_iff_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   constructor
   · intro hfh
     have hdir_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
-        direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
+        direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
       simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
     obtain ⟨hfl, _, hrt, hred⟩ := hp
     cases hfh with
@@ -280,7 +280,7 @@ theorem firstHop4_iff_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 
 /-! ## `v4.arrive` refinement -/
 
-theorem specDest_choice (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem specDest_choice (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (w : List UInt8) (hw : 20 ≤ w.length) (link : StackBoundary.LinkCast)
     (haddr : Addressed4 (hostOf c e4 e6 g4 g6) w link) (d : Ipv4Datagram) (hdm : ipv4Meaning w = some d) :

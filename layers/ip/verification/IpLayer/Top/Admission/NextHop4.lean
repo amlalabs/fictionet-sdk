@@ -85,7 +85,7 @@ theorem firstHop4_congr {cfg cfg' : HostConfig} {paths : HostPaths} {source dest
 /-- From every source the host sends from, held or only taken in, the native next hop is the
 RFC first hop at the host with the source among its own. `held` is the same for the host as
 it is, which its invariant gives. -/
-theorem nextHop4_firstHop {view : IpAdmissionView} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+theorem nextHop4_firstHop {view : IpAdmissionView} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {source destination : U32} {tos : U8} {clock : U64} {paths : HostPaths} {hop : List UInt8}
     (held : FirstHop (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
         (selectRoute4 view.routes4 destination clock) none) paths
@@ -158,7 +158,7 @@ def IpAdmissionView.SendsFrom4 (view : IpAdmissionView) (address : TakenAddress)
       address.connected = takenDirect4 view.addresses4 source destination)
 
 /-- `nextHop4_firstHop` for the host with any `address` the step counts as its own. -/
-theorem nextHop4_firstHop_taking {view : IpAdmissionView} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+theorem nextHop4_firstHop_taking {view : IpAdmissionView} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {address : TakenAddress} {source destination : U32} {tos : U8} {clock : U64} {paths : HostPaths} {hop : List UInt8}
     (from_ : view.SendsFrom4 address source destination)
     (held : FirstHop (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)

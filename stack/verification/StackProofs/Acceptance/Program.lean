@@ -70,6 +70,8 @@ structure Program where
   /-- What it was shown of the stream and has not taken. -/
   shown : sockets.TcpHandle → List U8 := fun _ => []
   options : sockets.TcpHandle → sockets.tcp.TcpOptions := fun _ => newTcpOptions
+  /-- The user timeout of that connection; once it is over, the one it had when it ended. -/
+  timeout : sockets.TcpHandle → Option time.Duration := fun _ => none
   udps : List sockets.UdpHandle := []
   /-- The slot and the port a handle is bound to. -/
   port : sockets.UdpHandle → Option (Usize × U16) := fun _ => none
@@ -149,7 +151,7 @@ def Program.opened (g : Program) (h : sockets.TcpHandle) (nm : TcpName) (listens
     nm := put g.nm h (some nm), listens := put g.listens h listens
     gave := put g.gave h [], answered := put g.answered h none
     room := put g.room h [], shown := put g.shown h []
-    over := put g.over h none
+    over := put g.over h none, timeout := put g.timeout h (g.options h).timeout
     dials := g.dials.filter (g.nm h ≠ some ·.nm), icmp := put g.icmp h none, abandoned := put g.abandoned h 0 }
 
 open Classical in

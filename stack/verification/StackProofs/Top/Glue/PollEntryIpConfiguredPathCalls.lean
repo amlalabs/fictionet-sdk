@@ -26,7 +26,7 @@ variable {R MB : Usize}
 /-- `Ip.max_sizes4` (`GET_MAXSIZES`) refines `Whole.Step.maxSizes` unconditionally
 on `IpEvolvedInv` (zero empty-route or frozen-table assumption). -/
 theorem ipEvolvedInv_max_sizes4_spec
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (now : U64) (query : U32 × U32 × U8)
@@ -68,7 +68,7 @@ theorem ipEvolvedInv_max_sizes4_spec
 /-- IPv4 `Ip.path_too_big` refines `Whole.Step.pathTooBig` and preserves `IpEvolvedInv`
 unconditionally (zero empty-route assumption). -/
 theorem ipEvolvedInv_path_report_v4
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (now : U64) (t : fictionet_interface_datagrams.TooBig) (d : Array U8 4#usize)
@@ -144,7 +144,7 @@ theorem ipEvolvedInv_path_report_v4
 /-- IPv6 `Ip.path_too_big` refines `Whole.Step.pathTooBig` and preserves `IpEvolvedInv`
 unconditionally (zero empty-route assumption). -/
 theorem ipEvolvedInv_path_report_v6
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (now : U64) (t : fictionet_interface_datagrams.TooBig) (d : Array U8 16#usize)

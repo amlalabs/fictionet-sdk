@@ -13,7 +13,7 @@ set_option autoImplicit false
 namespace IpLayerV6
 
 /-- A well-formed packet refused without a Parameter Problem does not reach a Fragment header. -/
-theorem no_fragment_of_silent_refusal (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem no_fragment_of_silent_refusal (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (b : Bytes) (refusal : fictionet_proto_ip.ipv6.Error)
     (herr : match refusal with
       | .OptionLimit q => ipv6OptionLimitAt Ipv6Walk.C 8 b = some q.val
@@ -39,7 +39,7 @@ theorem no_fragment_of_silent_refusal (c : Config) (e4 : List Cidr4) (e6 : List 
 
 /-- The end of a packet's header chain does not depend on the host: none that ends elsewhere than at a
 Fragment header is a fragment to it. -/
-theorem no_fragment_for_host (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {b : Bytes}
+theorem no_fragment_for_host (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) {b : Bytes}
     (elsewhere : ∀ position, (ipv6Walk Ipv6Walk.C b).result ≠ .ok (.fragmentData position)) (position : Nat) :
     (ipv6Walk (protocolConfig6 (hostOf c e4 e6 g4 g6)) b).result ≠ .ok (.fragmentData position) := by
   rw [ipv6Walk_hostOf]; unfold withoutIpsec
@@ -48,7 +48,7 @@ theorem no_fragment_for_host (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g
   · exact elsewhere position
 
 /-- A packet with a malformed IPsec header is no fragment to the host. -/
-theorem no_fragment_of_malformed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem no_fragment_of_malformed (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     {b : Bytes} {at_ : Nat} (malformed : Ipv6HasError Ipv6Walk.C b (.ipsecMalformed at_)) (position : Nat) :
     (ipv6Walk (protocolConfig6 (hostOf c e4 e6 g4 g6)) b).result ≠ .ok (.fragmentData position) := by
   obtain ⟨_, stop, -⟩ := error_of_walk malformed rfl nofun nofun

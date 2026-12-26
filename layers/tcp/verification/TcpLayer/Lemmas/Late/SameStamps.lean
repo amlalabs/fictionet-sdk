@@ -96,7 +96,7 @@ theorem stamps_in_every_reading {v w : IpVersion} {r s : Nat} (events : ∀ pe �
     by_contra plain
     obtain ⟨o, among, has⟩ := List.any_eq_true.mp mine
     obtain ⟨o', among', lacks⟩ := List.any_eq_true.mp bare
-    have same : o.tsValues.isEmpty = o'.tsValues.isEmpty := ours.2.2 (Bool.eq_false_iff.mpr plain) o among o' among'
+    have same : o.tsValues.isEmpty = o'.tsValues.isEmpty := ours.2.2.1 (Bool.eq_false_iff.mpr plain) o among o' among'
     rw [same, lacks] at has
     cases has
   cases initial : peerInitialSyn p with

@@ -17,7 +17,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The host `h'` owes `owe` at `now` beside what `s` owed, over the longest static route to the message's
 destination. Its settings, addresses, routes and Redirect are those of `s`. -/
-structure Owing6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e6 : List Cidr6)
+structure Owing6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e6 : Addresses6)
     (r6 : List routes.Route6) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (owe : Option StackBoundary.Frame) : Prop where
   core : HostSameCore s.host h'
@@ -30,7 +30,7 @@ structure Owing6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Conf
 
 /-- Without static routes the state after it is again one between two calls. -/
 theorem Owing6.ipInv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
-    {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     {now : U64} {h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {owe : Option StackBoundary.Frame}
     (owing : Owing6 mem c e6 [] s q now h' owe) (inv : IpInv mem c e4 e6 g4 g6 s q) (clock : now.val = s.host.now.val) :
     IpInv mem c e4 e6 g4 g6 { s with host := h' }

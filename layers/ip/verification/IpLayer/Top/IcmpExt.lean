@@ -55,7 +55,7 @@ theorem quote4 : (payload4 errorDatagram4).drop 8 =
 quoted IPv4 header and whose quoted octets start with the UDP header. -/
 structure V4TimeExceededExt
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : fictionet_proto_ip.ipv4.Header) (arrived : v4.Arrived) (d : Slice U8) : Type where
   pr8 : U8
@@ -78,7 +78,7 @@ datagram (the hypotheses are those of `quoted_spec`), `v4.quoted` on
 quoted upper-layer octets start with the UDP header of ports 1234 and 53. -/
 theorem v4_quoted_time_exceeded_ext
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)

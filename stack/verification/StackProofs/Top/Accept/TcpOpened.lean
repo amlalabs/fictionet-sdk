@@ -24,10 +24,11 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {n : Nat} {m : PublicModel p}
   {g base : Program} {r : Records} {mid : p.Sockets} {next : p.TcpTable} {handle : sockets.TcpHandle} {slot : Usize}
-  {calls pre post : List (TcpSettleCall × TcpSettleAnswer)} {opens opens' : Usize → Prop}
+  {calls pre post : List (TcpSettleCall × TcpSettleAnswer)} {opens opens' : Usize → Prop} {aborts : Prop}
 
 /-- Host calls that opened nothing are, for the user, OPENs refused and an ABORT of the connection the handle had. -/
-theorem around_of_unopened {old new : Option TcpName} (unopened : ∀ c ∈ calls, TcpUnopened (opensCall · = true) slot c)
+theorem around_of_unopened {old new : Option TcpName}
+    (unopened : ∀ c ∈ calls, TcpUnopened (opensCall · = true) slot aborts c)
     (aborted : ∀ number, (.inl (.Abort ⟨slot, number⟩, tcpNoOctets), .inl (.Taken, [])) ∈ calls →
       old = some ⟨slot, number⟩) : ∀ c ∈ userCalls (tcpHostEvents calls), AroundOpen old new c := by
   induction calls with
@@ -37,7 +38,7 @@ theorem around_of_unopened {old new : Option TcpName} (unopened : ∀ c ∈ call
     cases unopened first (.head _) with
     | pull => exact rest_
     | refused => exact List.forall_mem_cons.mpr ⟨trivial, rest_⟩
-    | abort number said =>
+    | abort _ number said =>
       rcases said with rfl | ⟨_, rfl⟩
       · exact List.forall_mem_cons.mpr ⟨aborted number (.head _), rest_⟩
       · exact List.forall_mem_cons.mpr ⟨trivial, rest_⟩
@@ -50,7 +51,7 @@ theorem StandsWith.opens_once {nm : TcpName} {asked : TcpHostCall} {es : Slice s
     (minted : handle.tag ≠ 0#u64) (row : sockets.tcp.TcpSockets.row_of p.tcp mid.tcp handle = ok (.Ok slot))
     (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref mid.tcp.entries = ok es)
     (split : calls = pre ++ [(.inl (asked, tcpNoOctets), .inl (.Named nm, []))] ++ post)
-    (opening : opensCall asked = true) (unopened : ∀ c ∈ pre, TcpUnopened (opensCall · = true) slot c)
+    (opening : opensCall asked = true) (unopened : ∀ c ∈ pre, TcpUnopened (opensCall · = true) slot aborts c)
     (gave : ∀ e, es[slot]? = some e →
       ∃ ts, tcpGiveChangedCalls p.tcp ts nm sockets.tcp.Settings.OPENED e.settings = ok post) :
     handle ∈ base.tcps ∧ OpensOnce (userCalls (tcpHostEvents calls)) (base.nm handle) asked nm ∧

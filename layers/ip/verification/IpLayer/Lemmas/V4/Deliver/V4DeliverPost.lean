@@ -19,7 +19,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- The host `h1` the owed frames `ds` settle to (leaving the state `q0`), by name. -/
 structure V4DeliverSettledHost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (now : U64) (ds : List StackBoundary.Frame) (q0 : Whole.State)
     (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
@@ -31,7 +31,7 @@ structure V4DeliverSettledHost
 /-- The step `e` from the settled state `q0` to `q'` that delivers the datagram `p`, by name. -/
 structure V4DeliverStepped
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
@@ -62,7 +62,7 @@ structure V4DeliverStepped
 owed, by name. -/
 structure V4DeliverBailed
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
@@ -81,7 +81,7 @@ structure V4DeliverBailed
 
 /-- A multicast arrival `v4.deliver` takes: addressed to the host, to a class D destination
 the host is a member of, neither local nor a broadcast, by name. -/
-structure V4MulticastArrival (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+structure V4MulticastArrival (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
     (g6 : List U128) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) : Prop where
   addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)
@@ -94,7 +94,7 @@ structure V4MulticastArrival (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g
 state `q0`), the host `h1` after it, and what the delivery of the datagram `p` then does. -/
 structure V4DeliverSettled
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
@@ -116,7 +116,7 @@ structure V4DeliverSettled
 `h'`, never a refusal or a hold, and the settled frames and outcome. -/
 structure V4DeliverPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)

@@ -30,10 +30,6 @@ def remoteGiven (remote : addresses.Address) : Prop :=
   | .V4 r => core.num.U32.from_be_bytes r ≠ 0#u32
   | .V6 r => core.num.U128.from_be_bytes r ≠ 0#u128
 
-def udpSameFamily : addresses.Address → addresses.Address → Prop
-  | .V4 _, .V4 _ | .V6 _, .V6 _ => True
-  | _, _ => False
-
 variable {M P : Type} {refM : core.convert.AsRef M (Slice Meta)} {mutM : core.convert.AsMut M (Slice Meta)}
   {refP : core.convert.AsRef P (Slice U8)} {mutP : core.convert.AsMut P (Slice U8)}
 

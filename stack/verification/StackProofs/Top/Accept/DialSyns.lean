@@ -31,6 +31,18 @@ def DialSyns (medium : fictionet_layer_link.Medium) (g : Program) (r : Records) 
 theorem DialSyns.start (s : Settings) : DialSyns s.medium { limit := s.receiveLimit, now := s.started } {} :=
   fun _ dialled => (List.not_mem_nil dialled).elim
 
+/-- The active OPEN of a dial is on the record. -/
+theorem DialSyns.opened {medium : fictionet_layer_link.Medium} {g : Program} {r : Records} (syns : DialSyns medium g r)
+    {d : Dial} (dialled : d ∈ g.dials) : ∃ ends t b route, .conn (tcpNameId d.nm)
+      ⟨ends, some (.active d.toFlow.pair.localSocket.port d.toFlow.pair.remoteSocket),
+        .entry (.user t (.openActive (some d.toFlow.pair.localSocket.address) b route))⟩ ∈
+      toHostLog (project r.tcpLog) := by
+  obtain ⟨past, later, split, quiet, -⟩ := syns d dialled
+  obtain ⟨ends, t, b, route, opened⟩ := quiet.opened
+  refine ⟨ends, t, b, route, ?_⟩
+  rw [split, TcpLayerTopJoin.project_append, toHostLog_append]
+  exact List.mem_append_left _ opened
+
 /-- An active OPEN on record is a host call that was answered with the name. -/
 private theorem call_of_opened {calls : List (TcpSettleCall × TcpSettleAnswer)} {row : Usize}
     {la ra : addresses.Address} {lp rp : U16} {nm : fictionet_interface_streams.tcp.TcpName}

@@ -22,7 +22,7 @@ section RoutedReassembledV4Redirect
 
 variable {R MB : Usize}
 
-theorem IpNativeRoutedInv.with_reasm_eq {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeRoutedInv.with_reasm_eq {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     {rCfg : HostConfig} (r1 : IpReasmLowV6 R MB) (qr1 : List (Key × Reassembly))
