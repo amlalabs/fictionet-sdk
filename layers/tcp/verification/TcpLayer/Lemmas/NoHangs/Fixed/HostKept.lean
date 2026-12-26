@@ -7,7 +7,8 @@ import TcpLayer.Effect.Tcp.StepClock
 
 `HostKept mem s₁ s`: the host `s` has the arena counts of `s₁` (`Fixed`), and what the layer below put
 off in `s` was put off in `s₁`, at the same time: a row between the same ends (`RowKept.mark`), and the
-first reset TCP owes. Every call keeps it but `deferred`, which puts off.
+first reset TCP owes. And it is plain (`PlainHost`) if `s₁` was. Every call keeps it but `deferred`, which puts off,
+and the setting that offers ECN.
 
 * `TableKept`: what a write-back of `row_mut` keeps of the row table, from what the row keeps
   (`TableKept.some`, `TableKept.none`, `TableKept.back`);
@@ -26,18 +27,25 @@ namespace TcpLayerNoHangs
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- The table `t'` has the places of `t` and the capacity of each, and each of its rows was in its place
-in `t`, put off there if it is now. -/
+in `t`, put off there if it is now, and plain now if it was there. -/
 structure TableKept (t t' : Rw) : Prop where
   count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t
   ticks : placeTicks mem t' = placeTicks mem t
-  marks : ∀ i row', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' i = ok (some row') →
-    ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (some row) ∧ MarkKept row' row
+  rows : ∀ i row', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' i = ok (some row') →
+    ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (some row) ∧
+      MarkKept row' row ∧ PlainKept row' row
 
 /-- `owed` is the first reset TCP owes. -/
 def FirstOwed (s : Tcp M Bf Rn Rw Ow) (owed : Owed) : Prop :=
   0 < s.owed_len.val ∧ ∃ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places ∧
     places.val[s.owed_start.val]? = some owed
+
+/-- No row offers or uses ECN, and no hop limit that TCP names is zero, in a row or in a place for a reset. -/
+structure PlainHost (s : Tcp M Bf Rn Rw Ow) : Prop where
+  rows : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) → PlainRow row
+  owed : ∀ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places →
+    ∀ reset ∈ places.val, reset.hop_limit ≠ some 0#u8
 
 /-- What a call keeps of the host `s₁`. -/
 structure HostKept (s₁ s : Tcp M Bf Rn Rw Ow) : Prop where
@@ -46,6 +54,7 @@ structure HostKept (s₁ s : Tcp M Bf Rn Rw Ow) : Prop where
   time : s.deferred_mask ≠ 0#u8 → s₁.deferred_mask ≠ 0#u8 ∧ s.deferred_at = s₁.deferred_at
   reset : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 → (s₁.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧
     ∀ owed, FirstOwed mem s₁ owed → FirstOwed mem s owed
+  plain : PlainHost mem s₁ → PlainHost mem s
 
 /-- The resets owed and what is put off are those of `s`. -/
 structure SameOwed (s s' : Tcp M Bf Rn Rw Ow) : Prop where
@@ -57,15 +66,15 @@ structure SameOwed (s s' : Tcp M Bf Rn Rw Ow) : Prop where
 
 variable {mem} {t₁ t t' : Rw} {s₁ s s' : Tcp M Bf Rn Rw Ow}
 
-@[refl] theorem TableKept.refl (t : Rw) : TableKept mem t t := ⟨rfl, rfl, fun _ row read => ⟨row, read, .same rfl rfl⟩⟩
+@[refl] theorem TableKept.refl (t : Rw) : TableKept mem t t := ⟨rfl, rfl, fun _ row read => ⟨row, read, .same rfl rfl, id⟩⟩
 
 theorem TableKept.trans (h : TableKept mem t₁ t) (k : TableKept mem t t') : TableKept mem t₁ t' where
   count := k.count.trans h.count
   ticks := k.ticks.trans h.ticks
-  marks i row' read :=
-    let ⟨row, before, kept⟩ := k.marks i row' read
-    let ⟨row₁, first, keeps⟩ := h.marks i row before
-    ⟨row₁, first, kept.trans keeps⟩
+  rows i row' read :=
+    let ⟨row, before, kept, plain⟩ := k.rows i row' read
+    let ⟨row₁, first, keeps, plain₁⟩ := h.rows i row before
+    ⟨row₁, first, kept.trans keeps, plain.trans plain₁⟩
 
 /-- Nothing written back where `row_mut` read nothing. -/
 theorem TableKept.none (laws : TcpStorageLaws mem) {i : Usize} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -80,15 +89,15 @@ theorem TableKept.some (laws : TcpStorageLaws mem) {i : Usize} {row row' : conn.
     (kept : RowKept row' row) : TableKept mem t (back (.some row')) where
   count := count_some laws hmut row'
   ticks := ticks_some laws hmut kept.storage
-  marks u r read := by
+  rows u r read := by
     obtain ⟨_, _, before, again⟩ := laws.rows.1 t i
     obtain ⟨rfl, -⟩ := Library.ok_pair_inj (again.symm.trans hmut)
     rw [(laws.rows.2.1 t i row back hmut row').2 u] at read
     split at read
     · next at_ =>
       obtain rfl := Option.some.inj (Library.ok_inj read)
-      exact ⟨row, at_ ▸ before, kept.mark⟩
-    · exact ⟨r, read, .same rfl rfl⟩
+      exact ⟨row, at_ ▸ before, kept.mark, kept.plain⟩
+    · exact ⟨r, read, .same rfl rfl, id⟩
 
 /-- What `row_mut` read, written back after a call that kept it. -/
 theorem TableKept.back (laws : TcpStorageLaws mem) {i : Usize} {o o' : Option (conn.Conn Bf Rn)}
@@ -100,7 +109,13 @@ theorem TableKept.back (laws : TcpStorageLaws mem) {i : Usize} {o o' : Option (c
   | some kept => exact .some laws hmut kept
 
 theorem HostKept.refl (s : Tcp M Bf Rn Rw Ow) : HostKept mem s s :=
-  ⟨.refl _, rfl, fun on => ⟨on, rfl⟩, fun on => ⟨on, fun _ => id⟩⟩
+  ⟨.refl _, rfl, fun on => ⟨on, rfl⟩, fun on => ⟨on, fun _ => id⟩, id⟩
+
+/-- A host is plain whose table is kept, with the same resets. -/
+theorem PlainHost.kept (plain : PlainHost mem s) (table : TableKept mem s.rows s'.rows) (owed : s'.owed = s.owed) :
+    PlainHost mem s' where
+  rows i row' read := have ⟨row, before, _, kept⟩ := table.rows i row' read; kept (plain.rows i row before)
+  owed := owed ▸ plain.owed
 
 /-- **The frame of `HostKept`**: the table kept, the resets owed and what is put off as they were. -/
 theorem HostKept.of_frame (p : HostKept mem s₁ s) (table : TableKept mem s.rows s'.rows)
@@ -111,11 +126,12 @@ theorem HostKept.of_frame (p : HostKept mem s₁ s) (table : TableKept mem s.row
   owed := (owedPlaces_congr same.owed).trans p.owed
   time := by rw [same.mask, same.at_]; exact p.time
   reset := by unfold FirstOwed; rw [same.mask, same.owed, same.start, same.len]; exact p.reset
+  plain was := (p.plain was).kept table same.owed
 
 /-- Nothing is put off now. -/
 theorem HostKept.cleared (table : TableKept mem s₁.rows s.rows) (owed : owedPlaces mem s = owedPlaces mem s₁)
-    (mask : s.deferred_mask = 0#u8) : HostKept mem s₁ s :=
-  ⟨table, owed, fun on => (on mask).elim, fun on => (on (by rw [mask, DEFERRED_OWED_eq]; decide)).elim⟩
+    (mask : s.deferred_mask = 0#u8) (plain : PlainHost mem s₁ → PlainHost mem s) : HostKept mem s₁ s :=
+  ⟨table, owed, fun on => (on mask).elim, fun on => (on (by rw [mask, DEFERRED_OWED_eq]; decide)).elim, plain⟩
 
 /-- A host that is kept has the arena counts. -/
 theorem Fixed.kept (p : Fixed mem s₁ s) (kept : HostKept mem s s') : Fixed mem s₁ s' :=

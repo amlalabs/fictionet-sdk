@@ -26,7 +26,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s₁ : Tcp 
 
 theorem queue_owed_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {o : Owed}
     {r : Bool × Tcp M Bf Rn Rw Ow}
-    (h : Tcp.queue_owed mem s o = ok r) (hq : HostKept mem s₁ s) : HostKept mem s₁ r.2 := by
+    (h : Tcp.queue_owed mem s o = ok r) (lives : PlainHost mem s → o.hop_limit ≠ some 0#u8) (hq : HostKept mem s₁ s) :
+    HostKept mem s₁ r.2 := by
   obtain ⟨places, _, read, again, back⟩ := laws.owed s.owed
   cases (TcpEffect.queue_owed_effect mem s o r).mp h with
   | full asMut _ =>
@@ -65,14 +66,16 @@ theorem queue_owed_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {o :
 theorem owe_with_ts_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {ends : conn.Ends}
     {reply : arrive.Reply}
     {tos : U8} {hop : Option U8} {tsP : Bool} {tsV tsE : U32}
-    (h : Tcp.owe_with_ts mem s ends reply tos hop tsP tsV tsE = ok s') (hq : HostKept mem s₁ s) :
+    (h : Tcp.owe_with_ts mem s ends reply tos hop tsP tsV tsE = ok s') (lives : PlainHost mem s → hop ≠ some 0#u8)
+    (hq : HostKept mem s₁ s) :
     HostKept mem s₁ s' := by
   rcases (TcpEffect.owe_with_ts_effect mem s ends reply tos hop tsP tsV tsE s').mp h with
     _ | _ | ⟨_, q⟩ | ⟨_, q⟩
   · exact hq
   · exact hq.of_frame (.refl _)
-  · exact queue_owed_kept laws ((TcpEffect.queue_owed_effect mem _ _ _).mpr q) hq
-  · exact queue_owed_kept laws ((TcpEffect.queue_owed_effect mem _ _ _).mpr q) (hq.of_frame (.refl _))
+  · exact queue_owed_kept laws ((TcpEffect.queue_owed_effect mem _ _ _).mpr q) lives hq
+  · exact queue_owed_kept laws ((TcpEffect.queue_owed_effect mem _ _ _).mpr q) (fun plain => lives { plain with })
+      (hq.of_frame (.refl _))
 
 theorem flush_row_reset_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     (h : Tcp.flush_row_reset mem s at_ = ok s') (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by

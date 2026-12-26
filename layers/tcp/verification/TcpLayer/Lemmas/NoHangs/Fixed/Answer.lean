@@ -40,10 +40,11 @@ theorem take_owed_kept {s₁ s s' : Tcp M Bf Rn Rw Ow} {o : Owed} (p : HostKept 
   iterate 4 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   simp only [lift, bind_ok] at h
   split at h
-  · next none_ => obtain ⟨-, rfl⟩ := Library.ok_pair_inj h; exact .cleared p.table p.owed none_
+  · next none_ => obtain ⟨-, rfl⟩ := Library.ok_pair_inj h; exact .cleared p.table p.owed none_ fun was => { p.plain was with }
   · next more =>
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
-    exact ⟨p.table, p.owed, fun _ => p.time fun none_ => more (by simp [none_]), fun on => (on off).elim⟩
+    exact ⟨p.table, p.owed, fun _ => p.time fun none_ => more (by simp [none_]), fun on => (on off).elim,
+      fun was => { p.plain was with }⟩
 
 theorem write_reset_kept {s₁ s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8} (p : HostKept mem s₁ s)
     (h : Tcp.write_reset mem s out = ok (s', out')) : HostKept mem s₁ s' := by

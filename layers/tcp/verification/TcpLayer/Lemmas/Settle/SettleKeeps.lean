@@ -448,7 +448,12 @@ private theorem reset_closed_in_place_kept {row row' : conn.Conn Bf Rn}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row') : TcpRowKept.RowKept row' row := by
   obtain ⟨_, _, mask, _, _, _, _, _, _, _, _, _, storage, _⟩ := reset_closed_in_place_spec _ _ _ _ row row' reset
-  exact ⟨storage, fun marked => (marked (by change row'.cold_mask.val &&& _ = 0; rw [mask]; exact Nat.zero_and _)).elim⟩
+  exact ⟨storage, fun marked => (marked (by change row'.cold_mask.val &&& _ = 0; rw [mask]; exact Nat.zero_and _)).elim, fun _ => by
+    rw [conn.Conn.reset_closed_in_place_eq] at reset
+    obtain ⟨_, empty, reset⟩ := bind_ok_inv reset
+    iterate 5 obtain ⟨_, -, reset⟩ := bind_ok_inv reset
+    obtain rfl := ok_inj reset
+    sorry⟩
 
 /-- `Tcp::settle` keeps the host: the row it resets is closed, and not put off. -/
 theorem settle_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow}

@@ -36,9 +36,9 @@ theorem «fictionet_layer_tcp.conn.Conn.set_tos»
   rw [_root_.fictionet_layer_tcp.conn.Conn.set_tos_eq] at h
   obtain ⟨refreshed, refresh, h⟩ := Library.bind_ok_inv h
   obtain rfl := Library.ok_inj h
-  refine ⟨?_, fun marked => (cleared_unmarked marked).elim⟩
+  have kept := «fictionet_layer_tcp.conn.Conn.refresh_cold_mask» refresh
   obtain ⟨_, _, frame⟩ := TcpEffect.clearDeferredRow_frame refreshed
-  rw [frame]
-  exact («fictionet_layer_tcp.conn.Conn.refresh_cold_mask» refresh).storage
+  exact ⟨frame ▸ kept.storage, fun marked => (cleared_unmarked marked).elim,
+    .trans (.same (by rw [frame]; rfl)) (kept.plain.trans (.same rfl))⟩
 
 end TcpRowKept

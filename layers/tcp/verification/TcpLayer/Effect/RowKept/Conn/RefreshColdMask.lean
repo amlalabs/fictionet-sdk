@@ -31,7 +31,8 @@ theorem «fictionet_layer_tcp.conn.Conn.refresh_cold_mask»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok r) :
     RowKept r self := by
-  refine ⟨by kept_read _root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask_eq, ?_⟩
+  refine ⟨by kept_read _root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask_eq, ?_,
+    by kept_read _root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask_eq⟩
   rw [_root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask_eq] at h
   iterate 10 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   simp only [lift, bind_ok] at h

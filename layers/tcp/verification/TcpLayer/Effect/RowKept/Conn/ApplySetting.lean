@@ -16,10 +16,9 @@ import TcpLayer.Effect.RowKept.Conn.SetTimestamps
 import TcpLayer.Effect.RowKept.Conn.SetTos
 import TcpLayer.Effect.RowKept.User.SetNagle
 
-/-! # `conn::Conn::apply_setting` keeps its row (`RowKept`)
+/-! # `conn::Conn::apply_setting` keeps its row (`RowKept`), unless it offers ECN
 
-A run of `conn.Conn.apply_setting` on the row `self` answers a row `r` with
-`RowKept r self`, read through `conn.Conn.apply_setting_effect` (`Walk.lean`). -/
+Read through `conn.Conn.apply_setting_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -38,8 +37,13 @@ theorem «fictionet_layer_tcp.conn.Conn.apply_setting»
     {self : conn.Conn B E}
     {setting : fictionet_interface_streams.tcp.TcpSetting}
     {r : conn.Conn B E}
-    (h : _root_.fictionet_layer_tcp.conn.Conn.apply_setting coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self setting = ok r) :
-    RowKept r self := by
-  kept_read _root_.fictionet_layer_tcp.conn.Conn.apply_setting_effect
+    (h : _root_.fictionet_layer_tcp.conn.Conn.apply_setting coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self setting = ok r)
+    (noEcn : setting ≠ .Ecn true) : RowKept r self := by
+  cases setting with
+  | Ecn on =>
+    cases on with
+    | true => exact absurd rfl noEcn
+    | false => rw [_root_.fictionet_layer_tcp.conn.Conn.apply_setting_eq] at h; exact «fictionet_layer_tcp.conn.Conn.set_ecn» h
+  | _ => kept_read _root_.fictionet_layer_tcp.conn.Conn.apply_setting_effect
 
 end TcpRowKept

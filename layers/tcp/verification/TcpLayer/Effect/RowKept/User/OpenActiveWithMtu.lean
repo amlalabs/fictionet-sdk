@@ -32,7 +32,8 @@ theorem «fictionet_layer_tcp.user.Conn.open_active_with_mtu»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.user.Conn.open_active_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ends now generation mtu = ok (x0, r)) :
     RowKept r self := by
-  refine ⟨by kept_read _root_.TcpEffect.open_active_with_mtu_effect, ?_⟩
+  refine ⟨by kept_read _root_.TcpEffect.open_active_with_mtu_effect, ?_,
+    by kept_read _root_.TcpEffect.open_active_with_mtu_effect⟩
   cases (_root_.TcpEffect.open_active_with_mtu_effect _ _ _ _ _ _ _ _ _ _).mp h with
   | refused _ => exact .same rfl rfl
   | opened _ _ _ _ _ _ starts _ refresh =>

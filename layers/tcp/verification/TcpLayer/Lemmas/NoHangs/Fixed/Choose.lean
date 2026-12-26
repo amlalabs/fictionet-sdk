@@ -236,7 +236,7 @@ theorem clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
   rw [hc, ok.injEq] at h
   subst h
   refine .cleared (hq.table.trans ⟨hcount, placeTicks_congr hcount fun n hn u hu => ?_, fun i row' read => ?_⟩)
-    ((owedPlaces_congr rfl).trans hq.owed) rfl
+    ((owedPlaces_congr rfl).trans hq.owed) rfl fun was => (hq.plain was).kept ⟨hcount, ?ticks, ?rows⟩ rfl
   rotate_left
   · obtain ⟨n, counted⟩ := hcnt
     by_cases inside : i.val < n.val

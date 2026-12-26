@@ -2,10 +2,9 @@ import TcpLayer.Effect.RowKept.Walk
 import TcpLayer.Effect.Conn.SetEcn
 import TcpLayer.Effect.RowKept.Conn.RefreshColdMask
 
-/-! # `conn::Conn::set_ecn` keeps its row (`RowKept`)
+/-! # `conn::Conn::set_ecn` keeps its row (`RowKept`) where it does not offer ECN
 
-A run of `conn.Conn.set_ecn` on the row `self` answers a row `r` with
-`RowKept r self`, read through `conn.Conn.set_ecn_effect` (`Walk.lean`). -/
+Read through `conn.Conn.set_ecn_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -22,9 +21,8 @@ theorem «fictionet_layer_tcp.conn.Conn.set_ecn»
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
     {self : conn.Conn B E}
-    {enabled : Bool}
     {r : conn.Conn B E}
-    (h : _root_.fictionet_layer_tcp.conn.Conn.set_ecn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self enabled = ok r) :
+    (h : _root_.fictionet_layer_tcp.conn.Conn.set_ecn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self false = ok r) :
     RowKept r self := by
   kept_read _root_.fictionet_layer_tcp.conn.Conn.set_ecn_effect
 

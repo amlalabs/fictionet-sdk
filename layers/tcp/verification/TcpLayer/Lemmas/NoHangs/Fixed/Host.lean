@@ -89,9 +89,9 @@ theorem TableKept.of_rowsHeld (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow
     (held : TcpLayerTopFrameSendHeld.RowsHeld mem laws s rows₁) : TableKept mem s.rows rows₁ where
   count := held.count
   ticks := placeTicks_of_rowsHeld laws held
-  marks i row' read := by
+  rows i row' read := by
     obtain ⟨row, before, _, rfl, -⟩ := held.back i row' read
-    exact ⟨row, before, .same rfl rfl⟩
+    exact ⟨row, before, .same rfl rfl, .same rfl⟩
 
 /-- A caller's write of `d` in the send room of `nm`, on a host whose named
 row's send ring is well formed, keeps `HostKept`: the write keeps every row's
@@ -174,7 +174,7 @@ theorem host_set_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {no
     {nm : fictionet_interface_streams.tcp.TcpName}
     {setting : fictionet_interface_streams.tcp.TcpSetting}
     {x : fictionet_interface_streams.tcp.TcpHostAnswer}
-    (h : Tcp.host_set mem s now nm setting = ok (x, s')) (hq : HostKept mem s₁ s) :
+    (h : Tcp.host_set mem s now nm setting = ok (x, s')) (noEcn : setting ≠ .Ecn true) (hq : HostKept mem s₁ s) :
     HostKept mem s₁ s' := by
   rw [TcpEffect.Tcp.host_set_eq] at h
   host_walk

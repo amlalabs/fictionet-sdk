@@ -31,7 +31,8 @@ theorem «fictionet_layer_tcp.user.Conn.open_passive»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.user.Conn.open_passive coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self port bound generation = ok (x0, r)) :
     RowKept r self := by
-  refine ⟨by kept_read _root_.TcpEffect.open_passive_effect, ?_⟩
+  refine ⟨by kept_read _root_.TcpEffect.open_passive_effect, ?_,
+    by kept_read _root_.TcpEffect.open_passive_effect⟩
   cases (_root_.TcpEffect.open_passive_effect _ _ _ _ _ _ _ _ _).mp h with
   | refused _ => exact .same rfl rfl
   | listening _ _ _ again =>
