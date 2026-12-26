@@ -24,27 +24,27 @@ namespace StackGlue.Poll
 
 variable {TM B G C O : Type}
 
-/-- A resting host with the facts of a reached TCP state. Its half-open connections wait for no acknowledgment of
-their SYN,ACK. -/
+/-- A resting host with the facts of a reached TCP state. A half-open connection whose SYN,ACK
+waits has no user timeout. -/
 structure TcpHostIdle (mem : memory.Memory TM B G C O) (host : Tcp TM B G C O) : Prop where
   rest : TcpHostRest mem host
   sound : TcpHostSound mem host
-  acked : ∀ count (i : Usize) row,
+  untimed : ∀ count (i : Usize) row,
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok count → i < count →
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows i = ok (some row) →
-    row.incarnation.state = .SynReceived → ¬ row.incarnation.send.una < row.incarnation.send.max
+    row.incarnation.state = .SynReceived → TcpEffect.undelivered row = true → row.settings.user_timeout_ms = seq.FAR
 
-/-- A resting host has no timer, so a SYN,ACK can be unacknowledged in the clock's upper half alone, where a row at
-rest has nothing outstanding. -/
+/-- A resting host has no timer, so a SYN,ACK can wait in the clock's upper half alone, where a row at rest has no user
+timeout. -/
 theorem TcpHostIdle.of_rest {mem : memory.Memory TM B G C O} {host : Tcp TM B G C O} (rest : TcpHostRest mem host)
     (sound : TcpHostSound mem host) : TcpHostIdle mem host := by
-  refine ⟨rest, sound, fun count i row counted inside read halfOpen outstanding => ?_⟩
+  refine ⟨rest, sound, fun count i row counted inside read halfOpen waits => ?_⟩
   obtain ⟨still, settled⟩ := rest.rows count i row counted inside read
-  rcases settled (sound.armed count i row counted inside read halfOpen outstanding still.wake) with
-    closed | listens | ⟨-, none_, -⟩
+  rcases settled (sound.armed count i row counted inside read halfOpen waits still.wake) with
+    closed | listens | ⟨-, -, -, -, off⟩
   · exact nomatch halfOpen.symm.trans closed
   · exact nomatch halfOpen.symm.trans listens
-  · exact none_ outstanding
+  · exact (sound.row i row read).untimed off
 
 section Rows
 
@@ -106,37 +106,37 @@ theorem TcpHostIdle.of_rows {host next : Tcp TM B G C O} (idle : TcpHostIdle mem
     (rows : TcpRowsReported mem host.rows next.rows) (owed : next.owed_len = host.owed_len)
     (ring : next.owed = host.owed)
     (fewer : tcpRowsDeferred next = true → tcpRowsDeferred host = true)
-    (high : TcpClockHigh next → TcpClockHigh host) (clock : next.clock.val < seq.FAR.val) :
+    (high : TcpClockHigh next ↔ TcpClockHigh host) (clock : next.clock.val < seq.FAR.val) :
     TcpHostIdle mem next := by
-  have acked : ∀ count (i : Usize) row, (rowOps).count next.rows = ok count → i < count →
+  have untimed : ∀ count (i : Usize) row, (rowOps).count next.rows = ok count → i < count →
       (rowOps).row next.rows i = ok (some row) → row.incarnation.state = .SynReceived →
-      ¬ row.incarnation.send.una < row.incarnation.send.max := fun count i row read lt readRow => by
+      TcpEffect.undelivered row = true → row.settings.user_timeout_ms = seq.FAR := fun count i row read lt readRow => by
     obtain ⟨old, oldRead, reported⟩ := rows.row i row readRow
-    have := idle.acked count i old (rows.count.symm.trans read) lt oldRead
+    have := idle.untimed count i old (rows.count.symm.trans read) lt oldRead
     cases reported <;> exact this
   refine ⟨⟨owed.trans idle.rest.owed, fun count i row read lt readRow => ?_⟩,
     ⟨idle.sound.counted.imp fun _ read => rows.count.trans read, clock, by rw [ring]; exact idle.sound.ring,
-      fun i row readRow => ?_, fun count i row read lt readRow halfOpen outstanding _ =>
-        absurd outstanding (acked count i row read lt readRow halfOpen)⟩, acked⟩
+      fun i row readRow => ?_, fun count i row read lt readRow => ?_⟩, untimed⟩
   · obtain ⟨old, oldRead, reported⟩ := rows.row i row readRow
     obtain ⟨rest, settled⟩ := idle.rest.rows count i old (rows.count.symm.trans read) lt oldRead
-    exact ⟨reported.rest mem fewer rest, fun h => reported.row_settled (settled (high h))⟩
+    exact ⟨reported.rest mem fewer rest, fun h => reported.row_settled (settled (high.mp h))⟩
   · obtain ⟨old, oldRead, reported⟩ := rows.row i row readRow
     have sound := idle.sound.row i old oldRead
     cases reported with
     | same => exact sound
     | reported | clocked => exact sound.frame id
     | settled => exact sound.frame nofun
+  · obtain ⟨old, oldRead, reported⟩ := rows.row i row readRow
+    have armed := idle.sound.armed count i old (rows.count.symm.trans read) lt oldRead
+    cases reported <;> exact fun halfOpen waits stopped => high.mpr (armed halfOpen waits stopped)
 
 /-- A clock step to a time in the lower half keeps the clock's half. -/
 theorem tcp_clock_step {host : Tcp TM B G C O} {clock now : U64} (low : now.val < seq.FAR.val / 2)
     (step : clock.val = max host.clock.val now.val ∨ clock.val = max now.val host.clock.val)
     (below : host.clock.val < seq.FAR.val) :
-    (seq.FAR.val / 2 ≤ clock.val → TcpClockHigh host) ∧ clock.val < seq.FAR.val := by
+    (seq.FAR.val / 2 ≤ clock.val ↔ TcpClockHigh host) ∧ clock.val < seq.FAR.val := by
   unfold TcpClockHigh
-  constructor
-  · intro h; omega
-  · omega
+  constructor <;> omega
 
 end Rows
 
@@ -151,7 +151,7 @@ theorem TcpHostIdle.same {host next : Tcp TM B G C O} (idle : TcpHostIdle mem ho
     (rows : next.rows = host.rows) (owed : next.owed_len = host.owed_len) (ring : next.owed = host.owed)
     (mask : next.deferred_mask = host.deferred_mask) (clock : next.clock = host.clock) : TcpHostIdle mem next :=
   idle.of_rows mem (by rw [rows]; exact .refl mem _) owed ring
-    (by unfold tcpRowsDeferred; rw [mask]; exact id) (by unfold TcpClockHigh; rw [clock]; exact id)
+    (by unfold tcpRowsDeferred; rw [mask]; exact id) (by unfold TcpClockHigh; rw [clock])
     (by rw [clock]; exact idle.sound.clock)
 
 /-- Clearing the deferral of a resting host changes no row. -/
@@ -162,7 +162,7 @@ theorem TcpHostIdle.clear_deferred (law : RowsLawful rowOps) {host next : Tcp TM
   obtain ⟨rows, cleared, countEq, read⟩ :=
     TcpLayerTopTimersDeferred.clear_deferred_spec mem law host (fun _ => ⟨count, countRead⟩)
   obtain rfl := Library.ok_inj (cleared.symm.trans run)
-  refine ⟨idle.of_rows mem ⟨countEq, fun i row readRow => ?_⟩ rfl rfl ?_ id idle.sound.clock, rfl⟩
+  refine ⟨idle.of_rows mem ⟨countEq, fun i row readRow => ?_⟩ rfl rfl ?_ .rfl idle.sound.clock, rfl⟩
   · have lt : i.val < count.val := by
       by_contra past
       have := law.2.2.1 rows count i (countEq.trans countRead) (by omega)
@@ -218,7 +218,7 @@ theorem TcpHostIdle.failed_v6 (law : RowsLawful rowOps) {host next : Tcp TM B G 
     TcpHostIdle mem next := by
   obtain ⟨counts, read⟩ := TcpLayerTop.failed_v6_rows law run
   rw [(TcpLayerTop.failed_v6_frame run).1]
-  refine idle.of_rows mem ⟨counts, fun i row readRow => ?_⟩ rfl rfl id id idle.sound.clock
+  refine idle.of_rows mem ⟨counts, fun i row readRow => ?_⟩ rfl rfl id .rfl idle.sound.clock
   change (rowOps).row next.rows i = _ at readRow
   rw [read i] at readRow
   obtain ⟨old, oldRead, readRow⟩ := Library.bind_ok_inv readRow
@@ -395,7 +395,7 @@ theorem TcpHostIdle.held_text_waits (law : RowsLawful rowOps) {host next : Tcp T
           obtain ⟨_, held⟩ := TcpTop.heldRow_quiet mem (idle.sound.row i row read)
             (idle.rest.rows n i row counted inside read).1.owes (TcpLayerStepClock.effNow host now)
           exact .inr ⟨row, _, rfl, rfl, held ▸ .clocked _⟩
-      exact rest (reported.count.trans counted) (idle.of_rows mem reported rfl rfl id id idle.sound.clock)
+      exact rest (reported.count.trans counted) (idle.of_rows mem reported rfl rfl id .rfl idle.sound.clock)
 
 end Operations
 

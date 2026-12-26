@@ -382,9 +382,11 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         rw [heq]
         exact rmi_wake_set w hx
       obtain ⟨w, _, hw⟩ := TcpEffect.settle_exists r2.timers
+      have past : row.send.una ≠ row.send.iss := fun start => nomatch hbr.timer_held.symm.trans
+        (hguard ((hRows.syn_una_iss_sync at_ row hslot hft).2 start) start).1
       have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := [e0])
         (cs' := csSnoc cs nm pre inc (.entry (.timerExpired now.val))) (inc := inc) (inc' := inc')
-        bR bM eR eM hB hftI hunaI keptIdleFields.owes (Or.inl rfl) hr2 hw (by rw [hid]; exact hcs)
+        bR bM eR eM hB hftI hunaI (by rw [keptIdleFields.send]; exact past) keptIdleFields.owes (Or.inl rfl) hr2 hw (by rw [hid]; exact hcs)
         (by rw [hid]; simp [csSnoc, hinc']) rfl hpr
         (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired now.val)) trivial rowClock.le
         (hretI.1.trans rowClock.ge) (by exact_flag hno')

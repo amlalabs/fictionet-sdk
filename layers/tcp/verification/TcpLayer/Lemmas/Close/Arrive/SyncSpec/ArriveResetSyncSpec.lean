@@ -437,7 +437,6 @@ theorem zwp_acked_frame_spec (c : conn.Conn B E) :
       d = { c with
         incarnation.cold_mask := d.cold_mask
         incarnation.probe_answered := d.probe_answered
-        incarnation.retrans.retry_since := d.retrans.retry_since
         incarnation.retrans := d.retrans } ∧
       (d.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -702,13 +701,4 @@ theorem cold_mask_clear_ece {c : conn.Conn B E} (sound : ColdMaskSound c) :
 
 end AeneasSpecs
 
-#print axioms TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec
-#print axioms TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec
-#print axioms TcpLayerTopCloseArriveSyncSpec.native_challenge_arrival_ok
-#print axioms TcpLayerTopCloseArriveSyncSpec.native_challenge_window_count_after
-#print axioms TcpLayerTopCloseArriveSyncSpec.heard_spec
-#print axioms TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec
-#print axioms TcpLayerTopCloseArriveSyncSpec.reset_sync_spec
-#print axioms TcpLayerTopCloseArriveSyncSpec.arrive_reset_sync_spec
-#print axioms TcpLayerTopCloseArriveSyncSpec.arrive_open_syn_sync_spec
 end TcpLayerTopCloseArriveSyncSpec

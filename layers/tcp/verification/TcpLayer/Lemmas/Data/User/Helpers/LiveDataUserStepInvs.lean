@@ -742,7 +742,13 @@ theorem live_dataUser_step_invs
     · intro i r0 hs' hcl
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · rw [hr_ut_at] at hcl
-        rw [hr_ut_ms, hr_state, hr_una, hr_max, hr_ka_ms, hr_probes]
+        have hr_und : TcpEffect.undelivered row' = TcpEffect.undelivered row := by
+          unfold TcpEffect.undelivered
+          change (decide (row'.send.max > row'.send.una) ||
+            match row'.retrans.first_handoff with | .None => false | .Deferred => true) = _
+          rw [hr_max, hr_una, hr_retrans]
+          rfl
+        rw [hr_ut_ms, hr_state, hr_und, hr_ka_ms, hr_probes]
         exact hnb.user_timeout_valid nm.row row hslot hcl
       · exact hnb.user_timeout_valid i r0 hs hcl
     · intro i r0 hs' hne_far
@@ -984,7 +990,5 @@ theorem live_dataUser_step_invs
     onTime_snoc_dataUser_step he ht_e hmatch0.in_names hcs_nm hclock hreads hrows
       hmatch0.not_ended hclock' hqueue' hreads' hrows'
   exact ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hontime'⟩
-
-#print axioms live_dataUser_step_invs
 
 end TcpLayerTopDataUserHelpers

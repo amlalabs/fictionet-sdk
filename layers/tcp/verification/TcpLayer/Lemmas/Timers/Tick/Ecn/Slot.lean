@@ -75,7 +75,7 @@ private theorem rrd_of_bit {r r' : conn.Conn Bf Rn} (ho : r'.owes = r.owes)
   hr.elim (fun h => Or.inl (ho.trans h)) (fun h => Or.inr (fun h0 => h (hb.symm.trans h0)))
 
 /-- **The slot facts after an ECN timer-hold release.** `row` (slot `i`, four-tuple,
-nothing outstanding) has its retransmission timer stopped, its hold cleared and its
+nothing outstanding, our SYN acknowledged) has its retransmission timer stopped, its hold cleared and its
 cold mask refreshed (`r`), and `timers.wake` settled again to `w`. The reading `cs'`
 of the grown log `l ++ es` replaces the record's last log `inc` by `inc'`, which keeps
 the agreement, protocol log, pair and start of `inc`, owes nothing, and is matched by
@@ -87,7 +87,7 @@ theorem slotInv_ecn_release
     {clk : U64} {ro ao : Bool} {i : Usize} {row r : conn.Conn Bf Rn} {deadline w reducedUntil : U64}
     {pre : List (Inc Msg)} {inc inc' : Inc Msg}
     (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (hft : HasFourTuple row.state)
-    (hmax : row.send.una = row.send.max) (owes : row.owes = true)
+    (hmax : row.send.una = row.send.max) (past : row.send.una ≠ row.send.iss) (owes : row.owes = true)
     (deadlineSpec : deadline = seq.FAR ∨
       deadline.val = min (row.retrans.retry_since.val + row.rtt.rto.val) seq.FAR.val)
     (hr : conn.Conn.refresh_cold_mask bR bM eR eM
@@ -195,11 +195,12 @@ theorem slotInv_ecn_release
         obtain ⟨hka, hut⟩ := h4 hon
         refine ⟨hka, ?_⟩
         rw [hut]
-        have hnlt' : ¬ row.incarnation.send.una.val < row.incarnation.send.max.val := hnlt
+        have opened : TcpEffect.halfOpenPassive row = false := Bool.eq_false_iff.mpr fun half =>
+          past ((h.syn_una_iss_sync hft).1 (.inr ((TcpEffect.halfOpenPassive_iff row).mp half).1))
+        have opened' : TcpEffect.halfOpenPassive row' = false := opened
         unfold userTimeoutDeadline
-        simp only [row', conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send, conn.Conn.probe_answered,
-          conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered,
-          conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt, hnlt', ↓reduceIte]
+        rw [opened, opened']
+        rfl
       timers_wake_eq := hw'
       owed_conn_replies := fun inc0 ha hne0 => by
         obtain rfl := hinc inc0 ha

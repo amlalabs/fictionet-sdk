@@ -349,7 +349,8 @@ theorem heldFuturePlus :
     (rows.reads present last) guard.1.2
   obtain ⟨out, _, kept, atNow, own, timed, ⟨cs', reads', rows', nb', due', other, recStep⟩, -, -, -⟩ :=
     TcpLayerTopTimersTickHeldFuture.tick_row_out_held_future_with_last
-      rel reads rows.1 notBefore dueBefore rfl present mutable guard.1 guard.2 notTimeWait bumped tick
+      rel reads rows.1 notBefore dueBefore rfl present mutable guard.1 guard.2 notTimeWait
+      (rows.reads present last).iss_guard bumped tick
   refine ⟨out, _, ?_, kept, atNow, own, cs', reads', ⟨rows', recStep rows.2⟩,
     nb', due', other, timed⟩
   intro nm pair t present

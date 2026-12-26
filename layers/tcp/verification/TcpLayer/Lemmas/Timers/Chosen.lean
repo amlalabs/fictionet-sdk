@@ -115,7 +115,8 @@ theorem arm_deferred_first_spec
         let rto ← conn.Conn.rto_ms iR iM eR eM armed
         let deadline := if row.incarnation.ecn.timer_hold then row.incarnation.timers.retransmit
           else core.num.U64.saturating_add now rto
-        conn.Conn.set_retransmit iR iM eR eM armed deadline
+        let set ← conn.Conn.set_retransmit iR iM eR eM armed deadline
+        ok (TcpEffect.rearmed set)
       else ok row := by
   have helig : canArmDeferredFirst row plan = TcpEffect.armDeferredEligible row plan := by
     unfold canArmDeferredFirst TcpEffect.armDeferredEligible TcpEffect.armDeferredActiveState
@@ -156,7 +157,8 @@ theorem arm_deferred_first_spec
     rw [hrun]
     change _ = (Aeneas.Std.bind (conn.Conn.rto_ms iR iM eR eM (TcpEffect.armDeferredMarked row now)) _)
     rw [hrto, bind_ok]
-    exact hset.symm
+    dsimp only
+    rw [hset, bind_ok]
 
 /-- A repeated callback keeps the original handoff even if its deadline
 saturated at FAR. -/
@@ -180,9 +182,10 @@ theorem arm_deferred_first_storage_frame
   rw [arm_deferred_first_spec] at run
   split at run
   · obtain ⟨_, _, arm⟩ := bind_ok_inv run
-    rewrite [conn.Conn.set_retransmit_eq] at arm
-    have done := arm
-    cases ok_inj done
+    obtain ⟨set, hset, arm⟩ := bind_ok_inv arm
+    rewrite [conn.Conn.set_retransmit_eq] at hset
+    cases ok_inj hset
+    cases ok_inj arm
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   · cases ok_inj run
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -219,8 +222,9 @@ theorem arm_deferred_first_count_readback
   have position : plan.seq = row.incarnation.send.una := by tauto
   rw [arm_deferred_first_spec, ite_eq_left ready] at run
   obtain ⟨_, _, setTimer⟩ := bind_ok_inv run
-  rewrite [conn.Conn.set_retransmit_eq] at setTimer
-  have finish := setTimer
+  obtain ⟨set, hset, finish⟩ := bind_ok_inv setTimer
+  rewrite [conn.Conn.set_retransmit_eq] at hset
+  cases ok_inj hset
   cases ok_inj finish
   exact ⟨position, same, rfl, rfl, rfl, rfl⟩
 
@@ -245,7 +249,7 @@ theorem arm_deferred_first_fields {B E : Type}
       (armed = row ∨
         row.incarnation.send.una = row.incarnation.send.max ∧ row.incarnation.timers.retransmit = seq.FAR ∧
         ∃ deadline wake,
-          armed = { row with
+          armed = TcpEffect.rearmed { row with
             incarnation.retrans := { row.incarnation.retrans with
               retry_since := now
               r1_advised := false
@@ -297,8 +301,7 @@ theorem arm_deferred_first_fields {B E : Type}
       conn.Conn.set_retransmit_eq bR bM eR eM _ _
     refine ⟨_, ?_, Or.inr ⟨noFlight, noTimer, deadline, wake, rfl, deadlineEq, wakeEq⟩⟩
     change (Aeneas.Std.bind (conn.Conn.rto_ms bR bM eR eM arming) _) = _
-    rw [call, bind_ok]
-    exact done
+    rw [call, bind_ok, done, bind_ok]
   · simp only [ready, ↓reduceIte]
     exact ⟨row, rfl, Or.inl rfl⟩
 
@@ -327,9 +330,11 @@ theorem deferred_syn_deadline {B E Message : Type}
     have fresh := (canArmDeferredFirst_origin row plan ready).2
     rw [sameRow, fresh] at pending
     cases pending
-  · exact .inr (by rw [fields]; simpa only [Entry.time, unheld, Bool.false_eq_true, ↓reduceIte] using deadlineVal.ge)
+  · exact .inr (by
+      rw [fields]
+      change _ ≤ deadline.val
+      simpa only [Entry.time, unheld, Bool.false_eq_true, ↓reduceIte] using deadlineVal.ge)
 
-#print axioms arm_deferred_first_fields
 /-- The row `deferred` leaves of the timer-armed row `c`: its wait started (`start_wait`), marked as put off, and
 owing nothing. -/
 def deferRow (c : conn.Conn Bf Rn) : conn.Conn Bf Rn :=
@@ -441,8 +446,6 @@ theorem first_deferred_ecn_frame {B E : Type}
     change deadline = seq.FAR
     apply UScalar.eq_of_val_eq
     simp only [timer, held, ↓reduceIte, noTimer]
-
-#print axioms first_deferred_ecn_frame
 
 private theorem far_sub_one_eq : seq.FAR - 1#u64 = ok 18446744073709551614#u64 := by
   rw [Library.sub_iff, seq.FAR_val]
