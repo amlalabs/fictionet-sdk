@@ -230,13 +230,8 @@ theorem changedNotBefore_after_emit
       conn.Conn.send, conn.Conn.probes_unanswered] at hut ⊢
     cases hi : row.incarnation.idle with
     | Off =>
-      obtain ⟨_, hut_eq, _, _, hpr_eq, _⟩ := hpost.idle_off hi
-      rw [hut_eq] at hut
-      obtain ⟨h1, _, h3⟩ := hNB.user_timeout_valid at_ row hslot hut
-      refine ⟨by rw [hcore.settings_eq]; exact h1, hft', ?_⟩
-      rcases h3 with hlt | ⟨hka, hpr⟩
-      · left; dsimp only [conn.Conn.send] at hlt; rw [hcore.send_una_eq, hcur.max_val]; omega
-      · right; rw [hcore.settings_eq, hpr_eq]; exact ⟨hka, hpr⟩
+      obtain ⟨_, _, off, _⟩ := hNB.idle_deadlines_exact at_ row hslot
+      exact absurd ((hpost.idle_off hi).2.1.trans (off hi).2.1) hut
     | On =>
       have hut_val := (hpost.idle_on hi).2.1
       have hlt_far : row'.incarnation.user_timeout_at.val < seq.FAR.val := by
