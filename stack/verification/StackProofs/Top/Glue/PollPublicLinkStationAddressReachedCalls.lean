@@ -1,16 +1,12 @@
 import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedModel
 import LinkLayer.Top.Written
-import LinkLayer.Effect.Entry.Deferred
-import LinkLayer.Effect.HeaderFrame
-import LinkLayer.Effect.Refused
-import LinkLayer.Effect.SetReceiveLimit
 import LinkLayer.Top.Broadcasts
 import LinkLayer.Top.WantRetry
 
 /-! # Any call of the Link keeps the reached station address -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
-open LinkEffect LinkLayerArp LinkLayerState LinkLayerTop
+open LinkLayerArp LinkLayerState LinkLayerTop
 
 set_option autoImplicit false
 
