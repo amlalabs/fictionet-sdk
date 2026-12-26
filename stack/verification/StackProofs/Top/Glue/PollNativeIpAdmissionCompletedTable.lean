@@ -1,6 +1,5 @@
 import IpLayer.Lemmas.V4.SlotFor4
 import StackProofs.Top.Glue.PollNativeIpAdmissionKept
-import StackProofs.Top.Glue.PollNativeReassembledV6Destination
 
 /-! What IP's reassembly slots hold of an IPv6 datagram. -/
 

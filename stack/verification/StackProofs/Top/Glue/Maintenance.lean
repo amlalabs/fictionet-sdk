@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.NoticePull
+import StackProofs.Top.Glue.TransportDispatch
+import StackProofs.Effect.Ingress.DeliverLinkUpNotice
+import StackProofs.Effect.Stack.DrainLinkUpLoop
 import FictionetStack.Groups.next_config_gen
 import FictionetStack.Groups.Stack_copied
 import FictionetStack.Groups.Stack_poll_maintenance_now
