@@ -386,8 +386,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     exact lift_runs_dest dest_new observationRun (fun e he => by
       rcases hkind2 e he with ⟨cl, a, _, rfl⟩ | ⟨sol, mac, rfl⟩
       · exact Or.inl ⟨cl, a, rfl⟩
-      · exact Or.inr (Or.inl ⟨ip6Of target, act, rfl⟩)
-      · exact Or.inr (Or.inr ⟨sol, mac, rfl⟩))
+      · exact Or.inr ⟨sol, mac, rfl⟩)
   -- Prove `StateInv c s' q'` from `inv1` + `set_dest_pure` (in-place update, no eviction)
   have hat2_dest : s1.nd.dests.val[at2.val]? = some d0 := by
     have hd0_in_s1 : d0 ∈ s1.nd.dests.val := by rw [hs1_dests]; exact hd0_mem

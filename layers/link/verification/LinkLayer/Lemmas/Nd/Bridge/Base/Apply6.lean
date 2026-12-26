@@ -684,7 +684,9 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
       rw [hq1] at hov ⊢
       rw [hs1_now] at hov
       exact hmiss (late_after_routers_sub (dest := q.nd.dest.dropRouter (ip6Of addr))
-        (fun a dd h => by split at h <;> first | cases h | exact h) hov)
+        (fun a dd h => by
+          change (if a = ip6Of addr then none else q.nd.routers a) = some dd at h
+          split at h <;> first | cases h | exact h) hov)
     let actions' : nd.Actions := { actions with routers := .Keep }
     obtain ⟨s', es, q', h1, h2, h3, h4, h5, h6, h7, h8⟩ := apply6_ndRecv_keep inv1 hmiss1 addr after actions'
       confirmed rfl hafter_nz hafter_lb hnu hsol_none

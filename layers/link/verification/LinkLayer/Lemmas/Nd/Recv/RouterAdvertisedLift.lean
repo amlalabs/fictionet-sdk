@@ -247,7 +247,7 @@ theorem router_advertised_nd_and_lift
     · intro e he
       rcases List.mem_append.mp he with h1 | h2
       · simp only [List.mem_singleton] at h1; subst h1; rfl
-      · obtain ⟨sol, mac, rfl⟩ := hnoev e h2; first | rfl | trivial
+      · obtain ⟨sol, mac, rfl⟩ := hnoev e h2; trivial
   cases hes1 : es1 with
   | nil => exact hno_ev_branch (fun _ h => by rw [hes1] at h; cases h)
   | cons e0 es_rest =>
@@ -458,7 +458,7 @@ theorem router_advertised_nd_and_lift
         · rcases List.mem_cons.mp h1 with rfl | h1'
           · rfl
           · simp only [List.mem_singleton] at h1'; subst h1'; rfl
-        · obtain ⟨sol, mac, rfl⟩ := hrest_noev e h2; first | rfl | trivial
+        · obtain ⟨sol, mac, rfl⟩ := hrest_noev e h2; trivial
     · exact hno_ev_branch fun e he => by
         rw [hes1] at he
         rcases List.mem_cons.mp he with rfl | ht

@@ -361,6 +361,14 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       have hs4 : s4_pre = { s3 with
           nd := { s3.nd with own := t_own, own_len := len2, generation := gen2 }, due := 0#u64 } := by
         simp only [s4_pre, hst]
+      have told {b : Bool} {after : ArrayLink} (owe : Link.owe_up Mem s4_pre
+          (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned address)) = ok (b, after)) :
+          (do
+            let (_, self4) ← Link.owe_up Mem
+              { s3 with nd := { s3.nd with own := t_own, own_len := len2, generation := gen2 }, due := 0#u64 }
+              (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned address))
+            ok self4) = ok after := by
+        rw [← hs4, owe, Std.bind_ok]; simp only [uncurry_apply_pair]
       by_cases hulen_lt16 : s4_pre.owed_up_len.val < s4_pre.upward_notices.val
       · obtain ⟨s', owe_up_post⟩ := owe_up_spec s4_pre
           (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned address))
@@ -378,8 +386,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           by have := inv.upward_notices_le; rw [hs4_unot] at hulen_lt16; omega, ?_⟩
         · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, ho_mut, hlen2, lift,
             ↓reduceIte, hrec]
-          rw [hs4] at howe_exec
-          exact (congrArg (· >>= _) howe_exec).trans (by simp only [Std.bind_ok, uncurry_apply_pair])
+          exact told howe_exec
         · simp only [hcap_up, Bool.false_eq_true, ↓reduceIte, reports, hnd_f, List.map_cons, List.map_nil]
           rw [hs'_ring, List.map_append, List.map_singleton, hs4_up, hs4_ust, hs4_ulen, ← inv.owed_up_eq]
           rfl
@@ -395,8 +402,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         refine ⟨s4_pre, ?_, rfl, by rw [hs4_ust]; exact inv.owed_up_start_lt, by rw [hs4_ulen]; exact inv.owed_up_len_le, ?_⟩
         · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, ho_mut, hlen2, lift,
             ↓reduceIte, hrec]
-          rw [hs4] at howe_noop ⊢
-          exact (congrArg (· >>= _) howe_noop).trans (by simp only [Std.bind_ok, uncurry_apply_pair])
+          exact told howe_noop
         · simp only [hcap_up, ↓reduceIte]
           rw [hs4_up, hs4_ust, hs4_ulen]; exact inv.owed_up_eq.symm
   obtain ⟨s', hs'_step4, hs'_eq4, hs'_ust, hs'_ulen, hs'_upeq⟩ := howe_step
@@ -963,12 +969,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
               have := hdb1.2.1 j (by omega) o hget hst; omega
           · intro n hn hnz
             have h1 := hdb1.2.2.1 n (by rw [hs1_nd_eq]; exact hn) hnz
-            exact ⟨by omega, fun hwn => by
-              have := h1.2 hwn
-              have := nsDueAt_le_of_test_begins (n := s1.nd) (n' := { s.nd with own := t_own, own_len := len2 })
-                tested ht_own_take (by rw [hs1_nd_eq]) n.ns_spaced_from
-              have := hs3_eq_due.2.1
-              exact Nat.le_trans (by omega) this⟩
+            exact ⟨by omega, fun hwn => Nat.le_trans (by have := h1.2 hwn; omega)
+              (nsDueAt_le_of_test_begins tested ht_own_take (by rw [hs1_nd_eq]) n.ns_spaced_from)⟩
           · intro r hr hnz
             have := hdb1.2.2.2 r (by rw [hs1_nd_eq]; exact hr) hnz; omega))
 
