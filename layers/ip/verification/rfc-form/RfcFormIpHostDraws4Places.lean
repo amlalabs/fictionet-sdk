@@ -285,7 +285,6 @@ theorem places4_step {keeps : State → Draws4 → Prop} {H : Hosts} {ch : Choic
   | discardOverlap4 now p link => exact places4_keep (owed_discardOverlap4 H ch { q with sent4 := [] } q₁ now p link step) inv
   | completeReasm4 k full link out => exact places4_keep (owed_completeReasm4 H ch { q with sent4 := [] } q₁ k full link out step) inv
   | dropReasm4 k => exact places4_keep (owed_dropReasm4 H ch { q with sent4 := [] } q₁ k step) inv
-  | dropFull4 now p link => exact places4_keep (owed_dropFull4 H ch { q with sent4 := [] } q₁ now p link step) inv
   | expireReasm4 now k owe => exact places4_owe (owed_expireReasm4 H ch { q with sent4 := [] } q₁ now k owe step) inv
   | frag6 now p group position field => exact places4_keep (owed_frag6 H ch { q with sent4 := [] } q₁ now p group position field step) inv
   | completeReasm6 k full group out => exact places4_keep (owed_completeReasm6 H ch { q with sent4 := [] } q₁ k full group out step) inv
@@ -293,7 +292,6 @@ theorem places4_step {keeps : State → Draws4 → Prop} {H : Hosts} {ch : Choic
   | completeReasmFrag6 now k full group position field => exact places4_keep (owed_completeReasmFrag6 H ch { q with sent4 := [] } q₁ now k full group position field step) inv
   | completeReasmReject6 now k full group e owe => exact places4_owe (owed_completeReasmReject6 H ch { q with sent4 := [] } q₁ now k full group e owe step) inv
   | dropReasm6 k => exact places4_keep (owed_dropReasm6 H ch { q with sent4 := [] } q₁ k step) inv
-  | dropFull6 now p group => exact places4_keep (owed_dropFull6 H ch { q with sent4 := [] } q₁ now p group step) inv
   | releaseHeld now k packet4 => exact places4_keep (owed_releaseHeld H ch { q with sent4 := [] } q₁ now k packet4 step) inv
   | expireReasm6 now k owe => exact places4_owe (owed_expireReasm6 H ch { q with sent4 := [] } q₁ now k owe step) inv
   | advice sense k => exact places4_keep (owed_advice H ch { q with sent4 := [] } q₁ sense k step) inv

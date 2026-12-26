@@ -426,11 +426,11 @@ structure NewPost
 private theorem init_slots_loop_spec (count : Usize) :
     ∀ (n : Nat) (s : Slice reasm.Slot) (j : Usize),
       count.val - j.val ≤ n → count.val ≤ s.length →
-      (∀ i (hi : i < j.val) (hl : i < s.val.length),
-        s.val[i]'hl = { reasm.FREE with turn := ⟨i⟩ }) →
+      (∀ i, i < j.val → ∀ (hl : i < s.val.length),
+        s.val[i]'hl = { reasm.FREE with turn := (s.val[i]'hl).turn } ∧ (s.val[i]'hl).turn.val = i) →
       ∃ s', reasm.init_slots_loop s count j = ok s' ∧ s'.length = s.length ∧
-        ∀ i (hi : i < count.val) (hl : i < s'.val.length),
-          s'.val[i]'hl = { reasm.FREE with turn := ⟨i⟩ } := by
+        ∀ i, i < count.val → ∀ (hl : i < s'.val.length),
+          s'.val[i]'hl = { reasm.FREE with turn := (s'.val[i]'hl).turn } ∧ (s'.val[i]'hl).turn.val = i := by
   intro n
   induction n with
   | zero =>
@@ -446,33 +446,24 @@ private theorem init_slots_loop_spec (count : Usize) :
     · simp only [hlt, ↓reduceIte]
       have hj_lt : j.val < count.val := by scalar_tac
       have hj_sl : j.val < s.length := by omega
-      have hupd : Slice.update s j { reasm.FREE with turn := j } =
-          ok (s.set j { reasm.FREE with turn := j }) := by
-        unfold Slice.update
-        simp only [Slice.length] at hj_sl
-        simp [hj_sl, Slice.set]
-      obtain ⟨j1, hj1, hj1v⟩ : ∃ j1 : Usize, j + 1#usize = ok j1 ∧ j1.val = j.val + 1 := by
-        have hlt_max : j.val < Usize.max := by
-          have := count.hBounds; omega
-        refine ⟨⟨j.val + 1⟩, ?_, rfl⟩
-        unfold HAdd.hAdd instHAddResult UScalar.add
-        simp only [UScalar.tryMk, UScalar.tryMkOpt, UScalar.val]
-        have : j.val + 1 ≤ Usize.max := by omega
-        simp [this]
-      have hs1_len : (s.set j { reasm.FREE with turn := j }).length = s.length := by
-        simp only [Slice.length, Slice.set_val_eq, List.length_set]
-      obtain ⟨s', hs', hs'_len, hs'_at⟩ := ih (s.set j { reasm.FREE with turn := j }) j1
-        (by omega) (by rw [hs1_len]; exact hle) (fun i hi hl => by
-          rw [show (s.set j { reasm.FREE with turn := j }).val[i]'hl =
-              (s.val.set j.val { reasm.FREE with turn := j })[i]'(by rw [← Slice.set_val_eq]; exact hl) by
-            simp only [Slice.set_val_eq]]
+      let sl_j : reasm.Slot := { reasm.FREE with turn := j }
+      obtain ⟨s1, hupd, hs1_eq⟩ := ok_of_spec (Slice.update_spec s j sl_j (by simp only [Slice.length] at hj_sl; omega))
+      have hs1_val : s1.val = s.val.set j.val sl_j := by rw [hs1_eq, Slice.set_val_eq]
+      have hcount_max : count.val ≤ Usize.max := by scalar_tac
+      obtain ⟨j1, hj1, hj1v⟩ := usize_add1_ok j (by omega)
+      have hs1_len : s1.length = s.length := by
+        simp only [Slice.length, hs1_val, List.length_set]
+      obtain ⟨s', hs', hs'_len, hs'_at⟩ := ih s1 j1
+        (by rw [hj1v]; omega) (by rw [hs1_len]; exact hle) (fun i hi hl => by
+          have hget : s1.val[i]'hl = (s.val.set j.val sl_j)[i]'(by rw [← hs1_val]; exact hl) := by
+            simp only [hs1_val]
+          rw [hget]
           by_cases heq : i = j.val
           · subst heq
             rw [List.getElem_set_self]
-            have : j = (⟨j.val⟩ : Usize) := UScalar.eq_of_val_eq rfl
-            rw [← this]
+            exact ⟨rfl, rfl⟩
           · rw [List.getElem_set_ne (Ne.symm heq)]
-            exact hprev i (by omega) _)
+            exact hprev i (by rw [hj1v] at hi; omega) _)
       refine ⟨s', ?_, hs'_len.trans hs1_len, hs'_at⟩
       rw [hupd, bind_ok, hj1, bind_ok]
       exact hs'
@@ -533,7 +524,7 @@ theorem reasm_new_spec
             turns_valid := ?_ }⟩ }
     · intro i hi
       dsimp only [r] at hi
-      have hfi := hs1_at i hi (by show i < s1.length; omega)
+      have hfi := (hs1_at i hi (by show i < s1.length; omega)).1
       rw [hfi]
       exact
         { blocks01 := fun b hb => Or.inl (hloop.blocks_clean i hi b hb)
@@ -546,7 +537,7 @@ theorem reasm_new_spec
           keyCanon := fun hne => absurd hfree_phase hne }
     · intro i hi
       dsimp only [r] at hi
-      have hfi := hs1_at i hi (by show i < s1.length; omega)
+      have hfi := (hs1_at i hi (by show i < s1.length; omega)).1
       rw [hfi]
       dsimp only
       rw [hfree_phase]
@@ -555,16 +546,17 @@ theorem reasm_new_spec
       · intro h; change i = layout.slots.val at h; omega
     · intro i _ hi _ _ hact _
       dsimp only [r] at hi
-      have hfi := hs1_at i hi (by show i < s1.length; omega)
+      have hfi := (hs1_at i hi (by show i < s1.length; omega)).1
       rw [hfi] at hact
       dsimp only at hact
       rw [hfree_phase] at hact
       cases hact
     · refine ⟨fun i hi hl => ?_, fun i j hi hj hli hlj hne => ?_⟩
-      · rw [hs1_at i hi hl]; exact hi
-      · rw [hs1_at i hi hli, hs1_at j hj hlj]
-        intro heq
-        exact hne (congrArg UScalar.val heq)
+      · rw [(hs1_at i hi hl).2]; exact hi
+      · intro heq
+        have hv : (s1.val[i]'hli).turn.val = (s1.val[j]'hlj).turn.val := congrArg UScalar.val heq
+        rw [(hs1_at i hi hli).2, (hs1_at j hj hlj).2] at hv
+        exact hne hv
   refine ⟨r, { ok_eq := ?_, inv := ?_, count_eq := rfl, data_max_eq := rfl, holding_eq := rfl }⟩
   · unfold reasm.Reassembly.new
     rw [hmutS, bind_ok]
@@ -593,12 +585,12 @@ theorem reasm_new_spec
       obtain ⟨i, hi, rfl⟩ := hsl
       have hi_cnt : i < layout.slots.val := by rw [List.length_take] at hi; omega
       have hi_len : i < s1.val.length := by rw [List.length_take] at hi; omega
-      rw [List.getElem_take, hs1_at i hi_cnt hi_len]
+      rw [List.getElem_take, (hs1_at i hi_cnt hi_len).1]
       dsimp only
       rw [hfree_phase]
       rfl
     · intro i hi hilen hact
-      rw [hs1_at i hi hilen] at hact
+      rw [(hs1_at i hi hilen).1] at hact
       dsimp only at hact
       rw [hfree_phase] at hact
       cases hact

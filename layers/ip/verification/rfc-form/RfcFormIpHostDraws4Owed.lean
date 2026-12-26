@@ -204,13 +204,6 @@ theorem owed_dropReasm4 (H : Hosts) (ch : Choices) (q q' : State) (k : Key)
   simp [HostStep, Step, Hosts.now] at h
   grind
 
-theorem owed_dropFull4 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast)
-    (h : HostStep H ch q (.dropFull4 now p link) q') : q'.owed = q.owed := by
-  cases q
-  cases q'
-  simp [HostStep, Step, Hosts.now] at h
-  grind
-
 theorem owed_expireReasm4 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (k : Key) (owe : List StackBoundary.Frame)
     (h : HostStep H ch q (.expireReasm4 now k owe) q') : q'.owed = q.owed ++ owe := by
   cases q
@@ -255,13 +248,6 @@ theorem owed_completeReasmReject6 (H : Hosts) (ch : Choices) (q q' : State) (now
 
 theorem owed_dropReasm6 (H : Hosts) (ch : Choices) (q q' : State) (k : Key)
     (h : HostStep H ch q (.dropReasm6 k) q') : q'.owed = q.owed := by
-  cases q
-  cases q'
-  simp [HostStep, Step, Hosts.now] at h
-  grind
-
-theorem owed_dropFull6 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : List UInt8) (group : Bool)
-    (h : HostStep H ch q (.dropFull6 now p group) q') : q'.owed = q.owed := by
   cases q
   cases q'
   simp [HostStep, Step, Hosts.now] at h
