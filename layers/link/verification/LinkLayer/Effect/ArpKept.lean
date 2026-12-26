@@ -61,7 +61,7 @@ def heldParts (s : ArrayLink) := (settingParts s, broadcastParts s)
 /-- The IPv4 addresses of the link, which only `Link::address4` changes. -/
 def addressParts (s : ArrayLink) := (s.addresses, s.addresses_len)
 
-/-- The IPv4 addresses and the ARP timer. Of the steps that leave the ARP table only `Link::address4` changes them. -/
+/-- The IPv4 addresses and the ARP timer. Of the steps that leave the ARP table only `Link::address4` and `Link::ask_at` change them. -/
 def timerParts (s : ArrayLink) := (addressParts s, s.arp_due)
 
 /-- A step that leaves the ARP table, the settings and the directed broadcasts, moves the link's clock as `ClockOn`
@@ -180,12 +180,13 @@ theorem owe_nd_step_kept {s s' : ArrayLink} {out : ndwire.NdOut} {b : Bool}
     (h : discovery.Link.owe_nd Mem s out = ok (b, s')) : StepKept s s' :=
   owed_step_kept (owe_nd_keeps_parts Mem h) (owe_nd_room Mem h)
 
-theorem ask_at_step_kept {s s' : ArrayLink} {at_ : U64} (h : Link.ask_at Mem s at_ = ok s') : StepKept s s' := by
+/-- The ARP timer moves, and the rest stays. -/
+theorem ask_at_step_kept {s s' : ArrayLink} {at_ : U64} (h : Link.ask_at Mem s at_ = ok s') : StepKept s s' True := by
   have keep := ask_at_keeps_parts Mem h
-  refine .kept ?_
-  simp only [keptParts, heldParts, settingParts, broadcastParts, addressParts, readyParts, keep.device_mtu,
-    keep.addresses, keep.addresses_len, keep.broadcasts_capacity, keep.ipv4_broadcasts, keep.broadcasts_len, keep.neighbours,
-    keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd, keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
+  refine ⟨⟨⟨keep.neighbours, keep.neighbours_used, keep.neighbour_hint⟩, by rw [keep.now],
+    by simp only [heldParts, settingParts, broadcastParts, keep.device_mtu, keep.broadcasts_capacity,
+      keep.ipv4_broadcasts, keep.broadcasts_len], (congrArg (·.val) keep.owed_up_len).ge, .inl trivial⟩, fun ready => ready.unread ?_⟩
+  simp only [readyParts, keep.nd, keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
 
 theorem address4_step_kept {s s' : ArrayLink} {req : fictionet_interface_packets.Address4Request}
     (h : Link.address4 Mem s req = ok s') : StepKept s s' True := by
