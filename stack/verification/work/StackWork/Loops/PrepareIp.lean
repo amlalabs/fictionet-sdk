@@ -1,14 +1,13 @@
 import StackProofs.Lemmas.StackMemory
 import LinkLayer.Inv.State.Memory
 import CoreProofs.Lemmas.CountedBound
-import FictionetStackCounted.IpArena
-import FictionetStackCounted.tx_Stack_prepare_ip
+import FictionetStackCounted.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
 
 /-! # Work composition for preparing IP output
 
 One IP prepare; when it yields a unit, one link header, then either the
-link's retry request (header later) or IP's unsent report (header never);
-then the link deadline sync. -/
+a check whether to put the lookup off and, if needed, a Link retry request
+(header later), or IP's unsent report (header never). Then sync the Link deadline. -/
 
 open Aeneas Aeneas.Std Result Counted
 open LinkLayerState
@@ -24,15 +23,24 @@ private abbrev unsent (RA MB : Usize) := fictionet_layer_ip.Counted.Ip.Insts.Fic
 private abbrev header := fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem
 private abbrev wantRetry := fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry Mem
 
+private theorem puts_off_work {R MB : Usize} (self : Stack R MB)
+    (request : fictionet_interface_packets.Frame U32) (K : Nat)
+    (knownCost : Bounded (fictionet_layer_link.Counted.Link.takes_known Mem self.link request.next_hop) K) :
+    Bounded (tx.Stack.puts_off self request) (1 + K) := by
+  unfold tx.Stack.puts_off
+  apply Bounded.bind_tick
+  cases self.lookups <;> bound_walk <;> omega
+
 theorem tx.Stack.prepare_ip_work {RA MB : Usize} (self : Stack RA MB)
-    (P H W U : Nat)
+    (P H K W U : Nat)
     (prepareCost : Bounded (prepare RA MB self.ip self.last_now) P)
     (headerCost : ∀ request, Bounded (header self.link request) H)
+    (knownCost : ∀ link hop, Bounded (fictionet_layer_link.Counted.Link.takes_known Mem link hop) K)
     (wantCost : ∀ link request, Bounded (wantRetry link self.last_now request) W)
     (unsentCost : ∀ (ip : StackEffect.StackIp RA MB) why,
       Bounded (unsent RA MB ip self.last_now why) U) :
     Bounded (tx.Stack.prepare_ip self)
-      (1 + (P + (H + (max W U + Stack.sync_link_due.cost)))) := by
+      (1 + (P + (H + (max (1 + K + W) U + Stack.sync_link_due.cost)))) := by
   unfold tx.Stack.prepare_ip
   apply Bounded.bind_tick
   apply Bounded.bind prepareCost
@@ -42,7 +50,7 @@ theorem tx.Stack.prepare_ip_work {RA MB : Usize} (self : Stack RA MB)
   | some unit =>
     apply Bounded.bind (headerCost unit.requested)
     rintro ⟨sending, headed⟩
-    apply Bounded.bind (K₁ := max W U) (K₂ := Stack.sync_link_due.cost)
+    apply Bounded.bind (K₁ := max (1 + K + W) U) (K₂ := Stack.sync_link_due.cost)
     · cases sending with
       | Now hdr =>
         apply Bounded.bind_lift
@@ -52,13 +60,21 @@ theorem tx.Stack.prepare_ip_work {RA MB : Usize} (self : Stack RA MB)
           (fun _ => Bounded.pure _)).mono
         omega
       | Later =>
-        apply (Bounded.bind (K₂ := 0) (wantCost headed unit.requested)
-          (fun pair => by rcases pair with ⟨_, _⟩; exact Bounded.pure _)).mono
-        omega
+        refine (Bounded.bind (K₂ := W)
+          (puts_off_work { self with link := headed, ip := ip } unit.requested K
+            (knownCost headed unit.requested.next_hop)) ?_).mono (by omega)
+        rintro ⟨off, looked⟩
+        apply Bounded.bind (K₁ := W) (K₂ := 0)
+        · apply Bounded.ite_same
+          · exact fun _ => Bounded.pure_le _ _
+          · intro _
+            exact Bounded.bind (K₂ := 0) (wantCost looked.link unit.requested)
+              (fun ⟨_, _⟩ => Bounded.pure _)
+        · exact fun ⟨_, _⟩ => Bounded.pure _
       | Never why =>
         apply (Bounded.bind (K₂ := 0) (unsentCost ip why) (fun _ => Bounded.pure _)).mono
         omega
-    · rintro ⟨link, ip1, result⟩
+    · rintro ⟨stack, result⟩
       apply Bounded.bind (K₂ := 0) (Stack.sync_link_due.bounded _)
       intro final
       exact Bounded.pure _
