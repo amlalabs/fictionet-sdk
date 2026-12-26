@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.DialNow
 import StackProofs.Top.Accept.DialUnsent
 import StackProofs.Top.Accept.EcnHeldOfHold
+import StackProofs.Top.Accept.FinalOpenSyns
 import StackProofs.Top.Accept.HeldBack
 import StackProofs.Top.Accept.LostHop
 import StackProofs.Top.Accept.StoppedLate

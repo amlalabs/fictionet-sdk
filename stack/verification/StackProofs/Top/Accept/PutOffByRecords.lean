@@ -56,7 +56,7 @@ private theorem rows_due (reached : PublicReached p state m) : RowsDue state.ifa
     exact due
 
 /-- A lookup that waits at the time of the rest waits by Link's record. -/
-private theorem waits_by_record (stood : Stood o s n state m g r) (rest : AtRest state t.val) {address : U32}
+theorem waits_by_record (stood : Stood o s n state m g r) (rest : AtRest state t.val) {address : U32}
     (waits : Waits4 state.ifaceState.stack.link address t) :
     LinkWaits s r (bytes4 address) ∨ NoRequestYet s r t.val (bytes4 address) := by
   have ⟨reached, holds⟩ := And.intro stood.with_.reached stood.with_.holds

@@ -36,7 +36,7 @@ theorem Hops6.start {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six�
     {ctor : Whole.State → Prop} (start : ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor st)
     (router : ∀ g, six₀.table.defaultRouter = some g → g.length = 16) : Hops6 st := by
   obtain ⟨-, -, -, -, ⟨paths, owed, -⟩, ⟨six, -⟩, -⟩ := start
-  exact ⟨six ▸ router, by rw [SixRoutes, paths.1]; nofun, by rw [owed]; nofun⟩
+  exact ⟨six ▸ router, by rw [SixRoutes, Routes6, paths.1]; nofun, by rw [owed]; nofun⟩
 
 private theorem routerOf_length {a : U128} {g : List UInt8} (is_ : routerOf a = some g) : g.length = 16 := by
   unfold routerOf at is_
@@ -47,7 +47,7 @@ private theorem Hops6.taken (hops : Hops6 st) (step : TakenStep wide cfg ipChoic
     (routed : q'.owed = st.q.owed ++ owedMadeBy ev → ∀ f ∈ owedMadeBy ev, 40 ≤ f.bytes.length →
       byteAt f.bytes 0 / 16 = 6 → f.nextHop.length = 16) : Hops6 { st with q := q' } where
   router := by dsimp only; rw [takenStep_six step]; exact hops.router
-  routes := takenStep_routes6 step gateways hops.routes hops.owed
+  routes := takenStep_routes6 step gateways hops.routes
   owed := takenStep_owed6 step gateways hops.routes hops.owed fun f member => by
     by_cases six : touchesHops4 ev = false
     · have packet := takenStep_makes6 six step member

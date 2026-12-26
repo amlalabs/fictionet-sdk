@@ -20,6 +20,16 @@ def OfSend : Whole.Ev → Prop
   | .send4 .. | .send4Unsent .. | .send4Refused .. | .send6 .. | .send6Unsent .. | .send6Refused .. => True
   | _ => False
 
+/-- What asks the link for a next hop for a transport is one of two events. -/
+theorem unsent_event {H : Whole.Hosts} {ch : Whole.Choices} {e : Whole.Ev} {req : Whole.SendRequest}
+    {hop : List UInt8} {bytes tos : Nat} (asked : .request req ∈ (Whole.whole H ch).above e)
+    (gave : .request hop bytes tos ∈ (Whole.whole H ch).down e) :
+    (∃ now clock why, e = .send4Unsent now clock req why hop bytes tos) ∨
+      ∃ now why, e = .send6Unsent now req why hop bytes tos := by
+  cases e <;> rcases asked with _ | ⟨_, ⟨⟩⟩ <;> rcases gave with _ | ⟨_, ⟨⟩⟩
+  · exact .inl ⟨_, _, _, rfl⟩
+  · exact .inr ⟨_, _, rfl⟩
+
 /-- Only a SEND is refused. -/
 theorem of_refused {H : Whole.Hosts} {ch : Whole.Choices} {e : Whole.Ev} {why : StackBoundary.SendRefusal}
     (up : .refused why ∈ (Whole.whole H ch).up e) : OfSend e := by

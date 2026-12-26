@@ -1,6 +1,6 @@
 import IpLayer.Top.Form.MarkedAddresses
 import LinkLayer.Top.AssignedKept
-import StackProofs.Lemmas.TookMem
+import StackProofs.Top.Accept.BelowCrossed
 import StackProofs.Top.Accept.IpHeldStep
 import StackProofs.Top.Accept.LinkAsked
 import StackProofs.Top.Glue.PollReportsRest
@@ -36,22 +36,7 @@ private theorem report_crossed (before_ : PublicReached p before m) (after_ : Pu
     (took : .linkAddress (.assigned (natBytes 16 a.val)) ∈
       (PublicObservation.ipSteps seen).flatMap (ipNativeRoutedBelow m.base.ipCfg)) :
     toldAssigned (ip6Of a) ∈ (PublicObservation.linkSteps seen).flatMap (linkConfigRfc m.base.linkCfg).up := by
-  have ip := after_.crossed.ip
-  have link := after_.crossed.lower.lower
-  have linked := after_.crossed.lower.linked.up
-  rw [follows.base, follows.ipLog, follows.ipEvents] at ip
-  rw [follows.base, follows.linkLog, follows.linkEvents, m.base.linkRfc] at link
-  rw [follows.linkEvents, follows.ipEvents, ups_append, came_append, List.map_append,
-    before_.crossed.lower.linked.up] at linked
-  have was := before_.crossed.lower.lower
-  rw [m.base.linkRfc] at was
-  obtain ⟨-, -, gave, -⟩ := was.step link
-  change _ ∈ (PublicObservation.ipSteps seen).flatMap
-    (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix).below at took
-  rw [(before_.crossed.ip.step ip).1] at took
-  obtain ⟨x, came_, _, is⟩ := (mem_tookBelow took).resolve_right (by rintro ⟨_, no | no | no⟩ <;> cases no)
-  have up := List.append_cancel_left linked ▸ List.mem_map_of_mem came_
-  obtain ⟨_, made, reads⟩ := LinkMtu.forall₂_mem_left gave up
+  obtain ⟨x, _, is, _, made, reads⟩ := below_crossed before_ after_ follows took
   rcases x with ((_ | _ | _) | report | _ | _) | _ <;> try cases is
   cases report with
   | Assigned b =>

@@ -7,6 +7,7 @@ import StackProofs.Top.Accept.FinalDone
 import StackProofs.Top.Accept.FinalOpenAnswered
 import StackProofs.Top.Accept.FinalRecords
 import StackProofs.Top.Accept.FinalShows
+import StackProofs.Top.Accept.Hop6
 import StackProofs.Top.Accept.KeepsJoined
 import StackProofs.Top.Accept.LateRefused
 import StackProofs.Top.Accept.LimitsKeptStep
@@ -72,6 +73,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     assigned := fun ethernet =>
       have ethernet := (congrArg (·.medium) c.ordered.valid.follows.base).symm.trans ethernet
       (c.stood.assigned ethernet).step c.stood.with_.reached c.there c.ordered.valid.follows c.saw ipHeld ethernet
+    routers := c.routersStand
     stations := c.stood.stations.step c.stood.with_.reached (clocked_of_stands c.stood.with_.standsAt call c.ran.shown)
       c.stood.with_.settings.limit c.ordered c.there c.low c.ran c.ipTimes tells
     lost := c.lostPlaced c.stood.lost
@@ -80,7 +82,8 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     limits := c.limitsKept c.stood.limits tells with_
     services := c.servicesKept c.stood.services
     answers := c.answersKept tells with_
-      (tcp.inTime.host_clock with_.program c.there with_.holds with_.records) }
+      (tcp.inTime.host_clock with_.program c.there with_.holds with_.records)
+    installs := c.stood.installs.step fun a new => (shows.settings.link4 _ new).2 a rfl }
 
 /-- **The law of one call.** NOT proved: see the FinalOpen files. -/
 theorem callReplays (s : Settings) (n : Nat) :
