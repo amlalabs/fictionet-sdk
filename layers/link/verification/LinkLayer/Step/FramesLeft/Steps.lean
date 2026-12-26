@@ -104,7 +104,7 @@ theorem apply6_frames {address : U128} {after : Option nd.Entry} {actions : nd.A
         subst note
         have cache := (give_up_place_fields giveUp).2.1
         rw [← cache] at read rowless
-        refine (give_up_place_frames giveUp).trans (finish_apply6_frames placed.finish (.refl _ _) ?_)
+        refine (give_up_place_frames giveUp).trans (finish_apply6_frames placed.finish (by frame_same) ?_)
         rw [← List.set_set (a := nd.NO_NEIGHBOUR6)]
         have zero : nd.NO_NEIGHBOUR6.address = 0#u128 := by simp [nd.NO_NEIGHBOUR6]
         refine (asksLeft_new (List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1) zero (fun used n member => ?_)

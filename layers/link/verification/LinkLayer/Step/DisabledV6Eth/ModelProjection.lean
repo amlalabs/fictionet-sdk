@@ -413,7 +413,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
             subst hf_eq
             rw [hst_s.2.1] at hof'; cases hof'
         | _ =>
-          obtain ⟨arp', m, hst_s, hm, hq', -, hmed⟩ := LinkStep.station_iff.mp hst
+          obtain ⟨arp', m, hst_s, -, hq', -, -, told⟩ := LinkStep.station_iff.mp hst
           subst hq'
           have hst_real : _root_.Link.Calls.Step c q_real_m (.station se) q_real_f := by
             refine LinkStep.station_iff.mpr ⟨arp', false,
@@ -421,7 +421,8 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
                 missed := by rw [hse]; first | exact missedAt_false_of_not_overdue hmiss_m (hnod_real _) | exact hmiss_m.symm,
                 next := by cases q with | mk _ _ _ nd0 _ => cases nd0; simp only [q_real_f, q_real_m]; have := hmiss; simp only at this; subst this; rfl,
                 ip_not_nd := (fun _ _ _ hc => by rw [hse] at hc; cases hc),
-                medium := Or.inr hbare }⟩
+                medium := Or.inr hbare,
+                told := hse ▸ told }⟩
           refine ⟨es_m ++ [.station se], .snoc hrun_m hst_real,
             by rw [List.flatMap_append, List.flatMap_append, hbm, hse]; rfl,
             by rw [List.flatMap_append, ham, hse]; rfl,
