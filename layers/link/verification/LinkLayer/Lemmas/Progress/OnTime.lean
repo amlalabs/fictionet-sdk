@@ -202,9 +202,11 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
       not_overdue := not_late_started hnod
       transmits_one := by rw [inv.transmits_eq, inv.dad_one]; rfl
       bareIp_false := inv.bareIp_false
-      mtu_bounds := by rw [inv.vars_eq, inv.device_mtu_eq]; exact inv.mtu_bounds
+      mtu_bounds := by
+        change _root_.Link.Nd.Host.minLinkMtu ≤ q.nd.vars.linkMtu ∧ q.nd.vars.linkMtu ≤ _
+        rw [inv.vars_eq, inv.device_mtu_eq]; exact inv.mtu_bounds
       own_nodup := hown_nodup
-      own_valid := fun o ho => by
+      own_valid := fun o (ho : o ∈ q.nd.own) => by
         rw [inv.own_eq, List.mem_filterMap] at ho
         obtain ⟨o', ho'_take, ho'_eq⟩ := ho
         obtain ⟨i, hi_len, ho'_get⟩ : ∃ i < s.nd.own_len.val, s.nd.own.val[i]? = some o' := by
@@ -231,7 +233,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
                   valid_none := rfl, preferred_none := rfl
                   not_optimistic := fun b hb => by cases hb; rfl }
         | Duplicate => simp [hs'] at ho'_eq
-      dad_inv := fun o ho d hst => by
+      dad_inv := fun o (ho : o ∈ q.nd.own) d hst => by
         rw [inv.own_eq, List.mem_filterMap] at ho
         obtain ⟨o', ho'_take, ho'_eq⟩ := ho
         obtain ⟨i, hi_len, ho'_get⟩ : ∃ i < s.nd.own_len.val, s.nd.own.val[i]? = some o' := by
@@ -268,6 +270,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
         have n_cf := inv.cache_fields n hn_mem hnz
         have hsent_eq := n_cf.sent_eq
         have hsent_le := n_cf.sent_le
+        change q.nd.sent a ≤ 3
         rw [← ha_eq, ← hsent_eq hlive]; exact hsent_le
       owedNs_nodup := inv.owedNs_perm.nodup_iff.mpr howedNs_nodup_raw
       owedNs_uniq := fun a act₁ act₂ h1 h2 => by
@@ -323,7 +326,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 have heq' := huniq_cache n n' hn_mem hm' hnz hp'.1 (by rw [ha_eq, hp'.2])
                 subst heq'; simp [hlive]
             refine ⟨by rw [hmem_dom]; left; rw [List.mem_filterMap]; exact ⟨n, hn_mem, by simp [bne_iff_ne.mpr hnz, hinc, ha_eq]⟩,
-              by rw [← ha_eq, ← hsent_eq hlive]; exact hslt,
+              by change q.nd.sent a < 3; rw [← ha_eq, ← hsent_eq hlive]; exact hslt,
               Or.inl ⟨hact_eq.symm, readEntry n.entry, hfind_n, by simp [readEntry, readReach, hinc]⟩⟩
           | Unicast =>
             simp only [hwn, readSolicit, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hneq
@@ -353,7 +356,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 have heq' := huniq_cache n n' hn_mem hm' hnz hp'.1 (by rw [ha_eq, hp'.2])
                 subst heq'; simp [hlive]
             refine ⟨by rw [hmem_dom]; left; rw [List.mem_filterMap]; exact ⟨n, hn_mem, by simp [bne_iff_ne.mpr hnz, hprb, ha_eq]⟩,
-              by rw [← ha_eq, ← hsent_eq hlive]; exact hwn_res.1,
+              by change q.nd.sent a < 3; rw [← ha_eq, ← hsent_eq hlive]; exact hwn_res.1,
               Or.inr ⟨hact_eq.symm, readEntry n.entry, hfind_n, by simp [readEntry, readReach, hprb]⟩⟩
       owedNa_inv := fun sol hsol => by
         have hlive_mem := hperm.mem_iff.mp hsol
@@ -371,7 +374,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
           rw [hdst_eq, hmcast] at hrl
           simp only [Bool.false_eq_true, ↓reduceIte] at hrl
           simp [hrl]
-      routers_dom := fun a d hr => by
+      routers_dom := fun a d (hr : q.nd.routers a = some d) => by
         rw [inv.routers_eq] at hr
         cases hf : s.nd.routers.val.find? (fun r => r.address != 0#u128 && decide (ip6Of r.address = a)) with
         | none => rw [hf] at hr; cases hr
@@ -399,7 +402,8 @@ theorem settled_finishes {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _ro
   obtain ⟨dom, rdom, si⟩ := stateInv_to_simInv inv hnm hnod hclk hperm hnodrop
   obtain ⟨ext, fin, post⟩ := sim_finish inv.answerOnlyKnownNs_eq
     (fun k hk => by rw [inv.maxResolutionOwedUp_eq] at hk; cases hk; decide) si
-  have post := post.started hclk le_rfl inv.ipv6_enabled hnm hnod
+  have post := SimFinishPost.started (q := { q with arp := { q.arp with owed := [] } }) hclk le_rfl
+    inv.ipv6_enabled hnm hnod post
   exact ⟨_, fin, own_append own post.own,
     from_append (fun e member t' time => by rw [untimed e member] at time; cases time) post.from_at,
     runs_append sent post.runs, post.done⟩
@@ -589,7 +593,7 @@ theorem quiescent_finished {c : _root_.Link.Calls.Config} {s : ArrayLink}
 /-! ## Section 5: Combined progress rank `linkRank` -/
 
 /-- Pure `Nat` value of `discovery.Link.next_due`. -/
-def pureNextDue (s : ArrayLink) : Nat :=
+noncomputable def pureNextDue (s : ArrayLink) : Nat :=
   let d0 := s.nd.solicit_at.val
   let d1 := (s.nd.own.val.take s.nd.own_len.val).foldl
     (fun acc o => match o.state with | .Tentative => min acc o.deadline.val | _ => acc) d0
