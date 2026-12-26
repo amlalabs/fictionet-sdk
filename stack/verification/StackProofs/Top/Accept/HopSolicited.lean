@@ -205,8 +205,8 @@ theorem NoNewLookup.of_step {q q' : State} {e : Ev} (step : _root_.Link.Calls.St
     obtain ⟨-, -, -, -, _, -, step⟩ := step
     have freed {til b} (is : (if b = a then none else q.nd.failedUntil b) = some til) : q.nd.failedUntil b = some til := by grind
     cases claim <;> dsimp only [EvictClaim.Removes] at step
-    case' peer => rcases step with step | step
-    case' send | router => rcases step with step | step | step
+    case' peer | send => rcases step with step | step
+    case' router => rcases step with step | step | step
     all_goals first
       | (obtain ⟨-, -, rfl⟩ := step; exact ⟨id, freed⟩)
       | (obtain ⟨_, -, -, rfl⟩ := step; exact ⟨(entry t a none).count, id⟩)

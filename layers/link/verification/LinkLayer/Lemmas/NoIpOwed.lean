@@ -153,12 +153,7 @@ theorem noIpOwed_of_step {q q' : State} {e : Ev} (step : Step c q e q') (none_ :
   | evict _ claim _ =>
     obtain ⟨_, _, _, _, _, _, removes⟩ := step
     cases claim with
-    | peer _ => rcases removes with ⟨_, -, -, -, -, rfl⟩ | ⟨-, -, rfl⟩ <;> exact none_
-    | send _ =>
-      rcases removes with ⟨_, -, -, -, -, rfl⟩ | ⟨_, -, -, -, rfl⟩ | ⟨-, -, rfl⟩
-      · exact none_
-      · exact none_.push (cap := none) (by simp) (.inr rfl)
-      · exact none_
+    | peer _ | send _ => rcases removes with ⟨_, -, -, -, -, rfl⟩ | ⟨-, -, rfl⟩ <;> exact none_
     | router _ =>
       rcases removes with ⟨_, -, -, -, rfl⟩ | ⟨_, -, -, rfl⟩ | ⟨-, -, rfl⟩
       · exact none_.push (cap := none) (by simp) (.inr rfl)
