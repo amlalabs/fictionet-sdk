@@ -10,7 +10,6 @@ owed ICMP settlement, reassembly expiry, and final ICMP head check), preserving
 discharged separately from the idle-reassembly case. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
-open StackDriven.Prepare (ipLayer)
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
