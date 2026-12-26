@@ -33,7 +33,8 @@ theorem Framed.source {frame : Slice U8} {source : Std.Array U8 6#usize} {kind :
   obtain ⟨to_, header⟩ := framed.header
   have cut : (frame.val.drop 6).take 6 = ((frame.val.take 14).drop 6).take 6 := by
     rw [List.drop_take, List.take_take]; rfl
-  rw [cut, header, List.drop_left' to_.property, List.take_left' source.property]
+  have six (address : Std.Array U8 6#usize) : address.val.length = 6 := address.property
+  rw [cut, header, List.drop_left' (six to_), List.take_left' (six source)]
 
 /-- Octets 12 and 13 are the EtherType. -/
 theorem Framed.kind {frame : Slice U8} {source : Std.Array U8 6#usize} {kind : U16}
@@ -79,7 +80,8 @@ private theorem from_part {r : core.ops.range.RangeFrom Usize} {part : Slice U8}
 private theorem Framed.behind {frame next : Slice U8} {source : Std.Array U8 6#usize} {kind : U16}
     (framed : Framed out frame source kind) {at_ : Nat} {written : List U8} (after : 14 ≤ at_)
     (is : next.val = frame.val.setSlice! at_ written) : Framed out next source kind := by
-  refine ⟨Eq.trans (by simp [Slice.length, is]) framed.length, framed.header.imp fun _ header => header ▸ ?_⟩
+  obtain ⟨to_, header⟩ := framed.header
+  refine ⟨Eq.trans (by simp [Slice.length, is]) framed.length, to_, Eq.trans ?_ header⟩
   rw [is]
   refine List.ext_getElem? fun i => ?_
   by_cases inside : i < 14
@@ -231,7 +233,7 @@ theorem write_request_framed (ran : Link.write_request mem s out = ok (s_, out_)
     obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, wrote, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
-    exact .inr ((Library.ok_pair_inj ran).2 ▸ write_arp_framed wrote)
+    exact .inr ((Library.ok_pair_inj ran).2 ▸ write_arp_framed (mem := mem) wrote)
 
 /-- `emit_dad` writes a frame of Neighbor Discovery. -/
 theorem emit_dad_discovery {place : Usize} (ran : discovery.Link.emit_dad mem s now place out = ok (s_, out_)) :
