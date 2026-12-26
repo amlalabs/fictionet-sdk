@@ -73,10 +73,10 @@ inductive LinkTold : List (Nat × List U8) → ArrayLink → Prop
   | other {told s s_} (before : LinkTold told s) (call : OtherCall s s_) : LinkTold told s_
 
 /-- Every link that calls lead to has its list. -/
-theorem LinkCalled.told {places : Usize} {defers : Prop} {s : ArrayLink}
-    (h : LinkCalled places defers s) : ∃ told, LinkTold told s := by
+theorem LinkCalled.told {config : memory.Config} {defers : Prop} {s : ArrayLink}
+    (h : LinkCalled config defers s) : ∃ told, LinkTold told s := by
   induction h with
-  | new ran _ => exact ⟨_, .new ran⟩
+  | new ran => exact ⟨_, .new ran⟩
   | learn _ ran ih => exact ⟨_, ih.choose_spec.learn ran⟩
   | arrive _ ran ih => exact ⟨_, ih.choose_spec.arrive ran⟩
   | advance _ ran ih => exact ⟨_, ih.choose_spec.other (.advance ran)⟩

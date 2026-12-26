@@ -105,13 +105,8 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
     replace hstep := LinkStep.evict_iff.mp hstep
     obtain ⟨_, hstep⟩ := hstep
     cases cl with
-    | peer =>
+    | peer | send =>
       rcases hstep.body with ⟨_, _, _, _, _, hq'⟩ | ⟨_, _, hq'⟩
-      · rw [hq']; simp [_root_.Link.Calls.NdState.setEntry]
-      · rw [hq']
-    | send =>
-      rcases hstep.body with ⟨_, _, _, _, _, hq'⟩ | ⟨_, _, _, _, hq'⟩ | ⟨_, _, hq'⟩
-      · rw [hq']; simp [_root_.Link.Calls.NdState.setEntry]
       · rw [hq']; simp [_root_.Link.Calls.NdState.setEntry]
       · rw [hq']
     | router =>

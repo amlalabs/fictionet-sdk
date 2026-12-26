@@ -95,14 +95,9 @@ private theorem evict_frame {c : _root_.Link.Calls.Config}
   have body := step.body
   refine ⟨step.clock_le, ?_⟩
   cases claim with
-  | peer =>
+  | peer | send =>
     rcases body with ⟨_, _, _, _, _, next⟩ | ⟨_, _, next⟩ <;> subst next <;>
       exact ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
-  | send =>
-    rcases body with ⟨_, _, _, _, _, next⟩ | ⟨_, _, _, _, next⟩ | ⟨_, _, next⟩ <;> subst next
-    · exact ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
-    · exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
-    · exact ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
   | router =>
     rcases body with ⟨_, _, _, _, next⟩ | ⟨_, _, _, next⟩ | ⟨_, _, next⟩ <;> subst next
     · exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩

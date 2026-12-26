@@ -50,18 +50,9 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     have hmf := hm_false_of hstep.missed
     have hb := hstep.body
     cases cl with
-    | peer =>
+    | peer | send =>
       rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
       · refine ⟨hmf, fun hov => hnod (overdue_after_collect hov),
-          owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
-      · exact ⟨hmf, hnod, hcomp, hnoexp⟩
-    | send =>
-      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
-      · refine ⟨hmf, fun hov => hnod (overdue_after_collect hov),
-          owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
-      · refine ⟨hmf, fun hov => hnod (overdue_after_collect (m := m)
-            (by simpa [Late, _root_.Link.Calls.NdState.test,
-              _root_.Link.Calls.NdState.dadRetryAt] using hov)),
           owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
       · exact ⟨hmf, hnod, hcomp, hnoexp⟩
     | router =>

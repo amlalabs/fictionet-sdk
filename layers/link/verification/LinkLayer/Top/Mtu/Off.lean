@@ -199,12 +199,7 @@ theorem step_keeps {c : Config} {q q' : State} {e : Ev} (st : Step c q e q') : K
   case evict claim _ =>
     obtain ⟨-, -, -, -, _, -, gone⟩ := st
     cases claim with
-    | peer => obtain ⟨_, -, -, -, -, rfl⟩ | ⟨-, -, rfl⟩ := gone <;> exact .same rfl rfl
-    | send =>
-      obtain ⟨_, -, -, -, -, rfl⟩ | ⟨_, -, -, -, rfl⟩ | ⟨-, -, rfl⟩ := gone
-      · exact .same rfl rfl
-      · exact .append rfl rfl (unreachable_notice _)
-      · exact .same rfl rfl
+    | peer | send => obtain ⟨_, -, -, -, -, rfl⟩ | ⟨-, -, rfl⟩ := gone <;> exact .same rfl rfl
     | router =>
       obtain ⟨_, -, -, -, rfl⟩ | ⟨_, -, -, rfl⟩ | ⟨-, -, rfl⟩ := gone
       · exact .append rfl rfl (unreachable_notice _)

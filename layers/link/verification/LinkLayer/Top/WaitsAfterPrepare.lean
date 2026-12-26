@@ -28,7 +28,7 @@ private theorem LookupOwed.prepared {address : U32} (held : LookupOwed waiting a
     fun _ => after.waits (eth.prepare ran) free wakes soon⟩
 
 /-- Asked again, Link gives the same answer. -/
-theorem LinkCalled.later_again {places : Usize} {defers : Prop} (called : LinkCalled places defers link)
+theorem LinkCalled.later_again {config : memory.Config} {defers : Prop} (called : LinkCalled config defers link)
     {request : fictionet_interface_packets.Frame U32} (later : linkLayer.header link request = ok (.Later, headed)) :
     linkLayer.header headed request = ok (.Later, headed) := by
   obtain ⟨_, once, twice, -⟩ :=
@@ -37,7 +37,7 @@ theorem LinkCalled.later_again {places : Usize} {defers : Prop} (called : LinkCa
   exact twice
 
 /-- Link had nothing to do, answered `Later` for an IPv4 hop, looked the hop up and prepared its next frame. -/
-theorem asked_waits {places : Usize} {defers : Prop} (called : LinkCalled places defers link)
+theorem asked_waits {config : memory.Config} {defers : Prop} (called : LinkCalled config defers link)
     (never : link.deferred = .Never)
     (idle : Idle link)
     (low : link.now.val < U64.max / 2) (same : now.val ≤ link.now.val)

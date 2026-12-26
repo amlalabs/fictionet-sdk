@@ -136,22 +136,20 @@ inductive TcpRetryOps
   | ethLinkWait {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
       {set set' : Sockets} {unit : layer.Header (IpSend U32 Unit)}
       {offered marked afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {ipHdr : layer.Header (Frame U32)}
-      {linkWaiting : StackDriven.LinkState} {token : Option U64}
+      {asked : Stack R MB} {token : Option U64}
       (tcpPrep : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok (some unit, offered))
       (carried : Link.supports_family linkMem s.stack.link unit.requested.destination = ok true)
       (ipReady : (ipLayer R MB).header s.stack.ip unit.requested = ok (.Now ipHdr, s.stack.ip))
       (sendTo : Link.send_to linkMem s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
       (linkPrep : Link.prepare_header linkMem s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
       (linkHdr : linkTakes.LayerInst.header s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
-      (linkWant : linkTakes.LayerInst.want s.stack.link s.stack.last_now ipHdr.requested = ok linkWaiting)
-      (resolving : linkTakes.LayerInst.resolving_v6 linkWaiting ipHdr.requested = ok (token, linkWaiting))
+      (asks : StackEffect.Tx.ask { s.stack with turn := .First } s.stack.last_now ipHdr.requested = ok asked)
+      (resolving : linkTakes.LayerInst.resolving_v6 asked.link ipHdr.requested = ok (token, asked.link))
       (recorded : (match (generalizing := false) token with
         | none => ok offered
         | some hop => (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).waiting_for_v6 offered hop) = ok marked)
       (tcpDefer : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).deferred marked s.stack.last_now = ok afterTcp)
-      (ifaceEq : s' = { s with stack := { s.stack with
-        link := linkWaiting, turn := .Second,
-        link_due := if linkWaiting.due < linkWaiting.arp_due then linkWaiting.due else linkWaiting.arp_due } })
+      (ifaceEq : s' = { s with stack := lookupWaitState asked .Second })
       (devEq : dev' = dev) (txTrace : TxDeviceTrace driver ts dev [] dev')
       (socketsEq : set' = { set with tcp := { set.tcp with host := afterTcp } })
       (netWrite : TransportRetryNetworkWrite s.stack s'.stack) :
@@ -246,14 +244,9 @@ theorem tcp_eth_step_retry_operations
       obtain ⟨hCarried, hIpReady⟩ := tx_ip_header_inv ((StackEffect.Tx.tx_ip_header_turn _ .First _).trans hTxHdr)
       obtain ⟨rfl, hLinkPrep⟩ := link_send_to_later hSendTo
       have hLinkHdr := (LinkEffect.send_to_header linkMem s.stack.link _ .Later s.stack.link hLinkPrep).2
-      obtain ⟨linkWaiting, token, marked, hLinkWant, hResolving, hRec, hTcpDefer, hStEq⟩ :=
-        tcp_defer_eth_operations hDeferEth.run
-      have hIfaceEq : s' = { s with stack := { s.stack with
-          link := linkWaiting, turn := .Second,
-          link_due := if linkWaiting.due < linkWaiting.arp_due then linkWaiting.due else linkWaiting.arp_due } } := by
-        rw [← hIface, hStEq]
+      obtain ⟨_, _, _, asks, hResolving, hRec, hTcpDefer, rfl⟩ := tcp_defer_eth_operations hDeferEth.run
       exact .ethLinkWait hTcpPrep hCarried hIpReady hSendTo hLinkPrep hLinkHdr
-        hLinkWant hResolving hRec hTcpDefer hIfaceEq hDev' hTx hSet.symm hNet
+        asks hResolving hRec hTcpDefer hIface.symm hDev' hTx hSet.symm hNet
     | refused hTcpPrep hTxHdr hSendTo hMap hUnsent =>
       obtain ⟨hCarried, hIpReady⟩ := tx_ip_header_inv ((StackEffect.Tx.tx_ip_header_turn _ .First _).trans hTxHdr)
       obtain ⟨rfl, hLinkPrep⟩ := link_send_to_never hSendTo
@@ -287,8 +280,9 @@ inductive TcpRetryNetworkOps
       (tcpPrep : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok (some unit, offered))
       (netHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (.Later, ⟨s.stack.link, s.stack.ip, netPending⟩))
-      (netWant : (networkTakes R MB).LayerInst.want ⟨s.stack.link, s.stack.ip, netPending⟩ s.stack.last_now unit.requested =
-        ok ⟨s'.stack.link, s'.stack.ip, netPending⟩)
+      (netAsked : (networkTakes R MB).LayerInst.want ⟨s.stack.link, s.stack.ip, netPending⟩ s.stack.last_now
+          unit.requested = ok ⟨s'.stack.link, s'.stack.ip, netPending⟩ ∨
+        (⟨s'.stack.link, s'.stack.ip, netPending⟩ : Network R MB) = ⟨s.stack.link, s.stack.ip, netPending⟩)
       (netResolving : (networkTakes R MB).LayerInst.resolving_v6 ⟨s'.stack.link, s'.stack.ip, netPending⟩ unit.requested =
         ok (token, ⟨s'.stack.link, s'.stack.ip, netPending⟩))
       (recorded : (match (generalizing := false) token with
@@ -341,7 +335,7 @@ theorem tcp_retry_network_operations
         (ipMem R MB) s.stack.ip s.stack.last_now unit.requested = _ at hIpWant
       simp only [uncurry_apply_pair, hIpWant, bind_ok]
     have hNoRes := ip_want_keeps_resolving_v6_none (link := s.stack.link) (pending := netPending) hIpHdr hIpWant
-    rw [hIfaceEq]; exact .deferred hTcpPrep hNetHdr hNetWant hNoRes rfl hTcpDefer rfl hSetEq
+    rw [hIfaceEq]; exact .deferred hTcpPrep hNetHdr (.inl hNetWant) hNoRes rfl hTcpDefer rfl hSetEq
   | @ipRefused _ _ _ _ _ _ _ _ unit _ _ why hTcpPrep hIpHdr hTcpUnsent hIfaceEq _ _ hSetEq _ =>
     have hNetHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (.Never why, ⟨s.stack.link, s.stack.ip, netPending⟩) := by
@@ -370,8 +364,8 @@ theorem tcp_retry_network_operations
       rw [hIpReady, bind_ok]
       simp only [uncurry_apply_pair, hLinkHdr, bind_ok, hFwd]
     rw [hIfaceEq]; exact .refused hTcpPrep hNetHdr hTcpUnsent rfl rfl rfl hSetEq
-  | @ethLinkWait _ _ _ _ _ _ _ unit _ _ _ ipHdr linkWaiting token hTcpPrep _ hIpReady _ _ hLinkHdr
-      hLinkWant hResolving hRec hTcpDefer hIfaceEq _ _ hSetEq _ =>
+  | @ethLinkWait _ _ _ _ _ _ _ unit _ _ _ ipHdr asked token hTcpPrep _ hIpReady _ _ hLinkHdr
+      asks hResolving hRec hTcpDefer hIfaceEq _ _ hSetEq _ =>
     have hNetHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (.Later, ⟨s.stack.link, s.stack.ip, netPending⟩) := by
       change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
@@ -381,29 +375,33 @@ theorem tcp_retry_network_operations
       change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
         linkMem s.stack.link ipHdr.requested = _ at hLinkHdr
       simp only [hLinkHdr, uncurry_apply_pair, bind_ok]
-    have hNetWant : (networkTakes R MB).LayerInst.want ⟨s.stack.link, s.stack.ip, netPending⟩
-        s.stack.last_now unit.requested = ok ⟨linkWaiting, s.stack.ip, netPending⟩ := by
-      change layer.Chain.Insts.Fictionet_coreLayerLayer.want (ipTakes R MB) (ipLayer R MB)
-        linkTakes linkTold (ipLearns R MB) ⟨s.stack.link, s.stack.ip, netPending⟩ s.stack.last_now unit.requested = _
-      unfold layer.Chain.Insts.Fictionet_coreLayerLayer.want
-      rw [hIpReady, bind_ok, uncurry_apply_pair]
-      change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-        linkMem s.stack.link s.stack.last_now ipHdr.requested = _ at hLinkWant
-      simp only [hLinkWant, bind_ok]
+    have hNetAsked : (networkTakes R MB).LayerInst.want ⟨s.stack.link, s.stack.ip, netPending⟩ s.stack.last_now
+          unit.requested = ok ⟨asked.link, asked.ip, netPending⟩ ∨
+        (⟨asked.link, asked.ip, netPending⟩ : Network R MB) = ⟨s.stack.link, s.stack.ip, netPending⟩ := by
+      rcases StackEffect.Tx.ask_ran asks with ⟨_, hLinkWant, rfl⟩ | rfl
+      · left
+        change layer.Chain.Insts.Fictionet_coreLayerLayer.want (ipTakes R MB) (ipLayer R MB)
+          linkTakes linkTold (ipLearns R MB) ⟨s.stack.link, s.stack.ip, netPending⟩ s.stack.last_now unit.requested = _
+        unfold layer.Chain.Insts.Fictionet_coreLayerLayer.want
+        rw [hIpReady, bind_ok, uncurry_apply_pair]
+        simp only [hLinkWant, bind_ok]
+      · exact .inr rfl
+    have sameIp : asked.ip = s.stack.ip := by rw [StackEffect.Tx.ask_frame asks]
     have hNetRes : (networkTakes R MB).LayerInst.resolving_v6
-        ⟨linkWaiting, s.stack.ip, netPending⟩ unit.requested =
-        ok (token, ⟨linkWaiting, s.stack.ip, netPending⟩) := by
+        ⟨asked.link, asked.ip, netPending⟩ unit.requested =
+        ok (token, ⟨asked.link, asked.ip, netPending⟩) := by
+      rw [sameIp]
       change layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6 (ipTakes R MB) (ipLayer R MB)
-        linkTakes linkTold (ipLearns R MB) ⟨linkWaiting, s.stack.ip, netPending⟩ unit.requested = _
+        linkTakes linkTold (ipLearns R MB) ⟨asked.link, s.stack.ip, netPending⟩ unit.requested = _
       unfold layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6
       rw [hIpReady, bind_ok]
       change (do
-        let (tok, l) ← linkTakes.LayerInst.resolving_v6 linkWaiting ipHdr.requested
+        let (tok, l) ← linkTakes.LayerInst.resolving_v6 asked.link ipHdr.requested
         ok (tok, (⟨l, s.stack.ip, netPending⟩ :
           layer.Chain _ _ (IpSend U32 Unit) (Frame U32) SendRefusal))) =
-        ok (token, ⟨linkWaiting, s.stack.ip, netPending⟩)
+        ok (token, ⟨asked.link, s.stack.ip, netPending⟩)
       rw [hResolving, bind_ok]; rfl
-    rw [hIfaceEq]; exact .deferred hTcpPrep hNetHdr hNetWant hNetRes hRec hTcpDefer rfl hSetEq
+    rw [hIfaceEq]; exact .deferred hTcpPrep hNetHdr hNetAsked hNetRes hRec hTcpDefer rfl hSetEq
   | @ethLinkRefused _ _ _ _ _ _ _ unit _ _ ipHdr why sr hTcpPrep _ hIpReady _ _ hLinkHdr
       hMap hTcpUnsent hIfaceEq _ _ hSetEq _ =>
     have hFits : ipHdr.len.val ≤ U32.max := ipHeaderBound rfl unit.requested ipHdr hIpReady
@@ -447,8 +445,10 @@ theorem tcp_step_retry_frame_and_handoff_state
     subst hIface hDev hSet; exact ⟨hNet, rfl, hTx, rfl, rfl, rfl, rfl, rfl, hReady, ⟨_, _, hPrep⟩⟩
   | familyDisabled hPrep _ _ _ _ _ _ hIface hDev hTx hSet hNet =>
     subst hIface hDev hSet; exact ⟨hNet, rfl, hTx, rfl, rfl, rfl, rfl, rfl, hReady, ⟨_, _, hPrep⟩⟩
-  | ethLinkWait hPrep _ _ _ _ _ _ _ _ _ hIface hDev hTx hSet hNet =>
-    subst hIface hDev hSet; exact ⟨hNet, rfl, hTx, rfl, rfl, rfl, rfl, rfl, hReady, ⟨_, _, hPrep⟩⟩
+  | ethLinkWait hPrep _ _ _ _ _ asks _ _ _ hIface hDev hTx hSet hNet =>
+    subst hIface hDev hSet
+    exact ⟨hNet, rfl, hTx, rfl, rfl, (congrArg Stack.last_now (StackEffect.Tx.ask_frame asks) :), rfl, rfl, hReady,
+      ⟨_, _, hPrep⟩⟩
   | ethLinkRefused hPrep _ _ _ _ _ _ _ hIface hDev hTx hSet hNet =>
     subst hIface hDev hSet; exact ⟨hNet, rfl, hTx, rfl, rfl, rfl, rfl, rfl, hReady, ⟨_, _, hPrep⟩⟩
 
@@ -477,13 +477,5 @@ theorem tcp_step_retry_keeps_network_history
   have hWrite : TransportRetryNetworkWrite s.stack s'.stack :=
     tcp_step_retry_network_write (before := ⟨s, dev, set⟩) (after := ⟨s', dev', set'⟩) step
   exact hWrite.keeps_network_history linkLaws ipLaws live
-
-#print axioms tcp_defer_eth_operations
-#print axioms tcp_ip_step_retry_operations
-#print axioms tcp_eth_step_retry_operations
-#print axioms tcp_step_retry_operations
-#print axioms tcp_retry_network_operations
-#print axioms tcp_step_retry_frame_and_handoff_state
-#print axioms tcp_step_retry_keeps_network_history
 
 end StackGlue.Poll

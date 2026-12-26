@@ -329,8 +329,7 @@ private theorem step_failure_requests {c : _root_.Link.Calls.Config}
     obtain ⟨_, got⟩ := LinkStep.evict_iff.mp step
     have body := got.body
     cases claim with
-    | peer => rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact prior
-    | send => rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact prior
+    | peer | send => rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact prior
     | router => rcases body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact prior
   | address4 rq =>
     cases rq with

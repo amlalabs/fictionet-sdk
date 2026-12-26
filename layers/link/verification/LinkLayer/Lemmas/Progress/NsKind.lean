@@ -294,13 +294,8 @@ theorem step_nsKind {c : _root_.Link.Calls.Config}
     obtain ⟨m, hstep⟩ := hstep
     have hb := hstep.body
     cases cl with
-    | peer =>
+    | peer | send =>
       rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
-      · kind_same (nsKind_setEntry h t a none false)
-      · kind_same h
-    | send =>
-      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
-      · kind_same (nsKind_setEntry h t a none false)
       · kind_same (nsKind_setEntry h t a none false)
       · kind_same h
     | router =>

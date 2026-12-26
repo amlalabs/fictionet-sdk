@@ -112,13 +112,8 @@ private theorem bareIpNotices_step {c : Config}
   | evict _ claim a =>
     obtain ⟨-, -, -, -, _, -, hrem⟩ := st
     cases claim with
-    | peer _ =>
+    | peer _ | send _ =>
       rcases hrem with ⟨_, hc, -⟩ | ⟨-, hf, -⟩
-      · rw [h.cacheNone a] at hc; cases hc
-      · rw [h.failedNone a] at hf; cases hf
-    | send _ =>
-      rcases hrem with ⟨_, hc, -⟩ | ⟨_, hc, -⟩ | ⟨-, hf, -⟩
-      · rw [h.cacheNone a] at hc; cases hc
       · rw [h.cacheNone a] at hc; cases hc
       · rw [h.failedNone a] at hf; cases hf
     | router _ =>

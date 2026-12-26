@@ -281,13 +281,8 @@ theorem silent_step_next {c : _root_.Link.Calls.Config} {T : Nat} {q q' : _root_
     have body := step.body
     have cleared : Stays q.nd (q.nd.setEntry t a none false) := stays_setEntry (fun h => by cases h)
     cases claim with
-    | peer =>
+    | peer | send =>
       rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
-      · exact cleared.trans (by stays_same)
-      · stays_same
-    | send =>
-      rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
-      · exact cleared.trans (by stays_same)
       · exact cleared.trans (by stays_same)
       · stays_same
     | router =>

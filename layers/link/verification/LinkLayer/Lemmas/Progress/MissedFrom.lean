@@ -213,8 +213,7 @@ theorem step_missed_from {c : _root_.Link.Calls.Config}
     have hmiss := hstep.missed
     have hb := hstep.body
     cases cl with
-    | peer => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact (hmiss.mp hm).imp_right fun od => ⟨_, rfl, od⟩
-    | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact (hmiss.mp hm).imp_right fun od => ⟨_, rfl, od⟩
+    | peer | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact (hmiss.mp hm).imp_right fun od => ⟨_, rfl, od⟩
     | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact (hmiss.mp hm).imp_right fun od => ⟨_, rfl, od⟩
   | retargetNa _ _ =>
     replace hstep := LinkStep.retargetNa_iff.mp hstep

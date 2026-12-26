@@ -12,7 +12,7 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 /-- With every row of the table empty, the link knows the hardware address of no neighbour. -/
-theorem LinkCalled.knows_none {places : Usize} {defers : Prop} {s : ArrayLink} (called : LinkCalled places defers s)
+theorem LinkCalled.knows_none {config : memory.Config} {defers : Prop} {s : ArrayLink} (called : LinkCalled config defers s)
     (empty : ∀ row ∈ s.neighbours.val, row.kept = .Empty) (address : U32) (t : U64) :
     Link.lookup Mem s address t = ok none := by
   have table := called.ready.2.1

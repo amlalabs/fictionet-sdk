@@ -98,8 +98,7 @@ private theorem other_keeps {c : _root_.Link.Calls.Config} {q q' : _root_.Link.C
   | evict _ claim =>
     obtain ⟨_, _, _, _, _, _, removes⟩ := step
     cases claim
-    case peer => rcases removes with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl⟩
-    case send => rcases removes with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl⟩
+    case peer | send => rcases removes with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl⟩
     case router => rcases removes with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl⟩
   | collectDest => subst step; exact ⟨rfl, rfl⟩
   | collectRouter =>

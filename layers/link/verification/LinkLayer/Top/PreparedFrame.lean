@@ -106,7 +106,7 @@ theorem emit_not_tcp6 {header} (prepared : linkLayer.prepare s now = ok (some he
     | some x => rw [at_] at named; exact congrArg some (UScalar.eq_of_val_eq named)
 
 /-- **A frame of IPv4 that `wrap` writes, after `header` answered that it may go, is for a next hop of IPv4.** -/
-theorem wrap_ipv4 {places : Usize} {defers : Prop} (called : LinkCalled places defers s) (ethernet : s.medium = .Ethernet)
+theorem wrap_ipv4 {config : memory.Config} {defers : Prop} (called : LinkCalled config defers s) (ethernet : s.medium = .Ethernet)
     {request : fictionet_interface_packets.Frame U32} {header : fictionet_core.layer.Header fictionet_interface_frames.Device}
     (answered : linkLayer.header s request = ok (.Now header, ready))
     (ran : linkLayer.wrap ready now request out = ok (s_, out_)) (ipv4 : word out_.val 12 = 0x0800) :
