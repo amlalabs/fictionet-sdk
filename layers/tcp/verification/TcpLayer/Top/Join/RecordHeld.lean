@@ -118,12 +118,12 @@ theorem open_of_first
     cases no_open_in_later_own record openFirst passiveFirst (k := k + 1) (by rw [split]; exact atZ)
       (Nat.le_add_left 1 k) _ member
 
-/-- A record with an active OPEN whose last connection log has a segment or an OPEN went from each log to the next by a
-segment that reopened it. -/
-theorem reopened_of_going (clean : AllListenStartClean (cs nm))
+/-- A record with an active OPEN goes from each log to the next by a segment that reopens it, up to a log that has a
+segment or an OPEN. -/
+theorem reopened_before (clean : AllListenStartClean (cs nm))
     (opened : ⟨pair, some (.active port remote), .entry (.user t (.openActive (some here) b route))⟩ ∈ subLog nm log)
-    {c : Inc Message} (last : (cs nm).getLast? = some c)
-    (loud : ¬ (NoSegments c.proto ∧ (entries c.log).any Entry.openCall = false)) {k : Nat} {d e : Inc Message}
+    {c : Inc Message} {j : Nat} {k : Nat} (at_ : (cs nm)[k + 1 + j]? = some c)
+    (loud : ¬ (NoSegments c.proto ∧ (entries c.log).any Entry.openCall = false)) {d e : Inc Message}
     (before : (cs nm)[k]? = some d) (place : (cs nm)[k + 1]? = some e) :
     ∃ x m y m', d.log.getLast? = some (.entry (.received x m)) ∧ y.d.action = .process ∧
       e.carried = reopenCarried d.log y m' ∧ x.d.action = .reopen := by
@@ -160,8 +160,18 @@ theorem reopened_of_going (clean : AllListenStartClean (cs nm))
       have old := List.getElem?_eq_getElem (Nat.lt_of_succ_lt (List.getElem?_eq_some_iff.mp at_).1)
       refine (next old at_).resolve_right fun ⟨x, m, _, _, ends, _⟩ => (ih _ old).1 (.received x) ?_ (.inr ⟨x, rfl⟩)
       exact List.mem_filterMap.mpr ⟨.received x m, mem_entries (.inl rfl) (List.mem_of_getLast? ends), rfl⟩
+  exact on j c at_
+
+/-- So does a record whose last log has a segment or an OPEN, all the way. -/
+theorem reopened_of_going (clean : AllListenStartClean (cs nm))
+    (opened : ⟨pair, some (.active port remote), .entry (.user t (.openActive (some here) b route))⟩ ∈ subLog nm log)
+    {c : Inc Message} (last : (cs nm).getLast? = some c)
+    (loud : ¬ (NoSegments c.proto ∧ (entries c.log).any Entry.openCall = false)) {k : Nat} {d e : Inc Message}
+    (before : (cs nm)[k]? = some d) (place : (cs nm)[k + 1]? = some e) :
+    ∃ x m y m', d.log.getLast? = some (.entry (.received x m)) ∧ y.d.action = .process ∧
+      e.carried = reopenCarried d.log y m' ∧ x.d.action = .reopen := by
   have small := (List.getElem?_eq_some_iff.mp place).1
-  refine on ((cs nm).length - 1 - (k + 1)) c ?_
+  refine reopened_before reads openFirst clean opened (j := (cs nm).length - 1 - (k + 1)) ?_ loud before place
   rw [← last, List.getLast?_eq_getElem?]
   congr 1
   omega

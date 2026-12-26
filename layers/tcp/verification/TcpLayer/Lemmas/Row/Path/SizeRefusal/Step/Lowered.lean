@@ -503,7 +503,7 @@ theorem size_refusal_send_lowered_step
         have hv' : row.settings.hop_limit = some v := hrq_hop.symm.trans hv
         simp only [more, TcpLayerTopTimersRowEmit.rowSendMore, hv']
       · rw [hrq_pay, ← hout'_len]; simp [tx, tcpOcts]
-  have lifecycle := size_reduction_keeps_lifecycle nm t limit.val inc.pair false tx more current
+  have lifecycle := size_reduction_keeps_lifecycle nm t limit.val (by omega) inc.pair false tx more current
   rw [sizeReductionTags_kept] at lifecycle
   have hostLogRead : toHostLog ((l ++ es) ++ es') = toHostLog (l ++ es) ++
       (sizeReductionHostTags inc.pair t limit.val current).map (HostEv.conn nm) := by

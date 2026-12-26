@@ -37,7 +37,7 @@ theorem linkConfig_none_missed (runs : Machines.Rfc.Runs (fun x => x = linkConfi
       · refine absurd old (by simp [ih (by split at clock <;> omega)])
       · rw [time] at clock
         obtain rfl : t = 0 := by simp only at clock; omega
-        exact not_overdue_zero _ _ over
+        exact not_overdue_zero _ _ (Late.of_overdue over)
     cases event with
     | normal _ | directAddress4 _ | directRequest6 _ _ _ _ => exact one step.1 start ih
     | directSetIpv4Broadcasts _ | directSetAddress _ => rw [step] at start ⊢; exact ih start
@@ -151,6 +151,6 @@ theorem owed_na_live {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
 
 /-- A state whose clock is 0 has no deadline behind it. -/
 theorem overdue_zero {c : _root_.Link.Calls.Config} (q : _root_.Link.Calls.State) : ¬ q.nd.Overdue c 0 :=
-  not_overdue_zero _ _
+  fun over => not_overdue_zero _ _ (Late.of_overdue over)
 
 end LinkLayerForm

@@ -4,7 +4,8 @@ import RfcFormTcpSettle.Form
 /-! # The segments that a stretch of TCP's log took from IP
 
 `segment_below`: the segments that the calls took are those of the events of the host's log. `first_segment`: when a
-stretch took one segment and nothing else, one event of it has the segment and no event before that one has any. -/
+stretch took one segment and nothing else, one event of it has the segment and no event before that one has any.
+`icmp_below`: an ICMP error on a record is one that the calls took. -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
@@ -37,6 +38,22 @@ theorem segment_below :
       cases lost <;> simp [toHostLog, CallsEv.below, HostEv.below, Tagged.below, Ev.below]
     | resolution x => cases x <;> simp [toHostLog, CallsEv.below, ResolutionEvent.input]
     | _ => simp [toHostLog, CallsEv.below, HostEv.below, Tagged.below, Ev.below, Rx.input]
+
+/-- An ICMP error on a record is one that the calls took. -/
+theorem icmp_below {nm t : Nat} {x : Tagged Message} {e : IcmpError Message} (there : .conn nm x ∈ toHostLog es)
+    (is : x.ev = .entry (.icmp t e)) : .icmp e ∈ es.flatMap CallsEv.below := by
+  obtain ⟨pair, opens, _⟩ := x
+  obtain rfl := is
+  induction es with
+  | nil => simp [toHostLog] at there
+  | cons ev rest ih =>
+    rw [List.flatMap_cons, List.mem_append]
+    cases ev with
+    | host ev =>
+      rcases List.mem_cons.mp (by simpa [toHostLog] using there) with rfl | later
+      · exact .inl (by simp [CallsEv.below, HostEv.below, Tagged.below, Ev.below, hostBelowToCalls])
+      · exact .inr (ih later)
+    | _ => exact .inr (ih (by grind [toHostLog]))
 
 theorem first_segment (took : es.flatMap CallsEv.below = [.host (.segment src dst s)]) :
     ∃ k e, (toHostLog es)[k]? = some e ∧ .segment src dst s ∈ e.below ∧

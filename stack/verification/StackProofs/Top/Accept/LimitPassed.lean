@@ -26,8 +26,8 @@ theorem limit_passed (stood : Stood codeOffsets s n state m g r) (rest : AtRest 
   obtain ⟨cs, c, log, named, reads, now, -, over⟩ := over
   obtain ⟨last, rfl⟩ := TcpTop.last_now reads named now
   obtain ⟨before, x, after, t, split, is, opens, y, there, e, read, starts, late⟩ :=
-    TcpTop.timed_out (tcpHost_code s ▸ reads) named unheard (stood.with_.notLeft d dialled)
-      (stood.with_.records.tcpLog ▸ stood.with_.reached.tcp.1.heard_first _) last over
+    TcpTop.timed_out (tcpHost_code s ▸ reads) named (.of_unheard unheard) (stood.with_.notLeft d dialled)
+      (fun _ first ⟨x, there, heard⟩ => (unheard x (first.subset there) heard).elim) last over
   change recordOf r (tcpNameId d.nm) = _ at split
   have first := (stood.timed d dialled).2 y (split ▸ List.mem_append_left _ there) e read starts
   have passed : t ≤ msOf clock :=

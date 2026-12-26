@@ -55,10 +55,10 @@ theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest s
     refine .acknowledged hop went no tx (by simpa [Segment.isSyn] using syn) lost (fun same => ?_)
       (current (TcpTop.established_of_acked reads named member acked))
     have few := stood.with_.heard d dialled
-    obtain ⟨k, place⟩ := List.mem_iff_getElem?.mp member
-    exact absurd acked (Bool.eq_false_iff.mp (TcpTop.proto_unheard (tcpHost_code s ▸ reads) named
+    obtain ⟨_, place⟩ := List.mem_iff_getElem?.mp member
+    exact absurd acked (Bool.eq_false_iff.mp (TcpTop.window_of_unheard (TcpTop.proto_unheard (tcpHost_code s ▸ reads) named
       (by simpa using List.countP_eq_zero.mp
-        (show (recordOf r (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) = 0 by omega)) place))
+        (show (recordOf r (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) = 0 by omega)) place)).2.2.1)
   have young := Bool.eq_false_iff.mpr acked
   obtain ⟨w, run, later⟩ := rest.tcp_wake_past stood.with_.reached stood.with_.table.ready
   obtain ⟨named', reads', now'⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
@@ -73,7 +73,7 @@ theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest s
       (current ⟨x, more, ⟨before, after, split, full, quiet, by rw [wholeRto_eq]; linarith⟩, lost⟩))
   · omega
   · exact .unsent (put_off_unsent stood rest ends (current rfl) put)
-  · exact .stopped ⟨stopped_late stood dialled (current ⟨young, y, first, stopped⟩),
+  · exact .stopped ⟨stopped_late stood dialled (current ⟨y, stopped⟩),
       current ⟨y, waits, stopped⟩⟩
 
 #print axioms lost_unsent
