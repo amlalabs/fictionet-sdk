@@ -29,7 +29,7 @@ framework RfcFormIpReading RfcFormIpReading.ipErrorOf 7730913560359093637
 framework RfcFormIpReading RfcFormIpReading.ipErroredWire 5257469384958484908
 framework RfcFormIpReading RfcFormIpReading.ipGateway4 4851912976363545533
 framework RfcFormIpReading RfcFormIpReading.ipHostAt 17486403321742697701
-framework RfcFormIpReading RfcFormIpReading.ipHostChoices 14544155289677608856
+framework RfcFormIpReading RfcFormIpReading.ipHostChoices 13828439014423103936
 framework RfcFormIpReading RfcFormIpReading.ipHostsOf 73190951650131360
 framework RfcFormIpReading RfcFormIpReading.ipLinkParametersOf 16836476086831816652
 framework RfcFormIpReading RfcFormIpReading.ipMask4 11345887049322990224
@@ -1243,14 +1243,14 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.Walk.noNext 13536246806183909978
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.Walk.problem 66408320827743669
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.Walk.upper 7538946795742379687
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Aged 3503771443819059066
-framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Answer4 6568515348845519134
+framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Answer4 1295844979955127693
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Answer6 1347086703053874936
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Below 17174816482921219107
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.BeyondReassemblyData4 3213852671845381519
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Carries4 871112973497151636
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Carries4Reply 4707610074098748448
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Carries6Reply 11611273586434369524
-framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Choices 4545222816247780689
+framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Choices 8222547757515126762
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Down 315200111621451071
 framework RfcFormIpHostDraws4 FictionetSpec.Ip.Host.Whole.Draws4 10012201732456313155
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Ev 11806794550691920789
@@ -1279,6 +1279,7 @@ framework RfcFormIpHost.Pmtu4 FictionetSpec.Ip.Host.Whole.Pmtu4Cache 15739887615
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.Queued6 5433355547572355096
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.QuoteCut 18177491734618719132
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.Reconfigured 17868545483344868234
+framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.RedirectKept4 9411574022854344780
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Reject6 7138828991740013334
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.Rerouted 4018247560931146227
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.Revalidated4 2961001044657421153
@@ -1296,7 +1297,7 @@ framework RfcFormIpHostDraws4 FictionetSpec.Ip.Host.Whole.StartDraws4 1397900927
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.State 9716604592349193835
 framework RfcFormIpHostDraws4 FictionetSpec.Ip.Host.Whole.Stays4 7329775704927438840
 framework RfcFormIpHostDraws4 FictionetSpec.Ip.Host.Whole.Stays6 10133577994548584659
-framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.Step 2217283486413581882
+framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.Step 6909307778963060115
 framework RfcFormIpHostDraws4 FictionetSpec.Ip.Host.Whole.StepDraws4 9743781461199184804
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.TakenRedirect 12135840730033622691
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Up 2812947677178476175
@@ -1429,7 +1430,8 @@ framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Choices.dropPartialOve
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Choices.fragments6 8867899630392512106
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Choices.jumbograms6 13273851216374718041
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Choices.lastFragmentHeader6 3627385972698800855
-framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Choices.mk 17936584013709717519
+framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Choices.mk 8022211052778142284
+framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Choices.oneRedirect4 10428335474903137432
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Choices.perSecond 6000746949271246330
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Choices.pmtuLowerOnly6 1489248003241935950
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Choices.recognizes6 8338732321883367783
