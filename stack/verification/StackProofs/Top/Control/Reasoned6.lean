@@ -71,7 +71,7 @@ theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNa
       cases owe with
       | none => exact reason.1
       | some _ => exact reason
-    | icmp4 | completeReasmIcmp4 | handBack4 => exact reason.elim
+    | icmp4 | completeReasmIcmp4 | handBack4 | send4 | send6 | out | advice => exact reason.elim
     | _ => exact reason
 
 end StackGlue.Poll
