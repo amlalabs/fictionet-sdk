@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollRankLowerIp
 import StackProofs.Effect.Tx.FrameLen
+import LinkLayer.Top.Solicited
 
 /-! Concrete lower-drain rank across Link
 emits, ARP/ND resolution retries, `emit_link -> Ip.lower_progress`, and IP
@@ -110,19 +111,8 @@ theorem lower_step_keeps_last_now
                       simp only [Std.uncurry_apply_pair] at hnd
                       have hs1 := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hnd)).2).1
                       subst hs1
-                      unfold fictionet_layer_link.discovery.Link.emit_rs at hers
-                      obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
-                      obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
-                      obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
-                      obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
-                      obtain ⟨⟨_, _⟩, -, hers⟩ := Library.bind_ok_inv hers
-                      simp only [Std.uncurry_apply_pair] at hers
-                      obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
-                      obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
-                      obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
-                      obtain ⟨_, -, hers⟩ := Library.bind_ok_inv hers
-                      have hfr := (Prod.mk.inj (Library.ok_inj hers)).1
-                      rw [← hfr]; rfl
+                      obtain ⟨-, _, _, _, left⟩ := LinkSolicited.emit_rs _ hers
+                      exact (congrArg (·.nd.retrans_ms) left.link).trans rfl
                     · have hs1 := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hnd)).2).1
                       subst hs1; rfl
               cases wrote with
@@ -360,13 +350,5 @@ theorem lower_drain_keeps_last_now_of_step
   induction drain with
   | idle step | retry step | blocked step => exact stepClock _ _ _ _ _ step
   | sent step _ ih => exact ih.trans (stepClock _ _ _ _ _ step)
-
-#print axioms topRel_retrans_pos
-#print axioms disabledV6EthRel_retrans_pos
-#print axioms bareIpRel_retrans_pos
-#print axioms lower_step_keeps_last_now
-#print axioms lower_step_sent_rank_lt
-#print axioms lower_drain_of_step_progress
-#print axioms lower_drain_keeps_last_now_of_step
 
 end StackGlue.Poll

@@ -2,6 +2,7 @@ import IpLayer.Top.Join.Retries
 import IpLayer.Top.Rfc.NoticeDone
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.Memory
+import StackProofs.Effect.Tx.PrepareIp
 import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Top.Glue.PollLowerRun
@@ -140,7 +141,7 @@ theorem prepare_lower_ip_spec {R MB : Usize}
   cases o with
   | none => cases Library.ok_inj h
   | some ipStep =>
-    unfold tx.Stack.prepare_ip at hpip
+    rw [StackEffect.Tx.prepare_ip_eq] at hpip
     obtain ⟨⟨oi, ip1⟩, hipPrep, hpip⟩ := Library.bind_ok_inv hpip
     simp only [Std.uncurry_apply_pair] at hpip
     cases oi with
@@ -149,7 +150,7 @@ theorem prepare_lower_ip_spec {R MB : Usize}
       obtain ⟨⟨sending, l1⟩, hhdr, hpip⟩ := Library.bind_ok_inv hpip
       simp only [Std.uncurry_apply_pair] at hpip
       have hhdrLe := link_header_work_eq (lowerEffNow s.last_now s.link.now) hhdr
-      obtain ⟨⟨l2, ip2, res⟩, hbranch, hpip⟩ := Library.bind_ok_inv hpip
+      obtain ⟨⟨left, res⟩, hbranch, hpip⟩ := Library.bind_ok_inv hpip
       simp only [Std.uncurry_apply_pair] at hpip
       obtain ⟨s1', hsync, hpip⟩ := Library.bind_ok_inv hpip
       have hpipEq := Library.ok_inj hpip
@@ -161,12 +162,7 @@ theorem prepare_lower_ip_spec {R MB : Usize}
       | Now linkHdr =>
         obtain ⟨total, hadd, hbranch⟩ := Library.bind_ok_inv hbranch
         obtain ⟨frameLen, hfl, hbranch⟩ := Library.bind_ok_inv hbranch
-        have hbrEq := Library.ok_inj hbranch
-        have hl2 : l2 = l1 := (Prod.mk.inj hbrEq).1.symm
-        have hip2 : ip2 = ip1 := (Prod.mk.inj (Prod.mk.inj hbrEq).2).1.symm
-        have hresEmit : ipStep = .Emit { link_len := linkHdr.len, total, frame_len := frameLen, request := unit.requested } :=
-          (Prod.mk.inj (Prod.mk.inj hbrEq).2).2.symm
-        subst hl2 hip2 hresEmit
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hbranch
         cases Library.ok_inj h
         have htotalVal : linkHdr.len.val + unit.len.val = total.val := by
           change UScalar.add linkHdr.len unit.len = ok total at hadd
@@ -186,17 +182,22 @@ theorem prepare_lower_ip_spec {R MB : Usize}
           (by rw [hs1L]; exact hhdrLe.work_le) (by rw [hs1I]; exact hipPrep)
           htotalVal ⟨by scalar_tac, hflGe⟩
       | Later =>
-        obtain ⟨⟨retry, lW⟩, hwr, hbranch⟩ := Library.bind_ok_inv hbranch
+        obtain ⟨⟨asked, retry⟩, hwr, hbranch⟩ := Library.bind_ok_inv hbranch
         simp only [Std.uncurry_apply_pair] at hbranch
-        have hbrEq := Library.ok_inj hbranch
-        have hl2 : l2 = lW := (Prod.mk.inj hbrEq).1.symm
-        have hip2 : ip2 = ip1 := (Prod.mk.inj (Prod.mk.inj hbrEq).2).1.symm
-        have hresDr : ipStep = .DrainLink retry := (Prod.mk.inj (Prod.mk.inj hbrEq).2).2.symm
-        subst hl2 hip2 hresDr
-        obtain ⟨hwrWork, hwrEff, hwrRet⟩ := link_want_retry_work_le hwr
-        have hEff1 : lowerEffNow s.last_now l1.now = lowerEffNow s.last_now s.link.now := by
-          rw [hhdrLe.now]
-        rw [hEff1] at hwrWork hwrEff
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hbranch
+        have hAsk : lowerLinkWork (lowerEffNow s.last_now s.link.now) asked.link ≤
+              lowerLinkWork (lowerEffNow s.last_now s.link.now) s.link ∧
+            lowerEffNow s.last_now asked.link.now = lowerEffNow s.last_now s.link.now ∧
+            asked.link.nd.retrans_ms = s.link.nd.retrans_ms ∧
+            asked.ip = ip1 ∧ asked.last_now = s.last_now := by
+          rcases StackEffect.Tx.askRetry_ran hwr with ⟨lW, hwant, rfl⟩ | ⟨rfl, _⟩
+          · obtain ⟨hwrWork, hwrEff, hwrRet⟩ := link_want_retry_work_le hwant
+            have hEff1 : lowerEffNow s.last_now l1.now = lowerEffNow s.last_now s.link.now := by
+              rw [hhdrLe.now]
+            rw [hEff1] at hwrWork hwrEff
+            exact ⟨hwrWork.trans hhdrLe.work_le, hwrEff, hwrRet.trans hhdrLe.retrans, rfl, rfl⟩
+          · exact ⟨hhdrLe.work_le, by rw [hhdrLe.now], hhdrLe.retrans, rfl, rfl⟩
+        obtain ⟨hAskWork, hAskEff, hAskRet, hAskIp, hAskNow⟩ := hAsk
         obtain ⟨⟨next, s2⟩, hplink, h⟩ := Library.bind_ok_inv h
         simp only [Std.uncurry_apply_pair] at h
         obtain ⟨hs2N, hs2I, _, _, _, hs2Some⟩ := prepare_link_spec hplink
@@ -223,20 +224,16 @@ theorem prepare_lower_ip_spec {R MB : Usize}
           cases Library.ok_inj h
           obtain ⟨hd, hlinkPrep, hplen, hpbounds⟩ := hs2Some plan rfl
           have hipLe1 := ip_prepare_burst_le hipPrep
-          refine .link (lPre := s1.link) (hs3Frame.1.trans (hs2N.trans hs1N))
-            (by rw [hs1L]; exact hwrEff)
-            (by rw [hs1L, hwrRet, hhdrLe.retrans])
-            (by rw [hs1L]; exact hwrWork.trans hhdrLe.work_le)
-            (by rw [hs3Frame.2.2, hs2I, hs1I]; exact hipLe1)
-            (by rw [hs3Frame.2.1]; simpa only [hs1N] using hlinkPrep)
+          refine .link (lPre := s1.link) (hs3Frame.1.trans (hs2N.trans (hs1N.trans hAskNow)))
+            (by rw [hs1L]; exact hAskEff)
+            (by rw [hs1L]; exact hAskRet)
+            (by rw [hs1L]; exact hAskWork)
+            (by rw [hs3Frame.2.2, hs2I, hs1I, hAskIp]; exact hipLe1)
+            (by rw [hs3Frame.2.1]; simpa only [hs1N, hAskNow] using hlinkPrep)
             hplen hpbounds
       | Never why =>
         obtain ⟨ipU, hunsent, hbranch⟩ := Library.bind_ok_inv hbranch
-        have hbrEq := Library.ok_inj hbranch
-        have hl2 : l2 = l1 := (Prod.mk.inj hbrEq).1.symm
-        have hip2 : ip2 = ipU := (Prod.mk.inj (Prod.mk.inj hbrEq).2).1.symm
-        have hresDr : ipStep = .DrainLink none := (Prod.mk.inj (Prod.mk.inj hbrEq).2).2.symm
-        subst hl2 hip2 hresDr
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hbranch
         obtain ⟨⟨next, s2⟩, hplink, h⟩ := Library.bind_ok_inv h
         simp only [Std.uncurry_apply_pair] at h
         obtain ⟨hs2N, hs2I, _, _, _, hs2Some⟩ := prepare_link_spec hplink
@@ -330,7 +327,7 @@ theorem prepare_lower_keeps_last_now {R MB : Usize} {s mid : Stack R MB}
     obtain ⟨⟨o1, s1⟩, h1, hp⟩ := Library.bind_ok_inv hp
     simp only [Std.uncurry_apply_pair] at hp
     have hs1 : s1.last_now = a.last_now ∧ s1.link.nd.retrans_ms = a.link.nd.retrans_ms := by
-      unfold tx.Stack.prepare_ip at h1
+      rw [StackEffect.Tx.prepare_ip_eq] at h1
       obtain ⟨⟨oi, _⟩, -, h1⟩ := Library.bind_ok_inv h1
       simp only [Std.uncurry_apply_pair] at h1
       cases oi with
@@ -340,30 +337,29 @@ theorem prepare_lower_keeps_last_now {R MB : Usize} {s mid : Stack R MB}
         obtain ⟨⟨sending, l1⟩, hhdr, h1⟩ := Library.bind_ok_inv h1
         simp only [Std.uncurry_apply_pair] at h1
         have hhdrRet := (link_header_work_eq (lowerEffNow a.last_now a.link.now) hhdr).retrans
-        obtain ⟨⟨l2, _, _⟩, hbr, h1⟩ := Library.bind_ok_inv h1
+        obtain ⟨⟨left, _⟩, hbr, h1⟩ := Library.bind_ok_inv h1
         simp only [Std.uncurry_apply_pair] at h1
         obtain ⟨s1', hsync, h1⟩ := Library.bind_ok_inv h1
         have hs1Eq := (Prod.mk.inj (Library.ok_inj h1)).2.symm
         subst hs1Eq
         obtain ⟨hL, _, hN⟩ := sync_link_due_frame hsync
-        refine ⟨hN, ?_⟩
-        rw [hL]
         cases sending with
         | Now _ =>
           obtain ⟨_, -, hbr⟩ := Library.bind_ok_inv hbr
           obtain ⟨_, -, hbr⟩ := Library.bind_ok_inv hbr
-          have hl2 := (Prod.mk.inj (Library.ok_inj hbr)).1.symm
-          rw [hl2]; exact hhdrRet
+          obtain ⟨rfl, _⟩ := Library.ok_pair_inj hbr
+          exact ⟨hN, by rw [hL]; exact hhdrRet⟩
         | Later =>
-          obtain ⟨⟨_, lW⟩, hwr, hbr⟩ := Library.bind_ok_inv hbr
+          obtain ⟨⟨asked, _⟩, hwr, hbr⟩ := Library.bind_ok_inv hbr
           simp only [Std.uncurry_apply_pair] at hbr
-          have hl2 := (Prod.mk.inj (Library.ok_inj hbr)).1.symm
-          rw [hl2]
-          exact (link_want_retry_work_le hwr).2.2.trans hhdrRet
+          obtain ⟨rfl, _⟩ := Library.ok_pair_inj hbr
+          rcases StackEffect.Tx.askRetry_ran hwr with ⟨lW, hwant, rfl⟩ | ⟨rfl, _⟩
+          · exact ⟨hN, by rw [hL]; exact (link_want_retry_work_le hwant).2.2.trans hhdrRet⟩
+          · exact ⟨hN, by rw [hL]; exact hhdrRet⟩
         | Never _ =>
           obtain ⟨_, -, hbr⟩ := Library.bind_ok_inv hbr
-          have hl2 := (Prod.mk.inj (Library.ok_inj hbr)).1.symm
-          rw [hl2]; exact hhdrRet
+          obtain ⟨rfl, _⟩ := Library.ok_pair_inj hbr
+          exact ⟨hN, by rw [hL]; exact hhdrRet⟩
     cases o1 with
     | none =>
       cases Library.ok_inj hp; exact hs1

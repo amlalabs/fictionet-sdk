@@ -34,7 +34,7 @@ private theorem prepare_lower_ip_quiet {s mid : Stack R MB} (run : tx.Stack.prep
   | some unit =>
     obtain ⟨⟨sending, l1⟩, _, prepares⟩ := Library.bind_ok_inv prepares
     simp only [Std.uncurry_apply_pair] at prepares
-    obtain ⟨⟨l2, ip2, res⟩, answered, prepares⟩ := Library.bind_ok_inv prepares
+    obtain ⟨⟨left, res⟩, answered, prepares⟩ := Library.bind_ok_inv prepares
     simp only [Std.uncurry_apply_pair] at prepares
     obtain ⟨synced, sync, prepares⟩ := Library.bind_ok_inv prepares
     obtain ⟨_, ipIs, clockIs⟩ := sync_link_due_frame sync
@@ -46,10 +46,14 @@ private theorem prepare_lower_ip_quiet {s mid : Stack R MB} (run : tx.Stack.prep
       cases Library.ok_inj answered
       cases Library.ok_inj run
     | Later =>
-      obtain ⟨⟨retry, lW⟩, wants, answered⟩ := Library.bind_ok_inv answered
+      obtain ⟨⟨asked, retry⟩, wants, answered⟩ := Library.bind_ok_inv answered
       simp only [Std.uncurry_apply_pair] at answered
       cases Library.ok_inj answered
-      obtain ⟨r, rfl⟩ := StackDriven.Prepare.link_retry_some { s with link := l1 } unit.requested wants
+      have hRetrySome : ∃ r, retry = some r := by
+        rcases StackEffect.Tx.askRetry_ran wants with ⟨_, hwant, _⟩ | ⟨_, rfl⟩
+        · exact StackDriven.Prepare.link_retry_some { s with link := l1 } unit.requested hwant
+        · exact ⟨.OnLowerProgress, rfl⟩
+      obtain ⟨r, rfl⟩ := hRetrySome
       obtain ⟨⟨next, s2⟩, drains, run⟩ := Library.bind_ok_inv run
       simp only [Std.uncurry_apply_pair] at run
       obtain ⟨s3, waits, run⟩ := Library.bind_ok_inv run
@@ -161,7 +165,5 @@ theorem lower_drain_owes_burst_lt {driver : device.Device D} {now : time.Instant
   | sent step _ ih =>
     have pos := (lower_step_keeps_last_now driver now step).2
     exact Nat.lt_of_lt_of_le (ih (pos ▸ retransPos) owes ends) (lower_step_sent_rank_lt driver now retransPos step).2
-
-#print axioms lower_drain_owes_burst_lt
 
 end StackGlue.Poll
