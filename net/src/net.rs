@@ -574,8 +574,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ///
     /// `RouteTableFull`, with the routes as they were, for more than
     /// [`IFACE_MAX_ROUTE_COUNT`](crate::iface::IFACE_MAX_ROUTE_COUNT), or a
-    /// loopback, multicast, IPv4 limited broadcast, unspecified IPv6 or
-    /// local IPv6 gateway.
+    /// loopback, multicast, unspecified IPv6 or local IPv6 gateway.
     pub fn set_routes(&mut self, routes: &[Route]) -> Result<(), Error> {
         Ok(self.iface.set_routes(routes)?)
     }

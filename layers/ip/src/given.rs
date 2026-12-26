@@ -102,7 +102,7 @@ pub(crate) const fn gateway_valid(address: Address, local: bool) -> bool {
     match address {
         Address::V4(a) => {
             let address = u32::from_be_bytes(a);
-            (address >> 24 != 127) & (address >> 28 != 14) & (address != u32::MAX)
+            (address >> 24 != 127) & (address >> 28 != 14)
         }
         Address::V6(a) => is_unicast6(u128::from_be_bytes(a)) & !local,
     }
@@ -223,8 +223,7 @@ impl GivenRoutes {
     };
 
     /// `routes` as one list; `None` for more than [`IFACE_MAX_ROUTE_COUNT`]
-    /// or for a loopback, multicast, IPv4 limited broadcast or unspecified
-    /// IPv6 gateway.
+    /// or for a loopback, multicast or unspecified IPv6 gateway.
     #[must_use]
     pub const fn of(routes: &[GivenRoute]) -> Option<Self> {
         if routes.len() > IFACE_MAX_ROUTE_COUNT {
