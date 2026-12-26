@@ -369,6 +369,10 @@ theorem lastRecords_tw_stay
       (fun e member t n same => by
         rw [List.mem_singleton.mp member] at same
         cases same))
+    (expiry := fun _ => .of_not_silent (TcpLayerSynExpiry.not_silent_of_appended_receive (by
+      show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) =
+        entries (inc.carried ++ inc.own) ++ [.received x m]
+      rw [← List.append_assoc, closeEntries_snoc_entry])))
 
 /-- `RecordsInv` preserved across a single-slot `TwStayRel` update. -/
 theorem recordsInv_tw_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}

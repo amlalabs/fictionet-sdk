@@ -154,7 +154,10 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         change LastRecords deviceMtu (runsLaw laws) row' (cs' nm)
         rw [hcs' nm, ite_eq_left rfl]
         rw [hcs_nm] at old
-        exact old.of_snoc (row' := row') (inc' := inc2) (fun hold =>
+        exact old.of_snoc (row' := row') (inc' := inc2)
+          (expiry := fun _ => .of_not_silent (TcpLayerSynExpiry.not_silent_of_appended_receive
+            (hent2.trans (congrArg (· ++ [.negativeAdvice t]) hent) |>.trans (List.append_assoc _ _ _))))
+          (fun hold =>
           rowRecords_synRecv_retry_advice (inc1 := inc') (inc2 := inc2) eff hold hsr hle rfl hnc
             rfl hent rfl hent2 hnest
             env.una_iss hsent sendMax prior owed noFin)
@@ -204,7 +207,9 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         change LastRecords deviceMtu (runsLaw laws) row' (cs' nm)
         rw [hcs' nm, ite_eq_left rfl]
         rw [hcs_nm] at old
-        exact old.of_snoc (row' := row') (inc' := inc') (fun hold =>
+        exact old.of_snoc (row' := row') (inc' := inc')
+          (expiry := fun _ => .of_not_silent (TcpLayerSynExpiry.not_silent_of_appended_receive hent))
+          (fun hold =>
           rowRecords_synRecv_retry eff hold hsr hle rfl hnc rfl hent hnest env.una_iss hsent
             sendMax prior owed noFin
             (r1Row_synRecv_retry eff hold.1 rfl rfl hent hnest (r1Advice_of_below (below3 hold))))

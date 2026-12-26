@@ -112,33 +112,6 @@ theorem SynExpiryBound.of_shared_tail {p : RtoProfile} {a₁ a₂ : Agreed}
     exact latest _ (by omega) _ native trivial
   · rwa [List.take_length_add_append, ← along]
 
-/-- The recommended timer rule also supplies the bound for a silent trace. -/
-theorem SynExpiryBound.of_managed {p : RtoProfile} {cap : Rat} (capped : p.cap = some cap)
-    (initial : p.initial ≤ cap) (nonneg : 0 ≤ cap) (start : 0 ≤ p.initial)
-    (samples : RttSamplesOk a tr) (young : (sndState a (proj tr)).synAcked = false)
-    (timers : TimerManagedOk p a tr) (quiet : ∀ x m, .received x m ∉ tr) :
-    SynExpiryBound p a tr := by
-  intro i t entry
-  have noSample : ∀ e ∈ tr, e.isRtt = false := fun _ => no_rtt_before_syn_ack samples young
-  have rto (j : Nat) := syn_rto_eq capped initial nonneg
-    (fun e inside => noSample e (List.mem_of_mem_take inside)) (sndState_syn_unacked_take a tr young j)
-  obtain ⟨_, k, starter, less, at_, _, latest, due⟩ := (timers.1 i t entry).resolve_right
-    (fun ⟨_, x, m, _, _, received, _⟩ => quiet x m (List.mem_of_getElem? received))
-  have between : ∀ j, k < j → j < i → ∀ t, tr[j]? ≠ some (.timerExpired t) :=
-    fun j lo hi t found => Bool.noConfusion (latest j lo hi _ found)
-  have same := syn_rto_between capped samples young less
-    (List.getElem?_eq_some_iff.mp entry).1.le between
-  have rto_le : (rtoAfter p a (tr.take i)).rto ≤ rtoAtReaction p a tr k := by
-    let j := reactionEnd tr k
-    have le : k + 1 ≤ j := by simp [j, reactionEnd]
-    obtain ⟨extra, split⟩ := List.take_prefix_take_left (l := tr) le
-    have count := (run_no_sample p a (tr.take (k + 1)) extra
-      (fun v inside => noSample v (List.mem_of_mem_take (split ▸ List.mem_append_right _ inside)))).1
-    rw [split] at count
-    rw [same, ← (rto _).1, rtoAtReaction, ← (rto _).1, (rto _).2, (rto _).2]
-    exact min_le_min (le_refl _) (mul_le_mul_of_nonneg_left (pow_le_pow_right₀ (by norm_num) count) start)
-  exact ⟨k, starter, less, at_, between, (add_le_add (le_refl _) rto_le).trans due⟩
-
 /-- Even expiries not followed by a SYN can extend the RTO by at most the elapsed time. -/
 theorem syn_rto_elapsed {p : RtoProfile} {cap : Rat} (capped : p.cap = some cap)
     (initial : p.initial ≤ cap) (nonneg : 0 ≤ cap)

@@ -713,6 +713,10 @@ theorem close_sync_transition
     rw [hcs_eq] at old
     rw [hid1, hcs'_nm]
     refine old.of_snoc (inc' := inc1)
+      (expiry := fun _ => .of_not_silent (fun silent => by
+        have state := TcpLayerTopRowsInvPlus.synSent_of_silent hft_r1
+          (by rw [hinc1_ent]; exact htr1.1) hrmi_r1.phase_eq silent
+        rcases hst1_cases with is | is | is <;> rw [is] at state <;> cases state))
       (fun rr => by
         rw [hr1_eq']
         exact rowRecords_snoc_close (openedEq := rfl) (persistTimer := htm_per)

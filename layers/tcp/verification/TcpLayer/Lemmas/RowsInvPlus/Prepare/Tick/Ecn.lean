@@ -342,7 +342,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       rw [rmi0.tw_retransmit_clear htw] at hfinite
       exact (Nat.lt_irrefl _ hfinite).elim
     · rw [lastNew]
-      refine old.of_snoc (fun _ => ?_) ?_ (retry := ?_)
+      refine old.of_snoc (fun _ => ?_) ?_ (retry := ?_) (expiry := ?_)
       rotate_left
       · exact TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_quiet
           (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired now.val)) rfl rfl rfl g_st
@@ -356,6 +356,13 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
             show entries (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.timerExpired now.val)]).log = _
             rw [TcpLayerTopFrame.appendOwn_entries]; rfl)
           (fun e member => by rw [List.mem_singleton] at member; subst member; rfl)
+      · intro _ silent _ _
+        have added := TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired now.val)
+        have prior := silent.of_extension added rfl (TcpLayerSynExpiry.activeOpen_frame added rfl)
+        obtain ⟨_, _, _, rmi⟩ := TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last hRows.1 slot hft hlast_some
+        obtain ⟨_, _, _, trace⟩ := (hR.1 _ rmi.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? hlast_some)
+        have state := TcpLayerTopRowsInvPlus.synSent_of_silent hft trace.1 rmi.phase_eq prior
+        exact Bool.noConfusion ((hr0.2.1.syn_sent state).hold_clear.symm.trans release.timer_held)
       set inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired now.val))
       have hinc'_ag : inc'.agreed = inc.agreed := rfl
       have hinc'_ent : entries inc'.log = entries inc.log ++ [.timerExpired now.val] := by

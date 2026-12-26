@@ -230,6 +230,8 @@ theorem synRecv_unsent_due_tick_plus
             exact old.of_snoc (fun _ => hnewRec)
               (.of_state (fun waiting => conn.State.noConfusion (nextState.symm.trans waiting)))
               (TcpLayerPathRetry.retry_ecn_release hinv hecnBr hhf hrun0)
+              (expiry := fun _ => Bool.noConfusion
+                (((hRowsPlus.reads hslot hlastInc).syn_recv_unheld hsr).symm.trans hhold))
         have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h :=
           ⟨kept.kept, kept.clock_inv, kept.host_queue,
             ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.opened⟩

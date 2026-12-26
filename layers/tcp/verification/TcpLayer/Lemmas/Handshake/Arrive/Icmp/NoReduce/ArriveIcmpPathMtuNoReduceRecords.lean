@@ -921,6 +921,9 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_quiet hinc'_ent rfl rfl rfl rfl rfl rfl rfl
           (old.orphan_deadline inc (by simp)))
         (old.retry.of_silent_one_idle rfl rfl rfl rfl hmss id rfl hinc'_ent rfl)
+        (expiry := (old.expiry inc (by simp)).frame_entries rfl rfl hinc'_ent rfl
+          (TcpLayerSynExpiry.activeOpen_frame hinc'_ent rfl)
+          (by simp [TcpLayerSynExpiry.Arm]) (by rw [rtoAfter_snoc_icmp]))
     · have hne_id := hslot_ne_nm j rj hja hsj
       simp only [cs', hne_id, ↓reduceIte]
       exact hrec.records j rj hsj

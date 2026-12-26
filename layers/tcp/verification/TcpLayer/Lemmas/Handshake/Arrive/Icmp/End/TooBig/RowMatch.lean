@@ -122,6 +122,34 @@ open TcpLayerScoreboard (ok_inj)
 variable {M Bf Rn Rw Ow : Type}
 
 
+/-- ICMP and its path and congestion notices leave the retransmission estimate alone. -/
+theorem rtoAfter_path_reduction (p : RtoProfile) (a : Agreed) (tr : List (Entry Msg))
+    (t limit : Nat) (err : IcmpError Msg) (current : Option CongestionVars) :
+    rtoAfter p a (((tr ++ [.icmp t err]) ++ [.wire (.pathMtuReduced t limit)]) ++
+      current.toList.map (Entry.congestion t)) = rtoAfter p a tr := by
+  have path (log : List (Entry Msg)) :
+      rtoAfter p a (log ++ [.wire (.pathMtuReduced t limit)]) = rtoAfter p a log := by
+    have quiet : TcpProtoSpec.Progress.Quiet (.pathMtuReduced t limit) := ⟨rfl, rfl⟩
+    have same : established a (proj (log ++ [.wire (.pathMtuReduced t limit)])) =
+        established a (proj log) := by
+      rw [TcpLayerTopDataRfc.proj_append]
+      change established a (proj log ++ [.pathMtuReduced t limit]) = _
+      unfold established
+      rw [TcpProtoSpec.Progress.peerSyn_quiet quiet, TcpProtoSpec.Progress.sndState_quiet quiet]
+    unfold rtoAfter
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    dsimp only [rtoStep]
+    rw [same, Bool.and_assoc, Bool.and_not_self, Bool.and_false]
+    rfl
+  have tail (log : List (Entry Msg)) :
+      rtoAfter p a (log ++ current.toList.map (Entry.congestion t)) = rtoAfter p a log := by
+    cases current with
+    | none => simp
+    | some record =>
+      exact TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral _ _ _ _ rfl nofun nofun nofun
+  rw [tail, path, TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral p a tr (.icmp t err)
+    rfl nofun nofun nofun]
+
 theorem tooBig_cut_postMatch {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s sClock final : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -494,36 +522,10 @@ theorem tooBig_cut_postMatch {mem : memory.Memory M Bf Rn Rw Ow}
         all_goals
           repeat rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc]
           simp only [List.foldl_append, List.foldl_cons, List.foldl_nil]
-    · have stepRto (log : List (Entry Msg)) :
-          rtoAfter tcpEndpointConfig.rto incPath.agreed (log ++ [.wire pathEvent]) =
-            rtoAfter tcpEndpointConfig.rto incPath.agreed log := by
-        have same : established incPath.agreed (proj (log ++ [.wire pathEvent])) =
-            established incPath.agreed (proj log) := by
-          rw [TcpLayerTopDataRfc.proj_append]
-          change established incPath.agreed (proj log ++ [pathEvent]) = _
-          unfold established
-          rw [TcpProtoSpec.Progress.peerSyn_quiet pathQuiet,
-            TcpProtoSpec.Progress.sndState_quiet pathQuiet]
-        unfold rtoAfter
-        rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
-          List.foldl_cons, List.foldl_nil]
-        dsimp only [rtoStep, pathEvent]
-        rw [same, Bool.and_assoc, Bool.and_not_self, Bool.and_false]
-        simp only [Bool.false_eq_true, ↓reduceIte]
-      have kept : rtoAfter tcpEndpointConfig.rto incPath.agreed (entries next.log) =
+    · have kept : rtoAfter tcpEndpointConfig.rto incPath.agreed (entries next.log) =
           rtoAfter tcpEndpointConfig.rto incPath.agreed (entries incPath.log) := by
         rw [entriesSnoc]
-        have neutral (log : List (Entry Msg)) :
-            rtoAfter tcpEndpointConfig.rto incPath.agreed (log ++ congestionTail current) =
-              rtoAfter tcpEndpointConfig.rto incPath.agreed log := by
-          cases current with
-          | none => simp [congestionTail]
-          | some record =>
-            exact TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral _ _ _ _ rfl
-              (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)
-        rw [neutral, stepRto]
-        exact TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral _ _ _ _ rfl
-          (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)
+        exact rtoAfter_path_reduction _ _ _ _ _ _ _
       refine ⟨kept, ?_, fun y => ?_⟩
       · rw [entriesRead] at kept ⊢
         exact TcpLayerRtoWhole.wholeRto_same kept fun entry member => by

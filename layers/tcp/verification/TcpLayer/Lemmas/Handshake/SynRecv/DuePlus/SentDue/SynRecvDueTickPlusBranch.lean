@@ -414,7 +414,8 @@ theorem synRecv_due_tick_plus_branch
           (fun _ far => hbranch.retransmit_due.2.ne (congrArg UScalar.val (holdRec.1.una_since_far hft (.inl hbranch.outstanding) far)))
           hrun0 reportFlags adviceFlags step matchAfter
         obtain ⟨_, _, _, pending, _⟩ := hRel.host_queue.pending_reports_match
-        obtain ⟨pendingAfter, reportsAfter⟩ := backoff_reports fields (pending slot row hslot)
+        obtain ⟨pendingAfter, reportsAfter⟩ :=
+          backoff_reports (inc := inc) (l := l) (nm := nm) fields (pending slot row hslot)
         have facts : ∀ e ∈ es,
             let x := closeEv nm inc.pair e
             let tag := TcpLayerTopTimersTickReads.tickTag inc.pair e
@@ -449,6 +450,11 @@ theorem synRecv_due_tick_plus_branch
           exact holdInit.of_snoc (fun _ => hnewRec)
             (fun _ _ waiting => conn.State.noConfusion (hstSr.symm.trans waiting))
             (TcpLayerPathRetry.retry_rto_backoff hinv hbranch hrun0)
+            (expiry := fun _ => .of_not_silent (fun silent => by
+              obtain ⟨_, _, _, trace⟩ := validAfter
+              have state := TcpLayerTopRowsInvPlus.synSent_of_silent (inc := afterInc)
+                (by rw [hstSr]; trivial) trace.1 matchAfter.phase_eq silent
+              exact conn.State.noConfusion (hstSr.symm.trans state)))
         have hnotEndedAfter : TcpProtoSpec.ended afterInc.proto = false := by
           rw [hproto_cw, ended_cw]
           exact matched.not_ended

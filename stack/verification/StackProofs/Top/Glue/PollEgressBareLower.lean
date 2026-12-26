@@ -67,7 +67,7 @@ private theorem BareOwes.prepareIp {step : Option tx.LowerStep} (bare : BareOwes
     obtain ⟨⟨sending, _⟩, header, asked⟩ := Library.bind_ok_inv asked
     obtain ⟨rfl, answer⟩ := bare.link.header header
     simp only [uncurry_apply_pair] at asked
-    obtain ⟨⟨_, _, _⟩, answered, asked⟩ := Library.bind_ok_inv asked
+    obtain ⟨⟨_, _⟩, answered, asked⟩ := Library.bind_ok_inv asked
     simp only [uncurry_apply_pair] at asked
     obtain ⟨_, synced, asked⟩ := Library.bind_ok_inv asked
     obtain ⟨link, sameIp, _⟩ := StackEffect.sync_link_due_frame synced
@@ -141,7 +141,5 @@ theorem BareOwes.prepareLower {step : Option tx.LowerStep} (bare : BareOwes rest
     obtain ⟨quiet, mtu, up⟩ := bare.link.advance advanced
     obtain ⟨_, asked, ran⟩ := Library.bind_ok_inv ran
     exact behind (s := { s with link }) ⟨quiet, up.trans bare.silent, bare.ip, by rw [mtu]; exact bare.fits⟩ asked ran
-
-#print axioms BareOwes.prepareLower
 
 end StackGlue.Poll

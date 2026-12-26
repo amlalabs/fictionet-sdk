@@ -795,6 +795,9 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
             (event := .icmp t ie) (rest := []) (old.orphan_deadline inc (by simp) released waiting)
             hinc'_ent rfl rfl rfl rfl rfl)
         (old.retry.of_silent_one rfl rfl rfl rfl rfl id rfl hinc'_ent rfl)
+        (expiry := (old.expiry inc (by simp)).frame_entries rfl rfl hinc'_ent rfl
+          (TcpLayerSynExpiry.activeOpen_frame hinc'_ent rfl)
+          (by simp [TcpLayerSynExpiry.Arm]) (by rw [rtoAfter_snoc_icmp]))
     · have hne_id := hslot_ne_nm j rj hja hsj
       simp only [cs', hne_id, ↓reduceIte]
       exact hrec j rj hsj

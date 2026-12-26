@@ -13,6 +13,7 @@ import TcpLayer.Lemmas.Sack.Newest
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.SynExpiry
 
 /-! # The log observers a lowering size refusal keeps
 
@@ -396,5 +397,29 @@ theorem size_observers_start_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp 
   refine size_observers_kept step (fun same => ?_) nextPending nextRoom inFull
   subst same
   simp [sizeObserversStart] at member
+
+/-- A lower size refusal preserves the silent SYN deadline and its record. -/
+theorem expiry_after_size {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+    {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {t L : Nat} {current : Option CongestionVars}
+    (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc
+      (sizeNext inc t L current))
+    (nextPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries (sizeNext inc t L current).log) inc.start.isReopened
+      ((sizeNext inc t L current).own.any Ev.isRebuilt))
+    (nextRoom : ∀ event ∈ (sizeNext inc t L current).proto, ∀ time limit,
+      (event = .pathMtuReduced time limit ∨ event = .pathMtuConfirmed time limit) →
+        fixedHeaderLen + 12 ≤ limit)
+    (state : row'.state = row.state) (timer : row'.timers.retransmit = row.timers.retransmit)
+    (expiry : TcpLayerSynExpiry.Row row inc) : TcpLayerSynExpiry.Row row' (sizeNext inc t L current) := by
+  have log := sizeNext_entries inc t L current
+  obtain ⟨kept, _, _⟩ := size_observers_kept (observer := .rto) step
+    (fun equal => nomatch equal) nextPending nextRoom (by decide)
+  change rtoAfter tcpEndpointConfig.rto inc.agreed (entries (sizeNext inc t L current).log) =
+    rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) at kept
+  exact expiry.frame_entries state timer log rfl
+    (TcpLayerSynExpiry.activeOpen_frame log (by cases current <;> rfl))
+    (by cases current <;> simp [sizeSuffix, sizeTagEntries, sizeCongestionTail, TcpLayerSynExpiry.Arm])
+    (by rw [← log, kept])
 
 end TcpLayerSizeRefusal

@@ -654,6 +654,7 @@ structure TwPreserved (r0 r1 : conn.Conn B E) (now1 : U64) : Prop where
   listener_port : r1.listener_port = r0.listener_port := by
     first | rfl | assumption
   /-- The flight table: no TIME-WAIT step writes it. -/
+  timer_retransmit : r1.timers.retransmit = r0.timers.retransmit := by rfl
   flight : r1.flight = r0.flight
 
 /-- `TwPreserved r0 r1 now1` for a step whose row `r1` keeps every field it
