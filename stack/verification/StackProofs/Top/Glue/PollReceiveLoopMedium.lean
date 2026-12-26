@@ -2,6 +2,7 @@ import LinkLayer.Effect.Discovery.ArpKeptCore
 import LinkLayer.Effect.Discovery.DadTimer
 import LinkLayer.Effect.Discovery.FinishApply6
 import LinkLayer.Effect.Discovery.RouterAdvertised
+import LinkLayer.Effect.Discovery.Unsendable6
 import LinkLayer.Effect.Arp
 import LinkLayer.Effect.Learn
 import LinkLayer.Effect.Arrive
@@ -175,6 +176,11 @@ private theorem give_up_place_keeps_medium {s s' : ArrayLink} {ev : nd.Neighbour
   | resolving _ _ _ queue => exact queue_up_keeps_medium queue
   | idle => rfl
 
+private theorem forget6_keeps_medium {s s' : ArrayLink} {place : Usize}
+    (h : discovery.Link.forget6 Mem s place = ok s') : s'.medium = s.medium := by
+  obtain ⟨_, -, -, kept⟩ := LinkLayerResCap.forget6_fields h
+  exact kept.medium
+
 private theorem apply6_keeps_medium {s s' : ArrayLink} {now : U64} {address : U128}
     {after1 : Option nd.Entry} {actions : nd.Actions} {confirmed : discovery.Confirmed}
     (h : discovery.Link.apply6 Mem s now address after1 actions confirmed = ok s') :
@@ -199,12 +205,19 @@ private theorem apply6_keeps_medium {s s' : ArrayLink} {now : U64} {address : U1
     have routerStep := routersKeep settle.routers
     cases rest with
     | absent _ | full _ _ _ | exhaustedFresh | exhaustedUpdate => exact routerStep
-    | forget _ _ _ note _ _ => exact (note_ns_evicted_keeps_medium note).trans routerStep
+    | forget _ forgotten => exact (forget6_keeps_medium forgotten).trans routerStep
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact (give_up_place_keeps_medium giveUp).trans routerStep
     | fresh _ _ _ _ place | update _ place =>
       have finished := (LinkEffect.finish_apply6_keeps_parts Mem place.finish).medium
       rw [LinkEffect.resolution_for_state Mem place.allocation] at finished
       exact finished.trans ((evictionKeeps place.evict).trans routerStep)
+
+private theorem unsendable6_keeps_medium {s s' : ArrayLink} {now : U64} {place : Usize}
+    (h : discovery.Link.unsendable6 Mem s now place = ok s') : s'.medium = s.medium := by
+  obtain ⟨_, -, run⟩ := LinkEffect.unsendable6_run h
+  cases run with
+  | stays _ | full _ _ => rfl
+  | ends _ giveUp forget => exact (forget6_keeps_medium forget).trans (give_up_place_keeps_medium giveUp)
 
 private theorem neighbour_timer_keeps_medium {s s' : ArrayLink} {now : U64} {n : nd.Neighbour6}
     (h : discovery.Link.neighbour_timer Mem s now n = ok s') : s'.medium = s.medium := by
@@ -239,7 +252,7 @@ private theorem dad_timer_keeps_medium {s s' : ArrayLink} {now : U64} {at_ : Usi
   obtain ⟨_, _, run⟩ := LinkEffect.dad_timer_run h
   cases run with
   | waits _ _ => rfl
-  | ends _ owe => exact owe_up_keeps_medium owe
+  | ends _ owe => exact (owe_up_keeps_medium owe :)
 
 theorem timers_keeps_medium {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.timers Mem s now = ok s') : s'.medium = s.medium := by
@@ -287,18 +300,11 @@ theorem timers_keeps_medium {s s' : ArrayLink} {now : U64}
       have h1 : st1.medium = st.medium := by
         split at hst1
         · obtain ⟨_, _, -, hst1⟩ := bind_pair_ok_elim hst1
-          obtain ⟨_, -, hst1⟩ := bind_ok_elim hst1
-          split at hst1
-          · obtain ⟨_, _, -, hst1⟩ := bind_pair_ok_elim hst1
-            obtain ⟨_, _, -, hst1⟩ := bind_pair_ok_elim hst1
-            obtain ⟨_, -, hst1⟩ := bind_ok_elim hst1
-            obtain ⟨_, -, hst1⟩ := bind_ok_elim hst1
-            obtain ⟨_, _, -, hst1⟩ := bind_pair_ok_elim hst1
-            rw [ok.injEq] at hst1; rw [← hst1]
-          · obtain ⟨_, -, hst1⟩ := bind_ok_elim hst1
-            split at hst1
-            · exact neighbour_timer_keeps_medium hst1
-            · rw [ok.injEq] at hst1; rw [← hst1]
+          obtain ⟨_, timed, hst1⟩ := bind_ok_elim hst1
+          refine (unsendable6_keeps_medium hst1).trans ?_
+          split at timed
+          · exact neighbour_timer_keeps_medium timed
+          · rw [← ok.inj timed]
         · rw [ok.injEq] at hst1; rw [← hst1]
       obtain ⟨place1, -, hres⟩ := bind_ok_elim hres
       exact (ih st1 place1 res hres).trans h1
