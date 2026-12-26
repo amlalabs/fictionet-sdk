@@ -72,8 +72,7 @@ every segment the branches' guards turn away, goes to `take_general`.
 * `generalTake_of_decoded`: `GeneralTake` for a transport datagram whose
   octets decode.
 
-Octets `decode_received` turns away are covered by
-`TcpLayerTopHandshakeArriveDiscarded.arrive_transport_discarded`: there the
+Octets `decode_received` turns away have no `GeneralTake`: there the
 fast branch's checksum fails and `Tcp::take` drops the segment, having
 written only the ring's free room (the octets past the held ones).
 -/

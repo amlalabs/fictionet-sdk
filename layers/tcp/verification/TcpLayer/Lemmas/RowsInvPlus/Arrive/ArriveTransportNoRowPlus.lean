@@ -8,8 +8,7 @@ import TcpLayer.Step.Data.Arrive.Cookie.ArriveTransportCookieWith
 
 A segment for which the first lookup finds no row: `take` steps the clock and
 asks `cookie_overflow` on the clocked host, which answers one of four things
-(`overflow_cases`). `arrive_transport_no_row_plus` is `arrive_transport_no_row`
-over `TcpTopInvPlus`:
+(`overflow_cases`). `arrive_transport_no_row_plus` takes them over `TcpTopInvPlus`:
 
 * nothing: the CLOSED path (`arrive_transport_closed_plus`) when the owed ring
   has room, else `Untaken` (`arrive_closed_port_untaken_plus`);

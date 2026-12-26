@@ -73,8 +73,6 @@ stage (`TcpLayerTopHandshakeSynSentEstText.SynAckAfter`, its `TextShape`, and
 * `synAckTextProcRowOk : SynAckTextProcRowOk`,
   `synAckUrgProcRowOk : SynAckUrgProcRowOk`: the two named inputs of
   `TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_leaves`.
-* `synAckTextArriveOk`: `SynAckTextArriveOk` from the shared SYN-SENT facts
-  and reactions.
 -/
 
 /-! ## What the text stage keeps -/

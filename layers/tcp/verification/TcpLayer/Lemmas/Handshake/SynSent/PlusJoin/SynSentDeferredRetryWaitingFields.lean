@@ -101,14 +101,7 @@ namespace TcpLayerTopHandshakeSynSentPlusJoin
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-/-! # The SYN-SENT arrival over the carried relation, unsent and due arms included
-
-`connected_synSent_plus` proves `ConnectedHandshakeArrival ... .SynSent` over
-`TcpTopInvPlus` with the unsent active-OPEN `SYN-SENT` slice (`send.max ≤ send.iss`,
-both quiet and due-timer) discharged unconditionally from `SynSentFresh.unsent_ts_offer`,
-the unheld deferred-expiry receipt (`SelectedDeferredTickReceiptPlus`), and the row reads
-(`RowReads.seat_reads`).
--/
+/-! # The peer's crossing `<SYN>` on a SYN-SENT row whose SYN has not gone -/
 
 /-- The crossing `<SYN>`'s row clauses, from the row records. -/
 theorem crossingRowOk_of_records : (TcpLayerTopHandshakeSynSentCrossingArrive.CrossingRowOk cookieKey deviceMtu) :=

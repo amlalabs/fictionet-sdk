@@ -24,8 +24,8 @@ from.
 * `listenTick_with`: the host the row's tick left, related with the clock
   step's events and reading the witness `cs` of `s` (the tick only moved the
   row's clock: `RowBumpAt`).
-* `seatFront_of_listen_with`: the seated step's front there
-  (`seatFront_of_listen`), with the witness.
+* `seatFront_of_listen_with`: the seated step's front there,
+  with the witness.
 * `listen_seated_taken`, `listen_seated_taken_of_datagram`: the take of a
   seated confirmation, over the relation with the records step from `s` and
   `cs`, from `ListenFront` or from what the step reads of the datagram.
@@ -193,7 +193,7 @@ theorem listenTick_with {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     hAt1, hOn1, hclock⟩
 
 /-- **The seated step's front on a LISTEN row the first lookup named, at a
-witness.** As `seatFront_of_listen`, and the host `s2` the tick left reads the
+witness.** The host `s2` the tick left reads the
 witness `cs` of `s` with the clock step's events (`listenTick_with`). -/
 theorem seatFront_of_listen_with {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}

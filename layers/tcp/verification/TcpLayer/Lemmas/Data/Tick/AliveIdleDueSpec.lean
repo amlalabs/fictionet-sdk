@@ -215,7 +215,7 @@ theorem flush_and_close_spec {B E : Type}
       now := by rw [closeEq]; rfl }
 
 /-- A row `idle_due` kept open, as the tick proofs read it: only the keep-alive
-bookkeeping, `outstanding_since`, the idle deadlines and the wake time move. -/
+bookkeeping, the idle deadlines and the wake time move. -/
 structure IdleDueKept {B E : Type} (c c' : conn.Conn B E) : Prop where
   row_eq : c' = { c with
     incarnation.keep_alive_owed := c'.incarnation.keep_alive_owed

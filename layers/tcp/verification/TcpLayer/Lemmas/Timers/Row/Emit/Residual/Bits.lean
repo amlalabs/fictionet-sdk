@@ -38,7 +38,7 @@ Discharges the residual obligations of `TcpLayerTopTimersRowEmitInputs.RowEmitSt
    * `SentPost`: exact post-state readback of `output.Conn.sent` (preserving `ColdMaskSound`,
      `congestion`, `cc`, `ts_offset`, `path_mss`, `r2_syn_ms`, `ecn`, `reopen`, `fin`/`state`,
      `ack`/`edge`/`unacknowledged`/`last_ack_sent`, `persist`, `retransmit`, `idle`/`wake`,
-     `owes`, `keep_alive`/`outstanding_since`/`probe_answered`, `ts_bytes`/`ts_bytes_at`).
+     `owes`, `keep_alive`/`probe_answered`, `ts_bytes`/`ts_bytes_at`).
    * `sent_post_spec`: unconditional proof of `SentPost` on any prepared row execution of
      `output.Conn.sent`.
 

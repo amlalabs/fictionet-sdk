@@ -9,9 +9,8 @@ import TcpLayer.Step.Data.Arrive.Cookie.HeldRelWith
 /-! # The first no-row exit answered with a cookie or held, at a named witness
 
 `arrive_transport_cookie_with` (a queued cookie <SYN,ACK>) and
-`arrive_transport_cookie_held_with` (a held confirmation) are
-`arrive_transport_cookie` and `arrive_transport_cookie_held` with the witness
-`cs` of `s` kept: neither changes a row, so the take's host has the row table
+`arrive_transport_cookie_held_with` (a held confirmation) keep the witness
+`cs` of `s`: neither changes a row, so the take's host has the row table
 of `s` and the witness holds of it with the log extended (`RowsSameAt`), at
 any cookie key.
 
@@ -203,7 +202,7 @@ theorem arrive_transport_cookie_general {mem : memory.Memory M Bf Rn Rw Ow}
   exact ⟨s2, _, htake_ok, hRel', hAt, hOT⟩
 
 
-/-- `arrive_transport_cookie` at a named witness `cs`: the take's host keeps the
+/-- A segment answered with a cookie <SYN,ACK>: the take's host keeps the
 row table of `s` and the witness (`RowsSameAt`). -/
 theorem arrive_transport_cookie_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -395,7 +394,7 @@ theorem arrive_transport_cookie_held_general {mem : memory.Memory M Bf Rn Rw Ow}
   exact ⟨s0, _, htake_ok, ⟨rel0, hcnt0, hrow0_eq, reads', rows0, nb0, due0⟩, atTime, onTime⟩
 
 
-/-- `arrive_transport_cookie_held` at a named witness `cs`: the take's host keeps
+/-- A held cookie confirmation: the take's host keeps
 the row table of `s` and the witness (`RowsSameAt`). -/
 theorem arrive_transport_cookie_held_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

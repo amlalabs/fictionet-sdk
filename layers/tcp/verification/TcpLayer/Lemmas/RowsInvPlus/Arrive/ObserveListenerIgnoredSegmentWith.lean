@@ -70,7 +70,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- `tcpTopRel_replace_recv_buf_free` at a named witness `cs`. -/
+/-- A row whose receive buffer changed only outside the held octets keeps the relation and the witness `cs`. -/
 theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
     {l' : List (CallsEv Msg)} {h' : List LayerEv} {cs : Nat → List (Inc Msg)}
     (at_ : Usize) (row : conn.Conn Bf Rn) (r_buf : ring.Ring Bf)
@@ -234,7 +234,7 @@ theorem arrive_closed_port_untaken_plus {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
       H.toRel hprep hnet_of hdec hign hfull hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr
       (hans := hans)
 
-/-- `arrive_listen_reset_full` at a named witness `cs`. -/
+/-- A segment that owes a reset, with the reply queue full: not taken, and the witness `cs` stays. -/
 theorem arrive_listen_reset_full_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -654,7 +654,7 @@ theorem observe_listener_ignored_segment_with {s : Tcp M Bf Rn Rw Ow} {l : List 
   exact recordsInv_gone hold sameCount other selected atRow
     (by change ¬ HasFourTuple row.state; rw [listens]; exact id) (fun _ _ => rfl)
 
-/-- `replace_listener_after_zero_mss` at a named witness `cs`. -/
+/-- The listener put back after a `<SYN>` whose MSS leaves no room keeps the witness `cs`. -/
 theorem replace_listener_after_zero_mss_with
     {host next : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}

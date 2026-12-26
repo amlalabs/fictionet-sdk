@@ -34,9 +34,9 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # The obligation of one arrival, and which phase of a connection takes it
 
-`ArriveObl` is the `arrive` clause of `MeetsRfc` at one state and one arrival. `IsPhase1Arrival`,
-`IsPhase2Arrival` and `IsPhase3Arrival` split the arrivals between the proofs: the handshake with
-everything that finds no synchronized row, data on an open row, and closing rows with any FIN. -/
+`ArriveObl` is the `arrive` clause of `MeetsRfc` at one state and one arrival.
+`IsPhase2Arrival` is data on an open row, `IsPhase3Arrival` a closing row or any FIN; the
+handshake proofs take the rest. -/
 
 /-! ## Disjoint arrival partition across Phases 1, 2, and 3 -/
 

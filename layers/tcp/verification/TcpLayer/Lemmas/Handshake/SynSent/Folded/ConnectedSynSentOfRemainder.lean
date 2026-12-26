@@ -458,8 +458,7 @@ theorem connected_synSent_of_remainder_stamps
   · exact continueWith (Or.inr (Or.inr process))
 
 /-- Select the checked SYN-SENT nonprocessing branch from the dispatcher inputs and pass the
-complement, with the same source equations, to the other SYN-SENT leaves. The conclusion is
-`TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival ... .SynSent`, unfolded. -/
+complement, with the same source equations, to the other SYN-SENT leaves. -/
 theorem connected_synSent_of_remainder
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}

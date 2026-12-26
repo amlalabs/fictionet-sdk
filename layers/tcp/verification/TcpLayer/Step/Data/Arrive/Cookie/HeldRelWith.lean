@@ -4,8 +4,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
 
 /-! # A held cookie confirmation, over the relation, at a named witness
 
-`arrive_cookie_held_rel_with` is `arrive_cookie_held_rel` with the witness
-`cs` of the host `B` kept: nothing is sent, the host is only clocked, and
+`arrive_cookie_held_rel_with` keeps the witness `cs` of the host `B`: nothing is sent, the host is only clocked, and
 `HostReads`, `RowsInv`, `NotBeforeInv` and `DueInv` hold of the clocked host
 at `cs` with the log gaining `HostEv.cookieHeld` (`RowsSameAt`). Stated from
 the second lookup that found nothing on `B` clocked to `eff`, so both no-row
@@ -30,7 +29,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- `arrive_cookie_held_rel` at a named witness `cs`: the clocked host keeps the
+/-- A held cookie confirmation: the clocked host keeps the
 row table of `B` and the witness (`RowsSameAt`). -/
 theorem arrive_cookie_held_rel_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
