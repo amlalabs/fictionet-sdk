@@ -53,7 +53,9 @@ theorem advance_una_inner_kc (x d : conn.Conn B E) (ack : U64)
     (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece_block = ok d) :
     Kc d = Kc x := by
   have edge {row next : conn.Conn B E} {issNext : U64} {buffer : ring.Ring B}
-      (step : TcpEffect.AdvanceUnaHandshake iR iM eR eM row issNext ack buffer next) : Kc next = Kc row := by
+      {acknowledged : Bool × flight.Flight E}
+      (step : TcpEffect.AdvanceUnaHandshake iR iM eR eM (TcpEffect.advanceUnaFlight row acknowledged)
+        issNext ack buffer next) : Kc next = Kc row := by
     cases step with
     | left_edge _ run => cases TcpEffect.left_handshake_edge_to_run iR iM eR eM run <;> rfl
     | past_edge => rfl
@@ -64,7 +66,7 @@ theorem advance_una_inner_kc (x d : conn.Conn B E) (ack : U64)
     | cold _ run => exact advance_una_cold_kc iR iM eR eM _ _ _ _ _ _ _ run
     | fast _ _ sample _ run =>
       exact (recovery_ack_kc iR iM eR eM _ _ _ _ run).trans (sample_from_ack_kc iR iM eR eM _ _ _ _ sample)
-    | open_ack _ _ sample => exact sample_from_ack_kc iR iM eR eM _ _ _ _ sample
+    | open_ack _ _ sample => exact (sample_from_ack_kc iR iM eR eM _ _ _ _ sample :)
   cases TcpEffect.advance_una_inner_to_run iR iM eR eM h with
   | all_acked _ _ _ _ _ _ first second _ timer =>
     obtain ⟨set⟩ := timer
