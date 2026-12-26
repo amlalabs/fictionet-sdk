@@ -226,6 +226,19 @@ theorem CallRan.lostPlaced (c : CallRan o s n call m next seen entries calls ite
     | true =>
       obtain ⟨kept, -⟩ := c.saw.poll_kept polls
       exact c.stood.with_.holds.ip ▸ kept.placed.large e new pair tx large v4
+  · intro bare mtu e here pair tx six
+    rcases split here with old | new
+    · exact placed.bare6 bare mtu e old pair tx six
+    cases polls : call.isPoll with
+    | false =>
+      refine ⟨fun large => ?_, fun nm more lost is => ?_⟩
+      · rcases large with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ <;>
+          exact nomatch c.saw.onlyAborts polls _ new
+      · subst e
+        exact nomatch c.saw.onlyAborts polls _ new
+    | true =>
+      obtain ⟨kept, -⟩ := c.saw.poll_kept polls
+      exact kept.placed.bare6 (c.stood.with_.holds.link ▸ bare) (c.stood.with_.holds.ip ▸ mtu) e new pair tx six
   · intro nm pair tx more why lost here unreachable
     rcases split here with old | new
     · exact placed.reached nm pair tx more why lost old unreachable

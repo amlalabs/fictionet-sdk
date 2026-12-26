@@ -102,7 +102,7 @@ private theorem Stood.away6 (stood : Stood codeOffsets s n state m g r) {destina
       exact absurd specified (by decide)
 
 /-- A connection that is put off waits, between its own two addresses. -/
-private theorem Stood.connection_waits (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
+theorem Stood.connection_waits (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
     (small : t.val < U64.max) {nm : fictionet_interface_streams.tcp.TcpName}
     {c : Inc fictionet_interface_datagrams.IcmpMessage} (current : ConnectionNow codeOffsets s r nm fun c' _ => c' = c)
     (put : TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -127,28 +127,6 @@ private theorem Stood.connection_waits (stood : Stood codeOffsets s n state m g 
     cases network with
     | V4 => exact waits fun _ => stood.away4 far
     | V6 => exact waits fun _ => stood.away6 far
-
-/-- The IPv4 path read from a connection that is put off. -/
-theorem Stood.connection_path_waits4 (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
-    (small : t.val < U64.max) {nm : fictionet_interface_streams.tcp.TcpName}
-    {c : Inc fictionet_interface_datagrams.IcmpMessage} (current : ConnectionNow codeOffsets s r nm fun c' _ => c' = c)
-    (put : TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      (tcpAtMtu state.sockets.tcp.host m.base.mtu) (tcpNameId nm))
-    {source destination : U32} (from_ : c.pair.localSocket.address = .v4 source.bv)
-    (to_ : c.pair.remoteSocket.address = .v4 destination.bv) : ∃ tos, PathWaits4 state.ifaceState.stack t source destination tos ∧
-      connectionPath r nm c = ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ := by
-  obtain ⟨network, tos, local_, remote, service, waits⟩ := stood.connection_waits rest small current put
-  cases network with
-  | V4 a b =>
-    obtain rfl : source = a :=
-      (UScalar.eq_equiv_bv_eq _ _).mpr (AddressesRoutes.Address.v4.inj (from_.symm.trans local_))
-    obtain rfl : destination = b :=
-      (UScalar.eq_equiv_bv_eq _ _).mpr (AddressesRoutes.Address.v4.inj (to_.symm.trans remote))
-    refine ⟨tos, waits, ?_⟩
-    unfold connectionPath
-    rw [from_, to_, ← service]
-    rfl
-  | V6 => cases from_.symm.trans local_
 
 /-- **What TCP put off is held.** In a stack at rest at `clock`, the path of a connection that TCP put off is held then. -/
 theorem put_off_held {clock : Int} (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))
