@@ -36,7 +36,7 @@ private theorem emit_dad_frames {at_ : Usize} (ready : LinkReady s) (first : dis
   refine ⟨?_, rfl⟩
   unfold framesAt
   exact Nat.add_lt_add_right (Nat.add_lt_add_right (Nat.add_lt_add_right (Nat.add_lt_add_left
-    (less (by simpa [dadMayAsk, tentative, some_] using ready.retrans)) _) _) _) _
+    (less (by simpa [dadMayAsk, tentative, some_] using ready.retrans.ne')) _) _) _) _
 
 /-- The solicitation of a neighbor (RFC 4861 section 7.2.2). -/
 private theorem emit_ns_frames {place : Usize} (ready : LinkReady s) (first : discovery.Link.ready_ns Mem s t = ok place)
