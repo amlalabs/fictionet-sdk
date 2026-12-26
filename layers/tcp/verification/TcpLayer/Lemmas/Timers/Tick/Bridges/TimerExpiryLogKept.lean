@@ -163,19 +163,25 @@ theorem reportR1_after_negativeAdvice {M : Type}
 
 /-! ## 2. `idle_due_true_far_rfc` -/
 
-theorem idle_due_true_far_rfc {Bf Rn : Type}
+/-- Data outstanding for the whole user timeout ends the connection (RFC 9293 section 3.9.1.1), a listener's half-open
+one once its SYN,ACK was due again. -/
+theorem user_timeout_waited_rfc {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (now : U64)
     (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
-    (hfar : idleUtAtFar row now)
+    (hms_ne : row.settings.user_timeout_ms ≠ seq.FAR)
+    (hft : HasFourTuple row.state) (hnot_tw : row.state ≠ conn.State.TimeWait)
+    (hnz : ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧ row.send.iss.val < row.send.una.val))
+    (hnot_first : ¬ (TcpEffect.halfOpenPassive row = true ∧ row.incarnation.retrans.retransmissions = 0#u8))
+    (hmax : row.send.una.val < row.send.max.val)
+    (hwaited : row.outstanding_since.val + row.settings.user_timeout_ms.val ≤ now.val)
     (hidle_iff : row.idle = conn.Idle.Off ↔
       (row.settings.keep_alive_ms = seq.FAR ∧ row.settings.user_timeout_ms = seq.FAR))
     (hiss : row.send.iss.val ≤ row.send.una.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
-    (hout_le : row.outstanding_since.val ≤ now.val)
     (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
     (hrel_ho : relistens inc.agreed inc.proto = true → TcpEffect.halfOpenPassive row = true)
     (hcnt_pos : TcpEffect.halfOpenPassive row = true →
@@ -184,8 +190,6 @@ theorem idle_due_true_far_rfc {Bf Rn : Type}
       0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)) :
     CloseOk inc.agreed inc.proto now.val .timeout ∧
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .idleUserTimeout := by
-  obtain ⟨_, hms_lt, hft, hnot_tw, hnz, hnot_first, hmax, hle_sub⟩ := hfar
-  have hms_ne : row.settings.user_timeout_ms ≠ seq.FAR := fun h => by rw [h] at hms_lt; omega
   have hidle_on : row.idle = conn.Idle.On := by
     cases hi : row.idle with
     | On => rfl
@@ -211,7 +215,6 @@ theorem idle_due_true_far_rfc {Bf Rn : Type}
   have hst := (hrm.retrans_sync hft hmax).1
   have hos := (hrm.retrans_sync hft hmax).2.1 hidle_on
   rw [← hos] at hst
-  change row.settings.user_timeout_ms.val ≤ now.val - row.outstanding_since.val at hle_sub
   have hho : relistens inc.agreed inc.proto = false ∨
       0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) := by
     cases hrel : relistens inc.agreed inc.proto with
@@ -222,7 +225,33 @@ theorem idle_due_true_far_rfc {Bf Rn : Type}
       exact Or.inr (hcnt_pos hho_t hmax hnz_cnt)
   exact ⟨htw_f, TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_true_of inc.agreed (entries inc.log) now.val
     row.settings.user_timeout_ms.val row.outstanding_since.val (UInt32.ofNat row.send.una.val)
-    hpa_f hset heo hho hst (by omega)⟩
+    hpa_f hset heo hho hst hwaited⟩
+
+theorem idle_due_true_far_rfc {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (now : U64)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
+    (hfar : idleUtAtFar row now)
+    (hidle_iff : row.idle = conn.Idle.Off ↔
+      (row.settings.keep_alive_ms = seq.FAR ∧ row.settings.user_timeout_ms = seq.FAR))
+    (hiss : row.send.iss.val ≤ row.send.una.val)
+    (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (hout_le : row.outstanding_since.val ≤ now.val)
+    (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
+    (hrel_ho : relistens inc.agreed inc.proto = true → TcpEffect.halfOpenPassive row = true)
+    (hcnt_pos : TcpEffect.halfOpenPassive row = true →
+      row.send.una.val < row.send.max.val →
+      row.incarnation.retrans.retransmissions ≠ 0#u8 →
+      0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)) :
+    CloseOk inc.agreed inc.proto now.val .timeout ∧
+    TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .idleUserTimeout := by
+  obtain ⟨_, hms_lt, hft, hnot_tw, hnz, hnot_first, hmax, hle_sub⟩ := hfar
+  change row.settings.user_timeout_ms.val ≤ now.val - row.outstanding_since.val at hle_sub
+  exact user_timeout_waited_rfc now hrm (fun h => by rw [h] at hms_lt; omega) hft hnot_tw hnz hnot_first hmax
+    (by omega) hidle_iff hiss hdiff hsyn_no_pa hrel_ho hcnt_pos
 
 /-! ## 3. `una_eq_nxt_cong_clean`: when `st.una = st.nxt`, `dupAcks = 0`, `inRecovery = false`, `(lossEpisode).1 = none` -/
 

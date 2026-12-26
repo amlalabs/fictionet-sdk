@@ -24,16 +24,22 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 released, is CLOSED and has a clear receive ring, and there is one if there was. -/
 structure Cleared (mem : memory.Memory M Bf Rn Rw Ow) (at_ : Usize) (before after : Tcp M Bf Rn Rw Ow) :
     Prop where
-  others : RowsKeptBut mem at_ before after
+  elsewhere : ∀ i row, i ≠ at_ → (SlotSome mem after i row ↔ SlotSome mem before i row)
   fresh : ∀ row, SlotSome mem after at_ row → row.generation = 0#u64 ∧ row.orphaned = false
   closed : ∀ row, SlotSome mem after at_ row → row.incarnation.state = .Closed
   front : ∀ row, SlotSome mem after at_ row → row.recv_buffer.start = 0#usize
   seat : ∀ old, SlotSome mem before at_ old → ∃ row, SlotSome mem after at_ row
 
-theorem Cleared.after_rowsKept {mid : Tcp M Bf Rn Rw Ow} (first : RowsKept mem before mid)
-    (step : Cleared mem at_ mid after) : Cleared mem at_ before after :=
-  ⟨(first.but at_).trans step.others, step.fresh, step.closed, step.front,
-    fun old slot => (first.forth at_ old slot).elim fun mid found => step.seat mid found.1⟩
+theorem Cleared.others (step : Cleared mem at_ before after) : RowsKeptBut mem at_ before after :=
+  ⟨fun i row other slot => ⟨row, (step.elsewhere i row other).mp slot, .refl row⟩,
+    fun i row other slot => ⟨row, (step.elsewhere i row other).mpr slot, .refl row⟩⟩
+
+private theorem Cleared.after_flush (laws : TcpStorageLaws mem) {mid : Tcp M Bf Rn Rw Ow}
+    (flush : Tcp.flush_row_reset mem before at_ = ok mid) (step : Cleared mem at_ mid after) :
+    Cleared mem at_ before after :=
+  ⟨fun i row other => (step.elsewhere i row other).trans (flush_row_reset_elsewhere laws flush i row other),
+    step.fresh, step.closed, step.front,
+    fun old slot => ((rowsKept_flush_row_reset laws flush).1.forth at_ old slot).elim fun mid found => step.seat mid found.1⟩
 
 private theorem reset_closed {row fresh : conn.Conn Bf Rn}
     (run : conn.Conn.reset_closed_in_place mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -64,7 +70,7 @@ private theorem Cleared.of_write (laws : TcpStorageLaws mem) {old row : conn.Con
     Cleared mem at_ before after :=
   have same {found} (slot : SlotSome mem after at_ found) : found = row :=
     ((slot_write laws select written).2.1 found slot).1
-  ⟨.of_write laws select written, fun _ slot => same slot ▸ fresh.1, fun _ slot => same slot ▸ fresh.2.1,
+  ⟨(slot_write laws select written).1, fun _ slot => same slot ▸ fresh.1, fun _ slot => same slot ▸ fresh.2.1,
     fun _ slot => same slot ▸ fresh.2.2, fun found slot => ⟨row, ((slot_write laws select written).2.2 found slot).2⟩⟩
 
 /-- The place `at_` is over: its row is CLOSED, has no report to pull, and owes no reset or has room
@@ -160,7 +166,7 @@ theorem settle_rows (laws : TcpStorageLaws mem) {did : Bool}
           | some old =>
             obtain ⟨fresh, reset, run⟩ := Library.bind_ok_inv run
             obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-            refine .inr ⟨rfl, .after_rowsKept first (Cleared.of_write laws select rfl (reset_closed reset)),
+            refine .inr ⟨rfl, .after_flush laws flush (Cleared.of_write laws select rfl (reset_closed reset)),
               row, read, shut, told, .inr ⟨ring, taken, ?_⟩⟩
             refine Nat.not_le.mp fun full => room ((UScalar.le_equiv _ _).mpr ?_)
             rw [Slice.len_val]; exact full
@@ -186,7 +192,7 @@ theorem NamesOk.of_cleared (ok : NamesOk mem settled before l) (lasting : Lastin
   have none_ : ∀ nm, NoneGiveUp es nm := fun nm => noneGiveUp_of_above logged fun _ _ _ =>
     ⟨fun asked => (by rw [above] at asked; cases asked), fun _ asked => (by rw [above] at asked; cases asked)⟩
   have wider : NamesOk mem (SettledFrom settled l at_) before l := ok.mono fun _ _ => .inl
-  rcases step with rows | ⟨others, fresh, -⟩
+  rcases step with rows | cleared
   · exact wider.of_holders (lasting.settledFrom l at_) quiet unnamed (fun nm _ => none_ nm)
       (fun nm => (none_ nm).unreleased) rows.holders opened
   refine ⟨hostReceiveRefusedOk_append wider.refused quiet, fun nm => ?_, fun i row slot given => ?_,
@@ -201,26 +207,26 @@ theorem NamesOk.of_cleared (ok : NamesOk mem settled before l) (lasting : Lastin
           rw [← named, slotRecordId_row, here]
         · refine .inl (nameGone_append (fun given => ?_) (unnamed nm))
           exact (member (mem_names_of_nameGiven given)).elim
-      · obtain ⟨row, late, same⟩ := others.forth i old here prior
+      · obtain ⟨row, late, same⟩ := cleared.others.forth i old here prior
         exact .inr (.inr ⟨i, row, late, (same.id_eq i).trans named, same.orphaned.trans owned⟩)
   · by_cases here : i = at_
     · subst here
-      exact (given (fresh row slot).1).elim
-    · obtain ⟨old, prior, same⟩ := others.back i row here slot
+      exact (given (cleared.fresh row slot).1).elim
+    · obtain ⟨old, prior, same⟩ := cleared.others.back i row here slot
       rw [same.id_eq i]
       exact nameGiven_append.mpr (.inl (ok.numbered i old prior (same.generation ▸ given)))
   · by_cases here : i = at_
     · subst here
-      exact nomatch gone.symm.trans (fresh row slot).2
-    · obtain ⟨old, prior, same⟩ := others.back i row here slot
+      exact nomatch gone.symm.trans (cleared.fresh row slot).2
+    · obtain ⟨old, prior, same⟩ := cleared.others.back i row here slot
       exact same.shut (ok.released i old prior (same.orphaned.symm.trans gone))
   · by_cases here : i = at_
     · subst here
-      refine .of_fresh (fresh row slot).1 (fresh row slot).2 fun ⟨x, member, _⟩ => numbered i ?_
+      refine .of_fresh (cleared.fresh row slot).1 (cleared.fresh row slot).2 fun ⟨x, member, _⟩ => numbered i ?_
       have := mem_names_of_conn_mem (Uniq.mem_subLog member)
       unfold slotRecordId at this
-      rwa [(fresh row slot).1] at this
-    · obtain ⟨old, prior, same⟩ := others.back i row here slot
+      rwa [(cleared.fresh row slot).1] at this
+    · obtain ⟨old, prior, same⟩ := cleared.others.back i row here slot
       exact (ok.rows i old prior).of_same same.generation same.orphaned same.closed same.drained
         (fun later _ => unnamed later) (none_ _).unreleased fun _ _ => none_ _
 
