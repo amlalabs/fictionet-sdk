@@ -36,7 +36,7 @@ structure StepFrag4Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Na
     let k := Host.key4 p
     let g := piece4 p
     let z := zeroIf4 cfg p link g
-    (((∀ r, (k, r) ∉ q.reasm) ∧
+    (((∀ r, (k, r) ∉ q.reasm) ∧ (q.slots ≤ q.reasm.length → ∀ e ∈ q.reasm, now < e.2.deadline) ∧
       r' = { first := now, deadline := now + timeout cfg k, fragments := [g], last := if g.more then none else some g.finish,
              zero := z, abandoned := false }) ∨
      (∃ r, (k, r) ∈ q.reasm ∧ now < r.deadline ∧
@@ -46,10 +46,9 @@ structure StepFrag4Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Na
                     zero := match r.zero with | some z0 => some z0 | none => z }))
   next_state :
     let k := Host.key4 p
-    let rest := q.reasm.filter (fun e => decide (e.1 ≠ k))
-    (((¬ ∃ n z', Finished r' n z') ∧ q' = { q with reasm := rest ++ [(k, r')] }) ∨
+    (((¬ ∃ n z', Finished r' n z') ∧ q' = { q with reasm := q.keep k r' }) ∨
      ((∃ n z', Finished r' n z') ∧
-      q' = { q with reasm := rest ++ [(k, r')], held := some k }))
+      q' = { q with reasm := q.keep k r', held := some k }))
 
 /-- `Step` on `.frag4`, read by name. -/
 theorem step_frag4_facts {cfg : HostConfig} {ch : Choices} {q : State} {now : Nat}
@@ -100,28 +99,6 @@ theorem StepDiscardOverlap4Facts.step {cfg : HostConfig} {ch : Choices} {q q' : 
     Step cfg ch q (.discardOverlap4 now p link) q' :=
   ⟨facts.held_none, facts.enabled, facts.input, facts.source_route_allowed, facts.aligned,
     facts.reassembly, facts.mem, facts.before_deadline, facts.overlaps, facts.state_eq⟩
-
-/-- A fragment of a new datagram is dropped at a full table; everything there stays: reassemblies of
-other datagrams before their deadline. -/
-structure StepDropFull4Facts (cfg : HostConfig) (ch : Choices) (q : State)
-    (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast) (q' : State) : Prop where
-  held_none : q.held = none
-  source_route_allowed : SourceRouteAllowed4 ch p
-  input : Frag4Input cfg p link ch.timestampOption
-  full : q.slots ≤ q.reasm.length
-  in_use : ∀ e ∈ q.reasm, e.1 ≠ Host.key4 p ∧ now < e.2.deadline
-  state_eq : q' = q
-
-theorem step_drop_full4_facts {cfg : HostConfig} {ch : Choices} {q q' : State}
-    {now : Nat} {p : List UInt8} {link : StackBoundary.LinkCast}
-    (step : Step cfg ch q (.dropFull4 now p link) q') : StepDropFull4Facts cfg ch q now p link q' := by
-  obtain ⟨held, allowed, input, full, in_use, state⟩ := step
-  exact { held_none := held, source_route_allowed := allowed, input, full, in_use, state_eq := state }
-
-theorem StepDropFull4Facts.step {cfg : HostConfig} {ch : Choices} {q q' : State}
-    {now : Nat} {p : List UInt8} {link : StackBoundary.LinkCast}
-    (facts : StepDropFull4Facts cfg ch q now p link q') : Step cfg ch q (.dropFull4 now p link) q' :=
-  ⟨facts.held_none, facts.source_route_allowed, facts.input, facts.full, facts.in_use, facts.state_eq⟩
 
 /-- The facts of a `completeReasm4` step (RFC 1122 3.3.2, RFC 3168 5.3), with its witnesses, by name. -/
 structure StepCompleteReasm4Facts (cfg : HostConfig) (ch : Choices) (q : State) (k : Key)

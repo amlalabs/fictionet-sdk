@@ -91,7 +91,7 @@ theorem slotMatches_same4 {cfg cfg' : HostConfig} {dataMax : Nat} {bs : Slice U8
 theorem reasmInv_same4 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg cfg' : HostConfig}
     {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qr : List (Key × Reassembly)} (h : ReasmInv mem cfg r qr)
     (same : destined4 cfg' = destined4 cfg) : ReasmInv mem cfg' r qr := by
-  refine { wf := h.wf, pairwise := h.pairwise, matchSlices := fun ss bs h1 h2 => ?_ }
+  refine { wf := h.wf, pairwise := h.pairwise, matchSlices := fun ss bs h1 h2 => ?_, turnOrder := h.turnOrder }
   obtain ⟨a, b, d⟩ := h.matchSlices ss bs h1 h2
   refine ⟨a, fun i hi hl ha => ?_, fun k q hk => ?_⟩
   · obtain ⟨q, hq, hm⟩ := b i hi hl ha

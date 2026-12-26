@@ -34,7 +34,8 @@ theorem ReasmWf.with_slots {slots' : Sl}
     (keysDistinct : ∀ (i j : Nat) (_ : i < r.count.val) (_ : j < r.count.val)
       (hli : i < ss'.val.length) (hlj : j < ss'.val.length), i ≠ j →
       (ss'.val[i]'hli).phase.isActive = true → (ss'.val[j]'hlj).phase.isActive = true →
-      (ss'.val[i]'hli).key ≠ (ss'.val[j]'hlj).key) :
+      (ss'.val[i]'hli).key ≠ (ss'.val[j]'hlj).key)
+    (turnsValid : TurnsValid r.count.val ss') :
     ReasmWf mem { r with slots := slots' } :=
   hwf.frame [.slots] (by reasm_same) (by
     reasm_rest
@@ -45,7 +46,8 @@ theorem ReasmWf.with_slots {slots' : Sl}
         case countLe => exact countLe
         case slotWf => exact slotWf
         case heldIff => exact heldIff
-        case keysDistinct => exact keysDistinct)⟩)
+        case keysDistinct => exact keysDistinct
+        case turnsValid => exact turnsValid)⟩)
 
 /-- Writing the slot slice keeps `ReasmWfExc` once the slot fields hold for the new slots `ss'`. -/
 theorem ReasmWfExc.with_slots {x : Nat} {slots' : Sl}
@@ -59,7 +61,8 @@ theorem ReasmWfExc.with_slots {x : Nat} {slots' : Sl}
     (keysDistinct : ∀ (i j : Nat) (_ : i < r.count.val) (_ : j < r.count.val)
       (hli : i < ss'.val.length) (hlj : j < ss'.val.length), i ≠ j →
       (ss'.val[i]'hli).phase.isActive = true → (ss'.val[j]'hlj).phase.isActive = true →
-      (ss'.val[i]'hli).key ≠ (ss'.val[j]'hlj).key) :
+      (ss'.val[i]'hli).key ≠ (ss'.val[j]'hlj).key)
+    (turnsValid : TurnsValid r.count.val ss') :
     ReasmWfExc mem { r with slots := slots' } x :=
   hwf.frame [.slots] (by reasm_same) (by
     reasm_rest
@@ -70,7 +73,8 @@ theorem ReasmWfExc.with_slots {x : Nat} {slots' : Sl}
         case countLe => exact countLe
         case slotWf => exact slotWf
         case heldIff => exact heldIff
-        case keysDistinct => exact keysDistinct)⟩)
+        case keysDistinct => exact keysDistinct
+        case turnsValid => exact turnsValid)⟩)
 
 /-- Writing the slot slice and the holding index keeps `ReasmWf` once the holding bound
 and the slot fields hold for the new slots `ss'` and index `holding'`. -/
@@ -86,7 +90,8 @@ theorem ReasmWf.with_slots_holding {slots' : Sl} {holding' : Usize}
     (keysDistinct : ∀ (i j : Nat) (_ : i < r.count.val) (_ : j < r.count.val)
       (hli : i < ss'.val.length) (hlj : j < ss'.val.length), i ≠ j →
       (ss'.val[i]'hli).phase.isActive = true → (ss'.val[j]'hlj).phase.isActive = true →
-      (ss'.val[i]'hli).key ≠ (ss'.val[j]'hlj).key) :
+      (ss'.val[i]'hli).key ≠ (ss'.val[j]'hlj).key)
+    (turnsValid : TurnsValid r.count.val ss') :
     ReasmWf mem { r with slots := slots', holding := holding' } :=
   hwf.frame [.slots, .holding] (by reasm_same) (by
     reasm_rest
@@ -98,7 +103,8 @@ theorem ReasmWf.with_slots_holding {slots' : Sl} {holding' : Usize}
         case countLe => exact countLe
         case slotWf => exact slotWf
         case heldIff => exact heldIff
-        case keysDistinct => exact keysDistinct)⟩)
+        case keysDistinct => exact keysDistinct
+        case turnsValid => exact turnsValid)⟩)
 
 /-- Writing the octet slice keeps `ReasmWf` once the octet fields hold for the new octets `bs'`. -/
 theorem ReasmWf.with_memory {memory' : Re}
@@ -133,7 +139,8 @@ theorem ReasmWf.with_memory_slots {memory' : Re} {slots' : Sl}
     (keysDistinct : ∀ (i j : Nat) (_ : i < r.count.val) (_ : j < r.count.val)
       (hli : i < ss'.val.length) (hlj : j < ss'.val.length), i ≠ j →
       (ss'.val[i]'hli).phase.isActive = true → (ss'.val[j]'hlj).phase.isActive = true →
-      (ss'.val[i]'hli).key ≠ (ss'.val[j]'hlj).key) :
+      (ss'.val[i]'hli).key ≠ (ss'.val[j]'hlj).key)
+    (turnsValid : TurnsValid r.count.val ss') :
     ReasmWf mem { r with memory := memory', slots := slots' } :=
   hwf.frame [.memory, .slots] (by reasm_same) (by
     reasm_rest
@@ -147,7 +154,8 @@ theorem ReasmWf.with_memory_slots {memory' : Re} {slots' : Sl}
           case memoryFit => exact memoryFit
           case slotWf => exact slotWf
           case heldIff => exact heldIff
-          case keysDistinct => exact keysDistinct)⟩)
+          case keysDistinct => exact keysDistinct
+          case turnsValid => exact turnsValid)⟩)
 
 /-- Writing the octet slice and the slot slice keeps `ReasmWfExc` once every
 `ReasmSlicesExc` field holds for the new slices `ss'` and `bs'`. -/
@@ -165,7 +173,8 @@ theorem ReasmWfExc.with_memory_slots {x : Nat} {memory' : Re} {slots' : Sl}
     (keysDistinct : ∀ (i j : Nat) (_ : i < r.count.val) (_ : j < r.count.val)
       (hli : i < ss'.val.length) (hlj : j < ss'.val.length), i ≠ j →
       (ss'.val[i]'hli).phase.isActive = true → (ss'.val[j]'hlj).phase.isActive = true →
-      (ss'.val[i]'hli).key ≠ (ss'.val[j]'hlj).key) :
+      (ss'.val[i]'hli).key ≠ (ss'.val[j]'hlj).key)
+    (turnsValid : TurnsValid r.count.val ss') :
     ReasmWfExc mem { r with memory := memory', slots := slots' } x :=
   hwf.frame [.memory, .slots] (by reasm_same) (by
     reasm_rest
@@ -179,6 +188,7 @@ theorem ReasmWfExc.with_memory_slots {x : Nat} {memory' : Re} {slots' : Sl}
           case memoryFit => exact memoryFit
           case slotWf => exact slotWf
           case heldIff => exact heldIff
-          case keysDistinct => exact keysDistinct)⟩)
+          case keysDistinct => exact keysDistinct
+          case turnsValid => exact turnsValid)⟩)
 
 end IpLayerReassemble
