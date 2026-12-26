@@ -253,8 +253,9 @@ theorem IpRelPre.snoc
 /-- With every IPv4 message owed after an event that lets none leave atomic, so was every one owed before. -/
 theorem owedAtomic_before_step {cfg : HostConfig} {q q' : Whole.State} {e : Whole.Ev}
     (st : Whole.Step cfg ipChoices q e q') (hr : ¬ e.Reconfig) (keeps : e.KeepsOwed4)
-    (owed : Whole.OwedAtomic ipChoices q') : Whole.OwedAtomic ipChoices q :=
-  Whole.owedAtomic_before (Whole.StepAnyIds4.hostFixed (.of_step st) hr) keeps owed
+    (owed : Whole.OwedAtomic ipChoices q') : Whole.OwedAtomic ipChoices q := by
+  have before := Whole.owedAtomic_before (Whole.StepAnyIds4.hostFixed (.of_step st) hr) keeps owed
+  exact before
 
 /-- `owedAtomic_before_step` over a run of such events. -/
 theorem owedAtomic_before_steps {cfg : HostConfig} {q q' : Whole.State} {es : List Whole.Ev}
