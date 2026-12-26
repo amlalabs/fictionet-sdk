@@ -89,6 +89,8 @@ theorem pulled {now : U64} (run : sockets.upper.SocketSet.pull_transports p.tcp 
     SegmentsPutOff p t' Q' after := by
   obtain ⟨reads, _, -, -, steps, -⟩ := socket_pull_transports_calls run
   generalize pulled : reads.map (fun r => layer.Pulled.Up r.1) ++ [.Nothing] = reports at steps
+  unfold SegmentsPutOff
+  generalize after.tcp.host = last at steps ⊢
   cases steps with
   | nil => exact absurd pulled (List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil _ _))
   | cons step steps => exact pulls (TcpTop.PutOffOnly.pulled p.storage.tcpLayer put step before) steps
