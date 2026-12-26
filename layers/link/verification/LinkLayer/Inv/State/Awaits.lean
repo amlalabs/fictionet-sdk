@@ -23,31 +23,39 @@ theorem sourceIn_eq_zero {owned : List nd.Own} (used : ∀ o ∈ owned, o.addres
     exact iff_of_false (by simpa using used o there)
       fun none_ => by simpa [none_ o there] using List.find?_some found
 
-theorem StateInv.awaitsTest_iff (inv : StateInv c s q) : awaitsTest s.nd ↔ q.nd.AwaitsTest := by
-  have used : ∀ o ∈ s.nd.own.val.take s.nd.own_len.val, o.address ≠ 0#u128 := by
-    intro o member
-    obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
-    have inside : i < s.nd.own_len.val := by simp at inside; omega
-    exact (inv.own_nonzero i inside _ (by rw [← List.getElem?_take_of_lt inside]; exact List.getElem?_eq_getElem _)).1
-  unfold awaitsTest _root_.Link.Calls.NdState.AwaitsTest
-  rw [sourceIn_eq_zero used]
-  refine and_congr ?_ ?_
-  · simp only [_root_.Link.Calls.NdState.assigned, inv.own_eq, List.any_eq_true, List.mem_filterMap, not_exists]
-    refine ⟨fun none_ a oa ⟨⟨o, member, read⟩, holds⟩ => ?_, fun none_ o member => ?_⟩
-    · have := none_ o member
-      cases state : o.state <;> simp_all [isAssigned]
-      subst read
-      simp at holds
-    · cases state : o.state <;> simp only [isAssigned, state]
-      exact absurd ⟨⟨o, member, by rw [state]⟩, by simp⟩ (none_ (ip6Of o.address) _)
-  · simp only [_root_.Link.Calls.NdState.tentative, _root_.Link.Calls.NdState.test, inv.own_eq,
-      List.findSome?_isSome_iff, List.mem_filterMap]
-    refine ⟨fun ⟨o, member, state⟩ => ⟨ip6Of o.address, _, ⟨o, member, by rw [state]⟩, by simp⟩,
-      fun ⟨a, oa, ⟨o, member, read⟩, holds⟩ => ⟨o, member, ?_⟩⟩
-    cases state : o.state <;> simp only [state, Option.some.injEq, reduceCtorEq] at read
-    · rfl
-    · subst read
-      simp at holds
+theorem StateInv.own_used (inv : StateInv c s q) : ∀ o ∈ s.nd.own.val.take s.nd.own_len.val, o.address ≠ 0#u128 := by
+  intro o member
+  obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
+  have inside : i < s.nd.own_len.val := by simp at inside; omega
+  exact (inv.own_nonzero i inside _ (by rw [← List.getElem?_take_of_lt inside]; exact List.getElem?_eq_getElem _)).1
+
+/-- The code finds no address to send from exactly when the record has none assigned. -/
+theorem StateInv.sourceIn_eq_zero_iff (inv : StateInv c s q) :
+    sourceIn (s.nd.own.val.take s.nd.own_len.val) = 0#u128 ↔ ¬ ∃ a, q.nd.assigned a = true := by
+  rw [sourceIn_eq_zero inv.own_used]
+  simp only [_root_.Link.Calls.NdState.assigned, inv.own_eq, List.any_eq_true, List.mem_filterMap, not_exists]
+  refine ⟨fun none_ a oa ⟨⟨o, member, read⟩, holds⟩ => ?_, fun none_ o member => ?_⟩
+  · have := none_ o member
+    cases state : o.state <;> simp_all [isAssigned]
+    subst read
+    simp at holds
+  · cases state : o.state <;> simp only [isAssigned, state]
+    exact absurd ⟨⟨o, member, by rw [state]⟩, by simp⟩ (none_ (ip6Of o.address) _)
+
+/-- The code tests an address exactly when the record has one tentative. -/
+theorem StateInv.tests_iff (inv : StateInv c s q) :
+    (∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Tentative) ↔ ∃ a, q.nd.tentative a = true := by
+  simp only [_root_.Link.Calls.NdState.tentative, _root_.Link.Calls.NdState.test, inv.own_eq,
+    List.findSome?_isSome_iff, List.mem_filterMap]
+  refine ⟨fun ⟨o, member, state⟩ => ⟨ip6Of o.address, _, ⟨o, member, by rw [state]⟩, by simp⟩,
+    fun ⟨a, oa, ⟨o, member, read⟩, holds⟩ => ⟨o, member, ?_⟩⟩
+  cases state : o.state <;> simp only [state, Option.some.injEq, reduceCtorEq] at read
+  · rfl
+  · subst read
+    simp at holds
+
+theorem StateInv.awaitsTest_iff (inv : StateInv c s q) : awaitsTest s.nd ↔ q.nd.AwaitsTest :=
+  and_congr inv.sourceIn_eq_zero_iff inv.tests_iff
 
 /-- An address test that begins puts no solicitation forward. -/
 theorem nsDueAt_le_of_test_begins {n n' : ArrayNd} {o : nd.Own} (tested : o.state = .Tentative)

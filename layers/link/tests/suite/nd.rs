@@ -2457,6 +2457,30 @@ fn a_cache_of_one_place_looks_its_neighbour_up() {
     assert!(matches!(link.header(&hop(YOU)), Sending::Now(_)));
 }
 
+/// RFC 4861 section 7.3.3 spaces the solicitations of a neighbor by
+/// `RetransTimer`. `YOU` lost the only place to `LATER` and is looked up anew
+/// 400 ms after its last, so the next is due only past the end of the clock:
+/// with no address left, the lookup does not end before it.
+#[test]
+fn near_the_clock_end_a_lookup_without_an_address_waits_for_its_next_solicitation() {
+    let end = u64::MAX - 1;
+    let mut link = assigned_with_neighbours::<1, 1>();
+    for (at, neighbour) in [(end - 700, YOU), (end - 500, LATER)] {
+        link.want(at, &hop(neighbour));
+        assert_eq!(solicited(drain(&mut link, at)), [neighbour]);
+        let answer = na(false, true, true, neighbour, Some(PEER));
+        let bytes = icmp6(OURS, PEER, neighbour, ME, 255, &answer);
+        link.arrive(at + 100, Wire { bytes: &bytes });
+    }
+    link.want(end - 300, &hop(YOU));
+    link.call(end - 200, LinkCall::Address(AddressRequest::Withdraw(ME)));
+    for at in [end - 200, end] {
+        assert_eq!(solicited(drain(&mut link, at)), []);
+        let row = link.nd.entry(YOU).map(|e| e.reach);
+        assert_eq!(row, Some(Reach::Incomplete), "at the end less {}", end - at);
+    }
+}
+
 #[test]
 fn a_large_neighbour_cache_can_report_each_failed_resolution() {
     let mut link = assigned_with_neighbours::<1, 21>();

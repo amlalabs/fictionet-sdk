@@ -47,7 +47,7 @@ private theorem prune_owed_preserves_hasActiveOrTentative {c : _root_.Link.Calls
       (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
       s1.now = s.now ∧ StateInv c s1 q1 ∧ HasActiveOrTentative s1 := by
     by_cases hdue : s.due ≤ s.now
-    · obtain ⟨s1, _, q1, timers_post⟩ := LinkLayerNdCore.timers_spec inv hdue
+    · obtain ⟨s1, _, q1, timers_post⟩ := LinkLayerNdCore.timers_spec inv
       have htim := timers_post.run
       have hs1_now := timers_post.now_eq
       have inv1 := timers_post.inv
@@ -69,7 +69,7 @@ private theorem prune_owed_preserves_hasActiveOrTentative {c : _root_.Link.Calls
   rcases hhat1 with h1 | ⟨j, hj8, n, hn_get, hnz, hlive⟩ | ⟨i, hi, o, ho, ht⟩
   · exact Or.inl (by rw [hol2]; exact h1)
   · exact Or.inr (Or.inl ⟨j, hj8, n, by rw [hnd2]; exact hn_get,
-      hnz, by simpa [IsLiveActive, hnow2, hnd2] using hlive⟩)
+      hnz, (IsLiveActive.of_same ⟨hnz, hlive⟩ hnow2 (by rw [hnd2]) (by rw [hnd2]) (by rw [hnd2])).2⟩)
   · exact Or.inr (Or.inr ⟨i, by rw [hnd2]; exact hi, o,
       by rw [hnd2]; exact ho,
       by simpa [IsLiveTentative, hnow2, hnd2, hup2] using ht⟩)
@@ -91,7 +91,7 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
       LinkEffect.PrepareTimers Mem s s2 ∧
       s2.now = s.now ∧ StateInv c s2 q2 ∧ HasActiveOrTentative s2 := by
     by_cases hdue : s.due ≤ s.now
-    · obtain ⟨s2, _, q2, timers_post⟩ := LinkLayerNdCore.timers_spec inv hdue
+    · obtain ⟨s2, _, q2, timers_post⟩ := LinkLayerNdCore.timers_spec inv
       have htim := timers_post.run
       have hs2_now := timers_post.now_eq
       have inv2 := timers_post.inv

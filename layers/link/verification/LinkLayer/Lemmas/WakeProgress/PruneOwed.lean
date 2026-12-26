@@ -126,7 +126,7 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (∀ r ∈ s1.nd.routers.val, r.address ≠ 0#u128 → s1.now.val < r.since.val + r.lifetime_ms.val)) ∧
       StateInv c s1 q1 ∧ CooldownFuture s1 ∧ (ResolutionCapacity s → ResolutionCapacity s1) := by
     by_cases hdue : s.due ≤ s.now
-    · obtain ⟨s1, _, q1, timers_spec_post⟩ := timers_spec inv hdue
+    · obtain ⟨s1, _, q1, timers_spec_post⟩ := timers_spec inv
       have htm := timers_spec_post.run
       have hinv1 := timers_spec_post.inv
       have timers_rank_res :=
@@ -249,7 +249,7 @@ theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
       ∃ s2 q2, LinkEffect.PrepareTimers Mem s1 s2 ∧
         s2.now = s1.now ∧ StateInv c s2 q2 ∧ ResolutionCapacity s2 := by
     by_cases due : s1.due ≤ s1.now
-    · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1 due
+    · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1
       have timers := timers_post.run
       have clock2 := timers_post.now_eq
       have inv2 := timers_post.inv
@@ -393,7 +393,7 @@ theorem pull_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
         ∃ s2 q2, (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s2 ∧
           StateInv c s2 q2 ∧ ResolutionCapacity s2 := by
       by_cases due : s1.due ≤ s1.now
-      · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1 due
+      · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1
         have timers := timers_post.run
         have inv2 := timers_post.inv
         exact ⟨s2, q2, by rw [ite_eq_left due]; exact timers, inv2,

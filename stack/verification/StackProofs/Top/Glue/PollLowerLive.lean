@@ -101,8 +101,110 @@ private theorem link_retry_after_want
   · split <;> exact ⟨_, rfl⟩
   · exact ⟨_, rfl⟩
 
-/-- When Link needs to resolve the next hop, read the resolution and
-retry from the live Link calls and the IP deferral from the join laws. -/
+/-- A lower call can defer IP without asking Link for the next hop. The
+regular Link prepare still runs, and any Link frame goes through lower send. -/
+def LowerLookupPutOff (driver : device.Device D) (now : time.Instant)
+    (s out : Stack R MB) (dev outDev : D) (answer : iface.Went) : Prop :=
+  ∃ (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB)
+    (unit : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+    (offer : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
+    (nextLink : StackDriven.LinkState) (wake : U64) (nextIp : StackDriven.IpState R MB),
+    let input := { s with
+      link := link, ip := ip
+      link_due := if link.due < link.arp_due then link.due else link.arp_due }
+    let after := { input with
+      link := nextLink, ip := nextIp, lookups := .PutOff
+      link_due := if nextLink.due < nextLink.arp_due then nextLink.due else nextLink.arp_due }
+    let plan := offer.map fun h => tx.LowerStep.Link ⟨h.len, if h.len < h.least then h.least else h.len⟩
+    linkTakes.LayerInst.prepare s.link s.last_now = ok (none, link) ∧
+    (ipLayer R MB).prepare s.ip s.last_now = ok (some unit, ip) ∧
+    StackEffect.Tx.askRetry input unit.requested =
+      ok ({ input with lookups := .PutOff }, some .OnLowerProgress) ∧
+    linkTakes.LayerInst.prepare link s.last_now = ok (offer, nextLink) ∧
+    linkTakes.LayerInst.wake nextLink = ok wake ∧
+    (ipLayer R MB).deferred_for ip s.last_now
+      (lowerRetryAfterPrepare offer .OnLowerProgress s.last_now wake) = ok nextIp ∧
+    tx.Stack.prepare_lower s = ok (plan, after) ∧
+    (match plan with
+     | none => ok (.Nothing, after, dev)
+     | some step => iface.egress.InterfaceOf.lower_send driver after now dev step) =
+      ok (answer, out, outDev)
+
+/-- Follow the native ask. On the asked path it gives the joined call. On the
+put-off path it gives IP's deferral and the separate Link prepare. -/
+theorem lower_ip_deferred_call_of_offer
+    {before : Point} {out : Stack R MB} {deviceOut : D} {answer : iface.Went}
+    {link : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
+    {unit : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
+    {LE LF LU LW LN LQ LA : Type} {linkApi : Machines.Calls.Api StackDriven.LinkState LQ LA}
+    {linkRfc : Machines.Rfc LE LF LU LW LN}
+    {linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown linkLogs linkHistory}
+    (linkSpec : Machines.Calls.MeetsRfc linkTakes linkApi linkRfc
+      linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown)
+    (idleLive : linkRel link linkLogs linkHistory)
+    (defer : ∀ retry, ∃ next, (ipLayer R MB).deferred_for ip before.concrete.ifaceState.stack.last_now retry = ok next)
+    (related : Related before.concrete.ifaceState before.concrete.sockets before.control before.joined)
+    (cache : before.concrete.ifaceState.stack.link_due.val =
+      min before.concrete.ifaceState.stack.link.due.val before.concrete.ifaceState.stack.link.arp_due.val)
+    (linkClock : before.concrete.ifaceState.stack.link.now.val ≤ before.concrete.ifaceState.stack.last_now.val)
+    (ipClock : before.concrete.ifaceState.stack.ip.host.now.val ≤ before.concrete.ifaceState.stack.last_now.val)
+    (empty : linkTakes.LayerInst.prepare before.concrete.ifaceState.stack.link
+      before.concrete.ifaceState.stack.last_now = ok (none, link))
+    (prepared : (ipLayer R MB).prepare before.concrete.ifaceState.stack.ip
+      before.concrete.ifaceState.stack.last_now = ok (some unit, ip))
+    (later : linkTakes.LayerInst.header link unit.requested = ok (.Later, link))
+    (deviceSize : ∀ {len : Usize} {buf : Slice U8} {back}, driver.transmit before.concrete.dev now len =
+      ok (some buf, back) → len ≤ buf.len → buf.len = len)
+    (returned : iface.egress.InterfaceOf.lower_step driver before.concrete.ifaceState.stack now
+      before.concrete.dev = ok (answer, out, deviceOut)) :
+    (∃ control joined frame,
+      let next : Point := ⟨{ before.concrete with
+        ifaceState := { before.concrete.ifaceState with stack := out }, dev := deviceOut }, control, joined⟩
+      LowerCall driver now tcp udp before answer frame next ∧
+        Related next.concrete.ifaceState next.concrete.sockets next.control next.joined) ∨
+    LowerLookupPutOff driver now before.concrete.ifaceState.stack out before.concrete.dev deviceOut answer := by
+  let s := before.concrete.ifaceState.stack
+  let tick := s.last_now
+  have actual := returned
+  unfold iface.egress.InterfaceOf.lower_step at actual
+  obtain ⟨⟨_, _⟩, lower, _⟩ := Library.bind_ok_inv actual
+  obtain ⟨asked, retry, asks⟩ := prepare_lower_ip_ask_of_run cache linkClock ipClock empty prepared later lower
+  have live : ∃ log history, linkRel asked.link log history := by
+    rcases StackEffect.Tx.askRetry_ran asks with ⟨waiting, request, written⟩ | ⟨written, _⟩
+    · obtain ⟨waited, _, wanted, kept, _⟩ := linkSpec.want tick unit.requested idleLive
+      obtain ⟨_, woke, _⟩ := linkSpec.wake kept
+      obtain ⟨other, askedAgain⟩ := link_retry_after_want wanted woke
+      have same := (Library.ok_pair_inj (request.symm.trans askedAgain)).2
+      rw [written]
+      exact ⟨_, _, same.symm ▸ kept⟩
+    · rw [written]
+      exact ⟨_, _, idleLive⟩
+  obtain ⟨_, _, live⟩ := live
+  obtain ⟨token, resolving, _⟩ := LinkEffect.resolving_v6_read asked.link unit.requested
+  obtain ⟨offer, nextLink, _, second, nextLive, _, linkOffers, _⟩ := linkSpec.prepare tick live
+  obtain ⟨wake, wakes, _⟩ := linkSpec.wake nextLive
+  obtain ⟨nextIp, wrote⟩ := defer (lowerRetryAfterPrepare offer retry tick wake)
+  obtain ⟨native, arms⟩ := prepare_lower_ip_deferred_any s link nextLink asked
+    ip nextIp unit offer before.control.networkPending retry wake cache linkClock ipClock
+    empty prepared later asks token resolving second wakes wrote
+  rcases arms with ⟨_, written, chain⟩ | ⟨written, rfl⟩
+  · have turn : asked.turn = s.turn := congrArg (·.turn) written
+    have clock : asked.last_now = s.last_now := congrArg (·.last_now) written
+    refine .inl (lower_reprepare_to_call related native chain turn clock ?_ ?_ deviceSize returned)
+    · intro header selected
+      cases selected
+      exact link_prepare_least_zero asked.link nextLink tick header second
+    · intro header selected buffer len
+      obtain ⟨sent, bytes, _, wrote, preserved, _⟩ := (linkOffers header selected).2.2.2.1 buffer len
+      exact ⟨sent, bytes, by simpa only [clock] using wrote, preserved⟩
+  · rw [written] at asks second native
+    have finished := returned
+    unfold iface.egress.InterfaceOf.lower_step at finished
+    rw [native, Std.bind_ok] at finished
+    exact .inr ⟨link, ip, unit, offer, nextLink, wake, nextIp, empty, prepared, asks, second, wakes,
+      wrote, native, finished⟩
+
+/-- Read the deferral from the live Link and IP calls. -/
 theorem lower_live_ip_deferred_to_call
     {before : Point} {out : Stack R MB} {deviceOut : D} {answer : iface.Went}
     {link headed : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
@@ -135,11 +237,12 @@ theorem lower_live_ip_deferred_to_call
       ok (some buf, back) → len ≤ buf.len → buf.len = len)
     (returned : iface.egress.InterfaceOf.lower_step driver before.concrete.ifaceState.stack now
       before.concrete.dev = ok (answer, out, deviceOut)) :
-    ∃ control joined frame,
+    (∃ control joined frame,
       let next : Point := ⟨{ before.concrete with
         ifaceState := { before.concrete.ifaceState with stack := out }, dev := deviceOut }, control, joined⟩
       LowerCall driver now tcp udp before answer frame next ∧
-        Related next.concrete.ifaceState next.concrete.sockets next.control next.joined := by
+        Related next.concrete.ifaceState next.concrete.sockets next.control next.joined) ∨
+    LowerLookupPutOff driver now before.concrete.ifaceState.stack out before.concrete.dev deviceOut answer := by
   let tick := before.concrete.ifaceState.stack.last_now
   obtain ⟨linkOffer, idleLink, _, linkPrep, idleLive, _⟩ := linkSpec.prepare tick linkLive
   obtain ⟨rfl, sameLink⟩ := Prod.mk.inj (Library.ok_inj (linkPrep.symm.trans empty))
@@ -151,25 +254,12 @@ theorem lower_live_ip_deferred_to_call
   have unchanged := LinkEffect.header_without_destination linkMem link unit.requested .Later
     ((LinkEffect.header_effect linkMem link unit.requested .Later).mp read)
     (fun _ impossible => by cases impossible)
-  obtain ⟨waiting, _, want, waitingLive, _⟩ := linkSpec.want tick unit.requested idleLive
-  obtain ⟨firstWake, wakes, _⟩ := linkSpec.wake waitingLive
-  obtain ⟨retry, requested⟩ := link_retry_after_want want wakes
-  obtain ⟨token, resolving, _⟩ := LinkEffect.resolving_v6_read waiting unit.requested
-  obtain ⟨offer, nextLink, _, second, nextLive, _, linkOffers, _⟩ := linkSpec.prepare tick waitingLive
-  obtain ⟨wake, finalWake, _⟩ := linkSpec.wake nextLive
   obtain ⟨deferredIp, _, deferred, deferredRel, _⟩ := (ipOffers unit rfl).2.2.2.2.2
-  obtain ⟨nextIp, deferredFor, _⟩ := retryCalls.defer deferred ⟨_, deferredRel.1⟩
-    (lowerRetryAfterPrepare offer retry tick wake)
-  obtain ⟨native, chain⟩ := prepare_lower_ip_deferred_any before.concrete.ifaceState.stack link waiting nextLink
-    ip nextIp unit offer before.control.networkPending retry wake cache linkClock ipClock
-    empty prepared unchanged requested token resolving second finalWake deferredFor
-  refine lower_reprepare_to_call related native chain rfl rfl ?_ ?_ deviceSize returned
-  · intro header selected
-    cases selected
-    exact link_prepare_least_zero waiting nextLink tick header second
-  · intro header selected buffer len
-    obtain ⟨sent, bytes, _, wrote, preserved, _⟩ := (linkOffers header selected).2.2.2.1 buffer len
-    exact ⟨sent, bytes, wrote, preserved⟩
+  exact lower_ip_deferred_call_of_offer linkSpec idleLive
+    (fun retry => by
+      obtain ⟨next, ran, _⟩ := retryCalls.defer deferred ⟨_, deferredRel.1⟩ retry
+      exact ⟨next, ran⟩)
+    related cache linkClock ipClock empty prepared unchanged deviceSize returned
 
 #print axioms lower_live_ip_deferred_to_call
 
@@ -202,23 +292,24 @@ private theorem lower_live_step_to_call_exact
       ok (some buf, back) → len ≤ buf.len → buf.len = len)
     (returned : iface.egress.InterfaceOf.lower_step driver before.concrete.ifaceState.stack now
       before.concrete.dev = ok (answer, out, deviceOut)) :
-    ∃ control joined frame,
+    (∃ control joined frame,
       let next : Point := ⟨{ before.concrete with
         ifaceState := { before.concrete.ifaceState with stack := out }, dev := deviceOut }, control, joined⟩
       LowerCall driver now tcp udp before answer frame next ∧
-        Related next.concrete.ifaceState next.concrete.sockets next.control next.joined := by
+        Related next.concrete.ifaceState next.concrete.sockets next.control next.joined) ∨
+    LowerLookupPutOff driver now before.concrete.ifaceState.stack out before.concrete.dev deviceOut answer := by
   let tick := before.concrete.ifaceState.stack.last_now
   obtain ⟨linkOffer, nextLink, _, linkPrep, nextLive, _⟩ := linkSpec.prepare tick linkLive
   cases linkOffer with
   | some offer =>
-    exact lower_live_link_ready_to_call linkSpec linkLive related cache linkClock linkPrep deviceSize returned
+    exact .inl (lower_live_link_ready_to_call linkSpec linkLive related cache linkClock linkPrep deviceSize returned)
   | none =>
     obtain ⟨ipOffer, nextIp, _, ipPrep, _, _, ipOffers, _⟩ := ipSpec.prepare tick ipLive
     cases ipOffer with
     | none =>
       obtain ⟨control, joined, step, kept⟩ :=
         lower_both_idle_to_call related cache linkClock ipClock linkPrep ipPrep returned
-      exact ⟨control, joined, none, step, kept⟩
+      exact .inl ⟨control, joined, none, step, kept⟩
     | some unit =>
       obtain ⟨decision, headed, header, _, _, ready, _⟩ := linkSpec.header unit.requested nextLive
       cases decision with
@@ -227,10 +318,10 @@ private theorem lower_live_step_to_call_exact
         have ipFits := (ipOffers unit rfl).1
         obtain ⟨total, added, _⟩ := Library.ok_of_spec
           (Usize.add_spec (x := offer.len) (y := unit.len) (by omega))
-        exact lower_ip_ready_to_call related cache linkClock ipClock linkPrep ipPrep header added deviceSize returned
+        exact .inl (lower_ip_ready_to_call related cache linkClock ipClock linkPrep ipPrep header added deviceSize returned)
       | Never why =>
-        exact lower_live_ip_refused_to_call linkSpec ipSpec linkLive ipLive related cache linkClock ipClock
-          linkPrep ipPrep header deviceSize returned
+        exact .inl (lower_live_ip_refused_to_call linkSpec ipSpec linkLive ipLive related cache linkClock ipClock
+          linkPrep ipPrep header deviceSize returned)
       | Later =>
         exact lower_live_ip_deferred_to_call linkSpec ipSpec retryCalls linkLive ipLive related cache linkClock ipClock
           linkPrep ipPrep header deviceSize returned
@@ -264,24 +355,27 @@ theorem lower_live_step_to_call
       ok (some buf, back) → len ≤ buf.len → buf.len = len)
     (returned : iface.egress.InterfaceOf.lower_step driver before.concrete.ifaceState.stack now
       before.concrete.dev = ok (answer, out, deviceOut)) :
-    ∃ control joined frame,
+    (∃ control joined frame,
       let next : Point := ⟨{ before.concrete with
         ifaceState := { before.concrete.ifaceState with stack := out }, dev := deviceOut }, control, joined⟩
       LowerCall driver now tcp udp before answer frame next ∧
         RelatedByRows tcp.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-          next.concrete.ifaceState next.concrete.sockets next.control next.joined := by
+          next.concrete.ifaceState next.concrete.sockets next.control next.joined) ∨
+    LowerLookupPutOff driver now before.concrete.ifaceState.stack out before.concrete.dev deviceOut answer := by
   let sockets : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr := { before.concrete.sockets with tcp := { before.concrete.sockets.tcp with
     host := { before.concrete.sockets.tcp.host with rows := before.joined.upper.first.rows } } }
   let view : Point := { before with concrete := { before.concrete with sockets } }
   have exactView : Related view.concrete.ifaceState view.concrete.sockets view.control view.joined :=
     related.2
-  obtain ⟨control, joined, frame, call, kept⟩ :=
-    lower_live_step_to_call_exact (tcp := tcp) (udp := udp) (before := view) linkSpec ipSpec retryCalls linkLive ipLive
-      exactView cache linkClock ipClock sizeBound deviceSize returned
+  have result := lower_live_step_to_call_exact (tcp := tcp) (udp := udp) (before := view) linkSpec ipSpec retryCalls linkLive ipLive
+    exactView cache linkClock ipClock sizeBound deviceSize returned
+  rcases result with ⟨control, joined, frame, call, kept⟩ | putOff
+  swap
+  · exact .inr putOff
   have layout := call.withSockets before.concrete.sockets
   have written : joined.upper.first.rows = before.joined.upper.first.rows :=
     congrArg (fun state => state.upper.first.rows) kept
-  refine ⟨control, joined, frame, ?_, ⟨?_, ?_⟩⟩
+  refine .inl ⟨control, joined, frame, ?_, ⟨?_, ?_⟩⟩
   · cases before
     exact layout
   · rw [written]

@@ -44,7 +44,7 @@ def knownNdCount (s : ArrayLink) : Nat :=
 with `100 * knownNdCount s` so expiring anycast NAs strictly decreases the rank,
 plus `(if s.now.val < U64.max / 2 then 1 else 0)` so any wake advance crossing
 `U64.max / 2` strictly decreases the rank). -/
-def wakeRank (s : ArrayLink) : Nat :=
+noncomputable def wakeRank (s : ArrayLink) : Nat :=
   LinkLayerProgress.linkRank s + 100 * knownNdCount s +
     (if s.now.val < U64.max / 2 then 1 else 0)
 

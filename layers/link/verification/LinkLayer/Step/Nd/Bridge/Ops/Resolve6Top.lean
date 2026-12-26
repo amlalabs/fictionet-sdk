@@ -68,7 +68,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
         rw [ipv6On, Std.bind_ok, hmcast, Std.bind_ok] at hres
         simp only [Bool.false_or, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres
         by_cases hdue : s.due ≤ s.now
-        · obtain ⟨s1, _, q1, timers_post⟩ := LinkLayerNdCore.timers_spec inv hdue
+        · obtain ⟨s1, _, q1, timers_post⟩ := LinkLayerNdCore.timers_spec inv
           have htim := timers_post.run
           have hs1_now := timers_post.now_eq
           have inv1 := timers_post.inv
@@ -189,7 +189,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                     fun hnot => absurd hdue_le hnot⟩
               by_cases hdue : s.due ≤ s.now
               · obtain ⟨s1, _, q1, timers_quiescent_full_post⟩ :=
-                  timers_quiescent_full inv hdue
+                  timers_quiescent_full inv
                 have htim := timers_quiescent_full_post.run
                 have hs1_now := timers_quiescent_full_post.now_eq
                 have inv1 := timers_quiescent_full_post.inv

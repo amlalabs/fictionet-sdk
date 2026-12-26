@@ -704,7 +704,7 @@ theorem prune_owed_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
       (discovery.Link.timers Mem s s.now = ok s1 ∨ s1.now.val < s1.due.val) := by
     by_cases hgd : s.now >= s.due
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hgd)]
-      obtain ⟨s1, _, q1, timers_post⟩ := LinkLayerNdCore.timers_spec inv hgd
+      obtain ⟨s1, _, q1, timers_post⟩ := LinkLayerNdCore.timers_spec inv
       have htm := timers_post.run
       have hnow1 := timers_post.now_eq
       have inv1 := timers_post.inv

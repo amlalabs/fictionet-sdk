@@ -3,7 +3,7 @@ import Library
 import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Top.Glue.PollLowerStep
 import StackProofs.Top.Glue.TransportIdle
-import StackProofs.Top.Glue.PollEgressRound
+import StackProofs.Top.Glue.PollEgressState
 
 /-! Matching a lower-only drain to its actual ordered joined calls. -/
 
@@ -206,7 +206,6 @@ theorem lower_idle_then_transport_idle
       after.joined.lower chain tcpIdle udpIdle).2.2.2.2
 
 #print axioms lower_idle_then_transport_idle
-
 
 #print axioms lower_step_not_retry
 #print axioms lower_drain_lift

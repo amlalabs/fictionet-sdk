@@ -33,7 +33,7 @@ theorem timers_failed_floor {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (due : s.due.val ≤ s.now.val)
     (run : discovery.Link.timers Mem s s.now = ok s') :
     FailedFloor (min s.now.val (U64.max - 1)) s' := by
-  obtain ⟨z, es, qz, post⟩ := LinkLayerNdBridge.timers_quiescent_full inv due
+  obtain ⟨z, es, qz, post⟩ := LinkLayerNdBridge.timers_quiescent_full inv
   have ez : z = s' := by have := post.run; rw [run, ok.injEq] at this; exact this.symm
   subst ez
   intro row member nonzero failed
@@ -59,7 +59,7 @@ theorem prune_cases {c : _root_.Link.Calls.Config} {s2 s3 : ArrayLink}
     obtain ⟨settled, hset, hexp⟩ := Library.bind_ok_inv run
     by_cases d : s2.now ≥ s2.due
     · rw [ite_eq_left d] at hset
-      obtain ⟨z, es, qz, post⟩ := timers_spec inv2 d
+      obtain ⟨z, es, qz, post⟩ := timers_spec inv2
       have ez : z = settled := by have := post.run; rw [hset, ok.injEq] at this; exact this.symm
       subst ez
       obtain ⟨e3, es3, q3, epost⟩ := expire_anycast_owed_spec post.inv

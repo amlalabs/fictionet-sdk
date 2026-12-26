@@ -61,7 +61,7 @@ theorem ndRecvDeps (c : _root_.Link.Calls.Config) : LinkLayerNdRecv.NdRecvDeps c
   apply6_spec := apply6_ndRecv
   timers_spec := fun inv hdue_le => by
     obtain ⟨s', es, q', timers_quiescent_full_post⟩ :=
-      timers_quiescent_full inv hdue_le
+      timers_quiescent_full inv
     have htim := timers_quiescent_full_post.run
     have hruns := timers_quiescent_full_post.runs
     have hsil := timers_quiescent_full_post.silent

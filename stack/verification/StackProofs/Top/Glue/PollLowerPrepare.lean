@@ -615,6 +615,41 @@ theorem prepare_lower_idle_of_refused_head_with_ready_successor
       cache linkClock ipClock idle prepared refusal discarded idleAfterRefusal).1,
     not_networkPrepareQuiet_of_ip_ready (s := after) idleAgain nextOffer nextReady size⟩
 
+/-- Read the actual ask from a lower prepare whose IP offer needs a next hop. -/
+theorem prepare_lower_ip_ask_of_run {s out : Stack R MB}
+    {link : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
+    {unit : layer.Header (fictionet_interface_packets.Frame U32)} {plan : Option tx.LowerStep}
+    (cache : s.link_due.val = min s.link.due.val s.link.arp_due.val)
+    (linkClock : s.link.now.val ≤ s.last_now.val)
+    (ipClock : s.ip.host.now.val ≤ s.last_now.val)
+    (empty : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, link))
+    (prepared : (ipLayer R MB).prepare s.ip s.last_now = ok (some unit, ip))
+    (resolved : linkTakes.LayerInst.header link unit.requested = ok (.Later, link))
+    (ran : tx.Stack.prepare_lower s = ok (plan, out)) :
+    ∃ asked retry, StackEffect.Tx.askRetry
+      { s with link, ip, link_due := if link.due < link.arp_due then link.due else link.arp_due }
+      unit.requested = ok (asked, some retry) := by
+  let s1 : Stack R MB :=
+    { s with link := link, link_due := if link.due < link.arp_due then link.due else link.arp_due }
+  have due : tx.Stack.needs_ip_drain s1 = ok true := needs_ip_drain_of_offer ipClock prepared
+  dsimp only [s1] at due
+  rw [prepare_lower_after_link_none cache linkClock empty, due, Std.bind_ok] at ran
+  simp only [↓reduceIte] at ran
+  unfold tx.Stack.prepare_lower_ip at ran
+  obtain ⟨⟨_, _⟩, runIp, _⟩ := Library.bind_ok_inv ran
+  rw [StackEffect.Tx.prepare_ip_eq] at runIp
+  change StackEffect.Tx.ipPrepare R MB s.ip s.last_now = _ at prepared
+  change StackEffect.Tx.linkHeader link unit.requested = _ at resolved
+  simp only [prepared, resolved, Std.bind_ok, Std.bind_assoc, uncurry_apply_pair] at runIp
+  obtain ⟨⟨asked, retry⟩, ask, _⟩ := Library.bind_ok_inv runIp
+  have run := StackEffect.Tx.askRetry_ran ask
+  have someRetry : ∃ r, retry = some r := by
+    rcases run with ⟨waiting, requested, _⟩ | ⟨_, off⟩
+    · exact StackDriven.Prepare.link_retry_some s1 unit.requested requested
+    · exact ⟨.OnLowerProgress, off⟩
+  obtain ⟨r, rfl⟩ := someRetry
+  exact ⟨asked, r, ask⟩
+
 /-- An IP deferral has a matching chain step when Link was asked. A lookup put
 off records IP's deferral and keeps the Link state before the second prepare. -/
 theorem prepare_lower_ip_deferred_any (s : Stack R MB)
