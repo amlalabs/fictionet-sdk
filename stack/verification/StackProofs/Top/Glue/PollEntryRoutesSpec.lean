@@ -136,17 +136,6 @@ abbrev chainRoutesApi {Q A : Type} (api : Api Layers Q A) :
     Api Layers (Sum Q (Sum LinkRoutesCall IpRoutesCall)) (Sum A Unit) :=
   chainRoutesApiOf applyLinkRoutesCall (applyIpRoutesCall (R := R) (MB := MB)) api
 
-/-- Open poll API extended with the typed Link/IP route & address commands. -/
-abbrev openPollRoutesApi
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (deviceMtu : U32) :
-    Api Layers
-      (Sum (Sum (layer.Either TcpLayerTopJoin.TcpSettleCall UdpLayerTop.UdpPullCall)
-        ChainScheduleCall) (Sum LinkRoutesCall IpRoutesCall))
-      (Sum (Sum (layer.Either TcpLayerTopJoin.TcpSettleAnswer UdpLayerTop.UdpPullAnswer)
-        Bool) Unit) :=
-  chainRoutesApi (openPollApi tcp udp deviceMtu)
-
 theorem chainRoutesApi.call_link
     {Q A : Type} {api : Api Layers Q A} {state : Layers}
     {link' : StackDriven.LinkState} {now : U64} {lc : LinkRoutesCall}

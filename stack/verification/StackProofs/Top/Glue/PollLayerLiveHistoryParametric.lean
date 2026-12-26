@@ -390,16 +390,10 @@ end Parametric
 #print axioms layerStatesLive_of_outerChainInv
 #print axioms layerStatesLive_of_reach_schedule
 #print axioms layerStatesLive_of_schedule_from
-#print axioms layerStatesLive_of_acquire_from
-#print axioms layerStatesLive_of_acquire_transport_choice_from
-#print axioms layerStatesLive_of_reach_acquire_transport_choice
 #print axioms layerStatesLive_choose_transport
 #print axioms layerStatesLive_of_reach_transport_choice
 #print axioms layerStatesLive_of_reach_base
 #print axioms layerStatesLive_of_lower_idle_prepare
-#print axioms LayerStatesLive.udpRetryNetworkOfLower
-#print axioms LayerStatesLive.udpRetryNetwork
-#print axioms udp_active_step_replay_of_layerStatesLive
 #print axioms layerStatesLive_of_lowerCall_attempted
 #print axioms layerStatesLive_of_lowerCall_idle_chainScheduleApi
 #print axioms layerStatesLive_of_lowerCall_idle_arbitrary_api

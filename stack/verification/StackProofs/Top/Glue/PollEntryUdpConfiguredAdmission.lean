@@ -486,15 +486,6 @@ theorem o7QueueSourcesCompatible_of_same_sources
     · obtain ⟨a, hrep, hboot⟩ := boot_or_revoked_send_always_compatible hsend (Or.inr hrv)
       exact ⟨a, hrep, Or.inl hboot⟩
 
-/-- What a sync call needs. New sizes and a source check need nothing; `.setSources` needs
-`setSourcesAdmit`, which the caller chooses. -/
-def UdpSyncCallAdmit
-    (setSourcesAdmit : Udp UM U P Rows Addr → U32 → U128 → Addr → Prop)
-    (u : Udp UM U P Rows Addr) : UdpSyncCall Addr → Prop
-  | .setSources v4 v6 addrs => setSourcesAdmit u v4 v6 addrs
-  | .setSizes _ _ => True
-  | .checkSources => True
-
 end AddressLawAndSourceCompatibility
 
 section DefensiveRepairSpecification

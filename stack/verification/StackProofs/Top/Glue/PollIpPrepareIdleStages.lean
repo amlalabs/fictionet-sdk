@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollEgressNetworkQuiet
 import StackProofs.Top.Driven.Call
 import UdpLayer.Lemmas.Sim.Bind
 import StackProofs.Effect.Tx.Memory
@@ -442,83 +441,6 @@ section Stage7
 
 variable {R MB : Usize}
 
-/-- Stage 7 of `Ip.prepare` returning `ok (none, s')` unconditionally implies
-`s' = self1` and `IpPrepareQuietHead self1 (OrdU64.max (callNow tick) self1.host.now)`,
-covering empty, deferred-at-`eff`, and retry-waiting ICMP heads. -/
-theorem ip_prepare_tail_quiet_head
-    {self1 s' : StackDriven.IpState R MB} {tick : U64}
-    (hTail :
-      (do
-        let o ← icmp.Icmp.front (ipMem R MB) self1.host.icmp
-        match o with
-        | none => ok (none, self1)
-        | some unit =>
-          let eff ← lift (core.cmp.impls.OrdU64.max (Machines.callNow tick) self1.host.now)
-          match self1.retry with
-          | none =>
-            if self1.deferred_at = eff then ok (none, self1) else ok (o, self1)
-          | some p5 =>
-            let (hop, retry) := p5
-            let b3 ← icmp.same_hop hop unit.requested.next_hop
-            if b3 then
-              match retry with
-              | layer.Retry.At «at» =>
-                if eff >= «at» then
-                  let self2 ←
-                    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
-                      (ipMem R MB) self1
-                  ok (o, self2)
-                else ok (none, self1)
-              | layer.Retry.OnLowerProgress => ok (none, self1)
-            else
-              let self2 ←
-                Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
-                  (ipMem R MB) self1
-              ok (o, self2)) = ok (none, s')) :
-    s' = self1 ∧
-      IpPrepareQuietHead s' (core.cmp.impls.OrdU64.max (Machines.callNow tick) s'.host.now) := by
-  obtain ⟨o, hFront, hTail⟩ := Library.bind_ok_inv hTail
-  cases o with
-  | none =>
-    cases (Prod.mk.inj (Library.ok_inj hTail)).2
-    exact ⟨rfl, .empty hFront⟩
-  | some unit =>
-    simp only [lift, bind_ok] at hTail
-    cases hRetry : self1.retry with
-    | none =>
-      rw [hRetry] at hTail
-      by_cases hDef : self1.deferred_at =
-          core.cmp.impls.OrdU64.max (Machines.callNow tick) self1.host.now
-      · simp only [hDef, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hTail
-        cases hTail.2
-        exact ⟨rfl, .deferred hFront hRetry hDef⟩
-      · simp only [hDef, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hTail
-        cases hTail.1
-    | some p5 =>
-      rcases p5 with ⟨hop, retryKind⟩
-      rw [hRetry] at hTail
-      obtain ⟨b3, hSame, hTail⟩ := Library.bind_ok_inv hTail
-      cases b3 with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at hTail
-        obtain ⟨_, _, hTail⟩ := Library.bind_ok_inv hTail
-        cases (Prod.mk.inj (Library.ok_inj hTail)).1
-      | true =>
-        simp only [↓reduceIte] at hTail
-        cases retryKind with
-        | OnLowerProgress =>
-          cases (Prod.mk.inj (Library.ok_inj hTail)).2
-          exact ⟨rfl, .retry hFront hRetry hSame (Or.inl rfl)⟩
-        | At due =>
-          by_cases hGe : core.cmp.impls.OrdU64.max (Machines.callNow tick) self1.host.now >= due
-          · simp only [hGe, ↓reduceIte] at hTail
-            obtain ⟨_, _, hTail⟩ := Library.bind_ok_inv hTail
-            cases (Prod.mk.inj (Library.ok_inj hTail)).1
-          · simp only [hGe, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hTail
-            cases hTail.2
-            exact ⟨rfl, .retry hFront hRetry hSame
-              (Or.inr ⟨due, rfl, Nat.lt_of_not_ge hGe⟩)⟩
-
 end Stage7
 
 #print axioms prepare_want_wake_fixed
@@ -530,6 +452,5 @@ end Stage7
 #print axioms front_fitting_loop_fixed_of_headFits
 #print axioms host_settle_owed_fixed_of_headFits
 #print axioms host_settle_owed_post
-#print axioms ip_prepare_tail_quiet_head
 
 end StackGlue.Poll

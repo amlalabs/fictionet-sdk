@@ -357,35 +357,6 @@ theorem close_tcp_first_zero_send_quiet
         sockets := { rawPt.concrete.sockets with tcp := tcpDone } } })
       (fun h => by cases h) hReach' tx (spec.doneInv rawPt false tcpDone hLiveRaw done)
 
-theorem lift_tcp_first_active_step
-    {isIp : Bool} {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
-    {dev0 : D} {ready after : State} {went : iface.Went}
-    (spec : TcpEgressTurnSpec driver now tcp udp isIp api initial inv)
-    (cursor : EgressCursor driver now tcp udp api initial inv dev0 ready)
-    (tcpFirst : ready.ifaceState.stack.turn = .First) (active : went ≠ .Nothing)
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp ready.ifaceState now
-      ready.dev ready.sockets = ok (went, after.toTuple)) :
-    ∃ (pre : Point), ∃ ops0 control joined ops1,
-      PollReach tcp udp api initial pre.joined ∧
-      TxDeviceTrace driver now dev0 ops0 pre.concrete.dev ∧
-      pre.concrete.ifaceState.stack.last_now = ready.ifaceState.stack.last_now ∧
-      TurnStepJoinedByRows driver tcp udp now pre.concrete.ifaceState pre.concrete.dev
-        pre.concrete.sockets pre.control pre.joined went ops1
-        after.ifaceState after.dev after.sockets control joined ∧
-      inv ⟨after, control, joined⟩ := by
-  cases cursor with
-  | @exact pt ops0 reach tx livePt =>
-    obtain ⟨c, j, ops1, witness, liveAfter⟩ :=
-      spec.stepTcpExact pt after went livePt active (Or.inl tcpFirst) step
-    exact ⟨pt, ops0, c, j, ops1, reach, tx, rfl, witness, liveAfter⟩
-  | @afterLowerIdle pre post ops0 reach tx lower socketsEq ifaceEq livePre livePost =>
-    have hRec := idle_lower_prepare_receipts (spec.invRelated pre livePre)
-      (spec.invRelated post livePost) lower
-    obtain ⟨c, j, ops1, witness, liveAfter⟩ :=
-      spec.stepTcpFirstAfterIdle pre post after went lower socketsEq ifaceEq tcpFirst active
-        livePre livePost step
-    exact ⟨pre, ops0, c, j, ops1, reach, hRec.2.2.1 ▸ tx, hRec.2.1.symm, witness, liveAfter⟩
-
 /-- Apply the native TCP completion sweep to a settled or retry outcome. -/
 theorem TurnHistoryOutcome.finishTcp
     {Q A : Type} {api : Api Layers Q A} {initial : Layers} {inv : Point → Prop}
@@ -622,7 +593,6 @@ end Helpers
 #print axioms tcp_step_nothing_inv
 #print axioms close_exact_zero_send_quiet
 #print axioms close_tcp_first_zero_send_quiet
-#print axioms lift_tcp_first_active_step
 #print axioms outcome_of_active_stop
 #print axioms tcp_turn_run_tail_of_guard
 #print axioms tcp_turn_run_tail

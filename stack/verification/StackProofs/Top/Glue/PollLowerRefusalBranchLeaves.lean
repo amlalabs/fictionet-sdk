@@ -530,87 +530,6 @@ theorem ip_unsent_ready_successor_requires_two_entries
     omega
   exact ip_prepare_after_unsent_single_entry_no_offer discarded hOne reasmFut nextOffer
 
-/-- When `ip.host.icmp.len = 1` and the non-head IP timers are already settled
-at `tick`, `Ip.unsent` leaves `ipNext` with an empty ICMP queue satisfying
-`IpPrepareQuietAt ipNext tick` and hence `(ipLayer R MB).prepare ipNext tick = ok (none, ipNext)`. -/
-theorem ip_unsent_single_entry_ipPrepareQuietAt
-    {ip ipNext : StackDriven.IpState R MB} {tick : U64}
-    {why : fictionet_interface_datagrams.SendRefusal}
-    (discarded : (ipLayer R MB).unsent ip tick why = ok ipNext)
-    (single : ip.host.icmp.len = 1#usize)
-    (wantFuture : ip.host.want_wake = core.num.U64.MAX ∨
-      (Machines.callNow tick < ip.host.want_wake ∧ ip.host.now < ip.host.want_wake))
-    (routeClock : (ip.host.routes4_len ||| ip.host.routes6_len) ≠ 0#usize →
-      Host.set_now (ipMem R MB) ip.host (Machines.callNow tick) = ok ip.host)
-    (pathClock : Host.path_mtu_clock (ipMem R MB) ip.host (Machines.callNow tick) = ok ip.host)
-    (reassemblyFuture : ip.reasm.earliest = core.num.U64.MAX ∨
-      (Machines.callNow tick < ip.reasm.earliest ∧ ip.host.now < ip.reasm.earliest)) :
-    IpPrepareQuietAt ipNext tick ∧ (ipLayer R MB).prepare ipNext tick = ok (none, ipNext) := by
-  have hPop := ip_unsent_pop_frame discarded
-  have hZero : ipNext.host.icmp.len = 0#usize := hPop.2.2.2.2.2.2.2 single
-  have hHostEq : ipNext.host = { ip.host with icmp := ipNext.host.icmp } := by
-    rw [hPop.1]
-  have hRoute' : (ipNext.host.routes4_len ||| ipNext.host.routes6_len) ≠ 0#usize →
-      Host.set_now (ipMem R MB) ipNext.host (Machines.callNow tick) = ok ipNext.host := by
-    intro hne
-    have hne0 : (ip.host.routes4_len ||| ip.host.routes6_len) ≠ 0#usize := by
-      rwa [hHostEq] at hne
-    have hsn := routeClock hne0
-    unfold Host.set_now at hsn ⊢
-    rw [Machines.call_time_eq, callNow_idem, Std.bind_ok] at hsn ⊢
-    obtain ⟨clock, pick, hsn⟩ := Library.bind_ok_inv hsn
-    obtain ⟨⟨p4, u4⟩, hp4, hsn⟩ := Library.bind_ok_inv hsn
-    simp only [uncurry_apply_pair] at hsn
-    rw [hHostEq]
-    dsimp only
-    rw [pick, Std.bind_ok, hp4, Std.bind_ok, uncurry_apply_pair]
-    split at hsn
-    · rename_i hle6
-      simp only [hle6, ↓reduceIte, ok.injEq] at hsn ⊢
-      have hnow := congrArg Host.now hsn
-      have hl4 := congrArg Host.last4 hsn
-      have hu4 := congrArg Host.last4_until hsn
-      have hl6 := congrArg Host.last6 hsn
-      have hu6 := congrArg Host.last6_until hsn
-      cases ip with | mk hst _ _ _ _ =>
-        cases hst; simp only at hnow hl4 hu4 hl6 hu6
-        subst hnow hl4 hu4 hl6 hu6; rfl
-    · rename_i hgt6
-      simp only [hgt6, ↓reduceIte, ok.injEq] at hsn ⊢
-      have hnow := congrArg Host.now hsn
-      have hl4 := congrArg Host.last4 hsn
-      have hu4 := congrArg Host.last4_until hsn
-      cases ip with | mk hst _ _ _ _ =>
-        cases hst; simp only at hnow hl4 hu4
-        subst hnow hl4 hu4; rfl
-  have hPath' : Host.path_mtu_clock (ipMem R MB) ipNext.host (Machines.callNow tick) = ok ipNext.host := by
-    unfold Host.path_mtu_clock at pathClock ⊢
-    rw [hHostEq]; dsimp only
-    split at pathClock
-    · rename_i hact
-      simp only [hact, ↓reduceIte]
-      obtain ⟨⟨_, h1⟩, ht, hok⟩ := Library.bind_ok_inv pathClock
-      cases Library.ok_inj hok
-      unfold Host.tick at ht ⊢
-      rw [Machines.call_time_eq, callNow_idem, Std.bind_ok] at ht ⊢
-      split at ht
-      · rename_i hgt
-        have hnow := congrArg Host.now (Library.ok_pair_inj ht).2
-        simp only [hgt, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, ok.injEq]
-        cases ip with | mk hst _ _ _ _ =>
-          cases hst; simp only at hnow; subst hnow; rfl
-      · rename_i hng
-        simp only [hng, ↓reduceIte, Std.bind_ok, uncurry_apply_pair]
-    · rename_i hnact
-      rw [ite_eq_right hnact]
-  have hQuiet : IpPrepareQuietAt ipNext tick := by
-    refine ⟨?_, hRoute', hPath', ?_, ?_, ?_⟩
-    · rw [hHostEq]; exact wantFuture
-    · intro hne; exact (hne hZero).elim
-    · rw [hPop.1]; exact reassemblyFuture
-    · exact .empty (by unfold icmp.Icmp.front; simp [hZero])
-  exact ⟨hQuiet, hQuiet.prepare_none⟩
-
 #print axioms link_mtu_for_eq
 #print axioms link_supports_family_eq
 #print axioms link_fits_mtu_eq
@@ -623,6 +542,5 @@ theorem ip_unsent_single_entry_ipPrepareQuietAt
 #print axioms ip_prepare_none_of_empty_icmp_and_reasm_future
 #print axioms ip_prepare_after_unsent_single_entry_no_offer
 #print axioms ip_unsent_ready_successor_requires_two_entries
-#print axioms ip_unsent_single_entry_ipPrepareQuietAt
 
 end StackGlue.Poll
