@@ -179,7 +179,7 @@ structure TimersRankPost (s s' : ArrayLink) : Prop where
 
 theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {s' : ArrayLink}
-    (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
+    (inv : StateInv c s q)
     (htm : discovery.Link.timers Mem s s.now = ok s') :
     TimersRankPost s s' := by
   obtain ⟨s1, _, q1, timers_loop0_rank_post_post⟩ :=
@@ -270,10 +270,10 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
 /-- `discovery.Link.timers` never increases `wakeRank`. -/
 theorem timers_rank_le {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {s' : ArrayLink}
-    (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
+    (inv : StateInv c s q)
     (htm : discovery.Link.timers Mem s s.now = ok s') :
     wakeRank s' ≤ wakeRank s :=
-  (timers_rank_post inv hdue htm).wake_rank_le
+  (timers_rank_post inv htm).wake_rank_le
 
 /-! ## Section 3: `midRank`, `expire_anycast_owed`, `resolve6_now`, and `prune_owed_rank_le` -/
 

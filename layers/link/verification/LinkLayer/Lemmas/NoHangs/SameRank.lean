@@ -56,7 +56,7 @@ theorem timers_same {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
     (htm : discovery.Link.timers Mem s s.now = ok s') (eq : nhRank s ≤ nhRank s') :
     dueFlag s = 0 ∧ pureNextDue s' = pureNextDue s ∧ knownNdCount s' = knownNdCount s := by
-  have post := timers_rank_post inv hdue htm
+  have post := timers_rank_post inv htm
   obtain ⟨core, unres, arp, due0, -⟩ := timers_rank inv hdue htm
   have hd := dueFlag_le s
   rw [nhRank_eq, nhRank_eq, unres, arp, due0] at eq

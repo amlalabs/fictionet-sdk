@@ -258,7 +258,7 @@ theorem wake_prepare_progress {c : _root_.Link.Calls.Config} {s' : ArrayLink}
       · obtain ⟨t2, _, qt2, timers_post⟩ := timers_spec inv_t1
         have htm := timers_post.run
         have inv_t2 := timers_post.inv
-        have rank := timers_rank_post inv_t1 hge htm
+        have rank := timers_rank_post inv_t1 htm
         refine ⟨t2, qt2, .due hge htm, rank.now, rank.wake_rank_le, rank.solicit_at_inv hsol_t1,
           rank.addresses_len, rank.neighbours, rank.keep_ms, rank.arp_due, fun _ => rank.strict_decrease,
           fun _ hwk => let ⟨f1, f2, f3, f4, f5, f6, _, f8, _, _, _, _⟩ := rank.same_rank_fields hwk; ⟨f1, f2, f3, f4, f5, f6, f8⟩,

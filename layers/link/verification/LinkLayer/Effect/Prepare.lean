@@ -383,6 +383,10 @@ theorem PreparePrune.unique {s2 a b : Link M A N O N6 R6 D6 Ow OU} {now : U64}
     (ha : PreparePrune mem s2 now a) (hb : PreparePrune mem s2 now b) : a = b :=
   Result.ok_injective ((ite_of_prune mem ha).symm.trans (ite_of_prune mem hb))
 
+theorem PrepareRun.settles {s s' : Link M A N O N6 R6 D6 Ow OU} {now : U64} {header}
+    (run : PrepareRun mem s now header s') : ∃ s1 s2 s3, PrepareSettle mem s now s1 s2 s3 := by
+  cases run <;> exact ⟨_, _, _, ‹_›⟩
+
 /-- Two settles of the same call agree. -/
 structure PrepareSettle.Same (s1 s2 s3 : Link M A N O N6 R6 D6 Ow OU)
     (s1' s2' s3' : Link M A N O N6 R6 D6 Ow OU) : Prop where

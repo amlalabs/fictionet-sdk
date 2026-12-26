@@ -363,8 +363,7 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
   -- Step 4: settle and branch on deferral, `owed_len`, `due`, `arp_due`
   have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
     { advance := advance_spec s now, timers := htm, prune := hpr }
-  have hns3 := deps.prepare_ns_ready inv hcap settle
-  have hsq3 := deps.prepare_settled inv hcap settle
+  have settled3 := deps.prepare_settled inv settle
   by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
   · have same : ∀ (tail : LinkEffect.PrepareHeld Mem s1.now s3 s3), _ := fun tail =>
       hfinish_none inv3 hsol3 hclk3 hs3_now hclean13
@@ -412,7 +411,7 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
           obtain ⟨hemit_part, hunsent_part⟩ := linkConfig_a1_dad_parts hrel_h hadv3 hreq_eq hlen_s3 hlen_pos hnow_le3 hdad hdlt
           exact ⟨by dsimp only [hd_nd]; omega, by dsimp only [hd_nd]; omega, fpost.on_time, hemit_part, hunsent_part,
             linkConfig_deferred_keeps _ (prepare_now_ge hprep_prefix) hrel_h
-              (by rw [owedNds_len_zero hreq_eq]; intro _ hm; cases hm) hns3 hsq3⟩
+              (by rw [owedNds_len_zero hreq_eq]; intro _ hm; cases hm) settled3⟩
         obtain ⟨hemit_part, hunsent_part⟩ := linkConfig_build_emit_unsent hd_nd hrel_h (by dsimp only [hd_nd]; omega)
           (fun f s_scr back hscr s'' out' hemit => by
             obtain ⟨dad, rdp⟩ := LinkLayerNdWire.ready_dad_spec s3 s3.now inv3.own_len_le
@@ -438,7 +437,7 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
               p.down_eq, p.time_ok, p.inv, p.solicit_inv, p.clock_eq, p.clean, p.frames_not_dad hdr⟩)
         exact ⟨by dsimp only [hd_nd]; omega, by dsimp only [hd_nd]; omega, fpost.on_time, hemit_part, hunsent_part,
           linkConfig_deferred_keeps _ (prepare_now_ge hprep_prefix) hrel_h
-            (by rw [owedNds_len_zero hreq_eq]; intro _ hm; cases hm) hns3 hsq3⟩
+            (by rw [owedNds_len_zero hreq_eq]; intro _ hm; cases hm) settled3⟩
       · obtain ⟨d, hd_ok, hd_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
         let s3d : ArrayLink := { s3 with due := d }
         have inv3d : StateInv c s3d q3 := inv3.with_due hd_bound
@@ -481,7 +480,7 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
             refine ⟨fits, fits, fpost.on_time, ?_, ?_,
               linkConfig_deferred_keeps _ (prepare_now_ge hprep_prefix) link
                 (by rw [owedNds_len_zero (by rw [rp.frame]; exact hreq_eq)]; intro _ hm; cases hm)
-                (by rw [rp.frame]; exact hns3) (by rw [rp.frame]; exact hsq3)⟩
+                (by rw [rp.frame]; exact settled3.of_nd rfl rfl le_rfl)⟩
             · intro out len
               obtain ⟨final, bytes, log, run, size, reached, time, onTime, ordinary, _⟩ := emit out len
               exact ⟨final, bytes, log, run, size, reached, time, onTime, ordinary⟩
@@ -528,7 +527,7 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
           refine ⟨fits, fits, fpost.on_time, ?_, ?_,
             linkConfig_deferred_keeps _ (prepare_now_ge hprep_prefix) link
               (by rw [owedNds_len_zero (by rw [rp.frame]; exact hreq_eq)]; intro _ hm; cases hm)
-              (by rw [rp.frame]; exact hns3) (by rw [rp.frame]; exact hsq3)⟩
+              (by rw [rp.frame]; exact settled3.of_nd rfl rfl le_rfl)⟩
           · intro out len
             obtain ⟨final, bytes, log, run, size, reached, time, onTime, ordinary, _⟩ := emit out len
             exact ⟨final, bytes, log, run, size, reached, time, onTime, ordinary⟩
@@ -594,7 +593,7 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
         linkConfig_owed_emit_core inv_r hsol_r hadv3 hreq_eq hready_lt hring_get olp.arp_len olp.nd_len
           (fun out_nd hm => (hpruned3 out_nd hm).1) (by rw [hs3_now]; exact hnow_le_now1) out hout_len)
     exact ⟨hn_le, hn_le, fpost.on_time, hemit_part, hunsent_part,
-      linkConfig_deferred_keeps _ (prepare_now_ge hprep_ow) hrel_h fresh3 hns3 hsq3⟩
+      linkConfig_deferred_keeps _ (prepare_now_ge hprep_ow) hrel_h fresh3 settled3⟩
 
 #print axioms linkConfig_arp_request_emit_unsent
 

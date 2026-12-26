@@ -1,6 +1,4 @@
-import LinkLayer.Lemmas.WakeProgress.SettleQuiet
-import LinkLayer.Lemmas.NoHangs.FailedFloor
-import LinkLayer.Lemmas.NoHangs.DueFloor
+import LinkLayer.Lemmas.WakeProgress.SettlePost
 import LinkLayer.Lemmas.NoHangs.ArpFloor
 
 /-! # What a `prepare` that offers nothing leaves
@@ -10,7 +8,7 @@ kept the invariant. Either the layer below deferred a frame at that clock,
 or no frame is owed and, while nothing is owed up, both timers are at the
 clock or later (to `u64::MAX - 1`), and after the clock below `u64::MAX / 2`: the ND timer is the next ND deadline
 after a pass of the timers that left nothing due and no ND frame ready
-(`floor_le_pureNextDue`), and the ARP timer is the next request's time
+(`next_due_ahead`), and the ARP timer is the next request's time
 after a header read that found none (`floor_le_arp_due_of_request_header_none`)
 (`prepare_none_read`). -/
 
@@ -77,17 +75,9 @@ theorem prepare_none_read {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink}
         min s₁.now.val (U64.max - 1) ≤ s₁.due.val ∧
         (s₁.now.val < U64.max / 2 → s₁.now.val < s₁.arp_due.val ∧ s₁.now.val < s₁.due.val)))) := by
   have run := (LinkEffect.prepare_effect Mem s now none s₁).mp hp
-  have le : s.now.val ≤ (LinkEffect.advancedLink s now).now.val := by
-    change s.now.val ≤ (LinkEffect.advancedNow s.now now).val
-    rw [LinkEffect.advancedNow_val]
-    exact le_max_right _ _
-  have inv1 : StateInv c (LinkEffect.advancedLink s now)
-      (q.at (LinkEffect.advancedLink s now).now.val) := inv.tick _ le
-  have hsol1 : SolicitAtInv (LinkEffect.advancedLink s now) := hsol
-  obtain ⟨s2, q2, hs2_exec, hs2_now, hs2_up, hsol2, hs2_lt, hs2_quiet, inv2, hc2,
-    s3, q3, hs3_exec, hs3_now, hs3_up, hsol3, hs3_quiet, inv3, hc3⟩ := settle_quiet inv1 hsol1
-  have settle : LinkEffect.PrepareSettle Mem s now (LinkEffect.advancedLink s now) s2 s3 :=
-    { advance := LinkEffect.advance_eq Mem s now, timers := hs2_exec, prune := hs3_exec }
+  obtain ⟨_, s2, s3, settle⟩ := run.settles
+  obtain rfl := Library.ok_inj ((LinkEffect.advance_eq Mem s now).symm.trans settle.advance)
+  obtain ⟨q3, hs3_now, inv3, settled3, asks, -⟩ := settle_post inv settle
   have clock3 : s3.now = LinkEffect.advancedNow s.now now := hs3_now
   by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
   · obtain ⟨-, tail⟩ := run.held_of settle hheld
@@ -128,16 +118,9 @@ theorem prepare_none_read {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink}
       have hnd0 : discovery.Link.nd_ready_len Mem s3 s3.now = ok 0#usize := by
         rw [hs3_now, ← hlen0]
         exact hlen_ok
-      have hfail := settle_failed_floor inv1 inv2 hs2_exec hs2_now hs3_exec (by
-        have : s3.due.val ≤ (LinkEffect.advancedLink s now).now.val := hge3
-        exact this)
-      rw [← hs3_now] at hfail
-      obtain ⟨qo, qc, qr⟩ := hs3_quiet
-      have floor := floor_le_pureNextDue inv3 hsol3 hnd0 qo
-        (fun n hn hnz live => qc n hn hnz up3 live) hfail qr
+      have ahead := next_due_ahead inv3 (asks hsol) settled3 (fun _ _ _ => by omega) hnd0
       rw [now₁, due₁, hdv]
-      exact ⟨harp, floor, fun low => ⟨later low, lt_pureNextDue_of_quiet_and_zero_ready inv3 hsol3 low hnd0 qo
-        (fun n hn hnz live => qc n hn hnz up3 live) hc3 qr⟩⟩
+      exact ⟨harp, by omega, fun low => ⟨later low, by omega⟩⟩
   · have tail := run.idle_of settle hdef hreq_len hge3
     obtain ⟨frame, hinv', arpb⟩ := arp_tail_floor inv3 hs3_now tail
     have now₁ : s₁.now = s3.now := by rw [frame]

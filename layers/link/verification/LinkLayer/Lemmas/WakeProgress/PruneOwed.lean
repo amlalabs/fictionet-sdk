@@ -93,7 +93,7 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have htm := timers_spec_post.run
       have hinv1 := timers_spec_post.inv
       have timers_rank_res :=
-        timers_rank_post inv hdue htm
+        timers_rank_post inv htm
       have hnow1 := timers_rank_res.now
       have ha1 := timers_rank_res.addresses_len
       have hnb1 := timers_rank_res.neighbours
