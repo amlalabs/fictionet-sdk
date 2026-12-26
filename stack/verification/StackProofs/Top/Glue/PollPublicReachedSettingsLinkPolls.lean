@@ -164,9 +164,10 @@ theorem drain_link_up_keeps_link (K : LinkSends Kept)
   obtain ⟨clock, _, drained⟩ := drain_link_up_drains ran
   exact clock ▸ drain drained ready
 
-/-- A pull takes Link's notices to IP, or there is none. -/
+/-- A pull takes Link's notices to IP, or there is none and Link has no timer due. -/
 theorem pull_drains {a b : Stack R MB} {u u' : V} {linked} (ran : Stack.pull upper a u = ok (linked, b, u')) :
-    (∃ told, Stack.drain_link_up upper a u = ok (b, told)) ∨ b = a := by
+    (∃ told, Stack.drain_link_up upper a u = ok (b, told)) ∨
+      b = a ∧ a.link.owed_up_len = 0#usize ∧ a.last_now.val < a.link_due.val := by
   unfold Stack.pull at ran
   obtain ⟨⟨_, _⟩, branch, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
@@ -174,11 +175,14 @@ theorem pull_drains {a b : Stack R MB} {u u' : V} {linked} (ran : Stack.pull upp
   cases (Library.ok_pair_inj ran).2
   split at branch
   · exact .inl ⟨_, branch⟩
-  · exact .inr (Library.ok_pair_inj branch).1.symm
+  · rename_i idle
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at idle
+    exact .inr ⟨(Library.ok_pair_inj branch).1.symm, UScalar.eq_of_val_eq (by have := idle.1; scalar_tac),
+      Nat.lt_of_not_le idle.2⟩
 
 theorem pull_keeps_link (K : LinkSends Kept) {a b : Stack R MB} {u u' : V} {linked}
     (ran : Stack.pull upper a u = ok (linked, b, u')) (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
-  rcases pull_drains ran with ⟨_, drained⟩ | rfl
+  rcases pull_drains ran with ⟨_, drained⟩ | ⟨rfl, -⟩
   · exact drain_link_up_keeps_link K drained ready
   · exact ready
 
@@ -269,7 +273,7 @@ theorem LinkSends.steps (K : LinkSends Kept) {isIp : Bool} :
   ⟨⟨⟨tcp_step_keeps_link K.toLinkSendKeeps, udp_step_keeps_link K.toLinkSendKeeps⟩, lower_step_keeps_link K.toLinkDrains⟩,
     fun ⟨_, _, same, _⟩ kept => same ▸ kept⟩
 
-private theorem egress_loop_keeps_link (K : LinkSends Kept) {isIp udpEmpty : Bool} {start out : State}
+theorem egress_loop_keeps_link (K : LinkSends Kept) {isIp udpEmpty : Bool} {start out : State}
     {before changed : Bool} (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     Kept start.ifaceState.stack.last_now start.ifaceState.stack.link →
       Kept out.ifaceState.stack.last_now out.ifaceState.stack.link :=

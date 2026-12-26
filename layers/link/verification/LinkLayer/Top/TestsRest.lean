@@ -328,6 +328,41 @@ theorem send_to {request answer} (rests : TestsRest now owed a) (run : Link.send
     TestsRest now owed b :=
   rests.header (header_of_send_to Mem _ _ _ _ run).choose_spec
 
+variable {out out' : Slice U8}
+
+theorem advanced (rests : TestsRest now owed a) (run : Link.advance Mem a now = ok b) : TestsRest now owed b :=
+  (testsRestKeeper.start rests run).holds
+
+theorem prepare {answer} (rests : TestsRest now owed a) (run : linkLayer.prepare a now = ok (answer, b)) :
+    TestsRest now owed b :=
+  prepare_preserves testsRestKeeper rests run
+
+theorem emit (rests : TestsRest now owed a) (run : linkLayer.emit a now out = ok (b, out')) : TestsRest now owed b :=
+  emit_preserves testsRestKeeper rests run
+
+theorem want {request} (rests : TestsRest now owed a) (run : linkLayer.want a now request = ok b) :
+    TestsRest now owed b :=
+  want_preserves testsRestKeeper rests run
+
+theorem want_retry {request answer} (rests : TestsRest now owed a)
+    (run : linkLayer.want_retry a now request = ok (answer, b)) : TestsRest now owed b :=
+  rests.want (want_of_want_retry Mem run)
+
+theorem wrap {request} (rests : TestsRest now owed a) (run : linkLayer.wrap a now request out = ok (b, out')) :
+    TestsRest now owed b :=
+  wrap_preserves testsRestKeeper rests run
+
+theorem wrap_resolved {request mac} (rests : TestsRest now owed a)
+    (run : Link.wrap_resolved Mem a now request mac out = ok (b, out')) : TestsRest now owed b :=
+  wrap_resolved_preserves testsRestKeeper rests run
+
 end TestsRest
+
+/-- A `pull` that hands nothing up leaves nothing queued. -/
+theorem pulled_empty (run : linkTakes.pull a now = ok (.Nothing, b)) : b.owed_up_len = 0#usize := by
+  rcases pull_nothing_read Mem a now run with ⟨empty, _, rfl⟩ | owed
+  · exact empty
+  · cases (pull_owed_effect Mem _ _ _ _).mp owed with
+    | nothing _ empty => exact empty
 
 end LinkLayerTop

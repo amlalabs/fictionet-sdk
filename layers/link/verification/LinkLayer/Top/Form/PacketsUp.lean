@@ -1,6 +1,7 @@
 import LinkLayer.Effect.HeaderFrame
 import RfcFormLinkWorth.Runs
 import LinkLayer.Lemmas.NoHangs.SilentArp
+import LinkLayer.Lemmas.Progress.OwnTold
 import LinkLayer.Top.Form.Agree
 import LinkLayer.Top.Mtu.Ipv6Up
 import LinkLayer.Top.Form.Rule
@@ -23,119 +24,18 @@ open _root_.Link.Calls
 /-- No packet waits for IP. -/
 def NoPacketOwed (n : NdState) : Prop := ∀ x, Up.ip x ∉ n.owedUp
 
-variable {n n' : NdState} {c : Config}
-
-@[local grind =] private theorem push_mem (cap : Option Nat) (reports : List StackBoundary.AddressReport)
-    (owed : List Up) (x) :
-    Up.ip x ∈ pushOwedUp cap owed (reports.map Up.report) ↔ Up.ip x ∈ owed := by
-  unfold pushOwedUp; split <;> simp
-
-@[local simp, local grind =] private theorem setEntry_owed (t a e confirmed) :
-    (n.setEntry t a e confirmed).owedUp = n.owedUp := rfl
-
-@[local simp, local grind =] private theorem setObservedEntry_owed (t a e confirmed) :
-    (n.setObservedEntry t a e confirmed).owedUp = n.owedUp := rfl
-
-@[local simp, local grind =] private theorem act_mem (a acts cap x) :
-    Up.ip x ∈ (n.act a acts cap).owedUp ↔ Up.ip x ∈ n.owedUp := by
-  unfold NdState.act pushOwedUp; split_ifs <;> simp
-
-@[local grind =] private theorem tell_mem (cap d x) : Up.ip x ∈ (n.tell cap d).owedUp ↔ Up.ip x ∈ n.owedUp := by
-  unfold NdState.tell; split <;> simp
-
-@[local grind =] private theorem afterNud_mem (t a ev router x) :
-    Up.ip x ∈ (n.afterNud c t a ev router).owedUp ↔ Up.ip x ∈ n.owedUp := by
-  unfold NdState.afterNud NdState.passedNud NdState.applyNud
-  grind
-
-private theorem changed_mem {cap d} (changed : n.RoutersChanged cap d n') (x) :
-    Up.ip x ∈ n'.owedUp ↔ Up.ip x ∈ n.owedUp := by
-  grind [NdState.RoutersChanged]
-local grind_pattern changed_mem => n.RoutersChanged cap d n', Up.ip x ∈ n'.owedUp
-
-private theorem ends_mem {a v} (ends : n.Ends c a v n') (x) : Up.ip x ∈ n'.owedUp ↔ Up.ip x ∈ n.owedUp := by
-  obtain ⟨_, _, _, rfl⟩ := ends; exact push_mem ..
-local grind_pattern ends_mem => n.Ends c a v n', Up.ip x ∈ n'.owedUp
-
-@[local grind =] private theorem observe_mem (t a e declined) : (n.observe t a e declined).owedUp = n.owedUp := by
-  cases declined <;> rfl
-
-private theorem accepts_mem {t ip icmp body os declined selected}
-    (accepts : Accepts c n t ip icmp body os n' declined selected)
-    (x) : Up.ip x ∈ n'.owedUp ↔ Up.ip x ∈ n.owedUp := by
-  unfold Accepts NdState.WithObservation at accepts
-  cases body with
-  | ns target =>
-    dsimp only at accepts
-    repeat' split at accepts
-    all_goals grind [NdState.setTest]
-  | na router solicited override target =>
-    dsimp only at accepts
-    repeat' split at accepts
-    all_goals grind
-  | ra hop managed other lifetime reachable retrans =>
-    obtain ⟨_, _, -, -, -, accepts⟩ := accepts
-    dsimp only at accepts
-    grind
-  | redirect target destination => obtain ⟨-, rfl⟩ := accepts; simp [observe_mem]
-  | rs => split at accepts <;> grind
+variable {c : Config}
 
 /-- No event has a packet wait for IP. -/
 theorem step_no_packet_owed {q q' : State} {e : Ev} (step : Step c q e q') (none_ : NoPacketOwed q.nd) :
     NoPacketOwed q'.nd := by
   intro x here
-  refine none_ x ?_
-  cases e with
-  | nd b f t ip icmp out disables declined router =>
-    obtain ⟨-, -, -, -, -, m, -, step⟩ := step
-    cases out with
-    | accept body os =>
-      obtain ⟨_, accepts, -, rfl⟩ := step
-      exact (accepts_mem accepts x).1 here
-    | _ => grind [State.at]
-  | arpResolutionFailed => obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := step; simpa using here
-  | dadEnd => obtain ⟨-, _, -, -, _, _, ends, -, rfl⟩ := step; exact (ends_mem ends x).1 here
-  | nud => obtain ⟨-, -, -, _, -, -, rfl⟩ := step; exact (afterNud_mem ..).1 here
-  | resolve => obtain ⟨-, -, -, -, -, -, -, -, -, _, -, rfl⟩ := step; simpa using here
-  | send6 =>
-    obtain ⟨-, -, -, -, -, -, -, -, _, -, step⟩ := step
-    dsimp only at step
-    split_ifs at step <;> first
-      | (subst step; exact here)
-      | (obtain ⟨_, _, -, -, -, -, rfl⟩ := step; simpa using here)
-  | evict t claim =>
-    obtain ⟨-, -, -, -, _, -, step⟩ := step
-    cases claim <;> simp only [EvictClaim.Removes] at step <;> casesm* _ ∨ _, _ ∧ _, ∃ _, _ <;> subst_vars <;>
-      simpa using here
-  | nsEnds =>
-    obtain ⟨_, _, ended⟩ := LinkStep.nsEnds_iff.mp step
-    rw [ended.next] at here
-    dsimp only at here
-    split_ifs at here <;> simpa using here
-  | collectRouter => obtain ⟨-, -, _, -, _, changed, rfl⟩ := step; exact (changed_mem changed x).1 here
-  | routerExpires => obtain ⟨-, _, -, -, _, -, _, changed, rfl⟩ := step; exact (changed_mem changed x).1 here
-  | age => obtain ⟨-, -, _, -, rfl⟩ := step; exact (push_mem ..).1 here
-  | request =>
-    obtain ⟨-, _, -, ⟨-, -, -, rfl⟩ | ⟨-, -, _, -, -, rfl⟩⟩ := step
-    · exact here
-    · dsimp only at here; split_ifs at here <;> simpa using here
-  | confirm =>
-    obtain ⟨-, _, -, ⟨_, -, rfl⟩ | ⟨-, rfl⟩⟩ := step
-    · simpa using here
-    · exact here
-  | up =>
-    obtain ⟨pre, post, owed, step⟩ := step
-    have kept : Up.ip x ∈ pre ++ post → Up.ip x ∈ q.nd.owedUp := by rw [owed]; simp only [List.mem_append]; grind
-    dsimp only at step
-    split_ifs at step
-    · obtain ⟨-, rfl⟩ := step; exact kept here
-    · obtain ⟨-, rfl⟩ := step; exact kept ((tell_mem ..).1 here)
-    · subst step; exact kept here
-  | address4 rq => cases rq <;> dsimp only [Step] at step <;> grind
-  | deviceRefusedOwn f dropped =>
-    cases dropped <;> dsimp only [Step, StepOwn] at step <;> (try casesm* _ ∧ _, ∃ _, _) <;> subst_vars <;> exact here
-  | _ => dsimp only [Step] at step; try casesm* _ ∧ _, ∃ _, _
-         subst_vars; exact here
+  have owed : Up.ip x ∈ q.nd.owedUp ∨ LinkLayerProgress.Notice q'.nd (.ip x) := by
+    by_cases request : ∃ t rq own reports, e = .request t rq own reports
+    · obtain ⟨_, _, _, _, rfl⟩ := request
+      exact LinkLayerProgress.request_owed step _ here
+    · exact (LinkLayerProgress.tells_of_step step fun t rq own reports is => request ⟨t, rq, own, reports, is⟩).owed _ here
+  exact owed.elim (none_ x) id
 
 /-- A packet goes up in the event that takes its frame. -/
 theorem packet_up_takes_frame {q q' : State} {e : Ev} (step : Step c q e q') (none_ : NoPacketOwed q.nd)
