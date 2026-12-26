@@ -47,11 +47,16 @@ theorem unbounded_receive_found_duplicate {link out : ArrayLink} {slot : Usize}
     simp only [Std.uncurry_apply_pair] at run ⊢
   obtain ⟨_, updated, run⟩ := Library.bind_ok_inv run
   rw [updated, Std.bind_ok]
-  obtain ⟨⟨_, _⟩, queued, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
+  obtain ⟨⟨_, told⟩, queued, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, next, run⟩ := Library.bind_ok_inv run
   obtain rfl := (Library.ok_inj run).symm
   obtain ⟨written, kept⟩ := unbounded_owe_up limit queued
+  have sameDue : discovery.Link.next_due Mem (withLimit limit told) = discovery.Link.next_due Mem told := by
+    cases told
+    exact (nextDue_limit ..).trans (nextDue_limit ..).symm
   erw [written, Std.bind_ok]
+  simp only [Std.uncurry_apply_pair]
+  erw [sameDue, next, Std.bind_ok]
   exact ⟨rfl, kept⟩
 
 /-- The direct neighbour-table update used by advertisements and redirects. -/

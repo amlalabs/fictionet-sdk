@@ -95,7 +95,7 @@ theorem LinkConfigRel.tick_to {c₀ : _root_.Link.Calls.Config}
         · rw [hcl.1] at h1; cases h1
         · exact hcl.2.1 h2
     exact cleanAt_of_not_overdue hinv1 (le_refl _) hm_f
-      (by change ¬ cs.state.nd.Overdue c targetClock.val; exact hcl.2.1)
+      (by change ¬ Late c cs.state.nd targetClock.val; exact hcl.2.1)
   obtain ⟨es_all, qf, body', all, just⟩ :=
     body.normal_extend (xs := []) (runs_single hstep)
       (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, Machines.Calls.tookBelow])

@@ -80,6 +80,18 @@ private theorem note_ns_evicted_quiet {l l' : ArrayLink} {row : nd.Neighbour6}
   unfold discovery.Link.note_ns_evicted at h
   pop h; cases Library.ok_inj h; exact ⟨LinkQuietFields.with_nd _ _, rfl⟩
 
+private theorem forget6_quiet {l l' : ArrayLink} {place : Usize}
+    (h : discovery.Link.forget6 Mem l place = ok l') : LinkQuietFields l l' ∧ l'.due = l.due := by
+  unfold discovery.Link.forget6 at h
+  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+  obtain ⟨_, noted, h⟩ := Library.bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
+  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+  cases Library.ok_inj h
+  obtain ⟨quiet, due⟩ := note_ns_evicted_quiet noted
+  exact ⟨quiet.trans (LinkQuietFields.with_nd _ _), due⟩
+
 theorem resolve_owed_na_eq_self_of_empty {l l' : ArrayLink} {now : U64}
     {dst : U128} {en : nd.Entry}
     (hempty : l.owed_len = 0#usize)
@@ -98,11 +110,7 @@ private theorem finish_apply6_no_solicit_quiet {l l' : ArrayLink} {now : U64}
     LinkQuietFields l l' ∧
       (l.now < l.due → l.now < place.deadline → l'.now < l'.due) := by
   unfold discovery.Link.finish_apply6 at h
-  rw [hns] at h; dsimp only at h
-  simp only [Std.bind_ok, Std.uncurry_apply_pair] at h
-  pop h
-  simp only [not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-    Std.bind_ok, Std.uncurry_apply_pair] at h
+  simp only [hns, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte] at h
   pop2 h; pop h
   obtain ⟨s1, hsched, h⟩ := Library.bind_ok_inv h
   unfold Link.schedule at hsched
@@ -273,9 +281,9 @@ theorem apply6_update_no_actions_quiet {l l' : ArrayLink} {now : U64}
       cases rest with
       | absent _ =>
         exact ⟨LinkQuietFields.refl _, fun hnd _ _ => hnd, fun _ he => by cases he⟩
-      | forget _ _ _ hnote _ _ =>
-        obtain ⟨hq, hdue⟩ := note_ns_evicted_quiet hnote
-        refine ⟨hq.trans (LinkQuietFields.with_nd _ _), fun hnd _ _ => ?_, fun _ he => by cases he⟩
+      | forget _ forgotten =>
+        obtain ⟨hq, hdue⟩ := forget6_quiet forgotten
+        refine ⟨hq, fun hnd _ _ => ?_, fun _ he => by cases he⟩
         rw [← hq.now, hdue]; exact hnd
       | full hmiss => exact absurd hmiss hne
       | exhaustedFresh hmiss => exact absurd hmiss hne
@@ -331,11 +339,7 @@ theorem apply6_update_no_actions_quiet {l l' : ArrayLink} {now : U64}
               exact hdueFin (by rw [← hqRes.now, hdueRes]; exact hnd) hltDl
           have hpl' : nd.Nd.place Mem l'.nd addr = ok at_ := by
             unfold discovery.Link.finish_apply6 at hfin
-            rw [hwant] at hfin; dsimp only at hfin
-            simp only [Std.bind_ok, Std.uncurry_apply_pair] at hfin
-            pop hfin
-            simp only [not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-              Std.bind_ok, Std.uncurry_apply_pair] at hfin
+            simp only [hwant, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte] at hfin
             obtain ⟨⟨sl2, back⟩, hmut, hfin⟩ := Library.bind_ok_inv hfin
             simp only [Std.uncurry_apply_pair] at hfin
             obtain ⟨sl3, hupd, hfin⟩ := Library.bind_ok_inv hfin

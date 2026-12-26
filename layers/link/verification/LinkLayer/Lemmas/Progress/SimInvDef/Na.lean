@@ -132,7 +132,7 @@ theorem sim_step_na {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       (∀ e ∈ es_pre, (_root_.Link.Calls.rfc c).Own e) ∧
       (_root_.Link.Calls.rfc c).From cur_t es_pre ∧
       q_mid.arp.clock ≤ cur_t ∧ q_mid.nd.ipv6Disabled = false ∧ q_mid.nd.missedDeadline = false ∧
-      ¬ q_mid.nd.Overdue c cur_t ∧
+      ¬ Late c q_mid.nd cur_t ∧
       q_mid.nd.owedNa = pre ++ s1 :: post ∧
       q_mid.nd.own = q.nd.own ∧ q_mid.nd.cache = q.nd.cache ∧ q_mid.nd.vars = q.nd.vars ∧
       q_mid.nd.routers = q.nd.routers ∧
@@ -195,7 +195,7 @@ theorem sim_step_na {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
                 { known_only := hkn, ipv6_on := si.ipv6_enabled,
                   owed_split := hsplit,
                   specified := hu, resolved := ⟨en, hc, hinc, hm⟩, next := rfl }⟩
-            have hnod_mid : ¬ q_mid.nd.Overdue c cur_t := by
+            have hnod_mid : ¬ Late c q_mid.nd cur_t := by
               rintro ⟨-, h1 | h2 | h3 | ⟨s', hs', hany', hready', hlt'⟩ | h5⟩
               · exact si.not_overdue ⟨si.ipv6_enabled, Or.inl h1⟩
               · exact si.not_overdue ⟨si.ipv6_enabled, Or.inr (Or.inl h2)⟩
@@ -318,7 +318,7 @@ theorem sim_step_na {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       simp only [hkn_f, Bool.false_eq_true, ↓reduceIte] at hdm ⊢
       obtain ⟨en, hc, hne, hm⟩ := hdm
       exact ⟨en, dstMac, hc, hne, hm, hr_dst⟩
-  have hnod' : ¬ q'.nd.Overdue c cur_t := by
+  have hnod' : ¬ Late c q'.nd cur_t := by
     rintro ⟨-, h1 | h2 | h3 | ⟨s', hs', hany', hready', hlt'⟩ | h5⟩
     · exact si.not_overdue ⟨si.ipv6_enabled, Or.inl h1⟩
     · exact si.not_overdue ⟨si.ipv6_enabled, Or.inr (Or.inl h2)⟩
@@ -381,7 +381,7 @@ theorem sim_step_expire_anycast {c : _root_.Link.Calls.Config} {dom rdom : List 
       { clock_le := si.clock_le, ipv6_on := si.ipv6_enabled, owed_split := hsplit,
         missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, si.not_overdue],
         anycast := hany, delay_passed := hexp, src_specified := hspec, src_unresolved := hunres, next := rfl }⟩
-  have hnod' : ¬ q'.nd.Overdue c cur_t := by
+  have hnod' : ¬ Late c q'.nd cur_t := by
     rintro ⟨-, h1 | h2 | h3 | ⟨s', hs', hany', hready', hlt'⟩ | h5⟩
     · exact si.not_overdue ⟨si.ipv6_enabled, Or.inl h1⟩
     · exact si.not_overdue ⟨si.ipv6_enabled, Or.inr (Or.inl h2)⟩

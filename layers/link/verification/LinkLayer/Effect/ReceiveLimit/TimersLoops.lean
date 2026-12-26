@@ -60,7 +60,7 @@ theorem timersLoop1_limit_meas {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Mem
     conv_lhs => rw [discovery.Link.timers_loop1]
     conv_rhs => rw [timersLoop1N, discovery.Link.timers_loop1]
     have hno : ∀ i : Usize, ¬ (place < i) := fun i hi => by scalar_tac
-    limit_free [neighbourTimer_limit, hno]
+    limit_free [neighbourTimer_limit, unsendable6_limit, hno]
   | succ n ih =>
     intro place f0 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 resolutionSerial f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 d hm
     conv_lhs => rw [discovery.Link.timers_loop1]
@@ -69,9 +69,9 @@ theorem timersLoop1_limit_meas {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Mem
     · obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (Usize.add_spec (x := place) (y := 1#usize) (by scalar_tac))
       have ih1 : ∀ (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (resolutionSerial : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize), discovery.Link.timers_loop1 mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 resolutionSerial f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now i1 = (timersLoop1N mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 resolutionSerial f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now i1 >>= fun r => ok (limitRow d r)) :=
         fun f0 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 resolutionSerial f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 d => ih i1 f0 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 resolutionSerial f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 d (by scalar_tac)
-      limit_free [neighbourTimer_limit, hi1, ih1]
+      limit_free [neighbourTimer_limit, unsendable6_limit, hi1, ih1]
     · have hno : ∀ i : Usize, ¬ (place < i) := fun i hi => hlt (by scalar_tac)
-      limit_free [neighbourTimer_limit, hno]
+      limit_free [neighbourTimer_limit, unsendable6_limit, hno]
 
 /-- `discovery.Link.timers_loop1` does not read the receive limit and returns the one it got. -/
 theorem timersLoop1_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (resolutionSerial : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (now : U64) (place : Usize) :

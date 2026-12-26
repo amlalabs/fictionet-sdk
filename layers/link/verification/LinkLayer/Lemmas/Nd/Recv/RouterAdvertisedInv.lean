@@ -495,10 +495,10 @@ theorem router_advertised_mk_inv
           have hnz0 : n.address ≠ 0#u128 := by rw [heq] at hnz; exact hnz
           have hcf := inv1_rl.cache_fields n (List.mem_of_getElem? hn) hnz0
           rw [hsf_f.keeps.now]
-          refine { since_eq := ?_, since_le := ?_, sent_eq := ?_, sent_le := ?_, unicast_resolved := ?_,
+          refine { since_eq := ?_, since_owed := ?_, since_le := ?_, sent_eq := ?_, sent_le := ?_, unicast_resolved := ?_,
                    multicast_incomplete := ?_, want_ns_sent := ?_, not_loopback := ?_, spaced_le := ?_,
                    deadline_eq := fun hnf => hdl ⟨hnz0, by rw [heq] at hnf; exact hnf⟩ } <;> rw [heq]
-          exacts [hcf.since_eq, hcf.since_le, hcf.sent_eq, hcf.sent_le, hcf.unicast_resolved,
+          exacts [hcf.since_eq, hcf.since_owed, hcf.since_le, hcf.sent_eq, hcf.sent_le, hcf.unicast_resolved,
             hcf.multicast_incomplete, hcf.want_ns_sent, hcf.not_loopback, hcf.spaced_le]
         case cacheTokens =>
           intro row member nonzero live incomplete

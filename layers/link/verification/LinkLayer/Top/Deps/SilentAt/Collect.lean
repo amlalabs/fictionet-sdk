@@ -18,10 +18,10 @@ theorem silentAt_step_preserves_not_overdue_collect {c : _root_.Link.Calls.Confi
     {q q' : _root_.Link.Calls.State} {t0 : Nat} {a : Ip6}
     (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.collect t0 a) q')
     (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.collect t0 a))
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   have ht := hsil.time_eq
   have hm_false : ∀ m, _root_.Link.Calls.missedAt c q.nd t m → m = false :=
@@ -73,10 +73,10 @@ theorem silentAt_step_preserves_not_overdue_evict {c : _root_.Link.Calls.Config}
     {q q' : _root_.Link.Calls.State} {t0 : Nat} {cl : _root_.Link.Calls.EvictClaim} {a : Ip6}
     (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.evict t0 cl a) q')
     (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.evict t0 cl a))
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   have ht := hsil.time_eq
   have hm_false : ∀ m, _root_.Link.Calls.missedAt c q.nd t m → m = false :=
@@ -92,7 +92,7 @@ theorem silentAt_step_preserves_not_overdue_evict {c : _root_.Link.Calls.Config}
   have hset_pres : ∀ (up : List _root_.Link.Calls.Up),
       let nd' : _root_.Link.Calls.NdState :=
         { q.nd.setEntry t a none false with owedUp := up, missedDeadline := m }
-      nd'.missedDeadline = false ∧ ¬ nd'.Overdue c t ∧
+      nd'.missedDeadline = false ∧ ¬ Late c nd' t ∧
         (nd'.own.map (·.address)).Nodup ∧ OwedNsMatchesCache nd' := by
     intro up
     refine ⟨hmf, ?_, hnd_own, ?_⟩
@@ -147,10 +147,10 @@ theorem silentAt_step_preserves_not_overdue_retargetNa {c : _root_.Link.Calls.Co
     {q q' : _root_.Link.Calls.State} {sol : _root_.Link.Calls.Solicited} {mac : Mac}
     (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.retargetNa sol mac) q')
     (_hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.retargetNa sol mac))
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   replace hstep := LinkStep.retargetNa_iff.mp hstep
   obtain ⟨pre, post, hstep⟩ := hstep

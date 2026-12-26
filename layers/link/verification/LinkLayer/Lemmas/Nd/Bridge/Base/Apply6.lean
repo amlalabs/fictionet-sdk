@@ -240,7 +240,7 @@ addresses (via `LinkLayerNdCore.apply6_spec`) and `after = none` with zero/multi
 theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q)
-    (hmiss : q.nd.Overdue c s.now.val → q.nd.missedDeadline = true)
+    (hmiss : Late c q.nd s.now.val → q.nd.missedDeadline = true)
     (addr : U128) (after : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed)
     (hkeep : actions.routers = .Keep) :
     (after.isSome → addr ≠ 0#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff) →
@@ -602,7 +602,7 @@ by `apply6_ndRecv_keep`; a removed router by `remove_router` first
 theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q)
-    (hmiss : q.nd.Overdue c s.now.val → q.nd.missedDeadline = true)
+    (hmiss : Late c q.nd s.now.val → q.nd.missedDeadline = true)
     (addr : U128) (after : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed) :
     (after.isSome → addr ≠ 0#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff) →
     (∀ en, after = some en →
@@ -682,9 +682,9 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
     have hs1_cache : s1.nd.cache = s.nd.cache := by rw [hs1]
     have hs1_now : s1.now = s.now := by rw [hs1]
     obtain ⟨o1, r1, hq1⟩ := toldOf_eq c.maxOwedUp (routerRemoved q.nd (ip6Of addr)) d
-    have hmiss1 : q1.nd.Overdue c s1.now.val → q1.nd.missedDeadline = true := by
+    have hmiss1 : Late c q1.nd s1.now.val → q1.nd.missedDeadline = true := by
       intro hov
-      change (toldOf c.maxOwedUp (routerRemoved q.nd (ip6Of addr)) d).Overdue c s1.now.val at hov
+      change Late c (toldOf c.maxOwedUp (routerRemoved q.nd (ip6Of addr)) d) s1.now.val at hov
       change (toldOf c.maxOwedUp (routerRemoved q.nd (ip6Of addr)) d).missedDeadline = true
       rw [hq1] at hov ⊢
       rw [hs1_now] at hov

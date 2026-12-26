@@ -531,11 +531,11 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
     rw [inv.vars_eq, hbase_val, hr]
     unfold _root_.Link.Nd.Host.raBaseReachableTime
     simp only [← hadv]
-  have hov_app0 : q_app0.nd.Overdue c s.now.val → m0 = true := by
+  have hov_app0 : Late c q_app0.nd s.now.val → m0 = true := by
     intro hov
     by_cases hd : declined = true
     · apply hm0.mpr ∘ Or.inr
-      simpa [q_app0, _root_.Link.Calls.NdState.observe, hd, _root_.Link.Calls.NdState.Overdue,
+      simpa [q_app0, _root_.Link.Calls.NdState.observe, hd, Late,
         _root_.Link.Calls.NdState.test] using hov
     by_cases hm0t : m0 = true
     · exact hm0t
@@ -545,11 +545,11 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         cases h : q.nd.missedDeadline with
         | false => rfl
         | true => rw [hm0_mono h] at hm0f; cases hm0f
-      have hq_nod : ¬ q.nd.Overdue c s.now.val := fun h => by
+      have hq_nod : ¬ Late c q.nd s.now.val := fun h => by
         have ht : m0 = true := hm0.mpr (Or.inr h); rw [ht] at hm0f; cases hm0f
-      have hov_q : (q.nd.setObservedEntry s.now.val (ip6Of env.source)
-          (_root_.Link.Nd.Host.raLearn (_root_.Link.Calls.slla os) (q.nd.cache (ip6Of env.source))) false).Overdue c s.now.val := by
-        simpa [q_app0, hra_eq, _root_.Link.Calls.NdState.observe, hd, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.Overdue,
+      have hov_q : Late c (q.nd.setObservedEntry s.now.val (ip6Of env.source)
+          (_root_.Link.Nd.Host.raLearn (_root_.Link.Calls.slla os) (q.nd.cache (ip6Of env.source))) false) s.now.val := by
+        simpa [q_app0, hra_eq, _root_.Link.Calls.NdState.observe, hd, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, Late,
           _root_.Link.Calls.NdState.test] using hov
       rcases overdue_after_raLearn_or_na inv hov_q with hq_ov | hna
       · exact hq_nod hq_ov
@@ -559,7 +559,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         · omega
         · exact hmv hm
   have hmd_app0 : q_app0.nd.missedDeadline = m0 := by simp [q_app0]
-  have hov_app0' : q_app0.nd.Overdue c s.now.val → q_app0.nd.missedDeadline = true ∨ OverdueAnycastNa q_app0.nd s.now.val :=
+  have hov_app0' : Late c q_app0.nd s.now.val → q_app0.nd.missedDeadline = true ∨ OverdueAnycastNa q_app0.nd s.now.val :=
     fun hov => Or.inl (hmd_app0.trans (hov_app0 hov))
   -- Helper: a run with no `.evict` preserves `owedUp` and lifts across RA fields.
   have hno_evict_fields : ∀ {qa qb : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev},
@@ -606,7 +606,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   have hnd_and_lift :
       ∃ es_pre m1_ra,
         (q1.nd.missedDeadline = true → m1_ra = true) ∧
-        (q1.nd.Overdue c s.now.val → q1.nd.missedDeadline = true ∨ OverdueAnycastNa q1.nd s.now.val) ∧
+        (Late c q1.nd s.now.val → q1.nd.missedDeadline = true ∨ OverdueAnycastNa q1.nd s.now.val) ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre
           { q1 with nd := { q1.nd with
             vars := vars', routers := routers_ra, routerPlaces := places_ra, dest := dest_ra,

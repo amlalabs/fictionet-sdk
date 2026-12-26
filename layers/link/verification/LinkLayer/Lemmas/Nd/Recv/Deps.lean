@@ -73,11 +73,11 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
           (∃ i < s.nd.own_len.val, ∃ o, s.nd.own.val[i]? = some o ∧ o.state = .Tentative ∧ d = o.deadline) ∨
           (∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧
             (d = n.deadline ∨ (n.want_ns ≠ .Nothing ∧
-              d.val = activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val)))) ∨
+              d.val = nsDueAt s.nd n.ns_spaced_from))) ∨
           (∃ r ∈ s.nd.routers.val, r.address ≠ 0#u128 ∧ d = r.until))
   found_duplicate_spec :
     ∀ (s : ArrayLink) (at' : Usize) (o : nd.Own),
-      at'.val < 4 → s.nd.own.val[at'.val]? = some o →
+      at'.val < 4 → s.nd.own.val[at'.val]? = some o → s.nd.own_len.val ≤ 4 →
       s.owed_up_start.val < 32 → s.owed_up_len.val ≤ 32 → s.upward_notices.val ≤ 32 →
       ∃ s', LinkLayerNdCore.FoundDuplicateSpecPost s at' o s'
   refresh_deadlines_spec :
@@ -99,7 +99,7 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
   apply6_spec :
     ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
       StateInv c s q →
-      (q.nd.Overdue c s.now.val → q.nd.missedDeadline = true) →
+      (Late c q.nd s.now.val → q.nd.missedDeadline = true) →
       ∀ (addr : U128) (after : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed),
       (after.isSome → addr ≠ 0#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff) →
       (∀ en, after = some en →
@@ -168,8 +168,8 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
         (s'.nd.solicit_at = s.nd.solicit_at ∨ s'.nd.solicit_at = core.num.U64.MAX) ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
         (∀ e ∈ es, SilentAt c s.now.val e) ∧
-        (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
-          q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c s.now.val) ∧
+        (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
+          q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd s.now.val) ∧
         StateInv c s' q' ∧
         TimersQuiescent s'
   expire_anycast_owed_spec :
@@ -183,8 +183,8 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
         (∀ e ∈ es, SilentAt c s.now.val e) ∧
         q'.nd.own = q.nd.own ∧ q'.nd.cache = q.nd.cache ∧ q'.nd.routers = q.nd.routers ∧
         q'.nd.dest = q.nd.dest ∧ q'.nd.vars = q.nd.vars ∧ q'.nd.ipv6Disabled = q.nd.ipv6Disabled ∧
-        (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
-          q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c s.now.val) ∧
+        (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
+          q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd s.now.val) ∧
         StateInv c s' q' ∧
         NoExpiredAnycast s'
 
@@ -238,9 +238,9 @@ theorem own_any_anycast_of_setTest (own : List _root_.Link.Nd.Host.OwnAddress)
 
 theorem overdue_of_ends_step {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.NdState}
     {a : _root_.Link.Nd.Ip6} {v : _root_.Link.Nd.Host.DadVerdict} {t : Nat}
-    (hends : n.Ends c a v n') (hnod : ¬ n.Overdue c t)
+    (hends : n.Ends c a v n') (hnod : ¬ Late c n t)
     (hnoexp : NaFresh n t) :
-    ¬ n'.Overdue c t ∧
+    ¬ Late c n' t ∧
     (NaFresh n' t) := by
   obtain ⟨own', reports, hte, rfl⟩ := hends
   have hown_sub : ∀ o ∈ own', o ∈ n.own ∨
@@ -436,11 +436,11 @@ theorem naUpdate_reach_stable (router solicited overrides : Bool)
 theorem overdue_after_setEntry_stable {c : _root_.Link.Calls.Config}
     {n : _root_.Link.Calls.NdState} {t : Nat} {a : _root_.Link.Nd.Ip6}
     {after : Option _root_.Link.Nd.Host.Entry} {conf : Bool}
-    (hnod : ¬ n.Overdue c t) (hcomp : OwedNsReachCompat n)
+    (hnod : ¬ Late c n t) (hcomp : OwedNsReachCompat n)
     (hnoexp : NaFresh n t)
     (hstable : ∀ en, after = some en → en.reach = .stale ∨ en.reach = .reachable ∨
       ∃ en0, n.cache a = some en0 ∧ en0.reach = en.reach) :
-    ¬ (n.setEntry t a after conf).Overdue c t := by
+    ¬ Late c (n.setEntry t a after conf) t := by
   intro hov
   obtain ⟨hen, hbody⟩ := hov
   rcases _root_.Link.Calls.or5_last hbody with h5 | h1 | ⟨x, en, hcx, hor⟩ | ⟨x, act, hmem, hlt⟩ | ⟨sol, hsol, hany, -, hgt⟩
@@ -501,11 +501,11 @@ theorem overdue_after_setEntry_stable {c : _root_.Link.Calls.Config}
 theorem observation_clean {c : _root_.Link.Calls.Config}
     {n : _root_.Link.Calls.NdState} {t : Nat} {a : _root_.Link.Nd.Ip6}
     {after : Option _root_.Link.Nd.Host.Entry} (declined : Bool)
-    (hnod : ¬ n.Overdue c t) (hcomp : OwedNsReachCompat n)
+    (hnod : ¬ Late c n t) (hcomp : OwedNsReachCompat n)
     (hnoexp : NaFresh n t)
     (hstable : ∀ en, after = some en → en.reach = .stale ∨ en.reach = .reachable ∨
       ∃ en0, n.cache a = some en0 ∧ en0.reach = en.reach) :
-    ¬ (n.observe t a after declined).Overdue c t ∧ OwedNsReachCompat (n.observe t a after declined) := by
+    ¬ Late c (n.observe t a after declined) t ∧ OwedNsReachCompat (n.observe t a after declined) := by
   cases declined
   · exact ⟨overdue_after_setEntry_stable (conf := false) hnod hcomp hnoexp hstable,
       owedNsReachCompat_setEntry (t := t) (conf := false) hcomp⟩

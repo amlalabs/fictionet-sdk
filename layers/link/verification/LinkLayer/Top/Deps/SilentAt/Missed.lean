@@ -12,7 +12,7 @@ namespace LinkLayerTop
 
 /-- With no deadline missed and nothing overdue at `t`, the flag a step records is `false`. -/
 theorem silentAt_step_preserves_not_overdue_missed {c : _root_.Link.Calls.Config} {t : Nat} {n : _root_.Link.Calls.NdState}
-    (hnm : n.missedDeadline = false) (hnod : ¬ n.Overdue c t) :
+    (hnm : n.missedDeadline = false) (hnod : ¬ Late c n t) :
     ∀ m, _root_.Link.Calls.missedAt c n t m → m = false := by
   intro m hm
   cases hm_v : m with
@@ -20,6 +20,6 @@ theorem silentAt_step_preserves_not_overdue_missed {c : _root_.Link.Calls.Config
   | true =>
     exfalso; rcases hm.mp hm_v with h1 | h2
     · rw [hnm] at h1; cases h1
-    · exact hnod h2
+    · exact hnod (.of_overdue h2)
 
 end LinkLayerTop

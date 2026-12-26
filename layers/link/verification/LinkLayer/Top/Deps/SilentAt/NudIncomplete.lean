@@ -13,7 +13,7 @@ namespace LinkLayerTop
 /-- RetransTimeout on an INCOMPLETE entry with solicitations left (another multicast solicitation is owed). -/
 theorem silentAt_step_preserves_not_overdue_nud_incomplete_resend
     {c : _root_.Link.Calls.Config} {t : Nat} {q : _root_.Link.Calls.State} {a : Ip6} {en0 : Entry}
-    (hnod : ¬ q.nd.Overdue c t) (hmatch : OwedNsMatchesCache q.nd)
+    (hnod : ¬ Late c q.nd t) (hmatch : OwedNsMatchesCache q.nd)
     (hc0 : q.nd.cache a = some en0) (hr0 : en0.reach = .incomplete)
     (hlt3 : q.nd.sent a < _root_.Link.Nd.Host.maxMulticastSolicit) :
     let r := _root_.Link.Nd.Host.nudStep (q.nd.cache a) (_root_.Link.Nd.Host.Event.retransTimeout (q.nd.sent a))
@@ -21,7 +21,7 @@ theorem silentAt_step_preserves_not_overdue_nud_incomplete_resend
     let n2 := match (_root_.Link.Nd.Host.Event.retransTimeout (q.nd.sent a)) with
       | .retransTimeout _ => { n1 with since := fun x => if x = a then t else n1.since x }
       | _ => n1
-    ¬ n2.Overdue c t ∧ OwedNsMatchesCache n2 := by
+    ¬ Late c n2 t ∧ OwedNsMatchesCache n2 := by
   intro r n1 n2
   have hr_eq : r = (some en0, [.multicastNs]) := by
     simp [r, hc0, hr0, hlt3, _root_.Link.Nd.Host.nudStep]
@@ -85,7 +85,7 @@ theorem silentAt_step_preserves_not_overdue_nud_incomplete_resend
 /-- RetransTimeout on an INCOMPLETE entry with no solicitations left (resolution fails). -/
 theorem silentAt_step_preserves_not_overdue_nud_incomplete_fail
     {c : _root_.Link.Calls.Config} {t : Nat} {q : _root_.Link.Calls.State} {a : Ip6} {en0 : Entry}
-    (hnod : ¬ q.nd.Overdue c t) (hmatch : OwedNsMatchesCache q.nd)
+    (hnod : ¬ Late c q.nd t) (hmatch : OwedNsMatchesCache q.nd)
     (hc0 : q.nd.cache a = some en0) (hr0 : en0.reach = .incomplete)
     (hlt3 : ¬ q.nd.sent a < _root_.Link.Nd.Host.maxMulticastSolicit) :
     let r := _root_.Link.Nd.Host.nudStep (q.nd.cache a) (_root_.Link.Nd.Host.Event.retransTimeout (q.nd.sent a))
@@ -93,7 +93,7 @@ theorem silentAt_step_preserves_not_overdue_nud_incomplete_fail
     let n2 := match (_root_.Link.Nd.Host.Event.retransTimeout (q.nd.sent a)) with
       | .retransTimeout _ => { n1 with since := fun x => if x = a then t else n1.since x }
       | _ => n1
-    ¬ n2.Overdue c t ∧ OwedNsMatchesCache n2 := by
+    ¬ Late c n2 t ∧ OwedNsMatchesCache n2 := by
   intro r n1 n2
   have hr_eq : r = (none, [.addressUnreachable]) := by
     simp [r, hc0, hr0, hlt3, _root_.Link.Nd.Host.nudStep]

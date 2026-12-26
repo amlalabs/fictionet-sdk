@@ -19,7 +19,7 @@ namespace LinkLayerProgress
 /-- Priority 5a-1: finish DAD uniquely at `next_t` for a tentative address with `d.sent = 1`. -/
 theorem sim_step_dadEnd {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t next_t : Nat}
-    (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ q.nd.Overdue c next_t)
+    (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ Late c q.nd next_t)
     {o : OwnAddress} (ho : o ∈ q.nd.own) {d : Dad} (hst : o.status = .tentative d) (hs1 : d.sent = 1)
     (hdue : (q.nd.dadTimes o.address).getLast?.getD 0 + q.nd.vars.retransTimer ≤ next_t) :
     ∃ q', SimStepDadEndPost c dom rdom q next_t o q' := by
@@ -74,7 +74,7 @@ theorem sim_step_dadEnd {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     intro t'
     simp only [q', n', own', List.any_map]
     congr 1; funext u; dsimp only [Function.comp_def]; split <;> rfl
-  have hnod' : ¬ q'.nd.Overdue c next_t := by
+  have hnod' : ¬ Late c q'.nd next_t := by
     rintro ⟨-, ⟨x, d', htx, hcas⟩ | h2 | h3 | ⟨s', hs', hany', hready', hlt'⟩ | h5⟩
     · rw [htest'] at htx
       by_cases hxa : x = a

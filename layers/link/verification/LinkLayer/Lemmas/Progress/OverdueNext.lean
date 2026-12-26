@@ -89,7 +89,13 @@ theorem step_back {c : _root_.Link.Calls.Config}
     obtain ⟨m, hstep⟩ := hstep
     obtain rfl := hstep.next
     obtain rfl : t = T := hT'
-    exact back_solicit q.nd target act q.nd.nsTimes (fun _ _ => rfl) _ m
+    exact back_since q.nd target m
+  | nsEnds t _ =>
+    replace hstep := LinkStep.nsEnds_iff.mp hstep
+    obtain ⟨m, en, hstep⟩ := hstep
+    obtain rfl := hstep.next
+    obtain rfl : t = T := hT'
+    exact (back_setEntry hk _ _ false).trans (by back_same)
   | dadNs t a _ _ _ _ _ =>
     replace hstep := LinkStep.dadNs_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep
@@ -302,15 +308,6 @@ theorem step_back {c : _root_.Link.Calls.Config}
     exact back_refl _ _ _
 termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
 
-theorem step_overdue_next_back {c : _root_.Link.Calls.Config}
-    {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
-    (hstep : _root_.Link.Calls.Step c q e q') (hne : ∀ t, e ≠ .deferred t)
-    (hslack : 1 ≤ c.timerSlack) {T : Nat} (_hT : q.arp.clock = T) (hT' : q'.arp.clock = T)
-    (hdef : (q.nd.deferrals T).isSome) (hkind : NsKind q.nd)
-    (hnodup : (q.nd.own.map (·.address)).Nodup)
-    (hod : q'.nd.Overdue c (T + 1)) : q.nd.Overdue c (T + 1) := by
-  exact back_overdue (step_back hstep hne hT' hkind hnodup) (step_keeps_deferrals hstep hne) hdef hslack hod
-
 theorem runs_keep_nsKind {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
     {es : List _root_.Link.Calls.Ev}
     (hruns : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
@@ -327,26 +324,27 @@ theorem runs_keep_ownNodup {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Ca
   | nil h0 => subst h0; exact h
   | snoc _ hstep ih => exact step_ownNodup hstep ih
 
+/-- What a run at `T` leaves overdue the time after was overdue then before it: every timer it starts, it starts
+at `T`, and what waited for an address test it put off. -/
 theorem runs_overdue_next_back {c : _root_.Link.Calls.Config}
     {q q' : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev}
     (hruns : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
-    (hne : ∀ e ∈ es, ∀ t, e ≠ .deferred t)
+    (hne : ∀ e ∈ es, ∀ t, e ≠ .deferred t) {t : Nat} (puts : PutsOff t q.nd es)
     (hslack : 1 ≤ c.timerSlack) {T : Nat} (hT : q.arp.clock = T) (hT' : q'.arp.clock = T)
     (hdef : (q.nd.deferrals T).isSome) (hkind : NsKind q.nd)
     (hnodup : (q.nd.own.map (·.address)).Nodup)
     (hod : q'.nd.Overdue c (T + 1)) : q.nd.Overdue c (T + 1) := by
-  induction hruns with
-  | nil h => subst h; exact hod
-  | @snoc log q₁ q₂ ev hpre hstep ih =>
-    have hne1 : ∀ e ∈ log, ∀ t, e ≠ _root_.Link.Calls.Ev.deferred t :=
-      fun e he => hne e (List.mem_append_left _ he)
-    have hlast := hne _ (List.mem_append_right _ (List.mem_singleton_self _))
-    have h1 := (runs_nsFine hpre hne1).1
-    have h2 := (step_nsFine hstep hlast).1
-    have hT1 : q₁.arp.clock = T := by omega
-    have hdef1 : (q₁.nd.deferrals T).isSome := by
-      rw [runs_keeps_deferrals hpre hne1]; exact hdef
-    exact ih hne1 hT1 (step_overdue_next_back hstep hlast hslack hT1 hT' hdef1
-      (runs_keep_nsKind hpre hkind) (runs_keep_ownNodup hpre hnodup) hod)
+  have back : Back c T q.nd q'.nd := by
+    clear puts hod
+    induction hruns with
+    | nil h => subst h; exact back_refl _ _ _
+    | @snoc log q₁ q₂ ev hpre hstep ih =>
+      have hne1 := fun e he => hne e (List.mem_append_left _ he)
+      have hlast := hne ev (by simp)
+      have h1 := (runs_nsFine hpre hne1).1
+      have h2 := (step_nsFine hstep hlast).1
+      exact (ih hne1 (by omega)).trans
+        (step_back hstep hlast hT' (runs_keep_nsKind hpre hkind) (runs_keep_ownNodup hpre hnodup))
+  exact back_overdue back (runs_keeps_deferrals hruns hne) hdef hslack hod (hT ▸ puts.due hruns hne)
 
 end LinkLayerProgress

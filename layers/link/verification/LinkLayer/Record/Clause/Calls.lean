@@ -233,12 +233,10 @@ structure NsUnsendable (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) 
   clock_le : q.arp.clock ≤ t
   ipv6_on : q.nd.ipv6Disabled = false
   owed : (target, act) ∈ q.nd.owedNs
-  unassigned : (¬ ∃ a, q.nd.assigned a = true)
+  awaits : q.nd.AwaitsTest
   missed : missedAt c q.nd t m
   next :
     q' = { q.at t with nd := { q.nd with
-        owedNs := q.nd.owedNs.erase (target, act)
-        sent := fun x => if x = target then q.nd.sent x + 1 else q.nd.sent x
         since := fun x => if x = target then t else q.nd.since x
         missedDeadline := m } }
 
@@ -249,6 +247,35 @@ theorem nsUnsendable_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : 
     exact ⟨m, ⟨h0, h1, h2, h3, h4, h5⟩⟩
   · rintro ⟨m, ⟨h0, h1, h2, h3, h4, h5⟩⟩
     exact ⟨h0, h1, h2, h3, m, h4, h5⟩
+
+/-- The facts of `Link.Calls.Step` at `.nsEnds`, by name. -/
+structure NsEnds (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (target : Ip6) (m : Bool) (en : Entry) (q' : Link.Calls.State) : Prop where
+  clock_le : q.arp.clock ≤ t
+  ipv6_on : q.nd.ipv6Disabled = false
+  owed : ∃ act, (target, act) ∈ q.nd.owedNs
+  unassigned : ¬ ∃ a, q.nd.assigned a = true
+  untested : ¬ ∃ a, q.nd.tentative a = true
+  due : ∀ last ∈ (q.nd.nsTimes target).getLast?, last + q.nd.vars.retransTimer ≤ t
+  missed : missedAt c q.nd t m
+  found : q.nd.cache target = some en
+  room : en.reach = .incomplete → !(c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length))
+  next :
+    q' = { q.at t with nd := { q.nd.setEntry t target none false with
+        owedUp := q.nd.owedUp ++ if en.reach = .incomplete then [Up.unreachable target.toList] else []
+        missedDeadline := m } }
+
+theorem nsEnds_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {target : Ip6} :
+    Link.Calls.Step c q (.nsEnds t target) q' ↔ ∃ m en, NsEnds c q t target m en q' := by
+  constructor
+  · rintro ⟨h0, h1, h2, h3, h4, h5, m, h6, en, h7, ⟨resolving, room, next⟩ | ⟨probing, next⟩⟩
+    · exact ⟨m, en, h0, h1, h2, h3, h4, h5, h6, h7, fun _ => room, by rw [next, ite_eq_left resolving]; rfl⟩
+    · exact ⟨m, en, h0, h1, h2, h3, h4, h5, h6, h7, fun resolving => absurd resolving probing,
+        by rw [next, ite_eq_right probing, List.append_nil]; rfl⟩
+  · rintro ⟨m, en, h0, h1, h2, h3, h4, h5, h6, h7, room, next⟩
+    refine ⟨h0, h1, h2, h3, h4, h5, m, h6, en, h7, ?_⟩
+    by_cases resolving : en.reach = .incomplete
+    · exact .inl ⟨resolving, room resolving, by rw [next, ite_eq_left resolving]; rfl⟩
+    · exact .inr ⟨resolving, by rw [next, ite_eq_right resolving, List.append_nil]; rfl⟩
 
 /-- The facts of `Link.Calls.Step` at `.dadNs`, by name. -/
 structure DadNs (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (opts : List RawOption) (ip : IpFields) (icmp : Bytes) (r : Request) (w : Bytes) (d : Dad) (m : Bool) (q' : Link.Calls.State) : Prop where

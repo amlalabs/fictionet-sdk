@@ -189,7 +189,8 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           have hj8 : j < 8 := by rw [List.length_set, cache_len_8] at hj; exact hj
           by_cases hja : j = at1.val
           · subst hja; rw [List.getElem_set_self]
-            refine { since_eq := fun _ => by simp [place1, q_ns, hpl_addr]
+            refine { since_eq := fun _ _ => by simp [place1, q_ns, hpl_addr]
+                     since_owed := fun _ => by simp [place1, q_ns, hpl_addr]
                      since_le := by simp [place1]
                      sent_eq := fun _ => by simp [place1, q_ns, hpl_addr, hsent1_val, hpl_cf.sent_eq hpl_live]
                      sent_le := by simp [place1, hsent1_val]; omega
@@ -255,7 +256,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               K self2) = K s5) ∧
         s5 = { s4 with due := s5.due } ∧
         s5.due.val ≤ s.due.val ∧ s5.due.val ≤ place1.deadline.val ∧
-        (place1.want_ns ≠ .Nothing → s5.due.val ≤ activeAt (whenReady place.ns_spaced_from s.nd.retrans_ms.val)) := by
+        (place1.want_ns ≠ .Nothing → s5.due.val ≤ nsDueAt s.nd place.ns_spaced_from) := by
       cases hwn : place1.want_ns with
       | Nothing =>
         exact ⟨s4, fun K => by simp [Std.bind_ok], rfl, by omega, by omega, fun h => absurd rfl h⟩
@@ -269,7 +270,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           by_cases h : ready < s4.due
           · rw [ite_eq_left_of_eq_true _ _ (eq_true h)]; have : ready.val < s4.due.val := h; omega
           · rw [ite_eq_right_of_eq_false _ _ (eq_false h)]; have : s4.due.val ≤ ready.val := Nat.not_lt.mp h; omega
-        have hready_act : ready.val = activeAt (whenReady place.ns_spaced_from s.nd.retrans_ms.val) := by
+        have hready_act : ready.val = nsDueAt s.nd place.ns_spaced_from := by
           unfold activeAt; rw [hreadyv, hrv]
           have h2 : s4.nd.retrans_ms = s.nd.retrans_ms := hs3_nd_f.nd_retrans_ms
           rw [h2]

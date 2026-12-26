@@ -322,6 +322,43 @@ theorem uncached_of_replaced {c : List nd.Neighbour6} {p : Nat} {nb0 n' : nd.Nei
     exact hnodup j p hj8 (hlen ▸ hp) hjp _ _ (List.getElem?_eq_getElem (by rw [hlen]; exact hj8)) hget hnz hnz0
       (ip6Of_inj e)
 
+/-- An own address the host may send from. -/
+def isAssigned (o : nd.Own) : Bool :=
+  match o.state with
+  | .Assigned => true
+  | _ => false
+
+/-- What `Nd::assigned_source` answers of the own addresses `owned`: the first
+assigned one, or zero when none is. -/
+def sourceIn (owned : List nd.Own) : U128 :=
+  ((owned.find? isAssigned).map nd.Own.address).getD 0#u128
+
+/-- The host has no source for a solicitation yet, and an own address is under
+test: a solicitation waits for the test. -/
+def awaitsTest (n : ArrayNd) : Prop :=
+  sourceIn (n.own.val.take n.own_len.val) = 0#u128 ∧ ∃ o ∈ n.own.val.take n.own_len.val, o.state = .Tentative
+
+open Classical in
+/-- The timer of a solicitation spaced from `spaced`: none while it waits for
+the test of an own address. -/
+noncomputable def nsDueAt (n : ArrayNd) (spaced : When) : Nat :=
+  if awaitsTest n then U64.max else activeAt (whenReady spaced n.retrans_ms.val)
+
+/-- The timer reads the own addresses and `RetransTimer` alone. -/
+theorem nsDueAt_congr {n n' : ArrayNd} (own : n'.own = n.own) (len : n'.own_len = n.own_len)
+    (retrans : n'.retrans_ms = n.retrans_ms) (spaced : When) : nsDueAt n' spaced = nsDueAt n spaced := by
+  unfold nsDueAt awaitsTest
+  rw [own, len, retrans]
+
+/-- A solicitation that waits for no test has the timer of its spacing. -/
+theorem nsDueAt_sends {n : ArrayNd} (sends : ¬ awaitsTest n) (spaced : When) :
+    nsDueAt n spaced = activeAt (whenReady spaced n.retrans_ms.val) := ite_eq_right sends
+
+theorem activeAt_le_nsDueAt (n : ArrayNd) (spaced : When) :
+    activeAt (whenReady spaced n.retrans_ms.val) ≤ nsDueAt n spaced := by
+  unfold nsDueAt activeAt
+  split <;> omega
+
 /-- Expected earliest ND due time for `s`. -/
 def dueBound (s : ArrayLink) : Prop :=
   s.due.val ≤ s.nd.solicit_at.val ∧
@@ -330,7 +367,7 @@ def dueBound (s : ArrayLink) : Prop :=
   (∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
     s.due.val ≤ n.deadline.val ∧
     (n.want_ns ≠ .Nothing →
-      s.due.val ≤ activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val))) ∧
+      s.due.val ≤ nsDueAt s.nd n.ns_spaced_from)) ∧
   (∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.due.val ≤ r.until.val)
 
 /-! ## The full state invariant `StateInv` -/

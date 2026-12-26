@@ -47,7 +47,7 @@ def AnycastOwedFresh (s : ArrayLink) : Prop :=
 /-- Loop invariant for the pass of `discovery.Link.expire_anycast_owed`:
 pops anycast NAs older than `MAX_RTR_SOLICITATION_DELAY_MS` (1000 ms) from `s.owed`,
 emitting silent `.expireUnresolvedAnycastNa` when unresolved or moving ready ones into `dropped`
-(which is impossible when `¬ q.nd.Overdue c s.now.val`), leaving all other fields of `s` unchanged
+(which is impossible when `¬ Late c q.nd s.now.val`), leaving all other fields of `s` unchanged
 and leaving no expired anycast NA in `s'.owed`. -/
 theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
     ∀ (m : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State}, StateInv c s q →
@@ -65,8 +65,8 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
         (∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
           ∀ t0 : U64, out.anycast_at = .At t0 →
             s.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true) ∧
-        (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
-          q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c s.now.val) ∧
+        (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
+          q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd s.now.val) ∧
         StateInv c s' q' := by
   intro m; induction m with
   | zero =>
@@ -166,8 +166,8 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
           have hstep_exp : ∃ es1 q1,
               Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 ∧
               (∀ e ∈ es1, SilentAt c s.now.val e) ∧
-              (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
-                q1.nd.missedDeadline = false ∧ ¬ q1.nd.Overdue c s.now.val) ∧
+              (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
+                q1.nd.missedDeadline = false ∧ ¬ Late c q1.nd s.now.val) ∧
               StateInv c s1 q1 := by
             by_cases hunres : _root_.Link.Nd.isUnspecified sol.ip.src = false ∧
                 (q.nd.cache sol.ip.src).all (·.reach == .incomplete) = true
@@ -188,8 +188,8 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                   rw [← hq_split] at ha
                   exact ha.symm.trans (hperm.trans hb)
                 exact hp1.cons_inv
-              have hclean1 : q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
-                  q1.nd.missedDeadline = false ∧ ¬ q1.nd.Overdue c s.now.val := by
+              have hclean1 : q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
+                  q1.nd.missedDeadline = false ∧ ¬ Late c q1.nd s.now.val := by
                 intro hnm hno
                 refine ⟨Bool.eq_false_iff.mpr fun ht =>
                   (hm_e.mp ht).elim (by rw [hnm]; decide) hno, ?_⟩
@@ -251,8 +251,8 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
               have hnod_from : ∀ t, s.now.val ≤ t + 1 → q.nd.deferrals t = none :=
                 no_deferral_from inv.deferrals_rel inv.last_deferral_le inv.prior_deferral_lt hdb
                   (not_deferred_now inv.deferred_now_fresh hmem_out hat_eq ht_le hdb)
-              have hclean1 : q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
-                  q.nd.missedDeadline = false ∧ ¬ q.nd.Overdue c s.now.val := by
+              have hclean1 : q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
+                  q.nd.missedDeadline = false ∧ ¬ Late c q.nd s.now.val := by
                 intro _ hno
                 exfalso
                 exact hno ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨sol, hsol_mem, hanyc.1, hready,
@@ -349,8 +349,8 @@ structure ExpireAnycastOwedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLin
   anycast_fresh : (∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
       ∀ t0 : U64, out.anycast_at = .At t0 →
         s.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true)
-  deadline_clean : (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
-      q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c s.now.val ∧
+  deadline_clean : (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
+      q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd s.now.val ∧
       ∃ live, q'.nd.owedNa.Perm live ∧
         List.Forall₂ (NdNaRel c q' s'.address)
           (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) live)
@@ -358,7 +358,7 @@ structure ExpireAnycastOwedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLin
 
 /-- Full spec for `discovery.Link.expire_anycast_owed`: pops expired anycast NAs from `s.owed`,
 preserving `StateInv`, every non-`owed` field of `s`, and `CleanAt` (when `missedDeadline = false`
-and `¬ q.nd.Overdue c s.now.val`), and leaving no expired anycast NA in `s'.owed`. -/
+and `¬ Late c q.nd s.now.val`), and leaving no expired anycast NA in `s'.owed`. -/
 theorem expire_anycast_owed_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
     ∃ s' es q', ExpireAnycastOwedSpecPost c s q s' es q' := by

@@ -18,10 +18,10 @@ theorem silentAt_step_preserves_not_overdue_dropUnresolvedNa {c : _root_.Link.Ca
     {q q' : _root_.Link.Calls.State} {t0 : Nat} {sol}
     (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.dropUnresolvedNa t0 sol) q')
     (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.dropUnresolvedNa t0 sol))
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   have ht := hsil.time_eq
   have hm_false : ∀ m, _root_.Link.Calls.missedAt c q.nd t m → m = false :=
@@ -53,10 +53,10 @@ theorem silentAt_step_preserves_not_overdue_expireUnresolvedAnycastNa {c : _root
     {q q' : _root_.Link.Calls.State} {t0 : Nat} {sol}
     (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.expireUnresolvedAnycastNa t0 sol) q')
     (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.expireUnresolvedAnycastNa t0 sol))
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   have ht := hsil.time_eq
   have hm_false : ∀ m, _root_.Link.Calls.missedAt c q.nd t m → m = false :=

@@ -61,6 +61,8 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
     have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | nsUnsendable _ _ _ =>
     replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']
+  | nsEnds _ _ =>
+    replace hstep := LinkStep.nsEnds_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']
   | dadNs _ _ _ _ _ _ _ =>
     have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | dadEnd _ _ =>
@@ -176,7 +178,7 @@ theorem owed_up_len_le_of_silent_runs {c : _root_.Link.Calls.Config} {t : Nat}
 
 theorem clean_owedNa_of_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hnm : q.nd.missedDeadline = false) (hno : ¬ q.nd.Overdue c s.now.val) :
+    (hnm : q.nd.missedDeadline = false) (hno : ¬ Late c q.nd s.now.val) :
     ∃ live, q.nd.owedNa.Perm live ∧
       List.Forall₂ (NdNaRel c q s.address)
         (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live := by
@@ -230,7 +232,7 @@ theorem activeCount_zero_of_due_max {c : _root_.Link.Calls.Config} {s : ArrayLin
     | Reachable | Stale => rw [hrc] at hnb_act; cases hnb_act
   | Multicast | Unicast =>
     have hdb2 := hdb.2 (by simp [hwn])
-    have : activeAt (whenReady nb.ns_spaced_from s.nd.retrans_ms.val) ≤ U64.max - 1 :=
+    have : nsDueAt s.nd nb.ns_spaced_from ≤ U64.max - 1 :=
       Nat.min_le_right _ _
     have := u64_max_nat; omega
 

@@ -68,7 +68,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
   have hclean1 : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s1 q1 (max s.now.val (min now.val (U64.max - 1))) := by
     intro hcl
     have hnm1 : q1.nd.missedDeadline = false := missedAt_false hm_tick hcl.1 (hnow1_val.symm ▸ hcl.2.1)
-    have := cleanAt_of_not_overdue inv1 hnm1 (by change ¬ q.nd.Overdue c now1.val; rw [hnow1_val]; exact hcl.2.1)
+    have := cleanAt_of_not_overdue inv1 hnm1 (by change ¬ Late c q.nd now1.val; rw [hnow1_val]; exact hcl.2.1)
     simpa only [s1, hnow1_val] using this
   -- Unfold arrive through medium check and advance
   obtain ⟨lng, hlong, -⟩ := LinkEffect.longest_frame_ok Mem s1 inv.device_mtu_bounds.2

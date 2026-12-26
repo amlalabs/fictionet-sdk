@@ -167,7 +167,7 @@ private theorem next_due_with_now {s : ArrayLink} {d : U64} (u : U64)
         (∃ i < s.nd.own_len.val, ∃ o, s.nd.own.val[i]? = some o ∧ o.state = .Tentative ∧ y = o.deadline) ∨
         (∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧
           (y = n.deadline ∨ (n.want_ns ≠ .Nothing ∧
-            y.val = activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val)))) ∨
+            y.val = nsDueAt s.nd n.ns_spaced_from))) ∨
         (∃ r ∈ s.nd.routers.val, r.address ≠ 0#u128 ∧ y = r.until)) →
       x.val ≤ y.val := by
     intro x y hdb hw
