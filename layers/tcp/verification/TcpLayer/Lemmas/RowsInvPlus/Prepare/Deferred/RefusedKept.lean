@@ -72,7 +72,7 @@ theorem refused_kept (kept : TcpTopInvPlus mem laws config key cookieKey deviceM
       (h ++ [.down (.request asked), .unsent why]) := by
     have ⟨cs', reads', rows', notBefore', due', _⟩ := step
     exact .of_step ⟨calls, clock', queue', ⟨cs', reads', rows', notBefore', due'⟩, host ▸ kept.only_logged,
-      host ▸ kept.open_first⟩ step records
+      host ▸ kept.opened⟩ step records
   exact ⟨after, TcpLayerTopTimersTickShared.at_of_time_list _ times,
     TcpLayerTopRecoverable.onTime_of_rel_same_host_path clock clock' queue' hostReads rows
       (rowsInv_same_host_same_rows rows rfl host back) host (Nat.le_refl _) (Nat.le_refl _)
