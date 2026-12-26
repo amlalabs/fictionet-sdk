@@ -28,6 +28,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Lemmas.Data.General.RowWith
 import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Effect.Conn.ResetTos
 import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Cookie.ConfirmQuiet
@@ -55,24 +56,6 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
-
-namespace TcpLayerTopHandshakeSynRecvArmRstItem
-
-/-- `tx_tos` of a reset: the row's TOS with the ECN bits cleared. -/
-theorem tx_tos_rst_spec {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) :
-    conn.Conn.tx_tos iR iM eR eM c 0#u64 0#u64 arrive.RST = ok (c.tos &&& 252#u8) := by
-  rewrite [conn.Conn.tx_tos_eq]
-  cases c.agreed.ecn with
-  | Off => simp [bind_ok]
-  | On =>
-    have hbit : (arrive.RST &&& (arrive.SYN ||| arrive.RST) != 0#u8) = true := by
-      rewrite [arrive.SYN_eq, arrive.RST_eq]; decide
-    simp [bind_ok, lift, hbit]
-
-end TcpLayerTopHandshakeSynRecvArmRstItem
 
 namespace TcpLayerTopHandshakeSynRecvTake
 

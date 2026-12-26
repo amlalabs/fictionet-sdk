@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Rfc.ValidTraceUntimedSnocReplyRst
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Conn.ResetTos
 import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The reset a SYN-RECEIVED row owes for a bad ACK, as the host queues it
@@ -58,24 +59,6 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeSynRecvArmRstItem
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
-
-/-- A TOS with the ECN bits cleared carries no ECN codepoint. -/
-theorem tos_mask_mod4 (v : U8) : (v &&& 252#u8).val % 4 = 0 := by
-  let a : BitVec 8 := v.bv
-  let b : BitVec 8 := (252#u8).bv
-  let c : BitVec 8 := (3#u8).bv
-  have h1 : (a &&& b) &&& c = 0#8 := by
-    rw [BitVec.and_assoc]
-    have : b &&& c = 0#8 := by decide
-    rw [this, BitVec.and_zero]
-  have h2 : ((a &&& b) &&& c).toNat = 0 := by rw [h1]; rfl
-  rw [BitVec.toNat_and] at h2
-  have hc3 : c.toNat = 3 := by decide
-  rw [hc3] at h2
-  have h3 : (a &&& b).toNat &&& 3 = (a &&& b).toNat % 4 := by
-    simpa using (Nat.and_two_pow_sub_one_eq_mod (a &&& b).toNat 2)
-  change (a &&& b).toNat % 4 = 0
-  rw [← h3]; exact h2
 
 /-- `encode` reads no framing field `sent` sets. -/
 theorem encode_sent_eq (net : Network) (s : Segment) :

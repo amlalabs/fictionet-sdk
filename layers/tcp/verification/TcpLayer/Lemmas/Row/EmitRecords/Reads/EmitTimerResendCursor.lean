@@ -186,13 +186,7 @@ theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key cookieKey d
       change row'.incarnation.send_cold.rxt.val ≤ _
       omega
 
-/-- A TOS byte with its two ECN bits clear carries no ECT codepoint. -/
-theorem tos_and_252_mod4 (x : U8) : (x &&& 252#u8).val % 4 = 0 := by
-  rw [UScalar.val_and]
-  show (x.val &&& 252) % 2 ^ 2 = 0
-  rw [← Nat.and_two_pow_sub_one_eq_mod, Nat.land_assoc]
-  have h0 : (252 : Nat) &&& (2 ^ 2 - 1) = 0 := by decide
-  rw [h0, Nat.and_zero]
+
 
 theorem tos_and3_mod4 (x : U8) (h : (x &&& 3#u8) = 0#u8) : x.val % 4 = 0 := by
   have hv := congrArg UScalar.val h

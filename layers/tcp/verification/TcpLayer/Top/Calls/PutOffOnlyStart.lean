@@ -31,7 +31,7 @@ private theorem emptied_plain {B E : Type} {bR : core.convert.AsRef B (Slice U8)
   cases Library.ok_inj empty
   iterate 5 obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
-  constructor <;> simp [conn.Settings.DEFAULT_eq, conn.EcnState.OFF_eq, resetHop]
+  constructor <;> simp [conn.Settings.DEFAULT_eq, conn.EcnState.OFF_eq, PlainReset]
 
 theorem PutOffOnly.start (laws : TcpStorageLaws mem) {config : memory.Config} {arenas : memory.Arenas M Bf Rn Rw Ow}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {new s : Tcp M Bf Rn Rw Ow}
