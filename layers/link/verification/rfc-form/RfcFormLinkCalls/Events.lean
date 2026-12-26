@@ -482,31 +482,18 @@ RFC 791, verbatim:
   to accept datagrams of up to 576 octets (whether they arrive whole
   or in fragments).
 -/
-/-- The victim states each authorized claim may remove. Evicting a pending
-resolution also queues its terminal notice. A failed resolution's place is free to
+/-- The victim states each authorized claim may remove. A send ends no lookup for its own: "If no Neighbor Advertisement is
+received after MAX_MULTICAST_SOLICIT solicitations, address resolution has failed" (RFC 4861 7.2.2), and not before. Only the
+claim of a listed router may evict a pending resolution, and that also queues its terminal notice. A failed resolution's place is free to
 every claim (Linux, `net/core/neighbour.c`, `neigh_forced_gc`: a `NUD_FAILED` entry
 is freed at once). -/
 def EvictClaim.Removes (claim : EvictClaim) (c : Config) (q : State)
     (t : Nat) (a : Ip6) (m : Bool) (q' : State) : Prop :=
   match claim with
-  | .peer _ =>
+  | .peer _ | .send _ =>
       (∃ en, q.nd.cache a = some en ∧ en.reach = .stale ∧
         (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs ∧
         q' = { q.at t with nd := { q.nd.setEntry t a none false with missedDeadline := m } }) ∨
-      (q.nd.cache a = none ∧ (q.nd.failedUntil a).isSome = true ∧
-        q' = { q.at t with nd := { q.nd with
-          failedUntil := fun x => if x = a then none else q.nd.failedUntil x
-          missedDeadline := m } })
-  | .send _ =>
-      (∃ en, q.nd.cache a = some en ∧ en.reach = .stale ∧
-        (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs ∧
-        q' = { q.at t with nd := { q.nd.setEntry t a none false with missedDeadline := m } }) ∨
-      (∃ en, q.nd.cache a = some en ∧ en.reach = .incomplete ∧
-        !(c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length)) ∧
-        let n1 := q.nd.setEntry t a none false
-        q' = { q.at t with nd := { n1 with
-          owedUp := n1.owedUp ++ [Up.unreachable a.toList]
-          missedDeadline := m } }) ∨
       (q.nd.cache a = none ∧ (q.nd.failedUntil a).isSome = true ∧
         q' = { q.at t with nd := { q.nd with
           failedUntil := fun x => if x = a then none else q.nd.failedUntil x
