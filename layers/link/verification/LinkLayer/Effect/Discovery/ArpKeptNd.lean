@@ -153,8 +153,8 @@ theorem dad_timer_step_kept {s s' : ArrayLink} {now : U64} {at_ : Usize}
 
 /-- A step that writes the Neighbor Cache alone. -/
 theorem StepKept.of_cache {a b : ArrayLink} (kept : LinkRecord.Keeps [.ndCache] a b) : StepKept a b :=
-  .kept (by simp only [keptParts, heldParts, settingParts, broadcastParts, addressParts, readyParts, kept.device_mtu,
-    kept.addresses, kept.addresses_len, kept.broadcasts_capacity, kept.ipv4_broadcasts, kept.broadcasts_len,
+  .kept (by simp only [keptParts, heldParts, settingParts, broadcastParts, timerParts, addressParts, readyParts, kept.device_mtu,
+    kept.arp_due, kept.addresses, kept.addresses_len, kept.broadcasts_capacity, kept.ipv4_broadcasts, kept.broadcasts_len,
     kept.neighbours, kept.neighbours_used, kept.neighbour_hint, kept.now, kept.nd_own, kept.nd_own_len,
     kept.nd_dad_transmits, kept.nd_random, kept.nd_nonces, kept.owed_start, kept.owed_len, kept.owed_up_start,
     kept.owed_up_len, kept.upward_notices])
