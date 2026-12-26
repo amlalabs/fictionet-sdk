@@ -12,7 +12,7 @@ One place of `Tells` in the text is an "or": after a refused `udpSend` or `udpRo
 datagram placed before, or gives it up. `DraftAsPlaced` names the arm by the state after the call: the
 ledger holds a placed datagram exactly when the entry of the socket does. The native run
 (stack/tests/accept_ledger.rs, `refused_after_a_place`): a refused `send_slice` gives the place up, a
-refused `send_room` keeps it. With it `told` is one (`Tells.one`, TellsOne.lean).
+refused `send_room` keeps it.
 
 Nothing here is proved of the stack. -/
 

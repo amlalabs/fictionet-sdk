@@ -173,37 +173,7 @@ theorem drain_link_up_single_unreachable {U : Type} (UpperInst : Upper U)
   rw [hstep, drain_link_up_empty_before_due UpperInst l2 ip2 upper1 now hzero (by rw [hdue]; exact hnow)
     (by rw [harp2]; omega)]
 
-/-! ## `drain_link_up_filter_before_due`: restated over IP's relation
-
-The old statement held IP's invariant `IpInv` at a fixed configuration `c`
-and IPv6 addresses `e6`. On the current code IP answers a queued address
-report with `Ip.address6` and a parameter notice with `Ip.router6`, and both
-may run `Ip.apply6`, which rewrites IP's IPv6 addresses and gateway, so no
-fixed-configuration invariant holds across the drain.
-`drain_link_up_rel` (`StackProofs/Effect/Stack/DrainRel.lean`) proves the
-drain over IP's relation `IpLayerTop.IpRelHosts`, whose configuration evolves
-with the notices: the loop returns, owes nothing up, keeps the link's owed
-frames, `due`, `arp_due` and ND state and IP's clock, and IP after the drain
-is related to the RFC run grown by the events of the queued notices in queue
-order (`NoticeLog`).
-
-`drain_link_up_rel_exact` (`DrainRelExact.lean`) restores the old
-conclusions over the RFC state the relation names, from IP's exact notice
-theorems (`IpLayerTop.notice_unreachable_done`,
-`notice_parameters_same_done`), when every notice the drain hands IP keeps
-IP's IPv6 addresses and router (`KeepsSix`): the RFC state's owed messages
-filtered by the unreachable notices' next hops, its IPv6 link MTU from the
-parameter notices, IP's answer `Done` with each notice handed below, and the
-one RFC event each notice names (`ExactLog`).
-
-`drain_link_up_rel_exact_all` (`DrainRelExactAll.lean`) covers every queued
-notice exactly, address reports and parameters naming a new router included,
-from IP's exact theorems (`IpLayerTop.notice_address_done`,
-`notice_parameters_new_done`): each step reaches exactly the IP state,
-configuration, IPv6 addresses and RFC state the theorem names
-(`NoticeSpec`, `ExactChain`), the reconfiguring ones holding the addresses
-the link reported unique, dropping the IPv6 route cache and revalidating the
-owed messages against the new addresses and gateway. -/
+/-! IPv6 address and parameter notices can change IP's addresses or gateway during the drain. -/
 
 private theorem drain_link_up_loop_spec {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
@@ -237,7 +207,7 @@ address report.
 The ARP premise is needed: with the ARP timer due and nothing else owed,
 the drain leaves the timer due and the stack polls at once (native run
 2026-12-13: all other premises held, `arp_due = 0`, `last_now = 5`; `next_poll_ms`
-answered 5); due ARP work is covered by `drain_link_up_due_arp`.
+answered 5).
 The premise `upward_notices ≤ 32` (the ordinary notice limit fits the link's
 32-place ring, as `Link::new` requires) is new: a pull from a ring at the
 ordinary limit with an untold router retries the router report

@@ -10,8 +10,7 @@ import IpLayer.Lemmas.Wire
 IPv4-broadcast bootstrap leaves for every `.Sent` `InterfaceOf.udp_step` on
 Ethernet and Bare IP.
 
-This module is independent of TCP `.Sent` lower-quiet lemmas and feeds the
-single-sourced lower-quiet continuation module `PollUdpSentLowerQuiet`. -/
+This module is independent of TCP `.Sent` lower-quiet lemmas. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackDriven.Prepare (ipLayer)
