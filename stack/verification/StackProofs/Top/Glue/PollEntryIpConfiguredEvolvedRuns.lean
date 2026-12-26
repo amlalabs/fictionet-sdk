@@ -67,6 +67,12 @@ theorem ipEvolvedRuns_settings {l : List IpEvolvedEv} {st : IpEvolvedState}
     simp only [List.foldl_append, List.foldl_cons, List.foldl_nil]
     exact ⟨by rw [a, a'], by rw [b, b'], by rw [c, c'], by rw [d, d']⟩
 
+private theorem ipEvolvedRuns_slots {l : List IpEvolvedEv} {st : IpEvolvedState}
+    (h : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l st) : st.q.slots = six₀.slots := by
+  induction h with
+  | nil hi => exact hi.2.2.2.2.2.1.2.2.2.2
+  | snoc _ hs ih => exact (ipEvolvedStep_slots hs).trans ih
+
 /-- `ipEvolvedRuns_det`, with the loopback setting and IPv4 reassembly timeout of the RFC
 state too. -/
 theorem ipEvolvedRuns_det_all {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
@@ -85,7 +91,7 @@ theorem ipEvolvedRuns_det_all {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
       hi1.2.2.2.2.1.fields.held_none.trans hi2.2.2.2.2.1.fields.held_none.symm,
       hi1.2.2.2.2.2.1.1.trans hi2.2.2.2.2.2.1.1.symm,
       hi1.2.2.2.2.2.1.2.2.1.trans hi2.2.2.2.2.2.1.2.2.1.symm,
-      hi1.2.2.2.2.2.1.2.2.2.trans hi2.2.2.2.2.2.1.2.2.2.symm,
+      hi1.2.2.2.2.2.1.2.2.2.1.trans hi2.2.2.2.2.2.1.2.2.2.1.symm,
       hi1.2.2.2.2.2.1.2.1.trans hi2.2.2.2.2.2.1.2.1.symm⟩
   | snoc hprev1 hs1 ih =>
     obtain ⟨s0, hprev2, hs2⟩ := ipEvolvedRuns_snoc_inv h2
@@ -93,6 +99,7 @@ theorem ipEvolvedRuns_det_all {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
     obtain ⟨_, p4, p6, _⟩ := ipEvolvedRuns_settings hprev1
     obtain ⟨_, r4, r6, _⟩ := ipEvolvedRuns_settings hprev2
     exact ipEvolvedStep_det (ipEvolvedRuns_specInv hprev1).1 lb tm qg
+      ((ipEvolvedRuns_slots hprev1).trans (ipEvolvedRuns_slots hprev2).symm)
       (p4.trans r4.symm) (p6.trans r6.symm) a b c d e f g hs1 hs2
 
 /-- Every evolved run's effective addresses, routes, reassembly table, held key, and
@@ -510,14 +517,5 @@ theorem ipEvolved_finished_of_nil {l : List IpEvolvedEv} {st : IpEvolvedState}
   ⟨⟨st, hrun, howed, hreasm, hheld⟩, hlog⟩
 
 end EvolvedRunTheory
-
-#print axioms ipEvolvedRuns_specInv
-#print axioms ipEvolvedRuns_det
-#print axioms ipEvolved_overdue_mono
-#print axioms ipEvolved_step_keeps_entry
-#print axioms ipEvolved_not_overdue_of_recoverable
-#print axioms ipEvolved_recoverable_of_not_overdue
-#print axioms ipEvolved_onTime_of_runs
-#print axioms ipEvolved_finished_of_nil
 
 end StackGlue.Poll
