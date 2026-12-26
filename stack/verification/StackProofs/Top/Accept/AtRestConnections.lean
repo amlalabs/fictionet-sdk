@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.EcnHeldOfHold
 import StackProofs.Top.Accept.LastMoved
-import StackProofs.Top.Accept.FinalOpenPutOff
+import StackProofs.Top.Accept.PutOffAtRest
 import StackProofs.Top.Accept.TcpAtRest
 import TcpLayer.Top.Calls.NothingLeftData
 import TcpLayer.Top.Calls.NothingLeftFin
@@ -14,7 +14,7 @@ import TcpLayer.Top.Calls.OpenWindowSizes
 A SYN,ACK, text or a FIN that may go before TCP's wake was put off by the layer below, or it waits for the timestamp clock or
 for the hold after an ECN-Echo.
 
-NOT PROVED: that what was put off is held (`put_off_held`). -/
+NOT PROVED: `PublicReached.assigned6`, which `put_off_held` reads. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

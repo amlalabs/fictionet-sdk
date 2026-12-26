@@ -9,7 +9,7 @@ import StackProofs.Top.Glue.HopWaits
 /-! # An IPv6 hop that Link still asks for, by the records
 
 In a stack at rest the record of Link says why Link still asks for the hop (`still_asked6`): the hop is looked up, or every
-place of the Neighbor Cache is kept from it, or the host has no assigned IPv6 address to ask from. -/
+place of the Neighbor Cache is kept from it. Or no IPv6 address of the host is assigned, and Link has none to ask from. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open LinkLayerForm LinkLayerState LinkLayerTop
@@ -38,27 +38,26 @@ private theorem keeps {q : _root_.Link.Calls.NdState} {now : Nat} {a b : _root_.
 theorem still_asked6 (stood : Stood o s n state m g r) (rest : AtRest state t.val) (small : t.val < U64.max)
     (ethernet : state.ifaceState.stack.link.medium = .Ethernet) {hop : U128}
     (asks : StillAsks6 state.ifaceState.stack.link hop state.ifaceState.stack.last_now) :
-    LinkWaits s r (bytes16 hop) ∨ NoRequestYet s r t.val (bytes16 hop) ∨
-      LinkNow s r fun q => ¬ ∃ a, q.state.nd.assigned a = true := by
+    NoneAssigned6 state.ifaceState.stack.link ∨ LinkWaits s r (bytes16 hop) ∨ NoRequestYet s r t.val (bytes16 hop) := by
   have reached := stood.with_.reached
   have medium : m.base.medium = .Ethernet := reached.lower.medium.symm.trans ethernet
   obtain ⟨_, _, wakes, past, -⟩ := rest.lower_layers reached stood.with_.table.ready
   obtain ⟨-, told, -, due⟩ := link_quiet (by rw [stood.link.called.never_deferred]; exact nofun) wakes
     (past.elim (small.trans_eq ·.symm) id)
+  obtain ⟨_, early, stage, -⟩ := reached.arp_stage medium
+  rw [m.base.linkClock_stage, medium] at stage
+  by_cases ipv6 : 1280 ≤ m.base.mtu.val
+  case neg =>
+    rw [configuredLinkStage_disabledV6 ipv6] at stage
+    exact .inl stage.1.none_assigned6
+  rw [configuredLinkStage_ethernet ipv6] at stage
+  refine (stage.1.wait_recorded6 (early.trans rest.clock) due told reached.lower.ready.linkClock asks).imp_right fun waits => ?_
   obtain ⟨q, runs, waits⟩ := reached.linkNow stood.with_.holds stood.starts stood.with_.records
-    (P := (WaitRecorded6 ·.nd (ip6Of hop) t.val)) (by
-      obtain ⟨_, early, stage, -⟩ := reached.arp_stage medium
-      rw [m.base.linkClock_stage, medium] at stage
-      by_cases ipv6 : 1280 ≤ m.base.mtu.val
-      · rw [configuredLinkStage_ethernet ipv6] at stage
-        exact stage.1.wait_recorded6 (early.trans rest.clock) due told reached.lower.ready.linkClock asks
-      · rw [configuredLinkStage_disabledV6 ipv6] at stage
-        exact stage.1.wait_recorded6 _ _) fun _ _ => id
-  rcases waits with ⟨e, cached, reach⟩ | none_ | ⟨uncached, unlisted, others, nodup, eight, kept⟩
+    (P := (WaitRecorded6 ·.nd (ip6Of hop) t.val)) waits fun _ _ => id
+  rcases waits with ⟨e, cached, reach⟩ | ⟨uncached, unlisted, others, nodup, eight, kept⟩
   · exact .inl ⟨q, runs, .inr ⟨_, e, ip6Of_toList hop, cached, reach⟩⟩
-  · exact .inr (.inr ⟨q, runs, none_⟩)
-  · refine .inr (.inl (.inr ⟨stood.medium ▸ ethernet, q, runs,
-      .inl ⟨_, ip6Of_toList hop, uncached, unlisted, others, nodup, eight, fun b other => ?_⟩⟩))
+  · refine .inr (.inr ⟨stood.medium ▸ ethernet, q, runs,
+      .inl ⟨_, ip6Of_toList hop, uncached, unlisted, others, nodup, eight, fun b other => ?_⟩⟩)
     obtain ⟨e, cached, warm, listed | ⟨reach, place⟩⟩ := kept b other
     · exact ⟨e, cached, .inl listed⟩
     · exact ⟨e, cached, .inr (.inl

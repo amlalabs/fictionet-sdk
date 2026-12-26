@@ -14,7 +14,7 @@ import TcpLayer.Top.Calls.AnswerNow
 (`TcpTop.Answers.text_free`), so in a stack at rest it is held (`connections_at_rest`), or it sent text: the first octets
 that the program gave (`Stood.given`), in a frame or lost (`lost_text`).
 
-NOT PROVED: `put_off_held`. -/
+NOT PROVED: `PublicReached.assigned6`, which `put_off_held` reads. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

@@ -1,9 +1,9 @@
 import IpLayer.Top.OnLink
 import StackProofs.Top.Accept.DialOnLink6
-import StackProofs.Top.Accept.FinalOpenPutOff
 import StackProofs.Top.Accept.FinalOpenSyns
 import StackProofs.Top.Accept.IpHeld
 import StackProofs.Top.Accept.IpRecord
+import StackProofs.Top.Accept.PutOffAtRest
 import StackProofs.Top.Accept.SynInFrame
 import TcpLayer.Top.Calls.OpenNow
 
@@ -13,7 +13,7 @@ import TcpLayer.Top.Calls.OpenNow
 interface does not show the source or tests it (`source_unsent`); or no route leads to the remote, which is on no network of
 the source then (`no_hop_unsent`); or the next hop was asked for.
 
-NOT PROVED: `put_off_held` and `waiting_hop6_asked`. -/
+NOT PROVED: `PublicReached.assigned6`, which `put_off_held` reads, and `waiting_hop6_asked`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open FictionetSpec.Ip FictionetSpec.Ip.Host TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -97,7 +97,9 @@ theorem no_hop_unsent (stood : Stood codeOffsets s n state m g r) (family : isV6
 /-- The ends of a connection on record are of one family. -/
 private theorem dial_family {c : Inc fictionet_interface_datagrams.IcmpMessage} (ends : c.pair = d.toFlow.pair)
     (current : ConnectionNow codeOffsets s r d.nm fun c' _ => c' = c) : isV6 d.source = isV6 d.remote.address := by
-  obtain ⟨_, is⟩ := ends_of_one_family current
+  obtain ⟨_, _, _, named, reads, now_, -, rfl⟩ := current
+  obtain ⟨_, _, _, _, _, _, _, _, each⟩ := reads.1 _ named
+  obtain ⟨_, is, -⟩ := each _ (TcpTop.open_now reads named now_).1
   rw [ends] at is
   unfold Flow.pair TcpProtoSpec.HostForm.network at is
   cases source : d.source <;> cases remote : d.remote.address <;> rw [source, remote] at is <;>

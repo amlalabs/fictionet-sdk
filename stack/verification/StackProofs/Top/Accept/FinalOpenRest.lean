@@ -7,10 +7,10 @@ import TcpLayer.Top.Wake.PutOff
 NOT PROVED. Each lemma is one field of `NothingLeft` with no frame refused, or what a field rests on, for a stack that
 stands and is at rest at the time `clock` (`AtRest`). `nothing_left_at_rest` reads them, and from it come `PollDoes.left`
 and `WakesFor.now`. The field `answers` is proved (`answers_at_rest`). `syns` rests on the lemmas of `FinalOpenSyns` and on
-`put_off_held`, `stream` and `connections` on `put_off_held`, and `messages` on the lemmas of `FinalOpenMessages`. Nothing
-else is in this file. What each waits for:
+`PublicReached.assigned6`, `stream` and `connections` on that one, and `messages` on the lemmas of `FinalOpenMessages`.
+Nothing else is in this file. What each waits for:
 
-* `reset_put_off_held`: the cases that `FinalOpenPutOff` names. `resets_at_rest` reads it.
+* `reset_put_off_held`: what `put_off_held` says of a connection, of a reset. `resets_at_rest` reads it.
 * `datagrams`: that every datagram UDP put off waits for a hop that Link asks for, or may not ask for yet. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
