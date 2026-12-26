@@ -150,8 +150,8 @@ theorem StepKept.of_cache {a b : ArrayLink} (kept : LinkRecord.Keeps [.ndCache] 
   .kept (by simp only [keptParts, heldParts, settingParts, broadcastParts, timerParts, addressParts, readyParts, kept.device_mtu,
     kept.address, kept.addresses, kept.addresses_len, kept.arp_due, kept.broadcasts_capacity, kept.ipv4_broadcasts,
     kept.broadcasts_len, kept.neighbours, kept.neighbours_used, kept.neighbour_hint, kept.now, kept.nd_own,
-    kept.nd_own_len, kept.nd_dad_transmits, kept.nd_random, kept.nd_nonces, kept.owed_start, kept.owed_len,
-    kept.owed_up_start, kept.owed_up_len, kept.upward_notices])
+    kept.nd_own_len, kept.nd_dad_transmits, kept.nd_random, kept.nd_nonces, kept.nd_retrans_ms, kept.owed_start,
+    kept.owed_len, kept.owed_up_start, kept.owed_up_len, kept.upward_notices])
 
 theorem TimerStep.step_kept {now : U64} {s s' : ArrayLink} (step : TimerStep now s s') : StepKept s s' := by
   cases step with

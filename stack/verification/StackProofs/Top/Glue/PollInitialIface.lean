@@ -240,7 +240,7 @@ theorem stack_ip_rel_hosts_of_build {R MB : Usize}
       (initEmptySlice U32)
       (initEmptySlice U128) = ok (some ipCfg)) :
     let hosts := RfcFormIpReading.ipHostsOf cfg.gateway4 cfg.gateway6 cfg.hop_limit cfg.mtu
-      cfg.reassembly_timeout_ms cfg.loopback [] [] [] []
+      cfg.reassembly_timeout_ms cfg.loopback [] [] [] [] limits.slots.val
     ∃ g4 g6,
       IpLayerTop.IpRelHosts (ipMem R MB) hosts cfg [] g4 g6 (fun _ => True)
         { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } }
@@ -416,7 +416,7 @@ theorem iface_new_network_invariants {R MB : Usize} {D : Type}
       s.stack.ip =
         { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } } ∧
       IpLayerTop.IpRelHosts (ipMem R MB)
-        (RfcFormIpReading.ipHostsOf 0#u32 0#u128 64#u8 mtu 60000#u64 loopback [] [] [] [])
+        (RfcFormIpReading.ipHostsOf 0#u32 0#u128 64#u8 mtu 60000#u64 loopback [] [] [] [] limits.slots.val)
         (initStackIpConfig mtu loopback ipv4Ids.seed) [] g4 g6 (fun _ => True) s.stack.ip [] [] := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
   obtain ⟨caps, medium, linkAddr, mtu, larenas, link0, limits, ip0, ipCfg,

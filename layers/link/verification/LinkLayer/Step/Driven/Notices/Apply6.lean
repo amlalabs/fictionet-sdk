@@ -37,7 +37,7 @@ theorem placeLeft_restarted {s : ArrayLink} {now : U64} {row : nd.Neighbour6} (c
     (sendable : wantsNs row = false ∨ noSource s.nd = false) :
     placeLeft s.nd now row = takenLeft s.nd row := by
   have fits : ranOut s.nd now row = false := by
-    have retrans := counted.retrans
+    have retrans := counted.ready.retrans
     have reachable := counted.reachable
     have delay : 0 < nd.DELAY_FIRST_PROBE_TIME_MS.val := by simp [LinkEffect.delay_first_probe_time_ms_eq]
     unfold ranOut lasts
@@ -189,7 +189,7 @@ theorem fail_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6}
   have countedMid : CacheCounted mid := counted2.written w
     (counted2.ready.unread (by simp only [readyParts, marked.nd_own, marked.nd_own_len, marked.nd_dad_transmits,
       marked.owed_start, marked.owed_len, marked.owed_up_start, marked.owed_up_len, marked.upward_notices,
-      marked.nd_random, marked.nd_nonces]))
+      marked.nd_random, marked.nd_nonces, marked.nd_retrans_ms]))
     distinct fun _ _ => waits
   have passed := pass_router_told pass
   refine ⟨passed.kept.now.trans (marked.now.trans sameNow), passed.counted countedMid, ?_⟩

@@ -44,7 +44,7 @@ theorem send_count_kept {a b : ArrayLink} (step : SendStep a b) : CountKept a b 
   | failDueArp clock run => exact fail_due_arp_kept clock run
 
 theorem countKeeper (now : U64) (n : Nat) : SendKeeper now (Counted now n) where
-  advance {s} old := ⟨old.cache.carry (old.cache.ready.unread rfl) old.cache.next rfl rfl rfl old.cache.ownNonzero, by
+  advance {s} old := ⟨old.cache.carry (old.cache.ready.unread rfl) old.cache.next rfl rfl old.cache.ownNonzero, by
     unfold pullsLeft; rw [advancedLink_at (advancedLink_reaches s now)]; exact old.left⟩
   medium _ old := old.unread (by frame_same) (by frame_same [advancedLink]) (old.cache.ready.unread rfl)
   dfs old run := by
