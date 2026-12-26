@@ -35,7 +35,9 @@ structure GivenHeld (cx : iface.context.Context) (g : Program) : Prop where
 theorem GivenHeld.single {cx : iface.context.Context} {g : Program} (held : GivenHeld cx g) :
     ∀ r ∈ g.routes, isV6 r.via_router = false → valueOf r.via_router / 2 ^ 28 ≠ 14 := by
   intro r inside v4 group
-  exact held.routers r inside (by simp [NotForRouters, v4, group])
+  apply held.routers r inside
+  simp only [NotForRouters, v4, Bool.false_eq_true, ↓reduceIte]
+  exact .inr group
 
 variable {p : PublicProfile}
 
