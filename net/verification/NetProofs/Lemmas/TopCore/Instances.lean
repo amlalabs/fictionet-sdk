@@ -106,6 +106,13 @@ noncomputable abbrev netIpRfc (mtu : Usize) (loopback : Bool) (ipv4Key : Std.Arr
     (FictionetSpec.Ip.Ipv4IdentificationCounted (IpLayerTop.ipIdCounter (stackIpConfig mtu loopback ipv4Key)))
     mtu loopback ipv4Key
 
+/-- IP has places to put datagrams back together, so its rules in the net hold of the empty history. -/
+theorem netIpRfc_recoverable_empty (mtu : Usize) (loopback : Bool) (ipv4Key : Std.Array U8 32#usize) :
+    (netIpRfc mtu loopback ipv4Key).Recoverable [] 0 :=
+  IpLayerTop.ip_recoverable_empty (stackIpConfig mtu loopback ipv4Key) _ (by
+    change 0 < fictionet_layer_ip.reasm.SLOTS.val
+    rw [IpEffect.reasm_SLOTS_eq]; decide)
+
 abbrev netTcpTakes {M Bf Rn Rw Ow : Type}
     (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow) :=
   fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple

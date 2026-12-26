@@ -248,7 +248,7 @@ theorem net_on_time_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   subst hfacts
   exact stackOnTime_of_below hm hstart
     (_root_.Link.Calls.rfc_recoverable_empty _)
-    (IpLayerTop.ip_recoverable_empty _ _)
+    (netIpRfc_recoverable_empty _ _ _)
     (TcpProtoSpec.HostCalls.recoverable_with_resolution TcpProtoSpec.HostCalls.ResolutionTrace.empty
       TcpProtoSpec.HostCalls.tcp_recoverable_empty)
     (udp_resolution_recoverable_of_meetsRfc m₄ ⟨q₀, tagged₀, start₄⟩)
