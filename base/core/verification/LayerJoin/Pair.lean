@@ -205,7 +205,7 @@ theorem pair_call (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
 each layer recording the failure it took keeps the pair's invariant, the
 failure recorded once in what crossed the pair and once in what crossed each
 layer. -/
-theorem pair_failed_v6 (t : U64)
+theorem pair_failed_v6 (t : U128)
     (fA : ∀ {a h} (now : U64), okT now → IA a h → ∃ a',
       la.LayerInst.failed_v6 a now t = ok a' ∧ IA a' (h ++ [.failed t.val]))
     (fB : ∀ {b h} (now : U64), okT now → IB b h → ∃ b',
@@ -228,14 +228,14 @@ theorem pair_failed_v6 (t : U64)
 (`Pair::waiting_for_v6`): that layer recording what its deferred output
 waits on keeps the pair's invariant. -/
 theorem pair_waiting_for_v6
-    (wA : ∀ {a h} (t : U64), IA a h → ∃ a',
+    (wA : ∀ {a h} (t : U128), IA a h → ∃ a',
       la.LayerInst.waiting_for_v6 a t = ok a' ∧ IA a' (h ++ [.waiting t.val]))
-    (wB : ∀ {b h} (t : U64), IB b h → ∃ b',
+    (wB : ∀ {b h} (t : U128), IB b h → ∃ b',
       lb.LayerInst.waiting_for_v6 b t = ok b' ∧ IB b' (h ++ [.waiting t.val]))
     {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
       (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
-    (t : U64) (inv : PairInv num IA IB s H) :
+    (t : U128) (inv : PairInv num IA IB s H) :
     ∃ s', (pairT num lb la).LayerInst.waiting_for_v6 s t = ok s' ∧
       PairInv num IA IB s' (H ++ [.waiting t.val]) ∧
       (s.turn = .First → ∃ h₁ h₂ h₁', IA s'.first h₁' ∧ IB s'.second h₂ ∧

@@ -22,12 +22,12 @@ variable {L U Bl Ab Ab' Rq Rq' Rd Rf Ur Ur' Q A Q' A' N KL KU : Type}
   {I₁ : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
   {I₂ : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop} {okT : U64 → Prop}
 
-@[simp] theorem unlesson_failedUps (ci : Q → Bool) (ai : A → Bool) (o : List U64) :
+@[simp] theorem unlesson_failedUps (ci : Q → Bool) (ai : A → Bool) (o : List U128) :
     unlesson ci ai (o.map fun t => (Ev.failedUp t.val : Ev Bl Ab Rq Ur Rd Rf Q A N)) =
       o.map fun t => Ev.failedUp t.val := by
   induction o <;> simp_all [lessonEv]
 
-@[simp] theorem unlesson_resolvings (ci : Q → Bool) (ai : A → Bool) (o : List U64) :
+@[simp] theorem unlesson_resolvings (ci : Q → Bool) (ai : A → Bool) (o : List U128) :
     unlesson ci ai (o.map fun t => (Ev.resolving t.val : Ev Bl Ab Rq Ur Rd Rf Q A N)) =
       o.map fun t => Ev.resolving t.val := by
   induction o <;> simp_all [lessonEv]

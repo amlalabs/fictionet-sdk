@@ -130,7 +130,7 @@ theorem chain_resolving
 /-- `Chain::failed_v6` keeps the trait default and does nothing; the chain's
 invariant holds with the failure it took recorded. -/
 theorem chain_failed {s : layer.Chain L U Rq' Rq N}
-    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now t : U64)
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (t : U128)
     (inv : ChainInv lo up I₁ I₂ s H) :
     (chainT up lo tells learns).LayerInst.failed_v6 s now t = ok s ∧
       ChainInv lo up I₁ I₂ s (H ++ [Ev.failed t.val]) := by
@@ -143,7 +143,7 @@ theorem chain_failed {s : layer.Chain L U Rq' Rq N}
 chain defers as it would have without, and its invariant holds with the
 waiting recorded before the deferral. -/
 theorem chain_waiting {s s' : layer.Chain L U Rq' Rq N}
-    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} {now : U64} (t : U64)
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} {now : U64} (t : U128)
     (ed : (chainT up lo tells learns).LayerInst.deferred s now = ok s')
     (inv : ChainInv lo up I₁ I₂ s' (H ++ [Ev.deferred (callTime now)])) :
     ∃ w d, (chainT up lo tells learns).LayerInst.waiting_for_v6 s t = ok w ∧

@@ -123,7 +123,7 @@ theorem scheduledUpperRetry.of_deferral
     {lower : layer.Layer L Rq Rd N} {upper : layer.Layer U Rq' Rq N}
     {s : layer.Chain L U Rq' Rq N} {tick : U64}
     {upperPrepared waiting upperWritten : U} {lowerPrepared wanted lowerWritten : L}
-    {unit : layer.Header Rq} {token : Option U64}
+    {unit : layer.Header Rq} {token : Option U128}
     (prepared : upper.prepare s.upper tick = ok (some unit, upperPrepared))
     (header : lower.header s.lower unit.requested = ok (.Later, lowerPrepared))
     (want : lower.want lowerPrepared tick unit.requested = ok wanted)
@@ -351,7 +351,7 @@ theorem chainScheduleApi.call_failed_pull
     {up : layer.Layer U Rq' Rq N}
     {api : Api (layer.Chain L U Rq' Rq N) Q A}
     {state : layer.Chain L U Rq' Rq N}
-    {middle lower : L} {upper : U} {tick hop : U64}
+    {middle lower : L} {upper : U} {tick : U64} {hop : U128}
     (pull : lo.pull state.lower tick = ok (.Taken, middle))
     (read : lo.LayerInst.take_failed_v6 middle = ok (some hop, lower))
     (failed : up.failed_v6 state.upper tick hop = ok upper) :
@@ -402,7 +402,7 @@ private theorem chain_failed_pull
     {inside : L → U64 → Prop}
     (laws : Lawful lo api bound back backMid lowerInv sizedMid sizedDown (fun _ => True) inside)
     (res : JoinResolution lo up lowerInv upperInv (fun _ => True))
-    {state : layer.Chain L U Rq' Rq N} {tick hop : U64} {middle lower : L}
+    {state : layer.Chain L U Rq' Rq N} {tick : U64} {hop : U128} {middle lower : L}
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
     (inv : ChainInv lo up lowerInv upperInv state history)
     (pull : lo.pull state.lower tick = ok (.Taken, middle))
