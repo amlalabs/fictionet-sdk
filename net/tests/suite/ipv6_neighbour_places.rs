@@ -3,7 +3,7 @@
 use fictionet_net::iface::{PollIngressSingleResult, PollResult};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
+use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
 
 use super::no_neighbour_place_free::{frames, put};
 use super::support::fixed_pipe::FixedPipe;
@@ -465,6 +465,46 @@ fn an_answered_neighbour_has_its_datagram_before_another_takes_its_place() {
     assert_eq!(link.answer(11), [Sent::Datagram(11), Sent::Lookup(19)]);
     link.now = 5400;
     assert_eq!(link.answer(12), [Sent::Datagram(12)]);
+}
+
+/// A datagram that lost its source is between two that can go, and an echo
+/// reply waits for a new neighbour. The one that can go to the neighbour whose
+/// place is wanted goes before the place does (RFC 4861 section 7.2.2).
+#[test]
+fn a_datagram_behind_one_that_lost_its_source_goes_before_its_neighbour_does() {
+    let mut link = Link::new();
+    let cidr = |host| {
+        IpCidr::new(
+            IpAddress::from(core::net::Ipv6Addr::from(address(host))),
+            64,
+        )
+        .unwrap()
+    };
+    link.net.set_ip_addrs(&[cidr(1), cidr(2)]).unwrap();
+    for ms in (5000..=7000).step_by(10) {
+        link.poll(ms);
+    }
+    for (n, host) in [14, 11, 12, 13, 15, 16, 17, 18].into_iter().enumerate() {
+        link.meet(7000 + 100 * n as i64, host);
+    }
+    link.queue(12);
+    let lost = UdpMetadata::new(
+        IpEndpoint::new(cidr(13).address(), 9000),
+        Some(cidr(2).address()),
+    );
+    link.net
+        .udp_mut(&link.sockets[13])
+        .send_to(b"hello", lost)
+        .unwrap();
+    link.queue(14);
+    link.net.set_ip_addrs(&[cidr(1)]).unwrap();
+    let echo = vec![128, 0, 0, 0, 0, 1, 0, 1];
+    let frame = eth_icmpv6(OUR_MAC, mac(19), address(19), address(1), echo);
+    put(&mut link.wire, &frame);
+    assert_eq!(
+        link.poll(8000),
+        [Sent::Datagram(12), Sent::Datagram(14), Sent::Lookup(19)]
+    );
 }
 
 /// Nine new neighbours want a place in one poll, and seven known ones have a
