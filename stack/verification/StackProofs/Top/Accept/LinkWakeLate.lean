@@ -20,6 +20,17 @@ open StackGlue.Poll StackAccept
 
 variable {p : PublicProfile} {n : Nat} {clock : U64}
 
+/-- The records have Link's events since the start as `linkForm` reads them, and the rules allow them after its first
+ticks. -/
+theorem link_log_read {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :
+    (m.linkLog.drop n).map linkEventOf = (m.linkLog.drop n).map .of ∧
+      (linkConfigRfc m.base.linkCfg).Allowed (m.linkLog.take n ++ m.linkLog.drop n) := by
+  obtain ⟨_, -, held⟩ := reached.link_log_held
+  have kept := configured_kept held
+  exact ⟨linkEventOf_eq fun e there =>
+    bySetters_of_kept kept (noAddressCall_of_linked reached.crossed.lower.linked) e (List.mem_of_mem_drop there),
+    (List.take_append_drop n m.linkLog).symm ▸ kept.allowed⟩
+
 open Classical in
 /-- What the records call late is overdue by the log of the model. -/
 theorem link_late_not_ahead {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
@@ -29,14 +40,12 @@ theorem link_late_not_ahead {state : p.State} {m : PublicModel p} (reached : Pub
     {read : (Nat → Option Bool) → Nat → Option Bool} (reads : ∀ off, read off = if noRoom then off else fun _ => none) :
     ¬ AheadBy read m.base.linkCfg m.linkLog (t + 1) := by
   intro ahead
-  obtain ⟨_, -, held⟩ := reached.link_log_held
-  have kept := configured_kept held
-  have setters : BySetters (m.linkLog.drop n) := fun e there =>
-    bySetters_of_kept kept (noAddressCall_of_linked reached.crossed.lower.linked) e (List.mem_of_mem_drop there)
-  rw [logs, linkEventOf_eq setters] at runs
-  rw [← List.take_append_drop n m.linkLog, ← settings] at ahead kept
-  obtain ⟨_, ran, -⟩ := ticks_left_out starts.ticks (settings ▸ starts.late) kept.allowed.choose_spec
-  exact late.not_ahead reads ⟨_, ran⟩ runs (ahead.left_out starts.ticks (settings ▸ starts.late) kept.allowed)
+  obtain ⟨same, allowed⟩ := link_log_read (n := n) reached
+  rw [logs, same] at runs
+  rw [← List.take_append_drop n m.linkLog, ← settings] at ahead
+  rw [← settings] at allowed
+  obtain ⟨_, ran, -⟩ := ticks_left_out starts.ticks (settings ▸ starts.late) allowed.choose_spec
+  exact late.not_ahead reads ⟨_, ran⟩ runs (ahead.left_out starts.ticks (settings ▸ starts.late) allowed)
 
 theorem link_wake_late {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
     (starts : StartsWithTicks n clock m) (sets : ∀ e ∈ m.linkLog, SetsNoAnycast e)
