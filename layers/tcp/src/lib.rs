@@ -3950,12 +3950,17 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
     /// Asynchronous upward reports (MUST-12 close cause, MUST-32 urgent,
     /// MUST-47 soft ICMP and R1 excessive retransmission). Fast-path check
     /// on `reports_owed` costs zero cycles when no report is pending.
+    /// While a segment is put off the clock moves on, so `wake` says that it
+    /// is to be offered again once time has passed.
     #[allow(
         clippy::inline_always,
         reason = "asked before every prepare: fast-path check on reports_owed stays one instruction"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn pull(&mut self, now: u64) -> Pulled<ToUser> {
+        if self.deferred_mask != 0 {
+            self.step_clock(now);
+        }
         if !self.reports_owed {
             return Pulled::Nothing;
         }
