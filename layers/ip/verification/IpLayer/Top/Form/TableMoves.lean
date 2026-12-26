@@ -175,20 +175,13 @@ theorem ipNativeRouted_finished_iff {log : List IpNativeRoutedEv}
   exact forall_congr' fun _ => forall_congr' fun _ => forall_congr' fun _ => forall_congr' fun st =>
     forall_congr' fun _ => forall_congr' fun part => imp_congr_left (ipNativeRouted_runs_iff allowed part st)
 
-private theorem latest_of_time {E B U W D : Type} {r r' : Machines.Rfc E B U W D} (same : r.time = r'.time)
-    (log : List E) : r.latest log = r'.latest log := by
-  induction log with
-  | nil => rfl
-  | cons _ _ ih => simp only [Machines.Rfc.latest, same, ih]
-
 /-- `controlOnly` asks of an allowed log what it would ask of the runs of the moves. -/
 theorem ipNativeRouted_controlOnly_iff {log : List IpNativeRoutedEv} {b : Whole.Below}
     (allowed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Allowed log) :
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).controlOnly log b ↔
       ∀ st, IpNativeRoutedMoves c₀ e4₀ g4 g6 six₀ log st →
         st.ControlOnlyAt c₀ ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest log) b :=
-  forall_congr' fun st =>
-    (imp_congr_left (ipNativeRouted_runs_iff allowed (List.append_nil log).symm st)).trans
-      (Iff.of_eq (congrArg (fun t => _ → st.ControlOnlyAt c₀ t b) (latest_of_time (by rfl) log)))
+  ipNativeRouted_controlOnly.trans (forall_congr' fun st =>
+    imp_congr_left (ipNativeRouted_runs_iff allowed (List.append_nil log).symm st))
 
 end IpLayerTop
