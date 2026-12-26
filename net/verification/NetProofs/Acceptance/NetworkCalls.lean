@@ -361,8 +361,8 @@ structure SettingsMeet (calls : NetworkCalls) : Prop where
   refusedHardware : ∀ (p : PublicProfile) (n next : NetOf p) (address : Hardware) (why : fictionet_net.net.error.Error),
     calls.setHardwareAddr p n address = ok (.Err why, next) → next = n
   setAnyIp : ∀ (p : PublicProfile) (n : NetOf p) (on : Bool), calls.setAnyIp p n on = do
-    let stack ← Stack.set_any_ip n.iface.core.stack on
-    ok (withStack n stack)
+    let (core, sockets) ← iface.InterfaceOf.set_any_ip p.tcp p.udp n.iface.core on n.sockets
+    ok { iface := { core }, sockets }
   setReceiveLimit : ∀ (p : PublicProfile) (n : NetOf p) (limit : Usize), calls.setReceiveLimit p n limit = do
     let stack ← Stack.set_receive_limit n.iface.core.stack limit
     ok (withStack n stack)
