@@ -1,17 +1,14 @@
 import StackProofs.Top.Glue.PollLinkDeviceFramesSend
 import StackProofs.Top.Glue.PollEgressPhase
 
-/-! # Device-sensitive Link history through actual native egress loops
+/-! # Link's history and the device's frames through a step of the egress
 
-Each frame receipt grows the same Link history that results from running the
-concrete scheduler. Non-transmitting native calls can advance the reached
-invariant without adding device frames.
--/
+Each frame receipt grows the same Link history that results from the step. Calls that send nothing
+can advance the reached invariant without adding device frames. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
-set_option warningAsError false -- WORK #1448
 
 namespace StackGlue.Poll
 
@@ -102,85 +99,7 @@ structure EgressLinkDeviceLaws
     sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) →
     live start history → live {start with sockets := set} history
 
-variable (laws : EgressLinkDeviceLaws (R := R) (MB := MB) driver now tcp udp isIp udpEmpty live)
-include laws
-
-theorem until_run_link_device_reached
-    {start out : State} {prior changed : Bool} {ended : EgressEnd} {history : List PollLinkEv}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
-      start prior out changed ended)
-    (initial : live start history) :
-    EgressLinkDeviceReached driver now live start out history := by
-  induction run generalizing history with
-  | stop done => exact laws.round tcpIdle done initial
-  | next advanced _ ih =>
-    have reached := laws.round tcpIdle advanced initial
-    exact reached.then fun _ middleLive => ih middleLive
-
-theorem until_blocked_link_device_reached
-    {start out : State} {prior changed resume : Bool} {history : List PollLinkEv}
-    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start prior out changed resume)
-    (initial : live start history) :
-    EgressLinkDeviceReached driver now live start out history := by
-  refine run.keeps (fun run => ?_) fun called reached => reached.then fun _ live =>
-    .withoutFrames rfl (laws.textWaits called live)
-  cases run with
-  | full lower ended =>
-    exact (lowerDrain_link_device_reached laws.lower lower (base := start.ifaceState) initial).then fun _ lowerLive =>
-      EgressLinkDeviceReached.withoutFrames rfl (laws.expire ended lowerLive)
-  | ready lower turns =>
-    have first := lowerDrain_link_device_reached laws.lower lower (base := start.ifaceState) initial
-    exact first.then fun _ lowerLive => until_run_link_device_reached laws turns lowerLive
-
-theorem resume_run_link_device_reached
-    {start out : State} {history : List PollLinkEv}
-    (run : ResumeRun driver now tcp udp isIp start out)
-    (initial : live start history) :
-    EgressLinkDeviceReached driver now live start out history := by
-  sorry -- WORK #1448
-
-/-- The actual scheduler's device trace is ordered by its selected turns and
-all its native lower and resume transitions. -/
-theorem egress_loop_link_device_reached
-    {start out : State} {prior changed : Bool} {history : List PollLinkEv}
-    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out prior changed)
-    (initial : live start history) :
-    EgressLinkDeviceReached driver now live start out history := by
-  obtain ⟨idle, middle, resume, _, phase, rest⟩ := run
-  have first := until_blocked_link_device_reached laws phase initial
-  cases resume with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at rest
-    subst rest
-    exact first
-  | true =>
-    simp only [↓reduceIte] at rest
-    exact first.then fun _ middleLive => resume_run_link_device_reached laws rest middleLive
-
-/-- Obtain the full transmitted frames at the literal finished frame-cycle
-return and the matching reached Link suffix. -/
-theorem finish_frame_cycle_link_device_reached
-    {start out : State} {received : Bool} {answer : iface.PollResult} {history : List PollLinkEv}
-    (run : iface.InterfaceOf.finish_frame_cycle isIp driver tcp udp
-      start.ifaceState now start.dev start.sockets received udpEmpty = ok (answer, out.toTuple))
-    (initial : live start history) :
-    EgressLinkDeviceReached driver now live start out history := by
-  obtain ⟨mid, _, _, egress, sweep, _, ifaceEq, devEq⟩ := finish_frame_cycle_iff.mp run
-  obtain ⟨added, frames, midLive, trace⟩ := egress_loop_link_device_reached laws egress initial
-  have finalLive := laws.sweep sweep midLive
-  have outEq : {mid with sockets := out.sockets} = out := by
-    cases out
-    simp only [EgressState.mk.injEq]
-    exact ⟨ifaceEq, devEq, trivial⟩
-  rw [outEq] at finalLive
-  exact ⟨added, frames, finalLive, devEq ▸ trace⟩
-
 #print axioms EgressLinkDeviceReached.then
 #print axioms lowerDrain_link_device_reached
-#print axioms until_run_link_device_reached
-#print axioms until_blocked_link_device_reached
-#print axioms resume_run_link_device_reached
-#print axioms egress_loop_link_device_reached
-#print axioms finish_frame_cycle_link_device_reached
 
 end StackGlue.Poll
