@@ -254,7 +254,7 @@ theorem IpRelPre.snoc
 theorem owedAtomic_before_step {cfg : HostConfig} {q q' : Whole.State} {e : Whole.Ev}
     (st : Whole.Step cfg ipChoices q e q') (hr : ¬ e.Reconfig) (keeps : e.KeepsOwed4)
     (owed : Whole.OwedAtomic ipChoices q') : Whole.OwedAtomic ipChoices q :=
-  Whole.owedAtomic_before (H := .fixed cfg) (Whole.StepAnyIds4.host (.of_step st) hr) keeps owed
+  Whole.owedAtomic_before (Whole.StepAnyIds4.hostFixed (.of_step st) hr) keeps owed
 
 /-- `owedAtomic_before_step` over a run of such events. -/
 theorem owedAtomic_before_steps {cfg : HostConfig} {q q' : Whole.State} {es : List Whole.Ev}

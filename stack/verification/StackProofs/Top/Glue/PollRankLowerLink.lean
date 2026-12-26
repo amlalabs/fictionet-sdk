@@ -17,6 +17,7 @@ import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Lemmas.WakeProgress.Burst
 import LinkLayer.Step.DisabledV6Eth.ModelProjection
+import LinkLayer.Top.AsksLeft
 import LinkLayer.Top.Deps.Macros
 
 /-! Same-clock Link emission budget across preparation, resolution retries,
@@ -30,22 +31,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-! ## List counting helpers -/
-
-theorem countP_le_of_imp {α : Type} {p q : α → Bool} :
-    ∀ (xs : List α), (∀ x ∈ xs, p x = true → q x = true) →
-      xs.countP p ≤ xs.countP q
-  | [], _ => Nat.le_refl _
-  | x :: xs, h => by
-    simp only [List.countP_cons]
-    have htail := countP_le_of_imp xs (fun y hy => h y (List.mem_cons_of_mem x hy))
-    cases hp : p x with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      cases q x <;> simp <;> omega
-    | true =>
-      have hq := h x List.mem_cons_self hp
-      simp only [hq, ↓reduceIte]
-      omega
 
 theorem countP_set_le {α : Type} {p : α → Bool} :
     ∀ (xs : List α) (i : Nat) {x y : α},
@@ -110,40 +95,10 @@ theorem whenSpaced_at_self {eff : U64} {dur : Nat} (pos : 0 < dur) :
   simp only [decide_eq_false_iff_not]
   omega
 
-theorem whenSpaced_latest {eff : U64} {dur : Nat} {a b w : When}
-    (latest : when_latest a b = ok w) :
-    (whenSpaced eff dur w = true → whenSpaced eff dur a = true) ∧
-    (whenSpaced eff dur w = true → whenSpaced eff dur b = true) := by
-  unfold when_latest at latest
-  cases a with
-  | Never =>
-    have h := Library.ok_inj latest
-    subst h
-    exact ⟨fun _ => rfl, id⟩
-  | At x =>
-    cases b with
-    | Never =>
-      have h := Library.ok_inj latest
-      subst h
-      exact ⟨id, fun _ => rfl⟩
-    | At y =>
-      dsimp only at latest
-      by_cases hge : x ≥ y
-      · rw [ite_eq_left hge] at latest
-        have h := Library.ok_inj latest
-        subst h
-        have hle : y.val ≤ x.val := hge
-        refine ⟨id, fun hx => ?_⟩
-        simp only [whenSpaced, decide_eq_true_eq] at hx ⊢
-        omega
-      · rw [ite_eq_right hge] at latest
-        have h := Library.ok_inj latest
-        subst h
-        have hlt : x.val < y.val := by
-          change ¬ (y.val ≤ x.val) at hge; omega
-        refine ⟨fun hy => ?_, id⟩
-        simp only [whenSpaced, decide_eq_true_eq] at hy ⊢
-        omega
+theorem whenSpaced_early {eff : U64} {dur : Nat} {v w : When} (le : whenRank v ≤ whenRank w)
+    (spaced : whenSpaced eff dur w = true) : whenSpaced eff dur v = true := by
+  cases v <;> cases w <;> simp_all [whenSpaced, whenRank]
+  omega
 
 def dadSlotCanSend (eff retransMs : U64) (o : nd.Own) : Bool :=
   match o.state with
@@ -153,12 +108,8 @@ def dadSlotCanSend (eff retransMs : U64) (o : nd.Own) : Bool :=
 def dadAtCount (eff : U64) (l : ArrayLink) : Nat :=
   (l.nd.own.val.take l.nd.own_len.val).countP (dadSlotCanSend eff l.nd.retrans_ms)
 
-def nsSlotCanSend (eff : U64) (l : ArrayLink) (n : nd.Neighbour6) : Bool :=
-  if n.address = 0#u128 then whenSpaced eff l.nd.retrans_ms.val l.nd.ns_unheld
-  else whenSpaced eff l.nd.retrans_ms.val n.ns_spaced_from
-
-def nsAtCount (eff : U64) (l : ArrayLink) : Nat :=
-  l.nd.cache.val.countP (nsSlotCanSend eff l)
+noncomputable def nsAtCount (eff : U64) (l : ArrayLink) : Nat :=
+  LinkLayerTop.asksLeft (whenSpaced eff l.nd.retrans_ms.val) l.nd.cache.val l.nd.ns_unheld
 
 def arpSlotCanAsk (eff : U64) (n : Neighbour) : Bool :=
   match n.kept with
@@ -171,7 +122,7 @@ def arpAtCount (eff : U64) (l : ArrayLink) : Nat :=
 /-- Same-clock Link emission budget: non-increasing across `prepare`, `timers`,
 `prune_owed`, `header`, `want`/`want_retry`, and `wrap`, and strictly smaller
 after every `emit` branch under `0 < l.nd.retrans_ms.val`. -/
-def lowerLinkWork (eff : U64) (l : ArrayLink) : Nat :=
+noncomputable def lowerLinkWork (eff : U64) (l : ArrayLink) : Nat :=
   l.owed_len.val + dadAtCount eff l + nsAtCount eff l + rsBurst l + arpAtCount eff l
 
 /-- Witness that `Link.prepare` left a ready frame for `Link.emit` at `eff`. -/
@@ -216,7 +167,7 @@ theorem LinkWorkLe.of_same_parts {eff : U64} {l l' : ArrayLink}
     LinkWorkLe eff l l' := by
   refine ⟨by rw [hOwed], ?_, ?_, ?_, ?_, hNow, hRetrans⟩
   · unfold dadAtCount; rw [hOwn, hOwnLen, hRetrans]
-  · unfold nsAtCount nsSlotCanSend; rw [hCache, hUnheld, hRetrans]
+  · unfold nsAtCount; rw [hCache, hUnheld, hRetrans]
   · unfold rsBurst; rw [hSolAt, hSol]
   · unfold arpAtCount; rw [hNb]
 
@@ -363,7 +314,7 @@ theorem pop_owed_work_le (eff : U64) {s s' : ArrayLink} {offset : Usize} {item :
   have fields := LinkLayerResCap.pop_owed_fields h
   refine ⟨⟨by omega, ?_, ?_, ?_, ?_, ?_, ?_⟩, fields.2.2.2.1⟩
   · unfold dadAtCount; rw [fields.2.1]
-  · unfold nsAtCount nsSlotCanSend; rw [fields.2.1]
+  · unfold nsAtCount; rw [fields.2.1]
   · unfold rsBurst; rw [fields.2.1]
   · unfold arpAtCount; rw [fields.1]
   · exact keep .now (by decide)
@@ -447,11 +398,9 @@ theorem fail_resolution6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {add
         have hb := LinkLayerResCap.slice_index_mut_ok_bounds s2.nd.cache at_ row put hidx
         refine ⟨Nat.le_refl _, Nat.le_refl _, ?_, Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩
         unfold nsAtCount
-        change (arrayMutBack s2.nd.cache (put { row with deadline := _, failed := true })).val.countP
-          (nsSlotCanSend eff s2) ≤ s2.nd.cache.val.countP (nsSlotCanSend eff s2)
+        dsimp only
         rw [hb.2.2]
-        exact countP_set_le s2.nd.cache.val at_.val hb.2.1 (fun ht => by
-          unfold nsSlotCanSend at ht ⊢; exact ht)
+        exact LinkLayerTop.asksLeft_same hb.2.1 rfl id
       · cases Library.ok_inj hs3
         exact LinkWorkLe.refl eff s2
     exact (h1.trans (h2.trans h3)).trans (pass_router_work_le eff h)
@@ -521,68 +470,6 @@ theorem resolve_owed_na_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
     obtain ⟨res, hlp, h⟩ := Library.bind_ok_inv h
     cases Library.ok_inj h
     exact hloop en.link (Slice.len sl) s 0#usize res hlp
-
-/-- Core monotonicity lemma for replacing slot `at_` in `nd.cache` after raising `ns_unheld`. -/
-theorem nsAtCount_evict_set_le (eff : U64) (l : ArrayLink)
-    (w : When) (at_ : Nat) (before next : nd.Neighbour6)
-    (hget : l.nd.cache.val[at_]? = some before)
-    (hUnheld : whenSpaced eff l.nd.retrans_ms.val w = true →
-      whenSpaced eff l.nd.retrans_ms.val l.nd.ns_unheld = true)
-    (hSlot : (if next.address = 0#u128 then whenSpaced eff l.nd.retrans_ms.val w
-        else whenSpaced eff l.nd.retrans_ms.val next.ns_spaced_from) = true →
-      nsSlotCanSend eff l before = true) :
-    (l.nd.cache.val.set at_ next).countP
-      (fun n => if n.address = 0#u128 then whenSpaced eff l.nd.retrans_ms.val w
-        else whenSpaced eff l.nd.retrans_ms.val n.ns_spaced_from) ≤
-      nsAtCount eff l := by
-  let pNew : nd.Neighbour6 → Bool :=
-    fun n => if n.address = 0#u128 then whenSpaced eff l.nd.retrans_ms.val w
-      else whenSpaced eff l.nd.retrans_ms.val n.ns_spaced_from
-  have hstep : ∀ (xs : List nd.Neighbour6) (i : Nat),
-      xs[i]? = some before →
-      (xs.set i next).countP pNew ≤ xs.countP (nsSlotCanSend eff l) := by
-    intro xs
-    induction xs with
-    | nil => intro i hi; simp at hi
-    | cons a xs ih =>
-      intro i hi
-      cases i with
-      | zero =>
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at hi
-        subst hi
-        simp only [List.set_cons_zero, List.countP_cons]
-        have htail : xs.countP pNew ≤ xs.countP (nsSlotCanSend eff l) := by
-          refine countP_le_of_imp xs (fun n _ hn => ?_)
-          dsimp only [pNew] at hn
-          unfold nsSlotCanSend
-          split_ifs at hn ⊢
-          · exact hUnheld hn
-          · exact hn
-        cases hpn : pNew next with
-        | false =>
-          cases nsSlotCanSend eff l a <;> simp <;> omega
-        | true =>
-          have hbef := hSlot hpn
-          simp only [hbef, ↓reduceIte]
-          omega
-      | succ j =>
-        simp only [List.getElem?_cons_succ] at hi
-        simp only [List.set_cons_succ, List.countP_cons]
-        have htail := ih j hi
-        have hhead : (if pNew a = true then 1 else 0) ≤
-            (if nsSlotCanSend eff l a = true then 1 else 0) := by
-          cases hpa : pNew a with
-          | false => simp
-          | true =>
-            have ha : nsSlotCanSend eff l a = true := by
-              dsimp only [pNew] at hpa
-              unfold nsSlotCanSend
-              split_ifs at hpa ⊢
-              · exact hUnheld hpa
-              · exact hpa
-            simp [ha]
-        omega
-  exact hstep l.nd.cache.val at_ hget
 
 theorem finish_apply6_set_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
     {at_ : Usize} {p : nd.Neighbour6}
@@ -654,5 +541,21 @@ theorem finish_apply6_set_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
     by rw [hres.retrans, hs2_eq.2.1, ← hsch],
     ⟨{ p with entry := e, since := i1, deadline := i2, sent := i3, want_ns := s1 }, ?_, rfl, rfl⟩⟩
   simpa [hresNd, hs2_eq.2.1, ← hsch] using hc_val
+
+/-- Writing a row, with the memory of the neighbours without one now `u`. -/
+theorem finish_apply6_work_le {eff : U64} {s resolved s' : ArrayLink} {now serial : U64} {at_ : Usize}
+    {p : nd.Neighbour6} {u : unheld.Unheld} (h : discovery.Link.finish_apply6 Mem resolved now at_ p = ok s')
+    (state : resolved = { s with nd := { s.nd with ns_unheld := u }, resolution_serial := serial })
+    (ns : ∀ p', p'.address = p.address → p'.ns_spaced_from = p.ns_spaced_from →
+      LinkLayerTop.asksLeft (whenSpaced eff s.nd.retrans_ms.val) (s.nd.cache.val.set at_.val p') u ≤ nsAtCount eff s) :
+    LinkWorkLe eff s s' := by
+  subst state
+  obtain ⟨owed, own, ownLen, unheld, solicitAt, solicitations, neighbours, now_, retrans, p', cache, same, spaced⟩ :=
+    finish_apply6_set_work_le eff h
+  refine ⟨owed, ?_, ?_, ?_, ?_, now_, retrans⟩
+  · unfold dadAtCount; rw [own, ownLen, retrans]
+  · unfold nsAtCount; rw [cache, unheld, retrans]; exact ns p' same spaced
+  · unfold rsBurst; rw [solicitAt, solicitations]
+  · unfold arpAtCount; rw [neighbours]
 
 end StackGlue.Poll

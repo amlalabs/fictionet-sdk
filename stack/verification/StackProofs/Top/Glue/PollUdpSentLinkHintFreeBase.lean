@@ -115,7 +115,7 @@ def oweUpH (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 
   Link.owe_up mem s u >>= fun r => ok (hintSnd EHint r)
 def scheduleH (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU) (t : U64) :=
   Link.schedule mem s t >>= fun r => ok (withHint EHint r)
-def noteNsEvictedH (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU) (w : When) :=
+def noteNsEvictedH (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU) (w : nd.Neighbour6) :=
   discovery.Link.note_ns_evicted mem s w >>= fun r => ok (withHint EHint r)
 def passRouterH (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU) (r : U128) :=
   discovery.Link.pass_router mem s r >>= fun x => ok (withHint EHint x)
@@ -145,7 +145,7 @@ def expireAnycastOwedLoopH (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Lin
   discovery.Link.expire_anycast_owed_loop mem s now sz k >>= fun r => ok (hintRow EHint r)
 def expireAnycastOwedH (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) :=
   discovery.Link.expire_anycast_owed mem s now >>= fun r => ok (withHint EHint r)
-def nextDueLoop1H (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (x0 : Medium) (x1 : Usize) (x2 : U32) (x3 : Array U8 6#usize) (x4 : A) (x5 : Usize) (x6 : A) (x7 : Usize) (x8 : Usize) (x9 : N) (x10 : Usize) (x12 : U64) (x13 : U64) (x14 : U64) (x15 : O) (x16 : Usize) (x17 : N6) (x18 : R6) (x19 : U64) (x20 : U64) (x21 : U64) (x22 : U8) (x23 : U32) (x24 : U8) (x25 : U8) (x26 : U64) (x27 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (x28 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (x29 : U64) (x30 : U128) (x31 : Usize) (x32 : D6) (x33 : nd.Enabled) (x34 : U64) (x35 : U64) (x36 : When) (x37 : When) (x38 : Usize) (x39 : Ow) (x40 : Usize) (x41 : Usize) (x42 : OU) (x43 : Usize) (x44 : Usize) (x45 : Usize) (x46 : U64) (x47 : U64) (x48 : U64) (x49 : When) (x50 : When) (x51 : When) (due : U64) (cache : Slice nd.Neighbour6) (place : Usize) :=
+def nextDueLoop1H (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (x0 : Medium) (x1 : Usize) (x2 : U32) (x3 : Array U8 6#usize) (x4 : A) (x5 : Usize) (x6 : A) (x7 : Usize) (x8 : Usize) (x9 : N) (x10 : Usize) (x12 : U64) (x13 : U64) (x14 : U64) (x15 : O) (x16 : Usize) (x17 : N6) (x18 : R6) (x19 : U64) (x20 : U64) (x21 : U64) (x22 : U8) (x23 : U32) (x24 : U8) (x25 : U8) (x26 : U64) (x27 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (x28 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (x29 : U64) (x30 : U128) (x31 : Usize) (x32 : D6) (x33 : nd.Enabled) (x34 : U64) (x35 : U64) (x36 : When) (x37 : unheld.Unheld) (x38 : Usize) (x39 : Ow) (x40 : Usize) (x41 : Usize) (x42 : OU) (x43 : Usize) (x44 : Usize) (x45 : Usize) (x46 : U64) (x47 : U64) (x48 : U64) (x49 : When) (x50 : When) (x51 : When) (due : U64) (cache : Slice nd.Neighbour6) (place : Usize) :=
   discovery.Link.next_due_loop1 mem x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 EHint x12 x13 x14 x15 x16 x17 x18 x19 x20 x21 x22 x23 x24 x25 x26 x27 x28 x29 x30 x31 x32 x33 x34 x35 x36 x37 x38 x39 x40 x41 x42 x43 x44 x45 x46 x47 x48 x49 x50 x51 due cache place
 def nextDueH (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU) :=
   discovery.Link.next_due mem s

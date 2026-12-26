@@ -2148,6 +2148,30 @@ impl<M: Memory> Tcp<M> {
         None
     }
 
+    /// Runs the timers due at `now` of every connection (RFC 6298 section 5,
+    /// RFC 9293 sections 3.8.3 and 3.10.8), for a caller whose device is full
+    /// and cannot take a segment: what they owe waits for the next `prepare`.
+    #[cold]
+    #[inline(never)]
+    pub fn run_timers(&mut self, now: u64) {
+        let now = self.step_clock(now);
+        if self.deferred_mask != 0 {
+            self.maybe_clear_deferred(now);
+        }
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(row) = self.rows.row_mut(at)
+                && row.incarnation.timers.wake <= now
+            {
+                let (reported, advised) = tick_if_not_deferred(row, now);
+                self.reports_owed |= reported;
+                self.advice_owed |= advised;
+            }
+            at += 1;
+        }
+    }
+
     /// Whether a row or the first owed reset waits for the layer below
     /// (`Layer::deferred`).
     #[must_use]

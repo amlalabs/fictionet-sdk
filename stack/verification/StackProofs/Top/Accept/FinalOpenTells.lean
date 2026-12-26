@@ -1,20 +1,21 @@
 import StackProofs.Top.Accept.FinalStands
 
-/-! # OPEN: `PollDoes` of one call
+/-! # OPEN: three arms of `Late` in a poll in which the device refused a frame
 
-NOT PROVED. `late` is the field of `PollDoes` for a poll in which the device refused a frame: false of the code, which then
-runs neither IP's timers nor TCP's behind that frame. It is also FALSE AS TYPED (#1457): `recordsSeen` never holds Link's
-`deferred`, since the stack does not tell Link that the device refused a frame, and without it `Late.link` counts a frame that
-was due and could not go. The text can be met by records that end such a poll with Link's `deferred`; `late` is to be stated
-for those, and what later polls then ask of that record is not proved. `Late.ended` waits for #1456. Nothing else is in this
-file.
+NOT PROVED. `CallRan.lateRefused` (`LateRefused.lean`) is the field `late` of `PollDoes` for such a poll, by the arms of `Late`.
+These are the arms it does not prove, each an arm as the text has it:
 
-The other fields of `PollDoes` are not here. `link`, `ip` and `tcp` are proved (`CallRan.allDoneLink`, `allDoneIp`,
-`allDoneTcp`). When the device took every frame, `late` rests on `not_late_at_rest` (`Stood.late`) and `left` on the lemmas of
-`FinalOpenRest` (`Stood.left`); when it refused one, `left` is proved (`left_of_refused`). -/
+* `link_late`: FALSE AS TYPED (#1457). `recordsSeen` never holds Link's `deferred`, since the stack does not tell Link that the
+  device refused a frame, and without it `NdLate` counts a solicitation that was due and could not go. The arm is to be stated
+  for records that end such a poll with `deferred`; what later polls then ask of that record is not proved.
+* `time_wait_over`: waits for the proofs of `Tcp::run_timers` (#750 part 2). The poll calls it when the device refused a frame
+  of Link or IP, so that TIME-WAIT ends then too (`tcp_ends_device_full.rs`).
+* `user_timeout_over`: waits for the same proofs, and is FALSE OF THE CODE until #1456.
+
+Nothing else is in this file. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
@@ -23,12 +24,24 @@ namespace StackAccept.FinalOpen
 open StackGlue.Poll StackAccept
 
 variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {call : PublicCall p before after}
-  {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
+  {m next : PublicModel p} {seen : List (PublicObservation p)} {crossed : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
+  {nm : fictionet_interface_streams.tcp.TcpName}
 
-theorem late (c : CallRan codeOffsets s n call m next seen entries calls items g r step) {told : Program}
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) (sending : sends step.call = true)
-    (refused : step.refused ≠ []) :
-    ¬ Late codeOffsets s (r.and (recordsSeen seen items)) (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step)).polledAt step.noRoom (msOf step.now) := sorry
+theorem link_late (c : CallRan codeOffsets s n call m next seen crossed calls items g r step)
+    (sending : sends step.call = true) (refused : step.refused ≠ []) :
+    ¬ LinkNow s (r.and (recordsSeen seen items)) fun q => NdLate s step.noRoom q (msOf step.now) := sorry
+
+theorem time_wait_over (c : CallRan codeOffsets s n call m next seen crossed calls items g r step)
+    (sending : sends step.call = true) (refused : step.refused ≠ []) :
+    ¬ ConnectionNow codeOffsets s (r.and (recordsSeen seen items)) nm fun c log =>
+      TcpProtoSpec.ended (proj (entries log)) = false ∧ timeWait c.agreed (proj (entries log)) = true ∧
+        twAnchor c.agreed (proj (entries log)) + 2 * mslMs + 2 ≤ msOf step.now := sorry
+
+theorem user_timeout_over (c : CallRan codeOffsets s n call m next seen crossed calls items g r step)
+    (sending : sends step.call = true) (refused : step.refused ≠ []) :
+    ¬ ConnectionNow codeOffsets s (r.and (recordsSeen seen items)) nm fun c log =>
+      TcpProtoSpec.ended (proj (entries log)) = false ∧
+        userTimeoutExpiredAt c.agreed (entries log) (msOf step.now - 2) = true := sorry
 
 end StackAccept.FinalOpen

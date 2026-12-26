@@ -35,6 +35,25 @@ theorem step_six {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
       (rcases step with step | step))
     all_goals first | rfl | (rename_i branch; rw [branch.2])
 
+/-- No rule of `Step` reads the IPv6 addresses and router of the state: a step is one with any others too. -/
+theorem step_set_six {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
+    (step : Step cfg ch q e q') (six : Six) : Step cfg ch { q with six } e { q' with six } := by
+  have same := step_six step
+  cases q
+  cases q'
+  subst same
+  cases e
+  all_goals simpa [Step, State.owe, State.cfg6, State.keep, Aged, FragDrop4, Queued6, PathReported, HeldReleased,
+    HeldReleasedCache4] using step
+
+/-- A step with other IPv6 addresses and router in the state is one with the state's own. -/
+theorem step_of_set_six {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev} {six : Six}
+    (step : Step cfg ch { q with six } e { q' with six }) (same : q'.six = q.six) : Step cfg ch q e q' := by
+  cases q
+  cases q'
+  subst same
+  exact step_set_six step _
+
 /-- The calls that set the host's loopback setting, IPv4 reassembly timeout and
 IPv4 default gateway. -/
 def Ev.SetsHost : Ev → Prop

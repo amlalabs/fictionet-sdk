@@ -109,7 +109,8 @@ variable (laws : PublicPollStepLaws p)
 
 include laws
 
-private theorem drained_rests {s : p.Iface} {stack stack' : Stack p.R p.MB} {dev dev' : p.D} {set : p.Sockets}
+/-- `Rest` holds after a drain that goes on. -/
+theorem drained_rests {s : p.Iface} {stack stack' : Stack p.R p.MB} {dev dev' : p.D} {set : p.Sockets}
     {marked continues changed : Bool} (run : LowerDrain p.driver now stack dev marked stack' dev' continues changed)
     (on : continues = true) (here : PublicLoopState p isIp ⟨{ s with stack }, dev, set⟩) : Rest stack' := by
   induction run with

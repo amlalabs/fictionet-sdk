@@ -26,159 +26,72 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
     exact (routersLe routers).trans (fail_resolution6_work_le eff fail)
   | @kept s1 pl len settle rest =>
     have hR := routersLe settle.routers
+    obtain ⟨_, spec⟩ := LinkLayerNdCore.place_spec s1.nd address
+    obtain rfl := Library.ok_inj (settle.place.symm.trans spec.run)
+    obtain rfl := Library.ok_inj ((LinkLayerNdCore.cache_len_eq s1.nd).symm.trans settle.size)
+    have held {row : nd.Neighbour6} (at_ : s1.nd.cache.val[pl.val]? = some row) (inside : pl.val < 8) :
+        row.address = address ∧ row.address ≠ 0#u128 := by
+      obtain ⟨used, _, read, own⟩ := spec.found inside
+      obtain rfl := Option.some.inj (at_.symm.trans read)
+      exact ⟨own, own ▸ used⟩
     cases rest with
     | absent _ | full _ _ _ | exhaustedFresh | exhaustedUpdate => exact hR
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp =>
       exact hR.trans (give_up_place_work_le eff giveUp)
-    | @forget sl evicted s2 sl2 sl3 back _ hslice hrow hnote hborrow hclear =>
-      simp only [array_as_ref_eq, ok.injEq] at hslice
-      rw [← hslice] at hrow
-      have hget : s1.nd.cache.val[pl.val]? = some evicted :=
-        (LinkLayerResCap.slice_index_ok_bounds s1.nd.cache pl evicted hrow).2
-      unfold discovery.Link.note_ns_evicted at hnote
-      obtain ⟨w, hw, hnote⟩ := Library.bind_ok_inv hnote
-      cases Library.ok_inj hnote
-      simp only [array_as_mut_eq, ok.injEq, Prod.mk.injEq] at hborrow
-      obtain ⟨rfl, rfl⟩ := hborrow
+    | @forget sl evicted s2 sl2 sl3 back found hslice hrow hnote hborrow hclear =>
+      obtain rfl := Library.ok_inj hslice
+      have hget := (LinkLayerResCap.slice_index_ok_bounds s1.nd.cache pl evicted hrow).2
+      rw [LinkLayerNdCore.note_ns_evicted_spec, ok.injEq] at hnote
+      subst hnote
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hborrow)
       obtain ⟨_, hc_val⟩ := LinkLayerResCap.slice_update_ok_bounds s1.nd.cache pl nd.NO_NEIGHBOUR6 sl3 hclear
-      have hwl := whenSpaced_latest (eff := eff) (dur := s1.nd.retrans_ms.val) hw
-      have hns : nsAtCount eff { s1 with nd := { s1.nd with ns_unheld := w, cache := arrayMutBack s1.nd.cache sl3 } } ≤
-          nsAtCount eff s1 := by
-        unfold nsAtCount
-        change (arrayMutBack s1.nd.cache sl3).val.countP
-          (fun n => if n.address = 0#u128 then whenSpaced eff s1.nd.retrans_ms.val w
-            else whenSpaced eff s1.nd.retrans_ms.val n.ns_spaced_from) ≤ nsAtCount eff s1
-        rw [hc_val]
-        refine nsAtCount_evict_set_le eff s1 w pl.val evicted nd.NO_NEIGHBOUR6 hget hwl.1 (fun hn => ?_)
-        have hzero : nd.NO_NEIGHBOUR6.address = 0#u128 := by simp [nd.NO_NEIGHBOUR6]
-        rw [ite_eq_left hzero] at hn
-        unfold nsSlotCanSend
-        split_ifs
-        · exact hwl.1 hn
-        · exact hwl.2 hn
-      exact hR.trans ⟨Nat.le_refl _, Nat.le_refl _, hns, Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩
-    | @fresh _ _ v sl before _ _ _ _ _ _ _ _ _ _ _ _ place =>
-      have hslice := place.slice
-      simp only [array_as_ref_eq, ok.injEq] at hslice
-      have hrow := place.row
-      rw [← hslice] at hrow
-      have hget : s1.nd.cache.val[v.val]? = some before :=
-        (LinkLayerResCap.slice_index_ok_bounds s1.nd.cache v before hrow).2
-      have hfin := finish_apply6_set_work_le eff place.finish
-      have hresSt := LinkEffect.resolution_for_state Mem place.allocation
-      cases hev : place.evict with
-      | keep hspare =>
-        have hzero : before.address = 0#u128 := by
-          by_contra hne
-          exact hspare ⟨rfl, hne⟩
-        obtain ⟨p', hp'set, _, hp'sp⟩ := hfin.2.2.2.2.2.2.2.2.2
-        have hns : nsAtCount eff s' ≤ nsAtCount eff s1 := by
-          unfold nsAtCount
-          have hunheld : s'.nd.ns_unheld = s1.nd.ns_unheld := by rw [hfin.2.2.2.1, hresSt]
-          have hret : s'.nd.retrans_ms = s1.nd.retrans_ms := by rw [hfin.2.2.2.2.2.2.2.2.1, hresSt]
-          change s'.nd.cache.val.countP
-            (fun n => if n.address = 0#u128 then whenSpaced eff s'.nd.retrans_ms.val s'.nd.ns_unheld
-              else whenSpaced eff s'.nd.retrans_ms.val n.ns_spaced_from) ≤ nsAtCount eff s1
-          rw [hp'set, hresSt, hunheld, hret]
-          refine nsAtCount_evict_set_le eff s1 s1.nd.ns_unheld v.val before p' hget id (fun hn => ?_)
-          unfold nsSlotCanSend
-          rw [ite_eq_left hzero]
-          split_ifs at hn
-          · exact hn
-          · rw [hp'sp] at hn
-            exact hn
-        refine hR.trans ⟨?_, ?_, hns, ?_, ?_, ?_, ?_⟩
-        · have := hfin.1; rw [hresSt] at this; exact this
-        · unfold dadAtCount; rw [hfin.2.1, hfin.2.2.1, hfin.2.2.2.2.2.2.2.2.1, hresSt]
-        · unfold rsBurst; rw [hfin.2.2.2.2.1, hfin.2.2.2.2.2.1, hresSt]
-        · unfold arpAtCount; rw [hfin.2.2.2.2.2.2.1, hresSt]
-        · rw [hfin.2.2.2.2.2.2.2.1, hresSt]
-        · rw [hfin.2.2.2.2.2.2.2.2.1, hresSt]
-      | @note s1' _ _ hheld hgiveUp hnote =>
-        have hG := give_up_place_work_le eff hgiveUp
-        have hGF := LinkLayerResCap.give_up_place_fields hgiveUp
-        unfold discovery.Link.note_ns_evicted at hnote
-        obtain ⟨w, hw, hnote⟩ := Library.bind_ok_inv hnote
-        cases Library.ok_inj hnote
-        have hwl := whenSpaced_latest (eff := eff) (dur := s1'.nd.retrans_ms.val) hw
-        obtain ⟨p', hp'set, _, hp'sp⟩ := hfin.2.2.2.2.2.2.2.2.2
-        have hget1' : s1'.nd.cache.val[v.val]? = some before := by rw [hGF.2.1]; exact hget
-        have hns : nsAtCount eff s' ≤ nsAtCount eff s1' := by
-          unfold nsAtCount
-          have hret : s'.nd.retrans_ms = s1'.nd.retrans_ms := by
-            rw [hfin.2.2.2.2.2.2.2.2.1, hresSt]
-          have hunheld : s'.nd.ns_unheld = w := by
-            rw [hfin.2.2.2.1, hresSt]
-          change s'.nd.cache.val.countP
-            (fun n => if n.address = 0#u128 then whenSpaced eff s'.nd.retrans_ms.val s'.nd.ns_unheld
-              else whenSpaced eff s'.nd.retrans_ms.val n.ns_spaced_from) ≤ nsAtCount eff s1'
-          rw [hp'set, hresSt, hunheld, hret]
-          refine nsAtCount_evict_set_le eff s1' w v.val before p' hget1' hwl.1 (fun hn => ?_)
-          unfold nsSlotCanSend
-          rw [ite_eq_right hheld]
-          split_ifs at hn
-          · exact hwl.2 hn
-          · rw [hp'sp] at hn
-            exact hwl.2 hn
-        refine (hR.trans hG).trans ⟨?_, ?_, hns, ?_, ?_, ?_, ?_⟩
-        · have := hfin.1; rw [hresSt] at this; exact this
-        · unfold dadAtCount; rw [hfin.2.1, hfin.2.2.1, hfin.2.2.2.2.2.2.2.2.1, hresSt]
-        · unfold rsBurst; rw [hfin.2.2.2.2.1, hfin.2.2.2.2.2.1, hresSt]
-        · unfold arpAtCount; rw [hfin.2.2.2.2.2.2.1, hresSt]
-        · rw [hfin.2.2.2.2.2.2.2.1, hresSt]
-        · rw [hfin.2.2.2.2.2.2.2.2.1, hresSt]
-    | @update _ sl before _ _ _ _ _ _ _ _ found place =>
-      have hslice := place.slice
-      simp only [array_as_ref_eq, ok.injEq] at hslice
-      have hrow := place.row
-      rw [← hslice] at hrow
-      have hget : s1.nd.cache.val[pl.val]? = some before :=
-        (LinkLayerResCap.slice_index_ok_bounds s1.nd.cache pl before hrow).2
-      have hlen8 : len = 8#usize := by
-        have hs := settle.size
-        unfold nd.Nd.cache_len at hs
-        simp only [array_as_ref_eq, Std.bind_ok, ok.injEq] at hs
-        rw [← hs]
-        apply UScalar.eq_of_val_eq
-        simp [Slice.len, Array.val_to_slice, s1.nd.cache.property]
-      obtain ⟨idx, hplSpec⟩ := LinkLayerNdCore.place_spec s1.nd address
-      have hidxEq : idx = pl := Library.ok_inj (hplSpec.run.symm.trans settle.place)
-      subst hidxEq
-      have hlt8 : idx.val < 8 := by
-        have hle := hplSpec.idx_le
-        have hne : idx.val ≠ 8 := fun heq => found (by rw [hlen8]; exact UScalar.eq_of_val_eq heq)
-        omega
-      obtain ⟨haddrNz, nb, hnbGet, hnbAddr⟩ := hplSpec.found hlt8
-      have hbefAddr : before.address = address := by
-        rw [hget, Option.some.injEq] at hnbGet
-        rw [hnbGet, hnbAddr]
-      have hfin := finish_apply6_set_work_le eff place.finish
-      have hresSt := LinkEffect.resolution_for_state Mem place.allocation
-      cases hev : place.evict with
-      | note hfalse => cases hfalse
+      refine hR.trans ⟨Nat.le_refl _, Nat.le_refl _, ?_, Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩
+      unfold nsAtCount
+      change LinkLayerTop.asksLeft _ (arrayMutBack s1.nd.cache sl3).val _ ≤ _
+      rw [hc_val]
+      exact LinkLayerTop.asksLeft_lost whenSpaced_early hget (held hget found).2 (by simp [nd.NO_NEIGHBOUR6])
+    | @fresh _ _ v _ before _ _ _ _ _ _ _ _ _ missing _ _ _ place =>
+      have rowless : address ≠ 0#u128 → ∀ n ∈ s1.nd.cache.val, n.address ≠ address := fun used n member => by
+        obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
+        exact spec.no_dup used j (by simpa [missing, LinkLayerNdCore.cache_len_8] using inside) _ (List.getElem?_eq_getElem inside)
+      obtain rfl := Library.ok_inj place.slice
+      have hget := (LinkLayerResCap.slice_index_ok_bounds s1.nd.cache v before place.row).2
+      have state := LinkEffect.resolution_for_state Mem place.allocation
+      have spacing := place.spacing
+      rw [ite_eq_left rfl, unheld_asked_eq, ok.injEq] at spacing
+      cases place.evict with
+      | keep spare =>
+        have free : before.address = 0#u128 := Classical.not_not.mp fun used => spare ⟨rfl, used⟩
+        exact hR.trans (finish_apply6_work_le place.finish state fun p' same spaced =>
+          LinkLayerTop.asksLeft_new hget free (same ▸ rowless) (by rw [spaced, same, ← spacing]))
+      | @note s1' _ _ held giveUp note =>
+        rw [LinkLayerNdCore.note_ns_evicted_spec, ok.injEq] at note
+        subst note
+        have cache := (LinkLayerResCap.give_up_place_fields giveUp).2.1
+        rw [← cache] at hget rowless
+        refine (hR.trans (give_up_place_work_le eff giveUp)).trans
+          (finish_apply6_work_le place.finish state fun p' same spaced => ?_)
+        have zero : nd.NO_NEIGHBOUR6.address = 0#u128 := by simp [nd.NO_NEIGHBOUR6]
+        have inside := (List.getElem?_eq_some_iff.mp hget).1
+        rw [← List.set_set (a := nd.NO_NEIGHBOUR6)]
+        refine (LinkLayerTop.asksLeft_new (List.getElem?_set_self inside) zero (fun used n member => ?_)
+          (by rw [spaced, same, ← spacing])).trans (LinkLayerTop.asksLeft_lost whenSpaced_early hget held zero)
+        rw [same] at used ⊢
+        rcases List.mem_or_eq_of_mem_set member with old | rfl
+        · exact rowless used n old
+        · exact zero ▸ used.symm
+    | @update _ _ before _ _ _ _ _ _ _ _ _ found place =>
+      obtain rfl := Library.ok_inj place.slice
+      have hget := (LinkLayerResCap.slice_index_ok_bounds s1.nd.cache pl before place.row).2
+      have spacing := place.spacing
+      rw [ite_eq_right Bool.false_ne_true, ok.injEq] at spacing
+      have state := LinkEffect.resolution_for_state Mem place.allocation
+      cases place.evict with
+      | note fresh => cases fresh
       | keep _ =>
-        obtain ⟨p', hp'set, hp'addr, hp'sp⟩ := hfin.2.2.2.2.2.2.2.2.2
-        have hns : nsAtCount eff s' ≤ nsAtCount eff s1 := by
-          unfold nsAtCount
-          have hunheld : s'.nd.ns_unheld = s1.nd.ns_unheld := by rw [hfin.2.2.2.1, hresSt]
-          have hret : s'.nd.retrans_ms = s1.nd.retrans_ms := by rw [hfin.2.2.2.2.2.2.2.2.1, hresSt]
-          change s'.nd.cache.val.countP
-            (fun n => if n.address = 0#u128 then whenSpaced eff s'.nd.retrans_ms.val s'.nd.ns_unheld
-              else whenSpaced eff s'.nd.retrans_ms.val n.ns_spaced_from) ≤ nsAtCount eff s1
-          rw [hp'set, hresSt, hunheld, hret]
-          refine nsAtCount_evict_set_le eff s1 s1.nd.ns_unheld idx.val before p' hget id (fun hn => ?_)
-          unfold nsSlotCanSend
-          rw [hp'addr, ite_eq_right haddrNz] at hn
-          rw [hbefAddr, ite_eq_right haddrNz]
-          rw [hp'sp] at hn
-          exact hn
-        refine hR.trans ⟨?_, ?_, hns, ?_, ?_, ?_, ?_⟩
-        · have := hfin.1; rw [hresSt] at this; exact this
-        · unfold dadAtCount; rw [hfin.2.1, hfin.2.2.1, hfin.2.2.2.2.2.2.2.2.1, hresSt]
-        · unfold rsBurst; rw [hfin.2.2.2.2.1, hfin.2.2.2.2.2.1, hresSt]
-        · unfold arpAtCount; rw [hfin.2.2.2.2.2.2.1, hresSt]
-        · rw [hfin.2.2.2.2.2.2.2.1, hresSt]
-        · rw [hfin.2.2.2.2.2.2.2.2.1, hresSt]
+        have own := (held hget (lt_of_le_of_ne spec.idx_le fun eight => found (UScalar.eq_of_val_eq eight))).1
+        exact hR.trans (finish_apply6_work_le place.finish state fun p' same spaced =>
+          LinkLayerTop.asksLeft_same hget (same.trans own.symm) (by rw [spaced, ← spacing]; exact id))
 
 /-! ## Timers and owed-frame pruning -/
 
@@ -370,8 +283,7 @@ theorem timers_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
             unfold nsAtCount
             dsimp only [id]
             rw [hb.2.2]
-            exact countP_set_le st.nd.cache.val place.val hb.2.1 (fun ht => by
-              unfold nsSlotCanSend at ht ⊢; exact ht)
+            exact LinkLayerTop.asksLeft_same hb.2.1 rfl id
           · obtain ⟨_, -, hst1⟩ := Library.bind_ok_inv hst1
             split at hst1
             · exact neighbour_timer_work_le eff hst1

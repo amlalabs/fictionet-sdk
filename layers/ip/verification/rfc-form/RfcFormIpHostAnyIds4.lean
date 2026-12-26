@@ -409,7 +409,7 @@ theorem swap_frag4 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : Li
   cases q'
   simp only at hs
   subst hs
-  simp [HostStep, Step, Hosts.now]
+  simp [HostStep, Step, Hosts.now, State.keep]
 
 theorem keeps_discardOverlap4 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast)
     (h : HostStep H ch q (.discardOverlap4 now p link) q') : q'.sent4 = q.sent4 := by
@@ -475,22 +475,6 @@ theorem swap_dropReasm4 (H : Hosts) (ch : Choices) (q q' : State) (k : Key)
   subst hs
   simp [HostStep, Step, Hosts.now]
 
-theorem keeps_dropFull4 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast)
-    (h : HostStep H ch q (.dropFull4 now p link) q') : q'.sent4 = q.sent4 := by
-  cases q
-  cases q'
-  simp [HostStep, Step, Hosts.now] at h
-  grind
-
-theorem swap_dropFull4 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast)
-    (hs : q'.sent4 = q.sent4) :
-    HostStep H ch q (.dropFull4 now p link) q' ↔ HostStep H ch { q with sent4 := [] } (.dropFull4 now p link) { q' with sent4 := [] } := by
-  cases q
-  cases q'
-  simp only at hs
-  subst hs
-  simp [HostStep, Step, Hosts.now]
-
 theorem keeps_expireReasm4 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (k : Key) (owe : List StackBoundary.Frame)
     (h : HostStep H ch q (.expireReasm4 now k owe) q') : q'.sent4 = q.sent4 := by
   cases q
@@ -521,7 +505,7 @@ theorem swap_frag6 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : Li
   cases q'
   simp only at hs
   subst hs
-  simp [HostStep, Step, Hosts.now, Queued6]
+  simp [HostStep, Step, Hosts.now, Queued6, State.keep]
 
 theorem keeps_completeReasm6 (H : Hosts) (ch : Choices) (q q' : State) (k : Key) (full : List UInt8) (group : Bool) (out : Upward)
     (h : HostStep H ch q (.completeReasm6 k full group out) q') : q'.sent4 = q.sent4 := by
@@ -569,7 +553,7 @@ theorem swap_completeReasmFrag6 (H : Hosts) (ch : Choices) (q q' : State) (now :
   cases q'
   simp only at hs
   subst hs
-  simp [HostStep, Step, Hosts.now, Queued6]
+  simp [HostStep, Step, Hosts.now, Queued6, State.keep]
 
 theorem keeps_completeReasmReject6 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (k : Key) (full : List UInt8) (group : Bool) (e : Ipv6Error) (owe : Option StackBoundary.Frame)
     (h : HostStep H ch q (.completeReasmReject6 now k full group e owe) q') : q'.sent4 = q.sent4 := by
@@ -597,22 +581,6 @@ theorem keeps_dropReasm6 (H : Hosts) (ch : Choices) (q q' : State) (k : Key)
 theorem swap_dropReasm6 (H : Hosts) (ch : Choices) (q q' : State) (k : Key)
     (hs : q'.sent4 = q.sent4) :
     HostStep H ch q (.dropReasm6 k) q' ↔ HostStep H ch { q with sent4 := [] } (.dropReasm6 k) { q' with sent4 := [] } := by
-  cases q
-  cases q'
-  simp only at hs
-  subst hs
-  simp [HostStep, Step, Hosts.now]
-
-theorem keeps_dropFull6 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : List UInt8) (group : Bool)
-    (h : HostStep H ch q (.dropFull6 now p group) q') : q'.sent4 = q.sent4 := by
-  cases q
-  cases q'
-  simp [HostStep, Step, Hosts.now] at h
-  grind
-
-theorem swap_dropFull6 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : List UInt8) (group : Bool)
-    (hs : q'.sent4 = q.sent4) :
-    HostStep H ch q (.dropFull6 now p group) q' ↔ HostStep H ch { q with sent4 := [] } (.dropFull6 now p group) { q' with sent4 := [] } := by
   cases q
   cases q'
   simp only at hs
@@ -927,7 +895,6 @@ theorem hostStep_iff_anyIds4 (H : Hosts) (ch : Choices) (q : State) (e : Ev) (q'
   | completeReasm4 k full link out => exact anyIds4_of_keeps (keeps_completeReasm4 H ch · · k full link out) (swap_completeReasm4 H ch · · k full link out) rfl
   | completeReasmIcmp4 now k full link out act owe => exact anyIds4_of_keeps (keeps_completeReasmIcmp4 H ch · · now k full link out act owe) (swap_completeReasmIcmp4 H ch · · now k full link out act owe) rfl
   | dropReasm4 k => exact anyIds4_of_keeps (keeps_dropReasm4 H ch · · k) (swap_dropReasm4 H ch · · k) rfl
-  | dropFull4 now p link => exact anyIds4_of_keeps (keeps_dropFull4 H ch · · now p link) (swap_dropFull4 H ch · · now p link) rfl
   | expireReasm4 now k owe => exact anyIds4_of_keeps (keeps_expireReasm4 H ch · · now k owe) (swap_expireReasm4 H ch · · now k owe) rfl
   | frag6 now p group position field => exact anyIds4_of_keeps (keeps_frag6 H ch · · now p group position field) (swap_frag6 H ch · · now p group position field) rfl
   | completeReasm6 k full group out => exact anyIds4_of_keeps (keeps_completeReasm6 H ch · · k full group out) (swap_completeReasm6 H ch · · k full group out) rfl
@@ -935,7 +902,6 @@ theorem hostStep_iff_anyIds4 (H : Hosts) (ch : Choices) (q : State) (e : Ev) (q'
   | completeReasmFrag6 now k full group position field => exact anyIds4_of_keeps (keeps_completeReasmFrag6 H ch · · now k full group position field) (swap_completeReasmFrag6 H ch · · now k full group position field) rfl
   | completeReasmReject6 now k full group e owe => exact anyIds4_of_keeps (keeps_completeReasmReject6 H ch · · now k full group e owe) (swap_completeReasmReject6 H ch · · now k full group e owe) rfl
   | dropReasm6 k => exact anyIds4_of_keeps (keeps_dropReasm6 H ch · · k) (swap_dropReasm6 H ch · · k) rfl
-  | dropFull6 now p group => exact anyIds4_of_keeps (keeps_dropFull6 H ch · · now p group) (swap_dropFull6 H ch · · now p group) rfl
   | releaseHeld now k packet4 => exact anyIds4_of_keeps (keeps_releaseHeld H ch · · now k packet4) (swap_releaseHeld H ch · · now k packet4) rfl
   | expireReasm6 now k owe => exact anyIds4_of_keeps (keeps_expireReasm6 H ch · · now k owe) (swap_expireReasm6 H ch · · now k owe) rfl
   | advice sense k => exact anyIds4_of_keeps (keeps_advice H ch · · sense k) (swap_advice H ch · · sense k) rfl

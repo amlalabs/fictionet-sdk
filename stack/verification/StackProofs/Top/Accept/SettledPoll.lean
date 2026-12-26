@@ -58,12 +58,14 @@ theorem settledOf_after_sending_poll {call : PublicCall p before after} {step : 
   rw [run.shown.said] at sending
   cases call with
   | poll _ _ _ ran =>
-    obtain ⟨_, _, _, _, entry, loop, answered, sweep, same⟩ := answered_loop_after_poll run took
+    obtain ⟨_, _, _, _, _, clear, entry, loop, answered, sweep, same⟩ := answered_loop_after_poll run
+    obtain rfl := clear took
     rw [← congrArg (·.ifaceState) same] at lowerRun ⊢
     exact loop_wakes_later loop answered sweep (kept.at_loop reached there ran entry loop same).1
       (poll_before_egress_leaves_udp_out reached entry) (poll_told ran) lowerRun udpRun
   | pollEgress _ _ _ ran =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, egress, answered⟩ := answered_loop_after_poll_egress run took
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, clear, egress, answered⟩ := answered_loop_after_poll_egress run
+    obtain rfl := clear took
     rw [congrArg (·.ifaceState) egress.final] at lowerRun ⊢
     exact loop_wakes_later egress.loop answered egress.sweep (kept.at_egress_loop reached there egress).1 nofun
       (poll_egress_told ran) lowerRun udpRun

@@ -204,14 +204,14 @@ theorem arp_scan_kept {now : U64} {index : Nat} {s s' : ArrayLink} {failed : Lis
         unfold lookupsSpent
         rw [kept.now, step.neighbours]
         have one := countP_set_slot (fun row => decide (ArpFailureDue row s.now)) s.neighbours.val index row
-          { row with kept := .Empty, «until» := core.num.U64.saturating_add now s.unreachable_ms, want := .No } step.entry
-        obtain ⟨waits, asked, over⟩ := step.due
+          (LinkEffect.failedRow row (core.num.U64.saturating_add now s.unreachable_ms)) step.entry
+        obtain ⟨waits, asked, over, remembered⟩ := step.due
         have later : ArpFailureDue row s.now := ⟨waits, asked, by
           rw [LinkLayerArp.spaced_spec, ok.injEq] at over ⊢
           generalize row.asked = asked at over ⊢
           cases asked with
           | Never => rfl
-          | At _ => simp only [decide_eq_true_eq] at over ⊢; omega⟩
+          | At _ => simp only [decide_eq_true_eq] at over ⊢; omega, Nat.le_trans remembered clock⟩
         rwa [ite_eq_left (decide_eq_true later), ite_eq_right (by simp)] at one
       omega
 

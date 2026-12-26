@@ -67,7 +67,7 @@ theorem resolve6_kept {s s' : ArrayLink} {address : U128}
   rw [← first.now counted] at look
   cases (resolve6_now_effect Mem _ _ _ _).mp look with
   | stays => exact .refl _
-  | asks allowed _ _ _ _ _ _ run =>
+  | asks allowed _ _ _ _ run =>
     obtain ⟨_, held, _, _, size, at_, place, missing⟩ := allowed.wanted
     obtain rfl := Library.ok_inj ((cache_len_eq _).symm.trans size)
     obtain ⟨i, post⟩ := place_spec timed.nd address

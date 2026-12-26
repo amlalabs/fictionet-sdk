@@ -52,7 +52,7 @@ def unpackLoop3
       U64 × U64 × U64 × (Array nd.Own 4#usize) × Usize × (Array nd.Neighbour6 8#usize) ×
       (Array nd.Router6 2#usize) × U64 × U64 × U64 × U8 × U32 × U8 × U8 × U64 ×
       (entropy.Stream entropy.ChaCha20) × (entropy.Stream entropy.ChaCha20) × U64 × U128 ×
-      Usize × (Array nd.Dest6 8#usize) × nd.Enabled × U64 × U64 × When × When × Usize ×
+      Usize × (Array nd.Dest6 8#usize) × nd.Enabled × U64 × U64 × When × unheld.Unheld × Usize ×
       (Array Owed 8#usize) × Usize × Usize × (Array OwedUp 32#usize) × Usize × Usize ×
       Usize × U64 × U64 × U64 × When × When × When) : StackDriven.LinkState :=
   match t with
