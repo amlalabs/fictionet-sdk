@@ -77,7 +77,7 @@ theorem unsent {network tos} (offers : Offers mem now network tos s) {why}
     PutOffOnly mem t Q s' :=
   (unsent_kept laws (.refl _) run).elim put.kept fun ⟨none_, row, put_⟩ =>
     TcpLayerLetGo.deferred_chosen_put_off laws put offers
-      (fun past reset is => (Bool.eq_false_iff.mpr (row ∘ is)) ▸ holds none_ past) put_
+      (fun past _ is => (Bool.eq_false_iff.mpr (row ∘ is)) ▸ holds none_ past) put_
 
 /-- The table with a row written back. -/
 private theorem written {row row' : conn.Conn Bf Rn} {i : Usize} {back : Option (conn.Conn Bf Rn) → Rw} {untimed : Bool}
