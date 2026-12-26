@@ -341,7 +341,8 @@ theorem emit_ns_spec
                 exact inv.cache_nodup j place.val (by omega) hplace (by omega) _ n hgx hn hxz hn_nz
               have hne_ip : ip6Of x.address ≠ ip6Of n.address := fun e => hne_addr (ip6Of_inj e)
               simpa [q', s', cacheDeadline, hne_ip] using inv.cache_fields x hmem_old hxz
-            · refine { since_eq := fun _ => by simp [q', n']
+            · refine { since_eq := fun _ _ => by simp [q', n']
+                       since_owed := fun _ => by simp [q', n', s']
                        since_le := le_refl _
                        sent_eq := fun _ => by simp [q', n', hsent1v, hcf.sent_eq hn_live]
                        sent_le := by simp [n', hsent1v]; omega

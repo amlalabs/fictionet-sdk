@@ -178,7 +178,7 @@ theorem owed_up_len_le_of_silent_runs {c : _root_.Link.Calls.Config} {t : Nat}
 
 theorem clean_owedNa_of_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hnm : q.nd.missedDeadline = false) (hno : ¬ q.nd.Overdue c s.now.val) :
+    (hnm : q.nd.missedDeadline = false) (hno : ¬ Late c q.nd s.now.val) :
     ∃ live, q.nd.owedNa.Perm live ∧
       List.Forall₂ (NdNaRel c q s.address)
         (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live := by

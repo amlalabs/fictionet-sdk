@@ -14,13 +14,13 @@ namespace LinkLayerTop
 creates no overdue timer and keeps owed solicitations matching the cache. -/
 theorem silentAt_step_preserves_not_overdue_nud_same
     {c : _root_.Link.Calls.Config} {t : Nat} {q : _root_.Link.Calls.State} {a : Ip6} {ev : Event}
-    (hnod : ¬ q.nd.Overdue c t) (hmatch : OwedNsMatchesCache q.nd) :
+    (hnod : ¬ Late c q.nd t) (hmatch : OwedNsMatchesCache q.nd) :
     let r := _root_.Link.Nd.Host.nudStep (q.nd.cache a) ev
     let n1 := (q.nd.setEntry t a r.1 false).act a r.2 c.maxOwedUp
     let n2 := match ev with
       | .retransTimeout _ => { n1 with since := fun x => if x = a then t else n1.since x }
       | _ => n1
-    r = (q.nd.cache a, []) → ¬ n2.Overdue c t ∧ OwedNsMatchesCache n2 := by
+    r = (q.nd.cache a, []) → ¬ Late c n2 t ∧ OwedNsMatchesCache n2 := by
   intro r n1 n2 hs
   have hsame : ∀ (hs : r = (q.nd.cache a, [])),
       (∀ x, n2.cache x = q.nd.cache x) ∧
@@ -60,7 +60,7 @@ theorem silentAt_step_preserves_not_overdue_nud_same
         simp only [n2, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hs]
         cases hc0 : q.nd.cache a <;> simp
     exact ⟨hc_eq, hs_x, hs_a, hns_eq, hna_eq⟩
-  have hfrom_same : r = (q.nd.cache a, []) → ¬ n2.Overdue c t ∧ OwedNsMatchesCache n2 := by
+  have hfrom_same : r = (q.nd.cache a, []) → ¬ Late c n2 t ∧ OwedNsMatchesCache n2 := by
     intro hs
     obtain ⟨hc_eq, hs_x, hs_a, hns_eq, hna_eq⟩ := hsame hs
     refine ⟨?_, fun x act' hx => by rw [hc_eq]; exact hmatch x act' (hns_eq ▸ hx)⟩

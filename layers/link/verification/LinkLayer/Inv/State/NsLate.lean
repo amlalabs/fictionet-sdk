@@ -19,9 +19,9 @@ set_option autoImplicit false
 namespace LinkLayerState
 
 /-- With a "later" recorded at the link's time while no address was
-assigned, every owed solicitation is due no earlier than the link's time. -/
+assigned, every owed solicitation waits for an address test or is due no earlier than the link's time. -/
 def NsLate (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
-  q.nd.deferrals s.now.val = some false →
+  q.nd.deferrals s.now.val = some false → ¬ q.nd.AwaitsTest →
     ∀ p ∈ q.nd.owedNs, s.now.val ≤ LinkLayerProgress.nsDue q.nd p.1
 
 theorem nsLate_of_no_deferral {s : ArrayLink} {q : _root_.Link.Calls.State}

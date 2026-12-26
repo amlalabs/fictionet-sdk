@@ -28,7 +28,7 @@ structure SimStepDelayPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom
 /-- Priority 5b-delay: fire `.nud next_t a .delayTimeout` for a `Delay` cache entry. -/
 theorem sim_step_delay {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t next_t : Nat}
-    (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ q.nd.Overdue c next_t)
+    (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ Late c q.nd next_t)
     {a : Ip6} {en : Entry} (hc : q.nd.cache a = some en) (hr : en.reach = .delay)
     (hdue : q.nd.since a + delayFirstProbeTime ≤ next_t) :
     ∃ q', SimStepDelayPost c dom rdom q next_t a q' := by
@@ -67,7 +67,7 @@ theorem sim_step_delay {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       simp [hne]
     simpa [q', n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] using
       congrArg (· ++ [(a, Action.unicastNs)]) hfilt
-  have hnod' : ¬ q'.nd.Overdue c next_t := by
+  have hnod' : ¬ Late c q'.nd next_t := by
     rintro ⟨-, h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act, hxmem, hlt⟩ | ⟨s', hs', hany', hready', hlt'⟩ | h5⟩
     · exact hnod_next ⟨si.ipv6_enabled, Or.inl h1⟩
     · rw [hcache'] at hcx
@@ -224,7 +224,7 @@ structure SimStepRetransPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rd
 /-- Priority 5b-retrans: fire `.nud next_t a (.retransTimeout (q.nd.sent a))` for an `Incomplete` or `Probe` cache entry. -/
 theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t next_t : Nat}
-    (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ q.nd.Overdue c next_t)
+    (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ Late c q.nd next_t)
     (hno_ready : ∀ s' ∈ q.nd.owedNa, (q.nd.cache s'.ip.src).any (·.reach != .incomplete) = false)
     {a : Ip6} {en : Entry} (hc : q.nd.cache a = some en)
     (hr : en.reach = .incomplete ∨ en.reach = .probe)
@@ -315,7 +315,7 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
         simp [hne]
       simp only [q', n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
         hfilt, List.filter_cons, hact_is, ↓reduceIte, List.filter_nil, List.map_cons, List.map_nil]
-    have hnod' : ¬ q'.nd.Overdue c next_t := by
+    have hnod' : ¬ Late c q'.nd next_t := by
       rintro ⟨-, h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hxmem, hlt⟩ | ⟨s', hs', hany', hready', hlt'⟩ | h5⟩
       · exact hnod_next ⟨si.ipv6_enabled, Or.inl h1⟩
       · rw [hcache'] at hcx
@@ -449,7 +449,7 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       split at hs'
       · exact (List.mem_filter.mp hs').1
       · exact hs'
-    have hnod' : ¬ q'.nd.Overdue c next_t := by
+    have hnod' : ¬ Late c q'.nd next_t := by
       rintro ⟨-, h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hxmem, hlt⟩ | ⟨s', hs', hany', hready', hlt'⟩ | h5⟩
       · exact hnod_next ⟨si.ipv6_enabled, Or.inl h1⟩
       · rw [hcache'] at hcx
@@ -605,7 +605,7 @@ structure SimStepNsPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : 
 /-- Priority 5c: send an owed Neighbor Solicitation at `next_t`. -/
 theorem sim_step_ns {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t next_t : Nat}
-    (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ q.nd.Overdue c next_t)
+    (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ Late c q.nd next_t)
     {a : Ip6} {act : Action} (hmem : (a, act) ∈ q.nd.owedNs)
     {src : Ip6} (hsrc : q.nd.assigned src = true)
     (hdue : max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) + q.nd.vars.retransTimer ≤ next_t) :
@@ -657,7 +657,7 @@ theorem sim_step_ns {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     have heq := si.owedNs_uniq a act' act hmem0 hmem
     subst heq
     exact (List.Nodup.not_mem_erase si.owedNs_nodup) h
-  have hnod' : ¬ q'.nd.Overdue c next_t := by
+  have hnod' : ¬ Late c q'.nd next_t := by
     rintro ⟨-, h1 | ⟨x, en, hcx, hcase⟩ | ⟨x, act', hxmem, hlt⟩ | h4⟩
     · exact hnod_next ⟨si.ipv6_enabled, Or.inl h1⟩
     · by_cases hxa : x = a
@@ -761,7 +761,7 @@ theorem sim_finish_quiescent {c : _root_.Link.Calls.Config} {dom rdom : List Ip6
     cases q with
     | mk arp addrs4 dups nd =>
       cases nd; simp only [q1]; have hm := si.missed_false; simp only at hm; subst hm; rfl
-  have hnod1 : ¬ q1.nd.Overdue c cur_t := by rw [hnd1]; exact si.not_overdue
+  have hnod1 : ¬ Late c q1.nd cur_t := by rw [hnd1]; exact si.not_overdue
   have hclk1 : q1.arp.clock = cur_t := rfl
   obtain ⟨ext3, q3, flush_arp_table_post⟩ :=
     flush_arp_table si.bareIp_false cur_t q1.arp.table.length q1 rfl hclk1
@@ -861,7 +861,7 @@ discarded at `next_t` (RFC 4861 section 6.3.5), naming a default router of
 what is left. -/
 theorem sim_step_routerExpires {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t next_t : Nat}
-    (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ q.nd.Overdue c next_t)
+    (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ Late c q.nd next_t)
     {r : Ip6} {d : Nat} (hr : q.nd.routers r = some d) (hdue : d ≤ next_t) :
     ∃ sel q', SimStepRouterExpiresPost c dom rdom q next_t r sel q' := by
   let removed : _root_.Link.Calls.NdState := { q.nd with

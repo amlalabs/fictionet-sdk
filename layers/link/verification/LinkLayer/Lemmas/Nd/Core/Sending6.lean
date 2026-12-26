@@ -432,7 +432,7 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         have hre := hreach_reachable.mp hre'
         have hnot : ¬ nb.since.val + s1.nd.reachable_ms.val ≤ s.now.val := fun h => haged ⟨hre, h⟩
         have hsince : nb.since.val = q1.nd.since (ip6Of address) := by
-          have h := hnb_cf.since_eq hlive
+          have h := hnb_cf.settled_since hlive (by simp [hre])
           rw [hqd_d1] at h
           rw [hnb_addr] at h
           exact h

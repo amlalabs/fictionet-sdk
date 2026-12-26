@@ -253,17 +253,20 @@ theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
               dsimp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
               rw [hmoved_q]; simp
             rw [hpl_a, hsince_q, hsent_q]
-            have hsince_eq : place.since.val = if (moved || confirms || re_solicit) = true then s.now.val else q.nd.since (ip6Of address) := by
+            have hsince : (place.want_ns = .Nothing → place.since.val =
+                  if (moved || confirms || re_solicit) = true then s.now.val else q.nd.since (ip6Of address)) ∧
+                place.since.val ≤ (if (moved || confirms || re_solicit) = true then s.now.val else q.nd.since (ip6Of address)) ∧
+                (if (moved || confirms || re_solicit) = true then s.now.val else q.nd.since (ip6Of address)) ≤ s.now.val := by
               by_cases hc : (moved || confirms || re_solicit) = true
-              · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
-                dsimp only [place]; rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
-              · have hmf : moved = false := by
-                  cases hm : moved
-                  · rfl
-                  · exact absurd (by simp [hm]) hc
-                rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
-                dsimp only [place]; rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
-                exact (hbef_cf.since_eq (hnm hmf).1).trans (by rw [hbef_addr])
+              · have at_ : place.since = s.now := by dsimp only [place]; rw [ite_eq_left hc]
+                simp only [hc, ↓reduceIte, at_, le_refl, and_self, implies_true]
+              · have hmf : moved = false := by cases hm : moved <;> simp_all
+                have at_ : place.since = before.since := by dsimp only [place]; rw [ite_eq_right hc]
+                have asks : actions.solicit = .Nothing := by
+                  cases hws : actions.solicit <;> simp_all [re_solicit]
+                have wants : place.want_ns = before.want_ns := by rw [hpl_w]; simp [want_ns1, asks, hmf]
+                rw [ite_eq_right hc, at_, wants, ← hbef_addr]
+                exact ⟨hbef_cf.since_eq (hnm hmf).1, hbef_cf.since_owed (hnm hmf).1⟩
             have hsince_le : place.since.val ≤ s.now.val := by
               dsimp only [place]; split_ifs <;> first | exact le_refl _ | exact hbef_cf.since_le
             have hsent_eq : place.sent.val = if moved = true then 0 else q.nd.sent (ip6Of address) := by
@@ -377,7 +380,8 @@ theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
                   have hw_eq : want_ns1 = .Unicast := by simp [want_ns1, hws]
                   obtain ⟨en', heq, hrc⟩ := hsol_reach.2 hws; cases heq
                   rw [hpd, hdl_new_val, hw_eq, hrc]
-            exact { since_eq := fun _ => hsince_eq
+            exact { since_eq := fun _ => hsince.1
+                    since_owed := fun _ => hsince.2
                     since_le := hsince_le
                     sent_eq := fun _ => hsent_eq
                     sent_le := hsent_le

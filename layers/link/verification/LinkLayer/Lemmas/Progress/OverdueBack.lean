@@ -83,7 +83,7 @@ macro "back_same" : tactic => `(tactic| exact back_of_eq rfl rfl rfl rfl rfl rfl
 
 theorem back_overdue {c : _root_.Link.Calls.Config} {T : Nat} {n n' : _root_.Link.Calls.NdState}
     (hb : Back c T n n') (hdefs : n'.deferrals = n.deferrals) (hdef : (n.deferrals T).isSome)
-    (hslack : 1 ≤ c.timerSlack) (hod : n'.Overdue c (T + 1)) : n.Overdue c (T + 1) := by
+    (hslack : 1 ≤ c.timerSlack) (hod : LinkLayerState.Late c n' (T + 1)) : LinkLayerState.Late c n (T + 1) := by
   obtain ⟨hip, hvars, hdad, hcache, hns, hrout⟩ := hb
   obtain ⟨s0, hs0⟩ := Option.isSome_iff_exists.mp hdef
   have hmv : ∀ due, due ≤ T → n'.Moved (T + 1) due (fun _ => True) := fun due h =>

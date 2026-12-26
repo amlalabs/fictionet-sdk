@@ -156,8 +156,8 @@ theorem LinkConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.Calls.Conf
     have h4 : s'.nd.rs_delay = s.nd.rs_delay := hKeeps .ndRsDelay (by decide)
     have h5 : s'.nd.last_rs = s.nd.last_rs := hKeeps .ndLastRs (by decide)
     exact solicitAtInv_of_rsFields (by simp [rsFields, h1, h2, h3, h4, h5]) body.solicit_at
-  have hOverdueEq : ∀ t, cs'.state.nd.Overdue (effectiveConfig c₀ cs') t ↔
-      cs.state.nd.Overdue (effectiveConfig c₀ cs) t := fun _ => Iff.rfl
+  have hOverdueEq : ∀ t, Late (effectiveConfig c₀ cs') cs'.state.nd t ↔
+      Late (effectiveConfig c₀ cs) cs.state.nd t := fun _ => Iff.rfl
   refine ⟨cs',
     { runs := .snoc body.runs hstep'
       kept := linkConfigKept_append_silent body.runs body.kept hstep' rfl rfl rfl rfl

@@ -124,9 +124,9 @@ theorem router_advertised_nd_and_lift
     (c.station.deviceMtu = c.deviceMtu) →
     (_root_.Link.Nd.Host.raBaseReachableTime q.nd.vars
         ((if reachable_time.val = 0 then none else some reachable_time.val).getD 0) = base_new.val) →
-    (q_app0.nd.Overdue c s.now.val → m0 = true) →
+    (Late c q_app0.nd s.now.val → m0 = true) →
     (q_app0.nd.missedDeadline = m0) →
-    (q_app0.nd.Overdue c s.now.val → q_app0.nd.missedDeadline = true ∨ OverdueAnycastNa q_app0.nd s.now.val) →
+    (Late c q_app0.nd s.now.val → q_app0.nd.missedDeadline = true ∨ OverdueAnycastNa q_app0.nd s.now.val) →
     (∀ {qa qb : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev},
         Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) es qb →
         (∀ e ∈ es,
@@ -139,7 +139,7 @@ theorem router_advertised_nd_and_lift
 
           ∃ es_pre m1_ra,
             (q1.nd.missedDeadline = true → m1_ra = true) ∧
-            (q1.nd.Overdue c s.now.val → q1.nd.missedDeadline = true ∨ OverdueAnycastNa q1.nd s.now.val) ∧
+            (Late c q1.nd s.now.val → q1.nd.missedDeadline = true ∨ OverdueAnycastNa q1.nd s.now.val) ∧
             Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre
               { q1 with nd := { q1.nd with
                 vars := vars', routers := routers_ra, routerPlaces := places_ra, dest := dest_ra,
@@ -158,7 +158,7 @@ theorem router_advertised_nd_and_lift
         (∃ sol mac, e = .retargetNa sol mac)) →
       ∃ es_pre m1_ra,
         (q1.nd.missedDeadline = true → m1_ra = true) ∧
-        (q1.nd.Overdue c s.now.val → q1.nd.missedDeadline = true ∨ OverdueAnycastNa q1.nd s.now.val) ∧
+        (Late c q1.nd s.now.val → q1.nd.missedDeadline = true ∨ OverdueAnycastNa q1.nd s.now.val) ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre
           { q1 with nd := { q1.nd with
             vars := vars', routers := routers_ra, routerPlaces := places_ra, dest := dest_ra,
@@ -297,12 +297,12 @@ theorem router_advertised_nd_and_lift
         rcases hstep_ev'.missed.mp hmev_t with h1 | h2
         · exact hm0_to_mnd h1
         · exact hm0_to_mnd (hov_app0 h2)
-      have hov_mid : q_mid.nd.Overdue c s.now.val → q_mid.nd.missedDeadline = true ∨ OverdueAnycastNa q_mid.nd s.now.val := by
+      have hov_mid : Late c q_mid.nd s.now.val → q_mid.nd.missedDeadline = true ∨ OverdueAnycastNa q_mid.nd s.now.val := by
         intro hov
         replace hstep_ev' := LinkStep.evict_iff.mp hstep_ev
         obtain ⟨m_ev, hstep_ev'⟩ := hstep_ev'
         have hb := hstep_ev'.body
-        have hov_qapp : q_app0.nd.Overdue c s.now.val := by
+        have hov_qapp : Late c q_app0.nd s.now.val := by
           cases cl with
           | peer =>
             rcases hb with ⟨_, _, _, _, _, hq⟩ | ⟨_, _, hq⟩
@@ -312,14 +312,14 @@ theorem router_advertised_nd_and_lift
             rcases hb with ⟨_, _, _, _, _, hq⟩ | ⟨_, _, _, _, hq⟩ | ⟨_, _, hq⟩
             · rw [hq] at hov; exact overdue_after_collect (m := m_ev) hov
             · rw [hq] at hov
-              have hov' : ({ (q_app0.nd.setEntry s.now.val v none false) with missedDeadline := m_ev } : _root_.Link.Calls.NdState).Overdue c s.now.val := hov
+              have hov' : Late c ({ (q_app0.nd.setEntry s.now.val v none false) with missedDeadline := m_ev } : _root_.Link.Calls.NdState) s.now.val := hov
               exact overdue_after_collect (m := m_ev) hov'
             · rw [hq] at hov; exact overdue_after_failed_cleared hov
           | router =>
             rcases hb with ⟨_, _, _, _, hq⟩ | ⟨_, _, _, hq⟩ | ⟨_, _, hq⟩
             · rw [hq] at hov; exact overdue_after_collect (m := m_ev) hov
             · rw [hq] at hov
-              have hov' : ({ (q_app0.nd.setEntry s.now.val v none false) with missedDeadline := m_ev } : _root_.Link.Calls.NdState).Overdue c s.now.val := hov
+              have hov' : Late c ({ (q_app0.nd.setEntry s.now.val v none false) with missedDeadline := m_ev } : _root_.Link.Calls.NdState) s.now.val := hov
               exact overdue_after_collect (m := m_ev) hov'
             · rw [hq] at hov; exact overdue_after_failed_cleared hov
         have hmev_t : m_ev = true := hstep_ev'.missed.mpr (Or.inr hov_qapp)

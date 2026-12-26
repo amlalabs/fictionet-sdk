@@ -227,8 +227,8 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hprep : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now = ok (none, s'))
     (late : NsLate s' q')
     (hnm : q'.nd.missedDeadline = false)
-    (hno : ¬ q'.nd.Overdue c s'.now.val) :
-    ¬ q'.nd.Overdue c (s'.now.val + 1) := by
+    (hno : ¬ Late c q'.nd s'.now.val) :
+    ¬ Late c q'.nd (s'.now.val + 1) := by
   rcases prepare_none_cases inv cap inv' hprep with ⟨held, quiet⟩ | ⟨-, empty, rows⟩
   · have deferred : (q'.nd.deferrals s'.now.val).isSome := by
       rw [inv'.deferrals_rel s'.now.val (by omega), inv'.deferred_last _ held]

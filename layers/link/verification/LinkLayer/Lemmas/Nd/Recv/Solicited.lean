@@ -290,8 +290,8 @@ structure DiscoveryReadDispatchSpecPost (c : _root_.Link.Calls.Config) (s : Arra
   down_nil : es.flatMap (_root_.Link.Calls.rfc c).down = []
   time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
       (_root_.Link.Calls.rfc c).time e = some s.now.val)
-  clean : (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
-      q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c s.now.val)
+  clean : (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
+      q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd s.now.val)
   inv : StateInv c s' q'
 
 /-- Shared read-and-dispatch tail of `discovery.Link.discovery` once
@@ -403,8 +403,8 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             (∀ e ∈ es_e, SilentAt c s.now.val e) ∧
             q_e.nd.own = q.nd.own ∧ q_e.nd.cache = q.nd.cache ∧ q_e.nd.routers = q.nd.routers ∧
             q_e.nd.dest = q.nd.dest ∧ q_e.nd.vars = q.nd.vars ∧ q_e.nd.ipv6Disabled = q.nd.ipv6Disabled ∧
-            (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
-              q_e.nd.missedDeadline = false ∧ ¬ q_e.nd.Overdue c s.now.val) ∧
+            (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
+              q_e.nd.missedDeadline = false ∧ ¬ Late c q_e.nd s.now.val) ∧
             StateInv c s_e q_e ∧
             NoExpiredAnycast s_e := by
         by_cases hpos : s.owed_len > 0#usize

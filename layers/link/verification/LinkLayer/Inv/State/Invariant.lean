@@ -1,4 +1,5 @@
 import LinkLayer.Inv.State.Invariant.ArpCounted
+import LinkLayer.Inv.State.Late
 import LinkLayer.Inv.State.Unheld
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
@@ -14,7 +15,10 @@ takes only the values it reads (the clock `now`, the row's expected
 `deadline`, and the RFC record's `since` and `sent` at its address), so a
 step that keeps those keeps it. -/
 structure CacheFields (now deadline since sent : Nat) (n : nd.Neighbour6) : Prop where
-  since_eq : n.failed = false → n.since.val = since
+  since_eq : n.failed = false → n.want_ns = .Nothing → n.since.val = since
+  /-- While a solicitation is owed, the record's time may be a later one: that of
+  a call made while the solicitation waited for an address test. -/
+  since_owed : n.failed = false → n.since.val ≤ since ∧ since ≤ now
   since_le : n.since.val ≤ now
   sent_eq : n.failed = false → n.sent.val = sent
   sent_le : n.sent.val ≤ 3
@@ -24,6 +28,12 @@ structure CacheFields (now deadline since sent : Nat) (n : nd.Neighbour6) : Prop
   not_loopback : (n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe) → n.address ≠ 1#u128
   deadline_eq : n.failed = false → n.deadline.val = deadline
   spaced_le : ∀ t : U64, n.ns_spaced_from = .At t → t.val ≤ now
+
+/-- The record's time of a row that solicits no neighbor is the row's. -/
+theorem CacheFields.settled_since {now deadline since sent : Nat} {n : nd.Neighbour6}
+    (fields : CacheFields now deadline since sent n) (live : n.failed = false)
+    (rests : ¬ (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)) : n.since.val = since :=
+  fields.since_eq live (by_contra fun wants => rests (fields.want_ns_sent wants).2)
 
 /-- What `StateInv` says of the Duplicate Address Detection of one
 tentative own address `o`, by name. It takes only the values it reads (the
@@ -80,7 +90,7 @@ theorem moved_congr {n n' : _root_.Link.Calls.NdState} (h : n'.deferrals = n.def
 
 /-- Nothing is overdue at time `0`: every deadline is a time and the slack. -/
 theorem not_overdue_zero (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState) :
-    ¬ n.Overdue c 0 := by
+    ¬ Late c n 0 := by
   rintro ⟨-, ⟨_, _, _, ⟨-, h, -⟩ | ⟨-, h⟩⟩ | ⟨_, _, _, ⟨-, h⟩ | ⟨-, -, -, h⟩⟩ |
     ⟨_, _, _, -, h, -⟩ | ⟨_, _, -, -, h, -⟩ | ⟨_, _, _, h⟩⟩ <;> omega
 
@@ -89,9 +99,9 @@ deferrals and missed flag changed, and whose deferral at `t - 1` did not,
 has the same deadlines overdue at `t`. -/
 theorem overdue_with_deferrals (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
     (d : Nat → Option Bool) (m : Bool) (t : Nat) (hd : d (t - 1) = n.deferrals (t - 1)) :
-    ({ n with deferrals := d, missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t ↔
-      n.Overdue c t := by
-  unfold _root_.Link.Calls.NdState.Overdue _root_.Link.Calls.NdState.Moved
+    Late c ({ n with deferrals := d, missedDeadline := m } : _root_.Link.Calls.NdState) t ↔
+      Late c n t := by
+  unfold Late _root_.Link.Calls.NdState.Moved
     _root_.Link.Calls.NdState.AwaitsTest _root_.Link.Calls.NdState.assigned _root_.Link.Calls.NdState.tentative
     _root_.Link.Calls.NdState.test _root_.Link.Calls.NdState.dadRetryAt
   dsimp only
@@ -100,8 +110,8 @@ theorem overdue_with_deferrals (c : _root_.Link.Calls.Config) (n : _root_.Link.C
 /-- The deferral step at `t` changes no deadline overdue at `t`. -/
 theorem overdue_withDeferral (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
     (t : Nat) (src m : Bool) :
-    ({ n.withDeferral t src with missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t ↔
-      n.Overdue c t := by
+    Late c ({ n.withDeferral t src with missedDeadline := m } : _root_.Link.Calls.NdState) t ↔
+      Late c n t := by
   rcases Nat.eq_zero_or_pos t with rfl | ht
   · exact ⟨fun h => absurd h (not_overdue_zero c _), fun h => absurd h (not_overdue_zero c _)⟩
   · exact overdue_with_deferrals c n _ m t

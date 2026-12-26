@@ -18,10 +18,10 @@ theorem silentAt_step_preserves_not_overdue_nsUnsendable {c : _root_.Link.Calls.
     {q q' : _root_.Link.Calls.State} {t0 : Nat} {target : Ip6} {act}
     (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.nsUnsendable t0 target act) q')
     (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.nsUnsendable t0 target act))
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   have ht := hsil.time_eq
   have hm_false : ∀ m, _root_.Link.Calls.missedAt c q.nd t m → m = false :=

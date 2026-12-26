@@ -124,7 +124,7 @@ theorem ns_due_spec (s : ArrayLink) (n : nd.Neighbour6) (small : s.nd.own_len.va
   unfold discovery.Link.ns_due nsDueAt awaitsTest
   rw [assigned_source_eq s.nd small, Std.bind_ok, test, Std.bind_ok, spaced, ← isTested]
   by_cases waits : sourceIn (s.nd.own.val.take s.nd.own_len.val) = 0#u128 ∧ tested = true
-  · exact ⟨core.num.U64.MAX, by simp [waits], by simp [waits]⟩
+  · exact ⟨core.num.U64.MAX, by simp [waits], by simp [waits, U64.rMax_eq_max]⟩
   · exact ⟨due, by simp [waits, active], by simp [waits, dueValue, readyValue, activeAt]⟩
 
 /-- What `next_due_loop1_spec` gives about `d`. -/
@@ -214,6 +214,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (small : s.nd.own_len.val ≤ 4) :
         | Multicast | Unicast =>
           simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
           obtain ⟨ready, hready, hrv_act⟩ := ns_due_spec s { n with want_ns := _ } small
+          change ready.val = nsDueAt s.nd n.ns_spaced_from at hrv_act
           rw [hready, Std.bind_ok]
           by_cases hrlt : ready < due2
           · rw [ite_eq_left_of_eq_true _ _ (eq_true hrlt)]

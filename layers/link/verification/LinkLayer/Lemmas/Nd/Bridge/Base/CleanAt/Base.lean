@@ -55,21 +55,21 @@ theorem result_bind_eq_ok {α β : Type} {r : Result α} {f : α → Result β} 
 def CleanAt (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
     (t : Nat) : Prop :=
   q.nd.missedDeadline = false ∧
-  ¬ q.nd.Overdue c t ∧
+  ¬ Late c q.nd t ∧
   ∃ live, q.nd.owedNa.Perm live ∧
     List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live
 
 theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c s.now.val) :
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd s.now.val) :
     CleanAt c s q s.now.val :=
   ⟨hnm, hnod, clean_owedNa_of_not_overdue inv hnm hnod⟩
 
 /-- Helper: `missedAt` yields `m = false` when `missedDeadline = false` and `¬ Overdue c t`. -/
 theorem missedAt_false {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
     {t : Nat} {m : Bool} (hm : _root_.Link.Calls.missedAt c n t m)
-    (hnm : n.missedDeadline = false) (hnod : ¬ n.Overdue c t) : m = false := by
+    (hnm : n.missedDeadline = false) (hnod : ¬ Late c n t) : m = false := by
   cases hm_b : m with
   | false => rfl
   | true =>
@@ -79,14 +79,14 @@ theorem missedAt_false {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdS
 
 theorem exists_missedAt (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
     (t : Nat) : ∃ m : Bool, _root_.Link.Calls.missedAt c n t m := by
-  by_cases h : n.missedDeadline = true ∨ n.Overdue c t
+  by_cases h : n.missedDeadline = true ∨ Late c n t
   · exact ⟨true, ⟨fun _ => h, fun _ => rfl⟩⟩
   · exact ⟨false, ⟨(fun hf => by cases hf), fun h' => absurd h' h⟩⟩
 
 /-- Helper: `Overdue` is unchanged when only `missedDeadline` is updated to `false`. -/
 theorem overdue_with_missed_iff (c : _root_.Link.Calls.Config)
     (n : _root_.Link.Calls.NdState) (m : Bool) (t : Nat) :
-    ({ n with missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t ↔ n.Overdue c t :=
+    Late c ({ n with missedDeadline := m } : _root_.Link.Calls.NdState) t ↔ Late c n t :=
   Iff.rfl
 
 /-- Where selection in turn starts, what is owed to IP and the router IP was
@@ -94,20 +94,20 @@ told of are not read by `Overdue`. -/
 theorem overdue_with_nud_iff (c : _root_.Link.Calls.Config)
     (n : _root_.Link.Calls.NdState) (k : Nat) (o : List _root_.Link.Calls.Up)
     (r : Option _root_.Link.Nd.Ip6) (m : Bool) (t : Nat) :
-    ({ n with routerNext := k, owedUp := o, routerTold := r, missedDeadline := m } :
-      _root_.Link.Calls.NdState).Overdue c t ↔ n.Overdue c t :=
+    Late c ({ n with routerNext := k, owedUp := o, routerTold := r, missedDeadline := m } :
+      _root_.Link.Calls.NdState) t ↔ Late c n t :=
   Iff.rfl
 
 /-- Helper: `Overdue` is unchanged when only `failedUntil` is updated. -/
 theorem overdue_with_failedUntil_iff (c : _root_.Link.Calls.Config)
     (n : _root_.Link.Calls.NdState) (f : _root_.Link.Nd.Ip6 → Option Nat) (t : Nat) :
-    ({ n with failedUntil := f } : _root_.Link.Calls.NdState).Overdue c t ↔ n.Overdue c t :=
+    Late c ({ n with failedUntil := f } : _root_.Link.Calls.NdState) t ↔ Late c n t :=
   Iff.rfl
 
 /-- Helper: `Overdue` is unchanged when only `owedUp` is updated. -/
 theorem overdue_with_owedUp_iff (c : _root_.Link.Calls.Config)
     (n : _root_.Link.Calls.NdState) (up : List _root_.Link.Calls.Up) (t : Nat) :
-    ({ n with owedUp := up } : _root_.Link.Calls.NdState).Overdue c t ↔ n.Overdue c t :=
+    Late c ({ n with owedUp := up } : _root_.Link.Calls.NdState) t ↔ Late c n t :=
   Iff.rfl
 
 /-- Helper: `age` preserves `anycast` and never creates a new `tentative` entry or new address. -/
@@ -217,7 +217,7 @@ theorem owedNsMatched_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
 `retransTimeout`, `send`, or `upperConfirm` preserves `¬ Overdue c t` and `OwedNsMatched`. -/
 theorem nudStep_preserves_not_overdue {c : _root_.Link.Calls.Config}
     {n : _root_.Link.Calls.NdState} {t : Nat} {a : _root_.Link.Nd.Ip6}
-    {ev : _root_.Link.Nd.Host.Event} (hnod : ¬ n.Overdue c t) (hmatch : OwedNsMatched n)
+    {ev : _root_.Link.Nd.Host.Event} (hnod : ¬ Late c n t) (hmatch : OwedNsMatched n)
     (hev : ev = .reachableTimeout ∨ ev = .delayTimeout ∨ (∃ k, ev = .retransTimeout k) ∨
       (∃ r, ev = .send r) ∨ ev = .upperConfirm)
     (hconf : Bool)
@@ -227,7 +227,7 @@ theorem nudStep_preserves_not_overdue {c : _root_.Link.Calls.Config}
     let r := _root_.Link.Nd.Host.nudStep (n.cache a) ev
     let n1 := (n.setEntry t a r.1 hconf).act a r.2
     let n2 := if hsince_retrans then { n1 with since := fun x => if x = a then t else n1.since x } else n1
-    ¬ n2.Overdue c t ∧ OwedNsMatched n2 := by
+    ¬ Late c n2 t ∧ OwedNsMatched n2 := by
   intro r n1 n2
   have hcache_other : ∀ b, b ≠ a → n2.cache b = n.cache b := fun b hba => by
     dsimp only [n2, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]

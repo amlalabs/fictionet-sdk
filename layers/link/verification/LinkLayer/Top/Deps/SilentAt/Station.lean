@@ -18,10 +18,10 @@ theorem silentAt_step_preserves_not_overdue_station {c : _root_.Link.Calls.Confi
     {q q' : _root_.Link.Calls.State} {se : _root_.Link.Station.Ev}
     (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.station se) q')
     (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.station se))
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   have hb := hsil.below_nil
   have ha := hsil.above_nil

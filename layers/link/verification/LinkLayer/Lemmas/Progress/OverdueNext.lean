@@ -308,7 +308,7 @@ theorem step_overdue_next_back {c : _root_.Link.Calls.Config}
     (hslack : 1 ≤ c.timerSlack) {T : Nat} (_hT : q.arp.clock = T) (hT' : q'.arp.clock = T)
     (hdef : (q.nd.deferrals T).isSome) (hkind : NsKind q.nd)
     (hnodup : (q.nd.own.map (·.address)).Nodup)
-    (hod : q'.nd.Overdue c (T + 1)) : q.nd.Overdue c (T + 1) := by
+    (hod : LinkLayerState.Late c q'.nd (T + 1)) : LinkLayerState.Late c q.nd (T + 1) := by
   exact back_overdue (step_back hstep hne hT' hkind hnodup) (step_keeps_deferrals hstep hne) hdef hslack hod
 
 theorem runs_keep_nsKind {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
@@ -334,7 +334,7 @@ theorem runs_overdue_next_back {c : _root_.Link.Calls.Config}
     (hslack : 1 ≤ c.timerSlack) {T : Nat} (hT : q.arp.clock = T) (hT' : q'.arp.clock = T)
     (hdef : (q.nd.deferrals T).isSome) (hkind : NsKind q.nd)
     (hnodup : (q.nd.own.map (·.address)).Nodup)
-    (hod : q'.nd.Overdue c (T + 1)) : q.nd.Overdue c (T + 1) := by
+    (hod : LinkLayerState.Late c q'.nd (T + 1)) : LinkLayerState.Late c q.nd (T + 1) := by
   induction hruns with
   | nil h => subst h; exact hod
   | @snoc log q₁ q₂ ev hpre hstep ih =>

@@ -189,7 +189,8 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           have hj8 : j < 8 := by rw [List.length_set, cache_len_8] at hj; exact hj
           by_cases hja : j = at1.val
           · subst hja; rw [List.getElem_set_self]
-            refine { since_eq := fun _ => by simp [place1, q_ns, hpl_addr]
+            refine { since_eq := fun _ _ => by simp [place1, q_ns, hpl_addr]
+                     since_owed := fun _ => by simp [place1, q_ns, hpl_addr]
                      since_le := by simp [place1]
                      sent_eq := fun _ => by simp [place1, q_ns, hpl_addr, hsent1_val, hpl_cf.sent_eq hpl_live]
                      sent_le := by simp [place1, hsent1_val]; omega

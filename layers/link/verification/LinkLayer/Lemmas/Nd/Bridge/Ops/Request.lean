@@ -51,12 +51,12 @@ theorem step_request_preserves_not_overdue {c : _root_.Link.Calls.Config}
     {own' : List _root_.Link.Nd.Host.OwnAddress}
     {reports : List StackBoundary.AddressReport}
     (hstep : _root_.Link.Calls.Step c q (.request t rq own' reports) q')
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hown_valid : ∀ o ∈ q.nd.own,
       _root_.Link.Nd.isUnspecified o.address = false ∧
       _root_.Link.Nd.isLoopback o.address = false ∧
       _root_.Link.Nd.isMulticast o.address = false) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t := by
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t := by
   obtain ⟨_, m, hm, hdisj⟩ := hstep
   have hm_f : m = false := missedAt_false hm hnm hnod
   rcases hdisj with ⟨_, _, _, rfl⟩ | ⟨hall, _, _, _, _, rfl⟩
@@ -249,9 +249,9 @@ theorem step_confirm_preserves_not_overdue {c : _root_.Link.Calls.Config}
     {q q' : _root_.Link.Calls.State} {t : Nat}
     {cf : StackBoundary.Confirm}
     (hstep : _root_.Link.Calls.Step c q (.confirm t cf) q')
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hmatch : OwedNsMatched q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧ OwedNsMatched q'.nd := by
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧ OwedNsMatched q'.nd := by
   obtain ⟨_, m, hm, hcases⟩ := hstep
   have hm_f : m = false := missedAt_false hm hnm hnod
   rcases hcases with ⟨a, -, rfl⟩ | ⟨-, rfl⟩
@@ -261,8 +261,8 @@ theorem step_confirm_preserves_not_overdue {c : _root_.Link.Calls.Config}
       (fun _ => rfl) false (by simp)
     refine ⟨hm_f, ?_, ?_⟩
     · rw [overdue_with_missed_iff, hev]
-      change ¬ ({ (q.nd.setEntry t a _ _).act a _ with
-        failedUntil := fun x => if x = a then none else q.nd.failedUntil x } : _root_.Link.Calls.NdState).Overdue c t
+      change ¬ Late c ({ (q.nd.setEntry t a _ _).act a _ with
+        failedUntil := fun x => if x = a then none else q.nd.failedUntil x } : _root_.Link.Calls.NdState) t
       rw [overdue_with_failedUntil_iff]; exact hnod'
     · rw [hev]; exact hmatch'
   · exact ⟨hm_f, hnod, hmatch⟩

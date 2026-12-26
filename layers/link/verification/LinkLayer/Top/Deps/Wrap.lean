@@ -609,7 +609,7 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
     exact cleanAt_of_not_overdue inv' (le_of_eq hs1_now) hnm3 hnod3
   have clean_next : Quiet c s q → CleanAt c s q (t + 1) → CleanAt c s1 q' (t + 1) := by
     rintro quiet ⟨onTime, notLate, live, owed, agree⟩
-    have notLateNow : ¬ q.nd.Overdue c t := fun late =>
+    have notLateNow : ¬ Late c q.nd t := fun late =>
       notLate (LinkLayerProgress.overdue_mono late (Nat.le_succ t)
         (no_deferral_of_quiet inv quiet onTime (le_max_left _ _) late))
     refine cleanAt_of_not_overdue inv' (hs1_now.le.trans (Nat.le_succ t))

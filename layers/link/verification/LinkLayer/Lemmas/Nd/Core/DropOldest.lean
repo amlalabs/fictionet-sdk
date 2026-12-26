@@ -337,7 +337,7 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hstep_nud : _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) .reachableTimeout)
       (apply6QBase s q n.address after1 nd.NO_ACTIONS discovery.Confirmed.No m) := by
     refine LinkStep.nud_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], kind := Or.inl rfl, timer := ?_, missed := hm, selects := (fun hp => by rw [_root_.Link.Calls.NdState.passesRouter_reachableTimeout] at hp; cases hp), next := ?_ }⟩
-    · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.since_eq hlive]; exact hel
+    · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.settled_since hlive (by simp [hrc])]; exact hel
     · rw [_root_.Link.Calls.NdState.afterNud_of_not_passes _ (_root_.Link.Calls.NdState.passesRouter_reachableTimeout _ _ _)]
       dsimp only [apply6QBase, readConfirmed, _root_.Link.Calls.NdState.applyNud]
       rw [state_at_self q s.now.val inv.clock_eq, hq_cache_n]

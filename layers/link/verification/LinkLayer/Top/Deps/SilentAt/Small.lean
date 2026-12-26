@@ -18,10 +18,10 @@ theorem silentAt_step_preserves_not_overdue_tick {c : _root_.Link.Calls.Config} 
     {q q' : _root_.Link.Calls.State} {t0 : Nat}
     (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.tick t0) q')
     (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.tick t0))
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   have ht := hsil.time_eq
   have hm_false : ∀ m, _root_.Link.Calls.missedAt c q.nd t m → m = false :=
@@ -38,10 +38,10 @@ theorem silentAt_step_preserves_not_overdue_arpResolutionFailed {c : _root_.Link
     {q q' : _root_.Link.Calls.State} {nh}
     (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.arpResolutionFailed nh) q')
     (_hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.arpResolutionFailed nh))
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   have hm_false : ∀ m, _root_.Link.Calls.missedAt c q.nd t m → m = false :=
     silentAt_step_preserves_not_overdue_missed hnm hnod
@@ -54,10 +54,10 @@ theorem silentAt_step_preserves_not_overdue_collectDest {c : _root_.Link.Calls.C
     {q q' : _root_.Link.Calls.State} {d : Ip6}
     (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.collectDest d) q')
     (_hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.collectDest d))
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   have hm_false : ∀ m, _root_.Link.Calls.missedAt c q.nd t m → m = false :=
     silentAt_step_preserves_not_overdue_missed hnm hnod
@@ -68,10 +68,10 @@ theorem silentAt_step_preserves_not_overdue_collectRouter {c : _root_.Link.Calls
     {q q' : _root_.Link.Calls.State} {t0 : Nat} {a : Ip6} {router : Option Ip6}
     (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.collectRouter t0 a router) q')
     (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.collectRouter t0 a router))
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   have ht := hsil.time_eq
   have hm_false : ∀ m, _root_.Link.Calls.missedAt c q.nd t m → m = false :=
@@ -91,10 +91,10 @@ theorem silentAt_step_preserves_not_overdue_routerExpires {c : _root_.Link.Calls
     {q q' : _root_.Link.Calls.State} {t0 : Nat} {a : Ip6} {router : Option Ip6}
     (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.routerExpires t0 a router) q')
     (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.routerExpires t0 a router))
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
-    q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
+    q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
   have ht := hsil.time_eq
   have hm_false : ∀ m, _root_.Link.Calls.missedAt c q.nd t m → m = false :=

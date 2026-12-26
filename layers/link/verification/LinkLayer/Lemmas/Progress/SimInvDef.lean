@@ -60,7 +60,7 @@ theorem sim_step_resolve {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       simp [hne]
     simpa [q', r, nudStep, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] using
       congrArg (· ++ [(a, Action.multicastNs)]) hfilt
-  have hnod' : ¬ q'.nd.Overdue c cur_t := by
+  have hnod' : ¬ Late c q'.nd cur_t := by
     rintro ⟨-, ⟨x, d, htest, hcase⟩ | ⟨x, en, hcx, hcase⟩ | ⟨x, act, hxmem, hlt⟩ | ⟨s', hs', hany', hready', hlt'⟩ | h5⟩
     · exact si.not_overdue ⟨si.ipv6_enabled, Or.inl ⟨x, d, htest, hcase⟩⟩
     · rw [hcache'] at hcx
@@ -215,7 +215,7 @@ theorem sim_step_nsUnsendable {c : _root_.Link.Calls.Config} {dom rdom : List Ip
     have heq := si.owedNs_uniq a act' act hmem0 hmem
     subst heq
     exact (List.Nodup.not_mem_erase si.owedNs_nodup) h
-  have hnod' : ¬ q'.nd.Overdue c cur_t := by
+  have hnod' : ¬ Late c q'.nd cur_t := by
     rintro ⟨-, h1 | ⟨x, en, hcx, hcase⟩ | ⟨x, act', hxmem, hlt⟩ | h4⟩
     · exact si.not_overdue ⟨si.ipv6_enabled, Or.inl h1⟩
     · by_cases hxa : x = a
@@ -305,7 +305,7 @@ structure SimStepDadNsPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom
 /-- Priority 5a-0: send a DAD NS at `next_t` for a tentative address with `d.sent = 0`. -/
 theorem sim_step_dadNs {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t next_t : Nat}
-    (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ q.nd.Overdue c next_t)
+    (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t) (hnod_next : ¬ Late c q.nd next_t)
     {o : OwnAddress} (ho : o ∈ q.nd.own) {d : Dad} (hst : o.status = .tentative d) (hs0 : d.sent = 0)
     (hdue : max (match (q.nd.dadTimes o.address).getLast? with
       | none => q.nd.started o.address
@@ -379,7 +379,7 @@ theorem sim_step_dadNs {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
             · cases z.status <;> simp
             · exact ih
       exact hfeq q.nd.own
-  have hnod' : ¬ q'.nd.Overdue c next_t := by
+  have hnod' : ¬ Late c q'.nd next_t := by
     rintro ⟨-, ⟨x, d', htx, hcas⟩ | h2 | h3 | ⟨s', hs', hany', hready', hlt'⟩ | h5⟩
     · rw [htest'] at htx
       by_cases hxa : x = a
