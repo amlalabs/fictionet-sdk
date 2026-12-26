@@ -5,7 +5,7 @@ import StackProofs.Effect.Stack.FreshIp
 /-! # Full field readback for the configured bare-IP loopback interface
 
 Composes `bare_ip_loopback_interface` (`InterfaceOf.new` at `7172#usize / 6000#usize`
-with `bareIpLoopbackDevice`) and `InterfaceOf.set_ip_addrs` installing `192.0.2.1/32`
+with `bareIpLoopbackDevice`) and `InterfaceOf.give_ip_addrs` installing `192.0.2.1/32`
 (`bareIpLoopbackCidrs`, made into `bareIpLoopbackAddressing`), exposing every link, IP, clock, address, size, and
 generation field needed to execute actual `InterfaceOf.poll` egress and ingress. -/
 
@@ -70,12 +70,12 @@ private theorem copied_stack_extra {R MB : Usize} (s next : Stack R MB)
   exact ⟨by rw [hS4, hS6], marked.1, aux_gen_set_marked marked, rfl⟩
 
 /-- Complete state readback of the bare-IP loopback interface after public
-`InterfaceOf.new` and `InterfaceOf.set_ip_addrs` installing `192.0.2.1/32`. -/
+`InterfaceOf.new` and `InterfaceOf.give_ip_addrs` installing `192.0.2.1/32`. -/
 structure BareIpLoopbackConfigured (s0 next : iface.InterfaceOf R0 MB0)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) : Prop where
   ifaceNew : iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
     ok (some s0, ⟨[], none⟩)
-  ifaceSetIpAddrs : iface.InterfaceOf.set_ip_addrs s0 bareIpLoopbackCidrs = ok (true, next)
+  ifaceSetIpAddrs : iface.InterfaceOf.give_ip_addrs s0 bareIpLoopbackCidrs = ok (true, next)
   nowEq : next.now = stamp
   changedFalse : next.changed = false
   addressingEq : next.cx.addressing = bareIpLoopbackAddressing
@@ -136,7 +136,7 @@ private theorem empty_prefix_arr {α : Type} {n : Usize} (a : Array α n) :
   rw [run]; congr 1; apply Slice.ext; rw [value.1]; simp [initEmptySlice, List.slice]
 
 /-- Constructive witness of `BareIpLoopbackConfigured` from actual public
-`InterfaceOf.new` and `InterfaceOf.set_ip_addrs`. -/
+`InterfaceOf.new` and `InterfaceOf.give_ip_addrs`. -/
 theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) :
     ∃ s0 next, BareIpLoopbackConfigured s0 next sources ports ipv4Ids stamp := by

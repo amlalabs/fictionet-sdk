@@ -63,8 +63,8 @@ theorem PublicCall.given_after {before after : p.State} (call : PublicCall p bef
         | _ => before.ifaceState.cx.given_routes.list) := by
   have kept := call.context_kept
   cases call with
-  | setIpAddrs cidrs answer next ran =>
-    rcases set_ip_addrs_made ran with ⟨-, rfl, same⟩ | ⟨addrs, _, _, _, _, _, mid, listed, -, -, -, taken, same⟩
+  | setIpAddrs cidrs answer next _ ran =>
+    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨-, rfl, same⟩ | ⟨addrs, _, _, _, _, _, mid, listed, -, -, -, taken, same⟩
     · exact ⟨congrArg (fun i : p.Iface => i.cx.given_addrs.list) same,
         congrArg (fun i : p.Iface => i.cx.given_routes.list) same⟩
     rcases taken with ⟨-, rfl, rfl⟩ | ⟨-, configured⟩

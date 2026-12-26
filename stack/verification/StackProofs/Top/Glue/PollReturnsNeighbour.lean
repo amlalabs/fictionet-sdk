@@ -38,16 +38,17 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
   | pollDelay _ _ _ ran =>
     refine ⟨_, ?_, rfl⟩
     obtain ⟨_, rfl⟩ := PollDelayRead.of_run ran; exact .untouched rfl
-  | setIpAddrs _ answer _ ran =>
-    rcases set_ip_addrs_made ran with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, _, ⟨_, rfl, rfl⟩ | ⟨_, configured⟩, rfl⟩
+  | setIpAddrs _ answer _ _ ran =>
+    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, _, ⟨_, rfl, rfl⟩ | ⟨_, configured⟩, rfl⟩
     · exact ⟨before.ifaceState, .untouched rfl, rfl⟩
     · exact ⟨before.ifaceState, .untouched rfl, rfl⟩
     · exact ⟨mid, .configure configured, by cases answer <;> rfl⟩
   | setRoutes _ _ _ ran =>
     refine ⟨_, ?_, rfl⟩
     exact .untouched (congrArg (·.link) (set_routes_frame ran).1)
-  | setAnyIp _ _ ran =>
+  | setAnyIp _ _ _ ran =>
     refine ⟨_, ?_, rfl⟩
+    replace ran := (StackEffect.set_any_ip_ran ran).1
     unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at ran
     obtain ⟨_, passes, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, _, passes⟩ := Library.bind_ok_inv passes

@@ -18,8 +18,8 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
   {seen : List (PublicObservation p)} {steps : List TcpLayerTopJoin.TcpSettleEv}
 
-private theorem sync_texts (reached : PublicReached p before m) {synced : p.Sockets}
-    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok synced) :
+private theorem sync_texts (reached : PublicReached p before m) {s : p.Iface} (mtu : s.cx.device_ip_mtu = m.base.mtu)
+    {synced : p.Sockets} (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp s before.sockets = ok synced) :
     PublicTextStood m before.sockets.tcp.host synced.tcp.host steps := by
   obtain ⟨needs, -, sync⟩ := public_sync_sockets_of_run ran
   cases needs with
@@ -28,7 +28,7 @@ private theorem sync_texts (reached : PublicReached p before m) {synced : p.Sock
     exact .same rfl
   | true =>
     obtain ⟨_, _, _, slow⟩ := sync_sockets_slow_factor sync
-    obtain ⟨live, texts⟩ := reached.tcp.synced reached.lower.deviceMtu slow
+    obtain ⟨live, texts⟩ := reached.tcp.synced mtu slow
     obtain ⟨⟨_, _, top, _⟩, _⟩ := id live
     rw [List.append_nil] at texts
     rw [PublicTextStood, tcpAtMtu_self top.clock_inv.device_mtu_eq]
@@ -48,7 +48,14 @@ private theorem PublicCall.texts (reached : PublicReached p before m)
     (other : call.layerFree = true ∨ (∃ record, call.UdpCallsOf m record) ∨ call.UdpMadeOf m next seen ∨
       call.SettingOf m next seen) : PublicTextStood m before.sockets.tcp.host after.sockets.tcp.host steps := by
   cases call with
-  | syncSockets _ ran => exact sync_texts reached ran
+  | syncSockets _ ran => exact sync_texts reached reached.lower.deviceMtu ran
+  | setAnyIp _ _ _ ran =>
+    obtain ⟨-, same, syncs⟩ := StackEffect.set_any_ip_ran ran
+    exact sync_texts reached ((congrArg (·.cx.device_ip_mtu) same).trans reached.lower.deviceMtu) syncs
+  | setIpAddrs _ _ _ _ ran =>
+    obtain ⟨gives, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    · exact .same rfl
+    · exact sync_texts reached ((set_ip_addrs_keeps_device_mtu gives).trans reached.lower.deviceMtu) syncs
   | learnNeighbour4 _ _ _ _ ran => exact unblocked_texts reached (stack_learn_neighbour4_told ran).2
   | addTcp _ _ ran => exact .same (add_tcp_keeps_host ran).2
   | takeTcpIcmpError handle _ _ _ ran =>

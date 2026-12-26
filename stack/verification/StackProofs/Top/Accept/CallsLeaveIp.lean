@@ -61,7 +61,7 @@ theorem PublicCall.leaves_ip {before after : p.State} {m : PublicModel p} (call 
   case pollAt ran => exact same_leaves (congrArg (·.stack) (PollAtRead.of_run ran).2)
   case pollDelay ran => exact same_leaves (congrArg (·.stack) (PollDelayRead.of_run ran).2)
   case setRoutes ran => exact same_leaves (set_routes_frame ran).1
-  case setAnyIp ran => exact any_ip_leaves ran
+  case setAnyIp ran => exact any_ip_leaves (StackEffect.set_any_ip_ran ran).1
   case joinGroup4 group _ _ ran => exact group_leaves reached (call := .join4 group) ran
   case joinGroup6 group _ _ ran => exact group_leaves reached (call := .join6 group) ran
   case leaveGroup4 group _ _ ran => exact group_leaves reached (call := .leave4 group) ran

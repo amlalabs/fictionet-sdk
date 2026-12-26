@@ -49,7 +49,7 @@ theorem call_items {p : PublicProfile} {before after : p.State} {call : PublicCa
       exact ⟨_, settings.2.2.2.2.2.2.items.append (.of_ran run items)⟩
     · obtain ⟨items, read, _⟩ := UdpItemsOf.of_crossing (events.crossed (PublicUdpCrossing.nil (old := [])))
       exact ⟨items, by rw [(udpSendSeen_udp run added).2]; simpa using read⟩
-  | setting _ _ _ _ named => exact ⟨[], named.udpSilent.items⟩
+  | setting _ _ _ _ named => exact ⟨[], named.quiet.udpSilent.items⟩
 
 #print axioms call_items
 

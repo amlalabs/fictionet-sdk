@@ -108,15 +108,15 @@ theorem squats_refuted : ¬ AddressesMeetTheirUse squats := by
   obtain ⟨iface0, ss, ⟨start⟩⟩ := some_start
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   -- `any_ip` is off, by a call.
-  obtain ⟨stack, ran⟩ := first.setAnyIp_returns false
-  let n : NetOf Lo := { iface := { core := { iface0 with stack } }, sockets := ss }
+  obtain ⟨core, sockets, ran⟩ := first.setAnyIp_returns (addressesSet_owned _ _ _ _) false
+  let n : NetOf Lo := { iface := { core }, sockets }
   have off : nativeNetwork.anyIp Lo n = ok false := by
     change fictionet_net.net.Net.any_ip Lo.tcp Lo.udp n = ok false
     simp only [fictionet_net.net.Net.any_ip, fictionet_net.iface.InterfaceOf.any_ip, StackEffect.interface_stack_eq,
       Std.bind_ok, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, n]
-    rw [(ipNativeUnifiedRel_any_ip (before := iface0.stack) first.lower.lower.ip ran).2.ip]
+    rw [(ipNativeUnifiedRel_any_ip (before := iface0.stack) first.lower.lower.ip (StackEffect.set_any_ip_ran ran).1).2.ip]
   have unusable := meets.leftOut Lo n _ (Slice.from [] (by scalar_tac))
-    ⟨_, _, ⟨start⟩, .cons (.setAnyIp false stack ran) (.nil _), by show (1 + 0 : Nat) < 2 ^ 61; decide⟩ rfl off one_
+    ⟨_, _, ⟨start⟩, .cons (.setAnyIp false core sockets ran) (.nil _), by show (1 + 0 : Nat) < 2 ^ 61; decide⟩ rfl off one_
     (fun zero => absurd (zero 1#u8 (by simp)) (by decide)) (by simp)
   have held := holding_ones n ones 1#usize (by decide)
   cases Library.ok_inj (unusable.sends.symm.trans held)

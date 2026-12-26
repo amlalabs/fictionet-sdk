@@ -72,7 +72,7 @@ theorem commits_asked {before after : p.State} {call : PublicCall p before after
     obtain ⟨rfl, -⟩ := held.routes_due at_.lower.tablesReady run
     have asked := at_.lower.commitAsked held.shown.2.four run.native
     rwa [same.trans low.addressing.symm] at asked
-  case setIpAddrs cidrs answer next ran =>
+  case setIpAddrs cidrs answer next _ ran =>
     cases answer with
     | false => rw [(low.2.2.1 rfl).2] at here; cases here
     | true =>
@@ -80,7 +80,7 @@ theorem commits_asked {before after : p.State} {call : PublicCall p before after
       · rw [none_] at here; cases here
       rw [one] at here
       cases List.mem_singleton.mp here
-      rcases set_ip_addrs_made ran with ⟨-, no, -⟩ | ⟨_, _, _, _, _, _, _, listed, split, fits, routed, -, -⟩
+      rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨-, no, -⟩ | ⟨_, _, _, _, _, _, _, listed, split, fits, routed, -, -⟩
       · cases no
       obtain ⟨shown, native⟩ := set_ip_addrs_shown ran listed split routed
       change CommitAsked next.cx.addressing _

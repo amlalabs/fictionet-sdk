@@ -43,9 +43,9 @@ theorem PublicCall.limit_after {before after : p.State} {m : PublicModel p}
   case pollMaintenance ran => exact PublicCall.pollMaintenance_limit reached ran
   case pollAt ran => exact PublicCall.pollAt_limit ran
   case pollDelay ran => exact PublicCall.pollDelay_limit ran
-  case setIpAddrs ran => exact PublicCall.setIpAddrs_limit ran
+  case setIpAddrs ran => exact PublicCall.setIpAddrs_limit (StackEffect.set_ip_addrs_ran ran).1
   case setRoutes ran => exact PublicCall.setRoutes_limit ran
-  case setAnyIp ran => exact PublicCall.setAnyIp_limit ran
+  case setAnyIp ran => exact PublicCall.setAnyIp_limit (StackEffect.set_any_ip_ran ran).1
   case joinGroup4 ran => exact PublicCall.joinGroup4_limit reached ran
   case joinGroup6 ran => exact PublicCall.joinGroup6_limit reached ran
   case leaveGroup4 ran => exact PublicCall.leaveGroup4_limit reached ran

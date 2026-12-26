@@ -116,11 +116,13 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
     ∃ (answer : Option time.Duration) (next : p.Iface), iface.InterfaceOf.poll_delay p.tcp p.udp
       before.ifaceState timestamp before.sockets = ok (answer, next)
   | .setIpAddrs cidrs =>
-    ∃ (answer : Bool) (next : p.Iface), iface.InterfaceOf.set_ip_addrs before.ifaceState cidrs = ok (answer, next)
+    ∃ (answer : Bool) (next : p.Iface) (told : p.Sockets),
+      iface.InterfaceOf.set_ip_addrs p.tcp p.udp before.ifaceState cidrs before.sockets = ok (answer, next, told)
   | .setRoutes routes =>
     ∃ (answer : Bool) (next : p.Iface), iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)
   | .setAnyIp on =>
-    ∃ (next : Stack p.R p.MB), Stack.set_any_ip before.ifaceState.stack on = ok next
+    ∃ (next : p.Iface) (told : p.Sockets),
+      iface.InterfaceOf.set_any_ip p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)
   | .joinGroup4 group =>
     ∃ (answer : Bool) (next : Stack p.R p.MB), Stack.join_group4 before.ifaceState.stack group = ok (answer,
       next)
@@ -310,9 +312,9 @@ def PublicCall.ask {p : PublicProfile} {before after : p.State} : PublicCall p b
   | .syncSockets _ _ => .syncSockets
   | .pollAt timestamp _ _ _ => .pollAt timestamp
   | .pollDelay timestamp _ _ _ => .pollDelay timestamp
-  | .setIpAddrs cidrs _ _ _ => .setIpAddrs cidrs
+  | .setIpAddrs cidrs _ _ _ _ => .setIpAddrs cidrs
   | .setRoutes routes _ _ _ => .setRoutes routes
-  | .setAnyIp on _ _ => .setAnyIp on
+  | .setAnyIp on _ _ _ => .setAnyIp on
   | .joinGroup4 group _ _ _ => .joinGroup4 group
   | .joinGroup6 group _ _ _ => .joinGroup6 group
   | .leaveGroup4 group _ _ _ => .leaveGroup4 group
@@ -403,14 +405,14 @@ theorem PublicAsk.Returns.call {p : PublicProfile} {before : p.State} {ask : Pub
     obtain ⟨answer, next, ran⟩ := returns
     exact ⟨_, .pollDelay timestamp answer next ran, rfl⟩
   case setIpAddrs cidrs =>
-    obtain ⟨answer, next, ran⟩ := returns
-    exact ⟨_, .setIpAddrs cidrs answer next ran, rfl⟩
+    obtain ⟨answer, next, told, ran⟩ := returns
+    exact ⟨_, .setIpAddrs cidrs answer next told ran, rfl⟩
   case setRoutes routes =>
     obtain ⟨answer, next, ran⟩ := returns
     exact ⟨_, .setRoutes routes answer next ran, rfl⟩
   case setAnyIp on =>
-    obtain ⟨next, ran⟩ := returns
-    exact ⟨_, .setAnyIp on next ran, rfl⟩
+    obtain ⟨next, told, ran⟩ := returns
+    exact ⟨_, .setAnyIp on next told ran, rfl⟩
   case joinGroup4 group =>
     obtain ⟨answer, next, ran⟩ := returns
     exact ⟨_, .joinGroup4 group answer next ran, rfl⟩

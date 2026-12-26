@@ -13,7 +13,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 theorem set_ip_addrs_shown {R MB : Usize} {before next : iface.InterfaceOf R MB} {cidrs : Slice given.GivenCidr}
-    (ran : iface.InterfaceOf.set_ip_addrs before cidrs = ok (true, next)) {addrs v4 n4 v6 n6 routing}
+    (ran : iface.InterfaceOf.give_ip_addrs before cidrs = ok (true, next)) {addrs v4 n4 v6 n6 routing}
     (listed : given.GivenAddrs.of cidrs = ok (some addrs))
     (split : given.GivenAddrs.split addrs = ok (v4, n4, v6, n6))
     (routed : given.GivenRoutes.routing before.cx.given_routes addrs = ok routing) :

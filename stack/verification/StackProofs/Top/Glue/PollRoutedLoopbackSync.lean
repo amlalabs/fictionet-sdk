@@ -2,6 +2,7 @@ import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollRoutedLoopbackPolled
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePollOps
 import StackProofs.Top.Glue.PollBareIpLoopbackReceiveFinish
+import StackProofs.Top.Glue.PollBareIpLoopbackSocketSync
 import StackProofs.Top.Glue.PollStandardOwnedSocketConstructor
 import StackProofs.Top.Glue.PollInitialSockets
 import StackProofs.Top.Glue.PollUdpSendLimits
@@ -26,39 +27,11 @@ namespace StackGlue.Poll
 local notation "R0" => (7172#usize)
 local notation "MB0" => (6000#usize)
 
-private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
-    (first : run = ok a) (rest : f a = target) :
-    (do let x ← run; f x) = target := by
-  rw [first, Std.bind_ok, rest]
-
 private abbrev udpMem := vecUdpMemory .Off
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 /-- A UDP row of the standard owned socket set. -/
 abbrev RoutedUdpRow := fictionet_layer_udp.Socket (alloc.vec.Vec fictionet_layer_udp.Meta)
   (alloc.vec.Vec U8)
-private abbrev metaRead := udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
-private abbrev metaWrite := udpMem.coreconvertAsMutSelf_MetaSliceMetaInst
-private abbrev payRead := udpMem.coreconvertAsRefSelf_PayloadSliceU8Inst
-private abbrev payWrite := udpMem.coreconvertAsMutSelf_PayloadSliceU8Inst
-
-private theorem udp_reads_addresses (ad : UdpAddresses) :
-    UdpEffect.ReadsAs udpMem.AddressListInst ad ⟨ad.v4.to_slice, ad.v6.to_slice, ad.any_ip⟩ := by
-  refine ⟨rfl, rfl, ?_⟩
-  change fictionet_layer_udp.memory.Addresses.Insts.Fictionet_layer_udpMemoryAddressList.any_ip
-    (Array.Insts.CoreConvertAsRefSlice U32 4#usize)
-    (Array.Insts.CoreConvertAsRefSlice U128 4#usize) ad = ok ad.any_ip
-  unfold fictionet_layer_udp.memory.Addresses.Insts.Fictionet_layer_udpMemoryAddressList.any_ip
-  rfl
-
-/-- Word that the way is free, to owned sockets with nothing deferred: TCP's next turn runs. -/
-theorem owned_unblocked_cold (ss : AppVecSockets)
-    (tcpCold : ss.tcp.host.deferred_mask = 0#u8) (udpCold : ss.udp.udp.deferred_at = core.num.U64.MAX) :
-    sockets.upper.SocketSet.unblocked_cold vecTcpSocketsMemory udpSockMem ss =
-      ok { ss with tcp := { ss.tcp with due_at := 0#u64, input := true, touched := true } } := by
-  unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
-    sockets.udp.UdpSockets.unblock
-  simp [tcpCold, udpCold]
 
 /-- A UDP row after the source check of the routed loopback's synchronization:
 unbound, IPv4 source held, IPv6 source unchecked. -/
@@ -94,90 +67,10 @@ theorem routed_sync_rows (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (
           config_gen := gen } ∧
       facade.aux_gen_set ifc.stack.config_gen false = ok gen ∧
       rows.slice.val = [routedCheckedRow x, routedCheckedRow x] := by
-  let ad := ifc.stack.addresses
-  let u0 : AppVecUdpState :=
-    { ss.udp.udp with source4 := bareIpLoopbackCidr.address, source6 := 0#u128, addresses := ad }
-  let uSized : AppVecUdpState := { u0 with size4_max := 1480#usize, size6_max := 1460#usize }
-  have hRowCount : udpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count uSized.rows = ok 2#usize := by
-    change (do let s ← ok uSized.rows.slice; ok s.len) = ok 2#usize
-    rw [Std.bind_ok]
-    congr 1
-    apply UScalar.eq_of_val_eq
-    change ss.udp.udp.rows.slice.val.length = 2
-    rw [hRows]
-    rfl
-  have hVal : uSized.rows.slice.val = [x, x] := hRows
-  have hR0At : uSized.rows.slice.val[(0#usize : Usize).val]? = some x := by rw [hVal]; rfl
-  have hR1At : uSized.rows.slice.val[(1#usize : Usize).val]? = some x := by rw [hVal]; rfl
-  let x' : RoutedUdpRow := { x with address := none, checked4 := .Held, checked6 := .Unchecked }
-  let rows1 := alloc.vec.Vec.mk (uSized.rows.slice.set_opt 0#usize (some x'))
-  let rows2 := alloc.vec.Vec.mk (rows1.slice.set_opt 1#usize (some x'))
-  have hSrc4Of : fictionet_layer_udp.source4_of udpMem.AddressListInst bareIpLoopbackCidr.address ad =
-      ok bareIpLoopbackCidr.address := by
-    rw [UdpEffect.source4_of_eq (udp_reads_addresses ad)]
-    simp [UdpEffect.source4Of, show bareIpLoopbackCidr.address ≠ 0#u32 by unfold bareIpLoopbackCidr; decide]
-  have hCheckSrc : fictionet_layer_udp.Udp.check_sources udpMem uSized =
-      ok { uSized with rows := rows2 } := by
-    unfold fictionet_layer_udp.Udp.check_sources
-    refine thenOk hSrc4Of (thenOk hRowCount ?_)
-    have hMut0 : udpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut uSized.rows 0#usize =
-        ok (some x, fun item => alloc.vec.Vec.mk (uSized.rows.slice.set_opt 0#usize item)) := by
-      change layer.Rows.Blanket.row_mut (alloc.vec.Vec.Insts.CoreConvertAsRefSlice RoutedUdpRow)
-        (alloc.vec.Vec.Insts.CoreConvertAsMutSlice RoutedUdpRow) uSized.rows 0#usize = _
-      unfold layer.Rows.Blanket.row_mut
-      refine thenOk (a := (uSized.rows.slice, alloc.vec.Vec.mk)) rfl ?_
-      have hGet : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice RoutedUdpRow)
-          uSized.rows.slice 0#usize =
-          ok (some x, fun item => uSized.rows.slice.set_opt 0#usize item) := by
-        change ok (uSized.rows.slice.val[(0#usize).val]?, fun item => uSized.rows.slice.set_opt 0#usize item) = _
-        rw [hR0At]
-      exact thenOk hGet rfl
-    have hR1At1 : rows1.slice.val[(1#usize).val]? = some x := by
-      change (uSized.rows.slice.set_opt 0#usize (some x')).val[1]? = some x
-      rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some]
-      simpa using hR1At
-    have hMut1 : udpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut rows1 1#usize =
-        ok (some x, fun item => alloc.vec.Vec.mk (rows1.slice.set_opt 1#usize item)) := by
-      change layer.Rows.Blanket.row_mut (alloc.vec.Vec.Insts.CoreConvertAsRefSlice RoutedUdpRow)
-        (alloc.vec.Vec.Insts.CoreConvertAsMutSlice RoutedUdpRow) rows1 1#usize = _
-      unfold layer.Rows.Blanket.row_mut
-      refine thenOk (a := (rows1.slice, alloc.vec.Vec.mk)) rfl ?_
-      have hGet : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice RoutedUdpRow)
-          rows1.slice 1#usize =
-          ok (some x, fun item => rows1.slice.set_opt 1#usize item) := by
-        change ok (rows1.slice.val[(1#usize).val]?, fun item => rows1.slice.set_opt 1#usize item) = _
-        rw [hR1At1]
-      exact thenOk hGet rfl
-    have hCheck0 := bare_ip_loopback_check_empty_send x ad hxAddr hxTx
-    have hCheck1 := bare_ip_loopback_check_empty_send x ad hxAddr hxTx
-    have hLoop : fictionet_layer_udp.Udp.check_sources_loop udpMem uSized.rows
-        bareIpLoopbackCidr.address 0#u128 ad 2#usize 0#usize = ok rows2 := by
-      rw [fictionet_layer_udp.Udp.check_sources_loop]
-      simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte]
-      refine thenOk hMut0 (thenOk (a := rows1) (thenOk hCheck0 rfl)
-        (thenOk (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) ?_))
-      rw [fictionet_layer_udp.Udp.check_sources_loop]
-      simp only [show (1#usize : Usize) < 2#usize by decide, ↓reduceIte]
-      refine thenOk hMut1 (thenOk (a := rows2) (thenOk hCheck1 rfl)
-        (thenOk (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl) ?_))
-      rw [fictionet_layer_udp.Udp.check_sources_loop]
-      simp
-    rw [show uSized.addresses = ad from rfl, show uSized.source4 = bareIpLoopbackCidr.address from rfl,
-      show uSized.source6 = 0#u128 from rfl]
-    exact thenOk hLoop rfl
-  have hRows2 : rows2.slice.val = [x', x'] := by
-    change ((uSized.rows.slice.set_opt 0#usize (some x')).set_opt 1#usize (some x')).val = _
-    rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some, Slice.set_opt_val_eq, CodecMeaning.set_opt_some]
-    simp [hVal]
-  let uChecked : AppVecUdpState := { uSized with rows := rows2 }
-  let udpSynced := { ss.udp with udp := uChecked }
-  obtain ⟨gen, genCall, _⟩ := has_aux_flag_aux_gen_set ifc.stack.config_gen false
-  refine ⟨rows2, gen, ?_, genCall, hRows2⟩
-  exact sync_sockets_slow_iff.2 ⟨ad, uChecked, false, gen,
-    { stored := rfl
-      checks := by unfold syncedUdp; rw [hSources, hSizes]; exact hCheckSrc
-      flag := tcp_loopback_has_aux_flag_false_of_clear _ hClear, keeps := genCall
-      unblocked := owned_unblocked_cold _ hTcpDef hUdpDef }⟩
+  have checked := bare_ip_loopback_check_empty_send x ifc.stack.addresses hxAddr hxTx
+  obtain ⟨rows, gen, run, now_, genCall, _⟩ := bare_ip_loopback_sync_pair ifc ss x x _ _ hSources hSizes hRows hTcpDef
+    hUdpDef (tcp_loopback_has_aux_flag_false_of_clear _ hClear) checked checked
+  exact ⟨rows, gen, run, genCall, now_⟩
 
 /-- The frame cycle of the routed loopback's first poll: the drain moves the
 IP clock, the TCP turn finds nothing, and the poll reports a change only if an

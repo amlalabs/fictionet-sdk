@@ -162,9 +162,9 @@ theorem settingTimeOfBuild_refused : ¬ MeetsIpClock settingTimeOfBuild := by
   intro meets
   obtain ⟨fresh, start, built, _⟩ := built_at someSources somePorts ⟨zeroKey⟩ noTime
   obtain ⟨answer, mid, polled⟩ := poll_returns start (.nil fresh) five
-  obtain ⟨next, set⟩ := public_net_calls_return start (.cons (.poll five answer mid polled) (.nil _))
-    (.setAnyIp true) trivial
-  have at_ := (meets.2 _ _ _ start (.cons (.poll five answer mid polled) (.cons (.setAnyIp true next set) (.nil _)))).2.1
+  obtain ⟨next, told, set⟩ := public_net_calls_return start (.cons (.poll five answer mid polled) (.nil _))
+    (.setAnyIp true) (addressesSet_owned _ _ _ _)
+  have at_ := (meets.2 _ _ _ start (.cons (.poll five answer mid polled) (.cons (.setAnyIp true next told set) (.nil _)))).2.1
   obtain ⟨made, listed⟩ := at_.listed
   have timed := at_.timed _ listed
   obtain ⟨_, ⟨steps, native, rfl⟩, now, millis, rfl⟩ := listed
@@ -189,10 +189,10 @@ theorem emptyIngressForgets_refused : ¬ MeetsIpClock emptyIngressForgets := by
     | frame receive =>
       rw [run.device, empty] at receive
       cases congrArg Prod.fst (Library.ok_inj receive)
-  obtain ⟨next, set⟩ := public_net_calls_return start (.cons (.pollIngressSingle five .None mid polled) (.nil _))
-    (.setAnyIp true) trivial
+  obtain ⟨next, told, set⟩ := public_net_calls_return start (.cons (.pollIngressSingle five .None mid polled) (.nil _))
+    (.setAnyIp true) (addressesSet_owned _ _ _ _)
   have at_ := (meets.2 _ _ _ start
-    (.cons (.pollIngressSingle five .None mid polled) (.cons (.setAnyIp true next set) (.nil _)))).2.1
+    (.cons (.pollIngressSingle five .None mid polled) (.cons (.setAnyIp true next told set) (.nil _)))).2.1
   obtain ⟨made, listed⟩ := at_.listed
   have timed := at_.timed _ listed
   obtain ⟨_, ⟨steps, native, rfl⟩, now, kept, rfl⟩ := listed

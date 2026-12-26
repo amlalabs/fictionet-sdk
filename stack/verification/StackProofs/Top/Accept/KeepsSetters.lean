@@ -13,8 +13,8 @@ import TcpLayer.Top.Join.HoldersSteps
 `KeepsProgram` for `setIpAddrs`, `setRoutes`, `setAnyIp`, the four group calls, `setReassemblyTimeout`,
 `setReceiveLimit`, `setHardwareAddr`, `learnNeighbour4`, `drawPort` and `syncSockets`. They show nothing of TCP, and
 nothing passes UDP's sides (`QuietTransports`). What the program set is held after every call
-(`SettingsHeld.step`); the sockets' part comes from `ProgramOf.frame_entries`, since only `learnNeighbour4` and
-`syncSockets` touch the socket set, and they leave the entries. The native runs are `stack/tests/accept_interface.rs`.
+(`SettingsHeld.step`); the sockets' part comes from `ProgramOf.frame_entries`, since only `setIpAddrs`,
+`setAnyIp`, `learnNeighbour4` and `syncSockets` touch the socket set, and they leave the entries. The native runs are `stack/tests/accept_interface.rs`.
 
 Calls of the step law, not a clause of the whole-stack statement. -/
 
@@ -78,20 +78,40 @@ private theorem keeps_setting (call : PublicCall p before after) (sets : setsInt
   exact keeps_interface stands shown quiet read tells clock entries noFrame call_.1 call_.2.1 call_.2.2
     fun _ last => nomatch (unsettled.symm.trans last)
 
+/-- A sync leaves the entries of the sockets. -/
+private theorem sameEntries_synced {iface : p.Iface} {set synced : p.Sockets}
+    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp iface set = ok synced) : SameEntries set synced := by
+  obtain ⟨needs, _, slow⟩ := public_sync_sockets_of_run ran
+  cases needs with
+  | false => cases Library.ok_inj slow; exact .refl _
+  | true =>
+    have done := sync_sockets_slow_return slow
+    exact
+      { tcp := by rw [done.fields]
+        rows := .trans (.of_rows (by rfl)) (.of_unblocked p.storage.tcpLayer done.tcpHost)
+        epoch := by rw [done.fields]
+        now := by rw [done.fields]
+        udp := by rw [done.fields]
+        queues := (public_sync_udp_aged p.storage.udpLayer ran).rows }
+
 theorem keepsProgram_setIpAddrs (cidrs : Slice fictionet_layer_ip.given.GivenCidr) (answer : Bool) (next : p.Iface)
-    (ran : iface.InterfaceOf.set_ip_addrs before.ifaceState cidrs = ok (answer, next)) :
-    KeepsProgram o s (PublicCall.setIpAddrs (p := p) (before := before) cidrs answer next ran) :=
-  keeps_setting (.setIpAddrs cidrs answer next ran) rfl (.refl _)
+    (told : p.Sockets)
+    (ran : iface.InterfaceOf.set_ip_addrs p.tcp p.udp before.ifaceState cidrs before.sockets = ok (answer, next, told)) :
+    KeepsProgram o s (PublicCall.setIpAddrs (p := p) (before := before) cidrs answer next told ran) := by
+  refine keeps_setting (.setIpAddrs cidrs answer next told ran) rfl ?_
+  obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+  · exact .refl _
+  · exact sameEntries_synced syncs
 
 theorem keepsProgram_setRoutes (routes : Slice fictionet_layer_ip.given.GivenRoute) (answer : Bool) (next : p.Iface)
     (ran : iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)) :
     KeepsProgram o s (PublicCall.setRoutes (p := p) (before := before) routes answer next ran) :=
   keeps_setting (.setRoutes routes answer next ran) rfl (.refl _)
 
-theorem keepsProgram_setAnyIp (on : Bool) (next : Stack p.R p.MB)
-    (ran : Stack.set_any_ip before.ifaceState.stack on = ok next) :
-    KeepsProgram o s (PublicCall.setAnyIp (p := p) (before := before) on next ran) :=
-  keeps_setting (.setAnyIp on next ran) rfl (.refl _)
+theorem keepsProgram_setAnyIp (on : Bool) (next : p.Iface) (told : p.Sockets)
+    (ran : iface.InterfaceOf.set_any_ip p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)) :
+    KeepsProgram o s (PublicCall.setAnyIp (p := p) (before := before) on next told ran) :=
+  keeps_setting (.setAnyIp on next told ran) rfl (sameEntries_synced (StackEffect.set_any_ip_ran ran).2.2)
 
 theorem keepsProgram_joinGroup4 (group : U32) (answer : Bool) (next : Stack p.R p.MB)
     (ran : Stack.join_group4 before.ifaceState.stack group = ok (answer, next)) :
@@ -161,23 +181,6 @@ theorem keepsProgram_drawPort (answer : U16) (next : iface.context.Context)
   have last : g.settledAt = some polled := by simpa [Program.after, said, shownBy] using last
   obtain ⟨at_, wakes⟩ := stands.program.settled polled last
   exact ⟨at_, fun wake selected => wakes wake ⟨selected.layers⟩⟩
-
-/-- A sync leaves the entries of the sockets. -/
-private theorem sameEntries_synced {synced : p.Sockets}
-    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok synced) :
-    SameEntries before.sockets synced := by
-  obtain ⟨needs, _, slow⟩ := public_sync_sockets_of_run ran
-  cases needs with
-  | false => cases Library.ok_inj slow; exact .refl _
-  | true =>
-    have done := sync_sockets_slow_return slow
-    exact
-      { tcp := by rw [done.fields]
-        rows := .trans (.of_rows (by rfl)) (.of_unblocked p.storage.tcpLayer done.tcpHost)
-        epoch := by rw [done.fields]
-        now := by rw [done.fields]
-        udp := by rw [done.fields]
-        queues := (public_sync_udp_aged p.storage.udpLayer ran).rows }
 
 theorem keepsProgram_syncSockets (next : p.Sockets)
     (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next) :

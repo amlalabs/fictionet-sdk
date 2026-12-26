@@ -106,7 +106,7 @@ theorem InitialIfaceFacts.ip_no_wait {D : Type} {driver : device.Device D} {addr
 
 /-- With no route given, taking a list of addresses keeps IP idle, and keeps its reassembly table. -/
 theorem set_ip_addrs_ip_idle {s next : iface.InterfaceOf R MB} {cidrs : Slice given.GivenCidr}
-    (run : iface.InterfaceOf.set_ip_addrs s cidrs = ok (true, next))
+    (run : iface.InterfaceOf.give_ip_addrs s cidrs = ok (true, next))
     (given : s.cx.given_routes = given.GivenRoutes.NONE) (idle : IpLayerTop.Idle s.stack.ip) :
     IpLayerTop.Idle next.stack.ip ∧ next.stack.ip.reasm = s.stack.ip.reasm := by
   rcases set_ip_addrs_made run with ⟨_, no, _⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, routed, taken, same⟩

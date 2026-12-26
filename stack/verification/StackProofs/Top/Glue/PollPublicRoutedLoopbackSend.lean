@@ -166,8 +166,12 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
     (congrArg Udp.deferred_at native).trans idle.udpDeferred
   have names : synced.udp.count ≠ 0#usize := by rw [syncedCount, count]; decide
   have empty : rowB.tx.len = 0#usize := by rw [txB, emptySendB]
+  have named : unspecified_source (vecUdpMemory .Off) held synced.udp.udp.bootstrap = ok false := by
+    simp [unspecified_source, held]
+  have sendable : Udp.sendable (vecUdpMemory .Off) synced.udp.udp held = ok true := by
+    simp [Udp.sendable, show held.entry = _ from rfl, fit]
   have maintenance := bare_ip_loopback_pull_phase configured synced rowA rowB held met' pay syncedRows names
-    empty syncedView ⟨portA, 0#u8, none, .Want, rfl⟩ fit noError noDeferred (reports.trans idle.tcpReports)
+    empty syncedView named sendable noError noDeferred (reports.trans idle.tcpReports)
     ready.noNotices ready.linkLater ready.sixCurrent
   -- the send inside the frame cycle
   have src : resolved held.local synced.udp.udp.source4 synced.udp.udp.source6 =
@@ -229,7 +233,7 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
     arrived_changed := false }
   have maintenance2 := bare_ip_loopback_pull_phase configured { synced with udp_quiet := false }
     rowA rowB held met' pay syncedRows names
-    empty syncedView ⟨portA, 0#u8, none, .Want, rfl⟩ fit noError noDeferred (reports.trans idle.tcpReports)
+    empty syncedView named sendable noError noDeferred (reports.trans idle.tcpReports)
     ready.noNotices ready.linkLater ready.sixCurrent
   have pollRun := bare_ip_loopback_first_poll configured queued synced stamp now unchanged ready.medium
     idle.generation ready.generation sync

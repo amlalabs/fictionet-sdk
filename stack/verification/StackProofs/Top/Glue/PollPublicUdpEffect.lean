@@ -45,6 +45,11 @@ theorem PublicReached.udp_effect (reached : PublicReached p before m) (call : Pu
   | pollEgress now answer _ ran => exact effect (.pollEgress now answer ran) nofun
   | syncSockets _ ran => exact effect (.sync ran rfl) nofun
   | pollMaintenance now _ _ ran => exact effect (.maintenance now ran rfl) nofun
+  | setAnyIp _ _ _ ran => exact .steady (public_sync_udp_aged storage (StackEffect.set_any_ip_ran ran).2.2).steady fun _ none_ => none_.elim
+  | setIpAddrs _ _ _ _ ran =>
+    obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    · exact effect (.beside rfl) nofun
+    · exact .steady (public_sync_udp_aged storage syncs).steady fun _ none_ => none_.elim
   | learnNeighbour4 _ _ _ _ ran =>
     exact .steady (udpSocketUnblocked_aged storage (stack_learn_neighbour4_told ran).2).steady fun _ none_ => none_.elim
   | addTcp _ _ ran => exact effect (.beside (congrArg (·.udp) (tcp_add_only ran))) nofun

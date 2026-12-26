@@ -1,5 +1,8 @@
 import StackProofs.Effect.CountedUserTimeout
+import StackProofs.Effect.Sockets.TcpListen
+import StackProofs.Effect.Sockets.TcpOpen
 import StackProofs.Top.Glue.PollTcpHostIgnoresMtu
+import StackProofs.Top.Glue.PollToldSockets
 import FictionetStack.Groups.sockets_Capacities
 import FictionetStack.Groups.sockets_tag_of
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
@@ -14,12 +17,12 @@ import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_listen
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_listen_after_time_wait
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_passive
 
-/-! # The sockets before the first connect, at any device MTU
+/-! # The sockets before the first connect, told of an interface
 
-The constructors leave TCP without the interface's device MTU. The first connect writes it.
-`SocketSet.new`, `add_tcp` and `listen` do not read it and leave it as it was. `connect` does not
-read what it finds there. So a listen and a connect whose runs are known at one MTU are known at
-the other: the connect returns the very same table. -/
+The constructors leave TCP without the interface's device MTU. The word of the addresses writes it and marks the table
+(`toldTable`). `add_tcp` and `listen` read none of that and leave it as it was, and `connect` writes the device MTU over what
+it finds. So the calls whose runs are known on sockets that had the MTU from the start are known on told sockets, and the
+connect returns the very same table. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 
@@ -38,12 +41,12 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 abbrev tableAtMtu {TM TE B G C O : Type} (ts : sockets.tcp.TcpSockets TM TE B G C O) (mtu : U32) :
     sockets.tcp.TcpSockets TM TE B G C O := { ts with host := { ts.host with device_mtu := mtu } }
 
-/-- A step of the table that gives the same at any device MTU, and keeps the one it finds. -/
+/-- A step of the table that gives the same after the word of any device MTU, and keeps what the word wrote. -/
 private def Same (run : TcpSocks → Result TcpSocks) : Prop :=
-  ∀ (ts : TcpSocks) (mtu : U32), run (tableAtMtu ts mtu) = (do let next ← run ts; ok (tableAtMtu next mtu))
+  ∀ (ts : TcpSocks) (mtu : U32), run (toldTable ts mtu) = (do let next ← run ts; ok (toldTable next mtu))
 
 private theorem Same.at {run : TcpSocks → Result TcpSocks} (same_ : Same run) {ts next : TcpSocks}
-    (ran : run ts = ok next) (mtu : U32) : run (tableAtMtu ts mtu) = ok (tableAtMtu next mtu) := by
+    (ran : run ts = ok next) (mtu : U32) : run (toldTable ts mtu) = ok (toldTable next mtu) := by
   rw [same_ ts mtu, ran, Std.bind_ok]
 
 private theorem bind_after {α β γ : Type} {x : Result α} {k : α → Result β} {after : β → Result γ} {k' : α → Result γ}
@@ -75,7 +78,7 @@ private theorem keep_report_same (named report) :
 
 private theorem pull_one_at {ts next : TcpSocks} {now : U64} {more : Bool}
     (run : sockets.tcp.TcpSockets.pull_one tcp ts now = ok (more, next)) (mtu : U32) :
-    sockets.tcp.TcpSockets.pull_one tcp (tableAtMtu ts mtu) now = ok (more, tableAtMtu next mtu) := by
+    sockets.tcp.TcpSockets.pull_one tcp (toldTable ts mtu) now = ok (more, toldTable next mtu) := by
   unfold sockets.tcp.TcpSockets.pull_one at run ⊢
   obtain ⟨⟨pulled, host⟩, one, run⟩ := Library.bind_ok_inv run
   rw [(tcp_pull_ignores_mtu now).at one mtu, Std.bind_ok]
@@ -94,10 +97,10 @@ private theorem pull_one_at {ts next : TcpSocks} {now : U64} {more : Bool}
 
 private theorem keep_reports_at (now : U64) (mtu : U32) : ∀ (ts : TcpSocks) (next : TcpSocks),
     sockets.tcp.TcpSockets.keep_reports_loop tcp ts now = ok next →
-      sockets.tcp.TcpSockets.keep_reports_loop tcp (tableAtMtu ts mtu) now = ok (tableAtMtu next mtu) := by
+      sockets.tcp.TcpSockets.keep_reports_loop tcp (toldTable ts mtu) now = ok (toldTable next mtu) := by
   apply sockets.tcp.TcpSockets.keep_reports_loop.fixpoint_induct tcp now
     (motive := fun loop => ∀ (ts next : TcpSocks), loop ts = ok next →
-      sockets.tcp.TcpSockets.keep_reports_loop tcp (tableAtMtu ts mtu) now = ok (tableAtMtu next mtu))
+      sockets.tcp.TcpSockets.keep_reports_loop tcp (toldTable ts mtu) now = ok (toldTable next mtu))
   · exact Loop.answers_admissible1 _
   · intro loop ih ts next run
     obtain ⟨⟨more, one⟩, pulled, run⟩ := Library.bind_ok_inv run
@@ -109,7 +112,7 @@ private theorem keep_reports_at (now : U64) (mtu : U32) : ∀ (ts : TcpSocks) (n
 
 private theorem pull_reports_at {ts next : TcpSocks} {now : U64} {some_ : Bool}
     (run : sockets.tcp.TcpSockets.pull_reports tcp ts now = ok (some_, next)) (mtu : U32) :
-    sockets.tcp.TcpSockets.pull_reports tcp (tableAtMtu ts mtu) now = ok (some_, tableAtMtu next mtu) := by
+    sockets.tcp.TcpSockets.pull_reports tcp (toldTable ts mtu) now = ok (some_, toldTable next mtu) := by
   unfold sockets.tcp.TcpSockets.pull_reports at run ⊢
   obtain ⟨⟨more, one⟩, pulled, run⟩ := Library.bind_ok_inv run
   rw [pull_one_at pulled mtu, Std.bind_ok]
@@ -186,7 +189,7 @@ private theorem give_changed_same (named old new) :
 private theorem finish_open_same (at_ named local_) :
     Same fun ts : TcpSocks => sockets.tcp.TcpSockets.finish_open tcp ts at_ named local_ := by
   intro ts mtu
-  have settings : sockets.tcp.TcpSockets.settings_at tcp (tableAtMtu ts mtu) at_ =
+  have settings : sockets.tcp.TcpSockets.settings_at tcp (toldTable ts mtu) at_ =
       sockets.tcp.TcpSockets.settings_at tcp ts at_ := rfl
   unfold sockets.tcp.TcpSockets.finish_open sockets.tcp.TcpSockets.mark_input
   dsimp only
@@ -200,8 +203,8 @@ private theorem finish_open_same (at_ named local_) :
 
 private theorem open_refused_at {ts next : TcpSocks} {at_ : Usize} {port : U16} {bound} {error} {answer}
     (run : sockets.tcp_calls.TcpSockets.open_refused tcp ts (.OpenPassive at_ port bound) error = ok (answer, next))
-    (mtu : U32) : sockets.tcp_calls.TcpSockets.open_refused tcp (tableAtMtu ts mtu) (.OpenPassive at_ port bound) error =
-      ok (answer, tableAtMtu next mtu) := by
+    (mtu : U32) : sockets.tcp_calls.TcpSockets.open_refused tcp (toldTable ts mtu) (.OpenPassive at_ port bound) error =
+      ok (answer, toldTable next mtu) := by
   unfold sockets.tcp_calls.TcpSockets.open_refused at run ⊢
   obtain ⟨again, asked, run⟩ := Library.bind_ok_inv run
   rw [asked, Std.bind_ok]
@@ -223,7 +226,7 @@ private theorem open_refused_at {ts next : TcpSocks} {at_ : Usize} {port : U16} 
 
 private theorem open_passive_at {ts next : TcpSocks} {at_ : Usize} {port : U16} {bound}
     {answer} (run : sockets.tcp_calls.TcpSockets.open_passive tcp ts at_ port bound = ok (answer, next)) (mtu : U32) :
-    sockets.tcp_calls.TcpSockets.open_passive tcp (tableAtMtu ts mtu) at_ port bound = ok (answer, tableAtMtu next mtu) := by
+    sockets.tcp_calls.TcpSockets.open_passive tcp (toldTable ts mtu) at_ port bound = ok (answer, toldTable next mtu) := by
   unfold sockets.tcp_calls.TcpSockets.open_passive at run ⊢
   obtain ⟨⟨host_, host⟩, called, run⟩ := Library.bind_ok_inv run
   rw [(tcp_host_call_ignores_mtu (mem := TcpMem) ts.now (.OpenPassive at_ port bound) nofun).at called mtu, Std.bind_ok]
@@ -248,11 +251,11 @@ private theorem abort_before_open_same (at_) :
 
 private theorem listen_after_time_wait_at {ts next : TcpSocks} {at_ : Usize} {port : U16} {bound} {answer}
     (run : sockets.tcp_calls.TcpSockets.listen_after_time_wait tcp ts at_ port bound = ok (answer, next)) (mtu : U32) :
-    sockets.tcp_calls.TcpSockets.listen_after_time_wait tcp (tableAtMtu ts mtu) at_ port bound =
-      ok (answer, tableAtMtu next mtu) := by
+    sockets.tcp_calls.TcpSockets.listen_after_time_wait tcp (toldTable ts mtu) at_ port bound =
+      ok (answer, toldTable next mtu) := by
   unfold sockets.tcp_calls.TcpSockets.listen_after_time_wait at run ⊢
   obtain ⟨state, asked, run⟩ := Library.bind_ok_inv run
-  have same_ : stream.Tcp.row_state TcpMem (tableAtMtu ts mtu).host at_ = ok state := asked
+  have same_ : stream.Tcp.row_state TcpMem (toldTable ts mtu).host at_ = ok state := asked
   rw [same_, Std.bind_ok]
   obtain ⟨waits, waiting, run⟩ := Library.bind_ok_inv run
   rw [waiting, Std.bind_ok]
@@ -267,13 +270,13 @@ private theorem listen_after_time_wait_at {ts next : TcpSocks} {at_ : Usize} {po
     simp only [Std.uncurry_apply_pair] at run ⊢
     cases opened <;> (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run; rfl)
 
-/-- `listen` gives the same at any device MTU. -/
-theorem tcp_listen_at_mtu {ts next : TcpSocks} {handle : sockets.TcpHandle} {local_ : sockets.ListenEndpoint} {answer}
+/-- `listen` gives the same after the word of any device MTU. -/
+theorem tcp_listen_told {ts next : TcpSocks} {handle : sockets.TcpHandle} {local_ : sockets.ListenEndpoint} {answer}
     (run : sockets.tcp_calls.TcpSockets.listen tcp ts handle local_ = ok (answer, next)) (mtu : U32) :
-    sockets.tcp_calls.TcpSockets.listen tcp (tableAtMtu ts mtu) handle local_ = ok (answer, tableAtMtu next mtu) := by
+    sockets.tcp_calls.TcpSockets.listen tcp (toldTable ts mtu) handle local_ = ok (answer, toldTable next mtu) := by
   unfold sockets.tcp_calls.TcpSockets.listen at run ⊢
   obtain ⟨found, lookup, run⟩ := Library.bind_ok_inv run
-  have same_ : sockets.tcp.TcpSockets.row_of tcp (tableAtMtu ts mtu) handle = ok found := lookup
+  have same_ : sockets.tcp.TcpSockets.row_of tcp (toldTable ts mtu) handle = ok found := lookup
   rw [same_, Std.bind_ok]
   cases found with
   | Err _ => obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run; rfl
@@ -312,6 +315,23 @@ theorem tcp_listen_at_mtu {ts next : TcpSocks} {handle : sockets.TcpHandle} {loc
           obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
           dsimp only
           rw [back, Std.bind_ok]
+
+/-- A `listen` that is taken marks the table as the word of an interface does. -/
+theorem tcp_listen_marks {ts next : TcpSocks} {handle : sockets.TcpHandle} {local_ : sockets.ListenEndpoint}
+    (run : sockets.tcp_calls.TcpSockets.listen tcp ts handle local_ = ok (.Ok (), next)) (mtu : U32) :
+    toldTable next mtu = tableAtMtu next mtu := by
+  obtain ⟨-, _, _, opened, -, -, finish⟩ := StackEffect.tcp_listen_taken run
+  obtain ⟨_, _, _, -, -, gave⟩ := StackEffect.tcpSockets_finish_open_ran finish
+  have marked := Library.ok_inj (gave.symm.trans ((give_changed_same (tcp := tcp) _ _ _).at gave opened.host.device_mtu))
+  rw [marked]
+
+private theorem abort_before_open_at_mtu {ts next : TcpSocks} {at_ : Usize}
+    (run : sockets.tcp_calls.TcpSockets.abort_before_open tcp ts at_ = ok next) (mtu : U32) :
+    sockets.tcp_calls.TcpSockets.abort_before_open tcp (tableAtMtu ts mtu) at_ = ok (tableAtMtu next mtu) := by
+  obtain ⟨aborted, host, abort, rfl⟩ := StackEffect.tcpSockets_abort_before_open_ran run
+  unfold sockets.tcp_calls.TcpSockets.abort_before_open sockets.tcp.TcpSockets.mark_input
+  rw [(tcp_abort_at_ignores_mtu (mem := TcpMem) ts.now at_).at abort mtu, Std.bind_ok]
+  rcases aborted with _ | _ | _ <;> rfl
 
 /-- `connect` writes the interface's device MTU over what it finds, so a connect that opens a
 connection returns the same table. -/
@@ -362,22 +382,23 @@ theorem tcp_connect_at_mtu {ts next : TcpSocks} {handle : sockets.TcpHandle} {cx
         have again : (if waits then sockets.tcp_calls.TcpSockets.abort_before_open tcp (tableAtMtu ts mtu) at_
             else ok (tableAtMtu ts mtu)) = ok (tableAtMtu one mtu) := by
           cases waits with
-          | true => exact (abort_before_open_same (tcp := tcp) at_).at aborted mtu
+          | true => exact abort_before_open_at_mtu aborted mtu
           | false => cases Library.ok_inj aborted; rfl
         rw [again, Std.bind_ok]
         exact run
 
-theorem add_tcp_at_mtu {ss next : Socks} {answer}
-    (run : sockets.SocketSet.add_tcp tcp udp ss = ok (answer, next)) (mtu : U32) :
-    sockets.SocketSet.add_tcp tcp udp { ss with tcp := tableAtMtu ss.tcp mtu } =
-      ok (answer, { next with tcp := tableAtMtu next.tcp mtu }) := by
+/-- `add_tcp` gives the same after the word of any device MTU, whatever else is in the set. -/
+theorem add_tcp_told {ss next : Socks} {answer}
+    (run : sockets.SocketSet.add_tcp tcp udp ss = ok (answer, next)) (other : Socks) (mtu : U32) :
+    sockets.SocketSet.add_tcp tcp udp { other with tcp := toldTable ss.tcp mtu } =
+      ok (answer, { other with tcp := toldTable next.tcp mtu }) := by
   unfold sockets.SocketSet.add_tcp sockets.tcp.TcpSockets.add at run ⊢
   obtain ⟨⟨_, _⟩, added, run⟩ := Library.bind_ok_inv run
   obtain ⟨rows, count, added⟩ := Library.bind_ok_inv added
   obtain ⟨⟨_, _, _⟩, loop, added⟩ := Library.bind_ok_inv added
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj added
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-  have same_ : sockets.tcp.TcpSockets.rows tcp (tableAtMtu ss.tcp mtu) = ok rows := count
+  have same_ : sockets.tcp.TcpSockets.rows tcp (toldTable ss.tcp mtu) = ok rows := count
   simp only [same_, loop, Std.bind_ok, Std.uncurry_apply_pair]
 
 theorem socket_set_new_at_mtu {id : U32} {host : Tcp TM B G C O} {entries : TE} {layer_ : fictionet_layer_udp.Udp UM U P Rows Addr}
@@ -411,9 +432,10 @@ theorem socket_set_new_at_mtu {id : U32} {host : Tcp TM B G C O} {entries : TE} 
     (TcpLayerTopStart.set_device_mtu_in_use _ two.host mtu).trans tcpFree, udpFree,
     ⟨_, _, (TcpTop.set_device_mtu_buffer_sizes two.host mtu).trans tcpTold, udpTold, sizes⟩, rfl⟩
 
-#print axioms tcp_listen_at_mtu
+#print axioms tcp_listen_told
+#print axioms tcp_listen_marks
 #print axioms tcp_connect_at_mtu
-#print axioms add_tcp_at_mtu
+#print axioms add_tcp_told
 #print axioms socket_set_new_at_mtu
 
 end StackGlue.Poll

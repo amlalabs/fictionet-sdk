@@ -103,9 +103,9 @@ theorem call_clock {before after : p.State} (call : PublicCall p before after) {
     exact ⟨fun steps made => no_steps made _, rfl⟩
   | setRoutes routes answer next ran =>
     exact ⟨fun steps made => no_steps made _, congrArg (·.last_now.val) (set_routes_frame ran).1⟩
-  | setIpAddrs cidrs answer next ran =>
+  | setIpAddrs cidrs answer next _ ran =>
     have clock : next.stack.last_now = before.ifaceState.stack.last_now := by
-      rcases set_ip_addrs_made ran with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, _, ⟨_, rfl, rfl⟩ | ⟨_, configured⟩, rfl⟩
+      rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, _, ⟨_, rfl, rfl⟩ | ⟨_, configured⟩, rfl⟩
       · rfl
       · rfl
       · have fields := (native_interface_configure_of_run configured).reached_fields ready
@@ -117,7 +117,10 @@ theorem call_clock {before after : p.State} (call : PublicCall p before after) {
     · exact no_steps none_ _
     · exact no_steps none_ _
     · exact own_step own
-  | setAnyIp | setReassemblyTimeout | joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 | learnNeighbour4 =>
+  | setAnyIp _ _ _ ran =>
+    have now := congrArg (·.now) (StackEffect.set_any_ip_ran ran).2.1
+    exact ⟨fun steps made => own_step made, congrArg (·.val) (same_clock reached.lower reached'.lower now)⟩
+  | setReassemblyTimeout | joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 | learnNeighbour4 =>
     exact ⟨fun steps made => own_step made, congrArg (·.val) (same_clock reached.lower reached'.lower rfl)⟩
   | _ => exact ⟨fun steps made => no_steps made _, congrArg (·.val) (same_clock reached.lower reached'.lower rfl)⟩
 

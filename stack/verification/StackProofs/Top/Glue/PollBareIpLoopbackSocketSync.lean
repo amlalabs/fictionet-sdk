@@ -14,16 +14,31 @@ private abbrev Row := Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)
 private abbrev metaRead := mem.coreconvertAsRefSelf_MetaSliceMetaInst
 private abbrev payloadRead := mem.coreconvertAsRefSelf_PayloadSliceU8Inst
 
-private def seededSockets {R MB : Usize} (s : iface.InterfaceOf R MB) (ss : AppVecSockets) :
-    AppVecSockets :=
-  { ss with udp := { ss.udp with udp := { ss.udp.udp with
-    source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := s.stack.addresses } } }
+private abbrev metaWrite := mem.coreconvertAsMutSelf_MetaSliceMetaInst
+private abbrev payloadWrite := mem.coreconvertAsMutSelf_PayloadSliceU8Inst
 
-private def sizedSockets (ss : AppVecSockets) : AppVecSockets :=
-  { ss with udp := { ss.udp with
-    udp := { ss.udp.udp with size4_max := 1480#usize, size6_max := 1460#usize } } }
+/-- `ss` told of the interface `s`, whose one address is the loopback's: `rows` are UDP's checked rows, and
+`generation` is the one the set then has. -/
+abbrev loopbackTold {R MB : Usize} {TM UM TE B G C O UE U P Rows : Type} (s : iface.InterfaceOf R MB)
+    (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows UdpAddresses) (rows : Rows) (generation : U64) :
+    sockets.SocketSet TM UM TE B G C O UE U P Rows UdpAddresses :=
+  { ss with
+    tcp := { ss.tcp with
+      host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu }
+      due_at := 0#u64
+      input := true
+      touched := true }
+    udp := { ss.udp with udp := { ss.udp.udp with
+      rows
+      source4 := bareIpLoopbackCidr.address
+      source6 := 0#u128
+      addresses := s.stack.addresses
+      size4_max := 1480#usize
+      size6_max := 1460#usize } }
+    config_gen := generation }
 
-private theorem unblock_cold_owned (ss : AppVecSockets)
+/-- Word that the way is free, to owned sockets with nothing deferred: TCP's next turn runs. -/
+theorem owned_unblocked_cold (ss : AppVecSockets)
     (tcpCold : ss.tcp.host.deferred_mask = 0#u8) (udpCold : ss.udp.udp.deferred_at = core.num.U64.MAX) :
     sockets.upper.SocketSet.unblocked_cold vecTcpSocketsMemory udpMemory ss =
       ok { ss with tcp := { ss.tcp with due_at := 0#u64, input := true, touched := true } } := by
@@ -31,6 +46,37 @@ private theorem unblock_cold_owned (ss : AppVecSockets)
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
     sockets.udp.UdpSockets.unblock
   simp [tcpCold, udpCold]
+
+/-- One sync of two owned UDP rows on the bare-IP loopback, from the check of each. -/
+theorem bare_ip_loopback_sync_pair {R MB : Usize} (s : iface.InterfaceOf R MB) (ss : AppVecSockets)
+    (rowA rowB a' b' : Row)
+    (sources : s.stack.sources = (bareIpLoopbackCidr.address, 0#u128))
+    (sizes : s.stack.sizes = (1480#usize, 1460#usize))
+    (rows : ss.udp.udp.rows.slice.val = [rowA, rowB])
+    (tcpCold : ss.tcp.host.deferred_mask = 0#u8)
+    (udpCold : ss.udp.udp.deferred_at = core.num.U64.MAX)
+    (bootOff : facade.has_aux_flag ss.config_gen = ok false)
+    (checkedA : Socket.check_source metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
+      rowA bareIpLoopbackCidr.address 0#u128 s.stack.addresses = ok a')
+    (checkedB : Socket.check_source metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
+      rowB bareIpLoopbackCidr.address 0#u128 s.stack.addresses = ok b') :
+    ∃ (checked : alloc.vec.Vec Row) (generation : U64),
+      iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory udpMemory s ss =
+        ok (loopbackTold s ss checked generation) ∧
+      checked.slice.val = [a', b'] ∧
+      facade.aux_gen_set s.stack.config_gen false = ok generation ∧
+      facade.has_aux_flag generation = ok false := by
+  obtain ⟨u, run, checkedRows, frame⟩ := bare_ip_loopback_check_pair (syncedUdp s ss.udp.udp s.stack.addresses)
+    rowA rowB a' b' rows (congrArg Prod.fst sources) (congrArg Prod.snd sources) checkedA checkedB
+  obtain ⟨generation, keeps, auxFlag⟩ := has_aux_flag_aux_gen_set s.stack.config_gen false
+  refine ⟨u.rows, generation, ?_, checkedRows, keeps, auxFlag⟩
+  simp only [syncedUdp, sources, sizes] at run frame
+  exact sync_sockets_slow_iff.2 ⟨s.stack.addresses, u, false, generation,
+    { stored := rfl
+      checks := by unfold syncedUdp; rw [sources, sizes]; exact run
+      flag := bootOff
+      keeps
+      unblocked := by rw [frame]; exact owned_unblocked_cold _ tcpCold udpCold }⟩
 
 /-- The complete slow socket synchronization on the bare-IP fixture installs
 the IPv4 source and both sizes, preserves the queued datagram, and marks the
@@ -77,37 +123,16 @@ theorem bare_ip_loopback_sync_sockets_slow {R MB : Usize} (s : iface.InterfaceOf
         due_at := 0#u64
         input := true
         touched := true } := by
-  let seed := seededSockets s ss
-  let sized := sizedSockets seed
-  have source4 : sized.udp.udp.source4 = bareIpLoopbackCidr.address := congrArg Prod.fst sources
-  have source6 : sized.udp.udp.source6 = 0#u128 := congrArg Prod.snd sources
-  obtain ⟨u, a', b', met', checked, checkedRows, usedSource, flagA, flagB, rxA, rxB, txB, bytes,
-      queued, deferred, udpFrame, frameA, frameB⟩ :=
-    bare_ip_loopback_udp_check_sources sized rowA rowB m met pay rows source4 source6 wildA wildB
-      emptyB view port tos hopLimit df entry localAddr ip remote
-  obtain ⟨gen, genCall, auxFlag⟩ := has_aux_flag_aux_gen_set s.stack.config_gen false
-  let tcp : AppVecTcpHost := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu }
-  let tcpSet := { ss.tcp with host := tcp }
-  let base : AppVecSockets := { ss with tcp := tcpSet, udp := { sized.udp with udp := u } }
-  let ready : AppVecSockets := { base with config_gen := gen }
-  let out : AppVecSockets := { ready with
-    tcp := { ready.tcp with due_at := 0#u64, input := true, touched := true } }
-  have udpFrame' : out.udp.udp = { ss.udp.udp with
-      rows := out.udp.udp.rows
-      source4 := bareIpLoopbackCidr.address
-      source6 := 0#u128
-      addresses := s.stack.addresses
-      size4_max := 1480#usize
-      size6_max := 1460#usize } := by
-    simpa only [out, ready, base, sized, sizedSockets, seed, seededSockets, sources] using udpFrame
-  refine ⟨out, a', b', met', ?_, checkedRows, usedSource, rfl, flagA, flagB,
-    rxA, rxB, txB, bytes, queued, frameA, frameB, udpFrame', auxFlag, genCall, rfl, rfl, rfl⟩
-  exact sync_sockets_slow_iff.2 ⟨s.stack.addresses, u, false, gen,
-    { stored := rfl
-      checks := by unfold syncedUdp; rw [sizes]; exact checked
-      flag := bootOff, keeps := genCall
-      unblocked := unblock_cold_owned ready tcpCold (deferred.trans udpCold) }⟩
+  obtain ⟨a', met', checkedA, flagA, rxA, bytes, queued, frameA⟩ :=
+    bare_ip_loopback_check_queued_send rowA s.stack.addresses m met pay view wildA port tos hopLimit df entry
+      localAddr ip remote
+  obtain ⟨checked, generation, run, checkedRows, genCall, auxFlag⟩ := bare_ip_loopback_sync_pair s ss rowA rowB a' _
+    sources sizes rows tcpCold udpCold bootOff checkedA
+    (bare_ip_loopback_check_empty_send rowB s.stack.addresses wildB emptyB)
+  exact ⟨_, a', _, met', run, checkedRows, rfl, rfl, flagA, rfl, rxA, rfl, rfl, bytes, queued, frameA, rfl, rfl,
+    auxFlag, genCall, rfl, rfl, rfl⟩
 
+#print axioms bare_ip_loopback_sync_pair
 #print axioms bare_ip_loopback_sync_sockets_slow
 
 end StackGlue.Poll

@@ -186,8 +186,8 @@ theorem wrongHop_refuted (sources : fictionet_layer_link.Sources) (ports : entro
   obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor (peer ethernet silent) dev false station old.linkSources
     old.ports old.ipv4Ids old.now rfl (by decide)
   let start := onNet old dev (some station) made
-  obtain ⟨taken, set, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) trivial
-  let calls₁ : PublicTrace (PeerNet ethernet silent) _ _ := .cons (.setIpAddrs hereCidrs taken set ranSet) (.nil _)
+  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
+  let calls₁ : PublicTrace (PeerNet ethernet silent) _ _ := .cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _)
   obtain ⟨routed, set₂, ranRoutes⟩ := public_net_calls_return start calls₁ (.setRoutes (Slice.from [byRouter] (by scalar_tac))) trivial
   let calls₂ := join calls₁ (.cons (.setRoutes _ routed set₂ ranRoutes) (.nil _))
   let calls₃ := join calls₂ (.cons (.addUdp (p := PeerNet ethernet silent) (.Ok run.handleA) run.added₁ run.addA) (.nil _))
