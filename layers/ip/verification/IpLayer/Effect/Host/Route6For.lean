@@ -57,6 +57,13 @@ def cachedHop6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (source destination
     else none
   | none => none
 
+/-- What the cache answers is what it holds, and it has not expired. -/
+theorem cachedHop6_hit {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {source destination hop : U128}
+    (hit : cachedHop6 host source destination = some hop) :
+    host.last6 = (source, destination, some hop) ∧ host.now.val < host.last6_until.val := by
+  unfold cachedHop6 at hit
+  grind
+
 /-- The route table's next hop for a source the host holds or accepts. -/
 inductive Lookup6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (source destination : U128) :
     Answer6 → Prop

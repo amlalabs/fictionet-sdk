@@ -438,7 +438,7 @@ private theorem timers_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Cal
                 · have assigned : s1.nd.own.val[at'.val]? = some (LinkEffect.assignedRow o) := by
                     have same := LinkEffect.queue_up_keeps_parts Mem ((LinkEffect.owe_up_run Mem).mp owe)
                     rw [same.nd]
-                    simp [LinkEffect.assignOwn, List.getElem?_set_self, own_len_4, hat4]
+                    simp [LinkEffect.assignOwn, hat4]
                   exact Or.inr (Or.inl ⟨j, hj8, n, by rw [hs1_cache]; exact hn_get, IsLiveActive.of_can ⟨hnz, hlive⟩
                     hnow1 hret1 (inv1.canSolicit (by rw [hs1_ownl]; exact hlt_nat) assigned rfl)⟩)
                 · by_cases hie : i = at'.val

@@ -164,10 +164,7 @@ private theorem egress_round_keeps_iface_invariants {isIp udpEmpty tcpIdle : Boo
     simp only [Std.uncurry_apply_pair] at hRound
     obtain ⟨h1, hn1, hl1⟩ := turn_keeps_iface_invariants hTurn hInv
     cases went with
-    | Sent | Full =>
-      cases Library.ok_inj hRound; exact ⟨h1, hn1, hl1⟩
-    | Nothing =>
-      obtain ⟨_, _, hRound⟩ := Library.bind_ok_inv hRound
+    | Sent | Full | Nothing =>
       cases Library.ok_inj hRound; exact ⟨h1, hn1, hl1⟩
     | Retry =>
       obtain ⟨⟨lower, st2, dev2⟩, hLow, hRound⟩ := Library.bind_ok_inv hRound
@@ -230,7 +227,11 @@ theorem until_blocked_keeps_iface_invariants {isIp udpEmpty tcpIdle : Bool}
     PollIfaceInvariants out.ifaceState ∧
     out.ifaceState.now = start.ifaceState.now ∧
     out.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+  obtain ⟨mid, _, _, run, settled⟩ := run
+  obtain ⟨_, _, same, _⟩ := EgressEnd.settle_iface settled
+  rw [same]
+  refine And.imp_left (fun kept : PollIfaceInvariants mid.ifaceState =>
+    ⟨kept.lastNowLeMax, kept.clockMicros, kept.linkDue⟩) ?_
   cases run with
   | full lower ended =>
     obtain ⟨hl, hd⟩ := lower_drain_keeps_due lower hInv.linkDue

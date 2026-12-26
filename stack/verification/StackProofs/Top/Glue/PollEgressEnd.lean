@@ -1,3 +1,4 @@
+import IpLayer.Top.Join.Retries
 import StackProofs.Effect.Iface.Full
 import StackProofs.Effect.Iface.Quiet
 import StackProofs.Effect.Sockets.Unblocked
@@ -113,6 +114,13 @@ theorem EgressEnd.settle_answer (run : ended.settle tcp udp s marked = ok (answe
     obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran; exact .inr rfl
 
+/-- No phase follows one that ended on a full device. -/
+theorem EgressEnd.full_stops {changed resume : Bool}
+    (run : EgressEnd.full.settle tcp udp s marked = ok ((changed, resume), out)) : resume = false := by
+  obtain ⟨no, -⟩ | same := settle_answer run
+  · exact absurd rfl no
+  · exact (Prod.mk.inj same).2
+
 /-- The device is the one the rounds left. -/
 theorem EgressEnd.settle_dev (run : ended.settle tcp udp s marked = ok (answer, out)) : out.dev = s.dev := by
   obtain turn | ⟨-, _, _, _, turn, -, -, -, rfl⟩ := settle_ran run <;> cases turn <;> rfl
@@ -122,6 +130,12 @@ def LookupsTold (s s' : iface.InterfaceOf R MB) : Prop :=
   ∃ lookups ip, s' = { s with stack := { s.stack with ip, lookups } } ∧
     (ip = s.stack.ip ∨ fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
       (StackEffect.stackMem R MB) s.stack.ip = ok ip)
+
+theorem LookupsTold.host {s s' : iface.InterfaceOf R MB} (told : LookupsTold s s') :
+    s'.stack.ip.host = s.stack.ip.host := by
+  obtain ⟨_, _, rfl, rfl | heard⟩ := told
+  · rfl
+  · rw [IpLayerTop.unblocked_shape heard]
 
 /-- Nothing else happens to the interface. -/
 theorem EgressEnd.settle_iface (run : ended.settle tcp udp s marked = ok (answer, out)) :

@@ -24,20 +24,21 @@ theorem discovery.Link.forget6_configured_work (self : ArrayLink) (at_ : Usize) 
   bound_done
 
 noncomputable def discovery.Link.configured_unsendable6_cost : Nat :=
-  21 + 3 * nd.Nd.owned.cost + discovery.Link.ns_ready_at.cost +
-    discovery.active_at.cost + discovery.Link.give_up_place.cost + noteWork
+  15 + 2 * nd.Nd.owned.cost + discovery.Link.ns_ready.cost +
+    discovery.Link.give_up_place.cost + noteWork
 
 theorem discovery.Link.unsendable6_configured_work (self : ArrayLink) (now : U64) (place : Usize) :
     Bounded (discovery.Link.unsendable6 Mem self now place) discovery.Link.configured_unsendable6_cost := by
   have src := nd.Nd.assigned_source_configured_work self.nd
-  have nsDue := fun n => discovery.Link.ns_due.work (O := 4) Mem self n (owned_success_len_le self.nd)
+  have tent := nd.Nd.has_tentative.work (N := 4) Mem self.nd (owned_success_len_le self.nd)
   have forget := discovery.Link.forget6_configured_work
   unfold discovery.Link.unsendable6 discovery.Link.configured_unsendable6_cost
-  rw [show 21 + 3 * nd.Nd.owned.cost + discovery.Link.ns_ready_at.cost +
-      discovery.active_at.cost + discovery.Link.give_up_place.cost + noteWork =
+  rw [show 15 + 2 * nd.Nd.owned.cost + discovery.Link.ns_ready.cost +
+      discovery.Link.give_up_place.cost + noteWork =
       1 + (1 + ((1 + (nd.Nd.owned.cost + 4)) +
-        ((3 + 2 * nd.Nd.owned.cost + 2 * 4 + discovery.Link.ns_ready_at.cost + discovery.active_at.cost) +
-          (discovery.Link.give_up_place.cost + (3 + noteWork))))) by omega]
+        ((1 + (nd.Nd.owned.cost + 4)) +
+          (discovery.Link.ns_ready.cost +
+            (discovery.Link.give_up_place.cost + (3 + noteWork)))))) by omega]
   apply Bounded.bind_tick
   apply Bounded.bind_storage
   intro s _
@@ -47,8 +48,8 @@ theorem discovery.Link.unsendable6_configured_work (self : ArrayLink) (now : U64
   all_goals
     apply Bounded.bind src
     intro i
-    apply Bounded.bind (nsDue _)
-    intro i1
+    apply Bounded.bind tent
+    intro b1
     bound_done_split
 
 theorem discovery.Link.neighbour_timer_work (self : ArrayLink) (now : U64)

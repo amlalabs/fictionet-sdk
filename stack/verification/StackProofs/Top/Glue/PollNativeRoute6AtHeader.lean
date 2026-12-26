@@ -16,32 +16,6 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- Every IPv6 row has the same match result before the cache deadline, so
-the ordered native scan returns the same gateway, including prefix ties. -/
-theorem selectRoute6_eq_before_deadline
-    (rows : List routes.Route6) (dst : U128) {filled now deadline : U64}
-    (hMonotone : filled.val ≤ now.val) (hFresh : now.val < deadline.val)
-    (hDeadline : ∀ row ∈ rows, filled.val < row.expires_at.val →
-      deadline.val ≤ row.expires_at.val) :
-    selectRoute6 rows dst now = selectRoute6 rows dst filled := by
-  have sameMatch (row : routes.Route6) (hRow : row ∈ rows) :
-      route6MatchesAt now dst row = route6MatchesAt filled dst row := by
-    have sameExpiry : now.val < row.expires_at.val ↔ filled.val < row.expires_at.val :=
-      ⟨Nat.lt_of_le_of_lt hMonotone, fun hLive => hFresh.trans_le (hDeadline row hRow hLive)⟩
-    unfold route6MatchesAt
-    simp only [sameExpiry]
-  have sameFold (rs : List routes.Route6) (inside : ∀ row ∈ rs, row ∈ rows)
-      (acc : Option (U8 × U128)) :
-      rs.foldl (selectRoute6Step now dst) acc = rs.foldl (selectRoute6Step filled dst) acc := by
-    induction rs generalizing acc with
-    | nil => rfl
-    | cons row rest ih =>
-        have stepEq : selectRoute6Step now dst acc row = selectRoute6Step filled dst acc row := by
-          simp only [selectRoute6Step, sameMatch row (inside row List.mem_cons_self)]
-        simp only [List.foldl_cons, stepEq]
-        exact ih (fun row hRow => inside row (List.mem_cons_of_mem _ hRow)) _
-  exact congrArg (Option.map Prod.snd) (sameFold rows (fun _ h => h) none)
-
 /-- A hit in the fresh native IPv6 cache has the exact route-table answer
 at the current clock, including the deterministic static-gateway choice. -/
 theorem IpConfiguredRouteCache.last6_selectRoute6_of_fresh
@@ -60,23 +34,8 @@ theorem IpConfiguredRouteCache.last6_selectRoute6_of_fresh
       · rw [hHit] at hNone
         cases hNone
       · exact hValid
-    rw [selectRoute6_eq_before_deadline r6 dst hMonotone hFreshAtNow (hDeadline hEmpty).2]
+    rw [selectRoute6_before_deadline r6 dst hMonotone hFreshAtNow (hDeadline hEmpty).2]
     exact hHop
-
-private theorem cachedHop6_hit {host : StackIpHost R MB}
-    {src dst hop : U128} (hHit : IpEffect.cachedHop6 host src dst = some hop) :
-    host.last6 = (src, dst, some hop) := by
-  rcases entry : host.last6 with ⟨foundSrc, foundDst, foundHop⟩
-  cases foundHop with
-  | none => simp [IpEffect.cachedHop6, entry] at hHit
-  | some gateway =>
-      simp only [IpEffect.cachedHop6, entry] at hHit
-      split at hHit
-      · next same =>
-        obtain ⟨⟨rfl, rfl⟩, _⟩ := same
-        obtain rfl := Option.some.inj hHit
-        rfl
-      · cases hHit
 
 /-- A successful native IPv6 route lookup at the public transport handoff
 agrees with the ordered current route table. This covers both cached and
@@ -119,7 +78,7 @@ theorem ipNative_route6_for_at_poll_clock
           | held _ native => exact Library.ok_inj (native.symm.trans hTable)
           | anyIp _ _ native => exact Library.ok_inj (native.symm.trans hTable)
       | cached _ cached made =>
-          have hExact := (inv.routeCache.last6_selectRoute6_of_fresh hFresh (cachedHop6_hit cached)).2
+          have hExact := (inv.routeCache.last6_selectRoute6_of_fresh hFresh (IpEffect.cachedHop6_hit cached).1).2
           rw [hTick] at hExact
           rw [hExact]
           simp only [addresses.Address.v6, lift, bind_ok] at made
@@ -219,7 +178,6 @@ theorem ipNative_header6_now_at_poll_clock
             exact ⟨gateway, limit, rfl, rfl, hLimit, hWithinPath _ rfl, le_of_not_gt hWithinLink,
               rfl, rfl, rfl⟩
 
-#print axioms selectRoute6_eq_before_deadline
 #print axioms IpConfiguredRouteCache.last6_selectRoute6_of_fresh
 #print axioms ipNative_route6_for_at_poll_clock
 #print axioms ipNative_header6_at_poll_clock

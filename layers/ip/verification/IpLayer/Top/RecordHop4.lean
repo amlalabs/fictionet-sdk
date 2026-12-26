@@ -1,3 +1,4 @@
+import IpLayer.Top.Admission.Reads
 import IpLayer.Top.Error4.EndReply
 import IpLayer.Top.HostView
 import IpLayer.Top.SendKeepsRouting
@@ -18,12 +19,11 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {ip next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+  {ip next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
+  {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {q : Whole.State} {view : IpHostView}
 
 /-- What the reading of IP has of the IPv4 routes is what the invariant names. -/
-theorem RoutedInv.reads4 {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-    {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {q : Whole.State} {view : IpHostView}
-    (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view) :
+theorem RoutedInv.reads4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view) :
     view.config = c ∧ view.addresses4 = e4 ∧ view.routes4 = r4 := by
   obtain ⟨_, read4, _, rfl⟩ := inv.addr4
   obtain ⟨_, readR4, _, rfl⟩ := inv.routes4Take
@@ -33,6 +33,18 @@ theorem RoutedInv.reads4 {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : 
   cases Library.ok_inj (readR4.symm.trans tableR4)
   exact ⟨reads.config.trans inv.cfgEq, is4, isR4⟩
 
+/-- The invariant and the reading of IP give what a choice of a route reads. -/
+theorem RoutedInv.admission_reads (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view) :
+    IpAdmissionReads mem ip.host view.toIpAdmissionView := by
+  obtain ⟨_, read4, fits4, _⟩ := inv.addr4
+  obtain ⟨_, read6, fits6, _⟩ := inv.addr6
+  obtain ⟨_, table4, is4⟩ := reads.addresses4
+  obtain ⟨_, table6, is6⟩ := reads.addresses6
+  cases Library.ok_inj (read4.symm.trans table4)
+  cases Library.ok_inj (read6.symm.trans table6)
+  exact ⟨reads.config, reads.stored, reads.redirect4, ⟨_, table4, fits4, is4⟩, ⟨_, table6, fits6, is6⟩, reads.routes4,
+    reads.routes6⟩
+
 /-- No address the host holds is one it only takes in. -/
 theorem IpHostView.not_taken (view : IpHostView) {source : U32} (held : view.holds4 source = true) {destination : U32} :
     takenDirect4 view.addresses4 source destination = false := by
@@ -40,9 +52,7 @@ theorem IpHostView.not_taken (view : IpHostView) {source : U32} (held : view.hol
   simp [takenDirect4, held]
 
 /-- The next hop of a path from an address the host holds is the first hop its record gives. -/
-theorem RoutedInv.record_hop4 {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-    {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {q : Whole.State} {view : IpHostView}
-    (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (fresh : r4 = [] ∨ NoStaleRoute4 (redirOf ip.host) q.paths)
+theorem RoutedInv.record_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (fresh : r4 = [] ∨ NoStaleRoute4 (redirOf ip.host) q.paths)
     (reads : IpReads mem ip view) {source destination : U32} {tos : U8} {hop : List UInt8}
     (held : view.holds4 source = true) :
     OrderedFirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 q.paths now.val
