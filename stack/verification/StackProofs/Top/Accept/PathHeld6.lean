@@ -16,7 +16,8 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-open StackGlue.Poll StackAcceptJoin
+open StackGlue.Poll StackAcceptJoin LinkLayerTop
+open LinkLayerState (bytes16)
 
 variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
   {g : Program} {r : Records} {t : U64} {source destination : U128}
