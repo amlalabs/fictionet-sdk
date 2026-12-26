@@ -156,7 +156,7 @@ theorem DrainCalls.still {link : StackEffect.DrainLink} (made : DrainCalls up no
     have notice := LinkLayerTop.pull_no_packet pull
     intro call here
     rcases List.mem_cons.mp here with rfl | here
-    · exact ⟨⟨fun ⟨_, packet⟩ => notice _ packet, by exact nofun⟩, rfl⟩
+    · exact ⟨⟨fun ⟨_, packet⟩ => (notice _ packet).elim, by exact nofun⟩, rfl⟩
     rcases List.mem_cons.mp here with rfl | here
     · exact IpOp.plain.idle trivial
     · exact ih call here
