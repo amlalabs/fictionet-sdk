@@ -32,7 +32,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
-import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
+import TcpLayer.Lemmas.Timers.Retransmit.WaitingSettles
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
@@ -99,60 +99,6 @@ private local instance : DecidableEq conn.State := fun a b => by
 
 /-! ## The tick of an open row -/
 
-/-- The keep-alive deadline is not reached at `now`. -/
-abbrev KaQuiet (r : conn.Conn B E) (now : U64) : Prop :=
-  ¬ (r.keep_alive_at.val ≤ now.val ∧ r.keep_alive_at.val < seq.FAR.val)
-
-private theorem ite_pos' {α : Type _} {c : Prop} {_ : Decidable c} {a b : α} (h : c) :
-    (if c then a else b) = a := by simp [h]
-
-theorem ite_neg' {α : Type _} {c : Prop} {_ : Decidable c} {a b : α} (h : ¬ c) :
-    (if c then a else b) = b := by simp [h]
-
-theorem ite_cases {α : Type _} {c : Prop} {_ : Decidable c} {a b : α} (P : α → Prop)
-    (h : P (if c then a else b)) : P a ∨ P b := by
-  by_cases hc : c
-  · exact Or.inl (ite_pos' (a := a) (b := b) hc ▸ h)
-  · exact Or.inr (ite_neg' (a := a) (b := b) hc ▸ h)
-
-theorem not_reached_of_far {x now : U64} (h : x = seq.FAR) :
-    ¬ (x.val ≤ now.val ∧ x.val < seq.FAR.val) := by
-  rw [h]; exact fun hh => Nat.lt_irrefl _ hh.2
-
-theorem not_reached_backoff {d now : U64} {rto : Nat} (hlo : 1000 ≤ rto)
-    (hd : d.val = min (now.val + rto) seq.FAR.val) :
-    ¬ (d.val ≤ now.val ∧ d.val < seq.FAR.val) := by
-  rintro ⟨h1, h2⟩
-  have hf := u64_val_le_far now
-  omega
-
-private theorem userTimeoutDeadline_mono {r r' : conn.Conn B E}
-    (h1 : r'.user_timeout_ms = r.user_timeout_ms) (h2 : r'.state = r.state)
-    (h3 : r'.send.una = r.send.una) (h4 : r'.send.iss = r.send.iss)
-    (h5 : r'.probe_answered = r.probe_answered) (h6 : r'.send.window = r.send.window)
-    (h7 : r'.send.max = r.send.max) (h8 : r'.retrans.retry_since = r.retrans.retry_since)
-    (h9 : r'.keep_alive_ms = r.keep_alive_ms) (h10 : r'.probes_unanswered = r.probes_unanswered)
-    (h11 : r'.last_heard = r.last_heard) (h12 : r'.keep_alive_from = r.keep_alive_from)
-    (h13 : r.rtt.rto.val ≤ r'.rtt.rto.val)
-    (hno_out : r.send.max = r.send.una) :
-    userTimeoutDeadline r ≤ userTimeoutDeadline r' := by
-  have hnlt : ¬ r.send.una.val < r.send.max.val := by rw [hno_out]; exact Nat.lt_irrefl _
-  unfold userTimeoutDeadline
-  rw [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12]
-  simp only [hnlt, ↓reduceIte]
-  have wait := Nat.succ_le_succ (min_le_min h13 (le_refl seq.FAR.val))
-  split_ifs <;>
-    first
-    | exact le_rfl
-    | exact max_le_max le_rfl (min_le_min (Nat.add_le_add_left wait _) le_rfl)
-
-/-- An owed keep-alive has its deadline at `FAR`. -/
-theorem keepAliveDeadline_owed (row : conn.Conn B E) :
-    keepAliveDeadline ({ row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } :
-      conn.Conn B E) = seq.FAR.val := by
-  unfold keepAliveDeadline
-  simp
-
 /-- A keep-alive deadline before `FAR` is only armed in ESTABLISHED,
 CLOSE-WAIT and FIN-WAIT-2 with nothing in flight. -/
 theorem keepAlive_eligible (r : conn.Conn B E) (h : keepAliveDeadline r < seq.FAR.val) :
@@ -163,24 +109,6 @@ theorem keepAlive_eligible (r : conn.Conn B E) (h : keepAliveDeadline r < seq.FA
   · cases hs : r.state <;> simp [hs] at h ⊢
   · by_contra hne
     simp [hne] at h
-
-private theorem arm_idle_ut (r r2 : conn.Conn B E)
-    (h : alive.Conn.arm_idle bR bM eR eM r = ok r2)
-    (hiss : HasFourTuple r.incarnation.state → r.incarnation.send.iss.val ≤ r.incarnation.send.una.val) :
-    r2.user_timeout_at.val = userTimeoutDeadline r := by
-  obtain ⟨ka, ut, it, wt, h', -, hut, -⟩ := arm_idle_spec bR bM eR eM r hiss
-  rw [h] at h'
-  rw [TcpLayerArrive.ok_inj h']
-  exact hut
-
-private theorem arm_idle_ka (r r2 : conn.Conn B E)
-    (h : alive.Conn.arm_idle bR bM eR eM r = ok r2)
-    (hiss : HasFourTuple r.incarnation.state → r.incarnation.send.iss.val ≤ r.incarnation.send.una.val) :
-    r2.keep_alive_at.val = keepAliveDeadline r := by
-  obtain ⟨ka, ut, it, wt, h', hka, -⟩ := arm_idle_spec bR bM eR eM r hiss
-  rw [h] at h'
-  rw [TcpLayerArrive.ok_inj h']
-  exact hka
 
 /-- **`idle_due` on a row whose keep-alive deadline is reached owes the
 probe.** In ESTABLISHED, CLOSE-WAIT or FIN-WAIT-2 with nothing in flight and
@@ -249,103 +177,6 @@ theorem idle_due_ka_owed (row : conn.Conn B E) (now : U64)
       hka1, hut1, hidle1, hwake1⟩
 
 #print axioms idle_due_ka_owed
-
-/-- The backoff of a timeout with nothing in flight
-(`TcpLayerTopTimersTickRto.WaitingBackoff`) on a row `marked` that agrees with
-`X` on the fields read here. -/
-theorem waiting_settles_open (marked X row2 : conn.Conn B E) (now : U64)
-    (hwait : TcpLayerTopTimersTickRto.WaitingBackoff bR bM eR eM marked row2 now)
-    (e1 : marked.owes = X.owes) (e2 : marked.now = X.now)
-    (e3 : marked.user_timeout_at = X.user_timeout_at) (e4 : marked.idle = X.idle)
-    (e5 : marked.state = X.state) (e6 : marked.send = X.send) (e7 : marked.settings = X.settings)
-    (e8 : marked.probe_answered = X.probe_answered)
-    (e9 : marked.retrans.retry_since = X.retrans.retry_since)
-    (e10 : marked.probes_unanswered = X.probes_unanswered)
-    (e11 : marked.last_heard = X.last_heard) (e12 : marked.keep_alive_from = X.keep_alive_from)
-    (e13 : marked.rtt.rto = X.rtt.rto)
-    (e14 : marked.keep_alive_at = X.keep_alive_at) (_e15 : marked.keep_alive_owed = X.keep_alive_owed)
-    (p1 : HasFourTuple X.state → X.send.iss.val ≤ X.send.una.val)
-    (p9 : X.rtt.rto.val ≤ 60000)
-    (p10 : X.idle = conn.Idle.On → X.user_timeout_at.val = userTimeoutDeadline X)
-    (_p10ka : X.idle = conn.Idle.On → X.keep_alive_at.val = keepAliveDeadline X)
-    (closingTimer : TcpEffect.isFinWait2Due marked now = TcpEffect.isFinWait2Due X now)
-    (hno_out : X.send.max = X.send.una) :
-    row2.owes = X.owes ∧ row2.now = X.now ∧
-    ¬ (row2.timers.retransmit.val ≤ now.val ∧ row2.timers.retransmit.val < seq.FAR.val) ∧
-    (¬ (X.user_timeout_at.val ≤ now.val ∧ X.user_timeout_at.val < seq.FAR.val) →
-      ¬ (row2.user_timeout_at.val ≤ now.val ∧ row2.user_timeout_at.val < seq.FAR.val)) ∧
-    (idleUtAtFar row2 now → idleUtAtFar X now) ∧
-    (KaQuiet X now → KaQuiet row2 now) ∧
-    TcpEffect.isFinWait2Due row2 now = TcpEffect.isFinWait2Due X now := by
-  obtain ⟨rtt, deadline, -, hrto, hlo, -, -, hdl, hidle⟩ := hwait
-  have hfar : idleUtAtFar (backed marked deadline rtt) now → idleUtAtFar X now := by
-    intro h
-    unfold idleUtAtFar at h
-    have hlt : marked.incarnation.send.una.val < marked.incarnation.send.max.val := h.2.2.2.2.2.2.1
-    have e6' : marked.incarnation.send = X.incarnation.send := e6
-    rw [e6'] at hlt
-    change X.send.una.val < X.send.max.val at hlt
-    rw [hno_out] at hlt
-    exact absurd hlt (Nat.lt_irrefl _)
-  rcases hidle with ⟨-, rfl⟩ | ⟨hon, ko, _, _, ka, ut, idl, wk, hko, -, harm, hrow⟩
-  · refine ⟨e1, e2, not_reached_backoff hlo hdl, ?_, hfar, ?_, closingTimer⟩
-    · intro h; rw [← e3] at h; exact h
-    · intro h hh
-      apply h
-      have e14' : marked.incarnation.keep_alive_at = X.incarnation.keep_alive_at := e14
-      change marked.incarnation.keep_alive_at.val ≤ now.val ∧
-        marked.incarnation.keep_alive_at.val < seq.FAR.val at hh
-      rw [e14'] at hh
-      exact hh
-  · have hiss : HasFourTuple (backed marked deadline rtt).incarnation.state →
-        (backed marked deadline rtt).incarnation.send.iss.val ≤
-        (backed marked deadline rtt).incarnation.send.una.val := by
-      intro h
-      have e5' : marked.incarnation.state = X.incarnation.state := e5
-      have e6' : marked.incarnation.send = X.incarnation.send := e6
-      change HasFourTuple marked.incarnation.state at h
-      change marked.incarnation.send.iss.val ≤ marked.incarnation.send.una.val
-      rw [e5'] at h; rw [e6']; exact p1 h
-    have hutv := arm_idle_ut bR bM eR eM _ _ harm hiss
-    have hkav := arm_idle_ka bR bM eR eM _ _ harm hiss
-    have hrtoX : X.rtt.rto.val ≤ rtt.rto.val := by
-      rw [hrto, show marked.rtt.rto.val = X.rtt.rto.val from congrArg (·.val) e13]
-      omega
-    have hmono : userTimeoutDeadline X ≤ userTimeoutDeadline
-        (backed marked deadline rtt) := by
-      apply userTimeoutDeadline_mono
-      · exact congrArg (·.user_timeout_ms) e7
-      · exact e5
-      · exact congrArg (·.una) e6
-      · exact congrArg (·.iss) e6
-      · exact e8
-      · exact congrArg (·.window) e6
-      · exact congrArg (·.max) e6
-      · exact e9
-      · exact congrArg (·.keep_alive_ms) e7
-      · exact e10
-      · exact e11
-      · exact e12
-      · exact hrtoX
-      · exact hno_out
-    have hXon : X.idle = conn.Idle.On := e4 ▸ hon
-    subst hrow
-    refine ⟨e1, e2, not_reached_backoff hlo hdl, ?_, hfar, ?_, closingTimer⟩
-    · intro hX hh
-      apply hX
-      have hXv := p10 hXon
-      have hutv' : ut.val = userTimeoutDeadline
-          (backed marked deadline rtt) := hutv
-      change ut.val ≤ now.val ∧ ut.val < seq.FAR.val at hh
-      omega
-    · intro _ hh
-      change ka.val ≤ now.val ∧ ka.val < seq.FAR.val at hh
-      cases ko with
-      | Owed =>
-        have hfarKa : ka.val = seq.FAR.val := by rw [hkav]; unfold keepAliveDeadline; simp
-        omega
-      | No =>
-        exact absurd (hko.mpr (by rw [hkav] at hh; exact hh)) (by intro h; cases h)
 
 end tick
 
