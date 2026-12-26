@@ -195,9 +195,8 @@ fn any_ip_serves_a_site_address_over_ethernet() {
     serve_as_site(Medium::Ethernet);
 }
 
-#[test]
-fn any_ip_serves_an_ipv6_site_through_a_local_default_route() {
-    let (mut dg, mut ds) = pipes(Medium::Ethernet);
+fn serve_as_ipv6_site(medium: Medium) {
+    let (mut dg, mut ds) = pipes(medium);
     let mut guest = net(&mut dg, 1);
     let mut server = net(&mut ds, 2);
     let guest_addr = Ipv6Address::new(0xfd00, 1, 0, 0, 0, 0, 0, 1);
@@ -214,12 +213,15 @@ fn any_ip_serves_an_ipv6_site_through_a_local_default_route() {
     server.set_any_ip(true);
     server.set_routes(&[route]).unwrap();
 
+    let mut peers = [(&mut guest, &mut dg), (&mut server, &mut ds)];
+    settle(Instant::ZERO, &mut peers);
+    // Ethernet addresses become usable after duplicate address detection.
+    let now = Instant::from_millis(if medium == Medium::Ethernet { 1000 } else { 0 });
+    settle(now, &mut peers);
+
     let mut listener = server.listen(80).unwrap();
     let client = guest.connect(site, 10000).unwrap();
-    settle(
-        Instant::ZERO,
-        &mut [(&mut guest, &mut dg), (&mut server, &mut ds)],
-    );
+    settle(now, &mut [(&mut guest, &mut dg), (&mut server, &mut ds)]);
     let accepted = server.accept(&mut listener).unwrap().expect("a connection");
     let status = server.tcp(&accepted).status().unwrap();
     assert_eq!(status.state, tcp::State::Established);
@@ -228,6 +230,12 @@ fn any_ip_serves_an_ipv6_site_through_a_local_default_route() {
         guest.tcp(&client).status().unwrap().state,
         tcp::State::Established
     );
+}
+
+#[test]
+fn any_ip_serves_an_ipv6_site_through_a_local_default_route() {
+    serve_as_ipv6_site(Medium::Ip);
+    serve_as_ipv6_site(Medium::Ethernet);
 }
 
 /// IP refuses the data of a stream from an address the server only takes in while `any_ip` is off. Right after `any_ip`
