@@ -224,9 +224,9 @@ macro "mark_bits" : tactic => `(tactic| (
   all_goals simp [fictionet_layer_tcp.conn.COLD_DEFERRED, fictionet_layer_tcp.conn.COLD_IW,
     fictionet_layer_tcp.conn.COLD_LIMITED, fictionet_layer_tcp.conn.COLD_RX, fictionet_layer_tcp.conn.COLD_TX]))
 
-/-- Open the definition or the conditional that the row `a` on the left of `relation` is written with. -/
-def TcpRowKept.openRow (a : Expr) (relation : Name) : TacticM Unit := withMainContext do
-  let rowReads := [relation, ``fictionet_layer_tcp.conn.Conn.incarnation, ``Prod.snd, ``Prod.fst]
+/-- Open the definition or the conditional that the row `a` is written with, where one of `reads` reads it. -/
+def TcpRowKept.openRow (a : Expr) (reads : List Name) : TacticM Unit := withMainContext do
+  let rowReads := reads ++ [``fictionet_layer_tcp.conn.Conn.incarnation, ``Prod.snd, ``Prod.fst]
   let heads ← match a.getAppFn with
     | .const n _ => if TcpRowKept.isOurs (← getEnv) n then pure #[n] else TcpRowKept.headDefs rowReads a
     | _ => do TcpRowKept.headDefs rowReads (← zetaReduce a)
@@ -281,7 +281,7 @@ partial def TcpRowKept.closeMark (fuel : Nat) (used : List Expr) : TacticM Unit 
       if t.isSome then TcpRowKept.closeMark (fuel - 1) ((t.map (·.1)).toList ++ used)
       return
     catch _ => saved.restore
-  TcpRowKept.openRow a ``TcpRowKept.MarkKept
+  TcpRowKept.openRow a [``TcpRowKept.MarkKept]
   for g in ← getGoals do
     let rest ← Tactic.run g (TcpRowKept.closeMark (fuel - 1) used)
     unless rest.isEmpty do throwError "mark_close"
@@ -320,7 +320,7 @@ def TcpRowKept.plainLeaf (g : MVarId) (a b : Expr) : MetaM Bool := g.withContext
     g.assign (← mkLambdaFVars #[was] now)
     return true
 
-/-- Close `PlainKept a b` through the field `plain` of each `RowKept` in context. -/
+/-- Close `PlainKept a b` through the field `plain` of each `RowKept`, and each `PlainKept`, in context. -/
 partial def TcpRowKept.closePlain (fuel : Nat) (used : List Expr) : TacticM Unit := withMainContext do
   if fuel == 0 then throwError "plain_close: too deep"
   let g ← getMainGoal
@@ -331,8 +331,9 @@ partial def TcpRowKept.closePlain (fuel : Nat) (used : List Expr) : TacticM Unit
   for ld in ← getLCtx do
     if ld.isImplementationDetail then continue
     let t := (← instantiateMVars ld.type).consumeMData
-    unless t.isAppOf ``TcpRowKept.RowKept do continue
-    let fact ← mkAppM ``TcpRowKept.RowKept.plain #[ld.toExpr]
+    let fact ← if t.isAppOf ``TcpRowKept.RowKept then mkAppM ``TcpRowKept.RowKept.plain #[ld.toExpr]
+      else if t.isAppOf ``TcpRowKept.PlainKept then pure ld.toExpr
+      else continue
     if used.contains fact then continue
     let saved ← saveState
     let first ← mkFreshExprMVar (← mkAppM ``TcpRowKept.PlainKept #[a, t.appFn!.appArg!])
@@ -342,7 +343,9 @@ partial def TcpRowKept.closePlain (fuel : Nat) (used : List Expr) : TacticM Unit
       TcpRowKept.closePlain (fuel - 1) (fact :: used)
       return
     else saved.restore
-  TcpRowKept.openRow a ``TcpRowKept.PlainKept
+  TcpRowKept.openRow a [``TcpRowKept.PlainKept, ``fictionet_layer_tcp.conn.Conn.settings,
+    ``fictionet_layer_tcp.conn.Conn.reset, ``fictionet_layer_tcp.conn.Incarnation.agreed,
+    ``fictionet_layer_tcp.conn.Incarnation.ecn]
   for g in ← getGoals do
     let rest ← Tactic.run g (TcpRowKept.closePlain (fuel - 1) used)
     unless rest.isEmpty do throwError "plain_close"
