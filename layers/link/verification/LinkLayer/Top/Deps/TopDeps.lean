@@ -367,6 +367,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         (by frame_same)
         (by
           state_frame_rest
+          case nbTold => exact (hq2_up ▸ inv2.nb_told).tail
           case owedUpStartLt =>
             simp [s3, hnxt_v, hcap_32]; exact Nat.mod_lt _ (by decide)
           case owedUpLenLe =>

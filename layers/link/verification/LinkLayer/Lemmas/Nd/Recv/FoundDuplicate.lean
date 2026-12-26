@@ -244,6 +244,9 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
                 have hass : q.nd.assigned sol.target = true := hrel.target_assigned
                 change q'.nd.assigned sol.target = true
                 rwa [hass_eq hass] }
+        case nbTold =>
+          rw [hinv_fields.neighbours]
+          exact inv.nb_told.of_failures4 (failures4_push _ _ rfl)
         case owedUpLenLe =>
           exact hup_len'
         case owedUpEq =>

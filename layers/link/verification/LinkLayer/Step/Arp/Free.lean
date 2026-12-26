@@ -335,7 +335,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
         unanswered := q1.arp.unanswered ++ [(bytes4 n0.address, s.now.val)] }
       nd := { q1.nd with missedDeadline := m } }
   have hstep_req : _root_.Link.Calls.Step c q1 ev_req q' := by
-    refine LinkStep.station_iff.mpr ⟨q'.arp, m, { station := (LinkStationStep.request_iff.mpr { clock_le := by rw [hq1_clk], not_broadcast := bytes4_ne_broadcast huni.1, not_multicast := bytes4_not_multicast huni.2, encodes := Or.inl heth_req, spacing := hsp_app, next := rfl }), missed := hm, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv1.bareIp_false }⟩
+    refine LinkStep.station_iff.mpr ⟨q'.arp, m, { station := (LinkStationStep.request_iff.mpr { clock_le := by rw [hq1_clk], not_broadcast := bytes4_ne_broadcast huni.1, not_multicast := bytes4_not_multicast huni.2, encodes := Or.inl heth_req, spacing := hsp_app, next := rfl }), missed := hm, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv1.bareIp_false, told := fun _ _ _ _ _ is => by cases is; exact inv1.nb_told n0 hn0_mem hku }⟩
   have hs1_nb_val : s'.neighbours.val = s.neighbours.val.set idx.val n_new := by
     change (arrayMutBack s.neighbours (back_nb n_new)).val = _
     have hbn : (back_nb n_new).val = s.neighbours.val.set idx.val n_new := by
@@ -468,6 +468,9 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
               rcases List.mem_or_eq_of_mem_set member with old | rfl
               · exact inv1.nb_arp_unresolved_wanted row old unresolved
               · exact hwy
+        case nbTold =>
+          rw [hs1_nb_val]
+          exact inv1.nb_told.set fun _ => inv1.nb_told n0 hn0_mem hku
         case nbArpAttempts =>
           exact fun row member unresolved => by
               rw [hs1_nb_val] at member

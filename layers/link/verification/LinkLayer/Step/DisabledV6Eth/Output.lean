@@ -695,6 +695,7 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           (by frame_same)
           (by
             state_frame_rest
+            case nbTold => exact (hq2_up ▸ inv2.shadow.nb_told).tail
             case owedUpStartLt =>
               simp [s3, shadowLink, withMtu, hnxt_v, hcap_32]; exact Nat.mod_lt _ (by decide)
             case owedUpLenLe =>

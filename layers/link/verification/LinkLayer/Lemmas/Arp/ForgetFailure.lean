@@ -197,6 +197,10 @@ theorem FailureForgotten.inv {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink}
     intro _ member
     obtain ⟨n, there, rfl⟩ := row member
     exact inv.nb_arp_unresolved_wanted n there
+  case nbTold =>
+    intro _ member
+    obtain ⟨n, there, rfl⟩ := row member
+    exact inv.nb_told n there
   case nbArpAttempts =>
     intro _ member pending
     obtain ⟨n, there, rfl⟩ := row member

@@ -283,6 +283,13 @@ theorem stateInv_told {c : _root_.Link.Calls.Config} {s₀ s₁ : ArrayLink}
     (LinkRecord.spec_same_of_told (toldOf_eq _ _ _))
     (by
       state_frame_rest
+      case nbTold =>
+        rw [show s₁.neighbours = s₀.neighbours from same .neighbours (by decide)]
+        refine inv.nb_told.of_failures4 ?_
+        unfold toldOf
+        split
+        · rfl
+        · exact failures4_tell ..
       case owedUpLenLe => exact len_le
       case routerTold =>
         rw [told]

@@ -1,4 +1,5 @@
 import LinkLayer.Inv.State.Invariant.ArpCounted
+import LinkLayer.Inv.State.Invariant.LookupsTold
 import LinkLayer.Inv.State.Late
 import LinkLayer.Inv.State.Unheld
 
@@ -206,6 +207,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   nb_want_unicast : ∀ n ∈ s.neighbours.val, LinkEffect.isPending n.kept → n.want = .Yes →
     n.address ≠ core.num.U32.MAX ∧ n.address.val / 2 ^ 28 ≠ 14
   nb_arp_unresolved_wanted : ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept → row.want = .Yes
+  nb_told : LookupsTold s.neighbours.val q.nd.owedUp
   nb_arp_attempts : ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept →
     row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q row)
   nb_arp_counted : ArpCounted s.neighbours.val q.arp.unanswered q.failed4

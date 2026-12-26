@@ -449,6 +449,10 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               rw [hs'_keep.neighbours]; exact inv.nb_want_unicast
             case nbArpUnresolvedWanted =>
               rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq]; exact inv.nb_arp_unresolved_wanted
+            case nbTold =>
+              rw [hs'_keep.neighbours, hqfin_up]
+              exact inv.nb_told.of_failures4 ((runs_preserve_field (fun q => failures4 q.nd.owedUp) hruns_col
+                fun e he _ _ hs => ((hsil_col e he).keeps hs).failures4).trans (failures4_act ..))
             case nbArpAttempts =>
               exact harpf.attempts
             case nbArpCounted =>

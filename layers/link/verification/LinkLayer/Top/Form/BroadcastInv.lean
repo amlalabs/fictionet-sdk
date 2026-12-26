@@ -237,6 +237,10 @@ theorem stateInv_set_ipv4_broadcasts_at
       intro n member unresolved
       obtain ⟨old, oldMember, _, _, rfl⟩ := looking n member unresolved
       exact inv.nb_arp_unresolved_wanted old oldMember unresolved
+    case nbTold =>
+      intro n member unresolved
+      obtain ⟨old, oldMember, _, _, rfl⟩ := looking n member unresolved
+      exact inv.nb_told old oldMember unresolved
     case nbArpAttempts =>
       intro found member unresolved
       obtain ⟨row, old, plain, _, rfl⟩ := looking found member unresolved

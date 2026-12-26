@@ -157,6 +157,12 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       rcases List.mem_cons.mp found with head | tail
       · exact absurd (congrArg Prod.fst head) different
       · exact inv.nb_unfailed n prior kept expiry (List.mem_of_mem_filter tail)
+    case nbTold =>
+      intro n member unresolved owed
+      obtain ⟨prior, different⟩ := others n member (LinkEffect.isPending_ne_empty unresolved)
+      rcases List.mem_append.mp owed with old | new
+      · exact inv.nb_told n prior unresolved old
+      · exact different (_root_.Link.Calls.Up.unreachable.inj (List.mem_singleton.mp new))
     case nbArpUnresolvedWanted =>
       exact fun row member unresolved =>
         inv.nb_arp_unresolved_wanted row (oldMember row member (LinkEffect.isPending_ne_empty unresolved)) unresolved

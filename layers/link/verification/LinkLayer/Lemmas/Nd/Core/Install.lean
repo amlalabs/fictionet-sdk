@@ -682,6 +682,9 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           rw [hs'_keep.neighbours]; exact inv.nb_want_unicast
         case nbArpUnresolvedWanted =>
           rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.nb_arp_unresolved_wanted
+        case nbTold =>
+          rw [hs'_keep.neighbours]
+          exact inv.nb_told.of_failures4 (failures4_push _ _ (failures4_reports reports))
         case nbArpAttempts =>
           rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.nb_arp_attempts
         case nbArpCounted =>

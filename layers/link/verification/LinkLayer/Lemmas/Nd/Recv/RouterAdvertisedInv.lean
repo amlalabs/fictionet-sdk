@@ -143,8 +143,9 @@ theorem router_advertised_mk_inv
                 (n.address = 0#u128 ∨ n.failed = true → n' = n)) →
             dueBound sf →
             NdCooldownInv sf.nd.cache.val sf.now.val q_final.nd →
+            failures4 owedUp_ra = failures4 q1_rl.nd.owedUp →
             StateInv c sf q_final := by
-  intro hop_new base_new reach_new seed_new hreach_pos hbase_le hreach_rok hseed_ok retrans_most retrans_new hretrans_bounds' mtu_new hmtu_bounds' vars' nd_vars s1_rl fullOmit hs1_rl_eq inv1_rl s3 hs3_up_le hs3_eq q1_rl hq1_rd dl_ra routers_ra places_ra dest_ra ras_ra rca_ra routerTold owedUp_ra o_rl r_rl hq1_rl_eq m1_ra hm_rl_mono q_final s4 hs4_f hs4_own hs4_cache hbc4 hbcl4 hs4_sol hs4_last sf hsf_eq hown_ref hcache_ref hdue_sf hcool
+  intro hop_new base_new reach_new seed_new hreach_pos hbase_le hreach_rok hseed_ok retrans_most retrans_new hretrans_bounds' mtu_new hmtu_bounds' vars' nd_vars s1_rl fullOmit hs1_rl_eq inv1_rl s3 hs3_up_le hs3_eq q1_rl hq1_rd dl_ra routers_ra places_ra dest_ra ras_ra rca_ra routerTold owedUp_ra o_rl r_rl hq1_rl_eq m1_ra hm_rl_mono q_final s4 hs4_f hs4_own hs4_cache hbc4 hbcl4 hs4_sol hs4_last sf hsf_eq hown_ref hcache_ref hdue_sf hcool told
   have hsf_f : RouterRefreshFields sf s1_rl s3 s4 base_new reach_new retrans_new hop_new mtu_new seed_new := by
     rw [hsf_eq]
     exact {
@@ -398,6 +399,9 @@ theorem router_advertised_mk_inv
             exact hlive_nd.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h
         case owedUpStartLt =>
           rw [hsf_f.keeps.owed_up_start]; exact inv1_rl.owed_up_start_lt
+        case nbTold =>
+          rw [hsf_f.keeps.neighbours]
+          exact inv1_rl.nb_told.of_failures4 told
         case owedUpLenLe =>
           rw [hsf_f.owed_up_len]; exact hs3_up_le
         case routerTold =>
