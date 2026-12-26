@@ -3,6 +3,7 @@ import StackProofs.Acceptance.WholeStack
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollNetTraceStepLowerShown
 import StackProofs.Top.Glue.PollPublicClockContextObservationsInstalled
+import StackProofs.Top.Glue.PollPublicReachedSettingsAddressLimitConfigure
 import StackProofs.Top.Glue.PollReachedTables
 import StackProofs.Top.Glue.PollSetIpAddrsShown
 
@@ -55,6 +56,7 @@ theorem _root_.StackGlue.Poll.PublicLowerReached.commitAsked {before : p.Iface} 
   case gateway6 => exact congrArg IpLayerSend.routerOf post.sixGatewayEq
   case routes4 => exact routes4.trans (by rw [len4, take_len])
   case routes6 => exact routes6.trans (by rw [len6, take_len])
+  case places6 => exact congrArg (min 4 ·.1.2.val) ((stack_configure_keeps_table_limits native).trans limits)
 
 /-- **`commits` for one public call.** -/
 theorem commits_asked {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}

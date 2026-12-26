@@ -100,8 +100,8 @@ theorem asks_nothing {c : _root_.Link.Calls.Config} {log : List LinkEvent} {x : 
 theorem not_spaced {s : Settings} {r : Records} {now : Nat} {hop : List UInt8} (four : s.medium = .Ethernet → hop.length = 4)
     (none_ : ∀ x, Machines.Rfc.Runs (· = LinkHost.first s.link) (LinkStep s.link) r.linkLog x → x.state.arp.asked = []) :
     ¬ NoRequestYet s r now hop := by
-  rintro (⟨-, q, runs, -, some_⟩ | ⟨ether, _, -, a, rfl, -⟩)
-  case inr => exact absurd (four ether) (by simp)
+  rintro (⟨-, q, runs, -, some_⟩ | ⟨ether, _, -, ⟨a, rfl, -⟩ | ⟨a, rfl, -⟩⟩)
+  case inr.inl | inr.inr => exact absurd (four ether) (by simp)
   simp only [none_ q runs, List.filter_nil, List.map_nil, List.not_mem_nil, false_or, List.eraseDups_nil, List.length_nil] at some_
   omega
 

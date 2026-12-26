@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInit
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuOps
+import StackProofs.Top.Glue.PollIpIdle
 import IpLayer.Top.Form.EvolvedStep
 
 /-! # Native 68-byte IP evolved RFC and `InterfaceOf.new` startup
@@ -163,11 +164,13 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
     initialWholeState_initial (pmtu4 := s.stack.ip.host.path_mtu_entries.1.val)
       (pmtu6 := s.stack.ip.host.path_mtu_entries.2.val) (arenaData4 := some s.stack.ip.reasm.data_max.val)
       (six := six₀.table) hSlotsPos hIcmpPos
+  have slots : s.stack.ip.reasm.count.val = 4 := congrArg UScalar.val
+    (iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew).ip_slots
   have hStart : ipEvolvedStart cfg [] [] [] six₀ (fun q => q = q₀) st₀ :=
-    ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+    ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl, rfl, slots⟩, rfl⟩
   have hStartTrue : ipEvolvedStart cfg [] [] [] six₀ (fun _ => True) st₀ :=
-    ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl, rfl⟩, trivial⟩
-  have hAt : IpNativeEvolvedAt cfg [] [] [] six₀ (fun q => q = q₀) cfg [] [] [] []
+    ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl, rfl, slots⟩, trivial⟩
+  have hAt : IpNativeEvolvedAt cfg [] [] [] six₀ (fun q => q = q₀) cfg [] ⟨[], []⟩ [] []
       s.stack.ip [] [] st₀ := {
     cfgBase := rfl, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := ⟨iface_new_table_limits hNew, rfl⟩
     runs := .nil hStart
@@ -177,8 +180,8 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
     now_eq := by rw [hNow]; rfl
     aged := by rw [hNow]; rfl }
   refine ⟨mtu, loopback, hMtuVal, h68, hHi, hRoom, hPay, hEgress,
-    ⟨cfg, [], [], [], [], st₀, hAt⟩, fun h576 => ?_⟩
-  exact ⟨cfg, [], [], [], [], st₀,
+    ⟨cfg, [], ⟨[], []⟩, [], [], st₀, hAt⟩, fun h576 => ?_⟩
+  exact ⟨cfg, [], ⟨[], []⟩, [], [], st₀,
     hAt.toEvolved (Or.inl (by show 576 ≤ mtu.val; rw [← hMtuVal]; exact h576))⟩
 
 end NativeEvolvedRelation

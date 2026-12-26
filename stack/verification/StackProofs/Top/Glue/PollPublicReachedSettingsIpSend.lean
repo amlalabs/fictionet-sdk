@@ -44,7 +44,8 @@ theorem tcp_step_keeps_ip_property (keep : IpSendKeeper P) (isIp : Bool) (driver
       b.ip = a.ip := by
     intro a b t t' n req hd
     cases StackEffect.Tx.DeferTcpEth.of_run hd with
-    | waits _ _ _ hsync _ => exact (sync_link_due_keeps_ip_state hsync :)
+    | waits asks _ _ hsync _ =>
+      exact (sync_link_due_keeps_ip_state hsync).trans (congrArg Stack.ip (StackEffect.Tx.ask_frame asks) :)
   have hPrepIp : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {st},
       tx.Stack.prepare_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst a t = ok (st, b, t') →
       IpKept P a.ip b.ip := by
@@ -143,7 +144,8 @@ theorem udp_step_keeps_ip_property (keep : IpSendKeeper P) (isIp : Bool) (driver
       b.ip = a.ip := by
     intro a b u u' n req hd
     cases StackEffect.Tx.DeferUdpEth.of_run hd with
-    | waits _ _ _ hsync _ => exact (sync_link_due_keeps_ip_state hsync :)
+    | waits asks _ _ hsync _ =>
+      exact (sync_link_due_keeps_ip_state hsync).trans (congrArg Stack.ip (StackEffect.Tx.ask_frame asks) :)
   have hPrepIp : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P' Rows Addr} {st},
       tx.Stack.prepare_udp_ip udp.fictionet_layer_udpmemoryMemoryInst a u = ok (st, b, u') →
       IpKept P a.ip b.ip := by

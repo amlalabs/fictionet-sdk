@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollLinkDeviceFramesEgress
+import StackProofs.Top.Glue.PollLinkDeviceFramesSend
+import StackProofs.Top.Glue.PollEgressPhase
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerStaged
 
 /-! # Device writes in the exact native lower Link history

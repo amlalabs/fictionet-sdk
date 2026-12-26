@@ -24,7 +24,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
 
 theorem wakeSpaced (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     WakeArm step fun from_ due =>
-      ∀ hop, Wants codeOffsets s (r.and (recordsSeen seen items)) g step.addressing (msOf from_) hop →
+      ∀ hop who, Wants codeOffsets s (r.and (recordsSeen seen items)) g step.addressing (msOf from_) hop who →
         NoRequestYet s (r.and (recordsSeen seen items)) (msOf from_) hop → ¬ LinkWaits s (r.and (recordsSeen seen items)) hop →
         ∀ t, msOf from_ < t → ¬ NoRequestYet s (r.and (recordsSeen seen items)) t hop → Before from_ due (t + 1) := sorry
 

@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinReportsKept
 import StackProofs.Top.Glue.PollPublicOnClock
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedContinuation
 import StackProofs.Top.Glue.PollLinkDeviceFramesLower
-import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedSchedule
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLoop
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressExpire
 
 /-! # One step inside a public poll
