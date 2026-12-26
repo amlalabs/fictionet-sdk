@@ -426,4 +426,24 @@ theorem sim_step_expire_anycast {c : _root_.Link.Calls.Config} {dom rdom : List 
     omega
 
 
+/-- The link that only answers known sources is done with an owed answer: it sends it, or drops one whose time is over. -/
+theorem sim_step_answer {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
+    {q : _root_.Link.Calls.State} {cur_t : Nat} (knownSources : c.answerOnlyKnownNs = true)
+    (si : SimInv c dom rdom q cur_t) {s : _root_.Link.Calls.Solicited} (hs : s ∈ q.nd.owedNa) :
+    ∃ es q', SimStepNaPost c dom rdom q cur_t es q' := by
+  by_cases expired : (q.nd.own.any fun o => o.address == s.target && o.anycast) = true ∧
+      s.received + maxAnycastDelayTime < cur_t
+  · by_cases ready : isUnspecified s.ip.src = true ∨ (q.nd.cache s.ip.src).any (·.reach != .incomplete) = true
+    · refine sim_step_na si hs (fun _ => .inr ?_) (.inl knownSources)
+      by_contra still
+      exact si.not_overdue ⟨si.ipv6_enabled, .inr (.inr (.inr (.inl ⟨s, hs, expired.1, ready, expired.2, still⟩)))⟩
+    · push Not at ready
+      refine sim_step_expire_anycast si hs expired.1 expired.2 (Bool.eq_false_iff.mpr ready.1) ?_
+      cases found : q.nd.cache s.ip.src with
+      | none => rfl
+      | some en => simpa [found] using ready.2
+  · refine sim_step_na si hs (fun anycast => .inl ?_) (.inl knownSources)
+    by_contra late
+    exact expired ⟨anycast, by omega⟩
+
 end LinkLayerProgress
