@@ -495,7 +495,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             have fits : MIN_FRAME.val ≤ max 60 (14 + c.station.deviceMtu) := by simp [LinkEffect.min_frame_eq]
             exact ⟨fits, fits, onTime, emit, unsent, hdef_of _ (prepare_now_ge hprep_prefix) link
               (by rw [owedNds_len_zero (by rw [fields]; exact hreq_eq)]; intro _ hm; cases hm)
-              (settled3.of_nd (by rw [fields]) (by rw [fields]) (request_header_upward_length_le inv3d hreq))⟩
+              (settled3.of_nd (by rw [fields]) (by rw [fields]) (request_header_upward_length_le (s := s3d) inv3d hreq))⟩
     · -- Branch A3: `s1.now < s3.due`, check `arp_due` / `request_header`
       by_cases hlt_arp : s1.now < s3.arp_due
       · have hprep_prefix : linkLayer.prepare s now = ok (none, s3) :=

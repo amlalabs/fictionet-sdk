@@ -345,7 +345,7 @@ theorem link_meets_rfc_inner_but_arrive (c : _root_.Link.Calls.Config) (deps : T
   exact
     { kept := fun ⟨_, body⟩ => body.kept
       arrive := fun _ _ _ none_ => none_.elim
-      call := fun now call hadm hrel => link_call_spec deps now call hadm hrel
+      call := fun now call _ hrel => link_call_spec deps now call hrel
       pull := fun now hrel => link_pull_spec deps now hrel
       header := fun rq hrel => link_header_spec deps rq hrel
       want := fun now rq hrel => link_want_spec deps now rq hrel

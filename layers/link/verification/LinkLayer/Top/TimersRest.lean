@@ -37,7 +37,7 @@ theorem LinkConfigRel.rests_of_prepare (rel : LinkConfigRel c₀ s l h) (run : l
     (never : s'.deferred = .Never) (early : t.val < U64.max) : TimersRest s' t := by
   obtain ⟨_, _, _, ran, after, -⟩ := (linkConfigRel_logsOwn c₀).prepare t rel
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run)
-  have rows := rel.quiet_of_prepare run after (by rw [never]; rfl)
+  have rows := rel.quiet_of_prepare run (by rw [never]; rfl)
   obtain ⟨_, body⟩ := rel
   obtain ⟨_, clock, -⟩ := LinkNoHangs.prepare_none_read body.inv body.solicit_at run
   obtain ⟨_, body'⟩ := after
