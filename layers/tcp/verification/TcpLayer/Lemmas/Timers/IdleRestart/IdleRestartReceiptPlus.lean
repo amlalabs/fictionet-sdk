@@ -171,6 +171,9 @@ theorem idleRestartReceipt_plus
       change TcpLayerTopRowsInvPlus.LastRecords deviceMtu (runsLaw laws) row (cs nm) at hOldLast
       rw [hcs_eq] at hOldLast
       refine TcpLayerTopRowsInvPlus.LastRecords.of_snoc (inc' := inc') hOldLast
+        (expiry := fun expiry => expiry.frame_entries hframe.state (congrArg (·.retransmit) hframe.timers)
+          hent' hagr' (TcpLayerSynExpiry.activeOpen_frame hent' rfl)
+          (by simp [TcpLayerSynExpiry.Arm]) (by rw [rtoAfter_snoc_idleRestart]))
         (retry := fun r => r.of_silent_one (by rw [hframe.eq]) (by rw [hframe.eq]) (by rw [hframe.eq])
           (by rw [hframe.eq]) (by rw [hframe.eq]) (fun h => by rw [hframe.eq] at h; exact h)
           hagr' hent' rfl)

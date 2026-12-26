@@ -74,7 +74,8 @@ theorem header_away {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fic
   have away {first : U32} (read : core.num.U32.from_be_bytes destination >>> 24#i32 = ok first) (zero : first ≠ 0#u32)
       (loop : first ≠ 127#u32) : (core.num.U32.from_be_bytes destination).val / 2 ^ 24 ≠ 0 ∧
         (core.num.U32.from_be_bytes destination).val / 2 ^ 24 ≠ 127 :=
-    top_octet read ▸ ⟨mt UScalar.eq_of_val_eq zero, mt UScalar.eq_of_val_eq loop⟩
+    ⟨fun is => zero (UScalar.eq_of_val_eq ((top_octet read).trans is)),
+      fun is => loop (UScalar.eq_of_val_eq ((top_octet read).trans is))⟩
   cases (IpEffect.header_for_effect mem _ _ _).mp run with
   | mixed | zeroTtl | unspecifiedRefused | unowned => exact absurd rfl takes
   | v6 there | v6Refused there => cases to_.symm.trans there

@@ -926,6 +926,13 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
           (fun e member => by
             simp only [List.mem_cons, List.not_mem_nil, or_false] at member
             rcases member with rfl | rfl <;> rfl))
+        (expiry := (old.expiry inc (by simp)).frame_entries rfl rfl hinc'_ent rfl
+          (TcpLayerSynExpiry.activeOpen_frame hinc'_ent rfl)
+          (by
+            intro e member
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+            rcases member with rfl | rfl <;> simp [TcpLayerSynExpiry.Arm])
+          (by rw [TcpLayerTopHandshakeIcmpTrace.rtoAfter_append2_icmp_report]))
     · have hne_id := hslot_ne_nm j rj hja hsj
       simp only [cs', hne_id, ↓reduceIte]
       exact hrec j rj hsj

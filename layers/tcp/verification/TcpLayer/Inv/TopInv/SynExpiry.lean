@@ -1,11 +1,13 @@
+import TcpProtoSpec.Handshake.Part1
 import RfcFormTcpReading
+import TcpProtoSpec.SendStream
 import TcpLayer.Effect.Seq.Constants
 
 /-! # Deadlines and recorded expiries of a silent dial
 
 A sent SYN arms or extends the timer. A first lower deferral can arm it
 before a send, and an expiry rearms it if the connection stays open.
-The entry bound stays with the record even when the row closes. -/
+The timestamp bound uses only the entries of the record. -/
 
 open Aeneas.Std fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -106,6 +108,15 @@ theorem Expiries.expire {at_ : U64} {t : Nat} (before : Expiries p a tr)
   have cast : (at_.val : Rat) ≤ t := by exact_mod_cast due
   exact before.snoc fun _ eq => by cases eq; exact ⟨k, e, last, bound.trans cast⟩
 
+theorem Expiries.append_nonexpiries {suffix : List (Entry Message)} (before : Expiries p a tr)
+    (quiet : ∀ v ∈ suffix, ∀ t, v ≠ .timerExpired t) : Expiries p a (tr ++ suffix) := by
+  induction suffix using List.reverseRecOn with
+  | nil => simpa using before
+  | append_singleton rest v ih =>
+    rw [← List.append_assoc]
+    exact (ih (fun e member => quiet e (List.mem_append_left _ member))).snoc_nonexpiry
+      (quiet v (List.mem_append_right _ List.mem_cons_self))
+
 /-- When a finite timer expires, the record keeps its bound and the new
 deadline is read against the expiry. A row that closes can use `FAR`. -/
 theorem expire {at_ next : U64} {t nativeRto : Nat} (before : Expiries p a tr)
@@ -139,6 +150,26 @@ theorem Deadline.frame {v : Entry Message} {at_ : U64}
       subst w
       simpa using quiet
 
+/-- An extension without timer anchors leaves the deadline paired with the
+same entry when the RTO stays fixed. -/
+theorem Deadline.append_frame {suffix : List (Entry Message)} {at_ : U64}
+    (before : Deadline p a tr at_)
+    (quiet : ∀ e ∈ suffix, ∀ pre, ¬ Arm a pre e)
+    (same : (rtoAfter p a (tr ++ suffix)).rto = (rtoAfter p a tr).rto) :
+    Deadline p a (tr ++ suffix) at_ := by
+  rcases before with far | ⟨k, e, ⟨anchor, arm, latest⟩, bound⟩
+  · exact .inl far
+  have inside := (List.getElem?_eq_some_iff.mp anchor).1
+  refine .inr ⟨k, e, ⟨?_, ?_, ?_⟩, same ▸ bound⟩
+  · rwa [List.getElem?_append_left inside]
+  · rwa [List.take_append_of_le_length inside.le]
+  · intro j later v found
+    by_cases old : j < tr.length
+    · rw [List.take_append_of_le_length old.le]
+      exact latest j later v (by rwa [List.getElem?_append_left old] at found)
+    · rw [List.getElem?_append_right (Nat.le_of_not_gt old)] at found
+      exact quiet v (List.mem_of_getElem? found) _
+
 /-- A freshly opened connection has no expiry to justify. -/
 theorem Expiries.start (quiet : ∀ t, .timerExpired t ∉ tr) : Expiries p a tr :=
   fun _ t found => (quiet t (List.mem_of_getElem? found)).elim
@@ -149,25 +180,130 @@ def SilentDial (inc : Inc Message) : Prop :=
     (∀ x m, .received x m ∉ entries inc.log) ∧
     (sndState inc.agreed (proj (entries inc.log))).synAcked = false
 
-/-- The expiry timestamps belong to the record even after the native row is gone. -/
-def Record (inc : Inc Message) : Prop :=
-  SilentDial inc → Expiries tcpEndpointConfig.rto inc.agreed (entries inc.log)
+/-- Extending a record cannot recover its silence after a recorded receive
+or an acknowledgment of its SYN. The active-open marker stays the same
+during one incarnation. -/
+theorem SilentDial.of_extension {before after : Inc Message} {suffix : List (Entry Message)}
+    (silence : SilentDial after) (log : entries after.log = entries before.log ++ suffix)
+    (agreed : after.agreed = before.agreed) (opened : activeOpen after.log = activeOpen before.log) :
+    SilentDial before := by
+  refine ⟨opened ▸ silence.1, fun x m seen => silence.2.1 x m (log ▸ List.mem_append_left _ seen), ?_⟩
+  have unacked := silence.2.2
+  rw [agreed, log, SendStream.proj_append] at unacked
+  cases acked : (sndState before.agreed (proj (entries before.log))).synAcked
+  · rfl
+  · exact Bool.noConfusion (unacked.symm.trans (SendStream.sndState_synAcked_append _ _ _ acked))
 
-/-- The record of the live row also reads the armed deadline. -/
+/-- A receive in any part of the record ends the hypothesis of the invariant. -/
+theorem not_silent_of_received {inc : Inc Message} {x : Rx} {m : RecvMore}
+    (seen : .received x m ∈ entries inc.log) : ¬ SilentDial inc :=
+  fun silent => silent.2.1 x m seen
+
+theorem not_silent_of_appended_receive {inc inc' : Inc Message} {x : Rx} {m : RecvMore}
+    {rest : List (Entry Message)}
+    (log : entries inc'.log = entries inc.log ++ .received x m :: rest) : ¬ SilentDial inc' :=
+  not_silent_of_received (log ▸ List.mem_append_right _ List.mem_cons_self)
+
+theorem unheard {log : List (Entry Message)} (shape : ShapeOk log)
+    (quiet : ∀ x m, .received x m ∉ log) : rxs (proj log) = [] := by
+  apply List.eq_nil_iff_forall_not_mem.mpr
+  intro x seen
+  obtain ⟨received, member, isRx⟩ := List.mem_filterMap.mp seen
+  cases received <;> cases isRx
+  obtain ⟨entry, inside, isEntry⟩ := List.mem_filterMap.mp member
+  cases entry with
+  | wire event =>
+      obtain rfl := Option.some.inj isEntry
+      exact shape _ inside
+  | received r more =>
+      cases isEntry
+      exact quiet _ more inside
+  | user _ call => cases call <;> cases isEntry
+  | _ => cases isEntry
+
+theorem peerSyn_none_of_unheard {p : List Event} (quiet : rxs p = []) : peerSyn p = none := by
+  cases found : peerSyn p with
+  | none => rfl
+  | some x => simpa [quiet] using (TcpProtoSpec.Handshake.peerSyn_mem found).1
+
+theorem SilentDial.peerSyn_none {inc : Inc Message} (silent : SilentDial inc)
+    (shape : ShapeOk (entries inc.log)) : peerSyn (proj (entries inc.log)) = none :=
+  peerSyn_none_of_unheard (unheard shape silent.2.1)
+
+/-- A suffix with no OPEN call leaves the active-open marker fixed. -/
+theorem activeOpen_frame {inc inc' : Inc Message} {suffix : List (Entry Message)}
+    (log : entries inc'.log = entries inc.log ++ suffix)
+    (noOpen : lastCall suffix (fun c => match c with
+      | .openActive .. => some true
+      | .openPassive _ => some false
+      | _ => none) = none) : activeOpen inc'.log = activeOpen inc.log := by
+  let opens : UserCall → Option Bool := fun c => match c with
+    | .openActive .. => some true
+    | .openPassive _ => some false
+    | _ => none
+  change lastCall suffix opens = none at noOpen
+  change (lastCall (entries inc'.log) opens == some true) =
+    (lastCall (entries inc.log) opens == some true)
+  rw [log, lastCall_append, noOpen]
+  rfl
+
+/-- A live silent dial has both its expiry history and its deadline. -/
 def Row {B E : Type} (row : conn.Conn B E) (inc : Inc Message) : Prop :=
-  Record inc ∧ (SilentDial inc → row.incarnation.state ≠ .Closed → row.incarnation.state ≠ .Listen →
-    Deadline tcpEndpointConfig.rto inc.agreed (entries inc.log) row.incarnation.timers.retransmit)
+  SilentDial inc → row.incarnation.state ≠ .Closed → row.incarnation.state ≠ .Listen →
+    Expiries tcpEndpointConfig.rto inc.agreed (entries inc.log) ∧
+      Deadline tcpEndpointConfig.rto inc.agreed (entries inc.log) row.incarnation.timers.retransmit
+
+theorem Row.of_not_silent {B E : Type} {row : conn.Conn B E} {inc : Inc Message}
+    (ended : ¬ SilentDial inc) : Row row inc :=
+  fun silent _ _ => (ended silent).elim
 
 theorem Row.start {B E : Type} {row : conn.Conn B E} {inc : Inc Message}
     (noExpiry : ∀ t, .timerExpired t ∉ entries inc.log)
     (unarmed : row.incarnation.timers.retransmit = seq.FAR) : Row row inc :=
-  ⟨fun _ => Expiries.start noExpiry, fun _ _ _ => .inl unarmed⟩
+  fun _ _ _ => ⟨Expiries.start noExpiry, .inl unarmed⟩
+
+/-- A timer step over the entries of a silent dial gives the row invariant
+for the extended reading. -/
+theorem Row.extend {B E : Type} {row next : conn.Conn B E} {inc inc' : Inc Message}
+    {suffix : List (Entry Message)} (before : Row row inc)
+    (live : row.incarnation.state ≠ .Closed) (connected : row.incarnation.state ≠ .Listen)
+    (log : entries inc'.log = entries inc.log ++ suffix)
+    (agreed : inc'.agreed = inc.agreed) (opened : activeOpen inc'.log = activeOpen inc.log)
+    (carry : SilentDial inc → Expiries tcpEndpointConfig.rto inc.agreed (entries inc.log) →
+      Deadline tcpEndpointConfig.rto inc.agreed (entries inc.log) row.incarnation.timers.retransmit →
+      Expiries tcpEndpointConfig.rto inc.agreed (entries inc.log ++ suffix) ∧
+        Deadline tcpEndpointConfig.rto inc.agreed (entries inc.log ++ suffix)
+          next.incarnation.timers.retransmit) :
+    Row next inc' := by
+  intro silent _ _
+  have prior := silent.of_extension log agreed opened
+  obtain ⟨expiries, deadline⟩ := before prior live connected
+  simpa only [agreed, log] using carry prior expiries deadline
 
 theorem Row.frame {B E : Type} {row next : conn.Conn B E} {inc nextInc : Inc Message}
     (before : Row row inc) (log : nextInc.log = inc.log) (agreed : nextInc.agreed = inc.agreed)
     (state : next.incarnation.state = row.incarnation.state)
     (timer : next.incarnation.timers.retransmit = row.incarnation.timers.retransmit) :
     Row next nextInc := by
-  simpa only [Row, Record, SilentDial, log, agreed, state, timer] using before
+  simpa only [Row, SilentDial, log, agreed, state, timer] using before
+
+/-- The row frame for entries that do not arm or expire the timer and leave
+the record's RTO alone. -/
+theorem Row.frame_entries {B E : Type} {row next : conn.Conn B E} {inc inc' : Inc Message}
+    {suffix : List (Entry Message)} (before : Row row inc)
+    (state : next.incarnation.state = row.incarnation.state)
+    (timer : next.incarnation.timers.retransmit = row.incarnation.timers.retransmit)
+    (log : entries inc'.log = entries inc.log ++ suffix)
+    (agreed : inc'.agreed = inc.agreed) (opened : activeOpen inc'.log = activeOpen inc.log)
+    (quiet : ∀ e ∈ suffix, ∀ pre, ¬ Arm inc.agreed pre e)
+    (same : (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log ++ suffix)).rto =
+      (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto) :
+    Row next inc' := by
+  intro silent closed listening
+  obtain ⟨expiries, deadline⟩ := before (silent.of_extension log agreed opened)
+    (state ▸ closed) (state ▸ listening)
+  rw [agreed, log, timer]
+  exact ⟨expiries.append_nonexpiries (fun e member t eq => quiet e member [] (eq ▸ trivial)),
+    deadline.append_frame quiet same⟩
 
 end TcpLayerSynExpiry

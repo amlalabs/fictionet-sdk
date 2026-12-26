@@ -426,6 +426,12 @@ theorem synSent_due_tick_plus
           exact LastRecords.snoc hnewRec
             (fun _ waiting => by rw [hstSs] at waiting; cases waiting)
             (TcpLayerPathRetry.retry_rto_backoff hinv hbranch hrun0 holdRetry)
+            (expiry := TcpLayerTopTimersTickRtoRmiLog.syn_expiry_backoff
+              ((hRec.records slot row hslot).expiry inc hlast) hlive
+              (fun listening => by rw [hss] at listening; cases listening)
+              (by rw [appendOwn_entries, entries_map_entry]; rfl) rfl
+              (fun far => hbranch.retransmit_due.2.ne (congrArg UScalar.val far))
+              hbranch.retransmit_due.1 (matchAfter.rto_sync (by rw [hstate]; exact hft)).1 hrt_val)
         have framed : TcpTopRel mem laws config key cookieKey deviceMtu installed (l ++ evs) h ∧
             ∃ cs',
               HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig

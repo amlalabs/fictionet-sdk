@@ -224,7 +224,7 @@ theorem tick_timeWait_live_step {B E : Type}
         (.timers htw_due hwake noOrphan hidle_due (.not_due hNotRto)
           (.mk hack_due hpersist_due hu hw))
     refine ⟨_, htick,
-      { pres := htp2.trans (TwPreserved.tick_tail htw htp2.now rfl
+      { pres := htp2.trans (TwPreserved.tick_tail htw htp2.now rfl rfl
           (tickAck_inactive s2.incarnation.ack_owed s2.incarnation.timers.ack now1))
         owes_mono := fun _ => rfl
         ack_owed_mono := fun h => by

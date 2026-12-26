@@ -298,6 +298,8 @@ theorem receive_unchanged
           rfl rfl rfl rfl)
         (fun r => r.of_silent_one rfl rfl rfl rfl rfl id rfl hlogE
           (isDataUserEntry_event?_none hent_du))
+        (expiry := fun expiry => TcpLayerTopRowsInvPlusSteps.expiry_of_dataUser expiry hent_du
+          rfl rfl hlogE rfl)
     exact key _ (ite_eq_left hid')
   exact ⟨[ev], named,
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,

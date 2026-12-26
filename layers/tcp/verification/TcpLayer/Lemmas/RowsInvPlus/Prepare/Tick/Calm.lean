@@ -370,7 +370,12 @@ theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     hsi_now hft rfl (hcalm.withNow row.now) hrun
   rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation hgen]
+  have timer := (TcpLayerTopTimersTickCalm.tick_calm_timers_keep
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    hsi_now hft rfl (hcalm.withNow row.now) hrun).retransmit
   exact hold.of_kept (fun inc _ => hrec_tr inc) (deadline _) (retryStep _)
+    (expiry := fun expiry => expiry.frame hst timer)
 
 end RowTickOfferAndPreparePlus
 

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Host.IncOk
 import TcpLayer.Lemmas.Handshake.Cookie.Rows.Names
 import TcpLayer.Lemmas.Handshake.Cookie.Inv.Slots
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ArriveOblRecordsOfRowsSame
@@ -101,7 +102,11 @@ theorem seated_recordsStep
     hslot hs2_at (fun _ => ?_) (fun _ => .of_four hfour)
   rw [TcpLayerCookieInv.recordId_eq hr'_gen]
   simp only [TcpLayerCookieHost2.seatedLogs, ↓reduceIte]
-  exact LastRecords.snoc hrecords (fun _ finWait2 => False.elim (hnfw2 finWait2)) hretry
+  exact LastRecords.snoc hrecords (fun _ finWait2 => (hnfw2 finWait2).elim) hretry
+    (expiry := .of_not_silent (TcpLayerSynExpiry.not_silent_of_appended_receive (x := r) (m := rm)
+      (rest := .sent sx sm :: .received y ym :: es) (by
+        simpa only [List.append_assoc, List.cons_append, List.nil_append] using
+          TcpLayerCookieHost.openInc_entries inc p a r rm sx sm y ym es)))
 
 #print axioms seated_recordsStep
 

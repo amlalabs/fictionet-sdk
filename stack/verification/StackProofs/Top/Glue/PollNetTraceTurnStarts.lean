@@ -88,6 +88,7 @@ private theorem SingleFrameSteps.no_turns {acquiring active : Bool} {ready : p.S
 private theorem along_kept (s : p.Iface) :
     EgressLoopKeep (fun (next : p.Iface) _ => apart next = apart s) isIp p.driver now p.tcp p.udp where
   lower_step _ along := along
+  lookups told along := by obtain ⟨_, _, rfl, _⟩ := told; exact along
   tcp_step ran along := (tcp_step_keeps_apart ran).trans along
   udp_step ran along := (udp_step_keeps_apart ran).trans along
   lookups := fun ⟨_, _, same, _⟩ along => same ▸ along
@@ -226,7 +227,5 @@ theorem PublicCall.IpSteps.turn_starts {before after : p.State} {call : PublicCa
   | setIpAddrs =>
     rcases listed with ⟨-, rfl⟩ | ⟨_, _, _, _, _, _, -, -, -, -, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩ <;> exact (never (by simp [NoTurns])).elim
   | _ => cases listed; exact (never (by simp [NoTurns])).elim
-
-#print axioms PublicCall.IpSteps.turn_starts
 
 end StackGlue.Poll

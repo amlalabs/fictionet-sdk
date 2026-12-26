@@ -752,6 +752,7 @@ theorem lastRecords_synSent_drop {row : conn.Conn Bf Rn} {init : List (Inc Msg)}
       rw [hss] at waiting
       cases waiting)
     (fun r => r.of_received rfl rfl rfl rfl rfl id hag hlog hsnd)
+    (expiry := fun _ => .of_not_silent (TcpLayerSynExpiry.not_silent_of_appended_receive hlog))
 
 /-! ## General transport target classification and top-level `recordsPreserved_arrive_of_leaves` -/
 

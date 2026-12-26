@@ -412,6 +412,7 @@ theorem lastRecords_close_open_calm_tick {Bf Rn : Type}
     (fun r => TcpLayerPathRetry.RowRetry.of_kept r (by rw [hrow1, idle]) (by rw [hrow1, idle])
       (by rw [hrow1, idle]) (by rw [hrow1, idle]) (by rw [hrow1, idle])
       (fun four => by rwa [hrow1, idle] at four))
+    (expiry := fun expiry => expiry.frame hst1 (by rw [hrow1, idle]))
 
 /-- **`RowRecords` across a legacy ECN timer-hold release (`first_handoff = .None`,
 `SND.UNA = SND.MAX`, logging `.timerExpired now`) on any `IsCloseOrOpenState` row.** -/
@@ -761,6 +762,13 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
     (rowRecords_close_open_ecn_release matched (old.last inc last) hco hiss huna hsynSent hnoHandoff
       hsackInv hle_now hk hr2 hack_s hrow1 hmaskLim hmaskIw) ?_
     (TcpLayerPathRetry.retry_ecn_release_of_rows old.retry hk hr2 hrow1)
+    (expiry := .of_not_silent (fun silent => by
+      have log := TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired now.val)
+      have prior := silent.of_extension log rfl (TcpLayerSynExpiry.activeOpen_frame log rfl)
+      have acked := (matched.snd_sync hco.four hsynSent).2.2.2.1
+      have advanced : row.send.iss.val < row.send.una.val := by rwa [huna]
+      have unacked : (sndState inc.agreed inc.proto).synAcked = false := prior.2.2
+      simp [acked, advanced] at unacked))
   have interval := old.orphan_deadline inc last
   obtain ⟨_, _, _, _, _, _, idle⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
   exact TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_quiet

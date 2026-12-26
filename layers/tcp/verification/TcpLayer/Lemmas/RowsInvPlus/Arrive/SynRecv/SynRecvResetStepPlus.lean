@@ -310,6 +310,8 @@ theorem synRecv_connRst_step_plus
         rw [show cs' nm = init ++ [inc2] from ite_eq_left rfl]
         rw [hcs_nm] at old
         exact old.of_snoc (row' := { row with now := n', owes := ow }) (inc' := inc2)
+          (expiry := fun _ => .of_not_silent (TcpLayerSynExpiry.not_silent_of_appended_receive
+            (TcpLayerTopHandshakeConnRstStep.rstInc_entries inc x m tx more)))
           (fun holdRec => rowRecords_synRecv_rstInc (tsval := tsval) n' ow holdRec hmatch0 hsr hn hact hack hnc)
           (OrphanDeadlineStep.of_state (by change row.state ≠ .FinWait2; rw [hsr]; exact conn.State.noConfusion))
           (fun r => r.of_inert_snd (es := [.received x m, .sent tx more]) rfl rfl rfl rfl rfl id rfl

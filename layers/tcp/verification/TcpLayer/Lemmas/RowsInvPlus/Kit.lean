@@ -77,6 +77,23 @@ namespace TcpLayerTopRowsInvPlusSteps
 section
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
 
+/-- SEND and RECEIVE calls add no protocol input and leave the SYN timer alone. -/
+theorem expiry_of_dataUser {row next : conn.Conn Bf Rn} {inc inc' : Inc Msg} {e : Entry Msg}
+    (old : TcpLayerSynExpiry.Row row inc) (user : TcpLayerTopDataRfc.IsDataUserEntry e)
+    (state : next.state = row.state) (timer : next.timers.retransmit = row.timers.retransmit)
+    (log : entries inc'.log = entries inc.log ++ [e]) (agreed : inc'.agreed = inc.agreed) :
+    TcpLayerSynExpiry.Row next inc' :=
+  old.frame_entries state timer log agreed
+    (TcpLayerSynExpiry.activeOpen_frame log (by
+      rcases user with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl))
+    (by
+      intro v member
+      obtain rfl := List.mem_singleton.mp member
+      rcases user with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+        exact fun _ => id)
+    (congrArg RtoState.rto
+      (TcpLayerTopDataUserHelpers.retrans_rto_snoc_dataUser _ _ _ user).2.2.2.1)
+
 /-! ## The row records over a step that keeps the fields they read
 
 A kit for `hnew`: a row that keeps its state and every field the four records

@@ -53,7 +53,7 @@ theorem lost_hop (stood : Stood codeOffsets s n state m g r) (rest : AtRest stat
   have holds := stood.with_.holds
   have reached := stood.with_.reached
   obtain ⟨x, runs, none_⟩ := reports_at_rest stood rest
-  obtain ⟨-, told, bare, wire, made, asks⟩ := failed x runs
+  obtain ⟨told, bare, wire, made, asks⟩ := failed x runs
   have ether : m.base.medium = .Ethernet := by
     have is := reached.bareIp
     rw [← holds.link, bare] at is

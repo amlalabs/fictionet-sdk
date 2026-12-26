@@ -351,6 +351,7 @@ theorem lost_part1
       (fun e member => by simp [sizeCongestionTail] at member)
   have hRec1 : RecordsInv deviceMtu laws s1 cs1 :=
     recordsInv_after step hRowsP.2 newRecords orphanStep retryStep (fun _ => .of_open selectedLive)
+      (expiry := expiry_after_size step nextPending nextRoom rfl rfl)
   -- the host queue
   have hslot1 : SlotSome mem s1 at_ row1 := TcpLayerTopFrameHost.slot_at step
   have owedLog := sizeCalls_owed nm inc.pair t limit.val tx more none (l ++ es)

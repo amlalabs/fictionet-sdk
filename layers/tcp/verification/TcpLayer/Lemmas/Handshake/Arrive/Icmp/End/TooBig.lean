@@ -821,7 +821,16 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           (TcpLayerTopRowsInvPlus.recordsInv_of_rows_eq hold clockRows)
           (tailRecords current establishedTail.mpr ((hold.records at_ row hslot).last incPath lastPath))
           retainedDeadline retainedRetry
-          (fun _ => .of_four (by rw [rowShape]; exact hft))⟩
+          (fun _ => .of_four (by rw [rowShape]; exact hft))
+          (expiry := fun expiry => expiry.frame_entries (by rw [rowShape]) (by rw [rowShape])
+            entriesRead agreementRead (TcpLayerSynExpiry.activeOpen_frame entriesRead (by
+              cases current <;> rfl))
+            (by cases current <;> simp [suffix, congestionTail, TcpLayerSynExpiry.Arm])
+            (congrArg RtoState.rto (by
+              rw [show entries incPath.log ++ suffix =
+                ((entries incPath.log ++ [.icmp t (tcpErroredOf e)]) ++ [.wire pathEvent]) ++
+                  congestionTail current by simp [suffix, List.append_assoc]]
+              exact rtoAfter_path_reduction _ _ _ _ _ _ _)))⟩
     refine ⟨.Done, final, harr_of final reportRun, trivial, Or.inl
       ⟨reductionTailCalls reported current, ⟨postRel, cutStep⟩, atCalls, ?_,
         (fun impossible => by cases impossible),
