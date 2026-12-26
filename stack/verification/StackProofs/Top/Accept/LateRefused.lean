@@ -54,6 +54,6 @@ theorem CallRan.lateRefused (c : CallRan codeOffsets s n call m next seen entrie
   · exact not_last_ack_waits c.there c.holds c.records ⟨cs, c', log, named, reads, now_, took, live, closed⟩
   · exact c.user_timeout_not_over sending ⟨cs, c', log, named, reads, now_, took, live, over⟩
 
-#print axioms CallRan.ip_not_overdue
+#print axioms CallRan.lateRefused
 
 end StackAccept
