@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- A suffix with no direct IPv6 address request puts off every request vacuously. -/
+/-- No solicitation deferrals are required when the suffix has no IPv6 address request. -/
 theorem requestsPutOff_of_no_request6 {c₀ : _root_.Link.Calls.Config} {t : Nat} {l es : List LinkConfigEv}
     (none_ : ∀ at_ rq own rep, .directRequest6 at_ rq own rep ∉ es) :
     RequestsPutOff c₀ t l es := fun first at_ rq own rep _ heq =>

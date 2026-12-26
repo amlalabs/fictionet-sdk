@@ -40,7 +40,8 @@ theorem ConfigureLinkCall.Logs.singleton {places time : Nat} {call : ConfigureLi
     (logs : call.Logs places time setting) : call.LogChunk places time [setting] :=
   ⟨[], setting, [], rfl, logs, by simp, by simp, by simp, by simp⟩
 
-/-- `events` are what the calls `calls` of a configuration add to Link's log, at `time`. -/
+/-- The configuration adds `events` to `prior` at `time`, with every IPv6 request preceded by the
+solicitation deferrals it needs. -/
 def ConfigurationLogged {R MB : Usize} (cfg : _root_.Link.Calls.Config)
     (prior : List LinkConfigEv) (time : Nat) (before : Stack R MB) (calls : List ConfigureLinkCall)
     (events : List LinkConfigEv) : Prop :=
