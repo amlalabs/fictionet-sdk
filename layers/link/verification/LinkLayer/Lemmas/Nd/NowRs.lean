@@ -77,14 +77,6 @@ abbrev LinkTuple38 :=
     nd.Enabled × U64 × U64 × When × unheld.Unheld × Usize × Std.Array Owed 8#usize × Usize ×
     Usize × Std.Array OwedUp 32#usize × Usize × Usize × Usize × U64 × U64 × U64 × When × When × When
 
-def tuple17NowRs (r : LinkLayerNdCore.LinkStateFields) : U64 × (U8 × U64 × U64 × U64 × When) :=
-  let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, n, _, _, _, _, _, _, _, now_v, _, _, _) := r
-  (now_v, rsFields n)
-
-def tuple38NowRs (r : LinkTuple38) : U64 × (U8 × U64 × U64 × U64 × When) :=
-  let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, _, i20, _, _, _) := r
-  (i20, (i9, i10, i13, i14, w))
-
 private theorem result_le_ok {α : Type} {t : Result α} {y : α}
     (hle : @Lean.Order.PartialOrder.rel (Result α) _ t (ok y)) :
     t = .div ∨ t = ok y := by
@@ -350,7 +342,7 @@ private theorem fail_resolution6_now_rs {s s' : ArrayLink} {now : U64} {addr : U
   · rw [← ok.injEq.mp run]
     exact appended
 
-private theorem give_up_place_now_rs {s s' : ArrayLink} {ev : nd.Neighbour6} {b : Bool}
+theorem give_up_place_now_rs {s s' : ArrayLink} {ev : nd.Neighbour6} {b : Bool}
     (h : discovery.Link.give_up_place Mem s ev = ok (b, s')) :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
   cases (LinkEffect.give_up_place_effect Mem s ev b s').mp h with

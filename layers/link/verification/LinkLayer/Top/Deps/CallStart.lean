@@ -70,9 +70,9 @@ theorem runs_clock_stays {t : Nat} {es : List _root_.Link.Calls.Ev}
     q'.arp.clock = t := by
   induction runs with
   | nil same => rw [same, clock]
-  | snoc _ step before =>
+  | @snoc _ _ _ e _ step before =>
     have moved := step_clock step
-    rcases times _ (by simp) with untimed | timed
+    rcases times e (by simp) with untimed | timed
     · rw [untimed] at moved
       exact moved.trans (before fun e member => times e (List.mem_append_left _ member))
     · rw [timed] at moved
@@ -94,7 +94,7 @@ theorem finish_call {l es es1 : List _root_.Link.Calls.Ev} {now now1 : U64} {h x
       intro t member
       simp [deferred_not_mem_pulled, deferred_not_mem_answer] at member) :
     ∃ all last, FinishTopRelPost c s s' l q now h xs q' all last := by
-  refine finish_topRel rel.runs rel.kept rel.inv (runs_append start.runs runs)
+  refine finish_topRel rel.runs rel.kept rel.inv (LinkLayerState.runs_append start.runs runs)
     (by rwa [List.flatMap_append, start.below_nil, List.nil_append])
     (by rwa [List.flatMap_append, start.above_nil, List.nil_append])
     (by rwa [List.flatMap_append, start.up_nil, List.nil_append])
