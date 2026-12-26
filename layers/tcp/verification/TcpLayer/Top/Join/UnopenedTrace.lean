@@ -194,9 +194,9 @@ theorem r2_of_idle (idle : ∀ e ∈ tr, Idle e) {y : UInt32} {t : Nat} {r2 : Th
     | _ => rfl
   obtain ⟨ms, long, rfl⟩ : ∃ ms, 180000 ≤ ms ∧ r2 = .timeoutsAndElapsed 4 ms := by
     unfold thresholds at limit
-    have now_ : r2Now tcpEndpointConfig tr = some (.elapsed 180000) := by
+    have now_ : r2Now tcpEndpointConfig tr = tcpEndpointConfig.r2 := by
       unfold r2Now settingsNow
-      rw [Settings.read_of_noSettings _ _ unset]; rfl
+      rw [Settings.read_of_noSettings _ _ unset]
     rw [now_] at limit
     dsimp only at limit
     split at limit <;> exact ⟨_, by decide, (Option.some.inj limit).symm⟩

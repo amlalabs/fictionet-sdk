@@ -54,6 +54,7 @@ private theorem advertisedSpecPost_of_cache {c : _root_.Link.Calls.Config} {s : 
 /-- Refinement of `discovery.Link.advertised` against `Step.nd (.accept (.na ...) os)`. -/
 theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    (late_accounted : Late c q.nd s.now.val → q.nd.missedDeadline = true ∨ q.nd.Overdue c s.now.val)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)
     (router solicited overrides : Bool) (target : U128)
@@ -75,7 +76,7 @@ theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       _root_.Link.Nd.isLoopback ip.src = false ∧ _root_.Link.Nd.isMulticast ip.src = false :=
     ⟨inv.ipv6_enabled, hident, hnlb, hnmc⟩
   have hcache_branch :=
-    advertised_cache_branch deps inv b f ip icmp router solicited overrides target tlla os
+    advertised_cache_branch deps inv late_accounted b f ip icmp router solicited overrides target tlla os
       hcarries hrecog hident hnlb hnmc hrec htlla
   obtain ⟨idx, hidx_ok, hidx_le, hidx_ne, hidx_lt⟩ :=
     deps.own_place_spec s.nd target inv.own_len_le
@@ -191,6 +192,7 @@ structure RedirectedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
 /-- Refinement of `discovery.Link.redirected` against `Step.nd (.accept (.redirect ...) os)`. -/
 theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    (late_accounted : Late c q.nd s.now.val → q.nd.missedDeadline = true ∨ q.nd.Overdue c s.now.val)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)
     (target destination : U128)
@@ -317,7 +319,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         · exact Or.inr (Or.inr ⟨en0, by rw [← hbefore_eq, hb], (hreach_inj en.reach en0.reach (congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hrl_eq))).symm⟩)
         · exact Or.inl (hreach_inj en.reach .Stale (by simpa [readEntry, readReach] using congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hrl_eq)))
   obtain ⟨_, s1, es2, q1, _, happ_ok, hs1_eq, hs1_noact, hrun2, hkind2, _, _, inv1⟩ :=
-    deps.apply6_spec inv_m (fun h => hm.mpr (Or.inr h)) target after nd.NO_ACTIONS .No
+    deps.apply6_spec inv_m (fun h => hm.mpr (late_accounted h)) target after nd.NO_ACTIONS .No
       (fun _ => htar_nz_nm) hafter_lb (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq]) hafter_existing
       (fun _ _ _ => rfl) (by simp [LinkEffect.no_actions_eq])
   obtain ⟨declined, hdeclined, observationRun⟩ := apply6_observation_run (s := s) (s' := s1)

@@ -104,9 +104,9 @@ theorem conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq : conn.DEFAULT_CHALLENGE_INTERVAL_
 
 theorem conn.DEFAULT_CHALLENGE_INTERVAL_MS_val : conn.DEFAULT_CHALLENGE_INTERVAL_MS.val = 1000 := by rw [conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq]; rfl
 
-theorem conn.DEFAULT_R2_MS_eq : conn.DEFAULT_R2_MS = 180000#u64 := by unfold conn.DEFAULT_R2_MS; rfl
+theorem conn.DEFAULT_R2_MS_eq : conn.DEFAULT_R2_MS = 180001#u64 := by unfold conn.DEFAULT_R2_MS; rfl
 
-theorem conn.DEFAULT_R2_MS_val : conn.DEFAULT_R2_MS.val = 180000 := by rw [conn.DEFAULT_R2_MS_eq]; rfl
+theorem conn.DEFAULT_R2_MS_val : conn.DEFAULT_R2_MS.val = 180001 := by rw [conn.DEFAULT_R2_MS_eq]; rfl
 
 theorem conn.TCP_KEEPALIVE_INTVL_MS_eq : conn.TCP_KEEPALIVE_INTVL_MS = 75000#u64 := by
   unfold conn.TCP_KEEPALIVE_INTVL_MS; rfl
