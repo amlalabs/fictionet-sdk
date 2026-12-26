@@ -31,8 +31,8 @@ structure WaitsCarried (p : PublicProfile) (Waits : Stack p.R p.MB → p.Sockets
     (socketUpper p.tcp p.udp).unblocked mid = ok after → ∀ b, Waits b after
   sync : ∀ {a ss after} {s : p.Iface}, Waits a ss → iface.InterfaceOf.sync_sockets_slow p.tcp p.udp s ss = ok after →
     ∀ b, Waits b after
-  /-- The count of the configuration may change. -/
-  count : ∀ {a ss} {gen : U64}, Waits a ss → Waits a { ss with config_gen := gen }
+  /-- The count of the configuration may change, and the mark that something changed. -/
+  marks : ∀ {a ss} {gen : U64} {arrived : Bool}, Waits a ss → Waits a { ss with config_gen := gen, arrived_changed := arrived }
   /-- The table around TCP may change. -/
   table : ∀ {a ss} {next : p.TcpTable}, Waits a ss → next.host = ss.tcp.host → Waits a { ss with tcp := next }
 
@@ -102,7 +102,7 @@ private theorem WaitsCarried.drained {now : U64} {link ip u out} {s : Stack p.R 
     (run : StackEffect.DrainRun (socketUpper p.tcp p.udp) now link ip u out) (waits : Waits { s with link, ip } u) :
     Waits { s with link := out.1, ip := out.2.1 } out.2.2 ∧ out.2.2.config_gen = u.config_gen := by
   induction run with
-  | stop pull => exact ⟨kept.unmoved waits (.of_link ⟨.pull pull, .refl _, rfl, id⟩ (pull_timer pull) rfl), rfl⟩
+  | stop pull => exact ⟨kept.unmoved waits (.of_link ⟨.pull pull, .refl _, rfl, id⟩ (LinkLayerTop.pull_timer pull) rfl), rfl⟩
   | taken _ told _ ih =>
     have ⟨last, count⟩ := ih (kept.told waits told _)
     exact ⟨last, count.trans (unblocked_keeps_config_gen told)⟩
@@ -133,7 +133,7 @@ private theorem WaitsCarried.refresh {active : Bool} (held : WaitsInStep Waits a
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   cases (Library.ok_pair_inj run).2
-  exact kept.count held.waits
+  exact kept.marks held.waits
 
 end carried
 
@@ -172,11 +172,12 @@ private theorem pull_phase {s s' : p.Iface} {quiet : Bool} (held : WaitsInStep B
 /-- **A poll that sends nothing keeps the fact**, and leaves the sockets in step. -/
 theorem intake : IntakeKept p (WaitsEntered Before) (WaitsInStep Before) (WaitsInStep Waits) where
   table held same := ⟨held.same rfl rfl, kept.table held.waits same⟩
+  mark held := ⟨held.same rfl rfl, kept.marks held.waits⟩
   first := {
     current := fun entered same => by
       have inStep : SocketsInStep _ _ := same.elim (.equal entered.marked) fun has => ⟨entered.marked, has⟩
-      exact ⟨inStep, entered.now_.resolve_right fun needs => nomatch inStep.has.symm.trans needs⟩
-    sync := fun entered run => have ⟨_, waits⟩ := entered.held; ⟨.sync entered.marked run, kept.first.sync waits run _⟩
+      exact ⟨inStep, entered.now_.resolve_right fun needs => nomatch Library.ok_inj (inStep.has.symm.trans needs)⟩
+    sync := fun entered run => entered.held.elim fun _ waits => ⟨.sync entered.marked run, kept.first.sync waits run _⟩
     refresh := kept.first.refresh }
   again := {
     current := fun held _ => held
@@ -196,9 +197,9 @@ theorem WaitsKept.polls (kept : WaitsKept p Before Waits) (medium : fictionet_la
     PollKept p medium LowerRest (WaitsEntered Before) (WaitsInStep Before) (WaitsInStep Waits) where
   toIntakeKept := kept.intake
   rest := lower_rest_kept
-  tcp here rest held ran := ⟨held.same (TurnLimit.tcp_step_unlimited ran).2.2 (tcp_step_keeps_config_gen ran),
+  tcp here rest held ran := ⟨held.same (TurnLimit.tcp_step_unlimited _ _ _ ran).2.2 (tcp_step_keeps_config_gen ran),
     kept.tcp here rest held.waits ran⟩
-  udp here rest held ran := ⟨held.same (TurnLimit.udp_step_unlimited ran).2.2 (udp_step_keeps_config_gen ran),
+  udp here rest held ran := ⟨held.same (TurnLimit.udp_step_unlimited _ _ _ ran).2.2 (udp_step_keeps_config_gen ran),
     kept.udp here rest held.waits ran⟩
   lower _ reached held run :=
     ⟨held.same (lower_step_keeps_config_gen run) rfl, kept.untold held.waits (.lower_step reached run)⟩

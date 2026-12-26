@@ -76,7 +76,7 @@ theorem PathsWait.rests (waits : PathsWait p a ss) (ready : LowerStackReady a)
   · exact (waits t past).before since early
 
 private theorem asks4 {source destination : U32} {tos : U8} {request} (asks : TcpTop.AsksFor (.V4 source destination) tos request) :
-    Asks4 source destination tos request :=
+    AsksPath4 source destination tos request :=
   ⟨(asks.four rfl).1, (asks.four rfl).2, asks.tos, asks.lives⟩
 
 /-- **One step of TCP**, where Link and IP have nothing more to send. -/
@@ -87,8 +87,9 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
       ok (went, after.toTuple)) : PathsWait p after.ifaceState.stack after.sockets := by
   intro t past
   obtain ⟨m, there, turn⟩ := here
-  have rel := there.tcpLive turn.synced
-  have live : TcpLive tcpMem p.storage.tcpLayer _ _ _ _ s.sockets.tcp.host := ⟨_, _, rel.1.1⟩
+  have live : TcpLive tcpMem p.storage.tcpLayer _ _ _ _ s.sockets.tcp.host :=
+    have ⟨_, _, top, _⟩ := (there.tcpLive turn.synced).1
+    ⟨_, _, top⟩
   have laws := p.storage.tcpLayer
   have untold : Untold s.ifaceState.stack after.ifaceState.stack := .tcp_step there.lower.ready ran
   have later := waits.untold untold t past
@@ -142,7 +143,8 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
     | none =>
       cases Library.ok_inj told
       exact TcpTop.PutOffOnly.deferred laws (prepared prepare) offers waits deferred
-    | some => exact TcpTop.PutOffOnly.deferred laws (TcpTop.PutOffOnly.waiting_for_v6 laws (prepared prepare) told)
+    | some =>
+      exact TcpTop.PutOffOnly.deferred laws (TcpTop.PutOffOnly.waiting_for_v6 laws (prepared prepare) told)
         (offers.waiting laws told) waits deferred
   unfold SegmentsPutOff
   cases went with
@@ -157,17 +159,18 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
     cases isIp with
     | true =>
       obtain ⟨_, _, _, _, _, _, _, prepare, -, -, -, emit, -⟩ := tcp_ip_step_sent_operations p.driver p.tcp p.udp ran
-      exact sent prepare ((emit_tcp_ip_host emit).imp_right fun wrote => ⟨_, wrote⟩)
+      exact sent prepare (emit_tcp_ip_host emit)
     | false =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, prepare, -, -, -, -, -, emit, -⟩ :=
         tcp_eth_step_sent_operations p.driver p.tcp p.udp ran
-      exact sent prepare ((emit_tcp_eth_host emit).imp_right fun wrote => ⟨_, wrote⟩)
+      exact sent prepare (emit_tcp_eth_host emit)
   | Nothing =>
     obtain ⟨-, -, _, prepare, same⟩ := tcp_step_nothing_inv ran
     rw [same]; exact prepared prepare
   | Full =>
-    cases tcp_step_full_operations isIp p.driver p.tcp p.udp ran <;>
-    · rename_i prepare _ _ _ _ _ _ _ _ _ _ _ _ _ _ same
+    cases tcp_step_full_operations isIp p.driver p.tcp p.udp ran with
+    | bareIp _ _ _ _ _ _ _ _ prepare | ethernet _ _ _ _ _ _ _ _ _ _ _ _ _ prepare =>
+      rename_i same
       rw [same]; exact prepared prepare
   | Retry =>
     cases tcp_step_retry_operations ran with
@@ -186,7 +189,8 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
       unfold tx.transport_refusal at said
       obtain rfl | ⟨_, rfl⟩ := LinkLayerTop.header_never never
       · exact .inl (Library.ok_inj said).symm
-      · repeat obtain ⟨_, -, said⟩ := Library.bind_ok_inv said
+      · obtain ⟨_, -, said⟩ := Library.bind_ok_inv said
+        obtain ⟨_, -, said⟩ := Library.bind_ok_inv said
         exact .inr ⟨_, (Library.ok_inj said).symm⟩
     | ethLinkWait prepare _ ready _ _ hop asked resolving told deferred stack _ _ same =>
       refine put_off prepare told deferred same fun asks _ _ _ four _ => ?_

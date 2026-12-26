@@ -63,7 +63,7 @@ theorem WaitsCarried.told_all (kept : WaitsCarried p Waits) {s : p.Iface} {ss to
   cases needs with
   | false =>
     cases Library.ok_inj run
-    exact ⟨⟨entered.marked, test⟩, entered.now_.resolve_right fun needs => nomatch test.symm.trans needs⟩
+    exact ⟨⟨entered.marked, test⟩, entered.now_.resolve_right fun needs => nomatch Library.ok_inj (test.symm.trans needs)⟩
   | true =>
     have ⟨_, waits⟩ := entered.held
     exact ⟨.sync entered.marked run, kept.sync waits run _⟩

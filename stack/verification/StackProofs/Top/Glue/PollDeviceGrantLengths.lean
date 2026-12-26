@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollLowerMatch
 import StackProofs.Top.Glue.PollTcpEthernetMatch
 import StackProofs.Top.Glue.PollUdpEthernetMatch
 import LinkLayer.Top.Solicited
+import LinkLayer.Effect.WrapResolved
 
 /-! # Unconditional slice-length preservation for Link, IP, and UDP TX writers
 
@@ -37,20 +38,18 @@ theorem link_write_header_length {out out' : Slice U8}
     {dst src : Std.Array U8 6#usize} {kind : U16}
     (h : fictionet_layer_link.write_header out dst src kind = ok out') :
     out'.length = out.length := by
-  unfold fictionet_layer_link.write_header at h
-  obtain ⟨⟨_, _⟩, h0, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨s2, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨s5, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨s8, _, h⟩ := Library.bind_ok_inv h
-  cases Library.ok_inj h
-  exact ((Counted.len_index_mut_range h2).2.2 s8).trans
-    (((Counted.len_index_mut_range h1).2.2 s5).trans ((Counted.len_index_mut_range h0).2.2 s2))
+  have fits := LinkEffect.write_header_fits h
+  obtain ⟨_, written, octets⟩ := LinkStationSend.ok_of_spec
+    (LinkStationSend.write_header_spec out dst src kind fits)
+  cases Library.ok_inj (written.symm.trans h)
+  have dstLen : dst.val.length = 6 := dst.property
+  have srcLen : src.val.length = 6 := src.property
+  have kindLen : (core.num.U16.to_be_bytes kind).val.length = 2 :=
+    (core.num.U16.to_be_bytes kind).property
+  change 14 ≤ out.val.length at fits
+  change out'.val.length = out.val.length
+  simp only [octets, List.length_append, dstLen, srcLen, kindLen, List.length_drop]
+  omega
 
 /-- `Link.wrap_resolved` preserves slice length unconditionally. -/
 theorem link_wrap_resolved_length {M A N O N6 R6 D6 OW OWU : Type}
@@ -60,28 +59,9 @@ theorem link_wrap_resolved_length {M A N O N6 R6 D6 OW OWU : Type}
     {dst : Std.Array U8 6#usize} {out out' : Slice U8}
     (h : fictionet_layer_link.Link.wrap_resolved mem l now req dst out = ok (l', out')) :
     out'.length = out.length := by
-  unfold fictionet_layer_link.Link.wrap_resolved at h
-  obtain ⟨⟨_, b⟩, _, h⟩ := Library.bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  cases b with
-  | true =>
-    simp only [↓reduceIte] at h
-    exact congrArg Slice.length (Library.ok_pair_inj h).2.symm
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at h
-    cases hHop : req.next_hop with
-    | V4 _ =>
-      simp only [hHop] at h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, hw, h⟩ := Library.bind_ok_inv h
-      cases (Library.ok_pair_inj h).2
-      exact link_write_header_length hw
-    | V6 _ =>
-      simp only [hHop] at h
-      iterate 4 obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, hw, h⟩ := Library.bind_ok_inv h
-      cases (Library.ok_pair_inj h).2
-      exact link_write_header_length hw
+  cases LinkEffect.wrap_resolved_to_run mem h with
+  | bare _ => rfl
+  | v4 _ _ _ write | v6 _ _ _ _ write => exact link_write_header_length write
 
 /-- `Link.wrap` preserves slice length unconditionally. -/
 theorem link_wrap_length {M A N O N6 R6 D6 OW OWU : Type}

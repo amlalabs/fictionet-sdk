@@ -76,7 +76,7 @@ private theorem PublicCall.host_kept
   | endBootstrap _ _ _ _ ran => exact congrArg (·.host) (end_ipv4_bootstrap_tcp ran)
   | _ => first
     | rfl
-    | cases still
+    | exact nomatch (show true = false from still)
     | simp [PublicCall.layerFree, PublicCall.UdpCallsOf, PublicCall.UdpMadeOf, PublicCall.SettingOf] at other
 
 /-- A call that is no poll and makes no host call of TCP. -/
@@ -105,7 +105,7 @@ theorem PublicCall.Saw.tcp_or_kept (saw : call.Saw m next seen) (still : call.se
       after.sockets.tcp.host = before.sockets.tcp.host := by
   cases saw with
   | tcp _ calls named _ _ _ _ _ ran => exact .inl ⟨calls, _, named, ran⟩
-  | poll _ polls => cases call <;> first | cases polls | cases still
+  | poll _ polls => cases call <;> first | exact nomatch (show false = true from polls) | exact nomatch (show true = false from still)
   | receiveLimit => cases still
   | nothing _ free => exact .inr (PublicCall.host_kept (m := m) (next := m) (seen := []) (.inl free) still)
   | udp _ _ record named =>

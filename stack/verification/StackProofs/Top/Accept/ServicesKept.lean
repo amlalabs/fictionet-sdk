@@ -11,6 +11,7 @@ ServicesKeptStep.lean). -/
 
 open Aeneas.Std
 open fictionet_layer_tcp
+open TcpProtoSpec.HostCalls (tcpNameId)
 
 set_option autoImplicit false
 
@@ -22,6 +23,8 @@ def ServicesKept (mem : memory.Memory M B G C O) (host : Tcp M B G C O) (r : Rec
   ∀ nm, ¬ TcpTop.NameClosed mem host nm →
     4 * (TcpTop.servicesOf (recordOf r (tcpNameId nm))).getLast?.getD 0 = serviceNow r nm
 
-theorem ServicesKept.start : ServicesKept mem host {} := fun _ _ => rfl
+theorem ServicesKept.start : ServicesKept mem host {} := fun _ _ => by
+  simp [TcpTop.servicesOf, TcpTop.givenOn, recordOf, TcpProtoSpec.HostCalls.toHostLog, TcpProtoSpec.HostForm.subLog,
+    serviceNow, settingNow, userCalls]
 
 end StackAccept

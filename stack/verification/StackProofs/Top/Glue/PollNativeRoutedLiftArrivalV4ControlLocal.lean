@@ -67,7 +67,7 @@ private theorem silent_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st)
         ordinary step (other e (List.mem_append_right _ List.mem_cons_self)).1
         (Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) above)
         (Whole.readsIds4_of_silent (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (H' := .fixed (hostOf c e4 e6 st.groups4 st.groups6))
-          (ch := ipChoices) (ch' := ipChoices) above down)) time
+          (ch := ipChoices) (ch' := ipChoices) above down)) ordinary time
       (by
         obtain ⟨-, kind, silent, asks⟩ := other e (List.mem_append_right _ List.mem_cons_self)
         exact answerRule4_normal kind silent fun yes => (asks yes).elim)), obs.after (.one below above up down)⟩
@@ -246,14 +246,14 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     have dropped : RoutedV4Suffix c₀ { st with q := state } host.now.val (max (callTime now) s.host.now.val)
         [.evolved (.normal (.recv4 (wire p.val) (castOf link) .none))] host.now.val state :=
       .untimed (base.normal (q := state) settledReady.inv.six settledReady.inv.gateway4 settledReady.inv.loopback settledReady.inv.timeout4 (by simp [Whole.Ev.Reconfig])
-        (receive_unanswered icmp taken info whole free ⟨dest.1, dest.2.1⟩)) rfl
+        (receive_unanswered icmp taken info whole free ⟨dest.1, dest.2.1⟩)) nofun rfl
     obtain ⟨k4, k6, qa, age, agedInv, shape⟩ := inv1.age_step host'.now.val inv1.agedLe (le_refl _)
     have routes : qa.paths.routes = state.paths.routes := by rw [shape]
     have ageStep : IpNativeRoutedStep c₀ { st with q := state }
         (.evolved (.normal (.age host'.now.val k4 k6))) { st with q := qa } :=
       base.normal settledReady.inv.six settledReady.inv.gateway4 settledReady.inv.loopback settledReady.inv.timeout4 (by simp [Whole.Ev.Reconfig]) age
     have aged := RoutedV4Suffix.at_clock (st := { st with q := state }) (n0 := host.now.val)
-      (t := max (callTime now) s.host.now.val) ageStep (by rw [← atTime]; rfl)
+      (t := max (callTime now) s.host.now.val) ageStep nofun (by rw [← atTime]; rfl)
     have all := (suffix.append dropped).append aged
     rw [← atTime] at all ⊢
     refine .done all (((obs.after (.one rfl rfl rfl rfl))).quiet (.one rfl rfl rfl rfl))
@@ -321,7 +321,8 @@ theorem routed_v4_redirect_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     have after := ipNativeRoutedStep_preserves_routes6Clean step before fun _ no => by cases no
     simpa only [base.routes6Eq] using after
   obtain ⟨tail, q', closed, quiet, done, -⟩ := RoutedV4Suffix.close (s' := { s with host := host' }) base
-    (by rw [clock]; exact .at_clock (st := st) (n0 := s.host.now.val) step trivial rfl)
+    (by rw [clock]; exact .at_clock (st := st) (n0 := s.host.now.val) step trivial rfl
+            (answerRule4_redirect (isRedirect4_of_payload icmp kind)))
     inv ready.v6_entries noStale clean6 (Or.inr clock)
   exact .done closed (RoutedV4Obs.quiet (.one rfl rfl rfl rfl) quiet) done
 
