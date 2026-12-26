@@ -10,7 +10,7 @@ arrival that IP hands up or holds, the end of what it held, a refusal of what it
 end of a wait. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerMoves
+open fictionet_layer_ip IpLayerWire IpLayerMoves
 
 set_option autoImplicit false
 
@@ -56,6 +56,7 @@ private theorem paths_keep {run : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)}
 theorem refused_routed (laws : MemLaws mem) {why} (run : (Takes mem).refused ip now why = ok next) :
     Keeps IpHostView.Routed mem ip next := by
   refine keeps_routed laws (?_ : KeepsRouting _ _).routing
+  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused mem ip now why = ok next at run
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused at run
   obtain ⟨held, -, run⟩ := Library.bind_ok_inv run
   cases held with
@@ -84,13 +85,13 @@ theorem release_routed (laws : MemLaws mem) {refused : Option (Option Refused)}
   split at told
   · obtain ⟨_, -, told⟩ := Library.bind_ok_inv told
     obtain ⟨_, -, told⟩ := Library.bind_ok_inv told
+    rcases refused with _ | _ | _
+    iterate 2 cases Library.ok_inj told; exact .refl _
+    obtain ⟨⟨_, _⟩, tick, told⟩ := Library.bind_ok_inv told
+    simp only [Std.uncurry_apply_pair] at told
     split at told
-    · obtain ⟨⟨_, _⟩, tick, told⟩ := Library.bind_ok_inv told
-      simp only [Std.uncurry_apply_pair] at told
-      split at told
-      · exact (tick_keeps tick).trans (owed_keeps (v4_refused_owed ..) told)
-      · exact (tick_keeps tick).trans (owed_keeps (v6_refused_owed ..) told)
-    · cases Library.ok_inj told; exact .refl _
+    · exact (tick_keeps tick).trans (owed_keeps (v4_refused_owed ..) told)
+    · exact (tick_keeps tick).trans (owed_keeps (v6_refused_owed ..) told)
   · cases Library.ok_inj told; exact .refl _
 
 /-- A path MTU that a transport learned keeps every next hop. -/
