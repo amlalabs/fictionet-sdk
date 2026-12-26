@@ -250,21 +250,21 @@ theorem pending_reply_mac_survives_cache_eviction {n1 : NdState} {icmp : Bytes}
     simp [knownOnlyConfig] at h
     exact (by decide : Link.HostModel.yMac ≠ otherMac) h.1
 
-/-- Negative: no claim may evict an address on the Default Router List. -/
-theorem evict_protects_listed_router (claim : EvictClaim) (q q' : State) (t : Nat)
-    (hlisted : (q.nd.routers yLl).isSome = true) :
+/-- Negative: no claim may evict the entry of an address on the Default Router List. -/
+theorem evict_protects_listed_router (claim : EvictClaim) (q q' : State) (t : Nat) {en}
+    (hlisted : (q.nd.routers yLl).isSome = true) (held : q.nd.cache yLl = some en) :
     ¬ Step knownOnlyConfig q (.evict t claim yLl) q' := by
   rintro ⟨-, -, hnone, -⟩
-  cases hr : q.nd.routers yLl <;> simp [hr] at hlisted hnone
+  cases hr : q.nd.routers yLl <;> simp [hr, held] at hlisted hnone
 
 /-- Positive: a peer's message, a send and a listed router's claim may each evict a
-cooling-down failed entry (`cache = none`, `failedUntil = some _`). -/
+cooling-down failed entry (`cache = none`, `failedUntil = some _`), also when it is a listed router's. -/
 theorem evict_cooldown_any_claim :
     let qCool (listed : Bool) : State :=
       { State.initial knownOnlyConfig with
         nd := { (State.initial knownOnlyConfig).nd with
           failedUntil := fun a => if a = yLl then some 5000 else none
-          routers := fun a => if listed = true ∧ a = xLl then some 5000 else none
+          routers := fun a => if a = yLl ∨ listed = true ∧ a = xLl then some 5000 else none
           owedNs := [(xLl, .multicastNs)] } }
     (∃ q1, Step knownOnlyConfig (qCool true) (.evict 100 (.router xLl) yLl) q1 ∧ q1.nd.failedUntil yLl = none) ∧
     (∃ q1, Step knownOnlyConfig (qCool false) (.evict 100 (.send xLl) yLl) q1 ∧ q1.nd.failedUntil yLl = none) ∧
@@ -277,14 +277,14 @@ theorem evict_cooldown_any_claim :
             missedDeadline := m } }) :
       ∃ q1, Step knownOnlyConfig (qCool listed) (.evict 100 claim yLl) q1 ∧ q1.nd.failedUntil yLl = none := by
     obtain ⟨m, missed⟩ := exists_missedAt knownOnlyConfig (qCool listed).nd 100
-    exact ⟨_, ⟨by simp [qCool, State.initial], rfl, by simp [qCool, show yLl ≠ xLl by decide], allowed, m, missed,
+    exact ⟨_, ⟨by simp [qCool, State.initial], rfl, .inr rfl, allowed, m, missed,
       removes m⟩, by simp⟩
   have differ : xLl ≠ yLl := by decide
   exact ⟨evicted true (.router xLl) ⟨differ, by simp [qCool]⟩
       fun _ => Or.inr (Or.inr ⟨rfl, by simp [qCool], rfl⟩),
-    evicted false (.send xLl) ⟨differ, by simp [qCool], by simp [qCool]⟩
+    evicted false (.send xLl) ⟨differ, by simp [qCool, differ], by simp [qCool]⟩
       fun _ => Or.inr ⟨rfl, by simp [qCool], rfl⟩,
-    evicted false (.peer xLl) ⟨differ, by simp [qCool]⟩ fun _ => Or.inr ⟨rfl, by simp [qCool], rfl⟩⟩
+    evicted false (.peer xLl) ⟨differ, by simp [qCool, differ]⟩ fun _ => Or.inr ⟨rfl, by simp [qCool], rfl⟩⟩
 
 /-- Negative: no claim evicts an address that has neither an entry nor a cooldown. -/
 theorem evict_needs_entry_or_cooldown (claim : EvictClaim) (q q' : State) (t : Nat)

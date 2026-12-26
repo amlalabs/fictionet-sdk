@@ -349,7 +349,7 @@ theorem step_withDest {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
   · replace h := LinkStep.collect_iff.mp h; obtain ⟨en, m, h⟩ := h; have h1 := h.clock_le; have h2 := h.cache_eq; have h3 := h.collectable; have notRouter := h.not_router; have h4 := h.missed; obtain rfl := h.next
     exact LinkStep.collect_iff.mpr ⟨en, m, { clock_le := h1, not_router := notRouter, cache_eq := h2, collectable := h3, missed := h4, next := rfl }⟩
   · replace h := LinkStep.evict_iff.mp h; obtain ⟨m, h⟩ := h
-    refine LinkStep.evict_iff.mpr ⟨m, { clock_le := h.clock_le, enabled := h.enabled, not_router := h.not_router, claim_allowed := h.claim_allowed, missed := h.missed, body := ?_ }⟩
+    refine LinkStep.evict_iff.mpr ⟨m, { clock_le := h.clock_le, enabled := h.enabled, vacant := h.vacant, claim_allowed := h.claim_allowed, missed := h.missed, body := ?_ }⟩
     cases cl with
     | peer | send =>
       rcases h.body with ⟨en, hc, hr, h1, h2, rfl⟩ | ⟨hc, hfu, rfl⟩

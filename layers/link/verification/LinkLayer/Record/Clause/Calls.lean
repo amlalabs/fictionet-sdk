@@ -489,7 +489,7 @@ structure Evict (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (claim 
     (m : Bool) (q' : Link.Calls.State) : Prop where
   clock_le : q.arp.clock ≤ t
   enabled : c.allowClaimEviction = true
-  not_router : (q.nd.routers a).isNone = true
+  vacant : (q.nd.routers a).isNone = true ∨ q.nd.cache a = none
   claim_allowed : claim.Allowed q.nd a
   missed : missedAt c q.nd t m
   body : claim.Removes c q t a m q'
@@ -497,10 +497,10 @@ structure Evict (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (claim 
 theorem evict_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {claim : EvictClaim} {a : Ip6} :
     Link.Calls.Step c q (.evict t claim a) q' ↔ ∃ m, Evict c q t claim a m q' := by
   constructor
-  · rintro ⟨clock, enabled, unlisted, claimAllowed, m, missed, body⟩
-    exact ⟨m, ⟨clock, enabled, unlisted, claimAllowed, missed, body⟩⟩
-  · rintro ⟨m, ⟨clock, enabled, unlisted, claimAllowed, missed, body⟩⟩
-    exact ⟨clock, enabled, unlisted, claimAllowed, m, missed, body⟩
+  · rintro ⟨clock, enabled, vacant, claimAllowed, m, missed, body⟩
+    exact ⟨m, ⟨clock, enabled, vacant, claimAllowed, missed, body⟩⟩
+  · rintro ⟨m, ⟨clock, enabled, vacant, claimAllowed, missed, body⟩⟩
+    exact ⟨clock, enabled, vacant, claimAllowed, m, missed, body⟩
 
 /-- Eviction advances the clock and preserves IPv4 failures and DAD nonces. -/
 theorem Evict.frame {c : Config} {q q' : State} {t : Nat} {claim : EvictClaim}
