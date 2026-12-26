@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-open StackGlue.Poll
+open StackGlue.Poll StackAcceptJoin
 
 variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
   {g : Program} {r : Records} {t : U64} {source destination : U32} {tos : U8}

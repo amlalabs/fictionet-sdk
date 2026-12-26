@@ -27,10 +27,12 @@ theorem TcpHostIdle.run_timers (law : RowsLawful rowOps) {host next : Tcp TM B G
     · obtain ⟨_, counted⟩ := clocked.sound.counted
       exact (clocked.clear_deferred law counted clear).1
   obtain ⟨same, agree⟩ := rest fun count i row counted inside read => by
-    refine ⟨?_, ready_.acked count i row counted inside read⟩
+    refine ⟨?_, Bool.eq_false_iff.mpr fun over =>
+      have ⟨half, timed, _, waits, _⟩ := (TcpEffect.halfOpenOver_iff row tick).mp over
+      timed (ready_.untimed count i row counted inside read ((TcpEffect.halfOpenPassive_iff row).mp half).1 waits)⟩
     rw [(ready_.rest.rows count i row counted inside read).1.wake]
     exact below
   rw [same]
-  exact ready_.of_rows mem (.of_agree mem agree) rfl rfl id id ready_.sound.clock
+  exact ready_.of_rows mem (.of_agree mem agree) rfl rfl id .rfl ready_.sound.clock
 
 end StackGlue.Poll

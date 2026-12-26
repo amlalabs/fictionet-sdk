@@ -28,8 +28,8 @@ private theorem lower_rests (stood : Stood codeOffsets s n state m g r) (rest : 
     (small : t.val < U64.max) : LowerRests state.ifaceState.stack t := by
   obtain ⟨_, _, link, linkPast, ip, ipPast⟩ := rest.lower_layers stood.with_.reached stood.with_.table.ready
   obtain ⟨-, -, timer, -⟩ := link_quiet (by rw [stood.link.called.never_deferred]; exact nofun) link
-    (linkPast.elim small.trans_eq id)
-  exact ⟨timer, .of_wake ip (ipPast.elim small.trans_eq id)⟩
+    (linkPast.elim (small.trans_eq ·.symm) id)
+  exact ⟨timer, .of_wake ip (ipPast.elim (small.trans_eq ·.symm) id)⟩
 
 /-- **Every segment TCP put off waits at the time of the rest.** -/
 theorem Stood.segments_wait (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
@@ -57,15 +57,16 @@ theorem Stood.connection_held4 (stood : Stood codeOffsets s n state m g r) (rest
   obtain ⟨named, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
   have rel := stood.with_.reached.tcp.1
   obtain ⟨network, tos, local_, remote, octet, waits⟩ :=
-    (TcpTop.PutOffOnly.at_mtu.mpr (stood.segments_wait rest small)).connection rel put reads now_
+    ((TcpTop.PutOffOnly.at_mtu (mtu := m.base.mtu)).mpr (stood.segments_wait rest small)).connection rel put reads now_
   obtain ⟨rfl⟩ : network = .V4 source destination := by
     rw [from_] at local_
     rw [to_] at remote
     cases network <;> simp_all [TcpLayerTop.localAddrOf, TcpLayerTop.remoteAddrOf, UScalar.eq_equiv_bv_eq]
   have service : tos.val = serviceNow r nm := by
-    obtain ⟨-, _, row, slot, name, open_, -⟩ := put
-    obtain rfl := tcpNameId_inj name
-    rw [octet, ← stood.services _ fun over => open_ (over row slot rfl), recordOf, stood.with_.records.tcpLog]
+    obtain ⟨-, own, row, slot, same, open_, -⟩ := put
+    obtain rfl := tcpNameId_inj same
+    rw [octet, ← stood.services ⟨own, row.generation⟩ fun over => open_ (over row slot rfl), recordOf,
+      stood.with_.records.tcpLog]
   have held := path_held4 stood rest (waits _ _ rfl fun _ => away)
   rw [service] at held
   unfold connectionPath

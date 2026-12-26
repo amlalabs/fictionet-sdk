@@ -560,10 +560,11 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
             · -- The pacing hold expires while the first handoff remains deferred.
               let es := [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row)
                 (endsToPair row.ends) (.ecnHoldReleased s0.clock.val)]
+              obtain ⟨_, last, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft
               obtain ⟨out, frame, kept, atNow, own, timed, ⟨cs', reads', rows', nb', due', other, recStep⟩,
                 _, _, currentSlot⟩ :=
                 tick_row_out_held_future_with_last hRel hR hRows hNB hDue rfl hslot hmut
-                  ⟨release, marker⟩ hdDue hco.ne_timeWait hrun_bumped htick
+                  ⟨release, marker⟩ hdDue hco.ne_timeWait (hRowsPlus.reads hslot last).iss_guard hrun_bumped htick
               obtain ⟨_, _, _, _, _, _, cur, curSlot', closedIff, stateOf⟩ := id out
               have hcurEq : cur = row1 := slot_row_eq curSlot' currentSlot
               subst cur

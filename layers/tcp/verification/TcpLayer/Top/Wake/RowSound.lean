@@ -20,13 +20,16 @@ structure RowSound {B E : Type} (row : conn.Conn B E) : Prop where
   room : 2 * row.send_buffer.len.val ≤ U64.max
   edge : row.owes = true → row.reset = .None → row.send_buffer.len ≠ 0#usize →
     row.incarnation.send.una.val + max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max
+  untimed : row.incarnation.idle = .Off → row.settings.user_timeout_ms = seq.FAR
 
 theorem RowSound.frame {B E : Type} {row next : conn.Conn B E} (sound : RowSound row)
     (owes : next.owes = true → row.owes = true) (reset : next.reset = row.reset := by rfl)
     (buffer : next.send_buffer = row.send_buffer := by rfl)
     (mask : next.cold_mask = row.cold_mask := by rfl)
     (state : next.incarnation.state = row.incarnation.state := by rfl)
-    (send : next.incarnation.send = row.incarnation.send := by rfl) : RowSound next where
+    (send : next.incarnation.send = row.incarnation.send := by rfl)
+    (idle : next.incarnation.idle = row.incarnation.idle := by rfl)
+    (settings : next.settings = row.settings := by rfl) : RowSound next where
   order := by rw [state, send]; exact sound.order
   waits :=
     { closed := by
@@ -38,5 +41,6 @@ theorem RowSound.frame {B E : Type} {row next : conn.Conn B E} (sound : RowSound
           (waits.of_frame (by rw [buffer]) (by rw [send]) (by rw [send]) (by rw [send])) }
   room := by rw [buffer]; exact sound.room
   edge := by rw [reset, buffer, send]; exact fun owed => sound.edge (owes owed)
+  untimed := by rw [idle, settings]; exact sound.untimed
 
 end TcpTop

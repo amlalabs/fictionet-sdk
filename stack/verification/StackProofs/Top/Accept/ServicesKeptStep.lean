@@ -28,7 +28,8 @@ theorem CallRan.servicesKept (c : CallRan codeOffsets s n call m next seen entri
   have past : 4 * (TcpTop.servicesOf (recordOf r (tcpNameId nm))).getLast?.getD 0 = serviceNow r nm := by
     by_cases named : tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project m.tcpLog))
     · exact services nm fun closed => open_ ((with_.reached.name_kept call named).closed closed)
-    · have none_ : recordOf r (tcpNameId nm) = [] := with_.records.tcpLog ▸ subLog_nil_of_not_mem_names named
+    · have none_ : recordOf r (tcpNameId nm) = [] := by
+        rw [recordOf, with_.records.tcpLog]; exact TcpLayerTopInv.subLog_nil_of_not_mem_names named
       rw [serviceNow, none_, (noSetOn_userCalls fun setting data there =>
         subLog_ne_nil _ (with_.sets nm setting data there) none_ : NoSetOn nm (userCalls r.tcpEvents)).settingNow]
       rfl
@@ -40,12 +41,13 @@ theorem CallRan.servicesKept (c : CallRan codeOffsets s n call m next seen entri
     exact past
   | false =>
     obtain ⟨made, events, onRecord, -, over⟩ := c.saw.madeCalls polled with_.reached with_.table
-    have now := given_goes_on (asked := fun field : U8 => field.val / 4) (start := 0#u8)
-      (kind := fun | .Tos v => some v | _ => none) (fun _ => rfl) (fun setting => by cases setting <;> try rfl)
+    rw [serviceNow, show (r.and (recordsSeen seen items)).tcpEvents = r.tcpEvents ++ PublicObservation.tcps seen from rfl,
+      events, Nat.mul_comm]
+    refine congrArg (· * 4) (?_ : _ = _)
+    exact given_goes_on (asked := fun field : U8 => field.val / 4) (start := 0#u8) (by simp) (fun _ => rfl)
+      (fun setting => by rw [givenOf_ask]; cases setting <;> rfl)
       (fun _ there setting data why out is => open_ (over nm setting data why out (is ▸ there)))
-      (Nat.eq_of_mul_eq_mul_left (by decide : 0 < 4) (past.trans (Nat.mul_comm _ _))) (onRecord.given (tcpNameId nm))
-    rw [← events] at now
-    exact (congrArg (4 * ·) now).trans (Nat.mul_comm _ _)
+      (Nat.eq_of_mul_eq_mul_right (by decide : 0 < 4) ((Nat.mul_comm _ _).trans past)) (onRecord.given (tcpNameId nm))
 
 #print axioms CallRan.servicesKept
 
