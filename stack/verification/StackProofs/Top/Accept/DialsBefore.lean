@@ -44,7 +44,7 @@ theorem dial_was_or_new {items : List UdpItem} {o : Offsets} {s : Settings} {g t
     (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) {d : Dial}
     (dialled : d ∈ told.dials) :
     d ∈ g.dials ∨ (d.got = g.got.length ∧ d.sent = g.sent.length ∧ recordOf r (tcpNameId d.nm) = []) :=
-  (tells.dials.2.2.2 d dialled).imp_right fun ⟨got, sent, -, _, opened⟩ =>
+  (tells.dials.2.2.2 d dialled).imp_right fun ⟨got, sent, _, _, opened⟩ =>
     ⟨got, sent, fresh_name reached there follows records opened⟩
 
 end StackAccept
