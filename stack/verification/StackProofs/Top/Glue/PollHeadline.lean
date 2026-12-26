@@ -3,7 +3,10 @@ import StackProofs.Effect.Stack.New
 import StackProofs.Top.Glue.PollClosingTcpCalls
 import StackProofs.Top.Glue.PollEgressUdpCalls
 import StackProofs.Top.Glue.PollEntryPrefix
-import StackProofs.Top.Glue.PollHistoryAssembly
+import StackProofs.Top.Glue.PollHistoryAssemblyCore
+import StackProofs.Top.Glue.PollInterfaceApart
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Tx.TcpFirst
 
 /-! The calls the poll makes beside the two transports, as one api of the joined layers. -/
 
