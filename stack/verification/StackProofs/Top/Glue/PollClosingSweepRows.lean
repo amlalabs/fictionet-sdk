@@ -176,7 +176,7 @@ theorem tcp_sweep_leaving_rows
     {s out : TS} {other : C} {now : U64} {told : Bool}
     (same : RowsAgree rowOps s.host.rows other)
     (run : sockets.tcp.TcpSockets.sweep_leaving tcp s now = ok (told, out)) :
-    ∃ midHost midRows outRows reports settled,
+    ∃ midHost : fictionet_layer_tcp.Tcp TM B G C O, ∃ midRows outRows reports settled,
       TcpPullSteps Tcp now { s.host with rows := other } reports { midHost with rows := midRows } ∧
       TcpSettleSteps Tcp { midHost with rows := midRows } settled { out.host with rows := outRows } ∧
       RowsAgree rowOps out.host.rows outRows ∧
@@ -197,7 +197,7 @@ theorem tcp_settle_pending_rows
     {s out : TS} {other : C} {told : Bool}
     (same : RowsAgree rowOps s.host.rows other)
     (run : sockets.tcp.TcpSockets.settle_pending tcp s = ok (told, out)) :
-    ∃ midHost midRows outRows reports settled,
+    ∃ midHost : fictionet_layer_tcp.Tcp TM B G C O, ∃ midRows outRows reports settled,
       TcpPullSteps Tcp s.now { s.host with rows := other } reports { midHost with rows := midRows } ∧
       TcpSettleSteps Tcp { midHost with rows := midRows } settled { out.host with rows := outRows } ∧
       RowsAgree rowOps out.host.rows outRows ∧
