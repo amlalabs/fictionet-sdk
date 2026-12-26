@@ -791,51 +791,6 @@ theorem egress_history_of_addressed_config
     obtain ⟨control, joined, output, call, kept⟩ := lower point answer stack dev live.1 step
     exact ⟨control, joined, output, call, kept, trivial⟩
 
-/-- A public poll can use the addressed API from the native entry through the closing sweep. -/
-theorem public_poll_history_of_addressed_config
-    {deviceMtu : U32} {initial joined : Layers} {rfc : Layers → Prop}
-    {start out : State} {control : Control} {timestamp : time.Instant} {answer : iface.PollResult}
-    (rows : RowsLawful TcpRows)
-    (live : iface.InterfaceOf R MB → Sockets → Control → Layers → Prop)
-    (entry : PrefixConfigBridge tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial live)
-    (inv : Input → Point → Prop)
-    (entered : ∀ {input : Input} {control' : Control} {joined' : Layers},
-      EgressEntryInv tcp udp live control input control' joined' →
-      inv input ⟨input.state, control', joined'⟩)
-    (egress : ∀ input udpEmpty tcpIdle, pollBeforeEgress driver tcp udp start timestamp = ok input →
-      EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle
-        (openPollAddressedConfigApi tcp udp deviceMtu) initial (inv input))
-    (pull : ∀ input, pollBeforeEgress driver tcp udp start timestamp = ok input →
-      PullEnters tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial input.state.ifaceState.cx
-        (inv input) (inv input))
-    (related : Related start.ifaceState start.sockets control joined)
-    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
-    (lastNowLeMax : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (clockMicros : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
-    (linkDue : start.ifaceState.stack.link_due.val =
-      min start.ifaceState.stack.link.due.val start.ifaceState.stack.link.arp_due.val)
-    (quiet : start.sockets.tcp.host.too_big = none ∧ start.sockets.udp.udp.too_big = none)
-    (startLive : live start.ifaceState start.sockets control joined)
-    (closingRelated : ∀ (input : Input) (point : Point), inv input point →
-      RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined)
-    (headline : ∀ final, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final →
-      rfc final)
-    (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
-      ok (answer, out.toTuple)) :
-    ∃ input rx tx controlOut final,
-      pollBeforeEgress driver tcp udp start timestamp = ok input ∧
-      RxDeviceTrace driver input.now start.dev rx input.state.dev ∧
-      input.received = !rx.isEmpty ∧
-      TxDeviceTrace driver input.now input.state.dev tx out.dev ∧
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
-      RelatedByRows TcpRows out.ifaceState out.sockets controlOut final ∧ rfc final := by
-  refine public_poll_history_of_live_receipts live entry inv entered egress pull related prior lastNowLeMax
-    clockMicros linkDue quiet startLive ?_ headline returned
-  intro input point _ invariant reach sweep same
-  obtain ⟨final, _, recordedSweep, kept, _⟩ := finish_egress_poll_reaches_with_lifted_calls rows
-    with_addressed_config_api reach (closingRelated input point invariant) sweep same
-  exact ⟨final, recordedSweep, kept⟩
-
 #print axioms set_addressing_routes_due_iff
 #print axioms with_addressed_config_api
 #print axioms scheduled_upper_send_of_addressed_config
@@ -856,6 +811,5 @@ theorem public_poll_history_of_addressed_config
 #print axioms PrefixLive.of_addressed_config
 #print axioms egress_history_of_addressed_config_with_network
 #print axioms egress_history_of_addressed_config
-#print axioms public_poll_history_of_addressed_config
 
 end StackGlue.Poll

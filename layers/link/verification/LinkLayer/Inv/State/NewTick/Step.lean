@@ -97,7 +97,9 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         case rsLen =>
           exact ⟨inv.rs_len.1, inv.rs_len.2.1, fun a ha => Nat.le_trans (inv.rs_len.2.2 a ha) hle⟩
         case rsLast =>
-          exact ⟨inv.rs_last.1, fun h =>
+          exact ⟨fun h a ha late =>
+              let ⟨m, h1, h2, h3⟩ := inv.rs_last.1 h a ha late
+              ⟨m, h1, h2, Nat.le_trans h3 hle⟩, fun h =>
               let ⟨l, h1, h2, h3⟩ := inv.rs_last.2 h
               ⟨l, h1, Nat.le_trans h2 hle, h3⟩⟩))
 

@@ -883,11 +883,11 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             case rsLen =>
               rw [hqfin_rs, hqfin_ras, hs'_nd, hs'_keep.now]; exact inv.rs_len
             case rsLast =>
-              rw [hqfin_rs, hs'_nd, hs'_keep.now]; exact inv.rs_last
+              rw [hqfin_rs, hqfin_ras, hs'_nd, hs'_keep.now]; exact inv.rs_last
             case rsSolicitAt =>
               rw [hqfin_rs, hqfin_ras, hs'_nd]; exact inv.rs_solicit_at
             case rsAsked =>
-              rw [hqfin_ras, hs'_nd]; exact inv.rs_asked
+              rw [hs'_nd]; exact inv.rs_asked
             case dueBoundFld =>
               exact hdue'))
 

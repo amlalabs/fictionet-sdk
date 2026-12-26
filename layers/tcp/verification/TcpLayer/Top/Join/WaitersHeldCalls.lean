@@ -56,11 +56,11 @@ theorem WaitersHeld.of_settle (held : WaitersHeld mem before log)
     (below : ∀ i g, tcpNameId { row := i, generation := g } ∈ HostForm.names (toHostLog log) →
       0 < g.val ∧ g.val ≤ before.generation.val)
     (rows : RowsKept mem before after ∨ Cleared mem at_ before after) : WaitersHeld mem after (log ++ es) := by
-  rcases rows with rows | ⟨others, fresh⟩
+  rcases rows with rows | cleared
   · exact held.of_rowsKept quiet rows
-  · refine held.of_but quiet others fun row slot named => ?_
+  · refine held.of_but quiet cleared.others fun row slot named => ?_
     have given := (below at_ row.generation named).1
-    rw [(fresh row slot).1] at given
+    rw [(cleared.fresh row slot).1] at given
     exact absurd given (by decide)
 
 end TcpLayerTopJoin

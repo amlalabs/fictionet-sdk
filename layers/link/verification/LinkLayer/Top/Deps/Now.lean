@@ -420,6 +420,7 @@ theorem emit_rs_drop {s s' : ArrayLink} (out out' : Slice U8)
   obtain ⟨⟨_, _⟩, -, hemit⟩ := bind_ok_elim hemit
   simp only [uncurry_apply_pair] at hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
+  obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
   obtain ⟨i, hi, hiv⟩ := LinkStationSend.ok_of_spec
     (U8.add_spec (x := s.nd.solicitations) (y := 1#u8) (by scalar_tac))
   rw [hi, Std.bind_ok] at hemit

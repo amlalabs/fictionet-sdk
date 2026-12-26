@@ -28,6 +28,17 @@ theorem rowsKept_flush_row_reset (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn
     obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem owe
     exact ⟨.of_write laws slot rfl (.of_waiter (by keeps_row)), rfl, (laws.rows.2.1 _ _ _ _ slot _).1⟩
 
+/-- It changes no other place. -/
+theorem flush_row_reset_elsewhere (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn Rw Ow} {at_ : Usize}
+    (flush : Tcp.flush_row_reset mem s at_ = ok s1) :
+    ∀ i row, i ≠ at_ → (SlotSome mem s1 i row ↔ SlotSome mem s i row) := by
+  cases (TcpLayerFlushRowReset.flush_row_reset_effect mem s at_ s1).mp flush with
+  | vacant slot => exact fun _ _ _ => by simp only [SlotSome, laws.rows.2.2.2 _ _ _ slot]
+  | quiet slot _ => exact (slot_write laws slot rfl).1
+  | owed slot _ owe =>
+    obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem owe
+    exact (slot_write laws slot rfl).1
+
 theorem waiter_flush_row_reset (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     (flush : Tcp.flush_row_reset mem s at_ = ok s1) : WaiterKept mem s s1 :=
   .of_rowsKept (rowsKept_flush_row_reset laws flush).1

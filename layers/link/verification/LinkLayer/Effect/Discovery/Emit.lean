@@ -19,7 +19,7 @@ theorem emit_rs_keeps_parts {s s' : ArrayLink} {now : U64} {out out' : Slice U8}
   unfold discovery.Link.emit_rs at run
   iterate 4 obtain ⟨_, -, run⟩ := bind_ok_elim run
   obtain ⟨_, _, -, run⟩ := bind_pair_ok_elim run
-  iterate 2 obtain ⟨_, -, run⟩ := bind_ok_elim run
+  iterate 3 obtain ⟨_, -, run⟩ := bind_ok_elim run
   obtain ⟨_, _, -, run⟩ := bind_pair_ok_elim run
   obtain ⟨_, -, run⟩ := bind_ok_elim run
   obtain rfl := (Library.ok_pair_inj run).1

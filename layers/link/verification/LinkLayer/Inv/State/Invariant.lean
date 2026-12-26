@@ -345,17 +345,19 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     (s.nd.enabled = .Yes → s.nd.enabled_at.val ≤ s.now.val ∧ 1 ≤ s.nd.rs_delay.val ∧ s.nd.rs_delay.val ≤ 1000)
   rs_len : q.nd.rs.length = s.nd.solicitations.val ∧ s.nd.solicitations.val ≤ 3 ∧
     (∀ a ∈ q.nd.ras, a ≤ s.now.val)
-  rs_last : (s.nd.solicitations = 0#u8 → s.nd.last_rs = .Never) ∧
+  /-- Before the first solicitation `last_rs` holds an advertisement's time. -/
+  rs_last : (s.nd.solicitations = 0#u8 → ∀ a ∈ q.nd.ras,
+      s.nd.enabled_at.val + s.nd.rs_delay.val ≤ a →
+      ∃ m : U64, s.nd.last_rs = .At m ∧ a ≤ m.val ∧ m.val ≤ s.now.val) ∧
     (s.nd.solicitations ≠ 0#u8 → ∃ l : U64, s.nd.last_rs = .At l ∧ l.val ≤ s.now.val ∧
       ∀ t ∈ q.nd.rs, t ≤ l.val)
   rs_solicit_at : s.nd.solicit_at ≠ core.num.U64.MAX →
     s.nd.enabled = .Yes ∧
     _root_.Link.Nd.Host.RsTimes s.nd.enabled_at.val q.nd.rs q.nd.ras ∧
-    (∀ a ∈ q.nd.ras, a < s.nd.enabled_at.val + s.nd.rs_delay.val) ∧
     (∀ a ∈ q.nd.ras, ∀ t ∈ q.nd.rs, ¬ t ≤ a)
-  /-- Only a router's advertisement keeps the first solicitation from being sent. -/
+  /-- Until the first solicitation goes it is planned, whatever a router advertises. -/
   rs_asked : s.nd.enabled = .Yes → s.nd.solicitations = 0#u8 →
-    s.nd.solicit_at = core.num.U64.MAX → q.nd.ras ≠ []
+    s.nd.solicit_at ≠ core.num.U64.MAX
   -- 13. Due lower bound
   due_bound : dueBound s
   -- 14. Neighbor Discovery's random and DAD nonce streams are well-formed ChaCha20 streams

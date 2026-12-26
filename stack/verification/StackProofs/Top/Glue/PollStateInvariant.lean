@@ -3,8 +3,7 @@ import StackProofs.Top.Glue.PollEntryLive
 import StackProofs.Top.Glue.PollCachedGuardsCore
 
 /-! Unified 7-premise poll-entry invariant (`PollLiveState` and row-agreement
-`PollLiveStateByRows`) matching `StackGlue.Poll.public_poll_history_joined_open_api`
-verbatim, together with its interface/socket sub-invariants and Astra's 6-field
+`PollLiveStateByRows`), together with its interface/socket sub-invariants and Astra's 6-field
 `PollPrefixLive` / `PollPrefixLiveByRows` shapes. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -73,8 +72,7 @@ theorem PollPrefixLive.of_socketEntry
     hSock.udpCount, hSock.udpNoNamed⟩
 
 /-- Unified 7-premise poll-entry state invariant packaging ALL 7 initial
-premises of `public_poll_history_joined_open_api`
-verbatim. -/
+premises of a poll. -/
 structure PollLiveState
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     {Q A : Type} (api : Api Layers Q A)

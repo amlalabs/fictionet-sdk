@@ -159,6 +159,7 @@ theorem emit_rs_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨i, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, i1⟩, -, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run

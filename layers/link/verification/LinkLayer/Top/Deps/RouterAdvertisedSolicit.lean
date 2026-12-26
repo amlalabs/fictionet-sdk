@@ -7,7 +7,7 @@ import LinkLayer.Lemmas.Nd.NowRs
 `router_advertised_solicitAtInv`, read through `router_advertised_effect`:
 every step keeps the Router Solicitation fields (`rsFields`), except that a
 nonzero router lifetime ends the solicitations (`solicit_at` is
-`u64::MAX`). -/
+`u64::MAX`) once one went, and before that sets `last_rs`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState
@@ -30,12 +30,16 @@ private theorem raReport_rs {before after out : ArrayLink} {told : U128}
   | report _ owe => exact (owe_parameters_now_rs owe).2
   | quiet _ => rfl
 
-/-- Ending the router solicitations keeps `SolicitAtInv`. -/
-private theorem raSolicited_solicitAtInv {s : ArrayLink} (lifetime : U16) (hso : SolicitAtInv s) :
-    SolicitAtInv (LinkEffect.raSolicited lifetime s) := by
+/-- The router solicitations' step keeps `SolicitAtInv`. -/
+private theorem raSolicited_solicitAtInv {s : ArrayLink} (lifetime : U16) (now : U64)
+    (hso : SolicitAtInv s) : SolicitAtInv (LinkEffect.raSolicited lifetime now s) := by
   unfold LinkEffect.raSolicited
-  split
-  · intro hc; exact absurd rfl hc
+  split_ifs with _ none_sent
+  · intro planned
+    rcases hso planned with first | ⟨some_sent, -⟩
+    · exact .inl first
+    · rw [none_sent] at some_sent; exact absurd some_sent (by decide)
+  · exact fun planned => absurd rfl planned
   · exact hso
 
 /-- The deadlines step keeps `SolicitAtInv`. -/
@@ -62,6 +66,6 @@ theorem router_advertised_solicitAtInv {st st' : ArrayLink} {t : U64} {env : ndw
     have hdraw := raReachable_rs steps.draw
     have hso2 := solicitAtInv_of_rsFields ((router_lifetime_rs steps.lifetime).trans hdraw) hso1
     have hso3 := solicitAtInv_of_rsFields (raReport_rs steps.report) hso2
-    exact raDeadlines_solicitAtInv (raSolicited_solicitAtInv _ hso3) steps.deadlines
+    exact raDeadlines_solicitAtInv (raSolicited_solicitAtInv _ _ hso3) steps.deadlines
 
 end LinkLayerTop

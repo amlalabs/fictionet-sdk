@@ -1,9 +1,8 @@
 import StackProofs.Top.Glue.PollClosingSweep
 import TcpLayer.Top.Join.ResolutionSettleMeets
 
-/-! Discharge the closing-sweep `Tcp.settle` hook (`PollClosingSweep.tcp_settle_steps_reaches`,
-`PollClosingSweep.finish_egress_poll_reaches`, and
-`PollHistoryComposition.public_poll_history_of_live_receipts`) unconditionally
+/-! Discharge the closing-sweep `Tcp.settle` hook (`PollClosingSweep.tcp_settle_steps_reaches` and
+`PollClosingSweep.finish_egress_poll_reaches`) unconditionally
 against the joined chain API using `TcpLayerTopJoin.tcpHostApiWithSettleOn`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -41,8 +40,7 @@ abbrev pollSettleApi
 
 /-- Any active `Tcp.settle` step lifts directly to a single `Reach.call` step in
 `PollReach` over `pollSettleApi`. Matches the exact `settleCall` premise of
-`tcp_settle_steps_reaches`, `finish_egress_poll_reaches`, and
-`public_poll_history_of_live_receipts`. -/
+`tcp_settle_steps_reaches` and `finish_egress_poll_reaches`. -/
 theorem tcp_settle_reaches_joined
     {QU AU : Type} {udpApi : Api (fictionet_layer_udp.Udp UM U P Rows Addr) QU AU}
     {deviceMtu : U32} {initial : Layers}

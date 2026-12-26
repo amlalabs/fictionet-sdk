@@ -202,11 +202,6 @@ theorem lower_step_keeps_udp_source_fields {driver : device.Device D} {now : tim
     (returned : iface.egress.InterfaceOf.lower_step driver before now dev = ok (went, out, dev')) :
     UdpSourceCacheEq before out := (lower_step_kept returned).1
 
-theorem lower_drain_keeps_udp_source_fields {driver : device.Device D} {now : time.Instant}
-    {before out : Stack R MB} {dev dev' : D} {prior continues marked : Bool}
-    (run : LowerDrain driver now before dev prior out dev' continues marked) :
-    UdpSourceCacheEq before out := (lower_drain_kept run).1
-
 theorem lower_step_keeps_turn {driver : device.Device D} {now : time.Instant}
     {before out : Stack R MB} {dev dev' : D} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.lower_step driver before now dev = ok (went, out, dev')) :
@@ -218,7 +213,7 @@ theorem lower_drain_keeps_turn {driver : device.Device D} {now : time.Instant}
     out.turn = before.turn := (lower_drain_kept run).2
 
 #print axioms lower_step_keeps_udp_source_fields
-#print axioms lower_drain_keeps_udp_source_fields
+
 #print axioms lower_step_keeps_turn
 #print axioms lower_drain_keeps_turn
 

@@ -33,6 +33,7 @@ theorem emit_rs_step_kept {s s' : ArrayLink} {now : U64} {out out' : Slice U8}
   obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact .kept rfl
@@ -159,9 +160,9 @@ theorem router_advertised_step_kept {s s' : ArrayLink} {now : U64}
     | report _ owe => exact owe_parameters_step_kept owe
     | quiet _ => exact .kept rfl
   have solicit_keeps (st : ArrayLink) (seconds : U16) :
-      StepKept st (LinkEffect.raSolicited seconds st) := by
+      StepKept st (LinkEffect.raSolicited seconds now st) := by
     unfold LinkEffect.raSolicited
-    split <;> exact .kept rfl
+    split_ifs <;> exact .kept rfl
   have deadlines_keep {st out : ArrayLink} {timing : Bool}
       (deadlines : LinkEffect.RaDeadlines Mem st timing out) : StepKept st out := by
     cases deadlines with

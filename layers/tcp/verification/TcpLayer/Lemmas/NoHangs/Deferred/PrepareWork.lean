@@ -136,19 +136,8 @@ theorem choose_rows_cold_loop_work_le
               hc3.trans hcnt2
             have hread_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s3.rows at_ =
                 ok (some r') := (hread3 at_).trans hr'
-            have hsame : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s3.rows j =
-                mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2'.rows j := fun j _ => hread3 j
-            have hb3 : retryBurst mem s3 ≤ retryBurst mem s2' := by
-              have previous := burst_le_of_row_update mem (s := s2') (s' := s3)
-                rfl (le_refl _) (le_refl _) hcnt2 hcnt3 hat' hr' hread_at hsame (rowBurstLe_refl s2.clock r')
-              have mss := mssBudget_update mem (s := s2') (s' := s3) hcnt2 hcnt3 hat' hr' hread_at hsame
-              have work := sumRows_update mem s2'.rows s3.rows
-                (fun row => TcpLayerFlight.flightRetryWork row.flight) count at_ r' r' hcnt2 hcnt3 hat' hr'
-                hread_at hsame
-              exact retryBurst_le mem previous (by omega) (by unfold repairBudget; omega)
-            have hc3le : coldOwes mem s3 ≤ coldOwes mem s2' :=
-              coldOwes_back_le mem laws.rows (s := s2') hcnt2 hat' hmut3 rfl (le_refl _)
-            have hw3 : WorkLe mem s3 s2 := WorkLe.of_step mem (s := s2) hb3 rfl (Or.inl hc3le)
+            have hw3 : WorkLe mem s3 s2 :=
+              .of_row mem laws.rows (s := s2') hcnt2 hat' hmut3 rfl rfl rfl rfl rfl (.refl _ r')
             obtain ⟨seen1, hseen1, hloop⟩ := bind_ok_inv hloop
             have hseen1v : seen1.val = seen.val + 1 := add_ok seen 1#usize seen1 hseen1
             obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
@@ -252,12 +241,88 @@ theorem choose_len_loop0_work_le
 theorem WorkLe.prepared {t u : Tcp M Bf Rn Rw Ow} (p : Prepared) (h : WorkLe mem t u) :
     WorkLe mem { t with prepared := p } u := h
 
+/-- The clock stepped and the earlier deferrals cleared: the work does not rise, and the rows stay well-formed. -/
+theorem cleared_work_le
+    (laws : TcpStorageLaws mem)
+    (s s2 : Tcp M Bf Rn Rw Ow) (now : U64) (n : Usize)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
+    (hdef_clk : s.deferred_mask ≠ 0#u8 → s.deferred_at.val ≤ s.clock.val)
+    (hwf_all : ∀ i row, i.val < n.val →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
+      TcpLayerTopTimersQuiet.QuietRowWf (runsLaw laws) s.clock row)
+    (hs2 : (if (stepped s now).deferred_mask != 0#u8 then Tcp.maybe_clear_deferred mem (stepped s now) (effNow s now)
+      else ok (stepped s now)) = ok s2) :
+    WorkLe mem s2 s ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok n ∧
+    (∀ i row, i.val < n.val → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i = ok (some row) →
+      TcpLayerTopTimersQuiet.QuietRowWf (runsLaw laws) s2.clock row) ∧
+    s2.clock = effNow s now := by
+  let hRows := laws.rows
+  let lwE := runsLaw laws
+  let eff := effNow s now
+  let s_st := stepped s now
+  have hclk_st : s_st.clock = eff := stepped_clock s now
+  have hclk_ge : s.clock.val ≤ eff.val := by rw [effNow_val]; omega
+  have hb_st : retryBurst mem s_st ≤ retryBurst mem s := by
+    by_cases hgt : s.clock.val < Machines.callTime now
+    · exact Nat.le_of_lt (retryBurst_lt_of_burst mem
+        (burst_lt_of_clock_gt mem (by rw [hclk_st, effNow_val]; omega)))
+    · have : s_st = s := by
+        unfold s_st stepped
+        have : ¬ (TcpLayerStepClock.clockAt now > s.clock) := fun hc => hgt (by
+          have hv : s.clock.val < (TcpLayerStepClock.clockAt now).val := hc
+          rwa [TcpLayerStepClock.clockAt_val] at hv)
+        simp [this]
+      rw [this]
+  have steppedRows : s_st.rows = s.rows := by unfold s_st stepped; split <;> rfl
+  have hw_st : WorkLe mem s_st s := WorkLe.of_step mem hb_st
+    (by unfold s_st stepped; split <;> rfl)
+    (Or.inl (by unfold coldOwes; rw [steppedRows]))
+  have hcnt_st : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_st.rows = ok n := by
+    rw [steppedRows]; exact hcnt
+  have hwf_st : ∀ i row, i.val < n.val →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_st.rows i = ok (some row) →
+      TcpLayerTopTimersQuiet.QuietRowWf lwE s_st.clock row := by
+    intro i row hi hr
+    rw [steppedRows] at hr
+    exact TcpLayerTopTimersQuiet.quietRowWf_mono (hwf_all i row hi hr) (by rw [hclk_st]; exact hclk_ge)
+  split at hs2
+  · rename_i hdm
+    simp only [TcpEffect.Tcp.maybe_clear_deferred_eq] at hs2
+    split at hs2
+    · rename_i hne_at
+      have hdm_ne : s_st.deferred_mask ≠ 0#u8 := by simpa [bne_iff_ne] using hdm
+      have hst_dm : s_st.deferred_mask = s.deferred_mask := by unfold s_st stepped; split <;> rfl
+      have hst_da : s_st.deferred_at = s.deferred_at := by unfold s_st stepped; split <;> rfl
+      have hne_v : s_st.deferred_at ≠ eff := by simpa [bne_iff_ne] using hne_at
+      have hda_lt : s_st.deferred_at.val < s_st.clock.val := by
+        have hle := hdef_clk (hst_dm ▸ hdm_ne)
+        have hne_val : s_st.deferred_at.val ≠ s_st.clock.val := fun heq =>
+          hne_v (UScalar.eq_of_val_eq (by rw [← hclk_st]; exact heq))
+        rw [hst_da, hclk_st] at hne_val ⊢; omega
+      have hb_cd := clear_deferred_burst_lt mem hRows s_st s2 n hcnt_st hdm_ne hda_lt hs2
+      obtain ⟨t', ht', hc', hrows'⟩ := clear_deferred_spec mem hRows s_st (fun _ => ⟨n, hcnt_st⟩)
+      rw [ht'] at hs2; obtain rfl := ok_inj hs2
+      refine ⟨(WorkLe.of_lt mem (retryBurst_lt_of_burst mem hb_cd)).trans mem hw_st,
+        hc'.trans hcnt_st, fun i row hi hr => ?_, ?_⟩
+      · have hclk_eq : (TcpLayerTopTimersDeferred.cleared s_st t').clock = s_st.clock := rfl
+        rw [hclk_eq]
+        obtain ⟨row0, hrow0, heq_r⟩ := (hrows' i row).1 ⟨n, hc'.trans hcnt_st, hi, hr⟩
+        obtain ⟨_, _, _, hrow0'⟩ := hrow0
+        rw [heq_r]
+        exact TcpLayerTopTimersQuiet.walkRow_preserves_quiet_wf mem s_st.clock _ row0
+          (hwf_st i row0 hi hrow0')
+      · exact hclk_st
+    · obtain rfl := ok_inj hs2; exact ⟨hw_st, hcnt_st, hwf_st, hclk_st⟩
+  · obtain rfl := ok_inj hs2; exact ⟨hw_st, hcnt_st, hwf_st, hclk_st⟩
+
 theorem choose_len_work_le
     (laws : TcpStorageLaws mem)
     (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (n : Usize) (o : Option Usize)
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (hdef_clk : s.deferred_mask ≠ 0#u8 → s.deferred_at.val ≤ s.clock.val)
-    (hwf_all : ∀ i row, i.val < n.val → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
+    (hwf_all : ∀ i row, i.val < n.val →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
       TcpLayerTopTimersQuiet.QuietRowWf (runsLaw laws) s.clock row)
     (hfar : s.clock.val < seq.FAR.val)
     (h : Tcp.choose_len mem s now = ok (o, s1)) :
@@ -275,73 +340,9 @@ theorem choose_len_work_le
   · rw [TcpLayerStepClock.step_clock_clockAt, bind_ok] at h
     simp only [uncurry_apply_pair] at h
     let eff := effNow s now
-    let s_st := stepped s now
-    have hclk_st : s_st.clock = eff := stepped_clock s now
-    have hclk_ge : s.clock.val ≤ eff.val := by rw [effNow_val]; omega
-    have hb_st : retryBurst mem s_st ≤ retryBurst mem s := by
-      by_cases hgt : s.clock.val < Machines.callTime now
-      · exact Nat.le_of_lt (retryBurst_lt_of_burst mem
-          (burst_lt_of_clock_gt mem (by rw [hclk_st, effNow_val]; omega)))
-      · have : s_st = s := by
-          unfold s_st stepped
-          have : ¬ (TcpLayerStepClock.clockAt now > s.clock) := fun hc => hgt (by
-            have hv : s.clock.val < (TcpLayerStepClock.clockAt now).val := hc
-            rwa [TcpLayerStepClock.clockAt_val] at hv)
-          simp [this]
-        rw [this]
-    have steppedRows : s_st.rows = s.rows := by unfold s_st stepped; split <;> rfl
-    have hw_st : WorkLe mem s_st s := WorkLe.of_step mem hb_st
-      (by unfold s_st stepped; split <;> rfl)
-      (Or.inl (by unfold coldOwes; rw [steppedRows]))
-    have hcnt_st : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_st.rows = ok n := by
-      rw [steppedRows]; exact hcnt
-    have hwf_st : ∀ i row, i.val < n.val →
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_st.rows i = ok (some row) →
-        TcpLayerTopTimersQuiet.QuietRowWf lwE s_st.clock row := by
-      intro i row hi hr
-      rw [steppedRows] at hr
-      exact TcpLayerTopTimersQuiet.quietRowWf_mono (hwf_all i row hi hr) (by rw [hclk_st]; exact hclk_ge)
     obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
-    have hst_far : s_st.clock.val < seq.FAR.val := by
-      rw [hclk_st]; exact TcpLayerStepClock.effNow_lt_far s now hfar
-    have hs2_props :
-        WorkLe mem s2 s_st ∧
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok n ∧
-        (∀ i row, i.val < n.val →
-          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i = ok (some row) →
-          TcpLayerTopTimersQuiet.QuietRowWf lwE s2.clock row) ∧
-        s2.clock.val < seq.FAR.val := by
-      split at hs2
-      · rename_i hdm
-        simp only [TcpEffect.Tcp.maybe_clear_deferred_eq] at hs2
-        split at hs2
-        · rename_i hne_at
-          have hdm_ne : s_st.deferred_mask ≠ 0#u8 := by simpa [bne_iff_ne] using hdm
-          have hst_dm : s_st.deferred_mask = s.deferred_mask := by unfold s_st stepped; split <;> rfl
-          have hst_da : s_st.deferred_at = s.deferred_at := by unfold s_st stepped; split <;> rfl
-          have hne_v : s_st.deferred_at ≠ eff := by simpa [bne_iff_ne] using hne_at
-          have hda_lt : s_st.deferred_at.val < s_st.clock.val := by
-            have hle := hdef_clk (hst_dm ▸ hdm_ne)
-            have hne_val : s_st.deferred_at.val ≠ s_st.clock.val := fun heq =>
-              hne_v (UScalar.eq_of_val_eq (by rw [← hclk_st]; exact heq))
-            rw [hst_da, hclk_st] at hne_val ⊢; omega
-          have hb_cd := clear_deferred_burst_lt mem hRows s_st s2 n hcnt_st hdm_ne hda_lt hs2
-          obtain ⟨t', ht', hc', hrows'⟩ := clear_deferred_spec mem hRows s_st (fun _ => ⟨n, hcnt_st⟩)
-          rw [ht'] at hs2; obtain rfl := ok_inj hs2
-          refine ⟨WorkLe.of_lt mem (retryBurst_lt_of_burst mem hb_cd),
-            hc'.trans hcnt_st, fun i row hi hr => ?_, ?_⟩
-          · have hclk_eq : (TcpLayerTopTimersDeferred.cleared s_st t').clock = s_st.clock := rfl
-            rw [hclk_eq]
-            obtain ⟨row0, hrow0, heq_r⟩ := (hrows' i row).1 ⟨n, hc'.trans hcnt_st, hi, hr⟩
-            obtain ⟨_, _, _, hrow0'⟩ := hrow0
-            rw [heq_r]
-            exact TcpLayerTopTimersQuiet.walkRow_preserves_quiet_wf mem s_st.clock _ row0
-              (hwf_st i row0 hi hrow0')
-          · exact hst_far
-        · obtain rfl := ok_inj hs2; exact ⟨WorkLe.refl mem _, hcnt_st, hwf_st, hst_far⟩
-      · obtain rfl := ok_inj hs2; exact ⟨WorkLe.refl mem _, hcnt_st, hwf_st, hst_far⟩
-    obtain ⟨hw2, hcnt2, hwf2, hfar2⟩ := hs2_props
-    have hw2s : WorkLe mem s2 s := hw2.trans mem hw_st
+    obtain ⟨hw2s, hcnt2, hwf2, hclk2⟩ := cleared_work_le mem laws s s2 now n hcnt hdef_clk hwf_all hs2
+    have hfar2 : s2.clock.val < seq.FAR.val := by rw [hclk2]; exact TcpLayerStepClock.effNow_lt_far s now hfar
     split at h
     · simp only [lift, bind_ok] at h
       split at h

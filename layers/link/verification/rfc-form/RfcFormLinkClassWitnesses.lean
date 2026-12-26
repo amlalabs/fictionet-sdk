@@ -1,6 +1,7 @@
 import RfcFormLinkCalls.Routers
 import RfcTags
 import RfcFormLinkClassWitnesses.Arp
+import RfcFormLinkClassWitnesses.LookupEnds
 import RfcFormLinkClassWitnesses.RoutersAndDad
 
 /-! # Witnesses for rules of the link reading
@@ -456,7 +457,7 @@ theorem others_never_put_off_retransmission (cache : Ip6 → Option Entry)
     (soliciting cache owed times sinces).Overdue Checks.x
       ((State.initial Checks.x).nd.vars.retransTimer + Checks.x.timerSlack + 1) :=
   ⟨rfl, Or.inr (Or.inr (Or.inl ⟨yLl, .multicastNs, by simp [soliciting],
-    by simp [soliciting, State.initial, Checks.x, NdState.Moved]⟩))⟩
+    by simp [soliciting, State.initial, Checks.x, NdState.Moved, NdState.AwaitsTest, NdState.tentative, NdState.test]⟩))⟩
 
 /-- `yLl` of `soliciting` alone, after the layer below answered "later" at
 2000, its retransmission's deadline, with an address assigned then (`src`)
@@ -469,7 +470,7 @@ def solicitingDeferred (src : Bool) : NdState :=
 2001, as in the native run (a solicitation due, deferred, offered
 again at the next time). -/
 theorem deferral_moves_retransmission : ¬ (solicitingDeferred true).Overdue Checks.x 2001 := by
-  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -, hmv⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
+  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -, -, hmv⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
   · simp [solicitingDeferred, soliciting, State.initial, NdState.test] at h
   · by_cases ha : a = yLl
     · subst ha
@@ -488,7 +489,7 @@ theorem deferral_moves_retransmission : ¬ (solicitingDeferred true).Overdue Che
 2001, the retransmission is overdue at 2002. -/
 theorem deferral_moves_one_time : (solicitingDeferred true).Overdue Checks.x 2002 :=
   ⟨rfl, Or.inr (Or.inr (Or.inl ⟨yLl, .multicastNs, by simp [solicitingDeferred, soliciting],
-    by simp [solicitingDeferred, soliciting, State.initial, Checks.x, NdState.Moved]⟩))⟩
+    by simp [solicitingDeferred, soliciting, State.initial, Checks.x, NdState.Moved, NdState.AwaitsTest, NdState.tentative, NdState.test]⟩))⟩
 
 /-- The retransmission due at 2000, deferred at 2000 and again at 2001. -/
 def solicitingDeferredTwice : NdState :=
@@ -500,7 +501,7 @@ retransmission due at 2000 may still go at 2002 (backpressure for two times
 in a row). -/
 theorem deferral_twice_moves_retransmission :
     ¬ solicitingDeferredTwice.Overdue Checks.x 2002 := by
-  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -, hmv⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
+  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -, -, hmv⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
   · simp [solicitingDeferredTwice, soliciting, State.initial, NdState.test] at h
   · by_cases ha : a = yLl
     · subst ha
@@ -521,7 +522,7 @@ not overdue at 2001 either: a timed event at 2001 after the second deferral
 deferral read it as overdue there. -/
 theorem deferral_twice_keeps_first_move :
     ¬ solicitingDeferredTwice.Overdue Checks.x 2001 := by
-  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -, hmv⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
+  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -, -, hmv⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
   · simp [solicitingDeferredTwice, soliciting, State.initial, NdState.test] at h
   · by_cases ha : a = yLl
     · subst ha
@@ -539,7 +540,7 @@ theorem deferral_twice_keeps_first_move :
 /-- Negative: the two deferrals move it two times only: overdue at 2003. -/
 theorem deferral_twice_moves_two_times : solicitingDeferredTwice.Overdue Checks.x 2003 :=
   ⟨rfl, Or.inr (Or.inr (Or.inl ⟨yLl, .multicastNs, by simp [solicitingDeferredTwice, soliciting],
-    by simp [solicitingDeferredTwice, soliciting, State.initial, Checks.x, NdState.Moved]⟩))⟩
+    by simp [solicitingDeferredTwice, soliciting, State.initial, Checks.x, NdState.Moved, NdState.AwaitsTest, NdState.tentative, NdState.test]⟩))⟩
 
 /-- Negative: with no address assigned at the deferral the solicitation
 could not have gone then (`nsUnsendable` makes no frame), so the deferral
@@ -547,7 +548,7 @@ does not move it: overdue at 2001. -/
 theorem deferral_without_source_moves_nothing :
     (solicitingDeferred false).Overdue Checks.x 2001 :=
   ⟨rfl, Or.inr (Or.inr (Or.inl ⟨yLl, .multicastNs, by simp [solicitingDeferred, soliciting],
-    by simp [solicitingDeferred, soliciting, State.initial, Checks.x, NdState.Moved]⟩))⟩
+    by simp [solicitingDeferred, soliciting, State.initial, Checks.x, NdState.Moved, NdState.AwaitsTest, NdState.tentative, NdState.test]⟩))⟩
 
 /-- `zLl` resolved at 1500 with its solicitation at 1500, beside `yLl`. -/
 def solicitingZ : NdState :=

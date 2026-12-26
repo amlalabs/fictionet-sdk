@@ -122,6 +122,12 @@ theorem step_inv {q q' : State} {e : Ev} (hi : Inv q) (ha : Admissible ka e)
     · exact Or.inl (latched hm (Or.inl hmd))
     · rw [hst.owedNs] at hmem
       cases hmem
+  | nsEnds t target =>
+    obtain ⟨-, -, ⟨act, hmem⟩, -, -, -, m, hm, en, -, ⟨-, -, rfl⟩ | ⟨-, rfl⟩⟩ := hs <;>
+    · rcases hi with hmd | hst
+      · exact Or.inl (latched hm (Or.inl hmd))
+      · rw [hst.owedNs] at hmem
+        cases hmem
   | dadNs t a opts ip icmp r w =>
     obtain ⟨-, -, -, d, hd, -, -, -, -, -, -, m, hm, rfl⟩ := hs
     rcases hi with hmd | hst

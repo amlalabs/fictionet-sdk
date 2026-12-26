@@ -40,7 +40,6 @@ structure SolicitedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : 
   time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
       (_root_.Link.Calls.rfc c).time e = some s.now.val)
   clean : (∀ e ∈ es, IsRecvCleanEv s.now.val e)
-  preserved : RsFieldsPreserved s s'
   inv : StateInv c s' q'
 
 /-- A `SolicitedAssignedBranchPost` gives `SolicitedSpecPost` once `hrun` shows
@@ -54,7 +53,7 @@ private theorem solicitedSpecPost_of_branch {c : _root_.Link.Calls.Config} {s : 
     SolicitedSpecPost c s q b env target rd s' es q' :=
   { run := hrun, runs := h.runs, below_eq := h.below_eq, above_nil := h.above_nil,
     up_nil := h.up_nil, down_nil := h.down_nil, time_ok := h.time_ok, clean := h.clean,
-    preserved := h.preserved, inv := h.inv }
+    inv := h.inv }
 
 /-- Refinement of `discovery.Link.solicited` against
 `Step.nd (.accept (.ns (ip6Of target)) os)`. -/
@@ -101,7 +100,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         exact hrec
       · cases h : q.nd.tentative (ip6Of target) <;> simp [q', hqat, h, hm0_or]
     refine ⟨s, [event], q', ⟨run, runs_single step, rfl, rfl, rfl, rfl, ?_, ?_,
-      rsFieldsPreserved_refl s, inv.with_missedDeadline m0 hm0_mono⟩⟩
+      inv.with_missedDeadline m0 hm0_mono⟩⟩
     · intro e he; simp only [List.mem_singleton] at he; subst he; exact Or.inr rfl
     · intro e he; simp only [List.mem_singleton] at he; subst he; rfl
   obtain ⟨idx, hidx_ok, hidx_le, hidx_ne, hidx_lt⟩ :=
@@ -176,7 +175,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         refine ⟨s', [.nd b f s.now.val ip icmp (.accept (.ns (ip6Of target)) os) false], q',
           { run := ?_, runs := runs_single hstep_nd, below_eq := rfl, above_nil := rfl, up_nil := rfl,
             down_nil := rfl, time_ok := ?_, clean := ?_,
-            preserved := by rw [hs'_eq]; exact rsFieldsPreserved_refl s, inv := inv' }⟩
+            inv := inv' }⟩
         · unfold discovery.Link.solicited
           simp -zeta only [↓LinkLayerState.host_bind]
           rw [hidx_ok, Std.bind_ok]
@@ -293,7 +292,6 @@ structure DiscoveryReadDispatchSpecPost (c : _root_.Link.Calls.Config) (s : Arra
       (_root_.Link.Calls.rfc c).time e = some s.now.val)
   clean : (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
       q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c s.now.val)
-  preserved : RsFieldsPreserved s s'
   inv : StateInv c s' q'
 
 /-- Shared read-and-dispatch tail of `discovery.Link.discovery` once
@@ -340,7 +338,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
       simp only [hnot_cond, ↓reduceIte]
     refine ⟨s, [.nd b f s.now.val ip icmp .discard false], q',
       { run := ?_, runs := runs_single hstep_dis, below_eq := rfl, above_nil := rfl, up_nil := rfl,
-        down_nil := rfl, time_ok := ?_, clean := ?_, preserved := rsFieldsPreserved_refl s,
+        down_nil := rfl, time_ok := ?_, clean := ?_,
         inv := inv.with_missedDeadline m0 hm0_mono }⟩
     · rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
       simp only [hdrop, ↓reduceIte]
@@ -372,7 +370,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
         exact hread_spec
       refine ⟨s, [.nd b f s.now.val ip icmp .discard false], q',
         { run := ?_, runs := runs_single hstep_dis, below_eq := rfl, above_nil := rfl, up_nil := rfl,
-          down_nil := rfl, time_ok := ?_, clean := ?_, preserved := rsFieldsPreserved_refl s,
+          down_nil := rfl, time_ok := ?_, clean := ?_,
           inv := inv.with_missedDeadline m0 hm0_mono }⟩
       · rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
         simp only [hdrop0, Bool.false_eq_true, ↓reduceIte]
@@ -449,7 +447,6 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
           (ht_d : ∀ e ∈ es_d, (_root_.Link.Calls.rfc c).time e = none ∨
             (_root_.Link.Calls.rfc c).time e = some s_e.now.val)
           (hcl_d : ∀ e ∈ es_d, IsRecvCleanEv s_e.now.val e)
-          (hrs_d : RsFieldsPreserved s_e s')
           (inv' : StateInv c s' q') =>
         ({ run := hrun_top
            runs := runs_append hrun_e hrun_d
@@ -482,7 +479,6 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
                        fun h => by subst h; simp [hca, hcompat.2 hm]⟩
             obtain ⟨h1, h2, -, -⟩ := runs_recv_clean_preserves hrun_d hcl_d hnm_e (hs_e_now.symm ▸ hnod_e) hcomp_e hnoexp_q
             exact ⟨h1, hs_e_now ▸ h2⟩
-           preserved := rsFieldsPreserved_trans (by rw [hs_e_eq]; exact rsFieldsPreserved_refl s) hrs_d
            inv := inv' } : DiscoveryReadDispatchSpecPost c s q b p env s' (es_e ++ es_d) q')
       cases hhdr : rd.header with
       | RouterSolicitation =>
@@ -517,7 +513,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             ) (runs_single hstep_rs) rfl rfl rfl rfl
             (fun e he => by simp only [List.mem_singleton] at he; subst he; exact Or.inr rfl)
             (fun e he => by simp only [List.mem_singleton] at he; subst he; rfl)
-            (rsFieldsPreserved_refl s_e) (inv_e.with_missedDeadline me hme_mono)⟩
+            (inv_e.with_missedDeadline me hme_mono)⟩
       | RouterAdvertisement hop managed other lifetime reachable_time retrans_timer =>
         obtain ⟨s', es_d, q', ra_post⟩ :=
           router_advertised_spec deps inv_e b f ip icmp env rd hop managed other lifetime
@@ -536,7 +532,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             simp only [hhdr]
             rw [hra_ok, Std.bind_ok]
             ) ra_post.runs ra_post.below_eq ra_post.above_nil ra_post.up_nil ra_post.down_nil
-          ra_post.time_ok ra_post.clean ra_post.preserved ra_post.inv⟩
+          ra_post.time_ok ra_post.clean ra_post.inv⟩
       | NeighborSolicitation target =>
         have hrec_ns : _root_.Link.Nd.ReceivesConfiguredFor true (q_e.nd.rx c s_e.now.val) ip icmp (.accept (.ns (ip6Of target)) os) := by
           rw [hhdr] at hrec_e; simpa [LinkNdValidate.bodyView, ip6Of_eq_linkWire] using hrec_e
@@ -557,7 +553,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             simp only [hhdr]
             rw [hsol_ok, Std.bind_ok]
             ) ns_post.runs ns_post.below_eq ns_post.above_nil ns_post.up_nil ns_post.down_nil
-          ns_post.time_ok ns_post.clean ns_post.preserved ns_post.inv⟩
+          ns_post.time_ok ns_post.clean ns_post.inv⟩
       | NeighborAdvertisement router solicited overrides target =>
         have hrec_na : _root_.Link.Nd.ReceivesConfiguredFor true (q_e.nd.rx c s_e.now.val) ip icmp
             (.accept (.na router solicited overrides (ip6Of target)) os) := by
@@ -578,7 +574,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             simp only [hhdr]
             rw [hadv_ok, Std.bind_ok]
             ) na_post.runs na_post.below_eq na_post.above_nil na_post.up_nil na_post.down_nil
-          na_post.time_ok na_post.clean na_post.preserved na_post.inv⟩
+          na_post.time_ok na_post.clean na_post.inv⟩
       | Redirect target destination =>
         have hrec_rd : _root_.Link.Nd.ReceivesConfiguredFor true (q_e.nd.rx c s_e.now.val) ip icmp
             (.accept (.redirect (ip6Of target) (ip6Of destination)) os) := by
@@ -599,6 +595,6 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             simp only [hhdr]
             rw [hred_ok, Std.bind_ok]
             ) rd_post.runs rd_post.below_eq rd_post.above_nil rd_post.up_nil rd_post.down_nil
-          rd_post.time_ok rd_post.clean rd_post.preserved rd_post.inv⟩
+          rd_post.time_ok rd_post.clean rd_post.inv⟩
 
 end LinkLayerNdRecv

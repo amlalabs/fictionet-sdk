@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitArp
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitRouterAdvertised
+import LinkLayer.Effect.ReceiveLimit.RouterAdvertised
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitSolicited
 
 /-! The receive-policy projection through IPv6 discovery. -/
@@ -229,7 +229,7 @@ theorem unbounded_receive_discovery
           case RouterAdvertisement =>
             obtain ⟨_, accepted, run⟩ := Library.bind_ok_inv run
             obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-            obtain ⟨projected, same⟩ := unboundedReceive_router_advertised accepted
+            obtain ⟨projected, same⟩ := LinkReceiveLimit.unboundedReceive_router_advertised accepted
             rw [projected, Std.bind_ok]
             exact ⟨rfl, same.trans before⟩
           case NeighborSolicitation =>

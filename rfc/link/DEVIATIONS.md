@@ -216,6 +216,24 @@ is, why, and whether it is meant to go away. Kinds are as in
   unresolved queue.
 - **Goes away:** no.
 
+## A neighbor lookup ends when no IPv6 address is left
+
+- **Does.** A Neighbor Solicitation that could not go, because no IPv6
+  address was assigned to send it from, is not counted. While an address is
+  tested the lookup waits for the end of the test. With no address assigned
+  and none tested it ends when its next solicitation is due. IP is told that
+  a neighbor being resolved is unreachable; an entry in PROBE goes without a
+  word, as after its last probe (section 7.3.3). The next packet starts a new
+  lookup with all three solicitations.
+- **RFC 4861 section 7.2.2.** Ends a lookup after MAX_MULTICAST_SOLICIT
+  solicitations. It does not say what happens when no address is left to send
+  them from.
+- **Kind.** Fills a gap.
+- **Linux v6.12.** Differs: it counts the tries that could not go
+  (`neigh_probe`, `ndisc_send_ns`), and a lookup under way ends after its three
+  tries (`neigh_timer_handler`), whether an address is left or not.
+- **Goes away.** No.
+
 ## Jumbo Ethernet frames up to the device MTU
 
 - **Does:** Ethernet typed frames, IPv4 datagrams, IPv6 packets, and Neighbor

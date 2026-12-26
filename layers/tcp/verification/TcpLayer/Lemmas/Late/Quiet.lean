@@ -92,15 +92,15 @@ theorem late_ack_waits (rel : TcpTopRel mem laws config key cookieKey deviceMtu 
     change _ < row.timers.ack.val at past
     omega
 
-/-- No connection in TIME-WAIT is past its two MSL. -/
-theorem time_wait_not_over (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {now : U64}
-    (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
-    (after : TcpTopRel mem laws config key cookieKey deviceMtu s' l' h') {cs : Nat → List (Inc Msg)}
+/-- A connection in TIME-WAIT is before its two MSL at `now` when the timer of its row is after `now`. -/
+theorem time_wait_not_over_of_rows (after : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (toHostLog l') cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog l')) {inc : Inc Msg} (member : inc ∈ cs nm)
-    (live : ended inc.proto = false) (waits : timeWait inc.agreed inc.proto = true) :
-    max s.clock.val (callTime now) < twAnchor inc.agreed inc.proto + 2 * mslMs := by
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
+    (live : ended inc.proto = false) (waits : timeWait inc.agreed inc.proto = true) {now : Nat}
+    (rows_ : ∀ at_ row, SlotSome mem s at_ row → row.state = .TimeWait → now < row.timers.time_wait.val) :
+    now < twAnchor inc.agreed inc.proto + 2 * mslMs := by
   obtain ⟨own, reads₀, rows, notBefore, -⟩ := after.witness
   have acked : ourFinAcked inc.agreed inc.proto = true := by
     simp only [timeWait, Bool.and_eq_true] at waits; exact waits.1.2
@@ -111,21 +111,38 @@ theorem time_wait_not_over (rel : TcpTopRel mem laws config key cookieKey device
     cases state : row.state <;> rw [state] at said <;> simp at said ⊢
   have exact_ := notBefore.time_wait_exact at_ row inc₀ active state
   rw [same.anchor] at exact_
+  have := rows_ at_ row active.1 state
+  have := exact_.1
+  omega
+
+/-- No connection in TIME-WAIT is past its two MSL. -/
+theorem time_wait_not_over (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {now : U64}
+    (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
+    (after : TcpTopRel mem laws config key cookieKey deviceMtu s' l' h') {cs : Nat → List (Inc Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog l') cs (tcpCookieTags cookieKey))
+    {nm : Nat} (named : nm ∈ names (toHostLog l')) {inc : Inc Msg} (member : inc ∈ cs nm)
+    (live : ended inc.proto = false) (waits : timeWait inc.agreed inc.proto = true) :
+    max s.clock.val (callTime now) < twAnchor inc.agreed inc.proto + 2 * mslMs := by
+  have far : max s.clock.val (callTime now) < seq.FAR.val := by
+    have clock := rel.clock_inv.clock_lt_far
+    have := seq.FAR_val
+    have := U64.max_eq
+    unfold callTime
+    omega
+  refine time_wait_not_over_of_rows after reads named member live waits fun at_ row slot state => ?_
   by_cases putOff : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
-  · rw [← (put_off_now rel run after.host_queue active.1 active.2.1 putOff).1]
-    exact (after.host_queue.deferred_timers at_ row active.1 active.2.1 putOff).closing.lt_anchor state exact_
-  · obtain ⟨-, wake, -⟩ := TcpLayerTopTimersQuiet.prepare_none_quiet mem now rel run at_ row active.1
+  · have open_ : row.state ≠ .Closed := by rw [state]; exact nofun
+    rw [← (put_off_now rel run after.host_queue slot open_ putOff).1] at far ⊢
+    rcases (after.host_queue.deferred_timers at_ row slot open_ putOff).closing state with before | ⟨never, -⟩
+    · exact before
+    · rw [never]; exact far
+  · obtain ⟨-, wake, -⟩ := TcpLayerTopTimersQuiet.prepare_none_quiet mem now rel run at_ row slot
       (fun deferred => putOff deferred.2)
-    have far : max s.clock.val (callTime now) < seq.FAR.val := by
-      have clock := rel.clock_inv.clock_lt_far
-      have := seq.FAR_val
-      have := U64.max_eq
-      unfold callTime
-      omega
-    have wakes := notBefore.timers_wake_eq at_ row active.1
+    obtain ⟨_, -, -, notBefore, -⟩ := after.witness
+    have wakes := notBefore.timers_wake_eq at_ row slot
     have past := wake far
     change _ < row.timers.wake.val at past
-    have := exact_.1
     omega
 
 /-- Of a connection that was not the first to close, and has the peer's FIN, no FIN is acknowledged. -/

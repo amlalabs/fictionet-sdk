@@ -175,6 +175,13 @@ theorem step_inv (hc : TestCfg c) {q q' : State} {e : Ev} (hi : Inv c q)
     · exact Or.inl (latched hm (Or.inl hmd))
     · rw [hst.owedNs] at hmem
       cases hmem
+  | nsEnds t target =>
+    simp [rfc, Rfc.ofSteps] at htime
+    obtain ⟨-, -, ⟨act, hmem⟩, -, -, -, m, hm, en, -, ⟨-, -, rfl⟩ | ⟨-, rfl⟩⟩ := hs <;>
+    · rcases hi with hmd | hst
+      · exact Or.inl (latched hm (Or.inl hmd))
+      · rw [hst.owedNs] at hmem
+        cases hmem
   | dadNs t a opts ip icmp r w =>
     rcases hi with hmd | hst
     · obtain ⟨-, -, -, d, hd, -, -, -, -, -, -, m, hm, rfl⟩ := hs
