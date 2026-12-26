@@ -40,7 +40,7 @@ private theorem armed_path {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {
 
 /-- What TCP offered is put off, at `now` or later. `Q` holds of it, if that can be at `t`. -/
 theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {network tos}
-    {now : U64} (offers : Offers mem now network tos s) (holds : now.val ≤ t → Q network tos)
+    {now : U64} (offers : Offers mem now network tos s) (holds : callTime now ≤ t → Q network tos)
     (run : Tcp.deferred_chosen mem s now = ok s') :
     PutOffOnly mem t Q s' := by
   have time (on : s.deferred_mask ≠ 0#u8) : TcpLayerStepClock.effNow s now = s.deferred_at := by

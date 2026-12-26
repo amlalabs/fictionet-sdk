@@ -72,7 +72,7 @@ theorem run_timers (run : Tcp.run_timers mem s now = ok s') : PutOffOnly mem t Q
 
 /-- A refused segment is given up, or is put off where it has no route. -/
 theorem unsent {network tos} (offers : Offers mem now network tos s) {why}
-    (holds : why = .Arguments ∨ why = .NoRoute → now.val ≤ t → Q network tos) (run : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
+    (holds : why = .Arguments ∨ why = .NoRoute → Machines.callTime now ≤ t → Q network tos) (run : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
     PutOffOnly mem t Q s' :=
   (unsent_kept laws (.refl _) run).elim put.kept fun ⟨none_, put_⟩ =>
     TcpLayerLetGo.deferred_chosen_put_off laws put offers (holds none_) put_

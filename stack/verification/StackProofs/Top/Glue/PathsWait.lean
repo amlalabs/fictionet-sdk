@@ -2,6 +2,7 @@ import LinkLayer.Top.HeaderNever
 import StackProofs.Top.Glue.PathWaits4
 import StackProofs.Top.Glue.PathsWaitSockets
 import StackProofs.Top.Glue.PollEndWakeRound
+import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
 import StackProofs.Top.Glue.PollRankTcp
 import StackProofs.Top.Glue.PollTcpEgressSpecCore
 import StackProofs.Top.Glue.PollTcpFullOperations
@@ -52,8 +53,8 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
   have laws := p.storage.tcpLayer
   have untold : Untold s.ifaceState.stack after.ifaceState.stack := .tcp_step there.lower.ready ran
   have later := waits.untold untold t past
-  have now_ (at_ : s.ifaceState.stack.last_now.val ≤ t.val) : t = s.ifaceState.stack.last_now :=
-    UScalar.eq_of_val_eq (Nat.le_antisymm (untold.clock ▸ past) at_)
+  have now_ (at_ : Machines.callTime s.ifaceState.stack.last_now ≤ t.val) : t = s.ifaceState.stack.last_now :=
+    UScalar.eq_of_val_eq (Nat.le_antisymm (untold.clock ▸ past) (callTime_eq_val_of_lt_max routes.1 ▸ at_))
   have prepared {offer host} (prepare : (tcpLayer tcpMem).prepare s.sockets.tcp.host s.ifaceState.stack.last_now =
       ok (offer, host)) : TcpTop.PutOffOnly tcpMem t.val (SegmentWaits after.ifaceState.stack t) host :=
     TcpTop.PutOffOnly.prepare laws later prepare
@@ -95,7 +96,7 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
         SegmentWaits after.ifaceState.stack s.ifaceState.stack.last_now network tos) :
       SegmentsPutOff p t.val (SegmentWaits after.ifaceState.stack t) after.sockets := by
     obtain ⟨_, _, offers, asks⟩ := offered prepare
-    have waits (at_ : s.ifaceState.stack.last_now.val ≤ t.val) := now_ at_ ▸ waits asks
+    have waits (at_ : Machines.callTime s.ifaceState.stack.last_now ≤ t.val) := now_ at_ ▸ waits asks
     unfold SegmentsPutOff
     rw [same]
     cases token with
