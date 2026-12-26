@@ -6,7 +6,8 @@ import StackProofs.Top.Accept.FinalStands
 NOT PROVED. `syn_gone_at_rest` and `syn_again_at_rest` read these lemmas; nothing else is in this file.
 
 * `limit_passed`: false of the code for a dial within a millisecond (#1482).
-* `lost_unsent`: false of the code for a SYN that IP refused for want of a route (#1469).
+* `held_syn`: false of the code for a SYN that IP refused for want of a route (#1469).
+* `stopped_late`: that the first SYN of a dial is on record no earlier than the dial.
 * `again_due`: what TCP's record says of the timer of the SYN that went last.
 * `on_link6`: false while IP's rules take the network of an IPv6 address under test off the link.
 * `waiting_hop6_asked`: false of the code while Link lets a message wait for an IPv6 hop and asks nothing. -/
@@ -29,13 +30,22 @@ theorem limit_passed (stood : Stood codeOffsets s n state m g r) (rest : AtRest 
     (late : ∃ e ∈ pre, e.time + 180000 ≤ t ∨ ∃ ms, userTimeoutNow pre = some ms ∧ e.time + ms ≤ t) :
     d.now + 180000000 ≤ clock ∨ ∃ wait, g.timeout d.handle = some wait ∧ d.now + wait.micros.val ≤ clock := sorry
 
-/-- The connection is not over and has SYNs on record; TCP withheld each, and no frame since the dial carries it. -/
-theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
-    (lost : ConnectionNow codeOffsets s r d.nm fun _ log => ended (proj (entries log)) = false ∧
-      ourSyns (proj (entries log)) ≠ [] ∧ ∀ syn ∈ ourSyns (proj (entries log)),
-        (∀ at_ window, ¬ SynOf s.medium g d at_ syn.header.seq.toNat window) ∧
-        ∃ tx, tx.seg = syn ∧ Withheld (tcpNameId d.nm) d.toFlow.pair tx r.tcpLog) :
-    NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := sorry
+/-- A SYN of a dial that TCP has as sent and held back was lost for a local network error over IPv4 (then `lost_hop`
+says why), or there is another cause. -/
+theorem held_syn (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
+    (live : ConnectionNow codeOffsets s r d.nm fun _ log => ended (proj (entries log)) = false) {tx : Tx}
+    (syn : tx.seg.isSyn = true) (held : Withheld (tcpNameId d.nm) d.toFlow.pair tx r.tcpLog) :
+    (∃ a more, d.remote.address = .V4 a ∧
+      .unsentSeg (tcpNameId d.nm) d.toFlow.pair tx more (.refused .localNetwork) true ∈
+        TcpLayerTopJoin.project r.tcpLog) ∨
+      NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := sorry
+
+/-- R2 for a SYN is three minutes, counted from the first one, which went after the dial. -/
+theorem stopped_late (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials)
+    (stopped : ConnectionNow codeOffsets s r d.nm fun c log =>
+      (sndState c.agreed (proj (entries log))).synAcked = false ∧ ∃ y, earliestRtoPosition c.agreed (entries log) = some y ∧
+        StoppedByR2 c.agreed (entries log) y (msOf clock)) :
+    d.now + 180000000 ≤ clock := sorry
 
 theorem again_due (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
     (bare : s.medium = .Ip) (quiet : g.got.length = d.got) (runs : ¬ Over codeOffsets s r d.nm) {last : Int}

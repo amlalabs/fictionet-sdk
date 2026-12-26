@@ -1,0 +1,72 @@
+import StackProofs.Top.Accept.DialNow
+import StackProofs.Top.Accept.DialUnsent
+import StackProofs.Top.Accept.EcnHeldOfHold
+import StackProofs.Top.Accept.LostHop
+import StackProofs.Top.Accept.TcpAtRest
+import TcpLayer.Top.Calls.SynAcked
+import TcpLayer.Top.Calls.UnheardOver
+import TcpLayer.Top.Wake.SynTimer
+
+/-! # At rest, a dial whose SYNs were all held back has a cause
+
+`lost_unsent`: the SYN was lost for a hop that did not answer, and it waits for its timer, or an answer came that
+acknowledges it; or it is put off now; or R2 stopped it.
+
+NOT PROVED: `held_syn` and `stopped_late` of `FinalOpenSyns`, and what `put_off_unsent` rests on. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll
+
+variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
+  {r : Records} {d : Dial} {clock : Int}
+
+theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))
+    (dialled : d ∈ g.dials) (lost : ConnectionNow codeOffsets s r d.nm fun c log =>
+      ended (proj (entries log)) = false ∧ c.pair = d.toFlow.pair ∧ ourSyns (proj (entries log)) ≠ [] ∧ ∀ tx ∈ txs (proj (entries log)), tx.seg.isSyn = true →
+        Withheld (tcpNameId d.nm) d.toFlow.pair tx r.tcpLog) :
+    NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
+  obtain ⟨cs, c, log, named, reads, now, took, live, ends, some_, held⟩ := lost
+  have current {P : Inc fictionet_interface_datagrams.IcmpMessage →
+      List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage) → Prop} (is : P c log) :
+      ConnectionNow codeOffsets s r d.nm P := ⟨cs, c, log, named, reads, now, took, is⟩
+  have cause {tx : Tx} (among : tx ∈ txs (proj (entries log))) (syn : tx.seg.isSyn = true) :=
+    (FinalOpen.held_syn stood rest dialled (current live) syn (held tx among syn)).imp_left
+      fun ⟨_, _, four, lost⟩ => lost_hop stood rest four lost
+  by_cases acked : (sndState c.agreed (proj (entries log))).synAcked = true
+  · obtain ⟨_, ours⟩ := List.exists_mem_of_ne_nil _ some_
+    obtain ⟨among, syn⟩ := List.mem_filter.mp ours
+    obtain ⟨tx, among, rfl⟩ := List.mem_map.mp among
+    refine (cause among syn).elim (fun ⟨hop, went, no, lost⟩ => ?_) id
+    obtain ⟨member, rfl⟩ := TcpTop.open_now reads named now
+    refine .acknowledged hop went no tx (by simpa [Segment.isSyn] using syn) lost (fun same => ?_)
+      (current (TcpTop.established_of_acked reads named member acked))
+    have few := stood.with_.heard d dialled
+    obtain ⟨k, place⟩ := List.mem_iff_getElem?.mp member
+    exact absurd acked (Bool.eq_false_iff.mp (TcpTop.unacked_of_unheard (tcpHost_code s ▸ reads) named
+      (by simpa using List.countP_eq_zero.mp
+        (show (recordOf r (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) = 0 by omega)) place))
+  have young := Bool.eq_false_iff.mpr acked
+  obtain ⟨w, run, later⟩ := rest.tcp_wake_past stood.with_.reached stood.with_.table.ready
+  obtain ⟨named', reads', now'⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
+  rcases TcpTop.wake_by_syn stood.with_.reached.tcp.1 run reads' named' now' live young some_
+      (option := codeOffsets.option) (fun _ _ => rfl) (fun syn others came => (took syn others came).2) (stood.tcp_clock.trans rest.clock) with
+    ⟨before, x, more, after, split, syn, quiet, by_⟩ | zero | put | ⟨y, waits, stopped⟩
+  · refine (cause (by simp [split, proj, Entry.event?, txs, Event.tx?]) syn).elim (fun ⟨hop, went, no, lost⟩ => ?_) id
+    have past : (msOf clock : Rat) < w.val := by exact_mod_cast later
+    have full : 0 < x.seg.segLen := by simp [Segment.segLen, syn]
+    exact .unsent (.lost hop went no
+      (current ⟨x, more, ⟨before, after, split, full, quiet, by rw [wholeRto_eq]; linarith⟩, lost⟩))
+  · omega
+  · exact .unsent (put_off_unsent stood rest ends (current rfl) put)
+  · exact .stopped ⟨FinalOpen.stopped_late stood dialled (current ⟨young, y, waits, stopped⟩),
+      current ⟨y, waits, stopped⟩⟩
+
+#print axioms lost_unsent
+
+end StackAccept

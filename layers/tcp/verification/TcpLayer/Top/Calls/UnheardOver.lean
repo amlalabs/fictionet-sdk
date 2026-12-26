@@ -86,6 +86,20 @@ theorem not_reopened {k : Nat} {c : Inc Message} (at_ : (cs nm)[k]? = some c) : 
       exact (unheard_log record unheard before _ (List.mem_of_getLast? last) trivial).elim
     · exact carried.elim
 
+/-- Nothing acknowledged its SYN. -/
+theorem unacked_of_unheard {k : Nat} {c : Inc Message} (at_ : (cs nm)[k]? = some c) :
+    (sndState c.agreed c.proto).synAcked = false := by
+  obtain ⟨_, -, -, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c (List.mem_of_getElem? at_)
+  refine Unheard.synAcked fun r there => ?_
+  obtain ⟨e, inside, read⟩ := List.mem_filterMap.mp there
+  obtain ⟨x, mem, is⟩ := entry_of_unheard reads named unheard at_ inside
+  have shape := trace.1 e inside
+  cases e with
+  | received => exact unheard x mem (is ▸ trivial)
+  | wire w => obtain rfl := Option.some.inj read; exact shape
+  | user t call => cases call <;> cases read
+  | _ => cases read
+
 include stays
 
 /-- **A connection that heard nothing and is over has timed out**, three minutes after one of its entries, or when the
@@ -117,5 +131,6 @@ theorem over_unheard {k : Nat} {c : Inc Message} (at_ : (cs nm)[k]? = some c) (o
     exact no_hard_icmp reads unheard x mem t passive is
 
 #print axioms over_unheard
+#print axioms unacked_of_unheard
 
 end TcpTop
