@@ -317,7 +317,7 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   reports : row1.reports = marked.reports
   retrans : row1.retrans = marked.retrans
   probe_at : row1.retrans.probe_at = row.retrans.probe_at
-  cold_mask : row1.cold_mask = marked.cold_mask
+  cold_mask : row1.cold_mask = TcpEffect.backoffColdMask marked
   /-- `retransmit_timeout` keeps the `COLD_IW` bit (`clear_limited_transmit` clears only
   `COLD_LIMITED`; the mask refresh keeps both). -/
   cold_iw : (row1.cold_mask.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)

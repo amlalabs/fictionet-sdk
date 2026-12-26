@@ -28,12 +28,12 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Opening.IdleClose
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsInvOfRowsEquiv
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
-import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.SentDue.SynRecvDueTickPlus
 import TcpLayer.Lemmas.Handshake.SynSent.DuePlus.RowsInvPlusOfRowsEquiv
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ArriveOpenTickClosedPlus
@@ -60,10 +60,9 @@ import TcpLayer.Effect.Conn.V6Arrival
 
 /-! # Route 8 of the carried SYN-RECEIVED arrival: idle / user-timeout close
 
-`synRecv_due_idle_close_plus`: a matched transport arrival on a sent `SYN-RECEIVED` row
-whose wake is due and whose idle / user-timeout test holds at the arrival clock meets
-`ArriveOblPlus`. The tick (`synRecv_due_tick_plus`) carries `TcpTopInvPlus`, closes the row
-(`synRecv_idle_tick_closed`), and the second lookup on the closed row goes through
+`synRecv_due_idle_close_plus`: a matched transport arrival on a `SYN-RECEIVED` row, its
+SYN,ACK sent or put off, whose wake is due and whose idle / user-timeout test holds at the
+arrival clock meets `ArriveOblPlus`. The tick closes the row (`opening_idle_close_tick`), and the second lookup on the closed row goes through
 `TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus`.
 -/
 
@@ -115,49 +114,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- A due sent `SYN-RECEIVED` row whose idle / user-timeout test holds at the tick clock:
-`tick_row_for_take` closes it. -/
-theorem synRecv_idle_tick_closed {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv} {slot : Usize} {row : conn.Conn Bf Rn}
-    {closed : Bool} {after : Tcp M Bf Rn Rw Ow}
-    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s0 l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey deviceMtu s0 cs l)
-    (hNB : NotBeforeInv deviceMtu mem laws s0 cs l) (hDue : DueInv deviceMtu mem laws s0 cs l)
-    (hslot : SlotSome mem s0 slot row) (hsr : row.state = .SynReceived)
-    (hwake : row.timers.wake.val ≤ s0.clock.val ∧ row.timers.wake < seq.FAR)
-    (hidle : (row.user_timeout_at.val ≤ s0.clock.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
-      TcpLayerTopTimersTickRow.idleUtAtFar row s0.clock)
-    (waits : ∀ inc, (cs (slotRecordId slot row)).getLast? = some inc →
-      TcpLayerTopTimersTickRow.WaitsAgree row inc)
-    (htick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after)) :
-    closed = true := by
-  have hdue : TcpLayerTopTimersTickEarly.TickDue row s0.clock := Or.inl ⟨hwake.1, hwake.2⟩
-  have hinv := TcpLayerTopTimersTickSlot.slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hNB
-    hDue hslot
-  have hnotTw : ¬ TcpLayerTopTimersTickReturnRun.TwDue row s0.clock := by
-    intro htw; have := htw.1; rw [hsr] at this; cases this
-  obtain ⟨row1, back, closed1, after1, hrun0, hmut, htick1, hdirect⟩ :=
-    TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s0 s0.clock hinv hslot hdue
-  have hrun_bumped : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := if s0.clock > row.now then s0.clock else row.now } s0.clock = ok row1 :=
-    (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ row s0.clock).trans hrun0
-  obtain ⟨_, _, _, _, _, _, hrow1Cl, _, _⟩ :=
-    TcpLayerTopTimersTickCloseIdle.tick_row_idle_rel_with_timing
-      hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ hnotTw
-          (TcpEffect.not_fin_wait_2_due_of_state (by
-          change row.state ≠ .FinWait2
-          rw [hsr]
-          exact conn.State.noConfusion)) hidle waits
-  have hcl1 : closed1 = true := by
-    rw [hdirect.1, hrow1Cl]; rfl
-  rw [htick] at htick1
-  obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj htick1)
-  exact hcl1
-
-/-- **Route 8 (sent, due, idle / user-timeout close) over the carried relation.** -/
+/-- **Route 8 (due, idle / user-timeout close) over the carried relation.** -/
 theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
@@ -176,15 +133,14 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     syn_ignored decoded.fields.flags sy net = ok false →
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .SynReceived →
-    ((row.send.iss.val < row.send.max.val ∧
-        (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) ∧
+    ((row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
       ((row.user_timeout_at.val ≤ (effNow s now).val ∧
           row.user_timeout_at.val < seq.FAR.val) ∨
         TcpLayerTopTimersTickRow.idleUtAtFar row (effNow s now))) →
     TcpEffect.V6Device net deviceMtu →
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-    hsy hign hfind hslot hsr ⟨⟨hsent, hwake_le, hwake_lt⟩, hidle⟩ v6ev
+    hsy hign hfind hslot hsr ⟨⟨hwake_le, hwake_lt⟩, hidle⟩ v6ev
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
@@ -270,25 +226,11 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
   have hprep : 0 < s.owed_len.val → OwesReply mem s now := fun pos =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now rel pos
       (prepareTotal now H)
-  have hwake_eff : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake < seq.FAR :=
-    ⟨by rw [heff_val]; exact hwake_le, hwake_lt⟩
-  obtain ⟨closed, after, current, tickEvents, cs', htick, hframe, hslot_after, afterPlus,
-    _, _, _, _, atTick, onTimeTick, outcome⟩ :=
-    TcpLayerTopHandshakeSynRecvDuePlus.synRecv_due_tick_plus s0Rel steppedReads s0RowsPlus s0NB
-      s0Due hs0_clk_eq hslot_s0 hsr hsent hwake_eff
-      (TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now rel reads
-        rowsPlus hslot)
-  have hclosed : closed = true := by
-    have htick' : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after) := by
-      rw [hs0_clk_eq]; exact htick
-    exact synRecv_idle_tick_closed s0Rel steppedReads s0Rows s0NB s0Due hslot_s0 hsr
-      (by rw [hs0_clk_eq]; exact hwake_eff) (by rw [hs0_clk_eq]; exact hidle)
-      (fun _ last => TcpLayerTopTimersTickRecordInputs.waitsAgree_of_rowsInvPlus s0RowsPlus hslot_s0
-        (by rw [hsr]; trivial) last) htick'
-  subst hclosed
-  have currentClosed : current.state = .Closed := by
-    cases outcome with
-    | closed _ hst => exact hst
+  obtain ⟨after, current, tickEvents, _, htick, hframe, hslot_after, currentClosed, afterPlus,
+    _, _, _, _, atTick, onTimeTick⟩ :=
+    TcpLayerTopHandshakeOpening.opening_idle_close_tick s0Rel steppedReads s0RowsPlus s0NB s0Due hslot_s0
+      (.inr hsr) ⟨by rw [hs0_clk_eq, heff_val]; exact hwake_le, hwake_lt⟩ (by rw [hs0_clk_eq]; exact hidle)
+  rw [hs0_clk_eq] at htick atTick onTimeTick
   let events : List (CallsEv Msg) := clockEvents ++ tickEvents
   have hPlus_after : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h := by
     simpa only [events, List.append_assoc] using afterPlus
@@ -346,9 +288,13 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       injection input' with hu; injection hu with hp hd; subst hp; subst hd
       rw [haddr] at addr'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj addr')
       rw [hdec] at dec'; injection (ok_inj dec') with sameDec; subst sameDec
-      exact synRecv_sent_controlOnly rel hslot hsr hsent haddr hnet hbytes hdec segOf' hfind noRst')
+      obtain ⟨_, last, matched, _⟩ :=
+        TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows hslot hfour
+      have waits := TcpLayerTopTimersTickRecordInputs.waitsAgree_of_rowsInvPlus rowsPlus hslot hfour last
+      have undelivered := TcpLayerTopHandshakeOpening.opening_timeout_undelivered rowsPlus nb hslot (.inr hsr) hidle
+      exact synRecv_controlOnly_of_rto_or_ack (proto := proto) reads hslot hsr last matched haddr hnet hbytes
+        hdec segOf' hfind (.inl ⟨_, (waits.waiting undelivered).1⟩) noRst')
 
-#print axioms synRecv_idle_tick_closed
 #print axioms synRecv_due_idle_close_plus
 
 end TcpLayerTopRowsInvPlusArriveSynRecvDueIdle

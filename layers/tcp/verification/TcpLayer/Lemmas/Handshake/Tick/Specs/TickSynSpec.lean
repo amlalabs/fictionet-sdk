@@ -11,6 +11,7 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Effect.Output.BackoffMark
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -550,7 +551,7 @@ theorem tick_syn_spec {B E : Type}
               have h := synR1Row_deferred s1
               unfold synR1Row at h
               rw [hLS] at h
-              refine (backoffColdMask_deferred _).imp_left fun same => same.trans (UScalar.eq_of_val_eq ?_)
+              refine (TcpEffect.backoffColdMask_deferred _).imp_left fun same => same.trans (UScalar.eq_of_val_eq ?_)
               rw [UScalar.val_and, UScalar.val_and]
               exact h.trans (by rw [hs1_cm])
             have hcms_nf : ColdMaskSound c_out := by

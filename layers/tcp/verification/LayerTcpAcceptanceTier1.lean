@@ -99,7 +99,7 @@ namespace TcpLayerAcceptance
     have h := (claim (Message := Unit) asRef asMut asRefRuns asMutRuns actRow actRow karnRow actRow
       0#u64 10#u64 10#u64 50#u64 5#u64 congestion.NO_RTT none rfl hsk hsa).1 (by decide)
     simp [actRow] at h)
-  (pin := 17493813099942914695)
+  (pin := 610873727429578224)
 
 
 #rfc_acceptance TcpLayerTier1.ip_fields_rfc
@@ -282,7 +282,7 @@ private theorem twoListeners_first (j : Nat) (r : conn.Conn (Slice U8) (Slice as
     have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
     have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e
     simp at v)
-  (pin := 2672402894886625467)
+  (pin := 646512393039529059)
 
 
 
