@@ -100,22 +100,22 @@ theorem still_waits {o : Offsets} {s : Settings} {steps : List Step} {step : Ste
   obtain ⟨has, one⟩ := before g₀ r₀ replay₀
   exact ⟨udps ▸ has, by rw [accepted, port]; exact one⟩
 
-theorem ready {o : Offsets} {s : Settings} {a b c : Step} {h : sockets.UdpHandle} (first : onInterface a.call = true)
-    (add : b.call = .udpAdd (.Ok h)) (bind : c.call = .udpBind h ⟨some here, 1024#u16⟩ (.Ok ())) :
+theorem ready {o : Offsets} {s : Settings} {a b c : Step} {h : sockets.UdpHandle} (add : a.call = .udpAdd (.Ok h))
+    (second : onInterface b.call = true) (bind : c.call = .udpBind h ⟨some here, 1024#u16⟩ (.Ok ())) :
     ∀ g r, Replay o s ([a] ++ [b] ++ [c]) g r → Ready g r h := by
   intro g r replay
   obtain ⟨g₂, r₂, m₃, told₃, _, replay₂, rfl, rfl, _, _, tells₃, _⟩ := Replay.last replay
-  obtain ⟨g₁, r₁, m₂, told₂, _, replay₁, rfl, rfl, _, _, tells₂, _⟩ := Replay.last replay₂
-  obtain ⟨g₀, r₀, replay₀, accepted, -⟩ := interface_next (steps := []) first replay₁
+  obtain ⟨g₁, r₁, replay₁, accepted, -⟩ := interface_next (steps := [a]) second replay₂
+  obtain ⟨g₀, r₀, m₁, told₁, _, replay₀, rfl, rfl, _, _, tells₁, _⟩ := Replay.last (steps := []) replay₁
   obtain ⟨rfl, rfl⟩ := replay_nil replay₀
-  have tells₂ := tells₂.2.1
+  have tells₁ := tells₁.2.1
   have tells₃ := tells₃.2.1
-  rw [add] at tells₂
+  rw [add] at tells₁
   rw [bind] at tells₃
-  obtain ⟨sends₂, -, -, -, -, rfl⟩ := tells₂
+  obtain ⟨sends₁, -⟩ := tells₁
   obtain ⟨sends₃, has, -, _, _, -, -, -, -, -, rfl⟩ := tells₃
   refine ⟨has, ?_, by simp [Program.after, put]⟩
-  rw [accepted_and, accepted_and, sends₂, sends₃, accepted]
+  rw [accepted_and, accepted, accepted_and, sends₁, sends₃]
   rfl
 
 theorem waits {o : Offsets} {s : Settings} {steps : List Step} {step : Step} {h : sockets.UdpHandle}
@@ -184,12 +184,14 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     hello hello (by decide) (by decide)
   let dev : PeerState := ⟨[], false, none⟩
   obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor (peer ethernet silent) dev false station old.linkSources
-    old.ports old.now rfl (by decide)
+    old.ports old.ipv4Ids old.now rfl (by decide)
   let start := onNet old dev (some station) made
-  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
-  let calls₁ : PublicTrace (PeerNet ethernet silent) _ _ := .cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _)
-  let calls₂ := join calls₁ (.cons (.addUdp (p := PeerNet ethernet silent) (.Ok run.handleA) run.added₁ run.addA) (.nil _))
-  obtain ⟨bound, set₃, ran₃⟩ := public_net_calls_return start calls₂ (.bindUdp run.handleA run.mintedA ⟨some here, 1024#u16⟩) trivial
+  let calls₁ : PublicTrace (PeerNet ethernet silent) (atNet (withReceiveLimit fresh 1514#usize) dev ss) _ :=
+    .cons (.addUdp (p := PeerNet ethernet silent) (.Ok run.handleA) run.added₁ run.addA) (.nil _)
+  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start calls₁ (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
+  let calls₂ := join calls₁ (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _))
+  obtain ⟨bound, set₃, ran₃⟩ := public_net_calls_return start calls₂ (.bindUdp run.handleA run.mintedA ⟨some here, 1024#u16⟩)
+    (addressesSet_owned _ _ _ .Off)
   let calls₃ := join calls₂ (.cons (.bindUdp run.handleA run.mintedA _ bound set₃ ran₃) (.nil _))
   obtain ⟨sent, set₄, ran₄⟩ := public_net_calls_return start calls₃ (.udpSendSlice run.handleA run.mintedA abc ninth) trivial
   let calls₄ := join calls₃ (.cons (.udpSendSlice run.handleA run.mintedA _ _ sent set₄ ran₄) (.nil _))
@@ -268,8 +270,8 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
       [asksEight q₇] ++ [asksEight q₈], step.read = [] ∧ step.refused = [] ∧ Calm step.call := by
     simp only [List.mem_append, List.mem_singleton]
     rintro _ (((((((rfl | rfl) | rfl) | rfl) | rfl) | rfl) | rfl) | rfl)
-    · exact ⟨by obtain ⟨_, _, _, device⟩ := is₁.device; exact device.1, rfl, by rw [c₁]; exact asked_here⟩
-    · exact ⟨by obtain ⟨_, _, _, device⟩ := is₂.device; exact device.1, rfl, by rw [c₂]; trivial⟩
+    · exact ⟨by obtain ⟨_, _, _, device⟩ := is₁.device; exact device.1, rfl, by rw [c₁]; trivial⟩
+    · exact ⟨by obtain ⟨_, _, _, device⟩ := is₂.device; exact device.1, rfl, by rw [c₂]; exact asked_here⟩
     · exact ⟨by obtain ⟨_, _, _, device⟩ := is₃.device; exact device.1, rfl, by rw [c₃]; trivial⟩
     · exact ⟨by obtain ⟨_, _, _, device⟩ := is₄.device; exact device.1, rfl, by rw [c₄]; trivial⟩
     · exact ⟨e₅.1, rfl, by rw [c₅]; show (0 : Int) ≤ 3000000; decide⟩
@@ -277,7 +279,7 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     · exact ⟨e₇.1, rfl, by rw [c₇]; show (2000000 : Int) ≤ 3000000; decide⟩
     · exact ⟨e₈.1, rfl, by rw [c₈]; show (3000000 : Int) ≤ 3000000; decide⟩
   -- The datagram waits still.
-  have waits₄ := waits (o := o) (s := s) (ready (by rw [c₁]; rfl) c₂ c₃) c₄
+  have waits₄ := waits (o := o) (s := s) (ready c₁ (by rw [c₂]; rfl) c₃) c₄
   have waits₈ := still_waits (still_waits (still_waits (still_waits waits₄ (by rw [c₅]; rfl)) (by rw [c₆]; rfl)) (by rw [c₇]; rfl))
     (by rw [c₈]; rfl)
   obtain ⟨g₈, r₈, m₉, _, _, replay₈, _, _, _, shown₉, tells₉, _⟩ := Replay.last replay
@@ -324,13 +326,13 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     split
     · exact absurd (by assumption) (no _)
     · rfl
-  have held₁ : ∀ g r, Replay o s [asksEight q₁] g r → g.addrs false = [(3221225985, 24)] := by
+  have held₂ : ∀ g r, Replay o s ([asksEight q₁] ++ [asksEight q₂]) g r → g.addrs false = [(3221225985, 24)] := by
     intro g r replay
-    obtain ⟨_, _, _, _, _, _, rfl, rfl, _, shown, _, _⟩ := Replay.last (steps := []) replay
+    obtain ⟨_, _, _, _, _, _, rfl, rfl, _, shown, _, _⟩ := Replay.last replay
     have given := shown.settings.addresses false
-    rw [c₁] at given
+    rw [c₂] at given
     exact given.trans asked_here
-  have held₈ := held (held (held (held (held (held (held held₁ (by rw [c₂]; intro _ no; cases no)) (by rw [c₃]; intro _ no; cases no))
+  have held₈ := held (held (held (held (held (held held₂ (by rw [c₃]; intro _ no; cases no))
     (by rw [c₄]; intro _ no; cases no)) (by rw [c₅]; intro _ no; cases no)) (by rw [c₆]; intro _ no; cases no))
     (by rw [c₇]; intro _ no; cases no)) (by rw [c₈]; intro _ no; cases no) g₈ r₈ replay₈
   have early := steady.now
