@@ -95,7 +95,7 @@ theorem agree_crossing_frame {B E : Type}
     c'.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
     c'.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
     c'.incarnation.probe_answered = c.incarnation.probe_answered ∧
-    c'.incarnation.outstanding_since = c.incarnation.outstanding_since ∧
+    c'.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since ∧
     c'.incarnation.rtt = c.incarnation.rtt ∧
     c'.incarnation.retrans = c.incarnation.retrans ∧ c'.cc.cubic = c.cc.cubic ∧
     c'.incarnation.resend = c.incarnation.resend ∧ c'.orphaned = c.orphaned := by
@@ -247,7 +247,7 @@ theorem crossing_probe_at {B E : Type}
           conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.tos, conn.Conn.hop_limit,
           conn.Conn.offer_timestamps, TcpLayerUser.connSynTimestampOffer, conn.Conn.congestion, conn.Conn.timers, conn.Conn.idle,
           conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
-          conn.Conn.keep_alive_owed, conn.Conn.probe_answered, conn.Conn.outstanding_since,
+          conn.Conn.keep_alive_owed, conn.Conn.probe_answered, conn.Conn.retrans,
           conn.Conn.rtt, conn.Conn.karn, conn.Conn.retrans, conn.Conn.opened, conn.Conn.cc] at *
      simp [*])
   | On =>
@@ -259,7 +259,7 @@ theorem crossing_probe_at {B E : Type}
           conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.tos, conn.Conn.hop_limit,
           conn.Conn.offer_timestamps, TcpLayerUser.connSynTimestampOffer, conn.Conn.congestion, conn.Conn.timers, conn.Conn.idle,
           conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
-          conn.Conn.keep_alive_owed, conn.Conn.probe_answered, conn.Conn.outstanding_since,
+          conn.Conn.keep_alive_owed, conn.Conn.probe_answered, conn.Conn.retrans,
           conn.Conn.rtt, conn.Conn.karn, conn.Conn.retrans, conn.Conn.opened, conn.Conn.cc] at *
      simp [*])
 

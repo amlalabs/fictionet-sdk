@@ -262,8 +262,8 @@ theorem synRecv_unsent_deferred_retry_guard
       { time_wait_not_due := noTw, wake_due := ⟨wake.1, wake.2⟩, idle_kept := noClose,
         retransmit_due := reached, no_outstanding := noFlight, timer_unheld := unheld, orphan_not_due := noOrphan }
   · have release : TickEcnRelease row eff :=
-      { time_wait_not_due := noTw, wake_due := ⟨wake.1, wake.2⟩, user_timeout_not_due := noTimeout,
-        keep_alive_abort_not_due := noClose.2.2, retransmit_due := reached, no_outstanding := noFlight, timer_held := held, orphan_not_due := noOrphan }
+      { time_wait_not_due := noTw, wake_due := ⟨wake.1, wake.2⟩, idle_kept := noClose,
+        retransmit_due := reached, no_outstanding := noFlight, timer_held := held, orphan_not_due := noOrphan }
     exact .inr ⟨⟨release, marker⟩, actualDue⟩
 
 /-- The selected deferred retry receipts cover both expiry branches of an unsent

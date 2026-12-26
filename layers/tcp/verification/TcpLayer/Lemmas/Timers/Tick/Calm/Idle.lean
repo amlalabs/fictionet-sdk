@@ -163,7 +163,7 @@ structure IdleKeptFields {B E : Type} (row row' : conn.Conn B E) : Prop where
   idle : row'.idle = row.idle
   user_timeout_ms : row'.user_timeout_ms = row.user_timeout_ms
   keep_alive_ms : row'.keep_alive_ms = row.keep_alive_ms
-  outstanding_since : row'.outstanding_since = row.outstanding_since
+  retry_since : row'.retrans.retry_since = row.retrans.retry_since
   recv_cold : row'.recv_cold = row.recv_cold
   send_buffer : row'.send_buffer = row.send_buffer
   early : row'.early = row.early
@@ -223,7 +223,7 @@ theorem idleKept_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
         idle := rfl
         user_timeout_ms := rfl
         keep_alive_ms := rfl
-        outstanding_since := rfl
+        retry_since := rfl
         recv_cold := rfl
         send_buffer := rfl
         early := rfl
@@ -386,7 +386,7 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   have hft_bounds : HasFourTuple r1.state →
       r1.send.iss.val ≤ r1.send.una.val ∧
       r1.keep_alive_from.val ≤ r1.now.val ∧
-      r1.outstanding_since.val ≤ r1.now.val ∧
+      r1.retrans.retry_since.val ≤ r1.now.val ∧
       r1.last_heard.val ≤ r1.now.val ∧
       1000 ≤ r1.rtt.rto.val := by
     intro hf

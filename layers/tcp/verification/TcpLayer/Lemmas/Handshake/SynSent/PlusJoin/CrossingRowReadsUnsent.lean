@@ -248,12 +248,12 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
   have oldClocks := (hRows.connected hslot hft)
   have keepAliveFrom := oldClocks.keep_alive_from
   have retransSince := oldClocks.una_since
-  have outstandingSince := oldClocks.outstanding_since
+  have outstandingSince := oldClocks.retry_since
   have lastHeard := oldClocks.last_heard
   have hidle : (after.keep_alive_from.val ≤ after.now.val ∧ after.last_heard.val ≤ after.now.val) ∧
       (after.user_timeout_at ≠ seq.FAR →
         after.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple after.state ∧
-        (after.send.una.val < after.send.max.val ∨
+        (TcpEffect.undelivered after = true ∨
           (after.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ after.probes_unanswered.val))) ∧
       (after.timers.idle ≠ seq.FAR →
         IdleEligibleOrUserTimeoutActive after ∧
@@ -372,7 +372,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
         .of_four (by rw [hA_st]; trivial),
         by rw [n_retrans, hA_una, hA_max]; exact (hRows.slot_wf at_ row hslot).deferred_first⟩
       have hus : after.retrans.una_since.val = row.retrans.una_since.val := by rw [n_retrans]
-      have hosv : after.outstanding_since.val = row.outstanding_since.val := by rw [n_os]
+      have hosv : after.retrans.retry_since.val = row.retrans.retry_since.val := by rw [n_os]
       have hfrA : finRoom after.send.fin = finRoom row.send.fin := by rw [hA_fin]
       have hfr1 := finRoom_le_one row.send.fin
       have hceil : sendEnd after + 3 + isnRoom after ≤ seq.LIMIT.val := by

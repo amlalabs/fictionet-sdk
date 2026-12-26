@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
+import TcpLayer.Effect.Alive.Rearmed
 import TcpLayer.Effect.Seq.Reached
 import Library
 
@@ -7,7 +8,8 @@ import Library
 `arm_deferred_first` arms the retransmit timer and marks `first_handoff :=
 .Deferred` when a row with no data in flight, no retransmit timer armed, and
 `first_handoff = .None` defers its first sequence-occupying segment at `SND.UNA`
-in an active state, and stops a persist timer that has not run out; otherwise it
+in an active state, stops a persist timer that has not run out and
+arms the idle timer again, whose user timeout runs from now (`rearmed`); otherwise it
 leaves `self` unchanged.
 
 `arm_deferred_first_effect` states both outcomes as `ArmDeferredFirstRun`. This
@@ -70,13 +72,13 @@ inductive ArmDeferredFirstRun (self : conn.Conn B E) (plan : output.Plan) (now :
   | unchanged
       (not_elig : armDeferredEligible self plan = false) :
       ArmDeferredFirstRun self plan now self
-  | armed {rto : U64} {out : conn.Conn B E}
+  | armed {rto : U64} {set : conn.Conn B E}
       (elig : armDeferredEligible self plan = true)
       (rto_ok : conn.Conn.rto_ms iR iM eR eM (armDeferredMarked self now) = ok rto)
       (set_ok : conn.Conn.set_retransmit iR iM eR eM (armDeferredMarked self now)
         (if self.incarnation.ecn.timer_hold then self.incarnation.timers.retransmit
-          else core.num.U64.saturating_add now rto) = ok out) :
-      ArmDeferredFirstRun self plan now out
+          else core.num.U64.saturating_add now rto) = ok set) :
+      ArmDeferredFirstRun self plan now (rearmed set)
 
 /-- `ArmDeferredFirstRun` is deterministic. -/
 theorem ArmDeferredFirstRun.det {self : conn.Conn B E} {plan : output.Plan} {now : U64}
@@ -91,7 +93,7 @@ theorem ArmDeferredFirstRun.det {self : conn.Conn B E} {plan : output.Plan} {now
   | .armed (rto_ok := hr1) (set_ok := hs1) ..,
     .armed (rto_ok := hr2) (set_ok := hs2) .. =>
     rw [hr1, Result.ok.injEq] at hr2; subst hr2
-    rw [hs1, Result.ok.injEq] at hs2; exact hs2
+    rw [hs1, Result.ok.injEq] at hs2; rw [hs2]
 
 private theorem with_fh_eq (c : conn.Conn B E) (fh : conn.FirstHandoff)
     (h : c.incarnation.retrans.first_handoff = fh) :
@@ -177,12 +179,16 @@ theorem arm_deferred_first_to_run {self : conn.Conn B E} {plan : output.Plan} {n
                cases hecn : self.incarnation.ecn.timer_hold with
                | true =>
                  simp only [hecn, ↓reduceIte] at hrest
-                 exact .armed helig hrto
-                   (by simp only [hecn, ↓reduceIte]; rw [h2]; exact hrest)
+                 obtain ⟨set, hset, rearm⟩ := Library.bind_ok_inv hrest
+                 rw [TcpLayerIdleOn.idle_on_eq, bind_ok, rearm_eq] at rearm
+                 cases Library.ok_inj rearm
+                 exact .armed helig hrto (by simp only [hecn, ↓reduceIte]; rw [h2]; exact hset)
                | false =>
                  simp only [hecn, Bool.false_eq_true, ↓reduceIte] at hrest
-                 exact .armed helig hrto
-                   (by simp only [hecn, Bool.false_eq_true, ↓reduceIte]; exact hrest)
+                 obtain ⟨set, hset, rearm⟩ := Library.bind_ok_inv hrest
+                 rw [TcpLayerIdleOn.idle_on_eq, bind_ok, rearm_eq] at rearm
+                 cases Library.ok_inj rearm
+                 exact .armed helig hrto (by simp only [hecn, Bool.false_eq_true, ↓reduceIte]; exact hset)
              | false =>
                simp only [hocc, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h
                subst h
@@ -248,12 +254,14 @@ theorem arm_deferred_first_of_run {self : conn.Conn B E} {plan : output.Plan} {n
        | false =>
          simp only [Bool.false_eq_true, ↓reduceIte]
          simp only [hecn, Bool.false_eq_true, ↓reduceIte] at hset
-         exact hset
+         rw [hset, bind_ok, TcpLayerIdleOn.idle_on_eq, bind_ok]
+         exact rearm_eq iR iM eR eM _
        | true =>
          simp only [↓reduceIte]
          simp only [hecn, ↓reduceIte] at hset
          rw [h2] at hset
-         exact hset)
+         rw [hset, bind_ok, TcpLayerIdleOn.idle_on_eq, bind_ok]
+         exact rearm_eq iR iM eR eM _)
 
 /-- The effect lemma of `arm_deferred_first`, the only proof that unfolds it. -/
 theorem arm_deferred_first_effect (self : conn.Conn B E) (plan : output.Plan)

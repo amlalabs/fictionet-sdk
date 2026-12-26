@@ -111,7 +111,7 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
   have irs : row.recv.irs = r.recv.irs := kept .recvIrs (by decide)
   have fin : row.send.fin = r.send.fin := kept .sendFin (by decide)
   have lastHeard : row.last_heard = r.last_heard := kept .lastHeard (by decide)
-  have outstanding : row.outstanding_since = r.outstanding_since := kept .outstandingSince (by decide)
+  have outstanding : row.retrans.retry_since = r.retrans.retry_since := kept .retrySince (by decide)
   have nextUna : row.send.next = r.send.una := by rw [next]; split <;> simp_all
   have timeForward : r.now.val ≤ row.now.val := by rw [fields.clock_eq]; exact slot.row_now_le
   have recvRing := slot.slot_wf.recv_ring
@@ -180,7 +180,7 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
         rto_max := ?_,
         keep_alive_from := ?_,
         una_since := ?_,
-        outstanding_since := ?_,
+        retry_since := ?_,
         last_heard := ?_,
         tx_checksum_mtu := ?_,
         congestion_wf := ?_,
@@ -201,7 +201,7 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
       w.irs_min, w.irs_le_next, w.next_le_edge,
       w.window_limit, w.window_fits_shift, w.edge_lt_limit, w.config_valid, fields.rtt_bounded,
       fields.rto_lower, fields.rto_upper, fields.keep_alive_from_le,
-      w.una_since.trans slot.row_now_le, w.outstanding_since.trans slot.row_now_le,
+      w.una_since.trans slot.row_now_le, w.retry_since.trans slot.row_now_le,
       w.last_heard.trans slot.row_now_le, checksumAfter,
       fields.congestion_wf, by simpa only [textStart, iss, una] using w.fin_sent, w.window_storage,
       w.probe_since.imp id (fun le => le.trans slot.row_now_le),

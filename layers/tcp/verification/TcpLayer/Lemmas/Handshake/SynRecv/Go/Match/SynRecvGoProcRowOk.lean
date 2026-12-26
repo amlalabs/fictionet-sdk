@@ -493,7 +493,7 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
     (t_iff : c'.idle = conn.Idle.Off ↔ (c'.keep_alive_ms = seq.FAR ∧ c'.user_timeout_ms = seq.FAR))
     (t_rlo : 1000 ≤ c'.rtt.rto.val) (t_rhi : c'.rtt.rto.val ≤ 60000)
     (t_kaf : c'.keep_alive_from.val ≤ c'.now.val) (t_us : c'.retrans.una_since.val ≤ c'.now.val)
-    (t_os : c'.outstanding_since.val ≤ c'.now.val) (t_lh : c'.last_heard.val ≤ c'.now.val)
+    (t_os : c'.retrans.retry_since.val ≤ c'.now.val) (t_lh : c'.last_heard.val ≤ c'.now.val)
     (t_ps : c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val)
     (hgen : c.generation.val > 0)
     (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc') :
@@ -639,7 +639,7 @@ theorem synRecv_go_procRowOk
       (1 ≤ c.user_timeout_ms.val ∧ c.user_timeout_ms.val ≤ seq.FAR.val / 4))
     (old_iff : c.idle = conn.Idle.Off ↔ (c.keep_alive_ms = seq.FAR ∧ c.user_timeout_ms = seq.FAR))
     (old_kaf : c.keep_alive_from.val ≤ c.now.val)
-    (old_os : c.outstanding_since.val ≤ c.now.val)
+    (old_os : c.retrans.retry_since.val ≤ c.now.val)
     (old_lh : c.last_heard.val ≤ c.now.val)
     (old_ps : c.retrans.probe_since = seq.FAR ∨ c.retrans.probe_since.val ≤ c.now.val)
     (old_owed : TcpProtoSpec.owedReplies inc.agreed inc.proto ≠ [] →

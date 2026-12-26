@@ -103,7 +103,7 @@ theorem timed_out_rel_with_timing
     (hft : HasFourTuple row.state) {bumped : U64}
     (hrow : row1 = TcpLayerTopCloseSpec.closedRow (TcpEffect.timedOutRow
       { row with now := if row.now.val < bumped.val then bumped else row.now }
-      (if row.send.una.val < row.send.max.val then .UserTimeout else .Aborted)
+      (if TcpEffect.undelivered row = true then .UserTimeout else .Aborted)
       { row.send_buffer with start := 0#usize, len := 0#usize }
       { row.early with len := 0#usize, dropped := 0#u64 }
       { row.sacked with len := 0#usize, dropped := 0#u64 }))
@@ -114,7 +114,7 @@ theorem timed_out_rel_with_timing
       (relistens inc.agreed inc.proto = true → TcpEffect.halfOpenPassive row = true) →
       CloseOk inc.agreed inc.proto now.val .timeout ∧
         TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val
-          (if row.send.una.val < row.send.max.val then TimerCloseKind.idleUserTimeout
+          (if TcpEffect.undelivered row = true then TimerCloseKind.idleUserTimeout
             else TimerCloseKind.idleKeepAlive)) :
     ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
@@ -122,7 +122,7 @@ theorem timed_out_rel_with_timing
       (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
       row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Closed ∧
       es = (closeEntries now.val false false false .timeout
-        (if row.send.una.val < row.send.max.val then Report.userTimeout else Report.aborted)).map (closeEv (slotRecordId at_ row) (endsToPair row.ends)) ∧
+        (if TcpEffect.undelivered row = true then Report.userTimeout else Report.aborted)).map (closeEv (slotRecordId at_ row) (endsToPair row.ends)) ∧
       ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
@@ -134,21 +134,21 @@ theorem timed_out_rel_with_timing
   subst hrow
   have hcause : CloseCause.timeout ≠ .toListenTimeout := fun h0 => by cases h0
   have hcr : CloseReportOf
-      (if row.send.una.val < row.send.max.val then conn.CloseReport.UserTimeout
+      (if TcpEffect.undelivered row = true then conn.CloseReport.UserTimeout
         else conn.CloseReport.Aborted)
-      (if row.send.una.val < row.send.max.val then Report.userTimeout else Report.aborted) := by
-    by_cases hm : row.send.una.val < row.send.max.val <;> simp [hm, CloseReportOf]
+      (if TcpEffect.undelivered row = true then Report.userTimeout else Report.aborted) := by
+    by_cases hm : TcpEffect.undelivered row = true <;> simp [hm, CloseReportOf]
   obtain ⟨hrel, hat, hown, post⟩ := tick_close_rel_of_cs (notHandOff := by decide) (row := row)
     (row1 := TcpLayerTopCloseSpec.closedRow (TcpEffect.timedOutRow
       { row with now := if row.now.val < bumped.val then bumped else row.now }
-      (if row.send.una.val < row.send.max.val then .UserTimeout else .Aborted)
+      (if TcpEffect.undelivered row = true then .UserTimeout else .Aborted)
       { row.send_buffer with start := 0#usize, len := 0#usize }
       { row.early with len := 0#usize, dropped := 0#u64 }
       { row.sacked with len := 0#usize, dropped := 0#u64 }))
     (adv := false) (fresh := false) (expired := false)
     (cause := .timeout)
-    (r := if row.send.una.val < row.send.max.val then Report.userTimeout else Report.aborted)
-    (crRow := if row.send.una.val < row.send.max.val then conn.CloseReport.UserTimeout
+    (r := if TcpEffect.undelivered row = true then Report.userTimeout else Report.aborted)
+    (crRow := if TcpEffect.undelivered row = true then conn.CloseReport.UserTimeout
       else conn.CloseReport.Aborted)
     hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft rfl rfl rfl rfl
     rfl hcr rfl rfl rfl
@@ -156,7 +156,7 @@ theorem timed_out_rel_with_timing
     ⟨rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
     (fun _ hold _ _ => by
       exact slotInv_after_discard (now := bumped) (ended := some .ConnectionTimedOut) (reports := { row.reports with
-        close := if row.send.una.val < row.send.max.val then .UserTimeout else .Aborted,
+        close := if TcpEffect.undelivered row = true then .UserTimeout else .Aborted,
         pending := true }) row.reset hold hft rfl hclk)
     (fun inc net hold hlast hrmi hnet htr0 htimes => by
       have hsyn_no_pa (live : row.state ≠ .TimeWait) : row.send.una = row.send.iss →
@@ -180,15 +180,15 @@ theorem timed_out_rel_with_timing
         exact (TcpEffect.halfOpenPassive_iff row).mpr ⟨hsr, hret⟩
       have hcond := hdue inc hlast hrmi hsyn_no_pa hrel_ho
       have hkind : closeEntries now.val false false false .timeout
-          (if row.send.una.val < row.send.max.val then Report.userTimeout else Report.aborted) =
+          (if TcpEffect.undelivered row = true then Report.userTimeout else Report.aborted) =
           timerCloseEntries now.val
-            (if row.send.una.val < row.send.max.val then TimerCloseKind.idleUserTimeout
+            (if TcpEffect.undelivered row = true then TimerCloseKind.idleUserTimeout
               else TimerCloseKind.idleKeepAlive) := by
-        by_cases hm : row.send.una.val < row.send.max.val <;> simp only [hm, ↓reduceIte] <;> rfl
+        by_cases hm : TcpEffect.undelivered row = true <;> simp only [hm, ↓reduceIte] <;> rfl
       have hcause' : timerCloseCause
-          (if row.send.una.val < row.send.max.val then TimerCloseKind.idleUserTimeout
+          (if TcpEffect.undelivered row = true then TimerCloseKind.idleUserTimeout
             else TimerCloseKind.idleKeepAlive) = .timeout := by
-        by_cases hm : row.send.una.val < row.send.max.val <;> simp only [hm, ↓reduceIte] <;> rfl
+        by_cases hm : TcpEffect.undelivered row = true <;> simp only [hm, ↓reduceIte] <;> rfl
       have hrfc := endpointTraceUntimed_and_noPending_append_timer_close
         (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log) inc.start.isReopened now.val _ htr0 hrmi.no_pending_obl

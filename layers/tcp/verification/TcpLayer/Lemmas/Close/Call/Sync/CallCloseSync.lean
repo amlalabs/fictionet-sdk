@@ -304,8 +304,8 @@ theorem close_sync_transition
           by rw [show TcpLayerTopCloseSpec.finQueuedState r.state = conn.State.FinWait1 by rw [hst]; rfl]; exact hr1_eq,
           rfl, rfl, rfl, rfl, hwv, fun hne0 => ?_⟩
         have clocks := (hrows.connected hslI hft_r)
-        have hout_le : r.outstanding_since.val ≤ X.val :=
-          Nat.le_trans clocks.outstanding_since hX.1
+        have hout_le : r.retrans.retry_since.val ≤ X.val :=
+          Nat.le_trans clocks.retry_since hX.1
         have hlh_le : r.last_heard.val ≤ X.val :=
           Nat.le_trans clocks.last_heard hX.1
         have hnb_fw := arm_idle_finWait1_notBefore (c := r) (now1 := X) hi

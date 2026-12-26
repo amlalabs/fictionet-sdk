@@ -478,7 +478,7 @@ structure SynAckRowFacts {B E : Type}
   opened_by : row.incarnation.opened = c.incarnation.opened
   isn : row.incarnation.isn = c.incarnation.isn
   probe_answered : row.incarnation.probe_answered = c.incarnation.probe_answered
-  outstanding_since : row.incarnation.outstanding_since = c.incarnation.outstanding_since
+  retry_since : row.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since
   soft_error : row.incarnation.soft_error = c.incarnation.soft_error
   challenge : row.incarnation.challenge = c.incarnation.challenge
   ecn : row.incarnation.ecn = c.incarnation.ecn
@@ -834,7 +834,7 @@ theorem synAck_offered_rowFacts {B E : Type}
         opened_by := rfl
         isn := rfl
         probe_answered := rfl
-        outstanding_since := rfl
+        retry_since := rfl
         soft_error := rfl
         challenge := rfl
         ecn := rfl
@@ -918,7 +918,7 @@ theorem synAck_offered_rowFacts {B E : Type}
         opened_by := rfl
         isn := rfl
         probe_answered := rfl
-        outstanding_since := rfl
+        retry_since := rfl
         soft_error := rfl
         challenge := rfl
         ecn := rfl

@@ -54,7 +54,7 @@ structure IdleView (c d : conn.Conn B E) : Prop where
   probes_unanswered : d.probes_unanswered = c.probes_unanswered
   rtt : d.rtt = c.rtt
   probe_answered : d.probe_answered = c.probe_answered
-  outstanding_since : d.outstanding_since = c.outstanding_since
+  retry_since : d.retrans.retry_since = c.retrans.retry_since
   last_heard : d.last_heard = c.last_heard
   keep_alive_at : d.keep_alive_at = c.keep_alive_at
   user_timeout_at : d.user_timeout_at = c.user_timeout_at
@@ -72,7 +72,7 @@ theorem IdleView.trans {c d e : conn.Conn B E} (h1 : IdleView c d) (h2 : IdleVie
     h2.keep_alive_ms.trans h1.keep_alive_ms, h2.user_timeout_ms.trans h1.user_timeout_ms,
     h2.send.trans h1.send, h2.keep_alive_from.trans h1.keep_alive_from,
     h2.probes_unanswered.trans h1.probes_unanswered, h2.rtt.trans h1.rtt,
-    h2.probe_answered.trans h1.probe_answered, h2.outstanding_since.trans h1.outstanding_since,
+    h2.probe_answered.trans h1.probe_answered, h2.retry_since.trans h1.retry_since,
     h2.last_heard.trans h1.last_heard, h2.keep_alive_at.trans h1.keep_alive_at,
     h2.user_timeout_at.trans h1.user_timeout_at, h2.now.trans h1.now,
     h2.idle_timer.trans h1.idle_timer, h2.retransmit.trans h1.retransmit,
@@ -87,7 +87,7 @@ structure IdleClauses (d : conn.Conn B E) : Prop where
   ut_exact : d.user_timeout_at.val = userTimeoutDeadline d
   ut_valid : d.user_timeout_at ≠ seq.FAR →
     d.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple d.state ∧
-    (d.send.una.val < d.send.max.val ∨ (d.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ d.probes_unanswered.val))
+    (TcpEffect.undelivered d = true ∨ (d.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ d.probes_unanswered.val))
   idle_pos : d.timers.idle ≠ seq.FAR →
     IdleEligibleOrUserTimeoutActive d ∧ ∃ t_arm, t_arm ≤ d.now.val ∧ t_arm < d.timers.idle.val
 
@@ -120,7 +120,7 @@ theorem IdleClauses.congr {c d : conn.Conn B E} (v : IdleView c d) (h : IdleClau
     TcpEffect.resendUntil_congr v.retransmit (congrArg TcpEffect.resendLimits v.retrans)
   have hut : userTimeoutDeadline d = userTimeoutDeadline c := by
     simp only [userTimeoutDeadline, v.state, v.user_timeout_ms, v.send, v.probe_answered,
-      v.outstanding_since, v.keep_alive_ms, v.probes_unanswered, v.last_heard, v.keep_alive_from,
+      v.retry_since, v.keep_alive_ms, v.probes_unanswered, v.last_heard, v.keep_alive_from,
       v.rtt, hho_eq, hrt, hret]
     by_cases passive : TcpEffect.halfOpenPassive c = true
     · rw [hleft passive]
@@ -147,7 +147,7 @@ theorem heard_on_clauses {c2 c3 : conn.Conn B E}
     (hut_ms : c2.user_timeout_ms = seq.FAR ∨
       (1 ≤ c2.user_timeout_ms.val ∧ c2.user_timeout_ms.val ≤ seq.FAR.val / 4))
     (hon : c2.idle = .On) (hnboth : ¬ (c2.keep_alive_ms = seq.FAR ∧ c2.user_timeout_ms = seq.FAR))
-    (hiss : c2.send.iss.val ≤ c2.send.una.val) (hos : c2.outstanding_since.val ≤ c2.now.val)
+    (hiss : c2.send.iss.val ≤ c2.send.una.val) (hos : c2.retrans.retry_since.val ≤ c2.now.val)
     (hrun : alive.Conn.heard iR iM eR eM c2 c2.now = ok c3) :
     c3.keep_alive_owed = .No ∧ c3.keep_alive_from = c2.now ∧ c3.last_heard = c2.now ∧
     IdleClauses c3 := by

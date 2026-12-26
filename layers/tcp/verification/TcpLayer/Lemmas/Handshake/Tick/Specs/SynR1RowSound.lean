@@ -289,6 +289,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
               incarnation.ecn.reduced_until :=
                 TcpLayerTier1.waitingFirstReducedUntil c.send true,
               incarnation.keep_alive_owed := conn.KeepAlive.No,
+              incarnation.cold_mask := TcpEffect.backoffColdMask (synR1Row c),
               incarnation.timers := { c.timers with
                 retransmit := core.num.U64.saturating_add now rto, idle := idleAt, wake := wakeAt },
               incarnation.keep_alive_at := keepAliveAt,
@@ -334,7 +335,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         c'.bound = c.bound ∧ c'.reset = c.reset ∧
         c'.keep_alive_ms = c.keep_alive_ms ∧ c'.user_timeout_ms = c.user_timeout_ms ∧
         c'.last_heard = c.last_heard ∧ c'.keep_alive_from = c.keep_alive_from ∧
-        c'.outstanding_since = c.outstanding_since ∧
+        c'.retrans.retry_since = c.retrans.retry_since ∧
         c'.generation = c.generation ∧
         c'.retrans.retransmissions = synCount c ∧
         c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c'.retrans.una_since = c.retrans.una_since ∧
@@ -461,6 +462,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       incarnation.send_cold.sack_dups := 0#u8,
       incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil c.send true,
       incarnation.timers := { c.timers with retransmit := core.num.U64.saturating_add now rto },
+      incarnation.cold_mask := TcpEffect.backoffColdMask R1x,
       incarnation.keep_alive_owed := conn.KeepAlive.No }
     obtain ⟨idleOn, hIdleOn⟩ := TcpLayerTopHandshakeRowSpecs.idle_on_spec bR bM eR eM armed
     obtain ⟨idleAt, wakeAt, hArm, hIdleAt, -⟩ :=
@@ -472,15 +474,11 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         incarnation.user_timeout_at := TcpLayerTopCloseArriveSpec.userTimeoutVal armed }
       else armed
     have hfin : output.Conn.backoff_waiting_first bR bM eR eM R1x now true = ok finish := by
-      unfold output.Conn.backoff_waiting_first
-      rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok]
-      simp only [R1x]
-      simp only [huna', decide_true]
+      rw [TcpEffect.backoff_waiting_first_eq]
       apply bind_ok_congr (a := rtt1)
       · simpa [huna'] using hrtt1
       apply bind_ok_congr (a := rto)
       · exact hrto
-      simp only [lift, bind_ok]
       change (do
         let b ← alive.Conn.idle_on bR bM eR eM armed
         if b then do
@@ -697,7 +695,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         r0.probes_unanswered = c.probes_unanswered ∧ r0.probe_answered = c.probe_answered ∧
         r0.bound = c.bound ∧ r0.reset = c.reset ∧ r0.keep_alive_ms = c.keep_alive_ms ∧
         r0.user_timeout_ms = c.user_timeout_ms ∧ r0.last_heard = c.last_heard ∧
-        r0.keep_alive_from = c.keep_alive_from ∧ r0.outstanding_since = c.outstanding_since ∧
+        r0.keep_alive_from = c.keep_alive_from ∧ r0.retrans.retry_since = c.retrans.retry_since ∧
         r0.generation = c.generation ∧ r0.retrans.retransmissions = synCount c ∧
         r0.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ r0.retrans.una_since = c.retrans.una_since ∧
         r0.retrans.probe_since = c.retrans.probe_since ∧ r0.karn.active = false ∧
@@ -754,7 +752,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         y.probes_unanswered = c.probes_unanswered ∧ y.probe_answered = c.probe_answered ∧
         y.bound = c.bound ∧ y.reset = c.reset ∧ y.keep_alive_ms = c.keep_alive_ms ∧
         y.user_timeout_ms = c.user_timeout_ms ∧ y.last_heard = c.last_heard ∧
-        y.keep_alive_from = c.keep_alive_from ∧ y.outstanding_since = c.outstanding_since ∧
+        y.keep_alive_from = c.keep_alive_from ∧ y.retrans.retry_since = c.retrans.retry_since ∧
         y.generation = c.generation ∧ y.retrans.retransmissions = synCount c ∧
         y.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ y.retrans.una_since = c.retrans.una_since ∧
         y.retrans.probe_since = c.retrans.probe_since ∧ y.karn.active = false ∧
@@ -815,7 +813,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         z.probes_unanswered = c.probes_unanswered ∧ z.probe_answered = c.probe_answered ∧
         z.bound = c.bound ∧ z.reset = c.reset ∧ z.keep_alive_ms = c.keep_alive_ms ∧
         z.user_timeout_ms = c.user_timeout_ms ∧ z.last_heard = c.last_heard ∧
-        z.keep_alive_from = c.keep_alive_from ∧ z.outstanding_since = c.outstanding_since ∧
+        z.keep_alive_from = c.keep_alive_from ∧ z.retrans.retry_since = c.retrans.retry_since ∧
         z.generation = c.generation ∧ z.retrans.retransmissions = synCount c ∧
         z.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ z.retrans.una_since = c.retrans.una_since ∧
         z.retrans.probe_since = c.retrans.probe_since ∧ z.karn.active = false ∧

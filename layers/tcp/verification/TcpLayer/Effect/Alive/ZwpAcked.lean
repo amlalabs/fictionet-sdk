@@ -40,7 +40,6 @@ def zwpAckedAfterSyn (row : conn.Conn B E) : conn.Conn B E :=
       { row.incarnation with
         probe_answered :=
           if row.incarnation.retrans.probe_seen then .Yes else row.incarnation.probe_answered
-        outstanding_since := row.now
         retrans :=
           { row.incarnation.retrans with
             una_since :=

@@ -371,7 +371,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hidle : (after.keep_alive_from.val ≤ after.now.val ∧ after.last_heard.val ≤ after.now.val) ∧
       (after.user_timeout_at ≠ seq.FAR →
         after.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple after.state ∧
-        (after.send.una.val < after.send.max.val ∨
+        (TcpEffect.undelivered after = true ∨
           (after.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ after.probes_unanswered.val))) ∧
       (after.timers.idle ≠ seq.FAR →
         IdleEligibleOrUserTimeoutActive after ∧
@@ -461,7 +461,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       after.incarnation.retrans.r2_syn_ms = _
     rw [hf.retrans]
     exact ⟨rfl, rfl, rfl⟩
-  have hA_os : after.outstanding_since = row.outstanding_since := hf.outstanding_since
+  have hA_os : after.retrans.retry_since = row.retrans.retry_since := hf.retry_since
   ------------------------------------------------------------------
   exact {
     toRowClauses := (hRows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
@@ -556,7 +556,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       have hv_rnext : after.recv.next.val = nxt.val := by rw [hA_rnext]
       have hv_us : after.retrans.una_since.val = clock.val := by
         rw [hA_retrans.1]
-      have hv_os : after.outstanding_since.val = row.outstanding_since.val := by rw [hA_os]
+      have hv_os : after.retrans.retry_since.val = row.retrans.retry_since.val := by rw [hA_os]
       have hv_now : after.now.val = clock.val := by rw [hA_now]
       exact ⟨by rw [hv_iss]; exact o_cyc, by omega, by omega, by omega, by omega,
         ⟨by rw [hA_fin, hfinR]; simp only [finRoom]; omega, by

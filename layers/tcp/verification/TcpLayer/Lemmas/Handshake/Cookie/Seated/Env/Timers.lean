@@ -51,7 +51,7 @@ structure SeatedTimers (c : conn.Conn Bf Rn) : Prop where
     (1 ≤ c.user_timeout_ms.val ∧ c.user_timeout_ms.val ≤ seq.FAR.val / 4)
   old_iff : c.idle = conn.Idle.Off ↔ (c.keep_alive_ms = seq.FAR ∧ c.user_timeout_ms = seq.FAR)
   old_kaf : c.keep_alive_from.val ≤ c.now.val
-  old_os : c.outstanding_since.val ≤ c.now.val
+  old_os : c.retrans.retry_since.val ≤ c.now.val
   old_lh : c.last_heard.val ≤ c.now.val
   old_ps : c.retrans.probe_since = seq.FAR ∨ c.retrans.probe_since.val ≤ c.now.val
   hsynmax : c.send.max.val ≤ c.send.iss.val + 1

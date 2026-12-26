@@ -118,7 +118,7 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
     r'.keep_alive_from = r.keep_alive_from ∧ r'.last_keep_alive = r.last_keep_alive
   | .keepAliveOwed, r, r' => r'.keep_alive_owed = r.keep_alive_owed
   | .probeAnswered, r, r' => r'.probe_answered = r.probe_answered
-  | .outstandingSince, r, r' => r'.outstanding_since = r.outstanding_since
+  | .retrySince, r, r' => r'.retrans.retry_since = r.retrans.retry_since
   | .rtt, r, r' => r'.rtt = r.rtt
   | .karn, r, r' => r'.karn = r.karn
   | .settingsRead, r, r' =>

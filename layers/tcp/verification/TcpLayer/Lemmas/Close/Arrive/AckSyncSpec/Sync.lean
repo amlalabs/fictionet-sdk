@@ -396,7 +396,7 @@ theorem arrive_ack_with_sync_total_detail_spec
             c.timers.retransmit.val ≤ c'.timers.retransmit.val)) ∧
         StallClocks c.now c.retrans c'.retrans ∧
         (c'.retrans.probe_since = c.retrans.probe_since ∨ c'.retrans.probe_since = seq.FAR) ∧
-        (c'.outstanding_since = c.outstanding_since ∨ c'.outstanding_since = c.now) ∧
+        (c'.retrans.retry_since = c.retrans.retry_since ∨ c'.retrans.retry_since = c.now) ∧
         (c.idle = .Off → c'.timers.idle = c.timers.idle ∧ c'.keep_alive_at = c.keep_alive_at ∧
           c'.user_timeout_at = c.user_timeout_at) ∧
         (c.idle = .On → c'.keep_alive_at = keepAliveVal c' ∧ c'.user_timeout_at = userTimeoutVal c' ∧

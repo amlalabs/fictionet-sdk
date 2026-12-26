@@ -94,7 +94,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     reply = .None ∧
     (c2.state = .CloseWait ∨ c2.state = .Closing ∨ c2.state = .LastAck ∨ c2.state = .TimeWait) ∧
     c'.state = c2.state ∧ c'.now = c2.now ∧ c'.rtt = c2.rtt ∧ c'.retrans = c2.retrans ∧
-    c'.outstanding_since = c2.outstanding_since ∧ c'.reopen = c2.reopen ∧ c'.send = c2.send ∧
+    c'.retrans.retry_since = c2.retrans.retry_since ∧ c'.reopen = c2.reopen ∧ c'.send = c2.send ∧
     c'.agreed = c2.agreed ∧ c'.idle = c2.idle ∧ c'.keep_alive_ms = c2.keep_alive_ms ∧
     c'.user_timeout_ms = c2.user_timeout_ms ∧
     (c2.idle = .Off → c'.keep_alive_owed = c2.keep_alive_owed ∧
@@ -105,7 +105,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       (c2.user_timeout_ms = seq.FAR ∨
         (1 ≤ c2.user_timeout_ms.val ∧ c2.user_timeout_ms.val ≤ seq.FAR.val / 4)) →
       ¬ (c2.keep_alive_ms = seq.FAR ∧ c2.user_timeout_ms = seq.FAR) →
-      c2.send.iss.val ≤ c2.send.una.val → c2.outstanding_since.val ≤ c2.now.val →
+      c2.send.iss.val ≤ c2.send.una.val → c2.retrans.retry_since.val ≤ c2.now.val →
       c'.keep_alive_owed = .No ∧ c'.keep_alive_from = c2.now ∧ c'.last_heard = c2.now) ∧
     ((c'.timers.retransmit = c2.timers.retransmit ∧ c'.timers.ack = c2.timers.ack ∧
       c'.timers.time_wait = c2.timers.time_wait ∧ c'.timers.persist = c2.timers.persist ∧
@@ -122,7 +122,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
         (c2.user_timeout_ms = seq.FAR ∨
           (1 ≤ c2.user_timeout_ms.val ∧ c2.user_timeout_ms.val ≤ seq.FAR.val / 4)) →
         ¬ (c2.keep_alive_ms = seq.FAR ∧ c2.user_timeout_ms = seq.FAR) →
-        c2.send.iss.val ≤ c2.send.una.val → c2.outstanding_since.val ≤ c2.now.val →
+        c2.send.iss.val ≤ c2.send.una.val → c2.retrans.retry_since.val ≤ c2.now.val →
         IdleClauses c')) ∨
      (c2.state = .TimeWait ∧
       c'.timers.retransmit = seq.FAR ∧ c'.timers.ack = seq.FAR ∧ c'.timers.persist = seq.FAR ∧
@@ -273,7 +273,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
   obtain ⟨kc, keepTailAliveOwed, keepTailAliveFrom, keepTailLastHeard, keepTailTimers,
     keepTailAliveAt, keepTailTimeoutAt, keepTailTwAtFar⟩ := tailKept
   have kept := kc.trans (k65.trans k52)
-  refine ⟨hreply, hst2, kept.state, kept.now, kept.rtt, kept.retrans, kept.outstanding_since,
+  refine ⟨hreply, hst2, kept.state, kept.now, kept.rtt, kept.retrans, kept.retry_since,
     kept.reopen, kept.send, kept.agreed, kept.idle, kept.keep_alive_ms, kept.user_timeout_ms,
     fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_, ?_, hrecv2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_⟩

@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Retransmit.RetransmitTimeoutBackoffEstimate
 import TcpLayer.Lemmas.Timers.Rto.Rfc.SynRetryHistoryAfterBackoff
 import TcpLayer.Lemmas.Timers.Rto.Specs
+import TcpLayer.Lemmas.Timers.Tick.Row.WaitsAgree
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape.TickEcnShape
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
@@ -110,7 +111,8 @@ def BackoffRetry {Bf Rn : Type} (lcfg : LocalConfig) (inc : Inc Msg) (r : conn.C
       earliestOutstanding inc.agreed (proj pre) = none →
       ∀ origin, deferredRtoOrigin inc.agreed pre = some origin → origin.syn = true) ∧
     (established inc.agreed inc.proto = true → ∀ net, network inc.pair = some net →
-      r.congestion.mss.val ≤ smssCap lcfg net inc.agreed (entries inc.log))
+      r.congestion.mss.val ≤ smssCap lcfg net inc.agreed (entries inc.log)) ∧
+    TcpLayerTopTimersTickRow.WaitsAgree r inc
 
 /-- A timeout changes neither the range nor the evidence for any emitted resend. -/
 theorem timer_resent_range_backoff {Bf Rn : Type} {r row : conn.Conn Bf Rn} {inc : Inc Msg}

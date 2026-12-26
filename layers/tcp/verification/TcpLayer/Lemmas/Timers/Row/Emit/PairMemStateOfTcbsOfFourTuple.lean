@@ -575,7 +575,7 @@ theorem SentCorePreserved.same_untouched {B E : Type} {c c1 : conn.Conn B E}
   | state | reopenFromTw | ecnState | sendNext | sendMax | sendFin | recvEdge | recvUnack
   | sendColdTs | sendColdLoss | lastAckSent | ackOwed | timersAck | retransState
   | timersRetransmit | congestion | probesUnanswered | keepAliveFrom | keepAliveOwed
-  | probeAnswered | outstandingSince | karn | probeAt | resend =>
+  | probeAnswered | retrySince | karn | probeAt | resend =>
     exact absurd (by decide) hp
   | ends => exact h.ends_eq
   | recvColdInvalidAck => exact congrArg conn.RecvCold.invalid_ack_at h.recv_cold_eq

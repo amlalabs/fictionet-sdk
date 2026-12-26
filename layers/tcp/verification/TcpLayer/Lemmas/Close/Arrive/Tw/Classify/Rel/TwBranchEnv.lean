@@ -203,7 +203,7 @@ structure TwBranchEnv (deviceMtu : Aeneas.Std.U32)
   hc1_reset : c1.reset = conn.Reset.None
   hc1_sound : ColdMaskSound c1
   hc1_times : c1.keep_alive_from.val ≤ now1.val ∧
-    c1.outstanding_since.val ≤ now1.val ∧ c1.last_heard.val ≤ now1.val
+    c1.retrans.retry_since.val ≤ now1.val ∧ c1.last_heard.val ≤ now1.val
   hrs : receiveState inc.agreed inc.proto = some rs
   hrs_fd : rs.finDone = true
   hAg0 : AgreedOk (netSwap (TcpSegmentRfc.netOf net)).version

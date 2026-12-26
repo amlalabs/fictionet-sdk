@@ -93,9 +93,9 @@ theorem userTimeoutDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
     HasFourTuple row'.state ∧
     ¬ (row'.send.window = 0#u64 ∧ row'.probe_answered = conn.Answered.Yes ∧
        row'.send.una ≠ row'.send.iss) ∧
-    (row'.send.una.val < row'.send.max.val ∨
+    (TcpEffect.undelivered row' = true ∨
      (row'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row'.probes_unanswered.val)) ∧
-    min row'.outstanding_since.val row'.last_heard.val < userTimeoutDeadline row' := by
+    min row'.retrans.retry_since.val row'.last_heard.val < userTimeoutDeadline row' := by
   unfold userTimeoutDeadline at hlt ⊢
   dsimp only at hlt ⊢
   split_ifs at hlt ⊢ with hc1 hc2 hc3 hho hz hleft hc4
@@ -115,7 +115,7 @@ theorem userTimeoutDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
         row'.send.una ≠ row'.send.iss) := by
       rintro ⟨hw0, hpa, hne_ui⟩
       exact hc2 ⟨hw0, by rw [hpa], beq_false_of_ne hne_ui⟩
-    have hle := Nat.le_max_left (min (row'.outstanding_since.val + row'.user_timeout_ms.val) seq.FAR.val)
+    have hle := Nat.le_max_left (min (row'.retrans.retry_since.val + row'.user_timeout_ms.val) seq.FAR.val)
       row'.incarnation.timers.retransmit.val
     exact ⟨hut_ne, hft', hnot_zwp, Or.inl hc3, by omega⟩
   · have hut_ne : row'.user_timeout_ms ≠ seq.FAR := fun h => hc1 (Or.inl h)

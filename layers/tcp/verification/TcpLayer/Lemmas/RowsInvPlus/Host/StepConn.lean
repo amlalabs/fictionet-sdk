@@ -342,7 +342,7 @@ theorem step_status_or_setting_conn_plus
         have a20 := (hwf_i.connected (hpres.state ▸ hft)).rto_max
         have a21 := (hwf_i.connected (hpres.state ▸ hft)).keep_alive_from
         have a22 := (hwf_i.connected (hpres.state ▸ hft)).una_since
-        have a23 := (hwf_i.connected (hpres.state ▸ hft)).outstanding_since
+        have a23 := (hwf_i.connected (hpres.state ▸ hft)).retry_since
         have a24 := (hwf_i.connected (hpres.state ▸ hft)).last_heard
         have a25 := (hwf_i.connected (hpres.state ▸ hft)).tx_checksum_mtu
         have a26 := (hwf_i.connected (hpres.state ▸ hft)).congestion_wf

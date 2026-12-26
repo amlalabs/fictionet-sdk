@@ -719,7 +719,7 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
   have w_e30 := (hwf.connected hft).window_limit
   have w_esh := (hwf.connected hft).window_fits_shift
   have hedge := (hwf.connected hft).edge_lt_limit
-  have o_os := (hwf.connected hft).outstanding_since
+  have o_os := (hwf.connected hft).retry_since
   have w_fin := (hwf.connected hft).fin_sent
   have hroom := (hwf.connected hft).window_storage
   have w_ex := (hwf.connected hft).matched

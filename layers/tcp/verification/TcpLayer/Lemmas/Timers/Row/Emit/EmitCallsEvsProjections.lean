@@ -85,7 +85,7 @@ to `TcpLayerTopInv` or Rust:
      deferral origin time), and `armed_retry_readback_after_send`.
    * **Physical wire stall clock domain (`stalledSince` / `idle_sent`'s `outstanding_since`)**:
      `emit_row_physical_idle_sent` proves `alive.Conn.idle_sent` inside `output.Conn.sent`
-     writes `row'.outstanding_since = s'.clock` on the first occupied wire send when
+     writes `row'.retrans.retry_since = s'.clock` on the first occupied wire send when
      `row.idle = .On`, matching physical `stalledSince = some s'.clock.val`.
 
 5. **Call-layer emit burst, `Kept`, `HostReads`, `SlotStep`, `OnTime`, and `timer_row_emit`
@@ -266,7 +266,7 @@ def emitChangedParts : List Part :=
   [.state, .reopenFromTw, .ecnState, .sendNext, .sendMax, .sendFin, .recvEdge, .recvUnack,
    .sendColdTs, .sendColdLoss, .lastAckSent, .ackOwed, .timersAck, .retransState,
    .timersRetransmit, .congestion, .probesUnanswered, .keepAliveFrom, .keepAliveOwed,
-   .probeAnswered, .outstandingSince, .karn, .probeAt, .resend]
+   .probeAnswered, .retrySince, .karn, .probeAt, .resend]
 
 /-- All structural invariants preserved unconditionally by `output.Conn.sent` from `c` to `c1`. -/
 structure SentCorePreserved {B E : Type} (c c1 : conn.Conn B E) : Prop where

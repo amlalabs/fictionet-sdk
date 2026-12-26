@@ -754,11 +754,10 @@ theorem close_sync_rowMatch
       have hsnd0 := hm.snd_sync hft_r hiss_lt
       have hout0 : outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat r.send.una.val) = true :=
         outstanding_una_of_lt (by rw [hsnd0.1]; rfl) hsnd0.2.1 hsnd0.2.2.1 hlt0 (span_of_room b6_span)
-      obtain ⟨r1s, r2s, r3s, r4s⟩ := hm.retrans_sync hft_r hlt0
+      obtain ⟨r1s, r3s, r4s⟩ := hm.retrans_sync hft_r hlt0
       have huna1 : r1.send.una = r.send.una := by rw [hr1_eq']
       have hag1 : inc1.agreed = inc.agreed := rfl
       refine ⟨by rw [hag1, hinc1_ent, huna1, stalledSince_snoc_close _ _ _ _ hout0, hr1_eq']; exact r1s,
-        by rw [hr1_eq']; exact r2s,
         by rw [hag1, hinc1_ent, huna1, TcpLayerTopInv.rtoProbeSince_congr
             (deferredRtoOrigin_snoc_close _ _ _) (probeTransmissions_snoc_close _ _ _ _ hout0),
             hr1_eq']; exact r3s,

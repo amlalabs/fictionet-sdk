@@ -70,7 +70,7 @@ theorem seat_retrans_sync (h : SEAT) (r1 : accepted.retrans.r1_advised = false) 
   have hsr : sndState a [Event.received r] = SndState.init := TcpLayerCookieTrace.sndState_r a r
   have hout : outstanding (sndState a [Event.received r]) (UInt32.ofNat start.val) = false := by
     rw [hsr]; rfl
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · show stalledSince a (entries (seatInc inc p a r rm s sm).log) (UInt32.ofNat start.val) =
       some accepted.retrans.una_since.val
     rw [hsplit, stalledSince_append_singleton, stalledSince_append_singleton]
@@ -79,9 +79,6 @@ theorem seat_retrans_sync (h : SEAT) (r1 : accepted.retrans.r1_advised = false) 
       simp [streamSend, TcpLayerCookieTrace.s_rst h.op.shape, keepAliveForm, hsr, SndState.init]
     rw [hss, h.occupiesIss, h.acc.unaSince, h.op.synAckAt, h.op.ackAt]
     rfl
-  · intro _
-    show accepted.outstanding_since = accepted.retrans.una_since
-    rw [h.acc.outstandingSince, h.acc.unaSince]
   · intro _
     show rtoProbeSince a (entries (seatInc inc p a r rm s sm).log) (UInt32.ofNat start.val) =
       (if accepted.retrans.probe_since = seq.FAR then none else some accepted.retrans.probe_since.val)

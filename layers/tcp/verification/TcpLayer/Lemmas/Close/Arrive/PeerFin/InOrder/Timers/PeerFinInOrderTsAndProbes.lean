@@ -123,7 +123,7 @@ structure PeerFinTailKept {Bf Rn : Type} (c5 y : conn.Conn Bf Rn) : Prop where
   probes_unanswered : y.probes_unanswered = c5.probes_unanswered
   rtt : y.rtt = c5.rtt
   retrans : y.retrans = c5.retrans
-  outstanding_since : y.outstanding_since = c5.outstanding_since
+  retry_since : y.retrans.retry_since = c5.retrans.retry_since
   reopen : y.reopen = c5.reopen
   send : y.send = c5.send
   agreed : y.agreed = c5.agreed
@@ -173,7 +173,7 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
         ok (arrive.Reply.None, c'))
     (htaken : c'.recv.fin = true) :
     ((runsLaw laws).view c'.early.rows).length = ((runsLaw laws).view c.early.rows).length ∧
-      c'.outstanding_since = c2.outstanding_since := by
+      c'.retrans.retry_since = c2.retrans.retry_since := by
   have hopen : IsOpenDataState c.state := by rcases hst with h0 | h0 | h0 <;> simp [IsOpenDataState, h0]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
@@ -208,7 +208,7 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
   rw [hyfin] at hrun''
   obtain rfl := TcpLayerArrive.ok_inj hrun''
   obtain ⟨_, _, _, _, _, hestF, hfw1F, hfw2F, -⟩ := hfreshSpec hyfresh
-  have h6os : c6.outstanding_since = y.outstanding_since := by
+  have h6os : c6.retrans.retry_since = y.retrans.retry_since := by
     rcases hyopen with h5 | h5 | h5
     · obtain ⟨hoff, hon⟩ := hestF h5
       cases hid : y.idle with
@@ -303,9 +303,9 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
       rw [hrun6] at hrunF
       obtain rfl := TcpLayerArrive.ok_inj hrunF
       rw [hc'6, hearlyLen, h5early]
-  · have h1 : c'.outstanding_since = c6.outstanding_since := by rw [hc'eq]
-    have hy : y.outstanding_since = c5.outstanding_since := by rw [hyT]
-    have h2 : c5.outstanding_since = c2.outstanding_since := by rw [hc5shape]
+  · have h1 : c'.retrans.retry_since = c6.retrans.retry_since := by rw [hc'eq]
+    have hy : y.retrans.retry_since = c5.retrans.retry_since := by rw [hyT]
+    have h2 : c5.retrans.retry_since = c2.retrans.retry_since := by rw [hc5shape]
     rw [h1, h6os, hy, h2]
 
 #print axioms peerFin_in_order_early_and_outstanding

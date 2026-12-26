@@ -4,8 +4,7 @@ import Library
 /-! # `Conn::set_user_timeout`, the one place proofs read it
 
 `set_user_timeout` starts idle tracking (`start_keeping`), clamps `timeout_ms`
-(`clamp_idle_ms`), restarts `last_heard` and `outstanding_since` when the user
-timeout was off, updates `settings.user_timeout_ms`, marks `owes` on any
+(`clamp_idle_ms`), restarts `last_heard` when the user timeout was off, updates `settings.user_timeout_ms`, marks `owes` on any
 non-CLOSED row, settles `idle` (`settle_idle`), and rearms the idle deadlines
 (`arm_idle`).
 
@@ -33,13 +32,7 @@ def setUserTimeoutBeforeSettle (started : conn.Conn B E) (clamped : U64) : conn.
       { started.incarnation with
         last_heard :=
           if started.settings.user_timeout_ms = seq.FAR then started.now
-          else started.incarnation.last_heard
-        outstanding_since :=
-          if started.settings.user_timeout_ms = seq.FAR then
-            if started.incarnation.send.max > started.incarnation.send.una then
-              started.incarnation.retrans.una_since
-            else started.now
-          else started.incarnation.outstanding_since }
+          else started.incarnation.last_heard }
     settings := { started.settings with user_timeout_ms := clamped }
     owes := match started.incarnation.state with | .Closed => started.owes | _ => true }
 
@@ -58,16 +51,15 @@ theorem set_user_timeout_to_run {row row' : conn.Conn B E} {timeoutMs : U64}
     SetUserTimeoutRun iR iM eR eM row timeoutMs row' := by
   unfold alive.Conn.set_user_timeout at h
   obtain ⟨started, startKeeping, h⟩ := bind_ok_inv h
-  by_cases h1 : started.settings.user_timeout_ms = seq.FAR <;>
-    by_cases h2 : started.incarnation.send.max > started.incarnation.send.una
+  by_cases h1 : started.settings.user_timeout_ms = seq.FAR
   all_goals
-    simp only [h1, h2, bind_ok, uncurry_apply_pair, ↓reduceIte] at h
+    simp only [h1, bind_ok, ↓reduceIte] at h
     obtain ⟨clamped, clamp, h⟩ := bind_ok_inv h
     cases hst : started.incarnation.state <;>
       simp only [hst, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] at h <;>
       obtain ⟨settled, settle, arm⟩ := bind_ok_inv h <;>
       exact .done startKeeping clamp
-        (by simpa only [setUserTimeoutBeforeSettle, h1, h2, hst, Bool.false_eq_true,
+        (by simpa only [setUserTimeoutBeforeSettle, h1, hst, Bool.false_eq_true,
           ↓reduceIte] using settle) arm
 
 theorem set_user_timeout_of_run {row row' : conn.Conn B E} {timeoutMs : U64}
@@ -79,12 +71,11 @@ theorem set_user_timeout_of_run {row row' : conn.Conn B E} {timeoutMs : U64}
       (settle := settle) (arm := arm) =>
     rw [startKeeping, bind_ok]
     simp only [clamp, bind_ok]
-    by_cases h1 : started.settings.user_timeout_ms = seq.FAR <;>
-      by_cases h2 : started.incarnation.send.max > started.incarnation.send.una
+    by_cases h1 : started.settings.user_timeout_ms = seq.FAR
     all_goals
-      simp only [h1, h2, bind_ok, uncurry_apply_pair, ↓reduceIte]
+      simp only [h1, bind_ok, ↓reduceIte]
       cases hst : started.incarnation.state <;>
-        simp only [setUserTimeoutBeforeSettle, h1, h2, hst, Bool.false_eq_true,
+        simp only [setUserTimeoutBeforeSettle, h1, hst, Bool.false_eq_true,
           ↓reduceIte, bind_ok, uncurry_apply_pair] at settle ⊢ <;>
         simp only [settle, bind_ok, arm]
 

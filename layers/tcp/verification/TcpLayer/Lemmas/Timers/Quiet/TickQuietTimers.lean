@@ -482,6 +482,7 @@ theorem tick_quiet_timers {B E : Type}
                         { marked with
                             incarnation.congestion.recover := marked.incarnation.send.una,
                             incarnation.send_cold.sack_dups := 0#u8,
+                            incarnation.cold_mask := TcpEffect.backoffColdMask marked,
                             incarnation.ecn.reduced_until :=
                               TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
                             incarnation.ack_owed := ackOwed,
@@ -640,6 +641,7 @@ theorem tick_quiet_timers {B E : Type}
                       { marked with
                           incarnation.congestion.recover := marked.incarnation.send.una,
                           incarnation.send_cold.sack_dups := 0#u8,
+                          incarnation.cold_mask := TcpEffect.backoffColdMask marked,
                           incarnation.ecn.reduced_until :=
                             TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
                           incarnation.ack_owed := ackOwed,

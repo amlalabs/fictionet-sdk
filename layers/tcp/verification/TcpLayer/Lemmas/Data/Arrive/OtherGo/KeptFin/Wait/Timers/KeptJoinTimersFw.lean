@@ -148,7 +148,7 @@ theorem kept_join_timers_fw
       ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
     (c'.user_timeout_at ≠ seq.FAR →
       c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
-      (c'.send.una.val < c'.send.max.val ∨
+      (TcpEffect.undelivered c' = true ∨
         (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val))) ∧
     (c'.timers.idle ≠ seq.FAR →
       IdleEligibleOrUserTimeoutActive c' ∧
@@ -170,7 +170,7 @@ theorem kept_join_timers_fw
     (c'.idle = conn.Idle.Off ↔ (c'.keep_alive_ms = seq.FAR ∧ c'.user_timeout_ms = seq.FAR)) ∧
     1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 ∧
     c'.keep_alive_from.val ≤ c'.now.val ∧ c'.retrans.una_since.val ≤ c'.now.val ∧
-    c'.outstanding_since.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val ∧
+    c'.retrans.retry_since.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val ∧
     (c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val) ∧
     c'.idle = c.idle ∧
     c'.ack_delay_ms = c2.ack_delay_ms ∧ c'.challenge = c2.challenge ∧
@@ -181,7 +181,7 @@ theorem kept_join_timers_fw
     (c'.idle = .On → c'.probes_unanswered = 0#u8 ∧ c'.last_heard = c.now ∧ c'.keep_alive_from = c.now) ∧
     c'.probe_answered = c2.probe_answered ∧
     (c.idle = .Off → c'.probes_unanswered = c.probes_unanswered) ∧
-    c'.outstanding_since = c2.outstanding_since := by
+    c'.retrans.retry_since = c2.retrans.retry_since := by
   obtain ⟨hfw, hkept, hverd, position, textPosition, lifted, textLifted,
     inOrder, newText, reaches⟩ := hslice
   have hopen : IsOpenDataState c.state := by
@@ -425,7 +425,7 @@ theorem kept_join_timers_fw
       c'.probes_unanswered = beforeFin.probes_unanswered ∧
       c'.rtt = beforeFin.rtt ∧
       c'.retrans = beforeFin.retrans ∧
-      c'.outstanding_since = beforeFin.outstanding_since ∧
+      c'.retrans.retry_since = beforeFin.retrans.retry_since ∧
       c'.reopen = beforeFin.reopen ∧
       c'.send = beforeFin.send ∧
       c'.agreed = beforeFin.agreed ∧
@@ -468,8 +468,8 @@ theorem kept_join_timers_fw
     k_hold0.trans ((congrArg (fun x : conn.Conn Bf Rn => x.ecn.timer_hold) bfShape).trans rfl)
   have k_retrans : c'.retrans = c5.retrans :=
     k_retrans0.trans ((congrArg (fun x : conn.Conn Bf Rn => x.retrans) bfShape).trans rfl)
-  have k_os : c'.outstanding_since = c5.outstanding_since :=
-    k_os0.trans ((congrArg (fun x : conn.Conn Bf Rn => x.outstanding_since) bfShape).trans rfl)
+  have k_os : c'.retrans.retry_since = c5.retrans.retry_since :=
+    k_os0.trans ((congrArg (fun x : conn.Conn Bf Rn => x.retrans.retry_since) bfShape).trans rfl)
   have k_reopen : c'.reopen = c5.reopen :=
     k_reopen0.trans ((congrArg (fun x : conn.Conn Bf Rn => x.reopen) bfShape).trans rfl)
   have k_send : c'.send = c5.send :=
@@ -518,7 +518,7 @@ theorem kept_join_timers_fw
     rw [k_hold, h5ecn]
     exact held
   have hretrans' : c'.retrans = c2.retrans := by rw [k_retrans, hc5shape]
-  have hos' : c'.outstanding_since = c2.outstanding_since := by rw [k_os, hc5shape]
+  have hos' : c'.retrans.retry_since = c2.retrans.retry_since := by rw [k_os, hc5shape]
   have hreopen' : c'.reopen = c2.reopen := by rw [k_reopen, hc5shape]
   have hsend' : c'.send = c2.send := by rw [k_send, hc5shape]
   have hagr' : c'.agreed = c2.agreed := by rw [k_agreed, hc5shape]
@@ -603,7 +603,7 @@ theorem kept_join_timers_fw
         ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
       (c'.user_timeout_at ≠ seq.FAR →
         c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
-        (c'.send.una.val < c'.send.max.val ∨
+        (TcpEffect.undelivered c' = true ∨
           (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val))) ∧
       (c'.timers.idle ≠ seq.FAR →
         IdleEligibleOrUserTimeoutActive c' ∧

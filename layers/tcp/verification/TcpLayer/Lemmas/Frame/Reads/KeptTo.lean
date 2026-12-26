@@ -63,7 +63,7 @@ inductive Part where
   | nagle | ccAlgorithm | retransLimits | retransState | userTimeoutMs | keepAliveMs
   | reportsEnabled | tos | hopLimit
   | congestion | cubic | repair | timersAck | timersRetransmit
-  | probesUnanswered | idle | lastHeard | keepAliveFrom | keepAliveOwed | probeAnswered | outstandingSince
+  | probesUnanswered | idle | lastHeard | keepAliveFrom | keepAliveOwed | probeAnswered | retrySince
   | rtt | karn | settingsRead | crossing
   | probeAt | resend | recvColdLast | recvColdInvalidAck | listenerPort
   deriving DecidableEq, Repr
@@ -137,7 +137,7 @@ def Fld.rowReads : Fld → List Part
   | .tw_retransmit_clear => [.state, .timersRetransmit]
   | .settings_reads => [.settingsRead]
   | .retrans_sync =>
-    [.state, .sendUna, .sendMax, .retransState, .idle, .outstandingSince, .sendWindow]
+    [.state, .sendUna, .sendMax, .retransState, .sendWindow]
   | .probe_at_sync => [.state, .sendUna, .sendMax, .probeAt]
   | .rto_sync => [.state, .rtt]
   | .retrans_timer_ge_lastSend => [.state, .timersRetransmit, .sendUna, .sendMax]

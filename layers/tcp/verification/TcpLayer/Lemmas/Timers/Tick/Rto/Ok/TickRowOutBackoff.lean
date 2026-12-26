@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Timers.Retransmit.RetransmitTimeoutBackoffEstimate
 import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
 import TcpLayer.Lemmas.Timers.Rto.Rfc.SynRetryHistoryAfterBackoff
 import TcpLayer.Lemmas.Timers.Rto.Specs
+import TcpLayer.Lemmas.Timers.Tick.Row.Unexpired
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape.TickEcnShape
@@ -217,8 +218,6 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   have due := branch.retransmit_due
   have outstanding := branch.outstanding
   have noR2 := branch.r2_not_hit
-  have timeoutRange := slot.slot_wf.user_timeout_ms_ok
-  have idleOff := slot.slot_wf.idle_off_iff
   have live := slot.slot_wf.connected
   obtain ⟨_, issUna, unaNext, nextMax, maxBelow, flight, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, unaTime, _, _, _, _, _, _, probeTime, _⟩ := live four
@@ -245,72 +244,8 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     · have present := (((hrm.alive_sync four).2.2.1 noTimeWait).mpr answered).2
       rw [hrm.syn_probe_unanswered four syn] at present
       cases present
-  have timeoutNotExpired : userTimeoutExpiredAt inc.agreed (entries inc.log) clk.val = false := by
-    by_cases answered : probesAnswered inc.agreed inc.proto = true
-    · exact TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_probes_answered _ _ _ answered
-    have hho_rel : TcpEffect.halfOpenPassive r = true → relistens inc.agreed inc.proto = true := by
-      intro hho
-      obtain ⟨hsr, hretl⟩ := (TcpEffect.halfOpenPassive_iff r).mp hho
-      exact TcpLayerTopInv.relistens_of_passive_row hrm hsr noWire hretl
-    have hcnt_zero : TcpEffect.halfOpenPassive r = true → r.send.una.val < r.send.max.val →
-        r.retrans.retransmissions = 0#u8 →
-        retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val) = 0 := by
-      intro _ _ hz
-      have hcnt1 := retry.1
-      have hst1 := retry.2.1
-      have hpos : earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat r.send.una.val) := by
-        have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm four issUna
-          (unaNext.trans nextMax) (span_of_room flight)
-        rw [ite_eq_left outstanding] at heo
-        change earliestOutstanding inc.agreed (proj (entries inc.log)) = _ at heo
-        simp [earliestRtoPosition, heo]
-      have hpa_f : probesAnswered inc.agreed (proj (entries inc.log)) = false := by
-        cases hp : probesAnswered inc.agreed inc.proto
-        · exact hp
-        · exact absurd hp answered
-      rw [retransmissionTimeouts_snoc_timeout, hpos] at hcnt1
-      simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, rtoCounts, hpa_f, Bool.and_false,
-        Bool.not_false, Bool.and_true, hst1] at hcnt1
-      have hu8 : U8.max = 255 := by norm_num [U8.max, UScalar.max, U8.numBits, UScalarTy.numBits]
-      by_cases hfar : TcpLayerTopTimersTickRtoCond.rtoSince r = seq.FAR
-      · simp only [hfar, ↓reduceIte, Option.isSome_none, Bool.false_eq_true] at hcnt1
-        have hexp0 : (TcpLayerTopTimersTickRto.rtoExpiryCount r).val = 0 := by
-          have hfar' : (if (decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)) = true
-              then r.retrans.probe_since else r.retrans.retry_since) = seq.FAR := by
-            unfold TcpLayerTopTimersTickRtoCond.rtoSince TcpLayerTopTimersTickRtoCond.rtoZwp TcpLayerTopTimersTickRtoCond.rtoSyn at hfar
-            simpa using hfar
-          have hnotlt : ¬ (if (decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)) = true
-              then r.retrans.probe_since else r.retrans.retry_since) < seq.FAR := by
-            rw [hfar']; exact Nat.lt_irrefl _
-          unfold TcpLayerTopTimersTickRto.rtoExpiryCount
-          dsimp only
-          simp only [hnotlt, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hz]; rfl
-        rw [hexp0, hu8] at hcnt1; omega
-      · simp only [hfar, ↓reduceIte, Option.isSome_some] at hcnt1
-        have hexp_le : (TcpLayerTopTimersTickRto.rtoExpiryCount r).val ≤ 1 := by
-          unfold TcpLayerTopTimersTickRto.rtoExpiryCount
-          dsimp only
-          split_ifs <;> simp [hz, core.num.U8.saturating_add_val_eq]
-        rw [hu8] at hcnt1; omega
-    refine TcpLayerTopTimersTickRow.userTimeoutExpiredAt_eq_false_of_not_reached clk hrm four
-      noTimeWait issUna (unaNext.trans nextMax) (span_of_room flight) idleOff
-      (fun on => (slot.idle_deadlines_exact.2.2.2.1 on).2)
-      (fun on pending => ((hrm.retrans_sync four pending).2.1 on)) noIdleClose.1 ?_
-      hho_rel hcnt_zero (fun _ _ _ => .inr (TcpEffect.resendUntil_due branch.retransmit_due))
-    intro atFar configured pending hnot_ho sumAtFar
-    apply noIdleClose.2.1
-    have farPositive : 0 < seq.FAR.val := by
-      rw [seq.FAR_val]
-      decide
-    have limit : r.user_timeout_ms.val < seq.FAR.val := by
-      rcases timeoutRange with disabled | ⟨_, bounded⟩
-      · exact absurd disabled configured
-      · omega
-    refine ⟨atFar, limit, four, noTimeWait, ?_, hnot_ho, pending, ?_⟩
-    · intro ⟨zero, yes, _⟩
-      exact answered (((hrm.alive_sync four).2.2.1 noTimeWait).mp ⟨zero, yes⟩)
-    · rw [atFar]
-      omega
+  have timeoutNotExpired := TcpLayerTopTimersTickRow.unexpired_at_retransmit slot hrm four noTimeWait
+    retry.2.2.2.2.2 noWire noIdleClose.1 noIdleClose.2.1 due
   have values : TcpLayerTopTimersTickRtoShape.rtoProbe r = false → established inc.agreed inc.proto = true →
       row.congestion.cwnd = r.congestion.mss ∧ row.congestion.mss = r.congestion.mss ∧
       row.congestion.ssthresh.val =
@@ -327,7 +262,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     rw [never] at due
     exact (Nat.lt_irrefl _ due.2)
   obtain ⟨validAfter, obligations⟩ := rto_backoff_ok row.congestion hrm four noTimeWait issUna
-    outstanding (span_of_room flight) r2Syn retry.1 retry.2.1 retry.2.2.2.2 due.1 timerFinite
+    outstanding (span_of_room flight) r2Syn retry.1 retry.2.1 retry.2.2.2.2.1 due.1 timerFinite
     timeoutNotExpired noSynProbe resent noR2 values valid loggedByNow
   have kept : ∀ o ∈ backoffKept, o.Kept deviceMtu nm l inc
       (l ++ es.map (closeEv nm inc.pair)) (es.map Ev.entry) :=

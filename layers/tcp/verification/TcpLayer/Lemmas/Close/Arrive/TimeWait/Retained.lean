@@ -412,7 +412,7 @@ theorem retained_time_wait_taken
     have stays : TwStayRel deviceMtu row c' now1 inc x :=
       timeWait_silent_stay hst02 silent quietRead.2.1 hxt (hRows.live_no_reset i row hslot hact.2.1)
         (hRows.cold_mask_sound i row hslot) (hidle_eq.trans configuredUt) hka_far configuredUt
-        (hwf0.connected h4t).keep_alive_from (hwf0.connected h4t).outstanding_since
+        (hwf0.connected h4t).keep_alive_from (hwf0.connected h4t).retry_since
         (hwf0.connected h4t).last_heard nativeTime window.symm (hwf0.connected h4t).max_window_limit
         hwf0.challenge_le
         (by rw [issued]; rfl) (by rw [una, next, huna_max]) phase' state waitEq farEq (fun on => (ece (.inl on)).mp)

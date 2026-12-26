@@ -144,11 +144,7 @@ theorem call_set_plus
         (fun hft => by
           have clocks := (hRows.1.connected hslot hft)
           exact ⟨Nat.le_trans clocks.keep_alive_from hnow_ge,
-            Nat.le_trans clocks.outstanding_since hnow_ge, Nat.le_trans clocks.last_heard hnow_ge⟩)
-        (fun hft hlt0 hon => by
-          rcases hwf_i.connected hft with
-            ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hm, _⟩
-          exact (hm.retrans_sync hft hlt0).2.1 hon)
+            Nat.le_trans clocks.retry_since hnow_ge, Nat.le_trans clocks.last_heard hnow_ge⟩)
         (by
           obtain ⟨e1, e2, e3, e4, e5⟩ := hNB.idle_deadlines_exact nm.row row hslot
           exact ⟨e1, e2, e3, e4, KaOwedDue.frame (row' := row_now) e5 rfl rfl rfl rfl rfl rfl rfl hnow_ge⟩)

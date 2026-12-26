@@ -101,7 +101,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
       row'.keep_alive_ms = row.keep_alive_ms ∧ row'.settings.reports = row.settings.reports ∧
       row'.tos = row.tos ∧ row'.hop_limit = row.hop_limit ∧
       row'.idle = row.idle ∧ row'.last_heard = row.last_heard ∧
-      row'.keep_alive_from = row.keep_alive_from ∧ row'.outstanding_since = row.outstanding_since ∧
+      row'.keep_alive_from = row.keep_alive_from ∧ row'.retrans.retry_since = row.retrans.retry_since ∧
       row'.probes_unanswered = row.probes_unanswered ∧ row'.retrans.r1_advised = row.retrans.r1_advised)
     (hr2_syn : row'.retrans.r2_syn_ms = row.retrans.r2_syn_ms)
     (hreads_eq : row'.settings.offer_timestamps = row.settings.offer_timestamps ∧

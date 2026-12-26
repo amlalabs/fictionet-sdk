@@ -71,7 +71,7 @@ theorem idle_due_send {B E : Type}
   cases (TcpEffect.idle_due_effect iR iM eR eM row now _).mp h with
   | quiet => rfl
   | rearm _ _ _ _ run => exact rearmed _ run
-  | answered _ _ _ _ run => exact rearmed { row with incarnation.outstanding_since := now } run
+  | answered _ _ _ _ run => exact rearmed row run
 
 theorem idle_due_burst {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -147,11 +147,11 @@ theorem idle_due_burst {B E : Type}
       have hm := hidle.1; unfold timerReached; simp; omega
     cases rearm with
     | keepAliveClosed _ hka =>
-      have ⟨p1, p2, p3, p4⟩ := rearm_close { row with incarnation.outstanding_since := now } rfl rfl (Or.inl ht1) hka
+      have ⟨p1, p2, p3, p4⟩ := rearm_close row rfl rfl (Or.inl ht1) hka
       exact ⟨p1, (fun _ => ⟨p2, p3, p4⟩), (fun hc => by cases hc)⟩
     | keepAlive reach keep arm =>
       have hrearm : TcpEffect.IdleDueRearm iR iM eR eM
-          { row with incarnation.outstanding_since := now } now (false, row') :=
+          row now (false, row') :=
         .keepAlive reach keep arm
       obtain ⟨b4, self1, hb4, hself1, harm⟩ := rearm_steps _ _ hrearm
       have hb4_iff := TcpLayerTier1.reached_iff row.incarnation.keep_alive_at now b4 hb4
@@ -224,7 +224,7 @@ theorem idle_due_burst {B E : Type}
          by rw [a14]; exact hka_res.2.2.2.2.1.2.2, hidle_zero, (fun h0 => by omega), arm_idle_cache_bound iR iM eR eM _ _ harm⟩)⟩
     | noKeepAlive reach arm =>
       have hrearm : TcpEffect.IdleDueRearm iR iM eR eM
-          { row with incarnation.outstanding_since := now } now (false, row') :=
+          row now (false, row') :=
         .noKeepAlive reach arm
       obtain ⟨b4, self1, hb4, hself1, harm⟩ := rearm_steps _ _ hrearm
       have hb4_iff := TcpLayerTier1.reached_iff row.incarnation.keep_alive_at now b4 hb4

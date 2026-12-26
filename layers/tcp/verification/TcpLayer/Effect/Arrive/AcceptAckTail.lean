@@ -31,7 +31,6 @@ structure TailWrites where
   resend : conn.Resend
   cold_mask : U8
   probe_answered : conn.Answered
-  outstanding_since : U64
   una_since : U64
   retry_since : U64
   probe_since : U64
@@ -56,7 +55,7 @@ def TailWrites.on (writes : TailWrites) (row : conn.Conn B E) : conn.Conn B E :=
         window := writes.window, wl1 := writes.wl1, wl2 := writes.wl2, taken := writes.taken,
         edge := writes.edge }
       resend := writes.resend, cold_mask := writes.cold_mask
-      probe_answered := writes.probe_answered, outstanding_since := writes.outstanding_since
+      probe_answered := writes.probe_answered
       retrans := { row.incarnation.retrans with
         una_since := writes.una_since, retry_since := writes.retry_since
         probe_since := writes.probe_since, retransmissions := writes.retransmissions
@@ -76,7 +75,6 @@ def TailWrites.of (row : conn.Conn B E) : TailWrites where
   resend := row.incarnation.resend
   cold_mask := row.incarnation.cold_mask
   probe_answered := row.incarnation.probe_answered
-  outstanding_since := row.incarnation.outstanding_since
   una_since := row.incarnation.retrans.una_since
   retry_since := row.incarnation.retrans.retry_since
   probe_since := row.incarnation.retrans.probe_since

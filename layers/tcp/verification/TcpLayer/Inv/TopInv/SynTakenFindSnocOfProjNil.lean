@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.HalfOpenPassive
+import TcpLayer.Effect.Alive.Undelivered
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -694,14 +695,14 @@ def userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   then seq.FAR.val
   else if row.send.window = 0#u64 ∧ answered = true ∧ synState = false
   then seq.FAR.val
-  else if row.send.una.val < row.send.max.val then
+  else if TcpEffect.undelivered row then
     if TcpEffect.halfOpenPassive row = true then
       if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-      else if TcpEffect.resendLeft row then min (row.outstanding_since.val + row.user_timeout_ms.val) seq.FAR.val
-        else max (min (row.outstanding_since.val + row.user_timeout_ms.val) seq.FAR.val)
+      else if TcpEffect.resendLeft row then min (row.retrans.retry_since.val + row.user_timeout_ms.val) seq.FAR.val
+        else max (min (row.retrans.retry_since.val + row.user_timeout_ms.val) seq.FAR.val)
           (TcpEffect.resendUntil row).val
     else
-      min (row.outstanding_since.val + row.user_timeout_ms.val) seq.FAR.val
+      min (row.retrans.retry_since.val + row.user_timeout_ms.val) seq.FAR.val
   else if row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val then
     max (min (row.last_heard.val + row.user_timeout_ms.val) seq.FAR.val)
         (min (row.keep_alive_from.val + TcpEffect.fullMs (min row.rtt.rto.val seq.FAR.val)) seq.FAR.val)
@@ -721,7 +722,7 @@ def IdleEligibleOrUserTimeoutActive {Bf Rn : Type} (row : conn.Conn Bf Rn) : Pro
       HasFourTuple row.state ∧
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧
          row.send.una ≠ row.send.iss) ∧
-      (row.send.una.val < row.send.max.val ∨
+      (TcpEffect.undelivered row = true ∨
        (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val))))
 
 end TcpLayerTopInv

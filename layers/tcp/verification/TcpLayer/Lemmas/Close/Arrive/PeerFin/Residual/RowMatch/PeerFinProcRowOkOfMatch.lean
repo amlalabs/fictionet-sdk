@@ -314,7 +314,7 @@ def peerFinChanged : List TcpLayerTopFrame.Part :=
     .recvColdFin, .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent,
     .lastAckSent, .ackOwed, .retransState, .congestion, .cubic, .repair, .timersAck,
     .timersRetransmit, .probesUnanswered, .idle, .lastHeard, .keepAliveFrom, .keepAliveOwed,
-    .probeAnswered, .outstandingSince, .rtt, .karn, .crossing, .resend, .recvColdLast]
+    .probeAnswered, .retrySince, .rtt, .karn, .crossing, .resend, .recvColdLast]
 
 /-- The groups of log observers a peer-`<FIN>` arrival keeps: the record names and
 the bytes sent (an arrival and its reactions send nothing). -/
@@ -491,7 +491,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (htw_only : c'.state ≠ .TimeWait → c'.timers.time_wait = seq.FAR ∧ c'.incarnation.tw_at_far = false)
     (hut_v : c'.user_timeout_at ≠ seq.FAR →
       c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
-      (c'.send.una.val < c'.send.max.val ∨
+      (TcpEffect.undelivered c' = true ∨
         (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val)))
     (hidle_pos : c'.timers.idle ≠ seq.FAR →
       IdleEligibleOrUserTimeoutActive c' ∧
@@ -514,7 +514,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (hidle_iff : c'.idle = conn.Idle.Off ↔ (c'.keep_alive_ms = seq.FAR ∧ c'.user_timeout_ms = seq.FAR))
     (hrlo : 1000 ≤ c'.rtt.rto.val) (hrhi : c'.rtt.rto.val ≤ 60000)
     (hkaf : c'.keep_alive_from.val ≤ c'.now.val) (hus : c'.retrans.una_since.val ≤ c'.now.val)
-    (hos : c'.outstanding_since.val ≤ c'.now.val) (hlh : c'.last_heard.val ≤ c'.now.val)
+    (hos : c'.retrans.retry_since.val ≤ c'.now.val) (hlh : c'.last_heard.val ≤ c'.now.val)
     (hps : c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val)
     (hmatch' : let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       let rest := advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs

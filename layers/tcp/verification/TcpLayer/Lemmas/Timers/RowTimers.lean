@@ -34,7 +34,7 @@ structure RowTimers (row : conn.Conn B E) : Prop where
   user_timeout_valid : row.user_timeout_at ≠ seq.FAR →
     row.user_timeout_ms ≠ seq.FAR ∧
     HasFourTuple row.state ∧
-    (row.send.una.val < row.send.max.val ∨
+    (TcpEffect.undelivered row = true ∨
      (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val))
   idle_positive_and_eligible : row.timers.idle ≠ seq.FAR →
     IdleEligibleOrUserTimeoutActive row ∧
@@ -65,7 +65,7 @@ structure TimerInputs (row : conn.Conn B E) : Prop where
   clocks : HasFourTuple row.incarnation.state →
     row.incarnation.send.iss.val ≤ row.incarnation.send.una.val ∧
     row.incarnation.keep_alive_from.val ≤ row.now.val ∧
-    row.incarnation.outstanding_since.val ≤ row.now.val ∧
+    row.incarnation.retrans.retry_since.val ≤ row.now.val ∧
     row.incarnation.last_heard.val ≤ row.now.val ∧
     1000 ≤ row.incarnation.rtt.rto.val
 
@@ -79,7 +79,7 @@ theorem TimerInputs.of_slot {deviceMtu : Aeneas.Std.U32} {M Rw Ow : Type} {mem :
   have wf := rows.slot_wf i row slot
   exact ⟨wf.keep_alive_ms_ok, wf.user_timeout_ms_ok, fun four =>
     let c := wf.connected four
-    ⟨c.iss_le_una, c.keep_alive_from, c.outstanding_since, c.last_heard, c.rto_min⟩⟩
+    ⟨c.iss_le_una, c.keep_alive_from, c.retrans.retry_since, c.last_heard, c.rto_min⟩⟩
 
 /-- The invariant gives `RowTimers` of every row held. -/
 theorem RowTimers.of_inv {deviceMtu : Aeneas.Std.U32} {M Rw Ow : Type} {mem : memory.Memory M B E Rw Ow}

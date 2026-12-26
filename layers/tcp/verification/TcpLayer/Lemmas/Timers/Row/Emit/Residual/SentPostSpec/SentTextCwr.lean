@@ -66,7 +66,7 @@ theorem sent_cold_preserves {B E : Type}
         r1.incarnation.keep_alive_owed = a.incarnation.keep_alive_owed ∧
         r1.incarnation.probes_unanswered = a.incarnation.probes_unanswered ∧
         r1.incarnation.keep_alive_from = a.incarnation.keep_alive_from ∧
-        r1.incarnation.outstanding_since = a.incarnation.outstanding_since ∧
+        r1.incarnation.retrans.retry_since = a.incarnation.retrans.retry_since ∧
         r1.incarnation.keep_alive_at = a.incarnation.keep_alive_at ∧
         r1.incarnation.user_timeout_at = a.incarnation.user_timeout_at ∧
         r1.incarnation.send_cold = a.incarnation.send_cold ∧
@@ -117,7 +117,7 @@ theorem sent_cold_preserves {B E : Type}
         r2.incarnation.keep_alive_owed = r1.incarnation.keep_alive_owed ∧
         r2.incarnation.probes_unanswered = r1.incarnation.probes_unanswered ∧
         r2.incarnation.keep_alive_from = r1.incarnation.keep_alive_from ∧
-        r2.incarnation.outstanding_since = r1.incarnation.outstanding_since ∧
+        r2.incarnation.retrans.retry_since = r1.incarnation.retrans.retry_since ∧
         r2.incarnation.keep_alive_at = r1.incarnation.keep_alive_at ∧
         r2.incarnation.user_timeout_at = r1.incarnation.user_timeout_at ∧
         r2.incarnation.probe_answered = r1.incarnation.probe_answered ∧
@@ -241,7 +241,7 @@ theorem sent_cold_preserves {B E : Type}
         f17.trans (e16.trans ha_eqs.keep_alive_owed),
         f18.trans (e17.trans ha_eqs.probes_unanswered),
         f19.trans (e18.trans ha_eqs.keep_alive_from),
-        f20.trans (e19.trans ha_eqs.outstanding_since),
+        f20.trans (e19.trans ha_eqs.retry_since),
         f21.trans (e20.trans ha_eqs.keep_alive_at),
         f22.trans (e21.trans ha_eqs.user_timeout_at),
         htso'.trans (hsc1_f.1.trans (hsc0_f.1.trans ((congrArg conn.SendCold.ts_offset f24).trans ((congrArg conn.SendCold.ts_offset e22).trans htso)))),

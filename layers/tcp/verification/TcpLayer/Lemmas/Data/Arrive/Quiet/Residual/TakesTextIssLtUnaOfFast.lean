@@ -466,13 +466,13 @@ theorem same_ack_retrans_sync_row {B E : Type}
     (hzero : c.send.una.val < c.send.max.val → c.send.iss.val < c.send.una.val →
       (c.send.window = 0#u64 ∨ c'.send.window = 0#u64) →
       c'.retrans.una_since = c.now ∧ c'.retrans.probe_since = seq.FAR ∧
-      c'.retrans.r1_advised = false ∧ c'.outstanding_since = c.now)
+      c'.retrans.r1_advised = false ∧ c'.retrans.retry_since = c.now)
     (hnz : c.send.window ≠ 0#u64 → c'.send.window ≠ 0#u64 →
-      c'.retrans = c.retrans ∧ c'.outstanding_since = c.outstanding_since)
+      c'.retrans = c.retrans ∧ c'.retrans.retry_since = c.retrans.retry_since)
     (hpreSyn : c.send.una.val < c.send.max.val → c.send.una.val ≤ c.send.iss.val →
       c'.retrans.una_since = c.retrans.una_since ∧
       c'.retrans.r1_advised = c.retrans.r1_advised ∧
-      c'.outstanding_since = c.outstanding_since ∧
+      c'.retrans.retry_since = c.retrans.retry_since ∧
       (c'.send.window = 0#u64 → c'.retrans.probe_since = seq.FAR)) :
     Fld.retrans_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: rs)) := by
   dsimp only [Fld.holds]
@@ -552,7 +552,7 @@ theorem same_ack_retrans_sync_row {B E : Type}
       · simp [acked]
     have kept : c'.retrans.una_since = c.retrans.una_since ∧
         c'.retrans.r1_advised = c.retrans.r1_advised ∧
-        c'.outstanding_since = c.outstanding_since ∧
+        c'.retrans.retry_since = c.retrans.retry_since ∧
         (c'.send.window = 0#u64 →
           rtoProbeSince inc.agreed ((entries inc.log ++ [Entry.received x m]) ++ rs) y =
             (if c'.retrans.probe_since = seq.FAR then none else some c'.retrans.probe_since.val)) := by

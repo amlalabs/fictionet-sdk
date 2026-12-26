@@ -172,7 +172,7 @@ structure AcceptedSynRowFacts {mem : memory.Memory M Bf Rn Rw Ow}
       1000 ≤ row'.rtt.rto.val ∧ row'.rtt.rto.val ≤ 60000 ∧
       row'.keep_alive_from.val ≤ row'.now.val ∧
       row'.retrans.una_since.val ≤ row'.now.val ∧
-      row'.outstanding_since.val ≤ row'.now.val ∧
+      row'.retrans.retry_since.val ≤ row'.now.val ∧
       row'.last_heard.val ≤ row'.now.val ∧
       TxChecksumAndMtuOk row' ∧
       CongestionWf row'.congestion row'.cc.cubic ∧

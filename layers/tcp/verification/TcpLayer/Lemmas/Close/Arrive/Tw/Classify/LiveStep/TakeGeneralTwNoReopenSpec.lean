@@ -94,11 +94,11 @@ structure TwLiveStep {B E : Type} (r0 r1 : conn.Conn B E) (now1 : U64) : Prop wh
     (r0.cold_mask.val &&& conn.COLD_DEFERRED.val)
   cold_sound : ColdMaskSound r0 → ColdMaskSound r1
   times_le : r0.keep_alive_from.val ≤ r0.now.val →
-    r0.outstanding_since.val ≤ r0.now.val →
+    r0.retrans.retry_since.val ≤ r0.now.val →
     r0.last_heard.val ≤ r0.now.val →
     r0.now.val ≤ now1.val →
     r1.keep_alive_from.val ≤ now1.val ∧
-    r1.outstanding_since.val ≤ now1.val ∧
+    r1.retrans.retry_since.val ≤ now1.val ∧
     r1.last_heard.val ≤ now1.val
   probes_le : r1.probes_unanswered.val ≤ r0.probes_unanswered.val
   /-- The tick before the arrival writes none of the keep-alive bookkeeping, the
@@ -188,7 +188,7 @@ theorem tick_timeWait_live_step {B E : Type}
         ok (false, s2) := by
       rw [howed]
       obtain ⟨gap, gapCall, -⟩ :=
-        TcpLayerTopTimersTickRow.seq_sub0_spec now1 c.incarnation.outstanding_since
+        TcpLayerTopTimersTickRow.seq_sub0_spec now1 c.incarnation.retrans.retry_since
       exact TcpEffect.idle_due_quiet_eq iR iM eR eM _ now1 gap gapCall
         (by rw [TcpLayerTier1.reached_eq_set_first, decide_eq_false hnot_ut])
         (by rw [TcpLayerTier1.reached_eq_set_first, decide_eq_false hnot_idle])

@@ -186,7 +186,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (htx_max : row'.tx_max_len = row.tx_max_len)
     (hka_from : row'.keep_alive_from = row.keep_alive_from)
     (hlast_ka : row'.last_keep_alive = row.last_keep_alive)
-    (hout_since : row'.outstanding_since = row.outstanding_since)
+    (hout_since : row'.retrans.retry_since = row.retrans.retry_since)
     (hlast_heard : row'.last_heard = row.last_heard)
     (hoffer_ts : row'.offer_timestamps = row.offer_timestamps)
     (hecn_en : row'.ecn.enabled = row.ecn.enabled)
@@ -633,7 +633,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
         by rw [hrtt]; exact rttBounds.rto_max,
         by rw [hka_from]; exact Nat.le_trans clocks.keep_alive_from hnow_ge,
         by rw [hretrans]; exact Nat.le_trans clocks.una_since hnow_ge,
-        by rw [hout_since]; exact Nat.le_trans clocks.outstanding_since hnow_ge,
+        by rw [hout_since]; exact Nat.le_trans clocks.retry_since hnow_ge,
         by rw [hlast_heard]; exact Nat.le_trans clocks.last_heard hnow_ge,
         by unfold TxChecksumAndMtuOk; rw [hends, htx_base, htx_max]; exact (hRows.connected hslot hft).tx_checksum_mtu,
         by rw [hcong, hcc]; exact (hRows.connected hslot hft).congestion_wf,

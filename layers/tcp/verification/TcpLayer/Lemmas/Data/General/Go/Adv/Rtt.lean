@@ -646,7 +646,6 @@ theorem advancing_ack_retrans_sync {B E : Type}
     (hrxack : x.seg.header.flags.ack = true) (hproc : x.d.action = .process)
     (since : row.retrans.una_since.val = x.t)
     (r1 : row.retrans.r1_advised = false)
-    (outst : row.idle = .On → row.outstanding_since = row.retrans.una_since)
     (probe : row.send.window = 0#u64 → row.retrans.probe_since = seq.FAR) :
     Fld.retrans_sync.holds deviceMtu lwB lwE l' nm' row (procInc inc (.received x m :: es)) := by
   dsimp only [Fld.holds]
@@ -667,7 +666,7 @@ theorem advancing_ack_retrans_sync {B E : Type}
       (UInt32.ofNat row.send.una.val) = true :=
     TcpLayerTopFrame.outstanding_una_of _ _ _ hissSome sUna sNxt outstandingRow hflight
   rw [hagreed, hentries]
-  refine ⟨?_, outst, ?_, fun h => by rw [r1] at h; cases h⟩
+  refine ⟨?_, ?_, fun h => by rw [r1] at h; cases h⟩
   · rw [stalledSince_received_react inc.agreed (entries inc.log) x m es _ hes
       (by rw [hprojRx]; exact hout) (by rw [hprojRx]; exact hmoved), since]
   · intro hw

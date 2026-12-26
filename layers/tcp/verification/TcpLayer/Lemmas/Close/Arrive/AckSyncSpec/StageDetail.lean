@@ -105,7 +105,7 @@ theorem accept_ack_stage_detail_spec
             c.timers.retransmit.val ≤ r.timers.retransmit.val)) ∧
         StallClocks c.now c.retrans r.retrans ∧
         (r.retrans.probe_since = c.retrans.probe_since ∨ r.retrans.probe_since = seq.FAR) ∧
-        (r.outstanding_since = c.outstanding_since ∨ r.outstanding_since = c.now) ∧
+        (r.retrans.retry_since = c.retrans.retry_since ∨ r.retrans.retry_since = c.now) ∧
         (c.idle = .Off → r.timers.idle = c.timers.idle ∧ r.keep_alive_at = c.keep_alive_at ∧
           r.user_timeout_at = c.user_timeout_at) ∧
         (c.idle = .On → r.keep_alive_at = keepAliveVal r ∧ r.user_timeout_at = userTimeoutVal r ∧
@@ -211,7 +211,7 @@ theorem arrive_ack_with_stage_detail_spec
             c.timers.retransmit.val ≤ r.timers.retransmit.val)) ∧
         StallClocks c.now c.retrans r.retrans ∧
         (r.retrans.probe_since = c.retrans.probe_since ∨ r.retrans.probe_since = seq.FAR) ∧
-        (r.outstanding_since = c.outstanding_since ∨ r.outstanding_since = c.now) ∧
+        (r.retrans.retry_since = c.retrans.retry_since ∨ r.retrans.retry_since = c.now) ∧
         (c.idle = .Off → r.timers.idle = c.timers.idle ∧ r.keep_alive_at = c.keep_alive_at ∧
           r.user_timeout_at = c.user_timeout_at) ∧
         (c.idle = .On → r.keep_alive_at = keepAliveVal r ∧ r.user_timeout_at = userTimeoutVal r ∧

@@ -82,7 +82,7 @@ private theorem agree_full_spec {B E : Type}
     c'.rtt_config = c.rtt_config ∧ c'.rtt = c.rtt ∧
     c'.send = c.send ∧ c'.recv = c.recv ∧ c'.last_ack_sent = c.last_ack_sent ∧
     c'.keep_alive_from = c.keep_alive_from ∧ c'.retrans = c.retrans ∧
-    c'.outstanding_since = c.outstanding_since ∧ c'.last_heard = c.last_heard ∧
+    c'.retrans.retry_since = c.retrans.retry_since ∧ c'.last_heard = c.last_heard ∧
     c'.timers = c.timers ∧ c'.keep_alive_at = c.keep_alive_at ∧
     c'.user_timeout_at = c.user_timeout_at ∧ c'.keep_alive_owed = c.keep_alive_owed ∧
     c'.probes_unanswered = c.probes_unanswered ∧
@@ -249,7 +249,7 @@ theorem accept_syn_with_mtu_estimator_spec {B E : Type}
     c'.recv.edge.val < seq.LIMIT.val - 1 ∧
     c'.keep_alive_from = now ∧
     c'.retrans.una_since = now ∧
-    c'.outstanding_since = now ∧
+    c'.retrans.retry_since = now ∧
     c'.last_heard = now ∧
     c'.timers.idle = seq.FAR ∧
     c'.keep_alive_at = seq.FAR ∧
@@ -605,7 +605,7 @@ theorem accept_syn_with_mtu_listen_spec {B E : Type}
     c'.recv.edge.val < seq.LIMIT.val - 1 ∧
     c'.keep_alive_from = now ∧
     c'.retrans.una_since = now ∧
-    c'.outstanding_since = now ∧
+    c'.retrans.retry_since = now ∧
     c'.last_heard = now ∧
     c'.timers.idle = seq.FAR ∧
     c'.keep_alive_at = seq.FAR ∧

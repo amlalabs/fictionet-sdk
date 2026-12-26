@@ -73,7 +73,7 @@ theorem start_sending_listen_readback {B E : Type}
     s1.agreed.receive_shift.val ≤ 14 ∧
     s1.recv_buffer.storage = c.recv_buffer.storage ∧ s1.recv_buffer.len = 0#usize ∧
     s1.keep_alive_from = c.now ∧ s1.retrans.una_since = c.now ∧
-    s1.outstanding_since = c.now ∧ s1.last_heard = c.now ∧
+    s1.retrans.retry_since = c.now ∧ s1.last_heard = c.now ∧
     s1.timers.idle = seq.FAR ∧ s1.keep_alive_at = seq.FAR ∧ s1.user_timeout_at = seq.FAR ∧
     s1.keep_alive_owed = conn.KeepAlive.No ∧ s1.probes_unanswered = 0#u8 ∧
     s1.opened = c.opened ∧ s1.reopen = c.reopen ∧ s1.nagle = c.nagle ∧

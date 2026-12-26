@@ -49,7 +49,7 @@ theorem tw_mk_stay_gen {Bf Rn : Type}
     (hc1_step : TwLiveStep row c1 now1)
     (hc1_reset : c1.reset = conn.Reset.None)
     (hc1_def : (c1.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
-    (hc1_times : c1.outstanding_since.val ≤ now1.val)
+    (hc1_times : c1.retrans.retry_since.val ≤ now1.val)
     (hcore : TwCoreW c1 c2)
     (hdef2 : (c2.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c1.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hlim2 : (c2.cold_mask.val &&& conn.COLD_LIMITED.val) = (c1.cold_mask.val &&& conn.COLD_LIMITED.val))
@@ -175,7 +175,7 @@ theorem tw_mk_stay_gen {Bf Rn : Type}
     tw_exact := htw_e,
     idle_far := ⟨hid_f.1, hid_f.2.1, hid_f.2.2, hkao2⟩,
     wake_eq := hwk,
-    times_le := ⟨htimes2.1, by rw [hcore.outstanding_since]; exact hc1_times, htimes2.2⟩,
+    times_le := ⟨htimes2.1, by rw [hcore.retry_since]; exact hc1_times, htimes2.2⟩,
     probe_answered := hcore.probe_answered.trans hc1_step.same.2.2.2.2.1,
     rx_ack := hrx2.imp id (fun ⟨h0, h1, h2⟩ =>
       ⟨h0, h1.trans hc1_step.same.2.2.2.2.2.1, h2.trans hc1_step.same.2.2.2.2.2.2⟩),
@@ -210,7 +210,7 @@ theorem tw_mk_stay {Bf Rn : Type}
       c1.user_timeout_at = seq.FAR ∧
       (c1.keep_alive_owed = conn.KeepAlive.No ∨ c1.keep_alive_owed = row.keep_alive_owed))
     (hc1_times : c1.keep_alive_from.val ≤ now1.val ∧
-      c1.outstanding_since.val ≤ now1.val ∧ c1.last_heard.val ≤ now1.val)
+      c1.retrans.retry_since.val ≤ now1.val ∧ c1.last_heard.val ≤ now1.val)
     (act : RxAction) (hcore : TwCoreEq c1 c2)
     (hmw_eq : c2.send.max_window.val = (sndState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)])).maxWnd)
     (hmw_le : c2.send.max_window.val ≤ 1073725440)

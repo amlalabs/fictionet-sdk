@@ -306,8 +306,8 @@ theorem IdleRestartFullFrame.keep_alive_owed {B E : Type} {r1 r2 : conn.Conn B E
     (h : IdleRestartFullFrame r1 r2) : r2.keep_alive_owed = r1.keep_alive_owed := by rw [h.eq]
 theorem IdleRestartFullFrame.probe_answered {B E : Type} {r1 r2 : conn.Conn B E}
     (h : IdleRestartFullFrame r1 r2) : r2.probe_answered = r1.probe_answered := by rw [h.eq]
-theorem IdleRestartFullFrame.outstanding_since {B E : Type} {r1 r2 : conn.Conn B E}
-    (h : IdleRestartFullFrame r1 r2) : r2.outstanding_since = r1.outstanding_since := by rw [h.eq]
+theorem IdleRestartFullFrame.retry_since {B E : Type} {r1 r2 : conn.Conn B E}
+    (h : IdleRestartFullFrame r1 r2) : r2.retrans.retry_since = r1.retrans.retry_since := by rw [h.eq]
 theorem IdleRestartFullFrame.rtt {B E : Type} {r1 r2 : conn.Conn B E}
     (h : IdleRestartFullFrame r1 r2) : r2.rtt = r1.rtt := by rw [h.eq]
 theorem IdleRestartFullFrame.rtt_config {B E : Type} {r1 r2 : conn.Conn B E}

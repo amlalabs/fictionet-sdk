@@ -472,7 +472,7 @@ theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
     (hkao : c'.keep_alive_owed = .No)
     (hpr0 : c'.probes_unanswered = 0#u8)
     (hkaf : c'.keep_alive_from = c'.now)
-    (hos : c'.outstanding_since.val ≤ c'.now.val)
+    (hos : c'.retrans.retry_since.val ≤ c'.now.val)
     (hiss : c'.send.iss.val ≤ c'.send.una.val)
     (hka_eq : c'.keep_alive_at = TcpLayerTopCloseArriveSpec.keepAliveVal c')
     (hut_eq : c'.user_timeout_at = TcpLayerTopCloseArriveSpec.userTimeoutVal c')
@@ -486,7 +486,7 @@ theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
     simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have hut_valid : c'.user_timeout_at ≠ seq.FAR →
       c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
-      (c'.send.una.val < c'.send.max.val ∨
+      (TcpEffect.undelivered c' = true ∨
         (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val)) := by
     intro hne
     have hval_ne : userTimeoutDeadline c' ≠ seq.FAR.val := by
@@ -527,7 +527,7 @@ theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
       ¬ (c'.send.window = 0#u64 ∧ c'.probe_answered = conn.Answered.Yes ∧
           c'.send.una ≠ c'.send.iss) ∧
       c'.send.una.val < c'.send.max.val ∧
-      c'.outstanding_since.val < c'.user_timeout_at.val := by
+      c'.retrans.retry_since.val < c'.user_timeout_at.val := by
     intro hut_ne
     obtain ⟨hms, _, hor⟩ := hut_valid hut_ne
     have hlt_um : c'.send.una.val < c'.send.max.val := by
@@ -548,7 +548,7 @@ theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
       · exact h0.1
     have hntw' : c'.state ≠ .TimeWait := by
       intro htw; unfold userTimeoutDeadline at hv_ne; simp [htw] at hv_ne
-    have hut_ge : min (c'.outstanding_since.val + c'.user_timeout_ms.val) seq.FAR.val ≤ c'.user_timeout_at.val := by
+    have hut_ge : min (c'.retrans.retry_since.val + c'.user_timeout_ms.val) seq.FAR.val ≤ c'.user_timeout_at.val := by
       rw [hut_val]
       unfold userTimeoutDeadline
       have hgt : c'.send.una.val < c'.send.max.val := hlt_um
@@ -563,13 +563,13 @@ theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
              · simp [hw0] at hv_ne ⊢
                split_ifs <;> omega)
         try (split_ifs <;> omega))
-    have hos_le : c'.outstanding_since.val ≤ seq.FAR.val := by
-      have := c'.outstanding_since.hBounds; simp only [UScalarTy.U64_numBits_eq] at this; omega
+    have hos_le : c'.retrans.retry_since.val ≤ seq.FAR.val := by
+      have := c'.retrans.retry_since.hBounds; simp only [UScalarTy.U64_numBits_eq] at this; omega
     have hut_le : c'.user_timeout_at.val ≤ seq.FAR.val := by
       have := c'.user_timeout_at.hBounds; simp only [UScalarTy.U64_numBits_eq] at this; rw [seq.FAR_val]; omega
-    have hos_lt : c'.outstanding_since.val < seq.FAR.val := by
+    have hos_lt : c'.retrans.retry_since.val < seq.FAR.val := by
       by_contra hge
-      have heq : c'.outstanding_since.val = seq.FAR.val := by omega
+      have heq : c'.retrans.retry_since.val = seq.FAR.val := by omega
       exact hut_ne (UScalar.eq_of_val_eq (by omega))
     exact ⟨hms, hnot_zwp, hlt_um, by omega⟩
   refine ⟨⟨hid, ?_⟩, ?_⟩
@@ -582,7 +582,7 @@ theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
     · by_cases hut_ne : c'.user_timeout_at ≠ seq.FAR
       · obtain ⟨_, _, _, hka_gt⟩ := hlt_ka hka_ne
         obtain ⟨_, _, _, hut_gt⟩ := hlt_ut hut_ne
-        exact ⟨c'.outstanding_since.val, hos, by rw [hidl_eq]; omega⟩
+        exact ⟨c'.retrans.retry_since.val, hos, by rw [hidl_eq]; omega⟩
       · have hut_far : c'.user_timeout_at = seq.FAR := Classical.not_not.mp hut_ne
         obtain ⟨_, _, _, hka_gt⟩ := hlt_ka hka_ne
         have hka_le : c'.keep_alive_at.val ≤ seq.FAR.val := by
@@ -593,7 +593,7 @@ theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
       obtain ⟨_, _, _, hut_gt⟩ := hlt_ut hut_ne
       have hut_le : c'.user_timeout_at.val ≤ seq.FAR.val := by
         have := c'.user_timeout_at.hBounds; simp only [UScalarTy.U64_numBits_eq] at this; omega
-      exact ⟨c'.outstanding_since.val, hos, by rw [hidl_eq, hka_far]; omega⟩
+      exact ⟨c'.retrans.retry_since.val, hos, by rw [hidl_eq, hka_far]; omega⟩
 
 section Probes
 

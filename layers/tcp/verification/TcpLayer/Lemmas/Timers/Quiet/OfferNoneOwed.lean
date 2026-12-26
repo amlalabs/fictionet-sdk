@@ -292,7 +292,7 @@ structure QuietKeepAliveStep {B E : Type} (row before after : conn.Conn B E)
   probes_unanswered : after.incarnation.probes_unanswered = row.incarnation.probes_unanswered
   probe_answered : after.incarnation.probe_answered = row.incarnation.probe_answered
   last_heard : after.incarnation.last_heard = row.incarnation.last_heard
-  outstanding_since : after.incarnation.outstanding_since = before.incarnation.outstanding_since
+  retry_since : after.incarnation.retrans.retry_since = before.incarnation.retrans.retry_since
   keep_alive_from_mono : row.incarnation.keep_alive_from.val ≤ after.incarnation.keep_alive_from.val
 
 section QuietHost

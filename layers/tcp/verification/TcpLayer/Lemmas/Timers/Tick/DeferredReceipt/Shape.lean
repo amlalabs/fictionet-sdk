@@ -177,7 +177,7 @@ structure ReadyFields (ready rowI : conn.Conn Bf Rn) : Prop where
   ecn_cwr_owed : ready.ecn.cwr_owed = rowI.ecn.cwr_owed
   probes_unanswered : ready.probes_unanswered = rowI.probes_unanswered
   last_heard : ready.last_heard = rowI.last_heard
-  outstanding_since : ready.outstanding_since = rowI.outstanding_since
+  retry_since : ready.retrans.retry_since = rowI.retrans.retry_since
   tw_at_far : ready.tw_at_far = rowI.tw_at_far
   ack_delay_ms : ready.ack_delay_ms = rowI.ack_delay_ms
   challenge : ready.challenge = rowI.challenge
@@ -206,7 +206,7 @@ theorem readyFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
       recv_cold := rfl, send_buffer := rfl, recv_buffer := rfl, early := rfl, sacked := rfl,
       karn := rfl, resend := rfl, ecn_enabled := rfl, ecn_ece_owed := rfl, ecn_cwr_owed := rfl,
       probes_unanswered := rfl, last_heard := rfl,
-      outstanding_since := rfl, tw_at_far := rfl, ack_delay_ms := rfl, challenge := rfl,
+      retry_since := rfl, tw_at_far := rfl, ack_delay_ms := rfl, challenge := rfl,
       tx_base_sum := rfl, tx_max_len := rfl, tos := rfl, hop_limit := rfl, nagle := rfl,
       has_rx_ack_window := rfl, last_rx_ack_window := rfl, ts_recent := rfl, last_ack_sent := rfl,
       last_keep_alive := rfl }
@@ -249,7 +249,7 @@ structure ReadyRowFields (ready row : conn.Conn Bf Rn) (now : U64) : Prop where
   ecn_cwr_owed : ready.ecn.cwr_owed = row.ecn.cwr_owed
   probes_unanswered : ready.probes_unanswered = row.probes_unanswered
   last_heard : ready.last_heard = row.last_heard
-  outstanding_since : ready.outstanding_since = row.outstanding_since
+  retry_since : ready.retrans.retry_since = row.retrans.retry_since
   tw_at_far : ready.tw_at_far = row.tw_at_far
   ack_delay_ms : ready.ack_delay_ms = row.ack_delay_ms
   challenge : ready.challenge = row.challenge
@@ -286,7 +286,7 @@ theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
       sacked := by rw [hrI], karn := by rw [hrI], resend := by rw [hrI],
       ecn_ece_owed := by rw [hrI], ecn_cwr_owed := by rw [hrI],
       probes_unanswered := by rw [hrI], last_heard := by rw [hrI],
-      outstanding_since := by rw [hrI], tw_at_far := by rw [hrI], ack_delay_ms := by rw [hrI],
+      retry_since := by rw [hrI], tw_at_far := by rw [hrI], ack_delay_ms := by rw [hrI],
       challenge := by rw [hrI], tx_base_sum := by rw [hrI], tx_max_len := by rw [hrI],
       tos := by rw [hrI], hop_limit := by rw [hrI], nagle := by rw [hrI],
       has_rx_ack_window := by rw [hrI], last_rx_ack_window := by rw [hrI],
@@ -309,7 +309,7 @@ theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
       sacked := by rw [hrI], karn := by rw [hrI], resend := by rw [hrI],
       ecn_ece_owed := by rw [hrI]; rfl, ecn_cwr_owed := by rw [hrI]; rfl,
       probes_unanswered := by rw [hrI], last_heard := by rw [hrI],
-      outstanding_since := by rw [hrI], tw_at_far := by rw [hrI], ack_delay_ms := by rw [hrI],
+      retry_since := by rw [hrI], tw_at_far := by rw [hrI], ack_delay_ms := by rw [hrI],
       challenge := by rw [hrI], tx_base_sum := by rw [hrI], tx_max_len := by rw [hrI],
       tos := by rw [hrI], hop_limit := by rw [hrI], nagle := by rw [hrI],
       has_rx_ack_window := by rw [hrI], last_rx_ack_window := by rw [hrI],

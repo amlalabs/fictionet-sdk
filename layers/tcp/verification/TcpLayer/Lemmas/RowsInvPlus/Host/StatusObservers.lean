@@ -401,7 +401,7 @@ theorem rmi_snoc_status_or_setting
     exact fun hft hlt => by
         have hft0 : HasFourTuple row.state := hst ▸ hft
         have hlt0 : row.send.una.val < row.send.max.val := hpres.send ▸ hlt
-        obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync hft0 hlt0
+        obtain ⟨r1, r3, r4⟩ := hrm.retrans_sync hft0 hlt0
         have hwf_i := (hRows.slot_wf i row hslot).connected hft0
         have := hwf_i.iss_le_una
         have := hwf_i.una_le_next
@@ -425,7 +425,6 @@ theorem rmi_snoc_status_or_setting
           have hp0 : proj (entries inc.log ++ [.user t uc]) = inc.proto := hp
           rw [hp0, hout]; rfl
         refine ⟨by rw [hst_eq, hpres.retrans_una]; exact r1,
-          fun hon => hstep.out_sync hft hlt hon,
           by
             rw [TcpLayerTopInv.rtoProbeSince_snoc_keep _ _ _ _ (by intro _ _ h; cases h)
               (by intro _ _ _ h; cases h) (by intro _ _ h; cases h) hpr_eq, hstep.retrans_probe]

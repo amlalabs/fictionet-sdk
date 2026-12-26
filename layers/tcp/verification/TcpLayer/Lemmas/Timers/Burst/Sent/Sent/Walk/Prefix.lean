@@ -401,7 +401,7 @@ theorem sent_walk_prefix_karn {B E : Type}
         incarnation.wait_v6 := 0#u128, incarnation.send_cold := self1.incarnation.send_cold, flight := self1.flight })
     (_hs2_eq : self2 = { self1 with
         incarnation.keep_alive_owed := self2.incarnation.keep_alive_owed, incarnation.probes_unanswered := self2.incarnation.probes_unanswered,
-        incarnation.keep_alive_from := self2.incarnation.keep_alive_from, incarnation.outstanding_since := self2.incarnation.outstanding_since,
+        incarnation.keep_alive_from := self2.incarnation.keep_alive_from,
         incarnation.last_keep_alive := self2.incarnation.last_keep_alive })
     (_hs3_eq : self3 = { self2 with
         incarnation.state := self3.incarnation.state, reopen := self3.reopen, incarnation.send := { self2.incarnation.send with fin := self3.incarnation.send.fin }, flight := self3.flight })
@@ -436,9 +436,9 @@ theorem sent_walk_prefix_karn {B E : Type}
         self2.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
         self2.incarnation.last_keep_alive = c.incarnation.last_keep_alive)) ∧
       (((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧ c.incarnation.send.max = c.incarnation.send.una) →
-        self2.incarnation.outstanding_since = now) ∧
+        self2.incarnation.retrans.retry_since = now) ∧
       (¬ ((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧ c.incarnation.send.max = c.incarnation.send.una) →
-        self2.incarnation.outstanding_since = c.incarnation.outstanding_since))
+        self2.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since))
     (_hs2_lka : self2.incarnation.last_keep_alive =
       if c.incarnation.idle = .On ∧ (built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧
         (built.plan.flags &&& arrive.FIN) = 0#u8) then now
@@ -656,7 +656,7 @@ theorem sent_walk_prefix {B E : Type}
         incarnation.wait_v6 := 0#u128, incarnation.send_cold := self1.incarnation.send_cold, flight := self1.flight })
     (_hs2_eq : self2 = { self1 with
         incarnation.keep_alive_owed := self2.incarnation.keep_alive_owed, incarnation.probes_unanswered := self2.incarnation.probes_unanswered,
-        incarnation.keep_alive_from := self2.incarnation.keep_alive_from, incarnation.outstanding_since := self2.incarnation.outstanding_since,
+        incarnation.keep_alive_from := self2.incarnation.keep_alive_from,
         incarnation.last_keep_alive := self2.incarnation.last_keep_alive })
     (_hs3_eq : self3 = { self2 with
         incarnation.state := self3.incarnation.state, reopen := self3.reopen, incarnation.send := { self2.incarnation.send with fin := self3.incarnation.send.fin }, flight := self3.flight })
@@ -691,9 +691,9 @@ theorem sent_walk_prefix {B E : Type}
         self2.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
         self2.incarnation.last_keep_alive = c.incarnation.last_keep_alive)) ∧
       (((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧ c.incarnation.send.max = c.incarnation.send.una) →
-        self2.incarnation.outstanding_since = now) ∧
+        self2.incarnation.retrans.retry_since = now) ∧
       (¬ ((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧ c.incarnation.send.max = c.incarnation.send.una) →
-        self2.incarnation.outstanding_since = c.incarnation.outstanding_since))
+        self2.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since))
     (_hs2_lka : self2.incarnation.last_keep_alive =
       if c.incarnation.idle = .On ∧ (built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧
         (built.plan.flags &&& arrive.FIN) = 0#u8) then now

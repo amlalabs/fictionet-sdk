@@ -60,8 +60,8 @@ private theorem sent_idle_deadline_step {B E : Type}
       (c.incarnation.state = .SynReceived ∧ c_pre6.incarnation.state = .FinWait1) ∨
       (c.incarnation.state = .Established ∧ c_pre6.incarnation.state = .FinWait1) ∨
       (c.incarnation.state = .CloseWait ∧ c_pre6.incarnation.state = .LastAck))
-    (hos : (c.incarnation.send.una.val < c.incarnation.send.max.val → c_pre6.incarnation.outstanding_since = c.incarnation.outstanding_since) ∧
-      (c.incarnation.send.max.val ≤ c.incarnation.send.una.val → c.incarnation.send.una.val < c_pre6.incarnation.send.max.val → c_pre6.incarnation.outstanding_since = now))
+    (hos : (c.incarnation.send.una.val < c.incarnation.send.max.val → c_pre6.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since) ∧
+      (c.incarnation.send.max.val ≤ c.incarnation.send.una.val → c.incarnation.send.una.val < c_pre6.incarnation.send.max.val → c_pre6.incarnation.retrans.retry_since = now))
     (hka_case :
       (c_pre6.incarnation.keep_alive_from = now ∧ 0 < c_pre6.incarnation.probes_unanswered.val) ∨
       (c_pre6.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧ c_pre6.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
@@ -499,9 +499,9 @@ theorem sent_step6_idle {B E : Type}
         self2.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
         self2.incarnation.last_keep_alive = c.incarnation.last_keep_alive)) ∧
       (((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧ c.incarnation.send.max = c.incarnation.send.una) →
-        self2.incarnation.outstanding_since = now) ∧
+        self2.incarnation.retrans.retry_since = now) ∧
       (¬ ((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧ c.incarnation.send.max = c.incarnation.send.una) →
-        self2.incarnation.outstanding_since = c.incarnation.outstanding_since))
+        self2.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since))
     (hs3_st : self3.incarnation.state = c.incarnation.state ∨
       (c.incarnation.state = .SynReceived ∧ self3.incarnation.state = .FinWait1) ∨
       (c.incarnation.state = .Established ∧ self3.incarnation.state = .FinWait1) ∨
@@ -515,7 +515,7 @@ theorem sent_step6_idle {B E : Type}
     (cp_isn : c_pre6.incarnation.isn = self5.incarnation.isn) (cp_pr : c_pre6.incarnation.probes_unanswered = self5.incarnation.probes_unanswered)
     (cp_rst : c_pre6.reset = self5.reset) (cp_kms : c_pre6.settings.keep_alive_ms = self5.settings.keep_alive_ms)
     (cp_ums : c_pre6.settings.user_timeout_ms = self5.settings.user_timeout_ms) (cp_lh : c_pre6.incarnation.last_heard = self5.incarnation.last_heard)
-    (cp_kaf : c_pre6.incarnation.keep_alive_from = self5.incarnation.keep_alive_from) (cp_os : c_pre6.incarnation.outstanding_since = self5.incarnation.outstanding_since)
+    (cp_kaf : c_pre6.incarnation.keep_alive_from = self5.incarnation.keep_alive_from) (cp_os : c_pre6.incarnation.retrans.retry_since = self5.incarnation.retrans.retry_since)
     (cp_reo : c_pre6.reopen = self5.reopen) (cp_rxt : c_pre6.incarnation.send_cold.rxt = self5.incarnation.send_cold.rxt)
     (cp_tw : c_pre6.incarnation.timers.time_wait = self5.incarnation.timers.time_wait) (cp_ack : c_pre6.incarnation.timers.ack = self5.incarnation.timers.ack)
     (cp_id : c_pre6.incarnation.timers.idle = self5.incarnation.timers.idle)
@@ -523,7 +523,7 @@ theorem sent_step6_idle {B E : Type}
     (cp_ret : timerReached c_pre6.incarnation.timers.retransmit now ≤ timerReached self5.incarnation.timers.retransmit now)
     (cp_lka : c_pre6.incarnation.last_keep_alive = self5.incarnation.last_keep_alive)
     (s5_st : self5.incarnation.state = self3.incarnation.state) (s5_kao : self5.incarnation.keep_alive_owed = self2.incarnation.keep_alive_owed)
-    (s5_kaf : self5.incarnation.keep_alive_from = self2.incarnation.keep_alive_from) (s5_os : self5.incarnation.outstanding_since = self2.incarnation.outstanding_since)
+    (s5_kaf : self5.incarnation.keep_alive_from = self2.incarnation.keep_alive_from) (s5_os : self5.incarnation.retrans.retry_since = self2.incarnation.retrans.retry_since)
     (s5_pr : self5.incarnation.probes_unanswered = self2.incarnation.probes_unanswered)
     (s5_iss : self5.incarnation.send.iss = c.incarnation.send.iss) (s5_una : self5.incarnation.send.una = c.incarnation.send.una)
     (_s5_nxt : self5.incarnation.send.next = next1) (s5_max : self5.incarnation.send.max = max1) (s5_win : self5.incarnation.send.window = c.incarnation.send.window)
@@ -567,9 +567,9 @@ theorem sent_step6_idle {B E : Type}
               TcpEffect.resendLeft c_pre6 = true) := by
           rw [a17]
           obtain ⟨⟨hka_t, hka_f⟩, hos_t, hos_f⟩ := hs2_idle hon
-          have hos_pair : (c.incarnation.send.una.val < c.incarnation.send.max.val → c_pre6.incarnation.outstanding_since = c.incarnation.outstanding_since) ∧
+          have hos_pair : (c.incarnation.send.una.val < c.incarnation.send.max.val → c_pre6.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since) ∧
               (c.incarnation.send.max.val ≤ c.incarnation.send.una.val → c.incarnation.send.una.val < c_pre6.incarnation.send.max.val →
-                c_pre6.incarnation.outstanding_since = now) := by
+                c_pre6.incarnation.retrans.retry_since = now) := by
             refine ⟨fun hcm => ?_, fun hle hgt => ?_⟩
             · rw [cp_os, s5_os]
               exact hos_f (by rintro ⟨_, heq⟩; have := congrArg UScalar.val heq; omega)

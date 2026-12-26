@@ -221,7 +221,7 @@ structure IdleDueKept {B E : Type} (c c' : conn.Conn B E) : Prop where
     incarnation.keep_alive_owed := c'.incarnation.keep_alive_owed
     incarnation.keep_alive_from := c'.incarnation.keep_alive_from
     incarnation.ack_owed := c'.incarnation.ack_owed
-    incarnation.outstanding_since := c'.incarnation.outstanding_since
+    incarnation.retrans.retry_since := c'.incarnation.retrans.retry_since
     incarnation.timers := c'.incarnation.timers
     incarnation.keep_alive_at := c'.incarnation.keep_alive_at
     incarnation.user_timeout_at := c'.incarnation.user_timeout_at }
@@ -245,14 +245,14 @@ theorem alive_idle_due_spec {B E : Type}
     (hwf_tx : RingWf lwB c.send_buffer) (hwf_rx : RingWf lwB c.recv_buffer) :
     ∃ closed c', alive.Conn.idle_due bR bM eR eM c now = ok (closed, c') ∧
       (closed = true → IdleDueClosed lwB c c') ∧ (closed = false → IdleDueKept c c') := by
-  obtain ⟨gap, gapCall, -⟩ := ok_of_spec (sub0_spec now c.incarnation.outstanding_since)
+  obtain ⟨gap, gapCall, -⟩ := ok_of_spec (sub0_spec now c.incarnation.retrans.retry_since)
   have armed : ∀ c1 : conn.Conn B E,
       c1 = { c with
         incarnation.keep_alive_owed := c1.incarnation.keep_alive_owed
         incarnation.keep_alive_from := c1.incarnation.keep_alive_from
         incarnation.ack_owed := c1.incarnation.ack_owed
         incarnation.timers := c1.incarnation.timers
-        incarnation.outstanding_since := c1.incarnation.outstanding_since } →
+        incarnation.retrans.retry_since := c1.incarnation.retrans.retry_since } →
       TcpEffect.DelayedAck c c1 →
       c1.incarnation.timers.retransmit = c.incarnation.timers.retransmit →
       c1.incarnation.timers.time_wait = c.incarnation.timers.time_wait →
@@ -271,7 +271,7 @@ theorem alive_idle_due_spec {B E : Type}
     show t.wake.val = min t.retransmit.val (min t.ack.val (min t.time_wait.val (min t.persist.val t.idle.val)))
     rw [hret, hack, htw, hpers]; exact hwake
   have rearmed : ∀ r0 : conn.Conn B E,
-      r0 = { c with incarnation.outstanding_since := r0.incarnation.outstanding_since } →
+      r0 = c →
       ∃ closed c2, TcpEffect.IdleDueRearm bR bM eR eM r0 now (closed, c2) ∧
         (closed = true → IdleDueClosed lwB c c2) ∧ (closed = false → IdleDueKept c c2) := by
     intro r0 hr0
@@ -337,7 +337,7 @@ theorem alive_idle_due_spec {B E : Type}
     · have utTrue :
           ((c.incarnation.user_timeout_at <= now) && (c.incarnation.user_timeout_at < seq.FAR)) = true :=
         timedOut.resolve_right (fun far => far.not_answered answered)
-      obtain ⟨closed, c2, rearm, hcl, hkp⟩ := rearmed { c with incarnation.outstanding_since := now } rfl
+      obtain ⟨closed, c2, rearm, hcl, hkp⟩ := rearmed c rfl
       exact ⟨closed, c2, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
           (.answered gapCall (by rw [TcpLayerTier1.reached_eq_le_lt, utTrue]) (TcpLayerTier1.seq_reached_eq _ _) answered rearm),
         hcl, hkp⟩

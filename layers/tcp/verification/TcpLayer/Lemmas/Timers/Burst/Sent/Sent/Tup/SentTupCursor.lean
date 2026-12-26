@@ -239,7 +239,7 @@ theorem sent_tup_facts_with_timer {B E : Type}
       (self5.incarnation.probe_answered = conn.Answered.Yes ∧ cp.incarnation.probe_answered = conn.Answered.No)) ∧
     cp.reset = self5.reset ∧ cp.settings.keep_alive_ms = self5.settings.keep_alive_ms ∧
     cp.settings.user_timeout_ms = self5.settings.user_timeout_ms ∧ cp.incarnation.last_heard = self5.incarnation.last_heard ∧
-    cp.incarnation.keep_alive_from = self5.incarnation.keep_alive_from ∧ cp.incarnation.outstanding_since = self5.incarnation.outstanding_since ∧
+    cp.incarnation.keep_alive_from = self5.incarnation.keep_alive_from ∧ cp.incarnation.retrans.retry_since = self5.incarnation.retrans.retry_since ∧
     cp.reopen = self5.reopen ∧ cp.incarnation.send_cold.rxt = self5.incarnation.send_cold.rxt ∧
     (cp.incarnation.timers.time_wait = self5.incarnation.timers.time_wait ∧
       cp.incarnation.tw_at_far = self5.incarnation.tw_at_far) ∧ cp.incarnation.timers.ack = self5.incarnation.timers.ack ∧
@@ -551,7 +551,7 @@ theorem sent_tup_facts_with_timer {B E : Type}
       htup2_f.rtt, htup2_f.isn, htup2_f.probes_unanswered,
       htup2_f.probe_answered, htup2_f.reset, htup2_f.keep_alive_ms,
       htup2_f.user_timeout_ms, htup2_f.last_heard,
-      htup2_f.keep_alive_from, htup2_f.outstanding_since,
+      htup2_f.keep_alive_from, htup2_f.retry_since,
       htup2_f.reopen, htup2_f.rxt,
       htup2_f.time_wait, htup2_f.ack,
       htup2_f.idle, htup2_f.deferred_bit,

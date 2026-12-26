@@ -207,6 +207,7 @@ def WaitingBackoff {B E : Type}
       incarnation.timers.retransmit := deadline, incarnation.rtt := rtt,
       incarnation.congestion.recover := marked.incarnation.send.una,
       incarnation.keep_alive_owed := conn.KeepAlive.No,
+      incarnation.cold_mask := TcpEffect.backoffColdMask marked,
       incarnation.send_cold.sack_dups := 0#u8 }
     (marked.incarnation.idle = .Off ∧ after = backed) ∨
     (marked.incarnation.idle = .On ∧ ∃ (ko : conn.KeepAlive) (ackOwed : Bool)
@@ -268,6 +269,7 @@ theorem retransmit_rto_waiting {B E : Type}
       incarnation.timers.retransmit := deadline, incarnation.rtt := rtt,
       incarnation.congestion.recover := marked.incarnation.send.una,
       incarnation.keep_alive_owed := conn.KeepAlive.No,
+      incarnation.cold_mask := TcpEffect.backoffColdMask marked,
       incarnation.send_cold.sack_dups := 0#u8 }
   have sameEstimate : (RttProofs.tcp rtt).estimate = (RttProofs.tcp marked.rtt).estimate := by
     rw [exactState]

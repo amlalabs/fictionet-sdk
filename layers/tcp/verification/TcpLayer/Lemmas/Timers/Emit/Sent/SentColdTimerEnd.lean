@@ -216,7 +216,7 @@ theorem sent_cold_tail_spec {B E : Type}
       hr1_eqs.agreed, hr1_eqs.karn, hr1_eqs.reports, hr1_eqs.reopen,
       hr1_eqs.sacked, hr1_eqs.cc, hr1_eqs.now, hr1_eqs.last_send,
       hr1_eqs.keep_alive_ms, hr1_eqs.user_timeout_ms, hr1_eqs.keep_alive_at, hr1_eqs.user_timeout_at,
-      hr1_eqs.outstanding_since, hr1_eqs.retrans_clocks, hr1_eqs.r1_advised, hr1_eqs.retransmissions,
+      hr1_eqs.retry_since, hr1_eqs.retrans_clocks, hr1_eqs.r1_advised, hr1_eqs.retransmissions,
       hr1_eqs.r2_ms, hr1_eqs.r2_syn_ms,
       (congrArg conn.EcnState.timer_hold hr1_eqs.ecn :),
       (congrArg conn.EcnState.ece_owed hr1_eqs.ecn :),
@@ -361,7 +361,7 @@ theorem sent_cold_spec {B E : Type}
       row'.settings.user_timeout_ms = row.settings.user_timeout_ms ∧
       row'.incarnation.keep_alive_at = row.incarnation.keep_alive_at ∧
       row'.incarnation.user_timeout_at = row.incarnation.user_timeout_at ∧
-      row'.incarnation.outstanding_since = row.incarnation.outstanding_since ∧
+      row'.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since ∧
       row'.incarnation.retrans.una_since = row.incarnation.retrans.una_since ∧
       row'.incarnation.retrans.r1_advised = row.incarnation.retrans.r1_advised ∧
       row'.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions ∧
@@ -412,7 +412,7 @@ theorem sent_cold_spec {B E : Type}
         row'.incarnation.last_send = row.incarnation.last_send ∧ row'.settings.keep_alive_ms = row.settings.keep_alive_ms ∧
         row'.settings.user_timeout_ms = row.settings.user_timeout_ms ∧ row'.incarnation.keep_alive_at = row.incarnation.keep_alive_at ∧
         row'.incarnation.user_timeout_at = row.incarnation.user_timeout_at ∧
-        row'.incarnation.outstanding_since = row.incarnation.outstanding_since ∧
+        row'.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since ∧
         row'.incarnation.retrans.una_since = row.incarnation.retrans.una_since ∧
         row'.incarnation.retrans.r1_advised = row.incarnation.retrans.r1_advised ∧
         row'.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions ∧ row'.settings.r2_ms = row.settings.r2_ms ∧

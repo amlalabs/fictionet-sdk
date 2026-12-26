@@ -27,17 +27,14 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Prefix
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdRetryFields
 
-/-! # `Conn::sent` on the wire clock `una_since` and the idle clock `outstanding_since`
+/-! # `Conn::sent` on the wire clock `una_since`
 
-Facts of the translated `output.Conn.sent` alone, with no row invariant and no log.
+Fact of the translated `output.Conn.sent` alone, with no row invariant and no log.
 
 * `sent_wire_cases`: the wire clock is kept when data was outstanding before the send, and set to
   `now` when nothing was outstanding and the send grows SND.MAX (`output.rs`, `sent`: `una_since`
   is written only under `rearm`, `idle_before && end > prev_max`), with or without a deferred first
-  handoff.
-* `sent_outstanding_cases`: with the idle state on, `outstanding_since` is set to `now` by a send
-  that occupies sequence space with nothing outstanding, and kept otherwise (`alive.rs`,
-  `idle_sent`); no later step of `sent` writes it. -/
+  handoff. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -56,26 +53,23 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- The tail of `sent` after the tuple step keeps `outstanding_since` and the send state. -/
-theorem after_tuple_outstanding (before sent : conn.Conn B E) (plan : output.Plan)
+/-- The tail of `sent` after the tuple step keeps the send state. -/
+theorem after_tuple_send (before sent : conn.Conn B E) (plan : output.Plan)
     (synFin : U8) (prevMax endSeq now : U64) (idle timerChanged : Bool)
     (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle
       timerChanged = ok sent) :
-    sent.incarnation.outstanding_since = before.incarnation.outstanding_since ∧
-      sent.incarnation.send = before.incarnation.send := by
+    sent.incarnation.send = before.incarnation.send := by
   unfold sentAfterTuple at remainder
   obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
-  have coldKept : coldRow.incarnation.outstanding_since = before.incarnation.outstanding_since ∧
-      coldRow.incarnation.send = before.incarnation.send := by
+  have coldKept : coldRow.incarnation.send = before.incarnation.send := by
     split at coldRun
     · split at coldRun
       · split at coldRun
         · have F := sent_cold_fields iR iM eR eM before coldRow plan prevMax endSeq now coldRun
           rw [F.1]
-          exact ⟨rfl, rfl⟩
-        · obtain rfl := ok_inj coldRun; exact ⟨rfl, rfl⟩
-      · obtain rfl := ok_inj coldRun; exact ⟨rfl, rfl⟩
-    · obtain rfl := ok_inj coldRun; exact ⟨rfl, rfl⟩
+        · obtain rfl := ok_inj coldRun; rfl
+      · obtain rfl := ok_inj coldRun; rfl
+    · obtain rfl := ok_inj coldRun; rfl
   obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
   obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
   simp only [uncurry_apply_pair] at tail
@@ -87,26 +81,22 @@ theorem after_tuple_outstanding (before sent : conn.Conn B E) (plan : output.Pla
   let beforeIdle := { coldRow with incarnation.timers.persist := persist }
   have idleRun' : (if idle then alive.Conn.arm_idle iR iM eR eM beforeIdle else ok beforeIdle) =
       ok self6 := idleRun
-  have idleKept : self6.incarnation.outstanding_since = coldRow.incarnation.outstanding_since ∧
-      self6.incarnation.send = coldRow.incarnation.send := by
+  have idleKept : self6.incarnation.send = coldRow.incarnation.send := by
     cases idle with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at idleRun'
       obtain rfl := ok_inj idleRun'
-      exact ⟨rfl, rfl⟩
+      rfl
     | true =>
       simp only [↓reduceIte] at idleRun'
       obtain ⟨_, _, _, _, executed, _⟩ :=
         TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM beforeIdle
       rw [idleRun'] at executed
       obtain rfl := ok_inj executed
-      exact ⟨rfl, rfl⟩
-  have sentKept : sent.incarnation.outstanding_since = self6.incarnation.outstanding_since ∧
-      sent.incarnation.send = self6.incarnation.send := by
+      rfl
+  have sentKept : sent.incarnation.send = self6.incarnation.send := by
     rw [tailShape.1, tailShape.2.1]
-    exact ⟨rfl, rfl⟩
-  exact ⟨sentKept.1.trans (idleKept.1.trans coldKept.1),
-    sentKept.2.trans (idleKept.2.trans coldKept.2)⟩
+  exact sentKept.trans (idleKept.trans coldKept)
 
 /-- The retry block of `sent` on the wire clock: kept when data was outstanding before the send,
 `now` when nothing was and the send grows SND.MAX. -/
@@ -228,8 +218,8 @@ theorem sent_wire_cases (now : U64) (old sent : conn.Conn B E) (built : output.B
       old.incarnation.send.max now tc1 tuple tupleRun
     exact congrArg conn.Sending.max this.2.1
   have maxSent : sent.incarnation.send.max = (tupToConn tuple).incarnation.send.max :=
-    congrArg conn.Sending.max (after_tuple_outstanding iR iM eR eM _ sent built.plan _ _ _ _ _ _
-      remainder).2
+    congrArg conn.Sending.max (after_tuple_send iR iM eR eM _ sent built.plan _ _ _ _ _ _
+      remainder)
   have max5 : self5.incarnation.send.max = max1 := by rw [shape5]
   rw [maxSent, maxTup, max5] at grows
   have hv : old.incarnation.send.max.val = old.incarnation.send.una.val := by rw [heq]
@@ -241,39 +231,6 @@ theorem sent_wire_cases (now : U64) (old sent : conn.Conn B E) (built : output.B
     rw [e] at big
     omega
   exact start heq ne big
-
-/-- **`Conn::sent` on `outstanding_since`.** With the idle state on, a send that occupies
-sequence space with nothing outstanding before it starts the clock at `now`; any other send keeps
-it. -/
-theorem sent_outstanding_cases (now : U64) (old sent : conn.Conn B E) (built : output.Built)
-    (hrto : 1000 ≤ old.incarnation.rtt.rto.val)
-    (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
-    old.incarnation.idle = .On →
-      (((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧
-          old.incarnation.send.max = old.incarnation.send.una) →
-        sent.incarnation.outstanding_since = now) ∧
-      (¬ ((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧
-          old.incarnation.send.max = old.incarnation.send.una) →
-        sent.incarnation.outstanding_since = old.incarnation.outstanding_since) := by
-  apply sent_walk_prefix iR iM eR eM now old sent built run
-  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe idleFields _lka
-    _newState _reopen _established _finState _endVal _endNe _next _max _acked _unacked tupleRun
-    remainder _hs1cold hon
-  have os5 : self5.incarnation.outstanding_since = self2.incarnation.outstanding_since := by
-    rw [shape5, shape4, shape3]
-  have rto5 : 1000 ≤ self5.incarnation.rtt.rto.val := by
-    have e : self5.incarnation.rtt = old.incarnation.rtt := by
-      rw [shape5, shape4, shape3, shape2, shape1]
-    rw [e]; exact hrto
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, osTup, _⟩ :=
-    (sent_tup_facts_with_timer iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1
-      rto5 tuple tupleRun).1
-  have osSent := (after_tuple_outstanding iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder).1
-  have chain : sent.incarnation.outstanding_since = self2.incarnation.outstanding_since :=
-    osSent.trans (osTup.trans os5)
-  obtain ⟨_, start, keep⟩ := idleFields hon
-  exact ⟨fun h => chain.trans (start h), fun h => chain.trans (keep h)⟩
 
 end Native
 

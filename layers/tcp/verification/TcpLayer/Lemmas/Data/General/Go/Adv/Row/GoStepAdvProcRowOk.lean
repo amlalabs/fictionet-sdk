@@ -249,7 +249,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have o_rlo := (hwf.connected hft).rto_min
   have o_rhi := (hwf.connected hft).rto_max
   have o_kaf := (hwf.connected hft).keep_alive_from
-  have o_os := (hwf.connected hft).outstanding_since
+  have o_os := (hwf.connected hft).retry_since
   have o_lh := (hwf.connected hft).last_heard
   have o_fin := (hwf.connected hft).fin_sent
   have hroom := (hwf.connected hft).window_storage
@@ -326,8 +326,8 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     rcases a_ps with h | h <;> rw [h]
     · exact o_ps
     · exact Or.inl rfl
-  have w_outstanding : c2.outstanding_since.val ≤ c.now.val := by
-    change c2.incarnation.outstanding_since.val ≤ c.now.val
+  have w_outstanding : c2.retrans.retry_since.val ≤ c.now.val := by
+    change c2.incarnation.retrans.retry_since.val ≤ c.now.val
     rcases a_os with h | h
     · rw [h]; exact o_os
     · rw [h]
@@ -595,7 +595,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hretrans_sync : Fld.retrans_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc' := by
     by_cases hpart : ack.val < c.send.max.val
-    · obtain ⟨-, p_r1, p_os⟩ := a_part hpart
+    · obtain ⟨-, p_r1, -⟩ := a_part hpart
       have p_us : c2.retrans.una_since = c.now := a_us.1
       have hold := (hmatch0.snd_sync hft hiss_max0).2.1
       have hsnd' : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
@@ -621,16 +621,12 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       have r_ack : x.seg.header.flags.ack = true := by rw [hx]; exact hack
       have r_since : c'.retrans.una_since.val = x.t := by rw [t_retrans, p_us, hx]; rfl
       have r_r1 : c'.retrans.r1_advised = false := by rw [t_retrans]; exact p_r1
-      have r_os : c'.idle = .On → c'.outstanding_since = c'.retrans.una_since := by
-        intro hon
-        rw [t_os, t_retrans, p_us]
-        exact p_os (k_idle.symm.trans hon)
       have r_probe : c'.send.window = 0#u64 → c'.retrans.probe_since = seq.FAR := by
         intro hw
         rw [t_retrans]
         exact w_probe (by rw [← t_send]; exact hw)
       have h := TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_retrans_sync hes hsnd' hmoved r_iss
-        r_flight r_tw r_ack hact_x r_since r_r1 r_os r_probe
+        r_flight r_tw r_ack hact_x r_since r_r1 r_probe
       rw [hinc']
       exact h
     · intro _ hlt
@@ -708,7 +704,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hidl_dl := hNB.idle_deadlines_exact at_ c hslot
   have hidle_cl : (c'.user_timeout_at ≠ seq.FAR →
         c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
-        (c'.send.una.val < c'.send.max.val ∨
+        (TcpEffect.undelivered c' = true ∨
           (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val))) ∧
       (c'.timers.idle ≠ seq.FAR →
         IdleEligibleOrUserTimeoutActive c' ∧

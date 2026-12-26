@@ -515,7 +515,6 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
   | .retrans_sync => HasFourTuple row.state → row.send.una.val < row.send.max.val →
     stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some row.retrans.una_since.val ∧
-    (row.idle = conn.Idle.On → row.outstanding_since = row.retrans.una_since) ∧
     (row.send.window = 0#u64 →
       rtoProbeSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
         (if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val)) ∧

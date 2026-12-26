@@ -549,7 +549,7 @@ theorem receive_taken
           rw [show row1.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq], hr_state,
               show row1.probe_answered = row.probe_answered from by rw [hrow'_eq],
               show row1.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq], hr_send,
-              show row1.outstanding_since = row.outstanding_since from by rw [hrow'_eq],
+              show row1.retrans.retry_since = row.retrans.retry_since from by rw [hrow'_eq],
               show row1.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq],
               show row1.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq],
               show row1.last_heard = row.last_heard from by rw [hrow'_eq],
@@ -633,7 +633,7 @@ theorem receive_taken
         have rtoHigh := hfw.rto_max
         have keepAliveTime := hfw.keep_alive_from
         have unaTime := hfw.una_since
-        have outstandingTime := hfw.outstanding_since
+        have outstandingTime := hfw.retry_since
         have heardTime := hfw.last_heard
         have checksum := hfw.tx_checksum_mtu
         have congestion := hfw.congestion_wf
@@ -661,7 +661,7 @@ theorem receive_taken
           by rw [hr_rto]; exact rtoHigh,
           by rw [show row1.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq], hr_now]; exact keepAliveTime.trans hnow_mono,
           by rw [show row1.retrans = row.retrans from by rw [hrow'_eq], hr_now]; exact unaTime.trans hnow_mono,
-          by rw [show row1.outstanding_since = row.outstanding_since from by rw [hrow'_eq], hr_now]; exact outstandingTime.trans hnow_mono,
+          by rw [show row1.retrans.retry_since = row.retrans.retry_since from by rw [hrow'_eq], hr_now]; exact outstandingTime.trans hnow_mono,
           by rw [show row1.last_heard = row.last_heard from by rw [hrow'_eq], hr_now]; exact heardTime.trans hnow_mono,
           by unfold TxChecksumAndMtuOk; rw [hr_ends, show row1.tx_base_sum = row.tx_base_sum from by rw [hrow'_eq], show row1.tx_max_len = row.tx_max_len from by rw [hrow'_eq]]; exact checksum,
           by rw [show row1.congestion = row.congestion from by rw [hrow'_eq], show row1.cc = row.cc from by rw [hrow'_eq]]; exact congestion,

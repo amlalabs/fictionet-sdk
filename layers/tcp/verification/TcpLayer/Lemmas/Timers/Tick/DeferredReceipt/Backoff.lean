@@ -1,4 +1,6 @@
 import TcpLayer.Inv.TopInv.RtoFloor
+import TcpLayer.Lemmas.Row.Recovery.Waits
+import TcpLayer.Lemmas.Timers.Tick.Row.Unexpired
 import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Data.General.Env.Trace
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Backoff.Records
@@ -93,6 +95,7 @@ theorem deferred_backoff_branch
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok row1)
+    (idle : IdleNoClose row now)
     (hready : DeferredReady row rowI ready now)
     (hrto : output.Conn.retransmit_timeout mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -229,7 +232,7 @@ theorem deferred_backoff_branch
           (∀ reduced : U64, { marked.ecn with reduced_until := reduced } =
             { row.ecn with timer_hold := false, reduced_until := reduced }) ∧
           marked.probes_unanswered = row.probes_unanswered ∧ marked.last_heard = row.last_heard ∧
-          marked.outstanding_since = row.outstanding_since ∧ marked.tw_at_far = row.tw_at_far ∧
+          marked.retrans.retry_since = row.retrans.retry_since ∧ marked.tw_at_far = row.tw_at_far ∧
           marked.ack_delay_ms = row.ack_delay_ms ∧ marked.challenge = row.challenge ∧
           marked.tx_base_sum = row.tx_base_sum ∧ marked.tx_max_len = row.tx_max_len ∧
           marked.tos = row.tos ∧ marked.hop_limit = row.hop_limit ∧ marked.nagle = row.nagle ∧
@@ -246,7 +249,7 @@ theorem deferred_backoff_branch
             rr.generation, rr.ends, rr.bound, rr.reset, rr.congestion, rr.cc, rr.agreed,
             rr.recv, rr.recv_cold, rr.send_buffer, rr.recv_buffer, rr.early, rr.sacked,
             rr.karn, rr.resend, hready.ecn_with_reduction, rr.probes_unanswered, rr.last_heard,
-            rr.outstanding_since, rr.tw_at_far, rr.ack_delay_ms, rr.challenge, rr.tx_base_sum,
+            rr.retrans.retry_since, rr.tw_at_far, rr.ack_delay_ms, rr.challenge, rr.tx_base_sum,
             rr.tx_max_len, rr.tos, rr.hop_limit, rr.nagle, rr.has_rx_ack_window,
             rr.last_rx_ack_window, rr.ts_recent, rr.last_ack_sent,
             rr.timers_time_wait, rr.timers_persist, rr.owes,
@@ -332,7 +335,7 @@ theorem deferred_backoff_branch
           send_cold := by show { marked.send_cold with sack_dups := 0#u8 } = _; rw [hmarkedSc, rr.send_cold]
           recv := m19, recv_cold := m20, send_buffer := m21, recv_buffer := m22, early := m23,
           sacked := m24, karn := m25, resend := m26, ecn := by simp [m27, m2], probes_unanswered := m28,
-          last_heard := m29, outstanding_since := m30, tw_at_far := m31, ack_delay_ms := m32,
+          last_heard := m29, retry_since := m30, tw_at_far := m31, ack_delay_ms := m32,
           challenge := m33, tx_base_sum := m34, tx_max_len := m35, tos := m36, hop_limit := m37,
           nagle := m38, has_rx_ack_window := m39, last_rx_ack_window := m40, ts_recent := m41,
           last_ack_sent := m42, timers_retransmit := rfl, timers_time_wait := m44, owes := m47,
@@ -388,9 +391,12 @@ theorem deferred_backoff_branch
     have entryTimes := TcpLayerTopRecoverable.entries_time_le_of_hostReads hR hhost_t hnm inc hmem
     have retryLe : row.retrans.retry_since.val ≤ now.val :=
       clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le entryTimes o origin
+    have unexpired := TcpLayerTopTimersTickRow.unexpired_at_retransmit hS hm hft hntw
+      (hrec.waits hm hft hiss (by rw [huna]) (by rw [huna]; omega)) (hRel.no_wire_close_entries hR hm hmem)
+      idle.1 idle.2.1 ⟨hret, hretFar⟩
     obtain ⟨hok', hno', hproto'⟩ := deferred_backoff_ok hm hft hntw hiss huna hdef
       hS.retrans_limits_wf hrec horig retryLe (hps.imp id (fun h0 => h0.trans hle))
-      hret hnoR2 hok htimes harmed
+      hret unexpired hnoR2 hok htimes harmed
     let inc' : Inc Msg := Inc.appendOwn inc (entriesB.map Ev.entry)
     let cs' : Nat → List (Inc Msg) := TcpLayerTopTimersTickReads.csAppend cs nm pre inc (entriesB.map Ev.entry)
     have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -545,7 +551,7 @@ theorem deferred_backoff_branch
         simpa only [rowPendingReports, hB] using hp0
     have hidleBounds :
         (row1.user_timeout_at ≠ seq.FAR → row1.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple row1.state ∧
-          (row1.send.una.val < row1.send.max.val ∨
+          (TcpEffect.undelivered row1 = true ∨
             (row1.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row1.probes_unanswered.val))) ∧
         (row1.timers.idle ≠ seq.FAR → IdleEligibleOrUserTimeoutActive row1 ∧
           ∃ t_arm, t_arm ≤ row1.now.val ∧ t_arm < row1.timers.idle.val) ∧
@@ -602,6 +608,7 @@ theorem deferred_backoff_branch
           incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
           incarnation.congestion.recover := marked.incarnation.send.una,
           incarnation.send_cold.sack_dups := 0#u8,
+          incarnation.cold_mask := TcpEffect.backoffColdMask marked,
           incarnation.timers.retransmit := deadline, incarnation.rtt := rtt',
           incarnation.keep_alive_owed := ko,
           incarnation.ack_owed := ackOwed,
@@ -727,7 +734,7 @@ theorem deferred_backoff_branch
               (fun hl => absurd (hwf.state.symm.trans hl) (ne_listen_of_ft hft))
               (fun _ => (w.connected hft).frame hwf.send hwf.recv hwf.agreed hwf.send_buffer
                 hwf.recv_buffer hisn1 hwf.ends hwf.tx_base_sum hwf.tx_max_len hwf.rtt_config hunaSinceEq
-                hprobeSinceEq hwf.outstanding_since hwf.last_heard (by rw [hwf.now]; exact hle)
+                hprobeSinceEq hwf.retry_since hwf.last_heard (by rw [hwf.now]; exact hle)
                 (by rw [hwf.rtt]; exact hrttBnd) (by rw [hwf.rtt]; exact hrtoLo) (by rw [hwf.rtt]; exact hrtoHi)
                 (by rw [hwf.now]; exact hkeepFromNow)
                 (by rw [hwf.congestion, hwf.cc]; unfold CongestionWf; exact ⟨hcw.1, h1.trans hiss, Nat.lt_of_le_of_lt (h3.trans h4) h5⟩)

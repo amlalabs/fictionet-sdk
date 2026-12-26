@@ -235,7 +235,7 @@ theorem slotInv_after_idleRestart
             by rw [hframe.rtt]; exact a19, by rw [hframe.rtt]; exact a20,
             by rw [hframe.keep_alive_from, hframe.now]; exact a21,
             by rw [hframe.retrans, hframe.now]; exact a22,
-            by rw [hframe.outstanding_since, hframe.now]; exact a23,
+            by rw [hframe.retry_since, hframe.now]; exact a23,
             by rw [hframe.last_heard, hframe.now]; exact a24,
             by simpa only [TxChecksumAndMtuOk, hframe.agreed, hframe.ends, hframe.send_cold,
               hframe.tx_base_sum, hframe.tx_max_len] using a25,
@@ -290,7 +290,7 @@ theorem slotInv_after_idleRestart
           RowReadyOrDeferred, hframe.owes, hframe.cold_mask,
           TcpEffect.halfOpenPassive, TcpEffect.inSynReceived, TcpLayerReturnsToListen.returnsToListen,
           TcpLayerReturnsToListen.openedPassive, TcpLayerReturnsToListen.noFin, hopened,
-          hframe.keep_alive_from, hframe.last_keep_alive, hframe.outstanding_since, hframe.last_heard, hframe.send,
+          hframe.keep_alive_from, hframe.last_keep_alive, hframe.retry_since, hframe.last_heard, hframe.send,
           hframe.retrans, hframe.probes_unanswered, hframe.now] using hold.idle_deadlines_exact
       rtt_min_floor := by rw [hframe.rtt_config]; exact hold.rtt_min_floor
       timers_wake_eq := by rw [hframe.timers]; exact hold.timers_wake_eq

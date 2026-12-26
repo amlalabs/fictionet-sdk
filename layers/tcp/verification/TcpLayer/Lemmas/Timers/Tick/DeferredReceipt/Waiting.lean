@@ -96,7 +96,7 @@ theorem waiting_backoff_idle_bounds
     (hutVal : after.user_timeout_at.val = userTimeoutDeadline after)
     (hidleVal : after.timers.idle.val = min after.keep_alive_at.val after.user_timeout_at.val) :
     (after.user_timeout_at ≠ seq.FAR → after.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple after.state ∧
-      (after.send.una.val < after.send.max.val ∨
+      (TcpEffect.undelivered after = true ∨
         (after.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ after.probes_unanswered.val))) ∧
     (after.timers.idle ≠ seq.FAR → IdleEligibleOrUserTimeoutActive after ∧
       ∃ t_arm, t_arm ≤ after.now.val ∧ t_arm < after.timers.idle.val) ∧
@@ -279,7 +279,7 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
     reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send (decide (row.send.una = row.send.iss)) }
   probes_unanswered : row1.probes_unanswered = row.probes_unanswered
   last_heard : row1.last_heard = row.last_heard
-  outstanding_since : row1.outstanding_since = row.outstanding_since
+  retry_since : row1.retrans.retry_since = row.retrans.retry_since
   tw_at_far : row1.tw_at_far = row.tw_at_far
   ack_delay_ms : row1.ack_delay_ms = row.ack_delay_ms
   challenge : row1.challenge = row.challenge
@@ -362,7 +362,7 @@ theorem waiting_parts_same {row rowI row1 marked : conn.Conn Bf Rn}
         hwf.generation, hwf.ends, hwf.bound, hwf.listener_port, hwf.reset, hwf.congestion, hwf.cc, hwf.agreed,
         hwf.send_cold, hwf.recv, hwf.recv_cold, hwf.send_buffer, hwf.recv_buffer,
         hwf.early, hwf.sacked, hwf.karn, hwf.resend, hwf.ecn, hwf.probes_unanswered, hwf.last_heard,
-        hwf.outstanding_since, hwf.tw_at_far, hwf.ack_delay_ms, hwf.challenge,
+        hwf.retry_since, hwf.tw_at_far, hwf.ack_delay_ms, hwf.challenge,
         hwf.tx_base_sum, hwf.tx_max_len, hwf.tos, hwf.hop_limit, hwf.nagle,
         hwf.has_rx_ack_window, hwf.last_rx_ack_window, hwf.ts_recent, hwf.last_ack_sent,
         hwf.timers_time_wait, hwf.now, hwf.probe_at, hwf.orphaned, hwf.ended, hle, and_self] }
