@@ -358,36 +358,24 @@ theorem reasm_free_other_exc_spec
       turns_valid := hfs.turns_valid }
   obtain ⟨r', hfree_post⟩ :=
     reasm_free_wf_exc_spec mem r idx hlaws hdm halign hhold_bound hidx hhold_ne hwf_slices
-  have hfree := hfree_post.ok_eq
-  have hwf' := hfree_post.wf
-  have hcnt' := hfree_post.count_eq
-  have hdm' := hfree_post.data_max_eq
-  have hhold' := hfree_post.holding_eq
-  have hrel := hfree_post.slices_after
-  obtain ⟨ss', bs', hsl'⟩ := hwf'.memSlices
-  have hss' := hsl'.slots_ref
-  have hbs' := hsl'.memory_ref
-  obtain ⟨hearl', hss'_len, hbs'_len, hss'_set, hother_mem⟩ := hrel ss bs ss' bs' hss hbs hss' hbs'
+  obtain ⟨ss', bs', hsl'⟩ := hfree_post.wf.memSlices
+  obtain ⟨hearl', hss'_len, hbs'_len, hss'_set, hother_mem⟩ :=
+    hfree_post.slices_after ss bs ss' bs' hss hbs hsl'.slots_ref hsl'.memory_ref
   have hidx_vl : idx.val < ss.val.length := by simp only [Slice.length] at hcnt; omega
   have hss'_val := hss'_set hidx_vl
-  refine ⟨r', { ok_eq := hfree, inv := ?_, count_eq := hcnt', data_max_eq := hdm', holding_eq := hhold' }⟩
-  refine
-    { wf := hwf'
-      pairwise := hpw
-      matchSlices := fun ss1 bs1 hss1 hbs1 => ?_
-      turnOrder := fun ss1 hss1 => by
-        rw [hss', Result.ok.injEq] at hss1; subst hss1
-        rw [hcnt']
-        exact hfs.turn_order.of_same (by simp only [Slice.length] at hcnt; omega) fun i hi hl hl' hact => by
-          have hget : ss'.val[i]'hl' = (ss.val.set idx.val { ss.val[idx.val]'hidx_vl with phase := .Free })[i]'(by
-              rw [← hss'_val]; exact hl') := by simp only [hss'_val]
-          rw [hget] at hact ⊢
-          by_cases heq : i = idx.val
-          · subst heq; rw [List.getElem_set_self] at hact; cases hact
-          · rw [List.getElem_set_ne (Ne.symm heq)] at hact ⊢
-            exact ⟨hact, rfl, rfl⟩ }
-  rw [hss', Result.ok.injEq] at hss1; subst hss1
-  rw [hbs', Result.ok.injEq] at hbs1; subst hbs1
+  refine ⟨r', ⟨hfree_post.ok_eq, ?_, hfree_post.count_eq, hfree_post.data_max_eq, hfree_post.holding_eq⟩⟩
+  refine ⟨hfree_post.wf, hpw, fun ss1 bs1 hss1 hbs1 => ?_, fun ss1 hss1 => by
+      rw [hsl'.slots_ref, Result.ok.injEq] at hss1; subst hss1; rw [hfree_post.count_eq]
+      exact hfs.turn_order.of_same (by simp only [Slice.length] at hcnt; omega) fun i hi hl hl' hact => by
+        have hget : ss'.val[i]'hl' = (ss.val.set idx.val { ss.val[idx.val]'hidx_vl with phase := .Free })[i]'(by
+            rw [← hss'_val]; exact hl') := by simp only [hss'_val]
+        rw [hget] at hact ⊢
+        by_cases heq : i = idx.val
+        · subst heq; rw [List.getElem_set_self] at hact; cases hact
+        · rw [List.getElem_set_ne (Ne.symm heq)] at hact ⊢; exact ⟨hact, rfl, rfl⟩⟩
+  rw [hsl'.slots_ref, Result.ok.injEq] at hss1; subst hss1
+  rw [hsl'.memory_ref, Result.ok.injEq] at hbs1; subst hbs1
+  have hcnt' := hfree_post.count_eq; have hdm' := hfree_post.data_max_eq
   refine ⟨hearl', ?_, ?_⟩
   · intro i hi hilen hact
     have hget : ss'.val[i]'hilen = (ss.val.set idx.val { ss.val[idx.val]'hidx_vl with phase := .Free })[i]'(by
@@ -694,30 +682,22 @@ theorem reasm_abandon_spec
         AbandonEntryPost mem cfg r qr idx k q r' := by
   intro ss hss
   obtain ⟨ss0, bs, hsl0⟩ := hinv.wf.memSlices
-  have hss0 := hsl0.slots_ref
-  have hbs := hsl0.memory_ref
-  have hcnt := hsl0.count_le
-  have huniq := hsl0.keys_distinct
+  have hss0 := hsl0.slots_ref; have hbs := hsl0.memory_ref
+  have hcnt := hsl0.count_le; have huniq := hsl0.keys_distinct
   rw [hss, Result.ok.injEq] at hss0; subst hss0
   have hidx_vl : idx.val < ss.val.length := by simp only [Slice.length] at hcnt; omega
   have hidx_act : (ss.val[idx.val]'hidx_vl).phase.isActive = true := hact ss hss hidx_vl
   obtain ⟨hearl, hact_qr, hqr_act⟩ := hinv.matchSlices ss bs hss hbs
   obtain ⟨q, hmem_q, hm_q⟩ := hact_qr idx.val hidx hidx_vl hidx_act
-  obtain ⟨r', habandon_post⟩ :=
-    reasm_abandon_wf_spec mem r idx hinv.wf hidx hact
-  have hab := habandon_post.ok_eq
-  have hwf' := habandon_post.wf
-  have hcnt' := habandon_post.count_eq
-  have hdm' := habandon_post.data_max_eq
-  have hearl' := habandon_post.earliest_eq
-  have hmem' := habandon_post.memory_eq
-  have hss_rel := habandon_post.slots_after
+  obtain ⟨r', habandon_post⟩ := reasm_abandon_wf_spec mem r idx hinv.wf hidx hact
+  have hab := habandon_post.ok_eq; have hwf' := habandon_post.wf
+  have hcnt' := habandon_post.count_eq; have hdm' := habandon_post.data_max_eq
+  have hearl' := habandon_post.earliest_eq; have hmem' := habandon_post.memory_eq
   obtain ⟨ss', bs', hsl'⟩ := hwf'.memSlices
-  have hss' := hsl'.slots_ref
-  have hbs' := hsl'.memory_ref
+  have hss' := hsl'.slots_ref; have hbs' := hsl'.memory_ref
   have hbs_eq : bs' = bs := by rw [hmem', hbs, Result.ok.injEq] at hbs'; exact hbs'.symm
   subst bs'
-  obtain ⟨hss'_len, hss'_set⟩ := hss_rel ss ss' hss hss'
+  obtain ⟨hss'_len, hss'_set⟩ := habandon_post.slots_after ss ss' hss hss'
   have hss'_val := hss'_set hidx_vl
   let k := keyOf (ss.val[idx.val]'hidx_vl).key
   let abSl : reasm.Slot := { ss.val[idx.val]'hidx_vl with phase := .Abandoned }
@@ -727,12 +707,8 @@ theorem reasm_abandon_spec
     have hlt_take : idx.val < (ss.val.take r.count.val).length := by
       rw [List.length_take]; simp only [Slice.length] at hcnt; omega
     have hsame : slotWakeOpt abSl = slotWakeOpt ((ss.val.take r.count.val)[idx.val]'hlt_take) := by
-      rw [List.getElem_take]
-      unfold slotWakeOpt
-      dsimp only [abSl]
-      rw [hidx_act]; rfl
-    symm
-    exact minWake_set_same_wake _ idx.val abSl hlt_take hsame
+      rw [List.getElem_take]; unfold slotWakeOpt; dsimp only [abSl]; rw [hidx_act]; rfl
+    exact (minWake_set_same_wake _ idx.val abSl hlt_take hsame).symm
   have hab_match : SlotMatches cfg r.data_max.val bs idx.val abSl k { q with abandoned := true } :=
     hm_q.frame [.slot .phase, .entry .abandoned] (by reasm_same) (by
       reasm_rest
