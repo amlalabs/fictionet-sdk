@@ -1,5 +1,5 @@
 import FictionetStack.Groups.Stack_path_mtu
-import IpLayer.Lemmas.Pmtu
+import IpLayer.Top.HeaderMost4
 import IpLayer.Top.HeaderSizes
 import IpLayer.Top.PathFloor
 import StackProofs.Top.Accept.ReadsStored
@@ -50,27 +50,12 @@ theorem pathMtu_reads (reached : PublicReached p state m) (ip : s.ip = m.base.ip
   have config := at_.hostConfig_eq
   rw [← ip] at config
   have most := inv.cfgOk.mtu_le
-  have least := (nativeConfigOk_mtu4_ge_68 inv.cfgOk).1
   have sum4 := header4
   have sum6 := header6
   unfold Stack.path_mtu
   cases to_ with
   | V4 a =>
-    obtain ⟨entries, view, learned, floor, -⟩ := inv.pmtu4
-    obtain ⟨payload, read, value⟩ := IpLayerPmtu.payload_max4_native _ _ entries view (core.num.U32.from_be_bytes a)
-    have limit := IpLayerPmtu.ipv4CacheAt_limit entries state.ifaceState.stack.ip.host.path_mtu_entries.1.val
-      c.mtu.val state.ifaceState.stack.ip.host.now
-      state.ifaceState.stack.ip.host.config.path_mtu_expiry_ms.1 (core.num.U32.from_be_bytes a)
-    rw [IpLayerPmtu.ipv4CacheAt, ← at_.aged, ← learned, IpLayerPmtu.limit_estimates4] at limit
-    have takes : payload.val + 20 = st.q.pmtu4.limit c.mtu.val (core.num.U32.from_be_bytes a).bv := by
-      have low := IpLayerPmtu.pathSlot4_floor entries state.ifaceState.stack.ip.host.path_mtu_entries.1.val
-        (core.num.U32.from_be_bytes a) fun row here some_ => (floor row here some_).1
-      rw [limit, value, inv.pmax.payload4]
-      split
-      · rename_i held
-        have := low held.1
-        omega
-      · omega
+    obtain ⟨payload, read, takes⟩ := inv.payload_limit4 at_.aged (destination := core.num.U32.from_be_bytes a)
     have small := inv.pmax.payload4
     have less := IpLayerPmtu.payload_max4_le read
     obtain ⟨mtu, added, is_⟩ := Library.ok_of_spec (U32.add_spec (x := payload)
