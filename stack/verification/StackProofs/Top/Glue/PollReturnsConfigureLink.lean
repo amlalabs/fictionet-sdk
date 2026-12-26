@@ -229,7 +229,7 @@ theorem linkRequestsRun_ethernet (c₀ : _root_.Link.Calls.Config) (now : U64) :
     let ⟨next, run, _, after⟩ := rel.set_ipv4_broadcasts_step addresses
     ⟨next, run, target, _, _, early, after⟩
   request := fun request ⟨_, _, _, early, rel⟩ =>
-    let ⟨next, _, _, _, run, _, _, after⟩ := rel.request6_step early request
+    let ⟨next, _, _, _, _, run, _, _, _, after⟩ := rel.request6_step early request
     ⟨next, run, now, _, _, Nat.le_refl _, after⟩
   rows4 := fun ⟨_, _, _, _, ⟨_, body⟩⟩ => body.at_target.inv.addrs4_len
   own := fun ⟨_, _, _, _, rel⟩ => rel.rows_fit
@@ -264,14 +264,5 @@ theorem linkRequestsRun_bareIpLog {ahead : Prop} (c₀ : _root_.Link.Calls.Confi
 theorem linkRequestsRun_bareIp (c₀ : _root_.Link.Calls.Config) (now : U64) :
     LinkRequestsRun now fun link => ∃ l h, BareIpConfigRel c₀ link l h :=
   linkRequestsRun_bareIpLog c₀ now
-
-#print axioms LinkRequestsRun.any_receive_limit
-#print axioms linkRequestsRun_ethernet
-#print axioms linkRequestsRun_noIpv6
-#print axioms linkRequestsRun_bareIp
-#print axioms LinkRequestsRun.withdraw4
-#print axioms LinkRequestsRun.settle_broadcasts
-#print axioms LinkRequestsRun.withdraw6
-#print axioms LinkRequestsRun.install6
 
 end StackGlue.Poll
