@@ -17,7 +17,7 @@ variable {M B E R O : Type} {s t : Tcp M B E R O}
 abbrev aside (s : Tcp M B E R O) : Option fictionet_interface_datagrams.TooBig × Bool := (s.too_big, s.text_untimed)
 
 /-- The lesson stays, and the mark stays if it was set. -/
-def AsideKept (s t : Tcp M B E R O) : Prop := t.too_big = s.too_big ∧ (s.text_untimed = true → t.text_untimed = true)
+abbrev AsideKept (s t : Tcp M B E R O) : Prop := t.too_big = s.too_big ∧ (s.text_untimed = true → t.text_untimed = true)
 
 theorem AsideKept.of_eq (same : aside t = aside s) : AsideKept s t :=
   ⟨congrArg Prod.fst same, fun marked => (congrArg Prod.snd same).trans marked⟩
