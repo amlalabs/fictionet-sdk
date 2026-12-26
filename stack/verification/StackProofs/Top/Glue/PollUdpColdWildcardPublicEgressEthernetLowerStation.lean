@@ -74,8 +74,8 @@ private theorem owe_up_station_kept {s s' : ArrayLink} {item : OwedUp} {b : Bool
     (h : Link.owe_up Mem s item = ok (b, s')) : StationKept s s' :=
   queue_up_station_kept h
 
-private theorem note_ns_evicted_station_kept {s s' : ArrayLink} {w : When}
-    (h : discovery.Link.note_ns_evicted Mem s w = ok s') : StationKept s s' := by
+private theorem note_ns_evicted_station_kept {s s' : ArrayLink} {row : nd.Neighbour6}
+    (h : discovery.Link.note_ns_evicted Mem s row = ok s') : StationKept s s' := by
   unfold discovery.Link.note_ns_evicted at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩

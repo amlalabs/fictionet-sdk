@@ -129,23 +129,12 @@ private theorem emit_ns_work_lt {s s' : ArrayLink} {eff : U64} {place : Usize} {
   have hnsLt : nsAtCount eff s' < nsAtCount eff s := by
     rw [← hframe]
     unfold nsAtCount
-    change (arrayMutBack s.nd.cache (put _)).val.countP (nsSlotCanSend eff s) <
-      s.nd.cache.val.countP (nsSlotCanSend eff s)
+    dsimp only
     rw [hb.2.2]
-    refine countP_set_lt s.nd.cache.val rpl.val hb.2.1 ?_ ?_
-    · rw [hentryEq]
-      unfold nsSlotCanSend
-      rw [ite_eq_right hn0Pred.1]
-      have hsp := hn0Pred.2.2
-      cases hw : n0.ns_spaced_from with
-      | Never => rfl
-      | At t =>
-        rw [hw] at hsp
-        simp only [whenSpaced, decide_eq_true_eq]
-        exact hsp
-    · unfold nsSlotCanSend
-      rw [hentryEq, ite_eq_right hn0Pred.1]
-      exact whenSpaced_at_self retransPos
+    refine LinkLayerTop.asksLeft_asked hb.2.1 (hentryEq ▸ hn0Pred.1) rfl ?_ (whenSpaced_at_self retransPos)
+    rw [hentryEq]
+    have spaced := hn0Pred.2.2
+    cases last : n0.ns_spaced_from <;> simp_all [whenSpaced]
   refine ⟨?_, by rw [← hframe], by rw [← hframe]⟩
   unfold lowerLinkWork
   have h1 : s'.owed_len = s.owed_len := by rw [← hframe]
@@ -320,7 +309,7 @@ private theorem write_request_work_lt {s s' : ArrayLink} {eff : U64} {out out' :
   have hRet : s'.nd.retrans_ms = s.nd.retrans_ms := by simpa [LinkRecord.Part.Same] using wr.keeps .ndRetransMs (by decide)
   have hNow' : s'.now = s.now := by simpa [LinkRecord.Part.Same] using wr.keeps .now (by decide)
   refine ⟨?_, hNow', hRet⟩
-  unfold lowerLinkWork dadAtCount nsAtCount nsSlotCanSend rsBurst
+  unfold lowerLinkWork dadAtCount nsAtCount rsBurst
   rw [hOwed, hOwn, hOwnLen, hCache, hUnheld, hSolAt, hSols, hRet]
   omega
 

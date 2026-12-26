@@ -133,8 +133,8 @@ theorem owe_up_station_same {s s' : ArrayLink} {item : OwedUp} {b : Bool}
     (h : Link.owe_up Mem s item = ok (b, s')) : StationSame s s' :=
   queue_up_station_same' h
 
-theorem note_ns_evicted_station_same {s s' : ArrayLink} {w : When}
-    (h : discovery.Link.note_ns_evicted Mem s w = ok s') : StationSame s s' := by
+theorem note_ns_evicted_station_same {s s' : ArrayLink} {row : nd.Neighbour6}
+    (h : discovery.Link.note_ns_evicted Mem s row = ok s') : StationSame s s' := by
   unfold discovery.Link.note_ns_evicted at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
