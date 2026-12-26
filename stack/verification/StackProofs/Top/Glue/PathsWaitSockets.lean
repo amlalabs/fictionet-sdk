@@ -1,7 +1,7 @@
 import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Top.Glue.PollEndWakeSweep
 import StackProofs.Top.Glue.PollEntrySocketSyncReplay
-import StackProofs.Top.Glue.PollNetTraceProfile
+import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollPublicReachedSettingsFrame
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllTransports
 import StackProofs.Top.Glue.SocketUdpDrains
