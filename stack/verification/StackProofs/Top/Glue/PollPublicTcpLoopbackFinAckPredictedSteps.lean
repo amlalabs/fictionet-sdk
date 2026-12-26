@@ -140,7 +140,7 @@ private theorem predicted_fin_window
       then seg.window.val else seg.window.val * 2 ^ row.incarnation.agreed.send_shift.val) := by
     rw [ite_eq_right (by rw [noSyn]; exact Bool.false_ne_true)]
     exact offeredValue
-  obtain ⟨win, l1, l2, taken, edge, mask, answered, outstanding, retrans, owes, ⟨timers, call, _⟩, _⟩ :=
+  obtain ⟨win, l1, l2, taken, edge, mask, answered, retrans, owes, ⟨timers, call, _⟩, _⟩ :=
     accept_ack_step4_take_window bRef bMut eRef eMut row row z seg row.incarnation.send.max offered
       (Nat.le_refl _) bound offeredHere rfl recv max window wl1 wl2 same
   let chosen : LoopbackTcpRow := { z with
@@ -154,7 +154,6 @@ private theorem predicted_fin_window
     incarnation.send.edge := edge
     incarnation.cold_mask := mask
     incarnation.probe_answered := answered
-    incarnation.retrans.retry_since := outstanding
     incarnation.retrans := retrans
     incarnation.timers := timers }
   have h : ({ z with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window }
