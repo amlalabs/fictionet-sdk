@@ -1,10 +1,10 @@
 import StackProofs.Top.Accept.AtRestRefused
 import StackProofs.Top.Accept.CallItems
 import StackProofs.Top.Accept.FinalDone
-import StackProofs.Top.Accept.FinalOpenTells
 import StackProofs.Top.Accept.FinalRecords
 import StackProofs.Top.Accept.FinalShows
 import StackProofs.Top.Accept.KeepsJoined
+import StackProofs.Top.Accept.LateRefused
 import StackProofs.Top.Accept.Replays
 import StackProofs.Top.Accept.RunStepsShown
 import StackProofs.Top.Accept.TellsJoined
@@ -80,7 +80,7 @@ theorem callReplays (s : Settings) (n : Nat) :
   exact ⟨step, recordsSeen seen items, told, CallRan.tcpNow g step, ran, hold, c.callShows hold, tells,
     fun sending =>
       { late :=
-          if took : step.refused = [] then stoodAfter.late sending took else FinalOpen.late c tells sending took
+          if took : step.refused = [] then stoodAfter.late sending took else c.lateRefused sending took
         left :=
           if took : step.refused = [] then stoodAfter.left ran.shown sending took else left_of_refused hold took _
         link := c.allDoneLink sending

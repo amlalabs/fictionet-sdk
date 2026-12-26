@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Arrive.OpenWithWaiter
+import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Tcp.ArriveRowWaiter
 import TcpLayer.Effect.Tcp.TimeWaitHandoff
 import TcpLayer.Top.Join.RowSteps
@@ -28,7 +29,8 @@ structure ArriveSteps (mem : memory.Memory M Bf Rn Rw Ow) (Ready Taken : conn.Co
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok next → Ready row next
   /-- A listener takes the connection of a cookie. -/
-  seated : ∀ {row next}, SameHolder row next → row.incarnation.state = .Listen → Ready row next
+  seated : ∀ {row next}, SameHolder row next → row.incarnation.state = .Listen →
+    next.incarnation.state = .SynReceived → Ready row next
   /-- TIME-WAIT hands its place over. -/
   ended : ∀ {row next}, SameHolder row next → next.incarnation.state = .Closed → Ready row next
   segment : ∀ {row next last key decoded text bytes network src dst ce tw now mtu reply floor}, SameHolder row last →
@@ -41,11 +43,12 @@ structure ArriveSteps (mem : memory.Memory M Bf Rn Rw Ow) (Ready Taken : conn.Co
     RowsKept mem before after →
     Tcp.take_predicted mem before i bytes seq ack w3 w4 offset header flags window now = ok (some answer, after) →
     RowsRel mem (fun _ => Taken) before after
-  /-- An ICMP error, after which the row may be closed. -/
+  /-- An ICMP error, after which the row may be closed or back in LISTEN. -/
   reported : ∀ {row next last message v6 quoted total ihl effect}, SameHolder row last →
     icmp.Conn.icmp_error_with_quote mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row message v6 quoted total ihl = ok (effect, next) → (effect = .Kept → last = next) → Taken row last
+      row message v6 quoted total ihl = ok (effect, next) → (effect = .Kept → last = next) →
+    (effect = .Abort → ¬ TcpEffect.Opened last.incarnation.state) → Taken row last
 
 namespace ArriveSteps
 
@@ -79,10 +82,10 @@ theorem ArriveSteps.holders : ArriveSteps mem SameHolder SameHolder where
   after := .trans
   clocked _ := .of_waiter (by keeps_row)
   ticked run := .of_waiter (TcpEffect.tick_waiter run)
-  seated same _ := same
+  seated same _ _ := same
   ended same _ := same
   segment same _ _ := same
   predicted kept _ := kept
-  reported same _ _ := same
+  reported same _ _ _ := same
 
 end TcpLayerTopJoin

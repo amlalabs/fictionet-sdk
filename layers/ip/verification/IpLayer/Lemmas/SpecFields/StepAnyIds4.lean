@@ -43,6 +43,17 @@ theorem StepAnyIds4.host {H : Hosts} {ch : Choices} {q q' : State} {e : Ev}
   cases q'
   simp_all
 
+/-- A step under `cfg` is one of `Hosts.fixed cfg`, between the two states with the IPv6 addresses it starts with. -/
+theorem StepAnyIds4.hostFixed {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
+    (h : StepAnyIds4 cfg ch q e q') (he : ¬ e.Reconfig) :
+    HostStepAnyIds4 (.fixed cfg) ch { q with six := (Hosts.fixed cfg).six₀ } e
+      { q' with six := (Hosts.fixed cfg).six₀ } := by
+  obtain ⟨s, step, eq⟩ := h
+  refine ⟨{ q' with sent4 := s, six := (Hosts.fixed cfg).six₀ },
+    (hostStep_fixed (q := { q with sent4 := [] }) (q' := { q' with sent4 := s }) he).2 (step_set_six step _), ?_⟩
+  cases q'
+  simp_all
+
 /-- A step of `HostStep` is a step of `HostStepAnyIds4`. -/
 theorem hostStepAnyIds4_of_hostStep {H : Hosts} {ch : Choices} {q q' : State} {e : Ev}
     (h : HostStep H ch q e q') : HostStepAnyIds4 H ch q e q' :=
@@ -57,15 +68,22 @@ theorem StepAnyIds4.of_step {cfg : HostConfig} {ch : Choices} {q q' : State} {e 
     | linkAddress r => subst h; exact ⟨[], rfl, by simp⟩
     | setGateway4 g learned => subst h; exact ⟨[], rfl, by simp⟩
     | _ => exact absurd he id
-  · obtain ⟨q₁, h1, rfl⟩ :=
-      hostStepAnyIds4_of_hostStep (H := Hosts.fixed cfg) ((hostStep_iff he).2 h)
-    exact ⟨q₁.sent4, by cases q₁; exact (hostStep_iff he).1 h1, rfl⟩
+  · have six : q'.six = q.six := step_six h
+    obtain ⟨q₁, step, eq⟩ := hostStepAnyIds4_of_hostStep ((hostStep_fixed he).2 (step_set_six h _))
+    refine ⟨q₁.sent4, step_of_set_six (six := (Hosts.fixed cfg).six₀) ((hostStep_fixed he).1 ?_) six, ?_⟩
+    · cases q₁
+      simp_all
+    · simp_all
 
 /-- Without the Identification rule, a step that reads none of the datagrams sent is a step of `Step cfg`. -/
 theorem StepAnyIds4.step {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
-    (h : StepAnyIds4 cfg ch q e q') (ordinary : ¬ e.Reconfig) (silent : e.readsIds4 = false) : Step cfg ch q e q' :=
-  (hostStep_iff ordinary).1 ((hostStep_iff_anyIds4 (.fixed cfg) ch q e q').2
-    ⟨StepAnyIds4.host (H := .fixed cfg) h ordinary, fun reads => by rw [silent] at reads; cases reads⟩)
+    (h : StepAnyIds4 cfg ch q e q') (ordinary : ¬ e.Reconfig) (silent : e.readsIds4 = false) : Step cfg ch q e q' := by
+  have six : q'.six = q.six := by
+    obtain ⟨_, step, _⟩ := h
+    have kept := step_six step
+    exact kept
+  exact step_of_set_six ((hostStep_fixed ordinary).1 ((hostStep_iff_anyIds4 ..).2
+    ⟨h.hostFixed ordinary, fun reads => by rw [silent] at reads; cases reads⟩)) six
 
 /-- An event that sets nothing of the host keeps the configuration it has now. -/
 theorem stepAnyIds4_now {H : Hosts} {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}

@@ -4,7 +4,8 @@ import StackProofs.Top.Glue.UdpSourced
 
 /-! # The source IP answers for a datagram that names none
 
-It is an address IP has (`ipHas_of_picked`), one the host may choose (`sourceFor_of_picked`), and IP answers none only where it has none of the destination's family
+It is an address IP has (`ipHas_of_picked`), one the host may choose (`sourceFor_of_picked`), and IP answers none only
+where it has none of the destination's family
 (`noSource_of_none`): the interface shows no IPv4 address, or the IPv6 ones it shows are all under test. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack

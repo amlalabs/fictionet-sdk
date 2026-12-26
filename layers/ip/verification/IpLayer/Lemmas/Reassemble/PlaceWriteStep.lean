@@ -212,7 +212,7 @@ theorem reasm_mark_ecn_spec
         rw [show ss'.val[j]'hl' = (ss.val.set idx.val newSl)[j]'(by rw [← hss'_val]; exact hl') by
           simp only [hss'_val]]
         by_cases heq : j = idx.val
-        · subst heq; rw [List.getElem_set_self]; exact congrArg reasm.Slot.turn hslv
+        · subst heq; rw [List.getElem_set_self]; show sl.turn = _; exact congrArg reasm.Slot.turn hslv
         · rw [List.getElem_set_ne (Ne.symm heq)]
     case slotsRef => exact hss'_ref
     case countLe => rw [hss'_len]; exact hcnt
@@ -555,7 +555,14 @@ theorem place_write_step
     rw [hmark, bind_ok]
   have hwf' : ReasmWfExc mem r' idx.val := by
     refine (hwf.toExc idx.val).with_memory_slots (hsl0.toExc idx.val) ss' bs'
-        ?slotsRef ?memoryRef ?countLe ?memoryFit ?slotWf ?heldIff ?keysDistinct
+        ?slotsRef ?memoryRef ?countLe ?memoryFit ?slotWf ?heldIff ?keysDistinct ?turnsValid
+    case turnsValid =>
+      exact hsl0.turns_valid.of_same (by simp only [Slice.length] at hcnt; omega) fun i hi hl hl' => by
+        rw [show ss'.val[i]'hl' = (ss.val.set idx.val newSl)[i]'(by rw [← hss'_val]; exact hl') by
+          simp only [hss'_val]]
+        by_cases heq : i = idx.val
+        · subst heq; rw [List.getElem_set_self]; show sl.turn = _; exact congrArg reasm.Slot.turn hslv
+        · rw [List.getElem_set_ne (Ne.symm heq)]
     case slotsRef => exact hss'_ref
     case memoryRef => exact hbs'_ref
     case countLe => rw [hss'_len]; exact hcnt
@@ -756,7 +763,7 @@ theorem place_empty_step
         rw [show ss'.val[i]'hl' = (ss.val.set idx.val newSl)[i]'(by rw [← hss'_val]; exact hl') by
           simp only [hss'_val]]
         by_cases heq : i = idx.val
-        · subst heq; rw [List.getElem_set_self]; exact congrArg reasm.Slot.turn hslv
+        · subst heq; rw [List.getElem_set_self]; show sl.turn = _; exact congrArg reasm.Slot.turn hslv
         · rw [List.getElem_set_ne (Ne.symm heq)]
     case slotsRef => exact hss'_ref
     case countLe => rw [hss'_len]; exact hcnt

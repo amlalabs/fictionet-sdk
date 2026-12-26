@@ -28,14 +28,15 @@ theorem TextSincePolls.follows (texts : TextSincePolls before m g) (reached : Pu
   have timed := (saw.texts reached).timed (h := next.tcpEvents) (by
     rw [← follows.tcpLog, ← follows.base]; exact there.tcp.1) texts.timed
   refine ⟨by rwa [follows.base], fun t past polled => ?_⟩
-  obtain ⟨by_, since, log, waits⟩ := texts.polls t past polled
+  obtain ⟨by_, then_, since, log, waits⟩ := texts.polls t past polled
   have stood := saw.texts reached
   have rel := reached.tcp.1
   have rel' := there.tcp.1
   rw [PublicTextStood, log] at stood
   rw [follows.base, follows.tcpLog, log] at rel'
   rw [log] at rel
-  refine ⟨by_.trans (last_now_later reached there call), since ++ PublicObservation.tcpSteps seen, by rw [follows.tcpLog, log, List.append_assoc], fun nm waited => ?_⟩
+  refine ⟨by_.trans (last_now_later reached there call), by rwa [follows.base], since ++ PublicObservation.tcpSteps seen,
+    by rw [follows.tcpLog, log, List.append_assoc], fun nm waited => ?_⟩
   rw [follows.base] at waited ⊢
   obtain ⟨first, second⟩ := waited.split rel (by simpa only [List.append_assoc] using rel')
   exact stood.now rel' (waits nm first) second
@@ -61,7 +62,7 @@ theorem TextSincePolls.step {n : Nat} {o : Offsets} {s : Settings} {told : Progr
       rw [max_instant_ms_val] at most
       have same : after.ifaceState.stack.last_now.val = step.now.toNat / 1000 := by
         rw [clock, shown.clock_after] at *; unfold msOf at *; scalar_tac
-      refine ⟨same.ge, [], by rw [records.tcpLog, List.append_nil], fun nm waited => ?_⟩
+      refine ⟨same.ge, by rw [records.tcpLog]; exact ⟨_, _, there.tcp.1⟩, [], by rw [records.tcpLog, List.append_nil], fun nm waited => ?_⟩
       rw [records.tcpLog] at waited
       exact same ▸ due.text_polled reached there call (shown.said ▸ sending) early old.timed waited
   · refine old.polls t past (tells.polledAt ▸ ?_)

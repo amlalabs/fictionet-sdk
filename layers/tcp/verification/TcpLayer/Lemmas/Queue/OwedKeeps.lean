@@ -13,6 +13,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Tcp.After
+import TcpLayer.Effect.Tcp.Aside
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferAfterTick
@@ -30,7 +31,7 @@ import TcpLayer.Lemmas.Timers.ColdWalk.Keeps
 /-! # What reads only the owed ring, `prepare`'s walk keeps
 
 `OwedOnly mem P`: the fact `P` of a host reads only its owed ring (`owed`,
-`owed_start`, `owed_len`) and its path lesson (`too_big`), and owing a reply
+`owed_start`, `owed_len`) and what it leaves alone (`aside`), and owing a reply
 (`owe_with_ts`) keeps it.
 `choose_len` and the walk under it (`offer`, `offer_after_tick`,
 `offer_reset`, `clear_deferred`, the cold walk and the two rounds) write the
@@ -53,10 +54,10 @@ open TcpLayerArrive (bind_ok_inv ok_inj add_ok sub_ok)
 section keeps
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
-/-- `P` reads only the owed ring of a host and its path lesson, and owing a reply keeps it. -/
+/-- `P` reads only the owed ring of a host and what it leaves alone, and owing a reply keeps it. -/
 structure OwedOnly (mem : memory.Memory M Bf Rn Rw Ow) (P : Tcp M Bf Rn Rw Ow → Prop) : Prop where
   frame : ∀ s s' : Tcp M Bf Rn Rw Ow, P s → s'.owed = s.owed → s'.owed_start = s.owed_start →
-    s'.owed_len = s.owed_len → s'.too_big = s.too_big → P s'
+    s'.owed_len = s.owed_len → TcpEffect.PathLesson.aside s' = TcpEffect.PathLesson.aside s → P s'
   owe : ∀ {s s' : Tcp M Bf Rn Rw Ow} {ends : conn.Ends} {reply : arrive.Reply} {tos : U8}
     {hop : Option U8} {tsP : Bool} {tsV tsE : U32},
     Tcp.owe_with_ts mem s ends reply tos hop tsP tsV tsE = ok s' → P s → P s'

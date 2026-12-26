@@ -34,12 +34,14 @@ private theorem sync_texts (reached : PublicReached p before m) {synced : p.Sock
     rw [PublicTextStood, tcpAtMtu_self top.clock_inv.device_mtu_eq]
     exact texts.later steps
 
-private theorem unblocked_texts {told : p.Sockets}
+private theorem unblocked_texts (reached : PublicReached p before m) {told : p.Sockets}
     (ran : (socketUpper p.tcp p.udp).unblocked before.sockets = ok told) :
     PublicTextStood m before.sockets.tcp.host told.tcp.host steps := by
   obtain ⟨host, _, clears, _, rfl⟩ := StackEffect.socket_unblocked_ran ran
-  exact (TcpTop.TextStood.of_call (fun _ timed => timed.of_unblocked p.storage.tcpLayer clears)
-    fun _ _ from_ => from_.of_unblocked p.storage.tcpLayer clears).later steps
+  obtain ⟨_, own, run, -⟩ := tcp_unblocked_at_mtu (one := before.sockets.tcp) reached.tcp.1
+  obtain rfl := Library.ok_inj (clears.symm.trans own)
+  exact (TcpTop.TextStood.of_call (fun rel' timed => timed.of_unblocked reached.tcp.1 run rel')
+    fun _ _ from_ => from_.of_unblocked p.storage.tcpLayer run).later steps
 
 /-- A call that is no poll and makes no host call of TCP. -/
 private theorem PublicCall.texts (reached : PublicReached p before m)
@@ -47,7 +49,7 @@ private theorem PublicCall.texts (reached : PublicReached p before m)
       call.SettingOf m next seen) : PublicTextStood m before.sockets.tcp.host after.sockets.tcp.host steps := by
   cases call with
   | syncSockets _ ran => exact sync_texts reached ran
-  | learnNeighbour4 _ _ _ _ ran => exact unblocked_texts (stack_learn_neighbour4_told ran).2
+  | learnNeighbour4 _ _ _ _ ran => exact unblocked_texts reached (stack_learn_neighbour4_told ran).2
   | addTcp _ _ ran => exact .same (add_tcp_keeps_host ran).2
   | takeTcpIcmpError handle _ _ _ ran =>
     obtain ⟨_, _, again, read⟩ := tcpSockets_take_icmp_error_returns p.storage.tcpEntries before.sockets.tcp handle

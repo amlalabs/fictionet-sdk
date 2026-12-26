@@ -38,8 +38,8 @@ private theorem loop_text_polled {start mid : p.State} {next : p.Sockets} {now :
     have rests := rests.frame (next := tcpAtMtu next.tcp.host n.base.mtu)
       { rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩ } fun _ => rfl
     exact (TcpTop.TextSince.of_rest there.1 rests waited).later early
-  · have off := (swept_ (I := fun host => host.text_untimed = false) TcpTop.pull_keeps_timed TcpTop.settle_keeps_timed
-      sweep (TcpTop.held_text_waits_timed waits)).1
+  · have off := (swept_ (I := fun host => host.text_untimed = false) (fun off run => (TcpTop.pull_keeps_timed run).trans off)
+      (fun off run => (TcpTop.settle_keeps_timed run).trans off) sweep (TcpTop.held_text_waits_timed waits)).1
     exact (TcpTop.TextSince.of_timed there.1 timed off waited).later early
 
 /-- **A poll that sends** leaves no text waiting that counts from later than the poll. -/

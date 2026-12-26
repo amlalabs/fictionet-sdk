@@ -56,7 +56,7 @@ private def witnessNd :
     generation := 0#u64, router_told := 0#u128, router_next := 0#usize,
     dests := Array.repeat 8#usize fictionet_layer_link.nd.NO_DEST6,
     enabled := .No, enabled_at := 0#u64, rs_delay := 0#u64,
-    last_rs := .Never, ns_unheld := .Never, dest_next := 0#usize }
+    last_rs := .Never, ns_unheld := fictionet_layer_link.unheld.Unheld.NONE, dest_next := 0#usize }
 
 private def witnessFailedNeighbour : fictionet_layer_link.Neighbour :=
   { fictionet_layer_link.NO_NEIGHBOUR with failed := { address := witnessFailedIp, «until» := 1000#u64 } }

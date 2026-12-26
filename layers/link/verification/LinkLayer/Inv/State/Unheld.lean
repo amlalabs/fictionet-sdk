@@ -499,15 +499,23 @@ theorem unheld_note_eq (u : unheld.Unheld) (row : nd.Neighbour6) :
     unheld.Unheld.note u row.address row.ns_spaced_from = ok (noted u row) :=
   (noted_run u row).1
 
+theorem whenRank_noted_own (u : unheld.Unheld) (row : nd.Neighbour6) :
+    whenRank row.ns_spaced_from ≤ whenRank (lastAsked (noted u row) (ip6Of row.address)) :=
+  (noted_run u row).2.own
+
+theorem whenRank_noted_other {u : unheld.Unheld} {row : nd.Neighbour6} {a : _root_.Link.Nd.Ip6}
+    (other : a ≠ ip6Of row.address) : whenRank (lastAsked u a) ≤ whenRank (lastAsked (noted u row) a) :=
+  (noted_run u row).2.other a other
+
 theorem lastAsked_noted_own (u : unheld.Unheld) {row : nd.Neighbour6} {t : U64}
     (spaced : row.ns_spaced_from = .At t) :
     ∃ w : U64, lastAsked (noted u row) (ip6Of row.address) = .At w ∧ t.val ≤ w.val :=
-  lt_whenRank.mp (by simpa [spaced, whenRank, Nat.succ_le_iff] using (noted_run u row).2.own)
+  lt_whenRank.mp (by simpa [spaced, whenRank, Nat.succ_le_iff] using whenRank_noted_own u row)
 
 theorem lastAsked_noted_other {u : unheld.Unheld} {row : nd.Neighbour6} {a : _root_.Link.Nd.Ip6} {t : U64}
     (other : a ≠ ip6Of row.address) (asked : lastAsked u a = .At t) :
     ∃ w : U64, lastAsked (noted u row) a = .At w ∧ t.val ≤ w.val :=
-  lt_whenRank.mp (by simpa [asked, whenRank, Nat.succ_le_iff] using (noted_run u row).2.other a other)
+  lt_whenRank.mp (by simpa [asked, whenRank, Nat.succ_le_iff] using whenRank_noted_other (u := u) other)
 
 theorem NotAfter.noted {u : unheld.Unheld} {t : Nat} (bound : NotAfter u t) {row : nd.Neighbour6}
     (spaced : ∀ l : U64, row.ns_spaced_from = .At l → l.val ≤ t) : NotAfter (noted u row) t :=

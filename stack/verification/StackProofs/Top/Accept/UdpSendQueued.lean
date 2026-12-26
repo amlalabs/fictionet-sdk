@@ -39,7 +39,8 @@ private theorem asksSource_eq (family : ∀ a, to_.local = some a → isV6 a = i
     · cases boot : row.bootstrap <;> simp_all [udpNamed, valueOf, isV6, UScalar.eq_equiv]
     · cases bound : row.address <;> simp [udpNamed, bound, valueOf, isV6, UScalar.eq_equiv] <;> split <;> simp_all
 
-theorem queuedAs_of_ends (stands : StandsWith o s n before m g r) (valid : AddressesHeld before.ifaceState.cx) (minted : handle.tag ≠ 0#u64)
+theorem queuedAs_of_ends (stands : StandsWith o s n before m g r)
+    (valid : AddressesHeld before.ifaceState.cx) (minted : handle.tag ≠ 0#u64)
     (log : r'.ipLog = m.ipLog) (selected : UdpSplitEntryAt p.udp before.sockets.udp handle slot entry)
     (read : (udpRowsOf p.udp).row before.sockets.udp.udp.rows slot = ok (some row))
     (found : udpSendEnds p.udp before.ifaceState.stack entry.df_mode row to_ len =

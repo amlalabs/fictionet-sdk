@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicPollJoinSent
 import StackProofs.Top.Glue.PollNetTraceTcpFrame
 import StackProofs.Top.Glue.PollPublicSlowSyncLogged
+import StackProofs.Top.Glue.PollSegmentsPlacedStep
 
 /-! # A poll step in which one transport talks to its sockets alone
 
@@ -74,6 +75,21 @@ private theorem unheard_above (steps : List TcpLayerTopJoin.TcpSettleEv) {items 
   | below _ => cases above _ here
   | _ => rfl
 
+/-- No segment crossed in a step of items that stay above TCP. -/
+private theorem PublicPollAt.tcp_placed (at_ : PublicPollAt p before model) {host}
+    {steps : List TcpLayerTopJoin.TcpSettleEv} {items : List LayerEvSettle} (above : ∀ e ∈ items, EvAboveOnly e)
+    (live : TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.tcpCfg model.base.tcpKey
+      model.base.cookieKey model.base.mtu host (model.tcpLog ++ steps) (model.tcpEvents ++ items)) :
+    SegmentsPlaced model.base.ipCfg model.base.linkCfg steps items [] [] := by
+  have quiet := above_only_below above
+  refine at_.crossed.segments_placed (link := []) (ip := []) (udp := []) (by simpa using at_.crossed.lower.lower)
+    (by simpa using at_.crossed.ip) live.1.1 ⟨rfl, rfl⟩ ?_
+    (.first items .nil (fun b here => by rw [quiet.1] at here; cases here) quiet.2)
+    (fun _ here => (above _ here).elim) (.inl ⟨nofun, nofun⟩)
+  constructor
+  · rw [List.nil_append, (above_only_lifted above _ _ _ _ _ _).1]; rfl
+  · rw [List.nil_append, (above_only_lifted above _ _ _ _ _ _).2]; rfl
+
 /-- The state after TCP went on by items that stay above it is reached at the model with them. -/
 theorem PublicPollAt.tcpStepped {next : p.TcpTable} (at_ : PublicPollAt p before model)
     (mtu : next.host.device_mtu = model.base.mtu) {steps : List TcpLayerTopJoin.TcpSettleEv}
@@ -122,6 +138,8 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
       (by rwa [tcps_shown]), by rw [tcps_shown]; exact reports,
       ⟨[], by simpa [PublicObservation.udps, List.filterMap_map] using PublicUdpCrossing.nil,
         .of_entries rfl fun _ => rfl⟩,
+      by simpa [PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.ipSteps,
+        PublicObservation.linkSteps, List.filterMap_map] using at_.tcp_placed above live,
       by simpa [PublicObservation.tcpSteps, List.filterMap_map] using texts⟩,
     ⟨rfl, .refl _ _, .refl _ _, stamped⟩,
     at_.tcpStepped mtu above live, rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, (List.append_nil _).symm,

@@ -1,5 +1,6 @@
 import TcpLayer.Effect.Tcp.Report
 import TcpLayer.Effect.Icmp.Waiter
+import TcpLayer.Lemmas.Late.ClosedRow
 import TcpLayer.Top.Join.ArriveSteps
 
 /-! # The rows over an ICMP arrival
@@ -14,6 +15,15 @@ set_option autoImplicit false
 namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+
+private theorem hard_closed {iR iM eR eM} {row next : conn.Conn Bf Rn}
+    (run : icmp.Conn.hard_icmp_close iR iM eR eM row = ok next) : ¬ TcpEffect.Opened next.incarnation.state := by
+  cases TcpLayerHardIcmpClose.hard_icmp_close_to_run iR iM eR eM run with
+  | listen _ back refresh =>
+    simp [TcpEffect.Opened, TcpLayerLate.refreshed_state refresh, TcpLayerLate.listening_row back]
+  | close _ closed _ _ refresh =>
+    have state := TcpLayerLate.closed_row closed
+    simp [TcpEffect.Opened, TcpLayerLate.refreshed_state refresh, state]
 
 theorem ArriveSteps.report {Ready Taken : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
     (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem) {origin before after : Tcp M Bf Rn Rw Ow}
@@ -76,16 +86,18 @@ theorem ArriveSteps.report {Ready Taken : conn.Conn Bf Rn → conn.Conn Bf Rn �
       simp only [uncurry_apply_pair] at run
       obtain ⟨_, flag, run⟩ := Library.bind_ok_inv run
       obtain ⟨reported, closed, run⟩ := Library.bind_ok_inv run
-      have same : TcpEffect.Keeps reported row ∧ (effect = .Kept → reported = described) := by
+      have same : TcpEffect.Keeps reported row ∧ (effect = .Kept → reported = described) ∧
+          (effect = .Abort → ¬ TcpEffect.Opened reported.incarnation.state) := by
         have prior := TcpEffect.icmp_error_with_quote_waiter icmp
         cases effect with
         | Kept =>
           obtain rfl := Library.ok_inj flag
-          exact ⟨Library.ok_inj closed ▸ prior, fun _ => (Library.ok_inj closed).symm⟩
+          exact ⟨Library.ok_inj closed ▸ prior, fun _ => (Library.ok_inj closed).symm, nofun⟩
         | Abort =>
           obtain rfl := Library.ok_inj flag
-          exact ⟨(TcpEffect.hard_icmp_close_waiter closed (TcpEffect.icmp_abort_opening icmp)).trans prior, nofun⟩
+          exact ⟨(TcpEffect.hard_icmp_close_waiter closed (TcpEffect.icmp_abort_opening icmp)).trans prior, nofun,
+            fun _ => hard_closed closed⟩
       split at run <;> obtain rfl := Library.ok_inj run <;>
-        exact steps.write laws held read rfl (steps.reported (.of_waiter same.1) icmp same.2)
+        exact steps.write laws held read rfl (steps.reported (.of_waiter same.1) icmp same.2.1 same.2.2)
 
 end TcpLayerTopJoin

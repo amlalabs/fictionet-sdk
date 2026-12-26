@@ -45,19 +45,22 @@ private theorem udp_rows_ok (p : PublicProfile) :
     RowsOk p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst :=
   udpRowsOkOfLawful p.storage.udpLayer.rows
 
-/-- TCP forgets which rows the layers below made wait, at the same history. -/
+/-- TCP forgets which rows the layers below made wait, at the same history, whatever device
+MTU the host holds. -/
 theorem tcp_unblocked_at_mtu {log events}
     (rel : TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
       m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu (tcpAtMtu one.host m.base.mtu) log events) :
     ∃ next, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
       p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host = ok next ∧
+      (tcpLayer p.tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked (tcpAtMtu one.host m.base.mtu) =
+        ok (tcpAtMtu next m.base.mtu) ∧
       TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
         m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu (tcpAtMtu next m.base.mtu) log events := by
   obtain ⟨next, run, after⟩ := TcpLayerTopJoin.tcp_meets_open_resolution_with_settle.unblocked rel
   suffices own : ∃ host, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
       p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host = ok host ∧ tcpAtMtu host m.base.mtu = next by
     obtain ⟨host, own, rfl⟩ := own
-    exact ⟨host, own, after⟩
+    exact ⟨host, own, run, after⟩
   change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
     p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu one.host m.base.mtu) = ok next at run
   unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
@@ -86,7 +89,7 @@ theorem TcpTableLive.unblocked (live : TcpTableLive p m one) :
     ∃ next, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
       p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host = ok next ∧ TcpTableLive p m { one with host := next } :=
   let ⟨_, _, rel⟩ := live
-  let ⟨next, run, after⟩ := tcp_unblocked_at_mtu rel
+  let ⟨next, run, _, after⟩ := tcp_unblocked_at_mtu rel
   ⟨next, run, _, _, after⟩
 
 theorem udp_unblock_returns {us : p.UdpTable} {n : Usize} (table : UdpLayerTop.TableReads UdpMem n us.udp) :

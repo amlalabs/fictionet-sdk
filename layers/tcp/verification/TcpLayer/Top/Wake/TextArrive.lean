@@ -2,11 +2,13 @@ import TcpLayer.Lemmas.Late.Rest.ArriveOpen
 import TcpLayer.Lemmas.Late.Rest.Reported
 import TcpLayer.Top.Join.ResolutionArrival
 import TcpLayer.Top.Wake.TextPredicted
-import TcpLayer.Top.Wake.TextWaited
+import TcpLayer.Top.Wake.TextTimed
+import TcpLayer.Effect.Tcp.MarkKept
 
 /-! # `arrive` keeps the time from which text waits
 
-Each write of `arrive` to a row keeps it (`ArriveSteps.rests`). -/
+Each write of `arrive` to a row keeps it (`ArriveSteps.rests`). For text that rests only after the segment, the row that
+took the segment starts the wait (`ArriveSteps.carried`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -31,7 +33,7 @@ private theorem ArriveSteps.rests (laws : TcpStorageLaws mem) : ArriveSteps mem 
   after ready taken := ⟨taken.1 ∘ ready.1, ready.received taken.1 taken.2⟩
   clocked later := .of_same rfl rfl rfl fun _ => .of_clock later
   ticked := .of_tick
-  seated same listens := .of_not (fun stands => stands.not_opening.2.1 listens) same.closed
+  seated same listens _ := .of_not (fun stands => stands.not_opening.2.1 listens) same.closed
   ended _ closed := ⟨fun _ => closed, fun _ => .inl closed⟩
   segment same run finish := by
     refine ⟨same.closed, ?_⟩
@@ -41,8 +43,28 @@ private theorem ArriveSteps.rests (laws : TcpStorageLaws mem) : ArriveSteps mem 
       obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq _ _ _ _ _
       obtain rfl := Library.ok_inj (refresh.symm.trans shaped)
       exact fun _ rests => (rests.stands.not_opening.2.2.2 opening).elim
-  predicted kept run := (kept.mono fun _ _ _ same => same.closed).and (predicted_received laws run)
-  reported same run kept := ⟨same.closed, .of_reported run kept⟩
+  predicted kept run := (kept.mono fun _ _ _ same => same.closed).and ((predicted_rows laws run).mono fun _ _ _ => And.left)
+  reported same run kept _ := ⟨same.closed, .of_reported run kept⟩
+
+private theorem ArriveSteps.carried (laws : TcpStorageLaws mem) : ArriveSteps mem Resting Carried where
+  refl := .refl
+  trans := .trans
+  weaken := .carried
+  after := .then
+  clocked later := (SameSend.resting { kept := .of_clock later })
+  ticked := .of_tick
+  seated _ _ opening := .of_not (by simp [TcpEffect.Opened, opening])
+  ended _ closed := .of_closed closed
+  segment _ run finish := by
+    cases finish with
+    | none | other =>
+      rw [TcpEffect.arrive_row_with_mtu_eq] at run
+      obtain ⟨_, -, waits⟩ := TcpEffect.thenWaits_inv run
+      exact .of_waited (waits ▸ waitedRow_twice _)
+    | synRecv _ _ opening refresh =>
+      exact (Resting.of_not (by simp [TcpEffect.Opened, refreshed_state refresh, opening])).carried
+  predicted _ run := (predicted_rows laws run).mono fun _ _ _ => And.right
+  reported _ run kept gone := (Resting.of_reported run kept gone).carried
 
 /-- `arrive`, for whatever comes from below. -/
 theorem TextSince.of_arrive (from_ : TextSince mem s nm since)
@@ -57,6 +79,13 @@ theorem TextSince.of_arrive (from_ : TextSince mem s nm since)
   obtain ⟨text, kept⟩ := received stands rests
   exact kept (resting text) since
 
+theorem TextTimed.of_arrive (timed : TextTimed mem s) (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {b}
+    {answer} (run : (tcpTakes mem).arrive s now b = ok (answer, s'))
+    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') : TextTimed mem s' :=
+  timed.of_carried rel rel' (TcpEffect.PathLesson.arrive_keeps_mark mem run)
+    ((ArriveSteps.carried laws).arrive laws (.of_rows (fun _ => .refl) rfl) run)
+
 #print axioms TextSince.of_arrive
+#print axioms TextTimed.of_arrive
 
 end TcpTop

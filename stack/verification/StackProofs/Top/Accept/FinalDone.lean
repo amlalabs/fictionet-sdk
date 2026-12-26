@@ -65,19 +65,20 @@ theorem ipUntil (c : CallRan codeOffsets s n call m next seen entries calls item
   exact ((Nat.le_max_right _ _).trans clock.le).trans c.later
 
 /-- A poll that sends ends with an egress loop. When the device took every frame, no step of it answered Full. -/
-private theorem sending_loop (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    (sending : sends step.call = true) (took : step.refused = []) :
-    ∃ now isIp udpEmpty start out was changed, PublicLoopState p isIp start ∧ out.ifaceState = after.ifaceState ∧
-      EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out was changed true := by
+theorem sending_loop (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
+    (sending : sends step.call = true) :
+    ∃ now isIp udpEmpty start out was changed noFull, (step.refused = [] → noFull = true) ∧ PublicLoopState p isIp start ∧
+      out.ifaceState = after.ifaceState ∧
+      EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out was changed noFull := by
   rw [c.ran.shown.said] at sending
   cases call with
   | poll _ _ _ ran =>
-    obtain ⟨_, _, _, _, entry, loop, answered, _, same⟩ := answered_loop_after_poll c.ran took
-    exact ⟨_, _, _, _, _, _, _, (c.stood.with_.tcpDue.at_loop c.stood.with_.reached c.there ran entry loop same).1,
+    obtain ⟨_, _, _, _, _, clear, entry, loop, answered, _, same⟩ := answered_loop_after_poll c.ran
+    exact ⟨_, _, _, _, _, _, _, _, clear, (c.stood.with_.tcpDue.at_loop c.stood.with_.reached c.there ran entry loop same).1,
       congrArg (·.ifaceState) same, answered⟩
   | pollEgress _ _ _ ran =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, egress, answered⟩ := answered_loop_after_poll_egress c.ran took
-    exact ⟨_, _, _, _, _, _, _, (c.stood.with_.tcpDue.at_egress_loop c.stood.with_.reached c.there egress).1,
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, clear, egress, answered⟩ := answered_loop_after_poll_egress c.ran
+    exact ⟨_, _, _, _, _, _, _, _, clear, (c.stood.with_.tcpDue.at_egress_loop c.stood.with_.reached c.there egress).1,
       (congrArg (·.ifaceState) egress.final).symm, answered⟩
   | _ => cases sending
 
@@ -91,9 +92,9 @@ theorem allDoneIp (c : CallRan codeOffsets s n call m next seen entries calls it
   obtain rfl := Library.ok_inj (readDuties.symm.trans read)
   obtain ⟨ipClock, dutiesClock⟩ := c.ipOnClock
   rw [← c.records.ipLog, ← c.holds.ip, ← ipRules_code] at wakes wakesDuties
-  obtain ⟨_, _, _, _, _, _, _, here, same, loop⟩ := c.sending_loop sending took
+  obtain ⟨_, _, _, _, _, _, _, _, clear, here, same, loop⟩ := c.sending_loop sending
   rw [← same] at read
-  have later := egress_loop_ip_later (public_poll_step_laws p) loop rfl here read
+  have later := egress_loop_ip_later (public_poll_step_laws p) loop (clear took) here read
   rw [same] at later
   rw [last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead, ← c.ran.shown.clock_after] at later
   have dutiesUntil : (ipDuties s).latest r.ipLog ≤ msOf step.now :=
@@ -106,8 +107,8 @@ theorem allDoneLink (c : CallRan codeOffsets s n call m next seen entries calls 
     (sending : sends step.call = true) (took : step.refused = []) :
     AllDone (linkRules s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) ∧
       AllDone (linkDuties s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) := by
-  obtain ⟨_, _, _, _, _, _, _, here, same, loop⟩ := c.sending_loop sending took
-  have rests := egress_loop_link_rests (public_poll_step_laws p) loop rfl here
+  obtain ⟨_, _, _, _, _, _, _, _, clear, here, same, loop⟩ := c.sending_loop sending
+  have rests := egress_loop_link_rests (public_poll_step_laws p) loop (clear took) here
   rw [same] at rests
   have none_ := no_anycast_of_reached c.there (c.stood.link.step c.stood.with_.reached c.low c.ordered.valid.follows).noAnycast
   have time := last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead

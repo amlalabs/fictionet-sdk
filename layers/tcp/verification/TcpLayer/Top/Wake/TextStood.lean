@@ -7,13 +7,14 @@ import TcpLayer.Top.Wake.TextHostCall
 import TcpLayer.Top.Wake.TextPrepare
 import TcpLayer.Top.Wake.TextQuiet
 import TcpLayer.Top.Wake.TextTimed
+import TcpLayer.Top.Wake.TextTimedCall
 
 /-! # Text that waited through a run of calls
 
-`TextStood start l₀ s l`: the host went from `start` at the log `l₀` to `s` at the log `l`, and text that waited all
-along still counts its wait from where it did at `start`; and what TCP says of waits while its mark is off (`TextTimed`)
-goes on. Every call of the layer and of its API keeps this
-(`text_stood_keeps`), so it stands beside the relation of the host in a composition of layers. -/
+`TextStood start l₀ s l`: the host went from `start` at the log `l₀` to `s` at the log `l`. Text that waited all along
+still counts its wait from where it did at `start`, and what TCP says of waits while its mark is off (`TextTimed`) goes
+on. Every call of the layer and of its API keeps this (`text_stood_keeps`), so it stands beside the relation of the host
+in a composition of layers. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -28,7 +29,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {start s s' : Tcp M Bf Rn Rw Ow} {l₀ l es : List TcpSettleEv} {h : List LayerEvSettle} {nm since : Nat}
 
 /-- From `start` at the log `l₀` to `s` at the log `l`, text that waited all along counts its wait as before, and
-`TextTimed` goes on. A call that changes the host adds to its log after it, so this speaks of every log that goes on from `l` and is the host's. -/
+`TextTimed` goes on. A call that changes the host adds to its log after it, so this speaks of every log that goes on
+from `l` and is the host's. -/
 def TextStood (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (start : Tcp M Bf Rn Rw Ow)
     (l₀ : List TcpSettleEv) (s : Tcp M Bf Rn Rw Ow) (l : List TcpSettleEv) : Prop :=
@@ -97,22 +99,22 @@ theorem text_stood_keeps {Rel : Tcp M Bf Rn Rw Ow → List TcpSettleEv → List 
     exact kept
   call rel kept run := kept.trans (tcp rel) <| .of_call (fun rel' timed => timed.of_host_call (tcp rel) run rel')
     fun rel' waited from_ => from_.of_host_call (tcp rel) run rel' waited
-  pull rel kept run := kept.trans (tcp rel) <| .of_call (fun _ timed => timed.of_pull laws run)
+  pull rel kept run := kept.trans (tcp rel) <| .of_call (fun rel' timed => timed.of_pull (tcp rel) run rel')
     fun _ _ from_ => from_.of_pull laws run
   header {_ _ _ _ rq _} := nomatch rq
   wrap {_ _ _ _ _ rq _ _} := nomatch rq
   want {_ _ _ _ _ rq} := nomatch rq
   prepare rel kept run := kept.trans (tcp rel) <| .of_call (fun rel' timed => timed.of_prepare (tcp rel) run rel')
     fun rel' waited from_ => from_.of_prepare (tcp rel) run rel' waited
-  emit rel₀ prepared len rel kept run := kept.trans (tcp rel) <| .of_call (fun rel' timed => timed.of_emit (tcp rel₀) prepared len run rel')
-    fun rel' waited from_ =>
-    from_.of_emit (tcp rel₀) prepared len run rel' waited
-  unsent rel₀ prepared rel kept run := kept.trans (tcp rel) <| .of_call (fun rel' timed => timed.of_unsent (tcp rel₀) prepared run rel')
-    fun rel' waited from_ =>
-    from_.of_unsent (tcp rel₀) prepared run rel' waited
-  deferred rel kept run := kept.trans (tcp rel) <| .of_call (fun _ timed => timed.of_deferred (tcp rel) run)
+  emit rel₀ prepared len rel kept run := kept.trans (tcp rel) <| .of_call
+    (fun rel' timed => timed.of_emit (tcp rel₀) prepared len run (tcp rel) rel')
+    fun rel' waited from_ => from_.of_emit (tcp rel₀) prepared len run rel' waited
+  unsent rel₀ prepared rel kept run := kept.trans (tcp rel) <| .of_call
+    (fun rel' timed => timed.of_unsent (tcp rel₀) prepared run (tcp rel) rel')
+    fun rel' waited from_ => from_.of_unsent (tcp rel₀) prepared run rel' waited
+  deferred rel kept run := kept.trans (tcp rel) <| .of_call (fun rel' timed => timed.of_deferred (tcp rel) run rel')
     fun _ _ from_ => from_.of_deferred (tcp rel) run
-  unblocked rel kept run := kept.trans (tcp rel) <| .of_call (fun _ timed => timed.of_unblocked laws run)
+  unblocked rel kept run := kept.trans (tcp rel) <| .of_call (fun rel' timed => timed.of_unblocked (tcp rel) run rel')
     fun _ _ from_ => from_.of_unblocked laws run
   release kept run := by
     obtain rfl := Library.ok_inj ((release_eq mem _ _ _).symm.trans run)

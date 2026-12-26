@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Late.Clock
 import TcpLayer.Lemmas.Late.Connection
 import TcpLayer.Lemmas.Late.TextFrom
 import TcpLayer.Lemmas.Late.WaitingRow
+import TcpLayer.Lemmas.Late.Window.Timed
 import TcpLayer.Top.Calls.OpenNow
 import TcpLayer.Top.Wake.PutOff
 
@@ -104,16 +105,12 @@ theorem text_since_or_owed (rel : TcpRel mem laws config key cookieKey deviceMtu
   have window := due.window_waits i row inc active
   have live : row.state ≠ .TimeWait := by
     rcases (TcpLayerLate.waits_open host rows.rows active four waits.1).2 with h | h | h | h | h | h <;> rw [h] <;> nofun
-  have since (timed : TextWaitsFrom row row.now.val) : TextSince mem s nm s.clock.val :=
-    have clock := host.clock_inv.row_now_le i row active.1
-    ⟨i, row, active.1, called, ((rows.rows.slot_wf i row active.1).connected four).una_since.trans clock, timed.later clock⟩
-  cases handoff : row.retrans.first_handoff with
-  | Deferred => exact .inl (since (window.put_off live waits handoff))
-  | None =>
-    rcases window.timed live ⟨⟨waits.1.1, waits.1.2.1⟩, waits.2.2⟩ handoff with ⟨far, owes⟩ | timed
-    · exact .inr ⟨i, row, active.1, called, active.2.1, handoff, far, owes waits,
-        TcpLayerLate.owes_now host rows.rows active four waits.1 (.inl (owes waits))⟩
-    · exact .inl (since timed)
+  refine (window.now live waits).imp (fun timed => ?_) fun ⟨first, far, owes⟩ =>
+    ⟨i, row, active.1, called, active.2.1, first, far, owes,
+      TcpLayerLate.owes_now host rows.rows active four waits.1 (.inl owes)⟩
+  have clock := host.clock_inv.row_now_le i row active.1
+  exact ⟨i, row, active.1, called, ((rows.rows.slot_wf i row active.1).connected four).una_since.trans clock,
+    timed.later clock⟩
 
 /-- Text that waits now has waited since the host's time at the latest, or TCP asks for a poll by that time, or the
 layer below put the connection off. -/

@@ -27,7 +27,7 @@ theorem tcp_lookup_failed_grows {s : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv}
       r.At (r.clock log now) es ∧ OnTime r log es (r.clock log now) (r.clock log now) :=
   let ⟨next, es, run, after, timed⟩ := tcp_resolution_failed_with_settle now token nonzero related.1.1
   ⟨next, es, run, ⟨⟨after, related.1.2.append (by simp)⟩,
-    (related.2.trans related.1.1 (.of_call (fun _ timed => timed.of_failed laws run)
+    (related.2.trans related.1.1 (.of_call (fun rel' timed => timed.of_failed related.1.1 run rel')
       fun _ _ from_ => from_.of_failed laws run)).later es⟩, timed⟩
 
 theorem tcp_lookup_waiting_grows {s selected : Tcp M Bf Rn Rw Ow} {priorLog log : List TcpSettleEv}
@@ -44,8 +44,8 @@ theorem tcp_lookup_waiting_grows {s selected : Tcp M Bf Rn Rw Ow} {priorLog log 
   let ⟨marked, next, es, waits, defers, after, timed⟩ :=
     tcp_resolution_waiting_with_settle tcp_prepare_keeps token nonzero ⟨_, before.1.1⟩ prepared related.1.1
   ⟨marked, next, es, waits, defers, ⟨⟨after, related.1.2.append (by simp)⟩,
-    (related.2.trans related.1.1 (.of_call (fun _ timed => timed.of_waiting related.1.1 waits defers) fun _ _ from_ =>
-      from_.of_waiting related.1.1 waits defers)).later es⟩, timed⟩
+    (related.2.trans related.1.1 (.of_call (fun rel' timed => timed.of_waiting related.1.1 waits defers rel')
+      fun _ _ from_ => from_.of_waiting related.1.1 waits defers)).later es⟩, timed⟩
 
 #print axioms tcp_lookup_failed_grows
 #print axioms tcp_lookup_waiting_grows
