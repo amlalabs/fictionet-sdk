@@ -99,7 +99,9 @@ structure ArriveDispatchTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLin
   inv : StateInv c s' q'
   arp_record : ArriveArpRecord c s q s' q'
   now_eq : s'.now.val = max s.now.val (min now.val (U64.max - 1))
-  clean : (CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1))))
+  clean : SettledAt c s q (max s.now.val (min now.val (U64.max - 1))) →
+    SettledAt c s' q' (max s.now.val (min now.val (U64.max - 1)))
+  puts : LinkLayerProgress.PutsOff s'.now.val q.nd es
   below_eq : ((es.flatMap (_root_.Link.Calls.rfc c).below = [.frame (below.bytes.val.map _root_.Link.ofWire)] ∧
        es.flatMap (_root_.Link.Calls.rfc c).up = (match a with | .Up x => [readToIp x] | _ => [])) ∨
       (a = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
