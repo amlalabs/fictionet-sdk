@@ -21,7 +21,7 @@ theorem arrive_timer {below : fictionet_interface_frames.Wire (Slice U8)}
     (ran : linkTakes.arrive a now below = ok (answer, b)) (more : answer ≠ .Done) : b.arp_due = a.arp_due := by
   rcases arrive_passes ran more with rfl | ⟨_, advance⟩
   · rfl
-  · exact (advance_step_kept advance).timer
+  · cases Library.ok_inj ((advance_eq Mem _ _).symm.trans advance); rfl
 
 theorem pull_timer (ran : linkTakes.pull a now = ok (.Nothing, b)) : b.arp_due = a.arp_due := by
   by_cases quiet : Quiet a now
@@ -30,10 +30,9 @@ theorem pull_timer (ran : linkTakes.pull a now = ok (.Nothing, b)) : b.arp_due =
     | @nothing timed _ passes =>
       have timers : timed.arp_due = a.arp_due := by
         have run := passes.timers
-        have start := (advance_step_kept (advance_eq Mem a now)).timer
         split at run
-        · exact (timers_step_kept run).timer.trans start
-        · exact Library.ok_inj run ▸ start
+        · exact (timers_step_kept run).timer
+        · rw [← Library.ok_inj run]; rfl
       have run := passes.arp
       split at run
       · exact (fail_due_arp_keeps_parts Mem run).arp_due.trans timers

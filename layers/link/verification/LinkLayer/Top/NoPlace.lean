@@ -97,11 +97,14 @@ theorem NoPlace.of_rows (none_ : NoPlace a address) (rows : b.neighbours = a.nei
 /-- Every step of a call keeps it, but an ARP packet and a new address. -/
 theorem noPlaceKeeper : Keeper (NoPlaceUntil · address t) (fun _ => False) True False := by
   have clock (start : U64) : Keeper fun s => start.val ≤ s.now.val :=
-    clockKeeper (R := fun now => start.val ≤ now.val) fun on le => Nat.le_trans le on.not_back
+    clockKeeper (R := fun now => start.val ≤ now.val) fun _ le => le.trans (le_advancedNow _ _)
   exact {
+    advance := fun {a now} _ h => ⟨neighbourReadyKeeper.advance trivial h.table, h.cleared, fun le =>
+      have ⟨early, none_⟩ := h.lacks ((le_advancedNow a.now now).trans le)
+      ⟨early, none_.of_rows rfl rfl⟩⟩
     unch := fun h same step => ⟨neighbourReadyKeeper.unch h.table same (step.mono False.elim),
       emptyClearedKeeper.unch h.cleared same (step.mono False.elim), fun le =>
-        have ⟨early, none_⟩ := h.lacks (step.clock.not_back.trans le)
+        have ⟨early, none_⟩ := h.lacks (step.clock ▸ le)
         have timer := step.timer
         ⟨timer ▸ early, none_.of_rows same.1 timer⟩⟩
     dfs := fun {a b _ _} h ran => ⟨neighbourReadyKeeper.dfs h.table ran, emptyClearedKeeper.dfs h.cleared ran, fun le => by

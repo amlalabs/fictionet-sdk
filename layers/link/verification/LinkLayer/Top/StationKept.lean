@@ -38,9 +38,9 @@ theorem medium (later : StationLater a b) : b.medium = a.medium := congrArg (·.
 /-- Every step keeps both. -/
 private theorem keeper (start : ArrayLink) : Keeper (StationLater start) :=
   (heldKeeper (R := (settingParts · = settingParts start)) fun same old => (congrArg (·.1) same).trans old).both
-    (clockKeeper (R := (start.now.val ≤ ·.val)) fun on old => old.trans on.not_back)
+    (clockKeeper (R := (start.now.val ≤ ·.val)) fun _ old => old.trans (le_advancedNow _ _))
 
-theorem advance (ran : Link.advance Mem a now = ok b) : StationLater a b := (keeper a).step (.refl a) (advance_step_kept ran)
+theorem advance (ran : Link.advance Mem a now = ok b) : StationLater a b := (keeper a).advanced (.refl a) ran
 
 theorem arrive {frame answer} (ran : linkTakes.arrive a now frame = ok (answer, b)) : StationLater a b :=
   arrive_preserves (keeper a) (.refl a) ran

@@ -5,6 +5,7 @@ import LinkLayer.Top.Ahead
 import LinkLayer.Top.Deps.Wrap
 import LinkLayer.Top.Form.Ethernet.Meets
 import LinkLayer.Top.Form.Late
+import LinkLayer.Top.StationKept
 
 /-! # No timer of the link is due after a `prepare` that had nothing to send
 
@@ -69,12 +70,12 @@ theorem TimersRest.wrap_resolved {mac : Std.Array U8 6#usize} {out out' : Slice 
     (sent : Link.send_to Mem s rq = ok (.Now mac, mid))
     (run : Link.wrap_resolved Mem mid t rq mac out = ok (s', out')) : TimersRest s' t := by
   have ready := rests.send_to sent
-  have step := LinkLayerArp.wrap_resolved_step_kept run
+  have later := LinkLayerTop.StationLater.wrap_resolved run
   cases (LinkEffect.wrap_resolved_effect Mem _ _ _ _ _ _).mp run with
   | bare | v4 => exact ready
   | v6 ethernet hop wrapped =>
     by_cases small : mid.device_mtu.val < 1280
-    · exact .inr (.inl (by rwa [show s'.device_mtu = mid.device_mtu from congrArg (·.1.1) step.held]))
+    · exact .inr (.inl (by rwa [show s'.device_mtu = mid.device_mtu from congrArg (·.1) later.1]))
     obtain ⟨here, rows, -⟩ := (ready.resolve_left (by simp [ethernet])).resolve_left small
     obtain ⟨_, header⟩ := LinkEffect.header_of_send_to Mem _ _ _ _ sent
     have frame := LinkEffect.header_frame Mem header
@@ -86,7 +87,7 @@ theorem TimersRest.wrap_resolved {mac : Std.Array U8 6#usize} {out out' : Slice 
     obtain ⟨_, _, _, _, _, _, post⟩ := LinkLayerNdCore.wrapping6_spec (header_inv inv header) (Machines.callNow t) _ out
       used other
     obtain rfl := Library.ok_inj (post.run.symm.trans wrapped)
-    exact .inr (.inr ⟨here.trans step.clock.not_back,
+    exact .inr (.inr ⟨here.trans later.2,
       post.quiet (by rw [Machines.callNow_val]; omega) rows, _, _, post.post.2.2⟩)
 
 /-- Nothing is overdue at the next time. The link's own clock may be behind its log, whose time is `now`. -/

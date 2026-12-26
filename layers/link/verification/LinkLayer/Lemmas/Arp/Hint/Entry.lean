@@ -18,6 +18,7 @@ namespace LinkLayerArp
 
 /-- `LinkCoherent` is kept by every step of the composite entry points. -/
 theorem coherentKeeper : Keeper LinkCoherent where
+  advance _ coh := coh.of_unchanged (.refl _)
   unch coh h _ := coh.of_unchanged h
   dfs coh h := destination_for_send_preserves_coherent coh h
   resolve4 coh _ h := resolve4_preserves_coherent coh h

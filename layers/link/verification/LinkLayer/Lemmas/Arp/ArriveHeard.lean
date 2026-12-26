@@ -83,7 +83,7 @@ theorem arrive_heard {P : ArrayLink → Prop} {heard : Slice U8 → Prop} (K : K
     said (by rw [← is.1, arp, LinkEffect.arp_eq]; rfl) sub is.2
   have moved {now1 : U64} {s1 : ArrayLink} (med : s.medium = .Ethernet)
       (ran : Link.advance Mem { s with medium := .Ethernet } now1 = ok s1) : P s1 :=
-    K.step start (advance_step_kept (LinkEffect.medium_same med ▸ ran))
+    K.advanced start (LinkEffect.medium_same med ▸ ran)
   cases (LinkEffect.arrive_effect Mem s now below (answer, s_)).mp ran with
   | overLimitIp _ med _ | ip _ med _ _ => exact (LinkEffect.medium_same med).symm ▸ start
   | overLimitEth _ med advance _ | fast4 _ med advance _ _ _ => exact moved med advance

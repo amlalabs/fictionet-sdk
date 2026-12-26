@@ -79,7 +79,7 @@ theorem start (K : SendKeeper now P) {s s' : ArrayLink} (old : P s) (run : Link.
 
 theorem next (K : SendKeeper now P) {a b : ArrayLink} (old : Advanced now P a) (step : QuietStep a b) :
     Advanced now P b :=
-  ⟨old.clock.trans step.kept.clock.not_back, K.step old.clock old.holds (.quiet step)⟩
+  ⟨old.clock.trans (congrArg (·.val) step.kept.clock).ge, K.step old.clock old.holds (.quiet step)⟩
 
 /-- The timers that are due, or nothing. -/
 theorem timed (K : SendKeeper now P) {a b : ArrayLink} (old : Advanced now P a)
@@ -285,7 +285,7 @@ theorem swept_advanced (K : SendKeeper now P) {s timed swept : ArrayLink} (old :
   have clock : (LinkEffect.advancedLink s now).now.val ≤ timed.now.val := by
     have timers := passes.timers
     split at timers
-    · exact (timers_step_kept timers).clock.not_back
+    · exact (congrArg (·.val) (timers_step_kept timers).clock).ge
     · rw [← Library.ok_inj timers]
   have arp := passes.arp
   split at arp

@@ -225,6 +225,7 @@ private theorem fail_due_arp_distinct {l out : ArrayLink} {now : U64} (apart : D
 
 /-- Every step a call is made of keeps the ARP table ready. -/
 theorem neighbourReadyKeeper : Keeper fun l => LinkCoherent l ∧ Distinct l where
+  advance time ready := ⟨coherentKeeper.advance time ready.1, ready.2.same rfl⟩
   unch ready same step := ⟨coherentKeeper.unch ready.1 same step, ready.2.same same.1⟩
   dfs {a b hop o} ready ran := ⟨coherentKeeper.dfs ready.1 ran, by
     cases (destination_for_send_effect Mem _ _ _).mp ran with
@@ -352,6 +353,7 @@ private theorem UnresolvedRequestsSent.arp {l out : ArrayLink} {now : U64} {p : 
     | request _ owe => exact second.same (owe_step_kept owe).unchanged.1
 
 theorem unresolvedRequestsKeeper : Keeper UnresolvedRequestsSent where
+  advance _ sent := sent.same rfl
   unch sent same _ := sent.same same.1
   dfs {a b hop o} sent ran := by
     cases (destination_for_send_effect Mem _ _ _).mp ran with

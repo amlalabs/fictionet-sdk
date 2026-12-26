@@ -42,8 +42,10 @@ theorem LinkTold.called {told : List (Nat × List U8)} {s : ArrayLink} (h : Link
 
 private theorem toldKeeper (told : List (Nat × List U8)) :
     Keeper (fun s => (LinkCoherent s ∧ Distinct s) ∧ ToldRows told s) (fun p => packetClaim p.val ∈ told) where
+  advance {a now} _ h := ⟨neighbourReadyKeeper.advance trivial h.1,
+    h.2.step (le_advancedNow a.now now) rfl fun _ member => .inl member⟩
   unch h same step := ⟨neighbourReadyKeeper.unch h.1 same step,
-    h.2.step step.clock.not_back step.broadcasts fun _ member => .inl (same.1 ▸ member)⟩
+    h.2.step (congrArg (·.val) step.clock).ge step.broadcasts fun _ member => .inl (same.1 ▸ member)⟩
   dfs h ran := ⟨neighbourReadyKeeper.dfs h.1 ran, h.2.destination ran⟩
   resolve4 h clock ran := ⟨neighbourReadyKeeper.resolve4 h.1 clock ran, h.2.resolve4 ran⟩
   requestHeader h ran := ⟨neighbourReadyKeeper.requestHeader h.1 ran, h.2.requestHeader ran⟩
@@ -61,7 +63,7 @@ theorem other_told {told : List (Nat × List U8)} {config : memory.Config} {defe
     have frame := (header_preserves_coherent both.1.1 ran).1
     exact h.same ((congrArg clockParts frame).trans rfl) ((congrArg (·.neighbours) frame).trans rfl)
   cases call with
-  | advance ran => exact (K.step both (advance_step_kept ran)).2
+  | advance ran => exact (K.advanced both ran).2
   | @refused now why _ ran =>
     rw [← Library.ok_inj ((refused_eq Mem s now why).symm.trans ran)]
     exact h

@@ -31,12 +31,13 @@ set_option autoImplicit false
 namespace LinkLayerArp
 
 /-- What a property of the link needs to be kept by the composite entry
-points: kept by every step that does not write the ARP table (`StepKept`), and
-by each step that writes the table. An ARP packet keeps it when `heard` holds of the packet; every packet, unless
+points: kept by every step that writes neither the ARP table nor the clock (`StepKept`), and
+by each step that writes the table. The clock's move to a time keeps it when `told` holds of the time. An ARP packet keeps it when `heard` holds of the packet; every packet, unless
 said. A notice that IP takes keeps it when `taken` holds, and a step that gives or takes an IPv4 address when `moved`
 does; they do, unless said. -/
 structure Keeper (P : ArrayLink → Prop) (heard : Slice U8 → Prop := fun _ => True) (taken : Prop := True)
-    (moved : Prop := True) : Prop where
+    (moved : Prop := True) (told : U64 → Prop := fun _ => True) : Prop where
+  advance : ∀ {a : ArrayLink} {now : U64}, told now → P a → P (LinkEffect.advancedLink a now)
   unch : ∀ {a b : ArrayLink}, P a → ArpCacheUnchanged a b → StepKept a b moved → P b
   dfs : ∀ {a b : ArrayLink} {hop : fictionet_core.addresses.Address}
     {o : Option (Std.Array U8 6#usize)}, P a → Link.destination_for_send Mem a hop = ok (o, b) → P b
@@ -54,14 +55,21 @@ structure Keeper (P : ArrayLink → Prop) (heard : Slice U8 → Prop := fun _ =>
     P { a with owed_up_len := left }
 
 /-- `unch`, from the step alone. -/
-theorem Keeper.step {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken moved : Prop} (K : Keeper P heard taken moved) {a b : ArrayLink} {own : Prop}
+theorem Keeper.step {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken moved : Prop} {told : U64 → Prop}
+    (K : Keeper P heard taken moved told) {a b : ArrayLink} {own : Prop}
     (old : P a) (kept : StepKept a b own) (may : own → moved := by exact False.elim) : P b :=
   K.unch old kept.unchanged (kept.mono may)
 
+/-- `advance`, from the call. -/
+theorem Keeper.advanced {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken moved : Prop} {told : U64 → Prop}
+    (K : Keeper P heard taken moved told) {a b : ArrayLink} {now : U64} (old : P a)
+    (run : Link.advance Mem a now = ok b) (time : told now := by trivial) : P b :=
+  Library.ok_inj ((LinkEffect.advance_eq Mem a now).symm.trans run) ▸ K.advance time old
+
 /-- The calls of the sending side keep it too. -/
-theorem Keeper.sending {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken moved : Prop}
-    (K : Keeper P heard taken moved) {now : U64} : SendKeeper now P where
-  advance old := K.step old (advance_step_kept (LinkEffect.advance_eq Mem _ now))
+theorem Keeper.sending {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken moved : Prop} {told : U64 → Prop}
+    (K : Keeper P heard taken moved told) {now : U64} (time : told now := by trivial) : SendKeeper now P where
+  advance := K.advance time
   dfs := K.dfs
   step _ old step := by
     cases step with
@@ -72,9 +80,10 @@ theorem Keeper.sending {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {tak
     | failDueArp clock run => exact K.failDueArp old clock run
 
 /-- Two properties that every step keeps are kept together. -/
-theorem Keeper.both {P Q : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken moved : Prop}
-    (p : Keeper P heard taken moved) (q : Keeper Q heard taken moved) :
-    Keeper (fun s => P s ∧ Q s) heard taken moved where
+theorem Keeper.both {P Q : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken moved : Prop} {told : U64 → Prop}
+    (p : Keeper P heard taken moved told) (q : Keeper Q heard taken moved told) :
+    Keeper (fun s => P s ∧ Q s) heard taken moved told where
+  advance time h := ⟨p.advance time h.1, q.advance time h.2⟩
   unch h same step := ⟨p.unch h.1 same step, q.unch h.2 same step⟩
   dfs h run := ⟨p.dfs h.1 run, q.dfs h.2 run⟩
   resolve4 h clock run := ⟨p.resolve4 h.1 clock run, q.resolve4 h.2 clock run⟩
@@ -84,17 +93,17 @@ theorem Keeper.both {P Q : ArrayLink → Prop} {heard : Slice U8 → Prop} {take
   arp said h run := ⟨p.arp said h.1 run, q.arp said h.2 run⟩
   notice took fewer h := ⟨p.notice took fewer h.1, q.notice took fewer h.2⟩
 
-private theorem wrapping6_step_kept {s s' : ArrayLink} {now : U64} {hop : U128}
-    {out : Slice U8} (h : Link.wrapping6 Mem s now hop out = ok s') : StepKept s s' := by
+private theorem wrapping6_arp_unchanged {s s' : ArrayLink} {now : U64} {hop : U128}
+    {out : Slice U8} (h : Link.wrapping6 Mem s now hop out = ok s') : ArpCacheUnchanged s s' := by
   unfold Link.wrapping6 at h
   obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
-  exact (advance_step_kept hs1).trans (sending6_step_kept h)
+  exact (advance_arp_unchanged hs1).trans (sending6_step_kept h).unchanged
 
-theorem wrap_resolved_step_kept {s s' : ArrayLink} {now : U64}
+theorem wrap_resolved_arp_unchanged {s s' : ArrayLink} {now : U64}
     {req : fictionet_interface_packets.Frame U32} {to_ : Std.Array U8 6#usize}
     {out out' : Slice U8}
-    (h : Link.wrap_resolved Mem s now req to_ out = ok (s', out')) : StepKept s s' := by
+    (h : Link.wrap_resolved Mem s now req to_ out = ok (s', out')) : ArpCacheUnchanged s s' := by
   unfold Link.wrap_resolved at h
   obtain ⟨medium, _, read, h⟩ := bind_pair_ok_elim h
   rw [LinkEffect.medium_read read] at h
@@ -114,14 +123,15 @@ theorem wrap_resolved_step_kept {s s' : ArrayLink} {now : U64}
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       rw [← (Library.ok_pair_inj h).1]
-      exact wrapping6_step_kept wrap
+      exact wrapping6_arp_unchanged wrap
 
-theorem call_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken : Prop} (K : Keeper P heard taken) {s s' : ArrayLink} {now : U64}
+theorem call_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken : Prop} {told : U64 → Prop}
+    (K : Keeper P heard taken (told := told)) {s s' : ArrayLink} {now : U64}
     {c : fictionet_interface_packets.LinkCall} {ans : fictionet_interface_packets.LinkAnswer}
-    (coh : P s) (h : Link.call Mem s now c = ok (ans, s')) : P s' := by
+    (coh : P s) (h : Link.call Mem s now c = ok (ans, s')) (time : told now := by trivial) : P s' := by
   unfold Link.call at h
   obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-  have coh1 := K.step coh (advance_step_kept hs1)
+  have coh1 := K.advanced coh hs1 time
   cases c with
   | Address4 _ =>
     obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
@@ -158,7 +168,7 @@ theorem call_keeps_arp_rows {s next : ArrayLink} {now : U64}
     (run : Link.call Mem s now q = ok (answer, next)) : next.neighbours = s.neighbours := by
   unfold Link.call at run
   obtain ⟨advanced, tick, run⟩ := bind_ok_elim run
-  have rows := (advance_step_kept tick).unchanged.1
+  have rows := (advance_arp_unchanged tick).1
   cases q with
   | Address4 _ =>
     obtain ⟨other, write, run⟩ := bind_ok_elim run
@@ -208,7 +218,7 @@ theorem wrap_arp_rows {before after : ArrayLink} {now : U64}
       rw [ok.injEq, Prod.mk.injEq] at native
       exact .of_rows (native.1 ▸ rows)
     | some _ =>
-      exact .of_rows ((wrap_resolved_step_kept native).unchanged.1.trans rows)
+      exact .of_rows ((wrap_resolved_arp_unchanged native).1.trans rows)
 
 private theorem write_request_arp_rows {a b : ArrayLink} {out octets : Slice U8}
     (native : Link.write_request Mem a out = ok (b, octets)) : ArpOutputRows a b := by
@@ -259,7 +269,7 @@ theorem emit_arp_rows {before after : ArrayLink} {now : U64} {out octets : Slice
     ok (after, octets) at native
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at native
   obtain ⟨advanced, clock, native⟩ := bind_ok_elim native
-  have first := (advance_step_kept clock).unchanged.1
+  have first := (advance_arp_unchanged clock).1
   split at native
   · obtain ⟨_, ready, native⟩ := bind_triple_ok_elim native
     obtain ⟨_, didNd, native⟩ := native
@@ -373,11 +383,11 @@ theorem unsent_arp_record {before after : ArrayLink} {now : U64}
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem before now why = ok after at native
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent at native
   obtain ⟨advanced, stepped, native⟩ := bind_ok_elim native
-  have start := (ArpOutputRows.of_rows (advance_step_kept stepped).unchanged.1).to_record
+  have start := (ArpOutputRows.of_rows (advance_arp_unchanged stepped).1).to_record
   have finish (out : ArpOutputRecord advanced after) : ArpOutputRecord before after := by
     refine ⟨fun at_ entry held => out.pairs at_ entry (start.pairs at_ entry held), ?_⟩
     intro q prior
-    have known := prior.same (congrArg (·.val) (advance_step_kept stepped).unchanged.1)
+    have known := prior.same (congrArg (·.val) (advance_arp_unchanged stepped).1)
     exact out.requests q known
   split at native
   · obtain ⟨_, _, native⟩ := bind_ok_elim native
@@ -388,29 +398,33 @@ theorem unsent_arp_record {before after : ArrayLink} {now : U64}
 
 #print axioms unsent_arp_record
 
-theorem pull_owed_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {moved : Prop} (K : Keeper P heard (moved := moved)) {s s' : ArrayLink} {now : U64}
+theorem pull_owed_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {moved : Prop} {told : U64 → Prop}
+    (K : Keeper P heard (moved := moved) (told := told)) {s s' : ArrayLink} {now : U64}
     {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
-    (coh : P s) (h : Link.pull_owed Mem s now = ok (p, s')) : P s' := by
+    (coh : P s) (h : Link.pull_owed Mem s now = ok (p, s')) (time : told now := by trivial) : P s' := by
   cases (LinkEffect.pull_owed_effect Mem _ _ _ _).mp h with
-  | nothing passes => exact (swept_advanced K.sending coh passes).holds
+  | nothing passes => exact (swept_advanced (K.sending time) coh passes).holds
   | up passes _ _ places next count retry =>
-    exact K.step (K.notice trivial (by omega) (swept_advanced K.sending coh passes).holds) (pop_owed_up_step_kept places next retry)
+    exact K.step (K.notice trivial (by omega) (swept_advanced (K.sending time) coh passes).holds) (pop_owed_up_step_kept places next retry)
 
-theorem pull_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {moved : Prop} (K : Keeper P heard (moved := moved)) {s s' : ArrayLink} {now : U64}
+theorem pull_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {moved : Prop} {told : U64 → Prop}
+    (K : Keeper P heard (moved := moved) (told := told)) {s s' : ArrayLink} {now : U64}
     {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
     (coh : P s)
     (h : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-      Mem s now = ok (p, s')) : P s' := by
+      Mem s now = ok (p, s')) (time : told now := by trivial) : P s' := by
   by_cases quiet : LinkEffect.Quiet s now
   · rw [LinkEffect.pull_quiet Mem quiet, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh
-  · rw [LinkEffect.pull_busy Mem quiet] at h; exact pull_owed_preserves K coh h
+  · rw [LinkEffect.pull_busy Mem quiet] at h; exact pull_owed_preserves K coh h time
 
-theorem arp_frame_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken moved : Prop} (K : Keeper P heard taken moved) {s s' : ArrayLink} {p : Slice U8}
+theorem arp_frame_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken moved : Prop} {told : U64 → Prop}
+    (K : Keeper P heard taken moved told) {s s' : ArrayLink} {p : Slice U8}
     (said : heard p) (coh : P s) (h : Link.arp_frame Mem s p = ok s') : P s' := by
   exact LinkEffect.arp_frame_preserves coh (fun c run => K.step c (timers_step_kept run))
     (fun c run => K.step c (prune_owed_step_kept run)) (K.arp said) h
 
-theorem client_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken moved : Prop} (K : Keeper P heard taken moved) {s s' : ArrayLink} {from_ : Std.Array U8 6#usize}
+theorem client_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken moved : Prop} {told : U64 → Prop}
+    (K : Keeper P heard taken moved told) {s s' : ArrayLink} {from_ : Std.Array U8 6#usize}
     {kind : U16} {cast : fictionet_interface_packets.LinkCast} {data : Slice U8}
     {a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
       fictionet_interface_frames.Device}
@@ -441,26 +455,32 @@ theorem client_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {t
           split at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh1)
       · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh
 
-theorem arrive_preserves {P : ArrayLink → Prop} {moved : Prop} (K : Keeper P (moved := moved)) {s s' : ArrayLink} {now : U64}
+theorem arrive_preserves {P : ArrayLink → Prop} {moved : Prop} {told : U64 → Prop}
+    (K : Keeper P (moved := moved) (told := told)) {s s' : ArrayLink} {now : U64}
     {below : fictionet_interface_frames.Wire (Slice U8)}
     {a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
       fictionet_interface_frames.Device}
     (coh : P s)
     (h : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-      Mem s now below = ok (a, s')) : P s' := by
+      Mem s now below = ok (a, s')) (time : told now := by trivial) : P s' := by
+  have moved {now1 : U64} {s1 : ArrayLink} (read : fictionet_core.layer.call_time now = ok now1)
+      (med : s.medium = .Ethernet) (run : Link.advance Mem { s with medium := .Ethernet } now1 = ok s1) : P s1 := by
+    rw [LinkEffect.medium_same med] at run
+    rw [Machines.call_time_eq, ok.injEq] at read
+    rw [← read, LinkEffect.advance_eq, LinkEffect.advancedLink_callNow, ← LinkEffect.advance_eq Mem] at run
+    exact K.advanced coh run time
   cases (LinkEffect.arrive_effect Mem s now below (a, s')).mp h with
   | overLimitIp _ med _ | ip _ med _ _ => exact (LinkEffect.medium_same med).symm ▸ coh
-  | overLimitEth _ med advance _ | fast4 _ med advance _ _ _ =>
-    exact K.step coh (advance_step_kept (LinkEffect.medium_same med ▸ advance))
-  | @short _ afterState _ _ med advance _ _ _ run =>
-    have after := K.step coh (advance_step_kept (LinkEffect.medium_same med ▸ advance))
+  | overLimitEth read med advance _ | fast4 read med advance _ _ _ => exact moved read med advance
+  | @short _ afterState _ read med advance _ _ _ run =>
+    have after := moved read med advance
     rcases LinkEffect.arrive_short_client_or_drop run with same | ⟨_, _, _, _, client⟩
     · have sameState : s' = afterState := congrArg Prod.snd same
       rw [sameState]
       exact after
     · exact client_preserves K after (fun _ => trivial) client
-  | eth _ med advance _ eth _ _ =>
-    have after := K.step coh (advance_step_kept (LinkEffect.medium_same med ▸ advance))
+  | eth read med advance _ eth _ _ =>
+    have after := moved read med advance
     cases eth with
     | decodeErr => exact after
     | tagged => exact after

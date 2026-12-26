@@ -35,7 +35,8 @@ private theorem LinkCalled.ready_and_requests {config : memory.Config} {defers :
     (LinkReady s ∧ (LinkCoherent s ∧ Distinct s) ∧ EmptyCleared s.neighbours ∧ s.now.val < U64.max ∧ MadeWith config s) ∧
       UnresolvedRequestsSent s := by
   have K := (linkReadyKeeper.both (neighbourReadyKeeper.both (emptyClearedKeeper.both
-    ((clockKeeper (R := fun clock => clock.val < U64.max) fun on => on.below_max).both
+    ((clockKeeper (R := fun clock => clock.val < U64.max) fun {_ now} _ below => by
+      have := now.hBounds; rw [advancedNow_val]; omega).both
       (heldKeeper (R := MadeWith config) .held))))).both unresolvedRequestsKeeper
   have hintOnly {s s' : ArrayLink} {request answer}
       (before : (LinkReady s ∧ (LinkCoherent s ∧ Distinct s) ∧ EmptyCleared s.neighbours ∧ s.now.val < U64.max ∧ MadeWith config s) ∧
@@ -56,7 +57,7 @@ private theorem LinkCalled.ready_and_requests {config : memory.Config} {defers :
         exact ⟨f.nowEq, f.broadcastsCapacityEq, by rw [f.broadcastsLenEq]; exact Nat.zero_le _, f.upwardNoticesEq⟩
     exact ⟨⟨.of_new ran, new_table ran, EmptyCleared.new ran, by rw [made.1]; scalar_tac, made.2⟩,
       unresolvedRequests_new ran⟩
-  | advance _ ran ih => exact K.step ih (advance_step_kept ran)
+  | advance _ ran ih => exact K.advanced ih ran
   | arrive _ ran ih => exact arrive_preserves K ih ran
   | @refused s now why s' _ ran ih =>
     rw [← Library.ok_inj ((refused_eq Mem s now why).symm.trans ran)]

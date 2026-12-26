@@ -99,6 +99,6 @@ theorem ToldRows.arp {told : List (Nat × List U8)} {a b : ArrayLink} {now : U64
     | other _ _ => exact second
     | request _ owe =>
       have kept := owe_step_kept owe
-      exact second.step kept.clock.not_back kept.broadcasts fun n member => .inl (kept.unchanged.1 ▸ member)
+      exact second.step (congrArg (·.val) kept.clock).ge kept.broadcasts fun n member => .inl (kept.unchanged.1 ▸ member)
 
 end LinkLayerArp

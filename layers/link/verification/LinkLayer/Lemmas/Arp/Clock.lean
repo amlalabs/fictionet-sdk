@@ -4,8 +4,8 @@ import LinkLayer.Top.Broadcasts
 
 /-! # The calls that write the ARP table leave the link's clock, settings, directed broadcasts and IPv4 addresses
 
-Together with `StepKept`, whose steps move the clock as `ClockOn` says and keep the settings, this makes
-any fact of the clock that `ClockOn` keeps, and any fact of the settings and the directed broadcasts, one that
+Together with `StepKept`, whose steps keep the clock and the settings, this makes
+any fact of the clock that `Link::advance` keeps, and any fact of the settings and the directed broadcasts, one that
 every step keeps (`clockKeeper`, `heldKeeper`), and any fact of the IPv4 addresses one that every step but
 `Link::address4` keeps (`addressKeeper`). -/
 
@@ -119,10 +119,11 @@ theorem set_ipv4_broadcasts_settings {broadcasts : Slice U32}
   rw [LinkLayerTop.set_ipv4_broadcasts_frame ran]
   exact ⟨rfl, rfl⟩
 
-/-- Every step keeps a fact of the clock that `ClockOn` keeps. -/
-theorem clockKeeper {R : U64 → Prop} (on : ∀ {before after : U64}, ClockOn before after → R before → R after) :
-    Keeper fun s => R s.now where
-  unch old _ step := on step.clock old
+/-- Every step keeps a fact of the clock that the clock's move to a time keeps. -/
+theorem clockKeeper {R told : U64 → Prop} (on : ∀ {clock now : U64}, told now → R clock → R (advancedNow clock now)) :
+    Keeper (fun s => R s.now) (told := told) where
+  advance time old := on time old
+  unch old _ step := step.clock ▸ old
   dfs old run := clock_of_clockParts (destination_for_send_clockParts run) ▸ old
   resolve4 old _ run := clock_of_clockParts (resolve4_clockParts run) ▸ old
   requestHeader old run := clock_of_clockParts (request_header_clockParts run) ▸ old
@@ -134,6 +135,7 @@ theorem clockKeeper {R : U64 → Prop} (on : ∀ {before after : U64}, ClockOn b
 /-- Every step keeps a fact of the settings and the directed broadcasts. -/
 theorem heldKeeper {R : ArrayLink → Prop}
     (reads : ∀ {a b : ArrayLink}, heldParts b = heldParts a → R a → R b) : Keeper R where
+  advance {a _} _ old := reads (a := a) rfl old
   unch old _ step := reads step.held old
   dfs old run := reads (held_of_clockParts (destination_for_send_clockParts run)) old
   resolve4 old _ run := reads (held_of_clockParts (resolve4_clockParts run)) old
@@ -146,6 +148,7 @@ theorem heldKeeper {R : ArrayLink → Prop}
 /-- Every step but `Link::address4` keeps a fact of the IPv4 addresses. -/
 theorem addressKeeper {R : ArrayLink → Prop}
     (reads : ∀ {a b : ArrayLink}, addressParts b = addressParts a → R a → R b) : Keeper R (moved := False) where
+  advance {a _} _ old := reads (a := a) rfl old
   unch old _ step := reads step.own old
   dfs old run := reads (addresses_of_clockParts (destination_for_send_clockParts run)) old
   resolve4 old _ run := reads (addresses_of_clockParts (resolve4_clockParts run)) old

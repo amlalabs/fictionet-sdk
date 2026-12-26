@@ -49,7 +49,7 @@ theorem Kind.tell (kind : Kind medium mtu c₀ Base Behind) {limit : Usize} {s :
   obtain ⟨ticks, one_time, after⟩ := kind.advance now rel.1 le
   have early : (Machines.callNow now).val ≤ now.val := by rw [Machines.callNow_val]; omega
   exact ⟨ran, _, justTime_of_only one_time early, ⟨after, rel.2.1⟩,
-    rel.2.2.after (.advance · ran) fun K old => K.step old (advance_step_kept ran)⟩
+    rel.2.2.after (.advance · ran) fun K old => K.advanced old ran⟩
 
 theorem Kind.at_clock (kind : Kind medium mtu c₀ Base Behind) {limit : Usize} {s : ArrayLink}
     {l : List LinkConfigEv} {h : LinkCrossed} (rel : related Base mtu config limit s l h) :

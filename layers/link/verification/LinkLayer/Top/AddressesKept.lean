@@ -31,7 +31,7 @@ private theorem of_keeper
   kept (addressKeeper fun same old => same.trans old) rfl
 
 theorem advance (ran : Link.advance Mem a now = ok b) : addressParts b = addressParts a :=
-  of_keeper fun K held => K.step held (advance_step_kept ran)
+  of_keeper fun K held => K.advanced held ran
 
 theorem arrive {below answer} (ran : linkTakes.arrive a now below = ok (answer, b)) : addressParts b = addressParts a :=
   of_keeper fun K held => arrive_preserves K held ran
