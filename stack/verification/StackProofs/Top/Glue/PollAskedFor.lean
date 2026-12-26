@@ -162,7 +162,7 @@ private theorem lower_step_asked {stack : Stack p.R p.MB} {dev : p.recording.D}
     obtain ⟨⟨_, _, source⟩, -⟩ :=
       coldWildcardLowerPrepared_of_run ⟨ready.linkDue, ready.linkClock, ready.ipClock⟩ prepared
     have link {l l' : StackDriven.LinkState} {hd : layer.Header fictionet_interface_frames.Device} {t : U64}
-        (called : LinkCalled 4#usize False l) (made : linkTakes.LayerInst.prepare l t = ok (some hd, l')) :
+        (called : LinkCalled .DEFAULT False l) (made : linkTakes.LayerInst.prepare l t = ok (some hd, l')) :
         AskedFor p.recording start m₀ read hd.len.val := .short (by have := (prepare_length called made).1; omega)
     have asked : AskedFor p.recording start m₀ read
         (match plan with | .Link plan => plan.frame_len | .Ip plan => plan.frame_len).val := by

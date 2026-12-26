@@ -43,11 +43,11 @@ structure OwedRight (g : Program) (step : Step) (e4 : List Cidr4) (f : StackBoun
 variable {R MB : Usize} {s : Stack R MB}
 
 /-- What Link has when IP is asked for its message, after Link had no frame of its own or only its clock went on. -/
-private theorem entry_link {entry : Stack R MB} (called : LinkCalled 4#usize False s.link)
+private theorem entry_link {entry : Stack R MB} (called : LinkCalled .DEFAULT False s.link)
     (entered : tx.Stack.prepare_link s = ok (none, entry) ∨
       ∃ link, fictionet_layer_link.Link.advance StackEffect.Tx.linkMem s.link s.last_now = ok link ∧
         entry = { s with link := link }) :
-    LinkCalled 4#usize False entry.link ∧ entry.link.medium = s.link.medium ∧
+    LinkCalled .DEFAULT False entry.link ∧ entry.link.medium = s.link.medium ∧
       (entry.link.ipv4_broadcasts = s.link.ipv4_broadcasts ∧ entry.link.broadcasts_len = s.link.broadcasts_len) ∧
       ∀ row ∈ LinkLearn.rows entry.link, LinkLearn.Live row entry.link.now →
         ∃ old ∈ LinkLearn.rows s.link, LinkLearn.Live old (advancedNow s.link.now s.last_now) ∧
@@ -69,7 +69,7 @@ the routes gave (`HopRight`). `single`: no router is a group; `set_routes` refus
 theorem LowerProduced.station {D : Type} {s' : Stack R MB} {now at_ : time.Instant} {calls : List (IpCallAt R MB)}
     {went : iface.Went} {write : DeviceTransmitFrame D} (made : LowerProduced s s' now calls went [.wrote at_ write])
     (writes : ipCallsWriting calls ≠ [])
-    (called : LinkCalled 4#usize False s.link) (ethernet : s.link.medium = .Ethernet) {g : Program} {step : Step}
+    (called : LinkCalled .DEFAULT False s.link) (ethernet : s.link.medium = .Ethernet) {g : Program} {step : Step}
     (settings : HasSettings s (heldBy step.addressing false) g.routes)
     (heard : ∀ row ∈ LinkLearn.rows s.link, LinkLearn.Live row (advancedNow s.link.now s.last_now) →
       (row.address.val, row.link.val) ∈ g.named ++ (g.got.map Prod.snd ++ step.read).filterMap claims)

@@ -12,10 +12,10 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 /-- When `deferred` is not one of the calls, the link holds no deferral. -/
-theorem LinkCalled.never_deferred {places : Usize} {s : ArrayLink} (called : LinkCalled places False s) :
-    s.deferred = .Never := by
+theorem LinkCalled.never_deferred {config : fictionet_layer_link.memory.Config} {s : ArrayLink}
+    (called : LinkCalled config False s) : s.deferred = .Never := by
   induction called with
-  | new ran _ => exact link_new_deferred _ _ _ _ _ _ _ _ ran
+  | new ran => exact link_new_deferred _ _ _ _ _ _ _ _ ran
   | advance _ ran ih => exact (advance_mark _ ran).trans ih
   | arrive _ ran ih => exact (arrive_mark _ ran).trans ih
   | @refused _ now why _ _ ran ih => exact (refused_mark Mem (now := now) (why := why) ran).trans ih
