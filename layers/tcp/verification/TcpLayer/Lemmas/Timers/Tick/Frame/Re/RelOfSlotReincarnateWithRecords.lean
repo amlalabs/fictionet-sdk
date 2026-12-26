@@ -295,8 +295,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
       case count => exact hup.count
       case deferredMask => exact hup.deferred_mask
       case deferredAt => exact hup.deferred_at
-      case resets => exact fun before => before.append (.of_times htime (hhost ▸
-        List.forall_mem_map.mpr fun tag found _ time => Option.some.inj (time.symm.trans (hxtime tag found))))
+      case resets => exact fun before => before.append (.of_unqueued (howed .empty))
     · clock_rest
       case clock_lt_far => exact hfar
       case non_decreasing => exact hnd'

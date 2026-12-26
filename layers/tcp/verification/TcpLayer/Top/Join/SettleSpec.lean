@@ -607,6 +607,21 @@ theorem settleFlushTimeOk_addressedReportEvents {l : List TcpSettleEv}
     SettleFlushTimeOk (l ++ addressedReportEvents report events) :=
   (settleFlushTimeOk_append_iff l _).mpr ⟨hok, settleFlushTimeOkFrom_map_base _ events⟩
 
+theorem settle_at_report {settled : Nat → Nat → Prop} {t : Nat} {es : List (CallsEv Msg)} (report : layer.Pulled Ab)
+    (hat : (openResolutionForm config deviceMtu key cookieKey settled).At t es) :
+    (openResolutionFormWithSettle config deviceMtu key cookieKey).At t (addressedReportEvents report es) :=
+  fun _ there _ time => (List.mem_cons.mp there).elim (fun is => by cases is; cases time)
+    fun later => settle_at_map_base hat _ later _ time
+
+theorem settle_onTime_report {l : List TcpSettleEv} {es : List (CallsEv Msg)} {t t' : Nat} (hok : SettleFlushTimeOk l)
+    (report : layer.Pulled Ab)
+    (hon : OnTime (openResolutionForm config deviceMtu key cookieKey (SettledBefore l)) (project l) es t t') :
+    OnTime (openResolutionFormWithSettle config deviceMtu key cookieKey) l (addressedReportEvents report es) t t' :=
+  fun recover => by
+    rw [settle_recoverable_iff (settleFlushTimeOk_addressedReportEvents hok report es), project_append,
+      project_addressedReportEvents, settledBefore_append_report]
+    exact hon ((settle_recoverable_iff hok _).mp recover)
+
 /-- The report's existing RFC events read back as the response to the addressed
 call. An empty native answer records one response even though it has no
 TCP report to put on the boundary. -/

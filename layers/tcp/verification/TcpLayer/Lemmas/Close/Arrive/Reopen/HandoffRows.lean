@@ -409,7 +409,7 @@ theorem handoff_clock_inv {start : Tcp M B E R O}
     (advanced : start.clock.val ≤ host.clock.val)
     (recent : host.clock.val = (tcpHostForm config.receive_bytes deviceMtu tcpKey (tcpCookieTags cookieKey)).latest lf)
     (ordered : NonDecreasing lf)
-    (dated : ArrivalsDated l → ArrivalsDated lf)
+    (dated : OwedResets l → OwedResets lf)
     (timestamp : ∀ e ∈ toHostLog lf, ∀ t, e.time = some t → t ≤ host.clock.val)
     (belowFar : host.clock.val < seq.FAR.val)
     (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey cookieKey deviceMtu after lf
@@ -491,7 +491,7 @@ theorem handoff_call_clock_inv {start : Tcp M B E R O}
     TcpLayerTopTimersTickShared.nonDecreasing_append_list before.non_decreasing
       (fun e member t time => (TcpLayerTopCloseLog.time_le_latest _ _ l e member t time).trans oldTime)
       (fun _ member => handoffEvents_time member)
-  refine handoff_clock_inv run before hostStep sameRows advanced recent ordered (by arrivals_kept) ?_
+  refine handoff_clock_inv run before hostStep sameRows advanced recent ordered (by owed_resets_kept) ?_
     belowFar donorFacts acceptedNow acceptedHold
   intro e member t timestamp
   rw [toHostLog_append] at member

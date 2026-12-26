@@ -120,7 +120,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
         cases f
         case key_eq => rfl
         case non_decreasing => exact .nil
-        case arrivals_dated => exact .nil
+        case owed_resets => exact .nil
         case clock_eq => rfl
         case host_time_le => exact fun _ hm => by simp [toHostLog] at hm
         case owed_cap_pos => exact howed_pos

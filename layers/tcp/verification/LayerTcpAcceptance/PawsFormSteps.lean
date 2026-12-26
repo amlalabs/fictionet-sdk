@@ -21,7 +21,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 theorem GivesRel.dated (given : GivesOf mem laws c s l h) : OwedResets (project l) := by
   obtain ⟨_, rel⟩ := given.base
-  exact rel.clock_inv.arrivals_dated
+  exact rel.clock_inv.owed_resets
 
 /-- Entries at `t` take segments at `t` or later. -/
 private theorem arrivalsFrom_of_at (at_ : (settleFormOf c).At t es) (dated : OwedResets (project es)) :

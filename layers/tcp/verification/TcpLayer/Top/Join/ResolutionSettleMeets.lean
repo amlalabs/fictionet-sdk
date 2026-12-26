@@ -239,18 +239,8 @@ theorem tcp_meets_open_resolution_with_settle :
           rfl
         · exact ⟨kept_append_addressed_pull kept (open_resolution_kept before) (open_resolution_kept after),
             prior ++ pulled report, by simpa only [project_append, project_addressedReportEvents, settledBefore_append_report] using after⟩
-        · intro event member t ht
-          rcases List.mem_cons.mp member with old | later
-          · cases old
-            cases ht
-          · rw [settle_clock_eq kept.allowed.2]
-            exact settle_at_map_base timed event later t ht
-        · rw [settle_clock_eq kept.allowed.2]
-          intro recover
-          have ok' := settleFlushTimeOk_addressedReportEvents kept.allowed.2 report es
-          rw [settle_recoverable_iff ok', project_append, project_addressedReportEvents,
-            settledBefore_append_report]
-          exact deadline ((settle_recoverable_iff kept.allowed.2 _).mp recover)
+        · rw [settle_clock_eq kept.allowed.2]; exact settle_at_report report timed
+        · rw [settle_clock_eq kept.allowed.2]; exact settle_onTime_report kept.allowed.2 report deadline
   · intro s log h now rel
     have base := each log
     obtain ⟨hk, hBase, baseRel⟩ := rel

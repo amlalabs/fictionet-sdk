@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.OwedResets
 import RfcFormTcpCalls.SendsCover
 import RfcFormTcpUniqAcks
 import TcpLayer.Inv.TopInv.FirstValues
@@ -87,6 +88,22 @@ theorem record_events {evs : List (HostEv Message)} {nm : Nat} {e : Event}
 theorem HostOneWay.record {p : List Event} {evs : List (HostEv Message)} (way : HostOneWay p evs) (nm : Nat) :
     OneWay p (proj (entries ((subLog nm evs).map Tagged.ev))) :=
   way.of_subset fun _ => record_events
+
+/-- A step that goes one way at one time owes a segment nothing but a reset. -/
+theorem HostOneWay.owedResets {p : List Event} {es : List (CallsEv Message)} {now : Nat}
+    (way : HostOneWay p (toHostLog es)) (calls : ∀ e ∈ es, e.time = some now)
+    (records : ∀ e ∈ toHostLog es, ∀ t, e.time = some t → t = now) : OwedResets es := by
+  intro t nm pair x m tx more member
+  obtain ⟨before, after, rfl⟩ := List.append_of_mem member
+  rw [toHostLog_append] at way records
+  have entry {e : Event} {y : Tagged Message} (inside : .conn nm y ∈ toHostLog [.connRstOwe t nm pair x m tx more])
+      (is : e ∈ hostEvents (.conn nm y)) :
+      e ∈ (toHostLog before ++ toHostLog (.connRstOwe t nm pair x m tx more :: after)).flatMap hostEvents :=
+    List.mem_flatMap.mpr ⟨_, List.mem_append_right _ (List.mem_append_left (toHostLog after) inside), is⟩
+  have received := entry (e := .received x) (.head _) (List.mem_singleton_self _)
+  have sent := entry (e := .sent tx) (.tail _ (.head _)) (List.mem_singleton_self _)
+  exact ⟨(records _ (List.mem_append_right _ List.mem_cons_self) x.t rfl).trans (Option.some.inj (calls _ member)).symm,
+    (OneWay.kind way).resolve_left (fun none_ => nomatch none_ _ received) _ sent⟩
 
 /-- A step that sends nothing but resets adds no other segment to a record's log. -/
 theorem quiet_record {evs : List (HostEv Message)} (quiet : (evs.flatMap hostEvents).any plainSend = false)

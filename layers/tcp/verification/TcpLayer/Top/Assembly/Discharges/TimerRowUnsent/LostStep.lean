@@ -261,7 +261,7 @@ theorem lost_unsent_step
     refine P.clock.frame [.log] ?_ ?_
     · clock_same
       case resets =>
-        exact fun dated => ArrivalsDated.append
+        exact fun dated => OwedResets.append
           (fun time n pair x m tx more member => dated time n pair x m tx more (by simp [member])) (.of_none rfl)
     · clock_rest
       case non_decreasing => exact hndB

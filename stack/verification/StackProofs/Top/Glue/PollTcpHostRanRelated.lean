@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollTcpHostRan
 import TcpLayer.Top.Calls.DialSyn
 import TcpLayer.Top.Calls.OpenActiveRan
 import TcpLayer.Top.Calls.LeftEntry
+import TcpLayer.Top.Calls.LogSteps
 import TcpLayer.Top.Calls.OpenedEntry
 import TcpLayer.Top.Calls.SentEntry
 import TcpLayer.Top.Join.RowsHeldRel
@@ -42,10 +43,12 @@ structure CallsOnRecord (log : List TcpLayerTopJoin.TcpSettleEv) (calls : List (
   quiet : ∀ place la lp ra rp data nm out,
     (.inl (.OpenActive place la lp ra rp, data), .inl (.Named nm, out)) ∈ calls →
     ∃ past later, steps = past ++ later ∧ TcpTop.OpenQuiet (log ++ past) nm (TcpTop.askedPair la ra lp rp)
+  /-- The calls send nothing but the reset of an ABORT. -/
+  sends : TcpLayerTopRowsInvPlus.OnlyAborts (TcpLayerTopJoin.project steps)
 
 theorem CallsOnRecord.nil {log : List TcpLayerTopJoin.TcpSettleEv} : CallsOnRecord log [] [] :=
   ⟨fun _ _ _ here => (List.not_mem_nil here).elim, fun _ _ _ _ entry => (List.not_mem_nil entry).elim, fun _ => rfl,
-    fun _ _ _ _ _ _ _ _ here => (List.not_mem_nil here).elim⟩
+    fun _ _ _ _ _ _ _ _ here => (List.not_mem_nil here).elim, .nil⟩
 
 variable {TM B G C O : Type}
 
@@ -64,6 +67,7 @@ theorem CallsOnRecord.cons {next : fictionet_layer_tcp.Tcp TM B G C O} {question
       (events ++ [.above (.call question), .up (.answer answer)]))
     (quiet : ∀ place la lp ra rp data nm out, question = .inl (.OpenActive place la lp ra rp, data) →
       answer = .inl (.Named nm, out) → TcpTop.OpenQuiet (log ++ es) nm (TcpTop.askedPair la ra lp rp))
+    (sends : TcpLayerTopRowsInvPlus.OnlyAborts (TcpLayerTopJoin.project es))
     (rest : CallsOnRecord (log ++ es) calls steps) : CallsOnRecord log ((question, answer) :: calls) (es ++ steps) where
   opened call nm out here := by
     rw [TcpLayerTopJoin.project_append, toHostLog_append]
@@ -91,6 +95,7 @@ theorem CallsOnRecord.cons {next : fictionet_layer_tcp.Tcp TM B G C O} {question
       exact ⟨es, steps, rfl, quiet _ _ _ _ _ _ _ _ asked.symm answered.symm⟩
     · obtain ⟨past, more, rfl, opened⟩ := rest.quiet _ _ _ _ _ _ _ _ later
       exact ⟨es ++ past, more, (List.append_assoc ..).symm, List.append_assoc .. ▸ opened⟩
+  sends := by rw [TcpLayerTopJoin.project_append]; exact sends.append rest.sends
 
 /-- The relation after the calls, with the steps they added to TCP's log: none for no call. A log that went
 on from `from_` on the clock at `now` still does after them. `CallsOnRecord` says what the calls put on record. -/
@@ -107,29 +112,26 @@ theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens now host c
     exact ⟨[], by simpa [tcpHostEvents] using live, fun _ => rfl, .nil,
       fun _ so_far => by simpa using so_far⟩
   | call admitted _ ran _ ih =>
-    obtain ⟨_, _, es, native, after, at', onTime⟩ :=
-      (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle (laws := laws) (config := config) (key := key)
-        (cookieKey := cookieKey)).call now _ admitted live
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans native)
+    obtain ⟨after, at', onTime⟩ := TcpTop.TcpRel.host_steps live admitted ran
     obtain ⟨steps, done, _, onRecord, stamped⟩ := ih after
-    exact ⟨es ++ steps, by simpa [tcpHostEvents, List.append_assoc] using done, nofun,
+    exact ⟨_ ++ steps, by simpa [tcpHostEvents, List.append_assoc] using done, nofun,
       .cons live after (fun _ _ _ _ _ _ _ _ asked answered => by
-        subst asked answered; exact .of_open live after (TcpTop.open_active_ran ran)) onRecord,
+        subst asked answered; exact .of_open live after (TcpTop.open_active_ran ran)) (TcpTop.hostSteps_onlyAborts ..) onRecord,
       fun from_ so_far => by
         simpa only [List.append_assoc] using stamped from_ (so_far.grow at' onTime)⟩
   | rows same _ ih => exact ih (openResolutionRelWithSettle_of_rowsAgree same live)
   | room held _ ih => exact ih (live.of_rowsHeld held)
   | sent place owned ran written _ ih =>
-    obtain ⟨_, after, at', onTime⟩ := TcpLayerTopJoin.send_in_place_open _ _ live place owned ran written
+    obtain ⟨_, after, at', onTime, sends⟩ := TcpLayerTopJoin.send_in_place_open _ _ live place owned ran written
     obtain ⟨steps, done, _, onRecord, stamped⟩ := ih after
-    exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, .cons live after nofun onRecord,
+    exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, .cons live after nofun sends onRecord,
       fun from_ so_far => by
         simpa only [List.append_assoc] using stamped from_ (so_far.grow at' onTime)⟩
   | received place owned some_ held consumed _ ih =>
-    obtain ⟨_, after, at', onTime⟩ :=
+    obtain ⟨_, after, at', onTime, sends⟩ :=
       TcpLayerTopJoin.consume_in_place_open _ live _ place owned some_ held consumed
     obtain ⟨steps, done, _, onRecord, stamped⟩ := ih after
-    exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, .cons live after nofun onRecord,
+    exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, .cons live after nofun sends onRecord,
       fun from_ so_far => by
         simpa only [List.append_assoc] using stamped from_ (so_far.grow at' onTime)⟩
 

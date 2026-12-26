@@ -126,7 +126,7 @@ theorem SizedRel.write_made (given : SizedRel mem laws c s l h) (now : U64) (unt
     exact (Library.ok_inj read).symm
   have mid := given.of_rowsHeld wrote
   -- The SEND on that row, and the same rows in the table the write leaves.
-  obtain ⟨es, rel, at_, onTime⟩ := send_in_place_open now untimed mid.1.1 (nm := ⟨place, row.generation⟩) (data := part) select'
+  obtain ⟨es, rel, at_, onTime, -⟩ := send_in_place_open now untimed mid.1.1 (nm := ⟨place, row.generation⟩) (data := part) select'
     (by obtain ⟨_, rfl, -⟩ := room; exact ⟨rfl, owned⟩) sent
     (fun len is => by rw [isPart]; exact octets len (is.trans (congrArg _ length)))
   obtain ⟨count₂, reads₂⟩ := laws.rows.2.1 (back (some copied)) place copied back' select' next
@@ -196,7 +196,8 @@ theorem SizedRel.writeAt (given : SizedRel mem laws c s l h) (now : U64) (place 
     have owned := given.owns present held
     exact given.made_in_place present owned rfl (RowsKept.of_rowsHeld wrote).holders
       (fun _ arenas => arenas.of_frame wrote.count rfl (placeTicks_of_rowsHeld laws wrote))
-      (send_refused_in_place_open given.1.1 select owned live told ran)
+      (let ⟨es, rel, timed, onTime, _⟩ := send_refused_in_place_open given.1.1 select owned live told ran
+        ⟨es, rel, timed, onTime⟩)
   cases refusal : TcpEffect.sendRefusal row with
   | some e =>
     obtain ⟨te, told⟩ : ∃ te, tcp_error_of e = ok te := by

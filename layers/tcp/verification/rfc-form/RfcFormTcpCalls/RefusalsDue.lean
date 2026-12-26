@@ -111,7 +111,7 @@ theorem ArrivalsFrom.of_dated (dated : OwedResets es)
       · exact here x.t arrives.time
       · exact later nm y x inside arrives
     | connRstOwe t n pair r m tx more =>
-      have same := dated t n pair r m tx more List.mem_cons_self
+      have same := (dated t n pair r m tx more List.mem_cons_self).1
       rcases List.mem_cons.mp inside with is | inside
       · cases is
         obtain ⟨entry, is | is, event⟩ := arrives <;> cases is

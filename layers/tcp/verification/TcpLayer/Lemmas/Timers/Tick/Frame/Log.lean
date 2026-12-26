@@ -293,7 +293,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       case count => exact hup.count
       case deferredMask => exact hup.deferred_mask
       case deferredAt => exact hup.deferred_at
-      case resets => exact fun before => before.append (.of_times htime (hhost ▸
+      case resets => exact fun before => before.append (way (p := []) |>.owedResets htime (hhost ▸
         List.forall_mem_map.mpr fun tag found _ time => Option.some.inj (time.symm.trans (hxtime tag found))))
     · clock_rest
       case clock_lt_far => rw [hup.clock]; exact hci.clock_lt_far

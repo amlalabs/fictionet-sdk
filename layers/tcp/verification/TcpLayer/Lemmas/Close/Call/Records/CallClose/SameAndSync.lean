@@ -697,7 +697,7 @@ private theorem fold_release_close
       unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1 noUnmatched,
       by unfold HostChallengeThrottleOk at *; rwa [host],
       pathAndReceiveOk_fold_release l tail t n path⟩
-  have dated : ArrivalsDated final := rel.clock_inv.arrivals_dated.append (.of_below fun e member =>
+  have dated : OwedResets final := rel.clock_inv.owed_resets.append (.of_below fun e member =>
     (List.mem_cons.mp member).elim (fun same => same ▸ rfl) fun inTail => (silent e inTail).1)
   obtain ⟨records, reads, rows, nb, due, carry⟩ := recordStep
   obtain ⟨related, postReads, postRows, postNb, postDue⟩ :=

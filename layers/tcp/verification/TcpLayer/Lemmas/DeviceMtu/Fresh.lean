@@ -420,9 +420,7 @@ theorem fresh_open_dynamicClockInv {mem : memory.Memory M Bf Rn Rw Ow}
   · clock_same
     case clockLe => rw [hi_clk]; exact hclk_le
     case resets =>
-      exact fun before => before.append (.of_times (List.forall_mem_singleton.mpr hev_t) (by
-        rw [List.append_cancel_left ((toHostLog_append l [ev]).symm.trans hthl)]
-        exact List.forall_mem_singleton.mpr fun _ time => Option.some.inj (time.symm.trans htg_t)))
+      exact fun before => before.append (.of_one (List.append_cancel_left ((toHostLog_append l [ev]).symm.trans hthl)))
   · clock_rest
     case non_decreasing => exact hnd'
     case clock_eq => rw [hi_clk]; exact hclk_eq.trans (tcpHostForm_latest_mtu_indep ..)

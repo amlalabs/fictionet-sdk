@@ -96,7 +96,7 @@ structure LogStep (l l' : List (CallsEv Msg)) :
   reports : pendingReports l' = pendingReports l
   sub : ∀ t nm, CallsEv.deferred t nm ∈ l → CallsEv.deferred t nm ∈ l'
   nd : NonDecreasing l'
-  dated : ArrivalsDated l → ArrivalsDated l'
+  dated : OwedResets l → OwedResets l'
 
 section rows
 
