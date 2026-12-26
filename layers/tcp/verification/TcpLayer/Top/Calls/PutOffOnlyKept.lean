@@ -131,7 +131,7 @@ theorem past_clock {config key cookieKey deviceMtu l h} (rel : TcpRel mem laws c
     (put : PutOffOnly mem t Q s) {t' : Nat} {Q' : fictionet_proto_tcp.segment.Network → U8 → Prop}
     (past : s.clock.val < t') : PutOffOnly mem t' Q' s := by
   obtain ⟨_, _, base, _⟩ := rel
-  exact put.earlier fun on => (base.clock_inv.deferred_clock on).trans_lt past
+  exact put.other fun on => ((base.clock_inv.deferred_clock on).trans_lt past).ne
 
 #print axioms arrive
 #print axioms pull

@@ -79,12 +79,12 @@ theorem PutOffOnly.weaker (put : PutOffOnly mem t Q s) (weaker : ∀ network tos
   reset on now_ := (put.reset on now_).imp fun _ => And.imp_right (weaker _ _)
   plain := put.plain
 
-/-- What was put off before `t'` was not put off at `t'`. -/
-theorem PutOffOnly.earlier (put : PutOffOnly mem t Q s) {t' : Nat}
-    (past : s.deferred_mask ≠ 0#u8 → s.deferred_at.val < t') : PutOffOnly mem t' Q' s where
+/-- What was put off at another time was not put off at `t'`. -/
+theorem PutOffOnly.other (put : PutOffOnly mem t Q s) {t' : Nat}
+    (other : s.deferred_mask ≠ 0#u8 → s.deferred_at.val ≠ t') : PutOffOnly mem t' Q' s where
   counted := put.counted
-  rows on now_ := absurd now_ (past on).ne
-  reset on now_ := absurd now_ (past (mask_of_owed on)).ne
+  rows on now_ := absurd now_ (other on)
+  reset on now_ := absurd now_ (other (mask_of_owed on))
   plain := put.plain
 
 /-- Nothing put off: a new TCP, and one told to go on. -/

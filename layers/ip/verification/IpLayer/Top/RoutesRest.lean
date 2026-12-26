@@ -34,6 +34,15 @@ theorem RoutesRest.of_wake {wake : U64}
   exact ⟨fun _ route after => early.trans_le (wake_before_route_end mem read4 read6 run (.inl ⟨_, route, rfl⟩) after),
     fun _ route after => early.trans_le (wake_before_route_end mem read4 read6 run (.inr ⟨_, route, rfl⟩) after)⟩
 
+/-- What keeps the routes and the clock. -/
+theorem RoutesRest.kept (kept : Keeps IpHostView.Routed mem ip next) (clock : next.host.now = ip.host.now)
+    (rest : RoutesRest mem next u) : RoutesRest mem ip u := by
+  intro view reads
+  obtain ⟨after, read, routed⟩ := kept view reads
+  have rests := rest after read
+  rwa [congrArg IpAdmissionView.routes4 (show after.toIpAdmissionView = _ from routed),
+    congrArg IpAdmissionView.routes6 (show after.toIpAdmissionView = _ from routed), read.stored, clock, ← reads.stored] at rests
+
 /-- A packet that takes the clock past no end. -/
 theorem RoutesRest.back (goes : Ip.route_ends mem ip now = ok false)
     (kept : Keeps IpHostView.Routed mem ip next) (late : next.host.now.val ≤ max ip.host.now.val now.val)
@@ -74,6 +83,7 @@ theorem RoutesRest.next_hop4 (rest : RoutesRest mem ip u) {view : IpHostView} (r
   rw [same]
 
 #print axioms RoutesRest.of_wake
+#print axioms RoutesRest.kept
 #print axioms RoutesRest.back
 #print axioms RoutesRest.next_hop4
 
