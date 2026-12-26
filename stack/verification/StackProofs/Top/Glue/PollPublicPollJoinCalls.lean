@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.PollResultOf
 import StackProofs.Top.Glue.PollPublicTableClock
 import StackProofs.Top.Glue.PollNetTraceIpPollsRan
 import StackProofs.Top.Glue.PollPublicPollJoinPrefix
