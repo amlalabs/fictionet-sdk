@@ -85,7 +85,7 @@ theorem deferred_keeps_top {c : _root_.Link.Calls.Config} {s' : ArrayLink}
     (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
     (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
     (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-  have hnod_iff : Late c q''.nd N ↔ Late c q.nd N := overdue_withDeferral c q.nd N src m
+  have hnod_iff : q''.nd.Overdue c N ↔ q.nd.Overdue c N := overdue_withDeferral c q.nd N src m
   have quiet'' : Quiet c (LinkEffect.markDeferred s') q'' := by
     intro _ hm'' hod
     have : m = true := hm.mpr (Or.inr (hnod_iff.mp hod))

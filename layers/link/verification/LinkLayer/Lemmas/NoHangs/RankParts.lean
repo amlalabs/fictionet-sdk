@@ -24,7 +24,7 @@ def arpFlag (s : ArrayLink) : Nat :=
   if s.arp_due.val < min (pureExactArpDue s) (U64.max - 1) then 1 else 0
 
 /-- The ND flag of `nhRank`. -/
-def dueFlag (s : ArrayLink) : Nat :=
+noncomputable def dueFlag (s : ArrayLink) : Nat :=
   if s.due.val < pureNextDue s then 1 else 0
 
 theorem nhRank_eq (s : ArrayLink) :

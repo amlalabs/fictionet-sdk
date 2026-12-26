@@ -114,7 +114,7 @@ theorem next_due_ahead {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
       have quiet := (settled.neighbors n member used).quiet failed
       have sent := (inv.cache_fields n member used).want_ns_sent
       cases reach : n.entry.reach <;> cases wants : n.want_ns <;>
-        simp_all [cacheDeadline, activeAt, LiveRowQuiet] <;> omega
+        simp_all [cacheDeadline, activeAt, LiveRowQuiet]; omega
   · rw [value]
     by_cases waits : awaitsTest s.nd
     · rw [nsDueAt, ite_eq_left waits]
@@ -194,16 +194,6 @@ theorem prepare_exec_exists {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (by simp [Slice.length, Array.val_to_slice]; exact inv3.owed_start_lt))
     obtain ⟨olen, holen, -⟩ := LinkLayerNdWire.owed_len_of_spec o
     exact ⟨_, _, .owed settle hdef hreq_len (mem_owed_ref s3.owed) ho holen⟩
-
-/-- `pureNextDue` is unchanged when all `nd` fields that contribute to `next_due` are equal. -/
-private theorem pureNextDue_eq_of_nd_fields {s1 s2 : ArrayLink}
-    (h1 : s1.nd.own = s2.nd.own) (h2 : s1.nd.own_len = s2.nd.own_len)
-    (h3 : s1.nd.cache = s2.nd.cache) (h4 : s1.nd.routers = s2.nd.routers)
-    (h6 : s1.nd.retrans_ms = s2.nd.retrans_ms)
-    (h7 : s1.nd.solicit_at = s2.nd.solicit_at) :
-    pureNextDue s1 = pureNextDue s2 := by
-  unfold pureNextDue
-  rw [h1, h2, h3, h4, h6, h7]
 
 /-- Progress at a wake `w` past the link's time: `prepare Mem s' w` offers a
 frame, or `pull` then hands a record up, or the link is quiet, or `wakeRank`
@@ -404,9 +394,9 @@ theorem wake_prepare_progress {c : _root_.Link.Calls.Config} {s' : ArrayLink}
             obtain ⟨f1, f2, f3, f4, -, f6, f7⟩ := heq_t2 ht1_le hrk_eq_t2
             obtain ⟨g1, g2, g3, g4, -, g6, g7⟩ := heq_t3 hrk_eq_t3
             have hpnd2 : pureNextDue t2 = t1.due.val := by
-              rw [pureNextDue_eq_of_nd_fields f1 f2 f3 f4 f6 f7, ← ht1_due_eq]
+              rw [pureNextDue_congr f1 f2 f3 f4 f6 f7, ← ht1_due_eq]
             have hpnd3 : pureNextDue t3 = t1.due.val := by
-              rw [pureNextDue_eq_of_nd_fields g1 g2 g3 g4 g6 g7, hpnd2]
+              rw [pureNextDue_congr g1 g2 g3 g4 g6 g7, hpnd2]
             have ht3_due_le : t3.due.val ≤ w.val := by
               have := due_le_pureNextDue inv_t3; omega
             have hlt_nd3 := next_due_ahead inv_t3 hsol_t3 settled3 (fun _ _ _ => by omega)

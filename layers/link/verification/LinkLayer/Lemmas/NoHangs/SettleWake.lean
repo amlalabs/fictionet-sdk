@@ -69,7 +69,7 @@ theorem settle_wake {c : _root_.Link.Calls.Config} {s a s2 s3 : ArrayLink}
       subst run
       refine ⟨q2, tpost.inv, tpost.now_eq, (timers_rank inv1 hdue tpost.run).2.2.2.2,
         tpost.fields_kept.2.2.2.2.2.1, tpost.fields_kept.2.2.2.1,
-        timers_arp_count inv1 hdue tpost.run, tpost.fields_kept.1, fun eq => ?_⟩
+        timers_arp_count inv1 tpost.run, tpost.fields_kept.1, fun eq => ?_⟩
       obtain ⟨d0, pn, kn⟩ := timers_same inv1 hdue tpost.run eq
       exact ⟨pn, kn, fun _ => d0⟩
     | early hnot =>

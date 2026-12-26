@@ -26,7 +26,7 @@ theorem timers_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root
     coreWakeRank s' ≤ coreWakeRank s ∧ unresolvedCount s' = unresolvedCount s ∧
       arpFlag s' = arpFlag s ∧ dueFlag s' = 0 ∧ nhRank s' ≤ nhRank s := by
   have post := timers_rank_post inv htm
-  have core := (linkBurst_timers_le inv hdue htm).2.1
+  have core := (linkBurst_timers_le inv htm).2.1
   have unres := unresolvedCount_congr post.neighbours
   have arp := arpFlag_congr post.arp_due post.addresses_len post.neighbours
   have due := dueFlag_zero post.due_eq

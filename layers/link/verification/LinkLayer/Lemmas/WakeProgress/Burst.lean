@@ -477,7 +477,7 @@ structure TimersParts (s s' : ArrayLink) : Prop where
 
 /-- `discovery.Link.timers` never increases the parts of the measures. -/
 theorem timers_parts {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (htm : discovery.Link.timers Mem s s.now = ok s') : TimersParts s s' := by
   obtain ⟨s1, _, q1, timers_loop0_rank_post_post⟩ :=
     timers_loop0_rank_post s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp)
@@ -545,11 +545,11 @@ theorem timers_parts {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
 
 /-- `discovery.Link.timers` never increases `linkBurst`. -/
 theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (htm : discovery.Link.timers Mem s s.now = ok s') :
     linkBurst s' ≤ linkBurst s ∧ coreWakeRank s' ≤ coreWakeRank s ∧ s'.owed_len.val ≤ s.owed_len.val ∧
       ∀ f, TentOnly f → ownSum f s' ≤ ownSum f s :=
-  have parts := timers_parts inv hdue htm
+  have parts := timers_parts inv htm
   ⟨parts.burst_le, parts.core_le, parts.owed_le, parts.own_le⟩
 
 /-- `discovery.Link.prune_owed` never increases the parts of the measures. -/
@@ -564,7 +564,7 @@ theorem prune_owed_parts {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       have htm := timers_post.run
       have hnow1 := timers_post.now_eq
       have inv1 := timers_post.inv
-      exact ⟨s1, q1, by rw [ite_eq_left hdue]; exact htm, hnow1, timers_parts inv hdue htm, inv1⟩
+      exact ⟨s1, q1, by rw [ite_eq_left hdue]; exact htm, hnow1, timers_parts inv htm, inv1⟩
     · exact ⟨s, q, by rw [ite_eq_right hdue], rfl,
         { burst_le := le_refl _, core_le := le_refl _, owed_le := le_refl _,
           own_le := fun _ _ => le_refl _, rs_le := le_refl _, arp_eq := rfl, ns_le := le_refl _ }, inv⟩

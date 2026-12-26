@@ -693,7 +693,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                       by_cases hd : s_t.due ≤ s_t.now
                       · obtain ⟨s_a, _, q_a, tp⟩ := LinkLayerNdCore.timers_spec inv_t
                         exact ⟨s_a, q_a, by rw [ite_eq_left hd]; exact tp.run,
-                          (LinkLayerWakeProgress.linkBurst_timers_le inv_t hd tp.run).2.2.1, tp.inv⟩
+                          (LinkLayerWakeProgress.linkBurst_timers_le inv_t tp.run).2.2.1, tp.inv⟩
                       · exact ⟨s_t, q_t, by rw [ite_eq_right hd], le_refl _, inv_t⟩
                     obtain ⟨s_a, q_a, hsa, hsa_ol, inv_a⟩ := hle_t
                     obtain ⟨s_b, _, _, ep⟩ := LinkLayerNdCore.expire_anycast_owed_spec inv_a

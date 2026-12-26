@@ -17,15 +17,6 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
-theorem pureNextDue_of_nd {s1 s2 : ArrayLink}
-    (h1 : s1.nd.own = s2.nd.own) (h2 : s1.nd.own_len = s2.nd.own_len)
-    (h3 : s1.nd.cache = s2.nd.cache) (h4 : s1.nd.routers = s2.nd.routers)
-    (h6 : s1.nd.retrans_ms = s2.nd.retrans_ms)
-    (h7 : s1.nd.solicit_at = s2.nd.solicit_at) :
-    pureNextDue s1 = pureNextDue s2 := by
-  unfold pureNextDue
-  rw [h1, h2, h3, h4, h6, h7]
-
 theorem knownNd_of_core {s1 s2 : ArrayLink} (core : coreWakeRank s1 = coreWakeRank s2)
     (h1 : s1.nd.own = s2.nd.own) (h2 : s1.nd.own_len = s2.nd.own_len)
     (h3 : s1.nd.cache = s2.nd.cache) (h4 : s1.nd.routers = s2.nd.routers)
@@ -66,7 +57,7 @@ theorem timers_same {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     wakeRank_eq_of_core core_eq (by rw [due0, flag0]) post.now post.arp_due post.addresses_len
       post.neighbours
   obtain ⟨f1, f2, f3, f4, -, f6, -, f8, -⟩ := post.same_rank_fields wk
-  exact ⟨flag0, pureNextDue_of_nd f1 f2 f3 f4 f6 f8, knownNd_of_core core_eq f1 f2 f3 f4 f8⟩
+  exact ⟨flag0, pureNextDue_congr f1 f2 f3 f4 f6 f8, knownNd_of_core core_eq f1 f2 f3 f4 f8⟩
 
 /-- **A prune that keeps the rank keeps the next deadline and the ND
 messages owed.** -/
@@ -83,6 +74,6 @@ theorem prune_same {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   have wk : wakeRank s' = wakeRank s :=
     wakeRank_eq_of_core core_eq due_eq post.now post.arp_due post.addresses_len post.neighbours
   obtain ⟨f1, f2, f3, f4, -, f6, -, f8, -⟩ := post.same_rank_fields wk
-  exact ⟨pureNextDue_of_nd f1 f2 f3 f4 f6 f8, knownNd_of_core core_eq f1 f2 f3 f4 f8⟩
+  exact ⟨pureNextDue_congr f1 f2 f3 f4 f6 f8, knownNd_of_core core_eq f1 f2 f3 f4 f8⟩
 
 end LinkNoHangs

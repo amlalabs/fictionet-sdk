@@ -144,6 +144,10 @@ private theorem step_arp_record_without_receive_sound {c : _root_.Link.Calls.Con
     | _ =>
       repeat first | subst q' | obtain ⟨_, step⟩ := step
       exact ⟨.refl _, (fun _ member => member), id⟩
+  case nsEnds =>
+    obtain ⟨_, _, ends⟩ := LinkStep.nsEnds_iff.mp step
+    rw [ends.next]
+    exact ⟨.refl _, (fun _ member => member), id⟩
   case evict _ claim _ =>
     obtain ⟨-, -, -, -, _, -, returned⟩ := step
     cases claim
@@ -275,7 +279,7 @@ theorem runs_arp_owed {c : _root_.Link.Calls.Config} {at' : Nat} {q : _root_.Lin
 
 /-- **The timers keep the ARP replies owed.** -/
 theorem timers_arp_count {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (htm : discovery.Link.timers Mem s s.now = ok s') : arpOwedCount s' = arpOwedCount s := by
   obtain ⟨s2, es, q2, post⟩ := LinkLayerNdCore.timers_spec inv
   rw [post.run, ok.injEq] at htm
