@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.NoHangs.Unsent.ResetMove
 import TcpLayer.Lemmas.NoHangs.Mss.SizeLowered
 import TcpLayer.Lemmas.NoHangs.Unsent.RowUnsent
 import TcpLayer.Lemmas.NoHangs.Unsent.PrepareRowQuiet
+import TcpLayer.Lemmas.Timers.Tick.Residual.DeferredHostInputsOfRowsInvPlus
 import TcpLayer.Lemmas.Timers.Row.Deferred.PrepareRowDeferredFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsentPlusOfMinimal
@@ -61,10 +62,12 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
   obtain ⟨n, hcnt, hlt, hrow⟩ := slot
   have slotC : SlotSome mem s₁ at_ c := ⟨n, hcnt, hlt, hrow⟩
   -- The relation before the move.
-  obtain ⟨cs, _, rowsPlus, _, _⟩ := nextRel.witness
+  obtain ⟨cs, reads, rowsPlus, _, _⟩ := nextRel.witness
   have rows := rowsPlus.1
   have conn0 := (rows.slot_wf at_ c slotC).connected ready.live
   obtain ⟨inc, hgl, _, _⟩ := conn0.matched
+  have armed : ArmedFirstHandoff c :=
+    (TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rowsPlus slotC hgl).unheld_deferred ready.live
   have atClock0 : rowAtClock (effNow s₁ now) c = c := rowAtClock_same (hcnow.trans heff.symm)
   -- A refusal can change fields of the selected row before the lost send.
   -- Neither those fields nor the upward report flag affect the silent rank.
@@ -175,7 +178,7 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
       max_le_una_flight ((rows.rows at_ c slotC).send_max_le_buf ready.live) conn0.iss_le_una
     have rowLt : rowSilent (effAt now s₁) (marksAt (effAt now s₁) s₁) r <
         rowSilent (effAt now s₁) (marksAt (effAt now s₁) s₁) c := by
-      have := row_unsent_lt (marks := marksAt (effAt now s₁) s₁) ready hsent0 conn0.una_le_next
+      have := row_unsent_lt (marks := marksAt (effAt now s₁) s₁) ready armed hsent0 conn0.una_le_next
         span post quiet lostAtMax lostSack shrinks
       rw [← e_eq] at this
       have sameRank : rowSilent (effAt now s₁) (marksAt (effAt now s₁) s₁) r =
