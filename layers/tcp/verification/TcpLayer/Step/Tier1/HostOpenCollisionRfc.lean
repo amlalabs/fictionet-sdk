@@ -8,6 +8,7 @@ import TcpProtoSpec.Lookup
 import TcpSerialEquivalence
 import TcpProtoSpec.SackRecovery
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Close.Pull
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import StorageLaws
@@ -62,20 +63,9 @@ theorem retrans_limits_control_rfc {B E : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- Zero-cost steady-state `Takes::pull` fast path: when `reports_owed = false`,
-`Takes::pull` returns `Pulled.Nothing` without scanning any rows. -/
-theorem takes_pull_fast_path_rfc
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64)
-    (h : s.reports_owed = false) :
-    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-      mem s now = ok (.Nothing, s) := by
-  unfold
-    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-  simp [h]
-
 /-- Combined Tier-1 Gap 4 theorem (`upward_reports_and_urgent_rfc`):
-summarizes the zero-cost `Takes::pull` fast path, `take_report` upward delivery
-and clearing, `note_urgent`, `send_written_urgent` + `outgoing` URG framing,
+summarizes the `Takes::pull` fast path (no report owed: nothing but the clock may change, and that only while a segment
+is put off), `take_report` upward delivery and clearing, `note_urgent`, `send_written_urgent` + `outgoing` URG framing,
 and `icmp_error_with_quote` soft-error upward reporting against `TcpProtoSpec`. -/
 theorem upward_reports_and_urgent_rfc {Message : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64)
@@ -108,9 +98,10 @@ theorem upward_reports_and_urgent_rfc {Message : Type}
     (h_icmp : icmp.Conn.icmp_error_with_quote
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c m v6 q total ihl = ok (eff, c_icmp)) :
-    (s.reports_owed = false →
+    (s.reports_owed = false → ∃ clock : U64,
+      clock.val = (if s.deferred_mask = 0#u8 then s.clock.val else max (Machines.callTime now) s.clock.val) ∧
       Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-        mem s now = ok (.Nothing, s)) ∧
+        mem s now = ok (.Nothing, { s with clock := clock })) ∧
     ((c.reports.pending = true → c.reports.close = .Normal →
         rep = some .ClosedNormally ∧ c_rep.reports.close = .None) ∧
       (c.reports.pending = true → c.reports.close = .Aborted →
@@ -164,12 +155,17 @@ theorem upward_reports_and_urgent_rfc {Message : Type}
   have hsnd := send_urgent_rfc
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     c c_wr count plan window out h_wr h_out
-  refine ⟨fun h0 => takes_pull_fast_path_rfc mem s now h0,
+  refine ⟨fun quiet => ⟨TcpLayerTopClosePull.quietClock s now, ?_, by
+      rw [TcpLayerTopClosePull.takes_pull_spec, quiet]; rfl⟩,
     ⟨hrep.2.1, hrep.2.2.1, hrep.2.2.2.1, hrep.2.2.2.2.1, hrep.2.2.2.2.2.1, hrep.2.2.2.2.2.2⟩,
     ⟨hurg.1, fun hlt hor => by
       have h1 := hurg.2.2 hlt hor
       exact ⟨h1.2.1, h1.2.2.1, h1.2.2.2.1, h1.2.2.2.2⟩⟩,
     ⟨hsnd.1.1, hsnd.1.2, hsnd.2.1, hsnd.2.2⟩, ?_⟩
+  · unfold TcpLayerTopClosePull.quietClock
+    split
+    · rfl
+    · exact TcpLayerStepClock.effNow_val s now
   intro hsoft hlo hhi
   exact icmp_soft_report_rfc
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
