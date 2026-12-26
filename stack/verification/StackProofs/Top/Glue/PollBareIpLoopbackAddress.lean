@@ -147,7 +147,7 @@ theorem bare_ip_loopback_set_ip_addrs {R MB : Usize} {s mid : iface.InterfaceOf 
     (none_ : s.cx.addressing = iface.Addressing.NONE)
     (given : s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE)
     (configured : iface.InterfaceOf.configure s bareIpLoopbackAddressing = ok (true, mid)) :
-    ∃ a, iface.InterfaceOf.set_ip_addrs s bareIpLoopbackCidrs =
+    ∃ a, iface.InterfaceOf.give_ip_addrs s bareIpLoopbackCidrs =
       ok (true, { mid with cx := { mid.cx with given_addrs := a } }) := by
   obtain ⟨a, of, split⟩ := bare_ip_loopback_cidrs_split
   have shape : iface.Addressing.mk bareIpLoopbackAddressing.v4 1#usize bareIpLoopbackAddressing.v6 0#usize

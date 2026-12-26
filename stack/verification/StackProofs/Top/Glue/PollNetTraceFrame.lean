@@ -14,12 +14,18 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {before after : p.State} {model : PublicModel p}
 
-/-- A call that shows nothing: the same model, and a device nobody called. -/
+/-- A run that shows nothing: the same model, and a device without a call. -/
+theorem PublicStepValid.nothing {onDevice : List (PublicDeviceEvent p.D) → Prop}
+    {onIp : List (IpStepMade p.R p.MB p.TransportTurn) → Prop} (device : onDevice []) (ip : onIp []) :
+    PublicStepValid p before onDevice onIp model model [] :=
+  .stepless (.refl model) device ip rfl rfl rfl List.prefix_rfl rfl (fun _ here => nomatch here)
+    (fun _ here => nomatch here) (fun _ here => nomatch here)
+
+/-- A call that shows nothing. -/
 theorem PublicCall.Valid.quiet (call : PublicCall p before after) (device : call.DeviceCalls [])
     (ip : call.IpSteps []) :
     call.Valid p model model [] :=
-  .stepless (.refl model) device ip rfl rfl rfl List.prefix_rfl rfl (fun _ here => nomatch here)
-    (fun _ here => nomatch here) (fun _ here => nomatch here)
+  .nothing device ip
 
 theorem PublicCall.Steps.quiet {call : PublicCall p before after} (device : call.DeviceCalls [])
     (reached : PublicReached p after model) (ip : call.IpSteps [] := by exact rfl) : call.Steps model :=

@@ -27,14 +27,14 @@ theorem missingRest : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : 
       linkWake Lo n = ok core.num.U64.MAX ∧ tcpWake Lo n = ok core.num.U64.MAX ∧
       udpWake Lo n = ok core.num.U64.MAX := by
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
-  obtain ⟨fresh, next, make, configured, polls⟩ := looped_fragment_poll keys ports ipv4Ids set
+  obtain ⟨fresh, next, told, make, configured, polls⟩ := looped_fragment_poll keys ports ipv4Ids set
   obtain ⟨start⟩ := startOf make set
-  have addressed : PublicTrace Lo ⟨fresh, loopedDevice, ss⟩ ⟨next, loopedDevice, ss⟩ :=
-    .cons (.setIpAddrs bareIpLoopbackCidrs true next (by exact configured)) (.nil _)
+  have addressed : PublicTrace Lo ⟨fresh, loopedDevice, ss⟩ ⟨next, loopedDevice, told⟩ :=
+    .cons (.setIpAddrs bareIpLoopbackCidrs true next told (by exact configured)) (.nil _)
   obtain ⟨_, m, _, _, _, _, _, _, there, _⟩ := public_net_trace_correspondence Lo start addressed
   obtain ⟨answer, ⟨core, dev, ss'⟩, ran, left⟩ := polls m there
   have calls : PublicTrace Lo ⟨fresh, loopedDevice, ss⟩ ⟨core, dev, ss'⟩ :=
-    .cons (.setIpAddrs bareIpLoopbackCidrs true next (by exact configured)) <|
+    .cons (.setIpAddrs bareIpLoopbackCidrs true next told (by exact configured)) <|
     .cons (.pollIngressSingle ⟨0#i64⟩ answer ⟨core, dev, ss'⟩ (by exact ran)) (.nil _)
   obtain ⟨_, m', _, _, _, _, _, _, there, _⟩ := public_net_trace_correspondence Lo start calls
   refine ⟨_, { iface := { core }, sockets := ss' }, dev, start, calls, fun m reached => ?_, left.link, ?_, ?_⟩

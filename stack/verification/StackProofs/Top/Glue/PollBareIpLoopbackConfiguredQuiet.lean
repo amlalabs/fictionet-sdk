@@ -192,7 +192,7 @@ theorem bare_ip_loopback_configured_interface_quiet
     (stamp : time.Instant) (before after : iface.InterfaceOf 7172#usize 6000#usize)
     (newCall : iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids
       ⟨[], none⟩ stamp = ok (some before, ⟨[], none⟩))
-    (setIpAddrsCall : iface.InterfaceOf.set_ip_addrs before bareIpLoopbackCidrs = ok (true, after))
+    (setIpAddrsCall : iface.InterfaceOf.give_ip_addrs before bareIpLoopbackCidrs = ok (true, after))
     (deviceMtu : after.cx.device_ip_mtu = 1500#u32)
     (mediumIp : after.stack.link.medium = .Ip)
     (sources4 : after.stack.sources = (bareIpLoopbackCidr.address, 0#u128))

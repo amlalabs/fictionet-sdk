@@ -22,7 +22,7 @@ theorem AddressesHeld.step {p : PublicProfile} {before after : p.State} (held : 
     (call : PublicCall p before after) : AddressesHeld after.ifaceState.cx := by
   have kept := call.context_kept
   cases call with
-  | setIpAddrs _ _ _ ran => exact held.set_ip_addrs ran
+  | setIpAddrs _ _ _ _ ran => exact held.set_ip_addrs (StackEffect.set_ip_addrs_ran ran).1
   | setRoutes _ _ _ ran => exact held.set_routes ran
   | _ =>
     exact held.of_same (congrArg (·.addressing) kept) (congrArg (·.given_addrs) kept)

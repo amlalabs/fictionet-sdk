@@ -125,13 +125,13 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
   have returns {final : (OnNet (later most)).State} (calls : PublicTrace _ _ final) (t : time.Instant) :
       (PublicAsk.poll t : PublicAsk (OnNet (later most))).Returns final :=
     public_net_calls_return start calls _ ⟨addressesSet_owned _ _ _ .Off, _, _, later_receives, later_sends _, trivial⟩
-  obtain ⟨taken, set, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) trivial
-  obtain ⟨said₁, next₁, ran₁⟩ := returns (.cons (.setIpAddrs hereCidrs taken set ranSet) (.nil _)) ⟨0#i64⟩
+  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
+  obtain ⟨said₁, next₁, ran₁⟩ := returns (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _)) ⟨0#i64⟩
   obtain ⟨said₂, next₂, ran₂⟩ :=
-    returns (.cons (.setIpAddrs hereCidrs taken set ranSet) (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨1000#i64⟩
+    returns (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨1000#i64⟩
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, asked, all, _, _, replay⟩ := meets _ start
-    (.cons (.setIpAddrs hereCidrs taken set ranSet) (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁)
+    (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁)
       (.cons (.poll ⟨1000#i64⟩ said₂ next₂ ran₂) (.nil _))))
   obtain ⟨_, _, rfl, ⟨a, isA, rfl⟩, all₁⟩ := steps_cons all
   obtain ⟨_, _, rfl, ⟨b, isB, rfl⟩, all₂⟩ := steps_cons all₁

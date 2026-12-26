@@ -83,6 +83,7 @@ theorem PublicCall.context_kept {p : PublicProfile} {before after : p.State} (ca
   | pollAt _ _ _ ran => exact congrArg (·.cx) (StackEffect.poll_at_keeps_iface ran)
   | pollDelay _ _ _ ran => exact congrArg (·.cx) (StackEffect.poll_delay_keeps_iface ran)
   | connect _ _ _ _ _ _ _ ran => exact tcpSockets_connect_moves_ports ran
+  | setAnyIp _ _ _ ran => exact congrArg (·.cx) (StackEffect.set_any_ip_ran ran).2.1
   | drawPort _ _ ran => exact StackEffect.draw_port_moves_ports ran
   | _ => rfl
 

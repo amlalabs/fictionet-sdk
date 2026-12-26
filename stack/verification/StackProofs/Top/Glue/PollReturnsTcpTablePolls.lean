@@ -141,9 +141,9 @@ private theorem sync_sockets_tcp_polled {s : p.Iface} {set next : p.Sockets} {re
   · exact sync_sockets_slow_tcp_polled p.storage.tcpLayer.rows ran
   · cases Library.ok_inj ran; exact .refl _
 
-theorem sync_sockets_polled {next : p.Sockets}
-    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next) :
-    TcpTablePolled p.tcp p.udp before.sockets.tcp.now before.sockets.tcp next :=
+theorem sync_sockets_polled {s : p.Iface} {set next : p.Sockets}
+    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp s set = ok next) :
+    TcpTablePolled p.tcp p.udp set.tcp.now set.tcp next :=
   .polled (sync_sockets_tcp_polled ran)
 
 theorem PublicReached.poll_maintenance_polled (reached : PublicReached p before m) {next : p.Iface} {nextSockets : p.Sockets}

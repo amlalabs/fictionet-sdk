@@ -96,10 +96,10 @@ theorem hidesAddresses_refuted (sources : fictionet_layer_link.Sources) (ports :
     ¬ MeetsRfc (saying hidesAddresses) := by
   intro meets
   obtain ⟨_, _, start, _⟩ := add_run sources ports ipv4Ids
-  obtain ⟨_, _, ran⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) trivial
-  obtain ⟨_, ran'⟩ := public_net_calls_return start (.cons (.setIpAddrs _ _ _ ran) (.nil _)) .readIpAddrs trivial
+  obtain ⟨_, _, _, ran⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
+  obtain ⟨_, ran'⟩ := public_net_calls_return start (.cons (.setIpAddrs _ _ _ _ ran) (.nil _)) .readIpAddrs trivial
   obtain ⟨_, _, x, _, _, _, _, _, _, _, _, callX, callY, _, _, shown, _⟩ :=
-    two_calls meets start (.setIpAddrs _ _ _ ran) (.readIpAddrs _ ran')
+    two_calls meets start (.setIpAddrs _ _ _ _ ran) (.readIpAddrs _ ran')
   have sets : x.call = .addresses hereCidrs.val true := callX
   have reads : [] = _ := shown.reads _ callY
   simp only [Program.after] at reads

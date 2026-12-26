@@ -66,7 +66,7 @@ theorem AddressesHeld.new {D : Type} {driver : device.Device D} {address : Optio
     simp [requested6, iface.Addressing.NONE]
 
 theorem AddressesHeld.set_ip_addrs (held : AddressesHeld before.cx) {cidrs : Slice given.GivenCidr} {answer : Bool}
-    (ran : iface.InterfaceOf.set_ip_addrs before cidrs = ok (answer, after)) : AddressesHeld after.cx := by
+    (ran : iface.InterfaceOf.give_ip_addrs before cidrs = ok (answer, after)) : AddressesHeld after.cx := by
   rcases set_ip_addrs_made ran with
     ⟨-, -, same⟩ | ⟨addrs, _, _, _, _, routing, mid, -, split, -, routed, taken, same⟩
   · exact same ▸ held

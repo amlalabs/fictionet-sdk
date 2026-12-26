@@ -66,7 +66,7 @@ theorem bare_ip_loopback_udp_step_sent
         { s.stack with turn := .Second }, { ss.udp.udp with chosen := 0#usize }))
     (rows : ss.udp.udp.rows.slice.val = [a, b]) (view : UdpQueue.View metaRead payloadRead a.tx [m] met pay)
     (src : resolved m.local ss.udp.udp.source4 ss.udp.udp.source6 = ok localIp)
-    (srcPort : U16) (held : m.entry = .Outbound srcPort .Held 0#u8 none .Want)
+    (srcPort : U16) (entry : m.entry = .Outbound srcPort .Unchecked 0#u8 none .Want)
     (remote : m.remote = localIp)
     (length : len.val = 8 + m.len.val) (fits : len.val ≤ 1480) (frameSize : total.val = 20 + len.val) :
     ∃ (next : iface.InterfaceOf R0 MB0) (out : AppVecSockets) (a' : Row) (frame : Slice U8) (packet : Ipv4Datagram),
@@ -111,7 +111,7 @@ theorem bare_ip_loopback_udp_step_sent
   let pre : AppVecUdpState := { ss.udp.udp with chosen := 0#usize }
   obtain ⟨afterUdp, a', udpWire, emit, afterRows, empty, emptyRx, socketFrame, udpFrame, udpSize, udpData, udpEncoded⟩ :=
     bare_ip_loopback_udp_emit pre a b m met pay payload len s.stack.last_now rows rfl view src
-      srcPort none .Want held remote length room fits
+      srcPort none .Want entry remote length room fits
   let mid := putPayload udpWire
   have assembled : mid.val = buf.val.take 20 ++ udpWire.val := by
     change (putPayload udpWire).val = _

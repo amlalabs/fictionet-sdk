@@ -54,12 +54,12 @@ the stack took it, `poll_maintenance` at `0` so the link's immediate address
 notices reach IP. -/
 theorem set_ip_addrs_eq {p : PublicProfile} (n : NetOf p) (cidrs : Slice fictionet_net.wire.IpCidr) :
     fictionet_net.net.Net.set_ip_addrs p.tcp p.udp n cidrs = (do
-      let r ← iface.InterfaceOf.set_ip_addrs n.iface.core (givenCidrs cidrs)
+      let r ← iface.InterfaceOf.set_ip_addrs p.tcp p.udp n.iface.core (givenCidrs cidrs) n.sockets
       if r.1 then
-        let m ← iface.InterfaceOf.poll_maintenance p.tcp p.udp r.2 ⟨0#i64⟩ n.sockets
+        let m ← iface.InterfaceOf.poll_maintenance p.tcp p.udp r.2.1 ⟨0#i64⟩ r.2.2
         ok (.Ok (), { iface := { core := m.1 }, sockets := m.2 })
       else
-        ok (.Err .Address, { n with iface := { core := r.2 } })) := by
+        ok (.Err .Address, { iface := { core := r.2.1 }, sockets := r.2.2 })) := by
   obtain ⟨filled, loop, holds⟩ := set_ip_addrs_loop_returns cidrs
     (Array.repeat 9#usize fictionet_layer_ip.given.NO_GIVEN_CIDR)
     (core.cmp.impls.OrdUsize.min (Slice.len cidrs)
@@ -69,7 +69,7 @@ theorem set_ip_addrs_eq {p : PublicProfile} (n : NetOf p) (cidrs : Slice fiction
   simp only [fictionet_net.net.Net.set_ip_addrs, fictionet_net.iface.InterfaceOf.set_ip_addrs,
     lift, Std.bind_ok, loop, read, core.option.Option.unwrap_or_some, Std.bind_assoc]
   congr 1
-  funext ⟨took, next⟩
+  funext ⟨took, next, told⟩
   cases took
   · simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
@@ -87,14 +87,14 @@ inductive SetIpAddrsCalls {p : PublicProfile} (cidrs : Slice fictionet_net.wire.
     (before : p.State) : {after : p.State} → PublicTrace p before after →
       core.result.Result Unit fictionet_net.net.error.Error → Prop
   /-- The stack refused the list. -/
-  | refused (next : p.Iface) (below) :
+  | refused (next : p.Iface) (told : p.Sockets) (below) :
       SetIpAddrsCalls cidrs before
-        (one (.setIpAddrs (givenCidrs cidrs) false next below))
+        (one (.setIpAddrs (givenCidrs cidrs) false next told below))
         (.Err .Address)
   /-- The stack took the list, then maintenance pulled the link's immediate notices into IP. -/
-  | taken (mid : p.Iface) (below) (next : p.Iface) (nextSockets : p.Sockets) (maint) :
+  | taken (mid : p.Iface) (told : p.Sockets) (below) (next : p.Iface) (nextSockets : p.Sockets) (maint) :
       SetIpAddrsCalls cidrs before
-        (.cons (.setIpAddrs (givenCidrs cidrs) true mid below)
+        (.cons (.setIpAddrs (givenCidrs cidrs) true mid told below)
           (one (.pollMaintenance ⟨0#i64⟩ next nextSockets maint)))
         (.Ok ())
 
@@ -105,17 +105,17 @@ theorem set_ip_addrs {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {cidrs : S
     ∃ calls : PublicTrace p (stateOf n dev) (stateOf n' dev),
       SetIpAddrsCalls cidrs (stateOf n dev) calls answer := by
   rw [set_ip_addrs_eq] at ran
-  obtain ⟨⟨took, mid⟩, below, rest⟩ := Counted.bind_ok_inv ran
+  obtain ⟨⟨took, mid, told⟩, below, rest⟩ := Counted.bind_ok_inv ran
   cases took with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at rest
     obtain ⟨rfl, rfl⟩ := rest
-    exact ⟨_, .refused mid below⟩
+    exact ⟨_, .refused mid told below⟩
   | true =>
     simp only [↓reduceIte] at rest
     obtain ⟨⟨next, nextSockets⟩, maint, rest⟩ := Counted.bind_ok_inv rest
     simp only [ok.injEq, Prod.mk.injEq] at rest
     obtain ⟨rfl, rfl⟩ := rest
-    exact ⟨_, .taken mid below next nextSockets maint⟩
+    exact ⟨_, .taken mid told below next nextSockets maint⟩
 
 end NetCalls

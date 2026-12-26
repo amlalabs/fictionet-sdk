@@ -81,9 +81,9 @@ private theorem PublicCall.drawn (call : PublicCall p before after) {draws : Nat
   | poll | pollIngressSingle | pollEgress | pollMaintenance | pollAt | pollDelay =>
     exact left (congrArg (·.ports) kept)
   | setRoutes _ _ _ ran => exact left (set_routes_frame ran).2.2.2
-  | setIpAddrs _ answer _ ran =>
+  | setIpAddrs _ answer _ _ ran =>
     refine left ?_
-    rcases set_ip_addrs_made ran with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, _, ⟨_, rfl, rfl⟩ | ⟨_, configured⟩, rfl⟩
+    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, _, ⟨_, rfl, rfl⟩ | ⟨_, configured⟩, rfl⟩
     · rfl
     · rfl
     · exact Eq.trans (by cases answer <;> rfl) (configure_ports configured)

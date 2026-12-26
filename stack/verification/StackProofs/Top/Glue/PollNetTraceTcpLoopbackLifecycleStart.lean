@@ -3,11 +3,15 @@ import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycle
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleMtu
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeOpenThree
 import StackProofs.Top.Glue.PollBareIpLoopbackConfiguredQuiet
+import StackProofs.Top.Glue.PollNetTraceStepAddTcp
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePollOps
+import StackProofs.Top.Glue.PollToldSockets
 
 /-! # The constructors, the two sockets, the listen and the connect
 
-The loopback fixtures write the interface's MTU into TCP before they make the socket set. The public
-constructors do not: the first connect does. Both ways reach the same table once it has connected. -/
+The loopback fixtures write the interface's MTU into TCP before they make the socket set, and tell the sockets of the
+address in the first poll. Here `set_ip_addrs` does both, before the sockets are added. Both ways reach the same table
+once it has connected, and the first poll is the same. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackEffect.StorageSliceVec
@@ -45,23 +49,37 @@ theorem home_octets : loopbackIpv4Octets = home := by
   rw [CodecMeaning.u32_to_be_bytes]
   rfl
 
-/-- The calls of `Opening` up to the connect, from a constructed start. The connect leaves `connected`. -/
+/-- The calls of `Opening` up to the connect, from a constructed start. The first poll goes as it does on `connected`. -/
 structure Began (rows : Usize) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (id : U32)
     (tcpKey : Std.Array U8 32#usize) (serverPort clientPort : U16) (server client : sockets.TcpHandle)
     (iface1 : Net.Iface) (connected : Net.Sockets) where
   iface0 : Net.Iface
-  (ss added₁ added₂ : Net.Sockets)
+  (ss told added₁ added₂ : Net.Sockets)
   (listening connecting : Net.TcpTable)
   start : PublicNetStart Net (rest iface0 ss)
   started : Started rows sources ports ipv4Ids id tcpKey start
-  setIpAddrs : iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
-  addServer : sockets.SocketSet.add_tcp Net.tcp Net.udp ss = ok (.Ok server, added₁)
+  setIpAddrs : iface.InterfaceOf.set_ip_addrs Net.tcp Net.udp iface0 bareIpLoopbackCidrs ss = ok (true, iface1, told)
+  addServer : sockets.SocketSet.add_tcp Net.tcp Net.udp told = ok (.Ok server, added₁)
   addClient : sockets.SocketSet.add_tcp Net.tcp Net.udp added₁ = ok (.Ok client, added₂)
   listen : sockets.tcp_calls.TcpSockets.listen Net.tcp added₂.tcp server ⟨none, serverPort⟩ =
     ok (.Ok (), listening)
   connect : sockets.tcp_calls.TcpSockets.connect Net.tcp listening client iface1.cx (ended serverPort)
     ⟨some (.V4 home), clientPort⟩ = ok (.Ok (), connecting, iface1.cx)
-  whole : connected = { added₂ with tcp := connecting }
+  first : iface.InterfaceOf.poll Net.driver Net.tcp Net.udp iface1 ⟨0#i64⟩ ⟨[], none⟩ connected =
+    iface.InterfaceOf.poll Net.driver Net.tcp Net.udp iface1 ⟨0#i64⟩ ⟨[], none⟩ { added₂ with tcp := connecting }
+
+/-- The word of the address leaves the table of a connect that had the MTU: it is marked already. -/
+private theorem connected_synced {i : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets}
+    (quiet : BareIpLoopbackStackQuiet i.stack) (deviceMtu : i.cx.device_ip_mtu = 1500#u32)
+    (hostMtu : ss.tcp.host.device_mtu = 1500#u32) (cold : ss.tcp.host.deferred_mask = 0#u8)
+    (due : ss.tcp.due_at = 0#u64) (input : ss.tcp.input = true) (touched : ss.tcp.touched = true)
+    (fresh : ss.config_gen = 0#u64) (noError : ss.udp.udp.send_error = none)
+    (udpCold : ss.udp.udp.deferred_at = core.num.U64.MAX) (rows : ss.udp.udp.rows = loopbackUdpArenas.rows) :
+    ∃ synced, iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory (vecUdpSocketsMemory .Off) i ss = ok synced ∧
+      synced.tcp = ss.tcp := by
+  obtain ⟨_, sync, -, -, -⟩ := bare_ip_loopback_sync_sockets_slow_empty_udp i ss quiet deviceMtu hostMtu cold
+    (by rw [fresh]; decide) noError udpCold rows
+  exact ⟨_, sync, by rw [← due]; cases table : ss.tcp; simp_all⟩
 
 /-- The runs of a fixture, which has the MTU in TCP from the start, give the public ones. -/
 private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
@@ -72,7 +90,7 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
     (sized : cfg.connections = rows ∧ cfg.receive_bytes = 8192#usize ∧ cfg.send_bytes = 8192#usize)
     (ifaceNew : iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids
       ⟨[], none⟩ loopbackZeroInstant = ok (some iface0, ⟨[], none⟩))
-    (setIpAddrs : iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1))
+    (setIpAddrs : iface.InterfaceOf.give_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1))
     (tcpNew : fictionet_layer_tcp.Tcp.new vecTcpMemory cfg tcpArenas tcpKey = ok (some tcp0))
     (tcpMtu : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp0 1500#u32 = ok tcp1)
     (udpNew : fictionet_layer_udp.Udp.new (vecUdpMemory .Off) loopbackUdpConfig
@@ -83,19 +101,33 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
     (addClient : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss1 = ok (.Ok client, ss2))
     (listen : ownedTcpListen ss2 server ⟨none, serverPort⟩ = ok (.Ok (), ssListen))
     (connect : ownedTcpConnect ssListen client iface1.cx ⟨loopbackIpv4Addr, serverPort⟩
-      ⟨some loopbackIpv4Addr, clientPort⟩ = ok (.Ok (), ssConnect, iface1.cx)) :
+      ⟨some loopbackIpv4Addr, clientPort⟩ = ok (.Ok (), ssConnect, iface1.cx))
+    (quiet : BareIpLoopbackStackQuiet iface1.stack ∧ iface1.now = loopbackZeroInstant ∧ iface1.changed = false)
+    (synced : ∃ synced, iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory (vecUdpSocketsMemory .Off) iface1
+      ssConnect = ok synced ∧ synced.tcp = ssConnect.tcp)
+    (cold : ss2.tcp.host.deferred_mask = 0#u8) (fresh : ssConnect.config_gen = 0#u64)
+    (clock : ssConnect.tcp.now = 0#u64) :
     Nonempty (Began rows sources ports ipv4Ids id tcpKey serverPort clientPort server client iface1 ssConnect) := by
   have same_ : tcp0 = { tcp1 with device_mtu := tcp0.device_mtu } := by
     cases Library.ok_inj tcpMtu; rfl
   obtain ⟨listenRun, listened⟩ := listen_run listen
   obtain ⟨connectRun, connected⟩ := connect_run connect
+  obtain ⟨quiet, zero, unchanged⟩ := quiet
+  obtain ⟨synced, sync, keeps⟩ := synced
+  obtain ⟨one, host₁⟩ := add_tcp_keeps_host (p := Net) addServer
+  obtain ⟨two, host₂⟩ := add_tcp_keeps_host (p := Net) addClient
+  have whole : ssConnect = { ss0 with tcp := ssConnect.tcp } := by rw [connected, listened, two, one]
+  have marked : StackConfigGenMarked iface1.stack.config_gen :=
+    ⟨quiet.configGenNz, tcp_loopback_has_aux_flag_false_of_clear _ quiet.configGenNoAux⟩
   have made := socket_set_new_at_mtu sockNew tcp0.device_mtu
   rw [← same_] at made
+  let mtu := iface1.cx.device_ip_mtu
   refine ⟨{
     iface0, ss := { ss0 with tcp := tableAtMtu ss0.tcp tcp0.device_mtu }
-    added₁ := { ss1 with tcp := tableAtMtu ss1.tcp tcp0.device_mtu }
-    added₂ := { ss2 with tcp := tableAtMtu ss2.tcp tcp0.device_mtu }
-    listening := tableAtMtu ssListen.tcp tcp0.device_mtu
+    told := { synced with tcp := toldTable ss0.tcp mtu }
+    added₁ := { synced with tcp := toldTable ss1.tcp mtu }
+    added₂ := { synced with tcp := toldTable ss2.tcp mtu }
+    listening := toldTable ssListen.tcp mtu
     connecting := ssConnect.tcp
     start := {
       address := none, linkSources := sources, ports, ipv4Ids, device := ⟨[], none⟩, now := loopbackZeroInstant
@@ -105,16 +137,26 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
       udp := udp0, udpEntries := loopbackUdpEntriesTwo, caps := loopbackSocketCapacities
       ifaceNew, limited := StackEffect.set_receive_limit_kept iface0.stack, iface := rfl, tcpNew, installed := rfl, udpNew, socketsNew := made }
     started := ⟨rfl, rfl, rfl, rfl, rfl, rfl, sized.1, sized.2.1, sized.2.2⟩
-    setIpAddrs
-    addServer := add_tcp_at_mtu addServer _
-    addClient := add_tcp_at_mtu addClient _
-    listen := tcp_listen_at_mtu listenRun _
+    setIpAddrs := set_ip_addrs_first setIpAddrs (whole ▸ fresh :) marked ?_
+    addServer := add_tcp_told addServer _ _
+    addClient := add_tcp_told addClient _ _
+    listen := tcp_listen_told listenRun _
     connect := ?_
-    whole := connected.trans (congrArg (fun s : AppVecSockets => { s with tcp := ssConnect.tcp }) listened) }⟩
-  have run := tcp_connect_at_mtu connectRun tcp0.device_mtu
-  unfold loopbackIpv4Addr at run
-  rw [home_octets] at run
-  exact run
+    first := ?_ }⟩
+  · rw [whole] at sync
+    exact sync_other_table sync (ts := tableAtMtu ss0.tcp tcp0.device_mtu) (by rw [← cold, host₂, host₁])
+  · have run := tcp_connect_at_mtu connectRun mtu
+    unfold loopbackIpv4Addr at run
+    rw [home_octets] at run
+    rw [tcp_listen_marks listenRun]
+    exact run
+  · refine (poll_after_sync (told := synced) (eff := loopbackZeroInstant) ?_ unchanged fresh marked ?_).trans ?_
+    · unfold iface.InterfaceOf.advance_time
+      rw [zero]
+      rfl
+    · rw [quiet.lastNow, clockedSockets_self _ clock]
+      exact sync
+    · rw [← keeps]
 
 /-- Two rows. -/
 theorem began_two {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {id : U32}
@@ -122,8 +164,14 @@ theorem began_two {sources : fictionet_layer_link.Sources} {ports : entropy.Port
     {serverPort clientPort : U16} (o : BareIpLoopbackTcpOpenedState f serverPort clientPort) :
     Nonempty (Began 2#usize sources ports ipv4Ids id tcpKey serverPort clientPort f.server f.client f.iface1 o.ssConnect) := by
   obtain ⟨row, tcpNew⟩ := f.tcpNew
+  have quiet := bare_ip_loopback_configured_interface_quiet _ _ _ _ _ _ f.ifaceNew f.ifaceSetIpAddrs f.deviceMtu f.mediumIp
+    f.sources4 f.stackSizes f.v4Head f.v4Len loopback_zero_instant_ms
   exact began_of_runs ⟨rfl, rfl, rfl⟩ f.ifaceNew f.ifaceSetIpAddrs tcpNew f.tcpMtu f.udpNew f.sockNew f.addServer f.addClient
-    o.listenCall o.connectCall
+    o.listenCall o.connectCall quiet
+    (connected_synced quiet.1 f.deviceMtu o.hostDeviceMtu o.hostDeferredMask o.tcpDueAt o.tcpInput o.tcpTouched
+      o.configGenEq (by rw [o.udpEq]; exact f.udpSendErr) (by rw [o.udpEq]; exact f.udpDeferredAt)
+      (by rw [o.udpEq]; exact f.udpRowsEq))
+    (by rw [f.tcpHostEq]; exact f.tcpDeferredMask) o.configGenEq o.tcpNow
 
 /-- Three rows. -/
 theorem began_three {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {id : U32}
@@ -131,8 +179,14 @@ theorem began_three {sources : fictionet_layer_link.Sources} {ports : entropy.Po
     {serverPort clientPort : U16} (o : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort) :
     Nonempty (Began 3#usize sources ports ipv4Ids id tcpKey serverPort clientPort f.server f.client f.iface1 o.ssConnect) := by
   obtain ⟨row, tcpNew⟩ := f.tcpNew
+  have quiet := bare_ip_loopback_configured_interface_quiet _ _ _ _ _ _ f.ifaceNew f.ifaceSetIpAddrs f.deviceMtu f.mediumIp
+    f.sources4 f.stackSizes f.v4Head f.v4Len loopback_zero_instant_ms
   exact began_of_runs ⟨rfl, rfl, rfl⟩ f.ifaceNew f.ifaceSetIpAddrs tcpNew f.tcpMtu f.udpNew f.sockNew f.addServer f.addClient
-    o.listenCall o.connectCall
+    o.listenCall o.connectCall quiet
+    (connected_synced quiet.1 f.deviceMtu o.hostDeviceMtu o.hostDeferredMask o.tcpDueAt o.tcpInput o.tcpTouched
+      o.configGenEq (by rw [o.udpEq]; exact f.udpSendErr) (by rw [o.udpEq]; exact f.udpDeferredAt)
+      (by rw [o.udpEq]; exact f.udpRowsEq))
+    (by rw [f.tcpHostEq]; exact f.tcpDeferredMask) o.configGenEq o.tcpNow
 
 #print axioms began_two
 #print axioms began_three

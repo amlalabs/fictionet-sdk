@@ -237,9 +237,9 @@ theorem inForce_call {o : Offsets} {s : Settings} {before after : p.State} {past
     have read := settings_read reached ip run
     rw [shown.said] at quiet ⊢
     cases call
-    case setAnyIp on next ran =>
+    case setAnyIp on next _ ran =>
       change st.anyIp = on
-      have kept := (ipNativeUnifiedRel_any_ip (reached_ip was) ran).2.ip
+      have kept := (ipNativeUnifiedRel_any_ip (reached_ip was) (StackEffect.set_any_ip_ran ran).1).2.ip
       exact read.anyIp.trans (congrArg (·.host.config.any_ip) kept)
     case setReassemblyTimeout asked answer next ran =>
       cases answer

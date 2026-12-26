@@ -45,6 +45,11 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
   | pollEgress _ _ _ ran => exact (public_poll_egress_udp_aged storage entriesLaw ran).sizes
   | pollMaintenance _ _ _ ran => exact (public_poll_maintenance_udp_aged storage entriesLaw ran).sizes
   | syncSockets _ ran => exact (public_sync_udp_aged storage ran).sizes
+  | setAnyIp _ _ _ ran => exact (public_sync_udp_aged storage (StackEffect.set_any_ip_ran ran).2.2).sizes
+  | setIpAddrs _ _ _ _ ran =>
+    obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    · exact ⟨rfl, rfl⟩
+    · exact (public_sync_udp_aged storage syncs).sizes
   | learnNeighbour4 _ _ _ _ ran => exact (udpSocketUnblocked_aged storage (stack_learn_neighbour4_told ran).2).sizes
   | addTcp _ _ ran => exact unwritten (add_tcp_keeps_host ran).1
   | removeTcp _ _ _ _ ran => exact unwritten (tcp_remove_only ran)

@@ -91,12 +91,12 @@ theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call 
   | pollEgress _ _ _ ran => exact PublicCall.pollEgress_steps reached ran
   | pollMaintenance _ _ _ ran => exact PublicCall.pollMaintenance_steps reached ran
   | syncSockets _ ran => exact PublicCall.syncSockets_steps reached ran
-  | setIpAddrs _ _ _ ran => exact PublicCall.setIpAddrs_steps reached ran
+  | setIpAddrs _ _ _ _ ran => exact PublicCall.setIpAddrs_steps reached ran
   | learnNeighbour4 _ _ _ _ ran => exact PublicCall.learnNeighbour4_steps reached ran
   | pollAt _ _ _ ran => exact PublicCall.pollAt_steps reached ran
   | pollDelay _ _ _ ran => exact PublicCall.pollDelay_steps reached ran
   | setRoutes _ _ _ ran => exact PublicCall.setRoutes_steps reached ran
-  | setAnyIp _ _ ran => exact PublicCall.setAnyIp_steps reached ran
+  | setAnyIp _ _ _ ran => exact PublicCall.setAnyIp_steps reached ran
   | joinGroup4 _ _ _ ran => exact PublicCall.joinGroup4_steps reached ran
   | joinGroup6 _ _ _ ran => exact PublicCall.joinGroup6_steps reached ran
   | leaveGroup4 _ _ _ ran => exact PublicCall.leaveGroup4_steps reached ran

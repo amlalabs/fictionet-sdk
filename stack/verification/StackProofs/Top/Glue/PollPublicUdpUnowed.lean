@@ -33,6 +33,13 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {before after : p.State} {m : PublicModel p}
 
+private theorem synced_unowed {s : p.Iface} {set synced : p.Sockets} (unowed : set.udp.udp.send_error = none)
+    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp s set = ok synced) : synced.udp.udp.send_error = none := by
+  obtain ⟨needs, _, slow⟩ := public_sync_sockets_of_run ran
+  cases needs with
+  | false => cases Library.ok_inj slow; exact unowed
+  | true => exact (sync_sockets_slow_keeps_send_error slow).trans unowed
+
 /-- Every public call leaves none. -/
 theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : before.sockets.udp.udp.send_error = none)
     (call : PublicCall p before after) : after.sockets.udp.udp.send_error = none := by
@@ -56,11 +63,12 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
   | pollMaintenance _ _ _ ran =>
     obtain ⟨_, _, _, _, _, -, -, -, pull⟩ := poll_maintenance_ran ran
     exact pull_phase_told pull
-  | syncSockets _ ran =>
-    obtain ⟨needs, _, synced⟩ := public_sync_sockets_of_run ran
-    cases needs with
-    | false => cases Library.ok_inj synced; exact unowed
-    | true => exact kept (sync_sockets_slow_keeps_send_error synced)
+  | syncSockets _ ran => exact synced_unowed unowed ran
+  | setAnyIp _ _ _ ran => exact synced_unowed unowed (StackEffect.set_any_ip_ran ran).2.2
+  | setIpAddrs _ _ _ _ ran =>
+    obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    · exact unowed
+    · exact synced_unowed unowed syncs
   | learnNeighbour4 _ _ _ _ ran =>
     obtain ⟨_, _, _, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran (stack_learn_neighbour4_told ran).2
     unfold sockets.udp.UdpSockets.unblock sockets.udp.UdpSockets.unblock_cold at unblocks
