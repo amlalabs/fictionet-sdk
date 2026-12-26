@@ -37,9 +37,9 @@ structure CallsOnRecord (log : List TcpLayerTopJoin.TcpSettleEv) (calls : List (
     (user : TcpProtoSpec.UserCall), .conn nm x ∈ toHostLog (TcpLayerTopJoin.project steps) →
     x.ev = .entry (.user t user) → TcpTop.Leaves user.toAsk →
     ∃ n call data out, (.inl (call, data), .inl (.Taken, out)) ∈ calls ∧ tcpNameId n = nm ∧ TcpTop.LeavesCall n call
-  /-- The SENDs on record are those that TCP took, in order. -/
-  sent : ∀ nm, TcpTop.sendsOf (TcpProtoSpec.HostForm.subLog nm (toHostLog (TcpLayerTopJoin.project steps))) =
-    calls.flatMap (TcpTop.sentBy nm)
+  /-- The SENDs and time limits on record are those that TCP took, in order. -/
+  given : ∀ nm, TcpTop.givenOn (TcpProtoSpec.HostForm.subLog nm (toHostLog (TcpLayerTopJoin.project steps))) =
+    calls.flatMap (TcpTop.givenBy nm)
   /-- Right after each active OPEN answered with a name, no SYN between its sockets waits. -/
   quiet : ∀ place la lp ra rp data nm out,
     (.inl (.OpenActive place la lp ra rp, data), .inl (.Named nm, out)) ∈ calls →
@@ -50,6 +50,20 @@ structure CallsOnRecord (log : List TcpLayerTopJoin.TcpSettleEv) (calls : List (
 theorem CallsOnRecord.nil {log : List TcpLayerTopJoin.TcpSettleEv} : CallsOnRecord log [] [] :=
   ⟨fun _ _ _ here => (List.not_mem_nil here).elim, fun _ _ _ _ entry => (List.not_mem_nil entry).elim, fun _ => rfl,
     fun _ _ _ _ _ _ _ _ here => (List.not_mem_nil here).elim, .nil⟩
+
+/-- The SENDs on record are those that TCP took, in order. -/
+theorem CallsOnRecord.sent {log calls steps} (on : CallsOnRecord log calls steps) (nm : Nat) :
+    TcpTop.sendsOf (TcpProtoSpec.HostForm.subLog nm (toHostLog (TcpLayerTopJoin.project steps))) =
+      calls.flatMap (TcpTop.sentBy nm) := by
+  rw [TcpTop.sendsOf_given, on.given, List.filterMap_flatMap]
+  exact List.flatMap_congr fun call _ => (TcpTop.sentBy_given call).symm
+
+/-- The time limits on record are those that TCP took, in order. -/
+theorem CallsOnRecord.limits {log calls steps} (on : CallsOnRecord log calls steps) (nm : Nat) :
+    TcpTop.limitsOf (TcpProtoSpec.HostForm.subLog nm (toHostLog (TcpLayerTopJoin.project steps))) =
+      calls.flatMap (TcpTop.limitsBy nm) := by
+  rw [TcpTop.limitsOf, on.given, List.filterMap_flatMap]
+  rfl
 
 variable {TM B G C O : Type}
 
@@ -87,9 +101,9 @@ theorem CallsOnRecord.cons {next : fictionet_layer_tcp.Tcp TM B G C O} {question
       exact ⟨n, call, data, out, by simp_all, named, left⟩
     · obtain ⟨n, call, data, out, here, named, left⟩ := rest.left nm x t user later is leaves
       exact ⟨n, call, data, out, List.mem_cons_of_mem _ here, named, left⟩
-  sent nm := by
-    rw [TcpLayerTopJoin.project_append, TcpLayerTopJoin.subLog_hostLog_append, TcpTop.sendsOf_append,
-      TcpTop.sent_entry live after, rest.sent, List.flatMap_cons]
+  given nm := by
+    rw [TcpLayerTopJoin.project_append, TcpLayerTopJoin.subLog_hostLog_append, TcpTop.givenOn_append,
+      TcpTop.given_entry live after, rest.given, List.flatMap_cons]
   quiet place la lp ra rp data nm out here := by
     rcases List.mem_cons.mp here with is | later
     · obtain ⟨asked, answered⟩ := Prod.mk.inj is
