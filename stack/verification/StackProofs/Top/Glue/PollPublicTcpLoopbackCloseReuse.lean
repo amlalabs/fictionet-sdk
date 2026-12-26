@@ -560,7 +560,7 @@ theorem bare_ip_loopback_tcp_close_settle_reuse_from_echo
     tcp_settle_not_closed (by rw [w.host3Rows]; exact loopbackTcpRowsOf_row0 _ _ _) (by rw [w.poll3NotClosed]; intro h; cases h)
   have hFin3Poll := finish_egress_poll_leaving_slot0_open
     { ss3Pull with tcp := { ss3Pull.tcp with host := w.host3After, now := 0#u64, input := false, touched := true } }
-    e0Leav cliEnt1 tail.extraEntry rfl hRelRoom hRelPend w.host3Rep
+    e0Leav cliEnt1 tail.extraEntry rfl hRelRoom hRelPend w.host3Rep rfl
     (by rw [w.host3Rows]; exact hRowCntEq _ _) hRelEntList hE0Leav hCliNotLeav (tail_entry_not_leaving tail) hSettle3
   obtain ⟨ip3, f3, d3, hFin3, hQ3, hF3Len, hEnc3, hIhl3, hTot3, hTos3, _, _, hMf3, hOff3, _, hPr3, hSrc3, hDst3, _, hPay3⟩ :=
     bare_ip_loopback_egress_one_tcp_frame_multi iface2 ss3Pull ss3
@@ -601,7 +601,7 @@ theorem bare_ip_loopback_tcp_close_settle_reuse_from_echo
     tcp_settle_not_closed (by rw [w.host4Rows]; exact loopbackTcpRowsOf_row0 _ _ _) (by rw [w.poll3NotClosed]; intro h; cases h)
   have hFin4Poll := finish_egress_poll_leaving_slot0_open
     { ss4Pull with tcp := { ss4Pull.tcp with host := w.host4After, now := 0#u64, input := false, touched := true } }
-    e0Leav cliEnt1 tail.extraEntry rfl hRelRoom rfl w.host4Rep
+    e0Leav cliEnt1 tail.extraEntry rfl hRelRoom rfl w.host4Rep rfl
     (by rw [w.host4Rows]; exact hRowCntEq _ _) hRelEntList hE0Leav hCliNotLeav (tail_entry_not_leaving tail) hSettle4
   obtain ⟨ip4, f4, d4, hFin4, hQ4, hF4Len, hEnc4, hIhl4, hTot4, hTos4, _, _, hMf4, hOff4, _, hPr4, hSrc4, hDst4, _, hPay4⟩ :=
     bare_ip_loopback_egress_one_tcp_frame_multi iface3 ss4Pull ss4
@@ -643,7 +643,7 @@ theorem bare_ip_loopback_tcp_close_settle_reuse_from_echo
     hResetSameCnt.trans hRowCnt5
   obtain ⟨hFin5Poll, hEntries5Val⟩ := finish_egress_poll_leaving_slot0_settles
     { ss5Pull with tcp := { ss5Pull.tcp with now := 0#u64, input := false, touched := true } }
-    hostReset e0Leav cliEnt1 tail.extraEntry rfl hRelRoom rfl w.host5RxRep hRelCntNz
+    hostReset e0Leav cliEnt1 tail.extraEntry rfl hRelRoom rfl w.host5RxRep rfl hRelCntNz
     hRowCnt5 hRowCntReset hRelEntList hE0Leav hCliNotLeav (tail_entry_not_leaving tail) hSettle5
   let e0Free : sockets.TcpEntry := { e0Leav with state := .Free }
   let entries5 : alloc.vec.Vec sockets.TcpEntry :=

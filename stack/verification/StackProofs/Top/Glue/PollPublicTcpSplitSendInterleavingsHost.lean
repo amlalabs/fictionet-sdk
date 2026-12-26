@@ -348,6 +348,15 @@ local notation "TcpPull" =>
 theorem tcpPull_kept (laws : TcpStorageLaws mem) (slot : Usize) {host next : Host} {now : U64} {answer}
     (run : TcpPull mem host now = ok (answer, next)) : TcpRowSendKept mem slot host next := by
   unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at run
+  obtain ⟨ticked, tick, run⟩ := Library.bind_ok_inv run
+  have moved : TcpRowSendKept mem slot host ticked := by
+    split at tick
+    · obtain ⟨_, clock, same⟩ := Library.bind_ok_inv tick
+      cases Library.ok_inj same
+      exact .of_rows (tcpStepClock_rows clock)
+    · cases Library.ok_inj tick
+      exact .refl _ _
+  refine moved.trans ?_
   split at run
   · unfold Tcp.pull_report_at at run
     obtain ⟨⟨_, stepped⟩, clock, run⟩ := Library.bind_ok_inv run

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeSync
+import StackProofs.Top.Glue.TcpPullQuiet
 import UdpLayer.Top.NamedSource
 import UdpLayer.Top.Pull
 import StackProofs.Effect.Time.MaxInstantMs
@@ -131,7 +132,7 @@ theorem borrow_pull_phase_queued
     (hLinkDue : iface1.stack.link_due = core.num.U64.MAX)
     (hLastLe : iface1.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (hGenEq : iface1.stack.generation = iface1.stack.ip.host.six.changes)
-    (hTcpRep : sSync.tcp.host.reports_owed = false)
+    (hTcpRep : sSync.tcp.host.reports_owed = false) (hTcpDef : sSync.tcp.host.deferred_mask = 0#u8)
     (hUdpCount : sSync.udp.count = 2#usize)
     (hRows : sSync.udp.udp.rows = mkSlice [rowA, rowB] (by simp))
     (hTurn : sSync.udp.udp.turn = 0#usize)
@@ -145,10 +146,7 @@ theorem borrow_pull_phase_queued
     iface.InterfaceOf.pull_phase borrowTcpSocketsMemory borrowUdpSockMem iface1 sSync =
       ok (false, iface1, { sSync with udp_quiet := false }) := by
   have hTcpPull : sockets.tcp.TcpSockets.pull_reports borrowTcpSocketsMemory sSync.tcp
-      iface1.stack.last_now = ok (false, sSync.tcp) := by
-    unfold sockets.tcp.TcpSockets.pull_reports sockets.tcp.TcpSockets.pull_one
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-    simp [hTcpRep]
+      iface1.stack.last_now = ok (false, sSync.tcp) := tcp_pull_reports_quiet hTcpRep (.inl hTcpDef)
   have hCnt : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count sSync.udp.udp.rows = ok 2#usize := by
     rw [hRows]; exact borrow_rows_count2 rowA rowB
   have hR0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row sSync.udp.udp.rows 0#usize =
@@ -224,17 +222,14 @@ theorem borrow_pull_phase_empty
     (hLinkDue : ifaceN.stack.link_due = core.num.U64.MAX)
     (hLastLe : ifaceN.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (hGenEq : ifaceN.stack.generation = ifaceN.stack.ip.host.six.changes)
-    (hTcpRep : ss.tcp.host.reports_owed = false)
+    (hTcpRep : ss.tcp.host.reports_owed = false) (hTcpDef : ss.tcp.host.deferred_mask = 0#u8)
     (hRows : ss.udp.udp.rows = mkSlice [rowA, rowB] (by simp))
     (hSendErr : ss.udp.udp.send_error = none)
     (hEmptyA : rowA.tx.len = 0#usize) (hEmptyB : rowB.tx.len = 0#usize) :
     iface.InterfaceOf.pull_phase borrowTcpSocketsMemory borrowUdpSockMem ifaceN ss =
       ok (true, ifaceN, { ss with udp_quiet := true }) := by
   have hTcpPull : sockets.tcp.TcpSockets.pull_reports borrowTcpSocketsMemory ss.tcp
-      ifaceN.stack.last_now = ok (false, ss.tcp) := by
-    unfold sockets.tcp.TcpSockets.pull_reports sockets.tcp.TcpSockets.pull_one
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-    simp [hTcpRep]
+      ifaceN.stack.last_now = ok (false, ss.tcp) := tcp_pull_reports_quiet hTcpRep (.inl hTcpDef)
   have hCnt : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count ss.udp.udp.rows = ok 2#usize := by
     rw [hRows]; exact borrow_rows_count2 rowA rowB
   have hR0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row ss.udp.udp.rows 0#usize =

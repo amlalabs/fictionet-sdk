@@ -172,7 +172,7 @@ theorem bare_ip_loopback_tcp_third_released_poll_with_readback
   have settle : Tcp.settle vecTcpMemory beforeFinish.tcp.host 0#usize = ok (false, beforeFinish.tcp.host) :=
     tcp_settle_not_closed (loopbackTcpRowsOf_row0 sent clientAfter extra) (by rw [sentState]; intro closed; cases closed)
   have finish := finish_egress_poll_leaving_slot0_open beforeFinish (loopbackServerLeavingEntry entry)
-    clientEntry extraEntry rfl release.room release.pending planningReports rowCount entries rfl
+    clientEntry extraEntry rfl release.room release.pending planningReports rfl rowCount entries rfl
     clientEntryLive spareEntryLive settle
   have called : beforeFinish.tcp.called = true := release.called
   rw [called, Bool.true_or] at finish

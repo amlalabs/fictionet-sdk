@@ -82,7 +82,7 @@ theorem bare_ip_loopback_told_emit {s : iface.InterfaceOf 7172#usize 6000#usize}
   have pull (quiet : Bool) := bare_ip_loopback_pull_phase s { set with udp_quiet := quiet } rowA rowB m met pay sent.rows
     count sent.idleB sent.view (by simp [unspecified_source, sent.entry]) sendable noError noDeferred
     (by change queued.tcp.host.reports_owed = false; rw [sent.tcp]; exact sent.idle.tcpReports)
-    ready.lower.noNotices ready.lower.linkLater ready.sixCurrent
+    tcpIdle.deferred ready.lower.noNotices ready.lower.linkLater ready.sixCurrent
   obtain ⟨size, sized_, prepare⟩ := bare_ip_loopback_udp_prepare queued.udp.udp rowA rowB m met pay s.stack.last_now
     sent.rows sent.idleB sent.view noError noDeferred own sendable portA none .Want sent.entry sent.remote (by omega)
   obtain ⟨total, whole, plan⟩ := bare_ip_loopback_udp_plan s.stack queued.udp.udp ip size (by omega) prepare

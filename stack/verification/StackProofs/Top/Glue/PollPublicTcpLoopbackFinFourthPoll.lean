@@ -45,7 +45,7 @@ private theorem finish_time_wait_ack (ss : AppVecSockets) (server client : Loopb
     (extra : Option LoopbackTcpRow) (rows : ss.tcp.host.rows = loopbackTcpRowsOf server client extra)
     (state : server.incarnation.state = .LastAck)
     (touched : ss.tcp.touched = true) (room : ss.tcp.room_given = false)
-    (noReports : ss.tcp.host.reports_owed = false)
+    (noReports : ss.tcp.host.reports_owed = false) (now : ss.tcp.now = 0#u64)
     (pending : ss.tcp.pending = false ∨ Nonempty (LoopbackFinStillLeaving ss extra)) :
     sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem ss =
       ok (ss.arrived_changed || (ss.tcp.called || ss.tcp.reported),
@@ -68,7 +68,7 @@ private theorem finish_time_wait_ack (ss : AppVecSockets) (server client : Loopb
     rw [TcpEffect.Tcp.settle_eq, serverAt, Std.bind_ok]
     simp only [state, Std.bind_ok, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.true_or, ↓reduceIte]
   have run := finish_egress_poll_leaving_slot0_open ss leaving.serverEntry leaving.clientEntry
-    leaving.spareEntry touched room on noReports tableCount leaving.entries leaving.serverLeaving
+    leaving.spareEntry touched room on noReports now tableCount leaving.entries leaving.serverLeaving
     leaving.clientNamed leaving.spareNamed settle
   rw [← on] at run
   exact run
@@ -228,7 +228,7 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
       exact Or.inr ⟨⟨leaving.serverEntry, leaving.clientEntry, leaving.spareEntry, leaving.shape,
         leaving.entries, leaving.serverLeaving, leaving.clientNamed, leaving.spareNamed⟩⟩
   have finish := finish_time_wait_ack beforeFinish sentServer sent extra rfl serverState
-    rfl room reports finishFields
+    rfl room reports rfl finishFields
   obtain ⟨ip, frame, d, egress, afterQuiet, frameLen, encoding, ihl, total, tos, _, _, mf, off, _, proto,
     source, dest, _, payload⟩ :=
     bare_ip_loopback_egress_one_tcp_frame_multi ifc pulled socketsAfter chosen hostAfter

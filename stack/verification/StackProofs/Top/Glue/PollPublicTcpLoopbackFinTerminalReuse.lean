@@ -28,6 +28,7 @@ structure LoopbackTcpTerminalPreSweep (ss : AppVecSockets) (old client : sockets
   closedReset : closed.reset = .None
   prepared : ss.tcp.host.prepared = .Nothing
   reports : ss.tcp.host.reports_owed = false
+  now : ss.tcp.now = 0#u64
   touched : ss.tcp.touched = true
   room : ss.tcp.room_given = false
   pending : ss.tcp.pending = true
@@ -132,7 +133,7 @@ theorem bare_ip_loopback_tcp_terminal_reuse
     intro eq
     cases eq
   obtain ⟨sweep, sweptEntries⟩ := finish_egress_poll_leaving_slot0_settles ss resetHost
-    start.leaving start.clientEntry extra start.touched start.room start.pending start.reports
+    start.leaving start.clientEntry extra start.touched start.room start.pending start.reports start.now
     nonzero rowCount resetCount start.entries start.leavingState clientKept start.spareKept settle
   let free := { start.leaving with state := sockets.Use.Free }
   let swept : AppVecSockets := { ss with

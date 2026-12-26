@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpSizes
+import StackProofs.Top.Glue.TcpPullQuiet
 import UdpLayer.Top.Pull
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
@@ -106,7 +107,7 @@ theorem bare_ip_loopback_pull_phase {R MB : Usize} (s : iface.InterfaceOf R MB) 
     (named : unspecified_source mem m ss.udp.udp.bootstrap = ok false)
     (sendable : Udp.sendable mem ss.udp.udp m = ok true)
     (noError : ss.udp.udp.send_error = none) (idle : ss.udp.udp.deferred_at = core.num.U64.MAX)
-    (noReports : ss.tcp.host.reports_owed = false)
+    (noReports : ss.tcp.host.reports_owed = false) (noneDeferred : ss.tcp.host.deferred_mask = 0#u8)
     (noNotices : s.stack.link.owed_up_len = 0#usize) (linkLater : s.stack.last_now < s.stack.link_due)
     (sixCurrent : s.stack.ip.host.six.changes = s.stack.generation) :
     iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory s ss =
@@ -118,10 +119,7 @@ theorem bare_ip_loopback_pull_phase {R MB : Usize} (s : iface.InterfaceOf R MB) 
   have udpPull := kept_by_udp_pull ss a b m s.stack.last_now rows sendA emptyB
     (UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite view) named sendable noError idle
   have tcpPull : sockets.tcp.TcpSockets.pull_reports vecTcpSocketsMemory ss.tcp s.stack.last_now =
-      ok (false, ss.tcp) := by
-    unfold sockets.tcp.TcpSockets.pull_reports sockets.tcp.TcpSockets.pull_one
-    simp [fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
-      noReports]
+      ok (false, ss.tcp) := tcp_pull_reports_quiet noReports (.inl noneDeferred)
   have transports : sockets.upper.SocketSet.pull_transports vecTcpSocketsMemory udpMemory ss s.stack.last_now =
       ok { ss with udp_quiet := false } := by
     unfold sockets.upper.SocketSet.pull_transports

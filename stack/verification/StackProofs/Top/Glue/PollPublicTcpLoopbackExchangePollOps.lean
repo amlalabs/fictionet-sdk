@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePollSync
 import StackProofs.Top.Glue.PollBareIpLoopbackSocketSync
 import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.LowerDrain
+import StackProofs.Top.Glue.TcpPullQuiet
 import IpLayer.Effect.Host.HeaderFor
 import Ipv4Write
 import StackProofs.Effect.Stack.Addresses
@@ -145,10 +146,8 @@ theorem bare_ip_loopback_pull_phase_quiet
     rw [hNoLink]
     simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair]
     unfold sockets.SocketSet.Insts.Fictionet_stackUpper.pull sockets.upper.SocketSet.pull_transports
-      sockets.tcp.TcpSockets.pull_reports sockets.tcp.TcpSockets.pull_one
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
       sockets.udp.UdpSockets.waiting
-    rw [hTcpReports, hUdpErr, hUdpCount]
+    rw [tcp_pull_reports_quiet hTcpReports (.inr (Nat.zero_le _)), hUdpErr, hUdpCount]
     simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte,
       Std.bind_ok, Std.uncurry_apply_pair, show decide (¬False) = true from rfl]
   unfold iface.InterfaceOf.pull_phase Stack.poll_maintenance_now

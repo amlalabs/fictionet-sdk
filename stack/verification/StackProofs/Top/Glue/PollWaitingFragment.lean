@@ -175,7 +175,7 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
   | matched _ pull =>
     generalize clocked : clockedSockets told next.stack.last_now = synced at pull
     have idle : SyncedIdle (routedCheckedRow x) synced := by rw [← clocked]; exact { quietSockets with }
-    have pulled := bare_ip_loopback_pull_after_receive next synced _ _ idle.rows empty empty idle.udpError idle.tcpReports
+    have pulled := bare_ip_loopback_pull_after_receive next synced _ _ idle.rows empty empty idle.udpError idle.tcpReports idle.tcpDeferred
       noNotices linkLater sixCurrent
     obtain ⟨rfl, same⟩ := Library.ok_pair_inj (pulled.symm.trans pull)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
@@ -193,7 +193,7 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (delivered.symm.trans deliver)
       have pulled := bare_ip_loopback_pull_after_receive { next with stack := { next.stack with ip } }
         { synced with udp_quiet := true, tcp := { synced.tcp with due_at := 0#u64, input := true, touched := true } } _ _ idle.rows
-        empty empty idle.udpError idle.tcpReports noNotices linkLater (by rw [six]; exact sixCurrent)
+        empty empty idle.udpError idle.tcpReports idle.tcpDeferred noNotices linkLater (by rw [six]; exact sixCurrent)
       obtain ⟨rfl, same⟩ := Library.ok_pair_inj (pulled.symm.trans again)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
       unfold sockets.upper.SocketSet.finish_poll sockets.upper.SocketSet.finish_egress_poll at finish
