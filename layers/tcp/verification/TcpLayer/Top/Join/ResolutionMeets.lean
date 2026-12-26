@@ -95,7 +95,7 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
         cases up
     · obtain ⟨_, owes, control, es, related, atTime, onTime⟩ := untaken
       have nextRel := rel.of_rowsKept related rfl ((RowsKept.refl s).of_arrive (laws := laws) result)
-        (by simp [answer])
+        (by simp)
       refine Or.inr ⟨rfl, owes, control, es, nextRel, ?_, ?_⟩
       · rw [clock]; exact atTime
       · rw [clock]; exact nextRel.onTime onTime
