@@ -194,7 +194,8 @@ def baseStack : StdStack :=
     sizes := (0#usize, 0#usize)
     link := baseLink
     ip := baseIp
-    turn := fictionet_core.layer.Turn.First }
+    turn := fictionet_core.layer.Turn.First
+    lookups := .Last }
 
 /-- An upper layer with nothing to do: every call answers at once. -/
 def quietUpper : Upper Unit :=
