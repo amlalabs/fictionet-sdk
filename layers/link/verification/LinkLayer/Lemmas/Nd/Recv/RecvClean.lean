@@ -25,6 +25,40 @@ set_option autoImplicit false
 
 namespace LinkLayerNdRecv
 
+/-- An entry a solicitation teaches is STALE, or keeps its state. -/
+theorem nsLearn_reach {source : Ip6} {slla : Option Mac} {old : Option Entry} :
+    ∀ en, nsLearn source slla old = some en →
+      en.reach = .stale ∨ en.reach = .reachable ∨ ∃ en0, old = some en0 ∧ en0.reach = en.reach := by
+  cases old <;> cases slla <;> grind [nsLearn]
+
+/-- An entry a Router Advertisement teaches is STALE, or keeps its state. -/
+theorem raLearn_reach {slla : Option Mac} {old : Option Entry} :
+    ∀ en, raLearn slla old = some en →
+      en.reach = .stale ∨ en.reach = .reachable ∨ ∃ en0, old = some en0 ∧ en0.reach = en.reach := by
+  cases old <;> cases slla <;> grind [raLearn]
+
+/-- An entry a Redirect teaches is STALE, or keeps its state. -/
+theorem redirectLearn_reach {target destination : Ip6} {tlla : Option Mac} {old : Option Entry} :
+    ∀ en, redirectLearn target destination tlla old = some en →
+      en.reach = .stale ∨ en.reach = .reachable ∨ ∃ en0, old = some en0 ∧ en0.reach = en.reach := by
+  cases old <;> cases tlla <;> grind [redirectLearn]
+
+/-- Each owed solicitation is for an entry whose state asks for it. -/
+theorem owedNsReachCompat_of_inv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) : OwedNsReachCompat q.nd := by
+  intro a act hm
+  have hm' := inv.owedNs_perm.mem_iff.mp hm
+  rw [List.mem_filterMap] at hm'
+  obtain ⟨nb, hnb, hfm⟩ := hm'
+  by_cases hnz : nb.address = 0#u128
+  · simp [hnz] at hfm
+  · simp only [hnz, beq_iff_eq, ↓reduceIte, Option.map_eq_some_iff, Prod.mk.injEq] at hfm
+    obtain ⟨act', hws, rfl, _⟩ := hfm
+    have hwant : nb.want_ns ≠ .Nothing := fun h => by rw [h] at hws; simp [readSolicit] at hws
+    have hca := LinkLayerNdCore.cache_of_live inv hnb hnz (LinkLayerNdCore.live_of_want inv hnb hnz hwant)
+    have hcompat := owedNs_reach_compat inv hca
+    exact ⟨fun h => by subst h; simp [hca, hcompat.1 hm], fun h => by subst h; simp [hca, hcompat.2 hm]⟩
+
 theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     {q₁ q₂ : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
     (hstep : _root_.Link.Calls.Step c q₁ e q₂) (he : IsRecvCleanEv t e)
@@ -302,23 +336,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
           by_cases hass : q₁.nd.assigned target = true
           · simp only [hass, ↓reduceIte, _root_.Link.Calls.NdState.WithObservation] at hacc
             obtain ⟨_, hacc⟩ := hacc
-            have hstab : ∀ en, _root_.Link.Nd.Host.nsLearn ip.src (_root_.Link.Calls.slla os) (q₁.nd.cache ip.src) = some en →
-                en.reach = .stale ∨ en.reach = .reachable ∨ ∃ en0, q₁.nd.cache ip.src = some en0 ∧ en0.reach = en.reach := by
-              intro en hns
-              unfold _root_.Link.Nd.Host.nsLearn at hns
-              split at hns
-              · exact Or.inr (Or.inr ⟨en, hns, rfl⟩)
-              · cases hs : _root_.Link.Calls.slla os with
-                | none => rw [hs] at hns; exact Or.inr (Or.inr ⟨en, hns, rfl⟩)
-                | some mac =>
-                  cases h0 : q₁.nd.cache ip.src with
-                  | none => simp only [hs, h0, Option.some.injEq] at hns; subst hns; exact Or.inl rfl
-                  | some en0 =>
-                    simp only [hs, h0] at hns
-                    split at hns
-                    · exact Or.inr (Or.inr ⟨en0, rfl, congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hns)⟩)
-                    · cases hns; exact Or.inl rfl
-            obtain ⟨hnod_se, hcomp_se⟩ := observation_clean declined hnod hcomp hnoexp hstab
+            obtain ⟨hnod_se, hcomp_se⟩ := observation_clean declined hnod hcomp hnoexp nsLearn_reach
             let n1 := q₁.nd.observe t' ip.src (_root_.Link.Nd.Host.nsLearn ip.src (_root_.Link.Calls.slla os) (q₁.nd.cache ip.src)) declined
             have hfinish : ∀ owedNa', (∀ sol ∈ owedNa', sol ∈ q₁.nd.owedNa ∨ sol.received = t') →
                 n' = { n1 with owedNa := owedNa' } →
@@ -423,22 +441,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
         obtain ⟨sample, vars', -, hvars', hbr⟩ := hacc
         rw [_root_.Link.Calls.NdState.WithObservation] at hbr
         obtain ⟨_, hbr⟩ := hbr
-        have hstab : ∀ en, _root_.Link.Nd.Host.raLearn (_root_.Link.Calls.slla os) (q₁.nd.cache ip.src) = some en →
-            en.reach = .stale ∨ en.reach = .reachable ∨ ∃ en0, q₁.nd.cache ip.src = some en0 ∧ en0.reach = en.reach := by
-          intro en hra
-          unfold _root_.Link.Nd.Host.raLearn at hra
-          cases hs : _root_.Link.Calls.slla os with
-          | none =>
-            cases h0 : q₁.nd.cache ip.src with
-            | none => simp [hs, h0] at hra
-            | some en0 => simp [hs, h0] at hra; rw [← hra]; exact Or.inr (Or.inr ⟨en0, rfl, rfl⟩)
-          | some mac =>
-            cases h0 : q₁.nd.cache ip.src with
-            | none => simp [hs, h0] at hra; rw [← hra]; exact Or.inl rfl
-            | some en0 =>
-              simp only [hs, h0] at hra
-              split at hra <;> (cases hra; first | exact Or.inl rfl | exact Or.inr (Or.inr ⟨en0, rfl, rfl⟩))
-        obtain ⟨hnod_se, hcomp_se⟩ := observation_clean declined hnod hcomp hnoexp hstab
+        obtain ⟨hnod_se, hcomp_se⟩ := observation_clean declined hnod hcomp hnoexp raLearn_reach
         have hfinish : ∀ (routers' : _root_.Link.Nd.Ip6 → Option Nat)
             (places' : List (Option _root_.Link.Nd.Ip6)) (dest' : _root_.Link.Nd.Host.DestinationCache)
             (o : List _root_.Link.Calls.Up) (r : Option _root_.Link.Nd.Ip6),
@@ -491,22 +494,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
       | redirect target destination =>
         rw [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at hacc
         obtain ⟨_, rfl⟩ := hacc
-        have hstab : ∀ en, _root_.Link.Nd.Host.redirectLearn target destination (_root_.Link.Calls.tlla os) (q₁.nd.cache target) = some en →
-            en.reach = .stale ∨ en.reach = .reachable ∨ ∃ en0, q₁.nd.cache target = some en0 ∧ en0.reach = en.reach := by
-          intro en hrd
-          unfold _root_.Link.Nd.Host.redirectLearn at hrd
-          cases ht : _root_.Link.Calls.tlla os with
-          | none =>
-            cases h0 : q₁.nd.cache target with
-            | none => simp [ht, h0] at hrd
-            | some en0 => simp [ht, h0] at hrd; rw [← hrd]; exact Or.inr (Or.inr ⟨en0, rfl, rfl⟩)
-          | some mac =>
-            cases h0 : q₁.nd.cache target with
-            | none => simp [ht, h0] at hrd; rw [← hrd]; exact Or.inl rfl
-            | some en0 =>
-              simp only [ht, h0] at hrd
-              split at hrd <;> (cases hrd; first | exact Or.inl rfl | exact Or.inr (Or.inr ⟨en0, rfl, rfl⟩))
-        obtain ⟨hnod_se, hcomp_se⟩ := observation_clean declined hnod hcomp hnoexp hstab
+        obtain ⟨hnod_se, hcomp_se⟩ := observation_clean declined hnod hcomp hnoexp redirectLearn_reach
         exact ⟨by simp [hnm, hmf], hnod_se, hcomp_se, fun s hs ha => (hnoexp s (by simpa using hs) (by simpa using ha)).imp id (fun h => by simpa [setEntry_deferrals, setObservedEntry_deferrals, observe_deferrals, act_deferrals, setTest_deferrals] using h)⟩
   | _ => cases he
 

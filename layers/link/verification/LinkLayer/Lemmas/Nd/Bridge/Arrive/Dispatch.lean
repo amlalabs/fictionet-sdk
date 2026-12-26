@@ -379,24 +379,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
             obtain ⟨hnm_e, hnod_e⟩ := hqe_clean hnm hnod
             have hnoexp_q := no_expired_of_clean_noExpiredAnycast inv_e hnoexp_e hnm_e (hs_e_now.symm ▸ hnod_e)
             obtain ⟨h1, h2, -, -⟩ := runs_recv_clean_preserves hrun_d hcl_d hnm_e (hs_e_now.symm ▸ hnod_e)
-              (fun a act hm => by
-                have hm' := inv_e.owedNs_perm.mem_iff.mp hm
-                rw [List.mem_filterMap] at hm'
-                obtain ⟨nb, hnb, hfm⟩ := hm'
-                by_cases hnz : nb.address = 0#u128
-                · simp [hnz] at hfm
-                · simp only [hnz, beq_iff_eq, ↓reduceIte, Option.map_eq_some_iff, Prod.mk.injEq] at hfm
-                  obtain ⟨act', hws, hax, _⟩ := hfm
-                  have hsome : ∃ en, q_e.nd.cache a = some en := by
-                    have hwant : nb.want_ns ≠ .Nothing := fun h => by rw [h] at hws; simp [readSolicit] at hws
-                    rw [← hax]
-                    exact ⟨_, LinkLayerNdCore.cache_of_live inv_e hnb hnz
-                      (LinkLayerNdCore.live_of_want inv_e hnb hnz hwant)⟩
-                  obtain ⟨en, hca⟩ := hsome
-                  have hcompat := owedNs_reach_compat inv_e hca
-                  exact ⟨fun h => by subst h; simp [hca, hcompat.1 hm],
-                         fun h => by subst h; simp [hca, hcompat.2 hm]⟩)
-              hnoexp_q
+                      (owedNsReachCompat_of_inv inv_e) hnoexp_q
             exact ⟨h1, hs_e_now ▸ h2⟩
            inv := inv'
            below_eq := Or.inl (by rw [List.flatMap_append, flatMap_silent_below hsil_e, List.nil_append, hb_d]) } : DiscoveryFullDispatchSpecPost c s q b p env s' (es_e ++ es_d) q')
@@ -482,7 +465,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
             (.accept (.redirect (ip6Of target) (ip6Of destination)) os) := by
           rw [hhdr] at hrec_e; simpa [LinkNdValidate.bodyView, ip6Of_eq_linkWire] using hrec_e
         obtain ⟨s', es_d, q', rd_post⟩ :=
-          redirected_spec deps inv_e late_accounted b f ip icmp target destination rd.tlla os
+          redirected_spec deps inv_e hnoexp_e late_accounted b f ip icmp target destination rd.tlla os
             hcarries hrecog hident_e hnlb hnmc hrec_rd htlla
         have hred_ok := rd_post.run
         rw [hs_e_now] at hred_ok
@@ -504,7 +487,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
           rw [hhdr] at hrec_e; simpa [LinkNdValidate.bodyView, ip6Of_eq_linkWire] using hrec_e
         by_cases hse_lt8 : s_e.owed_len.val < 8
         · obtain ⟨s', es_d, q', ns_post⟩ :=
-            solicited_spec deps inv_e b f ip icmp env target rd os
+            solicited_spec deps inv_e hnoexp_e b f ip icmp env target rd os
               (fun _ _ _ _ _ _ => hse_lt8) hs_e_up
               hcarries hrecog hident_e rfl rfl hnlb hnmc hrec_ns hslla hnonce
           have hsol_ok := ns_post.run
@@ -583,24 +566,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                   obtain ⟨hnm_m, hnod_m⟩ := hcl_m hnm_e (hs_e_now.symm ▸ hnod_e)
                   have hnoexp_q := no_expired_of_clean_noExpiredAnycast inv_m hnoexp_m hnm_m hnod_m
                   obtain ⟨h1, h2, -, -⟩ := runs_recv_clean_preserves hrun_d hcl_d hnm_m hnod_m
-                    (fun a act hm => by
-                      have hm' := inv_m.owedNs_perm.mem_iff.mp hm
-                      rw [List.mem_filterMap] at hm'
-                      obtain ⟨nb, hnb, hfm⟩ := hm'
-                      by_cases hnz : nb.address = 0#u128
-                      · simp [hnz] at hfm
-                      · simp only [hnz, beq_iff_eq, ↓reduceIte, Option.map_eq_some_iff, Prod.mk.injEq] at hfm
-                        obtain ⟨act', hws, hax, _⟩ := hfm
-                        have hsome : ∃ en, q_m.nd.cache a = some en := by
-                          have hwant : nb.want_ns ≠ .Nothing := fun h => by rw [h] at hws; simp [readSolicit] at hws
-                          rw [← hax]
-                          exact ⟨_, LinkLayerNdCore.cache_of_live inv_m hnb hnz
-                            (LinkLayerNdCore.live_of_want inv_m hnb hnz hwant)⟩
-                        obtain ⟨en, hca⟩ := hsome
-                        have hcompat := owedNs_reach_compat inv_m hca
-                        exact ⟨fun h => by subst h; simp [hca, hcompat.1 hm],
-                               fun h => by subst h; simp [hca, hcompat.2 hm]⟩)
-                    hnoexp_q
+                      (owedNsReachCompat_of_inv inv_m) hnoexp_q
                   exact ⟨h1, (hsm_now.trans hs_e_now) ▸ h2⟩
                  inv := inv'
                  below_eq := Or.inl (by rw [List.flatMap_append, flatMap_silent_below hsil_e, List.flatMap_append,
@@ -608,7 +574,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
             by_cases hsp_lt8 : s_p.owed_len.val < 8
             · have hsp_lt8_u : decide (s_p.owed_len < 8#usize) = true := decide_eq_true hsp_lt8
               obtain ⟨s', es_d, q', br_post⟩ :=
-                solicited_assigned_branch deps prune_post.inv b f ip icmp env target rd.slla os idx o
+                solicited_assigned_branch deps prune_post.inv prune_post.no_expired b f ip icmp env target rd.slla os idx o
                   hsp_lt8 hcarries hrecog hident_p rfl rfl hnlb hnmc hrec_p hslla
                   (by rw [prune_post.own_len_eq]; exact hlt_val) (by rw [prune_post.own_eq]; exact ho) ho_addr host
               have hbr_ok := br_post.run
@@ -669,7 +635,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
               simp only [hhdr]
               rw [hsol_ref', Std.bind_ok]
           · obtain ⟨s', es_d, q', post⟩ :=
-              solicited_spec deps inv_e b f ip icmp env target rd os
+              solicited_spec deps inv_e hnoexp_e b f ip icmp env target rd os
                 (fun place row run inside entry assigned => by
                   rw [hidx_ok, ok.injEq] at run
                   subst place
