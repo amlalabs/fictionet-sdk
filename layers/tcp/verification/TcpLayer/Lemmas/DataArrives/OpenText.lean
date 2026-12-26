@@ -187,9 +187,10 @@ theorem row_takes_text (lwE : PoolProofs.Lawful eR eM) {key : Std.Array U8 32#us
     (sackless : decoded.options.sack_len = 0#u8)
     (run : arrive_row_with_mtu iR iM eR eM c key decoded sg bytes net sp dp ce offers now mtu = ok (reply, next)) :
     next.incarnation.state = .Closed ∧ TcpEffect.StaysEmpty c next ∨ TookText c next sg.text.val := by
-  obtain ⟨ticked, tick, ended, _⟩ := ticks_first run
+  obtain ⟨ticked, handled, tick, rfl, ended, _⟩ := ticks_first run
   rcases row_ticked lwE timed tick with closed | ⟨_, kept⟩
-  · exact .inl (ended closed ▸ ⟨closed, row_ticked_empty tick⟩)
+  · obtain rfl := ended closed
+    exact .inl ⟨closed, row_ticked_empty tick⟩
   have state := kept.state ▸ takes.state
   have takes := takes.kept kept
   have text := text.kept kept
@@ -198,7 +199,9 @@ theorem row_takes_text (lwE : PoolProofs.Lawful eR eM) {key : Std.Array U8 32#us
     TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec iR iM eR eM ticked decoded sg bytes ce offers
       (by rcases takes.state with s | s | s <;> rw [s] <;> nofun)
       (.inl (by rcases takes.state with s | s | s <;> rw [s] <;> nofun)), sackless] at run
-  suffices TookText ticked next sg.text.val from .inr ⟨this.moved.trans (by rw [kept.recv]), this.opened⟩
+  obtain ⟨taken, run, same⟩ := TcpEffect.thenWaits_inv run
+  rw [same]
+  suffices TookText ticked taken sg.text.val from .inr ⟨this.moved.trans (by rw [kept.recv]), this.opened⟩
   rcases TcpLayerWalk.ite_cases run with ⟨_, run⟩ | ⟨_, run⟩
   · exact general_takes_text takes text run
   · exact open_takes_text takes text run
