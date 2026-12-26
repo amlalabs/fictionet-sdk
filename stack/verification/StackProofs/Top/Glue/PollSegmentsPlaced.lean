@@ -301,8 +301,8 @@ theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Con
       | never f => exact ⟨f, mem_came_never.mp came_, is⟩
       | record r => rcases error with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rcases r with (_ | _) | _ <;> cases is
     · cases no
-    · cases no
-    · cases no
+    all_goals
+      cases no
       rcases error with ⟨_, no⟩ | ⟨_, no⟩ <;> cases no
   -- What IP has on record of a segment that TCP has as refused by the link.
   have refusal {e d} {b : HostCalls.CallsBelow _} (here : e ∈ project tcpLog) (down : d ∈ e.down) (told : b ∈ e.below)
@@ -331,21 +331,24 @@ theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Con
     have given {a} (above : a ∈ ipNativeRoutedAbove c e') : a ∈ tookAbove RfcFormIpReading.ipReading doneIp ip :=
       ipAbove ▸ List.mem_flatMap.mpr ⟨e', ran, above⟩
     refine ⟨x, read, f, is, e', ran, up, fun req above => ?_, fun req above => ?_⟩
-    all_goals
-      obtain ⟨w, there, _, is⟩ := (mem_tookAbove (given above)).resolve_right nofun
+    · obtain ⟨w, there, _, is⟩ := (mem_tookAbove (given above)).resolve_right nofun
       cases w with
       | request rq =>
         cases is
         have := asked (by rw [aboves_unlesson]; exact List.mem_filter.mpr ⟨there, rfl⟩)
         cases x <;> cases this
         exact ⟨_, rfl, rfl⟩
+      | unit => cases is
+      | refusal why => rcases why with ((_ | _) | _) | _ <;> cases is
+    · obtain ⟨w, there, _, is⟩ := (mem_tookAbove (given above)).resolve_right nofun
+      cases w with
+      | request => cases is
       | unit rq octets =>
         cases is
         have := asked (by rw [aboves_unlesson]; exact List.mem_filter.mpr ⟨there, rfl⟩)
         cases x <;> cases this
         exact ⟨_, _, rfl, rfl⟩
       | refusal why => rcases why with ((_ | _) | _) | _ <;> cases is
-      | call q => cases q <;> (try rename_i a; cases a) <;> cases is
   constructor
   · intro e here d down
     obtain ⟨x, crossed, read, most, -⟩ := item here down
