@@ -60,6 +60,7 @@ section tick
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopTimersTickRow
+open TcpLayerTopTimersTickRto (KaQuiet ite_cases not_reached_of_far not_reached_backoff keepAliveDeadline_owed waiting_settles)
 
 variable {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -180,14 +181,12 @@ theorem rto_settles_open (X row2 : conn.Conn B E) (now : U64) (prem : TickPremis
     exact hcl k.symm
   · have p10' : X.idle = conn.Idle.On → X.user_timeout_at.val = userTimeoutDeadline X :=
       fun h => (p10.2.2 h).2
-    have p10ka : X.idle = conn.Idle.On → X.keep_alive_at.val = keepAliveDeadline X :=
-      fun h => (p10.2.2 h).1
-    rcases miss with ⟨hwait_eq, hwait⟩ | ⟨-, c', cb', rtt', mask, cwr, red, pls, ple, next', resend',
+    rcases miss with ⟨-, hwait⟩ | ⟨-, c', cb', rtt', mask, cwr, red, pls, ple, next', resend',
         retrans', -, -, -, -, hlo, -, -, -, hret, -, -, -, -, hrow, -⟩
     · rcases ite_cases (fun m => TcpLayerTopTimersTickRto.WaitingBackoff bR bM eR eM m row2 now) hwait
         with hw | hw <;>
-        exact waiting_settles_open bR bM eR eM _ X row2 now hw rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-          rfl rfl rfl rfl rfl p1 p9 p10' p10ka rfl hwait_eq
+        exact waiting_settles bR bM eR eM _ X row2 now hw rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+          rfl rfl rfl rfl rfl p1 p9 p10' hns rfl
     · rcases ite_cases (fun R : conn.Conn B E => row2 = TcpLayerTopTimersTickRto.halfOpenArmed ({ R with
             incarnation.cold_mask := mask,
             incarnation.resend := resend',
@@ -481,12 +480,12 @@ theorem tick_settled_open (row : conn.Conn B E) (now : U64) (prem : TickPremises
           rfl
       rw [hI] at hnc
       obtain ⟨row2, hrow2, a', at', pt', wt', hack, hper, hwt, hrow'⟩ := hnc rfl
-      rw [ite_neg' sRet] at hrow2
+      rw [ite_eq_right sRet] at hrow2
       subst row2
-      rw [ite_neg' sAck] at hack
+      rw [ite_eq_right sAck] at hack
       obtain ⟨ha, hat⟩ := hack
       subst a' at'
-      rw [ite_neg' (fun h => sPer h.1 h.2)] at hper
+      rw [ite_eq_right (fun h => sPer h.1 h.2)] at hper
       subst pt'
       have ewt : wt' = row.incarnation.timers.wake := UScalar.eq_of_val_eq (hwt.trans sWake.symm)
       subst wt'
