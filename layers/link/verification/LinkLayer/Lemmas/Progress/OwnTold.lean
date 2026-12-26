@@ -275,7 +275,10 @@ theorem tells_of_step {q q' : State} {e : Ev} (step : Step c q e q')
     dsimp only at step
     split_ifs at step <;> first
       | (subst step; exact .still)
-      | (obtain ⟨_, _, -, -, -, -, rfl⟩ := step; exact .still)
+      | (obtain ⟨_, _, -, -, -, -, rfl⟩ := step
+         refine .of_own rfl fun _ here => ?_
+         dsimp only at here
+         exact act_owed here)
   | evict t claim =>
     obtain ⟨-, -, -, -, _, -, step⟩ := step
     cases claim <;> simp only [EvictClaim.Removes] at step <;> casesm* _ ∨ _, _ ∧ _, ∃ _, _ <;> subst_vars <;>
