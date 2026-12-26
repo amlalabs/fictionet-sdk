@@ -255,7 +255,7 @@ impl GivenRoutes {
 
     /// Whether the gateways are valid with these interface addresses.
     /// A more specific route through an address held here can name a
-    /// local prefix for AnyIP.
+    /// local prefix for `any_ip`.
     #[must_use]
     pub fn gateways_valid(&self, own: &GivenAddrs) -> bool {
         let routes = self.as_slice();
