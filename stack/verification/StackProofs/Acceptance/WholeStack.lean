@@ -328,7 +328,9 @@ def GroupRefused (s : Settings) (joined : List (Bool × Nat)) : MulticastCall �
   | .leave4 group => (false, group.val) ∉ joined
   | .leave6 group => (true, group.val) ∉ joined
 
-/-- The addresses and routes of `change` are those the interface was given. -/
+/-- The addresses and routes of `change` are those the interface was given, and IP has as many places for IPv6 addresses as at
+the start. With fewer it would give up an address that is still valid: "An address (and its association with an interface) becomes
+invalid when its valid lifetime expires" (RFC 4862 5.5.4). -/
 structure CommitAsked (addressing : iface.Addressing) (change : IpCommit) : Prop where
   addrs4 : change.addrs4 = addressing.v4.val.take addressing.n4.val
   configured6 : change.six.configured.map (·.cidr) =
@@ -337,6 +339,7 @@ structure CommitAsked (addressing : iface.Addressing) (change : IpCommit) : Prop
   gateway6 : change.six.gateway = IpLayerSend.routerOf addressing.routing.gateway6
   routes4 : change.routes4 = addressing.routing.routes4.val.take addressing.routing.routes4_len.val
   routes6 : change.routes6 = addressing.routing.routes6.val.take addressing.routing.routes6_len.val
+  places6 : change.room = noSix.places
 
 /-- `a` is the broadcast address of the network of `c` (RFC 1122 3.2.1.3 (d)); a prefix of 31 or 32
 has none (RFC 3021). -/
