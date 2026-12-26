@@ -22,13 +22,13 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 def rowTos (row : conn.Conn Bf Rn) : U8 := row.settings.tos &&& 252#u8
 
 /-- `Q` holds of the addresses and the type of service octet of every segment the layers below put off at `t`: a row's,
-or the first reset TCP owes. TCP's table can be counted, and TCP is plain: no segment of it has a mark of ECN in that
+which does not listen, or the first reset TCP owes. TCP's table can be counted, and TCP is plain: no segment of it has a mark of ECN in that
 octet, or a hop limit of zero. -/
 structure PutOffOnly (t : Nat) (Q : fictionet_proto_tcp.segment.Network → U8 → Prop) (s : Tcp M Bf Rn Rw Ow) : Prop where
   counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n
   rows : s.deferred_mask ≠ 0#u8 → s.deferred_at.val = t → ∀ {i row},
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
-      Marked row → Q row.incarnation.ends.network (rowTos row)
+      Marked row → row.incarnation.state ≠ .Listen ∧ Q row.incarnation.ends.network (rowTos row)
   reset : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 → s.deferred_at.val = t →
     ∃ owed, FirstOwed mem s owed ∧ Q owed.ends.network owed.tos
   plain : PlainHost mem s
@@ -42,7 +42,7 @@ structure Offers (now : U64) (network : fictionet_proto_tcp.segment.Network) (to
     | .Nothing => False
     | .Reset => ∃ owed, FirstOwed mem s owed ∧ owed.ends.network = network ∧ owed.tos = tos
     | .Row i => ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) ∧
-        row.incarnation.ends.network = network ∧ rowTos row = tos
+        row.incarnation.state ≠ .Listen ∧ row.incarnation.ends.network = network ∧ rowTos row = tos
 
 /-- `request` asks IP to carry a segment between the addresses `network`, with the octet `tos`. -/
 structure AsksFor (network : fictionet_proto_tcp.segment.Network) (tos : U8)
@@ -62,9 +62,10 @@ theorem PutOffOnly.kept (put : PutOffOnly mem t Q s) (kept : HostKept mem s s') 
   counted := put.counted.imp fun _ => kept.table.count.trans
   rows on now_ _ _ read marked := by
     obtain ⟨old, before, mark, -⟩ := kept.table.rows _ _ read
-    obtain ⟨was, ends, tos⟩ := mark marked
+    obtain ⟨was, ends, tos, listens⟩ := mark marked
+    have ⟨connects, holds⟩ := put.rows (kept.time on).1 ((kept.time on).2 ▸ now_) before was
     unfold rowTos
-    exact ends ▸ tos ▸ put.rows (kept.time on).1 ((kept.time on).2 ▸ now_) before was
+    exact ⟨connects ∘ listens, ends ▸ tos ▸ holds⟩
   reset on now_ := by
     obtain ⟨was, first⟩ := kept.reset on
     obtain ⟨owed, before, holds⟩ := put.reset was ((kept.time (mask_of_owed on)).2 ▸ now_)
@@ -74,7 +75,7 @@ theorem PutOffOnly.kept (put : PutOffOnly mem t Q s) (kept : HostKept mem s s') 
 theorem PutOffOnly.weaker (put : PutOffOnly mem t Q s) (weaker : ∀ network tos, Q network tos → Q' network tos) :
     PutOffOnly mem t Q' s where
   counted := put.counted
-  rows on now_ _ _ read marked := weaker _ _ (put.rows on now_ read marked)
+  rows on now_ _ _ read marked := (put.rows on now_ read marked).imp_right (weaker _ _)
   reset on now_ := (put.reset on now_).imp fun _ => And.imp_right (weaker _ _)
   plain := put.plain
 

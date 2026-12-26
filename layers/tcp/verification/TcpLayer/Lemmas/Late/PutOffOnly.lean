@@ -30,13 +30,14 @@ private theorem armed_path {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row out : conn.Conn B E} {plan : output.Plan} {now : U64}
     (run : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok out) :
-    out.incarnation.ends = row.incarnation.ends ∧ out.settings.tos = row.settings.tos := by
+    out.incarnation.ends = row.incarnation.ends ∧ out.settings.tos = row.settings.tos ∧
+      out.incarnation.state = row.incarnation.state := by
   cases TcpEffect.arm_deferred_first_to_run iR iM eR eM run with
-  | unchanged _ => exact ⟨rfl, rfl⟩
+  | unchanged _ => exact ⟨rfl, rfl, rfl⟩
   | armed _ _ set_ok =>
     rw [conn.Conn.set_retransmit_eq] at set_ok
     obtain rfl := Library.ok_inj set_ok
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
 
 /-- What TCP offered is put off, at `now` or later. `Q` holds of it, if that can be at `t`. -/
 theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {network tos}
@@ -48,7 +49,8 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
     exact at_ ▸ UScalar.eq_of_val_eq (by rw [TcpLayerStepClock.effNow_val]; omega)
   have still {i row} (now_ : (TcpLayerStepClock.effNow s now).val = t)
       (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
-      (marked : Marked row) : Q row.incarnation.ends.network (rowTos row) :=
+      (marked : Marked row) :
+      row.incarnation.state ≠ .Listen ∧ Q row.incarnation.ends.network (rowTos row) :=
     have on := offers.known read marked
     put.rows on (time on ▸ now_) read marked
   have holds (now_ : (TcpLayerStepClock.effNow s now).val = t) : Q network tos :=
@@ -72,7 +74,7 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
         (HostKept.refl s).of_frame (.refl _)
       exact put.kept ((take_owed_kept stepped take).of_frame (.refl _))
   · next at_ =>
-    obtain ⟨row, read, rfl, rfl⟩ := asks
+    obtain ⟨row, read, connects, rfl, rfl⟩ := asks
     obtain ⟨⟨slot, back⟩, edit, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, read', edit'⟩ := laws.rows.1 s.rows at_
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (edit'.symm.trans edit)
@@ -87,14 +89,14 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
     obtain ⟨tables, rfl⟩ := Library.ok_pair_inj wrote
     have rows (now_ : (TcpLayerStepClock.effNow s now).val = t) : ∀ {i row'},
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table i = ok (some row') →
-        Marked row' → Q row'.incarnation.ends.network (rowTos row') := by
+        Marked row' → row'.incarnation.state ≠ .Listen ∧ Q row'.incarnation.ends.network (rowTos row') := by
       intro i row' read' marked
       rw [← tables, (laws.rows.2.1 s.rows at_ row _ edit _).2 i] at read'
       split at read'
       · obtain rfl := Option.some.inj (Library.ok_inj read')
-        have ⟨ends, tos⟩ := armed_path arm
+        have ⟨ends, tos, state⟩ := armed_path arm
         unfold rowTos at holds ⊢
-        exact ends ▸ tos ▸ holds now_
+        exact ⟨state ▸ connects, ends ▸ tos ▸ holds now_⟩
       · exact still now_ read' marked
     have plain (i row') (read' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table i = ok (some row')) :
         PlainRow row' := by

@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Late.PutOffOnly
 import TcpLayer.Lemmas.NoHangs.Fixed.ChooseKeeps
 import TcpLayer.Lemmas.NoHangs.Keeps
+import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Tos
 import TcpLayer.Lemmas.Timers.ColdReset.ChooseLenResetFacts
 import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
@@ -90,8 +91,15 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
       · obtain ⟨_, -, fields⟩ := Library.bind_ok_inv fields
         exact (Library.ok_pair_inj fields).2 ▸ lives
       · exact (Library.ok_pair_inj fields).2 ▸ nofun)
+    have connects : row.incarnation.state ≠ .Listen := fun listens => by
+      obtain ⟨-, -, chosen⟩ := TcpLayerTopTimersBurstHost.prepare_retry_flight_spec now rel run
+      obtain reset | ⟨_, _, same, present, ready⟩ := chosen _ rfl
+      · cases prepared.symm.trans reset
+      · cases prepared.symm.trans same
+        obtain rfl := slot.unique present
+        exact (show HasFourTuple _ from listens ▸ ready.live)
     have octet := asks.tos.symm.trans (same.trans ((TcpLayerSackEcn.tx_tos_ecn_rfc _ _ _ _ _ _ _ _ _ sent).1 off))
-    exact ⟨row.incarnation.ends.network, _, there (by rw [prepared]; exact ⟨row, read, rfl, octet.symm⟩), asks⟩
+    exact ⟨row.incarnation.ends.network, _, there (by rw [prepared]; exact ⟨row, read, connects, rfl, octet.symm⟩), asks⟩
 
 /-- The hop of an IPv6 segment is still looked up. TCP offers the same segment. -/
 theorem Offers.waiting (laws : TcpStorageLaws mem) {now token : U64} {network tos} (offers : Offers mem now network tos s)
@@ -132,12 +140,12 @@ theorem PutOffOnly.unblocked (laws : TcpStorageLaws mem) (put : PutOffOnly mem t
   have kept := put.kept (unblocked_kept laws put.counted run)
   .none_ kept.counted kept.plain (TcpEffect.Tcp.layer_unblocked_free run)
 
-/-- **The reading.** `Q` holds of a row that was put off at `t`. -/
+/-- **The reading.** A row that was put off at `t` does not listen, and `Q` holds of it. -/
 theorem PutOffOnly.row {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h} (put : PutOffOnly mem t Q s)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (now_ : s.deferred_at.val = t) {i row}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
-    (marked : Marked row) : Q row.incarnation.ends.network (rowTos row) :=
+    (marked : Marked row) : row.incarnation.state ≠ .Listen ∧ Q row.incarnation.ends.network (rowTos row) :=
   put.rows (TcpLayerLetGo.marked_flagged rel read marked) now_ read marked
 
 end TcpTop
