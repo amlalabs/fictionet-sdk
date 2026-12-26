@@ -32,7 +32,8 @@ theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsWait p) (PathsWai
   learned waits run := SegmentsPutOff.learned waits run
   pull waits run := SegmentsPutOff.pull waits run
   pulled waits run := by obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run; exact waits
-  full waits held timers := .run_timers p.storage.tcpLayer (.held_text_waits p.storage.tcpLayer waits held) timers
+  textWaits waits run := .held_text_waits p.storage.tcpLayer waits run
+  runTimers waits run := .run_timers p.storage.tcpLayer waits run
   finish waits run := SegmentsPutOff.finish waits run
   tcp here rest waits ran := waits.tcp_step here rest.1 rest.2 ran
   udp here _ waits ran := by

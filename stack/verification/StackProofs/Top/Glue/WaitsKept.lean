@@ -47,9 +47,11 @@ structure WaitsKept (p : PublicProfile) (Before Waits : Stack p.R p.MB → p.Soc
     sockets.upper.SocketSet.pull_transports p.tcp p.udp ss a.last_now = ok after → Waits a after
   pulled : ∀ {s : p.State} {set}, Waits s.ifaceState.stack s.sockets → udpPulled p.udp s = ok set →
     Waits s.ifaceState.stack set
-  full : ∀ {a ss held host}, Waits a ss →
-    fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok held →
-    fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst held a.last_now = ok host →
+  textWaits : ∀ {a ss host}, Waits a ss →
+    fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
+    Waits a { ss with tcp := { ss.tcp with host } }
+  runTimers : ∀ {a ss host}, Waits a ss →
+    fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
     Waits a { ss with tcp := { ss.tcp with host } }
   finish : ∀ {a ss after swept}, Waits a ss →
     sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, after) → Waits a after
@@ -188,7 +190,12 @@ theorem polls (medium : fictionet_layer_link.Medium) :
     ⟨held.same (lower_step_keeps_config_gen run) rfl, kept.untold held.waits (.lower_step reached run)⟩
   expire held run := ⟨held.same rfl rfl, kept.untold held.waits (.expire run)⟩
   pulled held run := ⟨held.same rfl (by obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run; rfl), kept.pulled held.waits run⟩
-  full held waits timers := ⟨held.same rfl rfl, kept.full held.waits waits timers⟩
+  lookups turned held := by
+    cases turned with
+    | turn _ stays => exact ⟨held.same rfl rfl, kept.untold held.waits ⟨.refl _, .refl _, rfl, stays⟩⟩
+    | told _ _ told => exact ⟨held.same rfl (unblocked_keeps_config_gen told), kept.told held.waits told _⟩
+  textWaits held run := ⟨held.same rfl rfl, kept.textWaits held.waits run⟩
+  runTimers held run := ⟨held.same rfl rfl, kept.runTimers held.waits run⟩
   finish held run := ⟨held.same rfl (finish_egress_poll_keeps_config_gen run), kept.finish held.waits run⟩
 
 end WaitsKept

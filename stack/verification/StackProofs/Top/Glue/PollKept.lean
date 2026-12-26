@@ -48,10 +48,15 @@ structure PollKept (p : PublicProfile) (medium : fictionet_layer_link.Medium) (R
     fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) a.ip a.last_now = ok ip → Held { a with ip } ss
   /-- UDP hands up its reports. -/
   pulled : ∀ {s : p.State} {set}, Held s.ifaceState.stack s.sockets → udpPulled p.udp s = ok set → Held s.ifaceState.stack set
-  /-- The device is full: TCP's text waits, and its timers run. -/
-  full : ∀ {a ss held host}, Held a ss →
-    fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok held →
-    fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst held a.last_now = ok host →
+  /-- At the end of a phase the lookups have their turn. -/
+  lookups : ∀ {s next : p.State}, LookupsTurn p.tcp p.udp s next → Held s.ifaceState.stack s.sockets →
+    Held next.ifaceState.stack next.sockets
+  /-- At a full device TCP's text waits, and its timers run. -/
+  textWaits : ∀ {a ss host}, Held a ss →
+    fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
+    Held a { ss with tcp := { ss.tcp with host } }
+  runTimers : ∀ {a ss host}, Held a ss →
+    fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
     Held a { ss with tcp := { ss.tcp with host } }
   finish : ∀ {a ss after swept}, Held a ss →
     sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, after) → Held a after
@@ -123,7 +128,10 @@ private theorem looped {isIp udpEmpty before changed swept : Bool} {now : time.I
           drained_rests kept.rest laws (s := s.ifaceState) drain rfl here⟩
       pull := kept.pulled
       pullTurn := fun held run => ⟨kept.pulled held.1 run, held.2⟩
-      textWaits := fun _ _ waits held => kept.textWaits held waits
+      ended := {
+        lookups := kept.lookups
+        textWaits := fun waits held => kept.textWaits held waits
+        runTimers := fun timers held => kept.table (kept.runTimers held timers) rfl }
       quiet := fun held reads => egress_round_reads_sockets reads ▸ kept.table held.1 rfl
       turn := fun here held reads turn _ =>
         have got := kept.turn here held.2 (egress_round_reads_sockets reads ▸ kept.table held.1 rfl) turn

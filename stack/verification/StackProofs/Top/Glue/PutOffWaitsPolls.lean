@@ -47,7 +47,12 @@ theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) :
   lower is reached held ran := by subst is; exact held.lower_step reached ran
   expire held ended := held.ip (.expire StackDriven.ipMem_laws ended)
   pulled held _ := held
-  full held _ _ := held
+  lookups turned held := by
+    cases turned with
+    | turn => exact held
+    | told _ heard _ => exact .unblocked heard
+  textWaits held _ := held
+  runTimers held _ := held
   finish held _ := held
 
 /-- The clock and the routes are set. -/
