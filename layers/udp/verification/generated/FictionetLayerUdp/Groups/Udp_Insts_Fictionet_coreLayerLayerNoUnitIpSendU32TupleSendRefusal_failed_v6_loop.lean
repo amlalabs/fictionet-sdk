@@ -34,7 +34,8 @@ def
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (t : Clause0_Rows) (hop : Std.U64) (count : Std.Usize) («at» : Std.Usize) :
+  (t : Clause0_Rows) (hop : Std.U128) (count : Std.Usize) («at» : Std.Usize)
+  :
   Result Clause0_Rows
   := do
   if «at» < count
@@ -74,7 +75,7 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (_now : Std.U64) (hop : Std.U64) :
+  (_now : Std.U64) (hop : Std.U128) :
   Result (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   := do
   let count ←

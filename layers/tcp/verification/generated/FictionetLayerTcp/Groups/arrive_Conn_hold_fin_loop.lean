@@ -64,7 +64,7 @@ def arrive.Conn.hold_fin_loop
   (i4 : Std.U64) (i5 : Std.U64) (e : conn.Ends) (i6 : Std.U64) (i7 : Std.Usize)
   (a : conn.Agreed) (t : conn.Timers) (s1 : conn.Sending) (next : Std.U64)
   (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U8) (b2 : Bool)
-  (c : congestion.Congestion) (i12 : Std.U64) (t1 : fictionet_core.rtt.Tcp)
+  (c : congestion.Congestion) (i12 : Std.U128) (t1 : fictionet_core.rtt.Tcp)
   (o : Option Std.U64) (tc : fictionet_core.rtt.TcpConfig) (o1 : conn.Opened)
   (i13 : conn.Isn) (i14 : Std.U8) (a1 : conn.Answered) (b3 : Bool)
   (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64) (i18 : Std.U64)

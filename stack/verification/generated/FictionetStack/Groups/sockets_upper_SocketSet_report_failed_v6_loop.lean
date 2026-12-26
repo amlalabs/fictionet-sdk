@@ -79,7 +79,7 @@ def sockets.upper.SocketSet.report_failed_v6
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses) (now : Std.U64)
-  (hop : Std.U64) :
+  (hop : Std.U128) :
   Result (sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
     Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
     Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload

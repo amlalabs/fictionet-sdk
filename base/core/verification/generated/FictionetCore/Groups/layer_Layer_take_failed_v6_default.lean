@@ -26,7 +26,7 @@ namespace fictionet_core
 def layer.Layer.take_failed_v6.default
   {Self : Type _} (Clause0_Request : Type _) (Clause0_Requested : Type _)
   (Clause0_Unsendable : Type _) (self : Self) :
-  Result ((Option Std.U64) × Self)
+  Result ((Option Std.U128) × Self)
   := do
   ok (none, self)
 

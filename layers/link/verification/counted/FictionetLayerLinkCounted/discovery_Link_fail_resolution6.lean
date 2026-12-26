@@ -38,31 +38,19 @@ def discovery.Link.fail_resolution6
   := counted_do
   _root_.Counted.tick.{0}
   let «at» ← nd.Nd.place memoryMemoryInst self.nd address
-  let i ← nd.Nd.cache_len memoryMemoryInst self.nd
-  let (n, resolution) ←
-    if «at» < i
-    then
-      counted_do
-      let s ←
-        _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
-          self.nd.cache)
-      let n1 ← _root_.Counted.lift (Slice.index_usize s «at»)
-      _root_.Counted.C.pure (self.nd, n1.resolution)
-    else _root_.Counted.C.pure (self.nd, 0#u64)
-  let i1 ← Link.up_capacity memoryMemoryInst { self with nd := n }
+  let i ← Link.up_capacity memoryMemoryInst self
   let (b, self1) ←
-    Link.queue_up memoryMemoryInst { self with nd := n } (OwedUp.Unreachable
-      address resolution) i1
+    Link.queue_up memoryMemoryInst self (OwedUp.Unreachable address) i
   if b
   then
     let self2 ← discovery.Link.drop_owed_na_to memoryMemoryInst self1 address
-    let i2 ← nd.Nd.cache_len memoryMemoryInst self2.nd
+    let i1 ← nd.Nd.cache_len memoryMemoryInst self2.nd
     let self3 ←
-      if «at» < i2
+      if «at» < i1
       then
         counted_do
-        let i3 ← _root_.Counted.lift (lift (core.num.U64.saturating_add now self2.unreachable_ms))
-        let deadline ← discovery.active_at i3
+        let i2 ← _root_.Counted.lift (lift (core.num.U64.saturating_add now self2.unreachable_ms))
+        let deadline ← discovery.active_at i2
         let (s, as_mut_back) ←
           _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
             self2.nd.cache)
@@ -87,10 +75,10 @@ theorem discovery.Link.fail_resolution6.up
   Clause0_OwedUp) (now : Std.U64) (address : Std.U128)  :
     Up (fictionet_layer_link.discovery.Link.fail_resolution6 memoryMemoryInst self now address) (discovery.Link.fail_resolution6 memoryMemoryInst self now address) := by
   have := @fictionet_layer_link.Counted.nd.Nd.place.up
-  have := @fictionet_layer_link.Counted.nd.Nd.cache_len.up
   have := @fictionet_layer_link.Counted.Link.up_capacity.up
   have := @fictionet_layer_link.Counted.Link.queue_up.up
   have := @fictionet_layer_link.Counted.discovery.Link.drop_owed_na_to.up
+  have := @fictionet_layer_link.Counted.nd.Nd.cache_len.up
   have := @fictionet_layer_link.Counted.discovery.active_at.up
   have := @fictionet_layer_link.Counted.Link.schedule.up
   have := @fictionet_layer_link.Counted.discovery.Link.pass_router.up
@@ -109,10 +97,10 @@ theorem discovery.Link.fail_resolution6.down
   Clause0_OwedUp) (now : Std.U64) (address : Std.U128)  :
     Down (fictionet_layer_link.discovery.Link.fail_resolution6 memoryMemoryInst self now address) (discovery.Link.fail_resolution6 memoryMemoryInst self now address) := by
   have := @fictionet_layer_link.Counted.nd.Nd.place.down
-  have := @fictionet_layer_link.Counted.nd.Nd.cache_len.down
   have := @fictionet_layer_link.Counted.Link.up_capacity.down
   have := @fictionet_layer_link.Counted.Link.queue_up.down
   have := @fictionet_layer_link.Counted.discovery.Link.drop_owed_na_to.down
+  have := @fictionet_layer_link.Counted.nd.Nd.cache_len.down
   have := @fictionet_layer_link.Counted.discovery.active_at.down
   have := @fictionet_layer_link.Counted.Link.schedule.down
   have := @fictionet_layer_link.Counted.discovery.Link.pass_router.down

@@ -42,11 +42,11 @@ def Link.drop_owed_arp_loop
   Result (Medium × Std.Usize × Std.U32 × (Array Std.U8 6#usize) ×
     Clause0_Addresses × Std.Usize × Clause0_Addresses × Std.Usize ×
     Std.Usize × Clause0_Neighbours × Std.Usize × NeighbourHint × Std.U64 ×
-    Std.U64 × Std.U64 × (nd.Nd M Clause0_Addresses Clause0_Neighbours
-    Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
-    Clause0_Owed Clause0_OwedUp) × Clause0_Owed × Std.Usize × Std.Usize ×
-    Clause0_OwedUp × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64
-    × Std.U64 × When × When × When)
+    Std.U64 × (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp) × Clause0_Owed × Std.Usize × Std.Usize × Clause0_OwedUp
+    × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64 ×
+    When × When × When)
   := do
   if k < self.owed_len
   then
@@ -72,10 +72,10 @@ def Link.drop_owed_arp_loop
       self.addresses, self.addresses_len, self.ipv4_broadcasts,
       self.broadcasts_capacity, self.broadcasts_len, self.neighbours,
       self.neighbours_used, self.neighbour_hint, self.keep_ms,
-      self.unreachable_ms, self.resolution_serial, self.nd, self.owed,
-      self.owed_start, self.owed_len, self.owed_up, self.owed_up_start,
-      self.owed_up_len, self.upward_notices, self.now, self.due, self.arp_due,
-      self.deferred, self.last_deferral, self.prior_deferral)
+      self.unreachable_ms, self.nd, self.owed, self.owed_start, self.owed_len,
+      self.owed_up, self.owed_up_start, self.owed_up_len, self.upward_notices,
+      self.now, self.due, self.arp_due, self.deferred, self.last_deferral,
+      self.prior_deferral)
 partial_fixpoint
 
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::drop_owed_arp]:
@@ -97,8 +97,8 @@ def Link.drop_owed_arp
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
   let size := Slice.len s
-  let (m, i, i1, a, t, i2, t1, i3, i4, t2, i5, nh, i6, i7, i8, n, t3, i9, i10,
-    t4, i11, i12, i13, i14, i15, i16, w, w1, w2) ←
+  let (m, i, i1, a, t, i2, t1, i3, i4, t2, i5, nh, i6, i7, n, t3, i8, i9, t4,
+    i10, i11, i12, i13, i14, i15, w, w1, w2) ←
     Link.drop_owed_arp_loop memoryMemoryInst self address size 0#usize
   ok
     {
@@ -116,18 +116,17 @@ def Link.drop_owed_arp
       neighbour_hint := nh,
       keep_ms := i6,
       unreachable_ms := i7,
-      resolution_serial := i8,
       nd := n,
       owed := t3,
-      owed_start := i9,
-      owed_len := i10,
+      owed_start := i8,
+      owed_len := i9,
       owed_up := t4,
-      owed_up_start := i11,
-      owed_up_len := i12,
-      upward_notices := i13,
-      now := i14,
-      due := i15,
-      arp_due := i16,
+      owed_up_start := i10,
+      owed_up_len := i11,
+      upward_notices := i12,
+      now := i13,
+      due := i14,
+      arp_due := i15,
       deferred := w,
       last_deferral := w1,
       prior_deferral := w2

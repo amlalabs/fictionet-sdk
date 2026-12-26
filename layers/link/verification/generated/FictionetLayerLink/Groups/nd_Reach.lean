@@ -48,7 +48,6 @@ structure nd.Entry where
     Visibility: public -/
 structure nd.Neighbour6 where
   address : Std.U128
-  resolution : Std.U64
   entry : nd.Entry
   since : Std.U64
   deadline : Std.U64

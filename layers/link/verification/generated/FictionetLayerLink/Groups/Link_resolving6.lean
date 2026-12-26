@@ -34,7 +34,7 @@ def Link.resolving6
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (address : Std.U128) :
-  Result (Option Std.U64)
+  Result (Option Std.U128)
   := do
   let «at» ← nd.Nd.place memoryMemoryInst self.nd address
   let s ←
@@ -57,8 +57,8 @@ def Link.resolving6
         | nd.Reach.Delay => ok false
         | nd.Reach.Probe => ok false
       if b
-      then if n.resolution != 0#u64
-           then ok (some n.resolution)
+      then if address != 0#u128
+           then ok (some address)
            else ok none
       else ok none
 

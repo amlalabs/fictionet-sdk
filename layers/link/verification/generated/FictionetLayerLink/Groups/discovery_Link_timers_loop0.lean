@@ -55,7 +55,7 @@ def discovery.Link.timers_loop0
   Result (Medium × Std.Usize × Std.U32 × (Array Std.U8 6#usize) ×
     Clause0_Addresses × Std.Usize × Clause0_Addresses × Std.Usize ×
     Std.Usize × Clause0_Neighbours × Std.Usize × NeighbourHint × Std.U64 ×
-    Std.U64 × Std.U64 × Clause0_Own × Std.Usize × Clause0_Neighbours6 ×
+    Std.U64 × Clause0_Own × Std.Usize × Clause0_Neighbours6 ×
     Clause0_Routers6 × Std.U64 × Std.U64 × Std.U64 × Std.U8 × Std.U32 ×
     Std.U8 × Std.U8 × Std.U64 × (fictionet_core.entropy.Stream
     fictionet_core.entropy.ChaCha20) × (fictionet_core.entropy.Stream
@@ -86,12 +86,11 @@ def discovery.Link.timers_loop0
       self.addresses, self.addresses_len, self.ipv4_broadcasts,
       self.broadcasts_capacity, self.broadcasts_len, self.neighbours,
       self.neighbours_used, self.neighbour_hint, self.keep_ms,
-      self.unreachable_ms, self.resolution_serial, self.nd.own,
-      self.nd.own_len, self.nd.cache, self.nd.routers,
-      self.nd.base_reachable_ms, self.nd.reachable_ms, self.nd.retrans_ms,
-      self.nd.cur_hop_limit, self.nd.link_mtu, self.nd.dad_transmits,
-      self.nd.solicitations, self.nd.solicit_at, self.nd.random,
-      self.nd.nonces, self.nd.generation, self.nd.router_told,
+      self.unreachable_ms, self.nd.own, self.nd.own_len, self.nd.cache,
+      self.nd.routers, self.nd.base_reachable_ms, self.nd.reachable_ms,
+      self.nd.retrans_ms, self.nd.cur_hop_limit, self.nd.link_mtu,
+      self.nd.dad_transmits, self.nd.solicitations, self.nd.solicit_at,
+      self.nd.random, self.nd.nonces, self.nd.generation, self.nd.router_told,
       self.nd.router_next, self.nd.dests, self.nd.enabled, self.nd.enabled_at,
       self.nd.rs_delay, self.nd.last_rs, self.nd.ns_unheld, self.nd.dest_next,
       self.owed, self.owed_start, self.owed_len, self.owed_up,
@@ -117,11 +116,11 @@ def discovery.Link.timers_loop1
   Result (Medium × Std.Usize × Std.U32 × (Array Std.U8 6#usize) ×
     Clause0_Addresses × Std.Usize × Clause0_Addresses × Std.Usize ×
     Std.Usize × Clause0_Neighbours × Std.Usize × NeighbourHint × Std.U64 ×
-    Std.U64 × Std.U64 × (nd.Nd M Clause0_Addresses Clause0_Neighbours
-    Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
-    Clause0_Owed Clause0_OwedUp) × Clause0_Owed × Std.Usize × Std.Usize ×
-    Clause0_OwedUp × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64
-    × Std.U64 × When × When × When)
+    Std.U64 × (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp) × Clause0_Owed × Std.Usize × Std.Usize × Clause0_OwedUp
+    × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64 ×
+    When × When × When)
   := do
   let i ← nd.Nd.cache_len memoryMemoryInst self.nd
   if place < i
@@ -154,10 +153,10 @@ def discovery.Link.timers_loop1
       self.addresses, self.addresses_len, self.ipv4_broadcasts,
       self.broadcasts_capacity, self.broadcasts_len, self.neighbours,
       self.neighbours_used, self.neighbour_hint, self.keep_ms,
-      self.unreachable_ms, self.resolution_serial, self.nd, self.owed,
-      self.owed_start, self.owed_len, self.owed_up, self.owed_up_start,
-      self.owed_up_len, self.upward_notices, self.now, self.due, self.arp_due,
-      self.deferred, self.last_deferral, self.prior_deferral)
+      self.unreachable_ms, self.nd, self.owed, self.owed_start, self.owed_len,
+      self.owed_up, self.owed_up_start, self.owed_up_len, self.upward_notices,
+      self.now, self.due, self.arp_due, self.deferred, self.last_deferral,
+      self.prior_deferral)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::timers]: loop 2:
@@ -177,11 +176,11 @@ def discovery.Link.timers_loop2
   Result (Medium × Std.Usize × Std.U32 × (Array Std.U8 6#usize) ×
     Clause0_Addresses × Std.Usize × Clause0_Addresses × Std.Usize ×
     Std.Usize × Clause0_Neighbours × Std.Usize × NeighbourHint × Std.U64 ×
-    Std.U64 × Std.U64 × (nd.Nd M Clause0_Addresses Clause0_Neighbours
-    Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
-    Clause0_Owed Clause0_OwedUp) × Clause0_Owed × Std.Usize × Std.Usize ×
-    Clause0_OwedUp × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64
-    × Std.U64 × When × When × When)
+    Std.U64 × (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp) × Clause0_Owed × Std.Usize × Std.Usize × Clause0_OwedUp
+    × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64 ×
+    When × When × When)
   := do
   let i ← nd.Nd.routers_len memoryMemoryInst self.nd
   if r < i
@@ -213,10 +212,10 @@ def discovery.Link.timers_loop2
       self.addresses, self.addresses_len, self.ipv4_broadcasts,
       self.broadcasts_capacity, self.broadcasts_len, self.neighbours,
       self.neighbours_used, self.neighbour_hint, self.keep_ms,
-      self.unreachable_ms, self.resolution_serial, self.nd, self.owed,
-      self.owed_start, self.owed_len, self.owed_up, self.owed_up_start,
-      self.owed_up_len, self.upward_notices, self.now, self.due, self.arp_due,
-      self.deferred, self.last_deferral, self.prior_deferral)
+      self.unreachable_ms, self.nd, self.owed, self.owed_start, self.owed_len,
+      self.owed_up, self.owed_up_start, self.owed_up_len, self.upward_notices,
+      self.now, self.due, self.arp_due, self.deferred, self.last_deferral,
+      self.prior_deferral)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::timers]:
@@ -236,13 +235,12 @@ def discovery.Link.timers
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp)
   := do
-  let (m, i, i1, a, t, i2, t1, i3, i4, t2, i5, nh, i6, i7, i8, t3, i9, t4, t5,
-    i10, i11, i12, i13, i14, i15, i16, i17, s, s1, i18, i19, i20, t6, e, i21,
-    i22, w, u, i23, t7, i24, i25, t8, i26, i27, i28, i29, i30, i31, w1, w2, w3)
-    ←
+  let (m, i, i1, a, t, i2, t1, i3, i4, t2, i5, nh, i6, i7, t3, i8, t4, t5, i9,
+    i10, i11, i12, i13, i14, i15, i16, s, s1, i17, i18, i19, t6, e, i20, i21,
+    w, u, i22, t7, i23, i24, t8, i25, i26, i27, i28, i29, i30, w1, w2, w3) ←
     discovery.Link.timers_loop0 memoryMemoryInst self now 0#usize
-  let (m1, i32, i33, a1, t9, i34, t10, i35, i36, t11, i37, nh1, i38, i39, i40,
-    n, t12, i41, i42, t13, i43, i44, i45, i46, i47, i48, w4, w5, w6) ←
+  let (m1, i31, i32, a1, t9, i33, t10, i34, i35, t11, i36, nh1, i37, i38, n,
+    t12, i39, i40, t13, i41, i42, i43, i44, i45, i46, w4, w5, w6) ←
     discovery.Link.timers_loop1 memoryMemoryInst
       {
         medium := m,
@@ -259,111 +257,108 @@ def discovery.Link.timers
         neighbour_hint := nh,
         keep_ms := i6,
         unreachable_ms := i7,
-        resolution_serial := i8,
         nd :=
           {
             own := t3,
-            own_len := i9,
+            own_len := i8,
             cache := t4,
             routers := t5,
-            base_reachable_ms := i10,
-            reachable_ms := i11,
-            retrans_ms := i12,
-            cur_hop_limit := i13,
-            link_mtu := i14,
-            dad_transmits := i15,
-            solicitations := i16,
-            solicit_at := i17,
+            base_reachable_ms := i9,
+            reachable_ms := i10,
+            retrans_ms := i11,
+            cur_hop_limit := i12,
+            link_mtu := i13,
+            dad_transmits := i14,
+            solicitations := i15,
+            solicit_at := i16,
             random := s,
             nonces := s1,
-            generation := i18,
-            router_told := i19,
-            router_next := i20,
+            generation := i17,
+            router_told := i18,
+            router_next := i19,
             dests := t6,
             enabled := e,
-            enabled_at := i21,
-            rs_delay := i22,
+            enabled_at := i20,
+            rs_delay := i21,
             last_rs := w,
             ns_unheld := u,
-            dest_next := i23
+            dest_next := i22
           },
         owed := t7,
-        owed_start := i24,
-        owed_len := i25,
+        owed_start := i23,
+        owed_len := i24,
         owed_up := t8,
-        owed_up_start := i26,
-        owed_up_len := i27,
-        upward_notices := i28,
-        now := i29,
-        due := i30,
-        arp_due := i31,
+        owed_up_start := i25,
+        owed_up_len := i26,
+        upward_notices := i27,
+        now := i28,
+        due := i29,
+        arp_due := i30,
         deferred := w1,
         last_deferral := w2,
         prior_deferral := w3
       } now 0#usize
-  let (m2, i49, i50, a2, t14, i51, t15, i52, i53, t16, i54, nh2, i55, i56, i57,
-    n1, t17, i58, i59, t18, i60, i61, i62, i63, i64, i65, w7, w8, w9) ←
+  let (m2, i47, i48, a2, t14, i49, t15, i50, i51, t16, i52, nh2, i53, i54, n1,
+    t17, i55, i56, t18, i57, i58, i59, i60, i61, i62, w7, w8, w9) ←
     discovery.Link.timers_loop2 memoryMemoryInst
       {
         medium := m1,
-        receive_limit := i32,
-        device_mtu := i33,
+        receive_limit := i31,
+        device_mtu := i32,
         address := a1,
         addresses := t9,
-        addresses_len := i34,
+        addresses_len := i33,
         ipv4_broadcasts := t10,
-        broadcasts_capacity := i35,
-        broadcasts_len := i36,
+        broadcasts_capacity := i34,
+        broadcasts_len := i35,
         neighbours := t11,
-        neighbours_used := i37,
+        neighbours_used := i36,
         neighbour_hint := nh1,
-        keep_ms := i38,
-        unreachable_ms := i39,
-        resolution_serial := i40,
+        keep_ms := i37,
+        unreachable_ms := i38,
         nd := n,
         owed := t12,
-        owed_start := i41,
-        owed_len := i42,
+        owed_start := i39,
+        owed_len := i40,
         owed_up := t13,
-        owed_up_start := i43,
-        owed_up_len := i44,
-        upward_notices := i45,
-        now := i46,
-        due := i47,
-        arp_due := i48,
+        owed_up_start := i41,
+        owed_up_len := i42,
+        upward_notices := i43,
+        now := i44,
+        due := i45,
+        arp_due := i46,
         deferred := w4,
         last_deferral := w5,
         prior_deferral := w6
       } now 0#usize
-  let i66 ←
+  let i63 ←
     discovery.Link.next_due memoryMemoryInst
       {
         medium := m2,
-        receive_limit := i49,
-        device_mtu := i50,
+        receive_limit := i47,
+        device_mtu := i48,
         address := a2,
         addresses := t14,
-        addresses_len := i51,
+        addresses_len := i49,
         ipv4_broadcasts := t15,
-        broadcasts_capacity := i52,
-        broadcasts_len := i53,
+        broadcasts_capacity := i50,
+        broadcasts_len := i51,
         neighbours := t16,
-        neighbours_used := i54,
+        neighbours_used := i52,
         neighbour_hint := nh2,
-        keep_ms := i55,
-        unreachable_ms := i56,
-        resolution_serial := i57,
+        keep_ms := i53,
+        unreachable_ms := i54,
         nd := n1,
         owed := t17,
-        owed_start := i58,
-        owed_len := i59,
+        owed_start := i55,
+        owed_len := i56,
         owed_up := t18,
-        owed_up_start := i60,
-        owed_up_len := i61,
-        upward_notices := i62,
-        now := i63,
-        due := i64,
-        arp_due := i65,
+        owed_up_start := i57,
+        owed_up_len := i58,
+        upward_notices := i59,
+        now := i60,
+        due := i61,
+        arp_due := i62,
         deferred := w7,
         last_deferral := w8,
         prior_deferral := w9
@@ -371,31 +366,30 @@ def discovery.Link.timers
   ok
     {
       medium := m2,
-      receive_limit := i49,
-      device_mtu := i50,
+      receive_limit := i47,
+      device_mtu := i48,
       address := a2,
       addresses := t14,
-      addresses_len := i51,
+      addresses_len := i49,
       ipv4_broadcasts := t15,
-      broadcasts_capacity := i52,
-      broadcasts_len := i53,
+      broadcasts_capacity := i50,
+      broadcasts_len := i51,
       neighbours := t16,
-      neighbours_used := i54,
+      neighbours_used := i52,
       neighbour_hint := nh2,
-      keep_ms := i55,
-      unreachable_ms := i56,
-      resolution_serial := i57,
+      keep_ms := i53,
+      unreachable_ms := i54,
       nd := n1,
       owed := t17,
-      owed_start := i58,
-      owed_len := i59,
+      owed_start := i55,
+      owed_len := i56,
       owed_up := t18,
-      owed_up_start := i60,
-      owed_up_len := i61,
-      upward_notices := i62,
-      now := i63,
-      due := i66,
-      arp_due := i65,
+      owed_up_start := i57,
+      owed_up_len := i58,
+      upward_notices := i59,
+      now := i60,
+      due := i63,
+      arp_due := i62,
       deferred := w7,
       last_deferral := w8,
       prior_deferral := w9

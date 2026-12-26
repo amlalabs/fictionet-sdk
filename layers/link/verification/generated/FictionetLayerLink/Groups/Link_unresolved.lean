@@ -9,7 +9,6 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.Link_resolution_failed
-public import FictionetLayerLink.Groups.Link_resolving6
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -55,31 +54,13 @@ def Link.unresolved
         ok (fictionet_core.layer.Sending.Never
           fictionet_interface_datagrams.SendRefusal.LocalNetwork)
       else ok fictionet_core.layer.Sending.Later
-    | fictionet_core.addresses.Address.V6 a =>
-      if self.resolution_serial = core.num.U64.MAX
+    | fictionet_core.addresses.Address.V6 _ =>
+      let i ← nd.Nd.assigned_source memoryMemoryInst self.nd
+      let b1 ← nd.Nd.has_tentative memoryMemoryInst self.nd
+      if (i = 0#u128) && (¬ b1)
       then
-        let i ← lift (core.num.U128.from_be_bytes a)
-        let o ← Link.resolving6 memoryMemoryInst self i
-        let b1 := core.option.Option.is_none o
-        if b1
-        then
-          ok (fictionet_core.layer.Sending.Never
-            fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-        else
-          let i1 ← nd.Nd.assigned_source memoryMemoryInst self.nd
-          let b2 ← nd.Nd.has_tentative memoryMemoryInst self.nd
-          if (i1 = 0#u128) && (¬ b2)
-          then
-            ok (fictionet_core.layer.Sending.Never
-              fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-          else ok fictionet_core.layer.Sending.Later
-      else
-        let i ← nd.Nd.assigned_source memoryMemoryInst self.nd
-        let b1 ← nd.Nd.has_tentative memoryMemoryInst self.nd
-        if (i = 0#u128) && (¬ b1)
-        then
-          ok (fictionet_core.layer.Sending.Never
-            fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-        else ok fictionet_core.layer.Sending.Later
+        ok (fictionet_core.layer.Sending.Never
+          fictionet_interface_datagrams.SendRefusal.LocalNetwork)
+      else ok fictionet_core.layer.Sending.Later
 
 end fictionet_layer_link

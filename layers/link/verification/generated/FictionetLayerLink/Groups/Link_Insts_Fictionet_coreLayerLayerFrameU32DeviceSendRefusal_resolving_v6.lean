@@ -36,7 +36,7 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (request : fictionet_interface_packets.Frame Std.U32) :
-  Result ((Option Std.U64) × (Link M Clause0_Addresses Clause0_Neighbours
+  Result ((Option Std.U128) × (Link M Clause0_Addresses Clause0_Neighbours
     Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
     Clause0_Owed Clause0_OwedUp))
   := do

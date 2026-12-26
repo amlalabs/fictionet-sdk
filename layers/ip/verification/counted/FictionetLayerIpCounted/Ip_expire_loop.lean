@@ -35,7 +35,7 @@ def Ip.expire_loop
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) ×
     Clause0_Reassembly × Clause0_Slots × Std.Usize × Std.Usize × Std.Usize
     × Std.U64 × Std.U64 × (Option (fictionet_core.addresses.Address ×
-    fictionet_core.layer.Retry)) × Std.U64)
+    fictionet_core.layer.Retry)) × Std.U128)
   := counted_do
   if «at» < self.reasm.count
   then
