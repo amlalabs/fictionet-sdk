@@ -14,20 +14,17 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-theorem hostsOfConfig_now {c₀ c : Config} {gw4 : U32} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem hostsOfConfig_now {c₀ c : Config} {gw4 : U32} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six} {six : Configured6} {q : Whole.State}
     {room : Nat} (hc : c = { c₀ with gateway4 := gw4, gateway6 := c.gateway6 })
     (hSix : ConfiguredSix six e6 c.gateway6 room q.six)
     (hg : q.gateway4 = RfcFormIpReading.ipGateway4 gw4)
     (hl : q.loopback = c.loopback) (ht : q.timeout4 = c.reassembly_timeout_ms.val) :
-    (hostsOfConfig c₀ gw4 e4 g4 g6 six₀).now q = hostOf c e4 e6 g4 g6 := by
-  have hH : HostsOf (hostsOfConfig c₀ gw4 e4 g4 g6 six₀) { c₀ with gateway4 := gw4 } e4 g4 g6 :=
-    fun _ _ _ _ _ => rfl
-  unfold Whole.Hosts.now
-  rw [hH, hSix.held, hSix.defaultRouter, hg, hl, ht, hc]
-  unfold hostOf
-  rw [← ipHostAt_eq, List.map_map]
-  rfl
+    (hostsOfConfig c₀ gw4 e4 g4 g6 six₀).now q = hostOf c e4 e6 g4 g6 :=
+  hostsOf_now_of (c₀ := { c₀ with gateway4 := gw4 }) (fun _ _ _ _ _ => rfl)
+    (by unfold GatewayOf; rw [hc]) hSix.held hSix.networks
+    hSix.configured hSix.defaultRouter
+    (hg.trans (congrArg (fun c' => RfcFormIpReading.ipGateway4 (Config.gateway4 c')) hc).symm) hl ht
 
 #print axioms hostsOfConfig_now
 

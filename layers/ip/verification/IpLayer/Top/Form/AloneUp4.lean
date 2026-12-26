@@ -30,7 +30,8 @@ theorem Received4Read.addresses (read : Received4Read c e4 e6 g4 g6 w link d spe
   exact ⟨source, destination, ends, here.2.1, here.2.2.1⟩
 
 theorem Received4Read.alone (read : Received4Read c e4 e6 g4 g6 w link d specific interfaces) (cast : d.link = .Unicast)
-    (same : wire d.packet.val = w) {source destination : U32} (ends : d.endpoints = .V4 source destination)
+    {source destination : U32} (ends : d.endpoints = .V4 source destination)
+    (from_ : natBytes 4 source.val = source4 w) (to_ : natBytes 4 destination.val = destination4 w)
     (notHere : (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 destination.val) = false)
     (notFrom : (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 source.val) = false)
     (notTo : broadcastTo4 (hostOf c e4 e6 g4 g6) (natBytes 4 destination.val) = false)
@@ -39,9 +40,6 @@ theorem Received4Read.alone (read : Received4Read c e4 e6 g4 g6 w link d specifi
     d.specific ≠ .Acquiring ∧ d.directed_broadcast = false ∧ d.delivery = .Unicast ∧
       d.source_class = if source.val / 2 ^ 24 = 0 then .Unspecified else .Unicast := by
   have fields := read.read.fields
-  obtain ⟨_, _, ends', from_, to_⟩ := read.addresses
-  cases ends.symm.trans ends'
-  rw [same] at from_ to_
   have narrow : d.directed_broadcast = false := by
     rw [← fields.directed_broadcast_eq]
     change ((hostOf c e4 e6 g4 g6).broadcast4 (destination4 w) || zero4 (destination4 w)) = false

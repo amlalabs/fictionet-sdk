@@ -66,8 +66,8 @@ theorem TcpTableOf.reported {set set' : p.Sockets} (table : TcpTableOf o s set g
 
 /-- **The step of the ledger for a call that opened nothing.** -/
 theorem StandsWith.keeps_unopened {before after : p.State} {call : PublicCall p before after} {n : Nat}
-    {m : PublicModel p} {step : Step} {tcpNow : Nat} {steps : List TcpLayerTopJoin.TcpSettleEv} {opens : Usize → Prop}
-    (stands : StandsWith codeOffsets s n before m g r)
+    {m : PublicModel p} {step : Step} {tcpNow : Nat} {steps : List TcpLayerTopJoin.TcpSettleEv}
+    {opens aborts : Usize → Prop} (stands : StandsWith codeOffsets s n before m g r)
     (reached : PublicReached p after (m.tcpRan steps calls)) (has : call.TcpCallsOf calls)
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (shown : StepOf call step)
@@ -76,7 +76,7 @@ theorem StandsWith.keeps_unopened {before after : p.State} {call : PublicCall p 
     (clock : TcpClock g step tcpNow) (toldIs : told = g) (udp : after.sockets.udp = before.sockets.udp)
     (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.sockets.tcp.entries = ok es)
     (left : TcpTableAfter p.tcp before.sockets.tcp es calls after.sockets.tcp es')
-    (unopened : ∀ c ∈ calls, ∃ slot, TcpUnopened (opensCall · = true) slot c) :
+    (unopened : ∀ c ∈ calls, ∃ slot, TcpUnopened (opensCall · = true) slot (aborts slot) c) :
     ProgramOf codeOffsets s after
       (told.after codeOffsets s step (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
         { tcpLog := steps, tcpEvents := tcpHostEvents calls } tcpNow)

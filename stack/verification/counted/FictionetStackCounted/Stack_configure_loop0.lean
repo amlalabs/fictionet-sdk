@@ -195,11 +195,12 @@ def Stack.configure_loop2
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × Std.U64
     × Std.U128 × Std.Usize × (Array fictionet_layer_link.nd.Dest6 8#usize)
     × fictionet_layer_link.nd.Enabled × Std.U64 × Std.U64 ×
-    fictionet_layer_link.When × fictionet_layer_link.When × Std.Usize ×
-    (Array fictionet_layer_link.Owed 8#usize) × Std.Usize × Std.Usize ×
-    (Array fictionet_layer_link.OwedUp 32#usize) × Std.Usize × Std.Usize ×
-    Std.Usize × Std.U64 × Std.U64 × Std.U64 × fictionet_layer_link.When ×
-    fictionet_layer_link.When × fictionet_layer_link.When)
+    fictionet_layer_link.When × fictionet_layer_link.unheld.Unheld ×
+    Std.Usize × (Array fictionet_layer_link.Owed 8#usize) × Std.Usize ×
+    Std.Usize × (Array fictionet_layer_link.OwedUp 32#usize) × Std.Usize ×
+    Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64 ×
+    fictionet_layer_link.When × fictionet_layer_link.When ×
+    fictionet_layer_link.When)
   := counted_do
   if «at» < link.nd.own_len
   then
@@ -391,8 +392,8 @@ def Stack.configure
           link broadcasts2
     let (m1, i17, i18, a6, a7, i19, a8, i20, i21, a9, i22, nh1, i23, i24, i25,
       a10, i26, a11, a12, i27, i28, i29, i30, i31, i32, i33, i34, s2, s3, i35,
-      i36, i37, a13, e, i38, i39, w3, w4, i40, a14, i41, i42, a15, i43, i44,
-      i45, i46, i47, i48, w5, w6, w7) ←
+      i36, i37, a13, e, i38, i39, w3, u, i40, a14, i41, i42, a15, i43, i44,
+      i45, i46, i47, i48, w4, w5, w6) ←
       Stack.configure_loop2 addrs6 self.last_now len6 link1 0#usize
     let link2 ←
       Stack.configure_loop3 addrs6 self.last_now len6
@@ -436,7 +437,7 @@ def Stack.configure
               enabled_at := i38,
               rs_delay := i39,
               last_rs := w3,
-              ns_unheld := w4,
+              ns_unheld := u,
               dest_next := i40
             },
           owed := a14,
@@ -449,9 +450,9 @@ def Stack.configure
           now := i46,
           due := i47,
           arp_due := i48,
-          deferred := w5,
-          last_deferral := w6,
-          prior_deferral := w7
+          deferred := w4,
+          last_deferral := w5,
+          prior_deferral := w6
         } 0#usize
     let host2 ← install_routes host1 routing
     let i49 ←

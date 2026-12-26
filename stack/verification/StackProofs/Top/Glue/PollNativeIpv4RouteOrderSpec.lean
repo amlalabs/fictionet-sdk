@@ -30,7 +30,7 @@ variable {R MB : Usize}
 deterministic `OrderedRoute4Match` from `routes.lookup4` at clock `now`,
 retaining on-link and Redirect precedence and broadcast refusal of the selected row. -/
 theorem ipNative_next_hop4_at_ordered_lookup
-    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (src dst : U32) (tos : U8) (now : U64)
@@ -122,7 +122,7 @@ theorem orderedExpire4ReplyOk_nil_iff (c₀ : Config) (cfg : HostConfig)
 /-- No-tie projection: under `Routes4NoBcastTie e4 r4`, existence of an ordered
 IPv4 first hop is equivalent to existence of an unordered `FirstHopWithStatic`. -/
 theorem exists_orderedFirstHopWithStatic_iff_of_noBcastTie
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {st : HostPaths} {now : Nat} {k : PathKey} (hk : k.ipv6 = false)
     (htie : Routes4NoBcastTie e4 r4) :
@@ -178,7 +178,7 @@ theorem exists_orderedFirstHopWithStatic_iff_of_noBcastTie
 /-- No-tie projection for IPv4 reassembly timeout reply existence: under
 `Routes4NoBcastTie e4 r4`, `OrderedExpire4ReplyOk` exists iff `Expire4ReplyOk` exists. -/
 theorem exists_orderedExpire4ReplyOk_iff_of_noBcastTie
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {paths : HostPaths} {now : Nat} {z : Zero}
     (htie : Routes4NoBcastTie e4 r4) :

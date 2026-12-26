@@ -20,7 +20,7 @@ namespace StackAccept
 
 variable {p : PublicProfile} {before at_ after : p.State} {call : PublicCall p before after} {s : Settings} {n k : Nat}
   {m next last : PublicModel p} {seen : List (PublicObservation p)} {items : List UdpItem} {g : Program} {r : Records}
-  {step : Step} {d : Dial} {time : Int} {seq window theirs : Nat}
+  {step : Step} {d : Dial} {time : Int} {seq window theirs offered : Nat}
 
 local notation "Memory" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
@@ -104,7 +104,7 @@ theorem StandsWith.text_shown (stands : StandsWith codeOffsets s n before m g r)
     (fits : frame.val.length ≤ min g.limit.val s.mtu.val) (text : FirstOctets d.toFlow seq theirs window frame.val)
     (here : InPoll before m k at_ last) (synced : PublicSynced p at_ last)
     (on : DialOn Memory at_.sockets.tcp.host last.tcpLog d.nm d.toFlow.pair 1 seq window)
-    (answered : NameAnswered Memory at_.sockets.tcp.host d.nm (2 ^ 32 + theirs) (2 ^ 32 + theirs + 1 + window))
+    (answered : NameAnswered Memory at_.sockets.tcp.host d.nm (2 ^ 32 + theirs) (2 ^ 32 + theirs + 1 + window) offered)
     {stack : Stack p.R p.MB} {set : p.Sockets} {dev : p.D} {model : PublicModel p}
     (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set))
     (rest : PollFrames before m after (k + 1) ⟨{ at_.ifaceState with stack }, dev, set⟩ model []) :
@@ -113,8 +113,9 @@ theorem StandsWith.text_shown (stands : StandsWith codeOffsets s n before m g r)
         RunHolds Memory s.tcp after.sockets.tcp.host nm.row s.tcp.receive_bytes.val := by
   have whole := stands.dial_whole finished.polls dialled here synced (PollFrames.frame here synced run rest).moved on answered
   obtain ⟨intact, header, flags, seqs, acks, some_, short⟩ := text
-  obtain ⟨x, brought, bytes⟩ := stands.brought finished ran ip dialled went takes fits intact header here run
-  obtain ⟨flagsIs, seqIs, ackIs⟩ := header_segmentOf frame.val
+  obtain ⟨x, brought, bytes⟩ := stands.brought finished ran dialled went takes
+    (stands.hands_bare ip fits intact.2.2.1 here) List.prefix_rfl intact header here run
+  obtain ⟨flagsIs, seqIs, ackIs, -⟩ := header_segmentOf frame.val
   rw [seqs, ofNat_next] at seqIs
   rw [acks, ofNat_next] at ackIs
   rw [← bytes] at flagsIs seqIs ackIs
@@ -158,7 +159,8 @@ theorem StandsWith.octets_polled (stands : StandsWith codeOffsets s n before m g
     cases rest with | frame here' synced' run' rest =>
     exact stands.text_shown finished valid reached ran read ip dialled went takes fits' text here' synced'
       (here'.dial_on stands.reached on)
-      (stands.answer_taken finished ran ip dialled before_ went takes fits answers here synced run) run' rest
+      (stands.answer_taken finished ran dialled before_ went takes (stands.hands_bare ip fits answers.1.2.2.1 here)
+        List.prefix_rfl answers here synced run) run' rest
   -- The answer came before it.
   · have two := congrArg List.length all
     have more_ := List.length_pos_of_ne_nil some_
@@ -174,7 +176,7 @@ theorem StandsWith.octets_polled (stands : StandsWith codeOffsets s n before m g
     obtain ⟨_, rfl, rfl⟩ := List.map_eq_singleton_iff.mp (is.symm.trans alone)
     have ⟨fits, takes⟩ := each _ (.head _)
     have ⟨fits', takes'⟩ := each _ (.tail _ (.head _))
-    have answered := stands.answered.rows d dialled theirs window
+    obtain ⟨_, answered⟩ := stands.answered.rows d dialled theirs window
       ⟨ip, time, seq, one.2, first, by rw [before_]; rfl, settings, went, fits, takes, answers⟩
     have went := went.of_take
     have on := stands.dial_on dialled went (k := 1) (by simp [before_])

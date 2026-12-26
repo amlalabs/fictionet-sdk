@@ -47,13 +47,14 @@ def reconfigState (q0 : Whole.State) (v : Whole.Six) (six1 : Configured6) : Whol
     six := { v with held := v.assigned }
     paths := { q0.paths with routes := q0.paths.routes.filter (fun e => !e.key.ipv6) }
     owed := q0.owed.filterMap
-      (IpLayerDropTo.revalidate_frame6 (IpLayerSix.gatewayOf six1) (IpLayerSix.assignedFrom six1 0)) }
+      (IpLayerDropTo.revalidate_frame6 (IpLayerSix.gatewayOf six1)
+        ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩) }
 
 /-- **One queued notice, exactly**: IP at `ip` under the configuration `c`,
 the IPv6 addresses `e6` and the RFC state `q` takes the notice and reaches
 `ip'`, `c'`, `e6'`, `q'`, as IP's exact theorem for that notice names them. -/
 def NoticeSpec (now : U64) (item : fictionet_layer_link.OwedUp) (ip : StackIp R MB) (c : Config)
-    (e6 : List Cidr6) (q : Whole.State) (ip' : StackIp R MB) (c' : Config) (e6' : List Cidr6)
+    (e6 : Addresses6) (q : Whole.State) (ip' : StackIp R MB) (c' : Config) (e6' : Addresses6)
     (q' : Whole.State) : Prop :=
   match item with
   | .Unreachable hop token =>
@@ -103,7 +104,8 @@ def NoticeSpec (now : U64) (item : fictionet_layer_link.OwedUp) (ip : StackIp R 
           (IpLayerHost.callNow now) q.owed s2 ∧
         ip' = { s2 with deferred_at := ip'.deferred_at, retry := ip'.retry } ∧
         c' = { c with gateway6 := IpLayerSix.gatewayOf { ip.host.six with router := p.router } } ∧
-        e6' = IpLayerSix.assignedFrom { ip.host.six with router := p.router } 0 ∧
+        e6' = ⟨IpLayerSix.assignedFrom { ip.host.six with router := p.router } 0,
+            IpLayerHost.configuredCidrs ip.host.six⟩ ∧
         q' = reconfigState
           { q with linkMtu6 := linkMtuAfter c.mtu.val q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p) }
           { q.six with router := (RfcFormIpReading.ipLinkParametersOf p).router }
@@ -121,7 +123,7 @@ def NoticeSpec (now : U64) (item : fictionet_layer_link.OwedUp) (ip : StackIp R 
           (IpLayerHost.callNow now) q.owed s2 ∧
         ip' = { s2 with deferred_at := ip'.deferred_at, retry := ip'.retry } ∧
         c' = { c with gateway6 := IpLayerSix.gatewayOf six1 } ∧
-        e6' = IpLayerSix.assignedFrom six1 0 ∧
+        e6' = ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩ ∧
         q' = reconfigState q (q.six.report (RfcFormIpReading.ipAddressReportOf r)) six1
 
 /-- The notices `items`, handed to IP in order at `now`, from IP at `ip`
@@ -130,9 +132,9 @@ event IP's exact theorem names, at the call's clock and on time, the notice
 handed below with `Done`, and reaches exactly the next state (`NoticeSpec`);
 the last reached is `ip'`, `c'`, `e6'`, `q'`. -/
 def ExactChain (H : Whole.Hosts) (now : U64) :
-    List Whole.Ev → StackIp R MB → Config → List Cidr6 → Whole.State →
+    List Whole.Ev → StackIp R MB → Config → Addresses6 → Whole.State →
       List fictionet_layer_link.OwedUp → List Whole.Ev → List IpLayerTop.IpEv →
-      StackIp R MB → Config → List Cidr6 → Whole.State → Prop
+      StackIp R MB → Config → Addresses6 → Whole.State → Prop
   | _, ip, c, e6, q, [], es, hs, ip', c', e6', q' =>
     es = [] ∧ hs = [] ∧ ip' = ip ∧ c' = c ∧ e6' = e6 ∧ q' = q
   | log, ip, c, e6, q, item :: items, es, hs, ip', c', e6', q' =>
@@ -155,7 +157,7 @@ theorem gatewayOf_with {c₀ c : Config} (hc : IpLayerTop.GatewayOf c₀ c) (g :
 
 /-- A notice keeps IP's clock. -/
 theorem NoticeSpec.now_eq {now : U64} {item : fictionet_layer_link.OwedUp} {ip ip' : StackIp R MB}
-    {c c' : Config} {e6 e6' : List Cidr6} {q q' : Whole.State}
+    {c c' : Config} {e6 e6' : Addresses6} {q q' : Whole.State}
     (h : NoticeSpec now item ip c e6 q ip' c' e6' q') : ip'.host.now = ip.host.now := by
   cases item with
   | Unreachable hop _ =>
@@ -193,7 +195,7 @@ theorem NoticeSpec.now_eq {now : U64} {item : fictionet_layer_link.OwedUp} {ip i
 /-- **One queued notice, exactly, for every notice.** -/
 theorem queued_notice_exact_all {H : Whole.Hosts} {c₀ : Config} {e4 : List Cidr4} {g4 : List U32}
     {g6 : List U128} {ct : Whole.State → Prop} (hH : IpLayerTop.HostsOf H c₀ e4 g4 g6) {c : Config}
-    (hc : IpLayerTop.GatewayOf c₀ c) {e6 : List Cidr6}
+    (hc : IpLayerTop.GatewayOf c₀ c) {e6 : Addresses6}
     {ip : StackIp R MB} {log : List Whole.Ev} {calls : List IpLayerTop.IpEv} {q : Whole.State}
     (hrq : IpAt H c e4 e6 g4 g6 ct ip log calls q) (now : U64) (item : fictionet_layer_link.OwedUp) :
     ∃ ip' ev c' e6' q', deliver_link_up_notice ip now (LinkLayerState.queuedNotice item) = ok (true, ip') ∧
@@ -260,7 +262,7 @@ theorem drain_link_up_rel_exact_all {U : Type} (UpperInst : Upper U)
     {H : Whole.Hosts} {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} (hH : IpLayerTop.HostsOf H c₀ e4 g4 g6) :
     ∀ (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
-      (log : List Whole.Ev) (calls : List IpLayerTop.IpEv) (c : Config) (e6 : List Cidr6) (q : Whole.State),
+      (log : List Whole.Ev) (calls : List IpLayerTop.IpEv) (c : Config) (e6 : Addresses6) (q : Whole.State),
       IpLayerTop.GatewayOf c₀ c → IpAt H c e4 e6 g4 g6 ct ip log calls q →
       l.owed_up_len.val = n → l.owed_up_start.val < 32 →
       l.now.val < l.due.val → now.val < l.due.val → max now.val l.now.val < l.arp_due.val →
@@ -276,7 +278,7 @@ theorem drain_link_up_rel_exact_all {U : Type} (UpperInst : Upper U)
         IpLayerTop.GatewayOf c₀ c' ∧
         IpAt H c' e4 e6' g4 g6 ct ip' (log ++ es) (calls ++ hs) q' := by
   suffices key : ∀ (m n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
-      (log : List Whole.Ev) (calls : List IpLayerTop.IpEv) (c : Config) (e6 : List Cidr6) (q : Whole.State),
+      (log : List Whole.Ev) (calls : List IpLayerTop.IpEv) (c : Config) (e6 : Addresses6) (q : Whole.State),
       n + untoldRouter l = m →
       IpLayerTop.GatewayOf c₀ c → IpAt H c e4 e6 g4 g6 ct ip log calls q →
       l.owed_up_len.val = n → l.owed_up_start.val < 32 →
@@ -352,7 +354,7 @@ theorem drain_link_up_rel_exact_all_of_inv {U : Type} (UpperInst : Upper U)
     {H : Whole.Hosts} {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} (hH : IpLayerTop.HostsOf H c₀ e4 g4 g6)
     (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
-    (log : List Whole.Ev) (calls : List IpLayerTop.IpEv) (c : Config) (e6 : List Cidr6) (q : Whole.State)
+    (log : List Whole.Ev) (calls : List IpLayerTop.IpEv) (c : Config) (e6 : Addresses6) (q : Whole.State)
     (hc : IpLayerTop.GatewayOf c₀ c) (hrel : IpAt H c e4 e6 g4 g6 ct ip log calls q)
     (hlen : l.owed_up_len.val = n) (hstart : l.owed_up_start.val < 32)
     (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val)

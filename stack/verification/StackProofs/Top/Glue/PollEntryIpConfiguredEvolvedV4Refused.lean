@@ -24,7 +24,7 @@ variable {R MB : Usize}
 /-- Postcondition of native `v4.refused` on `IpEvolvedInv` with arbitrary live static
 routes `r4`/`r6`, producing an unconditional `.handBack4` step. -/
 structure V4RefusedEvolvedPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
@@ -42,7 +42,7 @@ structure V4RefusedEvolvedPost
 routes `r4`/`r6`. Because `HandBack4` is independent of next-hop selection, every
 refusal step is a plain `.normal (.handBack4 ...)` step with zero route caveats. -/
 theorem v4_refused_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

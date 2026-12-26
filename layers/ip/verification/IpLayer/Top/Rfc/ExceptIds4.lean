@@ -91,7 +91,7 @@ theorem ipRfcIds4_controls {config : Config} {H : Whole.Hosts} (l : List Whole.E
 /-- The host picks its counters by the key it was built with. -/
 theorem ipIdCounter_eq
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (hc : GatewayOf c₀ c)
     (inv : IpInv0 mem c e4 e6 g4 g6 s q) :
     ipIdCounter c₀ = EndpointsProofs.ipv4IdCounter s.host.ident4.key 64 := by
@@ -104,7 +104,7 @@ theorem ipIdCounter_eq
 /-- The run of a restable log meets the rule of the counters the host picks. -/
 theorem IpRestable.counted
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {l : List Whole.Ev} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {q : Whole.State} (hc : GatewayOf c₀ c) (run : DrawsRun H ct l q)
     (inv : IpInv0 mem c e4 e6 g4 g6 s q) : CountedRun H ct (ipIdCounter c₀) l q := by

@@ -26,22 +26,22 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 /-- What IP stores of its addresses, read: `e4` and `e6` are the addresses the host holds, and the last
 IPv6 route names one of them. -/
 structure HoldsAddresses (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e4 : List Cidr4) (e6 : List Cidr6) : Prop where
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e4 : List Cidr4) (e6 : Addresses6) : Prop where
   four : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4 ∧
     h.v4_len.val ≤ s4.length ∧ s4.val.take h.v4_len.val = e4
   six : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
     h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6
   last6 : ∀ source destination hop, h.last6 = (source, destination, some hop) →
-    e6.any (fun e => decide (e.address = source)) = true
+    e6.held.any (fun e => decide (e.address = source)) = true
 
 /-- One of the addresses is `source`. -/
-def HeldSource (e4 : List Cidr4) (e6 : List Cidr6) : fictionet_core.addresses.Address → Prop
+def HeldSource (e4 : List Cidr4) (e6 : Addresses6) : fictionet_core.addresses.Address → Prop
   | .V4 s => ∃ e ∈ e4, e.address = core.num.U32.from_be_bytes s
-  | .V6 s => ∃ e ∈ e6, e.address = core.num.U128.from_be_bytes s
+  | .V6 s => ∃ e ∈ e6.held, e.address = core.num.U128.from_be_bytes s
 
-private theorem held6 {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : List Cidr4} {e6 : List Cidr6}
+private theorem held6 {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : List Cidr4} {e6 : Addresses6}
     (addresses : HoldsAddresses mem h e4 e6) {s : U128} (holds : Host.holds6 mem h s = ok true) :
-    ∃ e ∈ e6, e.address = s := by
+    ∃ e ∈ e6.held, e.address = s := by
   obtain ⟨table, read, fits, is⟩ := addresses.six
   obtain ⟨_, run, meaning⟩ := Library.ok_of_spec (holds6_spec mem h table read fits s)
   obtain rfl := Library.ok_inj (run.symm.trans holds)
@@ -49,7 +49,7 @@ private theorem held6 {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : List Cidr
   obtain ⟨e, here, same⟩ := List.any_eq_true.mp meaning.symm
   exact ⟨e, here, of_decide_eq_true same⟩
 
-private theorem held4 {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : List Cidr4} {e6 : List Cidr6}
+private theorem held4 {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : List Cidr4} {e6 : Addresses6}
     (addresses : HoldsAddresses mem h e4 e6) {s : U32} (holds : Host.holds4 mem h s = ok true) :
     ∃ e ∈ e4, e.address = s := by
   obtain ⟨table, read, fits, is⟩ := addresses.four
@@ -68,7 +68,7 @@ private theorem initializing6 {send : fictionet_interface_datagrams.IpSend U32 U
   simp only [Initialization6Send, Bool.and_eq_true] at yes
   exact yes.1.1.1
 
-private theorem route6_source {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : List Cidr4} {e6 : List Cidr6}
+private theorem route6_source {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : List Cidr4} {e6 : Addresses6}
     (addresses : HoldsAddresses mem h e4 e6) {send : fictionet_interface_datagrams.IpSend U32 Unit}
     {d : Std.Array U8 16#usize} {hop : Option fictionet_core.addresses.Address} (aim : send.destination = .V6 d)
     (route : Host.route6_for mem h send (core.num.U128.from_be_bytes d) = ok (.Ok hop)) :
@@ -97,7 +97,7 @@ private theorem route6_source {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : L
 
 /-- **A send that gets a header** is an initializing host's, or `any_ip` is on, or its source is an
 address the host holds. -/
-theorem header_now_source {ip next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem header_now_source {ip next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : List Cidr4} {e6 : Addresses6}
     (addresses : HoldsAddresses mem ip.host e4 e6) {send : fictionet_interface_datagrams.IpSend U32 Unit}
     {head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     (header : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem ip send =

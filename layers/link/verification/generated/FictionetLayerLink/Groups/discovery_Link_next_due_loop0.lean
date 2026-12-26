@@ -9,6 +9,7 @@ public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.unheld_Lost
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.NeighbourHint
@@ -79,10 +80,10 @@ def discovery.Link.next_due_loop1
   (s1 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (i18 : Std.U64) (i19 : Std.U128) (i20 : Std.Usize)
   (t6 : Clause0_Destinations6) (e : nd.Enabled) (i21 : Std.U64) (i22 : Std.U64)
-  (w : When) (w1 : When) (i23 : Std.Usize) (t7 : Clause0_Owed)
+  (w : When) (u : unheld.Unheld) (i23 : Std.Usize) (t7 : Clause0_Owed)
   (i24 : Std.Usize) (i25 : Std.Usize) (t8 : Clause0_OwedUp) (i26 : Std.Usize)
   (i27 : Std.Usize) (i28 : Std.Usize) (i29 : Std.U64) (i30 : Std.U64)
-  (i31 : Std.U64) (w2 : When) (w3 : When) (w4 : When) (due : Std.U64)
+  (i31 : Std.U64) (w1 : When) (w2 : When) (w3 : When) (due : Std.U64)
   (cache : Slice nd.Neighbour6) (place : Std.Usize) :
   Result Std.U64
   := do
@@ -147,7 +148,7 @@ def discovery.Link.next_due_loop1
                     enabled_at := i21,
                     rs_delay := i22,
                     last_rs := w,
-                    ns_unheld := w1,
+                    ns_unheld := u,
                     dest_next := i23
                   },
                 owed := t7,
@@ -160,9 +161,9 @@ def discovery.Link.next_due_loop1
                 now := i29,
                 due := i30,
                 arp_due := i31,
-                deferred := w2,
-                last_deferral := w3,
-                prior_deferral := w4
+                deferred := w1,
+                last_deferral := w2,
+                prior_deferral := w3
               } n.ns_spaced_from
           let ready ← discovery.active_at i33
           if ready < due2
@@ -172,7 +173,7 @@ def discovery.Link.next_due_loop1
     let place1 ← place + 1#usize
     discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5
       nh i6 i7 i8 t3 i9 t4 t5 i10 i11 i12 i13 i14 i15 i16 i17 s s1 i18 i19 i20
-      t6 e i21 i22 w w1 i23 t7 i24 i25 t8 i26 i27 i28 i29 i30 i31 w2 w3 w4 due1
+      t6 e i21 i22 w u i23 t7 i24 i25 t8 i26 i27 i28 i29 i30 i31 w1 w2 w3 due1
       cache place1
   else ok due
 partial_fixpoint

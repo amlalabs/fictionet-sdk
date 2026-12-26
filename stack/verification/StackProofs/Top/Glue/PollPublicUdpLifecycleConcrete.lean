@@ -478,7 +478,8 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
       (.source hRow0 (by
           rw [udpSendEnds, limits_to_of_not_do st hMode, Std.bind_ok]
           exact (udpEndsFrom_specified rfl (by unfold concreteAddrV4; rfl)).trans (hEnds _ fits))
-        ((udpSourceRefused_named (by simp)).trans (unheld_iff.mpr (.inr hNot))))⟩
+        ((udpSourceRefused_named (by simp)).trans
+          (unheld_iff.mpr (.inr hNot))))⟩
   have hSlice02 : ∀ (t : List U8), (0x48#u8 :: 0x69#u8 :: t).slice 0 2 = [0x48#u8, 0x69#u8] :=
     fun _ => rfl
   have hIdxData : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8)

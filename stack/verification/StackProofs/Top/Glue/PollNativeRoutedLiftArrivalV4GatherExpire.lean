@@ -37,7 +37,7 @@ abbrev RoutedFragmentEnds (c₀ : Config) (dropped : Prop) (k : Key) (t : Nat) (
 
 /-- Postcondition of `Ip.expire_key` on a `.V4` key in `IpNativeRoutedInv`. -/
 structure ExpireKey4RoutedPost
-    (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (st : IpEvolvedState) (key : reasm.Key) (eff : U64)
     (s1 : StackDriven.IpState R MB) (q0 : Whole.State) (pre : List IpNativeRoutedEv) : Prop where
@@ -59,7 +59,7 @@ structure ExpireKey4RoutedPost
 
 /-- `Ip.expire_key` on the key of an IPv4 datagram. -/
 theorem expire_key4_routed
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (at_ : RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, g4, g6⟩ s st)

@@ -20,13 +20,13 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState R MB}
   {st : IpEvolvedState} {p : Slice U8}
 
 /-- `host`, at `q`, is the host of `s` after the clock step of a call at `now`: it owes the same messages and counted
 the same errors. -/
-structure Entered (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r4 : List routes.Route4) (r6 : List routes.Route6)
+structure Entered (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
     (st : IpEvolvedState) (s : StackDriven.IpState R MB) (now : U64) (host : StackDifftest.StackHost R MB)
     (q : Whole.State) : Prop where
   ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := host } q

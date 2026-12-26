@@ -774,9 +774,9 @@ fn spoofed_solicitations_keep_the_routers_entry() {
     }
 }
 
-/// Sends take every place. A router takes the place of a neighbour's lookup at
-/// once, and is asked for one `RetransTimer` after that neighbour was: the
-/// place no longer says whom it asked (RFC 4861 section 7.3.3).
+/// Sends take every place. A router takes the place of a neighbour's lookup and
+/// is asked for at once: RFC 4861 section 7.3.3 spaces the solicitations "on a
+/// per-neighbor basis".
 #[test]
 fn a_router_is_looked_up_while_all_places_have_a_lookup() {
     let mut l = assigned();
@@ -797,8 +797,7 @@ fn a_router_is_looked_up_while_all_places_have_a_lookup() {
     drain(&mut l, 3000);
     l.want(3010, &hop(ROUTER));
     assert_eq!(l.nd.entry(ROUTER).map(|e| e.reach), Some(Reach::Incomplete));
-    assert!(solicited(drain(&mut l, 3999)).is_empty());
-    assert!(solicited(drain(&mut l, 4000)).contains(&ROUTER));
+    assert_eq!(solicited(drain(&mut l, 3010)), vec![ROUTER]);
 }
 
 #[test]
@@ -905,7 +904,7 @@ fn a_send_takes_one_reachable_place_when_the_cache_is_full() {
     l.want(3001, &hop(next));
     assert_eq!(l.nd.entry(next).map(|e| e.reach), Some(Reach::Incomplete));
     assert_eq!(l.nd.entry(YOU), None);
-    assert!(solicited(drain(&mut l, 4000)).contains(&next));
+    assert_eq!(solicited(drain(&mut l, 3001)), vec![next]);
     for offset in 1..l.nd.cache_len() {
         assert_eq!(
             l.nd.entry(YOU + offset as u128).map(|e| e.reach),
@@ -2272,7 +2271,7 @@ fn a_retransmission_is_not_put_off_by_another_neighbours_eviction() {
     // milliseconds". `YOU`'s last went at 3000; the eviction of `GONE`,
     // whose last went at 3100, does not move `YOU`'s next to 4100.
     let mut l = gone_evicted();
-    assert!(solicited(drain(&mut l, 3999)).is_empty());
+    assert_eq!(solicited(drain(&mut l, 3999)), vec![LATER]);
     assert_eq!(solicited(drain(&mut l, 4000)), vec![YOU]);
 }
 

@@ -7,7 +7,7 @@ use fictionet_layer_ip::{
     NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, layout,
 };
 
-struct Heap;
+pub(super) struct Heap;
 
 impl Memory for Heap {
     type Addresses4 = Vec<Cidr4>;
@@ -23,7 +23,7 @@ impl Memory for Heap {
 }
 
 /// IP on a link of `mtu` octets, with no address and no group.
-fn on_link(mtu: usize) -> Ip<Heap> {
+pub(super) fn on_link(mtu: usize) -> Ip<Heap> {
     let limits = Limits::new(mtu, 1504);
     let need = layout(&limits);
     let arenas = Arenas {

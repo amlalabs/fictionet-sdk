@@ -22,11 +22,11 @@ open scoped Classical
 for a 3-piece invoking packet `[inv0, inv1, inv2]`. -/
 theorem v6_report_inner_spec_3
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (gw : U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (gw : U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : IpLayerTop.RoutedConfigOk c e4 e6 g4 g6)
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
-      host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6)
+      host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6.held)
     (howes : Owes mem host.icmp q.owed)
     (hsz_ge : c.mtu.val ≤ host.icmp.size.val)
     (hadd_cap : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
@@ -105,9 +105,9 @@ theorem v6_report_inner_spec_3
       LimitInv h'.limit (q.errors6 ++ (owe.map (fun _ => now.val)).toList) ∧
       match owe with
       | none =>
-          (e6 = [] ∧ h' = host) ∨
+          (e6.held = [] ∧ h' = host) ∨
           (hop6Of gw e6 fixed.source = none ∧ h' = host ∧
-            ∃ from_, (∃ e ∈ e6, e.address = from_) ∧
+            ∃ from_, (∃ e ∈ e6.held, e.address = from_) ∧
               ((nodeAddresses (hostOf c e4 e6 g4 g6)).unicastDst fixed.destination.bv → from_ = fixed.destination)) ∨
           (host.icmp.len.val = host.icmp.count.val ∧ h' = host) ∨
           ¬ Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100))
@@ -129,9 +129,9 @@ theorem v6_report_inner_spec_3
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := haddr6
   obtain ⟨b_own, hown_ok, hown_val⟩ := ok_of_spec (own6_spec mem host s6 hs6 hs6le fixed.destination)
   rw [hs6eq] at hown_val
-  -- Helper for executing the route + queue + rate-limit + send block with a chosen source `from_ ∈ e6`:
+  -- Helper for executing the route + queue + rate-limit + send block with a chosen source `from_ ∈ e6.held`:
   have hfrom_step : ∀ (from_ : U128),
-      (∃ e ∈ e6, e.address = from_) →
+      (∃ e ∈ e6.held, e.address = from_) →
       ((nodeAddresses (hostOf c e4 e6 g4 g6)).unicastDst fixed.destination.bv → from_ = fixed.destination) →
       ∃ (h' : _) (owe : Option StackBoundary.Frame),
         (do
@@ -165,9 +165,9 @@ theorem v6_report_inner_spec_3
         LimitInv h'.limit (q.errors6 ++ (owe.map (fun _ => now.val)).toList) ∧
         match owe with
         | none =>
-            (e6 = [] ∧ h' = host) ∨
+            (e6.held = [] ∧ h' = host) ∨
             (hop6Of gw e6 fixed.source = none ∧ h' = host ∧
-              ∃ from_, (∃ e ∈ e6, e.address = from_) ∧
+              ∃ from_, (∃ e ∈ e6.held, e.address = from_) ∧
                 ((nodeAddresses (hostOf c e4 e6 g4 g6)).unicastDst fixed.destination.bv → from_ = fixed.destination)) ∨
             (host.icmp.len.val = host.icmp.count.val ∧ h' = host) ∨
             ¬ Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100))
@@ -186,7 +186,7 @@ theorem v6_report_inner_spec_3
               pk.exts = [] ∧ pk.tail = .upper nhIcmpv6 40 ∧
               Icmp6Encodes (BitVec.ofNat 128 (v6Src f.bytes)) (BitVec.ofNat 128 (v6Dst f.bytes)) x pk.body := by
     intro from_ ⟨ef, hef_mem, hef_eq⟩ hfrom_uni
-    have he6_ne : e6 ≠ [] := fun hnil => by rw [hnil] at hef_mem; cases hef_mem
+    have he6_ne : e6.held ≠ [] := fun hnil => by rw [hnil] at hef_mem; cases hef_mem
     cases hcase : hop6Of gw e6 fixed.source with
     | none =>
       rw [hcase, Option.map_none] at hnh6
@@ -359,7 +359,7 @@ theorem v6_report_inner_spec_3
               pk, x, hx_take, fun cfg6 _ => henc_all cfg6, hmay_send, hpexts, hptail, by rw [hsrc_bv, hdst_bv]; exact henc_i⟩
   -- Dispatch on `b_own`:
   by_cases hown : b_own = true
-  · have hmem_dst : ∃ e ∈ e6, e.address = fixed.destination := by
+  · have hmem_dst : ∃ e ∈ e6.held, e.address = fixed.destination := by
       rw [hown] at hown_val
       obtain ⟨e, he, hd⟩ := List.any_eq_true.mp hown_val.symm
       exact ⟨e, he, by simpa using hd⟩
@@ -382,7 +382,7 @@ theorem v6_report_inner_spec_3
     · have h0lt_v6 : 0 < host.v6_len.val := hv6_pos
       have hs6_0 : 0 < s6.length := by omega
       obtain ⟨c0, hc0_ok, hc0_v⟩ := ok_of_spec (Slice.index_usize_spec s6 0#usize hs6_0)
-      have hc0_mem : c0 ∈ e6 := by
+      have hc0_mem : c0 ∈ e6.held := by
         rw [← hs6eq]
         have h0s : 0 < s6.val.length := hs6_0
         have : (s6.val.take host.v6_len.val)[0]'(by simp [h0lt_v6, h0s]) = c0 := by rw [List.getElem_take, hc0_v]; rfl
@@ -395,7 +395,7 @@ theorem v6_report_inner_spec_3
     · have hv6_0 : host.v6_len.val = 0 := by
         have : ¬ (0 : Nat) < host.v6_len.val := hv6_pos
         omega
-      have he6_nil : e6 = [] := by rw [← hs6eq, hv6_0]; rfl
+      have he6_nil : e6.held = [] := by rw [← hs6eq, hv6_0]; rfl
       refine ⟨host, none, ?_, hostSameCore_refl host, le_max_left _ _, by simpa using howes, rfl, rfl,
         by simpa using hlim, Or.inl ⟨he6_nil, rfl⟩⟩
       exact v6_step_bind hown_ok (by rw [hown_f, v6_if_f (by decide), v6_if_f hv6_pos])
@@ -403,12 +403,12 @@ theorem v6_report_inner_spec_3
 /-- Full specification of `v6.report` over all `LinkCast` values and a 3-piece invoking packet `[inv0, inv1, inv2]`. -/
 theorem v6_report_spec_3
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (gw : U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (gw : U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : IpLayerTop.RoutedConfigOk c e4 e6 g4 g6)
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
-      host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6)
+      host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6.held)
     (howes : Owes mem host.icmp q.owed)
     (hsz_ge : c.mtu.val ≤ host.icmp.size.val)
     (hadd_cap : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
@@ -436,11 +436,11 @@ theorem v6_report_spec_3
           v6Src (wire inv0.val) = 1 ∨
           v6IsMulticast (v6Src (wire inv0.val)) = true ∨
           ((v6IsMulticast (v6Dst (wire inv0.val)) = true ∨ cast ≠ .Unicast) ∧ rep.group = false) ∨
-          (e6 = [] ∧ h' = host) ∨
+          (e6.held = [] ∧ h' = host) ∨
           (∃ src_ : U128, src_.val = v6Src (wire inv0.val) ∧ hop6Of gw e6 src_ = none ∧ h' = host ∧
             v6Src (wire inv0.val) ≠ 0 ∧ v6Src (wire inv0.val) ≠ 1 ∧ v6IsMulticast (v6Src (wire inv0.val)) = false ∧
             ((v6IsMulticast (v6Dst (wire inv0.val)) = false ∧ cast = .Unicast) ∨ rep.group = true) ∧
-            ∃ from_, (∃ e ∈ e6, e.address = from_) ∧
+            ∃ from_, (∃ e ∈ e6.held, e.address = from_) ∧
               ((nodeAddresses (hostOf c e4 e6 g4 g6)).unicastDst (BitVec.ofNat 128 (v6Dst (wire inv0.val))) →
                 from_.val = v6Dst (wire inv0.val))) ∨
           (host.icmp.len.val = host.icmp.count.val ∧ h' = host) ∨
@@ -584,11 +584,11 @@ theorem v6_report_spec_3
             | none =>
                 v6Src (wire inv0.val) = 0 ∨ v6Src (wire inv0.val) = 1 ∨ v6IsMulticast (v6Src (wire inv0.val)) = true ∨
                 ((v6IsMulticast (v6Dst (wire inv0.val)) = true ∨ cast ≠ .Unicast) ∧ rep.group = false) ∨
-                (e6 = [] ∧ h' = host) ∨
+                (e6.held = [] ∧ h' = host) ∨
                 (∃ src_ : U128, src_.val = v6Src (wire inv0.val) ∧ hop6Of gw e6 src_ = none ∧ h' = host ∧
                   v6Src (wire inv0.val) ≠ 0 ∧ v6Src (wire inv0.val) ≠ 1 ∧ v6IsMulticast (v6Src (wire inv0.val)) = false ∧
                   ((v6IsMulticast (v6Dst (wire inv0.val)) = false ∧ cast = .Unicast) ∨ rep.group = true) ∧
-                  ∃ from_, (∃ e ∈ e6, e.address = from_) ∧
+                  ∃ from_, (∃ e ∈ e6.held, e.address = from_) ∧
                     ((nodeAddresses (hostOf c e4 e6 g4 g6)).unicastDst (BitVec.ofNat 128 (v6Dst (wire inv0.val))) →
                       from_.val = v6Dst (wire inv0.val))) ∨
                 (host.icmp.len.val = host.icmp.count.val ∧ h' = host) ∨
@@ -663,12 +663,12 @@ theorem v6_report_spec_3
 /-- Single-slice corollary of `v6_report_spec_3`. -/
 theorem v6_report_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (gw : U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (gw : U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : IpLayerTop.RoutedConfigOk c e4 e6 g4 g6)
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
-      host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6)
+      host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6.held)
     (howes : Owes mem host.icmp q.owed)
     (hsz_ge : c.mtu.val ≤ host.icmp.size.val)
     (hadd_cap : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
@@ -694,11 +694,11 @@ theorem v6_report_spec
       | none =>
           v6Src (wire inv0.val) = 0 ∨ v6Src (wire inv0.val) = 1 ∨ v6IsMulticast (v6Src (wire inv0.val)) = true ∨
           ((v6IsMulticast (v6Dst (wire inv0.val)) = true ∨ cast ≠ .Unicast) ∧ rep.group = false) ∨
-          (e6 = [] ∧ h' = host) ∨
+          (e6.held = [] ∧ h' = host) ∨
           (∃ src_ : U128, src_.val = v6Src (wire inv0.val) ∧ hop6Of gw e6 src_ = none ∧ h' = host ∧
             v6Src (wire inv0.val) ≠ 0 ∧ v6Src (wire inv0.val) ≠ 1 ∧ v6IsMulticast (v6Src (wire inv0.val)) = false ∧
             ((v6IsMulticast (v6Dst (wire inv0.val)) = false ∧ cast = .Unicast) ∨ rep.group = true) ∧
-            ∃ from_, (∃ e ∈ e6, e.address = from_) ∧
+            ∃ from_, (∃ e ∈ e6.held, e.address = from_) ∧
               ((nodeAddresses (hostOf c e4 e6 g4 g6)).unicastDst (BitVec.ofNat 128 (v6Dst (wire inv0.val))) →
                 from_.val = v6Dst (wire inv0.val))) ∨
           (host.icmp.len.val = host.icmp.count.val ∧ h' = host) ∨

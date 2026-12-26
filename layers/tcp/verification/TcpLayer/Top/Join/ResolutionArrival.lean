@@ -32,18 +32,17 @@ private theorem answered (steps : ArriveSteps mem Ready Taken) (laws : TcpStorag
     RowsRel mem (fun _ => Taken) origin after :=
   steps.then_taken held (steps.predicted ((RowsKept.refl before).of_take_predicted (laws := laws) run) run)
 
-/-- A segment goes by the general path, or by header prediction (`SegmentRoute`). -/
 private theorem take_with_mtu (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem)
     {before after : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns}
-    {now : U64} {out : Arrived} {ce : Bool} {mtu : U32} (held : RowsRel mem (fun _ => Ready) origin before)
+    {ce : Bool} {now : U64} {mtu : U32} {out : Arrived} (held : RowsRel mem (fun _ => Ready) origin before)
     (run : Tcp.take_with_mtu mem before network bytes syns ce now mtu = ok (out, after)) :
     RowsRel mem (fun _ => Taken) origin after := by
-  have started {host : Tcp M Bf Rn Rw Ow} (start : ReadsAs mem before.rows host.rows) :
+  have moved {host : Tcp M Bf Rn Rw Ow} (start : ReadsAs mem before.rows host.rows) :
       RowsRel mem (fun _ => Ready) origin host :=
     steps.then_ held (.of_reads (fun _ => steps.refl) start.1 fun i => .inl (start.2 i))
   cases segmentRoute_of_take laws run with
-  | general start _ run rows => exact taken_rows (steps.take_general_looked laws (started start) run) rows.symm
-  | predicted start _ _ run rows => exact taken_rows (steps.answered laws (started start) run) rows.symm
+  | general start _ run rows => exact taken_rows (steps.take_general_looked laws (moved start) run) rows.symm
+  | predicted start _ _ run rows => exact taken_rows (steps.answered laws (moved start) run) rows.symm
 
 theorem arrive (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem)
     {before after : Tcp M Bf Rn Rw Ow} {now : U64} {b answer}
@@ -91,18 +90,6 @@ theorem arrive (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem)
           exact taken_rows (steps.none_taken held) (rows_of_step_clock step)
 
 end ArriveSteps
-
-theorem ArriveSteps.holders : ArriveSteps mem SameHolder SameHolder where
-  toRowSteps := .holder
-  weaken := id
-  after := .trans
-  clocked _ := .of_waiter (by keeps_row)
-  ticked run := .of_waiter (TcpEffect.tick_waiter run)
-  seated same _ := same
-  ended same _ := same
-  segment same _ _ := same
-  predicted kept _ := kept
-  reported same _ _ := same
 
 include laws in
 theorem RowsKept.of_arrive {before after : Tcp M Bf Rn Rw Ow} {now : U64} {b answer} (held : RowsKept mem origin before)

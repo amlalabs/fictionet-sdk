@@ -23,7 +23,7 @@ open scoped Classical
 without static routes: the host `h'` with either nothing queued or the frame `f` for the next hop `nh`. -/
 structure V4SendPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8)
     (x : Icmp4Message) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
@@ -43,7 +43,7 @@ structure V4SendPost
 theorem _root_.IpLayerTop.SentFrame4.owed_ok {c : Config} {from_ to_ nh : U32} {meaning : Icmp4Message} {whole data : Slice U8}
     {f : StackBoundary.Frame} {out : Ipv4Datagram} (sent : SentFrame4 c from_ to_ meaning whole data nh f out)
     {e4 : List Cidr4} {redir : Option (U32 × U32 × U8 × U32)} (hop : hop4For c e4 redir from_ to_ 0#u8 = some nh)
-    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) : OwedFrameOk c e4 e6 g4 g6 redir f := by
+    (e6 : Addresses6) (g4 : List U32) (g6 : List U128) : OwedFrameOk c e4 e6 g4 g6 redir f := by
   have key : Whole.key4 f.bytes = ⟨false, natBytes 4 from_.val, natBytes 4 to_.val, 0⟩ := by
     rw [key4_of_carriesCut sent.carries]
     unfold key4Datagram
@@ -69,7 +69,7 @@ theorem _root_.IpLayerTop.SentFrame4.owed_ok {c : Config} {from_ to_ nh : U32} {
 /-- `v4.send` queues one ICMPv4 message for the next hop, or nothing, and keeps the invariant. -/
 theorem v4_send_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8)

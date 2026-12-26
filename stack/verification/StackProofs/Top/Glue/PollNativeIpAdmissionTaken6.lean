@@ -28,7 +28,7 @@ theorem _root_.IpLayerTop.IpAdmissionReads.holds6_of_place (reads : IpAdmissionR
   have inside : at_.val < slice.val.length := Nat.lt_of_lt_of_le below fits
   obtain ⟨_, again, value⟩ := ok_of_spec (Slice.index_usize_spec slice at_ inside)
   obtain rfl := Library.ok_inj (found.symm.trans again)
-  have member : cidr ∈ view.addresses6 := by
+  have member : cidr ∈ view.addresses6.held := by
     rw [same, value]
     exact List.mem_iff_getElem.mpr ⟨at_.val, by rw [List.length_take]; omega, by
       rw [List.getElem_take]⟩

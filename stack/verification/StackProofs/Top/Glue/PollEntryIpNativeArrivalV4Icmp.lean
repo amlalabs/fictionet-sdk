@@ -31,7 +31,7 @@ theorem native_set_now_preserves_icmp_redir {h h' : StackHost R MB} {now : U64}
   split_ifs at hs <;> (simp only [bind_ok] at hs; have := Result.ok_injective hs; subst this; exact ⟨rfl, rfl, rfl⟩)
 
 theorem native_tick_and_set_now4
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
@@ -68,7 +68,7 @@ theorem native_tick_and_set_now4
 nor the Redirect handler. This includes malformed messages, discarded Echo
 Requests and quoted errors, with the exact receive step and native clock. -/
 theorem native_v4_deliver_icmp_without_echo_or_redirect
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -360,7 +360,7 @@ handlers retain the native receive, age and upper-layer callback history. -/
 theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)

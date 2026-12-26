@@ -327,12 +327,7 @@ fn a_new_neighbour_is_looked_up_while_all_places_are_in_probe() {
     let probed = link.poll(65_000);
     assert_eq!(probed.len(), 8, "{probed:?}");
     assert!(probed.iter().all(|sent| matches!(sent, Sent::Probe(_))));
-    assert_eq!(link.send(26), []);
-    // One solicitation a neighbour each RetransTimer: the new one takes over
-    // the time of the last to the place it took.
-    let mut later = link.poll(66_000);
-    later.retain(|sent| matches!(sent, Sent::Lookup(_)));
-    assert_eq!(later, [Sent::Lookup(26)]);
+    assert_eq!(link.send(26), [Sent::Lookup(26)]);
 }
 
 /// A lookup under way keeps its place while another neighbour can go.
@@ -383,8 +378,8 @@ fn two_new_neighbours_at_one_time_are_both_found() {
 
 /// Eight lookups are under way. The ninth neighbour ends none of them (RFC
 /// 4861 section 7.2.2): it waits until one of the eight answers, and takes that
-/// place. Its first solicitation goes one `RetransTimer` after the last to the
-/// host that had the place.
+/// place. It is asked for at once: section 7.3.3 spaces the solicitations "on a
+/// per-neighbor basis".
 #[test]
 fn a_ninth_lookup_waits_for_the_first_answer() {
     let mut link = Link::new();
@@ -392,10 +387,76 @@ fn a_ninth_lookup_waits_for_the_first_answer() {
         assert_eq!(link.send(host), [Sent::Lookup(host)]);
     }
     assert_eq!(link.send(19), []);
-    for host in 11..=18 {
+    assert_eq!(link.answer(11), [Sent::Datagram(11), Sent::Lookup(19)]);
+    for host in 12..=19 {
         assert_eq!(link.answer(host), [Sent::Datagram(host)]);
     }
-    assert_eq!(link.poll(5990), []);
-    assert_eq!(link.poll(6000), [Sent::Lookup(19)]);
-    assert_eq!(link.answer(19), [Sent::Datagram(19)]);
+}
+
+/// RFC 4861 section 7.3.3: "Neighbor Solicitations are rate-limited on a
+/// per-neighbor basis". The new one was never asked for, so it waits for no
+/// other, also when it takes the place of one asked for a moment ago.
+#[test]
+fn a_new_neighbour_is_looked_up_at_once_after_eight_others() {
+    let mut link = Link::new();
+    link.meet_all(&[11, 12, 13, 14, 15, 16, 17, 18]);
+    link.poll(5710);
+    assert_eq!(link.send(26), [Sent::Lookup(26)]);
+}
+
+/// The one that lost its place was asked for at 5000 ms: "A node MUST NOT
+/// send Neighbor Solicitations to the same neighbor more frequently than once
+/// every RetransTimer milliseconds" (RFC 4861 section 7.3.3).
+#[test]
+fn a_neighbour_that_lost_its_place_is_not_asked_again_within_a_second() {
+    let mut link = Link::new();
+    link.meet_all(&[11, 12, 13, 14, 15, 16, 17, 18]);
+    link.meet(5710, 26);
+    link.poll(5720);
+    assert_eq!(link.send(11), []);
+    assert_eq!(link.poll(5999), []);
+    assert_eq!(link.poll(6000), [Sent::Lookup(11)]);
+}
+
+/// The same for one that got a place again and lost it again, without being
+/// asked for in between.
+#[test]
+fn a_neighbour_that_lost_its_place_twice_is_not_asked_again_within_a_second() {
+    let mut link = Link::new();
+    link.meet_all(&[11, 12, 13, 14, 15, 16, 17, 18]);
+    link.meet(5710, 26);
+    link.poll(5720);
+    assert_eq!(link.send(11), []);
+    // Its second answer comes, and the others are confirmed after it.
+    assert_eq!(link.answer(11), [Sent::Datagram(11)]);
+    link.poll(5730);
+    for other in [13, 14, 15, 16, 17, 18, 26] {
+        assert_eq!(link.answer(other), []);
+    }
+    link.meet(5740, 28);
+    link.poll(5750);
+    assert_eq!(link.send(11), []);
+    assert_eq!(link.poll(5999), []);
+    assert_eq!(link.poll(6000), [Sent::Lookup(11)]);
+}
+
+/// Sixteen are asked for from 5000 to 5300 ms. Then twenty others get a place
+/// and lose it, and none of them is asked for: they answer unasked. The cache
+/// knows the times of eight that lost their place, so a new one waits as if it
+/// were the ninth, asked for at 5140 ms, and not longer.
+#[test]
+fn a_new_neighbour_waits_for_no_time_at_which_none_was_asked_for() {
+    let mut link = Link::new();
+    for host in 0..16 {
+        link.meet(5000 + 20 * i64::from(host), 11 + host);
+    }
+    for host in 0..20 {
+        link.poll(5310 + 10 * i64::from(host));
+        assert_eq!(link.send(27 + host), []);
+        assert_eq!(link.answer(27 + host), [Sent::Datagram(27 + host)]);
+    }
+    link.poll(5510);
+    assert_eq!(link.send(47), []);
+    assert_eq!(link.poll(6139), []);
+    assert_eq!(link.poll(6140), [Sent::Lookup(47)]);
 }

@@ -4,7 +4,8 @@
 //! (`owed`), the ARP replies queued (`arp`), the datagrams of a closed socket (`closed`), and the path MTU
 //! and Redirect learned (`learned`). And where the host sends from an
 //! address it only takes in under `any_ip` (`taken`), and when a segment
-//! refused below goes (`way_back`), both also on bare IP.
+//! refused below goes (`way_back`), both also on bare IP. And
+//! the network of an address not tested yet, or a duplicate (`untested`).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::cell::{Cell, RefCell};
@@ -26,6 +27,7 @@ mod held;
 mod learned;
 mod owed;
 mod taken;
+mod untested;
 mod way_back;
 
 type Frames = Rc<RefCell<VecDeque<Vec<u8>>>>;

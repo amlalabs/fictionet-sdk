@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {p : List U8}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {p : List U8}
 
 /-- The word of a packet at `i`. -/
 abbrev wordAt (p : List U8) (i : Nat) : U32 := ⟨BitVec.ofNat 32 (long p i)⟩
@@ -54,7 +54,8 @@ theorem plain_addressed (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : TakenPacket
   have here := plain_held plain
   obtain ⟨-, -, -, notLoop⟩ := local4_facts _ e4 e6 g4 g6 (ok.at1280 (any := false)) _ here
   have from_ := source_not_directed plain
-  obtain ⟨-, -, least, -, -, -, single, other, -⟩ := plain
+  have least := plain.long
+  obtain ⟨-, -, -, -, -, -, single, other, -⟩ := plain
   have good : ¬ SrcBad4 e4 c.loopback (wordAt p 12) (wordAt p 16) := by
     simp only [SrcBad4, PrefixRejects4, wordAt_val] at notLoop ⊢
     rintro ((high | high) | high | high | ⟨e, member, rejects | ⟨-, same⟩⟩)

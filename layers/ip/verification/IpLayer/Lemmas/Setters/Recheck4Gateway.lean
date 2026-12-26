@@ -24,7 +24,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- The native IPv4 decision for a well-formed owed message from a source the host may send from
 is the first hop the host's route gives its path now. -/
 theorem owed_hop4_now (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {c0 : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {c0 : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {s4 : Slice Cidr4}
     (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (fits : h.v4_len.val ≤ s4.length) (same : s4.val.take h.v4_len.val = e4)
@@ -92,7 +92,7 @@ formal host keeps (`Whole.Revalidated4`), each ready for `Step.out` under the ne
 Redirect. -/
 theorem recheck4_gateway (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (g : U32) (e4 : List Cidr4)
-    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32))
+    (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32))
     (st : HostPaths) (hp : PathsInv c redir st) (st' : HostPaths)
     (hp' : PathsInv h.config (redirOf h) st') (hc : h.config = { c with gateway4 := g })
     {s4 : Slice Cidr4} (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)

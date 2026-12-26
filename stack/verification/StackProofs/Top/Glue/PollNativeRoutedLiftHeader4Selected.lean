@@ -46,7 +46,7 @@ private theorem header4_never_readback
 /-- An IPv4 header refused for its route or its size has legal arguments, and
 its refusal is the one the selected row gives. -/
 theorem ipNativeRouted_header4_never_selected
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
     {sa da : Array U8 4#usize} {why : fictionet_interface_datagrams.SendRefusal}
@@ -132,7 +132,7 @@ theorem ipNativeRouted_header4_never_selected
 /-- The datagram of a legal IPv4 request that fits 65535 octets, with its exact
 total length. -/
 theorem ipNativeRouted_datagram4
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Array U8 4#usize}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -158,7 +158,7 @@ theorem ipNativeRouted_datagram4
 /-- On the reached cache, which holds no IPv4 route but the active Redirect, the
 first hops of an IPv4 request are exactly the native hop of the selected row. -/
 theorem ipNativeRouted_firstHop4_selected
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
     {sa da : Array U8 4#usize} {selected : Option U32} {clock : U64}
@@ -191,7 +191,7 @@ theorem ipNativeRouted_firstHop4_selected
 /-- One event from a step under the selected IPv4 row of the reached state, at the host with the
 source of the request among its own. -/
 theorem ipEvolvedStep_routed4_of_selected
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128} {st : IpEvolvedState} {rq : IpSend U32 Unit} {sa da : Array U8 4#usize}
     {ev : Whole.Ev} {dst : BitVec 32} {selected : Option U32} {clock : U64}
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (idKey : c.ipv4_id_key = c₀.ipv4_id_key)

@@ -128,7 +128,7 @@ theorem max_sizes4_observed_ge_68 {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- `Ip.max_sizes4` (`GET_MAXSIZES`) refines `Whole.Step.maxSizes` unconditionally
 on `IpNativeEvolvedInv` over the entire native `68..65535` link MTU range. -/
 theorem ipNativeEvolvedInv_max_sizes4
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (now : U64) (query : U32 × U32 × U8)
@@ -171,7 +171,7 @@ theorem ipNativeEvolvedInv_max_sizes4
 /-- IPv4 `Ip.path_too_big` refines `Whole.Step.pathTooBig` and preserves
 `IpNativeEvolvedInv` unconditionally over the entire native `68..65535` link MTU range. -/
 theorem ipNativeEvolvedInv_path_report_v4
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (now : U64) (t : fictionet_interface_datagrams.TooBig) (d : Array U8 4#usize)
@@ -246,7 +246,7 @@ theorem ipNativeEvolvedInv_path_report_v4
 /-- IPv6 `Ip.path_too_big` refines `Whole.Step.pathTooBig` and preserves
 `IpNativeEvolvedInv` unconditionally over the entire native `68..65535` link MTU range. -/
 theorem ipNativeEvolvedInv_path_report_v6
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (now : U64) (t : fictionet_interface_datagrams.TooBig) (d : Array U8 16#usize)

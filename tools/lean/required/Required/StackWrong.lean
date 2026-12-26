@@ -3,6 +3,8 @@ import StackProofs.Acceptance.LateWrong
 import StackProofs.Acceptance.EchoWrong
 import StackProofs.Acceptance.WrongAfterR2
 import StackProofs.Acceptance.LinkHandsNoFailure
+import StackProofs.Acceptance.WrongTakenBack
+import StackProofs.Acceptance.WrongBackOff
 import StackProofs.Acceptance.WrongWake
 import StackProofs.Acceptance.WrongData
 import StackProofs.Acceptance.WrongFirstHop
@@ -11,6 +13,7 @@ import StackProofs.Acceptance.WrongEcho
 import StackProofs.Acceptance.WrongKept
 import StackProofs.Acceptance.WrongSource
 import StackProofs.Acceptance.WrongListen
+import StackProofs.Acceptance.WrongLost
 import StackProofs.Acceptance.WrongJumboFragment
 import StackProofs.Acceptance.WrongOldRoute
 import StackProofs.Acceptance.WrongOption
@@ -42,6 +45,8 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.right_unsent
   StackAccept.held_in_time
   StackAccept.after_r2
+  StackAccept.lost_waits
+  StackAccept.backedOff_waits
   StackAccept.replies_across
 
 #rests_on_foundations
@@ -90,6 +95,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.ignoresReset_refuted
   StackAccept.dropsData_refuted
   StackAccept.oneSyn_refuted_by_a_second_dial
+  StackAccept.given_up_at_the_old_limit_refuted
   StackAccept.staleRefusal_refuted
   StackAccept.neverSends_refuted
   StackAccept.stopsAt_refuted
@@ -110,6 +116,9 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.stopsAtEveryEcho_refuted
   StackAccept.neverResends_refuted
   StackAccept.waitsForR2_refuted
+  StackAccept.lost_silent_refuted
+  StackAccept.expired_refuted
+  StackAccept.backedOff_refuted
   StackAccept.outlivesR2_refuted
   StackAccept.onlyPutsOff_refuted
   StackAccept.crossedUnanswered_refuted

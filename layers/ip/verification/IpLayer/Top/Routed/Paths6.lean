@@ -66,7 +66,7 @@ private theorem firstHop_only6 {cfg : HostConfig} {paths : HostPaths} {k : PathK
 /-- `firstHop6_of_hop6` from `RoutedPaths`: an IPv6 first hop reads no IPv4 entry. -/
 theorem RoutedPaths.firstHop6 {c : Config} {redirect : Option (U32 × U32 × U8 × U32)}
     {paths : HostPaths} (h : RoutedPaths c redirect paths)
-    (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (src : List UInt8) (dst : U128) (tos : Nat) :
     match hop6Of c.gateway6 e6 dst with
     | some y =>

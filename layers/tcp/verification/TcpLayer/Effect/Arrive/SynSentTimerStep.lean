@@ -38,12 +38,12 @@ private theorem syn_acked_timer {row next : conn.Conn B E} {seg : arrive.Seg}
     obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM (synAckedPreRefresh sampled)
     obtain rfl := Library.ok_inj (refresh.symm.trans shaped)
     obtain ⟨now, send, cold, handoff, since, persist, len⟩ := same
-    have clock : set.now = row.now := now.trans (congrArg (·.2.2.2.1.2.2.2.2) storage)
+    have clock : set.now = row.now := now.trans (congrArg (·.2.2.2.1.2.2.2.2.2) storage)
     have una : set.send.una = row.send.una := congrArg conn.Sending.una (send.trans frame.send)
-    have since : set.retrans.una_since = row.now := since.trans (congrArg (·.2.2.2.1.2.2.2.2) storage)
+    have since : set.retrans.una_since = row.now := since.trans (congrArg (·.2.2.2.1.2.2.2.2.2) storage)
     have kept : TimerRuns set row :=
       ⟨clock,
-        (congrArg conn.SendCold.ts_bytes_at cold).trans (congrArg (·.2.2.2.1.2.2.2.1) storage),
+        (congrArg conn.SendCold.ts_bytes_at cold).trans (congrArg (·.2.2.2.1.2.2.2.2.1) storage),
         (congrArg conn.Sending.max send).trans (congrArg conn.Sending.max frame.send),
         (congrArg conn.Sending.iss send).trans (congrArg conn.Sending.iss frame.send),
         (congrArg UScalar.val una).ge,

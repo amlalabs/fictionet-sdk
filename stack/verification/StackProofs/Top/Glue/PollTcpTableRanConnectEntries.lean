@@ -38,7 +38,7 @@ theorem tcp_retry_ephemeral_entries
     ∀ {calls : HostCalls} {es : Slice sockets.TcpEntry}, tcpRetryEphemeralCalls tcp ts slot ends tries = ok calls →
       tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es →
       ∃ es', TcpTableAfter tcp ts es calls ts' es' ∧
-        TcpOpenCalls (ActiveOpenFrom slot ends EphemeralPort) slot calls result := by
+        TcpOpenCalls (ActiveOpenFrom slot ends EphemeralPort) slot False calls result := by
   induction ran with
   | over counted done =>
     intro calls es named read
@@ -54,7 +54,7 @@ theorem tcp_retry_ephemeral_entries
     cases Library.ok_inj named
     obtain ⟨es', left, made⟩ := tcp_ask_open_entries entriesLaw TcpTop.host_call_open_active_answer
       (StackEffect.tcpSockets_open_active_once_ran opened) firstNamed read
-    exact ⟨es', left, made.mono fun _ is => ⟨_, ⟨_, drawn⟩, is⟩⟩
+    exact ⟨es', left, made.mono (fun _ is => ⟨_, ⟨_, drawn⟩, is⟩) id⟩
   | more counted less drawn add opened _ ih =>
     intro calls es named read
     unfold tcpRetryEphemeralCalls at named
@@ -64,7 +64,7 @@ theorem tcp_retry_ephemeral_entries
     cases Library.ok_inj named
     obtain ⟨_, left, made⟩ := tcp_ask_open_entries entriesLaw TcpTop.host_call_open_active_answer
       (StackEffect.tcpSockets_open_active_once_ran opened) firstNamed read
-    replace made := made.mono (more := ActiveOpenFrom slot _ EphemeralPort) fun _ is => ⟨_, ⟨_, drawn⟩, is⟩
+    replace made := made.mono (more := ActiveOpenFrom slot _ EphemeralPort) (fun _ is => ⟨_, ⟨_, drawn⟩, is⟩) id
     obtain ⟨es', more, last⟩ := ih restNamed left.read
     exact ⟨es', left.trans more, .after made last⟩
 
@@ -79,7 +79,7 @@ theorem tcp_open_active_entries
     (named : tcpOpenActiveCalls tcp ts slot ends drawn = ok calls)
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
     ∃ es', TcpTableAfter tcp ts es calls ts' es' ∧
-      TcpOpenCalls (ActiveOpenFrom slot ends (ConnectPort ends.local.port drawn)) slot calls result := by
+      TcpOpenCalls (ActiveOpenFrom slot ends (ConnectPort ends.local.port drawn)) slot False calls result := by
   obtain ⟨opened, mid, once, rest⟩ := StackEffect.tcpSockets_open_active_ran run
   unfold tcpOpenActiveCalls at named
   obtain ⟨first, firstNamed, named⟩ := Library.bind_ok_inv named
@@ -87,7 +87,7 @@ theorem tcp_open_active_entries
   obtain ⟨es1, left, made⟩ := tcp_ask_open_entries entriesLaw TcpTop.host_call_open_active_answer
     (StackEffect.tcpSockets_open_active_once_ran once) firstNamed read
   replace made := made.mono (more := ActiveOpenFrom slot ends (ConnectPort ends.local.port drawn))
-    fun _ is => ⟨_, .inl rfl, is⟩
+    (fun _ is => ⟨_, .inl rfl, is⟩) id
   rcases rest with ⟨no, rfl, rfl⟩ | ⟨rfl, rfl, tries⟩
   · simp only [no, Bool.false_eq_true, ↓reduceIte] at named
     cases Library.ok_inj named
@@ -95,7 +95,7 @@ theorem tcp_open_active_entries
   · obtain ⟨rest, restNamed, named⟩ := Library.bind_ok_inv named
     cases Library.ok_inj named
     obtain ⟨es', more, last⟩ := tcp_retry_ephemeral_entries entriesLaw tries restNamed left.read
-    exact ⟨es', left.trans more, .after made (last.mono fun _ ⟨port, given, is⟩ => ⟨port, .inr ⟨rfl, given⟩, is⟩)⟩
+    exact ⟨es', left.trans more, .after made (last.mono (fun _ ⟨port, given, is⟩ => ⟨port, .inr ⟨rfl, given⟩, is⟩) id)⟩
 
 /-- What `connect` leaves up to the end of its `open_active`: the ABORT where the state asks for one, then the open. -/
 theorem tcp_connect_open_entries
@@ -110,13 +110,15 @@ theorem tcp_connect_open_entries
     (secondNamed : tcpOpenActiveCalls tcp { mid with host } slot ends drawn = ok second)
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
     ∃ es', TcpTableAfter tcp ts es (first ++ second) last es' ∧
-      TcpOpenCalls (ActiveOpenFrom slot ends (ConnectPort ends.local.port drawn)) slot (first ++ second) opened := by
+      TcpOpenCalls (ActiveOpenFrom slot ends (ConnectPort ends.local.port drawn)) slot (tcpConnectAborts state = true)
+        (first ++ second) opened := by
   obtain ⟨left, before⟩ : TcpTableAfter tcp ts es first { mid with host } es ∧
-      ∀ c ∈ first, TcpUnopened (ActiveOpenFrom slot ends (ConnectPort ends.local.port drawn)) slot c := by
+      ∀ c ∈ first, TcpUnopened (ActiveOpenFrom slot ends (ConnectPort ends.local.port drawn)) slot
+        (tcpConnectAborts state = true) c := by
     split at aborted
     next yes =>
       rw [ite_eq_left yes] at firstNamed
-      obtain ⟨left, before⟩ := tcp_abort_before_open_entries aborted firstNamed read
+      obtain ⟨left, before⟩ := tcp_abort_before_open_entries yes aborted firstNamed read
       exact ⟨{ left with }, before⟩
     next no =>
       rw [ite_eq_right no] at firstNamed
@@ -124,7 +126,7 @@ theorem tcp_connect_open_entries
       cases Library.ok_inj firstNamed
       exact ⟨.of_same read (List.forall_mem_nil _), List.forall_mem_nil _⟩
   obtain ⟨es', more, made⟩ := tcp_open_active_entries entriesLaw open_ secondNamed left.read
-  exact ⟨es', left.trans more, .after before made⟩
+  exact ⟨es', left.trans more, .after before (made.mono (fun _ => id) False.elim)⟩
 
 /-- What `connect` leaves in the table and context when it answers `Ok ()`: at the handle's row, the
 entry has `opened := some nm.generation`, `listen := ⟨none, 0⟩`, `icmp := none`, `abandoned := 0`,
@@ -187,7 +189,8 @@ theorem public_tcp_connect_ok_entries
       tcp_finish_open_entries entriesLaw left ended.2 postNamed
     refine ⟨frame, set, count, now, epoch, slot, nm, source, drawn, port, es', pre, post, row, here, chosen,
       fun undrawn => ?_, fun wasDrawn => ?_, read', length, wrote, others, by rw [is], fun c mem =>
-        (tcpUnopened_iff.mp (before c mem)).imp_right (.imp_left fun ⟨_, e, ⟨from_, _, rfl⟩, is⟩ =>
+        (tcpUnopened_iff.mp ((before c mem).mono (fun _ => id) fun _ => trivial)).imp_right
+          (.imp_left fun ⟨_, e, ⟨from_, _, rfl⟩, is⟩ =>
           ⟨from_, e, is⟩), sets, given⟩
     · rcases StackEffect.tcpConnectPort_ran port_ with ⟨-, initial_, -⟩ | ⟨isDrawn, -⟩
       · exact (from_.resolve_right fun next => by cases undrawn.symm.trans next.1).trans initial_

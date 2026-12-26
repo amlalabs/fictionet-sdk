@@ -109,6 +109,7 @@ def CloseRefused (o : Offsets) (s : Settings) (r : Records) (g : Program) (h : s
   | .unknownHandle => h ∉ g.tcps
   | .noConnection => h ∈ g.tcps ∧ ∀ nm, g.nm h = some nm → Over o s r nm
 
+open Classical in
 /-- What a TCP call told its caller. `calls` is what TCP's record says the user did in
 it, `r` the records after it; `g` is what the program knew, and `g'` what it knows now. -/
 def TellsTcp (o : Offsets) (s : Settings) (r : Records) (step : Step) (calls : List UserCall) (g g' : Program) :
@@ -153,7 +154,9 @@ def TellsTcp (o : Offsets) (s : Settings) (r : Records) (step : Step) (calls : L
   | .tcpRemove h (.Ok ()) => h ∈ g.tcps ∧ Ends o s r calls (g.nm h) .aborted ∧ g' = g.withoutTcp h
   | .tcpAbort h (.Err _) | .tcpRelease h (.Err _) | .tcpRemove h (.Err _) => h ∉ g.tcps ∧ calls = [] ∧ g' = g
   | .tcpOptions h asked (.Ok ()) => h ∈ g.tcps ∧
-      g' = { g with options := put g.options h asked, answered := put g.answered h none } ∧
+      g' = { g with
+        options := put g.options h asked, answered := put g.answered h none
+        timeout := put g.timeout h (if ∃ nm, g.nm h = some nm ∧ Over o s r nm then g.timeout h else asked.timeout) } ∧
       asked.hop_limit ≠ some 0#u8 ∧
       (∀ c ∈ calls, (∃ n v, c = .set n v ∧ g.nm h = some n) ∨ ∃ call why, c = .refused call why) ∧
       ∀ nm, g.nm h = some nm → RunsWith (userCalls r.tcpEvents) nm asked

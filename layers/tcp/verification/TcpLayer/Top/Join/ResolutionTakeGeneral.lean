@@ -108,29 +108,30 @@ private theorem arrive_at (steps : ArriveSteps mem Ready Taken) (laws : TcpStora
     | none => exact written
     | reset _ _ owe => exact taken_rows written (rows_of_owe_with_ts owe)
 
-/-- A take that finds a row ticks it first, and then does the rest from the rows as the tick left them. -/
+/-- A take that finds a row ticks it first. -/
 theorem since_tick (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem) {i : Usize}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {syns : Syns}
     {ce : Bool} {now : U64} {mtu : U32} {out : Arrived}
     (run : Found mem before network bytes decoded seg syns ce now mtu (ok (some i)) out after) :
     ∃ closed ticked, Tcp.tick_row_for_take mem before i now = ok (closed, ticked) ∧
-      ∀ start, RowsRel mem (fun _ => Ready) start ticked → RowsRel mem (fun _ => Taken) start after := by
+      RowsRel mem (fun _ => Taken) ticked after := by
+  have start (at_ : Tcp M Bf Rn Rw Ow) : RowsRel mem (fun _ => Ready) at_ at_ := .of_rows (fun _ => steps.refl) rfl
   cases run with
   | untaken find | cookie find | closed find => cases Library.ok_inj find
   | row find tick confirm arrival | moved find tick _ confirm arrival =>
     obtain rfl := Option.some.inj (Library.ok_inj find)
-    refine ⟨_, _, tick, fun _ held => ?_⟩
-    have ready := steps.confirm_cookie laws held confirm
+    have ready := steps.confirm_cookie laws (start _) confirm
+    refine ⟨_, _, tick, ?_⟩
     cases arrival with
     | refused | refusedSyn => exact steps.none_taken ready
     | taken _ _ _ hand take => exact steps.arrive_at laws (steps.hand_off laws ready hand) take
   | gone find tick _ overflow | goneCookie find tick _ overflow =>
     obtain rfl := Option.some.inj (Library.ok_inj find)
-    exact ⟨_, _, tick, fun _ held => taken_rows (steps.none_taken held) (rows_of_cookie_overflow overflow)⟩
+    exact ⟨_, _, tick, taken_rows (steps.none_taken (start _)) (rows_of_cookie_overflow overflow)⟩
   | goneClosed find tick _ overflow _ _ _ _ _ owe =>
     obtain rfl := Option.some.inj (Library.ok_inj find)
-    exact ⟨_, _, tick, fun _ held => taken_rows (steps.none_taken held)
+    exact ⟨_, _, tick, taken_rows (steps.none_taken (start _))
       ((rows_of_owe_with_ts owe).trans (rows_of_cookie_overflow overflow))⟩
 
 private theorem found (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem)
@@ -147,7 +148,7 @@ private theorem found (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLa
     exact taken_rows (steps.none_taken held) ((rows_of_owe_with_ts owe).trans (rows_of_cookie_overflow overflow))
   | row find | moved find | gone find | goneCookie find | goneClosed find =>
     obtain ⟨_, _, tick, since⟩ := steps.since_tick laws (find ▸ whole)
-    exact since _ (steps.tick_row laws held tick)
+    exact steps.then_taken (steps.tick_row laws held tick) since
 
 theorem take_general_with_mtu (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem)
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}

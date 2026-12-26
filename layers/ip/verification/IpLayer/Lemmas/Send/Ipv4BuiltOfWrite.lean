@@ -35,14 +35,14 @@ theorem ipWire_eq_wire (l : List U8) : RfcFormIpReading.ipWire l = wire l := rfl
 
 /-- EMTU_S of a path: the PMTU estimate for IPv6 (RFC 8201), the link MTU for
 IPv4 (no RFC 1191 discovery). -/
-theorem sendLimit_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem sendLimit_hostOf (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (st : HostPaths) (k : PathKey) :
     st.sendLimit (hostOf c e4 e6 g4 g6) k =
       if k.ipv6 then st.estimate (hostOf c e4 e6 g4 g6) k else c.mtu.val := by
   unfold HostPaths.sendLimit discovers
   cases k.ipv6 <;> simp [hostOf, RfcFormIpReading.ipHostOf]
 
-theorem sendLimit_cfg6_v4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem sendLimit_cfg6_v4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (q : Whole.State) (w : Bytes) :
     q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key4 w) = c.mtu.val := by
   simp [HostPaths.sendLimit, discovers, Whole.key4, Whole.State.cfg6,
@@ -50,7 +50,7 @@ theorem sendLimit_cfg6_v4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 
 /-- IPv6 path estimates allow at least the configured lower bound. The link
 and the payload length field separately cap what can be sent now. -/
-theorem sendLimit6_bounds {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem sendLimit6_bounds {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     (hp : PathsInv c redir st) {k : PathKey} (hk : k.ipv6 = true) :
     min c.mtu.val 1280 ≤ st.sendLimit (hostOf c e4 e6 g4 g6) k ∧
@@ -58,7 +58,7 @@ theorem sendLimit6_bounds {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
   rw [sendLimit_hostOf, ite_eq_left_of_eq_true _ _ (eq_true hk)]
   exact IpLayerPmtu.estimate_bounds _ c.mtu.val rfl hp.2.1 hk
 
-theorem cfg6_pmtuPath6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem cfg6_pmtuPath6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (q : Whole.State) :
     (q.cfg6 (hostOf c e4 e6 g4 g6)).pmtuPath6 = Whole.pmtuPath6For q.pmtu6Slots := by
   change (if q.pmtu6Slots = 61 then RfcFormIpReading.ipPmtuPath6 else _) = _
@@ -71,7 +71,7 @@ theorem cfg6_pmtuPath6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   · rw [ite_eq_right default]
 
 /-- A path's send limit comes from its configured bucket or the link ceiling. -/
-theorem sendLimit6_entry {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem sendLimit6_entry {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} (q : Whole.State) {t : List Pmtu6}
     (ht : t.length = q.pmtu6Slots) (width : q.pmtu6Slots ≤ 256 ^ 16)
     (hst : q.paths.paths = IpLayerPmtu.pmtuPaths t) {k : PathKey} (hk : k.ipv6 = true) :
@@ -89,7 +89,7 @@ theorem sendLimit6_entry {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
       (cfg6_pmtuPath6 c e4 e6 g4 g6 q) discovery ht (Nat.pos_of_ne_zero empty) width hst hk
     exact limit.trans estimate
 
-theorem fitsCurrentLink6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem fitsCurrentLink6 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {q : Whole.State} {k : PathKey} (hk : k.ipv6 = true) {n : Nat}
     (learned : IpLayerPmtu.PmtuShape c.mtu.val q.paths.paths) (small : n ≤ min c.mtu.val 1280)
     (floor : min c.mtu.val 1280 ≤ (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6)
@@ -113,7 +113,7 @@ link MTU and the estimate of any IPv6 path to `d`, less the 40-octet header
 (RFC 8201 5.4). With nothing learned the estimates read the same at every clock. -/
 theorem payload_max6_read
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (pmtu : Pmtu6Related mem s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths) (pmax : PayloadMax c e4 e6 g4 g6 s q)
     (least : 68 ≤ c.mtu.val)
@@ -174,7 +174,7 @@ theorem payload_max6_read
 /-- The same under `IpInv`. -/
 theorem payload_max6_at
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (T : U64) (aged : s.host.has_pmtu6 = true → q.aged = T.val)
     (d : U128) (src : List UInt8) (tos : Nat) :
@@ -188,7 +188,7 @@ theorem payload_max6_at
 link MTU and the estimate of any IPv6 path to `d`, less the 40-octet header (RFC 8201 5.4). -/
 theorem payload_max6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
     (d : U128) (src : List UInt8) (tos : Nat) :
@@ -197,7 +197,7 @@ theorem payload_max6_spec
         (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩)) :=
   payload_max6_at mem c e4 e6 g4 g6 s q hinv s.host.now (fun _ => aged) d src tos
 
-theorem hostOf_mdl_pos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem hostOf_mdl_pos (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) :
     0 < (hostOf c e4 e6 g4 g6).mdl := by
   simp [hostOf, RfcFormIpReading.ipHostOf]
@@ -206,7 +206,7 @@ theorem hostOf_mdl_pos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 
 /-- The run `l` extended by `ext`, the host's own events at `t` or later, ends in `q'` with nothing owed,
 reassembled or held. -/
-private structure DrainedOwed (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+private structure DrainedOwed (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (Keep : List Whole.Ev → Whole.State → Prop)
     (t : Nat) (l ext : List Whole.Ev) (q' : Whole.State) : Prop where
   runs : IpLayerRuns.Runs H ipChoices (l ++ ext) q'
@@ -220,7 +220,7 @@ private structure DrainedOwed (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (
 
 /-- Sending the first owed frame `f` (the rest `rest`) at `t`: a step to `q1` by `.out` or `.outTooBig` that
 keeps the drained state's invariants. -/
-private structure OwedStep (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+private structure OwedStep (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (redir : Option (U32 × U32 × U8 × U32)) (t : Nat) (f : StackBoundary.Frame)
     (rest : List StackBoundary.Frame) (q : Whole.State) (ev : Whole.Ev) (q1 : Whole.State) : Prop where
   step : Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices q ev q1
@@ -230,7 +230,7 @@ private structure OwedStep (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 
   held_none : q1.held = none
   paths_inv : PathsInv c redir q1.paths
 
-private theorem drain_owed (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+private theorem drain_owed (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32))
     (Keep : List Whole.Ev → Whole.State → Prop)
     (keeps : DrainKeeps H (hostOf c e4 e6 g4 g6) ipChoices (OwedFrameOk c e4 e6 g4 g6 redir) Keep) :
@@ -344,7 +344,7 @@ abbrev LogOnTime (H : Whole.Hosts) (l : List Whole.Ev) : Prop :=
 /-- In a related state no slot is finished (the finished slot of a run is the held one, and none is held). -/
 theorem IpInv0.unfinished
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {q : Whole.State} {H : Whole.Hosts}
     (hrun : IpLayerRuns.Runs H ipChoices l q)
     (hinv : IpInv0 mem c e4 e6 g4 g6 s q) :
@@ -356,7 +356,7 @@ theorem IpInv0.unfinished
 
 theorem IpInv.unfinished
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {q : Whole.State} {H : Whole.Hosts}
     (hrun : IpLayerRuns.Runs H ipChoices l q)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
@@ -392,7 +392,7 @@ then send what is owed. Whatever the draining events keep (`DrainKeeps`) holds o
 the finished log. -/
 theorem drain_of_not_overdue
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (q : Whole.State)
     (hH : H.now q = hostOf c e4 e6 g4 g6)
@@ -456,7 +456,7 @@ theorem drain_of_not_overdue
 `t` (`drain_of_not_overdue`). -/
 theorem recoverable_of_not_overdue
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (q : Whole.State)
     (hH : H.now q = hostOf c e4 e6 g4 g6)
@@ -518,7 +518,7 @@ theorem not_overdue_of_recoverable_sound (H : Whole.Hosts)
 unfinished reassemblies are sound, to the related state `(l ++ es, q)`. -/
 theorem onTime_of_runs_sound
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l es : List Whole.Ev) (q0 q : Whole.State)
     (hrun0 : IpLayerRuns.Runs H ipChoices l q0)
@@ -658,7 +658,7 @@ theorem initialization6_eq (rq r : fictionet_interface_datagrams.IpSend U32 Unit
 
 /-- `ipv4.write` of the request's header into `out` gives `out'`, whose first 20 octets encode the
 IPv4 datagram `dg` the spec builds from the request and the payload after them. -/
-structure Ipv4BuiltOfWrite (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+structure Ipv4BuiltOfWrite (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (s d : Std.Array U8 4#usize)
     (out : Slice U8) (clockMs : Nat) (out' : Slice U8) (dg : Ipv4Datagram)
@@ -683,7 +683,7 @@ structure Ipv4BuiltOfWrite (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (floorHeld := floorHeld)
 
 /-- Writing the selected DF bit and identification into `out` builds an IPv4 datagram. -/
-theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (s d : Std.Array U8 4#usize)

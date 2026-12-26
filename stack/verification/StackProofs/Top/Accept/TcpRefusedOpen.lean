@@ -22,17 +22,17 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {n 
   {g : Program} {r : Records} {handle : sockets.TcpHandle} {calls : List (TcpSettleCall × TcpSettleAnswer)}
 
 /-- A refused open made OPENs that were refused, and an ABORT of the connection the handle had. -/
-theorem StandsWith.around_of_refused {opens : Usize → Prop} {next : p.TcpTable}
+theorem StandsWith.around_of_refused {opens aborts : Usize → Prop} {next : p.TcpTable}
     (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
     (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls next)
     (unopened : ∀ c ∈ calls, ∃ slot, sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot) ∧
-      TcpUnopened (opensCall · = true) slot c) :
+      TcpUnopened (opensCall · = true) slot (aborts slot) c) :
     ∀ c ∈ userCalls (tcpHostEvents calls), AroundOpen (g.nm handle) none c := by
   cases calls with
   | nil => exact List.forall_mem_nil _
   | cons first rest =>
     obtain ⟨slot, row, -⟩ := unopened first (.head _)
-    have here : ∀ c ∈ first :: rest, TcpUnopened (opensCall · = true) slot c := fun c mem => by
+    have here : ∀ c ∈ first :: rest, TcpUnopened (opensCall · = true) slot (aborts slot) c := fun c mem => by
       obtain ⟨_, again, is⟩ := unopened c mem
       cases Library.ok_inj (row.symm.trans again)
       exact is

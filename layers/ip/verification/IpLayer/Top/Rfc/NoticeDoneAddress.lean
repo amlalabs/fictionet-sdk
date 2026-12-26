@@ -37,7 +37,7 @@ theorem report_router (v : Whole.Six) (r : StackBoundary.AddressReport) : (v.rep
 
 /-- What `notice_address_done` says of a report `r_`, from the related state `(s, q)`. -/
 def AddressDone (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev)
     (h : List IpEv) (q : Whole.State) (now : U64) (r_ : fictionet_interface_packets.AddressReport) : Prop :=
   let r := RfcFormIpReading.ipAddressReportOf r_
@@ -52,12 +52,13 @@ def AddressDone (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole
       (q.six.report r).configured = IpLayerSend.configuredOf six1 ∧
       IpLayerSix.Apply6Post mem { s with host := { s.host with six := six1 } } (callNow now) q.owed s2 ∧
       NoticeDone mem H { c with gateway6 := IpLayerSix.gatewayOf six1 } e4
-        (IpLayerSix.assignedFrom six1 0) g4 g6 ct s l h now (.Address r_) (.linkAddress r) s'
+        ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩ g4 g6 ct s l h now (.Address r_) (.linkAddress r) s'
         { q with
           six := { q.six.report r with held := (q.six.report r).assigned }
           paths := { q.paths with routes := q.paths.routes.filter (fun e => !e.key.ipv6) }
           owed := q.owed.filterMap
-            (IpLayerDropTo.revalidate_frame6 (IpLayerSix.gatewayOf six1) (IpLayerSix.assignedFrom six1 0)) } ∧
+            (IpLayerDropTo.revalidate_frame6 (IpLayerSix.gatewayOf six1)
+              ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩) } ∧
       s' = { s2 with deferred_at := s'.deferred_at, retry := s'.retry })
 
 /-- From what the scan of a report does: it returns the table `six1`, which differs from IP's
@@ -67,7 +68,7 @@ scan reports no change (`same`), and changes what `rfc/ip` reads when it reports
 theorem address_done_of_scan (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     (hH : HostsOf H c₀ e4 g4 g6) {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev}
-    {h : List IpEv} {c : Config} {e6 : List Cidr6} (hc : GatewayOf c₀ c) {q : Whole.State}
+    {h : List IpEv} {c : Config} {e6 : Addresses6} (hc : GatewayOf c₀ c) {q : Whole.State}
     (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
     (now : U64) (r_ : fictionet_interface_packets.AddressReport)
     (six1 : Configured6) (ch : Bool)
@@ -180,7 +181,7 @@ state is exactly the reconfigured one (`AddressDone`). -/
 theorem notice_address_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     (hH : HostsOf H c₀ e4 g4 g6) {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev}
-    {h : List IpEv} {c : Config} {e6 : List Cidr6} (hc : GatewayOf c₀ c) {q : Whole.State}
+    {h : List IpEv} {c : Config} {e6 : Addresses6} (hc : GatewayOf c₀ c) {q : Whole.State}
     (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
     (now : U64) (r_ : fictionet_interface_packets.AddressReport) :
     AddressDone mem H c e4 e6 g4 g6 ct s l h q now r_ := by

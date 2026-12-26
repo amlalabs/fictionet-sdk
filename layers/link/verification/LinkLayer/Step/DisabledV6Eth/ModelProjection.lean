@@ -973,6 +973,7 @@ theorem stateInv_replace_nd {c : _root_.Link.Calls.Config} {s1 s2 : ArrayLink}
     nd_cooldown := by rw [hnd, hnow]; exact inv1.nd_cooldown
     owedNs_perm := by rw [hnd]; exact inv1.owedNs_perm
     nsTimes_bound := by rw [hnd]; exact inv1.nsTimes_bound
+    ns_sourced := by rw [hnd]; exact inv1.ns_sourced
     retransChangedAt_le := by rw [hnow]; exact inv1.retransChangedAt_le
     router_told := by rw [hnd]; exact inv1.router_told
     routers_eq := by rw [hnd]; exact inv1.routers_eq

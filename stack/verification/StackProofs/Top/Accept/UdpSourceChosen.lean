@@ -27,7 +27,7 @@ private theorem source_six (reached : PublicReached p state m) (dst : U128) :
       (answer = none → ∀ a, IpHas state.ifaceState.stack.ip (.V6 a) → (core.num.U128.from_be_bytes a).val ≠ 0 →
         FictionetSpec.Ip.v6IsMulticast (core.num.U128.from_be_bytes a).val = true) := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
-  obtain ⟨table, read, fits, -⟩ := at_.inv.shadowRouted.addr6
+  obtain ⟨table, read, fits, -⟩ := at_.inv.addr6
   obtain ⟨answer, run, own, none_⟩ := IpLayerRoutes.source_for6_held (host := state.ifaceState.stack.ip.host)
     ⟨table, read, fits, rfl⟩ at_.inv.sixLen dst
   have has (a : U128) := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _ _) state.ifaceState.stack.ip.host table

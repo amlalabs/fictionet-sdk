@@ -28,7 +28,7 @@ private theorem echo_bind {α β : Type} {x : Result α} {a : α}
 answered from the address asked, to a first hop of the answer's own path; or the route that took
 that address in has ended, and nothing is sent. -/
 theorem native_v4_deliver_echo_routed
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)

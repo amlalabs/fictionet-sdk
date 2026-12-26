@@ -104,7 +104,7 @@ private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicMo
     cases Library.ok_inj (ipRan'.symm.trans ipRan)
     have asked : room.length = plan.total.val - plan.link_len.val := by
       rw [Slice.length, used, List.length_drop, List.length_take, Nat.min_eq_left fits]
-    have owes : IpLayerQueue.Owes (ipMem p.R p.MB) ready.ip.host.icmp last.q.owed := atEnd.inv.shadowRouted.owed
+    have owes : IpLayerQueue.Owes (ipMem p.R p.MB) ready.ip.host.icmp last.q.owed := atEnd.inv.owed
     obtain ⟨f, plain, -, bytes⟩ :=
       owes.next (IpLayerTop.ipNativeRoutedRuns_notTcp atEnd.runsInit) front (asked.trans size) ran
     have room_ : linkHeader turn.iface.stack.link.medium = plan.link_len.val := by
@@ -123,22 +123,53 @@ private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicMo
     · omega
     · exact plain names.2.2.1
 
-/-- **A SYN of a flow in a frame of a call** is one that TCP gave IP in the call, and the flow leaves the host. -/
-theorem gave_syn {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
-    {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
-    {step : Step} (ordered : call.Ordered m next seen entries calls) (ran : RunStepOf call step) {frame : List U8}
+variable {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
+  {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
+  {step : Step} {frame : List U8}
+
+/-- A SYN in a frame of a call is in the frame of a transport's step. -/
+private theorem syn_of_transport (ordered : call.Ordered m next seen entries calls) (ran : RunStepOf call step)
     (wrote : frame ∈ step.wrote) (syn : CarriesSyn m.base.medium frame flow seq) :
-    GaveSyn (PublicObservation.tcpSteps seen) flow seq (windowIn m.base.medium frame flow) ∧ flow.LeavesHost := by
+    ∃ (row : PublicStepRow p) (turn : p.TransportTurn) (part during : List (PublicObservation p)) (now : time.Instant)
+      (by_ : IpCallAt p.R p.MB) (write : DeviceTransmitFrame p.D), row.Stands ∧ part ++ during <+: seen ∧
+      m.Follows part row.before ∧ row.before.Follows during row.after ∧ row.step.kind.turn = some turn ∧
+      WroteBy p now (row.step.kind, by_) write ∧ by_ ∈ row.step.calls ∧ write.operation.emitted.val = frame := by
   obtain ⟨rows, listed, steps⟩ := ordered.valid.ipSteps
   obtain ⟨⟨_, _⟩, writing, _, _, by_, rfl⟩ := LinkMtu.forall₂_mem_left (steps_wrote listed ran).flip wrote
   obtain ⟨row, inside, rfl, among⟩ := row_of_writing writing
   obtain ⟨stands, part, during, within, first, follows⟩ := rows_stand steps.models row inside
-  rw [← first.base] at syn ⊢
   rcases by_.lower_or_turn with ⟨turn, _, kind, made⟩ | ⟨turn, kind⟩
   · obtain ⟨_, reached⟩ := stands.starts turn (by rw [kind]; rfl)
-    rw [← reached.lower.medium] at syn
+    rw [← first.base, ← reached.lower.medium] at syn
     exact (lower_not_syn reached (by simp [ipCallsWriting, by_.1]) made syn).elim
-  · obtain ⟨gave, leaves⟩ := gave_of_transport stands follows kind by_ among syn
-    exact ⟨gave.mono (((List.sublist_append_right ..).trans within.sublist).filterMap _).subset, leaves⟩
+  · exact ⟨row, turn, part, during, _, _, _, stands, within, first, follows, kind, by_, among, rfl⟩
+
+/-- **A SYN of a flow in a frame of a call** is one that TCP gave IP in the call, and the flow leaves the host. -/
+theorem gave_syn (ordered : call.Ordered m next seen entries calls) (ran : RunStepOf call step)
+    (wrote : frame ∈ step.wrote) (syn : CarriesSyn m.base.medium frame flow seq) :
+    GaveSyn (PublicObservation.tcpSteps seen) flow seq (windowIn m.base.medium frame flow) ∧ flow.LeavesHost := by
+  obtain ⟨_, _, _, _, _, _, _, stands, within, first, follows, kind, by_, among, rfl⟩ :=
+    syn_of_transport ordered ran wrote syn
+  rw [← first.base] at syn ⊢
+  obtain ⟨gave, leaves⟩ := gave_of_transport stands follows kind by_ among syn
+  exact ⟨gave.mono (((List.sublist_append_right ..).trans within.sublist).filterMap _).subset, leaves⟩
+
+/-- On Ethernet its source is the address that Link has in the call. -/
+theorem syn_source (ordered : call.Ordered m next seen entries calls) (ran : RunStepOf call step)
+    (wrote : frame ∈ step.wrote) (syn : CarriesSyn m.base.medium frame flow seq) (ethernet : m.base.medium = .Ethernet) :
+    ∃ part state model, part <+: seen ∧ m.Follows part model ∧ PublicReached p state model ∧
+      (frame.drop 6).take 6 = state.ifaceState.stack.link.address.val := by
+  obtain ⟨_, turn, _, _, _, _, write, stands, within, first, follows, kind, by_, -, rfl⟩ :=
+    syn_of_transport ordered ran wrote syn
+  obtain ⟨_, _, _, _, -, -, frame⟩ := stands.frame kind by_
+  obtain ⟨_, reached⟩ := stands.starts turn (IpStepKind.states_of_turn kind)
+  obtain ⟨-, -, -, _, there⟩ := stands.transport turn kind
+  refine ⟨_, _, _, within, first.trans follows, there, ?_⟩
+  have framed := frame.framed
+  rw [reached.lower.medium.trans (first.base ▸ ethernet)] at framed
+  generalize write.operation.emitted.val = bytes at framed ⊢
+  cases framed
+  rw [Machines.Calls.pad, List.append_assoc, List.append_assoc, List.append_assoc, List.drop_left' (by simp),
+    List.take_left' (by simp)]
 
 end StackAccept

@@ -4,8 +4,8 @@ import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedConfigure
 import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollPublicPollEquations
-import StackProofs.Top.Glue.PollPublicIngressSingleRun
 import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
+import StackProofs.Top.Glue.PollPublicIngressSingleRun
 
 /-! # The polling calls
 

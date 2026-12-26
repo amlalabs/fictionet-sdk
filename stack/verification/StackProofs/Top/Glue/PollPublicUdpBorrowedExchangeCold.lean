@@ -27,7 +27,8 @@ premise:
    `WouldBlock` on both handles and `¬ BorrowedUdpReceiveObserved`;
 5. first actual `InterfaceOf.poll`: executes `sync_sockets_slow` before the
    first emitted frame, writing `device_mtu = 1500#u32 = iface1.cx.device_ip_mtu`,
-   installing `source4 = 192.0.2.1`, `size4_max = 1480`, `size6_max = 1460`, promoting `.Unchecked -> .Held`
+   installing `source4 = 192.0.2.1`, `size4_max = 1480`, `size6_max = 1460`,
+   promoting `.Unchecked -> .Held`
    while keeping the source `192.0.2.1`, and emits `pkt` into
    `bareIpLoopbackDevice` (`⟨[pkt], none⟩`) with `Ipv4Encodes` and `Udp.Encodes`;
 6. second actual `InterfaceOf.poll`: receives `pkt` from `bareIpLoopbackDevice`,

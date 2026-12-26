@@ -28,7 +28,7 @@ open scoped Classical
 (unconditional, handling `Icmp4HasError .shortQuote`, `quotedProtocol = none`,
 and `quotedProtocol = some pr` including `pr = 1`). -/
 theorem answer4_of_error_kind
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (t : Nat) (st : HostPaths) (w : List UInt8) (link : StackBoundary.LinkCast)
     (d_m : Ipv4Datagram) (hdm : ipv4Meaning w = some d_m) (hdm_pay : d_m.payload = payload4 w)
     (spec_c : Option (List UInt8)) (hspec_c : SpecDest (hostOf c e4 e6 g4 g6) false (destination4 w) spec_c)

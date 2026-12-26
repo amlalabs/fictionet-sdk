@@ -19,7 +19,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {s : StackDriven.IpState R MB}
   {st : IpEvolvedState} {most : Nat} {p : Slice U8}
 
@@ -50,7 +50,7 @@ theorem echo_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
     exact plain_held plain.taken
   have icmp : v4Protocol (wire p.val) = 1 := by
     rw [show wire p.val = ipWire p.val from rfl, v4Protocol, byteAt_ipWire, protocol]
-  have payload : payload4 (wire p.val) = ipWire (p.val.drop 20) := payload_plain plain.taken
+  have payload : payload4 (wire p.val) = ipWire (p.val.drop 20) := payload_plain plain
   obtain ⟨cast, classRun, -, -, ours, -⟩ := class4_hostTaking4 ready1.inv info .Unicast
   obtain rfl : cast = .Ours := ours.mpr (by rw [cfg]; exact ⟨addressed, own, by simp⟩)
   obtain ⟨host, q1, pre, host', start, delivered, result⟩ :=

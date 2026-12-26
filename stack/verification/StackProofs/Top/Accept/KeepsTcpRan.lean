@@ -95,11 +95,11 @@ structure OnRow (slot : Usize) (c : TcpSettleCall × TcpSettleAnswer) : Prop whe
   within : NumbersWithin (· = slot) c.1 c.2
 
 /-- The host calls of a call that opened the connection `nm` on the row `slot`. -/
-private theorem onRow_of_open {slot : Usize} {nm : TcpName} {asked : TcpHostCall}
+private theorem onRow_of_open {slot : Usize} {aborts : Prop} {nm : TcpName} {asked : TcpHostCall}
     {pre post : List (TcpSettleCall × TcpSettleAnswer)}
     (split : calls = pre ++ [(.inl (asked, tcpNoOctets), .inl (.Named nm, []))] ++ post)
     (opening : opensCall asked = true) (onRow : nm.row = slot)
-    (unopened : ∀ c ∈ pre, TcpUnopened (opensCall · = true) slot c)
+    (unopened : ∀ c ∈ pre, TcpUnopened (opensCall · = true) slot aborts c)
     (given : ∀ c ∈ post, ∃ setting answer, c = (.inl (.Set nm setting, tcpNoOctets), .inl (answer, [])))
     (within : ∀ c ∈ calls, NumbersWithin (· = slot) c.1 c.2) : ∀ c ∈ calls, OnRow slot c := by
   intro c mem
@@ -214,7 +214,7 @@ theorem StandsWith.keeps_opened {mid : p.Sockets} {old : sockets.TcpEntry} {befo
     (table : TcpTableOf codeOffsets s mid base r) (alike : Program.SameOthers handle g base)
     (split : calls = pre ++ [(.inl (asked, tcpNoOctets), .inl (.Named nm, []))] ++ post)
     (opening : opensCall asked = true) (onRow : nm.row = UScalar.cast .Usize handle.row)
-    (unopened : ∀ c ∈ pre, TcpUnopened (opensCall · = true) (UScalar.cast .Usize handle.row) c)
+    (unopened : ∀ c ∈ pre, TcpUnopened (opensCall · = true) (UScalar.cast .Usize handle.row) True c)
     (given : ∀ c ∈ post, ∃ setting answer, c = (.inl (.Set nm setting, tcpNoOctets), .inl (answer, [])))
     (written : TcpRowWritten mid after.sockets handle calls old { old with
       opened := some nm.generation, listen := listens.getD ⟨none, 0#u16⟩, icmp := none, abandoned := 0#u64,

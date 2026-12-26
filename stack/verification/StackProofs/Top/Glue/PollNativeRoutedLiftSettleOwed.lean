@@ -19,7 +19,7 @@ variable {R MB : Usize}
 /-- The native owed-ring settle drops exactly the oversized prefix, preserves
 the live route table, and supplies the actual remaining-frame witness. -/
 theorem settle_owed_native_routed
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -98,7 +98,7 @@ theorem settle_owed_native_routed
 
 /-- Room for an Echo Reply on `IpNativeRoutedInv`. -/
 theorem echo_room_routed
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) (clock : now.val = s.host.now.val) :

@@ -45,7 +45,7 @@ operative `IpNativeEvolvedRel` across `68..65535` and arbitrary `r4`/`r6` under
 nonempty `r4` retains `.routed` whenever cached-first-hop holds and emits
 `.routedWrap4` when an off-link static-route send has no matching persistent entry. -/
 theorem ipNativeEvolvedAt_header_v4_now
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -162,7 +162,7 @@ theorem ipNativeEvolvedAt_header_v4_now
 never collides with a cached route entry at `sendKey (sendOf rq [])`,
 discharging `IpNativeV4RefusalOperativeReady` directly. -/
 theorem ipNativeV4RefusalOperativeReady_noRoute_of_clean
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -217,9 +217,9 @@ theorem ipNativeV4RefusalOperativeReady_noRoute_of_clean
         obtain ⟨sg, _, hNone⟩ := hConf
         have hNone := senderHop4_none hNone
         unfold hop4WithStatic at hNone
-        by_cases hDir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src32.val) (natBytes 4 dst32.val) = true
+        by_cases hDir : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src32.val) (natBytes 4 dst32.val) = true
         · simp [hDir] at hNone
-        · have hDirF : direct4 (hostOf c e4 [] [] []) (natBytes 4 src32.val) (natBytes 4 dst32.val) = false :=
+        · have hDirF : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src32.val) (natBytes 4 dst32.val) = false :=
             Bool.eq_false_iff.mpr hDir
           simp [hDirF, hRedir, IpLayerHost.gatewayHop4, hRedNonBcast] at hNone
       · cases bad
@@ -230,7 +230,7 @@ discharging `.Now`, `.Later`, `.Never .Arguments`, `.Never .NoRoute`, and
 unreachable variants automatically and leaving only the residual `.TooLarge _`
 operative readiness condition when `r4 ≠ []`. -/
 theorem ipNativeEvolvedAt_header_v4_of_clean
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}

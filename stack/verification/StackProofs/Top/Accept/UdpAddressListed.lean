@@ -39,13 +39,13 @@ theorem listed_of_ipHas (reached : PublicReached p state m) (valid : AddressesHe
     have may := valid.valid6 e among
     have named : e.address = core.num.U128.from_be_bytes a := UScalar.eq_of_val_eq value
     obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
-    obtain ⟨table, read, fits, -⟩ := at_.inv.shadowRouted.addr6
+    obtain ⟨table, read, fits, -⟩ := at_.inv.addr6
     obtain ⟨_, run, found⟩ := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _ _) state.ifaceState.stack.ip.host
       table read fits (core.num.U128.from_be_bytes a))
     obtain rfl := Library.ok_inj (run.symm.trans has)
     obtain ⟨held, inside, equal⟩ := List.any_eq_true.mp found.symm
     cases Library.ok_inj read
-    refine listed6_held (by rw [six, Array.val_to_slice, ← of_decide_eq_true equal]; exact listed6 held (by simpa [withShadowSix] using inside))
+    refine listed6_held (by rw [six, Array.val_to_slice, ← of_decide_eq_true equal]; exact listed6 held inside)
       fun zero => ?_
     exact may (.inr (.inl (by rw [named, zero]; decide)))
 

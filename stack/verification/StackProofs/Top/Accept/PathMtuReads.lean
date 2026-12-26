@@ -46,7 +46,7 @@ theorem pathMtu_reads (reached : PublicReached p state m) (ip : s.ip = m.base.ip
   obtain ⟨c, _, _, _, _, st, at_⟩ := reached_ip reached
   have run_ : ControlRun s.ip (ipStart s) m.ipLog st := by
     unfold ipStart; rw [ip]; exact (at_.control reached.covered).control.any_start
-  have inv := at_.inv.toRoutedInv
+  have inv := at_.inv
   have config := at_.hostConfig_eq
   rw [← ip] at config
   have most := inv.cfgOk.mtu_le

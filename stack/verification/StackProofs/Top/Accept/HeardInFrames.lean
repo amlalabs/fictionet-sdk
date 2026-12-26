@@ -140,7 +140,7 @@ theorem upwards_le_packets (before : PublicReached p state m) (after : PublicRea
     before.crossed.lower.linked.up] at lower
   rw [handedUp_eq (List.append_cancel_left lower)]
   refine (handedUp_le (P := IpLayerTop.isUpward) (fun up out reads is => ?_) gave).trans
-    ((IpLayerTop.upwards_le_packets at_.runsInit at_.inv.shadowRouted.heldNone runs).trans ?_)
+    ((IpLayerTop.upwards_le_packets at_.runsInit at_.inv.heldNone runs).trans ?_)
   · rcases up with (_ | _) | _ <;> cases is <;> cases out <;> first | rfl | exact False.elim reads
   · change ((PublicObservation.ipSteps seen).flatMap
       (IpLayerTop.ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix).below).countP IpLayerTop.isPacket ≤ _

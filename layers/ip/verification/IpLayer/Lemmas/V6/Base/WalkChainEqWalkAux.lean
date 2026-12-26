@@ -40,7 +40,7 @@ structure WalkAgrees (cw : ChainWalk) (wk : Walk) : Prop where
     ∀ e, (e ∈ cw.soft ∨ ∃ es, cw.result = .error es ∧ e ∈ es) → FragmentError e
   no_next_error : wk = .noNext → ∀ e, (e ∈ cw.soft ∨ ∃ es, cw.result = .error es ∧ e ∈ es) → PassedOver e
 
-private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (p : Bytes) (hfit : limit6 p ≤ p.length)
     (hno_mj : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6ValidJumboField p = none)) :
     ∀ (fuel nh nhPos pos : Nat) (first : Bool),
@@ -431,7 +431,7 @@ private theorem walkChain_eq_walk_aux (c : Config) (e4 : List Cidr4) (e6 : List 
                     no_next_error := fun h => (by cases h) }
                 injection h with h1; injection h1 with h2 h3; subst h2; subst h3; rfl
 
-theorem walkChain_to_walkFrom_of_limit (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem walkChain_to_walkFrom_of_limit (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (p : Bytes) (hfit : limit6 p ≤ p.length)
     (hno_mj : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6ValidJumboField p = none))
     (hlim : walkChainOptionLimit Ipv6Walk.C 8 (payloadLength6 p) (byteAt p 6) 6 true 40
@@ -454,7 +454,7 @@ theorem walkChain_to_walkFrom_of_limit (c : Config) (e4 : List Cidr4) (e6 : List
   rw [heq_cw]
   exact hmain
 
-theorem walkChain_to_walkFrom (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem walkChain_to_walkFrom (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (p : Bytes) (hfit : limit6 p ≤ p.length)
     (hno_mj : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6ValidJumboField p = none))
     (h40 : 40 ≤ p.length) (hv6 : v6Version p = 6)

@@ -17,7 +17,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- `ipv6.write` of the request's header into `out` gives `out'`, whose header carries the request's
 addresses, traffic class and next header, with the payload after it, and is the frame the spec builds. -/
-structure Ipv6BuiltOfWrite (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+structure Ipv6BuiltOfWrite (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (s d : Std.Array U8 16#usize)
     (nh : U128) (out out' : Slice U8) : Prop where
@@ -36,7 +36,7 @@ structure Ipv6BuiltOfWrite (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     ⟨natBytes 16 nh.val, wire out'.val, rq.tos.val⟩
 
 /-- `ipv6::write` produces an `Ipv6Built` frame when the header checks pass. -/
-theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (s d : Std.Array U8 16#usize)
     (nh : U128) (out : Slice U8)
@@ -53,7 +53,7 @@ theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (hsmc : (core.num.U128.from_be_bytes s).val / 2 ^ 120 ≠ 255)
     (hs_ok : ((core.num.U128.from_be_bytes s).val = 0 ∧ Initialization6Send (sendOf rq []) = true) ∨
       ((core.num.U128.from_be_bytes s).val ≠ 0 ∧
-        e6.any (fun e => e.address == core.num.U128.from_be_bytes s) = true)) :
+        e6.held.any (fun e => e.address == core.num.U128.from_be_bytes s) = true)) :
     ∃ out', Ipv6BuiltOfWrite c e4 e6 g4 g6 rq s d nh out out' := by
   let h : fictionet_proto_ip.ipv6.Outgoing :=
     { traffic_class := rq.tos, flow_label := 0#u32, next_header := rq.protocol,

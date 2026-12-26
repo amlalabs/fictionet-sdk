@@ -45,24 +45,31 @@ private theorem field_zeros {packet : List U8} {n at_ long : Nat} {a b : address
   rw [List.drop_append_of_le_length (by omega), List.take_append_of_le_length (by simp; omega), is] at reads
   exact octetsOf_inj reads
 
+/-- TCP's rules read the octets as the readers of the text do. -/
+theorem octet_reads (octets : List U8) (i : Nat) : TcpProtoSpec.byteAt (tcpOcts octets) i = octet octets i := by
+  simp only [TcpProtoSpec.byteAt, octet, tcpOcts, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases octets[i]? <;> simp
+
 /-- The header that TCP's rules read in the octets of a segment. -/
-private theorem header_reads (octets : List U8) :
+theorem header_reads (octets : List U8) :
     (parseHeader (tcpOcts octets)).srcPort = .ofNat (word octets 0) ∧
       (parseHeader (tcpOcts octets)).dstPort = .ofNat (word octets 2) ∧
       (parseHeader (tcpOcts octets)).seq.toNat = long octets 4 ∧
       (parseHeader (tcpOcts octets)).flags = Flags.ofNat (octet octets 13) ∧
       (parseHeader (tcpOcts octets)).window.toNat = word octets 14 := by
-  have octet_ (i : Nat) : TcpProtoSpec.byteAt (tcpOcts octets) i = octet octets i := by
-    simp only [TcpProtoSpec.byteAt, octet, tcpOcts, List.getD_eq_getElem?_getD, List.getElem?_map]
-    cases octets[i]? <;> simp
   have small (i : Nat) : octet octets i < 256 := octet_lt octets i
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> simp only [parseHeader, be16At, be32At, octet_] <;> try rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> simp only [parseHeader, be16At, be32At, octet_reads] <;> try rfl
   · have := small 4; have := small 5; have := small 6; have := small 7
     simp only [long, word, UInt32.toNat_ofNat', Nat.reduceAdd]
     omega
   · have := small 14; have := small 15
     simp only [word, UInt16.toNat_ofNat', Nat.reduceAdd]
     omega
+
+/-- The octets of the segment in a packet are the same with zeros behind the packet. -/
+theorem segment_octet {v6 : Bool} {packet octets : List U8} {n : Nat} (inside : segmentIn v6 packet = octets) (i : Nat) :
+    octet (segmentIn v6 (packet ++ List.replicate n 0#u8)) i = octet octets i := by
+  rw [← inside, segmentIn, segmentIn, octet_drop, octet_drop, octet_zeros, octet_zeros]
 
 /-- **A SYN of a flow in the frame of a unit** is the unit's segment, and the unit is TCP's from the flow's address to
 the peer's. -/
@@ -81,9 +88,7 @@ theorem CarriesUnit.syn {medium : fictionet_layer_link.Medium} {request : IpSend
     cases six : isV6 request.destination <;> cases six' : isV6 flow.remote.address <;> try rfl
     all_goals simp only [six, six', Bool.false_eq_true, ↓reduceIte] at header names; omega
   rw [family] at inside header
-  have same (i : Nat) : octet (segmentIn (isV6 flow.remote.address) (packet ++ List.replicate n 0#u8)) i =
-      octet octets i := by
-    rw [← inside, segmentIn, segmentIn, octet_drop, octet_drop, octet_zeros, octet_zeros]
+  have same := segment_octet (n := n) inside
   simp only [word, long, same] at ports
   obtain ⟨source, destination, flag, rfl⟩ := ports
   obtain ⟨protocol, from_, to_⟩ : request.protocol = 6#u8 ∧ request.source = flow.source ∧

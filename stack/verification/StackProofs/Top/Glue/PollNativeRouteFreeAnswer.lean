@@ -19,7 +19,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+variable {R MB : Usize} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
   {six₀ : StartSix} {ctor : Whole.State → Prop} {s s' : StackDriven.IpState R MB} {l : List IpEvolvedEv}
   {h xs : List IpEv} {st st' : IpEvolvedState} {q' : Whole.State} {es : List IpNativeRoutedEv} {now : U64}
   {a : fictionet_core.layer.Arrival RfcFormIpReading.IpLayerUp fictionet_interface_packets.Taken}
@@ -74,7 +74,7 @@ theorem IpNativeEvolvedAt.refused6 (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 si
       r.At (r.clock l now) es' ∧ OnTime r l es' (r.clock l now) (r.clock l now) := by
   obtain ⟨s'', es, st', run, took⟩ := atSt.routedAt.refused6 admitted h handed back
   obtain ⟨q', rfl⟩ : ∃ q', st' = { st with q := q' } := ⟨_, took.same.1⟩
-  obtain ⟨fs, _, here, at_, onTime, -⟩ := atSt.close_call admitted took.host.2.1 took.events
+  obtain ⟨fs, _, here, at_, onTime, -⟩ := atSt.close_call admitted took.host.1 took.events
     (steps_of_judged took.run) took.tells took.left took.same.2.2 took.timed
     (took.clock.imp_left fun ⟨same, still, untimed⟩ => ⟨same, congrArg (·.q) still, untimed⟩)
   exact ⟨s'', fs, run, ⟨_, _, _, _, _, _, here⟩, at_, onTime⟩

@@ -17,11 +17,11 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {p : Slice U8}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {p : Slice U8}
 
 theorem tcp_reads (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : TakenPacket (netsOf e4) p.val)
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (up : HandsUp4 c e4 e6 g4 g6 p .Unicast dg) :
-    ∃ x : TcpProtoSpec.SegmentIn, x.bytes = segmentOf p.val ∧ x.facts.broadcastDestination = false ∧
+    ∃ x : TcpProtoSpec.SegmentIn, x.bytes = segmentOf (p.val.take (word p.val 2)) ∧ x.facts.broadcastDestination = false ∧
       x.facts.sourceValid = true ∧
       x.facts.sourceUnspecified = TcpProtoSpec.unspecifiedSource (.v4 (wordAt p.val 12).bv) ∧
       ∀ proto done, tcpReadingWithSettle.below done (.record (.Upward (.Transport proto dg))) =
@@ -34,8 +34,10 @@ theorem tcp_reads (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : TakenPacket (nets
   refine ⟨_, ?_, ?_, ?_, ?_, fun _ _ => by
     change CallsBelow.host (.segment (tcpDgSource dg.endpoints) (tcpDgDestination dg.endpoints) _) = _
     rw [ends]; rfl⟩
-  · have least := plain.least
-    simp only [start, stop, packet]
+  · have least : 20 ≤ dg.packet.val.length := by
+      rw [packet, List.length_take, Nat.min_eq_left plain.total]; exact plain.least
+    rw [← packet]
+    simp only [start, stop]
     simp only [least, le_refl, and_self, ↓reduceIte, List.slice]
     rw [List.take_of_length_le (by simp)]
     rfl

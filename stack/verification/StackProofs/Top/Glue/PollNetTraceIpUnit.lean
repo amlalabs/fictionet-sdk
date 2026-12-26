@@ -39,8 +39,9 @@ theorem PublicModel.units_of_events {m next : PublicModel p} {more : List IpEv}
 theorem PublicModel.units_of_none {m next : PublicModel p} {more : List IpEv}
     (events : next.ipEvents = m.ipEvents ++ more) (none_ : NoUnitAbove more) :
     next.transportUnits = m.transportUnits :=
-  PublicModel.units_of_events events (NoUnitAbove.written (fun asked octets here =>
-    none_ asked octets (by unfold unlesson at here; exact (List.mem_filter.mp here).1)))
+  PublicModel.units_of_events events (NoUnitAbove.written
+    ⟨fun asked octets here => none_.1 asked octets (List.mem_of_mem_filter here),
+      fun asked here => none_.2 asked (List.mem_of_mem_filter here)⟩)
 
 /-- The calls of IP that come with a frame written. -/
 def IpOp.writes : IpOp → Bool

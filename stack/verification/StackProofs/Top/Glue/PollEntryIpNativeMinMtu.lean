@@ -73,7 +73,7 @@ running under `ipNativeEvolvedRfc` over the entire native `68..65535` MTU range.
 structure IpNativeEvolvedAt
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
     (st : IpEvolvedState) : Prop where
@@ -104,15 +104,15 @@ every `IpNativeEvolvedAt` immediately recovers full `IpEvolvedAt`. -/
 theorem IpNativeEvolvedAt.toEvolved
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (h576 : 576 ≤ c₀.mtu.val ∨ e6 ≠ []) :
+    (h576 : 576 ≤ c₀.mtu.val ∨ e6.held ≠ []) :
     IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st := by
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  have h576c : 576 ≤ c.mtu.val ∨ e6 ≠ [] := by
+  have h576c : 576 ≤ c.mtu.val ∨ e6.held ≠ [] := by
     rcases h576 with hlo | hne
     · exact Or.inl (by rw [hMtu]; exact hlo)
     · exact Or.inr hne

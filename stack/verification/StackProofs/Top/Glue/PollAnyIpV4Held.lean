@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c cM : Config} {e4 e4M : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+variable {R MB : Usize} {c cM : Config} {e4 e4M : List Cidr4} {e6 : Addresses6} {g4 : List U32}
   {g6 : List U128} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {s : StackDriven.IpState R MB} {q : Whole.State}
 
@@ -244,7 +244,7 @@ theorem v4_held_accepted_spec (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     rw [inv.reading.2.2.1] at quiet
     have emptyOk : ConfigOk { c with mtu := 1280#usize, any_ip := false } [] e6 g4 g6 :=
       { inv.cfgOk.at1280 with
-        mtu_ge := by show (if e6 = [] then 576 else 1280) ≤ (1280#usize : Usize).val; split <;> decide
+        mtu_ge := by show (if e6.held = [] then 576 else 1280) ≤ (1280#usize : Usize).val; split <;> decide
         addrs4_ok := fun _ inside => nomatch inside }
     have oneOk : ConfigOk { cT with mtu := 1280#usize } [⟨d, 32#u8⟩] e6 g4 g6 :=
       configOk_withTaken4 (e4 := []) emptyOk unicast (by

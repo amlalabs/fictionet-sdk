@@ -18,20 +18,27 @@ namespace LinkMtu
 
 open _root_.Link.Calls
 
-/-- A notice to IP, and no packet. -/
-def Notice (u : Up) : Prop := ∀ x, u ≠ .ip x
+/-- An address report, link parameters or an unreachable next hop. -/
+def Notice : Up → Prop
+  | .report _ | .parameters _ | .unreachable _ => True
+  | _ => False
+
+/-- A notice is no packet. -/
+theorem Notice.no_packet {u : Up} (notice : Notice u) : ∀ x, u ≠ .ip x := by
+  rintro _ rfl
+  exact notice
 
 /-- IPv6 disabled, and nothing owed up an IP packet. -/
 def Off (n : NdState) : Prop :=
-  n.ipv6Disabled = true ∧ ∀ u ∈ n.owedUp, Notice u
+  n.ipv6Disabled = true ∧ ∀ u ∈ n.owedUp, ∀ x, u ≠ .ip x
 
 theorem unreachable_notice (hop : List UInt8) : ∀ u ∈ [Up.unreachable hop], Notice u :=
-  fun _ mem _ is => nomatch (List.mem_singleton.mp mem).symm.trans is
+  fun _ mem => List.mem_singleton.mp mem ▸ trivial
 
 theorem reports_notice (reports : List StackBoundary.AddressReport) : ∀ u ∈ reports.map Up.report, Notice u := by
-  intro u mem x is
+  intro u mem
   obtain ⟨_, -, rfl⟩ := List.mem_map.mp mem
-  cases is
+  trivial
 
 /-- From `n` to `n'`: IPv6 that is off stays off, and only notices are added to what is owed IP. -/
 structure Keeps (n n' : NdState) : Prop where
@@ -70,7 +77,7 @@ theorem tell (n : NdState) (cap : Option Nat) (d : Option _root_.Link.Nd.Ip6) : 
   unfold NdState.tell
   split
   · exact .same rfl rfl
-  · exact .append rfl rfl fun _ mem _ is => nomatch (List.mem_singleton.mp mem).symm.trans is
+  · exact .append rfl rfl fun _ mem => List.mem_singleton.mp mem ▸ trivial
 
 theorem nud (n : NdState) (c : Config) (t : Nat) (a : _root_.Link.Nd.Ip6) (ev : _root_.Link.Nd.Host.Event)
     (router : Option _root_.Link.Nd.Ip6) : Keeps n (n.afterNud c t a ev router) := by
@@ -251,7 +258,7 @@ theorem step_keeps {c : Config} {q q' : State} {e : Ev} (st : Step c q e q') : K
 
 /-- Every state a run of a link of device MTU below 1280 reaches is `Off`. -/
 theorem step_off {c : Config} {q q' : State} {e : Ev} (st : Step c q e q') (h : Off q.nd) : Off q'.nd :=
-  ⟨(step_keeps st).off h.1, fun u mem => ((step_keeps st).owed u mem).elim (h.2 u) id⟩
+  ⟨(step_keeps st).off h.1, fun u mem => ((step_keeps st).owed u mem).elim (h.2 u) Notice.no_packet⟩
 
 /-- A link of device MTU below 1280 starts with IPv6 off. -/
 theorem initial_off {c : Config} (hc : c.deviceMtu < 1280) : Off (State.initial c).nd :=

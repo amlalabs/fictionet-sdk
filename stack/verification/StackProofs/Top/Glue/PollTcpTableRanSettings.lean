@@ -3,8 +3,8 @@ import StackProofs.Top.Glue.PollTcpTableRan
 import StackProofs.Top.Glue.PollTcpTableHostKept
 import FictionetStack.Groups.sockets_tcp_TcpSockets_give
 import FictionetStack.Groups.sockets_tcp_millis_or_far
-import FictionetStack.Groups.sockets_tcp_OptionsError
 import FictionetStack.Groups.sockets_tcp_user_timeout_us
+import FictionetStack.Groups.sockets_tcp_OptionsError
 
 /-! # `set_options` and the settings an open gives, as host calls -/
 

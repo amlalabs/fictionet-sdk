@@ -31,7 +31,7 @@ variable {R MB : Usize}
 /-- IPv4 datagram construction over `RoutedConfigOk` across the full native
 `68..65535` link MTU range (`Ipv4Built` does not depend on `c.mtu`). -/
 theorem ipv4_built_of_write_ge_68
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (hok : RoutedConfigOk c e4 e6 g4 g6)
     (rq : IpSend U32 Unit) (s d : Std.Array U8 4#usize)
@@ -52,7 +52,7 @@ theorem ipv4_built_of_write_ge_68
   have hok576 : ConfigOk c576 e4 e6 g4 g6 := {
     mtu_ge := by
       have h1 := hok.mtu_ge
-      by_cases he : e6 = []
+      by_cases he : e6.held = []
       · simp only [he, ↓reduceIte] at h1 ⊢
         show 576 ≤ (if c.mtu.val < 576 then 576#usize else c.mtu).val
         split_ifs <;> scalar_tac
@@ -99,7 +99,7 @@ theorem ipv4_built_of_write_ge_68
       may_send := by rw [← hAddrsEq]; exact hbf.may_send } }⟩
 
 theorem IpNativeEvolvedInv.routes4_empty_iff
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -113,7 +113,7 @@ theorem IpNativeEvolvedInv.routes4_empty_iff
   · intro hr; rw [hr] at hlen; exact UScalar.eq_of_val_eq hlen.symm
 
 theorem IpNativeEvolvedInv.routes6_empty_iff
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -128,7 +128,7 @@ theorem IpNativeEvolvedInv.routes6_empty_iff
 
 /-- Exact live IPv4 next-hop lookup on `IpNativeEvolvedInv`. -/
 theorem IpNativeEvolvedInv.next_hop4_lookup
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -150,7 +150,7 @@ theorem IpNativeEvolvedInv.next_hop4_lookup
 
 /-- Exact live IPv6 next-hop lookup on `IpNativeEvolvedInv`. -/
 theorem IpNativeEvolvedInv.next_hop6_lookup
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -164,7 +164,7 @@ theorem IpNativeEvolvedInv.next_hop6_lookup
     next_hop6_at_static_spec (ipMem R MB) s.host s6 s.host.routes6.to_slice
       hs6 hs6le rfl dst now
   obtain ⟨res, hrun, hres⟩ := ok_of_spec hspec
-  rw [h.cfgEq, hs6eq] at hres
+  rw [h.cfgEq, hs6eq, ← h.six.networks] at hres
   have hr6eq : s.host.routes6.to_slice.val.take s.host.routes6_len.val = r6 := by
     simpa only [Array.val_to_slice, liveRoutes6] using h.routes6Take
   rw [hr6eq] at hlpm
@@ -173,7 +173,7 @@ theorem IpNativeEvolvedInv.next_hop6_lookup
 /-- `Host.payload_max6` readback on `IpNativeEvolvedInv` across the full native
 `68..65535` link MTU range. -/
 theorem IpNativeEvolvedInv.payload_max6_at
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -187,13 +187,13 @@ theorem IpNativeEvolvedInv.payload_max6_at
 /-- Under `Last6Fresh r6 s`, any cached `s.host.last6` entry matches live
 `ConfiguredHop6` at `s.host.now`. -/
 theorem IpConfiguredRouteCache.last6_hop_at_now
-    {c : Config} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {c : Config} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB}
     (hc : IpConfiguredRouteCache c e6 r4 r6 s)
     (hRoutes6 : liveRoutes6 s = r6)
     (hFresh : Last6Fresh r6 s)
     {src dst nh : U128} (hHit : s.host.last6 = (src, dst, some nh)) :
-    e6.any (fun e => decide (e.address = src)) = true ∧
+    e6.held.any (fun e => decide (e.address = src)) = true ∧
     ConfiguredHop6 c e6 r6 s.host.now dst (some nh) := by
   obtain ⟨hHeld, t₀, ht₀, hhop, hlim⟩ := hc.last6_valid src dst nh hHit
   refine ⟨hHeld, ?_⟩
@@ -216,7 +216,7 @@ theorem IpConfiguredRouteCache.last6_hop_at_now
 /-- Monotonic `Host.set_now` preserves `IpNativeEvolvedInv` and establishes
 `Last6Fresh r6` unconditionally across `68..65535`. -/
 theorem IpNativeEvolvedInv.set_now_monotone
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -394,7 +394,7 @@ theorem ipNative_prepare_none_wake_finite_of_armed
 `IpNativeEvolvedInv`, unconditional across the entire `68..65535` range and
 arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeEvolvedInv_header_later_clause
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

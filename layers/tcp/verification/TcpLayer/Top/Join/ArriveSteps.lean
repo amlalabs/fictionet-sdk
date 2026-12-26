@@ -72,4 +72,17 @@ theorem none_taken (steps : ArriveSteps mem Ready Taken) (held : RowsRel mem (fu
 
 end ArriveSteps
 
+/-- The holders over the steps of `arrive`. -/
+theorem ArriveSteps.holders : ArriveSteps mem SameHolder SameHolder where
+  toRowSteps := .holder
+  weaken := id
+  after := .trans
+  clocked _ := .of_waiter (by keeps_row)
+  ticked run := .of_waiter (TcpEffect.tick_waiter run)
+  seated same _ := same
+  ended same _ := same
+  segment same _ _ := same
+  predicted kept _ := kept
+  reported same _ _ := same
+
 end TcpLayerTopJoin

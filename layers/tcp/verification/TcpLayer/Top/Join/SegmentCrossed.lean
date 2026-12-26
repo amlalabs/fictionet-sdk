@@ -28,8 +28,11 @@ theorem segment_below :
     rw [List.flatMap_cons, List.mem_append, ih]
     cases e with
     | host => simp [toHostLog, CallsEv.below, hostBelow_segment]
-    | unsentReply _ _ _ _ why | unsentConnReply _ _ _ _ _ why | unsentSeg _ _ _ _ why =>
+    | unsentReply _ _ _ _ why | unsentConnReply _ _ _ _ _ why =>
       cases why <;> simp [toHostLog, CallsEv.below, IpRefusal.below, HostEv.below, Tagged.below, Ev.below]
+    | unsentSeg _ _ _ _ why lost =>
+      cases why <;> cases lost <;>
+        simp [toHostLog, CallsEv.below, IpRefusal.below, HostEv.below, Tagged.below, Ev.below]
     | pathLimited _ _ _ _ _ _ lost | release _ _ lost =>
       cases lost <;> simp [toHostLog, CallsEv.below, HostEv.below, Tagged.below, Ev.below]
     | resolution x => cases x <;> simp [toHostLog, CallsEv.below, ResolutionEvent.input]

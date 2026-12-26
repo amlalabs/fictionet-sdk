@@ -72,16 +72,17 @@ theorem gatewayOf_eq (six : Configured6) :
   by_cases h : six.gateway = 0#u128 <;> simp [h]
 
 theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (six1 : Configured6) (haddr : six1.addresses = s.host.six.addresses) (hlen : six1.len = s.host.six.len)
     (v : Whole.Six) (hconf : v.configured = configuredOf six1) (hvgw : v.gateway = routerOf six1.gateway)
     (hvrt : v.router = routerOf six1.router)
     (now : U64) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (post : Apply6Post mem { s with host := { s.host with six := six1 } } now q.owed s') :
-    IpInv mem { c with gateway6 := gatewayOf six1 } e4 (assignedFrom six1 0) g4 g6 s'
+    IpInv mem { c with gateway6 := gatewayOf six1 } e4 ⟨assignedFrom six1 0, configuredCidrs six1⟩ g4 g6 s'
       { q with six := { v with held := v.assigned }, paths := strip6 q.paths,
-               owed := q.owed.filterMap (revalidate_frame6 (gatewayOf six1) (assignedFrom six1 0)) } := by
+               owed := q.owed.filterMap (revalidate_frame6 (gatewayOf six1)
+                   ⟨assignedFrom six1 0, configuredCidrs six1⟩) } := by
   obtain ⟨-, shape, addrs, hcount, hsize, howes⟩ := post
   generalize hV : s'.host.v6 = V at shape addrs
   generalize hN : s'.host.v6_len = N at shape addrs
@@ -173,6 +174,7 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     case six =>
       exact
         { configured := hconf
+          networks := rfl
           held := assigned_configuredOf six1 v hconf
           held_assigned := rfl
           gateway := hvgw

@@ -20,7 +20,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 reassemblies `Ip::expire_key` ended because their deadlines had come. -/
 structure ArrivalPre
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q q0 : Whole.State) (pre : List Whole.Ev) : Prop where
   runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) pre q0
   /-- Every event is the end of one reassembly, with what it owes. -/
@@ -36,7 +36,7 @@ structure ArrivalPre
 /-- An arrival that ends no reassembly logs nothing ahead of its own event. -/
 theorem ArrivalPre.refl
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) :
     ArrivalPre mem c e4 e6 g4 g6 t s s q q [] :=
   { runs := .nil rfl, expiries := fun _ h => (nomatch h), none_expired := fun _ => rfl,
@@ -45,7 +45,7 @@ theorem ArrivalPre.refl
 /-- The events take nothing from another layer, give it nothing, and happen at `t`. -/
 theorem ArrivalPre.io
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {t : Nat}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {pre : List Whole.Ev}
     (h : ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre) : ∀ e ∈ pre, QuietAt c e4 e6 g4 g6 e t :=
   fun e he => (h.expiries e he).quiet c e4 e6 g4 g6
@@ -156,7 +156,7 @@ theorem ip_expire_empty {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c
 `pre` it refines from `q` to `q0`. -/
 structure ExpireKeyPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (key : reasm.Key) (eff : U64)
     (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q0 : Whole.State) (pre : List Whole.Ev) : Prop where
   run : Ip.expire_key mem s key eff = ok s1
@@ -199,7 +199,7 @@ theorem reasm_length_le {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c
 none before, no reassembly at all is; each one ended is one `expireReasm4` or `expireReasm6`. -/
 theorem expire_key_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)

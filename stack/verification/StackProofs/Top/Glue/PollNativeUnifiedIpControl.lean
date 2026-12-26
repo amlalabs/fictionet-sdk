@@ -2,7 +2,6 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeUnifiedIpWakeReassembly
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import StackProofs.Top.Glue.PollNativeRoutedLiftPreparedOps
-import StackProofs.Top.Glue.PollEntryIpNativeCapOps
 import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
 /-! Native acquisition and polling control on the unified routed relation. -/
@@ -45,15 +44,11 @@ theorem IpNativeUnifiedRel.set_acquiring4_step
       (l ++ [.evolved (.normal (.setAcquiring4 enabled))]) { st with q := q' } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       hRuns'
-  have hInvSh' : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s' e6)
-      { withShadowQSix st.q s.host.six e6 with acquiring4 := enabled } :=
-    { atSt.inv.shadowRouted with
-      pmax := atSt.inv.shadowRouted.pmax.frame rfl rfl rfl
-      routeCache := ⟨atSt.inv.shadowRouted.routeCache.last4_empty, atSt.inv.shadowRouted.routeCache.last6_valid⟩
+  have hInv' : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
+    { atSt.inv with
+      pmax := atSt.inv.pmax.frame rfl rfl rfl
+      routeCache := ⟨atSt.inv.routeCache.last4_empty, atSt.inv.routeCache.last6_valid⟩
       acquiring4 := by cases enabled <;> rfl }
-  have hInv' : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
-    atSt.inv.of_shadowStep (s' := s') (qSh' := { withShadowQSix st.q s.host.six e6 with acquiring4 := enabled })
-      rfl rfl rfl hInvSh'
   let event : IpNativeRoutedEv := .evolved (.normal (.setAcquiring4 enabled))
   have hB : ipNativeRoutedBelow c₀ event = [] := rfl
   have hA : ipNativeRoutedAbove c₀ event = [.setAcquiring4 enabled] := rfl
@@ -186,8 +181,8 @@ theorem ipNativeUnifiedRel_wake_or_finishes
     obtain ⟨finite, due⟩ := before st atSt.runsInit k r0 hm
     exact Or.inl ⟨finite, due.trans_lt hlt⟩
   · exact Or.inr (ipNativeRouted_finishes_of_not_overdue atSt.runsInit hlog
-      atSt.inv.shadowRouted.heldNone
-      (atSt.inv.shadowRouted.owedFits hMtu) t hov)
+      atSt.inv.heldNone
+      (atSt.inv.owedFits hMtu) t hov)
 
 theorem ipNativeUnifiedRel_wake_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -236,7 +231,7 @@ theorem ipNativeUnifiedRel_prepared_deferred_quiet
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
   obtain ⟨tick, run, _⟩ := IpEffect.ip_deferred_effect (ipMem R MB) s now
   exact ⟨_, [], run, rfl,
-    by rw [List.append_nil]; exact ⟨⟨c, e4, e6, r4, r6, st, { atSt with inv := atSt.inv.with_deferred tick }⟩, htail⟩,
+    by rw [List.append_nil]; exact ⟨⟨c, e4, e6, r4, r6, st, { atSt with inv := atSt.inv.with_retry tick none }⟩, htail⟩,
     (fun _ hm => by cases hm), (fun hrec => by simpa using hrec)⟩
 
 theorem ipNativeUnifiedRel_prepared_deferred
@@ -252,7 +247,7 @@ theorem ipNativeUnifiedRel_prepared_deferred
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
   obtain ⟨tick, run, _⟩ := IpEffect.ip_deferred_effect (ipMem R MB) s now
   exact ⟨_, [], run, rfl,
-    by rw [List.append_nil]; exact ⟨c, e4, e6, r4, r6, st, { atSt with inv := atSt.inv.with_deferred tick }⟩,
+    by rw [List.append_nil]; exact ⟨c, e4, e6, r4, r6, st, { atSt with inv := atSt.inv.with_retry tick none }⟩,
     (fun _ hm => by cases hm), (fun hrec => by simpa using hrec)⟩
 
 end UnifiedIpCoreOps

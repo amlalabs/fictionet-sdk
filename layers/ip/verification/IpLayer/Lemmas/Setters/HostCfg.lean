@@ -22,7 +22,7 @@ namespace IpLayerSetters
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- A first hop does not depend on the loopback or reassembly time-out setting. -/
-theorem firstHop_setHost (c : Config) (b : Bool) (ms : U64) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem firstHop_setHost (c : Config) (b : Bool) (ms : U64) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (st : HostPaths) (k : PathKey) (hop : List UInt8) :
     FirstHop (hostOf { c with loopback := b, reassembly_timeout_ms := ms } e4 e6 g4 g6) st k hop ↔
       FirstHop (hostOf c e4 e6 g4 g6) st k hop := by
@@ -40,13 +40,13 @@ theorem firstHop_setHost (c : Config) (b : Bool) (ms : U64) (e4 : List Cidr4) (e
 
 /-- A route cache update does not depend on the loopback or reassembly time-out setting. -/
 theorem cacheAfterSend_setHost (c : Config) (b : Bool) (ms : U64) (e4 : List Cidr4)
-    (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) :
+    (e6 : Addresses6) (g4 : List U32) (g6 : List U128) :
     CacheAfterSend (hostOf { c with loopback := b, reassembly_timeout_ms := ms } e4 e6 g4 g6) =
       CacheAfterSend (hostOf c e4 e6 g4 g6) := rfl
 
 /-- An owed frame stays ready for `Step.out` when the loopback or reassembly time-out setting
 changes. -/
-theorem owedFrameOk_setHost (c : Config) (b : Bool) (ms : U64) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem owedFrameOk_setHost (c : Config) (b : Bool) (ms : U64) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (f : StackBoundary.Frame) :
     OwedFrameOk { c with loopback := b, reassembly_timeout_ms := ms } e4 e6 g4 g6 redir f ↔
       OwedFrameOk c e4 e6 g4 g6 redir f := by
@@ -56,7 +56,7 @@ theorem owedFrameOk_setHost (c : Config) (b : Bool) (ms : U64) (e4 : List Cidr4)
 
 /-- A reassembly matched to its slot stays matched: `SlotMatches` reads the host only through
 `destined4`. -/
-theorem slotMatches_setHost (c : Config) (b : Bool) (ms : U64) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem slotMatches_setHost (c : Config) (b : Bool) (ms : U64) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) {dataMax : Nat} {bs : Slice U8} {i : Nat} {sl : reasm.Slot}
     {k : Key} {q : Reassembly} (h : SlotMatches (hostOf c e4 e6 g4 g6) dataMax bs i sl k q) :
     SlotMatches (hostOf { c with loopback := b, reassembly_timeout_ms := ms } e4 e6 g4 g6)
@@ -68,7 +68,7 @@ theorem slotMatches_setHost (c : Config) (b : Bool) (ms : U64) (e4 : List Cidr4)
 
 /-- The reassembly table's invariant holds under the host with the new setting. -/
 theorem reasmInv_setHost (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (b : Bool) (ms : U64) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+    (c : Config) (b : Bool) (ms : U64) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
     (g6 : List U128) {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qr : List (Key × Reassembly)}
     (h : ReasmInv mem (hostOf c e4 e6 g4 g6) r qr) :
     ReasmInv mem (hostOf { c with loopback := b, reassembly_timeout_ms := ms } e4 e6 g4 g6) r qr := by
@@ -88,7 +88,7 @@ theorem reasmInv_setHost (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 (`IpInv.reasmV4Ok`): an abandoned one silently, a gathering one by `v4_expirable_of_zero` from
 the kept headers of its offset-zero fragment. -/
 theorem v4Expirable_of_reasmInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
     {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qr : List (Key × Reassembly)}
     (h : ReasmInv mem (hostOf c e4 e6 g4 g6) r qr) :

@@ -51,13 +51,13 @@ theorem V4RefusalRead.handed {why : V4Why} {above : List Whole.FromTransport} {u
 
 section
 
-variable {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+variable {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
   {s : StackDriven.IpState R MB} {st : IpEvolvedState} {q : Whole.State}
 
 /-- A call that returns an upper delivery to IP, read as a routed suffix. `limit` is the limit on the
 rate of IPv4 errors before the call. -/
-structure RoutedV4Returned (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+structure RoutedV4Returned (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (st : IpEvolvedState) (limit : icmp.Limit) (before t : Nat) (q : Whole.State) (above : List Whole.FromTransport) (up : List Whole.Up)
     (s' : StackDriven.IpState R MB) (es : List IpNativeRoutedEv) (q' : Whole.State) : Prop where
@@ -143,7 +143,7 @@ theorem routed_v4_refused_error
         [.evolved (.normal (.errorBack pr.val (RfcFormIpReading.ipErrorOf err)))] q := by
   have ordinary : ¬ (Whole.Ev.errorBack pr.val (RfcFormIpReading.ipErrorOf err)).Reconfig := by
     simp [Whole.Ev.Reconfig]
-  refine ⟨?_, .untimed (st := { st with q := q }) (base.normal ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4 ordinary rfl) ordinary rfl,
+  refine ⟨?_, .untimed (st := { st with q := q }) (base.normal ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4 ordinary rfl) rfl,
     .one rfl rfl rfl rfl, ready, fun past counted => by
       change ErrorsCounted _ _ (past ++ [])
       rw [List.append_nil]; exact counted, fun _ _ _ _ _ no => by simp at no⟩

@@ -180,7 +180,7 @@ theorem RowsRel.of_host_close (laws : TcpStorageLaws mem) (all : ∀ row, R row 
     · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
       exact .of_write laws slot rfl (fun _ => all) (all _)
 
-/-- An ABORT first moves the row to the clock, and one at the end of its TIME-WAIT past it. -/
+/-- An ABORT first moves the row to the clock, and one at the end of its TIME-WAIT past it. One that is taken had its name. -/
 theorem RowsRel.of_host_abort (laws : TcpStorageLaws mem) (all : ∀ row, R row row)
     (one : ∀ {old row : conn.Conn Bf Rn} {answer}, TcpEffect.Keeps row old →
       user.Conn.abort mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -291,8 +291,8 @@ theorem rowsKept_host_close (laws : TcpStorageLaws mem) (run : Tcp.host_close me
     .of_waiter kept) run
 
 theorem rowsKept_host_abort (laws : TcpStorageLaws mem) (run : Tcp.host_abort mem s now nm = ok (x, s')) :
-    RowsKept mem s s' ∧ (x = .Taken →
-      (∃ old, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some old) ∧
+    RowsKept mem s s' ∧ (x = .Taken → (∃ old,
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some old) ∧
         old.generation = nm.generation) ∧ ∀ row, SlotSome mem s' nm.row row →
       row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize) :=
   RowsRel.of_host_abort laws .refl

@@ -104,7 +104,10 @@ theorem seat_our_syns_ws (h : SEAT) :
     intro _ s1 h1 s2 h2
     rw [h.ourSyns, List.mem_singleton] at h1 h2
     rw [h1, h2]
-  refine ⟨alike _, fun _ _ _ => ⟨r.seg, ?_, by rw [h.r_ws]; rfl⟩, alike _⟩
+  refine ⟨alike _, fun _ _ _ => ⟨r.seg, ?_, by rw [h.r_ws]; rfl⟩, alike _, fun _ there => ?_⟩
+  swap
+  · rw [h.ourSyns, List.mem_singleton] at there
+    rw [there]; exact h.op.shape.s_data
   rw [h.op.proto]; exact peerInitialSyn_rs h.op.shape
 
 theorem seat_ts_sync (h : SEAT) :
