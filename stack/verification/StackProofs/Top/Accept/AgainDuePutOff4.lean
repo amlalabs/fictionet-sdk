@@ -75,14 +75,6 @@ theorem put_off_again_bare (stood : Stood codeOffsets s n state m g r) (rest : A
   · exact (source_unsent stood no).elim .source .tentative
   · exact .noRoute (no_hop_unsent stood (dial_family ends current) no) no
 
-theorem put_off_again_bare4 (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))
-    (dialled : d ∈ g.dials) (bare : s.medium = .Ip) (runs : ¬ Over codeOffsets s r d.nm)
-    {a : Std.Array U8 4#usize} (_four : d.remote.address = .V4 a)
-    (put : TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      (tcpAtMtu state.sockets.tcp.host m.base.mtu) (tcpNameId d.nm)) :
-    NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d :=
-  put_off_again_bare stood rest dialled bare runs put
-
-#print axioms put_off_again_bare4
+#print axioms put_off_again_bare
 
 end StackAccept
