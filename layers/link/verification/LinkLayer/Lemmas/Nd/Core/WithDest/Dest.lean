@@ -308,7 +308,6 @@ abbrev withDest (q : _root_.Link.Calls.State) (d : _root_.Link.Nd.Host.Destinati
 leave it as it was. -/
 def DestFreeEv (e : _root_.Link.Calls.Ev) : Prop :=
   (∃ t a, e = .nud t a .reachableTimeout) ∨ (∃ t a, e = .collect t a) ∨
-    (∃ t a act, e = .nsUnsendable t a act) ∨
     (∃ t cl a, e = .evict t cl a) ∨ (∃ s mac, e = .retargetNa s mac)
 
 theorem nudStep_reachableTimeout_actions (o : Option _root_.Link.Nd.Host.Entry) :
@@ -320,14 +319,12 @@ theorem nudStep_reachableTimeout_actions (o : Option _root_.Link.Nd.Host.Entry) 
 theorem step_dest_eq {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
     {e : _root_.Link.Calls.Ev} (he : DestFreeEv e) (h : _root_.Link.Calls.Step c q e q') :
     q'.nd.dest = q.nd.dest := by
-  rcases he with ⟨t, a, rfl⟩ | ⟨t, a, rfl⟩ | ⟨t, a, act, rfl⟩ | ⟨t, cl, a, rfl⟩ | ⟨t, s, mac, rfl⟩
+  rcases he with ⟨t, a, rfl⟩ | ⟨t, a, rfl⟩ | ⟨t, cl, a, rfl⟩ | ⟨t, s, mac, rfl⟩
   · replace h := LinkStep.nud_iff.mp h; obtain ⟨m, h⟩ := h
     obtain rfl := h.next_of_not_passes (_root_.Link.Calls.NdState.passesRouter_reachableTimeout _ _ _)
     simp [_root_.Link.Calls.NdState.applyNud, _root_.Link.Calls.NdState.act,
       _root_.Link.Calls.NdState.setEntry, nudStep_reachableTimeout_actions]
   · replace h := LinkStep.collect_iff.mp h; obtain ⟨en, m, h⟩ := h; obtain rfl := h.next
-    rfl
-  · replace h := LinkStep.nsUnsendable_iff.mp h; obtain ⟨m, h⟩ := h; obtain rfl := h.next
     rfl
   · replace h := LinkStep.evict_iff.mp h; obtain ⟨m, h⟩ := h
     cases cl with
@@ -343,7 +340,7 @@ theorem step_withDest {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
     {e : _root_.Link.Calls.Ev} (d : _root_.Link.Nd.Host.DestinationCache) (he : DestFreeEv e)
     (h : _root_.Link.Calls.Step c q e q') :
     _root_.Link.Calls.Step c (withDest q d) e (withDest q' d) := by
-  rcases he with ⟨t, a, rfl⟩ | ⟨t, a, rfl⟩ | ⟨t, a, act, rfl⟩ | ⟨t, cl, a, rfl⟩ | ⟨t, s, mac, rfl⟩
+  rcases he with ⟨t, a, rfl⟩ | ⟨t, a, rfl⟩ | ⟨t, cl, a, rfl⟩ | ⟨t, s, mac, rfl⟩
   · replace h := LinkStep.nud_iff.mp h; obtain ⟨m, h⟩ := h; have h1 := h.clock_le; have h2 := h.kind; have h3 := h.timer; have hm := h.missed
     obtain rfl := h.next_of_not_passes (_root_.Link.Calls.NdState.passesRouter_reachableTimeout _ _ _)
     refine LinkStep.nud_iff.mpr ⟨m, { clock_le := h1, kind := h2, timer := h3, missed := hm, selects := (fun hp => by rw [_root_.Link.Calls.NdState.passesRouter_reachableTimeout] at hp; cases hp), next := ?_ }⟩
@@ -353,8 +350,6 @@ theorem step_withDest {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
       _root_.Link.Calls.NdState.setEntry, nudStep_reachableTimeout_actions, _root_.Link.Calls.State.at]
   · replace h := LinkStep.collect_iff.mp h; obtain ⟨en, m, h⟩ := h; have h1 := h.clock_le; have h2 := h.cache_eq; have h3 := h.collectable; have notRouter := h.not_router; have h4 := h.missed; obtain rfl := h.next
     exact LinkStep.collect_iff.mpr ⟨en, m, { clock_le := h1, not_router := notRouter, cache_eq := h2, collectable := h3, missed := h4, next := rfl }⟩
-  · replace h := LinkStep.nsUnsendable_iff.mp h; obtain ⟨m, h⟩ := h; have h1 := h.clock_le; have h2 := h.ipv6_on; have h3 := h.owed; have h4 := h.awaits; have hm := h.missed; obtain rfl := h.next
-    exact LinkStep.nsUnsendable_iff.mpr ⟨m, { clock_le := h1, ipv6_on := h2, owed := h3, awaits := h4, missed := hm, next := rfl }⟩
   · replace h := LinkStep.evict_iff.mp h; obtain ⟨m, h⟩ := h
     refine LinkStep.evict_iff.mpr ⟨m, { clock_le := h.clock_le, enabled := h.enabled, not_router := h.not_router, claim_allowed := h.claim_allowed, missed := h.missed, body := ?_ }⟩
     cases cl with

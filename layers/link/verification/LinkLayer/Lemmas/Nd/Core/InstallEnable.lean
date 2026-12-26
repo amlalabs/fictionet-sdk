@@ -32,7 +32,7 @@ theorem install_enable
     (hs1_med : s1.medium = .Ethernet)
     (hs1_rand : LinkEffect.Nd.StreamOk s1.nd.random) :
     ∃ s2 : ArrayLink,
-          (∀ {α : Type} (K : ArrayLink → Result α),
+          (∀ {α : Type} (K : Bool → ArrayLink → Result α),
             (do
               let (m_, ethernet) ← match s1.medium with | .Ethernet => ok (Medium.Ethernet, true) | .Ip => ok (Medium.Ip, false)
               let (e_, b1) ← match s1.nd.enabled with | .No => ok (nd.Enabled.No, true) | .Yes => ok (nd.Enabled.Yes, false)
@@ -44,7 +44,7 @@ theorem install_enable
                   let i4 ← discovery.active_at i3
                   Link.schedule Mem { s1 with medium := m_, nd := { n with solicitations := 0#u8, solicit_at := i4, rs_delay := delay, last_rs := When.Never } } i4
                 else ok { s1 with medium := m_, nd := { s1.nd with enabled := e_ } }
-              K self2) = K s2) ∧
+              K ethernet self2) = K true s2) ∧
           s2 = { s1 with
             nd := { s1.nd with
               enabled := .Yes, enabled_at := s2.nd.enabled_at, random := s2.nd.random,
@@ -89,7 +89,7 @@ theorem install_enable
     refine ⟨s2, fun K => ?_, ?_, ⟨rfl, rfl, by dsimp only [s2, s2_pre, nd2]; omega, by dsimp only [s2, s2_pre, nd2]; omega, rfl⟩,
       by omega, by change s2.due.val ≤ sol_at.val; omega, fun _ => hsol_act, hrun.ok⟩
     · rw [hs1_med]; simp only [Std.bind_ok, uncurry_apply_pair, Bool.true_and, ↓reduceIte, h999, hdraw_nd, hdelay, lift, hsol_at]
-      exact (congrArg (fun r => r >>= K) hsch).trans (by simp [s2, s2_pre, nd2])
+      exact (congrArg (fun r => r >>= K true) hsch).trans (by simp [s2, s2_pre, nd2])
     · dsimp only [s2, s2_pre]; cases s1; simp at hs1_med; subst hs1_med; rfl
   | Yes =>
     have hs1_self : { s1 with medium := Medium.Ethernet, nd := { s1.nd with enabled := nd.Enabled.Yes } } = s1 := by

@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.Awaits
 import LinkLayer.Lemmas.Nd.Core.Apply6.Spec
 import LinkLayer.Effect.Discovery.Resolve6Now
 import LinkLayer.Effect.Constants
@@ -138,8 +139,9 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
       have := hdb.1; have := u64_max_nat; omega
     | Multicast | Unicast =>
       have hdb2 := hdb.2 (by simp [hwn])
-      have hact_le : nsDueAt s'.nd nb'.ns_spaced_from ≤ U64.max - 1 :=
-        Nat.min_le_right _ _
+      refine Nat.lt_of_le_of_ne (by clear * -; scalar_tac) fun idle => ?_
+      rw [nsDueAt_sends (hinv'.sends_of_no_timer (UScalar.eq_of_val_eq (idle.trans u64_max_val.symm)))] at hdb2
+      have hact_le : activeAt (whenReady nb'.ns_spaced_from s'.nd.retrans_ms.val) ≤ U64.max - 1 := Nat.min_le_right _ _
       have := u64_max_nat; omega
   have hno_mut := hpost.routers_kept (by simp [acts, LinkEffect.no_actions_eq]) (by simp [acts, LinkEffect.no_actions_eq])
   have hs'_struct : s' = { s with
@@ -157,8 +159,8 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
       hpost.due_le, hdue_lt_max,
       ⟨by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], Or.inl (by rw [hs'_eq])⟩,
       hs'_struct,
-      fun hass e he => (List.mem_cons.mp he).elim (fun h => Or.inr (Or.inr h)) fun h =>
-        (hinc_ev _ rfl rfl e h).elim Or.inl (fun h2 => h2.elim (Or.inr ∘ Or.inl) (fun ⟨_, hna⟩ => absurd hass hna))⟩, hinv'⟩
+      fun _ e he => (List.mem_cons.mp he).elim (fun h => Or.inr (Or.inr h)) fun h =>
+        (hinc_ev _ rfl rfl e h).imp_right Or.inl⟩, hinv'⟩
   intro nb' hnb' hna
   obtain ⟨en, ha1, hen, hcases, hwant⟩ := hpost.target_cache_entry nb' hnb' hna
   simp only [after1, Option.some.injEq] at ha1; subst ha1
