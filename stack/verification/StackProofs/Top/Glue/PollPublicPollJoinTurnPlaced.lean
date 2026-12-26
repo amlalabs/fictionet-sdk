@@ -1,3 +1,4 @@
+import LinkLayer.Top.LimitKept
 import StackProofs.Top.Glue.PollNetworkMost4
 import StackProofs.Top.Glue.PollScheduledTransportRetry
 import StackProofs.Top.Glue.PollConfiguredBareIpHooks
@@ -232,7 +233,7 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
   have settled : losts netCrossed = [] := by
     rcases held with none_ | ⟨⟨t, n, b, t', run⟩, -⟩
     · exact none_
-    · exact absurd run (StackHeadlineJoin.link_arrive_ne_held StackHeadlineJoin.arrayLinkMem t n b t')
+    · exact absurd run (LinkLayerTop.arrive_ne_held (s := t) (s' := t') (now := n) b)
   have linkFrames : linkDeviceFrames link = frames := by
     rw [came_unlesson] at cameNet
     rw [← framesNet, ← framesOf_link, framesOf_wrote (by rw [← cameLink, cameNet]; rfl),

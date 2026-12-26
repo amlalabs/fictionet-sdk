@@ -1,7 +1,6 @@
 import RfcFormTcpInPlace
 import LayerJoin
 import FictionetLayerLink
-import LinkLayer.Effect.ArriveOutcomes
 import RfcFormLinkReading
 import IpLayer.Top.Pads
 import IpLayer.Top.Rfc.Reasm6Delivers
@@ -19,10 +18,10 @@ import TcpLayer.Top.Assembly.Discharges.TimerRowUnsentPlusOfMinimal
 
 The layer abbreviations the whole-stack composition uses and the facts it
 needs between layers, each from the translated code or a layer's own
-library: IP's records are always routed to a protocol, Link never holds an
-arrival, IP's upward refusal relation is the transports' pair relation, the
-transports' downward units have the length they ask for, and the four
-layers' header bounds fit a `usize`. -/
+library: IP's records are always routed to a protocol, IP's upward
+refusal relation is the transports' pair relation, the transports'
+downward units have the length they ask for, and the four layers' header
+bounds fit a `usize`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core
@@ -54,17 +53,6 @@ theorem ipUpRouted_total
     | Transport p _ => exact ⟨p, rfl⟩
     | Error p _ => exact ⟨p, rfl⟩
   | ProbeDue p _ => exact ⟨p, rfl⟩
-
-/-- `Link.arrive` never answers `Arrival.Held`: the Link owner's
-`LinkEffect.arrive_ne_held`. -/
-theorem link_arrive_ne_held {M A N O N6 R6 D6 Ow OU : Type}
-    (mem : fictionet_layer_link.memory.Memory M A N O N6 R6 D6 Ow OU)
-    (t : fictionet_layer_link.Link M A N O N6 R6 D6 Ow OU)
-    (now : U64) (b : fictionet_interface_frames.Wire (Slice U8))
-    (t' : fictionet_layer_link.Link M A N O N6 R6 D6 Ow OU) :
-    (fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
-      mem).arrive t now b ≠ ok (.Held, t') :=
-  LinkEffect.arrive_ne_held mem t t' now b
 
 /-- IP's `ipBackUp` coincides with `pairBack` of the shared transport refusal relation
 (`TcpProtoSpec.HostCalls.tcpBack` = `Udp.Host.udpBack`). -/

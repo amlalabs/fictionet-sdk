@@ -695,40 +695,6 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
       exact timed_step_sets_missed hstep htm hod
 termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
 
-theorem runs_cons_split {Q E : Type} {step : Q → E → Q → Prop} {q q' : Q} {e : E} {es : List E}
-    (h : Machines.Rfc.Runs (fun x => x = q) step (e :: es) q') :
-    ∃ q₁, step q e q₁ ∧ Machines.Rfc.Runs (fun x => x = q₁) step es q' := by
-  induction es using List.reverseRecOn generalizing q' with
-  | nil =>
-    generalize hl : [e] = l at h
-    cases h with
-    | nil _ => cases hl
-    | snoc r s =>
-      rename_i log q₀ e'
-      have hlen := congrArg List.length hl
-      simp at hlen
-      subst hlen
-      simp at hl
-      subst hl
-      have hq₀ : q₀ = q := runs_nil_eq r
-      subst hq₀
-      exact ⟨q', s, .nil rfl⟩
-  | append_singleton xs x ih =>
-    generalize hl : (e :: (xs ++ [x])) = l at h
-    cases h with
-    | nil _ => cases hl
-    | snoc r s =>
-      rename_i log q₀ e'
-      have heq : (e :: xs) ++ [x] = log ++ [e'] := by simpa using hl
-      have hlog := List.append_inj_left' heq rfl
-      subst hlog
-      have hx : x = e' := by
-        have := List.append_inj_right' heq rfl
-        simpa using this
-      subst hx
-      obtain ⟨q₁, hs1, hr1⟩ := ih r
-      exact ⟨q₁, hs1, .snoc hr1 s⟩
-
 theorem overdue_not_finishable {c : _root_.Link.Calls.Config}
     {q : _root_.Link.Calls.State} {t : Nat} (hod : q.nd.Overdue c t)
     (hnd : ∀ x, t ≤ x → q.nd.deferrals x = none) :

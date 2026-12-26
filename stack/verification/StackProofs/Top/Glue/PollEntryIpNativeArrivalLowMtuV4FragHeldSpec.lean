@@ -151,8 +151,8 @@ theorem v4_held_class_spec
         have hcond_f : (((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8)) = false := by
           rcases hkerr with rfl | rfl | rfl <;> decide
         obtain ⟨ou, hou, hq_out⟩ := ok_of_spec
-          (quoted_spec mem c1280 e4 e6 g4 g6 hok1280 host s4 hs4 hs4le hs4eq h
-            { cast := ac, link := cast } unit (wire unit.val) rfl hwf hhl htl httl hsrc hdst
+          (quoted_spec mem c1280 e4 e6 g4 g6 hok1280 host h
+            { cast := ac, link := cast } unit (fun _ => ⟨s4, hs4, hs4le, hs4eq⟩) (wire unit.val) rfl hwf hhl htl httl hsrc hdst
             h8 hac_not haddr1280 hours1280 hbc1280)
         cases ou with
         | none =>

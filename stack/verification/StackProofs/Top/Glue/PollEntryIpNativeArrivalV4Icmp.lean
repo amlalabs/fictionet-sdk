@@ -218,11 +218,10 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect
           unfold icmp4Message errorQuote4; rcases htk with h | h | h <;> simp [h]
         obtain ⟨act, hans⟩ := answer4_of_error_kind c e4 e6 g4 g6 t q.paths (wire p.val) (castOf link)
           d_m hdm hdm_pay spec_c hspec_c hown_c hdst_c h8 htk
-        obtain ⟨s4_1, hs4_1, hs4le_1, hs4eq_1⟩ := hinv1.addr4
         obtain ⟨ou, hou, hq_out⟩ := ok_of_spec
           (quoted_spec mem { c with mtu := 576#usize } e4 e6 g4 g6 (hinv.cfgOk.liftConfigOk_576 low)
-            host1 s4_1 hs4_1 hs4le_1 hs4eq_1 h
-            { cast := cast, link := link } p (wire p.val) rfl hwf hhl htl httl hsrc hdst
+            host1 h
+            { cast := cast, link := link } p (fun _ => hinv1.addr4) (wire p.val) rfl hwf hhl htl httl hsrc hdst
             h8 hcast_ne haddr hours hbc)
         cases ou with
         | none =>

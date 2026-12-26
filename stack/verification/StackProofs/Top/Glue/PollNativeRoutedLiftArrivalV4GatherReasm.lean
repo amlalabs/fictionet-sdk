@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4GatherHeld
-import StackProofs.Top.Glue.PollAnyIpEcho4
+import IpLayer.Lemmas.V4.Echo.EchoRequest
+import IpLayer.Top.Routed.Echo4
 import StackProofs.Top.Glue.PollNativeArrivalKinds4
 import StackProofs.Top.Glue.PollAnyIpRedirect4Deliver
 import StackProofs.Top.Glue.PollNativeRoutedV4Redirect
@@ -601,78 +602,40 @@ theorem v4_reassembled_routed
             · obtain ⟨hk8, hac_ours⟩ := hcond8
               have ht8 : byteAt (payload4 (wire unit1.val)) 0 = 8 := by rw [hbt0, hk8]; rfl
               obtain ⟨_, hloc_d, _⟩ := hours.mp hac_ours
-              obtain ⟨i7, hi7, hi7v⟩ := slice_idx_ok msg 4#usize 4 rfl (by omega)
-              obtain ⟨i8, hi8, hi8v⟩ := slice_idx_ok msg 5#usize 5 rfl (by omega)
-              obtain ⟨i10, hi10, hi10v⟩ := slice_idx_ok msg 6#usize 6 rfl (by omega)
-              obtain ⟨i11, hi11, hi11v⟩ := slice_idx_ok msg 7#usize 7 rfl (by omega)
+              obtain ⟨i7, i8, i10, i11, hi7, hi8, hi10, hi11, hmean_echo⟩ := echo_request (message := msg)
+                (by rw [hmsg_w]; exact h8) (by rw [hmsg_w]; exact ht8)
+              rw [hmsg_w] at hmean_echo
               let idU : U16 := core.num.U16.from_be_bytes (Array.make 2#usize [i7, i8])
               let sqU : U16 := core.num.U16.from_be_bytes (Array.make 2#usize [i10, i11])
-              have hid_eq : idU.bv = BitVec.ofNat 16 (be16 (payload4 (wire unit1.val)) 4) := by
-                apply BitVec.eq_of_toNat_eq; simp only [UScalar.bv_toNat, BitVec.toNat_ofNat]
-                have hval : idU.val = i7.val * 256 + i8.val := by
-                  dsimp only [idU]; rw [CodecMeaning.u16_from_be_bytes, Array.make_val]; simp [Wire.beNat]
-                have hbe : be16 (payload4 (wire unit1.val)) 4 = i7.val * 256 + i8.val := by
-                  rw [← hmsg_w]; unfold be16 beNat byteAt wire
-                  simp [List.range_succ, hi7v, hi8v,
-                    List.getElem?_eq_getElem (show 4 < msg.val.length by simpa [Slice.length] using (show 4 < msg.length by omega)),
-                    List.getElem?_eq_getElem (show 5 < msg.val.length by simpa [Slice.length] using (show 5 < msg.length by omega))]
-                rw [hval, hbe, Nat.mod_eq_of_lt (by have := u8_lt i7; have := u8_lt i8; omega)]
-              have hsq_eq : sqU.bv = BitVec.ofNat 16 (be16 (payload4 (wire unit1.val)) 6) := by
-                apply BitVec.eq_of_toNat_eq; simp only [UScalar.bv_toNat, BitVec.toNat_ofNat]
-                have hval : sqU.val = i10.val * 256 + i11.val := by
-                  dsimp only [sqU]; rw [CodecMeaning.u16_from_be_bytes, Array.make_val]; simp [Wire.beNat]
-                have hbe : be16 (payload4 (wire unit1.val)) 6 = i10.val * 256 + i11.val := by
-                  rw [← hmsg_w]; unfold be16 beNat byteAt wire
-                  simp [List.range_succ, hi10v, hi11v,
-                    List.getElem?_eq_getElem (show 6 < msg.val.length by simpa [Slice.length] using (show 6 < msg.length by omega)),
-                    List.getElem?_eq_getElem (show 7 < msg.val.length by simpa [Slice.length] using (show 7 < msg.length by omega))]
-                rw [hval, hbe, Nat.mod_eq_of_lt (by have := u8_lt i10; have := u8_lt i11; omega)]
-              have hmean_echo : icmp4Meaning (payload4 (wire unit1.val)) =
-                  some (.echo (BitVec.ofNat 8 (byteAt (payload4 (wire unit1.val)) 1)) idU.bv sqU.bv
-              ((payload4 (wire unit1.val)).drop 8)) := by
-                unfold icmp4Meaning icmp4MinLength icmpType icmpCode
-                rw [ht8, ← hid_eq, ← hsq_eq]; simp [show ¬ (payload4 (wire unit1.val)).length < 8 by omega]
               obtain ⟨headerLen, headerAllowed⟩ := hG.zero_source_route hv4 z hfin.2.2
               have hsr_ok : SourceRouteAllowed4 ipChoices (wire unit1.val) := by
                 change (options4 (wire unit1.val)).any sourceRoute = false
                 rw [hrejoin.options_eq, hunit_app, options4_header_append _ _ (by omega) headerLen]
                 exact headerAllowed
-              -- the address asked, held or taken in, is the one the answer goes from
-              obtain ⟨sends, asked, single⟩ : (ipAdmissionView s.host).sends4 h1.destination = true ∧
-                  (ipAdmissionView s.host).takenFrom4 h1.destination h1.source = takenFor4 s.host (wire unit1.val) ∧
-                  (¬ IsBcast4 e4 h1.destination ∧ h1.destination.val / 268435456 < 14 ∧
-                    h1.destination.val / 16777216 ≠ 0 ∧ h1.destination.val / 16777216 ≠ 127) := by
-                have to_ : wireDestination4 (wire unit1.val) = h1.destination := word4_of hdst1
-                have from_ : wireSource4 (wire unit1.val) = h1.source := word4_of hsrc1
-                cases judged with
-                | configured none_ =>
-                  obtain ⟨cidr, inside, value⟩ := hloc_d
-                  have holds : (ipAdmissionView s.host).holds4 h1.destination = true := by
-                    unfold IpAdmissionView.holds4; rw [hinv.reading.2.2.1, List.any_eq_true]
-                    exact ⟨cidr, inside, decide_eq_true (UScalar.eq_of_val_eq value)⟩
-                  refine ⟨by unfold IpAdmissionView.sends4; rw [holds]; rfl,
-                    by rw [none_]; unfold IpAdmissionView.takenFrom4; rw [holds]; simp,
-                    local4_facts _ e4 e6 g4 g6 (hinv.cfgOk.at1280 (any := false)) _ ⟨cidr, inside, value⟩⟩
-                | taken d named =>
-                  obtain ⟨is, takes, free, _⟩ := takenFor4_named.2.2 d named
-                  have quiet := (takenFor4_unicast named).2.2
-                  obtain rfl : d = h1.destination := is.trans to_
-                  refine ⟨by unfold IpAdmissionView.sends4; rw [takes, quiet]; simp, ?_, takenFor4_single hinv named⟩
-                  unfold takenFor4 IpAdmissionView.arrivesFor4 at named ⊢
-                  rw [to_, from_] at named ⊢
-                  split
-                  · rfl
-                  · rename_i closed; rw [ite_eq_right closed] at named; cases named
-              have addressedEcho : Addressed4 (hostConfigTaking (hostOf c e4 e6 g4 g6)
-                  ((ipAdmissionView s.host).takenFrom4 h1.destination h1.source)) (wire unit1.val) (castOf sl.cast) := by
-                rw [asked]; rw [hostM] at haddr1; exact haddr1
               obtain ⟨ring, drops, left, room⟩ := echo_room_routed hinv_drop now clock
-              have askedRoom : (ipAdmissionView { s.host with icmp := ring }).takenFrom4 h1.destination h1.source =
-                  takenFor4 s.host (wire unit1.val) := asked
-              obtain ⟨h', hecho_run, hecho_limit, hecho_now, hred_h', hecho_outcome⟩ :=
-                native_v4_echo_from room.kept hns h1 { identifier := idU, sequence := sqU } unit1
-                (wire unit1.val) rfl hwf1 hrejoin.whole hclean1 hsr_ok hp1v (castOf sl.cast) sends addressedEcho single
-                hhl1 htl1 hsrc1 hdst1 d_m hdm hdm_pay h8 hcv ht8 hmean_echo t
+              have asked : EchoAsked (hostConfigTaking (hostOf c e4 e6 g4 g6) (takenFor4 s.host (wire unit1.val))) e4
+                  (wire unit1.val) (castOf sl.cast) h1 { identifier := idU, sequence := sqU } := by
+                rw [hostM] at haddr1
+                have own : (hostView c e4 e6 r4 r6 s.host).holds4 h1.destination = true ∨
+                    ((hostView c e4 e6 r4 r6 s.host).arrivesFor4 h1.source h1.destination).v4 = some h1.destination := by
+                  rw [← hinv.takenFor4_eq hsrc1 hdst1]
+                  cases judged with
+                  | configured _ =>
+                    obtain ⟨cidr, inside, value⟩ := hloc_d
+                    exact .inl (List.any_eq_true.mpr ⟨cidr, inside, decide_eq_true (UScalar.eq_of_val_eq value)⟩)
+                  | taken d named =>
+                    obtain rfl : d = h1.destination := (takenFor4_named.2.2 d named).1.trans (word4_of hdst1)
+                    exact .inr named
+                refine ⟨hwf1, hrejoin.whole, hclean1, haddr1, hsr_ok, hp1v, hhl1, htl1, hsrc1, hdst1, ⟨d_m, hdm, hdm_pay⟩,
+                  h8, hcv, ht8, ⟨_, hmean_echo⟩, ?_, hinv.routed.single4 own⟩
+                rw [hinv.takenFor4_eq hsrc1 hdst1]
+                exact (IpAdmissionView.taking_local4 (hostView c e4 e6 r4 r6 s.host) e6 g4 g6 _ _ _).mpr own
+              obtain ⟨h', hecho_run, hecho_kept, hecho_outcome⟩ := room.kept.routed.echo4 hns
+                (hinv.takenFor4_eq hsrc1 hdst1) asked t
+              have hecho_limit : h'.limit.last = s.host.limit.last := by rw [hecho_kept]
+              have hecho_now : h'.now = s.host.now := by rw [hecho_kept]
+              have hred_h' : redirOf h' = redirOf s.host := by rw [hecho_kept]; rfl
+              have hlimits : h'.address_limits = s.host.address_limits := by rw [hecho_kept]
               have hrun_echo : v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by
                 have hec : v4.echo mem { s.host with icmp := ring } h1 { identifier := idU, sequence := sqU } unit1 = ok h' := hecho_run
                 rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
@@ -705,11 +668,10 @@ theorem v4_reassembled_routed
                     address_ok := .inl rfl, quiet := rfl, other := rfl
                     step := by rw [hostConfigTaking_none, takenStep_self]; exact IpLayerRuns.step_dropReasm4_held hinv.heldNone hstep_b
                     below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_ok := Or.inl ⟨rfl, rfl, rfl⟩
-                    inv := hinv', no_stale := fun h => by rw [hred_h']; exact h
+                    inv := .of_routed hinv' (by rw [hlimits]; exact hinv.six.held_assigned), no_stale := fun h => by rw [hred_h']; exact h
                     sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl, paths_eq := rfl } : V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s _ { q with owed := left } t k
                   (.dropReasm4 k) {} none { q with reasm := qrRest, owed := left }) (room.room.frame fun _ => hq_ne)) }⟩
-              · rw [askedRoom] at hans hops
-                let sg4 := selectRoute4 r4 h1.source s.host.now
+              · let sg4 := selectRoute4 r4 h1.source s.host.now
                 let wide := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none)
                   (takenFor4 s.host (wire unit1.val))
                 have hrok : ∀ gw, sg4 = some gw → ∃ dst4,
@@ -749,7 +711,7 @@ theorem v4_reassembled_routed
                             exact ⟨aligned, start, fun final => Option.some.inj ((last final).symm.trans hfin.1)⟩⟩
                       step := by exact IpLayerRuns.step_completeReasmIcmp4_held hinv.heldNone hstep_ic
                       below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_ok := Or.inr rfl
-                      inv := hinv', no_stale := fun h => by rw [hred_h']; exact h
+                      inv := .of_routed hinv' (by rw [hlimits]; exact hinv.six.held_assigned), no_stale := fun h => by rw [hred_h']; exact h
                       sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl, paths_eq := rfl } : V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s _ { q with owed := left } t k
                   (.completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act owe) (takenFor4 s.host (wire unit1.val)) sg4 { q with owed := left ++ owe, reasm := qrRest })
                     (room.room.frame fun no => no.elim)) }⟩

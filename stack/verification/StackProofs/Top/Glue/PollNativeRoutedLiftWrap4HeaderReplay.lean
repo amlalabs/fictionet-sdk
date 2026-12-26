@@ -2,7 +2,6 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftPreparedOps
 import StackProofs.Top.Glue.PollAnyIpSender4First
 import StackProofs.Top.Glue.PollAnyIpSender4Selected
 import StackProofs.Top.Glue.PollTcpSentIpWrapFields
-import IpLayer.Effect.Ip.Wrap
 
 /-! Native readback of an IPv4 header answer and of the IPv4 wrap that follows it, on
 the routed IP invariant with any installed static routes. -/
@@ -127,7 +126,5 @@ theorem ipNativeRouted_header4_now
     exact ⟨ttl nonzero, Or.inr ⟨fun h => assigned (UScalar.eq_of_val_eq (by rw [hs24v, h]; rfl)), .inr is⟩,
       routed (fun _ => .inr is) route⟩
   | v6 dest _ _ | v6Refused dest _ => rw [destination] at dest; cases dest
-
-#print axioms ipNativeRouted_header4_now
 
 end StackGlue.Poll

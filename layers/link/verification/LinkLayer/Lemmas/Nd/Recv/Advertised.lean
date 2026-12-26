@@ -7,6 +7,7 @@ import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Recv.Deps
 import LinkLayer.Lemmas.Nd.Recv.FoundDuplicate
 import LinkLayer.Lemmas.Nd.Recv.Lift
+import LinkLayer.Lemmas.Nd.Recv.MessageStep
 import LinkLayer.Lemmas.Nd.Recv.OweNd
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Receive.View
@@ -191,7 +192,7 @@ structure RedirectedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
 
 /-- Refinement of `discovery.Link.redirected` against `Step.nd (.accept (.redirect ...) os)`. -/
 theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (fresh : NoExpiredAnycast s)
     (late_accounted : Late c q.nd s.now.val → q.nd.missedDeadline = true ∨ q.nd.Overdue c s.now.val)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)
@@ -236,7 +237,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       subst hteq; exact ⟨hdst_nz, hdst_nm⟩
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   have hm_mono : q.nd.missedDeadline = true → m = true := fun h => hm.mpr (Or.inl h)
-  have hqat : q.at s.now.val = q := state_at_eq inv.clock_eq
+  have marked : Late c q.nd s.now.val → m = true := fun late => hm.mpr (late_accounted late)
   obtain ⟨before, hbefore_ok, hbefore_eq⟩ := deps.entry_spec s.nd target
   have hbefore_map : before.map readEntry = q.nd.cache (ip6Of target) := by
     rw [hbefore_eq, inv.cache_eq]
@@ -318,8 +319,8 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         split at hrl_eq
         · exact Or.inr (Or.inr ⟨en0, by rw [← hbefore_eq, hb], (hreach_inj en.reach en0.reach (congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hrl_eq))).symm⟩)
         · exact Or.inl (hreach_inj en.reach .Stale (by simpa [readEntry, readReach] using congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hrl_eq)))
-  obtain ⟨_, s1, es2, q1, _, happ_ok, hs1_eq, hs1_noact, hrun2, hkind2, _, _, inv1⟩ :=
-    deps.apply6_spec inv_m (fun h => hm.mpr (late_accounted h)) target after nd.NO_ACTIONS .No
+  obtain ⟨_, s1, es2, q1, _, happ_ok, hs1_eq, hs1_noact, hrun2, hkind2, once, _, inv1⟩ :=
+    deps.apply6_spec inv_m marked target after nd.NO_ACTIONS .No
       (fun _ => htar_nz_nm) hafter_lb (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq]) hafter_existing
       (fun _ _ _ => rfl) (by simp [LinkEffect.no_actions_eq])
   obtain ⟨declined, hdeclined, observationRun⟩ := apply6_observation_run (s := s) (s' := s1)
@@ -352,40 +353,47 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
   obtain ⟨nd', at2, hset_ok, hat2, hnd'_eq, hnext', hdests', hother, hcase⟩ :=
     deps.set_dest_pure s1.nd destination target inv1.dest_next_lt hdst_nz inv1.dests_nodup
   let s' : ArrayLink := { s1 with nd := nd' }
-  let q_nd : _root_.Link.Calls.State :=
-    { q with nd :=
-        { (({ q with nd := { q.nd with missedDeadline := m } }).nd.observe s.now.val (ip6Of target)
-            (after.map readEntry) declined) with dest := dest_new } }
   let q' : _root_.Link.Calls.State := { q1 with nd := { q1.nd with dest := dest_new } }
-  have hstep_nd : _root_.Link.Calls.Step c q
-      (.nd b f s.now.val ip icmp (.accept (.redirect (ip6Of target) (ip6Of destination)) os) false declined) q_nd := by
-    have hm_or : (q.nd.missedDeadline || m) = m := by
-      cases hqm : q.nd.missedDeadline
-      · simp
-      · simp [hm_mono hqm]
-    refine LinkStep.nd_iff.mpr ⟨m,
-      { clock_le := by rw [inv.clock_eq]
-        ethernet := inv.bareIp_false
-        carries := hcarries
-        recognized := hrecog
-        receives := ?_
-        missed := hm
-        outcome := ⟨{ (q.nd.observe s.now.val (ip6Of target)
-            (_root_.Link.Nd.Host.redirectLearn (ip6Of target) (ip6Of destination) (_root_.Link.Calls.tlla os)
-              (q.nd.cache (ip6Of target))) declined) with dest := dest_new }, ?_, by simp, ?_⟩ }⟩
-    · simp only [inv.ipv6_enabled, inv.configured_mtu_bound, inv.enhancedDad_c, Bool.true_or, hident, hnlb, hnmc, and_self, ↓reduceIte]; exact hrec
-    · rw [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation]
-      refine ⟨fun hd => ?_, rfl⟩
-      rw [← hrl_eq]
-      exact (hdeclined hd).1
-    · rw [hqat]
-      cases declined <;> simp [q_nd, hrl_eq, _root_.Link.Calls.NdState.observe,
-        _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hm_or]
-  have hrun2_lift : Machines.Rfc.Runs (fun x => x = q_nd) (_root_.Link.Calls.Step c) es2 q' := by
-    exact lift_runs_dest dest_new observationRun (fun e he => by
-      rcases hkind2 e he with ⟨cl, a, _, rfl⟩ | ⟨sol, mac, rfl⟩
-      · exact Or.inl ⟨cl, a, rfl⟩
-      · exact Or.inr ⟨sol, mac, rfl⟩)
+  -- The place is given up first, unless the Redirect's own sender loses it.
+  obtain ⟨given, rest, q0, split, place, source, sender, run⟩ : ∃ before rest q0, es2 = before ++ rest ∧
+      PlaceGiven c q s.now.val m before q0 ∧ q0.nd.cache (ip6Of target) = q.nd.cache (ip6Of target) ∧
+      (∀ claim, .evict s.now.val claim ip.src ∉ before) ∧
+      Machines.Rfc.Runs
+        (fun x => x = { q0 with
+          nd := ({ q0.nd with missedDeadline := m } : _root_.Link.Calls.NdState).observe s.now.val (ip6Of target)
+            (after.map readEntry) declined })
+        (_root_.Link.Calls.Step c) rest q1 := by
+    by_cases own : ∀ claim, .evict s.now.val claim ip.src ∉ es2
+    · obtain ⟨before, rest, q0, rfl, place, source, _, run⟩ := place_first inv.clock_eq hm marked
+        (marked_of_late_observed inv fresh hm_mono marked (hrl_eq ▸ redirectLearn_reach)) hkind2 once
+        (fun d => (hdeclined d).2) observationRun
+      exact ⟨before, rest, q0, rfl, place, source,
+        fun claim member => own claim (List.mem_append_left _ member), run⟩
+    · exact ⟨[], es2, q, rfl, .none hm, rfl, by simp, observationRun⟩
+  let learned : _root_.Link.Calls.NdState := { q0.nd.observe s.now.val (ip6Of target)
+    (_root_.Link.Nd.Host.redirectLearn (ip6Of target) (ip6Of destination) (_root_.Link.Calls.tlla os)
+      (q0.nd.cache (ip6Of target))) declined with dest := dest_new }
+  have step := place.learns (b := b) (f := f) inv hcarries hrecog hident hnlb hnmc
+    (fun _ _ _ => sender) hrec (by simp) (by simp)
+    (n := learned) (declined := declined) (router := none)
+    (by
+      rw [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation]
+      refine ⟨fun d => ?_, by simp [learned, dest_new, place.dest]⟩
+      obtain rfl : given = [] := (List.append_eq_nil_iff.mp (split.symm.trans (hdeclined d).2)).1
+      rw [place.same, ← hrl_eq]
+      exact (hdeclined d).1)
+    (by simp [learned, place.ipv6Disabled])
+  have kind : ∀ e ∈ given ++ rest,
+      (∃ claim a, e = .evict s.now.val claim a) ∨ ∃ sol mac, e = .retargetNa sol mac := fun e member =>
+    (hkind2 e (split ▸ member)).imp_left fun ⟨claim, a, _, h⟩ => ⟨claim, a, h⟩
+  have lifted := lift_runs_dest dest_new run fun e member => kind e (List.mem_append_right _ member)
+  have taught : { ({ q0.nd with missedDeadline := m } : _root_.Link.Calls.NdState).observe s.now.val
+        (ip6Of target) (after.map readEntry) declined with dest := dest_new } =
+        { learned with missedDeadline := learned.missedDeadline || m } := by
+    have mark := place.marked
+    cases declined <;> simp [learned, hrl_eq, source, mark, _root_.Link.Calls.NdState.observe,
+      _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry]
+  rw [taught] at lifted
   -- Prove `StateInv c s' q'` from `inv1` + `set_dest_pure` (in-place update, no eviction)
   have hat2_dest : s1.nd.dests.val[at2.val]? = some d0 := by
     have hd0_in_s1 : d0 ∈ s1.nd.dests.val := by rw [hs1_dests]; exact hd0_mem
@@ -486,31 +494,15 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
                       split <;> [rfl; exact ihy k h]
                 exact haux l at2.val hget
               rw [hpred s1.nd.dests.val 0 hat2_dest]))
-  have hsil2 : ∀ e ∈ es2, SilentAt c s.now.val e := by
-    intro e he
-    rcases hkind2 e he with ⟨cl, a, _, rfl⟩ | ⟨sol, mac, rfl⟩
-    · exact nd_step_silent_of_evict
-    · exact nd_step_silent_of_retargetNa
-  let ev_nd := _root_.Link.Calls.Ev.nd b f s.now.val ip icmp
-    (.accept (.redirect (ip6Of target) (ip6Of destination)) os) false declined
-  refine ⟨s', [ev_nd] ++ es2, q',
-    { run := ?_, runs := runs_append (runs_single hstep_nd) hrun2_lift,
-      below_eq := by rw [List.flatMap_append, flatMap_silent_below hsil2]; rfl,
-      above_nil := by rw [List.flatMap_append, flatMap_silent_above hsil2]; rfl,
-      up_nil := by rw [List.flatMap_append, flatMap_silent_up hsil2]; rfl,
-      down_nil := by rw [List.flatMap_append, flatMap_silent_down hsil2]; rfl,
-      time_ok := ?_, clean := ?_, inv := inv' }⟩
-  · unfold discovery.Link.redirected
-    rw [LinkLayerState.host_does]
-    rw [hbefore_ok, Std.bind_ok, hrl_ok, Std.bind_ok, happ_ok, Std.bind_ok, hset_ok, Std.bind_ok]
-  · intro e he
-    rcases List.mem_append.mp he with h1 | h2
-    · simp only [List.mem_singleton] at h1; subst h1; exact Or.inr rfl
-    · exact (hsil2 e h2).time_eq
-  · intro e he
-    rcases List.mem_append.mp he with h1 | h2
-    · simp only [List.mem_singleton] at h1; subst h1; rfl
-    · rcases hkind2 e h2 with ⟨cl, a, _, rfl⟩ | ⟨sol, mac, rfl⟩ <;> first | rfl | trivial
+  have read : MessageRead c s.now.val b (given ++ .nd b f s.now.val ip icmp
+      (.accept (.redirect (ip6Of target) (ip6Of destination)) os) false declined :: rest) := messageRead kind
+  refine ⟨s', _, q', {
+    run := ?_, runs := runs_append place.runs (runs_append (runs_single step) lifted)
+    below_eq := read.below, above_nil := read.above, up_nil := read.up, down_nil := read.down
+    time_ok := read.time, clean := read.clean, inv := inv' }⟩
+  unfold discovery.Link.redirected
+  rw [LinkLayerState.host_does]
+  rw [hbefore_ok, Std.bind_ok, hrl_ok, Std.bind_ok, happ_ok, Std.bind_ok, hset_ok, Std.bind_ok]
 
 theorem foldl_mtu_range (ms : List Nat) (cur : Nat) (hcur : cur = 0 ∨ (1280 ≤ cur ∧ cur ≤ 1500)) :
     let res := ms.foldl (fun m x => if 1280 ≤ x ∧ x ≤ 1500 then x else m) cur

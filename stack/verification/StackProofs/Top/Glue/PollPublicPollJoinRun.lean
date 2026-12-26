@@ -1,3 +1,4 @@
+import LinkLayer.Top.LimitKept
 import StackProofs.Top.Glue.PollAppliedHeldQuiet
 import StackProofs.Top.Glue.PollLinkAddressesKept
 import StackProofs.Top.Glue.PollPublicPollJoinSince
@@ -289,7 +290,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
   have settled : losts netCrossed = [] := by
     rcases held with none_ | ⟨⟨t, n, b, t', run⟩, -⟩
     · exact none_
-    · exact absurd run (StackHeadlineJoin.link_arrive_ne_held StackHeadlineJoin.arrayLinkMem t n b t')
+    · exact absurd run (LinkLayerTop.arrive_ne_held (s := t) (s' := t') (now := n) b)
   rw [came_unlesson] at cameNet
   rw [downs_unlesson] at downNet
   have linkFrames : linkDeviceFrames link = framesOf H := by
