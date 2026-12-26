@@ -48,7 +48,7 @@ theorem v4_deliver_untimed_no_error
           rcases (step_recv4_facts hst0).receive with hacc | href
           · exact hacc.right.left
           · cases href.right
-      | icmp4 _ _ _ _ _ _ | frag4 _ _ _ | discardOverlap4 _ _ _ | dropFull4 _ _ _ => cases htn
+      | icmp4 _ _ _ _ _ _ | frag4 _ _ _ | discardOverlap4 _ _ _ => cases htn
       | _ => exact absurd hbelow (by simp [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
     | _ => exact False.elim hru
   | _ => exact False.elim hru
@@ -419,7 +419,7 @@ theorem ipEvolvedAt_arrive_v4
             rw [hhcD]; simpa [hsg, hostConfigWithStatic] using hsil.step
           | some gw =>
             dsimp only [ev2E]; rw [hsg]
-            have htm2 : (Whole.wholeAnyIds4 (hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) ipChoices).time ev2 = some t := by
+            have htm2 : (Whole.wholeAnyIds4 (hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩ 0) ipChoices).time ev2 = some t := by
               change ipEvolvedTime c₀ (.normal ev2) = some t
               rw [ipEvolvedTime_eq_whole c₀ (.fixed (hostOf c e4 e6 st.groups4 st.groups6)) ev2 _ (Or.inl rfl)]
               rcases hsil.time_ok with ⟨_, hnone⟩ | hts
@@ -508,10 +508,10 @@ theorem ipEvolvedAt_arrive_v4
         have hn := Whole.step_now (H := st0.hosts c₀) hstep1 hns1
         rw [← hhc0]; show (({ st0 with q := q1 } : IpEvolvedState).hosts c₀).now q1 = (st0.hosts c₀).now st0.q
         rw [← hn]; simp only [IpEvolvedState.hosts, h6]; rfl
-      have hnrC : ¬ evC.Reconfig := Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC habvC
+      have hnrC : ¬ evC.Reconfig := Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩ 0) (ch := ipChoices) hbelC habvC
       have hrunD : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ ((pre ++ [.normal ev1]) ++ [evD])) { st0 with q := qRel } := by
         rw [← List.append_assoc]
-        exact .snoc (runs_init_of_ctor hrun1) (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) habvC) qRel hnrC (by change Whole.Step ({ st0 with q := q1 }.hostConfig c₀) _ _ _ _; rw [hhc1]; exact hstepC))
+        exact .snoc (runs_init_of_ctor hrun1) (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩ 0) (ch := ipChoices) habvC) qRel hnrC (by change Whole.Step ({ st0 with q := q1 }.hostConfig c₀) _ _ _ _; rw [hhc1]; exact hstepC))
       obtain ⟨sRel, owe0, _, hinvRel0, _, hsame0, _⟩ := v4_held_evolved_release (plain4 := plain4) hhd now none
       have howedRel : ∀ f ∈ qRel.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 := fun f hf => by
         rw [← hmtu0]; have full := hinvRel0.owedWire f (by simpa [(hsame0 (Or.inl rfl)).2] using hf); exact ⟨full.1, full.2.1⟩
@@ -562,10 +562,11 @@ theorem ipEvolvedAt_arrive_v4
     obtain ⟨hrunPre, hkeptPre, hAtPre, hlatNil, hlatCons⟩ := outTooBig_silent_prefix atSt hrunsD
     have hhc0 : ({ st with q := q0 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       have hq6 : q0.six = st.q.six := by conv_lhs => rw [hq0_eq]
+      have hqsl : q0.slots = st.q.slots := by conv_lhs => rw [hq0_eq]
       have hlb : q0.loopback = st.q.loopback := by conv_lhs => rw [hq0_eq]
       have hto : q0.timeout4 = st.q.timeout4 := by conv_lhs => rw [hq0_eq]
       have hgw : q0.gateway4 = st.q.gateway4 := by conv_lhs => rw [hq0_eq]
-      simpa [IpEvolvedState.hostConfig, IpEvolvedState.hosts, Whole.Hosts.now, hq6, hlb, hto, hgw] using atSt.hostConfig_eq
+      simpa [IpEvolvedState.hostConfig, IpEvolvedState.hosts, Whole.Hosts.now, hq6, hqsl, hlb, hto, hgw] using atSt.hostConfig_eq
     have hinv6_0 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q0.reasm := by
       have hqr : q0.reasm = st.q.reasm := by conv_lhs => rw [hq0_eq]
       rw [hqr]; exact atSt.v6_entries
@@ -584,7 +585,7 @@ theorem ipEvolvedAt_arrive_v4
           rw [hhc0]; simpa [hsg, hostConfigWithStatic] using hs.step
         | some gw =>
           dsimp only [evE]; rw [hsg]
-          have htm_ev : (Whole.wholeAnyIds4 (hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) ipChoices).time ev = some t := by
+          have htm_ev : (Whole.wholeAnyIds4 (hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩ 0) ipChoices).time ev = some t := by
             change ipEvolvedTime c₀ (.normal ev) = some t
             rw [ipEvolvedTime_eq_whole c₀ (.fixed (hostOf c e4 e6 st.groups4 st.groups6)) ev _ (Or.inl rfl)]
             rcases hs.time with ⟨_, _, hnone, _, _⟩ | ⟨hts, _⟩
@@ -690,9 +691,5 @@ theorem ipEvolvedAt_arrive_v4
 
 end EvolvedArriveV4
 
-#print axioms v4_deliver_untimed_no_error
-#print axioms ipEvolved_onTime_of_own_drop
-#print axioms ipEvolved_kept_offered
-#print axioms ipEvolvedAt_arrive_v4
 
 end StackGlue.Poll
