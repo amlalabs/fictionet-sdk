@@ -45,6 +45,10 @@ private theorem Tells.of_own (own : n'.own = n.own) (owed : ∀ u ∈ n'.owedUp,
 private theorem Tells.still (own : n'.own = n.own := by rfl) (owed : n'.owedUp = n.owedUp := by rfl) : Tells n n' :=
   .of_own own fun _ here => .inl (owed ▸ here)
 
+private theorem Tells.failed {hop : List UInt8} (own : n'.own = n.own := by rfl)
+    (owed : n'.owedUp = n.owedUp ++ [.unreachable hop] := by rfl) : Tells n n' :=
+  .of_own own fun _ here => (List.mem_append.mp (owed ▸ here)).imp_right fun new => .inl ⟨_, List.mem_singleton.mp new⟩
+
 /-- A change to neither. -/
 private theorem Tells.unread {m : NdState} (tells : Tells n m) (own : n'.own = m.own := by rfl)
     (owed : n'.owedUp = m.owedUp := by rfl) : Tells n n' := by
@@ -67,12 +71,13 @@ private theorem tell_owed {cap : Option Nat} {router : Option Ip6} (here : u ∈
   · exact .inl here
   · exact (List.mem_append.mp here).imp_right fun new => .inr ⟨_, List.mem_singleton.mp new⟩
 
-private theorem changed_tells {cap : Option Nat} {router : Option Ip6} (changed : n.RoutersChanged cap router n') :
-    Tells n n' := by
+private theorem changed_tells {m : NdState} {cap : Option Nat} {router : Option Ip6}
+    (changed : m.RoutersChanged cap router n') (own : m.own = n.own := by rfl)
+    (owed : m.owedUp = n.owedUp := by rfl) : Tells n n' := by
   obtain ⟨-, rfl⟩ := changed
   split
-  · exact .still
-  · exact .of_own (NdState.tell_own ..) fun _ => tell_owed
+  · exact .still own owed
+  · exact .of_own ((NdState.tell_own ..).trans own) fun _ here => owed ▸ tell_owed here
 
 private theorem act_owed {actions : List Action} {cap : Option Nat} (here : u ∈ (n.act a actions cap).owedUp) :
     u ∈ n.owedUp ∨ Other u := by
@@ -248,7 +253,7 @@ theorem tells_of_step {q q' : State} {e : Ev} (step : Step c q e q')
     | routerRedirect => cases step
   | arpResolutionFailed =>
     obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := step
-    exact .of_own rfl fun _ here => (List.mem_append.mp here).imp_right fun new => .inl ⟨_, List.mem_singleton.mp new⟩
+    exact .failed
   | dadNs t _ _ _ _ _ _ =>
     obtain ⟨d, _, sent⟩ := LinkStep.dadNs_iff.mp step
     rw [sent.next]
@@ -262,17 +267,19 @@ theorem tells_of_step {q q' : State} {e : Ev} (step : Step c q e q')
     exact (afterNud_tells q.nd t a ev router).unread
   | resolve t a =>
     obtain ⟨-, -, -, -, -, -, -, -, -, _, -, rfl⟩ := step
-    exact .of_own rfl fun _ here => act_owed (n := q.nd.setEntry ..) here
+    refine .of_own rfl fun _ here => ?_
+    dsimp only at here
+    exact act_owed here
   | send6 =>
     obtain ⟨-, -, -, -, -, -, -, -, _, -, step⟩ := step
     dsimp only at step
     split_ifs at step <;> first
-      | exact step ▸ .still
+      | (subst step; exact .still)
       | (obtain ⟨_, _, -, -, -, -, rfl⟩ := step; exact .still)
   | evict t claim =>
     obtain ⟨-, -, -, -, _, -, step⟩ := step
     cases claim <;> simp only [EvictClaim.Removes] at step <;> casesm* _ ∨ _, _ ∧ _, ∃ _, _ <;> subst_vars <;>
-      exact .still
+      first | exact .still | exact .failed
   | nsEnds =>
     obtain ⟨_, _, ended⟩ := LinkStep.nsEnds_iff.mp step
     rw [ended.next]
@@ -280,13 +287,18 @@ theorem tells_of_step {q q' : State} {e : Ev} (step : Step c q e q')
     split at new
     · exact .inl ⟨_, List.mem_singleton.mp new⟩
     · cases new
-  | collectRouter => obtain ⟨-, -, _, -, _, changed, rfl⟩ := step; exact (changed_tells changed).unread
+  | collectRouter => obtain ⟨-, -, _, -, _, changed, rfl⟩ := step; exact changed_tells changed
   | routerExpires =>
     obtain ⟨-, _, -, -, _, -, _, changed, rfl⟩ := step
-    exact (changed_tells changed).unread
+    exact changed_tells changed
   | age => obtain ⟨-, ages, _, -, rfl⟩ := step; exact ages_tells ages rfl
   | request => exact absurd rfl (other _ _ _ _)
-  | confirm => obtain ⟨-, _, -, ⟨_, -, rfl⟩ | ⟨-, rfl⟩⟩ := step <;> exact .still
+  | confirm =>
+    obtain ⟨-, _, -, ⟨_, -, rfl⟩ | ⟨-, rfl⟩⟩ := step
+    · refine .of_own rfl fun _ here => ?_
+      dsimp only at here
+      exact act_owed here
+    · exact .still
   | up =>
     obtain ⟨pre, post, owed, step⟩ := step
     have rest : ∀ u ∈ pre ++ post, u ∈ q.nd.owedUp := by rw [owed]; simp only [List.mem_append]; grind
@@ -346,7 +358,8 @@ theorem request_owes_none (tests : c.transmits ≠ 0) (step : Step c q (.request
 
 /-- A request keeps every assigned address but the one it is about. -/
 theorem request_keeps_assigned (step : Step c q (.request t rq own reports) q')
-    (apart : match rq with | .install b .. | .withdraw b => b ≠ a.toList) (assigned : q.nd.assigned a = true) :
+    (taken : ∀ b anycast preferred valid, rq = .install b anycast preferred valid → b ≠ a.toList)
+    (given_ : ∀ b, rq = .withdraw b → b ≠ a.toList) (assigned : q.nd.assigned a = true) :
     q'.nd.assigned a = true := by
   obtain ⟨-, _, -, ⟨-, -, -, rfl⟩ | ⟨allowed, -, _, -, -, rfl⟩⟩ := step
   · exact assigned
@@ -357,10 +370,10 @@ theorem request_keeps_assigned (step : Step c q (.request t rq own reports) q')
   cases rq with
   | withdraw =>
     rcases allowed with ⟨_, rfl, rfl, -⟩ | ⟨-, rfl, -⟩
-    exacts [stays apart, here]
+    exacts [stays (given_ _ rfl), here]
   | install =>
     rcases allowed with ⟨_, rfl, -, -, -, h⟩ | ⟨-, rfl, -⟩
-    · split at h <;> exact h.1 ▸ List.mem_append_left _ (stays apart)
+    · split at h <;> exact h.1 ▸ List.mem_append_left _ (stays (taken _ _ _ _ rfl))
     · exact here
 
 end
