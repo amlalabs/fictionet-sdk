@@ -61,7 +61,7 @@ theorem call_run (deps : TopDeps c) (advanced : now1 = if callNow now > s.now th
     obtain ⟨nd, -, clock⟩ := address4_step_keeps post.step
     refine ⟨.Done, s', _, q', callRun_of_step ?_ post.step rfl rfl rfl rfl rfl post.inv
       (solicitAtInv_of_rsFields (by rw [post.frame]) solicit1) fun clean => ?_⟩
-    · rw [fictionet_layer_link.Link.call, moved, Std.bind_ok, post.run]; rfl
+    · rw [fictionet_layer_link.Link.call, moved, Std.bind_ok]; simp only [post.run, Std.bind_ok]
     · exact cleanAt_of_nd_eq clean clock.ge (by rw [nd]; exact nd_with_missed_false clean.1)
         (by rw [nd]; exact clean.1) (by rw [post.frame])
         (address4_owedNds inv.addrs4_len inv.owed_start_lt inv.owed_len_le post.run)
@@ -69,24 +69,24 @@ theorem call_run (deps : TopDeps c) (advanced : now1 = if callNow now > s.now th
     obtain ⟨s', es, q', post⟩ := deps.request_spec inv rq
     exact ⟨.Done, s', es, q',
       { post with
-        run := by rw [fictionet_layer_link.Link.call, moved, Std.bind_ok]; dsimp only; rw [post.run]; rfl
+        run := by rw [fictionet_layer_link.Link.call, moved, Std.bind_ok]; simp only [post.run, Std.bind_ok]
         solicit_at := request_preserves_solicitAtInv post.run solicit1 }⟩
   | Confirm confirm =>
     obtain ⟨s', es, q', post⟩ := deps.confirm6_spec inv confirm
     exact ⟨.Done, s', es, q',
       { post with
-        run := by rw [fictionet_layer_link.Link.call, moved, Std.bind_ok]; dsimp only; rw [post.run]; rfl
+        run := by rw [fictionet_layer_link.Link.call, moved, Std.bind_ok]; simp only [post.run, Std.bind_ok]
         solicit_at := solicitAtInv_of_rsFields (confirm6_rs_eq post.run) solicit1 }⟩
   | Report address =>
     obtain ⟨report, ran, same⟩ := LinkLayerNdCore.report_spec inv address
     have step : _root_.Link.Calls.Step c q1 (.queryReport (bytes16 address) (report.map readAddressReport)) q1 :=
       ⟨same, rfl⟩
     cases report <;>
-      exact ⟨_, _, _, q1, callRun_of_step (by rw [fictionet_layer_link.Link.call, moved, Std.bind_ok, ran]; rfl) step
+      exact ⟨_, _, _, q1, callRun_of_step (by rw [fictionet_layer_link.Link.call, moved, Std.bind_ok]; simp only [ran, Std.bind_ok]) step
         rfl rfl rfl rfl rfl inv solicit1 id⟩
   | Parameters =>
     obtain ⟨parameters, ran, same⟩ := LinkLayerNdCore.parameters_spec inv
-    exact ⟨_, _, _, q1, callRun_of_step (by rw [fictionet_layer_link.Link.call, moved, Std.bind_ok, ran]; rfl)
+    exact ⟨_, _, _, q1, callRun_of_step (by rw [fictionet_layer_link.Link.call, moved, Std.bind_ok]; simp only [ran, Std.bind_ok])
       (e := .queryParameters (readParameters parameters))
       ⟨⟨_, LinkLayerNdCore.selectedRouter_default inv, same⟩, rfl⟩ rfl rfl rfl rfl rfl inv solicit1 id⟩
 
@@ -98,7 +98,7 @@ theorem want_v4 {rq : fictionet_interface_packets.Frame U32} {hop : Std.Array U8
     linkLayer.want s now rq = ok s' := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now rq = _
   rw [fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want, medium]
-  simp only [Std.bind_ok, LinkLayerState.advance_spec, v4, lift, ← advanced]
+  simp only [Std.bind_ok, LinkLayerState.advance_spec, v4, lift, ← advanced, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
   exact run
 
 /-- The same for an IPv6 next hop. -/
@@ -109,7 +109,7 @@ theorem want_v6 {rq : fictionet_interface_packets.Frame U32} {hop : Std.Array U8
     linkLayer.want s now rq = ok s' := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now rq = _
   rw [fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want, medium]
-  simp only [Std.bind_ok, LinkLayerState.advance_spec, v6, lift, ← advanced]
+  simp only [Std.bind_ok, LinkLayerState.advance_spec, v6, lift, ← advanced, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
   exact run
 
 end LinkLayerTop

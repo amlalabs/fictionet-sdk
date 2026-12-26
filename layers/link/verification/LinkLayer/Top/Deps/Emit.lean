@@ -135,7 +135,7 @@ theorem a1_dad_parts {c : _root_.Link.Calls.Config} {s3 : ArrayLink}
       { runs := ran.runs, below_eq := ran.below_eq, above_nil := ran.above_nil, up_nil := ran.up_nil
         down_eq := ran.down_eq, time_ok := fun e member => .inr (ran.times e member) }
       rel hnow_le start () ran.inv ran.solicit_at
-      (LinkLayerResCap.unsent_preserves_resolution_capacity rel.inv rel.cap_fresh.1 ran.run) ran.clean
+      (LinkLayerResCap.unsent_preserves_resolution_capacity (f := f) rel.inv rel.cap_fresh.1 ran.run) ran.clean
     exact ⟨s'', es', ran.run, kept⟩
 
 theorem arp_output_at {emission : ArrayLink} (ownLen : emission.nd.own_len.val ≤ 4)

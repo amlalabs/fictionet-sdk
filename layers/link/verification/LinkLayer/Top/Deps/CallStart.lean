@@ -24,6 +24,9 @@ structure CallStart (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.L
   arp : q1.arp = { q.arp with clock := now.val }
   inv : StateInv c { s with now := now } q1
   clean : SettledAt c s q now.val → CleanAt c { s with now := now } q1 now.val
+  /-- Nor is anything late the time after, unless it was overdue then. -/
+  clean_next : SettledAt c s q now.val → SettledAt c s q (now.val + 1) →
+    CleanAt c { s with now := now } q1 (now.val + 1)
 
 theorem call_start (inv : StateInv c s q) {now : U64} (behind : s.now.val ≤ now.val) :
     ∃ q1 es, CallStart c s q now q1 es := by
@@ -33,17 +36,25 @@ theorem call_start (inv : StateInv c s q) {now : U64} (behind : s.now.val ≤ no
     split <;> simp
   have moved := (LinkLayerNdRecv.putOff_keeps_inv (inv.tick now behind) held).with_missedDeadline missed
     fun old => seen.mpr (.inl old)
+  have unmissed (settled : SettledAt c s q now.val) : missed = false := Bool.eq_false_iff.mpr fun marked =>
+    (seen.mp marked).elim (fun old => by simp [settled.1] at old) settled.2.1
   refine ⟨started q now.val missed, startEvents q.nd now.val,
     { runs := runs_started (inv.clock_eq.le.trans behind) inv.ipv6_enabled seen
       puts := putsOff_startEvents
       silent := fun e member => ?_
       arp := rfl
       inv := moved
-      clean := fun settled => ?_ }⟩
-  · rcases mem_startEvents member with rfl | ⟨a, act, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  · have unmissed : missed = false := Bool.eq_false_iff.mpr fun marked =>
-      (seen.mp marked).elim (fun old => by simp [settled.1] at old) settled.2.1
-    exact cleanAt_of_not_overdue moved (le_refl _) unmissed (not_late_started settled.2.1)
+      clean := fun settled =>
+        cleanAt_of_not_overdue moved (le_refl _) (unmissed settled) (not_late_started settled.2.1)
+      clean_next := fun settled next => cleanAt_of_not_overdue moved (Nat.le_succ _) (unmissed settled)
+        (not_late_started next.2.1 (by rw [inv.timerSlack_eq]; omega)) }⟩
+  rcases mem_startEvents member with rfl | ⟨a, act, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- What is on time the time after was on time before. -/
+theorem SettledAt.before (inv : StateInv c s q) (quiet : Quiet c s q) {t : Nat} (behind : s.now.val ≤ t)
+    (next : SettledAt c s q (t + 1)) : SettledAt c s q t :=
+  ⟨next.1, fun over => next.2.1 (overdue_mono over (Nat.le_succ t) (no_deferral_of_quiet inv quiet next.1 behind over)),
+    next.2.2⟩
 
 theorem CallStart.below_nil {now : U64} {es : List _root_.Link.Calls.Ev} (start : CallStart c s q now q1 es) :
     es.flatMap (_root_.Link.Calls.rfc c).below = [] :=

@@ -53,7 +53,8 @@ theorem arrived (inv : StateInv c s q) (start : CallStart c s q now1 q1 es1)
         obtain ⟨unmissed, onTime⟩ := timely clean.1 clean.2.1
         exact (LinkLayerTop.cleanAt_of_not_overdue returned stays.le unmissed onTime).settled
       puts := by rw [stays]; exact start.puts.append es
-      below_eq := by simpa only [List.flatMap_append, start.below_nil, start.up_nil, List.nil_append] using took
+      below_eq := by
+        rw [List.flatMap_append, List.flatMap_append, start.below_nil, start.up_nil]; exact took
       typed := typed.imp_right fun tail e member => (List.mem_append.mp member).elim
         (fun first => typedFrame_of_silent (start.silent e first).below_nil) (tail e) }
 

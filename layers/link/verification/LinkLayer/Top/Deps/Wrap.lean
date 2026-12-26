@@ -2,6 +2,7 @@ import LinkLayer.Lemmas.Arp.Emit
 import LinkLayer.Effect.Discovery.ArpKeptNd
 import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Effect.Prepare
+import LinkLayer.Effect.Wrap
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -21,6 +22,7 @@ import LinkLayer.Lemmas.Nd.Wire.Header
 import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Progress.OverdueStays
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Lemmas.StationSend.DestinationSlot
 import LinkLayer.Step.Nd.Core
 import LinkLayer.Step.Nd.Wire
 import LinkLayer.Top.Deps.Macros
@@ -509,14 +511,62 @@ structure WrapV6FullPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _ro
   up_nil : es.flatMap (_root_.Link.Calls.rfc c).up = []
   down_eq : es.flatMap (_root_.Link.Calls.rfc c).down =
       [.frame ((Machines.Calls.pad 60 out'.val).map _root_.Link.ofWire)]
-  time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-      (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1))))
-  clock_eq : q1.arp.clock = max s.now.val (min now.val (U64.max - 1))
+  time_ok : ∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some s.now.val
   inv : StateInv c s1 q1
-  quiet : now.val ≤ s.now.val → LinkLayerNdCore.RowsQuiet s → LinkLayerNdCore.RowsQuiet s1
-  clean : (CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s1 q1 (max s.now.val (min now.val (U64.max - 1))))
-  clean_next : Quiet c s q → CleanAt c s q (max s.now.val (min now.val (U64.max - 1)) + 1) →
-    CleanAt c s1 q1 (max s.now.val (min now.val (U64.max - 1)) + 1)
+  now_eq : s1.now.val = s.now.val
+  solicit_at : SolicitAtInv s → SolicitAtInv s1
+  clean : CleanAt c s q s.now.val → CleanAt c s1 q1 s.now.val
+  clean_next : CleanAt c s q s.now.val → CleanAt c s q (s.now.val + 1) → CleanAt c s1 q1 (s.now.val + 1)
+
+/-- To an IPv6 hop with a known address `wrap` reads the clock only to move it. -/
+theorem wrap_v6_started {s : ArrayLink} (medium : s.medium = .Ethernet) {rq : fictionet_interface_packets.Frame U32}
+    {a : Std.Array U8 16#usize} (hop : rq.next_hop = .V6 a) {mac : Std.Array U8 6#usize}
+    (known : Link.destination Mem s (.V6 a) = ok (some mac)) {now now1 : U64}
+    (advanced : now1 = if callNow now > s.now then callNow now else s.now) (out : Slice U8) :
+    linkLayer.wrap { s with now := now1 } now rq out = linkLayer.wrap s now rq out := by
+  have chosen (t : U64) : Link.destination_for_send Mem { s with now := t } rq.next_hop =
+      ok (some mac, { s with now := t }) := by
+    have placed : Link.destination_slot Mem { s with now := t } (.V6 a) = Link.destination_slot Mem s (.V6 a) := by
+      unfold Link.destination_slot Link.ipv6_disabled; rfl
+    unfold Link.destination at known
+    obtain ⟨⟨_, slot⟩, found, known⟩ := Library.bind_ok_inv known
+    obtain rfl := Library.ok_inj known
+    obtain rfl := LinkEffect.destination_slot_v6_slot Mem found
+    unfold Link.destination_for_send
+    rw [hop, placed, found, Std.bind_ok]
+    simp
+  have moved : Link.wrapping6 Mem { s with now := now1 } now (core.num.U128.from_be_bytes a) out =
+      Link.wrapping6 Mem s now (core.num.U128.from_be_bytes a) out := by
+    unfold Link.wrapping6
+    rw [advance_spec, advance_spec, ← advanced]
+    have still : (if callNow now > now1 then callNow now else now1) = now1 := by
+      rw [advanced]; split <;> simp_all
+    simp only [still]
+  have same : { s with medium := .Ethernet } = s := by rw [← medium]
+  have wrapped := LinkEffect.wrap_to_destination Mem medium (chosen s.now) now out
+  have started := LinkEffect.wrap_to_destination Mem (s := { s with now := now1 }) medium (chosen now1) now out
+  refine started.trans (Eq.trans ?_ wrapped.symm)
+  unfold Link.wrap_resolved
+  simp only [medium, hop, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, lift, call_time_eq,
+    wrapping6_callNow]
+  have eth : { s with medium := .Ethernet, now := now1 } = { s with now := now1 } := by rw [← medium]
+  rw [same, eth, moved]
+
+/-- So does `header`. -/
+theorem header_v6_started {s : ArrayLink} (medium : s.medium = .Ethernet) {rq : fictionet_interface_packets.Frame U32}
+    {a : Std.Array U8 16#usize} (hop : rq.next_hop = .V6 a)
+    {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
+    (answer : LinkEffect.headerAnswer Mem s rq = ok (.Now hd)) (t : U64) :
+    LinkEffect.headerAnswer Mem { s with now := t } rq = ok (.Now hd) := by
+  refine (LinkEffect.header_effect Mem _ rq _).mpr ?_
+  cases (LinkEffect.header_effect Mem s rq _).mp answer with
+  | v4 _ _ other _ => cases hop.symm.trans other
+  | bare _ _ ip => cases medium.symm.trans ip
+  | v6 enabled fits eth sameHop sent =>
+    cases sent with
+    | resolved usable known =>
+      exact .v6 enabled fits eth sameHop (.resolved usable (Eq.trans
+        (by unfold Link.destination Link.destination_slot Link.ipv6_disabled; rfl) known))
 
 /-- Complete IPv6 `wrap` bridge wiring `LinkLayerNdWire.header_v6_spec` +
 `LinkLayerNdCore.wrapping6_spec` + `LinkLayerNdWire.wrap_v6_eth_spec` + `CleanAt` preservation. -/
@@ -528,7 +578,8 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (hhdr : LinkEffect.headerAnswer Mem s rq = ok (.Now hd))
     (now : U64) (out : Slice U8)
-    (hout_ge : hd.len.val ≤ out.length) (hout_eq : out.length - hd.len.val = rq.bytes.val) :
+    (hout_ge : hd.len.val ≤ out.length) (hout_eq : out.length - hd.len.val = rq.bytes.val)
+    (held : min now.val (U64.max - 1) ≤ s.now.val) :
     ∃ s1 out' es q1, WrapV6FullPost c s q rq a now out s1 out' es q1 := by
   obtain ⟨o, header_v6_post⟩ := LinkLayerNdWire.header_v6_spec inv rq a hhop
   have ho := header_v6_post.run
@@ -607,13 +658,9 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
     obtain ⟨hnm2, hnod2, hnd2, hm2⟩ := send6_preserves_not_overdue hstep_send hnm1 hnod1 hnd1 hm1
     obtain ⟨hnm3, hnod3, -, -⟩ := silentAt_runs_preserves_not_overdue hrun_post' hsil_post hnm2 hnod2 hnd2 hm2
     exact cleanAt_of_not_overdue inv' (le_of_eq hs1_now) hnm3 hnod3
-  have clean_next : Quiet c s q → CleanAt c s q (t + 1) → CleanAt c s1 q' (t + 1) := by
-    rintro quiet ⟨onTime, notLate, live, owed, agree⟩
-    have notLateNow : ¬ Late c q.nd t := fun late =>
-      notLate (LinkLayerProgress.overdue_mono late (Nat.le_succ t)
-        (no_deferral_of_quiet inv quiet onTime (le_max_left _ _) late))
-    refine cleanAt_of_not_overdue inv' (hs1_now.le.trans (Nat.le_succ t))
-      (clean ⟨onTime, notLateNow, live, owed, agree⟩).1 (fun late => notLate ?_)
+  have clean_next : CleanAt c s q t → CleanAt c s q (t + 1) → CleanAt c s1 q' (t + 1) := by
+    intro now_ next
+    refine cleanAt_of_not_overdue inv' (hs1_now.le.trans (Nat.le_succ t)) (clean now_).1 (fun late => next.2.1 ?_)
     have slack : 1 ≤ c.timerSlack := by rw [inv.timerSlack_eq]; decide
     have kind : LinkLayerProgress.NsKind q.nd := fun a act member => by
       obtain ⟨en, held, ⟨rfl, reach⟩ | ⟨rfl, reach⟩⟩ := owedNsMatchesCache_of_stateInv inv a act member
@@ -628,20 +675,12 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
     obtain ⟨back, stays⟩ := LinkLayerProgress.send6_step_next hstep_send kind1 distinct1
     exact LinkLayerProgress.silent_runs_next hrun_pre hsil_pre slack kind distinct
       (LinkLayerProgress.overdue_next_back back stays slack sent)
-  refine ⟨s1, out', es, q', { run := hwrap_ok,
-                              len_eq := hout'_len,
-                              drop_eq := hdrop14,
-                              runs := hrun_all,
-                              below_nil := ?_,
-                              above_eq := ?_,
-                              up_nil := ?_,
-                              down_eq := ?_,
-                              time_ok := ?_,
-                              clock_eq := by rw [inv'.clock_eq, hs1_now],
-                              inv := inv',
-                              quiet := quietAfter,
-                              clean := clean,
-                              clean_next := clean_next }⟩
+  have at_ : t = s.now.val := Nat.max_eq_left held
+  rw [at_] at clean clean_next hs1_now
+  refine ⟨s1, out', es, q',
+    { run := hwrap_ok, len_eq := hout'_len, drop_eq := hdrop14, runs := hrun_all, below_nil := ?_, above_eq := ?_
+      up_nil := ?_, down_eq := ?_, time_ok := ?_, inv := inv', now_eq := hs1_now
+      solicit_at := solicitAtInv_of_rsFields (wrapping6_rs_eq hwrap6), clean, clean_next }⟩
   · dsimp only [es]; rw [List.flatMap_append, List.flatMap_append, hb_pre, hb_post]
     simp [ev_send, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
   · dsimp only [es]; rw [List.flatMap_append, List.flatMap_append, ha_pre, ha_post]
@@ -652,6 +691,7 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
     simp [ev_send, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
   · intro e he
     simp only [es, List.mem_append, List.mem_singleton] at he
+    rw [← at_]
     rcases he with (h1 | rfl) | h2
     · exact (hsil_pre e h1).time_eq
     · exact Or.inr rfl

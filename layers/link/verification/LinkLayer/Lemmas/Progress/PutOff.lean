@@ -12,14 +12,15 @@ set_option autoImplicit false
 
 namespace LinkLayerProgress
 
-variable {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {n : _root_.Link.Calls.NdState} {t : Nat}
+variable {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {n : _root_.Link.Calls.NdState} {t u : Nat}
 
 /-- `n` with the timers of the solicitations in `owed` put to `t`. -/
 def putOff (n : _root_.Link.Calls.NdState) (t : Nat) (owed : List (Ip6 × Action)) : _root_.Link.Calls.NdState :=
   { n with since := fun a => if a ∈ owed.map Prod.fst then t else n.since a }
 
-/-- What is overdue with later timers was overdue before. -/
-theorem overdue_of_putOff {owed : List (Ip6 × Action)} (over : (putOff n t owed).Overdue c t) : n.Overdue c t := by
+/-- What is overdue with later timers, no more than the slack after them, was overdue before. -/
+theorem overdue_of_putOff {owed : List (Ip6 × Action)} (over : (putOff n t owed).Overdue c u)
+    (soon : u ≤ t + c.timerSlack := by omega) : n.Overdue c u := by
   obtain ⟨on, dad | ⟨a, en, held, wait⟩ | ⟨a, act, waits, sends, late, moved⟩ | rest⟩ := over
   · exact ⟨on, .inl dad⟩
   · refine ⟨on, .inr (.inl ⟨a, en, held, ?_⟩)⟩
@@ -41,7 +42,8 @@ noncomputable def waiting (n : _root_.Link.Calls.NdState) : List (Ip6 × Action)
   open Classical in if n.AwaitsTest then n.owedNs else []
 
 /-- With the timers of all that waits put off, nothing is late that was not overdue. -/
-theorem overdue_of_late_putOff (late : Late c (putOff n t (waiting n)) t) : n.Overdue c t := by
+theorem overdue_of_late_putOff (late : Late c (putOff n t (waiting n)) u) (soon : u ≤ t + c.timerSlack := by omega) :
+    n.Overdue c u := by
   by_cases waits : n.AwaitsTest
   · obtain ⟨on, dad | held | ⟨a, act, owed, late, -⟩ | rest⟩ := late
     · exact ⟨on, .inl dad⟩
@@ -109,8 +111,9 @@ theorem runs_started {missed : Bool} (behind : q.arp.clock ≤ t) (on : q.nd.ipv
   · cases there
 
 /-- Nothing is late at the start of a call that is on time. -/
-theorem not_late_started {missed : Bool} (settled : ¬ q.nd.Overdue c t) : ¬ Late c (started q t missed).nd t :=
-  fun late => settled (overdue_of_late_putOff late)
+theorem not_late_started {missed : Bool} (settled : ¬ q.nd.Overdue c u) (soon : u ≤ t + c.timerSlack := by omega) :
+    ¬ Late c (started q t missed).nd u :=
+  fun late => settled (overdue_of_late_putOff late soon)
 
 theorem putsOff_startEvents : PutsOff t n (startEvents n t) := fun waits p owed =>
   .tail _ (List.mem_map_of_mem (f := fun p : Ip6 × Action => _root_.Link.Calls.Ev.nsUnsendable t p.1 p.2)
