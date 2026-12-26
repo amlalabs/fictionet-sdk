@@ -278,7 +278,7 @@ theorem cooled_hop6 {c : Config} {log : List LinkEvent} {x : LinkHost}
     | rule | address4 | address6 =>
       obtain ⟨_, stepped, rfl⟩ : ∃ state, _root_.Link.Calls.Step (q.settings c) q.state _ state ∧
           q' = { q with state } := by first | exact step.2 | exact step
-      rcases step_cooled6 stepped (fun why dropped is => none_ why dropped (by cases is <;> simp)) cools with was | ⟨owed, counted⟩
+      rcases step_cooled6 stepped (fun why dropped is => none_ why dropped (by grind)) cools with was | ⟨owed, counted⟩
       · exact old was
       · obtain ⟨ether, wire, made, asks⟩ := solicited_made ran earlier plainly counted
         exact ⟨.inl owed, made_more _ ⟨ether, wire, made, .inr asks⟩⟩
