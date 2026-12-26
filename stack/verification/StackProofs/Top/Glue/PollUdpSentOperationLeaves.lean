@@ -1,3 +1,4 @@
+import LinkLayer.Effect.WrapResolved
 import StackProofs.Top.Glue.IpWrapReading
 import LinkLayer.Top.NextHop
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
@@ -54,24 +55,9 @@ theorem link_wrap_resolved_v4_eq_self {l l' : StackDriven.LinkState} {now : U64}
     {mac : Std.Array U8 6#usize} {sIn sOut : Slice U8} (hHop : req.next_hop = .V4 a)
     (hw : fictionet_layer_link.Link.wrap_resolved linkMem l now req mac sIn = ok (l', sOut)) :
     l' = l := by
-  unfold fictionet_layer_link.Link.wrap_resolved at hw
-  cases hm : l.medium <;> simp only [hm, Std.bind_ok, Std.uncurry_apply_pair] at hw
-  · simp only [Bool.false_eq_true, ↓reduceIte, hHop] at hw
-    iterate 2 obtain ⟨_, -, hw⟩ := Library.bind_ok_inv hw
-    have hEq := (Library.ok_pair_inj hw).1.symm; cases l; simp only at hm; subst hm; exact hEq
-  · simp only [↓reduceIte] at hw
-    have hEq := (Library.ok_pair_inj hw).1.symm; cases l; simp only at hm; subst hm; exact hEq
-
-/-- `Link.wrap_resolved` leaves the link state completely unchanged on Bare IP
-medium regardless of next-hop family. -/
-theorem link_wrap_resolved_ip_medium_eq_self {l l' : StackDriven.LinkState} {now : U64}
-    {req : fictionet_interface_packets.Frame U32} {mac : Std.Array U8 6#usize}
-    {sIn sOut : Slice U8} (hMed : l.medium = .Ip)
-    (hw : fictionet_layer_link.Link.wrap_resolved linkMem l now req mac sIn = ok (l', sOut)) :
-    l' = l := by
-  unfold fictionet_layer_link.Link.wrap_resolved at hw
-  simp only [hMed, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte] at hw
-  have hEq := (Library.ok_pair_inj hw).1.symm; cases l; simp only at hMed; subst hMed; exact hEq
+  cases LinkEffect.wrap_resolved_to_run linkMem hw with
+  | bare _ | v4 _ _ _ _ => rfl
+  | v6 _ hop _ _ _ => rw [hHop] at hop; cases hop
 
 private theorem header4_preserves_next_hop {h : StackIpHost R MB}
     {send : fictionet_interface_datagrams.IpSend U32 Unit} {dst : U32}

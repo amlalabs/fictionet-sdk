@@ -1,3 +1,4 @@
+import LinkLayer.Top.PreparedReady
 import StackProofs.Top.Glue.IpWrapReading
 import StackProofs.Top.Glue.PollEntryAdmittedClockClosing
 import StackProofs.Top.Glue.PollLowerStepReplay
@@ -296,7 +297,7 @@ theorem lower_live_ip_refused_to_call_at
     ip nextIp unit why offer before.control.networkPending cache linkClock ipClock
     empty prepared unchanged unsent second
   refine lower_reprepare_to_call related native chain rfl rfl ?_ ?_ deviceSize returned
-  · intro header selected; cases selected; exact link_prepare_least_zero link nextLink tick header second
+  · intro header selected; cases selected; exact LinkLayerTop.prepared_least_zero second
   · intro header selected buffer len
     obtain ⟨sent, bytes, _, wrote, preserved, _⟩ := (linkOffers header selected).2.2.2.1 buffer len
     exact ⟨sent, bytes, wrote, preserved⟩
@@ -365,7 +366,7 @@ theorem lower_live_ip_deferred_to_call_at
     ip nextIp unit offer before.control.networkPending retry wake cache linkClock ipClock
     empty prepared unchanged requested token resolving second finalWake deferredFor
   refine lower_reprepare_to_call related native chain rfl rfl ?_ ?_ deviceSize returned
-  · intro header selected; cases selected; exact link_prepare_least_zero waiting nextLink tick header second
+  · intro header selected; cases selected; exact LinkLayerTop.prepared_least_zero second
   · intro header selected buffer len
     obtain ⟨sent, bytes, _, wrote, preserved, _⟩ := (linkOffers header selected).2.2.2.1 buffer len
     exact ⟨sent, bytes, wrote, preserved⟩

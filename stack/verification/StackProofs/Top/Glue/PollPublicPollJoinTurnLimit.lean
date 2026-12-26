@@ -1,5 +1,5 @@
+import LinkLayer.Effect.ReceiveLimit.EgressHeader
 import LinkLayer.Effect.ReceiveLimit.TakesKnown
-import LinkLayer.Effect.ReceiveLimit.EgressHeaderCalls
 import LinkLayer.Effect.ReceiveLimit.EgressResolving
 import LinkLayer.Effect.ReceiveLimit.EgressWant
 import LinkLayer.Effect.ReceiveLimit.EgressWrapCalls
@@ -80,15 +80,9 @@ theorem wrap_resolved_free (s : ArrayLink) (d : Usize) (now : U64) (request : fi
 
 theorem send_to_free (s : ArrayLink) (d : Usize) (request : fictionet_interface_packets.Frame U32) :
     fictionet_layer_link.Link.send_to Mem (withLimit d s) request =
-      (fictionet_layer_link.Link.send_to Mem s request >>= fun r => ok (limitSnd d r)) := by
-  have header := same_run (call := fun s => fictionet_layer_link.Link.prepare_header Mem s request)
-    (callN := fun s => prepareHeaderN Mem s request) (put := limitSnd) (by intros; rfl)
-    (by rintro ⟨⟩ d; exact prepareHeader_limit ..) s d
-  unfold fictionet_layer_link.Link.send_to
-  rw [header]
-  simp only [bind_tc_eq, Std.bind_assoc, Std.bind_ok]
-  refine bind_congr' fun ⟨answer, link⟩ => ?_
-  cases answer <;> simp only [limitSnd, Std.uncurry_apply_pair, Std.bind_ok]
+      (fictionet_layer_link.Link.send_to Mem s request >>= fun r => ok (limitSnd d r)) :=
+  same_run (call := fun s => fictionet_layer_link.Link.send_to Mem s request)
+    (callN := fun s => sendToN Mem s request) (by intros; rfl) (by rintro ⟨⟩ d; exact sendTo_limit ..) s d
 
 /-- Stated on the fields, so that it rewrites the call in any body. -/
 theorem sync_link_due_free (a b c e : U64) (f : U32 × U128)
