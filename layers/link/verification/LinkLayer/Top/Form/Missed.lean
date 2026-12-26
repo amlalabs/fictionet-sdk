@@ -57,7 +57,7 @@ theorem linkConfig_overdue_not_finishable {c₀ : _root_.Link.Calls.Config}
   induction ext generalizing cs with
   | nil =>
     intro cs' hruns _ _
-    have hcs : cs' = cs := LinkLayerProgress.runs_nil_eq hruns
+    have hcs : cs' = cs := LinkLayerState.runs_nil_eq hruns
     subst hcs
     exact LinkLayerProgress.overdue_not_done hod
   | cons ev rest ih =>

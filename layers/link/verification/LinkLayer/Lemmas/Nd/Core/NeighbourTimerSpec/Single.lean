@@ -28,7 +28,7 @@ import LinkLayer.Effect.Constants
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
-This file: `NeighbourTimerSpecPost`, `neighbour_timer_spec`, `timers_loop1_ns_unsendable`, `TimersLoop1SpecPost`, `timers_loop1_spec`, `TimersSpecPost`, and more. -/
+This file: `NeighboursTimed`, `NeighbourTimerSpecPost`, `neighbour_timer_spec`. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
 open LinkLayerState LinkLayerArp
@@ -46,9 +46,8 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
-/-- What `neighbour_timer_spec` gives about `s'`, `es`, `q'`. -/
-structure NeighbourTimerSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (n : nd.Neighbour6) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.neighbour_timer Mem s s.now n = ok s'
+/-- The timers of neighbors take the link from `s` to `s'` by steps of the RFC that nobody sees. -/
+structure NeighboursTimed (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   frame : s' = { s with
@@ -61,6 +60,28 @@ structure NeighbourTimerSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) 
       due := s'.due }
   due_le : s'.due.val ≤ s.due.val
   inv : StateInv c s' q'
+
+theorem NeighboursTimed.refl {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) : NeighboursTimed c s q s [] q :=
+  ⟨.nil rfl, by simp, rfl, le_rfl, inv⟩
+
+theorem NeighboursTimed.now_eq {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q q' : _root_.Link.Calls.State}
+    {es : List _root_.Link.Calls.Ev} (timed : NeighboursTimed c s q s' es q') : s'.now = s.now := by
+  rw [timed.frame]
+
+theorem NeighboursTimed.trans {c : _root_.Link.Calls.Config} {s₁ s₂ s₃ : ArrayLink} {q₁ q₂ q₃ : _root_.Link.Calls.State}
+    {es es' : List _root_.Link.Calls.Ev} (first : NeighboursTimed c s₁ q₁ s₂ es q₂) (second : NeighboursTimed c s₂ q₂ s₃ es' q₃) :
+    NeighboursTimed c s₁ q₁ s₃ (es ++ es') q₃ where
+  runs := runs_append first.runs second.runs
+  silent e member := (List.mem_append.mp member).elim (first.silent e) fun later => first.now_eq ▸ second.silent e later
+  frame := by rw [second.frame, first.frame]
+  due_le := second.due_le.trans first.due_le
+  inv := second.inv
+
+/-- What `neighbour_timer_spec` gives about `s'`, `es`, `q'`. -/
+structure NeighbourTimerSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (n : nd.Neighbour6) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop
+    extends NeighboursTimed c s q s' es q' where
+  run : discovery.Link.neighbour_timer Mem s s.now n = ok s'
 
 /-- Full spec for `discovery.Link.neighbour_timer`: handles a failed row's cooldown end,
 `ReachableTimeout`, `DelayTimeout`, and `RetransTimeout` (both `sent < 3`

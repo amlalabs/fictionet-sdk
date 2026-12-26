@@ -342,6 +342,8 @@ theorem link_request6_with_now (s : ArrayLink) (t reqNow : U64)
             cases ass with
             | true =>
               simp only [↓reduceIte] at h ⊢
+              obtain ⟨_, due, h⟩ := Library.bind_ok_inv h
+              rw [due, bind_ok]
               obtain ⟨⟨_, s5⟩, howe, h⟩ := Library.bind_ok_inv h
               rw [owe_up_with_now u howe, bind_ok]
               simp only [uncurry_apply_pair, ok.injEq] at h ⊢; subst h; rfl

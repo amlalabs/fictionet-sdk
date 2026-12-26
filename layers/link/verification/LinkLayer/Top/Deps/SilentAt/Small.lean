@@ -84,7 +84,11 @@ theorem silentAt_step_preserves_not_overdue_collectRouter {c : _root_.Link.Calls
   obtain ⟨m, hstep⟩ := hstep
   have hm := hstep.missed
   obtain ⟨_, _, rfl⟩ := hstep.next_eq
-  exact ⟨hm_false m hm, fun h => hnod (_root_.Link.Calls.overdue_of_routers_sub c q.nd t (fun x => if x = a then none else q.nd.routers x) (q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hnd_own, hmatch⟩
+  refine ⟨hm_false m hm, fun late => hnod (late_after_routers_sub
+    (routers := fun x => if x = a then none else q.nd.routers x) (dest := q.nd.dest.dropRouter a)
+    ?_ late), hnd_own, hmatch⟩
+  intro x deadline there
+  split at there <;> first | exact there | cases there
 
 /-- A router's lifetime ending. -/
 theorem silentAt_step_preserves_not_overdue_routerExpires {c : _root_.Link.Calls.Config} {t : Nat}
@@ -107,6 +111,10 @@ theorem silentAt_step_preserves_not_overdue_routerExpires {c : _root_.Link.Calls
   obtain ⟨_, m, hstep⟩ := hstep
   have hm := hstep.missed
   obtain ⟨_, _, rfl⟩ := hstep.next_eq
-  exact ⟨hm_false m hm, fun h => hnod (_root_.Link.Calls.overdue_of_routers_sub c q.nd t (fun x => if x = a then none else q.nd.routers x) (q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hnd_own, hmatch⟩
+  refine ⟨hm_false m hm, fun late => hnod (late_after_routers_sub
+    (routers := fun x => if x = a then none else q.nd.routers x) (dest := q.nd.dest.dropRouter a)
+    ?_ late), hnd_own, hmatch⟩
+  intro x deadline there
+  split at there <;> first | exact there | cases there
 
 end LinkLayerTop

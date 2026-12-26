@@ -173,6 +173,15 @@ theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
             inv.nb_arp_waiting row member unresolved counted entry (List.mem_of_mem_erase found)))
 
 /-- Concatenating two runs. -/
+theorem runs_nil_eq {Q E : Type} {step : Q → E → Q → Prop} {q q' : Q}
+    (h : Machines.Rfc.Runs (fun x => x = q) step [] q') : q' = q := by
+  generalize hl : ([] : List E) = l at h
+  cases h with
+  | nil h0 => exact h0
+  | snoc _ _ =>
+    have := congrArg List.length hl
+    simp at this
+
 theorem runs_append {S E : Type} {init : S → Prop} {step : S → E → S → Prop}
     {l₁ l₂ : List E} {q₁ q₂ : S}
     (h₁ : Machines.Rfc.Runs init step l₁ q₁)

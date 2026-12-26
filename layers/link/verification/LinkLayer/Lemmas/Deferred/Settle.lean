@@ -39,7 +39,7 @@ theorem settle_keeps {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
   have h2 : s2.deferred = s.deferred ∧ s2.now = s1.now ∧ ∃ q2, StateInv c s2 q2 := by
     cases settle.timers with
     | due hdue run =>
-      obtain ⟨s', es, q', post⟩ := LinkLayerNdCore.timers_spec inv1 hdue
+      obtain ⟨s', es, q', post⟩ := LinkLayerNdCore.timers_spec inv1
       rw [post.run, ok.injEq] at run
       subst run
       exact ⟨post.deferred_eq.trans hd1, post.now_eq, q', post.inv⟩

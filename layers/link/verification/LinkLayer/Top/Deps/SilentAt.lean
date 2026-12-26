@@ -216,6 +216,23 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
     exact silentAt_step_preserves_not_overdue_expireUnresolvedAnycastNa hstep hsil hnm hnod hnd_own hmatch
   | nsUnsendable t0 target act =>
     exact silentAt_step_preserves_not_overdue_nsUnsendable hstep hsil hnm hnod hnd_own hmatch
+  | nsEnds t0 target =>
+    have clock : t0 = t := by
+      rcases hsil.time_eq with untimed | timed
+      · cases untimed
+      · exact Option.some.inj timed
+    subst t0
+    obtain ⟨m, en, step⟩ := LinkStep.nsEnds_iff.mp hstep
+    have missed := silentAt_step_preserves_not_overdue_missed hnm hnod m step.missed
+    obtain rfl := step.next
+    refine ⟨missed, fun late => hnod (overdue_after_collect (m := m) late), hnd_own, ?_⟩
+    intro a act owed
+    simp only [_root_.Link.Calls.NdState.setEntry, List.mem_filter] at owed
+    obtain ⟨entry, row, matching⟩ := hmatch a act owed.1
+    have other : a ≠ target := by
+      rintro rfl
+      simp at owed
+    exact ⟨entry, by simpa [_root_.Link.Calls.NdState.setEntry, other] using row, matching⟩
   | dadEnd t0 a =>
     exact silentAt_step_preserves_not_overdue_dadEnd hstep hsil hnm hnod hnd_own hmatch
   | nud t0 a ev _ =>

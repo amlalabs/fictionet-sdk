@@ -29,7 +29,7 @@ theorem _root_.IpLayerTop.IpAdmissionView.recheck_six_congr {view other : IpAdmi
   have admits : view.admits6 frame.bytes ↔ other.admits6 frame.bytes := by
     simp only [admits6, sends6, holds, any, routes, stored]
   have hop : view.hop6 clock frame.bytes = other.hop6 clock frame.bytes := by
-    simp only [hop6, router, addresses, routes]
+    simp only [hop6, nextHop6, router, addresses, routes]
   simp only [recheck]
   split
   · rfl

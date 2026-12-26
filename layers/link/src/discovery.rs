@@ -1095,15 +1095,17 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// The solicitation the neighbour at `place` wants is due and no address
-    /// is left to send it from: the entry goes and IP is told if it was looked
-    /// up. It is not counted as sent (RFC 4861 section 7.2.2), and no failure
-    /// is remembered: a later packet starts a new lookup.
+    /// The solicitation the neighbour at `place` wants is due, no address is
+    /// left to send it from and none is tested: the entry goes and IP is told
+    /// if it was looked up. It is not counted as sent (RFC 4861 section
+    /// 7.2.2), and no failure is remembered: a later packet starts a new
+    /// lookup.
     fn unsendable6(&mut self, now: u64, place: usize) {
         let n = self.nd.cache.as_ref()[place];
         if !matches!(n.want_ns, Solicit::Nothing)
             & (self.nd.assigned_source() == 0)
-            & (self.ns_due(n) <= now)
+            & !self.nd.has_tentative()
+            & self.ns_ready(n.ns_spaced_from, now)
             && self.give_up_place(n)
         {
             self.forget6(place);

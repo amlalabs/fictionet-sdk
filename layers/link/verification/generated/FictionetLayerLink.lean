@@ -127,6 +127,8 @@ public import FictionetLayerLink.Groups.discovery_Link_resolution_for
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.discovery_Link_apply6
 public import FictionetLayerLink.Groups.discovery_Link_neighbour_timer
+public import FictionetLayerLink.Groups.when_elapsed
+public import FictionetLayerLink.Groups.discovery_Link_ns_ready
 public import FictionetLayerLink.Groups.discovery_Link_unsendable6
 public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.discovery_Link_dad_timer
@@ -170,8 +172,6 @@ public import FictionetLayerLink.Groups.discovery_Link_reply_link
 public import FictionetLayerLink.Groups.discovery_Link_solicited
 public import FictionetLayerLink.Groups.discovery_Link_discovery
 public import FictionetLayerLink.Groups.discovery_Link_takes_known6
-public import FictionetLayerLink.Groups.when_elapsed
-public import FictionetLayerLink.Groups.discovery_Link_ns_ready
 public import FictionetLayerLink.Groups.pending
 public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 public import FictionetLayerLink.Groups.discovery_Link_resolve6_now

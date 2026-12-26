@@ -76,7 +76,7 @@ theorem prepare_prefix_spec {c : _root_.Link.Calls.Config}
         (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s_t ∧
         s_t.now = s1.now ∧ StateInv c s_t q_t := by
     by_cases hdue : s1.due ≤ s1.now
-    · obtain ⟨s_t, _, q_t, timers_post⟩ := LinkLayerNdCore.timers_spec inv1 hdue
+    · obtain ⟨s_t, _, q_t, timers_post⟩ := LinkLayerNdCore.timers_spec inv1
       have htim := timers_post.run
       have hnow_t := timers_post.now_eq
       have inv_t := timers_post.inv

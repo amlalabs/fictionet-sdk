@@ -79,7 +79,7 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
        RsFieldsUnchangedOrCleared s s1) ∧
       StateInv c s1 q1 ∧ s1.deferred = s.deferred := by
     by_cases hdue : s.due ≤ s.now
-    · obtain ⟨s1, es1, q1, timers_post⟩ := timers_spec inv hdue
+    · obtain ⟨s1, es1, q1, timers_post⟩ := timers_spec inv
       have ht := timers_post.run
       have hr := timers_post.runs
       have hs := timers_post.silent
@@ -322,7 +322,7 @@ private theorem pull_timers_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
       s.owed_up_len.val ≤ swept.owed_up_len.val ∧ swept.upward_notices.val ≤ 32 ∧
       swept.medium = .Ethernet ∧ swept.nd.router_next.val < 2 := by
   by_cases due : s.due ≤ s.now
-  · obtain ⟨swept, es, q', timers_post⟩ := timers_spec inv due
+  · obtain ⟨swept, es, q', timers_post⟩ := timers_spec inv
     have read := timers_post.run
     have runs := timers_post.runs
     have silent := timers_post.silent
