@@ -4,6 +4,10 @@
 //! the transport whose turn it is, the other when it has nothing; after a
 //! transport's `Retry` only the link's and IP's own output, then the end).
 
+extern crate std;
+
+use std::{vec, vec::Vec};
+
 use fictionet_layer_tcp::{Memory as TcpMemory, Tcp};
 use fictionet_layer_udp::{Memory as UdpMemory, Udp};
 use fictionet_stack::{Stack, TcpEthStep, TcpIpStep, Transports, UdpEthStep, UdpIpStep};
@@ -44,7 +48,7 @@ pub fn tcp_step<M: TcpMemory>(s: &mut Stack, tcp: &mut Tcp<M>, fill: u8) -> Went
     } else {
         match s.prepare_tcp_eth(tcp) {
             TcpEthStep::Emit(plan) => Went::Frame(frame_of(plan.frame_len, fill, |f| {
-                s.emit_tcp_eth(tcp, &plan, f)
+                s.emit_tcp_eth(tcp, &plan, f);
             })),
             TcpEthStep::Retry => Went::Retry,
             TcpEthStep::None => Went::Nothing,
@@ -65,7 +69,7 @@ pub fn udp_step<M: UdpMemory>(s: &mut Stack, udp: &mut Udp<M>, fill: u8) -> Went
     } else {
         match s.prepare_udp_eth(udp) {
             UdpEthStep::Emit(plan) => Went::Frame(frame_of(plan.frame_len, fill, |f| {
-                s.emit_udp_eth(udp, &plan, f)
+                s.emit_udp_eth(udp, &plan, f);
             })),
             UdpEthStep::Retry => Went::Retry,
             UdpEthStep::None => Went::Nothing,

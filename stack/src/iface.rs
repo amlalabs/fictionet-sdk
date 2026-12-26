@@ -218,7 +218,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// Applies `addressing` now; `false`, with nothing changed, when it
     /// holds an address a host may not hold (RFC 1122 section 3.2.1.3, RFC
     /// 4291 sections 2.5 and 2.7).
-    pub fn configure(&mut self, addressing: &Addressing) -> bool {
+    fn configure(&mut self, addressing: &Addressing) -> bool {
         let a = addressing;
         if !self.stack.configure(&a.v4, a.n4, &a.v6, a.n6, &a.routing) {
             return false;
@@ -229,18 +229,33 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     }
 
     /// Replaces the addresses and routes; they apply at the next poll.
-    pub const fn set_addressing(&mut self, addressing: Addressing) {
-        self.cx.addressing = addressing;
+    const fn set_addressing(&mut self, addressing: &Addressing) {
+        self.cx.addressing = *addressing;
         self.changed = true;
     }
 
     /// Replaces the addresses with `cidrs`, now, with the routes routed
-    /// over them. `false`, with nothing changed, for more than
-    /// [`ADDRESSES`] of a family, all that IP and the link hold, an address
-    /// a host may not hold (IP's rules, [`InterfaceOf::configure`]), or an
-    /// IPv6 address on a link whose MTU is under 1280, which carries no IPv6
-    /// (RFC 8200 section 5; Linux's `ipv6_add_dev` refuses such a device).
-    pub fn set_ip_addrs(&mut self, cidrs: &[GivenCidr]) -> bool {
+    /// over them, and tells the sockets: what waited may go now. `false`,
+    /// with nothing changed, for more than [`ADDRESSES`] of a family, all
+    /// that IP and the link hold, an address a host may not hold (RFC 1122
+    /// section 3.2.1.3, RFC 4291 sections 2.5 and 2.7), or an IPv6 address
+    /// on a link whose MTU is under 1280, which carries no IPv6 (RFC 8200
+    /// section 5; Linux's `ipv6_add_dev` refuses such a device).
+    pub fn set_ip_addrs<TM: TcpMemory, UM: UdpMemory>(
+        &mut self,
+        cidrs: &[GivenCidr],
+        socket_set: &mut SocketSet<TM, UM>,
+    ) -> bool {
+        if !self.give_ip_addrs(cidrs) {
+            return false;
+        }
+        self.sync_sockets(socket_set);
+        true
+    }
+
+    /// The addresses of [`Self::set_ip_addrs`], before the sockets hear of
+    /// them.
+    fn give_ip_addrs(&mut self, cidrs: &[GivenCidr]) -> bool {
         let Some(addrs) = GivenAddrs::of(cidrs) else {
             return false;
         };
@@ -284,9 +299,24 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         };
         // What the stack holds or takes already is no change.
         if addressing != self.cx.addressing {
-            self.set_addressing(addressing);
+            self.set_addressing(&addressing);
         }
         true
+    }
+
+    /// Turns `any_ip` on or off, and tells the sockets: what waited may go
+    /// now. With it on, IP takes a unicast datagram for an address it does
+    /// not hold when that address's longest-prefix static route points at
+    /// one of the host's own addresses, and answers from that address; UDP
+    /// then leaves such a source to IP. A new interface has it off. Without
+    /// a static route it takes nothing in.
+    pub fn set_any_ip<TM: TcpMemory, UM: UdpMemory>(
+        &mut self,
+        any_ip: bool,
+        socket_set: &mut SocketSet<TM, UM>,
+    ) {
+        self.stack.set_any_ip(any_ip);
+        self.sync_sockets(socket_set);
     }
 
     /// The addresses the interface was given, in the order given.

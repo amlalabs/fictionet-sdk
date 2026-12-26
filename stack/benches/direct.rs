@@ -138,7 +138,14 @@ mod direct {
     use crate::{make_v4_udp_fragments, pattern, stamp_v4_id};
 
     mod flow;
-    use flow::{Flow, open_active, open_passive, unnamed};
+    mod flow_ends;
+    use flow::{Flow, open_active, open_passive};
+
+    /// A name of row `row` that names no connection: a host names its first
+    /// OPEN generation 1.
+    const fn unnamed(row: usize) -> TcpName {
+        TcpName { row, generation: 0 }
+    }
 
     const REASSEMBLY_DATA: usize = 3072;
     const TCP_BUF: usize = 65535;

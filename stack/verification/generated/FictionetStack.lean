@@ -252,11 +252,14 @@ public import FictionetStack.Groups.iface_InterfaceOf_context_ref
 public import FictionetStack.Groups.iface_InterfaceOf_addressing
 public import FictionetStack.Groups.iface_InterfaceOf_configure
 public import FictionetStack.Groups.iface_InterfaceOf_set_addressing
+public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
+public import FictionetStack.Groups.iface_InterfaceOf_give_ip_addrs
 public import FictionetStack.Groups.iface_InterfaceOf_set_ip_addrs
 public import FictionetStack.Groups.iface_InterfaceOf_set_routes
+public import FictionetStack.Groups.Stack_set_any_ip
+public import FictionetStack.Groups.iface_InterfaceOf_set_any_ip
 public import FictionetStack.Groups.iface_InterfaceOf_ip_addrs
 public import FictionetStack.Groups.iface_InterfaceOf_routes
-public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
 public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_udp_BindError
@@ -289,7 +292,6 @@ public import FictionetStack.Groups.time_mul_u64
 public import FictionetStack.Groups.time_Duration_from_millis
 public import FictionetStack.Groups.Stack_reassembly_timeout
 public import FictionetStack.Groups.Stack_any_ip
-public import FictionetStack.Groups.Stack_set_any_ip
 public import FictionetStack.Groups.Stack_receive_limit
 public import FictionetStack.Groups.Stack_set_receive_limit
 public import FictionetStack.Groups.time_Duration_total_millis
@@ -304,7 +306,6 @@ public import FictionetStack.Groups.Stack_leave_group6
 public import FictionetStack.Groups.Stack_has_group4
 public import FictionetStack.Groups.Stack_has_group6
 public import FictionetStack.Groups.Stack_udp_max_sizes
-public import FictionetStack.Groups.Stack_poll_maintenance
 public import FictionetStack.Groups.Stack_poll_delay_ms
 public import FictionetStack.Groups.Upper_unblocked_default
 public import FictionetStack.Groups.Upper_failed_v6_default

@@ -554,7 +554,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// or `::1` address; or any IPv6 address on a link whose IP MTU is under
     /// 1280, which carries no IPv6 (RFC 8200 section 5).
     pub fn set_ip_addrs(&mut self, cidrs: &[IpCidr]) -> Result<(), Error> {
-        self.iface.set_ip_addrs(cidrs)?;
+        self.iface.set_ip_addrs(cidrs, &mut self.sockets)?;
         self.iface
             .poll_maintenance(Instant::from_micros(0), &mut self.sockets);
         Ok(())
@@ -608,7 +608,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// to that address goes through one of its own addresses. It is
     /// outside the RFC host model (RFC 1122 section 3.2.1.3).
     pub fn set_any_ip(&mut self, any_ip: bool) {
-        self.iface.set_any_ip(any_ip);
+        self.iface.set_any_ip(any_ip, &mut self.sockets);
     }
 
     /// Whether `any_ip` is on.

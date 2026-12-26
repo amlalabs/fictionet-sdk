@@ -23,8 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::poll_maintenance_now]:
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
+    Source: 'stack/src/lib.rs' -/
 def Stack.poll_maintenance_now
   {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
   (self : Stack R MB) (upper : U) :
