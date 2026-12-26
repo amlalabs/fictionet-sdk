@@ -1,6 +1,6 @@
 import RfcFormTcpCalls.PathAndReceive
 import TcpLayer.Lemmas.Frame.Host.Ordinary
-import TcpLayer.Top.Assembly.Discharges.TimerRowUnsent.PlainCore
+import TcpLayer.Top.Assembly.Discharges.TimerRowUnsent.PlainFits
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Calls
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Part1.Step
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Order.Changed
@@ -429,7 +429,9 @@ theorem lost_unsent_step
     · exact Or.inr ⟨hne_j, other_id_ne j r0 hne_j, hprev⟩
   exact ⟨esB, hPlus, hAt, hOnTime, .lost, fun e here => by
     obtain rfl | here := List.mem_cons.mp here
-    · exact P.short
+    · refine ⟨P.fits.trans ?_, P.plain⟩
+      rw [out1.proto, pathLimit, List.foldl_append]
+      exact Nat.min_le_right _ _
     · cases here⟩
 
 end TcpLayerTopAssemblyDischarges

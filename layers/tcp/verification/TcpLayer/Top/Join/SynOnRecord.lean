@@ -19,24 +19,33 @@ namespace TcpLayerTopJoin
 variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm : Nat}
 
-/-- A segment on a record goes between the sockets of the record, and its octets are the segment. -/
-theorem sent_between {cfg : EndpointConfig} {log : List (HostEv Message)}
+/-- A segment on a record goes between the sockets of the record, and keeps the rules of what is sent. -/
+theorem sent_ok_between {cfg : EndpointConfig} {log : List (HostEv Message)}
     (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) {x : Tagged Message} (entry : .conn nm x ∈ log) {tx : Tx}
     {more : SendMore} (sent : x.ev = .entry (.sent tx more)) :
-    ∃ pair net, x.pair = some pair ∧ Encodes net tx.seg tx.bytes ∧
+    ∃ pair net a before, x.pair = some pair ∧ network pair = some net ∧ SendOk net (cfgOf secret) a before tx ∧
       tx.seg.header.srcPort = pair.localSocket.port ∧ tx.seg.header.dstPort = pair.remoteSocket.port := by
   obtain ⟨k, at_⟩ := List.mem_iff_getElem?.mp (TcpLayerCookie.mem_subLog_of_conn_mem' entry)
   have record := reads.1 nm (mem_names_of_conn_mem entry)
   obtain ⟨c, inc, -, ends, fits, -⟩ := record.tagAt at_
-  obtain ⟨net, -, -, trace⟩ := record.2.2.2.2.2.2.2.2 c (incAt_mem _ _ _ inc)
+  obtain ⟨net, is, -, trace⟩ := record.2.2.2.2.2.2.2.2 c (incAt_mem _ _ _ inc)
   have own : x.ev ∈ c.own := own_of_incAt (by rw [← record.ownEvents, List.getElem?_map, at_]; rfl) inc
   have logged : Event.sent tx ∈ c.proto :=
     List.mem_filterMap.mpr ⟨.sent tx more, mem_entries (.inl sent) (List.mem_append_right _ own), rfl⟩
-  obtain ⟨_, before⟩ := ResetProgress.withPrefixAux_mem [] _ _ logged
+  obtain ⟨before, inside⟩ := ResetProgress.withPrefixAux_mem [] _ _ logged
   rw [sent] at ends fits
   obtain ⟨source, destination, -⟩ := fits _ _ _ rfl
-  exact ⟨c.pair, net, ends rfl, (trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 _ before).sent_ok.1,
+  exact ⟨c.pair, net, c.agreed, before, ends rfl, is, (trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 _ inside).sent_ok,
     source, destination⟩
+
+/-- Its octets are the segment. -/
+theorem sent_between {cfg : EndpointConfig} {log : List (HostEv Message)}
+    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) {x : Tagged Message} (entry : .conn nm x ∈ log) {tx : Tx}
+    {more : SendMore} (sent : x.ev = .entry (.sent tx more)) :
+    ∃ pair net, x.pair = some pair ∧ Encodes net tx.seg tx.bytes ∧
+      tx.seg.header.srcPort = pair.localSocket.port ∧ tx.seg.header.dstPort = pair.remoteSocket.port :=
+  let ⟨pair, net, _, _, ends, _, ok, ports⟩ := sent_ok_between reads entry sent
+  ⟨pair, net, ends, ok.1, ports⟩
 
 /-- An event of a record that hands a segment down sent it. -/
 private theorem sent_of_down {x : Tagged Message} {sent : Address × Address × Bytes} (down : sent ∈ segmentsOf x.down) :

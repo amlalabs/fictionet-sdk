@@ -84,9 +84,9 @@ theorem no_owed_reset (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
 /-- **What a segment was not lost for.** -/
 theorem TcpRel.lost_for (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : Nat} {pair : Lookup.Pair Address}
     {tx : Tx} {more : SendMore} {why : IpRefusal} (here : .unsentSeg nm pair tx more why true ∈ project l) :
-    why ≠ .refused .noRoute ∧ why ≠ .refused .arguments := by
+    why ∉ [.refused .noRoute, .refused .arguments, .refused .tooLarge] := by
   obtain ⟨-, _, -, -, _, -, -, -, -, due⟩ := rel
-  exact (due _ here).imp_right And.left
+  exact (due _ here).1
 
 /-- **A lost SYN is short**: a header, and at most 20 octets of options. -/
 theorem TcpRel.lost_syn (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : Nat} {pair : Lookup.Pair Address}
@@ -95,7 +95,7 @@ theorem TcpRel.lost_syn (rel : TcpRel mem laws config key cookieKey deviceMtu s 
     tx.bytes.length ≤ 40 := by
   obtain ⟨-, _, -, -, _, -, -, -, -, due⟩ := rel
   rcases lost with ⟨_, _, rfl⟩ | ⟨_, _, _, rfl⟩
-  · exact (due _ here).2.2 syn
-  · exact due _ here syn
+  · exact (due _ here).2.2.short syn
+  · exact (due _ here).2.short syn
 
 end TcpTop
