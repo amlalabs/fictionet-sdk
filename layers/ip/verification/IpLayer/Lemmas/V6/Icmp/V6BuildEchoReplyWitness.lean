@@ -190,7 +190,7 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     | some orig =>
       have hfx := Ipv6FixedFields.of hfix_spec
       have hq40 := hfx.len_ge_40; have hqv6 := hfx.version_6; have hqnh := hfx.next_header_eq
-      have h40_hdr : v6.HEADER = 40#usize := IpEffect.v6_HEADER_eq
+      have h40_hdr : v6.HEADER = 40#usize := IpLayerTop.v6_header_eq
       have hqlen_eq : qsl.length = q.length := by rw [← hqsl_w, wire_length]
       obtain ⟨ou, hou_ok, hou_eq⟩ := ok_of_spec (Ipv6Upper.ipv6_upper qsl orig.next_header v6.HEADER (qsl.length + 1) (by omega))
       have hqu_eq : quotedUpper (qsl.length + 1) (wire qsl.val) orig.next_header.val v6.HEADER.val =

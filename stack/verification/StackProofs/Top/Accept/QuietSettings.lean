@@ -37,13 +37,8 @@ theorem QuietTransports.of_nothing (tcpSteps : PublicObservation.tcpSteps seen =
   ⟨tcpSteps, tcps, by rw [udps]; exact ⟨rfl, rfl, fun _ => .nil⟩⟩
 
 theorem QuietTransports.no_items (quiet : QuietTransports seen) {items : List UdpItem}
-    (read : UdpItemsOf (PublicObservation.udps seen) items) : items = [] := by
-  have passed := read.crossed_eq (quiet.udps.crossed [])
-  have accepted := read.accepted_eq
-  rw [quiet.udps.sends] at accepted
-  cases items with
-  | nil => rfl
-  | cons item _ => cases item <;> simp [passedIn, acceptedIn] at passed accepted
+    (read : UdpItemsOf (PublicObservation.udps seen) items) : items = [] :=
+  read.unique quiet.udps.items
 
 theorem QuietTransports.nil : QuietTransports (p := p) [] := .of_nothing rfl rfl rfl
 
@@ -57,7 +52,8 @@ private theorem quiet_of_setting (sets : setsInterface (shownBy call) = true) (n
   cases call with
   | setHardwareAddr => rcases named with ⟨_, _, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact .of_nothing rfl rfl rfl
   | setIpAddrs =>
-    rcases named with ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+    rcases named with ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩⟩
+    · exact .nil
     · exact .nil
     · exact quiet_configuration _ _
   | learnNeighbour4 =>

@@ -48,12 +48,13 @@ section State
 variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 
-/-- No entry of a send queue is one from 0.0.0.0. The old types have no word for one. -/
-def UdpNoBootstrapQueued (mem : memory.Memory UM U P Rows Addr) (u : UdpState) : Prop :=
+/-- No entry of a send queue is one from 0.0.0.0, and behind a wrap no octets are free. The old types have no word for
+either. -/
+def UdpSendQueuesSound (mem : memory.Memory UM U P Rows Addr) (u : UdpState) : Prop :=
   ∀ (n i : Usize) sock es met pay, mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok n → i.val < n.val →
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok (some sock) →
     View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay →
-    ∀ m ∈ es, ¬ IsBootstrapMeta m
+    (∀ m ∈ es, ¬ IsBootstrapMeta m) ∧ UdpRing.Packed pay.length (es.map run)
 
 theorem publicSourceBody_wildcards_iff {mem : memory.Memory UM U P Rows Addr} {c : Cfg}
     {s : UdpState} {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
@@ -61,25 +62,27 @@ theorem publicSourceBody_wildcards_iff {mem : memory.Memory UM U P Rows Addr} {c
     {lookups : ColdWildcardLookups}
     {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)} :
     PublicSourceBody mem c s q ups n tagged (tracked.map .wildcard) lookups (publicSourceRefusalOf refusal) ↔
-      ColdWildcardManyResolvingBody mem c s q ups n tagged tracked lookups refusal ∧ UdpNoBootstrapQueued mem s := by
+      ColdWildcardManyResolvingBody mem c s q ups n tagged tracked lookups refusal ∧ UdpSendQueuesSound mem s := by
   have at_ := publicSourceAt_wildcards tracked
   have report : PublicSourceReport mem s q.udp.errors n (publicSourceRefusalOf refusal) ↔
       ColdWildcardManyReport mem s q.udp.errors n refusal := by cases refusal <;> rfl
   have fifo : ∀ i sock, PublicSourceRow mem c q.udp ups (tracked.map .wildcard) i sock (pendingAtRow i tagged) ↔
       ColdWildcardManyRow mem c q.udp ups tracked i sock (pendingAtRow i tagged) ∧
         ∀ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-          sock.tx es met pay → ∀ m ∈ publicOrdinaryFrom (tracked.map .wildcard) i 0 es, ¬ IsBootstrapMeta m := by
+          sock.tx es met pay → (∀ m ∈ publicOrdinaryFrom (tracked.map .wildcard) i 0 es, ¬ IsBootstrapMeta m) ∧
+            UdpRing.Packed pay.length (es.map run) := by
     intro i sock
     constructor
     · rintro ⟨handle, rx, es, met, pay, tx⟩
       refine ⟨⟨handle, rx, es, met, pay, tx.view, tx.cap, fun t ht slot => ?_,
         publicOrdinaryFrom_wildcards tracked i 0 es ▸ tx.ordinary⟩, fun es' met' pay' view => by
-          obtain ⟨rfl, rfl, rfl⟩ := view_det tx.view view; exact tx.plain⟩
+          obtain ⟨rfl, rfl, rfl⟩ := view_det tx.view view; exact ⟨tx.plain, tx.packed⟩⟩
       obtain ⟨m, at_, check, checked, entry⟩ := tx.tracked _ (List.mem_map_of_mem ht) slot
       exact ⟨m, check, at_, checked, entry⟩
-    · rintro ⟨⟨handle, rx, es, met, pay, tx⟩, plain⟩
+    · rintro ⟨⟨handle, rx, es, met, pay, tx⟩, sound⟩
       refine ⟨handle, rx, es, met, pay, tx.view, tx.cap, fun e he slot => ?_,
-        (publicOrdinaryFrom_wildcards tracked i 0 es).symm ▸ tx.ordinary, plain es met pay tx.view⟩
+        (publicOrdinaryFrom_wildcards tracked i 0 es).symm ▸ tx.ordinary, (sound es met pay tx.view).1,
+        (sound es met pay tx.view).2⟩
       obtain ⟨t, ht, rfl⟩ := List.mem_map.mp he
       obtain ⟨m, check, at_, checked, entry⟩ := tx.wildcards t ht slot
       exact ⟨m, at_, check, checked, entry⟩
@@ -96,10 +99,11 @@ theorem publicSourceBody_wildcards_iff {mem : memory.Memory UM U P Rows Addr} {c
       lookupHead := fun i some_ => by
         obtain ⟨e, he, slot, pos, v6⟩ := b.lookupHead i some_
         obtain ⟨t, ht, rfl⟩ := List.mem_map.mp he
-        exact ⟨t, ht, slot, pos, v6⟩ }, fun n' i sock es met pay count inside read view m there => ?_⟩
+        exact ⟨t, ht, slot, pos, v6⟩ }, fun n' i sock es met pay count inside read view => ?_⟩
     obtain rfl := Library.ok_inj (b.count.symm.trans count)
     obtain ⟨es', met', pay', tx⟩ := (b.fifo i sock inside read).tx
     obtain ⟨rfl, rfl, rfl⟩ := view_det view tx.view
+    refine ⟨fun m there => ?_, tx.packed⟩
     obtain ⟨k, lt, rfl⟩ := List.getElem_of_mem there
     cases here : publicSourceAt (tracked.map .wildcard) i k with
     | true =>
@@ -112,15 +116,15 @@ theorem publicSourceBody_wildcards_iff {mem : memory.Memory UM U P Rows Addr} {c
     | false =>
       refine tx.plain _ (List.mem_map.mpr ⟨(es[k], k), List.mem_filter.mpr ⟨?_, by simp [here]⟩, rfl⟩)
       exact List.mem_zipIdx_iff_getElem?.mpr (by simp [lt])
-  · rintro ⟨b, plain⟩
+  · rintro ⟨b, sound⟩
     exact { b with
       report := report.mpr b.report
       ordered := List.pairwise_map.mpr b.ordered
       queuedPhase := fun e he => by obtain ⟨t, ht, rfl⟩ := List.mem_map.mp he; exact b.queuedPhase t ht
       present := fun e he => by obtain ⟨t, ht, rfl⟩ := List.mem_map.mp he; exact b.present t ht
       heads := fun i sock hi hR hLen => (at_ i 0).symm ▸ b.heads i sock hi hR hLen
-      fifo := fun i sock hi hR => (fifo i sock).mpr ⟨b.fifo i sock hi hR, fun es met pay view m there =>
-        plain n i sock es met pay b.count hi hR view m (mem_of_publicOrdinaryFrom there)⟩
+      fifo := fun i sock hi hR => (fifo i sock).mpr ⟨b.fifo i sock hi hR, fun es met pay view =>
+        (sound n i sock es met pay b.count hi hR view).imp_left fun plain m there => plain m (mem_of_publicOrdinaryFrom there)⟩
       tailsReady := fun i p hp => b.tailsReady i p (at_ i 0 ▸ hp)
       lookupHead := fun i some_ => by
         obtain ⟨t, ht, slot, pos, v6⟩ := b.lookupHead i some_
@@ -137,15 +141,15 @@ theorem publicSourceState_wildcards_iff {mem : memory.Memory UM U P Rows Addr}
     PublicSourceState mem c₀ facts₀ n u l (h.map PublicUdpHistoryItem.layerEvent) q tagged
         (tracked.map .wildcard) lookups (publicSourceRefusalOf refusal) ↔
       ColdWildcardManyResolvingState mem c₀ facts₀ n u l h q tagged tracked lookups refusal ∧
-        UdpTableChecksTrue mem (cfgWithLive c₀ q.live) u ∧ UdpNoBootstrapQueued mem u ∧ allTaken h = true := by
+        UdpTableChecksTrue mem (cfgWithLive c₀ q.live) u ∧ UdpSendQueuesSound mem u ∧ allTaken h = true := by
   constructor
   · intro st
-    obtain ⟨body, plain⟩ := publicSourceBody_wildcards_iff.mp (publicUdpPortHistory_layer h ▸ st.body)
+    obtain ⟨body, sound⟩ := publicSourceBody_wildcards_iff.mp (publicUdpPortHistory_layer h ▸ st.body)
     exact ⟨⟨st.run, publicUdpReading_layer_iff.mp st.kept.toKept, body, st.slotSound, st.lookupSound⟩,
-      st.checks, plain, (allTaken_layer h).symm.trans st.kept.tookAll⟩
-  · rintro ⟨st, checks, plain, taken⟩
+      st.checks, sound, (allTaken_layer h).symm.trans st.kept.tookAll⟩
+  · rintro ⟨st, checks, sound, taken⟩
     exact ⟨st.run, .of_layer st.kept taken,
-      (publicUdpPortHistory_layer h).symm ▸ publicSourceBody_wildcards_iff.mpr ⟨st.body, plain⟩, st.slotSound,
+      (publicUdpPortHistory_layer h).symm ▸ publicSourceBody_wildcards_iff.mpr ⟨st.body, sound⟩, st.slotSound,
       st.lookupSound, checks⟩
 
 end State
@@ -184,7 +188,7 @@ theorem PublicSourceHistory.Embeds.at_iff {history : PublicSourceHistory} {old :
       ∃ q tagged, ColdWildcardManyResolvingState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n set.udp.udp
         old.base.events.ordinary old.base.events.pulls q tagged old.base.tracked old.lookups old.base.refusal ∧
         UdpTableChecksTrue udp.fictionet_layer_udpmemoryMemoryInst (cfgWithLive c₀ q.live) set.udp.udp ∧
-        UdpNoBootstrapQueued udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp ∧
+        UdpSendQueuesSound udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp ∧
         allTaken old.base.events.pulls = true := by
   have logged : PublicSourceLookupsLogged history.entries history.lookups history.log.lookups ↔
       ColdWildcardLookupsLogged old.base.tracked old.lookups old.log := by
@@ -211,11 +215,11 @@ theorem PublicSourceHistory.Embeds.of_ordinary {history : PublicSourceHistory} {
     (checks : ∀ q : RunWithConfig, Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀)
         base.events.ordinary q →
       UdpTableChecksTrue udp.fictionet_layer_udpmemoryMemoryInst (cfgWithLive c₀ q.live) set.udp.udp)
-    (plain : UdpNoBootstrapQueued udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp)
+    (sound : UdpSendQueuesSound udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp)
     (taken : allTaken base.events.pulls = true) :
     history.At udp c₀ facts₀ n set := by
   obtain ⟨count, logged, q, tagged, st⟩ := coldWildcardResolving_at_none_iff (log := log).mpr at_
-  exact same_.at_iff.mpr ⟨count, logged, q, tagged, st, checks q st.run, plain, taken⟩
+  exact same_.at_iff.mpr ⟨count, logged, q, tagged, st, checks q st.run, sound, taken⟩
 
 #print axioms publicSourceState_wildcards_iff
 #print axioms PublicSourceHistory.Embeds.at_iff

@@ -34,19 +34,22 @@ def net.view.Tcp.peek_slice
   {Clause0_Clause0_Owed : Type _} (fictionet_stacksocketsTcpMemoryInst :
   fictionet_stack.sockets.TcpMemory TM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  (coreopsderefDerefTTcpSocketsInst : core.ops.deref.Deref T
+  (coreopsderefDerefMutTTcpSocketsInst : core.ops.deref.DerefMut T
   (fictionet_stack.sockets.tcp.TcpSockets TM Clause0_Entries
   Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
   Clause0_Clause0_Owed)) (self : net.view.Tcp T) (out : Slice Std.U8) :
-  Result ((core.result.Result Std.Usize net.error.Error) × (Slice Std.U8))
+  Result ((core.result.Result Std.Usize net.error.Error) × (net.view.Tcp T) ×
+    (Slice Std.U8))
   := do
-  let ts ← coreopsderefDerefTTcpSocketsInst.deref self.table
-  let (r, out1) ←
+  let (ts, deref_mut_back) ←
+    coreopsderefDerefMutTTcpSocketsInst.deref_mut self.table
+  let (r, ts1, out1) ←
     fictionet_stack.sockets.tcp_data.TcpSockets.peek_slice
       fictionet_stacksocketsTcpMemoryInst ts self.h out
   let r1 ←
     core.result.Result.map_err P.Insts.CoreOpsFunctionFnOnceTupleRecvErrorError
       r (net.error.Error.Insts.CoreConvertFromRecvError.from)
-  ok (r1, out1)
+  let t := deref_mut_back ts1
+  ok (r1, { self with table := t }, out1)
 
 end fictionet_net

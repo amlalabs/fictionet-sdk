@@ -205,10 +205,13 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
       exact on minted (tcp_send_written_kept entries ran) fun _ other =>
         (TcpSendWrittenCall.of_run entries ran).other laws other
     | tcpRecvSlice _ minted _ _ _ _ ran =>
-      exact on minted (tcp_recv_slice_kept ran) fun slot _ => tcpSockets_recv_slice_frame laws slot ran
+      exact on minted (tcp_recv_slice_kept entries ran) fun slot _ => tcpSockets_recv_slice_frame laws entries slot ran
     | tcpConsume _ minted _ _ _ ran =>
-      exact on minted (tcp_consume_kept ran) fun slot _ => tcpSockets_consume_frame laws slot ran
+      exact on minted (tcp_consume_kept entries ran) fun slot _ => tcpSockets_consume_frame laws entries slot ran
+    | tcpPeekSlice _ minted _ _ _ _ ran =>
+      exact on minted (tcp_peek_slice_kept entries ran) fun slot _ => tcpSockets_peek_slice_frame entries slot ran
     | addUdp _ _ ran => rw [StackEffect.add_udp_tcp ran]; exact kept
+    | bindUdp _ _ _ _ _ ran => obtain ⟨_, _, _, _, _, rfl⟩ := public_bind_of_run ran; exact kept
     | removeUdp _ _ _ _ ran => rw [remove_udp_tcp ran]; exact kept
     | permitBootstrap _ _ _ _ ran => rw [permit_ipv4_bootstrap_tcp ran]; exact kept
     | endBootstrap _ _ _ _ ran => rw [end_ipv4_bootstrap_tcp ran]; exact kept

@@ -51,27 +51,33 @@ theorem place_view {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Sl
     · have := v.entries; omega
     · exact Or.inr long
 
+/-- A place found is where `Placed` says, for the runs the queue holds. -/
+theorem placed_run {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} {at' len : Usize}
+    (v : View refM refP q es met pay) (placed : Placement q len met pay at') :
+    UdpRing.Placed pay.length q.tail.val len.val (((es.map run).head?.map Prod.fst).getD 0) (!(es.map run).isEmpty) at'.val := by
+  have held := v.len
+  cases es with
+  | nil => exact placed.placed_empty (by simpa using held)
+  | cons e rest =>
+    have h0 := v.slots 0 (by simp)
+    rw [Nat.add_zero, Nat.mod_eq_of_lt v.start] at h0
+    exact placed.placed_after e (by simp at held; omega) h0
+
 /-- The run in a place found shares no octet with the ones a queue holds, and
 may follow them. -/
 theorem placed_layout {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} {at' len : Usize}
     (v : View refM refP q es met pay) (placed : Placement q len met pay at') :
     (∀ e ∈ es, UdpRing.Disjoint (at'.val, len.val) (run e)) ∧
       UdpRing.Layout pay.length (at'.val + len.val) (es.map run ++ [(at'.val, len.val)]) := by
-  have held := v.len
-  have both := UdpRing.place_layout v.layout (by
-    cases es with
-    | nil => exact placed.placed_empty (by simpa using held)
-    | cons e rest =>
-      have h0 := v.slots 0 (by simp)
-      rw [Nat.add_zero, Nat.mod_eq_of_lt v.start] at h0
-      exact placed.placed_after e (by simp at held; omega) h0)
+  have both := UdpRing.place_layout v.layout (placed_run refM refP v placed)
   exact ⟨fun e he => both.1 (run e) (List.mem_map.2 ⟨e, he, rfl⟩), both.2⟩
 
 /-- An entry put behind the ones of a queue, its run in a place found for it. -/
 theorem append_view (hM : Lawful refM mutM) {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     {at' len : Usize} (v : View refM refP q es met pay) (placed : Placement q len met pay at') (m : Meta) :
     ∃ next q' met', at' + len = ok next ∧ UdpEffect.QueuePushCommit refM mutM q at' len next m q' ∧
-      q'.payload = q.payload ∧ View refM refP q' (es ++ [{ m with offset := at', len := len }]) met' pay := by
+      q'.payload = q.payload ∧ met'.length = met.length ∧
+      View refM refP q' (es ++ [{ m with offset := at', len := len }]) met' pay := by
   have fits := placed.fits
   have free := placed.room
   have held := v.len
@@ -94,7 +100,7 @@ theorem append_view (hM : Lawful refM mutM) {q : Queue M P} {es : List Meta} {me
   obtain ⟨next, hnext, nextVal⟩ := ok_of_spec (Usize.add_spec (x := at') (y := len) (by omega))
   have layout := (placed_layout refM refP v placed).2
   refine ⟨next, _, met', hnext, .mk (.mk v.hmeta hlast (UdpEffect.wrap_slot_to_run hslot)) (.mk hmut hwritten hcount),
-    rfl, {
+    rfl, size, {
       hmeta := keep met' size, hpay := v.hpay, entries := by rw [size]; exact v.entries,
       len := by rw [List.length_append]; exact countVal', room := by rw [size]; show count.val ≤ _; omega,
       start := by rw [size]; exact start, slots := fun k hk => ?_,
@@ -128,6 +134,9 @@ structure ReserveQueued (es : List Meta) (q' : Queue M P) (loc rem : fictionet_c
   apart : ∀ e ∈ es, UdpRing.Disjoint (at'.val, len.val) (run (moved gap e))
   /-- The new run holds what lay there. -/
   untouched : (pay'.val.drop at'.val).take len.val = (pay.val.drop at'.val).take len.val
+  /-- The runs are packed if they were. -/
+  packed : UdpRing.Packed pay.length (es.map run) → UdpRing.Packed pay.length
+    ((es.map (moved gap) ++ [UdpBuild.queueMeta loc rem port at' len entry]).map run)
 
 /-- What `reserve` answers on a queue holding `es`: a place and the entry
 appended (`ReserveQueued`), or no place and nothing changed, only when the
@@ -139,6 +148,8 @@ structure ReserveOut (q : Queue M P) (es : List Meta) (pay : Slice U8)
   call : Queue.reserve refM mutM refP mutP q loc rem port entry len = ok (place, q')
   /-- Refused, nothing changed. -/
   full : place = none → q' = q ∧ (es ≠ [] ∨ pay.length < len.val)
+  /-- The places for entries are as many. -/
+  places : ∀ met, refM.as_ref q.meta = ok met → ∃ met', refM.as_ref q'.meta = ok met' ∧ met'.length = met.length
   /-- Appended. -/
   queued : ∀ at', place = some at' → ∃ gap met' pay',
     ReserveQueued refM refP es q' loc rem port entry len pay at' gap met' pay'
@@ -152,19 +163,27 @@ theorem reserve_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
   obtain ⟨o, found, placed⟩ := place_view refM mutM refP mutP v len
   cases o with
   | none =>
-    exact ⟨none, q, UdpEffect.queue_reserve_effect.2 (.full found), fun _ => ⟨rfl, placed⟩, fun _ h => by cases h⟩
+    exact ⟨none, q, UdpEffect.queue_reserve_effect.2 (.full found), fun _ => ⟨rfl, placed⟩,
+      fun met read => ⟨met, read, rfl⟩, fun _ h => by cases h⟩
   | some at' =>
     obtain ⟨gap, ready, met₁, pay₁, r⟩ := ready_view refM mutM refP mutP hM hP v placed
-    obtain ⟨next, q', met', hnext, commit, payload, view⟩ := append_view refM mutM refP hM r.view r.placed
+    obtain ⟨next, q', met', hnext, commit, payload, places, view⟩ := append_view refM mutM refP hM r.view r.placed
       (UdpBuild.queueMeta loc rem port at' len entry)
     refine ⟨some at', q', {
       call := UdpEffect.queue_reserve_effect.2 (.placed found r.call hnext commit)
       full := by intro h; cases h
+      places := fun met read => ⟨met', view.hmeta, places.trans (r.met_len met read)⟩
       queued := ?_ }⟩
     intro other eq
     obtain rfl := Option.some.inj eq
-    exact ⟨gap, met', pay₁, r.pay_len, placed.fits, view, r.keeps,
-      fun e he => (placed_layout refM refP r.view r.placed).1 _ (List.mem_map.2 ⟨e, he, rfl⟩), r.untouched⟩
+    refine ⟨gap, met', pay₁, r.pay_len, placed.fits, view, r.keeps,
+      fun e he => (placed_layout refM refP r.view r.placed).1 _ (List.mem_map.2 ⟨e, he, rfl⟩), r.untouched,
+      fun packed => ?_⟩
+    have layout := r.view.layout
+    have found := placed_run refM refP r.view r.placed
+    rw [r.pay_len] at layout found
+    rw [List.map_append]
+    exact UdpRing.packed_place layout (r.packed packed) found r.front
 
 /-- What `push` leaves when it appends the send of `data` with its run at
 `at'`: the queue holds the entries `es`, their runs `gap` octets further on,
@@ -182,6 +201,9 @@ structure PushTxQueued (es : List Meta) (q' : Queue M P) (loc rem : fictionet_co
   keeps : ∀ e ∈ es, octetsOf pay'.val (moved gap e) = octetsOf pay.val e
   /-- The new run holds `data`. -/
   reads : octetsOf pay'.val (UdpBuild.queueMeta loc rem port at' (Slice.len data) entry) = data.val
+  /-- The runs are packed if they were. -/
+  packed : UdpRing.Packed pay.length (es.map run) → UdpRing.Packed pay.length
+    ((es.map (moved gap) ++ [UdpBuild.queueMeta loc rem port at' (Slice.len data) entry]).map run)
 
 /-- What `push` answers on a queue holding `es`: appended (`true`,
 `PushTxQueued`), or nothing changed (`false`), only when the queue holds an
@@ -193,6 +215,8 @@ structure PushTxOut (q : Queue M P) (es : List Meta) (pay : Slice U8)
   call : Queue.push refM mutM refP mutP q loc rem port entry data = ok (b, q')
   /-- Refused, nothing changed. -/
   full : b = false → q' = q ∧ (es ≠ [] ∨ pay.length < data.length)
+  /-- The places for entries are as many. -/
+  places : ∀ met, refM.as_ref q.meta = ok met → ∃ met', refM.as_ref q'.meta = ok met' ∧ met'.length = met.length
   /-- Appended. -/
   queued : b = true → ∃ (at' : Usize) (gap : Nat) (met' : Slice Meta) (pay' : Slice U8),
     PushTxQueued refM refP es q' loc rem port entry data pay at' gap met' pay'
@@ -208,7 +232,8 @@ theorem push_tx_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
   cases place with
   | none =>
     obtain ⟨rfl, why⟩ := out.full rfl
-    refine ⟨false, q₁, ?_, fun _ => ⟨rfl, by rw [← dataVal]; exact why⟩, fun h => (by cases h)⟩
+    refine ⟨false, q₁, ?_, fun _ => ⟨rfl, by rw [← dataVal]; exact why⟩, out.places,
+      fun h => (by cases h)⟩
     unfold Queue.push
     simp only [out.call, Std.bind_ok, uncurry_apply_pair]
   | some at' =>
@@ -232,11 +257,11 @@ theorem push_tx_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
       rw [value, List.length_setSlice!]
     have inside : at'.val + copied.val.length ≤ pay₁.val.length := by
       simp only [Slice.length] at dataVal size fits ⊢; omega
-    refine ⟨true, { q₁ with payload := back (put_ copied) }, ?_, fun h => (by cases h), fun _ =>
+    refine ⟨true, { q₁ with payload := back (put_ copied) }, ?_, fun h => (by cases h), out.places, fun _ =>
       ⟨at', gap, met', put_ copied, by omega,
         { view with hpay := keep _ size', layout := by rw [size']; exact view.layout,
                     fitsP := by rw [size']; exact twice },
-        fun e he => ?_, ?_⟩⟩
+        fun e he => ?_, ?_, r.packed⟩⟩
     · unfold Queue.push
       simp only [out.call, Std.bind_ok, uncurry_apply_pair, hmut, hlast,
         Slice.index_mut_SliceIndexRangeUsizeSliceInst, hwindow, hcopied]

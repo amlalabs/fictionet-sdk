@@ -112,20 +112,17 @@ private theorem udp_given_back {S : Type} {opened : Result (SocketAnswer S × Ne
     rw [remove, Std.bind_ok]
     rfl
 
-/-- The same for UDP, where the sockets are first told of the interface's addresses. -/
+/-- The same for UDP. -/
 theorem on_new_udp_returns {S : Type} {opening : NetOf p → sockets.UdpHandle → Result (SocketAnswer S × NetOf p)}
-    (addresses : AddressesSet p) (live : Live (stateOf n dev))
+    (live : Live (stateOf n dev))
     (opens : ∀ (made : NetOf p) (h : sockets.UdpHandle), h.tag ≠ 0#u64 →
       Live (stateOf made dev) → ∃ answer left, opening made h = ok (answer, left) ∧ Live (stateOf left dev)) :
     ∃ answer, onNewUdp n opening = ok answer := by
-  obtain ⟨synced, sync⟩ := live.returns .syncSockets rfl addresses
-  have aware : Live (stateOf (withSockets n synced) dev) := live.step (.syncSockets synced sync)
-  have sync : iface.InterfaceOf.sync_sockets p.tcp p.udp n.iface.core n.sockets = ok synced := sync
-  obtain ⟨added, next, add⟩ := aware.returns .addUdp rfl trivial
-  have made : Live (stateOf (withSockets n next) dev) := aware.step (.addUdp added next add)
-  have add : sockets.SocketSet.add_udp p.tcp p.udp synced = ok (added, next) := add
+  obtain ⟨added, next, add⟩ := live.returns .addUdp rfl trivial
+  have made : Live (stateOf (withSockets n next) dev) := live.step (.addUdp added next add)
+  have add : sockets.SocketSet.add_udp p.tcp p.udp n.sockets = ok (added, next) := add
   unfold onNewUdp
-  rw [sync, Std.bind_ok, add, Std.bind_ok, Std.uncurry_apply_pair]
+  rw [add, Std.bind_ok, Std.uncurry_apply_pair]
   cases added with
   | Err e => exact ⟨_, rfl⟩
   | Ok h =>

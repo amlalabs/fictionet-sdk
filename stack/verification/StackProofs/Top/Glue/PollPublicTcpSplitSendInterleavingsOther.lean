@@ -209,7 +209,7 @@ theorem tcpSockets_finish_open_other (laws : TcpStorageLaws TcpMem) (law : Slice
   simp only [uncurry_apply_pair] at ran
   have value : stored = back (entriesUpdated entries at_ fun e =>
       { e with opened := some connection.generation, listen := endpoint, icmp := none, abandoned := 0#u64,
-               room := 0#usize }) := by
+               room := 0#usize, shown := 0#usize }) := by
     unfold entriesUpdated
     cases held : entries[at_]? <;> (rw [held] at wrote; exact (Library.ok_pair_inj wrote).1.symm)
   refine TcpSlotFrame.trans ?_ (tcpSockets_give_changed_frame laws slot ran)

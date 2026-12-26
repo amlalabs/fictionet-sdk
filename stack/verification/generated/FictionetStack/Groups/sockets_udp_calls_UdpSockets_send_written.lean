@@ -6,9 +6,8 @@ public import FictionetLayerUdp.Groups.Queue_reserve
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_udp_Pending_NONE
 public import FictionetStack.Groups.sockets_UdpHandle
-public import FictionetStack.Groups.sockets_udp_UdpSockets_row_of
+public import FictionetStack.Groups.sockets_udp_Pending_NONE
 public import FictionetStack.Groups.sockets_udp_UdpSendError
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_outbound
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_ends_now

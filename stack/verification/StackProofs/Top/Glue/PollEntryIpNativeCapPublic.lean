@@ -4,8 +4,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeCapPublicCore
 Full-range (`68..65535`) capacity-aware empty-route public headlines over the
 original `EmptyRoutePublicSequence` and `PollSequence`, carrying link arrival
 evidence `some (linkSixNoticeMtuOk s.cx.device_ip_mtu)` derived from each
-reached medium relation, recovering `IpNativeEmptyRoutesRel` on fitting states,
-and contrasting reached medium execution against standalone capacity witnesses.
+reached medium relation, and contrasting reached medium execution against standalone capacity witnesses.
 -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
@@ -101,8 +100,6 @@ def AdmittedEmptyRoutesCapOutcome
       ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
         linkPack.Rel₁ final.lower.lower g₁ h₁ ∧
         IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ctor final.lower.upper g₂ h₂ ∧
-        ((assignedFrom final.lower.upper.host.six 0).length ≤ stackV6Cap final.lower.upper →
-          IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ctor final.lower.upper g₂ h₂) ∧
         TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
           tcpLaws tcpCfg tcpKey cookieKey s.cx.device_ip_mtu final.upper.first g₃ h₃ ∧
         udpPack.Rel₄ final.upper.second g₄ h₄ ∧
@@ -347,8 +344,7 @@ across the full `68..65535` MTU range: arbitrary interleaved empty-route
 `InterfaceOf.configure` (with NO IPv6 address-count bound) and public
 `InterfaceOf.poll` calls preserve `AdmittedNativeEmptyRoutesStagedLive`,
 `EmptyContextRoutes`, `out.sockets.udp.count = 0#usize`, `RelatedByRows`,
-`PollReach`, live `IpNativeEmptyRoutesRel`, and fitting-state recovery to
-`IpNativeEmptyRoutesRel`. -/
+`PollReach` and live `IpNativeEmptyRoutesRel`. -/
 theorem public_full_range_empty_routes_cap_sequence
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
@@ -410,9 +406,7 @@ theorem public_full_range_empty_routes_cap_sequence
         PollReach tcp udp (openPollAddressedConfigApi tcp udp s.cx.device_ip_mtu false)
           (joinedView s ss initControl) final ∧
         ∃ g₂ h₂,
-          IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ctor final.lower.upper g₂ h₂ ∧
-          ((assignedFrom final.lower.upper.host.six 0).length ≤ stackV6Cap final.lower.upper →
-            IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ctor final.lower.upper g₂ h₂) := by
+          IpNativeEmptyRoutesRel ipCfg [] [] [] initialSix ctor final.lower.upper g₂ h₂ := by
   obtain ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, _, _, _, udpPack,
     linkMtu, hCfgMtuVal, linkForm, linkRel, _, _, bundle, batch, seed,
     hMedStable, hBareMtus, hEthCoh⟩ :=
@@ -445,7 +439,7 @@ theorem public_full_range_empty_routes_cap_sequence
   exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpPack,
     linkMtu, hCfgMtuVal, linkForm, linkRel, bundle, batch.linkLaws, controlOut, final,
     hDevEq, hFinal.startLive.1.2.2.1, hFinal.startLive.2, hFinal, hFinal.related, hFinal.prior,
-    g₂, h₂, hIpFinal, fun _ => hIpFinal.toEmptyRoutesRel⟩
+    g₂, h₂, hIpFinal⟩
 
 /-- **Full-range (`68..65535`) public poll after an original
 `EmptyRoutePublicSequence` (native TX)** with zero IPv6 address-count bound,
@@ -516,7 +510,7 @@ theorem public_full_range_empty_routes_cap_interleaved_then_poll_native_tx
     linkMtu, hCfgMtuVal, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, hDevEq,
     ⟨hObs, hObs.toGrantPollStepTrace⟩, hOutInv.startLive.1.2.2.1, hOutInv.startLive.2, hI.2.1,
     hOutInv.related, hOutInv.prior, hFinalLayers,
-    g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, hL, hI, fun _ => hI.toEmptyRoutesRel, hT, hU, hJ, hPair⟩
+    g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, hL, hI, hT, hU, hJ, hPair⟩
 
 /-- **Full-range (`68..65535`) public poll after an original
 `EmptyRoutePublicSequence` (exact TX)** with zero IPv6 address-count bound,
@@ -584,7 +578,7 @@ theorem public_full_range_empty_routes_cap_interleaved_then_poll_exact_tx
     linkMtu, hCfgMtuVal, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, hDevEq,
     ⟨hObs, hTr⟩, hOutInv.startLive.1.2.2.1, hOutInv.startLive.2, hI.2.1,
     hOutInv.related, hOutInv.prior, hFinalLayers,
-    g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, hL, hI, fun _ => hI.toEmptyRoutesRel, hT, hU, hJ, hPair⟩
+    g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, hL, hI, hT, hU, hJ, hPair⟩
 
 /-- First public poll after construction (native TX) across `68..65535`. -/
 theorem public_full_range_empty_routes_cap_poll_first_native_tx

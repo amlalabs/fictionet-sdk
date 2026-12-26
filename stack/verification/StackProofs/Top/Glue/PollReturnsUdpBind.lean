@@ -1,3 +1,6 @@
+import StackProofs.Top.Glue.PollPublicPollJoinSocketsCopy
+import StackProofs.Top.Glue.PollReturnsCopied
+import StackProofs.Top.Glue.PollReturnsSyncSockets
 import StackProofs.Top.Glue.PollReturnsUdpReceive
 import StackProofs.Top.Glue.PollReturnsUdpSocket
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEnd
@@ -221,12 +224,10 @@ private theorem PublicReached.sendsRead (reached : PublicReached p before model)
     SendsRead p.udp.fictionet_layer_udpmemoryMemoryInst before.sockets.udp.udp.rows :=
   fun slot row read => (reached.udpQueuesRead slot row read).2
 
-theorem PublicReached.bindUdp_returns (reached : PublicReached p before model) (handle : sockets.UdpHandle)
-    (minted : handle.tag ≠ 0#u64) (endpoint : sockets.ListenEndpoint) :
-    (PublicAsk.bindUdp handle minted endpoint : PublicAsk p).Returns before := by
-  suffices returns : ∃ r, sockets.udp_calls.UdpSockets.bind p.udp before.sockets.udp handle endpoint = ok r by
-    obtain ⟨⟨answer, next⟩, run⟩ := returns
-    exact ⟨answer, next, run⟩
+/-- A bind on UDP's table returns. -/
+private theorem PublicReached.tableBind_returns (reached : PublicReached p before model) (handle : sockets.UdpHandle)
+    (endpoint : sockets.ListenEndpoint) :
+    ∃ r, sockets.udp_calls.UdpSockets.bind p.udp before.sockets.udp handle endpoint = ok r := by
   obtain ⟨_, _, _, state⟩ := reached.udp.carrier.rows
   unfold sockets.udp_calls.UdpSockets.bind
   rcases udp_row_of_returns before.sockets.udp handle with refused | ⟨slot, found⟩
@@ -246,6 +247,18 @@ theorem PublicReached.bindUdp_returns (reached : PublicReached p before model) (
     cases outcome with
     | Bound _ => exact ⟨_, rfl⟩
     | Refused why => cases why <;> exact ⟨_, rfl⟩
+
+/-- A public bind is one on the table of the state that the copy of the settings leaves. -/
+theorem PublicReached.bindUdp_returns (reached : PublicReached p before model) (set : AddressesSet p)
+    (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (endpoint : sockets.ListenEndpoint) :
+    (PublicAsk.bindUdp handle minted endpoint : PublicAsk p).Returns before := by
+  obtain ⟨sources, first⟩ := first_addresses_returns before.ifaceState.stack
+  obtain ⟨addresses, all⟩ := all_addresses_returns before.ifaceState.stack
+  have reread : StackEffect.AddressesReread before.ifaceState _ := ⟨sources, addresses, first, all, rfl⟩
+  obtain ⟨_, copy, _⟩ := copy_to_udp_returns reached.pollTables.udp set _
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, there, _⟩ := PublicPollAt.copyToUdp reached reread copy
+  obtain ⟨⟨answer, _⟩, bind⟩ := PublicReached.tableBind_returns there handle endpoint
+  exact ⟨answer, _, StackEffect.bind_udp_iff.mpr ⟨_, _, _, reread, copy, bind, rfl⟩⟩
 
 theorem PublicReached.permitBootstrap_returns (reached : PublicReached p before model) (handle : sockets.UdpHandle)
     (minted : handle.tag ≠ 0#u64) : (PublicAsk.permitBootstrap handle minted : PublicAsk p).Returns before := by

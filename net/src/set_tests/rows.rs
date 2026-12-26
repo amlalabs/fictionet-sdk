@@ -4,7 +4,8 @@ use std::collections::VecDeque;
 use std::format;
 use std::vec::Vec;
 
-use fictionet_core::{DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
+use fictionet_core::{Address, DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
+use fictionet_stack::sockets::ListenEndpoint;
 
 use crate::iface::{InvalidHandle, Ipv4IdKey, LinkSources};
 use crate::phy::{Device, DeviceCapabilities, Medium};
@@ -150,13 +151,37 @@ fn a_removed_socket_frees_its_only_row_and_its_handle_names_nothing() {
 fn a_bind_is_made_on_the_socket_named() {
     let mut n = net(&mut Port::default(), 1, [1; 32], 0, 2);
     let (iface, set) = n.split();
-    iface.core().sync_sockets(set);
     let (first, second) = (set.add_udp().unwrap(), set.add_udp().unwrap());
-    assert_eq!(set.udp_mut().bind(second, 1.into()), Ok(()));
+    assert_eq!(iface.core().bind_udp(set, second, 1.into()), Ok(()));
     assert!(!set.udp().status(first).unwrap().is_open);
-    assert_eq!(set.udp_mut().bind(first, 1.into()), Err(BindError::InUse));
+    assert_eq!(
+        iface.core().bind_udp(set, first, 1.into()),
+        Err(BindError::InUse)
+    );
     assert!(!set.udp().status(first).unwrap().is_open);
-    assert_eq!(set.udp_mut().bind(first, 2.into()), Ok(()));
+    assert_eq!(iface.core().bind_udp(set, first, 2.into()), Ok(()));
+}
+
+/// An address the interface was just given may be bound to at once, with no
+/// poll in between, and one it was just told to drop may not.
+#[test]
+fn a_bind_reads_the_addresses_the_interface_holds_now() {
+    let mut n = net(&mut Port::default(), 1, [1; 32], 0, 1);
+    let to = |last| ListenEndpoint {
+        address: Some(Address::V4([10, 0, 9, last])),
+        port: 53,
+    };
+    let (iface, set) = n.split();
+    let u = set.add_udp().unwrap();
+    for last in [1, 2] {
+        let own = IpCidr::new(IpAddress::v4(10, 0, 9, last), 24).unwrap();
+        iface.set_ip_addrs(&[own]).unwrap();
+    }
+    assert_eq!(
+        iface.core().bind_udp(set, u, to(1)),
+        Err(BindError::NotLocal)
+    );
+    assert_eq!(iface.core().bind_udp(set, u, to(2)), Ok(()));
 }
 
 /// Add, find each socket by its row, remove and add again in the freed
@@ -164,12 +189,12 @@ fn a_bind_is_made_on_the_socket_named() {
 #[test]
 fn a_set_is_walked_by_its_rows() {
     let mut n = net(&mut Port::default(), 1, [1; 32], 1, 1);
-    let (_, set) = n.split();
+    let (iface, set) = n.split();
     let t = set.add_tcp().unwrap();
     let u = set.add_udp().unwrap();
     assert_eq!((set.tcp_at(0), set.tcp_at(1)), (Some(t), None));
     assert_eq!((set.udp_at(0), set.udp_at(1)), (Some(u), None));
-    set.udp_mut().bind(u, 53.into()).unwrap();
+    iface.core().bind_udp(set, u, 53.into()).unwrap();
     set.tcp_mut().listen(t, 80.into()).unwrap();
     assert!(set.tcp().status(t).unwrap().is_listening);
     assert!(set.udp().status(u).unwrap().is_open);

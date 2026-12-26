@@ -113,7 +113,7 @@ private abbrev Exchange (iface0 : Lo.Iface) (ss : Lo.Sockets) :=
 
 /-- The network with a datagram in a socket, and what waits at its device: nothing. -/
 private def queuedNet {iface0 : Lo.Iface} {ss : Lo.Sockets} (e : Exchange iface0 ss) : NetOf Lo :=
-  { iface := { core := e.iface1 }, sockets := { e.added₂ with udp := e.queued } }
+  { iface := { core := e.iface1 }, sockets := { e.bound₂ with udp := e.queued } }
 
 /-- The network after its first poll. Its datagram waits at the device. -/
 private def sentNet {iface0 : Lo.Iface} {ss : Lo.Sockets} (e : Exchange iface0 ss) : NetOf Lo :=
@@ -129,19 +129,9 @@ section
 
 variable {iface0 : Lo.Iface} {ss : Lo.Sockets}
 
-/-- The program's calls up to the datagram, and what it calls then. -/
-private def before (e : Exchange iface0 ss) {last : Lo.State}
-    (rest : PublicTrace Lo ⟨e.iface1, ⟨[], none⟩, { e.added₂ with udp := e.bound₂ }⟩ last) :
-    PublicTrace Lo (OwnedLoopbackExchange.initial iface0 ss) last :=
-  .cons (.setIpAddrs bareIpLoopbackCidrs true e.iface1 e.setIpAddrs) <|
-  .cons (.addUdp (.Ok e.handleA) e.added₁ e.addA) <|
-  .cons (.addUdp (.Ok e.handleB) e.added₂ e.addB) <|
-  .cons (.bindUdp e.handleA e.mintedA { address := none, port := 1000#u16 } (.Ok ()) e.bound₁ e.bindA) <|
-  .cons (.bindUdp e.handleB e.mintedB { address := none, port := 2000#u16 } (.Ok ()) e.bound₂ e.bindB) rest
-
 /-- Its send. -/
 private def sending (e : Exchange iface0 ss) : PublicCall Lo
-    ⟨e.iface1, ⟨[], none⟩, { e.added₂ with udp := e.bound₂ }⟩ (stateOf (queuedNet e) ⟨[], none⟩) :=
+    ⟨e.iface1, ⟨[], none⟩, e.bound₂⟩ (stateOf (queuedNet e) ⟨[], none⟩) :=
   .udpSendSlice e.handleA e.mintedA octet ⟨⟨.V4 bareIpLoopbackOctets, 2000#u16⟩, none⟩ (.Ok ()) e.queued e.send
 
 private def polling (e : Exchange iface0 ss) :
@@ -152,7 +142,7 @@ private def polling (e : Exchange iface0 ss) :
 private theorem a_row_waits (start : PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)) (e : Exchange iface0 ss) :
     ∃ i sock, UdpTxRow Lo.udp.fictionet_layer_udpmemoryMemoryInst e.queued.udp.rows i sock := by
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
-  obtain ⟨m, reached, _⟩ := (before e (.nil _)).tablesKept first (start.tablesKept first)
+  obtain ⟨m, reached, _⟩ := (e.setUp (.nil _)).tablesKept first (start.tablesKept first)
   have storage := Lo.storage.udpLayer
   obtain ⟨slot, row, entry, loc, sc, tx', input, push, wrote⟩ :=
     udpSockets_send_slice_pushed storage Lo.storage.udpEntries e.send
@@ -169,8 +159,8 @@ private theorem a_row_waits (start : PublicNetStart Lo (OwnedLoopbackExchange.in
 private theorem a_status_says_so (start : PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)) (e : Exchange iface0 ss) :
     ∃ status, sockets.udp_calls.UdpSockets.status Lo.udp e.queued e.handleA = ok (.Ok status) ∧ 0 < status.send_queue.val := by
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
-  obtain ⟨_, reached, _⟩ := (before e (.nil _)).tablesKept first (start.tablesKept first)
-  obtain ⟨_, after, _⟩ := (before e (one (sending e))).tablesKept first (start.tablesKept first)
+  obtain ⟨_, reached, _⟩ := (e.setUp (.nil _)).tablesKept first (start.tablesKept first)
+  obtain ⟨_, after, _⟩ := (e.setUp (one (sending e))).tablesKept first (start.tablesKept first)
   have storage := Lo.storage.udpLayer
   obtain ⟨slot, row, entry, loc, sc, tx', input, push, wrote⟩ :=
     udpSockets_send_slice_pushed storage Lo.storage.udpEntries e.send
@@ -209,7 +199,7 @@ private theorem a_poll_is_due (start : PublicNetStart Lo (OwnedLoopbackExchange.
     (∀ next, iface.InterfaceOf.poll_at Lo.tcp Lo.udp e.iface1 now (queuedNet e).sockets ≠ ok (none, next)) ∧
     (∀ next, iface.InterfaceOf.poll_delay Lo.tcp Lo.udp e.iface1 now (queuedNet e).sockets ≠ ok (none, next)) := by
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
-  obtain ⟨m, reached, kept⟩ := (before e (one (sending e))).tablesKept first (start.tablesKept first)
+  obtain ⟨m, reached, kept⟩ := (e.setUp (one (sending e))).tablesKept first (start.tablesKept first)
   obtain ⟨lower, lowerRead⟩ := reached.lower_wake_returns
   obtain ⟨tcpWake, tcpRead, _⟩ := TcpLayerTopJoin.tcp_meets_open_resolution_with_settle.wake reached.tcp.1
   replace tcpRead := (TcpLayerTop.wake_mtu _ m.base.mtu).symm.trans tcpRead
@@ -254,7 +244,7 @@ theorem sleeps_refuted : ¬ NeighbourMeetsItsUse sleeps := by
   obtain ⟨status, ran, some_⟩ := a_status_says_so start e
   obtain ⟨_, _, never_, _⟩ := meets.due Lo (queuedNet e) (unwaited (queuedNet e)) { octets := Array.repeat 4#usize 1#u8 }
     (Array.repeat 6#usize 2#u8) e.handleA status e.iface1.now
-    ⟨_, _, ⟨start⟩, ⟨before e (one (sending e))⟩⟩ rfl ran some_ (Int.le_refl _)
+    ⟨_, _, ⟨start⟩, ⟨e.setUp (one (sending e))⟩⟩ rfl ran some_ (Int.le_refl _)
   cases Library.ok_inj never_
 
 theorem neverDelay_refuted : ¬ NetworkCallsMeet neverDelay := by
@@ -269,7 +259,7 @@ theorem reads_refuted : ¬ NetworkCallsMeet reads := by
   intro meets
   obtain ⟨_, _, start, ⟨e⟩⟩ := some_exchange
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
-  obtain ⟨_, reached, _⟩ := (before e (.cons (sending e) (one (polling e)))).tablesKept first (start.tablesKept first)
+  obtain ⟨_, reached, _⟩ := (e.setUp (.cons (sending e) (one (polling e)))).tablesKept first (start.tablesKept first)
   have both := meets.1.pollEgress Lo (sentNet e) e.iface2.now ⟨[e.pkt], none⟩
   simp only [reads] at both
   rw [show iface.InterfaceOf.poll Lo.driver Lo.tcp Lo.udp (sentNet e).iface.core e.iface2.now ⟨[e.pkt], none⟩
@@ -512,7 +502,7 @@ theorem real_use : ∃ (initial : Lo.State) (fresh ready sent : NetOf Lo) (pkt :
         ok (.SocketStateChanged, sent.iface.core, ⟨[pkt], none⟩, sent.sockets) := by
   obtain ⟨iface0, ss, start, ⟨e⟩⟩ := some_exchange
   exact ⟨_, { iface := { core := iface0 }, sockets := ss }, queuedNet e, sentNet e, e.pkt, e.iface1.now, ⟨start⟩, rfl,
-    e.setIpAddrs, ⟨before e (one (sending e))⟩, e.firstPoll⟩
+    e.setIpAddrs, ⟨e.setUp (one (sending e))⟩, e.firstPoll⟩
 
 #print axioms idle_refuted
 #print axioms never_refuted

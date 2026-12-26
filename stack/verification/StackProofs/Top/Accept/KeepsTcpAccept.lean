@@ -53,8 +53,8 @@ private theorem keeps_accept_fresh {answer : core.result.Result (Option sockets.
       p.storage.tcpLayer.rows ran
     obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
     rw [seen_] at tells told_ ⊢
-    obtain ⟨mintedRow, -, -, unnamed, udp, live, -, of_⟩ := fresh_row stands.program stands.reached.tcpLive add set
-    have listened := fresh_row_calls stands.program stands.reached.tcpLive left add set (asks.symm.trans named)
+    obtain ⟨mintedRow, -, -, unnamed, udp, live, -, of_⟩ := fresh_row stands.program stands.reached.tcpLive stands.holds add set
+    have listened := fresh_row_calls stands.program stands.reached.tcpLive stands.holds left add set (asks.symm.trans named)
     obtain ⟨_, is, -, -, _, _, once, -, toldIs, runs⟩ := (takes told_).resolve_left fun is => nomatch is.1
     obtain rfl := Option.some.inj is
     refine stands.keeps_listening (mid := { added with tcp := table }) reached (by exact named) made shown tells clock

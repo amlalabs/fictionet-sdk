@@ -1,4 +1,5 @@
 import NetProofs.Lemmas.Calls.Endpoints
+import NetProofs.Lemmas.Calls.InterfaceCore
 import NetProofs.Lemmas.Calls.NewUdp
 import NetProofs.Lemmas.Calls.SettingsError
 import StackProofs.Effect.SocketSetMut
@@ -40,12 +41,13 @@ theorem bind_udp_eq {p : PublicProfile} {T : Type} (into : core.convert.Into T f
           let left ← sockets.SocketSet.remove_udp p.tcp p.udp { made.sockets with udp := set.2 } h
           ok (.Err (udpSettingsError e), { made with sockets := left.2 })
         | .Ok _ => do
-          let opened ← sockets.udp_calls.UdpSockets.bind p.udp set.2 h (stackListenEndpoint named)
+          let opened ← iface.InterfaceOf.bind_udp p.tcp p.udp made.iface.core { made.sockets with udp := set.2 } h
+            (stackListenEndpoint named)
           match opened.1 with
           | .Err e => do
-            let left ← sockets.SocketSet.remove_udp p.tcp p.udp { made.sockets with udp := opened.2 } h
+            let left ← sockets.SocketSet.remove_udp p.tcp p.udp opened.2 h
             ok (.Err (bindError e), { made with sockets := left.2 })
-          | .Ok _ => ok (.Ok { h }, { made with sockets := { made.sockets with udp := opened.2 } })) := by
+          | .Ok _ => ok (.Ok { h }, { made with sockets := opened.2 })) := by
   unfold fictionet_net.net.Net.bind_udp
   congr 1
   funext named
@@ -68,7 +70,7 @@ theorem bind_udp_eq {p : PublicProfile} {T : Type} (into : core.convert.Into T f
       simp only [udpSettingsError_eq, Std.bind_ok]
       congr 1
     | Ok u =>
-      simp only [Std.uncurry_apply_pair]
+      simp only [Std.uncurry_apply_pair, interface_core_eq, Std.bind_ok]
       congr 1
       funext ⟨opened, last⟩
       cases opened with
@@ -85,34 +87,30 @@ inductive BindUdpCalls {p : PublicProfile} (named : fictionet_net.wire.IpListenE
     (before : p.State) : {after : p.State} → PublicTrace p before after →
       core.result.Result fictionet_net.net.handles.UdpSocket fictionet_net.net.error.Error → Prop
   /-- No row is free. -/
-  | full (synced : p.Sockets) (sync) (next : p.Sockets) (added) :
-      BindUdpCalls named before
-        (.cons (.syncSockets synced sync) (one (.addUdp (.Err ()) next added)))
-        (.Err .Full)
+  | full (next : p.Sockets) (added) :
+      BindUdpCalls named before (one (.addUdp (.Err ()) next added)) (.Err .Full)
   /-- The bind is refused; `removeUdp` is called. -/
-  | refused (synced : p.Sockets) (sync)
-      (h : sockets.UdpHandle) (minted : h.tag ≠ 0#u64) (next : p.Sockets) (added)
+  | refused (h : sockets.UdpHandle) (minted : h.tag ≠ 0#u64) (next : p.Sockets) (added)
       (options : sockets.udp.UdpOptions) (read)
       (kept : p.UdpTable) (changed)
-      (e : sockets.udp.BindError) (tried : p.UdpTable) (asked)
+      (e : sockets.udp.BindError) (tried : p.Sockets) (asked)
       (removed : core.result.Result Unit sockets.InvalidHandle) (last : p.Sockets) (remove) :
       BindUdpCalls named before
-        (.cons (.syncSockets synced sync) (.cons (.addUdp (.Ok h) next added)
+        (.cons (.addUdp (.Ok h) next added)
           (.cons (.udpOptions h minted (.Ok options) read)
             (.cons (.setUdpOptions h minted options (.Ok ()) kept changed)
               (.cons (.bindUdp h minted (stackListenEndpoint named) (.Err e) tried asked)
-                (one (.removeUdp h minted removed last remove)))))))
+                (one (.removeUdp h minted removed last remove))))))
         (.Err (bindError e))
   /-- Taken: the user holds the added row, bound to the endpoint named. -/
-  | taken (synced : p.Sockets) (sync)
-      (h : sockets.UdpHandle) (minted : h.tag ≠ 0#u64) (next : p.Sockets) (added)
+  | taken (h : sockets.UdpHandle) (minted : h.tag ≠ 0#u64) (next : p.Sockets) (added)
       (options : sockets.udp.UdpOptions) (read)
-      (kept : p.UdpTable) (changed) (last : p.UdpTable) (asked) :
+      (kept : p.UdpTable) (changed) (last : p.Sockets) (asked) :
       BindUdpCalls named before
-        (.cons (.syncSockets synced sync) (.cons (.addUdp (.Ok h) next added)
+        (.cons (.addUdp (.Ok h) next added)
           (.cons (.udpOptions h minted (.Ok options) read)
             (.cons (.setUdpOptions h minted options (.Ok ()) kept changed)
-              (one (.bindUdp h minted (stackListenEndpoint named) (.Ok ()) last asked))))))
+              (one (.bindUdp h minted (stackListenEndpoint named) (.Ok ()) last asked)))))
         (.Ok { h })
 
 /-- The endpoint is read by `into` first. Then, whatever `net.bind_udp(local)` answered, it made the
@@ -129,18 +127,19 @@ theorem bind_udp {p : PublicProfile} {T : Type} {into : core.convert.Into T fict
   refine ⟨named, converted, ?_⟩
   obtain ⟨⟨first, made⟩, new, ran⟩ := Counted.bind_ok_inv ran
   cases new_udp new with
-  | full synced next sync added =>
+  | full next added =>
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at ran
     obtain ⟨rfl, rfl⟩ := ran
-    exact ⟨_, .full synced sync next added⟩
-  | added h synced next options sync added read =>
+    exact ⟨_, .full next added⟩
+  | added h next options added read =>
     obtain ⟨_, _, row⟩ := add_udp_new p.storage.udpEntries added
     simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.uncurry, Std.bind_ok] at ran
     unfold fictionet_net.net.Net.bind_row at ran
     simp only [socket_set_udp_mut_eq, Std.uncurry, Std.bind_ok] at ran
     obtain ⟨⟨r, kept⟩, changed, ran⟩ := Counted.bind_ok_inv ran
     cases new_udp_options_taken added read changed
+    simp only [interface_core_eq, Std.bind_ok] at ran
     obtain ⟨⟨r, tried⟩, asked, ran⟩ := Counted.bind_ok_inv ran
     cases r with
     | Err e =>
@@ -148,10 +147,10 @@ theorem bind_udp {p : PublicProfile} {T : Type} {into : core.convert.Into T fict
       obtain ⟨⟨removed, last⟩, remove, ran⟩ := Counted.bind_ok_inv ran
       simp only [Std.uncurry, ok.injEq, Prod.mk.injEq] at ran
       obtain ⟨rfl, rfl⟩ := ran
-      exact ⟨_, .refused synced sync h row.tag next added options read kept changed e tried asked removed last remove⟩
+      exact ⟨_, .refused h row.tag next added options read kept changed e tried asked removed last remove⟩
     | Ok u =>
       simp only [Std.uncurry, ok.injEq, Prod.mk.injEq] at ran
       obtain ⟨rfl, rfl⟩ := ran
-      exact ⟨_, .taken synced sync h row.tag next added options read kept changed tried asked⟩
+      exact ⟨_, .taken h row.tag next added options read kept changed tried asked⟩
 
 end NetCalls

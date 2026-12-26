@@ -86,7 +86,8 @@ theorem loopback_echo_server_application_from_reached_ack
     (data : LoopbackFinalAckServerTimers row serverPort clientPort)
     (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hAccepted = ok (.Ok 0#usize))
     (named : sockets.tcp_data.TcpSockets.recv_name vecTcpSocketsMemory ss.tcp 0#usize =
-      ok (.Ok { row := 0#usize, generation := row.generation })) :
+      ok (.Ok { row := 0#usize, generation := row.generation }))
+    (fresh : LoopbackNoneShown ss.tcp) :
     Nonempty (LoopbackTcpEchoServerApplication second.socketsAfter hAccepted
       (loopbackPureAckSentRow (loopbackEchoReceivedRow { row with settings.ack_delay_ms := 0#u64 }
         received.rx received.next received.line)) first.sent extra scratch) := by
@@ -102,6 +103,7 @@ theorem loopback_echo_server_application_from_reached_ack
     received.rx received.next received.line second hAccepted scratch scratchFits fields
     (row_of_of_same_entries first.readback.tcpEntries lookup)
     (recv_name_of_same_entries first.readback.tcpEntries named)
+    (fresh.of_same first.readback.tcpEntries)
     quiet.owned data.reply.sendStart data.ordinary.sendEmpty cap received.origin received.length
     received.capacity received.ring received.bytes data.earlyLen rxWarm received.advance
 
@@ -145,7 +147,8 @@ theorem bare_ip_loopback_tcp_echo_server_app_after_established
   exact ⟨a, b, serverRun, clientRun, serverName, first, received, second,
     loopback_echo_server_application_from_reached_ack first received second f.server scratch scratchFits
       p4.serverState p4.serverSendUna p4.serverSendMax p4.serverRecvNext bound p4.serverQuiet
-      p4.serverTimers serverName.row serverName.recvName⟩
+      p4.serverTimers serverName.row serverName.recvName
+      serverName.noneShown⟩
 
 section Rearmed
 
@@ -197,7 +200,8 @@ theorem bare_ip_loopback_tcp_echo_server_app_after_rearm
     first, received, second,
     loopback_echo_server_application_from_reached_ack first received second handshake.fixture.server
       scratch scratchFits p4.serverState p4.serverSendUna p4.serverSendMax p4.serverRecvNext
-      bound p4.serverQuiet handshake.serverTimers serverName.row serverName.recvName⟩
+      bound p4.serverQuiet handshake.serverTimers serverName.row serverName.recvName
+      serverName.noneShown⟩
 
 end Rearmed
 

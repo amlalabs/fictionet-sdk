@@ -49,7 +49,7 @@ structure LoopbackStaleHandleRefusals (ss : AppVecSockets) (h : sockets.TcpHandl
       ok (.Err .InvalidHandle, ss.tcp)
   peekErr : ∀ out : Slice U8,
     sockets.tcp_data.TcpSockets.peek_slice vecTcpSocketsMemory ss.tcp h out =
-      ok (.Err .InvalidHandle, out)
+      ok (.Err .InvalidHandle, ss.tcp, out)
   consumeErr : ∀ n : Usize,
     sockets.tcp_data.TcpSockets.consume vecTcpSocketsMemory ss.tcp h n =
       ok (.Err .InvalidHandle, ss.tcp)

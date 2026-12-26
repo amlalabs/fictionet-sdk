@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace IpLayerV4
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {w : List UInt8}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {w : List UInt8}
   {link : fictionet_interface_packets.LinkCast} {d : fictionet_interface_datagrams.Datagram (Slice U8)}
   {specific : Option (List UInt8)} {interfaces : List (List UInt8)}
 

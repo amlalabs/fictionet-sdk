@@ -6,6 +6,8 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_mark_input
 public import FictionetStack.Groups.sockets_tcp_RecvError
+public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_shown_at
+public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_set_shown
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,12 +48,22 @@ def sockets.tcp_data.TcpSockets.read_into
   match r with
   | core.result.Result.Ok p =>
     let (count, owes) := p
+    let shown ←
+      sockets.tcp_data.TcpSockets.shown_at TcpMemoryInst
+        { self with host := t } «at»
+    let self1 ←
+      if shown > 0#usize
+      then
+        do
+        let i ← lift (core.num.Usize.saturating_sub shown count)
+        sockets.tcp_data.TcpSockets.set_shown TcpMemoryInst
+          { self with host := t } «at» i
+      else ok { self with host := t }
     if owes
     then
-      let self1 ←
-        sockets.tcp.TcpSockets.mark_input TcpMemoryInst { self with host := t }
-      ok (core.result.Result.Ok count, self1, out1)
-    else ok (core.result.Result.Ok count, { self with host := t }, out1)
+      let self2 ← sockets.tcp.TcpSockets.mark_input TcpMemoryInst self1
+      ok (core.result.Result.Ok count, self2, out1)
+    else ok (core.result.Result.Ok count, self1, out1)
   | core.result.Result.Err e =>
     let re ← sockets.tcp_data.recv_error e
     ok (core.result.Result.Err re, { self with host := t }, out1)

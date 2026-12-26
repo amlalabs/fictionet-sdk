@@ -40,15 +40,40 @@ theorem _root_.StackGlue.Poll.UdpSendEvents.send_items {sent : PublicUdpSend} {l
     · rw [none_]; exact fun _ _ => rfl
     · rw [made]; exact fun _ _ => rfl
 
+/-- A SEND showed nothing, as one that queued no datagram does, or the datagram it queued. -/
+theorem _root_.StackGlue.Poll.PublicCall.Saw.send_seen (saw : call.Saw m next seen)
+    (send : onUdpSend (shownBy call) = true) :
+    (seen = [] ∧ call.UdpCallsOf m (.ran [] [])) ∨ call.UdpMadeOf m next seen := by
+  cases saw with
+  | made _ _ _ _ named => exact .inr named
+  | nothing _ free => cases call <;> first | (cases send; done) | cases free
+  | receiveLimit => exact nomatch send
+  | tcp _ _ named => cases call <;> first | exact (named : False).elim | exact nomatch send
+  | poll _ polls => cases call <;> first | (cases send; done) | cases polls
+  | setting _ _ _ _ named => cases call <;> first | exact (named : False).elim | exact nomatch send
+  | udp _ _ record named =>
+    obtain rfl : record = .ran [] [] := by
+      cases call <;> first
+        | exact named
+        | (cases send; done)
+        | (rename_i answer _ _; cases answer <;> first | exact named | exact (named : False).elim)
+    exact .inl ⟨rfl, named⟩
+
 theorem _root_.StackGlue.Poll.PublicCall.Saw.send_items (saw : call.Saw m next seen)
     (send : onUdpSend (shownBy call) = true) (read : UdpItemsOf (PublicObservation.udps seen) items) :
     SendItems items := by
-  have on : onUdpSocket (shownBy call) = true := by cases call <;> first | rfl | exact nomatch send
-  rcases saw.udp_seen on with ⟨run, passed, rfl, none_⟩ | ⟨run, added, _, events, rfl⟩
-  · obtain rfl := none_ send
-    obtain rfl := no_items read (udpRan_seen_udp run []).2
+  rcases saw.send_seen send with ⟨rfl, -⟩ | made
+  · obtain rfl := no_items read rfl
     exact ⟨⟨fun _ => (nomatch ·), fun _ => (nomatch ·)⟩, fun _ _ => rfl⟩
-  · rw [(udpSendSeen_udp run added).2] at read
+  · obtain ⟨_, run, added, events, rfl⟩ : ∃ sent run added, UdpSendEvents sent added ∧ seen = udpSendSeen run added := by
+      cases call with
+      | udpSendSlice _ _ _ _ answer | udpSendWritten _ _ answer =>
+        cases answer with
+        | Err _ => exact (made : False).elim
+        | Ok _ => obtain ⟨_, _, _, _, _, _, events, _, _, rfl⟩ := made; exact ⟨_, _, _, events, rfl⟩
+      | bindUdp => exact nomatch send
+      | _ => exact (made : False).elim
+    rw [(udpSendSeen_udp run added).2] at read
     exact events.send_items read
 
 /-- The UDP part of the ledger over records that grew by a SEND. -/

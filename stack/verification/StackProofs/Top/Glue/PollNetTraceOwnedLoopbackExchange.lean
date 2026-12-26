@@ -1,10 +1,10 @@
 import StackProofs.Effect.SocketSetMut
 import StackProofs.Effect.Stack.SetReceiveLimit
-import StackProofs.Top.Glue.PollNetTraceReplay
-import StackProofs.Top.Glue.PollNetTraceLoopbackReplay
+import StackProofs.Top.Glue.PollNetTraceLoopbackDevice
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 import StackProofs.Top.Glue.PollBareIpLoopbackOwnedSend
+import StackProofs.Top.Glue.PollStandardOwnedPublicBind
 import StackProofs.Top.Glue.ClockedSocketsSelf
 
 /-! # A public trace over owned storage: one datagram from socket to socket
@@ -58,21 +58,20 @@ private theorem recv_same {s : AppVecSockets} {h : sockets.UdpHandle} {out fille
 structure OwnedLoopbackExchange (portA portB : U16) (data out : Slice U8) (iface0 : OwnedLoopbackNet.Iface)
     (ss : OwnedLoopbackNet.Sockets) where
   (iface1 iface2 iface3 : OwnedLoopbackNet.Iface)
-  (added₁ added₂ emitted delivered : OwnedLoopbackNet.Sockets)
-  (bound₁ bound₂ queued taken : OwnedLoopbackNet.UdpTable)
+  (added₁ added₂ bound₁ bound₂ emitted delivered : OwnedLoopbackNet.Sockets)
+  (queued taken : OwnedLoopbackNet.UdpTable)
   (handleA handleB : sockets.UdpHandle)
   mintedA : handleA.tag ≠ 0#u64
   mintedB : handleB.tag ≠ 0#u64
   (pkt filled : Slice U8)
   count : Usize
-  setIpAddrs : iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
   addA : sockets.SocketSet.add_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp ss = ok (.Ok handleA, added₁)
   addB : sockets.SocketSet.add_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp added₁ = ok (.Ok handleB, added₂)
-  bindA : sockets.udp_calls.UdpSockets.bind OwnedLoopbackNet.udp added₂.udp handleA { address := none, port := portA } =
-    ok (.Ok (), bound₁)
-  bindB : sockets.udp_calls.UdpSockets.bind OwnedLoopbackNet.udp bound₁ handleB { address := none, port := portB } =
-    ok (.Ok (), bound₂)
-  send : sockets.udp_calls.UdpSockets.send_slice OwnedLoopbackNet.udp bound₂ iface1.stack handleA data
+  /-- The interface has no address yet. -/
+  bindA : iface.InterfaceOf.bind_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 added₂ handleA ⟨none, portA⟩ = ok (.Ok (), bound₁)
+  bindB : iface.InterfaceOf.bind_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 bound₁ handleB ⟨none, portB⟩ = ok (.Ok (), bound₂)
+  setIpAddrs : iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
+  send : sockets.udp_calls.UdpSockets.send_slice OwnedLoopbackNet.udp bound₂.udp iface1.stack handleA data
     ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)
   /-- Before a poll neither socket has anything to read. -/
   earlyA : sockets.udp_calls.UdpSockets.recv_slice OwnedLoopbackNet.udp queued handleA out =
@@ -80,7 +79,7 @@ structure OwnedLoopbackExchange (portA portB : U16) (data out : Slice U8) (iface
   earlyB : sockets.udp_calls.UdpSockets.recv_slice OwnedLoopbackNet.udp queued handleB out =
     ok (.Err .WouldBlock, queued, out)
   firstPoll : iface.InterfaceOf.poll OwnedLoopbackNet.driver OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface1
-    iface1.now ⟨[], none⟩ { added₂ with udp := queued } = ok (.SocketStateChanged, iface2, ⟨[pkt], none⟩, emitted)
+    iface1.now ⟨[], none⟩ { bound₂ with udp := queued } = ok (.SocketStateChanged, iface2, ⟨[pkt], none⟩, emitted)
   secondPoll : iface.InterfaceOf.poll OwnedLoopbackNet.driver OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface2
     iface2.now ⟨[pkt], none⟩ emitted = ok (.SocketStateChanged, iface3, ⟨[], none⟩, delivered)
   /-- The sender does not read its own datagram. -/
@@ -106,14 +105,18 @@ variable (e : OwnedLoopbackExchange portA portB data out iface0 ss)
 /-- The state at the end: the device is empty. -/
 abbrev final : OwnedLoopbackNet.State := ⟨e.iface3, ⟨[], none⟩, { e.delivered with udp := e.taken }⟩
 
-/-- The whole exchange: the setup, the send, two reads that find nothing, the two polls and the reads
-after them. -/
-def calls : PublicTrace OwnedLoopbackNet (initial iface0 ss) e.final :=
-  .cons (.setIpAddrs bareIpLoopbackCidrs true e.iface1 e.setIpAddrs) <|
+/-- The setup, up to the send: the sockets are bound while the interface has no address. -/
+def setUp {last : OwnedLoopbackNet.State} (rest : PublicTrace OwnedLoopbackNet ⟨e.iface1, ⟨[], none⟩, e.bound₂⟩ last) :
+    PublicTrace OwnedLoopbackNet (initial iface0 ss) last :=
   .cons (.addUdp (.Ok e.handleA) e.added₁ e.addA) <|
   .cons (.addUdp (.Ok e.handleB) e.added₂ e.addB) <|
-  .cons (.bindUdp e.handleA e.mintedA { address := none, port := portA } (.Ok ()) e.bound₁ e.bindA) <|
-  .cons (.bindUdp e.handleB e.mintedB { address := none, port := portB } (.Ok ()) e.bound₂ e.bindB) <|
+  .cons (.bindUdp e.handleA e.mintedA ⟨none, portA⟩ (.Ok ()) e.bound₁ e.bindA) <|
+  .cons (.bindUdp e.handleB e.mintedB ⟨none, portB⟩ (.Ok ()) e.bound₂ e.bindB) <|
+  .cons (.setIpAddrs bareIpLoopbackCidrs true e.iface1 e.setIpAddrs) rest
+
+/-- The whole exchange: the setup, the send, two reads that find nothing, the two polls and the reads
+after them. -/
+def calls : PublicTrace OwnedLoopbackNet (initial iface0 ss) e.final := e.setUp <|
   .cons (.udpSendSlice e.handleA e.mintedA data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ (.Ok ()) e.queued
     e.send) <|
   .cons (.udpRecvSlice e.handleA e.mintedA out (.Err .WouldBlock) e.queued out e.earlyA) <|
@@ -321,8 +324,10 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
   obtain ⟨_, tcp, udp, makeTcp, makeUdp, made, _⟩ := start.before_sync
   obtain ⟨mintedA, mintedB⟩ := pair_minted start pair
   have clock₂ : next.now = stamp := by rw [nextFrame]; exact now
-  obtain ⟨u₃, ranA, rfl⟩ := ownedUdpBind_run bindA
-  obtain ⟨u₄, ranB, rfl⟩ := ownedUdpBind_run bindB
+  obtain ⟨publicA, publicB⟩ := standard_owned_udp_pair_public_bind start pair nonzeroA nonzeroB distinctPorts
+    (bare_ip_loopback_unaddressed make) bindA bindB
+  obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindA
+  obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindB
   obtain ⟨u₅, ranSend, rfl⟩ := ownedUdpSend_run (send _ _ s.stack addresses picked short)
   obtain ⟨u₈, recvB, rfl⟩ := recv_run got
   exact ⟨fresh, ss,
@@ -332,10 +337,11 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
       caps := _, ifaceNew := make, limited := StackEffect.set_receive_limit_kept _, iface := rfl, tcpNew := makeTcp, installed := rfl
       udpNew := makeUdp, socketsNew := made },
     { iface1 := s, iface2 := next, iface3 := next, added₁ := s₁, added₂ := s₂, emitted := final, delivered := readied
-      bound₁ := u₃, bound₂ := u₄, queued := u₅, taken := u₈, handleA := a, handleB := b, mintedA, mintedB, pkt := frame
-      filled, count := total, setIpAddrs := configured, addA := pair.first, addB := pair.second, bindA := ranA
-      bindB := ranB, send := ranSend, earlyA := recv_same (missing out).1, earlyB := recv_same (missing out).2
-      firstPoll := now ▸ poll₁, secondPoll := clock₂ ▸ poll₂, lateA := recv_same (observe out outFits).2, recvB
+      bound₁ := _, bound₂ := _, queued := sized u₅ fresh.stack.sizes, taken := u₈, handleA := a, handleB := b, mintedA, mintedB, pkt := frame
+      filled, count := total, setIpAddrs := configured, addA := pair.first, addB := pair.second, bindA := publicA
+      bindB := publicB, send := send_slice_sized _ ranSend, earlyA := recv_slice_sized _ (recv_same (missing out).1)
+      earlyB := recv_slice_sized _ (recv_same (missing out).2)
+      firstPoll := (poll_sized _ idle.generation marked.1 unchanged).trans (now ▸ poll₁), secondPoll := clock₂ ▸ poll₂, lateA := recv_same (observe out outFits).2, recvB
       againB := recv_same again },
     packet, rfl, rfl, rfl, pair.distinct, counted, octets, frameLength, framing, src, dst,
     proto.trans (by unfold PROTOCOL; rfl), payload, udpWire⟩
@@ -349,46 +355,18 @@ theorem owned_loopback_exchange_device {portA portB : U16} {data out : Slice U8}
     {seen : List (PublicObservation OwnedLoopbackNet)} (replay : PublicReplay OwnedLoopbackNet e.calls start last seen) :
     ∃ write : DeviceTransmitFrame BareIpLoopbackState, write.operation.emitted = e.pkt ∧
       PublicObservation.device seen = [.transmitted write, .received e.pkt] := by
-  obtain ⟨_, _, _, quiet0, rest0, rfl⟩ := replay.cons_inv
-  obtain ⟨_, _, _, quiet1, rest1, rfl⟩ := rest0.cons_inv
-  obtain ⟨_, _, _, quiet2, rest2, rfl⟩ := rest1.cons_inv
-  obtain ⟨_, _, _, quiet3, rest3, rfl⟩ := rest2.cons_inv
-  obtain ⟨_, _, _, quiet4, rest4, rfl⟩ := rest3.cons_inv
-  obtain ⟨_, _, _, quiet5, rest5, rfl⟩ := rest4.cons_inv
-  obtain ⟨_, _, _, quiet6, rest6, rfl⟩ := rest5.cons_inv
-  obtain ⟨_, _, _, quiet7, rest7, rfl⟩ := rest6.cons_inv
-  obtain ⟨_, _, _, first, rest8, rfl⟩ := rest7.cons_inv
-  obtain ⟨_, _, _, second, rest9, rfl⟩ := rest8.cons_inv
-  obtain ⟨_, _, _, quiet10, rest10, rfl⟩ := rest9.cons_inv
-  obtain ⟨_, _, _, quiet11, rest11, rfl⟩ := rest10.cons_inv
-  obtain ⟨_, _, _, quiet12, rest12, rfl⟩ := rest11.cons_inv
-  obtain rfl := rest12.nil_inv
-  obtain ⟨_, frames₁, writes₁, _, read₁, sent₁, shown₁⟩ := first.device
-  obtain ⟨_, frames₂, writes₂, _, read₂, sent₂, shown₂⟩ := second.device
-  obtain ⟨rfl, empty₁⟩ := loopback_read read₁
-  obtain ⟨rfl, empty₂⟩ := loopback_read read₂
-  have one := loopback_sent sent₁
-  have none_ := loopback_sent sent₂
-  rw [empty₁, List.nil_append] at one
-  rw [empty₂, List.nil_append] at none_
-  obtain rfl : writes₂ = [] := List.map_eq_nil_iff.mp (List.map_eq_nil_iff.mp none_.symm)
-  obtain ⟨op, ops, wrote⟩ := List.map_eq_singleton_iff.mp one.symm
-  obtain ⟨write, rfl, rfl⟩ := List.map_eq_singleton_iff.mp ops
-  refine ⟨write, wrote, ?_⟩
-  simp only [PublicObservation.device_append]
-  have none0 := quiet0.quiet_device (fun _ => rfl)
-  have none1 := quiet1.quiet_device (fun _ => rfl)
-  have none2 := quiet2.quiet_device (fun _ => rfl)
-  have none3 := quiet3.quiet_device (fun _ => rfl)
-  have none4 := quiet4.quiet_device (fun _ => rfl)
-  have none5 := quiet5.quiet_device (fun _ => rfl)
-  have none6 := quiet6.quiet_device (fun _ => rfl)
-  have none7 := quiet7.quiet_device (fun _ => rfl)
-  have none10 := quiet10.quiet_device (fun _ => rfl)
-  have none11 := quiet11.quiet_device (fun _ => rfl)
-  have none12 := quiet12.quiet_device (fun _ => rfl)
-  rw [shown₁, shown₂, none0, none1, none2, none3, none4, none5, none6, none7, none10, none11, none12]
-  rfl
+  iterate 8
+    obtain ⟨_, _, rest, quiet⟩ := replay_quiet replay fun _ => rfl
+    rw [quiet]; clear quiet replay; rename' rest => replay
+  obtain ⟨_, _, _, first, rest, shown⟩ := replay_cons replay
+  obtain ⟨_, _, _, second, last, shown'⟩ := replay_cons rest
+  obtain ⟨_, _, last, quiet₁⟩ := replay_quiet last fun _ => rfl
+  obtain ⟨_, _, last, quiet₂⟩ := replay_quiet last fun _ => rfl
+  obtain ⟨_, _, last, quiet₃⟩ := replay_quiet last fun _ => rfl
+  obtain ⟨_, _, _, _, read₁, sent₁, shown₁⟩ := first.device
+  obtain ⟨_, _, _, _, read₂, sent₂, shown₂⟩ := second.device
+  obtain ⟨write, wrote, rfl, rfl, rfl, rfl⟩ := loopback_frame_shown read₁ sent₁ read₂ sent₂
+  exact ⟨write, wrote, by rw [shown, shown', shown₁, shown₂, quiet₁, quiet₂, quiet₃, replay_nil last]; rfl⟩
 
 #print axioms owned_loopback_exchange_runs
 #print axioms owned_loopback_exchange_device

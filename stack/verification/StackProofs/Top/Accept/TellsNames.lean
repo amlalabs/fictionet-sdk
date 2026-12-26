@@ -1,9 +1,10 @@
 import StackProofs.Acceptance.Tells
 
-/-! # The calls that leave what the program knows of its UDP sockets' names
+/-! # The calls that leave what the program knows of its UDP sockets' names, placed datagrams and permissions
 
 Only `add_udp`, a bind and a close that answer yes change which UDP sockets the program holds, or the port
-and the address it knows of one (`Tells.sameUdpNames`). -/
+and the address it knows of one (`Tells.sameUdpNames`). Only they and the SENDs change a datagram it placed
+(`Tells.sameDrafts`), and only they and the permission's own calls a permission (`Tells.samePermits`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -14,7 +15,20 @@ namespace StackAccept
 /-- The program holds the same UDP sockets, bound to the same addresses and ports. -/
 def Program.SameUdpNames (g g' : Program) : Prop := g'.udps = g.udps ∧ g'.port = g.port ∧ g'.bound = g.bound
 
-/-- A call that may change them. -/
+/-- The program placed the same datagrams. -/
+def Program.SameDrafts (g g' : Program) : Prop := g'.draft = g.draft ∧ g'.drafted = g.drafted
+
+/-- A SEND of UDP's user side, whole or in its two halves. -/
+def onUdpSend : ProgramCall → Bool
+  | .udpSend .. | .udpRoom .. | .udpWritten .. => true
+  | _ => false
+
+/-- A permission to send from 0.0.0.0 given or ended. -/
+def permits : ProgramCall → Bool
+  | .udpPermission _ _ true => true
+  | _ => false
+
+/-- A call that may change the names. -/
 def renames : ProgramCall → Bool
   | .udpAdd (.Ok _) | .udpBind _ _ (.Ok _) | .udpClose _ (.Ok _) => true
   | _ => false
@@ -26,74 +40,83 @@ theorem renames_cases {call : ProgramCall} (some_ : renames call = true) : (∃ 
 
 variable {o : Offsets} {s : Settings} {r more : Records} {g told : Program}
 
-private theorem NextRow.sameUdpNames {calls : List UserCall} {listener kept : sockets.listener.Listening}
-    (next : NextRow calls g told s r listener kept) : g.SameUdpNames told := by
-  rcases next with ⟨-, -, rfl, -⟩ | ⟨_, -, -, -, _, _, -, -, rfl, -⟩ <;> exact ⟨rfl, rfl, rfl⟩
+private theorem NextRow.sameUdp {call : ProgramCall} {calls : List UserCall}
+    {listener kept : sockets.listener.Listening} (next : NextRow calls g told s r listener kept) :
+    g.SameUdpNames told ∧ (onUdpSend call = false → g.SameDrafts told) ∧
+      (permits call = false → told.permitted = g.permitted) := by
+  rcases next with ⟨-, -, rfl, -⟩ | ⟨_, -, -, -, _, _, -, -, rfl, -⟩ <;>
+    exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
 
-theorem Tells.sameUdpNames {step : Step} (tells : Tells o s r more g told step) (quiet : renames step.call = false) :
-    g.SameUdpNames told := by
+private theorem Tells.sameUdp {step : Step} (tells : Tells o s r more g told step) (quiet : renames step.call = false) :
+    g.SameUdpNames told ∧ (onUdpSend step.call = false → g.SameDrafts told) ∧
+      (permits step.call = false → told.permitted = g.permitted) := by
   obtain ⟨tcp, udp, interface⟩ := tells
   generalize step.call = call at tcp udp interface quiet
-  have same : ∀ {x : Program}, x = g → g.SameUdpNames x := by rintro _ rfl; exact ⟨rfl, rfl, rfl⟩
+  have same : ∀ {x : Program}, x = g →
+      g.SameUdpNames x ∧ (onUdpSend call = false → g.SameDrafts x) ∧
+        (permits call = false → x.permitted = g.permitted) := by
+    rintro _ rfl
+    exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
   cases call with
   | tcpAdd answer => cases answer with
-    | Ok _ => obtain ⟨-, -, -, -, rfl⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, -, -, -, rfl⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.1
   | tcpListen _ _ answer => cases answer with
-    | Ok _ => obtain ⟨-, _, _, -, -, rfl, -⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, _, _, -, -, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.2
   | tcpConnect _ _ _ answer => cases answer with
-    | Ok _ => obtain ⟨-, _, _, _, _, -, -, -, rfl, -⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, _, _, _, _, -, -, -, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.1
   | tcpAccept listener answer kept => cases answer with
     | Ok handed => cases handed with
-      | some _ => exact NextRow.sameUdpNames tcp.2.2.2.1
+      | some _ => exact NextRow.sameUdp tcp.2.2.2.1
       | none =>
         obtain ⟨-, -, tcp⟩ := tcp
         cases row : listener.row with
-        | none => rw [row] at tcp; exact NextRow.sameUdpNames tcp
+        | none => rw [row] at tcp; exact NextRow.sameUdp tcp
         | some _ =>
           rw [row] at tcp
-          obtain ⟨-, ⟨-, rfl, -⟩ | ⟨_, _, -, -, rfl, -⟩⟩ := tcp <;> exact ⟨rfl, rfl, rfl⟩
+          obtain ⟨-, ⟨-, rfl, -⟩ | ⟨_, _, -, -, rfl, -⟩⟩ := tcp <;>
+            exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.1
   | tcpClose _ answer => cases answer with
-    | closed => obtain ⟨-, rfl, -⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
-    | _ => obtain ⟨-, rfl, -⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
+    | closed => obtain ⟨-, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
+    | _ => obtain ⟨-, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
   | tcpAbort _ answer => cases answer with
-    | Ok _ => obtain ⟨-, -, rfl⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, -, rfl⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.2
   | tcpRelease _ answer => cases answer with
-    | Ok _ => obtain ⟨-, rfl, -⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.2
   | tcpRemove _ answer => cases answer with
-    | Ok _ => obtain ⟨-, -, rfl⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, -, rfl⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.2
   | tcpOptions _ _ answer => cases answer with
-    | Ok _ => obtain ⟨-, rfl, -⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.1
   | tcpSend _ _ answer => cases answer with
-    | Ok _ => obtain ⟨-, -, rfl, -⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
-    | Err _ => obtain ⟨-, rfl, -⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, -, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
+    | Err _ => obtain ⟨-, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
   | tcpRoom _ answer => cases answer with
-    | Ok _ => obtain ⟨-, -, -, -, rfl⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
-    | Err _ => obtain ⟨-, rfl, -⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, -, -, -, rfl⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
+    | Err _ => obtain ⟨-, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
   | tcpWritten _ _ answer => cases answer with
-    | Ok _ => obtain ⟨-, -, rfl, -⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
-    | Err _ => obtain ⟨-, rfl, -⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, -, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
+    | Err _ => obtain ⟨-, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
   | tcpShown _ _ answer => cases answer with
-    | Ok _ => obtain ⟨-, -, _, -, -, -, rfl⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, -, _, -, -, -, rfl⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.1
   | tcpTaken _ _ answer => cases answer with
-    | Ok _ => obtain ⟨-, _, -, -, -, -, rfl⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, _, -, -, -, -, rfl⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.1
   | tcpConsume _ _ answer => cases answer with
-    | Ok _ => obtain ⟨_, _, -, -, -, -, rfl⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨_, _, -, -, -, -, rfl⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.1
   | tcpError _ answer => cases answer with
-    | Ok _ => obtain ⟨-, -, -, rfl⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, -, -, rfl⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.2
   | tcpAbandoned _ answer => cases answer with
-    | Ok _ => obtain ⟨-, -, -, rfl⟩ := tcp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, -, -, rfl⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.2
   | udpAdd answer => cases answer with
     | Ok _ => simp [renames] at quiet
@@ -105,31 +128,42 @@ theorem Tells.sameUdpNames {step : Step} (tells : Tells o s r more g told step) 
     | Ok _ => simp [renames] at quiet
     | Err _ => exact same udp.2.2.2
   | udpOptions _ _ answer => cases answer with
-    | Ok _ => obtain ⟨-, -, -, -, rfl⟩ := udp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, -, -, -, rfl⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same udp.2.2.1
   | udpSend _ _ _ answer => cases answer with
-    | Ok _ => obtain ⟨-, rfl, -⟩ := udp; exact ⟨rfl, rfl, rfl⟩
-    | Err _ => obtain ⟨-, -, rfl | rfl, -⟩ := udp <;> exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, rfl, -⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, nofun, fun _ => rfl⟩
+    | Err _ => obtain ⟨-, -, rfl | rfl, -⟩ := udp <;> exact ⟨⟨rfl, rfl, rfl⟩, nofun, fun _ => rfl⟩
   | udpRoom _ _ _ answer => cases answer with
-    | Ok _ => obtain ⟨-, -, -, -, rfl⟩ := udp; exact ⟨rfl, rfl, rfl⟩
-    | Err _ => obtain ⟨-, -, rfl | rfl, -⟩ := udp <;> exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, -, -, -, rfl⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, nofun, fun _ => rfl⟩
+    | Err _ => obtain ⟨-, -, rfl | rfl, -⟩ := udp <;> exact ⟨⟨rfl, rfl, rfl⟩, nofun, fun _ => rfl⟩
   | udpWritten _ answer => cases answer with
-    | Ok _ => obtain ⟨-, rfl, -⟩ := udp; exact ⟨rfl, rfl, rfl⟩
-    | Err _ => obtain ⟨-, -, rfl, -⟩ := udp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, rfl, -⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, nofun, fun _ => rfl⟩
+    | Err _ => obtain ⟨-, -, rfl, -⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, nofun, fun _ => rfl⟩
   | udpShown _ _ answer => cases answer with
-    | Ok _ => obtain ⟨-, -, -, -, -, rfl⟩ := udp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, -, -, -, -, rfl⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same udp.2.2.1
   | udpTaken _ _ answer => cases answer with
-    | Ok _ => obtain ⟨-, -, -, -, rfl⟩ := udp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, -, -, -, rfl⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same udp.2.2.1
   | udpError _ answer => cases answer with
-    | Ok _ => obtain ⟨-, -, -, -, rfl⟩ := udp; exact ⟨rfl, rfl, rfl⟩
+    | Ok _ => obtain ⟨-, -, -, -, rfl⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same udp.2.2.2
   | udpPermission _ _ answer => cases answer with
-    | true => obtain ⟨-, -, -, -, rfl⟩ := udp; exact ⟨rfl, rfl, rfl⟩
+    | true => obtain ⟨-, -, -, -, rfl⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, nofun⟩
     | false => exact same udp.2.2.1
   | _ => exact same (interface rfl)
 
+theorem Tells.sameUdpNames {step : Step} (tells : Tells o s r more g told step) (quiet : renames step.call = false) :
+    g.SameUdpNames told := (tells.sameUdp quiet).1
+
+theorem Tells.sameDrafts {step : Step} (tells : Tells o s r more g told step) (quiet : renames step.call = false)
+    (send : onUdpSend step.call = false) : g.SameDrafts told := (tells.sameUdp quiet).2.1 send
+
+theorem Tells.samePermits {step : Step} (tells : Tells o s r more g told step) (quiet : renames step.call = false)
+    (off : permits step.call = false) : told.permitted = g.permitted := (tells.sameUdp quiet).2.2 off
+
 #print axioms Tells.sameUdpNames
+#print axioms Tells.sameDrafts
+#print axioms Tells.samePermits
 
 end StackAccept

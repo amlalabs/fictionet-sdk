@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollTcpTableRan
 import StackProofs.Top.Glue.PollTcpTableHostKept
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_consume
+import StackProofs.Effect.Sockets.TcpConsume
 
 /-! # `consume` as a host call: RECEIVE of what the caller read in place -/
 
@@ -34,76 +34,48 @@ theorem TcpTableRanCalls.of_receive {one two : TcpSocks} {nm : fictionet_interfa
       ok (answer, tcpAtMtu two.host mtu) from ignores.at called mtu]
   simp only [Std.bind_ok, Std.uncurry_apply_pair]
 
+open Classical in
 variable (tcp) in
-/-- The host calls of `consume`, read off its own path: none for a handle the table does not hold, a
-row with no name to read, a count of zero or a count past what is readable in one run; else one
-RECEIVE of `count` octets of the row's name, with the answer the host gave and the octets it could
-read. Each value is the result of the native function the path ran. -/
-def tcpConsumeCalls (ts : TcpSocks) (h : sockets.TcpHandle) (count : Usize) :
+/-- The host calls of `consume`, read off its own path: none for a handle the table does not hold, a row with no name to
+read, a count of zero or octets the program was not given (`TcpGiven`); else one RECEIVE of `count` octets of the row's
+name, with the answer the host gave and the octets it could read. Each value is the result of the native function the
+path ran. -/
+noncomputable def tcpConsumeCalls (ts : TcpSocks) (h : sockets.TcpHandle) (count : Usize) :
     Result (List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)) := do
   let found ← sockets.tcp.TcpSockets.row_of tcp ts h
   match found with
   | .Err _ => ok []
   | .Ok at_ =>
-    let looked ← sockets.tcp_data.TcpSockets.recv_name tcp ts at_
-    let named ← core.result.Result.Insts.CoreOpsTry.branch looked
+    let named ← sockets.tcp_data.TcpSockets.recv_name tcp ts at_
     match named with
-    | .Break _ => ok []
-    | .Continue nm =>
+    | .Err _ => ok []
+    | .Ok nm =>
       if count = 0#usize then ok []
       else
         let runs ← stream.Tcp.readable TcpMem ts.host nm
-        if count > Slice.len runs.1 then ok []
-        else
-          let marked ← sockets.tcp.TcpSockets.mark_input tcp ts
-          let said ← Tcp.host_call TcpMem marked.host marked.now (.ReceiveRead nm count)
+        let shown ← sockets.tcp_data.TcpSockets.shown_at tcp ts at_
+        if StackEffect.TcpGiven runs.1 runs.2 shown count then
+          let said ← Tcp.host_call TcpMem ts.host ts.now (.ReceiveRead nm count)
           ok [(.inl (.ReceiveRead nm count, tcpNoOctets), .inl (said.1, runs.1.val ++ runs.2.val))]
+        else ok []
 
 /-- `consume` makes the host calls `tcpConsumeCalls` names. -/
 theorem public_tcp_consume_calls {ts ts' : TcpSocks} {h : sockets.TcpHandle} {count : Usize}
     {result : core.result.Result Unit sockets.tcp.RecvError}
     (run : sockets.tcp_data.TcpSockets.consume tcp ts h count = ok (result, ts')) :
     ∃ calls, tcpConsumeCalls tcp ts h count = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
-  unfold sockets.tcp_data.TcpSockets.consume at run
-  obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | Err _ =>
-    dsimp only at run; obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-    exact ⟨[], by simp only [tcpConsumeCalls, row, Std.bind_ok], .refl _⟩
-  | Ok _ =>
-    dsimp only at run
-    obtain ⟨_, looked, run⟩ := Library.bind_ok_inv run
-    obtain ⟨named, branch, run⟩ := Library.bind_ok_inv run
-    cases named with
-    | Break _ =>
-      dsimp only at run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact ⟨[], by simp only [tcpConsumeCalls, row, looked, branch, Std.bind_ok], .refl _⟩
-    | Continue nm =>
-      dsimp only at run
-      split at run
-      next zero =>
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-        exact ⟨[], by simp only [tcpConsumeCalls, row, looked, branch, Std.bind_ok, eq_true zero, ↓reduceIte], .refl _⟩
-      next some_ =>
-        obtain ⟨⟨first, second⟩, readable, run⟩ := Library.bind_ok_inv run
-        simp only [Std.uncurry_apply_pair] at run
-        split at run
-        next over =>
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-          exact ⟨[], by simp only [tcpConsumeCalls, row, looked, branch, Std.bind_ok, eq_false some_, ↓reduceIte, readable, eq_true over, ↓reduceIte],
-            .refl _⟩
-        next fits =>
-          obtain ⟨ts1, mark, run⟩ := Library.bind_ok_inv run
-          obtain ⟨⟨answer, _⟩, called, run⟩ := Library.bind_ok_inv run
-          simp only [Std.uncurry_apply_pair] at run
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-          have same := tcp_mark_input_host mark
-          exact ⟨[(.inl (.ReceiveRead nm count, tcpNoOctets), .inl (answer, first.val ++ second.val))],
-            by simp only [tcpConsumeCalls, row, looked, branch, Std.bind_ok, eq_false some_, ↓reduceIte, readable, eq_false fits, ↓reduceIte, mark, called],
-            (TcpTableRanCalls.of_host same (((StackEffect.Kept.mark_input_leaves (.refl _)).of_run mark).clock)).trans
-              (.of_receive (by rw [same]; exact readable) called)⟩
+  cases StackEffect.tcpSockets_consume_effect.mp run with
+  | badHandle row => exact ⟨[], by simp only [tcpConsumeCalls, row, Std.bind_ok], .refl _⟩
+  | noConnection row named => exact ⟨[], by simp only [tcpConsumeCalls, row, named, Std.bind_ok], .refl _⟩
+  | zero row named none_ =>
+    exact ⟨[], by simp only [tcpConsumeCalls, row, named, Std.bind_ok, eq_true none_, ↓reduceIte], .refl _⟩
+  | tooMany row named runs _ showed past =>
+    refine ⟨[], ?_, .refl _⟩
+    have some_ : count ≠ 0#usize := by rintro rfl; exact past (.inl (Nat.zero_le _))
+    simp only [tcpConsumeCalls, row, named, Std.bind_ok, eq_false some_, runs, showed, eq_false past, ↓reduceIte]
+  | taken row named some_ runs _ showed fits written called =>
+    exact ⟨_, by simp only [tcpConsumeCalls, row, named, Std.bind_ok, eq_false some_, runs, showed, eq_true fits,
+      ↓reduceIte, called], .of_receive runs called (congrArg (·.now) written.frame)⟩
 
 #print axioms public_tcp_consume_calls
 

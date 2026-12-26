@@ -57,6 +57,7 @@ import TcpLayer.Lemmas.Sack.Newest
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Deadlines
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Close.Call.Sync.CallCloseSync.RowMatch
@@ -276,16 +277,12 @@ theorem close_sync_transition
             r1.user_timeout_at.val := by
           have hle := TcpLayerTopTimersTickRow.u64_val_le_far r1.user_timeout_at
           rw [← hidle1, hmin, hka_far]; omega
-        have hho_f : TcpEffect.halfOpenPassive r1 = false := by
-          rw [hr1_eq]
-          simp [TcpEffect.halfOpenPassive, TcpLayerReturnsToListen.returnsToListen,
-            TcpLayerReturnsToListen.noFin, TcpEffect.armed, TcpEffect.finQueued]
         have hpos_ut : 1 ≤ r1.user_timeout_at.val := by
-          have hms_pos : 1 ≤ r1.user_timeout_ms.val := by simpa [hr1_eq] using interval
-          have hfar_v := seq.FAR_val
-          rw [hut_e]; unfold TcpLayerTopInv.userTimeoutDeadline
-          simp only [hs1, hval.1, hho_f, Bool.false_eq_true, ↓reduceIte]
-          split_ifs <;> omega
+          have early := lt_of_le_of_ne (TcpLayerTopTimersTickRow.u64_val_le_far r1.user_timeout_at)
+            fun far => hut_ne (UScalar.eq_of_val_eq far)
+          rw [hut_e] at early ⊢
+          exact Nat.one_le_of_lt (TcpLayerTopTimersRowEmitResidual.userTimeoutDeadline_lt_far r1 early hval.2.1
+            (fun _ => by simpa [hr1_eq] using interval)).2.2.2.2
         refine ⟨⟨by rw [hr1_eq]; exact hi, Or.inr ⟨hut_ne, hval.1, hval.2.1, hnz, hval.2.2⟩⟩,
           min X.val (r1.user_timeout_at.val - 1), Nat.min_le_left _ _, by rw [hlt_idle]; omega⟩
     · obtain ⟨_, hoff, hon⟩ := hest_sp hfin_none hst

@@ -15,6 +15,22 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         }
     }
 
+    /// How many ready octets `peek_slice` showed the socket at `at` that
+    /// are not taken yet.
+    fn shown_at(&self, at: usize) -> usize {
+        match self.entries.as_ref().get(at) {
+            Some(e) => e.shown,
+            None => 0,
+        }
+    }
+
+    /// `peek_slice` showed the socket at `at` its first `n` ready octets.
+    fn set_shown(&mut self, at: usize, n: usize) {
+        if let Some(e) = self.entries.as_mut().get_mut(at) {
+            e.shown = n;
+        }
+    }
+
     /// The connection the socket at `at` names, for a receive.
     fn recv_name(&self, at: usize) -> Result<TcpName, RecvError> {
         match self.name_at(at) {
@@ -134,12 +150,13 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         Err(RecvError::WouldBlock)
     }
 
-    /// RECEIVE of the first `n` octets of the current readable run.
+    /// RECEIVE of the first `n` ready octets: any of the current readable
+    /// run, and past its end those [`Self::peek_slice`] showed.
     ///
     /// # Errors
     ///
-    /// `InvalidCount` when the run holds fewer than `n`, `InvalidState`
-    /// with no connection.
+    /// `InvalidCount` when `n` is past both, `InvalidState` with no
+    /// connection.
     pub fn consume(&mut self, h: TcpHandle, n: usize) -> Result<(), RecvError> {
         let Ok(at) = self.row_of(h) else {
             return Err(RecvError::InvalidHandle);
@@ -148,10 +165,12 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         if n == 0 {
             return Ok(());
         }
-        let (first, _) = self.host.readable(name);
-        if n > first.len() {
+        let (first, second) = self.host.readable(name);
+        let shown = self.shown_at(at);
+        if (n > first.len()) & ((n > shown) | (n > first.len() + second.len())) {
             return Err(RecvError::InvalidCount);
         }
+        self.set_shown(at, shown.saturating_sub(n));
         self.mark_input();
         let _ = self
             .host
@@ -238,6 +257,10 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     fn read_into(&mut self, at: usize, out: &mut [u8]) -> Result<usize, RecvError> {
         match self.host.read_recv_at(self.now, at, out) {
             Ok((count, owes)) => {
+                let shown = self.shown_at(at);
+                if shown > 0 {
+                    self.set_shown(at, shown.saturating_sub(count));
+                }
                 if owes {
                     self.mark_input();
                 }
@@ -271,12 +294,12 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     }
 
     /// Copies ready octets into `out`, leaving them in the buffer; how
-    /// many, zero when none is ready.
+    /// many, zero when none is ready. [`Self::consume`] takes as many.
     ///
     /// # Errors
     ///
     /// As [`Self::recv_slice`].
-    pub fn peek_slice(&self, h: TcpHandle, out: &mut [u8]) -> Result<usize, RecvError> {
+    pub fn peek_slice(&mut self, h: TcpHandle, out: &mut [u8]) -> Result<usize, RecvError> {
         let Ok(at) = self.row_of(h) else {
             return Err(RecvError::InvalidHandle);
         };
@@ -286,7 +309,11 @@ impl<TM: TcpMemory> TcpSockets<TM> {
             self.recv_empty(name)?;
             return Ok(0);
         }
-        Ok(super::tcp_calls::copy_runs(first, second, out))
+        let count = super::tcp_calls::copy_runs(first, second, out);
+        if count > self.shown_at(at) {
+            self.set_shown(at, count);
+        }
+        Ok(count)
     }
 }
 

@@ -54,6 +54,7 @@ theorem NativeRoutedMixedCall.socketSetSteps {deviceMtu : U32} {before after : S
     exact .tail (one (.tcp (after := { before.sockets with tcp := back _ }) (.send_room room)))
       (.tcp (.send_written written))
   | consume _ _ _ _ ran _ _ sockEq => rw [sockEq]; exact one (.tcp (.consume ran))
+  | peek_slice _ _ _ _ _ ran _ _ sockEq => rw [sockEq]; exact one (.tcp (.peek_slice ran))
   | send_slice _ _ _ _ _ ran _ _ sockEq => rw [sockEq]; exact one (.tcp (.send_slice ran))
   | recv_slice _ _ _ _ _ _ ran _ _ sockEq => rw [sockEq]; exact one (.tcp (.recv_slice ran))
   | close _ _ _ ran _ _ sockEq => rw [sockEq]; exact one (.tcp (.close ran))

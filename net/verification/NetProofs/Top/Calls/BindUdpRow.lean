@@ -28,18 +28,13 @@ theorem bind_udp_names {p : PublicProfile} {T : Type} {into : core.convert.Into 
   have left : n'.sockets = last.sockets := by rw [← after]; rfl
   rw [left]
   cases made with
-  | taken synced sync h minted next added options read kept changed last asked =>
+  | taken h minted next added options read kept changed last asked =>
     cases took
-    obtain ⟨_, _, _, r1⟩ := public_call_steps (.syncSockets synced sync) reached
-    obtain ⟨_, _, _, _, held⟩ := udp_row_held (udp_table_of r1) added
+    obtain ⟨entries, _, old, _, held⟩ := udp_row_held (udp_table_of reached) added
     obtain ⟨final, new, held⟩ := held.set_options changed
-    have bound : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref last.entries = ok final := by
+    have bound : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref last.udp.entries = ok final := by
       rw [udp_bind_entries asked]; exact held.turned.left
-    obtain ⟨entries, start, _⟩ := (udp_table_of reached).backing
-    obtain ⟨_, start', same⟩ := sync_sockets_use sync start
-    cases Library.ok_inj (start'.symm.trans held.turned.read)
-    obtain ⟨old, turned⟩ := UdpRowTurned.earlier { held.turned with left := bound } start same
-    exact ⟨⟨entries, final, old, new, turned⟩, minted, udp_row_found bound held.turned.now held.tag, final, new, bound,
+    exact ⟨⟨entries, final, old, new, { held.turned with left := bound }⟩, minted, udp_row_found bound held.turned.now held.tag, final, new, bound,
       held.turned.now, held.turned.state⟩
   | _ => cases took
 
@@ -58,19 +53,14 @@ theorem bind_udp_refused {p : PublicProfile} {T : Type} {into : core.convert.Int
   cases made with
   | full => cases refused; exact (row rfl).elim
   | taken => cases refused
-  | refused synced sync h minted next added options read kept changed e' tried asked removed last remove =>
-    obtain ⟨_, _, _, r1⟩ := public_call_steps (.syncSockets synced sync) reached
-    obtain ⟨_, _, _, r2⟩ := public_call_steps (.addUdp (.Ok h) next added) r1
+  | refused h minted next added options read kept changed e' tried asked removed last remove =>
+    obtain ⟨_, _, _, r2⟩ := public_call_steps (.addUdp (.Ok h) next added) reached
     obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options _ kept changed) r2
     obtain ⟨_, _, _, r4⟩ := public_call_steps (.bindUdp h minted _ _ tried asked) r3
-    obtain ⟨_, _, _, _, held⟩ := udp_row_held (udp_table_of r1) added
+    obtain ⟨entries, _, old, _, held⟩ := udp_row_held (udp_table_of reached) added
     obtain ⟨_, _, held⟩ := held.set_options changed
     obtain ⟨final, new, freed⟩ := (held.bind_refused asked).removed (udp_table_of r4) minted remove
-    obtain ⟨entries, start, _⟩ := (udp_table_of reached).backing
-    obtain ⟨_, start', same⟩ := sync_sockets_use sync start
-    cases Library.ok_inj (start'.symm.trans freed.read)
-    obtain ⟨old, turned⟩ := freed.earlier start same
-    exact ⟨h, entries, final, old, new, turned⟩
+    exact ⟨h, entries, final, old, new, freed⟩
 
 /-- `net.bind_udp` does not answer `Full` while a row is free and has a generation left. -/
 theorem bind_udp_finds {p : PublicProfile} {T : Type} {into : core.convert.Into T fictionet_net.wire.IpListenEndpoint}
@@ -85,17 +75,9 @@ theorem bind_udp_finds {p : PublicProfile} {T : Type} {into : core.convert.Into 
   generalize stateOf n' dev = last at calls made
   generalize refused : (core.result.Result.Err e : core.result.Result _ _) = answer at made
   cases made with
-  | full synced sync next added =>
-    obtain ⟨_, _, _, r1⟩ := public_call_steps (.syncSockets synced sync) reached
-    obtain ⟨mid, midRead, same⟩ := sync_sockets_use sync read
-    have there := same (UScalar.cast .Usize r)
-    rw [here, Option.map_some, Option.map_eq_some_iff] at there
-    obtain ⟨e', at_, eq⟩ := there
-    obtain ⟨stateEq, more⟩ := Prod.mk.inj eq
-    obtain ⟨generationEq, _⟩ := Prod.mk.inj more
-    exact (add_udp_finds (udp_table_of r1) added midRead at_ (stateEq.trans state) (generationEq ▸ room) rfl).elim
+  | full next added => exact (add_udp_finds (udp_table_of reached) added read here state room rfl).elim
   | taken => cases refused
-  | refused _ _ _ _ _ _ _ _ _ _ e' => cases refused; cases e' <;> nofun
+  | refused _ _ _ _ _ _ _ _ e' => cases refused; cases e' <;> nofun
 
 /-- The next `net.bind_udp` after a refused one is not refused by `Full`, if the row the first took
 has a generation left. -/

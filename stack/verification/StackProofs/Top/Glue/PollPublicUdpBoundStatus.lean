@@ -22,9 +22,9 @@ private theorem row_place {table : p.UdpTable} {handle : sockets.UdpHandle} {slo
 
 /-- After a bind that was taken, `status` tells an open socket, on the port asked for or one the layer drew,
 never 0, and on the address asked for. -/
-theorem udp_bind_status {before after : p.State} {last : PublicModel p} {handle : sockets.UdpHandle}
+theorem udp_bind_status {table : p.UdpTable} {after : p.State} {last : PublicModel p} {handle : sockets.UdpHandle}
     {endpoint : sockets.ListenEndpoint} {found : Usize} (left : PublicReached p after last)
-    (ran : sockets.udp_calls.UdpSockets.bind p.udp before.sockets.udp handle endpoint = ok (.Ok (), after.sockets.udp))
+    (ran : sockets.udp_calls.UdpSockets.bind p.udp table handle endpoint = ok (.Ok (), after.sockets.udp))
     (names : sockets.udp.UdpSockets.row_of p.udp after.sockets.udp handle = ok (.Ok found)) :
     ∃ status, sockets.udp_calls.UdpSockets.status p.udp after.sockets.udp handle = ok (.Ok status) ∧
       status.is_open = true ∧ status.endpoint.port ≠ 0#u16 ∧

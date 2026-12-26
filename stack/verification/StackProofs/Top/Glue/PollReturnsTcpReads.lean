@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollReturnsTcpRowReads
 import StackProofs.Top.Glue.PollCopyRuns
+import StackProofs.Effect.Sockets.TcpPeekSlice
 
 /-! # `status`, `readable`, `peek` and `peek_slice` of a TCP socket return -/
 
@@ -121,27 +122,26 @@ theorem PublicReached.tcpPeekSlice_returns (reached : PublicReached p before m) 
     (minted : handle.tag ≠ 0#u64) (out : Slice U8) :
     (PublicAsk.tcpPeekSlice handle minted out : PublicAsk p).Returns before := by
   suffices returns : ∃ r, sockets.tcp_data.TcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok r by
-    obtain ⟨⟨answer, filled⟩, run⟩ := returns
-    exact ⟨answer, filled, run⟩
-  unfold sockets.tcp_data.TcpSockets.peek_slice
+    obtain ⟨⟨answer, next, filled⟩, run⟩ := returns
+    exact ⟨answer, next, filled, run⟩
+  suffices returns : ∃ answer next filled, StackEffect.TcpPeekSliceRun p.tcp before.sockets.tcp handle out answer next filled by
+    obtain ⟨_, _, _, run⟩ := returns
+    exact ⟨_, StackEffect.tcpSockets_peek_slice_effect.mpr run⟩
   obtain ⟨found, read⟩ := tcp_row_of_returns before.sockets.tcp handle
-  simp only [read, Std.bind_ok]
   cases found with
-  | Err _ => answered
+  | Err _ => exact ⟨_, _, _, .badHandle read⟩
   | Ok slot =>
     obtain ⟨said, named⟩ := tcp_recv_name_returns before.sockets.tcp slot
-    simp only [named, Std.bind_ok]
     cases said with
-    | Err _ => answered
+    | Err _ => exact ⟨_, _, _, .noConnection read named⟩
     | Ok nm =>
       obtain ⟨first, second, runs⟩ := reached.tcpLive.readable nm
       obtain ⟨ended, ends⟩ := tcp_recv_empty_returns before.sockets.tcp nm
       obtain ⟨count, written, copies, _⟩ := observed_copy_runs first second out
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, runs, uncurry_apply_pair, is_empty_eq, ends,
-        copies]
-      split
-      · cases ended <;> answered
-      · exact ⟨_, rfl⟩
+      by_cases none_ : first.length = 0
+      · exact ⟨_, _, _, .noneReady read named runs none_ ends⟩
+      · obtain ⟨_, run⟩ := StackEffect.TcpPeekSliceRun.copied_returns p.storage.tcpEntries read named runs none_ copies
+        exact ⟨_, _, _, run⟩
 
 #print axioms PublicReached.tcpStatus_returns
 #print axioms PublicReached.tcpReadable_returns

@@ -375,7 +375,8 @@ fnet_err_t fnet_tcp_reserve(fnet_net_t *net, fnet_tcp_stream_t stream, uint8_t *
 fnet_err_t fnet_tcp_commit(fnet_net_t *net, fnet_tcp_stream_t stream, size_t n);
 /* The first run of ready octets; consume n of them. fnet_tcp_consume also
  * works with no buffer out, after fnet_tcp_peek. FNET_ERR_INVALID_COUNT past
- * the first run; any data buffer out is given back either way. */
+ * the first run, unless fnet_tcp_peek gave as many; any data buffer out is
+ * given back either way. */
 fnet_err_t fnet_tcp_fill_buf(fnet_net_t *net, fnet_tcp_stream_t stream, const uint8_t **data,
                              size_t *len);
 fnet_err_t fnet_tcp_consume(fnet_net_t *net, fnet_tcp_stream_t stream, size_t n);

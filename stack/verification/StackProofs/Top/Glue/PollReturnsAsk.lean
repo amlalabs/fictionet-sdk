@@ -244,8 +244,8 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
     ∃ (answer : core.result.Result (Slice U8) sockets.tcp.RecvError), sockets.tcp_data.TcpSockets.peek p.tcp
       before.sockets.tcp handle max = ok answer
   | .tcpPeekSlice handle _ out =>
-    ∃ (answer : core.result.Result Usize sockets.tcp.RecvError) (filled : Slice U8),
-      sockets.tcp_data.TcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok (answer, filled)
+    ∃ (answer : core.result.Result Usize sockets.tcp.RecvError) (next : p.TcpTable) (filled : Slice U8),
+      sockets.tcp_data.TcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok (answer, next, filled)
   | .addUdp =>
     ∃ (answer : core.result.Result sockets.UdpHandle sockets.Full) (next : p.Sockets),
       sockets.SocketSet.add_udp p.tcp p.udp before.sockets = ok (answer, next)
@@ -256,8 +256,8 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
     ∃ (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.UdpTable),
       sockets.udp_calls.UdpSockets.close p.udp before.sockets.udp handle = ok (answer, next)
   | .bindUdp handle _ endpoint =>
-    ∃ (answer : core.result.Result Unit sockets.udp.BindError) (next : p.UdpTable),
-      sockets.udp_calls.UdpSockets.bind p.udp before.sockets.udp handle endpoint = ok (answer, next)
+    ∃ (answer : core.result.Result Unit sockets.udp.BindError) (next : p.Sockets),
+      iface.InterfaceOf.bind_udp p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)
   | .setUdpOptions handle _ options =>
     ∃ (answer : core.result.Result Unit sockets.udp.UdpOptionsError) (next : p.UdpTable),
       sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle options = ok (answer, next)
@@ -357,7 +357,7 @@ def PublicCall.ask {p : PublicProfile} {before after : p.State} : PublicCall p b
   | .tcpOptions handle minted _ _ => .tcpOptions handle minted
   | .tcpReadable handle minted _ _ => .tcpReadable handle minted
   | .tcpPeek handle minted max _ _ => .tcpPeek handle minted max
-  | .tcpPeekSlice handle minted out _ _ _ => .tcpPeekSlice handle minted out
+  | .tcpPeekSlice handle minted out _ _ _ _ => .tcpPeekSlice handle minted out
   | .addUdp _ _ _ => .addUdp
   | .removeUdp handle minted _ _ _ => .removeUdp handle minted
   | .closeUdp handle minted _ _ _ => .closeUdp handle minted
@@ -548,8 +548,8 @@ theorem PublicAsk.Returns.call {p : PublicProfile} {before : p.State} {ask : Pub
     obtain ⟨answer, ran⟩ := returns
     exact ⟨_, .tcpPeek handle minted max answer ran, rfl⟩
   case tcpPeekSlice handle minted out =>
-    obtain ⟨answer, filled, ran⟩ := returns
-    exact ⟨_, .tcpPeekSlice handle minted out answer filled ran, rfl⟩
+    obtain ⟨answer, next, filled, ran⟩ := returns
+    exact ⟨_, .tcpPeekSlice handle minted out answer next filled ran, rfl⟩
   case addUdp =>
     obtain ⟨answer, next, ran⟩ := returns
     exact ⟨_, .addUdp answer next ran, rfl⟩

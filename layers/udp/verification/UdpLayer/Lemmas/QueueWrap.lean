@@ -1,4 +1,4 @@
-import UdpLayer.Lemmas.QueueEntries
+import UdpLayer.Lemmas.RingPacked
 import UdpLayer.Lemmas.RingMoved
 
 /-! # A queue made ready for the run it is to append
@@ -319,12 +319,18 @@ structure Readied (q : Queue M P) (es : List Meta) (pay : Slice U8) (at' len : U
   view : View refM refP q' (es.map (moved gap)) met' pay'
   /-- The octets are as many. -/
   pay_len : pay'.length = pay.length
+  /-- The places for entries are as many. -/
+  met_len : ∀ met, refM.as_ref q.meta = ok met → met'.length = met.length
   /-- Each entry keeps its octets. -/
   keeps : ∀ e ∈ es, octetsOf pay'.val (moved gap e) = octetsOf pay.val e
   /-- The place found is the place still. -/
   placed : Placement q' len met' pay' at'
   /-- It holds what it held. -/
   untouched : (pay'.val.drop at'.val).take len.val = (pay.val.drop at'.val).take len.val
+  /-- The runs are packed if they were. -/
+  packed : UdpRing.Packed pay.length (es.map run) → UdpRing.Packed pay.length ((es.map (moved gap)).map run)
+  /-- Before a place at the front, the last run ends at the end of the octets. -/
+  front : at'.val < q'.tail.val → q'.tail.val = pay.length
 
 /-- A queue is ready for the run it is to append wherever a place was found. -/
 theorem ready_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
@@ -334,7 +340,8 @@ theorem ready_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
   by_cases front : at' < q.tail
   swap
   · exact ⟨0, q, met, pay, by rw [ite_eq_right front], by rw [map_moved_zero]; exact v, rfl,
-      fun e _ => by rw [moved_zero], placed, rfl⟩
+      fun _ read => congrArg _ (Library.ok_inj (v.hmeta.symm.trans read)),
+      fun e _ => by rw [moved_zero], placed, rfl, by rw [map_moved_zero]; exact id, fun h => absurd h front⟩
   have front' : at'.val < q.tail.val := front
   cases es with
   | nil =>
@@ -364,7 +371,8 @@ theorem ready_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
       have b := v.len
       rw [List.length_map] at a
       omega
-    refine ⟨gap, q', met', pay', by rw [ite_eq_left front]; exact out.call, out.view, size, fun e he => ?_, ?_, ?_⟩
+    refine ⟨gap, q', met', pay', by rw [ite_eq_left front]; exact out.call, out.view, size, out.room, fun e he => ?_, ?_, ?_,
+      fun _ => ?_, fun _ => out.tail⟩
     · have := inside e he
       show (pay'.val.drop (moved gap e).offset.val).take e.len.val = (pay.val.drop e.offset.val).take e.len.val
       rw [moved_offset (by omega)]
@@ -382,5 +390,8 @@ theorem ready_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
       exact Or.inr (Or.inr (Or.inl ⟨rfl, by omega, by omega, by omega, atZero⟩))
     · rw [atZero, List.drop_zero, List.drop_zero]
       exact out.octets.front (by omega)
+    · have layout := out.view.layout
+      rw [out.tail, size] at layout
+      exact UdpRing.packed_of_end layout
 
 end UdpQueue

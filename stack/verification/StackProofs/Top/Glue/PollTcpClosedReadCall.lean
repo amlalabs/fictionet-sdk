@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.TcpReadInto
 import StackProofs.Top.Glue.PollTcpClosedRead
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall
 import StackProofs.Top.Glue.PollPublicSocketTcpRecvSlice
@@ -21,16 +22,19 @@ local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-/-- The table after a call on row `slot` that changed only the rows, the host's clock, and perhaps when input
-is due. -/
-structure TcpOnlyRows (before after : TcpSocks) (rows : C) : Prop where
+variable (tcp) in
+/-- The table after a read of row `slot` that changed only the rows, the host's clock, how many of the shown octets are
+left, and perhaps when input is due. -/
+structure TcpOnlyRows (slot : Usize) (before after : TcpSocks) (rows : C) : Prop where
   host : after.host = { before.host with clock := tcpCallClock before, rows := rows }
-  entries : after.entries = before.entries
+  entries : ∃ mid, StackEffect.TcpShownMoved tcp slot before mid ∧ after.entries = mid.entries
   set : after.set = before.set
   count : after.count = before.count
   now : after.now = before.now
 
 theorem tcpSockets_recv_slice_closed (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
+    (entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     {table : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize} {entry : sockets.TcpEntry} {row : conn.Conn B G}
     {back : Option (conn.Conn B G) → C} {out : Slice U8} (at_ : TcpLiveAt tcp table handle slot entry row)
     (place : layer.Rows.row_mut TcpRows table.host.rows slot = ok (some row, back))
@@ -38,7 +42,7 @@ theorem tcpSockets_recv_slice_closed (laws : TcpStorageLaws tcp.fictionet_layer_
     (unread : 0 < row.recv_buffer.len.val) (room : 0 < out.length) :
     ∃ count buffer cold mask written after,
       sockets.tcp_data.TcpSockets.recv_slice tcp table handle out = ok (.Ok count, after, written) ∧
-      TcpOnlyRows table after (back (some (closedRead row row.now buffer cold mask))) ∧
+      TcpOnlyRows tcp slot table after (back (some (closedRead row row.now buffer cold mask))) ∧
       count.val = min out.length row.recv_buffer.len.val ∧ RingWf (bufLaw laws) buffer ∧
       buffer.len.val = row.recv_buffer.len.val - count.val ∧
       written.val = (ringBytes (bufLaw laws) row.recv_buffer).take count.val ++ out.val.drop count.val := by
@@ -48,22 +52,16 @@ theorem tcpSockets_recv_slice_closed (laws : TcpStorageLaws tcp.fictionet_layer_
     rw [tcp_row_ready_eq at_.rowAt]
     exact congrArg ok (decide_eq_true unread)
   refine ⟨count, buffer, cold, mask, written, ?_⟩
-  unfold sockets.tcp_data.TcpSockets.recv_slice sockets.tcp_data.TcpSockets.read_into
+  unfold sockets.tcp_data.TcpSockets.recv_slice
   rw [at_.selected, Std.bind_ok]
   dsimp only
   rw [ready, Std.bind_ok]
   simp only [↓reduceIte]
-  rw [run, Std.bind_ok]
-  simp only [Std.uncurry_apply_pair]
-  let host : Tcp TM B G C O := { table.host with
-    clock := tcpCallClock table
-    rows := back (some (closedRead row row.now buffer cold mask)) }
-  cases row.owes
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    exact ⟨{ table with host := host }, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rest⟩
-  · simp only [↓reduceIte, sockets.tcp.TcpSockets.mark_input, Std.bind_ok]
-    exact ⟨{ table with host := host, due_at := 0#u64, input := true, touched := true }, rfl,
-      ⟨rfl, rfl, rfl, rfl, rfl⟩, rest⟩
+  obtain ⟨mid, moved, _, taken⟩ := StackEffect.TcpReadIntoRun.given_returns entries run
+  refine ⟨_, StackEffect.tcpSockets_read_into_effect.mpr taken, ?_, rest⟩
+  have frame := moved.frame
+  cases row.owes <;> exact ⟨rfl, ⟨mid, moved, rfl⟩, congrArg (·.set) frame, congrArg (·.count) frame,
+    congrArg (·.now) frame⟩
 
 theorem tcpSockets_recv_slice_finished {table : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize}
     {entry : sockets.TcpEntry} {row : conn.Conn B G} {back : Option (conn.Conn B G) → C} (out : Slice U8)
@@ -87,10 +85,8 @@ theorem tcpSockets_recv_slice_finished {table : TcpSocks} {handle : sockets.TcpH
   rw [ready, Std.bind_ok, may, Std.bind_ok]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [tcp_recv_none_eq out (tcp_listens_false at_.rowAt (by rw [closed]; nofun))]
-  unfold sockets.tcp_data.TcpSockets.read_into
   simp only [Bool.false_eq_true, ↓reduceIte]
-  rw [native, Std.bind_ok]
-  simp only [Std.uncurry_apply_pair, sockets.tcp_data.recv_error, Std.bind_ok]
+  exact StackEffect.tcpSockets_read_into_effect.mpr (.refused native rfl)
 
 #print axioms tcpSockets_recv_slice_closed
 #print axioms tcpSockets_recv_slice_finished

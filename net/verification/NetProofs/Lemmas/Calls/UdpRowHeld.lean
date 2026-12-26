@@ -2,6 +2,7 @@ import NetProofs.Lemmas.Calls.NewUdp
 import NetProofs.Lemmas.Calls.UdpRow
 import StackProofs.Effect.AddTcp
 import StackProofs.Top.Glue.PollNetTraceSteps
+import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindEphemeral
 
 /-! # A new UDP row while a call holds it
@@ -190,17 +191,38 @@ theorem UdpRowHeld.set_options {p : PublicProfile} {before table kept : p.UdpTab
     exact held.turned.others i other
 
 /-- A bind, taken or refused, writes no entry. -/
-theorem udp_bind_entries {p : PublicProfile} {table after : p.UdpTable} {h : sockets.UdpHandle} {endpoint answer}
-    (ran : sockets.udp_calls.UdpSockets.bind p.udp table h endpoint = ok (answer, after)) :
-    after.entries = table.entries := by
-  cases udpSockets_checked_bind_of_run ran <;> rfl
+theorem udp_bind_entries {p : PublicProfile} {state : p.State} {after : p.Sockets} {h : sockets.UdpHandle}
+    {endpoint answer}
+    (ran : iface.InterfaceOf.bind_udp p.tcp p.udp state.ifaceState state.sockets h endpoint = ok (answer, after)) :
+    after.udp.entries = state.sockets.udp.entries := by
+  obtain ⟨_, _, _, table, bind, rfl⟩ := public_bind_of_run ran
+  rw [← table.entries]
+  cases udpSockets_checked_bind_of_run bind <;> rfl
+
+/-- The table a bind works on holds the row as well. -/
+private theorem UdpRowHeld.copied {p : PublicProfile} {before copied : p.UdpTable} {state : p.State} {read : p.Iface}
+    {h : sockets.UdpHandle} {entries final old new} (held : UdpRowHeld before state.sockets.udp h entries final old new)
+    (table : UdpBindTable state read copied) : UdpRowHeld before copied h entries final old new where
+  turned := { held.turned with left := table.entries ▸ held.turned.left }
+  tag := held.tag
+  empty sock there := by
+    obtain ⟨was, _, read, _⟩ := p.storage.udpLayer.rows.1 state.sockets.udp.udp.rows (UScalar.cast .Usize h.row)
+    cases was with
+    | none => cases Library.ok_inj ((table.aged.rows.none_ _ read).symm.trans there)
+    | some _ =>
+      obtain ⟨_, now, aged⟩ := table.aged.rows.some_ _ _ read
+      cases Library.ok_inj (now.symm.trans there)
+      exact aged.tx.empty (held.empty _ read)
 
 /-- A refused bind keeps what the row holds. -/
-theorem UdpRowHeld.bind_refused {p : PublicProfile} {before table tried : p.UdpTable} {h : sockets.UdpHandle}
-    {entries final old new endpoint e} (held : UdpRowHeld before table h entries final old new)
-    (ran : sockets.udp_calls.UdpSockets.bind p.udp table h endpoint = ok (.Err e, tried)) :
-    UdpRowHeld before tried h entries final old new := by
-  rcases udpSockets_checked_bind_refused_state p.storage.udpLayer.rows ran with rfl | ⟨_, _, rfl⟩
+theorem UdpRowHeld.bind_refused {p : PublicProfile} {before : p.UdpTable} {state : p.State} {tried : p.Sockets}
+    {h : sockets.UdpHandle} {entries final old new endpoint e}
+    (held : UdpRowHeld before state.sockets.udp h entries final old new)
+    (ran : iface.InterfaceOf.bind_udp p.tcp p.udp state.ifaceState state.sockets h endpoint = ok (.Err e, tried)) :
+    UdpRowHeld before tried.udp h entries final old new := by
+  obtain ⟨_, _, _, table, bind, rfl⟩ := public_bind_of_run ran
+  have held := held.copied table
+  rcases udpSockets_checked_bind_refused_state p.storage.udpLayer.rows bind with rfl | ⟨_, _, rfl⟩
   · exact held
   · exact { held with turned := { held.turned with left := held.turned.left }, empty := held.empty }
 

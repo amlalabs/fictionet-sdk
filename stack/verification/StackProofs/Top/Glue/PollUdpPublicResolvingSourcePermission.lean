@@ -28,9 +28,10 @@ structure PublicSourceRewrite (f : Meta → Meta) (g : PublicSourceEntry → Pub
   phase : ∀ e c chosen err, e.QueuedPhase c chosen err → (g e).QueuedPhase c chosen err
   entry : ∀ e c chosen err pay m, e.QueuedPhase c chosen err → e.Match pay m → (g e).Match pay (f m)
   other : ∀ m, ¬ IsBootstrapMeta m → f m = m
+  run : ∀ m, run (f m) = run m
 
 theorem PublicSourceRewrite.refl : PublicSourceRewrite id id :=
-  ⟨fun _ => rfl, fun _ => rfl, fun _ _ _ _ h => h, fun _ _ _ _ _ _ _ h => h, fun _ _ => rfl⟩
+  ⟨fun _ => rfl, fun _ => rfl, fun _ _ _ _ h => h, fun _ _ _ _ _ _ _ h => h, fun _ _ => rfl, fun _ => rfl⟩
 
 /-- A new permission on `port` ends the one the queued datagrams had. -/
 def PublicSourceEntry.permittedOn (port : U16) : PublicSourceEntry → PublicSourceEntry
@@ -40,7 +41,7 @@ def PublicSourceEntry.permittedOn (port : U16) : PublicSourceEntry → PublicSou
 theorem publicSource_permittedOn_rewrite (port : U16) :
     PublicSourceRewrite (revokeMeta port) (.permittedOn port) := by
   refine ⟨fun e => ?_, fun e => ?_, fun e c chosen err h => ?_, fun e c chosen err pay m phase entry => ?_,
-    fun m other => revokeMeta_other port other⟩
+    fun m other => revokeMeta_other port other, fun m => by unfold revokeMeta; split <;> [split <;> rfl; rfl]⟩
   · cases e with
     | bootstrap t => exact congrArg PublicSourceOccurrence.bootstrap (t.permittedOn_occ port).1
     | _ => rfl
@@ -187,7 +188,8 @@ theorem PublicSourceBody.permission {mem : memory.Memory UM U P Rows Addr} (laws
       obtain ⟨met', view⟩ := views es met pay tx.view
       refine ⟨by rw [ports, handle, portOf same_]; rw [same_],
         RxQueue.socket rx (by rw [same_]) (by rw [same_]) (by rw [same_]) (by rw [same_]),
-        es.map f, met', pay, view, tx.cap, fun e here at_ => ?_, ?_, ?_⟩
+        es.map f, met', pay, view, tx.cap, fun e here at_ => ?_, ?_, ?_,
+        by rw [List.map_map, show run ∘ f = run from funext rewrite_.run]; exact tx.packed⟩
       · obtain ⟨e, old_, rfl⟩ := List.mem_map.mp here
         obtain ⟨m, get, entry⟩ := tx.tracked e old_ ((slotOf e).symm.trans at_)
         exact ⟨f m, by rw [rewrite_.pos, List.getElem?_map, get]; rfl,

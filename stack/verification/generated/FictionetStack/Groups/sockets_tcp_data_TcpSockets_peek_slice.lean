@@ -5,11 +5,13 @@ public import FictionetLayerTcp.Groups.stream_Tcp_readable
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_TcpHandle
-public import FictionetStack.Groups.sockets_InvalidHandle
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_RecvError
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_empty
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
 public import FictionetStack.Groups.sockets_tcp_calls_copy_runs
+public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_shown_at
+public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_set_shown
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,7 +41,9 @@ def sockets.tcp_data.TcpSockets.peek_slice
   (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
   (h : sockets.TcpHandle) (out : Slice Std.U8) :
-  Result ((core.result.Result Std.Usize sockets.tcp.RecvError) × (Slice
+  Result ((core.result.Result Std.Usize sockets.tcp.RecvError) ×
+    (sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
+    Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed) × (Slice
     Std.U8))
   := do
   let r ← sockets.tcp.TcpSockets.row_of TcpMemoryInst self h
@@ -60,21 +64,29 @@ def sockets.tcp_data.TcpSockets.peek_slice
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue _ =>
-          ok (core.result.Result.Ok 0#usize, out)
+          ok (core.result.Result.Ok 0#usize, self, out)
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r3 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               Std.Usize (core.convert.FromSame sockets.tcp.RecvError) residual
-          ok (r3, out)
+          ok (r3, self, out)
       else
-        let (i, out1) ← sockets.tcp_calls.copy_runs first second out
-        ok (core.result.Result.Ok i, out1)
+        let (count, out1) ← sockets.tcp_calls.copy_runs first second out
+        let i ←
+          sockets.tcp_data.TcpSockets.shown_at TcpMemoryInst self «at»
+        if count > i
+        then
+          let self1 ←
+            sockets.tcp_data.TcpSockets.set_shown TcpMemoryInst self «at»
+              count
+          ok (core.result.Result.Ok count, self1, out1)
+        else ok (core.result.Result.Ok count, self, out1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r2 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Std.Usize (core.convert.FromSame sockets.tcp.RecvError) residual
-      ok (r2, out)
+      ok (r2, self, out)
   | core.result.Result.Err _ =>
-    ok (core.result.Result.Err sockets.tcp.RecvError.InvalidHandle, out)
+    ok (core.result.Result.Err sockets.tcp.RecvError.InvalidHandle, self, out)
 
 end fictionet_stack
