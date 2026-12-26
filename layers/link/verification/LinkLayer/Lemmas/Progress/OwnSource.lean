@@ -338,6 +338,11 @@ theorem owned_of_step {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
     obtain ⟨m, hstep⟩ := hstep
     obtain rfl := hstep.next
     exact unchanged
+  | nsEnds t target =>
+    replace hstep := LinkStep.nsEnds_iff.mp hstep
+    obtain ⟨m, _, hstep⟩ := hstep
+    obtain rfl := hstep.next
+    exact unchanged
   | dadNs t _ _ _ _ _ _ =>
     replace hstep := LinkStep.dadNs_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep

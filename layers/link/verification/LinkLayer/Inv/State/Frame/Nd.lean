@@ -314,7 +314,7 @@ theorem NdFld.frame (f : NdFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink
     have e6 : s'.nd.routers = s.nd.routers := ha .ndRouters (by decide)
     simp only [NdFld.holds] at h ⊢
     unfold dueBound at h ⊢
-    simp only [e0, e1, e2, e3, e4, e5, e6]
+    simp only [e0, e1, e2, e3, e4, e6, nsDueAt_congr e3 e2 e5]
     exact h
   | random =>
     have e0 : s'.nd.random = s.nd.random := ha .ndRandom (by decide)

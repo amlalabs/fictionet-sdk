@@ -226,6 +226,11 @@ theorem step_ownNodup {c : _root_.Link.Calls.Config}
     obtain ⟨m, hstep⟩ := hstep
     obtain rfl := hstep.next
     nodup_same h
+  | nsEnds t target =>
+    replace hstep := LinkStep.nsEnds_iff.mp hstep
+    obtain ⟨m, _, hstep⟩ := hstep
+    obtain rfl := hstep.next
+    nodup_same h
   | dadNs t _ _ _ _ _ _ =>
     replace hstep := LinkStep.dadNs_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep

@@ -118,8 +118,8 @@ private structure PruneOwedQuiescentAssignedSpecPost (c : _root_.Link.Calls.Conf
   q_own_eq : q_p.nd.own = q.nd.own
   quiescent : TimersQuiescent s_p
   no_expired : NoExpiredAnycast s_p
-  deadline_clean : (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
-      q_p.nd.missedDeadline = false ∧ ¬ q_p.nd.Overdue c s_p.now.val)
+  deadline_clean : (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
+      q_p.nd.missedDeadline = false ∧ ¬ Late c q_p.nd s_p.now.val)
   inv : StateInv c s_p q_p
 
 /-- When `TimersQuiescent s` holds and the interface has an assigned IPv6 address, `prune_owed`
@@ -217,8 +217,8 @@ structure DiscoveryFullDispatchSpecPost (c : _root_.Link.Calls.Config) (s : Arra
   down_nil : es.flatMap (_root_.Link.Calls.rfc c).down = []
   time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
       (_root_.Link.Calls.rfc c).time e = some s.now.val)
-  clean : (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
-      q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c s.now.val)
+  clean : (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
+      q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd s.now.val)
   inv : StateInv c s' q'
   below_eq : (es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b] ∨
       (es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
@@ -537,8 +537,8 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                 (hnoexp_m : NoExpiredAnycast s_m)
                 (hrun_m : Machines.Rfc.Runs (fun x => x = q_e) (_root_.Link.Calls.Step c) es_m q_m)
                 (hsil_m : ∀ e ∈ es_m, LinkLayerNdRecv.SilentAt c s_e.now.val e)
-                (hcl_m : q_e.nd.missedDeadline = false → ¬ q_e.nd.Overdue c s_e.now.val →
-                  q_m.nd.missedDeadline = false ∧ ¬ q_m.nd.Overdue c s_m.now.val)
+                (hcl_m : q_e.nd.missedDeadline = false → ¬ Late c q_e.nd s_e.now.val →
+                  q_m.nd.missedDeadline = false ∧ ¬ Late c q_m.nd s_m.now.val)
                 (hrun_d : Machines.Rfc.Runs (fun x => x = q_m) (_root_.Link.Calls.Step c) es_d q')
                 (hb_d : es_d.flatMap (_root_.Link.Calls.rfc c).below = [.frame b])
                 (ha_d : es_d.flatMap (_root_.Link.Calls.rfc c).above = [])

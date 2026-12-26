@@ -207,7 +207,7 @@ theorem next_due_eq_pureNextDue (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) 
     else
       match n.want_ns with
       | .Nothing => n.deadline.val
-      | _ => min n.deadline.val (activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val))
+      | _ => min n.deadline.val (nsDueAt s.nd n.ns_spaced_from)
   let fRtr : nd.Router6 → Nat := fun r => if r.address == 0#u128 then U64.max else r.until.val
   have hu64_le : ∀ x : U64, x.val ≤ U64.max := fun x => by
     have := x.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *; omega
@@ -234,7 +234,7 @@ theorem next_due_eq_pureNextDue (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) 
           let acc1 := min acc n.deadline.val
           match n.want_ns with
           | .Nothing => acc1
-          | _ => min acc1 (activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val))) →
+          | _ => min acc1 (nsDueAt s.nd n.ns_spaced_from)) →
       ∀ (l : List nd.Neighbour6) (acc : Nat), acc ≤ U64.max →
       l.foldl g acc = l.foldl (fun acc n => min acc (fCache n)) acc := by
     intro g hg l acc hacc
@@ -345,8 +345,8 @@ theorem next_due_eq_pureNextDue (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) 
         exact Nat.le_trans (foldl_min_le_init _ _ _) (Nat.le_trans h1 h2)
       · have h2 : (match n.want_ns with
             | .Nothing => n.deadline.val
-            | _ => min n.deadline.val (activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val))) ≤
-            activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val) := by
+            | _ => min n.deadline.val (nsDueAt s.nd n.ns_spaced_from)) ≤
+            nsDueAt s.nd n.ns_spaced_from := by
           cases hw' : n.want_ns with
           | Nothing => exact absurd hw' hwn
           | Multicast | Unicast => exact Nat.min_le_right _ _

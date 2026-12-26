@@ -22,13 +22,13 @@ theorem silentAt_step_preserves_not_overdue_nud_both
       (ev = .retransTimeout (q.nd.sent a) ∧
         (q.nd.cache a).any (fun en => en.reach == .incomplete || en.reach == .probe) = true ∧
         (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs))
-    (hnod : ¬ q.nd.Overdue c t) (hmatch : OwedNsMatchesCache q.nd) :
+    (hnod : ¬ Late c q.nd t) (hmatch : OwedNsMatchesCache q.nd) :
     let r := _root_.Link.Nd.Host.nudStep (q.nd.cache a) ev
     let n1 := (q.nd.setEntry t a r.1 false).act a r.2 c.maxOwedUp
     let n2 := match ev with
       | .retransTimeout _ => { n1 with since := fun x => if x = a then t else n1.since x }
       | _ => n1
-    ¬ n2.Overdue c t ∧ OwedNsMatchesCache n2 := by
+    ¬ Late c n2 t ∧ OwedNsMatchesCache n2 := by
   intro r n1 n2
   -- Handle actual state transitions
   cases hc0 : q.nd.cache a with

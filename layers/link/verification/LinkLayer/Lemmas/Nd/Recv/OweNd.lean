@@ -27,10 +27,10 @@ namespace LinkLayerNdRecv
 theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     {q₁ q₂ : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
     (hstep : _root_.Link.Calls.Step c q₁ e q₂) (he : IsRecvCleanEv t e)
-    (hnm : q₁.nd.missedDeadline = false) (hnod : ¬ q₁.nd.Overdue c t)
+    (hnm : q₁.nd.missedDeadline = false) (hnod : ¬ Late c q₁.nd t)
     (hcomp : OwedNsReachCompat q₁.nd)
     (hnoexp : NaFresh q₁.nd t) :
-    q₂.nd.missedDeadline = false ∧ ¬ q₂.nd.Overdue c t ∧
+    q₂.nd.missedDeadline = false ∧ ¬ Late c q₂.nd t ∧
     OwedNsReachCompat q₂.nd ∧
     (NaFresh q₂.nd t) := by
   have hm_false_of : ∀ {m : Bool}, _root_.Link.Calls.missedAt c q₁.nd t m → m = false := by
@@ -59,14 +59,14 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
       · refine ⟨hmf, fun hov => hnod (overdue_after_collect hov),
           owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
       · refine ⟨hmf, fun hov => hnod (overdue_after_collect (m := m)
-            (by simpa [_root_.Link.Calls.NdState.Overdue, _root_.Link.Calls.NdState.test,
+            (by simpa [Late, _root_.Link.Calls.NdState.test,
               _root_.Link.Calls.NdState.dadRetryAt] using hov)),
           owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
       · exact ⟨hmf, hnod, hcomp, hnoexp⟩
     | router =>
       rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
       · refine ⟨hmf, fun hov => hnod (overdue_after_collect (m := m)
-            (by simpa [_root_.Link.Calls.NdState.Overdue, _root_.Link.Calls.NdState.test,
+            (by simpa [Late, _root_.Link.Calls.NdState.test,
               _root_.Link.Calls.NdState.dadRetryAt] using hov)),
           owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
       · refine ⟨hmf, fun hov => hnod (overdue_after_collect hov),
@@ -275,7 +275,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
                 rcases hnoexp s hs (own_any_anycast_of_setTest _ _ _ _ ha) with hle | hmv <;> [(have := hgt.1; omega); exact hgt.2 hmv]
             | unique | duplicate =>
               rw [hvr] at hacc
-              have hst_nod : ¬ (q₁.nd.setTest target (_root_.Link.Nd.Host.dadOnNs c.loopback ip.src d).1).Overdue c t' := by
+              have hst_nod : ¬ Late c (q₁.nd.setTest target (_root_.Link.Nd.Host.dadOnNs c.loopback ip.src d).1) t' := by
                 intro hov
                 obtain ⟨hen, hbody⟩ := hov
                 apply hnod; refine ⟨hen, ?_⟩
@@ -326,7 +326,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
             have hfinish : ∀ owedNa', (∀ sol ∈ owedNa', sol ∈ q₁.nd.owedNa ∨ sol.received = t') →
                 n' = { n1 with owedNa := owedNa' } →
                 (n'.missedDeadline || m) = false ∧
-                ¬ ({ n' with missedDeadline := n'.missedDeadline || m } : _root_.Link.Calls.NdState).Overdue c t' ∧
+                ¬ Late c ({ n' with missedDeadline := n'.missedDeadline || m } : _root_.Link.Calls.NdState) t' ∧
                 OwedNsReachCompat { n' with missedDeadline := n'.missedDeadline || m } ∧
                 (NaFresh n' t') := by
               intro owedNa' hsub hn'
@@ -408,7 +408,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
             let n_se := q₁.nd.setObservedEntry t' target
               (_root_.Link.Nd.Host.naUpdate router solicited overrides (_root_.Link.Calls.tlla os) (q₁.nd.cache target)).1
               (solicited && (_root_.Link.Nd.Host.naUpdate router solicited overrides (_root_.Link.Calls.tlla os) (q₁.nd.cache target)).1.any (·.reach == .reachable))
-            have hnod_se' : ¬ n_se.Overdue c t' := hnod_se
+            have hnod_se' : ¬ Late c n_se t' := hnod_se
             have hcomp_se : OwedNsReachCompat n_se :=
               owedNsReachCompat_setEntry (t := t')
                 (conf := solicited && (_root_.Link.Nd.Host.naUpdate router solicited overrides
@@ -457,7 +457,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
                 retransChangedAt := if vars'.retransTimer ≠ q₁.nd.vars.retransTimer then t' else q₁.nd.retransChangedAt
                 owedUp := o
                 routerTold := r }
-            (n_ra.missedDeadline || m) = false ∧ ¬ n_ra.Overdue c t' ∧ OwedNsReachCompat n_ra ∧
+            (n_ra.missedDeadline || m) = false ∧ ¬ Late c n_ra t' ∧ OwedNsReachCompat n_ra ∧
               NaFresh n_ra t' := by
           intro routers' places' dest' o r hrouter
           refine ⟨by simp [hnm, hmf], ?_, hcomp_se, fun s hs ha => (hnoexp s (by simpa using hs) (by simpa using ha)).imp id (fun h => by simpa [setEntry_deferrals, setObservedEntry_deferrals, observe_deferrals, act_deferrals, setTest_deferrals] using h)⟩
@@ -517,10 +517,10 @@ theorem runs_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     {q₁ q₂ : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev}
     (hrun : Machines.Rfc.Runs (fun x => x = q₁) (_root_.Link.Calls.Step c) es q₂)
     (hclean : ∀ e ∈ es, IsRecvCleanEv t e)
-    (hnm : q₁.nd.missedDeadline = false) (hnod : ¬ q₁.nd.Overdue c t)
+    (hnm : q₁.nd.missedDeadline = false) (hnod : ¬ Late c q₁.nd t)
     (hcomp : OwedNsReachCompat q₁.nd)
     (hnoexp : NaFresh q₁.nd t) :
-    q₂.nd.missedDeadline = false ∧ ¬ q₂.nd.Overdue c t ∧
+    q₂.nd.missedDeadline = false ∧ ¬ Late c q₂.nd t ∧
     OwedNsReachCompat q₂.nd ∧
     (NaFresh q₂.nd t) := by
   induction hrun with
@@ -532,7 +532,7 @@ theorem runs_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
 theorem no_expired_of_clean_noExpiredAnycast {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (hnoexp : NoExpiredAnycast s)
-    (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c s.now.val) :
+    (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd s.now.val) :
     NaFresh q.nd s.now.val := by
   obtain ⟨dropped, live, hperm, hdrop, hlive⟩ := inv.owed_nd_rel
   have hdnil : dropped = [] := by

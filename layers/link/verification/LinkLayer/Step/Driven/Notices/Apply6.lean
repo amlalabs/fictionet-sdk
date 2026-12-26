@@ -60,7 +60,7 @@ theorem placed {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry} {
     (restarts : apply6Restamp (apply6Moved fresh before same) .No en.reach actions.solicit = true) :
     ∃ new, RowWritten s2 s' slot.val before new ∧ new.address = address ∧ new.entry = en ∧ new.failed = false ∧
       new.since = s.now := by
-  obtain ⟨kept, _, _, new, written, named, entry, live, start⟩ := finish_apply6_cache_update place.finish
+  obtain ⟨kept, _, _, written⟩ := finish_apply6_cache_update place.finish
   have serial : LinkRecord.Keeps [.resolutionSerial] s2 resolved := by
     frame_same [resolution_for_state Mem place.allocation]
   have clock : since = s.now := by
@@ -69,8 +69,8 @@ theorem placed {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry} {
     | keep no => rw [restarts] at no; cases no
   obtain rfl : s.nd.cache.to_slice = sl := Library.ok_inj place.slice
   obtain ⟨_, read⟩ := slice_index_ok_bounds s.nd.cache slot before place.row
-  exact ⟨new, ⟨by rw [cache]; exact read, by rw [written, serial.nd_cache], (serial.trans kept).mono⟩, named, entry,
-    live, start.elim (·.trans clock) id⟩
+  exact ⟨_, ⟨by rw [cache]; exact read, by rw [written, serial.nd_cache], (serial.trans kept).mono⟩, rfl, rfl, rfl,
+    clock⟩
 
 /-- An entry written in its own place evicts none. -/
 theorem update_evicts_none {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry} {actions : nd.Actions}

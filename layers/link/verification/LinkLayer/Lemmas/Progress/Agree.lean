@@ -190,9 +190,22 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     obtain rfl := h2.next
     exact { h with
             arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
-            owedNs_perm := h.owedNs_perm.erase (target, act)
-            sent_eq := by funext x; dsimp only; rw [h.sent_eq]
             since_eq := by funext x; dsimp only; rw [h.since_eq]
+            missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
+  | nsEnds t target =>
+    replace h1 := LinkStep.nsEnds_iff.mp h1
+    obtain ⟨m₁, en₁, h1⟩ := h1
+    have hm1 := h1.missed
+    have found₁ := h1.found
+    obtain rfl := h1.next
+    replace h2 := LinkStep.nsEnds_iff.mp h2
+    obtain ⟨m₂, en₂, h2⟩ := h2
+    have hm2 := h2.missed
+    obtain rfl : en₁ = en₂ := Option.some.inj (found₁.symm.trans (h.cache_eq ▸ h2.found))
+    obtain rfl := h2.next
+    exact { h.setEntry_agree t target none false with
+            arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
+            owedUp_perm := h.owedUp_perm.append_right _
             missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
   | dadNs t a opts _ _ _ _ =>
     replace h1 := LinkStep.dadNs_iff.mp h1
@@ -740,6 +753,7 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
   | expireUnresolvedAnycastNa t _ => replace h := LinkStep.expireUnresolvedAnycastNa_iff.mp h; obtain ⟨_, _, _, h⟩ := h; obtain rfl := h.next; rfl
   | ns t _ _ _ _ _ _ _ => replace h := LinkStep.ns_iff.mp h; obtain ⟨_, h⟩ := h; obtain rfl := h.next; rfl
   | nsUnsendable t _ _ => replace h := LinkStep.nsUnsendable_iff.mp h; obtain ⟨_, h⟩ := h; obtain rfl := h.next; rfl
+  | nsEnds t _ => replace h := LinkStep.nsEnds_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
   | dadNs t _ _ _ _ _ _ => replace h := LinkStep.dadNs_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
   | dadEnd t _ => replace h := LinkStep.dadEnd_iff.mp h; obtain ⟨_, _, _, h⟩ := h; obtain rfl := h.next; rfl
   | rs t _ _ _ _ _ => replace h := LinkStep.rs_iff.mp h; obtain ⟨_, h⟩ := h; obtain rfl := h.next; rfl

@@ -47,7 +47,7 @@ theorem linkConfig_dropped_not_recoverable {c₀ : _root_.Link.Calls.Config}
   intro t ht
   rcases hdrop x hx with ⟨⟨-, hany⟩, hm | ⟨hready, hlt, hnod⟩⟩
   · exact linkConfig_missedDeadline_not_recoverable hrun hm t
-  · have hod : cs.state.nd.Overdue (effectiveConfig c₀ cs) t := by
+  · have hod : Late (effectiveConfig c₀ cs) cs.state.nd t := by
       refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hany, hready, ?_, ?_⟩)))⟩
       · exact hperm.mem_iff.mpr (List.mem_append_left live hx)
       · have hmax : maxAnycastDelayTime = 1000 := rfl; omega
@@ -59,7 +59,7 @@ theorem linkConfig_not_overdue_finishes {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {cs : LinkConfigState} {t : Nat}
     (inv : StateInv (effectiveConfig c₀ cs) s cs.state)
     (hnm : cs.state.nd.missedDeadline = false)
-    (hnod : ¬ cs.state.nd.Overdue (effectiveConfig c₀ cs) t)
+    (hnod : ¬ Late (effectiveConfig c₀ cs) cs.state.nd t)
     (hclk : cs.state.arp.clock ≤ t)
     {live : List _root_.Link.Calls.Solicited}
     (hperm : cs.state.nd.owedNa.Perm live)
@@ -120,7 +120,7 @@ theorem linkConfig_onTime_of_cleanAt {c₀ : _root_.Link.Calls.Config}
     cases hm : cs.state.nd.missedDeadline
     · rfl
     · exact absurd hrec (linkConfig_missedDeadline_not_recoverable hrun hm t')
-  have hnod : ¬ cs.state.nd.Overdue (effectiveConfig c₀ cs) t' := fun hod =>
+  have hnod : ¬ Late (effectiveConfig c₀ cs) cs.state.nd t' := fun hod =>
     linkConfig_overdue_not_recoverable hrun hod
       (no_deferral_of_quiet inv quiet hnm hclk_pre hod) hrec
   obtain ⟨dropped, live, hperm, hdrop, hlive⟩ := inv.owed_nd_rel

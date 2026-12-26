@@ -13,14 +13,14 @@ namespace LinkLayerTop
 /-- ReachableTimeout on a REACHABLE entry (it becomes STALE). -/
 theorem silentAt_step_preserves_not_overdue_nud_reachable
     {c : _root_.Link.Calls.Config} {t : Nat} {q : _root_.Link.Calls.State} {a : Ip6} {en0 : Entry}
-    (hnod : ¬ q.nd.Overdue c t) (hmatch : OwedNsMatchesCache q.nd)
+    (hnod : ¬ Late c q.nd t) (hmatch : OwedNsMatchesCache q.nd)
     (hc0 : q.nd.cache a = some en0) (hr0 : en0.reach = .reachable) :
     let r := _root_.Link.Nd.Host.nudStep (q.nd.cache a) _root_.Link.Nd.Host.Event.reachableTimeout
     let n1 := (q.nd.setEntry t a r.1 false).act a r.2 c.maxOwedUp
     let n2 := match _root_.Link.Nd.Host.Event.reachableTimeout with
       | .retransTimeout _ => { n1 with since := fun x => if x = a then t else n1.since x }
       | _ => n1
-    ¬ n2.Overdue c t ∧ OwedNsMatchesCache n2 := by
+    ¬ Late c n2 t ∧ OwedNsMatchesCache n2 := by
   intro r n1 n2
   have hr_eq : r = (some { en0 with reach := .stale }, []) := by
     simp [r, hc0, hr0, _root_.Link.Nd.Host.nudStep]

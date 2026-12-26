@@ -188,7 +188,7 @@ theorem stays_age {n : _root_.Link.Calls.NdState} (distinct : OwnNodup n) (now :
 
 theorem overdue_next_back {c : _root_.Link.Calls.Config} {T : Nat} {n n' : _root_.Link.Calls.NdState}
     (back : Back c T n n') (stays : Stays n n') (slack : 1 ≤ c.timerSlack)
-    (late : n'.Overdue c (T + 1)) : n.Overdue c (T + 1) := by
+    (late : LinkLayerState.Late c n' (T + 1)) : LinkLayerState.Late c n (T + 1) := by
   obtain ⟨enabled, cases'⟩ := late
   have moved : ∀ due src, n'.Moved (T + 1) due src ↔ n.Moved (T + 1) due src := by
     intro due src; unfold _root_.Link.Calls.NdState.Moved; rw [stays.deferrals]
@@ -395,8 +395,8 @@ theorem silent_runs_next {c : _root_.Link.Calls.Config} {T : Nat} {q q' : _root_
     {es : List _root_.Link.Calls.Ev}
     (runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
     (silent : ∀ e ∈ es, LinkLayerState.LinkSilentAt c T e) (slack : 1 ≤ c.timerSlack)
-    (kind : NsKind q.nd) (distinct : OwnNodup q.nd) (late : q'.nd.Overdue c (T + 1)) :
-    q.nd.Overdue c (T + 1) := by
+    (kind : NsKind q.nd) (distinct : OwnNodup q.nd) (late : LinkLayerState.Late c q'.nd (T + 1)) :
+    LinkLayerState.Late c q.nd (T + 1) := by
   induction runs with
   | nil h => subst h; exact late
   | snoc before step ih =>

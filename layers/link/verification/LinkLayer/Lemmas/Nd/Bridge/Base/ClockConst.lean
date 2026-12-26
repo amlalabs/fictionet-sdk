@@ -70,6 +70,7 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
   | expireUnresolvedAnycastNa t' _ => have ht' := hte t' rfl; replace hstep := LinkStep.expireUnresolvedAnycastNa_iff.mp hstep; obtain ⟨_, _, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
   | ns t' _ _ _ _ _ _ _ => have ht' := hte t' rfl; replace hstep := LinkStep.ns_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
   | nsUnsendable t' _ _ => have ht' := hte t' rfl; replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
+  | nsEnds t' _ => have ht' := hte t' rfl; replace hstep := LinkStep.nsEnds_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
   | dadNs t' _ _ _ _ _ _ => have ht' := hte t' rfl; replace hstep := LinkStep.dadNs_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
   | dadEnd t' _ => have ht' := hte t' rfl; replace hstep := LinkStep.dadEnd_iff.mp hstep; obtain ⟨_, _, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
   | rs t' _ _ _ _ _ => have ht' := hte t' rfl; replace hstep := LinkStep.rs_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'

@@ -210,6 +210,10 @@ theorem step_keeps {c : Config} {q q' : State} {e : Ev} (st : Step c q e q') : K
       · exact .append rfl rfl (unreachable_notice _)
       · exact .same rfl rfl
       · exact .same rfl rfl
+  case nsEnds =>
+    obtain ⟨-, -, -, -, -, -, _, -, _, -, ⟨-, -, rfl⟩ | ⟨-, rfl⟩⟩ := st
+    · exact .append rfl rfl (unreachable_notice _)
+    · exact .same rfl rfl
   case collectRouter =>
     obtain ⟨-, -, _, -, _, is, rfl⟩ := st
     have kept := Keeps.changed is

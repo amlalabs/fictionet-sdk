@@ -1,4 +1,5 @@
-import LinkLayer.Effect.Discovery.Timers
+import LinkLayer.Effect.Discovery.TimersWalk
+import LinkLayer.Effect.Discovery.Unsendable6
 import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -108,24 +109,11 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
     rw [cache_len_eq, Std.bind_ok] at h
     by_cases hlt : pl < 8#usize
     · rw [ite_eq_left hlt] at h
-      simp only [array_as_ref_eq, Std.bind_ok] at h
-      obtain ⟨ev, hev, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, hread⟩ := slice_index_ok_bounds s1.nd.cache pl ev hev
-      obtain ⟨s2, hne, h⟩ := result_bind_eq_ok h
-      obtain ⟨noteArp, noteCache, noteUpLen, noteOwedLen⟩ := note_ns_evicted_fields hne
-      simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
-      obtain ⟨sl2, hsl2, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, hc_val⟩ := slice_update_ok_bounds s2.nd.cache pl nd.NO_NEIGHBOUR6 sl2 hsl2
-      rw [ok.injEq] at h; subst h
-      have hc_val' : (arrayMutBack s2.nd.cache sl2).val = s1.nd.cache.val.set pl.val nd.NO_NEIGHBOUR6 := by
-        rw [hc_val, noteCache]
-      refine ⟨⟨?_, cacheNodup_set_zero hr1.2.1 hc_val', by
-          change s2.upward_notices.val ≤ 16
-          rw [note_ns_evicted_spec, ok.injEq] at hne; rw [← hne]; exact hr1.2.2⟩,
-        noteArp.trans arpAfterRouter,
-        by change s2.owed_len.val ≤ s.owed_len.val; rw [noteOwedLen, owedLenAfterRouter]⟩
-      apply hr1.1.replace_nd (after := { s2 with nd := { s2.nd with cache := arrayMutBack s2.nd.cache sl2 } }) hread noteArp hc_val'
-      rw [noteUpLen]; simp [isPendingNd, LinkEffect.no_neighbour6_eq]
+      obtain ⟨_, hread, hc_val, kept⟩ := forget6_fields h
+      refine ⟨⟨hr1.1.replace_nd hread kept.neighbours hc_val ?_, cacheNodup_set_zero hr1.2.1 hc_val,
+          by rw [kept.upward_notices]; exact hr1.2.2⟩,
+        kept.neighbours.trans arpAfterRouter, by rw [kept.owed_len, owedLenAfterRouter]⟩
+      rw [kept.owed_up_len]; simp [isPendingNd, LinkEffect.no_neighbour6_eq]
     · rw [ite_eq_right hlt, ok.injEq] at h; subst h
       exact ⟨hr1, arpAfterRouter, by rw [owedLenAfterRouter]⟩
   | some en =>
@@ -154,29 +142,27 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
               (if ev.address ≠ 0#u128 then match ev.entry.reach, ev.failed with | .Incomplete, false => 1 | _, _ => 0 else 0) →
             p_in.address = addr →
             p_in.entry = en →
-            p_in.failed = false →
             ResCapInv s' ∧ s'.neighbours = s.neighbours ∧ s'.owed_len.val ≤ s.owed_len.val := by
-          intro s3 p_in htail hs3_n hs3_c hs3_ow hs3_un hs3_up hp_a hp_e hp_f
-          obtain ⟨kept, hs'ow, hv8lt, p', hc_val, hp'_a, hp'_e, hp'_f, -⟩ := finish_apply6_cache_update htail
+          intro s3 p_in htail hs3_n hs3_c hs3_ow hs3_un hs3_up hp_a hp_e
+          obtain ⟨kept, hs'ow, hv8lt, hc_val⟩ := finish_apply6_cache_update htail
           have hs'n := kept.neighbours
           have hs'up := kept.owed_up_len
           have hs'unot := kept.upward_notices
-          rw [hp_a] at hp'_a; rw [hp_e] at hp'_e; rw [hp_f] at hp'_f
-          have hc_val' : s'.nd.cache.val = s1.nd.cache.val.set v.val p' := by rw [hc_val, hs3_c]
+          have hc_val' : s'.nd.cache.val = s1.nd.cache.val.set v.val p_in := by rw [hc_val, hs3_c]
           have hnodup'' : CacheNodup s' := by
             by_cases hnz : addr = 0#u128
             · intro i j hi hj hne_ij a b ha hb haz hbz
               rw [hc_val'] at ha hb
               by_cases hi' : i = v.val
               · subst hi'; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hi), Option.some.injEq] at ha
-                subst ha; exact absurd (hp'_a.trans hnz) haz
+                subst ha; exact absurd (hp_a.trans hnz) haz
               · by_cases hj' : j = v.val
                 · subst hj'; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hj), Option.some.injEq] at hb
-                  subst hb; exact absurd (hp'_a.trans hnz) hbz
+                  subst hb; exact absurd (hp_a.trans hnz) hbz
                 · rw [List.getElem?_set_ne (Ne.symm hi')] at ha
                   rw [List.getElem?_set_ne (Ne.symm hj')] at hb
                   exact hr1.2.1 i j hi hj hne_ij a b ha hb haz hbz
-            · exact cacheNodup_set_fresh hr1.2.1 hc_val' (fun k hk8 _ nb hnb => hp'_a ▸ hpl_ge hnz k (by rw [hpl8]; exact hk8) nb hnb)
+            · exact cacheNodup_set_fresh hr1.2.1 hc_val' (fun k hk8 _ nb hnb => hp_a ▸ hpl_ge hnz k (by rw [hpl8]; exact hk8) nb hnb)
           have hcap' : ResolutionCapacity s' := by
             by_cases hinc : en.reach = .Incomplete
             · rcases hroom1 with h1 | h2
@@ -193,14 +179,14 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
                   conv_lhs => rw [← List.take_append_drop v.val s1.nd.cache.val, List.drop_eq_getElem_cons hvlt, hget]
                 have htake : (s1.nd.cache.val.take v.val).length = v.val := by
                   rw [List.length_take, Nat.min_eq_left (Nat.le_of_lt hvlt)]
-                have hupd : s1.nd.cache.val.set v.val p' =
-                    s1.nd.cache.val.take v.val ++ p' :: s1.nd.cache.val.drop (v.val + 1) := by
+                have hupd : s1.nd.cache.val.set v.val p_in =
+                    s1.nd.cache.val.take v.val ++ p_in :: s1.nd.cache.val.drop (v.val + 1) := by
                   conv_lhs => rw [hparts, List.set_append, htake, ite_eq_right (Nat.lt_irrefl _), Nat.sub_self, List.set_cons_zero]
-                have hcnt_rel : (s1.nd.cache.val.set v.val p').countP isPendingNd + (if isPendingNd ev then 1 else 0) =
-                    s1.nd.cache.val.countP isPendingNd + (if isPendingNd p' then 1 else 0) := by
+                have hcnt_rel : (s1.nd.cache.val.set v.val p_in).countP isPendingNd + (if isPendingNd ev then 1 else 0) =
+                    s1.nd.cache.val.countP isPendingNd + (if isPendingNd p_in then 1 else 0) := by
                   rw [hupd]; conv_rhs => rw [hparts]
                   simp only [List.countP_append, List.countP_cons]
-                  cases isPendingNd ev <;> cases isPendingNd p' <;> simp <;> omega
+                  cases isPendingNd ev <;> cases isPendingNd p_in <;> simp <;> omega
                 have hev_delta : (if ev.address ≠ 0#u128 then match ev.entry.reach, ev.failed with | .Incomplete, false => 1 | _, _ => 0 else 0) =
                     if isPendingNd ev then 1 else 0 := by
                   unfold isPendingNd
@@ -209,12 +195,12 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
                   · simp [hnz]
                 rw [hev_delta]
                 change s1.owed_up_len.val + (if isPendingNd ev = true then 1 else 0) + pendingArpCount s1 +
-                  (s1.nd.cache.val.set v.val p').countP isPendingNd ≤ 32
+                  (s1.nd.cache.val.set v.val p_in).countP isPendingNd ≤ 32
                 unfold pendingNdCount at h2
-                cases hev_p : isPendingNd ev <;> cases hp'_p : isPendingNd p' <;> simp [hev_p, hp'_p] at hcnt_rel ⊢ <;> omega
+                cases hev_p : isPendingNd ev <;> cases hp'_p : isPendingNd p_in <;> simp [hev_p, hp'_p] at hcnt_rel ⊢ <;> omega
             · apply hr1.1.replace_nd hread_v (hs'n.trans hs3_n) hc_val'
-              have hnp : isPendingNd p' = false := by
-                unfold isPendingNd; rw [hp'_e]
+              have hnp : isPendingNd p_in = false := by
+                unfold isPendingNd; rw [hp_e]
                 cases hrch : en.reach <;> simp [hrch] at hinc ⊢
               have hev_delta : (if ev.address ≠ 0#u128 then match ev.entry.reach, ev.failed with | .Incomplete, false => 1 | _, _ => 0 else 0) =
                   if isPendingNd ev then 1 else 0 := by
@@ -268,14 +254,14 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
             simp only [uncurry_apply_pair] at h
             read_finish_state s3
             exact hfin_fresh _ _ h (noteArp.trans evictArp) (noteCache.trans (congrArg nd.Nd.cache evictNd))
-              (noteOwedLen.trans evictOwedLen) hs3_un hs3_up rfl (by rw [reachEq]) rfl
+              (noteOwedLen.trans evictOwedLen) hs3_un hs3_up rfl (by rw [reachEq])
         · rw [ite_eq_right hcond] at h
           have hev_z : ev.address = 0#u128 := by
             simp only [hpl8, decide_true, Bool.true_and, bne_iff_ne, not_not] at hcond
             exact hcond
           obtain ⟨_, -, h⟩ := result_bind_eq_ok h
           read_finish_state s1
-          exact hfin_fresh _ _ h rfl rfl rfl rfl (by simp [hev_z]) rfl (by rw [reachEq]) rfl
+          exact hfin_fresh _ _ h rfl rfl rfl rfl (by simp [hev_z]) rfl (by rw [reachEq])
     · rw [ite_eq_right hpl8] at h
       have hpl_lt8 : pl.val < 8 := by have : pl.val ≠ 8 := fun e => hpl8 (UScalar.eq_of_val_eq e); omega
       obtain ⟨haddr_nz, nb0, hread0, hnb0_a⟩ := hpl_lt hpl_lt8
@@ -300,11 +286,13 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
       simp only [hcond_f, Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨_, -, h⟩ := result_bind_eq_ok h
       read_finish_state s1
-      obtain ⟨kept, hs'ow, _, p', hc_val, hp'_a, hp'_e, hp'_f, -⟩ := finish_apply6_cache_update h
+      obtain ⟨kept, hs'ow, _, written⟩ := finish_apply6_cache_update h
+      obtain ⟨p', hc_val, hp'_a, entry⟩ : ∃ p' : nd.Neighbour6,
+          s'.nd.cache.val = s1.nd.cache.val.set pl.val p' ∧ p'.address = addr ∧ p'.entry = en :=
+        ⟨_, written, rfl, by rw [reachEq]⟩
       have hs'n := kept.neighbours
       have hs'up := kept.owed_up_len
       have hs'unot := kept.upward_notices
-      have entry : p'.entry = en := by rw [hp'_e, reachEq]
       have hnodup' : CacheNodup s' := cacheNodup_set_same_addr hr1.2.1 hread0 hc_val (hp'_a.trans hnb0_a.symm)
       have hcap' : ResolutionCapacity s' := by
         by_cases hinc : en.reach = .Incomplete
@@ -419,143 +407,36 @@ theorem neighbour_timer_preserves_resCapInv {s s' : ArrayLink} {now : U64}
           exact (apply6_resCapInv hr (by simp [LinkEffect.no_actions_eq]) (Or.inl fun _ hc => by cases hc) h).1
       · rw [ok.injEq] at h; subst h; exact hr
 
+theorem unsendable6_preserves_resCapInv {s s' : ArrayLink} {now : U64} {place : Usize} (hr : ResCapInv s)
+    (h : discovery.Link.unsendable6 Mem s now place = ok s') : ResCapInv s' := by
+  obtain ⟨row, read, run⟩ := LinkEffect.unsendable6_run h
+  cases run with
+  | stays _ | full _ _ => exact hr
+  | ends _ giveUp forget =>
+    obtain ⟨arp, nds, -, notices, -, told⟩ := give_up_place_fields giveUp
+    obtain ⟨_, -, cache, keeps⟩ := forget6_fields forget
+    rw [nds] at cache
+    refine ⟨hr.1.replace_nd read (keeps.neighbours.trans arp) cache ?_, cacheNodup_set_zero hr.2.1 cache,
+      by rw [keeps.upward_notices, notices]; exact hr.2.2⟩
+    rw [keeps.owed_up_len, told rfl]
+    unfold isPendingNd
+    cases row.entry.reach <;> cases row.failed <;> simp [nd.NO_NEIGHBOUR6]
+
 theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     (hr : ResCapInv s) (h : discovery.Link.timers Mem s now = ok s') :
     ResCapInv s' := by
-  have hloop0 : ∀ (m : Nat) (x y : ArrayLink) (k : Usize),
-      k.val ≤ x.nd.own_len.val → x.nd.own_len.val - k.val = m → ResCapInv x →
-      discovery.Link.timers_loop0 Mem x now k = ok
-        (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
-         y.unreachable_ms, y.resolution_serial, y.nd.own, y.nd.own_len, y.nd.cache, y.nd.routers, y.nd.base_reachable_ms, y.nd.reachable_ms,
-         y.nd.retrans_ms, y.nd.cur_hop_limit, y.nd.link_mtu, y.nd.dad_transmits,
-         y.nd.solicitations, y.nd.solicit_at, y.nd.random, y.nd.nonces, y.nd.generation, y.nd.router_told, y.nd.router_next, y.nd.dests, y.nd.enabled,
-         y.nd.enabled_at, y.nd.rs_delay, y.nd.last_rs, y.nd.ns_unheld, y.nd.dest_next, y.owed,
-         y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len, y.upward_notices, y.now, y.due, y.arp_due, y.deferred, y.last_deferral, y.prior_deferral) →
-      ResCapInv y := by
-    intro m; induction m with
-    | zero =>
-      intro x y k hk hm hrx hl
-      rw [discovery.Link.timers_loop0.eq_1, ite_eq_right (show ¬ (k < x.nd.own_len) by scalar_tac), ok.injEq] at hl
-      simp only [Prod.mk.injEq] at hl
-      obtain ⟨neighbours, cache, owed, upward⟩ :
-          x.neighbours = y.neighbours ∧ x.nd.cache = y.nd.cache ∧
-            x.owed_up_len = y.owed_up_len ∧ x.upward_notices = y.upward_notices := by
-        tauto
-      exact resCapInv_frame hrx neighbours.symm cache.symm (by rw [← owed]) upward.symm
-    | succ m ih =>
-      intro x y k hk hm hrx hl
-      have hlt : k < x.nd.own_len := by scalar_tac
-      rw [discovery.Link.timers_loop0.eq_1, ite_eq_left hlt] at hl
-      obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨x1, hx1, hl⟩ := result_bind_eq_ok hl
-      have hx1_r : ResCapInv x1 ∧ x1.nd.own_len = x.nd.own_len := by
-        split_ifs at hx1
-        · exact dad_timer_preserves_resCapInv hx1 hrx
-        · rw [ok.injEq] at hx1; subst hx1; exact ⟨hrx, rfl⟩
-      obtain ⟨k1, hk1, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨r, hrok, hrv⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-      rw [hrok, ok.injEq] at hk1; subst hk1
-      have h1v : (1#usize).val = 1 := rfl
-      exact ih x1 y r (by rw [hx1_r.2]; omega) (by rw [hx1_r.2]; omega) hx1_r.1 hl
-  have hloop1 : ∀ (m : Nat) (x y : ArrayLink) (k : Usize),
-      k.val ≤ 8 → 8 - k.val = m → ResCapInv x →
-      discovery.Link.timers_loop1 Mem x now k = ok
-        (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
-         y.unreachable_ms, y.resolution_serial, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
-         y.upward_notices,
-         y.now, y.due, y.arp_due, y.deferred, y.last_deferral, y.prior_deferral) →
-      ResCapInv y := by
-    intro m; induction m with
-    | zero =>
-      intro x y k hk hm hrx hl
-      rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok,
-        ite_eq_right (show ¬ (k < 8#usize) by scalar_tac), ok.injEq] at hl
-      simp only [Prod.mk.injEq] at hl
-      rcases hl with ⟨_, _, _, _, _, _, _, _, _, hnb, _, _, _, _, _, hnd, _, _, _, _, _, houl, hun, _, _, _, _⟩
-      exact resCapInv_frame hrx hnb.symm (congrArg nd.Nd.cache hnd.symm)
-        (by rw [houl]) hun.symm
-    | succ m ih =>
-      intro x y k hk hm hrx hl
-      have hlt : k < 8#usize := by scalar_tac
-      rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok, ite_eq_left hlt] at hl
-      simp only [array_as_ref_eq, Std.bind_ok] at hl
-      obtain ⟨n, hn, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨hk8, hread_n⟩ := slice_index_ok_bounds x.nd.cache k n hn
-      rw [cache_len_8] at hk8
-      obtain ⟨x1, hx1, hl⟩ := result_bind_eq_ok hl
-      have hrx1 : ResCapInv x1 := by
-        by_cases hnz : n.address ≠ 0#u128
-        · have hbnz : (n.address != 0#u128) = true := bne_iff_ne.mpr hnz
-          simp only [hbnz, ↓reduceIte] at hx1
-          obtain ⟨⟨s1, b⟩, hs1, hx1⟩ := result_bind_eq_ok hx1
-          obtain ⟨_, -, hx1⟩ := result_bind_eq_ok hx1
-          split_ifs at hx1
-          · simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hx1
-            obtain ⟨⟨entry, back⟩, him, hx1⟩ := result_bind_eq_ok hx1
-            obtain ⟨_, hread_e, hback⟩ := slice_index_mut_ok_bounds x.nd.cache k entry back him
-            obtain ⟨_, -, hx1⟩ := result_bind_eq_ok hx1
-            obtain ⟨_, -, hx1⟩ := result_bind_eq_ok hx1
-            obtain ⟨⟨dl, bk⟩, hbk, hx1⟩ := result_bind_eq_ok hx1
-            have hbk_id : bk = fun s3 => s3 := by
-              split_ifs at hbk
-              · obtain ⟨_, -, hbk⟩ := result_bind_eq_ok hbk
-                obtain ⟨_, -, hbk⟩ := result_bind_eq_ok hbk
-                rw [ok.injEq, Prod.mk.injEq] at hbk; exact hbk.2.symm
-              · rw [ok.injEq, Prod.mk.injEq] at hbk; exact hbk.2.symm
-            subst hbk_id
-            simp only [uncurry_apply_pair, ok.injEq] at hx1; subst hx1
-            refine ⟨hrx.1.replace_nd hread_e rfl (hback _) (by simp [isPendingNd]),
-              cacheNodup_set_same_addr hrx.2.1 hread_e (hback _) rfl, hrx.2.2⟩
-          · obtain ⟨_, -, hx1⟩ := result_bind_eq_ok hx1
-            split_ifs at hx1
-            · exact neighbour_timer_preserves_resCapInv hrx hk8 hread_n rfl hnz rfl rfl hx1
-            · rw [ok.injEq] at hx1; subst hx1; exact hrx
-        · have hbnz : (n.address != 0#u128) = false := by rw [bne_eq_false_iff_eq]; exact Classical.not_not.mp hnz
-          simp only [hbnz, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hx1; subst hx1; exact hrx
-      obtain ⟨k1, hk1, hl⟩ := result_bind_eq_ok hl
-      obtain ⟨r, hrok, hrv⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-      rw [hrok, ok.injEq] at hk1; subst hk1
-      have h1v : (1#usize).val = 1 := rfl
-      exact ih x1 y r (by omega) (by omega) hrx1 hl
-  have hloop2 : ∀ (m : Nat) (x y : ArrayLink) (k : Usize),
-      k.val ≤ 2 → 2 - k.val = m → ResCapInv x →
-      discovery.Link.timers_loop2 Mem x now k = ok (LinkLayerNdBridge.timerLinkFields y) → ResCapInv y := by
-    intro m; induction m with
-    | zero =>
-      intro x y k hk hm cap run
-      rw [discovery.Link.timers_loop2.eq_1, routers_len_eq, Std.bind_ok,
-        ite_eq_right (show ¬ (k < 2#usize) by scalar_tac), ok.injEq] at run
-      simp only [LinkLayerNdBridge.timerLinkFields, Prod.mk.injEq] at run
-      rcases run with ⟨_, _, _, _, _, _, _, _, _, arp, _, _, _, _, _, ndEq, _, _, _, _, _, owed, upward, _, _, _, _⟩
-      exact resCapInv_frame cap arp.symm (congrArg nd.Nd.cache ndEq.symm) (by rw [owed]) upward.symm
-    | succ m ih =>
-      intro x y k hk hm cap run
-      have inside : k < 2#usize := by scalar_tac
-      rw [discovery.Link.timers_loop2.eq_1, routers_len_eq, Std.bind_ok, ite_eq_left inside] at run
-      obtain ⟨_, -, run⟩ := result_bind_eq_ok run
-      obtain ⟨_, -, run⟩ := result_bind_eq_ok run
-      obtain ⟨_, -, run⟩ := result_bind_eq_ok run
-      obtain ⟨next, update, run⟩ := result_bind_eq_ok run
-      have nextCap : ResCapInv next := by
-        split at update
-        · obtain ⟨⟨_, _⟩, -, update⟩ := result_bind_eq_ok update
-          obtain ⟨_, -, update⟩ := result_bind_eq_ok update
-          obtain ⟨_, hdrop, update⟩ := result_bind_eq_ok update
-          have cache := drop_router_cache hdrop
-          exact routers_changed_preserves_resCapInv update (resCapInv_frame cap rfl cache (le_refl _))
-        · rw [ok.injEq] at update; rw [← update]
-          exact cap
-      obtain ⟨nextIndex, hnext, run⟩ := result_bind_eq_ok run
-      obtain ⟨r, step, value⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-      rw [step, ok.injEq] at hnext; subst hnext
-      have one : (1#usize).val = 1 := rfl
-      exact ih next y r (by omega) (by omega) nextCap run
-  obtain ⟨r0, r1, r2, _, hr0, hr1, hr2, -, rfl⟩ := LinkEffect.timers_steps Mem h
-  have hrs0 := hloop0 s.nd.own_len.val s (LinkEffect.linkOfRow49 r0) 0#usize (Nat.zero_le _) (by simp) hr hr0
-  have hrs1 := hloop1 8 _ (LinkEffect.linkOfRow r1) 0#usize (by decide) rfl hrs0 hr1
-  exact resCapInv_frame (hloop2 2 _ (LinkEffect.linkOfRow r2) 0#usize (by decide) rfl hrs1 hr2) rfl rfl (le_refl _)
+  induction LinkLayerArp.timers_walk h with
+  | refl => exact hr
+  | tail _ step kept =>
+    cases step with
+    | dad _ _ _ run => exact (dad_timer_preserves_resCapInv run kept).1
+    | unsendable run => exact unsendable6_preserves_resCapInv kept run
+    | neighbour read held run =>
+      have inside := (List.getElem?_eq_some_iff.mp read).1
+      exact neighbour_timer_preserves_resCapInv kept (by simpa using inside) read rfl held rfl rfl run
+    | router _ _ _ _ drop run =>
+      exact routers_changed_preserves_resCapInv run (resCapInv_frame kept rfl (drop_router_cache drop) (le_refl _))
+    | due _ => exact resCapInv_frame kept rfl rfl (le_refl _)
 
 private theorem resolve6_now_preserves_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
     (hr : ResCapInv s) (h : discovery.Link.resolve6_now Mem s now addr = ok s') :

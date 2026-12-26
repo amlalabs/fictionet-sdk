@@ -136,7 +136,8 @@ theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink
           by_cases hjp : j = place.val
           · subst hjp; rw [List.getElem_set_self]
             have hlive_n : n.failed = false := live_of_want inv (List.mem_of_getElem? hn_get) hnz hwn_nz
-            refine { since_eq := fun _ => by simp [n1, q']
+            refine { since_eq := fun _ _ => by simp [n1, q']
+                     since_owed := fun _ => by simp [n1, q', s']
                      since_le := by simp [s', n1]
                      sent_eq := fun _ => by simp [n1, q', hsent1_val, hn_cf.sent_eq hlive_n]
                      sent_le := by simp [n1, hsent1_val]; omega

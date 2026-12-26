@@ -3,6 +3,7 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Core.Results
+import LinkLayer.Lemmas.Nd.Core.NextDue.Scheduling
 import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Nd.Wire.Write
@@ -238,7 +239,7 @@ theorem emit_dad_spec
   have hownArr'_val : ownArr'.val = s.nd.own.val.set idx.val o' := by
     dsimp only [ownArr']; rw [arrayMutBack_val _ _ (by rw [hs4_val, List.length_set, hown4]; simp), hs4_val]
   let s_mid : ArrayLink := { s with nd := { s.nd with own := ownArr' } }
-  obtain ⟨due', hdue', hdue'_bound⟩ := next_due_spec s_mid inv.own_len_le
+  obtain ⟨due', hdue', hdue'_bound, -⟩ := LinkLayerNdCore.next_due_spec s_mid inv.own_len_le
   let s' : ArrayLink := { s with nd := { s.nd with own := ownArr' }, due := due' }
   have hrun : discovery.Link.emit_dad Mem s s.now idx out = ok (s', out') := by
     unfold discovery.Link.emit_dad

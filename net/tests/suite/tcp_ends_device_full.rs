@@ -492,3 +492,63 @@ fn a_connection_put_off_behind_a_refused_arp_request_ends_too() {
         assert!(end.is_some());
     }
 }
+
+/// A removed socket in TIME-WAIT frees its place when two MSL end in a poll
+/// whose link frame the device refuses, with no other TCP work in that poll.
+#[test]
+fn a_removed_time_wait_socket_frees_its_place_behind_a_refused_frame() {
+    let mut wire = Wire::new(Medium::Ethernet);
+    let mut net = Net::builder(super::net_config_of(
+        HardwareAddress::Ethernet(EthernetAddress(OWN_MAC)),
+        1,
+        1,
+    ))
+    .limits(Limits::new().tcp(1, 4096, 4096).udp(1, 8, 8192))
+    .build(&mut wire, Instant::ZERO)
+    .unwrap();
+    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+        .unwrap();
+    net.learn_neighbour4(Ipv4Address::new(10, 0, 0, 9), EthernetAddress(PEER_MAC));
+    let mut host = Host { net, wire };
+    let (stream, next) = host.open(40_000);
+    host.net.tcp_mut(&stream).shutdown().unwrap();
+    host.poll(10);
+    host.arrives(&segment(
+        40_000,
+        ISS.wrapping_add(1),
+        next.wrapping_add(1),
+        FIN | ACK,
+    ));
+    host.poll(11);
+    assert_eq!(host.state(&stream), State::TimeWait);
+    host.net.close(stream).unwrap();
+    host.poll(12);
+    // The single TCP place is still held by the removed TIME-WAIT row.
+    assert!(matches!(
+        host.net
+            .connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 80), 40_001),
+        Err(Error::Full)
+    ));
+    // Queue an ARP request before two MSL end so the sending poll refuses the
+    // link's ARP reply before TCP's turn runs.
+    let at = 11 + TWO_MSL + 2;
+    host.wire.rx.push(arp(1));
+    while !host.wire.rx.is_empty() {
+        let _ = host
+            .net
+            .poll_ingress_single(Instant::from_millis(at - 1), &mut host.wire);
+    }
+    host.wire.tx.clear();
+    host.wire.room = 0;
+    let _ = host
+        .net
+        .poll_egress(Instant::from_millis(at), &mut host.wire);
+    assert!(!host.wire.refused.is_empty());
+    // Two MSL ran out in `InterfaceOf::full`, so `finish_egress_poll` must have
+    // swept the leaving row and freed its place.
+    let reopened = host
+        .net
+        .connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 80), 40_001)
+        .expect("removed TIME-WAIT socket should have freed its place");
+    host.net.close(reopened).unwrap();
+}

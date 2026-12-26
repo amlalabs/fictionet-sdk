@@ -71,7 +71,7 @@ variable {c₀ : _root_.Link.Calls.Config} {cs next : LinkConfigState} {t : Nat}
 host may have. -/
 private structure InTime (c₀ : _root_.Link.Calls.Config) (cs : LinkConfigState) (t : Nat) : Prop where
   met : cs.state.nd.missedDeadline = false
-  due : ¬ cs.state.nd.Overdue (effectiveConfig c₀ cs) t
+  due : ¬ Late (effectiveConfig c₀ cs) cs.state.nd t
   hosts : ∀ o ∈ cs.state.nd.own,
     isUnspecified o.address = false ∧ isLoopback o.address = false ∧ isMulticast o.address = false
 

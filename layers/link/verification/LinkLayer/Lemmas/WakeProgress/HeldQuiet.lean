@@ -42,7 +42,7 @@ theorem not_overdue_next_of_held {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have htr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
   obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hdef
   have hb' : q.nd.deferrals (s.now.val + 1 - 1) = some b := by simpa using hb
-  rintro ⟨-, ⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, hlt, hmv⟩ | ⟨sol, hsol, hany, hready, hlt, hmv⟩ | ⟨a, d, hrt, hlt⟩⟩
+  rintro ⟨-, ⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, sends, hlt, hmv⟩ | ⟨sol, hsol, hany, hready, hlt, hmv⟩ | ⟨a, d, hrt, hlt⟩⟩
   · -- Case 1: tentative address DAD timer
     unfold _root_.Link.Calls.NdState.test at htest
     rw [List.findSome?_eq_some_iff] at htest
@@ -98,15 +98,13 @@ theorem not_overdue_next_of_held {c : _root_.Link.Calls.Config} {s : ArrayLink}
       simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hn_pred
       obtain ⟨hnz, haeq⟩ := hn_pred
       have n_cf := inv.cache_fields n hn_mem hnz
-      have hsince := n_cf.since_eq
       have hwn_reach := n_cf.want_ns_sent
-      replace hsince := hsince hlive
       obtain ⟨hc_del, hc_ip⟩ := hcache n hn_mem hnz hlive
       rcases hcase with ⟨hr, hlt⟩ | ⟨hr, hnotM, hnotU, hlt⟩
       · cases hnr : n.entry.reach <;> simp [readEntry, readReach, hnr] at hr
         have hlt_d := hc_del hnr
         have hdp : delayFirstProbeTime = 5000 := rfl
-        rw [← haeq, ← hsince, hdp] at hlt; omega
+        rw [← haeq, ← n_cf.settled_since hlive (by simp [hnr]), hdp] at hlt; omega
       · have hwn : n.want_ns = .Nothing := by
           have hbz : (n.address == 0#u128) = false := beq_false_of_ne hnz
           cases hwn' : n.want_ns with
@@ -127,15 +125,15 @@ theorem not_overdue_next_of_held {c : _root_.Link.Calls.Config} {s : ArrayLink}
             exact absurd (inv.owedNs_perm.mem_iff.mpr hmem_f) hnotU
         cases hnr : n.entry.reach <;> simp [readEntry, readReach, hnr] at hr
         · have hlt_r := hc_ip (Or.inl hnr) hwn
-          rw [← haeq, ← hsince, hret_eq] at hlt; omega
+          rw [← haeq, ← n_cf.since_eq hlive hwn, hret_eq] at hlt; omega
         · have hlt_r := hc_ip (Or.inr hnr) hwn
-          rw [← haeq, ← hsince, hret_eq] at hlt; omega
+          rw [← haeq, ← n_cf.since_eq hlive hwn, hret_eq] at hlt; omega
   · -- Case 3: owedNs, moved when an address was assigned at the "later",
     -- else due no earlier than the link's time (`NsLate`)
     cases b with
     | true => exact hmv ⟨true, hb', by omega, rfl⟩
     | false =>
-      have hdue := late hb (a, act) hmem
+      have hdue := late hb sends (a, act) hmem
       have hslack := inv.timerSlack_eq
       unfold LinkLayerProgress.nsDue at hdue
       dsimp only at hdue hlt

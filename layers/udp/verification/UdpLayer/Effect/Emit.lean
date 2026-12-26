@@ -100,4 +100,30 @@ theorem emit_spec {s : Udp X M P R AD} {row : Usize} {sock : Socket M P} {back :
   all_goals simp [lift, firstBoots, sourceRead, reads.slot, reads.front, reads.total, sized, entry, named,
     begins, reads.octets, tail, copies, seals, pops, reads.next, remote, localAddr, waitAfter]
 
+/-- Every run of `emit` writes the chosen row alone, and leaves a socket there put off or not as it was. -/
+theorem emit_run {s s' : Udp X M P R AD} {now : U64} {out out' : Slice U8}
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out = ok (s', out')) :
+    s'.deferred_at = s.deferred_at ∧ ∃ slot back new, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows s.chosen = ok (slot, back) ∧
+      s'.rows = back new ∧ new.map (·.deferred) = slot.map (·.deferred) := by
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨slot, back⟩, row, run⟩ := Library.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  cases slot with
+  | none => cases (Library.ok_pair_inj run).1; exact ⟨rfl, _, _, _, row, rfl, rfl⟩
+  | some _ =>
+    obtain ⟨head, _, run⟩ := Library.bind_ok_inv run
+    cases head with
+    | none => cases (Library.ok_pair_inj run).1; exact ⟨rfl, _, _, _, row, rfl, rfl⟩
+    | some _ =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      split at run
+      · cases (Library.ok_pair_inj run).1; exact ⟨rfl, _, _, _, row, rfl, rfl⟩
+      · iterate 3 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+        simp only [uncurry_apply_pair] at run
+        iterate 3 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        cases (Library.ok_pair_inj run).1
+        exact ⟨rfl, _, _, _, row, rfl, rfl⟩
+
 end UdpLayerSim

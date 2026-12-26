@@ -1,5 +1,5 @@
 import LinkLayer.Lemmas.Progress.Passed
-import LinkLayer.Inv.State.Invariant
+import LinkLayer.Inv.State.Awaits
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Arp.Emit
@@ -217,7 +217,7 @@ theorem wake_before_timers {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [hvars]
   have htr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
   refine ⟨hready_eq.1, ?_⟩
-  rintro (⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, hlt⟩ | ⟨a, d, hrt, hlt⟩)
+  rintro (⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, sends, hlt⟩ | ⟨a, d, hrt, hlt⟩)
   · -- Case 1: tentative address DAD timer
     unfold _root_.Link.Calls.NdState.test at htest
     rw [List.findSome?_eq_some_iff] at htest
@@ -292,14 +292,13 @@ theorem wake_before_timers {c : _root_.Link.Calls.Config} {s : ArrayLink}
       obtain ⟨hnz, haeq⟩ := hn_pred
       have hdb := (inv.due_bound.2.2.1 n hn_mem hnz).1
       have n_cf := inv.cache_fields n hn_mem hnz
-      have hsince := n_cf.since_eq hlive
       have hdl := n_cf.deadline_eq hlive
       rcases hcase with ⟨hr, hlt⟩ | ⟨hr, hnotM, hnotU, hlt⟩
       · cases hnr : n.entry.reach <;> simp [readEntry, readReach, hnr] at hr
         simp only [cacheDeadline, hnr] at hdl
         have ht_le := hdue_bound _ (hdl ▸ hdb)
         have hdp : delayFirstProbeTime = 5000 := rfl
-        rw [← haeq, ← hsince, hdp] at hlt
+        rw [← haeq, ← n_cf.settled_since hlive (by simp [hnr]), hdp] at hlt
         omega
       · have hwn : n.want_ns = .Nothing := by
           have hbz : (n.address == 0#u128) = false := beq_false_of_ne hnz
@@ -324,7 +323,7 @@ theorem wake_before_timers {c : _root_.Link.Calls.Config} {s : ArrayLink}
         cases hnr : n.entry.reach <;> simp [readEntry, readReach, hnr] at hr <;>
         · simp only [cacheDeadline, hnr, hwn] at hdl
           have ht_le := hdue_bound _ (hdl ▸ hdb)
-          rw [← haeq, ← hsince, hret_eq] at hlt
+          rw [← haeq, ← n_cf.since_eq hlive hwn, hret_eq] at hlt
           omega
   · -- Case 3: owedNs
     have hmem_f := inv.owedNs_perm.mem_iff.mp hmem
@@ -341,9 +340,10 @@ theorem wake_before_timers {c : _root_.Link.Calls.Config} {s : ArrayLink}
         · exact hn_eq.1
         · exact hn_eq.1
       have hdb := (inv.due_bound.2.2.1 n hn_mem hnz).2 hwn
+      rw [nsDueAt_sends (inv.awaitsTest_iff.not.mpr sends)] at hdb
       have ht_le := hdue_bound _ hdb
-      have hsn : n.since.val = q.nd.since a :=
-        haeq ▸ (inv.cache_fields n hn_mem hnz).since_eq (LinkLayerNdCore.live_of_want inv hn_mem hnz hwn)
+      have hsn : n.since.val ≤ q.nd.since a :=
+        haeq ▸ ((inv.cache_fields n hn_mem hnz).since_owed (LinkLayerNdCore.live_of_want inv hn_mem hnz hwn)).1
       have hwr_le : whenReady n.ns_spaced_from s.nd.retrans_ms.val ≤
           q.nd.since a + s.nd.retrans_ms.val := by
         cases hl : n.ns_spaced_from with
@@ -448,6 +448,19 @@ theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [hring_nil] at hnodrop; simp [owedNds] at hnodrop; exact hnodrop
   have howedNa_nil : q.nd.owedNa = [] := by
     rw [hlive_nil] at hperm; exact hperm.symm.nil_eq.symm
+  have untested : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state ≠ .Tentative := by
+    intro i hi_len o' ho'_get hs'
+    have hdb := inv.due_bound.2.1 i hi_len o' ho'_get hs'
+    have i_dad := inv.own_dad_inv i hi_len o' ho'_get hs'
+    have hsent_le := i_dad.sent_le
+    by_cases h0 : o'.dad.sent.val = 0
+    · have hdl := (i_dad.unsent h0).2; unfold activeAt at hdl; omega
+    · have hdl := (i_dad.sent_once (by omega)).2.2; unfold activeAt at hdl; omega
+  have sends : ¬ awaitsTest s.nd := by
+    rintro ⟨-, o, member, state⟩
+    obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
+    have inside : i < s.nd.own_len.val := by simp at inside; omega
+    exact untested i inside _ (by rw [← List.getElem?_take_of_lt inside]; exact List.getElem?_eq_getElem _) state
   have howedNs_nil : q.nd.owedNs = [] := by
     apply List.eq_nil_iff_forall_not_mem.mpr
     intro p hp
@@ -460,6 +473,7 @@ theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : ArrayLink}
       simp only [hbz, Bool.false_eq_true, ↓reduceIte] at hn_eq
       have hwn : n.want_ns ≠ .Nothing := by intro h; rw [h] at hn_eq; cases hn_eq
       have hdb := (inv.due_bound.2.2.1 n hn_mem hnz).2 hwn
+      rw [nsDueAt_sends sends] at hdb
       unfold activeAt at hdb; omega
   refine ⟨⟨harp_owed_nil, htable_fresh⟩, howedUp_nil, hnm, fun _ =>
     ⟨howedNa_nil, howedNs_nil, ?_, ?_, ?_, ?_⟩⟩
@@ -476,15 +490,7 @@ theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : ArrayLink}
       refine ⟨i, hi1, ?_⟩
       rw [List.getElem?_eq_getElem hi2, ← hget, List.getElem_take]
     cases hs' : o'.state with
-    | Tentative =>
-      have hdb := inv.due_bound.2.1 i hi_len o' ho'_get hs'
-      have i_dad := inv.own_dad_inv i hi_len o' ho'_get hs'
-      have hsent_le := i_dad.sent_le
-      have hsent0 := i_dad.unsent
-      have hsent1 := i_dad.sent_once
-      by_cases h0 : o'.dad.sent.val = 0
-      · have hdl := (hsent0 h0).2; unfold activeAt at hdl; omega
-      · have hdl := (hsent1 (by omega)).2.2; unfold activeAt at hdl; omega
+    | Tentative => exact absurd hs' (untested i hi_len o' ho'_get)
     | Assigned =>
       simp only [hs', Option.some.injEq] at ho'_eq
       subst ho'_eq; simp at hst
@@ -516,12 +522,12 @@ theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : ArrayLink}
         cases hwn : n.want_ns with
         | Nothing => simp only [cacheDeadline, hr, hwn, activeAt] at hdl; omega
         | Multicast | Unicast =>
-          have h2 := hdb2 (by rw [hwn]; intro h; cases h); unfold activeAt at h2; omega
+          have h2 := hdb2 (by rw [hwn]; intro h; cases h); rw [nsDueAt_sends sends] at h2; unfold activeAt at h2; omega
       | Probe =>
         cases hwn : n.want_ns with
         | Nothing => simp only [cacheDeadline, hr, hwn, activeAt] at hdl; omega
         | Multicast | Unicast =>
-          have h2 := hdb2 (by rw [hwn]; intro h; cases h); unfold activeAt at h2; omega
+          have h2 := hdb2 (by rw [hwn]; intro h; cases h); rw [nsDueAt_sends sends] at h2; unfold activeAt at h2; omega
   · -- No routers: a listed one would make `due` finite
     intro a
     rw [inv.routers_eq]
