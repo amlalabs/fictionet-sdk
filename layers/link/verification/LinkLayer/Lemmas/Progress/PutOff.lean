@@ -87,6 +87,11 @@ theorem runs_putOff {start : _root_.Link.Calls.State → Prop} {events : List _r
 noncomputable def startEvents (n : _root_.Link.Calls.NdState) (t : Nat) : List _root_.Link.Calls.Ev :=
   .tick t :: putOffs t (waiting n)
 
+theorem mem_startEvents {e : _root_.Link.Calls.Ev} (member : e ∈ startEvents n t) :
+    e = .tick t ∨ ∃ a act, e = .nsUnsendable t a act := by
+  simp only [startEvents, putOffs, List.mem_cons, List.mem_map] at member
+  exact member.imp_right fun ⟨p, _, same⟩ => ⟨p.1, p.2, same.symm⟩
+
 /-- The state a call starts from. -/
 noncomputable def started (q : _root_.Link.Calls.State) (t : Nat) (missed : Bool) : _root_.Link.Calls.State :=
   { q.at t with nd := { putOff q.nd t (waiting q.nd) with missedDeadline := missed } }

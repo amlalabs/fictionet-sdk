@@ -118,24 +118,15 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     obtain ⟨m, hstep⟩ := hstep
     have hm := hstep.missed
     obtain rfl := hstep.next
-    refine ⟨missedAt_false hm hnm hnod, fun ⟨hen, hc⟩ => ?_,
-      ⟨fun b act' hmb => hmatch.1 b act' (List.mem_of_mem_erase hmb), hmatch.2⟩⟩
-    rcases hc with h1 | ⟨b, en, hcb, hcase⟩ | ⟨b, act', hmb, hlt⟩ | h4
-    · exact hnod ⟨hen, Or.inl h1⟩
-    · by_cases hbt : b = target
-      · subst hbt; simp only [↓reduceIte] at hcase
-        rcases hcase with ⟨_, hlt⟩ | ⟨_, _, _, hlt⟩ <;> omega
-      · apply hnod; refine ⟨hen, Or.inr (Or.inl ⟨b, en, hcb, ?_⟩)⟩
-        rcases hcase with ⟨hr, hlt⟩ | ⟨hr, hnM, hnU, hlt⟩
-        · exact Or.inl ⟨hr, by simpa [hbt] using hlt⟩
-        · refine Or.inr ⟨hr, fun h => hnM ?_, fun h => hnU ?_, by simpa [hbt] using hlt⟩
-          · exact List.mem_erase_of_ne (fun e => hbt (Prod.mk.inj e).1) |>.mpr h
-          · exact List.mem_erase_of_ne (fun e => hbt (Prod.mk.inj e).1) |>.mpr h
-    · by_cases hbt : b = target
-      · subst hbt; simp only [↓reduceIte] at hlt; omega
-      · apply hnod
-        exact ⟨hen, Or.inr (Or.inr (Or.inl ⟨b, act', List.mem_of_mem_erase hmb, by simpa [hbt] using hlt⟩))⟩
-    · exact hnod ⟨hen, Or.inr (Or.inr (Or.inr h4))⟩
+    exact ⟨missedAt_false hm hnm hnod, fun late =>
+      hnod (late_after_refresh_since (m := m) late), hmatch⟩
+  | nsEnds t' target =>
+    have ht' : t' = t := htime_eq t' rfl; subst t'
+    replace hstep := LinkStep.nsEnds_iff.mp hstep
+    obtain ⟨m, en, hstep⟩ := hstep
+    have hm := hstep.missed
+    obtain rfl := hstep.next
+    exact ⟨missedAt_false hm hnm hnod, fun late => hnod (overdue_after_collect (m := m) late), hmatch.forgotten t target⟩
   | dadEnd t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.dadEnd_iff.mp hstep
@@ -309,69 +300,15 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     have hrc := hstep.collectable
     have hm := hstep.missed
     obtain rfl := hstep.next
-    refine ⟨missedAt_false hm hnm hnod, fun ⟨hen, hc⟩ => hnod ⟨hen, ?_⟩, ?_⟩
-    · rcases hc with h1 | ⟨b, en', hcb, hcase⟩ | ⟨b, act, hmb, hlt⟩ | ⟨sol, hsol, hany, hr, hlt⟩ | h5
-      · exact Or.inl h1
-      · by_cases hba : b = a
-        · subst hba; simp [_root_.Link.Calls.NdState.setEntry] at hcb
-        · refine Or.inr (Or.inl ⟨b, en', by simpa [_root_.Link.Calls.NdState.setEntry, hba] using hcb, ?_⟩)
-          rcases hcase with ⟨hr', hlt'⟩ | ⟨hr', hnM, hnU, hlt'⟩
-          · exact Or.inl ⟨hr', by simpa [_root_.Link.Calls.NdState.setEntry, hba] using hlt'⟩
-          · exact Or.inr ⟨hr', fun h => hnM (by simpa [_root_.Link.Calls.NdState.setEntry, hba] using h),
-              fun h => hnU (by simpa [_root_.Link.Calls.NdState.setEntry, hba] using h),
-              by simpa [_root_.Link.Calls.NdState.setEntry, hba] using hlt'⟩
-      · refine Or.inr (Or.inr (Or.inl ⟨b, act, ?_, ?_⟩))
-        · have hm' : (b, act) ∈ q.nd.owedNs ∧ b ≠ a := by
-            simpa [_root_.Link.Calls.NdState.setEntry] using hmb
-          exact hm'.1
-        · have hba : b ≠ a := by
-            have hm' : (b, act) ∈ q.nd.owedNs ∧ b ≠ a := by simpa [_root_.Link.Calls.NdState.setEntry] using hmb
-            exact hm'.2
-          simpa [_root_.Link.Calls.NdState.setEntry, hba] using hlt
-      · refine Or.inr (Or.inr (Or.inr (Or.inl ⟨sol, hsol, hany, ?_, hlt⟩)))
-        rcases hr with hu | hcr
-        · exact Or.inl hu
-        · right
-          by_cases hsa : sol.ip.src = a
-          · rw [hsa] at hcr; simp [_root_.Link.Calls.NdState.setEntry] at hcr
-          · simpa [_root_.Link.Calls.NdState.setEntry, hsa] using hcr
-      · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
-    · refine ⟨fun b act hmb => ?_, hmatch.2⟩
-      have hm' : (b, act) ∈ q.nd.owedNs ∧ b ≠ a := by simpa [_root_.Link.Calls.NdState.setEntry] using hmb
-      simpa [_root_.Link.Calls.NdState.setEntry, hm'.2] using hmatch.1 b act hm'.1
+    exact ⟨missedAt_false hm hnm hnod, fun late => hnod (overdue_after_collect (m := m) late), hmatch.forgotten t a⟩
   | evict t' cl a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.evict_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hm_f := missedAt_false hstep.missed hnm hnod
-    have hset_nod : ¬ Late c ({ q.nd.setEntry t a none false with missedDeadline := m } : _root_.Link.Calls.NdState) t := by
-      rintro ⟨hen, hc⟩; apply hnod; refine ⟨hen, ?_⟩
-      rcases hc with h1 | ⟨b, en', hcb, hcase⟩ | ⟨b, act, hmb, hlt⟩ | ⟨sol, hsol, hany, hr, hlt⟩ | h5
-      · exact Or.inl h1
-      · by_cases hba : b = a
-        · subst hba; simp [_root_.Link.Calls.NdState.setEntry] at hcb
-        · refine Or.inr (Or.inl ⟨b, en', by simpa [_root_.Link.Calls.NdState.setEntry, hba] using hcb, ?_⟩)
-          rcases hcase with ⟨hr', hlt'⟩ | ⟨hr', hnM, hnU, hlt'⟩
-          · exact Or.inl ⟨hr', by simpa [_root_.Link.Calls.NdState.setEntry, hba] using hlt'⟩
-          · exact Or.inr ⟨hr', fun h => hnM (by simpa [_root_.Link.Calls.NdState.setEntry, hba] using h),
-              fun h => hnU (by simpa [_root_.Link.Calls.NdState.setEntry, hba] using h),
-              by simpa [_root_.Link.Calls.NdState.setEntry, hba] using hlt'⟩
-      · refine Or.inr (Or.inr (Or.inl ⟨b, act, ?_, ?_⟩))
-        · exact (by simpa [_root_.Link.Calls.NdState.setEntry] using hmb : (b, act) ∈ q.nd.owedNs ∧ b ≠ a).1
-        · have hba := (by simpa [_root_.Link.Calls.NdState.setEntry] using hmb : (b, act) ∈ q.nd.owedNs ∧ b ≠ a).2
-          simpa [_root_.Link.Calls.NdState.setEntry, hba] using hlt
-      · refine Or.inr (Or.inr (Or.inr (Or.inl ⟨sol, hsol, hany, ?_, hlt⟩)))
-        rcases hr with hu | hcr
-        · exact Or.inl hu
-        · right
-          by_cases hsa : sol.ip.src = a
-          · rw [hsa] at hcr; simp [_root_.Link.Calls.NdState.setEntry] at hcr
-          · simpa [_root_.Link.Calls.NdState.setEntry, hsa] using hcr
-      · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
-    have hset_match : OwedNsMatched { q.nd.setEntry t a none false with missedDeadline := m } := by
-      refine ⟨fun b act hmb => ?_, hmatch.2⟩
-      have hm' : (b, act) ∈ q.nd.owedNs ∧ b ≠ a := by simpa [_root_.Link.Calls.NdState.setEntry] using hmb
-      simpa [_root_.Link.Calls.NdState.setEntry, hm'.2] using hmatch.1 b act hm'.1
+    have hset_nod : ¬ Late c ({ q.nd.setEntry t a none false with missedDeadline := m } : _root_.Link.Calls.NdState) t :=
+      fun late => hnod (overdue_after_collect (m := m) late)
+    have hset_match : OwedNsMatched { q.nd.setEntry t a none false with missedDeadline := m } := hmatch.forgotten t a
     have hb := hstep.body
     cases cl with
     | peer =>
@@ -418,14 +355,14 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     obtain ⟨m, hstep⟩ := hstep
     have hm := hstep.missed
     obtain ⟨_, _, rfl⟩ := hstep.next_eq
-    exact ⟨missedAt_false hm hnm hnod, fun h => hnod (_root_.Link.Calls.overdue_of_routers_sub c q.nd t (fun x => if x = a then none else q.nd.routers x) (q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch⟩
+    exact ⟨missedAt_false hm hnm hnod, fun h => hnod (late_after_routers_sub (dest := q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch⟩
   | routerExpires t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.routerExpires_iff.mp hstep
     obtain ⟨_, m, hstep⟩ := hstep
     have hm := hstep.missed
     obtain ⟨_, _, rfl⟩ := hstep.next_eq
-    exact ⟨missedAt_false hm hnm hnod, fun h => hnod (_root_.Link.Calls.overdue_of_routers_sub c q.nd t (fun x => if x = a then none else q.nd.routers x) (q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch⟩
+    exact ⟨missedAt_false hm hnm hnod, fun h => hnod (late_after_routers_sub (dest := q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch⟩
   | age t' own' reports =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.age_iff.mp hstep

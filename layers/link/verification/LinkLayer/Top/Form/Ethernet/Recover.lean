@@ -47,7 +47,7 @@ theorem linkConfig_dropped_not_recoverable {c₀ : _root_.Link.Calls.Config}
   intro t ht
   rcases hdrop x hx with ⟨⟨-, hany⟩, hm | ⟨hready, hlt, hnod⟩⟩
   · exact linkConfig_missedDeadline_not_recoverable hrun hm t
-  · have hod : Late (effectiveConfig c₀ cs) cs.state.nd t := by
+  · have hod : cs.state.nd.Overdue (effectiveConfig c₀ cs) t := by
       refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hany, hready, ?_, ?_⟩)))⟩
       · exact hperm.mem_iff.mpr (List.mem_append_left live hx)
       · have hmax : maxAnycastDelayTime = 1000 := rfl; omega
@@ -59,34 +59,15 @@ theorem linkConfig_not_overdue_finishes {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {cs : LinkConfigState} {t : Nat}
     (inv : StateInv (effectiveConfig c₀ cs) s cs.state)
     (hnm : cs.state.nd.missedDeadline = false)
-    (hnod : ¬ Late (effectiveConfig c₀ cs) cs.state.nd t)
+    (hnod : ¬ cs.state.nd.Overdue (effectiveConfig c₀ cs) t)
     (hclk : cs.state.arp.clock ≤ t)
     {live : List _root_.Link.Calls.Solicited}
     (hperm : cs.state.nd.owedNa.Perm live)
     (hnodrop : List.Forall₂ (NdNaRel (effectiveConfig c₀ cs) cs.state s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live) :
     Finishes c₀ cs t := by
-  let c := effectiveConfig c₀ cs
-  obtain ⟨ext1, hown1, htime1, hrun1⟩ :=
-    LinkLayerProgress.drain_arp_owed inv.bareIp_false cs.state.arp.owed.length cs.state rfl
-      (LinkLayerProgress.arp_owed_encodable_of_stateInv inv)
-  obtain ⟨dom, rdom, si⟩ := LinkLayerProgress.stateInv_to_simInv inv hnm hnod hclk hperm hnodrop
-  obtain ⟨ext2, q_fin, sim_finish_post⟩ :=
-    LinkLayerProgress.sim_finish inv.answerOnlyKnownNs_eq
-      (fun k hk => by rw [inv.maxResolutionOwedUp_eq] at hk; cases hk; decide)
-      (LinkLayerProgress.simRank dom { cs.state with arp := { cs.state.arp with owed := [] } } +
-        LinkLayerProgress.simRouters rdom { cs.state with arp := { cs.state.arp with owed := [] } })
-      { cs.state with arp := { cs.state.arp with owed := [] } } t (le_refl _) si
-  refine ⟨ext1 ++ ext2, q_fin, ?_, ?_, LinkLayerProgress.runs_append hrun1 sim_finish_post.runs,
-    sim_finish_post.done⟩
-  · intro e he
-    rcases List.mem_append.mp he with h1 | h2
-    · exact hown1 e h1
-    · exact sim_finish_post.own e h2
-  · intro e he t' ht'
-    rcases List.mem_append.mp he with h1 | h2
-    · rw [htime1 e h1] at ht'; cases ht'
-    · exact sim_finish_post.from_at e h2 t' ht'
+  obtain ⟨ext, fin, post⟩ := LinkLayerProgress.settled_finishes inv hnm hnod hclk hperm hnodrop
+  exact ⟨ext, fin, post.own, post.from_at, post.runs, post.done⟩
 
 /-- `At` for mapped normal events from per-event time bounds. -/
 theorem linkConfig_at_of_normal_time_eq {c₀ : _root_.Link.Calls.Config}
@@ -120,7 +101,7 @@ theorem linkConfig_onTime_of_cleanAt {c₀ : _root_.Link.Calls.Config}
     cases hm : cs.state.nd.missedDeadline
     · rfl
     · exact absurd hrec (linkConfig_missedDeadline_not_recoverable hrun hm t')
-  have hnod : ¬ Late (effectiveConfig c₀ cs) cs.state.nd t' := fun hod =>
+  have hnod : ¬ cs.state.nd.Overdue (effectiveConfig c₀ cs) t' := fun hod =>
     linkConfig_overdue_not_recoverable hrun hod
       (no_deferral_of_quiet inv quiet hnm hclk_pre hod) hrec
   obtain ⟨dropped, live, hperm, hdrop, hlive⟩ := inv.owed_nd_rel

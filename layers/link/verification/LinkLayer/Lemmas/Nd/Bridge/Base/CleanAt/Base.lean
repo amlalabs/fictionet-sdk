@@ -22,7 +22,7 @@ consumed by `LinkLayerTop`:
 6. `resolve6_top_spec`: `discovery.Link.resolve6` with `CleanAt`, `Busy`, and `wake ≠ U64.max`.
 7. `arrive_dispatch_top_spec`: `linkTakes.arrive` with `CleanAt` and `Owes` on full queues.
 
-This file: `result_bind_eq_ok`, `CleanAt`, `cleanAt_of_not_overdue`, `missedAt_false`, `exists_missedAt`, `overdue_with_missed_iff`, and more. -/
+This file: `result_bind_eq_ok`, `CleanAt`, `cleanAt_of_not_overdue`, `missedAt_false`, `overdue_with_missed_iff`, and more. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdCore
@@ -75,13 +75,7 @@ theorem missedAt_false {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdS
   | true =>
     rcases hm.mp hm_b with h1 | h2
     · rw [hnm] at h1; cases h1
-    · exact absurd h2 hnod
-
-theorem exists_missedAt (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
-    (t : Nat) : ∃ m : Bool, _root_.Link.Calls.missedAt c n t m := by
-  by_cases h : n.missedDeadline = true ∨ Late c n t
-  · exact ⟨true, ⟨fun _ => h, fun _ => rfl⟩⟩
-  · exact ⟨false, ⟨(fun hf => by cases hf), fun h' => absurd h' h⟩⟩
+    · exact absurd (.of_overdue h2) hnod
 
 /-- Helper: `Overdue` is unchanged when only `missedDeadline` is updated to `false`. -/
 theorem overdue_with_missed_iff (c : _root_.Link.Calls.Config)
@@ -131,6 +125,13 @@ def OwedNsMatched (n : _root_.Link.Calls.NdState) : Prop :=
     (act = .multicastNs ∧ (n.cache a).any (·.reach == .incomplete) = true) ∨
     (act = .unicastNs ∧ (n.cache a).any (·.reach == .probe) = true)) ∧
   n.own.Pairwise (fun x y => x.address ≠ y.address)
+
+/-- What is owed still matches once an entry goes with its own. -/
+theorem OwedNsMatched.forgotten {n : _root_.Link.Calls.NdState} (matched : OwedNsMatched n) (t : Nat)
+    (a : _root_.Link.Nd.Ip6) : OwedNsMatched (n.setEntry t a none false) := by
+  refine ⟨fun b act owed => ?_, matched.2⟩
+  have owed : (b, act) ∈ n.owedNs ∧ b ≠ a := by simpa [_root_.Link.Calls.NdState.setEntry] using owed
+  simpa [_root_.Link.Calls.NdState.setEntry, owed.2] using matched.1 b act owed.1
 
 theorem owedNsMatched_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) : OwedNsMatched q.nd := by
