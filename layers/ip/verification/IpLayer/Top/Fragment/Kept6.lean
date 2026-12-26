@@ -108,16 +108,13 @@ theorem reasonedStep6 {p : List UInt8} {destination : U128} (to_ : destination6 
 theorem frag6_told {cfg : HostConfig} {ch : Choices} {q q' : Whole.State} {t : Nat} {p : List UInt8} {group : Bool}
     {position field : Nat} (step : Whole.Step cfg ch q (.frag6 t p group position field) q')
     (loopback : q.loopback = cfg.loopback) (some_ : (piece6 p (limit6 p) position).bytes ≠ []) (near : position ≤ 128)
-    (fits : (piece6 p (limit6 p) position).finish ≤ room6 cfg q)
-    (slot : (q.reasm.filter fun e => decide (e.1 ≠ .v6 (source6 p) (destination6 p) (fragId p position))).length < q.slots) :
-    ¬ Dropped6 cfg q.loopback p ∧ ¬ IpLayerAcceptance.Runs.FragDrop6 cfg q t p position := by
+    (fits : (piece6 p (limit6 p) position).finish ≤ room6 cfg q) :
+    ¬ Dropped6 cfg q.loopback p ∧ ¬ IpLayerAcceptance.Runs.FragDrop6 cfg q p position := by
   obtain ⟨-, well, addressed, walk, -⟩ := step
   refine ⟨not_dropped6 well addressed (.inr ⟨_, _, walk⟩) loopback ((fragment_short walk).trans_lt (by decide)), ?_⟩
-  rintro (none_ | far | ⟨long, -⟩ | ⟨absent, full, -⟩)
+  rintro (none_ | far | ⟨long, -⟩)
   · exact some_ none_
   · omega
   · omega
-  · rw [List.filter_eq_self.mpr fun e inside => by simpa using absent e inside] at slot
-    omega
 
 end IpLayerTop
