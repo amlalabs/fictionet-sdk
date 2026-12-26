@@ -209,8 +209,9 @@ theorem v6_nested_fewer (laws : MemLaws mem) {made : Slice U8} {cast : fictionet
   have less := fewer.le
   refine ⟨?_, by dsimp only; rw [fewer.count]; exact within⟩
   dsimp only at freed ⊢
-  rcases slot_for_used laws slot with rfl | ⟨_, _, none_⟩
-  · omega
+  rcases slot_for_used laws slot with found | none_
+  · have := found.le
+    omega
   · have no := v6_join_fresh laws part (reasm_bring_says laws none_ bring) join
     rw [yes] at no; cases no
 

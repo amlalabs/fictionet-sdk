@@ -158,30 +158,46 @@ def SlotSays (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (slots : Sl) 
 /-- No first fragment, and no last one. -/
 def NoEnds (slot : reasm.Slot) : Prop := slot.head = 0#usize ∧ slot.total = reasm.UNKNOWN
 
-/-- `slot_for` finds a slot of the table, or opens one with no fragment. -/
-theorem slot_for_used (laws : MemLaws mem) {key : reasm.Key} {now timeout : U64} {i : Usize}
-    (ran : v4.slot_for mem r key now timeout = ok (i, r')) :
-    r' = r ∨ (r'.count = r.count ∧ usedSlots mem r' ≤ usedSlots mem r + 1 ∧ SlotSays mem r'.slots i.val NoEnds) := by
-  suffices all : ∀ out, v4.slot_for mem r key now timeout = ok out → out.2 = r ∨
-      (out.2.count = r.count ∧ usedSlots mem out.2 ≤ usedSlots mem r + 1 ∧ SlotSays mem out.2.slots out.1.val NoEnds) from
-    all _ ran
-  have opened : ∀ {slots : Sl} {at_ : Usize} {new : reasm.Slot} {earliest : U64}, SlotSet mem r.slots at_.val new slots →
-      NoEnds new → ({ r with slots := slots, earliest := earliest } : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6).count = r.count ∧
-        usedSlots mem { r with slots := slots, earliest := earliest } ≤ usedSlots mem r + 1 ∧
-          SlotSays mem slots at_.val NoEnds := by
-    intro slots at_ new earliest set none_
-    refine ⟨rfl, ?_, fun slot read => set.here.unique read ▸ none_⟩
-    refine (Set.ncard_le_ncard (t := insert at_.val (usedAt mem r)) ?_ ((usedAt_finite r).insert _)).trans
-      (Set.ncard_insert_le _ _)
-    rintro j ⟨inside, slot, read, used⟩
-    by_cases same : at_.val = j
-    · exact .inl same.symm
-    · exact .inr ⟨inside, slot, (set.other j slot same).mp read, used⟩
-  unfold v4.slot_for reasm.Reassembly.open
+private theorem open_says (laws : MemLaws mem) {key : reasm.Key} {now timeout : U64} {i : Usize}
+    (ran : reasm.Reassembly.open mem r key now timeout = ok (i, r')) :
+    r' = r ∨ SlotSays mem r'.slots i.val NoEnds := by
+  suffices all : ∀ out, reasm.Reassembly.open mem r key now timeout = ok out →
+      out.2 = r ∨ SlotSays mem out.2.slots out.1.val NoEnds from all _ ran
+  unfold reasm.Reassembly.open
   answer_steps
   all_goals first
     | exact .inl rfl
-    | (rename_i taken _ _ index _ _ _
-       exact .inr (opened ((slot_written laws taken index).2 _) ⟨rfl, rfl⟩))
+    | exact .inr fun slot read =>
+        ((slot_written laws (by assumption) (by assumption)).2 _).here.unique read ▸ ⟨rfl, rfl⟩
+
+/-- `slot_for` finds a slot of the table and uses no new one, or opens one with no fragment. -/
+theorem slot_for_used (laws : MemLaws mem) {key : reasm.Key} {setting now : U64} {i : Usize}
+    (ran : v4.slot_for mem r key now (slotTimeout setting key.version) = ok (i, r')) :
+    SlotsFewer mem r r' ∨ SlotSays mem r'.slots i.val NoEnds := by
+  unfold v4.slot_for at ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  split at ran
+  · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    split at ran <;> cases Library.ok_inj ran <;> exact .inl (.refl _)
+  obtain ⟨⟨_, r1⟩, opened, ran⟩ := Library.bind_ok_inv ran
+  simp only [Std.uncurry_apply_pair] at ran
+  split at ran
+  · cases Library.ok_inj ran
+    rcases open_says laws opened with rfl | new
+    exacts [.inl (.refl _), .inr new]
+  · rename_i full
+    obtain ⟨found, none_⟩ := reasm_open_slots laws opened
+    cases none_ (found.count ▸ full)
+    unfold reasm.Reassembly.open_oldest at ran
+    split at ran
+    · cases Library.ok_inj ran; exact .inl (.refl _)
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    split at ran
+    · cases Library.ok_inj ran; exact .inl (.refl _)
+    obtain ⟨_, free, ran⟩ := Library.bind_ok_inv ran
+    rcases open_says laws ran with rfl | new
+    exacts [.inl (reasm_free_fewer laws free), .inr new]
 
 end IpLayerMoves
