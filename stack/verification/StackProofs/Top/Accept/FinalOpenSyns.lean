@@ -5,7 +5,6 @@ import StackProofs.Top.Accept.FinalStands
 
 NOT PROVED. `syn_gone_at_rest` and `syn_again_at_rest` read these lemmas; nothing else is in this file.
 
-* `limit_passed`: that R2 and the user timeout on TCP's record are the ones of the program, all of them passed.
 * `held_syn`: over IPv4, that only a hop without an answer loses a SYN; over IPv6 that is not settled.
 * `again_due`: what TCP's record says of the timer of the SYN that went last.
 * `on_link6`: false while IP's rules take the network of an IPv6 address under test off the link.
@@ -22,14 +21,6 @@ open StackGlue.Poll StackAccept
 
 variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program} {r : Records}
   {clock : Int} {d : Dial}
-
-theorem limit_passed (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
-    {pre post : List (Entry fictionet_interface_datagrams.IcmpMessage)} {t : Nat}
-    (current : ConnectionNow codeOffsets s r d.nm fun _ log => entries log = pre ++ .wire (.closed t .timeout) :: post)
-    (unheard : ∀ x ∈ recordOf r (tcpNameId d.nm), ¬ TcpTop.Heard x.ev)
-    (late : ∃ e ∈ pre, TcpTop.StartsWait e ∧
-      (e.time + 180001 ≤ t ∨ ∃ ms, userTimeoutNow pre = some ms ∧ e.time + ms ≤ t)) :
-    d.now + 180000000 ≤ clock ∨ ∃ wait, g.timeout d.handle = some wait ∧ d.now + wait.micros.val ≤ clock := sorry
 
 /-- A SYN of a dial that TCP has as sent and held back was lost for a local network error over IPv4 (then `lost_hop`
 says why), or there is another cause. -/

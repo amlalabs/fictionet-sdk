@@ -44,7 +44,7 @@ theorem DialSyns.opened {medium : fictionet_layer_link.Medium} {g : Program} {r 
   exact List.mem_append_left _ opened
 
 /-- An active OPEN on record is a host call that was answered with the name. -/
-private theorem call_of_opened {calls : List (TcpSettleCall × TcpSettleAnswer)} {row : Usize}
+theorem call_of_opened {calls : List (TcpSettleCall × TcpSettleAnswer)} {row : Usize}
     {la ra : addresses.Address} {lp rp : U16} {nm : fictionet_interface_streams.tcp.TcpName}
     (opened : .opened (.OpenActive row la lp ra rp) nm ∈ userCalls (tcpHostEvents calls)) :
     ∃ data out, (.inl (.OpenActive row la lp ra rp, data), .inl (.Named nm, out)) ∈ calls := by

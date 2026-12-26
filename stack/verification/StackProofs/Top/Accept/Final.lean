@@ -53,7 +53,8 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       ipHeld := .start made reached _
       stations := .start made rfl
       lost := .start s
-      timed := .start s }⟩
+      timed := .start s
+      limits := .start s }⟩
 
 /-- **The whole stack, for the steps the code made.** NOT PROVED: it rests on the open lemmas of the
 FinalOpen files. -/

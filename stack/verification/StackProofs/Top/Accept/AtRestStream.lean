@@ -102,7 +102,7 @@ private theorem Stood.answer_held (stood : Stood codeOffsets s n state m g r) (d
 theorem stream_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) :
     ∀ d ∈ g.dials, StreamGone codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
   intro d dialled window answered room gave single
-  obtain ⟨cs, c, log, named, reads, now, took, stands⟩ := stood.dial_now dialled
+  obtain ⟨cs, c, log, named, reads, now, took, stands⟩ := stood.with_.dial_now dialled
   by_cases over : ended (proj (entries log)) = true
   · have over : Over codeOffsets s r d.nm := ⟨cs, c, _, named, reads, now, took, over⟩
     exact .inr (.inl ⟨over, FinalOpen.answered_over stood rest dialled answered single over⟩)

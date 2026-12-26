@@ -9,7 +9,8 @@ TCP's rules on the record of a connection to which nothing came, and which the p
 a timeout ends it, and then three minutes passed since one of its entries, or the time that the program set
 (`over_alone`). -/
 
-open TcpProtoSpec TcpProtoSpec.HostCalls
+open TcpProtoSpec TcpProtoSpec.HostCalls TcpProtoSpec.SendStream
+open TcpLayerTopRowRecoveryKarnOnce (una_iss)
 
 set_option autoImplicit false
 

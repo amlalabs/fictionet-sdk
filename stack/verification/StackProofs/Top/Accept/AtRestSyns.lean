@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.DialNow
+import StackProofs.Top.Accept.LimitPassed
 import StackProofs.Top.Accept.LostSyn
-import TcpLayer.Top.Calls.HeardFirst
 import TcpLayer.Top.Calls.NothingLeftSyn
 import TcpLayer.Top.Join.SynOnRecord
 
@@ -30,24 +30,16 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
 private theorem no_syn_of_over (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))
     (dialled : d ∈ g.dials) (over : Over codeOffsets s r d.nm) :
     NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
-  refine .over over (or_iff_not_imp_left.mpr fun none_ => .inr ?_)
-  obtain ⟨cs, c, log, named, reads, now, took, over⟩ := over
-  obtain ⟨member, rfl⟩ := TcpTop.open_now reads named now
-  obtain ⟨k, place⟩ := List.mem_iff_getElem?.mp member
-  have unheard : ∀ x ∈ recordOf r (tcpNameId d.nm), ¬ TcpTop.Heard x.ev := by
-    have := stood.with_.heard d dialled
-    have none_ := not_not.mp none_
-    simpa using List.countP_eq_zero.mp (show (recordOf r (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) = 0 by omega)
-  obtain ⟨pre, t, post, closed, late⟩ :=
-    TcpTop.over_unheard (tcpHost_code s ▸ reads) named unheard (stood.with_.notLeft d dialled)
-      (stood.with_.records.tcpLog ▸ stood.with_.reached.tcp.1.heard_first _) place over
-  exact FinalOpen.limit_passed stood rest dialled ⟨cs, c, _, named, reads, now, took, closed⟩ unheard late
+  refine .over over (or_iff_not_imp_left.mpr fun none_ => .inr (limit_passed stood rest dialled over ?_))
+  have := stood.with_.heard d dialled
+  have none_ := not_not.mp none_
+  simpa using List.countP_eq_zero.mp (show (recordOf r (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) = 0 by omega)
 
 /-- **The SYN of every dial went out after it, or there is a reason.** -/
 theorem syn_gone_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) :
     ∀ d ∈ g.dials, SynGone codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
   intro d dialled
-  obtain ⟨cs, c, log, named, reads, now, took, stands⟩ := stood.dial_now dialled
+  obtain ⟨cs, c, log, named, reads, now, took, stands⟩ := stood.with_.dial_now dialled
   by_cases over : ended (proj (entries log)) = true
   · exact .inr (no_syn_of_over stood rest dialled ⟨cs, c, _, named, reads, now, took, over⟩)
   obtain ⟨ends, begun⟩ := stands.resolve_left over

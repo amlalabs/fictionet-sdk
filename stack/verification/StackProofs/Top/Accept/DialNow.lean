@@ -5,7 +5,7 @@ import TcpLayer.Top.Calls.SentPair
 
 /-! # The connection of a dial, as TCP's record has it now
 
-It is over, or it is between the ends of the dial and has begun (`Stood.dial_now`). What its log sent is on the record
+It is over, or it is between the ends of the dial and has begun (`StandsWith.dial_now`). What its log sent is on the record
 (`Stood.dial_sent`), and goes between those ends (`Stood.sent_pair`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -22,22 +22,22 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
   {r : Records} {d : Dial}
 
 /-- **The connection of a dial now**: over, or between the ends of the dial and begun. -/
-theorem Stood.dial_now (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials) :
+theorem StandsWith.dial_now (stands : StandsWith codeOffsets s n state m g r) (dialled : d ∈ g.dials) :
     ConnectionNow codeOffsets s r d.nm fun c log => ended (proj (entries log)) = true ∨
       (c.pair = d.toFlow.pair ∧ (phase c.agreed (proj (entries log)) ≠ .start ∨ activeOpen log = true)) := by
-  obtain ⟨_, _, _, _, opened⟩ := stood.with_.records.tcpLog ▸ stood.with_.syns.opened dialled
+  obtain ⟨_, _, _, _, opened⟩ := stands.records.tcpLog ▸ stands.syns.opened dialled
   obtain ⟨i, place⟩ := List.mem_iff_getElem?.mp opened
-  obtain ⟨cs, c, reads, now, took, stands⟩ :=
-    TcpTop.dial_now stood.with_.reached.tcp.1 codeOffsets.option (fun _ _ => rfl) place
-  have holds := stood.with_.holds
+  obtain ⟨cs, c, reads, now, took, ends⟩ :=
+    TcpTop.dial_now stands.reached.tcp.1 codeOffsets.option (fun _ _ => rfl) place
+  have holds := stands.holds
   refine ⟨cs, c, c.log, ?_, ?_, ?_,
     fun syn rest first => (took syn rest first).imp id fun shift given => .inl (shift given),
-    stands.imp_right fun ⟨ends, begun, _⟩ => ⟨ends, begun⟩⟩
-  · rw [stood.with_.records.tcpLog]
+    ends.imp_right fun ⟨ends, begun, _⟩ => ⟨ends, begun⟩⟩
+  · rw [stands.records.tcpLog]
     exact mem_names_of_conn_mem opened
-  · rw [tcpHost_code, codeOffsets_cookie, holds.tcp, holds.mtu, holds.tcpKey, holds.cookieKey, stood.with_.records.tcpLog]
+  · rw [tcpHost_code, codeOffsets_cookie, holds.tcp, holds.mtu, holds.tcpKey, holds.cookieKey, stands.records.tcpLog]
     exact reads
-  · rw [stood.with_.records.tcpLog]
+  · rw [stands.records.tcpLog]
     exact now
 
 /-- What the log of a dial holds is on the record, but the segments that came. -/
@@ -78,7 +78,7 @@ theorem Stood.sent_pair (stood : Stood codeOffsets s n state m g r) (dialled : d
   obtain ⟨_, _, _, _, opened⟩ := stood.with_.records.tcpLog ▸ stood.with_.syns.opened dialled
   exact TcpTop.sent_pair stood.with_.reached.tcp.1 opened (stood.with_.records.tcpLog ▸ entry) sent
 
-#print axioms Stood.dial_now
+#print axioms StandsWith.dial_now
 #print axioms Stood.dial_sent
 
 end StackAccept
