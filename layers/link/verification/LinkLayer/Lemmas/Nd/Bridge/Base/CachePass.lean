@@ -1,6 +1,7 @@
 import LinkLayer.Effect.Discovery.TimersLoop1
 import LinkLayer.Lemmas.Nd.Bridge.Base.CleanAt
 import LinkLayer.Lemmas.Nd.Bridge.Base.LiveRow
+import LinkLayer.Lemmas.Nd.Core.TimerRow
 import LinkLayer.Lemmas.Nd.Core.Unsendable6
 
 /-! # What the timers leave in the Neighbor Cache
@@ -62,6 +63,7 @@ theorem unsendable6_pure {s : ArrayLink} (pure : CachePure s) {place : Usize} {r
       cases (queue_up_effect Mem _ _ _ _ _).mp queue with
       | queued room _ _ _ _ _ count =>
         have room : s.owed_up_len.val < 32 := room
+        dsimp only at ups
         exact .ends ⟨unsendable, fun _ _ => room⟩ (by rw [emptied, queued.nd]) (queued.trans forgot).mono
           (fun _ _ => by omega) ⟨by omega, by omega⟩
 
@@ -163,7 +165,7 @@ theorem unsendable6_pass {place : Usize} (inside : place.val < 8) (pure : CacheP
   refine ⟨s', run, ?_⟩
   cases steps with
   | stays goes_on =>
-    refine { CachePass.refl pure le_rfl with others := fun _ _ => rfl, passed := ?_, active := ?_ }
+    refine { CachePass.refl pure le_rfl with others := fun _ _ => rfl, noop := fun _ => rfl, passed := ?_, active := ?_ }
     · intro j other from_ below there held
       obtain rfl := at_place from_ below
       obtain rfl := Option.some.inj (read.symm.trans there)
@@ -207,7 +209,7 @@ theorem row_timers_pass {place : Usize} (inside : place.val < 8) (pure : CachePu
   have at_place {j : Nat} (from_ : place.val ≤ j) (below : j < place.val + 1) : j = place.val := by omega
   have member := List.mem_of_getElem? read
   by_cases held : row.address = 0#u128
-  · refine ⟨s, ite_eq_left held, { CachePass.refl pure le_rfl with others := fun _ _ => rfl, passed := ?_, active := ?_ }⟩
+  · refine ⟨s, ite_eq_left held, { CachePass.refl pure le_rfl with others := fun _ _ => rfl, noop := fun _ => rfl, passed := ?_, active := ?_ }⟩
     all_goals
       first
         | intro j other from_ below there live
@@ -260,7 +262,15 @@ theorem row_timers_pass {place : Usize} (inside : place.val < 8) (pure : CachePu
         exact pass.active room (by omega) _ row from_ below read ⟨held, .inr ⟨alive, looks⟩⟩
       obtain ⟨new', there', held', alive', looks', stays⟩ := timed.active alive (by grind) (by omega) (by omega)
       refine pass.active room (by omega) _ new' from_ below there' ⟨held', .inr ⟨alive', ?_⟩⟩
-      sorry
+      rcases looks with looked | later
+      · exact .inl (stays looked)
+      have can : CanSolicit s₁ := by
+        refine CanSolicit.of_same ?_ timed.own_eq timed.own_len_eq
+        by_contra cannot
+        refine quiet ⟨fun is => ?_, fun is => ?_, fun is => ?_⟩ <;> simp_all [out.1]
+      have sendable : ¬ LinkEffect.Unsendable s₁ s₁.now new' := fun u => can ⟨u.source, u.untested⟩
+      rw [timed.now_eq, timed.retrans_ms_eq] at *
+      tauto
   · obtain ⟨s', run, pass⟩ := unsendable6_pass inside pure read (fun _ => held)
       (fun _ alive waits => ?_) (fun _ failed _ => ?_) (fun _ failed _ => ?_)
     · exact ⟨s', by rw [rowTimers, ite_eq_right held, ite_eq_right out, Std.bind_ok]; exact run, pass⟩

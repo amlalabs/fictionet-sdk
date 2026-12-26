@@ -500,6 +500,10 @@ theorem runs_silent_preserves_not_overdue {c : _root_.Link.Calls.Config}
 def CanSolicit (s : ArrayLink) : Prop :=
   ¬ (nd.Nd.assigned_source Mem s.nd = ok 0#u128 ∧ nd.Nd.has_tentative Mem s.nd = ok false)
 
+theorem CanSolicit.of_same {s s' : ArrayLink} (can : CanSolicit s) (own : s'.nd.own = s.nd.own)
+    (len : s'.nd.own_len = s.nd.own_len) : CanSolicit s' := by
+  simpa only [CanSolicit, nd.Nd.assigned_source, nd.Nd.owned, nd.Nd.has_tentative, own, len] using can
+
 /-- A cache entry that is live-active at `s.now`: a live failure-cooldown row (`failed = true ∧ now < deadline`),
 an `.Incomplete` entry, or a `.Delay` or `.Probe` entry the timers do not drop now. -/
 def IsLiveActive (s : ArrayLink) (n : nd.Neighbour6) : Prop :=
@@ -515,8 +519,7 @@ def IsLiveActive (s : ArrayLink) (n : nd.Neighbour6) : Prop :=
 theorem IsLiveActive.of_same {s s' : ArrayLink} {n : nd.Neighbour6} (live : IsLiveActive s n) (now : s'.now = s.now)
     (own : s'.nd.own = s.nd.own) (len : s'.nd.own_len = s.nd.own_len) (retrans : s'.nd.retrans_ms = s.nd.retrans_ms) :
     IsLiveActive s' n := by
-  have can : CanSolicit s' ↔ CanSolicit s := by
-    simp only [CanSolicit, nd.Nd.assigned_source, nd.Nd.owned, nd.Nd.has_tentative, own, len]
+  have can : CanSolicit s' ↔ CanSolicit s := ⟨(·.of_same own.symm len.symm), (·.of_same own len)⟩
   have unsendable : LinkEffect.Unsendable s' s.now n ↔ LinkEffect.Unsendable s s.now n :=
     ⟨fun u => u.of_same own.symm len.symm retrans.symm, fun u => u.of_same own len retrans⟩
   simpa only [IsLiveActive, can, unsendable, now, retrans] using live
