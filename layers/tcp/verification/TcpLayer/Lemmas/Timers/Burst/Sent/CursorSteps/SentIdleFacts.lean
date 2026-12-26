@@ -288,7 +288,9 @@ theorem probeAnsBit_clear_reopen {B E : Type} (before after : conn.Conn B E)
 theorem sent_selected_fields {B E : Type}
     (c self1 self2 self3 self4 self5 : conn.Conn B E) (next1 max1 cwnd reduced : U64)
     (hs1_eq : self1 =
-      { c with incarnation.resend := self1.incarnation.resend, incarnation.congestion := self1.incarnation.congestion, incarnation.send_cold := self1.incarnation.send_cold, flight := self1.flight })
+      { c with
+        incarnation.resend := self1.incarnation.resend, incarnation.congestion := self1.incarnation.congestion,
+        incarnation.wait_v6 := 0#u128, incarnation.send_cold := self1.incarnation.send_cold, flight := self1.flight })
     (hs2_eq : self2 = { self1 with
         incarnation.keep_alive_owed := self2.incarnation.keep_alive_owed, incarnation.probes_unanswered := self2.incarnation.probes_unanswered,
         incarnation.keep_alive_from := self2.incarnation.keep_alive_from, incarnation.outstanding_since := self2.incarnation.outstanding_since,

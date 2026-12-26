@@ -21,7 +21,7 @@ variable {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.
 
 /-- A denied resend is denied with any path MSS. -/
 theorem retransmission_allowed_denied_path_mss {g : conn.Conn B E} {flags : U8}
-    {now : U64} (p : U128)
+    {now : U64} (p : U64)
     (denied : arrive.Conn.retransmission_allowed iR iM eR eM g flags now = ok false) :
     arrive.Conn.retransmission_allowed iR iM eR eM
         { g with incarnation.send_cold.path_mss := p } flags now =
@@ -46,7 +46,7 @@ theorem retransmission_allowed_denied_path_mss {g : conn.Conn B E} {flags : U8}
     exact allowed1 rfl notExempt (deny rfl)
 
 theorem DeniedRetransmission.path_mss {prepared : conn.Conn B E}
-    (denied : DeniedRetransmission iR iM eR eM prepared) (p : U128) :
+    (denied : DeniedRetransmission iR iM eR eM prepared) (p : U64) :
     DeniedRetransmission iR iM eR eM { prepared with incarnation.send_cold.path_mss := p } := by
   obtain ⟨source, gate, plan, at_, planned, gateEq, seqLt, occupies, allowed, back, now⟩ :=
     denied
@@ -60,7 +60,7 @@ theorem DeniedRetransmission.path_mss {prepared : conn.Conn B E}
 
 /-- A prepared row is ready with any path MSS. -/
 theorem PreparedRowReady.path_mss {c : conn.Conn B E} {built : output.Built} {len : Usize}
-    (ready : PreparedRowReady iR iM eR eM c built len) (p : U128) :
+    (ready : PreparedRowReady iR iM eR eM c built len) (p : U64) :
     PreparedRowReady iR iM eR eM { c with incarnation.send_cold.path_mss := p } built len where
   len_eq := ready.len_eq
   built_ok := by rw [build_path_mss]; exact ready.built_ok
