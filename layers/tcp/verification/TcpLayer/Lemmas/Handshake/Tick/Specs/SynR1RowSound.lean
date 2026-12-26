@@ -479,6 +479,10 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       · simpa [huna'] using hrtt1
       apply bind_ok_congr (a := rto)
       · exact hrto
+      have armed_eq : TcpEffect.backoffArmed R1x now true rtt1 rto = armed := by
+        dsimp only [TcpEffect.backoffArmed, armed, TcpEffect.backoffReducedUntil]
+        rw [show R1x.incarnation.send.una = c.incarnation.send.iss from huna']
+      rw [armed_eq]
       change (do
         let b ← alive.Conn.idle_on bR bM eR eM armed
         if b then do
