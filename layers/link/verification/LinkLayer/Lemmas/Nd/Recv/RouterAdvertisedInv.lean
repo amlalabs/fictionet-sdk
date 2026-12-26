@@ -540,7 +540,7 @@ theorem router_advertised_mk_inv
             exact h2.1 n (List.mem_of_getElem? hn) hnz'
         case nsSourced =>
           rw [hsf_f.keeps.nd_ns_unheld]
-          refine ⟨inv1_rl.ns_sourced.memory, fun n' hn' hnz' l hl => ?_⟩
+          refine { inv1_rl.ns_sourced with rows := fun n' hn' hnz' l hl => ?_ }
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
           have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
           obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)

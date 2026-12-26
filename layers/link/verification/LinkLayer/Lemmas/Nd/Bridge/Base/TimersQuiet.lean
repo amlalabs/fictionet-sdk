@@ -209,7 +209,7 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
               exact ⟨u', hu', Nat.le_trans htu hle'⟩
         case nsSourced =>
           rw [hc_val, hs'_nd]
-          exact inv.ns_sourced.lose place hn_mem hnz
+          exact inv.ns_sourced.lose place hn_mem hnz (by simpa [hfl] using nd_model_read_at inv n.address hnz hpl8 hn_get rfl)
         case nsUnheldLe =>
           rw [hs'_nd, hs'_now]
           exact inv.ns_unheld_le.noted hcf.spaced_le

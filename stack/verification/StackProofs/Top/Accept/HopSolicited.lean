@@ -6,7 +6,8 @@ import StackProofs.Acceptance.Wire
 Link's rules count a Neighbor Solicitation (`sent`) in the step that makes its frame, or in the step in which the device
 refuses it for good. The stack never tells Link of such a refusal, so each neighbor with a count has a frame among those Link
 made (`solicited_made`), and that frame asks for it (`SolicitationFor.asksFor`). The rules let a solicitation have extension
-headers; the code writes none (`PlainSolicits`). -/
+headers; the code writes none (`PlainSolicits`). A neighbor that Link looks up and never asked for is still owed its first
+solicitation (`asks_first`). -/
 
 open Aeneas Aeneas.Std
 
@@ -16,7 +17,7 @@ namespace StackAccept
 
 open _root_.Link.Nd (Ip6 IpFields ip6At)
 open _root_.Link.Calls (Config NdState State Ev Accepts EvictClaim slla tlla)
-open _root_.Link.Nd.Host (nsLearn naUpdate raLearn redirectLearn)
+open _root_.Link.Nd.Host (Entry nudStep nsLearn naUpdate raLearn redirectLearn)
 
 /-- The octets are those of an Ethernet frame with a Neighbor Solicitation (RFC 4861 4.3) for `hop`, right after the IPv6
 header. -/
@@ -84,35 +85,88 @@ section Count
 
 variable {n n' : NdState} {c : Config} {a : Ip6}
 
-/-- From `n` to `n'` no neighbor gets a count of solicitations, and none a lookup that failed. -/
-structure NoNewLookup (n n' : NdState) : Prop where
-  count {a : Ip6} : n'.sent a ≠ 0 → n.sent a ≠ 0
-  cools {a : Ip6} {til : Nat} : n'.failedUntil a = some til → n.failedUntil a = some til
+/-- A solicitation for the neighbor went. -/
+def Solicited (n : NdState) (a : Ip6) : Prop := n.sent a ≠ 0 ∨ n.nsTimes a ≠ []
 
-theorem NoNewLookup.of_same (sent : n'.sent = n.sent) (failed : n'.failedUntil = n.failedUntil) : NoNewLookup n n' :=
-  ⟨fun is => sent ▸ is, fun is => failed ▸ is⟩
+/-- The entry is that of a neighbor that is looked up. -/
+def LooksUp (e : Option Entry) : Prop := ∃ en, e = some en ∧ en.reach = .incomplete
+
+/-- While the neighbor is looked up, a solicitation for it is owed or one went. -/
+def AsksFirst (n : NdState) (a : Ip6) : Prop := LooksUp (n.cache a) → (a, .multicastNs) ∈ n.owedNs ∨ n.nsTimes a ≠ []
+
+/-- From `n` to `n'` no neighbor gets a count of solicitations, none a lookup that failed, and none a lookup that asks for
+nothing. -/
+structure NoNewLookup (n n' : NdState) : Prop where
+  count {a : Ip6} : Solicited n' a → Solicited n a
+  cools {a : Ip6} {til : Nat} : n'.failedUntil a = some til → n.failedUntil a = some til
+  asks {a : Ip6} : AsksFirst n a → AsksFirst n' a
+
+theorem NoNewLookup.of_same (sent : n'.sent = n.sent) (failed : n'.failedUntil = n.failedUntil)
+    (times : n'.nsTimes = n.nsTimes) (cache : n'.cache = n.cache) (owed : n'.owedNs = n.owedNs) : NoNewLookup n n' := by
+  refine ⟨?_, fun is => failed ▸ is, ?_⟩ <;> simp only [Solicited, AsksFirst, sent, times, cache, owed] <;> exact id
 
 theorem NoNewLookup.tell {cap d} (quiet : NoNewLookup n n') : NoNewLookup n (n'.tell cap d) := by
-  unfold NdState.tell; split <;> exact ⟨quiet.count, quiet.cools⟩
+  unfold NdState.tell; split <;> exact { quiet with }
+
+/-- What an entry's change asks for takes nothing away. -/
+private theorem NoNewLookup.act {b acts cap} (quiet : NoNewLookup n n') : NoNewLookup n (n'.act b acts cap) :=
+  ⟨quiet.count, quiet.cools, fun asks looks => (quiet.asks asks looks).imp_left (List.mem_append_left _)⟩
+
+section Learned
+
+/-! No message and no timer starts a lookup: a neighbor is looked up after it only when it was before. -/
+
+local macro "starts_none" e:ident rule:ident : tactic =>
+  `(tactic| (rcases $e:ident with _ | ⟨_ | _ | _ | _ | _, _, _⟩ <;> simp_all [LooksUp, $rule:ident] <;> grind))
+
+variable {b d : Ip6} {r s o : Bool} {mac : Option _root_.Link.Eth.Mac} {e : Option Entry}
+
+private theorem ns_starts : LooksUp (nsLearn b mac e) → LooksUp e := by cases mac <;> starts_none e nsLearn
+private theorem na_starts : LooksUp (naUpdate r s o mac e).1 → LooksUp e := by starts_none e naUpdate
+private theorem ra_starts : LooksUp (raLearn mac e) → LooksUp e := by cases mac <;> starts_none e raLearn
+private theorem redirect_starts : LooksUp (redirectLearn b d mac e) → LooksUp e := by
+  cases mac <;> starts_none e redirectLearn
+private theorem nud_starts {ev} (timer : e = none → ∀ router, ev ≠ .send router) : LooksUp (nudStep e ev).1 → LooksUp e := by
+  cases ev <;> starts_none e nudStep
+
+end Learned
 
 /-- An entry that changes counts from none. -/
-theorem NoNewLookup.of_entry {t b e confirmed} : NoNewLookup n (n.setEntry t b e confirmed) :=
-  ⟨fun is => by unfold NdState.setEntry at is; grind, id⟩
+private theorem entry_count {t b e confirmed} (is : Solicited (n.setEntry t b e confirmed) a) : Solicited n a := by
+  unfold Solicited NdState.setEntry at *; grind
 
-private theorem quiet_seen {t b e confirmed} : NoNewLookup n (n.setObservedEntry t b e confirmed) :=
-  ⟨(NoNewLookup.of_entry (t := t) (confirmed := confirmed)).count, fun is => by unfold NdState.setObservedEntry at is; grind⟩
+theorem NoNewLookup.of_entry {t b e confirmed} (none_ : LooksUp e → LooksUp (n.cache b)) :
+    NoNewLookup n (n.setEntry t b e confirmed) := by
+  refine ⟨entry_count, id, fun {a} asks looks => ?_⟩
+  by_cases is : a = b
+  · subst is
+    replace looks : LooksUp e := by simpa [NdState.setEntry] using looks
+    obtain ⟨en, found, waits⟩ := looks
+    exact (asks (none_ ⟨en, found, waits⟩)).imp_left fun owed => List.mem_filter.mpr ⟨owed, by simp [found, waits]⟩
+  · exact (asks (by simpa [NdState.setEntry, is] using looks)).imp_left fun owed =>
+      List.mem_filter.mpr ⟨owed, by simp [is]⟩
 
-private theorem quiet_observe {t b e declined} : NoNewLookup n (n.observe t b e declined) := by
+private theorem quiet_seen {t b e confirmed} (none_ : LooksUp e → LooksUp (n.cache b)) :
+    NoNewLookup n (n.setObservedEntry t b e confirmed) :=
+  { NoNewLookup.of_entry (t := t) (confirmed := confirmed) none_ with
+    cools := fun is => by unfold NdState.setObservedEntry at is; grind }
+
+private theorem quiet_observe {t b e declined} (none_ : LooksUp e → LooksUp (n.cache b)) :
+    NoNewLookup n (n.observe t b e declined) := by
   cases declined
-  · exact quiet_seen
-  · exact .of_same rfl rfl
+  · exact quiet_seen none_
+  · exact .of_same rfl rfl rfl rfl rfl
 
 private theorem quiet_changed {cap d m} (changed : m.RoutersChanged cap d n') (quiet : NoNewLookup n m) : NoNewLookup n n' := by
   obtain ⟨-, rfl⟩ := changed; split <;> [exact quiet; exact quiet.tell]
 
 private theorem quiet_ends {b v} (ends_ : n.Ends c b v n') : NoNewLookup n n' := by
   obtain ⟨_, _, -, rfl⟩ := ends_
-  exact ⟨id, fun is => by dsimp only at is; split at is <;> [cases is; exact is]⟩
+  refine ⟨id, fun is => by dsimp only at is; split at is <;> [cases is; exact is], fun asks looks => ?_⟩
+  dsimp only at looks ⊢
+  split at looks
+  · obtain ⟨_, no, -⟩ := looks; cases no
+  · next on => simpa [on] using asks looks
 
 /-- A message of Neighbor Discovery that the host acts on. -/
 theorem NoNewLookup.of_accepts {t ip icmp body os declined selected}
@@ -121,60 +175,73 @@ theorem NoNewLookup.of_accepts {t ip icmp body os declined selected}
   cases body with
   | ns target =>
     have quiet := quiet_observe (n := n) (t := t) (b := ip.src) (e := nsLearn ip.src (slla os) (n.cache ip.src))
-      (declined := declined)
+      (declined := declined) ns_starts
     dsimp only [NdState.WithObservation] at accepts
     repeat' split at accepts
     all_goals first
       | exact accepts.elim
       | exact quiet_ends accepts
-      | (have ended := quiet_ends accepts; exact ⟨ended.count, ended.cools⟩)
-      | (subst accepts; exact .of_same rfl rfl)
-      | (obtain ⟨-, rfl⟩ := accepts; exact ⟨quiet.count, quiet.cools⟩)
+      | (have ended := quiet_ends accepts; exact { ended with })
+      | (subst accepts; exact .of_same rfl rfl rfl rfl rfl)
+      | (obtain ⟨-, rfl⟩ := accepts; exact { quiet with })
   | na router solicited override target =>
-    have quiet := quiet_seen (n := n) (t := t) (b := target) (e := (naUpdate router solicited override (tlla os) (n.cache target)).1)
+    have quiet := quiet_seen (n := n) (t := t) (b := target)
+      (e := (naUpdate router solicited override (tlla os) (n.cache target)).1)
       (confirmed := solicited && (naUpdate router solicited override (tlla os) (n.cache target)).1.any (·.reach == .reachable))
+      na_starts
     dsimp only at accepts
     repeat' split at accepts
     all_goals first
       | exact accepts.elim
       | exact quiet_ends accepts
-      | (subst accepts; first | exact .of_same rfl rfl | exact ⟨quiet.count, quiet.cools⟩)
-      | exact quiet_changed accepts ⟨quiet.count, quiet.cools⟩
+      | (subst accepts; first | exact .of_same rfl rfl rfl rfl rfl | exact quiet.act)
+      | exact quiet_changed accepts { quiet.act with }
   | ra =>
-    have quiet := quiet_observe (n := n) (t := t) (b := ip.src) (e := raLearn (slla os) (n.cache ip.src)) (declined := declined)
+    have quiet := quiet_observe (n := n) (t := t) (b := ip.src)
+      (e := raLearn (slla os) (n.cache ip.src)) (declined := declined) ra_starts
     obtain ⟨_, _, -, -, -, ⟨-, -, -, -, rfl⟩ | ⟨-, -, rfl⟩⟩ := accepts <;>
-      split <;> first | exact .tell ⟨quiet.count, quiet.cools⟩ | exact ⟨quiet.count, quiet.cools⟩
+      split <;> first | exact .tell { quiet with } | exact { quiet with }
   | redirect target destination =>
     obtain ⟨-, rfl⟩ := accepts
     have quiet := quiet_observe (n := n) (t := t) (b := target) (e := redirectLearn target destination (tlla os) (n.cache target))
-      (declined := declined)
-    exact ⟨quiet.count, quiet.cools⟩
+      (declined := declined) redirect_starts
+    exact { quiet with }
   | rs =>
     dsimp only at accepts
     split at accepts
     · exact accepts.elim
-    · subst accepts; exact .of_same rfl rfl
+    · subst accepts; exact .of_same rfl rfl rfl rfl rfl
 
-private theorem nud_count {t b ev router} (counted : (n.afterNud c t b ev router).sent a ≠ 0) : n.sent a ≠ 0 := by
-  have applied {cap hold} (counted : (n.applyNud cap hold t b ev).sent a ≠ 0) : n.sent a ≠ 0 := by
-    unfold NdState.applyNud at counted
-    dsimp only at counted
-    split at counted
-    · exact counted
-    · cases ev <;> split at counted <;> exact (NoNewLookup.of_entry (t := t) (confirmed := false)).count counted
-  have passed : (n.passedNud c t b ev).sent = (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev).sent := by
-    unfold NdState.passedNud; dsimp only; split <;> rfl
-  unfold NdState.afterNud at counted
-  dsimp only at counted
-  split at counted
-  · exact applied (passed ▸ (NoNewLookup.tell (.of_same rfl rfl)).count counted)
-  · exact applied (passed ▸ counted)
+/-- The timer of a neighbor starts no lookup. -/
+private theorem nud_quiet {t b ev router} (timer : ∀ router, ev ≠ .send router) :
+    (Solicited (n.afterNud c t b ev router) a → Solicited n a) ∧ (AsksFirst n a → AsksFirst (n.afterNud c t b ev router) a) := by
+  have applied : (Solicited (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev) a → Solicited n a) ∧
+      (AsksFirst n a → AsksFirst (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev) a) := by
+    have quiet := NoNewLookup.of_entry (n := n) (t := t) (b := b) (e := (nudStep (n.cache b) ev).1)
+      (confirmed := false) (nud_starts fun _ => timer)
+    have acts (asks : AsksFirst n a) looks := (quiet.asks asks looks).imp_left
+      (List.mem_append_left (((nudStep (n.cache b) ev).2.filter fun x => x == .multicastNs || x == .unicastNs).map (b, ·)))
+    unfold NdState.applyNud
+    dsimp only
+    split
+    · exact ⟨id, id⟩
+    · cases ev <;> split <;> exact ⟨quiet.count, acts⟩
+  have passed : (Solicited (n.passedNud c t b ev) a → Solicited n a) ∧
+      (AsksFirst n a → AsksFirst (n.passedNud c t b ev) a) := by
+    unfold NdState.passedNud; dsimp only; split <;> exact applied
+  have told := NoNewLookup.tell (cap := c.maxOwedUp) (d := router)
+    (.of_same (n := n.passedNud c t b ev) rfl rfl rfl rfl rfl)
+  unfold NdState.afterNud
+  dsimp only
+  split
+  · exact ⟨passed.1 ∘ told.count, told.asks ∘ passed.2⟩
+  · exact passed
 
 /-- Only a solicitation that went, the timer of a neighbor and a refusal of the device give a neighbor a count or a failure. -/
 theorem NoNewLookup.of_step {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q')
     (ns : ∀ t a act opts ip icmp r w, e ≠ .ns t a act opts ip icmp r w) (nud : ∀ t a ev router, e ≠ .nud t a ev router)
     (told : ∀ why dropped, e ≠ .deviceRefusedOwn why dropped) : NoNewLookup q.nd q'.nd := by
-  have entry t b e : NoNewLookup q.nd (q.nd.setEntry t b e false) := .of_entry
+  have gone t b : NoNewLookup q.nd (q.nd.setEntry t b none false) := .of_entry nofun
   cases e with
   | ns => exact absurd rfl (ns _ _ _ _ _ _ _ _)
   | nud => exact absurd rfl (nud _ _ _ _)
@@ -182,25 +249,31 @@ theorem NoNewLookup.of_step {q q' : State} {e : Ev} (step : _root_.Link.Calls.St
   | nd b f t ip icmp out disables declined router =>
     obtain ⟨-, -, -, -, -, _, -, step⟩ := step
     cases out with
-    | accept => obtain ⟨_, accepts, -, rfl⟩ := step; exact ⟨(of_accepts accepts).count, (of_accepts accepts).cools⟩
-    | _ => refine .of_same ?_ ?_ <;> grind [State.at]
-  | dadEnd => obtain ⟨-, _, -, -, _, _, ends_, -, rfl⟩ := step; exact ⟨(quiet_ends ends_).count, (quiet_ends ends_).cools⟩
+    | accept => obtain ⟨_, accepts, -, rfl⟩ := step; exact { of_accepts accepts with }
+    | _ => refine .of_same ?_ ?_ ?_ ?_ ?_ <;> grind [State.at]
+  | dadEnd => obtain ⟨-, _, -, -, _, _, ends_, -, rfl⟩ := step; exact { quiet_ends ends_ with }
   | nsEnds t target =>
     obtain ⟨-, -, -, -, -, -, _, -, _, -, ⟨-, -, rfl⟩ | ⟨-, rfl⟩⟩ := step <;>
-      exact ⟨(entry t target none).count, id⟩
+      exact { gone t target with }
   | resolve t a =>
     obtain ⟨-, -, -, -, -, -, -, -, -, _, -, rfl⟩ := step
-    exact ⟨(entry t a _).count, id⟩
+    refine ⟨entry_count (t := t) (confirmed := false), id, fun {b} asks looks => ?_⟩
+    by_cases is : b = a
+    · exact .inl (List.mem_append_right _ (by simp [is, nudStep]))
+    · exact (asks (by simpa [NdState.act, NdState.setEntry, is] using looks)).imp_left fun owed =>
+        List.mem_append_left _ (List.mem_filter.mpr ⟨owed, by simp [is]⟩)
   | send6 t f hop =>
     obtain ⟨-, -, -, -, -, -, -, -, _, -, step⟩ := step
     dsimp only at step
     split at step
-    · subst step; split <;> exact .of_same rfl rfl
-    · obtain ⟨en, _, -, -, -, -, rfl⟩ := step
-      split <;> exact ⟨(entry t hop _).count, id⟩
+    · subst step; split <;> exact .of_same rfl rfl rfl rfl rfl
+    · obtain ⟨en, _, known, -, -, -, rfl⟩ := step
+      have quiet := NoNewLookup.of_entry (n := q.nd) (t := t) (b := hop) (confirmed := false)
+        (e := (nudStep (some en) (.send en.isRouter)).1) (by rw [known]; exact nud_starts nofun)
+      split <;> exact ⟨quiet.count, id, fun asks looks => (quiet.asks asks looks).imp_left (List.mem_append_left _)⟩
   | collect t a =>
     obtain ⟨-, -, _, _, -, -, -, rfl⟩ := step
-    exact ⟨(entry t a none).count, id⟩
+    exact { gone t a with }
   | evict t claim a =>
     obtain ⟨-, -, -, -, _, -, step⟩ := step
     have freed {til b} (is : (if b = a then none else q.nd.failedUntil b) = some til) : q.nd.failedUntil b = some til := by grind
@@ -208,61 +281,94 @@ theorem NoNewLookup.of_step {q q' : State} {e : Ev} (step : _root_.Link.Calls.St
     case' peer | send => rcases step with step | step
     case' router => rcases step with step | step | step
     all_goals first
-      | (obtain ⟨-, -, rfl⟩ := step; exact ⟨id, freed⟩)
-      | (obtain ⟨_, -, -, rfl⟩ := step; exact ⟨(entry t a none).count, id⟩)
-      | (obtain ⟨_, -, -, -, rfl⟩ := step; exact ⟨(entry t a none).count, id⟩)
-      | (obtain ⟨_, -, -, -, -, rfl⟩ := step; exact ⟨(entry t a none).count, id⟩)
+      | (obtain ⟨-, -, rfl⟩ := step; exact ⟨id, freed, id⟩)
+      | (obtain ⟨_, -, -, rfl⟩ := step; exact { gone t a with })
+      | (obtain ⟨_, -, -, -, rfl⟩ := step; exact { gone t a with })
+      | (obtain ⟨_, -, -, -, -, rfl⟩ := step; exact { gone t a with })
   | confirm t cf =>
     obtain ⟨-, _, -, ⟨a, -, rfl⟩ | ⟨-, rfl⟩⟩ := step
-    · have seen e : NoNewLookup q.nd (q.nd.setObservedEntry t a e false) := quiet_seen
-      exact ⟨(seen _).count, (seen none).cools⟩
-    · exact .of_same rfl rfl
+    · have quiet := quiet_seen (n := q.nd) (t := t) (b := a) (e := (nudStep (q.nd.cache a) .upperConfirm).1)
+        (confirmed := (nudStep (q.nd.cache a) .upperConfirm).1.any (·.reach == .reachable)) (nud_starts nofun)
+      exact { quiet.act (b := a) (acts := (nudStep (q.nd.cache a) .upperConfirm).2) (cap := none) with }
+    · exact .of_same rfl rfl rfl rfl rfl
   | collectRouter =>
     obtain ⟨-, -, _, -, _, changed, rfl⟩ := step
-    have quiet := quiet_changed changed (.of_same (n := q.nd) rfl rfl)
-    exact ⟨quiet.count, quiet.cools⟩
+    have quiet := quiet_changed changed (.of_same (n := q.nd) rfl rfl rfl rfl rfl)
+    exact { quiet with }
   | routerExpires =>
     obtain ⟨-, _, -, -, _, -, _, changed, rfl⟩ := step
-    have quiet := quiet_changed changed (.of_same (n := q.nd) rfl rfl)
-    exact ⟨quiet.count, quiet.cools⟩
-  | request => obtain ⟨-, _, -, ⟨-, -, -, rfl⟩ | ⟨-, -, _, -, -, rfl⟩⟩ := step <;> exact .of_same rfl rfl
+    have quiet := quiet_changed changed (.of_same (n := q.nd) rfl rfl rfl rfl rfl)
+    exact { quiet with }
+  | request => obtain ⟨-, _, -, ⟨-, -, -, rfl⟩ | ⟨-, -, _, -, -, rfl⟩⟩ := step <;> exact .of_same rfl rfl rfl rfl rfl
   | up =>
     obtain ⟨_, _, -, step⟩ := step
     split at step
     · obtain ⟨-, rfl⟩ := step
       dsimp only
-      split <;> [exact .of_same rfl rfl; exact .tell (.of_same rfl rfl)]
-    · obtain ⟨-, rfl⟩ := step; exact .of_same rfl rfl
+      split <;> [exact .of_same rfl rfl rfl rfl rfl; exact .tell (.of_same rfl rfl rfl rfl rfl)]
+    · obtain ⟨-, rfl⟩ := step; exact .of_same rfl rfl rfl rfl rfl
   | _ =>
-    refine .of_same ?_ ?_ <;>
+    refine .of_same ?_ ?_ ?_ ?_ ?_ <;>
       (dsimp only [_root_.Link.Calls.Step, State.at] at step; grind [NdState.setTest, NdState.withDeferral])
 
 /-- What gives a neighbor a count: it had one, or the event is a solicitation for it. -/
 theorem step_solicited {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q')
-    (told : ∀ why dropped, e ≠ .deviceRefusedOwn why dropped) (counted : q'.nd.sent a ≠ 0) :
-    q.nd.sent a ≠ 0 ∨ c.bareIp = false ∧ ∃ t act opts ip icmp r w, e = .ns t a act opts ip icmp r w ∧
+    (told : ∀ why dropped, e ≠ .deviceRefusedOwn why dropped) (counted : Solicited q'.nd a) :
+    Solicited q.nd a ∨ c.bareIp = false ∧ ∃ t act opts ip icmp r w, e = .ns t a act opts ip icmp r w ∧
       _root_.Link.Nd.EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns a) opts ip icmp r w := by
   cases e with
   | ns t target act opts ip icmp r w =>
     obtain ⟨-, ether, -, -, -, -, encodes, _, -, rfl⟩ := step
     by_cases is : a = target
     · subst is; exact .inr ⟨ether, _, _, _, _, _, _, _, rfl, encodes⟩
-    · left; simpa [is] using counted
-  | nud => obtain ⟨-, -, -, _, -, -, rfl⟩ := step; exact .inl (nud_count counted)
+    · left; simpa [Solicited, is] using counted
+  | nud =>
+    obtain ⟨-, when_, -, _, -, -, rfl⟩ := step
+    exact .inl ((nud_quiet (by rintro router rfl; simp at when_)).1 counted)
   | _ => exact .inl ((NoNewLookup.of_step step nofun nofun told).count counted)
+
+theorem step_asks {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q')
+    (told : ∀ why dropped, e ≠ .deviceRefusedOwn why dropped) (asks : AsksFirst q.nd a) : AsksFirst q'.nd a := by
+  cases e with
+  | ns t target =>
+    obtain ⟨-, -, -, -, -, -, -, _, -, rfl⟩ := step
+    intro looks
+    by_cases is : a = target
+    · exact .inr (by simp [is])
+    · exact (asks looks).imp (List.mem_erase_of_ne (by simp [is])).mpr (by simp [is])
+  | nud =>
+    obtain ⟨-, when_, -, _, -, -, rfl⟩ := step
+    exact (nud_quiet (by rintro router rfl; simp at when_)).2 asks
+  | _ => exact (NoNewLookup.of_step step nofun nofun told).asks asks
 
 end Count
 
-/-- **A neighbor that Link counts as solicited** has a frame that asks for it among those Link made. -/
+/-- **A neighbor that Link looks up** is owed a solicitation, or one went. -/
+theorem asks_first {c : Config} {log : List LinkEvent} {x : LinkHost}
+    (runs : Machines.Rfc.Runs (· = LinkHost.first c) (LinkStep c) log x)
+    (told : ∀ why dropped, .rule (.deviceRefusedOwn why dropped) ∉ log) {a : Ip6} : AsksFirst x.state.nd a := by
+  induction runs with
+  | nil first => cases first; exact fun looks => nomatch (looks : LooksUp none)
+  | @snoc log q q' e _ step ih =>
+    have before := ih fun why dropped mem => told why dropped (List.mem_append_left _ mem)
+    cases e with
+    | rule e =>
+      obtain ⟨-, _, step, rfl⟩ := step
+      exact step_asks step (fun why dropped is => told why dropped (by simp [is])) before
+    | address4 | address6 => obtain ⟨_, step, rfl⟩ := step; exact step_asks step (by simp) before
+    | broadcasts | station | neighbour => cases step; exact before
+    | dropped => obtain ⟨-, rfl⟩ := step; exact before
+
+/-- **A neighbor that Link solicited** has a frame that asks for it among those Link made. -/
 theorem solicited_made {c : Config} {log : List LinkEvent} {x : LinkHost}
     (runs : Machines.Rfc.Runs (· = LinkHost.first c) (LinkStep c) log x)
     (told : ∀ why dropped, .rule (.deviceRefusedOwn why dropped) ∉ log) (plain : PlainSolicits log) {a : Ip6}
-    (counted : x.state.nd.sent a ≠ 0) :
+    (counted : Solicited x.state.nd a) :
     c.bareIp = false ∧ ∃ wire, .frame wire ∈ (linkForm c).madeDown log ∧ SolicitationFor wire a.toList := by
   induction runs with
-  | nil first => cases first; exact absurd rfl counted
+  | nil first => cases first; exact counted.elim (absurd rfl) (absurd rfl)
   | @snoc log q q' e _ step ih =>
-    have before (counted : q.state.nd.sent a ≠ 0) :
+    have before (counted : Solicited q.state.nd a) :
         c.bareIp = false ∧ ∃ wire, .frame wire ∈ (linkForm c).madeDown (log ++ [e]) ∧ SolicitationFor wire a.toList := by
       obtain ⟨ether, wire, made, asks⟩ := ih (fun why dropped mem => told why dropped (List.mem_append_left _ mem))
         (fun _ _ _ _ _ _ _ _ mem => plain _ _ _ _ _ _ _ _ (List.mem_append_left _ mem)) counted
@@ -279,7 +385,7 @@ theorem solicited_made {c : Config} {log : List LinkEvent} {x : LinkHost}
         exact List.mem_append_right _ (List.mem_flatMap.mpr ⟨_, List.mem_singleton.mpr rfl, .head _⟩)
     | address4 | address6 =>
       obtain ⟨state, step, rfl⟩ := step
-      exact (step_solicited step nofun counted).elim before fun ⟨_, _, _, _, _, _, _, _, no, _⟩ => nomatch no
+      exact (step_solicited step (by simp) counted).elim before fun ⟨_, _, _, _, _, _, _, _, no, _⟩ => nomatch no
     | broadcasts | station | neighbour => cases step; exact before counted
     | dropped => obtain ⟨-, rfl⟩ := step; exact before counted
 

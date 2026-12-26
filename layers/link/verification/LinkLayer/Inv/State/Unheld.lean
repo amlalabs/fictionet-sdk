@@ -255,81 +255,81 @@ theorem NotAfter.none (t : Nat) : NotAfter unheld.Unheld.NONE t := by
 
 /-! ## Where the times come from -/
 
-/-- More than eight neighbors were last solicited at `w` or later. `times` has the times at which each was. -/
-def ManySince (times : _root_.Link.Nd.Ip6 → List Nat) (w : Nat) : Prop :=
-  ∃ asked : List _root_.Link.Nd.Ip6, asked.Nodup ∧ 8 < asked.length ∧ ∀ b ∈ asked, ∃ t ∈ (times b).getLast?, w ≤ t
+/-- More than eight neighbors were last solicited at `w` or later. `last` has the time of each. -/
+def ManySince (last : _root_.Link.Nd.Ip6 → Option Nat) (w : Nat) : Prop :=
+  ∃ asked : List _root_.Link.Nd.Ip6, asked.Nodup ∧ 8 < asked.length ∧ ∀ b ∈ asked, ∃ t ∈ last b, w ≤ t
 
 /-- `a` was last solicited at `w` or later, or more than eight others were. -/
-def AskedSince (times : _root_.Link.Nd.Ip6 → List Nat) (a : _root_.Link.Nd.Ip6) (w : Nat) : Prop :=
-  (∃ t ∈ (times a).getLast?, w ≤ t) ∨ ManySince times w
+def AskedSince (last : _root_.Link.Nd.Ip6 → Option Nat) (a : _root_.Link.Nd.Ip6) (w : Nat) : Prop :=
+  (∃ t ∈ last a, w ≤ t) ∨ ManySince last w
 
-/-- No neighbor's last solicitation is earlier in `times'`. -/
-def LaterTimes (times times' : _root_.Link.Nd.Ip6 → List Nat) : Prop :=
-  ∀ a, ∀ t ∈ (times a).getLast?, ∃ t' ∈ (times' a).getLast?, t ≤ t'
+/-- No neighbor's last solicitation is earlier in `last'`. -/
+def LaterTimes (last last' : _root_.Link.Nd.Ip6 → Option Nat) : Prop :=
+  ∀ a, ∀ t ∈ last a, ∃ t' ∈ last' a, t ≤ t'
 
-theorem ManySince.mono {times times' : _root_.Link.Nd.Ip6 → List Nat} {w w' : Nat} (many : ManySince times w)
-    (later : LaterTimes times times') (earlier : w' ≤ w) : ManySince times' w' := by
+theorem ManySince.mono {last last' : _root_.Link.Nd.Ip6 → Option Nat} {w w' : Nat} (many : ManySince last w)
+    (later : LaterTimes last last') (earlier : w' ≤ w) : ManySince last' w' := by
   obtain ⟨asked, distinct, more, all⟩ := many
   refine ⟨asked, distinct, more, fun b member => ?_⟩
-  obtain ⟨t, last, le⟩ := all b member
-  obtain ⟨t', last', le'⟩ := later b t last
-  exact ⟨t', last', by omega⟩
+  obtain ⟨t, at_, le⟩ := all b member
+  obtain ⟨t', at', le'⟩ := later b t at_
+  exact ⟨t', at', by omega⟩
 
-theorem AskedSince.mono {times times' : _root_.Link.Nd.Ip6 → List Nat} {a : _root_.Link.Nd.Ip6} {w w' : Nat}
-    (asked : AskedSince times a w) (later : LaterTimes times times') (earlier : w' ≤ w) :
-    AskedSince times' a w' := by
-  refine asked.imp (fun ⟨t, last, le⟩ => ?_) (·.mono later earlier)
-  obtain ⟨t', last', le'⟩ := later a t last
-  exact ⟨t', last', by omega⟩
+theorem AskedSince.mono {last last' : _root_.Link.Nd.Ip6 → Option Nat} {a : _root_.Link.Nd.Ip6} {w w' : Nat}
+    (asked : AskedSince last a w) (later : LaterTimes last last') (earlier : w' ≤ w) :
+    AskedSince last' a w' := by
+  refine asked.imp (fun ⟨t, at_, le⟩ => ?_) (·.mono later earlier)
+  obtain ⟨t', at', le'⟩ := later a t at_
+  exact ⟨t', at', by omega⟩
 
 /-- Each time in the memory is that of a solicitation of its neighbor, or of more than eight others. -/
-structure Sourced (u : unheld.Unheld) (times : _root_.Link.Nd.Ip6 → List Nat) : Prop where
+structure Sourced (u : unheld.Unheld) (last : _root_.Link.Nd.Ip6 → Option Nat) : Prop where
   distinct : ∀ (i j : Nat) (p q : unheld.Lost), u.places.val[i]? = some p → u.places.val[j]? = some q → p.address = q.address →
     p.address ≠ 0#u128 → i = j
   unused : ∀ p ∈ u.places.val, p.address = 0#u128 → p.asked = .Never
-  own : ∀ p ∈ u.places.val, ∀ w, p.asked = .At w → AskedSince times (ip6Of p.address) w.val
-  others : ∀ w, u.others = .At w → ManySince times w.val
+  own : ∀ p ∈ u.places.val, ∀ w, p.asked = .At w → AskedSince last (ip6Of p.address) w.val
+  others : ∀ w, u.others = .At w → ManySince last w.val
 
-theorem Sourced.none (times : _root_.Link.Nd.Ip6 → List Nat) : Sourced unheld.Unheld.NONE times := by
+theorem Sourced.none (last : _root_.Link.Nd.Ip6 → Option Nat) : Sourced unheld.Unheld.NONE last := by
   have empty : ∀ p ∈ unheld.Unheld.NONE.places.val, p = { address := 0#u128, asked := .Never } := by
     simp [unheld.Unheld.NONE]
   exact ⟨fun i j p q at_ _ _ used => absurd (congrArg (·.address) (empty p (List.mem_of_getElem? at_))) used,
     fun p member _ => congrArg (·.asked) (empty p member),
     fun p member w at_ => by simp [empty p member] at at_, fun w at_ => by simp [unheld.Unheld.NONE] at at_⟩
 
-theorem Sourced.mono {u : unheld.Unheld} {times times' : _root_.Link.Nd.Ip6 → List Nat} (sourced : Sourced u times)
-    (later : LaterTimes times times') : Sourced u times' :=
+theorem Sourced.mono {u : unheld.Unheld} {last last' : _root_.Link.Nd.Ip6 → Option Nat} (sourced : Sourced u last)
+    (later : LaterTimes last last') : Sourced u last' :=
   { sourced with
     own := fun p member w at_ => (sourced.own p member w at_).mono later le_rfl
     others := fun w at_ => (sourced.others w at_).mono later le_rfl }
 
-theorem Sourced.lastAsked {u : unheld.Unheld} {times : _root_.Link.Nd.Ip6 → List Nat} (sourced : Sourced u times)
-    {a : _root_.Link.Nd.Ip6} {w : U64} (asked : lastAsked u a = .At w) : AskedSince times a w.val := by
-  have read : ∀ places, (∀ p ∈ places, ∀ w, p.asked = .At w → AskedSince times (ip6Of p.address) w.val) →
-      askedIn places u.others a = .At w → AskedSince times a w.val := by
+theorem Sourced.lastAsked {u : unheld.Unheld} {last : _root_.Link.Nd.Ip6 → Option Nat} (sourced : Sourced u last)
+    {a : _root_.Link.Nd.Ip6} {w : U64} (asked : lastAsked u a = .At w) : AskedSince last a w.val := by
+  have read : ∀ places, (∀ p ∈ places, ∀ w, p.asked = .At w → AskedSince last (ip6Of p.address) w.val) →
+      askedIn places u.others a = .At w → AskedSince last a w.val := by
     intro places
     induction places with
-    | nil => exact fun _ last => .inr (sourced.others w last)
+    | nil => exact fun _ read => .inr (sourced.others w read)
     | cons p rest ih =>
-      intro all last
-      rw [askedIn] at last
-      split at last
+      intro all read
+      rw [askedIn] at read
+      split at read
       · rename_i same
-        exact same ▸ all p (by simp) w last
-      · exact ih (fun q member => all q (by simp [member])) last
+        exact same ▸ all p (by simp) w read
+      · exact ih (fun q member => all q (by simp [member])) read
   exact read _ sourced.own asked
 
 /-- The eight and one more, all solicited at `w` or later, are more than eight. -/
-private theorem Sourced.many {u : unheld.Unheld} {times : _root_.Link.Nd.Ip6 → List Nat} (sourced : Sourced u times)
+private theorem Sourced.many {u : unheld.Unheld} {last : _root_.Link.Nd.Ip6 → Option Nat} (sourced : Sourced u last)
     {address : U128} {w : Nat} (absent : ∀ j : Nat, ∀ p, u.places.val[j]? = some p → ip6Of p.address ≠ ip6Of address)
-    (all : ∀ p ∈ u.places.val, w < whenRank p.asked) (asked : AskedSince times (ip6Of address) w) :
-    ManySince times w := by
+    (all : ∀ p ∈ u.places.val, w < whenRank p.asked) (asked : AskedSince last (ip6Of address) w) :
+    ManySince last w := by
   by_contra few
-  have places : ∀ p ∈ u.places.val, p.address ≠ 0#u128 ∧ ∃ t ∈ (times (ip6Of p.address)).getLast?, w ≤ t := by
+  have places : ∀ p ∈ u.places.val, p.address ≠ 0#u128 ∧ ∃ t ∈ last (ip6Of p.address), w ≤ t := by
     intro p member
     obtain ⟨v, at_, le⟩ := lt_whenRank.mp (all p member)
     exact ⟨fun zero => by simp [sourced.unused p member zero] at at_,
-      ((sourced.own p member v at_).mono (fun _ t last => ⟨t, last, le_rfl⟩) le).resolve_right few⟩
+      ((sourced.own p member v at_).mono (fun _ t at_ => ⟨t, at_, le_rfl⟩) le).resolve_right few⟩
   refine few ⟨ip6Of address :: u.places.val.map (ip6Of ·.address), ?_, ?_, ?_⟩
   · refine List.nodup_cons.mpr ⟨fun member => ?_, List.pairwise_iff_getElem.mpr fun i j hi hj less same => ?_⟩
     · obtain ⟨p, member, same⟩ := List.mem_map.mp member
@@ -347,11 +347,11 @@ private theorem Sourced.many {u : unheld.Unheld} {times : _root_.Link.Nd.Ip6 →
     · exact (places p member).2
 
 /-- A place written for a neighbor that no other place is for. -/
-private theorem Sourced.set {u after : unheld.Unheld} {times : _root_.Link.Nd.Ip6 → List Nat} (sourced : Sourced u times)
+private theorem Sourced.set {u after : unheld.Unheld} {last : _root_.Link.Nd.Ip6 → Option Nat} (sourced : Sourced u last)
     {i : Nat} {new : unheld.Lost} (wrote : after.places.val = u.places.val.set i new) (used : new.address ≠ 0#u128)
     (alone : ∀ j : Nat, j ≠ i → ∀ p, u.places.val[j]? = some p → p.address ≠ new.address)
-    (own : ∀ w, new.asked = .At w → AskedSince times (ip6Of new.address) w.val)
-    (others : ∀ w, after.others = .At w → ManySince times w.val) : Sourced after times where
+    (own : ∀ w, new.asked = .At w → AskedSince last (ip6Of new.address) w.val)
+    (others : ∀ w, after.others = .At w → ManySince last w.val) : Sourced after last where
   distinct := by
     intro j k p q atP atQ same nonzero
     rw [wrote] at atP atQ
@@ -384,8 +384,8 @@ private structure Noted (u after : unheld.Unheld) (address : U128) (asked : When
   own : whenRank asked ≤ whenRank (lastAsked after (ip6Of address))
   other : ∀ a, a ≠ ip6Of address → whenRank (lastAsked u a) ≤ whenRank (lastAsked after a)
   bound : ∀ t, NotAfter u t → whenRank asked ≤ t + 1 → NotAfter after t
-  sourced : ∀ times, Sourced u times → address ≠ 0#u128 →
-    (∀ w, asked = .At w → AskedSince times (ip6Of address) w.val) → Sourced after times
+  sourced : ∀ last, Sourced u last → address ≠ 0#u128 →
+    (∀ w, asked = .At w → AskedSince last (ip6Of address) w.val) → Sourced after last
 
 private theorem note_run (u : unheld.Unheld) (address : U128) (asked : When) :
     ∃ after, unheld.Unheld.note u address asked = ok after ∧ Noted u after address asked := by
@@ -411,7 +411,7 @@ private theorem note_run (u : unheld.Unheld) (address : U128) (asked : When) :
     by_cases earlier : whenRank asked < whenRank o.asked
     · obtain ⟨w, latestRun, rank⟩ := latest u.others asked
       refine ⟨{ u with others := w }, ?_, ?_, fun a _ => askedIn_mono (by dsimp only; omega), fun t old new => ⟨?_, old.2⟩,
-        fun times old _ own => { old with others := fun x at_ => ?_ }⟩
+        fun last old _ own => { old with others := fun x at_ => ?_ }⟩
       · simp [unheld.Unheld.note, unheld.Unheld.place, unheld.Unheld.oldest, run, unheld.PLACES, done, runOldest,
           read, before_eq, earlier, latestRun]
       · refine le_askedIn (by dsimp only; omega) fun p member eq => ?_
@@ -428,7 +428,7 @@ private theorem note_run (u : unheld.Unheld) (address : U128) (asked : When) :
     · obtain ⟨w, latestRun, rank⟩ := latest u.others o.asked
       obtain ⟨places, update, value⟩ := write k small { address, asked }
       refine ⟨{ places, others := w }, ?_, ?_, fun a other => ?_, fun t old new => ⟨?_, fun p member => ?_⟩,
-        fun times old used own => old.set value used (fun j _ p at_ same => absent j p at_ (by rw [same])) own fun x at_ => ?_⟩
+        fun last old used own => old.set value used (fun j _ p at_ same => absent j p at_ (by rw [same])) own fun x at_ => ?_⟩
       · simp [unheld.Unheld.note, unheld.Unheld.place, unheld.Unheld.oldest, run, unheld.PLACES, done, runOldest,
           read, before_eq, earlier, latestRun, update]
       · refine le_of_eq (congrArg whenRank (askedIn_first (i := k.val) (p := { address, asked }) ?_ rfl ?_)).symm
@@ -454,14 +454,14 @@ private theorem note_run (u : unheld.Unheld) (address : U128) (asked : When) :
         · exact old.others x same.symm
         · obtain ⟨v, newest, le⟩ := lt_whenRank.mp (show x.val < whenRank asked by rw [← same, whenRank] at earlier; omega)
           exact old.many absent (fun p member => by have := least p member; rw [← same, whenRank] at this; omega)
-            ((own v newest).mono (fun _ t last => ⟨t, last, le_rfl⟩) le)
+            ((own v newest).mono (fun _ t at_ => ⟨t, at_, le_rfl⟩) le)
   · -- The neighbor has a place already.
     obtain ⟨q, read, at_⟩ := read_place u small
     obtain rfl := Option.some.inj (at_.symm.trans found)
     obtain ⟨w, latestRun, rank⟩ := latest q.asked asked
     obtain ⟨places, update, value⟩ := write i small { address, asked := w }
     refine ⟨{ u with places }, ?_, ?_, fun a other => ?_, fun t old new => ⟨old.1, fun p member => ?_⟩,
-      fun times old used own => old.set value used (fun j other p at_ same => other ?_) (fun x at_ => ?_) old.others⟩
+      fun last old used own => old.set value used (fun j other p at_ same => other ?_) (fun x at_ => ?_) old.others⟩
     · simp [unheld.Unheld.note, unheld.Unheld.place, run, unheld.PLACES, small, read, latestRun, update]
     · refine Nat.le_trans (m := whenRank w) (by omega)
         (le_of_eq (congrArg whenRank (askedIn_first (i := i.val) (p := { address, asked := w }) ?_ rfl ?_)).symm)
@@ -524,30 +524,118 @@ theorem NotAfter.noted {u : unheld.Unheld} {t : Nat} (bound : NotAfter u t) {row
     | Never => simp [whenRank]
     | At l => simpa [whenRank] using spaced l last)
 
-theorem Sourced.noted {u : unheld.Unheld} {times : _root_.Link.Nd.Ip6 → List Nat} (sourced : Sourced u times)
+theorem Sourced.noted {u : unheld.Unheld} {last : _root_.Link.Nd.Ip6 → Option Nat} (sourced : Sourced u last)
     {row : nd.Neighbour6} (live : row.address ≠ 0#u128)
-    (own : ∀ w, row.ns_spaced_from = .At w → AskedSince times (ip6Of row.address) w.val) : Sourced (noted u row) times :=
-  (noted_run u row).2.sourced times sourced live own
+    (own : ∀ w, row.ns_spaced_from = .At w → AskedSince last (ip6Of row.address) w.val) : Sourced (noted u row) last :=
+  (noted_run u row).2.sourced last sourced live own
 
-/-- The time from which the next solicitation of a neighbor is spaced, with an entry or without, is that of its last
-one, or more than eight others were solicited since. -/
-structure NsSourced (u : unheld.Unheld) (cache : List nd.Neighbour6) (times : _root_.Link.Nd.Ip6 → List Nat) : Prop where
-  memory : Sourced u times
-  rows : ∀ n ∈ cache, n.address ≠ 0#u128 → ∀ w, n.ns_spaced_from = .At w → AskedSince times (ip6Of n.address) w.val
+/-- Of a neighbor that has no entry, `lost` has the time of its last solicitation, and never a later one of any. -/
+structure LostAsked (cache : _root_.Link.Nd.Ip6 → Option _root_.Link.Nd.Host.Entry)
+    (times : _root_.Link.Nd.Ip6 → List Nat) (lost : _root_.Link.Nd.Ip6 → Option Nat) : Prop where
+  gone : ∀ a, cache a = none → lost a = (times a).getLast?
+  earlier : LaterTimes lost fun a => (times a).getLast?
 
-variable {u : unheld.Unheld} {cache : List nd.Neighbour6} {times : _root_.Link.Nd.Ip6 → List Nat}
+/-- The time from which the next solicitation of a neighbor is spaced is that of its last one, or more than eight others
+lost their entries that were solicited since. -/
+structure NsSourced (u : unheld.Unheld) (table : List nd.Neighbour6)
+    (cache : _root_.Link.Nd.Ip6 → Option _root_.Link.Nd.Host.Entry) (times : _root_.Link.Nd.Ip6 → List Nat)
+    (lost : _root_.Link.Nd.Ip6 → Option Nat) : Prop extends LostAsked cache times lost where
+  memory : Sourced u lost
+  rows : ∀ n ∈ table, n.address ≠ 0#u128 → ∀ w, n.ns_spaced_from = .At w →
+    (∃ t ∈ (times (ip6Of n.address)).getLast?, w.val ≤ t) ∨ ManySince lost w.val
 
-theorem NsSourced.write (held : NsSourced u cache times) (i : Nat) {row : nd.Neighbour6}
-    (own : row.address ≠ 0#u128 → ∀ w, row.ns_spaced_from = .At w → AskedSince times (ip6Of row.address) w.val) :
-    NsSourced u (cache.set i row) times :=
-  ⟨held.memory, fun n member => (List.mem_or_eq_of_mem_set member).elim (held.rows n) (· ▸ own)⟩
+variable {u : unheld.Unheld} {table : List nd.Neighbour6} {n : _root_.Link.Calls.NdState}
+  {cache cache' : _root_.Link.Nd.Ip6 → Option _root_.Link.Nd.Host.Entry}
+  {times : _root_.Link.Nd.Ip6 → List Nat} {lost lost' : _root_.Link.Nd.Ip6 → Option Nat}
 
-theorem NsSourced.clear (held : NsSourced u cache times) (i : Nat) : NsSourced u (cache.set i nd.NO_NEIGHBOUR6) times :=
+/-- A row that is spaced from what the memory has for its neighbor. -/
+theorem NsSourced.lastAsked (held : NsSourced u table cache times lost) {a : _root_.Link.Nd.Ip6} {w : U64}
+    (asked : lastAsked u a = .At w) : (∃ t ∈ (times a).getLast?, w.val ≤ t) ∨ ManySince lost w.val :=
+  (held.memory.lastAsked asked).imp_left fun ⟨t, at_, le⟩ =>
+    let ⟨t', at', le'⟩ := held.earlier a t at_
+    ⟨t', at', by omega⟩
+
+theorem NsSourced.write (held : NsSourced u table cache times lost) (i : Nat) {row : nd.Neighbour6}
+    (own : row.address ≠ 0#u128 → ∀ w, row.ns_spaced_from = .At w →
+      (∃ t ∈ (times (ip6Of row.address)).getLast?, w.val ≤ t) ∨ ManySince lost w.val) :
+    NsSourced u (table.set i row) cache times lost :=
+  { held with rows := fun n member => (List.mem_or_eq_of_mem_set member).elim (held.rows n) (· ▸ own) }
+
+theorem NsSourced.clear (held : NsSourced u table cache times lost) (i : Nat) :
+    NsSourced u (table.set i nd.NO_NEIGHBOUR6) cache times lost :=
   held.write i fun live => absurd (by simp [LinkEffect.no_neighbour6_eq]) live
 
-/-- A neighbor loses its entry. -/
-theorem NsSourced.lose (held : NsSourced u cache times) (i : Nat) {row : nd.Neighbour6} (member : row ∈ cache)
-    (live : row.address ≠ 0#u128) : NsSourced (noted u row) (cache.set i nd.NO_NEIGHBOUR6) times :=
-  { held.clear i with memory := held.memory.noted live (held.rows row member live) }
+private theorem NsSourced.later (held : NsSourced u table cache times lost) (kept : LostAsked cache' times lost')
+    (later : LaterTimes lost lost') : NsSourced u table cache' times lost' :=
+  { kept with
+    memory := held.memory.mono later
+    rows := fun n member live w at_ => (held.rows n member live w at_).imp_right (·.mono later le_rfl) }
+
+/-- The record's entry of a neighbor changes or goes. -/
+theorem NsSourced.entry (held : NsSourced u table n.cache n.nsTimes n.lost) (t : Nat) (a : _root_.Link.Nd.Ip6)
+    (e : Option _root_.Link.Nd.Host.Entry) (confirmed : Bool) :
+    NsSourced u table (n.setEntry t a e confirmed).cache n.nsTimes (n.setEntry t a e confirmed).lost := by
+  have last (b : _root_.Link.Nd.Ip6) : (n.setEntry t a e confirmed).lost b = n.lost b ∨
+      (n.setEntry t a e confirmed).lost b = (n.nsTimes b).getLast? := by
+    dsimp only [_root_.Link.Calls.NdState.setEntry]
+    split
+    · rename_i same
+      exact .inr (same.1 ▸ rfl)
+    · exact .inl rfl
+  refine held.later ⟨fun b none_ => ?_, fun b t at_ => ?_⟩ fun b t at_ => ?_
+  · dsimp only [_root_.Link.Calls.NdState.setEntry] at none_ ⊢
+    by_cases same : b = a
+    · subst same
+      obtain rfl : e = none := by simpa using none_
+      cases known : n.cache b with
+      | none => simp [held.gone b known]
+      | some old => simp
+    · simp only [same, ↓reduceIte, false_and] at none_ ⊢
+      exact held.gone b none_
+  · rcases last b with same | same <;> rw [same] at at_
+    · exact held.earlier b t at_
+    · exact ⟨t, at_, le_rfl⟩
+  · rcases last b with same | same <;> rw [same]
+    · exact ⟨t, at_, le_rfl⟩
+    · exact held.earlier b t at_
+
+/-- A neighbor without an entry in the record loses its row. -/
+theorem NsSourced.lose (held : NsSourced u table cache times lost) (i : Nat) {row : nd.Neighbour6} (member : row ∈ table)
+    (live : row.address ≠ 0#u128) (gone : cache (ip6Of row.address) = none) :
+    NsSourced (noted u row) (table.set i nd.NO_NEIGHBOUR6) cache times lost :=
+  { held.clear i with
+    memory := held.memory.noted live fun w at_ => by
+      rw [AskedSince, held.gone _ gone]
+      exact held.rows row member live w at_ }
+
+/-- A neighbor is solicited at `now`. -/
+theorem NsSourced.solicited {before after : List nd.Neighbour6} {row asked : nd.Neighbour6} {now : U64}
+    (held : NsSourced u (before ++ row :: after) cache times lost) (known : cache (ip6Of row.address) ≠ none)
+    (past : ∀ t ∈ times (ip6Of row.address), t ≤ now.val) (same : asked.address = row.address)
+    (spaced : asked.ns_spaced_from = .At now) :
+    NsSourced u (before ++ asked :: after) cache
+      (fun x => if x = ip6Of row.address then times x ++ [now.val] else times x) lost := by
+  have later (a : _root_.Link.Nd.Ip6) (t : Nat) (at_ : t ∈ (times a).getLast?) :
+      ∃ t' ∈ (if a = ip6Of row.address then times a ++ [now.val] else times a).getLast?, t ≤ t' := by
+    split
+    · rename_i eq
+      exact ⟨now.val, by simp, past t (by rw [← eq]; exact List.mem_of_getLast? at_)⟩
+    · exact ⟨t, at_, le_rfl⟩
+  refine ⟨⟨fun a none_ => ?_, fun a t at_ => ?_⟩, held.memory, fun x member live w at_ => ?_⟩
+  · rw [ite_eq_right (show ¬ a = ip6Of row.address from fun eq => known (eq ▸ none_))]
+    exact held.gone a none_
+  · obtain ⟨t', at', le⟩ := held.earlier a t at_
+    obtain ⟨t'', at'', le'⟩ := later a t' at'
+    exact ⟨t'', at'', le.trans le'⟩
+  · have old (inside : x ∈ before ++ row :: after) : (∃ t ∈ (if ip6Of x.address = ip6Of row.address then
+        times (ip6Of x.address) ++ [now.val] else times (ip6Of x.address)).getLast?, w.val ≤ t) ∨ ManySince lost w.val :=
+      (held.rows x inside live w at_).imp_left fun ⟨t, at_, le⟩ =>
+      (later _ t at_).imp fun _ found => ⟨found.1, le.trans found.2⟩
+    simp only [List.mem_append, List.mem_cons] at member old
+    rcases member with first | rfl | last
+    · exact old (.inl first)
+    · obtain rfl : now = w := by simpa [spaced] using at_
+      exact .inl ⟨now.val, by simp [same], le_rfl⟩
+    · exact old (.inr (.inr last))
 
 end LinkLayerState
