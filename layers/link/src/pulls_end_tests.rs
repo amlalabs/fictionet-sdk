@@ -26,7 +26,7 @@ use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Address4Request, AddressRequest, Frame};
 
 use crate::instant_tests::{ME4, ME6, OURS, Rng, copy, frame, icmp6, peer_mac, peer6, sources};
-use crate::nd::{DELAY_FIRST_PROBE_TIME_MS, Neighbour6, OwnState, Reach};
+use crate::nd::{DELAY_FIRST_PROBE_TIME_MS, Neighbour6, OwnState, Reach, Solicit};
 use crate::{
     ARP_ATTEMPTS, Announced, Arenas, Arrays, Config, Insert, Kept, Link, Medium, RETRY_MS,
 };
@@ -39,7 +39,8 @@ pub(super) fn notices_left(l: &Link<Arrays>) -> usize {
 }
 
 /// What the place of `n` may still give at the clock: 2 when it is free or
-/// its lookup failed. Else 4 when its timer ran out, 1 when the link address
+/// its lookup failed. Else 4 when its timer ran out or it wants a solicitation
+/// that no address is there to send from, 1 when the link address
 /// is known, and 1 when `n` is no listed router.
 fn place_left(l: &Link<Arrays>, n: &Neighbour6) -> usize {
     if (n.address == 0) | n.failed {
@@ -53,7 +54,8 @@ fn place_left(l: &Link<Arrays>, n: &Neighbour6) -> usize {
     };
     let known = !matches!(n.entry.reach, Reach::Incomplete);
     let taken = usize::from(known) + usize::from(!l.nd.is_router(n.address));
-    4 * usize::from(crate::elapsed(l.now, n.since, lasts)) + taken
+    let unsendable = !matches!(n.want_ns, Solicit::Nothing) & (l.nd.assigned_source() == 0);
+    4 * usize::from(unsendable | crate::elapsed(l.now, n.since, lasts)) + taken
 }
 
 /// The notices the link may still queue at its clock and those it holds.

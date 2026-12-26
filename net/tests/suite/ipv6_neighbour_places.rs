@@ -406,7 +406,7 @@ fn a_new_neighbour_is_looked_up_at_once_after_eight_others() {
 
 /// The one that lost its place was asked for at 5000 ms: "A node MUST NOT
 /// send Neighbor Solicitations to the same neighbor more frequently than once
-/// every RetransTimer milliseconds" (RFC 4861 section 7.3.3).
+/// every `RetransTimer` milliseconds" (RFC 4861 section 7.3.3).
 #[test]
 fn a_neighbour_that_lost_its_place_is_not_asked_again_within_a_second() {
     let mut link = Link::new();

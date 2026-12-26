@@ -569,7 +569,11 @@ pub(crate) fn plan_facts(l: &Link<Arrays>, calm: bool, arp: bool) -> Vec<&'stati
                     bad.push("live row");
                 }
             }
-            if l.nd.assigned_source() == 0 && !matches!(n.want_ns, Solicit::Nothing) {
+            if l.nd.assigned_source() == 0
+                && !matches!(n.want_ns, Solicit::Nothing)
+                && !l.nd.has_tentative()
+                && l.now >= l.ns_ready_at(n.ns_spaced_from)
+            {
                 bad.push("want");
             }
         }

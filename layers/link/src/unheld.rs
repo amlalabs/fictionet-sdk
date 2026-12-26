@@ -1,7 +1,7 @@
 //! When the neighbours without an entry were last asked for.
 //!
 //! RFC 4861 section 7.3.3: "A node MUST NOT send Neighbor Solicitations to
-//! the same neighbor more frequently than once every RetransTimer
+//! the same neighbor more frequently than once every `RetransTimer`
 //! milliseconds." That holds for a neighbour that lost its entry too.
 
 use crate::{When, when_latest};
