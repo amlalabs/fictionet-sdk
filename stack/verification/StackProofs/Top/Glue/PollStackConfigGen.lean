@@ -1,9 +1,8 @@
 import Library
 import FictionetStack.Groups.Stack_configure_loop0
-import StackProofs.Effect.Stack.New
 import StackProofs.Effect.Stack.SyncLinkDue
-import StackProofs.Effect.SetLoopback
 import StackProofs.Top.Glue.PollConfigGenCount
+import StackProofs.Top.Glue.PollStackConstructorConfigured
 import FictionetStack.Groups.iface_InterfaceOf_routes_due
 
 /-! # The configuration generation of the stack
@@ -75,48 +74,6 @@ theorem stack_configure_preserves_config_gen_marked {st st' : Stack R MB} {appli
     obtain ⟨_, run, marked, _⟩ := next_config_gen_spec st.config_gen
     rwa [← Library.ok_inj (run.symm.trans counted)]
 
-/-- The stack of a new interface is a configured one, which began with the count 1 and no lookup put off. -/
-theorem iface_new_configured {D : Type} {driver : device.Device D}
-    {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
-    {s : iface.InterfaceOf R MB}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
-    ∃ (blank : Stack R MB), ∃ v4 n4 v6 n6 routing applied stack, Stack.configure blank v4 n4 v6 n6 routing = ok (applied, stack) ∧
-      blank.config_gen = 1#u64 ∧ blank.lookups = .Last ∧
-      s.stack.config_gen = stack.config_gen ∧ s.stack.lookups = stack.lookups := by
-  unfold iface.InterfaceOf.new at hNew
-  obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew; obtain ⟨⟨_, _, _⟩, _, hNew⟩ := Library.bind_ok_inv hNew
-  obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew; obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew
-  obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew; obtain ⟨oStack, hStackNew, hNew⟩ := Library.bind_ok_inv hNew
-  cases oStack with
-  | none => cases (Prod.mk.inj (Library.ok_inj hNew)).1
-  | some st0 =>
-    obtain ⟨_, hSetLb, hNew⟩ := Library.bind_ok_inv hNew
-    obtain ⟨_, hMtu32, hNew⟩ := Library.bind_ok_inv hNew
-    simp only [lift, ok.injEq] at hMtu32; subst hMtu32
-    obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew
-    obtain ⟨hSome, _⟩ := Prod.mk.inj (Library.ok_inj hNew)
-    cases Option.some.inj hSome
-    rw [StackEffect.set_loopback_eq] at hSetLb; cases Library.ok_inj hSetLb
-    rw [StackEffect.new_eq] at hStackNew
-    obtain ⟨_, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
-    obtain ⟨_, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
-    split at hStackNew
-    · cases Library.ok_inj hStackNew
-    · obtain ⟨_, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
-      obtain ⟨oLink, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
-      cases oLink with
-      | none => cases Library.ok_inj hStackNew
-      | some _ =>
-        obtain ⟨oIp, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
-        cases oIp with
-        | none => cases Library.ok_inj hStackNew
-        | some _ =>
-          obtain ⟨_, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
-          obtain ⟨⟨_, stCfg⟩, hCfg, hStackNew⟩ := Library.bind_ok_inv hStackNew
-          cases Option.some.inj (Library.ok_inj hStackNew)
-          exact ⟨_, _, _, _, _, _, _, _, hCfg, rfl, rfl, rfl, rfl⟩
-
 /-- Every interface created by `InterfaceOf.new` starts with a marked
 `stack.config_gen`. -/
 theorem iface_new_config_gen_marked {D : Type} {driver : device.Device D}
@@ -125,8 +82,8 @@ theorem iface_new_config_gen_marked {D : Type} {driver : device.Device D}
     {s : iface.InterfaceOf R MB}
     (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     StackConfigGenMarked s.stack.config_gen := by
-  obtain ⟨_, _, _, _, _, _, _, _, configured, one, -, same, -⟩ := iface_new_configured hNew
-  rw [same]
+  obtain ⟨_, _, _, _, _, configured, one, -, stack⟩ := iface_new_configured hNew
+  rw [stack]
   refine stack_configure_preserves_config_gen_marked ?_ configured
   rw [one]
   refine ⟨by decide, ?_⟩

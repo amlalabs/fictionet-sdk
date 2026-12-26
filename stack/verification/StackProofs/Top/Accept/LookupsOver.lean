@@ -203,9 +203,9 @@ theorem _root_.StackGlue.Poll.PublicCall.keeps_lookups_over {m : PublicModel p} 
 
 /-- A new net has put none off. -/
 theorem lookups_over_start (start : PublicNetStart p before) : before.ifaceState.stack.lookups ≠ .PutOff := by
-  obtain ⟨_, _, _, _, _, _, _, _, ran, -, last, -, same⟩ := iface_new_configured start.ifaceNew
+  obtain ⟨_, _, _, _, _, ran, -, last, stack⟩ := iface_new_configured start.ifaceNew
   rw [← Library.ok_inj ((StackEffect.set_receive_limit_eq _ _).symm.trans start.limited)]
-  exact fun off => nomatch last.symm.trans ((configured ran).symm.trans (same.symm.trans off))
+  exact fun off => nomatch last.symm.trans ((configured ran).symm.trans ((congrArg Stack.lookups stack).symm.trans off))
 
 #print axioms lookups_over_start
 #print axioms StackGlue.Poll.EgressLoopRun.lookups_over
