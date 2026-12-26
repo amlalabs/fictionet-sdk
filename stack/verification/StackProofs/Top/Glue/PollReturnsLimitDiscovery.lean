@@ -30,7 +30,7 @@ theorem redirected_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M 
       f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now target destination tlla >>=
         fun r => ok (withLimit d r)) := by
   unfold redirectedN
-  limit_free [discovery.Link.redirected, apply6_limit]
+  limit_free [discovery.Link.redirected, LinkReceiveLimit.apply6_limit]
 
 /-- `discovery.Link.advertised` with the receive limit zero in what it returns. -/
 def advertisedN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
@@ -52,7 +52,7 @@ theorem advertised_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M 
       f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now target flags tlla >>=
         fun r => ok (withLimit d r)) := by
   unfold advertisedN
-  limit_free_lite [discovery.Link.advertised, apply6_limit, foundDuplicate_limit]
+  limit_free_lite [discovery.Link.advertised, LinkReceiveLimit.apply6_limit, LinkReceiveLimit.foundDuplicate_limit]
 
 /-- `discovery.Link.discovery` with the receive limit zero in what it returns. -/
 def discoveryN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)

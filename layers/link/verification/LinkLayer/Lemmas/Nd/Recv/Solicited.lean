@@ -9,6 +9,7 @@ import LinkLayer.Lemmas.Nd.Recv.Deps
 import LinkLayer.Lemmas.Nd.Recv.FoundDuplicate
 import LinkLayer.Lemmas.Nd.Recv.Lift
 import LinkLayer.Lemmas.Nd.Recv.OweNd
+import LinkLayer.Lemmas.Nd.Recv.RefreshWaiting
 import LinkLayer.Lemmas.Nd.Recv.RouterAdvertised
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Nd.Recv.SolicitedAssigned
@@ -351,7 +352,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
           exfalso
           rcases hm0.mp h with h1 | h2
           · rw [hnm] at h1; cases h1
-          · exact hnod h2
+          · exact hnod (Late.of_overdue h2)
       exact ⟨hmf, hnod⟩
   · have hdrop0 := hdrop
     simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, not_not, Bool.not_eq_true] at hdrop
@@ -386,7 +387,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             exfalso
             rcases hm0.mp h with h1 | h2
             · rw [hnm] at h1; cases h1
-            · exact hnod h2
+            · exact hnod (Late.of_overdue h2)
         exact ⟨hmf, hnod⟩
     | some rd =>
       obtain ⟨os, hrec, hslla, htlla, hmtu_bound, hmtu, hnonce⟩ := hread_spec
@@ -436,6 +437,21 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
       have hrec_e : _root_.Link.Nd.ReceivesConfiguredFor true (q_e.nd.rx c s_e.now.val) ip icmp
           (.accept (LinkNdValidate.bodyView rd.header) os) := by
         rw [hrx_e]; exact hrec
+      obtain ⟨es_ns, since, missed, hrun_ns, inv_ns, hsil_ns, hclean_ns, late_accounted⟩ :=
+        refresh_waiting inv_e
+      have hrun_e := LinkLayerNdRecv.runs_append hrun_e hrun_ns
+      have hsil_e e (member : e ∈ es_e ++ es_ns) : SilentAt c s.now.val e :=
+        (List.mem_append.mp member).elim (hsil_e e) (fun h => hs_e_now ▸ hsil_ns e h)
+      have hqe_clean (unmarked : q.nd.missedDeadline = false) (timely : ¬ Late c q.nd s.now.val) := by
+        obtain ⟨mark_e, late_e⟩ := hqe_clean unmarked timely
+        obtain ⟨mark_ns, late_ns⟩ := hclean_ns mark_e (hs_e_now.symm ▸ late_e)
+        exact And.intro mark_ns (hs_e_now ▸ late_ns)
+      let q_e := { q_e with nd := { q_e.nd with since := since, missedDeadline := missed } }
+      let es_e := es_e ++ es_ns
+      have inv_e : StateInv c s_e q_e := inv_ns
+      have hident_e : _root_.Link.Nd.Host.Identifies q_e.nd.own (fun _ => false) ip.dst := hident_e
+      have hrec_e : _root_.Link.Nd.ReceivesConfiguredFor true (q_e.nd.rx c s_e.now.val) ip icmp
+          (.accept (LinkNdValidate.bodyView rd.header) os) := hrec_e
       -- Builds the result from a run of the whole tail and the dispatched step's facts.
       have hfinish_e := fun {s' : ArrayLink} {es_d : List _root_.Link.Calls.Ev} {q' : _root_.Link.Calls.State}
           hrun_top
@@ -516,7 +532,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             (inv_e.with_missedDeadline me hme_mono)⟩
       | RouterAdvertisement hop managed other lifetime reachable_time retrans_timer =>
         obtain ⟨s', es_d, q', ra_post⟩ :=
-          router_advertised_spec deps inv_e b f ip icmp env rd hop managed other lifetime
+          router_advertised_spec deps inv_e late_accounted b f ip icmp env rd hop managed other lifetime
             reachable_time retrans_timer os hs_e_up hs_e_quiesc.2.2 hnoexp_e hcarries hrecog hident_e
             hnlb hnmc rfl hhdr hrec_e hslla hmtu_bound hmtu
         have hra_ok := ra_post.run
@@ -559,7 +575,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             (.accept (.na router solicited overrides (ip6Of target)) os) := by
           rw [hhdr] at hrec_e; simpa [LinkNdValidate.bodyView, ip6Of_eq_linkWire] using hrec_e
         obtain ⟨s', es_d, q', na_post⟩ :=
-          advertised_spec deps inv_e b f ip icmp router solicited overrides target rd.tlla os hs_e_up
+          advertised_spec deps inv_e late_accounted b f ip icmp router solicited overrides target rd.tlla os hs_e_up
             hcarries hrecog hident_e hnlb hnmc hrec_na htlla
         have hadv_ok := na_post.run
         rw [hs_e_now] at hadv_ok
@@ -580,7 +596,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             (.accept (.redirect (ip6Of target) (ip6Of destination)) os) := by
           rw [hhdr] at hrec_e; simpa [LinkNdValidate.bodyView, ip6Of_eq_linkWire] using hrec_e
         obtain ⟨s', es_d, q', rd_post⟩ :=
-          redirected_spec deps inv_e b f ip icmp target destination rd.tlla os
+          redirected_spec deps inv_e late_accounted b f ip icmp target destination rd.tlla os
             hcarries hrecog hident_e hnlb hnmc hrec_rd htlla
         have hred_ok := rd_post.run
         rw [hs_e_now] at hred_ok

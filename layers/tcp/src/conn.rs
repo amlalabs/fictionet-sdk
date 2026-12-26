@@ -1185,8 +1185,9 @@ impl Cc {
 /// retransmissions, at the current RTO").
 pub const R1_RETRANSMISSIONS: u8 = 3;
 /// Default R2 retransmission threshold for data in milliseconds (RFC 9293
-/// section 3.8.3, SHLD-11 >= 100 s).
-pub const DEFAULT_R2_MS: u64 = 180_000;
+/// section 3.8.3, SHLD-11 >= 100 s): three minutes as a
+/// [`full_limit`](crate::full_limit).
+pub const DEFAULT_R2_MS: u64 = 180_001;
 /// Minimum R2 retransmission threshold for SYN in milliseconds (RFC 9293
 /// section 3.8.3, MUST-23 >= 3 minutes): three minutes as a
 /// [`full_limit`](crate::full_limit).

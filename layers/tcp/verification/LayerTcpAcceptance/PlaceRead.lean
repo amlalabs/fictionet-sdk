@@ -77,8 +77,8 @@ theorem SizedRel.read_made (given : SizedRel mem laws c s l h) (now : U64) {who 
       { s with clock := effNow s now, rows := back (some row') } :=
   given.made_in_place present owned rfl (.of_write laws select rfl same)
     (fun _ arenas => arenas.of_frame (count_some laws select _) rfl (ticks_some laws select stored))
-    (let ⟨es, rel, timed, onTime, _⟩ := receive_in_place_open now given.1.1 (Slice.new U8) select owned ran
-      ⟨es, rel, timed, onTime⟩)
+    (have ⟨es, rel, timed, onTime, _⟩ := receive_in_place_open now given.1.1 (Slice.new U8) select owned ran
+     ⟨es, rel, timed, onTime⟩)
 
 /-- A row whose octets were taken, and that owes nothing, leaves the wake as it was. -/
 theorem tablesAlike_of_taken {place : Usize} {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}

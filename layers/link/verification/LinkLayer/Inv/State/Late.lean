@@ -97,11 +97,8 @@ theorem overdue_after_collect {c : _root_.Link.Calls.Config} {n : _root_.Link.Ca
 
 /-- A timer put to the clock makes nothing late. -/
 theorem late_after_refresh_since {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
-    {t : Nat} {a : Ip6} {owed : List (Ip6 × Action)} {m : Bool}
-    (kept : ∀ x act, x ≠ a → (x, act) ∈ n.owedNs → (x, act) ∈ owed)
-    (old : ∀ u ∈ owed, u ∈ n.owedNs)
+    {t : Nat} {a : Ip6} {m : Bool}
     (h : Late c ({ n with
-        owedNs := owed
         since := fun x => if x = a then t else n.since x
         missedDeadline := m } : _root_.Link.Calls.NdState) t) :
     Late c n t := by
@@ -111,13 +108,11 @@ theorem late_after_refresh_since {c : _root_.Link.Calls.Config} {n : _root_.Link
     · subst x
       rcases due with ⟨_, late⟩ | ⟨_, _, _, late⟩ <;> simp at late <;> omega
     · simp only [same, ↓reduceIte] at due
-      refine ⟨enabled, .inr (.inl ⟨x, entry, cached, ?_⟩)⟩
-      exact due.imp id fun ⟨reach, multi, uni, late⟩ =>
-        ⟨reach, fun member => multi (kept _ _ same member), fun member => uni (kept _ _ same member), late⟩
+      exact ⟨enabled, .inr (.inl ⟨x, entry, cached, due⟩)⟩
   · by_cases same : x = a
     · subst x; simp at due; omega
     · simp only [same, ↓reduceIte] at due
-      exact ⟨enabled, .inr (.inr (.inl ⟨x, act, old _ member, due⟩))⟩
+      exact ⟨enabled, .inr (.inr (.inl ⟨x, act, member, due⟩))⟩
   · exact ⟨enabled, .inr (.inr (.inr (.inl anycast)))⟩
   · exact ⟨enabled, .inr (.inr (.inr (.inr router)))⟩
 

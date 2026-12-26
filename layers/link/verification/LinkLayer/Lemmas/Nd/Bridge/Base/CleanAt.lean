@@ -119,7 +119,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     have hm := hstep.missed
     obtain rfl := hstep.next
     exact ⟨missedAt_false hm hnm hnod, fun late =>
-      hnod (late_after_refresh_since (fun _ _ _ there => there) (fun _ there => there) (m := m) late), hmatch⟩
+      hnod (late_after_refresh_since (m := m) late), hmatch⟩
   | nsEnds t' target =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.nsEnds_iff.mp hstep

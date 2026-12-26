@@ -1,3 +1,4 @@
+import RfcFormTcpUniqOwnExt
 import StackProofs.Top.Glue.PollTcpHostRan
 import TcpLayer.Top.Calls.DialSyn
 import TcpLayer.Top.Calls.OpenActiveRan
@@ -57,7 +58,7 @@ structure CallsOnRecord (log : List TcpLayerTopJoin.TcpSettleEv) (calls : List (
 theorem CallsOnRecord.nil {log : List TcpLayerTopJoin.TcpSettleEv} : CallsOnRecord log [] [] :=
   ⟨fun _ _ _ here => (List.not_mem_nil here).elim, fun _ _ _ _ entry => (List.not_mem_nil entry).elim, fun _ => rfl,
     fun _ _ _ _ _ _ _ _ here => (List.not_mem_nil here).elim,
-    fun pre _ _ _ _ _ _ is => by cases pre <;> cases is, .nil⟩
+    fun pre _ _ _ _ _ _ is => (by cases pre <;> cases is), .nil⟩
 
 /-- The SENDs on record are those that TCP took, in order. -/
 theorem CallsOnRecord.sent {log calls steps} (on : CallsOnRecord log calls steps) (nm : Nat) :
@@ -127,10 +128,10 @@ theorem CallsOnRecord.cons {next : fictionet_layer_tcp.Tcp TM B G C O} {question
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (List.cons.inj is).1
       exact (refused _ _ _ _ _ rfl rfl (named.resolve_right fun ⟨_, _, here⟩ => nomatch here)).append _
     | cons first pre =>
-      obtain ⟨rfl, is⟩ := List.cons.inj is
+      obtain ⟨rfl, tail⟩ := List.cons.inj is
       rw [← List.append_assoc]
-      refine rest.refused pre post nm setting data why out is ?_
-      rw [TcpLayerTopJoin.project_append, toHostLog_append, TcpProtoSpec.HostForm.Uniq.names_append, List.mem_append]
+      refine rest.refused pre post nm setting data why out tail ?_
+      rw [TcpLayerTopJoin.project_append, toHostLog_append, TcpProtoSpec.HostCalls.Uniq.names_append, List.mem_append]
       rcases named with old | ⟨_, _, here⟩
       · exact .inl (.inl old)
       rcases List.mem_cons.mp here with is | later
@@ -162,7 +163,7 @@ theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens now host c
     exact ⟨_ ++ steps, by simpa [tcpHostEvents, List.append_assoc] using done, nofun,
       .cons live after (fun _ _ _ _ _ _ _ _ asked answered => by
         subst asked answered; exact .of_open live after (TcpTop.open_active_ran ran))
-        (TcpTop.hostSteps_onlyAborts ..) (fun _ _ _ _ _ asked answered named => by
+        (TcpTop.hostSteps_onlyAborts _ _) (fun _ _ _ _ _ asked answered named => by
           subst asked answered; exact TcpTop.set_refused live named ran) onRecord,
       by simpa only [List.append_assoc] using ((TcpTop.TextStood.of_call (fun rel' timed => timed.of_host_call live ran rel')
         fun rel' waited from_ => from_.of_host_call live ran rel' waited).later _).trans after stood,
