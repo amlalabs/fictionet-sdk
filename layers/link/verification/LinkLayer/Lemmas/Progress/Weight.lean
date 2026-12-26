@@ -326,7 +326,7 @@ theorem request_header_none_exact {c : _root_.Link.Calls.Config} {s : ArrayLink}
   · exact hdue1_val
 
 /-- Combined progress rank for `MeetsRfc.progress` on `ArrayLink`. -/
-def linkRank (s : ArrayLink) : Nat :=
+noncomputable def linkRank (s : ArrayLink) : Nat :=
   (if s.nd.solicit_at == core.num.U64.MAX then 0 else 10) +
   10 * (s.nd.routers.val.countP fun r => r.address != 0#u128) +
   10 * ((s.nd.own.val.take s.nd.own_len.val).countP fun o =>
