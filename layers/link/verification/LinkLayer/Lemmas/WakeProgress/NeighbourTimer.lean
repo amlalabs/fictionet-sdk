@@ -58,7 +58,7 @@ theorem Lighter.of_row {slot : Nat} {new : nd.Neighbour6} (read : s.nd.cache.val
   split at readB
   · subst_vars
     rw [List.getElem?_eq_getElem inside, Option.some.injEq] at readA
-    rw [ite_eq_left inside, Option.some.injEq] at readB
+    rw [Option.some.injEq] at readB
     exact readA ▸ readB ▸ lighter.le
   · rw [Option.some.inj (readA.symm.trans readB)]
 
@@ -84,7 +84,7 @@ theorem fail_resolution6_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link
     (by rw [queued.owed_start]; exact inv.owed_start_lt) (by rw [queued.owed_len]; exact inv.owed_len_le)
   obtain rfl := Library.ok_inj (dropped.symm.trans again)
   have tail := marked.trans passed
-  refine .of_row read (by rw [passed.nd_cache, written, settled.nd, queued.nd])
+  refine .of_row (new := failedRow row deadline) read (by rw [passed.nd_cache, written, settled.nd, queued.nd])
     (cacheSlotWeight_fail row deadline held live (.inl looked) (inv.cache_fields row (List.mem_of_getElem? read) held).sent_le)
     ((queued.trans settled).trans tail).mono (by rw [tail.owed_len, ← queued.owed_len]; exact shorter) ?_
   rw [knownNdCount_congr tail.owed tail.owed_start tail.owed_len,
@@ -120,31 +120,31 @@ theorem apply6_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Sta
       obtain ⟨_, _, emptied, kept⟩ := forget6_fields forgotten
       exact .of_row read emptied (gone rfl) kept.mono (by rw [kept.owed_len])
         (knownNdCount_congr kept.owed kept.owed_start kept.owed_len).le
-    | update _ place =>
-      cases place.evict with
-      | note fresh => cases fresh
-      | keep =>
-        have serial := resolution_for_state Mem place.allocation
-        have post := finish_apply6_cache_update place.finish
-        have kept : LinkRecord.Keeps [.resolutionSerial] s _ := by frame_same [serial]
-        refine .of_row read (by rw [post.cache_set, kept.nd_cache]) (changed _ rfl rfl rfl ?_) (kept.trans post.keeps).mono
-          (post.owed_len_le.trans_eq (by rw [kept.owed_len]))
-          ((finish_apply6_known_le place.finish (by rw [kept.owed_start]; exact inv.owed_start_lt)
-            (by rw [kept.owed_len]; exact inv.owed_len_le)).trans_eq
-            (knownNdCount_congr kept.owed kept.owed_start kept.owed_len))
-        intro asks live reach
-        obtain rfl := Library.ok_inj ((array_as_ref_eq _).symm.trans place.slice)
-        have found := (slice_index_ok_bounds s.nd.cache _ _ place.row).2
-        obtain rfl := Option.some.inj (read.symm.trans found)
-        obtain rfl := Library.ok_inj ((same_reach_spec _ _).symm.trans place.sameReach)
-        have still : apply6Moved false row (decide (row.entry.reach = _)) = false := by
-          simp [apply6Moved, live, reach]
-        have solicits : apply6Solicits actions.solicit = true := by
-          cases solicit : actions.solicit <;> simp_all [apply6Solicits]
-        refine ⟨?_, by simp [apply6WantNs, solicits]⟩
-        cases place.stamp with
-        | stamp => simp [still]
+    | @update _ _ _ s₂ _ _ _ _ _ _ _ _ _ place =>
+      obtain rfl : s = s₂ := by cases place.evict with
+        | note fresh => cases fresh
         | keep => rfl
+      have serial := resolution_for_state Mem place.allocation
+      have post := finish_apply6_cache_update place.finish
+      have kept : LinkRecord.Keeps [.resolutionSerial] s _ := by frame_same [serial]
+      refine .of_row read (by rw [post.cache_set, kept.nd_cache]) (changed _ rfl rfl rfl ?_) (kept.trans post.keeps).mono
+        (post.owed_len_le.trans_eq (by rw [kept.owed_len]))
+        ((finish_apply6_known_le place.finish (by rw [kept.owed_start]; exact inv.owed_start_lt)
+          (by rw [kept.owed_len]; exact inv.owed_len_le)).trans_eq
+          (knownNdCount_congr kept.owed kept.owed_start kept.owed_len))
+      intro asks live reach
+      obtain rfl := Library.ok_inj ((array_as_ref_eq _).symm.trans place.slice)
+      have found := (slice_index_ok_bounds s.nd.cache _ _ place.row).2
+      obtain rfl := Option.some.inj (read.symm.trans found)
+      obtain rfl := Library.ok_inj ((same_reach_spec _ _).symm.trans place.sameReach)
+      have still : apply6Moved false row (decide (row.entry.reach = _)) = false := by
+        simp [apply6Moved, live, reach]
+      have solicits : apply6Solicits actions.solicit = true := by
+        cases solicit : actions.solicit <;> simp_all [apply6Solicits]
+      refine ⟨?_, by simp [apply6WantNs, solicits]⟩
+      cases place.stamp with
+      | stamp => simp [still]
+      | keep => rfl
 
 theorem cacheSlotWeight_looks_le (row : nd.Neighbour6) (looks : row.entry.reach = .Incomplete ∨ row.entry.reach = .Probe) :
     cacheSlotWeight row ≤ 18 := by
@@ -172,6 +172,7 @@ theorem neighbour_timer_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.
     split at run
     case isFalse => exact Library.ok_inj run ▸ .refl s
     obtain ⟨⟨after, actions⟩, step, run⟩ := Library.bind_ok_inv run
+    replace run : discovery.Link.apply6 Mem s now row.address after actions .No = ok s' := run
   case isFalse.Reachable.isTrue =>
     rw [nud_step_reachable_timeout reach] at step
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj step)
