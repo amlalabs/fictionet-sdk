@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.DadTimer
 import LinkLayer.Effect.Discovery.FinishApply6
 import LinkLayer.Effect.Discovery.ResolveOwedNa
 import LinkLayer.Effect.Schedule
@@ -525,25 +526,12 @@ theorem refresh_deadlines_resCapInv {s s' : ArrayLink}
 theorem dad_timer_preserves_resCapInv {s s' : ArrayLink} {now : U64} {idx : Usize}
     (h : discovery.Link.dad_timer Mem s now idx = ok s') (hr : ResCapInv s) :
     ResCapInv s' ∧ s'.nd.own_len = s.nd.own_len := by
-  unfold discovery.Link.dad_timer at h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨b, -, h⟩ := result_bind_eq_ok h
-  cases b with
-  | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h; exact ⟨hr, rfl⟩
-  | true =>
-    simp only [↓reduceIte] at h
-    obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨⟨_, s1⟩, howe, h⟩ := result_bind_eq_ok h
-    simp only [uncurry_apply_pair, ok.injEq] at h; subst h
-    have ho := owe_up_preserves_resCapInv howe (resCapInv_frame hr rfl rfl (le_refl _))
-    exact ⟨ho.1, by rw [ho.2.2.1]⟩
+  obtain ⟨own, -, ran⟩ := LinkEffect.dad_timer_run h
+  cases ran with
+  | waits => exact ⟨hr, rfl⟩
+  | ends _ owe =>
+    have after := owe_up_preserves_resCapInv owe (resCapInv_frame hr rfl rfl (le_refl _))
+    exact ⟨after.1, by rw [after.2.2.1]; rfl⟩
 
 theorem found_duplicate_preserves_resCapInv {s s' : ArrayLink} {idx : Usize}
     (h : discovery.Link.found_duplicate Mem s idx = ok s') (hr : ResCapInv s) :

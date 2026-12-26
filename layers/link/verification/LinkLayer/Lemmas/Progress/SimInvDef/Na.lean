@@ -306,7 +306,7 @@ theorem sim_step_na {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
   let q' : _root_.Link.Calls.State :=
     { q.at cur_t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := false } }
   have hstep : _root_.Link.Calls.Step c q_mid (.na cur_t s1 rep opts ip icmp r w) q' := by
-    refine LinkStep.na_iff.mpr ⟨pre, post, false, { clock_le := hmid_clk, ethernet := si.bareIp_false, ipv6_on := hmid_en, owed_split := hmid_split, missed := by simp [_root_.Link.Calls.missedAt, hmid_md, hmid_nod], answers := hans, encodes := heie, dst_eq := hip_dst, unicast_resolved := ?_, tlla := hopt, next := hmid_next.symm }⟩
+    refine LinkStep.na_iff.mpr ⟨pre, post, false, { clock_le := hmid_clk, ethernet := si.bareIp_false, ipv6_on := hmid_en, owed_split := hmid_split, missed := missedAt_of_not_late hmid_md hmid_nod, answers := hans, encodes := heie, dst_eq := hip_dst, unicast_resolved := ?_, tlla := hopt, next := hmid_next.symm }⟩
     intro hnmc
     rw [hip_dst, hrep_dst] at hnmc ⊢
     rw [hmid_cache]
@@ -379,7 +379,7 @@ theorem sim_step_expire_anycast {c : _root_.Link.Calls.Config} {dom rdom : List 
   have hstep : _root_.Link.Calls.Step c q (.expireUnresolvedAnycastNa cur_t s) q' :=
     LinkStep.expireUnresolvedAnycastNa_iff.mpr ⟨pre, post, false,
       { clock_le := si.clock_le, ipv6_on := si.ipv6_enabled, owed_split := hsplit,
-        missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, si.not_overdue],
+        missed := missedAt_of_not_late si.missed_false si.not_overdue,
         anycast := hany, delay_passed := hexp, src_specified := hspec, src_unresolved := hunres, next := rfl }⟩
   have hnod' : ¬ Late c q'.nd cur_t := by
     rintro ⟨-, h1 | h2 | h3 | ⟨s', hs', hany', hready', hlt'⟩ | h5⟩

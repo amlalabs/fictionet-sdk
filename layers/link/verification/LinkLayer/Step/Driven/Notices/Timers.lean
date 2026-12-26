@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.DadTimer
 import LinkLayer.Step.Driven.Notices.Neighbour
 import LinkLayer.Effect.Discovery.TimersWalk
 
@@ -19,52 +20,31 @@ theorem dad_timer_kept {s s' : ArrayLink} {at_ : Usize} {own : nd.Own} (inside :
     (read : s.nd.own.val[at_.val]? = some own) (tentative : own.state = .Tentative)
     (run : discovery.Link.dad_timer Mem s s.now at_ = ok s') : CountKept s s' := by
   have ready := (LinkLayerArp.dad_timer_step_kept run).ready
-  unfold discovery.Link.dad_timer at run
-  obtain ⟨_, -, run⟩ := bind_ok_elim run
-  obtain ⟨_, -, run⟩ := bind_ok_elim run
-  obtain ⟨_, -, run⟩ := bind_ok_elim run
-  obtain ⟨_, -, run⟩ := bind_ok_elim run
-  obtain ⟨_, -, run⟩ := bind_ok_elim run
-  split at run
-  · obtain ⟨_, _, asMut, run⟩ := bind_pair_ok_elim run
-    obtain ⟨first, put, index, run⟩ := bind_pair_ok_elim run
-    obtain ⟨_, _, asMut', run⟩ := bind_pair_ok_elim run
-    obtain ⟨second, put', index', run⟩ := bind_pair_ok_elim run
-    obtain ⟨_, -, run⟩ := bind_ok_elim run
-    obtain ⟨_, last, owe, run⟩ := bind_pair_ok_elim run
-    obtain rfl := Library.ok_inj run
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj asMut)
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj asMut')
-    obtain ⟨_, _, wrote⟩ := slice_index_mut_ok_bounds _ _ _ _ index
-    obtain ⟨_, here, wrote'⟩ := slice_index_mut_ok_bounds _ _ _ _ index'
-    obtain ⟨long, isOwn⟩ := List.getElem?_eq_some_iff.mp read
-    have here := (congrArg (·[at_.val]?) (wrote _)).symm.trans here
-    rw [List.getElem?_set_self long, Option.some.injEq] at here
+  cases (dad_timer_effect read).mp run with
+  | waits => exact .refl _
+  | ends _ owe =>
     have queue := (owe_up_run Mem).mp owe
     have owed := queue_up_keeps_parts Mem queue
-    have kept := LinkRecord.Keeps.trans (s := s) (cs₁ := [.ndOwn, .ndGeneration]) (by frame_same) owed
-    have longer : last.owed_up_len.val ≤ s.owed_up_len.val + 1 := by
+    have kept := LinkRecord.Keeps.trans (s := s) (cs₁ := [.ndOwn, .ndGeneration, .due]) (by frame_same [assignOwn]) owed
+    have longer : s'.owed_up_len.val ≤ s.owed_up_len.val + 1 := by
       cases (queue_up_effect Mem _ _ _ _ _).mp queue with
       | full => exact Nat.le_add_right _ _
       | queued _ _ _ _ _ _ count => exact count.le
     have due := noticesDue_beside (kept.mono (cs₂ := beside))
     have left := noticesLeft_le kept.nd_routers kept.nd_cache kept.nd_router_next kept.nd_router_told longer
-    have spent : lookupsSpent last = lookupsSpent s := by unfold lookupsSpent; rw [kept.neighbours, kept.now]
-    have tests : testsRunning last + 1 = testsRunning s := by
-      have written : last.nd.own.val = s.nd.own.val.set at_.val { second with deadline := core.num.U64.MAX } := by
+    have spent : lookupsSpent s' = lookupsSpent s := by unfold lookupsSpent; rw [kept.neighbours, kept.now]
+    have tests : testsRunning s' + 1 = testsRunning s := by
+      have written : s'.nd.own.val = s.nd.own.val.set at_.val (assignedRow own) := by
         rw [owed.nd]
-        exact (wrote' _).trans ((congrArg (List.set · at_.val _) (wrote _)).trans (List.set_set ..))
+        exact Array.set_val_eq ..
       unfold testsRunning
       rw [kept.nd_own_len, written, List.take_set]
-      have one := countP_set_slot isTentative (s.nd.own.val.take s.nd.own_len.val) at_.val own
-        { second with deadline := core.num.U64.MAX }
+      have one := countP_set_slot isTentative (s.nd.own.val.take s.nd.own_len.val) at_.val own (assignedRow own)
         (by rw [List.getElem?_take_of_lt (by scalar_tac)]; exact read)
-      simpa [isTentative, tentative, ← here] using one
+      simpa [isTentative, tentative, assignedRow] using one
     exact ⟨fun _ => kept.now, fun counted => counted.carry (ready counted.ready)
       (by rw [kept.nd_router_next]; exact counted.next) kept.nd_cache kept.nd_retrans_ms kept.nd_reachable_ms,
       fun _ => by omega⟩
-  · obtain rfl := Library.ok_inj run
-    exact .refl _
 
 /-- Without `router` on the list, only the entry of its address counts more: two, for its place. -/
 theorem router_gone_places {s s' : ArrayLink} {place : Nat} {router : nd.Router6}

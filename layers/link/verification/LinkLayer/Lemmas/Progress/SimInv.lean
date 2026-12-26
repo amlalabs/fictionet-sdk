@@ -38,7 +38,7 @@ theorem sim_step_dadEnd {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
   have hdd : dadDone c.transmits q.nd.vars.retransTimer ((q.nd.dadTimes a).getLast?.getD 0) next_t d = .unique := by
     simp [dadDone, si.transmits_one, hs1, a, hdue]
   have hstep : _root_.Link.Calls.Step c q (.dadEnd next_t a) q' := by
-    refine LinkStep.dadEnd_iff.mpr ⟨d, n', false, { clock_le := Nat.le_trans si.clock_le hle, test_eq := htest, done := hdd, ends := hends, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], next := ?_ }⟩
+    refine LinkStep.dadEnd_iff.mpr ⟨d, n', false, { clock_le := Nat.le_trans si.clock_le hle, test_eq := htest, done := hdd, ends := hends, missed := missedAt_of_not_late si.missed_false hnod_next, next := ?_ }⟩
     simp [q', n', si.missed_false]
   have hown_map : q'.nd.own.map (·.address) = q.nd.own.map (·.address) := by
     simp only [q', n', own', List.map_map]

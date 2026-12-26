@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.DadTimer
 import LinkLayer.Lemmas.Arp.ResolveOwed
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -65,7 +66,7 @@ structure DadTimerQuiescentPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   silent : (∀ e ∈ es1, LinkLayerNdCore.SilentAt c s.now.val e)
   frame : s1 = { s with
       nd := { s.nd with own := s1.nd.own, generation := s1.nd.generation }
-      owed_up := s1.owed_up, owed_up_len := s1.owed_up_len }
+      owed_up := s1.owed_up, owed_up_len := s1.owed_up_len, due := s1.due }
   owed_up_len_ge : s.owed_up_len.val ≤ s1.owed_up_len.val
   other_own_eq : (∀ j < 4, j ≠ at'.val → s1.nd.own.val[j]? = s.nd.own.val[j]?)
   noop : ((o.dad.sent.val = 1 → s.now.val < o.last.val + s.nd.retrans_ms.val) → s1 = s)
@@ -89,68 +90,30 @@ theorem dad_timer_quiescent {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hs1_eq := dad_timer_post.frame
   have hq_core := dad_timer_post.own_post
   have hinv1 := dad_timer_post.inv
-  have hown4 : s.nd.own.val.length = 4 := s.nd.own.property
-  have hat4 : at'.val < 4 := by have := inv.own_len_le; omega
-  have ho_sl : Slice.index_usize s.nd.own.to_slice at' = ok o := by
-    obtain ⟨o', ho', ho'v⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice, hown4]; exact hat4))
-    have h1 : s.nd.own.val[at'.val]? = some o' := by
-      rw [List.getElem?_eq_getElem (by omega)]; simp only [Array.val_to_slice] at ho'v; rw [ho'v]
-    rw [ho, Option.some.injEq] at h1; subst h1; exact ho'
   have htr : core.convert.num.FromU32U8.from s.nd.dad_transmits = 1#u32 := by
     rw [inv.dad_one]; decide
   obtain ⟨v, hv_exec, ready⟩ := LinkNdHostRfc.dad_done_once s.nd.retrans_ms o.last s.now o.dad
-  have hdt_u := hdt
-  unfold discovery.Link.dad_timer at hdt_u
-  simp only [array_as_ref_eq, Std.bind_ok, ho_sl, lift, htr, hv_exec] at hdt_u
-  have hs1_ret : s1.nd.retrans_ms = s.nd.retrans_ms := by rw [hs1_eq]
-  cases hv : v with
-  | Pending | Duplicate =>
-    rw [hv] at hdt_u; simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hdt_u
-    subst s1
-    refine ⟨s, es1, q1, hdt, hrun1, hsil1, rfl, le_refl _, fun _ _ _ => rfl, fun _ => rfl, ?_, hinv1⟩
-    intro o1 ho1 ht1 hs1
+  have waiting : ∀ o1, s1.nd.own.val[at'.val]? = some o1 → o1.state = .Tentative → o1.dad.sent.val = 1 →
+      s.now.val < o1.last.val + s1.nd.retrans_ms.val := fun o1 ho1 ht1 hs1 => by
+    have same : s1.nd.retrans_ms = s.nd.retrans_ms := by rw [hs1_eq]
+    rw [same]
     rcases hq_core o1 ho1 ht1 with h0 | hlt <;> omega
-  | Unique =>
-    rw [hv] at hdt_u
-    have hdone := ready.mp hv
-    simp only [Std.bind_ok, ↓reduceIte, array_as_mut_eq] at hdt_u
-    obtain ⟨⟨om, hbm⟩, him, homv, hbmv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_mut_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice, hown4]; exact hat4))
-    let o_asg1 : nd.Own := { om with state := nd.OwnState.Assigned }
-    let own_mid : Std.Array nd.Own 4#usize := arrayMutBack s.nd.own (hbm o_asg1)
-    have hown_mid_val : own_mid.val = s.nd.own.val.set at'.val o_asg1 := by
-      have hb : (hbm o_asg1).val = s.nd.own.val.set at'.val o_asg1 := by
-        rw [hbmv, slice_set_val, Array.val_to_slice]
-      exact (arrayMutBack_val s.nd.own (hbm o_asg1) (by rw [hb, List.length_set, hown4]; rfl)).trans hb
-    have hown_mid_len : own_mid.val.length = 4 := own_mid.property
-    obtain ⟨⟨om2, hbm2⟩, him2, hom2v, hbm2v⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_mut_usize_spec own_mid.to_slice at' (by simp [Slice.length, Array.val_to_slice, hown_mid_len]; exact hat4))
-    let o_asg2 : nd.Own := { om2 with deadline := core.num.U64.MAX }
-    let own1 : Std.Array nd.Own 4#usize := arrayMutBack own_mid (hbm2 o_asg2)
-    have hown1_val : own1.val = own_mid.val.set at'.val o_asg2 := by
-      have hb : (hbm2 o_asg2).val = own_mid.val.set at'.val o_asg2 := by
-        rw [hbm2v, slice_set_val, Array.val_to_slice]
-      exact (arrayMutBack_val own_mid (hbm2 o_asg2) (by rw [hb, List.length_set, hown_mid_len]; rfl)).trans hb
-    let s_pre : ArrayLink := { s with nd := { s.nd with own := own1, generation := core.num.U64.wrapping_add s.nd.generation 1#u64 } }
-    obtain ⟨_, s_fin, owe_up_any_post⟩ :=
-      owe_up_any_spec s_pre (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned o.address))
-        inv.owed_up_start_lt inv.owed_up_len_le (Nat.le_trans inv.upward_notices_le (by decide))
-    have howe := owe_up_any_post.run
-    have hsfin_mono := owe_up_any_post.owed_up_len_le
-    have hsfin_eq := owe_up_any_post.frame
-    have hfin_eq : s_fin = s1 := by
-      dsimp only [own_mid, o_asg1, o_asg2, own1, s_pre] at him2 howe
-      simp only [him, Std.bind_ok, uncurry_apply_pair, him2, howe, ok.injEq] at hdt_u
-      exact hdt_u
-    subst hfin_eq
-    have hsfin_own : s_fin.nd.own = own1 := by rw [hsfin_eq]
-    refine ⟨s_fin, es1, q1, hdt, hrun1, hsil1, hs1_eq, hsfin_mono, ?_, ?_, ?_, hinv1⟩
-    · intro j hj4 hjne
-      rw [hsfin_own, hown1_val, List.getElem?_set_ne (Ne.symm hjne), hown_mid_val, List.getElem?_set_ne (Ne.symm hjne)]
-    · intro hq; have := hq hdone.1; omega
-    · intro o1 ho1 ht1 hs1
-      rw [hs1_ret]; rcases hq_core o1 ho1 ht1 with h0 | hlt <;> omega
+  cases (LinkEffect.dad_timer_effect ho).mp hdt with
+  | waits =>
+    exact ⟨s, es1, q1, hdt, hrun1, hsil1, rfl, le_refl _, fun _ _ _ => rfl, fun _ => rfl, waiting, hinv1⟩
+  | ends test owe =>
+    rw [htr, hv_exec] at test
+    have hdone := ready.mp (Library.ok_inj test)
+    obtain ⟨_, after, post⟩ := owe_up_any_spec (LinkEffect.assignOwn s at' o) (.Address (.Assigned o.address))
+      inv.owed_up_start_lt inv.owed_up_len_le (Nat.le_trans inv.upward_notices_le (by decide))
+    obtain ⟨-, same⟩ := Prod.mk.inj (Library.ok_inj (owe.symm.trans post.run))
+    subst same
+    refine ⟨s1, es1, q1, hdt, hrun1, hsil1, hs1_eq, post.owed_up_len_le, fun j _ other => ?_, fun early => ?_,
+      waiting, hinv1⟩
+    · have row : s1.nd.own = s.nd.own.set at' (LinkEffect.assignedRow o) := by rw [post.frame]; rfl
+      rw [row, Array.set_val_eq, List.getElem?_set_ne (Ne.symm other)]
+    · have := early hdone.1
+      omega
 
 /-- What `timers_loop0_quiescent` gives about `s'`, `es`, `q'`. -/
 structure TimersLoop0QuiescentPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (at' : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
@@ -167,7 +130,7 @@ structure TimersLoop0QuiescentPost (c : _root_.Link.Calls.Config) (s : ArrayLink
        s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral)
   frame : s' = { s with
       nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
-      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len }
+      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due }
   owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
   own_before : (∀ j < at'.val, s'.nd.own.val[j]? = s.nd.own.val[j]?)
   quiescent : (∀ j, at'.val ≤ j → j < s'.nd.own_len.val →
@@ -205,7 +168,7 @@ theorem timers_loop0_quiescent {c : _root_.Link.Calls.Config} :
          then discovery.Link.dad_timer Mem s s.now at' else ok s) = ok s1 ∧
         s1 = { s with
           nd := { s.nd with own := s1.nd.own, generation := s1.nd.generation }
-          owed_up := s1.owed_up, owed_up_len := s1.owed_up_len } ∧
+          owed_up := s1.owed_up, owed_up_len := s1.owed_up_len, due := s1.due } ∧
         s.owed_up_len.val ≤ s1.owed_up_len.val ∧
         (∀ j < 4, j ≠ at'.val → s1.nd.own.val[j]? = s.nd.own.val[j]?) ∧
         ((o.state = .Tentative → o.dad.sent.val = 1 → s.now.val < o.last.val + s.nd.retrans_ms.val) → s1 = s) ∧

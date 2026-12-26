@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.DadTimer
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -365,7 +366,7 @@ structure DadTimerRankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   frame : s' = { s with
       nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
-      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len }
+      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due }
   owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
   rank_le : coreWakeRank s' ≤ coreWakeRank s
   own_other : (∀ j < s.nd.own_len.val, j ≠ at'.val → s'.nd.own.val[j]? = s.nd.own.val[j]?)
@@ -429,86 +430,35 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
         (s'.owed_up_len.val ≤ 16 ∨ s'.owed_up_len = s.owed_up_len)) ∨
       (¬ (o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val) ∧
         s' = s) := by
-    have hdad_e := hdad
-    unfold discovery.Link.dad_timer at hdad_e
-    obtain ⟨o0, ho0, ho0v⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice, hown4]; omega))
-    have ho0_eq : o0 = o := by
-      have h := List.getElem?_eq_getElem (by omega : at'.val < s.nd.own.val.length)
-      rw [ho] at h; simp only [Array.val_to_slice] at ho0v; rw [ho0v]; exact Option.some.inj h.symm
-    rw [ho0_eq] at ho0
     have htr : core.convert.num.FromU32U8.from s.nd.dad_transmits = 1#u32 := by
       rw [inv.dad_one]; decide
     obtain ⟨v, hv_exec, ready⟩ := LinkNdHostRfc.dad_done_once s.nd.retrans_ms o.last s.now o.dad
-    simp only [array_as_ref_eq, Std.bind_ok, ho0, lift, htr, hv_exec] at hdad_e
-    cases hv : v with
-    | Pending | Duplicate =>
-      have hnot_u : ¬ (o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val) := by
-        intro hc; have := ready.mpr hc; rw [hv] at this; cases this
-      simp only [hv, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hdad_e
-      exact Or.inr ⟨hnot_u, hdad_e.symm⟩
-    | Unique =>
-      have hu := ready.mp hv
-      simp only [hv, Std.bind_ok, ↓reduceIte,
-        array_as_mut_eq, uncurry_apply_pair] at hdad_e
-      obtain ⟨⟨o1, hb1⟩, hm1, -, hb1v⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_mut_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice, hown4]; omega))
-      rw [hm1, Std.bind_ok] at hdad_e
-      let t_mid : Std.Array nd.Own 4#usize := arrayMutBack s.nd.own (hb1 { o1 with state := .Assigned })
-      obtain ⟨⟨o2, hb2⟩, hm2, ho2v, hb2v⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_mut_usize_spec t_mid.to_slice at' (by simp [Slice.length, Array.val_to_slice, t_mid.property]; omega))
-      change (do
-        let p ← Slice.index_mut_usize t_mid.to_slice at'
-        let (_, self1) ← Link.owe_up Mem { s with nd := { s.nd with
-            own := arrayMutBack t_mid (p.2 { p.1 with deadline := core.num.U64.MAX }),
-            generation := core.num.U64.wrapping_add s.nd.generation 1#u64 } } (OwedUp.Address (.Assigned o.address))
-        ok self1) = ok s' at hdad_e
-      rw [hm2, Std.bind_ok] at hdad_e; dsimp only at hdad_e
-      let s_pre_up : ArrayLink := { s with nd := { s.nd with
-          own := arrayMutBack t_mid (hb2 { o2 with deadline := core.num.U64.MAX }),
-          generation := core.num.U64.wrapping_add s.nd.generation 1#u64 } }
-      obtain ⟨_, s1, owe_up_any_post⟩ :=
-        owe_up_any_spec s_pre_up (OwedUp.Address (.Assigned o.address)) inv.owed_up_start_lt
-          inv.owed_up_len_le (Nat.le_trans inv.upward_notices_le (by decide))
-      have howe := owe_up_any_post.run
-      have hulen_mono := owe_up_any_post.owed_up_len_le
-      have hs1_eq := owe_up_any_post.frame
-      have report := owe_up_any_post.ring
-      rw [howe, Std.bind_ok] at hdad_e; simp only [uncurry_apply_pair, ok.injEq] at hdad_e
-      have hs'_s1 : s' = s1 := hdad_e.symm
-      have ht4 : t_mid.val.length = 4 := t_mid.property
-      have hs1_own : s1.nd.own.val = t_mid.val.set at'.val { o2 with deadline := core.num.U64.MAX } := by
-        rw [hs1_eq]
-        have hb : (hb2 { o2 with deadline := core.num.U64.MAX }).val = t_mid.val.set at'.val { o2 with deadline := core.num.U64.MAX } := by
-          rw [show hb2 _ = t_mid.to_slice.set at' _ from congrFun hb2v _, slice_set_val, Array.val_to_slice]
-        exact (arrayMutBack_val t_mid _ (by rw [hb, List.length_set, t_mid.property])).trans hb
-      have hmid_val : t_mid.val = s.nd.own.val.set at'.val { o1 with state := .Assigned } := by
-        have hb : (hb1 { o1 with state := .Assigned }).val = s.nd.own.val.set at'.val { o1 with state := .Assigned } := by
-          rw [show hb1 _ = s.nd.own.to_slice.set at' _ from congrFun hb1v _, slice_set_val, Array.val_to_slice]
-        exact (arrayMutBack_val s.nd.own _ (by rw [hb, List.length_set, hown4]; rfl)).trans hb
-      have ho2_st : o2.state = .Assigned := by
-        simp only [Array.val_to_slice] at ho2v
-        have hget : t_mid.val[at'.val]? = some { o1 with state := .Assigned } := by
-          rw [hmid_val, List.getElem?_set_self (by omega)]
-        have h2 := List.getElem?_eq_getElem (by omega : at'.val < t_mid.val.length)
-        rw [hget, ← ho2v, Option.some.injEq] at h2
-        rw [← h2]
-      have ho'_st : o'.state = .Assigned := by
-        rw [hs'_s1, hs1_own, List.getElem?_set_self (by omega), Option.some.injEq] at ho'
-        rw [← ho']; exact ho2_st
-      have upperWidth := congrArg List.length report
-      rw [show s_pre_up.owed_up_len = s.owed_up_len from rfl,
-        show s_pre_up.upward_notices = s.upward_notices from rfl] at upperWidth
-      have ordinary : s1.owed_up_len.val ≤ 16 ∨ s1.owed_up_len = s.owed_up_len := by
-        have hup_cap := inv.upward_notices_le
+    cases (LinkEffect.dad_timer_effect ho).mp hdad with
+    | waits goes_on test =>
+      rw [htr, hv_exec] at test
+      exact .inr ⟨fun over => goes_on ((Library.ok_inj test).symm.trans (ready.mpr over)), rfl⟩
+    | ends test owe =>
+      rw [htr, hv_exec] at test
+      obtain ⟨_, after, post⟩ := owe_up_any_spec (LinkEffect.assignOwn s at' o) (.Address (.Assigned o.address))
+        inv.owed_up_start_lt inv.owed_up_len_le (Nat.le_trans inv.upward_notices_le (by decide))
+      obtain ⟨-, same⟩ := Prod.mk.inj (Library.ok_inj (owe.symm.trans post.run))
+      subst same
+      have width := congrArg List.length post.ring
+      rw [show (LinkEffect.assignOwn s at' o).owed_up_len = s.owed_up_len from rfl,
+        show (LinkEffect.assignOwn s at' o).upward_notices = s.upward_notices from rfl] at width
+      have ordinary : s'.owed_up_len.val ≤ 16 ∨ s'.owed_up_len = s.owed_up_len := by
+        have most := inv.upward_notices_le
         by_cases room : s.owed_up_len.val < s.upward_notices.val
         · left
-          simp [ringElems, _root_.Link.Calls.pushOwedUp, Nat.not_le.mpr room] at upperWidth
+          simp [ringElems, _root_.Link.Calls.pushOwedUp, Nat.not_le.mpr room] at width
           omega
         · right
           apply UScalar.eq_of_val_eq
-          simpa [ringElems, _root_.Link.Calls.pushOwedUp, Nat.le_of_not_gt room] using upperWidth
-      exact Or.inl ⟨hu, ho'_st, by rw [hs'_s1]; exact hulen_mono, by rwa [hs'_s1]⟩
+          simpa [ringElems, _root_.Link.Calls.pushOwedUp, Nat.le_of_not_gt room] using width
+      refine .inl ⟨ready.mp (Library.ok_inj test), ?_, post.owed_up_len_le, ordinary⟩
+      have row : s'.nd.own = s.nd.own.set at' (LinkEffect.assignedRow o) := by rw [post.frame]; rfl
+      rw [row, Array.set_val_eq, List.getElem?_set_self (by omega), Option.some.injEq] at ho'
+      rw [← ho']; rfl
   have hup_le : s.owed_up_len.val ≤ s'.owed_up_len.val := by
     rcases hdad_cases with ⟨-, -, hulen, _⟩ | ⟨-, rfl⟩ <;> omega
   have hcore_eq :
@@ -563,7 +513,7 @@ structure TimersLoop0RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   frame : s' = { s with
       nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
-      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len }
+      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due }
   owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
   rank_le : coreWakeRank s' ≤ coreWakeRank s
   own_before : (∀ j < at'.val, s'.nd.own.val[j]? = s.nd.own.val[j]?)
@@ -608,7 +558,7 @@ theorem timers_loop0_rank_post {c : _root_.Link.Calls.Config} :
         (∀ e ∈ es1, SilentAt c s.now.val e) ∧
         s1 = { s with
           nd := { s.nd with own := s1.nd.own, generation := s1.nd.generation }
-          owed_up := s1.owed_up, owed_up_len := s1.owed_up_len } ∧
+          owed_up := s1.owed_up, owed_up_len := s1.owed_up_len, due := s1.due } ∧
         s.owed_up_len.val ≤ s1.owed_up_len.val ∧
         coreWakeRank s1 ≤ coreWakeRank s ∧
         (∀ j < s.nd.own_len.val, j ≠ at'.val → s1.nd.own.val[j]? = s.nd.own.val[j]?) ∧

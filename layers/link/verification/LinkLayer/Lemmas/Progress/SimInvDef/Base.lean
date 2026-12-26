@@ -50,8 +50,7 @@ theorem flush_arp_table {c : _root_.Link.Calls.Config} (hbare : c.bareIp = false
       have hstep : _root_.Link.Calls.Step c q (.station (.flush cur_t e a)) q1 := by
         refine LinkStep.station_iff.mpr ⟨{ q.arp with table := q.arp.table.erase (e, a), clock := cur_t }, false, { station := ?_, missed := ?_, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr hbare }⟩
         · exact ⟨by omega, hmem, hle, rfl⟩
-        · have settled : ¬ q.nd.Overdue c cur_t := fun late => hnod (.of_overdue late)
-          simp [_root_.Link.Calls.missedAt, hnm, settled]
+        · exact missedAt_of_not_late hnm hnod
       have hlen1 : q1.arp.table.length = n := by
         simp only [q1]
         have he := List.length_erase_of_mem hmem
