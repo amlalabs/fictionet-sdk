@@ -40,6 +40,7 @@ structure StateAgree (q₁ q₂ : _root_.Link.Calls.State) : Prop where
   owedNa_perm : q₁.nd.owedNa.Perm q₂.nd.owedNa
   owedNs_perm : q₁.nd.owedNs.Perm q₂.nd.owedNs
   nsTimes_eq : q₁.nd.nsTimes = q₂.nd.nsTimes
+  lost_eq : q₁.nd.lost = q₂.nd.lost
   rs_eq : q₁.nd.rs = q₂.nd.rs
   ras_eq : q₁.nd.ras = q₂.nd.ras
   enabled_eq : q₁.nd.enabled = q₂.nd.enabled
@@ -56,7 +57,7 @@ structure StateAgree (q₁ q₂ : _root_.Link.Calls.State) : Prop where
 
 theorem StateAgree.refl (q : _root_.Link.Calls.State) : StateAgree q q :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    .refl _, .refl _, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, rfl, rfl, rfl,
+    .refl _, .refl _, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, rfl, rfl, rfl,
     fun _ _ _ _ _ => rfl, rfl, rfl⟩
 
 theorem StateAgree.test_eq {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂) :
@@ -171,6 +172,7 @@ theorem StateAgree.setEntry_agree {q₁ q₂ : _root_.Link.Calls.State} (h : Sta
       cache_eq := by funext x; simp [_root_.Link.Calls.NdState.setEntry, h.cache_eq]
       since_eq := by funext x; simp [_root_.Link.Calls.NdState.setEntry, hm, h.since_eq]
       sent_eq := by funext x; simp [_root_.Link.Calls.NdState.setEntry, hm, h.sent_eq]
+      lost_eq := by simp [_root_.Link.Calls.NdState.setEntry, h.cache_eq, h.nsTimes_eq, h.lost_eq]
       owedNs_perm := by
         simp only [_root_.Link.Calls.NdState.setEntry]
         exact h.owedNs_perm.filter _ }
