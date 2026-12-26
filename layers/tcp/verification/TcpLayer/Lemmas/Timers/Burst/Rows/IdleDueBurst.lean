@@ -364,7 +364,7 @@ theorem idle_due_burst {B E : Type}
                        exact le_refl _
                      · simp only [h2, ↓reduceIte]
                        split
-                       · omega
+                       · exact max_le_max le_rfl (min_le_min (Nat.add_le_add_right hnow _) le_rfl)
                        · exact le_refl _))
       obtain ⟨a1, a2, a3, a4, _, _, _, _, _, _, _, a12, a13, a14, _, _, a17, a18, a19⟩ :=
         arm_idle_spec_with_far iR iM eR eM self1 row' harm
@@ -438,7 +438,7 @@ theorem idle_due_burst {B E : Type}
                        exact le_refl _
                      · simp only [h2, ↓reduceIte]
                        split
-                       · omega
+                       · exact max_le_max le_rfl (min_le_min (Nat.add_le_add_right hnow _) le_rfl)
                        · exact le_refl _))
       obtain ⟨a1, a2, a3, a4, _, _, _, _, _, _, _, a12, a13, a14, _, _, a17, a18, a19⟩ :=
         arm_idle_spec_with_far iR iM eR eM self1 row' harm

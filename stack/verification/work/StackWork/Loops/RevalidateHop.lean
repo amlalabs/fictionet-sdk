@@ -34,10 +34,11 @@ counted_work fictionet_layer_ip.Counted.Host.owed_hop6
 
 namespace fictionet_layer_ip.Counted
 
-/-- One owed IPv6 message's hop, with `n` IPv6 addresses and `r` IPv6 routes. -/
+/-- One owed IPv6 message's hop, with `n` IPv6 addresses, `r` IPv6 routes and
+the eight configured addresses. -/
 noncomputable def revalidateHopCost6 (n r : Nat) : Nat :=
   icmp.Icmp.message_bytes.cost + fictionet_proto_ip.Counted.ipv6.be16.cost +
-    routes.is_unicast6.cost + fictionet_core.Counted.addresses.Address.v6.cost + 50 + 5 * n + 4 * r
+    routes.is_unicast6.cost + fictionet_core.Counted.addresses.Address.v6.cost + 75 + 5 * n + 4 * r
 
 /-- One owed IPv4 message's hop, with `n` IPv4 addresses, `r` IPv4 routes and
 messages of at most `N` octets. -/

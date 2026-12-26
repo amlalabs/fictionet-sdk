@@ -263,12 +263,8 @@ private theorem filter_index_map {α : Type} (pred : α → Bool) :
   | nil => intro _ _ _ hq; simp at hq
   | cons hd tl ih =>
     intro p q hp hq
-    simp only [List.filter_cons] at hq ⊢
-    cases hpr : pred hd
-    · simp only [hpr, Bool.false_eq_true, ↓reduceIte] at hq ⊢
-      obtain ⟨p', q', hlt, hql, hp', hq'⟩ := ih p q hp hq
-      exact ⟨p' + 1, q' + 1, by omega, by simp; omega, hp', hq'⟩
-    · simp only [hpr, ↓reduceIte] at hq ⊢
+    by_cases hpr : pred hd = true
+    · simp only [List.filter_cons, hpr] at hq ⊢
       cases p with
       | zero =>
         cases q with
@@ -284,6 +280,9 @@ private theorem filter_index_map {α : Type} (pred : α → Bool) :
         | succ q1 =>
           obtain ⟨p', q', hlt, hql, hp', hq'⟩ := ih p1 q1 (by omega) (by simp at hq; omega)
           exact ⟨p' + 1, q' + 1, by omega, by simp; omega, hp', hq'⟩
+    · simp only [List.filter_cons, hpr] at hq ⊢
+      obtain ⟨p', q', hlt, hql, hp', hq'⟩ := ih p q hp hq
+      exact ⟨p' + 1, q' + 1, by omega, by simp; omega, hp', hq'⟩
 
 theorem TurnsOrdered.of_filter {count : Nat} {ss : Slice reasm.Slot}
     {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}

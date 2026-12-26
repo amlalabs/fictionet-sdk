@@ -738,6 +738,7 @@ public import FictionetLayerTcp.Groups.Tcp_clear_deferred_loop
 public import FictionetLayerTcp.Groups.Tcp_maybe_clear_deferred
 public import FictionetLayerTcp.Groups.Tcp_choose_rows_cold_loop
 public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
+public import FictionetLayerTcp.Groups.Tcp_run_timers_loop
 public import FictionetLayerTcp.Groups.Tcp_waits_below
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 public import FictionetLayerTcp.Groups.output_Conn_sent_karn

@@ -315,39 +315,71 @@ theorem specInv_frame {q q' : Whole.State} (hinv : SpecInv q)
     (hr : q'.reasm = q.reasm) (hh : q'.held = q.held) : SpecInv q' := by
   rw [SpecInv, hr, hh]; exact hinv
 
+theorem mem_keep_old {q : Whole.State} {k k' : Key} {r' r'' : Reassembly}
+    (hm : (k', r'') ∈ q.keep k r') :
+    (k' = k ∧ r'' = r') ∨ (k' ≠ k ∧ (k', r'') ∈ q.reasm) := by
+  unfold Whole.State.keep at hm
+  split at hm
+  · obtain ⟨⟨k0, r0⟩, hm0, heq⟩ := List.mem_map.mp hm
+    by_cases hk0 : k0 = k
+    · simp only [hk0, ↓reduceIte, Prod.mk.injEq] at heq
+      exact Or.inl ⟨heq.1.symm, heq.2.symm⟩
+    · simp only [hk0, ↓reduceIte, Prod.mk.injEq] at heq
+      exact Or.inr ⟨heq.1 ▸ hk0, heq.1 ▸ heq.2 ▸ hm0⟩
+  · rename_i hno
+    have hnotmem : ∀ v, (k, v) ∉ q.reasm := fun v hv =>
+      hno (List.any_eq_true.mpr ⟨(k, v), hv, decide_eq_true rfl⟩)
+    rcases List.mem_append.mp hm with hm1 | hm1
+    · have hm0 : (k', r'') ∈ q.reasm := by
+        split at hm1
+        · cases hr : q.reasm with
+          | nil => rw [hr] at hm1; cases hm1
+          | cons hd tl => rw [hr, List.tail_cons] at hm1; exact List.mem_cons_of_mem hd hm1
+        · exact hm1
+      exact Or.inr ⟨fun heq => hnotmem r'' (heq ▸ hm0), hm0⟩
+    · simp only [List.mem_singleton, Prod.mk.injEq] at hm1
+      exact Or.inl hm1
+
+theorem pairwise_keep {q : Whole.State} (hpw : q.reasm.Pairwise (fun a b => a.1 ≠ b.1))
+    (k : Key) (r' : Reassembly) :
+    (q.keep k r').Pairwise (fun a b => a.1 ≠ b.1) := by
+  unfold Whole.State.keep
+  split
+  · refine List.pairwise_map.mpr (hpw.imp fun {a b} hne => ?_)
+    split_ifs <;> simp_all
+  · rename_i hno
+    have hnotmem : ∀ v, (k, v) ∉ q.reasm := fun v hv =>
+      hno (List.any_eq_true.mpr ⟨(k, v), hv, decide_eq_true rfl⟩)
+    split
+    · cases hr : q.reasm with
+      | nil => exact List.pairwise_singleton _ _
+      | cons hd tl =>
+        rw [hr] at hpw
+        exact pairwise_append_fresh (List.pairwise_cons.mp hpw).2 k r' fun v hv =>
+          hnotmem v (hr ▸ List.mem_cons_of_mem hd hv)
+    · exact pairwise_append_fresh hpw k r' hnotmem
+
 theorem specInv_frag {q q' : Whole.State} (hinv : SpecInv q) (hheld : q.held = none)
     (k : Key) (r' : Reassembly)
     (hq : ((¬ ∃ n z, Finished r' n z) ∧
-            q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r')] }) ∨
+            q' = { q with reasm := q.keep k r' }) ∨
           ((∃ n z, Finished r' n z) ∧
-            q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r')],
-                          held := some k })) :
+            q' = { q with reasm := q.keep k r', held := some k })) :
     SpecInv q' := by
-  have hrest : ∀ x ∈ q.reasm.filter (fun e => decide (e.1 ≠ k)), ∀ n z, ¬ Finished x.2 n z := by
-    intro x hx n z hf
-    have := hinv.2 x.1 x.2 n z (List.mem_filter.mp hx).1 hf
-    rw [hheld] at this
-    simp at this
-  have hpw : (q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r')]).Pairwise
-      (fun a b => a.1 ≠ b.1) :=
-    pairwise_append_fresh (pairwise_filter hinv.1 k) k r' (fun v hv => by
-      have := (List.mem_filter.mp hv).2
-      simp at this)
+  have hpw := pairwise_keep hinv.1 k r'
   rcases hq with ⟨hun, rfl⟩ | ⟨hfin, rfl⟩
   · refine ⟨hpw, ?_⟩
     intro k' r'' n z hm hf
-    rcases List.mem_append.mp hm with h1 | h1
-    · exact absurd hf (hrest _ h1 n z)
-    · simp only [List.mem_singleton, Prod.mk.injEq] at h1
-      obtain ⟨rfl, rfl⟩ := h1
-      exact absurd ⟨n, z, hf⟩ hun
+    rcases mem_keep_old hm with ⟨rfl, rfl⟩ | ⟨_, hm0⟩
+    · exact absurd ⟨n, z, hf⟩ hun
+    · have := hinv.2 k' r'' n z hm0 hf
+      rw [hheld] at this; simp at this
   · refine ⟨hpw, ?_⟩
     intro k' r'' n z hm hf
-    rcases List.mem_append.mp hm with h1 | h1
-    · exact absurd hf (hrest _ h1 n z)
-    · simp only [List.mem_singleton, Prod.mk.injEq] at h1
-      obtain ⟨rfl, rfl⟩ := h1
-      rfl
+    rcases mem_keep_old hm with ⟨rfl, rfl⟩ | ⟨_, hm0⟩
+    · rfl
+    · have := hinv.2 k' r'' n z hm0 hf
+      rw [hheld] at this; simp at this
 
 theorem specInv_remove {q q' : Whole.State} (hinv : SpecInv q) (k : Key)
     (hr : q'.reasm = q.reasm.filter (fun e => decide (e.1 ≠ k)))
@@ -398,10 +430,30 @@ theorem specInv_of_runs {l : List Whole.Ev} {q : Whole.State} (h : Runs H ch l q
 
 /-! ## The table of a run is determined by its log -/
 
+private theorem step_slots {q q' : Whole.State} {e : Whole.Ev}
+    (step : Whole.Step cfg ch q e q') : q'.slots = q.slots := by
+  cases e
+  all_goals
+    simp only [Whole.Step, Whole.State.owe, Whole.Aged] at step
+    repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | split at step |
+      (rcases step with step | step))
+    all_goals first | rfl | (rename_i branch; rw [branch.2])
+
+private theorem hostStep_slots {q q' : Whole.State} {e : Whole.Ev}
+    (step : Whole.HostStep H ch q e q') : q'.slots = q.slots := by
+  by_cases he : e.Reconfig
+  · exact (step.reconfig_frame he).2.2.2.1
+  · exact step_slots ((Whole.hostStep_iff he).1 step)
+
+private theorem hostStepAnyIds4_slots {q q' : Whole.State} {e : Whole.Ev}
+    (step : Whole.HostStepAnyIds4 H ch q e q') : q'.slots = q.slots := by
+  obtain ⟨r, s, rfl⟩ := step
+  exact hostStep_slots (q := { q with sent4 := [] }) (q' := r) s
+
 theorem step_det_frag4 {q1 q2 q1' q2' : Whole.State} {now : Nat} {p : List UInt8}
     {link : StackBoundary.LinkCast}
     (hpw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1))
-    (hreasm : q1.reasm = q2.reasm) (hheld : q1.held = q2.held)
+    (hreasm : q1.reasm = q2.reasm) (hheld : q1.held = q2.held) (hslots : q1.slots = q2.slots)
     (h1 : Whole.Step cfg ch q1 (.frag4 now p link) q1') (h2 : Whole.Step cfg ch q2 (.frag4 now p link) q2') :
     q1'.reasm = q2'.reasm ∧ q1'.held = q2'.held := by
   obtain ⟨r1, hv1⟩ := Whole.step_frag4_facts h1
@@ -411,8 +463,8 @@ theorem step_det_frag4 {q1 q2 q1' q2' : Whole.State} {now : Nat} {p : List UInt8
   have hr2 := hv2.entry
   have hq2 := hv2.next_state
   have hr : r1 = r2 := by
-    rcases hr1 with ⟨hn1, e1⟩ | ⟨r, hm1, ht1, _, e1⟩ <;>
-      rcases hr2 with ⟨hn2, e2⟩ | ⟨r', hm2, ht2, _, e2⟩
+    rcases hr1 with ⟨hn1, _, e1⟩ | ⟨r, hm1, ht1, _, e1⟩ <;>
+      rcases hr2 with ⟨hn2, _, e2⟩ | ⟨r', hm2, ht2, _, e2⟩
     · rw [e1, e2]
     · exact absurd (by rw [hreasm]; exact hm2) (hn1 r')
     · exact absurd (by rw [← hreasm]; exact hm1) (hn2 r)
@@ -420,16 +472,18 @@ theorem step_det_frag4 {q1 q2 q1' q2' : Whole.State} {now : Nat} {p : List UInt8
       subst this
       rw [e1, e2]
   subst hr
+  have hkeep : q1.keep (Host.key4 p) r1 = q2.keep (Host.key4 p) r1 := by
+    unfold Whole.State.keep; rw [hreasm, hslots]
   rcases hq1 with ⟨hn1, rfl⟩ | ⟨hf1, rfl⟩ <;> rcases hq2 with ⟨hn2, rfl⟩ | ⟨hf2, rfl⟩
-  · exact ⟨by simp only [hreasm], hheld⟩
+  · exact ⟨hkeep, hheld⟩
   · exact absurd hf2 hn1
   · exact absurd hf1 hn2
-  · exact ⟨by simp only [hreasm], rfl⟩
+  · exact ⟨hkeep, rfl⟩
 
 theorem step_det_frag6 {q1 q2 q1' q2' : Whole.State} {now : Nat} {p : List UInt8} {g : Bool}
     {pos fld : Nat}
     (hpw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1))
-    (hreasm : q1.reasm = q2.reasm) (hheld : q1.held = q2.held)
+    (hreasm : q1.reasm = q2.reasm) (hheld : q1.held = q2.held) (hslots : q1.slots = q2.slots)
     (h1 : Whole.Step cfg ch q1 (.frag6 now p g pos fld) q1') (h2 : Whole.Step cfg ch q2 (.frag6 now p g pos fld) q2') :
     q1'.reasm = q2'.reasm ∧ q1'.held = q2'.held := by
   obtain ⟨r1, hv1⟩ := Whole.step_frag6_facts h1
@@ -439,8 +493,8 @@ theorem step_det_frag6 {q1 q2 q1' q2' : Whole.State} {now : Nat} {p : List UInt8
   have hr2 := hv2.entry
   have hq2 := hv2.next_state
   have hr : r1 = r2 := by
-    rcases hr1 with ⟨hn1, e1⟩ | ⟨r, hm1, ht1, hb1⟩ <;>
-      rcases hr2 with ⟨hn2, e2⟩ | ⟨r', hm2, ht2, hb2⟩
+    rcases hr1 with ⟨hn1, _, e1⟩ | ⟨r, hm1, ht1, hb1⟩ <;>
+      rcases hr2 with ⟨hn2, _, e2⟩ | ⟨r', hm2, ht2, hb2⟩
     · rw [e1, e2]
     · exact absurd (by rw [hreasm]; exact hm2) (hn1 r')
     · exact absurd (by rw [← hreasm]; exact hm1) (hn2 r)
@@ -452,15 +506,18 @@ theorem step_det_frag6 {q1 q2 q1' q2' : Whole.State} {now : Nat} {p : List UInt8
       · exact absurd hbad2 hbad1
       · rw [e1, e2]
   subst hr
+  have hkeep : q1.keep (Key.v6 (source6 p) (destination6 p) (fragId p pos)) r1 =
+      q2.keep (Key.v6 (source6 p) (destination6 p) (fragId p pos)) r1 := by
+    unfold Whole.State.keep; rw [hreasm, hslots]
   rcases hq1 with ⟨hn1, rfl⟩ | ⟨hf1, rfl⟩ <;> rcases hq2 with ⟨hn2, rfl⟩ | ⟨hf2, rfl⟩
-  · exact ⟨by simp only [hreasm], hheld⟩
+  · exact ⟨hkeep, hheld⟩
   · exact absurd hf2 hn1
   · exact absurd hf1 hn2
-  · exact ⟨by simp only [hreasm], rfl⟩
+  · exact ⟨hkeep, rfl⟩
 
 theorem step_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
     (hpw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1))
-    (hreasm : q1.reasm = q2.reasm) (hheld : q1.held = q2.held)
+    (hreasm : q1.reasm = q2.reasm) (hheld : q1.held = q2.held) (hslots : q1.slots = q2.slots)
     (h1 : Whole.Step cfg ch q1 e q1') (h2 : Whole.Step cfg ch q2 e q2') :
     q1'.reasm = q2'.reasm ∧ q1'.held = q2'.held := by
   by_cases ht : TouchesReasm e
@@ -469,11 +526,12 @@ theorem step_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
     · obtain ⟨a1, a2, _⟩ := step_remove h1 hk
       obtain ⟨b1, b2, _⟩ := step_remove h2 hk
       refine ⟨by rw [a1, b1, hreasm], by rw [a2, b2, hheld]⟩
-    · exact step_det_frag4 hpw hreasm hheld h1 h2
-    · exact step_det_frag6 hpw hreasm hheld h1 h2
+    · exact step_det_frag4 hpw hreasm hheld hslots h1 h2
+    · exact step_det_frag6 hpw hreasm hheld hslots h1 h2
     · obtain ⟨facts1⟩ := Whole.step_complete_reasm_frag6_facts h1
       obtain ⟨facts2⟩ := Whole.step_complete_reasm_frag6_facts h2
-      exact step_det_frag6 (pairwise_filter hpw k1) (by simp only [hreasm]) (by simp only [hheld]) facts1.kept facts2.kept
+      exact step_det_frag6 (pairwise_filter hpw k1) (by simp only [hreasm]) (by simp only [hheld])
+        (by simp only [hslots]) facts1.kept facts2.kept
   · obtain ⟨a1, a2⟩ := step_frame h1 ht
     obtain ⟨b1, b2⟩ := step_frame h2 ht
     exact ⟨by rw [a1, b1, hreasm], by rw [a2, b2, hheld]⟩
@@ -482,7 +540,7 @@ theorem hostStep_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
     (hpw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1))
     (hreasm : q1.reasm = q2.reasm) (hheld : q1.held = q2.held) (hsix : q1.six = q2.six)
     (hlb : q1.loopback = q2.loopback) (hto : q1.timeout4 = q2.timeout4)
-    (hgw : q1.gateway4 = q2.gateway4)
+    (hgw : q1.gateway4 = q2.gateway4) (hslots : q1.slots = q2.slots)
     (h1 : Whole.HostStep H ch q1 e q1') (h2 : Whole.HostStep H ch q2 e q2') :
     q1'.reasm = q2'.reasm ∧ q1'.held = q2'.held ∧ q1'.six = q2'.six ∧
       q1'.loopback = q2'.loopback ∧ q1'.timeout4 = q2'.timeout4 := by
@@ -498,25 +556,26 @@ theorem hostStep_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
       have s2 := (Whole.hostStep_iff he).1 h2
       have hnow : H.now q1 = H.now q2 := by simp only [Whole.Hosts.now, hsix, hlb, hto, hgw]
       rw [hnow] at s1
-      first | exact (step_det hpw hreasm hheld s1 s2).1 | exact (step_det hpw hreasm hheld s1 s2).2
+      first | exact (step_det hpw hreasm hheld hslots s1 s2).1 | exact (step_det hpw hreasm hheld hslots s1 s2).2
 
 theorem hostStepAnyIds4_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
     (hpw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1))
     (hreasm : q1.reasm = q2.reasm) (hheld : q1.held = q2.held) (hsix : q1.six = q2.six)
     (hlb : q1.loopback = q2.loopback) (hto : q1.timeout4 = q2.timeout4)
-    (hgw : q1.gateway4 = q2.gateway4)
+    (hgw : q1.gateway4 = q2.gateway4) (hslots : q1.slots = q2.slots)
     (h1 : Whole.HostStepAnyIds4 H ch q1 e q1') (h2 : Whole.HostStepAnyIds4 H ch q2 e q2') :
     q1'.reasm = q2'.reasm ∧ q1'.held = q2'.held ∧ q1'.six = q2'.six ∧
       q1'.loopback = q2'.loopback ∧ q1'.timeout4 = q2'.timeout4 := by
   obtain ⟨r1, s1, rfl⟩ := h1
   obtain ⟨r2, s2, rfl⟩ := h2
   have same := hostStep_det (q1 := { q1 with sent4 := [] }) (q2 := { q2 with sent4 := [] })
-    hpw hreasm hheld hsix hlb hto hgw s1 s2
+    hpw hreasm hheld hsix hlb hto hgw hslots s1 s2
   exact same
 
 theorem runs_det_aux : ∀ {l : List Whole.Ev} {q : Whole.State}, Runs H ch l q →
     ∀ q', Runs H ch l q' → q.reasm = q'.reasm ∧ q.held = q'.held ∧ q.six = q'.six ∧
-      q.loopback = q'.loopback ∧ q.timeout4 = q'.timeout4 ∧ q.gateway4 = q'.gateway4 := by
+      q.loopback = q'.loopback ∧ q.timeout4 = q'.timeout4 ∧ q.gateway4 = q'.gateway4 ∧
+      q.slots = q'.slots := by
   intro l q h
   induction h with
   | nil hi =>
@@ -527,13 +586,16 @@ theorem runs_det_aux : ∀ {l : List Whole.Ev} {q : Whole.State}, Runs H ch l q 
     have hh' := (runs_nil_inv h').fields.held_none
     have hs' := runs_nil_start h'
     exact ⟨by rw [hr, hr'], by rw [hh, hh'], by rw [hi.2.1, hs'.1], by rw [hi.2.2.2.1, hs'.2.2.1],
-      by rw [hi.2.2.2.2, hs'.2.2.2], by rw [hi.2.2.1, hs'.2.1]⟩
+      by rw [hi.2.2.2.2.1, hs'.2.2.2.1], by rw [hi.2.2.1, hs'.2.1],
+      by rw [hi.2.2.2.2.2, hs'.2.2.2.2]⟩
   | snoc hprev hstep ih =>
     intro q' h'
     obtain ⟨q2, hr2, hs2⟩ := runs_snoc_inv h'
-    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := ih q2 hr2
-    obtain ⟨d1, d2, d3, d4, d5⟩ := hostStepAnyIds4_det (specInv_of_runs hprev).1 h1 h2 h3 h4 h5 h6 hstep hs2
-    exact ⟨d1, d2, d3, d4, d5, by rw [hstep.gateway4, hs2.gateway4, h6]⟩
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := ih q2 hr2
+    obtain ⟨d1, d2, d3, d4, d5⟩ :=
+      hostStepAnyIds4_det (specInv_of_runs hprev).1 h1 h2 h3 h4 h5 h6 h7 hstep hs2
+    exact ⟨d1, d2, d3, d4, d5, by rw [hstep.gateway4, hs2.gateway4, h6],
+      by rw [hostStepAnyIds4_slots hstep, hostStepAnyIds4_slots hs2, h7]⟩
 
 /-- The reassembly table, the held key, the IPv6 addresses and router, and the
 loopback setting and IPv4 reassembly timeout of a run are determined by its log. -/
@@ -612,18 +674,16 @@ theorem onTimeLog_extend {l ext : List Whole.Ev}
 theorem frag_overdue {q q' : Whole.State} {k0 k : Key} {r r' : Reassembly} {now : Nat}
     (hr' : now ≤ r'.deadline ∨ ∃ r0, (k0, r0) ∈ q.reasm ∧ now < r0.deadline ∧
       r'.deadline = r0.deadline)
-    (hq' : q'.reasm = q.reasm.filter (fun e => decide (e.1 ≠ k0)) ++ [(k0, r')])
+    (hq' : q'.reasm = q.keep k0 r')
     (hmem : (k, r) ∈ q'.reasm) (hun : ¬ ∃ n z, Finished r n z)
     (hlate : r.deadline < now) : q.Overdue now := by
   rw [hq'] at hmem
-  rcases List.mem_append.mp hmem with h1 | h1
+  rcases mem_keep_old hmem with ⟨rfl, rfl⟩ | ⟨_, hm0⟩
+  · rcases hr' with h | ⟨r0, _, hlt, h⟩
+    · omega
+    · omega
   · exact Whole.State.OverdueFields.spec (k := k) (r := r)
-      { mem := (List.mem_filter.mp h1).1, unfinished := hun, past_deadline := hlate }
-  · simp only [List.mem_singleton, Prod.mk.injEq] at h1
-    obtain ⟨rfl, rfl⟩ := h1
-    rcases hr' with h | ⟨r0, _, hlt, h⟩
-    · omega
-    · omega
+      { mem := hm0, unfinished := hun, past_deadline := hlate }
 
 theorem overdue_frag4 {q q' : Whole.State} {now : Nat} {p : List UInt8} {link : StackBoundary.LinkCast}
     {k : Key} {r : Reassembly}
@@ -634,7 +694,7 @@ theorem overdue_frag4 {q q' : Whole.State} {now : Nat} {p : List UInt8} {link : 
   have hq := hf.next_state
   rcases hq with ⟨_, hq⟩ | ⟨_, hq⟩ <;>
   · refine frag_overdue ?_ (by rw [hq]) hm hun hlate
-    rcases hr' with ⟨_, rfl⟩ | ⟨r0, hm0, ht0, _, rfl⟩
+    rcases hr' with ⟨_, _, rfl⟩ | ⟨r0, hm0, ht0, _, rfl⟩
     · exact Or.inl (Nat.le_add_right _ _)
     · exact Or.inr ⟨r0, hm0, ht0, rfl⟩
 
@@ -647,7 +707,7 @@ theorem overdue_frag6 {q q' : Whole.State} {now : Nat} {p : List UInt8} {g : Boo
   have hq := hf.next_state
   rcases hq with ⟨_, hq⟩ | ⟨_, hq⟩ <;>
   · refine frag_overdue ?_ (by rw [hq]) hm hun hlate
-    rcases hr' with ⟨_, rfl⟩ | ⟨r0, hm0, ht0, hb⟩
+    rcases hr' with ⟨_, _, rfl⟩ | ⟨r0, hm0, ht0, hb⟩
     · exact Or.inl (Nat.le_add_right _ _)
     · rcases hb with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact Or.inr ⟨r0, hm0, ht0, rfl⟩
 

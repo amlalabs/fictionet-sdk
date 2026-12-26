@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.Tcp_held_text_waits_loop
+public import FictionetLayerTcp.Groups.Tcp_run_timers_loop
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
@@ -58,8 +59,11 @@ def iface.egress.InterfaceOf.full
       fictionet_layer_tcp.Tcp.held_text_waits
         socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst
         socket_set.tcp.host now
+    let t1 ←
+      fictionet_layer_tcp.Tcp.run_timers
+        socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst t now
     ok ((changed, false),
-      { socket_set with tcp := { socket_set.tcp with host := t } })
+      { socket_set with tcp := { socket_set.tcp with host := t1 } })
   else ok ((changed, false), socket_set)
 
 end fictionet_stack
