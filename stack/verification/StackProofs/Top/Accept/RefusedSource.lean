@@ -54,22 +54,22 @@ theorem request_from_address (four : Four st) (step : IpNativeRoutedStep c st e 
     absurd (v4.symm.trans (six (List.replicate _ 0) List.length_replicate).1) (by decide)
   cases e with
   | evolved e =>
-    obtain ⟨step, -⟩ := step
+    obtain ⟨step, -, -⟩ := step
     cases e with
     | normal e =>
-      obtain ⟨⟨-, _, step, -⟩, -⟩ := step
+      obtain ⟨⟨-, _, ⟨⟨_, step, -⟩, -⟩, -⟩, -⟩ := step
       rcases unsent_event asked gave with ⟨_, _, why, rfl⟩ | ⟨_, _, rfl⟩
       · obtain ⟨⟨_, own⟩, goes, long⟩ := unsent_from (ch := ipChoices) (why := why) step tcp
         exact ⟨has_address own, firstHop_four routers four.named goes v4 long⟩
       · exact (not_six step.1).elim
     | routed e _ sg4 sg6 =>
-      obtain ⟨-, -, -, -, -, _, step, -⟩ := step
+      obtain ⟨-, -, -, -, -, _, ⟨⟨_, step, -⟩, -⟩, -⟩ := step
       rcases unsent_event asked gave with ⟨_, _, why, rfl⟩ | ⟨_, _, rfl⟩
       · obtain ⟨⟨_, own⟩, goes, long⟩ := unsent_from (ch := ipChoices) (why := why) step tcp
         exact ⟨has_address (c := c) own, firstHop_four (static_four routers sg4 sg6) four.named goes v4 long⟩
       · exact (not_six step.1).elim
     | taken e _ address sg4 sg6 =>
-      obtain ⟨-, -, -, taking, -, -, _, step, -⟩ := step
+      obtain ⟨-, -, -, taking, -, -, _, ⟨⟨_, step, -⟩, -⟩, -⟩ := step
       rcases unsent_event asked gave with ⟨_, _, why, rfl⟩ | ⟨_, _, rfl⟩
       · obtain ⟨⟨_, own⟩, goes, long⟩ := unsent_from (ch := ipChoices) (why := why) step tcp
         refine ⟨?_, firstHop_four (cfg := hostConfigTaking (hostConfigWithStatic (st.hostConfig c) sg4 sg6) address)
