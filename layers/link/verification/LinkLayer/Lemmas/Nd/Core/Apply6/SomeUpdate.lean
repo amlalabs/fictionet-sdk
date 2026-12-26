@@ -571,7 +571,9 @@ theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
         · have hpl_a : place.address = before.address := by dsimp only [place]; split_ifs <;> exact hbef_addr.symm
           have hpl_l : place.ns_spaced_from = before.ns_spaced_from := by dsimp only [place]; split_ifs <;> rfl
           rw [hs2_keep.nd_ns_unheld]
-          exact inv.ns_sourced.write _ (by rw [hpl_a, hpl_l]; exact inv.ns_sourced.rows before hbef_mem)
+          have based := inv.ns_sourced.entry s.now.val (ip6Of address) (some (readEntry en))
+            (readConfirmed confirmed && (some (readEntry en)).any (·.reach == .reachable))
+          exact based.write _ (by rw [hpl_a, hpl_l]; exact based.rows before hbef_mem)
         · intro l hl
           have hpl_l : place.ns_spaced_from = before.ns_spaced_from := by dsimp only [place]; split_ifs <;> rfl
           rw [hpl_l] at hl

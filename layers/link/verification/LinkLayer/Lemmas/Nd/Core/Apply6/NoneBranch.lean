@@ -600,7 +600,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
           exact routers_mem_of_find?_eq inv (routers_len_2 s1.nd) hr_nodup1 address actions hr_eq1 r hr hrz
       · have hinv_m := inv.with_missedDeadline m (by intro h; unfold _root_.Link.Calls.missedAt at hm; exact hm.mpr (Or.inl h))
         exact
-          (LinkStateFrame.inv_frame hinv_m [.medium, .ipv4Broadcasts, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .ndCache, .ndRouters, .ndGeneration, .ndDests, .ndNsUnheld] [.ndCache, .ndFailedUntil, .ndSince, .ndSent, .ndRouters, .ndRouterPlaces, .ndDest, .ndOwedNa, .ndOwedNs, .ndOwedUp]
+          (LinkStateFrame.inv_frame hinv_m [.medium, .ipv4Broadcasts, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .ndCache, .ndRouters, .ndGeneration, .ndDests, .ndNsUnheld] [.ndCache, .ndLost, .ndFailedUntil, .ndSince, .ndSent, .ndRouters, .ndRouterPlaces, .ndDest, .ndOwedNa, .ndOwedNs, .ndOwedUp]
             (by frame_same using hs2_keep)
             (by
               have serial : q_base.nd.resolutionSerial = q.nd.resolutionSerial := by
@@ -729,10 +729,11 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                   rw [hcs, hc_val] at hnb'
                   exact uncached_set hnc (fun h => by simp [LinkEffect.no_neighbour6_eq] at h) nb' hnb'
               case nsSourced =>
-                rw [hqb_keep.ns_times, hs'_nd]
+                rw [hs'_nd]
                 dsimp only
                 rw [hc_val]
-                exact inv.ns_sourced.lose _ hevic_mem (hevic_addr ▸ haddr_nz)
+                exact (inv.ns_sourced.entry ..).lose _ hevic_mem (hevic_addr ▸ haddr_nz)
+                  (by simp [_root_.Link.Calls.NdState.setEntry, hevic_addr])
               case nsUnheldLe =>
                 rw [hs'_nd, hs2_keep.now]
                 exact inv.ns_unheld_le.noted (inv.cache_fields evic hevic_mem (hevic_addr ▸ haddr_nz)).spaced_le

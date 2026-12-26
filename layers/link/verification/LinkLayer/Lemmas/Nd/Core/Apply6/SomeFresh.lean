@@ -63,7 +63,7 @@ structure Apply6Pre (c : _root_.Link.Calls.Config) (s : ArrayLink)
     ((∀ n ∈ s.nd.cache.val.set at1.val place, n.address ≠ 0#u128 → ip6Of n.address ≠ a) ∧
       ∃ u : U64, lastAsked s3.nd.ns_unheld a = .At u ∧ t ≤ u.val)
   hnu_b : NotAfter s3.nd.ns_unheld s.now.val
-  hns_sourced : NsSourced s3.nd.ns_unheld (s.nd.cache.val.set at1.val place) q.nd.nsTimes
+  hns_sourced : NsSourced s3.nd.ns_unheld (s.nd.cache.val.set at1.val place) q_col.nd.cache q_col.nd.nsTimes q_col.nd.lost
   hpl_spaced : ∀ l : U64, place.ns_spaced_from = .At l → l.val ≤ place.since.val
   hpl_since : (∃ nb ∈ s.nd.cache.val, nb.address = address ∧ nb.entry.reach = en.reach ∧
       place.since = nb.since ∧ place.sent = nb.sent ∧ place.want_ns = nb.want_ns) ∨
@@ -203,7 +203,10 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
               ((∀ n ∈ s.nd.cache.val.set at1.val nd.NO_NEIGHBOUR6, n.address ≠ 0#u128 → ip6Of n.address ≠ a) ∧
                 ∃ u : U64, lastAsked s3.nd.ns_unheld a = .At u ∧ t ≤ u.val)) ∧
             NotAfter s3.nd.ns_unheld s.now.val ∧
-            NsSourced s3.nd.ns_unheld (s.nd.cache.val.set at1.val nd.NO_NEIGHBOUR6) q.nd.nsTimes := by
+            NsSourced s3.nd.ns_unheld (s.nd.cache.val.set at1.val nd.NO_NEIGHBOUR6)
+              q_col.nd.cache q_col.nd.nsTimes q_col.nd.lost := by
+          have based : NsSourced s.nd.ns_unheld s.nd.cache.val q_base.nd.cache q_base.nd.nsTimes q_base.nd.lost :=
+            inv.ns_sourced.entry ..
           by_cases hbnz : before.address ≠ 0#u128
           · have hbef_ne_addr : before.address ≠ address := hnot_in at1.val hat1_lt8 before hbef_get
             have hbef_ne_ip : ip6Of before.address ≠ ip6Of address := fun e => hbef_ne_addr (ip6Of_inj e)
@@ -266,11 +269,13 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                   ((∀ n ∈ s.nd.cache.val.set at1.val nd.NO_NEIGHBOUR6, n.address ≠ 0#u128 → ip6Of n.address ≠ a) ∧
                     ∃ u : U64, lastAsked s3.nd.ns_unheld a = .At u ∧ t ≤ u.val)) ∧
                 NotAfter s3.nd.ns_unheld s.now.val ∧
-                NsSourced s3.nd.ns_unheld (s.nd.cache.val.set at1.val nd.NO_NEIGHBOUR6) q.nd.nsTimes := by
+                NsSourced s3.nd.ns_unheld (s.nd.cache.val.set at1.val nd.NO_NEIGHBOUR6)
+                  (q_base.nd.setEntry s.now.val (ip6Of before.address) none false).cache q_base.nd.nsTimes
+                  (q_base.nd.setEntry s.now.val (ip6Of before.address) none false).lost := by
               intro s3 hnu_s3
               have hnu : s3.nd.ns_unheld = noted s.nd.ns_unheld before := by
                 rw [hnu_s3, hs2_keep.nd_ns_unheld]
-              refine ⟨fun a t ht => ?_, ?_, hnu ▸ inv.ns_sourced.lose _ hbef_mem hbnz⟩
+              refine ⟨fun a t ht => ?_, ?_, hnu ▸ (based.entry ..).lose _ hbef_mem hbnz (by simp [_root_.Link.Calls.NdState.setEntry])⟩
               · rcases inv.nsTimes_bound a t ht with ⟨nb, hnb, hnbz, hnba, l, hnl, htl⟩ | ⟨hnc, u, hu, htu⟩
                 · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
                   by_cases hja : j = at1.val
@@ -534,7 +539,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
               h12.hs2_upeq, .nil rfl, by simp, by simp,
               ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, id, rfl, rfl, rfl⟩,
               fun a => by simp [hbz], fun _ _ => ⟨rfl, rfl⟩, by simp [hbz], fun a => by simp [hbz], ?_, ?_,
-              hs2_keep.nd_ns_unheld ▸ inv.ns_sourced.clear _⟩
+              hs2_keep.nd_ns_unheld ▸ based.clear _⟩
             · intro a t ht
               rcases inv.nsTimes_bound a t ht with ⟨nb, hnb, hnbz, hnba, l, hnl, htl⟩ | ⟨hnc, u, hu, htu⟩
               · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
@@ -884,7 +889,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           hs3_up_step, hs3_upeq, rfl, rfl, hruns_col, hsil_col, hes_col_le, hqcol_f,
           fun j hj _ nb hnb => hnot_in j hj nb hnb, hcache_eq', hfields', hns_perm',
           hns_t, hnu_b,
-          List.set_set (a := nd.NO_NEIGHBOUR6) (b := place) .. ▸ sourced.write _ fun _ _ asked => sourced.memory.lastAsked asked,
+          List.set_set (a := nd.NO_NEIGHBOUR6) (b := place) .. ▸ sourced.write _ fun _ _ asked => sourced.lastAsked asked,
           (fun _ asked => hnu_b.lastAsked asked), Or.inr rfl, fun _ => rfl, rfl, serialMatches, serialNonzero, tokenNonzero, hcooldown_col⟩⟩
 
 
