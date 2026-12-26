@@ -8,7 +8,7 @@ import Library
 
 `resolve4` resolves the IPv4 neighbour `address` at `now` (RFC 826, "Packet
 Generation"). An IPv4 group address, one whose resolution failed and is
-cooling down, or any address while the link has no IPv4 address to ask
+cooling down or is still to be told to IP, or any address while the link has no IPv4 address to ask
 from, changes nothing. Otherwise a held address changes nothing; an address
 with no place takes the one `Link::place_for` gives a lookup of this host's
 (a free one, else a peer's, else one of its own, least recently updated
@@ -121,22 +121,33 @@ inductive Resolve4Spot (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (at_ count 
   | own (has : at_ ≠ count) (notHeld : Link.held mem s at_ now = ok false) :
       Resolve4Spot s now at_ count at_
 
+/-- A failure of the address holds a lookup back: it cools down, or IP is still owed it. -/
+inductive Resolve4Refused (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U32) : Prop
+  | cooling (failed : Link.failed4 mem s now address = ok true)
+  | owed (cooled : Link.failed4 mem s now address = ok false)
+      (owes : Link.owes_failure mem s (.V4 (core.num.U32.to_be_bytes address)) = ok true)
+
+/-- No failure of the address holds a lookup back. -/
+structure Resolve4Open (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U32) : Prop where
+  cooled : Link.failed4 mem s now address = ok false
+  told : Link.owes_failure mem s (.V4 (core.num.U32.to_be_bytes address)) = ok false
+
 /-- The effect relation of `Link::resolve4`, one constructor per outcome. -/
 inductive Resolve4Run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U32) :
     Link M A N O N6 R6 D6 Ow OU → Prop
   /-- An IPv4 group address: nothing. -/
   | group (group : Link.arp_group4 mem s address = ok true) : Resolve4Run s now address s
-  /-- Its resolution failed and cools down: nothing. -/
+  /-- Its resolution failed and cools down, or IP is still owed that failure: nothing. -/
   | failed (group : Link.arp_group4 mem s address = ok false)
-      (failed : Link.failed4 mem s now address = ok true) : Resolve4Run s now address s
+      (failed : Resolve4Refused mem s now address) : Resolve4Run s now address s
   /-- No IPv4 address to ask from: nothing. -/
   | unaddressed (group : Link.arp_group4 mem s address = ok false)
-      (failed : Link.failed4 mem s now address = ok false)
+      (failed : Resolve4Open mem s now address)
       (unaddressed : s.addresses_len = 0#usize) : Resolve4Run s now address s
   /-- The address is held: nothing. -/
   | held {count at_ : Usize}
       (group : Link.arp_group4 mem s address = ok false)
-      (failed : Link.failed4 mem s now address = ok false)
+      (failed : Resolve4Open mem s now address)
       (addressed : s.addresses_len ≠ 0#usize)
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
@@ -145,7 +156,7 @@ inductive Resolve4Run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
   /-- No place: the link wakes when one frees. -/
   | full {count at_ : Usize} {freed next : U64} {s' : Link M A N O N6 R6 D6 Ow OU}
       (group : Link.arp_group4 mem s address = ok false)
-      (failed : Link.failed4 mem s now address = ok false)
+      (failed : Resolve4Open mem s now address)
       (addressed : s.addresses_len ≠ 0#usize)
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
@@ -158,7 +169,7 @@ inductive Resolve4Run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
   /-- A place taken: its tail. -/
   | taken {count at_ p : Usize} {s' : Link M A N O N6 R6 D6 Ow OU}
       (group : Link.arp_group4 mem s address = ok false)
-      (failed : Link.failed4 mem s now address = ok false)
+      (failed : Resolve4Open mem s now address)
       (addressed : s.addresses_len ≠ 0#usize)
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
@@ -402,9 +413,18 @@ private theorem resolve4_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (a
   | true =>
     rw [ite_eq_left rfl] at h
     cases Result.ok_injective h
-    exact .failed group failed
+    exact .failed group (.cooling failed)
   | false =>
   rw [ite_eq_right Bool.false_ne_true] at h
+  obtain ⟨isOwed, owes, h⟩ := Library.bind_ok_inv h
+  cases isOwed with
+  | true =>
+    rw [ite_eq_left rfl] at h
+    cases Result.ok_injective h
+    exact .failed group (.owed failed owes)
+  | false =>
+  rw [ite_eq_right Bool.false_ne_true] at h
+  replace failed : Resolve4Open mem s now address := ⟨failed, owes⟩
   by_cases unaddressed : s.addresses_len = 0#usize
   · rw [ite_eq_left unaddressed] at h
     cases Result.ok_injective h
@@ -444,19 +464,27 @@ private theorem resolve4_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (a
   cases run with
   | group group => rw [group, Std.bind_ok, ite_eq_left rfl]
   | failed group failed =>
-    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed, Std.bind_ok, ite_eq_left rfl]
+    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
+    cases failed with
+    | cooling failed => rw [failed, Std.bind_ok, ite_eq_left rfl]
+    | owed cooled owes =>
+      rw [cooled, Std.bind_ok, ite_eq_right Bool.false_ne_true, lift, Std.bind_ok, owes, Std.bind_ok, ite_eq_left rfl]
   | unaddressed group failed unaddressed =>
-    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed, Std.bind_ok, ite_eq_right Bool.false_ne_true,
+    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed.cooled, Std.bind_ok,
+      ite_eq_right Bool.false_ne_true, lift, Std.bind_ok, failed.told, Std.bind_ok, ite_eq_right Bool.false_ne_true,
       ite_eq_left unaddressed]
   | held group failed addressed len place has held =>
-    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed, Std.bind_ok, ite_eq_right Bool.false_ne_true,
+    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed.cooled, Std.bind_ok,
+      ite_eq_right Bool.false_ne_true, lift, Std.bind_ok, failed.told, Std.bind_ok, ite_eq_right Bool.false_ne_true,
       ite_eq_right addressed, len, Std.bind_ok, place, Std.bind_ok, ite_eq_right has, held, Std.bind_ok, ite_eq_left rfl]
   | full group failed addressed len place lacks none freedAt nextArp ask =>
-    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed, Std.bind_ok, ite_eq_right Bool.false_ne_true,
+    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed.cooled, Std.bind_ok,
+      ite_eq_right Bool.false_ne_true, lift, Std.bind_ok, failed.told, Std.bind_ok, ite_eq_right Bool.false_ne_true,
       ite_eq_right addressed, len, Std.bind_ok, place, Std.bind_ok, ite_eq_left lacks, ite_eq_left lacks, none,
       Std.bind_ok, ite_eq_left rfl, freedAt, Std.bind_ok, nextArp, Std.bind_ok, ask]
   | taken group failed addressed len place spot tail =>
-    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed, Std.bind_ok, ite_eq_right Bool.false_ne_true,
+    rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true, failed.cooled, Std.bind_ok,
+      ite_eq_right Bool.false_ne_true, lift, Std.bind_ok, failed.told, Std.bind_ok, ite_eq_right Bool.false_ne_true,
       ite_eq_right addressed, len, Std.bind_ok, place, Std.bind_ok]
     cases spot with
     | fresh lacks offered room =>

@@ -19,11 +19,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- A failed lookup writes the rows that waited for it, and no other. -/
 theorem RowsRel.of_failed_rows {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop} (laws : TcpStorageLaws mem)
-    {count : Usize} {now token : U64} (written : ∀ row, R row
-      (if token ≠ 0#u64 ∧ row.incarnation.wait_v6 = token then TcpEffect.failedResolutionRow row else row))
+    {count : Usize} {now : U64} {token : U128} (written : ∀ row, R row
+      (if token ≠ 0#u128 ∧ row.incarnation.wait_v6 = token then TcpEffect.failedResolutionRow row else row))
     (countRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok count)
     (run : (tcpTakes mem).LayerInst.failed_v6 before now token = ok after) : RowsRel mem (fun _ => R) before after := by
-  by_cases zero : token = 0#u64
+  by_cases zero : token = 0#u128
   · subst zero
     obtain rfl := Library.ok_inj ((TcpEffect.failed_v6_zero mem before now).symm.trans run)
     exact .of_rows (fun _ row => by simpa using written row) rfl
@@ -39,11 +39,11 @@ theorem RowsRel.of_failed_rows {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop
   exact ⟨old, prior, written old⟩
 
 /-- A failed lookup leaves each row with whoever held it, and ends the waits for it alone. -/
-theorem RowsRel.of_failed (laws : TcpStorageLaws mem) {count : Usize} {now token : U64}
+theorem RowsRel.of_failed (laws : TcpStorageLaws mem) {count : Usize} {now : U64} {token : U128}
     (countRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok count)
     (run : (tcpTakes mem).LayerInst.failed_v6 before now token = ok after) :
     RowsRel mem (fun _ old row => HeldFront old row ∧ row.incarnation.wait_v6 =
-      if old.incarnation.wait_v6 = token then 0#u64 else old.incarnation.wait_v6) before after :=
+      if old.incarnation.wait_v6 = token then 0#u128 else old.incarnation.wait_v6) before after :=
   .of_failed_rows laws (fun row => by
     split
     · rename_i waited
@@ -56,7 +56,7 @@ theorem RowsRel.of_failed (laws : TcpStorageLaws mem) {count : Usize} {now token
       · rfl) countRead run
 
 /-- The mark of a lookup is written on the row that `prepare` chose, and on no other. -/
-theorem RowsRel.of_marked {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop} (laws : TcpStorageLaws mem) {token : U64}
+theorem RowsRel.of_marked {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop} (laws : TcpStorageLaws mem) {token : U128}
     (refl : ∀ row, R row row) (marked : ∀ row, R row { row with incarnation.wait_v6 := token })
     (run : (tcpTakes mem).LayerInst.waiting_for_v6 before token = ok after) : RowsRel mem (fun _ => R) before after := by
   rcases TcpEffect.waiting_v6_effect mem run with rfl | ⟨_, row, _, select, rfl⟩
@@ -91,7 +91,7 @@ theorem RowsKept.of_deferred_chosen (laws : TcpStorageLaws mem) {now : U64}
     · exact .inl (ite_eq_right here)
 
 /-- The output that waits for a lookup: its row gets the marker and is deferred. -/
-theorem HoldersKept.of_waiting (laws : TcpStorageLaws mem) {marked : Tcp M Bf Rn Rw Ow} {now token : U64}
+theorem HoldersKept.of_waiting (laws : TcpStorageLaws mem) {marked : Tcp M Bf Rn Rw Ow} {now : U64} {token : U128}
     (chosen : before.prepared = .Reset ∨ ∃ i row, before.prepared = .Row i ∧ SlotSome mem before i row)
     (wait : (tcpTakes mem).LayerInst.waiting_for_v6 before token = ok marked)
     (defer : (tcpTakes mem).LayerInst.deferred marked now = ok after) : HoldersKept mem before after := by

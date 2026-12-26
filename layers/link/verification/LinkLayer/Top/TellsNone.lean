@@ -177,7 +177,7 @@ theorem apply6 {address : U128} {entry : Option nd.Entry} {actions : nd.Actions}
   | kept settle rest =>
     have routers := routed settle.routers
     cases rest with
-    | absent | full | exhaustedFresh | exhaustedUpdate => exact routers
+    | absent | full => exact routers
     | forget _ forgotten => exact routers.trans (forget6 forgotten)
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact routers.trans (give_up_place giveUp)
     | fresh _ _ _ _ place | update _ place =>

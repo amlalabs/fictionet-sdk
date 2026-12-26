@@ -96,6 +96,7 @@ theorem heldCalls_plain (made : heldCalls up ip u now = ok calls) : ∀ call ∈
 theorem packetCalls_still {packet : fictionet_interface_packets.ToIp (Slice U8)} (named : ReasmNamed6 ip)
     (made : packetCalls up ip u now packet = ok calls) : ∀ call ∈ calls, call.Idle := by
   unfold packetCalls at made
+  obtain ⟨_, _, made⟩ := StackEffect.RouteTold.of_run made
   obtain ⟨⟨answer, _⟩, _, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
   have first (after : StackEffect.StackIp R MB) : (⟨.arrive packet answer, now, ip, after⟩ : IpCallAt R MB).Idle :=

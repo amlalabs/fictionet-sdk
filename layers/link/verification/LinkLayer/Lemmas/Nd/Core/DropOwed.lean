@@ -138,7 +138,7 @@ structure FailResolution6RoomPost (s : ArrayLink) (now : U64) (address : U128) (
   due : s'.due = (if dl < s.due then dl else s.due)
   len_eq : s'.owed_up_len.val = s.owed_up_len.val + 1
   up_ring : ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32 =
-      ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [OwedUp.Unreachable address n.resolution]
+      ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [OwedUp.Unreachable address]
   owed_start_lt : s'.owed_start.val < 8
   owed_len_le : s'.owed_len.val ≤ s.owed_len.val
   owed_ring : ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
@@ -185,7 +185,7 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
   simp only [array_as_ref_eq, hread, Std.bind_ok, uncurry_apply_pair] at hrun
   rw [up_capacity_spec, Std.bind_ok] at hrun
   obtain ⟨s1, queue_up_post⟩ :=
-    queue_up_spec s (OwedUp.Unreachable address n.resolution) 32#usize hst (by decide) hroom
+    queue_up_spec s (OwedUp.Unreachable address) 32#usize hst (by decide) hroom
   have hs1_len := queue_up_post.len_eq
   have hs1_eq := queue_up_post.frame
   have hs1_ring := queue_up_post.ring

@@ -98,18 +98,20 @@ private theorem routed_step_six_origin {c : Config} {s s' : IpEvolvedState} {e :
       exact origin
     | routed e now sg4 sg6 =>
       cases whole
-      obtain ⟨_, nonConfig, _, _, _, _, ⟨⟨_, took, -⟩, -⟩, rfl⟩ := step
-      have origin := hostStep_six_origin ((Whole.hostStep_iff (H := .fixed _) nonConfig).2 took) six
+      obtain ⟨_, nonConfig, _, _, _, _, took, rfl⟩ := step
+      obtain ⟨_, hs, -⟩ := took.toAny.hostFixed nonConfig
+      have origin := hostStep_six_origin hs six
       exact origin
     | taken e lookup address sg4 sg6 =>
       cases whole
-      obtain ⟨_, nonConfig, _, _, _, _, _, ⟨⟨_, took, -⟩, -⟩, rfl⟩ := step
+      obtain ⟨_, nonConfig, _, _, _, _, _, took, rfl⟩ := step
       cases error : sendsError6 ev with
       | false =>
-        have origin := hostStep_six_origin
-          ((Whole.hostStep_iff (H := .fixed _) nonConfig).2 (takenStep_plain error took)) six
+        obtain ⟨_, hs, -⟩ := (took.plain error).toAny.hostFixed nonConfig
+        have origin := hostStep_six_origin hs six
         exact origin
       | true =>
+        obtain ⟨⟨_, took, -⟩, -⟩ := took
         cases ev with
         | reject6 => exact .inl ⟨_, _, rfl⟩
         | completeReasmReject6 =>
@@ -127,7 +129,7 @@ private theorem routed_step_six_origin {c : Config} {s s' : IpEvolvedState} {e :
       cases six
     | configuredReconfig6 =>
       cases whole
-      obtain ⟨_, _, _, moved⟩ := step
+      obtain ⟨_, _, _, _, moved⟩ := step
       rcases moved with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> cases six
     | _ => cases whole
   | _ => cases whole
@@ -187,7 +189,5 @@ theorem ipNativeRouted_kept_v6_transport_from_below
   obtain ⟨pr', d, made, source⟩ := read_v6_transport kept.up handed v6
   obtain ⟨_, run⟩ := kept.allowed
   exact kept_taken_v6 kept (routed_runs_v6_transport_origin run source made)
-
-#print axioms ipNativeRouted_kept_v6_transport_from_below
 
 end StackGlue.Poll

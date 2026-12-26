@@ -291,7 +291,7 @@ structure AckStorageReadback (B E : Type) where
   sendBuffer : ring.Ring B
   flight : flight.Flight E
   owes : Bool
-  waiter : Nat × U64 × Bool
+  waiter : Nat × U128 × Bool
   unaSince : U64
   persist : U64
 

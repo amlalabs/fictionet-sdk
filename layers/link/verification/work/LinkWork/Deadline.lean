@@ -88,8 +88,7 @@ theorem discovery.Link.next_due.work
     (discovery.Link.next_due_loop1_rounds_le memoryMemoryInst
       self.medium self.receive_limit self.device_mtu self.address self.addresses
       self.addresses_len self.ipv4_broadcasts self.broadcasts_capacity self.broadcasts_len
-      self.neighbours self.neighbours_used self.neighbour_hint self.keep_ms self.unreachable_ms
-      self.resolution_serial self.nd.own self.nd.own_len self.nd.cache self.nd.routers
+      self.neighbours self.neighbours_used self.neighbour_hint self.keep_ms self.unreachable_ms self.nd.own self.nd.own_len self.nd.cache self.nd.routers
       self.nd.base_reachable_ms self.nd.reachable_ms self.nd.retrans_ms self.nd.cur_hop_limit
       self.nd.link_mtu self.nd.dad_transmits self.nd.solicitations self.nd.solicit_at
       self.nd.random self.nd.nonces self.nd.generation self.nd.router_told self.nd.router_next

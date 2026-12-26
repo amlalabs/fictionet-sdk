@@ -585,7 +585,7 @@ has no room. -/
 theorem fail_resolution6_run {s s' : ArrayLink} {now : U64} {address : U128}
     (run : discovery.Link.fail_resolution6 Mem s now address = ok s') :
     s' = s ∨ ∃ (at_ : Usize) (token : U64) (s1 s2 mid : ArrayLink), nd.Nd.place Mem s.nd address = ok at_ ∧
-      Link.queue_up Mem s (.Unreachable address token) 32#usize = ok (true, s1) ∧
+      Link.queue_up Mem s (.Unreachable address) 32#usize = ok (true, s1) ∧
       discovery.Link.drop_owed_na_to Mem s1 address = ok s2 ∧ LinkRecord.Keeps [.ndCache, .due] s2 mid ∧
       (¬ at_ < 8#usize ∧ mid.nd.cache = s.nd.cache ∨ ∃ row deadline, s.nd.cache.val[at_.val]? = some row ∧
         token = row.resolution ∧ mid.nd.cache.val = s.nd.cache.val.set at_.val (failedRow row deadline)) ∧
@@ -641,7 +641,7 @@ theorem fail_resolution6_steps {s s' : ArrayLink} {now : U64} {addr : U128} {j :
     (hnd : CacheNodup s) (hj : j < 8) (hread : s.nd.cache.val[j]? = some nb) (haddr : nb.address = addr)
     (hnz : addr ≠ 0#u128) (h : discovery.Link.fail_resolution6 Mem s now addr = ok s') :
     s' = s ∨ ∃ s1 s2 mid deadline,
-      Link.queue_up Mem s (.Unreachable addr nb.resolution) 32#usize = ok (true, s1) ∧
+      Link.queue_up Mem s (.Unreachable addr) 32#usize = ok (true, s1) ∧
       discovery.Link.drop_owed_na_to Mem s1 addr = ok s2 ∧ LinkRecord.Keeps [.ndCache, .due] s2 mid ∧
       mid.nd.cache.val = s2.nd.cache.val.set j (failedRow nb deadline) ∧
       discovery.Link.pass_router Mem mid addr = ok s' := by

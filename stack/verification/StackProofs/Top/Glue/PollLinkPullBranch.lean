@@ -30,7 +30,7 @@ theorem link_pull_ne_taken {l l' : StackEffect.DrainLink} {now : U64} {p : _}
       obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       cases item with
       | Address _ | Parameters _ => cases (Library.ok_pair_inj h).1; intro hc; cases hc
-      | Unreachable _ _ =>
+      | Unreachable _ =>
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
         cases (Library.ok_pair_inj h).1; intro hc; cases hc

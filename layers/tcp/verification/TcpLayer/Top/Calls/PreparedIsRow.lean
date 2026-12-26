@@ -26,7 +26,7 @@ private theorem mem_resolutions {es : List (CallsEv Msg)} {e : ResolutionEvent}
 
 /-- `prepared_is_row` is true exactly when the wait is recorded for a connection. -/
 theorem preparedIsRow {offered : Tcp M Bf Rn Rw Ow} {now : U64}
-    {hd : fictionet_core.layer.Header Rd} (token : U64) (nonzero : token ≠ 0#u64)
+    {hd : fictionet_core.layer.Header Rd} (token : U128) (nonzero : token ≠ 0#u128)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s log h)
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, offered)) :
     let r := tcpForm config key cookieKey deviceMtu

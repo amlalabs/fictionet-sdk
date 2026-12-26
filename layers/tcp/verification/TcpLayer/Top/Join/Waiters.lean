@@ -15,11 +15,11 @@ namespace TcpLayerTopJoin
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 def WaitersAccounted (s : Tcp M Bf Rn Rw Ow) (waits : Nat → Option Nat) : Prop :=
-  ∀ i row, SlotSome mem s i row → row.incarnation.wait_v6 ≠ 0#u64 →
+  ∀ i row, SlotSome mem s i row → row.incarnation.wait_v6 ≠ 0#u128 →
     waits (slotRecordId i row) = some row.incarnation.wait_v6.val
 
 theorem WaitersAccounted.empty {s : Tcp M Bf Rn Rw Ow}
-    (clear : ∀ i row, SlotSome mem s i row → row.incarnation.wait_v6 = 0#u64) :
+    (clear : ∀ i row, SlotSome mem s i row → row.incarnation.wait_v6 = 0#u128) :
     WaitersAccounted (mem := mem) s (fun _ => none) :=
   fun i row slot marked => (marked (clear i row slot)).elim
 

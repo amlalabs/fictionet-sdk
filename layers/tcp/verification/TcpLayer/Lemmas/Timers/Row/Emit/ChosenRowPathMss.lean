@@ -74,7 +74,7 @@ theorem ChosenRow.resolution_failed {mem : memory.Memory M Bf Rn Rw Ow}
     (slot : SlotSome mem marked at_ (TcpEffect.failedResolutionRow row))
     (built : marked.built = s.built) (clock : marked.clock = s.clock) :
     ChosenRow mem marked at_ hd (TcpEffect.failedResolutionRow row) := by
-  have transfer (token : U64) (soft : Option fictionet_interface_datagrams.IcmpMessage)
+  have transfer (token : U128) (soft : Option fictionet_interface_datagrams.IcmpMessage)
       (changed : Bool) (reports : conn.Reports)
       (rowEq : TcpEffect.failedResolutionRow row =
         { row with incarnation.wait_v6 := token, incarnation.soft_error := soft, changed, reports }) :

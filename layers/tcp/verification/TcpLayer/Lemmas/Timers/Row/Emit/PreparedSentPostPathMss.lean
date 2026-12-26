@@ -34,7 +34,7 @@ theorem prepared_sent_post_of_run_resolution_fields {mem : memory.Memory M Bf Rn
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (nextRel : TcpTopRel mem laws config key cookieKey deviceMtu s' (events ++ es) history)
     (selected : s'.prepared = .Row i) (present : SlotSome mem s' i row)
-    (flight : RowFlightWf (runsLaw laws) row) (p token : U64)
+    (flight : RowFlightWf (runsLaw laws) row) (p : U64) (token : U128)
     (soft : Option fictionet_interface_datagrams.IcmpMessage) (changed : Bool) (reports : conn.Reports)
     (actual : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

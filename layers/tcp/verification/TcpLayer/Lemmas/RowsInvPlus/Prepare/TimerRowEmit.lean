@@ -68,6 +68,7 @@ import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.PathRetry.EmitRow
 import TcpLayer.Lemmas.Emit.Send.WireLen
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Flags
+import TcpLayer.Lemmas.Timers.RowUnsent.Told
 import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusPrepare: Layer.emit and Layer.unsent on a prepared row -/
@@ -102,10 +103,8 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- Complete `TcpTopInvPlus` emission producer across `Layer.emit` on `Prepared.Row at_`:
-automatically discharges `RowPathCong`, `RowSackCong` via
-`sent_preserves_path_and_cmss`, and the emitted row records. -/
-theorem timer_row_emit_plus
+/-- `Layer.emit` on `Prepared.Row at_` keeps `TcpTopInvPlus`, and the log has the segment as sent. -/
+theorem timer_row_emit_told
     (res : RowEmitPlusResidual mem laws config key cookieKey deviceMtu)
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -121,7 +120,8 @@ theorem timer_row_emit_plus
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
         (h ++ [.down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
-      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
+      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
+      TcpLayerTopTimersRowUnsentCond.SegmentTold mem at_ s' s'' es' := by
   have rel := H.toRel
   have rel' := H'.toRel
   obtain ⟨row0, hslot0, ready0, hfinOk0, hspan0, _, heff_eq, hrow_now0, _⟩ :=
@@ -695,7 +695,8 @@ theorem timer_row_emit_plus
       exact Or.inl ⟨rfl, rfl, ⟨ext, hproto_ext, hext_props.1⟩, TcpLayerTopFrameHost.recordId_eq hStep⟩
     · exact Or.inr ⟨hne_j, TcpLayerTopFrameHost.other_id_ne j r0 hne_j, hprev⟩
   exact ⟨s'', out', evs, hemit, hout'_len,
-    by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime⟩
+    by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime,
+    row, hslot, .inr ⟨_, tx, more, List.mem_cons_self .., rfl⟩⟩
 
 /-- `TcpTopInvPlus` obligation for `Layer.unsent` on `Prepared.Row at_`. -/
 def TimerRowUnsentPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -717,6 +718,6 @@ def TimerRowUnsentPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
 
 end RowEmitAndUnsentPlus
 
-#print axioms timer_row_emit_plus
+#print axioms timer_row_emit_told
 
 end TcpLayerTopRowsInvPlusPrepare

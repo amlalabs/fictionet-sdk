@@ -150,7 +150,7 @@ theorem IpNativeUnifiedAt.timed_tail
     obtain ⟨k4, k6, q_fin, hStepAge, hInvFin, hqFinEq⟩ :=
       sp.inv3.age_step (callNow now).val
         (by rw [← hs3_call]; exact sp.inv3.agedLe)
-        (by change (callNow now).val ≤ s3.host.now.val; rw [hs3_call])
+        (by rw [hs3_call])
     let ageEv : IpNativeRoutedEv := .evolved (.normal (.age (callNow now).val k4 k6))
     let es := E ++ [ageEv]
     let st_fin : IpEvolvedState := { st2 with q := q_fin }

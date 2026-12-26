@@ -19,11 +19,11 @@ namespace UdpLayerSim
 pending packet. A failed packet keeps its token in the reading. -/
 inductive HeadResolution : WaitV6 → Udp.Host.SendResolution → Prop where
   | ready : HeadResolution .None .ready
-  | waiting (token : U64) : HeadResolution (.Resolving token) (.waiting token.val)
+  | waiting (token : U128) : HeadResolution (.Resolving token) (.waiting token.val)
   | failed (token : Nat) : HeadResolution .Failed (.failed token)
 
 theorem HeadResolution.record_failure {M P : Type} {sock : Socket M P}
-    {status : Udp.Host.SendResolution} (matched : HeadResolution sock.wait_v6 status) (token : U64) :
+    {status : Udp.Host.SendResolution} (matched : HeadResolution sock.wait_v6 status) (token : U128) :
     HeadResolution (markResolutionFailed token sock).wait_v6 (status.recordFailure token.val) := by
   cases marked : sock.wait_v6 with
   | None =>
@@ -61,7 +61,7 @@ def ResolutionHeads (table : R) (count : Usize) (heads : Usize → Option Udp.Ho
 in both views. An empty or absent selected socket records no new waiter. -/
 theorem ResolutionHeads.waiting
     {s : Udp X M P R AD} {count : Usize} {heads : Usize → Option Udp.Host.PendingSend}
-    (tracked : ResolutionHeads mem s.rows count heads) (token : U64)
+    (tracked : ResolutionHeads mem s.rows count heads) (token : U128)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (readCount : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok count) :
     ∃ next nextHeads,
@@ -121,7 +121,7 @@ theorem ResolutionHeads.waiting_step
     {packet : Udp.Host.PendingSend} (chosen : heads s.chosen = some packet)
     (ipv6 : packet.request.destination.isV4 = false)
     {earlier later : List Udp.Host.PendingSend} (position : before.pending = earlier ++ packet :: later)
-    (facts : Udp.Host.Facts) (token : U64) :
+    (facts : Udp.Host.Facts) (token : U128) :
     let marked := { packet with resolution := .waiting token.val }
     let after := { before with pending := earlier ++ marked :: later }
     ∃ next,
@@ -144,7 +144,7 @@ theorem ResolutionHeads.waiting_step
 associated socket heads. Earlier debts retain their original token. -/
 theorem ResolutionHeads.record_failure
     {table marked : R} {count : Usize} {heads : Usize → Option Udp.Host.PendingSend}
-    (tracked : ResolutionHeads mem table count heads) (token : U64)
+    (tracked : ResolutionHeads mem table count heads) (token : U128)
     (rows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (read : ∀ i, i.val < count.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row marked i =
@@ -174,7 +174,7 @@ theorem ResolutionHeads.failed_step
     (counted : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok count)
     {before : Udp.Host.RunWithResolution} (agrees : before.agrees)
     (occurrences : ∀ i packet, heads i = some packet → packet ∈ before.pending)
-    (facts : Udp.Host.Facts) (now token : U64) :
+    (facts : Udp.Host.Facts) (now : U64) (token : U128) :
     let pending := Udp.Host.recordResolutionFailure token.val before.pending
     let after := { before with pending }
     let markedHeads := fun i => (heads i).map fun packet =>
@@ -231,7 +231,7 @@ theorem failed_resolution_reports_recorded_debt
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (tracked : ResolutionHeads mem s.rows count heads)
     (readCount : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok count)
-    (now token : U64)
+    (now : U64) (token : U128)
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
       mem s now token = ok s') :
     ∃ marked,

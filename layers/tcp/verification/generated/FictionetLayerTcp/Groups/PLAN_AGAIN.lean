@@ -11,7 +11,6 @@ public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_Conn_retransmission_allowed
-public import FictionetLayerTcp.Groups.conn_Conn_owes_nothing
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.seat_syn_iss
@@ -131,17 +130,13 @@ def plan_row
                     }
                 match o with
                 | none =>
-                  let row4 ←
-                    conn.Conn.owes_nothing coreconvertAsRefBSliceU8Inst
-                      coreconvertAsMutBSliceU8Inst
-                      coreconvertAsRefESliceRunInst
-                      coreconvertAsMutESliceRunInst
-                      {
-                        row3
-                          with
-                          incarnation := { row3.incarnation with timers := t }
-                      }
-                  ok (0#u8, row4, built)
+                  ok (0#u8,
+                    {
+                      row3
+                        with
+                        incarnation := { row3.incarnation with timers := t },
+                        owes := false
+                    }, built)
                 | some ack =>
                   let o1 ←
                     output.Conn.build coreconvertAsRefBSliceU8Inst
@@ -223,16 +218,13 @@ def plan_row
                   }
               match o with
               | none =>
-                let row3 ←
-                  conn.Conn.owes_nothing coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                    coreconvertAsMutESliceRunInst
-                    {
-                      row2
-                        with
-                        incarnation := { row2.incarnation with timers := t }
-                    }
-                ok (0#u8, row3, built)
+                ok (0#u8,
+                  {
+                    row2
+                      with
+                      incarnation := { row2.incarnation with timers := t },
+                      owes := false
+                  }, built)
               | some ack =>
                 let o1 ←
                   output.Conn.build coreconvertAsRefBSliceU8Inst
@@ -313,16 +305,13 @@ def plan_row
                 }
             match o with
             | none =>
-              let row3 ←
-                conn.Conn.owes_nothing coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst
-                  {
-                    row2
-                      with
-                      incarnation := { row2.incarnation with timers := t }
-                  }
-              ok (0#u8, row3, built)
+              ok (0#u8,
+                {
+                  row2
+                    with
+                    incarnation := { row2.incarnation with timers := t },
+                    owes := false
+                }, built)
             | some ack =>
               let o1 ←
                 output.Conn.build coreconvertAsRefBSliceU8Inst
@@ -366,19 +355,10 @@ def plan_row
         | some b1 => ok (1#u8, row2, b1)
   | output.Planned.Held =>
     let row3 ←
-      conn.Conn.owes_nothing coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst row2
-    let row4 ←
       output.Conn.hold coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst row3 now
-    ok (0#u8, row4, built)
-  | output.Planned.Nothing =>
-    let row3 ←
-      conn.Conn.owes_nothing coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst row2
+        coreconvertAsMutESliceRunInst { row2 with owes := false } now
     ok (0#u8, row3, built)
+  | output.Planned.Nothing => ok (0#u8, { row2 with owes := false }, built)
 
 end fictionet_layer_tcp

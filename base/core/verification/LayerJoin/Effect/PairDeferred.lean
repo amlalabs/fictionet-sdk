@@ -52,7 +52,7 @@ theorem pair_deferred_second {s s' : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N
 
 /-- In the first layer's turn `waiting_for_v6` is its own; the turn stays. -/
 theorem pair_waiting_for_v6_first {s s' : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
-    {hop : U64} (turn : s.turn = .First) :
+    {hop : U128} (turn : s.turn = .First) :
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6
         lb lb.LayerInst la num s hop = ok s' ↔
       ∃ a, la.LayerInst.waiting_for_v6 s.first hop = ok a ∧ s' = { s with first := a } := by
@@ -66,7 +66,7 @@ theorem pair_waiting_for_v6_first {s s' : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁
 
 /-- The same in the second layer's turn. -/
 theorem pair_waiting_for_v6_second {s s' : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
-    {hop : U64} (turn : s.turn = .Second) :
+    {hop : U128} (turn : s.turn = .Second) :
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6
         lb lb.LayerInst la num s hop = ok s' ↔
       ∃ b, lb.LayerInst.waiting_for_v6 s.second hop = ok b ∧ s' = { s with second := b } := by

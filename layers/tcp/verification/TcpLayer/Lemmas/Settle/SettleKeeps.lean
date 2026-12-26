@@ -77,7 +77,7 @@ private theorem reset_closed_in_place_wait_v6 {row row' : conn.Conn Bf Rn}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row') :
-    row'.incarnation.wait_v6 = 0#u64 := by
+    row'.incarnation.wait_v6 = 0#u128 := by
   rw [conn.Conn.reset_closed_in_place_eq] at hres
   obtain ⟨inc, hinc, hres⟩ := bind_ok_inv hres
   obtain ⟨_, -, hres⟩ := bind_ok_inv hres

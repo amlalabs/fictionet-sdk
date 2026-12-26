@@ -827,7 +827,7 @@ theorem unsent_chosen_row_spec
       output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
-        (rowAtClock (effNow s now) { c with incarnation := { c.incarnation with wait_v6 := 0#u64 } })
+        (rowAtClock (effNow s now) c)
         s.built (effNow s now) = ok after ∧
       s''.clock = effNow s now ∧
       s''.rows = back (some (unsentAfterSent (planOccupies s.built.plan) after)) ∧

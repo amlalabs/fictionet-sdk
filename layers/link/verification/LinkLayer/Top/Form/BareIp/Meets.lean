@@ -261,7 +261,7 @@ theorem bareIpConfig_pull {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
           | .Unreachable4 hop => do
               let a ← lift (core.num.U32.to_be_bytes hop)
               let s_e ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
-              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V4 a, resolution := 0#u64, packet := s_e }), popped)) =
+              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V4 a, packet := s_e }), popped)) =
           ok (fictionet_core.layer.Pulled.Up toIp, s2) := by
         rw [mem_owed_up_ref, Std.bind_ok, hitem, Std.bind_ok, up_capacity_spec, Std.bind_ok, hst1, Std.bind_ok, hlen1, Std.bind_ok]
         rw [LinkEffect.retryAfterPop_bare Mem (popped := s2) inv1.medium rfl, Std.bind_ok]

@@ -32,7 +32,7 @@ namespace TcpLayerSentFrame
 /-- Fields passed through by the native send commit. -/
 structure SendFields where
   pathMss : Option U64 := none
-  waitToken : Option U64 := none
+  waitToken : Option U128 := none
   softError : Option fictionet_interface_datagrams.IcmpMessage := none
   reports : Option conn.Reports := none
   markChanged : Bool := false
@@ -51,5 +51,9 @@ structure SendFields where
     incarnation := fields.incarnation row.incarnation
     reports := fields.reports.getD row.reports
     changed := if fields.markChanged then true else row.changed }
+
+/-- These fields on a row that waits for no address: what `Conn::sent` answers. -/
+@[reducible] def SendFields.sent (fields : SendFields) : SendFields :=
+  { fields with waitToken := some 0#u128 }
 
 end TcpLayerSentFrame

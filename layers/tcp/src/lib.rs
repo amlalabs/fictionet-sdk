@@ -3566,12 +3566,12 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     let plan = match row.plan() {
         Planned::Segment(plan) => plan,
         Planned::Held => {
-            row.owes_nothing();
+            row.owes = false;
             row.hold(now);
             return 0;
         }
         Planned::Nothing => {
-            row.owes_nothing();
+            row.owes = false;
             return 0;
         }
     };
@@ -3596,7 +3596,7 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         }
         // A denied retransmission does not cancel an owed acknowledgment.
         let Some(ack) = row.plan_ack() else {
-            row.owes_nothing();
+            row.owes = false;
             return 0;
         };
         chosen_seq = ack.seq;

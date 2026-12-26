@@ -42,7 +42,7 @@ theorem udp_pull_keeps_host {s s' : Udp X M P R AD} {now : U64} {p}
   .of_settings (pull_settings mem run)
 
 /-- So does the news that a neighbor lookup failed. -/
-theorem udp_failed_v6_keeps_host {s s' : Udp X M P R AD} {now hop : U64}
+theorem udp_failed_v6_keeps_host {s s' : Udp X M P R AD} {now : U64} {hop : U128}
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now hop = ok s') :
     HostKept s s' :=
   .of_settings (failed_v6_settings mem run)

@@ -11,7 +11,7 @@ import TcpLayer.Top.Join.RowsKept
 `WaitersAccounted` is the other direction: who has the mark waits by the log.
 
 The frame is `WaitersHeld.step`: a row after the step was there before it, with the same mark, or the
-step logged the lookup as failed or a segment of the connection as refused. -/
+step logged the lookup as failed or a segment of the connection as sent. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -24,15 +24,14 @@ namespace TcpLayerTopJoin
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- By the log, the last wait of the connection `nm` was for the next hop `token`; since then the
-lookup did not fail, and IP refused no segment of the connection.
+lookup did not fail, and the connection sent no segment.
 
-At a refusal the host drops the mark (`Tcp::unsent_chosen`, and before it `resolution_failed_v6` when the
-address is unreachable). A segment that went, before the wait or after it, ends no wait. No wait is for the token 0, which marks a row that
-waits for nothing (`ResolutionEvent.valid`). -/
+The host drops the mark when a segment went or was refused (`Conn::sent`). No wait is for the token 0, which
+marks a row that waits for nothing (`ResolutionEvent.valid`). -/
 def LastWait (log : List (CallsEv Msg)) (nm token : Nat) : Prop :=
   ∃ before after, log = before ++ .resolution (.waiting token (some nm)) :: after ∧
     (∀ other, .resolution (.waiting other (some nm)) ∉ after) ∧
-    (∀ told, .resolution (.failed token told) ∉ after) ∧ ¬ RefusedIn nm after
+    (∀ told, .resolution (.failed token told) ∉ after) ∧ ¬ SentIn nm after
 
 /-- Every connection that waits by the log and is not CLOSED has the mark of what it waits for. -/
 structure WaitersHeld (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
@@ -53,8 +52,8 @@ theorem LastWait.logged (waits : LastWait log nm token) : .resolution (.waiting 
 /-- After calls in which `nm` began no wait, it waits as before them, and nothing in them ended that. -/
 theorem LastWait.of_append (waits : LastWait (log ++ es) nm token)
     (quiet : ∀ other, .resolution (.waiting other (some nm)) ∉ es) :
-    LastWait log nm token ∧ (∀ told, .resolution (.failed token told) ∉ es) ∧ ¬ RefusedIn nm es := by
-  obtain ⟨before, after, split, last, unfailed, unrefused⟩ := waits
+    LastWait log nm token ∧ (∀ told, .resolution (.failed token told) ∉ es) ∧ ¬ SentIn nm es := by
+  obtain ⟨before, after, split, last, unfailed, unsent⟩ := waits
   obtain ⟨more, _, right⟩ | ⟨more, left, right⟩ := List.append_eq_append_iff.mp split
   · exact (quiet token (right ▸ List.mem_append_right _ (List.mem_cons_self ..))).elim
   · cases more with
@@ -63,9 +62,9 @@ theorem LastWait.of_append (waits : LastWait (log ++ es) nm token)
       obtain ⟨rfl, rfl⟩ := List.cons.inj right
       exact ⟨⟨before, rest, left, fun other member => last other (List.mem_append_left _ member),
           fun told member => unfailed told (List.mem_append_left _ member),
-          fun refused => unrefused (refusedIn_append.mpr (.inl refused))⟩,
+          fun sent => unsent (sentIn_append.mpr (.inl sent))⟩,
         fun told member => unfailed told (List.mem_append_right _ member),
-        fun refused => unrefused (refusedIn_append.mpr (.inr refused))⟩
+        fun sent => unsent (sentIn_append.mpr (.inr sent))⟩
 
 /-- A wait just logged is the last one. -/
 theorem LastWait.newest {asked : Nat}
@@ -100,7 +99,7 @@ variable {before after : Tcp M Bf Rn Rw Ow} {log es : List (CallsEv Msg)}
 /-- Why the row at `i` after a step has the mark of `old`, or need not have it. -/
 def MarkTold (es : List (CallsEv Msg)) (i : Usize) (old row : conn.Conn Bf Rn) : Prop :=
   row.incarnation.wait_v6 = old.incarnation.wait_v6 ∨
-    (∃ told, .resolution (.failed old.incarnation.wait_v6.val told) ∈ es) ∨ RefusedIn (slotRecordId i row) es
+    (∃ told, .resolution (.failed old.incarnation.wait_v6.val told) ∈ es) ∨ SentIn (slotRecordId i row) es
 
 /-- The frame, over a step in which no connection begins to wait. -/
 theorem WaitersHeld.step (held : WaitersHeld mem before log)
@@ -116,13 +115,13 @@ theorem WaitersHeld.step (held : WaitersHeld mem before log)
       exact TcpLayerTopFrameToListen.mem_names_append.mpr (.inl (held.named nm token old))
     · exact (quiet token nm new).elim
   marked i row token slot live waits := by
-    obtain ⟨waited, unfailed, unrefused⟩ := waits.of_append (quiet · _)
+    obtain ⟨waited, unfailed, unsent⟩ := waits.of_append (quiet · _)
     obtain ⟨old, prior, same, open_, why⟩ := back i row slot live (held.named _ token waited.logged)
     have mark := held.marked i old token prior open_ (same ▸ waited)
-    rcases why with kept | ⟨told, failed⟩ | refused
+    rcases why with kept | ⟨told, failed⟩ | sent
     · rw [kept]; exact mark
     · exact (unfailed told (mark ▸ failed)).elim
-    · exact (unrefused refused).elim
+    · exact (unsent sent).elim
 
 /-- A row held as before that is not CLOSED was not CLOSED, and has its mark. -/
 theorem HeldStill.told {old row : conn.Conn Bf Rn} (same : HeldStill old row) (i : Usize)
@@ -160,7 +159,7 @@ theorem WaitersHeld.of_same_log (held : WaitersHeld mem before log) (kept : Rows
 /-- The row at `at_` begins to wait for `token`, and the log says so. -/
 theorem WaitersHeld.of_waiting (held : WaitersHeld mem before log)
     (quiet : ∀ token nm, .resolution (.waiting token (some nm)) ∉ es) {at_ : Usize} {row : conn.Conn Bf Rn}
-    {token : U64} (slot : SlotSome mem after at_ row) (mark : row.incarnation.wait_v6 = token)
+    {token : U128} (slot : SlotSome mem after at_ row) (mark : row.incarnation.wait_v6 = token)
     (named : slotRecordId at_ row ∈ HostForm.names (toHostLog log))
     (others : ∀ i r, i ≠ at_ → (SlotSome mem after i r ↔ SlotSome mem before i r)) :
     WaitersHeld mem after (log ++ es ++ [.resolution (.waiting token.val (some (slotRecordId at_ row)))]) where

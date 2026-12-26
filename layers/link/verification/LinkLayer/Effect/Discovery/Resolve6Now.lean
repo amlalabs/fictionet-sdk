@@ -8,8 +8,8 @@ import FictionetLayerLink.Groups.discovery_Link_resolve6_now
 `resolve6_now` starts address resolution (RFC 4861 section 7.2.2) for a next
 hop the cache has no row for. It gives the hop an INCOMPLETE entry and asks for
 a multicast solicitation through `apply6`. It changes nothing when the hop is
-no address to resolve, the cache holds it, the interface has no address to ask
-from, there is no room for the failure report the lookup may need, or no place
+no address to resolve, the cache holds it, IP is still owed the failure of an
+earlier lookup of it, the interface has no address to ask from, there is no room for the failure report the lookup may need, or no place
 is left for the hop.
 
 `resolve6_now_effect` states this as `Resolve6NowRun`. It is the only proof
@@ -33,14 +33,15 @@ def lookupEntry (listed : Bool) : nd.Entry :=
 /-- What a new lookup asks for: a multicast solicitation. -/
 def lookupActions : nd.Actions := { nd.NO_ACTIONS with solicit := .Multicast }
 
-/-- The hop has an address to resolve, and the cache of `len` rows has none for it. -/
+/-- The hop has an address to resolve, the cache of `len` rows has none for it, and IP is not
+owed the failure of an earlier lookup of it. -/
 structure Resolve6Wanted (s : Link M A N O N6 R6 D6 Ow OU) (address : U128) (len : Usize) : Prop where
-  serial : s.resolution_serial ≠ core.num.U64.MAX
   specified : address ≠ 0#u128
   notLoopback : address ≠ 1#u128
   unicast : nd.is_multicast address = ok false
   size : nd.Nd.cache_len mem s.nd = ok len
   absent : ∃ at_, nd.Nd.place mem s.nd address = ok at_ ∧ ¬ at_ < len
+  told : Link.owes_failure mem s (.V6 (core.num.U128.to_be_bytes address)) = ok false
 
 /-- The hop is wanted, and there is an address to ask from and room for the report
 of a failed lookup. -/
@@ -51,14 +52,19 @@ structure Resolve6Allowed (s : Link M A N O N6 R6 D6 Ow OU) (address : U128) (le
 
 /-- Why a call leaves the link as it was. -/
 inductive Resolve6NowStays (s : Link M A N O N6 R6 D6 Ow OU) (address : U128) : Prop
-  /-- No unused resolution token, or no address a host resolves. -/
+  /-- No address a host resolves. -/
   | unaskable {group : Bool} (read : nd.is_multicast address = ok group)
-      (no : s.resolution_serial = core.num.U64.MAX ∨ address = 0#u128 ∨ address = 1#u128 ∨
-        group = true)
+      (no : address = 0#u128 ∨ address = 1#u128 ∨ group = true)
   /-- The cache has a row for the hop. -/
   | held {at_ len : Usize} (unicast : nd.is_multicast address = ok false)
       (place : nd.Nd.place mem s.nd address = ok at_)
       (size : nd.Nd.cache_len mem s.nd = ok len) (found : at_ < len)
+  /-- IP is still owed the failure of an earlier lookup of the hop. -/
+  | owed {at_ len : Usize} (specified : address ≠ 0#u128) (notLoopback : address ≠ 1#u128)
+      (unicast : nd.is_multicast address = ok false)
+      (place : nd.Nd.place mem s.nd address = ok at_)
+      (size : nd.Nd.cache_len mem s.nd = ok len) (absent : ¬ at_ < len)
+      (owes : Link.owes_failure mem s (.V6 (core.num.U128.to_be_bytes address)) = ok true)
   /-- The interface has no assigned address. -/
   | noSource {len : Usize} (wanted : Resolve6Wanted mem s address len)
       (source : nd.Nd.assigned_source mem s.nd = ok 0#u128)
@@ -108,7 +114,7 @@ theorem resolve6_now_effect (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (addre
       exact .stays (.unaskable unicast (by simpa [or_assoc] using no))
     rename_i askable
     simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true] at askable
-    obtain ⟨⟨⟨serial, specified⟩, notLoopback⟩, rfl⟩ := askable
+    obtain ⟨⟨specified, notLoopback⟩, rfl⟩ := askable
     obtain ⟨at_, place, h⟩ := Library.bind_ok_inv h
     obtain ⟨len, size, h⟩ := Library.bind_ok_inv h
     split at h
@@ -116,8 +122,15 @@ theorem resolve6_now_effect (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (addre
       cases Library.ok_inj h
       exact .stays (.held unicast place size found)
     rename_i absent
+    obtain ⟨owes, owed, h⟩ := Library.bind_ok_inv h
+    cases owes with
+    | true =>
+      cases Library.ok_inj h
+      exact .stays (.owed specified notLoopback unicast place size absent owed)
+    | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
     have wanted : Resolve6Wanted mem s address len :=
-      ⟨serial, specified, notLoopback, unicast, size, at_, place, absent⟩
+      ⟨specified, notLoopback, unicast, size, ⟨at_, place, absent⟩, owed⟩
     obtain ⟨source, assigned, h⟩ := Library.bind_ok_inv h
     split at h
     · rename_i none_
@@ -161,8 +174,9 @@ theorem resolve6_now_effect (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (addre
       obtain ⟨at_, place, absent⟩ := wanted.absent
       unfold discovery.Link.resolve6_now
       rw [wanted.unicast, Std.bind_ok, ite_eq_right (by
-        simp [wanted.serial, wanted.specified, wanted.notLoopback]),
-        place, Std.bind_ok, wanted.size, Std.bind_ok, ite_eq_right absent]
+        simp [wanted.specified, wanted.notLoopback]),
+        place, Std.bind_ok, wanted.size, Std.bind_ok, ite_eq_right absent, lift, Std.bind_ok,
+        wanted.told, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     have permits {len : Usize} (allowed : Resolve6Allowed mem s address len) :
         discovery.Link.resolve6_now mem s now address = (do
           let claim ← discovery.Link.claim_of mem s address nd.Solicit.Multicast
@@ -188,6 +202,10 @@ theorem resolve6_now_effect (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (addre
         split
         · rfl
         · rw [place, Std.bind_ok, size, Std.bind_ok, ite_eq_left found]
+      | owed specified notLoopback unicast place size absent owes =>
+        unfold discovery.Link.resolve6_now
+        rw [unicast, Std.bind_ok, ite_eq_right (by simp [specified, notLoopback]), place, Std.bind_ok,
+          size, Std.bind_ok, ite_eq_right absent, lift, Std.bind_ok, owes, Std.bind_ok, ite_eq_left rfl]
       | noSource wanted source =>
         rw [reaches wanted, source, Std.bind_ok, ite_eq_left rfl]
       | noCredit wanted assigned some_ credit =>
@@ -199,12 +217,5 @@ theorem resolve6_now_effect (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (addre
       rw [permits allowed, claimOf, Std.bind_ok, victim, Std.bind_ok, ite_eq_right row, router,
         Std.bind_ok]
       exact run
-
-/-- With no unused token, a call keeps the link: a row and its lookup stay. -/
-theorem resolve6_now_exhausted (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U128)
-    (exhausted : s.resolution_serial = core.num.U64.MAX) :
-    discovery.Link.resolve6_now mem s now address = ok s := by
-  obtain ⟨_, read, _⟩ := Library.ok_of_spec (LinkNdHostRfc.is_multicast_spec address)
-  exact (resolve6_now_effect mem s now address s).mpr (.stays (.unaskable read (.inl exhausted)))
 
 end LinkEffect

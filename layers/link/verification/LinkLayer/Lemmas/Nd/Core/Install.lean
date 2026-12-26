@@ -815,8 +815,6 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
             simpa [q', hne_list] using inv.own_nonce_inv j' hj' o hget' hst
         case cacheNodup =>
           rw [hs'_nd]; exact inv.cache_nodup
-        case cacheTokens =>
-          rw [hs'_nd]; exact inv.cache_tokens
         case cacheNonmcast =>
           rw [hs'_nd]; exact inv.cache_nonmcast
         case cacheEq =>

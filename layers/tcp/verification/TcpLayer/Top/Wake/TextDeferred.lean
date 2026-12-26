@@ -53,7 +53,7 @@ theorem TextTimed.of_deferred (timed : TextTimed mem s) (rel : TcpRel mem laws c
 
 /-- `waiting_for_v6` and then `deferred`: the segment waits for a lookup. -/
 private theorem waiting_rows (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {marked : Tcp M Bf Rn Rw Ow}
-    {token : U64} (waits : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok marked)
+    {token : U128} (waits : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok marked)
     (defers : (tcpTakes mem).LayerInst.deferred marked now = ok s') : RowsRel mem (fun _ => SameSend) s s' := by
   obtain ⟨_, _, inv, _⟩ := rel
   have clock : marked.clock = s.clock := by
@@ -65,13 +65,13 @@ private theorem waiting_rows (rel : TcpRel mem laws config key cookieKey deviceM
   exact inv.toRel.clock_inv.row_now_le i old prior
 
 theorem TextSince.of_waiting (from_ : TextSince mem s nm since)
-    (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {marked : Tcp M Bf Rn Rw Ow} {token : U64}
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {marked : Tcp M Bf Rn Rw Ow} {token : U128}
     (waits : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok marked)
     (defers : (tcpTakes mem).LayerInst.deferred marked now = ok s') : TextSince mem s' nm since :=
   from_.of_same ((RunsKept.of_marked laws waits).trans (.of_deferred laws defers)) (waiting_rows rel waits defers)
 
 theorem TextTimed.of_waiting (timed : TextTimed mem s) (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    {marked : Tcp M Bf Rn Rw Ow} {token : U64}
+    {marked : Tcp M Bf Rn Rw Ow} {token : U128}
     (waits : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok marked)
     (defers : (tcpTakes mem).LayerInst.deferred marked now = ok s')
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') : TextTimed mem s' :=

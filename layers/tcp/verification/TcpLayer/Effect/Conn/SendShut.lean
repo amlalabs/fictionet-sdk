@@ -22,7 +22,7 @@ variable {B E : Type}
 
 /-- What says whose row it is: its generation, its IPv6 resolution marker, and whether the
 application released it. -/
-def waiter (row : conn.Conn B E) : Nat × U64 × Bool :=
+def waiter (row : conn.Conn B E) : Nat × U128 × Bool :=
   (row.generation.val, row.incarnation.wait_v6, row.orphaned)
 
 /-- The send side is over: the row is CLOSED, or it is past LISTEN and its FIN is queued or
@@ -89,7 +89,7 @@ theorem received_widened {row : conn.Conn B E} {candidate edge : U64}
 
 /-- The fields `Keeps` reads: `waiter`, the state, the FIN, the lengths of the receive and send rings, the receive
 side, and the start of the receive ring. -/
-abbrev Holder : Type := (Nat × U64 × Bool) × conn.State × conn.Fin × Usize × Usize × Received × Usize
+abbrev Holder : Type := (Nat × U128 × Bool) × conn.State × conn.Fin × Usize × Usize × Received × Usize
 
 /-- What `Keeps` reads of a row. -/
 def holder (row : conn.Conn B E) : Holder :=
@@ -107,7 +107,7 @@ structure HolderKept (next row : Holder) : Prop where
   /-- A row the step closed waits for nothing (`Conn::close_row`); one it found CLOSED and did
   not close again is as it was. -/
   ended : next.2.1 = .Closed →
-    next.1.2.1 = 0#u64 ∨ (row.2.1 = .Closed ∧ next.1.2.1 = row.1.2.1)
+    next.1.2.1 = 0#u128 ∨ (row.2.1 = .Closed ∧ next.1.2.1 = row.1.2.1)
   shut : sendShut row.2.1 row.2.2.1 → sendShut next.2.1 next.2.2.1
   closed : row.2.1 = .Closed → next.2.1 = .Closed
   /-- No text comes to a CLOSED row. -/
@@ -147,7 +147,7 @@ theorem HolderKept.trans {last mid row : Holder} (late : HolderKept last mid) (e
     front := late.front.trans early.front }
 
 /-- A row that still waits after the step waited for the same address before it. -/
-theorem HolderKept.same_wait {next row : Holder} (kept : HolderKept next row) (waiting : next.1.2.1 ≠ 0#u64) :
+theorem HolderKept.same_wait {next row : Holder} (kept : HolderKept next row) (waiting : next.1.2.1 ≠ 0#u128) :
     next.1.2.1 = row.1.2.1 := by
   by_cases closed : next.2.1 = .Closed
   · exact ((kept.ended closed).resolve_left waiting).2
@@ -205,7 +205,7 @@ theorem Keeps.of_unshut {next row : conn.Conn B E} (waiter : waiter next = waite
 /-- A step that closes the row: the wait of its connection ends. -/
 theorem Keeps.of_closed {next row : conn.Conn B E}
     (generation : next.generation.val = row.generation.val) (orphaned : next.orphaned = row.orphaned)
-    (closed : next.incarnation.state = .Closed) (gone : next.incarnation.wait_v6 = 0#u64)
+    (closed : next.incarnation.state = .Closed) (gone : next.incarnation.wait_v6 = 0#u128)
     (drained : row.recv_buffer.len = 0#usize → next.recv_buffer.len = 0#usize)
     (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row :=
   ⟨generation, orphaned, fun live => (live closed).elim, fun _ => .inl gone, fun _ => .inl closed,

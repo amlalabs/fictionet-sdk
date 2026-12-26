@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace LinkInUse
 
-variable {s : ArrayLink} {request : Request} {token : Option U64}
+variable {s : ArrayLink} {request : Request} {token : Option U128}
 
 /-- With every row of the IPv6 table empty and no neighbour in the rules' cache, neither has one. -/
 theorem resolving_none {cs : LinkConfigState} (empty : ∀ row ∈ s.nd.cache.val, row.address = 0#u128)

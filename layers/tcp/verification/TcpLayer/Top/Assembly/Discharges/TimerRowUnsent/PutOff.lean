@@ -19,7 +19,7 @@ open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 open TcpLayerTopRowsInvPlusPrepare (deferred_slot refused_kept timerRowDeferred_plus timerRuns_put_off)
 open TcpLayerTopTimersRowEmit (ChosenRow emitIsnChosenAt)
 open TcpLayerTopTimersRowEmitInputs (emitSendLocal)
-open TcpLayerTopTimersRowUnsentCond (LossDue LossesDue RefusalTold)
+open TcpLayerTopTimersRowUnsentCond (LossDue LossesDue SegmentTold)
 
 set_option autoImplicit false
 
@@ -42,7 +42,7 @@ theorem put_off_step {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h :
         (h ++ [.down (.request hd.requested), .unsent f]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
-      RefusalTold mem at_ s' s'' es' ∧ LossesDue es' := by
+      SegmentTold mem at_ s' s'' es' ∧ LossesDue es' := by
   intro r
   have chosen := ChosenRow.of_prepare now hd at_ H.toRel prep selected H'.toRel row slot
   obtain ⟨s'', run, kept, atTime, onTime⟩ := timerRowDeferred_plus now hd at_ H prep selected H' H'

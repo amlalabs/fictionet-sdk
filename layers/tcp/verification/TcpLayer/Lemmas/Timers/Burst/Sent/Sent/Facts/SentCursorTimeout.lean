@@ -306,14 +306,6 @@ theorem write_chosen_row_retransmit_armed
     simp
   · rwa [clock]
 
-private theorem SentCursor.before_wait_clear {B E : Type} {old after : conn.Conn B E}
-    {clock endSeq : U64} {plan : output.Plan}
-    (cursor : SentCursor
-      (rowAtClock clock { old with incarnation.wait_v6 := 0#u64 }) plan after endSeq) :
-    SentCursor old plan after endSeq :=
-  ⟨cursor.end_val, cursor.end_ne, cursor.una, cursor.next_val, cursor.max_val,
-    cursor.window, cursor.recovery, cursor.resend_no, cursor.resent_end, cursor.resend_kept⟩
-
 /-- Refusal publishes the initial count from the actual send callback. -/
 theorem unsent_chosen_row_initial_count
     (mem : memory.Memory M Bf Rn Rw Ow)
@@ -325,7 +317,7 @@ theorem unsent_chosen_row_initial_count
     ∃ after row endSeq,
       output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u64 })
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) old)
         s.built (effNow s now) = ok after ∧
       SlotSome mem s' i row ∧ SentCursor old s.built.plan after endSeq ∧
       row = unsentAfterSent (planOccupies s.built.plan) after ∧
@@ -341,9 +333,9 @@ theorem unsent_chosen_row_initial_count
     TcpLayerTopTimersBurst.unsent_chosen_row_spec mem storage s s' now i old prepared observed run
   let row := unsentAfterSent (planOccupies s.built.plan) after
   obtain ⟨endSeq, cursor, counter⟩ := sent_initial_count _ _ _ _
-    (effNow s now) (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u64 }) after s.built rto_lower sent
+    (effNow s now) (rowAtClock (effNow s now) old) after s.built rto_lower sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
-  refine ⟨after, row, endSeq, sent, ⟨count, ?_, bound, ?_⟩, cursor.before_wait_clear, rfl, counter⟩
+  refine ⟨after, row, endSeq, sent, ⟨count, ?_, bound, ?_⟩, cursor.before_clock, rfl, counter⟩
   · rw [rows]
     exact sameCount.trans counted
   · rw [rows, readBack]

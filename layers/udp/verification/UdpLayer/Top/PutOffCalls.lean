@@ -187,7 +187,7 @@ theorem prepare_offers (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocket
         exact ⟨sock, read, turn.free _ _ rfl read, told (quiet.trans free) _ _ read nonempty, _, _, _, _, view, rfl, rfl, rfl⟩
 
 /-- The hop of an IPv6 datagram is still looked up. Nothing is put off, and UDP offers the same datagram. -/
-theorem waiting_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {token : U64}
+theorem waiting_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {token : U128}
     (run : waiting_for_v6 mem s token = ok s') :
     PutOffKept mem s s' ∧ ∀ {source destination tos}, Offers mem now source destination tos s →
       Offers mem now source destination tos s' := by
@@ -298,7 +298,7 @@ theorem pull_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
         cases (turn.free _ _ rfl read).symm.trans before.was
 
 /-- A lookup failed. A row whose first datagram waited for it may still be put off: only the time is known. -/
-theorem failed_v6_timed (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (timed : Timed mem s) {hop : U64}
+theorem failed_v6_timed (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (timed : Timed mem s) {hop : U128}
     (run : failed_v6 mem s now hop = ok s') : Timed mem s' := by
   have counted := run
   unfold failed_v6 at counted

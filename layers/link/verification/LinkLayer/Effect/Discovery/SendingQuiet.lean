@@ -288,12 +288,9 @@ theorem apply6_update_no_actions_quiet {l l' : ArrayLink} {now : U64}
         refine ⟨hq, fun hnd _ _ => ?_, fun _ he => by cases he⟩
         rw [← hq.now, hdue]; exact hnd
       | full hmiss => exact absurd hmiss hne
-      | exhaustedFresh hmiss => exact absurd hmiss hne
       | evictRefused hmiss => exact absurd hmiss hne
       | fresh hmiss => exact absurd hmiss hne
-      | exhaustedUpdate =>
-        exact ⟨LinkQuietFields.refl _, fun hnd _ _ => hnd, fun _ _ => settle.place⟩
-      | @update en sl before s2 same since deadline sent token _ resolved _ _ place =>
+      | @update en sl before s2 same since deadline sent _ _ _ place =>
         cases place.evict with
         | note hfr => cases hfr
         | keep =>
@@ -308,14 +305,8 @@ theorem apply6_update_no_actions_quiet {l l' : ArrayLink} {now : U64}
           have hwant : LinkEffect.apply6WantNs nd.NO_ACTIONS.solicit
               (LinkEffect.apply6Moved false before same) before.want_ns = .Nothing := by
             simp [LinkEffect.apply6WantNs, LinkEffect.apply6Solicits, nd.NO_ACTIONS, hmoved]
-          have hres := LinkEffect.resolution_for_state Mem place.allocation
           have hfin := place.finish
-          have hqRes : LinkQuietFields l resolved := by
-            rw [hres]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-          have hdueRes : resolved.due = l.due := by rw [hres]
-          have hemptyRes : resolved.owed_len = 0#usize := hqRes.owed_len.symm.trans hempty
-          obtain ⟨hqFin, hdueFin⟩ := finish_apply6_no_solicit_quiet hemptyRes hwant hfin
-          have hqAll : LinkQuietFields l l' := hqRes.trans hqFin
+          obtain ⟨hqFin, hdueFin⟩ := finish_apply6_no_solicit_quiet hempty hwant hfin
           have hndPres : l.now < l.due → now = l.now → l.now.val < U64.max - 1 → l'.now < l'.due := by
             intro hnd hnowEq hlt
             have hrestamp : LinkEffect.apply6Restamp (LinkEffect.apply6Moved false before same)
@@ -324,21 +315,21 @@ theorem apply6_update_no_actions_quiet {l l' : ArrayLink} {now : U64}
             cases place.stamp with
             | keep hk => rw [hrestamp] at hk; cases hk
             | stamp _ hdl =>
-              have hltDl : resolved.now < deadline := by
+              have hltDl : l.now < deadline := by
                 rcases hreach en rfl with hrS | hrD
                 · cases hdl with
                   | stale =>
-                    change resolved.now.val < core.num.U64.MAX.val
-                    rw [← hqRes.now, LinkLayerState.u64_max_val]; omega
+                    change l.now.val < core.num.U64.MAX.val
+                    rw [LinkLayerState.u64_max_val]; omega
                   | incomplete hs | reachable hs | delay hs | probe hs => rw [hrS] at hs; cases hs
                 · cases hdl with
                   | delay _ hact =>
-                    change resolved.now.val < deadline.val
-                    rw [← hqRes.now, ← hnowEq]
+                    change l.now.val < deadline.val
+                    rw [← hnowEq]
                     exact active_at_saturating_add_gt (by rw [hnowEq]; exact hlt)
                       (by simp [nd.DELAY_FIRST_PROBE_TIME_MS]) hact
                   | incomplete hs | reachable hs | stale hs | probe hs => rw [hrD] at hs; cases hs
-              exact hdueFin (by rw [← hqRes.now, hdueRes]; exact hnd) hltDl
+              exact hdueFin hnd hltDl
           have hpl' : nd.Nd.place Mem l'.nd addr = ok at_ := by
             unfold discovery.Link.finish_apply6 at hfin
             simp only [hwant, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte] at hfin
@@ -347,26 +338,21 @@ theorem apply6_update_no_actions_quiet {l l' : ArrayLink} {now : U64}
             obtain ⟨sl3, hupd, hfin⟩ := Library.bind_ok_inv hfin
             obtain ⟨s1, hsched, hfin⟩ := Library.bind_ok_inv hfin
             have hs1Owed : s1.owed_len = 0#usize := by
-              unfold Link.schedule at hsched; split at hsched <;> (cases Library.ok_inj hsched; exact hemptyRes)
+              unfold Link.schedule at hsched; split at hsched <;> (cases Library.ok_inj hsched; exact hempty)
             have hndEq : l'.nd = s1.nd := congrArg (·.nd) (resolve_owed_na_eq_self_of_empty hs1Owed hfin)
-            have hs1nd : s1.nd = { resolved.nd with cache := back sl3 } := by
+            have hs1nd : s1.nd = { l.nd with cache := back sl3 } := by
               unfold Link.schedule at hsched; split at hsched <;> (cases Library.ok_inj hsched; rfl)
             rw [hndEq, hs1nd]
-            have hresNd : resolved.nd = l.nd := by rw [hres]
             have hslEq : sl2 = sl := by
               have h1 := place.slice
-              rw [← hresNd, LinkLayerState.mem_cache_ref] at h1
+              rw [LinkLayerState.mem_cache_ref] at h1
               rw [LinkLayerState.array_as_mut_eq] at hmut
               exact (Library.ok_pair_inj hmut).1.symm.trans (Library.ok_inj h1)
             subst hslEq
-            have hplR : nd.Nd.place Mem resolved.nd addr = ok at_ := by rw [hresNd]; exact settle.place
-            have hlenR : nd.Nd.cache_len Mem resolved.nd = ok len := by rw [hresNd]; exact settle.size
-            have hasR : Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref resolved.nd.cache = ok sl2 := by
-              rw [hresNd]; exact place.slice
-            have hmutR : Mem.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut resolved.nd.cache = ok (sl2, back) := by
+            have hmutR : Mem.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut l.nd.cache = ok (sl2, back) := by
               rw [LinkLayerState.mem_cache_mut]; exact hmut
-            exact nd_place_update_same_addr hplR hlenR hne hasR hmutR hupd rfl
-          exact ⟨hqAll, hndPres, fun _ _ => hpl'⟩
+            exact nd_place_update_same_addr settle.place settle.size hne place.slice hmutR hupd rfl
+          exact ⟨hqFin, hndPres, fun _ _ => hpl'⟩
 
 /-- `discovery.Link.sending6` on an empty owed queue (`l.owed_len = 0#usize`)
 preserves all quiet-prepare fields (`now`, `arp_due`, `owed_len`, `deferred`,

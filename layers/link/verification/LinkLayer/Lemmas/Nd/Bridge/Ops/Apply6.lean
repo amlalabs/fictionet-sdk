@@ -171,29 +171,15 @@ private theorem apply6_existing_not_expired_gen {s s' : ArrayLink} {now : U64} {
       exact (Nat.lt_irrefl 8) within
     cases rest with
     | full missing _ _ => exact (found missing).elim
-    | exhaustedFresh missing _ _ _ _ _ _ _ => exact (found missing).elim
     | evictRefused missing _ _ _ _ _ _ _ _ _ => exact (found missing).elim
     | fresh missing _ _ _ _ => exact (found missing).elim
-    | @exhaustedUpdate _ sl old same _ _ _ _ exhausted =>
-      have incomplete : en.reach = .Incomplete := by
-        by_contra different
-        have allowed := (LinkEffect.apply6Exhausted_eq_false s.resolution_serial en.reach
-          (LinkEffect.apply6Moved false old same)).2 (fun equal => (different equal).elim)
-        rw [allowed] at exhausted
-        cases exhausted
-      exact ⟨rfl, rfl, pl.val, within, fun _ _ _ => rfl, present, before, beforeRead,
-        unchanged incomplete pl before settle.place beforeRead⟩
     | update _ place =>
-      have resolvedState := LinkEffect.resolution_for_state _ place.allocation
-      rw [place.evict.eq_of_held] at resolvedState
       have post := LinkLayerResCap.finish_apply6_cache_update place.finish
-      have cache := congrArg (fun j : ArrayLink => j.nd.cache) resolvedState
-      have oldClock := congrArg (fun j : ArrayLink => j.now) resolvedState
-      have oldRetrans := congrArg (fun j : ArrayLink => j.nd.retrans_ms) resolvedState
-      refine ⟨post.keeps.now.trans oldClock, post.keeps.nd_retrans_ms.trans oldRetrans,
+      rw [place.evict.eq_of_held] at post
+      refine ⟨post.keeps.now, post.keeps.nd_retrans_ms,
         pl.val, within, fun j _ neq => ?_, present, _,
         by rw [post.cache_set, List.getElem?_set_self (by rw [cache_len_8]; exact post.at_lt)], ?_⟩
-      · rw [post.cache_set, List.getElem?_set_ne (Ne.symm neq), cache]
+      · rw [post.cache_set, List.getElem?_set_ne (Ne.symm neq)]
       · intro _ _ _ _ probe quiet _
         rcases hgood with notProbe | unicast
         · exact (notProbe probe).elim
@@ -206,7 +192,7 @@ theorem timers_loop0_preserves_cache_now :
       at'.val ≤ x.nd.own_len.val → x.nd.own_len.val - at'.val = m →
       discovery.Link.timers_loop0 Mem x now at' = ok
         (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
-         y.unreachable_ms, y.resolution_serial, y.nd.own, y.nd.own_len, y.nd.cache, y.nd.routers, y.nd.base_reachable_ms,
+         y.unreachable_ms, y.nd.own, y.nd.own_len, y.nd.cache, y.nd.routers, y.nd.base_reachable_ms,
          y.nd.reachable_ms, y.nd.retrans_ms, y.nd.cur_hop_limit, y.nd.link_mtu,
          y.nd.dad_transmits, y.nd.solicitations, y.nd.solicit_at,
          y.nd.random, y.nd.nonces, y.nd.generation, y.nd.router_told, y.nd.router_next, y.nd.dests, y.nd.enabled, y.nd.enabled_at,
@@ -255,7 +241,7 @@ theorem timers_loop1_no_expired :
         HasHole x.nd.cache ∨ ∀ j < pl.val, ∀ n, x.nd.cache.val[j]? = some n → NotExpiredProbe now x.nd.retrans_ms n) →
       discovery.Link.timers_loop1 Mem x now pl = ok
         (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
-         y.unreachable_ms, y.resolution_serial, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
+         y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
          y.now, y.due, y.arp_due, y.deferred, y.last_deferral, y.prior_deferral) →
       y.now = x.now ∧ y.nd.retrans_ms = x.nd.retrans_ms ∧

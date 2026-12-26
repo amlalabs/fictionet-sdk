@@ -161,7 +161,7 @@ theorem sent_total_and_core_at {B E : Type}
         exact ⟨f0, .retransmitted hlt hpos hcond hi3 hmin hret, hwf0⟩
     · exact ⟨c.flight, .skip hretx, hflight⟩
   obtain ⟨f0, hrep_run, hwf0⟩ := hstep0
-  let c0 : conn.Conn B E := { c with flight := f0 }
+  let c0 : conn.Conn B E := { c with flight := f0, incarnation.wait_v6 := 0#u128 }
   -- Stage 1: `SentResendRun`
   have hstep1 : ∃ self1 : conn.Conn B E,
       TcpEffect.SentResendRun bR bM eR eM c0 b.plan self1 ∧

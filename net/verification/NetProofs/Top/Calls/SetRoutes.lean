@@ -1,5 +1,6 @@
 import IpLayer.Top.Given.Lists
 import NetProofs.Lemmas.Calls.GivenList
+import StackProofs.Top.Glue.PollNativeGivenSetters
 
 /-! # `Net::set_routes` is the stack's `set_routes` on the user's list -/
 
@@ -82,5 +83,21 @@ theorem set_routes {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {routes : Sl
   simp only [ok.injEq, Prod.mk.injEq] at rest
   obtain ⟨rfl, rfl⟩ := rest
   exact ⟨r.1, r.2, run, rfl, rfl⟩
+
+/-- A refused route setting was too long or included a gateway the text excludes. -/
+theorem set_routes_refused {p : PublicProfile} {n n' : NetOf p} {routes : Slice fictionet_net.iface.types.Route}
+    {why : fictionet_net.net.error.Error}
+    (ran : fictionet_net.net.Net.set_routes p.tcp p.udp n routes = ok (.Err why, n')) :
+    8 < routes.length ∨ ∃ route ∈ routes.val, StackAccept.NotForRouters (givenAddress route.via_router) := by
+  rw [set_routes_eq] at ran
+  obtain ⟨⟨took, _⟩, below, answered⟩ := Counted.bind_ok_inv ran
+  cases took with
+  | true => simp [routesAnswer, ok.injEq, Prod.mk.injEq] at answered
+  | false =>
+    rcases given_routes_of_refused.mp (StackGlue.Poll.set_routes_refused below) with long | ⟨route, inside, invalid⟩
+    · exact .inl ((givenRoutes_too_long routes).mp long)
+    · rw [givenRoutes_val] at inside
+      obtain ⟨entry, present, rfl⟩ := List.mem_map.mp inside
+      exact .inr ⟨entry, List.mem_of_mem_take present, invalid⟩
 
 end NetCalls

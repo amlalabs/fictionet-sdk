@@ -9,9 +9,8 @@ import TcpLayer.Top.Join.ResolutionDeferred
 import TcpLayer.Top.Join.ResolutionHost
 import TcpLayer.Top.Join.ResolutionArrival
 import TcpLayer.Top.Join.ResolutionTrace
-import TcpLayer.Top.Join.ResolutionWaiterUnsent
 import TcpLayer.Top.Join.WaitersHeldCalls
-import TcpLayer.Top.Join.WaitersHeldRefused
+import TcpLayer.Top.Join.WaitersHeldSent
 
 /-! Lift the TCP RFC proof over the strict form with the native facts about resolution
 waiters. An ordinary call leaves the resolution portion of the RFC log
@@ -137,18 +136,20 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
     refine ⟨o, prepared, es, read, preparedRel, atTime, ?_, ?_⟩
     · intro hd selected
       subst o
-      obtain ⟨bound, sized, onTime, emit, -, deferred⟩ := send hd rfl
+      obtain ⟨bound, sized, onTime, -, -, deferred⟩ := send hd rfl
       refine ⟨bound, sized, preparedRel.onTime onTime, ?_, ?_, ?_⟩
       · intro out len
-        obtain ⟨next, out', es', run, sameLen, kept', atTime', onTime'⟩ := emit out len
-        have nextRel := preparedRel.of_rowsKept kept' rfl
-          ((RowsKept.refl prepared).of_emit (laws := laws) rel.1.toRel read len run)
+        obtain ⟨next, out', es', run, sameLen, kept', atTime', onTime', told⟩ :=
+          emitted_told lasting rel.1 read kept out len
+        have rows := RowsRel.of_emit (laws := laws) rel.1.toRel read len run
+        have nextRel := preparedRel.of_ordinary kept' rfl (·.of_waiterKept (.of_done rows)) (·.of_done · rows told)
+          (.of_crossed rfl kept.1.kept kept'.1.kept (by simp))
         exact ⟨next, out', es', run, sameLen, nextRel, atTime', nextRel.onTime onTime'⟩
       · intro why
         obtain ⟨next, es', ⟨run, kept', atTime', onTime'⟩, told, due⟩ :=
           refused_told (why := why) lasting rel.1 read kept
-        have nextRel := preparedRel.of_ordinary kept' rfl (·.of_unsent rel.1.toRel read run)
-          (·.of_refused · (.of_unsent (laws := laws) rel.1.toRel read kept.1.toRel run) told) due
+        have rows := RowsRel.of_unsent (laws := laws) rel.1.toRel read kept.1.toRel run
+        have nextRel := preparedRel.of_ordinary kept' rfl (·.of_waiterKept (.of_done rows)) (·.of_done · rows told) due
         exact ⟨next, es', run, nextRel, atTime', nextRel.onTime onTime'⟩
       · obtain ⟨next, es', run, ⟨kept', defers⟩, atTime', onTime'⟩ := deferred
         have nextRel := preparedRel.of_rowsKept kept' rfl

@@ -20,7 +20,7 @@ theorem arrive.Conn.hold_fin_loop_rounds_le {B : Type _} {E : Type _} (coreconve
     (b1 : Bool) (i3 : Std.U16) (i4 : Std.U64) (i5 : Std.U64) (e : conn.Ends) (i6 : Std.U64) (i7 :
     Std.Usize) (a : conn.Agreed) (t : conn.Timers) (s1 : conn.Sending) (next : Std.U64) (i8 :
     Std.U64) (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U8) (b2 : Bool) (c : congestion.Congestion)
-    (waitV6 : Std.U64) (t1 : fictionet_core.rtt.Tcp) (o : Option Std.U64) (tc : fictionet_core.rtt.TcpConfig) (o1 :
+    (waitV6 : Std.U128) (t1 : fictionet_core.rtt.Tcp) (o : Option Std.U64) (tc : fictionet_core.rtt.TcpConfig) (o1 :
     conn.Opened) (i12 : conn.Isn) (i13 : Std.U8) (a1 : conn.Answered) (b3 : Bool) (i14 : Std.U64)
     (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64) (i18 : Std.U64) (i19 : Std.U64) (en : Option user.CallError) (o2 : Option
     fictionet_interface_datagrams.IcmpMessage) (rl : conn.RetransLimits) (kr : conn.KarnRtt) (cl :

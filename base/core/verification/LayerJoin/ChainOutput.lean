@@ -300,7 +300,7 @@ theorem JoinCalls.later {L U Rq Rd N Rq' H : Type}
     {inv : U → H → Prop} (laws : JoinCalls lower upper inv)
     {l l₁ prepared l₂ l₂' l₃ : L} {u u₁ uw u₂ : U} {h : H} {now w : U64}
     {pending p : layer.Pending Rq} {hd : layer.Header Rq}
-    {next : Option (layer.Header Rd)} {retry : Option layer.Retry} {o : Option U64}
+    {next : Option (layer.Header Rd)} {retry : Option layer.Retry} {o : Option U128}
     (a : lower.prepare l now = ok (none,l₁))
     (b : upper.prepare u now = ok (some hd,u₁))
     (c : lower.header l₁ hd.requested = ok (.Later, prepared))
@@ -400,7 +400,7 @@ upper layer recorded its output waiting on it: each part's history grows by
 its event, what crossed the chain does not, and the chain's links hold. -/
 theorem chain_resolution_step {X : Prop} {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
     {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)}
-    (o : Option U64) (lk : Linked h₁ h₂)
+    (o : Option U128) (lk : Linked h₁ h₂)
     (eb : belows H = belows h₁) (ev : came H = came h₁) (ed : downs H = downs h₁)
     (eu : outs H = ups h₂) (ea : aboves H = aboves h₂) (eh : losts H = [] ∨ X)
     (dk : KeepsDeferrals h₁ h₂ H) :

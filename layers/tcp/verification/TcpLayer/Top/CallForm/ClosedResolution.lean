@@ -86,7 +86,7 @@ theorem closed_waiting
     {rowsOk : Rw → Prop}
     (readWaiting : ∀ token, rd.waiting token = none)
     {start offered deferred : Tcp M Bf Rn Rw Ow} {now : U64} {hd : fictionet_core.layer.Header Rd}
-    {h₀ h} (token : U64)
+    {h₀ h} (token : U128)
     (initialRel : ∃ l, topRel mem lw cap n initial r rd rowsOk start l h₀)
     (prepared : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       mem start now = ok (some hd, offered))
@@ -237,7 +237,7 @@ theorem closed_waiting_from_ready {Secret : Type}
       mem.coreconvertAsMutSelf_OwedSliceOwedInst}
     {n : Usize} {cap : Nat} {initial start offered deferred : Tcp M Bf Rn Rw Ow}
     {rowsOk : Rw → Prop} {h₀ h} {now : U64} {hd : fictionet_core.layer.Header Rd}
-    (initialClock : initial.clock.val < seq.FAR.val - 1) (token : U64) :
+    (initialClock : initial.clock.val < seq.FAR.val - 1) (token : U128) :
     let r := TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg
     let Rel := topRel mem lw cap n initial r tcpReadingN rowsOk
     (∃ log, Rel start log h₀) →
@@ -271,7 +271,7 @@ theorem closed_failed
       TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down
       (Took Bl Nr) (Told Ab Empty Nr) (Asked fictionet_core.layer.NoUnit Ur Empty) (Item Rd Rf)}
     (readFailed : ∀ token, rd.failed token = none)
-    {s : Tcp M Bf Rn Rw Ow} {l h} (now token : U64) (nonzero : token ≠ 0#u64)
+    {s : Tcp M Bf Rn Rw Ow} {l h} (now : U64) (token : U128) (nonzero : token ≠ 0#u128)
     (related : topRel mem lw cap n initial r rd (RowsUntagged mem) s l h)
 :
     ∃ next, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token =
@@ -326,7 +326,7 @@ theorem tcp_meets_rfc_quiet_resolving {Secret : Type}
         (fun _ _ => False)
         Rel ∧
       (∀ s l h, Rel s l h → Rel { s with too_big := none } l h) ∧
-      ∀ {s l h} (now token : U64), token ≠ 0#u64 → Rel s l h →
+      ∀ {s l h} (now : U64) (token : U128), token ≠ 0#u128 → Rel s l h →
         ∃ next, (TcpLayerTopInv.tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
           Rel next l (h ++ [.failed token.val]) := by
   obtain ⟨Rel, starts, meets, learns, _, rfl⟩ :=

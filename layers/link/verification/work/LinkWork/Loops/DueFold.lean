@@ -39,7 +39,7 @@ theorem discovery.Link.next_due_loop1_rounds_le
   (m : Medium) (i : Std.Usize) (i1 : Std.U32) (a : Array Std.U8 6#usize)
   (t : Clause0_Addresses) (i2 : Std.Usize) (t1 : Clause0_Addresses)
   (i3 : Std.Usize) (i4 : Std.Usize) (t2 : Clause0_Neighbours) (i5 : Std.Usize)
-  (nh : NeighbourHint) (i6 : Std.U64) (i7 : Std.U64) (serial : Std.U64) (t3 : Clause0_Own)
+  (nh : NeighbourHint) (i6 : Std.U64) (i7 : Std.U64) (t3 : Clause0_Own)
   (i8 : Std.Usize) (t4 : Clause0_Neighbours6) (t5 : Clause0_Routers6)
   (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U64) (i12 : Std.U8) (i13 : Std.U32)
   (i14 : Std.U8) (i15 : Std.U8) (i16 : Std.U64)
@@ -56,10 +56,10 @@ theorem discovery.Link.next_due_loop1_rounds_le
     l.nd = nd.Nd.mk t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 routerTold routerNext
       t6 e i18 i19 w w1 i20 →
     Bounded (discovery.Link.ns_due memoryMemoryInst l n) D) :
-    Bounded (discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 serial t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 routerTold routerNext t6 e i18 i19 w w1 i20 t7 i21 i22 t8 i23 i24 i25 i26 i27 i28 w2 w3 w4 due cache place)
+    Bounded (discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 routerTold routerNext t6 e i18 i19 w w1 i20 t7 i21 i22 t8 i23 i24 i25 i26 i27 i28 w2 w3 w4 due cache place)
       (((Slice.len cache).val - place.val) * (1 + D)) := by
   have hns : ∀ n, Bounded (discovery.Link.ns_due memoryMemoryInst
-      (Link.mk m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 serial
+      (Link.mk m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7
         (nd.Nd.mk t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 routerTold routerNext
           t6 e i18 i19 w w1 i20)
         t7 i21 i22 t8 i23 i24 i25 i26 i27 i28 w2 w3 w4) n) D :=
@@ -72,7 +72,7 @@ theorem discovery.Link.next_due_loop1_rounds_le
     bound_ite
     · rename_i h
       obtain ⟨next, hn, hv⟩ := Loop.loopIndex_next place (Slice.len cache) (by scalar_tac)
-      have IH : ∀ due, Bounded (discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 serial t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 routerTold routerNext t6 e i18 i19 w w1 i20 t7 i21 i22 t8 i23 i24 i25 i26 i27 i28 w2 w3 w4 due cache next)
+      have IH : ∀ due, Bounded (discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 routerTold routerNext t6 e i18 i19 w w1 i20 t7 i21 i22 t8 i23 i24 i25 i26 i27 i28 w2 w3 w4 due cache next)
           (((Slice.len cache).val - next.val) * (1 + D)) := fun due => ih _ (by scalar_tac) due next rfl
       have remaining : (Slice.len cache).val - place.val = ((Slice.len cache).val - next.val) + 1 := by scalar_tac
       rw [remaining, Nat.add_mul, Nat.one_mul]

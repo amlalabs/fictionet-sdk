@@ -38,14 +38,15 @@ structure StationEvent (c : Link.Calls.Config) (q : Link.Calls.State) (e : Stati
         ¬ (c.station.recog.Recognizes f.dst ∧ ∃ ip icmp, CarriesNd b f ip icmp) ∧
         (q.nd.ipv6Disabled = false ∨ ¬ ∃ data, f.payload = .typed etherTypeIPv6 data))
   medium : (e = .taken ∨ c.bareIp = false)
+  told : ∀ t target p r w, e = .request t target p r w → Up.unreachable target ∉ q.nd.owedUp := by nofun
 
 theorem station_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {e : Station.Ev} :
     Link.Calls.Step c q (.station e) q' ↔ ∃ arp' m, StationEvent c q e arp' m q' := by
   constructor
-  · rintro ⟨arp', m, h0, h1, h2, h3, h4⟩
-    exact ⟨arp', m, ⟨h0, h1, h2, h3, h4⟩⟩
-  · rintro ⟨arp', m, ⟨h0, h1, h2, h3, h4⟩⟩
-    exact ⟨arp', m, h0, h1, h2, h3, h4⟩
+  · rintro ⟨arp', m, h0, h1, h2, h3, h4, h5⟩
+    exact ⟨arp', m, ⟨h0, h1, h2, h3, h4, h5⟩⟩
+  · rintro ⟨arp', m, ⟨h0, h1, h2, h3, h4, h5⟩⟩
+    exact ⟨arp', m, h0, h1, h2, h3, h4, h5⟩
 
 /-- The facts of `Link.Calls.Step` at `.ipv6DisabledDrop`, by name. -/
 structure Ipv6DisabledDrop (c : Link.Calls.Config) (q : Link.Calls.State) (b : Bytes) (f : Frame)  (q' : Link.Calls.State) : Prop where
@@ -399,7 +400,7 @@ structure Resolve (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : 
   ipv6_on : q.nd.ipv6Disabled = false
   uncached : q.nd.cache a = none
   not_cooling : ¬ q.nd.CoolingDown a t
-  resolution_room : q.nd.resolutionSerial < 2 ^ 64 - 1
+  told : Up.unreachable a.toList ∉ q.nd.owedUp
   specified : isUnspecified a = false
   not_loopback : isLoopback a = false
   not_multicast : isMulticast a = false
@@ -411,10 +412,10 @@ structure Resolve (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : 
 theorem resolve_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6} :
     Link.Calls.Step c q (.resolve t a) q' ↔ ∃ m, Resolve c q t a m q' := by
   constructor
-  · rintro ⟨h0, h1, h2, h3, h4, room, h5, h6, h7, m, h8, h9⟩
-    exact ⟨m, ⟨h0, h1, h2, h3, h4, room, h5, h6, h7, h8, h9⟩⟩
-  · rintro ⟨m, ⟨h0, h1, h2, h3, h4, room, h5, h6, h7, h8, h9⟩⟩
-    exact ⟨h0, h1, h2, h3, h4, room, h5, h6, h7, m, h8, h9⟩
+  · rintro ⟨h0, h1, h2, h3, h4, told, h5, h6, h7, m, h8, h9⟩
+    exact ⟨m, ⟨h0, h1, h2, h3, h4, told, h5, h6, h7, h8, h9⟩⟩
+  · rintro ⟨m, ⟨h0, h1, h2, h3, h4, told, h5, h6, h7, h8, h9⟩⟩
+    exact ⟨h0, h1, h2, h3, h4, told, h5, h6, h7, m, h8, h9⟩
 
 /-- The facts of `Link.Calls.Step` at `.send6`, by name. -/
 structure Send6 (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (f : StackBoundary.Frame) (hop : Ip6) (r : Request) (w : Bytes) (m : Bool) (q' : Link.Calls.State) : Prop where
@@ -512,17 +513,6 @@ theorem Evict.frame {c : Config} {q q' : State} {t : Nat} {claim : EvictClaim}
   | peer | send => rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
   | router =>
     rcases body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
-
-/-- Evicting an entry leaves the next resolution serial intact. -/
-theorem Evict.keeps_resolution_serial {c : Config} {q q' : State} {t : Nat}
-    {claim : EvictClaim} {a : Ip6} {m : Bool} (h : Evict c q t claim a m q') :
-    q'.nd.resolutionSerial = q.nd.resolutionSerial := by
-  have body := h.body
-  cases claim with
-  | peer | send => rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> simp [NdState.setEntry]
-  | router =>
-    rcases body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
-      simp [NdState.setEntry]
 
 /-- The facts of `Link.Calls.Step` at `.collectRouter`, by name. -/
 structure CollectRouter (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (router : Option Ip6) (m : Bool) (q' : Link.Calls.State) : Prop where

@@ -86,12 +86,12 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
     have howed' : s'.owed_len = s₁.owed_len := howed₀
     have hmask' : s'.deferred_mask = s₁.deferred_mask := hmask₀
     have hat' : s'.deferred_at = s₁.deferred_at := hat₀
-    let consumed : TcpLayerSentFrame.SendFields := { fields with waitToken := some 0#u64 }
-    have atClock : rowAtClock (effNow s₁ now) (consumed.row c) =
-        consumed.row c := rowAtClock_same (hcnow.trans heff.symm)
+    let consumed := fields.sent
+    have atClock : rowAtClock (effNow s₁ now) (fields.row c) =
+        fields.row c := rowAtClock_same (hcnow.trans heff.symm)
     change output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s₁ now) (consumed.row c))
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s₁ now) (fields.row c))
       s₁.built (effNow s₁ now) = ok committed at send
     rw [atClock, TcpLayerSentFrame.sent_fields] at send
     rw [map_eq_pure_bind] at send
@@ -235,7 +235,7 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
     obtain rfl : found = some c := ok_inj (read.symm.trans hrow)
     let marked := TcpEffect.failedResolutionRow c
     let fields : TcpLayerSentFrame.SendFields := {
-      waitToken := some 0#u64
+      waitToken := some 0#u128
       softError := some fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6
       reports := some marked.reports
       markChanged := true }

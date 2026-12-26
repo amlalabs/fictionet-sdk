@@ -94,7 +94,7 @@ theorem ResolutionCallRel.waiting_after_prepare {c : Cfg} {facts : Facts} {n : U
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
       ok (some header, next)) {address : Std.Array U8 16#usize}
-    (ipv6 : header.requested.destination = .V6 address) (token : U64) :
+    (ipv6 : header.requested.destination = .V6 address) (token : U128) :
     ∃ marked deferred after tagged',
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem next token =
         ok marked ∧

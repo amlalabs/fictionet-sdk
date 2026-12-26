@@ -28,8 +28,16 @@ open StackGlue.Poll
 structure GivenHeld (cx : iface.context.Context) (g : Program) : Prop where
   addresses : cx.given_addrs.list = g.asked
   routes : cx.given_routes.list = g.routes
-  /-- `set_routes` takes no route whose router is an IPv4 group. -/
-  single : ∀ r ∈ g.routes, isV6 r.via_router = false → valueOf r.via_router / 2 ^ 28 ≠ 14
+  /-- Each retained route has a gateway the text permits. -/
+  routers : ∀ r ∈ g.routes, ¬ NotForRouters r.via_router
+
+/-- In particular the retained IPv4 routes have no multicast gateway. -/
+theorem GivenHeld.single {cx : iface.context.Context} {g : Program} (held : GivenHeld cx g) :
+    ∀ r ∈ g.routes, isV6 r.via_router = false → valueOf r.via_router / 2 ^ 28 ≠ 14 := by
+  intro r inside v4 group
+  apply held.routers r inside
+  simp only [NotForRouters, v4, Bool.false_eq_true, ↓reduceIte]
+  exact .inr group
 
 variable {p : PublicProfile}
 
@@ -91,17 +99,14 @@ theorem PublicCall.given_after {before after : p.State} (call : PublicCall p bef
     exact ⟨congrArg (·.given_addrs.list) kept, congrArg (·.given_routes.list) kept⟩
   | _ => exact ⟨congrArg (·.given_addrs.list) kept, congrArg (·.given_routes.list) kept⟩
 
-/-- A list of routes the stack took has no router that is an IPv4 group. -/
-private theorem PublicCall.taken_single {before after : p.State} (call : PublicCall p before after) {asked}
-    (said : shownBy call = .routes asked true) :
-    ∀ r ∈ asked, isV6 r.via_router = false → valueOf r.via_router / 2 ^ 28 ≠ 14 := by
+/-- A list of routes the stack took has only permitted gateways. -/
+private theorem PublicCall.taken_routers {before after : p.State} (call : PublicCall p before after) {asked}
+    (said : shownBy call = .routes asked true) : ∀ r ∈ asked, ¬ NotForRouters r.via_router := by
   cases call <;> cases said
   case setRoutes ran =>
-    intro r inside v4 group
-    refine (StackEffect.given_routes_of_taken ((set_routes_given ran).2.2 rfl)).2 r inside ?_
-    cases is : r.via_router <;> rw [is] at v4 group
-    · exact group
-    · cases v4
+    intro r inside invalid
+    exact (StackEffect.given_routes_of_taken ((set_routes_given ran).2.2 rfl)).2 r inside
+      ((refusedGateway_iff _).mpr invalid)
 
 /-- **After every public call** the two are the same again. -/
 theorem GivenHeld.step {before after : p.State} {call : PublicCall p before after} {o : Offsets} {s : Settings}
@@ -109,10 +114,10 @@ theorem GivenHeld.step {before after : p.State} {call : PublicCall p before afte
     (shown : StepOf call step) (tells : Tells o s r more g told step) :
     GivenHeld after.ifaceState.cx (told.after o s step r' more tcpNow) := by
   obtain ⟨addresses, routes⟩ := PublicCall.given_after call
-  have single {asked} := PublicCall.taken_single call (asked := asked)
+  have valid {asked} := PublicCall.taken_routers call (asked := asked)
   rw [← shown.said, held.addresses] at addresses
   rw [← shown.said, held.routes] at routes
-  simp only [← shown.said] at single
+  simp only [← shown.said] at valid
   have asked : told.asked = g.asked := congrArg (·.2.2.2.2.1) tells.settings
   have paths : told.routes = g.routes := congrArg (·.2.2.2.2.2.1) tells.settings
   constructor
@@ -120,8 +125,8 @@ theorem GivenHeld.step {before after : p.State} {call : PublicCall p before afte
   · rw [routes, ← paths]; rfl
   · change ∀ r ∈ (match step.call with | .routes asked true => asked | _ => told.routes), _
     split
-    · exact single ‹_›
-    · exact paths ▸ held.single
+    · exact valid ‹_›
+    · exact paths ▸ held.routers
 
 #print axioms GivenHeld.start
 #print axioms GivenHeld.step

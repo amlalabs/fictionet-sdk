@@ -31,7 +31,6 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     ∃ s' es q',
       discovery.Link.apply6 Mem s s.now address (some en) actions confirmed = ok s' ∧
       s' = { s with
-        resolution_serial := s'.resolution_serial
         nd := { s.nd with
           cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
           generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
@@ -49,10 +48,10 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     obtain ⟨s1, s2, hs1_eq, hs2_eq, _, hr_nodup1, hr_eq1, hr_f1, hr_due1, hd_nodup1, hd_nm1, hd_eq1,
       hs2_ost, hs2_olen, hs2_arp, hs2_ust, hs2_ulen, hs2_upeq, hs2_nd, hs2_dnf, hs2_keep, hs2_no_unr, hs12_keep,
       at0, _, _, _, _, _, _, _, _, hqb_places⟩ := h12
-    obtain ⟨at1, s3, place, serial, es_col, q_col, hpre_run, hat1_lt8, hs3_eq, hs3_ulen, hs3_up_le,
+    obtain ⟨at1, s3, place, es_col, q_col, hpre_run, hat1_lt8, hs3_eq, hs3_ulen, hs3_up_le,
       hs3_up_step, hs3_upeq, hpl_addr, hpl_entry,
       hruns_col, hsil_col, hes_col_le, hqcol_f, hother_ne, hcache_eq', hfields', hns_perm',
-      hns_t, hnu_b, hns_sourced, hpl_spaced, hpl_since, hpl_want, hpl_live, serialMatches, serialNonzero, tokenNonzero, hcooldown_col⟩ := hpre
+      hns_t, hnu_b, hns_sourced, hpl_spaced, hpl_since, hpl_want, hpl_live, hcooldown_col⟩ := hpre
     have hs3_eq' : s3 = { s2 with owed_up := s3.owed_up, owed_up_len := s3.owed_up_len, nd := { s2.nd with ns_unheld := s3.nd.ns_unheld } } := hs3_eq
     have hs3_nd_f : Apply6PlacementFields s s1 s3 s3 := by
       rw [hs3_eq']
@@ -77,7 +76,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       have hb : sl3.val = s.nd.cache.val.set at1.val place := by
         rw [hsl3v, slice_set_val, Array.val_to_slice, hs3_nd_f.nd_cache]
       rw [arrayMutBack_val s3.nd.cache sl3 (by rw [hb, List.length_set, cache_len_8]; rfl), hb]
-    let s4_pre : ArrayLink := { s3 with nd := { s3.nd with cache := c_arr }, resolution_serial := serial }
+    let s4_pre : ArrayLink := { s3 with nd := { s3.nd with cache := c_arr }}
     have hsch1 := schedule_spec s4_pre place.deadline
     let s4 : ArrayLink := { s4_pre with due := if place.deadline < s4_pre.due then place.deadline else s4_pre.due }
     have sooner (a b : U64) : (if a < b then a else b).val = min b.val a.val := by
@@ -212,8 +211,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     have hs'_arp := resolve_owed_na_repair_post.arp_rel
     have hs'_nd_rel := resolve_owed_na_repair_post.nd_rel
     -- Stitch the full execution of `apply6`
-    have hfin_exec : discovery.Link.finish_apply6 Mem
-        { s3 with resolution_serial := serial } s.now at1 place = ok s' := by
+    have hfin_exec : discovery.Link.finish_apply6 Mem s3 s.now at1 place = ok s' := by
       unfold discovery.Link.finish_apply6
       simp only [array_as_mut_eq, uncurry_apply_pair, hsl3, Std.bind_ok]
       refine (congrArg (· >>= _) hsch1).trans ((Std.bind_ok ..).trans ((hs5_exec _).trans ?_))
@@ -224,10 +222,10 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         cache := c_arr, routers := s1.nd.routers, dests := s1.nd.dests,
         generation := s1.nd.generation, ns_unheld := s3.nd.ns_unheld } := by
       rw [hs'_eq]; exact hs5_nd
-    have hs'_keep : LinkRecord.Keeps [.resolutionSerial, .owed, .owedStart, .owedLen, .owedUp, .owedUpLen, .due, .ndCache, .ndRouters, .ndDests, .ndGeneration, .ndNsUnheld] s s' := by
+    have hs'_keep : LinkRecord.Keeps [.owed, .owedStart, .owedLen, .owedUp, .owedUpLen, .due, .ndCache, .ndRouters, .ndDests, .ndGeneration, .ndNsUnheld] s s' := by
       rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]
       rw [hs3_eq', hs2_eq, hs1_eq]; frame_same
-    have hs'_keep3 : LinkRecord.Keeps [.resolutionSerial, .owed, .owedStart, .owedLen, .due, .ndCache] s3 s' := by
+    have hs'_keep3 : LinkRecord.Keeps [.owed, .owedStart, .owedLen, .due, .ndCache] s3 s' := by
       rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; frame_same
     have hs'_keep5 : LinkRecord.Keeps [.owed, .owedStart, .owedLen] s5 s' := by frame_same [hs'_eq]
     have hsil_all : ∀ e ∈ es_col ++ es_ret, Apply6SilentEvent c s address actions.solicit e := by
@@ -400,27 +398,12 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         (by rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq])
         (by rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq])
         hs'_keep.neighbours hs'_keep.now hs'_keep.keep_ms hq_f4 hqfin_arp
-      have serialOut : s'.resolution_serial = serial := by rw [hs'_eq, hs5_eq]
-      have modelSerial : q_fin.nd.resolutionSerial = serial.val := by
-        have collect := runs_preserve_field (fun state => state.nd.resolutionSerial) hruns_col
-          (fun e he _ _ step => by
-            exact ((hsil_col e he).keeps step).resolutionSerial)
-        rw [hqfin_eq]
-        exact collect.trans serialMatches
       exact
-        (LinkStateFrame.inv_frame hinv_m [.resolutionSerial, .medium, .addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.ndResolutionSerial, .failed4, .ndCache, .ndLost, .ndFailedUntil, .ndSince, .ndSent, .ndOwn, .ndRouters, .ndRouterPlaces, .ndDest, .ndOwedNa, .ndOwedNs, .ndEnabled, .ndOwedUp, .ndIpv6Disabled, .ndDadFinished, .ndDadRefused]
+        (LinkStateFrame.inv_frame hinv_m [.medium, .addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.ndResolutionSerial, .failed4, .ndCache, .ndLost, .ndFailedUntil, .ndSince, .ndSent, .ndOwn, .ndRouters, .ndRouterPlaces, .ndDest, .ndOwedNa, .ndOwedNs, .ndEnabled, .ndOwedUp, .ndIpv6Disabled, .ndDadFinished, .ndDadRefused]
           (by frame_same using hs'_keep)
           (by frame_same [hqfin_arp, hqfin_addrs4, hqfin_own, hqfin_dups, hqfin_started, hqfin_dad, hqfin_nst, hqfin_ret, hqfin_routers, hqfin_dest, hqfin_vars, hqfin_enabled, hqfin_rs, hqfin_ras, hq_dn, hq_def, hqfin_rt, hqfin_next])
           (by
             state_frame_rest
-            case resolutionSerialEq => rw [serialOut]; exact modelSerial
-            case resolutionSerialNonzero => rw [serialOut]; exact serialNonzero
-            case cacheTokens =>
-              have cache : s'.nd.cache = c_arr := by rw [hs'_nd]
-              rw [cache, hc_val]
-              refine cacheTokens_set _ _ _ inv.cache_tokens (fun _ _ incomplete => ?_)
-              have entryIncomplete : en.reach = .Incomplete := by rw [hpl_entry] at incomplete; exact incomplete
-              exact tokenNonzero entryIncomplete
             case ownNonceInv =>
               rw [hs'_nd, hq_dn]; exact inv.own_nonce_inv
             case medium =>

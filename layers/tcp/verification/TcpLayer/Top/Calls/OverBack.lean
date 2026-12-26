@@ -48,9 +48,9 @@ theorem OverBack.of_device_mtu {mtu : U32} (run : Tcp.set_device_mtu mem before 
   obtain rfl := Library.ok_inj run
   exact .of_rows rfl
 
-theorem OverBack.of_failed (laws : TcpStorageLaws mem) {now token : U64}
+theorem OverBack.of_failed (laws : TcpStorageLaws mem) {now : U64} {token : U128}
     (run : (tcpTakes mem).LayerInst.failed_v6 before now token = ok after) : OverBack mem before after := by
-  by_cases zero : token = 0#u64
+  by_cases zero : token = 0#u128
   · subst zero
     obtain rfl := Library.ok_inj ((TcpEffect.failed_v6_zero mem before now).symm.trans run)
     exact .refl _

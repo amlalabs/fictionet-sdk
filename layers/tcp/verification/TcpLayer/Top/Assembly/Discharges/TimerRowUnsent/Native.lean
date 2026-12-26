@@ -22,7 +22,7 @@ namespace TcpLayerTopAssemblyDischarges
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- `unsent_chosen` clears the chosen row's resolution waiter before
+/-- `unsent_chosen` ends the chosen row's wait in
 recording its segment and the refusal. -/
 theorem unsent_chosen_row (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn Rw Ow}
     {now : U64} {at_ : Usize} {x after : conn.Conn Bf Rn}
@@ -35,7 +35,7 @@ theorem unsent_chosen_row (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn R
     (hsent : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { x with incarnation := { x.incarnation with wait_v6 := 0#u64 } } s.built s.clock = ok after)
+      x s.built s.clock = ok after)
     (hcount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
       (back (some (TcpLayerTopTimersBurst.unsentAfterSent
         (TcpLayerTopTimersBurst.planOccupies s.built.plan) after))) = ok cnt)
@@ -71,7 +71,7 @@ theorem sent_ok_resolution_failed (mem : memory.Memory M Bf Rn Rw Ow)
       mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.failedResolutionRow row) built now =
         ok (TcpEffect.failedResolutionRow after) := by
   let fields : TcpLayerSentFrame.SendFields := {
-    waitToken := some 0#u64
+    waitToken := some 0#u128
     softError := some fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6
     reports := some (TcpEffect.failedResolutionRow row).reports
     markChanged := true }

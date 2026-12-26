@@ -36,19 +36,19 @@ abbrev Row (M A N O N6 R6 D6 Ow OU : Type) : Type :=
 def rowOf {M A N O N6 R6 D6 Ow OU : Type} (s : Link M A N O N6 R6 D6 Ow OU) : Row M A N O N6 R6 D6 Ow OU :=
   (s.medium, s.receive_limit, s.device_mtu, s.address, s.addresses, s.addresses_len, s.ipv4_broadcasts,
     s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.neighbours_used, s.neighbour_hint, s.keep_ms,
-    s.unreachable_ms, s.resolution_serial, s.nd, s.owed, s.owed_start, s.owed_len, s.owed_up, s.owed_up_start,
+    s.unreachable_ms, s.nd, s.owed, s.owed_start, s.owed_len, s.owed_up, s.owed_up_start,
     s.owed_up_len, s.upward_notices, s.now, s.due, s.arp_due, s.deferred, s.last_deferral, s.prior_deferral)
 
 /-- The mark `d` in a row. -/
 def markRow {M A N O N6 R6 D6 Ow OU : Type} (d : When) (t : Row M A N O N6 R6 D6 Ow OU) : Row M A N O N6 R6 D6 Ow OU :=
   let (medium, receiveLimit, deviceMtu, address, addresses, addressesLen, broadcasts,
       broadcastsCapacity, broadcastsLen, neighbours, neighboursUsed, hint, keepMs,
-      unreachableMs, resolutionSerial, nd,
+      unreachableMs, nd,
       owed, owedStart, owedLen, owedUp, owedUpStart, owedUpLen, upwardNotices,
       now, due, arpDue, _, lastDeferral, priorDeferral) := t
   (medium, receiveLimit, deviceMtu, address, addresses, addressesLen, broadcasts,
       broadcastsCapacity, broadcastsLen, neighbours, neighboursUsed, hint, keepMs,
-      unreachableMs, resolutionSerial, nd,
+      unreachableMs, nd,
       owed, owedStart, owedLen, owedUp, owedUpStart, owedUpLen, upwardNotices,
       now, due, arpDue, d, lastDeferral, priorDeferral)
 
@@ -61,8 +61,7 @@ abbrev Row49 (_M A N O N6 R6 D6 Ow OU : Type) : Type :=
 def markRow49 {M A N O N6 R6 D6 Ow OU : Type} (d : When) (t : Row49 M A N O N6 R6 D6 Ow OU) : Row49 M A N O N6 R6 D6 Ow OU :=
   let (medium, receiveLimit, deviceMtu, address, addresses, addressesLen, broadcasts,
       broadcastsCapacity, broadcastsLen, neighbours, neighboursUsed, hint, keepMs,
-      unreachableMs, resolutionSerial,
-      own, ownLen, cache, routers, retransmitMs, reachableMs, reachableUntil, routerNext,
+      unreachableMs, own, ownLen, cache, routers, retransmitMs, reachableMs, reachableUntil, routerNext,
       generation, solicitationCount, solicitationSent, solicitationDue, reachableRandom,
       solicitationRandom, nsUnheld, routerReport, routerReportLen, destinations, enabled,
       reachableBase, nextReport, reportDue, routerDue, cacheUsed,
@@ -70,8 +69,7 @@ def markRow49 {M A N O N6 R6 D6 Ow OU : Type} (d : When) (t : Row49 M A N O N6 R
       now, due, arpDue, _, lastDeferral, priorDeferral) := t
   (medium, receiveLimit, deviceMtu, address, addresses, addressesLen, broadcasts,
       broadcastsCapacity, broadcastsLen, neighbours, neighboursUsed, hint, keepMs,
-      unreachableMs, resolutionSerial,
-      own, ownLen, cache, routers, retransmitMs, reachableMs, reachableUntil, routerNext,
+      unreachableMs, own, ownLen, cache, routers, retransmitMs, reachableMs, reachableUntil, routerNext,
       generation, solicitationCount, solicitationSent, solicitationDue, reachableRandom,
       solicitationRandom, nsUnheld, routerReport, routerReportLen, destinations, enabled,
       reachableBase, nextReport, reportDue, routerDue, cacheUsed,

@@ -71,7 +71,7 @@ private theorem MayAsk6.looked_up (ask : MayAsk6 a address) (distinct : CacheNod
     | exhaustedFresh _ _ _ _ _ _ _ exhausted =>
       rw [(apply6Exhausted_eq_false _ _ _).mpr fun _ _ => allowed.wanted.serial] at exhausted
       cases exhausted
-    | exhaustedUpdate found | update found => exact absurd rfl found
+    | update found => exact absurd rfl found
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp =>
       cases (give_up_place_effect Mem _ _ _ _).mp giveUp with
       | resolving _ _ capacity queue =>

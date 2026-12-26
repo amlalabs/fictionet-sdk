@@ -17,7 +17,7 @@ variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 private theorem stable_resolution_failed {c : Cfg} {facts : Facts} {n : Usize}
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {s : Udp X M P R AD} {l h q tagged}
-    (now token : U64)
+    (now : U64) (token : U128)
     (related : StableCallRel mem c facts n s l h q tagged) :
     ∃ next after tagged' es,
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next ∧
@@ -34,7 +34,7 @@ private theorem stable_resolution_failed {c : Cfg} {facts : Facts} {n : Usize}
 theorem udp_resolution_failed {c : Cfg} {facts : Facts} {n : Usize}
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {s : Udp X M P R AD} {h}
-    (now token : U64)
+    (now : U64) (token : U128)
     (related : ∃ l q tagged, StableCallRel mem c facts n s l h q tagged) :
     ∃ next,
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next ∧
@@ -49,7 +49,7 @@ theorem udp_resolution_failed_within {c : Cfg} {facts : Facts} {n : Usize}
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (sendFacts : facts.sendFacts = sendFactsOf c)
     {g : List (ResolutionEvent Msg)} {T : U64} {s : Udp X M P R AD} {h}
-    (token : U64)
+    (token : U128)
     (related : Within (fun s l h => ∃ q tagged, StableCallRel mem c facts n s l h q tagged)
       (formWithResolution Msg facts) g T s h) :
     ∃ next,
@@ -65,7 +65,7 @@ theorem udp_resolution_waiting {c : Cfg} {facts : Facts} {n : Usize}
     (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {s₀ s : Udp X M P R AD} {h₀ h} {now : U64} {hd : fictionet_core.layer.Header Rd}
-    (token : U64)
+    (token : U128)
     (before : ∃ l q tagged, StableCallRel mem c facts n s₀ l h₀ q tagged)
     (prepare : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       mem s₀ now = ok (some hd, s))

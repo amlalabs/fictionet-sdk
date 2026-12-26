@@ -83,7 +83,7 @@ private theorem IpNativeUnifiedAt.address_changed_quiet
     st.q.owed atSt.inv.owed atSt.inv.icmpCountHalf
   let rep := RfcFormIpReading.ipAddressReportOf r_
   exact atSt.reconfig6_arrives_quiet htail s st.q atSt.inv rfl rfl rfl rfl rfl six1 haddr hlen
-    (fun _ => by rw [atSt.mtu_eq_base]; exact h1280) (fun low => by omega)
+    (fun _ => by rw [atSt.mtu_eq_base]; exact h1280)
     (st.q.six.report rep) changed
     (by rw [hgw]; unfold Whole.Six.report; cases rep <;> exact atSt.inv.six.gateway)
     (by rw [hrt]; unfold Whole.Six.report; cases rep <;> exact atSt.inv.six.router)
@@ -204,8 +204,5 @@ theorem ipNativeUnifiedRel_notice_address
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Address r_) :=
   (ipNativeUnifiedRel_notice_address_quiet (l₀ := l) now r_ h1280 ⟨rel, .refl⟩).imp (·.1)
-
-#print axioms ipNativeUnifiedRel_notice_address_quiet
-#print axioms ipNativeUnifiedRel_notice_address
 
 end StackGlue.Poll

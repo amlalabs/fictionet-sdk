@@ -14,6 +14,7 @@ import StackProofs.Acceptance.WrongKept
 import StackProofs.Acceptance.WrongSource
 import StackProofs.Acceptance.WrongListen
 import StackProofs.Acceptance.WrongLost
+import StackProofs.Acceptance.WrongGateway
 import StackProofs.Acceptance.WrongJumboFragment
 import StackProofs.Acceptance.WrongOldRoute
 import StackProofs.Acceptance.WrongOption
@@ -48,9 +49,12 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.lost_waits
   StackAccept.backedOff_waits
   StackAccept.replies_across
+  StackAccept.no_routers
+  StackAccept.routers
 
 #rests_on_foundations
   StackAccept.refusesEvery_refuted
+  StackAccept.refused_router_refuted
   StackAccept.readsZeros_refuted
   StackAccept.tookEverything_refuted
   StackAccept.queuedEvery_refuted

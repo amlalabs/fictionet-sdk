@@ -133,7 +133,7 @@ timer, selection, emission, deferral, and refusal lifecycle:
 5. **`Layer.emit` & `Layer.unsent` on `Prepared.Row at_` (`Section 5`):**
    * `sent_preserves_path_and_cmss`: unconditional `path_mss` and `congestion.mss`
      preservation across `output.Conn.sent`.
-   * `RowEmitPlusStepResidual`, `RowEmitPlusResidual`, & `timer_row_emit_plus`: upgrades
+   * `RowEmitPlusStepResidual`, `RowEmitPlusResidual`, & `timer_row_emit_told`: upgrades
      `timer_row_emit` to `TcpTopInvPlus` using the emitted row records.
    * `TimerRowUnsentPlus`: the `TcpTopInvPlus` unsent interface.
 

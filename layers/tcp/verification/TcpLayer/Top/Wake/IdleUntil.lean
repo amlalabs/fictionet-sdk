@@ -127,7 +127,7 @@ theorem IdleUntil.pull (laws : TcpStorageLaws mem) (idle : IdleUntil mem s wake)
   idle.of_gives_no_work (pull_gives_no_work laws run).1
 
 /-- The report that a next hop cannot be reached keeps the host idle. -/
-theorem IdleUntil.failed_v6 (laws : TcpStorageLaws mem) (idle : IdleUntil mem s wake) {now token : U64}
+theorem IdleUntil.failed_v6 (laws : TcpStorageLaws mem) (idle : IdleUntil mem s wake) {now : U64} {token : U128}
     (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next) :
     IdleUntil mem next wake := by
   have shape := (TcpLayerTop.failed_v6_frame run).1

@@ -56,7 +56,7 @@ theorem step_unanswered {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls
       obtain ⟨-, -, -, made, -, rfl⟩ := own
       refine (List.mem_append.mp waits).imp_right fun new => ?_
       obtain rfl := List.mem_singleton.mp new
-      refine ⟨sole.resolve_left (by rintro ⟨⟩), w, List.mem_singleton.mpr rfl, ?_⟩
+      refine ⟨sole.1.resolve_left (by rintro ⟨⟩), w, List.mem_singleton.mpr rfl, ?_⟩
       rcases made with ⟨-, ⟨-, request, well⟩, frame, encodes⟩ | ⟨-, request, well, ⟨_, -, -, -, frame⟩, encodes⟩ <;>
         exact request_octets request well frame encodes four
     all_goals left; simp only [_root_.Link.Station.Step, _root_.Link.Station.State.unansweredAfter] at own; grind

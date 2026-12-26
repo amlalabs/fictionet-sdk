@@ -4,7 +4,7 @@ import TcpLayer.Effect.Output.Sent.Helpers
 
 `sent` updates a connection row after transmitting `built` at `now` across ten stages:
 0. Path-MTU retry repair (`SentRepairRun`),
-1. Retransmission tracking (`SentResendRun`),
+1. The end of the wait for an address, and retransmission tracking (`SentResendRun`),
 2. Idle tracking (`SentIdleRun`),
 3. Sequence end and `FIN` (`SentEndRun`),
 4. Karn RTT tracking (`SentKarnRun`),
@@ -144,7 +144,7 @@ inductive SentRun (self : conn.Conn B E) (built : output.Built) (now : U64) : co
   | mk {f0 f1 : flight.Flight E} {self1 self2 self3 self4 self5 self6 self7 out : conn.Conn B E}
       {dataEnd endSeq : U64} {idle timerChanged1 timerChanged2 : Bool}
       (repair_run : SentRepairRun eR eM self built.plan f0)
-      (resend_run : SentResendRun iR iM eR eM { self with flight := f0 } built.plan self1)
+      (resend_run : SentResendRun iR iM eR eM { self with flight := f0, incarnation.wait_v6 := 0#u128 } built.plan self1)
       (idle_run : SentIdleRun iR iM eR eM self1 built.plan now idle self2)
       (end_run : SentEndRun iR iM eR eM self2 built.plan built.header
         (sentRepairsFin self built.plan) self3 dataEnd endSeq)
@@ -271,9 +271,10 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
     cases hres : self.incarnation.resend <;> (rw [hres, Result.ok.injEq] at hb1_eq; exact hb1_eq.symm)
   rw [hb1, with_stage0_flight_eq self f0] at h
   obtain ⟨self1, h1, h⟩ := Library.bind_ok_inv h
-  have hres_run : SentResendRun iR iM eR eM { self with flight := f0 } built.plan self1 := by
+  have hres_run : SentResendRun iR iM eR eM { self with flight := f0, incarnation.wait_v6 := 0#u128 } built.plan self1 := by
     by_cases hno : self.incarnation.resend = .No
-    · simp only [hno, isNoResend_no, ↓reduceIte, Result.ok.injEq] at h1
+    · have none_ : isNoResend self.incarnation.resend = true := by rw [hno, isNoResend_no]
+      simp only [none_, ↓reduceIte, Result.ok.injEq] at h1
       subst h1; exact .no_resend hno
     · simp only [isNoResend_false hno, Bool.false_eq_true, ↓reduceIte] at h1
       by_cases htxt : built.plan.text > 0#u64
@@ -710,8 +711,9 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
     refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok self1)).trans ?_
     · match hres with
       | .no_resend hno =>
-        have hno' : self.incarnation.resend = .No := hno
-        simp only [hno', isNoResend_no, ↓reduceIte]
+        have none_ : isNoResend self.incarnation.resend = true :=
+          (congrArg isNoResend hno).trans isNoResend_no
+        simp only [none_, ↓reduceIte]
       | .resent_text hno htxt hrc => simp only [isNoResend_false hno, Bool.false_eq_true, ↓reduceIte, htxt, hrc]
       | .waits hno htxt hw => simp only [isNoResend_false hno, Bool.false_eq_true, ↓reduceIte, htxt, hw, bind_ok]
       | .resent_empty hno htxt hnw hrc => simp only [isNoResend_false hno, Bool.false_eq_true, ↓reduceIte, htxt, hnw, bind_ok, hrc]

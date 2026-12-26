@@ -159,7 +159,7 @@ theorem sendFields_frame_with_queue {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat 
 /-- The host invariants after updating the send fields in the selected slot. -/
 theorem sendFields_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc Msg)}
     {L : List (CallsEv Msg)} {at_ : Usize} {r : conn.Conn Bf Rn} {init : List (Inc Msg)}
-    {inc : Inc Msg} (pathMss waitToken : Option U64)
+    {inc : Inc Msg} (pathMss : Option U64) (waitToken : Option U128)
     (slot : SlotSome mem s at_ r)
     (atRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t2 at_ =
       ok (some ((⟨pathMss, waitToken, none, none, false⟩ : SendFields).row r)))
