@@ -44,22 +44,22 @@ private theorem NoPlace.resolve4 {other : U32} (none_ : NoPlace a address) (tabl
     obtain rfl := Library.ok_inj (nextRun.symm.trans nextArp)
     have ⟨below, reached⟩ := next addressed
     have free := (rests n member).trans (rests_until_free n)
+    have top : t.val < U64.max - 1 := by omega
     unfold activeAt at due below reached
-    refine ⟨?_, by omega, rows ▸ others, fun n member => ?_, rows ▸ ready, rows ▸ wanted⟩
+    have open_rests {n : Neighbour} (open_ : isPending n.kept) : restsUntil n = arpRetryAt n := ite_eq_left open_
+    refine ⟨due ▸ lt_min (lt_min (early.trans_le (first ▸ free)) top) ?_, by omega, rows ▸ others, fun n member => ?_,
+      rows ▸ ready, rows ▸ wanted⟩
     · rcases reached with never | ⟨n, member, open_, -, value⟩
       · omega
-      · have := rests n member
-        rw [restsUntil, ite_eq_left open_] at this
-        omega
+      · exact value ▸ lt_min (early.trans_le (open_rests open_ ▸ rests n member)) top
     · rw [rows] at member
       by_cases open_ : isPending n.kept
-      · have := below n member open_ (wanted n member open_)
-        rw [restsUntil, ite_eq_left open_]
-        omega
-      · have := least n member
-        rw [arpFreeAt, ite_eq_right open_] at this
-        rw [restsUntil, ite_eq_right open_]
-        omega
+      · rw [due, open_rests open_]
+        exact (min_le_right _ _).trans ((below n member open_ (wanted n member open_)).trans (min_le_left _ _))
+      · have least := least n member
+        rw [arpFreeAt, ite_eq_right open_] at least
+        rw [due, restsUntil, ite_eq_right open_]
+        exact ((min_le_left _ _).trans (min_le_left _ _)).trans least
   | @row _ old row here wrote same asks due =>
     have member := List.mem_of_getElem? here
     obtain ⟨used, -, named, as_long⟩ := same (early.trans_le (rests old member))
@@ -89,10 +89,10 @@ theorem NoPlaceUntil.waits (none_ : NoPlaceUntil a address t) (clock : a.now.val
   have ⟨early, none_⟩ := none_.lacks clock
   .inr fun n member => ⟨none_.others n member, early.trans_le (none_.rests n member)⟩
 
-private theorem NoPlace.of_rows (none_ : NoPlace a address) (rows : b.neighbours = a.neighbours)
+theorem NoPlace.of_rows (none_ : NoPlace a address) (rows : b.neighbours = a.neighbours)
     (timer : b.arp_due = a.arp_due) : NoPlace b address := by
   obtain ⟨timed, others, rests, ready, wanted⟩ := none_
-  constructor <;> rwa [first | rw [rows, timer] | rw [rows] | rw [timer]]
+  constructor <;> simpa only [rows, timer]
 
 /-- Every step of a call keeps it, but an ARP packet and a new address. -/
 theorem noPlaceKeeper : Keeper (NoPlaceUntil · address t) (fun _ => False) True False := by
@@ -126,15 +126,15 @@ theorem noPlaceKeeper : Keeper (NoPlaceUntil · address t) (fun _ => False) True
       fun le => by
         have before := ((clock a.now).writeRequest (Nat.le_refl _) ran).trans le
         have ⟨early, none_⟩ := h.lacks before
-        obtain ⟨at_, count, wanted, len, same, -⟩ := write_request_effect Mem ran
+        obtain ⟨_, _, wanted, len, same, -⟩ := write_request_effect Mem ran
         obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
-        obtain ⟨_, found⟩ := wanted_spec a a.now
+        obtain ⟨at_, found⟩ := wanted_spec a a.now
         obtain rfl := Library.ok_inj (found.run.symm.trans wanted)
-        by_cases last : at_ = 8#usize
-        · rw [same last]; exact ⟨early, none_⟩
-        · obtain ⟨-, n, here, -, -, unspent, spaced⟩ := found.found (by have := found.idx_le; scalar_tac)
+        rcases found.idx_le.eq_or_lt with last | inside
+        · rw [same (UScalar.eq_of_val_eq last)]; exact ⟨early, none_⟩
+        · obtain ⟨-, n, here, -, -, unspent, spaced⟩ := found.found inside
           exact absurd (early.trans_le (none_.rests n (List.mem_of_getElem? here)))
-            (not_resting ((spacedNow_iff n.asked a.now).mpr spaced) (fun _ all => by omega) before)⟩
+            (not_resting ((spacedNow_iff n.asked a.now).mpr spaced) (fun _ all => absurd all unspent.ne) before)⟩
     failDueArp := fun {a _ _} h at_ ran => ⟨neighbourReadyKeeper.failDueArp h.table at_ ran, emptyClearedKeeper.failDueArp h.cleared at_ ran,
       fun le => by
         have before := ((clock a.now).failDueArp (Nat.le_refl _) at_ ran).trans le
