@@ -269,20 +269,6 @@ def arrive.Conn.advance_una_inner
                   ecn := es
               }
         } due
-    let b2 ←
-      alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self3
-    if b2
-    then
-      ok
-        {
-          self3
-            with
-            incarnation :=
-              { self3.incarnation with outstanding_since := self3.now },
-            changed := true
-        }
-    else ok { self3 with changed := true }
+    ok { self3 with changed := true }
 
 end fictionet_layer_tcp

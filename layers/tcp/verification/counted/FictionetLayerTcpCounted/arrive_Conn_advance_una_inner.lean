@@ -6,7 +6,6 @@ public import FictionetLayerTcpCounted.arrive_Conn_advance_una_cold
 public import FictionetLayerTcpCounted.arrive_Conn_left_handshake_edge
 public import FictionetLayerTcpCounted.arrive_Conn_recovery_ack
 public import FictionetLayerTcpCounted.arrive_Conn_sample_from_ack
-public import FictionetLayerTcpCounted.assemble_Runs
 public import FictionetLayerTcpCounted.congestion_open_ack
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.conn_Conn_set_retransmit
@@ -257,21 +256,7 @@ def arrive.Conn.advance_una_inner
                   ecn := es
               }
         } due
-    let b2 ←
-      alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self3
-    if b2
-    then
-      _root_.Counted.C.pure
-        {
-          self3
-            with
-            incarnation :=
-              { self3.incarnation with outstanding_since := self3.now },
-            changed := true
-        }
-    else _root_.Counted.C.pure { self3 with changed := true }
+    _root_.Counted.C.pure { self3 with changed := true }
 
 theorem arrive.Conn.advance_una_inner.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -294,7 +279,6 @@ theorem arrive.Conn.advance_una_inner.up
   have := @fictionet_layer_tcp.Counted.congestion.open_ack.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.set_retransmit.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
-  have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.up
   unfold fictionet_layer_tcp.arrive.Conn.advance_una_inner arrive.Conn.advance_una_inner
   count_walk
 
@@ -319,7 +303,6 @@ theorem arrive.Conn.advance_una_inner.down
   have := @fictionet_layer_tcp.Counted.congestion.open_ack.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.set_retransmit.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down
-  have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.down
   unfold fictionet_layer_tcp.arrive.Conn.advance_una_inner arrive.Conn.advance_una_inner
   count_walk
 

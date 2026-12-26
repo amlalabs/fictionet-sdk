@@ -11,6 +11,7 @@ public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_user_timeout_deadline
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_passive
+public import FictionetLayerTcp.Groups.alive_Conn_undelivered
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -65,19 +66,24 @@ def alive.Conn.user_timeout_deadline
         (self.incarnation.send.una > self.incarnation.send.iss)
       then ok seq.FAR
       else
-        if self.incarnation.send.max > self.incarnation.send.una
+        let b2 ←
+          alive.Conn.undelivered coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self
+        if b2
         then
-          let b2 ←
+          let b3 ←
             alive.Conn.half_open_passive coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self
-          if b2
+          if b3
           then
             alive.Conn.half_open_user_timeout_deadline
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
               coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
           else
-            ok (core.num.U64.saturating_add self.incarnation.outstanding_since
+            ok (core.num.U64.saturating_add
+              self.incarnation.retrans.retry_since
               self.settings.user_timeout_ms)
         else
           if (self.settings.keep_alive_ms != seq.FAR) &&

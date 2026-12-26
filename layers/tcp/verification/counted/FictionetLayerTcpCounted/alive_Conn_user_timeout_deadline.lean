@@ -4,6 +4,7 @@ public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 import all FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcpCounted.alive_Conn_half_open_passive
 public import FictionetLayerTcpCounted.alive_Conn_half_open_user_timeout_deadline
+public import FictionetLayerTcpCounted.alive_Conn_undelivered
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.seq_full_limit
 public import FictionetLayerTcpCounted.seq_max64
@@ -55,19 +56,24 @@ def alive.Conn.user_timeout_deadline
         (self.incarnation.send.una > self.incarnation.send.iss)
       then _root_.Counted.C.pure seq.FAR
       else
-        if self.incarnation.send.max > self.incarnation.send.una
+        let b2 ←
+          alive.Conn.undelivered coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self
+        if b2
         then
-          let b2 ←
+          let b3 ←
             alive.Conn.half_open_passive coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self
-          if b2
+          if b3
           then
             alive.Conn.half_open_user_timeout_deadline
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
               coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
           else
-            _root_.Counted.C.pure (core.num.U64.saturating_add self.incarnation.outstanding_since
+            _root_.Counted.C.pure (core.num.U64.saturating_add
+              self.incarnation.retrans.retry_since
               self.settings.user_timeout_ms)
         else
           if (self.settings.keep_alive_ms != seq.FAR) &&
@@ -94,6 +100,7 @@ theorem alive.Conn.user_timeout_deadline.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)  :
     Up (fictionet_layer_tcp.alive.Conn.user_timeout_deadline coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.user_timeout_deadline coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
+  have := @fictionet_layer_tcp.Counted.alive.Conn.undelivered.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_passive.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_user_timeout_deadline.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
@@ -109,6 +116,7 @@ theorem alive.Conn.user_timeout_deadline.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)  :
     Down (fictionet_layer_tcp.alive.Conn.user_timeout_deadline coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.user_timeout_deadline coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
+  have := @fictionet_layer_tcp.Counted.alive.Conn.undelivered.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_passive.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_user_timeout_deadline.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down

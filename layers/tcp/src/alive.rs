@@ -34,7 +34,9 @@
 //! which is no earlier than the last segment heard or sent.
 
 use crate::assemble::Run;
-use crate::conn::{Answered, COLD_DEFERRED, CloseReport, Conn, Idle, KeepAlive, State};
+use crate::conn::{
+    Answered, COLD_DEFERRED, CloseReport, Conn, FirstHandoff, Idle, KeepAlive, State,
+};
 use crate::output::Plan;
 use crate::seq::{FAR, full_limit, max64, min64, reached};
 use crate::user::CallError;
@@ -86,7 +88,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.probes_unanswered = 0;
         self.incarnation.keep_alive_owed = KeepAlive::No;
         self.incarnation.probe_answered = Answered::No;
-        self.incarnation.outstanding_since = now;
         self.arm_idle();
     }
 
@@ -187,13 +188,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if (self.incarnation.send.window == 0) & matches!(answered, Answered::Yes) & synchronized {
             return FAR;
         }
-        if self.incarnation.send.max > self.incarnation.send.una {
+        if self.undelivered() {
             if self.half_open_passive() {
                 return self.half_open_user_timeout_deadline();
             }
             return self
                 .incarnation
-                .outstanding_since
+                .retrans
+                .retry_since
                 .saturating_add(self.settings.user_timeout_ms);
         }
         if (self.settings.keep_alive_ms != FAR) & (self.incarnation.probes_unanswered >= 2) {
@@ -208,6 +210,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return max64(by_idle, by_rto);
         }
         FAR
+    }
+
+    /// Whether a SYN, text or a FIN waits for its acknowledgment, or for the
+    /// layer below to take it for the first time.
+    const fn undelivered(&self) -> bool {
+        (self.incarnation.send.max > self.incarnation.send.una)
+            | matches!(
+                self.incarnation.retrans.first_handoff,
+                FirstHandoff::Deferred
+            )
     }
 
     /// A connection in SYN-RECEIVED from a passive OPEN that goes back to
@@ -228,7 +240,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         let over = self
             .incarnation
-            .outstanding_since
+            .retrans
+            .retry_since
             .saturating_add(self.settings.user_timeout_ms);
         if (self.incarnation.send.next > self.incarnation.send.una)
             | ((self.incarnation.cold_mask & COLD_DEFERRED) != 0)
@@ -263,8 +276,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let ends = self.half_open_passive()
             & (self.settings.user_timeout_ms != FAR)
             & (self.incarnation.retrans.retransmissions != 0)
-            & (self.incarnation.send.max > self.incarnation.send.una)
-            & (crate::seq::sub0(now, self.incarnation.outstanding_since)
+            & self.undelivered()
+            & (crate::seq::sub0(now, self.incarnation.retrans.retry_since)
                 >= self.settings.user_timeout_ms);
         if ends {
             self.delete_timed_out(CloseReport::UserTimeout);
@@ -295,12 +308,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.keep_alive_from = now;
         self.incarnation.probes_unanswered = 0;
         self.incarnation.keep_alive_owed = KeepAlive::No;
-        self.incarnation.outstanding_since =
-            if self.incarnation.send.max > self.incarnation.send.una {
-                self.incarnation.retrans.una_since
-            } else {
-                now
-            };
     }
 
     /// Sets the keep-alive interval to `interval_ms`, `FAR` for off.
@@ -330,12 +337,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub(crate) const fn set_user_timeout(&mut self, timeout_ms: u64) {
         self.start_keeping();
         if self.settings.user_timeout_ms == FAR {
-            self.incarnation.outstanding_since =
-                if self.incarnation.send.max > self.incarnation.send.una {
-                    self.incarnation.retrans.una_since
-                } else {
-                    self.now
-                };
             self.incarnation.last_heard = self.now;
         }
         self.settings.user_timeout_ms = clamp_idle_ms(timeout_ms);
@@ -364,11 +365,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.keep_alive_from = now;
             self.incarnation.last_keep_alive = now;
         }
-        let flags = plan.flags & (crate::arrive::SYN | crate::arrive::FIN);
-        let occupies = (plan.text > 0) | (flags != 0);
-        if occupies & (self.incarnation.send.max == self.incarnation.send.una) {
-            self.incarnation.outstanding_since = now;
-        }
     }
 
     /// A processed acknowledgment arrived while the peer's window was or
@@ -396,7 +392,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if self.incarnation.send.max != self.incarnation.send.una {
             self.incarnation.retrans.una_since = self.now;
         }
-        self.incarnation.outstanding_since = self.now;
         // R1 is counted per stall (RFC 1122 4.2.3.5): the stall restarts.
         self.incarnation.retrans.r1_advised = false;
         self.incarnation.retrans.probe_since = FAR;
@@ -419,18 +414,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             )
             & !zwp_answered
             & !(self.half_open_passive() & (self.incarnation.retrans.retransmissions == 0))
-            & (self.incarnation.send.max > self.incarnation.send.una)
-            & (crate::seq::sub0(now, self.incarnation.outstanding_since)
+            & self.undelivered()
+            & (crate::seq::sub0(now, self.incarnation.retrans.retry_since)
                 >= self.settings.user_timeout_ms);
         let ut_due = reached(self.incarnation.user_timeout_at, now) | ut_at_far;
         if !reached(self.incarnation.timers.idle, now) && !ut_due {
             return false;
         }
         if ut_due {
-            if zwp_answered {
-                self.incarnation.outstanding_since = now;
-            } else {
-                let report = if self.incarnation.send.max > self.incarnation.send.una {
+            if !zwp_answered {
+                let report = if self.undelivered() {
                     CloseReport::UserTimeout
                 } else {
                     CloseReport::Aborted

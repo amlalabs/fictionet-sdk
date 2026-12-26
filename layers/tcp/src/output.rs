@@ -1951,6 +1951,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             } else {
                 deadline
             });
+            if self.idle_on() {
+                self.arm_idle();
+            }
         }
     }
 

@@ -31,39 +31,20 @@ def alive.Conn.start_keeping
   if b
   then _root_.Counted.C.pure self
   else
-    if self.incarnation.send.max > self.incarnation.send.una
-    then
-      _root_.Counted.C.pure
-        {
-          self
-            with
-            incarnation :=
-              {
-                self.incarnation
-                  with
-                  keep_alive_owed := conn.KeepAlive.No,
-                  probes_unanswered := 0#u8,
-                  last_heard := self.now,
-                  keep_alive_from := self.now,
-                  outstanding_since := self.incarnation.retrans.una_since
-              }
-        }
-    else
-      _root_.Counted.C.pure
-        {
-          self
-            with
-            incarnation :=
-              {
-                self.incarnation
-                  with
-                  keep_alive_owed := conn.KeepAlive.No,
-                  probes_unanswered := 0#u8,
-                  last_heard := self.now,
-                  keep_alive_from := self.now,
-                  outstanding_since := self.now
-              }
-        }
+    _root_.Counted.C.pure
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                keep_alive_owed := conn.KeepAlive.No,
+                probes_unanswered := 0#u8,
+                last_heard := self.now,
+                keep_alive_from := self.now
+            }
+      }
 
 theorem alive.Conn.start_keeping.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef

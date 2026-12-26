@@ -24,23 +24,11 @@ def alive.Conn.idle_sent
   := counted_do
   _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (plan.flags &&& arrive.FIN))
-  let (ka, i1, i2, i3) ←
-    if ((plan.seq < self.incarnation.send.una) && (plan.text = 0#u64)) && (i =
-      0#u8)
-    then
-      counted_do
-      let i4 ←
-        _root_.Counted.lift (lift (core.num.U8.saturating_add self.incarnation.probes_unanswered
-          1#u8))
-      _root_.Counted.C.pure (conn.KeepAlive.No, i4, now, now)
-    else
-      _root_.Counted.C.pure (self.incarnation.keep_alive_owed, self.incarnation.probes_unanswered,
-        self.incarnation.keep_alive_from, self.incarnation.last_keep_alive)
-  let i4 ← _root_.Counted.lift (lift (arrive.SYN ||| arrive.FIN))
-  let flags ← _root_.Counted.lift (lift (plan.flags &&& i4))
-  if ((plan.text > 0#u64) || (flags != 0#u8)) && (self.incarnation.send.max =
-    self.incarnation.send.una)
+  if ((plan.seq < self.incarnation.send.una) && (plan.text = 0#u64)) && (i =
+    0#u8)
   then
+    let i1 ←
+      _root_.Counted.lift (lift (core.num.U8.saturating_add self.incarnation.probes_unanswered 1#u8))
     _root_.Counted.C.pure
       {
         self
@@ -49,28 +37,13 @@ def alive.Conn.idle_sent
             {
               self.incarnation
                 with
-                keep_alive_owed := ka,
+                keep_alive_owed := conn.KeepAlive.No,
                 probes_unanswered := i1,
-                keep_alive_from := i2,
-                last_keep_alive := i3,
-                outstanding_since := now
+                keep_alive_from := now,
+                last_keep_alive := now
             }
       }
-  else
-    _root_.Counted.C.pure
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                keep_alive_owed := ka,
-                probes_unanswered := i1,
-                keep_alive_from := i2,
-                last_keep_alive := i3
-            }
-      }
+  else _root_.Counted.C.pure self
 
 theorem alive.Conn.idle_sent.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef

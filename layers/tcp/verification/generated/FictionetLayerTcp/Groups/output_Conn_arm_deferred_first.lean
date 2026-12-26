@@ -7,10 +7,11 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
+public import FictionetLayerTcp.Groups.alive_Conn_arm_idle
 public import FictionetLayerTcp.Groups.output_Plan
-public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.seq_reached
+public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -125,57 +126,79 @@ def output.Conn.arm_deferred_first
               let deadline ← lift (core.num.U64.saturating_add now i4)
               if self.incarnation.ecn.timer_hold
               then
-                conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst
-                  {
-                    self
-                      with
-                      incarnation :=
-                        {
-                          self.incarnation
-                            with
-                            state := s,
-                            timers :=
-                              { self.incarnation.timers with persist := i3 },
-                            retrans :=
-                              {
-                                self.incarnation.retrans
-                                  with
-                                  retry_since := now,
-                                  probe_since := i2,
-                                  retransmissions := 0#u8,
-                                  first_handoff := conn.FirstHandoff.Deferred,
-                                  r1_advised := false
-                              }
-                        }
-                  } self.incarnation.timers.retransmit
+                let self1 ←
+                  conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
+                    {
+                      self
+                        with
+                        incarnation :=
+                          {
+                            self.incarnation
+                              with
+                              state := s,
+                              timers :=
+                                { self.incarnation.timers with persist := i3 },
+                              retrans :=
+                                {
+                                  self.incarnation.retrans
+                                    with
+                                    retry_since := now,
+                                    probe_since := i2,
+                                    retransmissions := 0#u8,
+                                    first_handoff := conn.FirstHandoff.Deferred,
+                                    r1_advised := false
+                                }
+                          }
+                    } self.incarnation.timers.retransmit
+                let b3 ←
+                  alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst self1
+                if b3
+                then
+                  alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst self1
+                else ok self1
               else
-                conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst
-                  {
-                    self
-                      with
-                      incarnation :=
-                        {
-                          self.incarnation
-                            with
-                            state := s,
-                            timers :=
-                              { self.incarnation.timers with persist := i3 },
-                            retrans :=
-                              {
-                                self.incarnation.retrans
-                                  with
-                                  retry_since := now,
-                                  probe_since := i2,
-                                  retransmissions := 0#u8,
-                                  first_handoff := conn.FirstHandoff.Deferred,
-                                  r1_advised := false
-                              }
-                        }
-                  } deadline
+                let self1 ←
+                  conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
+                    {
+                      self
+                        with
+                        incarnation :=
+                          {
+                            self.incarnation
+                              with
+                              state := s,
+                              timers :=
+                                { self.incarnation.timers with persist := i3 },
+                              retrans :=
+                                {
+                                  self.incarnation.retrans
+                                    with
+                                    retry_since := now,
+                                    probe_since := i2,
+                                    retransmissions := 0#u8,
+                                    first_handoff := conn.FirstHandoff.Deferred,
+                                    r1_advised := false
+                                }
+                          }
+                    } deadline
+                let b3 ←
+                  alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst self1
+                if b3
+                then
+                  alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst self1
+                else ok self1
             else
               ok
                 {

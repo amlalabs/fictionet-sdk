@@ -96,7 +96,7 @@ fn a_user_timeout_still_to_come_leaves_a_connection_that_waits_below() {
     assert_eq!(w.hosts[0].row_state(0), None, "1002 ms after 1000");
 }
 
-/// The segment that waits below in `ends_unsent`.
+/// The segment that waits below in [`ends_unsent`].
 #[derive(Clone, Copy, Debug)]
 enum First {
     Syn,
@@ -106,9 +106,10 @@ enum First {
 }
 
 /// `first` is put off at each time the host asks for, from the time it is
-/// made. The connection ends 1500 ms after that time, whether the user timeout
-/// was set before (`early`) or after the segment was put off.
-fn ends_unsent(first: First, early: bool) {
+/// made until it `goes`, if it does, and it is not answered. The connection
+/// ends 1500 ms after it was made, whether the user timeout was set before
+/// (`early`) or after the segment was put off.
+fn ends_unsent(first: First, early: bool, goes: Option<u64>) {
     let (mut w, name) = match first {
         First::Syn | First::SynAck => dial(),
         First::Text | First::Fin => open(),
@@ -149,6 +150,11 @@ fn ends_unsent(first: First, early: bool) {
     if !early {
         let _ = w.call(host, set);
     }
+    if let Some(goes) = goes {
+        w.now = goes;
+        let _ = w.send_one(host).expect("the segment");
+        assert_eq!(w.send_one(host), None);
+    }
     while w.hosts[host].row_state(0).is_some() {
         assert!(
             w.now < 2500,
@@ -170,7 +176,18 @@ fn ends_unsent(first: First, early: bool) {
 fn a_user_timeout_ends_a_connection_whose_first_segment_never_went() {
     for first in [First::Syn, First::SynAck, First::Text, First::Fin] {
         for early in [true, false] {
-            ends_unsent(first, early);
+            ends_unsent(first, early, None);
+        }
+    }
+}
+
+/// The same limit holds when the layer below takes the segment 500 ms after
+/// it was made: the wait is part of the timeout period.
+#[test]
+fn a_user_timeout_counts_the_wait_of_a_first_segment_below() {
+    for first in [First::Syn, First::SynAck, First::Text, First::Fin] {
+        for early in [true, false] {
+            ends_unsent(first, early, Some(1500));
         }
     }
 }

@@ -38,38 +38,19 @@ def alive.Conn.start_keeping
   if b
   then ok self
   else
-    if self.incarnation.send.max > self.incarnation.send.una
-    then
-      ok
-        {
-          self
-            with
-            incarnation :=
-              {
-                self.incarnation
-                  with
-                  keep_alive_owed := conn.KeepAlive.No,
-                  probes_unanswered := 0#u8,
-                  last_heard := self.now,
-                  keep_alive_from := self.now,
-                  outstanding_since := self.incarnation.retrans.una_since
-              }
-        }
-    else
-      ok
-        {
-          self
-            with
-            incarnation :=
-              {
-                self.incarnation
-                  with
-                  keep_alive_owed := conn.KeepAlive.No,
-                  probes_unanswered := 0#u8,
-                  last_heard := self.now,
-                  keep_alive_from := self.now,
-                  outstanding_since := self.now
-              }
-        }
+    ok
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                keep_alive_owed := conn.KeepAlive.No,
+                probes_unanswered := 0#u8,
+                last_heard := self.now,
+                keep_alive_from := self.now
+            }
+      }
 
 end fictionet_layer_tcp
