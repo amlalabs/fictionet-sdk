@@ -35,6 +35,11 @@ structure EgressStepsKeep (Q : iface.InterfaceOf R MB → D → Prop) (isIp : Bo
   lower_step : ∀ {s : iface.InterfaceOf R MB} {stack : Stack R MB} {dev dev' : D} {went : iface.Went},
     iface.egress.InterfaceOf.lower_step driver s.stack now dev = ok (went, stack, dev') →
       Q s dev → Q { s with stack } dev'
+
+/-- The turn of the lookups at the end of a phase keeps `Q` too. -/
+structure EgressPhaseKeep (Q : iface.InterfaceOf R MB → D → Prop) (isIp : Bool) (driver : device.Device D)
+    (now : time.Instant) (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop
+    extends EgressStepsKeep Q isIp driver now tcp udp where
   lookups : ∀ {s s' : iface.InterfaceOf R MB} {dev : D}, LookupsTold s s' → Q s dev → Q s' dev
 
 /-- `Q` holds, or held before the one end of the reassemblies past their deadline that follows a drain into a
@@ -155,8 +160,12 @@ theorem rounds (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : S
   | stop done => exact keep.round done holds
   | next advanced _ ih => exact ih (keep.round advanced holds)
 
+end EgressStepsKeep
+
+namespace EgressPhaseKeep
+
 /-- A phase that resumes keeps `Q`, and one that stops ends with it. -/
-theorem phase (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : State} {before changed resume : Bool}
+theorem phase (keep : EgressPhaseKeep Q isIp driver now tcp udp) {start out : State} {before changed resume : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     (holds : Q start.ifaceState start.dev) :
     EgressEndsWith Q out.ifaceState out.dev ∧ (resume = true → Q out.ifaceState out.dev) := by
@@ -173,7 +182,7 @@ theorem phase (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : St
 
 section Loop
 
-variable (keep : EgressStepsKeep Q isIp driver now tcp udp)
+variable (keep : EgressPhaseKeep Q isIp driver now tcp udp)
   (pull : ∀ {s s' : iface.InterfaceOf R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {quiet : Bool} {dev : D},
     iface.InterfaceOf.pull_phase tcp udp s set = ok (quiet, s', set') → Q s dev → Q s' dev)
@@ -198,12 +207,12 @@ theorem loop {start out : State} {before changed : Bool}
 
 end Loop
 
-end EgressStepsKeep
+end EgressPhaseKeep
 
 /-- The steps and the end of the reassemblies past their deadline each keep `Q`: a whole loop keeps it. -/
 structure EgressLoopKeep (Q : iface.InterfaceOf R MB → D → Prop) (isIp : Bool) (driver : device.Device D)
     (now : time.Instant) (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop
-    extends EgressStepsKeep Q isIp driver now tcp udp where
+    extends EgressPhaseKeep Q isIp driver now tcp udp where
   expire : ∀ {s : iface.InterfaceOf R MB} {ip : StackEffect.StackIp R MB} {dev : D},
     fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) s.stack.ip s.stack.last_now = ok ip →
       Q s dev → Q { s with stack := { s.stack with ip } } dev
@@ -221,7 +230,7 @@ private theorem ends (keep : EgressLoopKeep Q isIp driver now tcp udp) {s : ifac
 theorem phase (keep : EgressLoopKeep Q isIp driver now tcp udp) {start out : State} {before changed resume : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev :=
-  keep.ends (keep.toEgressStepsKeep.phase run holds).1
+  keep.ends (keep.toEgressPhaseKeep.phase run holds).1
 
 /-- The whole loop, when a pull phase keeps `Q` too. -/
 theorem loop (keep : EgressLoopKeep Q isIp driver now tcp udp)
@@ -231,7 +240,7 @@ theorem loop (keep : EgressLoopKeep Q isIp driver now tcp udp)
     {start out : State} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed)
     (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev :=
-  keep.ends (keep.toEgressStepsKeep.loop pull run holds)
+  keep.ends (keep.toEgressPhaseKeep.loop pull run holds)
 
 end EgressLoopKeep
 

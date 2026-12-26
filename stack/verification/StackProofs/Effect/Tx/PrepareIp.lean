@@ -55,6 +55,16 @@ theorem askRetry_ran {s asked : Stack R MB} {request : fictionet_interface_packe
   · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj rest
     exact .inr ⟨rfl, rfl⟩
 
+/-- A turn that the lookups have stays theirs. -/
+theorem askRetry_keeps_now {s asked : Stack R MB} {request : fictionet_interface_packets.Frame U32}
+    {retry : Option layer.Retry} (ran : askRetry s request = ok (asked, retry)) (turn : s.lookups = .Now) :
+    asked.lookups = .Now := by
+  unfold askRetry at ran
+  rw [puts_off_eq, ite_eq_left turn, bind_ok] at ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  exact turn
+
 /-- The exact IP preparation, including Link retry and terminal refusal. -/
 theorem prepare_ip_eq (s : Stack R MB) :
     tx.Stack.prepare_ip s = (do

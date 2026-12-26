@@ -1,8 +1,9 @@
 import StackProofs.Top.Glue.PollUdpSourceCacheIngress
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Effect.Stack.SyncLinkDue
+import StackProofs.Effect.Tx.PrepareIp
 
-/-! Native lower egress preserves the UDP source cache and whose turn it is. -/
+/-! Native lower egress preserves the UDP source cache, whose turn it is, and the turn that the lookups have. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -12,18 +13,32 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize} {D : Type}
 
+/-- What a step of egress leaves of the stack: the copy that UDP reads, and the turn of the lookups once they have
+it. -/
+structure SendKept (before out : Stack R MB) : Prop where
+  cache : UdpSourceCacheEq before out
+  lookups : before.lookups = .Now → out.lookups = .Now
+
+theorem SendKept.trans {before mid out : Stack R MB} (next : SendKept mid out) (prior : SendKept before mid) :
+    SendKept before out :=
+  ⟨next.cache.trans prior.cache, next.lookups ∘ prior.lookups⟩
+
+theorem sync_link_due_send_kept {before out : Stack R MB} (run : Stack.sync_link_due before = ok out) :
+    SendKept before out := by
+  rw [StackEffect.sync_link_due_run] at run
+  cases Library.ok_inj run; exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
+
 /-- What the lower layers' output leaves of the stack. -/
 private abbrev LowerKept (before out : Stack R MB) : Prop :=
-  UdpSourceCacheEq before out ∧ out.turn = before.turn
+  SendKept before out ∧ out.turn = before.turn
 
 private theorem LowerKept.trans {before mid out : Stack R MB} (next : LowerKept mid out)
     (prior : LowerKept before mid) : LowerKept before out :=
   ⟨next.1.trans prior.1, next.2.trans prior.2⟩
 
 private theorem sync_link_due_kept {before out : Stack R MB} (run : Stack.sync_link_due before = ok out) :
-    LowerKept before out := by
-  rw [StackEffect.sync_link_due_run] at run
-  cases Library.ok_inj run; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+    LowerKept before out :=
+  ⟨sync_link_due_send_kept run, by rw [StackEffect.sync_link_due_run] at run; cases Library.ok_inj run; rfl⟩
 
 local macro "popResult" h:ident : tactic =>
   `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
@@ -45,17 +60,27 @@ private theorem prepare_link_keeps_cache {before out : Stack R MB} {plan : Optio
 
 private theorem prepare_ip_keeps_cache {before out : Stack R MB} {plan : Option tx.IpStep}
     (returned : tx.Stack.prepare_ip before = ok (plan, out)) : LowerKept before out := by
-  unfold tx.Stack.prepare_ip at returned
+  rw [StackEffect.Tx.prepare_ip_eq] at returned
   obtain ⟨⟨next, _⟩, _, rest⟩ := Library.bind_ok_inv returned
   cases next with
-  | none => cases (Library.ok_pair_inj rest).2; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+  | none => cases (Library.ok_pair_inj rest).2; exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl⟩
   | some _ =>
-    popPairResult rest
-    obtain ⟨⟨_, _, _⟩, _, rest⟩ := Library.bind_ok_inv rest
+    obtain ⟨⟨sending, _⟩, _, rest⟩ := Library.bind_ok_inv rest
+    obtain ⟨⟨left, _⟩, asked, rest⟩ := Library.bind_ok_inv rest
     obtain ⟨_, refresh, rest⟩ := Library.bind_ok_inv rest
     cases (Library.ok_pair_inj rest).2
-    have kept := sync_link_due_kept refresh
-    exact kept
+    refine (sync_link_due_kept refresh).trans ?_
+    cases sending with
+    | Now _ =>
+      popResult asked; popResult asked
+      cases Library.ok_inj asked; exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl⟩
+    | Never _ => popResult asked; cases Library.ok_inj asked; exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl⟩
+    | Later =>
+      obtain ⟨⟨_, _⟩, retried, asked⟩ := Library.bind_ok_inv asked
+      cases Library.ok_inj asked
+      have now := StackEffect.Tx.askRetry_keeps_now retried
+      obtain ⟨_, _, rfl⟩ | ⟨rfl, _⟩ := StackEffect.Tx.askRetry_ran retried <;>
+        exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, now⟩, rfl⟩
 
 private theorem prepare_lower_ip_keeps_cache {before out : Stack R MB} {plan : Option tx.LowerStep}
     (returned : tx.Stack.prepare_lower_ip before = ok (plan, out)) : LowerKept before out := by
@@ -73,7 +98,7 @@ private theorem prepare_lower_ip_keeps_cache {before out : Stack R MB} {plan : O
       obtain ⟨afterRetry, deferred, rest⟩ := Library.bind_ok_inv rest
       have retryKept : LowerKept afterLink afterRetry := by
         cases retry with
-        | none => cases Library.ok_inj deferred; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+        | none => cases Library.ok_inj deferred; exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl⟩
         | some _ =>
           obtain ⟨⟨timed, _⟩, clock, deferred⟩ := Library.bind_ok_inv deferred
           have same : timed = afterLink := by
@@ -86,7 +111,7 @@ private theorem prepare_lower_ip_keeps_cache {before out : Stack R MB} {plan : O
           subst timed
           popResult deferred
           cases Library.ok_inj deferred
-          exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+          exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl⟩
       cases next <;> cases (Library.ok_pair_inj rest).2 <;>
         exact retryKept.trans ((prepare_link_keeps_cache preparedLink).trans kept)
 
@@ -128,7 +153,7 @@ private theorem prepare_lower_kept {before out : Stack R MB} {plan : Option tx.L
       rw [ite_eq_right Bool.false_ne_true] at rest
       popResult rest
       cases (Library.ok_pair_inj rest).2
-      exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+      exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl⟩
 
 private theorem emit_lower_kept
     {before out : Stack R MB} {step : tx.LowerStep} {buffer written : Slice U8}
@@ -149,7 +174,7 @@ private theorem emit_lower_kept
       have kept := sync_link_due_kept refresh
       exact kept
     · cases (Library.ok_pair_inj returned).1
-      exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+      exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl⟩
   | Ip _ =>
     unfold tx.Stack.emit_ip at returned
     dsimp only at returned
@@ -161,7 +186,7 @@ private theorem emit_lower_kept
       have kept := sync_link_due_kept refresh
       exact kept
     · cases (Library.ok_pair_inj returned).1
-      exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+      exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl⟩
 
 private theorem lower_step_kept {driver : device.Device D} {now : time.Instant}
     {before out : Stack R MB} {dev dev' : D} {went : iface.Went}
@@ -200,7 +225,12 @@ private theorem lower_drain_kept {driver : device.Device D} {now : time.Instant}
 theorem lower_step_keeps_udp_source_fields {driver : device.Device D} {now : time.Instant}
     {before out : Stack R MB} {dev dev' : D} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.lower_step driver before now dev = ok (went, out, dev')) :
-    UdpSourceCacheEq before out := (lower_step_kept returned).1
+    UdpSourceCacheEq before out := (lower_step_kept returned).1.cache
+
+theorem lower_step_keeps_lookups_now {driver : device.Device D} {now : time.Instant}
+    {before out : Stack R MB} {dev dev' : D} {went : iface.Went}
+    (returned : iface.egress.InterfaceOf.lower_step driver before now dev = ok (went, out, dev')) :
+    before.lookups = .Now → out.lookups = .Now := (lower_step_kept returned).1.lookups
 
 theorem lower_step_keeps_turn {driver : device.Device D} {now : time.Instant}
     {before out : Stack R MB} {dev dev' : D} {went : iface.Went}

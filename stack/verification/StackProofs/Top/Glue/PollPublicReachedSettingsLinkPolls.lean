@@ -371,9 +371,9 @@ theorem udp_step_keeps_link (K : LinkSendKeeps Kept)
 
 /-- What Link's calls keep, the steps of an egress loop keep. -/
 theorem LinkSends.steps (K : LinkSends Kept) {isIp : Bool} :
-    EgressStepsKeep (fun (s : iface.InterfaceOf R MB) _ => Kept s.stack.last_now s.stack.link)
+    EgressPhaseKeep (fun (s : iface.InterfaceOf R MB) _ => Kept s.stack.last_now s.stack.link)
       isIp driver now tcp udp :=
-  ⟨⟨tcp_step_keeps_link K.toLinkSendKeeps, udp_step_keeps_link K.toLinkSendKeeps⟩, lower_step_keeps_link K,
+  ⟨⟨⟨tcp_step_keeps_link K.toLinkSendKeeps, udp_step_keeps_link K.toLinkSendKeeps⟩, lower_step_keeps_link K⟩,
     fun ⟨_, _, same, _⟩ kept => same ▸ kept⟩
 
 private theorem egress_loop_keeps_link (K : LinkSends Kept) {isIp udpEmpty : Bool} {start out : State}

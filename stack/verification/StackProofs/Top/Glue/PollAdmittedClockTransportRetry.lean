@@ -74,12 +74,12 @@ theorem AdmittedNativePollReady.of_transport_step
   cases turn with
   | First =>
     obtain ⟨lower, _, clock⟩ := tcp_step_keeps_ready isIp driver tcp udp step ready.lowerReady
-    obtain ⟨sources, addresses, _⟩ := tcp_step_keeps_cache step
+    obtain ⟨sources, addresses, _⟩ := (tcp_step_send_kept step).cache
     exact ⟨⟨tcp_step_keeps_prefixUdp ready.socketsReady step, lower, clock ▸ ready.lastNowLeMax,
       ready.udpSources.of_cache_eq sources addresses⟩, clock⟩
   | Second =>
     obtain ⟨lower, _, clock⟩ := udp_step_keeps_ready isIp driver tcp udp step ready.lowerReady
-    obtain ⟨sources, addresses, _⟩ := udp_step_keeps_cache step
+    obtain ⟨sources, addresses, _⟩ := (udp_step_send_kept step).cache
     exact ⟨⟨udp_step_keeps_prefixUdp udpRows ready.socketsReady step, lower, clock ▸ ready.lastNowLeMax,
       ready.udpSources.of_cache_eq sources addresses⟩, clock⟩
 

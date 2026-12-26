@@ -77,7 +77,7 @@ private def Silent (driver : device.Device D) (dev₀ : D) (s : iface.InterfaceO
   BareOwes [] s.stack ∧ ∃ calls, Asked driver dev₀ calls dev ∧ NoIcmp4 calls
 
 private theorem silent_kept (dev₀ : D) :
-    EgressStepsKeep (R := R) (MB := MB) (Silent driver dev₀) true driver now tcp udp where
+    EgressPhaseKeep (R := R) (MB := MB) (Silent driver dev₀) true driver now tcp udp where
   lower_step ran := fun ⟨owes, calls, asked, none_⟩ => by
     obtain ⟨_, more, left, order, ⟨sent, all, wrote⟩, owes, -⟩ := owed_lower_step owes ran
     obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp all.symm
