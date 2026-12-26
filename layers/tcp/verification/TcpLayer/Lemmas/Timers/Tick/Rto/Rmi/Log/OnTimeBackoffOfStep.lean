@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.SynExpiry
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Close.Helpers.OnTimeOfCloseAbortStep
@@ -340,6 +341,29 @@ theorem rtoAfter_backoff (p : RtoProfile) (a : Agreed) (tr : List (Entry M)) (t 
   rcases hk with ⟨c, rfl⟩ | rfl | rfl | rfl <;> intro hest <;> dsimp only <;>
     simp only [hest, Bool.and_assoc, Bool.and_not_self, Bool.and_false, Bool.false_eq_true,
       ↓reduceIte]
+
+open fictionet_layer_tcp TcpProtoSpec.HostCalls in
+/-- After the expiry, the other backoff entries preserve its new deadline. -/
+theorem syn_expiry_backoff {B E : Type} {row next : conn.Conn B E} {inc inc' : Inc M}
+    {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool}
+    (before : TcpLayerSynExpiry.Row row inc)
+    (live : row.state ≠ .Closed) (connected : row.state ≠ .Listen)
+    (log : entries inc'.log = entries inc.log ++ rtoBackoffEntries t cong cr na rep)
+    (agreed : inc'.agreed = inc.agreed)
+    (finite : row.timers.retransmit ≠ seq.FAR) (due : row.timers.retransmit.val ≤ t)
+    (rto : (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).rto ≤ next.rtt.rto.val)
+    (deadline : next.timers.retransmit.val = min (t + next.rtt.rto.val) seq.FAR.val) :
+    TcpLayerSynExpiry.Row next inc' := by
+  have opened := TcpLayerSynExpiry.activeOpen_frame log (by
+    cases cong <;> cases cr <;> cases na <;> cases rep <;> rfl)
+  refine before.extend live connected log agreed opened fun _ past timer => ?_
+  rw [agreed, log, rtoAfter_backoff] at rto
+  obtain ⟨elapsed, rearmed⟩ := TcpLayerSynExpiry.expire past timer finite due rto (.inr deadline.ge)
+  rw [append_backoff_eq]
+  refine ⟨elapsed.append_nonexpiries (fun e he _ => ?_), rearmed.append_frame (fun e he _ => ?_) ?_⟩
+  · rcases restKind_of_mem he with ⟨_, rfl⟩ | rfl | rfl | rfl <;> exact nofun
+  · rcases restKind_of_mem he with ⟨_, rfl⟩ | rfl | rfl | rfl <;> exact id
+  · rw [← append_backoff_eq, rtoAfter_backoff]
 
 theorem wholeRto_backoff (p : RtoProfile) (a : Agreed) (tr : List (Entry M)) (t : Nat)
     (cong : Option CongestionVars) (cr na rep : Bool) :
