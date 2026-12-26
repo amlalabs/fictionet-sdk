@@ -651,12 +651,6 @@ fn icmp<'a, M: Memory>(
         return Arrival::Done;
     }
     if kind == 5 {
-        if host.icmp.len > 0 {
-            host.settle_owed(now);
-            if host.icmp.len > 0 {
-                return Arrival::Done;
-            }
-        }
         let now = host.tick(now);
         if host.routes4_len != 0 {
             host.set_now(now);

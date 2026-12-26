@@ -9,6 +9,7 @@ mod no_hangs;
 mod on_link6;
 mod pmtu6;
 mod receive_rules;
+mod redirect;
 mod route_clock;
 mod routed_answers;
 mod six;
