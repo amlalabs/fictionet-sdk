@@ -3,7 +3,7 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 /-! # The user timeout's deadline and the cold mask
 
 `userTimeoutDeadline` reads one bit of the cold mask, the mark of a segment
-the layer below put off, and only while something is outstanding.
+the layer below put off, and only while a segment is waiting for delivery or acknowledgment.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -24,14 +24,17 @@ theorem userTimeoutDeadline_mask {B E : Type} (row : conn.Conn B E) {mask : U8}
   have until_ : TcpEffect.resendUntil { row with incarnation.cold_mask := mask } = TcpEffect.resendUntil row :=
     TcpEffect.resendUntil_congr rfl rfl
   unfold userTimeoutDeadline
-  rw [left, passive, until_]
+  have waiting : TcpEffect.undelivered { row with incarnation.cold_mask := mask } =
+      TcpEffect.undelivered row := rfl
+  rw [waiting, left, passive, until_]
 
-/-- With nothing outstanding the deadline does not read the cold mask. -/
-theorem userTimeoutDeadline_mask_of_no_flight {B E : Type} (row : conn.Conn B E) (mask : U8)
-    (none : ¬ row.incarnation.send.una.val < row.incarnation.send.max.val) :
+/-- With nothing waiting for delivery or acknowledgment the deadline ignores the cold mask. -/
+theorem userTimeoutDeadline_mask_of_nothing_waiting {B E : Type} (row : conn.Conn B E) (mask : U8)
+    (none : TcpEffect.undelivered row = false) :
     userTimeoutDeadline { row with incarnation.cold_mask := mask } = userTimeoutDeadline row := by
   unfold userTimeoutDeadline
-  dsimp only [conn.Conn.send]
-  simp only [none, ↓reduceIte]
+  have waiting : TcpEffect.undelivered { row with incarnation.cold_mask := mask } =
+      TcpEffect.undelivered row := rfl
+  simp only [waiting, none, Bool.false_eq_true, ↓reduceIte]
 
 end TcpLayerTopInv
