@@ -3,7 +3,11 @@ import StackProofs.Top.Accept.FinalStands
 /-! # OPEN: `PollDoes` of one call
 
 NOT PROVED. `late` is the field of `PollDoes` for a poll in which the device refused a frame: false of the code, which then
-runs neither IP's timers nor TCP's behind that frame. Nothing else is in this file.
+runs neither IP's timers nor TCP's behind that frame. It is also FALSE AS TYPED (#1457): `recordsSeen` never holds Link's
+`deferred`, since the stack does not tell Link that the device refused a frame, and without it `Late.link` counts a frame that
+was due and could not go. The text can be met by records that end such a poll with Link's `deferred`; `late` is to be stated
+for those, and what later polls then ask of that record is not proved. `Late.ended` waits for #1456. Nothing else is in this
+file.
 
 The other fields of `PollDoes` are not here. `link`, `ip` and `tcp` are proved (`CallRan.allDoneLink`, `allDoneIp`,
 `allDoneTcp`). When the device took every frame, `late` rests on `not_late_at_rest` (`Stood.late`) and `left` on the lemmas of
