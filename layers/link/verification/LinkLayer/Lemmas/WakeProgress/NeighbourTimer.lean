@@ -140,13 +140,13 @@ theorem apply6_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Sta
       have found := (slice_index_ok_bounds s.nd.cache _ _ place.row).2
       obtain rfl := Option.some.inj (read.symm.trans found)
       obtain rfl := Library.ok_inj ((same_reach_spec _ _).symm.trans place.sameReach)
-      have still : apply6Moved false row (decide (row.entry.reach = en.reach)) = false := by
-        simp [apply6Moved, live, show en.reach = row.entry.reach from reach]
       have solicits : apply6Solicits actions.solicit = true := by
-        cases solicit : actions.solicit <;> simp_all [apply6Solicits]
+        cases solicit : actions.solicit with
+        | Nothing => exact absurd solicit asks
+        | Multicast | Unicast => rfl
       refine ⟨?_, by simp [apply6WantNs, solicits]⟩
       cases place.stamp with
-      | stamp => simp [still]
+      | stamp => simp [apply6Moved, live, show row.entry.reach = en.reach from reach.symm]
       | keep => rfl
 
 theorem cacheSlotWeight_looks_le (row : nd.Neighbour6) (looks : row.entry.reach = .Incomplete ∨ row.entry.reach = .Probe) :
