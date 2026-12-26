@@ -51,7 +51,7 @@ theorem unsendable6_pure {s : ArrayLink} (pure : CachePure s) {place : Usize} {r
       | full room => exact .stays fun ends => absurd (ends.2 looked live) (Nat.not_lt.mpr room)
   | @ends told _ unsendable giveUp forget =>
     obtain ⟨_, _, emptied, forgot⟩ := forget6_fields forget
-    have ups := forgot.owed_up_len
+    have ups := congrArg UScalar.val forgot.owed_up_len
     cases (give_up_place_effect Mem s row true told).mp giveUp with
     | idle other =>
       exact .ends ⟨unsendable, fun looked live => absurd ⟨looked, live⟩ other⟩ emptied forgot.mono
@@ -117,9 +117,9 @@ theorem CachePass.refl (pure : CachePure s) (none : b ≤ a) : CachePass s s a b
   notices_eq := rfl
   owed_up_len_le := le_rfl
   others _ _ := rfl
-  passed _ _ from_ to := by omega
+  passed _ _ from_ below := by omega
   noop _ := rfl
-  active _ _ _ _ from_ to := by omega
+  active _ _ _ _ from_ below := by omega
 
 theorem CachePass.trans (first : CachePass s s₁ a b) (second : CachePass s₁ s₂ b d) (ab : a ≤ b) (bd : b ≤ d) :
     CachePass s s₂ a d where
@@ -132,23 +132,23 @@ theorem CachePass.trans (first : CachePass s s₁ a b) (second : CachePass s₁ 
   notices_eq := second.notices_eq.trans first.notices_eq
   owed_up_len_le := first.owed_up_len_le.trans second.owed_up_len_le
   others j outside := (second.others j (by omega)).trans (first.others j (by omega))
-  passed j row from_ to read held := by
+  passed j row from_ below read held := by
     by_cases before : j < b
     · rw [second.others j (by omega)] at read
       exact (first.passed j row from_ before read held).of_same second.now_eq second.own_eq second.own_len_eq
         second.retrans_ms_eq second.reachable_ms_eq second.owed_up_len_le
-    · exact second.passed j row (by omega) to read held
+    · exact second.passed j row (by omega) below read held
   noop calm := by
-    obtain rfl := first.noop fun j row from_ to => calm j row from_ (by omega)
-    exact second.noop fun j row from_ to => calm j row (by omega) to
-  active room same j row from_ to read live := by
+    obtain rfl := first.noop fun j row from_ below => calm j row from_ (by omega)
+    exact second.noop fun j row from_ below => calm j row (by omega) below
+  active room same j row from_ below read live := by
     have := first.owed_up_len_le
     have := second.owed_up_len_le
     by_cases before : j < b
     · obtain ⟨row', read', live'⟩ := first.active (by omega) (by omega) j row from_ before read live
       refine ⟨row', (second.others j (by omega)).trans read', live'.of_same second.now_eq second.own_eq
         second.own_len_eq second.retrans_ms_eq⟩
-    · exact second.active room (by omega) j row (by omega) to ((first.others j (by omega)).trans read)
+    · exact second.active room (by omega) j row (by omega) below ((first.others j (by omega)).trans read)
         (live.of_same first.now_eq first.own_eq first.own_len_eq first.retrans_ms_eq)
 
 /-- `unsendable6` after the row's own timer. -/
@@ -158,14 +158,14 @@ theorem unsendable6_pass {place : Usize} (inside : place.val < 8) (pure : CacheP
     (failed : row.address ≠ 0#u128 → row.failed = true → s.now.val + 1 < U64.max → s.now.val < row.deadline.val)
     (failedEnd : row.address ≠ 0#u128 → row.failed = true → U64.max ≤ s.now.val + 1 → U64.max - 1 ≤ row.deadline.val) :
     ∃ s', discovery.Link.unsendable6 Mem s s.now place = ok s' ∧ CachePass s s' place.val (place.val + 1) := by
-  have only {j : Nat} (from_ : place.val ≤ j) (to : j < place.val + 1) : j = place.val := by omega
+  have at_place {j : Nat} (from_ : place.val ≤ j) (below : j < place.val + 1) : j = place.val := by omega
   obtain ⟨s', run, steps⟩ := unsendable6_pure pure read
   refine ⟨s', run, ?_⟩
   cases steps with
   | stays goes_on =>
     refine { CachePass.refl pure le_rfl with others := fun _ _ => rfl, passed := ?_, active := ?_ }
-    · intro j other from_ to there held
-      obtain rfl := only from_ to
+    · intro j other from_ below there held
+      obtain rfl := at_place from_ below
       obtain rfl := Option.some.inj (read.symm.trans there)
       exact ⟨quiet held, failed held, failedEnd held, goes_on⟩
     · exact fun _ _ _ _ _ _ there live => ⟨_, there, live⟩
@@ -183,13 +183,13 @@ theorem unsendable6_pass {place : Usize} (inside : place.val < 8) (pure : CacheP
       owed_up_len_le := longer.1
       others := fun j outside => by rw [cache, List.getElem?_set_ne (by omega)]
       passed := ?_, noop := ?_, active := ?_ }
-    · intro j other from_ to there held
-      obtain rfl := only from_ to
+    · intro j other from_ below there held
+      obtain rfl := at_place from_ below
       obtain rfl := Option.some.inj (empty.symm.trans there)
       simp [no_neighbour6_eq] at held
     · exact fun calm => absurd ends (calm place.val row le_rfl (by omega) read (wanted ends.1.wants)).goes_on
-    · intro _ same j other from_ to there live
-      obtain rfl := only from_ to
+    · intro _ same j other from_ below there live
+      obtain rfl := at_place from_ below
       obtain rfl := Option.some.inj (read.symm.trans there)
       obtain ⟨alive, looks⟩ := pure.want_ns_live row (List.mem_of_getElem? read) live.1 ends.1.wants
       rcases looks with looked | probed
@@ -204,15 +204,15 @@ theorem unsendable6_pass {place : Usize} (inside : place.val < 8) (pure : CacheP
 theorem row_timers_pass {place : Usize} (inside : place.val < 8) (pure : CachePure s)
     (read : s.nd.cache.val[place.val]? = some row) :
     ∃ s', rowTimers s s.now place row = ok s' ∧ CachePass s s' place.val (place.val + 1) := by
-  have only {j : Nat} (from_ : place.val ≤ j) (to : j < place.val + 1) : j = place.val := by omega
+  have at_place {j : Nat} (from_ : place.val ≤ j) (below : j < place.val + 1) : j = place.val := by omega
   have member := List.mem_of_getElem? read
   by_cases held : row.address = 0#u128
   · refine ⟨s, ite_eq_left held, { CachePass.refl pure le_rfl with others := fun _ _ => rfl, passed := ?_, active := ?_ }⟩
     all_goals
       first
-        | intro j other from_ to there live
-        | intro _ _ j other from_ to there live
-      obtain rfl := only from_ to
+        | intro j other from_ below there live
+        | intro _ _ j other from_ below there live
+      obtain rfl := at_place from_ below
       obtain rfl := Option.some.inj (read.symm.trans there)
     · exact absurd held live
     · exact absurd held live.1
@@ -248,8 +248,8 @@ theorem row_timers_pass {place : Usize} (inside : place.val < 8) (pure : CachePu
         · exact timed.noop failed (here.quiet failed out.1)
         · exact absurd (here.failed failed) (Nat.not_lt.mpr out.2)
       exact pass.noop calm
-    · intro room same j other from_ to there live
-      obtain rfl := only from_ to
+    · intro room same j other from_ below there live
+      obtain rfl := at_place from_ below
       obtain rfl := Option.some.inj (read.symm.trans there)
       have grows := timed.owed_up_len_ge
       have grows' := pass.owed_up_len_le
@@ -257,9 +257,9 @@ theorem row_timers_pass {place : Usize} (inside : place.val < 8) (pure : CachePu
       · exact absurd later (Nat.not_lt.mpr out.2)
       by_cases quiet : LiveRowQuiet s row
       · obtain rfl := timed.noop alive quiet
-        exact pass.active room (by omega) _ row from_ to read ⟨held, .inr ⟨alive, looks⟩⟩
+        exact pass.active room (by omega) _ row from_ below read ⟨held, .inr ⟨alive, looks⟩⟩
       obtain ⟨new', there', held', alive', looks', stays⟩ := timed.active alive (by grind) (by omega) (by omega)
-      refine pass.active room (by omega) _ new' from_ to there' ⟨held', .inr ⟨alive', ?_⟩⟩
+      refine pass.active room (by omega) _ new' from_ below there' ⟨held', .inr ⟨alive', ?_⟩⟩
       sorry
   · obtain ⟨s', run, pass⟩ := unsendable6_pass inside pure read (fun _ => held)
       (fun _ alive waits => ?_) (fun _ failed _ => ?_) (fun _ failed _ => ?_)

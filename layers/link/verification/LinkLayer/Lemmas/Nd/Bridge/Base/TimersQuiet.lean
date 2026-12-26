@@ -273,7 +273,7 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} (m : 
       · obtain ⟨s₁, run, pass⟩ := row_timers_pass inside pure read
         have later (held : row.address ≠ 0#u128) (failed : row.failed = true) : s.now.val < row.deadline.val :=
           Nat.not_le.mp fun due => over ⟨held, failed, due⟩
-        obtain rfl := pass.noop fun j other from_ to there held => by
+        obtain rfl := pass.noop fun j other from_ below there held => by
           obtain rfl : j = place.val := by omega
           obtain rfl := Option.some.inj (read.symm.trans there)
           obtain ⟨still, goes_on⟩ := quiet _ row le_rfl inside read held
@@ -284,19 +284,19 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} (m : 
     obtain ⟨next, -, after⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := place) (y := 1#usize) (usize_add1_bound (by omega)))
     have after : next.val = place.val + 1 := by simpa using after
-    obtain ⟨s', rest, kept', inv', before, rows⟩ := ih inv₁ next (by omega) fun j row from_ to there held => by
+    obtain ⟨s', rest, kept', inv', before, rows⟩ := ih inv₁ next (by omega) fun j row from_ below there held => by
       rw [others j (by omega)] at there
-      obtain ⟨still, goes_on⟩ := quiet j row (by omega) to there held
+      obtain ⟨still, goes_on⟩ := quiet j row (by omega) below there held
       exact ⟨fun live waits => liveRowQuiet_mono (still live waits) kept.now kept.nd_retrans_ms kept.nd_reachable_ms
           (by rw [kept.owed_up_len]),
         fun ends => goes_on (ends.of_later kept.now kept.nd_own kept.nd_own_len kept.nd_retrans_ms
           (by rw [kept.owed_up_len]))⟩
     refine ⟨s', (LinkEffect.timers_loop1_next inside read run after).trans (kept.now ▸ rest), (kept.trans kept').mono,
-      inv', fun j to => (before j (by omega)).trans (others j (by omega)), fun j from_ to => ?_⟩
+      inv', fun j below => (before j (by omega)).trans (others j (by omega)), fun j from_ below => ?_⟩
     by_cases here_ : j = place.val
     · subst here_
       simpa only [QuietRow, before place.val (by omega)] using here
-    · simpa only [QuietRow, others j here_, kept.now] using rows j (by omega) to
+    · simpa only [QuietRow, others j here_, kept.now] using rows j (by omega) below
 
 /-- What `timers_quiescent_full` gives about `s'`, `es`, `q'`. -/
 structure TimersQuiescentFullPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
