@@ -121,10 +121,10 @@ theorem HostKept.refl (s : Tcp M Bf Rn Rw Ow) : HostKept mem s s :=
   ⟨.refl _, rfl, fun on => ⟨on, rfl⟩, fun on => ⟨on, fun _ => id⟩, id⟩
 
 /-- A host is plain whose table is kept, with the same resets. -/
-theorem PlainHost.kept (plain : PlainHost mem s) (table : TableKept mem s.rows s'.rows) (same : SameOwed s s') :
-    PlainHost mem s' where
+theorem PlainHost.kept (plain : PlainHost mem s) (table : TableKept mem s.rows s'.rows) (owed : s'.owed = s.owed)
+    (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len) : PlainHost mem s' where
   rows i row' read := have ⟨row, before, _, kept⟩ := table.rows i row' read; kept (plain.rows i row before)
-  owed := by unfold OwesReset; rw [same.owed, same.start, same.len]; exact plain.owed
+  owed := by unfold OwesReset; rw [owed, start, len]; exact plain.owed
 
 /-- The row that `row_mut` hands out is plain. -/
 theorem PlainHost.slot (plain : PlainHost mem s) (laws : TcpStorageLaws mem) {i : Usize} {row : conn.Conn Bf Rn}
@@ -144,7 +144,7 @@ theorem HostKept.of_frame (p : HostKept mem s₁ s) (table : TableKept mem s.row
   owed := (owedPlaces_congr same.owed).trans p.owed
   time := by rw [same.mask, same.at_]; exact p.time
   reset := by unfold FirstOwed; rw [same.mask, same.owed, same.start, same.len]; exact p.reset
-  plain was := (p.plain was).kept table same
+  plain was := (p.plain was).kept table same.owed same.start same.len
 
 /-- Nothing is put off now. -/
 theorem HostKept.cleared (table : TableKept mem s₁.rows s.rows) (owed : owedPlaces mem s = owedPlaces mem s₁)
