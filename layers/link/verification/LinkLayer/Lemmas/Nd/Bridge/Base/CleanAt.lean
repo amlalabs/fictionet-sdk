@@ -517,10 +517,18 @@ theorem IsLiveActive.of_same {s s' : ArrayLink} {n : nd.Neighbour6} (live : IsLi
     IsLiveActive s' n := by
   have can : CanSolicit s' ↔ CanSolicit s := by
     simp only [CanSolicit, nd.Nd.assigned_source, nd.Nd.owned, nd.Nd.has_tentative, own, len]
-  have unsendable : LinkEffect.Unsendable s' s'.now n ↔ LinkEffect.Unsendable s s.now n := by
-    rw [now]
-    exact ⟨fun u => u.of_same own.symm len.symm retrans.symm, fun u => u.of_same own len retrans⟩
+  have unsendable : LinkEffect.Unsendable s' s.now n ↔ LinkEffect.Unsendable s s.now n :=
+    ⟨fun u => u.of_same own.symm len.symm retrans.symm, fun u => u.of_same own len retrans⟩
   simpa only [IsLiveActive, can, unsendable, now, retrans] using live
+
+/-- With an address to solicit from, the timers drop no entry they kept without one. -/
+theorem IsLiveActive.of_can {s s' : ArrayLink} {n : nd.Neighbour6} (live : IsLiveActive s n) (now : s'.now = s.now)
+    (retrans : s'.nd.retrans_ms = s.nd.retrans_ms) (can : CanSolicit s') : IsLiveActive s' n := by
+  have sendable : ¬ LinkEffect.Unsendable s' s'.now n := fun u => can ⟨u.source, u.untested⟩
+  unfold IsLiveActive at live ⊢
+  rw [now, retrans]
+  rw [now] at sendable
+  tauto
 
 /-- A tentative own address that will not finish cleanly to quiet state at `s.now`:
 either ordinary upward notices are enabled (`0 < s.upward_notices.val`, so promotion

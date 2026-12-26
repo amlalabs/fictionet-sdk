@@ -99,7 +99,6 @@ theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
   have hs1_eq := timers_loop0_post.frame
   have hinv1 := timers_loop0_post.inv
   have hs1_now : s1.now = s.now := by rw [hs1_eq]
-  have hs1_due : s1.due = s.due := by rw [hs1_eq]
   obtain ⟨s2, es1, q2, timers_loop1_post⟩ :=
     timers_loop1_spec 8 hinv1 0#usize rfl
   have hl1 := timers_loop1_post.run
