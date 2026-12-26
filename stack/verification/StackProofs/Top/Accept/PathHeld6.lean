@@ -43,7 +43,7 @@ theorem path_held6 (stood : Stood o s n state m g r) (rest : AtRest state t.val)
     | some address =>
       rw [next] at hop
       refine .waits ⟨natBytes 16 address.val, now_ hop, ?_⟩
-      obtain ⟨ethernet, asks⟩ := (waits rest.clock view address reads held next).resolve_right stood.link.over
+      obtain ⟨ethernet, asks⟩ := (waits view address reads held next).resolve_right stood.link.over
       rw [sixteen_octets]
       exact (still_asked6 stood rest small ethernet asks).resolve_left (reached.assigned6 reads held)
 

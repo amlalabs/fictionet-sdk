@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PathWaits4
 
 /-! # An IPv6 path that waits for its next hop
 
-`PathWaits6 s t source destination`: from the clock of the stack on, where IP sends this path at `t`, Link still asks for the
+`PathWaits6 s t source destination`: where IP sends this path at `t`, Link still asks for the
 next hop, or a lookup is put off until the rest of the output is out. It starts and lasts as an IPv4 path does
 (`PathWaits4`). Link asks at the clock: a later call may find a place that has come free. -/
 
@@ -22,21 +22,20 @@ def Away6 (destination : U128) : Prop := destination.val ≠ 0 ∧ destination.v
 
 /-- An address the host does not hold has no path here. Link looks a neighbor up on Ethernet only. -/
 def PathWaits6 {R MB : Usize} (s : Stack R MB) (t : U64) (source destination : U128) : Prop :=
-  s.last_now.val ≤ t.val → ∀ view hop, IpReads (ipMem R MB) s.ip view → view.holds6 source = true →
+  ∀ view hop, IpReads (ipMem R MB) s.ip view → view.holds6 source = true →
     view.nextHop6 t destination = some hop →
       s.link.medium = .Ethernet ∧ StillAsks6 s.link hop s.last_now ∨ s.lookups = .PutOff
 
 theorem PathWaits6.untold {R MB : Usize} {a b : Stack R MB} {t : U64} {source destination : U128}
     (waits : PathWaits6 a t source destination) (untold : Untold a b) : PathWaits6 b t source destination := by
-  intro past view hop reads held route
+  intro view hop reads held route
   obtain ⟨before, read⟩ := IpReads.exists StackDriven.ipMem_laws a.ip
   obtain ⟨_, after, routed⟩ := untold.ip before read
   cases after.unique reads
   rw [show view.holds6 source = before.holds6 source from
     congrArg (·.holds6 source) (show view.toIpAdmissionView = _ from routed)] at held
-  rw [untold.clock] at past ⊢
-  rw [untold.link.medium]
-  exact (waits past before hop read held ((routed.next_hop6 _ _).symm.trans route)).imp
+  rw [untold.clock, untold.link.medium]
+  exact (waits before hop read held ((routed.next_hop6 _ _).symm.trans route)).imp
     (.imp_right untold.link.asks6) untold.lookups
 
 /-- `request` asks IP to carry a TCP segment from `source` to `destination`. -/
@@ -71,7 +70,7 @@ theorem PathWaits6.no_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : I
     (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (answer, ip))
     (carried : answer ≠ .Never .Arguments ∨ Away6 destination) (no : ∀ header, answer ≠ .Now header)
     (small : ∀ most, answer ≠ .Never (.TooLarge most)) : PathWaits6 i.stack i.stack.last_now source destination := by
-  intro _ view hop reads held route
+  intro view hop reads held route
   have answers := answers at_ routes asks ran reads held carried
   rw [route] at answers
   cases answer with
@@ -93,7 +92,7 @@ theorem PathWaits6.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (
     (resolving : linkTakes.LayerInst.resolving_v6 asked header.requested = ok (token, link))
     (same : synced.link = link ∧ synced.ip = ip ∧ synced.last_now = i.stack.last_now) :
     PathWaits6 synced i.stack.last_now source destination := by
-  intro _ view next reads held route
+  intro view next reads held route
   obtain ⟨_, carries⟩ := at_.ip_carries request
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (carries.header.symm.trans ready)
   obtain ⟨_, read, -⟩ := LinkEffect.resolving_v6_read asked header.requested

@@ -209,7 +209,7 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
             ⟨rfl, rfl, rfl⟩
       · cases network with
         | V4 => exact fun _ _ _ _ _ _ => .inr rfl
-        | V6 => exact fun _ _ _ _ _ _ _ => .inr rfl
+        | V6 => exact fun _ _ _ _ _ _ => .inr rfl
 
 #print axioms PathsWait.tcp_step
 

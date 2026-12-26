@@ -9,7 +9,7 @@ import TcpLayer.Top.Wake.PutOff
 
 /-! # What TCP put off, in a stack at rest
 
-Every segment that TCP put off, at whatever time it did, waits for the next hop it has at the time of the rest
+Every segment that TCP put off waits for the next hop it has at the time of the rest
 (`Stood.segments_wait`): no timer of the layers below went since. So a connection that is put off is held, by the records
 (`put_off_held`): its remote address is of a host outside (`FarEnd`). -/
 
@@ -26,20 +26,29 @@ open StackGlue.Poll StackAcceptJoin
 variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
   {r : Records} {t : U64}
 
-/-- At rest nothing below changes by itself up to the time of the rest. -/
-private theorem lower_rests (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
-    (small : t.val < U64.max) : LowerRests state.ifaceState.stack t := by
+/-- **Every segment TCP put off waits at the time of the rest.** Nothing below changes by itself up to then. -/
+theorem Stood.segments_wait (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
+    (small : t.val < U64.max) : TcpTop.PutOffOnly p.tcp.fictionet_layer_tcpmemoryMemoryInst
+      state.sockets.tcp.host.clock.val (SegmentWaits state.ifaceState.stack t) state.sockets.tcp.host := by
   obtain ⟨_, _, link, linkPast, ip, ipPast⟩ := rest.lower_layers stood.with_.reached stood.with_.table.ready
   obtain ⟨-, -, timer, -⟩ := link_quiet (by rw [stood.link.called.never_deferred]; exact nofun) link
     (linkPast.elim (small.trans_eq ·.symm) id)
-  exact ⟨timer, .of_wake ip (ipPast.elim (small.trans_eq ·.symm) id)⟩
-
-/-- **Every segment TCP put off waits at the time of the rest.** -/
-theorem Stood.segments_wait (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
-    (small : t.val < U64.max) : TcpTop.PutOffOnly p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      state.sockets.tcp.host.clock.val (SegmentWaits state.ifaceState.stack t) state.sockets.tcp.host :=
-  (stood.paths.waits _ stood.tcp_clock).weaker fun _ _ _ waits =>
-    waits t (stood.tcp_clock.trans rest.clock) (.inr (lower_rests stood rest small))
+  have routes := RoutesRest.of_wake ip (ipPast.elim (small.trans_eq ·.symm) id)
+  have ready := stood.with_.reached.lower.ready
+  refine (stood.paths.waits _ stood.tcp_clock).weaker fun _ network _ ⟨since, waits⟩ => ?_
+  have now_ : state.sockets.tcp.host.clock = state.ifaceState.stack.last_now := UScalar.eq_of_val_eq
+    (Nat.le_antisymm stood.tcp_clock (callTime_eq_val_of_lt_max (rest.clock.trans_lt small) ▸ since))
+  replace waits := waits now_
+  rw [now_] at waits
+  cases network with
+  | V4 =>
+    intro away view hop reads held route
+    rw [routes.next_hop4 reads ready.ipClock rest.clock] at route
+    exact (waits away view hop reads held route).imp_left (·.later ready.linkClock timer)
+  | V6 =>
+    intro away view hop reads held route
+    rw [routes.next_hop6 reads ready.ipClock rest.clock] at route
+    exact waits away view hop reads held route
 
 /-- `remote` is named by an active OPEN on TCP's record, or a datagram came from it. -/
 private def FarEnd (m : PublicModel p) (remote : AddressesRoutes.Address) : Prop :=
