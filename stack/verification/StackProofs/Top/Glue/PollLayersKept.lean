@@ -94,7 +94,7 @@ private theorem looped {isIp udpEmpty before changed : Bool} {now : time.Instant
     have ⟨_, at_, _⟩ := here
     ⟨(lower_step_keeps_medium step).trans loop.1, kept.lower loop.1 at_.lower loop.2 step⟩
   have ⟨_, answered, _⟩ := egress_loop_answered run
-  refine (answered.keeps (public_poll_step_laws p) here (Between := fun _ => Loop) (Turn := fun _ => Loop) (fun _ => {
+  refine (answered.keeps (public_poll_step_laws p) here (Between := fun _ => Loop) (Turn := fun _ => Loop) ⟨fun _ _ => {
     lower := lower
     drained := fun here loop drain => drain.keeps (public_poll_step_laws p) lower here loop
     pull := fun loop _ => loop
@@ -102,7 +102,9 @@ private theorem looped {isIp udpEmpty before changed : Bool} {now : time.Instant
     textWaits := fun _ _ _ loop => loop
     quiet := fun loop _ => loop
     turn := fun _ loop _ turn _ => ⟨turns.turn turn loop, fun _ => turns.turn turn loop⟩
-    expire := fun loop ended => ⟨loop.1, kept.expire loop.2 ended⟩ }) fun _ _ => ⟨is, held⟩).2.choose_spec.2
+    expire := fun loop ended => ⟨loop.1, kept.expire loop.2 ended⟩ },
+    fun _ loop pulled => ⟨(pull_phase_keeps_medium _ _ pulled).trans loop.1, kept.pull loop.2 pulled⟩⟩
+    fun _ _ => ⟨is, held⟩).2.choose_spec.2
 
 variable {before after : p.State} {m : PublicModel p} {timestamp : time.Instant} (is : m.base.medium = medium)
   (held : Held before.ifaceState.stack.link before.ifaceState.stack.ip)
