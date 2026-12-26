@@ -244,6 +244,32 @@ Kinds:
   application listens again. A reset would end that connection.
 - **Goes away:** no.
 
+## No reset for a segment that comes while the queue of resets is full
+
+- **Does:** the host keeps the resets it owes in a queue of fixed size
+  (`resets` in `memory::Config`; Net sets it to TCP's `RESETS`, 4) until the
+  layer below takes them. A SYN,ACK with a cookie waits in the same queue.
+  While it is full, some segments are not taken (`Arrived::Untaken`): they
+  are lost, as if lost on the way, and nothing is sent for them. These are a
+  segment for which there is no connection and no listener (one with RST too,
+  which gets no reply anyway), one that a listener or a connection in
+  SYN-SENT or SYN-RECEIVED would answer with a reset, and a SYN that would
+  get a cookie. Other segments are taken as always. A peer that sends again gets its reset then,
+  if the queue has a place; one that does not send again gets none. The rules
+  allow this by name (`controlOnly` in `RfcFormTcpCalls.lean`).
+- **RFC 9293 3.10.7.1:** "An incoming segment not containing a RST causes a
+  RST to be sent in response."
+- **Linux:** differs (v6.12, read, not run). `tcp_v4_rcv` and `tcp_v6_rcv`
+  send the reset while they handle the segment (`tcp_v4_send_reset`,
+  `tcp_v6_send_reset`), so there is no queue of them that can be full. A reset
+  for which there is no memory or no route is not sent, and not tried again
+  (`ip_send_unicast_reply`, `tcp_v6_send_response`).
+- **Kind:** Departs (omits a reply).
+- **Why:** a reset waits here until the layer below asks for a segment, and
+  the queue is memory the caller gives, which does not grow. Not taking the
+  new segment keeps the resets already owed.
+- **Goes away:** no.
+
 ## A SYN from an IPv4-mapped source opens nothing
 
 - **Does:** a listener silently drops a SYN without ACK, RST or FIN from an
