@@ -223,6 +223,7 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 :
       { source_eq := ?_, destination_eq := ?_, specific_eq := ?_, bytes_eq := ?_, options_eq := ?_,
         tos_eq := ?_, reply_allowed_eq := ?_, directed_broadcast_eq := rfl, link_eq := ?_,
         source_directed_broadcast_eq := rfl, from_outside_eq := rfl, source_anycast_eq := rfl
+        endpoints_v6 := ⟨h.source, h.destination, rfl⟩
         no_directed_broadcast := rfl
         classified := (transport_delivery_class h pr at_ link p pr _ htr_ok).1
         wire := ?wireFact }⟩

@@ -137,7 +137,7 @@ theorem read_v6_transport
       cases e4
     · exact h6
   have hsrc : d.source.length = 16 := by
-    obtain ⟨hs, -, -, -, -, -, -, -, -, -, -, -, -, -, wire⟩ := h6
+    obtain ⟨hs, -, -, -, -, -, -, -, -, -, -, -, -, -, -, wire⟩ := h6
     simp only [RfcFormIpReading.ipDatagramWire, v6] at wire
     rw [hs, ← wire.1.2.1]
     simp [natBytes]
@@ -256,10 +256,5 @@ theorem ip_v6_transport_from_below {S : Type} {H : Whole.Hosts} {ch : Whole.Choi
     ∃ bytes mc, (Machines.Calls.Ev.below
       (fictionet_interface_packets.ToIp.Packet (.Ipv6 bytes mc)) : IpHistory) ∈ h :=
   kept_v6_transport_from_below (kept rel) handed v6
-
-#print axioms read_v6_transport
-#print axioms hostStep_v6_transport_origin
-#print axioms kept_v6_transport_from_below
-#print axioms ip_v6_transport_from_below
 
 end IpLayerTop
