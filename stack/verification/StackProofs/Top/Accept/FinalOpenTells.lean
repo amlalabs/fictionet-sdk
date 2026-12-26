@@ -5,12 +5,13 @@ import StackProofs.Top.Accept.FinalStands
 NOT PROVED. `CallRan.lateRefused` (`LateRefused.lean`) is the field `late` of `PollDoes` for such a poll, by the arms of `Late`.
 These are the arms it does not prove, each an arm as the text has it:
 
-* `link_late`: FALSE AS TYPED (#1457). `recordsSeen` never holds Link's `deferred`, since the stack does not tell Link that the
+* `link_late`: FALSE AS TYPED. `recordsSeen` never holds Link's `deferred`, since the stack does not tell Link that the
   device refused a frame, and without it `NdLate` counts a solicitation that was due and could not go. The arm is to be stated
   for records that end such a poll with `deferred`; what later polls then ask of that record is not proved.
-* `time_wait_over`: waits for the proofs of `Tcp::run_timers` (#750 part 2). The poll calls it when the device refused a frame
+* `time_wait_over`: waits for the proofs of `Tcp::run_timers`. The poll calls it when the device refused a frame
   of Link or IP, so that TIME-WAIT ends then too (`tcp_ends_device_full.rs`).
-* `user_timeout_over`: waits for the same proofs, and is FALSE OF THE CODE until #1456.
+* `user_timeout_over`: waits for the same proofs, and is FALSE OF THE CODE: a listener's half-open
+  connection past its user timeout stays open while the device is full.
 
 Nothing else is in this file. -/
 

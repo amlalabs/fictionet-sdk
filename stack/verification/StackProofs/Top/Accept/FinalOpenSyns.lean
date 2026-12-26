@@ -5,8 +5,8 @@ import StackProofs.Top.Accept.FinalStands
 
 NOT PROVED. `syn_gone_at_rest` and `syn_again_at_rest` read these lemmas; nothing else is in this file.
 
-* `limit_passed`: false of the code for a dial within a millisecond (#1482).
-* `lost_unsent`: false of the code for a SYN that IP refused for want of a route (#1469).
+* `limit_passed`: false of the code for a dial within a millisecond.
+* `lost_unsent`: false of the code for a SYN that IP refused for want of a route.
 * `again_due`: what TCP's record says of the timer of the SYN that went last.
 * `on_link6`: false while IP's rules take the network of an IPv6 address under test off the link.
 * `waiting_hop6_asked`: false of the code while Link lets a message wait for an IPv6 hop and asks nothing. -/
