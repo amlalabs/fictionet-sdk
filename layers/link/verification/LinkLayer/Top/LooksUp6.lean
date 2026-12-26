@@ -1,0 +1,192 @@
+import LinkLayer.Lemmas.Nd.Wire.OwnPlace
+import LinkLayer.Step.Driven.Notices.TimerRuns
+import LinkLayer.Top.CalledTables
+import LinkLayer.Top.StillAsks6
+import LinkLayer.Top.WaitsAfterPrepare
+
+/-! # Link looks an IPv6 hop up
+
+Link answers `Later` for an IPv6 hop and is asked to look it up. Then the lookup goes on, or it waits for an address to
+ask from, or Link owes IP a notice, or no entry of the Neighbor Cache gives its place to it (`LinkCalled.still_asks6`). -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_link
+open LinkDriven LinkEffect LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerResCap LinkLayerState
+
+set_option autoImplicit false
+
+namespace LinkLayerTop
+
+variable {a b link headed asked : ArrayLink} {address : U128} {now : U64}
+
+/-- An address has one entry. -/
+private theorem one_row (distinct : CacheNodup a) {row other : nd.Neighbour6} (member : row ∈ a.nd.cache.val)
+    (there : other ∈ a.nd.cache.val) (some_ : row.address ≠ 0#u128) (same : row.address = other.address) : row = other := by
+  obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
+  obtain ⟨j, inside', rfl⟩ := List.getElem_of_mem there
+  by_cases is : i = j
+  · subst is; rfl
+  · exact absurd same (distinct i j (by simpa using inside) (by simpa using inside') is _ _
+      (List.getElem?_eq_getElem inside) (List.getElem?_eq_getElem inside') some_ (same ▸ some_))
+
+/-- Link may look `address` up, or looks it up, and does not know it. -/
+private structure MayAsk6 (link : ArrayLink) (address : U128) : Prop where
+  specified : address ≠ 0#u128
+  notLoopback : address ≠ 1#u128
+  unicast : nd.is_multicast address = ok false
+  width : link.nd.own_len.val ≤ 4
+  unknown : ∀ row ∈ link.nd.cache.val, row.address = address → LooksUp row
+  full : noSource link.nd = false → (∀ row ∈ link.nd.cache.val, row.address ≠ address) → ∀ {claim},
+    discovery.Link.claim_of Mem link address .Multicast = ok claim → nd.Nd.victim Mem link.nd claim = ok 8#usize →
+      NoPlace6 link.nd link.now address
+
+private theorem MayAsk6.looked_up (ask : MayAsk6 a address) (distinct : CacheNodup a) (places : 0 < a.upward_notices.val)
+    (width : a.owed_up_len.val ≤ 32)
+    (run : discovery.Link.resolve6_now Mem a a.now address = ok b) : StillAsks6 b address a.now := by
+  have lacks {len claim} (allowed : Resolve6Allowed Mem a address len)
+      (claimed : discovery.Link.claim_of Mem a address .Multicast = ok claim)
+      (victim : nd.Nd.victim Mem a.nd claim = ok 8#usize) : StillAsks6 a address a.now := by
+    obtain ⟨_, source, some_⟩ := allowed.source
+    obtain rfl := Library.ok_inj ((assigned_source_eq a.nd ask.width).symm.trans source)
+    exact ⟨distinct, places, .inr (.inr (.inr ⟨le_rfl, fun _ => ask.full (decide_eq_false some_)
+      (absent_of_place ask.specified (wanted_absent allowed.wanted)) claimed victim⟩))⟩
+  cases (resolve6_now_effect Mem _ _ _ _).mp run with
+  | stays why =>
+    cases why with
+    | unaskable group no =>
+      rcases no with zero | one | many
+      · exact absurd zero ask.specified
+      · exact absurd one ask.notLoopback
+      · exact absurd (Library.ok_inj ((many ▸ group).symm.trans ask.unicast)) (by decide)
+    | held _ place size found =>
+      obtain ⟨i, post⟩ := place_spec a.nd address
+      obtain rfl := Library.ok_inj (place.symm.trans post.run)
+      obtain rfl := Library.ok_inj ((cache_len_eq _).symm.trans size)
+      obtain ⟨-, row, read, named⟩ := post.found (by simpa using found)
+      have member := List.mem_of_getElem? read
+      exact ⟨distinct, places, .inr (.inl ⟨ask.specified, row, member, ask.unknown row member named, named⟩)⟩
+    | owed _ _ _ _ _ _ owes => exact ⟨distinct, places, .inl (LinkLayerOwesFailure.owes_failure_waits owes)⟩
+    | noSource _ none_ =>
+      have none_ := Library.ok_inj ((assigned_source_eq a.nd ask.width).symm.trans none_)
+      exact ⟨distinct, places, .inr (.inr (.inl (decide_eq_true none_)))⟩
+    | noCredit _ _ _ denied => exact ⟨distinct, places, .inl (denied_resolution_has_upward_work width denied)⟩
+    | full allowed claim full =>
+      obtain rfl := Library.ok_inj ((cache_len_eq _).symm.trans allowed.wanted.size)
+      exact lacks allowed claim full
+  | asks allowed _ _ _ _ run =>
+    have absent := wanted_absent allowed.wanted
+    cases lookup_steps absent run with
+    | full _ claim full => exact lacks allowed claim full
+    | update found => exact absurd rfl found
+    | evictRefused _ _ _ _ _ _ _ _ giveUp =>
+      cases (give_up_place_effect Mem _ _ _ _).mp giveUp with
+      | resolving _ _ capacity queue =>
+        obtain rfl := Library.ok_inj ((up_capacity_spec _).symm.trans capacity)
+        cases (queue_up_effect Mem _ _ _ _ _).mp queue with
+        | full full => exact ⟨distinct, places, .inl (Nat.lt_of_lt_of_le (by decide) full)⟩
+    | fresh _ _ _ _ new =>
+      exact (AsksAt.opened rfl distinct places ask.specified (absent_of_place ask.specified absent) rfl new).toStillAsks6
+
+/-- Link answers `Later` for an IPv6 hop before its timer. -/
+private theorem may_ask6 (eth : EthernetAt a) (early : a.now.val < a.due.val)
+    {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize} (to_ : request.next_hop = .V6 hop)
+    (later : linkLayer.header a request = ok (.Later, headed)) :
+    a.medium = .Ethernet ∧ Link.ipv6_disabled Mem a = ok false ∧ MayAsk6 a (core.num.U128.from_be_bytes hop) := by
+  obtain ⟨_, _, _, _, inv⟩ := eth.compared
+  cases (header_effect Mem a request _).mp (header_answer_of_ok Mem a headed request _ later) with
+  | v4 _ _ hop4 => rw [to_] at hop4; cases hop4
+  | v6 enabled _ ethernet hop6 send =>
+    obtain rfl := fictionet_core.addresses.Address.V6.inj (to_.symm.trans hop6)
+    have mtu : 1280 ≤ a.device_mtu.val := by rw [min_link_mtu_eq] at enabled; scalar_tac
+    cases send with
+    | waiting usable unknown warm =>
+      obtain ⟨specified, notLoopback⟩ := not_or.mp usable
+      obtain ⟨_, dest, group, host⟩ := destination_v6_spec a _ mtu
+      obtain rfl := Library.ok_inj (dest.symm.trans unknown)
+      have single : ¬ _ = 255#u8 := fun is => by obtain ⟨_, some_, -⟩ := group is; cases some_
+      have unresolved := (host single).symm.trans unknown
+      refine ⟨ethernet, ipv6_disabled_false Mem a mtu, specified, notLoopback, ?_, inv.own_len_le,
+        fun row member named => ?_, fun source absent claim claimed victim => ?_⟩
+      · rw [(is_multicast_spec _).1, (is_multicast_spec _).2]
+        exact congrArg ok (Bool.eq_false_iff.mpr (mt (isMulticast_from_be_bytes _).mp single))
+      · have some_ : row.address ≠ 0#u128 := named ▸ specified
+        have live : row.failed = false := Bool.eq_false_iff.mpr fun failed => by
+          obtain ⟨_, run, cools⟩ := resolution_failed6_lookup inv hop specified
+          obtain rfl := Library.ok_inj (warm.symm.trans run)
+          exact Bool.false_ne_true (cools.mpr ⟨row, member, named, failed, early.trans_le (inv.due_bound.2.2.1 row member some_).1⟩)
+        obtain ⟨_, run, value⟩ := resolved_spec a.nd (core.num.U128.from_be_bytes hop)
+        obtain rfl := Library.ok_inj (unresolved.symm.trans run)
+        cases first : a.nd.cache.val.find? (fun nb => nb.address != 0#u128 &&
+            decide (ip6Of nb.address = ip6Of (core.num.U128.from_be_bytes hop))) with
+        | none => exact absurd (List.find?_eq_none.mp first row member) (by simp [named, specified])
+        | some other =>
+          have found := List.find?_some first
+          simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at found
+          obtain rfl := one_row inv.cache_nodup member (List.mem_of_find?_eq_some first) some_ (named.trans (ip6Of_inj found.2).symm)
+          rw [first] at value
+          by_contra known
+          simp [live, show row.entry.reach ≠ .Incomplete from fun looks => known ⟨looks, live⟩] at value
+      · obtain ⟨_, post⟩ := victim_spec a.nd claim
+        obtain rfl := Library.ok_inj (post.run.symm.trans victim)
+        have full := post.full rfl
+        cases (claim_of_effect Mem _ _ _ _).mp claimed with
+        | peer _ idle => cases idle
+        | router =>
+          obtain ⟨_, other⟩ := victim_spec _ .Router
+          have inside := victim_router_has_place inv other
+          obtain ⟨row, read, free⟩ := other.found inside
+          obtain ⟨some_, kept⟩ := full row (List.mem_of_getElem? read)
+          obtain ⟨listed, live⟩ := kept.resolve_right (by simp [mayTake])
+          have unlisted := (free.resolve_left some_).1.resolve_right (by simp [live])
+          rw [is_router_spec] at listed unlisted
+          exact absurd (listed.symm.trans unlisted) (by simp)
+        | send unlisted =>
+          rw [is_router_spec, ok.injEq, decide_eq_false_iff_not] at unlisted
+          refine ⟨fun row member => ?_, unlisted, fun router member => ?_, inv.retrans_bounds.1, inv.reachable_bounds.1,
+            inv.own_len_le⟩
+          · obtain ⟨some_, kept⟩ := full row member
+            rw [is_router_spec, ok.injEq, decide_eq_true_eq] at kept
+            have live : row.failed = false := kept.elim (·.2) fun shut => Bool.eq_false_iff.mpr fun failed => by
+              simp [mayTake, placeRankValue, failed] at shut
+            refine ⟨some_, absent row member, live, kept.symm.imp (fun shut => ?_) (·.1), timer_runs inv source early member some_ live⟩
+            cases reach : row.entry.reach <;> cases wants : row.want_ns <;> simp [mayTake, placeRankValue, live, reach, wants] at shut ⊢
+          · by_cases some_ : router.address = 0#u128
+            · simp [lifetimeOver, some_]
+            · have lasts := (inv.routers_fields router member some_).2
+              have due := early.trans_le (inv.due_bound.2.2.2 router member some_)
+              have := due.trans_le (lasts.le.trans (activeAt_le _))
+              simpa [lifetimeOver, some_] using this
+
+/-- Link had nothing to do, answered `Later` for an IPv6 hop and was asked to look it up. -/
+theorem LinkCalled.still_asks6 {defers : Prop} (called : LinkCalled .DEFAULT defers link) (eth : EthernetAt headed)
+    (idle : Idle link) {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize}
+    (to_ : request.next_hop = .V6 hop) (later : linkLayer.header link request = ok (.Later, headed))
+    (ran : linkLayer.want headed link.now request = ok asked) :
+    StillAsks6 asked (core.num.U128.from_be_bytes hop) link.now := by
+  have frame := header_frame Mem later
+  have clock : headed.now = link.now := by rw [frame]
+  have idle : Idle headed := by rw [frame]; exact ⟨idle.frames, idle.timers⟩
+  have again := called.later_again later
+  have called := called.header later
+  obtain ⟨_, _, _, _, inv⟩ := eth.compared
+  have distinct : CacheNodup headed := inv.cache_nodup
+  rcases Nat.eq_zero_or_pos headed.owed_up_len.val with none_ | owed
+  · have early := (idle.timers none_).2
+    obtain ⟨ethernet, enabled, ask⟩ := may_ask6 eth early to_ again
+    rw [want_v6_eq ethernet to_, ← clock, show advancedNow headed.now headed.now = headed.now from
+      UScalar.eq_of_val_eq (by rw [advancedNow_val]; omega)] at ran
+    rcases resolve6_run ran with ⟨-, off | zero | one | many⟩ | ⟨timed, timers, look⟩
+    · exact absurd (Library.ok_inj (off.symm.trans enabled)) (by decide)
+    · exact absurd zero ask.specified
+    · exact absurd one ask.notLoopback
+    · exact absurd (Library.ok_inj (many.symm.trans ask.unicast)) (by decide)
+    · split at timers
+      · rename_i late
+        exact absurd (show headed.due.val ≤ headed.now.val from late) (Nat.not_le.mpr early)
+      · obtain rfl := Library.ok_inj timers
+        exact clock ▸ ask.looked_up distinct called.notices called.ready.1.owed_up_len look
+  · have asks : StillAsks6 headed (core.num.U128.from_be_bytes hop) link.now := ⟨distinct, called.notices, .inl owed⟩
+    exact want_preserves stillAsks6Keeper asks ran
+
+#print axioms LinkCalled.still_asks6
+
+end LinkLayerTop
