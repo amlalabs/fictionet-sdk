@@ -182,14 +182,12 @@ structure SentPost {B E : Type}
     c1.incarnation.timers.idle = c.incarnation.timers.idle ∧
     c1.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
     c1.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
-    c1.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
-    c1.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since
+    c1.incarnation.keep_alive_from = c.incarnation.keep_alive_from
   idle_on : c.incarnation.idle = conn.Idle.On →
     c1.incarnation.keep_alive_at.val = keepAliveDeadline c1 ∧
     c1.incarnation.user_timeout_at.val = userTimeoutDeadline c1 ∧
     c1.incarnation.timers.idle.val = min c1.incarnation.keep_alive_at.val c1.incarnation.user_timeout_at.val ∧
     (c1.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∨ c1.incarnation.keep_alive_from = now) ∧
-    (c1.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since ∨ c1.incarnation.retrans.retry_since = now) ∧
     (c.settings.keep_alive_ms = seq.FAR → c1.incarnation.keep_alive_owed = conn.KeepAlive.No)
   probes_unanswered_eq : c1.incarnation.probes_unanswered =
     match c.incarnation.idle with
@@ -206,6 +204,9 @@ structure SentPost {B E : Type}
           (b.plan.flags &&& arrive.FIN) = 0#u8 then now
       else c.incarnation.keep_alive_from
     | .Off => c.incarnation.keep_alive_from
+  -- the first segment after a pause starts the retry clock
+  retry_since : c1.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since ∨
+    c1.incarnation.retrans.retry_since = now
   first_handoff_cleared_or_kept :
     c1.incarnation.retrans.first_handoff = .None ∨
       c1.incarnation.retrans.first_handoff = c.incarnation.retrans.first_handoff
@@ -319,7 +320,8 @@ def SentMidPres {B E : Type} (pl : output.Plan) (prev_max _end1 now : U64) (self
   s.incarnation.keep_alive_owed = self5.incarnation.keep_alive_owed ∧
   s.incarnation.probes_unanswered = self5.incarnation.probes_unanswered ∧
   s.incarnation.keep_alive_from = self5.incarnation.keep_alive_from ∧
-  s.incarnation.retrans.retry_since = self5.incarnation.retrans.retry_since ∧
+  (s.incarnation.retrans.retry_since = self5.incarnation.retrans.retry_since ∨
+    s.incarnation.retrans.retry_since = now) ∧
   s.incarnation.keep_alive_at = self5.incarnation.keep_alive_at ∧
   s.incarnation.user_timeout_at = self5.incarnation.user_timeout_at ∧
   s.incarnation.send_cold.ts_offset = self5.incarnation.send_cold.ts_offset ∧
@@ -446,7 +448,7 @@ theorem sent_post_finish {B E : Type}
       (congrArg conn.Timers.ack h13).trans g12, (congrArg conn.Timers.time_wait h13).trans g13,
       (congrArg conn.Timers.idle h13).trans g14, (congrArg conn.Timers.wake h13).trans g15,
       h14.trans g16, h16.trans g17, h17.trans g18, h18.trans g19, h19.trans g20, h20.trans g21,
-      h21.trans g22, h22.trans g23, h23.trans g24, h24.trans g25, h25.trans g26, h26.trans g27,
+      h21.trans g22, by rw [h22]; exact g23, h23.trans g24, h24.trans g25, h25.trans g26, h26.trans g27,
       h27.trans g28, h28.trans g29, h29.trans g30, h30.trans g31, h31.trans g32,
       fun hu => by rw [h15]; exact g33 hu,
       fun hp => h32 (g34 hp),
