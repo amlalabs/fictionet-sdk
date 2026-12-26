@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollLinkKeeps
-import StackProofs.Top.Glue.PollRankLowerIp
+import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Top.Glue.PollEgressFrameLower
 import FictionetStack
 import StackProofs.Effect.Tx.PrepareIp
@@ -9,6 +9,10 @@ import StackProofs.Effect.Tx.PrepareTcpEth
 import StackProofs.Effect.Tx.PrepareUdpEth
 import StackProofs.Effect.Tx.DeferTcpEth
 import StackProofs.Effect.Tx.DeferUdpEth
+import StackProofs.Effect.Tx.SendTcpIp
+import StackProofs.Effect.Tx.SendUdpIp
+import StackProofs.Effect.Tx.SendTcpEth
+import StackProofs.Effect.Tx.SendUdpEth
 
 /-! # Sending is a sequence of link calls
 
@@ -31,7 +35,7 @@ variable {R MB : Usize} {Kept : U64 → ArrayLink → Prop}
 
 theorem sync_link_due_keeps_link {a b : Stack R MB} (ran : Stack.sync_link_due a = ok b) (ready : Kept a.last_now a.link) :
     Kept b.last_now b.link := by
-  obtain ⟨link, _, clock⟩ := sync_link_due_frame ran
+  obtain ⟨link, _, clock⟩ := StackEffect.sync_link_due_frame ran
   rw [link, clock]
   exact ready
 
@@ -54,7 +58,7 @@ private theorem asked_keeps_link (K : LinkSendKeeps Kept) {a asked b : Stack R M
   rw [resolving told, show asked.last_now = a.last_now by rw [StackEffect.Tx.ask_frame asks]]
   exact StackEffect.Tx.ask_link asks ready fun _ => K.want ready
 
-private theorem prepare_link (K : LinkSends Kept)
+theorem prepare_link_keeps_link (K : LinkDrains Kept)
     {a b : Stack R MB} {plan} (ran : tx.Stack.prepare_link a = ok (plan, b))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
   unfold tx.Stack.prepare_link at ran
@@ -66,13 +70,13 @@ private theorem prepare_link (K : LinkSends Kept)
   | none => cases (Library.ok_pair_inj ran).2; exact kept
   | some _ => dsimp only at ran; split at ran <;> (cases (Library.ok_pair_inj ran).2; exact kept)
 
-private theorem prepare_ip (K : LinkSends Kept) {a b : Stack R MB} {step} (ran : tx.Stack.prepare_ip a = ok (step, b))
+private theorem prepare_ip (K : LinkDrains Kept) {a b : Stack R MB} {step} (ran : tx.Stack.prepare_ip a = ok (step, b))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
   obtain ⟨kept, clock⟩ := StackEffect.Tx.prepare_ip_link (P := Kept a.last_now) ran ready (K.header ready) K.want_retry
   rw [clock]
   exact kept
 
-private theorem prepare_lower_ip (K : LinkSends Kept)
+private theorem prepare_lower_ip (K : LinkDrains Kept)
     {a b : Stack R MB} {step} (ran : tx.Stack.prepare_lower_ip a = ok (step, b))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
   unfold tx.Stack.prepare_lower_ip at ran
@@ -86,7 +90,7 @@ private theorem prepare_lower_ip (K : LinkSends Kept)
     | Emit _ => cases (Library.ok_pair_inj ran).2; exact first
     | DrainLink retry =>
       obtain ⟨⟨next, s2⟩, link, ran⟩ := Library.bind_ok_inv ran
-      have second := prepare_link K link first
+      have second := prepare_link_keeps_link K link first
       simp only [Std.uncurry_apply_pair] at ran
       obtain ⟨s3, waits, ran⟩ := Library.bind_ok_inv ran
       have third : Kept s3.last_now s3.link := by
@@ -109,7 +113,7 @@ private theorem prepare_lower_ip (K : LinkSends Kept)
           exact second
       cases next <;> (cases (Library.ok_pair_inj ran).2; exact third)
 
-theorem prepare_lower_keeps_link (K : LinkSends Kept)
+theorem prepare_lower_keeps_link (K : LinkDrains Kept)
     {a b : Stack R MB} {step} (ran : tx.Stack.prepare_lower a = ok (step, b))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
   unfold tx.Stack.prepare_lower at ran
@@ -119,7 +123,7 @@ theorem prepare_lower_keeps_link (K : LinkSends Kept)
     simp only [↓reduceIte] at ran
     unfold tx.Stack.prepare_lower_link at ran
     obtain ⟨⟨o, _⟩, link, ran⟩ := Library.bind_ok_inv ran
-    have first := prepare_link K link ready
+    have first := prepare_link_keeps_link K link ready
     cases o with
     | none =>
       simp only [Std.uncurry_apply_pair] at ran
@@ -137,7 +141,7 @@ theorem prepare_lower_keeps_link (K : LinkSends Kept)
     · exact prepare_lower_ip K ran first
     · pop ran; cases (Library.ok_pair_inj ran).2; exact first
 
-theorem emit_lower_keeps_link (K : LinkSends Kept)
+theorem emit_lower_keeps_link (K : LinkDrains Kept)
     {a b : Stack R MB} {step out out'} (ran : tx.Stack.emit_lower a step out = ok (b, out'))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
   unfold tx.Stack.emit_lower at ran
@@ -166,6 +170,43 @@ theorem emit_lower_keeps_link (K : LinkSends Kept)
       cases (Library.ok_pair_inj ran).1
       exact sync_link_due_keeps_link due (K.wrap ready wrapped)
     · cases (Library.ok_pair_inj ran).1; exact ready
+
+theorem lower_step_keeps_link {D : Type} (K : LinkDrains Kept) {a b : Stack R MB} {driver : device.Device D} {now : time.Instant} {dev dev' : D} {went : iface.Went}
+    (step : iface.egress.InterfaceOf.lower_step driver a now dev = ok (went, b, dev')) (ready : Kept a.last_now a.link) :
+    Kept b.last_now b.link := by
+  unfold iface.egress.InterfaceOf.lower_step at step
+  obtain ⟨⟨plan, _⟩, prepared, step⟩ := Library.bind_ok_inv step
+  have first := prepare_lower_keeps_link K prepared ready
+  cases plan with
+  | none => cases (Prod.mk.inj (Library.ok_pair_inj step).2).1; exact first
+  | some _ =>
+    simp only [Std.uncurry_apply_pair] at step
+    unfold iface.egress.InterfaceOf.lower_send at step
+    pop step
+    obtain ⟨⟨lent, _⟩, _, step⟩ := Library.bind_ok_inv step
+    cases lent with
+    | none => cases (Prod.mk.inj (Library.ok_pair_inj step).2).1; exact first
+    | some _ =>
+      simp only [Std.uncurry_apply_pair] at step
+      obtain ⟨⟨_, _⟩, emitted, step⟩ := Library.bind_ok_inv step
+      simp only [Std.uncurry_apply_pair] at step
+      pop step
+      cases (Prod.mk.inj (Library.ok_pair_inj step).2).1
+      exact emit_lower_keeps_link K emitted first
+
+/-- The clock of the calls is no matter of theirs. -/
+private theorem clock_keeps (tick : U64) : LinkDrains fun now _ => now = tick :=
+  ⟨fun same _ => same, fun same _ => same, fun same _ => same, fun same _ => same, fun same _ => same, fun same _ => same⟩
+
+theorem prepare_lower_keeps_last_now {s mid : Stack R MB} {step : Option tx.LowerStep}
+    (ran : tx.Stack.prepare_lower s = ok (step, mid)) : mid.last_now = s.last_now :=
+  prepare_lower_keeps_link (clock_keeps _) ran rfl
+
+theorem lower_step_keeps_last_now {D : Type} {driver : device.Device D} {now : time.Instant} {s next : Stack R MB}
+    {dev nextDev : D} {went : iface.Went}
+    (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (went, next, nextDev)) :
+    next.last_now = s.last_now :=
+  lower_step_keeps_link (clock_keeps _) step rfl
 
 section Tcp
 
@@ -289,11 +330,93 @@ theorem emit_udp_eth_keeps_link (K : LinkSendKeeps Kept) {a b : Stack R MB} {lay
 
 end Udp
 
-#print axioms prepare_lower_keeps_link
-#print axioms emit_lower_keeps_link
-#print axioms prepare_tcp_eth_keeps_link
-#print axioms emit_tcp_eth_keeps_link
-#print axioms prepare_udp_eth_keeps_link
-#print axioms emit_udp_eth_keeps_link
+section Steps
+
+variable {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D} {now : time.Instant}
+  {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+
+local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
+
+theorem tcp_step_keeps_link (K : LinkSendKeeps Kept)
+    {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+    {went : iface.Went}
+    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set'))
+    (ready : Kept s.stack.last_now s.stack.link) : Kept s'.stack.last_now s'.stack.link := by
+  unfold iface.egress.InterfaceOf.tcp_step at step
+  cases isIp with
+  | true =>
+    simp only [↓reduceIte] at step
+    obtain ⟨⟨plan, _, _⟩, prepared, step⟩ := Library.bind_ok_inv step
+    have first := prepare_tcp_ip_keeps_link prepared ready
+    simp only [Std.uncurry_apply_pair] at step
+    cases plan with
+    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact first
+    | Emit _ =>
+      obtain ⟨⟨_, s1, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
+      simp only [Std.uncurry_apply_pair] at step
+      have second : Kept s1.last_now s1.link := by
+        cases StackEffect.Tx.SendTcpIp.of_run sent with
+        | refused _ =>
+          exact first
+        | sent _ emitted _ =>
+          exact emit_tcp_ip_keeps_link emitted first
+      split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact second)
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at step
+    obtain ⟨⟨plan, _, _⟩, prepared, step⟩ := Library.bind_ok_inv step
+    have first := prepare_tcp_eth_keeps_link K prepared ready
+    simp only [Std.uncurry_apply_pair] at step
+    cases plan with
+    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact first
+    | Emit _ =>
+      obtain ⟨⟨_, s1, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
+      simp only [Std.uncurry_apply_pair] at step
+      have second : Kept s1.last_now s1.link := by
+        cases StackEffect.Tx.SendTcpEth.of_run sent with
+        | refused _ => exact first
+        | sent _ emitted _ => exact emit_tcp_eth_keeps_link K emitted first
+      split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact second)
+
+theorem udp_step_keeps_link (K : LinkSendKeeps Kept)
+    {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+    {went : iface.Went}
+    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set'))
+    (ready : Kept s.stack.last_now s.stack.link) : Kept s'.stack.last_now s'.stack.link := by
+  unfold iface.egress.InterfaceOf.udp_step at step
+  cases isIp with
+  | true =>
+    simp only [↓reduceIte] at step
+    obtain ⟨⟨plan, _, _⟩, prepared, step⟩ := Library.bind_ok_inv step
+    have first := prepare_udp_ip_keeps_link prepared ready
+    simp only [Std.uncurry_apply_pair] at step
+    cases plan with
+    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact first
+    | Emit _ =>
+      obtain ⟨⟨_, s1, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
+      simp only [Std.uncurry_apply_pair] at step
+      have second : Kept s1.last_now s1.link := by
+        cases StackEffect.Tx.SendUdpIp.of_run sent with
+        | refused _ =>
+          exact first
+        | sent _ emitted _ =>
+          exact emit_udp_ip_keeps_link emitted first
+      split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact second)
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at step
+    obtain ⟨⟨plan, _, _⟩, prepared, step⟩ := Library.bind_ok_inv step
+    have first := prepare_udp_eth_keeps_link K prepared ready
+    simp only [Std.uncurry_apply_pair] at step
+    cases plan with
+    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact first
+    | Emit _ =>
+      obtain ⟨⟨_, s1, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
+      simp only [Std.uncurry_apply_pair] at step
+      have second : Kept s1.last_now s1.link := by
+        cases StackEffect.Tx.SendUdpEth.of_run sent with
+        | refused _ => exact first
+        | sent _ emitted _ => exact emit_udp_eth_keeps_link K emitted first
+      split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact second)
+
+end Steps
 
 end StackGlue.Poll

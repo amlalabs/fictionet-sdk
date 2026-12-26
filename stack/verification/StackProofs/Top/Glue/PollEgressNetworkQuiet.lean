@@ -336,7 +336,7 @@ theorem LowerCall.keeps_network_prepare_quiet
   · subst answer
     cases call with
     | idle step preparedIdle _ _ _ =>
-      have clock := (lower_step_keeps_last_now driver now step).1
+      have clock := lower_step_keeps_last_now step
       have returned := (Library.ok_pair_inj (preparedIdle.symm.trans exactQuiet)).2
       rw [post] at returned
       have link := congrArg (fun network : Network R MB => network.lower) returned

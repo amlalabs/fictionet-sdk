@@ -1,10 +1,10 @@
 import StackProofs.Top.Glue.PollRelation
-import StackProofs.Top.Glue.PollReceiveLoopMedium
 import StackProofs.Top.Glue.PollReceiveLoopQuiet
 import StackProofs.Top.Glue.IpHeld
 import StackProofs.Top.Glue.IpUp
 import StackProofs.Top.Glue.Ingress
 import LinkLayer.Top.LimitKept
+import LinkLayer.Top.StationKept
 import LinkLayer.Effect.Refused
 import StackProofs.Effect.Stack.SyncLinkDue
 
@@ -42,7 +42,7 @@ theorem deliver_frame_keeps_fields {U : Type} (upper : Upper U)
     st'.last_now = st.last_now ∧ st'.turn = st.turn ∧ st'.link.medium = st.link.medium := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨a, l⟩, hlink, run⟩ := Library.bind_ok_inv run
-  have hmed : l.medium = st.link.medium := link_arrive_keeps_medium hlink
+  have hmed : l.medium = st.link.medium := (LinkLayerTop.StationLater.arrive hlink).medium
   obtain ⟨⟨st1, u1⟩, hstep, hsync⟩ := Library.bind_ok_inv run
   have h1 : st1.last_now = st.last_now ∧ st1.turn = st.turn ∧ st1.link.medium = st.link.medium := by
     cases a with

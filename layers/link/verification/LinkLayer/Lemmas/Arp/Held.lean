@@ -823,9 +823,7 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
         obtain ⟨_, -, hwr⟩ := Library.bind_ok_inv hwr
         obtain ⟨_, -, hwr⟩ := Library.bind_ok_inv hwr
         rw [ok.injEq, Prod.mk.injEq] at hwr
-        have hsd_eth : { s_d with medium := .Ethernet } = s_d := by
-          cases s_d; simp only at hsd_med; subst hsd_med; rfl
-        rw [← hwr.1, hsd_eth]
+        rw [← hwr.1, LinkEffect.medium_same hsd_med]
       have hhint' : s'.neighbour_hint.until ≠ 0#u64 →
           ∃ n, s.neighbours.to_slice.val[s'.neighbour_hint.at.val]? = some n ∧ n.kept = .Resolved ∧
             n.address = s'.neighbour_hint.address ∧ n.link = s'.neighbour_hint.link ∧

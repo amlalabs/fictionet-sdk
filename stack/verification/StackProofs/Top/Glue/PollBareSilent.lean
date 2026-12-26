@@ -26,7 +26,7 @@ theorem deliver_frame_bare_link {U : Type} (upper : Upper U) {st st' : Stack R M
   obtain ⟨⟨_, _⟩, taken, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, synced, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
-  rw [(sync_link_due_frame synced).1]
+  rw [(StackEffect.sync_link_due_frame synced).1]
   cases a with
   | Done =>
     unfold Stack.link_took at taken
@@ -59,7 +59,7 @@ theorem pull_phase_silent {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sock
     cases calls.notices with
     | idle => exact ⟨rfl, rfl, quiet, none_⟩
     | drained _ loop synced =>
-      obtain ⟨link, ip, now⟩ := sync_link_due_frame synced
+      obtain ⟨link, ip, now⟩ := StackEffect.sync_link_due_frame synced
       cases loop with
       | stop pull => exact ⟨ip, now, by rw [link]; exact (quiet.pull none_ pull).2⟩
       | up pull => cases (quiet.pull none_ pull).1

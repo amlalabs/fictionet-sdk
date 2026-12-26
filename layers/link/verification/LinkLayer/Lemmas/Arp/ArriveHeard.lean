@@ -81,15 +81,14 @@ theorem arrive_heard {P : ArrayLink → Prop} {heard : Slice U8 → Prop} (K : K
   have hears {kind : U16} {sub : Slice U8} (is : kind.val = word below.bytes.val 12 ∧ sub.val = below.bytes.val.drop 14)
       (arp : kind = ARP) : heard sub :=
     said (by rw [← is.1, arp, LinkEffect.arp_eq]; rfl) sub is.2
-  have moved {now1 : U64} {s1 : ArrayLink} (ran : Link.advance Mem { s with medium := .Ethernet } now1 = ok s1) : P s1 :=
-    K.upd start fun old => K.step old (advance_step_kept ran)
+  have moved {now1 : U64} {s1 : ArrayLink} (med : s.medium = .Ethernet)
+      (ran : Link.advance Mem { s with medium := .Ethernet } now1 = ok s1) : P s1 :=
+    K.step start (advance_step_kept (LinkEffect.medium_same med ▸ ran))
   cases (LinkEffect.arrive_effect Mem s now below (answer, s_)).mp ran with
-  | overLimitIp => exact K.step start (.kept rfl)
-  | ip => exact K.step start (.kept rfl)
-  | overLimitEth _ _ advance _ => exact moved advance
-  | fast4 _ _ advance _ _ _ => exact moved advance
-  | @short _ s1 _ _ _ advance _ _ short run =>
-    have after := moved advance
+  | overLimitIp _ med _ | ip _ med _ _ => exact (LinkEffect.medium_same med).symm ▸ start
+  | overLimitEth _ med advance _ | fast4 _ med advance _ _ _ => exact moved med advance
+  | @short _ s1 _ _ med advance _ _ short run =>
+    have after := moved med advance
     obtain ⟨out, dispatched, received, bounds⟩ := short_arrive_decoded s1 below.bytes (by
       have : (Slice.len below.bytes).val < MIN_FRAME.val := short
       simpa [LinkEffect.min_frame_eq] using this)
@@ -100,8 +99,8 @@ theorem arrive_heard {P : ArrayLink → Prop} {heard : Slice U8 → Prop} (K : K
     | typed untagged _ _ typed =>
       obtain ⟨sub, cut, client⟩ := Library.bind_ok_inv result.symm
       exact client_preserves K after (hears (typed_data received untagged typed (bounds _ _ _ rfl typed) cut)) client
-  | @eth _ s1 _ _ _ advance _ eth _ _ =>
-    have after := moved advance
+  | @eth _ s1 _ _ med advance _ eth _ _ =>
+    have after := moved med advance
     cases eth with
     | decodeErr | tagged | otherUnicast | llc => exact after
     | client decode untagged _ _ _ typed cut client =>

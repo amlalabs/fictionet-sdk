@@ -189,7 +189,7 @@ private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p
       InEgress b Holds tick out ∧ (resume = true → egressLeft b tick out ≤ egressLeft b tick s ∧
         (egressLeft b tick out < egressLeft b tick s ∨ ipLeft out.ifaceState.stack < ipLeft s.ifaceState.stack ∨
           out.ifaceState.stack.link.owed_up_len > 0#usize ∨ UdpWants tick s)) := by
-  have retrans := live.retrans_pos
+  have called := live.called
   obtain ⟨stack, dev, continues, changed, drained, live, ready⟩ := live.drain sends now before
   cases continues with
   | false =>
@@ -209,7 +209,7 @@ private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p
     · dsimp only at same
       rw [same] at owes ⊢
       simp only [StackEffect.owesNow, Bool.or_eq_true, decide_eq_true_eq] at owes
-      exact owes.imp (lower_drain_owes_burst_lt retrans drained) .inl
+      exact owes.imp (lower_drain_owes_burst_lt called drained) .inl
     · exact .inr (.inr wants)
 
 /-- What is left to do: the notices of Link, of which one it owes counts more than one it may still owe, then the work

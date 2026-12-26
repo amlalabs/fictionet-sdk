@@ -293,7 +293,7 @@ theorem write_nd_ready {out out' : Slice U8} {sent : Bool} (owes : LookupOwed6 a
 
 theorem quiet_step (owes : LookupOwed6 a address) (step : QuietStep a b) : LookupOwed6 b address := by
   cases step with
-  | medium | due => exact owes.unread (changed := [.medium, .due]) (by frame_same) (Nat.le_refl _)
+  | due => exact owes.unread (changed := [.due]) (by frame_same) (Nat.le_refl _)
   | timers run => exact owes.timers run
   | prune run => exact owes.prune_owed run
   | sending6 run => exact owes.sending6 run
@@ -319,7 +319,6 @@ end LookupOwed6
 /-- Every step of the sending side keeps the lookup. -/
 theorem lookupOwed6Keeper : SendKeeper now (LookupOwed6 · address) where
   advance owes := owes.unread (changed := [.now]) (by frame_same) (Nat.le_refl _)
-  medium _ owes := owes.unread (changed := [.medium]) (by frame_same) (Nat.le_refl _)
   dfs owes ran := by
     cases (destination_for_send_effect Mem _ _ _).mp ran with
     | kept => exact owes

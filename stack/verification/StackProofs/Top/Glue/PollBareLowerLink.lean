@@ -33,7 +33,7 @@ private theorem bare_prepare_ip {step : Option tx.IpStep} (quiet : BareQuiet s.l
     obtain ⟨⟨_, _, _⟩, answered, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, synced, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    rw [(sync_link_due_frame synced).1]
+    rw [(StackEffect.sync_link_due_frame synced).1]
     rcases answer with ⟨_, rfl, -⟩ | rfl
     · obtain ⟨_, -, answered⟩ := Library.bind_ok_inv answered
       cases Library.ok_inj answered; exact quiet

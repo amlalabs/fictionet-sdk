@@ -68,7 +68,7 @@ private theorem EgressTcpPolled.trans_touched {a b c : iface.InterfaceOf R MB} {
 
 private theorem lower_drain_polled {s out : Stack R MB} {dev outDev : D} {before continues marked : Bool}
     (run : LowerDrain driver now s dev before out outDev continues marked) : out.last_now = s.last_now :=
-  lower_drain_keeps_last_now_of_step (fun _ _ _ _ _ step => (lower_step_keeps_last_now driver now step).1) run
+  lower_drain_keeps_last_now run
 
 variable (tcpRows : RowsLawful
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -258,7 +258,7 @@ private theorem egress_round_polled {isIp udpEmpty tcpIdle : Bool} {s : State} {
       obtain ⟨⟨lower, st2, dev2⟩, lowerStep, round⟩ := Library.bind_ok_inv round
       simp only [uncurry_apply_pair] at round
       have h2 : EgressTcpPolled tcp s.ifaceState s.sockets { iface1 with stack := st2 } ss1 :=
-        h1.trans (.of_tcp (lower_step_keeps_last_now driver now lowerStep).1 rfl)
+        h1.trans (.of_tcp (lower_step_keeps_last_now lowerStep) rfl)
       cases lower with
       | Retry | Nothing => cases Library.ok_inj round; exact h2
       | Full =>

@@ -1,3 +1,4 @@
+import LinkLayer.Top.Deps.Wrap
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
 import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Top.Glue.LowerStepNothing
@@ -26,21 +27,11 @@ def LinkAtCall (s : Stack R MB) : Prop := (Machines.callNow s.last_now).val ≤ 
 
 private theorem prepare_link_at_call {s mid : Stack R MB} {o : Option tx.LinkPlan}
     (run : tx.Stack.prepare_link s = ok (o, mid)) : LinkAtCall mid ∧ mid.last_now = s.last_now := by
-  obtain ⟨clock, _, _, _, _, _⟩ := prepare_link_spec run
-  unfold tx.Stack.prepare_link at run
-  obtain ⟨⟨next, l⟩, prep, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨self1, sync, run⟩ := Library.bind_ok_inv run
-  have link : self1.link = l := (sync_link_due_frame sync).1
-  have same : mid = self1 := by
-    cases next with
-    | none => exact (Library.ok_pair_inj run).2.symm
-    | some hd => dsimp only at run; split at run <;> exact (Library.ok_pair_inj run).2.symm
+  obtain ⟨clock, _, _, prepared, _⟩ := prepare_link_spec run
   refine ⟨?_, clock⟩
   unfold LinkAtCall
-  rw [clock, same, link]
-  rw [(link_prepare_work_le prep).2.1, lowerEffNow, LinkEffect.advancedNow_val, Machines.callNow_val]
-  omega
+  rw [clock, Machines.callNow_val]
+  exact LinkLayerTop.prepare_now_ge prepared
 
 private theorem prepare_lower_ip_at_call {s next : Stack R MB} (caught : LinkAtCall s)
     (run : tx.Stack.prepare_lower_ip s = ok (none, next)) : LinkAtCall next := by
