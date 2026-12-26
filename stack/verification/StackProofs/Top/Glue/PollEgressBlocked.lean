@@ -61,7 +61,7 @@ def PhaseRun
   ∃ mid ended, UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before mid changed ended ∧
     ended.settle tcp mid = ok out ∧ ended.resumes = resume
 
-/-- What the rounds leave true, and TCP's call that lets held text wait keeps, holds after the phase. It may read
+/-- What the rounds leave true, and TCP's two calls at a full device keep, holds after the phase. It may read
 the bit the phase answers. -/
 theorem PhaseRun.keeps_end
     {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {before changed resume : Bool}
@@ -72,12 +72,17 @@ theorem PhaseRun.keeps_end
     (waits : ∀ {mid : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {host},
       fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst mid.sockets.tcp.host
         mid.ifaceState.stack.last_now = ok host →
-      ∀ {resume}, Holds mid resume → Holds { mid with sockets := { mid.sockets with tcp := { mid.sockets.tcp with host } } } resume) :
+      ∀ {resume}, Holds mid resume → Holds { mid with sockets := { mid.sockets with tcp := { mid.sockets.tcp with host } } } resume)
+    (timers : ∀ {mid : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {host},
+      fictionet_layer_tcp.Tcp.run_timers tcp.fictionet_layer_tcpmemoryMemoryInst mid.sockets.tcp.host
+        mid.ifaceState.stack.last_now = ok host →
+      ∀ {resume}, Holds mid resume → Holds { mid with sockets := { mid.sockets with tcp := { mid.sockets.tcp with host, touched := true } } } resume) :
     Holds out resume := by
   obtain ⟨mid, ended, run, settled, rfl⟩ := run
-  obtain ⟨-, rfl⟩ | ⟨_, host, called, rfl⟩ := EgressEnd.settle_cases settled
+  obtain ⟨-, rfl⟩ | ⟨_, held, host, called, ran, rfl⟩ := EgressEnd.settle_cases settled
   · exact rounds run
-  · exact waits called (rounds run)
+  · exact timers (mid := { mid with sockets := { mid.sockets with tcp := { mid.sockets.tcp with host := held } } })
+      ran (waits called (rounds run))
 
 /-- `keeps_end` for what does not read the bit. -/
 @[elab_as_elim] theorem PhaseRun.keeps
@@ -88,8 +93,12 @@ theorem PhaseRun.keeps_end
     (waits : ∀ {mid : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {host},
       fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst mid.sockets.tcp.host
         mid.ifaceState.stack.last_now = ok host →
-      Holds mid → Holds { mid with sockets := { mid.sockets with tcp := { mid.sockets.tcp with host } } }) : Holds out :=
-  run.keeps_end (Holds := fun out _ => Holds out) rounds fun called _ => waits called
+      Holds mid → Holds { mid with sockets := { mid.sockets with tcp := { mid.sockets.tcp with host } } })
+    (timers : ∀ {mid : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {host},
+      fictionet_layer_tcp.Tcp.run_timers tcp.fictionet_layer_tcpmemoryMemoryInst mid.sockets.tcp.host
+        mid.ifaceState.stack.last_now = ok host →
+      Holds mid → Holds { mid with sockets := { mid.sockets with tcp := { mid.sockets.tcp with host, touched := true } } }) : Holds out :=
+  run.keeps_end (Holds := fun out _ => Holds out) rounds (fun called _ => waits called) (fun ran _ => timers ran)
 
 /-- TCP's call that lets held text wait keeps `ready`. -/
 abbrev TextWaitsKept (tcp : sockets.TcpMemory TM TE B G C O)
@@ -98,6 +107,14 @@ abbrev TextWaitsKept (tcp : sockets.TcpMemory TM TE B G C O)
     fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst start.sockets.tcp.host
       start.ifaceState.stack.last_now = ok host →
     ready start → ready { start with sockets := { start.sockets with tcp := { start.sockets.tcp with host } } }
+
+/-- TCP's timer run at a full device (marking the table touched) keeps `ready`. -/
+abbrev RunTimersKept (tcp : sockets.TcpMemory TM TE B G C O)
+    (ready : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Prop) : Prop :=
+  ∀ {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {host},
+    fictionet_layer_tcp.Tcp.run_timers tcp.fictionet_layer_tcpmemoryMemoryInst start.sockets.tcp.host
+      start.ifaceState.stack.last_now = ok host →
+    ready start → ready { start with sockets := { start.sockets with tcp := { start.sockets.tcp with host, touched := true } } }
 
 /-- The phase under another driver whose rounds take the same steps. -/
 theorem PhaseRun.under

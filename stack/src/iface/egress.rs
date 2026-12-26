@@ -533,6 +533,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         if socket_set.tcp.egress_due(now) {
             socket_set.tcp.host.held_text_waits(now);
             socket_set.tcp.host.run_timers(now);
+            socket_set.tcp.touched = true;
         }
         (changed, false)
     }
