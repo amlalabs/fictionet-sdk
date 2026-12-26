@@ -246,6 +246,7 @@ public import FictionetLayerLinkCounted.unheld_Unheld_note
 public import FictionetLayerLinkCounted.unheld_Unheld_oldest_loop
 public import FictionetLayerLinkCounted.unheld_before
 public import FictionetLayerLinkCounted.when_elapsed
+public import FictionetLayerLinkCounted.when_is
 public import FictionetLayerLinkCounted.when_latest
 public import FictionetLayerLinkCounted.when_ready_at
 public import FictionetLayerLinkCounted.write_header

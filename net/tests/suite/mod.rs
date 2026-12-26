@@ -16,6 +16,7 @@ mod accept_wake_time;
 mod accept_whole_stack;
 mod accept_wire;
 mod ack_due_and_poll_at;
+mod advertised_first;
 mod any_ip;
 mod arp_wait_deferred;
 mod built_sockets;
