@@ -34,7 +34,7 @@ def unresolvedCount (s : ArrayLink) : Nat :=
   s.neighbours.val.countP fun n => LinkEffect.isPending n.kept
 
 /-- **The rank of `NoHangs.wakes`.** -/
-def nhRank (s : ArrayLink) : Nat :=
+noncomputable def nhRank (s : ArrayLink) : Nat :=
   4 * (coreWakeRank s + unresolvedCount s) +
     2 * (if s.arp_due.val < min (pureExactArpDue s) (U64.max - 1) then 1 else 0) +
     (if s.due.val < pureNextDue s then 1 else 0)

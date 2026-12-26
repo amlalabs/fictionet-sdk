@@ -1,5 +1,6 @@
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.Sockets.Unblocked
+import StackProofs.Effect.Time.TotalMicros
 import StackProofs.Top.Glue.ClockedSocketsSelf
 import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
@@ -100,12 +101,18 @@ theorem first_sync_current (fresh : ss.config_gen = 0#u64) (marked : StackConfig
   obtain rfl := Library.ok_inj (keeps.symm.trans parts.keeps)
   exact ⟨(config_gen_eq_iff marked.2).2 ⟨needs_config_sync_aux_gen_self false marked.2 parts.keeps, off⟩, rfl⟩
 
+/-- At the time the interface has, its clock stays. -/
+theorem advance_time_still {now : time.Instant} (clock : s.now = now) :
+    iface.InterfaceOf.advance_time s now = ok (now, s) := by
+  unfold iface.InterfaceOf.advance_time
+  simp [clock, StackTime.total_micros_eq]
+
 /-- A poll of sockets that were told nothing is the poll of the set that its sync makes. -/
-theorem poll_after_sync {dev : device.Device D} {now eff : time.Instant} {d : D}
-    (clock : iface.InterfaceOf.advance_time s now = ok (eff, s)) (unchanged : s.changed = false)
+theorem poll_after_sync {dev : device.Device D} {now : time.Instant} {d : D} (clock : s.now = now) (unchanged : s.changed = false)
     (fresh : ss.config_gen = 0#u64) (marked : StackConfigGenMarked s.stack.config_gen)
     (sync : iface.InterfaceOf.sync_sockets_slow tcp udp s (clockedSockets ss s.stack.last_now) = ok told) :
     iface.InterfaceOf.poll dev tcp udp s now d ss = iface.InterfaceOf.poll dev tcp udp s now d told := by
+  have still := advance_time_still clock
   obtain ⟨current, clocked⟩ := first_sync_current (ss := clockedSockets ss s.stack.last_now) fresh marked sync
   have bootOff : facade.has_aux_flag ss.config_gen = ok false := by
     rw [fresh]
@@ -114,8 +121,8 @@ theorem poll_after_sync {dev : device.Device D} {now eff : time.Instant} {d : D}
   have routes : (if s.changed then iface.InterfaceOf.routes_due s else ok s) = ok s := by simp [unchanged]
   have medium (ip : Bool) : iface.InterfaceOf.poll_medium ip dev tcp udp s now d ss =
       iface.InterfaceOf.poll_medium ip dev tcp udp s now d told := by
-    rw [poll_medium_dispatch ip dev tcp udp s s s now eff d ss clock routes,
-      poll_medium_dispatch ip dev tcp udp s s s now eff d told clock routes]
+    rw [poll_medium_dispatch ip dev tcp udp s s s now now d ss still routes,
+      poll_medium_dispatch ip dev tcp udp s s s now now d told still routes]
     simp only [apart, ↓reduceIte, bootOff, Std.bind_ok, Bool.false_eq_true, sync, current,
       bne_self_eq_false, clockedSockets_self told clocked]
   rw [poll_dispatch, poll_dispatch, medium true, medium false]

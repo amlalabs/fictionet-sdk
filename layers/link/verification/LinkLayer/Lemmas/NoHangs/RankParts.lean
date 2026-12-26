@@ -24,7 +24,7 @@ def arpFlag (s : ArrayLink) : Nat :=
   if s.arp_due.val < min (pureExactArpDue s) (U64.max - 1) then 1 else 0
 
 /-- The ND flag of `nhRank`. -/
-def dueFlag (s : ArrayLink) : Nat :=
+noncomputable def dueFlag (s : ArrayLink) : Nat :=
   if s.due.val < pureNextDue s then 1 else 0
 
 theorem nhRank_eq (s : ArrayLink) :
@@ -73,12 +73,12 @@ theorem arpFlag_congr {s s' : ArrayLink} (arp : s'.arp_due = s.arp_due)
     arpFlag s' = arpFlag s := by
   unfold arpFlag; rw [arp, pureExactArpDue_congr addr nb]
 
-theorem pureNextDue_congr {s s' : ArrayLink} (nd : s'.nd = s.nd) : pureNextDue s' = pureNextDue s := by
+theorem pureNextDue_of_nd {s s' : ArrayLink} (nd : s'.nd = s.nd) : pureNextDue s' = pureNextDue s := by
   unfold pureNextDue; rw [nd]
 
 theorem dueFlag_congr {s s' : ArrayLink} (due : s'.due = s.due) (nd : s'.nd = s.nd) :
     dueFlag s' = dueFlag s := by
-  unfold dueFlag; rw [due, pureNextDue_congr nd]
+  unfold dueFlag; rw [due, pureNextDue_of_nd nd]
 
 /-- **`nhRank` reads these fields only.** -/
 theorem nhRank_congr {s s' : ArrayLink} (nd : s'.nd = s.nd) (owed : s'.owed = s.owed)

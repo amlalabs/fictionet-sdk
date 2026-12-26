@@ -25,17 +25,6 @@ structure AddressesAre (P4 : Cidr4 → Prop) (P6 : List UInt8 × Nat → Prop) (
   fours : ∀ c ∈ addrs4, P4 c
   sixes : ∀ c ∈ six.configured.map (·.cidr), P6 c
 
-/-- The addresses of the native table's configured places are the table's own. -/
-theorem configuredOf_cidrs (six : Configured6) :
-    (configuredOf six).map (·.cidr) = (six.addresses.val.take six.len.val).map cidr6Of := by
-  have a : six.addresses.val.length = 8 := six.addresses.property
-  have b : six.assigned.val.length = 8 := six.assigned.property
-  have c : six.deprecated.val.length = 8 := six.deprecated.property
-  have places : (placesOf six).map Prod.fst = six.addresses.val.take six.len.val :=
-    List.map_fst_zip (by simp only [List.length_take, List.length_zip, a, b, c]; omega)
-  rw [← places, configuredOf, List.map_map, List.map_map]
-  rfl
-
 /-- A report changes no configured address. -/
 theorem sixAfterReport_cidrs (six : Whole.Six) (ev : Whole.Ev) :
     (sixAfterReport six ev).configured.map (·.cidr) = six.configured.map (·.cidr) := by

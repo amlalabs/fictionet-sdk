@@ -6,6 +6,7 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Inv.State.Unheld
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.Query
+import LinkLayer.Lemmas.Nd.Core.TimerRow
 import LinkLayer.Lemmas.Nd.Bridge.Base.TimersLoop2
 import LinkLayer.Lemmas.Nd.Wire.Header
 import LinkLayer.Lemmas.ResCap.Helpers
@@ -407,12 +408,16 @@ theorem neighbour_timer_preserves_resCapInv {s s' : ArrayLink} {now : U64}
           exact (apply6_resCapInv hr (by simp [LinkEffect.no_actions_eq]) (Or.inl fun _ hc => by cases hc) h).1
       · rw [ok.injEq] at h; subst h; exact hr
 
-theorem unsendable6_preserves_resCapInv {s s' : ArrayLink} {now : U64} {place : Usize} (hr : ResCapInv s)
+theorem unsendable6_preserves_resCapInv {s s' : ArrayLink} {now : U64} {place : Usize} {row : nd.Neighbour6}
+    (hr : ResCapInv s) (read : s.nd.cache.val[place.val]? = some row)
+    (wanted : row.want_ns ≠ .Nothing → row.address ≠ 0#u128)
     (h : discovery.Link.unsendable6 Mem s now place = ok s') : ResCapInv s' := by
-  obtain ⟨row, read, run⟩ := LinkEffect.unsendable6_run h
+  obtain ⟨_, there, run⟩ := LinkEffect.unsendable6_run h
+  obtain rfl := Option.some.inj (read.symm.trans there)
   cases run with
   | stays _ | full _ _ => exact hr
-  | ends _ giveUp forget =>
+  | ends unsendable giveUp forget =>
+    have held := wanted unsendable.wants
     obtain ⟨arp, nds, -, notices, -, told⟩ := give_up_place_fields giveUp
     obtain ⟨_, -, cache, keeps⟩ := forget6_fields forget
     rw [nds] at cache
@@ -420,22 +425,31 @@ theorem unsendable6_preserves_resCapInv {s s' : ArrayLink} {now : U64} {place : 
       by rw [keeps.upward_notices, notices]; exact hr.2.2⟩
     rw [keeps.owed_up_len, told rfl]
     unfold isPendingNd
-    cases row.entry.reach <;> cases row.failed <;> simp [nd.NO_NEIGHBOUR6]
+    cases row.entry.reach <;> cases row.failed <;> simp [nd.NO_NEIGHBOUR6, held]
 
 theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     (hr : ResCapInv s) (h : discovery.Link.timers Mem s now = ok s') :
     ResCapInv s' := by
-  induction LinkLayerArp.timers_walk h with
+  have walk := LinkLayerArp.timers_walk h
+  clear h
+  induction walk with
   | refl => exact hr
   | tail _ step kept =>
     cases step with
     | dad _ _ _ run => exact (dad_timer_preserves_resCapInv run kept).1
-    | unsendable run => exact unsendable6_preserves_resCapInv kept run
-    | neighbour read held run =>
-      have inside := (List.getElem?_eq_some_iff.mp read).1
-      exact neighbour_timer_preserves_resCapInv kept (by simpa using inside) read rfl held rfl rfl run
+    | neighbour read held timer run =>
+      rcases timer with rfl | timer
+      · exact unsendable6_preserves_resCapInv kept read (fun _ => held) run
+      · obtain ⟨new, there, held'⟩ := LinkLayerNdCore.neighbour_timer_row kept.2.1 read held timer
+        have inside := (List.getElem?_eq_some_iff.mp read).1
+        refine unsendable6_preserves_resCapInv
+          (neighbour_timer_preserves_resCapInv kept (by simpa using inside) read rfl held rfl rfl timer) there ?_ run
+        rcases held' with same | rfl
+        · exact fun _ => same ▸ held
+        · exact fun wants => (wants (by simp [nd.NO_NEIGHBOUR6])).elim
     | router _ _ _ _ drop run =>
-      exact routers_changed_preserves_resCapInv run (resCapInv_frame kept rfl (drop_router_cache drop) (le_refl _))
+      have cache := drop_router_cache drop
+      exact routers_changed_preserves_resCapInv run (resCapInv_frame kept rfl cache (le_refl _))
     | due _ => exact resCapInv_frame kept rfl rfl (le_refl _)
 
 private theorem resolve6_now_preserves_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}

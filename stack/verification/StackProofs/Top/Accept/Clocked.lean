@@ -53,11 +53,13 @@ theorem now_after {p : PublicProfile} {before after : p.State} {m : PublicModel 
   | pollAt _ _ _ ran => obtain ⟨-, rfl⟩ := PollAtRead.of_run ran; rfl
   | pollDelay _ _ _ ran => obtain ⟨-, rfl⟩ := PollDelayRead.of_run ran; rfl
   | setIpAddrs _ _ _ _ ran =>
-    rcases set_ip_addrs_run (StackEffect.set_ip_addrs_ran ran).1 with ⟨-, rfl⟩ | ⟨-, _, configured⟩ | ⟨-, _, _, _, configured, -, rfl⟩ | ⟨-, -, _, rfl⟩
+    rcases set_ip_addrs_run (StackEffect.set_ip_addrs_ran ran).1 with
+      ⟨-, rfl⟩ | ⟨-, _, configured⟩ | ⟨-, _, _, _, configured, -, rfl⟩ | ⟨-, -, _, rfl⟩
     · rfl
     · exact congrArg (·.micros.val) (StackEffect.iface_configure_keeps_now configured)
     · exact congrArg (·.micros.val) (StackEffect.iface_configure_keeps_now configured)
     · rfl
+  | setAnyIp _ _ _ ran => exact congrArg (·.now.micros.val) (StackEffect.set_any_ip_ran ran).2.1
   | setRoutes _ _ _ ran => exact congrArg (·.micros.val) (set_routes_frame ran).2.1
   | _ => rfl
 

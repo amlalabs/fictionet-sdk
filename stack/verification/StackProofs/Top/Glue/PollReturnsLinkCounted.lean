@@ -39,10 +39,10 @@ private theorem stage_counted {R MB : Usize} {cfg : _root_.Link.Calls.Config} {m
   | Ethernet =>
     by_cases wide : 1280 ≤ mtu.val
     · rw [configuredLinkStage_ethernet wide] at stage
-      obtain ⟨⟨⟨_, body⟩, _⟩, -⟩ := stage
+      obtain ⟨⟨_, body⟩, -⟩ := stage
       exact .of_ethernet called body.at_target.inv nd now
     · rw [configuredLinkStage_disabledV6 wide] at stage
-      obtain ⟨_, body⟩ := stage.1.1.at_target
+      obtain ⟨_, body⟩ := stage.1.at_target
       exact .of_disabled called body.inv nd now
 
 private theorem stage_cast {E : Type} {R MB : Usize}

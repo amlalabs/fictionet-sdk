@@ -5,14 +5,12 @@ import TcpLayer.Top.Wake.PutOff
 
 /-! # OPEN: what TCP put off is held, in a stack at rest
 
-NOT PROVED. `put_off_held` is also false of the code in cases that are known, each a bug in the code or a gap in the text.
-None is a premise here:
+NOT PROVED. Maintenance that takes a Link notice and setters that change the socket configuration tell TCP to try again.
+A lookup the stack puts off gets a turn before a quiet poll ends, or is made ready for the next poll if the device refused
+a frame. A full cache can still make a hop wait without a request on the log, as allowed by `NoRequestYet` when its
+conditions hold.
 
-* IPv4 to a peer has no Identification left. IP answers "later", and the next hop has its link address.
-* `poll_maintenance`, or a setter, takes in the answer for the hop and does not tell TCP.
-* Link had no room to ask for the hop, so nothing on its record waits for it; or Link dropped the hop's link address while
-  the record keeps it.
-* A neighbor of IPv6 with a link address in the cache waits for room. -/
+A frame delivered to a transport can advance IP's clock past a route's end without waking TCP to use the new next hop. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

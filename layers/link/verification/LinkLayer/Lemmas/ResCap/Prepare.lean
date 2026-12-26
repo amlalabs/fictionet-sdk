@@ -1,0 +1,222 @@
+import LinkLayer.Lemmas.ResCap.Nd
+import LinkLayer.Lemmas.WakeProgress.PruneOwed
+
+/-! # A slot for the end of every lookup, through `prepare`, `pull` and `call`
+
+The timers and the prune keep the slots reserved for the ends of lookups (`timers_preserves_resCapInv`,
+`prune_owed_preserves_resCapInv`), and so does each public call that runs them. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_link
+open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerProgress LinkLayerResCap
+
+set_option autoImplicit false
+
+namespace LinkLayerWakeProgress
+
+/-- Native preparation keeps a terminal notice reserved for every live resolution. -/
+theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q : _root_.Link.Calls.State} {now : U64} {output}
+    (inv : StateInv c s q) (cap : ResolutionCapacity s)
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now =
+      ok (output, s')) : ResolutionCapacity s' := by
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
+  let s1 : ArrayLink := { s with now := now1 }
+  have clock : s.now.val ≤ now1.val := by
+    dsimp only [now1]
+    split_ifs with later
+    · exact Nat.le_of_lt later
+    · rfl
+  have inv1 := inv.tick now1 clock
+  have capacity1 : ResolutionCapacity s1 := cap.frame rfl rfl (le_refl _)
+  have prep := (LinkEffect.prepare_effect Mem s now output s').mp run
+  obtain ⟨s2, q2, timerRun, clock2, inv2, capacity2⟩ :
+      ∃ s2 q2, LinkEffect.PrepareTimers Mem s1 s2 ∧
+        s2.now = s1.now ∧ StateInv c s2 q2 ∧ ResolutionCapacity s2 := by
+    by_cases due : s1.due ≤ s1.now
+    · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1
+      have timers := timers_post.run
+      have clock2 := timers_post.now_eq
+      have inv2 := timers_post.inv
+      exact ⟨s2, q2, .due due timers, clock2, inv2,
+        (timers_preserves_resCapInv ⟨capacity1, inv1.cache_nodup, inv1.upward_notices_le⟩ timers).1⟩
+    · exact ⟨s1, q.at now1.val, .early due, rfl, inv1, capacity1⟩
+  obtain ⟨s3, q3, pruneRun, inv3, capacity3⟩ :
+      ∃ s3 q3, LinkEffect.PreparePrune Mem s2 s1.now s3 ∧
+        StateInv c s3 q3 ∧ ResolutionCapacity s3 := by
+    by_cases work : s2.owed_len > 0#usize
+    · obtain ⟨s3, _, q3, prune_owed_post⟩ := prune_owed_spec inv2
+      have prune := prune_owed_post.run
+      have inv3 := prune_owed_post.inv
+      exact ⟨s3, q3, .owed work (by rw [← clock2]; exact prune), inv3,
+        (prune_owed_preserves_resCapInv ⟨capacity2, inv2.cache_nodup, inv2.upward_notices_le⟩ prune).1⟩
+    · exact ⟨s2, q2, .empty work, inv2, capacity2⟩
+  have finishHeader (candidate : ArrayLink) (valid : StateInv c candidate q3)
+      (frame : candidate = { s3 with due := candidate.due })
+      (result : LinkEffect.PrepareArp Mem s1.now candidate output s') : ResolutionCapacity s' := by
+    have available : ResolutionCapacity candidate := capacity3.frame (by rw [frame]) (by rw [frame]) (by rw [frame])
+    cases result with
+    | quiet _ => exact available
+    | request _ result => exact request_header_preserves_resolution_capacity valid result available
+  have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
+    { advance := advance_spec s now, timers := timerRun, prune := pruneRun }
+  by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
+  · cases (prep.held_of settle hheld).2 with
+    | due _ _ _ _ _ => exact capacity3.frame rfl rfl (le_refl _)
+    | _ => exact capacity3
+  have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
+  by_cases allWaiting : s3.owed_len = 0#usize
+  · by_cases due : s3.due ≤ s1.now
+    · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
+        LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
+      have lengthRead := nd_ready_len_post.len_run
+      by_cases readyNd : len > 0#usize
+      · rw [← (prep.nd_of settle hdef allWaiting due lengthRead readyNd).2]
+        exact capacity3
+      · obtain ⟨deadline, next, bounded, _⟩ := next_due_spec s3 inv3.own_len_le
+        exact finishHeader { s3 with due := deadline } (inv3.with_due bounded) rfl
+          (prep.due_of settle hdef allWaiting due lengthRead readyNd next)
+    · exact finishHeader s3 inv3 rfl (prep.idle_of settle hdef allWaiting due)
+  · obtain ⟨item, readItem, _⟩ := LinkStationSend.ok_of_spec
+      (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
+        (by simp [Slice.length, Array.val_to_slice]; exact inv3.owed_start_lt))
+    obtain ⟨_, readLength, _⟩ := LinkLayerNdWire.owed_len_of_spec item
+    rw [← (prep.owed_of settle hdef allWaiting (mem_owed_ref s3.owed) readItem readLength).2]
+    exact capacity3
+
+/-- Native Link commands preserve the resolution reservation carried by the driver. -/
+theorem call_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q : _root_.Link.Calls.State} {now : U64} {call : fictionet_interface_packets.LinkCall} {answer}
+    (inv : StateInv c s q) (cap : ResolutionCapacity s)
+    (run : fictionet_layer_link.Link.call Mem s now call = ok (answer, s')) : ResolutionCapacity s' := by
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
+  let s1 : ArrayLink := { s with now := now1 }
+  have clock : s.now.val ≤ now1.val := by
+    dsimp only [now1]
+    split_ifs with later
+    · exact Nat.le_of_lt later
+    · rfl
+  have inv1 : StateInv c s1 (q.at now1.val) := inv.tick now1 clock
+  have capacity1 : ResolutionCapacity s1 := cap.frame rfl rfl (le_refl _)
+  unfold fictionet_layer_link.Link.call at run
+  rw [advance_spec, Std.bind_ok] at run
+  cases call with
+  | Address4 request =>
+    obtain ⟨next, _, address4_spec_with_frame_post⟩ := address4_spec_with_frame inv1 request
+    have native := address4_spec_with_frame_post.run
+    have frame := address4_spec_with_frame_post.frame
+    change (do
+      let next ← fictionet_layer_link.Link.address4 Mem s1 request
+      ok (fictionet_interface_packets.LinkAnswer.Done, next)) = ok (answer, s') at run
+    simp only [native, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
+    rw [← run.2, frame]
+    exact capacity1.frame rfl rfl (le_refl _)
+  | Address request =>
+    obtain ⟨next, _, _, _, request_spec_with_capacity_post⟩ :=
+      LinkLayerNdCore.request_spec_with_capacity inv1 request
+    have native := request_spec_with_capacity_post.run
+    have keepsCapacity := request_spec_with_capacity_post.capacity
+    change (do
+      let next ← discovery.Link.request Mem s1 s1.now request
+      ok (fictionet_interface_packets.LinkAnswer.Done, next)) = ok (answer, s') at run
+    simp only [native, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
+    rw [← run.2]
+    exact keepsCapacity capacity1
+  | Confirm confirm =>
+    obtain ⟨next, _, _, confirm6_spec_with_capacity_post⟩ :=
+      LinkLayerNdCore.confirm6_spec_with_capacity inv1 confirm
+    have native := confirm6_spec_with_capacity_post.run
+    have keepsCapacity := confirm6_spec_with_capacity_post.capacity
+    change (do
+      let next ← discovery.Link.confirm6 Mem s1 s1.now confirm
+      ok (fictionet_interface_packets.LinkAnswer.Done, next)) = ok (answer, s') at run
+    simp only [native, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
+    rw [← run.2]
+    exact keepsCapacity capacity1
+  | Report address =>
+    obtain ⟨report, native, _⟩ := LinkLayerNdCore.report_spec inv1 address
+    change (do
+      let report ← discovery.Link.report Mem s1 address
+      match report with
+      | none => ok (fictionet_interface_packets.LinkAnswer.Unreported, s1)
+      | some value => ok (fictionet_interface_packets.LinkAnswer.Reported value, s1)) = ok (answer, s') at run
+    cases report <;> simp only [native, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run <;>
+      rw [← run.2] <;> exact capacity1
+  | Parameters =>
+    obtain ⟨parameters, native, _⟩ := LinkLayerNdCore.parameters_spec inv1
+    change (do
+      let parameters ← discovery.Link.parameters Mem s1
+      ok (fictionet_interface_packets.LinkAnswer.Parameters parameters, s1)) = ok (answer, s') at run
+    simp only [native, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
+    rw [← run.2]
+    exact capacity1
+
+/-- Timers spend their reservations and a successful upward pull frees its queue slot. -/
+theorem pull_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q : _root_.Link.Calls.State} {now : U64} {output}
+    (inv : StateInv c s q) (cap : ResolutionCapacity s)
+    (run : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+      Mem s now = ok (output, s')) : ResolutionCapacity s' := by
+  by_cases quiet : LinkEffect.Quiet s now
+  · rw [LinkEffect.pull_quiet Mem quiet, ok.injEq, Prod.mk.injEq] at run
+    rw [← run.2]
+    exact cap
+  rw [LinkEffect.pull_busy Mem quiet] at run
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
+  let s1 : ArrayLink := { s with now := now1 }
+  have clock : s.now.val ≤ now1.val := by
+    dsimp only [now1]
+    split_ifs with later
+    · exact Nat.le_of_lt later
+    · rfl
+  have inv1 := inv.tick now1 clock
+  have capacity1 : ResolutionCapacity s1 := cap.frame rfl rfl (le_refl _)
+  have passed {timed swept : ArrayLink} (passes : LinkEffect.Swept Mem s now timed swept) :
+      swept.owed_up_start.val < 32 ∧ ResolutionCapacity swept ∧ swept.upward_notices.val ≤ 32 ∧
+        swept.nd.router_next.val < 2 := by
+    obtain ⟨s2, q2, timerRun, inv2, capacity2⟩ :
+        ∃ s2 q2, (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s2 ∧
+          StateInv c s2 q2 ∧ ResolutionCapacity s2 := by
+      by_cases due : s1.due ≤ s1.now
+      · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1
+        have timers := timers_post.run
+        have inv2 := timers_post.inv
+        exact ⟨s2, q2, by rw [ite_eq_left due]; exact timers, inv2,
+          (timers_preserves_resCapInv ⟨capacity1, inv1.cache_nodup, inv1.upward_notices_le⟩ timers).1⟩
+      · exact ⟨s1, q.at now1.val, by rw [ite_eq_right due], inv1, capacity1⟩
+    obtain rfl := Library.ok_inj (timerRun.symm.trans passes.timers)
+    obtain ⟨s3, scanRun, head, capacity3, limit, routerNext⟩ :
+        ∃ s3, (if s1.now ≥ s2.arp_due then Link.fail_due_arp Mem s2 s1.now else ok s2) = ok s3 ∧
+          s3.owed_up_start.val < 32 ∧ ResolutionCapacity s3 ∧ s3.upward_notices.val ≤ 32 ∧
+          s3.nd.router_next.val < 2 := by
+      by_cases due : s2.arp_due ≤ s1.now
+      · obtain ⟨s3, _, scanned, trace⟩ := fail_due_arp_read s2 s1.now inv2.owed_up_start_lt inv2.owed_up_len_le
+        have sameHead := (arp_scan_keeps_upper_queue trace).2.1
+        exact ⟨s3, by rw [ite_eq_left due]; exact scanned,
+          by rw [sameHead]; exact inv2.owed_up_start_lt, trace.preserves_capacity capacity2,
+          by rw [trace.frame]; exact inv2.upward_notices_le.trans (by decide),
+          by rw [trace.frame]; exact inv2.router_next.2⟩
+      · exact ⟨s2, by rw [ite_eq_right due], inv2.owed_up_start_lt, capacity2,
+          inv2.upward_notices_le.trans (by decide), inv2.router_next.2⟩
+    obtain rfl := Library.ok_inj (scanRun.symm.trans passes.arp)
+    exact ⟨head, capacity3, limit, routerNext⟩
+  cases (LinkEffect.pull_owed_effect Mem _ _ _ _).mp run with
+  | nothing passes => exact (passed passes).2.1
+  | @up _ s3 _ _ _ _ next remaining passes _ _ places headRead length retry =>
+    obtain ⟨head, capacity3, limit, routerNext⟩ := passed passes
+    have nextHead : next.val < 32 := by
+      cases Library.ok_inj ((up_capacity_spec s3).symm.trans places)
+      obtain ⟨next', read, headVal⟩ := after_spec s3.owed_up_start 32#usize head (by scalar_tac)
+      cases Library.ok_inj (read.symm.trans headRead)
+      rw [headVal]; exact Nat.mod_lt _ (by decide)
+    obtain ⟨frame, consumed⟩ :=
+      LinkLayerNdCore.retryAfterPop_frame rfl length nextHead limit routerNext retry
+    exact capacity3.frame (by rw [frame]) (by rw [frame]) (by
+      have queued : s'.owed_up_len.val ≤ LinkLayerNdCore.noticesLeft s' := by
+        unfold LinkLayerNdCore.noticesLeft
+        omega
+      have pending : LinkLayerNdCore.noticesLeft s3 ≤ s3.owed_up_len.val + 1 := by
+        unfold LinkLayerNdCore.noticesLeft
+        split <;> omega
+      omega)
+
+end LinkLayerWakeProgress

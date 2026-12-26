@@ -24,10 +24,7 @@ theorem linkConfig_deferred_keeps {c₀ : _root_.Link.Calls.Config}
     (hfresh : ∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
       ∀ t0 : U64, out.anycast_at = .At t0 →
         s'.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s' s'.now = true)
-    (hns : ∀ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
-      (∃ asrc, nd.Nd.assigned_source Mem s'.nd = ok asrc ∧ asrc ≠ 0#u128) ∨
-      s'.now.val < whenReady n.ns_spaced_from s'.nd.retrans_ms.val)
-    (hsq : LinkLayerWakeProgress.SettledQuiet s') :
+    (settled : LinkLayerNdBridge.Settled s') :
     ∃ s'' es', linkLayer.deferred s' now = ok s'' ∧
       Machines.Calls.DeferredThen (linkConfigRfc c₀) linkReading (LinkConfigRel c₀) s'' l es' h rq now ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es' ∧
@@ -62,19 +59,20 @@ theorem linkConfig_deferred_keeps {c₀ : _root_.Link.Calls.Config}
     (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
     (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
     (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-  have hnod_iff : Late c q''.nd N ↔ Late c cs.state.nd N := overdue_withDeferral c cs.state.nd N src m
+  have hnod_iff : q''.nd.Overdue c N ↔ cs.state.nd.Overdue c N := overdue_withDeferral c cs.state.nd N src m
   have quiet'' : Quiet c (LinkEffect.markDeferred s') q'' := by
     intro _ hm'' hod
     have : m = true := hm.mpr (Or.inr (hnod_iff.mp hod))
     change m = false at hm''; rw [this] at hm''; cases hm''
   have late'' : NsLate (LinkEffect.markDeferred s') q'' := by
-    intro hd p hp
+    intro hd sends p hp
     change (if s'.now.val = s'.now.val then some src else cs.state.nd.deferrals s'.now.val) = some false at hd
     simp only [↓reduceIte, Option.some.injEq] at hd
     have hnoa : ¬ ∃ a, cs.state.nd.assigned a = true := fun h => by simp [src, h] at hd
-    exact nsDue_of_native inv hnoa hns p hp
+    exact nsDue_of_native inv hnoa settled (fun _ => body.cap_fresh.1.room_for_nd) sends p hp
   have qnext'' : QuietNext c (LinkEffect.markDeferred s') q'' := fun hsome =>
-    LinkLayerWakeProgress.not_overdue_next_of_held inv'' late'' hsome hsq
+    LinkLayerWakeProgress.not_overdue_next_of_held inv'' late'' hsome (settled.of_nd rfl rfl le_rfl)
+      fun _ => body.cap_fresh.1.room_for_nd
   have hrel'' : LinkConfigRel c₀ (LinkEffect.markDeferred s') (l ++ [.normal (.deferred N)])
       (h ++ [.deferred (Machines.callTime now)]) :=
     ⟨{ cs with state := q'' },
