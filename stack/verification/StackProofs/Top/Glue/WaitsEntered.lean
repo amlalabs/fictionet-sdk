@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 import StackProofs.Top.Glue.PollStackConfigGen
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicPrefixSources
 import StackProofs.Top.Glue.WaitsKept
@@ -21,6 +22,25 @@ structure WaitsStand (Waits : Stack p.R p.MB → p.Sockets → Prop) (a : Stack 
   waits : Waits a ss
   inStep : facade.needs_config_sync ss.config_gen a.config_gen = ok false ∨
     ss.config_gen &&& ~~~9223372036854775808#u64 = 0#u64
+
+/-- The stack counted a new configuration: the sockets take it next. -/
+theorem WaitsStand.counted {a b : Stack p.R p.MB} {ss : p.Sockets} (stands : WaitsStand Waits a ss)
+    (marked : StackConfigGenMarked b.config_gen) (changed : b.config_gen ≠ a.config_gen) : WaitsEntered Waits b ss :=
+  ⟨marked, ⟨a, stands.waits⟩, .inr (stands.inStep.elim (needs_config_sync_of_changed · changed)
+    (cold_config_gen_needs_sync · marked |>.2.2))⟩
+
+/-- `sync_sockets` tells the sockets, or they were in step. -/
+theorem WaitsCarried.told_all (kept : WaitsCarried p Waits) {s : p.Iface} {ss told : p.Sockets}
+    (entered : WaitsEntered Waits s.stack ss) (run : iface.InterfaceOf.sync_sockets p.tcp p.udp s ss = ok told) :
+    WaitsInStep Waits s.stack told := by
+  obtain ⟨needs, test, run⟩ := public_sync_sockets_of_run run
+  cases needs with
+  | false =>
+    cases Library.ok_inj run
+    exact ⟨⟨entered.marked, test⟩, entered.now_.resolve_right fun needs => nomatch test.symm.trans needs⟩
+  | true =>
+    have ⟨_, waits⟩ := entered.held
+    exact ⟨.sync entered.marked run, kept.sync waits run _⟩
 
 theorem WaitsInStep.stand {a : Stack p.R p.MB} {ss : p.Sockets} (held : WaitsInStep Waits a ss) : WaitsStand Waits a ss :=
   ⟨held.marked, held.waits, .inl held.has⟩
@@ -50,9 +70,7 @@ theorem WaitsKept.entered (kept : WaitsKept p Before Waits) {s timed cfg : p.Ifa
     | false => rw [(stack_configure_native_refused configured).1]; exact still
     | true =>
       have marked := stack_configure_preserves_config_gen_marked still.marked configured
-      exact ⟨marked, ⟨_, waits⟩, .inr (stands.inStep.elim
-        (needs_config_sync_of_changed · (count ▸ stack_configure_config_gen_changes configured))
-        (cold_config_gen_needs_sync · marked |>.2.2))⟩
+      exact { stands.counted marked (count ▸ stack_configure_config_gen_changes configured) with held := ⟨_, waits⟩ }
   · cases Library.ok_inj routes; exact still
 
 #print axioms WaitsKept.entered

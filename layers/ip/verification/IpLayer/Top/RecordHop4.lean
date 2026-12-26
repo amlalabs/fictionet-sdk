@@ -53,9 +53,12 @@ theorem RoutedInv.record_hop4 {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {
   exact routed_orderedFirstHopWithStatic_iff_orderedHop4 inv.paths (redirUnicast_of_host inv.redirGateway) fresh
     (selectRoute4_ordered _ _ _)
 
-/-- `after` has what `view` has of all that a next hop depends on: every field of `IpAdmissionView` but the clock. -/
+/-- `after` has what `view` has of all that a next hop depends on: every field of `IpAdmissionView` but the clock and the
+time a packet has to be whole. -/
 def IpHostView.Routed (view after : IpHostView) : Prop :=
-  after.toIpAdmissionView = { view.toIpAdmissionView with stored := after.stored }
+  after.toIpAdmissionView = { view.toIpAdmissionView with
+    stored := after.stored
+    config := { view.config with reassembly_timeout_ms := after.config.reassembly_timeout_ms } }
 
 theorem IpHostView.Routed.trans (a b c : IpHostView) (first : a.Routed b) (second : b.Routed c) : a.Routed c := by
   rw [Routed, second, first]
@@ -96,6 +99,14 @@ theorem keeps_routed (laws : MemLaws mem) (same : routing next.host = routing ip
   · rw [isR6', isR6, routes6_len]
   · rw [read.redirect4, reads.redirect4, redirect]
 
+/-- How long a packet has to be whole is no part of a next hop. -/
+theorem reassembly_timeout_routed {ms : U64} : Keeps IpHostView.Routed mem ip
+    { ip with host := { ip.host with config := { ip.host.config with reassembly_timeout_ms := ms } } } := fun view reads =>
+  ⟨{ view with config := { view.config with reassembly_timeout_ms := ms } },
+    { reads with
+      config := by rw [reads.config]
+      redirect4 := reads.redirect4 }, rfl⟩
+
 /-- Writing the headers of a transport's packet keeps every next hop. -/
 theorem wrap_routed (laws : MemLaws mem) {send : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now send out =
@@ -117,6 +128,7 @@ theorem prepare_routed (laws : MemLaws mem)
 
 #print axioms RoutedInv.record_hop4
 #print axioms IpHostView.Routed.next_hop4
+#print axioms reassembly_timeout_routed
 #print axioms wrap_routed
 #print axioms emit_routed
 #print axioms prepare_routed
