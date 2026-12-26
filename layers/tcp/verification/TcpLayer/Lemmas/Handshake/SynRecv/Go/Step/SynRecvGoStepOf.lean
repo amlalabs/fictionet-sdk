@@ -463,7 +463,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     (hRel.clock_inv.row_ecn_hold_clock at_ row hslot).of_frame rfl id rfl (Nat.le_refl _)
       (now := hn)
   have old_hold_floor := fun held =>
-    (old_hold_clock hft (by rw [hsr]; exact conn.State.noConfusion) held).2.floor
+    (old_hold_clock hft (by rw [hsr]; exact conn.State.noConfusion) held).2.1.floor
   have old_persist_floor : ({ row with now := eff } : conn.Conn Bf Rn).timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ ({ row with now := eff } : conn.Conn Bf Rn).now.val ∧ min (t_arm + 1) seq.FAR.val ≤ ({ row with now := eff } : conn.Conn Bf Rn).timers.persist.val := by
     intro h0

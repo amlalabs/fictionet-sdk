@@ -202,7 +202,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
       hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have holdFloor := fun held => (holdClock hft
-    (fun h => by rw [h] at hst; rcases hst with h | h | h <;> cases h) held).2.floor
+    (fun h => by rw [h] at hst; rcases hst with h | h | h <;> cases h) held).2.1.floor
   have hncl : c.state ≠ .Closed := by
     rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hntw : c.state ≠ .TimeWait := by

@@ -29,6 +29,7 @@ import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Lemmas.Timers.OfferRow.BuiltLengthTotal
 import TcpLayer.Lemmas.Timers.OfferRow.SlotInvHeld
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
+import TcpLayer.Lemmas.Timers.UserTimeoutSeat
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -184,10 +185,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
       user_timeout_valid := fun hne => by
         obtain ⟨u1, u2, u3⟩ := h.user_timeout_valid hne
         refine ⟨u1, u2, ?_⟩
-        rcases u3 with hlt | hka
-        · have : row.send.una.val = row.send.max.val := by rw [hUnaIss, hMaxIss]
-          omega
-        · exact Or.inr hka
+        exact u3.imp_left ((undelivered_seatedAt hUnaIss hMaxIss start).trans ·)
       idle_positive_and_eligible := ?_
       idle_deadlines_exact := ?_
       owed_conn_replies := fun _ _ _ => Or.inl rd
@@ -262,10 +260,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
     · exact ⟨hon, Or.inl ⟨hka.1, hka.2.1, hka.2.2.1, hka.2.2.2.1, rfl⟩⟩
     · refine ⟨hon, Or.inr ⟨hut.1, hut.2.1, hut.2.2.1, ?_, ?_⟩⟩
       · rintro ⟨_, _, hne⟩; exact hne rfl
-      · rcases hut.2.2.2.2 with hlt | hka
-        · have : row.send.una.val = row.send.max.val := by rw [hUnaIss, hMaxIss]
-          omega
-        · exact Or.inr hka
+      · exact hut.2.2.2.2.imp_left ((undelivered_seatedAt hUnaIss hMaxIss start).trans ·)
   · obtain ⟨i1, i2, i3, i4, i5⟩ := h.idle_deadlines_exact
     refine ⟨i1, i2, i3, fun hon => ?_,
       KaOwedDue.frame_send i5 rfl (fun _ => by rw [hMaxIss, hUnaIss]) rfl rfl rfl rfl hNow
@@ -274,8 +269,10 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
     refine ⟨?_, ?_⟩
     · rw [ika]; unfold keepAliveDeadline
       rcases hState with hs | hs <;> simp [hs]
-    · rw [iut]; unfold userTimeoutDeadline
-      rcases hState with hs | hs <;> simp [hs, hUnaIss, hMaxIss, Nat.lt_irrefl]
+    · have wf := h.slot_wf.connected four
+      have hNextIss : row.send.next = row.send.iss := UScalar.eq_of_val_eq (Nat.le_antisymm
+        (wf.next_le_max.trans_eq (congrArg UScalar.val hMaxIss)) (wf.iss_le_una.trans wf.una_le_next))
+      exact iut.trans (userTimeoutDeadline_seatedAt hUnaIss hNextIss hMaxIss start).symm
   · intro inc idx rx active received needed unanswered
     obtain ⟨closed, listen, syn, armed⟩ :=
       h.ack_deadline_armed inc idx rx (hback inc active) received needed unanswered

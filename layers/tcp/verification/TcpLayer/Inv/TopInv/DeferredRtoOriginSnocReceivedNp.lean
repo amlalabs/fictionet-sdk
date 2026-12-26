@@ -239,8 +239,8 @@ theorem EcnHoldClock.of_frame {Bf Rn : Type} {before after : conn.Conn Bf Rn}
     (now : before.now.val ≤ after.now.val := by exact Nat.le_refl _) :
     EcnHoldClock after afterClock := by
   intro four live held
-  obtain ⟨saturated, span⟩ := prior (state ▸ four) (state ▸ live) (hold held)
-  refine ⟨fun far => (saturated (timer.symm.trans far)).trans clock, ?_⟩
+  obtain ⟨saturated, span, opened⟩ := prior (state ▸ four) (state ▸ live) (hold held)
+  refine ⟨fun far => (saturated (timer.symm.trans far)).trans clock, ?_, state ▸ opened⟩
   rw [holdEnd held]
   exact span.clock_mono now
 
@@ -248,6 +248,12 @@ theorem EcnHoldClock.clock_mono {Bf Rn : Type} {row : conn.Conn Bf Rn}
     {beforeClock afterClock : U64} (prior : EcnHoldClock row beforeClock)
     (clock : beforeClock.val ≤ afterClock.val) : EcnHoldClock row afterClock :=
   prior.of_frame rfl id rfl clock
+
+/-- A row in SYN-RECEIVED holds nothing back for an echo. -/
+theorem EcnHoldClock.unheld {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
+    (prior : EcnHoldClock row clock) (state : row.state = .SynReceived) : row.ecn.timer_hold = false := by
+  by_contra held
+  exact (prior (by rw [state]; trivial) (by rw [state]; nofun) (by simpa using held)).2.2 state
 
 theorem EcnHoldClock.rto_progress {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
     (prior : EcnHoldClock row clock) (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)

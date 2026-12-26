@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
 import TcpLayer.Lemmas.Timers.Deferred.UnblockedStep
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
+import TcpLayer.Lemmas.Timers.Retransmit.RtoReads
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
@@ -100,7 +101,7 @@ theorem burstRowWf_mono {Bf Rn : Type}
    hwf.idle_exact, fun hft => by
      obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.ft hft
      exact ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, le_trans a10 hle, a11, a12, a13⟩,
-   le_trans hwf.now_le hle, hwf.rto_cap⟩
+   le_trans hwf.now_le hle, hwf.rto_cap, hwf.syn_unheld⟩
 
 /-- The row's first SYN is not still to be seated (`user.Conn.syn_unsent` is
 false, user.rs): `plan_row` seats the ISS of a row whose ISN is due before it
@@ -458,7 +459,8 @@ theorem idle_due_preserves_wf {B E : Type}
         idle_exact := ?_
         ft := ?_
         now_le := ?_
-        rto_cap := ?_ }, ?_, ?_, ?_, ?_⟩
+        rto_cap := ?_
+        syn_unheld := ?_ }, ?_, ?_, ?_, ?_⟩
       · rw [stateSame, kaSetting]
         exact hwf.ka_ms_ok
       · rw [stateSame, utSetting]
@@ -493,6 +495,8 @@ theorem idle_due_preserves_wf {B E : Type}
         exact hwf.now_le
       · rw [stateSame, cfgSame, rttSame]
         exact hwf.rto_cap
+      · rw [stateSame, ecnSame]
+        exact hwf.syn_unheld
       · intro _
         rw [stateSame]
         exact hft
@@ -535,11 +539,6 @@ theorem retransmit_timeout_idle_ok {B E : Type}
       · simp [hms]
       · have hho_f : TcpEffect.halfOpenPassive row = false := hno_ho.resolve_right hms
         simp only [hms, hho_f, Bool.false_eq_true, ↓reduceIte]
-        cases row.incarnation.state with
-        | Closed | Listen | TimeWait => rfl
-        | _ =>
-          by_cases hza : row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧ row.incarnation.send.iss.val < row.incarnation.send.una.val <;>
-            simp [hza]
     rw [h3, hut_eq]; exact hidle.2.2.1
 
 theorem stopped_burst_wf {B E : Type}
@@ -562,25 +561,29 @@ theorem stopped_burst_wf {B E : Type}
     idle_exact := ⟨by simp [timers, ka, ut, conn.Timers.NONE_eq], fun _ => ⟨ka, ut⟩, fun _ => ?_⟩
     ft := fun h => (noTuple h).elim
     now_le := clock
-    rto_cap := fun h => (noTuple h).elim }
+    rto_cap := fun h => (noTuple h).elim
+    syn_unheld := fun syn => (noTuple (by rw [syn]; trivial)).elim }
   rcases state with st | st <;> simp [keepAliveDeadline, userTimeoutDeadline, st, ka, ut]
 
-/-- The deferred first retry keeps the sender and reinstalls exact idle deadlines. -/
+/-- The deferred first retry keeps the sender and reinstalls exact idle deadlines. The row that backs off is the
+expired one, whose count and timer the deadlines of `row` do not know. -/
 theorem waiting_backoff_preserves_wf {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     {lwE : PoolProofs.Lawful eR eM} {clock : U64}
     (row after : conn.Conn B E) (now : U64) (syn : Bool)
     (wf : BurstRowWf lwE clock row) (tuple : HasFourTuple row.state)
-    (_unheld : row.ecn.timer_hold = false)
-    (run : output.Conn.backoff_waiting_first iR iM eR eM row now syn = ok after) :
+    (cold : ColdTxSound (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.retransmitCleared row)))
+    (run : output.Conn.backoff_waiting_first iR iM eR eM
+      (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.retransmitCleared row)) now syn = ok after) :
     BurstRowWf lwE clock after ∧ ((after.state = .Closed ∨ after.state = .Listen) → after.timers = conn.Timers.NONE) ∧
-      rowMssBudget after = rowMssBudget row ∧ after.flight = row.flight ∧
+      rowMssBudget after = rowMssBudget row ∧ after.flight = TcpEffect.flightCancelled row.flight ∧
       (PlanningFlightWf lwE row → PlanningFlightWf lwE after) := by
-  obtain ⟨cold, iss, start, una, next, sendMax, limit, cfg, bounded, _, floor, kaFrom, _, checksum, loss⟩ := wf.ft tuple
+  let expired := TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.retransmitCleared row)
+  obtain ⟨-, iss, start, una, next, sendMax, limit, cfg, bounded, _, floor, kaFrom, _, checksum, loss⟩ := wf.ft tuple
   have extractRun : ∃ (rtt : fictionet_core.rtt.Tcp) (rto : U64),
       fictionet_core.rtt.Tcp.expire row.incarnation.rtt_config row.incarnation.rtt syn = ok rtt ∧
-      let pending := TcpEffect.backoffArmed row now syn rtt rto
+      let pending := TcpEffect.backoffArmed expired now syn rtt rto
       (do
         let active ← alive.Conn.idle_on iR iM eR eM pending
         if active then do
@@ -591,7 +594,7 @@ theorem waiting_backoff_preserves_wf {B E : Type}
             alive.Conn.arm_idle iR iM eR eM s2
           else ok s1
         else ok pending) = ok after := by
-    match (TcpEffect.backoff_waiting_first_effect iR iM eR eM row now syn after).mp run with
+    match (TcpEffect.backoff_waiting_first_effect iR iM eR eM expired now syn after).mp run with
     | .idle_off (t := rtt) (rto := rto) (expire_ok := hexp) (idle_false := hio) .. =>
       refine ⟨rtt, rto, hexp, ?_⟩
       dsimp only
@@ -615,7 +618,7 @@ theorem waiting_backoff_preserves_wf {B E : Type}
       simp only [↓reduceIte]
       rw [hkd, bind_ok, ha2]
   obtain ⟨rtt, rto, expiry, run⟩ := extractRun
-  let pending := TcpEffect.backoffArmed row now syn rtt rto
+  let pending := TcpEffect.backoffArmed expired now syn rtt rto
   have selected := RttProofs.tcp_expire_spec row.rtt_config row.rtt syn cfg bounded
   rw [expiry] at selected
   have rttRead : RttProofs.tcp rtt =
@@ -680,10 +683,10 @@ theorem waiting_backoff_preserves_wf {B E : Type}
         pending.user_timeout_at, rfl, rfl, wf.idle_exact.1, (fun _ => ⟨kaFar, utFar, rfl⟩), ?_, ?_⟩
       · change row.keep_alive_at.val = _
         rw [kaFar]
-        simp [keepAliveDeadline, pending, conn.Conn.keep_alive_ms, kaOff]
+        exact (ite_eq_left (Or.inl kaOff)).symm
       · change row.user_timeout_at.val = _
         rw [utFar]
-        simp [userTimeoutDeadline, pending, conn.Conn.user_timeout_ms, utOff]
+        exact (ite_eq_left (Or.inl utOff)).symm
     · have on : row.idle = .On := by
         cases state : row.idle
         · exact (off state).elim
@@ -713,19 +716,19 @@ theorem waiting_backoff_preserves_wf {B E : Type}
       incarnation.keep_alive_at := ka
       incarnation.user_timeout_at := ut }
   change BurstRowWf lwE clock armed ∧ ((armed.state = .Closed ∨ armed.state = .Listen) → armed.timers = conn.Timers.NONE) ∧
-    rowMssBudget armed = rowMssBudget row ∧ armed.flight = row.flight ∧
+    rowMssBudget armed = rowMssBudget row ∧ armed.flight = TcpEffect.flightCancelled row.flight ∧
       (PlanningFlightWf lwE row → PlanningFlightWf lwE armed)
   have active : ¬ (armed.state = .Closed ∨ armed.state = .Listen) := by
     change ¬ (row.state = .Closed ∨ row.state = .Listen)
     rintro (st | st) <;> simp [HasFourTuple, st] at tuple
-    have hut_armed : userTimeoutDeadline armed = userTimeoutDeadline pending := by
-      have hho : TcpEffect.halfOpenPassive armed = TcpEffect.halfOpenPassive pending := rfl
-      have hleft : TcpEffect.resendLeft armed = TcpEffect.resendLeft pending := rfl
-      have huntil : TcpEffect.resendUntil armed = TcpEffect.resendUntil pending :=
-        TcpEffect.resendUntil_congr retxSame rfl
-      have hwait : TcpEffect.undelivered armed = TcpEffect.undelivered pending := rfl
-      unfold userTimeoutDeadline
-      simp only [armed, conn.Conn.timers, hho, hleft, huntil, hwait]
+  have hut_armed : userTimeoutDeadline armed = userTimeoutDeadline pending := by
+    have hho : TcpEffect.halfOpenPassive armed = TcpEffect.halfOpenPassive pending := rfl
+    have hleft : TcpEffect.resendLeft armed = TcpEffect.resendLeft pending := rfl
+    have huntil : TcpEffect.resendUntil armed = TcpEffect.resendUntil pending :=
+      TcpEffect.resendUntil_congr retxSame rfl
+    have hwait : TcpEffect.undelivered armed = TcpEffect.undelivered pending := rfl
+    unfold userTimeoutDeadline
+    simp only [armed, conn.Conn.timers, hho, hleft, huntil, hwait]
   have idleOk : IdleDeadlineOk armed := by
     have snd : HasFourTuple armed.state → armed.send.iss.val ≤ armed.send.una.val := fun _ => iss
     refine ⟨idleRead, ?_, ?_, ?_⟩
@@ -744,8 +747,8 @@ theorem waiting_backoff_preserves_wf {B E : Type}
         cases ho
       | On => rfl
   have coldNext : ColdTxSound armed := fun tx => by
-    change (TcpEffect.backoffColdMask row).val &&& conn.COLD_TX.val ≠ 0
-    rw [TcpEffect.backoffColdMask_and row conn.COLD_TX (by simp [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq])]
+    change (TcpEffect.backoffColdMask expired).val &&& conn.COLD_TX.val ≠ 0
+    rw [TcpEffect.backoffColdMask_and expired conn.COLD_TX (by simp [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq])]
     exact cold tx
   refine ⟨{
     ka_ms_ok := wf.ka_ms_ok
@@ -759,7 +762,9 @@ theorem waiting_backoff_preserves_wf {B E : Type}
     ft := fun _ => ⟨coldNext, iss, start, una, next, sendMax, limit, cfg, boundedNext, floorNext,
       floor, kaFrom, idleOk, checksum, loss⟩
     now_le := wf.now_le
-    rto_cap := fun _ => capNext }, (fun h => (active h).elim), rfl, rfl, fun flight => flight.kept rfl rfl rfl⟩
+    rto_cap := fun _ => capNext
+    syn_unheld := wf.syn_unheld }, (fun h => (active h).elim), rfl, rfl, fun flight =>
+      ⟨flight.bounds.of_cancel_retry, EmptyFlightBeforeSyn.of_frame flight.beforeSyn rfl rfl rfl (Nat.zero_le _)⟩⟩
 
 section HostBurst
 

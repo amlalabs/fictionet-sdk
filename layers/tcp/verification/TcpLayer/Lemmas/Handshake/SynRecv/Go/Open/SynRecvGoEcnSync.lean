@@ -396,6 +396,7 @@ theorem synRecv_go_ecn_hold_clock
     hnoKept hbytes hgo hrun
   exact TcpLayerTopDataGeneralGo.ack_hold_source_at_host src prior (by rw [hst]; trivial)
     (by rw [hst]; intro h; cases h) hrto hrto' hleast hleast' hclk hnow k.now
+    (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> nofun)
 
 #print axioms synRecv_go_ecn_hold_clock
 

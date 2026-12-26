@@ -36,8 +36,8 @@ theorem SentCorePreserved.ecnHoldClock {Bf Rn : Type}
     · rw [waiting] at transition; cases transition
     · rw [waiting] at transition; cases transition
     · rw [waiting] at transition; cases transition
-  obtain ⟨saturated, span⟩ := prior beforeFour beforeLive (core.ecn_hold_eq.symm.trans held)
-  refine ⟨fun far => ?_, ?_⟩
+  obtain ⟨saturated, span, opened⟩ := prior beforeFour beforeLive (core.ecn_hold_eq.symm.trans held)
+  refine ⟨fun far => ?_, ?_, fun syn => ?_⟩
   · rcases timer with retained | allocated
     · exact (saturated (retained.symm.trans far)).trans clockMono
     · change row'.timers.retransmit.val =
@@ -47,5 +47,8 @@ theorem SentCorePreserved.ecnHoldClock {Bf Rn : Type}
       omega
   · rw [show row'.ecn.hold_end = row.ecn.hold_end from core.ecn_hold_end_eq]
     exact span.clock_mono (Nat.le_of_eq (congrArg UScalar.val core.now_eq.symm))
+  · rcases core.state_step with same | ⟨-, to⟩ | ⟨-, to⟩ | ⟨-, to⟩
+    · exact opened (same.symm.trans syn)
+    all_goals exact absurd (to.symm.trans syn) (by nofun)
 
 end TcpLayerTopTimersRowEmit

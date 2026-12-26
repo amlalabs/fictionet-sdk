@@ -359,6 +359,7 @@ structure BurstRowWf {Bf Rn : Type}
   now_le : row.now.val ≤ clk.val
   rto_cap : HasFourTuple row.state → ∀ cap,
     (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap
+  syn_unheld : row.state = .SynReceived → row.ecn.timer_hold = false
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -418,7 +419,8 @@ theorem burstRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨fun _ _ => ?_, fun _ _ => ?_, hidle_iff, fun hi => (hde.2.2.1 hi).1,
     fun hcl => (hwf.closed hcl).2.1,
     fun hli => (hwf.listener hli).1,
-    ⟨hde.1, fun hi => ⟨(hde.2.2.1 hi).1, (hde.2.2.1 hi).2.1⟩, hde.2.2.2.1⟩, fun hft => ?_, hnow_le, ?_⟩
+    ⟨hde.1, fun hi => ⟨(hde.2.2.1 hi).1, (hde.2.2.1 hi).2.1⟩, hde.2.2.2.1⟩, fun hft => ?_, hnow_le, ?_,
+    (hRel.clock_inv.row_ecn_hold_clock i row hslot).unheld⟩
   · rcases hwf.keep_alive_ms_ok with h1 | ⟨h1, _⟩
     · exact Or.inl h1
     · exact Or.inr h1
@@ -458,7 +460,7 @@ theorem walkRow_preserves_wf {Bf Rn : Type}
       refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, fun off => (idle.2.1 off).1,
         fun closed => (wake fun syn => by cases syn.symm.trans closed).trans (hwf.closed_wake closed),
         fun listen => (wake fun syn => by cases syn.symm.trans listen).trans (hwf.listen_wake listen),
-        idle, fun hft => ?_, hwf.now_le, hwf.rto_cap⟩
+        idle, fun hft => ?_, hwf.now_le, hwf.rto_cap, hwf.syn_unheld⟩
       obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.ft hft
       refine ⟨fun hct => ?_, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10,
         idleDeadlineOk_of_exact (row := { TcpEffect.putOff false r with owes := true }) hwf.idle_off_iff iss idle

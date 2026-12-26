@@ -469,7 +469,6 @@ theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
     (hfour : HasFourTuple c'.state)
     (hkam : c'.keep_alive_ms = seq.FAR ∨ (1 ≤ c'.keep_alive_ms.val ∧ c'.keep_alive_ms.val ≤ seq.FAR.val / 4))
     (hutm : c'.user_timeout_ms = seq.FAR ∨ (1 ≤ c'.user_timeout_ms.val ∧ c'.user_timeout_ms.val ≤ seq.FAR.val / 4))
-    (hkao : c'.keep_alive_owed = .No)
     (hpr0 : c'.probes_unanswered = 0#u8)
     (hkaf : c'.keep_alive_from = c'.now)
     (hos : c'.retrans.retry_since.val ≤ c'.now.val)
@@ -482,118 +481,27 @@ theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
     rw [hka_eq]; exact TcpLayerTopCloseArriveSpec.keepAliveVal_val_eq_keepAliveDeadline c'
   have hut_val : c'.user_timeout_at.val = userTimeoutDeadline c' := by
     rw [hut_eq]; exact TcpLayerTopCloseArriveSpec.userTimeoutVal_val_eq_userTimeoutDeadline c' hiss
-  have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
-  have hut_valid : c'.user_timeout_at ≠ seq.FAR →
-      c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
-      (TcpEffect.undelivered c' = true ∨
-        (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val)) := by
-    intro hne
-    have hval_ne : userTimeoutDeadline c' ≠ seq.FAR.val := by
-      rw [← hut_val]; exact fun e => hne (UScalar.eq_of_val_eq e)
-    unfold userTimeoutDeadline at hval_ne
-    by_cases hms : c'.user_timeout_ms = seq.FAR
-    · simp [hms] at hval_ne
-    · refine ⟨hms, hfour, ?_⟩
-      by_cases hlt : c'.send.una.val < c'.send.max.val
-      · exact Or.inl hlt
-      · exfalso
-        have hng : ¬ c'.send.max.val > c'.send.una.val := by omega
-        have hpr2 : ¬ (2 ≤ c'.probes_unanswered.val) := by rw [hpr0]; decide
-        cases hst : c'.state <;> cases hpa : c'.probe_answered <;>
-          simp [hst, hpa, hms, hng, hpr2] at hval_ne
-  refine ⟨hidl_eq, hka_val, hut_val, hut_valid, fun hne => ?_⟩
-  have hka_or_ut : c'.keep_alive_at ≠ seq.FAR ∨ c'.user_timeout_at ≠ seq.FAR := by
-    by_contra hboth
-    push Not at hboth
-    apply hne
-    apply UScalar.eq_of_val_eq
-    rw [hidl_eq, hboth.1, hboth.2, Nat.min_self]
-  have hlt_ka : c'.keep_alive_at ≠ seq.FAR →
-      c'.keep_alive_ms ≠ seq.FAR ∧
-      (c'.state = .Established ∨ c'.state = .CloseWait ∨ c'.state = .FinWait2) ∧
-      c'.send.max = c'.send.una ∧
-      c'.now.val < c'.keep_alive_at.val := by
-    intro hka_ne
-    have early := lt_of_le_of_ne (TcpLayerTopTimersTickRow.u64_val_le_far c'.keep_alive_at)
-      fun far => hka_ne (UScalar.eq_of_val_eq far)
-    rw [hka_val] at early ⊢
-    obtain ⟨hms, -, hst_ok, hmx, later⟩ :=
-      TcpLayerTopTimersRowEmitResidual.keepAliveDeadline_lt_far c' early
+  have early {t : U64} (runs : t ≠ seq.FAR) : t.val < seq.FAR.val :=
+    lt_of_le_of_ne (TcpLayerTopTimersTickRow.u64_val_le_far t) fun far => runs (UScalar.eq_of_val_eq far)
+  have user := fun runs : c'.user_timeout_at ≠ seq.FAR =>
+    TcpLayerTopTimersRowEmitResidual.userTimeoutDeadline_lt_far c' (hut_val ▸ early runs) hfour
+      fun on => (hutm.resolve_left on).1
+  have start : min c'.retrans.retry_since.val c'.last_heard.val ≤ c'.now.val := (Nat.min_le_left _ _).trans hos
+  refine ⟨hidl_eq, hka_val, hut_val, fun runs => ⟨(user runs).1, hfour, (user runs).2.2.2.1⟩, fun runs => ?_⟩
+  by_cases keeps : c'.keep_alive_at = seq.FAR
+  · have idle : c'.timers.idle.val = c'.user_timeout_at.val := by
+      rw [hidl_eq, keeps]; exact Nat.min_eq_right (TcpLayerTopTimersTickRow.u64_val_le_far _)
+    have times : c'.user_timeout_at ≠ seq.FAR := fun far => runs (UScalar.eq_of_val_eq (by rw [idle, far]))
+    obtain ⟨on, four, unprobed, waits, later⟩ := user times
+    exact ⟨⟨hid, .inr ⟨times, on, four, unprobed, waits⟩⟩, _, start, by rw [idle, hut_val]; exact later⟩
+  · obtain ⟨on, owed, state, sent, later⟩ :=
+      TcpLayerTopTimersRowEmitResidual.keepAliveDeadline_lt_far c' (hka_val ▸ early keeps)
         (fun on => (hkam.resolve_left on).1) (fun probed => by simp [hpr0] at probed)
-    exact ⟨hms, hst_ok, hmx, hkaf ▸ later⟩
-  have hlt_ut : c'.user_timeout_at ≠ seq.FAR →
-      c'.user_timeout_ms ≠ seq.FAR ∧
-      ¬ (c'.send.window = 0#u64 ∧ c'.probe_answered = conn.Answered.Yes ∧
-          c'.send.una ≠ c'.send.iss) ∧
-      c'.send.una.val < c'.send.max.val ∧
-      c'.retrans.retry_since.val < c'.user_timeout_at.val := by
-    intro hut_ne
-    obtain ⟨hms, _, hor⟩ := hut_valid hut_ne
-    have hlt_um : c'.send.una.val < c'.send.max.val := by
-      rcases hor with h0 | ⟨_, h2⟩
-      · exact h0
-      · rw [hpr0] at h2; change 2 ≤ 0 at h2; omega
-    have hv_ne : userTimeoutDeadline c' ≠ seq.FAR.val := by
-      rw [← hut_val]; exact fun e => hut_ne (UScalar.eq_of_val_eq e)
-    have hnot_zwp : ¬ (c'.send.window = 0#u64 ∧ c'.probe_answered = conn.Answered.Yes ∧
-        c'.send.una ≠ c'.send.iss) := by
-      rintro ⟨hw0, hpa, hne_iss⟩
-      unfold userTimeoutDeadline at hv_ne
-      have hsynF : (c'.send.una == c'.send.iss) = false := beq_false_of_ne hne_iss
-      cases hst : c'.state <;> simp [hst, hpa, hsynF, hw0, hms] at hv_ne
-    have hms_lo : 1 ≤ c'.user_timeout_ms.val := by
-      rcases hutm with h0 | h0
-      · exact absurd h0 hms
-      · exact h0.1
-    have hntw' : c'.state ≠ .TimeWait := by
-      intro htw; unfold userTimeoutDeadline at hv_ne; simp [htw] at hv_ne
-    have hut_ge : min (c'.retrans.retry_since.val + c'.user_timeout_ms.val) seq.FAR.val ≤ c'.user_timeout_at.val := by
-      rw [hut_val]
-      unfold userTimeoutDeadline
-      have hgt : c'.send.una.val < c'.send.max.val := hlt_um
-      cases hst : c'.state <;> cases hpa : c'.probe_answered <;>
-        simp [hst, hms, hgt, HasFourTuple, TcpEffect.halfOpenPassive, TcpEffect.inSynReceived] at hfour hntw' hv_ne ⊢
-      all_goals (
-        try (by_cases hw0 : c'.send.window = 0#u64
-             · by_cases hsi : c'.send.una = c'.send.iss
-               · simp [hw0, hsi] at hv_ne ⊢
-                 split_ifs <;> omega
-               · exfalso; exact hnot_zwp ⟨hw0, hpa, hsi⟩
-             · simp [hw0] at hv_ne ⊢
-               split_ifs <;> omega)
-        try (split_ifs <;> omega))
-    have hos_le : c'.retrans.retry_since.val ≤ seq.FAR.val := by
-      have := c'.retrans.retry_since.hBounds; simp only [UScalarTy.U64_numBits_eq] at this; omega
-    have hut_le : c'.user_timeout_at.val ≤ seq.FAR.val := by
-      have := c'.user_timeout_at.hBounds; simp only [UScalarTy.U64_numBits_eq] at this; rw [seq.FAR_val]; omega
-    have hos_lt : c'.retrans.retry_since.val < seq.FAR.val := by
-      by_contra hge
-      have heq : c'.retrans.retry_since.val = seq.FAR.val := by omega
-      exact hut_ne (UScalar.eq_of_val_eq (by omega))
-    exact ⟨hms, hnot_zwp, hlt_um, by omega⟩
-  refine ⟨⟨hid, ?_⟩, ?_⟩
-  · rcases hka_or_ut with hka_ne | hut_ne
-    · obtain ⟨hms, hst_ok, hmx, _⟩ := hlt_ka hka_ne
-      exact Or.inl ⟨hka_ne, hms, hkao, hst_ok, hmx⟩
-    · obtain ⟨hms, hnz, hlt_um, _⟩ := hlt_ut hut_ne
-      exact Or.inr ⟨hut_ne, hms, hfour, hnz, Or.inl hlt_um⟩
-  · by_cases hka_ne : c'.keep_alive_at ≠ seq.FAR
-    · by_cases hut_ne : c'.user_timeout_at ≠ seq.FAR
-      · obtain ⟨_, _, _, hka_gt⟩ := hlt_ka hka_ne
-        obtain ⟨_, _, _, hut_gt⟩ := hlt_ut hut_ne
-        exact ⟨c'.retrans.retry_since.val, hos, by rw [hidl_eq]; omega⟩
-      · have hut_far : c'.user_timeout_at = seq.FAR := Classical.not_not.mp hut_ne
-        obtain ⟨_, _, _, hka_gt⟩ := hlt_ka hka_ne
-        have hka_le : c'.keep_alive_at.val ≤ seq.FAR.val := by
-          have := c'.keep_alive_at.hBounds; simp only [UScalarTy.U64_numBits_eq] at this; omega
-        exact ⟨c'.now.val, le_rfl, by rw [hidl_eq, hut_far]; omega⟩
-    · have hka_far : c'.keep_alive_at = seq.FAR := Classical.not_not.mp hka_ne
-      have hut_ne : c'.user_timeout_at ≠ seq.FAR := hka_or_ut.resolve_left hka_ne
-      obtain ⟨_, _, _, hut_gt⟩ := hlt_ut hut_ne
-      have hut_le : c'.user_timeout_at.val ≤ seq.FAR.val := by
-        have := c'.user_timeout_at.hBounds; simp only [UScalarTy.U64_numBits_eq] at this; omega
-      exact ⟨c'.retrans.retry_since.val, hos, by rw [hidl_eq, hka_far]; omega⟩
+    have ahead : c'.now.val < c'.keep_alive_at.val := by rw [hka_val, ← hkaf]; exact later
+    refine ⟨⟨hid, .inl ⟨keeps, on, owed, state, sent⟩⟩, _, start, hidl_eq ▸ lt_min (start.trans_lt ahead) ?_⟩
+    by_cases times : c'.user_timeout_at = seq.FAR
+    · rw [times]; exact (start.trans_lt ahead).trans (early keeps)
+    · rw [hut_val]; exact (user times).2.2.2.2
 
 section Probes
 

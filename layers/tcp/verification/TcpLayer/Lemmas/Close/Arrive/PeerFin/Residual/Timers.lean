@@ -145,7 +145,7 @@ theorem peerFin_ack_stage_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     c2.reopen.from_tw = false ∧
     c2.send.iss.val ≤ c2.send.una.val := by
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
-  have holdFloor := fun held => (holdClock hft (fun h => by rw [h] at hst; exact hst) held).2.floor
+  have holdFloor := fun held => (holdClock hft (fun h => by rw [h] at hst; exact hst) held).2.1.floor
   have hncl : c.state ≠ .Closed := (open_data_state_ne hst).1
   have hntw : c.state ≠ .TimeWait := (open_data_state_ne hst).2.1
   have hnsr : c.state ≠ .SynReceived := (open_data_state_ne hst).2.2.2.1

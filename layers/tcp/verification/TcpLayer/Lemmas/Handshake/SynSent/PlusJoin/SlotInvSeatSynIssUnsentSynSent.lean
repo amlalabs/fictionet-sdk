@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.OfferRow.SlotInvHeld
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
+import TcpLayer.Lemmas.Timers.UserTimeoutSeat
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Has
@@ -459,9 +460,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
       user_timeout_valid := fun hne => by
         obtain ⟨u1, u2, u3⟩ := h.user_timeout_valid hne
         refine ⟨u1, u2, ?_⟩
-        rcases u3 with hlt | hka
-        · omega
-        · exact Or.inr hka
+        exact u3.imp_left ((undelivered_seatedAt hUnaIss hMaxIss start).trans ·)
       idle_positive_and_eligible := ?_
       idle_deadlines_exact := ?_
       owed_conn_replies := fun inc ha _ => Or.inl (rdOf inc ha)
@@ -524,9 +523,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
     · exact ⟨hon, Or.inl ⟨hka.1, hka.2.1, hka.2.2.1, hka.2.2.2.1, rfl⟩⟩
     · refine ⟨hon, Or.inr ⟨hut.1, hut.2.1, hut.2.2.1, ?_, ?_⟩⟩
       · rintro ⟨_, _, hne⟩; exact hne rfl
-      · rcases hut.2.2.2.2 with hlt | hka
-        · omega
-        · exact Or.inr hka
+      · exact hut.2.2.2.2.imp_left ((undelivered_seatedAt hUnaIss hMaxIss start).trans ·)
   · obtain ⟨i1, i2, i3, i4, i5⟩ := h.idle_deadlines_exact
     refine ⟨i1, i2, i3, fun hon => ?_,
       KaOwedDue.frame_send i5 rfl (fun _ => by rw [hMaxIss, hUnaIss]) rfl rfl rfl rfl (le_refl _)
@@ -537,7 +534,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
     obtain ⟨ika, iut⟩ := i4 hon
     refine ⟨?_, ?_⟩
     · rw [ika]; unfold keepAliveDeadline; simp [hState]
-    · rw [iut]; unfold userTimeoutDeadline; simp [hState, hUnaIss, hMaxIss]
+    · exact iut.trans (userTimeoutDeadline_seatedAt hUnaIss hNextIss hMaxIss start).symm
 
 /-- Bundle of preserved fields and host invariants produced by virtually seating an
 unsent `SYN-SENT` row `row` on `base` at `nativeClock` for a bare `<SYN>` arrival. -/

@@ -113,7 +113,6 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } mss ws sack seg bytes
       row.agreed.receive_shift = ok (.None, after))
-    (hprobesOn : row.idle = conn.Idle.On → after.probes_unanswered = 0#u8)
     (hholdRow : row.ecn.timer_hold = false) (hhold : after.ecn.timer_hold = false)
     (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
@@ -291,18 +290,22 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨e_ka, e_ut, e_idle, e_wake, e_kao, e_kaf, e_lh⟩ := n_on hidr hopen_a
       have _ := congrArg UScalar.val e_kaf
       have _ := congrArg UScalar.val e_lh
-      have utd_far : userTimeoutDeadline after = seq.FAR.val := by
-        unfold userTimeoutDeadline
-        rw [hprobesOn hidr]
-        simp [hA_st, huna_A, hmax_A]
       have kad_far : keepAliveDeadline after = seq.FAR.val := by
         unfold keepAliveDeadline; simp [hA_st]
-      have ut' : after.user_timeout_at = seq.FAR := UScalar.eq_of_val_eq (e_ut.trans utd_far)
-      have idle' : after.timers.idle = seq.FAR := UScalar.eq_of_val_eq (e_idle.trans (e_ut.trans utd_far))
-      refine ⟨⟨by omega, by omega⟩, fun hh => absurd ut' hh, fun hh => absurd idle' hh,
-        ⟨by rw [idle', e_ka, ut', Nat.min_self], fun _ => e_kao,
+      have live := fun runs : after.user_timeout_at ≠ seq.FAR =>
+        TcpLayerTopTimersRowEmitResidual.userTimeoutDeadline_lt_far after
+          (e_ut ▸ lt_of_le_of_ne (TcpLayerTopTimersTickRow.u64_val_le_far _) fun far => runs (UScalar.eq_of_val_eq far))
+          (by rw [hA_st]; trivial) (fun on => ((hA_utm ▸ o_utm).resolve_left on).1)
+      refine ⟨⟨by omega, by omega⟩, fun runs => ⟨(live runs).1, (live runs).2.1, (live runs).2.2.2.1⟩,
+        fun runs => ?_,
+        ⟨by rw [e_idle, e_ka]; exact (Nat.min_eq_right (TcpLayerTopTimersTickRow.u64_val_le_far _)).symm,
+          fun _ => e_kao,
           fun hh => (by rw [n_idle, hidr] at hh; cases hh),
           fun _ => ⟨by rw [e_ka, kad_far], e_ut⟩, KaOwedDue.of_no e_kao⟩, e_wake⟩
+      have user : after.user_timeout_at ≠ seq.FAR := fun far => runs (UScalar.eq_of_val_eq (by rw [e_idle, far]))
+      obtain ⟨on, four, unprobed, waits, later⟩ := live user
+      exact ⟨⟨n_idle.trans hidr, .inr ⟨user, on, four, unprobed, waits⟩⟩,
+        min after.retrans.retry_since.val after.last_heard.val, by omega, by rw [e_idle, e_ut]; exact later⟩
   exact {
     toRowClauses := (hRows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
         .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
