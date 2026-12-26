@@ -110,14 +110,16 @@ theorem late_withDeferral (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.
     Late c { n.withDeferral t src with missedDeadline := m } t ↔ Late c n t := by
   rcases Nat.eq_zero_or_pos t with rfl | ht
   · exact iff_of_false (not_overdue_zero c _) (not_overdue_zero c _)
-  · exact (with_deferrals c n _ m t (by simp [show t - 1 ≠ t by omega])).1
+  · exact (with_deferrals c n (n.withDeferral t src).deferrals m t
+      (by simp [_root_.Link.Calls.NdState.withDeferral, show t - 1 ≠ t by omega])).1
 
 /-- The deferral step at `t` makes nothing overdue at `t`. -/
 theorem overdue_withDeferral (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState) (t : Nat) (src m : Bool) :
     _root_.Link.Calls.NdState.Overdue c { n.withDeferral t src with missedDeadline := m } t ↔ n.Overdue c t := by
   rcases Nat.eq_zero_or_pos t with rfl | ht
   · exact iff_of_false (not_overdue_zero c _ ∘ .of_overdue) (not_overdue_zero c _ ∘ .of_overdue)
-  · exact (with_deferrals c n _ m t (by simp [show t - 1 ≠ t by omega])).2
+  · exact (with_deferrals c n (n.withDeferral t src).deferrals m t
+      (by simp [_root_.Link.Calls.NdState.withDeferral, show t - 1 ≠ t by omega])).2
 
 /-- Complete state invariant relating `s : ArrayLink` and `q : Link.Calls.State`. -/
 structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
