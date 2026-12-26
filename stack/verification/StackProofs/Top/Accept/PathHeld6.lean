@@ -33,7 +33,7 @@ private theorem path_held6_read (stood : Stood o s n state m g r)
   obtain ⟨view, reads⟩ := IpReads.exists StackDriven.ipMem_laws state.ifaceState.stack.ip
   obtain ⟨st, run, routed, recorded⟩ := reached.record_hop6 reads
   obtain ⟨own, hops⟩ := recorded source
-  have given := own.trans
+  have given (held : view.holds6 source = true) := own.trans held
   have now_ {P : IpEvolvedState → Prop} (here : P st) : IpNow s r P := by
     unfold IpNow ipStart
     rw [holds.ip, records.ipLog]
