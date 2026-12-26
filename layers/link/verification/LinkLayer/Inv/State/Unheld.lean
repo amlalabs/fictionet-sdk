@@ -588,8 +588,8 @@ theorem NsSourced.entry (held : NsSourced u table n.cache n.nsTimes n.lost) (t :
     · subst same
       obtain rfl : e = none := by simpa using none_
       cases known : n.cache b with
-      | none => simp [known, held.gone b known]
-      | some old => simp [known]
+      | none => simp [held.gone b known]
+      | some old => simp
     · simp only [same, ↓reduceIte, false_and] at none_ ⊢
       exact held.gone b none_
   · rcases last b with same | same <;> rw [same] at at_
@@ -619,17 +619,18 @@ theorem NsSourced.solicited {before after : List nd.Neighbour6} {row asked : nd.
       ∃ t' ∈ (if a = ip6Of row.address then times a ++ [now.val] else times a).getLast?, t ≤ t' := by
     split
     · rename_i eq
-      exact ⟨now.val, by simp, past t (eq ▸ List.mem_of_getLast? at_)⟩
+      exact ⟨now.val, by simp, past t (by rw [← eq]; exact List.mem_of_getLast? at_)⟩
     · exact ⟨t, at_, le_rfl⟩
   refine ⟨⟨fun a none_ => ?_, fun a t at_ => ?_⟩, held.memory, fun x member live w at_ => ?_⟩
-  · rw [ite_eq_right fun eq => known (eq ▸ none_)]
+  · rw [ite_eq_right (show ¬ a = ip6Of row.address from fun eq => known (eq ▸ none_))]
     exact held.gone a none_
   · obtain ⟨t', at', le⟩ := held.earlier a t at_
     obtain ⟨t'', at'', le'⟩ := later a t' at'
     exact ⟨t'', at'', le.trans le'⟩
-  · have old (inside : x ∈ before ++ row :: after) := (held.rows x inside live w at_).imp_left fun ⟨t, at_, le⟩ =>
-      let ⟨t', at', le'⟩ := later _ t at_
-      ⟨t', at', le.trans le'⟩
+  · have old (inside : x ∈ before ++ row :: after) : (∃ t ∈ (if ip6Of x.address = ip6Of row.address then
+        times (ip6Of x.address) ++ [now.val] else times (ip6Of x.address)).getLast?, w.val ≤ t) ∨ ManySince lost w.val :=
+      (held.rows x inside live w at_).imp_left fun ⟨t, at_, le⟩ =>
+      (later _ t at_).imp fun _ found => ⟨found.1, le.trans found.2⟩
     simp only [List.mem_append, List.mem_cons] at member old
     rcases member with first | rfl | last
     · exact old (.inl first)
