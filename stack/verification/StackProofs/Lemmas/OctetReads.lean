@@ -1,4 +1,3 @@
-import Mathlib.Tactic.IntervalCases
 import AddressOctets
 import ReceiveBufferProofs.Core
 
@@ -41,8 +40,6 @@ theorem own_ipv4_octets {dest own : List U8} {a b : U8}
   have first := congrArg Array.val (AddressOctets.u32_from_be_bytes_inj _ _ first)
   have last := congrArg Array.val (u16_from_be_bytes_inj last)
   simp only [Array.make_val, List.cons.injEq, and_true] at kind first last
-  refine ⟨fun i small => ?_, kind⟩
-  interval_cases i
-  exacts [first.1, first.2.1, first.2.2.1, first.2.2.2, last.1, last.2]
+  exact ⟨fun i small => by grind, kind⟩
 
 end StackGlue.OctetReads
