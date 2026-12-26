@@ -27,6 +27,15 @@ private theorem LookupOwed.prepared {address : U32} (held : LookupOwed waiting a
   exact ⟨after.table, prepare_preserves emptyClearedKeeper.sending cleared ran,
     fun _ => after.waits (eth.prepare ran) free wakes soon⟩
 
+/-- Asked again, Link gives the same answer. -/
+theorem LinkCalled.later_again {places : Usize} {defers : Prop} (called : LinkCalled places defers link)
+    {request : fictionet_interface_packets.Frame U32} (later : linkLayer.header link request = ok (.Later, headed)) :
+    linkLayer.header headed request = ok (.Later, headed) := by
+  obtain ⟨_, once, twice, -⟩ :=
+    header_from_run_stable link request called.ready.2.1.1 _ ((header_effect Mem link request _).mp (header_answer_of_ok Mem _ _ _ _ later))
+  obtain rfl := (Library.ok_pair_inj (later.symm.trans once)).2
+  exact twice
+
 /-- Link had nothing to do, answered `Later` for an IPv4 hop, looked the hop up and prepared its next frame. -/
 theorem asked_waits {places : Usize} {defers : Prop} (called : LinkCalled places defers link)
     (never : link.deferred = .Never)
@@ -41,9 +50,7 @@ theorem asked_waits {places : Usize} {defers : Prop} (called : LinkCalled places
         ∀ wake, linkLayer.wake next = ok wake → ∀ t : U64, t.val < wake.val →
           WaitsUntil next (core.num.U32.from_be_bytes hop) t) := by
   obtain ⟨frame, -⟩ := header_preserves_coherent called.ready.2.1.1 later
-  obtain ⟨prepared, once, twice, -⟩ :=
-    header_from_run_stable link request called.ready.2.1.1 _ ((header_effect Mem link request _).mp (header_answer_of_ok Mem _ _ _ _ later))
-  obtain rfl := (Library.ok_pair_inj (later.symm.trans once)).2
+  have twice := called.later_again later
   have called := called.header later
   have calledWaiting := called.want_retry wanted
   have marked : waiting.deferred = .Never :=
