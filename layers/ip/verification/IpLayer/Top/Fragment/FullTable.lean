@@ -6,9 +6,8 @@ import IpLayer.Lemmas.V6.Arrive.V6GatherKeepZero
 /-! # A fragment that finds no place
 
 `full_none_due`: when every place is in use and the datagram has none, nothing in the table is past its
-deadline. `frag6_no_slot`: such an IPv6 fragment is dropped, or it is one of an abandoned datagram, whose
-reassembly stays as it was; only its place in the RFC table's list changes, and `ReasmInv.reordered` lets
-it. `fragDrop6_of_read`: the reasons a fragment is dropped for its own sake are those the rule names. -/
+deadline. `frag6_no_slot`: a fragment of an abandoned datagram leaves the reassembly table unchanged.
+`fragDrop6_of_read`: the reasons a fragment is dropped for its own sake are those the rule names. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble
@@ -65,40 +64,7 @@ theorem fragDrop6_of_read {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 :
       unfold Fragment.finish; rw [starts, carries]; omega
     · exact Or.inr (Or.inr (Or.inl (Nat.lt_of_not_le runs)))
 
-/-- The slots match the RFC table by its entries, not by their order. -/
-theorem _root_.IpLayerReassemble.ReasmInv.reordered {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {cfg : HostConfig} {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {before entries : List (Key × Reassembly)}
-    (inv : ReasmInv mem cfg r before) (same : ∀ e, e ∈ entries ↔ e ∈ before)
-    (distinct : entries.Pairwise fun a b => a.1 ≠ b.1) : ReasmInv mem cfg r entries where
-  wf := inv.wf
-  pairwise := distinct
-  matchSlices ss bs slots octets := by
-    obtain ⟨wake, matched, slot_of⟩ := inv.matchSlices ss bs slots octets
-    exact ⟨wake,
-      fun i below inside active =>
-        let ⟨r, held, fits⟩ := matched i below inside active
-        ⟨r, (same _).mpr held, fits⟩,
-      fun k r held => slot_of k r ((same _).mp held)⟩
-
-/-- The entries of a table after the one of `k` is taken out and put at the end. -/
-private theorem mem_moved_last {entries : List (Key × Reassembly)} {k : Key} {r : Reassembly} (held : (k, r) ∈ entries)
-    (distinct : entries.Pairwise fun a b => a.1 ≠ b.1) (e : Key × Reassembly) :
-    e ∈ entries.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r)] ↔ e ∈ entries := by
-  simp only [List.mem_append, List.mem_filter, List.mem_singleton, decide_eq_true_eq]
-  constructor
-  · rintro (⟨here, _⟩ | rfl)
-    · exact here
-    · exact held
-  · intro here
-    by_cases keyed : e.1 = k
-    · refine Or.inr ?_
-      obtain ⟨key, r'⟩ := e
-      obtain rfl : key = k := keyed
-      rw [pairwise_unique_val distinct here held]
-    · exact Or.inl ⟨here, keyed⟩
-
-/-- A fragment without a slot: its datagram is new and every slot is in use, or its datagram is
-abandoned, and nothing of it changes (RFC 5722 4). -/
+/-- A fragment of an abandoned datagram leaves the reassembly table unchanged (RFC 5722 4). -/
 theorem frag6_no_slot {cfg : HostConfig} {ch : Choices} {q : Whole.State} {now : Nat} {p : List UInt8}
     {group : Bool} {position field : Nat} (free : q.held = none) (well : WellFormed6 p)
     (addressed : Addressed6 cfg p)
@@ -106,24 +72,27 @@ theorem frag6_no_slot {cfg : HostConfig} {ch : Choices} {q : Whole.State} {now :
     (queueable : Queueable cfg p (limit6 p) position) (distinct : q.reasm.Pairwise fun a b => a.1 ≠ b.1)
     (unexpired : ∀ r, (Key.v6 (source6 p) (destination6 p) (fragId p position), r) ∈ q.reasm → now < r.deadline)
     (unfinished : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (no_slot : (∃ r, (Key.v6 (source6 p) (destination6 p) (fragId p position), r) ∈ q.reasm ∧ r.abandoned = true) ∨
-      ((∀ r, (Key.v6 (source6 p) (destination6 p) (fragId p position), r) ∉ q.reasm) ∧
-        q.slots ≤ q.reasm.length ∧ ∀ e ∈ q.reasm, now < e.2.deadline)) :
-    Whole.Step cfg ch q (.dropFull6 now p group) q ∨
-      (∃ r, (Key.v6 (source6 p) (destination6 p) (fragId p position), r) ∈ q.reasm) ∧
-      ∃ entries, (∀ e, e ∈ entries ↔ e ∈ q.reasm) ∧ (entries.Pairwise fun a b => a.1 ≠ b.1) ∧
-        Whole.Step cfg ch q (.frag6 now p group position field) { q with reasm := entries } := by
-  rcases no_slot with ⟨r, held, abandoned⟩ | ⟨absent, full, before⟩
-  · refine Or.inr ⟨⟨r, held⟩, _, mem_moved_last held distinct,
-      pairwise_append_fresh (pairwise_filter distinct _) _ r fun _ there => by
-        simpa using (List.mem_filter.mp there).2, StepFrag6Facts.step (r' := r) ?_⟩
-    exact
-      { held_none := free, well_formed := well, addressed := addressed, walk := walk, queueable := queueable
-        entry := Or.inr ⟨r, held, unexpired r held, Or.inl ⟨Or.inl abandoned, by rw [← abandoned]⟩⟩
-        next_state := Or.inl ⟨unfinished _ held, rfl⟩ }
-  · exact Or.inl (StepDropFull6Facts.step (position := position)
-      { held_none := free, input := ⟨well, addressed, ⟨_, walk⟩, queueable⟩, full
-        in_use := fun e there => ⟨fun keyed => absent e.2 (by rw [← keyed]; exact there), before e there⟩
-        state_eq := rfl })
+    (abandoned : ∃ r, (Key.v6 (source6 p) (destination6 p) (fragId p position), r) ∈ q.reasm ∧ r.abandoned = true) :
+    Whole.Step cfg ch q (.frag6 now p group position field) q := by
+  obtain ⟨r, held, is_abandoned⟩ := abandoned
+  set k := Key.v6 (source6 p) (destination6 p) (fragId p position)
+  have keep_eq : q.keep k r = q.reasm := by
+    unfold Whole.State.keep
+    have hany : (q.reasm.any fun e => decide (e.1 = k)) = true :=
+      List.any_eq_true.mpr ⟨(k, r), held, by simp⟩
+    simp only [hany, ↓reduceIte]
+    refine (List.map_congr_left fun e he => ?_).trans (List.map_id _)
+    by_cases hk : e.1 = k
+    · simp only [hk, ↓reduceIte]
+      cases e with
+      | mk k' r' =>
+        dsimp only at hk
+        subst hk
+        exact congrArg (k, ·) (pairwise_unique_val distinct held he)
+    · simp only [hk, ↓reduceIte]; rfl
+  exact StepFrag6Facts.step (r' := r)
+    { held_none := free, well_formed := well, addressed := addressed, walk := walk, queueable := queueable
+      entry := Or.inr ⟨r, held, unexpired r held, Or.inl ⟨Or.inl is_abandoned, by rw [← is_abandoned]⟩⟩
+      next_state := Or.inl ⟨unfinished _ held, by rw [keep_eq]⟩ }
 
 end IpLayerV6

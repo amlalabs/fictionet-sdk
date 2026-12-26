@@ -53,7 +53,7 @@ structure Packet6 (k : Key) (entry : Reassembly) (cast : fictionet_interface_pac
 
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {tables : HostConfig}
   {r r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {i : Usize} {k : Key} {entry : Reassembly}
-  {others : List (Key × Reassembly)} {slots : Slice reasm.Slot} {octets octets1 : Slice U8}
+  {entries : List (Key × Reassembly)} {slots : Slice reasm.Slot} {octets octets1 : Slice U8}
 
 /-- A packet whose Payload Length counts all its octets after the fixed header ends where they end. -/
 private theorem limit6_whole {p : List UInt8} (long : 40 ≤ p.length) (payload : v6PayloadLength p = p.length - 40) :
@@ -67,11 +67,12 @@ private theorem limit6_whole {p : List UInt8} (long : 40 ≤ p.length) (payload 
   · omega
 
 /-- The other slots match the other reassemblies, whatever is written over slot `i`. -/
-private theorem others_match (inv : ReasmInv mem tables r (others ++ [(k, entry)]))
+private theorem others_match (inv : ReasmInv mem tables r entries)
     (slices : ReasmSlices mem r slots octets) (inside : i.val < r.count.val) (within : i.val < slots.val.length)
     (active : (slots.val[i.val]'within).phase.isActive = true)
     (mine : SlotMatches tables r.data_max.val octets i.val (slots.val[i.val]'within) k entry)
     (kept : UnitMemoryKept mem r r1 i octets octets1) :
+    let others := entries.filter fun e => decide (e.1 ≠ k)
     (∀ j, j < r.count.val → ∀ (at_ : j < slots.val.length), j ≠ i.val → (slots.val[j]'at_).phase.isActive = true →
       ∃ q, (keyOf (slots.val[j]'at_).key, q) ∈ others ∧
         SlotMatches tables r.data_max.val octets1 j (slots.val[j]'at_) (keyOf (slots.val[j]'at_).key) q) ∧
@@ -86,30 +87,31 @@ private theorem others_match (inv : ReasmInv mem tables r (others ++ [(k, entry)
       ((Nat.mul_le_mul_right _ below).trans slices.memory_fit) kept.len_eq (kept.others_same _ apart) matches_
   refine ⟨fun j below at_ apart live => ?_, fun k0 q member => ?_⟩
   · obtain ⟨q, member, matches_⟩ := match_ j below at_ live
-    rcases List.mem_append.mp member with member | same
-    · exact ⟨q, member, moved below at_ apart matches_⟩
-    · have key := congrArg Prod.fst (List.mem_singleton.mp same)
-      exact absurd (keyOf_inj matches_.keyCanon mine.keyCanon (key.trans mine.keyEq))
+    have hkne : keyOf (slots.val[j]'at_).key ≠ k := fun key =>
+      absurd (keyOf_inj matches_.keyCanon mine.keyCanon (key.trans mine.keyEq))
         (slices.keys_distinct j i.val below inside apart live active)
-  · obtain ⟨j, below, at_, live, matches_⟩ := slot_of k0 q (List.mem_append_left _ member)
+    exact ⟨q, List.mem_filter.mpr ⟨member, decide_eq_true hkne⟩, moved below at_ apart matches_⟩
+  · obtain ⟨member, hne⟩ := List.mem_filter.mp member
+    obtain ⟨j, below, at_, live, matches_⟩ := slot_of k0 q member
     have apart : j ≠ i.val := by
       rintro rfl
-      exact (List.pairwise_append.mp inv.pairwise).2.2 _ member _ (List.mem_singleton_self _)
-        (matches_.keyEq.trans mine.keyEq.symm)
+      exact (of_decide_eq_true hne) (matches_.keyEq.trans mine.keyEq.symm)
     exact ⟨j, below, at_, apart, live, moved below at_ apart matches_⟩
 
 /-- A slot with any octets written over its packet can be freed or held. -/
 private theorem Rejoined6.made {slot : reasm.Slot} {fits : Bool} {made : Slice U8}
-    (at_ : Rejoined6 mem r i slot fits made r1) (table : Table6 mem tables r (others ++ [(k, entry)]))
+    (at_ : Rejoined6 mem r i slot fits made r1) (table : Table6 mem tables r entries)
     (slices : ReasmSlices mem r slots octets) (inside : i.val < r.count.val) (within : i.val < slots.val.length)
     (read : slots.val[i.val]'within = slot) (gathering : slot.phase = .Gathering) (six : slot.key.version = .V6)
     (mine : SlotMatches tables r.data_max.val octets i.val slot k entry)
-    (written : UnitWrittenBack mem r i octets made r1) : Made6 mem tables r i k others slot fits made r1 := by
+    (written : UnitWrittenBack mem r i octets made r1) :
+    Made6 mem tables r i k (entries.filter fun e => decide (e.1 ≠ k)) slot fits made r1 := by
   subst read
+  let others := entries.filter fun e => decide (e.1 ≠ k)
   obtain ⟨octets1, kept⟩ := written.memory
   have active : (slots.val[i.val]'within).phase.isActive = true := by rw [gathering]; rfl
   obtain ⟨match_, slot_of⟩ := others_match table.inv slices inside within active mine kept
-  have pairwise := (List.pairwise_append.mp table.inv.pairwise).1
+  have pairwise := pairwise_filter table.inv.pairwise k
   have slots_ : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok slots := by
     rw [written.slots_eq]; exact slices.slots_ref
   have not_held : r1.holding.val ≠ i.val := by rw [written.holding_eq, table.none_held]; omega
@@ -117,10 +119,14 @@ private theorem Rejoined6.made {slot : reasm.Slot} {fits : Bool} {made : Slice U
   obtain ⟨slots', octets', slices1⟩ := written.wf.memSlices
   obtain rfl := Library.ok_inj (slots_.symm.trans slices1.slots_ref)
   obtain rfl := Library.ok_inj (kept.memory_ref.symm.trans slices1.memory_ref)
+  have turn_others : TurnsOrdered r1.count.val slots others := by
+    rw [written.count_eq]
+    exact (table.inv.turnOrder slots slices.slots_ref).of_filter _
   rw [← written.count_eq, ← written.data_max_eq] at match_ slot_of
   obtain ⟨table', holds⟩ := reasm_hold_other_spec mem tables r1 others i k written.wf inside1 not_held
-    (fun q member => (List.pairwise_append.mp table.inv.pairwise).2.2 _ member _ (List.mem_singleton_self _) rfl)
-    pairwise fun slots2 octets2 read2 octets2_ => by
+    (fun q member => (of_decide_eq_true (List.mem_filter.mp member).2) rfl)
+    pairwise (fun slots2 read2 => by obtain rfl := Library.ok_inj (slots_.symm.trans read2); exact turn_others)
+    fun slots2 octets2 read2 octets2_ => by
       obtain rfl := Library.ok_inj (slots_.symm.trans read2)
       obtain rfl := Library.ok_inj (kept.memory_ref.symm.trans octets2_)
       exact ⟨fun _ => ⟨by rw [gathering]; nofun, mine.keyEq.symm⟩, match_, slot_of⟩
@@ -132,7 +138,8 @@ private theorem Rejoined6.made {slot : reasm.Slot} {fits : Bool} {made : Slice U
       written.wf.dataMaxAligned
       written.wf.holdingBound inside1 not_held pairwise
       ⟨slots, octets1, slots_, kept.memory_ref, slices1.count_le, slices1.memory_fit, slices1.slot_wf,
-        fun j below _ => slices1.held_iff j below, slices1.keys_distinct, match_, slot_of⟩
+        fun j below _ => slices1.held_iff j below, slices1.keys_distinct, slices1.turns_valid, match_, slot_of,
+        turn_others⟩
     holds := by
       refine ⟨table', holds, ?_, fun slots2 read2 => ?_⟩
       · have held := holds.held_eq.trans at_.unit
@@ -146,12 +153,13 @@ private theorem Rejoined6.made {slot : reasm.Slot} {fits : Bool} {made : Slice U
         exact ⟨within2, by rw [key]; exact six, cast⟩ }
 
 /-- **The slot of a whole datagram makes its packet**, or the packet would be too long. -/
-theorem Table6.made (table : Table6 mem tables r (others ++ [(k, entry)]))
+theorem Table6.made (table : Table6 mem tables r entries) (stored_mem : (k, entry) ∈ entries)
     (finished : Finished6 mem tables r i k entry slots octets) :
     (∃ source destination ident, k = .v6 source destination ident) ∧ ∃ slot made r1,
-      (Made6 mem tables r i k others slot false made r1 ∧ ∃ n z, Finished entry n z ∧
-        65535 < z.header.length - 40 + n) ∨
-      (Made6 mem tables r i k others slot true made r1 ∧ Packet6 k entry slot.cast made) := by
+      (Made6 mem tables r i k (entries.filter fun e => decide (e.1 ≠ k)) slot false made r1 ∧
+        ∃ n z, Finished entry n z ∧ 65535 < z.header.length - 40 + n) ∨
+      (Made6 mem tables r i k (entries.filter fun e => decide (e.1 ≠ k)) slot true made r1 ∧
+        Packet6 k entry slot.cast made) := by
   obtain ⟨slices, inside, within, gathering, version, mine, known, z, whole, bytes⟩ := finished
   have six : ∃ source destination ident, k = .v6 source destination ident :=
     ⟨_, _, _, mine.keyEq.trans (by unfold keyOf; rw [version])⟩
@@ -165,7 +173,7 @@ theorem Table6.made (table : Table6 mem tables r (others ++ [(k, entry)]))
   obtain ⟨-, head, group, kept⟩ := gathered.zero_kept z whole.2.2
   rw [version] at kept
   obtain ⟨-, -, field, headed, -, ecn, -⟩ := kept
-  obtain ⟨zeros, -, keyed⟩ := table.stored k entry (List.mem_append_right _ (List.mem_singleton_self _)) six
+  obtain ⟨zeros, -, keyed⟩ := table.stored k entry stored_mem six
   have stored := zeros z whole.2.2
   obtain ⟨_, slot_run⟩ := reasm_slot_spec mem r i wf inside slots slices.slots_ref
   obtain ⟨_, unit, back, opened⟩ := reasm_unit_mut_spec mem r i wf inside (fun slots' read _ => by

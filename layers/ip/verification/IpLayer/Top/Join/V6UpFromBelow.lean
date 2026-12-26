@@ -191,7 +191,7 @@ theorem hostStep_v6_transport_origin {H : Whole.Hosts} {ch : Whole.Choices}
 
 /-- The event is about an IPv6 packet that came from below, or takes an IPv6 reassembly away. -/
 def aboutSix : Whole.Ev → Bool
-  | .recv6 .. | .reject6 .. | .icmp6 .. | .frag6 .. | .dropFull6 .. | .completeReasm6 .. | .completeReasmIcmp6 ..
+  | .recv6 .. | .reject6 .. | .icmp6 .. | .frag6 .. | .completeReasm6 .. | .completeReasmIcmp6 ..
   | .completeReasmFrag6 .. | .completeReasmReject6 .. | .dropReasm6 .. | .expireReasm6 ..
   | .releaseHeld _ (.v6 ..) _ => true
   | _ => false
@@ -201,7 +201,7 @@ theorem hostStep_six_origin {H : Whole.Hosts} {ch : Whole.Choices} {q0 q1 : Whol
     (st : Whole.HostStep H ch q0 e q1) (six : aboutSix e = true) :
     TakesV6 H ch e ∨ ∃ kr ∈ q0.reasm, ∃ s d i, kr.1 = .v6 s d i := by
   cases e with
-  | recv6 | reject6 | icmp6 | frag6 | dropFull6 => exact .inl ⟨_, _, rfl⟩
+  | recv6 | reject6 | icmp6 | frag6 => exact .inl ⟨_, _, rfl⟩
   | completeReasm6 | completeReasmIcmp6 | completeReasmFrag6 | completeReasmReject6 =>
     obtain ⟨r, -, -, -, -, mem, key, -⟩ := (Whole.hostStep_iff id).1 st
     exact .inr ⟨(_, r), mem, key⟩

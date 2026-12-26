@@ -71,27 +71,27 @@ inductive Keeps6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (tables h
     (t : Nat) (p : List UInt8) (group : Bool) (position field : Nat)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     Option Usize → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Prop where
-  /-- Every slot is in use. -/
-  | full (step : Whole.Step host ipChoices q (.dropFull6 t p group) q) :
-      Keeps6 mem tables host q t p group position field r none r
   /-- The datagram waits for more. -/
   | waits {r' entries} (step : Whole.Step host ipChoices q (.frag6 t p group position field) { q with reasm := entries })
       (next : Next6 mem tables r q.reasm r' entries) (unfinished : ∀ e ∈ entries, ¬ ∃ n z, Finished e.2 n z) :
       Keeps6 mem tables host q t p group position field r none r'
-  /-- Its reassembly ends with this fragment, which had a slot. -/
-  | ends {r' k entry q1} (keyed : k = .v6 (source6 p) (destination6 p) (fragId p position))
+  /-- Its reassembly ends with this fragment. -/
+  | ends {r' k entry q1 rest} (keyed : k = .v6 (source6 p) (destination6 p) (fragId p position))
       (step : Whole.Step host ipChoices q (.frag6 t p group position field) q1)
       (stored : (k, entry) ∈ q1.reasm) (unfit : Unfit6 entry)
-      (slot : (q.reasm.filter fun e => decide (e.1 ≠ k)).length < r.count.val)
-      (rest : { q with reasm := q.reasm.filter fun e => decide (e.1 ≠ k) } =
-        { q1 with reasm := q1.reasm.filter (fun e => decide (e.1 ≠ k)), held := if q1.held = some k then none else q1.held })
-      (next : Next6 mem tables r q.reasm r' (q.reasm.filter fun e => decide (e.1 ≠ k))) :
+      (rest_eq : rest = q1.reasm.filter fun e => decide (e.1 ≠ k))
+      (sub : ∀ e ∈ rest, e ∈ q.reasm)
+      (dropped : { q with reasm := rest } =
+        { q1 with reasm := rest, held := if q1.held = some k then none else q1.held })
+      (next : Next6 mem tables r q.reasm r' rest) :
       Keeps6 mem tables host q t p group position field r none r'
   /-- The datagram is whole. It had a reassembly before: a fragment alone is never a whole datagram. -/
   | whole {r' i k entry slots octets} (keyed : k = .v6 (source6 p) (destination6 p) (fragId p position))
       (step : Whole.Step host ipChoices q (.frag6 t p group position field)
-        { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, entry)], held := some k })
-      (next : Next6 mem tables r q.reasm r' (q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, entry)]))
+        { q with reasm := q.keep k entry, held := some k })
+      (stored : (k, entry) ∈ q.keep k entry)
+      (rest_eq : (q.keep k entry).filter (fun e => decide (e.1 ≠ k)) = q.reasm.filter (fun e => decide (e.1 ≠ k)))
+      (next : Next6 mem tables r q.reasm r' (q.keep k entry))
       (finished : Finished6 mem tables r' i k entry slots octets)
       (fewer : (q.reasm.filter fun e => decide (e.1 ≠ k)).length < q.reasm.length) :
       Keeps6 mem tables host q t p group position field r (some i) r'
@@ -100,78 +100,104 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {tables host : Ho
   {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {t : Nat} {p : List UInt8} {group : Bool}
   {position field : Nat} {k : Key} {entry : Reassembly} {entries : List (Key × Reassembly)}
 
-/-- The table without the reassembly of `k`. -/
-theorem Table6.without (table : Table6 mem tables r entries)
-    (inv : ReasmInv mem tables r' (entries.filter fun e => decide (e.1 ≠ k))) (count : r'.count = r.count)
-    (data_max : r'.data_max = r.data_max) (holding : r'.holding = r.holding) :
-    Next6 mem tables r entries r' (entries.filter fun e => decide (e.1 ≠ k)) where
+theorem mem_keep_self (q : Whole.State) (k : Key) (entry : Reassembly) : (k, entry) ∈ q.keep k entry := by
+  unfold Whole.State.keep
+  split
+  · rename_i hany
+    obtain ⟨e, he, hkeq⟩ := List.any_eq_true.mp hany
+    exact List.mem_map.mpr ⟨e, he, by simp [of_decide_eq_true hkeq]⟩
+  · exact List.mem_append_right _ List.mem_cons_self
+
+theorem filter_map_keep (l : List (Key × Reassembly)) (k : Key) (entry : Reassembly) :
+    (l.map fun e => if e.1 = k then (k, entry) else e).filter (fun e => decide (e.1 ≠ k)) =
+      l.filter fun e => decide (e.1 ≠ k) := by
+  induction l with
+  | nil => rfl
+  | cons e es ih =>
+    by_cases h : e.1 = k
+    · simp only [List.map_cons, List.filter_cons, h, ↓reduceIte, ne_eq, not_true_eq_false, decide_false]
+      exact ih
+    · simp only [List.map_cons, List.filter_cons, h, ↓reduceIte, ne_eq, not_false_eq_true, decide_true]
+      exact congrArg (e :: ·) ih
+
+/-- The table with a subset `rest` of the reassemblies `entries`. -/
+theorem Table6.without (table : Table6 mem tables r entries) {rest : List (Key × Reassembly)}
+    (inv : ReasmInv mem tables r' rest) (sub : ∀ e ∈ rest, e ∈ entries)
+    (count : r'.count = r.count) (data_max : r'.data_max = r.data_max) (holding : r'.holding = r.holding) :
+    Next6 mem tables r entries r' rest where
   inv := inv
   none_held := by rw [holding, count, table.none_held]
-  stored := reasmV6Stored_filter table.stored _
-  sound := fun e member => table.sound e (List.mem_filter.mp member).1
+  stored := fun k entry member six => table.stored k entry (sub _ member) six
+  sound := fun e member => table.sound e (sub e member)
   count := count
   data_max := data_max
-  added := fun _ member => .inl (List.mem_filter.mp member).1
+  added := fun e member => .inl (sub e member)
 
-/-- The table with `entry` as the reassembly of `k`. -/
-theorem Table6.replaced (table : Table6 mem tables r entries)
-    (inv : ReasmInv mem tables r' (entries.filter (fun e => decide (e.1 ≠ k)) ++ [(k, entry)]))
+/-- The table with `entry` as the reassembly of `k` (via `q.keep k entry`). -/
+theorem Table6.replaced (table : Table6 mem tables r q.reasm)
+    (inv : ReasmInv mem tables r' (q.keep k entry))
     (count : r'.count = r.count) (data_max : r'.data_max = r.data_max) (holding : r'.holding = r.holding)
     (six : ∃ s d i, k = .v6 s d i) (stored : Stored6 tables k entry) (sound : IpLayerRuns.Sound entry) :
-    Next6 mem tables r entries r' (entries.filter (fun e => decide (e.1 ≠ k)) ++ [(k, entry)]) where
+    Next6 mem tables r q.reasm r' (q.keep k entry) where
   inv := inv
   none_held := by rw [holding, count, table.none_held]
-  stored := reasmV6Stored_append_v6 (reasmV6Stored_filter table.stored _) stored.1 stored.2.1 stored.2.2
+  stored := fun k' e member six' => by
+    rcases IpLayerRuns.mem_keep_old member with ⟨rfl, rfl⟩ | ⟨_, old⟩
+    · exact stored
+    · exact table.stored k' e old six'
   sound := fun e member => by
-    rcases List.mem_append.mp member with old | new
-    · exact table.sound e (List.mem_filter.mp old).1
-    · rw [List.mem_singleton.mp new]; exact sound
+    rcases IpLayerRuns.mem_keep_old member with ⟨rfl, rfl⟩ | ⟨_, old⟩
+    · exact sound
+    · exact table.sound e old
   count := count
   data_max := data_max
   added := fun e member => by
-    rcases List.mem_append.mp member with old | new
-    · exact .inl (List.mem_filter.mp old).1
-    · rw [List.mem_singleton.mp new]; exact .inr six
+    rcases IpLayerRuns.mem_keep_old member with ⟨rfl, rfl⟩ | ⟨_, old⟩
+    · exact .inr six
+    · exact .inl old
 
 /-- The step that takes the fragment in leaves `entry` as the reassembly of `k`, held when it is finished. -/
 structure Takes6 (host : HostConfig) (q : Whole.State) (t : Nat) (p : List UInt8) (group : Bool) (position field : Nat)
     (k : Key) (entry : Reassembly) : Prop where
   waits : (¬ ∃ n z, Finished entry n z) → Whole.Step host ipChoices q (.frag6 t p group position field)
-    { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, entry)] }
+    { q with reasm := q.keep k entry }
   whole : (∃ n z, Finished entry n z) → Whole.Step host ipChoices q (.frag6 t p group position field)
-    { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, entry)], held := some k }
+    { q with reasm := q.keep k entry, held := some k }
 
 /-- An entry that does not fit ends, and its slot is free. -/
 theorem Takes6.ends (takes : Takes6 host q t p group position field k entry) (free : q.held = none)
     (keyed : k = .v6 (source6 p) (destination6 p) (fragId p position)) (unfit : Unfit6 entry)
-    (slot : (q.reasm.filter fun e => decide (e.1 ≠ k)).length < r.count.val)
-    (next : Next6 mem tables r q.reasm r' (q.reasm.filter fun e => decide (e.1 ≠ k))) :
+    {rest : List (Key × Reassembly)} (rest_eq : rest = (q.keep k entry).filter fun e => decide (e.1 ≠ k))
+    (next : Next6 mem tables r q.reasm r' rest) :
     Keeps6 mem tables host q t p group position field r none r' := by
-  have rest : (q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, entry)]).filter (fun e => decide (e.1 ≠ k)) =
-      q.reasm.filter fun e => decide (e.1 ≠ k) := by simp
+  have sub : ∀ e ∈ rest, e ∈ q.reasm := fun e he => by
+    rw [rest_eq, List.mem_filter] at he
+    rcases IpLayerRuns.mem_keep_old he.1 with ⟨hk, _⟩ | ⟨_, old⟩
+    · exact absurd hk (of_decide_eq_true he.2)
+    · exact old
   by_cases finished : ∃ n z, Finished entry n z
-  · exact .ends keyed (takes.whole finished) (List.mem_append_right _ List.mem_cons_self) unfit slot
-      (by dsimp only; rw [rest, free, ite_eq_left rfl]) next
-  · exact .ends keyed (takes.waits finished) (List.mem_append_right _ List.mem_cons_self) unfit slot
-      (by dsimp only; rw [rest, free, ite_eq_right nofun]) next
+  · exact .ends keyed (takes.whole finished) (mem_keep_self q k entry) unfit rest_eq sub
+      (by dsimp only; rw [free, ite_eq_left rfl]) next
+  · exact .ends keyed (takes.waits finished) (mem_keep_self q k entry) unfit rest_eq sub
+      (by dsimp only; rw [free, ite_eq_right nofun]) next
 
 /-- An entry that waits. -/
 theorem Takes6.kept (takes : Takes6 host q t p group position field k entry)
     (unfinished : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) (open_ : ¬ ∃ n z, Finished entry n z)
-    (next : Next6 mem tables r q.reasm r' (q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, entry)])) :
+    (next : Next6 mem tables r q.reasm r' (q.keep k entry)) :
     Keeps6 mem tables host q t p group position field r none r' :=
   .waits (takes.waits open_) next fun e member => by
-    rcases List.mem_append.mp member with old | new
-    · exact unfinished e (List.mem_filter.mp old).1
-    · rw [List.mem_singleton.mp new]; exact open_
+    rcases IpLayerRuns.mem_keep_old member with ⟨rfl, rfl⟩ | ⟨_, old⟩
+    · exact open_
+    · exact unfinished e old
 
 /-- An entry that fits waits, or `Reassembly::complete` finds the datagram whole. -/
 theorem Takes6.settles (takes : Takes6 host q t p group position field k entry) (table : Table6 mem tables r q.reasm)
     (unfinished : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (inv : ReasmInv mem tables r' (q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, entry)]))
+    (inv : ReasmInv mem tables r' (q.keep k entry))
     (count : r'.count = r.count) (data_max : r'.data_max = r.data_max) (holding : r'.holding = r.holding)
     (keyed : k = .v6 (source6 p) (destination6 p) (fragId p position)) (stored : Stored6 tables k entry)
-    (fewer : (∃ n z, Finished entry n z) → (q.reasm.filter fun e => decide (e.1 ≠ k)).length < q.reasm.length)
+    (had : (∃ n z, Finished entry n z) → ∃ base, (k, base) ∈ q.reasm)
     {i : Usize} (inside : i.val < r'.count.val) {slots : Slice reasm.Slot} {octets : Slice U8}
     (slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok slots)
     (memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok octets)
@@ -199,7 +225,15 @@ theorem Takes6.settles (takes : Takes6 host q t p group position field k entry) 
     obtain ⟨headed, known, all⟩ := iff_.mp rfl
     obtain ⟨z, finished, bytes⟩ := reasm_complete_rfc matches_ gathering inv.wf.dataMaxAligned
       (Nat.le_trans (Nat.mul_le_mul_right _ inside) slices.memory_fit) headed known (fits known) all
-    exact .whole keyed (takes.whole ⟨_, z, finished⟩) next
-      ⟨slices, inside, within, gathering, version, matches_, known, z, finished, bytes.reassembles⟩ (fewer ⟨_, z, finished⟩)
+    obtain ⟨base, old⟩ := had ⟨_, z, finished⟩
+    have hany : (q.reasm.any fun e => decide (e.1 = k)) = true :=
+      List.any_eq_true.mpr ⟨(k, base), old, by simp⟩
+    have rest_eq : (q.keep k entry).filter (fun e => decide (e.1 ≠ k)) = q.reasm.filter (fun e => decide (e.1 ≠ k)) := by
+      unfold Whole.State.keep
+      simp only [hany, ↓reduceIte]
+      exact filter_map_keep q.reasm k entry
+    exact .whole keyed (takes.whole ⟨_, z, finished⟩) (mem_keep_self q k entry) rest_eq next
+      ⟨slices, inside, within, gathering, version, matches_, known, z, finished, bytes.reassembles⟩
+      (List.length_filter_lt_length_iff_exists.mpr ⟨_, old, by simp⟩)
 
 end IpLayerV6

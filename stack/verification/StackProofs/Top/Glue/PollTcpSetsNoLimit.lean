@@ -69,6 +69,7 @@ theorem tcpGiveChangedCalls_no_limit {old new : sockets.tcp.Settings}
     obtain ⟨_, five, named⟩ := Library.bind_ok_inv named
     obtain ⟨_, -, named⟩ := Library.bind_ok_inv named
     obtain ⟨_, six, named⟩ := Library.bind_ok_inv named
+    obtain ⟨_, -, named⟩ := Library.bind_ok_inv named
     obtain ⟨_, seven, named⟩ := Library.bind_ok_inv named
     obtain ⟨_, eight, named⟩ := Library.bind_ok_inv named
     obtain ⟨_, nine, named⟩ := Library.bind_ok_inv named

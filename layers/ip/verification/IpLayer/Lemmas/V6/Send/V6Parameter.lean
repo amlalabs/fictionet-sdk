@@ -175,8 +175,7 @@ theorem v6_parameter_routed
     · have no : Icmp6ErrorForbidden a false := .inr (.inr (.inl ⟨rfl, group.imp_right fun other => by
         show (cast != .Unicast) = true; simpa using other⟩))
       exact .inl (silent (.inl (by rw [show problem.group = false from plain]; exact no)) quiet)
-    · subst none_
-      exact .inl (silent (.inr (.inr (.inl rfl))) quiet)
+    · exact .inl (silent (.inr (.inr (.inl none_))) quiet)
     · obtain rfl : src_ = source := UScalar.eq_of_val_eq (by rw [hsrc_v, source_val])
       by_cases rate : Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100))
       swap

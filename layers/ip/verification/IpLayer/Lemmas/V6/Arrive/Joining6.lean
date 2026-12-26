@@ -66,7 +66,9 @@ structure Joining6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (tables
   unfinished : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z
   key_eq : k = .v6 (source6 (wire p.val)) (destination6 (wire p.val)) (fragId (wire p.val) at_f.val)
   version : key.version = .V6
-  gathering : Gathering6 mem tables key k i r0 before (q.reasm.filter fun e => decide (e.1 ≠ k)) slots octets
+  gathering : Gathering6 mem tables key k i r0 before (before.filter fun e => decide (e.1 ≠ k)) slots octets
+  keep_eq : ∀ r', before.map (fun e => if e.1 = k then (k, r') else e) = q.keep k r'
+  rest_sub : ∀ e ∈ before.filter (fun e => decide (e.1 ≠ k)), e ∈ q.reasm
   count : r0.count = r.count
   data_max : r0.data_max = r.data_max
   holding : r0.holding = r.holding
@@ -95,21 +97,11 @@ theorem Joining6.slot (j : Joining6 mem tables host q t group p h at_f key r r0 
     have := j.gathering.slices.count_le; have := j.gathering.inside; simp only [Slice.length] at *; omega
   exact ⟨within, j.gathering.gathers within⟩
 
-/-- The other reassemblies leave a slot for this one. -/
-theorem Joining6.free_slot (j : Joining6 mem tables host q t group p h at_f key r r0 i before slots octets k base) :
-    (q.reasm.filter fun e => decide (e.1 ≠ k)).length < r.count.val := by
-  obtain ⟨within, gathers, keyed⟩ := j.slot
-  obtain ⟨-, active, -⟩ := j.gathering.inv.matchSlices _ _ j.gathering.slices.slots_ref j.gathering.slices.memory_ref
-  obtain ⟨entry, inside, -⟩ := active i.val j.gathering.inside within (by rw [gathers]; rfl)
-  rw [keyed, j.gathering.key_eq] at inside
-  have distinct : ((k, entry) :: q.reasm.filter fun e => decide (e.1 ≠ k)).Nodup := List.nodup_cons.mpr
-    ⟨fun old => j.gathering.apart _ old rfl, j.gathering.distinct.imp fun apart same => apart (congrArg Prod.fst same)⟩
-  have fewer := (List.subperm_of_subset distinct (List.cons_subset.mpr
-    ⟨inside, fun e old => (j.gathering.others e.1 e.2 (j.gathering.apart e old)).mpr old⟩)).length_le
-  have := IpLayerExpire.reasm_length_le j.gathering.inv
-  rw [List.length_cons] at fewer
-  rw [← j.count]
-  omega
+/-- The other reassemblies are those of `q.keep k r'` without `k`. -/
+theorem Joining6.rest_keep (j : Joining6 mem tables host q t group p h at_f key r r0 i before slots octets k base)
+    (r' : Reassembly) :
+    before.filter (fun e => decide (e.1 ≠ k)) = (q.keep k r').filter fun e => decide (e.1 ≠ k) := by
+  rw [← j.keep_eq r', filter_map_keep]
 
 /-- The slot is freed, whatever was written in it: the reassembly of `k` is gone. -/
 theorem Joining6.freed (j : Joining6 mem tables host q t group p h at_f key r r0 i before slots octets k base)
@@ -121,7 +113,7 @@ theorem Joining6.freed (j : Joining6 mem tables host q t group p h at_f key r r0
     (others : ∀ j, j ≠ i.val → ∀ pos, slotBase r0.data_max.val j ≤ pos → pos < slotBase r0.data_max.val (j + 1) →
       octets1.val[pos]? = octets.val[pos]?) :
     ∃ r2, reasm.Reassembly.free mem r1 i = ok r2 ∧
-      Next6 mem tables r q.reasm r2 (q.reasm.filter fun e => decide (e.1 ≠ k)) := by
+      Next6 mem tables r q.reasm r2 (before.filter fun e => decide (e.1 ≠ k)) := by
   obtain ⟨within, gathers, _⟩ := j.slot
   have not_held : r0.holding.val ≠ i.val := fun same => by
     have held := (j.gathering.slices.held_iff i.val j.gathering.inside).mpr same.symm
@@ -132,7 +124,7 @@ theorem Joining6.freed (j : Joining6 mem tables host q t group p h at_f key r r0
       obtain rfl := Library.ok_inj (slots_ref.symm.trans read)
       exact ⟨by simp only [Slice.length, wrote, List.length_set],
         fun n _ other => by simp only [wrote, List.getElem_set_ne (Ne.symm other)]⟩)
-  exact ⟨r2, run, j.table.without inv (count2.trans j.count) (data_max2.trans j.data_max) (holding2.trans j.holding)⟩
+  exact ⟨r2, run, j.table.without inv j.rest_sub (count2.trans j.count) (data_max2.trans j.data_max) (holding2.trans j.holding)⟩
 
 /-- Data that overlaps: the datagram is abandoned, and waits for its deadline. -/
 theorem Joining6.overlap (j : Joining6 mem tables host q t group p h at_f key r r0 i before slots octets k base)
@@ -166,10 +158,11 @@ theorem Joining6.overlap (j : Joining6 mem tables host q t group p h at_f key r 
     · exact Or.inr ⟨rfl, rfl⟩
     · exact fun hc => by cases hc
     · exact fun hc => by cases hc
-  have inv := j.gathering.written { base with abandoned := true } r1 slots1 octets1 post.wf post.count_eq post.data_max_eq
-    post.earliest_eq slices1.slots_ref slices1.memory_ref long rfl
-    (fun n _ other => by simp only [wrote, List.getElem_set_ne (Ne.symm other)])
-    (fun _ _ => ⟨by rw [own]; rfl, by rw [own], by rw [own]; exact keyed, matches1⟩) fun _ _ _ _ _ => rfl
+  have inv := j.keep_eq { base with abandoned := true } ▸
+    j.gathering.written { base with abandoned := true } r1 slots1 octets1 post.wf post.count_eq post.data_max_eq
+      post.earliest_eq slices1.slots_ref slices1.memory_ref long rfl
+      (fun n _ other => by simp only [wrote, List.getElem_set_ne (Ne.symm other)])
+      (fun _ _ => ⟨by rw [own]; rfl, by rw [own], by rw [own]; exact keyed, by rw [own], matches1⟩) fun _ _ _ _ _ => rfl
   have sound := j.table.sound _ old
   exact ⟨r1, post.ok_eq, (j.abandons over).kept j.unfinished (j.unfinished _ old)
     (j.table.replaced inv (post.count_eq.trans j.count) (post.data_max_eq.trans j.data_max)
