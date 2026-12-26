@@ -43,7 +43,7 @@ theorem StandsWith.taken_shown (stands : StandsWith codeOffsets s n before m g r
   obtain ⟨_, row, prior, slot, held⟩ := stands.row_since isPoll has whole
   obtain rfl := Option.some.inj (Library.ok_inj (prior.choose_spec.2.2.symm.trans there))
   have owned := And.intro (held.generation.trans owned.1) (held.orphaned.trans owned.2)
-  obtain ⟨_, _, follows, -, quiet, ended, _, moved⟩ := ends _ mid synced
+  obtain ⟨_, _, follows, -, quiet, ended, -, _, moved⟩ := ends _ mid synced
   obtain ⟨old, _, prior, slot', held⟩ := stands.row_since isPoll has moved
   obtain rfl := TcpLayerTopJoin.SlotSome.unique slot slot'
   have was := And.intro (held.generation.symm.trans owned.1) (held.orphaned.symm.trans owned.2)
@@ -181,7 +181,7 @@ theorem StandsWith.octets_polled (stands : StandsWith codeOffsets s n before m g
     have on := stands.dial_on dialled went (k := 1) (by simp [before_])
     rw [alone]
     cases run with | frame here synced run rest =>
-    obtain ⟨_, follows, few⟩ := here.follows
+    obtain ⟨_, follows, few, -⟩ := here.follows
     exact stands.text_shown finished valid reached ran read ip dialled went takes' fits' text here synced
       (here.dial_on stands.reached on)
       (answered_on stands.reached here.reached follows

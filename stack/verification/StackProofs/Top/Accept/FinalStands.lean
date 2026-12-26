@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.AnswersKept
 import StackProofs.Top.Accept.CauseStand
 import StackProofs.Top.Accept.DialsTimed
 import StackProofs.Top.Accept.LimitsKept
@@ -66,6 +67,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   lost : LostPlaced s r
   timed : DialsTimed g r
   limits : LimitsKept g r
+  answers : AnswersKept state.ifaceState.stack.last_now.val g r
 
 /-- The medium of the native Link is the one of the settings. -/
 theorem Stood.medium {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}

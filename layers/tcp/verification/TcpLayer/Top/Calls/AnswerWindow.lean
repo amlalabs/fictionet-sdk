@@ -152,7 +152,5 @@ theorem Answers.agreed (answers : Answers a p iss window) (b : Agreed) : Answers
   obtain ⟨iss_, nxt_, una_, -⟩ := same
   exact ⟨before, x, later, is, unheard, quiet, iss_ ▸ selected, una_ ▸ una, nxt_ ▸ sent, came⟩
 
-#print axioms Answers.reads
-#print axioms AnswerIn.answers
 
 end TcpTop

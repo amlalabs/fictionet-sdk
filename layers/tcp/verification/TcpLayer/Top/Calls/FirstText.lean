@@ -41,12 +41,14 @@ private theorem starts_at_next {seq nxt : UInt32} {n : Nat} (le : le32 seq nxt =
 /-- **The first text of a connection**, once its SYN has gone without text. -/
 theorem first_text (shape : ShapeOk tr) (events : ∀ pe ∈ withPrefix (proj tr), EventOk net cfg a pe) (data : SendDataOk a tr)
     (bare : ∀ s ∈ ourSyns (proj tr), s.data = []) (selected : (sndState a (proj tr)).iss = some iss)
-    (some_ : sentNew a tr ≠ 0) : ∃ x ∈ txs (proj tr), x.seg.header.seq = iss + 1 ∧ x.seg.header.flags.syn = false ∧
+    (some_ : sentNew a tr ≠ 0) : ∃ before x more later, tr = before ++ .sent x more :: later ∧
+      sentNew a (before ++ [.sent x more]) ≠ 0 ∧ x.seg.header.seq = iss + 1 ∧ x.seg.header.flags.syn = false ∧
       x.seg.header.flags.ack = true ∧ x.seg.header.flags.rst = false ∧ x.seg.data ≠ [] ∧ x.seg.data <+: sendStream tr := by
   obtain ⟨before, x, more, later, rfl, none_, new⟩ := first_new some_
+  have sends : sentNew a (before ++ [.sent x more]) ≠ 0 := by rw [sentNew_snoc, none_, Nat.zero_add]; exact new
   have split : proj (before ++ .sent x more :: later) = proj before ++ .sent x :: proj later := by
     rw [SendStream.proj_append]; rfl
-  rw [split] at events bare selected ⊢
+  rw [split] at events bare selected
   have event := events _ (Uniq.mem_withPrefix_split _ _ _)
   have inside : x ∈ txs (proj before ++ .sent x :: proj later) := List.mem_filterMap.mpr ⟨.sent x, by simp, rfl⟩
   have place : (before, .sent x more) ∈ prefixes (before ++ .sent x more :: later) := by
@@ -99,12 +101,11 @@ theorem first_text (shape : ShapeOk tr) (events : ∀ pe ∈ withPrefix (proj tr
     obtain rfl := Option.some.inj ((stays _).symm.trans selected)
     rw [at_, state.nxt, finless]; rfl
   have fresh (y : UInt32) : sentBefore a (proj before) y = false := by simp [sentBefore, empty]
-  refine ⟨x, inside, next, syn, ack, rst, text, ?_⟩
+  refine ⟨before, x, more, later, rfl, sends, next, syn, ack, rst, text, ?_⟩
   rw [SendStream.sendStream_append]
   refine List.IsPrefix.trans (List.prefix_iff_getElem?.mpr fun i low => ?_) (List.prefix_append _ _)
   have octet := data _ place stream i low (fresh _)
   simpa [none_, newIndex, fresh, low] using octet
 
-#print axioms first_text
 
 end TcpTop

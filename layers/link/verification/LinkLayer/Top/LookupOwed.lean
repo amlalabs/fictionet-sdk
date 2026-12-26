@@ -64,19 +64,19 @@ private theorem LookupOwed.failDueArp (held : LookupOwed a address) (ran : Link.
   | nil => rw [arp_scan_unchanged scan]; exact held.owed
   | cons _ _ => exact .inl (by simp only [List.length_cons] at queued; omega)
 
-/-- A lookup owes IP no notice. -/
-theorem resolve4_notices {other : U32} (ran : Link.resolve4 Mem a now other = ok b) :
-    b.owed_up_len = a.owed_up_len := by
+/-- A lookup writes the ARP table and its timer alone. -/
+theorem resolve4_keeps_parts {other : U32} (ran : Link.resolve4 Mem a now other = ok b) :
+    LinkRecord.Keeps [.neighbours, .neighboursUsed, .neighbourHint, .arpDue] a b := by
   cases (resolve4_effect Mem a now other b).mp ran with
-  | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => rfl
-  | full _ _ _ _ _ _ _ _ _ ask => exact (ask_at_keeps_parts Mem ask).owed_up_len
+  | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => exact .refl _ _
+  | full _ _ _ _ _ _ _ _ _ ask => frame_same using ask_at_keeps_parts Mem ask
   | taken _ _ _ _ _ _ tail =>
     cases tail with
-    | noCredit _ _ _ _ => rfl
+    | noCredit _ _ _ _ => exact .refl _ _
     | write _ _ _ _ forget _ _ _ ask =>
       rw [forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
-      exact (ask_at_keeps_parts Mem ask).owed_up_len
+      frame_same using ask_at_keeps_parts Mem ask
 
 private theorem LookupOwed.writeRequest {out out' : Slice U8} (held : LookupOwed a address)
     (ran : Link.write_request Mem a out = ok (b, out')) : 0 < b.owed_up_len.val ∨ RowOpen b address := by
@@ -106,7 +106,7 @@ theorem lookupOwedKeeper : Keeper (LookupOwed · address) (fun _ => False) False
     | remembered _ _ remember => cases (remember_neighbour_effect Mem _ _ _).mp remember; exact held.owed⟩
   resolve4 held clock ran := ⟨linkReadyKeeper.resolve4 held.ready clock ran, neighbourReadyKeeper.resolve4 held.table clock ran,
     addressedKeeper.resolve4 held.addressed clock ran, by
-    refine held.owed_of (congrArg (·.val) (resolve4_notices ran)).ge ?_
+    refine held.owed_of (congrArg (·.val) (resolve4_keeps_parts ran).owed_up_len).ge ?_
     obtain ⟨-, rows | ⟨_, _, _, here, wrote, open_, named, own⟩⟩ := resolve4_rows held.table ran
     · exact rowOpen_of_rows rows
     · exact (·.written here wrote fun was => ⟨open_, named.trans (own was).1.symm⟩)⟩
@@ -125,23 +125,23 @@ theorem lookupOwedKeeper : Keeper (LookupOwed · address) (fun _ => False) False
   arp heard _ _ := heard.elim
   notice took _ _ := took.elim
 
-/-- A pull that hands nothing up keeps the lookup. -/
-theorem LookupOwed.pull (held : LookupOwed a address) (ran : linkTakes.pull a now = ok (.Nothing, b)) :
-    LookupOwed b address := by
+/-- A pull that hands nothing up keeps what the sending side keeps. -/
+theorem pull_nothing_preserves {P : ArrayLink → Prop} (K : SendKeeper now P) (held : P a)
+    (ran : linkTakes.pull a now = ok (.Nothing, b)) : P b := by
   by_cases quiet : Quiet a now
   · obtain rfl := (Library.ok_pair_inj ((pull_quiet Mem quiet).symm.trans ran)).2
     exact held
   · cases (pull_owed_effect Mem _ _ _ _).mp ((pull_busy Mem quiet).symm.trans ran) with
-    | nothing passes => exact (swept_advanced lookupOwedKeeper.sending held passes).holds
+    | nothing passes => exact (swept_advanced K held passes).holds
 
-/-- A frame that Link does not take itself keeps the lookup. -/
-theorem LookupOwed.arrive {below : fictionet_interface_frames.Wire (Slice U8)}
+/-- A frame that Link does not take itself keeps what the sending side keeps. -/
+theorem arrive_passes_preserves {P : ArrayLink → Prop} (K : ∀ {now}, SendKeeper now P)
+    {below : fictionet_interface_frames.Wire (Slice U8)}
     {answer : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_frames.Device}
-    (held : LookupOwed a address) (ran : linkTakes.arrive a now below = ok (answer, b)) (more : answer ≠ .Done) :
-    LookupOwed b address := by
+    (held : P a) (ran : linkTakes.arrive a now below = ok (answer, b)) (more : answer ≠ .Done) : P b := by
   rcases arrive_passes ran more with rfl | ⟨_, advance⟩
   · exact held
-  · exact lookupOwedKeeper.step held (advance_step_kept advance)
+  · exact (K.start held advance).holds
 
 /-- Where Link has an address, its ARP timer is set to the next request, or the end, of every open row. -/
 def RowsDue (link : ArrayLink) : Prop :=

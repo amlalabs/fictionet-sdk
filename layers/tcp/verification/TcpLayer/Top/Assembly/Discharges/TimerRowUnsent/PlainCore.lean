@@ -170,7 +170,7 @@ structure PlainOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws me
   live' : row'.state ≠ .Closed
   pathMss : row'.send_cold.path_mss = row.send_cold.path_mss
   congMss : row'.congestion.mss = row.congestion.mss
-  short : TcpLayerTopTimersRowUnsentCond.ShortSyn tx
+  plain : TcpLayerTopTimersRowUnsentCond.PlainTx tx
 
 /-- The plain step of `Layer.unsent` on a chosen row, but the calls kept. -/
 theorem plain_unsent_core
@@ -882,8 +882,8 @@ theorem plain_unsent_core
       clock := hClk'', queue := hQ'', step := hStep, matched := hrm', owns := howned
       proto := hproto_ext, core := hcore, live := hlive0, live' := hlive'
       pathMss := hpm_eq, congMss := hcm_eq
-      short := fun syn => by
+      plain := ⟨fun syn => by
         have := chosen_syn_short C (hsyn.symm.trans syn)
-        simpa [tx, tcpOcts] using hout'_len.trans_le this }⟩
+        simpa [tx, tcpOcts] using hout'_len.trans_le this, rfl⟩ }⟩
 
 end TcpLayerTopAssemblyDischarges

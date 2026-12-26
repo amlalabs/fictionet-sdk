@@ -167,7 +167,7 @@ theorem want_waits (eth : EthernetAt a) (ready : LinkReady a) (table : LinkCoher
   · have lost : ¬ (0 < b.owed_up_len.val ∨ RowOpen b address) := fun owed =>
       lost ⟨want_preserves linkReadyKeeper.sending ready ran, want_preserves neighbourReadyKeeper.sending table ran, addressed, owed⟩
     have none_ : b.owed_up_len.val = 0 := by omega
-    obtain ⟨early, due⟩ := idle.timers (resolve4_notices looked ▸ none_)
+    obtain ⟨early, due⟩ := idle.timers ((resolve4_keeps_parts looked).owed_up_len ▸ none_)
     have waits := resolve4_waits ready table eth.rows_due early (by omega) looked after ask none_
     refine ⟨waits, ⟨after.owed.trans idle.frames, fun _ => ⟨(waits.timer.resolve_left (lost ∘ .inr)).1, ?_⟩⟩, none_⟩
     rw [after.now, after.due]

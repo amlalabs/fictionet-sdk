@@ -30,7 +30,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
 private theorem no_syn_of_over (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))
     (dialled : d ∈ g.dials) (over : Over codeOffsets s r d.nm) :
     NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
-  refine .over over (or_iff_not_imp_left.mpr fun none_ => .inr (limit_passed stood rest dialled over ?_))
+  refine .over over (or_iff_not_imp_left.mpr fun none_ => .inr (limit_passed stood rest.clock dialled over ?_ clock (Nat.le_refl _)))
   have := stood.with_.heard d dialled
   have none_ := not_not.mp none_
   simpa using List.countP_eq_zero.mp (show (recordOf r (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) = 0 by omega)

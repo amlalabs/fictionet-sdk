@@ -48,7 +48,5 @@ theorem StandsWith.closed_by_timeout (stands : StandsWith codeOffsets s n state 
   obtain ⟨_, _, _, named, reads, -⟩ := stands.dial_now dialled
   exact TcpTop.closed_by_timeout (tcpHost_code s ▸ reads) named (stands.notLeft d dialled) unheard there is
 
-#print axioms StandsWith.over_iff_closes
-#print axioms StandsWith.closed_by_timeout
 
 end StackAccept

@@ -1,7 +1,7 @@
 import StackProofs.Top.Accept.DialNow
 import StackProofs.Top.Accept.DialUnsent
 import StackProofs.Top.Accept.EcnHeldOfHold
-import StackProofs.Top.Accept.HeldSyn
+import StackProofs.Top.Accept.HeldBack
 import StackProofs.Top.Accept.LostHop
 import StackProofs.Top.Accept.StoppedLate
 import StackProofs.Top.Accept.TcpAtRest
@@ -76,6 +76,5 @@ theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest s
   · exact .stopped ⟨stopped_late stood dialled (current ⟨y, stopped⟩),
       current ⟨y, waits, stopped⟩⟩
 
-#print axioms lost_unsent
 
 end StackAccept

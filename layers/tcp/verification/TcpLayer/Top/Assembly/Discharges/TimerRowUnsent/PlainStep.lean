@@ -1,3 +1,4 @@
+import TcpLayer.Top.Assembly.Discharges.TimerRowUnsent.PlainFits
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsent.PlainOutCalls
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.SetPathFrame
 import TcpLayer.Lemmas.Timers.RowUnsent.Told
@@ -161,7 +162,9 @@ theorem plain_unsent_step
       hnw'', hof''⟩
   exact ⟨[ev], by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime, .unsentSeg, fun _ here => by
     obtain rfl := List.mem_singleton.mp here
-    exact ⟨by cases f <;> simp_all [tcpRefusalOf, tcpIpRefusalOf], by cases f <;> simp_all [tcpRefusalOf, tcpIpRefusalOf],
-      P.short⟩⟩
+    refine ⟨by cases f <;> simp_all [tcpRefusalOf, tcpIpRefusalOf], fun limit is => ?_, P.plain⟩
+    have kept := sized cs tx more hR
+    rw [is] at kept
+    exact fits_of_kept hR ((names_after P.step _).mp P.matched.in_names) hcs_nm kept.2 P.fits⟩
 
 end TcpLayerTopAssemblyDischarges

@@ -51,19 +51,19 @@ theorem placeLeft_empty {n : ArrayNd} {now : U64} {row : nd.Neighbour6}
   ite_eq_left idle
 
 /-- What the write of the entry `en` for `address` over `before` leaves, when it restarts the entry's timer. -/
-theorem placed {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry} {actions : nd.Actions}
+theorem placed {s s2 resolved s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
     {fresh same : Bool} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
     {since deadline token : U64} {sent : U8} {spaced : When}
-    (place : Apply6Place Mem s s.now address en actions .No fresh slot sl before s2 same since deadline sent token
+    (place : Apply6Place Mem s now address en actions .No fresh slot sl before s2 same since deadline sent token
       spaced resolved s')
     (cache : s2.nd.cache = s.nd.cache)
     (restarts : apply6Restamp (apply6Moved fresh before same) .No en.reach actions.solicit = true) :
     ∃ new, RowWritten s2 s' slot.val before new ∧ new.address = address ∧ new.entry = en ∧ new.failed = false ∧
-      new.since = s.now := by
+      new.since = now := by
   obtain ⟨kept, _, _, written⟩ := finish_apply6_cache_update place.finish
   have serial : LinkRecord.Keeps [.resolutionSerial] s2 resolved := by
     frame_same [resolution_for_state Mem place.allocation]
-  have clock : since = s.now := by
+  have clock : since = now := by
     cases place.stamp with
     | stamp => rfl
     | keep no => rw [restarts] at no; cases no
@@ -73,29 +73,20 @@ theorem placed {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry} {
     clock⟩
 
 /-- An entry written in its own place evicts none. -/
-theorem update_evicts_none {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry} {actions : nd.Actions}
+theorem update_evicts_none {s s2 resolved s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
     {same : Bool} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
     {since deadline token : U64} {sent : U8} {spaced : When}
-    (place : Apply6Place Mem s s.now address en actions .No false slot sl before s2 same since deadline sent token
+    (place : Apply6Place Mem s now address en actions .No false slot sl before s2 same since deadline sent token
       spaced resolved s') : s = s2 := by
   cases place.evict with
   | keep => rfl
   | note isFresh => cases isFresh
 
 /-- An entry written in its own place, its timer restarted. -/
-theorem update_kept {s resolved s' : ArrayLink} {address : U128} {en : nd.Entry} {actions : nd.Actions}
-    {same : Bool} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
-    {s2 : ArrayLink} {since deadline token : U64} {sent : U8} {spaced : When}
-    (place : Apply6Place Mem s s.now address en actions .No false slot sl before s2 same since deadline sent token
-      spaced resolved s')
-    (ready : LinkReady s → LinkReady s')
-    (restarts : apply6Restamp (apply6Moved false before same) .No en.reach actions.solicit = true)
-    (held : address ≠ 0#u128) (here : before.address = address)
-    (known : before.entry.reach = .Incomplete ↔ en.reach = .Incomplete) : CountKept s s' := by
-  obtain rfl := update_evicts_none place
-  obtain ⟨new, w, named, entry, live, restarted⟩ := placed place rfl restarts
-  have same : new.address = before.address := named.trans here.symm
-  have eight : slot.val < 8 := by simpa using (List.getElem?_eq_some_iff.mp w.read).1
+theorem update_kept {s s' : ArrayLink} {slot : Nat} {before new : nd.Neighbour6} (w : RowWritten s s' slot before new)
+    (ready : LinkReady s → LinkReady s') (held : before.address ≠ 0#u128) (same : new.address = before.address)
+    (live : new.failed = false) (restarted : new.since = s.now)
+    (known : before.entry.reach = .Incomplete ↔ new.entry.reach = .Incomplete) : CountKept s s' := by
   have distinct (counted : CacheCounted s) : CacheNodup s' :=
     cacheNodup_set_same_addr counted.distinct w.read w.write same
   have after (counted : CacheCounted s) : CacheCounted s' :=
@@ -104,16 +95,16 @@ theorem update_kept {s resolved s' : ArrayLink} {address : U128} {en : nd.Entry}
   have member := List.mem_of_getElem? w.read
   have due := w.due_same_router counted.distinct (distinct counted) fun router _ => by
     unfold Known
-    rw [same, entry, live]
+    rw [same, live]
     exact ⟨fun is => ⟨⟨is.1.1, rfl, is.1.2.2 ∘ known.mpr⟩, is.2⟩, fun is => ⟨⟨is.1.1, Bool.eq_false_iff.mpr
       fun failed => is.1.2.2 (known.mp (counted.failed before member is.1.1 failed)), is.1.2.2 ∘ known.mp⟩, is.2⟩⟩
-  rw [placeLeft_restarted (after counted) (by rw [named]; exact held) live (restarted.trans w.kept.now.symm)] at due
+  rw [placeLeft_restarted (after counted) (by rw [same]; exact held) live (restarted.trans w.kept.now.symm)] at due
   have le : takenLeft s'.nd new ≤ placeLeft s.nd s.now before := by
     by_cases failed : before.failed = true
     · rw [placeLeft_empty (.inr failed)]
       exact takenLeft_le _ _
-    · rw [takenLeft_congr w.kept.nd_routers same (by rw [entry]; exact known.symm)]
-      exact takenLeft_le_placeLeft (by simp [here, held, failed])
+    · rw [takenLeft_congr w.kept.nd_routers same known.symm]
+      exact takenLeft_le_placeLeft (by simp [held, failed])
   omega
 
 /-- A failed entry's place, or that of an entry whose timer ran out, emptied. -/

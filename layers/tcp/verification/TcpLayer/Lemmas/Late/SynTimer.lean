@@ -1,6 +1,5 @@
-import TcpLayer.Inv.TopInv.RowDefs.TimerStart
-import TcpLayer.Lemmas.Late.RtoCap
-import TcpLayer.Lemmas.Data.Proc.RetransObs.RetransObsSnocReceived
+import TcpLayer.Lemmas.Late.LastSend
+import TcpLayer.Lemmas.Late.RtoGrows
 import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Row.Recovery.KarnOnce.OutstandingWitness
 import TcpLayer.Top.Wake.EchoHold
@@ -119,50 +118,13 @@ theorem no_rtt_before_syn_ack (samples : RttSamplesOk a tr)
 
 /-- Before our SYN is acknowledged the timeout only grows. -/
 theorem timeout_grows {p : RtoProfile} {cap : Rat} (is_ : p.cap = some cap) (start : 0 ≤ p.initial)
-    (capped : p.initial ≤ cap) (data : 3000 ≤ cap) (samples : RttSamplesOk a tr) (young : (sndState a (proj tr)).synAcked = false) :
-    0 ≤ wholeRto p a tr ∧ ∀ n, wholeRto p a (tr.take n) ≤ wholeRto p a tr := by
-  have step (n : Nat) (low : n < tr.length) (positive : 0 ≤ wholeRto p a (tr.take n)) :
-      wholeRto p a (tr.take n) ≤ wholeRto p a (tr.take (n + 1)) := by
-    have noSample := no_rtt_before_syn_ack samples young (List.getElem_mem low)
-    have unopened (m : Nat) : established a (proj (tr.take m)) = false := by
-      simp [established, sndState_syn_unacked_take a tr young m]
-    have small := (wholeRto_le_cap is_ capped data a (tr.take n)).2
-    rw [← List.take_concat_get' _ _ low, wholeRto_snoc]
-    split
-    · rw [is_]
-      exact le_min (by linarith) small
-    · rename_i kept
-      obtain ⟨more, same⟩ := step_no_sample p a (tr.take n) noSample
-      have rto : (rtoAfter p a (tr.take n ++ [tr[n]])).rto = (rtoAfter p a (tr.take n)).rto := by
-        rcases same (by omega) with ⟨rto, -⟩ | ⟨was, is_⟩
-        · exact rto
-        · have now_ := unopened (n + 1)
-          rw [← List.take_concat_get' _ _ low] at now_
-          rw [rtoAfter_snoc] at is_
-          unfold rtoStep at is_
-          simp only [now_, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at is_
-          split at is_ <;> simp_all
-          split at is_ <;> simp_all
-      split
-      · simp_all [Entry.isRtt]
-      · rw [ite_eq_left rto]
-  have all (n : Nat) (low : n ≤ tr.length) :
-      0 ≤ wholeRto p a (tr.take n) ∧ ∀ m ≤ n, wholeRto p a (tr.take m) ≤ wholeRto p a (tr.take n) := by
-    induction n with
-    | zero => exact ⟨start, fun m less => by rw [Nat.le_zero.mp less]⟩
-    | succ n ih =>
-      obtain ⟨positive, grows⟩ := ih (by omega)
-      have next := step n low positive
-      refine ⟨positive.trans next, fun m less => ?_⟩
-      rcases Nat.lt_or_eq_of_le less with less | rfl
-      · exact (grows m (by omega)).trans next
-      · exact le_refl _
-  have whole := all tr.length (le_refl _)
-  rw [List.take_length] at whole
-  refine ⟨whole.1, fun n => ?_⟩
-  rcases Nat.le_total n tr.length with less | past
-  · exact whole.2 n less
-  · rw [List.take_of_length_le past]
+    (capped : p.initial ≤ cap) (floor : 0 ≤ p.floor) (data : 3000 ≤ cap) (samples : RttSamplesOk a tr)
+    (young : (sndState a (proj tr)).synAcked = false) (n : Nat) : wholeRto p a (tr.take n) ≤ wholeRto p a tr := by
+  have unopened (m : Nat) : established a (proj (tr.take m)) = false := by
+    simp [established, sndState_syn_unacked_take a tr young m]
+  exact wholeRto_grows is_ start capped floor data
+    (fun _ _ _ _ at_ => Bool.noConfusion (no_rtt_before_syn_ack samples young (List.mem_of_getElem? at_)))
+    fun m _ => (unopened (m + 1)).trans (unopened m).symm
 
 /-- A SYN sent and not acknowledged is the first segment of the queue. -/
 theorem syn_waits {x : Tx} (events : ∀ pe ∈ withPrefix (proj tr), EventOk net cfg a pe)
@@ -190,16 +152,10 @@ private theorem last_syn (shape : ShapeOk tr) (sent : ourSyns (proj tr) ≠ []) 
   obtain ⟨x, sent, rfl⟩ := List.mem_map.mp among
   obtain ⟨before, more, split⟩ := txs_entry shape sent
   obtain ⟨after, split⟩ := prefixes_split split
-  cases found : tr.reverse.find? isSyn with
-  | none => exact (List.find?_eq_none.mp found (.sent x more) (by simp [split]) syn).elim
-  | some y =>
-    obtain ⟨syn, after, before, split, last⟩ := List.find?_eq_some_iff_append.mp found
-    cases y with
-    | sent x more =>
-      refine ⟨before.reverse, x, more, after.reverse, ?_, syn, fun z m there => ?_⟩
-      · simpa using congrArg List.reverse split
-      · simpa using last _ (List.mem_reverse.mp there)
-    | _ => cases syn
+  obtain ⟨before, e, after, split, is, last⟩ := last_where (tr := tr) isSyn ⟨.sent x more, by simp [split], syn⟩
+  cases e with
+  | sent x more => exact ⟨before, x, more, after, split, is, fun z m there => last _ there⟩
+  | _ => cases is
 
 /-- What starts the timer of the initial sequence number before our SYN is acknowledged is no later than the last SYN
 sent, whose timeout nothing has met since. -/
@@ -220,51 +176,32 @@ theorem last_syn_starts {p : RtoProfile} (shape : ShapeOk tr) (times : EntryTime
   have first (m : Nat) (past : before.length < m) := syn_waits (events_at m) (young_at m)
     (List.mem_filterMap.mpr ⟨.sent x, List.mem_filterMap.mpr ⟨.sent x more,
       List.mem_of_getElem? ((List.getElem?_take_of_lt past).trans here), rfl⟩, rfl⟩) syn
-  have none_sent (j : Nat) (z : Tx) (m : SendMore) (past : before.length < j)
-      (at_ : (before ++ .sent x more :: after)[j]? = some (.sent z m)) (rst : z.seg.header.flags.rst = false)
-      (takes : occupies z.seg x.seg.header.seq = true) : False := by
+  have again (j : Nat) (z : Tx) (m : SendMore) (past : before.length < j)
+      (at_ : (before ++ .sent x more :: after)[j]? = some (.sent z m)) (rst : z.seg.header.flags.rst = false) :
+      occupies z.seg x.seg.header.seq = false := by
+    by_contra takes
     have ok : EventOk net cfg a (proj ((before ++ .sent x more :: after).take j), .sent z) := by
       refine events_at (j + 1) _ ?_
       rw [List.take_add_one, at_, proj_append]
       exact mem_withPrefix_mid _ [] _
     have again := syn_of_first (fun e there => shape e (List.mem_of_mem_take there)) (events_at j) (young_at j)
-      (first j past).1 ok.sent_ok rst takes
+      (first j past).1 ok.sent_ok rst (Bool.not_eq_false _ ▸ takes)
     rw [List.getElem?_append_right past.le, List.getElem?_cons, ite_eq_right (by omega)] at at_
     exact Bool.false_ne_true ((last z m (List.mem_of_getElem? at_)).symm.trans (by simpa [Segment.isSyn] using again))
-  have none_expired (j t : Nat) (past : before.length < j)
-      (at_ : (before ++ .sent x more :: after)[j]? = some (.timerExpired t)) : False := by
-    obtain ⟨iss, waits, -⟩ := first _ (Nat.lt_of_lt_of_le past (List.getElem?_eq_some_iff.mp at_).1.le)
-    rw [List.take_length] at iss waits
-    rcases answered j t _ at_ (first j past).2.1 with ⟨i, z, m, later, there, stream, takes⟩ | gone | over
-    · exact none_sent i z m (past.trans later) there (by simp_all [streamSend]) takes
-    · rw [TcpLayerTopDataProcRetransObs.earliestOutstanding_outstanding _ _ _ waits] at gone; cases gone
-    · rw [live] at over; cases over
-  refine ⟨before, x, more, after, rfl, syn, fun t there => ?_, ?_, fun k e at_ starts => ?_⟩
-  · obtain ⟨j, at_⟩ := List.getElem?_of_mem there
-    exact none_expired (before.length + 1 + j) t (by omega) (by
-      rw [List.getElem?_append_right (by omega), show before.length + 1 + j - before.length = j + 1 by omega]
-      exact at_)
-  · have waits := (first _ (List.getElem?_eq_some_iff.mp here).1).2.2
-    rwa [List.take_length] at waits
-  rcases Nat.lt_trichotomy k before.length with less | rfl | past
-  · exact times k _ less _ _ at_ here
-  · obtain rfl := Option.some.inj (here.symm.trans at_); exact le_refl _
-  exfalso
-  obtain ⟨-, waits, timed⟩ := first k past
-  cases e with
-  | sent z m => exact none_sent k z m past at_ starts.1 starts.2
-  | timerExpired t => exact none_expired k t past at_
-  | lowerDeferred t seq s =>
-    rw [starts.2] at timed; cases timed
-  | received z m =>
-    rcases starts with new | ⟨⟨-, -, -, -, w, window, -⟩, -⟩ | ⟨-, -, -, none_⟩
+  have waits := (first _ (List.getElem?_eq_some_iff.mp here).1).2.2
+  rw [List.take_length] at waits
+  have quiet (k : Nat) (z : Rx) (m : RecvMore) (past : before.length < k)
+      (at_ : (before ++ .sent x more :: after)[k]? = some (.received z m)) :
+      ¬ startsTimer a ((before ++ .sent x more :: after).take k) x.seg.header.seq (.received z m) := by
+    rintro (new | ⟨⟨-, -, -, -, w, window, -⟩, -⟩ | ⟨-, -, -, none_⟩)
     · have next := young_at (k + 1)
       rw [List.take_add_one, at_, proj_append] at next
-      rw [nothing_new next] at new
-      cases new
-    · rw [TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established congestion (by simp [established, young])] at window
+      exact Bool.false_ne_true ((nothing_new next).symm.trans new)
+    · rw [TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established congestion
+        (by simp [established, young])] at window
       cases window
-    · rw [waits] at none_; cases none_
-  | _ => exact starts
+    · rw [(first k past).2.1] at none_; cases none_
+  obtain ⟨none_, starts⟩ := last_send_starts times answered live again (fun m past => (first m past).2.1) quiet
+  exact ⟨before, x, more, after, rfl, syn, none_, waits, starts⟩
 
 end TcpLayerLate
