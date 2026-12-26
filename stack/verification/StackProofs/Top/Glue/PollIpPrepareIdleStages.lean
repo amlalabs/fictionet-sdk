@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEgressNetworkQuiet
 import StackProofs.Top.Driven.Call
 import UdpLayer.Lemmas.Sim.Bind
 import StackProofs.Effect.Tx.Memory

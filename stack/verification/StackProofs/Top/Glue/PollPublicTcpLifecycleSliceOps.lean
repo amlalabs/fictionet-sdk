@@ -3,6 +3,7 @@ Public TCP slice I/O (`TcpSockets.send_slice` and `TcpSockets.recv_slice`)
 preservation on `PollLiveStateByRows` over `AdmittedNativeEmptyRoutesStagedLive`.
 -/
 
+import StackProofs.Top.Glue.PollPublicTcpLifecycleLifts
 import StackProofs.Effect.Sockets.TcpTableKept
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall
