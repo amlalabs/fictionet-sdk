@@ -92,24 +92,26 @@ theorem IpNativeEvolvedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
       icmpSizeMtu := by show c.mtu.val ≤ I.size.val; rw [hsize]; exact inv.icmpSizeMtu
       icmpSizeMax := by show I.size.val ≤ 65535; rw [hsize]; exact inv.icmpSizeMax
       owedWire := hOwedWire'
-      paths := ConfiguredPaths.strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl inv.paths
+      paths := .strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl inv.paths
       ringFrozen := by show q.ring = I.count.val; rw [hcount]; exact inv.ringFrozen
       sixLen := by rw [hlen]; exact inv.sixLen
       sixValid := by
         show ∀ e ∈ six1.addresses.val.take six1.len.val, _
         rw [haddr, hlen]; exact inv.sixValid
-      six := .of_sixRel_held
+      six :=
         { configured := hconf, networks := rfl, held := hHeld, held_assigned := rfl
-          gateway := hvgw, router := hvrt, default := gatewayOf_eq six1 }
-        (installedAssigned6_length_le_cap s six1) }
+          gateway := hvgw, router := hvrt, default := gatewayOf_eq six1 } }
 
 /-- A host with an IPv6 address installed is on a link of 1280 octets or more. -/
 theorem IpNativeEvolvedInv.mtu_of_installed {c e4 e6 r4 r6 g4 g6 s q}
     (inv : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
     (some_ : installedAssigned6 s s.host.six ≠ []) : 1280 ≤ c.mtu.val := by
   have least := inv.cfgOk.mtu_ge
-  rwa [if_neg fun none => some_ (List.map_eq_nil_iff.mp (f := cidr6Of) ?_)] at least
-  rw [installedAssigned6, List.map_take, ← assigned_configuredOf _ _ inv.six.configured, stackV6Cap,
-    ← inv.six.held_assigned, inv.six.held, none, List.map_nil]
+  have ne : e6.held ≠ [] := fun none => some_ (by
+    have h : (installedAssigned6 s s.host.six).map cidr6Of = [] := by
+      rw [installedAssigned6, List.map_take, ← assigned_configuredOf _ _ inv.six.configured, stackV6Cap,
+        ← inv.six.held_assigned, inv.six.held, none, List.map_nil]
+    exact List.map_eq_nil_iff.mp h)
+  rwa [ite_eq_right ne] at least
 
 end StackGlue.Poll
