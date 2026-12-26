@@ -36,7 +36,8 @@ theorem unsendable6_run {s s' : ArrayLink} {now : U64} {place : Usize}
   refine ⟨row, (slice_index_ok_bounds s.nd.cache place row index).2, ?_⟩
   obtain ⟨⟨wanted, nothing⟩, read, run⟩ := result_bind_eq_ok run
   obtain ⟨rfl, same⟩ : wanted = row.want_ns ∧ (nothing = true ↔ row.want_ns = .Nothing) := by
-    cases asked : row.want_ns <;> rw [asked] at read <;> cases read <;> simp
+    cases asked : row.want_ns <;> rw [asked] at read <;>
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj read) <;> simp
   rw [uncurry_apply_pair] at run
   obtain ⟨source, assigned, run⟩ := result_bind_eq_ok run
   obtain ⟨at_, due, run⟩ := result_bind_eq_ok run

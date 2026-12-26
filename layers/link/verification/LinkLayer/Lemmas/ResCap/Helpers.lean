@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.FinishApply6
 import LinkLayer.Effect.Discovery.ResolveOwedNa
 import LinkLayer.Effect.Schedule
 import LinkLayer.Effect.Discovery.ExpireAnycastOwed
@@ -572,26 +573,11 @@ structure FinishApply6CacheUpdatePost (s s' : ArrayLink) (at' : Usize) (p : nd.N
 theorem finish_apply6_cache_update {s s' : ArrayLink} {now : U64} {at' : Usize} {p : nd.Neighbour6}
     (h : discovery.Link.finish_apply6 Mem s now at' p = ok s') :
     FinishApply6CacheUpdatePost s s' at' p := by
-  unfold discovery.Link.finish_apply6 at h
-  simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
-  obtain ⟨sl, update, h⟩ := result_bind_eq_ok h
-  obtain ⟨inside, value⟩ := slice_update_ok_bounds s.nd.cache at' p sl update
+  obtain ⟨rows, _, written, borrow, update, rest, shorter⟩ := LinkEffect.finish_apply6_writes Mem h
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ((array_as_mut_eq _).symm.trans borrow))
+  obtain ⟨inside, value⟩ := slice_update_ok_bounds s.nd.cache at' p written update
   rw [cache_len_8] at inside
-  obtain ⟨s1, hs1, h⟩ := result_bind_eq_ok h
-  have written := LinkEffect.schedule_keeps_parts Mem hs1
-  obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨s2, hs2, h⟩ := result_bind_eq_ok h
-  have asked : LinkRecord.Keeps [.due] s1 s2 := by
-    split at hs2
-    · rw [ok.injEq] at hs2; exact .of_eq hs2.symm
-    · obtain ⟨_, -, hs2⟩ := result_bind_eq_ok hs2
-      exact LinkEffect.schedule_keeps_parts Mem hs2
-  have row : LinkRecord.Keeps [.ndCache] s { s with nd := { s.nd with cache := arrayMutBack s.nd.cache sl } } := by
-    frame_same
-  have rest := (written.trans asked).trans (LinkEffect.resolve_owed_na_keeps_parts Mem h)
-  refine ⟨(row.trans rest).mono, ?_, inside, by rw [rest.nd_cache]; exact value⟩
-  have shorter := LinkEffect.resolve_owed_na_len Mem h
-  rwa [asked.owed_len, written.owed_len] at shorter
+  exact ⟨(LinkEffect.finish_apply6_keeps_parts Mem h).mono, shorter, inside, by rw [rest.nd_cache]; exact value⟩
 
 /-- The one place of an address in the cache. -/
 theorem place_eq_of_nodup {s : ArrayLink} {j : Nat} {nb : nd.Neighbour6} {addr : U128}
