@@ -36,7 +36,7 @@ theorem datagrams (stood : Stood codeOffsets s n state m g r) (rest : AtRest sta
     ∀ slot x rest, waiting r slot = x :: rest →
       (∃ from_, GoesFrom s r state.ifaceState.cx.addressing x.2 from_ ∧ WaitsForHop s r (msOf clock)
           (pathOf (RfcFormIpReading.ipAddrOf from_) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0)) ∨
-        False ∨ Tentative s r state.ifaceState.cx.addressing x.2.source ∨
+        Tentative s r state.ifaceState.cx.addressing x.2.source ∨
         (isV6 x.2.source = true ∧ Unspecified x.2.source ∧ (heldBy state.ifaceState.cx.addressing true) ≠ [] ∧
           ∀ c ∈ heldBy state.ifaceState.cx.addressing true, NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)) := sorry
 
