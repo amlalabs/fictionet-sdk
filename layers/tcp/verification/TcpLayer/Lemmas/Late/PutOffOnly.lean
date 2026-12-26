@@ -5,6 +5,7 @@ import TcpLayer.Effect.Tcp.DeferredChosen
 import TcpLayer.Effect.Alive.PutOff
 import TcpLayer.Effect.Output.ArmDeferredFirst
 import TcpLayer.Effect.Output.StartWait
+import TcpLayer.Effect.RowKept.Output.ArmDeferredFirst
 
 /-! # `Tcp::deferred_chosen` puts off the segment that was offered -/
 
@@ -60,7 +61,8 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
       obtain rfl := Library.ok_inj or_
       obtain rfl := Library.ok_inj run
       obtain ⟨owed, first, rfl, rfl⟩ := asks
-      exact ⟨put.counted, fun _ now_ _ _ => still now_, fun _ _ => ⟨owed, first, holds⟩⟩
+      exact ⟨put.counted, fun _ now_ _ _ => still now_, fun _ _ => ⟨owed, first, holds⟩,
+        ⟨put.plain.rows, put.plain.owed⟩⟩
     · obtain ⟨⟨_, taken⟩, take, run⟩ := Library.bind_ok_inv run
       obtain rfl := Library.ok_inj run
       have stepped : HostKept mem s { s with clock := TcpLayerStepClock.effNow s now } :=
@@ -91,6 +93,14 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
         unfold rowTos at holds ⊢
         exact ends ▸ tos ▸ holds
       · exact still now_ read' marked
+    have plain (i row') (read' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table i = ok (some row')) :
+        PlainRow row' := by
+      rw [← tables, (laws.rows.2.1 s.rows at_ row _ edit _).2 i] at read'
+      split at read'
+      · obtain rfl := Option.some.inj (Library.ok_inj read')
+        exact (PlainKept.same rfl).trans («fictionet_layer_tcp.output.Conn.arm_deferred_first» arm).plain
+          (put.plain.rows _ _ read)
+      · exact put.plain.rows _ _ read'
     obtain ⟨_, mask, run⟩ := Library.bind_ok_inv run
     obtain rfl := Library.ok_inj mask
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
@@ -100,7 +110,8 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
       rw [owed_after_row] at on
       exact put.reset on (time (mask_of_owed on) ▸ now_)
     split at run <;> (obtain rfl := Library.ok_inj run
-                      exact ⟨put.counted.imp fun _ => (tables ▸ count_some laws edit _).trans, fun _ => rows, fun on now_ => reset now_ on⟩)
+                      exact ⟨put.counted.imp fun _ => (tables ▸ count_some laws edit _).trans, fun _ => rows, fun on now_ => reset now_ on,
+                        ⟨plain, put.plain.owed⟩⟩)
 
 /-- A row that is read is in its place. -/
 theorem slot_of_read {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

@@ -60,7 +60,11 @@ theorem «TcpEffect.GoTail»
   have marked : RowKept row4 row1 := by
     cases mark with
     | marked _ _ _ refresh => kept_facts; kept_close
-    | unmarked _ => exact stamped.written rfl rfl rfl
+    | unmarked _ =>
+      refine stamped.written rfl rfl rfl rfl ?_
+      unfold plainReads _root_.TcpEffect.ecnCleared
+      dsimp only
+      (repeat' split) <;> rfl
   have texted : RowKept row5 row1 :=
     («fictionet_layer_tcp.arrive.Conn.arrive_text» text).trans
       ((«TcpEffect.GoSynAckEcn» synAck).trans marked)

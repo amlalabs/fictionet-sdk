@@ -41,6 +41,15 @@ theorem row_mut_written (laws : TcpStorageLaws mem) {t : Rw} {i : Usize} {row ro
   simp only [↓reduceIte, ok.injEq] at hrow2
   exact hrow2.symm
 
+/-- The reset of a row, read back with whether it is none. -/
+theorem reset_read {row : conn.Conn Bf Rn} {read : conn.Reset × Bool}
+    (h : (match row.reset with
+      | .None => ok (.None, true)
+      | .Owed _ _ _ _ _ _ _ => ok (row.reset, false)) = ok read) : read.1 = row.reset := by
+  split at h <;> obtain rfl := Library.ok_inj h
+  · next none_ => exact none_.symm
+  · rfl
+
 /-- The row `plan_row` answers, planned again on `PLAN_AGAIN`, has the send
 buffer storage of the row planned. -/
 theorem plan_again_store {B E : Type}
@@ -133,7 +142,8 @@ theorem offer_after_tick_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw
     obtain rfl := row_mut_written laws hmut hmut1
     dsimp only at h
     split at h
-    · obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
+    · obtain ⟨⟨_, _⟩, read, h⟩ := Library.bind_ok_inv h
+      obtain rfl := reset_read read
       simp only [uncurry_apply_pair] at h
       split at h
       · obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
@@ -203,7 +213,8 @@ theorem offer_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at' :
         HostKept mem s₁ s' := by
       intro o s' h
       split at h
-      · obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
+      · obtain ⟨⟨_, _⟩, read, h⟩ := Library.bind_ok_inv h
+        obtain rfl := reset_read read
         simp only [uncurry_apply_pair] at h
         split at h
         · obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h

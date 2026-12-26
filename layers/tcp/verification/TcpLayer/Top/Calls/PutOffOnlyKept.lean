@@ -10,7 +10,8 @@ import TcpLayer.Top.Join.Learned
 
 /-! # The calls that put nothing off
 
-What holds of all that is put off at `t` (`PutOffOnly`) holds after every call but `deferred`. A refusal (`unsent`) can
+What holds of all that is put off at `t` (`PutOffOnly`) holds after every call but `deferred` and the setting that offers
+ECN. A refusal (`unsent`) can
 put the segment off too. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -29,13 +30,14 @@ namespace PutOffOnly
 
 /-- The device MTU has no part in it. -/
 theorem at_mtu {mtu : U32} : PutOffOnly mem t Q { s with device_mtu := mtu } ↔ PutOffOnly mem t Q s :=
-  ⟨fun put => ⟨put.counted, put.rows, put.reset⟩, fun put => ⟨put.counted, put.rows, put.reset⟩⟩
+  ⟨fun put => ⟨put.counted, put.rows, put.reset, ⟨put.plain.rows, put.plain.owed⟩⟩,
+    fun put => ⟨put.counted, put.rows, put.reset, ⟨put.plain.rows, put.plain.owed⟩⟩⟩
 
 /-- The lesson on a path is taken. -/
 theorem learned (put : PutOffOnly mem t Q s) {lesson} (run : (TcpLayerTopJoin.tcpLearns mem).learned s = ok (lesson, s')) :
     PutOffOnly mem t Q s' := by
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj ((TcpLayerTopJoin.learned_eq mem s).symm.trans run)
-  exact ⟨put.counted, put.rows, put.reset⟩
+  exact ⟨put.counted, put.rows, put.reset, ⟨put.plain.rows, put.plain.owed⟩⟩
 
 variable (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s)
 include laws put
@@ -109,14 +111,15 @@ theorem of_rows_agree {rows : Rw} (same : RowsAgree mem.fictionet_corelayerPlace
   counted := put.counted.imp fun _ => same.count.trans
   rows on now_ _ _ read := put.rows on now_ ((same.row _).symm.trans read)
   reset := put.reset
+  plain := ⟨fun _ _ read => put.plain.rows _ _ ((same.row _).symm.trans read), put.plain.owed⟩
 
-/-- A call of the application, a settlement or the pull of a report. -/
+/-- A call of the application that does not offer ECN, a settlement or the pull of a report. -/
 theorem call {config key cookieKey deviceMtu l h question answer}
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu).call s now question = ok (answer, s')) :
-    PutOffOnly mem t Q s' := by
+    (run : (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu).call s now question = ok (answer, s'))
+    (noEcn : ∀ call, question = .inl call → ¬ OffersEcn call.1) : PutOffOnly mem t Q s' := by
   obtain ⟨_, _, base, _⟩ := rel
-  exact put.kept (settle_call_kept base run)
+  exact put.kept (settle_call_kept base run noEcn)
 
 #print axioms arrive
 #print axioms pull

@@ -41,7 +41,7 @@ private theorem asks_for {network len tos hop} {request : fictionet_interface_da
 theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h l' h'}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (after : TcpTopRel mem laws config key cookieKey deviceMtu s' l' h') (plain : Plain mem s') {now : U64} {header}
+    (after : TcpTopRel mem laws config key cookieKey deviceMtu s' l' h') (plain : PlainHost mem s') {now : U64} {header}
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (some header, s')) :
     ∃ network tos, Offers mem now network tos s' ∧ AsksFor network tos header.requested := by
   obtain ⟨_, -, rows, -⟩ := rel.witness
@@ -79,11 +79,12 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
       split at first
       · simp at first
       · next found => exact found.trans (congrArg some (Library.ok_inj first))
-    exact ⟨reply.ends.network, _, there (by rw [prepared]; exact ⟨reply, first, rfl, rfl⟩), asks_for request (plain.reset first)⟩
+    exact ⟨reply.ends.network, _, there (by rw [prepared]; exact ⟨reply, first, rfl, rfl⟩), asks_for request (first.elim fun _ ⟨places, view, at_⟩ =>
+        plain.owed places view _ (List.mem_of_getElem? at_))⟩
   | @row _ at_ _ row _ _ _ _ prepared read fields request =>
     obtain ⟨_, -, rows', -⟩ := after.witness
     have slot : SlotSome mem s' at_ row := TcpLayerLetGo.slot_of_read rows' read
-    have ⟨off, lives⟩ := plain.rows read
+    have ⟨_, _, off, lives, _⟩ := plain.rows _ _ read
     obtain ⟨_, sent, same⟩ := TcpLayerTopTimersRowEmitResidual.prepare_row_tx_tos now _ at_ row rows' run prepared slot
     have asks := asks_for request (by
       split at fields
@@ -127,7 +128,8 @@ theorem PutOffOnly.deferred (laws : TcpStorageLaws mem) (put : PutOffOnly mem t 
 theorem PutOffOnly.unblocked (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {t' : Nat}
     {Q' : fictionet_proto_tcp.segment.Network → U8 → Prop} (run : (tcpTakes mem).LayerInst.unblocked s = ok s') :
     PutOffOnly mem t' Q' s' :=
-  .none_ (put.kept (unblocked_kept laws put.counted run)).counted (TcpEffect.Tcp.layer_unblocked_free run)
+  have kept := put.kept (unblocked_kept laws put.counted run)
+  .none_ kept.counted kept.plain (TcpEffect.Tcp.layer_unblocked_free run)
 
 /-- **The reading.** `Q` holds of a row that was put off at `t`. -/
 theorem PutOffOnly.row {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

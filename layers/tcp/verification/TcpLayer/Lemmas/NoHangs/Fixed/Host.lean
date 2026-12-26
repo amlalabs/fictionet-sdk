@@ -202,11 +202,11 @@ theorem host_release_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
 /-- Every setting keeps the arena counts. -/
 theorem host_set_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {nm : fictionet_interface_streams.tcp.TcpName} {setting : fictionet_interface_streams.tcp.TcpSetting}
-    {x : fictionet_interface_streams.tcp.TcpHostAnswer} (h : Tcp.host_set mem s now nm setting = ok (x, s')) :
-    Fixed mem s s' := by
+    {x : fictionet_interface_streams.tcp.TcpHostAnswer} (h : Tcp.host_set mem s now nm setting = ok (x, s'))
+    (p : Fixed mem s₁ s) : Fixed mem s₁ s' := by
   have counts {t} (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows) (ticks : placeTicks mem t = placeTicks mem s.rows) :
-      Fixed mem s { s with rows := t } := Fixed.of_frame ⟨rfl, rfl, rfl⟩ count rfl ticks
+      Fixed mem s₁ { s with rows := t } := p.of_frame count rfl ticks
   rw [TcpEffect.Tcp.host_set_eq] at h
   obtain ⟨⟨row, back⟩, slot, h⟩ := Library.bind_ok_inv h
   cases row with
@@ -231,7 +231,7 @@ theorem host_set_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {n
         exact counts (count_some laws slot _) (ticks_some laws slot storage)
 
 /-- The call offers ECN on a connection. -/
-def OffersEcn (call : fictionet_interface_streams.tcp.TcpHostCall) : Prop := ∃ name, call = .Set name (.Ecn true)
+def OffersEcn (call : fictionet_interface_streams.tcp.TcpHostCall) : Prop := ∃ slot, call = .Set slot (.Ecn true)
 
 /-- **Every host call that does not offer ECN keeps the host.** -/
 theorem host_call_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
@@ -275,7 +275,7 @@ theorem in_place_call_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow
     try simp only [uncurry_apply_pair] at h
     obtain ⟨⟨ans, s2⟩, hc, h⟩ := Library.bind_ok_inv h
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
-    refine host_call_kept laws hc noEcn ?_
+    refine host_call_kept laws hc (fun ⟨_, is⟩ => nomatch is) ?_
     exact room_written_kept (d := data) laws hr (hwf _) hq
   case ReceiveRead =>
     obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
