@@ -4,7 +4,6 @@ import StackProofs.Top.Glue.PollPublicPollJoinState
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressEthernetLowerLink
 import StackProofs.Top.Glue.PollReturnsSteps
 import StackProofs.Top.Glue.TcpBareRetry
-import LinkLayer.Effect.Discovery.Resolving
 import LinkLayer.Effect.Wrap
 
 /-! # What IP and Link do with a transport's unit
@@ -84,10 +83,8 @@ inductive LinkCarries (now : U64) (link : StackDriven.LinkState) (rq : fictionet
       (wraps : ∀ out : Slice U8, out.length = 14 + rq.bytes.val →
         ∃ last out', fictionet_layer_link.Link.wrap_resolved linkMem next now rq mac out = ok (last, out') ∧
           out'.length = out.length) : LinkCarries now link rq (.Now mac) next
-  | later {next asked token} (sends : fictionet_layer_link.Link.send_to linkMem link rq = ok (.Later, next))
-      (wants : linkTakes.LayerInst.want next now rq = ok asked)
-      (resolving : linkTakes.LayerInst.resolving_v6 asked rq = ok (token, asked))
-      (named : ∀ hop, token = some hop → hop ≠ 0#u128 ∧ ∃ a, rq.next_hop = .V6 a) : LinkCarries now link rq .Later next
+  | later {next} (sends : fictionet_layer_link.Link.send_to linkMem link rq = ok (.Later, next))
+      (wants : ∃ asked, linkTakes.LayerInst.want next now rq = ok asked) : LinkCarries now link rq .Later next
   | never {why next} (sends : fictionet_layer_link.Link.send_to linkMem link rq = ok (.Never why, next)) :
       LinkCarries now link rq (.Never why) next
 
@@ -105,13 +102,8 @@ theorem LowerAt.link_carries {s : Stack p.R p.MB} (at_ : LowerAt m s) (medium : 
   cases answer with
   | Never why => exact ⟨_, _, .never sent⟩
   | Later =>
-    obtain ⟨asked, _, wants, after, _⟩ := m.base.link.m₁.want now rq live
-    obtain ⟨token, resolving, _⟩ := m.base.link.resolving rq after
-    refine ⟨_, _, .later sent wants resolving fun hop is => ?_⟩
-    obtain ⟨found, read, exact_⟩ := LinkEffect.resolving_v6_read asked rq
-    obtain ⟨rfl, _⟩ := Library.ok_pair_inj (read.symm.trans resolving)
-    obtain ⟨a, _, _, six, _, _, _, _, _, _, _, nonzero⟩ := exact_ hop is
-    exact ⟨nonzero, a, six⟩
+    obtain ⟨asked, _, wants, _⟩ := m.base.link.m₁.want now rq live
+    exact ⟨_, _, .later sent ⟨asked, wants⟩⟩
   | Now hd =>
     obtain ⟨len, _, least⟩ := hd
     obtain ⟨mac, prepared, sends⟩ := sent

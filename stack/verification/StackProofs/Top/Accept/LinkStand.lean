@@ -36,7 +36,7 @@ theorem LinkStand.step (stand : LinkStand before m) (reached : PublicReached p b
   noAnycast e there := by
     rw [follows.linkLog] at there
     exact (List.mem_append.mp there).elim (stand.noAnycast e) (sets_no_anycast_of_shown shown e)
-  putOff := follows.base ▸ StackAccept.PublicCall.keeps_put_off call reached stand.putOff
+  putOff := follows.base ▸ StackAccept.PublicCall.keeps_put_off call reached stand.over stand.putOff
   over := call.keeps_lookups_over reached stand.over
 
 end StackAcceptJoin
