@@ -12,7 +12,7 @@ import LinkLayer.Lemmas.Progress.SimFinish
 
 /-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for `Link<Arrays>`
 
-This file: `stateInv_to_simInv`, `not_overdue_recoverable`, `onTime_of_not_overdue`, `onTime_of_stateInv`, `wake_spec`, `quiescent_finished`, and more. -/
+This file: `stateInv_to_simInv`, `settled_finishes`, `not_overdue_recoverable`, `onTime_of_not_overdue`, `onTime_of_stateInv`, `wake_spec`, `quiescent_finished`, and more. -/
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
@@ -196,10 +196,10 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
             exact ⟨hunspec, hrel.src_nonloopback, hrel.src_nonmcast⟩
           · simp only [hunspec] at hsoleq; cases hsoleq
       arp_owed_nil := rfl
-      clock_le := hclk
+      clock_le := le_rfl
       ipv6_enabled := inv.ipv6_enabled
-      missed_false := hnm
-      not_overdue := hnod
+      missed_false := rfl
+      not_overdue := not_late_started hnod
       transmits_one := by rw [inv.transmits_eq, inv.dad_one]; rfl
       bareIp_false := inv.bareIp_false
       mtu_bounds := by rw [inv.vars_eq, inv.device_mtu_eq]; exact inv.mtu_bounds
@@ -383,6 +383,27 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
           exact ⟨r, hm, by simp [bne_iff_ne.mpr hp.1, hp.2]⟩
       places_agree := fun x => LinkLayerNdCore.placesAgree_of_inv (q := q) inv x }
 
+/-- The link's own events finish any `StateInv` state that missed no deadline and is not overdue at `t`. -/
+theorem settled_finishes {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State} {t : Nat}
+    (inv : StateInv c s q)
+    (hnm : q.nd.missedDeadline = false)
+    (hnod : ¬ q.nd.Overdue c t)
+    (hclk : q.arp.clock ≤ t)
+    {live : List _root_.Link.Calls.Solicited}
+    (hperm : q.nd.owedNa.Perm live)
+    (hnodrop : List.Forall₂ (NdNaRel c q s.address)
+      (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live) :
+    ∃ ext fin, SimFinishPost c q t ext fin := by
+  obtain ⟨replies, own, untimed, sent⟩ :=
+    drain_arp_owed inv.bareIp_false q.arp.owed.length q rfl (arp_owed_encodable_of_stateInv inv)
+  obtain ⟨dom, rdom, si⟩ := stateInv_to_simInv inv hnm hnod hclk hperm hnodrop
+  obtain ⟨ext, fin, post⟩ := sim_finish inv.answerOnlyKnownNs_eq
+    (fun k hk => by rw [inv.maxResolutionOwedUp_eq] at hk; cases hk; decide) si
+  have post := post.started hclk le_rfl inv.ipv6_enabled hnm hnod
+  exact ⟨_, fin, own_append own post.own,
+    from_append (fun e member t' time => by rw [untimed e member] at time; cases time) post.from_at,
+    runs_append sent post.runs, post.done⟩
+
 /-- Constructive `Recoverable`: any `StateInv` state with no missed deadline, not overdue at `t`,
 `q.arp.clock ≤ t`, and `dropped = []` is `Recoverable` from `t` (zero extra side-conditions). -/
 theorem not_overdue_recoverable {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -398,22 +419,8 @@ theorem not_overdue_recoverable {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hnodrop : List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live) :
     (_root_.Link.Calls.rfc c).Recoverable l t := by
-  obtain ⟨ext1, hown1, htime1, hrun1⟩ :=
-    drain_arp_owed inv.bareIp_false q.arp.owed.length q rfl (arp_owed_encodable_of_stateInv inv)
-  obtain ⟨dom, rdom, si⟩ := stateInv_to_simInv inv hnm hnod hclk hperm hnodrop
-  obtain ⟨ext2, q_fin, sim_finish_post⟩ :=
-    sim_finish inv.answerOnlyKnownNs_eq (fun k hk => by rw [inv.maxResolutionOwedUp_eq] at hk; cases hk; decide) (simRank dom { q with arp := { q.arp with owed := [] } } +
-      simRouters rdom { q with arp := { q.arp with owed := [] } })
-      { q with arp := { q.arp with owed := [] } } t (le_refl _) si
-  have hown2 := sim_finish_post.own
-  have hfrom2 := sim_finish_post.from_at
-  have hrun2 := sim_finish_post.runs
-  have hdone := sim_finish_post.done
-  refine ⟨ext1 ++ ext2, own_append hown1 hown2, ?_, q_fin, ?_, hdone⟩
-  · apply from_append
-    · intro e he t' ht; rw [htime1 e he] at ht; cases ht
-    · exact hfrom2
-  · exact runs_append hrun (runs_append hrun1 hrun2)
+  obtain ⟨ext, fin, post⟩ := settled_finishes inv hnm hnod hclk hperm hnodrop
+  exact ⟨ext, post.own, post.from_at, fin, runs_append hrun post.runs, post.done⟩
 
 /-! ### Top-level `MeetsRfc` wrappers (`OnTime`, `wake`, `quiescent_finished`) -/
 

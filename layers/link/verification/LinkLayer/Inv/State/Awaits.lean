@@ -52,9 +52,10 @@ theorem StateInv.awaitsTest_iff (inv : StateInv c s q) : awaitsTest s.nd ↔ q.n
 /-- A link without a timer awaits no test: a test has a deadline. -/
 theorem StateInv.sends_of_no_timer (inv : StateInv c s q) (idle : s.due = core.num.U64.MAX) : ¬ awaitsTest s.nd := by
   rintro ⟨-, o, member, tests⟩
-  obtain ⟨i, inside, there⟩ := List.getElem?_of_mem member
-  have inside : i < s.nd.own_len.val := by simp at inside; omega
-  rw [List.getElem?_take_of_lt inside] at there
+  obtain ⟨i, within, there⟩ := List.getElem_of_mem member
+  have inside : i < s.nd.own_len.val := by simp at within; omega
+  have there : s.nd.own.val[i]? = some o := by
+    rw [← List.getElem?_take_of_lt inside, List.getElem?_eq_getElem within, there]
   have facts := inv.own_dad_inv i inside o there tests
   have due := inv.due_bound.2.1 i inside o there tests
   have never : s.due.val = U64.max := by rw [idle]; exact u64_max_val
