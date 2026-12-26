@@ -45,7 +45,7 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
     udpCrossed := ⟨[], by rw [udpRead]; exact .nil⟩
     noUdpCall := by rw [udpRead]; exact fun _ h => nomatch h
     heard := (PublicUnheard.of_none tcpRead udpRead).marked (.refl _) }
-  have stamps := reached.lower.settings_stamped after.lower rfl rfl rfl adds.settingAt adds.ipUntimed
+  have stamps := reached.lower.settings_stamped after.lower rfl rfl rfl adds.settingAt adds.requestsPutOff adds.ipUntimed
   refine ⟨_, configurationSeen link ip, m.configured_follows _ _ link ip (owed := ⟨next.stack.ip⟩), ⟨device, rfl⟩, frames,
     (fun _ here => by simp [configurationSeen] at here), (fun _ here => by rw [read] at here; cases here),
     (fun _ here => by rw [over] at here; cases here),

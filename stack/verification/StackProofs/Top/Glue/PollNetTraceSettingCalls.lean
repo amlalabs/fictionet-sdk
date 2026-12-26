@@ -67,7 +67,7 @@ def AddressesGiven (before : p.Iface) (cidrs : Slice fictionet_layer_ip.given.Gi
     fictionet_layer_ip.given.GivenRoutes.routing before.cx.given_routes addrs = ok routing ∧
     ((InterfaceHolds before { v4, n4, v6, n6, routing } ∧ answer = true ∧ n = m ∧ seen = []) ∨
       (¬ InterfaceHolds before { v4, n4, v6, n6, routing } ∧ ∃ link ip,
-        ConfigurationAdds (m.linkRules.clock m.linkLog before.stack.last_now) before.stack
+        ConfigurationAdds m.base.linkCfg m.linkLog (m.linkRules.clock m.linkLog before.stack.last_now) before.stack
           next.stack { v4, n4, v6, n6, routing } answer link ip ∧
         n = m.configured (if answer then { v4, n4, v6, n6, routing } else m.applied)
           (if answer then linkCallClock before.stack else m.linkTarget) link ip ⟨next.stack.ip⟩ ∧

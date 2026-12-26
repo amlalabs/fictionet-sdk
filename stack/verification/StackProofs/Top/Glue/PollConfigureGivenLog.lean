@@ -14,19 +14,20 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {time : Nat} {before after : Stack R MB} {requested : iface.Addressing} {accepted : Bool}
+variable {R MB : Usize} {cfg : _root_.Link.Calls.Config} {prior : List LinkConfigEv}
+  {time : Nat} {before after : Stack R MB} {requested : iface.Addressing} {accepted : Bool}
   {link : List LinkConfigEv} {ip : List IpNativeRoutedEv}
 
 /-- Every event of a configuration passes time or is what one of its calls logs. -/
 theorem ConfigurationLogged.of_call {calls : List ConfigureLinkCall} {event : LinkConfigEv}
-    (logged : ConfigurationLogged time before calls link) (here : event ∈ link) :
+    (logged : ConfigurationLogged cfg prior time before calls link) (here : event ∈ link) :
     (∃ own, event = .normal own) ∨ ∃ call ∈ calls, call.Logs before.link.broadcasts_capacity.val time event :=
   logged.each (P := fun event => (∃ own, event = .normal own) ∨ ∃ call ∈ calls, call.Logs _ time event)
     (fun own _ e here => .inl (linkEvNormal_map_normal own e here))
-    (fun _ _ => .inl ⟨_, rfl⟩) (fun mem logs => .inr ⟨_, mem, logs⟩) event here
+    (fun _ _ => .inl ⟨_, rfl⟩) (fun _ _ => .inl ⟨_, rfl⟩) (fun mem logs => .inr ⟨_, mem, logs⟩) event here
 
 /-- **A broadcast setting** names the broadcasts of the networks asked for, and Link held others. -/
-theorem ConfigurationAdds.broadcasts (adds : ConfigurationAdds time before after requested accepted link ip)
+theorem ConfigurationAdds.broadcasts (adds : ConfigurationAdds cfg prior time before after requested accepted link ip)
     (ready : TablesReady before) (fits : FitsTables before.link requested) {all : List _root_.Link.Bytes}
     (here : .directSetIpv4Broadcasts all ∈ link) :
     ¬ LinkGiven before.link requested ∧
@@ -50,7 +51,7 @@ theorem ConfigurationAdds.broadcasts (adds : ConfigurationAdds time before after
 
 /-- **An IPv6 request** installs an address asked for that Link did not hold, or withdraws one it held that is left
 out. -/
-theorem ConfigurationAdds.requests6 (adds : ConfigurationAdds time before after requested accepted link ip)
+theorem ConfigurationAdds.requests6 (adds : ConfigurationAdds cfg prior time before after requested accepted link ip)
     (called : LinkLayerTop.LinkCalled .DEFAULT False before.link) {t : Nat} {request : StackBoundary.AddressRequest}
     {own : List _root_.Link.Nd.Host.OwnAddress} {reports : List StackBoundary.AddressReport}
     (here : .directRequest6 t request own reports ∈ link) :
@@ -87,7 +88,7 @@ theorem ConfigurationAdds.requests6 (adds : ConfigurationAdds time before after 
         exact ⟨address, .inl ⟨rfl, new address asks⟩⟩
 
 /-- **An IPv4 install** names an address asked for. -/
-theorem ConfigurationAdds.installs4 (adds : ConfigurationAdds time before after requested accepted link ip)
+theorem ConfigurationAdds.installs4 (adds : ConfigurationAdds cfg prior time before after requested accepted link ip)
     (rows : before.link.addresses_len.val ≤ 4) {address : _root_.Link.Bytes} (here : .directAddress4 (.install address) ∈ link) :
     ∃ cidr ∈ requested4 requested, address = bytes4 cidr.address := by
   cases accepted with
@@ -133,13 +134,13 @@ theorem ConfigureLinkCallsOf.none_given {calls : List ConfigureLinkCall}
   simp [NativeStackConfigureStages.linkCallList, same]
 
 /-- So it sets nothing there. -/
-theorem ConfigurationAdds.normal_given (adds : ConfigurationAdds time before after requested accepted link ip)
+theorem ConfigurationAdds.normal_given (adds : ConfigurationAdds cfg prior time before after requested accepted link ip)
     (ready : TablesReady before) (fits : FitsTables before.link requested)
     (given : LinkGiven before.link requested) : ∀ e ∈ link, LinkEvNormal e := by
   cases accepted with
   | false => obtain ⟨rfl, -⟩ := adds; exact fun _ no => nomatch no
   | true =>
-    obtain ⟨-, _, made, own, _, -, rfl, logs⟩ := adds
+    obtain ⟨-, _, made, own, _, -, rfl, logs, _⟩ := adds
     obtain rfl := made.none_given ready fits given
     cases logs
     simpa only [List.flatten_nil, List.append_nil] using linkEvNormal_map_normal own

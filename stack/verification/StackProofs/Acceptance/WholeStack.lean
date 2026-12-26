@@ -100,6 +100,9 @@ instance of the same text. `StepOf` is the native one.
 * That a shorter frame goes when a longer one before it is refused.
 * That a packet which IP left alone because its ring of owed messages was full (`IpBusy`) is offered
   to it again: such a packet may be lost.
+* That a segment which TCP left alone because its queue of owed resets was full is offered to it again: such a
+  segment may be lost, and then no reset goes for it. TCP's rules let it leave a segment that may owe a reset for
+  as long as they are not finished, so not only while that queue is full.
 * `NoSyn.over` takes an unanswered question for any next hop as a cause, not for the path's own alone.
 * `LinkEvent.dropped`, a reply dropped for an address the host gave up, is an act of Link's own, and is
   allowed only when the address is not held.

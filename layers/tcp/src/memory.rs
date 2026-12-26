@@ -65,8 +65,10 @@ pub struct Config {
     /// held is dropped for it, and the sender sends it again.
     pub early_runs: usize,
     /// How many resets the host holds for sending at once, at least one.
-    /// While it holds this many it takes no segment, so no reset it owes
-    /// is lost.
+    /// While it holds this many it leaves a segment that needs a place
+    /// among them, and any for no connection and no listener, so no reset it
+    /// owes is lost. It takes every other segment: one of a connection past
+    /// SYN-RECEIVED always, unless a timer has just ended that connection.
     pub resets: usize,
 }
 

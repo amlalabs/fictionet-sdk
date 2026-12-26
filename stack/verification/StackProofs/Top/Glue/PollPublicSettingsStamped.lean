@@ -36,7 +36,9 @@ theorem PublicLowerReached.ethernet_clock (at_ : PublicLowerReached p before m)
 theorem PublicLowerReached.settings_stamped (at_ : PublicLowerReached p before m) (after : PublicLowerReached p next n)
     {link : List LinkConfigEv} {ip : List IpNativeRoutedEv} {T : U64} (base : n.base = m.base)
     (linkLog : n.linkLog = m.linkLog ++ link) (ipLog : n.ipLog = m.ipLog ++ ip)
-    (settings : ∀ e ∈ link, SettingAt (m.linkRules.clock m.linkLog T) e) (untimed : ∀ e ∈ ip, m.ipRules.time e = none) :
+    (settings : ∀ e ∈ link, SettingAt (m.linkRules.clock m.linkLog T) e)
+    (starts : RequestsPutOff m.base.linkCfg (m.linkRules.clock m.linkLog T) m.linkLog link)
+    (untimed : ∀ e ∈ ip, m.ipRules.time e = none) :
     Stamped m.linkRules m.linkLog T n.linkLog ∧ Stamped m.ipRules m.ipLog T n.ipLog := by
   obtain ⟨_, _, stage⟩ := at_.linkStage
   obtain ⟨_, _, stage'⟩ := after.linkStage
@@ -48,7 +50,7 @@ theorem PublicLowerReached.settings_stamped (at_ : PublicLowerReached p before m
   rw [base, linkLog] at linkRel'
   rw [base, ipLog] at ipRel'
   rw [linkLog, ipLog]
-  exact ⟨m.base.settings_stamped linkRel linkRel' settings,
+  exact ⟨m.base.settings_stamped linkRel linkRel' settings starts,
     (at_.lower.ip.calledInTime ipRel' fun e inside _ timed => nomatch (untimed e inside).symm.trans timed).stamped⟩
 
 #print axioms PublicLowerReached.settings_stamped
