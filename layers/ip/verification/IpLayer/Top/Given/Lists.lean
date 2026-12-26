@@ -159,33 +159,37 @@ private theorem routes_of_loop (routes : Slice given.GivenRoute) (h : routes.len
       have hil : i.val < routes.length := by scalar_tac
       step with Slice.index_usize_spec routes i hil as ⟨x, hx⟩
       obtain ⟨⟨a, valid⟩, checked, same, accepted⟩ := ok_of_spec (gateway_spec x)
-      rw [checked, bind_ok]
-      simp only at same accepted
-      subst a
-      have sameRoute : { x with via_router := x.via_router } = x := by cases x; rfl
-      rw [sameRoute]
-      cases valid with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-        exact ⟨x, hx ▸ List.getElem_mem _, Classical.byContradiction fun good =>
-          Bool.noConfusion (accepted.mpr good)⟩
-      | true =>
-        simp only [↓reduceIte]
-        step with Array.update_spec list.view i x (by simp; omega) as ⟨v, hv⟩
-        step as ⟨i2, hi2⟩
-        have next : routes.val.take (i.val + 1) = routes.val.take i.val ++ [x] := by
-          rw [hx, ← List.take_succ_eq_append_getElem (by simpa [Slice.length] using hil)]
-        apply ih
-        · omega
-        · omega
-        · simp only [hv, hi2, Array.set_val_eq]
-          rw [take_set_succ _ _ _ (by simp; omega), hinv, next]
-        · rw [hi2, next]
-          intro r inside
-          rcases List.mem_append.mp inside with before | last
-          · exact validPrefix r before
-          · rw [List.mem_singleton.mp last]
-            exact accepted.mp rfl
+      cases gateway : x.via_router <;>
+        simp only [gateway] at checked ⊢ <;> rw [checked, bind_ok]
+      all_goals
+        simp only at same accepted
+        subst a
+        change (if valid = true then do
+          let view ← Array.update list.view i x
+          let next ← i + 1#usize
+          given.GivenRoutes.of_loop routes { list with view } next
+          else ok none) ⦃ _ ⦄
+        split
+        · rename_i yes
+          step with Array.update_spec list.view i x (by simp; omega) as ⟨v, hv⟩
+          step as ⟨i2, hi2⟩
+          have next : routes.val.take (i.val + 1) = routes.val.take i.val ++ [x] := by
+            rw [hx, ← List.take_succ_eq_append_getElem (by simpa [Slice.length] using hil)]
+          apply ih
+          · omega
+          · omega
+          · simp only [hv, hi2, Array.set_val_eq]
+            rw [take_set_succ _ _ _ (by simp; omega), hinv, next]
+          · rw [hi2, next]
+            intro r inside
+            rcases List.mem_append.mp inside with before | last
+            · exact validPrefix r before
+            · rw [List.mem_singleton.mp last]
+              exact accepted.mp yes
+        · rename_i no
+          rw [WP.spec_ok]
+          exact ⟨x, hx ▸ List.getElem_mem _, Classical.byContradiction fun good =>
+            no (accepted.mpr good)⟩
     · simp only [hlt, ↓reduceIte, WP.spec_ok]
       have heq : i.val = routes.val.length := by scalar_tac
       rw [heq, List.take_length] at hinv validPrefix
@@ -240,7 +244,7 @@ theorem given_routes_of_spec (routes : Slice given.GivenRoute) :
         fun _ valid => absurd invalid (valid r inside)⟩
     | some list =>
       obtain ⟨len, view, valid⟩ := holds
-      refine ⟨Iff.intro (fun no => by cases no) (fun why => ?_),
+      refine ⟨Iff.intro (fun no => by simp only [ok.injEq, reduceCtorEq] at no) (fun why => ?_),
         fun _ _ => ⟨list, rfl, len, by rw [given.GivenRoutes.list, len, view]⟩⟩
       rcases why with past | ⟨r, inside, invalid⟩
       · exact absurd past long
