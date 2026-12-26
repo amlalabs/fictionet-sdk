@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Entry
+import LinkLayer.Top.Deps.Emit
 import LinkLayer.Top.Form.PacketsUp
 import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Deps.Deferred
@@ -90,32 +91,33 @@ theorem linkConfig_a1_dad_parts {c₀ : _root_.Link.Calls.Config}
         ∀ e ∈ es', ¬ e.IsSetting) := by
   have hmax_s3 : max s3.now.val (min now.val (U64.max - 1)) = s3.now.val := Nat.max_eq_left hnow_le
   obtain ⟨cs, body⟩ := hrel_h
+  obtain ⟨q1, es1, start⟩ := call_start body.inv (le_refl _)
   constructor
   · intro out hout_len
-    obtain ⟨s'', out', es_w, q'', p⟩ :=
-      a1_emit_core body.inv body.solicit_at hadv3 hreq_eq hlen_s3 hlen_pos hmax_s3 out hout_len
+    obtain ⟨s'', out', es_w, q'', p, -⟩ :=
+      a1_emit_core start.inv body.solicit_at hadv3 hreq_eq hlen_s3 hlen_pos out hout_len
     obtain ⟨es_em, _, fpost⟩ :=
-      finish_linkConfigRel body p.runs (now := now) (xs := [.down (.unit () out'.val)])
+      finish_linkConfigCall body start hmax_s3.symm p.runs (now := now) (xs := [.down (.unit () out'.val)])
         (by simpa [Machines.Calls.tookBelow] using p.below_nil)
         (by simpa [Machines.Calls.tookAbove] using p.above_nil)
         (by simp [Machines.Calls.ups, List.filterMap, Machines.Calls.Ev.asUp, p.up_nil])
         (by rw [p.down_eq]; simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, linkReading])
-        p.time_ok p.inv p.solicit_inv (LinkLayerResCap.emit_preserves_resolution_capacity body.cap_fresh.1 p.run)
-        p.clock_eq p.clean
-    exact ⟨s'', out', es_em.map LinkConfigEv.normal, p.run, p.out_len, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
+        p.time_ok p.inv p.solicit_at (LinkLayerResCap.emit_preserves_resolution_capacity body.cap_fresh.1 p.run)
+        p.clean
+    exact ⟨s'', out', es_em.map LinkConfigEv.normal, p.run, p.out_len.trans hout_len, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
   · intro f
     obtain ⟨s_u, es_u, q_u, p⟩ :=
-      dad_unsent_spec body.inv body.solicit_at now hnow_le hreq_eq dad hdad hdlt f
+      dad_unsent_spec start.inv body.solicit_at now hnow_le hreq_eq dad hdad hdlt f
     obtain ⟨es_all', _, fpost⟩ :=
-      finish_linkConfigRel body p.runs (now := now) (xs := [.down (.request ()), .unsent f])
+      finish_linkConfigCall body start hmax_s3.symm p.runs (now := now) (xs := [.down (.request ()), .unsent f])
         (by rw [p.below_eq]; simp [Machines.Calls.tookBelow, linkReading])
         (by simpa [Machines.Calls.tookAbove] using p.above_nil)
         (by simp [Machines.Calls.ups, List.filterMap, Machines.Calls.Ev.asUp, p.up_nil])
         (by rw [p.down_eq]; simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, linkReading])
-        (fun e he => Or.inr (by rw [p.times e he, hmax_s3])) p.inv p.solicit_at
+        (fun e he => Or.inr (p.times e he)) p.inv p.solicit_at
         (LinkLayerResCap.unsent_preserves_resolution_capacity body.inv body.cap_fresh.1
           (show Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s3 now f = ok s_u from p.run))
-        (by rw [p.clock_eq, hmax_s3]) (by rw [hmax_s3]; exact p.clean)
+        p.clean
     exact ⟨s_u, es_all'.map LinkConfigEv.normal, p.run, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
 
 /-- Generic `emit` + `unsent` packager for `LinkConfigRel c₀`, matching
@@ -129,31 +131,20 @@ theorem linkConfig_build_emit_unsent_preserving {c₀ : _root_.Link.Calls.Config
       Core s'' mid → Kept s'' ((l ++ es_all) ++ events.map .normal))
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (hrel' : LinkConfigRel c₀ s' (l ++ es_all) h)
+    (held : min now.val (U64.max - 1) ≤ s'.now.val)
     (hle96 : hd.len.val ≤ 96)
     (hunsent_via_emit : ∀ (f : fictionet_interface_datagrams.SendRefusal) (s_scr : Slice U8) (back : _),
       core.array.Array.index_mut
         (core.ops.index.IndexMutSlice (core.slice.index.SliceIndexRangeToUsizeSlice U8))
         (Array.repeat 96#usize 0#u8) { «end» := hd.len } = ok (s_scr, back) →
       ∀ s'' out', linkLayer.emit s' now s_scr = ok (s'', out') → linkLayer.unsent s' now f = ok s'')
-    (hcore : ∀ (cs : LinkConfigState)
-      (hrun_r : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) (l ++ es_all) cs)
-      (inv_r : StateInv (effectiveConfig c₀ cs) s' cs.state) (hsol_r : SolicitAtInv s')
-      (hfresh_r : ∀ ea ∈ cs.state.arp.table, cs.state.arp.clock < ea.2 + (effectiveConfig c₀ cs).station.timeout)
-      (out : Slice U8), out.length = hd.len.val →
+    (hcore : ∀ (cs : LinkConfigState) (q : _root_.Link.Calls.State),
+      Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) (l ++ es_all) cs →
+      q.arp = cs.state.arp →
+      StateInv (effectiveConfig c₀ cs) s' q → SolicitAtInv s' →
+      ∀ (out : Slice U8), out.length = hd.len.val →
       ∃ s'' out' es_w q'',
-        linkLayer.emit s' now out = ok (s'', out') ∧
-        out'.length = hd.len.val ∧
-        Machines.Rfc.Runs (fun x => x = cs.state) (_root_.Link.Calls.Step (effectiveConfig c₀ cs)) es_w q'' ∧
-        es_w.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).below = [] ∧
-        es_w.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).above = [] ∧
-        es_w.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).up = [] ∧
-        es_w.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).down = [.frame (out'.val.map _root_.Link.ofWire)] ∧
-        (∀ e ∈ es_w, (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).time e = none ∨
-          (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).time e = some (max s'.now.val (min now.val (U64.max - 1)))) ∧
-        StateInv (effectiveConfig c₀ cs) s'' q'' ∧ SolicitAtInv s'' ∧
-        q''.arp.clock = max s'.now.val (min now.val (U64.max - 1)) ∧
-        (CleanAt (effectiveConfig c₀ cs) s' cs.state (max s'.now.val (min now.val (U64.max - 1))) →
-          CleanAt (effectiveConfig c₀ cs) s'' q'' (max s'.now.val (min now.val (U64.max - 1)))) ∧
+        EmitRun (effectiveConfig c₀ cs) s' now q out s'' out' es_w q'' ∧
         FramesNotDad (effectiveConfig c₀ cs) es_w ∧ Core s'' q'') :
     (∀ out : Slice U8, out.length = hd.len.val →
       ∃ s'' out' es', linkLayer.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
@@ -173,33 +164,36 @@ theorem linkConfig_build_emit_unsent_preserving {c₀ : _root_.Link.Calls.Config
           ((linkConfigRfc c₀).clock (l ++ es_all) now) ∧
         (∀ e ∈ es', ¬ e.IsSetting) ∧ Kept s'' (l ++ es_all ++ es')) := by
   obtain ⟨cs, body⟩ := hrel'
+  obtain ⟨q1, es1, start⟩ := call_start body.inv (le_refl _)
+  have harp : q1.arp = cs.state.arp := by rw [start.arp, ← body.inv.clock_eq]
+  have clock : s'.now.val = max s'.now.val (min now.val (U64.max - 1)) := (Nat.max_eq_left held).symm
   constructor
   · intro out hout_len
-    obtain ⟨s'', out', es_w, q'', hemit, hout'_len, hrun_w, hbw, haw, huw, hdw, htw,
-      inv'', hsol'', hclk'', hcl'', -, extra⟩ := hcore cs body.runs body.inv body.solicit_at body.cap_fresh.2 out hout_len
+    obtain ⟨s'', out', es_w, q'', ran, -, extra⟩ :=
+      hcore cs q1 body.runs harp start.inv body.solicit_at out hout_len
     obtain ⟨es_em, _, fpost⟩ :=
-      finish_linkConfigRel body hrun_w (now := now) (xs := [.down (.unit hd.requested out'.val)])
-        (by simpa [Machines.Calls.tookBelow] using hbw)
-        (by simpa [Machines.Calls.tookAbove] using haw)
-        (by simp [Machines.Calls.ups, List.filterMap, Machines.Calls.Ev.asUp, huw])
-        (by rw [hdw]; simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, linkReading])
-        htw inv'' hsol'' (LinkLayerResCap.emit_preserves_resolution_capacity body.cap_fresh.1 hemit)
-        hclk'' hcl''
-    exact ⟨s'', out', es_em.map LinkConfigEv.normal, hemit, hout'_len, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp), finish fpost extra⟩
+      finish_linkConfigCall body start clock ran.runs (now := now) (xs := [.down (.unit hd.requested out'.val)])
+        (by simpa [Machines.Calls.tookBelow] using ran.below_nil)
+        (by simpa [Machines.Calls.tookAbove] using ran.above_nil)
+        (by simp [Machines.Calls.ups, List.filterMap, Machines.Calls.Ev.asUp, ran.up_nil])
+        (by rw [ran.down_eq]; simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, linkReading])
+        ran.time_ok ran.inv ran.solicit_at (LinkLayerResCap.emit_preserves_resolution_capacity body.cap_fresh.1 ran.run)
+        ran.clean
+    exact ⟨s'', out', es_em.map LinkConfigEv.normal, ran.run, ran.out_len.trans hout_len, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp), finish fpost extra⟩
   · intro f
     obtain ⟨s_scr, back, hscr, hscr_len⟩ := scratch_slice_ok hd.len hle96
-    obtain ⟨s'', out', es_w, q'', hemit, -, hrun_w, hbw, haw, huw, hdw, htw,
-      inv'', hsol'', hclk'', hcl'', hnd_w, extra⟩ := hcore cs body.runs body.inv body.solicit_at body.cap_fresh.2 s_scr hscr_len
-    have hun : linkLayer.unsent s' now f = ok s'' := hunsent_via_emit f s_scr back hscr s'' out' hemit
-    obtain ⟨es_u, p⟩ := unsent_run_of_emit_run hrun_w hbw haw huw hdw htw hnd_w f
+    obtain ⟨s'', out', es_w, q'', ran, hnd_w, extra⟩ :=
+      hcore cs q1 body.runs harp start.inv body.solicit_at s_scr hscr_len
+    have hun : linkLayer.unsent s' now f = ok s'' := hunsent_via_emit f s_scr back hscr s'' out' ran.run
+    obtain ⟨es_u, p⟩ := unsent_run_of_emit_run ran.runs ran.below_nil ran.above_nil ran.up_nil ran.down_eq ran.time_ok hnd_w f
     obtain ⟨es_all', _, fpost⟩ :=
-      finish_linkConfigRel body p.runs (now := now) (xs := [.down (.request hd.requested), .unsent f])
+      finish_linkConfigCall body start clock p.runs (now := now) (xs := [.down (.request hd.requested), .unsent f])
         (by rw [p.below_eq]; simp [Machines.Calls.tookBelow, linkReading])
         (by simpa [Machines.Calls.tookAbove] using p.above_nil)
         (by simp [Machines.Calls.ups, List.filterMap, Machines.Calls.Ev.asUp, p.up_nil])
         (by rw [p.down_eq]; simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, linkReading])
-        p.time_ok inv'' hsol'' (LinkLayerResCap.emit_preserves_resolution_capacity body.cap_fresh.1 hemit)
-        hclk'' hcl''
+        p.time_ok ran.inv ran.solicit_at (LinkLayerResCap.emit_preserves_resolution_capacity body.cap_fresh.1 ran.run)
+        ran.clean
     exact ⟨s'', es_all'.map LinkConfigEv.normal, hun, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp), finish fpost extra⟩
 
 theorem linkConfig_build_emit_unsent {c₀ : _root_.Link.Calls.Config}
@@ -207,31 +201,18 @@ theorem linkConfig_build_emit_unsent {c₀ : _root_.Link.Calls.Config}
     {s' : ArrayLink}
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (hrel' : LinkConfigRel c₀ s' (l ++ es_all) h)
+    (held : min now.val (U64.max - 1) ≤ s'.now.val)
     (hle96 : hd.len.val ≤ 96)
     (hunsent_via_emit : ∀ (f : fictionet_interface_datagrams.SendRefusal) (s_scr : Slice U8) (back : _),
       core.array.Array.index_mut
         (core.ops.index.IndexMutSlice (core.slice.index.SliceIndexRangeToUsizeSlice U8))
         (Array.repeat 96#usize 0#u8) { «end» := hd.len } = ok (s_scr, back) →
       ∀ s'' out', linkLayer.emit s' now s_scr = ok (s'', out') → linkLayer.unsent s' now f = ok s'')
-    (hcore : ∀ (cs : LinkConfigState)
-      (hrun_r : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) (l ++ es_all) cs)
-      (inv_r : StateInv (effectiveConfig c₀ cs) s' cs.state) (hsol_r : SolicitAtInv s')
-      (hfresh_r : ∀ ea ∈ cs.state.arp.table, cs.state.arp.clock < ea.2 + (effectiveConfig c₀ cs).station.timeout)
-      (out : Slice U8), out.length = hd.len.val →
+    (hcore : ∀ (cs : LinkConfigState) (q : _root_.Link.Calls.State),
+      StateInv (effectiveConfig c₀ cs) s' q → SolicitAtInv s' →
+      ∀ (out : Slice U8), out.length = hd.len.val →
       ∃ s'' out' es_w q'',
-        linkLayer.emit s' now out = ok (s'', out') ∧
-        out'.length = hd.len.val ∧
-        Machines.Rfc.Runs (fun x => x = cs.state) (_root_.Link.Calls.Step (effectiveConfig c₀ cs)) es_w q'' ∧
-        es_w.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).below = [] ∧
-        es_w.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).above = [] ∧
-        es_w.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).up = [] ∧
-        es_w.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).down = [.frame (out'.val.map _root_.Link.ofWire)] ∧
-        (∀ e ∈ es_w, (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).time e = none ∨
-          (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).time e = some (max s'.now.val (min now.val (U64.max - 1)))) ∧
-        StateInv (effectiveConfig c₀ cs) s'' q'' ∧ SolicitAtInv s'' ∧
-        q''.arp.clock = max s'.now.val (min now.val (U64.max - 1)) ∧
-        (CleanAt (effectiveConfig c₀ cs) s' cs.state (max s'.now.val (min now.val (U64.max - 1))) →
-          CleanAt (effectiveConfig c₀ cs) s'' q'' (max s'.now.val (min now.val (U64.max - 1)))) ∧
+        EmitRun (effectiveConfig c₀ cs) s' now q out s'' out' es_w q'' ∧
         FramesNotDad (effectiveConfig c₀ cs) es_w) :
     (∀ out : Slice U8, out.length = hd.len.val →
       ∃ s'' out' es', linkLayer.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
@@ -252,11 +233,9 @@ theorem linkConfig_build_emit_unsent {c₀ : _root_.Link.Calls.Config}
         ∀ e ∈ es', ¬ e.IsSetting) := by
   obtain ⟨emit, unsent⟩ := linkConfig_build_emit_unsent_preserving
     (Core := fun _ _ => True) (Kept := fun _ _ => True) (fun _ _ => trivial)
-    hd hrel' hle96 hunsent_via_emit (fun cs runs inv solicit fresh out size => by
-      obtain ⟨s'', out', es, q'', run, len, ran, below, above, up, down, times, inv', sol', clk, clean, frames⟩ :=
-        hcore cs runs inv solicit fresh out size
-      exact ⟨s'', out', es, q'', run, len, ran, below, above, up, down, times, inv', sol', clk, clean,
-        frames, trivial⟩)
+    hd hrel' held hle96 hunsent_via_emit (fun cs q _ _ inv solicit out size => by
+      obtain ⟨s'', out', es, q'', ran, frames⟩ := hcore cs q inv solicit out size
+      exact ⟨s'', out', es, q'', ran, frames, trivial⟩)
   constructor
   · intro out size
     obtain ⟨s'', out', es, run, len, rel, at_, onTime, ordinary, _⟩ := emit out size
@@ -280,24 +259,9 @@ theorem linkConfig_owed_emit_core {c : _root_.Link.Calls.Config}
     (hpruned3 : ∀ out_nd, Owed.Nd out_nd ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 →
       ∀ t0 : U64, out_nd.anycast_at = .At t0 →
         s3.now.val ≤ t0.val + 1000 ∨ LinkEffect.deferredBefore s3 s3.now = true)
-    (hnow_le3 : min now.val (U64.max - 1) ≤ s3.now.val)
     (out : Slice U8) (hout_len : out.length = n_len.val) :
     ∃ s'' out' es_w q'',
-      linkLayer.emit s3 now out = ok (s'', out') ∧
-      out'.length = n_len.val ∧
-      Machines.Rfc.Runs (fun x => x = q_r) (_root_.Link.Calls.Step c) es_w q'' ∧
-      es_w.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
-      es_w.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
-      es_w.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
-      es_w.flatMap (_root_.Link.Calls.rfc c).down = [.frame (out'.val.map _root_.Link.ofWire)] ∧
-      (∀ e ∈ es_w, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some (max s3.now.val (min now.val (U64.max - 1)))) ∧
-      StateInv c s'' q'' ∧ SolicitAtInv s'' ∧
-      q''.arp.clock = max s3.now.val (min now.val (U64.max - 1)) ∧
-      (CleanAt c s3 q_r (max s3.now.val (min now.val (U64.max - 1))) →
-        CleanAt c s'' q'' (max s3.now.val (min now.val (U64.max - 1)))) ∧
-      FramesNotDad c es_w := by
-  have hmax_s3 : max s3.now.val (min now.val (U64.max - 1)) = s3.now.val := Nat.max_eq_left hnow_le3
+      EmitRun c s3 now q_r out s'' out' es_w q'' ∧ FramesNotDad c es_w := by
   cases hitem_case : item with
   | Arp arp =>
     have hn60 : n_len = MIN_FRAME := hn_arp arp hitem_case
@@ -375,17 +339,20 @@ theorem linkConfig_owed_emit_core {c : _root_.Link.Calls.Config}
             unfold Link.write_arp at *; rw [hs''_addr]; exact arp_reply_step_post.run
           rw [hwa'', Std.bind_ok]
         let ev := _root_.Link.Calls.Ev.station (.reply r (out'.val.map _root_.Link.ofWire))
-        exact ⟨s'', out', [ev], q'', hemit, by rw [hn60, h60]; exact arp_reply_step_post.out_len, runs_single hstep_r,
-          by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-          by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-          by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-          by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-          by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-          inv'', hsol'', by rw [hmax_s3]; exact inv_r.clock_eq,
-          fun hcl => by
-            rw [hmax_s3] at hcl ⊢
-            exact cleanAt_of_nd_eq hcl (le_refl _) (nd_with_missed_false hcl.1) hcl.1
-              (by rw [hs''_eq]) (by rw [hs''_eq, howed_nds'']),
+        exact ⟨s'', out', [ev], q'',
+          { run := hemit
+            out_len := by rw [hout_len, hn60, h60]; exact arp_reply_step_post.out_len
+            runs := runs_single hstep_r
+            below_nil := by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
+            above_nil := by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
+            up_nil := by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
+            down_eq := by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
+            time_ok := by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
+            inv := inv''
+            solicit_at := hsol''
+            clean := fun hcl =>
+              cleanAt_of_nd_eq hcl (le_refl _) (nd_with_missed_false hcl.1) hcl.1
+                (by rw [hs''_eq]) (by rw [hs''_eq, howed_nds'']) },
           fun e he _ _ _ _ _ _ _ _ heq => by simp only [List.mem_singleton] at he; subst he; simp [ev] at heq⟩
   | Nd out_nd =>
     have hring_nd : (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8)[0]? = some (.Nd out_nd) := by
@@ -437,14 +404,18 @@ theorem linkConfig_owed_emit_core {c : _root_.Link.Calls.Config}
     let ev := _root_.Link.Calls.Ev.na s3.now.val sol reply opts ip icmp r (out'.val.map _root_.Link.ofWire)
     have hclean_na : CleanAt c s3 q_r s3.now.val → CleanAt c s'' q'' s3.now.val :=
       emit_frame_step_preserves_cleanAt p.step rfl rfl rfl rfl rfl p.inv
-    exact ⟨s'', out', [ev], q'', hemit, by change out'.val.length = n_len.val; rw [p.out_len]; exact hout_len,
-      runs_single p.step,
-      by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]; rfl,
-      by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]; rfl,
-      by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]; rfl,
-      by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]; rfl,
-      fun e he => by simp only [List.mem_singleton] at he; subst he; exact Or.inr (by rw [hmax_s3]; rfl),
-      p.inv, hsol'', by rw [(step_clock p.step).2, hmax_s3], by rw [hmax_s3]; exact hclean_na,
+    exact ⟨s'', out', [ev], q'',
+      { run := hemit
+        out_len := p.out_len
+        runs := runs_single p.step
+        below_nil := by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]; rfl
+        above_nil := by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]; rfl
+        up_nil := by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]; rfl
+        down_eq := by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]; rfl
+        time_ok := fun e he => by simp only [List.mem_singleton] at he; subst he; exact Or.inr rfl
+        inv := p.inv
+        solicit_at := hsol''
+        clean := hclean_na },
       fun e he _ _ _ _ _ _ _ _ heq => by simp only [List.mem_singleton] at he; subst he; simp [ev] at heq⟩
 
 private theorem LinkConfigRel.output_arp_record {c₀ : _root_.Link.Calls.Config}
@@ -540,11 +511,5 @@ theorem LinkConfigRel.call_arp_record {c₀ : _root_.Link.Calls.Config}
     (ran : Link.call Mem before now request = ok (answer, after)) (within : after.now.val < U64.max)
     (record : LinkArpRecord c₀ before start) : LinkArpRecord c₀ after (start ++ events) :=
   prior.output_arp_record returned normal (by simp) (ArpOutputRows.of_rows (call_keeps_arp_rows ran)).to_record within record
-
-#print axioms LinkConfigRel.call_arp_record
-#print axioms LinkConfigRel.deferred_arp_record
-#print axioms LinkConfigRel.unsent_arp_record
-#print axioms LinkConfigRel.emit_arp_record
-#print axioms LinkConfigRel.wrap_arp_record
 
 end LinkLayerForm
