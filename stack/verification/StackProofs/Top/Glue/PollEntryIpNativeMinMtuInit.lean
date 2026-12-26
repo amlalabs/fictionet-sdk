@@ -405,9 +405,9 @@ theorem ip_native_evolved_inv_of_iface_new {D : Type}
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
         (some s.stack.ip.reasm.data_max.val) (RfcFormIpReading.ipSixOf 0#u128 []) with
         loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
-      IpNativeEvolvedInv cfg [] [] [] [] [] [] s.stack.ip q₀ ∧
+      IpNativeEvolvedInv cfg [] ⟨[], []⟩ [] [] [] [] s.stack.ip q₀ ∧
       ReasmV6Inv (hostOf cfg [] ⟨[], []⟩ [] []) [] ∧
-      (576 ≤ s.cx.device_ip_mtu.val → IpEvolvedInv cfg [] [] [] [] [] [] s.stack.ip q₀) := by
+      (576 ≤ s.cx.device_ip_mtu.val → IpEvolvedInv cfg [] ⟨[], []⟩ [] [] [] [] s.stack.ip q₀) := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
   obtain ⟨caps, medium, linkAddr, mtu, larenas, link0, limits, ip0, ipCfg,
       _, _, _, hLinkNew, _, _, _, hMtuVal, _, hLimValid, hIpNew, hIpCfg, hIpEq, _, _⟩ :=

@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollEntryIpReconfigView
 both check them against one reading of the host, with `any_ip` on or off. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_stack fictionet_layer_ip IpLayerSix
+open fictionet_stack fictionet_layer_ip IpLayerSix IpLayerHost
 open IpLayerTop
 
 set_option autoImplicit false
@@ -22,7 +22,7 @@ theorem Apply6StaticTruncPost.recheck_view
     {c₀ : Config} {st : IpEvolvedState} (any : s.host.config.any_ip = st.anyIp)
     (routes : r6 = st.routes6) (stored : s.host.now.val = st.q.aged) (clock : U64) :
     (ipAdmissionView s'.host).recheck .V6 clock =
-      (st.reconfigView c₀ (installedAssigned6 s six) (gatewayOf six)).recheck .V6 clock := by
+      (st.reconfigView c₀ ⟨installedAssigned6 s six, configuredCidrs six⟩ (gatewayOf six)).recheck .V6 clock := by
   obtain ⟨addresses, read, _, _, held⟩ := post.addresses
   have same : addresses = s'.host.v6.to_slice := Result.ok_injective read.symm
   subst same
@@ -36,7 +36,7 @@ theorem Apply6StaticTruncPost.recheck_view
   · show s'.host.config.gateway6 = gatewayOf six
     rw [config]
   · rw [Array.val_to_slice] at held
-    exact held
+    exact congrArg₂ Addresses6.mk held (congrArg (configuredCidrs ·.host.six) post.shape)
   · exact table.trans routes
   · refine UScalar.eq_of_val_eq ?_
     show s'.host.now.val = (BitVec.ofNat 64 st.q.aged).toNat
