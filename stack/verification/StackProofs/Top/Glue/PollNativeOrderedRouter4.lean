@@ -26,7 +26,7 @@ private theorem ipAdmissionView_eq (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 
   obtain ⟨addresses, read, _, addresses6⟩ := inv.addr6
   obtain rfl := Library.ok_inj read
   exact IpAdmissionView.mk.injEq .. ▸
-    ⟨config, addresses4, by simpa using addresses6, routes4, inv.routes6Take, rfl, rfl⟩
+    ⟨config, addresses4, ipAdmissionView_addresses6 addresses6 inv.six.networks, routes4, inv.routes6Take, rfl, rfl⟩
 
 /-- The native next hop to the source of the IPv4 datagram `p`, from an address the host holds or
 takes in for `p`, is the first hop the rules of the ordered table give. -/
