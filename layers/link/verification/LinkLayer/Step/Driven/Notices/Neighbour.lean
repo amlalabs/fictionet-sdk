@@ -22,52 +22,73 @@ that stays starts its timer anew and is looked up as before. -/
 structure Quietly (n : ArrayNd) (now : U64) (row : nd.Neighbour6) (after : Option nd.Entry) (actions : nd.Actions) :
     Prop where
   routers : actions.routers = .Keep
-  gone : after = none → row.failed = true ∨ ranOut n now row = true
+  gone : after = none → row.failed = true ∨
+    ranOut n now row = true ∧ (row.entry.reach = .Incomplete → actions.queued = .Unreachable)
   givenUp : actions.queued = .Unreachable →
     row.failed = false ∧ row.entry.reach = .Incomplete ∧ ranOut n now row = true
   stays : ∀ en, after = some en → (row.entry.reach = .Incomplete ↔ en.reach = .Incomplete) ∧
     (discovery.same_reach row.entry.reach en.reach = ok false ∨ actions.solicit ≠ .Nothing)
 
+/-- What a step of the state machine makes of the entry `row` in the place `slot` when no message came from it. -/
+inductive RowStep (s : ArrayLink) (now : U64) (slot : Nat) (row : nd.Neighbour6) (s' : ArrayLink) : Prop
+  | same (is : s' = s)
+  | fails (looks : LooksUp row) (out : ranOut s.nd now row = true)
+      (run : discovery.Link.fail_resolution6 Mem s now row.address = ok s')
+  | forgets (w : RowWritten s s' slot row nd.NO_NEIGHBOUR6) (idle : ¬ LooksUp row)
+      (over : row.failed = true ∨ ranOut s.nd now row = true)
+  | restarts {new : nd.Neighbour6} (w : RowWritten s s' slot row new) (named : new.address = row.address)
+      (live : new.failed = false) (since : new.since = now)
+      (known : row.entry.reach = .Incomplete ↔ new.entry.reach = .Incomplete)
+
 /-- `apply6` for an address the cache holds. -/
-theorem apply6_held_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6} {after : Option nd.Entry}
-    {actions : nd.Actions} (read : s.nd.cache.val[slot]? = some row) (held : row.address ≠ 0#u128)
-    (quiet : Quietly s.nd s.now row after actions)
-    (run : discovery.Link.apply6 Mem s s.now row.address after actions .No = ok s') : CountKept s s' := by
-  refine .of fun counted => ?_
-  have ready := (LinkLayerArp.apply6_step_kept run).ready
+theorem apply6_held {s s' : ArrayLink} {now : U64} {slot : Nat} {row : nd.Neighbour6} {after : Option nd.Entry}
+    {actions : nd.Actions} (distinct : CacheNodup s) (read : s.nd.cache.val[slot]? = some row)
+    (held : row.address ≠ 0#u128) (quiet : Quietly s.nd now row after actions)
+    (run : discovery.Link.apply6 Mem s now row.address after actions .No = ok s') : RowStep s now slot row s' := by
   cases (apply6_effect Mem _ _ _ _ _ _ _).mp run with
   | unreachable routers givenUp fail =>
     cases routers with
     | remove removed => rw [quiet.routers] at removed; cases removed
     | keep =>
       obtain ⟨live, waits, out⟩ := quiet.givenUp givenUp
-      exact fail_kept read held live waits out fail
+      exact .fails ⟨waits, live⟩ out fail
   | kept settle rest =>
-    have found {at_ : Usize} {e : nd.Neighbour6} (here : at_.val = slot)
-        (index : s.nd.cache.to_slice.index_usize at_ = ok e) : e = row :=
-      Option.some.inj ((slice_index_ok_bounds _ _ _ index).2.symm.trans (here ▸ read))
-    obtain ⟨rfl, rfl, eight, size⟩ := apply6_held_settle counted.distinct read held quiet.routers settle
+    obtain ⟨rfl, rfl, eight, size⟩ := apply6_held_settle distinct read held quiet.routers settle
     cases rest with
-    | absent => exact .refl _
+    | absent | exhaustedUpdate => exact .same rfl
     | full missing | exhaustedFresh missing | evictRefused missing | fresh missing =>
       exact absurd (congrArg UScalar.val missing) (by omega)
-    | exhaustedUpdate => exact .refl _
     | forget _ forgotten =>
       obtain ⟨_, _, emptied, spaced⟩ := forget6_fields forgotten
-      exact forget_kept ⟨read, emptied, spaced.mono⟩ ready ((quiet.gone rfl).imp_right fun out => ⟨held, out⟩)
+      have over := quiet.gone rfl
+      exact .forgets ⟨read, emptied, spaced.mono⟩
+        (fun looks => over.elim (by simp [looks.2]) fun out => settle.kept (out.2 looks.1)) (over.imp_right (·.1))
     | update _ place =>
       have slice := place.slice
       obtain rfl := Library.ok_inj slice
-      obtain rfl := found rfl place.row
-      obtain ⟨looks, anew⟩ := quiet.stays _ rfl
-      refine update_kept place ready ?_ held rfl looks
-      rcases anew with moved | asks
-      · have same := place.sameReach
-        rw [moved, ok.injEq] at same
-        subst same
-        simp [apply6Restamp, apply6Moved]
-      · cases solicits : actions.solicit <;>
-          grind [apply6Restamp, apply6Moved, apply6Solicits]
+      obtain rfl := Option.some.inj ((slice_index_ok_bounds _ _ _ place.row).2.symm.trans read)
+      obtain rfl := update_evicts_none place
+      obtain ⟨known, anew⟩ := quiet.stays _ rfl
+      obtain ⟨new, w, named, entry, live, since⟩ := placed place rfl <| by
+        rcases anew with moved | asks
+        · have same := place.sameReach
+          rw [moved, ok.injEq] at same
+          subst same
+          simp [apply6Restamp, apply6Moved]
+        · cases solicits : actions.solicit <;> grind [apply6Restamp, apply6Moved, apply6Solicits]
+      exact .restarts w named live since (entry ▸ known)
+
+theorem apply6_held_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6} {after : Option nd.Entry}
+    {actions : nd.Actions} (read : s.nd.cache.val[slot]? = some row) (held : row.address ≠ 0#u128)
+    (quiet : Quietly s.nd s.now row after actions)
+    (run : discovery.Link.apply6 Mem s s.now row.address after actions .No = ok s') : CountKept s s' := by
+  refine .of fun counted => ?_
+  have ready := (LinkLayerArp.apply6_step_kept run).ready
+  cases apply6_held counted.distinct read held quiet run with
+  | same is => exact is ▸ .refl s
+  | fails looks out fail => exact fail_kept read held looks.2 looks.1 out fail
+  | forgets w _ over => exact forget_kept w ready (over.imp_right fun out => ⟨held, out⟩)
+  | restarts w named live since known => exact update_kept w ready held named live since known
 
 /-- An entry that moves to another state keeps its place. -/
 theorem apply6_held_named {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6} {en : nd.Entry}
@@ -104,26 +125,28 @@ theorem retrans_quiet {n : ArrayNd} {now : U64} {row : nd.Neighbour6} {sent : U8
   | incompleteResend _ _ solicit | probeResend _ _ solicit =>
     rw [soliciting_eq, ok.injEq] at solicit
     subst solicit
-    exact ⟨by rw [no_actions_eq], fun _ => .inr out, fun no => by simp [no_actions_eq] at no, by rintro _ ⟨⟩; exact ⟨.rfl, .inr (by simp)⟩⟩
-  | incompleteUnreachable waits => exact ⟨by rw [no_actions_eq], fun _ => .inr out, fun _ => ⟨live, waits, out⟩, by rintro _ ⟨⟩⟩
-  | probeUnreachable => exact ⟨by rw [no_actions_eq], fun _ => .inr out, fun no => by simp [no_actions_eq] at no, by rintro _ ⟨⟩⟩
+    exact ⟨by rw [no_actions_eq], nofun, fun no => by simp [no_actions_eq] at no, by rintro _ ⟨⟩; exact ⟨.rfl, .inr (by simp)⟩⟩
+  | incompleteUnreachable waits => exact ⟨by rw [no_actions_eq], fun _ => .inr ⟨out, fun _ => rfl⟩, fun _ => ⟨live, waits, out⟩, by rintro _ ⟨⟩⟩
+  | probeUnreachable probes =>
+    exact ⟨by rw [no_actions_eq], fun _ => .inr ⟨out, fun waits => by rw [probes] at waits; cases waits⟩, fun no => by simp [no_actions_eq] at no, by rintro _ ⟨⟩⟩
   | idle still =>
     rcases asked with is | is <;> simp [is] at still
 
-theorem neighbour_timer_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6} {want : nd.Solicit}
-    (read : s.nd.cache.val[slot]? = some row) (held : row.address ≠ 0#u128)
-    (run : discovery.Link.neighbour_timer Mem s s.now { row with want_ns := want } = ok s') : CountKept s s' := by
+/-- The timer of an entry changes nothing, or is a step of the state machine. -/
+theorem neighbour_timer_quiet {s s' : ArrayLink} {now : U64} {row : nd.Neighbour6}
+    (run : discovery.Link.neighbour_timer Mem s now row = ok s') :
+    s' = s ∨ ∃ after actions, Quietly s.nd now row after actions ∧
+      discovery.Link.apply6 Mem s now row.address after actions .No = ok s' := by
   unfold discovery.Link.neighbour_timer at run
   by_cases failed : row.failed = true
   · rw [ite_eq_left failed] at run
-    refine apply6_held_kept read held ⟨by rw [no_actions_eq], fun _ => .inl failed, ?_, ?_⟩ run
-    · intro no; simp [no_actions_eq] at no
-    · intro _ no; cases no
+    refine .inr ⟨_, _, ?_, run⟩
+    exact ⟨by rw [no_actions_eq], fun _ => .inl failed, fun no => by simp [no_actions_eq] at no, nofun⟩
   rw [ite_eq_right failed] at run
   have live := Bool.eq_false_iff.mpr failed
   have timer {time : U64} {x : Result ArrayLink} (lasting : lasts s.nd row.entry.reach = some time.val)
-      (run : (do let over ← elapsed s.now row.since time; if over then x else ok s) = ok s') :
-      s' = s ∨ (ranOut s.nd s.now row = true ∧ x = ok s') := by
+      (run : (do let over ← elapsed now row.since time; if over then x else ok s) = ok s') :
+      s' = s ∨ (ranOut s.nd now row = true ∧ x = ok s') := by
     rw [elapsed_spec, Std.bind_ok] at run
     split at run
     · rename_i over
@@ -132,33 +155,44 @@ theorem neighbour_timer_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour
   cases state : row.entry.reach with
   | Stale =>
     simp only [state] at run
-    rw [← Library.ok_inj run]
-    exact .refl s
+    exact .inl (Library.ok_inj run).symm
   | Reachable =>
     simp only [state] at run
-    rcases timer (by rw [state]; rfl) run with rfl | ⟨out, run⟩
-    · exact .refl _
-    · rw [nud_step_reachable_timeout state, Std.bind_ok, uncurry_apply_pair] at run
-      refine apply6_held_kept read held ⟨by rw [no_actions_eq], ?_, ?_, ?_⟩ run
-      · intro no; cases no
-      · intro no; simp [no_actions_eq] at no
-      · rintro _ ⟨⟩; exact ⟨by simp [state], .inl (by rw [state]; rfl)⟩
+    refine (timer (by rw [state]; rfl) run).imp_right fun ⟨_, run⟩ => ?_
+    rw [nud_step_reachable_timeout state, Std.bind_ok, uncurry_apply_pair] at run
+    refine ⟨_, _, ?_, run⟩
+    exact ⟨by rw [no_actions_eq], nofun, fun no => by simp [no_actions_eq] at no,
+      by rintro _ ⟨⟩; exact ⟨by simp [state], .inl (by rw [state]; rfl)⟩⟩
   | Delay =>
     simp only [state] at run
-    rcases timer (by rw [state]; rfl) run with rfl | ⟨out, run⟩
-    · exact .refl _
-    · rw [nud_step_delay_timeout state, Std.bind_ok, uncurry_apply_pair] at run
-      refine apply6_held_kept read held ⟨by rw [no_actions_eq], ?_, ?_, ?_⟩ run
-      · intro no; cases no
-      · intro no; simp [no_actions_eq] at no
-      · rintro _ ⟨⟩; exact ⟨by simp [state], .inl (by rw [state]; rfl)⟩
+    refine (timer (by rw [state]; rfl) run).imp_right fun ⟨_, run⟩ => ?_
+    rw [nud_step_delay_timeout state, Std.bind_ok, uncurry_apply_pair] at run
+    refine ⟨_, _, ?_, run⟩
+    exact ⟨by rw [no_actions_eq], nofun, fun no => by simp [no_actions_eq] at no,
+      by rintro _ ⟨⟩; exact ⟨by simp [state], .inl (by rw [state]; rfl)⟩⟩
   | Incomplete | Probe =>
     simp only [state] at run
-    rcases timer (by rw [state]; rfl) run with rfl | ⟨out, run⟩
-    · exact .refl _
-    · obtain ⟨⟨after, actions⟩, step, run⟩ := Library.bind_ok_inv run
-      cases (nud_step_effect _ _ _).mp step with
-      | retrans again => exact apply6_held_kept read held (retrans_quiet live out (by simp [state]) (retrans_timeout_to_run _ _ _ again)) run
+    refine (timer (by rw [state]; rfl) run).imp_right fun ⟨out, run⟩ => ?_
+    obtain ⟨⟨after, actions⟩, step, run⟩ := Library.bind_ok_inv run
+    cases (nud_step_effect _ _ _).mp step with
+    | retrans again =>
+      exact ⟨after, actions, retrans_quiet live out (by simp [state]) (retrans_timeout_to_run _ _ _ again), run⟩
+
+theorem neighbour_timer_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6}
+    (read : s.nd.cache.val[slot]? = some row) (held : row.address ≠ 0#u128)
+    (run : discovery.Link.neighbour_timer Mem s s.now row = ok s') : CountKept s s' := by
+  rcases neighbour_timer_quiet run with rfl | ⟨_, _, quiet, run⟩
+  · exact .refl _
+  · exact apply6_held_kept read held quiet run
+
+/-- The use of a STALE entry. -/
+theorem stale_quiet {n : ArrayNd} {now : U64} {row : nd.Neighbour6} {after : Option nd.Entry} {actions : nd.Actions}
+    (state : row.entry.reach = .Stale)
+    (step : nd.nud_step (some row.entry) (.Send row.entry.router) = ok (after, actions)) : Quietly n now row after actions := by
+  rw [LinkEffect.nud_step_send_stale _ state, ok.injEq, Prod.mk.injEq] at step
+  obtain ⟨rfl, rfl⟩ := step
+  exact ⟨by rw [no_actions_eq], nofun, fun no => by simp [no_actions_eq] at no,
+    by rintro _ ⟨⟩; exact ⟨by simp [state], .inl (by rw [state]; rfl)⟩⟩
 
 /-- The timer of a REACHABLE entry keeps the entry in its place. -/
 theorem neighbour_timer_named {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6} (counted : CacheCounted s)
