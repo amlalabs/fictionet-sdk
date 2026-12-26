@@ -25,7 +25,7 @@ def PublicCall.LowerShown {before after : p.State} (call : PublicCall p before a
   match call with
   | .poll .. | .pollEgress .. | .pollIngressSingle .. | .pollMaintenance .. =>
     ∃ prior, PublicPollQuiet before after seen prior call.Tells
-  | .setIpAddrs _ answer next _ =>
+  | .setIpAddrs _ answer next _ _ =>
     (∀ e ∈ PublicObservation.ipSteps seen, ∀ ev, e ≠ .evolved (.setting ev)) ∧
       (∀ e ∈ PublicObservation.linkSteps seen, LinkEvQuiet e) ∧
       (answer = false → PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = []) ∧
@@ -34,7 +34,7 @@ def PublicCall.LowerShown {before after : p.State} (call : PublicCall p before a
           PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = []) ∨
         (¬ InterfaceHolds before.ifaceState next.cx.addressing ∧
           PublicObservation.ipSteps seen = [.evolved (.commit (commitOf before.ifaceState.stack next.stack))]))
-  | .setAnyIp on _ _ => PublicObservation.linkSteps seen = [] ∧
+  | .setAnyIp on _ _ _ => PublicObservation.linkSteps seen = [] ∧
       PublicObservation.ipSteps seen = [.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))]
   | .joinGroup4 group answer next _ => PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen =
       [.evolved (.setting (.group (groupCallOf (.join4 group) before.ifaceState.stack next answer)))]
@@ -81,16 +81,19 @@ theorem PublicCall.Saw.lowerShown {before after : p.State} {call : PublicCall p 
   cases call with
   | poll _ _ _ _ | pollEgress _ _ _ _ | pollIngressSingle _ _ _ _ | pollMaintenance _ _ _ _ =>
     exact ⟨_, (saw.of_poll rfl).1⟩
-  | setIpAddrs _ _ _ ran =>
-    rcases saw.of_setting rfl with ⟨_, rfl, _, rfl⟩ |
+  | setIpAddrs _ _ _ _ ran =>
+    have gives := (StackEffect.set_ip_addrs_ran ran).1
+    obtain ⟨_, _, gave, links, ips⟩ := (saw.of_setting rfl).addresses
+    rw [PublicCall.LowerShown, links, ips]
+    rcases gave with ⟨_, rfl, _, rfl⟩ |
       ⟨_, _, _, _, _, _, listed, split, _, routed, ⟨holds, rfl, _, rfl⟩ | ⟨other, link, ip, adds, _, rfl⟩⟩
     · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), (fun _ => ⟨rfl, rfl⟩), (fun no => nomatch no)⟩
-    · rw [← (set_ip_addrs_shown ran listed split routed).1] at holds
+    · rw [← (set_ip_addrs_shown gives listed split routed).1] at holds
       exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), (fun no => nomatch no), fun _ => .inl ⟨holds, rfl, rfl⟩⟩
     · obtain ⟨linkRead, ipRead, _⟩ := configurationSeen_reads (p := p) link ip
-      rw [PublicCall.LowerShown, linkRead, ipRead]
+      rw [linkRead, ipRead]
       exact ⟨adds.noIpSetting, adds.linkQuiet, (by rintro rfl; exact adds),
-        by rintro rfl; rw [(set_ip_addrs_shown ran listed split routed).1]; exact .inr ⟨other, adds.1⟩⟩
+        by rintro rfl; rw [(set_ip_addrs_shown gives listed split routed).1]; exact .inr ⟨other, adds.1⟩⟩
   | learnNeighbour4 _ _ _ _ _ =>
     obtain ⟨events, shown, _, rfl⟩ := saw.of_setting rfl
     have reads := configurationSeen_reads (p := p) events []
@@ -100,7 +103,13 @@ theorem PublicCall.Saw.lowerShown {before after : p.State} {call : PublicCall p 
     rcases saw.of_setting rfl with ⟨_, _, rfl⟩ | ⟨_, _, link, ip, _⟩
     · exact ⟨rfl, rfl⟩
     · exact ⟨link, ip⟩
-  | setAnyIp _ _ _ | joinGroup4 _ _ _ _ | joinGroup6 _ _ _ _ | leaveGroup4 _ _ _ _ | leaveGroup6 _ _ _ _ =>
+  | setAnyIp =>
+    obtain ⟨_, _, _, ⟨-, rfl⟩, told, rfl⟩ := saw.of_setting rfl
+    obtain ⟨-, link, ip⟩ := told.quiet
+    obtain ⟨linkRead, ipRead, _⟩ := configurationSeen_reads (p := p) [] _
+    exact ⟨by rw [PublicObservation.linkSteps_append, linkRead, link]; rfl,
+      by rw [PublicObservation.ipSteps_append, ipRead, ip]; rfl⟩
+  | joinGroup4 _ _ _ _ | joinGroup6 _ _ _ _ | leaveGroup4 _ _ _ _ | leaveGroup6 _ _ _ _ =>
     rcases set rfl (fun _ => id) (fun _ => id) id with ⟨_, no⟩ | named
     · exact (no _ _ (And.intro rfl rfl)).elim
     · obtain ⟨_, rfl⟩ := named

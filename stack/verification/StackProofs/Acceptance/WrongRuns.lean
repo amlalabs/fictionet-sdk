@@ -447,13 +447,13 @@ theorem dial_run_on {D : Type} (driver : device.Device D) (dev : D) (address : O
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
   obtain ⟨fresh, made⟩ := makes old.linkSources old.ports old.ipv4Ids old.now
   let start := onNet old dev address made
-  obtain ⟨taken, set, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) trivial
+  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
   let add : PublicTrace (OnNet driver) _ _ :=
-    .cons (.setIpAddrs hereCidrs taken set ranSet) <| .cons (.addTcp (p := OnNet driver) (.Ok run.server) run.added₁ run.addServer) <| .nil _
+    .cons (.setIpAddrs hereCidrs taken set told ranSet) <| .cons (.addTcp (p := OnNet driver) (.Ok run.server) run.added₁ run.addServer) <| .nil _
   obtain ⟨opened, table, context, ranDial⟩ := public_net_calls_return start add
     (.connect run.server run.mintedServer there at_) (fun zero => absurd zero port)
   refine ⟨_, _, start, run.server, run.mintedServer,
-    .cons (.setIpAddrs hereCidrs taken set ranSet) <| .cons (.addTcp (p := OnNet driver) (.Ok run.server) run.added₁ run.addServer) <|
+    .cons (.setIpAddrs hereCidrs taken set told ranSet) <| .cons (.addTcp (p := OnNet driver) (.Ok run.server) run.added₁ run.addServer) <|
     .cons (.connect run.server run.mintedServer there at_ opened table context ranDial) <| .nil _, rfl, rfl, rfl, ?_⟩
   intro change ob o s asked
   have zero : s.started = 0 := by rw [asked.started]; show old.now.micros.val = 0; rw [began.now]; rfl

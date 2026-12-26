@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeSync
+import UdpLayer.Top.NamedSource
 import UdpLayer.Top.Pull
 import StackProofs.Effect.Time.MaxInstantMs
 
@@ -96,18 +97,16 @@ theorem borrow_udp_next_sender_none (u : AppBorrowUdpState) (rowA rowB : BorrowR
   simp only [hTurn, ↓reduceIte, Std.bind_ok]
   exact hLoop 2 u.turn 0#usize hTurn rfl
 
-/-- `Udp.sendable` returns `true` for a `SourceCheck.Held` IPv4 loopback
-datagram with `m.len ≤ 1452` under `size4_max = 1480`, `size6_max = 1460`. -/
-theorem borrow_udp_sendable_held (u : AppBorrowUdpState) (m : Meta) (portA : U16)
+/-- A datagram from the host's address to itself may go under `size4_max = 1480`, checked or not. -/
+theorem borrow_udp_sendable (u : AppBorrowUdpState) (m : Meta)
+    (hSrc : u.source4 = bareIpLoopbackCidr.address)
     (hS4 : u.size4_max = 1480#usize) (hS6 : u.size6_max = 1460#usize)
-    (hRem : m.remote = .V4 borrowedBareIpLoopbackOctets)
-    (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
+    (hLoc : m.local = .V4 borrowedBareIpLoopbackOctets) (hRem : m.remote = .V4 borrowedBareIpLoopbackOctets)
     (hFit : m.len.val ≤ 1452) :
-    Udp.sendable borrowUdpMem u m = ok true := by
-  unfold Udp.sendable
-  rw [hEnt, hS4, hS6, hRem]
-  simp only [Std.bind_ok, ↓reduceIte]
-  exact borrow_fits_family_v4_1480 m.len hFit
+    Udp.sendable borrowUdpMem u m = ok true :=
+  UdpLayerTop.own_source_sendable borrowUdpMem hLoc hRem
+    (borrowedBareIpLoopbackOctets_from_be_bytes.trans hSrc.symm) (hSrc ▸ bareIpLoopbackAddr_ne_zero)
+    (hSrc ▸ bareIpLoopbackAddr_not_group4) (by rw [hS4, hS6, hRem]; exact borrow_fits_family_v4_1480 m.len hFit)
 
 private theorem stack_pull_idle_link {R MB : Usize} {s : Stack R MB}
     (hOwedUp : s.link.owed_up_len = 0#usize)
@@ -123,7 +122,7 @@ private theorem stack_pull_idle_link {R MB : Usize} {s : Stack R MB}
     omega
   simp [hOwedUp, hLt]
 
-/-- `InterfaceOf.pull_phase` with row 0 queued (`SourceCheck.Held`) and row 1
+/-- `InterfaceOf.pull_phase` with a datagram that may go queued on row 0 and row 1
 empty returns `ok (false, iface1, { sSync with udp_quiet := false })` (`udp_tx_empty = false`). -/
 theorem borrow_pull_phase_queued
     {R MB : Usize} {iface1 : iface.InterfaceOf R MB} {sSync : AppBorrowSockets}
@@ -139,13 +138,10 @@ theorem borrow_pull_phase_queued
     (hSendErr : sSync.udp.udp.send_error = none)
     (hDefAt : sSync.udp.udp.deferred_at = core.num.U64.MAX)
     (hBoot : sSync.udp.udp.bootstrap = { mode := .Off, memory := () })
-    (hS4 : sSync.udp.udp.size4_max = 1480#usize)
-    (hS6 : sSync.udp.udp.size6_max = 1460#usize)
     (hTxPos : 0 < rowA.tx.len.val)
     (hFrontA : Queue.front bMetaRead bMetaWrite bPayRead bPayWrite rowA.tx = ok (some m))
-    (hRem : m.remote = .V4 borrowedBareIpLoopbackOctets)
-    (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
-    (hFit : m.len.val ≤ 1452) :
+    (hEnt : m.entry = .Outbound portA .Unchecked 0#u8 none .Want)
+    (hSendable : Udp.sendable borrowUdpMem sSync.udp.udp m = ok true) :
     iface.InterfaceOf.pull_phase borrowTcpSocketsMemory borrowUdpSockMem iface1 sSync =
       ok (false, iface1, { sSync with udp_quiet := false }) := by
   have hTcpPull : sockets.tcp.TcpSockets.pull_reports borrowTcpSocketsMemory sSync.tcp
@@ -190,8 +186,7 @@ theorem borrow_pull_phase_queued
     have hUnspec : unspecified_source borrowUdpMem m sSync.udp.udp.bootstrap = ok false := by
       unfold unspecified_source; rw [hBoot]; simp [hEnt]
     exact UdpLayerTop.udp_pull_sendable _ _ hSendErr hDefAt
-      (borrow_udp_next_sender_zero sSync.udp.udp rowA rowB hRows hTurn hTxPos) hFirst hUnspec
-      (borrow_udp_sendable_held sSync.udp.udp m portA hS4 hS6 hRem hEnt hFit)
+      (borrow_udp_next_sender_zero sSync.udp.udp rowA rowB hRows hTurn hTxPos) hFirst hUnspec hSendable
   have hPullAll : sockets.udp.UdpSockets.pull_all borrowUdpSockMem sSync.udp iface1.stack.last_now =
       ok (false, sSync.udp) := by
     have hCnt' : borrowUdpSockMem.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
@@ -304,7 +299,7 @@ theorem borrow_pull_phase_empty
 
 #print axioms borrow_udp_next_sender_zero
 #print axioms borrow_udp_next_sender_none
-#print axioms borrow_udp_sendable_held
+#print axioms borrow_udp_sendable
 #print axioms borrow_pull_phase_queued
 #print axioms borrow_pull_phase_empty
 

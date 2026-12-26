@@ -50,7 +50,7 @@ variable {R MB : Usize}
 /-- What a run of `set_ip_addrs` with that address leaves, on a Link of 1280 bytes or more that holds
 no IPv6 address, when the interface has no addressing yet and no route was given. -/
 theorem tested_set_ip_addrs {s next : iface.InterfaceOf R MB} {answer : Bool} {c₀ : _root_.Link.Calls.Config}
-    {l : List LinkConfigEv} {h : LinkCrossed} (run : iface.InterfaceOf.set_ip_addrs s testedCidrs = ok (answer, next))
+    {l : List LinkConfigEv} {h : LinkCrossed} (run : iface.InterfaceOf.give_ip_addrs s testedCidrs = ok (answer, next))
     (six : 1280 ≤ s.stack.link.device_mtu.val) (rel : LinkConfigRel c₀ s.stack.link l h)
     (none_ : s.cx.addressing = iface.Addressing.NONE) (clock : s.stack.last_now = s.stack.link.now)
     (empty : s.stack.link.nd.own_len = 0#usize)

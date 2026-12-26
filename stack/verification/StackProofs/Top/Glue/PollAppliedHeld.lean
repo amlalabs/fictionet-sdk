@@ -139,7 +139,7 @@ theorem AppliedHeld.routes_due (held : AppliedHeld before a) (ready : TablesRead
 /-- **`set_ip_addrs`**: accepted, the layers hold the addresses given. Refused, nothing changed. -/
 theorem AppliedHeld.set_ip_addrs (held : AppliedHeld before a) (ready : TablesReady before.stack)
     {cidrs : Slice given.GivenCidr} {answer : Bool}
-    (ran : iface.InterfaceOf.set_ip_addrs before cidrs = ok (answer, after)) :
+    (ran : iface.InterfaceOf.give_ip_addrs before cidrs = ok (answer, after)) :
     AppliedHeld after (if answer then after.cx.addressing else a) := by
   have context := held.context.set_ip_addrs ran
   rcases set_ip_addrs_made ran with ⟨-, rfl, rfl⟩ | ⟨_, v4, n4, v6, n6, routing, mid, -, -, fits, -, taken, same⟩

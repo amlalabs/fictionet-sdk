@@ -24,7 +24,7 @@ variable {p : PublicProfile}
 already, IP had only those before (`held`). -/
 private theorem set_ip_addrs_held {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {cidrs : Slice fictionet_layer_ip.given.GivenCidr} {next : p.Iface}
-    (ran : iface.InterfaceOf.set_ip_addrs before.ifaceState cidrs = ok (true, next))
+    (ran : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (true, next))
     (held : InterfaceHolds before.ifaceState next.cx.addressing →
       HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.addressing)) :
     HeldIn next.stack.ip (heldBy next.cx.addressing) := by
@@ -54,7 +54,7 @@ theorem PublicCall.commits_held {before after : p.State} (call : PublicCall p be
     exact held.commit
   cases call with
   | poll | pollEgress | pollIngressSingle | pollMaintenance => exact polled shown
-  | setIpAddrs _ answer _ ran =>
+  | setIpAddrs _ answer _ _ ran =>
     obtain ⟨-, -, refused, accepted⟩ := shown
     cases answer with
     | false => rw [(refused rfl).2] at here; cases here
@@ -64,7 +64,7 @@ theorem PublicCall.commits_held {before after : p.State} (call : PublicCall p be
       rw [one] at here
       have is := IpEvolvedEv.commit.inj (IpNativeRoutedEv.evolved.inj (List.mem_singleton.mp here))
       subst is
-      exact (set_ip_addrs_held reached ran fun holds => absurd holds other).commit
+      exact (set_ip_addrs_held reached (StackEffect.set_ip_addrs_ran ran).1 fun holds => absurd holds other).commit
   | setHardwareAddr | learnNeighbour4 => obtain ⟨ip, -⟩ := shown; rw [ip] at here; cases here
   | _ => obtain ⟨-, ip⟩ := shown; rw [ip] at here; simp at here
 
@@ -78,9 +78,9 @@ theorem HeldIn.step {before after : p.State} {call : PublicCall p before after} 
   by_cases gave : ∃ asked, shownBy call = .addresses asked true
   · obtain ⟨asked, gave⟩ := gave
     cases call <;> simp only [shownBy, ProgramCall.addresses.injEq, reduceCtorEq] at gave
-    case setIpAddrs answer next ran =>
+    case setIpAddrs answer next _ ran =>
       obtain ⟨-, rfl⟩ := gave
-      exact set_ip_addrs_held reached ran fun _ => held
+      exact set_ip_addrs_held reached (StackEffect.set_ip_addrs_ran ran).1 fun _ => held
   · have same : heldBy after.ifaceState.cx.addressing = heldBy before.ifaceState.cx.addressing := by
       funext v6
       rw [call.addresses_after addresses v6]

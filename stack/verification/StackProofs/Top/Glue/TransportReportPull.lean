@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.TransportReportDrain
 import FictionetStack.Groups.Upper
 import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_arrive
-import FictionetStack.Groups.Stack_poll_maintenance
+import FictionetStack.Groups.Stack_poll_maintenance_now
 import FictionetStack.Groups.deliver_link_up_notice
 import FictionetStack.Groups.next_config_gen
 import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_pull

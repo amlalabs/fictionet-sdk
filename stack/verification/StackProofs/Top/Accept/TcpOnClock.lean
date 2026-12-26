@@ -85,7 +85,7 @@ theorem tcp_onClock_other (o : Offsets) {s : Settings} (settings : tcpRules o s 
   | tcp _ _ _ _ _ _ _ stamped _ => exact stamped
   | udp _ _ record _ => cases record <;> exact .refl _ _
   | made _ _ _ _ named => rw [named.others.1]; exact .refl _ _
-  | setting _ _ _ _ named => rw [named.tcpLog]; exact .refl _ _
+  | setting _ _ _ _ named => rw [named.quiet.tcpLog]; exact .refl _ _
 
 /-- **`CallShows.tcp`** at every step a call saw, from a ledger whose TCP time is the clock of the native TCP
 table. -/

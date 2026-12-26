@@ -380,7 +380,7 @@ theorem borrow_emit_udp_ip_loopback
     (hBoot : u.bootstrap = { mode := .Off, memory := () })
     (view : UdpQueue.View bMetaRead bPayRead rowA.tx [m] met pay)
     (hRem : m.remote = .V4 borrowedBareIpLoopbackOctets) (hPort : m.port = portB)
-    (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
+    (hEnt : m.entry = .Outbound portA .Unchecked 0#u8 none .Want)
     (hOct : UdpQueue.octetsOf pay.val m = data.val)
     (hFit : data.length ≤ 1452)
     (hUdpLen : udpLen.val = 8 + data.length)

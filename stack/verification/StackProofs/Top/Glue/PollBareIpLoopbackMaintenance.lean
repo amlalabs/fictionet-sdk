@@ -79,8 +79,8 @@ theorem bare_ip_loopback_udp_waiting (ss : AppVecSockets) (a b : Row)
 private theorem kept_by_udp_pull (ss : AppVecSockets) (a b : Row) (m : Meta) (now : U64)
     (rows : ss.udp.udp.rows.slice.val = [a, b]) (sendA : a.tx.len > 0#usize) (emptyB : b.tx.len = 0#usize)
     (front : Queue.front metaRead metaWrite payloadRead payloadWrite a.tx = ok (some m))
-    (entry : ∃ port tos hop df, m.entry = .Outbound port .Held tos hop df)
-    (fit : fits_family m.remote m.len ss.udp.udp.size4_max ss.udp.udp.size6_max = ok true)
+    (named : unspecified_source mem m ss.udp.udp.bootstrap = ok false)
+    (sendable : Udp.sendable mem ss.udp.udp m = ok true)
     (noError : ss.udp.udp.send_error = none) (idle : ss.udp.udp.deferred_at = core.num.U64.MAX) :
     sockets.udp.UdpSockets.pull_all udpMemory ss.udp now = ok (false, ss.udp) := by
   have rowCount : sockets.udp.UdpSockets.rows udpMemory ss.udp = ok 2#usize :=
@@ -89,11 +89,9 @@ private theorem kept_by_udp_pull (ss : AppVecSockets) (a b : Row) (m : Meta) (no
   have head : Udp.first mem ss.udp.udp 0#usize = ok (some m) :=
     (UdpLayerSim.first_effect mem ss.udp.udp 0#usize (some m)).2 (.socket rowA front)
   have chosen := bare_ip_loopback_next_sender ss.udp.udp a b rows sendA emptyB
-  obtain ⟨port, tos, hop, df, held⟩ := entry
   have layerPull : Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
       mem ss.udp.udp now = ok (.Nothing, ss.udp.udp) := by
-    exact UdpLayerTop.udp_pull_sendable mem now noError idle chosen head
-      (by simp [unspecified_source, held]) (by simp [Udp.sendable, held, fit])
+    exact UdpLayerTop.udp_pull_sendable mem now noError idle chosen head named sendable
   have pull : sockets.udp.UdpSockets.pull_once udpMemory ss.udp now = ok (false, ss.udp) :=
     (pull_once_unnoted (udp := udpMemory) (p := .Nothing) (out := ss.udp.udp) ss.udp layerPull rfl).trans rfl
   exact (StackEffect.udpSockets_pull_all_several rowCount (by decide)).mpr (.last pull (.inr rfl))
@@ -105,8 +103,8 @@ theorem bare_ip_loopback_pull_phase {R MB : Usize} (s : iface.InterfaceOf R MB) 
     (rows : ss.udp.udp.rows.slice.val = [a, b]) (count : ss.udp.count ≠ 0#usize)
     (emptyB : b.tx.len = 0#usize)
     (view : UdpQueue.View metaRead payloadRead a.tx [m] met pay)
-    (entry : ∃ port tos hop df, m.entry = .Outbound port .Held tos hop df)
-    (fit : fits_family m.remote m.len ss.udp.udp.size4_max ss.udp.udp.size6_max = ok true)
+    (named : unspecified_source mem m ss.udp.udp.bootstrap = ok false)
+    (sendable : Udp.sendable mem ss.udp.udp m = ok true)
     (noError : ss.udp.udp.send_error = none) (idle : ss.udp.udp.deferred_at = core.num.U64.MAX)
     (noReports : ss.tcp.host.reports_owed = false)
     (noNotices : s.stack.link.owed_up_len = 0#usize) (linkLater : s.stack.last_now < s.stack.link_due)
@@ -118,7 +116,7 @@ theorem bare_ip_loopback_pull_phase {R MB : Usize} (s : iface.InterfaceOf R MB) 
     simp [view.len]
   have waiting := bare_ip_loopback_udp_waiting ss a b rows count sendA
   have udpPull := kept_by_udp_pull ss a b m s.stack.last_now rows sendA emptyB
-    (UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite view) entry fit noError idle
+    (UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite view) named sendable noError idle
   have tcpPull : sockets.tcp.TcpSockets.pull_reports vecTcpSocketsMemory ss.tcp s.stack.last_now =
       ok (false, ss.tcp) := by
     unfold sockets.tcp.TcpSockets.pull_reports sockets.tcp.TcpSockets.pull_one

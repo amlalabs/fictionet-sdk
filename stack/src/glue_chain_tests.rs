@@ -35,6 +35,8 @@
 //! first difference, which is reported.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+extern crate std;
+
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Chain, Holds, Layer, Pair, Pulled, Takes};
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest, SendRequest, ToUdp};
@@ -62,6 +64,12 @@ use fictionet_stack::{
     IFACE_MAX_ADDR_COUNT, IpArena, Routing, STANDARD_MESSAGES, STANDARD_REASSEMBLY, Stack,
     TcpEthStep, TcpIpStep, Transports, UdpEthStep, UdpIpStep,
 };
+use std::boxed::Box;
+use std::format;
+use std::println;
+use std::string::String;
+use std::string::ToString;
+use std::{vec, vec::Vec};
 
 // Memory of the transports.
 

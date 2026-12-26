@@ -18,7 +18,7 @@ variable {p : PublicProfile} {before : p.State}
 
 /-- `setIpAddrs` keeps the receive limit Link holds. -/
 theorem PublicCall.setIpAddrs_limit {cidrs : Slice fictionet_layer_ip.given.GivenCidr} {answer : Bool} {next : p.Iface}
-    (ran : iface.InterfaceOf.set_ip_addrs before.ifaceState cidrs = ok (answer, next)) :
+    (ran : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (answer, next)) :
     next.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit := by
   rcases set_ip_addrs_made ran with ⟨-, -, same⟩ | ⟨addrs, v4, n4, v6, n6, routing, mid, -, -, -, -, taken, same⟩
   · rw [same]

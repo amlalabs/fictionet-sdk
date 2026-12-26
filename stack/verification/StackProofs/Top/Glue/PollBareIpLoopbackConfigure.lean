@@ -422,7 +422,7 @@ theorem bare_ip_loopback_interface_configure (sources : fictionet_layer_link.Sou
     ∃ (s next : iface.InterfaceOf R0 MB0),
       iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
         ok (some s, ⟨[], none⟩) ∧
-      iface.InterfaceOf.set_ip_addrs s bareIpLoopbackCidrs = ok (true, next) ∧
+      iface.InterfaceOf.give_ip_addrs s bareIpLoopbackCidrs = ok (true, next) ∧
       next.cx.addressing = bareIpLoopbackAddressing ∧ next.cx.device_ip_mtu = 1500#u32 ∧
       next.stack.sources = (bareIpLoopbackCidr.address, 0#u128) ∧ next.stack.link.medium = .Ip ∧
       next.stack.ip.host.v4_len = 1#usize ∧

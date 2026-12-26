@@ -77,11 +77,11 @@ theorem full_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.Po
     (by simp only [p4.serverState, TcpEffect.tcp_state_of_eq, Std.bind_ok, sockets.tcp.state_of]) p4.serverQuiet.sendRing
   let o : Opening serverPort clientPort began.iface0 began.ss := {
     iface1 := f.iface1, iface2 := p1.iface1, iface3 := p2.iface2, iface4 := p3.iface3, iface5 := p3.iface3
-    added₁ := began.added₁, added₂ := began.added₂, s₁ := p1.ss1, s₂ := p2.ss2, s₃ := p3.ss3, s₄ := p4.polled.ss4
+    told := began.told, added₁ := began.added₁, added₂ := began.added₂, s₁ := p1.ss1, s₂ := p2.ss2, s₃ := p3.ss3, s₄ := p4.polled.ss4
     listening := began.listening, connecting := began.connecting, server := f.server, client := f.client
     mintedServer, mintedClient, syn := p1.synFrame, synAck := p2.synAckFrame, ack := p3.ackFrame, accepted
     setIpAddrs := began.setIpAddrs, addServer := began.addServer, addClient := began.addClient
-    listen := began.listen, connect := began.connect, poll₁ := Polled.from began.whole p1.poll1
+    listen := began.listen, connect := began.connect, poll₁ := began.first.symm.trans p1.poll1
     poll₂ := p2.poll2, poll₃ := p3.poll3, poll₄ := p4.polled.poll4, status }
   obtain ⟨_, _, serverRun, clientRun, _, one, received, two_, app, _, _, _, _, third, _, last, _, release, ⟨plan⟩, ⟨run⟩⟩ :=
     bare_ip_loopback_tcp_echo_exchange_after_established_with_close_reuse p3 p4 scratch scratchFits out outFits
@@ -187,12 +187,12 @@ theorem rearmed_echoed (sources : fictionet_layer_link.Sources) (ports : entropy
   let o : Opening serverPort clientPort began.iface0 began.ss := {
     iface1 := h.fixture.iface1, iface2 := h.first.iface1, iface3 := h.second.iface2, iface4 := h.third.iface3
     iface5 := h.third.iface3
-    added₁ := began.added₁, added₂ := began.added₂, s₁ := h.first.ss1, s₂ := h.second.ss2, s₃ := h.third.ss3
+    told := began.told, added₁ := began.added₁, added₂ := began.added₂, s₁ := h.first.ss1, s₂ := h.second.ss2, s₃ := h.third.ss3
     s₄ := h.established.polled.ss4
     listening := began.listening, connecting := began.connecting, server := h.fixture.server, client := h.fixture.client
     mintedServer, mintedClient, syn := h.first.synFrame, synAck := h.second.synAckFrame, ack := h.third.ackFrame, accepted
     setIpAddrs := began.setIpAddrs, addServer := began.addServer, addClient := began.addClient
-    listen := began.listen, connect := began.connect, poll₁ := Polled.from began.whole h.first.poll1
+    listen := began.listen, connect := began.connect, poll₁ := began.first.symm.trans h.first.poll1
     poll₂ := h.second.poll2, poll₃ := h.third.poll3, poll₄ := h.established.polled.poll4, status }
   obtain ⟨after, fresh, listening, _, _, accept, continuity, listens, serverRun, clientRun, _, one, received, two_, app, _, _, _, _,
     third, _, last, _, release, ⟨plan⟩, ⟨run⟩⟩ :=

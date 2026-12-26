@@ -1,0 +1,128 @@
+import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Effect.Sockets.Unblocked
+import StackProofs.Top.Glue.ClockedSocketsSelf
+import StackProofs.Top.Glue.PollConfigGenCount
+import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
+import StackProofs.Top.Glue.PollReceivePrep
+import StackProofs.Top.Glue.SocketSync
+
+/-! # Sockets told of the addresses before a poll
+
+`set_ip_addrs` runs the sync that a poll of untold sockets would run first (`set_ip_addrs_first`), so a poll of
+the told sockets goes on as that poll does after its sync (`poll_after_sync`). -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize} {D TM TE B G C O UM UE U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
+  {udp : sockets.UdpMemory UM UE U P Rows Addr} {s next : iface.InterfaceOf R MB}
+  {ss told : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+
+/-- TCP's table after the word of an interface whose device MTU is `mtu`, with nothing deferred. -/
+abbrev toldTable (ts : sockets.tcp.TcpSockets TM TE B G C O) (mtu : U32) : sockets.tcp.TcpSockets TM TE B G C O :=
+  { ts with host := { ts.host with device_mtu := mtu }, due_at := 0#u64, input := true, touched := true }
+
+/-- A sync writes TCP's table by TCP's own `unblocked`, and what it writes elsewhere does not hang on that table. -/
+theorem sync_writes (sync : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok told) :
+    ∃ host, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+        tcp.fictionet_layer_tcpmemoryMemoryInst { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } = ok host ∧
+      told.tcp = { ss.tcp with host, due_at := 0#u64, input := true, touched := true } ∧
+      (∃ layer, told.udp = { ss.udp with udp := layer }) ∧
+      ∀ {ts : sockets.tcp.TcpSockets TM TE B G C O} {host},
+        fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+          tcp.fictionet_layer_tcpmemoryMemoryInst { ts.host with device_mtu := s.cx.device_ip_mtu } = ok host →
+        iface.InterfaceOf.sync_sockets_slow tcp udp s { ss with tcp := ts } =
+          ok { told with tcp := { ts with host, due_at := 0#u64, input := true, touched := true } } := by
+  obtain ⟨addrs, checked, acquiring, generation, parts⟩ := sync_sockets_slow_iff.1 sync
+  obtain ⟨host, _, clears, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran parts.unblocked
+  refine ⟨host, clears, rfl, StackEffect.udp_unblock_keeps unblocks, fun clears => sync_sockets_slow_iff.2
+    ⟨addrs, checked, acquiring, generation, parts.stored, parts.checks, parts.flag, parts.keeps, ?_⟩⟩
+  unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input
+  simp [clears, unblocks]
+
+/-- TCP with nothing deferred is unblocked as it is. -/
+theorem tcp_unblocked_idle {host : fictionet_layer_tcp.Tcp TM B G C O} (cold : host.deferred_mask = 0#u8) :
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+      tcp.fictionet_layer_tcpmemoryMemoryInst host = ok host := by
+  unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+  simp [cold]
+
+/-- The same sync, with another table of TCP's that has nothing deferred. -/
+theorem sync_other_table (sync : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok told)
+    {ts : sockets.tcp.TcpSockets TM TE B G C O} (cold : ts.host.deferred_mask = 0#u8) :
+    iface.InterfaceOf.sync_sockets_slow tcp udp s { ss with tcp := ts } =
+      ok { told with tcp := toldTable ts s.cx.device_ip_mtu } := by
+  obtain ⟨_, -, -, -, other⟩ := sync_writes sync
+  exact other (tcp_unblocked_idle cold)
+
+/-- `set_ip_addrs` neither reads nor writes the clock of TCP's table. -/
+theorem set_ip_addrs_other_clock {cidrs : Slice fictionet_layer_ip.given.GivenCidr} {answer : Bool}
+    (ran : iface.InterfaceOf.set_ip_addrs tcp udp s cidrs ss = ok (answer, next, told)) (now : U64) :
+    iface.InterfaceOf.set_ip_addrs tcp udp s cidrs { ss with tcp := { ss.tcp with now } } =
+      ok (answer, next, { told with tcp := { told.tcp with now } }) := by
+  obtain ⟨gives, ⟨rfl, rfl⟩ | ⟨rfl, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+  · unfold iface.InterfaceOf.set_ip_addrs
+    simp [gives]
+  · obtain ⟨needs, test, sync⟩ := public_sync_sockets_of_run syncs
+    unfold iface.InterfaceOf.set_ip_addrs iface.InterfaceOf.sync_sockets
+    cases needs with
+    | false =>
+      cases Library.ok_inj sync
+      simp [gives, StackEffect.config_gen_eq, test]
+    | true =>
+      obtain ⟨host, clears, wrote, -, other⟩ := sync_writes sync
+      simp [gives, StackEffect.config_gen_eq, test, other (ts := { ss.tcp with now }) clears, wrote]
+
+/-- The first addresses a socket set is told of: the list is taken and the sync runs. -/
+theorem set_ip_addrs_first {cidrs : Slice fictionet_layer_ip.given.GivenCidr}
+    (gives : iface.InterfaceOf.give_ip_addrs s cidrs = ok (true, next)) (fresh : ss.config_gen = 0#u64)
+    (marked : StackConfigGenMarked next.stack.config_gen)
+    (sync : iface.InterfaceOf.sync_sockets_slow tcp udp next ss = ok told) :
+    iface.InterfaceOf.set_ip_addrs tcp udp s cidrs ss = ok (true, next, told) := by
+  unfold iface.InterfaceOf.set_ip_addrs iface.InterfaceOf.sync_sockets facade.needs_config_sync
+  have changed : next.stack.config_gen.val ≠ 0 := fun zero => marked.1 (UScalar.eq_of_val_eq zero)
+  simp [gives, fresh, aux_gen_bit_ok, lift, StackEffect.config_gen_eq, changed, sync]
+
+/-- The first sync leaves the set with the interface's generation, and leaves TCP's clock. -/
+theorem first_sync_current (fresh : ss.config_gen = 0#u64) (marked : StackConfigGenMarked s.stack.config_gen)
+    (sync : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok told) :
+    told.config_gen = s.stack.config_gen ∧ told.tcp.now = ss.tcp.now := by
+  obtain ⟨_, _, acquiring, generation, parts⟩ := sync_sockets_slow_iff.1 sync
+  obtain rfl : false = acquiring := Library.ok_inj (by
+    rw [← parts.flag, fresh]
+    simp [facade.has_aux_flag, aux_gen_bit_ok, lift])
+  obtain ⟨_, _, -, -, rfl⟩ := StackEffect.socket_unblocked_ran parts.unblocked
+  obtain ⟨_, keeps, off⟩ := has_aux_flag_aux_gen_set s.stack.config_gen false
+  obtain rfl := Library.ok_inj (keeps.symm.trans parts.keeps)
+  exact ⟨(config_gen_eq_iff marked.2).2 ⟨needs_config_sync_aux_gen_self false marked.2 parts.keeps, off⟩, rfl⟩
+
+/-- A poll of sockets that were told nothing is the poll of the set that its sync makes. -/
+theorem poll_after_sync {dev : device.Device D} {now eff : time.Instant} {d : D}
+    (clock : iface.InterfaceOf.advance_time s now = ok (eff, s)) (unchanged : s.changed = false)
+    (fresh : ss.config_gen = 0#u64) (marked : StackConfigGenMarked s.stack.config_gen)
+    (sync : iface.InterfaceOf.sync_sockets_slow tcp udp s (clockedSockets ss s.stack.last_now) = ok told) :
+    iface.InterfaceOf.poll dev tcp udp s now d ss = iface.InterfaceOf.poll dev tcp udp s now d told := by
+  obtain ⟨current, clocked⟩ := first_sync_current (ss := clockedSockets ss s.stack.last_now) fresh marked sync
+  have bootOff : facade.has_aux_flag ss.config_gen = ok false := by
+    rw [fresh]
+    simp [facade.has_aux_flag, aux_gen_bit_ok, lift]
+  have apart : (ss.config_gen != s.stack.config_gen) = true := bne_iff_ne.mpr (fresh ▸ Ne.symm marked.1)
+  have routes : (if s.changed then iface.InterfaceOf.routes_due s else ok s) = ok s := by simp [unchanged]
+  have medium (ip : Bool) : iface.InterfaceOf.poll_medium ip dev tcp udp s now d ss =
+      iface.InterfaceOf.poll_medium ip dev tcp udp s now d told := by
+    rw [poll_medium_dispatch ip dev tcp udp s s s now eff d ss clock routes,
+      poll_medium_dispatch ip dev tcp udp s s s now eff d told clock routes]
+    simp only [apart, ↓reduceIte, bootOff, Std.bind_ok, Bool.false_eq_true, sync, current,
+      bne_self_eq_false, clockedSockets_self told clocked]
+  rw [poll_dispatch, poll_dispatch, medium true, medium false]
+
+#print axioms sync_other_table
+#print axioms set_ip_addrs_other_clock
+#print axioms first_sync_current
+#print axioms set_ip_addrs_first
+#print axioms poll_after_sync
+
+end StackGlue.Poll

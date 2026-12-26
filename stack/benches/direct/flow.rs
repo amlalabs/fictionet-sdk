@@ -1,7 +1,7 @@
 //! One TCP connection of a host, used only through the host's calls and
 //! views (`Tcp::host_call`, `Tcp::status`, `Tcp::send_room`,
-//! `Tcp::readable`): what the direct benchmark opens, sends, reads and
-//! closes with.
+//! `Tcp::readable`): what the direct benchmark opens, sends and
+//! reads with.
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Pulled, Takes};
@@ -9,12 +9,6 @@ use fictionet_interface_streams::tcp::{
     TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpState,
 };
 use fictionet_layer_tcp::{Memory, Tcp};
-
-/// A name of row `row` that names no connection: a host names its first
-/// OPEN generation 1.
-pub const fn unnamed(row: usize) -> TcpName {
-    TcpName { row, generation: 0 }
-}
 
 /// Pulls every report the host holds (`Takes::pull`); true if there was
 /// one.
@@ -84,19 +78,14 @@ pub fn state<M: Memory>(tcp: &Tcp<M>, name: TcpName) -> Option<TcpState> {
 
 /// The connection `name` names on a host, at the moment `now`.
 pub struct Flow<'t, M: Memory> {
-    tcp: &'t mut Tcp<M>,
-    name: TcpName,
-    now: u64,
+    pub(super) tcp: &'t mut Tcp<M>,
+    pub(super) name: TcpName,
+    pub(super) now: u64,
 }
 
 impl<'t, M: Memory> Flow<'t, M> {
     pub const fn new(tcp: &'t mut Tcp<M>, name: TcpName, now: u64) -> Self {
         Self { tcp, name, now }
-    }
-
-    /// The free room in the send buffer (STATUS).
-    pub fn room(&self) -> usize {
-        self.tcp.status(self.name).map_or(0, |status| status.room)
     }
 
     /// SEND of as much of `data` as the send buffer has room for, written
@@ -147,17 +136,5 @@ impl<'t, M: Memory> Flow<'t, M> {
             );
         }
         n
-    }
-
-    /// CLOSE.
-    pub fn close(&mut self) -> TcpHostAnswer {
-        self.tcp
-            .host_call(self.now, TcpHostCall::Close { name: self.name })
-    }
-
-    /// ABORT.
-    pub fn abort(&mut self) -> TcpHostAnswer {
-        self.tcp
-            .host_call(self.now, TcpHostCall::Abort { name: self.name })
     }
 }

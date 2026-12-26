@@ -43,8 +43,10 @@ theorem PublicCall.Saw.lower_settings {before after : p.State} {call : PublicCal
   have shown := saw.lowerShown
   cases call with
   | poll | pollEgress | pollIngressSingle | pollMaintenance => exact nomatch noPoll
-  | setIpAddrs _ _ _ _ =>
-    rcases saw.of_setting rfl with ⟨_, _, _, rfl⟩ |
+  | setIpAddrs =>
+    obtain ⟨_, _, gave, links, ips⟩ := (saw.of_setting rfl).addresses
+    rw [links, ips]
+    rcases gave with ⟨_, _, _, rfl⟩ |
       ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, _, rfl⟩ | ⟨_, link, ip, adds, _, rfl⟩⟩
     · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no)⟩
     · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no)⟩
@@ -62,7 +64,7 @@ theorem PublicCall.Saw.lower_settings {before after : p.State} {call : PublicCal
     rcases link with none_ | ⟨_, _, _, _, one⟩
     · rw [none_] at here; exact nomatch here
     · rw [one] at here; exact List.mem_singleton.mp here ▸ trivial
-  | setAnyIp _ _ _ | joinGroup4 _ _ _ _ | joinGroup6 _ _ _ _ | leaveGroup4 _ _ _ _ | leaveGroup6 _ _ _ _
+  | setAnyIp _ _ _ _ | joinGroup4 _ _ _ _ | joinGroup6 _ _ _ _ | leaveGroup4 _ _ _ _ | leaveGroup6 _ _ _ _
   | setReassemblyTimeout _ _ _ _ =>
     obtain ⟨link, ip⟩ := shown
     rw [link, ip]

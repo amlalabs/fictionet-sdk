@@ -67,8 +67,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::configure]: loop 0:
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
+    Source: 'stack/src/lib.rs' -/
 @[rust_loop]
 def Stack.configure_loop0
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Std.Usize)
@@ -121,8 +120,7 @@ def Stack.configure_loop0
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::configure]: loop 1:
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
+    Source: 'stack/src/lib.rs' -/
 @[rust_loop]
 def Stack.configure_loop1
   {R : Std.Usize} {MB : Std.Usize}
@@ -212,8 +210,7 @@ def Stack.configure_loop1
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::configure]: loop 2:
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
+    Source: 'stack/src/lib.rs' -/
 @[rust_loop]
 def Stack.configure_loop2
   (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (now : Std.U64)
@@ -279,8 +276,7 @@ def Stack.configure_loop2
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::configure]: loop 3:
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
+    Source: 'stack/src/lib.rs' -/
 @[rust_loop]
 def Stack.configure_loop3
   (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (now : Std.U64)
@@ -321,8 +317,7 @@ def Stack.configure_loop3
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::configure]:
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
+    Source: 'stack/src/lib.rs' -/
 def Stack.configure
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (addrs4_len : Std.Usize)

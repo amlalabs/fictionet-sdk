@@ -223,7 +223,7 @@ fn interface(address: Address, prefix_len: u8) -> InterfaceOf<REASSEMBLY, MESSAG
         address,
         prefix_len,
     };
-    assert!(iface.set_ip_addrs(&[own]));
+    assert!(iface.set_ip_addrs(&[own], &mut set::<1, 0>()));
     iface
 }
 

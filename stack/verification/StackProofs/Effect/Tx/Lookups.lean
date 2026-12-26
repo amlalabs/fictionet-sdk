@@ -59,15 +59,13 @@ theorem lookups_next_eq (s : Stack R MB) :
   unfold tx.Stack.lookups_next
   cases s.lookups <;> simp
 
-/-- What a device that takes no frame leaves of the turn: lookups put off wait on. -/
-def stopped : Lookups → Lookups
-  | .Now => .Last
-  | lookups => lookups
-
+/-- If the device took no frame, the next poll starts with other output first. -/
 theorem lookups_stop_eq (s : Stack R MB) :
-    tx.Stack.lookups_stop s = ok { s with lookups := stopped s.lookups } := by
+    tx.Stack.lookups_stop s = ok (decide (s.lookups = .PutOff), { s with lookups := .Last }) := by
   unfold tx.Stack.lookups_stop
-  cases s.lookups <;> simp [stopped]
+  cases turn : s.lookups <;> simp
+  cases s
+  simp_all
 
 /-- The stack asks the link for the next hop of `request`, or puts the lookup off. -/
 def ask (s : Stack R MB) (now : U64) (request : fictionet_interface_packets.Frame U32) : Result (Stack R MB) := do
