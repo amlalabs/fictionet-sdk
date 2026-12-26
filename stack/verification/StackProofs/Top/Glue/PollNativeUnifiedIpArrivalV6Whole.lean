@@ -1,4 +1,3 @@
-import IpLayer.Top.Arrive.Packet
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalControl
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6FragmentHeld
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Waits
