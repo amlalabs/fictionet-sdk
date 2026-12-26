@@ -281,9 +281,7 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, paths, _, hans, _, rfl⟩ := hstep
     exact answer4_routes_subset hans
   | dropReasm4 _ => obtain ⟨_, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
-  | dropFull4 _ _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
   | expireReasm4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
-  | dropFull6 _ _ _ => obtain ⟨_, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
   | frag6 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := hstep <;> exact fun _ hm => Or.inl hm
   | completeReasm6 _ _ _ _ =>
@@ -607,19 +605,5 @@ theorem ipNative_wrap4_breaks_last6Fresh_on_clock_advance
   omega
 
 end NativeStaticRoutes6Clean
-
-#print axioms IpNativeStaticRoutes6Clean.of_empty
-#print axioms IpNativeStaticRoutes6Clean.of_routes_nil
-#print axioms IpNativeStaticRoutes6Clean.of_same_routes
-#print axioms IpNativeStaticRoutes6Clean.of_subset_routes
-#print axioms IpNativeStaticRoutes6Clean.route_v6_none
-#print axioms IpNativeStaticRoutes6Clean.pathView_eq
-#print axioms routedWrap6PathView_eq_staticRoutePathView
-#print axioms IpNativeStaticRoutes6Clean.staticRoutePathView_eq
-#print axioms ipEvolvedStep_preserves_routes6Clean
-#print axioms ipNativeEvolvedRuns_routes6Clean
-#print axioms ipNativeV4RefusalOperativeReady_tooLarge_of_clean
-#print axioms ipNativeEvolvedAt_header_tooLarge_v4_of_clean
-#print axioms ipNative_wrap4_breaks_last6Fresh_on_clock_advance
 
 end StackGlue.Poll

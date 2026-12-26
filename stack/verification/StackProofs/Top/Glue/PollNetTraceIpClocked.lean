@@ -161,13 +161,26 @@ theorem stack_prepare_ip_keeps_clock {a b : Stack R MB} {step : Option tx.IpStep
   cases offered with
   | none => cases Library.ok_inj run; rfl
   | some =>
-    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨sending, _⟩, _, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
-    obtain ⟨⟨_, _, _⟩, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨left, _⟩, branch, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain ⟨_, sync, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
-    exact (stack_sync_link_due_keeps sync).2
+    have kept : left.last_now = a.last_now := by
+      cases sending with
+      | Now =>
+        obtain ⟨_, _, branch⟩ := Library.bind_ok_inv branch
+        obtain ⟨_, _, branch⟩ := Library.bind_ok_inv branch
+        cases Library.ok_inj branch; rfl
+      | Later =>
+        obtain ⟨⟨_, _⟩, wait, branch⟩ := Library.bind_ok_inv branch
+        cases Library.ok_inj branch
+        rcases StackEffect.Tx.askRetry_ran wait with ⟨_, _, rfl⟩ | ⟨rfl, _⟩ <;> rfl
+      | Never =>
+        obtain ⟨_, _, branch⟩ := Library.bind_ok_inv branch
+        cases Library.ok_inj branch; rfl
+    exact (stack_sync_link_due_keeps sync).2.trans kept
 
 /-- **Every call of a lower step is given the stack's clock.** -/
 theorem lowerStepCalls_clocked {D : Type} {driver : device.Device D} {now : time.Instant} {s : Stack R MB} {dev : D}
@@ -254,9 +267,5 @@ theorem lowerStepCalls_clocked {D : Type} {driver : device.Device D} {now : time
       exact firstAt.append last
 
 end Lower
-
-#print axioms frameCalls_clocked
-#print axioms PullCalls.clocked
-#print axioms lowerStepCalls_clocked
 
 end StackGlue.Poll

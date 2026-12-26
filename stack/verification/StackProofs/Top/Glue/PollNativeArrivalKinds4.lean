@@ -22,7 +22,7 @@ namespace StackGlue.Poll
 
 /-- The kinds of event an IPv4 packet that arrives makes, until its datagram is taken or refused. -/
 def _root_.FictionetSpec.Ip.Host.Whole.Ev.AtArrival4 : Whole.Ev → Prop
-  | .recv4 .. | .icmp4 .. | .frag4 .. | .discardOverlap4 .. | .dropFull4 .. | .dropReasm4 ..
+  | .recv4 .. | .icmp4 .. | .frag4 .. | .discardOverlap4 .. | .dropReasm4 ..
   | .completeReasm4 .. | .completeReasmIcmp4 .. | .releaseHeld ..
   | .handBack4 .. | .errorBack .. | .age .. | .outTooBig .. => True
   | _ => False
