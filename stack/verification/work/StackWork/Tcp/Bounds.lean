@@ -84,8 +84,8 @@ def singleRowIdleWakeBound : Nat := 3
 /-- `unblocked`: every row's deferral mark cleared, one walk over the `n` rows. -/
 def unblockedBound (n : Nat) : Nat := 23 * n + 4
 
-/-- `pull`: the clock stepped and one walk over the `n` rows for a report. -/
-def pullBound (n : Nat) : Nat := 5 * n + 6
+/-- `pull`: the clock stepped, once more where a row is deferred, and one walk over the `n` rows for a report. -/
+def pullBound (n : Nat) : Nat := 5 * n + 8
 
 /-- One row's `output.Conn.plan`: a fixed number of steps, walks over its `R`
 SACKed runs, and the path-retry walk: at most `S + 3` rounds (SND.MAX lies

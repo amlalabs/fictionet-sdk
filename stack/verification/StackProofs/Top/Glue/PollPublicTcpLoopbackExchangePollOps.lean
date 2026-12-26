@@ -147,7 +147,7 @@ theorem bare_ip_loopback_pull_phase_quiet
     simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair]
     unfold sockets.SocketSet.Insts.Fictionet_stackUpper.pull sockets.upper.SocketSet.pull_transports
       sockets.udp.UdpSockets.waiting
-    rw [tcp_pull_reports_quiet hTcpReports (.inr (Nat.zero_le _)), hUdpErr, hUdpCount]
+    rw [tcp_pull_reports_quiet hTcpReports (.inr (by rw [hQuiet.lastNow]; exact Nat.zero_le _)), hUdpErr, hUdpCount]
     simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte,
       Std.bind_ok, Std.uncurry_apply_pair, show decide (¬False) = true from rfl]
   unfold iface.InterfaceOf.pull_phase Stack.poll_maintenance_now
