@@ -58,13 +58,19 @@ structure TcpHostRest (mem : memory.Memory TM B G C O) (host : Tcp TM B G C O) :
     TcpRowRest mem (tcpRowsDeferred host) row ∧ (TcpClockHigh host → TcpRowSettled row)
 
 /-- Host facts every reached TCP state has: the clock is below its sentinel, the
-ring of owed resets has a place, and every row is sound. -/
+ring of owed resets has a place, every row is sound, and a half-open one with
+an unacknowledged SYN,ACK has a timer in the clock's lower half. -/
 structure TcpHostSound (mem : memory.Memory TM B G C O) (host : Tcp TM B G C O) : Prop where
   counted : ∃ count, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok count
   clock : host.clock.val < seq.FAR.val
   ring : ∃ s, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref host.owed = ok s ∧ 0 < s.length
   row : ∀ (i : Usize) row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows i = ok (some row) →
     TcpTop.RowSound row
+  armed : ∀ count (i : Usize) row,
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok count → i < count →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows i = ok (some row) →
+    row.incarnation.state = .SynReceived → row.incarnation.send.una < row.incarnation.send.max →
+    row.incarnation.timers.wake = seq.FAR → TcpClockHigh host
 
 section Walks
 

@@ -98,6 +98,7 @@ structure BareIpLoopbackConfigured (s0 next : iface.InterfaceOf R0 MB0)
   configGenNoAux : facade.aux_gen_set next.stack.config_gen false = ok next.stack.config_gen
   generationEq : next.stack.generation = next.stack.ip.host.six.changes
   turnEq : next.stack.turn = .First
+  lookupsEq : next.stack.lookups = .Last
   ipConfig : next.stack.ip.host.config = initStackIpConfig 1500#usize true next.stack.ip.host.config.ipv4_id_key
   ipV4Len : next.stack.ip.host.v4_len = 1#usize
   ipV4Head : next.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr
@@ -340,6 +341,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     source4, copiedV4, copiedV6, by rw [copiedAny, hCfgIp]; rfl,
     hSizes, hGenNz, hGenNoAux, hGenEq,
     by change outStack.turn = _; rw [copyTurn]; exact f.turnFirst,
+    (StackEffect.copied_keeps_lookups copied).trans (StackEffect.iface_new_lookups make),
     by change outStack.ip.host.config = _; rw [copyIp]; exact initStackIpConfig_own hCfgIp,
     by change outStack.ip.host.v4_len = _; rw [copyIp]; exact one,
     by change outStack.ip.host.v4.val[0]? = _; rw [copyIp]; exact head,

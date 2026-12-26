@@ -133,10 +133,7 @@ theorem egress_loop_keeps_installed_routes {isIp udpEmpty : Bool}
     · obtain ⟨⟨went, _, _, _, _⟩, hturn, hr⟩ := Library.bind_ok_inv hr; simp only [Std.uncurry_apply_pair] at hr
       obtain ⟨hr1, hcx1, hch1⟩ := hTurn hturn
       cases went with
-      | Sent | Full => cases Library.ok_inj hr; exact ⟨hr1, hcx1, hch1⟩
-      | Nothing =>
-        obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
-        cases Library.ok_inj hr; exact ⟨hr1, hcx1, hch1⟩
+      | Sent | Full | Nothing => cases Library.ok_inj hr; exact ⟨hr1, hcx1, hch1⟩
       | Retry =>
         obtain ⟨⟨lw, _, _⟩, hlow, hr⟩ := Library.bind_ok_inv hr; simp only [Std.uncurry_apply_pair] at hr
         have hr2 := hr1.trans (lower_step_keeps_installed_routes hlow)
@@ -170,7 +167,13 @@ theorem egress_loop_keeps_installed_routes {isIp udpEmpty : Bool}
       SameSettled s0.ifaceState.stack.ip out0.ifaceState.stack.ip ∧
         out0.ifaceState.cx = s0.ifaceState.cx ∧ out0.ifaceState.changed = s0.ifaceState.changed := by
     intro udpEmpty tcpIdle s0 out0 b0 ch0 res0 hp
-    refine hp.keeps (fun hp => ?_) fun _ kept => kept
+    refine hp.keeps {
+      lookups := fun turn kept => match turn with
+        | .turn .. => kept
+        | .told _ heard _ =>
+          ⟨kept.1.trans (SameFitted.of_reads fun _ => IpLayerTop.unblocked_reads heard).settled, kept.2⟩
+      textWaits := fun _ kept => kept
+      runTimers := fun _ kept => kept } fun hp => ?_
     cases hp with
     | full lower ended =>
       exact ⟨(lower_drain_keeps_installed_routes lower).trans (SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ended)).settled, rfl, rfl⟩

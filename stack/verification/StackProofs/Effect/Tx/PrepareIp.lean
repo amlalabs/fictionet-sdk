@@ -55,6 +55,16 @@ theorem askRetry_ran {s asked : Stack R MB} {request : fictionet_interface_packe
   · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj rest
     exact .inr ⟨rfl, rfl⟩
 
+/-- A turn that the lookups have stays theirs. -/
+theorem askRetry_keeps_now {s asked : Stack R MB} {request : fictionet_interface_packets.Frame U32}
+    {retry : Option layer.Retry} (ran : askRetry s request = ok (asked, retry)) (turn : s.lookups = .Now) :
+    asked.lookups = .Now := by
+  unfold askRetry at ran
+  rw [puts_off_eq, ite_eq_left turn, bind_ok] at ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  exact turn
+
 /-- The exact IP preparation, including Link retry and terminal refusal. -/
 theorem prepare_ip_eq (s : Stack R MB) :
     tx.Stack.prepare_ip s = (do
@@ -127,6 +137,64 @@ theorem prepare_ip_link {P : _ → Prop} {s next : Stack R MB} {step : Option tx
       obtain ⟨_, _, decided⟩ := Library.bind_ok_inv decided
       cases (Library.ok_pair_inj decided).1
       exact ⟨first, rfl⟩
+
+/-- What IP has after it prepared, and after it was told that its frame goes nowhere, it has after the stack's
+preparation of IP. -/
+theorem prepare_ip_ip {P : _ → Prop} {s next : Stack R MB} {step : Option tx.IpStep}
+    (ran : tx.Stack.prepare_ip s = ok (step, next))
+    (prepared : ∀ {offered ip}, ipPrepare R MB s.ip s.last_now = ok (offered, ip) → P ip)
+    (unsent : ∀ {ip why after}, P ip → ipUnsent R MB ip s.last_now why = ok after → P after) : P next.ip := by
+  rw [prepare_ip_eq] at ran
+  obtain ⟨⟨offered, _⟩, offers, ran⟩ := Library.bind_ok_inv ran
+  have first := prepared offers
+  cases offered with
+  | none => cases (Library.ok_pair_inj ran).2; exact first
+  | some _ =>
+    obtain ⟨⟨sending, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨⟨left, _⟩, decided, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, synced, ran⟩ := Library.bind_ok_inv ran
+    cases (Library.ok_pair_inj ran).2
+    cases Library.ok_inj ((sync_link_due_run left).symm.trans synced)
+    change P left.ip
+    cases sending with
+    | Now _ =>
+      obtain ⟨_, _, decided⟩ := Library.bind_ok_inv decided
+      obtain ⟨_, _, decided⟩ := Library.bind_ok_inv decided
+      cases (Library.ok_pair_inj decided).1
+      exact first
+    | Later =>
+      obtain ⟨⟨_, _⟩, wait, decided⟩ := Library.bind_ok_inv decided
+      cases (Library.ok_pair_inj decided).1
+      rcases askRetry_ran wait with ⟨_, _, rfl⟩ | ⟨rfl, _⟩ <;> exact first
+    | Never _ =>
+      obtain ⟨_, told, decided⟩ := Library.bind_ok_inv decided
+      cases (Library.ok_pair_inj decided).1
+      exact unsent first told
+
+/-- IP waits only for a frame that the link cannot head yet. -/
+theorem prepare_ip_waits {s next : Stack R MB} {retry : layer.Retry}
+    (ran : tx.Stack.prepare_ip s = ok (some (.DrainLink (some retry)), next)) :
+    ∃ request link, linkHeader s.link request = ok (.Later, link) := by
+  rw [prepare_ip_eq] at ran
+  obtain ⟨⟨offered, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+  cases offered with
+  | none => cases (Library.ok_pair_inj ran).1
+  | some _ =>
+    obtain ⟨⟨sending, _⟩, header, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, decided, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    have went := Option.some.inj (Library.ok_pair_inj ran).1
+    cases sending with
+    | Later => exact ⟨_, _, header⟩
+    | Now _ =>
+      obtain ⟨_, _, decided⟩ := Library.bind_ok_inv decided
+      obtain ⟨_, _, decided⟩ := Library.bind_ok_inv decided
+      cases Library.ok_inj decided
+      cases went
+    | Never _ =>
+      obtain ⟨_, _, decided⟩ := Library.bind_ok_inv decided
+      cases Library.ok_inj decided
+      cases went
 
 /-- An empty IP preparation updates IP alone and leaves the Link deadline cached. -/
 theorem prepare_ip_empty (s : Stack R MB) (ip : _)

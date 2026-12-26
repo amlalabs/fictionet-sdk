@@ -25,13 +25,22 @@ set_option autoImplicit false
 namespace LinkLayerForm
 
 variable {c₀ : _root_.Link.Calls.Config} {s s' : ArrayLink} {l l' : List LinkConfigEv} {h h' : LinkCrossed}
-  {cs : LinkConfigState} {t : Nat}
+  {cs : LinkConfigState} {t : Nat} {read : (Nat → Option Bool) → Nat → Option Bool}
 
-def Ahead (c₀ : _root_.Link.Calls.Config) (l : List LinkConfigEv) (t : Nat) : Prop :=
+/-- At every state the rules reach by the history `l`, nothing is overdue at `t`, whatever slack the timers have, when
+`read` gives what the device put off from what is on record. -/
+def AheadBy (read : (Nat → Option Bool) → Nat → Option Bool) (c₀ : _root_.Link.Calls.Config) (l : List LinkConfigEv)
+    (t : Nat) : Prop :=
   ∀ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs →
-    ∀ (slack : Nat) (deferrals : Nat → Option Bool),
-      ¬ ({ cs.state.nd with deferrals } : _root_.Link.Calls.NdState).Overdue
-        { effectiveConfig c₀ cs with timerSlack := slack } t
+    ∀ slack : Nat, ¬ ({ cs.state.nd with deferrals := read cs.state.nd.deferrals } : _root_.Link.Calls.NdState).Overdue
+      { effectiveConfig c₀ cs with timerSlack := slack } t
+
+/-- The same whatever the device put off. -/
+def Ahead (c₀ : _root_.Link.Calls.Config) (l : List LinkConfigEv) (t : Nat) : Prop :=
+  ∀ deferrals, AheadBy (fun _ => deferrals) c₀ l t
+
+theorem Ahead.by_ {read : (Nat → Option Bool) → Nat → Option Bool} (ahead : Ahead c₀ l t) : AheadBy read c₀ l t :=
+  fun cs => ahead (read cs.state.nd.deferrals) cs
 
 /-- The event asks for an anycast address. -/
 def asksAnycast : LinkConfigEv → Bool
@@ -73,31 +82,32 @@ theorem NoAnycast.own (none_ : NoAnycast l)
 
 /-- One state of the history speaks for all. -/
 theorem ahead_of_run (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
-    (ahead : ∀ (slack : Nat) (deferrals : Nat → Option Bool),
-      ¬ ({ cs.state.nd with deferrals } : _root_.Link.Calls.NdState).Overdue
-        { effectiveConfig c₀ cs with timerSlack := slack } t) : Ahead c₀ l t := by
-  intro cs' runs' slack deferrals overdue
+    (ahead : ∀ slack : Nat,
+      ¬ ({ cs.state.nd with deferrals := read cs.state.nd.deferrals } : _root_.Link.Calls.NdState).Overdue
+        { effectiveConfig c₀ cs with timerSlack := slack } t) : AheadBy read c₀ l t := by
+  intro cs' runs' slack overdue
   obtain ⟨settings, agree⟩ := linkConfigRuns_agree runs runs'
   have same : effectiveConfig c₀ cs' = effectiveConfig c₀ cs := by simp only [effectiveConfig, settings.1, settings.2]
   rw [same] at overdue
-  have moved : StateAgree { cs.state with nd := { cs.state.nd with deferrals } }
-      { cs'.state with nd := { cs'.state.nd with deferrals } } := { agree with deferrals_eq := rfl }
-  exact ahead slack deferrals ((moved.overdue_iff t).mpr overdue)
+  have moved : StateAgree { cs.state with nd := { cs.state.nd with deferrals := read cs.state.nd.deferrals } }
+      { cs'.state with nd := { cs'.state.nd with deferrals := read cs'.state.nd.deferrals } } :=
+    { agree with deferrals_eq := congrArg read agree.deferrals_eq }
+  exact ahead slack ((moved.overdue_iff t).mpr overdue)
 
 theorem ahead_of (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
     (timers : ¬ TimerPassed (effectiveConfig c₀ cs) cs.state.nd t) (answers : ¬ AnswerPassed cs.state.nd t) :
     Ahead c₀ l t :=
-  ahead_of_run runs fun _ _ overdue => (passed_of_overdue_under overdue).elim timers answers
+  fun _ => ahead_of_run runs fun _ overdue => (passed_of_overdue_under overdue).elim timers answers
 
 /-- What is ahead for a history is ahead for the one without the ticks a link starts with. -/
-theorem Ahead.left_out {start : List LinkConfigEv} (ahead : Ahead c₀ (start ++ l) t) (ticks : OnlyTicks start)
-    (late : TaughtLate c₀ l) (allowed : (linkConfigRfc c₀).Allowed (start ++ l)) : Ahead c₀ l t := by
+theorem AheadBy.left_out {start : List LinkConfigEv} (ahead : AheadBy read c₀ (start ++ l) t) (ticks : OnlyTicks start)
+    (late : TaughtLate c₀ l) (allowed : (linkConfigRfc c₀).Allowed (start ++ l)) : AheadBy read c₀ l t := by
   obtain ⟨cs, runs⟩ := allowed
   obtain ⟨cs', runs', rfl | ⟨-, -, -, unused, -⟩⟩ := ticks_left_out ticks late runs
   · exact ahead_of_run runs' (ahead _ runs)
-  · refine ahead_of_run runs' fun slack deferrals => ?_
+  · refine ahead_of_run runs' fun _ => ?_
     rw [unused]
-    exact start_not_overdue _ deferrals t
+    exact start_not_overdue _ _ t
 
 /-- With no row's deadline reached, nothing is overdue at the next time. -/
 theorem LinkConfigRel.ahead_of_quiet (rel : LinkConfigRel c₀ s l h) (rows : LinkLayerNdCore.RowsQuiet s)
@@ -136,7 +146,7 @@ theorem LinkConfigRel.ahead_of_wake {w : U64} (rel : LinkConfigRel c₀ s l h) (
 /-- Without IPv6 nothing is ever overdue. -/
 theorem DisabledV6EthConfigRel.ahead (rel : DisabledV6EthConfigRel c₀ s l h) : Ahead c₀ l t := by
   obtain ⟨cs, body⟩ := rel
-  intro cs' runs' slack deferrals overdue
+  intro _ cs' runs' _ overdue
   have off := (linkConfigRuns_agree body.runs runs').2.ipv6Disabled_eq
   rw [body.inv.q_ipv6_disabled] at off
   exact absurd overdue.1 (by change ¬ cs'.state.nd.ipv6Disabled = false; rw [← off]; decide)

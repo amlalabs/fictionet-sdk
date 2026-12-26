@@ -117,7 +117,7 @@ variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 `AUX_GEN_BIT` in `config_gen`. -/
 theorem copied_preserves_layers {s s' : Stack R MB} (h : Stack.copied s = ok s') :
     s'.link = s.link ∧ s'.ip = s.ip ∧ s'.turn = s.turn ∧
-    s'.last_now = s.last_now ∧ s'.link_due = s.link_due ∧
+    s'.last_now = s.last_now ∧ s'.link_due = s.link_due ∧ s'.lookups = s.lookups ∧
     facade.has_aux_flag s'.config_gen = ok false := by
   have marked := stack_copied_config_gen_marked h
   unfold Stack.copied at h
@@ -130,7 +130,7 @@ theorem copied_preserves_layers {s s' : Stack R MB} (h : Stack.copied s = ok s')
   obtain ⟨s6, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨count, _, h⟩ := Library.bind_ok_inv h
   obtain rfl := Library.ok_inj h
-  exact ⟨rfl, rfl, rfl, rfl, rfl, marked.2⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, marked.2⟩
 
 /-- `Stack.sync6` is a pure stutter on `Poll.Related`, keeps `last_now`,
 `link_due`, and `turn`, and produces a clean `config_gen` whenever it reports
@@ -156,7 +156,7 @@ theorem sync6_related
     obtain ⟨s1, hcop, hsync⟩ := Library.bind_ok_inv hsync
     rw [ok.injEq, Prod.mk.injEq] at hsync
     obtain ⟨rfl, rfl⟩ := hsync
-    obtain ⟨hl, hip, ht, hnow, hdue, haux⟩ := copied_preserves_layers hcop
+    obtain ⟨hl, hip, ht, hnow, hdue, _, haux⟩ := copied_preserves_layers hcop
     refine ⟨hl, hip, ht, hnow, hdue, fun _ => haux,
       Related.frame related id (by simp [joinedView, hl, hip, ht])⟩
 
@@ -178,7 +178,7 @@ theorem stack_configure_return_fields
   | true =>
     obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
     obtain ⟨_, _, clockEq, turnEq⟩ := stages.returned_layers
-    obtain ⟨_, _, _, _, _, clean⟩ := copied_preserves_layers stages.copy
+    obtain ⟨_, _, _, _, _, _, clean⟩ := copied_preserves_layers stages.copy
     have deadline := stages.deadline
     rw [StackEffect.sync_link_due_eq] at deadline
     refine ⟨(fun impossible => by cases impossible), fun _ => ⟨turnEq, clockEq, ?_⟩⟩

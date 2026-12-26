@@ -67,6 +67,7 @@ stops after the next UDP prepare reports an empty send queue. -/
 theorem bare_ip_loopback_egress_sends_one {R MB : Usize} (s next : iface.InterfaceOf R MB)
     (ss sent : AppVecSockets) (stamp : time.Instant) (frame : Slice U8)
     (lower : BareIpLoopbackLowerIdle s.stack) (first : s.stack.turn = .First)
+    (last : next.stack.lookups = .Last)
     (tcpIdle : OwnedTcpIdle ss.tcp.host) (due : ss.tcp.due_at = 0#u64)
     (input : ss.tcp.input = true) (noError : ss.udp.udp.send_error = none)
     (waiting : sockets.udp.UdpSockets.waiting udpMemory ss.udp = ok true)
@@ -128,9 +129,10 @@ theorem bare_ip_loopback_egress_sends_one {R MB : Usize} (s next : iface.Interfa
         s stamp ⟨[], none⟩ { ss with tcp := clocked.tcp, udp := ss.udp } (true, true) false =
         ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := turnRun
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
-    simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn, StackEffect.quiet_eq,
-      StackEffect.goesOn_later (udp := udpMemory) (udp_step_sent_owes_nothing send lower.icmpEmpty lower.noNotices)
-        rests (by decide)]
+    simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn,
+      StackEffect.quiet_last (set := { sent with tcp := tcpAfter }) last
+      (StackEffect.goesOn_later (udp := udpMemory)
+        (udp_step_sent_owes_nothing send lower.icmpEmpty lower.noNotices) rests (by decide))]
   have readTime : Stack.impl.last_now s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
   have drain := lower.drain bareIpLoopbackDevice s stamp ⟨[], none⟩ false
   simp [iface.egress.InterfaceOf.egress_loop, iface.egress.InterfaceOf.egress_with_udp,

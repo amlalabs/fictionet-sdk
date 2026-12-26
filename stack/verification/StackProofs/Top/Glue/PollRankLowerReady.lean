@@ -38,7 +38,7 @@ private theorem prepare_lower_ip_quiet {s mid : Stack R MB} (run : tx.Stack.prep
     obtain ⟨⟨left, res⟩, answered, prepares⟩ := Library.bind_ok_inv prepares
     simp only [Std.uncurry_apply_pair] at prepares
     obtain ⟨synced, sync, prepares⟩ := Library.bind_ok_inv prepares
-    obtain ⟨_, ipIs, clockIs⟩ := sync_link_due_frame sync
+    obtain ⟨_, ipIs, clockIs⟩ := StackEffect.sync_link_due_frame sync
     cases Library.ok_inj prepares
     cases sending with
     | Now header =>

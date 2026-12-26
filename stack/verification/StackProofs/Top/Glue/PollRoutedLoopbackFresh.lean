@@ -25,6 +25,7 @@ structure RoutedFreshStack (s : Stack R0 MB0) : Prop where
   linkClock : Machines.callNow s.last_now ≤ s.link.now
   ipNow : s.ip.host.now = 0#u64
   turn : s.turn = .First
+  lookups : s.lookups = .Last
   reassembly : s.ip.reasm.earliest = core.num.U64.MAX
   resolution : s.ip.host.want_wake = core.num.U64.MAX
   noPmtu4 : s.ip.host.has_pmtu4 = false
@@ -139,6 +140,7 @@ theorem routed_loopback_fresh (s : iface.InterfaceOf R0 MB0)
       · exact le_of_not_gt ‹_›
     ipNow := ipNow
     turn := made.turnFirst
+    lookups := StackEffect.iface_new_lookups make
     reassembly := reassembly
     resolution := resolution
     noPmtu4 := noPmtu4

@@ -24,10 +24,27 @@ namespace StackGlue.Poll
 
 variable {TM B G C O : Type}
 
-/-- A resting host with the facts of a reached TCP state. -/
+/-- A resting host with the facts of a reached TCP state. Its half-open connections wait for no acknowledgment of
+their SYN,ACK. -/
 structure TcpHostIdle (mem : memory.Memory TM B G C O) (host : Tcp TM B G C O) : Prop where
   rest : TcpHostRest mem host
   sound : TcpHostSound mem host
+  acked : ∀ count (i : Usize) row,
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok count → i < count →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows i = ok (some row) →
+    row.incarnation.state = .SynReceived → ¬ row.incarnation.send.una < row.incarnation.send.max
+
+/-- A resting host has no timer, so a SYN,ACK can be unacknowledged in the clock's upper half alone, where a row at
+rest has nothing outstanding. -/
+theorem TcpHostIdle.of_rest {mem : memory.Memory TM B G C O} {host : Tcp TM B G C O} (rest : TcpHostRest mem host)
+    (sound : TcpHostSound mem host) : TcpHostIdle mem host := by
+  refine ⟨rest, sound, fun count i row counted inside read halfOpen outstanding => ?_⟩
+  obtain ⟨still, settled⟩ := rest.rows count i row counted inside read
+  rcases settled (sound.armed count i row counted inside read halfOpen outstanding still.wake) with
+    closed | listens | ⟨-, none_, -⟩
+  · exact nomatch halfOpen.symm.trans closed
+  · exact nomatch halfOpen.symm.trans listens
+  · exact none_ outstanding
 
 section Rows
 
@@ -91,8 +108,16 @@ theorem TcpHostIdle.of_rows {host next : Tcp TM B G C O} (idle : TcpHostIdle mem
     (fewer : tcpRowsDeferred next = true → tcpRowsDeferred host = true)
     (high : TcpClockHigh next → TcpClockHigh host) (clock : next.clock.val < seq.FAR.val) :
     TcpHostIdle mem next := by
+  have acked : ∀ count (i : Usize) row, (rowOps).count next.rows = ok count → i < count →
+      (rowOps).row next.rows i = ok (some row) → row.incarnation.state = .SynReceived →
+      ¬ row.incarnation.send.una < row.incarnation.send.max := fun count i row read lt readRow => by
+    obtain ⟨old, oldRead, reported⟩ := rows.row i row readRow
+    have := idle.acked count i old (rows.count.symm.trans read) lt oldRead
+    cases reported <;> exact this
   refine ⟨⟨owed.trans idle.rest.owed, fun count i row read lt readRow => ?_⟩,
-    ⟨idle.sound.counted.imp fun _ read => rows.count.trans read, clock, by rw [ring]; exact idle.sound.ring, fun i row readRow => ?_⟩⟩
+    ⟨idle.sound.counted.imp fun _ read => rows.count.trans read, clock, by rw [ring]; exact idle.sound.ring,
+      fun i row readRow => ?_, fun count i row read lt readRow halfOpen outstanding _ =>
+        absurd outstanding (acked count i row read lt readRow halfOpen)⟩, acked⟩
   · obtain ⟨old, oldRead, reported⟩ := rows.row i row readRow
     obtain ⟨rest, settled⟩ := idle.rest.rows count i old (rows.count.symm.trans read) lt oldRead
     exact ⟨reported.rest mem fewer rest, fun h => reported.row_settled (settled (high h))⟩

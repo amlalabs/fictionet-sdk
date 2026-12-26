@@ -82,38 +82,11 @@ private theorem prepare_link_keeps_ip {s mid : Stack R MB} {o : Option tx.LinkPl
 private theorem prepare_ip_keeps_ip_property (keep : IpLowerKeeper P) {s mid : Stack R MB} {o : Option tx.IpStep}
     (h : tx.Stack.prepare_ip s = ok (o, mid)) :
     IpKept P s.ip mid.ip ∧ ((∃ retry, o = some (.DrainLink (some retry))) → s.link.medium ≠ .Ip) := by
-  unfold tx.Stack.prepare_ip at h
-  obtain ⟨⟨oi, ip1⟩, hprep, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  have h1 := keep.prepare hprep
-  cases oi with
-  | none => cases Library.ok_pair_inj h with | intro same out => cases same; cases out; exact ⟨h1, nofun⟩
-  | some _ =>
-    obtain ⟨⟨sending, _⟩, header, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h
-    obtain ⟨⟨_, ip2, went⟩, hbranch, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h
-    have h2 : IpKept P s.ip ip2 ∧ ((∃ retry, went = .DrainLink (some retry)) → s.link.medium ≠ .Ip) := by
-      cases sending with
-      | Now _ =>
-        dsimp only at hbranch; pop hbranch; pop hbranch
-        simp only [ok.injEq, Prod.mk.injEq] at hbranch
-        obtain ⟨-, rfl, rfl⟩ := hbranch; exact ⟨h1, nofun⟩
-      | Later =>
-        dsimp only at hbranch; pop2 hbranch
-        simp only [ok.injEq, Prod.mk.injEq] at hbranch
-        obtain ⟨-, rfl, -⟩ := hbranch
-        exact ⟨h1, fun _ bare => bare_link_ne_later s _ _ bare header⟩
-      | Never why =>
-        dsimp only at hbranch
-        obtain ⟨_, huns, hbranch⟩ := Library.bind_ok_inv hbranch
-        simp only [ok.injEq, Prod.mk.injEq] at hbranch
-        obtain ⟨-, rfl, rfl⟩ := hbranch
-        exact ⟨h1.trans (keep.unsent (now := s.last_now) (why := why) huns), nofun⟩
-    obtain ⟨_, hsync, h⟩ := Library.bind_ok_inv h
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-    rw [sync_link_due_preserves_ip hsync]
-    exact ⟨h2.1, fun ⟨retry, put⟩ => h2.2 ⟨retry, Option.some.inj put⟩⟩
+  refine ⟨StackEffect.Tx.prepare_ip_ip h keep.prepare fun {_ why _} kept unsent =>
+    kept.trans (keep.unsent (now := s.last_now) (why := why) unsent), ?_⟩
+  rintro ⟨_, rfl⟩ bare
+  obtain ⟨_, _, later⟩ := StackEffect.Tx.prepare_ip_waits h
+  exact bare_link_ne_later s _ _ bare later
 
 private theorem prepare_lower_ip_keeps_ip_property (keep : IpLowerKeeper P) {s mid : Stack R MB} {o : Option tx.LowerStep}
     (deferral : DeferralKeeps s.link.medium P)

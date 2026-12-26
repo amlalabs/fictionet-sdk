@@ -46,20 +46,23 @@ theorem LinkConfigRel.rests_of_prepare (rel : LinkConfigRel c₀ s l h) (run : l
   omega
 
 /-- Choosing the station of the next hop writes the hint alone. -/
-private theorem sent_inv {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {answer : SendTo}
-    (inv : StateInv c s q) (sent : Link.send_to Mem s rq = ok (answer, mid)) : StateInv c mid q := by
-  obtain ⟨_, header⟩ := LinkEffect.header_of_send_to Mem _ _ _ _ sent
+private theorem header_inv {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {answer}
+    (inv : StateInv c s q) (header : linkLayer.header s rq = ok (answer, mid)) : StateInv c mid q := by
   obtain ⟨frame, coherent⟩ := LinkLayerArp.header_preserves_coherent (.of_stateInv inv) header
   rw [frame]
   exact LinkLayerArp.stateInv_with_hint inv _ (by rwa [← frame])
 
-theorem TimersRest.send_to {answer : SendTo} (rests : TimersRest s t)
-    (sent : Link.send_to Mem s rq = ok (answer, mid)) : TimersRest mid t := by
-  obtain ⟨_, header⟩ := LinkEffect.header_of_send_to Mem _ _ _ _ sent
+theorem TimersRest.header {answer} (rests : TimersRest s t) (header : linkLayer.header s rq = ok (answer, mid)) :
+    TimersRest mid t := by
   have frame := LinkEffect.header_frame Mem header
-  refine rests.imp ?_ (.imp ?_ fun ⟨here, rows, c, q, inv⟩ => ⟨?_, rows.unread ?_, c, q, sent_inv inv sent⟩)
+  refine rests.imp ?_ (.imp ?_ fun ⟨here, rows, c, q, inv⟩ => ⟨?_, rows.unread ?_, c, q, header_inv inv header⟩)
   all_goals rw [frame]
   all_goals first | exact id | exact here | rfl
+
+theorem TimersRest.send_to {answer : SendTo} (rests : TimersRest s t)
+    (sent : Link.send_to Mem s rq = ok (answer, mid)) : TimersRest mid t :=
+  let ⟨_, header⟩ := LinkEffect.header_of_send_to Mem _ _ _ _ sent
+  rests.header header
 
 /-- Writing the frame for the station `send_to` chose. A neighbor whose entry was STALE starts its DELAY now. -/
 theorem TimersRest.wrap_resolved {mac : Std.Array U8 6#usize} {out out' : Slice U8} (rests : TimersRest s t)
@@ -80,7 +83,7 @@ theorem TimersRest.wrap_resolved {mac : Std.Array U8 6#usize} {out out' : Slice 
     obtain ⟨-, -, _, _, inv⟩ := (rests.resolve_left (by simp [ethernet])).resolve_left small
     have answer := (LinkEffect.send_to_header Mem _ _ _ _ (LinkLayerArp.ethernet_send_to_prepared ethernet sent)).2
     obtain ⟨used, other⟩ := LinkLayerTop.header_v6_usable inv hop (LinkEffect.header_answer_of_ok Mem _ _ _ _ answer)
-    obtain ⟨_, _, _, _, _, _, post⟩ := LinkLayerNdCore.wrapping6_spec (sent_inv inv sent) (Machines.callNow t) _ out
+    obtain ⟨_, _, _, _, _, _, post⟩ := LinkLayerNdCore.wrapping6_spec (header_inv inv header) (Machines.callNow t) _ out
       used other
     obtain rfl := Library.ok_inj (post.run.symm.trans wrapped)
     exact .inr (.inr ⟨here.trans step.clock.not_back,
@@ -106,7 +109,7 @@ theorem Ahead.not_missed {cs : LinkConfigState} {t t' : Nat} (ahead : Ahead c₀
   rcases settled with finishes | missed | ⟨overdue, -⟩
   · exact finishes.recoverable runs
   · exact absurd can (linkConfig_missedDeadline_not_recoverable runs missed t')
-  · exact absurd overdue (ahead cs runs _ _)
+  · exact absurd overdue (ahead _ cs runs _)
 
 #print axioms LinkConfigRel.rests_of_prepare
 #print axioms TimersRest.wrap_resolved
