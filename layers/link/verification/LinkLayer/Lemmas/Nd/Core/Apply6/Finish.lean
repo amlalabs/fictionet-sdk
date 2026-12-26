@@ -110,7 +110,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         have hs5_due := sooner ready s4.due
         have hrow {w} (wanted : place.want_ns = w) : { place with want_ns := w } = place := by rw [← wanted]
         refine ⟨{ s4 with due := if ready < s4.due then ready else s4.due }, fun K => ?_, rfl, ?_, ?_, fun _ => ?_⟩
-        · simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hrow hwn, hready, schedule_spec s4 ready]
+        · simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hrow hwn, hready, schedule_spec s4 ready]
         all_goals dsimp only; omega
     obtain ⟨s5, hs5_exec, hs5_eq, hs5_due_s, hs5_due_dl, hs5_due_ns⟩ := hsch2
     -- Repair `owed_nd_rel` via `resolve_owed_na_repair_spec`!

@@ -33,10 +33,10 @@ theorem SimProgress.finish (step : SimProgress c dom rdom q t es q') (post : Sim
 theorem SimFinishPost.started {now : Nat} (behind : q.arp.clock ≤ t) (later : now ≤ t)
     (on : q.nd.ipv6Disabled = false) (missed : q.nd.missedDeadline = false) (settled : ¬ q.nd.Overdue c t)
     (post : SimFinishPost c (started q t false) t ext fin) : SimFinishPost c q now (startEvents q.nd t ++ ext) fin where
-  own := own_append (by simp [startEvents, putOffs, _root_.Link.Calls.rfc, Machines.Rfc.Own]) post.own
+  own := own_append (fun e member => by
+    rcases mem_startEvents member with rfl | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl⟩) post.own
   from_at := from_mono later (from_append (fun e member t' time => by
-    simp only [startEvents, putOffs, List.mem_cons, List.mem_map] at member
-    rcases member with rfl | ⟨_, _, rfl⟩ <;> exact (Option.some.inj time).le) post.from_at)
+    rcases mem_startEvents member with rfl | ⟨_, _, rfl⟩ <;> exact (Option.some.inj time).le) post.from_at)
   runs := runs_append (runs_started behind on (by simp [_root_.Link.Calls.missedAt, missed, settled])) post.runs
   done := post.done
 
@@ -135,7 +135,7 @@ theorem sim_finish (knownSources : c.answerOnlyKnownNs = true) (hroom : ∀ k, c
   have later : t ≤ next := Nat.le_max_left _ _
   obtain ⟨es, q', step⟩ := sim_fires hroom (si.started later settled) told answered (Nat.le_max_right _ _)
     (by rw [simDeadlines_started si]; exact listMin_mem _ none_)
-  obtain ⟨ext, fin, post⟩ := goes_on rfl step
+  obtain ⟨ext, fin, post⟩ := goes_on (q₁ := started q next false) rfl step
   exact ⟨_, fin, post.started (si.clock_le.trans later) later si.ipv6_enabled si.missed_false settled⟩
 
 end LinkLayerProgress
