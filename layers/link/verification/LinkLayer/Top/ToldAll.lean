@@ -33,7 +33,7 @@ namespace ToldAll
 theorem address4 {asked} (told : ToldAll a) (ran : Link.address4 Mem a asked = ok b) : ToldAll b :=
   have keeps := address4_keeps_parts Mem ran
   ⟨told.called.address4 ran, (keeps.medium (by decide)).trans told.ethernet,
-    fun address owed => told.none_owed address (owed.of_keeps keeps)⟩
+    fun address owed => told.none_owed address (show _ ∈ toldUp a from told_of_keeps keeps ▸ owed)⟩
 
 theorem set_ipv4_broadcasts {addresses} (told : ToldAll a) (ran : Link.set_ipv4_broadcasts Mem a addresses = ok b) :
     ToldAll b := by
