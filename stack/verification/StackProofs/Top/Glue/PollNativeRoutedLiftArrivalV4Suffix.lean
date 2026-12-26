@@ -111,7 +111,7 @@ variable {c₀ : Config} {g4 : List U32} {g6 : List U128} {st : IpEvolvedState} 
   {es es' : List IpNativeRoutedEv} {q1 q2 : Whole.State} {ev : IpNativeRoutedEv}
 
 theorem RoutedV4Suffix.nil : RoutedV4Suffix c₀ st n0 t [] n0 st.q :=
-  ⟨.nil rfl, fun _ no => absurd no List.not_mem_nil,
+  ⟨.nil rfl, fun _ no => absurd no List.not_mem_nil, fun _ no => absurd no List.not_mem_nil,
     Or.inl ⟨rfl, fun _ no => absurd no List.not_mem_nil⟩⟩
 
 theorem RoutedV4Suffix.append (first : RoutedV4Suffix c₀ st n0 t es n1 q1)
@@ -295,7 +295,7 @@ theorem RoutedV4Suffix.close
           (.evolved (.normal (.age s'.host.now.val k4 k6))) { st with q := qa } :=
         base.normal inv.six inv.gateway4 inv.loopback inv.timeout4 (by simp [Whole.Ev.Reconfig]) step
       have suffixAge := RoutedV4Suffix.at_clock (st := { st with q := q }) (n0 := s'.host.now.val) (t := t) native
-        (by rw [← atClock]; rfl)
+        (by intro no; cases no) (by rw [← atClock]; rfl)
       rw [← atClock] at suffixAge ⊢
       exact suffixAge
     refine ⟨_, qa, suffix.append aging, .one rfl rfl rfl rfl,
@@ -304,23 +304,5 @@ theorem RoutedV4Suffix.close
     unfold NoStaleRoute4 at *
     rw [routes]
     exact fresh
-
-#print axioms RoutedV4Base.at_state
-#print axioms RoutedV4Base.mtu
-#print axioms RoutedV4Base.config
-#print axioms RoutedV4Base.normal
-#print axioms RoutedV4Suffix.nil
-#print axioms RoutedV4Suffix.append
-#print axioms RoutedV4Suffix.untimed
-#print axioms RoutedV4Suffix.at_clock
-#print axioms RoutedV4Suffix.one
-#print axioms RoutedV4Suffix.after_le
-#print axioms RoutedV4Obs.append
-#print axioms RoutedV4Obs.quiet
-#print axioms RoutedV4Obs.after
-#print axioms RoutedV4Obs.nil
-#print axioms RoutedV4Obs.one
-#print axioms RoutedV4Suffix.latest
-#print axioms RoutedV4Suffix.close
 
 end StackGlue.Poll

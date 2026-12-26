@@ -84,12 +84,12 @@ theorem routed_v4_fragment_arrival
   have clean1 : IpNativeStaticRoutes6Clean r6 q0.paths := by rw [paths0]; exact ready.clean6
   have preSuffix : RoutedV4Suffix c₀ st s.host.now.val t pre s1.host.now.val q0 ∧
       RoutedV4Obs c₀ pre [] [] [] ∧ (q0.aged = s1.host.now.val ∨ s1.host.now.val = t) := by
-    refine ⟨⟨ruled, fun ev member => .inr (before.quiet ev member).2.2.2.2, ?_⟩,
+    refine ⟨⟨ruled, fun ev member => IpNativeRoutedEv.preservesSix_of_time_some (before.quiet ev member).2.2.2.2,
+        fun ev member => .inr (before.quiet ev member).2.2.2.2, ?_⟩,
       ⟨List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).1,
         List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).2.1,
         List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).2.2.1,
         List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).2.2.2.1⟩, ?_⟩
-    · exact IpNativeRoutedEv.preservesSix_of_time_some (before.quiet _ member).2.2.2.2
     · cases pre with
       | nil => exact .inl ⟨by rw [(before.none_ended rfl).1], fun _ no => nomatch no⟩
       | cons ev rest => exact .inr ⟨before.now_eq (by simp), ev, List.mem_cons_self, (before.quiet ev List.mem_cons_self).2.2.2.2⟩
@@ -199,7 +199,7 @@ theorem routed_v4_fragment_arrival
         (.evolved (.normal (.age s'.host.now.val keep4 keep6))) { st with q := qa } :=
       base.normal six1 (lbto step).2.2 (lbto step).1 (lbto step).2.1 (by simp [Whole.Ev.Reconfig]) ageStep
     have suffixA := suffix1.append (.at_clock (n0 := t) (st := { st with q := q1 }) ageNative
-      (by rw [clock]; rfl))
+      (by intro no; cases no) (by rw [clock]; rfl))
     have obsA := obs1.quiet (.one (ev := .evolved (.normal (.age s'.host.now.val keep4 keep6))) rfl rfl rfl rfl)
     have reasmA : qa.reasm = q1.reasm := by rw [shape]
     have routesA : qa.paths.routes = q1.paths.routes := by rw [shape]
