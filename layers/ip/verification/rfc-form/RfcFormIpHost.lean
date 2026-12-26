@@ -570,7 +570,9 @@ reassembly timeout are set by calls (`Ev.setGateway4`, `Ev.setLoopback`,
 IPv6 default router, IPv4 default gateway, loopback setting and timeout in
 milliseconds (`hostAt`), and the addresses and router, the gateway, the loopback
 setting and the timeout configured at the start (`six₀`, `gateway4₀`,
-`loopback₀`, `timeout4₀`). -/
+`loopback₀`, `timeout4₀`). `slots₀` is how many datagrams the host reassembles at
+once: which reassembly a full table gives up depends on it (`State.keep`), so a
+log is read with the host's own number. -/
 structure Hosts where
   hostAt : List (List UInt8 × Nat) → Option (List UInt8) → Option (List UInt8) → Bool → Nat →
     HostConfig
@@ -578,6 +580,7 @@ structure Hosts where
   gateway4₀ : Option (List UInt8)
   loopback₀ : Bool
   timeout4₀ : Nat
+  slots₀ : Nat
 
 /-- The IPv6 address `a` is on the network of `cidr`. -/
 def onPrefix6 (a : List UInt8) (cidr : List UInt8 × Nat) : Bool :=
@@ -593,9 +596,11 @@ def Hosts.now (H : Hosts) (q : State) : HostConfig :=
   { host with onLink6 := fun a => host.onLink6 a || q.six.configured.any fun e => onPrefix6 a e.cidr }
 
 /-- The host starts with the configured IPv6 addresses and default router, IPv4
-default gateway, loopback setting and reassembly timeout. -/
+default gateway, loopback setting and reassembly timeout, and with its number of
+reassembly places. -/
 def Hosts.Start (H : Hosts) (q : State) : Prop :=
-  q.six = H.six₀ ∧ q.gateway4 = H.gateway4₀ ∧ q.loopback = H.loopback₀ ∧ q.timeout4 = H.timeout4₀
+  q.six = H.six₀ ∧ q.gateway4 = H.gateway4₀ ∧ q.loopback = H.loopback₀ ∧ q.timeout4 = H.timeout4₀ ∧
+    q.slots = H.slots₀
 
 /-- A frame IP owes, from a source it may still send from: an address it holds,
 or, for an MLDv2 report, the unspecified address (RFC 3810 5.2.13: "the

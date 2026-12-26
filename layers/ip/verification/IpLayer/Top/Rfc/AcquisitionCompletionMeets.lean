@@ -152,7 +152,7 @@ theorem ip_meets_rfc_with_acquisition
             config.reassembly_timeout_ms config.loopback
             (addrs4.val.map fun e => (e.address, e.«prefix»))
             (addrs6.val.map fun e => (e.address, e.«prefix»))
-            groups4.val groups6.val) RfcFormIpReading.ipHostChoices))
+            groups4.val groups6.val limits.slots.val) RfcFormIpReading.ipHostChoices))
         RfcFormIpReading.ipReadingWithCompletion
         RfcFormIpReading.ipMaxPacketLen
         RfcFormIpReading.ipBack

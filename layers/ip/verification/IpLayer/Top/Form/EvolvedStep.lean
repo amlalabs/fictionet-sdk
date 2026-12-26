@@ -75,7 +75,7 @@ inductive IpEvolvedEv where
 /-- Reference `Whole.whole` observations (independent of `Hosts` and `Choices`). -/
 private abbrev refWhole (c₀ : Config) :
     Machines.Rfc Whole.Ev Whole.Below Whole.Up Whole.FromTransport Whole.Down :=
-  Whole.whole (hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) ipChoices
+  Whole.whole (hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩ 1) ipChoices
 
 def ipEvolvedBelow (c₀ : Config) : IpEvolvedEv → List Whole.Below
   | .normal ev | .routed ev _ _ _ | .taken ev _ _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ _
@@ -112,13 +112,14 @@ def ipEvolvedTime (c₀ : Config) : IpEvolvedEv → Option Nat
 
 /-- Initial state predicate for `ipEvolvedRfc`: `g4` and `g6` are the groups joined at the
 start; the RFC state starts as IP's host of `c₀` does (`Whole.Hosts.Start`: the IPv6 table of
-`six₀`, `c₀`'s loopback setting and reassembly timeout), with the places `six₀` names. -/
+`six₀`, `c₀`'s loopback setting and reassembly timeout), with the places `six₀` names, for
+addresses and for datagrams in reassembly. -/
 def ipEvolvedStart (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop) (st : IpEvolvedState) : Prop :=
   (st.gateway4 = c₀.gateway4 ∧ st.anyIp = c₀.any_ip ∧ st.groups4 = g4 ∧ st.groups6 = g6 ∧
     st.timeout4 = c₀.reassembly_timeout_ms ∧ st.places6 = six₀.places) ∧
   st.addrs4 = e4₀ ∧ st.routes4 = [] ∧ st.routes6 = [] ∧
-  Whole.State.Initial st.q ∧ (hostsOfConfig c₀ c₀.gateway4 e4₀ g4 g6 six₀.table).Start st.q ∧ ctor st.q
+  Whole.State.Initial st.q ∧ (hostsOfConfig c₀ c₀.gateway4 e4₀ g4 g6 six₀.table six₀.slots).Start st.q ∧ ctor st.q
 
 /-- Valid ICMPv4 Time Exceeded reply frames for a retained IPv4 reassembly zero-fragment
 under live IPv4 static routes `r4` at time `now`. The error's quote is whole, or cut because the

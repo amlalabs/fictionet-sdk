@@ -10,10 +10,13 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 /-- The IPv6 side of the host as it is made: its table, and how many addresses it has places for,
-the limit the user gives (`Limits::addresses6`; `Ip::new` refuses a shorter arena). -/
+the limit the user gives (`Limits::addresses6`; `Ip::new` refuses a shorter arena). `slots` is the
+other limit the rules read: how many datagrams of either family the host reassembles at once
+(`Limits::slots`). -/
 structure StartSix where
   table : Whole.Six
   places : Nat
+  slots : Nat
 
 /-- The table with what the link's report `ev` says. Of an address (`Whole.Six.report`): "Once an
 address is determined to be unique, it may be assigned to an interface" (RFC 4862 5.4), a duplicate
