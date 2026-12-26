@@ -1,11 +1,11 @@
 import IpLayer.Top.Runs.CachedRoutes
 import IpLayer.Top.Runs.Routed
 
-/-! # Every run of a record has the same IPv4 next hops
+/-! # Every run of a record has the same next hops
 
 IP keeps one IPv4 Redirect at a time, and no route of a packet it sent. So a record in which no packet sent leaves a
-route and the link reports no failed transmission says which IPv4 route the host keeps (`Keeps4`): two runs of it keep
-the same one, and give every IPv4 path the same first hops (`same_hops4`). -/
+route and the link reports no failed transmission says which route the host keeps (`Keeps4`): two runs of it keep
+the same one, and give every path the same first hops (`same_hops`). -/
 
 open Aeneas.Std
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -15,51 +15,52 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-/-- `route` is the one IPv4 route the host keeps, if it keeps one, and no router counts as failed. -/
+/-- `route` is the one route the host keeps, if it keeps one, it is of an IPv4 path, and no router counts as failed. -/
 structure Keeps4 (route : Option RouteEntry) (st : HostPaths) : Prop where
-  entry : ∀ e, e.key.ipv6 = false → (e ∈ st.routes ↔ route = some e)
+  entry : ∀ e, e ∈ st.routes ↔ route = some e
+  four : ∀ e, route = some e → e.key.ipv6 = false
   alive : st.failed = []
 
 variable {cfg : HostConfig} {a a' b b' st st' : HostPaths} {route : Option RouteEntry} {k : PathKey} {hop : List UInt8}
 
-theorem Keeps4.find (keeps : Keeps4 route st) (v4 : k.ipv6 = false) :
+theorem Keeps4.find (keeps : Keeps4 route st) :
     st.route k = route.filter (decide <| ·.key = k) := by
   cases found : st.route k with
   | some e =>
     have key : e.key = k := by simpa using List.find?_some found
-    simp [(keeps.entry e (key ▸ v4)).mp (List.mem_of_find?_eq_some found), Option.filter, key]
+    simp [(keeps.entry e).mp (List.mem_of_find?_eq_some found), Option.filter, key]
   | none =>
     refine (Option.filter_eq_none_iff.mpr fun e is => ?_).symm
     intro key
     have key : e.key = k := of_decide_eq_true key
-    exact List.find?_eq_none.mp found e ((keeps.entry e (key ▸ v4)).mpr is) (decide_eq_true key)
+    exact List.find?_eq_none.mp found e ((keeps.entry e).mpr is) (decide_eq_true key)
 
 theorem Keeps4.of_same (keeps : Keeps4 route st) (same : SameRouting st st') : Keeps4 route st' :=
-  ⟨fun e v4 => by rw [same.routes, keeps.entry e v4], same.failed.trans keeps.alive⟩
+  ⟨fun e => by rw [same.routes, keeps.entry e], keeps.four, same.failed.trans keeps.alive⟩
 
 private theorem Keeps4.replaceable (one : Keeps4 route a) (two : Keeps4 route b) (six : Bool) (g : List UInt8) :
     Replaceable cfg a six g ↔ Replaceable cfg b six g := by
   unfold Replaceable; rw [one.alive, two.alive]
 
-/-- Two hosts that keep the same IPv4 route give an IPv4 path the same first hops. -/
+/-- Two hosts that keep the same route give a path the same first hops. -/
 theorem Keeps4.next_hop (one : Keeps4 route a) (two : Keeps4 route b) {r4 : List routes.Route4}
-    {r6 : List routes.Route6} {now : Nat} (v4 : k.ipv6 = false) (first : OrderedFirstHopWithStatic cfg r4 r6 a now k hop) :
+    {r6 : List routes.Route6} {now : Nat} (first : OrderedFirstHopWithStatic cfg r4 r6 a now k hop) :
     OrderedFirstHopWithStatic cfg r4 r6 b now k hop := by
-  have found : a.route k = b.route k := (one.find v4).trans (two.find v4).symm
+  have found : a.route k = b.route k := one.find.trans two.find.symm
   have failed := one.replaceable (cfg := cfg) two
   cases first with
   | onLink here => exact .onLink here
   | cached e remote is usable legal => exact .cached e remote (found ▸ is) (mt (failed _ _).mpr usable) legal
-  | static4 nh _ remote none_ matched legal =>
+  | static4 nh v4 remote none_ matched legal =>
     exact .static4 nh v4 remote (fun e is => (failed _ _).mp (none_ e (found ▸ is))) matched legal
-  | static6 _ v6 => exact absurd (v4.symm.trans v6) nofun
+  | static6 gw v6 remote none_ matched legal =>
+    exact .static6 gw v6 remote (fun e is => (failed _ _).mp (none_ e (found ▸ is))) matched legal
   | byDefault _ remote none_ noStatic listed usable legal =>
     exact .byDefault _ remote (fun e is => (failed _ _).mp (none_ e (found ▸ is))) noStatic listed
       (mt (failed _ _).mpr usable) legal
 
-private theorem Keeps4.first (one : Keeps4 route a) (two : Keeps4 route b) (v4 : k.ipv6 = false)
-    (first : FirstHop cfg a k hop) : FirstHop cfg b k hop := by
-  have found : a.route k = b.route k := (one.find v4).trans (two.find v4).symm
+private theorem Keeps4.first (one : Keeps4 route a) (two : Keeps4 route b) (first : FirstHop cfg a k hop) : FirstHop cfg b k hop := by
+  have found : a.route k = b.route k := one.find.trans two.find.symm
   have failed := one.replaceable (cfg := cfg) two
   cases first with
   | onLink here => exact .onLink here
@@ -68,7 +69,7 @@ private theorem Keeps4.first (one : Keeps4 route a) (two : Keeps4 route b) (v4 :
     exact .byDefault _ remote (fun e is => (failed _ _).mp (none_ e (found ▸ is))) listed
       (mt (failed _ _).mpr usable) legal
 
-/-- Both keep one IPv4 route, and the same. -/
+/-- Both keep one route, and the same. -/
 def SameRoute4 (a b : HostPaths) : Prop := ∃ route, Keeps4 route a ∧ Keeps4 route b
 
 theorem SameRoute4.of_same (same : SameRoute4 a b) (one : SameRouting a a') (two : SameRouting b b') :
@@ -76,11 +77,15 @@ theorem SameRoute4.of_same (same : SameRoute4 a b) (one : SameRouting a a') (two
   same.imp fun _ keeps => ⟨keeps.1.of_same one, keeps.2.of_same two⟩
 
 private theorem redirect_followed4 {sender g : List UInt8} (keeps : Keeps4 route st)
-    (good : RedirectAcceptable4 cfg st sender k g) (kept : RedirectKept4 cfg ipChoices st sender k g st') : Keeps4 (some ⟨k, g⟩) st' where
-  entry e v4 := by
-    obtain ⟨found, -⟩ := kept.1.1 good
-    exact ⟨fun inside => (kept.2 rfl good e inside v4 ▸ rfl), fun is => by
-      cases is; exact List.mem_of_find?_eq_some found⟩
+    (good : RedirectAcceptable4 cfg st sender k g) (kept : RedirectKept4 cfg ipChoices st sender k g st') :
+    Keeps4 (some ⟨k, g⟩) st' where
+  entry e := by
+    obtain ⟨found, others, -⟩ := kept.1.1 good
+    refine ⟨fun inside => ?_, fun is => by cases is; exact List.mem_of_find?_eq_some found⟩
+    rcases others e inside with old | rfl
+    · rw [kept.2 rfl good e inside (keeps.four e ((keeps.entry e).mp old))]
+    · rfl
+  four e is := by cases is; exact good.1
   alive := (kept.1.1 good).2.2.1.trans keeps.alive
 
 /-- Two such hosts treat a Redirect alike. -/
@@ -90,7 +95,7 @@ private theorem SameRoute4.redirect (same : SameRoute4 a b) {sender g : List UIn
   obtain ⟨route, keepsA, keepsB⟩ := same
   have moves {x y : HostPaths} (hx : Keeps4 route x) (hy : Keeps4 route y) (good : RedirectAcceptable4 cfg x sender k g) :
       RedirectAcceptable4 cfg y sender k g :=
-    ⟨good.1, good.2.1, good.2.2.1, hx.first hy good.1 good.2.2.2.1, good.2.2.2.2⟩
+    ⟨good.1, good.2.1, good.2.2.1, hx.first hy good.2.2.2.1, good.2.2.2.2⟩
   by_cases good : RedirectAcceptable4 cfg a sender k g
   · exact ⟨_, redirect_followed4 keepsA good one, redirect_followed4 keepsB (moves keepsA keepsB good) two⟩
   · rw [one.1.2 good, two.1.2 (mt (moves keepsB keepsA) good)]
@@ -113,8 +118,9 @@ private theorem Keeps4.unreachable (keeps : Keeps4 route st) (g : List UInt8)
     (step : NextHopUnresolved st g st' ∧ (ipChoices.oneRedirect4 = true → st'.failed = st.failed)) :
     Keeps4 (route.filter (decide <| ·.gateway ≠ g)) st' := by
   obtain ⟨rfl | ⟨-, -, -, marked, -⟩, failed⟩ := step
-  · refine ⟨fun e v4 => ?_, keeps.alive⟩
-    simp [List.mem_filter, keeps.entry e v4, v4, Option.filter_eq_some_iff]
+  · refine ⟨fun e => ?_, fun e is => keeps.four e (Option.filter_eq_some_iff.mp is).1, keeps.alive⟩
+    simp only [List.mem_filter, keeps.entry e, Option.filter_eq_some_iff]
+    exact and_congr_right fun is => by simp [keeps.four e is]
   · exact absurd (marked.symm.trans (failed rfl)) (List.cons_ne_self _ _)
 
 variable {wide : HostConfig} {p q p' q' : Whole.State} {ev : Whole.Ev}
@@ -156,7 +162,10 @@ private theorem SameRoute4.taken {cfg' : HostConfig} (same : SameRoute4 p.paths 
 /-- The IPv6 routes go, and no other. -/
 private theorem Keeps4.without_six (keeps : Keeps4 route st) :
     Keeps4 route { st with routes := st.routes.filter fun e => !e.key.ipv6 } where
-  entry e v4 := by simp [List.mem_filter, keeps.entry e v4, v4]
+  entry e := by
+    simp only [List.mem_filter, keeps.entry e]
+    exact ⟨And.left, fun is => ⟨is, by simp [keeps.four e is]⟩⟩
+  four := keeps.four
   alive := keeps.alive
 
 /-- A report of the link about IPv6 leaves the IPv4 route. -/
@@ -211,10 +220,11 @@ private theorem setting_routing {ev : IpSettingEv} (step : IpEvolvedStep c₀ s 
 
 private theorem Keeps4.of_redirect (redirect : Option (U32 × U32 × U8 × U32)) (alive : st.failed = []) :
     Keeps4 (redirectRoutes redirect).head? { st with routes := redirectRoutes redirect } where
-  entry e _ := by cases redirect <;> simp [redirectRoutes, eq_comm]
+  entry e := by cases redirect <;> simp [redirectRoutes, eq_comm]
+  four e is := by cases redirect <;> cases is; rfl
   alive := alive
 
-private theorem Keeps4.of_initial (made : st.Initial) : Keeps4 none st := ⟨fun e _ => by simp [made.1], made.2.1⟩
+private theorem Keeps4.of_initial (made : st.Initial) : Keeps4 none st := ⟨fun e => by simp [made.1], nofun, made.2.1⟩
 
 private theorem not_failure {e : Whole.Ev → IpEvolvedEv} {ev : Whole.Ev}
     (told : ∀ f, .input (.failure f) ∉ ipNativeRoutedBelow c₀ (.evolved (e ev)))
@@ -304,7 +314,7 @@ private theorem sameHost4_of_runs (one : IpNativeRoutedRuns c₀ e4₀ g4 g6 six
     simp only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now, gateway4, addrs4,
       groups4, groups4', groups6, groups6', six, loopback, timeout4, qGateway4, slots], gateway4, addrs4, routes4⟩
 
-/-- Two runs of a record in which no packet sent leaves a route keep the same IPv4 route. -/
+/-- Two runs of a record in which no packet sent leaves a route keep the same route. -/
 theorem ipNativeRoutedRuns_route4_det (one : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log s)
     (two : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log t) (quiet : ∀ e ∈ log, e.leavesRoute = false)
     (told : ∀ e ∈ log, ∀ f, .input (.failure f) ∉ ipNativeRoutedBelow c₀ e) :
@@ -320,16 +330,16 @@ theorem ipNativeRoutedRuns_route4_det (one : IpNativeRoutedRuns c₀ e4₀ g4 g6
       fun e inside => told e (List.mem_append_left _ inside)).step (sameHost4_of_runs one two)
       (quiet _ here) (told _ here) last last'
 
-/-- **Every run of such a record gives an IPv4 path the same first hops.** -/
-theorem same_hops4 (one : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log s) (two : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log t)
+/-- **Every run of such a record gives a path the same first hops.** -/
+theorem same_hops (one : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log s) (two : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log t)
     (quiet : ∀ e ∈ log, e.leavesRoute = false)
-    (told : ∀ e ∈ log, ∀ f, .input (.failure f) ∉ ipNativeRoutedBelow c₀ e) {now : Nat} (v4 : k.ipv6 = false)
+    (told : ∀ e ∈ log, ∀ f, .input (.failure f) ∉ ipNativeRoutedBelow c₀ e) {now : Nat}
     (first : OrderedFirstHopWithStatic (s.hostConfig c₀) s.routes4 s.routes6 s.q.paths now k hop) :
     OrderedFirstHopWithStatic (t.hostConfig c₀) t.routes4 t.routes6 t.q.paths now k hop := by
   obtain ⟨_, keeps, keeps'⟩ := ipNativeRoutedRuns_route4_det one two quiet told
   have host := sameHost4_of_runs one two
   obtain ⟨-, -, -, routes6, -⟩ := ipNativeRoutedRuns_det one two
   rw [← host.host, ← host.routes4, ← routes6]
-  exact keeps.next_hop keeps' v4 first
+  exact keeps.next_hop keeps' first
 
 end IpLayerTop

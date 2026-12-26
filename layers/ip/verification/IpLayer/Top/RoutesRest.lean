@@ -1,10 +1,10 @@
-import IpLayer.Top.RecordHop4
+import IpLayer.Top.RecordHop6
 import IpLayer.Top.RouteEnds
 import IpLayer.Top.Wake
 
 /-! # Until when IP's static routes stay
 
-`RoutesRest mem ip u`: no static route ends after IP's clock and by `u`. Then the next hop of an IPv4 path at `u` is the
+`RoutesRest mem ip u`: no static route ends after IP's clock and by `u`. Then the next hop of a path at `u` is the
 one it has from IP's clock on. IP's wake is before the first end, and `route_ends` says whether a packet takes the clock
 past it. -/
 
@@ -82,9 +82,25 @@ theorem RoutesRest.next_hop4 (rest : RoutesRest mem ip u) {view : IpHostView} (r
   unfold IpAdmissionView.nextHop4
   rw [same]
 
+theorem RoutesRest.next_hop6 (rest : RoutesRest mem ip u) {view : IpHostView} (reads : IpReads mem ip view)
+    (clock : ip.host.now.val ≤ t.val) (later : t.val ≤ u.val) (destination : U128) :
+    view.nextHop6 u destination = view.nextHop6 t destination := by
+  have ⟨_, rest6⟩ := rest view reads
+  rw [reads.stored] at rest6
+  have same : selectRoute6 view.routes6 destination u = selectRoute6 view.routes6 destination t := by
+    refine congrArg (Option.map Prod.snd) (List.foldl_ext _ _ _ fun _ route listed => ?_)
+    have : route6MatchesAt u destination route = route6MatchesAt t destination route := by
+      unfold route6MatchesAt
+      rw [decide_eq_decide.mpr ⟨later.trans_lt, fun on => rest6 route listed (clock.trans_lt on)⟩]
+    unfold selectRoute6Step
+    rw [this]
+  unfold IpAdmissionView.nextHop6
+  rw [same]
+
 #print axioms RoutesRest.of_wake
 #print axioms RoutesRest.kept
 #print axioms RoutesRest.back
 #print axioms RoutesRest.next_hop4
+#print axioms RoutesRest.next_hop6
 
 end IpLayerTop

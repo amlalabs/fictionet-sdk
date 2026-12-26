@@ -29,6 +29,15 @@ theorem RoutedInv.reads6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads :
   cases Library.ok_inj (readR6.symm.trans tableR6)
   exact ⟨reads.config.trans inv.cfgEq, by rw [is6, held, ← inv.six.networks], isR6⟩
 
+/-- The host of the record holds the IPv6 addresses that the reading of IP holds. -/
+theorem RoutedInv.record_holds6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
+    (source : U128) : (hostOf c e4 e6 g4 g6).own6 (natBytes 16 source.val) = view.holds6 source := by
+  rw [hostOf_own6, IpAdmissionView.holds6, (inv.reads6 reads).2.1]
+  congr 1
+  funext cidr
+  rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
+  exact ⟨fun same => UScalar.eq_of_val_eq (natBytes16_inj _ _ source.hBounds cidr.address.hBounds same).symm, (· ▸ rfl)⟩
+
 /-- The next hop of a destination is a first hop its record gives, from every source. -/
 theorem RoutedInv.record_hop6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q)
     (entries : r6 ≠ [] → ∀ e ∈ q.paths.routes, e.key.ipv6 = false) (reads : IpReads mem ip view) (now : U64)
