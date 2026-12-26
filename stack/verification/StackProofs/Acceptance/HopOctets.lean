@@ -275,7 +275,7 @@ theorem Four.move {c₀ : fictionet_layer_ip.Config} {st st' : IpEvolvedState} {
   | configuredOutUnsent => obtain ⟨_, -, -, -, rfl⟩ := step; exact ⟨four.named, four.router⟩
   | configuredExpire4 => obtain ⟨_, -, -, -, -, -, rfl⟩ := step; exact ⟨four.named, four.router⟩
   | configuredReconfig6 =>
-    obtain ⟨-, -, ⟨_, -, rfl⟩ | ⟨_, -, rfl⟩⟩ := step <;> exact ⟨four.named.filter _, four.router⟩
+    obtain ⟨-, -, -, ⟨_, -, rfl⟩ | ⟨_, -, rfl⟩⟩ := step <;> exact ⟨four.named.filter _, four.router⟩
 
 theorem Four.step {c₀ : fictionet_layer_ip.Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (four : Four st)
     (step : IpNativeRoutedStep c₀ st e st') : Four st' := by
