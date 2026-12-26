@@ -173,9 +173,11 @@ fn a_bind_reads_the_addresses_the_interface_holds_now() {
     };
     let (iface, set) = n.split();
     let u = set.add_udp().unwrap();
+    // `set` does not hear of the addresses.
+    let mut other = net(&mut Port::default(), 1, [1; 32], 0, 1);
     for last in [1, 2] {
         let own = IpCidr::new(IpAddress::v4(10, 0, 9, last), 24).unwrap();
-        iface.set_ip_addrs(&[own]).unwrap();
+        iface.set_ip_addrs(&[own], other.split().1).unwrap();
     }
     assert_eq!(
         iface.core().bind_udp(set, u, to(1)),

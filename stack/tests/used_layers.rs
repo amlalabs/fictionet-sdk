@@ -15,6 +15,13 @@
     reason = "the benchmark's file, public here only so that its unused calls are no dead code"
 )]
 pub mod flow;
+#[path = "../benches/direct/flow_ends.rs"]
+#[allow(
+    missing_docs,
+    clippy::must_use_candidate,
+    reason = "the benchmark's file, public here only so that its unused calls are no dead code"
+)]
+pub mod flow_ends;
 
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
 use fictionet_core::{Address, CookieKey, DadSource, NdSource, PortSource};
@@ -23,7 +30,7 @@ use fictionet_interface_datagrams::{
 };
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest, SendRequest, ToUdp};
 use fictionet_interface_streams::tcp::{TcpName, TcpState};
-use fictionet_layer_ip::Cidr4;
+use fictionet_layer_ip::given::GivenCidr;
 use fictionet_layer_tcp::{
     Arenas as TcpArenas, Config as TcpConfig, Conn, Memory as TcpLayerMemory, NO_RESET, Owed, Run,
     Tcp,
@@ -33,7 +40,7 @@ use fictionet_layer_udp::{
     Memory as UdpLayerMemory, Meta, Queue, Socket, SourceCheck, Udp, WaitV6,
 };
 use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
-use fictionet_stack::iface::{Addressing, InterfaceOf};
+use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::sockets::{
     Capacities, ConnectError, Endpoint, Full, ListenEndpoint, ListenError, NewError, RecvError,
     SocketSet, State, TcpEntry, TcpHandle, TcpMemory, UdpEntry, UdpMemory,
@@ -291,13 +298,12 @@ fn iface(wire: &mut Wire) -> Iface {
         Instant::from_millis(0),
     )
     .expect("the MTU fits");
-    let mut addressing = Addressing::NONE;
-    addressing.v4[0] = Cidr4 {
-        address: u32::from_be_bytes(HERE),
-        prefix: 24,
+    let own = GivenCidr {
+        address: Address::V4(HERE),
+        prefix_len: 24,
     };
-    addressing.n4 = 1;
-    assert!(iface.configure(&addressing));
+    let mut other = set(Heap::tcp(), Heap::udp()).expect("nothing uses the layers");
+    assert!(iface.set_ip_addrs(&[own], &mut other));
     iface
 }
 

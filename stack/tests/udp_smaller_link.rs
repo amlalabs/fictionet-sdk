@@ -197,14 +197,15 @@ fn on_link_with(mtu: usize, addresses: &[[u8; 4]], before: &[&Interface]) -> (In
         .map(|a| held(Address::V4(*a), 24))
         .collect();
     let (mut iface, wire) = on_link(mtu);
+    let mut other = sockets();
     while iface.ip_addrs().is_empty()
         || before
             .iter()
             .any(|b| b.stack().config_gen() == iface.stack().config_gen())
     {
         // The addresses it has already would be no change.
-        assert!(iface.set_ip_addrs(&[]));
-        assert!(iface.set_ip_addrs(&addresses));
+        assert!(iface.set_ip_addrs(&[], &mut other));
+        assert!(iface.set_ip_addrs(&addresses, &mut other));
     }
     (iface, wire)
 }
@@ -238,7 +239,7 @@ fn settle(
 fn datagrams_too_long_for_the_new_link_tell_their_sockets_and_those_behind_them_go() {
     let mut set = sockets();
     let (mut wide, mut wide_wire) = on_link(1500);
-    assert!(wide.set_ip_addrs(&[held(Address::V4(LOCAL), 24), held(v6(1), 64)]));
+    assert!(wide.set_ip_addrs(&[held(Address::V4(LOCAL), 24), held(v6(1), 64)], &mut set));
     wide.poll(Instant::ZERO, &mut wide_wire, &mut set);
     let handles = [0u8, 1, 2, 3].map(|i| {
         let h = set.add_udp().expect("a free row");
@@ -359,9 +360,10 @@ fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source()
 #[test]
 fn a_set_never_polled_queues_no_datagram_past_the_link() {
     let (mut iface, mut link) = on_link(1500);
-    assert!(iface.set_ip_addrs(&[held(Address::V4(LOCAL), 24), held(v6(1), 64)]));
+    let mut other = sockets();
+    assert!(iface.set_ip_addrs(&[held(Address::V4(LOCAL), 24), held(v6(1), 64)], &mut other));
     // Another set is polled until the IPv6 address may be used.
-    settle(&mut iface, &mut link, &mut sockets(), Instant::ZERO);
+    settle(&mut iface, &mut link, &mut other, Instant::ZERO);
     let mut set = sockets();
     let h = set.add_udp().expect("a free row");
     let local = ListenEndpoint {

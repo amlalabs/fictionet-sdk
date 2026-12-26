@@ -4,6 +4,9 @@ public import Aeneas
 public import FictionetLayerIp.Groups.given_GivenCidr
 public import FictionetLayerIp.Groups.given_NO_GIVEN_CIDR
 public import FictionetStack.Groups.iface_InterfaceOf_set_ip_addrs
+public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetNet.Groups.wire_IpAddress
 public import FictionetNet.Groups.iface_AddressRefused
 public import FictionetNet.Groups.iface_InterfaceOf
@@ -49,10 +52,28 @@ partial_fixpoint
     Source: 'net/src/iface.rs'
     Visibility: public -/
 def iface.InterfaceOf.set_ip_addrs
-  {R : Std.Usize} {MB : Std.Usize} (self : iface.InterfaceOf R MB)
-  (cidrs : Slice wire.IpCidr) :
+  {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
+  {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
+  {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
+  {Clause1_Entries : Type _} {Clause1_Clause0_Meta : Type _}
+  {Clause1_Clause0_Payload : Type _} {Clause1_Clause0_Rows : Type _}
+  {Clause1_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_stacksocketsTcpMemoryInst : fictionet_stack.sockets.TcpMemory TM
+  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+  Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  (fictionet_stacksocketsUdpMemoryInst : fictionet_stack.sockets.UdpMemory UM
+  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses)
+  (self : iface.InterfaceOf R MB) (cidrs : Slice wire.IpCidr)
+  (socket_set : fictionet_stack.sockets.SocketSet TM UM Clause0_Entries
+  Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
+  Clause0_Clause0_Owed Clause1_Entries Clause1_Clause0_Meta
+  Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses) :
   Result ((core.result.Result Unit iface.AddressRefused) × (iface.InterfaceOf
-    R MB))
+    R MB) × (fictionet_stack.sockets.SocketSet TM UM Clause0_Entries
+    Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
+    Clause0_Clause0_Owed Clause1_Entries Clause1_Clause0_Meta
+    Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses))
   := do
   let list := Array.repeat 9#usize fictionet_layer_ip.given.NO_GIVEN_CIDR
   let i := Slice.len cidrs
@@ -67,9 +88,12 @@ def iface.InterfaceOf.set_ip_addrs
   let s2 ←
     lift (Array.to_slice (Std.Array.empty fictionet_layer_ip.given.GivenCidr))
   let s3 ← lift (core.option.Option.unwrap_or o s2)
-  let (b, io) ← fictionet_stack.iface.InterfaceOf.set_ip_addrs self.core s3
+  let (b, io, socket_set1) ←
+    fictionet_stack.iface.InterfaceOf.set_ip_addrs
+      fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
+      self.core s3 socket_set
   if b
-  then ok (core.result.Result.Ok (), { core := io })
-  else ok (core.result.Result.Err (), { core := io })
+  then ok (core.result.Result.Ok (), { core := io }, socket_set1)
+  else ok (core.result.Result.Err (), { core := io }, socket_set1)
 
 end fictionet_net

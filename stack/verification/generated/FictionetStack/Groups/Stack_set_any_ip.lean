@@ -23,8 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::set_any_ip]:
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
+    Source: 'stack/src/lib.rs' -/
 def Stack.set_any_ip
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (any_ip : Bool) :
   Result (Stack R MB)

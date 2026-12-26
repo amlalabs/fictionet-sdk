@@ -4,11 +4,13 @@
 //! the fused entrances `fictionet-net` calls.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-#[path = "../benches/direct/flow.rs"]
-pub mod flow;
+extern crate std;
 
-#[path = "support/egress.rs"]
-mod egress;
+use std::{vec, vec::Vec};
+#[path = "../benches/direct/flow.rs"]
+mod flow;
+
+use crate::egress_tests as egress;
 
 use fictionet_core::Address;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest, SendRequest, ToUdp};

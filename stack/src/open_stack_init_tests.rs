@@ -7,7 +7,10 @@
 //! `Udp::call`), with every frame passing through `Stack`'s link and IP layers.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+extern crate std;
+
 use std::collections::VecDeque;
+use std::{vec, vec::Vec};
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, PairRefusal, Routed, Takes};
@@ -337,7 +340,8 @@ impl World {
             assert!(self.now < end, "no progress by {} ms", self.now);
             self.now += 10;
             for n in [&mut self.a, &mut self.b] {
-                n.stack.poll_maintenance(&mut n.up, self.now);
+                n.stack.advance_clock(self.now);
+                n.stack.poll_maintenance_now(&mut n.up);
             }
         }
     }

@@ -54,19 +54,21 @@ def net.Net.set_ip_addrs
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
     Clause1_Clause0_Addresses R MB))
   := do
-  let (r, io) ← iface.InterfaceOf.set_ip_addrs self.iface cidrs
+  let (r, io, ss) ←
+    iface.InterfaceOf.set_ip_addrs fictionet_stacksocketsTcpMemoryInst
+      fictionet_stacksocketsUdpMemoryInst self.iface cidrs self.sockets
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
     let i ← fictionet_stack.time.Instant.from_micros 0#i64
-    let (io1, ss) ←
+    let (io1, ss1) ←
       iface.InterfaceOf.poll_maintenance fictionet_stacksocketsTcpMemoryInst
-        fictionet_stacksocketsUdpMemoryInst io i self.sockets
-    ok (core.result.Result.Ok (), { iface := io1, sockets := ss })
+        fictionet_stacksocketsUdpMemoryInst io i ss
+    ok (core.result.Result.Ok (), { iface := io1, sockets := ss1 })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit net.error.Error.Insts.CoreConvertFromAddressRefused residual
-    ok (r1, { self with iface := io })
+    ok (r1, { iface := io, sockets := ss })
 
 end fictionet_net
