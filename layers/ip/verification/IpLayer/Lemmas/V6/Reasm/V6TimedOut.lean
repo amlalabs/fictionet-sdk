@@ -243,7 +243,7 @@ theorem v6_timed_out_routed
         show z.linkGroup = true
         rw [hlg_eq]
         cases link : sl.cast <;> first | exact absurd link other | rfl
-      · subst none; exact .inr (.inr (.inr (.inr (no_own_unicast6 c e4 g4 g6))))
+      · exact .inr (.inr (.inr (.inr (no_own_unicast6 c e4 none g4 g6))))
       · refine .inr (.inr (.inr (.inl ?_)))
         have : src_ = source := UScalar.eq_of_val_eq (by rw [from_, source_val])
         rw [this] at noHop

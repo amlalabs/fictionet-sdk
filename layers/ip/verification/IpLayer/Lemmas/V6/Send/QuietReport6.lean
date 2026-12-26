@@ -30,12 +30,12 @@ theorem QuietError6.of_report {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {
       (s.host.icmp.len.val = s.host.icmp.count.val ∧ full_) ∨
       ¬ Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100))) :
     QuietError6 (hostOf c e4 e6 g4 g6) r4 r6 q now.val p (cast != .Unicast) := by
-  rcases silent with zero | one | many | ⟨many, -⟩ | ⟨rfl, -⟩ | ⟨src, value, noHop, -⟩ | ⟨full, -⟩ | rate
+  rcases silent with zero | one | many | ⟨many, -⟩ | ⟨none_, -⟩ | ⟨src, value, noHop, -⟩ | ⟨full, -⟩ | rate
   · exact .inl (.inr (.inr (.inr (.inl zero))))
   · exact .inl (.inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, one⟩))))))
   · exact .inl (.inr (.inr (.inr (.inr (.inl many)))))
   · exact .inl (.inr (.inr (.inl ⟨rfl, many.imp_right fun other => by simpa using other⟩)))
-  · exact .inr (.inr (.inr (.inr (no_own_unicast6 c e4 g4 g6))))
+  · exact .inr (.inr (.inr (.inr (no_own_unicast6 c e4 none_ g4 g6))))
   · obtain rfl : src = source := UScalar.eq_of_val_eq (value.trans from_.symm)
     have never := inv.paths.no_ordered_hop6 (inv.longest6 src now) noHop e4 r4 g4 g6 (destination6 p) 0
     rw [from_, ← source6_eq p long] at never

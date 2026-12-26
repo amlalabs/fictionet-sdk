@@ -37,7 +37,7 @@ theorem _root_.IpLayerTop.IpEvolvedEv.preservesSix_of_time_some {c₀ : Config} 
     all_goals cases ht
   | routed _ _ _ _ => trivial
   | taken _ _ _ _ _ => trivial
-  | routedWrap4 _ _ _ _ _ _ => trivial
+  | routedWrap4 _ _ _ _ _ => trivial
   | routedWrap6 _ _ _ _ => trivial
   | configuredOut _ _ => trivial
   | configuredOutUnsent _ _ => trivial
