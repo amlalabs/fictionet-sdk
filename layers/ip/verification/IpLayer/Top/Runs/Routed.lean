@@ -110,10 +110,28 @@ theorem ipNativeRoutedRuns_settings {l : List IpNativeRoutedEv} {st : IpEvolvedS
     simp only [List.foldl_append, List.foldl_cons, List.foldl_nil]
     exact ⟨by rw [a, a'], by rw [b, b'], by rw [c, c'], by rw [d, d']⟩
 
+/-- Every routed step preserves the reassembly slot count `q.slots`. -/
+theorem ipNativeRoutedStep_slots {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
+    (hs : IpNativeRoutedStep c₀ st e st') : st'.q.slots = st.q.slots := by
+  cases e with
+  | evolved _ => exact ipEvolvedStep_slots hs.1
+  | orderedExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
+  | routedRedirect4 _ k =>
+    cases k with
+    | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; rfl
+    | some _ => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; rfl
+
+/-- Every state reached by a routed run has the starting reassembly slot count `six₀.slots`. -/
+theorem ipNativeRoutedRuns_slots {l : List IpNativeRoutedEv} {st : IpEvolvedState}
+    (h : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st) : st.q.slots = six₀.slots := by
+  induction h with
+  | nil hi => exact hi.2.2.2.2.2.1.2.2.2.2
+  | snoc _ hs ih => exact (ipNativeRoutedStep_slots hs).trans ih
+
 private theorem ipNativeRoutedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpNativeRoutedEv}
     (hpw : s1.q.reasm.Pairwise (fun a b => a.1 ≠ b.1))
     (hlb : s1.q.loopback = s2.q.loopback) (hto4 : s1.q.timeout4 = s2.q.timeout4)
-    (hqg : s1.q.gateway4 = s2.q.gateway4)
+    (hqg : s1.q.gateway4 = s2.q.gateway4) (hslots : s1.q.slots = s2.q.slots)
     (hg4 : s1.groups4 = s2.groups4) (hg6 : s1.groups6 = s2.groups6)
     (hgw : s1.gateway4 = s2.gateway4) (he4 : s1.addrs4 = s2.addrs4)
     (hr4 : s1.routes4 = s2.routes4) (hr6 : s1.routes6 = s2.routes6)
@@ -125,7 +143,7 @@ private theorem ipNativeRoutedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpN
     s1'.q.loopback = s2'.q.loopback ∧ s1'.q.timeout4 = s2'.q.timeout4 ∧
     s1'.q.gateway4 = s2'.q.gateway4 := by
   cases e with
-  | evolved ev => exact ipEvolvedStep_det hpw hlb hto4 hqg hg4 hg6 hgw he4 hr4 hr6 hre hhe hsi h1.1 h2.1
+  | evolved ev => exact ipEvolvedStep_det hpw hlb hto4 hqg hslots hg4 hg6 hgw he4 hr4 hr6 hre hhe hsi h1.1 h2.1
   | orderedExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, _, rfl⟩ := h2
     exact ⟨hgw, he4, hr4, hr6, by simp [hre], by simp [hhe], hsi, hlb, hto4, hqg⟩
@@ -159,7 +177,7 @@ theorem ipNativeRoutedRuns_det_all {l : List IpNativeRoutedEv} {s1 s2 : IpEvolve
       hi1.2.2.2.2.1.fields.held_none.trans hi2.2.2.2.2.1.fields.held_none.symm,
       hi1.2.2.2.2.2.1.1.trans hi2.2.2.2.2.2.1.1.symm,
       hi1.2.2.2.2.2.1.2.2.1.trans hi2.2.2.2.2.2.1.2.2.1.symm,
-      hi1.2.2.2.2.2.1.2.2.2.trans hi2.2.2.2.2.2.1.2.2.2.symm,
+      hi1.2.2.2.2.2.1.2.2.2.1.trans hi2.2.2.2.2.2.1.2.2.2.1.symm,
       hi1.2.2.2.2.2.1.2.1.trans hi2.2.2.2.2.2.1.2.1.symm⟩
   | snoc hprev1 hs1 ih =>
     obtain ⟨s0, hprev2, hs2⟩ := ipNativeRoutedRuns_snoc_inv h2
@@ -167,6 +185,7 @@ theorem ipNativeRoutedRuns_det_all {l : List IpNativeRoutedEv} {s1 s2 : IpEvolve
     obtain ⟨_, p4, p6, _⟩ := ipNativeRoutedRuns_settings hprev1
     obtain ⟨_, r4, r6, _⟩ := ipNativeRoutedRuns_settings hprev2
     exact ipNativeRoutedStep_det (ipNativeRoutedRuns_specInv hprev1).1 lb tm qg
+      ((ipNativeRoutedRuns_slots hprev1).trans (ipNativeRoutedRuns_slots hprev2).symm)
       (p4.trans r4.symm) (p6.trans r6.symm) a b c d e f g hs1 hs2
 
 /-- A run's addresses, routes, open reassemblies, held key and IPv6 state follow from its log. -/

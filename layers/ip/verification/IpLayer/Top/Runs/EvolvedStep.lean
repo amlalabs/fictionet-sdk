@@ -228,16 +228,50 @@ theorem ipEvolved_takenStep_gateway4 {wide cfg : HostConfig} {q q' : Whole.State
 private theorem ipEvolved_hostStep_of_hostAt {H H' : Whole.Hosts} {q q' : Whole.State} {ev : Whole.Ev}
     (same : H.hostAt = H'.hostAt) (hs : Whole.HostStep H ipChoices q ev q') :
     Whole.HostStep H' ipChoices q ev q' := by
-  obtain ⟨f, a, b, c⟩ := H
-  obtain ⟨f', a', b', c'⟩ := H'
+  obtain ⟨f, a, b, c, d, e⟩ := H
+  obtain ⟨f', a', b', c', d', e'⟩ := H'
   dsimp only at same
   subst same
   cases ev <;> exact hs
 
+/-- Every evolved step preserves the reassembly slot count `q.slots`. -/
+theorem ipEvolvedStep_slots {st st' : IpEvolvedState} {e : IpEvolvedEv}
+    (hs : IpEvolvedStep c₀ st e st') : st'.q.slots = st.q.slots := by
+  cases e with
+  | normal ev =>
+    obtain ⟨⟨_, _, ⟨⟨_, hst, rfl⟩, _⟩, rfl⟩, -⟩ := hs
+    by_cases hre : ev.Reconfig
+    · exact (hst.reconfig_frame hre).2.2.2.1
+    · simpa using step_slots ((Whole.hostStep_iff hre).1 hst)
+  | routed ev _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, ⟨⟨_, hst, rfl⟩, _⟩, rfl⟩ := hs
+    simpa using step_slots hst
+  | taken ev _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, hst, rfl⟩, _⟩, rfl⟩ := hs
+    simpa using takenStep_slots hst
+  | routedWrap4 _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, ⟨⟨_, hst, rfl⟩, _⟩, rfl⟩, rfl⟩ := hs
+    simpa using step_slots hst
+  | routedWrap6 _ _ _ _ =>
+    obtain ⟨_, _, _, _, rfl, _, _, _, ⟨_, hst, rfl⟩, rfl⟩ := hs
+    simpa using step_slots hst
+  | commit _ => obtain ⟨_, rfl⟩ := hs; rfl
+  | setting ev =>
+    cases ev with
+    | anyIp => obtain ⟨_, rfl⟩ := hs; rfl
+    | group => obtain ⟨_, _, _, rfl⟩ := hs; rfl
+    | timeout => obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.mp hs; split <;> rfl
+  | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; rfl
+  | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; rfl
+  | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
+  | configuredReconfig6 _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, hc⟩ := hs
+    rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+
 theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     (hpw : s1.q.reasm.Pairwise (fun a b => a.1 ≠ b.1))
     (hlb : s1.q.loopback = s2.q.loopback) (hto4 : s1.q.timeout4 = s2.q.timeout4)
-    (hqg : s1.q.gateway4 = s2.q.gateway4)
+    (hqg : s1.q.gateway4 = s2.q.gateway4) (hslots : s1.q.slots = s2.q.slots)
     (hg4 : s1.groups4 = s2.groups4) (hg6 : s1.groups6 = s2.groups6)
     (hgw : s1.gateway4 = s2.gateway4) (he4 : s1.addrs4 = s2.addrs4)
     (hr4 : s1.routes4 = s2.routes4) (hr6 : s1.routes6 = s2.routes6)
@@ -257,7 +291,7 @@ theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
       simp only [IpEvolvedState.hosts, hostsOfConfig, hg4, hg6, hgw, he4]
     obtain ⟨a, b, c, d, e⟩ :=
       IpLayerRuns.hostStep_det (by exact hpw) (by exact hre) (by exact hhe) (by exact hsi) (by exact hlb)
-        (by exact hto4) (by exact hqg) (ipEvolved_hostStep_of_hostAt hH hs1) hs2
+        (by exact hto4) (by exact hqg) (by exact hslots) (ipEvolved_hostStep_of_hostAt hH hs1) hs2
     exact ⟨hgw, he4, hr4, hr6, a, b, c, d, e,
       by
         change q1'.gateway4 = q2'.gateway4
@@ -267,14 +301,14 @@ theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     obtain ⟨_, _, _, _, _, _, ⟨⟨q1', hs1, rfl⟩, _⟩, rfl⟩ := h1
     obtain ⟨_, _, _, _, _, _, ⟨⟨q2', hs2, rfl⟩, _⟩, rfl⟩ := h2
     rw [hCfg] at hs1
-    obtain ⟨a, b⟩ := IpLayerRuns.step_det (by exact hpw) (by exact hre) (by exact hhe) hs1 hs2
+    obtain ⟨a, b⟩ := IpLayerRuns.step_det (by exact hpw) (by exact hre) (by exact hhe) (by exact hslots) hs1 hs2
     obtain ⟨d, e⟩ := ipEvolved_step_lbto_det (by exact hlb) (by exact hto4) hs1 hs2
     exact ⟨hgw, he4, hr4, hr6, a, b, (Whole.step_six hs1).trans (hsi.trans (Whole.step_six hs2).symm), d, e,
       (Whole.step_gateway4 hs1).trans (hqg.trans (Whole.step_gateway4 hs2).symm)⟩
   | taken ev _ address sg4 sg6 =>
     obtain ⟨_, _, _, _, _, _, _, ⟨⟨q1', hs1, rfl⟩, _⟩, rfl⟩ := h1
     obtain ⟨_, _, _, _, _, _, _, ⟨⟨q2', hs2, rfl⟩, _⟩, rfl⟩ := h2
-    obtain ⟨a, b⟩ := takenStep_det (by rw [hCfg]) (by exact hpw) (by exact hre) (by exact hhe) hs1 hs2
+    obtain ⟨a, b⟩ := takenStep_det (by rw [hCfg]) (by exact hpw) (by exact hre) (by exact hhe) (by exact hslots) hs1 hs2
     obtain ⟨d1, e1⟩ := ipEvolved_takenStep_lbto hs1
     obtain ⟨d2, e2⟩ := ipEvolved_takenStep_lbto hs2
     exact ⟨hgw, he4, hr4, hr6, a, b, (takenStep_six hs1).trans (hsi.trans (takenStep_six hs2).symm),

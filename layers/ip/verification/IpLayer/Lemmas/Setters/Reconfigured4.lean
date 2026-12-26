@@ -90,7 +90,7 @@ theorem inv_reconfigured4
   case base.reasm =>
     have hr := hBase.reasm; rw [hReasmNil] at hr
     change IpLayerReassemble.ReasmInv _ _ _ q.reasm; rw [hReasmNil]
-    refine ⟨by rw [hReasm]; exact hr.wf, List.Pairwise.nil, fun ss bs hss hbs => ?_⟩
+    refine ⟨by rw [hReasm]; exact hr.wf, List.Pairwise.nil, fun ss bs hss hbs => ?_, by rw [hReasm]; exact hr.turnOrder⟩
     rw [hReasm] at hss hbs ⊢; obtain ⟨hE, hAct, _⟩ := hr.matchSlices ss bs hss hbs
     exact ⟨hE, fun i hi hilen hA => by obtain ⟨_, hm, _⟩ := hAct i hi hilen hA; simp at hm,
       fun _ _ hm => by simp at hm⟩

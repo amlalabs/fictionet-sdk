@@ -21,15 +21,17 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- **`Ip.build`'s state is related to the empty logs.** -/
 theorem ip_built_rel
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts} {config : Config}
+    {limits : memory.Limits}
     {addrs4 : Slice Cidr4} {addrs6 : Slice Cidr6} {groups4 : Slice U32} {groups6 : Slice U128}
     {s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {g4' : List U32} {g6' : List U128}
     {ct : Whole.State → Prop}
-    (hb : IpBuilt mem config addrs4 addrs6 groups4 groups6 s₀ g4' g6')
+    (hb : IpBuilt mem config limits addrs4 addrs6 groups4 groups6 s₀ g4' g6')
     (hct : ∀ q₀, q₀.slots = s₀.reasm.count.val → q₀.ring = s₀.host.icmp.count.val → ct q₀)
     (hH : HostsOf H config addrs4.val g4' g6')
     (hsix : H.six₀ = RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»)))
     (hgw : H.gateway4₀ = RfcFormIpReading.ipGateway4 config.gateway4)
-    (hlb : H.loopback₀ = config.loopback) (hto : H.timeout4₀ = config.reassembly_timeout_ms.val) :
+    (hlb : H.loopback₀ = config.loopback) (hto : H.timeout4₀ = config.reassembly_timeout_ms.val)
+    (hslots : H.slots₀ = s₀.reasm.count.val) :
     IpRelCore mem H config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' g6' ct s₀ [] [] := by
   have hinv0 := hb.inv
   have hinv6_0 := hb.v6_inv
@@ -47,7 +49,7 @@ theorem ip_built_rel
         (pmtu6 := s₀.host.path_mtu_entries.2.val) (arenaData4 := some s₀.reasm.data_max.val)
         (six := RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»)))
         hslots_pos hicmp_pos,
-      hsix.symm, hgw.symm, hlb.symm, hto.symm⟩
+      hsix.symm, hgw.symm, hlb.symm, hto.symm, hslots.symm⟩
   refine ⟨q₀,
     { runs := .start hstart (hct _ rfl rfl)
       host := ⟨hostsOf_now hH (by unfold GatewayOf; rfl) hinv0.six hinv0.gateway4 hinv0.loopback hinv0.timeout4,
