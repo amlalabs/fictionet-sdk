@@ -22,8 +22,9 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 def rowTos (row : conn.Conn Bf Rn) : U8 := row.settings.tos &&& 252#u8
 
 /-- `Q` holds of the addresses and the type of service octet of every segment the layers below put off at `t`: a row's,
-or the first reset TCP owes. -/
+or the first reset TCP owes. TCP's table can be counted. -/
 structure PutOffOnly (t : Nat) (Q : fictionet_proto_tcp.segment.Network → U8 → Prop) (s : Tcp M Bf Rn Rw Ow) : Prop where
+  counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n
   rows : s.deferred_mask ≠ 0#u8 → s.deferred_at.val = t → ∀ {i row},
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
       Marked row → Q row.incarnation.ends.network (rowTos row)
@@ -52,6 +53,7 @@ theorem mask_of_owed (on : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8) : s.def
 
 /-- Every call but `deferred` keeps it. -/
 theorem PutOffOnly.kept (put : PutOffOnly mem t Q s) (kept : HostKept mem s s') : PutOffOnly mem t Q s' where
+  counted := put.counted.imp fun _ => kept.table.count.trans
   rows on now_ _ _ read marked := by
     obtain ⟨old, before, mark⟩ := kept.table.marks _ _ read
     obtain ⟨was, ends, tos⟩ := mark marked
@@ -64,16 +66,21 @@ theorem PutOffOnly.kept (put : PutOffOnly mem t Q s) (kept : HostKept mem s s') 
 
 theorem PutOffOnly.weaker (put : PutOffOnly mem t Q s) (weaker : ∀ network tos, Q network tos → Q' network tos) :
     PutOffOnly mem t Q' s where
+  counted := put.counted
   rows on now_ _ _ read marked := weaker _ _ (put.rows on now_ read marked)
   reset on now_ := (put.reset on now_).imp fun _ => And.imp_right (weaker _ _)
 
-/-- What was put off before `t` was not put off at `t`. -/
-theorem PutOffOnly.earlier (past : s.deferred_mask ≠ 0#u8 → s.deferred_at.val < t) : PutOffOnly mem t Q s where
+/-- What was put off before `t'` was not put off at `t'`. -/
+theorem PutOffOnly.earlier (put : PutOffOnly mem t Q s) {t' : Nat}
+    (past : s.deferred_mask ≠ 0#u8 → s.deferred_at.val < t') : PutOffOnly mem t' Q' s where
+  counted := put.counted
   rows on now_ := absurd now_ (past on).ne
   reset on now_ := absurd now_ (past (mask_of_owed on)).ne
 
 /-- Nothing put off: a new TCP, and one told to go on. -/
-theorem PutOffOnly.none_ (free : s.deferred_mask = 0#u8) : PutOffOnly mem t Q s where
+theorem PutOffOnly.none_ (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
+    (free : s.deferred_mask = 0#u8) : PutOffOnly mem t Q s where
+  counted := counted
   rows on := (on free).elim
   reset on := (mask_of_owed on free).elim
 

@@ -162,10 +162,12 @@ theorem emit_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow} {n
       (rw [ok.injEq, Prod.mk.injEq] at e'; obtain ⟨rfl, -⟩ := e'
        exact p1.of_frame hc)
 
-/-- **The trait's `unsent` keeps the host**, or puts the row's segment off, as `deferred` does. -/
+/-- **The trait's `unsent` keeps the host**, or puts the row's segment off where it has no
+route, as `deferred` does. -/
 theorem unsent_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal} (p : HostKept mem s₁ s)
-    (e : (tcpTakes mem).LayerInst.unsent s now why = ok s') : HostKept mem s₁ s' ∨ Tcp.deferred_chosen mem s now = ok s' := by
+    (e : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
+    HostKept mem s₁ s' ∨ (why = .Arguments ∨ why = .NoRoute) ∧ Tcp.deferred_chosen mem s now = ok s' := by
   have e' := (TcpEffect.Tcp.layer_unsent_eq mem s now why).symm.trans e
   cases why with
   | TooLarge limit => exact .inl (too_large_chosen_kept laws p e')
@@ -173,7 +175,7 @@ theorem unsent_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow} 
   | Arguments | NoRoute =>
     dsimp only at e'
     split at e'
-    · exact .inr e'
+    · exact .inr ⟨by simp, e'⟩
     all_goals exact .inl (unsent_chosen_kept laws p e')
   | AddressUnreachable6 =>
     left

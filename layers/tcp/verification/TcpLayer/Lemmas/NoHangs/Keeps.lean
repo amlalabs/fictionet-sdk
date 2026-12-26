@@ -89,6 +89,27 @@ theorem deferred_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw O
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     split at e' <;> (rw [ok.injEq] at e'; subst e'; exact p1.of_frame hc.1 rfl hc.2)
 
+/-- Every call of the application keeps the host. -/
+theorem call_kept {s s' : Tcp M Bf Rn Rw Ow} {l h now q x}
+    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (e : (tcpHostApi mem).call s now q = ok (x, s')) :
+    HostKept mem s s' := by
+  obtain ⟨_, _, rows, _, _⟩ := rel.toRel.witness
+  refine in_place_call_kept laws e (.refl _) fun i row read => ?_
+  obtain ⟨n, counted, _⟩ := rows.count_ok
+  by_cases inside : i.val < n.val
+  · exact (rows.slot_wf i row ⟨n, counted, inside, read⟩).send_ring
+  · rw [laws.rows.2.2.1 s.rows n i counted (by omega)] at read
+    cases Library.ok_inj read
+
+/-- The layers below take segments again: the host is kept. -/
+theorem unblocked_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
+    (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
+    (e : (tcpTakes mem).LayerInst.unblocked s = ok s') : HostKept mem s s' := by
+  have e := (TcpEffect.Tcp.layer_unblocked_eq mem s).symm.trans e
+  split at e
+  · exact clear_deferred_kept laws counted e (.refl _)
+  · exact Library.ok_inj e ▸ .refl _
+
 /-- **What a kept host keeps, and `deferred` too, every call keeps.** -/
 theorem keeps_host {P : Tcp M Bf Rn Rw Ow → Prop} (kept : ∀ {s s'}, HostKept mem s s' → P s → P s')
     (deferred : ∀ {s s' now}, P s → (tcpTakes mem).LayerInst.deferred s now = ok s' → P s') :
@@ -98,15 +119,7 @@ theorem keeps_host {P : Tcp M Bf Rn Rw Ow → Prop} (kept : ∀ {s s'}, HostKept
   refused {s _ now why} _ p e := by
     obtain rfl := Library.ok_inj ((TcpEffect.Tcp.takes_refused_eq mem s now why).symm.trans e)
     exact p
-  call {s _ _ _ _} rel p e := by
-    obtain ⟨_, _, rel⟩ := rel
-    obtain ⟨_, _, rows, _, _⟩ := rel.toRel.witness
-    refine kept (in_place_call_kept laws e (.refl _) fun i row read => ?_) p
-    obtain ⟨n, counted, _⟩ := rows.count_ok
-    by_cases inside : i.val < n.val
-    · exact (rows.slot_wf i row ⟨n, counted, inside, read⟩).send_ring
-    · rw [laws.rows.2.2.1 s.rows n i counted (by omega)] at read
-      cases Library.ok_inj read
+  call := fun ⟨_, _, rel⟩ p e => kept (call_kept rel e) p
   pull rel p e :=
     let ⟨_, _, rel⟩ := rel
     let ⟨_, _, rows, _, _⟩ := rel.toRel.witness
@@ -127,16 +140,12 @@ theorem keeps_host {P : Tcp M Bf Rn Rw Ow → Prop} (kept : ∀ {s s'}, HostKept
     let ⟨_, counted, _⟩ := rows.count_ok
     kept (prepare_kept laws counted e (.refl _)) p
   emit _ p e := kept (emit_kept laws (.refl _) e) p
-  unsent _ p e := (unsent_kept laws (.refl _) e).elim (kept · p) (deferred p)
+  unsent _ p e := (unsent_kept laws (.refl _) e).elim (kept · p) (deferred p ·.2)
   deferred _ p e := deferred p e
-  unblocked {s _} rel p e := by
-    obtain ⟨_, _, rel⟩ := rel
-    obtain ⟨_, _, rows, _, _⟩ := rel.toRel.witness
-    obtain ⟨n, counted, _⟩ := rows.count_ok
-    have e := (TcpEffect.Tcp.layer_unblocked_eq mem s).symm.trans e
-    split at e
-    · exact kept (clear_deferred_kept laws ⟨n, counted⟩ e (.refl _)) p
-    · exact Library.ok_inj e ▸ p
+  unblocked := fun ⟨_, _, rel⟩ p e =>
+    let ⟨_, _, rows, _, _⟩ := rel.toRel.witness
+    let ⟨n, counted, _⟩ := rows.count_ok
+    kept (unblocked_kept laws ⟨n, counted⟩ e) p
   release {s _ now k} p e := by
     obtain rfl := Library.ok_inj ((TcpEffect.Tcp.holds_release_eq mem s now k).symm.trans e)
     exact p

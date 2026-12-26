@@ -20,6 +20,18 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32}
 
+/-- Every call of that API keeps the host. -/
+theorem settle_call_kept {s s' : Tcp M Bf Rn Rw Ow} {l h now q x}
+    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now q = ok (x, s')) : HostKept mem s s' := by
+  rcases q with q | place | ⟨⟩ <;> dsimp only [tcpHostApiWithSettleOn] at run <;>
+    obtain ⟨⟨answer, _⟩, call, run⟩ := Library.bind_ok_inv run <;>
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+  · exact call_kept rel call
+  · exact TcpLayerSettle.settle_kept laws call (.refl _)
+  · obtain ⟨_, _, rows, _, _⟩ := rel.toRel.witness
+    exact pull_kept laws rows.count_ok.choose_spec.1 (.refl _) call
+
 theorem keeps_host_settle {P : Tcp M Bf Rn Rw Ow → Prop} (kept : ∀ {s s'}, HostKept mem s s' → P s → P s')
     (deferred : ∀ {s s' now}, P s → (tcpTakes mem).LayerInst.deferred s now = ok s' → P s') :
     Keeps (tcpTakes mem) (tcpHostApiWithSettleOn mem deviceMtu)
@@ -28,14 +40,7 @@ theorem keeps_host_settle {P : Tcp M Bf Rn Rw Ow → Prop} (kept : ∀ {s s'}, H
     (deviceMtu := deviceMtu) kept deferred
   { arrive := base.arrive
     refused := base.refused
-    call := by
-      intro s s' now q x related p run
-      rcases q with q | place | ⟨⟩ <;> dsimp only [tcpHostApiWithSettleOn] at run <;>
-        obtain ⟨⟨answer, _⟩, call, run⟩ := Library.bind_ok_inv run <;>
-        obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      · exact base.call related p call
-      · exact kept (TcpLayerSettle.settle_kept laws call (.refl _)) p
-      · exact base.pull related p call
+    call := fun ⟨_, _, rel⟩ p run => kept (settle_call_kept rel run) p
     pull := base.pull
     header := base.header
     wrap := base.wrap
