@@ -39,6 +39,8 @@ theorem tcp_source {p : PublicProfile} {m : PublicModel p} (reached : PublicCros
     intro loop
     simp [FictionetSpec.Ip.Host.loopback4, FictionetSpec.Ip.byteAt, FictionetSpec.Ip.natBytes] at far
     omega
-  · sorry
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, ipv6⟩, _, _, _⟩ := v6
+    rw [ends] at ipv6
+    cases ipv6
 
 end StackAccept
