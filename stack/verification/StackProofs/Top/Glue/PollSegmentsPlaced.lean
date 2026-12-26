@@ -49,10 +49,17 @@ def TooLarge (pair : Lookup.Pair HostForm.Address) (tx : Tx) (e : CallsEv fictio
 def OverNamed (mtu : Nat) (tx : Tx) (e : CallsEv fictionet_interface_datagrams.IcmpMessage) : Prop :=
   ∃ limit, .sizeRefusal limit ∈ e.below ∧ limit < tx.bytes.length ∧ min mtu 552 ≤ limit + 20
 
-/-- `H` hands IP at most one SEND, and a limit that it takes for an IPv4 packet is one that the packet is over. -/
-def OneSend (mtu : Nat) {Bl Ab Rq Ur Rf Q A : Type} (H : List (Calls.Ev Bl Ab Rq Ur
+/-- An adequately sized bare link has no IPv6 local network refusal and reports a size over the path floor. -/
+def BareIpv6Refusal (mtu : Nat) (bare : Bool) (request : fictionet_interface_datagrams.IpSend U32 Unit)
+    (why : fictionet_interface_datagrams.SendRefusal) : Prop :=
+  bare = true → 1280 ≤ mtu → (∃ d, request.destination = .V6 d) →
+    why ≠ .LocalNetwork ∧ ∀ most, why = .TooLarge most → most.val < request.payload.val ∧ 1280 ≤ most.val + 40
+
+/-- `H` hands IP at most one SEND and records the size and local network reasons for refusal. -/
+def OneSend (mtu : Nat) (bare : Bool) {Bl Ab Rq Ur Rf Q A : Type} (H : List (Calls.Ev Bl Ab Rq Ur
     (fictionet_interface_datagrams.IpSend U32 Unit) Rf Q A fictionet_interface_datagrams.SendRefusal)) : Prop :=
-  (downs H).length ≤ 1 ∧ ∀ most, .unsent (.TooLarge most) ∈ H → ∃ rq, .down (.request rq) ∈ H ∧ Over4 mtu rq most
+  (downs H).length ≤ 1 ∧ ∀ why, .unsent why ∈ H → ∃ rq, .down (.request rq) ∈ H ∧
+    (∀ most, why = .TooLarge most → Over4 mtu rq most) ∧ BareIpv6Refusal mtu bare rq why
 
 /-- Where the segments of TCP's steps `tcpLog`, in which `tcp` crossed, are in the steps of IP and Link beside them. -/
 structure SegmentsPlaced (c : fictionet_layer_ip.Config) (l : _root_.Link.Calls.Config) (tcpLog : List TcpSettleEv)
@@ -64,6 +71,10 @@ structure SegmentsPlaced (c : fictionet_layer_ip.Config) (l : _root_.Link.Calls.
     ∃ hop bytes, IpRefused c ipLog why pair hop ∧ LinkRefused l linkLog why hop bytes
   large : ∀ e ∈ project tcpLog, ∀ pair tx, TooLarge pair tx e → (∃ a, pair.remoteSocket.address = .v4 a) →
     OverNamed c.mtu.val tx e
+  bare6 : l.bareIp = true → 1280 ≤ c.mtu.val → ∀ e ∈ project tcpLog, ∀ pair tx,
+    (∃ a, pair.remoteSocket.address = .v6 a) →
+    (TooLarge pair tx e → ∃ limit, .sizeRefusal limit ∈ e.below ∧ limit < tx.bytes.length ∧ 1280 ≤ limit + 40) ∧
+    (∀ nm more lost, e ≠ .unsentSeg nm pair tx more (.refused .localNetwork) lost)
 
 section
 
@@ -73,7 +84,7 @@ variable {c : fictionet_layer_ip.Config} {l : _root_.Link.Calls.Config} {tcpLog 
 /-- Steps of the other layers alone. -/
 theorem SegmentsPlaced.of_none : SegmentsPlaced c l [] tcp ipLog linkLog :=
   ⟨fun _ here => (List.not_mem_nil here).elim, fun _ _ _ _ _ _ _ here => (List.not_mem_nil here).elim,
-    fun _ here => (List.not_mem_nil here).elim⟩
+    fun _ here => (List.not_mem_nil here).elim, fun _ _ _ here => (List.not_mem_nil here).elim⟩
 
 theorem IpRefused.mono {why : StackBoundary.SendRefusal} {pair : Lookup.Pair HostForm.Address} {hop : List UInt8}
     (refused : IpRefused c ipLog why pair hop) (sub : ipLog ⊆ ipLog') : IpRefused c ipLog' why pair hop :=
@@ -106,6 +117,10 @@ theorem SegmentsPlaced.append (first : SegmentsPlaced c l tcpLog tcp ipLog linkL
     rcases List.mem_append.mp here with here | here
     · exact first.large e here pair tx refused four
     · exact next.large e here pair tx refused four
+  bare6 bare mtu e here pair tx six := by
+    rw [TcpLayerTopJoin.project_append] at here
+    exact (List.mem_append.mp here).elim (fun was => first.bare6 bare mtu e was pair tx six)
+      (fun new => next.bare6 bare mtu e new pair tx six)
 
 end
 
@@ -271,7 +286,7 @@ theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Con
     (linkUp : List.Forall₂ _root_.Link.Calls.linkReading.up (ups link) (linkLog.flatMap (linkConfigRfc l).up))
     (lower : LinkedRecords link ip) (upper : LinkedRecords (unlesson ci ai ip) H) (merged : Merge num n₁ n₂ H tcp udp)
     (answered : ∀ asked, .down (.request asked) ∈ tcp → ∃ why, .unsent why ∈ tcp)
-    (one : NoUnitAbove ip ∨ OneSend c.mtu.val H) : SegmentsPlaced c l tcpLog tcp ipLog linkLog := by
+    (one : NoUnitAbove ip ∨ OneSend c.mtu.val l.bareIp H) : SegmentsPlaced c l tcpLog tcp ipLog linkLog := by
   have handed {x} (crossed : x ∈ downs tcp) : (x.lift layer.PairRefusal.Refused).asked ∈ aboves ip := by
     have there : (x.lift layer.PairRefusal.Refused).asked ∈ aboves (unlesson ci ai ip) := by
       rw [upper.down]
@@ -279,7 +294,7 @@ theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Con
     rw [aboves_unlesson] at there
     exact List.mem_of_mem_filter there
   have item {e d} (here : e ∈ project tcpLog) (down : d ∈ e.down) :
-      ∃ x ∈ downs tcp, tcpReading.down x d ∧ OneSend c.mtu.val H := by
+      ∃ x ∈ downs tcp, tcpReading.down x d ∧ OneSend c.mtu.val l.bareIp H := by
     obtain ⟨x, crossed, read⟩ := LinkMtu.forall₂_mem_left tcpDown.flip (List.mem_flatMap.mpr ⟨e, here, down⟩)
     refine ⟨x, crossed, read, one.resolve_left fun none_ => ?_⟩
     cases x with
@@ -352,6 +367,39 @@ theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Con
         exact ⟨_, _, rfl, rfl⟩
       | refusal why => rcases why with ((_ | _) | _) | _ <;> cases is
       | call q => cases q <;> (try rename_i a; cases a) <;> cases is
+  have named_refusal {e} {pair : Lookup.Pair HostForm.Address} {tx : Tx} {more : SendMore} {b} (here : e ∈ project tcpLog)
+      (down : .conn pair.localSocket.address pair.remoteSocket.address
+        (.segment tx.bytes tx.ect tx.dontFragment more) ∈ e.down)
+      (told : b ∈ e.below) (error : (∃ why, b = .sendError why) ∨ ∃ limit, b = .sizeRefusal limit) :
+      ∃ (rq : fictionet_interface_datagrams.IpSend U32 Unit) (why : fictionet_interface_datagrams.SendRefusal), tcpToAddr rq.destination = pair.remoteSocket.address ∧ rq.payload.val = tx.bytes.length ∧
+        b = (tcpRefusalOf why).below ∧ (∀ most, why = .TooLarge most → Over4 c.mtu.val rq most) ∧
+        BareIpv6Refusal c.mtu.val l.bareIp rq why := by
+    obtain ⟨x, crossed, read, one, named⟩ := item here down
+    obtain ⟨why, among, is⟩ := refusedFor here told error
+    obtain ⟨rq, there, over, bare⟩ := named why (merged.first_sublist.subset (List.mem_map_of_mem among))
+    have same := lone crossed one (List.mem_filterMap.mpr ⟨_, there, rfl⟩)
+    cases x <;> cases same
+    exact ⟨rq, why, read.2.1, read.2.2.2.2.2.2.2, is, over, bare⟩
+  have size_refusal {e} {pair : Lookup.Pair HostForm.Address} {tx : Tx} (here : e ∈ project tcpLog) (large : TooLarge pair tx e) :
+      ∃ (rq : fictionet_interface_datagrams.IpSend U32 Unit) (most : U32), tcpToAddr rq.destination = pair.remoteSocket.address ∧ rq.payload.val = tx.bytes.length ∧
+        .sizeRefusal most.val ∈ e.below ∧ Over4 c.mtu.val rq most ∧
+        BareIpv6Refusal c.mtu.val l.bareIp rq (.TooLarge most) := by
+    obtain ⟨more, down, b, told, error⟩ : ∃ more, .conn pair.localSocket.address pair.remoteSocket.address
+        (.segment tx.bytes tx.ect tx.dontFragment more) ∈ e.down ∧
+        ∃ b ∈ e.below, b = .sendError .tooLarge ∨ ∃ limit, b = .sizeRefusal limit := by
+      rcases large with ⟨_, more, limit, _, rfl⟩ | ⟨_, more, _, rfl⟩ | ⟨_, _, limit, more, _, rfl⟩
+      · exact ⟨more, .head _, _, .head _, .inr ⟨limit, rfl⟩⟩
+      · exact ⟨more, .head _, _, .head _, .inl rfl⟩
+      · exact ⟨more, .head _, _, .head _, .inr ⟨limit, rfl⟩⟩
+    obtain ⟨rq, why, dest, width, rfl, over, bare⟩ := named_refusal here down told (error.imp_left fun is => ⟨_, is⟩)
+    obtain ⟨most, rfl⟩ : ∃ most, why = .TooLarge most := by
+      cases why <;> first | exact ⟨_, rfl⟩ | (rcases error with no | ⟨_, no⟩ <;> cases no)
+    exact ⟨rq, most, dest, width, told, over _ rfl, bare⟩
+  have destination6 {rq : fictionet_interface_datagrams.IpSend U32 Unit} {a : BitVec 128}
+      (dest : tcpToAddr rq.destination = .v6 a) : ∃ d, rq.destination = .V6 d := by
+    cases is : rq.destination with
+    | V6 a => exact ⟨a, rfl⟩
+    | V4 => rw [is] at dest; cases dest
   constructor
   · intro e here d down
     obtain ⟨x, crossed, read, most, -⟩ := item here down
@@ -380,25 +428,24 @@ theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Con
     exact ⟨hop, bytes, ⟨e, ran, rq, bytes, tos, above ▸ List.mem_singleton_self _, read.2.2.1, read.1, read.2.1,
       down ▸ List.mem_singleton_self _, up⟩, link_side lower ipSteps linkSteps ipBelow ipDown linkAbove linkUp ran down below⟩
   · intro e here pair tx large ⟨a, four⟩
-    obtain ⟨more, down, b, told, error⟩ : ∃ more, .conn pair.localSocket.address pair.remoteSocket.address
-        (.segment tx.bytes tx.ect tx.dontFragment more) ∈ e.down ∧
-        ∃ b ∈ e.below, b = .sendError .tooLarge ∨ ∃ limit, b = .sizeRefusal limit := by
-      rcases large with ⟨_, more, limit, _, rfl⟩ | ⟨_, more, _, rfl⟩ | ⟨_, _, limit, more, _, rfl⟩
-      · exact ⟨more, .head _, _, .head _, .inr ⟨limit, rfl⟩⟩
-      · exact ⟨more, .head _, _, .head _, .inl rfl⟩
-      · exact ⟨more, .head _, _, .head _, .inr ⟨limit, rfl⟩⟩
-    obtain ⟨x, crossed, read, one, named⟩ := item here down
-    obtain ⟨f, among, rfl⟩ := refusedFor here told (error.imp_left fun is => ⟨_, is⟩)
-    obtain ⟨most, rfl⟩ : ∃ most, f = .TooLarge most := by
-      cases f <;> first | exact ⟨_, rfl⟩ | (rcases error with no | ⟨_, no⟩ <;> cases no)
-    obtain ⟨rq, there, over⟩ := named most (merged.first_sublist.subset (List.mem_map_of_mem among))
-    have same := lone crossed one (List.mem_filterMap.mpr ⟨_, there, rfl⟩)
-    cases x <;> cases same
+    obtain ⟨rq, most, dest, width, told, over, _⟩ := size_refusal here large
     obtain ⟨less, floor⟩ := over (by
-      have to_ := read.2.1
+      rw [four] at dest
       cases is : rq.destination with
       | V4 a => exact ⟨a, rfl⟩
-      | V6 => rw [is, four] at to_; cases to_)
-    exact ⟨_, told, less.trans_eq read.2.2.2.2.2.2.2, floor⟩
+      | V6 => rw [is] at dest; cases dest)
+    exact ⟨_, told, less.trans_eq width, floor⟩
+  · intro bare mtu e here pair tx ⟨a, six⟩
+    refine ⟨fun large => ?_, fun nm more lost is => ?_⟩
+    · obtain ⟨_, _, dest, width, told, _, refused⟩ := size_refusal here large
+      obtain ⟨less, floor⟩ := (refused bare mtu (destination6 (dest.trans six))).2 _ rfl
+      exact ⟨_, told, less.trans_eq width, floor⟩
+    · subst e
+      obtain ⟨_, why, dest, _, is, _, refused⟩ := named_refusal here
+        (List.mem_singleton_self _) (List.mem_singleton_self _) (.inl ⟨_, rfl⟩)
+      have same : why = .LocalNetwork := by
+        cases why <;> cases is
+        rfl
+      exact (refused bare mtu (destination6 (dest.trans six))).1 same
 
 end StackGlue.Poll

@@ -41,12 +41,18 @@ structure LostPlaced (s : Settings) (r : Records) : Prop where
   /-- One refused for its size over IPv4 is over the limit it was told, no less than the floor of a path. -/
   large : ∀ e ∈ project r.tcpLog, ∀ pair tx, TooLarge pair tx e → (∃ a, pair.remoteSocket.address = .v4 a) →
     OverNamed s.ip.mtu.val tx e
+  /-- A bare IPv6 send on a supporting device has only a path size limit, with no local network refusal. -/
+  bare6 : s.link.bareIp = true → 1280 ≤ s.ip.mtu.val → ∀ e ∈ project r.tcpLog, ∀ pair tx,
+    (∃ a, pair.remoteSocket.address = .v6 a) →
+    (TooLarge pair tx e → ∃ limit, .sizeRefusal limit ∈ e.below ∧ limit < tx.bytes.length ∧ 1280 ≤ limit + 40) ∧
+    (∀ nm more lost, e ≠ .unsentSeg nm pair tx more (.refused .localNetwork) lost)
   /-- None was refused for a neighbor that did not answer: Link reports that by itself. -/
   reached : ∀ nm pair tx more why lost, .unsentSeg nm pair tx more why lost ∈ project r.tcpLog →
     IpRefusal.below (Message := fictionet_interface_datagrams.IcmpMessage) why ≠ .sendError .addressUnreachable6
 
 theorem LostPlaced.start (s : Settings) : LostPlaced s {} :=
   ⟨fun _ _ _ _ here => (List.not_mem_nil here).elim, fun _ here => (List.not_mem_nil here).elim,
+    fun _ _ _ here => (List.not_mem_nil here).elim,
     fun _ _ _ _ _ _ here => (List.not_mem_nil here).elim⟩
 
 end StackAccept
