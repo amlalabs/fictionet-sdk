@@ -49,8 +49,8 @@ private theorem ArriveSteps.rests (laws : TcpStorageLaws mem) : ArriveSteps mem 
 private theorem ArriveSteps.carried (laws : TcpStorageLaws mem) : ArriveSteps mem Resting Carried where
   refl := .refl
   trans := .trans
-  weaken := .carried
-  after := .then
+  weaken := Resting.carried
+  after := Resting.then
   clocked later := (SameSend.resting { kept := .of_clock later })
   ticked := .of_tick
   seated _ _ opening := .of_not (by simp [TcpEffect.Opened, opening])
