@@ -1,4 +1,7 @@
-import StackProofs.Top.Glue.PollBuilderPrePollUdp
+import UdpLayer.Effect.MetaOptions
+import UdpLayer.Lemmas.Rfc.Copy
+import UdpLayer.Inv.Sim
+import LinkLayer.Inv.State.Memory
 
 /-! # Pre-poll UDP send obstructions and family-zero placeholder `prepare`/`emit` correspondence -/
 

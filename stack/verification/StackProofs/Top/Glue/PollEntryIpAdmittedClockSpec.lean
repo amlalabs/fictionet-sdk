@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredCalls
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
-import StackProofs.Top.Glue.PollLayerLiveHistoryParametric
+import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Effect.Time.MaxInstantMs
 
 /-! # Admitted-clock IP specification and ceiling-indexed `Lawful` / `Answers`

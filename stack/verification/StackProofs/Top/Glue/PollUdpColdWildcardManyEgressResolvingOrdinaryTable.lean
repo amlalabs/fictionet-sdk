@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingOrdinaryOutcome
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressOrdinaryPrepare
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressOrdinaryNoSendWaits
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressOrdinaryEmitNative
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingReady
 
 /-! # Reading an ordinary send's facts back at the table with lookups

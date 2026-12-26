@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollTcpRetryLive
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollEgressNetworkHistory
-import StackProofs.Top.Glue.PollAddressedTransportReplay
+import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Top.Glue.PollTcpEgressConcreteAux
 import StackProofs.Top.Glue.PollEgressTx
 import StackProofs.Effect.Tx.PrepareTcpIp

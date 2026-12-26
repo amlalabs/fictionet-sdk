@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.PollConfiguredNetworkHistory
+import StackProofs.Top.Glue.PollUdpFullOperations
+import StackProofs.Top.Glue.PollTcpFullOperations
+import StackProofs.Top.Glue.PollTransportRows
 import StackProofs.Top.Glue.PollTcpTransportChoice
 import StackProofs.Top.Glue.PollUdpTransportChoice
 

@@ -1,6 +1,5 @@
 import StackProofs.Effect.Sockets.TcpConsume
 import StackProofs.Effect.Sockets.TcpPeekSlice
-import StackProofs.Top.Glue.PollPublicTcpLifecycleSliceOps
 import StackProofs.Top.Glue.PollTcpPeekThenConsume
 import TcpLayer.Lemmas.Data.User.TcpHostReceiveSpec
 import TcpLayer.Top.Calls.Readable

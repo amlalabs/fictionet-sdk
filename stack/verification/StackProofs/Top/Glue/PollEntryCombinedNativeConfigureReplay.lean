@@ -1,5 +1,4 @@
 import StackProofs.Effect.Stack.ConfigureLoops
-import StackProofs.Top.Glue.PollEntryRoutesReplay
 import StackProofs.Top.Glue.PollEntryLinkConfigDirect
 import StackProofs.Top.Glue.PollConfigureLinkCalls
 import StackProofs.Top.Glue.PollNativeConfigureGateway

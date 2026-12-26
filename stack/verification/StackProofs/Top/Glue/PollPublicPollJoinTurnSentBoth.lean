@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollPublicPollJoinTurnSent
-import StackProofs.Top.Glue.PollAdmittedClockTransportSent
 
 /-! # A transport turn that sends, for both transports on both media -/
 

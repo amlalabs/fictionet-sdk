@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollHeadline
 import StackProofs.Top.Glue.PollEntryLive
 import StackProofs.Top.Glue.PollCachedGuardsCore
 

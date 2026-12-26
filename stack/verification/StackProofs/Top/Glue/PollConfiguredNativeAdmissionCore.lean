@@ -1,6 +1,5 @@
-import StackProofs.Top.Glue.PollEntryLinkConfiguredNativeClock
-import StackProofs.Top.Glue.PollEntryIpRecoveredPoll
-import StackProofs.Top.Glue.PollUdpConfiguredSync
+import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
+import StackProofs.Top.Glue.PollEntryLinkConfiguredClockOps
 import StackProofs.Top.Glue.PollEntryAddressedConfig
 
 /-! # Native configuration batch laws and the staged invariant
