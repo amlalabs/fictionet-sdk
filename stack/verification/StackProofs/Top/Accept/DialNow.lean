@@ -68,7 +68,7 @@ theorem Stood.dial_sent (stood : Stood codeOffsets s n state m g r) (dialled : d
     (sent : tx ∈ txs (proj (entries log))) : ∃ x ∈ recordOf r (tcpNameId d.nm), ∃ more, x.ev = .entry (.sent tx more) := by
   obtain ⟨member, rfl⟩ := TcpTop.open_now reads named now
   obtain ⟨more, inside⟩ := TcpTop.sent_in_log reads named member sent
-  obtain ⟨x, there, is⟩ := stood.dial_entry dialled named reads now inside nofun nofun
+  obtain ⟨x, there, is⟩ := stood.dial_entry dialled named reads now inside (by simp) (by simp)
   exact ⟨x, there, more, is⟩
 
 /-- A segment on the record of a dial goes between its ends. -/
