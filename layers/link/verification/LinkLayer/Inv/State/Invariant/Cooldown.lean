@@ -40,6 +40,8 @@ def readSolicit : nd.Solicit → Option _root_.Link.Nd.Host.Action
 /-- Active deadline saturating below `U64.max`. -/
 def activeAt (n : Nat) : Nat := min n (U64.max - 1)
 
+theorem activeAt_le (n : Nat) : activeAt n ≤ n := Nat.min_le_left _ _
+
 theorem activeAt_mono {a b : Nat} (le : a ≤ b) : activeAt a ≤ activeAt b := by
   unfold activeAt
   omega
