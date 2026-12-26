@@ -1,0 +1,52 @@
+import LinkLayer.Inv.State.Invariant
+
+/-! # The link waits for an address test exactly when its record does
+
+The code reads its own table (`awaitsTest`), the record its own addresses (`NdState.AwaitsTest`). -/
+
+open Aeneas Aeneas.Std fictionet_layer_link
+
+set_option autoImplicit false
+
+namespace LinkLayerState
+
+variable {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+
+/-- An own table without a zero address answers zero exactly when no address of it is assigned. -/
+theorem sourceIn_eq_zero {owned : List nd.Own} (used : ∀ o ∈ owned, o.address ≠ 0#u128) :
+    sourceIn owned = 0#u128 ↔ ∀ o ∈ owned, isAssigned o = false := by
+  unfold sourceIn
+  cases found : owned.find? isAssigned with
+  | none => simpa using List.find?_eq_none.mp found
+  | some o =>
+    have there := List.mem_of_find?_eq_some found
+    exact iff_of_false (by simpa using used o there)
+      fun none_ => by simpa [none_ o there] using List.find?_some found
+
+theorem StateInv.awaitsTest_iff (inv : StateInv c s q) : awaitsTest s.nd ↔ q.nd.AwaitsTest := by
+  have used : ∀ o ∈ s.nd.own.val.take s.nd.own_len.val, o.address ≠ 0#u128 := by
+    intro o member
+    obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
+    have inside : i < s.nd.own_len.val := by simp at inside; omega
+    exact (inv.own_nonzero i inside _ (by rw [← List.getElem?_take_of_lt inside]; exact List.getElem?_eq_getElem _)).1
+  unfold awaitsTest _root_.Link.Calls.NdState.AwaitsTest
+  rw [sourceIn_eq_zero used]
+  refine and_congr ?_ ?_
+  · simp only [_root_.Link.Calls.NdState.assigned, inv.own_eq, List.any_eq_true, List.mem_filterMap, not_exists]
+    refine ⟨fun none_ a oa ⟨⟨o, member, read⟩, holds⟩ => ?_, fun none_ o member => ?_⟩
+    · have := none_ o member
+      cases state : o.state <;> simp_all [isAssigned]
+      subst read
+      simp at holds
+    · cases state : o.state <;> simp only [isAssigned, state]
+      exact absurd ⟨⟨o, member, by rw [state]⟩, by simp⟩ (none_ (ip6Of o.address) _)
+  · simp only [_root_.Link.Calls.NdState.tentative, _root_.Link.Calls.NdState.test, inv.own_eq,
+      List.findSome?_isSome_iff, List.mem_filterMap]
+    refine ⟨fun ⟨o, member, state⟩ => ⟨ip6Of o.address, _, ⟨o, member, by rw [state]⟩, by simp⟩,
+      fun ⟨a, oa, ⟨o, member, read⟩, holds⟩ => ⟨o, member, ?_⟩⟩
+    cases state : o.state <;> simp only [state, Option.some.injEq, reduceCtorEq] at read
+    · rfl
+    · subst read
+      simp at holds
+
+end LinkLayerState
