@@ -19,6 +19,18 @@ set_option autoImplicit false
 
 namespace TcpLayerSentFrame
 
+private theorem alive_Conn_undelivered_rd {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
+    {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)} {x y : conn.Conn B E}
+    (h : ∃ pm, x = setPath pm y) :
+    alive.Conn.undelivered iR iM eR eM x = alive.Conn.undelivered iR iM eR eM y := by
+  obtain ⟨pm, rfl⟩ := h
+  rfl
+
+local macro_rules
+  | `(tactic| path_read) =>
+      `(tactic| ((with_reducible refine bind_eq (alive_Conn_undelivered_rd ?_) (fun _ => ?_)); exact ⟨_, rfl⟩))
+
 theorem alive_Conn_idle_due_pf {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (pm : U64) (self : conn.Conn B E) (now : U64) :
