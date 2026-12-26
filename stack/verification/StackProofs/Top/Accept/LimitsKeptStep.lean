@@ -4,12 +4,12 @@ import StackProofs.Top.Accept.LimitsKept
 import StackProofs.Top.Accept.LimitsTold
 import StackProofs.Top.Accept.OptionsOnRecord
 
-/-! # Every call keeps the time limits of the dials
+/-! # Every call keeps the time limits and the keep-alives of the dials
 
 A poll calls nothing of TCP. After TCP logged the end of a dial nothing changes: the ledger reads that the connection is
 over (`StandsWith.over_iff_closes`). Before it, TCP took every SET on the dial, since a connection that refused one has
 on record what ended it (`CallsOnRecord.refused`). So the last limit on record is the one of the last SET
-(`limits_of_calls`), and that is the one of the options (`ProgramOf.runs`). -/
+(`given_goes_on`), and that is the one of the options (`ProgramOf.runs`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -24,17 +24,6 @@ open StackGlue.Poll
 variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {call : PublicCall p before after}
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g told : Program} {r : Records} {step : Step}
-
-/-- The last time limit that TCP took is the one of the last SET, when TCP refused none. -/
-private theorem limits_of_calls {nm : fictionet_interface_streams.tcp.TcpName}
-    {made : List (TcpSettleCall × TcpSettleAnswer)}
-    (taken : ∀ c ∈ made, ∀ setting data why out, c ≠ (.inl (.Set nm setting, data), .inl (.Refused why, out)))
-    (ms : Nat) : (made.flatMap (TcpTop.limitsBy (tcpNameId nm))).getLast?.getD (limitAsked ms) =
-      limitAsked (settingNow (userCalls (tcpHostEvents made)) nm
-        (fun | .UserTimeoutMs v => some v.val | _ => none) ms) := by
-  rw [← given_of_calls (fun _ => rfl) (fun setting => ?_) taken, List.filterMap_flatMap]
-  · rfl
-  · cases setting <;> simp [TcpTop.givenOf, tcpSettingAsk, limitAsked] <;> split <;> rfl
 
 theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (limits : LimitsKept g r)
@@ -62,25 +51,30 @@ theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries
       · exact ⟨was, same (over.mpr closes)⟩
       · rw [fresh opened] at closed
         exact (List.not_mem_nil closed.choose_spec.1).elim
-    refine ⟨?_, fun opens => let ⟨x, there, is⟩ := closes; (opens x there is).elim⟩
+    have none_ {P : Prop} (opens : ∀ x ∈ recordOf (r.and (recordsSeen seen items)) (tcpNameId d.nm), ¬ TcpTop.Closes x.ev) :
+        P := let ⟨x, there, is⟩ := closes; (opens x there is).elim
+    refine ⟨?_, none_, none_⟩
     rw [recordOf_and, untilClosed_append_closed closed]
     exact (limits d was quiet).onRecord.trans (congrArg (fun limit => limitAsked (limitOf limit)) same.symm)
   have opens : ∀ x ∈ recordOf r (tcpNameId d.nm), ¬ TcpTop.Closes x.ev := fun x there is => closed ⟨x, there, is⟩
   cases polled : call.isPoll with
   | true =>
-    obtain ⟨uncalled, rfl⟩ : userCalls (recordsSeen seen items).tcpEvents = [] ∧ told = g := by
-      obtain ⟨tt, -, ti⟩ := tells
-      rw [c.ran.shown.said] at tt ti
-      cases call <;> first | exact ⟨tt, ti rfl⟩ | cases polled
+    have none_ := (c.poll_gives_nothing tells polled).2 (tcpNameId d.nm)
+    obtain rfl : told = g := by
+      obtain ⟨-, -, same⟩ := tells
+      rw [c.ran.shown.said] at same
+      cases call <;> first | exact same rfl | cases polled
     have old := limits d dialled quiet
-    refine ⟨?_, fun _ => old.option opens⟩
-    have none_ : TcpTop.limitsOf (recordOf (recordsSeen seen items) (tcpNameId d.nm)) = [] :=
-      TcpTop.no_limit_entry (tcpRel_of_reached with_.reached with_.records with_.holds)
-        (tcpRel_of_reached c.there c.records c.holds) (no_call_of_userCalls uncalled) _
-    have none_ : TcpTop.limitsOf (untilClosed (recordOf (recordsSeen seen items) (tcpNameId d.nm))) = [] :=
-      List.eq_nil_of_sublist_nil (none_ ▸ (((List.takeWhile_sublist _).filterMap _).filterMap _))
-    rw [recordOf_and, untilClosed_append_open opens, TcpTop.limitsOf_append, none_, List.append_nil]
-    exact untilClosed_open opens ▸ old.onRecord
+    refine ⟨?_, fun _ => old.option opens, fun _ => ?_⟩
+    · have none_ : TcpTop.limitsOf (untilClosed (recordOf (recordsSeen seen items) (tcpNameId d.nm))) = [] :=
+        List.filterMap_eq_nil_iff.mpr fun given inside => by
+          have := ((List.takeWhile_sublist _).filterMap _).subset inside
+          rw [TcpTop.givenOn] at none_
+          rw [none_] at this; cases this
+      rw [recordOf_and, untilClosed_append_open opens, TcpTop.limitsOf_append, none_, List.append_nil]
+      exact untilClosed_open opens ▸ old.onRecord
+    · rw [recordOf_and, TcpTop.probesOf_append, TcpTop.probesOf, TcpTop.probesOf, none_]
+      simpa [TcpTop.probesOf] using old.probes opens
   | false =>
     have opens' : ∀ x ∈ recordOf (r.and (recordsSeen seen items)) (tcpNameId d.nm), ¬ TcpTop.Closes x.ev := by
       intro x there closes
@@ -98,8 +92,7 @@ theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries
       · rw [same, options]; exact (limits d was quiet).option opens
       · exact settled fun is => let ⟨x, there, is⟩ := over.mp is; opens' x there is
       · exact settled
-    refine ⟨?_, fun _ => settled⟩
-    obtain ⟨made, events, onRecord, last, -⟩ := c.saw.made_calls polled with_.reached with_.table
+    obtain ⟨made, events, onRecord, last, -⟩ := c.saw.madeCalls polled with_.reached with_.table
     have came := (tells.dials.2.2.2 d dialled).imp_right fun ⟨_, _, _, _, opened⟩ => opened
     have taken : ∀ c ∈ made, ∀ setting data why out,
         c ≠ (.inl (.Set d.nm setting, data), .inl (.Refused why, out)) := by
@@ -113,35 +106,47 @@ theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries
           rcases List.mem_append.mp opened with first | later
           · exact .inr ⟨_, _, first⟩
           · have later := (List.mem_cons.mp later).resolve_left nofun
-            obtain ⟨_, _, _, is⟩ := (List.pairwise_cons.mp (List.pairwise_append.mp last).2.1).1 _ later ⟨_, _, _, rfl⟩
-            cases is)
+            exact (Bool.false_ne_true ((List.pairwise_cons.mp (List.pairwise_append.mp last).2.1).1 _ later
+              ⟨_, _, _, rfl⟩ _ _ rfl).symm).elim)
       rw [← with_.records.tcpLog] at there
       rcases stopped with heard | closes | ⟨_, is⟩
       · exact unheard x there heard
       · exact opens' x there closes
       · exact stands.notLeft d dialled x there (is ▸ .inr (.inl rfl))
-    have past : (TcpTop.limitsOf (recordOf r (tcpNameId d.nm))).getLast?.getD none =
-        limitAsked (settingNow (userCalls r.tcpEvents) d.nm
-          (fun | .UserTimeoutMs v => some v.val | _ => none) U64.max) := by
-      rcases came with was | opened
-      · have old := limits d was quiet
-        rw [(with_.program.runs _ _ (with_.dials.each d was).nm).userTimeout, ← old.option opens, ← old.onRecord,
-          untilClosed_open opens]
-      · have none_ := fresh opened
-        rw [none_, (noSetOn_userCalls fun setting data there =>
-          subLog_ne_nil _ (with_.sets d.nm setting data there) none_ : NoSetOn d.nm (userCalls r.tcpEvents)).settingNow]
-        rfl
-    have runs := (stands.program.runs _ _ (stands.dials.each d dialled).nm).userTimeout
-    have added : TcpTop.limitsOf (recordOf (recordsSeen seen items) (tcpNameId d.nm)) =
-        made.flatMap (TcpTop.limitsBy (tcpNameId d.nm)) := onRecord.limits _
-    rw [untilClosed_open opens', recordOf_and, TcpTop.limitsOf_append, added, List.getLast?_append]
-    change _ = limitAsked (limitOf (told.timeout d.handle))
-    rw [settled]
-    refine Eq.trans ?_ (congrArg limitAsked runs)
-    change _ = limitAsked (settingNow (userCalls (r.tcpEvents ++ PublicObservation.tcps seen)) d.nm _ _)
-    rw [events, userCalls_append_tcpHostEvents, settingNow_append, ← limits_of_calls taken, ← past]
-    cases (made.flatMap (TcpTop.limitsBy (tcpNameId d.nm))).getLast? <;> rfl
+    have unset (opened : ∃ asked, .opened asked d.nm ∈ userCalls (recordsSeen seen items).tcpEvents) :
+        recordOf r (tcpNameId d.nm) = [] ∧ NoSetOn d.nm (userCalls r.tcpEvents) :=
+      have none_ := fresh opened.choose_spec
+      ⟨none_, noSetOn_userCalls fun setting data there => subLog_ne_nil _ (with_.sets d.nm setting data there) none_⟩
+    have runs := stands.program.runs _ _ (stands.dials.each d dialled).nm
+    have added := onRecord.given (tcpNameId d.nm)
+    have joined : (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow).options
+        d.handle = told.options d.handle := rfl
+    rw [joined, show (r.and (recordsSeen seen items)).tcpEvents = r.tcpEvents ++ PublicObservation.tcps seen from rfl,
+      events] at runs
+    refine ⟨?_, fun _ => settled, fun _ => ?_⟩
+    · rw [untilClosed_open opens', recordOf_and, TcpTop.limitsOf, TcpTop.givenOn_append]
+      change _ = limitAsked (limitOf (told.timeout d.handle))
+      rw [settled]
+      refine (given_goes_on (asked := limitAsked) (ms := U64.max) (fun _ => rfl) (fun setting => ?_) taken ?_ added).trans
+        (congrArg limitAsked runs.userTimeout)
+      · cases setting <;> try rfl
+        simp only [tcpSettingAsk]; split <;> rfl
+      · rcases came with was | ⟨asked, opened⟩
+        · have old := limits d was quiet
+          rw [(with_.program.runs _ _ (with_.dials.each d was).nm).userTimeout, ← old.option opens]
+          exact untilClosed_open opens ▸ old.onRecord
+        · obtain ⟨none_, unset⟩ := unset ⟨asked, opened⟩
+          rw [none_, unset.settingNow]; rfl
+    · rw [recordOf_and, TcpTop.probesOf, TcpTop.givenOn_append]
+      refine (given_goes_on (asked := probesAsked) (ms := U64.max) (fun _ => rfl) (fun setting => ?_) taken ?_ added).trans
+        (congrArg probesAsked runs.keepAlive)
+      · cases setting <;> try rfl
+        simp only [tcpSettingAsk]; split <;> simp_all [TcpTop.givenOf, probesAsked]
+      · rcases came with was | ⟨asked, opened⟩
+        · rw [(with_.program.runs _ _ (with_.dials.each d was).nm).keepAlive]
+          exact (limits d was quiet).probes opens
+        · obtain ⟨none_, unset⟩ := unset ⟨asked, opened⟩
+          rw [none_, unset.settingNow]; rfl
 
-#print axioms CallRan.limitsKept
 
 end StackAccept

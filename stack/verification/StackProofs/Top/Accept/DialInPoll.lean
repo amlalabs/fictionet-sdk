@@ -83,7 +83,7 @@ theorem StandsWith.dial_on (stands : StandsWith o s n before m g r) (dialled : d
 theorem InPoll.dial_on (here : InPoll before m k at_ next) (reached : PublicReached p before m)
     (on : DialOn Memory before.sockets.tcp.host m.tcpLog nm pair n seq window) :
     DialOn Memory at_.sockets.tcp.host next.tcpLog nm pair (n + k) seq window := by
-  obtain ⟨seen, follows, few⟩ := here.follows
+  obtain ⟨seen, follows, few, -⟩ := here.follows
   rw [follows.tcpLog]
   exact on.step (.of_holders here.rows.holders) ((heard_le_frames reached here.reached follows _).trans few)
 
@@ -127,6 +127,24 @@ theorem StandsWith.brought (stands : StandsWith o s n before m g r) (finished : 
   rw [here.nets, ← polled_context call finished, ← ran.shown.addressing_eq]
   exact intact_taken intact takes single
 
+/-- The answer to the SYN of a dial, as TCP gets it. -/
+theorem StandsWith.answer_brought (stands : StandsWith o s n before m g r) (finished : FinishesPoll (shownBy call))
+    (ran : RunStepOf call step) (dialled : d ∈ g.dials)
+    (went : SynOf s.medium g d time seq window) (takes : TakesFrom step.addressing d) {frame packet : Slice U8}
+    (up : LinkHands at_.ifaceState.stack frame packet) {whole : List U8} (cut : whole <+: packet.val)
+    (answers : AnswersSyn d.toFlow seq theirs whole) (here : InPoll before m k at_ next)
+    {stack : Stack p.R p.MB} {set : p.Sockets}
+    (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
+    ∃ x, TcpTop.Brought Memory next.base.mtu at_.sockets.tcp.host set.tcp.host d.toFlow.pair x ∧
+      x.bytes = segmentOf whole ∧ (TcpProtoSpec.parseHeader x.bytes).flags = .ofNat 18 ∧
+      (TcpProtoSpec.parseHeader x.bytes).ack = UInt32.ofNat seq + 1 := by
+  obtain ⟨intact, -, header, flags, -, acks⟩ := answers
+  obtain ⟨x, brought, bytes⟩ := stands.brought finished ran dialled went takes up cut intact header here run
+  obtain ⟨flagsIs, -, ackIs, -⟩ := header_segmentOf whole
+  rw [flags] at flagsIs
+  rw [acks, ofNat_next] at ackIs
+  exact ⟨x, brought, bytes, bytes ▸ flagsIs, bytes ▸ ackIs⟩
+
 /-- **The first frame since a dial, the answer to its SYN.** -/
 theorem StandsWith.answer_taken (stands : StandsWith o s n before m g r) (finished : FinishesPoll (shownBy call))
     (ran : RunStepOf call step) (dialled : d ∈ g.dials) (none_ : g.got.drop d.got = [])
@@ -136,35 +154,27 @@ theorem StandsWith.answer_taken (stands : StandsWith o s n before m g r) (finish
     {stack : Stack p.R p.MB} {set : p.Sockets}
     (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
     NameAnswered Memory set.tcp.host d.nm (2 ^ 32 + theirs) (2 ^ 32 + theirs + 1 + window) (word whole 34) := by
-  obtain ⟨intact, length, header, flags, rfl, acks⟩ := answers
-  obtain ⟨x, brought, bytes⟩ := stands.brought finished ran dialled went takes up cut intact header here run
-  obtain ⟨flagsIs, seqIs, ackIs, windowIs⟩ := header_segmentOf whole
-  rw [flags] at flagsIs
-  rw [acks, ofNat_next] at ackIs
-  rw [← bytes] at flagsIs seqIs ackIs windowIs
+  obtain ⟨x, brought, bytes, flags, acks⟩ := stands.answer_brought finished ran dialled went takes up cut answers here run
+  obtain ⟨-, length, -, -, rfl, -⟩ := answers
+  obtain ⟨-, seqIs, -, windowIs⟩ := header_segmentOf whole
+  rw [← bytes] at seqIs windowIs
   have answered := TcpTop.answer_arrives (tcp_synced here.reached synced)
     (here.dial_on stands.reached (stands.dial_on dialled went (none_ ▸ Nat.le_refl 0))) brought
-    (by rw [bytes]; simp [length]) flagsIs ackIs
+    (by rw [bytes]; simp [length]) flags acks
   rwa [seqIs, UInt32.toNat_ofNat_of_lt' (long_lt ..), windowIs, UInt16.toNat_ofNat_of_lt' (word_lt ..)] at answered
 
-/-- **The answer that the program knows of**, when the poll takes its frame. -/
-theorem StandsWith.known_taken (stands : StandsWith o s n before m g r) (finished : FinishesPoll (shownBy call))
-    (ran : RunStepOf call step) (dialled : d ∈ g.dials) (came : AnswerCame s g step d) {frame : Slice U8}
-    (read : step.read = [frame.val]) (here : InPoll before m 0 at_ next) (synced : PublicSynced p at_ next)
-    {stack : Stack p.R p.MB} {set : p.Sockets}
-    (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
-    ∃ at_ seq window irs edge, SynOf s.medium g d at_ seq window ∧
-      NameAnswered Memory set.tcp.host d.nm irs edge (word (segmentIn false (packetIn s.medium frame.val)) 14) := by
-  obtain ⟨holds, -, other, one, -, -, none_, syn, inside, seq, theirs, _, carries, is, length, fits, wire, answers⟩ := came
+/-- The frame of an answer that the program knows of: Link hands up the packet of the peer's answer to a SYN that went. -/
+theorem StandsWith.known_came (stands : StandsWith o s n before m g r) (came : AnswerCame s g step d) {frame : Slice U8}
+    (read : step.read = [frame.val]) (here : InPoll before m k at_ next) :
+    ∃ time seq window theirs, SynOf s.medium g d time seq window ∧ TakesFrom step.addressing d ∧
+      ∃ (packet : Slice U8) (whole : List U8), LinkHands at_.ifaceState.stack frame packet ∧ whole <+: packet.val ∧
+        AnswersSyn d.toFlow seq theirs whole ∧
+        word whole 34 = word (segmentIn false (packetIn s.medium frame.val)) 14 := by
+  obtain ⟨holds, -, other, one, -, -, -, syn, inside, seq, theirs, _, carries, is, length, fits, wire, answers⟩ := came
   cases read.symm.trans is
-  have went : SynOf s.medium g d syn.1 seq _ :=
-    ⟨syn.2, ((List.drop_sublist_drop_left _ (Nat.le_max_left ..)).subset inside), carries, rfl⟩
   have moved := (List.drop_sublist_drop_left _ (Nat.le_max_right ..)).subset inside
   have first : octet (packetIn s.medium frame.val) 0 = 0x45 := by
     simpa [octet, List.getElem?_take] using answers.1.2.2.1
-  have offers : word ((packetIn s.medium frame.val).take 40) 34 = word (segmentIn false (packetIn s.medium frame.val)) 14 := by
-    rw [show segmentIn false (packetIn s.medium frame.val) = (packetIn s.medium frame.val).drop 20 by simp [segmentIn, first]]
-    simp [word, octet]
   obtain ⟨packet, same, up⟩ : ∃ packet, packet.val = packetIn s.medium frame.val ∧
       LinkHands at_.ifaceState.stack frame packet := by
     cases medium : s.medium with
@@ -174,10 +184,22 @@ theorem StandsWith.known_taken (stands : StandsWith o s n before m g r) (finishe
       rw [medium] at length
       exact stands.hands_ethernet medium (fits.trans (Nat.min_le_left ..)) length typed
         (to_.trans (stands.from_ medium syn moved _ _ carries)) here
-  have taken := stands.answer_taken finished ran dialled none_ went ⟨holds, other, one⟩ up
-    (by rw [same]; exact List.take_prefix ..) answers here synced run
-  rw [offers] at taken
-  exact ⟨_, _, _, _, _, went, taken⟩
+  refine ⟨syn.1, seq, _, theirs, ⟨syn.2, (List.drop_sublist_drop_left _ (Nat.le_max_left ..)).subset inside, carries, rfl⟩,
+    ⟨holds, other, one⟩, packet, _, up, by rw [same]; exact List.take_prefix .., answers, ?_⟩
+  rw [show segmentIn false (packetIn s.medium frame.val) = (packetIn s.medium frame.val).drop 20 by simp [segmentIn, first]]
+  simp [word, octet]
+
+/-- **The answer that the program knows of**, when the poll takes its frame. -/
+theorem StandsWith.known_taken (stands : StandsWith o s n before m g r) (finished : FinishesPoll (shownBy call))
+    (ran : RunStepOf call step) (dialled : d ∈ g.dials) (came : AnswerCame s g step d) {frame : Slice U8}
+    (read : step.read = [frame.val]) (here : InPoll before m 0 at_ next) (synced : PublicSynced p at_ next)
+    {stack : Stack p.R p.MB} {set : p.Sockets}
+    (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
+    ∃ at_ seq window irs edge, SynOf s.medium g d at_ seq window ∧
+      NameAnswered Memory set.tcp.host d.nm irs edge (word (segmentIn false (packetIn s.medium frame.val)) 14) := by
+  obtain ⟨_, _, _, _, went, takes, _, _, up, cut, answers, offers⟩ := stands.known_came came read here
+  exact ⟨_, _, _, _, _, went,
+    offers ▸ stands.answer_taken finished ran dialled came.2.2.2.2.2.2.1 went takes up cut answers here synced run⟩
 
 /-- Without a further frame it stays so. -/
 theorem answered_on {a b : p.State} {irs edge offered : Nat} (reached : PublicReached p a m) (there : PublicReached p b next)
@@ -198,7 +220,7 @@ theorem PollEnds.answered {irs edge offered : Nat} (ends : PollEnds at_ after) (
     (on : DialOn Memory at_.sockets.tcp.host next.tcpLog nm pair 1 seq window)
     (answered : NameAnswered Memory at_.sockets.tcp.host nm irs edge offered) :
     NameAnswered Memory after.sockets.tcp.host nm irs edge offered := by
-  obtain ⟨_, _, follows, none_, -, there, _, moved⟩ := ends _ reached synced
+  obtain ⟨_, _, follows, none_, -, there, -, _, moved⟩ := ends _ reached synced
   obtain ⟨numbered, -, counted⟩ := TcpTop.named_number (tcp_synced reached synced) on.named
   refine answered_on reached there follows ?_ (moved.name_kept numbered counted) on answered
   exact (heard_le_frames reached there follows _).trans (none_ ▸ Nat.le_refl 0)

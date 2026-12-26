@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.AnswersKeptStep
 import StackProofs.Top.Accept.AtRestRefused
 import StackProofs.Top.Accept.CallItems
 import StackProofs.Top.Accept.DialsTimedStep
@@ -10,6 +11,7 @@ import StackProofs.Top.Accept.LimitsKeptStep
 import StackProofs.Top.Accept.LostPlaced
 import StackProofs.Top.Accept.Replays
 import StackProofs.Top.Accept.RunStepsShown
+import StackProofs.Top.Accept.ServicesKeptStep
 import StackProofs.Top.Accept.TcpAtRest
 import StackProofs.Top.Accept.TellsJoined
 import StackProofs.Top.Accept.TextSincePollsStep
@@ -68,7 +70,10 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
       c.stood.with_.settings.limit c.ordered c.there c.low c.ran c.ipTimes tells
     lost := c.lostPlaced c.stood.lost
     timed := c.dialsTimed c.stood.timed tells with_.notLeft (CallRan.tcpNow g step)
-    limits := c.limitsKept c.stood.limits tells with_ }
+    limits := c.limitsKept c.stood.limits tells with_
+    services := c.servicesKept c.stood.services tells
+    answers := c.answersKept tells with_
+      (tcp.inTime.host_clock with_.program c.there with_.holds with_.records) }
 
 /-- **The law of one call.** NOT proved: see the FinalOpen files. -/
 theorem callReplays (s : Settings) (n : Nat) :

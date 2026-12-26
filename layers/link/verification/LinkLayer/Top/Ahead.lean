@@ -108,11 +108,10 @@ theorem LinkConfigRel.ahead_of_quiet (rel : LinkConfigRel c₀ s l h) (rows : Li
 
 /-- A `prepare` that has nothing to send, with nothing put off, leaves no row whose deadline is reached. -/
 theorem LinkConfigRel.quiet_of_prepare {now : U64} (before : LinkConfigRel c₀ s l h)
-    (run : linkLayer.prepare s now = ok (none, s')) (after : LinkConfigRel c₀ s' l' h')
+    (run : linkLayer.prepare s now = ok (none, s'))
     (free : LinkEffect.deferredAt s'.deferred s'.now = false) : LinkLayerNdCore.RowsQuiet s' := by
   obtain ⟨cs, body⟩ := before
-  obtain ⟨cs', body'⟩ := after
-  rcases LinkLayerWakeProgress.prepare_none_cases body.inv body.cap_fresh.1 body'.inv run with ⟨held, -⟩ | ⟨-, -, rows⟩
+  rcases LinkLayerWakeProgress.prepare_none_cases body.inv body.cap_fresh.1 run with ⟨held, -⟩ | ⟨-, -, rows⟩
   · rw [held] at free
     simp [LinkEffect.deferredAt] at free
   · exact rows
@@ -122,7 +121,7 @@ theorem LinkConfigRel.ahead_of_prepare {now : U64} (before : LinkConfigRel c₀ 
     (run : linkLayer.prepare s now = ok (none, s')) (after : LinkConfigRel c₀ s' l' h')
     (free : LinkEffect.deferredAt s'.deferred s'.now = false) (none_ : NoAnycast l') :
     Ahead c₀ l' (s'.now.val + 1) :=
-  after.ahead_of_quiet (before.quiet_of_prepare run after free) none_
+  after.ahead_of_quiet (before.quiet_of_prepare run free) none_
 
 /-- Nothing is overdue at any time up to the one the link asks to be woken at. -/
 theorem LinkConfigRel.ahead_of_wake {w : U64} (rel : LinkConfigRel c₀ s l h) (wakes : linkLayer.wake s = ok w)

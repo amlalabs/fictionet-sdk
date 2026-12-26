@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.AnswersKept
 import StackProofs.Top.Accept.CauseStand
 import StackProofs.Top.Accept.DialsTimed
 import StackProofs.Top.Accept.LimitsKept
@@ -15,6 +16,7 @@ import StackProofs.Top.Accept.MessagesStand
 import StackProofs.Top.Accept.PathsWaitStand
 import StackProofs.Top.Accept.StartsWithTicks
 import StackProofs.Top.Accept.StationsStand
+import StackProofs.Top.Accept.ServicesKept
 import StackProofs.Top.Accept.SettingsStand
 import StackProofs.Top.Accept.TcpStand
 import StackProofs.Top.Accept.TextSincePolls
@@ -69,6 +71,8 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   lost : LostPlaced s r
   timed : DialsTimed g r
   limits : LimitsKept g r
+  services : ServicesKept p.tcp.fictionet_layer_tcpmemoryMemoryInst state.sockets.tcp.host r
+  answers : AnswersKept state.ifaceState.stack.last_now.val g r
 
 /-- The medium of the native Link is the one of the settings. -/
 theorem Stood.medium {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}

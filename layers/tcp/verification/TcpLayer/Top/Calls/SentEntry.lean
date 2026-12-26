@@ -63,10 +63,6 @@ def probesOf {Message : Type} (record : List (Tagged Message)) : List Bool :=
 def servicesOf {Message : Type} (record : List (Tagged Message)) : List Nat :=
   (givenOn record).filterMap fun | .service field => some field | _ => none
 
-/-- The Differentiated Services field that a call gave the connection `nm`, by its answer. -/
-def servicesBy (nm : Nat) (call : TcpSettleCall × TcpSettleAnswer) : List Nat :=
-  (givenBy nm call).filterMap fun | .service field => some field | _ => none
-
 /-- The time limit that a call gave the connection `nm`, by its answer. -/
 def limitsBy (nm : Nat) (call : TcpSettleCall × TcpSettleAnswer) : List (Option Nat) :=
   (givenBy nm call).filterMap fun | .limit ms => some ms | _ => none
@@ -91,9 +87,6 @@ theorem limitsOf_append (a b : List (Tagged Message)) : limitsOf (a ++ b) = limi
 
 theorem probesOf_append (a b : List (Tagged Message)) : probesOf (a ++ b) = probesOf a ++ probesOf b := by
   rw [probesOf, givenOn_append, List.filterMap_append]; rfl
-
-theorem servicesOf_append (a b : List (Tagged Message)) : servicesOf (a ++ b) = servicesOf a ++ servicesOf b := by
-  rw [servicesOf, givenOn_append, List.filterMap_append]; rfl
 
 theorem sendsOf_given (record : List (Tagged Message)) :
     sendsOf record = (givenOn record).filterMap fun | .octets octets => some octets | _ => none := by

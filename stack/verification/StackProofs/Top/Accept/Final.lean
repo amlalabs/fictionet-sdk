@@ -55,7 +55,9 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       stations := .start made rfl
       lost := .start s
       timed := .start s
-      limits := .start s }⟩
+      limits := .start s
+      services := .start
+      answers := .start s _ }⟩
 
 /-- **The whole stack, for the steps the code made.** NOT PROVED: it rests on the open lemmas of the
 FinalOpen files. -/

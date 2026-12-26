@@ -309,8 +309,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
         rw [clock_eq_max hrun inv now] at ht
         exact onTime_of_cleanAt hrun hrun_es inv inv' hquiet ((le_max_left _ _).trans ht)
           (by rw [inv.clock_eq]; exact (le_max_left _ _).trans ht)
-          (fun hcl => cleanAt_of_nd_eq hcl (le_refl _) (nd_with_missed_false hcl.1) hcl.1
-            (by rw [hs'_f]) (by rw [hs'_f]))
+          (fun settled => settledAt_of_not_overdue inv' (by rw [hs'_f]; exact (le_max_left _ _).trans ht) settled.1 settled.2.1)
       have hsol' : SolicitAtInv s' := by
         exact solicitAtInv_of_rsFields (by rw [hs'_f]) hsol
       have hcap' : ResolutionCapacity s' := by
@@ -617,8 +616,8 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
         rw [clock_eq_max hrun inv now]
         exact onTime_of_cleanAt hrun hrun_es inv invF hquiet (le_max_left _ _)
           (by rw [hclkF, inv.clock_eq]; exact le_max_left _ _)
-          (fun hcl => cleanAt_of_nd_eq hcl (le_of_eq hclkF.symm)
-            (by rw [hndF]; exact nd_with_missed_false hcl.1) (by rw [hndF]; exact hcl.1) rfl rfl)
+          (fun settled => settledAt_of_not_overdue invF (le_max_left _ _) (by rw [hndF]; exact settled.1)
+            (by rw [hndF]; exact settled.2.1))
       refine ⟨esF ++ [ev], ⟨qF, runs_append hrun hrun_es, hkept', invF, hsol, ⟨hcap, hfreshF⟩,
         by unfold Quiet; rw [hndF]; exact hquiet, by unfold NsLate; rw [hndF]; exact hlate,
         by unfold QuietNext; rw [hndF]; exact hqn⟩,
@@ -661,7 +660,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
         (by simpa [Machines.Calls.tookBelow] using post.below_nil)
         (by simpa [Machines.Calls.tookAbove, linkReading, readAddress, hhop, h14] using post.above_eq)
         (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, post.up_nil])
-        (by rw [post.down_eq]; simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, linkReading, h60])
+        (by rw [post.down_eq]; simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, linkReading, h60])
         post.time_ok post.inv (post.solicit_at (solicitAtInv_tick hsol now1))
         (LinkLayerResCap.wrap_preserves_resolution_capacity inv hcap hwr) post.clean
       have stays : q'.arp.clock = now1.val := post.inv.clock_eq.trans post.now_eq
