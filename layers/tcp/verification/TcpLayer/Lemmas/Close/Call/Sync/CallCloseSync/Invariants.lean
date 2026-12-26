@@ -161,11 +161,19 @@ theorem queued_synReceived_on {B E : Type} {c r : conn.Conn B E}
   by_contra hnone
   push Not at hnone
   obtain ⟨hle, hka_no⟩ := hnone
-  have hle' : c.incarnation.send.max.val ≤ c.incarnation.send.una.val := hle
-  have hnlt : ¬ c.incarnation.send.una.val < c.incarnation.send.max.val := by omega
+  have hund_f : TcpEffect.undelivered { c with
+      owes := true, changed := true,
+      incarnation := { c.incarnation with
+        cold_mask := closeIwMask c,
+        timers := (TcpEffect.armed (TcpEffect.finQueued c)).timers,
+        keep_alive_at := (TcpEffect.armed (TcpEffect.finQueued c)).keep_alive_at,
+        user_timeout_at := (TcpEffect.armed (TcpEffect.finQueued c)).user_timeout_at,
+        send := { c.send with fin := conn.Fin.Queued } } } = false :=
+    Bool.eq_false_iff.mpr hle
   unfold TcpLayerTopInv.userTimeoutDeadline at hut_ne
+  simp only [hund_f, Bool.false_eq_true, ↓reduceIte] at hut_ne
   simp only [conn.Conn.state, conn.Conn.user_timeout_ms,
-    conn.Conn.send, conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered, hst, hms, hnlt,
+    conn.Conn.send, conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered, hst, hms,
     ↓reduceIte] at hut_ne
   split_ifs at hut_ne <;> first | exact hut_ne rfl | (rename_i hka; have hlt := hka_no hka.1; change c.incarnation.probes_unanswered.val < 2 at hlt; omega)
 
@@ -525,7 +533,7 @@ theorem close_sync_invariants
                   KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1
                   (ready := fun _ _ => .inl rfl)⟩
                 · unfold keepAliveDeadline; simp
-                · exact finWait1UserTimeout_val_eq_userTimeoutDeadline r _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl b2_iss_le
+                · exact finWait1UserTimeout_val_eq_userTimeoutDeadline r _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl b2_iss_le
             · have hr1_s := (hsr_cw_sp hfin_none (Or.inr hst)).2
               rw [TcpLayerTopCloseSpec.queuedIdle_of_ne { r with now := X }
                 (by change r.state ≠ _; rw [hst]; nofun)] at hr1_s
