@@ -101,6 +101,43 @@ theorem prepare_ip_eq (s : Stack R MB) :
       refine congrArg (Std.bind _) (funext fun known => ?_)
       cases known <;> simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, Std.bind_assoc]
 
+/-- What the link has after it gave the header and after it was asked for the next hop, it has after IP's preparation.
+The stack's clock stays. -/
+theorem prepare_ip_link {P : _ → Prop} {s next : Stack R MB} {step : Option tx.IpStep}
+    (ran : tx.Stack.prepare_ip s = ok (step, next)) (before : P s.link)
+    (headed : ∀ {request sending link}, linkHeader s.link request = ok (sending, link) → P link)
+    (asked : ∀ {link request retry after}, P link →
+      linkWantRetry link s.last_now request = ok (retry, after) → P after) :
+    P next.link ∧ next.last_now = s.last_now := by
+  rw [prepare_ip_eq] at ran
+  obtain ⟨⟨offered, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+  cases offered with
+  | none => cases (Library.ok_pair_inj ran).2; exact ⟨before, rfl⟩
+  | some _ =>
+    obtain ⟨⟨sending, link⟩, header, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨⟨left, _⟩, decided, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, synced, ran⟩ := Library.bind_ok_inv ran
+    cases (Library.ok_pair_inj ran).2
+    cases Library.ok_inj ((sync_link_due_run left).symm.trans synced)
+    have first : P link := headed header
+    change P left.link ∧ left.last_now = s.last_now
+    cases sending with
+    | Now _ =>
+      obtain ⟨_, _, decided⟩ := Library.bind_ok_inv decided
+      obtain ⟨_, _, decided⟩ := Library.bind_ok_inv decided
+      cases (Library.ok_pair_inj decided).1
+      exact ⟨first, rfl⟩
+    | Later =>
+      obtain ⟨⟨_, _⟩, wait, decided⟩ := Library.bind_ok_inv decided
+      cases (Library.ok_pair_inj decided).1
+      rcases askRetry_ran wait with ⟨_, want, rfl⟩ | ⟨rfl, _⟩
+      · exact ⟨asked first want, rfl⟩
+      · exact ⟨first, rfl⟩
+    | Never _ =>
+      obtain ⟨_, _, decided⟩ := Library.bind_ok_inv decided
+      cases (Library.ok_pair_inj decided).1
+      exact ⟨first, rfl⟩
+
 /-- An empty IP preparation updates IP alone and leaves the Link deadline cached. -/
 theorem prepare_ip_empty (s : Stack R MB) (ip : _)
     (prepared : ipPrepare R MB s.ip s.last_now = ok (none, ip)) :

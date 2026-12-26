@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNetTraceWriteProducerMediumLink
 import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Stack.DrainNotice
+import StackProofs.Effect.Tx.PrepareIp
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
@@ -51,36 +52,9 @@ theorem prepare_link_keeps_medium {s mid : Stack R MB} {o : Option tx.LinkPlan}
     split at h <;> (cases (Library.ok_pair_inj h).2; exact kept)
 
 private theorem prepare_ip_keeps_medium {s mid : Stack R MB} {o : Option tx.IpStep}
-    (h : tx.Stack.prepare_ip s = ok (o, mid)) : mid.link.medium = s.link.medium := by
-  unfold tx.Stack.prepare_ip at h
-  obtain ⟨⟨found, _⟩, -, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  cases found with
-  | none => cases (Library.ok_pair_inj h).2; rfl
-  | some _ =>
-    obtain ⟨⟨sending, l⟩, header, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h
-    obtain ⟨⟨l1, _, _⟩, hbranch, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h
-    have first := link_header_keeps_medium header
-    have second : l1.medium = s.link.medium := by
-      cases sending with
-      | Now _ =>
-        dsimp only at hbranch; pop hbranch; pop hbranch
-        simp only [ok.injEq, Prod.mk.injEq] at hbranch
-        obtain ⟨rfl, -⟩ := hbranch; exact first
-      | Later =>
-        dsimp only at hbranch
-        obtain ⟨⟨_, _⟩, want, hbranch⟩ := Library.bind_ok_inv hbranch
-        simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hbranch
-        obtain ⟨rfl, -⟩ := hbranch; exact (link_want_retry_keeps_medium want).trans first
-      | Never why =>
-        dsimp only at hbranch; pop hbranch
-        simp only [ok.injEq, Prod.mk.injEq] at hbranch
-        obtain ⟨rfl, -⟩ := hbranch; exact first
-    obtain ⟨_, hsync, h⟩ := Library.bind_ok_inv h
-    cases (Library.ok_pair_inj h).2
-    exact (sync_keeps_medium hsync).trans second
+    (h : tx.Stack.prepare_ip s = ok (o, mid)) : mid.link.medium = s.link.medium :=
+  (StackEffect.Tx.prepare_ip_link (P := (·.medium = s.link.medium)) h rfl link_header_keeps_medium
+    fun same want => (link_want_retry_keeps_medium want).trans same).1
 
 private theorem prepare_lower_ip_keeps_medium {s mid : Stack R MB} {o : Option tx.LowerStep}
     (h : tx.Stack.prepare_lower_ip s = ok (o, mid)) : mid.link.medium = s.link.medium := by
@@ -216,7 +190,8 @@ theorem tcp_step_keeps_medium (isIp : Bool) (driver : device.Device D)
     intro a b t t' n req hd
     cases StackEffect.Tx.DeferTcpEth.of_run hd with
     | waits want asked _ hsync _ =>
-      exact (sync_keeps_medium hsync).trans ((link_resolving_keeps_medium asked).trans (link_want_keeps_medium want))
+      exact (sync_keeps_medium hsync).trans ((link_resolving_keeps_medium asked).trans
+        (StackEffect.Tx.ask_link (P := (·.medium = a.link.medium)) want rfl fun _ => link_want_keeps_medium))
   have hPrepIp : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {st},
       tx.Stack.prepare_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst a t = ok (st, b, t') →
       b.link.medium = a.link.medium := by
@@ -313,7 +288,8 @@ theorem udp_step_keeps_medium (isIp : Bool) (driver : device.Device D)
     intro a b u u' n req hd
     cases StackEffect.Tx.DeferUdpEth.of_run hd with
     | waits want asked _ hsync _ =>
-      exact (sync_keeps_medium hsync).trans ((link_resolving_keeps_medium asked).trans (link_want_keeps_medium want))
+      exact (sync_keeps_medium hsync).trans ((link_resolving_keeps_medium asked).trans
+        (StackEffect.Tx.ask_link (P := (·.medium = a.link.medium)) want rfl fun _ => link_want_keeps_medium))
   have hPrepIp : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {st},
       tx.Stack.prepare_udp_ip udp.fictionet_layer_udpmemoryMemoryInst a u = ok (st, b, u') →
       b.link.medium = a.link.medium := by
