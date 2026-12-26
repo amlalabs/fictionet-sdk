@@ -1,7 +1,5 @@
 import StackProofs.Top.Accept.AtRest
 import StackProofs.Top.Accept.FinalStands
-import StackProofs.Top.Accept.ResetAtRest
-import TcpLayer.Top.Wake.PutOff
 
 /-! # OPEN: what is left of a stack at rest
 
@@ -10,8 +8,6 @@ stands and is at rest at the time `clock` (`AtRest`). `nothing_left_at_rest` rea
 and `WakesFor.now`. The field `answers` is proved (`answers_at_rest`). `stream` and `connections` are proved. `syns` rests on the lemmas
 of `FinalOpenSyns`, and `messages` on the lemmas of `FinalOpenMessages`. Nothing else is in this file. What each waits for:
 
-* `reset_put_off_held6`: the paths over IPv6, as `put_off_held6` does. Over IPv4 the first reset put off is held
-  (`Stood.reset_held4`). `resets_at_rest` reads `reset_put_off_held`, which joins the two.
 * `datagrams`: that every datagram UDP put off waits for a hop that Link asks for, or may not ask for yet. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -25,24 +21,6 @@ open StackGlue.Poll StackAccept
 
 variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program} {r : Records}
   {clock : Int}
-
-theorem reset_put_off_held6 (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))
-    {st : OwedState} (owed : owedState (TcpLayerTopJoin.project r.tcpLog) = some st) {q : QueuedReply}
-    {others : List QueuedReply} (first : st.replies ++ st.aborts.map Prod.snd = q :: others)
-    (put : TcpTop.ResetPutOff (tcpAtMtu state.sockets.tcp.host m.base.mtu)) (six : (endsOf q).2.length = 16) :
-    Held s r False (msOf clock) (pathOf (endsOf q).1 (endsOf q).2 (serviceOf q)) := sorry
-
-/-- In a stack at rest at `clock`, the path of the first reset that TCP put off is held then. -/
-theorem reset_put_off_held (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))
-    {st : OwedState} (owed : owedState (TcpLayerTopJoin.project r.tcpLog) = some st) {q : QueuedReply}
-    {others : List QueuedReply} (first : st.replies ++ st.aborts.map Prod.snd = q :: others)
-    (put : TcpTop.ResetPutOff (tcpAtMtu state.sockets.tcp.host m.base.mtu)) :
-    Held s r False (msOf clock) (pathOf (endsOf q).1 (endsOf q).2 (serviceOf q)) := by
-  by_cases six : (endsOf q).2.length = 16
-  · exact reset_put_off_held6 stood rest owed first put six
-  · obtain ⟨t, is, small⟩ := time_of_ms clock
-    rw [← is] at rest ⊢
-    exact stood.reset_held4 rest small owed first put six
 
 theorem datagrams (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) :
     ∀ slot x rest, waiting r slot = x :: rest →

@@ -14,38 +14,39 @@ set_option autoImplicit false
 namespace StackAccept
 
 open StackGlue.Poll
+open TcpLayerTop (localAddrOf remoteAddrOf)
 
-variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
-  {r : Records} {t : U64}
+variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program} {r : Records}
+  {clock : Int}
 
-/-- **The first reset owed, over IPv4, once it is put off** is held, by the records. -/
-theorem Stood.reset_held4 (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
-    (small : t.val < U64.max) {st : OwedState} (owed : owedState (TcpLayerTopJoin.project r.tcpLog) = some st)
-    {q : QueuedReply} {others : List QueuedReply} (first : st.replies ++ st.aborts.map Prod.snd = q :: others)
-    (put : TcpTop.ResetPutOff (tcpAtMtu state.sockets.tcp.host m.base.mtu)) (four : (endsOf q).2.length ≠ 16) :
-    Held s r False t.val (pathOf (endsOf q).1 (endsOf q).2 (serviceOf q)) := by
+/-- **The first reset that TCP put off is held.** In a stack at rest at `clock`, its path is held then. -/
+theorem reset_put_off_held (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))
+    {st : OwedState} (owed : owedState (TcpLayerTopJoin.project r.tcpLog) = some st) {q : QueuedReply}
+    {others : List QueuedReply} (first : st.replies ++ st.aborts.map Prod.snd = q :: others)
+    (put : TcpTop.ResetPutOff (tcpAtMtu state.sockets.tcp.host m.base.mtu)) :
+    Held s r False (msOf clock) (pathOf (endsOf q).1 (endsOf q).2 (serviceOf q)) := by
+  obtain ⟨t, is, small⟩ := time_of_ms clock
+  rw [← is] at rest ⊢
   have all := (TcpTop.PutOffOnly.at_mtu (mtu := m.base.mtu)).mpr (stood.segments_wait rest small)
   obtain ⟨network, tos, goes, waits⟩ :=
     all.first_reset stood.with_.reached.tcp.1 put (stood.with_.records.tcpLog ▸ owed) first
-  cases network with
-  | V4 source destination =>
-    have held := path_held4 stood rest (waits _ _ rfl nofun)
+  have path : pathOf (endsOf q).1 (endsOf q).2 (serviceOf q) =
+      pathOf (wireOf (localAddrOf network)) (wireOf (remoteAddrOf network)) tos.val := by
     cases q with
-    | reply a _ _ =>
+    | reply =>
       obtain ⟨from_, to_, rfl⟩ := goes
       dsimp only [endsOf, serviceOf]
       rw [from_, to_]
-      exact held
-    | conn _ _ _ more =>
+      rfl
+    | conn =>
       obtain ⟨rfl, rfl, octet⟩ := goes
-      rw [octet] at held
-      exact held
-  | V6 source destination =>
-    refine (four ?_).elim
-    cases q with
-    | reply a _ _ => dsimp only [endsOf]; rw [goes.2.1]; rfl
-    | conn => obtain ⟨-, rfl, -⟩ := goes; rfl
+      rw [octet]
+      rfl
+  rw [path]
+  cases network with
+  | V4 => exact path_held4 stood rest (waits nofun)
+  | V6 => exact path_held6 stood rest small (waits nofun) _
 
-#print axioms Stood.reset_held4
+#print axioms reset_put_off_held
 
 end StackAccept
