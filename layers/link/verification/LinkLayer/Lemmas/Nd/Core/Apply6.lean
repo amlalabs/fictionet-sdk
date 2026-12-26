@@ -1,5 +1,6 @@
 import LinkLayer.Inv.State.Awaits
 import LinkLayer.Lemmas.Nd.Core.Apply6.Spec
+import LinkLayer.Lemmas.OwesFailure
 import LinkLayer.Effect.Discovery.Resolve6Now
 import LinkLayer.Effect.Constants
 
@@ -31,7 +32,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
     (haddr_nm : address.val / 2 ^ 120 ≠ 0xff)
     (hno_cache_s : ∀ nb ∈ s.nd.cache.val, nb.address ≠ address)
     (hcredit : s.owed_up_len.val < 32)
-    (room : s.resolution_serial ≠ core.num.U64.MAX) {v : Usize}
+    (told : _root_.Link.Calls.Up.unreachable (ip6Of address).toList ∉ q.nd.owedUp) {v : Usize}
     (hv_exec : nd.Nd.victim Mem s.nd (apply6ClaimVal s address .Multicast) = ok v)
     (hv_lt : v.val < 8) :
     ∃ s' es q',
@@ -55,8 +56,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
        s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
        s'.due.val ≤ s.due.val ∧ s'.due.val < U64.max ∧
        RsFieldsUnchangedOrCleared s s' ∧
-       s' = { s with resolution_serial := s'.resolution_serial,
-                     nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld },
+       s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld },
                      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due } ∧
        ((∃ a, q.nd.assigned a = true) → ∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨
          (∃ cl a, e = .evict s.now.val cl a) ∨ e = .resolve s.now.val (ip6Of address))) ∧
@@ -68,18 +68,9 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
   let acts : nd.Actions := { nd.NO_ACTIONS with solicit := .Multicast }
   have hnone : q.nd.cache (ip6Of address) = none := cache_none_of_absent inv address hno_cache_s
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
-  have rfcRoom : q.nd.resolutionSerial < 2 ^ 64 - 1 := by
-    rw [inv.resolution_serial_eq, ← u64_max_nat, ← u64_max_val]
-    have bounded : s.resolution_serial.val ≤ core.num.U64.MAX.val := by
-      rw [u64_max_val]
-      have h := s.resolution_serial.hBounds
-      have maxVal := u64_max_nat
-      simp [UScalarTy.numBits] at h
-      omega
-    exact Nat.lt_of_le_of_ne bounded (fun eq => room (UScalar.eq_of_val_eq eq))
   have hstep_res : _root_.Link.Calls.Step c q (.resolve s.now.val (ip6Of address))
       (apply6QBase s q address after1 acts discovery.Confirmed.No m) := by
-    refine LinkStep.resolve_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, ipv6_on := inv.ipv6_enabled, uncached := hnone, not_cooling := ?_, resolution_room := rfcRoom, specified := Bool.eq_false_iff.mpr (fun h => haddr_nz ((isUnspecified_ip6Of_iff address).mp h)), not_loopback := Bool.eq_false_iff.mpr (fun h => haddr_ne1 ((isLoopback_ip6Of_iff address).mp h)), not_multicast := isMulticast_ip6Of_false address haddr_nm, missed := hm, next := ?_ }⟩
+    refine LinkStep.resolve_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, ipv6_on := inv.ipv6_enabled, uncached := hnone, not_cooling := ?_, told := told, specified := Bool.eq_false_iff.mpr (fun h => haddr_nz ((isUnspecified_ip6Of_iff address).mp h)), not_loopback := Bool.eq_false_iff.mpr (fun h => haddr_ne1 ((isLoopback_ip6Of_iff address).mp h)), not_multicast := isMulticast_ip6Of_false address haddr_nm, missed := hm, next := ?_ }⟩
     · intro cooling
       obtain ⟨row, member, same, _, _⟩ := (inv.nd_coolingDown_iff address haddr_nz).mp cooling
       exact hno_cache_s row member same
@@ -112,7 +103,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
       (fun _ _ _ => by simp [acts, LinkEffect.no_actions_eq])
       (fun _ _ _ => Or.inr ⟨⟨v, hv_exec, hv_lt⟩, hcredit⟩) false
       (fun _ row member same => (hno_cache_s row member same).elim)
-      (fun _ _ _ => Or.inl room) (by simp [acts, LinkEffect.no_actions_eq])
+      (by simp [acts, LinkEffect.no_actions_eq])
   have hruns := hruns.resolve_right (fun refused => by
     obtain ⟨nb, present, addressEq⟩ := hpost.target_cache_exists _ rfl
       (Or.inr ⟨⟨v, hv_exec, hv_lt⟩, hcredit⟩)
@@ -190,8 +181,7 @@ structure Resolve6NowSpecFullPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
            address ≠ 0#u128 → address ≠ 1#u128 → address.val / 2 ^ 120 ≠ 0xff →
            (∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned) →
            ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = address)) ∧
-       s' = { s with resolution_serial := s'.resolution_serial,
-                     nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld },
+       s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld },
                      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due } ∧
        ((∃ a, q.nd.assigned a = true) → ∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨
          (∃ cl a, e = .evict s.now.val cl a) ∨ e = .resolve s.now.val (ip6Of address)))
@@ -224,16 +214,14 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
       inv := inv
       fresh := fun _ h _ => Or.inl h }⟩
   have hmcast := (is_multicast_spec address).1
-  by_cases exhausted : s.resolution_serial = core.num.U64.MAX
-  · exact stays (.unaskable hmcast (.inl exhausted)) (fun _ _ room => (room exhausted).elim)
   by_cases haddr_nz : address = 0#u128
-  · exact stays (.unaskable hmcast (.inr (.inl haddr_nz))) (fun _ _ _ h => (h haddr_nz).elim)
+  · exact stays (.unaskable hmcast (.inl haddr_nz)) (fun _ _ h => (h haddr_nz).elim)
   by_cases haddr_ne1 : address = 1#u128
-  · exact stays (.unaskable hmcast (.inr (.inr (.inl haddr_ne1))))
-      (fun _ _ _ _ h => (h haddr_ne1).elim)
+  · exact stays (.unaskable hmcast (.inr (.inl haddr_ne1)))
+      (fun _ _ _ h => (h haddr_ne1).elim)
   by_cases haddr_nm : address.val / 2 ^ 120 = 0xff
-  · exact stays (.unaskable hmcast (.inr (.inr (.inr (decide_eq_true haddr_nm)))))
-      (fun _ _ _ _ _ h => (h haddr_nm).elim)
+  · exact stays (.unaskable hmcast (.inr (.inr (decide_eq_true haddr_nm))))
+      (fun _ _ _ _ h => (h haddr_nm).elim)
   have unicast : nd.is_multicast address = ok false := by rw [hmcast, decide_eq_false haddr_nm]
   obtain ⟨pl, place_post⟩ := place_spec s.nd address
   by_cases hpl8 : pl < 8#usize
@@ -246,8 +234,14 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
     exact place_post.no_dup haddr_nz j (by rw [cache_len_8] at hj; omega) _
       (List.getElem?_eq_getElem hj) ha
+  obtain ⟨owes, told_run, owes_iff⟩ := LinkLayerOwesFailure.owes_failure6 inv address
+  cases owes with
+  | true =>
+    exact stays (.owed haddr_nz haddr_ne1 unicast place_post.run (cache_len_eq _) hpl8 told_run)
+      (fun _ quiet => absurd (LinkLayerOwesFailure.owes_failure_waits inv.owed_up_start_lt told_run) (by simp [quiet]))
+  | false =>
   have wanted : LinkEffect.Resolve6Wanted Mem s address 8#usize :=
-    ⟨exhausted, haddr_nz, haddr_ne1, unicast, cache_len_eq _, pl, place_post.run, hpl8⟩
+    ⟨haddr_nz, haddr_ne1, unicast, cache_len_eq _, ⟨pl, place_post.run, hpl8⟩, told_run⟩
   obtain ⟨asrc, hasrc, _, hasrc_z⟩ := assigned_source_spec s.nd inv.own_len_le
     (fun i hi o ho => (inv.own_nonzero i hi o ho).1)
   by_cases has0 : asrc = 0#u128
@@ -292,7 +286,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
     obtain ⟨s', es, q', run, runs, silent, now_eq, own_eq, own_len_eq, _, owed_eq, owed_start_eq,
       owed_len_eq, others, target, _, ⟨addresses_eq, neighbours_eq, keep_eq, arp_due_eq, due_le,
       due_lt, rs_kept, shape, events⟩, inv'⟩ :=
-      resolve6_insert_helper inv address haddr_nz haddr_ne1 haddr_nm hno hcredit exhausted victim hv_lt
+      resolve6_insert_helper inv address haddr_nz haddr_ne1 haddr_nm hno hcredit (mt owes_iff.mpr Bool.false_ne_true) victim hv_lt
     refine ⟨s', es, q', {
       run := (LinkEffect.resolve6_now_effect Mem s s.now address s').mpr
         (.asks allowed (claim_of_spec s address .Multicast) victim full (is_router_iff inv address) run)

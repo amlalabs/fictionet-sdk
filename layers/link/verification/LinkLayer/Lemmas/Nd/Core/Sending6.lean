@@ -940,11 +940,9 @@ theorem neighbour_timer_failed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
     unfold discovery.Link.neighbour_timer
     rw [ite_eq_left_of_eq_true _ _ (eq_true hfl)]
     exact happly
-  have serial := apply6_remove_keeps_resolution_serial inv n.address hnz m hm
-    (cacheRow_failure_due inv hn hnz (fun _ => hdue)) happly
   exact ⟨s', .tick s.now.val :: es, q', hnt, runs_append (runs_single_step hstep) hruns,
     fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩)
       (fun h => (hsil e h).1),
-    by simpa only [serial] using hs'_eq, hpost.due_le, hinv'⟩
+    hs'_eq, hpost.due_le, hinv'⟩
 
 end LinkLayerNdCore

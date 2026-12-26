@@ -88,6 +88,7 @@ theorem ipPacketCrossed_of_run
       IpWithin out (h ++ crossed) := by
   obtain ⟨answer, reached, arrived, _, handled⟩ := receipt
   unfold deliver_ip_packet at run
+  obtain ⟨told, told_first, run⟩ := StackEffect.RouteTold.of_run run
   obtain ⟨⟨_, _⟩, native, run⟩ := Library.bind_ok_inv run
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (arrived.symm.trans native))
   rcases handled with ⟨es, related, at', onTime, hold, refuse⟩ | ⟨rfl, _, es, _, related, at', onTime⟩
@@ -118,12 +119,12 @@ theorem ipPacketCrossed_of_run
       cases kind with
       | false =>
         cases Library.ok_inj run
-        exact ⟨_, .up arrived isError delivered, state⟩
+        exact ⟨_, .up told_first arrived isError delivered, state⟩
       | true =>
         obtain ⟨⟨_, _⟩, learned, run⟩ := Library.bind_ok_inv run
         cases Library.ok_inj run
         obtain ⟨_, lesson, next⟩ := ip_within_error_taken state learned
-        exact ⟨_, .upError arrived isError delivered lesson, by simpa using next⟩
+        exact ⟨_, .upError told_first arrived isError delivered lesson, by simpa using next⟩
     | Held =>
       obtain ⟨⟨_, _⟩, held, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
@@ -139,7 +140,7 @@ theorem ipPacketCrossed_of_run
         cases Library.ok_inj handoff
         obtain ⟨_, direct, state⟩ := hold.drop
         obtain ⟨_, lesson, next⟩ := ip_within_error_taken_release direct state learned release
-        exact ⟨_, .heldEmpty arrived read lesson, by simpa using next⟩
+        exact ⟨_, .heldEmpty told_first arrived read lesson, by simpa using next⟩
       | some record =>
         obtain ⟨⟨answer, _⟩, delivered, handoff⟩ := Library.bind_ok_inv handoff
         obtain ⟨_, kept, handoff⟩ := Library.bind_ok_inv handoff
@@ -151,18 +152,16 @@ theorem ipPacketCrossed_of_run
           cases Library.ok_inj kept
           obtain ⟨_, direct, state⟩ := quiet
           obtain ⟨_, lesson, next⟩ := ip_within_error_taken_release direct state learned release
-          exact ⟨_, .held arrived read delivered lesson, by simpa [ipRefusalCrossed] using next⟩
+          exact ⟨_, .held told_first arrived read delivered lesson, by simpa [ipRefusalCrossed] using next⟩
         | some why =>
           obtain ⟨_, keptRun, _, direct, state⟩ := refuse why (holds delivered)
           obtain ⟨_, nativeKept, kept⟩ := Library.bind_ok_inv kept
           obtain rfl := Library.ok_inj (keptRun.symm.trans nativeKept)
           cases Library.ok_inj kept
           obtain ⟨_, lesson, next⟩ := ip_within_error_taken_release direct state learned release
-          exact ⟨_, .held arrived read delivered lesson, by simpa [ipRefusalCrossed] using next⟩
+          exact ⟨_, .held told_first arrived read delivered lesson, by simpa [ipRefusalCrossed] using next⟩
   · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
     exact ⟨_, .untaken arrived, Within.grow (Stamped.refl g now) related at' onTime⟩
-
-#print axioms ipPacketCrossed_of_run
 
 end StackGlue.Poll

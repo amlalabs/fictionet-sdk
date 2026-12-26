@@ -1302,7 +1302,7 @@ framework RfcFormIpHostDraws4 FictionetSpec.Ip.Host.Whole.StepDraws4 97437814611
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.TakenRedirect 12135840730033622691
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Up 2812947677178476175
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.cachedTooBig6 7039288344681681259
-framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.controlOnly 15055706470589226058
+framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.controlOnly 17882286153496452123
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.discardPaths6 7289706774293552808
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.emtu4Of 11742670655966922509
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.errorContext4 9572293328549572447

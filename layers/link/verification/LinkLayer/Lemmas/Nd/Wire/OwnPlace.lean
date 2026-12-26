@@ -607,121 +607,60 @@ theorem header_v6_spec
             rw [inv.clock_eq]
             exact (inv.nd_coolingDown_iff addr hne0).mpr ⟨row, member, address, failed, live⟩
           refine ⟨Or.inr (Or.inr (Or.inr ⟨rfl, ip6Of addr, ip6Of_from_be_bytes a,
-            hnot_mcast, Or.inr (Or.inr ⟨by simp [noneCached], Or.inr ⟨noneCached, Or.inl active⟩⟩)⟩)), rfl⟩
+            hnot_mcast, Or.inr (Or.inr ⟨by simp [noneCached], Or.inr ⟨noneCached, active⟩⟩)⟩)), rfl⟩
         | false =>
-          obtain ⟨ome, readMac, _, missingMac⟩ := nd_resolved_spec s.nd addr
-          rw [hres_none, ok.injEq] at readMac
-          subst ome
-          obtain ⟨oe, entryRead, unresolved⟩ := missingMac rfl
-          have cacheRead := nd_entry_stateInv inv addr entryRead hne0
-          by_cases room : LinkEffect.ResolutionRoom Mem s a
-          · -- A fresh token is available or this send already has a live episode.
-            obtain ⟨src, hsrc, -⟩ := LinkLayerNdCore.assigned_source_first s.nd inv.own_len_le
-            obtain ⟨btent, htent, -⟩ := nd_has_tentative_spec s.nd inv.own_len_le
-            by_cases href_cond : (src = 0#u128) && (¬ btent)
-            · have noSource : src = 0#u128 ∧ btent = false := by
-                simp only [Bool.and_eq_true, decide_eq_true_eq] at href_cond
-                obtain ⟨noAddress, notTentative⟩ := href_cond
-                exact ⟨noAddress, by simpa using notTentative⟩
-              refine ⟨.Never .LocalNetwork, { run := (ofRun _ (.v6 hnot_lt within inv.medium hhop
-                                                (.noSource usable hdst cooling room hsrc htent noSource))),
-                                              now := (fun _ h => by cases h),
-                                              later := (fun h => by cases h),
-                                              never := fun f hf => ?_ }⟩
-              · cases hf
-                have hcache_ok : match q.nd.cache (ip6Of addr) with
-                    | some en => en.reach = .incomplete
-                    | none => true := by
-                  obtain ⟨om', hom', -, hres_none'⟩ := nd_resolved_spec s.nd addr
-                  rw [hres_none, ok.injEq] at hom'; subst hom'
-                  obtain ⟨oe, hoe, hoe_cases⟩ := hres_none' rfl
-                  rw [nd_entry_stateInv inv addr hoe hne0]
-                  rcases hoe_cases with rfl | ⟨en, rfl, hinc⟩
-                  · rfl
-                  · simp [readEntry, readReach, hinc]
-                simp only [Bool.and_eq_true, decide_eq_true_eq] at href_cond
-                obtain ⟨hsrc0, hbf⟩ := href_cond
-                refine ⟨Or.inr (Or.inr (Or.inr ⟨rfl, ip6Of addr, ip6Of_from_be_bytes a, hnot_mcast,
-                  Or.inr (Or.inr ⟨hcache_ok, Or.inl ⟨?_, ?_⟩⟩)⟩)), rfl⟩
-                · rintro ⟨x, hx⟩
-                  have hno := (assigned_source_iff_assigned inv hsrc).2 hsrc0 x
-                  rw [hx] at hno; cases hno
-                · intro hown_t
-                  exact hbf ((nd_has_tentative_iff_own inv htent).2 hown_t)
-            · have hcond_neg : src ≠ 0#u128 ∨ btent = true := by
-                simp only [Bool.and_eq_true, decide_eq_true_eq] at href_cond
-                by_cases hs0 : src = 0#u128
-                · right; cases hb : btent
-                  · exact absurd ⟨hs0, by simp [hb]⟩ href_cond
-                  · rfl
-                · exact Or.inl hs0
-              have someSource : ¬ (src = 0#u128 ∧ btent = false) := by
-                rintro ⟨hs0, hb0⟩
-                apply href_cond
-                simp [hs0, hb0]
-              refine ⟨.Later, { run := (ofRun _ (.v6 hnot_lt within inv.medium hhop
-                                  (.waiting usable hdst cooling room hsrc htent someSource))),
-                                now := (fun _ h => by cases h),
-                                later := fun _ => ?_,
-                                never := (fun _ h => by cases h) }⟩
-              · refine ⟨hle_mtu, hdst, hne0, hne1, hdiv_ne, src, hsrc, ?_⟩
-                rcases hcond_neg with hs_nz | hbt
-                · exact Or.inl hs_nz
-                · exact Or.inr (by rw [← hbt]; exact htent)
-
-          · have exhausted : s.resolution_serial = core.num.U64.MAX := by
-              by_contra available
-              exact room (Or.inl available)
-            have noEntry : oe = none := by
-              rcases unresolved with absent | ⟨entry, selected, incomplete⟩
-              · exact absent
-              · obtain ⟨oe', read, found, _⟩ := nd_entry_spec s.nd addr
-                have same := Library.ok_inj (read.symm.trans entryRead)
-                rw [same, selected] at found
-                obtain ⟨_, i, hi, row, readRow, rowAddress, rowEntry, live⟩ := found entry rfl
-                obtain ⟨index, placement⟩ := nd_place_spec s.nd addr
-                have hit : index.val < 8 := by
-                  by_contra missing
-                  exact (placement.absent (by have := placement.idx_le; omega)).resolve_left hne0
-                    i hi row readRow rowAddress
-                obtain ⟨_, row', atIndex, sameAddress⟩ := placement.found hit
-                have sameIndex : index.val = i := by
-                  by_contra distinct
-                  exact inv.cache_nodup index.val i hit hi distinct row' row atIndex readRow
-                    (sameAddress ▸ hne0) (rowAddress ▸ hne0) (sameAddress.trans rowAddress.symm)
-                have sameRow : row' = row := by
-                  rw [sameIndex, readRow] at atIndex
-                  exact (Option.some.inj atIndex).symm
-                subst row'
-                have reach : row.entry.reach = .Incomplete := rowEntry ▸ incomplete
-                have nonzero := inv.cache_tokens row (List.mem_of_getElem? readRow) (rowAddress ▸ hne0) live reach
-                have resolves := LinkEffect.resolving6_at s addr index row placement.run atIndex live reach nonzero
-                exact False.elim (room (Or.inr ⟨row.resolution, resolves⟩))
-            have absent : Link.resolving6 Mem s addr = ok none := by
-              obtain ⟨token, run, _⟩ := LinkEffect.resolving_v6_read s
-                { next_hop := .V6 a, bytes := 0#u32, tos := 0#u8 }
-              have call : Link.resolving6 Mem s addr = ok token := by
-                unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 at run
-                simp only [lift, Std.bind_ok] at run
-                obtain ⟨result, read, writeback⟩ := Library.bind_ok_inv run
-                cases Library.ok_inj writeback
-                exact read
-              cases token with
-              | none => exact call
-              | some token => exact False.elim (room (Or.inr ⟨token, call⟩))
-            have uncached : q.nd.cache (ip6Of addr) = none := by rw [cacheRead, noEntry]; rfl
-            have serialMax : q.nd.resolutionSerial = 2 ^ 64 - 1 := by
-              rw [inv.resolution_serial_eq, exhausted, LinkLayerState.u64_max_val, LinkLayerState.u64_max_nat]
-            refine ⟨.Never .LocalNetwork, {
-              run := ofRun _ (.v6 hnot_lt within inv.medium hhop (.exhausted usable hdst cooling exhausted absent))
-              now := fun _ h => by cases h
-              later := fun h => by cases h
-              never := ?_ }⟩
-            intro f hf
-            cases hf
-            exact ⟨Or.inr (Or.inr (Or.inr ⟨rfl, ip6Of addr, ip6Of_from_be_bytes a, hnot_mcast,
-              Or.inr (Or.inr ⟨by simp [uncached], Or.inr
-                ⟨uncached, Or.inr ⟨inv.bareIp_false, serialMax⟩⟩⟩)⟩)), rfl⟩
+          obtain ⟨src, hsrc, -⟩ := LinkLayerNdCore.assigned_source_first s.nd inv.own_len_le
+          obtain ⟨btent, htent, -⟩ := nd_has_tentative_spec s.nd inv.own_len_le
+          by_cases href_cond : (src = 0#u128) && (¬ btent)
+          · have noSource : src = 0#u128 ∧ btent = false := by
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at href_cond
+              obtain ⟨noAddress, notTentative⟩ := href_cond
+              exact ⟨noAddress, by simpa using notTentative⟩
+            refine ⟨.Never .LocalNetwork, { run := (ofRun _ (.v6 hnot_lt within inv.medium hhop
+                                              (.noSource usable hdst cooling hsrc htent noSource))),
+                                            now := (fun _ h => by cases h),
+                                            later := (fun h => by cases h),
+                                            never := fun f hf => ?_ }⟩
+            · cases hf
+              have hcache_ok : match q.nd.cache (ip6Of addr) with
+                  | some en => en.reach = .incomplete
+                  | none => true := by
+                obtain ⟨om', hom', -, hres_none'⟩ := nd_resolved_spec s.nd addr
+                rw [hres_none, ok.injEq] at hom'; subst hom'
+                obtain ⟨oe, hoe, hoe_cases⟩ := hres_none' rfl
+                rw [nd_entry_stateInv inv addr hoe hne0]
+                rcases hoe_cases with rfl | ⟨en, rfl, hinc⟩
+                · rfl
+                · simp [readEntry, readReach, hinc]
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at href_cond
+              obtain ⟨hsrc0, hbf⟩ := href_cond
+              refine ⟨Or.inr (Or.inr (Or.inr ⟨rfl, ip6Of addr, ip6Of_from_be_bytes a, hnot_mcast,
+                Or.inr (Or.inr ⟨hcache_ok, Or.inl ⟨?_, ?_⟩⟩)⟩)), rfl⟩
+              · rintro ⟨x, hx⟩
+                have hno := (assigned_source_iff_assigned inv hsrc).2 hsrc0 x
+                rw [hx] at hno; cases hno
+              · intro hown_t
+                exact hbf ((nd_has_tentative_iff_own inv htent).2 hown_t)
+          · have hcond_neg : src ≠ 0#u128 ∨ btent = true := by
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at href_cond
+              by_cases hs0 : src = 0#u128
+              · right; cases hb : btent
+                · exact absurd ⟨hs0, by simp [hb]⟩ href_cond
+                · rfl
+              · exact Or.inl hs0
+            have someSource : ¬ (src = 0#u128 ∧ btent = false) := by
+              rintro ⟨hs0, hb0⟩
+              apply href_cond
+              simp [hs0, hb0]
+            refine ⟨.Later, { run := (ofRun _ (.v6 hnot_lt within inv.medium hhop
+                                (.waiting usable hdst cooling hsrc htent someSource))),
+                              now := (fun _ h => by cases h),
+                              later := fun _ => ?_,
+                              never := (fun _ h => by cases h) }⟩
+            · refine ⟨hle_mtu, hdst, hne0, hne1, hdiv_ne, src, hsrc, ?_⟩
+              rcases hcond_neg with hs_nz | hbt
+              · exact Or.inl hs_nz
+              · exact Or.inr (by rw [← hbt]; exact htent)
 
 /-! ### `wrapping6_loop_spec` and `wrap_v6_eth_spec` -/
 

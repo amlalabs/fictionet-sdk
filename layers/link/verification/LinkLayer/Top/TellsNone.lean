@@ -182,7 +182,6 @@ theorem apply6 {address : U128} {entry : Option nd.Entry} {actions : nd.Actions}
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact routers.trans (give_up_place giveUp)
     | fresh _ _ _ _ place | update _ place =>
       have finished := of_keeps (finish_apply6_step_kept place.finish) (finish_apply6_keeps_parts Mem place.finish)
-      rw [resolution_for_state Mem place.allocation] at finished
       exact (routers.trans (evicted place.evict)).trans finished.after
 
 theorem unsendable6 {place : Usize} (run : discovery.Link.unsendable6 Mem a now place = ok b) : TellsNone a b := by

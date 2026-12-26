@@ -54,7 +54,7 @@ private theorem finish_apply6_frames {row : ArrayLink} {place : Usize} {p : nd.N
 
 private theorem fail_resolution6_frames {address : U128}
     (run : discovery.Link.fail_resolution6 Mem s now address = ok s') : FramesLe t s s' := by
-  rcases fail_resolution6_run run with rfl | ⟨place, _, s1, s2, mid, -, queue, drop, keeps, marked, pass⟩
+  rcases fail_resolution6_run run with rfl | ⟨place, s1, s2, mid, -, queue, drop, keeps, marked, pass⟩
   · exact .refl t _
   obtain ⟨_, -, sweep⟩ := (drop_owed_na_to_effect Mem _ _ _).mp drop
   have before : FramesLe t s s2 := (frames_kept (queue_up_keeps_parts Mem queue)).trans
@@ -63,7 +63,7 @@ private theorem fail_resolution6_frames {address : U128}
     (frames_kept (pass_router_keeps_parts Mem pass))
   unfold solicitsLeft
   rw [keeps.nd_retrans_ms, keeps.nd_ns_unheld, (sweep_keeps_parts sweep).nd, (queue_up_keeps_parts Mem queue).nd]
-  rcases marked with ⟨-, same⟩ | ⟨row, deadline, read, -, write⟩
+  rcases marked with ⟨-, same⟩ | ⟨row, deadline, read, write⟩
   · rw [same]
   · rw [write]
     exact asksLeft_same read rfl id
@@ -86,38 +86,35 @@ theorem apply6_frames {address : U128} {after : Option nd.Entry} {actions : nd.A
     | absent _ | full _ _ _ => exact .refl t _
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact give_up_place_frames giveUp
     | forget _ forgotten => exact forget6_frames forgotten
-    | @fresh _ _ taken _ before _ _ _ _ _ _ _ _ _ missing _ _ _ placed =>
+    | @fresh _ _ taken _ before _ _ _ _ _ _ _ missing _ _ _ placed =>
       have rowless : address ≠ 0#u128 → ∀ n ∈ s1.nd.cache.val, n.address ≠ address := fun used n member => by
         obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
         exact spec.no_dup used j (by simpa [missing, LinkLayerNdCore.cache_len_8] using inside) _ (List.getElem?_eq_getElem inside)
       obtain rfl := Library.ok_inj placed.slice
       have read := (slice_index_ok_bounds s1.nd.cache taken before placed.row).2
-      have state := resolution_for_state Mem placed.allocation
       have spacing := placed.spacing
       rw [ite_eq_left rfl, unheld_asked_eq, ok.injEq] at spacing
       cases placed.evict with
       | keep spare =>
         have free : before.address = 0#u128 := Classical.not_not.mp fun used => spare ⟨rfl, used⟩
-        refine finish_apply6_frames placed.finish (by rw [state]; frame_same) ?_
-        rw [state]
+        refine finish_apply6_frames placed.finish (.refl _ _) ?_
         exact asksLeft_new read free rowless spacing.symm
       | @note told _ _ held giveUp note =>
         rw [note_ns_evicted_spec, ok.injEq] at note
         subst note
         have cache := (give_up_place_fields giveUp).2.1
         rw [← cache] at read rowless
-        refine (give_up_place_frames giveUp).trans (finish_apply6_frames placed.finish (by rw [state]; frame_same) ?_)
-        rw [state, ← List.set_set (a := nd.NO_NEIGHBOUR6)]
+        refine (give_up_place_frames giveUp).trans (finish_apply6_frames placed.finish (.refl _ _) ?_)
+        rw [← List.set_set (a := nd.NO_NEIGHBOUR6)]
         have zero : nd.NO_NEIGHBOUR6.address = 0#u128 := by simp [nd.NO_NEIGHBOUR6]
         refine (asksLeft_new (List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1) zero (fun used n member => ?_)
           spacing.symm).trans (asksLeft_lost spacedAt_early read zero)
         rcases List.mem_or_eq_of_mem_set member with old | rfl
         · exact rowless used n old
         · exact zero ▸ used.symm
-    | @update _ _ before _ _ _ _ _ _ _ _ _ found placed =>
+    | @update _ _ before _ _ _ _ _ _ _ found placed =>
       obtain rfl := Library.ok_inj placed.slice
       have read := (slice_index_ok_bounds s1.nd.cache place before placed.row).2
-      have state := resolution_for_state Mem placed.allocation
       have spacing := placed.spacing
       rw [ite_eq_right Bool.false_ne_true, ok.injEq] at spacing
       obtain ⟨_, _, read', own⟩ := spec.found (lt_of_le_of_ne spec.idx_le fun eight => found (UScalar.eq_of_val_eq eight))
@@ -125,8 +122,7 @@ theorem apply6_frames {address : U128} {after : Option nd.Entry} {actions : nd.A
       cases placed.evict with
       | note fresh => cases fresh
       | keep _ =>
-        refine finish_apply6_frames placed.finish (by rw [state]; frame_same) ?_
-        rw [state]
+        refine finish_apply6_frames placed.finish (.refl _ _) ?_
         exact asksLeft_same read own.symm (by rw [← spacing]; exact id)
 
 private theorem neighbour_timer_frames {row : nd.Neighbour6}

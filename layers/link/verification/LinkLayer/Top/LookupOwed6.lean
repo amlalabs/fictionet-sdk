@@ -187,7 +187,7 @@ private theorem evicted {s2 : ArrayLink} {before : nd.Neighbour6} (step : Apply6
     rw [spaced.owed_up_len, count rfl]
     exact ⟨(give_up_told giveUp).1.trans spaced, Nat.le_add_right _ _, fun _ looks => by rw [looks.1, looks.2]; exact Nat.succ_pos _⟩
 
-variable {s2 resolved : ArrayLink} {other : U128} {en : nd.Entry} {actions : nd.Actions} {place : Usize}
+variable {s2 : ArrayLink} {other : U128} {en : nd.Entry} {actions : nd.Actions} {place : Usize}
   {sl : Slice nd.Neighbour6} {before : nd.Neighbour6} {same : Bool} {since deadline : U64} {sent : U8} {spaced : When}
 
 /-- A new lookup goes on. -/

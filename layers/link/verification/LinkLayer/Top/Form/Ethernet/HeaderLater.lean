@@ -249,35 +249,7 @@ theorem linkConfig_header_v6_later {c : _root_.Link.Calls.Config} (deps : TopDep
   obtain ⟨s2, _, _, resolve6_post⟩ := deps.resolve6_spec inv1 (core.num.U128.from_be_bytes a)
   have hres6' := resolve6_post.run
   rw [hres6, ok.injEq] at hres6'; subst hres6'
-  have hcond6_1 :
-      (Link.destination Mem s1 (.V6 a) = ok none ∧
-        let addr := core.num.U128.from_be_bytes a
-        addr ≠ 0#u128 ∧ addr ≠ 1#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff ∧
-        (s1.resolution_serial ≠ core.num.U64.MAX ∨ HasActiveOrTentative s1) ∧
-        (∃ src, nd.Nd.assigned_source Mem s1.nd = ok src ∧
-          (src ≠ 0#u128 ∨ nd.Nd.has_tentative Mem s1.nd = ok true))) := by
-      obtain ⟨dest, nonzero, nonloop, multicast, sources⟩ := hcond6
-      refine ⟨dest, nonzero, nonloop, multicast, ?_, sources⟩
-      cases (LinkEffect.header_effect Mem s rq _).mp ho with
-      | v4 _ _ hop _ => rw [hhop] at hop; cases hop
-      | v6 _ _ _ hop send =>
-        rw [hhop] at hop; cases hop
-        cases send with
-        | waiting _ _ _ room _ _ _ =>
-          rcases room with space | ⟨token, tokenRead⟩
-          · exact Or.inl space
-          · obtain ⟨answer, answerRead, row⟩ := LinkEffect.resolving_v6_read s rq
-            unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 at answerRead
-            rw [hhop] at answerRead
-            simp only [lift, Std.bind_ok, tokenRead] at answerRead
-            have answerEq : answer = some token := congrArg Prod.fst (Library.ok_inj answerRead).symm
-            obtain ⟨address, index, socket, hopRead, _, within, slot, socketAddr, live, incomplete, _, _⟩ :=
-              row token answerEq
-            have addrEq : address = a := by rw [hhop] at hopRead; cases hopRead; rfl
-            subst address
-            exact Or.inr (Or.inr (Or.inl
-              ⟨index.val, within, socket, slot, socketAddr ▸ nonzero, Or.inr ⟨live, Or.inl incomplete⟩⟩))
-  obtain ⟨hbusy_s', hprep_s'⟩ := resolve6_post.waiting a rfl hcond6_1
+  obtain ⟨hbusy_s', hprep_s'⟩ := resolve6_post.waiting a rfl hcond6
   have hnow_le_s' : min now.val (U64.max - 1) ≤ s'.now.val := by rw [resolve6_post.now_eq, hnow1_val]; exact le_max_right _ _
   have hprep_eq := prepare_eq_at_now s' now hnow_le_s'
   refine ⟨?_, fun s'' hp => hprep_s' s'' (by rwa [← hprep_eq])⟩

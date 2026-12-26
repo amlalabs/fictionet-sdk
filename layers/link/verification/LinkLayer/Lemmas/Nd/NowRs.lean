@@ -378,13 +378,10 @@ theorem apply6_now_rs {s s' : ArrayLink} {now : U64} {addr : U128}
     have routerStep := routersKeepClock settle.routers
     cases rest with
     | absent _ | full _ _ _ => exact routerStep
-    => exact routerStep
     | forget _ forgotten => exact chain routerStep (forget6_now_rs forgotten)
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact chain routerStep (give_up_place_now_rs giveUp)
     | fresh _ _ _ _ place | update _ place =>
       have finished := finish_apply6_now_rs place.finish
-      have allocated := LinkEffect.resolution_for_state Mem place.allocation
-      rw [allocated] at finished
       exact chain (chain routerStep (evictionKeepsClock place.evict)) finished
 
 end LinkLayerTop

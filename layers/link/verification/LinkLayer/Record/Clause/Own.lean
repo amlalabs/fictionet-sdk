@@ -34,14 +34,15 @@ structure ArpRequest (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (t
   missed : missedAt c q.nd t m
   next : q' = { q with arp := arp', nd := { q.nd with missedDeadline := m } }
   ethernet : c.bareIp = false
+  told : Up.unreachable target ∉ q.nd.owedUp
 
 theorem request_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {target : Bytes} {req : Arp.Packet} {r : Request} {w : Bytes} :
     Link.Calls.StepOwn c q (.request t target req r w) q' ↔ ∃ arp' m, ArpRequest c q t target req r w arp' m q' := by
   constructor
-  · rintro ⟨arp', m, h0, h1, h2, h3⟩
-    exact ⟨arp', m, ⟨h0, h1, h2, h3⟩⟩
-  · rintro ⟨arp', m, ⟨h0, h1, h2, h3⟩⟩
-    exact ⟨arp', m, h0, h1, h2, h3⟩
+  · rintro ⟨arp', m, h0, h1, h2, h3, h4⟩
+    exact ⟨arp', m, ⟨h0, h1, h2, h3, h4⟩⟩
+  · rintro ⟨arp', m, ⟨h0, h1, h2, h3, h4⟩⟩
+    exact ⟨arp', m, h0, h1, h2, h3, h4⟩
 
 /-- The facts of `Link.Calls.StepOwn` at `.na`, by name. -/
 structure Na (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (s : Solicited) (reply : Reply) (opts : List RawOption) (ip : IpFields) (icmp : Bytes) (r : Request) (w : Bytes) (pre : List Solicited) (post : List Solicited) (m : Bool) (q' : Link.Calls.State) : Prop where

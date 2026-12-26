@@ -74,7 +74,7 @@ theorem pair_unsent_second {s : Socks} {afterUdp : Udp} (holder : layer.Turn)
 (`turn = .First`) on `socketPair` updates only `tcp.host` while keeping
 `udp.udp`, `turn = .First`, and `holder` unchanged. -/
 theorem pair_waiting_for_v6_first {s : Socks} {marked : Tcp} (holder : layer.Turn)
-    (token : Option U64)
+    (token : Option U128)
     (waiting : (match (generalizing := false) token with
       | none => ok s.tcp.host
       | some t => (tcpLayer TcpMem).waiting_for_v6 s.tcp.host t) = ok marked) :
@@ -99,7 +99,7 @@ theorem pair_waiting_for_v6_first {s : Socks} {marked : Tcp} (holder : layer.Tur
 (`turn = .Second`) on `socketPair` updates only `udp.udp` while keeping
 `tcp.host`, `turn = .Second`, and `holder` unchanged. -/
 theorem pair_waiting_for_v6_second {s : Socks} {marked : Udp} (holder : layer.Turn)
-    (token : Option U64)
+    (token : Option U128)
     (waiting : (match (generalizing := false) token with
       | none => ok s.udp.udp
       | some t => (udpLayer UdpMem).waiting_for_v6 s.udp.udp t) = ok marked) :
@@ -178,7 +178,7 @@ intermediate `.First` turn and `holder` and switching to `.Second` with only
 `tcp.host` updated on the final pair. -/
 theorem preferred_tcp_retry_deferral_pair {s : Socks} {offered marked afterTcp : Tcp}
     (holder : layer.Turn) {tick : U64} {offer : layer.Header (IpSend U32 Unit)}
-    (token : Option U64)
+    (token : Option U128)
     (prepared : (tcpLayer TcpMem).prepare s.tcp.host tick = ok (some offer, offered))
     (waiting : (match (generalizing := false) token with
       | none => ok offered
@@ -226,7 +226,7 @@ intermediate `.Second` turn and `holder` and switching to `.First` with only
 `udp.udp` updated on the final pair. -/
 theorem preferred_udp_retry_deferral_pair {s : Socks} {offered marked afterUdp : Udp}
     (holder : layer.Turn) {tick : U64} {offer : layer.Header (IpSend U32 Unit)}
-    (token : Option U64)
+    (token : Option U128)
     (prepared : (udpLayer UdpMem).prepare s.udp.udp tick = ok (some offer, offered))
     (waiting : (match (generalizing := false) token with
       | none => ok offered
