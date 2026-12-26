@@ -794,8 +794,9 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// # Errors
     ///
     /// `Full` when no row is free, `Unaddressable` for an unspecified,
-    /// broadcast or unreachable remote, as an IPv6 one is on a link whose
-    /// MTU is under 1280 (RFC 8200 section 5); the row is free again then.
+    /// loopback, broadcast or unreachable remote, as an IPv6 one is on a
+    /// link whose MTU is under 1280 (RFC 8200 section 5); the row is free
+    /// again then.
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn connect(
         &mut self,
