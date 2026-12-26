@@ -32,14 +32,14 @@ namespace fictionet_layer_ip
     Visibility: public -/
 @[rust_loop]
 def given.GivenRoutes.of_loop
-  (routes : Slice given.GivenRoute) (list : given.GivenRoutes) (i : Std.Usize)
+  (entries : Slice given.GivenRoute) (list : given.GivenRoutes) (i : Std.Usize)
   :
   Result (Option given.GivenRoutes)
   := do
-  let i1 := Slice.len routes
+  let i1 := Slice.len entries
   if i < i1
   then
-    let route ← Slice.index_usize routes i
+    let route ← Slice.index_usize entries i
     let (a, valid) ←
       match route.via_router with
       | fictionet_core.addresses.Address.V4 a1 =>
@@ -57,9 +57,9 @@ def given.GivenRoutes.of_loop
     then
       let a1 ← Array.update list.view i { route with via_router := a }
       let i2 ← i + 1#usize
-      given.GivenRoutes.of_loop routes { list with view := a1 } i2
+      given.GivenRoutes.of_loop entries { list with view := a1 } i2
     else ok none
-  else let i2 := Slice.len routes
+  else let i2 := Slice.len entries
        ok (some { list with len := i2 })
 partial_fixpoint
 
@@ -67,10 +67,10 @@ partial_fixpoint
     Source: 'layers/ip/src/given.rs'
     Visibility: public -/
 def given.GivenRoutes.of
-  (routes : Slice given.GivenRoute) : Result (Option given.GivenRoutes) := do
-  let i := Slice.len routes
+  (entries : Slice given.GivenRoute) : Result (Option given.GivenRoutes) := do
+  let i := Slice.len entries
   if i > given.IFACE_MAX_ROUTE_COUNT
   then ok none
-  else given.GivenRoutes.of_loop routes given.GivenRoutes.NONE 0#usize
+  else given.GivenRoutes.of_loop entries given.GivenRoutes.NONE 0#usize
 
 end fictionet_layer_ip
