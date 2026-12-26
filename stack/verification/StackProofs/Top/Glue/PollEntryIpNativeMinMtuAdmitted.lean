@@ -46,7 +46,7 @@ theorem IpNativeEvolvedInv.with_wake {c e4 e6 r4 r6 g4 g6 s q}
     routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩ }
 
 theorem IpNativeEvolvedInv.with_failed_v6 {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (tok : U64) :
+    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (tok : U128) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with failed_v6 := tok } q :=
   { h with pmax := h.pmax.frame rfl rfl rfl
            routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }
