@@ -144,13 +144,26 @@ theorem udp_step_no_send_of_run {isIp : Bool} {driver : device.Device D}
           | V4 _ =>
             obtain ⟨_, v4⟩ := ip_ready_v4_next_hop family ipHeader
             rw [next] at v4; cases v4
+      | ethLookupPutOff ethernet unit _ _ _ hdr token taken ipHeader _ _ _ resolving wait
+          deferred _ _ _ _ _ sockets =>
+        subst sockets
+        cases token with
+        | none => obtain rfl := Library.ok_inj wait; exact .deferred taken deferred
+        | some hop =>
+          refine .waits ethernet ?_ taken wait deferred
+          obtain ⟨answer, read, found⟩ := LinkEffect.resolving_v6_read s.stack.link hdr.requested
+          obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj (read.symm.trans resolving))
+          obtain ⟨_, _, _, next, _⟩ := found hop rfl
+          cases family : unit.requested.destination with
+          | V6 address => exact ⟨address, rfl⟩
+          | V4 _ =>
+            obtain ⟨_, v4⟩ := ip_ready_v4_next_hop family ipHeader
+            rw [next] at v4; cases v4
     · cases ops with
       | ipWait _ _ _ _ _ _ _ _ _ _ _ _ sockets | ipRefused _ _ _ _ _ _ _ _ _ _ _ sockets
       | bareDisabled _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ sockets
       | ethLinkRefused _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ sockets
-      | ethLinkWait _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ sockets => subst sockets; rfl
-
-#print axioms ip_ready_v4_next_hop
-#print axioms udp_step_no_send_of_run
+      | ethLinkWait _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ sockets
+      | ethLookupPutOff _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ sockets => subst sockets; rfl
 
 end StackGlue.Poll
