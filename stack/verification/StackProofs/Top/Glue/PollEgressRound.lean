@@ -1,5 +1,4 @@
 import Library
-import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollEgressEnd
 import StackProofs.Top.Glue.PollEgressState
 import FictionetStack.Groups.iface_egress_InterfaceOf_egress_until_blocked_loop
@@ -29,9 +28,7 @@ inductive EgressAdvance (S : Type) where
 /-- One round, with the recursive and terminal continuations left open.
 The retry leg sends the lower frame first and drains any remaining lower
 frames. Whether or not the device had room for them, it runs the UDP pull when
-TCP has the next turn. With nothing more from the transports the egress is to
-resume when IP owes a message it can send now, or when UDP, asked for a datagram,
-gave none and still wants a poll now. -/
+TCP has the next turn. -/
 def egressRoundBody {Out : Type}
     (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -65,18 +62,14 @@ def egressRoundBody {Out : Type}
         let drained := { lowerState with ifaceState, dev }
         let sockets ← pullAfterRetry udp drained
         if continues then next { drained with sockets } marked else stop { drained with sockets } marked .full
-      | .Retry => stop lowerState true (.quiet true)
-      | .Nothing => stop lowerState true (.quiet true)
+      | .Retry => stop lowerState true .again
+      | .Nothing => stop lowerState true .again
       | .Full =>
         let sockets ← pullAfterRetry udp lowerState
         stop { lowerState with sockets } true .full
-    | .Nothing =>
-      let resume ← StackEffect.goesOn udp turned.ifaceState.stack turned.sockets.udp.udp waits
-      stop turned (marked || resume) (.quiet resume)
+    | .Nothing => stop turned marked (.quiet waits)
     | .Full => stop turned marked .full
-  else
-    stop ready (changed || StackEffect.owesNow ready.ifaceState.stack)
-      (.quiet (StackEffect.owesNow ready.ifaceState.stack))
+  else stop ready changed (.quiet false)
 
 /-- A round with its result retained for the loop invariant. -/
 def egressRound
@@ -148,12 +141,11 @@ theorem egress_until_blocked_unroll
       (fun next marked => iface.egress.InterfaceOf.egress_until_blocked_loop
         isIp udpEmpty tcpIdle driver tcp udp next.ifaceState now next.dev next.sockets marked)
       (fun stop marked ended => do
-        let out ← ended.settle tcp stop
-        ok ((marked, ended.resumes), out.toTuple)) := by
+        let (answer, out) ← ended.settle tcp udp stop marked
+        ok (answer, out.toTuple)) := by
   rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
-  simp only [StackEffect.quiet_unasked]
-  simp only [egressRoundBody, pullAfterRetry, udpPulled, choose_either, EgressState.toTuple, StackEffect.quiet_eq,
-    StackEffect.full_eq, EgressEnd.settle, EgressEnd.resumes, Std.bind_ok, Std.bind_assoc]
+  simp only [egressRoundBody, pullAfterRetry, udpPulled, choose_either, EgressState.toTuple, EgressEnd.settle,
+    Std.bind_ok, Std.bind_assoc]
   congr 1
 
 /-- A continuing scheduler round sent a transport frame or sent a lower frame
@@ -190,8 +182,7 @@ theorem egress_round_sent_of_next
       | Retry => cases Library.ok_inj step
       | Nothing => cases Library.ok_inj step
       | Full => obtain ⟨_, _, step⟩ := Library.bind_ok_inv step; cases Library.ok_inj step
-    | Nothing => obtain ⟨_, _, step⟩ := Library.bind_ok_inv step; cases Library.ok_inj step
-    | Full => cases Library.ok_inj step
+    | Nothing | Full => cases Library.ok_inj step
   · simp only [enabled] at step
     cases Library.ok_inj step
 

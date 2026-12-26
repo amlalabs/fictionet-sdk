@@ -65,11 +65,11 @@ variable {isIp udpEmpty tcpIdle : Bool}
 run, its end settled. In particular a TX denial ends with the last device writeback. -/
 theorem egress_until_blocked_of_run
     {s mid out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-    {before changed : Bool} {ended : EgressEnd}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before mid changed ended)
-    (settled : ended.settle tcp mid = ok out) :
+    {before marked : Bool} {answer : Bool × Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before mid marked ended)
+    (settled : ended.settle tcp udp mid marked = ok (answer, out)) :
     iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle driver tcp udp
-      s.ifaceState now s.dev s.sockets before = ok ((changed, ended.resumes), out.toTuple) := by
+      s.ifaceState now s.dev s.sockets before = ok (answer, out.toTuple) := by
   induction run with
   | stop done =>
     rw [egress_until_blocked_unroll, ← egressRound_bind, done, Std.bind_ok]
@@ -85,38 +85,37 @@ theorem egress_until_blocked_to_run :
       (socketSet : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) changed out,
       iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle driver tcp udp
         s now dev socketSet changed = ok out →
-      ∃ mid ended, UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
-          ⟨s, dev, socketSet⟩ changed mid out.1.1 ended ∧
-        ended.settle tcp mid = ok ⟨out.2.1, out.2.2.1, out.2.2.2⟩ ∧ ended.resumes = out.1.2 := by
+      ∃ mid marked ended, UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
+          ⟨s, dev, socketSet⟩ changed mid marked ended ∧
+        ended.settle tcp udp mid marked = ok (out.1, ⟨out.2.1, out.2.2.1, out.2.2.2⟩) := by
   apply iface.egress.InterfaceOf.egress_until_blocked_loop.fixpoint_induct
     isIp udpEmpty tcpIdle driver tcp udp now
     (motive := fun loop => ∀ s dev socketSet changed out, loop s dev socketSet changed = ok out →
-      ∃ mid ended, UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
-          ⟨s, dev, socketSet⟩ changed mid out.1.1 ended ∧
-        ended.settle tcp mid = ok ⟨out.2.1, out.2.2.1, out.2.2.2⟩ ∧ ended.resumes = out.1.2)
+      ∃ mid marked ended, UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
+          ⟨s, dev, socketSet⟩ changed mid marked ended ∧
+        ended.settle tcp udp mid marked = ok (out.1, ⟨out.2.1, out.2.2.1, out.2.2.2⟩))
   · exact Loop.answers_admissible4 _
   · intro loop ih s dev socketSet changed out result
     have round : egressRoundBody isIp udpEmpty tcpIdle driver now tcp udp
         ⟨s, dev, socketSet⟩ changed
         (fun next after => loop next.ifaceState next.dev next.sockets after)
         (fun stop after ended => do
-          let out ← ended.settle tcp stop
-          ok ((after, ended.resumes), out.toTuple)) = ok out := by
+          let (answer, out) ← ended.settle tcp udp stop after
+          ok (answer, out.toTuple)) = ok out := by
       convert result using 1
-      simp only [StackEffect.quiet_unasked]
-      simp only [egressRoundBody, pullAfterRetry, udpPulled, EgressState.toTuple, choose_either, StackEffect.quiet_eq,
-        StackEffect.full_eq, EgressEnd.settle, EgressEnd.resumes, Std.bind_ok, Std.bind_assoc]
+      simp only [egressRoundBody, pullAfterRetry, udpPulled, EgressState.toTuple, choose_either, EgressEnd.settle,
+        uncurry_apply_pair, Std.bind_ok, Std.bind_assoc]
       congr 1
     rw [← egressRound_bind] at round
     obtain ⟨advance, ran, rest⟩ := Library.bind_ok_inv round
     cases advance with
     | next mid after =>
-      obtain ⟨last, ended, run, settled⟩ := ih mid.ifaceState mid.dev mid.sockets after out rest
-      exact ⟨last, ended, .next ran run, settled⟩
+      obtain ⟨last, marked, ended, run, settled⟩ := ih mid.ifaceState mid.dev mid.sockets after out rest
+      exact ⟨last, marked, ended, .next ran run, settled⟩
     | stop finish after ended =>
-      obtain ⟨last, settled, rest⟩ := Library.bind_ok_inv rest
+      obtain ⟨⟨_, _⟩, settled, rest⟩ := Library.bind_ok_inv rest
       obtain rfl := Library.ok_inj rest
-      exact ⟨finish, ended, .stop ran, settled, rfl⟩
+      exact ⟨finish, after, ended, .stop ran, settled⟩
 
 #print axioms egress_until_blocked_to_run
 
