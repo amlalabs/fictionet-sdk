@@ -156,44 +156,36 @@ theorem plan_row_ready_or_retry {B E : Type}
         rw [← ok_inj hrow1, fields]
         split <;> exact ⟨_, rfl⟩
       obtain ⟨urg, rfl⟩ := hr_seat_eq
-      have hnot_lt_old : ¬ row.send.una.val < row.send.max.val := by
-        have hmx : row.send.max.val = row.send.iss.val := congrArg UScalar.val hsyn_st.2
-        omega
       have hiss_eq : row.send.una = row.send.iss :=
         UScalar.eq_of_val_eq (by have hmx := congrArg UScalar.val hsyn_st.2; omega)
-      have hnot_lt_iu : ¬ row.send.iss.val < row.send.una.val := by
-        rw [hiss_eq]; exact lt_irrefl _
+      have hnext_eq : row.send.next = row.send.iss :=
+        UScalar.eq_of_val_eq (by have hmx := congrArg UScalar.val hsyn_st.2; omega)
       have hka_eq : kaDeadline ({ row with now := clock, incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg, incarnation.isn_chosen_at := now } : conn.Conn B E) =
           kaDeadline row := by
         unfold kaDeadline keepAliveDeadline; rcases hsyn_st.1 with h1 | h1 <;> simp [h1]
-      have hut_eq : userTimeoutDeadline ({ row with now := clock, incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg, incarnation.isn_chosen_at := now } : conn.Conn B E) =
-          userTimeoutDeadline row := by
+      let seated := { row with
+        now := clock
+        incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }
+        incarnation.congestion := { row.incarnation.congestion with recover := start }
+        incarnation.isn := conn.Isn.Seated
+        incarnation.send_cold.urgent := urg
+        incarnation.isn_chosen_at := now }
+      have hut_eq : userTimeoutDeadline seated = userTimeoutDeadline row := by
+        have defer : TcpEffect.undelivered seated = TcpEffect.undelivered row := by
+          simp [seated, TcpEffect.undelivered, hiss_eq, hsyn_st.2]
+        have passive : TcpEffect.halfOpenPassive seated = TcpEffect.halfOpenPassive row := rfl
+        have left : TcpEffect.resendLeft seated = TcpEffect.resendLeft row := by
+          simp [seated, TcpEffect.resendLeft, hnext_eq, hiss_eq]
+        have until_ : TcpEffect.resendUntil seated = TcpEffect.resendUntil row := rfl
         unfold userTimeoutDeadline
-        by_cases hms : row.user_timeout_ms = seq.FAR
-        · simp [hms]
-        · simp only [hms, ↓reduceIte]
-          rcases hsyn_st.1 with h1 | h1 <;> simp [h1, hnot_lt_old, hnot_lt_iu]
-      have hka_ex : keepAliveDeadline ({ row with now := clock, incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg, incarnation.isn_chosen_at := now } : conn.Conn B E) =
-          keepAliveDeadline row := by
-        unfold keepAliveDeadline; rcases hsyn_st.1 with h1 | h1 <;> simp [h1]
-      have hut_ex : userTimeoutDeadline ({ row with now := clock, incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg, incarnation.isn_chosen_at := now } : conn.Conn B E) =
-          userTimeoutDeadline row := by
-        unfold userTimeoutDeadline
-        simp only [conn.Conn.user_timeout_ms, conn.Conn.send, conn.Conn.state, conn.Conn.keep_alive_ms,
-          conn.Conn.probe_answered, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt,
-          conn.Conn.probes_unanswered, conn.Conn.retrans]
-        by_cases hms : row.settings.user_timeout_ms = seq.FAR
-        · simp [hms]
-        · simp only [hms, ↓reduceIte]
-          change ¬ row.incarnation.send.una.val < row.incarnation.send.max.val at hnot_lt_old
-          change row.incarnation.send.una = row.incarnation.send.iss at hiss_eq
-          rw [hiss_eq] at hnot_lt_old
-          rcases hsyn_st.1 with h1 | h1 <;>
-            change row.incarnation.state = _ at h1 <;> simp [h1, hnot_lt_old, hiss_eq]
+        rw [defer, passive, left, until_]
+        simp [seated, conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered,
+          conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.retrans, conn.Conn.probes_unanswered,
+          conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt, hiss_eq]
       refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
-        ⟨hwf.idle_exact.1, hwf.idle_exact.2.1, fun hi => by rw [hka_ex, hut_ex]; exact hwf.idle_exact.2.2 hi⟩,
+        ⟨hwf.idle_exact.1, hwf.idle_exact.2.1, fun hi => by rw [show keepAliveDeadline seated = keepAliveDeadline row from hka_eq, hut_eq]; exact hwf.idle_exact.2.2 hi⟩,
         fun _ => ⟨a1, le_refl _, le_refl _, fun _ => le_refl _, le_refl _, le_refl _, hstart_lt,
-          a6, a7, a8, a9, a10, ⟨a11.1, by rw [hka_eq]; exact a11.2.1, by rw [hut_eq]; exact a11.2.2.1, a11.2.2.2⟩,
+          a6, a7, a8, a9, a10, ⟨a11.1, by rw [hka_eq]; exact a11.2.1, by rw [hut_eq]; exact a11.2.2.1, a11.2.2.2.1, fun _ => le_rfl⟩,
           a12, fun hns _ => by
             exfalso; rcases hsyn_st.1 with h1 | h1
             · exact hns.1 h1

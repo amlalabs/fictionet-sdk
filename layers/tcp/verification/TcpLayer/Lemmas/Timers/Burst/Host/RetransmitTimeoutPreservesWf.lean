@@ -130,23 +130,23 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
       intro active
       rw [txSame] at active
       exact fun no => hcm active (txMask ▸ no)
-    have hnlt_m : ¬ row.incarnation.send.una.val < row.incarnation.send.max.val := by
-      have h := congrArg UScalar.val emptyFlight
-      change row.incarnation.send.max.val = row.incarnation.send.una.val at h
-      omega
+    have markDeferred : (marked.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+      have limitedDeferred := TcpLayerTopTimersTickRto.clearLimitedTransmit_deferred
+        (TcpLayerRetransmitTimeout.retransmitCancelled row)
+      change ((TcpLayerRetransmitTimeout.coldMask before).val &&& conn.COLD_DEFERRED.val) = _
+      unfold TcpLayerRetransmitTimeout.coldMask
+      split
+      · exact (or_cold_rx_deferred before.incarnation.cold_mask).trans limitedDeferred
+      · exact limitedDeferred
     have hut_m_eq : userTimeoutDeadline marked = userTimeoutDeadline row := by
+      have waiting : TcpEffect.undelivered marked = TcpEffect.undelivered row := rfl
+      have passive : TcpEffect.halfOpenPassive marked = TcpEffect.halfOpenPassive row := rfl
+      have left : TcpEffect.resendLeft marked = TcpEffect.resendLeft row :=
+        TcpEffect.resendLeft_congr rfl rfl markDeferred
+      have until_ : TcpEffect.resendUntil marked = TcpEffect.resendUntil row := rfl
       unfold userTimeoutDeadline
-      simp only [marked, before, TcpLayerRetransmitTimeout.advised,
-        TcpLayerTopTimersTickRto.clearLimitedTransmit, TcpLayerRetransmitTimeout.retransmitCancelled,
-        conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send, conn.Conn.probe_answered,
-        conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered, conn.Conn.last_heard,
-        conn.Conn.keep_alive_from, conn.Conn.rtt, hnlt_m, ↓reduceIte]
-    have hutd_m_eq : userTimeoutDeadline marked = userTimeoutDeadline row := by
-      unfold userTimeoutDeadline
-      simp only [marked, before, TcpLayerRetransmitTimeout.advised,
-        TcpLayerTopTimersTickRto.clearLimitedTransmit, TcpLayerRetransmitTimeout.retransmitCancelled,
-        hnlt_m, ↓reduceIte]
-      rfl
+      rw [waiting, passive, left, until_]
     have markedWf : BurstRowWf lwE now marked := by
       refine {
         ka_ms_ok := hwf.ka_ms_ok
@@ -164,7 +164,7 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
       obtain ⟨_, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15⟩ :=
         hwf.ft tuple
       have a13' : IdleDeadlineOk marked :=
-        ⟨a13.1, a13.2.1, by rw [hutd_m_eq]; exact a13.2.2.1, a13.2.2.2⟩
+        ⟨a13.1, a13.2.1, by rw [hut_m_eq]; exact a13.2.2.1, a13.2.2.2.1, a13.2.2.2.2⟩
       exact ⟨markedCold, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
         a13', a14, a15⟩
     obtain ⟨wellFormed, stopped, agrees, flight, retains⟩ :=
@@ -345,8 +345,12 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
           have iss : updated.send.iss = row.send.iss := by rw [snd]
           have probe : updated.probe_answered = row.probe_answered := by change self1.probe_answered = _; rw [hm_eq]
           have since : updated.retrans.retry_since = row.retrans.retry_since := by change self1.retrans.retry_since = _; rw [hm_eq]
+          have waits : TcpEffect.undelivered updated = true :=
+            TcpEffect.undelivered_of_outstanding (show updated.incarnation.send.una.val < updated.incarnation.send.max.val from
+              by rw [unaSame, maxSame]; exact hgt)
           unfold userTimeoutDeadline
-          simp only [ims, hst_out, window, iss, probe, since, unaSame, maxSame, hgt, ite_true, hho_same]
+          rw [waits, TcpEffect.undelivered_of_outstanding hgt]
+          simp only [ims, hst_out, window, iss, probe, since, unaSame, maxSame, ↓reduceIte, hho_same]
           by_cases hms : row.user_timeout_ms = seq.FAR
           · simp [hms]
           · have hho_f : TcpEffect.halfOpenPassive row = false := hno_ho.resolve_right hms
@@ -383,35 +387,11 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
           TcpLayerTopTimersTickRow.userTimeoutAt_val_eq cleared (fun _ => au)
         have hka_e' : (TcpEffect.armed cleared).keep_alive_at.val = kaDeadline (TcpEffect.armed cleared) :=
           hka_e
-        have hut_e' : (TcpEffect.armed cleared).user_timeout_at.val = userTimeoutDeadline (TcpEffect.armed cleared) := by
-          rw [hut_e]
-          have hho_arm : TcpEffect.halfOpenPassive (TcpEffect.armed cleared) = TcpEffect.halfOpenPassive cleared := rfl
-          unfold userTimeoutDeadline userTimeoutDeadline
-          rw [hho_arm]
-          dsimp only [TcpEffect.armed, conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send,
-            conn.Conn.probe_answered, conn.Conn.retrans, conn.Conn.keep_alive_ms,
-            conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
-            conn.Conn.rtt, conn.Conn.timers]
-          simp only [hst_sr]
-          have hneq_iff : ((cleared.incarnation.send.una == cleared.incarnation.send.iss) = false) ↔
-              cleared.incarnation.send.iss.val < cleared.incarnation.send.una.val := by
-            constructor
-            · intro hne
-              have hne' : cleared.incarnation.send.una ≠ cleared.incarnation.send.iss := by
-                intro he; rw [he] at hne; simp at hne
-              have : cleared.incarnation.send.una.val ≠ cleared.incarnation.send.iss.val := fun he =>
-                hne' (UScalar.eq_of_val_eq he)
-              have hau : cleared.incarnation.send.iss.val ≤ cleared.incarnation.send.una.val := au
-              omega
-            · intro hlt
-              exact beq_false_of_ne (fun he => by rw [he] at hlt; exact Nat.lt_irrefl _ hlt)
-          cases hpa : cleared.incarnation.probe_answered <;>
-            simp only [hpa, hneq_iff, reduceCtorEq, Bool.false_eq_true, or_false, false_and, and_false, true_and, ↓reduceIte]
         refine ⟨(fun hoff => by change cleared.idle = .Off at hoff; rw [hres_on] at hoff; cases hoff),
           ⟨hid_m, (fun hoff => by change cleared.idle = .Off at hoff; rw [hres_on] at hoff; cases hoff),
            fun _ => ⟨hka_e, hut_e⟩⟩,
-          ⟨hid_m, le_of_eq hka_e', le_of_eq hut_e',
-           fun _ _ => hres_on⟩⟩
+          ⟨hid_m, le_of_eq hka_e', le_of_eq hut_e,
+           (fun _ _ => hres_on), fun _ => au⟩⟩
     have noStop : ¬ (row'.state = .Closed ∨ row'.state = .Listen) := by
       rw [hst_out]
       rintro (st | st) <;> simp [HasFourTuple, st] at hft
@@ -584,7 +564,7 @@ theorem tick_preserves_ft_wf {B E : Type}
           by rw [hm_eq]; exact a8, by rw [hm_eq]; exact a9,
           by rw [hm_eq]; exact a10,
           ⟨by rw [hm_eq]; exact a11.1, by rw [hm_eq]; exact a11.2.1,
-           by rw [hutd_eq_r, hm_eq]; exact a11.2.2.1, by rw [hm_eq]; exact a11.2.2.2⟩,
+           by rw [hutd_eq_r, hm_eq]; exact a11.2.2.1, by rw [hm_eq]; exact a11.2.2.2.1, by rw [hm_eq]; exact a11.2.2.2.2⟩,
           by rw [hm_eq]; exact a12, by rw [hm_eq]; exact a13⟩,
           by rw [hm_eq]; exact hwf1.now_le,
           by rw [hm_eq]; exact hwf1.rto_cap⟩,
