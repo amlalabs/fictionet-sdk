@@ -98,7 +98,7 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
       rw [← tables, (laws.rows.2.1 s.rows at_ row _ edit _).2 i] at read'
       split at read'
       · obtain rfl := Option.some.inj (Library.ok_inj read')
-        exact (PlainKept.same rfl).trans («fictionet_layer_tcp.output.Conn.arm_deferred_first» arm).plain
+        exact (PlainKept.same (b := armed) rfl).trans («fictionet_layer_tcp.output.Conn.arm_deferred_first» arm).plain
           (put.plain.rows _ _ read)
       · exact put.plain.rows _ _ read'
     obtain ⟨_, mask, run⟩ := Library.bind_ok_inv run

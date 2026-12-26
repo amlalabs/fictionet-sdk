@@ -43,8 +43,8 @@ theorem cookie_overflow_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
     (h : cookie.Tcp.cookie_overflow mem s n d sg now mtu = ok r) (hq : HostKept mem s₁ s) :
     HostKept mem s₁ r.2 := by
   cases (TcpEffect.Cookie.cookie_overflow_effect mem s n d sg now mtu r).mp h with
-  | queued _ _ _ _ _ _ _ queue => exact queue_owed_kept laws queue (fun _ => reset_none_lives) hq
-  | full _ _ _ _ _ _ _ queue => exact queue_owed_kept laws queue (fun _ => reset_none_lives) hq
+  | queued _ _ _ _ _ _ _ queue => exact queue_owed_kept laws queue (fun _ => nofun) hq
+  | full _ _ _ _ _ _ _ queue => exact queue_owed_kept laws queue (fun _ => nofun) hq
   | _ => exact hq
 
 /-- `open_cookie_listener` writes the listening row back where it read it. -/
@@ -79,8 +79,8 @@ theorem at_row_kept (laws : TcpStorageLaws mem) {h h' : Tcp M Bf Rn Rw Ow} {at' 
         exact hq.of_frame (.some laws slot (by kept_auto))
     cases arrive with
     | vacant slot => exact kept.of_frame (.none laws slot)
-    | @live _ _ row' back _ _ _ _ _ slot _ _ fields owe =>
-      have row_ : RowKept row' _ := by kept_auto
+    | @live row _ row' back _ _ _ _ _ slot _ _ fields owe =>
+      have row_ : RowKept row' row := by kept_auto
       have hp : HostKept mem s₁ (if row'.reports.pending
           then { h1 with rows := back (some row'), reports_owed := true }
           else { h1 with rows := back (some row') }) := by
