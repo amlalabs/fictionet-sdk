@@ -21,7 +21,7 @@ namespace StackGlue.Poll
 abbrev LinkRests {R MB : Usize} (s : iface.InterfaceOf R MB) : Prop := TestsRest s.stack.last_now False s.stack.link
 
 theorem link_rests_sends {owed : Prop} : LinkSends fun now link => TestsRest now owed link :=
-  ⟨⟨.want, .send_to, .wrap_resolved⟩, .advanced, .pull, .prepare, .emit, .want_retry, .header, .wrap⟩
+  ⟨⟨.want, .send_to, .wrap_resolved⟩, ⟨.advanced, .prepare, .emit, .want_retry, .header, .wrap⟩, .pull⟩
 
 variable {p : PublicProfile} {state : p.State} {m : PublicModel p}
 
@@ -37,16 +37,19 @@ private theorem PublicReached.link_pull_rests (reached : PublicReached p state m
   have untested (none_ : ∀ i < state.ifaceState.stack.link.nd.own_len.val, ∀ own,
       state.ifaceState.stack.link.nd.own.val[i]? = some own → own.state = .Assigned) :=
     (TestsRest.of_untested (a := unboundedReceive state.ifaceState.stack.link) ready.unread none_).pull run
-  unfold configuredLinkLogRelForMedium at held
-  split at held
-  · obtain ⟨⟨_, body⟩, -⟩ := held
+  cases medium : m.base.medium <;> simp only [medium, configuredLinkLogRelForMedium] at held
+  case Ip =>
+    obtain ⟨⟨_, body⟩, -⟩ := held
     exact untested fun i inside own read => (body.inv.own_assigned i inside own read).assigned
-  · split at held <;> obtain ⟨⟨_, body⟩, -⟩ := held
-    · exact .of_pull ready.unread body.inv behind (by omega) run
-    · exact untested fun i inside => absurd (body.inv.nd_empty.own_len_zero ▸ inside) (Nat.not_lt_zero i)
+  case Ethernet =>
+    split at held <;> obtain ⟨⟨_, body⟩, -⟩ := held
+    · exact .of_pull (a := unboundedReceive state.ifaceState.stack.link) ready.unread body.inv behind (by omega) run
+    · have none_ : state.ifaceState.stack.link.nd.own_len = 0#usize := body.inv.nd_empty.own_len_zero
+      exact untested fun i inside => absurd inside (by simp [none_])
 
 /-- **The pull phase of a poll** leaves no report that an address is assigned waiting for IP. -/
-theorem PublicReached.pull_phase_rests (reached : PublicReached p state m) {quiet : Bool} {next : p.Iface} {set : p.Sockets}
+theorem PublicReached.pull_phase_rests (reached : PublicReached p state m) {quiet : Bool} {next : p.Iface}
+    {set : p.Sockets}
     (run : iface.InterfaceOf.pull_phase p.tcp p.udp state.ifaceState state.sockets = ok (quiet, next, set)) :
     LinkRests next := by
   obtain ⟨_, _, maintained⟩ := pull_phase_maintained run
@@ -56,7 +59,8 @@ theorem PublicReached.pull_phase_rests (reached : PublicReached p state m) {quie
   rcases pull_drains pulled with ⟨_, drained⟩ | ⟨rfl, empty, early⟩
   · obtain ⟨clock, _, drained⟩ := drain_link_up_drains drained
     rw [clock]
-    have rests {l i u r} {now : U64} (run : StackEffect.DrainRun (socketUpper p.tcp p.udp) now l i u r)
+    have rests {l i u r} {now : U64}
+        (run : StackEffect.DrainRun (R := p.R) (MB := p.MB) (socketUpper p.tcp p.udp) now l i u r)
         (first : ∀ {answer link}, linkTakes.pull l now = ok (answer, link) → TestsRest now True link) :
         TestsRest now False r.1 := by
       induction run with
@@ -66,7 +70,7 @@ theorem PublicReached.pull_phase_rests (reached : PublicReached p state m) {quie
   · have due := reached.lower.ready.linkDue
     have quiet : Quiet state.ifaceState.stack.link state.ifaceState.stack.last_now := by
       simp only [Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨⟨empty, show _ < _ by omega⟩, show _ < _ by omega⟩
+      exact ⟨⟨empty, by scalar_tac⟩, by scalar_tac⟩
     exact (reached.link_pull_rests (pull_quiet Mem quiet)).emptied empty
 
 end StackGlue.Poll
