@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Lemmas.Timers.UserTimeoutMask
+import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Frame.Host.Due
@@ -143,15 +144,18 @@ theorem changedTiming_finish_listener_handoff {mem : memory.Memory M Bf Rn Rw Ow
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { accepted with reopen := { from_tw := true, prev_max := previousMax } } = ok recipient) :
     ChangedNotBefore deviceMtu mem laws s cs l slot recipient inc ∧ ChangedDue deviceMtu mem laws s cs l slot recipient inc := by
-  obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ _ refreshed
-  rw [shape]
+  obtain ⟨mask, run, mark⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    { accepted with reopen := { from_tw := true, prev_max := previousMax } }
+  rw [refreshed] at run
+  rw [ok_inj run]
   obtain ⟨retransmit, persist, timeWait, ack, idle, keepAlive, userTimeout, keepAliveOwed,
     twAtFar, _, keepAliveDeadline, userTimeoutDeadline, rttFloor, rttConfig, wake⟩ := timers
   exact ⟨changedNotBefore_accept_syn (fromTimeWait := true) state
       ⟨retransmit, persist, timeWait, ack, idle, keepAlive, userTimeout, keepAliveOwed,
         twAtFar, rfl, keepAliveDeadline,
-        (TcpLayerTopInv.userTimeoutDeadline_mask_of_no_flight accepted _
-          (by change ¬ accepted.send.una.val < accepted.send.max.val; rw [flight]; exact Nat.lt_irrefl _)).trans userTimeoutDeadline, rttFloor, rttConfig, wake⟩,
+        (TcpLayerTopInv.userTimeoutDeadline_mask accepted (mask := mask) mark).trans userTimeoutDeadline, rttFloor, rttConfig, wake⟩,
     changedDue_accept_syn state owes reset proto noAck flight stamped⟩
 
 theorem listen_syn_not_before {mem : memory.Memory M Bf Rn Rw Ow}
