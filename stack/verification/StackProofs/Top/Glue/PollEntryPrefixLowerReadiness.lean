@@ -1,3 +1,4 @@
+import LinkLayer.Top.Deps.TopDeps
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.ClockedSockets
@@ -432,7 +433,7 @@ theorem drain_link_up_keeps_ready {U : Type} (upperInst : Upper U)
       intro hl hi
       exact ⟨LinkLayerTop.ClockBound.pull hl (Nat.le_refl _) hpull, hi⟩
     | taken hpull _ _ =>
-      intro _ _; exact (link_pull_ne_taken hpull rfl).elim
+      intro _ _; exact (LinkLayerTop.pull_ne_taken _ _ _ hpull).elim
     | up hpull hdeliv hread _ _ _ ih =>
       intro hl hi
       have hl1 := LinkLayerTop.ClockBound.pull hl (Nat.le_refl _) hpull

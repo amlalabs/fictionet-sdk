@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollLinkPullBranch
 import StackProofs.Top.Glue.SocketUdpDrains
 import CoreProofs.Lemmas.Loop.Admissible
 import TcpLayer.Top.Calls.FailedV6
@@ -349,6 +348,5 @@ theorem udp_pull_all_to_run
 #print axioms tcp_pull_reports_fields
 #print axioms tcp_pull_reports_to_run
 #print axioms udp_pull_all_to_run
-#print axioms link_pull_ne_taken
 
 end StackGlue.Poll

@@ -1,3 +1,4 @@
+import LinkLayer.Top.ArriveReads
 import StackProofs.Top.Glue.PollLinkSettingsStamped
 import StackProofs.Top.Glue.PollPublicPollJoinState
 import LinkLayer.Effect.ReceiveLimit.Arrive
@@ -123,33 +124,6 @@ theorem deliver_frame_limit {U : Type} {above : Upper U} {s s' : Stack R MB} {u 
 
 /-! ## Link's clock step, at the relation of each medium -/
 
-/-- The empty frame: Link moves its clock and reads nothing. -/
-theorem link_arrive_empty {link : ArrayLink} (medium : link.medium = .Ethernet) (now : U64) :
-    linkTakes.arrive link now { bytes := Slice.new U8 } =
-      ok (.Done, LinkEffect.advancedLink link (Machines.callNow now)) := by
-  have self_ : { link with medium := .Ethernet } = link := by rw [← medium]
-  have none_ : ¬ Slice.len (Slice.new U8) > link.receive_limit := by simp
-  refine (LinkEffect.arrive_effect Mem link now _ _).mpr
-    (.short (now1 := Machines.callNow now) (s1 := LinkEffect.advancedLink link (Machines.callNow now))
-      (Machines.call_time_eq now) medium (by rw [self_, LinkEffect.advance_eq]) none_ ?_ ?_ ?_)
-  · unfold fictionet_layer_link.Link.unicast4_here; simp [fictionet_layer_link.MIN_FRAME]
-  · simp [fictionet_layer_link.MIN_FRAME]
-  · unfold fictionet_layer_link.Link.arrive_short fictionet_layer_link.complete_short
-    simp [fictionet_layer_link.HEADER]
-
-/-- On a bare IP link the empty frame changes nothing. -/
-theorem link_arrive_empty_ip {link : ArrayLink} (medium : link.medium = .Ip) (now : U64) :
-    ∃ answer, linkTakes.arrive link now { bytes := Slice.new U8 } = ok (answer, link) := by
-  have self_ : { link with medium := .Ip } = link := by rw [← medium]
-  have none_ : ¬ Slice.len (Slice.new U8) > link.receive_limit := by simp
-  obtain ⟨answer, read⟩ : ∃ answer, fictionet_layer_link.arrive_ip (Slice.new U8)
-      (decide (link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU)) = ok answer := by
-    unfold fictionet_layer_link.arrive_ip
-    simp [core.slice.Slice.is_empty]
-  have run := (LinkEffect.arrive_effect Mem link now _ _).mpr (.ip (Machines.call_time_eq now) medium none_ read)
-  rw [self_] at run
-  exact ⟨answer, run⟩
-
 variable {p : PublicProfile}
 
 /-- A later time is a step of Link's history, at the relation of each size of Ethernet. -/
@@ -229,21 +203,17 @@ theorem OverLimitDelivery.linkWentWithArpRecord {U : Type} {above : Upper U} {s 
     · rfl
     · exact (m.base.linkClock.atTarget_fields staged).1
   rcases over.link with ⟨ip, same_⟩ | ⟨ethernet, same_⟩
-  · obtain ⟨_, first⟩ := link_arrive_empty_ip (link := (unlimitedStack s).link) ip s.last_now
-    obtain ⟨_, second⟩ := link_arrive_empty_ip (link := link) (kind.trans ip) s.last_now
-    rw [first, second] at bridge
+  · rw [LinkLayerTop.arrive_empty_bare ip, LinkLayerTop.arrive_empty_bare (kind.trans ip)] at bridge
     have whole : (unlimitedStack s').link = link := by
       change unboundedReceive s'.link = _
       rw [same_]; exact (Library.ok_pair_inj bridge).2
     exact ⟨[], by rw [whole, List.append_nil]; exact rel, by simp, by rw [List.append_nil]; exact .refl _ _,
       fun eth => by rw [← medium, ip] at eth; cases eth⟩
-  · rw [link_arrive_empty (link := (unlimitedStack s).link) ethernet, link_arrive_empty (kind.trans ethernet)] at bridge
+  · rw [LinkLayerTop.arrive_empty (s := (unlimitedStack s).link) ethernet, LinkLayerTop.arrive_empty (kind.trans ethernet)] at bridge
     have whole : (unlimitedStack s').link = LinkEffect.advancedLink link s.last_now := by
-      have again : LinkEffect.advancedLink link (Machines.callNow s.last_now) = LinkEffect.advancedLink link s.last_now := by
-        simp only [LinkEffect.advancedLink, LinkEffect.advancedNow, Machines.callNow_callNow]
-      rw [← again, ← (Library.ok_pair_inj bridge).2]
+      rw [← (Library.ok_pair_inj bridge).2]
       change unboundedReceive s'.link = _
-      rw [same_]; rfl
+      rw [same_, LinkEffect.advancedLink_callNow]; rfl
     have shape := m.base.linkRel
     rw [← medium, ethernet] at shape
     obtain ⟨ticks, just, next, record⟩ :

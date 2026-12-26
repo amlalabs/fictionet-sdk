@@ -1,3 +1,4 @@
+import LinkLayer.Top.Deps.TopDeps
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.IpSameReading
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
@@ -246,7 +247,7 @@ theorem drain_link_up_keeps_installed_routes {U : Type} (upperInst : Upper U)
     intro l0 i0 u0 res run
     induction run with
     | stop _ => exact SameSettled.refl _
-    | taken hpull _ _ => exact (link_pull_ne_taken hpull rfl).elim
+    | taken hpull _ _ => exact (LinkLayerTop.pull_ne_taken _ _ _ hpull).elim
     | up _ hdeliv hread _ _ _ ih =>
       have hi1 := (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws (deliver_link_up_notice_true_to_arrive hdeliv))).settled
       exact hi1.trans ((SameFitted.of_host (ip_take_failed_v6_keeps_now hread)).settled.trans ih)

@@ -1,3 +1,4 @@
+import LinkLayer.Top.ArriveReads
 import StackProofs.Lemmas.OctetReads
 import StackProofs.Top.Glue.PollNetTraceIpParts
 
@@ -105,39 +106,25 @@ theorem bareFrameCalls_eq (s : Stack R MB) (u : U) (frame : Slice U8) (medium : 
     swap
     · simp only [fits, ↓reduceIte]
     simp only [fits, ↓reduceIte, byte, bind_ok]
-    obtain ⟨version, shift, _⟩ := LinkStationSend.ok_of_spec
+    obtain ⟨version, shift, value, _⟩ := LinkStationSend.ok_of_spec
       (U8.ShiftRight_IScalar_spec (x := first) (y := 4#i32) (by decide) (by decide))
     rw [shift, bind_ok]
     by_cases ipv4 : version = 4#u8
     swap
     · simp only [ipv4, ↓reduceIte]
     subst version
-    have unchanged : ({ s.link with medium := .Ip } : _) = s.link := by rw [← medium]
-    have arrives : StackDriven.Prepare.linkTakes.arrive s.link s.last_now { bytes := frame } =
-        ok (.Up (.Packet (.Ipv4 frame .Unicast)), s.link) := by
-      refine (LinkEffect.arrive_ip_eq linkMem s.link s.last_now (Machines.callNow s.last_now) { bytes := frame }
-        (Machines.call_time_eq _) medium (not_lt_of_ge fits)).trans ?_
-      rw [unchanged]
-      simp only [arrive_ip, nonempty, byte, shift, bind_ok, Bool.false_eq_true, ↓reduceIte]
-      split
-      · simp only [input_of, ↓reduceIte, bind_ok]
-      · rename_i wrong
-        exact False.elim ((by decide : (4#u8 : U8) ≠ 6#u8) wrong)
-      · rename_i _ different _
-        exact False.elim (different rfl)
+    have four : first.val / 16 = 4 := by simpa [Nat.shiftRight_eq_div_pow] using value.symm
+    have arrives := LinkLayerTop.arrive_bare_ipv4 (s := s.link) medium fits ⟨first, by simp [bytes], four⟩ s.last_now
     simp only [↓reduceIte]
     exact (frameCalls_up up arrives).symm
 
-/-- What the fast test finds, Link's own test finds. -/
-private theorem here_recognized {link : StackEffect.DrainLink} {frame : Slice U8} (long : 60 ≤ frame.length)
-    (minimum : frame.len ≥ MIN_FRAME) (envelope : frame.len ≤ ENVELOPE)
-    (here : etherHere link.address frame = ok true) : Link.unicast4_here linkMem link frame = ok true := by
+/-- What the fast test finds: the link's own unicast address, and the type of IPv4. -/
+private theorem etherHere_reads {address : Array U8 6#usize} {frame : Slice U8} (long : 60 ≤ frame.length)
+    (here : etherHere address frame = ok true) : (∀ i < 6, frame.val[i]! = address.val[i]!) ∧
+      frame.val[0]! &&& 1#u8 = 0#u8 ∧ frame.val[12]! = 8#u8 ∧ frame.val[13]! = 0#u8 := by
   have index (i : Usize) (small : i.val < 14) := OctetReads.slice_index_eq frame i (by omega)
-  have least : MIN_FRAME ≤ frame.len := minimum
   unfold etherHere at here
   simp (disch := decide) only [index, OctetReads.array_index_eq, lift, bind_ok, ok.injEq] at here
-  unfold Link.unicast4_here
-  simp (disch := decide) only [least, envelope, ↓reduceIte, index, OctetReads.array_index_eq, lift, bind_ok]
   simp only [Bool.and_eq_true, decide_eq_true_eq] at here
   obtain ⟨⟨⟨kind, unicast⟩, first⟩, last⟩ := here
   have kindEq : core.num.U16.from_be_bytes (Array.make 2#usize [8#u8, 0#u8] (by decide)) = 2048#u16 := by decide
@@ -145,9 +132,9 @@ private theorem here_recognized {link : StackEffect.DrainLink} {frame : Slice U8
   have firstBytes := congrArg Array.val (AddressOctets.u32_from_be_bytes_inj _ _ first)
   have lastBytes := congrArg Array.val (OctetReads.u16_from_be_bytes_inj last)
   simp only [Array.make_val, List.cons.injEq, and_true] at kindBytes firstBytes lastBytes
-  rw [kindBytes.1, kindBytes.2, unicast, firstBytes.1, firstBytes.2.1, firstBytes.2.2.1, firstBytes.2.2.2,
-    lastBytes.1, lastBytes.2]
-  simp
+  refine ⟨fun i small => ?_, unicast, kindBytes⟩
+  interval_cases i
+  exacts [firstBytes.1, firstBytes.2.1, firstBytes.2.2.1, firstBytes.2.2.2, lastBytes.1, lastBytes.2]
 
 theorem etherFrameCalls_eq (s : Stack R MB) (u : U) (frame : Slice U8) (medium : s.link.medium = .Ethernet) :
     etherFrameCalls up s u frame = frameCalls up s u frame := by
@@ -173,22 +160,14 @@ theorem etherFrameCalls_eq (s : Stack R MB) (u : U) (frame : Slice U8) (medium :
   cases here with
   | false => simp only [Bool.false_eq_true, ↓reduceIte]
   | true =>
-    let next := LinkEffect.advancedLink s.link s.last_now
-    have recognized : Link.unicast4_here linkMem next frame = ok true :=
-      here_recognized long minimum envelope test
-    have atCallTime : Link.advance linkMem { s.link with medium := .Ethernet } (Machines.callNow s.last_now) =
-        ok next := by
-      rw [← medium, LinkEffect.advance_eq]
-      simp only [next, LinkEffect.advancedLink, LinkEffect.advancedNow, Machines.callNow_callNow]
+    obtain ⟨own, unicast, ipv4⟩ := etherHere_reads long test
     obtain ⟨payload, slice, _, _⟩ := LinkStationSend.ok_of_spec
       (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec
         ({ start := HEADER } : core.ops.range.RangeFrom Usize) frame (by
           have header : HEADER.val = 14 := by simp [HEADER]
           rw [header]; omega))
-    have arrives : StackDriven.Prepare.linkTakes.arrive s.link s.last_now { bytes := frame } = _ :=
-      LinkEffect.arrive_of_run linkMem s.link s.last_now { bytes := frame } _
-        (LinkEffect.ArriveRun.fast4 (below := { bytes := frame })
-          (Machines.call_time_eq s.last_now) medium atCallTime (not_lt_of_ge fits) recognized slice)
+    have arrives := LinkLayerTop.arrive_own_ipv4 medium fits long (by simpa [ENVELOPE] using envelope) own unicast ipv4 slice
+      s.last_now
     change core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8) frame
       { start := HEADER } = _ at slice
     simp only [↓reduceIte, slice, bind_ok]

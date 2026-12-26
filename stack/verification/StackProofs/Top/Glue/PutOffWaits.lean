@@ -1,7 +1,7 @@
+import LinkLayer.Top.Deps.TopDeps
 import IpLayer.Top.PutOffKept
 import LinkLayer.Top.LookupsKept
 import StackProofs.Lemmas.Driven.IpMemory
-import StackProofs.Top.Glue.PollLinkPullBranch
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
 
 /-! # What IP put off, Link still waits for
@@ -109,7 +109,7 @@ theorem maintenance {changed} (held : PutOffWaits medium a.link a.ip)
     intro l i w r now run
     induction run with
     | stop pulled => exact (·.link (.pull pulled))
-    | taken pulled => exact (link_pull_ne_taken pulled rfl).elim
+    | taken pulled => exact (LinkLayerTop.pull_ne_taken _ _ _ pulled).elim
     | up pulled told read _ _ _ ih =>
       exact fun held => ih ((held.notice pulled (deliver_link_up_notice_true_to_arrive told)).ip
         (.take_failed_v6 (mem := ipMem R MB) read))
