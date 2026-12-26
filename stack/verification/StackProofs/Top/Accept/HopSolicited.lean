@@ -187,20 +187,20 @@ theorem NoNewLookup.of_step {q q' : State} {e : Ev} (step : _root_.Link.Calls.St
   | dadEnd => obtain ⟨-, _, -, -, _, _, ends_, -, rfl⟩ := step; exact ⟨(quiet_ends ends_).count, (quiet_ends ends_).cools⟩
   | nsEnds t target =>
     obtain ⟨-, -, -, -, -, -, _, -, _, -, ⟨-, -, rfl⟩ | ⟨-, rfl⟩⟩ := step <;>
-      exact ⟨(entry t target none).count, (entry t target none).cools⟩
+      exact ⟨(entry t target none).count, id⟩
   | resolve t a =>
     obtain ⟨-, -, -, -, -, -, -, -, -, _, -, rfl⟩ := step
-    exact ⟨(entry t a _).count, (entry t a _).cools⟩
+    exact ⟨(entry t a _).count, id⟩
   | send6 t f hop =>
     obtain ⟨-, -, -, -, -, -, -, -, _, -, step⟩ := step
     dsimp only at step
     split at step
     · subst step; split <;> exact .of_same rfl rfl
     · obtain ⟨en, _, -, -, -, -, rfl⟩ := step
-      split <;> exact ⟨(entry t hop _).count, (entry t hop _).cools⟩
+      split <;> exact ⟨(entry t hop _).count, id⟩
   | collect t a =>
     obtain ⟨-, -, _, _, -, -, -, rfl⟩ := step
-    exact ⟨(entry t a none).count, (entry t a none).cools⟩
+    exact ⟨(entry t a none).count, id⟩
   | evict t claim a =>
     obtain ⟨-, -, -, -, _, -, step⟩ := step
     have freed {til b} (is : (if b = a then none else q.nd.failedUntil b) = some til) : q.nd.failedUntil b = some til := by grind
@@ -209,9 +209,9 @@ theorem NoNewLookup.of_step {q q' : State} {e : Ev} (step : _root_.Link.Calls.St
     case' send | router => rcases step with step | step | step
     all_goals first
       | (obtain ⟨-, -, rfl⟩ := step; exact ⟨id, freed⟩)
-      | (obtain ⟨_, -, -, rfl⟩ := step; exact ⟨(entry t a none).count, (entry t a none).cools⟩)
-      | (obtain ⟨_, -, -, -, rfl⟩ := step; exact ⟨(entry t a none).count, (entry t a none).cools⟩)
-      | (obtain ⟨_, -, -, -, -, rfl⟩ := step; exact ⟨(entry t a none).count, (entry t a none).cools⟩)
+      | (obtain ⟨_, -, -, rfl⟩ := step; exact ⟨(entry t a none).count, id⟩)
+      | (obtain ⟨_, -, -, -, rfl⟩ := step; exact ⟨(entry t a none).count, id⟩)
+      | (obtain ⟨_, -, -, -, -, rfl⟩ := step; exact ⟨(entry t a none).count, id⟩)
   | confirm t cf =>
     obtain ⟨-, _, -, ⟨a, -, rfl⟩ | ⟨-, rfl⟩⟩ := step
     · have seen e confirmed : NoNewLookup q.nd (q.nd.setObservedEntry t a e confirmed) := quiet_seen
@@ -225,6 +225,13 @@ theorem NoNewLookup.of_step {q q' : State} {e : Ev} (step : _root_.Link.Calls.St
     obtain ⟨-, _, -, -, _, -, _, changed, rfl⟩ := step
     have quiet := quiet_changed changed (.of_same (n := q.nd) rfl rfl)
     exact ⟨quiet.count, quiet.cools⟩
+  | up =>
+    obtain ⟨_, _, -, step⟩ := step
+    split at step
+    · obtain ⟨-, rfl⟩ := step
+      have quiet := (NoNewLookup.of_same (n := q.nd) rfl rfl).tell (cap := c.maxOwedUp)
+      exact ⟨quiet.count, quiet.cools⟩
+    · obtain ⟨-, rfl⟩ := step; exact .of_same rfl rfl
   | _ =>
     refine .of_same ?_ ?_ <;>
       (simp only [_root_.Link.Calls.Step, State.at] at step; grind [NdState.setTest, NdState.withDeferral])
