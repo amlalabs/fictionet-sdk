@@ -4,7 +4,7 @@ import IpLayer.Effect.Ip.Wake
 import IpLayer.Top.Join.HostParts
 
 /-! An IP wait arms a wakeup while leaving the request's header decision
-in place. It does not give the enclosing chain a resolution token. -/
+in place. It does not give the enclosing chain an IPv6 next hop. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
@@ -52,7 +52,7 @@ theorem ip_want_later_header {s next : StackDriven.IpState R MB} {tick : U64}
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
   rw [header_ignores_want_wake s request wantWake, first, bind_ok]
 
-/-- An IP-only retry returns no link resolution token before the next
+/-- An IP-only retry returns no IPv6 next hop before the next
 lower step consumes its shared prepare. -/
 theorem network_ip_wait_has_no_resolution
     {s waiting : StackDriven.IpState R MB} {link : StackDriven.LinkState} {tick : U64}
@@ -66,8 +66,8 @@ theorem network_ip_wait_has_no_resolution
   unfold layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6
   rw [ip_want_later_header later wanted, bind_ok]
   change (do
-    let (token, written) ← (ok (none, waiting) : Result (Option U64 × StackDriven.IpState R MB))
-    ok (token, (⟨link, written, pending⟩ : Network R MB))) = _
+    let (hop, written) ← (ok (none, waiting) : Result (Option U128 × StackDriven.IpState R MB))
+    ok (hop, (⟨link, written, pending⟩ : Network R MB))) = _
   simp [Std.bind_tc_eq]
 
 #print axioms ip_want_wake_fields
