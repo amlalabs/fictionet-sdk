@@ -1,5 +1,4 @@
 import StackProofs.Top.Accept.DialNow
-import TcpLayer.Top.Calls.HeardFirst
 import TcpLayer.Top.Calls.TimedOut
 
 /-! # When a dial that heard nothing is over
@@ -47,8 +46,7 @@ theorem StandsWith.closed_by_timeout (stands : StandsWith codeOffsets s n state 
     {x : Tagged fictionet_interface_datagrams.IcmpMessage} (there : x ∈ recordOf r (tcpNameId d.nm)) {t : Nat}
     {cause : CloseCause} (is : x.ev = .entry (.wire (.closed t cause))) : cause = .timeout := by
   obtain ⟨_, _, _, named, reads, -⟩ := stands.dial_now dialled
-  exact TcpTop.closed_by_timeout (tcpHost_code s ▸ reads) named unheard (stands.notLeft d dialled)
-    (stands.records.tcpLog ▸ stands.reached.tcp.1.heard_first _) there is
+  exact TcpTop.closed_by_timeout (tcpHost_code s ▸ reads) named (stands.notLeft d dialled) unheard there is
 
 #print axioms StandsWith.over_iff_closes
 #print axioms StandsWith.closed_by_timeout

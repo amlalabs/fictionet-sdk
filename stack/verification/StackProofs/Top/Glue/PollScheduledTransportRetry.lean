@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollTransportChoice
-import StackProofs.Top.Glue.PollTransportRetryOperations
+import StackProofs.Top.Glue.PollUdpRetryOperations
+import StackProofs.Top.Glue.PollTcpRetryOperations
 import StackProofs.Top.Glue.PollTransportRetryPair
 
 /-! Replay native retry operations in the joined scheduler. -/

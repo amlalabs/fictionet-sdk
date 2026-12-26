@@ -1,6 +1,4 @@
 import StackProofs.Top.Glue.PollEntryUdpErrors
-import StackProofs.Top.Glue.PollLiveEgress
-import StackProofs.Top.Glue.PollEgressUdpCalls
 import UdpLayer.Top.UnsendableDropped
 
 /-! UDP report draining keeps the readable table and the scheduler's

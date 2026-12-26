@@ -50,7 +50,6 @@ import TcpLayer.Lemmas.Row.Recovery.Round
 import TcpLayer.Lemmas.Row.Recovery.RtoSyncReceived
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Row.Sack.First
-import TcpLayer.Lemmas.RowsInvPlus.Prepare.Answered
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Begun
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.Row.DeferredRowWithReads
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.LowerDeferred
@@ -378,12 +377,10 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       exact OnlyLogged.append hRel_mid.only_logged
         (by rw [sameEvent]; exact OnlyLogged.entry rfl)
     have hOpen_after : OpenedLog (toHostLog (mid ++ [event])) := by
-      refine hRel_mid.opened.record (nm := nm) (xs := [⟨some inc.pair, none, .entry entry⟩])
-        (by rw [sameEvent]; rfl) (fun x member => by rw [List.mem_singleton.mp member]; rfl) rfl
-        (fun _ => begun_of_matched hR_mid (hRows_mid.listen_start_clean _ hm_mid.in_names) hRel_mid.opened lastInc
-          hm_mid.in_names hm_mid hmarked_four)
-        (syn_off_or_answered hR_mid (hRows_mid.listen_start_clean _ hm_mid.in_names) lastInc hm0 hm_mid.in_names
-          four issUna unaMax)
+      refine hRel_mid.opened.record (going := True) (nm := nm) (xs := [⟨some inc.pair, none, .entry entry⟩])
+        (by rw [sameEvent]; rfl) (fun x member => by rw [List.mem_singleton.mp member]; rfl) ⟨rfl, fun _ => trivial⟩
+        fun _ => begun_of_matched hR_mid (hRows_mid.listen_start_clean _ hm_mid.in_names) hRel_mid.opened lastInc
+          hm_mid.in_names hm_mid hmarked_four
     have heo_none : earliestOutstanding inc.agreed inc.proto = none := by
       have h0 := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hm0 four issUna
         (by rw [unaMax]) (by rw [unaMax]; simp)

@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollConfiguredEvolvingUdpSync
-import StackProofs.Top.Glue.PollEgressPathNoticeReplay
 import StackProofs.Top.Glue.PollEgressUdpLive
 import StackProofs.Top.Glue.PollEntryMaintenance
 import StackProofs.Top.Glue.PollEntryLiveArrive

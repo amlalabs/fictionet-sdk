@@ -28,7 +28,7 @@ def sizeReductionTags (pair : Lookup.Pair Address) (time limit : Nat) (lost : Bo
     (if lost then [⟨some pair, none, .entry (.sent tx more)⟩] else []) ++
     (current.toList.map (Entry.congestion time)).map (fun entry => ⟨none, none, .entry entry⟩)
 
-theorem size_reduction_keeps_lifecycle (recordId time limit : Nat) (pair : Lookup.Pair Address)
+theorem size_reduction_keeps_lifecycle (recordId time limit : Nat) (carries : 48 ≤ limit) (pair : Lookup.Pair Address)
     (lost : Bool) (tx : Tx) (more : SendMore) (current : Option CongestionVars) :
     let log := (sizeReductionTags pair time limit lost tx more current).map (HostEv.conn recordId)
     OnlyLogged log ∧ NoOpenOrTimer log := by
@@ -38,9 +38,9 @@ theorem size_reduction_keeps_lifecycle (recordId time limit : Nat) (pair : Looku
     intro tag member entry same
     cases lost <;> cases current <;> simp [sizeReductionTags] at member
     all_goals first
-      | (rcases member with rfl | rfl <;> cases same <;> rfl)
-      | (rcases member with rfl | rfl | rfl <;> cases same <;> rfl)
-      | (rcases member with rfl | rfl | rfl | rfl <;> cases same <;> rfl)
+      | (rcases member with rfl | rfl <;> cases same <;> grind [neverLogged])
+      | (rcases member with rfl | rfl | rfl <;> cases same <;> grind [neverLogged])
+      | (rcases member with rfl | rfl | rfl | rfl <;> cases same <;> grind [neverLogged])
   · refine NoOpenOrTimer.taggedList ?_ (by cases lost <;> cases current <;> rfl)
     intro tag member t address bound peer impossible
     cases lost <;> cases current <;> simp [sizeReductionTags] at member

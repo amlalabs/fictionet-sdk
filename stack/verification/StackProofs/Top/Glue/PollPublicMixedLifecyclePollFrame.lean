@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrameBase
-import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedBatch
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.SendUdpIp
 import StackProofs.Effect.Tx.PrepareUdpEth

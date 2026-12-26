@@ -44,7 +44,7 @@ theorem closes_of_over {Message Secret : Type} {cfgOf : Secret → LocalConfig} 
     (unheard : ∀ x ∈ subLog id log, ¬ Heard x.ev) {c : Inc Message} (member : c ∈ cs id)
     (over : ended c.proto = true) : ∃ x ∈ subLog id log, Closes x.ev := by
   obtain ⟨k, at_⟩ := List.mem_iff_getElem?.mp member
-  obtain ⟨t, cause, closed⟩ := (proto_unheard reads named unheard at_).closed over
+  obtain ⟨t, cause, closed⟩ := AnswersOnly.closed (a := c.agreed) (.of_unheard (proto_unheard reads named unheard at_)) over
   obtain ⟨e, inside, read⟩ := List.mem_filterMap.mp closed
   obtain ⟨x, there, is⟩ := entry_of_unheard reads named unheard at_ inside
   refine ⟨x, there, ?_⟩
@@ -80,8 +80,5 @@ theorem set_refused (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     obtain ⟨member, rfl⟩ := open_now reads named now
     obtain ⟨x, there, closes⟩ := closes_of_over reads named (fun x there has => heard ⟨x, there, has⟩) member over
     exact ⟨x, there, .inr (.inl closes)⟩
-
-#print axioms closes_of_over
-#print axioms set_refused
 
 end TcpTop

@@ -1,5 +1,5 @@
-import StackProofs.Top.Glue.PollEntrySocketSyncSpec
-import StackProofs.Top.Glue.PollEntryAddressedPulls
+import StackProofs.Top.Glue.PollEntryMaintenance
+import TcpLayer.Top.Calls.SetDeviceMtu
 import StackProofs.Top.Glue.PollEntrySync
 import StackProofs.Top.Glue.SocketSync
 

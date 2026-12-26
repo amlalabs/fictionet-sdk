@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollLayerLiveHistoryParametric
+import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Top.Glue.PollIpPrepareIdleRing
 import StackProofs.Lemmas.HeadlineInnerJoin
 import StackProofs.Lemmas.HeadlineJoinCore

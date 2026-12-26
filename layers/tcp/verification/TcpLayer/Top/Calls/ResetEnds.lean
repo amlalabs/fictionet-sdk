@@ -23,6 +23,11 @@ theorem acceptable_of_flight {nxt : UInt32} (positive : 0 < (nxt - iss).toNat) (
     Nat.reducePow] at *
   omega
 
+/-- A segment without the Timestamps option echoes nothing. -/
+theorem no_echo (plain : x.seg.tsValues = []) : synSentUnsentEcho cfg p x = false := by
+  unfold synSentUnsentEcho
+  split <;> [rfl; (rw [plain]; split <;> simp_all)]
+
 theorem reset_ends (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe) (recv : RecvOk net cfg a p x)
     (waits : phase a p = .synSent) (selected : (sndState a p).iss = some iss) (rst : x.seg.header.flags.rst = true)
     (ack : x.seg.header.flags.ack = true) (syn : x.seg.header.flags.syn = false) (acks : x.seg.header.ack = iss + 1)
@@ -37,10 +42,7 @@ theorem reset_ends (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe) (rec
   have action := recv.action
   simp only [discardsSyn, syn, Bool.false_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at action
   have accepted : rstEchoAccepted cfg a p x = true := by simp [rstEchoAccepted, echo]
-  have unsent : synSentUnsentEcho cfg p x = false := by
-    unfold synSentUnsentEcho
-    split <;> [rfl; (rw [plain]; split <;> simp_all)]
-  simp only [ActionOk, waits, accepted, unsent, ack, rst, acks, selected, Option.getD_some, low, high] at action
+  simp only [ActionOk, waits, accepted, no_echo plain, ack, rst, acks, selected, Option.getD_some, low, high] at action
   simpa using action
 
 #print axioms reset_ends
