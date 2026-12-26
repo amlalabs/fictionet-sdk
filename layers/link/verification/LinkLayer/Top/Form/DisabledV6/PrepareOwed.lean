@@ -235,7 +235,7 @@ theorem disabledV6EthConfigRel_prepare_owed {c₀ : _root_.Link.Calls.Config}
                   change List.Forall₂ _ (owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8)) []
                   rw [hnds2]; exact .nil⟩
               case deferredNowFresh =>
-                intro _ out hout
+                refine deferredNowFresh_of_sublist inv1.shadow.deferred_now_fresh rfl rfl rfl fun out hout => ?_
                 change out ∈ owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8) at hout
                 rw [hnds2] at hout; cases hout)
         have hcap2 : ResolutionCapacity (shadowLink s2) :=

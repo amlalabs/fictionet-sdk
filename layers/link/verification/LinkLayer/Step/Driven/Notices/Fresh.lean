@@ -67,7 +67,7 @@ theorem fresh_due {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry
       spaced resolved s')
     (ready : LinkReady s → LinkReady s') (absent : ∀ row ∈ s.nd.cache.val, row.address ≠ address) (held : address ≠ 0#u128)
     (looks : en.reach = .Incomplete) (free : before.address = 0#u128 ∨ ¬ Listed s.nd before.address)
-    (counted : CacheCounted s) :
+    (source : noSource s.nd = false) (counted : CacheCounted s) :
     s'.now = s.now ∧ CacheCounted s' ∧ ∃ new : nd.Neighbour6, new.address = address ∧ new.entry = en ∧
       noticesDue s' + placeLeft s.nd s.now before ≤
         noticesDue s + takenLeft s.nd new + (if before.address ≠ 0#u128 ∧ LooksUp before then 1 else 0) := by
@@ -97,10 +97,14 @@ theorem fresh_due {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry
   have due := w.due_same_router (told.counted counted).distinct distinct fun router listed =>
     iff_of_false (fun is => free.elim is.1.1 fun unlisted => unlisted
       (by unfold Listed at listed ⊢; rw [routers] at listed; rw [is.2]; exact listed)) fun is => is.1.2.2 (entry ▸ looks)
+  have src2 : noSource s2.nd = noSource s.nd := by
+    unfold noSource; rw [told.kept.nd_own, told.kept.nd_own_len]
+  have src' : noSource s'.nd = false := by
+    unfold noSource; rw [w.kept.nd_own, w.kept.nd_own_len]; exact src2.trans source
   have gave := told.due counted
-  rw [placeLeft_restarted after (by rw [named]; exact held) live (restarted.trans now.symm),
+  rw [placeLeft_restarted after (by rw [named]; exact held) live (restarted.trans now.symm) (.inr src'),
     takenLeft_congr (a := s.nd) (w.kept.nd_routers.trans routers) rfl .rfl,
-    placeLeft_congr routers told.kept.nd_retrans_ms told.kept.nd_reachable_ms, told.kept.now] at due
+    placeLeft_congr routers told.kept.nd_retrans_ms told.kept.nd_reachable_ms src2, told.kept.now] at due
   omega
 
 /-- A new lookup in the place the search for `claim` found. -/
@@ -112,7 +116,7 @@ theorem fresh_kept {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entr
     (place : Apply6Place Mem s s.now address en actions .No true slot sl before s2 same since deadline sent token
       spaced resolved s')
     (ready : LinkReady s → LinkReady s') (absent : ∀ row ∈ s.nd.cache.val, row.address ≠ address) (held : address ≠ 0#u128)
-    (asks : actions.solicit ≠ .Nothing) (looks : en.reach = .Incomplete) : CountKept s s' := by
+    (asks : actions.solicit ≠ .Nothing) (looks : en.reach = .Incomplete) (source : noSource s.nd = false) : CountKept s s' := by
   obtain ⟨found, post⟩ := victim_spec s.nd claim
   obtain rfl := Library.ok_inj (post.run.symm.trans victim)
   have slice := place.slice
@@ -124,7 +128,7 @@ theorem fresh_kept {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entr
       mayTake claim (placeRankValue row) = true := free.imp_right fun ⟨unlisted, may⟩ => by
     rw [is_router_spec, ok.injEq, decide_eq_false_iff_not] at unlisted
     exact ⟨unlisted, may⟩
-  have steps := fresh_due place ready absent held looks (free.imp_right (·.1))
+  have steps := fresh_due place ready absent held looks (free.imp_right (·.1)) source
   refine ⟨fun counted => (steps counted).1, fun counted => (steps counted).2.1, fun counted => ?_⟩
   obtain ⟨-, -, new, named, entry, due⟩ := steps counted
   by_cases idle : row.address = 0#u128 ∨ row.failed = true

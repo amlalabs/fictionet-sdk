@@ -54,6 +54,41 @@ theorem deferredBefore_markDeferred (s : ArrayLink)
           have hw := hp w hpd (by rw [hld]; intro h; cases h; exact hun rfl)
           simp [LinkEffect.whenAt, LinkEffect.deferredAt, hun, hnn, hw]
 
+/-- From the time before the link's on, the two "later"s of `markDeferred` are the ones before it and the link's time. -/
+theorem told_markDeferred (s : ArrayLink)
+    (hlast : ∀ u : U64, s.last_deferral = .At u → u.val ≤ s.now.val)
+    (hprior : ∀ u : U64, s.prior_deferral = .At u → ∃ v : U64, s.last_deferral = .At v ∧ u.val < v.val)
+    {t : Nat} (ht : s.now.val ≤ t + 1) (htn : t ≠ s.now.val) :
+    (LinkEffect.whenAt (LinkEffect.markDeferred s).last_deferral t ||
+        LinkEffect.whenAt (LinkEffect.markDeferred s).prior_deferral t) =
+      (LinkEffect.whenAt s.last_deferral t || LinkEffect.whenAt s.prior_deferral t) := by
+  simp only [LinkEffect.markDeferred]
+  have hl : LinkEffect.whenAt (.At s.now) t = false := by
+    simp only [LinkEffect.whenAt, decide_eq_false_iff_not]; exact fun h => htn h.symm
+  rw [hl, Bool.false_or]
+  split
+  · rename_i hat
+    cases hld : s.last_deferral with
+    | Never => rw [hld] at hat; cases hat
+    | At v =>
+      rw [hld] at hat
+      simp only [LinkEffect.deferredAt, decide_eq_true_eq] at hat
+      subst hat
+      rw [hl, Bool.false_or]
+  · rename_i hat
+    have hp : LinkEffect.whenAt s.prior_deferral t = false := by
+      cases hpd : s.prior_deferral with
+      | Never => rfl
+      | At w =>
+        obtain ⟨v, hv, hwv⟩ := hprior w hpd
+        have hvle := hlast v hv
+        rw [hv] at hat
+        simp only [LinkEffect.deferredAt, decide_eq_true_eq] at hat
+        have hvn : v.val ≠ s.now.val := fun h => hat (UScalar.eq_of_val_eq h)
+        simp only [LinkEffect.whenAt, decide_eq_false_iff_not]
+        omega
+    rw [hp, Bool.or_false]
+
 theorem StateInv.markDeferred {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (src m : Bool)
     (hm : q.nd.missedDeadline = true ∨ q.nd.Overdue c s.now.val → m = true)
@@ -99,45 +134,24 @@ theorem StateInv.markDeferred {c : _root_.Link.Calls.Config} {s : ArrayLink}
           have hne : u.val ≠ s.now.val := fun h => hat (UScalar.eq_of_val_eq h)
           omega
       case deferralsRel =>
-        intro t ht
-        have ht' : s.now.val ≤ t + 1 := ht
-        show (if t = s.now.val then some src else q.nd.deferrals t).isSome = _
-        simp only [LinkEffect.markDeferred]
-        by_cases htn : t = s.now.val
-        · subst htn
-          simp [LinkEffect.whenAt]
-        · simp only [htn, ↓reduceIte]
-          rw [inv.deferrals_rel t ht']
-          have hl : LinkEffect.whenAt (.At s.now) t = false := by
-            simp only [LinkEffect.whenAt, decide_eq_false_iff_not]; exact fun h => htn h.symm
-          rw [hl, Bool.false_or]
-          split
-          · rename_i hat
-            cases hld : s.last_deferral with
-            | Never => rw [hld] at hat; cases hat
-            | At v =>
-              rw [hld] at hat
-              simp only [LinkEffect.deferredAt, decide_eq_true_eq] at hat
-              subst hat
-              rw [hl, Bool.false_or]
-          · rename_i hat
-            have hp : LinkEffect.whenAt s.prior_deferral t = false := by
-              cases hpd : s.prior_deferral with
-              | Never => rfl
-              | At w =>
-                obtain ⟨v, hv, hwv⟩ := inv.prior_deferral_lt w hpd
-                have hvle := inv.last_deferral_le v hv
-                rw [hv] at hat
-                simp only [LinkEffect.deferredAt, decide_eq_true_eq] at hat
-                have hvn : v.val ≠ s.now.val := fun h => hat (UScalar.eq_of_val_eq h)
-                simp only [LinkEffect.whenAt, decide_eq_false_iff_not]
-                omega
-            rw [hp, Bool.or_false]
+        intro t ht known
+        show (if t = s.now.val then some src else q.nd.deferrals t).isSome
+        split
+        · rfl
+        · rename_i other
+          rw [told_markDeferred s inv.last_deferral_le inv.prior_deferral_lt ht other] at known
+          exact inv.deferrals_rel t ht known
       case deferredNowFresh =>
-        intro _ out hout t0 hat
-        show _ ∨ LinkEffect.deferredBefore (LinkEffect.markDeferred s) s.now = true
-        rw [deferredBefore_markDeferred s inv.last_deferral_le inv.prior_deferral_lt]
-        exact hfresh out hout t0 hat
+        refine ⟨fun _ out hout t0 hat => ?_, fun t ht some_ untold => ?_⟩
+        · show _ ∨ LinkEffect.deferredBefore (LinkEffect.markDeferred s) s.now = true
+          rw [deferredBefore_markDeferred s inv.last_deferral_le inv.prior_deferral_lt]
+          exact hfresh out hout t0 hat
+        · have other : t ≠ s.now.val := by
+            rintro rfl
+            simp [LinkEffect.markDeferred, LinkEffect.whenAt] at untold
+          rw [told_markDeferred s inv.last_deferral_le inv.prior_deferral_lt ht other] at untold
+          refine inv.deferred_now_fresh.2 t ht ?_ untold
+          simpa [_root_.Link.Calls.NdState.withDeferral, other] using some_
       case owedNdRel =>
         obtain ⟨dropped, live, heq, hdrop, hlive⟩ := inv.owed_nd_rel
         refine ⟨dropped, live, heq, fun x hx => ?_,

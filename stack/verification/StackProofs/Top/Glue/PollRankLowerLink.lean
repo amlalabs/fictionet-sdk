@@ -481,66 +481,11 @@ theorem finish_apply6_set_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
     s'.neighbours = s.neighbours ∧ s'.now = s.now ∧ s'.nd.retrans_ms = s.nd.retrans_ms ∧
     ∃ p', s'.nd.cache.val = s.nd.cache.val.set at_.val p' ∧
       p'.address = p.address ∧ p'.ns_spaced_from = p.ns_spaced_from := by
-  unfold discovery.Link.finish_apply6 at h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨n, e, i1, i2, i3, s1⟩, hbr, h⟩ := Library.bind_ok_inv h
-  have hbr_eq : n = s.nd := by
-    split_ifs at hbr
-    · obtain ⟨_, -, hbr⟩ := Library.bind_ok_inv hbr
-      obtain ⟨⟨_, b1⟩, -, hbr⟩ := Library.bind_ok_inv hbr
-      obtain ⟨⟨n1, _⟩, hn1, hbr⟩ := Library.bind_ok_inv hbr
-      have hn1_eq : n1 = s.nd := by
-        cases b1 with
-        | true =>
-          simp only [↓reduceIte] at hn1
-          obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
-          obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
-          exact (Prod.mk.inj (Library.ok_inj hn1)).1.symm
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hn1
-          exact (Prod.mk.inj (Library.ok_inj hn1)).1.symm
-      simp only [Std.uncurry_apply_pair] at hbr
-      have h1 := (Prod.mk.inj (Library.ok_inj hbr)).1
-      exact h1.symm.trans hn1_eq
-    · exact (Prod.mk.inj (Library.ok_inj hbr)).1.symm
-  subst hbr_eq
-  simp only [array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair] at h
-  obtain ⟨sl3, hsl3, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, hc_val⟩ := LinkLayerResCap.slice_update_ok_bounds s.nd.cache at_ _ sl3 hsl3
-  obtain ⟨s_sch, hsch, h⟩ := Library.bind_ok_inv h
-  rw [LinkLayerNdCore.schedule_spec, ok.injEq] at hsch
-  obtain ⟨b1, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨s2, hs2, h⟩ := Library.bind_ok_inv h
-  have hs2_eq : s2.owed_len = s_sch.owed_len ∧ s2.nd = s_sch.nd ∧
-      s2.neighbours = s_sch.neighbours ∧ s2.now = s_sch.now := by
-    cases b1 with
-    | true =>
-      simp only [↓reduceIte] at hs2
-      cases Library.ok_inj hs2
-      exact ⟨rfl, rfl, rfl, rfl⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hs2
-      obtain ⟨_, -, hs2⟩ := Library.bind_ok_inv hs2
-      obtain ⟨_, -, hs2⟩ := Library.bind_ok_inv hs2
-      rw [LinkLayerNdCore.schedule_spec, ok.injEq] at hs2
-      subst hs2
-      exact ⟨rfl, rfl, rfl, rfl⟩
-  obtain ⟨hres, hresNd, hresNb⟩ := resolve_owed_na_work_le eff h
-  refine ⟨by
-      have h1 := hres.owed
-      rw [hs2_eq.1, ← hsch] at h1
-      exact h1,
-    by rw [hresNd, hs2_eq.2.1, ← hsch],
-    by rw [hresNd, hs2_eq.2.1, ← hsch],
-    by rw [hresNd, hs2_eq.2.1, ← hsch],
-    by rw [hresNd, hs2_eq.2.1, ← hsch],
-    by rw [hresNd, hs2_eq.2.1, ← hsch],
-    by rw [hresNb, hs2_eq.2.2.1, ← hsch],
-    by rw [hres.now, hs2_eq.2.2.2, ← hsch],
-    by rw [hres.retrans, hs2_eq.2.1, ← hsch],
-    ⟨{ p with entry := e, since := i1, deadline := i2, sent := i3, want_ns := s1 }, ?_, rfl, rfl⟩⟩
-  simpa [hresNd, hs2_eq.2.1, ← hsch] using hc_val
+  have _ := eff
+  have post := LinkLayerResCap.finish_apply6_cache_update h
+  exact ⟨post.owed_len_le, post.keeps.nd_own, post.keeps.nd_own_len, post.keeps.nd_ns_unheld,
+    post.keeps.nd_solicit_at, post.keeps.nd_solicitations, post.keeps.neighbours, post.keeps.now,
+    post.keeps.nd_retrans_ms, ⟨p, post.cache_set, rfl, rfl⟩⟩
 
 /-- Writing a row, with the memory of the neighbours without one now `u`. -/
 theorem finish_apply6_work_le {eff : U64} {s resolved s' : ArrayLink} {now serial : U64} {at_ : Usize}

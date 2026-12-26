@@ -10,8 +10,8 @@ import TcpLayer.Top.Calls.InUse
 import TcpLayer.Top.Calls.Sizes
 import StackProofs.Effect.Stack.SocketSetNew
 import TcpLayer.Top.Calls.NewNoConnections
-import StackProofs.Top.Glue.PollPublicUdpLifecycleSequence
 import StackProofs.Top.Glue.PollStandardArenas
+import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
 
 /-! # Non-vacuous concrete UDP lifecycle setup and standard-arena constructor witness
 

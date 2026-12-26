@@ -175,7 +175,7 @@ structure Apply6Step12 (c : _root_.Link.Calls.Config) (s : ArrayLink)
       m = true) ∧
     List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8)) live
-  hs2_dnf : DeferredNowFresh s2
+  hs2_dnf : DeferredNowFresh q.nd.deferrals s2
   hs2_keep : LinkRecord.Keeps [.owed, .owedStart, .owedLen, .owedUp, .owedUpLen, .ndRouters, .ndDests, .ndGeneration] s s2
   hs2_no_unr :
     (actions.queued ≠ .Unreachable →
@@ -348,8 +348,8 @@ theorem apply6_step12 {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       exact .remove rfl h1
   have hsettle : LinkEffect.Apply6Settle Mem s address actions s2 at0 8#usize :=
     ⟨hrouters_eff, hnu, hat0, cache_len_eq s2.nd⟩
-  have hs2_dnf : DeferredNowFresh s2 := by
-    rw [hs2_exec, hs1_eq]; exact inv.deferred_now_fresh
+  have hs2_dnf : DeferredNowFresh q.nd.deferrals s2 := by
+    rw [hs2_exec, hs1_eq]; exact deferredNowFresh_of_sublist inv.deferred_now_fresh rfl rfl rfl fun _ h => h
   have hqb_places : q_base.nd.routerPlaces = s2.nd.routers.val.map (fun r => routerOf r.address) := by
     rw [hs12_keep.nd_routers, hs1_keep_r hkeep]
     have noRemove : (readActions actions).contains .removeRouter = false := by

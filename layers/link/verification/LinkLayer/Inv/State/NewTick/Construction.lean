@@ -333,8 +333,8 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               deferred_last := fun _ ht => by cases ht
               last_deferral_le := fun _ ht => by cases ht
               prior_deferral_lt := fun _ ht => by cases ht
-              deferrals_rel := fun _ _ => by simp [LinkEffect.whenAt, _root_.Link.Calls.State.initial]
-              deferred_now_fresh := fun h => by cases h
+              deferrals_rel := fun _ _ told => by simp [LinkEffect.whenAt] at told
+              deferred_now_fresh := ⟨nofun, fun _ _ some_ => by simp [_root_.Link.Calls.State.initial] at some_⟩
               owed_arp_rel := by simp [ringElems, owedArps, _root_.Link.Calls.State.initial]
               owed_nd_rel := ⟨[], [], .refl _, by simp, by simp [ringElems, owedNds]⟩
               owed_up_start_lt := by simp

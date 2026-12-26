@@ -547,9 +547,8 @@ theorem wake_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           rw [hd] at hheld
           simp only [LinkEffect.deferredAt, decide_eq_true_eq] at hheld
           rw [hheld]
-      have hdef : (q.nd.deferrals s.now.val).isSome := by
-        rw [inv.deferrals_rel s.now.val (by omega), inv.deferred_last _ hat]
-        simp [LinkEffect.whenAt]
+      have hdef : (q.nd.deferrals s.now.val).isSome :=
+        inv.deferrals_rel _ (Nat.le_succ _) (by simp [inv.deferred_last _ hat, LinkEffect.whenAt])
       have ht : t = s.now.val + 1 := by omega
       subst ht
       exact hnrec (not_overdue_recoverable hrun inv hnm (qnext hdef)

@@ -581,8 +581,7 @@ theorem no_expired_of_clean_noExpiredAnycast {c : _root_.Link.Calls.Config}
       have hrel_d := inv.deferrals_rel (s.now.val - 1) (by omega)
       simp only [LinkEffect.deferredBefore, ne_eq, hnow0, not_false_eq_true, decide_true,
         Bool.true_and] at hdb
-      rw [hdb] at hrel_d
-      obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hrel_d
+      obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (hrel_d hdb)
       exact ⟨b, hb, by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega, trivial⟩
 
 theorem active_existing_of_find {s : ArrayLink} {addr : U128} {after : Option nd.Entry}
