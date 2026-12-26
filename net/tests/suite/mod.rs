@@ -54,6 +54,7 @@ mod put_off_segments;
 mod reassembly_deadline_device_full;
 mod reassembly_poll_at;
 mod route_ends_while_a_lookup_runs;
+mod route_ends_while_a_packet_waits;
 mod send_before_open;
 mod silent_neighbour;
 mod smoltcp_api;

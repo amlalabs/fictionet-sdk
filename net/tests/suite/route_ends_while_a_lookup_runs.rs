@@ -9,6 +9,7 @@ use fictionet_net::wire::{
 use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
+use super::pair::{ipv4, unreachable};
 use super::support::fixed_pipe::FixedPipe;
 
 fn host(last: u8, address: IpAddress, prefix: u8, device: &mut FixedPipe) -> OwnedNet {
@@ -31,9 +32,30 @@ fn route(to: IpAddress, prefix: u8, gateway: u8, ends: Option<Instant>) -> Route
     }
 }
 
-/// The milliseconds after its segment came at which the host sent the ACK, when it polls each
-/// millisecond or only when `poll_at` says so.
-fn ack_after(every: bool) -> Option<u64> {
+/// A Port Unreachable that quotes a datagram of the host. IP hands it to UDP.
+pub fn port_unreachable() -> Vec<u8> {
+    let datagram = [
+        &ipv4(17, 7, 0, [10, 0, 0, 1], [10, 9, 0, 5], 28)[..],
+        &[0x10, 0, 0, 9, 0, 8, 0, 0],
+    ]
+    .concat();
+    let ethernet = [2, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 2, 8, 0];
+    [&ethernet[..], &unreachable(3, 0, &datagram)].concat()
+}
+
+/// The host's program.
+#[derive(Clone, Copy, PartialEq)]
+enum Program {
+    /// Polls each millisecond.
+    Every,
+    /// Polls when `poll_at` says so.
+    Due,
+    /// So does this one, but when the route ends it first takes one frame in, an ICMP error for UDP.
+    DueAfterOneFrame,
+}
+
+/// The milliseconds after its segment came at which the host sent the ACK.
+fn ack_after(program: Program) -> Option<u64> {
     let (mut port_a, mut port_b) = FixedPipe::pair();
     let far = IpAddress::v4(10, 9, 0, 5);
     let mut a = host(1, IpAddress::v4(10, 0, 0, 1), 24, &mut port_a);
@@ -77,7 +99,12 @@ fn ack_after(every: bool) -> Option<u64> {
     let mut due = Some(came);
     for ms in 0..3000 {
         let now = came + Duration::from_millis(ms);
-        if every || due.is_some_and(|at| at <= now) {
+        if program == Program::DueAfterOneFrame && ms == 401 {
+            put(&mut port_b, &port_unreachable());
+            a.poll_ingress_single(now, &mut port_a);
+            due = a.poll_at(now);
+        }
+        if program == Program::Every || due.is_some_and(|at| at <= now) {
             a.poll(now, &mut port_a);
             due = a.poll_at(now);
             let sent = frames(&mut port_b);
@@ -91,7 +118,14 @@ fn ack_after(every: bool) -> Option<u64> {
 
 #[test]
 fn an_ack_goes_when_the_route_it_waits_for_ends() {
-    let polled = ack_after(true);
+    let polled = ack_after(Program::Every);
     assert!(polled.is_some_and(|ms| ms <= 401), "{polled:?}");
-    assert_eq!(ack_after(false), polled);
+    assert_eq!(ack_after(Program::Due), polled);
+}
+
+/// The frame brings the clock of IP to the end of the route. The host still asks for a poll.
+#[test]
+fn an_ack_goes_when_a_frame_comes_as_the_route_it_waits_for_ends() {
+    let sent = ack_after(Program::DueAfterOneFrame);
+    assert!(sent.is_some_and(|ms| ms <= 401), "{sent:?}");
 }

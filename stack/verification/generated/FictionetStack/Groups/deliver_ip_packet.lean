@@ -8,6 +8,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_f4d41eff4a1c01bb
+public import FictionetLayerIp.Groups.Ip_route_ends
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.reasm_Phase
@@ -60,26 +61,33 @@ def deliver_ip_packet
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)) × U)
   := do
+  let b ←
+    fictionet_layer_ip.Ip.route_ends
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+      R MB) ip now
+  let upper1 ← if b
+                 then UpperInst.unblocked upper
+                 else ok upper
   let (a, ip1) ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) ip now packet
   match a with
   | fictionet_core.layer.Arrival.Done =>
-    let upper1 ← UpperInst.unblocked upper
-    ok (none, ip1, upper1)
+    let upper2 ← UpperInst.unblocked upper1
+    ok (none, ip1, upper2)
   | fictionet_core.layer.Arrival.Up handed =>
     let error ← is_error handed
-    let (o, upper1) ← UpperInst.arrive upper now handed
+    let (o, upper2) ← UpperInst.arrive upper1 now handed
     let ip2 ← answer_ip_refusal ip1 now o
     if error
     then
-      let (ip3, upper2) ← error_taken UpperInst ip2 upper1 now
-      ok (none, ip3, upper2)
-    else ok (none, ip2, upper1)
+      let (ip3, upper3) ← error_taken UpperInst ip2 upper2 now
+      ok (none, ip3, upper3)
+    else ok (none, ip2, upper2)
   | fictionet_core.layer.Arrival.Held =>
-    let (ip2, upper1) ← deliver_ip_held UpperInst ip1 upper now
-    ok (none, ip2, upper1)
-  | fictionet_core.layer.Arrival.Refused why => ok (some why, ip1, upper)
+    let (ip2, upper2) ← deliver_ip_held UpperInst ip1 upper1 now
+    ok (none, ip2, upper2)
+  | fictionet_core.layer.Arrival.Refused why => ok (some why, ip1, upper1)
 
 end fictionet_stack
