@@ -2,7 +2,9 @@
 module
 public import FictionetLayerIp.Groups.Ip_unreachable
 import all FictionetLayerIp.Groups.Ip_unreachable
+public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
 public import FictionetLayerIpCounted.icmp_Icmp_drop_to_loop
+public import FictionetLayerIpCounted.icmp_same_hop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,22 +36,26 @@ def Ip.unreachable
   := counted_do
   _root_.Counted.tick.{0}
   let i ← icmp.Icmp.drop_to memoryMemoryInst self.host.icmp hop
+  let self1 ←
+    match self.retry with
+    | none => _root_.Counted.C.pure { self with host := { self.host with icmp := i } }
+    | some p =>
+      counted_do
+      let (waited, _) := p
+      let b ← icmp.same_hop waited hop
+      if b
+      then
+        Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+          memoryMemoryInst { self with host := { self.host with icmp := i } }
+      else _root_.Counted.C.pure { self with host := { self.host with icmp := i } }
   match hop with
   | fictionet_core.addresses.Address.V4 router =>
     let i1 ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes router))
-    if self.host.redirect4_gw = i1
-    then
-      _root_.Counted.C.pure
-        {
-          self
-            with
-            host := { self.host with icmp := i, redirect4_set := false }
-        }
-    else _root_.Counted.C.pure { self with host := { self.host with icmp := i } }
+    if self1.host.redirect4_gw = i1
+    then _root_.Counted.C.pure { self1 with host := { self1.host with redirect4_set := false } }
+    else _root_.Counted.C.pure self1
   | fictionet_core.addresses.Address.V6 _ =>
-    _root_.Counted.C.pure
-      { self with host := { self.host with icmp := i }, failed_v6 := resolution
-      }
+    _root_.Counted.C.pure { self1 with failed_v6 := resolution }
 
 theorem Ip.unreachable.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -66,6 +72,8 @@ theorem Ip.unreachable.up
   (hop : fictionet_core.addresses.Address) (resolution : Std.U64)  :
     Up (fictionet_layer_ip.Ip.unreachable memoryMemoryInst self hop resolution) (Ip.unreachable memoryMemoryInst self hop resolution) := by
   have := @fictionet_layer_ip.Counted.icmp.Icmp.drop_to.up
+  have := @fictionet_layer_ip.Counted.icmp.same_hop.up
+  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked.up
   unfold fictionet_layer_ip.Ip.unreachable Ip.unreachable
   count_walk
 
@@ -84,6 +92,8 @@ theorem Ip.unreachable.down
   (hop : fictionet_core.addresses.Address) (resolution : Std.U64)  :
     Down (fictionet_layer_ip.Ip.unreachable memoryMemoryInst self hop resolution) (Ip.unreachable memoryMemoryInst self hop resolution) := by
   have := @fictionet_layer_ip.Counted.icmp.Icmp.drop_to.down
+  have := @fictionet_layer_ip.Counted.icmp.same_hop.down
+  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked.down
   unfold fictionet_layer_ip.Ip.unreachable Ip.unreachable
   count_walk
 
