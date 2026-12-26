@@ -310,15 +310,6 @@ private theorem fail_resolution6_now_rs {s s' : ArrayLink} {now : U64} {addr : U
   unfold discovery.Link.fail_resolution6 at run
   obtain ⟨_, -, run⟩ := bind_ok_elim run
   obtain ⟨_, -, run⟩ := bind_ok_elim run
-  obtain ⟨ndState, _, read, run⟩ := bind_pair_ok_elim run
-  have ndEq : ndState = s.nd := by
-    split at read
-    · obtain ⟨_, -, read⟩ := bind_ok_elim read
-      obtain ⟨_, -, read⟩ := bind_ok_elim read
-      exact (Prod.mk.inj (Library.ok_inj read)).1.symm
-    · exact (Prod.mk.inj (Library.ok_inj read)).1.symm
-  subst ndState
-  obtain ⟨_, -, run⟩ := bind_ok_elim run
   obtain ⟨_, queued, append, run⟩ := bind_pair_ok_elim run
   have appended := queue_up_now_rs append
   split at run

@@ -103,8 +103,8 @@ theorem earliestRtoPosition_snoc_lowerDeferred (a : Agreed) (tr : List (Entry Me
   simp [earliestRtoPosition, proj_snoc_lowerDeferred, hflight,
     deferredRtoOrigin_snoc_lowerDeferred a tr t y syn hflight horigin]
 
-/-- The ordinary retransmission clock includes time spent waiting for the
-first send. User-timeout accounting still uses the transmitted stream. -/
+/-- The clock of ordinary retransmission and of the user timeout. It includes the
+time spent waiting for the first send. -/
 def ordinaryRtoStallSince (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option Nat :=
   let deferred := (deferredRtoOrigin a tr).filter (fun origin => origin.seq == y)
   (deferred.map (·.time)).or (stalledSince a tr y)
@@ -139,8 +139,8 @@ theorem deferredRtoOrigin_snoc_sent (a : Agreed) (tr : List (Entry Message))
   unfold deferredRtoOrigin
   rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
-/-- The retransmission and user-timeout clocks have separate start times
-when the actual first send follows a lower-layer deferral. -/
+/-- After a lower-layer deferral the actual first send starts the clock of the
+transmitted stream and leaves the ordinary clock at the deferral. -/
 theorem first_deferred_send_clocks (a : Agreed) (tr : List (Entry Message))
     (origin : DeferredSend) (x : Tx) (m : SendMore)
     (deferred : deferredRtoOrigin a tr = some origin)

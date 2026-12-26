@@ -10,7 +10,7 @@ set_option autoImplicit false
 
 namespace LinkReceiveLimit
 /-- `Link.resolving_v6` with the receive limit zero in what it returns. -/
-def resolvingV6N {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (request : fictionet_interface_packets.Frame U32) : Result (Option U64 × Link M A N O N6 R6 D6 Ow OU) :=
+def resolvingV6N {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (request : fictionet_interface_packets.Frame U32) : Result (Option U128 × Link M A N O N6 R6 D6 Ow OU) :=
   Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 mem self request >>= fun r => ok (limitSnd 0#usize r)
 
 /-- `Link.resolving_v6` does not read the receive limit and returns the one it got. -/

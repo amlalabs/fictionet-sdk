@@ -39,7 +39,8 @@ private theorem loop_spec (s : ArrayLink) (hop : fictionet_core.addresses.Addres
     obtain ⟨item, read, itemVal⟩ := Library.ok_of_spec
       (Slice.index_usize_spec s.owed_up.to_slice place (by simpa [Slice.length] using inside))
     have here : s.owed_up.val.getD ((s.owed_up_start.val + k.val) % 32) default = item := by
-      rw [← placeVal, itemVal, List.getD_eq_getElem _ _ inside]; rfl
+      rw [← placeVal, itemVal, List.getD_eq_getElem _ _ inside]
+      simp only [Array.val_to_slice]
     obtain ⟨next, nextRun, nextVal⟩ := Library.ok_of_spec
       (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
     obtain ⟨later, laterRun, laterIff⟩ := ih next (by simp at nextVal; omega)
@@ -79,13 +80,13 @@ private theorem loop_spec (s : ArrayLink) (hop : fictionet_core.addresses.Addres
         have lengths := congrArg List.length (_root_.Link.Calls.Up.unreachable.inj eq)
         simp [bytes16_length, readAddress] at lengths
       | V6 a =>
-        refine step (by rw [lift, Std.bind_ok]) ?_
+        refine step (by dsimp only; rw [lift, Std.bind_ok]) ?_
         rw [decide_eq_true_eq, readOwedUp, readAddress, ← from_be_bytes16_eq, _root_.Link.Calls.Up.unreachable.injEq]
         exact ⟨congrArg bytes16, bytes16_inj⟩
     | Unreachable4 failed =>
       cases hop with
       | V4 a =>
-        refine step (by rw [lift, Std.bind_ok]) ?_
+        refine step (by dsimp only; rw [lift, Std.bind_ok]) ?_
         rw [decide_eq_true_eq, readOwedUp, readAddress, ← from_be_bytes4_eq, _root_.Link.Calls.Up.unreachable.injEq]
         exact ⟨congrArg bytes4, bytes4_inj⟩
       | V6 a =>

@@ -194,13 +194,14 @@ private theorem InEgress.held_text {s : p.State} (live : InEgress b Holds tick s
   rw [Std.bind_ok]
   split
   · obtain ⟨_, stands⟩ := id live
-    obtain ⟨_, _, waits, -⟩ := TcpTop.held_text_waits_step
-      (stands.reached.tcpLive stands.synced).1 s.ifaceState.stack.last_now
+    obtain ⟨held, _, waits, -⟩ := TcpTop.held_text_waits_step
+      (PublicPollAt.tcpLive stands.reached stands.synced).1 s.ifaceState.stack.last_now
     have waited := live.step (laws.textWaits waits).sent rfl rfl
     obtain ⟨_, stands⟩ := id waited
     obtain ⟨_, _, timers, -⟩ := TcpLayerTopJoin.run_timers_keeps_settle
-      s.ifaceState.stack.last_now (stands.reached.tcpLive stands.synced).1
-    exact ⟨_, by rw [waits, Std.bind_ok]; erw [timers]; rfl, waited.step (laws.runTimers timers).sent rfl rfl⟩
+      s.ifaceState.stack.last_now (PublicPollAt.tcpLive stands.reached stands.synced).1
+    exact ⟨_, by rw [waits, Std.bind_ok]; erw [timers]; exact Std.bind_ok .., waited.step
+      (laws.runTimers (before := s.withTcp { s.sockets.tcp with host := held }) timers).sent rfl rfl⟩
   · exact ⟨_, rfl, live⟩
 
 /-- What a phase does last returns. -/
@@ -223,14 +224,17 @@ private theorem InEgress.settle {s : p.State} (live : InEgress b Holds tick s) (
       split
       · exact ⟨_, rfl⟩
       · split
-        · erw [run]; exact ⟨_, rfl⟩
+        · rw [show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake _ _ = _
+            from run, Std.bind_ok]
+          exact ⟨_, rfl⟩
         · exact ⟨_, rfl⟩
     obtain ⟨_, _, took, _⟩ := live.told .Now
     unfold EgressEnd.settle
+    dsimp only
     rw [StackEffect.quiet_eq, goes, Std.bind_ok, took]
     split
-    · exact ⟨_, _, rfl⟩
-    · split <;> exact ⟨_, _, rfl⟩
+    · exact ⟨_, _, Std.bind_ok ..⟩
+    · split <;> (simp only [bind_tc_ok, Std.bind_ok]; exact ⟨_, _, rfl⟩)
   | full =>
     obtain ⟨stack, set, took, live⟩ : ∃ stack set, (if s.ifaceState.stack.lookups = .PutOff then
         Stack.link_took (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
@@ -246,9 +250,7 @@ private theorem InEgress.settle {s : p.State} (live : InEgress b Holds tick s) (
     dsimp only at held
     rw [StackEffect.full_eq]
     dsimp only
-    rw [took, Std.bind_ok]
-    dsimp only
-    rw [held]
+    simp only [took, Std.bind_ok, Std.uncurry_apply_pair, held]
     exact ⟨_, _, rfl⟩
 
 /-- The rounds leave the lookups the turn that they have. -/
@@ -283,8 +285,8 @@ private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p
     obtain ⟨⟨_, resume⟩, out, settled, live⟩ := live.settle marked ended
     refine ⟨out, _, resume, ⟨_, _, _, .ready drained rounds, settled⟩, live, fun on => ?_⟩
     subst on
-    have turn (has : s.ifaceState.stack.lookups = .Now) :=
-      rounds_keep_now.rounds rounds (rounds_keep_now.drain drained has)
+    have kept := rounds_keep_now (p := p) (isIp := isIpMediumBool b.medium) (now := now)
+    have turn (has : s.ifaceState.stack.lookups = .Now) := kept.rounds rounds (kept.drain drained has)
     cases ended with
     | full => cases EgressEnd.full_stops settled
     | again => cases Library.ok_inj settled; exact .inr ⟨turn, le, .inl less⟩
@@ -300,7 +302,7 @@ private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p
           exact owes.imp (lower_drain_owes_burst_lt called drained) .inl
         · exact .inr (.inr wants)
       · obtain ⟨_, _, _, rfl⟩ := StackEffect.link_took_ran took
-        exact .inl ⟨fun has => nomatch off.symm.trans (turn has), rfl⟩
+        exact .inl ⟨fun has => (nomatch off.symm.trans (turn has)), rfl⟩
       · cases same
 
 /-- What is left to do: the turn of the lookups, the notices of Link, of which one it owes counts more than one it may

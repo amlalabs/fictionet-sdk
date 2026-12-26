@@ -13,7 +13,7 @@ namespace LinkLayerTop
 
 /-- Querying an in-progress IPv6 resolution leaves the link unchanged. -/
 theorem resolving_v6_same {s s' : ArrayLink} {request : fictionet_interface_packets.Frame U32}
-    {answer : Option U64}
+    {answer : Option U128}
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem s request =
       ok (answer, s')) :
     s' = s := by
@@ -22,7 +22,7 @@ theorem resolving_v6_same {s s' : ArrayLink} {request : fictionet_interface_pack
 
 /-- Two links differing only in their ARP table answer `resolving_v6` alike and stay unchanged. -/
 theorem resolving_v6_same_but_neighbours {a b a' : ArrayLink}
-    {request : fictionet_interface_packets.Frame U32} {answer : Option U64}
+    {request : fictionet_interface_packets.Frame U32} {answer : Option U128}
     (same : SameButNeighbours a b)
     (ran : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem a request =
       ok (answer, a')) :

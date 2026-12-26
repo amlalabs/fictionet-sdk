@@ -396,7 +396,9 @@ theorem sent_walk_prefix_karn {B E : Type}
     (finish : ∀ (self1 self2 self3 self4 self5 : conn.Conn B E)
       (idle tc1 : Bool) (end1 next1 max1 : U64) (tup : SentTup B E)
     (_hs1_eq : self1 =
-      { c with incarnation.resend := self1.incarnation.resend, incarnation.congestion := self1.incarnation.congestion, incarnation.send_cold := self1.incarnation.send_cold, flight := self1.flight })
+      { c with
+        incarnation.resend := self1.incarnation.resend, incarnation.congestion := self1.incarnation.congestion,
+        incarnation.wait_v6 := 0#u128, incarnation.send_cold := self1.incarnation.send_cold, flight := self1.flight })
     (_hs2_eq : self2 = { self1 with
         incarnation.keep_alive_owed := self2.incarnation.keep_alive_owed, incarnation.probes_unanswered := self2.incarnation.probes_unanswered,
         incarnation.keep_alive_from := self2.incarnation.keep_alive_from, incarnation.outstanding_since := self2.incarnation.outstanding_since,
@@ -495,6 +497,7 @@ theorem sent_walk_prefix_karn {B E : Type}
     have hs1_eq : self1 = { c with
         incarnation.resend := self1.incarnation.resend,
         incarnation.congestion := self1.incarnation.congestion,
+        incarnation.wait_v6 := 0#u128,
         incarnation.send_cold := self1.incarnation.send_cold,
         flight := self1.flight } := by
       rw [resendFacts.row]
@@ -507,14 +510,15 @@ theorem sent_walk_prefix_karn {B E : Type}
         (built.plan.text = 0#u64 → output.Conn.resend_waits iR iM eR eM c built.plan = ok true →
           c.incarnation.resend = .First → self1.incarnation.resend = .First) := by
       refine ⟨resendFacts.noResend, fun empty held first => ?_⟩
-      have unchanged : c0 = c := by
+      have flightKept : c0 = { c with incarnation.wait_v6 := 0#u128 } := by
         cases repairRun with
         | repaired cond _ _ => simp [TcpEffect.sentRepairCond, empty] at cond
         | retransmitted _ text _ _ _ _ => rw [empty] at text; cases text
         | skip => rfl
       exact waits empty (by
         change output.Conn.resend_waits iR iM eR eM c0 built.plan = ok true
-        rwa [unchanged]) first
+        rw [flightKept]
+        exact held) first
     -- Step 2: `idle_on` + `idle_sent`
     have hidle_on : alive.Conn.idle_on iR iM eR eM self1 = ok idle := by
       cases hidle_run with | on hi _ => exact hi | off hi => exact hi
@@ -647,7 +651,9 @@ theorem sent_walk_prefix {B E : Type}
     (finish : ∀ (self1 self2 self3 self4 self5 : conn.Conn B E)
       (idle tc1 : Bool) (end1 next1 max1 : U64) (tup : SentTup B E)
     (_hs1_eq : self1 =
-      { c with incarnation.resend := self1.incarnation.resend, incarnation.congestion := self1.incarnation.congestion, incarnation.send_cold := self1.incarnation.send_cold, flight := self1.flight })
+      { c with
+        incarnation.resend := self1.incarnation.resend, incarnation.congestion := self1.incarnation.congestion,
+        incarnation.wait_v6 := 0#u128, incarnation.send_cold := self1.incarnation.send_cold, flight := self1.flight })
     (_hs2_eq : self2 = { self1 with
         incarnation.keep_alive_owed := self2.incarnation.keep_alive_owed, incarnation.probes_unanswered := self2.incarnation.probes_unanswered,
         incarnation.keep_alive_from := self2.incarnation.keep_alive_from, incarnation.outstanding_since := self2.incarnation.outstanding_since,

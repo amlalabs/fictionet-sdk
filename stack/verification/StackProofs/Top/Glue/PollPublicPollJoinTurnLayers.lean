@@ -1,6 +1,7 @@
 import IpLayer.Top.Join.Retries
 import StackProofs.Top.Glue.PollPublicPollJoinRxLayers
 import StackProofs.Top.Glue.PollPublicPollJoinTurnIp
+import StackProofs.Top.Glue.PollUpperRetry
 
 /-! # The composition of the four layers in a transport turn
 
@@ -35,6 +36,15 @@ local notation "TransportInv" => fun pair h =>
   PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpOn m) pair h ∧ FromBelow (TcpHears heard) h
 
 variable {m T}
+
+/-- A retry asks the layers below for no output of their own. -/
+theorem UpperRetry.still {U Rq' : Type} {upper : layer.Layer U Rq' _ _} {s after} {tick : U64}
+    (retry : UpperRetry (networkTakes p.R p.MB).LayerInst upper s tick after) :
+    UpperRetry (networkStill p.R p.MB).LayerInst upper s tick after := by
+  cases retry with
+  | refused prepared header unsent => exact .refused prepared header unsent
+  | waited prepared header asks resolving wait deferred =>
+    exact .waited prepared header asks resolving wait deferred
 
 theorem turnInner_calls : JoinCalls linkTakes.LayerInst (ipStill p.R p.MB).LayerInst (PublicIpTurn m T) where
   want := link_want_retry

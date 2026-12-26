@@ -151,7 +151,7 @@ abbrev withRing (t s : Link M A N O N6 R6 D6 Ow OU) : Link M A N O N6 R6 D6 Ow O
 
 /-- The link `t` with the ring of frames owed in `row`. -/
 def ringRow (t : Link M A N O N6 R6 D6 Ow OU) (row : Row M A N O N6 R6 D6 Ow OU) : Row M A N O N6 R6 D6 Ow OU :=
-  let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, owed, start, len, _) := row
+  let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, owed, start, len, _) := row
   rowOf { t with owed := owed, owed_start := start, owed_len := len }
 
 /-- The pass reads the ring of frames owed alone: on two links whose rings and tests agree it does the same. -/

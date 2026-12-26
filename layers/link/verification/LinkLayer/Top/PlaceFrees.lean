@@ -5,13 +5,15 @@ import LinkLayer.Lemmas.Arp.Cache
 import LinkLayer.Lemmas.Arp.Held
 import LinkLayer.Lemmas.Arp.NextArp
 import LinkLayer.Lemmas.Arp.Place
+import LinkLayer.Lemmas.OwesFailure
 import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Inv.State.Ring
 
 /-! # When Link asks for an address its full ARP table has no place for
 
 `resolve4_full_in_time`: a lookup with no place leaves Link's ARP timer at or before the end of the second after
-the last request of every row. So the timer is due when the first of the eight places comes free.
+the last request of every row, or IP is still owed the failure of that address. So the timer is due when the first
+of the eight places comes free.
 
 `resolve4_again_in_time`: a lookup of an address asked for in the last second leaves the timer at or before the end
 of the second after that address's last request, or Link has a notice to hand up at once.
@@ -31,18 +33,23 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 /-- The table gives a lookup no place: Link's ARP timer is at or before the time at which a second has passed
-since the last request of each row, and the failure its place remembers is over. -/
+since the last request of each row, and the failure its place remembers is over, or IP is still owed the failure
+of that address. -/
 theorem resolve4_full_in_time {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a b : ArrayLink}
     {address : U32} (inv : StateInv c a q) (ran : Link.resolve4 Mem a a.now address = ok b)
     (single : Link.arp_group4 Mem a address = ok false) (warm : Link.failed4 Mem a a.now address = ok false)
     (addressed : 0 < a.addresses_len.val) (lacks : Link.place_of Mem a address = ok 8#usize)
     (full : Link.place_for Mem a a.now .Ours = ok 8#usize)
     {n : Neighbour} (row : n ∈ a.neighbours.val) {last : U64} (asked : n.asked = .At last) :
-    b.arp_due.val ≤ activeAt (max (min U64.max (last.val + 1000)) n.failed.until.val) := by
+    Link.owes_failure Mem a (.V4 (core.num.U32.to_be_bytes address)) = ok true ∨
+      b.arp_due.val ≤ activeAt (max (min U64.max (last.val + 1000)) n.failed.until.val) := by
   have ready : whenReady n.asked 1000 = min U64.max (last.val + 1000) := by rw [asked]; rfl
   cases (resolve4_effect Mem a a.now address b).mp ran with
   | group group => exact absurd (Library.ok_inj (single.symm.trans group)) Bool.false_ne_true
-  | failed _ failed => exact absurd (Library.ok_inj (warm.symm.trans failed)) Bool.false_ne_true
+  | failed _ failed =>
+    cases failed with
+    | cooling failed => exact absurd (Library.ok_inj (warm.symm.trans failed)) Bool.false_ne_true
+    | owed _ owes => exact .inl owes
   | unaddressed _ _ none_ => rw [none_] at addressed; exact absurd addressed (by simp)
   | held _ _ _ len place has _ =>
     obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
@@ -53,6 +60,7 @@ theorem resolve4_full_in_time {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     | fresh _ offered room => exact absurd (Library.ok_inj (offered.symm.trans full)) room
     | own has _ => exact absurd (Library.ok_inj (place.symm.trans lacks)) has
   | @full count at_ freed next s' _ _ _ _ _ _ _ freedAt nextArp ask =>
+    right
     obtain ⟨_, post⟩ := ask_at_spec { a with arp_due := next } freed
     obtain rfl := Library.ok_inj (post.run.symm.trans ask)
     have due := post.due_eq
@@ -136,19 +144,24 @@ theorem crowded_full {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State
 
 /-- While eight other addresses asked for in the last second keep every place, a lookup leaves Link's ARP timer at
 or before the time at which the first of them may give its place away: a second after its last request, once the
-failure its place remembers is over. -/
+failure its place remembers is over, or IP is still owed the failure of that address. -/
 theorem resolve4_crowded_in_time {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a b : ArrayLink}
     {address : U32} (inv : StateInv c a q) (ran : Link.resolve4 Mem a a.now address = ok b)
     (single : Link.arp_group4 Mem a address = ok false) (warm : Link.failed4 Mem a a.now address = ok false)
     (addressed : 0 < a.addresses_len.val) {others : List (List UInt8)} (distinct : others.Nodup)
     (eight : 8 ≤ others.length) (other : bytes4 address ∉ others)
     (asked : ∀ o ∈ others, ∃ at_, (o, at_) ∈ q.arp.asked ∧ a.now.val < at_ + 1000) :
-    ∀ n ∈ a.neighbours.val, ∃ last : U64, n.asked = .At last ∧ a.now.val < last.val + 1000 ∧
-      b.arp_due.val ≤ activeAt (max (min U64.max (last.val + 1000)) n.failed.until.val) := by
-  obtain ⟨lacks, full, rows⟩ := crowded_full inv distinct eight other asked
-  intro n row
-  obtain ⟨-, last, own, recent⟩ := rows n row
-  exact ⟨last, own, recent, resolve4_full_in_time inv ran single warm addressed lacks full row own⟩
+    Link.owes_failure Mem a (.V4 (core.num.U32.to_be_bytes address)) = ok true ∨
+      ∀ n ∈ a.neighbours.val, ∃ last : U64, n.asked = .At last ∧ a.now.val < last.val + 1000 ∧
+        b.arp_due.val ≤ activeAt (max (min U64.max (last.val + 1000)) n.failed.until.val) := by
+  by_cases owed : Link.owes_failure Mem a (.V4 (core.num.U32.to_be_bytes address)) = ok true
+  · exact .inl owed
+  · right
+    obtain ⟨lacks, full, rows⟩ := crowded_full inv distinct eight other asked
+    intro n row
+    obtain ⟨-, last, own, recent⟩ := rows n row
+    exact ⟨last, own, recent,
+      (resolve4_full_in_time inv ran single warm addressed lacks full row own).resolve_left owed⟩
 
 /-- A lookup of an address asked for in the last second, whose link address Link does not hold: Link's ARP timer is
 at or before the end of the second after the last request of its row. Or Link has no credit for a new round, and
@@ -185,7 +198,10 @@ theorem resolve4_again_in_time {c : _root_.Link.Calls.Config} {q : _root_.Link.C
   have has : idx ≠ 8#usize := fun same => by rw [same] at inside; exact absurd inside (by decide)
   cases (resolve4_effect Mem a a.now address b).mp ran with
   | group group => exact absurd (Library.ok_inj (single.symm.trans group)) Bool.false_ne_true
-  | failed _ failed => exact absurd (Library.ok_inj (warm.symm.trans failed)) Bool.false_ne_true
+  | failed _ failed =>
+    cases failed with
+    | cooling failed => exact absurd (Library.ok_inj (warm.symm.trans failed)) Bool.false_ne_true
+    | owed _ owes => exact .inl (LinkLayerOwesFailure.owes_failure_waits owes)
   | unaddressed _ _ none_ => rw [none_] at addressed; exact absurd addressed (by simp)
   | held _ _ _ len place _ held =>
     obtain rfl := Library.ok_inj (found.run.symm.trans place)
@@ -226,10 +242,5 @@ theorem resolve4_again_in_time {c : _root_.Link.Calls.Config} {q : _root_.Link.C
         obtain rfl := Library.ok_inj (post.run.symm.trans ask)
         rw [post.due_eq, value]
         exact Nat.min_le_left _ _
-
-#print axioms resolve4_full_in_time
-#print axioms resolve4_again_in_time
-#print axioms crowded_full
-#print axioms resolve4_crowded_in_time
 
 end LinkLayerTop

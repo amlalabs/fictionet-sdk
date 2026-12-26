@@ -38,7 +38,8 @@ def linkOfRow49 (row : Row49 M A N O N6 R6 D6 Ow OU) : Link M A N O N6 R6 D6 Ow 
     owed_up_len, upward_notices, now, due, arp_due, deferred, last_deferral, prior_deferral) := row
   { medium, receive_limit, device_mtu, address, addresses, addresses_len, ipv4_broadcasts,
     broadcasts_capacity, broadcasts_len, neighbours, neighbours_used, neighbour_hint, keep_ms,
-    unreachable_ms, nd := { own, own_len, cache, routers, base_reachable_ms, reachable_ms, retrans_ms,
+    unreachable_ms,
+    nd := { own := own, own_len, cache, routers, base_reachable_ms, reachable_ms, retrans_ms,
             cur_hop_limit, link_mtu, dad_transmits, solicitations, solicit_at, random, nonces,
             generation, router_told, router_next, dests, enabled, enabled_at, rs_delay, last_rs,
             ns_unheld, dest_next },
