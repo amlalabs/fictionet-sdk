@@ -1,6 +1,8 @@
+import LinkLayer.Effect.Discovery.Apply6
 import LinkLayer.Effect.Discovery.DadTimer
 import LinkLayer.Effect.Discovery.RemoveRouter
 import LinkLayer.Effect.Discovery.RoutersChanged
+import LinkLayer.Effect.Discovery.TimersLoop1
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Arp.Ring
@@ -13,6 +15,7 @@ import LinkLayer.Lemmas.Nd.Core.NextDue
 import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
+import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Effect.Nd.NudStep
@@ -30,98 +33,7 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
-private structure FinishApply6CacheSlotPost (s s' : ArrayLink) (now : U64) (at' : Usize)
-    (p : nd.Neighbour6) : Prop where
-  now_eq : s'.now = s.now
-  retrans_eq : s'.nd.retrans_ms = s.nd.retrans_ms
-  at_lt : at'.val < 8
-  other_slots : ∀ j < 8, j ≠ at'.val → s'.nd.cache.val[j]? = s.nd.cache.val[j]?
-  updated_slot : ∃ p', s'.nd.cache.val[at'.val]? = some p' ∧ p'.address = p.address ∧
-    p'.entry = p.entry ∧ p'.failed = p.failed ∧
-    ((p'.want_ns = p.want_ns ∧ p'.since = p.since ∧ p'.sent = p.sent ∧ p'.deadline = p.deadline) ∨
-     (p'.since = now ∧ p'.want_ns = .Nothing))
-
-private theorem finish_apply6_cache_slot {s s' : ArrayLink} {now : U64} {at' : Usize} {p : nd.Neighbour6}
-    (h : discovery.Link.finish_apply6 Mem s now at' p = ok s') :
-    FinishApply6CacheSlotPost s s' now at' p := by
-  unfold discovery.Link.finish_apply6 at h
-  obtain ⟨⟨sw, bw⟩, hsw, h⟩ := result_bind_eq_ok h
-  obtain ⟨asrc, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨⟨n, e, i1, i2, i3, s1⟩, hbr, h⟩ := result_bind_eq_ok h
-  have hbr_prop : n = s.nd ∧ e = p.entry ∧
-      ((s1 = p.want_ns ∧ i1 = p.since ∧ i3 = p.sent ∧ i2 = p.deadline) ∨
-       (i1 = now ∧ s1 = .Nothing)) := by
-    have hsw_eq : sw = p.want_ns := by
-      cases hw : p.want_ns <;> rw [hw] at hsw <;> (simp only [ok.injEq, Prod.mk.injEq] at hsw; exact hsw.1.symm)
-    split_ifs at hbr
-    · obtain ⟨_, -, hbr⟩ := result_bind_eq_ok hbr
-      obtain ⟨⟨r, b1⟩, hrb, hbr⟩ := result_bind_eq_ok hbr
-      have hr_eq : r = p.entry.reach := by
-        cases hr : p.entry.reach <;> rw [hr] at hrb <;> (simp only [ok.injEq, Prod.mk.injEq] at hrb; exact hrb.1.symm)
-      obtain ⟨⟨n1, i5⟩, hn1, hbr⟩ := result_bind_eq_ok hbr
-      have hn1_eq : n1 = s.nd := by
-        cases b1 with
-        | true =>
-          simp only [↓reduceIte] at hn1
-          obtain ⟨_, -, hn1⟩ := result_bind_eq_ok hn1
-          obtain ⟨_, -, hn1⟩ := result_bind_eq_ok hn1
-          rw [ok.injEq, Prod.mk.injEq] at hn1; exact hn1.1.symm
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hn1; exact hn1.1.symm
-      simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hbr
-      rcases hbr with ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      exact ⟨hn1_eq, by cases pe : p.entry; simp only [pe] at hr_eq; rw [hr_eq], Or.inr ⟨rfl, rfl⟩⟩
-    · simp only [ok.injEq, Prod.mk.injEq] at hbr
-      rcases hbr with ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      exact ⟨rfl, rfl, Or.inl ⟨hsw_eq, rfl, rfl, rfl⟩⟩
-  rcases hbr_prop with ⟨rfl, rfl, hfields⟩
-  simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
-  obtain ⟨sl3, hsl3, h⟩ := result_bind_eq_ok h
-  have hat8 : at'.val < 8 := by
-    by_contra hge
-    have hfail : s.nd.cache.to_slice.update at'
-        { p with since := i1, deadline := i2, sent := i3, want_ns := s1 } = fail .arrayOutOfBounds := by
-      unfold Slice.update; simp [Array.val_to_slice, hge]
-    rw [hfail] at hsl3; simp at hsl3
-  obtain ⟨sl3', hsl3', hsl3'v⟩ := LinkStationSend.ok_of_spec
-    (Slice.update_spec s.nd.cache.to_slice at'
-      { p with since := i1, deadline := i2, sent := i3, want_ns := s1 }
-      (by simp [Slice.length, Array.val_to_slice]; exact hat8))
-  rw [hsl3', ok.injEq] at hsl3; subst hsl3
-  let p_new : nd.Neighbour6 := { p with since := i1, deadline := i2, sent := i3, want_ns := s1 }
-  have hc_val : (arrayMutBack s.nd.cache sl3').val = s.nd.cache.val.set at'.val p_new := by
-    have hb : sl3'.val = s.nd.cache.val.set at'.val p_new := by rw [hsl3'v, slice_set_val, Array.val_to_slice]
-    exact (arrayMutBack_val s.nd.cache sl3' (by rw [hb, List.length_set, cache_len_8]; rfl)).trans hb
-  obtain ⟨s_sch, hsch, h⟩ := result_bind_eq_ok h
-  rw [schedule_spec, ok.injEq] at hsch; subst hsch
-  obtain ⟨b1, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨s2, hs2, h⟩ := result_bind_eq_ok h
-  have hs2_eq : s2.nd = { s.nd with cache := arrayMutBack s.nd.cache sl3' } ∧ s2.now = s.now := by
-    cases b1 with
-    | true => simp only [↓reduceIte, ok.injEq] at hs2; subst hs2; exact ⟨rfl, rfl⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hs2
-      obtain ⟨_, -, hs2⟩ := result_bind_eq_ok hs2
-      obtain ⟨_, -, hs2⟩ := result_bind_eq_ok hs2
-      rw [schedule_spec, ok.injEq] at hs2; subst hs2; exact ⟨rfl, rfl⟩
-  have hres := resolve_owed_na_preserves_nd_now h
-  refine ⟨hres.2.1.trans hs2_eq.2, by rw [hres.1, hs2_eq.1], hat8, ?_, p_new, ?_, rfl, rfl, rfl, hfields⟩
-  · intro j hj8 hne
-    rw [hres.1, hs2_eq.1]; change (arrayMutBack s.nd.cache sl3').val[j]? = _
-    rw [hc_val, List.getElem?_set_ne (Ne.symm hne)]
-  · rw [hres.1, hs2_eq.1]; change (arrayMutBack s.nd.cache sl3').val[at'.val]? = some p_new
-    rw [hc_val, List.getElem?_set_self (by rw [cache_len_8]; exact hat8)]
-
-private theorem apply6_pre_nd {s s1 : ArrayLink} {address : U128} {b : Bool}
-    (hs1 : (if b = true then discovery.Link.remove_router Mem s address else ok s) = ok s1) :
-    s1.nd.cache = s.nd.cache ∧ s1.nd.retrans_ms = s.nd.retrans_ms ∧ s1.now = s.now ∧ s1.due = s.due := by
-  cases b with
-  | true =>
-    simp only [↓reduceIte] at hs1
-    have kept := LinkEffect.remove_router_keeps_parts Mem hs1
-    exact ⟨kept.nd_cache, kept.nd_retrans_ms, kept.now, kept.due⟩
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hs1; subst hs1; exact ⟨rfl, rfl, rfl, rfl⟩
+attribute [local instance] LinkLayerNdCore.instDecidableEqSolicit_linkLayer
 
 private theorem fail_resolution6_not_expired {s s' : ArrayLink} {now : U64} {address : U128}
     (hnz : address ≠ 0#u128)
@@ -197,40 +109,32 @@ private theorem apply6_none_makes_hole {s s' : ArrayLink} {now : U64} {address :
     (hin : ∃ k < 8, ∃ nb, s.nd.cache.val[k]? = some nb ∧ nb.address = address)
     (h : discovery.Link.apply6 Mem s now address none actions confirmed = ok s') :
     s'.now = s.now ∧ s'.nd.retrans_ms = s.nd.retrans_ms ∧ HasHole s'.nd.cache := by
-  unfold discovery.Link.apply6 at h
-  obtain ⟨b, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨s1, hs1, h⟩ := result_bind_eq_ok h
-  have hpre := apply6_pre_nd hs1
-  obtain ⟨bq, hbq, h⟩ := result_bind_eq_ok h
-  have hbq_f : bq = false := by
-    cases hq : actions.queued with
-    | Keep | Send => simp only [hq, ok.injEq] at hbq; exact hbq.symm
-    | Unreachable => exact absurd hq hnu
-  subst hbq_f
-  simp only [Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨pl, place_post⟩ := place_spec s1.nd address
-  have hpl := place_post.run
-  have hpl_le := place_post.idx_le
-  have hpl_ge := place_post.no_dup
-  have hpl_lt : pl < 8#usize := by
-    by_contra hge
-    have hpl8 : pl.val = 8 := by have : ¬ (pl.val < 8) := hge; omega
-    obtain ⟨k, hk8, nb, hnb, hnba⟩ := hin
-    exact hpl_ge hnz k (by omega) nb (hpre.1.symm ▸ hnb) hnba
-  rw [hpl, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_left hpl_lt] at h
-  simp only [array_as_ref_eq, Std.bind_ok] at h
-  obtain ⟨ev, -, h⟩ := result_bind_eq_ok h
-  simp only [note_ns_evicted_spec, Std.bind_ok, array_as_mut_eq, uncurry_apply_pair] at h
-  obtain ⟨sl2, hsl2, hsl2v⟩ := LinkStationSend.ok_of_spec
-    (Slice.update_spec s1.nd.cache.to_slice pl nd.NO_NEIGHBOUR6
-      (by simp [Slice.length, Array.val_to_slice]; exact hpl_lt))
-  rw [hsl2, Std.bind_ok, ok.injEq] at h; subst h
-  have hc_val : (arrayMutBack s1.nd.cache sl2).val = s1.nd.cache.val.set pl.val nd.NO_NEIGHBOUR6 := by
-    have hb' : sl2.val = s1.nd.cache.val.set pl.val nd.NO_NEIGHBOUR6 := by rw [hsl2v, slice_set_val, Array.val_to_slice]
-    exact (arrayMutBack_val s1.nd.cache sl2 (by rw [hb', List.length_set, cache_len_8]; rfl)).trans hb'
-  refine ⟨hpre.2.2.1, hpre.2.1, pl.val, hpl_lt, nd.NO_NEIGHBOUR6, ?_, by simp [LinkEffect.no_neighbour6_eq]⟩
-  change (arrayMutBack s1.nd.cache sl2).val[pl.val]? = some nd.NO_NEIGHBOUR6
-  rw [hc_val, List.getElem?_set_self (by rw [cache_len_8]; exact hpl_lt)]
+  cases (LinkEffect.apply6_effect Mem s now address none actions confirmed s').mp h with
+  | unreachable _ bad _ => exact (hnu bad).elim
+  | @kept s1 pl len settle rest =>
+    have hpre : s1.nd.cache = s.nd.cache ∧ s1.nd.retrans_ms = s.nd.retrans_ms ∧ s1.now = s.now := by
+      cases settle.routers with
+      | keep _ => exact ⟨rfl, rfl, rfl⟩
+      | remove _ run =>
+        have kept := LinkEffect.remove_router_keeps_parts Mem run
+        exact ⟨kept.nd_cache, kept.nd_retrans_ms, kept.now⟩
+    have lenEq : len = 8#usize := Library.ok_inj (settle.size.symm.trans (cache_len_eq s1.nd))
+    subst len
+    obtain ⟨place, known⟩ := place_spec s1.nd address
+    have same : place = pl := Library.ok_inj (known.run.symm.trans settle.place)
+    subst place
+    have hpl_lt : pl < 8#usize := by
+      by_contra hge
+      have hpl8 : pl.val = 8 := by have : ¬ (pl.val < 8) := hge; have := known.idx_le; omega
+      obtain ⟨k, hk8, nb, hnb, hnba⟩ := hin
+      exact known.no_dup hnz k (by omega) nb (hpre.1.symm ▸ hnb) hnba
+    cases rest with
+    | absent missing => exact (missing hpl_lt).elim
+    | forget found forgotten =>
+      obtain ⟨_, _, emptied, kept⟩ := LinkLayerResCap.forget6_fields forgotten
+      refine ⟨kept.now.trans hpre.2.2, kept.nd_retrans_ms.trans hpre.2.1, pl.val, found,
+        nd.NO_NEIGHBOUR6, ?_, by simp [LinkEffect.no_neighbour6_eq]⟩
+      rw [emptied, List.getElem?_set_self (by rw [cache_len_8]; exact found)]
 
 private theorem apply6_existing_not_expired_gen {s s' : ArrayLink} {now : U64} {address : U128}
     {en : nd.Entry} {actions : nd.Actions} {confirmed : discovery.Confirmed}
@@ -282,25 +186,20 @@ private theorem apply6_existing_not_expired_gen {s s' : ArrayLink} {now : U64} {
     | update _ place =>
       have resolvedState := LinkEffect.resolution_for_state _ place.allocation
       rw [place.evict.eq_of_held] at resolvedState
-      have ⟨clock, retrans, _, other, row, read, _, entry, _, kept⟩ :=
-        finish_apply6_cache_slot place.finish
+      have post := LinkLayerResCap.finish_apply6_cache_update place.finish
       have cache := congrArg (fun j : ArrayLink => j.nd.cache) resolvedState
       have oldClock := congrArg (fun j : ArrayLink => j.now) resolvedState
       have oldRetrans := congrArg (fun j : ArrayLink => j.nd.retrans_ms) resolvedState
-      refine ⟨clock.trans oldClock, retrans.trans oldRetrans,
-        pl.val, within, fun j inside neq => (other j inside neq).trans (by rw [cache]),
-        present, row, read, ?_⟩
-      intro _ _ _ _ probe quiet _
-      rcases hgood with notProbe | unicast
-      · exact (notProbe ((congrArg nd.Entry.reach entry).symm.trans probe)).elim
-      · rcases kept with ⟨wants, _, _, _⟩ | ⟨since, _⟩
-        · rw [unicast] at wants
-          simp only [LinkEffect.apply6WantNs, LinkEffect.apply6Solicits, ↓reduceIte] at wants
-          rw [wants] at quiet
+      refine ⟨post.keeps.now.trans oldClock, post.keeps.nd_retrans_ms.trans oldRetrans,
+        pl.val, within, fun j _ neq => ?_, present, _,
+        by rw [post.cache_set, List.getElem?_set_self (by rw [cache_len_8]; exact post.at_lt)], ?_⟩
+      · rw [post.cache_set, List.getElem?_set_ne (Ne.symm neq), cache]
+      · intro _ _ _ _ probe quiet _
+        rcases hgood with notProbe | unicast
+        · exact (notProbe probe).elim
+        · rw [unicast] at quiet
+          simp only [LinkEffect.apply6WantNs, LinkEffect.apply6Solicits, ↓reduceIte] at quiet
           cases quiet
-        · right
-          rw [since]
-          omega
 
 theorem timers_loop0_preserves_cache_now :
     ∀ (m : Nat) (x y : ArrayLink) (now : U64) (at' : Usize),
@@ -385,89 +284,52 @@ theorem timers_loop1_no_expired :
       mem_cache_ref, Std.bind_ok, hn, Std.bind_ok] at hl
     obtain ⟨x1, hx1, hl⟩ := result_bind_eq_ok hl
     rw [hpl1, Std.bind_ok] at hl
+    have hrow : LinkEffect.rowTimers x now pl n = ok x1 := by
+      unfold LinkEffect.rowTimers
+      by_cases held : n.address = 0#u128
+      · simpa [held] using hx1
+      · have same (asks : nd.Solicit) (is : n.want_ns = asks) : { n with want_ns := asks } = n := by subst is; rfl
+        cases wants : n.want_ns <;> (rw [wants] at hx1; simpa [held, same _ wants, uncurry_apply_pair, UScalar.le_equiv] using hx1)
     have hstep : x1.now = x.now ∧ x1.nd.retrans_ms = x.nd.retrans_ms ∧
         (0 < x.nd.retrans_ms.val →
           HasHole x1.nd.cache ∨ ∀ j < pl1.val, ∀ nb, x1.nd.cache.val[j]? = some nb → NotExpiredProbe now x.nd.retrans_ms nb) := by
+      unfold LinkEffect.rowTimers at hrow
       by_cases hnz : n.address ≠ 0#u128
-      · have hnz_b : (n.address != 0#u128) = true := by simp [hnz]
-        simp only [hnz_b, ↓reduceIte] at hx1
-        obtain ⟨⟨s_w, b_w⟩, hsw, hx1⟩ := result_bind_eq_ok hx1
-        obtain ⟨asrc, -, hx1⟩ := result_bind_eq_ok hx1
-        by_cases hclear : (decide ¬b_w = true && decide (asrc = 0#u128)) = true
-        · simp only [hclear, ↓reduceIte, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hx1
-          obtain ⟨⟨entry, back_mut⟩, hidx_mut, hentry_eq, hback_val⟩ := LinkStationSend.ok_of_spec
-            (Slice.index_mut_usize_spec x.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice]; exact hpl8))
-          rw [hidx_mut, Std.bind_ok, uncurry_apply_pair] at hx1
-          obtain ⟨sent1, -, hx1⟩ := result_bind_eq_ok hx1
-          obtain ⟨_, -, hx1⟩ := result_bind_eq_ok hx1
-          obtain ⟨⟨dl, back⟩, hdl, hx1⟩ := result_bind_eq_ok hx1
-          have hback : back = id := by
-            split_ifs at hdl
-            · obtain ⟨_, -, hdl⟩ := result_bind_eq_ok hdl
-              obtain ⟨_, -, hdl⟩ := result_bind_eq_ok hdl
-              simp only [ok.injEq, Prod.mk.injEq] at hdl; exact hdl.2.symm
-            · simp only [ok.injEq, Prod.mk.injEq] at hdl; exact hdl.2.symm
-          subst hback
-          simp only [uncurry_apply_pair, id_eq, ok.injEq] at hx1; subst hx1
-          have hentry_n : entry = n := by rw [hentry_eq]; simp only [Array.val_to_slice] at hnv ⊢; rw [← hnv]
-          let nb1 : nd.Neighbour6 := { entry with since := now, deadline := dl, sent := sent1, want_ns := .Nothing }
-          have hc_val : (arrayMutBack x.nd.cache (back_mut nb1)).val = x.nd.cache.val.set pl.val nb1 := by
-            have hb : (back_mut nb1).val = x.nd.cache.val.set pl.val nb1 := by rw [hback_val, slice_set_val, Array.val_to_slice]
-            exact (arrayMutBack_val x.nd.cache (back_mut nb1) (by rw [hb, List.length_set, cache_len_8]; rfl)).trans hb
-          refine ⟨rfl, rfl, fun hret => ?_⟩
-          rcases hinv hret with ⟨j, hj8, nj, hnj, hj0⟩ | hprev
-          · left; refine ⟨j, hj8, nj, ?_, hj0⟩
-            have hne : j ≠ pl.val := by intro heq; subst heq; rw [hn_get, Option.some.injEq] at hnj; subst hnj; exact hnz hj0
-            change (arrayMutBack x.nd.cache (back_mut nb1)).val[j]? = some nj
-            rw [hc_val, List.getElem?_set_ne (Ne.symm hne)]; exact hnj
-          · right; intro j hj nb hnb
-            change (arrayMutBack x.nd.cache (back_mut nb1)).val[j]? = some nb at hnb
-            rw [hc_val] at hnb
-            by_cases hje : j = pl.val
-            · subst hje; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl8), Option.some.injEq] at hnb; subst hnb
-              intro _ _ _ _ _; right; simp only [nb1]; omega
-            · rw [List.getElem?_set_ne (Ne.symm hje)] at hnb
-              exact hprev j (by omega) nb hnb
-        · simp only [hclear] at hx1
-          obtain ⟨b1, hb1, hx1⟩ := result_bind_eq_ok hx1
-          have hsw_eq : s_w = n.want_ns ∧ (b_w = true ↔ n.want_ns = .Nothing) := by
-            cases hwn : n.want_ns <;> simp [hwn] at hsw <;> exact ⟨hsw.1.symm, by simp [hsw.2.symm]⟩
-          have hb1_eq : b1 = true ↔ n.want_ns = .Nothing := by
-            cases hwn : n.want_ns <;> rw [hsw_eq.1, hwn] at hb1 <;> simp at hb1 <;> simp [← hb1]
-          by_cases hrun : (b1 && decide (n.deadline ≤ now)) = true
-          · simp only [hrun, ↓reduceIte] at hx1
-            have hwn0 : n.want_ns = .Nothing := hb1_eq.mp (Bool.and_eq_true _ _ |>.mp hrun).1
-            have hn_eq : ({ n with want_ns := s_w } : nd.Neighbour6) = n := by
-              cases n; simp only [hsw_eq.1]
-            rw [hn_eq] at hx1
-            unfold discovery.Link.neighbour_timer at hx1
+      · rw [ite_eq_right hnz] at hrow
+        obtain ⟨x0, hx0, huns⟩ := result_bind_eq_ok hrow
+        have hx0_post : x0.now = x.now ∧ x0.nd.retrans_ms = x.nd.retrans_ms ∧
+            (0 < x.nd.retrans_ms.val →
+              HasHole x0.nd.cache ∨ ∀ j < pl1.val, ∀ nb, x0.nd.cache.val[j]? = some nb → NotExpiredProbe now x.nd.retrans_ms nb) := by
+          by_cases hrun : n.want_ns = .Nothing ∧ n.deadline.val ≤ now.val
+          · rw [ite_eq_left hrun] at hx0
+            unfold discovery.Link.neighbour_timer at hx0
             cases hfl : n.failed with
             | true =>
-              simp only [hfl, ↓reduceIte] at hx1
-              obtain ⟨hnow1, hret1, hhole⟩ := apply6_none_makes_hole hnz (by simp [LinkEffect.no_actions_eq]) ⟨pl.val, hpl8, n, hn_get, rfl⟩ hx1
+              simp only [hfl, ↓reduceIte] at hx0
+              obtain ⟨hnow1, hret1, hhole⟩ := apply6_none_makes_hole hnz (by simp [LinkEffect.no_actions_eq]) ⟨pl.val, hpl8, n, hn_get, rfl⟩ hx0
               exact ⟨hnow1, hret1, fun _ => Or.inl hhole⟩
             | false =>
-              simp only [hfl, Bool.false_eq_true, ↓reduceIte] at hx1
+              simp only [hfl, Bool.false_eq_true, ↓reduceIte] at hx0
               cases hrc : n.entry.reach with
               | Stale =>
-                simp only [hrc, ok.injEq] at hx1; subst hx1
+                simp only [hrc, ok.injEq] at hx0; subst hx0
                 refine ⟨rfl, rfl, fun hret => (hinv hret).imp id (fun hprev j hj nb hnb => ?_)⟩
                 by_cases hje : j = pl.val
                 · subst hje; rw [hn_get, Option.some.injEq] at hnb; subst hnb; intro _ _ hpr; rw [hrc] at hpr; cases hpr
                 · exact hprev j (by omega) nb hnb
               | Reachable =>
-                simp only [hrc, elapsed_spec, Std.bind_ok] at hx1
+                simp only [hrc, elapsed_spec, Std.bind_ok] at hx0
                 by_cases hel : n.since.val + x.nd.reachable_ms.val ≤ now.val
-                · simp only [decide_eq_true hel, ↓reduceIte] at hx1
-                  obtain ⟨⟨after1, acts⟩, hnud, hx1⟩ := result_bind_eq_ok hx1
+                · simp only [decide_eq_true hel, ↓reduceIte] at hx0
+                  obtain ⟨⟨after1, acts⟩, hnud, hx0⟩ := result_bind_eq_ok hx0
                   have hnud_eq : after1 = some { n.entry with reach := .Stale } ∧ acts = nd.NO_ACTIONS := by
                     rw [LinkEffect.nud_step_reachable_timeout hrc, ok.injEq, Prod.mk.injEq] at hnud
                     exact ⟨hnud.1.symm, hnud.2.symm⟩
                   rcases hnud_eq with ⟨rfl, rfl⟩
-                  simp only [uncurry_apply_pair, LinkEffect.no_actions_eq] at hx1
+                  simp only [uncurry_apply_pair, LinkEffect.no_actions_eq] at hx0
                   obtain ⟨hnow1, hret1, p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_ok⟩ :=
                     apply6_existing_not_expired_gen hnz (by simp) (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩
-                      (by simp) (Or.inl (by simp)) hx1
+                      (by simp) (Or.inl (by simp)) hx0
                   refine ⟨hnow1, hret1, fun hret => ?_⟩
                   by_cases hole : HasHole x.nd.cache
                   · obtain ⟨j, hj8, nj, hnj, hj0⟩ := hole
@@ -482,25 +344,25 @@ theorem timers_loop1_no_expired :
                       by_cases hjpl : j = pl.val
                       · subst hjpl; rw [hn_get, Option.some.injEq] at hnb; subst hnb; intro _ _ hpr; rw [hrc] at hpr; cases hpr
                       · exact hprev j (by omega) nb hnb
-                · simp only [decide_eq_false hel, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hx1; subst hx1
+                · simp only [decide_eq_false hel, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hx0; subst hx0
                   refine ⟨rfl, rfl, fun hret => (hinv hret).imp id (fun hprev j hj nb hnb => ?_)⟩
                   by_cases hje : j = pl.val
                   · subst hje; rw [hn_get, Option.some.injEq] at hnb; subst hnb; intro _ _ hpr; rw [hrc] at hpr; cases hpr
                   · exact hprev j (by omega) nb hnb
               | Delay =>
                 have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [LinkEffect.delay_first_probe_time_ms_eq]
-                simp only [hrc, elapsed_spec, h5000, Std.bind_ok] at hx1
+                simp only [hrc, elapsed_spec, h5000, Std.bind_ok] at hx0
                 by_cases hel : n.since.val + 5000 ≤ now.val
-                · simp only [decide_eq_true hel, ↓reduceIte] at hx1
-                  obtain ⟨⟨after1, acts⟩, hnud, hx1⟩ := result_bind_eq_ok hx1
+                · simp only [decide_eq_true hel, ↓reduceIte] at hx0
+                  obtain ⟨⟨after1, acts⟩, hnud, hx0⟩ := result_bind_eq_ok hx0
                   have hnud_eq : after1 = some { n.entry with reach := .Probe } ∧ acts = { nd.NO_ACTIONS with solicit := .Unicast } := by
                     rw [LinkEffect.nud_step_delay_timeout hrc, ok.injEq, Prod.mk.injEq] at hnud
                     exact ⟨hnud.1.symm, hnud.2.symm⟩
                   rcases hnud_eq with ⟨rfl, rfl⟩
-                  simp only [uncurry_apply_pair, LinkEffect.no_actions_eq] at hx1
+                  simp only [uncurry_apply_pair, LinkEffect.no_actions_eq] at hx0
                   obtain ⟨hnow1, hret1, p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_ok⟩ :=
                     apply6_existing_not_expired_gen hnz (by simp) (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩
-                        (by simp) (Or.inr rfl) hx1
+                        (by simp) (Or.inr rfl) hx0
                   refine ⟨hnow1, hret1, fun hret => ?_⟩
                   by_cases hole : HasHole x.nd.cache
                   · obtain ⟨j, hj8, nj, hnj, hj0⟩ := hole
@@ -515,19 +377,19 @@ theorem timers_loop1_no_expired :
                       by_cases hjpl : j = pl.val
                       · subst hjpl; rw [hn_get, Option.some.injEq] at hnb; subst hnb; intro _ _ hpr; rw [hrc] at hpr; cases hpr
                       · exact hprev j (by omega) nb hnb
-                · simp only [decide_eq_false hel, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hx1; subst hx1
+                · simp only [decide_eq_false hel, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hx0; subst hx0
                   refine ⟨rfl, rfl, fun hret => (hinv hret).imp id (fun hprev j hj nb hnb => ?_)⟩
                   by_cases hje : j = pl.val
                   · subst hje; rw [hn_get, Option.some.injEq] at hnb; subst hnb; intro _ _ hpr; rw [hrc] at hpr; cases hpr
                   · exact hprev j (by omega) nb hnb
               | Incomplete =>
-                simp only [hrc, elapsed_spec, Std.bind_ok] at hx1
+                simp only [hrc, elapsed_spec, Std.bind_ok] at hx0
                 by_cases hel : n.since.val + x.nd.retrans_ms.val ≤ now.val
-                · simp only [decide_eq_true hel, ↓reduceIte] at hx1
+                · simp only [decide_eq_true hel, ↓reduceIte] at hx0
                   by_cases hlt3 : n.sent < nd.MAX_MULTICAST_SOLICIT
                   · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (some n.entry, { nd.NO_ACTIONS with solicit := .Multicast }) := by
                       exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_resend hrc hlt3)
-                    simp only [hnud, Std.bind_ok, uncurry_apply_pair, LinkEffect.no_actions_eq] at hx1
+                    simp only [hnud, Std.bind_ok, uncurry_apply_pair, LinkEffect.no_actions_eq] at hx0
                     obtain ⟨hnow1, hret1, p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_ok⟩ :=
                       apply6_existing_not_expired_gen hnz (by simp) (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩
                         (by
@@ -545,7 +407,7 @@ theorem timers_loop1_no_expired :
                             rw [hrc] at probe
                             cases probe
                           · exact ((hinv positive).resolve_left noHole) index.val (by omega) row slot)
-                        (Or.inl (by rw [hrc]; intro h; cases h)) hx1
+                        (Or.inl (by rw [hrc]; intro h; cases h)) hx0
                     refine ⟨hnow1, hret1, fun hret => ?_⟩
                     by_cases hole : HasHole x.nd.cache
                     · obtain ⟨j, hj8, nj, hnj, hj0⟩ := hole
@@ -562,10 +424,10 @@ theorem timers_loop1_no_expired :
                         · exact hprev j (by omega) nb hnb
                   · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, { nd.NO_ACTIONS with queued := .Unreachable }) := by
                       exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_unreachable hrc hlt3)
-                    simp only [hnud, Std.bind_ok, uncurry_apply_pair] at hx1
-                    unfold discovery.Link.apply6 at hx1
-                    simp only [LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at hx1
-                    obtain ⟨hnow1, hret1, hfail_c⟩ := fail_resolution6_not_expired hnz hx1
+                    simp only [hnud, Std.bind_ok, uncurry_apply_pair] at hx0
+                    unfold discovery.Link.apply6 at hx0
+                    simp only [LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at hx0
+                    obtain ⟨hnow1, hret1, hfail_c⟩ := fail_resolution6_not_expired hnz hx0
                     refine ⟨hnow1, hret1, fun hret => ?_⟩
                     rcases hfail_c with hceq | ⟨p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_fl⟩
                     · rcases hinv hret with hhole | hprev
@@ -587,23 +449,23 @@ theorem timers_loop1_no_expired :
                           by_cases hjpl : j = pl.val
                           · subst hjpl; rw [hn_get, Option.some.injEq] at hnb; subst hnb; intro _ _ hpr; rw [hrc] at hpr; cases hpr
                           · exact hprev j (by omega) nb hnb
-                · simp only [decide_eq_false hel, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hx1; subst hx1
+                · simp only [decide_eq_false hel, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hx0; subst hx0
                   refine ⟨rfl, rfl, fun hret => (hinv hret).imp id (fun hprev j hj nb hnb => ?_)⟩
                   by_cases hje : j = pl.val
                   · subst hje; rw [hn_get, Option.some.injEq] at hnb; subst hnb; intro _ _ hpr; rw [hrc] at hpr; cases hpr
                   · exact hprev j (by omega) nb hnb
               | Probe =>
-                simp only [hrc, elapsed_spec, Std.bind_ok] at hx1
+                simp only [hrc, elapsed_spec, Std.bind_ok] at hx0
                 by_cases hel : n.since.val + x.nd.retrans_ms.val ≤ now.val
-                · simp only [decide_eq_true hel, ↓reduceIte] at hx1
+                · simp only [decide_eq_true hel, ↓reduceIte] at hx0
                   by_cases hlt3 : n.sent < nd.MAX_UNICAST_SOLICIT
                   · have hsent3 : n.sent.val < 3 := by simpa [LinkEffect.max_unicast_solicit_eq] using hlt3
                     have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (some n.entry, { nd.NO_ACTIONS with solicit := .Unicast }) := by
                       exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_resend hrc hlt3)
-                    simp only [hnud, Std.bind_ok, uncurry_apply_pair, LinkEffect.no_actions_eq] at hx1
+                    simp only [hnud, Std.bind_ok, uncurry_apply_pair, LinkEffect.no_actions_eq] at hx0
                     obtain ⟨hnow1, hret1, p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_ok⟩ :=
                       apply6_existing_not_expired_gen hnz (by simp) (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩
-                        (fun impossible => by rw [hrc] at impossible; cases impossible) (Or.inr rfl) hx1
+                        (fun impossible => by rw [hrc] at impossible; cases impossible) (Or.inr rfl) hx0
                     refine ⟨hnow1, hret1, fun hret => ?_⟩
                     by_cases hole : HasHole x.nd.cache
                     · obtain ⟨j, hj8, nj, hnj, hj0⟩ := hole
@@ -620,24 +482,37 @@ theorem timers_loop1_no_expired :
                         · exact hprev j (by omega) nb hnb
                   · have hnud : nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent) = ok (none, nd.NO_ACTIONS) := by
                       exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_unreachable hrc hlt3)
-                    simp only [hnud, Std.bind_ok, uncurry_apply_pair, LinkEffect.no_actions_eq] at hx1
-                    obtain ⟨hnow1, hret1, hhole⟩ := apply6_none_makes_hole hnz (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩ hx1
+                    simp only [hnud, Std.bind_ok, uncurry_apply_pair, LinkEffect.no_actions_eq] at hx0
+                    obtain ⟨hnow1, hret1, hhole⟩ := apply6_none_makes_hole hnz (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩ hx0
                     exact ⟨hnow1, hret1, fun _ => Or.inl hhole⟩
-                · simp only [decide_eq_false hel, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hx1; subst hx1
+                · simp only [decide_eq_false hel, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hx0; subst hx0
                   refine ⟨rfl, rfl, fun hret => (hinv hret).imp id (fun hprev j hj nb hnb => ?_)⟩
                   by_cases hje : j = pl.val
                   · subst hje; rw [hn_get, Option.some.injEq] at hnb; subst hnb; intro _ _ _ _ _; right; omega
                   · exact hprev j (by omega) nb hnb
-          · simp only [hrun, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hx1; subst hx1
+          · rw [ite_eq_right hrun, ok.injEq] at hx0; subst hx0
             refine ⟨rfl, rfl, fun hret => (hinv hret).imp id (fun hprev j hj nb hnb => ?_)⟩
             by_cases hje : j = pl.val
             · subst hje; rw [hn_get, Option.some.injEq] at hnb; subst hnb
               intro _ _ _ hwn0 hdl
-              exfalso; exact hrun (by rw [hb1_eq.mpr hwn0, decide_eq_true hdl]; rfl)
+              exact (hrun ⟨hwn0, hdl⟩).elim
             · exact hprev j (by omega) nb hnb
+        obtain ⟨_, -, uns⟩ := LinkEffect.unsendable6_run huns
+        cases uns with
+        | stays _ | full _ _ => exact hx0_post
+        | @ends told _ _ giveUp forget =>
+          have hgu : told.nd = x0.nd ∧ told.now = x0.now := by
+            cases (LinkEffect.give_up_place_effect Mem _ _ _ _).mp giveUp with
+            | idle _ => exact ⟨rfl, rfl⟩
+            | resolving _ _ _ hq => exact ⟨(queue_up_preserves_nd_now hq).1, (queue_up_preserves_nd_now hq).2.1⟩
+          obtain ⟨_, _, emptied, kept⟩ := LinkLayerResCap.forget6_fields forget
+          refine ⟨kept.now.trans (hgu.2.trans hx0_post.1),
+            (kept.nd_retrans_ms.trans (by rw [hgu.1])).trans hx0_post.2.1, fun _ => Or.inl ?_⟩
+          exact ⟨pl.val, hpl8, nd.NO_NEIGHBOUR6,
+            by rw [emptied, List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)],
+            by simp [LinkEffect.no_neighbour6_eq]⟩
       · have hnz_eq : n.address = 0#u128 := Classical.not_not.mp hnz
-        have hnz_f : (n.address != 0#u128) = false := by simp [hnz_eq]
-        simp only [hnz_f, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hx1; subst hx1
+        rw [ite_eq_left hnz_eq, ok.injEq] at hrow; subst hrow
         exact ⟨rfl, rfl, fun _ => Or.inl ⟨pl.val, hpl8, n, hn_get, hnz_eq⟩⟩
     obtain ⟨hnow1, hret1, hinv1⟩ := hstep
     obtain ⟨hnow2, hret2, hfin⟩ := ih x1 y now pl1 (by omega) (by omega) (fun hret => hret1 ▸ hinv1 (hret1 ▸ hret)) hl
