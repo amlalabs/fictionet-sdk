@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollConfigureLinkCalls
+import LinkLayer.Effect.Discovery.DropOwedNa
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Top.Address6
 
@@ -92,52 +93,6 @@ theorem contains_addr6_asked {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {addr
   rw [read, bound.2]
   simp [asked6]
 
-private theorem pop_owed_nd {link next : StackDriven.LinkState} {at_ : Usize} {item : Owed}
-    (run : Link.pop_owed linkMem link at_ = ok (item, next)) : next.nd = link.nd := by
-  unfold Link.pop_owed at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  dsimp only at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-  rfl
-
-private theorem drop_owed_na_nd {link next : StackDriven.LinkState} {address : U128}
-    (run : discovery.Link.drop_owed_na linkMem link address = ok next) : next.nd = link.nd := by
-  unfold discovery.Link.drop_owed_na at run
-  obtain ⟨owed, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨t, loop, run⟩ := Library.bind_ok_inv run
-  have same : next = unpackLoop0 t := by cases t; exact (Library.ok_inj run).symm
-  rw [same]
-  clear same run
-  revert loop
-  refine discovery.Link.drop_owed_na_loop.fixpoint_induct linkMem address (Slice.len owed)
-    (motive := fun f => ∀ (link : StackDriven.LinkState) k t, f link k = ok t → (unpackLoop0 t).nd = link.nd)
-    (Loop.answers_admissible2 fun (link : StackDriven.LinkState) _ t => (unpackLoop0 t).nd = link.nd)
-    ?_ link 0#usize t
-  intro rec ih link k t run
-  dsimp only at run
-  by_cases more : k < link.owed_len
-  · simp only [more, ↓reduceIte] at run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨gone, _, run⟩ := Library.bind_ok_inv run
-    cases gone with
-    | true =>
-      simp only [↓reduceIte] at run
-      obtain ⟨⟨_, popped⟩, pop, run⟩ := Library.bind_ok_inv run
-      exact (ih popped k t run).trans (pop_owed_nd pop)
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at run
-      obtain ⟨next, _, run⟩ := Library.bind_ok_inv run
-      exact ih link next t run
-  · simp only [more, ↓reduceIte, ok.injEq] at run
-    subst run
-    rfl
-
 /-- A withdrawal removes the rows of that address and keeps the others. -/
 theorem request_withdraw_heldOwn {link next : StackDriven.LinkState} {now : U64} {address : U128}
     (small : link.nd.own_len.val ≤ 4) (distinct : ((heldOwn link).map nd.Own.address).Nodup)
@@ -148,7 +103,7 @@ theorem request_withdraw_heldOwn {link next : StackDriven.LinkState} {now : U64}
   dsimp only at call
   unfold discovery.Link.withdraw at call
   obtain ⟨dropped, drop, call⟩ := Library.bind_ok_inv call
-  have same := drop_owed_na_nd drop
+  have same := (LinkEffect.drop_owed_na_keeps_parts linkMem drop).nd
   obtain ⟨_, post⟩ := LinkLayerNdCore.withdraw_own_pure dropped address (by rw [same]; exact small)
     (by rw [same]; exact distinct)
   cases Library.ok_inj (call.symm.trans post.run)
