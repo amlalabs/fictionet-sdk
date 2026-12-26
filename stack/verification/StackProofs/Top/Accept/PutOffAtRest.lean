@@ -100,7 +100,7 @@ theorem Stood.connection_held4 (stood : Stood codeOffsets s n state m g r) (rest
     obtain rfl := tcpNameId_inj same
     rw [octet, ← stood.services ⟨own, row.generation⟩ fun over => open_ (over row slot rfl), recordOf,
       stood.with_.records.tcpLog]
-  have held := path_held4 stood rest (waits fun _ => away)
+  have held := path_held4 stood rest (waits _ _ rfl fun _ => away)
   rw [service] at held
   unfold connectionPath
   rw [from_, to_]
