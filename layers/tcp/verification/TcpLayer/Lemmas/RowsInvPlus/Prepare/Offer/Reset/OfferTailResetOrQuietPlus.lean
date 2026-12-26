@@ -558,7 +558,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hnb.idle_positive_and_eligible j r0 hs0 hne
-        · simpa [r2, hclosed, IdleEligibleOrUserTimeoutActive] using hnb.idle_positive_and_eligible j r0 hs0 hne
+        · simpa [r2, hclosed, IdleEligibleOrUserTimeoutActive, TcpEffect.undelivered] using hnb.idle_positive_and_eligible j r0 hs0 hne
       idle_deadlines_exact := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
@@ -679,9 +679,5 @@ theorem offer_tail_reset_or_quiet_plus
         exact emptySuffix (native.trans hfull_run)
 
 end ResetLifecycle
-
-#print axioms offer_reset_plus
-
-#print axioms offer_tail_reset_or_quiet_plus
 
 end TcpLayerTopRowsInvPlusPrepare
