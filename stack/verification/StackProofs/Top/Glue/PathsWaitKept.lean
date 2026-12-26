@@ -15,26 +15,35 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-private theorem PathsWait.carried (p : PublicProfile) : WaitsCarried p (PathsWait p) where
-  untold := PathsWait.untold
+private theorem PutOffUpToNow.carried {Q : Stack p.R p.MB → U64 → fictionet_proto_tcp.segment.Network → U8 → Prop}
+    (unmoved : ∀ {a b t network tos}, Q a t network tos → Unmoved a b → Q b t network tos) :
+    WaitsCarried p (PutOffUpToNow p Q) where
+  unmoved waits same := fun t past => (waits t (same.clock ▸ past)).weaker fun _ _ waits => unmoved waits same
   told waits run _ := fun _ _ => SegmentsPutOff.unblocked (waits 0#u64 (Nat.zero_le _)) run
   failed waits failed run _ := fun _ _ => (SegmentsPutOff.failed_v6 (waits 0#u64 (Nat.zero_le _)) failed).unblocked run
   sync waits run _ := fun _ _ => SegmentsPutOff.sync (waits 0#u64 (Nat.zero_le _)) run
   count := id
   table waits same := fun t past => by unfold SegmentsPutOff; rw [same]; exact waits t past
 
-/-- What each call on the sockets does to the segments TCP put off. -/
-theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsWait p) (PathsWait p) where
-  toWaitsCarried := .carried p
-  first := .carried p
+/-- What the calls on the sockets do to the segments TCP put off, in a poll that sends nothing. -/
+theorem PutOffUpToNow.intake {Q : Stack p.R p.MB → U64 → fictionet_proto_tcp.segment.Network → U8 → Prop}
+    (unmoved : ∀ {a b t network tos}, Q a t network tos → Unmoved a b → Q b t network tos) :
+    WaitsIntake p (PutOffUpToNow p Q) (PutOffUpToNow p Q) where
+  toWaitsCarried := .carried unmoved
+  first := .carried unmoved
   before := id
   arrive waits run := fun t past => SegmentsPutOff.arrive (waits t past) run
   learned waits run := fun t past => SegmentsPutOff.learned (waits t past) run
   pull waits run := fun t past => SegmentsPutOff.pull (waits t past) run
+  finish waits run := fun t past => SegmentsPutOff.finish (waits t past) run
+
+/-- What each call on the sockets does to them. -/
+theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsWait p) (PathsWait p) where
+  toWaitsIntake := .intake fun waits unmoved => waits.untold unmoved.toUntold
+  untold := PathsWait.untold
   pulled waits run := by obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run; exact waits
   textWaits waits run := fun t past => .held_text_waits p.storage.tcpLayer (waits t past) run
   runTimers waits run := fun t past => .run_timers p.storage.tcpLayer (waits t past) run
-  finish waits run := fun t past => SegmentsPutOff.finish (waits t past) run
   tcp here rest waits ran := waits.tcp_step here rest.1 rest.2 ran
   udp here _ waits ran := by
     intro t past
@@ -67,6 +76,7 @@ theorem TcpHostRan.keeps_put_off {t : Nat} {Q : fictionet_proto_tcp.segment.Netw
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open _ live _ place owned some_ held consumed
     exact ih after (fun set => options (.tail _ set)) (put.consume_in_place laws place consumed)
 
+#print axioms PutOffUpToNow.intake
 #print axioms PathsWait.kept
 #print axioms TcpHostRan.keeps_put_off
 

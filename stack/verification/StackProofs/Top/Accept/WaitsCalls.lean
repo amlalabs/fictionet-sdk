@@ -1,6 +1,7 @@
 import IpLayer.Top.RecordHop4
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.CallsLeaveIp
+import StackProofs.Top.Accept.SettledKept
 import StackProofs.Top.Glue.PollNativeHardwareSetterFrame
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PublicCallSets
@@ -8,8 +9,9 @@ import StackProofs.Top.Glue.WaitsEntered
 
 /-! # What a transport put off waits: every public call
 
-`WaitsKept.public_call`: `WaitsStand` holds after every public call. A poll and the calls that set the stack are walked
-here. Of the calls on the sockets alone the caller says that they keep the fact. -/
+`WaitsIntake.public_call`: `WaitsStand` holds after every public call. A poll and the calls that set the stack are walked
+here. Of the calls on the sockets alone the caller says that they keep the fact. A poll that sends may keep less
+(`Within`), and the caller says that it ends with the whole. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop LinkLayerTop StackGlue.Poll
@@ -18,7 +20,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {p : PublicProfile} {Before Waits : Stack p.R p.MB → p.Sockets → Prop}
+variable {p : PublicProfile} {Before Waits BeforeWithin Within : Stack p.R p.MB → p.Sockets → Prop}
 
 /-- `set_ip_addrs` leaves the stack, or the sockets are about to be told. -/
 private theorem given_addrs_entered {s next : p.Iface} {ss : p.Sockets} {cidrs answer}
@@ -35,12 +37,15 @@ private theorem given_addrs_entered {s next : p.Iface} {ss : p.Sockets} {cidrs a
         (stack_configure_config_gen_changes configured)
 
 /-- **Every public call.** -/
-theorem _root_.StackGlue.Poll.WaitsKept.public_call (kept : WaitsKept p Before Waits) {before after : p.State}
+theorem _root_.StackGlue.Poll.WaitsIntake.public_call (kept : WaitsIntake p Before Waits)
+    (within : WaitsKept p BeforeWithin Within) (weaker : ∀ {a ss}, Before a ss → BeforeWithin a ss) {before after : p.State}
     {m : PublicModel p} (call : PublicCall p before after) (reached : PublicReached p before m)
     (stands : WaitsStand Waits before.ifaceState.stack before.sockets)
     (later : ∀ t : U64, before.ifaceState.stack.last_now.val < t.val →
       Before { before.ifaceState.stack with last_now := t } before.sockets)
-    (sockets : call.setsStack = false → Waits before.ifaceState.stack after.sockets) :
+    (sockets : call.setsStack = false → Waits before.ifaceState.stack after.sockets)
+    (sent : call.isSendingPoll = true → Within after.ifaceState.stack after.sockets →
+      Waits after.ifaceState.stack after.sockets) :
     WaitsStand Waits after.ifaceState.stack after.sockets := by
   cases sets : call.setsStack with
   | false => rw [PublicCall.leaves_stack sets]; exact stands.sockets (sockets sets) (PublicCall.leaves_count sets)
@@ -51,21 +56,26 @@ theorem _root_.StackGlue.Poll.WaitsKept.public_call (kept : WaitsKept p Before W
     have same := ipNativeUnified_group_kept (before := before.ifaceState.stack) reached.lower.lower.ip ran
     unfold MulticastKept at same
     rw [same]
-    exact stands.untold carried ⟨.refl _, groups_routed StackDriven.ipMem_laws, rfl, id⟩ rfl
-  have polls := kept.polls m.base.medium
+    exact stands.unmoved carried (.of_ip ⟨.refl _, groups_routed StackDriven.ipMem_laws, rfl, id⟩ rfl rfl) rfl
+  have polls := within.polls m.base.medium
   have entered {eff timed cfg timestamp} := kept.entered (eff := eff) (timed := timed) (cfg := cfg)
     (timestamp := timestamp) stands reached.lower.ready later
   cases call
-  case poll ran => exact (polls.poll entered rfl reached ran).stand
-  case pollEgress ran => exact (polls.poll_egress entered rfl reached ran).stand
-  case pollIngressSingle ran => exact (polls.poll_ingress_single entered ran).stand
-  case pollMaintenance ran => exact (polls.poll_maintenance entered ran).stand
+  case poll ran =>
+    have held := polls.poll (fun advance routes => (entered advance routes).weaker weaker) rfl reached ran
+    exact { held.stand with waits := sent rfl held.waits }
+  case pollEgress ran =>
+    have held := polls.poll_egress (fun advance routes => (entered advance routes).weaker weaker) rfl reached ran
+    exact { held.stand with waits := sent rfl held.waits }
+  case pollIngressSingle ran => exact (kept.intake.poll_ingress_single entered ran).stand
+  case pollMaintenance ran => exact (kept.intake.poll_maintenance entered ran).stand
   case syncSockets ran => exact (carried.told_all stands.same ran).stand
   case setIpAddrs ran =>
     obtain ⟨gives, told⟩ := StackEffect.set_ip_addrs_ran ran
     have given := given_addrs_entered stands gives
     rcases told with ⟨rfl, rfl⟩ | ⟨rfl, syncs⟩
-    · exact stands.untold carried (given ▸ .refl _) (congrArg (·.config_gen) given)
+    · exact stands.unmoved carried (.copy (congrArg (·.link) given) (congrArg (·.ip) given)
+        (congrArg (·.last_now) given) (congrArg (·.lookups) given)) (congrArg (·.config_gen) given)
     · exact (carried.told_all given syncs).stand
   case setAnyIp ran =>
     obtain ⟨sets, -, syncs⟩ := StackEffect.set_any_ip_ran ran
@@ -81,22 +91,23 @@ theorem _root_.StackGlue.Poll.WaitsKept.public_call (kept : WaitsKept p Before W
     unfold Stack.set_receive_limit at ran
     obtain ⟨_, limited, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    exact stands.untold carried ⟨.set_receive_limit limited, .refl _, rfl, id⟩ rfl
+    exact stands.unmoved carried (.of_link ⟨.set_receive_limit limited, .refl _, rfl, id⟩
+      (set_receive_limit_timer limited) rfl) rfl
   case setReassemblyTimeout ran =>
     rcases StackEffect.set_reassembly_timeout_cases ran with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩
-    · exact stands.untold carried ⟨.refl _, reassembly_timeout_routed, rfl, id⟩ rfl
+    · exact stands.unmoved carried (.of_ip ⟨.refl _, reassembly_timeout_routed, rfl, id⟩ rfl rfl) rfl
     · exact stands
   case setHardwareAddr ran =>
     unfold Stack.set_hardware_addr at ran
     obtain ⟨⟨_, _⟩, set, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    exact stands.untold carried ⟨.set_hardware_addr set, .refl _, rfl, id⟩ rfl
+    exact stands.unmoved carried (.of_link ⟨.set_hardware_addr set, .refl _, rfl, id⟩ (set_hardware_addr_timer set) rfl) rfl
   case learnNeighbour4 ran =>
     obtain ⟨_, _, _, -, -, told, rfl⟩ := StackEffect.learn_neighbour4_ran ran
     have count := unblocked_keeps_config_gen told
     exact ⟨stands.marked, kept.told stands.waits told _, count ▸ stands.inStep⟩
   all_goals cases sets
 
-#print axioms StackGlue.Poll.WaitsKept.public_call
+#print axioms StackGlue.Poll.WaitsIntake.public_call
 
 end StackAccept

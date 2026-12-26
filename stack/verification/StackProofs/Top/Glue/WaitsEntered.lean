@@ -17,6 +17,11 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {Before Waits : Stack p.R p.MB → p.Sockets → Prop}
 
+/-- A poll that sends starts with less. -/
+theorem WaitsEntered.weaker {Less : Stack p.R p.MB → p.Sockets → Prop} {a : Stack p.R p.MB} {ss : p.Sockets}
+    (entered : WaitsEntered Before a ss) (weaker : ∀ {a ss}, Before a ss → Less a ss) : WaitsEntered Less a ss :=
+  ⟨entered.marked, entered.held.imp fun _ => weaker, entered.now_.imp_left weaker⟩
+
 structure WaitsStand (Waits : Stack p.R p.MB → p.Sockets → Prop) (a : Stack p.R p.MB) (ss : p.Sockets) : Prop where
   marked : StackConfigGenMarked a.config_gen
   waits : Waits a ss

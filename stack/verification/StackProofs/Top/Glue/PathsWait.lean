@@ -8,11 +8,15 @@ import StackProofs.Top.Glue.PollTcpEgressSpecCore
 import StackProofs.Top.Glue.PollTcpFullOperations
 import StackProofs.Top.Glue.PollTcpRetryOperations
 import StackProofs.Top.Glue.PollTcpStepCalls
+import TcpLayer.Top.Wake.PutOffSince
 
 /-! # The paths of the segments TCP put off still wait
 
 `PathsWait`: every IPv4 segment TCP put off is on a path that waits for the next hop it had then, or had none.
-This file is TCP's step: a segment that the layers below do not take is put off, and its path waits from then on. -/
+`PathsWait.tcp_step` is TCP's step: a segment that the layers below do not take is put off, and its path waits from then on.
+
+Between two public calls more holds (`PathsRest`): the path waits at every later time too, until Link's ARP timer goes or
+a route ends. A poll that sends leaves nothing put off before its own time, so it ends with that (`PathsWait.rests`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackDriven.Prepare (linkTakes ipTakes)
@@ -25,16 +29,47 @@ namespace StackGlue.Poll
 def SegmentWaits {R MB : Usize} (a : Stack R MB) (t : U64) (network : fictionet_proto_tcp.segment.Network) (tos : U8) : Prop :=
   ∀ source destination, network = .V4 source destination → PathWaits4 a t source destination tos
 
-/-- So waits all that TCP put off up to the clock of the stack. -/
-def PathsWait (p : PublicProfile) (a : Stack p.R p.MB) (ss : p.Sockets) : Prop :=
-  ∀ t : U64, t.val ≤ a.last_now.val → SegmentsPutOff p t.val (SegmentWaits a t) ss
+/-- It waits from `t` on, until something below changes by itself. -/
+def SegmentRests {R MB : Usize} (a : Stack R MB) (t : U64) (network : fictionet_proto_tcp.segment.Network) (tos : U8) : Prop :=
+  ∀ u : U64, t.val ≤ u.val → u = t ∨ LowerRests a u → SegmentWaits a u network tos
+
+/-- `Q` holds of all that TCP put off up to the clock of the stack, at the time it was put off. -/
+def PutOffUpToNow (p : PublicProfile)
+    (Q : Stack p.R p.MB → U64 → fictionet_proto_tcp.segment.Network → U8 → Prop) (a : Stack p.R p.MB) (ss : p.Sockets) : Prop :=
+  ∀ t : U64, t.val ≤ a.last_now.val → SegmentsPutOff p t.val (Q a t) ss
+
+abbrev PathsWait (p : PublicProfile) := PutOffUpToNow p SegmentWaits
+abbrev PathsRest (p : PublicProfile) := PutOffUpToNow p SegmentRests
 
 variable {p : PublicProfile} {a b : Stack p.R p.MB} {ss : p.Sockets}
 
-theorem PathsWait.untold (waits : PathsWait p a ss) (untold : Untold a b) : PathsWait p b ss :=
-  fun t past => (waits t (untold.clock ▸ past)).weaker fun _ _ waits _ _ four => (waits _ _ four).untold untold
-
 local notation "tcpMem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
+
+theorem SegmentWaits.untold {t : U64} {network tos} (waits : SegmentWaits a t network tos) (untold : Untold a b) :
+    SegmentWaits b t network tos := fun _ _ four => (waits _ _ four).untold untold
+
+theorem SegmentRests.unmoved {t : U64} {network tos} (waits : SegmentRests a t network tos) (unmoved : Unmoved a b) :
+    SegmentRests b t network tos :=
+  fun u upTo early => (waits u upTo (early.imp_right unmoved.rests)).untold unmoved.toUntold
+
+theorem PathsWait.untold (waits : PathsWait p a ss) (untold : Untold a b) : PathsWait p b ss :=
+  fun t past => (waits t (untold.clock ▸ past)).weaker fun _ _ waits => waits.untold untold
+
+theorem PathsRest.waits (rests : PathsRest p a ss) : PathsWait p a ss :=
+  fun t past => (rests t past).weaker fun _ _ rests => rests t le_rfl (.inl rfl)
+
+/-- **The end of a poll that sends.** -/
+theorem PathsWait.rests (waits : PathsWait p a ss) (ready : LowerStackReady a)
+    (since : TcpTop.PutOffSince tcpMem a.last_now.val ss.tcp.host) : PathsRest p a ss := by
+  intro t past
+  rcases past.eq_or_lt with now_ | early
+  · refine (waits t past).weaker fun _ _ waits u upTo rests => ?_
+    rcases rests with rfl | ⟨timer, routes⟩
+    · exact waits
+    intro _ _ four view hop reads held away route
+    rw [routes.next_hop4 reads (now_ ▸ ready.ipClock) upTo] at route
+    exact (waits _ _ four view hop reads held away route).imp_left (·.later (now_ ▸ ready.linkClock) timer)
+  · exact (waits t past).before since early
 
 private theorem asks4 {source destination : U32} {tos : U8} {request} (asks : TcpTop.AsksFor (.V4 source destination) tos request) :
     Asks4 source destination tos request :=
@@ -158,6 +193,7 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
     | ethLookupPutOff prepare told deferred stack _ _ same =>
       exact put_off prepare told deferred same fun _ _ _ _ _ _ _ _ _ _ => .inr (stack ▸ rfl)
 
+#print axioms PathsWait.rests
 #print axioms PathsWait.tcp_step
 
 end StackGlue.Poll

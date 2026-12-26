@@ -27,7 +27,7 @@ import StackProofs.Top.Accept.TextSincePolls
 field a group: the state is reached at the model `m`, with the records `r` and the ledger `g` true of it
 (`StandsWith`); the settings (`SettingsStand`); where the record of Link started (`StartsWithTicks`); the
 clock and the dials of TCP (`TcpStand`); since when text waits after the polls of the program (`TextSincePolls`); what
-was asked of Link (`LinkStand`); that the path of every segment TCP put off waits (`PathsWait`); what the answers of a
+was asked of Link (`LinkStand`); that the path of every segment TCP put off waits (`PathsRest`); what the answers of a
 poll need (`MessagesStand`); what a long frame can be of (`CauseStand`); that no datagram whose permission was
 withdrawn may go (`StaleHeld`); that IP has only addresses the interface shows (`HeldIn`); that the ledger has what
 the stations of its frames rest on (`StationsStand`).
@@ -62,7 +62,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   tcp : TcpStand o s g r
   texts : TextSincePolls state m g
   link : LinkStand state m
-  paths : WaitsStand (PathsWait p) state.ifaceState.stack state.sockets
+  paths : WaitsStand (PathsRest p) state.ifaceState.stack state.sockets
   messages : MessagesStand state m g
   cause : CauseStand g r
   stale : StaleHeld state m g.stale

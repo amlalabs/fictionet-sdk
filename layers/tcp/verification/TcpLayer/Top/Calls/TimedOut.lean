@@ -58,7 +58,7 @@ theorem entries_take (l : List (TcpProtoSpec.Ev Message)) (j : Nat) : ∃ a, a <
 /-- The last call of one kind is the last such thing that the record was given. -/
 private theorem lastCall_record {A : Type} {pick : TcpProtoSpec.UserCall → Option A} {read : Given → Option A}
     (same : ∀ call, pick call = (givenOf call.toAsk).bind read) {record : List (Tagged Message)}
-    (whole : ∀ x ∈ record, ∀ e, x.ev ≠ .rebuilt e) :
+    (called : ∀ x ∈ record, ∀ t call, x.ev ≠ .rebuilt (.user t call)) :
     lastCall (entries (record.map Tagged.ev)) pick = ((givenOn record).filterMap read).getLast? := by
   rw [lastCall, List.filterMap_reverse, List.head?_reverse]
   congr 1
@@ -66,11 +66,14 @@ private theorem lastCall_record {A : Type} {pick : TcpProtoSpec.UserCall → Opt
   | nil => rfl
   | cons x rest ih =>
     rw [← List.singleton_append, List.map_append, Uniq.entries_append, List.filterMap_append, givenOn_append,
-      List.filterMap_append, ih fun y there => whole y (List.mem_cons_of_mem _ there)]
+      List.filterMap_append, ih fun y there => called y (List.mem_cons_of_mem _ there)]
     congr 1
     obtain ⟨_, _, ev⟩ := x
     cases ev with
-    | rebuilt e => exact (whole _ List.mem_cons_self e rfl).elim
+    | rebuilt e =>
+      cases e with
+      | user => exact (called _ List.mem_cons_self _ _ rfl).elim
+      | _ => rfl
     | entry e =>
       cases e with
       | user _ call =>
@@ -82,18 +85,19 @@ private theorem lastCall_record {A : Type} {pick : TcpProtoSpec.UserCall → Opt
 /-- The time limit in force is the last one on the record. -/
 theorem userTimeoutNow_record {record : List (Tagged Message)} (whole : ∀ x ∈ record, ∀ e, x.ev ≠ .rebuilt e) :
     userTimeoutNow (entries (record.map Tagged.ev)) = (limitsOf record).getLast?.getD none :=
-  congrArg (Option.getD · none) (lastCall_record (fun call => by cases call <;> rfl) whole)
+  congrArg (Option.getD · none) (lastCall_record (fun call => by cases call <;> rfl) fun x there _ _ => whole x there _)
 
 /-- The Differentiated Services field in force is the last one on the record. -/
-theorem diffservNow_record {record : List (Tagged Message)} (whole : ∀ x ∈ record, ∀ e, x.ev ≠ .rebuilt e) :
+theorem diffservNow_record {record : List (Tagged Message)}
+    (called : ∀ x ∈ record, ∀ t call, x.ev ≠ .rebuilt (.user t call)) :
     diffservNow tcpEndpointConfig (entries (record.map Tagged.ev)) = (servicesOf record).getLast?.getD 0 :=
-  congrArg (Option.getD · 0) (lastCall_record (fun call => by cases call <;> rfl) whole)
+  congrArg (Option.getD · 0) (lastCall_record (fun call => by cases call <;> rfl) called)
 
 /-- Keep-alives go when the record says so last. -/
 theorem keepAliveNow_record {record : List (Tagged Message)} (whole : ∀ x ∈ record, ∀ e, x.ev ≠ .rebuilt e) :
     (keepAliveNow tcpEndpointConfig (entries (record.map Tagged.ev))).1 = (probesOf record).getLast?.getD false := by
   rw [probesOf, ← lastCall_record (pick := fun | .setKeepAlive on _ => some on | _ => none)
-    (fun call => by cases call <;> rfl) whole]
+    (fun call => by cases call <;> rfl) fun x there _ _ => whole x there _]
   simp only [keepAliveNow, lastCall]
   induction (entries (record.map Tagged.ev)).reverse with
   | nil => rfl

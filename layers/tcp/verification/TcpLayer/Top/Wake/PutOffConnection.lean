@@ -5,7 +5,7 @@ import TcpLayer.Top.CallForm.OwedEncodes
 import TcpLayer.Top.Calls.ActiveLog
 import TcpLayer.Top.Calls.OpenNow
 import TcpLayer.Top.Calls.PutOffOnly
-import TcpLayer.Top.CallForm.OwedEncodes
+import TcpLayer.Top.Calls.TimedOut
 import TcpLayer.Top.Wake.PutOff
 
 /-! # A connection that is put off, on its record
@@ -48,7 +48,7 @@ theorem PutOffOnly.connection (all : PutOffOnly mem s.clock.val Q s)
     {c : Inc Msg} {log : List (Ev Msg)}
     (now : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log)) :
     ∃ network tos, c.pair.localSocket.address = localAddrOf network ∧ c.pair.remoteSocket.address = remoteAddrOf network ∧
-      tos.val = 4 * diffservNow tcpEndpointConfig (entries ((subLog nm (toHostLog (project l))).map Tagged.ev)) ∧
+      tos.val = 4 * (servicesOf (subLog nm (toHostLog (project l)))).getLast?.getD 0 ∧
       Q network tos := by
   obtain ⟨at_, i, row, slot, rfl, open_, marked⟩ := put
   obtain ⟨-, _, base, -⟩ := rel
@@ -63,10 +63,15 @@ theorem PutOffOnly.connection (all : PutOffOnly mem s.clock.val Q s)
     (.inl (table ▸ List.cons_ne_nil _ _))
   have octet :=
     active.matched.settings_sync.2.2.2.2.2.2.2.1.symm.trans (congrArg Settings.diffserv settings)
+  -- No call of the user is rebuilt from a cookie.
+  have called : ∀ x ∈ subLog nm (toHostLog (project l)), ∀ t call, x.ev ≠ .rebuilt (.user t call) := by
+    intro x there t call is
+    obtain ⟨i, place⟩ := List.mem_iff_getElem?.mp (Uniq.mem_subLog there)
+    rcases reads.2.cookieOpensOk.2 i nm x _ place is with ⟨_, _, ⟨⟩⟩ | ⟨_, _, ⟨⟩, _⟩
   refine ⟨_, _, ?_, ?_, ?_, holds⟩
   · rw [pair]; exact (addresses_of_ends row.ends).1
   · rw [pair]; exact (addresses_of_ends row.ends).2
-  · rw [diffservNow, ← octet, ← TcpLayerTopHandshakeStatusSet.tos_mask_div4]
+  · rw [← diffservNow_record called, diffservNow, ← octet, ← TcpLayerTopHandshakeStatusSet.tos_mask_div4]
     exact (Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero
       (TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask_mod4 _))).symm
 
