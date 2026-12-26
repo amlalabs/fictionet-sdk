@@ -18,7 +18,7 @@ variable {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {clock : U64} {log : 
 
 /-- A neighbour in the Neighbor Cache, INCOMPLETE or not, is not cooling down at the log's clock or later. -/
 theorem LinkClockRelBody.not_cooling (rel : LinkClockRelBody c₀ s clock log crossed cs) {a : _root_.Link.Nd.Ip6}
-    {entry : _root_.Link.Nd.Entry} (cached : cs.state.nd.cache a = some entry) {t : Nat} (time : clock.val ≤ t) :
+    {entry : _root_.Link.Nd.Host.Entry} (cached : cs.state.nd.cache a = some entry) {t : Nat} (time : clock.val ≤ t) :
     ¬ cs.state.nd.CoolingDown a t := by
   rintro ⟨expiry, recorded, live⟩
   have inv := rel.at_target.inv
