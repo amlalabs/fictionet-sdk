@@ -1004,7 +1004,7 @@ fn icmpv6_errors_waiting_for_nd_do_not_busy_poll() {
     w.a.poll(Instant::from_millis(0), &mut w.da);
     w.a.poll(Instant::from_millis(1000), &mut w.da);
     w.log.borrow_mut().clear();
-    let t = Instant::from_millis(1100);
+    let t = Instant::from_micros(1_100_237);
     for _ in 0..3 {
         w.da.rx.borrow_mut().push_back(eth_udp6_b_to_a(40200));
     }
@@ -1028,13 +1028,26 @@ fn icmpv6_errors_waiting_for_nd_do_not_busy_poll() {
         );
         assert_eq!(w.a.poll_at(t), at, "poll_at stays put");
     }
+    let retry = Instant::from_millis(2100);
+    assert_eq!(at, Some(retry));
+    assert_eq!(w.a.poll_at(Instant::from_millis(1101)), Some(retry));
+    let before = Instant::from_micros(retry.total_micros() - 1);
+    w.a.poll(before, &mut w.da);
+    assert_eq!(w.log.borrow().len(), sent, "no request before {retry:?}");
+    w.log.borrow_mut().clear();
+    w.a.poll(retry, &mut w.da);
+    assert!(
+        w.log.borrow().iter().any(|f| is_ns_from_a_for(f, B)),
+        "A asks again at {retry:?}"
+    );
+
     let mut na = vec![136, 0, 0, 0, 0x60, 0, 0, 0];
     na.extend_from_slice(&B.to_be_bytes());
     na.extend_from_slice(&[2, 1, 2, 0, 0, 0, 0, 2]);
     let na = eth_icmpv6([2, 0, 0, 0, 0, 1], [2, 0, 0, 0, 0, 2], B, A, na);
     w.log.borrow_mut().clear();
     w.da.rx.borrow_mut().push_back(na);
-    w.a.poll(t, &mut w.da);
+    w.a.poll(retry, &mut w.da);
     let unreachable = w
         .log
         .borrow()
@@ -1046,7 +1059,7 @@ fn icmpv6_errors_waiting_for_nd_do_not_busy_poll() {
         "the Destination Unreachable errors go to B"
     );
     assert!(
-        w.a.poll_at(t).is_none_or(|x| x > t),
+        w.a.poll_at(retry).is_none_or(|x| x > retry),
         "nothing left to do at once"
     );
 }
