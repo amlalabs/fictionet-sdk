@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.AnsweredOver
 import StackProofs.Top.Accept.AtRestConnections
 import StackProofs.Top.Accept.DialInPoll
 import StackProofs.Top.Accept.DialNow
@@ -105,7 +106,7 @@ theorem stream_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRes
   obtain ⟨cs, c, log, named, reads, now, took, stands⟩ := stood.with_.dial_now dialled
   by_cases over : ended (proj (entries log)) = true
   · have over : Over codeOffsets s r d.nm := ⟨cs, c, _, named, reads, now, took, over⟩
-    exact .inr (.inl ⟨over, FinalOpen.answered_over stood rest dialled answered single over⟩)
+    exact .inr (.inl ⟨over, answered_over stood rest dialled answered single over⟩)
   obtain ⟨ends, begun⟩ := stands.resolve_left over
   have live := Bool.eq_false_iff.mpr over
   obtain ⟨member, rfl⟩ := TcpTop.open_now reads named now

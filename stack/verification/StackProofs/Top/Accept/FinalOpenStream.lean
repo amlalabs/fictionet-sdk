@@ -6,7 +6,6 @@ import StackProofs.Top.Accept.SentInFrame
 
 NOT PROVED. `stream_at_rest` reads these lemmas; nothing else is in this file.
 
-* `answered_over`: what ends a connection that got the answer to its SYN, and no frame since. Open like `limit_passed`.
 * `lost_text`: what the layers below TCP lose a segment of text for. IP's refusal for want of a route or of a source is no
   loss: TCP puts the segment off. -/
 
@@ -20,11 +19,7 @@ namespace StackAccept.FinalOpen
 open StackGlue.Poll StackAccept
 
 variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program} {r : Records}
-  {clock : Int} {d : Dial} {window : Nat}
-
-theorem answered_over (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
-    (answered : g.answered d.handle = some window) (single : (g.got.drop d.got).length = 1)
-    (over : Over codeOffsets s r d.nm) : EndedAlone s r g clock d := sorry
+  {clock : Int} {d : Dial}
 
 /-- The connection is not over, and TCP withheld a segment of it with the first octets that the program gave, which no
 frame since the dial carries. -/

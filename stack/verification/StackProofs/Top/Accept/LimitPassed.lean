@@ -1,6 +1,5 @@
-import StackProofs.Top.Accept.AtRest
 import StackProofs.Top.Accept.DialOver
-import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Accept.TcpAtRest
 
 /-! # A dial that heard nothing and is over waited out its time
 
@@ -20,9 +19,10 @@ open StackGlue.Poll
 variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
   {r : Records} {clock : Int} {d : Dial}
 
-theorem limit_passed (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
-    (over : Over codeOffsets s r d.nm) (unheard : ∀ x ∈ recordOf r (tcpNameId d.nm), ¬ TcpTop.Heard x.ev) :
-    d.now + 180000000 ≤ clock ∨ ∃ wait, g.timeout d.handle = some wait ∧ d.now + wait.micros.val ≤ clock := by
+theorem limit_passed (stood : Stood codeOffsets s n state m g r) {ms : Nat} (early : state.ifaceState.stack.last_now.val ≤ ms)
+    (dialled : d ∈ g.dials) (over : Over codeOffsets s r d.nm)
+    (unheard : ∀ x ∈ recordOf r (tcpNameId d.nm), ¬ TcpTop.Heard x.ev) : Passed g d ms := by
+  intro clock later
   obtain ⟨cs, c, log, named, reads, now, -, over⟩ := over
   obtain ⟨last, rfl⟩ := TcpTop.last_now reads named now
   obtain ⟨before, x, after, t, split, is, opens, y, there, e, read, starts, late⟩ :=
@@ -33,7 +33,7 @@ theorem limit_passed (stood : Stood codeOffsets s n state m g r) (rest : AtRest 
   have passed : t ≤ msOf clock :=
     (stood.with_.reached.tcp.1.record_time_le (id := tcpNameId d.nm) (stood.with_.records.tcpLog ▸
       (split ▸ List.mem_append_right _ List.mem_cons_self : x ∈ recordOf r (tcpNameId d.nm))) is).trans
-      (stood.tcp_clock.trans rest.clock)
+      (stood.tcp_clock.trans (early.trans later))
   rcases late with late | ⟨ms, limit, late⟩
   · left
     unfold msOf at first passed
@@ -57,7 +57,5 @@ theorem limit_passed (stood : Stood codeOffsets s n state m g r) (rest : AtRest 
     split at asked
     · left; omega
     · right; exact ⟨wait, rfl, by omega⟩
-
-#print axioms limit_passed
 
 end StackAccept
