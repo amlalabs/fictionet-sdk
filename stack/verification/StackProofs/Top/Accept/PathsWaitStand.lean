@@ -47,12 +47,18 @@ theorem PathsRest.step (saw : call.Saw m next seen) (reached : PublicReached p b
       TcpTop.PutOffOnly p.tcp.fictionet_layer_tcpmemoryMemoryInst t.val (SegmentRests before.ifaceState.stack t)
         (tcpAtMtu before.sockets.tcp.host m.base.mtu) := TcpTop.PutOffOnly.at_mtu.mpr (stands.waits t past)
   have kept := PutOffUpToNow.intake (p := p) (Q := SegmentRests) SegmentRests.unmoved
-  refine kept.public_call (PathsWait.kept p) PathsRest.waits call reached stands (fun _ _ t _ => ?_) (fun still => ?_)
+  refine kept.public_call (PathsWait.kept p) PathsRest.waits call reached stands (fun _ later t _ => ?_) (fun still => ?_)
     fun sending waits => waits.rests there.lower.ready (put_off_since_poll due reached there sending)
   · -- What was put off by the old clock waits as before, and nothing was put off after it.
     rcases le_or_gt t.val before.ifaceState.stack.last_now.val with old | new
-    · exact (stands.waits t old).weaker fun _ _ _ waits u upTo early =>
-        waits u upTo (early.imp_right fun rests => ⟨rests.timer, rests.routes⟩)
+    · refine (stands.waits t old).weaker fun _ network _ waits u upTo early => ?_
+      have waits := waits u upTo (early.imp_right fun rests => ⟨rests.timer, rests.routes⟩)
+      cases network with
+      | V4 => exact waits
+      | V6 =>
+        exact fun bare away past view hop reads held route =>
+          .inr ((waits bare away (later.le.trans past) view hop reads held route).resolve_left
+            fun ethernet => nomatch bare.symm.trans ethernet.1)
     · exact TcpTop.PutOffOnly.at_mtu.mp ((put _ le_rfl).past_clock p.storage.tcpLayer reached.tcp.1 (clock.trans_lt new))
   · rcases saw.tcp_or_kept still with ⟨_, _, named, ran⟩ | same
     · exact fun t past =>
