@@ -193,16 +193,16 @@ theorem same_ack_rtimer_armed_of_finite {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
   linarith
 
 open TcpLayerArrive (bind_ok_inv ok_inj) in
-/-- Native readback of `c2.retrans` and `c2.retrans.retry_since` across `arrive_ack_with` on a
+/-- Native readback of `c2.retrans` across `arrive_ack_with` on a
 `.Go` step of an ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2, CLOSE-WAIT, CLOSING or LAST-ACK row whose
 SEG.ACK (lifted to `a`) does not pass SND.UNA: the same ACK or an old one
 (`hlift : seq.lift_seq c.send.una seg.ack = ok a`, `a ≤ SND.UNA`):
 - with data in flight, if `c.send.window = 0#u64 ∨ c2.send.window = 0#u64`, Step 5 runs `zwp_acked`, so
-  `c2.retrans.una_since = c.now`, `c2.retrans.probe_since = seq.FAR`,
-  `c2.retrans.r1_advised = false`, and `c2.retrans.retry_since = c.now`;
+  `c2.retrans.una_since = c.now`, `c2.retrans.probe_since = seq.FAR`
+  and `c2.retrans.r1_advised = false`;
 - if `c.send.window ≠ 0#u64 ∧ c2.send.window ≠ 0#u64`, neither Step 4 nor Step 5 runs `zwp_acked`,
-  so `c2.retrans = c.retrans` and `c2.retrans.retry_since = c.retrans.retry_since`.
-`after_ack` keeps both on every `.Go` (`after_ack_go_rk`). -/
+  so `c2.retrans = c.retrans`.
+`after_ack` keeps it on every `.Go` (`after_ack_go_rk`). -/
 theorem same_ack_retrans_walk {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -219,13 +219,11 @@ theorem same_ack_retrans_walk {B E : Type}
     (c.send.una.val < c.send.max.val → c.send.iss.val < c.send.una.val →
       (c.send.window = 0#u64 ∨ c2.send.window = 0#u64) →
       c2.retrans.una_since = c.now ∧ c2.retrans.probe_since = seq.FAR ∧
-      c2.retrans.r1_advised = false ∧ c2.retrans.retry_since = c.now) ∧
-    (c.send.window ≠ 0#u64 → c2.send.window ≠ 0#u64 →
-      c2.retrans = c.retrans ∧ c2.retrans.retry_since = c.retrans.retry_since) ∧
+      c2.retrans.r1_advised = false) ∧
+    (c.send.window ≠ 0#u64 → c2.send.window ≠ 0#u64 → c2.retrans = c.retrans) ∧
     (c.send.una.val < c.send.max.val → c.send.una.val ≤ c.send.iss.val →
       c2.retrans.una_since = c.retrans.una_since ∧
       c2.retrans.r1_advised = c.retrans.r1_advised ∧
-      c2.retrans.retry_since = c.retrans.retry_since ∧
       (c2.send.window = 0#u64 → c2.retrans.probe_since = seq.FAR)) := by
   have hopen' : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
       c.incarnation.state = .FinWait2 ∨ c.incarnation.state = .CloseWait ∨
@@ -270,9 +268,9 @@ theorem same_ack_retrans_walk {B E : Type}
         rw [hrun] at hing
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact RetKeep.refl _
       · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact RetKeep.refl _
     obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
     have hee1 : e = self1.agreed.ecn := by
       cases hk : self1.agreed.ecn <;> rw [hk] at he <;> exact (Prod.mk.inj (ok_inj he)).1.symm
@@ -292,7 +290,7 @@ theorem same_ack_retrans_walk {B E : Type}
     obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
     have hnoadv : ((self2.send.una < a) && (a <= self2.send.max)) = false := by
       have hna2 : ¬ (c.send.una < a) := hna
-      rw [rk2.2.2.2.2.1]
+      rw [rk2.2.2.2.1]
       simp only [hna2, decide_false, Bool.false_and]
     rw [hnoadv] at h3
     simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq,
@@ -311,7 +309,7 @@ theorem same_ack_retrans_walk {B E : Type}
         · rw [← ok_inj h4]; exact rk3
       · rw [← ok_inj h4]; exact rk3
     have tail := ack_tail_retrans hgo
-    rw [rk4.1, rk4.2.1, rk4.2.2.1, rk4.2.2.2.2.1, rk4.2.2.2.2.2.1, rk4.2.2.2.2.2.2.1, rk4.2.2.2.2.2.2.2.2] at tail
+    rw [rk4.1, rk4.2.1, rk4.2.2.2.1, rk4.2.2.2.2.1, rk4.2.2.2.2.2.1, rk4.2.2.2.2.2.2.2] at tail
     exact tail
 
 /-- Unconditional `CrossingAckCompatible` on any `IsOpenDataState` row (`Established`,

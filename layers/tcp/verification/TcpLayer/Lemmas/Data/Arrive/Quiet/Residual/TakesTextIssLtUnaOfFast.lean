@@ -453,7 +453,6 @@ theorem same_ack_retrans_sync_row {B E : Type}
     (hiu : c.send.iss.val ≤ c.send.una.val) (hum : c.send.una.val ≤ c.send.max.val)
     (hflight : c.send.max.val - c.send.una.val ≤ 1073741826)
     (huna : c'.send.una = c.send.una) (hmax : c'.send.max = c.send.max)
-    (hidle : c'.idle = c.idle)
     (hsa1 : (sndState inc.agreed (inc.proto ++ [.received x])).synAcked =
       decide (c.send.iss.val < c.send.una.val))
     (huna1 : (sndState inc.agreed (inc.proto ++ [.received x])).una =
@@ -466,13 +465,11 @@ theorem same_ack_retrans_sync_row {B E : Type}
     (hzero : c.send.una.val < c.send.max.val → c.send.iss.val < c.send.una.val →
       (c.send.window = 0#u64 ∨ c'.send.window = 0#u64) →
       c'.retrans.una_since = c.now ∧ c'.retrans.probe_since = seq.FAR ∧
-      c'.retrans.r1_advised = false ∧ c'.retrans.retry_since = c.now)
-    (hnz : c.send.window ≠ 0#u64 → c'.send.window ≠ 0#u64 →
-      c'.retrans = c.retrans ∧ c'.retrans.retry_since = c.retrans.retry_since)
+      c'.retrans.r1_advised = false)
+    (hnz : c.send.window ≠ 0#u64 → c'.send.window ≠ 0#u64 → c'.retrans = c.retrans)
     (hpreSyn : c.send.una.val < c.send.max.val → c.send.una.val ≤ c.send.iss.val →
       c'.retrans.una_since = c.retrans.una_since ∧
       c'.retrans.r1_advised = c.retrans.r1_advised ∧
-      c'.retrans.retry_since = c.retrans.retry_since ∧
       (c'.send.window = 0#u64 → c'.retrans.probe_since = seq.FAR)) :
     Fld.retrans_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: rs)) := by
   dsimp only [Fld.holds]
@@ -523,7 +520,7 @@ theorem same_ack_retrans_sync_row {B E : Type}
   rw [hagreed, hentries, hy']
   by_cases hz : c.send.iss.val < c.send.una.val ∧
       (c.send.window = 0#u64 ∨ c'.send.window = 0#u64)
-  · obtain ⟨huna_s, hprobe_s, hr1_s, hos_s⟩ := hzero hfl hz.1 hz.2
+  · obtain ⟨huna_s, hprobe_s, hr1_s⟩ := hzero hfl hz.1 hz.2
     have hzeroNow : (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
         zeroWindowRegime inc.agreed (proj (entries inc.log ++ [Entry.received x m]))) = true := by
       rw [hzw0_eq, hzw1_eq]
@@ -539,7 +536,7 @@ theorem same_ack_retrans_sync_row {B E : Type}
     rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx] at hzeroNow
     simp only [hout1, Bool.not_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
       hack_x, hact_x, beq_self_eq_true, Bool.true_and, hzeroNow, Bool.or_true]
-    refine ⟨by rw [huna_s, hxt], fun _ => by rw [hos_s, huna_s], fun _ => by rw [hprobe_s]; simp,
+    refine ⟨by rw [huna_s, hxt], fun _ => by rw [hprobe_s]; simp,
       fun hr1 => by rw [hr1_s] at hr1; cases hr1⟩
   · have hzeroNow : (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
         zeroWindowRegime inc.agreed (proj (entries inc.log ++ [Entry.received x m]))) = false := by
@@ -552,18 +549,16 @@ theorem same_ack_retrans_sync_row {B E : Type}
       · simp [acked]
     have kept : c'.retrans.una_since = c.retrans.una_since ∧
         c'.retrans.r1_advised = c.retrans.r1_advised ∧
-        c'.retrans.retry_since = c.retrans.retry_since ∧
         (c'.send.window = 0#u64 →
           rtoProbeSince inc.agreed ((entries inc.log ++ [Entry.received x m]) ++ rs) y =
             (if c'.retrans.probe_since = seq.FAR then none else some c'.retrans.probe_since.val)) := by
       by_cases acked : c.send.iss.val < c.send.una.val
       · have hw0 : c.send.window ≠ 0#u64 := fun zero => hz ⟨acked, Or.inl zero⟩
         have hw1 : c'.send.window ≠ 0#u64 := fun zero => hz ⟨acked, Or.inr zero⟩
-        obtain ⟨same, outstanding⟩ := hnz hw0 hw1
-        exact ⟨congrArg conn.RetransLimits.una_since same, congrArg conn.RetransLimits.r1_advised same,
-          outstanding, fun zero => (hw1 zero).elim⟩
-      · obtain ⟨stall, advice, outstanding, probe⟩ := hpreSyn hfl (Nat.le_of_not_gt acked)
-        refine ⟨stall, advice, outstanding, fun zero => ?_⟩
+        have same := hnz hw0 hw1
+        exact ⟨congrArg (·.una_since) same, congrArg (·.r1_advised) same, fun zero => (hw1 zero).elim⟩
+      · obtain ⟨stall, advice, probe⟩ := hpreSyn hfl (Nat.le_of_not_gt acked)
+        refine ⟨stall, advice, fun zero => ?_⟩
         rw [probe zero]
         simp only [↓reduceIte]
         apply TcpLayerTopHandshakeSynSentCrossingSync.rtoProbeSince_none_syn_unacked
@@ -571,7 +566,7 @@ theorem same_ack_retrans_sync_row {B E : Type}
           TcpLayerTopDataGeneralGoAckObs.sndState_cwnd _ _ _
             (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hrs)]
         exact hsa1.trans (decide_eq_false acked)
-    obtain ⟨stall, advice, outstanding, probe⟩ := kept
+    obtain ⟨stall, advice, probe⟩ := kept
     have huna_ne_false : ((sndState inc.agreed (proj (entries inc.log))).una !=
         (sndState inc.agreed (proj (entries inc.log) ++ [.received x])).una) = false := by
       rw [huna1', hbaseUna]; exact bne_self_eq_false _
@@ -581,7 +576,6 @@ theorem same_ack_retrans_sync_row {B E : Type}
     simp only [hout1, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hack_x, hact_x,
       beq_self_eq_true, Bool.true_and, hzeroNow, huna_ne_false, Bool.false_or]
     refine ⟨by rw [stall]; exact hret0.1,
-      fun hon => by rw [outstanding, stall]; exact hret0.2.1 (hidle.symm.trans hon),
       probe, fun hr1 hrep' => ?_⟩
     rw [advice] at hr1
     have hrep1 := (TcpLayerTopDataProcSnd.settings_observers_snoc_process_open inc.agreed
@@ -595,7 +589,7 @@ theorem same_ack_retrans_sync_row {B E : Type}
       intro e he
       rcases hrs e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
     rw [hrep2, hrep1] at hrep'
-    obtain ⟨k, t, hstall, hreach, hget⟩ := hret0.2.2.2 hr1 hrep'
+    obtain ⟨k, t, hstall, hreach, hget⟩ := hret0.2.2 hr1 hrep'
     have hk0 : k < (entries inc.log).length := hstall.elim (·.1) (·.1)
     have hk_lt1 : k < (entries inc.log ++ [Entry.received x m]).length :=
       Nat.lt_trans hk0 (by simp)

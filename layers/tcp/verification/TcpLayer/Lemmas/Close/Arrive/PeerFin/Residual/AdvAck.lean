@@ -139,8 +139,7 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
         c2.timers.retransmit.val ∨
       ack = c.send.max) ∧
     (ack.val < c.send.max.val →
-      c2.retrans.una_since = c.now ∧ c2.retrans.r1_advised = false ∧
-      (c.idle = .On → c2.retrans.retry_since = c.now)) ∧
+      c2.retrans.una_since = c.now ∧ c2.retrans.r1_advised = false) ∧
     c2.send_cold.urgent_active =
       (if c.send_cold.urgent_active && (ack >= c.send_cold.urgent) then false
        else c.send_cold.urgent_active) ∧
@@ -166,21 +165,21 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
   -- `after_ack` keeps the stage row, or (FIN-WAIT-1, our FIN acknowledged) moves it to
   -- FIN-WAIT-2 rewriting only the state, the change flag and the idle deadlines.
   have hc2r : c2.timers.retransmit = r.timers.retransmit ∧ c2.retrans = r.retrans ∧
-      c2.retrans.retry_since = r.retrans.retry_since ∧ c2.send_cold = r.send_cold ∧
+      c2.send_cold = r.send_cold ∧
       c2.send = r.send ∧ c2.karn = r.karn ∧ c2.rtt = r.rtt := by
     rcases hnacked with hn | hfw1
-    · rw [(r_after.1 hn).2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · rw [(r_after.1 hn).2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     cases hfa : (match c.send.fin with
         | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
         | _ => false)
-    · rw [(r_after.1 hfa).2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · rw [(r_after.1 hfa).2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨-, hoff, hon⟩ := r_after.2.1 hfa hfw1
       cases hidle : r.idle with
-      | Off => rw [hoff hidle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      | Off => rw [hoff hidle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
       | On =>
         obtain ⟨idl, w, heq, -, -⟩ := hon hidle
-        rw [heq]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨hk_rt, hk_retrans, hk_os, hk_cold, hk_send, hk_karn, hk_rtt⟩ := hc2r
+        rw [heq]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨hk_rt, hk_retrans, hk_cold, hk_send, hk_karn, hk_rtt⟩ := hc2r
   have hk_conn : TcpEffect.rtoMs c2 = TcpEffect.rtoMs r := by
     simp only [TcpEffect.rtoMs, conn.Conn.rtt] at hk_rtt ⊢; rw [hk_rtt]
   obtain ⟨⟨r_us, _, _, r_rt, r_lt, r_uact⟩, -, -, r_probe⟩ := r_adv hadv
@@ -205,8 +204,8 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
     · exact Or.inl h1
     · exact Or.inr (Or.inl h2)
     · exact Or.inr (Or.inr hfull)
-  · intro hlt; obtain ⟨-, h2, h3⟩ := r_lt hlt; rw [hk_retrans, hk_os]
-    exact ⟨r_us.1, h2, h3⟩
+  · intro hlt; rw [hk_retrans]
+    exact ⟨r_us.1, (r_lt hlt).2.1⟩
   · unfold TcpLayerTopCloseArriveAckSyncSpec.AckAdvancingKarn
     rw [hk_karn, hk_rtt]
     exact r_obs hsa hadv

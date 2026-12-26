@@ -811,8 +811,8 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         rw [← htk.cc, hact] at h0
         cases h0))
     hsynEpoch
-  obtain ⟨hearly_rows, _⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_early_and_outstanding hRows hslot hmatch0 env (Or.inr (Or.inl hfw1))
-    hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks hgo hrun htaken
+  have hearly_rows := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_early_rows hRows hslot hmatch0 env (Or.inr (Or.inl hfw1))
+    hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hgo hrun htaken
   have htw_ex : c'.state = .TimeWait →
       c'.timers.time_wait.val =
         min (TcpProtoSpec.twAnchor (procInc inc (Entry.received x m :: es)).agreed

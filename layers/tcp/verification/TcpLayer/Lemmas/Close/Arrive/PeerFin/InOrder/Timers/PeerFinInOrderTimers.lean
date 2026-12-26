@@ -241,7 +241,7 @@ theorem peerFin_in_order_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
   have hy5 : PeerFinTailKept c5 y := by
     rw [hyT]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hytwf : y.incarnation.tw_at_far = c5.incarnation.tw_at_far := by rw [hyT]
   have hypa : y.probe_answered = c5.probe_answered := by rw [hyT]
   -- The delayed-ACK timer and the unacknowledged count after the text (`fin_tail_ack`'s way):
@@ -387,7 +387,7 @@ theorem peerFin_in_order_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
       refine ⟨hcms6, ?_⟩ <;> rw [e] <;>
       exact ⟨hy5.now, hy5.idle, hy5.keep_alive_ms, hy5.user_timeout_ms, hy5.keep_alive_owed,
         hy5.keep_alive_from, hy5.last_heard, hy5.probes_unanswered, hy5.rtt, hy5.retrans,
-        hy5.retry_since, hy5.reopen, hy5.send, hy5.agreed, hy5.ack_delay_ms, hy5.challenge,
+        hy5.reopen, hy5.send, hy5.agreed, hy5.ack_delay_ms, hy5.challenge,
         hy5.tx_base_sum, hy5.tx_max_len, hy5.nagle, hy5.opened, hy5.tos, hy5.hop_limit,
         hy5.recv_irs, hy5.recv_edge⟩
   have hpr5_on : c.idle = .On → c5.probes_unanswered = 0#u8 := by
@@ -459,8 +459,7 @@ theorem peerFin_in_order_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     exact held
   have hretrans' : c'.retrans = c2.retrans := by
     rw [hc'eq]; change c6.retrans = _; rw [hkeep56.kept.retrans, hc5shape]
-  have hos' : c'.retrans.retry_since = c2.retrans.retry_since := by
-    rw [hc'eq]; change c6.retrans.retry_since = _; rw [hkeep56.kept.retry_since, hc5shape]
+  have hos' : c'.retrans.retry_since = c2.retrans.retry_since := congrArg (·.retry_since) hretrans'
   have hreopen' : c'.reopen = c2.reopen := by
     rw [hc'eq]; change c6.reopen = _; rw [hkeep56.kept.reopen, hc5shape]
   have hsend' : c'.send = c2.send := by

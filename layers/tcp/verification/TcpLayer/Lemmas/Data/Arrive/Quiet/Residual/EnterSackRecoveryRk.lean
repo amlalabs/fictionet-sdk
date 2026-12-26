@@ -275,21 +275,19 @@ theorem react_nonTxRx {e : Entry Msg} (he : ReactEntry e) :
       (fun _ h => nomatch h), fun _ h => nomatch h⟩
 
 def RetKeep {B E : Type} (x d : conn.Conn B E) : Prop :=
-  d.retrans = x.retrans ∧ d.retrans.retry_since = x.retrans.retry_since ∧
-  d.now = x.now ∧ d.state = x.state ∧ d.send.una = x.send.una ∧
+  d.retrans = x.retrans ∧ d.now = x.now ∧ d.state = x.state ∧ d.send.una = x.send.una ∧
   d.send.max = x.send.max ∧ d.send.window = x.send.window ∧ d.recv.next = x.recv.next ∧
   d.send.iss = x.send.iss
 
 theorem RetKeep.refl {B E : Type} (x : conn.Conn B E) : RetKeep x x :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem RetKeep.trans {B E : Type} {x y z : conn.Conn B E}
     (h1 : RetKeep x y) (h2 : RetKeep y z) : RetKeep x z :=
   ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1,
     h2.2.2.2.1.trans h1.2.2.2.1, h2.2.2.2.2.1.trans h1.2.2.2.2.1,
     h2.2.2.2.2.2.1.trans h1.2.2.2.2.2.1, h2.2.2.2.2.2.2.1.trans h1.2.2.2.2.2.2.1,
-    h2.2.2.2.2.2.2.2.1.trans h1.2.2.2.2.2.2.2.1,
-    h2.2.2.2.2.2.2.2.2.trans h1.2.2.2.2.2.2.2.2⟩
+    h2.2.2.2.2.2.2.2.trans h1.2.2.2.2.2.2.2⟩
 
 open TcpLayerArrive (bind_ok_inv ok_inj) in
 theorem refresh_cold_mask_rk {B E : Type}

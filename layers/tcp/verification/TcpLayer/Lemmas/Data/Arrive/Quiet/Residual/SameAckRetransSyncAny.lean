@@ -214,8 +214,8 @@ theorem est_same_ack_quiet_step_and_latch_of_no_eceCut
   exact est_same_ack_quiet_step_and_latch_of_no_eceCut_tail (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr hest hkf1
     hsyn hack hnoadv hgo vsend vcong tagr tecn sameTimer est2' hquietc hrecKept hncut
 
-/-- Combined `arrive_ack_with` + `go_tail_keep` readback of `.retrans`, `.outstanding_since`,
-`.send`, `.state`, and `.idle` on an `Established` pre-FIN `.accept` same-ACK `.Go` arrival. -/
+/-- Combined `arrive_ack_with` + `go_tail_keep` readback of `.retrans`,
+`.send` and `.state` on an `Established` pre-FIN `.accept` same-ACK `.Go` arrival. -/
 theorem same_ack_retrans_fields {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -246,18 +246,17 @@ theorem same_ack_retrans_fields {B E : Type}
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false) :
     c'.send = c2.send ∧ c'.send.una = c.send.una ∧ c'.send.max = c.send.max ∧
-    c'.state = c.state ∧ c'.idle = c.idle ∧ c'.send.iss = c.send.iss ∧
+    c'.state = c.state ∧ c'.send.iss = c.send.iss ∧
     (c.send.una.val < c.send.max.val → (c.send.window = 0#u64 ∨ c'.send.window = 0#u64) →
       c'.retrans.una_since = c.now ∧ c'.retrans.probe_since = seq.FAR ∧
-      c'.retrans.r1_advised = false ∧ c'.retrans.retry_since = c.now) ∧
-    (c.send.window ≠ 0#u64 → c'.send.window ≠ 0#u64 →
-      c'.retrans = c.retrans ∧ c'.retrans.retry_since = c.retrans.retry_since) := by
+      c'.retrans.r1_advised = false) ∧
+    (c.send.window ≠ 0#u64 → c'.send.window ≠ 0#u64 → c'.retrans = c.retrans) := by
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨_, hlift, unadvanced, _⟩ :=
     TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hnoadv
   obtain ⟨hwalk_zero, hwalk_nz, _⟩ :=
     same_ack_retrans_walk lwE env.sacked hlim (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hgo hlift unadvanced
-  obtain ⟨-, -, -, -, t_send, -, t_st, -, -, t_retrans, t_os, -, t_idle, -⟩ :=
+  obtain ⟨-, -, -, -, t_send, -, t_st, -, -, t_retrans, -⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep lwB lwE env hm hwf hruns hroom hle hedge hseg
       hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
   let x0 := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) [] none
@@ -279,15 +278,13 @@ theorem same_ack_retrans_fields {B E : Type}
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   have hrangeInside : TcpEffect.AckInside c ack :=
     TcpEffect.AckInside.of_out hout (by intro h; cases h)
-  have a_idle : c2.idle = c.idle :=
-    (hin2 hrangeInside).idle_kept
   have a_iss : c2.send.iss = c.send.iss :=
     (hin2 hrangeInside).iss_kept
-  rw [t_retrans, t_os]
+  rw [t_retrans]
   have t_st' : c'.state = c.state := t_st.trans
     ((TcpLayerTopDataGeneralGoTakesText.ack_go_state lwB lwE env hest hgo hlift).trans
       (hkf1.state_same hlift (Nat.not_lt.mpr unadvanced)))
-  exact ⟨t_send, sameUna, sameMax, t_st', t_idle.trans a_idle, by rw [t_send, a_iss],
+  exact ⟨t_send, sameUna, sameMax, t_st', by rw [t_send, a_iss],
     fun flight hz => hwalk_zero flight synAcked (by rwa [t_send] at hz),
     fun h0 h1 => hwalk_nz h0 (by rwa [t_send] at h1)⟩
 
@@ -342,7 +339,7 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     · have hlt := hkiss hE
       rw [heq] at hlt
       exact Nat.lt_irrefl _ hlt
-  obtain ⟨t_send, huna_eq, hmax_eq, t_st, t_idle, hiss', hzero_case, hnz_case⟩ :=
+  obtain ⟨t_send, huna_eq, hmax_eq, t_st, hiss', hzero_case, hnz_case⟩ :=
     same_ack_retrans_fields (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest hkf1 hiu hrfin hgeometry
       hfin hverd hbytes hnoadv
@@ -386,7 +383,7 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     rw [Bool.eq_iff_iff, decide_eq_true_eq]
     exact hadz
   exact same_ack_retrans_sync_row hmatch0 hft (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h) env.iss_le_una
-    env.una_le_max env.flight_le huna_eq hmax_eq t_idle
+    env.una_le_max env.flight_le huna_eq hmax_eq
     (hsa1.trans (decide_eq_true hiu).symm) huna1
     (by simpa only [decide_eq_true hiu, Bool.true_and] using hzw1)
     hack_x hsyn_x hact_x hxt hrs
@@ -440,7 +437,7 @@ theorem same_ack_retrans_sync_iss {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   obtain ⟨-, hwalk_nz, hwalk_pre⟩ :=
     same_ack_retrans_walk (runsLaw laws) env.sacked hlim
       (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hgo hlift unadvanced
-  obtain ⟨-, -, -, -, t_send, -, -, -, -, t_retrans, t_os, -, t_idle, -⟩ :=
+  obtain ⟨-, -, -, -, t_send, -, -, -, -, t_retrans, -⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry
       hfin hverd hbytes
@@ -464,8 +461,6 @@ theorem same_ack_retrans_sync_iss {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   have hrangeInside : TcpEffect.AckInside c ack :=
     TcpEffect.AckInside.of_out hout (by intro h; cases h)
-  have a_idle : c2.idle = c.idle :=
-    (hin2 hrangeInside).idle_kept
   have hack_x : x.seg.header.flags.ack = true := by
     show x.arrival.segment.header.flags.ack = true; rw [harr_x]; exact hack
   have hsyn_x : x.seg.header.flags.syn = false := by
@@ -490,15 +485,15 @@ theorem same_ack_retrans_sync_iss {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   have hnotAcked : ¬ c.send.iss.val < c.send.una.val := by omega
   exact same_ack_retrans_sync_row hmatch0 hft
     (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h) env.iss_le_una
-    env.una_le_max env.flight_le sameUna sameMax (t_idle.trans a_idle)
+    env.una_le_max env.flight_le sameUna sameMax
     (by rw [hsa1, decide_eq_false hnotAcked]) huna1
     (by unfold zeroWindowRegime; rw [hsa1, decide_eq_false hnotAcked]; rfl)
     hack_x hsyn_x hact_x hxt hrs (fun _ h => absurd h hnotAcked)
     (fun h0 h1 => by
-      rw [t_retrans, t_os]
+      rw [t_retrans]
       exact hwalk_nz h0 (by rwa [t_send] at h1))
     (fun flight pre => by
-      rw [t_retrans, t_os, t_send]
+      rw [t_retrans, t_send]
       exact hwalk_pre flight pre)
 
 #print axioms same_ack_retrans_sync_iss
