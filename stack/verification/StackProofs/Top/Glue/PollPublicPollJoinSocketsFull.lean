@@ -32,7 +32,7 @@ theorem PublicPollAt.tcpAlone {before : p.State} {m : PublicModel p} (at_ : Publ
       fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill m last := by
   obtain ⟨_, _, top, _⟩ := id after
   have mtu := top.clock_inv.device_mtu_eq
-  exact (at_.tcpStep mtu (items := []) nofun nofun
+  exact (at_.tcpStep mtu (items := []) (List.forall_mem_nil _) (List.forall_mem_nil _)
     ⟨by rwa [List.append_nil], by rw [List.append_nil]; exact (at_.tcpLive synced).2.append_log⟩ stamped
     (fun told => marks (told.resolve_right nofun)) (.of_entries entries)
     (.of_synced synced mtu (stood.later _))).weaken (fun _ h => h)

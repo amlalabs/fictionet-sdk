@@ -1,4 +1,5 @@
 import LinkLayer.Top.FrameLength
+import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Effect.Tx.FrameLen
 import StackProofs.Effect.Tx.PrepareTcpEth
 import StackProofs.Effect.Tx.PrepareTcpIp
@@ -328,17 +329,31 @@ private theorem LoopPoint.facade (cur : LoopPoint p.recording start m₀ read s 
         exact seen.quiet.tcpReports.trans (.of_entries entries) } }⟩,
     cur.rows.trans (.of_rows (congrArg (·.rows) same))⟩
 
-private theorem LoopPoint.textWaits (cur : LoopPoint p.recording start m₀ read s m)
-    {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
-    (called : fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host
-      s.ifaceState.stack.last_now = ok host) :
-    ∃ next, LoopPoint p.recording start m₀ read (s.withTcp { s.sockets.tcp with host }) next := by
-  obtain ⟨_, _, ran, kept, -⟩ :=
-    TcpTop.held_text_waits_step (cur.reached.tcpLive cur.synced).1 s.ifaceState.stack.last_now
-  obtain rfl := Library.ok_inj (called.symm.trans ran)
-  obtain ⟨next, point, -⟩ := cur.ran ((public_poll_step_laws p.recording).textWaits called m cur.reached cur.synced)
-    (fun _ none_ _ here => by rw [none_.1] at here; cases here) (fun _ _ more => more.1) kept.holders
-  exact ⟨next, point⟩
+/-- Each thing that the end of a phase may do reads no frame and writes none. -/
+private theorem LoopPoint.ends : SettleKeeps p.tcp p.udp fun s : p.recording.State =>
+    ∃ m, LoopPoint p.recording start m₀ read s m ∧ AllAskedFor p.recording start m₀ read s.dev.2 := by
+  have laws := public_poll_step_laws p.recording
+  have quiet {a b : p.recording.State} (events) (none_ : PublicNoDevice a b events) (frame : Slice U8) :
+      .received frame ∉ events := by rw [none_.1]; exact List.not_mem_nil
+  refine ⟨fun turn ⟨m, cur, asks⟩ => ?_, fun called ⟨m, cur, asks⟩ => ?_, fun called ⟨m, cur, asks⟩ => ?_⟩
+  · have ran := laws.lookups turn m cur.reached cur.synced
+    cases turn with
+    | turn =>
+      obtain ⟨next, cur', -⟩ := cur.ran ran quiet (fun _ _ more => more.1) (.refl _)
+      exact ⟨next, cur', asks⟩
+    | told _ _ above =>
+      obtain ⟨_, _, told, -, rfl⟩ := StackEffect.socket_unblocked_ran above
+      have rows : TcpLayerTopJoin.RowsKept _ _ _ := .of_unblocked p.storage.tcpLayer .refl .of_walk told
+      obtain ⟨next, cur', -⟩ := cur.ran ran quiet (fun _ _ more => more.1) rows.holders
+      exact ⟨next, cur', asks⟩
+  · obtain ⟨_, _, ran, kept, -⟩ := TcpTop.held_text_waits_step (cur.reached.tcpLive cur.synced).1 _
+    obtain rfl := Library.ok_inj (called.symm.trans ran)
+    obtain ⟨next, cur', -⟩ := cur.ran (laws.textWaits called m cur.reached cur.synced) quiet (fun _ _ more => more.1)
+      kept.holders
+    exact ⟨next, cur', asks⟩
+  · obtain ⟨next, cur', -⟩ := cur.ran (laws.runTimers called m cur.reached cur.synced) quiet (fun _ _ more => more.1)
+      (TcpLayerTopJoin.RowsKept.of_run_timers p.storage.tcpLayer called).holders
+    exact ⟨next, cur', asks⟩
 
 /-- **The asks of an egress loop**, from a point of the call. -/
 theorem LoopPoint.loop {out : p.recording.State} {now : time.Instant} {isIp udpEmpty marked changed : Bool}
@@ -375,7 +390,7 @@ theorem LoopPoint.loop {out : p.recording.State} {now : time.Instant} {isIp udpE
           ((pull_phase_tcp_polled (reads := 0#u64) p.storage.tcpLayer.rows p.storage.tcpEntries
             cur.reached.lower.maxTime pulled).1.numbers p.storage.tcpLayer).holders
         ⟨next, cur', asks⟩
-      textWaits := fun ⟨_, cur, asks⟩ called => have ⟨next, cur'⟩ := cur.textWaits called; ⟨next, cur', asks⟩ }
+      ends := LoopPoint.ends }
   exact (kept.loop ⟨m, cur, asks⟩ run).choose_spec.2
 
 end Loop

@@ -35,7 +35,8 @@ private theorem ip_told {ip : StackEffect.StackIp p.R p.MB} (lookups : Lookups)
       exact ⟨ip_unblocked_keeps_now run, next⟩
   have alone : LowerAlone [] [] := ⟨⟨rfl, rfl⟩, rfl, rfl⟩
   refine .lower_alone (owed := ⟨ip⟩) (applied := m.applied) (target := m.linkTarget) (le := []) (ie := []) at_ ?_ alone
-    rfl rfl rfl rfl nofun nofun (by rw [List.append_nil]; exact .refl _ _) (by rw [List.append_nil]; exact .refl _ _) nofun
+    rfl rfl rfl rfl (List.forall_mem_nil _) (List.forall_mem_nil _)
+    (by rw [List.append_nil]; exact .refl _ _) (by rw [List.append_nil]; exact .refl _ _) nofun
     ⟨synced, (ipOwedOutputs_append _ _).trans (List.append_nil _), alone.units rfl⟩
   have ready := at_.lower.ready
   refine { at_.lower with
@@ -76,7 +77,7 @@ private theorem udp_told {next : p.UdpTable} (run : sockets.udp.UdpSockets.unblo
   have fields := (udp_unblocked_of_run (udpRowsOkOfLawful p.storage.udpLayer.rows) since.state.body.count told).1.fields
   have aged : UdpTableAged p.udp before.sockets.udp { before.sockets.udp with udp := layer } :=
     .of_rows rfl rfl rfl (udpUnblocked_aged p.storage.udpLayer told)
-  exact (at_.udpStep (synced.withUdp (by rw [fields]; rfl)) (items := []) nofun after (List.append_nil _).symm
+  exact (at_.udpStep (synced.withUdp (by rw [fields]; rfl)) (items := []) (List.forall_mem_nil _) after (List.append_nil _).symm
     (aged.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows)
     (aged.rooms p.storage.udpEntries at_.udp.rooms) (·.resolve_right nofun)
     (.of_entries rfl fun _ => rfl)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩
