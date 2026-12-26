@@ -27,11 +27,4 @@ theorem header_len {s s' : ArrayLink} {request : fictionet_interface_packets.Fra
   | v4 _ eth _ send => cases send; rw [eth]; exact LinkConstants.header_val
   | v6 _ _ eth _ send => cases send; rw [eth]; exact LinkConstants.header_val
 
-/-- The same for the header that `prepare_header` gives, which `header` and `send_to` answer from. -/
-theorem prepare_header_len {s s' : ArrayLink} {request : fictionet_interface_packets.Frame U32}
-    {hd : fictionet_core.layer.Header (Std.Array U8 6#usize)}
-    (ran : Link.prepare_header Mem s request = ok (.Now hd, s')) :
-    hd.len.val = match s.medium with | .Ethernet => 14 | .Ip => 0 :=
-  header_len (LinkEffect.send_to_header_now Mem s s' request hd.len hd.least hd.requested ran).2
-
 end LinkLayerTop

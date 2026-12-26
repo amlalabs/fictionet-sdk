@@ -1,3 +1,4 @@
+import LinkLayer.Top.PreparedReady
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerState
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollLowerPrepare
@@ -35,7 +36,7 @@ theorem prepare_link_native {s mid : Stack R MB} {plan : Option tx.LinkPlan}
     cases Library.ok_inj run
     exact ⟨none, by rw [fields.1]; exact prepared, rfl, fields.2⟩
   | some hd =>
-    have least := link_prepare_least_zero s.link link s.last_now hd prepared
+    have least := LinkLayerTop.prepared_least_zero prepared
     have fits : ¬ hd.len < hd.least := by rw [least]; exact Nat.not_lt_zero _
     simp only [fits, ↓reduceIte] at run
     cases Library.ok_inj run

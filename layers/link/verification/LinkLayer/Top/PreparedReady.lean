@@ -41,4 +41,17 @@ theorem prepared_ready {header} (ran : linkLayer.prepare s now = ok (some header
   | due _ _ _ _ _ _ _ tail => exact .inr (asked tail)
   | idle _ _ _ _ tail => exact .inr (asked tail)
 
+/-- A frame `prepare` gives is whole: it asks for no padding. -/
+theorem prepared_least_zero {header} (ran : linkLayer.prepare s now = ok (some header, ready)) :
+    header.least = 0#usize := by
+  have asked {t : ArrayLink} {until_ : U64} (tail : PrepareArp Mem until_ t (some header) ready) :
+      header.least = 0#usize := by
+    cases tail with | request _ run =>
+    cases (request_header_effect Mem _ _ _).mp run with | scanned _ _ scan =>
+    rw [scan.ready_of_some.2.1]
+  cases (prepare_effect Mem s now _ _).mp ran with
+  | owed | nd => rfl
+  | due _ _ _ _ _ _ _ tail => exact asked tail
+  | idle _ _ _ _ tail => exact asked tail
+
 end LinkLayerTop

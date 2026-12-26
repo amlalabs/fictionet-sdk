@@ -1,3 +1,4 @@
+import LinkLayer.Top.WantRetry
 import LinkLayer.Top.Called.TakesKnown
 import StackProofs.Top.Glue.PollConfiguredBoundaryLessons
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
@@ -57,20 +58,6 @@ private theorem link_header_short {link headed : StackDriven.LinkState} {rq : fi
   | v4 _ _ _ four => cases four; simp [LinkEffect.resolvedHeader, fictionet_layer_link.HEADER]
   | v6 _ _ _ _ sixth => cases sixth; simp [LinkEffect.resolvedHeader, fictionet_layer_link.HEADER]
 
-/-- `want_retry` is `want`, and the deadline read after it. -/
-private theorem want_retry_returns {link waiting : StackDriven.LinkState} {now wake : U64}
-    {rq : fictionet_interface_packets.Frame U32} (want : linkTakes.LayerInst.want link now rq = ok waiting)
-    (wakes : linkTakes.LayerInst.wake waiting = ok wake) :
-    ∃ retry, linkTakes.LayerInst.want_retry link now rq = ok (some retry, waiting) := by
-  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want _ link now rq = _ at want
-  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake _ waiting = _ at wakes
-  change ∃ retry, fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry _ link now rq = _
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
-  rw [want, Std.bind_ok, wakes, Std.bind_ok]
-  split
-  · split <;> exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
-
 /-- IP keeps the time to try again. -/
 private theorem deferred_for_returns {ip : StackDriven.IpState R MB} {l h} {now : U64} (retry : layer.Retry)
     (live : IpNativeUnifiedRel cfg e4 g4 g6 six ctor ip l h) :
@@ -126,7 +113,8 @@ theorem prepare_lower_ip_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB
     | Later =>
       obtain ⟨waiting, _, want, waitingLive, _⟩ := pack.m₁.want s.last_now unit.requested headedLive
       obtain ⟨wake, wakes, _⟩ := pack.m₁.wake waitingLive
-      obtain ⟨retry, retries⟩ := want_retry_returns want wakes
+      obtain ⟨retry, retries⟩ : ∃ retry, linkTakes.LayerInst.want_retry headed s.last_now unit.requested =
+          ok (some retry, waiting) := ⟨_, LinkLayerTop.want_retry_of_want StackEffect.Tx.linkMem want wakes⟩
       obtain ⟨asked, first, _, asks, askedLive, askedIp⟩ : ∃ asked first lw,
           StackEffect.Tx.askRetry { s with link := headed, ip } unit.requested = ok (asked, some first) ∧
           pack.Rel₁ asked.link lw lh ∧ asked.ip = ip := by

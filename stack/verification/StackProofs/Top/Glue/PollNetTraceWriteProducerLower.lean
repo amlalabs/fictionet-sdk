@@ -1,3 +1,4 @@
+import LinkLayer.Top.PreparedReady
 import LinkLayer.Top.Written
 import Batteries.Tactic.OpenPrivate
 import StackProofs.Top.Glue.PollNetTraceWriteProducer
@@ -88,7 +89,7 @@ private theorem prepare_link_plan {s mid : Stack R MB} {plan : tx.LinkPlan}
   cases next with
   | none => cases (Library.ok_pair_inj run).1
   | some unit =>
-    have least := link_prepare_least_zero _ _ _ _ prepared
+    have least := LinkLayerTop.prepared_least_zero prepared
     have long : ¬ unit.len < unit.least := by rw [least]; scalar_tac
     simp only [long, ↓reduceIte] at run
     cases (Library.ok_pair_inj run).1; rfl
