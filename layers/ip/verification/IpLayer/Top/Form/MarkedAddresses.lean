@@ -49,7 +49,7 @@ private theorem marked_of_report {six : Whole.Six} {ev : Whole.Ev} (marked : Mar
       · rw [ite_eq_right ‹_›] at assigned
         exact .inl ⟨entry, there, named, assigned⟩
     | duplicate | invalid =>
-      exact .inl (flagged (fun _ => by split <;> rfl) (fun _ => by split <;> first | nofun | exact id) marked)
+      exact .inl (flagged (fun _ => by split <;> rfl) (fun _ => by split <;> first | exact id | exact (absurd · Bool.false_ne_true)) marked)
     | deprecated | preferred =>
       exact .inl (flagged (fun _ => by split <;> rfl) (fun _ => by split <;> exact id) marked)
   | _ => exact .inl marked
@@ -87,7 +87,7 @@ theorem IpNativeRoutedStep.marked {e : IpNativeRoutedEv} (step : IpNativeRoutedS
       have table : st'.q.six = six := by rcases moved with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
       rw [table, made] at marked
       exact (marked_of_report marked).imp_right fun is => by rw [is]; exact List.mem_singleton_self _
-    | _ => exact .inl (kept (IpEvolvedMove.keeps_table (by simp) (by simp) (by simp) step).1)
+    | _ => exact .inl (kept ((IpEvolvedStep.move step).keeps_table (by simp) (by simp) (by simp)).1)
 
 /-- An address marked after the steps `more`, and not before them, was reported in them. -/
 theorem marked_of_runs {more : List IpNativeRoutedEv} (runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) more st')
