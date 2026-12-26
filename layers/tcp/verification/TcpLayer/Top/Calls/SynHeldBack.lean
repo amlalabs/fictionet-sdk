@@ -71,7 +71,7 @@ theorem dial_ended (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) 
   have over := ended_of_closed ((List.mem_append.mp inLog).resolve_right (by simp))
   obtain ⟨_, -, -, trace⟩ := record.2.2.2.2.2.2.2.2 z member
   have proto : proj (entries z.log) = proj (entries front) ++ [.received y] := by
-    rw [whole, Uniq.entries_append, proj_append]; rfl
+    rw [whole, Uniq.entries_append, SendStream.proj_append]; rfl
   exact Bool.eq_false_iff.mp (Uniq.ended_prefix_false (proto ▸ trace.2.2.2.2.1) (List.cons_ne_nil _ _)) over
 
 /-- **A SYN that a connection has as sent is no reset owed for a segment.** -/
@@ -98,8 +98,5 @@ theorem TcpRel.lost_syn (rel : TcpRel mem laws config key cookieKey deviceMtu s 
   obtain ⟨-, _, -, -, _, -, -, -, -, due⟩ := rel
   exact ⟨fun _ _ here => (due _ here).imp_right (.imp_right fun short => short syn), fun _ _ _ here => due _ here syn⟩
 
-#print axioms dial_ended
-#print axioms no_owed_reset
-#print axioms TcpRel.lost_syn
 
 end TcpTop

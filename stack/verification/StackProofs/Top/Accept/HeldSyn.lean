@@ -66,6 +66,5 @@ theorem held_syn4 (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g
     omega
   | _ => exact back.elim
 
-#print axioms held_syn4
 
 end StackAccept
