@@ -186,10 +186,7 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
       rwa [List.append_nil] at whole
     cases went with
     | Sent => cases Library.ok_inj run; exact (afterTurn.map (alone (by exact nofun))).tells .inl
-    | Full => cases Library.ok_inj run; exact (stopped.map (alone (by exact nofun))).tells .inl
-    | Nothing =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run; exact (stopped.map (alone (by exact nofun))).tells .inl
+    | Full | Nothing => cases Library.ok_inj run; exact (stopped.map (alone (by exact nofun))).tells .inl
     | Retry =>
       have joined (x y : List (IpStepMade p.R p.MB p.TransportTurn)) (made : TurnSteps p isIp now due waits prior clockedState x)
           (low : LowerSteps p now ⟨iface1, dev1, sockets1⟩ y) : RoundSteps p isIp udpEmpty tcpIdle now start prior (x ++ y) :=

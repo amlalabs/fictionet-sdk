@@ -249,10 +249,7 @@ private theorem egress_round_polled {isIp udpEmpty tcpIdle : Bool} {s : State} {
       refine ⟨this.clock, fun bound => TcpSocketsPolled.trans ?_ (this.tcp bound)⟩
       exact .of_host rfl rfl rfl (fun _ => .refl _) (fun _ => rfl) id fun _ same => ⟨same, .refl _⟩
     cases went with
-    | Sent | Full => cases Library.ok_inj round; exact h1
-    | Nothing =>
-      obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
-      cases Library.ok_inj round; exact h1
+    | Sent | Full | Nothing => cases Library.ok_inj round; exact h1
     | Retry =>
       obtain ⟨⟨lower, st2, dev2⟩, lowerStep, round⟩ := Library.bind_ok_inv round
       simp only [uncurry_apply_pair] at round

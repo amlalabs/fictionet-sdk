@@ -80,11 +80,7 @@ theorem coldWildcardMany_egress_round_of_native_calls
     simp only [Std.uncurry_apply_pair] at run
     have afterTurn := laws.turn turned initial
     cases went with
-    | Sent | Full =>
-      cases Library.ok_inj run
-      exact afterTurn
-    | Nothing =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    | Sent | Full | Nothing =>
       cases Library.ok_inj run
       exact afterTurn
     | Retry =>

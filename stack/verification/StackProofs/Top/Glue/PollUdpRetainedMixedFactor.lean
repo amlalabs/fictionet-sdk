@@ -63,10 +63,7 @@ private theorem egressRound_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time
     have hFr1 : UdpSocketsPollFrame udp s.sockets.udp sock1.udp :=
       turn_pollFrame udpRows (set := { s.sockets with tcp := { s.sockets.tcp with now := tick } }) hRead hTurn
     cases went with
-    | Sent | Full =>
-      cases Library.ok_inj hRound; exact hFr1
-    | Nothing =>
-      obtain ⟨_, _, hRound⟩ := Library.bind_ok_inv hRound
+    | Sent | Full | Nothing =>
       cases Library.ok_inj hRound; exact hFr1
     | Retry =>
       obtain ⟨⟨low, st1, dev2⟩, _, hRound⟩ := Library.bind_ok_inv hRound

@@ -174,7 +174,6 @@ private theorem round_kept {isIp udpEmpty tcpIdle : Bool} {s : State} {before : 
     cases went with
     | Sent => cases Library.ok_inj run; exact ⟨marks, fun _ => rfl⟩
     | Nothing =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run; exact ⟨marks, fun set_ => by rw [last.bit set_, Bool.true_or]⟩
     | Full => cases Library.ok_inj run; exact ⟨marks, last.bit⟩
     | Retry =>
@@ -265,7 +264,6 @@ private theorem round_no_pull {isIp udpEmpty tcpIdle : Bool} {s : State} {result
     cases went with
     | Sent => cases Library.ok_inj run; rfl
     | Nothing =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       intro quiet
       obtain ⟨rfl, rests⟩ := Bool.or_eq_false_iff.mp quiet

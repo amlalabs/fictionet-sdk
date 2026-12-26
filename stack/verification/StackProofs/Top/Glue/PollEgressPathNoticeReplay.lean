@@ -189,11 +189,7 @@ theorem egress_round_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
     simp only [Std.uncurry_apply_pair] at hRound
     obtain ⟨ht1, hu1⟩ := turn_keeps_too_big hTurn
     cases went with
-    | Sent | Full =>
-      cases Library.ok_inj hRound
-      exact ⟨ht1, hu1⟩
-    | Nothing =>
-      obtain ⟨_, _, hRound⟩ := Library.bind_ok_inv hRound
+    | Sent | Full | Nothing =>
       cases Library.ok_inj hRound
       exact ⟨ht1, hu1⟩
     | Retry =>

@@ -120,10 +120,7 @@ private theorem egress_round_marks {isIp udpEmpty tcpIdle : Bool} {now : time.In
       refine TcpRoomMarksSame.trans ?_ last
       exact ⟨rfl, rfl, rfl, id⟩
     cases went with
-    | Sent | Full => cases Library.ok_inj run; exact first
-    | Nothing =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run; exact first
+    | Sent | Full | Nothing => cases Library.ok_inj run; exact first
     | Retry =>
       obtain ⟨⟨low, st1, dev2⟩, _, run⟩ := Library.bind_ok_inv run
       simp only [Std.uncurry_apply_pair] at run

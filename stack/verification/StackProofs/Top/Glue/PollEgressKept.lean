@@ -180,10 +180,7 @@ private theorem round {s : State} {prior : Bool} {went : EgressAdvance State} (a
     simp only [uncurry_apply_pair] at run
     cases went with
     | Sent => cases Library.ok_inj run; exact after
-    | Full => cases Library.ok_inj run; exact kept.here after
-    | Nothing =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run; exact kept.here after
+    | Full | Nothing => cases Library.ok_inj run; exact kept.here after
     | Retry =>
       obtain ⟨⟨lower, stack, dev'⟩, step, run⟩ := Library.bind_ok_inv run
       have low := kept.lower (kept.here after) step

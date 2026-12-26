@@ -127,8 +127,7 @@ theorem round (keep : EgressStepsKeep Q isIp driver now tcp udp) {start : State}
   simp only [uncurry_apply_pair] at ran
   have holds := keep.turn turned holds
   cases went with
-  | Sent | Full => cases Library.ok_inj ran; exact holds
-  | Nothing => obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran; cases Library.ok_inj ran; exact holds
+  | Sent | Full | Nothing => cases Library.ok_inj ran; exact holds
   | Retry =>
     obtain ⟨⟨lower, _, _⟩, stepped, ran⟩ := Library.bind_ok_inv ran
     simp only [uncurry_apply_pair] at ran

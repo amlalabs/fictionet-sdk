@@ -133,10 +133,7 @@ theorem egress_loop_keeps_installed_routes {isIp udpEmpty : Bool}
     · obtain ⟨⟨went, _, _, _, _⟩, hturn, hr⟩ := Library.bind_ok_inv hr; simp only [Std.uncurry_apply_pair] at hr
       obtain ⟨hr1, hcx1, hch1⟩ := hTurn hturn
       cases went with
-      | Sent | Full => cases Library.ok_inj hr; exact ⟨hr1, hcx1, hch1⟩
-      | Nothing =>
-        obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
-        cases Library.ok_inj hr; exact ⟨hr1, hcx1, hch1⟩
+      | Sent | Full | Nothing => cases Library.ok_inj hr; exact ⟨hr1, hcx1, hch1⟩
       | Retry =>
         obtain ⟨⟨lw, _, _⟩, hlow, hr⟩ := Library.bind_ok_inv hr; simp only [Std.uncurry_apply_pair] at hr
         have hr2 := hr1.trans (lower_step_keeps_installed_routes hlow)

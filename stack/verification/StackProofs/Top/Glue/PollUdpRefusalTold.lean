@@ -220,10 +220,7 @@ private theorem round_told {isIp udpEmpty tcpIdle : Bool} {s : State} {changed :
     have last := turn_told turned told
     cases went with
     | Sent => cases Library.ok_inj run; exact last.told nofun
-    | Full => cases Library.ok_inj run; exact .inl (last.told nofun)
-    | Nothing =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run; exact .inl (last.told nofun)
+    | Full | Nothing => cases Library.ok_inj run; exact .inl (last.told nofun)
     | Retry =>
       have last := last.imp id And.right
       obtain ⟨⟨low, _, _⟩, lower, run⟩ := Library.bind_ok_inv run
