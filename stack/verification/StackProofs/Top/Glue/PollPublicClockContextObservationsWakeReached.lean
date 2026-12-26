@@ -6,9 +6,7 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpMtu
 
 `PublicWakeObserved` is the whole observation: the joined deadline, where it
 comes from, and what `poll_at` and `poll_delay` answer at every timestamp, each
-with the interface it was called on. `public_wake_observed_after_calls` proves it
-after any recorded sequence of public calls, and the startup theorem before and
-after the first poll of a builder that has not installed the device MTU yet. -/
+with the interface it was called on. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link fictionet_layer_ip fictionet_layer_udp
@@ -62,33 +60,5 @@ theorem public_wake_observed {s : iface.InterfaceOf R MB} {ss : Socks} (ready : 
   obtain rfl := Library.ok_inj (t1.symm.trans t2)
   obtain rfl := Library.ok_inj (u1.symm.trans u2)
   rw [read, UScalar.eq_of_val_eq (v2.trans v1.symm)]
-
-section Reached
-
-variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ : Type}
-variable {r₁ : Rfc E₁ B₁ U₁ W₁ D₁} {rd₁ : PollLinkReading B₁ U₁ W₁ D₁} {b₁ : Nat}
-variable {bk₁ : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
-variable {Rel₁ : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop}
-variable {sz₁ : fictionet_interface_packets.Frame U32 → Nat → Prop}
-variable {sz₁d : fictionet_interface_frames.Device → Nat → Prop}
-variable {r₂ : Rfc E₂ B₂ U₂ W₂ D₂} {rd₂ : PollIpReading B₂ U₂ W₂ D₂} {b₂ : Nat}
-variable {bk₂ : fictionet_interface_datagrams.PortUnreachable
-  (fictionet_interface_datagrams.Datagram (Slice U8)) → PollIpUp → Prop}
-variable {Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
-variable {sz₂ : fictionet_interface_datagrams.IpSend U32 Unit → Nat → Prop}
-variable {al₂ : Bool} {ev₂ : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
-variable {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
-variable {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpSettleCall TcpSettleAnswer} {b₃ : Nat}
-variable {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ →
-  List (PollTcpEv TcpSettleCall TcpSettleAnswer) → Prop}
-variable {al₃ : Bool} {ev₃ : Option (PollIpUp → Prop)}
-variable {E₄ B₄ U₄ W₄ D₄ : Type}
-variable {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
-variable {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer}
-variable {b₄ : Nat}
-variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List UdpPullHistoryItem → Prop}
-variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
-
-end Reached
 
 end StackGlue.Poll
