@@ -47,6 +47,17 @@ private theorem resolving {a b : ArrayLink} {request answer}
   · exact (Library.ok_pair_inj ran).2.symm
   · pop ran; pop ran; exact (Library.ok_pair_inj ran).2.symm
 
+private theorem asked_keeps_link (K : LinkSendKeeps Kept) {a asked b : Stack R MB} {request answer link}
+    (asks : StackEffect.Tx.ask a a.last_now request = ok asked)
+    (told : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem asked.link request =
+      ok (answer, link))
+    (due : Stack.sync_link_due { asked with link } = ok b) (ready : Kept a.last_now a.link) :
+    Kept b.last_now b.link := by
+  refine sync_link_due_keeps_link due ?_
+  change Kept asked.last_now link
+  rw [resolving told, show asked.last_now = a.last_now by rw [StackEffect.Tx.ask_frame asks]]
+  exact StackEffect.Tx.ask_link asks ready fun _ => K.want ready
+
 theorem prepare_link_keeps_link (K : LinkDrains Kept)
     {a b : Stack R MB} {plan} (ran : tx.Stack.prepare_link a = ok (plan, b))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
@@ -61,33 +72,9 @@ theorem prepare_link_keeps_link (K : LinkDrains Kept)
 
 private theorem prepare_ip (K : LinkDrains Kept) {a b : Stack R MB} {step} (ran : tx.Stack.prepare_ip a = ok (step, b))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
-  rw [StackEffect.Tx.prepare_ip_eq] at ran
-  obtain ⟨⟨unit, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  cases unit with
-  | none => cases (Library.ok_pair_inj ran).2; exact ready
-  | some unit =>
-    simp only [Std.uncurry_apply_pair] at ran
-    obtain ⟨⟨s, l⟩, headed, ran⟩ := Library.bind_ok_inv ran
-    have first := K.header ready headed
-    simp only [Std.uncurry_apply_pair] at ran
-    obtain ⟨_, decided, ran⟩ := Library.bind_ok_inv ran
-    simp only [Std.uncurry_apply_pair] at ran
-    obtain ⟨_, due, ran⟩ := Library.bind_ok_inv ran
-    cases (Library.ok_pair_inj ran).2
-    refine sync_link_due_keeps_link due ?_
-    cases s with
-    | Now _ =>
-      pop decided; pop decided
-      cases (Prod.mk.inj (Library.ok_inj decided)).1; exact first
-    | Later =>
-      obtain ⟨_, asked, decided⟩ := Library.bind_ok_inv decided
-      cases (Library.ok_pair_inj decided).1
-      rcases StackEffect.Tx.askRetry_ran asked with ⟨_, want, rfl⟩ | ⟨rfl, _⟩
-      · exact K.want_retry first want
-      · exact first
-    | Never _ =>
-      pop decided
-      cases (Prod.mk.inj (Library.ok_inj decided)).1; exact first
+  obtain ⟨kept, clock⟩ := StackEffect.Tx.prepare_ip_link (P := Kept a.last_now) ran ready (K.header ready) K.want_retry
+  rw [clock]
+  exact kept
 
 private theorem prepare_lower_ip (K : LinkDrains Kept)
     {a b : Stack R MB} {step} (ran : tx.Stack.prepare_lower_ip a = ok (step, b))
@@ -241,11 +228,7 @@ theorem prepare_tcp_eth_keeps_link (K : LinkSendKeeps Kept) {a b : Stack R MB} {
   | @unresolved _ _ _ _ l _ _ _ sent waits =>
     have first : Kept a.last_now l := K.send_to ready sent
     cases waits with
-    | waits want asked _ due _ =>
-      have second := K.want first want
-      rw [← resolving asked] at second
-      have third := sync_link_due_keeps_link (Kept := Kept) due
-      exact third second
+    | waits asks told _ due _ => exact (asked_keeps_link K asks told due first :)
   | @refused _ _ _ _ l _ _ _ _ sent _ _ =>
     have first : Kept a.last_now l := K.send_to ready sent
     exact first
@@ -309,11 +292,7 @@ theorem prepare_udp_eth_keeps_link (K : LinkSendKeeps Kept) {a b : Stack R MB} {
   | @unresolved _ _ _ _ _ l _ _ _ sent waits =>
     have first : Kept a.last_now l := K.send_to ready sent
     cases waits with
-    | waits want asked _ due _ =>
-      have second := K.want first want
-      rw [← resolving asked] at second
-      have third := sync_link_due_keeps_link (Kept := Kept) due
-      exact third second
+    | waits asks told _ due _ => exact (asked_keeps_link K asks told due first :)
   | @refused _ _ _ _ _ l _ _ _ _ sent _ _ =>
     have first : Kept a.last_now l := K.send_to ready sent
     exact first

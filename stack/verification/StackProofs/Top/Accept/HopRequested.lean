@@ -1,10 +1,11 @@
-import StackProofs.Acceptance.Sent
+import StackProofs.Acceptance.LinkRules
+import StackProofs.Acceptance.Wire
 
 /-! # An IPv4 hop that Link waits for was asked for in a frame that Link made
 
 Link's rules count an ARP request as unanswered in the step that makes its frame, or in the step in which the device
 refuses it for good. The stack never tells Link of such a refusal, so each request that is unanswered on Link's record has
-its frame among those Link made (`waiting_hop_made`), and that frame asks for the hop (`RequestFor.asksFor`).
+its frame among those Link made (`unanswered_made`), and that frame asks for the hop (`RequestFor.asksFor`).
 
 This is so of IPv4 alone. Over IPv6 a hop waits from the moment its entry is made, and its first solicitation may go up to a
 second later. -/
@@ -100,14 +101,6 @@ theorem unanswered_made {c : _root_.Link.Calls.Config} {log : List LinkEvent} {x
     | neighbour address mac => cases step; exact before (List.mem_of_mem_filter waits)
     | dropped address => obtain ⟨-, rfl⟩ := step; exact before waits
 
-/-- **An IPv4 hop that Link waits for was asked for in a frame that Link made.** -/
-theorem waiting_hop_made {s : Settings} {r : Records} {hop : List UInt8} (waits : LinkWaits s r hop) (four : hop.length = 4)
-    (told : ∀ why dropped, .rule (.deviceRefusedOwn why dropped) ∉ r.linkLog) :
-    s.link.bareIp = false ∧ ∃ wire, .frame wire ∈ (linkRules s).madeDown r.linkLog ∧ RequestFor wire hop := by
-  obtain ⟨_, runs, ⟨_, open_⟩ | ⟨_, _, rfl, -⟩⟩ := waits
-  · exact unanswered_made runs told open_ four
-  · simp at four
-
 /-- The frame with these octets asks for the hop, as the whole-stack statement reads a frame. -/
 theorem RequestFor.asksFor {frame : List U8} {hop : List UInt8} (asks : RequestFor (frame.map _root_.Link.ofWire) hop) :
     AsksFor .Ethernet frame hop := by
@@ -124,8 +117,5 @@ theorem RequestFor.asksFor {frame : List U8} {hop : List UInt8} (asks : RequestF
   refine ⟨rfl, .inl ⟨two type, two op, ?_⟩⟩
   rw [← target, ← List.map_drop, ← List.map_take]
   rfl
-
-#print axioms waiting_hop_made
-#print axioms RequestFor.asksFor
 
 end StackAccept
