@@ -156,10 +156,10 @@ theorem stack_configure_link_preserves_disabledV6EthConfigRel {R MB : Usize}
 /-- The IPv6 address rows of a Link under `DisabledV6EthConfigRel`. -/
 theorem _root_.LinkLayerForm.DisabledV6EthConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
     {l : List LinkConfigEv} {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s l h) :
-    s.nd.own_len.val ≤ 4 ∧ ((heldOwn s).map nd.Own.address).Nodup := by
+    s.nd.own_len.val ≤ 4 ∧ ((LinkAddress6.held6 s).map nd.Own.address).Nodup := by
   obtain ⟨_, body⟩ := rel
   have empty := body.inv.nd_empty.own_len_zero
-  exact ⟨by rw [empty]; exact Nat.zero_le _, by rw [heldOwn, empty]; exact List.nodup_nil⟩
+  exact ⟨by rw [empty]; exact Nat.zero_le _, by rw [LinkAddress6.held6, empty]; exact List.nodup_nil⟩
 
 #print axioms configure_loop0_preserves_disabledV6EthConfigRel
 #print axioms configure_loop1_preserves_disabledV6EthConfigRel

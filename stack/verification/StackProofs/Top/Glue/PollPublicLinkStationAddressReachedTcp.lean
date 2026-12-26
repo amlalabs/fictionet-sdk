@@ -1,3 +1,5 @@
+import FictionetStack.Groups.tx_EthPlan
+import StackProofs.Effect.Stack.SyncLinkDue
 import LinkLayer.Top.Written
 import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedOctets
 

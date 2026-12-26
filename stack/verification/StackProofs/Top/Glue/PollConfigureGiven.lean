@@ -29,7 +29,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- The addresses of the IPv6 rows Link holds. -/
-def heldAddrs6 (link : StackDriven.LinkState) : List U128 := (heldOwn link).map nd.Own.address
+def heldAddrs6 (link : StackDriven.LinkState) : List U128 := (LinkAddress6.held6 link).map nd.Own.address
 
 /-- Link holds the IPv4 addresses of `a`, each once, and the broadcasts of their networks, both in order, and the IPv6
 addresses of `a` and no other. -/
@@ -70,15 +70,15 @@ private theorem own_place_missing (called : LinkCalled .DEFAULT False link) {add
     slot = link.nd.own_len ↔ address ∉ heldAddrs6 link := by
   have missing := LinkAddress6.own_place_missing_iff (address := address) called.own_len
   rw [← ok.injEq, ← place]
-  exact missing.trans (by simp only [heldAddrs6, heldOwn, List.mem_map, not_exists, not_and, ne_eq])
+  exact missing.trans (by simp only [heldAddrs6, LinkAddress6.held6, List.mem_map, not_exists, not_and, ne_eq])
 
 /-- An install of an address a host may hold, with a place free, puts it behind the others. -/
 private theorem request_install_held (called : LinkCalled .DEFAULT False link) {now : U64} {address : U128}
     (on : 1280 ≤ link.device_mtu.val) (usable : 1 < address.val ∧ address.val / 2 ^ 120 ≠ 0xff)
-    (absent : address ∉ heldAddrs6 link) (room : (heldOwn link).length < 4)
+    (absent : address ∉ heldAddrs6 link) (room : (LinkAddress6.held6 link).length < 4)
     (ran : discovery.Link.request linkMem link now (.Install address false none none) = ok next) :
     heldAddrs6 next = heldAddrs6 link ++ [address] := by
-  have length : (heldOwn link).length = link.nd.own_len.val :=
+  have length : (LinkAddress6.held6 link).length = link.nd.own_len.val :=
     (List.length_take ..).trans (Nat.min_eq_left (called.own_len.trans_eq link.nd.own.property.symm))
   have made := LinkAddress6.install_missing_held called.own_len called.own_distinct
     (fun row mem same => absent (List.mem_map.mpr ⟨row, mem, same⟩)) ran
