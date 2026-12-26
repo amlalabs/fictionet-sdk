@@ -6,7 +6,6 @@ public import FictionetCore.Groups.entropy_Stream
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Solicit
-public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.unheld_Lost
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
@@ -14,14 +13,13 @@ public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.elapsed
 public import FictionetLayerLink.Groups.nd_Nd_drop_router_loop
-public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_Nd_routers_len
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
-public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.discovery_Link_routers_changed
 public import FictionetLayerLink.Groups.discovery_Link_neighbour_timer
+public import FictionetLayerLink.Groups.discovery_Link_unsendable6
 public import FictionetLayerLink.Groups.discovery_Link_dad_timer
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -141,54 +139,13 @@ def discovery.Link.timers_loop1
           | nd.Solicit.Nothing => ok (nd.Solicit.Nothing, true)
           | nd.Solicit.Multicast => ok (nd.Solicit.Multicast, false)
           | nd.Solicit.Unicast => ok (nd.Solicit.Unicast, false)
-        let i1 ← nd.Nd.assigned_source memoryMemoryInst self.nd
-        if (¬ b) && (i1 = 0#u128)
-        then
-          let (s2, as_mut_back) ←
-            memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
-              self.nd.cache
-          let (entry, index_mut_back) ← Slice.index_mut_usize s2 place
-          let i2 ← lift (core.num.U8.saturating_add entry.sent 1#u8)
-          let b1 ←
-            match n.entry.reach with
-            | nd.Reach.Incomplete => ok true
-            | nd.Reach.Reachable => ok false
-            | nd.Reach.Stale => ok false
-            | nd.Reach.Delay => ok false
-            | nd.Reach.Probe => ok true
-          let (i3, back) ←
-            if b1
-            then
-              do
-              let i4 ←
-                lift (core.num.U64.saturating_add now self.nd.retrans_ms)
-              let i5 ← discovery.active_at i4
-              ok (i5, fun s3 => s3)
-            else ok (entry.deadline, fun s3 => s3)
-          let s3 :=
-            index_mut_back
-              {
-                entry
-                  with
-                  since := now,
-                  deadline := i3,
-                  sent := i2,
-                  want_ns := nd.Solicit.Nothing
-              }
-          let s4 := back s3
-          let t := as_mut_back s4
-          ok { self with nd := { self.nd with cache := t } }
-        else
-          let b1 ←
-            match s1 with
-            | nd.Solicit.Nothing => ok true
-            | nd.Solicit.Multicast => ok false
-            | nd.Solicit.Unicast => ok false
-          if b1 && (n.deadline <= now)
+        let self2 ←
+          if b && (n.deadline <= now)
           then
             discovery.Link.neighbour_timer memoryMemoryInst self now
               { n with want_ns := s1 }
           else ok self
+        discovery.Link.unsendable6 memoryMemoryInst self2 now place
       else ok self
     let place1 ← place + 1#usize
     discovery.Link.timers_loop1 memoryMemoryInst self1 now place1

@@ -406,7 +406,7 @@ fn a_new_neighbour_is_looked_up_at_once_after_eight_others() {
 
 /// The one that lost its place was asked for at 5000 ms: "A node MUST NOT
 /// send Neighbor Solicitations to the same neighbor more frequently than once
-/// every RetransTimer milliseconds" (RFC 4861 section 7.3.3).
+/// every `RetransTimer` milliseconds" (RFC 4861 section 7.3.3).
 #[test]
 fn a_neighbour_that_lost_its_place_is_not_asked_again_within_a_second() {
     let mut link = Link::new();
@@ -459,4 +459,86 @@ fn a_new_neighbour_waits_for_no_time_at_which_none_was_asked_for() {
     assert_eq!(link.send(47), []);
     assert_eq!(link.poll(6139), []);
     assert_eq!(link.poll(6140), [Sent::Lookup(47)]);
+}
+
+/// Withdraws our address at `gone` and sets it again at `back`, polling every
+/// 10 ms until it is assigned, and answers what was looked up in between.
+fn readdress(link: &mut Link, gone: i64, back: i64) -> Vec<Sent> {
+    let ours = IpCidr::new(IpAddress::from(core::net::Ipv6Addr::from(address(1))), 64).unwrap();
+    let mut went = vec![];
+    for ms in (gone..back).step_by(10) {
+        link.poll(ms - 10);
+        if ms == gone {
+            link.net.set_ip_addrs(&[]).unwrap();
+        }
+        went.extend(link.poll(ms));
+    }
+    link.net.set_ip_addrs(&[ours]).unwrap();
+    // The test of the address takes `RetransTimer` (RFC 4862 section 5.4).
+    for ms in (back..back + 1000).step_by(10) {
+        went.extend(link.poll(ms));
+    }
+    went
+}
+
+/// Polls every 10 ms for five seconds and answers when `host` was looked up.
+fn lookups(link: &mut Link, host: u8) -> Vec<i64> {
+    let mut at = vec![];
+    for ms in (link.now..link.now + 5000).step_by(10) {
+        if link.poll(ms).contains(&Sent::Lookup(host)) {
+            at.push(ms);
+        }
+    }
+    at
+}
+
+/// RFC 4861 section 7.2.2: "If no Neighbor Advertisement is received after
+/// `MAX_MULTICAST_SOLICIT` solicitations, address resolution has failed." Our
+/// address is withdrawn after the first and set again before the second is
+/// due. The second goes as soon as the address is assigned, the third
+/// `RetransTimer` later: one that could not go is not counted.
+#[test]
+fn a_lookup_sends_its_three_solicitations_though_the_address_went_away() {
+    for back in [5740, 5900, 6500] {
+        let mut link = Link::new();
+        link.poll(5720);
+        assert_eq!(link.send(11), [Sent::Lookup(11)]);
+        assert_eq!(readdress(&mut link, 5730, back), []);
+        assert_eq!(lookups(&mut link, 11), [back + 1000, back + 2000]);
+    }
+}
+
+/// The address is gone when the second is due, so the lookup ends. It is not
+/// remembered as failed: a packet starts a new one, with three solicitations.
+#[test]
+fn a_lookup_that_ended_for_want_of_an_address_is_begun_again() {
+    let mut link = Link::new();
+    link.poll(5720);
+    assert_eq!(link.send(11), [Sent::Lookup(11)]);
+    assert_eq!(readdress(&mut link, 5730, 6800), []);
+    link.poll(7800);
+    assert_eq!(link.send(11), [Sent::Lookup(11)]);
+    link.now += 10;
+    assert_eq!(lookups(&mut link, 11), [8800, 9800]);
+}
+
+/// The last address is gone for good. The lookup ends, and after that the host
+/// has nothing to wake for.
+#[test]
+fn a_lookup_ends_when_the_last_address_is_gone() {
+    let mut link = Link::new();
+    link.poll(5720);
+    assert_eq!(link.send(11), [Sent::Lookup(11)]);
+    link.poll(5730);
+    link.net.set_ip_addrs(&[]).unwrap();
+    assert_eq!(link.poll(5730), []);
+    let mut woken = vec![];
+    while let Some(at) = link.net.poll_at(Instant::from_millis(link.now)) {
+        let at = at.total_millis();
+        assert!(at > link.now, "at {} poll_at names {at}", link.now);
+        woken.push(at);
+        assert!(woken.len() < 50, "{woken:?}");
+        assert_eq!(link.poll(at), []);
+    }
+    assert_eq!(woken[0], 6720, "the second solicitation is due");
 }

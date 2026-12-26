@@ -14,8 +14,7 @@ public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.discovery_active_at
-public import FictionetLayerLink.Groups.discovery_Link_ns_ready_at
+public import FictionetLayerLink.Groups.discovery_Link_ns_due
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -98,16 +97,16 @@ def discovery.Link.next_due_loop1
         let due2 ← if n.deadline < due
                      then ok n.deadline
                      else ok due
-        let b ←
+        let (s2, b) ←
           match n.want_ns with
-          | nd.Solicit.Nothing => ok true
-          | nd.Solicit.Multicast => ok false
-          | nd.Solicit.Unicast => ok false
+          | nd.Solicit.Nothing => ok (nd.Solicit.Nothing, true)
+          | nd.Solicit.Multicast => ok (nd.Solicit.Multicast, false)
+          | nd.Solicit.Unicast => ok (nd.Solicit.Unicast, false)
         if b
         then ok due2
         else
-          let i33 ←
-            discovery.Link.ns_ready_at memoryMemoryInst
+          let ready ←
+            discovery.Link.ns_due memoryMemoryInst
               {
                 medium := m,
                 receive_limit := i,
@@ -164,8 +163,7 @@ def discovery.Link.next_due_loop1
                 deferred := w1,
                 last_deferral := w2,
                 prior_deferral := w3
-              } n.ns_spaced_from
-          let ready ← discovery.active_at i33
+              } { n with want_ns := s2 }
           if ready < due2
           then ok ready
           else ok due2

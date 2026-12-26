@@ -6,6 +6,7 @@ public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.Link_owe_up
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -59,6 +60,7 @@ def discovery.Link.found_duplicate
       { self with nd := { self.nd with own := t1, generation := i } }
       (OwedUp.Address (fictionet_interface_packets.AddressReport.Duplicate
       o.address false))
-  ok self1
+  let i1 ← discovery.Link.next_due memoryMemoryInst self1
+  ok { self1 with due := i1 }
 
 end fictionet_layer_link

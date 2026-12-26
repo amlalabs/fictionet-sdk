@@ -1,3 +1,4 @@
+import CoreProofs.Lemmas.Loop.Admissible
 import IpLayer.Lemmas.Reassemble.AnyMarkedLoop
 import IpLayer.Lemmas.Reassemble.HoldsFirst
 
@@ -470,6 +471,46 @@ private theorem init_slots_loop_spec (count : Usize) :
     · simp only [hlt, ↓reduceIte]
       have hge : count.val ≤ j.val := by scalar_tac
       exact ⟨s, rfl, rfl, fun i hi hl => hprev i (by omega) hl⟩
+
+private theorem init_slots_loop_free {count : Usize} :
+    ∀ slots j slots', reasm.init_slots_loop slots count j = ok slots' → (∀ slot ∈ slots.val, slot.phase = .Free) →
+      slots'.length = slots.length ∧ ∀ slot ∈ slots'.val, slot.phase = .Free := by
+  apply reasm.init_slots_loop.fixpoint_induct count
+    (motive := fun f => ∀ slots j slots', f slots j = ok slots' → (∀ slot ∈ slots.val, slot.phase = .Free) →
+      slots'.length = slots.length ∧ ∀ slot ∈ slots'.val, slot.phase = .Free)
+  · exact Loop.answers_admissible2 _
+  · intro f ih slots j slots' ran free
+    dsimp only at ran
+    split at ran
+    · obtain ⟨next, wrote, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+      unfold Slice.update at wrote
+      split at wrote
+      · simp at wrote
+      cases Library.ok_inj wrote
+      obtain ⟨length, all⟩ := ih _ _ _ ran fun slot inside => by
+        rw [Slice.from_val] at inside
+        rcases List.mem_or_eq_of_mem_set inside with old | rfl
+        · exact free slot old
+        · unfold reasm.FREE; rfl
+      exact ⟨length.trans (by simp [Slice.length]), all⟩
+    · cases Library.ok_inj ran
+      exact ⟨rfl, free⟩
+
+/-- `init_slots` leaves every slot of the table free. -/
+theorem init_slots_free {slots slots' : Slice reasm.Slot} {count : Usize}
+    (ran : reasm.init_slots slots count = ok slots') :
+    slots'.length = slots.length ∧ ∀ slot ∈ slots'.val, slot.phase = .Free := by
+  unfold reasm.init_slots at ran
+  obtain ⟨_, filled, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, fill, length, value⟩ := slice_fill_slot_ok slots reasm.FREE
+  cases Library.ok_inj (fill.symm.trans filled)
+  obtain ⟨same, free⟩ := init_slots_loop_free _ _ _ ran fun slot inside => by
+    rw [value] at inside
+    rw [List.eq_of_mem_replicate inside]
+    unfold reasm.FREE
+    rfl
+  exact ⟨same.trans length, free⟩
 
 /-- `reasm.Reassembly.new` establishes `ReasmInv mem cfg r []` for any `cfg : HostConfig`
 and any valid layout (`data_max ≤ 65472`, `data_max % 8 = 0`, slices large enough). -/
