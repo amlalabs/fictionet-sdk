@@ -39,7 +39,7 @@ private theorem offer_resting (law : RowsLawful rowOps) {host : Tcp TM B G C O} 
       · rename_i eq; rw [eq]; exact read
       · rfl
     have kept : TcpHostIdle mem { host with rows := back (some row) } :=
-      idle.of_rows mem (.of_agree mem agree) rfl rfl id id idle.sound.clock
+      idle.of_rows mem (.of_agree mem agree) rfl rfl id .rfl idle.sound.clock
     let clock : U64 := if now > host.clock then now else host.clock
     have clockVal : clock.val = max now.val host.clock.val := by
       dsimp only [clock]

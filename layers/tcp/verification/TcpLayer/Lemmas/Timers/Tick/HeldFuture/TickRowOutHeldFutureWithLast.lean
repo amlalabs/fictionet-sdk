@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Recoverable.Step
+import TcpLayer.Lemmas.Row.Reads.FinAckOwedOfMono
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Scoreboard
@@ -116,7 +117,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (held : TickHeldDeferred row now)
     (notDue : ¬ DeferredDeadlineDue row now)
-    (notTimeWait : row.state ≠ .TimeWait)
+    (notTimeWait : row.state ≠ .TimeWait) (guard : TcpLayerTopRowReads.IssGuard row)
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -372,8 +373,11 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           rw [heq]
           exact rmi_wake_set w kept
         obtain ⟨w, _, hw⟩ := TcpEffect.settle_exists r2.timers
+        have past : row.send.una ≠ row.send.iss := fun start => nomatch held.1.timer_held.symm.trans
+          (guard ((hRows.syn_una_iss_sync at_ row hslot hft).2 start) start).1
         have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := [e0]) (cs' := newCs)
-          (inc := inc) (inc' := inc') bR bM eR eM hB hftI hunaI keptIdleFields.owes (Or.inr hdeadI) hr2 hw
+          (inc := inc) (inc' := inc') bR bM eR eM hB hftI hunaI
+          (by rw [keptIdleFields.send]; exact past) keptIdleFields.owes (Or.inr hdeadI) hr2 hw
           (by rw [hid]; exact hcs) (by rw [hid]; exact newLast) rfl hpr hlog trivial
           rowClock.le (hretI.1.trans rowClock.ge) (by exact_flag hno')
           (fun mask' heq => by rw [hid]; exact hrm2 mask' heq w)).1
@@ -498,7 +502,7 @@ theorem tick_row_out_held_future_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (held : TickHeldDeferred row now)
     (notDue : ¬ DeferredDeadlineDue row now)
-    (notTimeWait : row.state ≠ .TimeWait)
+    (notTimeWait : row.state ≠ .TimeWait) (guard : TcpLayerTopRowReads.IssGuard row)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -522,7 +526,7 @@ theorem tick_row_out_held_future_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     row1.generation = row.generation ∧ row1.state = row.state ∧ SlotSome mem s' at_ row1 := by
   obtain ⟨kept, atNow, own, timed, records, gen, _, state⟩ :=
     tick_row_held_future_rel_with_last rel hR hRows oldNotBefore oldDue clock slot read
-      held notDue notTimeWait run
+      held notDue notTimeWait guard run
   have step : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
