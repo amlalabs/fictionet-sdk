@@ -40,13 +40,14 @@ theorem ip_routes_now_kept : RestKept p isIp now IpRoutesNow where
     have early := at_.clock_early
     unfold IpRoutesNow
     rw [show stack.last_now = s.stack.last_now by rw [same]]
-    refine ⟨by omega, ?_⟩
+    refine ⟨early.trans_le (Nat.div_le_self _ _), ?_⟩
     have asked {o ip} (ran : (StackDriven.Prepare.ipTakes p.R p.MB).LayerInst.prepare s.stack.ip s.stack.last_now = ok (o, ip)) :=
       IpLayerTop.RoutesAt.prepare StackDriven.ipMem_laws at_.lower.ready.ipClock (by omega) ran
     generalize planned : (none : Option tx.LowerStep) = plan at prepared
     cases prepared with
     | idle _ ran => exact asked ran
-    | refused _ ran _ dropped _ => exact (asked ran).unsent StackDriven.ipMem_laws dropped
+    | @refused _ _ _ _ why _ _ ran _ dropped _ =>
+      exact (asked ran).unsent (now := s.stack.last_now) (why := why) StackDriven.ipMem_laws dropped
     | deferred _ ran _ _ _ kept _ _ => exact (asked ran).deferred_for StackDriven.ipMem_laws kept
     | link | ip => cases planned
   tcp := fun at_ on step => by

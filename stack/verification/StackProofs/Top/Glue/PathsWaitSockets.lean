@@ -41,21 +41,21 @@ theorem unblocked {t' : Nat} {Q' : Bool → fictionet_proto_tcp.segment.Network 
 theorem sync {t' : Nat} {Q' : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} {s : p.Iface}
     (run : iface.InterfaceOf.sync_sockets_slow p.tcp p.udp s ss = ok after) : SegmentsPutOff p t' Q' after := by
   obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
-  exact unblocked (ss := { ss with tcp := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } } })
-    (TcpTop.PutOffOnly.at_mtu.mpr put) sync.unblocked
+  refine unblocked (t := t) (Q := Q) ?_ sync.unblocked
+  exact TcpTop.PutOffOnly.at_mtu.mpr put
 
 theorem failed_v6 {now : U64} {hop : U128} (run : (socketUpper p.tcp p.udp).failed_v6 ss now hop = ok after) :
     SegmentsPutOff p t Q after := by
   obtain ⟨_, _, _, failed, -, -, -, same⟩ := socket_failed_v6_eq run
   rw [same]
-  exact TcpTop.PutOffOnly.failed_v6 p.storage.tcpLayer put failed
+  exact TcpTop.PutOffOnly.failed_v6 (now := now) p.storage.tcpLayer put failed
 
 theorem learned {answer} (run : (socketUpper p.tcp p.udp).too_big_taken ss = ok (answer, after)) :
     SegmentsPutOff p t Q after := by
   change sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken p.tcp p.udp ss = ok (answer, after) at run
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken at run
   obtain ⟨⟨lesson, _⟩, learned, run⟩ := Library.bind_ok_inv run
-  have kept := put.learned learned
+  have kept := TcpTop.PutOffOnly.learned put learned
   cases lesson with
   | some => cases (Library.ok_pair_inj run).2; exact kept
   | none =>
@@ -71,9 +71,10 @@ theorem arrive {now : U64} {record answer} (run : (socketUpper p.tcp p.udp).arri
 /-- The transports hand up their reports. -/
 theorem pull {now : U64} (run : sockets.upper.SocketSet.pull_transports p.tcp p.udp ss now = ok after) :
     SegmentsPutOff p t Q after := by
-  obtain ⟨_, _, -, -, steps, -⟩ := socket_pull_transports_calls run
+  obtain ⟨reads, _, -, -, steps, -⟩ := socket_pull_transports_calls run
   unfold SegmentsPutOff at put ⊢
-  generalize ss.tcp.host = host, after.tcp.host = last at steps put
+  generalize ss.tcp.host = host, reads.map (fun r => layer.Pulled.Up r.1) ++ [.Nothing] = pulled,
+    after.tcp.host = last at steps put
   induction steps with
   | nil => exact put
   | cons step _ ih => exact ih (TcpTop.PutOffOnly.pull p.storage.tcpLayer put step)
