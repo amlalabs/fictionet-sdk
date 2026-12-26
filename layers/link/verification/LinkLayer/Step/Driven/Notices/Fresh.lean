@@ -66,7 +66,7 @@ theorem fresh_due {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry
     (place : Apply6Place Mem s s.now address en actions .No true slot sl before s2 same since deadline sent token
       spaced resolved s')
     (ready : LinkReady s → LinkReady s') (absent : ∀ row ∈ s.nd.cache.val, row.address ≠ address) (held : address ≠ 0#u128)
-    (looks : en.reach = .Incomplete) (free : before.address = 0#u128 ∨ ¬ Listed s.nd before.address)
+    (looks : en.reach = .Incomplete) (free : before.address = 0#u128 ∨ ¬ Listed s.nd before.address ∨ before.failed = true)
     (source : noSource s.nd = false) (counted : CacheCounted s) :
     s'.now = s.now ∧ CacheCounted s' ∧ ∃ new : nd.Neighbour6, new.address = address ∧ new.entry = en ∧
       noticesDue s' + placeLeft s.nd s.now before ≤
@@ -95,7 +95,7 @@ theorem fresh_due {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry
   have now := w.kept.now.trans told.kept.now
   refine ⟨now, after, new, named, entry, ?_⟩
   have due := w.due_same_router (told.counted counted).distinct distinct fun router listed =>
-    iff_of_false (fun is => free.elim is.1.1 fun unlisted => unlisted
+    iff_of_false (fun is => free.elim is.1.1 fun free => free.resolve_right (by simp [is.1.2.1])
       (by unfold Listed at listed ⊢; rw [routers] at listed; rw [is.2]; exact listed)) fun is => is.1.2.2 (entry ▸ looks)
   have src2 : noSource s2.nd = noSource s.nd := by
     unfold noSource; rw [told.kept.nd_own, told.kept.nd_own_len]
@@ -124,10 +124,7 @@ theorem fresh_kept {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entr
   obtain ⟨inside, read⟩ := slice_index_ok_bounds _ _ _ place.row
   obtain ⟨row, read', free⟩ := post.found (by simpa using inside)
   obtain rfl := Option.some.inj (read'.symm.trans read)
-  have free : row.address = 0#u128 ∨ ¬ Listed s.nd row.address ∧
-      mayTake claim (placeRankValue row) = true := free.imp_right fun ⟨unlisted, may⟩ => by
-    rw [is_router_spec, ok.injEq, decide_eq_false_iff_not] at unlisted
-    exact ⟨unlisted, may⟩
+  rw [is_router_spec, ok.injEq, decide_eq_false_iff_not] at free
   have steps := fresh_due place ready absent held looks (free.imp_right (·.1)) source
   refine ⟨fun counted => (steps counted).1, fun counted => (steps counted).2.1, fun counted => ?_⟩
   obtain ⟨-, -, new, named, entry, due⟩ := steps counted
@@ -139,7 +136,7 @@ theorem fresh_kept {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entr
   · obtain ⟨lives, live⟩ := not_or.mp idle
     obtain ⟨unlisted, may⟩ := free.resolve_left lives
     have covers := taken_covers ((claim_of_effect Mem _ _ _ _).mp claimed) asks named (by rw [entry]; exact looks)
-      (Bool.eq_false_iff.mpr live) unlisted may
+      (Bool.eq_false_iff.mpr live) (unlisted.resolve_right live) may
     have least := takenLeft_le_placeLeft (n := s.nd) (now := s.now) idle
     simp only [ne_eq, lives, not_false_eq_true, true_and] at due
     omega
