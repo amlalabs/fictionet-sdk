@@ -11,7 +11,7 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
-variable {M A N O N6 R6 D6 Ow OU : Type}
+variable {M A N O N6 R6 D6 Ow OU : Type*}
 
 theorem medium_same {s : Link M A N O N6 R6 D6 Ow OU} {medium : Medium} (is : s.medium = medium) :
     { s with medium } = s := by
