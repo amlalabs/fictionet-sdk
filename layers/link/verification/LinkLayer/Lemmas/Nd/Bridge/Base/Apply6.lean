@@ -166,7 +166,6 @@ private theorem apply6_preserves_quiescent {c : _root_.Link.Calls.Config}
     {s s' : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (addr : U128) (after : Option nd.Entry)
     (hs'_eq : s' = { s with
-      resolution_serial := s'.resolution_serial
       nd := { s.nd with
         cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
         generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
@@ -261,7 +260,6 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
     ∃ s' es q',
       discovery.Link.apply6 Mem s s.now addr after actions confirmed = ok s' ∧
       s' = { s with
-        resolution_serial := s'.resolution_serial
         nd := { s.nd with
           cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
           generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
@@ -619,7 +617,6 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
       ((LinkLayerNdRecv.readActions actions).contains .removeRouter = true → n1.DefaultRouter d) ∧
       discovery.Link.apply6 Mem s s.now addr after actions confirmed = ok s' ∧
       s' = { s with
-        resolution_serial := s'.resolution_serial
         nd := { s.nd with
           cache := s'.nd.cache
           routers := s'.nd.routers

@@ -408,7 +408,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                   cases hcl : claim <;>
                     simp [hcl, hbf, hbr, LinkEffect.placeRankValue, LinkEffect.mayTake] at takes ⊢
                 have hroom : s2.owed_up_len.val < 32 := hgiveup_room at1 hat1 before hbef_get2 hbnz hbr hbf
-                obtain ⟨s2', qpost⟩ := queue_up_spec s2 (.Unreachable before.address before.resolution) 32#usize
+                obtain ⟨s2', qpost⟩ := queue_up_spec s2 (.Unreachable before.address) 32#usize
                   h12.hs2_ust (by decide) hroom
                 have hgive : discovery.Link.give_up_place Mem s2 before = ok (true, s2') :=
                   (LinkEffect.give_up_place_effect Mem s2 before true s2').mpr

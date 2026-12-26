@@ -43,7 +43,7 @@ private theorem forget6_frames {place : Usize} (run : discovery.Link.forget6 Mem
 
 /-- A row written where the neighbors without one are those of `s`, or one more. -/
 private theorem finish_apply6_frames {row : ArrayLink} {place : Usize} {p : nd.Neighbour6}
-    (run : discovery.Link.finish_apply6 Mem row now place p = ok s') (state : Keeps [.ndNsUnheld, .resolutionSerial] s row)
+    (run : discovery.Link.finish_apply6 Mem row now place p = ok s') (state : Keeps [.ndNsUnheld] s row)
     (asks : asksLeft (spacedAt t s.nd.retrans_ms.val) (s.nd.cache.val.set place.val p) row.nd.ns_unheld ≤ solicitsLeft t s) :
     FramesLe t s s' := by
   have written := finish_apply6_cache_update run
@@ -83,7 +83,7 @@ theorem apply6_frames {address : U128} {after : Option nd.Entry} {actions : nd.A
     obtain rfl := Library.ok_inj (settle.place.symm.trans spec.run)
     obtain rfl := Library.ok_inj ((cache_len_eq s1.nd).symm.trans settle.size)
     cases rest with
-    | absent _ | full _ _ _ | exhaustedFresh | exhaustedUpdate => exact .refl t _
+    | absent _ | full _ _ _ => exact .refl t _
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact give_up_place_frames giveUp
     | forget _ forgotten => exact forget6_frames forgotten
     | @fresh _ _ taken _ before _ _ _ _ _ _ _ _ _ missing _ _ _ placed =>

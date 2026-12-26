@@ -60,7 +60,6 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
     ∃ s' es q',
       discovery.Link.apply6 Mem s s.now address after1 actions confirmed = ok s' ∧
       s' = { s with
-        resolution_serial := s'.resolution_serial
         nd := { s.nd with
           cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
           generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
@@ -152,7 +151,7 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
             rw [hbef_get2] at h; simp only [Array.val_to_slice] at hbef0v; rw [hbef0v]; exact Option.some.inj h.symm
           rw [hbef0_eq] at hbef0
           have hup_nlt : ¬ (h12.s2.owed_up_len < 32#usize) := by scalar_tac
-          have hq_ref : Link.queue_up Mem h12.s2 (.Unreachable before.address before.resolution) 32#usize = ok (false, h12.s2) :=
+          have hq_ref : Link.queue_up Mem h12.s2 (.Unreachable before.address) 32#usize = ok (false, h12.s2) :=
             (LinkEffect.queue_up_effect Mem _ _ _ _ _).mpr (.full (Nat.le_of_not_lt hup_nlt))
           have hgive_ref : discovery.Link.give_up_place Mem h12.s2 before = ok (false, h12.s2) :=
             (LinkEffect.give_up_place_effect Mem h12.s2 before false h12.s2).mpr

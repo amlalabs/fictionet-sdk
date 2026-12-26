@@ -120,7 +120,7 @@ theorem dad_timer_quiescent {c : _root_.Link.Calls.Config} {s : ArrayLink}
 structure TimersLoop0QuiescentPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (at' : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.timers_loop0 Mem s s.now at' = ok
       (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-       s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.resolution_serial, s'.nd.own, s'.nd.own_len,
+       s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
        s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
        s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
        s'.nd.link_mtu, s'.nd.dad_transmits,
@@ -465,11 +465,11 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       let p0 : nd.Neighbour6 :=
         if moved || re_solicit then
           { address := n.address, entry := en, since := s.now, deadline := dl_new,
-            sent := if moved then 0#u8 else n.sent, failed := false, resolution := token, want_ns := want_ns1, ns_spaced_from := n.ns_spaced_from
+            sent := if moved then 0#u8 else n.sent, failed := false, want_ns := want_ns1, ns_spaced_from := n.ns_spaced_from
             confirmed := LinkEffect.apply6Confirmed s.now en.reach false n (moved || re_solicit) }
         else
           { address := n.address, entry := en, since := n.since, deadline := n.deadline,
-            sent := n.sent, failed := false, resolution := token, want_ns := want_ns1, ns_spaced_from := n.ns_spaced_from
+            sent := n.sent, failed := false, want_ns := want_ns1, ns_spaced_from := n.ns_spaced_from
             confirmed := LinkEffect.apply6Confirmed s.now en.reach false n (moved || re_solicit) }
       obtain ⟨s1, hfin_ok, hs1_kept, hc_val, hs1_ost, hs1_olen⟩ := finish_apply6_pure s place p0 hpl8 hown_le host_lt holen_le
       have hp0_addr : p0.address = n.address := by dsimp only [p0]; split_ifs <;> rfl
@@ -529,7 +529,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
         · rw [move, want]
           have placed :
               { address := n.address, entry := en, since := p0.since, deadline := p0.deadline,
-                sent := p0.sent, failed := false, resolution := token, want_ns := want_ns1,
+                sent := p0.sent, failed := false, want_ns := want_ns1,
                 ns_spaced_from := n.ns_spaced_from
                 confirmed := LinkEffect.apply6Confirmed s.now en.reach false n (moved || re_solicit) } = p0 := by
             dsimp only [p0]; split_ifs <;> rfl

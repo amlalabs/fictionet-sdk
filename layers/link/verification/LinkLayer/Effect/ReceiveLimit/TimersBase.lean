@@ -29,12 +29,12 @@ def limitSnd {M A N O N6 R6 D6 Ow OU : Type} {α : Type} (d : Usize) (p : α × 
 def limitRow {M A N O N6 R6 D6 Ow OU : Type} (d : Usize) (t : Row M A N O N6 R6 D6 Ow OU) : Row M A N O N6 R6 D6 Ow OU :=
   let (medium, _, deviceMtu, address, addresses, addressesLen, broadcasts,
       broadcastsCapacity, broadcastsLen, neighbours, neighboursUsed, hint, keepMs,
-      unreachableMs, resolutionSerial, nd,
+      unreachableMs, nd,
       owed, owedStart, owedLen, owedUp, owedUpStart, owedUpLen, upwardNotices,
       now, due, arpDue, deferred, lastDeferral, priorDeferral) := t
   (medium, d, deviceMtu, address, addresses, addressesLen, broadcasts,
       broadcastsCapacity, broadcastsLen, neighbours, neighboursUsed, hint, keepMs,
-      unreachableMs, resolutionSerial, nd,
+      unreachableMs, nd,
       owed, owedStart, owedLen, owedUp, owedUpStart, owedUpLen, upwardNotices,
       now, due, arpDue, deferred, lastDeferral, priorDeferral)
 
@@ -42,8 +42,7 @@ def limitRow {M A N O N6 R6 D6 Ow OU : Type} (d : Usize) (t : Row M A N O N6 R6 
 def limitRow49 {M A N O N6 R6 D6 Ow OU : Type} (d : Usize) (t : Row49 M A N O N6 R6 D6 Ow OU) : Row49 M A N O N6 R6 D6 Ow OU :=
   let (medium, _, deviceMtu, address, addresses, addressesLen, broadcasts,
       broadcastsCapacity, broadcastsLen, neighbours, neighboursUsed, hint, keepMs,
-      unreachableMs, resolutionSerial,
-      own, ownLen, cache, routers, retransmitMs, reachableMs, reachableUntil, routerNext,
+      unreachableMs, own, ownLen, cache, routers, retransmitMs, reachableMs, reachableUntil, routerNext,
       generation, solicitationCount, solicitationSent, solicitationDue, reachableRandom,
       solicitationRandom, nsUnheld, routerReport, routerReportLen, destinations, enabled,
       reachableBase, nextReport, reportDue, routerDue, cacheUsed,
@@ -51,8 +50,7 @@ def limitRow49 {M A N O N6 R6 D6 Ow OU : Type} (d : Usize) (t : Row49 M A N O N6
       now, due, arpDue, deferred, lastDeferral, priorDeferral) := t
   (medium, d, deviceMtu, address, addresses, addressesLen, broadcasts,
       broadcastsCapacity, broadcastsLen, neighbours, neighboursUsed, hint, keepMs,
-      unreachableMs, resolutionSerial,
-      own, ownLen, cache, routers, retransmitMs, reachableMs, reachableUntil, routerNext,
+      unreachableMs, own, ownLen, cache, routers, retransmitMs, reachableMs, reachableUntil, routerNext,
       generation, solicitationCount, solicitationSent, solicitationDue, reachableRandom,
       solicitationRandom, nsUnheld, routerReport, routerReportLen, destinations, enabled,
       reachableBase, nextReport, reportDue, routerDue, cacheUsed,

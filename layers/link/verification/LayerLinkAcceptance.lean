@@ -61,7 +61,6 @@ def x : ArrayLink :=
     neighbour_hint := NeighbourHint.EMPTY
     keep_ms := 60000#u64
     unreachable_ms := 3000#u64
-    resolution_serial := 1#u64
     nd :=
       { own := Std.Array.repeat 4#usize nd.NO_OWN
         own_len := 0#usize

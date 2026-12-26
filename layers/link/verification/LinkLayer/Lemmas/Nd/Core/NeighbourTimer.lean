@@ -58,12 +58,10 @@ structure Resolve6NowSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
        (s'.due = core.num.U64.MAX →
          s' = s ∧
          (s'.owed_up_len = 0#usize →
-           s.resolution_serial ≠ core.num.U64.MAX →
            address ≠ 0#u128 → address ≠ 1#u128 → address.val / 2 ^ 120 ≠ 0xff →
            (∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned) →
            ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = address)) ∧
        s' = { s with
-          resolution_serial := s'.resolution_serial
           nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }
           owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due } ∧
        ((∃ a, q.nd.assigned a = true) → ∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨
@@ -92,7 +90,6 @@ theorem resolve6_now_cache_fresh {c : _root_.Link.Calls.Config} {s s' : ArrayLin
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (address : U128)
     (hrun : discovery.Link.resolve6_now Mem s s.now address = ok s') :
     s' = { s with
-          resolution_serial := s'.resolution_serial
           nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }
           owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due } ∧
     ∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb ∈ s.nd.cache.val ∨ nb.since = s.now := by

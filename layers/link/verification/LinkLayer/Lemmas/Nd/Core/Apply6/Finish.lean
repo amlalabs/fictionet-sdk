@@ -31,7 +31,6 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     ∃ s' es q',
       discovery.Link.apply6 Mem s s.now address (some en) actions confirmed = ok s' ∧
       s' = { s with
-        resolution_serial := s'.resolution_serial
         nd := { s.nd with
           cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
           generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
@@ -77,7 +76,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       have hb : sl3.val = s.nd.cache.val.set at1.val place := by
         rw [hsl3v, slice_set_val, Array.val_to_slice, hs3_nd_f.nd_cache]
       rw [arrayMutBack_val s3.nd.cache sl3 (by rw [hb, List.length_set, cache_len_8]; rfl), hb]
-    let s4_pre : ArrayLink := { s3 with nd := { s3.nd with cache := c_arr }, resolution_serial := serial }
+    let s4_pre : ArrayLink := { s3 with nd := { s3.nd with cache := c_arr }}
     have hsch1 := schedule_spec s4_pre place.deadline
     let s4 : ArrayLink := { s4_pre with due := if place.deadline < s4_pre.due then place.deadline else s4_pre.due }
     have sooner (a b : U64) : (if a < b then a else b).val = min b.val a.val := by
@@ -224,10 +223,10 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         cache := c_arr, routers := s1.nd.routers, dests := s1.nd.dests,
         generation := s1.nd.generation, ns_unheld := s3.nd.ns_unheld } := by
       rw [hs'_eq]; exact hs5_nd
-    have hs'_keep : LinkRecord.Keeps [.resolutionSerial, .owed, .owedStart, .owedLen, .owedUp, .owedUpLen, .due, .ndCache, .ndRouters, .ndDests, .ndGeneration, .ndNsUnheld] s s' := by
+    have hs'_keep : LinkRecord.Keeps [.owed, .owedStart, .owedLen, .owedUp, .owedUpLen, .due, .ndCache, .ndRouters, .ndDests, .ndGeneration, .ndNsUnheld] s s' := by
       rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]
       rw [hs3_eq', hs2_eq, hs1_eq]; frame_same
-    have hs'_keep3 : LinkRecord.Keeps [.resolutionSerial, .owed, .owedStart, .owedLen, .due, .ndCache] s3 s' := by
+    have hs'_keep3 : LinkRecord.Keeps [.owed, .owedStart, .owedLen, .due, .ndCache] s3 s' := by
       rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; frame_same
     have hs'_keep5 : LinkRecord.Keeps [.owed, .owedStart, .owedLen] s5 s' := by frame_same [hs'_eq]
     have hsil_all : ∀ e ∈ es_col ++ es_ret, Apply6SilentEvent c s address actions.solicit e := by
@@ -408,7 +407,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         rw [hqfin_eq]
         exact collect.trans serialMatches
       exact
-        (LinkStateFrame.inv_frame hinv_m [.resolutionSerial, .medium, .addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.ndResolutionSerial, .failed4, .ndCache, .ndLost, .ndFailedUntil, .ndSince, .ndSent, .ndOwn, .ndRouters, .ndRouterPlaces, .ndDest, .ndOwedNa, .ndOwedNs, .ndEnabled, .ndOwedUp, .ndIpv6Disabled, .ndDadFinished, .ndDadRefused]
+        (LinkStateFrame.inv_frame hinv_m [.medium, .addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.ndResolutionSerial, .failed4, .ndCache, .ndLost, .ndFailedUntil, .ndSince, .ndSent, .ndOwn, .ndRouters, .ndRouterPlaces, .ndDest, .ndOwedNa, .ndOwedNs, .ndEnabled, .ndOwedUp, .ndIpv6Disabled, .ndDadFinished, .ndDadRefused]
           (by frame_same using hs'_keep)
           (by frame_same [hqfin_arp, hqfin_addrs4, hqfin_own, hqfin_dups, hqfin_started, hqfin_dad, hqfin_nst, hqfin_ret, hqfin_routers, hqfin_dest, hqfin_vars, hqfin_enabled, hqfin_rs, hqfin_ras, hq_dn, hq_def, hqfin_rt, hqfin_next])
           (by

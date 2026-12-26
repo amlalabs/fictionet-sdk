@@ -29,11 +29,11 @@ theorem unsendable6_ok (s : ArrayLink) (now : U64) (place : Usize) {row : nd.Nei
       if told then discovery.Link.forget6 Mem s₁ place else ok s₁) = ok s' := by
     by_cases looked : row.entry.reach = .Incomplete ∧ row.failed = false
     · by_cases room : s.owed_up_len.val < 32
-      · obtain ⟨told, post⟩ := queue_up_spec s (.Unreachable row.address row.resolution) 32#usize start (by decide) room
+      · obtain ⟨told, post⟩ := queue_up_spec s (.Unreachable row.address) 32#usize start (by decide) room
         rw [(give_up_place_effect Mem s row true told).mpr (.resolving looked.1 looked.2 (up_capacity_spec s) post.run)]
         obtain ⟨_, -, forget⟩ := forget6_spec told place (row := row) (by rw [post.frame]; exact read)
         exact ⟨_, by simpa using forget⟩
-      · have full := (queue_up_effect Mem s (.Unreachable row.address row.resolution) 32#usize false s).mpr
+      · have full := (queue_up_effect Mem s (.Unreachable row.address) 32#usize false s).mpr
           (.full (Nat.le_of_not_lt room))
         rw [(give_up_place_effect Mem s row false s).mpr (.resolving looked.1 looked.2 (up_capacity_spec s) full)]
         exact ⟨s, by simp⟩
@@ -69,7 +69,7 @@ theorem let_go {told : ArrayLink} (inv : StateInv c s q) (live : row.failed = fa
     obtain rfl := Library.ok_inj ((up_capacity_spec s).symm.trans capacity)
     have room : s.owed_up_len.val < 32 := by
       cases (queue_up_effect Mem _ _ _ _ _).mp queue with | queued room => exact room
-    obtain ⟨_, post⟩ := queue_up_spec s (.Unreachable row.address row.resolution) 32#usize inv.owed_up_start_lt
+    obtain ⟨_, post⟩ := queue_up_spec s (.Unreachable row.address) 32#usize inv.owed_up_start_lt
       (by decide) room
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj (queue.symm.trans post.run))
     have longer := post.len_eq

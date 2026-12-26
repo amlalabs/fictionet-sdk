@@ -293,7 +293,7 @@ theorem apply6_update_no_actions_quiet {l l' : ArrayLink} {now : U64}
       | fresh hmiss => exact absurd hmiss hne
       | exhaustedUpdate =>
         exact ⟨LinkQuietFields.refl _, fun hnd _ _ => hnd, fun _ _ => settle.place⟩
-      | @update en sl before s2 same since deadline sent token _ resolved _ _ place =>
+      | @update en sl before s2 same since deadline sent _ _ _ place =>
         cases place.evict with
         | note hfr => cases hfr
         | keep =>

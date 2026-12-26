@@ -31,7 +31,6 @@ theorem router_advertised_mk_inv
     (s1 : ArrayLink)
     (q1 : Link.Calls.State)
     (hs1_eq : s1 = { s with
-              resolution_serial := s1.resolution_serial
               nd := { s.nd with
                 cache := s1.nd.cache
                 routers := s1.nd.routers

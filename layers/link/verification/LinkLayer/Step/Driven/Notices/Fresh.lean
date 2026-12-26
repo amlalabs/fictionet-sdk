@@ -62,9 +62,9 @@ theorem taken_covers {s : ArrayLink} {address : U128} {claim : nd.Claim} {solici
 /-- A new lookup in the place `slot` counts for its own entry, no longer for the old one, with the notice of the
 lookup given up there. -/
 theorem fresh_due {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry} {actions : nd.Actions}
-    {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6} {same : Bool} {since deadline token : U64} {sent : U8} {spaced : When}
-    (place : Apply6Place Mem s s.now address en actions .No true slot sl before s2 same since deadline sent token
-      spaced resolved s')
+    {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6} {same : Bool} {since deadline : U64} {sent : U8} {spaced : When}
+    (place : Apply6Place Mem s s.now address en actions .No true slot sl before s2 same since deadline sent
+      spaced s')
     (ready : LinkReady s → LinkReady s') (absent : ∀ row ∈ s.nd.cache.val, row.address ≠ address) (held : address ≠ 0#u128)
     (looks : en.reach = .Incomplete) (free : before.address = 0#u128 ∨ ¬ Listed s.nd before.address ∨ before.failed = true)
     (source : noSource s.nd = false) (counted : CacheCounted s) :
@@ -110,11 +110,11 @@ theorem fresh_due {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry
 /-- A new lookup in the place the search for `claim` found. -/
 theorem fresh_kept {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry} {actions : nd.Actions}
     {claim : nd.Claim} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6} {same : Bool}
-    {since deadline token : U64} {sent : U8} {spaced : When}
+    {since deadline : U64} {sent : U8} {spaced : When}
     (claimed : discovery.Link.claim_of Mem s address actions.solicit = ok claim)
     (victim : nd.Nd.victim Mem s.nd claim = ok slot)
-    (place : Apply6Place Mem s s.now address en actions .No true slot sl before s2 same since deadline sent token
-      spaced resolved s')
+    (place : Apply6Place Mem s s.now address en actions .No true slot sl before s2 same since deadline sent
+      spaced s')
     (ready : LinkReady s → LinkReady s') (absent : ∀ row ∈ s.nd.cache.val, row.address ≠ address) (held : address ≠ 0#u128)
     (asks : actions.solicit ≠ .Nothing) (looks : en.reach = .Incomplete) (source : noSource s.nd = false) : CountKept s s' := by
   obtain ⟨found, post⟩ := victim_spec s.nd claim

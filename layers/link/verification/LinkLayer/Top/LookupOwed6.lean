@@ -188,13 +188,13 @@ private theorem evicted {s2 : ArrayLink} {before : nd.Neighbour6} (step : Apply6
     exact ⟨(give_up_told giveUp).1.trans spaced, Nat.le_add_right _ _, fun _ looks => by rw [looks.1, looks.2]; exact Nat.succ_pos _⟩
 
 variable {s2 resolved : ArrayLink} {other : U128} {en : nd.Entry} {actions : nd.Actions} {place : Usize}
-  {sl : Slice nd.Neighbour6} {before : nd.Neighbour6} {same : Bool} {since deadline token : U64} {sent : U8} {spaced : When}
+  {sl : Slice nd.Neighbour6} {before : nd.Neighbour6} {same : Bool} {since deadline : U64} {sent : U8} {spaced : When}
 
 /-- A new lookup goes on. -/
 theorem opened (distinct : CacheNodup a) (places : 0 < a.upward_notices.val) (some_ : other ≠ 0#u128)
     (absent : ∀ row ∈ a.nd.cache.val, row.address ≠ other) (looks : en.reach = .Incomplete)
-    (step : Apply6Place Mem a now other en actions .No true place sl before s2 same since deadline sent token
-      spaced resolved b) : LookupOwed6 b other := by
+    (step : Apply6Place Mem a now other en actions .No true place sl before s2 same since deadline sent
+      spaced b) : LookupOwed6 b other := by
   obtain ⟨kept, -⟩ := evicted step.evict
   obtain ⟨new, w, named, entry, live, -⟩ := placed step kept.nd_cache (by simp [apply6Restamp, apply6Moved])
   refine ⟨cacheNodup_set_fresh (s := s2) (by unfold CacheNodup; rw [kept.nd_cache]; exact distinct) w.write fun _ _ _ row read =>
@@ -205,8 +205,8 @@ theorem opened (distinct : CacheNodup a) (places : 0 < a.upward_notices.val) (so
 
 /-- A new lookup that takes the place of another leaves the notice of that one. -/
 theorem fresh (owes : LookupOwed6 a address) (absent : ∀ row ∈ a.nd.cache.val, row.address ≠ other)
-    (step : Apply6Place Mem a now other en actions .No true place sl before s2 same since deadline sent token
-      spaced resolved b) : LookupOwed6 b address := by
+    (step : Apply6Place Mem a now other en actions .No true place sl before s2 same since deadline sent
+      spaced b) : LookupOwed6 b address := by
   obtain ⟨kept, longer, told⟩ := evicted step.evict
   obtain ⟨new, w, named, -⟩ := placed step kept.nd_cache (by simp [apply6Restamp, apply6Moved])
   have after := owes.unread kept longer
@@ -223,8 +223,8 @@ theorem resolve6 {other : U128} (owes : LookupOwed6 a address)
   | asks allowed _ _ _ _ run =>
     have absent := wanted_absent allowed.wanted
     cases lookup_steps absent run with
-    | full | exhaustedFresh => exact owes
-    | exhaustedUpdate found | update found => exact absurd rfl found
+    | full => exact owes
+    | update found => exact absurd rfl found
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact (give_up_place_fields giveUp).2.2.2.2.1 rfl ▸ owes
     | fresh _ _ _ _ new => exact owes.fresh (absent_of_place allowed.wanted.specified absent) new
 

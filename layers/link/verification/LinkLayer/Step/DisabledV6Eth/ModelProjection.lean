@@ -689,7 +689,6 @@ theorem stateInv_replace_nd {c : _root_.Link.Calls.Config} {s1 s2 : ArrayLink}
     own_nonce_inv := by rw [hnd]; exact inv1.own_nonce_inv
     cache_eq := by rw [hnd]; exact inv1.cache_eq
     cache_fields := by rw [hnd, hnow]; exact inv1.cache_fields
-    resolution_serial_eq := by rw [hserial]; exact inv1.resolution_serial_eq
     nd_cooldown := by rw [hnd, hnow]; exact inv1.nd_cooldown
     owedNs_perm := by rw [hnd]; exact inv1.owedNs_perm
     nsTimes_bound := by rw [hnd]; exact inv1.nsTimes_bound

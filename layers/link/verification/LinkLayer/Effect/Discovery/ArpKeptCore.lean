@@ -56,12 +56,12 @@ theorem sweep_step_kept {gone : ArrayLink → Owed → Result Bool} {size : Usiz
 /-- The link the sweep over the addresses' tests ends with (`timers_loop0`). -/
 abbrev linkOfFields43 (r : LinkTuple38) : ArrayLink :=
   let (medium, limit, mtu, address, addresses, addressesLen, broadcasts, capacity, broadcastsLen, neighbours, used,
-    hint, keep, unreachable, serial, own, ownLen, cache, routers, base, reachable, retrans, hop, linkMtu, dad,
+    hint, keep, unreachable, own, ownLen, cache, routers, base, reachable, retrans, hop, linkMtu, dad,
     solicitations, solicitAt, random, nonces, generation, told, next, dests, enabled, enabledAt, rsDelay, lastRs,
     nsUnheld, destNext, owed, owedStart, owedLen, owedUp, owedUpStart, owedUpLen, notices, now, due, arpDue,
     deferred, lastDeferral, priorDeferral) := r
   .mk medium limit mtu address addresses addressesLen broadcasts capacity broadcastsLen neighbours used hint keep
-    unreachable serial
+    unreachable
     (.mk own ownLen cache routers base reachable retrans hop linkMtu dad solicitations solicitAt random nonces
       generation told next dests enabled enabledAt rsDelay lastRs nsUnheld destNext)
     owed owedStart owedLen owedUp owedUpStart owedUpLen notices now due arpDue deferred lastDeferral priorDeferral

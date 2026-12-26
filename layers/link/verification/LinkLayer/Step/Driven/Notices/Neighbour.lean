@@ -55,8 +55,8 @@ theorem apply6_held {s s' : ArrayLink} {now : U64} {slot : Nat} {row : nd.Neighb
   | kept settle rest =>
     obtain ⟨rfl, rfl, eight, size⟩ := apply6_held_settle distinct read held quiet.routers settle
     cases rest with
-    | absent | exhaustedUpdate => exact .same rfl
-    | full missing | exhaustedFresh missing | evictRefused missing | fresh missing =>
+    | absent => exact .same rfl
+    | full missing | evictRefused missing | fresh missing =>
       exact absurd (congrArg UScalar.val missing) (by omega)
     | forget _ forgotten =>
       obtain ⟨_, _, emptied, spaced⟩ := forget6_fields forgotten
@@ -95,8 +95,8 @@ theorem apply6_held_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6} {
   | kept settle rest =>
     obtain ⟨rfl, rfl, eight, size⟩ := apply6_held_settle counted.distinct read held quiet.routers settle
     cases rest with
-    | absent | exhaustedUpdate => exact .refl _
-    | full missing | exhaustedFresh missing | evictRefused missing | fresh missing =>
+    | absent => exact .refl _
+    | full missing | evictRefused missing | fresh missing =>
       exact absurd (congrArg UScalar.val missing) (by omega)
     | forget _ forgotten =>
       obtain ⟨_, _, emptied, spaced⟩ := forget6_fields forgotten
@@ -137,9 +137,8 @@ theorem apply6_held_named {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6} 
   | kept settle rest =>
     obtain ⟨rfl, rfl, eight, size⟩ := apply6_held_settle distinct read held quiet.1 settle
     cases rest with
-    | full missing | exhaustedFresh missing | evictRefused missing | fresh missing =>
+    | full missing | evictRefused missing | fresh missing =>
       exact absurd (congrArg UScalar.val missing) (by omega)
-    | exhaustedUpdate => exact ⟨row, read, rfl⟩
     | update _ place =>
       obtain rfl := update_evicts_none place
       have slice := place.slice

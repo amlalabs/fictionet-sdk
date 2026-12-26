@@ -75,7 +75,6 @@ def newLink
     neighbour_hint := NeighbourHint.EMPTY
     keep_ms := KEEP_MS
     unreachable_ms := unreachable
-    resolution_serial := 1#u64
     nd := ndState
     owed := arenas.owed
     owed_start := 0#usize

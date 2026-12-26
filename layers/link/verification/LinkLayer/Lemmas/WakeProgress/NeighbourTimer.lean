@@ -45,7 +45,7 @@ theorem Lighter.trans (first : Lighter s s₁) (second : Lighter s₁ s') : Ligh
 theorem Lighter.of_row {slot : Nat} {new : nd.Neighbour6} (read : s.nd.cache.val[slot]? = some row)
     (written : s'.nd.cache.val = s.nd.cache.val.set slot new) (lighter : cacheSlotWeight new < cacheSlotWeight row)
     (kept : LinkRecord.Keeps [.ndCache, .ndNsUnheld, .ndRouterNext, .ndGeneration, .ndRouterTold, .due, .owed,
-      .owedStart, .owedLen, .owedUp, .owedUpLen, .resolutionSerial] s s')
+      .owedStart, .owedLen, .owedUp, .owedUpLen] s s')
     (owed : s'.owed_len.val ≤ s.owed_len.val) (known : knownNdCount s' ≤ knownNdCount s) : Lighter s s' := by
   obtain ⟨inside, rfl⟩ := List.getElem?_eq_some_iff.mp read
   have sum := list_sum_map_set cacheSlotWeight s.nd.cache.val slot new inside
@@ -114,9 +114,9 @@ theorem apply6_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Sta
     obtain ⟨same, rfl, eight, size⟩ := apply6_held_settle inv.cache_nodup read held keeps settle
     obtain rfl := same.symm
     cases rest with
-    | full missing | exhaustedFresh missing | evictRefused missing | fresh missing =>
+    | full missing | evictRefused missing | fresh missing =>
       exact absurd (congrArg UScalar.val missing) (by omega)
-    | absent | exhaustedUpdate => exact .refl _
+    | absent => exact .refl _
     | forget _ forgotten =>
       obtain ⟨_, _, emptied, kept⟩ := forget6_fields forgotten
       exact .of_row read emptied (gone rfl) kept.mono (by rw [kept.owed_len])

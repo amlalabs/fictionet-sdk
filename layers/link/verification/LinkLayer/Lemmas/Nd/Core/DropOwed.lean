@@ -185,7 +185,7 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
   simp only [array_as_ref_eq, hread, Std.bind_ok, uncurry_apply_pair] at hrun
   rw [up_capacity_spec, Std.bind_ok] at hrun
   obtain ⟨s1, queue_up_post⟩ :=
-    queue_up_spec s (OwedUp.Unreachable address n.resolution) 32#usize hst (by decide) hroom
+    queue_up_spec s (OwedUp.Unreachable address) 32#usize hst (by decide) hroom
   have hs1_len := queue_up_post.len_eq
   have hs1_eq := queue_up_post.frame
   have hs1_ring := queue_up_post.ring

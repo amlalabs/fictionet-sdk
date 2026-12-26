@@ -47,7 +47,7 @@ structure RoomKeeps (q q' : _root_.Link.Calls.State) : Prop where
   failed4 : q'.failed4 = q.failed4
   dadNonce : q'.nd.dadNonce = q.nd.dadNonce
   deferrals : q'.nd.deferrals = q.nd.deferrals
-  resolutionSerial : q'.nd.resolutionSerial = q.nd.resolutionSerial
+  : q'.nd.resolutionSerial = q.nd.resolutionSerial
   dadRefused : q'.nd.dadRefused = q.nd.dadRefused
 
 theorem MakesRoom.keeps {c : _root_.Link.Calls.Config} {s : ArrayLink} {address : U128}

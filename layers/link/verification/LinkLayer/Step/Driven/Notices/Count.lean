@@ -114,7 +114,7 @@ theorem placeLeft_le_of_source {a b : ArrayNd} (routers : b.routers = a.routers)
 
 /-- The parts of the link the count does not read. -/
 def uncounted : List LinkRecord.Part :=
-  [.medium, .receiveLimit, .addresses, .addressesLen, .resolutionSerial, .neighboursUsed, .neighbourHint, .owed, .owedStart, .owedLen,
+  [.medium, .receiveLimit, .addresses, .addressesLen, .neighboursUsed, .neighbourHint, .owed, .owedStart, .owedLen,
     .owedUp, .owedUpStart, .due, .arpDue, .deferred, .lastDeferral, .priorDeferral, .ndSolicitations,
     .ndSolicitAt, .ndGeneration, .ndDests, .ndLastRs, .ndNsUnheld, .ndDestNext]
 
