@@ -13,9 +13,9 @@ namespace StackAccept
 /-- For a nonzero hop, the end of the wait for a cache place bounds Link's wake. -/
 theorem wake_by_full6_release
     {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {clock : U64} {log : List LinkConfigEv}
-    {crossed : LinkCrossed} {cs : LinkConfigState} {places : Usize}
+    {crossed : LinkCrossed} {cs : LinkConfigState} {config : fictionet_layer_link.memory.Config}
     (rel : LinkClockRelBody c₀ s clock log crossed cs)
-    (called : LinkCalled places False s) (assigned : ∃ a, cs.state.nd.assigned a = true)
+    (called : LinkCalled config False s) (assigned : ∃ a, cs.state.nd.assigned a = true)
     {hop : U128} (nonzero : hop ≠ 0#u128) {from_ t : Nat} (clock_le : clock.val ≤ from_)
     (time : from_ < t)
     (full : Full6 cs.state.nd from_ (ip6Of hop).toList)

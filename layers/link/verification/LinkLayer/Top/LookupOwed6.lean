@@ -175,22 +175,39 @@ theorem due_timers (owes : LookupOwed6 a address)
   · exact owes.timers run
   · exact Library.ok_inj run ▸ owes
 
+/-- The entry whose place a new lookup takes: a notice is queued if it was looked up. -/
+private theorem evicted {s2 : ArrayLink} {before : nd.Neighbour6} (step : Apply6Evict Mem a true before s2) :
+    LinkRecord.Keeps [.owedUp, .owedUpLen, .ndNsUnheld] a s2 ∧ a.owed_up_len.val ≤ s2.owed_up_len.val ∧
+      (before.address ≠ 0#u128 → LooksUp before → 0 < s2.owed_up_len.val) := by
+  cases step with
+  | keep spare => exact ⟨.refl _ _, Nat.le_refl _, fun lives => absurd ⟨rfl, lives⟩ spare⟩
+  | note _ _ giveUp note =>
+    obtain ⟨-, -, -, -, -, count⟩ := give_up_place_fields giveUp
+    have spaced := (note_ns_evicted_kept note).1
+    rw [spaced.owed_up_len, count rfl]
+    exact ⟨(give_up_told giveUp).1.trans spaced, Nat.le_add_right _ _, fun _ looks => by rw [looks.1, looks.2]; exact Nat.succ_pos _⟩
+
+variable {s2 resolved : ArrayLink} {other : U128} {en : nd.Entry} {actions : nd.Actions} {place : Usize}
+  {sl : Slice nd.Neighbour6} {before : nd.Neighbour6} {same : Bool} {since deadline token : U64} {sent : U8} {spaced : When}
+
+/-- A new lookup goes on. -/
+theorem opened (distinct : CacheNodup a) (places : 0 < a.upward_notices.val) (some_ : other ≠ 0#u128)
+    (absent : ∀ row ∈ a.nd.cache.val, row.address ≠ other) (looks : en.reach = .Incomplete)
+    (step : Apply6Place Mem a now other en actions .No true place sl before s2 same since deadline sent token
+      spaced resolved b) : LookupOwed6 b other := by
+  obtain ⟨kept, -⟩ := evicted step.evict
+  obtain ⟨new, w, named, entry, live, -⟩ := placed step kept.nd_cache (by simp [apply6Restamp, apply6Moved])
+  refine ⟨cacheNodup_set_fresh (s := s2) (by unfold CacheNodup; rw [kept.nd_cache]; exact distinct) w.write fun _ _ _ row read =>
+      named ▸ absent row (kept.nd_cache ▸ List.mem_of_getElem? read), ?_,
+    .inr (.inl ⟨some_, new, w.write ▸ List.mem_set (List.getElem?_eq_some_iff.mp w.read).1 new, ⟨entry ▸ looks, live⟩, named⟩)⟩
+  rw [w.kept.upward_notices, kept.upward_notices]
+  exact places
+
 /-- A new lookup that takes the place of another leaves the notice of that one. -/
-theorem fresh {s2 resolved : ArrayLink} {other : U128} {en : nd.Entry} {actions : nd.Actions} {place : Usize}
-    {sl : Slice nd.Neighbour6} {before : nd.Neighbour6} {same : Bool} {since deadline token : U64} {sent : U8}
-    {spaced : When} (owes : LookupOwed6 a address) (absent : ∀ row ∈ a.nd.cache.val, row.address ≠ other)
+theorem fresh (owes : LookupOwed6 a address) (absent : ∀ row ∈ a.nd.cache.val, row.address ≠ other)
     (step : Apply6Place Mem a now other en actions .No true place sl before s2 same since deadline sent token
       spaced resolved b) : LookupOwed6 b address := by
-  obtain ⟨kept, longer, told⟩ : LinkRecord.Keeps [.owedUp, .owedUpLen, .ndNsUnheld] a s2 ∧
-      a.owed_up_len.val ≤ s2.owed_up_len.val ∧
-      (before.address ≠ 0#u128 → LooksUp before → 0 < s2.owed_up_len.val) := by
-    cases step.evict with
-    | keep spare => exact ⟨.refl _ _, Nat.le_refl _, fun lives => absurd ⟨rfl, lives⟩ spare⟩
-    | note _ _ giveUp note =>
-      obtain ⟨-, -, -, -, -, count⟩ := give_up_place_fields giveUp
-      have spaced := (note_ns_evicted_kept note).1
-      rw [spaced.owed_up_len, count rfl]
-      exact ⟨(give_up_told giveUp).1.trans spaced, Nat.le_add_right _ _, fun _ looks => by rw [looks.1, looks.2]; exact Nat.succ_pos _⟩
+  obtain ⟨kept, longer, told⟩ := evicted step.evict
   obtain ⟨new, w, named, -⟩ := placed step kept.nd_cache (by simp [apply6Restamp, apply6Moved])
   have after := owes.unread kept longer
   exact after.written w (cacheNodup_set_fresh after.distinct w.write fun _ _ _ row read =>

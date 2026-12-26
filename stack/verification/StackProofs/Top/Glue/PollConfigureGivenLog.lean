@@ -51,7 +51,7 @@ theorem ConfigurationAdds.broadcasts (adds : ConfigurationAdds time before after
 /-- **An IPv6 request** installs an address asked for that Link did not hold, or withdraws one it held that is left
 out. -/
 theorem ConfigurationAdds.requests6 (adds : ConfigurationAdds time before after requested accepted link ip)
-    (called : LinkLayerTop.LinkCalled 4#usize False before.link) {t : Nat} {request : StackBoundary.AddressRequest}
+    (called : LinkLayerTop.LinkCalled .DEFAULT False before.link) {t : Nat} {request : StackBoundary.AddressRequest}
     {own : List _root_.Link.Nd.Host.OwnAddress} {reports : List StackBoundary.AddressReport}
     (here : .directRequest6 t request own reports ∈ link) :
     ∃ address, request = readAddressRequest (.Install address false none none) ∧

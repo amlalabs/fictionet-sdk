@@ -12,9 +12,9 @@ set_option autoImplicit false
 namespace LinkCalls
 
 theorem Reached.called {s : ArrayLink} {t : U64} (reached : Reached shipped s t) :
-    ∃ places, LinkCalled places True s := by
+    ∃ config, LinkCalled config True s := by
   induction reached with
-  | new made => exact ⟨_, .new made rfl⟩
+  | new made => exact ⟨_, .new made⟩
   | later _ _ ih => exact ih
   | advance _ ran ih => exact ⟨_, ih.choose_spec.advance ran⟩
   | arrive _ ran ih => exact ⟨_, ih.choose_spec.arrive ran⟩

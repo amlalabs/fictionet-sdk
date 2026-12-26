@@ -15,13 +15,12 @@ variable {R MB : Usize} {D : Type}
 
 /-- What a step of egress leaves of the stack: the copy that UDP reads, and the turn of the lookups once they have
 it. -/
-structure SendKept (before out : Stack R MB) : Prop where
-  cache : UdpSourceCacheEq before out
-  lookups : before.lookups = .Now → out.lookups = .Now
+abbrev SendKept (before out : Stack R MB) : Prop :=
+  UdpSourceCacheEq before out ∧ (before.lookups = .Now → out.lookups = .Now)
 
 theorem SendKept.trans {before mid out : Stack R MB} (next : SendKept mid out) (prior : SendKept before mid) :
     SendKept before out :=
-  ⟨next.cache.trans prior.cache, next.lookups ∘ prior.lookups⟩
+  ⟨next.1.trans prior.1, next.2 ∘ prior.2⟩
 
 theorem sync_link_due_send_kept {before out : Stack R MB} (run : Stack.sync_link_due before = ok out) :
     SendKept before out := by
@@ -226,12 +225,12 @@ private theorem lower_drain_kept {driver : device.Device D} {now : time.Instant}
 theorem lower_step_keeps_udp_source_fields {driver : device.Device D} {now : time.Instant}
     {before out : Stack R MB} {dev dev' : D} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.lower_step driver before now dev = ok (went, out, dev')) :
-    UdpSourceCacheEq before out := (lower_step_kept returned).1.cache
+    UdpSourceCacheEq before out := (lower_step_kept returned).1.1
 
 theorem lower_step_keeps_lookups_now {driver : device.Device D} {now : time.Instant}
     {before out : Stack R MB} {dev dev' : D} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.lower_step driver before now dev = ok (went, out, dev')) :
-    before.lookups = .Now → out.lookups = .Now := (lower_step_kept returned).1.lookups
+    before.lookups = .Now → out.lookups = .Now := (lower_step_kept returned).1.2
 
 theorem lower_step_keeps_turn {driver : device.Device D} {now : time.Instant}
     {before out : Stack R MB} {dev dev' : D} {went : iface.Went}

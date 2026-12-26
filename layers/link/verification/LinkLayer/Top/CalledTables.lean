@@ -1,4 +1,5 @@
 import LinkLayer.Step.Called
+import LinkLayer.Top.Constants
 
 /-! # The tables of a link that calls lead to -/
 
@@ -9,19 +10,23 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {room : Usize} {defers : Prop} {s : ArrayLink}
+variable {config : memory.Config} {defers : Prop} {s : ArrayLink}
 
 /-- A link keeps the room for directed broadcasts it was made with, and holds no more of them than that. -/
-theorem LinkCalled.places (called : LinkCalled room defers s) :
-    s.broadcasts_capacity = room ∧ s.broadcasts_len.val ≤ min room.val 4 :=
-  called.ready.2.2.2.2
+theorem LinkCalled.places (called : LinkCalled config defers s) :
+    s.broadcasts_capacity = config.addresses ∧ s.broadcasts_len.val ≤ min config.addresses.val 4 :=
+  called.ready.2.2.2.2.imp_right And.left
+
+/-- A link of the default configuration has room for a notice to IP. -/
+theorem LinkCalled.notices (called : LinkCalled .DEFAULT defers s) : 0 < s.upward_notices.val := by
+  rw [called.ready.2.2.2.2.2.2]; exact LinkConstants.default_notices
 
 /-- The table of IPv6 addresses has four rows. -/
-theorem LinkCalled.own_len (called : LinkCalled room defers s) : s.nd.own_len.val ≤ 4 :=
+theorem LinkCalled.own_len (called : LinkCalled config defers s) : s.nd.own_len.val ≤ 4 :=
   called.ready.1.own_len
 
 /-- No two of its rows have one address. -/
-theorem LinkCalled.own_distinct (called : LinkCalled room defers s) :
+theorem LinkCalled.own_distinct (called : LinkCalled config defers s) :
     ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address).Nodup :=
   called.ready.1.own_distinct
 

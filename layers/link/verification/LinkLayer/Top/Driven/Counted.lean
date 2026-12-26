@@ -24,24 +24,24 @@ def NoticesLeft (now : U64) (n : Nat) (s : ArrayLink) : Prop := Counted now n s
 
 namespace NoticesLeft
 
-variable {c : _root_.Link.Calls.Config} {s t : ArrayLink} {q : _root_.Link.Calls.State} {places : Usize} {defers : Prop}
+variable {c : _root_.Link.Calls.Config} {s t : ArrayLink} {q : _root_.Link.Calls.State} {config : memory.Config} {defers : Prop}
 
 /-- Of an Ethernet link. The count reads only the ND state of the related link. -/
-theorem of_ethernet (called : LinkCalled places defers s) (inv : StateInv c t q) (nd : s.nd = t.nd) (now : U64) :
+theorem of_ethernet (called : LinkCalled config defers s) (inv : StateInv c t q) (nd : s.nd = t.nd) (now : U64) :
     NoticesLeft now (pullsLeft now s) s :=
   have counted := CacheCounted.of_inv inv
   ⟨counted.carry called.ready.1 (nd ▸ counted.next) (by rw [nd]) (by rw [nd])
     (by rw [nd]; exact counted.ownNonzero), le_rfl⟩
 
 /-- Of an Ethernet link with IPv6 disabled. -/
-theorem of_disabled (called : LinkCalled places defers s) (inv : LinkLayerDisabledV6Eth.DisabledV6EthInv c t q)
+theorem of_disabled (called : LinkCalled config defers s) (inv : LinkLayerDisabledV6Eth.DisabledV6EthInv c t q)
     (nd : s.nd = t.nd) (now : U64) : NoticesLeft now (pullsLeft now s) s :=
   have shadow := CacheCounted.of_inv inv.shadow
   ⟨shadow.carry called.ready.1 (nd ▸ shadow.next) (by rw [nd]; rfl) (by rw [nd]; rfl)
     (by rw [nd]; exact shadow.ownNonzero), le_rfl⟩
 
 /-- Of a link on bare IP. -/
-theorem of_bare {ahead : Prop} (called : LinkCalled places defers s) (inv : LinkLayerBareIp.BareIpInv c t q ahead)
+theorem of_bare {ahead : Prop} (called : LinkCalled config defers s) (inv : LinkLayerBareIp.BareIpInv c t q ahead)
     (nd : s.nd = t.nd) (now : U64) : NoticesLeft now (pullsLeft now s) s where
   left := le_rfl
   cache := {
