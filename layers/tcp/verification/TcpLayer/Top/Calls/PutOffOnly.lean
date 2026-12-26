@@ -97,7 +97,7 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
       · cases prepared.symm.trans reset
       · cases prepared.symm.trans same
         obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans present.choose_spec.2.2))
-        exact (show HasFourTuple _ from listens ▸ ready.live)
+        exact (listens ▸ ready.live : HasFourTuple .Listen)
     have octet := asks.tos.symm.trans (same.trans ((TcpLayerSackEcn.tx_tos_ecn_rfc _ _ _ _ _ _ _ _ _ sent).1 off))
     exact ⟨row.incarnation.ends.network, _, there (by rw [prepared]; exact ⟨row, read, connects, rfl, octet.symm⟩), asks⟩
 
