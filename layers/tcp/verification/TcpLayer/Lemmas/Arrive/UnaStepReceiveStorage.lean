@@ -158,18 +158,16 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
     | .set (self3 := set) (set_ok := step) .. =>
       have timerFrame := set_retransmit_storage_frame iR iM eR eM full _ set _ step
       exact finish (afterAck.trans timerFrame) issNext startRun endRun acked buffer flightAck
-  | .in_flight (self2 := before) (self3 := rearmed) (acknowledged := tracked) (sendBuf := sendBuf)
-      (edge_step := edge) (cong_step := cong)
-      (timer_step := timer) (idle_step := idle)
+  | .in_flight (self2 := before) (acknowledged := tracked) (sendBuf := sendBuf)
+      (edge_step := edge) (cong_step := cong) (timer_step := timer)
       (iss_next_ok := issNext) (text_start_ok := startRun) (text_end_ok := endRun)
       (acked_ok := acked) (buf_step := buffer) (flight_ack := flightAck) .. =>
     have pre := (handshake edge).trans (coldAndCong cong)
     have inFlight : AckStorageFrame full (base tracked sendBuf) (TcpEffect.advanceUnaInFlight before) := pre
-    have kept : AckStorageFrame full (base tracked sendBuf) rearmed := by
-      match timer with
-      | .set (set_ok := step) .. =>
-        exact inFlight.trans (set_retransmit_storage_frame iR iM eR eM full _ _ _ step)
-    cases idle <;> exact finish kept issNext startRun endRun acked buffer flightAck
+    match timer with
+    | .set (set_ok := step) .. =>
+      exact finish (inFlight.trans (set_retransmit_storage_frame iR iM eR eM full _ _ _ step))
+        issNext startRun endRun acked buffer flightAck
 
 theorem advance_una_inner_waiter (row next : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (eceBlock : Bool)

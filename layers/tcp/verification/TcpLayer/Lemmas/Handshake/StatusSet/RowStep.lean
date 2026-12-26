@@ -88,8 +88,6 @@ structure RowStepOk {Bf Rn : Type} (row row' : conn.Conn Bf Rn) (t : Nat) : Prop
   ka_owed_eq      : row'.keep_alive_owed = conn.KeepAlive.Owed → row'.keep_alive_ms = row.keep_alive_ms
   last_heard_ok   : row'.idle = conn.Idle.On → t ≤ row'.last_heard.val ∨ (row.idle = conn.Idle.On ∧ row'.last_heard = row.last_heard)
   ka_from_ok      : row'.idle = conn.Idle.On → row'.keep_alive_from.val = t ∨ (row.idle = conn.Idle.On ∧ row'.keep_alive_from = row.keep_alive_from)
-  out_sync        : HasFourTuple row'.state → row'.send.una.val < row'.send.max.val → row'.idle = conn.Idle.On →
-    row'.outstanding_since = row'.retrans.una_since
   r1_adv_reports  : row'.retrans.r1_advised = true → row'.settings.reports = conn.ReportSwitch.On →
     row.settings.reports = conn.ReportSwitch.On
   cold_mask_sound : ColdMaskSound row'
@@ -102,7 +100,7 @@ structure RowStepOk {Bf Rn : Type} (row row' : conn.Conn Bf Rn) (t : Nat) : Prop
   idle_off_iff    : row'.idle = conn.Idle.Off ↔ (row'.keep_alive_ms = seq.FAR ∧ row'.user_timeout_ms = seq.FAR)
   listen_wake     : row'.state = .Listen → row'.timers.wake = seq.FAR
   idle_times_le   : HasFourTuple row'.state →
-    row'.keep_alive_from.val ≤ row'.now.val ∧ row'.outstanding_since.val ≤ row'.now.val ∧ row'.last_heard.val ≤ row'.now.val
+    row'.keep_alive_from.val ≤ row'.now.val ∧ row'.retrans.retry_since.val ≤ row'.now.val ∧ row'.last_heard.val ≤ row'.now.val
   idle_deadlines  :
     row'.timers.idle.val = min row'.keep_alive_at.val row'.user_timeout_at.val ∧
     (row'.keep_alive_ms = seq.FAR → row'.keep_alive_owed = conn.KeepAlive.No) ∧
@@ -113,7 +111,7 @@ structure RowStepOk {Bf Rn : Type} (row row' : conn.Conn Bf Rn) (t : Nat) : Prop
     KaOwedDue row'
   ut_valid        : row'.user_timeout_at ≠ seq.FAR →
     row'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple row'.state ∧
-    (row'.send.una.val < row'.send.max.val ∨ (row'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row'.probes_unanswered.val))
+    (TcpEffect.undelivered row' = true ∨ (row'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row'.probes_unanswered.val))
   idle_pos_elig   : row'.timers.idle ≠ seq.FAR →
     IdleEligibleOrUserTimeoutActive row' ∧ ∃ t_arm, t_arm ≤ row'.now.val ∧ t_arm < row'.timers.idle.val
   syn_opts_ok     : TcpLayerUser.connSynOfferUnsettled row' = true →
@@ -141,7 +139,6 @@ theorem rowStepOk_of_settingWf {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   ka_owed_eq := hwf.ka_owed_eq
   last_heard_ok := fun hon => (hwf.last_heard_eq hon).imp (fun heq => by rw [heq]; exact ht.le) id
   ka_from_ok := fun hon => (hwf.ka_from_eq hon).imp (fun heq => by rw [heq]; exact ht.symm) id
-  out_sync := hwf.out_sync
   r1_adv_reports := hwf.r1_adv_reports
   cold_mask_sound := hwf.cold_mask_sound
   ack_delay_le := hwf.ack_delay_le

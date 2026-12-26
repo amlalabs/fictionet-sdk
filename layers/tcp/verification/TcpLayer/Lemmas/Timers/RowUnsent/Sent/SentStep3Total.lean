@@ -90,7 +90,7 @@ theorem resent_total {B E : Type}
       c1.incarnation.last_send = row.incarnation.last_send ∧
       c1.incarnation.timers = row.incarnation.timers ∧
       c1.incarnation.keep_alive_from = row.incarnation.keep_alive_from ∧
-      c1.incarnation.outstanding_since = row.incarnation.outstanding_since ∧
+      c1.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since ∧
       c1.incarnation.keep_alive_at = row.incarnation.keep_alive_at ∧
       c1.incarnation.user_timeout_at = row.incarnation.user_timeout_at ∧
       c1.incarnation.probes_unanswered = row.incarnation.probes_unanswered ∧
@@ -309,7 +309,6 @@ theorem conn_mk_eta {Bf Rn : Type} (c : conn.Conn Bf Rn) :
         last_heard := c.incarnation.last_heard,
         keep_alive_from := c.incarnation.keep_alive_from,
         last_keep_alive := c.incarnation.last_keep_alive,
-        outstanding_since := c.incarnation.outstanding_since,
         keep_alive_at := c.incarnation.keep_alive_at,
         user_timeout_at := c.incarnation.user_timeout_at,
         ended := c.incarnation.ended,

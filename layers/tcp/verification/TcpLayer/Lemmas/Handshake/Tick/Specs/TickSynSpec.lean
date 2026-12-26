@@ -210,7 +210,7 @@ theorem tick_syn_spec {B E : Type}
            c'.user_timeout_ms = c.user_timeout_ms ∧
            (c'.keep_alive_owed = c.keep_alive_owed ∨ c'.keep_alive_owed = conn.KeepAlive.No) ∧
            c'.probes_unanswered = c.probes_unanswered ∧ c'.probe_answered = c.probe_answered ∧
-           c'.last_heard = c.last_heard ∧ c'.outstanding_since = c.outstanding_since ∧
+           c'.last_heard = c.last_heard ∧ c'.retrans.retry_since = c.retrans.retry_since ∧
            c'.tos = c.tos ∧ c'.hop_limit = c.hop_limit ∧ c'.challenge = c.challenge ∧
            c'.offer_timestamps = c.offer_timestamps ∧
            c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c'.retrans.una_since = c.retrans.una_since ∧
@@ -322,7 +322,7 @@ theorem tick_syn_spec {B E : Type}
           s1.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
           s1.incarnation.probe_answered = c.incarnation.probe_answered ∧
           s1.incarnation.last_heard = c.incarnation.last_heard ∧
-          s1.incarnation.outstanding_since = c.incarnation.outstanding_since ∧
+          s1.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since ∧
           s1.incarnation.challenge = c.incarnation.challenge ∧ s1.generation = c.generation ∧
           s1.incarnation.ends = c.incarnation.ends ∧ s1.bound = c.bound ∧ s1.reset = c.reset ∧
           s1.incarnation.tx_base_sum = c.incarnation.tx_base_sum ∧

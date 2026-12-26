@@ -511,10 +511,10 @@ noncomputable def utDeadline {B E : Type} (row : conn.Conn B E) : Nat :=
     else if row.incarnation.send.una.val < row.incarnation.send.max.val then
       if TcpEffect.halfOpenPassive row = true then
         if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-        else if TcpEffect.resendLeft row then min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
-          else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+        else if TcpEffect.resendLeft row then min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+          else max (min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
             (TcpEffect.resendUntil row).val
-      else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+      else min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
     else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
       max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
         (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
@@ -611,7 +611,7 @@ theorem utDeadline_eq_userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn)
   unfold utDeadline userTimeoutDeadline
   simp only [conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms,
     conn.Conn.send, conn.Conn.probe_answered, conn.Conn.probes_unanswered,
-    conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
+    conn.Conn.retrans, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
   cases hs : row.incarnation.state with
   | Closed | Listen | TimeWait => simp
   | _ =>

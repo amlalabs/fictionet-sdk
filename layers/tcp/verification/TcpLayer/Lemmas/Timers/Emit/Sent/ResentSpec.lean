@@ -152,9 +152,7 @@ theorem idle_sent_spec {B E : Type}
         incarnation.probes_unanswered := if isKa then core.num.U8.saturating_add row.incarnation.probes_unanswered 1#u8
           else row.incarnation.probes_unanswered,
         incarnation.keep_alive_from := if isKa then now else row.incarnation.keep_alive_from,
-        incarnation.last_keep_alive := if isKa then now else row.incarnation.last_keep_alive,
-        incarnation.outstanding_since := if occupies && decide (row.incarnation.send.max = row.incarnation.send.una) then now
-          else row.incarnation.outstanding_since } :=
+        incarnation.last_keep_alive := if isKa then now else row.incarnation.last_keep_alive } :=
   TcpEffect.idle_sent_eq bR bM eR eM row plan now
 
 export TcpEffect (after_fin_sent_spec)
@@ -442,7 +440,7 @@ structure SentProbeKept {B E : Type} (row row1 : conn.Conn B E) : Prop where
   user_timeout_ms : row1.settings.user_timeout_ms = row.settings.user_timeout_ms
   keep_alive_at : row1.incarnation.keep_alive_at = row.incarnation.keep_alive_at
   user_timeout_at : row1.incarnation.user_timeout_at = row.incarnation.user_timeout_at
-  outstanding_since : row1.incarnation.outstanding_since = row.incarnation.outstanding_since
+  retry_since : row1.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since
   retrans_clocks : (row1.incarnation.retrans.una_since, row1.incarnation.retrans.retry_since) =
     (row.incarnation.retrans.una_since, row.incarnation.retrans.retry_since)
   r1_advised : row1.incarnation.retrans.r1_advised = row.incarnation.retrans.r1_advised
@@ -476,7 +474,7 @@ structure SentColdTailKept {B E : Type} (row row' : conn.Conn B E)
   user_timeout_ms : row'.settings.user_timeout_ms = row.settings.user_timeout_ms
   keep_alive_at : row'.incarnation.keep_alive_at = row.incarnation.keep_alive_at
   user_timeout_at : row'.incarnation.user_timeout_at = row.incarnation.user_timeout_at
-  outstanding_since : row'.incarnation.outstanding_since = row.incarnation.outstanding_since
+  retry_since : row'.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since
   retrans_clocks : (row'.incarnation.retrans.una_since, row'.incarnation.retrans.retry_since) =
     (row.incarnation.retrans.una_since, row.incarnation.retrans.retry_since)
   r1_advised : row'.incarnation.retrans.r1_advised = row.incarnation.retrans.r1_advised

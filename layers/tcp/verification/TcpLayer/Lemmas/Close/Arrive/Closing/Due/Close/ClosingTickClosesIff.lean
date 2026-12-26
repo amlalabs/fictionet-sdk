@@ -539,8 +539,8 @@ theorem closing_tick_closes_iff
             unfold DeferredDeadlineDue
             omega
           have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease row eff :=
-            { time_wait_not_due := notTwDue, wake_due := wake, user_timeout_not_due := noIdle.1,
-              keep_alive_abort_not_due := noIdle.2.2, retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow, orphan_not_due := noOrphan }
+            { time_wait_not_due := notTwDue, wake_due := wake, idle_kept := noIdle,
+              retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow, orphan_not_due := noOrphan }
           exact .inr ⟨.inr ⟨⟨release, hfh⟩, defDead⟩, hr2⟩
       · rw [ite_eq_right hold] at hrow2_spec
         have hr2I : R2Hit rowI eff := by
@@ -597,12 +597,7 @@ theorem closing_tick_closes_iff
       obtain ⟨_, _, _, hrowI⟩ := hct' hc1
       rw [hrowI]
     · have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff :=
-        r2Branch.elim (fun h0 => h0.1) (fun h0 => h0.1.elim (fun d => d.idle_kept)
-          (fun d => ⟨d.1.1.user_timeout_not_due, fun hfar => d.1.1.no_outstanding hfar.2.2.2.2.2.2.1,
-          TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_not_eligible
-            (fun hel => by
-              rcases state with hs | hs <;> rcases hel with e | e | e <;>
-                change row.incarnation.state = _ at hs <;> rw [hs] at e <;> cases e) p10⟩))
+        r2Branch.elim (fun h0 => h0.1) (fun h0 => h0.1.elim (fun d => d.idle_kept) (fun d => d.1.1.idle_kept))
       have retransmit : row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val :=
         r2Branch.elim (fun h0 => h0.2.1) (fun h0 => h0.1.elim (fun d => d.retransmit_due) (fun d => d.1.1.retransmit_due))
       have hr2 : R2Hit row eff :=

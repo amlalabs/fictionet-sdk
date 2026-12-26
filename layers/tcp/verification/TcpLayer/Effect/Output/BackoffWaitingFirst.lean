@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
+import TcpLayer.Effect.Alive.PutOff
 import Library
 
 /-! # `Conn::backoff_waiting_first`, the one place proofs read it
@@ -40,6 +41,12 @@ theorem waiting_first_ecn_read (send : conn.Sending) (syn : Bool) :
 abbrev backoffReducedUntil (self : conn.Conn B E) (syn : Bool) : U64 :=
   waitingFirstReducedUntil self.incarnation.send syn
 
+/-- The cold mask after a backoff: a half-open row that keeps its idle state
+is resent next, so its deferral mark is off. -/
+def backoffColdMask (self : conn.Conn B E) : U8 :=
+  if rearms self then self.incarnation.cold_mask &&& ~~~conn.COLD_DEFERRED
+  else self.incarnation.cold_mask
+
 /-- Row passed to `rto_ms` inside `backoff_waiting_first`. -/
 abbrev backoffPreRto (self : conn.Conn B E) (syn : Bool) (t : fictionet_core.rtt.Tcp) :
     conn.Conn B E :=
@@ -49,11 +56,13 @@ abbrev backoffPreRto (self : conn.Conn B E) (syn : Bool) (t : fictionet_core.rtt
       ecn := { self.incarnation.ecn with reduced_until := backoffReducedUntil self syn },
       send_cold := { self.incarnation.send_cold with sack_dups := 0#u8 } } }
 
-/-- Row with `keep_alive_owed := No` and `retransmit := now.saturating_add rto`. -/
+/-- The row whose idle timer is armed: no keep-alive is owed, `retransmit` is
+`now.saturating_add rto` and the deferral mark is `backoffColdMask`. -/
 abbrev backoffArmed (self : conn.Conn B E) (now : U64) (syn : Bool)
     (t : fictionet_core.rtt.Tcp) (rto : U64) : conn.Conn B E :=
   { self with incarnation := { self.incarnation with
       keep_alive_owed := .No,
+      cold_mask := backoffColdMask self,
       timers := { self.incarnation.timers with retransmit := core.num.U64.saturating_add now rto },
       congestion := { self.incarnation.congestion with recover := self.incarnation.send.una },
       rtt := t,
@@ -141,63 +150,82 @@ theorem BackoffWaitingFirstRun.det {self : conn.Conn B E} {now : U64} {syn : Boo
       rw [hka1, Result.ok.injEq] at hka2; subst hka2
       rw [ha2_1, Result.ok.injEq] at ha2_2; exact ha2_2
 
+/-- A row that keeps no idle state keeps its cold mask. -/
+theorem backoffColdMask_idle_off {self : conn.Conn B E} (off : TcpLayerIdleOn.idleOn self = false) :
+    backoffColdMask self = self.incarnation.cold_mask := by
+  simp [backoffColdMask, rearms, off]
+
+theorem backoff_cold_mask_read {self : conn.Conn B E} (on : TcpLayerIdleOn.idleOn self = true) :
+    (if halfOpenPassive self then do
+        let clear ← lift (~~~conn.COLD_DEFERRED)
+        ok (self.incarnation.cold_mask &&& clear)
+      else ok self.incarnation.cold_mask) = ok (backoffColdMask self) := by
+  cases half : halfOpenPassive self <;> simp [backoffColdMask, rearms, half, on, lift]
+
+/-- `backoff_waiting_first` with its reads done. -/
+theorem backoff_waiting_first_eq (self : conn.Conn B E) (now : U64) (syn : Bool) :
+    output.Conn.backoff_waiting_first iR iM eR eM self now syn = (do
+      let t ← fictionet_core.rtt.Tcp.expire self.incarnation.rtt_config self.incarnation.rtt syn
+      let rto ← conn.Conn.rto_ms iR iM eR eM (backoffPreRto self syn t)
+      let on ← alive.Conn.idle_on iR iM eR eM (backoffArmed self now syn t rto)
+      if on then do
+        let self1 ← alive.Conn.arm_idle iR iM eR eM (backoffArmed self now syn t rto)
+        let due ← seq.reached self1.incarnation.keep_alive_at now
+        if due then do
+          let self2 ← alive.Conn.owe_keep_alive iR iM eR eM self1 now
+          alive.Conn.arm_idle iR iM eR eM self2
+        else ok self1
+      else ok (backoffArmed self now syn t rto)) := by
+  unfold output.Conn.backoff_waiting_first
+  rw [waiting_first_ecn_read self.incarnation.send syn, bind_ok]
+  congr 1; funext t
+  congr 1; funext rto
+  simp only [lift, bind_ok, TcpLayerIdleOn.idle_on_eq, half_open_passive_eq]
+  change (if TcpLayerIdleOn.idleOn self = true then _ else _) =
+    if TcpLayerIdleOn.idleOn self = true then _ else _
+  cases on : TcpLayerIdleOn.idleOn self with
+  | false => simp only [Bool.false_eq_true, ↓reduceIte, backoffArmed, backoffColdMask_idle_off on]
+  | true =>
+    have read := backoff_cold_mask_read on
+    simp only [lift, bind_ok] at read
+    simp only [↓reduceIte]
+    change Std.bind (if halfOpenPassive self = true then _ else _) _ = _
+    rw [read, bind_ok]
+
 theorem backoff_waiting_first_to_run {self : conn.Conn B E} {now : U64} {syn : Bool}
     {out : conn.Conn B E}
     (h : output.Conn.backoff_waiting_first iR iM eR eM self now syn = ok out) :
     BackoffWaitingFirstRun iR iM eR eM self now syn out := by
-  unfold output.Conn.backoff_waiting_first at h
-  rw [waiting_first_ecn_read self.incarnation.send syn, bind_ok] at h
-  obtain ⟨t, ht, h1⟩ := Library.bind_ok_inv h
-  obtain ⟨rto, hrto, h2⟩ := Library.bind_ok_inv h1
-  simp only [lift, bind_ok] at h2
-  obtain ⟨b, hb, h3⟩ := Library.bind_ok_inv h2
-  cases b with
+  rw [backoff_waiting_first_eq] at h
+  obtain ⟨t, ht, h⟩ := Library.bind_ok_inv h
+  obtain ⟨rto, hrto, h⟩ := Library.bind_ok_inv h
+  obtain ⟨on, hon, h⟩ := Library.bind_ok_inv h
+  cases on with
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h3
-    subst h3
-    exact .idle_off ht hrto hb
+    obtain rfl := Library.ok_inj h
+    exact .idle_off ht hrto hon
   | true =>
-    simp only [↓reduceIte] at h3
-    obtain ⟨self1, ha1, h4⟩ := Library.bind_ok_inv h3
-    obtain ⟨b1, hb1, h5⟩ := Library.bind_ok_inv h4
-    cases b1 with
+    obtain ⟨self1, arm, h⟩ := Library.bind_ok_inv h
+    obtain ⟨due, hdue, h⟩ := Library.bind_ok_inv h
+    cases due with
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h5
-      subst h5
-      exact .idle_quiet ht hrto hb ha1 hb1
+      obtain rfl := Library.ok_inj h
+      exact .idle_quiet ht hrto hon arm hdue
     | true =>
-      simp only [↓reduceIte] at h5
-      obtain ⟨self2, hka, ha2⟩ := Library.bind_ok_inv h5
-      exact .idle_keep_alive ht hrto hb ha1 hb1 hka ha2
+      obtain ⟨self2, owe, again⟩ := Library.bind_ok_inv h
+      exact .idle_keep_alive ht hrto hon arm hdue owe again
 
 theorem backoff_waiting_first_of_run {self : conn.Conn B E} {now : U64} {syn : Bool}
     {out : conn.Conn B E}
     (run : BackoffWaitingFirstRun iR iM eR eM self now syn out) :
     output.Conn.backoff_waiting_first iR iM eR eM self now syn = ok out := by
-  unfold output.Conn.backoff_waiting_first
-  rw [waiting_first_ecn_read self.incarnation.send syn, bind_ok]
+  rw [backoff_waiting_first_eq]
   cases run with
-  | idle_off ht hrto hb =>
-    rw [ht, bind_ok, hrto, bind_ok]
-    simp only [lift, bind_ok]
-    rw [hb, bind_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-  | idle_quiet ht hrto hb ha1 hb1 =>
-    rw [ht, bind_ok, hrto, bind_ok]
-    simp only [lift, bind_ok]
-    rw [hb, bind_ok]
-    simp only [↓reduceIte]
-    rw [ha1, bind_ok, hb1, bind_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-  | idle_keep_alive ht hrto hb ha1 hb1 hka ha2 =>
-    rw [ht, bind_ok, hrto, bind_ok]
-    simp only [lift, bind_ok]
-    rw [hb, bind_ok]
-    simp only [↓reduceIte]
-    rw [ha1, bind_ok, hb1, bind_ok]
-    simp only [↓reduceIte]
-    rw [hka, bind_ok]
-    exact ha2
+  | idle_off ht hrto hon => simp only [ht, hrto, hon, bind_ok, Bool.false_eq_true, ↓reduceIte]
+  | idle_quiet ht hrto hon arm due =>
+    simp only [ht, hrto, hon, arm, due, bind_ok, Bool.false_eq_true, ↓reduceIte]
+  | idle_keep_alive ht hrto hon arm due owe again =>
+    simp only [ht, hrto, hon, arm, due, owe, again, bind_ok, ↓reduceIte]
 
 /-- The effect lemma of `backoff_waiting_first`, the only proof that unfolds it. -/
 theorem backoff_waiting_first_effect (self : conn.Conn B E) (now : U64) (syn : Bool)

@@ -491,8 +491,8 @@ theorem crossingRowOk_of
   simp only [Part.Same] at hecnState hretrans hrxAck hsendCold
   have hidle : after.idle = row.idle := sameOf .idle (by decide)
   have hpa : after.probe_answered = row.probe_answered := sameOf .probeAnswered (by decide)
-  have houts : after.outstanding_since = row.outstanding_since :=
-    sameOf .outstandingSince (by decide)
+  have houts : after.retrans.retry_since = row.retrans.retry_since :=
+    sameOf .retrySince (by decide)
   have hrtt : after.rtt = row.rtt := sameOf .rtt (by decide)
   have hbuf : after.send_buffer = row.send_buffer := sameOf .sendBuffer (by decide)
   have hopen : after.opened = row.opened := sameOf .opened (by decide)

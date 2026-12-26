@@ -88,7 +88,7 @@ theorem open_active_mtu_extra_spec (lw : PoolProofs.Lawful iR iM)
     c'.rtt.rto.val = 1000 ∧
     c'.rtt.short_syn_timeout = false ∧
     c'.keep_alive_from = now ∧
-    c'.outstanding_since = now ∧
+    c'.retrans.retry_since = now ∧
     c'.last_heard = now ∧
     c'.timers.idle = seq.FAR ∧
     CongestionWf c'.congestion c'.cc.cubic ∧

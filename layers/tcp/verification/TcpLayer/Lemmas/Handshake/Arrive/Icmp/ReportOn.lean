@@ -702,7 +702,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
                 have f20 := hf_i.rto_max
                 have f21 := hf_i.keep_alive_from
                 have f22 := hf_i.una_since
-                have f23 := hf_i.outstanding_since
+                have f23 := hf_i.retry_since
                 have f24 := hf_i.last_heard
                 have f25 := hf_i.tx_checksum_mtu
                 have f26 := hf_i.congestion_wf

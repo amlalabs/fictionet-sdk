@@ -568,7 +568,7 @@ def synRecvGoChanged : List Part :=
     .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .nagle, .ccAlgorithm,
     .retransLimits, .retransState, .userTimeoutMs, .keepAliveMs, .reportsEnabled, .tos, .hopLimit,
     .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .idle, .lastHeard,
-    .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .settingsRead,
+    .keepAliveFrom, .keepAliveOwed, .probeAnswered, .retrySince, .rtt, .karn, .settingsRead,
     .crossing, .resend, .recvColdLast, .recvColdInvalidAck]
 
 end Match

@@ -4,6 +4,7 @@ public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
 import all FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
 public import FictionetCoreCounted.rtt_Tcp_expire
 public import FictionetLayerTcpCounted.alive_Conn_arm_idle
+public import FictionetLayerTcpCounted.alive_Conn_half_open_passive
 public import FictionetLayerTcpCounted.alive_Conn_owe_keep_alive
 public import FictionetLayerTcpCounted.assemble_Runs
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
@@ -89,8 +90,8 @@ def output.Conn.backoff_waiting_first
       }
   if b
   then
-    let self1 ←
-      alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+    let b1 ←
+      alive.Conn.half_open_passive coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         {
@@ -114,8 +115,41 @@ def output.Conn.backoff_waiting_first
                     { self.incarnation.send_cold with sack_dups := 0#u8 }
               }
         }
-    let b1 ← seq.reached self1.incarnation.keep_alive_at now
-    if b1
+    let i3 ←
+      if b1
+      then
+        counted_do
+        let i4 ← _root_.Counted.lift (lift (~~~ conn.COLD_DEFERRED))
+        _root_.Counted.C.pure (self.incarnation.cold_mask &&& i4)
+      else _root_.Counted.C.pure self.incarnation.cold_mask
+    let self1 ←
+      alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  keep_alive_owed := conn.KeepAlive.No,
+                  cold_mask := i3,
+                  timers := { self.incarnation.timers with retransmit := i2 },
+                  congestion :=
+                    {
+                      self.incarnation.congestion
+                        with
+                        recover := self.incarnation.send.una
+                    },
+                  rtt := t,
+                  ecn := { self.incarnation.ecn with reduced_until := i },
+                  send_cold :=
+                    { self.incarnation.send_cold with sack_dups := 0#u8 }
+              }
+        }
+    let b2 ← seq.reached self1.incarnation.keep_alive_at now
+    if b2
     then
       let self2 ←
         alive.Conn.owe_keep_alive coreconvertAsRefBSliceU8Inst
@@ -159,6 +193,7 @@ theorem output.Conn.backoff_waiting_first.up
   have := @fictionet_core.Counted.rtt.Tcp.expire.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.up
+  have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_passive.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.arm_idle.up
   have := @fictionet_layer_tcp.Counted.seq.reached.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.owe_keep_alive.up
@@ -175,6 +210,7 @@ theorem output.Conn.backoff_waiting_first.down
   have := @fictionet_core.Counted.rtt.Tcp.expire.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.down
+  have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_passive.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.arm_idle.down
   have := @fictionet_layer_tcp.Counted.seq.reached.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.owe_keep_alive.down

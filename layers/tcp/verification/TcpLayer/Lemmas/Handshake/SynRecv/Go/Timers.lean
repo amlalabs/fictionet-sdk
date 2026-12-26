@@ -129,7 +129,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       (1 ≤ c.user_timeout_ms.val ∧ c.user_timeout_ms.val ≤ seq.FAR.val / 4))
     (old_iff : c.idle = conn.Idle.Off ↔ (c.keep_alive_ms = seq.FAR ∧ c.user_timeout_ms = seq.FAR))
     (old_kaf : c.keep_alive_from.val ≤ c.now.val)
-    (old_os : c.outstanding_since.val ≤ c.now.val)
+    (old_os : c.retrans.retry_since.val ≤ c.now.val)
     (old_lh : c.last_heard.val ≤ c.now.val)
     (old_ps : c.retrans.probe_since = seq.FAR ∨ c.retrans.probe_since.val ≤ c.now.val)
     -- the receive premises of `open_tail_shape`
@@ -171,7 +171,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     (c'.user_timeout_at ≠ seq.FAR →
       c'.user_timeout_ms ≠ seq.FAR ∧
       HasFourTuple c'.state ∧
-      (c'.send.una.val < c'.send.max.val ∨
+      (TcpEffect.undelivered c' = true ∨
        (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val))) ∧
     (c'.timers.idle ≠ seq.FAR →
       IdleEligibleOrUserTimeoutActive c' ∧
@@ -201,7 +201,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 ∧
     c'.keep_alive_from.val ≤ c'.now.val ∧
     c'.retrans.una_since.val ≤ c'.now.val ∧
-    c'.outstanding_since.val ≤ c'.now.val ∧
+    c'.retrans.retry_since.val ≤ c'.now.val ∧
     c'.last_heard.val ≤ c'.now.val ∧
     (c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val) := by
   · have hst : c.state = .SynReceived := state
@@ -321,7 +321,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         | On =>
           obtain ⟨idl, w', e, -, hw⟩ := hon hid
           exact Or.inr (Or.inr ⟨rfl, idl, w', e, hw⟩)
-    have hcr : c2.rtt = r.rtt ∧ c2.retrans = r.retrans ∧ c2.outstanding_since = r.outstanding_since ∧
+    have hcr : c2.rtt = r.rtt ∧ c2.retrans = r.retrans ∧ c2.retrans.retry_since = r.retrans.retry_since ∧
         c2.reopen = r.reopen ∧ c2.keep_alive_owed = r.keep_alive_owed ∧
         c2.timers.retransmit = r.timers.retransmit ∧ c2.timers.persist = r.timers.persist ∧
         c2.idle = r.idle ∧ c2.ecn = r.ecn := by
@@ -390,13 +390,13 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     have t_tw' : c6.timers.time_wait = c5.timers.time_wait := keep.time_wait
     have t_per' : c6.timers.persist = c5.timers.persist := keep.persist
     have k52 : c5.now = c2.now ∧ c5.rtt = c2.rtt ∧ c5.retrans = c2.retrans ∧
-        c5.outstanding_since = c2.outstanding_since ∧ c5.reopen = c2.reopen ∧ c5.send = c2.send ∧
+        c5.retrans.retry_since = c2.retrans.retry_since ∧ c5.reopen = c2.reopen ∧ c5.send = c2.send ∧
         c5.agreed = TcpLayerOldSyn.agreedAfter sg c2.agreed ∧ c5.idle = c2.idle ∧ c5.keep_alive_ms = c2.keep_alive_ms ∧
         c5.user_timeout_ms = c2.user_timeout_ms ∧
         c5.incarnation.tw_at_far = c2.incarnation.tw_at_far ∧ c5.state = c2.state := by
       rw [hc5s]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have kc : c'.now = c5.now ∧ c'.rtt = c5.rtt ∧ c'.retrans = c5.retrans ∧
-        c'.outstanding_since = c5.outstanding_since ∧ c'.reopen = c5.reopen ∧ c'.send = c5.send ∧
+        c'.retrans.retry_since = c5.retrans.retry_since ∧ c'.reopen = c5.reopen ∧ c'.send = c5.send ∧
         c'.agreed = c5.agreed ∧ c'.idle = c5.idle ∧ c'.keep_alive_ms = c5.keep_alive_ms ∧
         c'.user_timeout_ms = c5.user_timeout_ms ∧
         c'.incarnation.tw_at_far = c6.incarnation.tw_at_far ∧ c'.state = c6.state ∧
@@ -460,7 +460,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     have kNow : c'.now = c.now := kNow5.trans (n52.trans c2Now)
     have kRtt : c'.rtt = r.rtt := kRtt5.trans (rtt52.trans hcr.1)
     have kRetrans : c'.retrans = r.retrans := kRetrans5.trans (retrans52.trans hcr.2.1)
-    have kOs : c'.outstanding_since = r.outstanding_since := kOs5.trans (os52.trans hcr.2.2.1)
+    have kOs : c'.retrans.retry_since = r.retrans.retry_since := kOs5.trans (os52.trans hcr.2.2.1)
     have kRt : c'.timers.retransmit = r.timers.retransmit := by
       rw [kTm, t_rt', h5rt]; exact hcr.2.2.2.2.2.1
     have kPer : c'.timers.persist = r.timers.persist := by
@@ -493,7 +493,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       · rw [rIdle] at hon; cases hon
     have hidle_cl : (c'.user_timeout_at ≠ seq.FAR →
           c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
-          (c'.send.una.val < c'.send.max.val ∨
+          (TcpEffect.undelivered c' = true ∨
             (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val))) ∧
         (c'.timers.idle ≠ seq.FAR →
           IdleEligibleOrUserTimeoutActive c' ∧
@@ -546,7 +546,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
             exact issUna.trans (Nat.le_of_lt advancing))
           (by
             rw [hcr.2.2.1, c2Now]
-            change r.incarnation.outstanding_since.val ≤ _
+            change r.incarnation.retrans.retry_since.val ≤ _
             rcases r_os with h | h <;> rw [h] <;> first | exact old_os | exact le_rfl)
         have hcl' : IdleClauses c' := by
           rcases keep.deadlines with ⟨hst | hoff5, t_idle6, kKa56, kUt56, -⟩ |
@@ -574,7 +574,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
               (kKaf5.trans (e_kaf.trans (c2Now.trans kNow.symm)))
               (by
                 rw [kOs, kNow]
-                change r.incarnation.outstanding_since.val ≤ _
+                change r.incarnation.retrans.retry_since.val ≤ _
                 rcases r_os with h | h <;> rw [h] <;> first | exact old_os | exact le_rfl)
               (by
                 rw [kSend5, send52, hiss2, huna2]
@@ -652,7 +652,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       exact Nat.le_of_eq (congrArg UScalar.val r_us.1)
     case os =>
       rw [kOs, kNow]
-      change r.incarnation.outstanding_since.val ≤ _
+      change r.incarnation.retrans.retry_since.val ≤ _
       rcases r_os with h | h <;> rw [h] <;> first | exact old_os | exact le_rfl
     case ps =>
       rw [kRetrans, kNow]

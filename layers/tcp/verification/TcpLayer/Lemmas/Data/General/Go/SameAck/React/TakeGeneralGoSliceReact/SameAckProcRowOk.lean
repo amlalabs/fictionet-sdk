@@ -327,7 +327,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
   have o_rhi := (hwf.connected hft).rto_max
   have o_kaf := (hwf.connected hft).keep_alive_from
   have o_us := (hwf.connected hft).una_since
-  have o_os := (hwf.connected hft).outstanding_since
+  have o_os := (hwf.connected hft).retry_since
   have o_lh := (hwf.connected hft).last_heard
   have hroom := (hwf.connected hft).window_storage
   have o_ps := (hwf.connected hft).probe_since
@@ -374,7 +374,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
       rw [e1, e2]; exact ⟨Nat.le_refl _, Nat.le_refl _⟩
   have w_us : c'.retrans.una_since.val ≤ c'.now.val := by
     rw [k_now]; rcases k_us with h | h <;> rw [h]; exact o_us
-  have w_os : c'.outstanding_since.val ≤ c'.now.val := by
+  have w_os : c'.retrans.retry_since.val ≤ c'.now.val := by
     rw [k_now]; rcases k_os with h | h <;> rw [h]; exact o_os
   have w_ps : c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val := by
     rw [k_now]
@@ -385,7 +385,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
   have hidl_dl := hNB.idle_deadlines_exact at_ c hslot
   have hidle_cl : (c'.user_timeout_at ≠ seq.FAR →
         c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
-        (c'.send.una.val < c'.send.max.val ∨
+        (TcpEffect.undelivered c' = true ∨
           (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val))) ∧
       (c'.timers.idle ≠ seq.FAR →
         IdleEligibleOrUserTimeoutActive c' ∧

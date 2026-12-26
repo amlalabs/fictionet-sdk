@@ -58,38 +58,4 @@ theorem retry_ecn_release_of_rows
     (fun four => by rwa [hrow1, hr2, idle] at four) rfl
     (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired now.val)) rfl
 
-/-- The retry across the release, from the native run. -/
-theorem retry_ecn_release
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {clk : U64} {ro ao : Bool} {slot : Usize}
-    {row row1 : conn.Conn Bf Rn} {pre : List (Inc Msg)} {inc : Inc Msg}
-    (hinv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao slot row)
-    (hbr : TickEcnRelease row clk)
-    (hnoHf : row.retrans.first_handoff = .None)
-    (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1)
-    (old : RowRetry (runsLaw laws) row (pre ++ [inc])) :
-    RowRetry (runsLaw laws) row1
-      (pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))]) := by
-  obtain ⟨_, rowI, r2, a', at', pt', wt', hk, hrcm, _, _, _, hrow1⟩ :=
-    tick_ecn_shape
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      hinv rfl hbr hnoHf hrun
-  obtain ⟨mask, hrcm_spec, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    { rowI with
-      incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := TcpLayerTier1.releasedEcn rowI }
-  have hr2 : r2 = { rowI with
-      incarnation.cold_mask := mask,
-      incarnation.timers := { rowI.timers with retransmit := seq.FAR },
-      incarnation.ecn := TcpLayerTier1.releasedEcn rowI } :=
-    TcpLayerScoreboard.ok_inj (hrcm.symm.trans hrcm_spec)
-  exact retry_ecn_release_of_rows old hk hr2 hrow1
-
 end TcpLayerPathRetry

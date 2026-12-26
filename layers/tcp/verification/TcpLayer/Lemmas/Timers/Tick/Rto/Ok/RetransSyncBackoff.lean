@@ -310,14 +310,12 @@ theorem retrans_sync_backoff {row : conn.Conn Bf Rn} {now : U64}
   have sameState : row.state = r.state := unchanged .state (by decide)
   have sameUna : row.send.una = r.send.una := unchanged .sendUna (by decide)
   have sameMax : row.send.max = r.send.max := unchanged .sendMax (by decide)
-  have sameIdle : row.idle = r.idle := unchanged .idle (by decide)
-  have sameWhen : row.outstanding_since = r.outstanding_since := unchanged .outstandingSince (by decide)
   have sameWindow : row.send.window = r.send.window := unchanged .sendWindow (by decide)
   set es : List (Entry Msg) := rtoBackoffEntries t cong cr na rep
   have hentries : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by
     rw [appendOwn_entries, entries_map_entry]
-  simp only [Fld.holds, appendOwn_agreed, hentries, sameState, sameUna, sameMax, sameIdle,
-    sameWhen, sameWindow, unaSince, probeSince]
+  simp only [Fld.holds, appendOwn_agreed, hentries, sameState, sameUna, sameMax,
+    sameWindow, unaSince, probeSince]
   intro four outstanding
   obtain ⟨issUna, _, flight⟩ := bounds four
   obtain ⟨iss, una, sentMax, _⟩ := hrm.snd_sync four (by omega)
@@ -325,13 +323,12 @@ theorem retrans_sync_backoff {row : conn.Conn Bf Rn} {now : U64}
   have out : TcpProtoSpec.outstanding (sndState inc.agreed (proj (entries inc.log))) y = true := by
     change TcpProtoSpec.outstanding (sndState inc.agreed inc.proto) y = true
     exact outstanding_una_of _ _ _ (by rw [iss]; rfl) una sentMax outstanding flight
-  obtain ⟨oldStall, oldWhen, oldProbe, oldReport⟩ := hrm.retrans_sync four outstanding
+  obtain ⟨oldStall, oldProbe, oldReport⟩ := hrm.retrans_sync four outstanding
   obtain ⟨_, stall, _, _⟩ := stall_append tcpEndpointConfig inc.agreed y t es (entries inc.log)
     (fun _ mem => stallQuiet_of_backoff mem) out
   have probes := TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet inc.agreed y es
     (entries inc.log) (fun _ mem => stallQuiet_of_backoff mem) out
-  refine ⟨stall.trans oldStall, oldWhen,
-    fun zero => probes.trans (oldProbe zero), ?_⟩
+  refine ⟨stall.trans oldStall, fun zero => probes.trans (oldProbe zero), ?_⟩
   intro advised enabled
   have reportsKept : reportsOn tcpEndpointConfig (entries inc.log ++ es) =
       reportsOn tcpEndpointConfig (entries inc.log) := by

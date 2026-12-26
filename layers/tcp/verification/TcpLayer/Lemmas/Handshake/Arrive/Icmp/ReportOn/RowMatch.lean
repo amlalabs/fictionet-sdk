@@ -267,9 +267,8 @@ theorem arrive_icmp_report_on_row_match
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .retrans_sync
     exact fun hft0 hlt => by
       have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt (span_of_room hf_i.send_room)
-      obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync hft0 hlt
+      obtain ⟨r1, r3, r4⟩ := hrm.retrans_sync hft0 hlt
       refine ⟨by rw [hinc'_ent, stalledSince_append2_icmp_report _ _ _ _ _ _ hout]; exact r1,
-        r2,
         fun hw0 => by
           rw [hinc'_ent, TcpLayerTopInv.rtoProbeSince_append2_keep _ _ _ _ _
             ⟨(fun _ _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ _ h => by cases h)⟩

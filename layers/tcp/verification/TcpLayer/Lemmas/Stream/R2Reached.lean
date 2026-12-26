@@ -41,7 +41,7 @@ theorem r2_reached_of_blocked (held : R2Blocked row now) (matched : RowMatchesIn
   have limits := TcpLayerTopTimersRtoRfc.thresholds_of_row matched four order flight limit acked
   have regime := TcpLayerTopTimersTickRecordInputs.zeroWindowRegime_eq_rtoZwp matched four open_ order flight
   obtain ⟨-, clock, count⟩ := recovery.retrans_origin_sync four flight
-  have probes := (matched.retrans_sync four flight).2.2.1
+  have probes := (matched.retrans_sync four flight).2.1
   refine ⟨⟨_, by rw [limits]; exact ite_eq_right fun far => finite.ne (congrArg UScalar.val far), ?_⟩, ?_⟩
   · rw [conn.R1_RETRANSMISSIONS_val] at enough
     simp only [reached, Bool.and_eq_true, decide_eq_true_eq, Option.any_eq_true]

@@ -192,8 +192,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
     clear hrun
     revert c'
     refine via ?_
-    unfold output.Conn.backoff_waiting_first
-    refine bind_ok_cont (TcpLayerTier1.waiting_first_ecn_read _ _) ?_
+    rw [TcpEffect.backoff_waiting_first_eq]
     obtain ⟨t_rtt, ht_rtt, ht_rtt_eq⟩ := ok_of_spec
       (RttProofs.tcp_expire_spec c.incarnation.rtt_config c.incarnation.rtt
         (TcpLayerRetransmitTimeout.synUnacked (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))) hrtt_cfg hrtt_b)
@@ -204,11 +203,10 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
     refine bind_ok_cont ht_rtt ?_
     refine bind_exists_cont (⟨_, TcpEffect.rto_ms_eq bR bM eR eM _⟩) ?_
     intro rto
-    refine bind_ok_cont rfl ?_
     let backed : conn.Conn B E :=
       { c with
-        incarnation.cold_mask := (TcpLayerRetransmitTimeout.advised
-          (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))).incarnation.cold_mask
+        incarnation.cold_mask := TcpEffect.backoffColdMask (TcpLayerRetransmitTimeout.advised
+          (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)))
         incarnation.send_cold := { (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)).incarnation.send_cold with sack_dups := 0#u8 }
         incarnation.retrans := (TcpLayerRetransmitTimeout.advised
           (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))).incarnation.retrans

@@ -276,7 +276,7 @@ theorem idle_due_false_gt {B E : Type}
     exact ⟨hgt, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl⟩
   | answered _ _ _ answered rearm =>
     obtain ⟨b4, c1, hb4, hc1, hc2⟩ := rearm_steps _ _ rearm
-    have hka_p := hka_step_gt { row with incarnation.outstanding_since := now } c1 b4 hb4 hc1
+    have hka_p := hka_step_gt row c1 b4 hb4 hc1
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     have hut_gt : now.val < utDeadline c1 := by
       unfold utDeadline

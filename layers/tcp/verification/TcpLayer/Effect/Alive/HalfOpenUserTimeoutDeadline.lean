@@ -6,7 +6,7 @@ import TcpLayer.Effect.Seq.Max64
 /-! # `Conn::half_open_user_timeout_deadline`, the one place proofs read it
 
 The user timeout of a listener's half-open connection: never (`FAR`) before
-its SYN,ACK timed out once; after, the timeout after `outstanding_since` once
+its SYN,ACK timed out once; after, the timeout after `retry_since` once
 the resend has gone or was put off by the layer below (`resendLeft`), and
 until then no sooner than the resend may still go (`resendUntil`; `halfOpenUserTimeoutAt`).
 Nothing changes. `half_open_user_timeout_deadline_eq` is the only proof that
@@ -65,8 +65,8 @@ theorem resendLeft_congr {a b : conn.Conn B E} (una : a.incarnation.send.una = b
 def halfOpenUserTimeoutAt (row : conn.Conn B E) : U64 :=
   if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR
   else if resendLeft row then
-    core.num.U64.saturating_add row.incarnation.outstanding_since row.settings.user_timeout_ms
-  else greater (core.num.U64.saturating_add row.incarnation.outstanding_since row.settings.user_timeout_ms)
+    core.num.U64.saturating_add row.incarnation.retrans.retry_since row.settings.user_timeout_ms
+  else greater (core.num.U64.saturating_add row.incarnation.retrans.retry_since row.settings.user_timeout_ms)
     (resendUntil row)
 
 /-- The effect lemma of `Conn::half_open_user_timeout_deadline`. -/

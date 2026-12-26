@@ -695,7 +695,7 @@ theorem changedRows_now_owes {n' : U64} {ow : Bool}
       exact { w with
         keep_alive_from := le_trans w.keep_alive_from hnow
         una_since := le_trans w.una_since hnow
-        outstanding_since := le_trans w.outstanding_since hnow
+        retry_since := le_trans w.retry_since hnow
         last_heard := le_trans w.last_heard hnow
         probe_since := w.probe_since.imp_right (fun hp => le_trans hp hnow)
         matched := ⟨inc2, getLast_at H, hmatch', hg⟩ }

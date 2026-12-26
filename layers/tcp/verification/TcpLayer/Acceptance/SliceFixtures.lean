@@ -158,7 +158,6 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
       last_heard := 0#u64
       keep_alive_from := 0#u64
       last_keep_alive := 0#u64
-      outstanding_since := 0#u64
       keep_alive_at := 0#u64
       user_timeout_at := 0#u64
       ended := none
@@ -232,7 +231,6 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
       last_heard := 0#u64
       keep_alive_from := 0#u64
       last_keep_alive := 0#u64
-      outstanding_since := 0#u64
       keep_alive_at := 0#u64
       user_timeout_at := 0#u64
       ended := none

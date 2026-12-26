@@ -494,7 +494,7 @@ def SentColdPres {B E : Type} (now : U64) (x y : conn.Conn B E) : Prop :=
   y.incarnation.keep_alive_owed = x.incarnation.keep_alive_owed ∧
   y.incarnation.probes_unanswered = x.incarnation.probes_unanswered ∧
   y.incarnation.keep_alive_from = x.incarnation.keep_alive_from ∧
-  y.incarnation.outstanding_since = x.incarnation.outstanding_since ∧
+  y.incarnation.retrans.retry_since = x.incarnation.retrans.retry_since ∧
   y.incarnation.keep_alive_at = x.incarnation.keep_alive_at ∧
   y.incarnation.user_timeout_at = x.incarnation.user_timeout_at ∧
   y.incarnation.send_cold.ts_offset = x.incarnation.send_cold.ts_offset ∧
@@ -524,7 +524,7 @@ structure PreparedSendRowKept {B E : Type} (x a : conn.Conn B E) : Prop where
   keep_alive_owed : a.incarnation.keep_alive_owed = x.incarnation.keep_alive_owed
   probes_unanswered : a.incarnation.probes_unanswered = x.incarnation.probes_unanswered
   keep_alive_from : a.incarnation.keep_alive_from = x.incarnation.keep_alive_from
-  outstanding_since : a.incarnation.outstanding_since = x.incarnation.outstanding_since
+  retry_since : a.incarnation.retrans.retry_since = x.incarnation.retrans.retry_since
   keep_alive_at : a.incarnation.keep_alive_at = x.incarnation.keep_alive_at
   user_timeout_at : a.incarnation.user_timeout_at = x.incarnation.user_timeout_at
   probe_answered : a.incarnation.probe_answered = x.incarnation.probe_answered
@@ -587,7 +587,7 @@ theorem sent_ack_step {B E : Type}
     self5.incarnation.keep_alive_owed = self4.incarnation.keep_alive_owed ∧
     self5.incarnation.probes_unanswered = self4.incarnation.probes_unanswered ∧
     self5.incarnation.keep_alive_from = self4.incarnation.keep_alive_from ∧
-    self5.incarnation.outstanding_since = self4.incarnation.outstanding_since ∧
+    self5.incarnation.retrans.retry_since = self4.incarnation.retrans.retry_since ∧
     self5.incarnation.keep_alive_at = self4.incarnation.keep_alive_at ∧
     self5.incarnation.user_timeout_at = self4.incarnation.user_timeout_at ∧
     self5.incarnation.send_cold = { self4.incarnation.send_cold with

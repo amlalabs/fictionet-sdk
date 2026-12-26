@@ -54,6 +54,7 @@ public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_user_timeout_deadline
 public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_passive
+public import FictionetLayerTcp.Groups.alive_Conn_undelivered
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_eligible
 public import FictionetLayerTcp.Groups.alive_Conn_arm_idle
@@ -78,7 +79,6 @@ public import FictionetLayerTcp.Groups.alive_Conn_start_keeping
 public import FictionetLayerTcp.Groups.alive_Conn_set_keep_alive
 public import FictionetLayerTcp.Groups.alive_Conn_set_user_timeout
 public import FictionetLayerTcp.Groups.output_Plan
-public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.alive_Conn_zwp_acked
@@ -95,6 +95,7 @@ public import FictionetLayerTcp.Groups.alive_Conn_set_keep_alive_probes
 public import FictionetLayerTcp.Groups.alive_Conn_arm_fin_wait_2
 public import FictionetLayerTcp.Groups.conn_TCP_FIN_TIMEOUT_MAX_MS
 public import FictionetLayerTcp.Groups.alive_Conn_set_fin_timeout
+public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_PSH
 public import FictionetLayerTcp.Groups.arrive_ACK

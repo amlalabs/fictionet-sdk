@@ -75,10 +75,10 @@ theorem utDeadline_noncl {B E : Type} (row : conn.Conn B E)
       else if row.incarnation.send.una.val < row.incarnation.send.max.val then
         if TcpEffect.halfOpenPassive row = true then
           if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-          else if TcpEffect.resendLeft row then min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
-            else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+          else if TcpEffect.resendLeft row then min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+            else max (min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
               (TcpEffect.resendUntil row).val
-        else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+        else min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
         max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
           (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
@@ -226,7 +226,7 @@ theorem sent_pre6_bridge {B E : Type}
         (self5.incarnation.probe_answered = conn.Answered.Yes ∧ c_tup.incarnation.probe_answered = conn.Answered.No)) ∧
       c_tup.reset = self5.reset ∧ c_tup.settings.keep_alive_ms = self5.settings.keep_alive_ms ∧
       c_tup.settings.user_timeout_ms = self5.settings.user_timeout_ms ∧ c_tup.incarnation.last_heard = self5.incarnation.last_heard ∧
-      c_tup.incarnation.keep_alive_from = self5.incarnation.keep_alive_from ∧ c_tup.incarnation.outstanding_since = self5.incarnation.outstanding_since ∧
+      c_tup.incarnation.keep_alive_from = self5.incarnation.keep_alive_from ∧ c_tup.incarnation.retrans.retry_since = self5.incarnation.retrans.retry_since ∧
       c_tup.reopen = self5.reopen ∧ c_tup.incarnation.send_cold.rxt = self5.incarnation.send_cold.rxt ∧
       (c_tup.incarnation.timers.time_wait = self5.incarnation.timers.time_wait ∧
         c_tup.incarnation.tw_at_far = self5.incarnation.tw_at_far) ∧ c_tup.incarnation.timers.ack = self5.incarnation.timers.ack ∧
@@ -252,7 +252,7 @@ theorem sent_pre6_bridge {B E : Type}
       (self5.incarnation.probe_answered = conn.Answered.Yes ∧ c_pre6.incarnation.probe_answered = conn.Answered.No)) ∧
     c_pre6.reset = self5.reset ∧ c_pre6.settings.keep_alive_ms = self5.settings.keep_alive_ms ∧
     c_pre6.settings.user_timeout_ms = self5.settings.user_timeout_ms ∧ c_pre6.incarnation.last_heard = self5.incarnation.last_heard ∧
-    c_pre6.incarnation.keep_alive_from = self5.incarnation.keep_alive_from ∧ c_pre6.incarnation.outstanding_since = self5.incarnation.outstanding_since ∧
+    c_pre6.incarnation.keep_alive_from = self5.incarnation.keep_alive_from ∧ c_pre6.incarnation.retrans.retry_since = self5.incarnation.retrans.retry_since ∧
     c_pre6.reopen = self5.reopen ∧ c_pre6.incarnation.send_cold.rxt = self5.incarnation.send_cold.rxt ∧
     c_pre6.incarnation.timers.time_wait = self5.incarnation.timers.time_wait ∧ c_pre6.incarnation.timers.ack = self5.incarnation.timers.ack ∧
     c_pre6.incarnation.timers.idle = self5.incarnation.timers.idle ∧
@@ -293,7 +293,7 @@ theorem sent_selected_fields {B E : Type}
         incarnation.wait_v6 := 0#u128, incarnation.send_cold := self1.incarnation.send_cold, flight := self1.flight })
     (hs2_eq : self2 = { self1 with
         incarnation.keep_alive_owed := self2.incarnation.keep_alive_owed, incarnation.probes_unanswered := self2.incarnation.probes_unanswered,
-        incarnation.keep_alive_from := self2.incarnation.keep_alive_from, incarnation.outstanding_since := self2.incarnation.outstanding_since,
+        incarnation.keep_alive_from := self2.incarnation.keep_alive_from,
         incarnation.last_keep_alive := self2.incarnation.last_keep_alive })
     (hs3_eq : self3 = { self2 with
         incarnation.state := self3.incarnation.state, reopen := self3.reopen, incarnation.send := { self2.incarnation.send with fin := self3.incarnation.send.fin }, flight := self3.flight })
@@ -307,7 +307,7 @@ theorem sent_selected_fields {B E : Type}
           first_syn_ack := self5.incarnation.send_cold.first_syn_ack }, flight := self5.flight }) :
     self5.incarnation.state = self3.incarnation.state ∧ self5.incarnation.resend = self1.incarnation.resend ∧ self5.incarnation.send_cold.rxt = self1.incarnation.send_cold.rxt ∧
     self5.incarnation.keep_alive_owed = self2.incarnation.keep_alive_owed ∧ self5.incarnation.keep_alive_from = self2.incarnation.keep_alive_from ∧
-    self5.incarnation.outstanding_since = self2.incarnation.outstanding_since ∧ self5.incarnation.probes_unanswered = self2.incarnation.probes_unanswered ∧
+    self5.incarnation.retrans.retry_since = self2.incarnation.retrans.retry_since ∧ self5.incarnation.probes_unanswered = self2.incarnation.probes_unanswered ∧
     self5.incarnation.send.iss = c.incarnation.send.iss ∧ self5.incarnation.send.una = c.incarnation.send.una ∧ self5.incarnation.send.next = next1 ∧
     self5.incarnation.send.max = max1 ∧ self5.incarnation.send.window = c.incarnation.send.window ∧
     self5.incarnation.rtt = c.incarnation.rtt ∧ self5.incarnation.isn = c.incarnation.isn ∧ self5.incarnation.probe_answered = c.incarnation.probe_answered ∧
@@ -493,7 +493,7 @@ theorem sent_idle_facts {B E : Type}
       else ok self1) = ok self2) :
     self2 = { self1 with
       incarnation.keep_alive_owed := self2.incarnation.keep_alive_owed, incarnation.probes_unanswered := self2.incarnation.probes_unanswered,
-      incarnation.keep_alive_from := self2.incarnation.keep_alive_from, incarnation.outstanding_since := self2.incarnation.outstanding_since,
+      incarnation.keep_alive_from := self2.incarnation.keep_alive_from,
         incarnation.last_keep_alive := self2.incarnation.last_keep_alive } ∧
     (self2.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∨
      (c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ self2.incarnation.keep_alive_owed = conn.KeepAlive.No)) ∧
@@ -504,9 +504,9 @@ theorem sent_idle_facts {B E : Type}
         self2.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧ self2.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
         self2.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
         self2.incarnation.last_keep_alive = c.incarnation.last_keep_alive)) ∧
-      (((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧ c.incarnation.send.max = c.incarnation.send.una) → self2.incarnation.outstanding_since = now) ∧
+      (((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧ c.incarnation.send.max = c.incarnation.send.una) → self2.incarnation.retrans.retry_since = now) ∧
       (¬ ((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧ c.incarnation.send.max = c.incarnation.send.una) →
-        self2.incarnation.outstanding_since = c.incarnation.outstanding_since)) ∧
+        self2.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since)) ∧
     self2.incarnation.last_keep_alive =
       if c.incarnation.idle = .On ∧ (built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧
         (built.plan.flags &&& arrive.FIN) = 0#u8) then now
@@ -551,7 +551,7 @@ theorem sent_idle_facts {B E : Type}
       dsimp only; rw [hsm, hsu, ht]; rfl
     · have hsm : self1.incarnation.send.max = c.incarnation.send.max := by rw [hs1_eq]
       have hsu : self1.incarnation.send.una = c.incarnation.send.una := by rw [hs1_eq]
-      have hos1 : self1.incarnation.outstanding_since = c.incarnation.outstanding_since := by rw [hs1_eq]
+      have hos1 : self1.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since := by rw [hs1_eq]
       dsimp only; rw [hsm, hsu]
       have hf : (decide (0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) &&
           decide (c.incarnation.send.max = c.incarnation.send.una)) = false := by

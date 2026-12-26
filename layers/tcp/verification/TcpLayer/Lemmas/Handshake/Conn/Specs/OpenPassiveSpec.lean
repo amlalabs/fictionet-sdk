@@ -191,7 +191,6 @@ theorem start_idle_spec {B E : Type}
               incarnation.probe_answered := conn.Answered.No,
               incarnation.last_heard := c.now,
               incarnation.keep_alive_from := c.now,
-              incarnation.outstanding_since := c.now,
               incarnation.timers := { c.incarnation.timers with idle := idle1, wake := w },
               incarnation.keep_alive_at := ka,
               incarnation.user_timeout_at := ut } ∧
@@ -203,15 +202,13 @@ theorem start_idle_spec {B E : Type}
               incarnation.probes_unanswered := 0#u8,
               incarnation.probe_answered := conn.Answered.No,
               incarnation.last_heard := c.now,
-              incarnation.keep_alive_from := c.now,
-              incarnation.outstanding_since := c.now } ∧
+              incarnation.keep_alive_from := c.now } ∧
       ut.val = userTimeoutDeadline { c with
               incarnation.keep_alive_owed := conn.KeepAlive.No,
               incarnation.probes_unanswered := 0#u8,
               incarnation.probe_answered := conn.Answered.No,
               incarnation.last_heard := c.now,
-              incarnation.keep_alive_from := c.now,
-              incarnation.outstanding_since := c.now } := by
+              incarnation.keep_alive_from := c.now } := by
   rw [TcpEffect.start_idle_arm]
   obtain ⟨ka, ut, idle1, w, h, hmin, hw, -, hka_dl, hut_dl⟩ := arm_idle_spec bR bM eR eM
     { c with
@@ -219,8 +216,7 @@ theorem start_idle_spec {B E : Type}
         incarnation.probes_unanswered := 0#u8,
         incarnation.probe_answered := conn.Answered.No,
         incarnation.last_heard := c.now,
-        incarnation.keep_alive_from := c.now,
-        incarnation.outstanding_since := c.now }
+        incarnation.keep_alive_from := c.now }
   exact ⟨ka, ut, idle1, w, h, hmin, hw, hka_dl, hut_dl (fun hc => by cases hc)⟩
 
 theorem heard_spec {B E : Type}

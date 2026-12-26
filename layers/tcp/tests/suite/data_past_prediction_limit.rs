@@ -56,7 +56,7 @@ fn shown(h: &Host, base: u64) -> String {
     i.recv.edge -= base;
     i.send.wl1 = i.send.wl1.wrapping_sub(base);
     format!(
-        "{:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} \
+        "{:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} \
          {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?}",
         i.state,
         i.ack_owed,
@@ -78,7 +78,6 @@ fn shown(h: &Host, base: u64) -> String {
         i.last_heard,
         i.keep_alive_from,
         i.last_keep_alive,
-        i.outstanding_since,
         i.keep_alive_at,
         i.user_timeout_at,
         i.probes_unanswered,

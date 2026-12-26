@@ -4,7 +4,7 @@ import TcpLayer.Effect.Alive.ArmIdle
 /-! # `Conn::start_idle`, the one place proofs read it
 
 A new connection at the row's clock: heard now, no keep-alive owed or
-unanswered, no zero-window probe answered, nothing outstanding since now
+unanswered, no zero-window probe answered
 (`startedRow`), and the idle timer armed (`arm_idle`). `start_idle_eq` is the
 only proof that unfolds `alive.Conn.start_idle`; `start_idle_arm` states it
 over the whole result, for proofs that read `arm_idle` through another
@@ -31,8 +31,7 @@ abbrev startedRow (row : conn.Conn B E) : conn.Conn B E :=
         probes_unanswered := 0#u8,
         probe_answered := conn.Answered.No,
         last_heard := row.now,
-        keep_alive_from := row.now,
-        outstanding_since := row.now } }
+        keep_alive_from := row.now } }
 
 /-- `start_idle` is `arm_idle` of the started row, failures included. -/
 theorem start_idle_arm (row : conn.Conn B E) :

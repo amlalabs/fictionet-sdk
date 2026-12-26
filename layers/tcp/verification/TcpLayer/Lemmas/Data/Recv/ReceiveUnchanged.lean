@@ -250,13 +250,13 @@ theorem receive_unchanged
         have hfw := hwf0.connected hft'
         have w21 := hfw.keep_alive_from
         have w22 := hfw.una_since
-        have w23 := hfw.outstanding_since
+        have w23 := hfw.retry_since
         have w24 := hfw.last_heard
         have w29 := hfw.probe_since
         refine { hfw with
             keep_alive_from := Nat.le_trans w21 hnow_mono
             una_since := Nat.le_trans w22 hnow_mono
-            outstanding_since := Nat.le_trans w23 hnow_mono
+            retry_since := Nat.le_trans w23 hnow_mono
             last_heard := Nat.le_trans w24 hnow_mono
             probe_since := ?_
             matched := hgen_pos }

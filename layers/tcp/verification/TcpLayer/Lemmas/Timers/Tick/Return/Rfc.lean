@@ -43,8 +43,6 @@ OPEN ... return this connection to LISTEN state"): a SYN-RECEIVED connection who
 went unacknowledged until R2 is ended by the timeout (`.closed t .toListenTimeout`), after the
 R1 negative advice (and the R1 report the first time with reports on) and the expiry.
 
-* `hut_false_of_idleNoClose`: the user timeout has not expired in the log when `idle_due`
-  did not close the row.
 * `no_pa_of_syn_pa`, `ece_ok_of_retransmit_due`: two premises of `r2_timeout_close_rfc` read
   off the row (as the close helper's `TcpLayerTopTimersTickCloseR2.tick_row_r2_rel` reads them).
 * `r2ToListen_cond`: the log of a SYN-RECEIVED row whose R2 threshold is reached meets the
@@ -109,48 +107,6 @@ theorem ece_ok_of_retransmit_due (now : U64) (hrm : RowMatchesInc deviceMtu lwB 
     hred c hc hcwnd hno_te
   have hrn : (row.timers.retransmit.val : Rat) ≤ (now.val : Rat) := by exact_mod_cast hret.1
   exact (ecnDeadline_le_of_finite hret.2 hle).trans hrn
-
-/-- The user timeout has not expired in the log of a SYN-RECEIVED row `idle_due` did not
-close (`IdleNoClose`). -/
-theorem hut_false_of_idleNoClose (now : U64)
-    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
-    (hst : row.state = .SynReceived)
-    (huna_iss : row.send.una = row.send.iss)
-    (huna : row.send.una.val ≤ row.send.max.val)
-    (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
-    (hut_ms : row.user_timeout_ms = seq.FAR ∨
-      (1 ≤ row.user_timeout_ms.val ∧ row.user_timeout_ms.val ≤ seq.FAR.val / 4))
-    (hidle_off : row.idle = conn.Idle.Off ↔
-      (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR))
-    (hut_exact : row.idle = conn.Idle.On → row.user_timeout_at.val = userTimeoutDeadline row)
-    (hno : TcpLayerTopTimersTickCalmIdle.IdleNoClose row now)
-    (hho_rel : TcpEffect.halfOpenPassive row = true → relistens inc.agreed inc.proto = true)
-    (hcnt_zero : TcpEffect.halfOpenPassive row = true →
-      row.send.una.val < row.send.max.val →
-      row.retrans.retransmissions = 0#u8 →
-      retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) = 0)
-    (hrto_due : TcpEffect.halfOpenPassive row = true →
-      row.retrans.retransmissions ≠ 0#u8 →
-      TcpEffect.resendLeft row = false →
-      (TcpEffect.resendUntil row).val ≤ now.val ∧ (TcpEffect.resendUntil row).val < seq.FAR.val) :
-    userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false := by
-  have hft : HasFourTuple row.state := by rw [hst]; trivial
-  have hntw : row.state ≠ conn.State.TimeWait := by rw [hst]; exact fun h => by cases h
-  have hiss : row.send.iss.val ≤ row.send.una.val := by rw [huna_iss]
-  refine TcpLayerTopTimersTickRow.userTimeoutExpiredAt_eq_false_of_not_reached now hrm hft hntw
-    hiss huna hdiff hidle_off hut_exact
-    (fun hon hlt => ((hrm.retrans_sync hft hlt).2.1 hon)) hno.1 ?_ hho_rel hcnt_zero
-    fun half some_ gone => .inr (hrto_due half some_ gone)
-  intro hfar hms hlt hnot_ho heq
-  apply hno.2.1
-  have hF := seq.FAR_val
-  have hms_lt : row.user_timeout_ms.val < seq.FAR.val := by
-    rcases hut_ms with h | ⟨_, h⟩
-    · exact absurd h hms
-    · omega
-  refine ⟨hfar, hms_lt, hft, hntw, fun ⟨_, _, h⟩ => ?_, hnot_ho, hlt, ?_⟩
-  · rw [huna_iss] at h; exact Nat.lt_irrefl _ h
-  · rw [hfar]; omega
 
 /-- The SYN-RECEIVED log's phase. -/
 theorem phase_syn_recv (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)

@@ -155,7 +155,7 @@ theorem peerFin_in_order_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
       ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
     (c'.user_timeout_at ≠ seq.FAR →
       c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
-      (c'.send.una.val < c'.send.max.val ∨
+      (TcpEffect.undelivered c' = true ∨
         (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val))) ∧
     (c'.timers.idle ≠ seq.FAR →
       IdleEligibleOrUserTimeoutActive c' ∧
@@ -178,7 +178,7 @@ theorem peerFin_in_order_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     (c'.idle = conn.Idle.Off ↔ (c'.keep_alive_ms = seq.FAR ∧ c'.user_timeout_ms = seq.FAR)) ∧
     1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 ∧
     c'.keep_alive_from.val ≤ c'.now.val ∧ c'.retrans.una_since.val ≤ c'.now.val ∧
-    c'.outstanding_since.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val ∧
+    c'.retrans.retry_since.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val ∧
     (c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val) ∧
     c'.idle = c.idle ∧
     c'.ack_delay_ms = c2.ack_delay_ms ∧ c'.challenge = c2.challenge ∧
@@ -387,7 +387,7 @@ theorem peerFin_in_order_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
       refine ⟨hcms6, ?_⟩ <;> rw [e] <;>
       exact ⟨hy5.now, hy5.idle, hy5.keep_alive_ms, hy5.user_timeout_ms, hy5.keep_alive_owed,
         hy5.keep_alive_from, hy5.last_heard, hy5.probes_unanswered, hy5.rtt, hy5.retrans,
-        hy5.outstanding_since, hy5.reopen, hy5.send, hy5.agreed, hy5.ack_delay_ms, hy5.challenge,
+        hy5.retry_since, hy5.reopen, hy5.send, hy5.agreed, hy5.ack_delay_ms, hy5.challenge,
         hy5.tx_base_sum, hy5.tx_max_len, hy5.nagle, hy5.opened, hy5.tos, hy5.hop_limit,
         hy5.recv_irs, hy5.recv_edge⟩
   have hpr5_on : c.idle = .On → c5.probes_unanswered = 0#u8 := by
@@ -459,8 +459,8 @@ theorem peerFin_in_order_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     exact held
   have hretrans' : c'.retrans = c2.retrans := by
     rw [hc'eq]; change c6.retrans = _; rw [hkeep56.kept.retrans, hc5shape]
-  have hos' : c'.outstanding_since = c2.outstanding_since := by
-    rw [hc'eq]; change c6.outstanding_since = _; rw [hkeep56.kept.outstanding_since, hc5shape]
+  have hos' : c'.retrans.retry_since = c2.retrans.retry_since := by
+    rw [hc'eq]; change c6.retrans.retry_since = _; rw [hkeep56.kept.retry_since, hc5shape]
   have hreopen' : c'.reopen = c2.reopen := by
     rw [hc'eq]; change c6.reopen = _; rw [hkeep56.kept.reopen, hc5shape]
   have hsend' : c'.send = c2.send := by
@@ -537,7 +537,7 @@ theorem peerFin_in_order_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
       (c'.user_timeout_at ≠ seq.FAR →
         c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
-        (c'.send.una.val < c'.send.max.val ∨
+        (TcpEffect.undelivered c' = true ∨
           (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val))) ∧
       (c'.timers.idle ≠ seq.FAR →
         IdleEligibleOrUserTimeoutActive c' ∧

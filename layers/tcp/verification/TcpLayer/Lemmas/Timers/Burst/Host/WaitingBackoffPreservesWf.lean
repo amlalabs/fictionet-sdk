@@ -519,7 +519,7 @@ theorem retransmit_timeout_idle_ok {B E : Type}
     (h10 : c_res.incarnation.send.window = row.incarnation.send.window)
     (h11 : c_res.settings.user_timeout_ms = row.settings.user_timeout_ms)
     (h12 : c_res.incarnation.probe_answered = row.incarnation.probe_answered)
-    (h13 : c_res.incarnation.outstanding_since = row.incarnation.outstanding_since)
+    (h13 : c_res.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since)
     (hho_same : TcpEffect.halfOpenPassive c_res = TcpEffect.halfOpenPassive row)
     (hno_ho : TcpEffect.halfOpenPassive row = false ∨ row.settings.user_timeout_ms = seq.FAR) :
     IdleDeadlineOk c_res := by

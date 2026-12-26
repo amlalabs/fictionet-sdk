@@ -227,7 +227,8 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
       · exact Or.inr (Or.inl ⟨orphan, fun inc last =>
           (hRec.records slot row hslot).orphan_deadline inc last (TcpEffect.isFinWait2Due_iff.mp orphan).1
             (TcpEffect.isFinWait2Due_state orphan)⟩)
-      · exact Or.inr (Or.inr ⟨hwake, hnotTw, orphan, closes.resolve_left orphan, fun _ _ hsr => absurd hsr hco.ne_synReceived⟩)
+      · exact Or.inr (Or.inr ⟨hwake, hnotTw, orphan, closes.resolve_left orphan,
+          hinputs.2.2.2.2 hft⟩)
     obtain ⟨hcl_true, out, events, kept, atNow, own, cs', reads', rows', nb', due', off, onTime'⟩ :=
       TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing
         hR hRows hNB hDue hRel rfl hslot trigger htick
@@ -467,8 +468,8 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
             reads', ⟨rows', hrec'⟩, nb', due', off, own, atNow, onTime'⟩
       · by_cases held : row.ecn.timer_hold = true
         · have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease row s0.clock :=
-            { time_wait_not_due := hnotTw, wake_due := hwake, user_timeout_not_due := hnoIdle.1,
-              keep_alive_abort_not_due := hnoIdle.2.2, retransmit_due := hret, no_outstanding := houtstanding, timer_held := held, orphan_not_due := noOrphan }
+            { time_wait_not_due := hnotTw, wake_due := hwake, idle_kept := hnoIdle,
+              retransmit_due := hret, no_outstanding := houtstanding, timer_held := held, orphan_not_due := noOrphan }
           cases marker : row.retrans.first_handoff with
           | None =>
             -- Branch 4: legacy ECN timer-hold release with `first_handoff = .None` (`closed = false`).

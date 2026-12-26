@@ -48,7 +48,7 @@ theorem accept_syn_full_spec {B E : Type}
     c'.recv.edge.val < seq.LIMIT.val - 1 ∧
     c'.keep_alive_from = now ∧
     c'.retrans.una_since = now ∧
-    c'.outstanding_since = now ∧
+    c'.retrans.retry_since = now ∧
     c'.last_heard = now ∧
     c'.timers.idle = seq.FAR ∧
     c'.keep_alive_at = seq.FAR ∧
@@ -138,7 +138,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     c'.recv.edge.val < seq.LIMIT.val - 1 ∧
     c'.keep_alive_from = now ∧
     c'.retrans.una_since = now ∧
-    c'.outstanding_since = now ∧
+    c'.retrans.retry_since = now ∧
     c'.last_heard = now ∧
     c'.timers.idle = seq.FAR ∧
     c'.keep_alive_at = seq.FAR ∧

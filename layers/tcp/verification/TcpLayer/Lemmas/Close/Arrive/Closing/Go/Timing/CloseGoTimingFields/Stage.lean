@@ -131,7 +131,7 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       seq.lift_seq c.send.una sg.ack = ok ack ∧
       ack.val ≤ c.send.max.val ∧
       c'.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
-      c'.rtt = r.rtt ∧ c'.retrans = r.retrans ∧ c'.outstanding_since = r.outstanding_since ∧
+      c'.rtt = r.rtt ∧ c'.retrans = r.retrans ∧ c'.retrans.retry_since = r.retrans.retry_since ∧
       c'.karn = r.karn ∧ c'.send = r.send ∧ c'.agreed = c.agreed ∧ c'.now = c.now ∧
       c'.idle = c.idle ∧
       (c'.timers.retransmit = r.timers.retransmit ∨
@@ -224,7 +224,7 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     · obtain ⟨-, hT⟩ := a_fa
       obtain ⟨hdrop, -⟩ := (hT h).2.2.1 h'
       cases hdrop
-  have hc2 : c2.rtt = r.rtt ∧ c2.retrans = r.retrans ∧ c2.outstanding_since = r.outstanding_since ∧
+  have hc2 : c2.rtt = r.rtt ∧ c2.retrans = r.retrans ∧ c2.retrans.retry_since = r.retrans.retry_since ∧
       c2.karn = r.karn ∧ c2.send = r.send ∧
       (c2.timers.retransmit = r.timers.retransmit ∨
         (c2.state = .TimeWait ∧ c2.timers.retransmit = seq.FAR)) ∧
@@ -234,7 +234,7 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     · exact ⟨rfl, rfl, rfl, rfl, rfl, Or.inr ⟨rfl, hrtF⟩, rfl, rfl⟩
   have e_rtt : c'.rtt = c2.rtt := by rw [hshape]
   have e_retrans : c'.retrans = c2.retrans := by rw [hshape]
-  have e_os : c'.outstanding_since = c2.outstanding_since := by rw [hshape]
+  have e_os : c'.retrans.retry_since = c2.retrans.retry_since := by rw [hshape]
   have e_karn : c'.karn = c2.karn := by rw [hshape]
   have e_send : c'.send = c2.send := by rw [hshape]
   have e_agreed : c'.agreed = c2.agreed := by rw [hshape]

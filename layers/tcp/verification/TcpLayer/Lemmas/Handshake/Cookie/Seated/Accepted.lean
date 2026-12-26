@@ -117,7 +117,7 @@ structure Accepted {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws me
   stamps : a.agreed.stamps = .Off
   keepAliveFrom : a.keep_alive_from = eff
   unaSince : a.retrans.una_since = eff
-  outstandingSince : a.outstanding_since = eff
+  retrySince : a.retrans.retry_since = eff
   lastHeard : a.last_heard = eff
   probeSince : a.retrans.probe_since = seq.FAR
 
@@ -255,7 +255,7 @@ theorem Run.acceptedFacts
     stamps := stOff
     keepAliveFrom := h2_kaf
     unaSince := h2_unas
-    outstandingSince := h2_outs
+    retrySince := h2_outs
     lastHeard := h2_lh
     probeSince := h2_ps }
 

@@ -123,7 +123,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (htx_max : row'.tx_max_len = row.tx_max_len)
     (hka_from : row'.keep_alive_from = row.keep_alive_from)
     (hlast_ka : row'.last_keep_alive = row.last_keep_alive)
-    (hout_since : row'.outstanding_since = row.outstanding_since)
+    (hout_since : row'.retrans.retry_since = row.retrans.retry_since)
     (hlast_heard : row'.last_heard = row.last_heard)
     (hoffer_ts : row'.offer_timestamps = row.offer_timestamps)
     (hecn_en : row'.ecn.enabled = row.ecn.enabled)

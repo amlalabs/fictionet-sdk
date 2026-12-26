@@ -15,8 +15,8 @@ use crate::arrive::{ACK, CWR, ECE, FIN, PSH, SYN, URG};
 use crate::assemble::{Run, Runs};
 use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
-    Answered, COLD_IW, COLD_LIMITED, COLD_RX, COLD_TX, CloseReport, Conn, Ecn, Fin, FirstHandoff,
-    FirstSynAck, Nagle, PartialAck, Sack, Scaling, SendCold, Stamps, State,
+    Answered, COLD_DEFERRED, COLD_IW, COLD_LIMITED, COLD_RX, COLD_TX, CloseReport, Conn, Ecn, Fin,
+    FirstHandoff, FirstSynAck, Nagle, PartialAck, Sack, Scaling, SendCold, Stamps, State,
 };
 use crate::flight::Flight;
 use crate::seq::{FAR, max64, min64, reached, sub0, wire};
@@ -1951,6 +1951,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             } else {
                 deadline
             });
+            if self.idle_on() {
+                self.arm_idle();
+            }
         }
     }
 
@@ -2209,6 +2212,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // stays owed, and no idle deadline is left already reached.
         self.incarnation.keep_alive_owed = crate::conn::KeepAlive::No;
         if self.idle_on() {
+            if self.half_open_passive() {
+                // As for a SYN,ACK that went: the user timeout waits for the
+                // resend that is due now.
+                self.incarnation.cold_mask &= !COLD_DEFERRED;
+            }
             self.arm_idle();
             if reached(self.incarnation.keep_alive_at, now) {
                 self.owe_keep_alive(now);

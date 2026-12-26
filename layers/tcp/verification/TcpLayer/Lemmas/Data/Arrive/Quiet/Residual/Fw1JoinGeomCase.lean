@@ -601,7 +601,7 @@ theorem after_ack_go_rk {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {x d : conn.Conn B E}
     (run : arrive.Conn.after_ack iR iM eR eM x = ok (.Go, d)) :
-    d.retrans = x.retrans ∧ d.outstanding_since = x.outstanding_since ∧ d.send = x.send := by
+    d.retrans = x.retrans ∧ d.retrans.retry_since = x.retrans.retry_since ∧ d.send = x.send := by
   obtain ⟨nextStep, out, eqRun, noFin, fin⟩ := TcpLayerTopCloseArriveSpec.after_ack_spec iR iM eR eM x
   rw [run] at eqRun
   obtain ⟨hstep, rfl⟩ := Prod.mk.inj (ok_inj eqRun)

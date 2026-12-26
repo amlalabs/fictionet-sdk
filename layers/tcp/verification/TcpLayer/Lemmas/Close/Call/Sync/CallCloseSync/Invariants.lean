@@ -107,7 +107,7 @@ theorem queued_synReceived_on {B E : Type} {c r : conn.Conn B E}
     r.user_timeout_at.val = TcpLayerTopInv.userTimeoutDeadline r ∧
     (r.user_timeout_at ≠ seq.FAR →
       r.user_timeout_ms ≠ seq.FAR ∧ TcpLayerTopInv.HasFourTuple r.state ∧
-      (r.send.una.val < r.send.max.val ∨
+      (TcpEffect.undelivered r = true ∨
         (r.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ r.probes_unanswered.val))) := by
   rw [queuedIdle_of_on c hs hi] at hr
   subst hr
@@ -460,7 +460,7 @@ theorem close_sync_invariants
                 have hne_fut : TcpLayerTopCloseSpec.finWait1UserTimeout r ≠ seq.FAR := by rwa [← hut_eq]
                 have clocks := (hrows.connected hslI hft_r)
                 have hnb_fw := arm_idle_finWait1_notBefore hi hwfI.user_timeout_ms_ok
-                  (Nat.le_trans clocks.outstanding_since hX.1)
+                  (Nat.le_trans clocks.retry_since hX.1)
                   (Nat.le_trans clocks.last_heard hX.1) b2_iss_le hne_fut
                 rcases hnb_fw.1.2 with ⟨hka_ne, _⟩ | ⟨_, hms_ne, _, _, hdisj⟩
                 · exact absurd rfl hka_ne
@@ -540,7 +540,7 @@ theorem close_sync_invariants
                 refine ⟨by rw [hka0]; rfl, ?_⟩
                 rw [hut0]; unfold userTimeoutDeadline; dsimp only
                 simp only [conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send,
-                  conn.Conn.probe_answered, conn.Conn.outstanding_since, conn.Conn.keep_alive_ms,
+                  conn.Conn.probe_answered, conn.Conn.retrans, conn.Conn.keep_alive_ms,
                   conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
                   conn.Conn.rtt, conn.Conn.timers, hst, hho_r, hho_cw _ hst, Bool.false_eq_true, ↓reduceIte]; rfl),
                 KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1

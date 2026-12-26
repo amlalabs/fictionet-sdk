@@ -215,7 +215,7 @@ theorem pre_text_shape_any {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce i
       (c2.user_timeout_ms = seq.FAR ∨
         (1 ≤ c2.user_timeout_ms.val ∧ c2.user_timeout_ms.val ≤ seq.FAR.val / 4)) →
       ¬ (c2.keep_alive_ms = seq.FAR ∧ c2.user_timeout_ms = seq.FAR) →
-      c2.send.iss.val ≤ c2.send.una.val → c2.outstanding_since.val ≤ c2.now.val →
+      c2.send.iss.val ≤ c2.send.una.val → c2.retrans.retry_since.val ≤ c2.now.val →
       c5.keep_alive_owed = .No ∧ c5.keep_alive_from = c2.now ∧ c5.last_heard = c2.now ∧
       IdleClauses c5) ∧
     c5.ecn.ece_owed =
@@ -457,7 +457,7 @@ structure ClosingReceiveFields {B E : Type} (before after : conn.Conn B E) : Pro
   now : after.now = before.now
   rtt : after.rtt = before.rtt
   retrans : after.retrans = before.retrans
-  outstanding_since : after.outstanding_since = before.outstanding_since
+  retry_since : after.retrans.retry_since = before.retrans.retry_since
   reopen : after.reopen = before.reopen
   send : after.send = before.send
   agreed : after.agreed = before.agreed
@@ -472,7 +472,7 @@ theorem ClosingReceiveFields.trans {B E : Type} {before middle after : conn.Conn
   now := later.now.trans earlier.now
   rtt := later.rtt.trans earlier.rtt
   retrans := later.retrans.trans earlier.retrans
-  outstanding_since := later.outstanding_since.trans earlier.outstanding_since
+  retry_since := later.retry_since.trans earlier.retry_since
   reopen := later.reopen.trans earlier.reopen
   send := later.send.trans earlier.send
   agreed := later.agreed.trans earlier.agreed

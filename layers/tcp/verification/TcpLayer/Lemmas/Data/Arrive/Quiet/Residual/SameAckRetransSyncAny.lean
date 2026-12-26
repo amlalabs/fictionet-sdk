@@ -249,9 +249,9 @@ theorem same_ack_retrans_fields {B E : Type}
     c'.state = c.state ∧ c'.idle = c.idle ∧ c'.send.iss = c.send.iss ∧
     (c.send.una.val < c.send.max.val → (c.send.window = 0#u64 ∨ c'.send.window = 0#u64) →
       c'.retrans.una_since = c.now ∧ c'.retrans.probe_since = seq.FAR ∧
-      c'.retrans.r1_advised = false ∧ c'.outstanding_since = c.now) ∧
+      c'.retrans.r1_advised = false ∧ c'.retrans.retry_since = c.now) ∧
     (c.send.window ≠ 0#u64 → c'.send.window ≠ 0#u64 →
-      c'.retrans = c.retrans ∧ c'.outstanding_since = c.outstanding_since) := by
+      c'.retrans = c.retrans ∧ c'.retrans.retry_since = c.retrans.retry_since) := by
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨_, hlift, unadvanced, _⟩ :=
     TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hnoadv

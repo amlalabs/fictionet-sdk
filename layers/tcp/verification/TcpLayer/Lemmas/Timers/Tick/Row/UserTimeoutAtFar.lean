@@ -24,18 +24,18 @@ theorem inactive_eq_false_iff (st : conn.State) :
   cases st <;> simp [TcpEffect.inactive, HasFourTuple]
 
 theorem userTimeoutAtFar_iff {B E : Type} (row : conn.Conn B E) (now gap : U64)
-    (gapVal : gap.val = now.val - row.incarnation.outstanding_since.val) :
+    (gapVal : gap.val = now.val - row.incarnation.retrans.retry_since.val) :
     TcpEffect.UserTimeoutAtFar row now gap ↔ idleUtAtFar row now := by
   unfold idleUtAtFar
   constructor
   · intro far
     have active := (inactive_eq_false_iff _).mp far.active
     exact ⟨far.at_far, far.timeout_on, active.1, active.2, far.not_answered,
-      far.not_half_open_first, far.outstanding, gapVal ▸ far.waited⟩
-  · intro ⟨atFar, on, fourTuple, notTw, notAnswered, notFirst, outstanding, waited⟩
+      far.not_half_open_first, far.waiting, gapVal ▸ far.waited⟩
+  · intro ⟨atFar, on, fourTuple, notTw, notAnswered, notFirst, waiting, waited⟩
     exact { at_far := atFar, timeout_on := on,
             active := (inactive_eq_false_iff _).mpr ⟨fourTuple, notTw⟩,
             not_answered := notAnswered, not_half_open_first := notFirst,
-            outstanding := outstanding, waited := gapVal ▸ waited }
+            waiting := waiting, waited := gapVal ▸ waited }
 
 end TcpLayerTopTimersTickRow

@@ -367,7 +367,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         offered.last_heard.val ≤ offered.now.val) ∧
       (offered.user_timeout_at ≠ seq.FAR →
         offered.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple offered.state ∧
-        (offered.send.una.val < offered.send.max.val ∨
+        (TcpEffect.undelivered offered = true ∨
           (offered.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ offered.probes_unanswered.val))) ∧
       (offered.timers.idle ≠ seq.FAR →
         IdleEligibleOrUserTimeoutActive offered ∧
@@ -471,7 +471,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have e_agreed : after.agreed = offered.agreed := by subst hsh; rfl
   have e_ecn : after.incarnation.ecn = offered.incarnation.ecn := by subst hsh; rfl
   have e_retrans : after.retrans = offered.retrans := by subst hsh; rfl
-  have e_os : after.outstanding_since = offered.outstanding_since := by subst hsh; rfl
+  have e_os : after.retrans.retry_since = offered.retrans.retry_since := by subst hsh; rfl
   have e_reopen : after.reopen = offered.reopen := by subst hsh; rfl
   have e_tw : after.incarnation.tw_at_far = offered.incarnation.tw_at_far := by subst hsh; rfl
   have e_isn : after.incarnation.isn = offered.incarnation.isn := by subst hsh; rfl
@@ -535,7 +535,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       offered.incarnation.retrans.r2_syn_ms = _
     rw [hf.retrans]
     exact ⟨rfl, rfl, rfl⟩
-  have hA_os : after.outstanding_since = row.outstanding_since := e_os.trans hf.outstanding_since
+  have hA_os : after.retrans.retry_since = row.retrans.retry_since := e_os.trans hf.retry_since
   have hsackA : TcpLayerSackInv.SackBoardInv (runsLaw laws) after := by
     unfold TcpLayerSackInv.SackBoardInv
     rw [e_sacked, aft.send]
@@ -668,7 +668,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       have hv_irs : after.recv.irs.val = irs.val := by rw [e_irs, hO_irs]
       have hv_us : after.retrans.una_since.val = clock.val := by
         rw [hA_retrans.1]
-      have hv_os : after.outstanding_since.val = row.outstanding_since.val := by rw [hA_os]
+      have hv_os : after.retrans.retry_since.val = row.retrans.retry_since.val := by rw [hA_os]
       have hv_now : after.now.val = clock.val := by rw [hA_now]
       have hv_kaf : after.keep_alive_from.val ≤ after.now.val := by
         rw [e_kaf, aft.now]; exact i_kaf

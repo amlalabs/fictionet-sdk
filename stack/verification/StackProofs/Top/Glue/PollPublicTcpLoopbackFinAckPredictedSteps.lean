@@ -154,7 +154,7 @@ private theorem predicted_fin_window
     incarnation.send.edge := edge
     incarnation.cold_mask := mask
     incarnation.probe_answered := answered
-    incarnation.outstanding_since := outstanding
+    incarnation.retrans.retry_since := outstanding
     incarnation.retrans := retrans
     incarnation.timers := timers }
   have h : ({ z with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window }

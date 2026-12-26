@@ -82,7 +82,7 @@ theorem sent_post_spec {B E : Type}
         c0.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
         c0.incarnation.probe_answered = c.incarnation.probe_answered ∧
         c0.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
-        c0.incarnation.outstanding_since = c.incarnation.outstanding_since ∧
+        c0.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since ∧
         c0.incarnation.keep_alive_at = c.incarnation.keep_alive_at ∧
         c0.incarnation.user_timeout_at = c.incarnation.user_timeout_at ∧
         (c0.incarnation.send_cold.ts_offset, c0.incarnation.send_cold.ts_bytes,
@@ -125,7 +125,7 @@ theorem sent_post_spec {B E : Type}
         self1.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
         self1.incarnation.probe_answered = c.incarnation.probe_answered ∧
         self1.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
-        self1.incarnation.outstanding_since = c.incarnation.outstanding_since ∧
+        self1.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since ∧
         self1.incarnation.keep_alive_at = c.incarnation.keep_alive_at ∧
         self1.incarnation.user_timeout_at = c.incarnation.user_timeout_at ∧
         (self1.incarnation.send_cold.ts_offset, self1.incarnation.send_cold.ts_bytes,
@@ -188,9 +188,9 @@ theorem sent_post_spec {B E : Type}
         (c.incarnation.idle = .Off →
           self2.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
           self2.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
-          self2.incarnation.outstanding_since = c.incarnation.outstanding_since) ∧
+          self2.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since) ∧
         (self2.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∨ self2.incarnation.keep_alive_from = now) ∧
-        (self2.incarnation.outstanding_since = c.incarnation.outstanding_since ∨ self2.incarnation.outstanding_since = now) ∧
+        (self2.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since ∨ self2.incarnation.retrans.retry_since = now) ∧
         (c.settings.keep_alive_ms = seq.FAR → self2.incarnation.keep_alive_owed = conn.KeepAlive.No) ∧
         (c.incarnation.keep_alive_owed = conn.KeepAlive.No → self2.incarnation.keep_alive_owed = conn.KeepAlive.No) ∧
         (self2.incarnation.probes_unanswered =
@@ -308,7 +308,7 @@ theorem sent_post_spec {B E : Type}
         self3.incarnation.keep_alive_owed = self2.incarnation.keep_alive_owed ∧
         self3.incarnation.probes_unanswered = self2.incarnation.probes_unanswered ∧
         self3.incarnation.keep_alive_from = self2.incarnation.keep_alive_from ∧
-        self3.incarnation.outstanding_since = self2.incarnation.outstanding_since ∧
+        self3.incarnation.retrans.retry_since = self2.incarnation.retrans.retry_since ∧
         self3.incarnation.keep_alive_at = c.incarnation.keep_alive_at ∧
         self3.incarnation.user_timeout_at = c.incarnation.user_timeout_at ∧
         (self3.incarnation.send_cold.ts_offset, self3.incarnation.send_cold.ts_bytes,
@@ -398,7 +398,7 @@ theorem sent_post_spec {B E : Type}
         self4.incarnation.keep_alive_owed = self3.incarnation.keep_alive_owed ∧
         self4.incarnation.probes_unanswered = self3.incarnation.probes_unanswered ∧
         self4.incarnation.keep_alive_from = self3.incarnation.keep_alive_from ∧
-        self4.incarnation.outstanding_since = self3.incarnation.outstanding_since ∧
+        self4.incarnation.retrans.retry_since = self3.incarnation.retrans.retry_since ∧
         self4.incarnation.keep_alive_at = self3.incarnation.keep_alive_at ∧
         self4.incarnation.user_timeout_at = self3.incarnation.user_timeout_at ∧
         self4.incarnation.send_cold = self3.incarnation.send_cold ∧
@@ -503,7 +503,7 @@ theorem sent_post_spec {B E : Type}
     have hc1_kao : c1.incarnation.keep_alive_owed = self6.incarnation.keep_alive_owed := by rw [hc1_inc6]
     have hc1_pu : c1.incarnation.probes_unanswered = self6.incarnation.probes_unanswered := by rw [hc1_inc6]
     have hc1_kaf : c1.incarnation.keep_alive_from = self6.incarnation.keep_alive_from := by rw [hc1_inc6]
-    have hc1_os : c1.incarnation.outstanding_since = self6.incarnation.outstanding_since := by rw [hc1_inc6]
+    have hc1_os : c1.incarnation.retrans.retry_since = self6.incarnation.retrans.retry_since := by rw [hc1_inc6]
     have hc1_pa : c1.incarnation.probe_answered = self6.incarnation.probe_answered := by rw [hc1_inc6]
     have hc1_sc : c1.incarnation.send_cold = self6.incarnation.send_cold := by rw [hc1_inc6]
     have hs5_ece : self5.incarnation.ecn.ece_owed = self4.incarnation.ecn.ece_owed := by rw [hs5_ecn]

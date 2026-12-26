@@ -338,7 +338,7 @@ theorem open_active_extra_spec {B E : Type}
     c'.rtt.rto.val = 1000 ∧
     c'.rtt.short_syn_timeout = false ∧
     c'.keep_alive_from = now ∧
-    c'.outstanding_since = now ∧
+    c'.retrans.retry_since = now ∧
     c'.last_heard = now ∧
     c'.timers.idle = seq.FAR ∧
     CongestionWf c'.congestion c'.cc.cubic ∧
@@ -369,7 +369,7 @@ theorem open_active_extra_spec {B E : Type}
         (RttProofs.tcp s1.rtt).Bounded ∧
         s1.rtt.rto.val = 1000 ∧
         s1.rtt.short_syn_timeout = false ∧
-        s1.keep_alive_from = now ∧ s1.outstanding_since = now ∧ s1.last_heard = now ∧
+        s1.keep_alive_from = now ∧ s1.retrans.retry_since = now ∧ s1.last_heard = now ∧
         s1.timers.idle = seq.FAR ∧ s1.send.iss = seq.CYCLE ∧
         s1.agreed.send_shift = 0#u8 ∧ s1.agreed.stamps = conn.Stamps.Off ∧
         s1.keep_alive_owed = conn.KeepAlive.No ∧

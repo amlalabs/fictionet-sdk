@@ -86,7 +86,7 @@ theorem utd_congr (c d : conn.Conn B E)
     (hc : c.state = .SynSent) (hd : d.state = .SynReceived)
     (hcu : c.send.una = c.send.iss) (hdu : d.send.una = d.send.iss)
     (h1 : d.user_timeout_ms = c.user_timeout_ms) (h2 : d.send.iss = c.send.iss)
-    (h3 : d.send.max = c.send.max) (h4 : d.outstanding_since = c.outstanding_since)
+    (h3 : d.send.max = c.send.max) (h4 : d.retrans.retry_since = c.retrans.retry_since)
     (h5 : d.keep_alive_ms = c.keep_alive_ms) (h6 : d.probes_unanswered = c.probes_unanswered)
     (h7 : d.last_heard = c.last_heard) (h8 : d.keep_alive_from = c.keep_alive_from)
     (h9 : d.rtt = c.rtt) (hnp : TcpEffect.halfOpenPassive d = false) :
@@ -106,7 +106,7 @@ the outstanding octet (RFC 9293 section 3.8.3, R2). -/
 theorem utd_outstanding (d : conn.Conn B E) (hd : d.state = .SynReceived)
     (hdu : d.send.una = d.send.iss) (hlt : d.send.iss.val < d.send.max.val)
     (hutm : d.user_timeout_ms ≠ seq.FAR) (hnp : TcpEffect.halfOpenPassive d = false) :
-    userTimeoutDeadline d = min (d.outstanding_since.val + d.user_timeout_ms.val) seq.FAR.val := by
+    userTimeoutDeadline d = min (d.retrans.retry_since.val + d.user_timeout_ms.val) seq.FAR.val := by
   unfold userTimeoutDeadline
   simp [hd, hnp, hdu, hutm, hlt]
 
@@ -320,7 +320,7 @@ theorem crossing_native {B E : Type}
     after.sacked = row.sacked ∧ after.send_buffer = row.send_buffer ∧
     after.settings = row.settings ∧ after.challenge = row.challenge ∧
     after.rtt = row.rtt ∧ (after.rtt_config = row.rtt_config ∧ after.next_rtt_config = row.next_rtt_config) ∧
-    after.retrans = row.retrans ∧ after.outstanding_since = row.outstanding_since ∧
+    after.retrans = row.retrans ∧ after.retrans.retry_since = row.retrans.retry_since ∧
     after.send_cold.ts_offset = row.send_cold.ts_offset ∧
     after.tx_base_sum = row.tx_base_sum ∧ after.tx_max_len = row.tx_max_len ∧
     after.reopen = row.reopen ∧ after.tw_at_far = row.tw_at_far ∧

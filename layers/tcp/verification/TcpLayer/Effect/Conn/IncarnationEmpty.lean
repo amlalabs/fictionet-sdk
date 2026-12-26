@@ -66,7 +66,6 @@ theorem conn.Incarnation.EMPTY_eq
       last_heard := 0#u64,
       keep_alive_from := 0#u64,
       last_keep_alive := seq.FAR,
-      outstanding_since := 0#u64,
       keep_alive_at := seq.FAR,
       user_timeout_at := seq.FAR,
       ended := none,

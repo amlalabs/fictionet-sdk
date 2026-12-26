@@ -217,16 +217,6 @@ theorem arrive_probe_due_with {mem : memory.Memory M Bf Rn Rw Ow}
     (by simp [ev, CallsEv.down, downs]) hreads hrows hnb hdue
   exact ⟨.Done, { s with clock := eff }, harr, trivial, Or.inl ⟨[ev], ⟨hRel', rfl, hwit⟩, hAt, hOT, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
-theorem arrive_probe_due {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (p : U8) (pn : fictionet_interface_datagrams.PathNotice)
-    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
-    ArriveObl mem laws config key cookieKey deviceMtu s l h now (.ProbeDue p pn) := by
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
-  exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowsKept
-    (arrive_probe_due_with now p pn hRel hreads hrows hnb hdue)
-
 /-! ## Refused host calls -/
 
 /-- A call other than RECEIVE that the host refuses by itself is logged as

@@ -30,33 +30,33 @@ def arrive.Conn.hold_fin_loop
   (o : Option Std.U64) (tc : fictionet_core.rtt.TcpConfig) (o1 : conn.Opened)
   (i13 : conn.Isn) (i14 : Std.U8) (a1 : conn.Answered) (b3 : Bool)
   (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64) (i18 : Std.U64)
-  (i19 : Std.U64) (i20 : Std.U64) (o2 : Option user.CallError)
+  (i19 : Std.U64) (o2 : Option user.CallError)
   (o3 : Option fictionet_interface_datagrams.IcmpMessage)
   (rl : conn.RetransLimits) (kr : conn.KarnRtt) (cl : conn.ChallengeLimit)
-  (es : conn.EcnState) (sc : conn.SendCold) (i21 : Std.U64) (b4 : Bool)
-  (i22 : Std.Usize) (i23 : Std.U64) (a2 : Array Std.U64 4#usize)
-  (i24 : Std.Usize) (kept : Std.U64) (i25 : Std.U64) (c1 : conn.Cc)
-  (i26 : Std.U64) (o4 : Option conn.RecoveryExit) (s2 : conn.Settings)
+  (es : conn.EcnState) (sc : conn.SendCold) (i20 : Std.U64) (b4 : Bool)
+  (i21 : Std.Usize) (i22 : Std.U64) (a2 : Array Std.U64 4#usize)
+  (i23 : Std.Usize) (kept : Std.U64) (i24 : Std.U64) (c1 : conn.Cc)
+  (i25 : Std.U64) (o4 : Option conn.RecoveryExit) (s2 : conn.Settings)
   (tc1 : fictionet_core.rtt.TcpConfig) (b5 : Bool) (b6 : Bool) (b7 : Bool)
-  (i27 : Std.U64) (b8 : conn.Bound) (o5 : Option Std.U16) (r1 : conn.Reset)
-  (i28 : Std.U64) (r2 : conn.Reports) (rs : conn.ReopenState)
+  (i26 : Std.U64) (b8 : conn.Bound) (o5 : Option Std.U16) (r1 : conn.Reset)
+  (i27 : Std.U64) (r2 : conn.Reports) (rs : conn.ReopenState)
   (r3 : assemble.Runs E) (f : flight.Flight E) (r4 : ring.Ring B)
   (r5 : ring.Ring B) (r6 : assemble.Runs E) («at» : Std.U64)
-  (i29 : Std.Usize) :
+  (i28 : Std.Usize) :
   C (conn.Conn B E)
   := counted_do
-  if i29 < r6.len
+  if i28 < r6.len
   then
     _root_.Counted.tick.{0}
     let s3 ← _root_.Counted.storage (coreconvertAsRefESliceRunInst.as_ref r6.rows)
-    let run ← _root_.Counted.lift (Slice.index_usize s3 i29)
+    let run ← _root_.Counted.lift (Slice.index_usize s3 i28)
     if run.end >= «at»
     then
       if run.start < «at»
       then
         let (s4, as_mut_back) ← _root_.Counted.storage (coreconvertAsMutESliceRunInst.as_mut r6.rows)
-        let (r7, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s4 i29)
-        let i30 ← _root_.Counted.lift (i29 + 1#usize)
+        let (r7, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s4 i28)
+        let i29 ← _root_.Counted.lift (i28 + 1#usize)
         let s5 := index_mut_back { r7 with «end» := «at» }
         let t2 := as_mut_back s5
         _root_.Counted.C.pure
@@ -102,9 +102,8 @@ def arrive.Conn.hold_fin_loop
                 last_heard := i15,
                 keep_alive_from := i16,
                 last_keep_alive := i17,
-                outstanding_since := i18,
-                keep_alive_at := i19,
-                user_timeout_at := i20,
+                keep_alive_at := i18,
+                user_timeout_at := i19,
                 ended := o2,
                 soft_error := o3,
                 retrans := rl,
@@ -114,17 +113,17 @@ def arrive.Conn.hold_fin_loop
                 send_cold := sc,
                 recv_cold :=
                   {
-                    consumed := i21,
+                    consumed := i20,
                     urgent_signaled := b4,
-                    early_last := i22,
-                    ts_recent_at := i23,
+                    early_last := i21,
+                    ts_recent_at := i22,
                     sack_recent := a2,
-                    sack_recent_len := i24,
+                    sack_recent_len := i23,
                     early_fin := «at»,
-                    invalid_ack_at := i25
+                    invalid_ack_at := i24
                   },
                 cc := c1,
-                isn_chosen_at := i26
+                isn_chosen_at := i25
               },
             recovery_exit := o4,
             settings := s2,
@@ -132,18 +131,18 @@ def arrive.Conn.hold_fin_loop
             orphaned := b5,
             owes := b6,
             changed := b7,
-            now := i27,
+            now := i26,
             bound := b8,
             listener_port := o5,
             reset := r1,
-            generation := i28,
+            generation := i27,
             reports := r2,
             reopen := rs,
             sacked := r3,
             flight := f,
             send_buffer := r4,
             recv_buffer := r5,
-            early := { r6 with rows := t2, len := i30 }
+            early := { r6 with rows := t2, len := i29 }
           }
       else
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
@@ -191,9 +190,8 @@ def arrive.Conn.hold_fin_loop
                 last_heard := i15,
                 keep_alive_from := i16,
                 last_keep_alive := i17,
-                outstanding_since := i18,
-                keep_alive_at := i19,
-                user_timeout_at := i20,
+                keep_alive_at := i18,
+                user_timeout_at := i19,
                 ended := o2,
                 soft_error := o3,
                 retrans := rl,
@@ -203,17 +201,17 @@ def arrive.Conn.hold_fin_loop
                 send_cold := sc,
                 recv_cold :=
                   {
-                    consumed := i21,
+                    consumed := i20,
                     urgent_signaled := b4,
-                    early_last := i22,
-                    ts_recent_at := i23,
+                    early_last := i21,
+                    ts_recent_at := i22,
                     sack_recent := a2,
-                    sack_recent_len := i24,
+                    sack_recent_len := i23,
                     early_fin := seq.FAR,
-                    invalid_ack_at := i25
+                    invalid_ack_at := i24
                   },
                 cc := c1,
-                isn_chosen_at := i26
+                isn_chosen_at := i25
               },
             recovery_exit := o4,
             settings := s2,
@@ -221,27 +219,27 @@ def arrive.Conn.hold_fin_loop
             orphaned := b5,
             owes := b6,
             changed := b7,
-            now := i27,
+            now := i26,
             bound := b8,
             listener_port := o5,
             reset := r1,
-            generation := i28,
+            generation := i27,
             reports := r2,
             reopen := rs,
             sacked := r3,
             flight := f,
             send_buffer := r4,
             recv_buffer := r5,
-            early := { r6 with len := i29 }
+            early := { r6 with len := i28 }
           }
     else
-      let i30 ← _root_.Counted.lift (i29 + 1#usize)
+      let i29 ← _root_.Counted.lift (i28 + 1#usize)
       arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t
         s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18
-        i19 i20 o2 o3 rl kr cl es sc i21 b4 i22 i23 a2 i24 kept i25 c1 i26 o4
-        s2 tc1 b5 b6 b7 i27 b8 o5 r1 i28 r2 rs r3 f r4 r5 r6 «at» i30
+        i19 o2 o3 rl kr cl es sc i20 b4 i21 i22 a2 i23 kept i24 c1 i25 o4 s2
+        tc1 b5 b6 b7 i26 b8 o5 r1 i27 r2 rs r3 f r4 r5 r6 «at» i29
   else
     _root_.Counted.C.pure
       {
@@ -286,9 +284,8 @@ def arrive.Conn.hold_fin_loop
             last_heard := i15,
             keep_alive_from := i16,
             last_keep_alive := i17,
-            outstanding_since := i18,
-            keep_alive_at := i19,
-            user_timeout_at := i20,
+            keep_alive_at := i18,
+            user_timeout_at := i19,
             ended := o2,
             soft_error := o3,
             retrans := rl,
@@ -298,17 +295,17 @@ def arrive.Conn.hold_fin_loop
             send_cold := sc,
             recv_cold :=
               {
-                consumed := i21,
+                consumed := i20,
                 urgent_signaled := b4,
-                early_last := i22,
-                ts_recent_at := i23,
+                early_last := i21,
+                ts_recent_at := i22,
                 sack_recent := a2,
-                sack_recent_len := i24,
+                sack_recent_len := i23,
                 early_fin := kept,
-                invalid_ack_at := i25
+                invalid_ack_at := i24
               },
             cc := c1,
-            isn_chosen_at := i26
+            isn_chosen_at := i25
           },
         recovery_exit := o4,
         settings := s2,
@@ -316,11 +313,11 @@ def arrive.Conn.hold_fin_loop
         orphaned := b5,
         owes := b6,
         changed := b7,
-        now := i27,
+        now := i26,
         bound := b8,
         listener_port := o5,
         reset := r1,
-        generation := i28,
+        generation := i27,
         reports := r2,
         reopen := rs,
         sacked := r3,
@@ -365,11 +362,11 @@ def arrive.Conn.hold_fin
       self.incarnation.probes_unanswered self.incarnation.probe_answered
       self.incarnation.tw_at_far self.incarnation.last_heard
       self.incarnation.keep_alive_from self.incarnation.last_keep_alive
-      self.incarnation.outstanding_since self.incarnation.keep_alive_at
-      self.incarnation.user_timeout_at self.incarnation.ended
-      self.incarnation.soft_error self.incarnation.retrans
-      self.incarnation.karn self.incarnation.challenge self.incarnation.ecn
-      self.incarnation.send_cold self.incarnation.recv_cold.consumed
+      self.incarnation.keep_alive_at self.incarnation.user_timeout_at
+      self.incarnation.ended self.incarnation.soft_error
+      self.incarnation.retrans self.incarnation.karn self.incarnation.challenge
+      self.incarnation.ecn self.incarnation.send_cold
+      self.incarnation.recv_cold.consumed
       self.incarnation.recv_cold.urgent_signaled
       self.incarnation.recv_cold.early_last
       self.incarnation.recv_cold.ts_recent_at
@@ -397,31 +394,31 @@ theorem arrive.Conn.hold_fin_loop.up
   (o : Option Std.U64) (tc : fictionet_core.rtt.TcpConfig) (o1 : conn.Opened)
   (i13 : conn.Isn) (i14 : Std.U8) (a1 : conn.Answered) (b3 : Bool)
   (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64) (i18 : Std.U64)
-  (i19 : Std.U64) (i20 : Std.U64) (o2 : Option user.CallError)
+  (i19 : Std.U64) (o2 : Option user.CallError)
   (o3 : Option fictionet_interface_datagrams.IcmpMessage)
   (rl : conn.RetransLimits) (kr : conn.KarnRtt) (cl : conn.ChallengeLimit)
-  (es : conn.EcnState) (sc : conn.SendCold) (i21 : Std.U64) (b4 : Bool)
-  (i22 : Std.Usize) (i23 : Std.U64) (a2 : Array Std.U64 4#usize)
-  (i24 : Std.Usize) (kept : Std.U64) (i25 : Std.U64) (c1 : conn.Cc)
-  (i26 : Std.U64) (o4 : Option conn.RecoveryExit) (s2 : conn.Settings)
+  (es : conn.EcnState) (sc : conn.SendCold) (i20 : Std.U64) (b4 : Bool)
+  (i21 : Std.Usize) (i22 : Std.U64) (a2 : Array Std.U64 4#usize)
+  (i23 : Std.Usize) (kept : Std.U64) (i24 : Std.U64) (c1 : conn.Cc)
+  (i25 : Std.U64) (o4 : Option conn.RecoveryExit) (s2 : conn.Settings)
   (tc1 : fictionet_core.rtt.TcpConfig) (b5 : Bool) (b6 : Bool) (b7 : Bool)
-  (i27 : Std.U64) (b8 : conn.Bound) (o5 : Option Std.U16) (r1 : conn.Reset)
-  (i28 : Std.U64) (r2 : conn.Reports) (rs : conn.ReopenState)
+  (i26 : Std.U64) (b8 : conn.Bound) (o5 : Option Std.U16) (r1 : conn.Reset)
+  (i27 : Std.U64) (r2 : conn.Reports) (rs : conn.ReopenState)
   (r3 : assemble.Runs E) (f : flight.Flight E) (r4 : ring.Ring B)
   (r5 : ring.Ring B) (r6 : assemble.Runs E) («at» : Std.U64)
-  (i29 : Std.Usize)  :
-    Up (fictionet_layer_tcp.arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 i20 o2 o3 rl kr cl es sc i21 b4 i22 i23 a2 i24 kept i25 c1 i26 o4 s2 tc1 b5 b6 b7 i27 b8 o5 r1 i28 r2 rs r3 f r4 r5 r6 «at» i29) (arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 i20 o2 o3 rl kr cl es sc i21 b4 i22 i23 a2 i24 kept i25 c1 i26 o4 s2 tc1 b5 b6 b7 i27 b8 o5 r1 i28 r2 rs r3 f r4 r5 r6 «at» i29) := by
+  (i28 : Std.Usize)  :
+    Up (fictionet_layer_tcp.arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 o2 o3 rl kr cl es sc i20 b4 i21 i22 a2 i23 kept i24 c1 i25 o4 s2 tc1 b5 b6 b7 i26 b8 o5 r1 i27 r2 rs r3 f r4 r5 r6 «at» i28) (arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 o2 o3 rl kr cl es sc i20 b4 i21 i22 a2 i23 kept i24 c1 i25 o4 s2 tc1 b5 b6 b7 i26 b8 o5 r1 i27 r2 rs r3 f r4 r5 r6 «at» i28) := by
   have := @fictionet_layer_tcp.Counted.isn.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
   apply (up_iff_okThen _ _).mpr
-  revert i29
-  apply fictionet_layer_tcp.arrive.Conn.hold_fin_loop.fixpoint_induct (motive := fun countedF => ∀ i29,
-    OkThen (countedF i29) (fun countedR => ∃ countedC, (arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 i20 o2 o3 rl kr cl es sc i21 b4 i22 i23 a2 i24 kept i25 c1 i26 o4 s2 tc1 b5 b6 b7 i27 b8 o5 r1 i28 r2 rs r3 f r4 r5 r6 «at» i29).run = ok (countedR, countedC)))
+  revert i28
+  apply fictionet_layer_tcp.arrive.Conn.hold_fin_loop.fixpoint_induct (motive := fun countedF => ∀ i28,
+    OkThen (countedF i28) (fun countedR => ∃ countedC, (arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 o2 o3 rl kr cl es sc i20 b4 i21 i22 a2 i23 kept i24 c1 i25 o4 s2 tc1 b5 b6 b7 i26 b8 o5 r1 i27 r2 rs r3 f r4 r5 r6 «at» i28).run = ok (countedR, countedC)))
   · repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
-    have ih' := fun i29 => (up_iff_okThen (recF i29) _).mpr (recIh i29)
-    intro i29
+    have ih' := fun i28 => (up_iff_okThen (recF i28) _).mpr (recIh i28)
+    intro i28
     apply (up_iff_okThen _ _).mp
     beta_reduce
     first | rw [arrive.Conn.hold_fin_loop] | rw [arrive.Conn.hold_fin_loop.eq_def]
@@ -441,31 +438,31 @@ theorem arrive.Conn.hold_fin_loop.down
   (o : Option Std.U64) (tc : fictionet_core.rtt.TcpConfig) (o1 : conn.Opened)
   (i13 : conn.Isn) (i14 : Std.U8) (a1 : conn.Answered) (b3 : Bool)
   (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64) (i18 : Std.U64)
-  (i19 : Std.U64) (i20 : Std.U64) (o2 : Option user.CallError)
+  (i19 : Std.U64) (o2 : Option user.CallError)
   (o3 : Option fictionet_interface_datagrams.IcmpMessage)
   (rl : conn.RetransLimits) (kr : conn.KarnRtt) (cl : conn.ChallengeLimit)
-  (es : conn.EcnState) (sc : conn.SendCold) (i21 : Std.U64) (b4 : Bool)
-  (i22 : Std.Usize) (i23 : Std.U64) (a2 : Array Std.U64 4#usize)
-  (i24 : Std.Usize) (kept : Std.U64) (i25 : Std.U64) (c1 : conn.Cc)
-  (i26 : Std.U64) (o4 : Option conn.RecoveryExit) (s2 : conn.Settings)
+  (es : conn.EcnState) (sc : conn.SendCold) (i20 : Std.U64) (b4 : Bool)
+  (i21 : Std.Usize) (i22 : Std.U64) (a2 : Array Std.U64 4#usize)
+  (i23 : Std.Usize) (kept : Std.U64) (i24 : Std.U64) (c1 : conn.Cc)
+  (i25 : Std.U64) (o4 : Option conn.RecoveryExit) (s2 : conn.Settings)
   (tc1 : fictionet_core.rtt.TcpConfig) (b5 : Bool) (b6 : Bool) (b7 : Bool)
-  (i27 : Std.U64) (b8 : conn.Bound) (o5 : Option Std.U16) (r1 : conn.Reset)
-  (i28 : Std.U64) (r2 : conn.Reports) (rs : conn.ReopenState)
+  (i26 : Std.U64) (b8 : conn.Bound) (o5 : Option Std.U16) (r1 : conn.Reset)
+  (i27 : Std.U64) (r2 : conn.Reports) (rs : conn.ReopenState)
   (r3 : assemble.Runs E) (f : flight.Flight E) (r4 : ring.Ring B)
   (r5 : ring.Ring B) (r6 : assemble.Runs E) («at» : Std.U64)
-  (i29 : Std.Usize)  :
-    Down (fictionet_layer_tcp.arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 i20 o2 o3 rl kr cl es sc i21 b4 i22 i23 a2 i24 kept i25 c1 i26 o4 s2 tc1 b5 b6 b7 i27 b8 o5 r1 i28 r2 rs r3 f r4 r5 r6 «at» i29) (arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 i20 o2 o3 rl kr cl es sc i21 b4 i22 i23 a2 i24 kept i25 c1 i26 o4 s2 tc1 b5 b6 b7 i27 b8 o5 r1 i28 r2 rs r3 f r4 r5 r6 «at» i29) := by
+  (i28 : Std.Usize)  :
+    Down (fictionet_layer_tcp.arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 o2 o3 rl kr cl es sc i20 b4 i21 i22 a2 i23 kept i24 c1 i25 o4 s2 tc1 b5 b6 b7 i26 b8 o5 r1 i27 r2 rs r3 f r4 r5 r6 «at» i28) (arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 o2 o3 rl kr cl es sc i20 b4 i21 i22 a2 i23 kept i24 c1 i25 o4 s2 tc1 b5 b6 b7 i26 b8 o5 r1 i27 r2 rs r3 f r4 r5 r6 «at» i28) := by
   have := @fictionet_layer_tcp.Counted.isn.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down
   apply (down_iff_okThen _ _).mpr
-  revert i29
-  apply arrive.Conn.hold_fin_loop.fixpoint_induct (motive := fun countedG => ∀ i29,
-    OkThen (countedG i29).run (fun countedP => fictionet_layer_tcp.arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 i20 o2 o3 rl kr cl es sc i21 b4 i22 i23 a2 i24 kept i25 c1 i26 o4 s2 tc1 b5 b6 b7 i27 b8 o5 r1 i28 r2 rs r3 f r4 r5 r6 «at» i29 = ok countedP.1))
+  revert i28
+  apply arrive.Conn.hold_fin_loop.fixpoint_induct (motive := fun countedG => ∀ i28,
+    OkThen (countedG i28).run (fun countedP => fictionet_layer_tcp.arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 o2 o3 rl kr cl es sc i20 b4 i21 i22 a2 i23 kept i24 c1 i25 o4 s2 tc1 b5 b6 b7 i26 b8 o5 r1 i27 r2 rs r3 f r4 r5 r6 «at» i28 = ok countedP.1))
   · repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
-    have ih' := fun i29 => (down_iff_okThen _ (recG i29)).mpr (recIh i29)
-    intro i29
+    have ih' := fun i28 => (down_iff_okThen _ (recG i28)).mpr (recIh i28)
+    intro i28
     apply (down_iff_okThen _ _).mp
     beta_reduce
     first | rw [fictionet_layer_tcp.arrive.Conn.hold_fin_loop] | rw [fictionet_layer_tcp.arrive.Conn.hold_fin_loop.eq_def]
@@ -485,21 +482,21 @@ theorem arrive.Conn.hold_fin_loop.erase
   (o : Option Std.U64) (tc : fictionet_core.rtt.TcpConfig) (o1 : conn.Opened)
   (i13 : conn.Isn) (i14 : Std.U8) (a1 : conn.Answered) (b3 : Bool)
   (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64) (i18 : Std.U64)
-  (i19 : Std.U64) (i20 : Std.U64) (o2 : Option user.CallError)
+  (i19 : Std.U64) (o2 : Option user.CallError)
   (o3 : Option fictionet_interface_datagrams.IcmpMessage)
   (rl : conn.RetransLimits) (kr : conn.KarnRtt) (cl : conn.ChallengeLimit)
-  (es : conn.EcnState) (sc : conn.SendCold) (i21 : Std.U64) (b4 : Bool)
-  (i22 : Std.Usize) (i23 : Std.U64) (a2 : Array Std.U64 4#usize)
-  (i24 : Std.Usize) (kept : Std.U64) (i25 : Std.U64) (c1 : conn.Cc)
-  (i26 : Std.U64) (o4 : Option conn.RecoveryExit) (s2 : conn.Settings)
+  (es : conn.EcnState) (sc : conn.SendCold) (i20 : Std.U64) (b4 : Bool)
+  (i21 : Std.Usize) (i22 : Std.U64) (a2 : Array Std.U64 4#usize)
+  (i23 : Std.Usize) (kept : Std.U64) (i24 : Std.U64) (c1 : conn.Cc)
+  (i25 : Std.U64) (o4 : Option conn.RecoveryExit) (s2 : conn.Settings)
   (tc1 : fictionet_core.rtt.TcpConfig) (b5 : Bool) (b6 : Bool) (b7 : Bool)
-  (i27 : Std.U64) (b8 : conn.Bound) (o5 : Option Std.U16) (r1 : conn.Reset)
-  (i28 : Std.U64) (r2 : conn.Reports) (rs : conn.ReopenState)
+  (i26 : Std.U64) (b8 : conn.Bound) (o5 : Option Std.U16) (r1 : conn.Reset)
+  (i27 : Std.U64) (r2 : conn.Reports) (rs : conn.ReopenState)
   (r3 : assemble.Runs E) (f : flight.Flight E) (r4 : ring.Ring B)
   (r5 : ring.Ring B) (r6 : assemble.Runs E) («at» : Std.U64)
-  (i29 : Std.Usize)  :
-    Erases (fictionet_layer_tcp.arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 i20 o2 o3 rl kr cl es sc i21 b4 i22 i23 a2 i24 kept i25 c1 i26 o4 s2 tc1 b5 b6 b7 i27 b8 o5 r1 i28 r2 rs r3 f r4 r5 r6 «at» i29) (arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 i20 o2 o3 rl kr cl es sc i21 b4 i22 i23 a2 i24 kept i25 c1 i26 o4 s2 tc1 b5 b6 b7 i27 b8 o5 r1 i28 r2 rs r3 f r4 r5 r6 «at» i29) :=
-  Erases.of (arrive.Conn.hold_fin_loop.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 i20 o2 o3 rl kr cl es sc i21 b4 i22 i23 a2 i24 kept i25 c1 i26 o4 s2 tc1 b5 b6 b7 i27 b8 o5 r1 i28 r2 rs r3 f r4 r5 r6 «at» i29) (arrive.Conn.hold_fin_loop.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 i20 o2 o3 rl kr cl es sc i21 b4 i22 i23 a2 i24 kept i25 c1 i26 o4 s2 tc1 b5 b6 b7 i27 b8 o5 r1 i28 r2 rs r3 f r4 r5 r6 «at» i29)
+  (i28 : Std.Usize)  :
+    Erases (fictionet_layer_tcp.arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 o2 o3 rl kr cl es sc i20 b4 i21 i22 a2 i23 kept i24 c1 i25 o4 s2 tc1 b5 b6 b7 i26 b8 o5 r1 i27 r2 rs r3 f r4 r5 r6 «at» i28) (arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 o2 o3 rl kr cl es sc i20 b4 i21 i22 a2 i23 kept i24 c1 i25 o4 s2 tc1 b5 b6 b7 i26 b8 o5 r1 i27 r2 rs r3 f r4 r5 r6 «at» i28) :=
+  Erases.of (arrive.Conn.hold_fin_loop.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 o2 o3 rl kr cl es sc i20 b4 i21 i22 a2 i23 kept i24 c1 i25 o4 s2 tc1 b5 b6 b7 i26 b8 o5 r1 i27 r2 rs r3 f r4 r5 r6 «at» i28) (arrive.Conn.hold_fin_loop.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18 i19 o2 o3 rl kr cl es sc i20 b4 i21 i22 a2 i23 kept i24 c1 i25 o4 s2 tc1 b5 b6 b7 i26 b8 o5 r1 i27 r2 rs r3 f r4 r5 r6 «at» i28)
 
 theorem arrive.Conn.hold_fin.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef

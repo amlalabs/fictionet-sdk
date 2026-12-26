@@ -699,12 +699,12 @@ pub struct RetransLimits {
     /// R2 retransmission threshold for SYN in milliseconds; at least 180,000
     /// ms (MUST-23).
     pub(crate) r2_syn_ms: u64,
-    /// Wire stall origin for the current SND.UNA, used by the user timeout.
+    /// Wire stall origin for the current SND.UNA.
     /// With nothing outstanding and the peer's window closed: since when both
     /// hold, from which the first zero-window probe waits (RFC 9293 section
     /// 3.8.6.1).
     pub(crate) una_since: u64,
-    /// Retry stall origin for R1 and R2. It can start at a lower-layer deferral.
+    /// Retry stall origin for R1, R2 and the user timeout. It can start at a lower-layer deferral.
     /// Text put off so that then no longer fits the window waits for its
     /// override timeout from here (section 3.8.6.2.1).
     pub(crate) retry_since: u64,
@@ -1019,9 +1019,6 @@ pub struct Incarnation {
     /// there is none: kept through SETTING calls, so a keep-alive goes at
     /// least an RTO after an unanswered one (RFC 9293 section 3.8.4).
     pub(crate) last_keep_alive: u64,
-    /// A time no earlier than the first transmission of the oldest
-    /// position outstanding: the user timeout runs from it.
-    pub(crate) outstanding_since: u64,
     /// When the next keep-alive is due.
     pub(crate) keep_alive_at: u64,
     /// When the user timeout expires.
@@ -1350,7 +1347,6 @@ impl Incarnation {
         last_heard: 0,
         keep_alive_from: 0,
         last_keep_alive: FAR,
-        outstanding_since: 0,
         keep_alive_at: FAR,
         user_timeout_at: FAR,
         ended: None,

@@ -50,7 +50,7 @@ structure ConnectedRowWfWith
   rto_max : row.rtt.rto.val ≤ 60000
   keep_alive_from : row.keep_alive_from.val ≤ row.now.val
   una_since : row.retrans.una_since.val ≤ row.now.val
-  outstanding_since : row.outstanding_since.val ≤ row.now.val
+  retry_since : row.retrans.retry_since.val ≤ row.now.val
   last_heard : row.last_heard.val ≤ row.now.val
   tx_checksum_mtu : TxChecksumAndMtuOk row
   congestion_wf : CongestionWf row.congestion row.cc.cubic

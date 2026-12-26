@@ -344,7 +344,7 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
           have window : updated.send.window = row.send.window := by rw [snd]
           have iss : updated.send.iss = row.send.iss := by rw [snd]
           have probe : updated.probe_answered = row.probe_answered := by change self1.probe_answered = _; rw [hm_eq]
-          have since : updated.outstanding_since = row.outstanding_since := by change self1.outstanding_since = _; rw [hm_eq]
+          have since : updated.retrans.retry_since = row.retrans.retry_since := by change self1.retrans.retry_since = _; rw [hm_eq]
           unfold userTimeoutDeadline
           simp only [ims, hst_out, window, iss, probe, since, unaSame, maxSame, hgt, ite_true, hho_same]
           by_cases hms : row.user_timeout_ms = seq.FAR
@@ -358,7 +358,7 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
             (by change updated.send.iss = _; rw [snd]) unaSame maxSame
             (by change updated.send.window = _; rw [snd]) sameUT
             (by change self1.probe_answered = _; rw [hm_eq])
-            (by change self1.outstanding_since = _; rw [hm_eq])
+            (by change self1.retrans.retry_since = _; rw [hm_eq])
             hho_same hno_ho⟩
       ·
         simp only [Bool.and_eq_true] at resumes
@@ -389,7 +389,7 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
           unfold userTimeoutDeadline utDeadline
           rw [hho_arm]
           dsimp only [TcpEffect.armed, conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send,
-            conn.Conn.probe_answered, conn.Conn.outstanding_since, conn.Conn.keep_alive_ms,
+            conn.Conn.probe_answered, conn.Conn.retrans, conn.Conn.keep_alive_ms,
             conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
             conn.Conn.rtt, conn.Conn.timers]
           simp only [hst_sr]

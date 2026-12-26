@@ -5,7 +5,6 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.output_Plan
-public import FictionetLayerTcp.Groups.arrive_SYN
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,23 +38,11 @@ def alive.Conn.idle_sent
   Result (conn.Conn B E)
   := do
   let i ← lift (plan.flags &&& arrive.FIN)
-  let (ka, i1, i2, i3) ←
-    if ((plan.seq < self.incarnation.send.una) && (plan.text = 0#u64)) && (i =
-      0#u8)
-    then
-      do
-      let i4 ←
-        lift (core.num.U8.saturating_add self.incarnation.probes_unanswered
-          1#u8)
-      ok (conn.KeepAlive.No, i4, now, now)
-    else
-      ok (self.incarnation.keep_alive_owed, self.incarnation.probes_unanswered,
-        self.incarnation.keep_alive_from, self.incarnation.last_keep_alive)
-  let i4 ← lift (arrive.SYN ||| arrive.FIN)
-  let flags ← lift (plan.flags &&& i4)
-  if ((plan.text > 0#u64) || (flags != 0#u8)) && (self.incarnation.send.max =
-    self.incarnation.send.una)
+  if ((plan.seq < self.incarnation.send.una) && (plan.text = 0#u64)) && (i =
+    0#u8)
   then
+    let i1 ←
+      lift (core.num.U8.saturating_add self.incarnation.probes_unanswered 1#u8)
     ok
       {
         self
@@ -64,27 +51,12 @@ def alive.Conn.idle_sent
             {
               self.incarnation
                 with
-                keep_alive_owed := ka,
+                keep_alive_owed := conn.KeepAlive.No,
                 probes_unanswered := i1,
-                keep_alive_from := i2,
-                last_keep_alive := i3,
-                outstanding_since := now
+                keep_alive_from := now,
+                last_keep_alive := now
             }
       }
-  else
-    ok
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                keep_alive_owed := ka,
-                probes_unanswered := i1,
-                keep_alive_from := i2,
-                last_keep_alive := i3
-            }
-      }
+  else ok self
 
 end fictionet_layer_tcp

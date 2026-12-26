@@ -25,14 +25,14 @@ retransmission timer keeps. -/
 def userTimeoutReads (row : conn.Conn B E) :=
   (row.incarnation.state, row.incarnation.opened, row.incarnation.send.fin,
     row.incarnation.send.window, row.incarnation.send.una, row.incarnation.send.iss,
-    row.incarnation.send.max, row.incarnation.probe_answered, row.incarnation.outstanding_since,
-    row.settings.user_timeout_ms)
+    row.incarnation.send.max, row.incarnation.probe_answered, row.incarnation.retrans.retry_since,
+    row.incarnation.retrans.first_handoff, row.settings.user_timeout_ms)
 
 private theorem halfOpenUserTimeoutAt_after_expiry {before after : conn.Conn B E} {now : Nat}
     (due : before.incarnation.timers.retransmit.val ≤ now ∧
       before.incarnation.timers.retransmit.val < seq.FAR.val)
     (ahead : (halfOpenUserTimeoutAt before).val < seq.FAR.val → now < (halfOpenUserTimeoutAt before).val)
-    (since : after.incarnation.outstanding_since = before.incarnation.outstanding_since)
+    (since : after.incarnation.retrans.retry_since = before.incarnation.retrans.retry_since)
     (limit : after.settings.user_timeout_ms = before.settings.user_timeout_ms)
     (count : after.incarnation.retrans.retransmissions = before.incarnation.retrans.retransmissions ∨
       after.incarnation.retrans.retransmissions =
@@ -76,7 +76,7 @@ theorem userTimeoutAt_after_expiry {before after : conn.Conn B E} {now : Nat}
     (ahead : (userTimeoutAt before).val < seq.FAR.val → now < (userTimeoutAt before).val)
     (half : halfOpenPassive after = true)
     (reads : userTimeoutReads after = userTimeoutReads before)
-    (outstanding : before.incarnation.send.una.val < before.incarnation.send.max.val)
+    (waiting : undelivered before = true)
     (count : after.incarnation.retrans.retransmissions = before.incarnation.retrans.retransmissions ∨
       after.incarnation.retrans.retransmissions =
         core.num.U8.saturating_add before.incarnation.retrans.retransmissions 1#u8)
@@ -85,16 +85,16 @@ theorem userTimeoutAt_after_expiry {before after : conn.Conn B E} {now : Nat}
       now < after.incarnation.timers.retransmit.val) :
     (userTimeoutAt after).val < seq.FAR.val → now < (userTimeoutAt after).val := by
   simp only [userTimeoutReads, Prod.mk.injEq] at reads
-  obtain ⟨state, opened, fin, window, una, iss, max_, answered, since, limit⟩ := reads
+  obtain ⟨state, opened, fin, window, una, iss, max_, answered, since, handoff, limit⟩ := reads
   have halfBefore : halfOpenPassive before = true := by
     simpa only [halfOpenPassive, inSynReceived, TcpLayerReturnsToListen.returnsToListen,
       TcpLayerReturnsToListen.openedPassive, TcpLayerReturnsToListen.noFin, state, opened, fin] using half
-  have sent : before.incarnation.send.max > before.incarnation.send.una := outstanding
+  have waits_after : undelivered after = true := by simpa only [undelivered, una, max_, handoff] using waiting
   have off (finite : seq.FAR.val < seq.FAR.val) : now < seq.FAR.val := absurd finite (Nat.lt_irrefl _)
   unfold userTimeoutAt at ahead ⊢
-  rw [limit, state, window, una, iss, max_, answered, half]
-  rw [halfBefore] at ahead
-  simp only [sent, ↓reduceIte] at ahead ⊢
+  rw [limit, state, window, una, iss, answered, half, waits_after]
+  rw [halfBefore, waiting] at ahead
+  simp only [↓reduceIte] at ahead ⊢
   split
   · exact off
   rw [ite_eq_right (by assumption)] at ahead
@@ -114,7 +114,7 @@ theorem idleAt_after_expiry {before after : conn.Conn B E} {now : Nat}
     (ahead : (userTimeoutAt before).val < seq.FAR.val → now < (userTimeoutAt before).val)
     (half : halfOpenPassive after = true)
     (reads : userTimeoutReads after = userTimeoutReads before)
-    (outstanding : before.incarnation.send.una.val < before.incarnation.send.max.val)
+    (waiting : undelivered before = true)
     (count : after.incarnation.retrans.retransmissions = before.incarnation.retrans.retransmissions ∨
       after.incarnation.retrans.retransmissions =
         core.num.U8.saturating_add before.incarnation.retrans.retransmissions 1#u8)
@@ -128,6 +128,6 @@ theorem idleAt_after_expiry {before after : conn.Conn B E} {now : Nat}
     split <;> simp
   have most : (userTimeoutAt after).val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
   rw [idleAt, noKeepAlive, lesser_val, min_eq_right most]
-  exact userTimeoutAt_after_expiry due ahead half reads outstanding count waits timer
+  exact userTimeoutAt_after_expiry due ahead half reads waiting count waits timer
 
 end TcpEffect

@@ -159,15 +159,14 @@ theorem retransmit_timeout_burst {B E : Type}
     exact Or.inr (Or.inl ⟨c1, Or.inl ⟨c2, c4, c5, c6⟩⟩)
   | waitingFirst clear _ _ waiting backoff =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
-    unfold output.Conn.backoff_waiting_first at backoff
-    rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok] at backoff
+    rw [TcpEffect.backoff_waiting_first_eq] at backoff
     obtain ⟨estimate, expired, backoff⟩ := bind_ok_inv backoff
     obtain ⟨rto, readRto, backoff⟩ := bind_ok_inv backoff
-    simp only [lift, bind_ok] at backoff
     let marked : conn.Conn B E := { TcpLayerRetransmitTimeout.advised before with
       incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil
         (TcpLayerRetransmitTimeout.advised before).send (TcpLayerRetransmitTimeout.synUnacked before)
       incarnation.congestion.recover := before.incarnation.send.una,
+      incarnation.cold_mask := TcpEffect.backoffColdMask (TcpLayerRetransmitTimeout.advised before),
       incarnation.send_cold.sack_dups := 0#u8 }
     let deadline := core.num.U64.saturating_add now rto
     let backed : conn.Conn B E :=

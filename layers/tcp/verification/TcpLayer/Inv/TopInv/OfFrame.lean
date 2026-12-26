@@ -776,7 +776,7 @@ structure SavedRestoreWf (sv : conn.Incarnation) (nowv : Nat) : Prop where
       sv.tx_base_sum.val = pc.val + sv.ends.local_port.val + sv.ends.remote_port.val) ∧
     fictionet_proto_tcp.segment.max_segment_len sv.ends.network = ok sv.tx_max_len
   una_since : sv.retrans.una_since.val ≤ nowv
-  outstanding_since : sv.outstanding_since.val ≤ nowv
+  retry_since : sv.retrans.retry_since.val ≤ nowv
   probe_since : sv.retrans.probe_since = seq.FAR ∨ sv.retrans.probe_since.val ≤ nowv
   probe_clear : sv.keep_alive_owed = .No
   repair_sack_sync : sv.congestion.repair = .Sack → sv.agreed.sack = .On

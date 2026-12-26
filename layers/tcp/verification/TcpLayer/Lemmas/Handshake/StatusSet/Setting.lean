@@ -59,8 +59,6 @@ structure SettingWf {B E : Type} (c c' : conn.Conn B E) (setting : fictionet_int
   ka_owed_eq      : c'.keep_alive_owed = conn.KeepAlive.Owed → c'.keep_alive_ms = c.keep_alive_ms
   last_heard_eq   : c'.idle = conn.Idle.On → c'.last_heard = c.now ∨ (c.idle = conn.Idle.On ∧ c'.last_heard = c.last_heard)
   ka_from_eq      : c'.idle = conn.Idle.On → c'.keep_alive_from = c.now ∨ (c.idle = conn.Idle.On ∧ c'.keep_alive_from = c.keep_alive_from)
-  out_sync        : HasFourTuple c'.state → c'.send.una.val < c'.send.max.val → c'.idle = conn.Idle.On →
-    c'.outstanding_since = c'.retrans.una_since
   r1_adv_reports  : c'.retrans.r1_advised = true → c'.settings.reports = conn.ReportSwitch.On →
     c.settings.reports = conn.ReportSwitch.On
   cold_mask_sound : ColdMaskSound c'
@@ -73,7 +71,7 @@ structure SettingWf {B E : Type} (c c' : conn.Conn B E) (setting : fictionet_int
   idle_off_iff    : c'.idle = conn.Idle.Off ↔ (c'.keep_alive_ms = seq.FAR ∧ c'.user_timeout_ms = seq.FAR)
   listen_wake     : c'.state = .Listen → c'.timers.wake = seq.FAR
   idle_times_le   : HasFourTuple c'.state →
-    c'.keep_alive_from.val ≤ c'.now.val ∧ c'.outstanding_since.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val
+    c'.keep_alive_from.val ≤ c'.now.val ∧ c'.retrans.retry_since.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val
   idle_deadlines  :
     c'.timers.idle.val = min c'.keep_alive_at.val c'.user_timeout_at.val ∧
     (c'.keep_alive_ms = seq.FAR → c'.keep_alive_owed = conn.KeepAlive.No) ∧
@@ -84,7 +82,7 @@ structure SettingWf {B E : Type} (c c' : conn.Conn B E) (setting : fictionet_int
     KaOwedDue c'
   ut_valid        : c'.user_timeout_at ≠ seq.FAR →
     c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
-    (c'.send.una.val < c'.send.max.val ∨ (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val))
+    (TcpEffect.undelivered c' = true ∨ (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val))
   idle_pos_elig   : c'.timers.idle ≠ seq.FAR →
     IdleEligibleOrUserTimeoutActive c' ∧ ∃ t_arm, t_arm ≤ c'.now.val ∧ t_arm < c'.timers.idle.val
   nagle_eq        : c'.nagle = match setting with | .Nagle on => (if on then .On else .Off) | _ => c.nagle
@@ -120,11 +118,8 @@ theorem start_keeping_wf {B E : Type}
     (c : conn.Conn B E)
     (hcms : ColdMaskSound c)
     (hka_ow : c.keep_alive_ms = seq.FAR → c.keep_alive_owed = conn.KeepAlive.No)
-    (huna_le : HasFourTuple c.state → c.retrans.una_since.val ≤ c.now.val)
     (htimes : HasFourTuple c.state →
-      c.keep_alive_from.val ≤ c.now.val ∧ c.outstanding_since.val ≤ c.now.val ∧ c.last_heard.val ≤ c.now.val)
-    (hout_sync : HasFourTuple c.state → c.send.una.val < c.send.max.val → c.idle = conn.Idle.On →
-      c.outstanding_since = c.retrans.una_since) :
+      c.keep_alive_from.val ≤ c.now.val ∧ c.retrans.retry_since.val ≤ c.now.val ∧ c.last_heard.val ≤ c.now.val) :
     ∃ c' : conn.Conn B E,
       alive.Conn.start_keeping bR bM eR eM c = ok c' ∧
       c'.state = c.state ∧ c'.now = c.now ∧ c'.send = c.send ∧ c'.retrans = c.retrans ∧
@@ -141,9 +136,8 @@ theorem start_keeping_wf {B E : Type}
       (c.keep_alive_owed = .No → c'.keep_alive_owed = .No) ∧
       (c'.last_heard = c.now ∨ (c.idle = conn.Idle.On ∧ c'.last_heard = c.last_heard)) ∧
       (c'.keep_alive_from = c.now ∨ (c.idle = conn.Idle.On ∧ c'.keep_alive_from = c.keep_alive_from)) ∧
-      (HasFourTuple c'.state → c'.send.una.val < c'.send.max.val → c'.outstanding_since = c'.retrans.una_since) ∧
       (HasFourTuple c'.state →
-        c'.keep_alive_from.val ≤ c'.now.val ∧ c'.outstanding_since.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val) ∧
+        c'.keep_alive_from.val ≤ c'.now.val ∧ c'.retrans.retry_since.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val) ∧
       c'.settings = c.settings ∧ c'.send_cold = c.send_cold ∧
       (KaOwedDue c → KaOwedDue c') := by
   rw [TcpEffect.start_keeping_eq]
@@ -152,21 +146,11 @@ theorem start_keeping_wf {B E : Type}
   | On =>
     exact ⟨c, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       hcms, hka_ow, Nat.le_refl _, id, Or.inr ⟨hid, rfl⟩, Or.inr ⟨hid, rfl⟩,
-      fun hft hlt => hout_sync hft hlt hid, htimes, rfl, rfl, id⟩
+      htimes, rfl, rfl, id⟩
   | Off =>
-    by_cases hgt : c.incarnation.send.max > c.incarnation.send.una
-    · simp only [hgt, ↓reduceIte]
-      exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        hcms, fun _ => rfl, Nat.zero_le _, (fun _ => rfl), Or.inl rfl, Or.inl rfl,
-        fun _ _ => rfl, fun hft => ⟨Nat.le_refl _, huna_le hft, Nat.le_refl _⟩, rfl, rfl,
-        fun _ => KaOwedDue.of_no rfl⟩
-    · simp only [hgt, ↓reduceIte]
-      have hle_um : ¬ c.send.una.val < c.send.max.val := by
-        intro hlt; exact hgt (show c.send.max.val > c.send.una.val by omega)
-      exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        hcms, fun _ => rfl, Nat.zero_le _, (fun _ => rfl), Or.inl rfl, Or.inl rfl,
-        fun _ hlt => False.elim (hle_um hlt), fun _ => ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩, rfl, rfl,
-        fun _ => KaOwedDue.of_no rfl⟩
+    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      hcms, fun _ => rfl, Nat.zero_le _, (fun _ => rfl), Or.inl rfl, Or.inl rfl,
+      fun four => ⟨Nat.le_refl _, (htimes four).2.1, Nat.le_refl _⟩, rfl, rfl, fun _ => KaOwedDue.of_no rfl⟩
 
 theorem settle_idle_wf {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

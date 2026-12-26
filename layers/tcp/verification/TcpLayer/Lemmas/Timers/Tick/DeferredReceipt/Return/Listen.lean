@@ -12,6 +12,8 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.Recovery.Waits
+import TcpLayer.Lemmas.Timers.Tick.Row.Unexpired
 import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -198,6 +200,7 @@ theorem deferred_return_listen_branch
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok row1)
+    (idle : IdleNoClose row now)
     (hready : DeferredReady row rowI ready now)
     (hrto : output.Conn.retransmit_timeout mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -309,9 +312,12 @@ theorem deferred_return_listen_branch
     deferred_r2_meta_helpers hm hft hntw hiss huna hdef horig htr0 ho hr2 armed
   have relisten : relistens inc.agreed inc.proto = true :=
     (relistens_of_row hm hst (hRel.no_wire_close_entries hR hm hmem)).trans hback
+  have unexpired := TcpLayerTopTimersTickRow.unexpired_at_retransmit hS hm hft hntw
+    (hrec.waits hm hft hiss (by rw [huna]) (by rw [huna]; omega)) (hRel.no_wire_close_entries hR hm hmem)
+    idle.1 idle.2.1 ⟨hret, hretFar⟩
   have hcond := deferred_r2ToListen_cond hm hst relisten
     hiss huna hdef hS.retrans_limits_wf hrec horig htr0 (clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le htimes o ho)
-    (hps.imp id (fun h0 => h0.trans hle)) hret hr2 armed
+    (hps.imp id (fun h0 => h0.trans hle)) hret unexpired hr2 armed
   have hsplit : entries inc.log ++ retAll t fresh =
       entries inc.log ++ (Entry.negativeAdvice t ::
         (if fresh then [Entry.report t .excessiveRetransmission] else [])) ++

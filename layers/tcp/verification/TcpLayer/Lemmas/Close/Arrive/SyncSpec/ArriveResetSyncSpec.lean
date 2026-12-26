@@ -437,7 +437,7 @@ theorem zwp_acked_frame_spec (c : conn.Conn B E) :
       d = { c with
         incarnation.cold_mask := d.cold_mask
         incarnation.probe_answered := d.probe_answered
-        incarnation.outstanding_since := d.outstanding_since
+        incarnation.retrans.retry_since := d.retrans.retry_since
         incarnation.retrans := d.retrans } ∧
       (d.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧

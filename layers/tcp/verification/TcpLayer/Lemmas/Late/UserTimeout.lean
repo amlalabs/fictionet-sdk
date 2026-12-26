@@ -1,4 +1,6 @@
 import RfcFormTcpHeldSettings
+import TcpLayer.Lemmas.Late.Resend
+import TcpLayer.Lemmas.Row.SynUnacked.FirstSynAckOwed
 import TcpLayer.Lemmas.Close.NoWireCloseEntries
 import TcpLayer.Lemmas.Late.RowReading
 import TcpLayer.Lemmas.Late.UserTimeoutAhead
@@ -31,13 +33,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {h h' : List LayerEv}
   {own cs : Nat → List (Inc Msg)}
 
-/-- With nothing unacknowledged the user timeout does not run. -/
-theorem unexpired_of_none {a : Agreed} {log : List (Entry Msg)} {t : Nat}
-    (none_ : earliestOutstanding a (proj log) = none) : userTimeoutExpiredAt a log t = false := by
-  unfold userTimeoutExpiredAt
-  rw [none_]
-  cases userTimeoutNow log <;> simp
-
 /-- A user timeout that has not run out by a time has not run out before it. -/
 theorem unexpired_before {a : Agreed} {log : List (Entry Msg)} {t u : Nat}
     (runs : userTimeoutExpiredAt a log u = false) (le : t ≤ u) : userTimeoutExpiredAt a log t = false := by
@@ -46,19 +41,6 @@ theorem unexpired_before {a : Agreed} {log : List (Entry Msg)} {t u : Nat}
   refine absurd runs (Bool.not_eq_false _ ▸ ?_)
   unfold userTimeoutExpiredAt at over ⊢
   grind
-
-/-- A connection with nothing outstanding has no user timeout running. -/
-theorem unexpired_of_acked (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s own l) {at_ : Usize} {row : conn.Conn Bf Rn}
-    {inc : Inc Msg} (active : ActiveRowInc deviceMtu mem laws s own l at_ row inc) (four : HasFourTuple row.state)
-    (acked : ¬ row.incarnation.send.una.val < row.incarnation.send.max.val) (t : Nat) :
-    userTimeoutExpiredAt inc.agreed (entries inc.log) t = false := by
-  have wf := (rows.1.slot_wf at_ row active.1).connected four
-  have first := TcpLayerTopTimersTickRow.earliestOutstanding_of_row active.2.2.2 four wf.iss_le_una
-    (wf.una_le_next.trans wf.next_le_max)
-    ((TcpLayerTopTimersQuiet.quietRowWf_of_rel rel active.1).native_limits four).1
-  rw [ite_eq_right acked] at first
-  exact unexpired_of_none first
 
 /-- The user timeout of a row has not run out by `t` in the reading that matches the row, when the row's own
 deadline is later and a resend that is due waits for nothing but R2, or the half-open connection is not over. -/
@@ -76,33 +58,27 @@ theorem user_timeout_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
     userTimeoutExpiredAt inc.agreed (entries inc.log) t.val = false := by
   have matched := active.2.2.2
   have wf := (rows.1.slot_wf at_ row active.1).connected four
-  have quietWf := TcpLayerTopTimersQuiet.quietRowWf_of_rel rel active.1
-  have issUna := wf.iss_le_una
-  have unaMax := wf.una_le_next.trans wf.next_le_max
-  have room := (quietWf.native_limits four).1
-  by_cases sent : row.incarnation.send.una.val < row.incarnation.send.max.val
-  case neg => exact unexpired_of_acked rel rows active four sent _
+  have recovery := rows.recovery active.1 active.2.2.1
   have slot := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue rows.1 notBefore due active.1
+  have waits := TcpLayerTopTimersTickRecordInputs.waitsAgree_of_rowsInvPlus rows active.1 four active.2.2.1
+  by_cases waiting : TcpEffect.undelivered row = true
+  case neg =>
+    exact TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_none_waiting _ _ _
+      (waits.idle (Bool.eq_false_iff.mpr waiting))
   refine TcpLayerTopTimersTickRow.userTimeoutExpiredAt_eq_false_of_not_reached t
-    matched four (fun waits => ?_) issUna unaMax room slot.slot_wf.idle_off_iff
+    matched four (fun closing => ?_) slot.slot_wf.idle_off_iff
     (fun on => (slot.idle_deadlines_exact.2.2.2.1 on).2)
-    (fun on pending => (matched.retrans_sync four pending).2.1 on)
     (fun reached => Nat.not_le_of_lt (ahead reached.2) reached.1)
-    (fun atFar => absurd (congrArg UScalar.val atFar) near.ne) (fun half => ?_) (fun _ _ zero => ?_)
+    (fun atFar => absurd (congrArg UScalar.val atFar) near.ne) (fun half => ?_) waits
     fun half some_ gone => ?_
-  · have := matched.tw_una_max waits
-    rw [this] at sent; exact Nat.lt_irrefl _ sent
+  · rcases TcpEffect.undelivered_iff.mp waiting with sent | put
+    · exact Nat.ne_of_lt sent (congrArg UScalar.val (matched.tw_una_max closing))
+    · exact nomatch ((recovery.deferred_origin four).non_live_no_handoff (.inr (.inr closing))).symm.trans put
   · obtain ⟨state, back⟩ := (TcpEffect.halfOpenPassive_iff row).mp half
     exact relistens_of_passive_row matched state
       (rel.no_wire_close_entries reads matched (List.mem_of_getLast? active.2.2.1)) back
-  · have count := (((rows.2 at_ row active.1).1.last inc active.2.2.1).1.retrans_origin_sync four sent).2.2
-    rw [show row.retrans.retransmissions = 0#u8 from zero] at count
-    have : U8.max = 255 := by norm_num [U8.max, UScalar.max, U8.numBits, UScalarTy.numBits]
-    change 0 = min (retransmissionTimeouts inc.agreed (entries inc.log)
-      (UInt32.ofNat row.incarnation.send.una.val)) U8.max at count
-    omega
   · refine or_iff_not_imp_left.mpr fun passed => ?_
-    have over := (TcpEffect.halfOpenOver_iff row t).mpr ⟨half, fun never => passed (by rw [never]; omega), some_, sent, by omega⟩
+    have over := (TcpEffect.halfOpenOver_iff row t).mpr ⟨half, fun never => passed (by rw [never]; omega), some_, waiting, by omega⟩
     obtain ⟨state, -⟩ := (TcpEffect.halfOpenPassive_iff row).mp half
     have una : row.send.una = row.send.iss := (rows.1.syn_una_iss_sync at_ row active.1 four).1 (.inr state)
     obtain ⟨late, stays⟩ := TcpEffect.resendLeft_eq_false_iff.mp gone
@@ -111,8 +87,18 @@ theorem user_timeout_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
       change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at this
       rw [← una]
       exact UScalar.eq_of_val_eq (by change row.incarnation.send.next.val = row.incarnation.send.una.val; omega)
-    have out : row.send.iss.val < row.send.max.val := by rw [← una]; exact sent
-    rcases (due.resend_kept at_ row inc active).synAck state una next out with (owes | deferred) | blocked
+    have owed : RowReadyOrDeferred row ∨ R2Blocked row s.clock := by
+      by_cases out : row.send.iss.val < row.send.max.val
+      · exact (due.resend_kept at_ row inc active).synAck state una next out
+      have unsent : row.send.iss.val = row.send.max.val :=
+        Nat.le_antisymm (wf.iss_le_una.trans (wf.una_le_next.trans wf.next_le_max)) (Nat.le_of_not_lt out)
+      obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? active.2.2.1)
+      have debt := TcpLayerTopRowSynUnacked.first_synAck_owed trace.events_ok matched.not_ended
+        matched.not_awaiting_rst matched.not_pending_abort
+        (matched.phase_eq.trans (by simp [rowPhase, state])) (matched.unsent_syn_no_syns four unsent).1
+      exact .inl ((due.owed_conn_replies at_ row inc active (List.ne_nil_of_mem debt)).resolve_right
+        fun held => out held.2.2.2.2.1)
+    rcases owed with (owes | deferred) | blocked
     · exact (goes over state next owes stays).elim
     · exact absurd stays deferred
     · obtain ⟨-, -, -, elapsed, past⟩ := blocked
@@ -144,19 +130,9 @@ theorem unexpired_in_readings (after : TcpTopInvPlus mem laws config key cookieK
   by_contra expired
   have rel := after.toRel
   obtain ⟨own, reads₀, rows, notBefore, due⟩ := after.witness
-  have syns : ourSyns inc.proto ≠ [] := fun none_ => expired (unexpired_of_none (by
-    unfold earliestOutstanding
-    rw [show sndState inc.agreed (proj (entries inc.log)) = sndState inc.agreed inc.proto from rfl]
-    dsimp only
-    rw [SendStream.iss_none_of_ourSyns_nil inc.proto none_]; rfl))
-  have started : phase inc.agreed inc.proto ≠ .start := by
-    unfold phase
-    split
-    · nofun
-    · split
-      · nofun
-      · rw [List.isEmpty_eq_false_iff.mpr syns]; nofun
-  have holds := TcpLayerNothingLeft.holds_tcb live (.inl started)
+  obtain ⟨y, waits⟩ := Option.ne_none_iff_exists'.mp fun none_ => expired
+    (TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_none_waiting _ _ t none_)
+  have holds := TcpLayerLate.holds_of_waits rel reads₀ rows.1 reads named member live waits
   have last := TcpLayerTopTimersFinished.getLast?_of_not_ended (reads.1 nm named).2.1 member live
   obtain ⟨at_, row, inc₀, active, rfl, four, holds₀, front₁, front₂, tail, log₁, log₂, -, -, along⟩ :=
     TcpLayerLate.row_log_alike rel reads₀ rows.1 reads named member live holds first took

@@ -65,7 +65,7 @@ open TcpLayerTopTimersTickCloseTw
 open TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickRelCalm
 open TcpLayerTopTimersCloseRfc
-open TcpLayerTopTimersTickRow (idleUtAtFar IdleCloseDue keepAliveAbortRow_info)
+open TcpLayerTopTimersTickRow (WaitsAgree idleUtAtFar IdleCloseDue keepAliveAbortRow_info)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
@@ -129,17 +129,14 @@ theorem tick_row_idle_rel_with_timing
     (noOrphan : TcpEffect.isFinWait2Due row now ≠ true)
     (hut : (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
       idleUtAtFar row now)
-    (hcnt_pos : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
-      row.state = .SynReceived → row.send.una.val < row.send.max.val →
-      row.retrans.retransmissions ≠ 0#u8 →
-      0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)) :
+    (waits : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc → WaitsAgree row inc) :
     ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
       (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
       row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Closed ∧
       es = (closeEntries now.val false false false .timeout
-        (if row.send.una.val < row.send.max.val then Report.userTimeout else Report.aborted)).map (closeEv (slotRecordId at_ row) (endsToPair row.ends)) ∧
+        (if TcpEffect.undelivered row = true then Report.userTimeout else Report.aborted)).map (closeEv (slotRecordId at_ row) (endsToPair row.ends)) ∧
       ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
@@ -206,10 +203,6 @@ theorem tick_row_idle_rel_with_timing
   refine timed_out_rel_with_timing hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft (bumped := now) hrow
     (by rw [hrow]; exact bumped_le hnow (hRel.clock_inv.row_now_le at_ row hslot))
     fun inc hlast hrmi hsyn_no_pa hrel_ho => ?_
-  have hcnt_pos' : TcpEffect.halfOpenPassive row = true → row.send.una.val < row.send.max.val →
-      row.incarnation.retrans.retransmissions ≠ 0#u8 →
-      0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) :=
-    fun hho hlt hnz => hcnt_pos inc hlast ((TcpEffect.halfOpenPassive_iff row).mp hho).1 hlt hnz
   rcases hut with ⟨hle, hlt⟩ | hfar
   · have hne : row.user_timeout_at ≠ seq.FAR := fun he => by
       rw [he] at hlt; exact absurd hlt (lt_irrefl _)
@@ -221,19 +214,17 @@ theorem tick_row_idle_rel_with_timing
     have hnot_tw : row.state ≠ conn.State.TimeWait := fun htws => by
       rw [hut_eq] at hlt; unfold userTimeoutDeadline at hlt; simp [htws] at hlt
     exact TcpLayerTopTimersTickRow.idle_due_true_rfc now hrmi hidle_on hle hlt hut_eq
-      (hS.user_timeout_valid hne).1 hft (p1 hft) p2 p3 hnot_tw
-      (fun hon hmax => (hrmi.retrans_sync hft hmax).2.1 hon) (hsyn_no_pa hnot_tw)
-      hrel_ho hcnt_pos'
-  · have hidle_iff := hS.slot_wf.idle_off_iff
-    have hft4 := hS.slot_wf.connected
+      (hS.user_timeout_valid hne).1 hft hnot_tw (hsyn_no_pa hnot_tw)
+      hrel_ho (waits inc hlast)
+  · have hft4 := hS.slot_wf.connected
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hos, _⟩ :=
       hft4 hft
     have hrnow := hS.row_now_le
     rw [hnow] at hrnow
-    have hm : row.send.una.val < row.send.max.val := hfar.2.2.2.2.2.2.1
-    simp only [hm, ↓reduceIte]
-    exact TcpLayerTopTimersTickBridges.idle_due_true_far_rfc now hrmi hfar hidle_iff (p1 hft) p3
-      (Nat.le_trans hos hrnow) (hsyn_no_pa hfar.2.2.2.1) hrel_ho hcnt_pos'
+    have waiting : TcpEffect.undelivered row = true := hfar.2.2.2.2.2.2.1
+    simp only [waiting, ↓reduceIte]
+    exact TcpLayerTopTimersTickBridges.idle_due_true_far_rfc now hrmi hfar (p1 hft)
+      (Nat.le_trans hos hrnow) (hsyn_no_pa hfar.2.2.2.1) hrel_ho (waits inc hlast)
 
 #print axioms tick_row_idle_rel_with_timing
 /-- The orphan deadline closes the selected row and preserves its pending reports. -/
@@ -354,10 +345,7 @@ def TickCloseAt (cs : Nat → List (Inc Msg)) (at_ : Usize) (row : conn.Conn Bf 
     ((row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∧ ¬ timeWait ∧
       TcpEffect.isFinWait2Due row now ≠ true ∧
       IdleCloseDue row now ∧
-      (∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
-        row.state = .SynReceived → row.send.una.val < row.send.max.val →
-        row.retrans.retransmissions ≠ 0#u8 →
-        0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)))
+      (∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc → WaitsAgree row inc))
 
 /-- Read the closed row and its records for a closing timer branch. -/
 theorem tick_row_out_close_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -429,7 +417,7 @@ theorem tick_row_out_close_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         ClosedRecords laws (raiseFlags row1 { s with rows := back (some row1) }) at_ row cs cs' ∧
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
     dsimp only [TickCloseAt] at closes
-    rcases closes with tw | ⟨orphan, history⟩ | ⟨wake, notTw, noOrphan, timeout | exhausted, hcnt_pos⟩
+    rcases closes with tw | ⟨orphan, history⟩ | ⟨wake, notTw, noOrphan, timeout | exhausted, waits⟩
     · obtain ⟨es, holds, atNow, own, _, _, state, _, post⟩ :=
         tick_row_tw_rel_with_timing rel hR hRows oldNotBefore oldDue clock slot mutableRead run tw
       exact ⟨es, holds, atNow, own, state, post⟩
@@ -437,7 +425,7 @@ theorem tick_row_out_close_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         tick_row_orphan_rel_with_timing rel hR hRows oldNotBefore oldDue clock slot mutableRead run orphan history
       exact ⟨_, holds, atNow, own, state, post⟩
     · obtain ⟨es, holds, atNow, own, _, _, state, _, post⟩ :=
-        tick_row_idle_rel_with_timing rel hR hRows oldNotBefore oldDue clock slot mutableRead run wake notTw noOrphan timeout hcnt_pos
+        tick_row_idle_rel_with_timing rel hR hRows oldNotBefore oldDue clock slot mutableRead run wake notTw noOrphan timeout waits
       exact ⟨es, holds, atNow, own, state, post⟩
     · obtain ⟨es, holds, atNow, own, _, _, state, post⟩ :=
         TcpLayerTopTimersTickCloseKa.tick_row_ka_abort_rel_with_timing

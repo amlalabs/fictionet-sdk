@@ -284,7 +284,7 @@ theorem close_go_retrans_sync_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst
     hsyn hack hverd hgo hrun
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h | h <;> rw [h] <;> trivial
-  obtain ⟨ack', r, hlift', hle, s_una, -, s_retrans, s_os, -, s_send, -, -, s_idle, -, -, -,
+  obtain ⟨ack', r, hlift', hle, s_una, -, s_retrans, -, -, s_send, -, -, -, -, -, -,
     s_adv, -⟩ := close_go_stage lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
@@ -293,7 +293,7 @@ theorem close_go_retrans_sync_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
   have hiss_max : c.send.iss.val < c.send.max.val :=
     Nat.lt_of_le_of_lt env.iss_le_una (Nat.lt_of_lt_of_le hadv hle)
   by_cases hpart : ack.val < c.send.max.val
-  · obtain ⟨-, p_r1, p_os⟩ := a_part hpart
+  · obtain ⟨-, p_r1, -⟩ := a_part hpart
     have p_us : r.retrans.una_since = c.now := a_us.1
     have hold := (hm.snd_sync hft hiss_max).2.1
     have hnew := (hsnd hft' (by rw [k.iss, k.max]; exact hiss_max)).2.1
@@ -323,16 +323,12 @@ theorem close_go_retrans_sync_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
       rw [hxa]; exact hack
     have r_since : c'.retrans.una_since.val = x.t := by rw [s_retrans, p_us, hxt]
     have r_r1 : c'.retrans.r1_advised = false := by rw [s_retrans]; exact p_r1
-    have r_os : c'.idle = .On → c'.outstanding_since = c'.retrans.una_since := by
-      intro hon
-      rw [s_os, s_retrans, p_us]
-      exact p_os (s_idle.symm.trans hon)
     have r_probe : c'.send.window = 0#u64 → c'.retrans.probe_since = seq.FAR := by
       intro hw
       rw [s_retrans]
       exact w_probe (by rw [← s_send]; exact hw)
     exact TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_retrans_sync (split_react hes2) hsnd hmoved
-      r_iss r_flight r_tw r_ack hact r_since r_r1 r_os r_probe
+      r_iss r_flight r_tw r_ack hact r_since r_r1 r_probe
   · intro _ hlt
     rw [k_una, k.max] at hlt
     exact absurd hlt hpart
@@ -391,7 +387,7 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
       hseg hrst hsyn hack hverd hgo hrun
   have e_retrans : c'.retrans = c2.retrans := by rw [hshape]
-  have e_os : c'.outstanding_since = c2.outstanding_since := by rw [hshape]
+  have e_os : c'.retrans.retry_since = c2.retrans.retry_since := by rw [hshape]
   have e_send : c'.send = c2.send := by rw [hshape]
   -- the shared same-ACK walk
   have hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨

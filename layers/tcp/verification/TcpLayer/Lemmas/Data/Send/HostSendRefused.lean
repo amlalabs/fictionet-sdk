@@ -373,7 +373,7 @@ theorem send_refused_live_step
         exact { hfw with
             keep_alive_from := Nat.le_trans clocks.keep_alive_from hnow_mono
             una_since := Nat.le_trans clocks.una_since hnow_mono
-            outstanding_since := Nat.le_trans clocks.outstanding_since hnow_mono
+            retry_since := Nat.le_trans clocks.retry_since hnow_mono
             last_heard := Nat.le_trans clocks.last_heard hnow_mono
             tx_checksum_mtu := ((hrows.connected hslot hft).tx_checksum_mtu :)
             congestion_wf := ((hrows.connected hslot hft).congestion_wf :)

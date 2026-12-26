@@ -2,11 +2,16 @@ import LinkLayer.Top.Address4
 import StackProofs.Top.Glue.PollBareIpArpTableRequest
 import LinkLayer.Lemmas.BareIp.Inv
 import LinkLayer.Lemmas.BareIp.Call
+import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Effect.Arrive
+import LinkLayer.Effect.Decide
 import LinkLayer.Effect.Deferred
+import LinkLayer.Effect.Header
 import LinkLayer.Effect.Refused
 import LinkLayer.Effect.Unblocked
+import LinkLayer.Effect.Wrap
 import LinkLayer.Top.Form.BareIp.Request
+import LinkLayer.Top.SameButNeighbours
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Top.Driven.Call
 
@@ -109,8 +114,8 @@ theorem unblocked {a' : ArrayLink} (twins : BareTwins a b)
 
 theorem wake (twins : BareTwins a b) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem b =
-      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem a := by
-  rw [twins.table]; rfl
+      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem a :=
+  wake_same_but_neighbours twins.same
 
 theorem arrive {a' : ArrayLink} {now : U64} {frame : fictionet_interface_frames.Wire (Slice U8)} {answer}
     (twins : BareTwins a b)
@@ -143,77 +148,82 @@ theorem want {a' : ArrayLink} {now : U64} {request} (twins : BareTwins a b)
   rw [twins.table]
   rfl
 
+private theorem headerRun_other {request answer} (twins : BareTwins a b)
+    (run : HeaderRun Mem a request answer) : HeaderRun Mem b request answer := by
+  have bare := twins.bare
+  have other : b.medium = .Ip := by rw [twins.table]; exact bare
+  have mtu : b.device_mtu = a.device_mtu := by rw [twins.table]; rfl
+  have nd : b.nd = a.nd := by rw [twins.table]; rfl
+  have disEq : v6DisabledHop b request.next_hop ↔ v6DisabledHop a request.next_hop := by
+    simp [v6DisabledHop, mtu]
+  have sendMtuEq : sendMtu b request.next_hop = sendMtu a request.next_hop := by
+    cases request.next_hop <;> simp [sendMtu, mtu, nd]
+  cases run with
+  | disabledV6 dis => exact .disabledV6 (disEq.mpr dis)
+  | tooLarge enabled big =>
+    rw [← sendMtuEq]
+    exact .tooLarge (mt disEq.mp enabled) (by rw [sendMtuEq]; exact big)
+  | bare enabled fits _ => exact .bare (mt disEq.mp enabled) (by rw [sendMtuEq]; exact fits) other
+  | v4 _ eth _ _ | v6 _ _ eth _ _ => rw [bare] at eth; cases eth
+
 theorem prepare_header {a' : ArrayLink} {request answer} (twins : BareTwins a b)
     (ran : Link.prepare_header Mem a request = ok (answer, a')) :
     ∃ b', Link.prepare_header Mem b request = ok (answer, b') ∧ BareTwins a' b' := by
-  have bare := twins.bare
-  have decided : Link.decide Mem b request = Link.decide Mem a request := by
-    rw [twins.table]
-    unfold Link.decide
-    simp only [ArpTable.withTable, bare, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte]
-    rfl
-  have slot : ∀ {header}, Link.decide Mem a request = ok (.Now header) → header.requested.2 = core.num.Usize.MAX := by
-    intro header planned
-    unfold Link.decide at planned
-    simp only [bare, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte] at planned
-    obtain ⟨_, _, planned⟩ := Library.bind_ok_inv planned
-    split at planned
-    · obtain ⟨_, _, planned⟩ := Library.bind_ok_inv planned
-      split at planned
-      · cases Library.ok_inj planned; rfl
-      · obtain ⟨_, _, planned⟩ := Library.bind_ok_inv planned
-        simp at planned
-    · simp at planned
+  have other : b.medium = .Ip := by rw [twins.table]; exact twins.bare
   unfold Link.prepare_header at ran ⊢
-  rw [decided]
   obtain ⟨plan, planned, ran⟩ := Library.bind_ok_inv ran
-  rw [planned, Std.bind_ok]
-  cases plan with
-  | Now header =>
-    obtain ⟨len, ⟨mac, place⟩, least⟩ := header
-    have none_ : place = core.num.Usize.MAX := slot planned
-    subst none_
-    have keep : (core.num.Usize.MAX != core.num.Usize.MAX) = false := bne_self_eq_false _
-    simp only [Std.uncurry_apply_pair, keep, Bool.false_eq_true, ↓reduceIte] at ran ⊢
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-    exact ⟨b, rfl, twins⟩
-  | Later =>
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-    exact ⟨b, rfl, twins⟩
-  | Never why =>
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-    exact ⟨b, rfl, twins⟩
+  cases decide_to_run Mem planned with
+  | now _ eth _ => rw [twins.bare] at eth; cases eth
+  | @answer o runA _ =>
+    have decidedB : Link.decide Mem b request = ok (placed o noMac core.num.Usize.MAX) :=
+      decide_of_run Mem (.answer (twins.headerRun_other runA) fun _ _ => other)
+    rw [decidedB, Std.bind_ok]
+    cases o with
+    | Now hd =>
+      have keep : (core.num.Usize.MAX != core.num.Usize.MAX) = false := bne_self_eq_false _
+      simp only [placed, Std.uncurry_apply_pair, keep, Bool.false_eq_true, ↓reduceIte] at ran ⊢
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+      exact ⟨b, rfl, twins⟩
+    | Later | Never _ =>
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+      exact ⟨b, rfl, twins⟩
 
 theorem send_to {a' : ArrayLink} {request answer} (twins : BareTwins a b)
     (ran : Link.send_to Mem a request = ok (answer, a')) :
     ∃ b', Link.send_to Mem b request = ok (answer, b') ∧ BareTwins a' b' := by
-  unfold Link.send_to at ran ⊢
-  obtain ⟨⟨plan, a1⟩, planned, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨b1, again, next⟩ := twins.prepare_header planned
-  rw [again, Std.bind_ok]
-  cases plan <;> (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; exact ⟨b1, rfl, next⟩)
+  have other : b.medium = .Ip := by rw [twins.table]; exact twins.bare
+  obtain ⟨sent, hA⟩ := header_of_send_to Mem a a' request answer ran
+  have runA := (header_effect Mem a request sent).mp (header_answer_of_ok Mem a a' request sent hA)
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj (hA.symm.trans (LinkLayerArp.header_bare_state a request twins.bare sent runA))
+  have hB := LinkLayerArp.header_bare_state b request other sent (twins.headerRun_other runA)
+  cases sent with
+  | Now hd =>
+    obtain ⟨mac, prepA, sentA⟩ := send_to_of_header Mem hA
+    obtain ⟨rfl, -⟩ := Library.ok_pair_inj (ran.symm.trans sentA)
+    obtain ⟨b', prepB, next⟩ := twins.prepare_header prepA
+    exact ⟨b', (send_to_header_now Mem b b' request hd.len hd.least mac prepB).1, next⟩
+  | Later =>
+    obtain ⟨rfl, -⟩ := Library.ok_pair_inj (ran.symm.trans (send_to_of_header Mem hA))
+    exact ⟨b, send_to_of_header Mem hB, twins⟩
+  | Never why =>
+    obtain ⟨rfl, -⟩ := Library.ok_pair_inj (ran.symm.trans (send_to_of_header Mem hA))
+    exact ⟨b, send_to_of_header Mem hB, twins⟩
 
 theorem header {a' : ArrayLink} {request answer} (twins : BareTwins a b)
     (ran : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem a request = ok (answer, a')) :
     ∃ b', Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem b request = ok (answer, b') ∧ BareTwins a' b' := by
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header at ran ⊢
-  obtain ⟨⟨plan, a1⟩, planned, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨b1, again, next⟩ := twins.prepare_header planned
-  rw [again, Std.bind_ok]
-  cases plan <;> (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; exact ⟨b1, rfl, next⟩)
+  have other : b.medium = .Ip := by rw [twins.table]; exact twins.bare
+  have runA := (header_effect Mem a request answer).mp (header_answer_of_ok Mem a a' request answer ran)
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj (ran.symm.trans (LinkLayerArp.header_bare_state a request twins.bare answer runA))
+  exact ⟨b, LinkLayerArp.header_bare_state b request other answer (twins.headerRun_other runA), twins⟩
 
 /-- IP's packet goes as it is, with no header. -/
 theorem wrap {a' : ArrayLink} {now : U64} {request} {before octets : Slice U8} (twins : BareTwins a b)
     (ran : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem a now request before = ok (a', octets)) :
     octets = before ∧ ∃ b', Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem b now request before = ok (b', octets) ∧ BareTwins a' b' := by
-  have bare := twins.bare
-  have other : b.medium = .Ip := by rw [twins.table]; exact bare
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap at ran ⊢
-  simp only [bare, other, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte] at ran ⊢
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-  refine ⟨rfl, _, ?_, twins.next rfl rfl⟩
-  rw [twins.table]
-  rfl
+  have other : b.medium = .Ip := by rw [twins.table]; exact twins.bare
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans (wrap_bare Mem twins.bare now request before))
+  exact ⟨rfl, b, wrap_bare Mem other now request octets, twins⟩
 
 /-- A bare IP Link has no frame of its own to send. -/
 theorem prepare {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a' : ArrayLink} {now : U64} {answer}

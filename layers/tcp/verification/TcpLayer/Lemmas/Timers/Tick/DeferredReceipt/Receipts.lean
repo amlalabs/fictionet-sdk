@@ -125,6 +125,7 @@ private theorem deferred_ready_receipt
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok row1)
+    (idle : IdleNoClose row now)
     (hready : DeferredReady row rowI ready now)
     (hrto : output.Conn.retransmit_timeout mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -150,14 +151,14 @@ private theorem deferred_ready_receipt
       by_cases returning : row.state = .SynReceived ∧
           TcpLayerReturnsToListen.returnsToListen row = true
       · exact deferred_return_listen_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut
-          returning.1 returning.2 huna hdef hwake hret hretFar hrun hready hrto hack (hpers.imp_left And.left) hw hafter hr2
+          returning.1 returning.2 huna hdef hwake hret hretFar hrun idle hready hrto hack (hpers.imp_left And.left) hw hafter hr2
           hinputs htick
       · exact deferred_r2_abort_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft hntw
-          huna hdef hwake hret hretFar hrun hready hrto hack (hpers.imp_left And.left) hw hafter hr2
+          huna hdef hwake hret hretFar hrun idle hready hrto hack (hpers.imp_left And.left) hw hafter hr2
           returning hinputs htick
     exact ⟨keeps.1, keeps.2.1, fun _ => keeps.2.2⟩
   · have keeps := deferred_backoff_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft hntw
-      huna hdef hwake hret hretFar hrun hready hrto hack hpers hw hafter hr2 hinputs htick
+      huna hdef hwake hret hretFar hrun idle hready hrto hack hpers hw hafter hr2 hinputs htick
     exact ⟨keeps.1, keeps.2, fun reached => (hr2 reached).elim⟩
 
 end UnifiedBranches
@@ -212,7 +213,7 @@ theorem tick_deferred_unheld_receipt_with_r2
     horig.unheld_deferred hft huna hretNeFar guard.timer_unheld
   obtain ⟨out, keep, installed⟩ :=
     deferred_ready_receipt rel reads rows notBefore dueBefore rfl present mutable hft hntw
-      huna hdef guard.wake_due guard.retransmit_due.1 guard.retransmit_due.2 run hready hrto hack hpers hw hafter
+      huna hdef guard.wake_due guard.retransmit_due.1 guard.retransmit_due.2 run guard.idle_kept hready hrto hack hpers hw hafter
       inputs tick
   exact ⟨out, keep, installed, hdef⟩
 
@@ -262,7 +263,8 @@ theorem tick_deferred_heldExpiry_receipt_with_r2
     hready, hrto, hack, hpers, hw, hafter⟩ :=
     tick_deferred_heldExpiry_shape inv rfl guard run
   exact deferred_ready_receipt rel reads rows notBefore dueBefore rfl present mutable hft hntw
-    huna guard.1.2 guard.1.1.wake_due guard.1.1.retransmit_due.1 guard.1.1.retransmit_due.2 run hready hrto hack hpers
+    huna guard.1.2 guard.1.1.wake_due guard.1.1.retransmit_due.1 guard.1.1.retransmit_due.2 run
+    guard.1.1.idle_kept hready hrto hack hpers
     hw hafter inputs tick
 
 theorem tick_deferred_heldExpiry_receipt

@@ -221,7 +221,7 @@ theorem alive_zwp_acked_spec {B E : Type}
       c' = { c with
         incarnation.cold_mask := c'.incarnation.cold_mask
         incarnation.probe_answered := c'.incarnation.probe_answered
-        incarnation.outstanding_since := c'.incarnation.outstanding_since
+        incarnation.retrans.retry_since := c'.incarnation.retrans.retry_since
         incarnation.retrans := c'.incarnation.retrans } ∧
       (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧

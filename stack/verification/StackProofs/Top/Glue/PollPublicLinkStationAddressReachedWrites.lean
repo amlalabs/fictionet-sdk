@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedOctets
-import LinkLayer.Effect.Discovery.EmitRs
+import LinkLayer.Top.Solicited
 import LinkLayer.Effect.Entry
 import LinkLayer.Effect.WrapResolved
 import LinkLayer.Lemmas.Arp.Emit
@@ -67,12 +67,6 @@ private theorem emit_dad_head {l l' : ArrayLink} {now : U64} {idx : Usize} {out 
   rw [← (Library.ok_pair_inj h).2]
   exact header_then hw (from_header_keeps h0 s2)
 
-private theorem emit_rs_head {l l' : ArrayLink} {now : U64} {out out' : Slice U8}
-    (h : discovery.Link.emit_rs Mem l now out = ok (l', out')) : frameSource out' = l.address.val := by
-  obtain ⟨_, _, _, _, _, _, _, _, run⟩ := emit_rs_effect Mem h
-  rw [run.frame]
-  exact header_then run.header (from_header_keeps run.behind _)
-
 private theorem emit_ns_head {l l' : ArrayLink} {now : U64} {place : Usize} {out out' : Slice U8}
     (h : discovery.Link.emit_ns Mem l now place out = ok (l', out')) : frameSource out' = l.address.val := by
   unfold discovery.Link.emit_ns at h
@@ -117,7 +111,7 @@ private theorem write_nd_ready_head {l l' : ArrayLink} {now : U64} {out out' : S
       split at h
       · obtain ⟨⟨_, _⟩, sent, h⟩ := Library.bind_ok_inv h
         cases Library.ok_inj h
-        exact .inl ⟨rfl, emit_rs_head sent⟩
+        exact .inl ⟨rfl, LinkSolicited.emit_rs_source Mem sent⟩
       · cases Library.ok_inj h
         exact .inr ⟨rfl, rfl, rfl⟩
 
@@ -239,15 +233,11 @@ theorem wrap_resolved_station {link after : ArrayLink} {now : U64}
     {before octets : Slice U8} (ethernet : link.medium = .Ethernet)
     (ran : Link.wrap_resolved Mem link now request neighbour before = ok (after, octets)) :
     frameSource octets = link.address.val := by
+  have same := (LinkLayerTop.StationLater.wrap_resolved ran).address
   cases wrap_resolved_to_run Mem ran with
   | bare ip => rw [ethernet] at ip; cases ip
   | v4 _ _ _ write => exact header_source write
-  | v6 _ _ wrapped _ write =>
-    rw [header_source write]
-    unfold Link.wrapping6 at wrapped
-    obtain ⟨_, moved, wrapped⟩ := Library.bind_ok_inv wrapped
-    obtain ⟨_, -, wrapped⟩ := Library.bind_ok_inv wrapped
-    rw [(sending6_step_kept wrapped).station, (advance_step_kept moved).station]
+  | v6 _ _ _ _ write => exact (header_source write).trans (congrArg (·.val) same)
 
 /-- On bare IP the packet goes as it is. -/
 theorem wrap_resolved_frame {link after : ArrayLink} {now : U64}

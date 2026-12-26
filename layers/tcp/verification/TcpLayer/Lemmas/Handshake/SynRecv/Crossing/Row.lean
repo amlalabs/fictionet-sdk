@@ -174,7 +174,7 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         hrw2, o_el, o_valid, o_bnd, o_rlo, o_rhi,
         (show row.keep_alive_from.val ≤ eff.val by omega),
         (show row.retrans.una_since.val ≤ eff.val by omega),
-        (show row.outstanding_since.val ≤ eff.val by omega),
+        (show row.retrans.retry_since.val ≤ eff.val by omega),
         (show row.last_heard.val ≤ eff.val by omega), o_tx, hcwf, o_fin, o_room,
         (by
           rcases o_ps with h | h

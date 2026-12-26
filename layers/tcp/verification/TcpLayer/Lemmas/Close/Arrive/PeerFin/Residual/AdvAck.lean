@@ -140,7 +140,7 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
       ack = c.send.max) ∧
     (ack.val < c.send.max.val →
       c2.retrans.una_since = c.now ∧ c2.retrans.r1_advised = false ∧
-      (c.idle = .On → c2.outstanding_since = c.now)) ∧
+      (c.idle = .On → c2.retrans.retry_since = c.now)) ∧
     c2.send_cold.urgent_active =
       (if c.send_cold.urgent_active && (ack >= c.send_cold.urgent) then false
        else c.send_cold.urgent_active) ∧
@@ -166,7 +166,7 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
   -- `after_ack` keeps the stage row, or (FIN-WAIT-1, our FIN acknowledged) moves it to
   -- FIN-WAIT-2 rewriting only the state, the change flag and the idle deadlines.
   have hc2r : c2.timers.retransmit = r.timers.retransmit ∧ c2.retrans = r.retrans ∧
-      c2.outstanding_since = r.outstanding_since ∧ c2.send_cold = r.send_cold ∧
+      c2.retrans.retry_since = r.retrans.retry_since ∧ c2.send_cold = r.send_cold ∧
       c2.send = r.send ∧ c2.karn = r.karn ∧ c2.rtt = r.rtt := by
     rcases hnacked with hn | hfw1
     · rw [(r_after.1 hn).2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩

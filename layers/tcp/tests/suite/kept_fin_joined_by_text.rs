@@ -28,8 +28,8 @@ use crate::common;
 
 use common::*;
 use fictionet_layer_tcp::{
-    Algorithm, Answered, COLD_RX, COLD_TX, Ecn, FAR, Idle, KeepAlive, Recovery, Stamps, State,
-    Syns, wire,
+    Algorithm, Answered, COLD_RX, COLD_TX, Ecn, FAR, FirstHandoff, Idle, KeepAlive, Recovery,
+    Stamps, State, Syns, wire,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -298,8 +298,8 @@ fn user_timeout_deadline<B, E>(c: &fictionet_layer_tcp::Conn<B, E>, rto: u64) ->
         r.send.window == 0 && matches!(r.probe_answered, Answered::Yes) && r.send.una != r.send.iss;
     if ut == FAR || inactive || held_by_zero_window {
         FAR
-    } else if r.send.una < r.send.max {
-        r.outstanding_since.saturating_add(ut)
+    } else if r.send.una < r.send.max || matches!(r.retrans.first_handoff, FirstHandoff::Deferred) {
+        r.retrans.retry_since.saturating_add(ut)
     } else if c.settings.keep_alive_ms != FAR && r.probes_unanswered >= 2 {
         r.last_heard
             .saturating_add(ut)
@@ -618,7 +618,7 @@ fn kept_join_timers_every_idle_and_ack_delay() {
         assert!((1000..=60000).contains(&rto), "{l}: RTO bounds");
         assert!(r.keep_alive_from <= c.now, "{l}");
         assert!(r.retrans.una_since <= c.now, "{l}");
-        assert!(r.outstanding_since <= c.now, "{l}");
+        assert!(r.retrans.retry_since <= c.now, "{l}");
         assert!(r.last_heard <= c.now, "{l}");
         assert!(
             r.retrans.probe_since == FAR || r.retrans.probe_since <= c.now,
@@ -639,7 +639,7 @@ fn kept_join_timers_every_idle_and_ack_delay() {
             "{l}"
         );
         assert_eq!(r.probe_answered, rt.probe_answered, "{l}");
-        assert_eq!(r.outstanding_since, rt.outstanding_since, "{l}");
+        assert_eq!(r.retrans.retry_since, rt.retrans.retry_since, "{l}");
         seen += 1;
     }
     assert_eq!(seen, 16 * 2 * 2 * 2 * 3 * 2);

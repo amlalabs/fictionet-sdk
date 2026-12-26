@@ -405,7 +405,7 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r clk = ok row) :
     (row.user_timeout_at ≠ seq.FAR → row.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple row.state ∧
-      (row.send.una.val < row.send.max.val ∨
+      (TcpEffect.undelivered row = true ∨
         (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val))) ∧
     (row.timers.idle ≠ seq.FAR → IdleEligibleOrUserTimeoutActive row ∧
       ∃ t, t ≤ row.now.val ∧ t < row.timers.idle.val) ∧
@@ -434,7 +434,7 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
   have priorIdle := idleFields.idle
   have priorUserMs := idleFields.user_timeout_ms
   have priorKeepMs := idleFields.keep_alive_ms
-  have priorOutstanding := idleFields.outstanding_since
+  have priorOutstanding := idleFields.retry_since
   have state : row.state = backoffValues.idle_row.state :=
     (kept .state (by decide) : row.state = r.state).trans priorState.symm
   have una : row.send.una = backoffValues.idle_row.send.una :=
@@ -467,8 +467,8 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
         rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
     exact (kept .probesUnanswered (by decide) : row.probes_unanswered = r.probes_unanswered).trans
       probeKept.symm
-  have since : row.outstanding_since = backoffValues.idle_row.outstanding_since :=
-    (kept .outstandingSince (by decide) : row.outstanding_since = r.outstanding_since).trans
+  have since : row.retrans.retry_since = backoffValues.idle_row.retrans.retry_since :=
+    (kept .retrySince (by decide) : row.retrans.retry_since = r.retrans.retry_since).trans
       priorOutstanding.symm
   have keepDeadline : keepAliveDeadline row = keepAliveDeadline backoffValues.idle_row := by
     have notEmpty : backoffValues.idle_row.send.max ≠ backoffValues.idle_row.send.una := by
@@ -496,7 +496,7 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
       have hle := TcpLayerTopTimersTickRow.u64_val_le_far row.user_timeout_at
       omega
     have hut_valid : row.user_timeout_at ≠ seq.FAR → row.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple row.state ∧
-        (row.send.una.val < row.send.max.val ∨ (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val)) := by
+        (TcpEffect.undelivered row = true ∨ (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val)) := by
       intro hne
       have hms : row.user_timeout_ms ≠ seq.FAR := by
         intro hfar
@@ -532,8 +532,8 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
         show row.incarnation.send.iss = r.incarnation.send.iss from kept .sendIss (by decide),
         show row.incarnation.send.max = r.incarnation.send.max from kept .sendMax (by decide),
         show row.incarnation.probe_answered = r.incarnation.probe_answered from kept .probeAnswered (by decide),
-        show row.incarnation.outstanding_since = r.incarnation.outstanding_since from
-          kept .outstandingSince (by decide),
+        show row.incarnation.retrans.retry_since = r.incarnation.retrans.retry_since from
+          kept .retrySince (by decide),
         show row.settings.user_timeout_ms = r.settings.user_timeout_ms from kept .userTimeoutMs (by decide)]
     have hut_r : r.user_timeout_at.val = (TcpEffect.userTimeoutAt r).val := by
       rw [TcpLayerTopTimersTickRow.userTimeoutAt_val_eq r (fun _ => (slot.slot_wf.connected four).iss_le_una)]
@@ -876,9 +876,7 @@ def TickRecordInputs (deviceMtu : Aeneas.Std.U32) (laws : TcpStorageLaws mem) (c
   (TcpLayerTopTimersTickEcnShape.TickEcnRelease r clk → r.retrans.first_handoff = .None →
     TcpLayerTopRowReads.IssGuard r ∧ TcpLayerTopRowReads.FinPastIss r) ∧
   (HasFourTuple r.state → ∀ inc, (cs (slotRecordId i r)).getLast? = some inc →
-    r.state = .SynReceived → r.send.una.val < r.send.max.val →
-    r.retrans.retransmissions ≠ 0#u8 →
-    0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val))
+    TcpLayerTopTimersTickRow.WaitsAgree r inc)
 
 /-- Selected-record inputs scoped to `cs` and guarded on R2 by `HasFourTuple ∧ una < max`. -/
 def TickRecordInputsCs (deviceMtu : Aeneas.Std.U32) (_laws : TcpStorageLaws mem) (config : memory.Config)
@@ -895,9 +893,7 @@ def TickRecordInputsCs (deviceMtu : Aeneas.Std.U32) (_laws : TcpStorageLaws mem)
   (TcpLayerTopTimersTickEcnShape.TickEcnRelease r clk → r.retrans.first_handoff = .None →
     TcpLayerTopRowReads.IssGuard r ∧ TcpLayerTopRowReads.FinPastIss r) ∧
   (HasFourTuple r.state → ∀ inc, (cs (slotRecordId i r)).getLast? = some inc →
-    r.state = .SynReceived → r.send.una.val < r.send.max.val →
-    r.retrans.retransmissions ≠ 0#u8 →
-    0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val))
+    TcpLayerTopTimersTickRow.WaitsAgree r inc)
 
 /-- Every legacy `TickRecordInputs` yields `TickRecordInputsCs` on a `RowsInv` slot. -/
 theorem TickRecordInputs.toCs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

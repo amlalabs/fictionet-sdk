@@ -101,7 +101,7 @@ theorem timeWait_silent_stay {Bf Rn : Type}
     (rowIdle : row.timers.idle = seq.FAR) (rowKa : row.keep_alive_at = seq.FAR)
     (rowUt : row.user_timeout_at = seq.FAR)
     (fromTime : row.keep_alive_from.val ≤ row.now.val)
-    (outTime : row.outstanding_since.val ≤ row.now.val)
+    (outTime : row.retrans.retry_since.val ≤ row.now.val)
     (heardTime : row.last_heard.val ≤ row.now.val) (clock : row.now.val ≤ now.val)
     (maxWindow : row.send.max_window.val = (sndState inc.agreed inc.proto).maxWnd)
     (windowBound : row.send.max_window.val ≤ 1073725440)

@@ -105,7 +105,7 @@ theorem crossing_hrow {B E : Type}
           conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.tos, conn.Conn.hop_limit,
           conn.Conn.offer_timestamps, TcpLayerUser.connSynTimestampOffer, conn.Conn.congestion, conn.Conn.timers, conn.Conn.idle,
           conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
-          conn.Conn.keep_alive_owed, conn.Conn.probe_answered, conn.Conn.outstanding_since,
+          conn.Conn.keep_alive_owed, conn.Conn.probe_answered, conn.Conn.retrans,
           conn.Conn.rtt, conn.Conn.karn, conn.Conn.retrans, conn.Conn.opened, conn.Conn.cc] at *
          simp [*])
   | On =>
@@ -121,7 +121,7 @@ theorem crossing_hrow {B E : Type}
           conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.tos, conn.Conn.hop_limit,
           conn.Conn.offer_timestamps, TcpLayerUser.connSynTimestampOffer, conn.Conn.congestion, conn.Conn.timers, conn.Conn.idle,
           conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
-          conn.Conn.keep_alive_owed, conn.Conn.probe_answered, conn.Conn.outstanding_since,
+          conn.Conn.keep_alive_owed, conn.Conn.probe_answered, conn.Conn.retrans,
           conn.Conn.rtt, conn.Conn.karn, conn.Conn.retrans, conn.Conn.opened, conn.Conn.cc] at *
          simp [*])
 
