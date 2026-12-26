@@ -256,7 +256,7 @@ private theorem linkKeeper (start : StackDriven.LinkState) : LinkSendKeeps fun _
 
 /-- IP ends its reassemblies. -/
 theorem expire {ip} (ran : fictionet_layer_ip.Ip.expire (ipMem R MB) a.ip a.last_now = ok ip) : Untold a { a with ip } :=
-  ⟨.refl _, expire_routed StackDriven.ipMem_laws ran, rfl, id⟩
+  ⟨.refl _, expire_keeps_routed StackDriven.ipMem_laws ran, rfl, id⟩
 
 section Egress
 
