@@ -43,8 +43,8 @@ theorem cookie_overflow_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
     (h : cookie.Tcp.cookie_overflow mem s n d sg now mtu = ok r) (hq : HostKept mem s₁ s) :
     HostKept mem s₁ r.2 := by
   cases (TcpEffect.Cookie.cookie_overflow_effect mem s n d sg now mtu r).mp h with
-  | queued _ _ _ _ _ _ _ queue => exact queue_owed_kept laws queue (fun _ => nofun) hq
-  | full _ _ _ _ _ _ _ queue => exact queue_owed_kept laws queue (fun _ => nofun) hq
+  | queued _ _ _ _ _ _ _ queue => exact queue_owed_kept laws queue (fun _ => by simp [TcpEffect.Cookie.cookieOwed, NO_RESET]) hq
+  | full _ _ _ _ _ _ _ queue => exact queue_owed_kept laws queue (fun _ => by simp [TcpEffect.Cookie.cookieOwed, NO_RESET]) hq
   | _ => exact hq
 
 /-- `open_cookie_listener` writes the listening row back where it read it. -/
