@@ -522,12 +522,12 @@ theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : ArrayLink}
         cases hwn : n.want_ns with
         | Nothing => simp only [cacheDeadline, hr, hwn, activeAt] at hdl; omega
         | Multicast | Unicast =>
-          have h2 := hdb2 (by rw [hwn]; intro h; cases h); unfold activeAt at h2; omega
+          have h2 := hdb2 (by rw [hwn]; intro h; cases h); rw [nsDueAt_sends sends] at h2; unfold activeAt at h2; omega
       | Probe =>
         cases hwn : n.want_ns with
         | Nothing => simp only [cacheDeadline, hr, hwn, activeAt] at hdl; omega
         | Multicast | Unicast =>
-          have h2 := hdb2 (by rw [hwn]; intro h; cases h); unfold activeAt at h2; omega
+          have h2 := hdb2 (by rw [hwn]; intro h; cases h); rw [nsDueAt_sends sends] at h2; unfold activeAt at h2; omega
   · -- No routers: a listed one would make `due` finite
     intro a
     rw [inv.routers_eq]

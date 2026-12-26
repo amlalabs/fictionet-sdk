@@ -34,18 +34,16 @@ theorem unsendable6_run {s s' : ArrayLink} {now : U64} {place : Usize}
   rw [mem_cache_ref, Std.bind_ok] at run
   obtain ⟨row, index, run⟩ := result_bind_eq_ok run
   refine ⟨row, (slice_index_ok_bounds s.nd.cache place row index).2, ?_⟩
-  have wanted : (match row.want_ns with
-      | nd.Solicit.Nothing => ok (nd.Solicit.Nothing, true)
-      | nd.Solicit.Multicast => ok (nd.Solicit.Multicast, false)
-      | nd.Solicit.Unicast => ok (nd.Solicit.Unicast, false) : Result (nd.Solicit × Bool)) =
-      ok (row.want_ns, decide (row.want_ns = .Nothing)) := by
-    cases row.want_ns <;> rfl
-  rw [wanted, Std.bind_ok, uncurry_apply_pair] at run
+  obtain ⟨⟨wanted, nothing⟩, read, run⟩ := result_bind_eq_ok run
+  obtain ⟨rfl, same⟩ : wanted = row.want_ns ∧ (nothing = true ↔ row.want_ns = .Nothing) := by
+    cases asked : row.want_ns <;> rw [asked] at read <;> cases read <;> simp
+  rw [uncurry_apply_pair] at run
   obtain ⟨source, assigned, run⟩ := result_bind_eq_ok run
   obtain ⟨at_, due, run⟩ := result_bind_eq_ok run
   split at run
   · rename_i ends
-    obtain ⟨⟨wants, rfl⟩, passed⟩ : (row.want_ns ≠ .Nothing ∧ source = 0#u128) ∧ at_ ≤ now := by simpa using ends
+    obtain ⟨⟨wants, rfl⟩, passed⟩ : (row.want_ns ≠ .Nothing ∧ source = 0#u128) ∧ at_ ≤ now := by
+      simpa [← same] using ends
     have unsendable : Unsendable s now row := ⟨wants, assigned, at_, due, by scalar_tac⟩
     obtain ⟨⟨told, mid⟩, giveUp, run⟩ := result_bind_eq_ok run
     cases told with
@@ -59,6 +57,6 @@ theorem unsendable6_run {s s' : ArrayLink} {now : U64} {place : Usize}
     refine .stays fun ⟨wants, source', at', due', passed⟩ => stays ?_
     obtain rfl := Library.ok_inj (assigned.symm.trans source')
     obtain rfl := Library.ok_inj (due.symm.trans due')
-    simpa [wants] using (by scalar_tac : at_ ≤ now)
+    simpa [← same, show nothing = false by simpa [← same] using wants] using (by scalar_tac : at_ ≤ now)
 
 end LinkEffect
