@@ -352,7 +352,7 @@ theorem nsDueAt_congr {n n' : ArrayNd} (own : n'.own = n.own) (len : n'.own_len 
 
 /-- A solicitation that waits for no test has the timer of its spacing. -/
 theorem nsDueAt_sends {n : ArrayNd} (sends : ¬ awaitsTest n) (spaced : When) :
-    nsDueAt n spaced = activeAt (whenReady spaced n.retrans_ms.val) := if_neg sends
+    nsDueAt n spaced = activeAt (whenReady spaced n.retrans_ms.val) := ite_eq_right sends
 
 theorem activeAt_le_nsDueAt (n : ArrayNd) (spaced : When) :
     activeAt (whenReady spaced n.retrans_ms.val) ≤ nsDueAt n spaced := by
