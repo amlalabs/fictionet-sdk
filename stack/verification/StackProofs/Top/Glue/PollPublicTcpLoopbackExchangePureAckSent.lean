@@ -17,6 +17,7 @@ private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
 private def ackBookkept (row : LoopbackTcpRow) : LoopbackTcpRow :=
   { row with incarnation := { row.incarnation with
+      wait_v6 := 0#u128
       ack_owed := false
       last_ack_sent := row.incarnation.recv.next
       recv := { row.incarnation.recv with unacknowledged := 0#u8 } } }
@@ -64,7 +65,8 @@ theorem loopback_native_pure_ack_sent_with_fin_state
       (U64.add_spec (x := pos) (y := 0#u64) (by scalar_tac))
     have same : n = pos := UScalar.eq_of_val_eq (by simpa using value)
     simpa only [same] using run
-  let advert := TcpEffect.sentPreOffered row built.plan pos row.flight
+  let cleared : LoopbackTcpRow := { row with incarnation.wait_v6 := 0#u128 }
+  let advert := TcpEffect.sentPreOffered cleared built.plan pos row.flight
   let window := core.convert.num.FromU64U16.from built.window
   have windowVal : window.val = built.window.val := core.convert.num.FromU64U16.from_val_eq _
   have shift : window <<< advert.incarnation.agreed.receive_shift = ok window := by
@@ -89,13 +91,13 @@ theorem loopback_native_pure_ack_sent_with_fin_state
       (value.trans ((congrArg (row.incarnation.recv.next.val + ·) windowVal).trans edge.symm))
     simpa only [same] using run
   have unchanged : advert = ackBookkept row := by
-    have nextEq : TcpEffect.sentNextSeq row built.plan pos = row.incarnation.send.next := by
-      simp [TcpEffect.sentNextSeq, seqEq]
-    have maxEq : TcpEffect.sentMaxSeq row pos = row.incarnation.send.max := by
-      simp [TcpEffect.sentMaxSeq, pos]
+    have nextEq : TcpEffect.sentNextSeq cleared built.plan pos = row.incarnation.send.next := by
+      simp [TcpEffect.sentNextSeq, cleared, seqEq]
+    have maxEq : TcpEffect.sentMaxSeq cleared pos = row.incarnation.send.max := by
+      simp [TcpEffect.sentMaxSeq, cleared, pos]
     have clockEq : { row.incarnation.timers with ack := seq.FAR } = row.incarnation.timers := by
       rw [← ackTimer]
-    dsimp only [advert, TcpEffect.sentPreOffered, ackBookkept]
+    dsimp only [advert, TcpEffect.sentPreOffered, cleared, ackBookkept]
     rw [nextEq, maxEq, clockEq]
   have offer : arrive.Conn.offered bRef bMut eRef eMut advert built.window = ok (ackBookkept row) := by
     have sameMax : seq.max64 advert.incarnation.recv.edge row.incarnation.recv.edge =
@@ -105,8 +107,8 @@ theorem loopback_native_pure_ack_sent_with_fin_state
     have call := (TcpEffect.offered_effect bRef bMut eRef eMut advert built.window _).mpr
       (.offered shift add sameMax)
     simpa only [unchanged, ackBookkept] using call
-  have noTimerChange : TcpEffect.sentAckTimerChanged row false = false :=
-    (TcpEffect.sentAckTimerChanged_eq_false row false).mpr ⟨ackTimer, rfl⟩
+  have noTimerChange : TcpEffect.sentAckTimerChanged cleared false = false :=
+    (TcpEffect.sentAckTimerChanged_eq_false cleared false).mpr ⟨ackTimer, rfl⟩
   have noRetrans : TcpEffect.sentNeedsRetrans row (ackBookkept row) built.plan pos = false := by
     simp [TcpEffect.sentNeedsRetrans, textZero, seqEq]
   have unsent : conn.Conn.unsent bRef bMut eRef eMut (ackBookkept row) = ok 0#u64 :=

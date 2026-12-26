@@ -91,6 +91,7 @@ history. This frame names the fields native output can change. -/
 structure LoopbackFinSentReadback (before after : LoopbackTcpRow) : Prop where
   row : after = { before with
     incarnation := { before.incarnation with
+      wait_v6 := 0#u128
       state := after.incarnation.state
       ack_owed := false
       last_ack_sent := before.incarnation.recv.next
@@ -195,15 +196,16 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
   have noRepair : sentRepairsFin row plan = false := by
     simp [sentRepairsFin, plan, loopbackFinPlan, drainedMax]
   obtain ⟨flightOut, flightRun, retryEnd, flightFin⟩ := fin_record_native row.flight
-  let flagRow : LoopbackTcpRow := { row with incarnation.send.fin := .Sent seqNo, flight := flightOut }
+  let cleared : LoopbackTcpRow := { row with incarnation.wait_v6 := 0#u128 }
+  let flagRow : LoopbackTcpRow := { cleared with incarnation.send.fin := .Sent seqNo, flight := flightOut }
   let nextState := match row.incarnation.state with
     | .CloseWait => conn.State.LastAck
     | _ => conn.State.FinWait1
   let stateRow : LoopbackTcpRow := { flagRow with incarnation.state := nextState }
   have advanceState : output.Conn.after_fin_sent bRef bMut eRef eMut flagRow = ok stateRow := by
     rw [after_fin_sent_spec]
-    rcases state with h | h <;> simp [flagRow, stateRow, nextState, h]
-  have endStage : SentEndRun bRef bMut eRef eMut row plan built.header (sentRepairsFin row plan)
+    rcases state with h | h <;> simp [cleared, flagRow, stateRow, nextState, h]
+  have endStage : SentEndRun bRef bMut eRef eMut cleared plan built.header (sentRepairsFin row plan)
       stateRow seqNo endSeq := by
     have packet : plan.text + UScalar.cast .U64 built.header = ok 20#u64 := by
       have castLen : UScalar.cast .U64 (20#usize : Usize) = 20#u64 :=
@@ -288,7 +290,7 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
     .mk noUnsent (.no_arm noPersist) (.off rfl) settleRun (.no_unsent (by decide))
   have sendRun : output.Conn.sent bRef bMut eRef eMut row built 0#u64 = ok (sentFinalRow sent9 false) := by
     apply (sent_effect bRef bMut eRef eMut row built 0#u64 _).2
-    refine .mk (f0 := row.flight) (f1 := karn.flight) (self1 := row) (self2 := row)
+    refine .mk (f0 := row.flight) (f1 := karn.flight) (self1 := cleared) (self2 := cleared)
       (self3 := stateRow) (self4 := karn) (self5 := pre) (self6 := sent6) (self7 := sent6)
       (dataEnd := seqNo) (endSeq := endSeq) (idle := false)
       (.skip (fun h => (by decide : ¬ ((0#u64 : U64) > 0#u64)) h.2))
@@ -455,7 +457,7 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
       idleTimer := ?_ }
     · dsimp only [sent9]
       split <;> rcases karnShape with h | h <;>
-        simp only [settled, sent8, sent6, pre, h, stateRow, flagRow]
+        simp only [settled, sent8, sent6, pre, h, stateRow, flagRow, cleared]
     · have arm : (sentArmFields row pre pre plan endSeq 0#u64 rto timer1).retrans.r1_advised =
           pre.incarnation.retrans.r1_advised ∨
         (sentArmFields row pre pre plan endSeq 0#u64 rto timer1).retrans.r1_advised = false := by

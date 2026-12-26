@@ -90,8 +90,14 @@ theorem SettingsOf.runs_iff {asked : sockets.tcp.TcpOptions} {kept : sockets.tcp
   have userTimeout : StackEffect.countedTimeout kept.user_timeout_us.val = limitOf asked.timeout := by
     rw [of.userTimeout]
     cases asked.timeout with
-    | none => exact if_pos rfl
-    | some d => simp only [Option.elim_some, StackEffect.countedTimeout, limitOf]; scalar_tac
+    | none => exact ite_eq_left rfl
+    | some d =>
+      have most : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
+      have fits : d.micros.val ≤ U64.max := by scalar_tac
+      have below : min d.micros.val (U64.max - 1) ≠ U64.max := by omega
+      refine (ite_eq_right below).trans ?_
+      change (min d.micros.val (U64.max - 1) + 999) / 1000 + 1 = (d.micros.val + 999) / 1000 + 1
+      omega
   exact ⟨fun runs => ⟨runs.ackDelay.trans ackDelay.symm, runs.timestamps.trans of.timestamps.symm,
       runs.nagle.trans of.nagle.symm, runs.hopLimit.trans of.hopLimit.symm, runs.tos.trans of.tos.symm,
       runs.cubic.trans cubic.symm, runs.userTimeout.trans userTimeout.symm,
@@ -214,7 +220,8 @@ theorem runsWith_of_opened {asked : sockets.tcp.TcpOptions} {prior : List UserCa
   obtain ⟨_, _, kept⟩ := tcpGiveChangedCalls_gives named
   refine of.runs_iff.2 (kept ?_)
   constructor <;> rw [unset.settingNow] <;>
-    simp [sockets.tcp.Settings.OPENED, sockets.tcp.FAR, core.num.U64.MAX, U64.max, U64.rMax, U64.numBits]
+    simp [sockets.tcp.Settings.OPENED, sockets.tcp.FAR, core.num.U64.MAX, U64.max, U64.rMax, U64.numBits,
+      StackEffect.countedTimeout]
 
 /-- Every user call of `give_changed` is a SET on `nm`, taken or refused for want of a connection. -/
 theorem tcpGiveChangedCalls_userCalls (named : tcpGiveChangedCalls tcp ts nm old new = ok calls) :
