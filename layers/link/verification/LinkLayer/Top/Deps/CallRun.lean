@@ -99,7 +99,7 @@ theorem want_v4 {rq : fictionet_interface_packets.Frame U32} {hop : Std.Array U8
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now rq = _
   rw [fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want, medium]
   simp only [Std.bind_ok, LinkLayerState.advance_spec, v4, lift, ← advanced, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  rwa [show { s with medium := .Ethernet, now := now1 } = { s with now := now1 } by rw [← medium]]
+  rwa [show ({ s with medium := .Ethernet, now := now1 } : ArrayLink) = { s with now := now1 } by rw [← medium]]
 
 /-- The same for an IPv6 next hop. -/
 theorem want_v6 {rq : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize} {s' : ArrayLink}
@@ -110,6 +110,6 @@ theorem want_v6 {rq : fictionet_interface_packets.Frame U32} {hop : Std.Array U8
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now rq = _
   rw [fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want, medium]
   simp only [Std.bind_ok, LinkLayerState.advance_spec, v6, lift, ← advanced, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  rwa [show { s with medium := .Ethernet, now := now1 } = { s with now := now1 } by rw [← medium]]
+  rwa [show ({ s with medium := .Ethernet, now := now1 } : ArrayLink) = { s with now := now1 } by rw [← medium]]
 
 end LinkLayerTop

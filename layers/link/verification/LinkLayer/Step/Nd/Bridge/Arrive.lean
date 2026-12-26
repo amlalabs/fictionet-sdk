@@ -57,7 +57,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
   have hnow_le : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
   have hs_eth : { s with medium := Medium.Ethernet } = s := by
     have hm := inv.medium; cases s; simp only at hm; subst hm; rfl
-  obtain ⟨q1, es1, start⟩ := call_start inv hnow_le
+  obtain ⟨q1, es1, start⟩ := LinkLayerTop.call_start inv hnow_le
   have inv1 := start.inv
   -- Unfold arrive through medium check and advance
   obtain ⟨lng, hlong, -⟩ := LinkEffect.longest_frame_ok Mem s1 inv.device_mtu_bounds.2

@@ -495,7 +495,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             have fits : MIN_FRAME.val ≤ max 60 (14 + c.station.deviceMtu) := by simp [LinkEffect.min_frame_eq]
             exact ⟨fits, fits, onTime, emit, unsent, hdef_of _ (prepare_now_ge hprep_prefix) link
               (by rw [owedNds_len_zero (by rw [fields]; exact hreq_eq)]; intro _ hm; cases hm)
-              (by rw [fields]; exact settled3.of_nd rfl rfl le_rfl)⟩
+              (settled3.of_nd (by rw [fields]) (by rw [fields]) (request_header_upward_length_le inv3d hreq))⟩
     · -- Branch A3: `s1.now < s3.due`, check `arp_due` / `request_header`
       by_cases hlt_arp : s1.now < s3.arp_due
       · have hprep_prefix : linkLayer.prepare s now = ok (none, s3) :=
@@ -558,7 +558,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           have fits : MIN_FRAME.val ≤ max 60 (14 + c.station.deviceMtu) := by simp [LinkEffect.min_frame_eq]
           exact ⟨fits, fits, onTime, emit, unsent, hdef_of _ (prepare_now_ge hprep_prefix) link
               (by rw [owedNds_len_zero (by rw [fields]; exact hreq_eq)]; intro _ hm; cases hm)
-              (by rw [fields]; exact settled3.of_nd rfl rfl le_rfl)⟩
+              (settled3.of_nd (by rw [fields]) (by rw [fields]) (request_header_upward_length_le inv3 hreq))⟩
   · -- Branch B: `s3.owed_len ≠ 0#usize`, emit queued ARP reply or queued ND NA!
     have hready_lt : (0#usize).val < s3.owed_len.val := by
       have : s3.owed_len.val ≠ 0 := fun e => hreq_eq (UScalar.eq_of_val_eq e); change 0 < s3.owed_len.val; omega

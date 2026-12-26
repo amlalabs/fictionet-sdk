@@ -64,7 +64,7 @@ theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (hnm : q.nd.missedDeadline = false) (hnod : ¬ Late c q.nd s.now.val) :
     CleanAt c s q s.now.val :=
-  ⟨hnm, hnod, clean_owedNa_of_not_overdue inv hnm hnod⟩
+  ⟨hnm, hnod, clean_owedNa_of_not_overdue inv hnm fun over => hnod (.of_overdue over)⟩
 
 /-- Helper: `missedAt` yields `m = false` when `missedDeadline = false` and `¬ Overdue c t`. -/
 theorem missedAt_false {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}

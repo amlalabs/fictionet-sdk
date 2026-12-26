@@ -215,8 +215,8 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
     StateInv c s' q' →
     linkLayer.prepare s now = ok (none, s') →
     NsLate s' q' →
-    CleanAt c s' q' s'.now.val →
-    CleanAt c s' q' (s'.now.val + 1)
+    SettledAt c s' q' s'.now.val →
+    SettledAt c s' q' (s'.now.val + 1)
   /-- `prepare`'s settle leaves the timers nothing to do. -/
   prepare_settled : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State} {now : U64} {s1 s2 s3 : ArrayLink},
     StateInv c s q → LinkEffect.PrepareSettle Mem s now s1 s2 s3 → LinkLayerNdBridge.Settled s3
