@@ -75,7 +75,7 @@ theorem ip_driven_meets_rfc
                     config.reassembly_timeout_ms config.loopback
                     (addrs4.val.map fun e => (e.address, e.«prefix»))
                     (addrs6.val.map fun e => (e.address, e.«prefix»))
-                    groups4.val groups6.val)
+                    groups4.val groups6.val limits.slots.val)
                   RfcFormIpReading.ipHostChoices)
         RfcFormIpReading.ipReading
         RfcFormIpReading.ipMaxPacketLen
@@ -93,7 +93,7 @@ theorem ip_driven_meets_rfc
                       config.reassembly_timeout_ms config.loopback
                       (addrs4.val.map fun e => (e.address, e.«prefix»))
                       (addrs6.val.map fun e => (e.address, e.«prefix»))
-                      groups4.val groups6.val)
+                      groups4.val groups6.val limits.slots.val)
                     RfcFormIpReading.ipHostChoices).At
             ((FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
           (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
@@ -102,7 +102,7 @@ theorem ip_driven_meets_rfc
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
-                        groups4.val groups6.val)
+                        groups4.val groups6.val limits.slots.val)
                       RfcFormIpReading.ipHostChoices).clock l now) es ∧
           Machines.Calls.OnTime
             (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
@@ -112,7 +112,7 @@ theorem ip_driven_meets_rfc
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
-                        groups4.val groups6.val)
+                        groups4.val groups6.val limits.slots.val)
                       RfcFormIpReading.ipHostChoices) l es
             ((FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
           (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
@@ -121,7 +121,7 @@ theorem ip_driven_meets_rfc
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
-                        groups4.val groups6.val)
+                        groups4.val groups6.val limits.slots.val)
                       RfcFormIpReading.ipHostChoices).clock l now)
             ((FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
           (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
@@ -130,7 +130,7 @@ theorem ip_driven_meets_rfc
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
-                        groups4.val groups6.val)
+                        groups4.val groups6.val limits.slots.val)
                       RfcFormIpReading.ipHostChoices).clock l now)) ∧
       (∀ {s l h} (now : U64), Rel s l h → s.host.now.val ≤ now.val →
         ∃ s' es, Ip.expire mem s now = ok s' ∧ Rel s' (l ++ es) h ∧
@@ -141,7 +141,7 @@ theorem ip_driven_meets_rfc
                       config.reassembly_timeout_ms config.loopback
                       (addrs4.val.map fun e => (e.address, e.«prefix»))
                       (addrs6.val.map fun e => (e.address, e.«prefix»))
-                      groups4.val groups6.val)
+                      groups4.val groups6.val limits.slots.val)
                     RfcFormIpReading.ipHostChoices).At
             ((FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
           (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
@@ -150,7 +150,7 @@ theorem ip_driven_meets_rfc
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
-                        groups4.val groups6.val)
+                        groups4.val groups6.val limits.slots.val)
                       RfcFormIpReading.ipHostChoices).clock l now) es ∧
           Machines.Calls.OnTime
             (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
@@ -160,7 +160,7 @@ theorem ip_driven_meets_rfc
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
-                        groups4.val groups6.val)
+                        groups4.val groups6.val limits.slots.val)
                       RfcFormIpReading.ipHostChoices) l es
             ((FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
           (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
@@ -169,7 +169,7 @@ theorem ip_driven_meets_rfc
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
-                        groups4.val groups6.val)
+                        groups4.val groups6.val limits.slots.val)
                       RfcFormIpReading.ipHostChoices).clock l now)
             ((FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
           (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
@@ -178,7 +178,7 @@ theorem ip_driven_meets_rfc
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
-                        groups4.val groups6.val)
+                        groups4.val groups6.val limits.slots.val)
                       RfcFormIpReading.ipHostChoices).clock l now)) ∧
       (∀ {s l h}, Rel s l h →
         s.host.now.val =
@@ -189,7 +189,7 @@ theorem ip_driven_meets_rfc
                       config.reassembly_timeout_ms config.loopback
                       (addrs4.val.map fun e => (e.address, e.«prefix»))
                       (addrs6.val.map fun e => (e.address, e.«prefix»))
-                      groups4.val groups6.val)
+                      groups4.val groups6.val limits.slots.val)
                     RfcFormIpReading.ipHostChoices).latest l ∧
         GatewayOf config s.host.config) := by
   have hlaws : MemLaws mem :=
@@ -199,12 +199,12 @@ theorem ip_driven_meets_rfc
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
     config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
-    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val
+    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val limits.slots.val
   have hH : HostsOf H config addrs4.val g4' g6' := fun held router gateway4 _ _ =>
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
   refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
     ⟨config, ⟨addrs6.val, addrs6.val⟩, by unfold GatewayOf; rfl,
-        ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl⟩,
+        ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl (congrArg UScalar.val hb.slots_eq.symm)⟩,
     ip_meets_rfc_exceptIds4 mem H config addrs4.val g4' g6' hH,
     fun now _ rel run => ?_, fun now rel hle => ?_, fun rel => ?_⟩
   · obtain ⟨c, e6, hc, rel⟩ := rel

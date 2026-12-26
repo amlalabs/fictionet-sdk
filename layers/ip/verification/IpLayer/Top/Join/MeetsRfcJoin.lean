@@ -55,7 +55,7 @@ theorem ip_meets_rfc_join
       config.reassembly_timeout_ms config.loopback
       (addrs4.val.map fun e => (e.address, e.«prefix»))
       (addrs6.val.map fun e => (e.address, e.«prefix»))
-      groups4.val groups6.val
+      groups4.val groups6.val limits.slots.val
     ∃ g4 g6 Rel,
       Rel = IpRelHosts mem hosts config addrs4.val g4 g6 (fun _ => True) ∧
       Rel s₀ [] [] ∧
@@ -94,7 +94,7 @@ theorem ip_meets_rfc_join
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
   refine ⟨g4', g6', _, rfl,
     ⟨config, ⟨addrs6.val, addrs6.val⟩, by unfold GatewayOf; rfl,
-        ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl⟩, ?_⟩
+        ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl (congrArg UScalar.val hb.slots_eq.symm)⟩, ?_⟩
   exact ⟨ip_meets_rfc_exceptIds4 mem H config addrs4.val g4' g6' hH,
     fun want => ip_joinCalls mem H config addrs4.val g4' g6' (fun _ => True) want⟩
 

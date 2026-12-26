@@ -79,7 +79,7 @@ theorem ip_draws4_with_rfc
             config.reassembly_timeout_ms config.loopback
             (addrs4.val.map fun e => (e.address, e.«prefix»))
             (addrs6.val.map fun e => (e.address, e.«prefix»))
-            groups4.val groups6.val)
+            groups4.val groups6.val limits.slots.val)
           RfcFormIpReading.ipHostChoices)
         RfcFormIpReading.ipReading
         RfcFormIpReading.ipMaxPacketLen
@@ -95,12 +95,12 @@ theorem ip_draws4_with_rfc
             config.reassembly_timeout_ms config.loopback
             (addrs4.val.map fun e => (e.address, e.«prefix»))
             (addrs6.val.map fun e => (e.address, e.«prefix»))
-            groups4.val groups6.val))
+            groups4.val groups6.val limits.slots.val))
             (Whole.StepDraws4 keeps (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
             config.reassembly_timeout_ms config.loopback
             (addrs4.val.map fun e => (e.address, e.«prefix»))
             (addrs6.val.map fun e => (e.address, e.«prefix»))
-            groups4.val groups6.val)
+            groups4.val groups6.val limits.slots.val)
               RfcFormIpReading.ipHostChoices) l p →
           ∀ b, Ipv4IdFollows (IpLayerId4.counters s.host.ident4 b)
             (lastDraw4 (EndpointsProofs.ipv4IdCounter (EndpointsProofs.foldKey config.ipv4_id_key)
@@ -112,11 +112,12 @@ theorem ip_draws4_with_rfc
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
     config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
-    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val
+    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val limits.slots.val
   have hH : HostsOf H config addrs4.val g4' g6' := fun held router gateway4 _ _ =>
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
   exact ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
-    ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl⟩,
+    ⟨config, ⟨addrs6.val, addrs6.val⟩, by unfold GatewayOf; rfl,
+      ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl (congrArg UScalar.val hb.slots_eq.symm)⟩,
     ip_meets_rfc_exceptIds4 mem H config addrs4.val g4' g6' hH, fun rel _ _ run => rel.follows4 run⟩
 
 #print axioms ip_draws4_with_rfc

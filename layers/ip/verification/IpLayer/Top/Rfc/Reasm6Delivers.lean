@@ -69,7 +69,7 @@ theorem ip_meets_rfc
             config.reassembly_timeout_ms config.loopback
             (addrs4.val.map fun e => (e.address, e.«prefix»))
             (addrs6.val.map fun e => (e.address, e.«prefix»))
-            groups4.val groups6.val)
+            groups4.val groups6.val limits.slots.val)
           RfcFormIpReading.ipHostChoices)
         RfcFormIpReading.ipReading
         RfcFormIpReading.ipMaxPacketLen
@@ -85,12 +85,12 @@ theorem ip_meets_rfc
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
     config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
-    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val
+    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val limits.slots.val
   have hH : HostsOf H config addrs4.val g4' g6' := fun held router gateway4 _ _ =>
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
   refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
     ⟨config, ⟨addrs6.val, addrs6.val⟩, by unfold GatewayOf; rfl,
-        ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl⟩, ?_⟩
+        ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl (congrArg UScalar.val hb.slots_eq.symm)⟩, ?_⟩
   exact ip_meets_rfc_exceptIds4 mem H config addrs4.val g4' g6' hH
 
 theorem ipInv_with_changes
@@ -153,7 +153,7 @@ theorem ip_meets_rfc_with_changes
             config.reassembly_timeout_ms config.loopback
             (addrs4.val.map fun e => (e.address, e.«prefix»))
             (addrs6.val.map fun e => (e.address, e.«prefix»))
-            groups4.val groups6.val)
+            groups4.val groups6.val limits.slots.val)
           RfcFormIpReading.ipHostChoices)
         RfcFormIpReading.ipReading
         RfcFormIpReading.ipMaxPacketLen
@@ -167,7 +167,7 @@ theorem ip_meets_rfc_with_changes
           config.reassembly_timeout_ms config.loopback
           (addrs4.val.map fun e => (e.address, e.«prefix»))
           (addrs6.val.map fun e => (e.address, e.«prefix»))
-          groups4.val groups6.val)
+          groups4.val groups6.val limits.slots.val)
         config addrs4.val g4 g6 (fun _ => True) := by
   have hlaws : MemLaws mem :=
     { law4 := hA4, law6 := hA6, lawR4 := hR4, lawR6 := hR6, lawSl := hSl, lawRe := hRe, lawM := hMs,
@@ -176,10 +176,11 @@ theorem ip_meets_rfc_with_changes
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
     config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
-    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val
+    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val limits.slots.val
   have hH : HostsOf H config addrs4.val g4' g6' := fun held router gateway4 _ _ =>
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
-  obtain ⟨q₀, hrel⟩ := ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl
+  obtain ⟨q₀, hrel⟩ :=
+    ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl (congrArg UScalar.val hb.slots_eq.symm)
   refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
     ⟨config, ⟨addrs6.val, addrs6.val⟩, by unfold GatewayOf; rfl,
       ⟨q₀, { hrel with inv := ipInv_with_changes hrel.inv changes }⟩⟩, ?_⟩

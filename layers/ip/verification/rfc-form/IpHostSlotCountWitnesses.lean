@@ -1,4 +1,5 @@
 import IpHostFullTableWitnesses
+import IpHostFullTable6Witnesses
 
 /-!
 # Witnesses for the number of reassembly places (`Hosts.slots₀`)
@@ -10,6 +11,11 @@ whose deadline is 60000. `OnTimeLog` tells them apart by the host's own number.
 * `two_places_on_time`: with two places the log that goes on at 60001 is on time.
 * `two_places_late`: with two places the log that goes on at 60002 is not.
 * `three_places_late`: a host with three places that lets 60000 pass is late, although one with two would not be.
+* `v4_drop_with_free_place_refused`, `v6_drop_with_free_place_refused`: while a place is free, no step of `whole`
+  can drop a valid arriving IPv4 or IPv6 fragment or give up an open reassembly for it.
+* `v4_planted_drop_run_refused`, `v6_planted_drop_run_refused`: a planted host that drops a valid arriving
+  IPv4 or IPv6 fragment while a place is free (finishing silently with an empty reassembly table before
+  timeout) is refused by `whole`.
 -/
 
 set_option autoImplicit false
@@ -22,6 +28,7 @@ open FictionetSpec.Ip.Host.Whole
 open FictionetSpec.Ip.Host.Whole.AuditR3Witnesses
 open FictionetSpec.Ip.Host.Whole.ClassWitnesses
 open FictionetSpec.Ip.Host.Whole.FullTableWitnesses
+open FictionetSpec.Ip.Host.Whole.FullTable6Witnesses
 
 /-- The host of `testCfg` with `n` places. -/
 def hosts (n : Nat) : Hosts := { testHosts with slots₀ := n }
@@ -211,5 +218,544 @@ theorem three_places_late (e : Ev) (at' : timeOf 3 e = some 60001) (post : List 
   onTime _ _ _ _ _ rfl (takes_three (by decide)) at'
     ⟨Host.key4 icmp4Frag0, opened 0 icmp4Frag0, by simp [three_reasm, initState], not_finished_of_last_none _ rfl,
       by simp [opened]⟩
+
+/-! ## Dropping a fragment while a place is still free is refused (IPv4 and IPv6) -/
+
+/-- The reassembly key of `frag6a`. -/
+def key6a : Key := Key.v6 (source6 frag6a) (destination6 frag6a) (fragId frag6a 40)
+
+/-- The reassembly `frag6a` opens at `now`. -/
+def opened6 (now : Nat) : Reassembly := { r6a with first := now, deadline := now + 60000 }
+
+/-- Two places, one held by the ICMPv6 packet of `qIcmp6a` and one still free. -/
+def qOne6 : State := { initState with slots := 2, reasm := [(kIcmp6Echo, rIcmp6a)] }
+
+private theorem hosts_now {n : Nat} {q : State} (hsix : q.six.configured = []) : (hosts n).now q = testCfg := by
+  simp only [Hosts.now, hosts, testHosts, hsix, List.any_nil, Bool.or_false]
+
+private theorem frag6a_no_error (e : Ipv6Error) : ¬ Ipv6HasError (protocolConfig6 testCfg) frag6a e := by
+  intro err
+  have walk : (ipv6Walk (protocolConfig6 testCfg) frag6a).result = .ok (.fragmentData 48) := by
+    unfold protocolConfig6 testCfg frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
+  have soft : (ipv6Walk (protocolConfig6 testCfg) frag6a).soft = [] := by
+    unfold protocolConfig6 testCfg frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
+  have early : v6EarlyHbhError (protocolConfig6 testCfg) frag6a = none := by
+    unfold v6EarlyHbhError protocolConfig6 testCfg frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
+  cases e with
+  | truncated =>
+    revert err
+    unfold Ipv6HasError v6Version v6PacketPayloadLength v6EarlyHbhError protocolConfig6 testCfg frag6a
+      peerIp6 hostIp6 udp16Payload
+    decide +kernel
+  | badVersion =>
+    revert err
+    unfold Ipv6HasError v6Version frag6a peerIp6 hostIp6 udp16Payload
+    decide +kernel
+  | _ =>
+    obtain ⟨_, _, h | ⟨_, h | ⟨_, h, _⟩⟩⟩ := err
+    · rw [early] at h; cases h
+    · rw [soft] at h; cases h
+    · rw [walk] at h; cases h
+
+private theorem frag4_not_recv4 {p : List UInt8} {q q' : State} {out : Upward}
+    (inp : Frag4Input testCfg p .unicast testCh.timestampOption) (al : Aligned (piece4 p))
+    (fit : ¬ BeyondReassemblyData4 testCfg q.reassembly_data4 (piece4 p).finish)
+    (sr : SourceRouteAllowed4 testCh p) :
+    ¬ Step testCfg testCh q (.recv4 p .unicast out) q' := by
+  rintro ⟨⟨_, _, _, drop⟩ | ⟨bad, _⟩, _⟩
+  · rcases drop inp with unal | beyond
+    · exact unal al
+    · exact fit beyond
+  · exact bad sr
+
+private theorem frag6_not_recv6 {p : List UInt8} {q q' : State} {out : Upward}
+    (inp : Frag6Input testCfg p 40)
+    (hasData : (piece6 p (limit6 p) 40).bytes ≠ [])
+    (short : 40 + (piece6 p (limit6 p) 40).finish ≤ 1500)
+    (small : limit6 p < 2 ^ 32) :
+    ¬ Step testCfg testCh q (.recv6 p false out) q' := by
+  rintro ⟨⟨_, _, named⟩ | ⟨_, _, long⟩, _⟩
+  · rcases named 40 inp with empty_ | tooLong | narrow | ⟨_, lim, _⟩
+    · exact hasData empty_
+    · omega
+    · exact absurd narrow (by decide)
+    · cases lim
+  · omega
+
+private theorem frag6_not_icmp6 {p : List UInt8} {q q' : State} {now : Nat} {out : Upward}
+    {act : Icmp6Action} {owe : List StackBoundary.Frame}
+    (walk : walkFrom testCfg p (limit6 p) (byteAt p 6) 40 6 true = .fragment 40 6) :
+    ¬ Step testCfg testCh q (.icmp6 now p false out act owe) q' := by
+  rintro ⟨_, _, _, _, acc, _⟩
+  have h := acc.2.2
+  rw [walk] at h
+  cases h
+
+private theorem frag6_not_reject6 {p : List UInt8} {q q' : State} {now : Nat} {err : Ipv6Error}
+    {owe : Option StackBoundary.Frame} (noErr : ∀ e, ¬ Ipv6HasError (protocolConfig6 testCfg) p e) :
+    ¬ Step testCfg testCh q (.reject6 now p false err owe) q' := by
+  rintro ⟨rej | ⟨_, _, noOwn | ⟨_, rej, _⟩⟩, _⟩
+  · obtain ⟨_, _, rep, _⟩ := rej
+    exact noErr err rep.1
+  · exact noOwn ⟨0x20010db8000000000000000000000002#128, by
+      change testCfg.own6 (natBytes 16 (0x20010db8000000000000000000000002#128 : BitVec 128).toNat) = true
+      unfold testCfg hostIp6; decide +kernel⟩
+  · obtain ⟨_, _, rep, _⟩ := rej
+    exact noErr err rep.1
+
+/-- With a free place (two open datagrams, three places), any step of `whole` taking `frag4c`
+must open a reassembly for `frag4c` and keep both existing datagrams. -/
+theorem v4_free_place_must_keep {e : Ev} {q' : State}
+    (arr : (whole (hosts 3) testCh).below e = [.input (.ipv4 frag4c .unicast)])
+    (step : HostStep (hosts 3) testCh { qTwo with slots := 3 } e q') :
+    ∃ now, e = .frag4 now frag4c .unicast ∧
+      q'.reasm = qTwo.reasm ++ [(Host.key4 frag4c, opened now frag4c)] := by
+  cases e with
+  | recv4 p link out =>
+    simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
+      StackBoundary.IpInput.ipv4.injEq] at arr
+    obtain ⟨rfl, rfl⟩ := arr
+    change Step ((hosts 3).now { qTwo with slots := 3 }) testCh { qTwo with slots := 3 } (.recv4 frag4c .unicast out) q' at step
+    rw [hosts_now rfl] at step
+    exact absurd step (frag4_not_recv4 frag4c_input frag4c_aligned
+      (by
+        change ¬ (limit4 testCfg < 20 + (piece4 frag4c).finish)
+        unfold limit4 testCfg piece4 Fragment.finish frag4c frag4cHdr udp16Payload; decide +kernel)
+      trivial)
+  | icmp4 now p link out act owe =>
+    simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
+      StackBoundary.IpInput.ipv4.injEq] at arr
+    obtain ⟨rfl, rfl⟩ := arr
+    exact absurd step.1 (by unfold v4Protocol frag4c frag4cHdr udp16Payload; decide +kernel)
+  | discardOverlap4 now p link =>
+    simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
+      StackBoundary.IpInput.ipv4.injEq] at arr
+    obtain ⟨rfl, rfl⟩ := arr
+    obtain ⟨_, _, _, _, _, r, there, _⟩ := step
+    simp [qTwo, key4_frag4c_ne_icmp, key4_frag4c_ne_frag4a] at there
+  | frag4 now p link =>
+    simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
+      StackBoundary.IpInput.ipv4.injEq] at arr
+    obtain ⟨rfl, rfl⟩ := arr
+    change Step ((hosts 3).now { qTwo with slots := 3 }) testCh { qTwo with slots := 3 } (.frag4 now frag4c .unicast) q' at step
+    rw [hosts_now rfl] at step
+    have eq := opens_only frag4c_first (by simp [qTwo, key4_frag4c_ne_icmp, key4_frag4c_ne_frag4a]) step
+    refine ⟨now, rfl, ?_⟩
+    rw [eq]
+    simp [after, State.keep, qTwo, key4_frag4c_ne_icmp.symm, key4_frag4c_ne_frag4a.symm]
+  | _ => simp [whole, Machines.Rfc.ofSteps] at arr
+
+/-- While a place is still free, no step of `whole` can drop an arriving IPv4 fragment or
+give up an existing reassembly for it. -/
+theorem v4_drop_with_free_place_refused {e : Ev} {q' : State}
+    (arr : (whole (hosts 3) testCh).below e = [.input (.ipv4 frag4c .unicast)])
+    (dropped : (∀ r, (Host.key4 frag4c, r) ∉ q'.reasm) ∨ q'.reasm.length ≤ 2) :
+    ¬ HostStep (hosts 3) testCh { qTwo with slots := 3 } e q' := by
+  intro step
+  obtain ⟨now, _, hreasm⟩ := v4_free_place_must_keep arr step
+  rcases dropped with absent | shrunk
+  · exact absent (opened now frag4c) (by simp [hreasm])
+  · simp [hreasm, qTwo] at shrunk
+
+/-- With a free place (one open packet, two places), any step of `whole` taking `frag6a`
+must open a reassembly for `frag6a` and keep the existing reassembly. -/
+theorem v6_free_place_must_keep {e : Ev} {q' : State}
+    (arr : (whole (hosts 2) testCh).below e = [.input (.ipv6 frag6a false)])
+    (step : HostStep (hosts 2) testCh qOne6 e q') :
+    ∃ now, e = .frag6 now frag6a false 40 6 ∧
+      q'.reasm = [(kIcmp6Echo, rIcmp6a), (key6a, opened6 now)] := by
+  have hwalk : walkFrom testCfg frag6a (limit6 frag6a) (byteAt frag6a 6) 40 6 true = .fragment 40 6 := by
+    unfold testCfg frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
+  cases e with
+  | recv6 p group out =>
+    simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
+      StackBoundary.IpInput.ipv6.injEq] at arr
+    obtain ⟨rfl, rfl⟩ := arr
+    change Step ((hosts 2).now qOne6) testCh qOne6 (.recv6 frag6a false out) q' at step
+    rw [hosts_now rfl] at step
+    exact absurd step (frag6_not_recv6 frag6a_input frag6a_data.1 (by have := frag6a_data.2; omega)
+      (by unfold limit6 frag6a peerIp6 hostIp6 udp16Payload; decide +kernel))
+  | reject6 now p group err owe =>
+    simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
+      StackBoundary.IpInput.ipv6.injEq] at arr
+    obtain ⟨rfl, rfl⟩ := arr
+    change Step ((hosts 2).now qOne6) testCh qOne6 (.reject6 now frag6a false err owe) q' at step
+    rw [hosts_now rfl] at step
+    exact absurd step (frag6_not_reject6 frag6a_no_error)
+  | icmp6 now p group out act owe =>
+    simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
+      StackBoundary.IpInput.ipv6.injEq] at arr
+    obtain ⟨rfl, rfl⟩ := arr
+    change Step ((hosts 2).now qOne6) testCh qOne6 (.icmp6 now frag6a false out act owe) q' at step
+    rw [hosts_now rfl] at step
+    exact absurd step (frag6_not_icmp6 hwalk)
+  | frag6 now p group pos field =>
+    simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
+      StackBoundary.IpInput.ipv6.injEq] at arr
+    obtain ⟨rfl, rfl⟩ := arr
+    change Step ((hosts 2).now qOne6) testCh qOne6 (.frag6 now frag6a false pos field) q' at step
+    rw [hosts_now rfl] at step
+    obtain ⟨_, _, _, walk', _, r', ⟨_, _, made⟩ | ⟨r, there, _⟩, ends⟩ := step
+    · rw [hwalk] at walk'
+      injection walk' with hpos hfield
+      subst hpos; subst hfield
+      have hmore : (piece6 frag6a (limit6 frag6a) 40).more = true := by
+        unfold piece6 frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
+      have hr' : r' = opened6 now := by simp [made, opened6, r6a, hmore, timeout]
+      subst hr'
+      rcases ends with ⟨_, rfl⟩ | ⟨fin, _⟩
+      · refine ⟨now, rfl, ?_⟩
+        simp [State.keep, qOne6, key6a, frag6a_key_ne]
+      · exact absurd fin (not_finished_of_last_none _ rfl)
+    · rw [hwalk] at walk'
+      injection walk' with hpos hfield
+      subst hpos; subst hfield
+      simp [qOne6, frag6a_key_ne.symm] at there
+  | _ => simp [whole, Machines.Rfc.ofSteps] at arr
+
+/-- While a place is still free, no step of `whole` can drop an arriving IPv6 fragment or
+give up an existing reassembly for it. -/
+theorem v6_drop_with_free_place_refused {e : Ev} {q' : State}
+    (arr : (whole (hosts 2) testCh).below e = [.input (.ipv6 frag6a false)])
+    (dropped : (∀ r, (key6a, r) ∉ q'.reasm) ∨ q'.reasm.length ≤ 1) :
+    ¬ HostStep (hosts 2) testCh qOne6 e q' := by
+  intro step
+  obtain ⟨now, _, hreasm⟩ := v6_free_place_must_keep arr step
+  rcases dropped with absent | shrunk
+  · exact absent (opened6 now) (by simp [hreasm])
+  · simp [hreasm] at shrunk
+
+/-- A planted host that drops a valid arriving IPv4 or IPv6 fragment while a place is still free
+(ending silently with an empty table before the 60s reassembly timeout) is refused by `whole`. -/
+
+private theorem ecn_piece4a : ReassemblyEcn [piece4 frag4a] 2 := by
+  unfold ReassemblyEcn EcnReassembly piece4 frag4a frag4aHdr udp16Payload; decide +kernel
+
+private theorem ecn_piece6a : ReassemblyEcn [piece6 frag6a (limit6 frag6a) 40] 0 := by
+  unfold ReassemblyEcn EcnReassembly piece6 frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
+
+private theorem below_len_le_one {n : Nat} {e : Ev} {b0 : Below} {bs : List Below}
+    (h : (whole (hosts n) testCh).below e = b0 :: bs) : bs = [] := by
+  cases e <;> simp only [whole, Machines.Rfc.ofSteps] at h <;> cases h <;> rfl
+
+private theorem flatMap_prefix_one {α : Type} {xs ys : List α} {a : α}
+    (h : xs ++ ys = [] ∨ xs ++ ys = [a]) : xs = [] ∨ xs = [a] := by
+  rcases h with h0 | h1
+  · exact .inl (List.append_eq_nil_iff.mp h0).1
+  · cases xs with
+    | nil => exact .inl rfl
+    | cons x xs =>
+      cases xs with
+      | nil => injection h1 with hx _; subst hx; exact .inr rfl
+      | cons _ _ => simp at h1
+
+private theorem silent_preserves_open4 {n : Nat} {q q' : State} {e : Ev}
+    (hB : (whole (hosts n) testCh).below e = [])
+    (hA : (whole (hosts n) testCh).above e = [])
+    (hU : (whole (hosts n) testCh).up e = [])
+    (hD : (whole (hosts n) testCh).down e = [])
+    (hT : ∀ t, timeOf n e = some t → t < 60000)
+    (hOwed : q.owed = [])
+    (hStep : HostStep (hosts n) testCh q e q')
+    (hPh : (q.reasm = [] ∧ q.held = none) ∨
+      (∃ t₁, q.reasm = [(Host.key4 frag4a, opened t₁ frag4a)] ∧ q.held = none)) :
+    q'.owed = [] ∧ q'.slots = q.slots ∧ q'.reassembly_data4 = q.reassembly_data4 ∧
+      q'.six = q.six ∧ q'.reasm = q.reasm ∧ q'.held = q.held := by
+  cases e with
+  | raise _ _ _ | age _ _ _ =>
+    obtain ⟨_, _, rfl⟩ := hStep; exact ⟨hOwed, rfl, rfl, rfl, rfl, rfl⟩
+  | forget _ _ =>
+    obtain ⟨_, _, rfl⟩ := hStep; exact ⟨hOwed, rfl, rfl, rfl, rfl, rfl⟩
+  | outTooBig _ _ =>
+    obtain ⟨_, hq, _⟩ := hStep; rw [hOwed] at hq; cases hq
+  | completeReasm4 _ _ _ _ | completeReasmIcmp4 _ _ _ _ _ _ _ =>
+    obtain ⟨r, len, z, _, _, hmem, _, hfin, _⟩ := hStep
+    rcases hPh with ⟨he, _⟩ | ⟨t₁, he, _⟩
+    · simp [he] at hmem
+    · simp [he] at hmem; obtain ⟨-, rfl⟩ := hmem
+      exact absurd ⟨len, z, hfin⟩ (not_finished_of_last_none _ rfl)
+  | dropReasm4 _ =>
+    obtain ⟨r, hmem, _, hdrop, _⟩ := hStep
+    rcases hPh with ⟨he, _⟩ | ⟨t₁, he, _⟩
+    · simp [he] at hmem
+    · simp [he] at hmem; obtain ⟨-, rfl⟩ := hmem
+      rcases hdrop with ⟨len, z, hfin, _⟩ | hnoEcn | ⟨_, _, _, hl, _⟩ | ⟨f, hfm, hmore, _⟩
+      · exact absurd ⟨len, z, hfin⟩ (not_finished_of_last_none _ rfl)
+      · exact absurd ⟨2, ecn_piece4a⟩ hnoEcn
+      · cases hl
+      · simp [opened] at hfm; subst hfm
+        exact absurd hmore (by unfold piece4 frag4a frag4aHdr udp16Payload; decide +kernel)
+  | expireReasm4 now _ _ =>
+    obtain ⟨r, hmem, _, hdue, _⟩ := hStep
+    have hlt := hT now rfl
+    rcases hPh with ⟨he, _⟩ | ⟨t₁, he, _⟩
+    · simp [he] at hmem
+    · simp [he] at hmem; obtain ⟨-, rfl⟩ := hmem; simp [opened] at hdue; omega
+  | completeReasm6 _ _ _ _ | completeReasmIcmp6 _ _ _ _ _ _ _ | completeReasmFrag6 _ _ _ _ _ _
+  | completeReasmReject6 _ _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, hmem, ⟨_, _, _, hk⟩, _⟩ := hStep
+    rcases hPh with ⟨he, _⟩ | ⟨_, he, _⟩
+    · rw [he] at hmem; cases hmem
+    · rw [he] at hmem; cases List.mem_singleton.mp hmem; unfold Host.key4 at hk; cases hk
+  | dropReasm6 _ | expireReasm6 _ _ _ =>
+    obtain ⟨_, hmem, ⟨_, _, _, hk⟩, _⟩ := hStep
+    rcases hPh with ⟨he, _⟩ | ⟨_, he, _⟩
+    · rw [he] at hmem; cases hmem
+    · rw [he] at hmem; cases List.mem_singleton.mp hmem; unfold Host.key4 at hk; cases hk
+  | _ => simp [whole, Machines.Rfc.ofSteps] at hB hA hU hD
+
+private theorem silent_preserves_open6 {n : Nat} {q q' : State} {e : Ev}
+    (hB : (whole (hosts n) testCh).below e = [])
+    (hA : (whole (hosts n) testCh).above e = [])
+    (hU : (whole (hosts n) testCh).up e = [])
+    (hD : (whole (hosts n) testCh).down e = [])
+    (hT : ∀ t, timeOf n e = some t → t < 60000)
+    (hOwed : q.owed = [])
+    (hStep : HostStep (hosts n) testCh q e q')
+    (hPh : (q.reasm = [] ∧ q.held = none) ∨
+      (∃ t₁, q.reasm = [(key6a, opened6 t₁)] ∧ q.held = none)) :
+    q'.owed = [] ∧ q'.slots = q.slots ∧ q'.six = q.six ∧ q'.reasm = q.reasm ∧ q'.held = q.held := by
+  cases e with
+  | raise _ _ _ | age _ _ _ =>
+    obtain ⟨_, _, rfl⟩ := hStep; exact ⟨hOwed, rfl, rfl, rfl, rfl⟩
+  | forget _ _ =>
+    obtain ⟨_, _, rfl⟩ := hStep; exact ⟨hOwed, rfl, rfl, rfl, rfl⟩
+  | outTooBig _ _ =>
+    obtain ⟨_, hq, _⟩ := hStep; rw [hOwed] at hq; cases hq
+  | completeReasm6 _ _ _ _ | completeReasmIcmp6 _ _ _ _ _ _ _ | completeReasmFrag6 _ _ _ _ _ _
+  | completeReasmReject6 _ _ _ _ _ _ =>
+    obtain ⟨r, len, z, _, _, hmem, _, _, _, hfin, _⟩ := hStep
+    rcases hPh with ⟨he, _⟩ | ⟨t₁, he, _⟩
+    · simp [he] at hmem
+    · simp [he] at hmem; obtain ⟨-, rfl⟩ := hmem
+      exact absurd ⟨len, z, hfin⟩ (not_finished_of_last_none _ rfl)
+  | dropReasm6 _ =>
+    obtain ⟨r, hmem, _, hdrop, _⟩ := hStep
+    rcases hPh with ⟨he, _⟩ | ⟨t₁, he, _⟩
+    · simp [he] at hmem
+    · simp [he] at hmem; obtain ⟨-, rfl⟩ := hmem
+      rcases hdrop with ⟨len, z, hfin, _⟩ | hnoEcn | ⟨f, hfm, hmore, _⟩
+      · exact absurd ⟨len, z, hfin⟩ (not_finished_of_last_none _ rfl)
+      · exact absurd ⟨0, ecn_piece6a⟩ hnoEcn
+      · simp [opened6, r6a] at hfm; subst hfm
+        exact absurd hmore (by unfold piece6 frag6a peerIp6 hostIp6 udp16Payload; decide +kernel)
+  | expireReasm6 now _ _ =>
+    obtain ⟨r, hmem, _, hdue, _⟩ := hStep
+    have hlt := hT now rfl
+    rcases hPh with ⟨he, _⟩ | ⟨t₁, he, _⟩
+    · simp [he] at hmem
+    · simp [he] at hmem; obtain ⟨-, rfl⟩ := hmem; simp [opened6] at hdue; omega
+  | completeReasm4 _ _ _ _ | completeReasmIcmp4 _ _ _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, hmem, ⟨_, _, _, _, hk⟩, _⟩ := hStep
+    rcases hPh with ⟨he, _⟩ | ⟨_, he, _⟩
+    · rw [he] at hmem; cases hmem
+    · rw [he] at hmem; cases List.mem_singleton.mp hmem; unfold key6a at hk; cases hk
+  | dropReasm4 _ | expireReasm4 _ _ _ =>
+    obtain ⟨_, hmem, ⟨_, _, _, _, hk⟩, _⟩ := hStep
+    rcases hPh with ⟨he, _⟩ | ⟨_, he, _⟩
+    · rw [he] at hmem; cases hmem
+    · rw [he] at hmem; cases List.mem_singleton.mp hmem; unfold key6a at hk; cases hk
+  | _ => simp [whole, Machines.Rfc.ofSteps] at hB hA hU hD
+
+/-- A planted IPv4 host that drops an arriving fragment while a place is free (finishing silently
+with an empty reassembly table before timeout) is refused by `whole`. -/
+theorem v4_planted_drop_run_refused {n : Nat} (_places : 1 ≤ n)
+    {q₀ : State} (init : State.Initial q₀ ∧ (hosts n).Start q₀)
+    (fits : ∀ cap, q₀.reassembly_data4 = some cap → 8 ≤ cap) :
+    ¬ ∃ log q, Machines.Rfc.Runs (· = q₀) (HostStep (hosts n) testCh) log q ∧
+      (q.owed = [] ∧ q.reasm = [] ∧ q.held = none) ∧
+      log.flatMap (whole (hosts n) testCh).below = [.input (.ipv4 frag4a .unicast)] ∧
+      log.flatMap (whole (hosts n) testCh).above = [] ∧
+      log.flatMap (whole (hosts n) testCh).up = [] ∧
+      log.flatMap (whole (hosts n) testCh).down = [] ∧
+      (∀ e ∈ log, ∀ t, timeOf n e = some t → t < 60000) := by
+  rintro ⟨log, q, run, hfin, hB, hA, hU, hD, hT⟩
+  have hInv : ∀ {l st}, Machines.Rfc.Runs (· = q₀) (HostStep (hosts n) testCh) l st →
+      l.flatMap (whole (hosts n) testCh).above = [] →
+      l.flatMap (whole (hosts n) testCh).up = [] →
+      l.flatMap (whole (hosts n) testCh).down = [] →
+      (∀ e ∈ l, ∀ t, timeOf n e = some t → t < 60000) →
+      (l.flatMap (whole (hosts n) testCh).below = [] ∨
+       l.flatMap (whole (hosts n) testCh).below = [.input (.ipv4 frag4a .unicast)]) →
+      st.owed = [] ∧ st.slots = n ∧ st.six.configured = [] ∧ (∀ cap, st.reassembly_data4 = some cap → 8 ≤ cap) ∧
+      ((l.flatMap (whole (hosts n) testCh).below = [] ∧ st.reasm = [] ∧ st.held = none) ∨
+       (l.flatMap (whole (hosts n) testCh).below = [.input (.ipv4 frag4a .unicast)] ∧
+          ∃ t₁, st.reasm = [(Host.key4 frag4a, opened t₁ frag4a)] ∧ st.held = none)) := by
+    intro l st hr hAl hUl hDl hTl hBl
+    induction hr with
+    | nil hq =>
+      subst hq
+      refine ⟨init.1.2.1, init.2.2.2.2.2, by rw [init.2.1]; rfl, fits,
+        .inl ⟨rfl, init.1.2.2.2.2.2.2.1, init.1.2.2.2.2.2.2.2.1⟩⟩
+    | @snoc pre a b e _ hstep ih =>
+      simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil] at hAl hUl hDl hBl ⊢
+      obtain ⟨hApre, hAe⟩ := List.append_eq_nil_iff.mp hAl
+      obtain ⟨hUpre, hUe⟩ := List.append_eq_nil_iff.mp hUl
+      obtain ⟨hDpre, hDe⟩ := List.append_eq_nil_iff.mp hDl
+      have hTe := hTl e (List.mem_append_right _ (List.mem_singleton_self _))
+      have hBlPre := flatMap_prefix_one hBl
+      obtain ⟨hOwed, hSlots, hSix, hCap, hPh⟩ := ih hApre hUpre hDpre (fun x hx => hTl x (List.mem_append_left _ hx)) hBlPre
+      cases heB : (whole (hosts n) testCh).below e with
+      | nil =>
+        obtain ⟨ho', hs', hc', hsix', hr', hh'⟩ :=
+          silent_preserves_open4 heB hAe hUe hDe hTe hOwed hstep (hPh.imp And.right And.right)
+        refine ⟨ho', hs'.trans hSlots, by rw [hsix']; exact hSix, fun cap h => hCap cap (hc' ▸ h), ?_⟩
+        rw [List.append_nil, hr', hh']; exact hPh
+      | cons b0 bs =>
+        obtain rfl := below_len_le_one heB
+        rw [heB] at hBl
+        have ⟨hp0, hb0⟩ : pre.flatMap (whole (hosts n) testCh).below = [] ∧ b0 = .input (.ipv4 frag4a .unicast) := by
+          rcases hBlPre with hp | hp <;> rw [hp] at hBl
+          · rcases hBl with h | h
+            · cases h
+            · injection h with hx _; exact ⟨hp, hx⟩
+          · rcases hBl with h | h <;> simp at h
+        subst hb0
+        have ⟨hRe, hHe⟩ : a.reasm = [] ∧ a.held = none := by
+          rcases hPh with ⟨_, h⟩ | ⟨h1, _⟩
+          · exact h
+          · rw [hp0] at h1; cases h1
+        cases e with
+        | recv4 p link out =>
+          simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
+            StackBoundary.IpInput.ipv4.injEq] at heB
+          obtain ⟨rfl, rfl⟩ := heB
+          change Step ((hosts n).now a) testCh a (.recv4 frag4a .unicast out) b at hstep
+          rw [hosts_now hSix] at hstep
+          exact absurd hstep (frag4_not_recv4 frag4a_first.input frag4a_first.aligned (by
+            cases hda : a.reassembly_data4 with
+            | none =>
+              change ¬ (limit4 testCfg < 20 + (piece4 frag4a).finish)
+              unfold limit4 testCfg piece4 Fragment.finish frag4a frag4aHdr udp16Payload; decide +kernel
+            | some cap =>
+              have hc := hCap cap hda
+              have : (piece4 frag4a).finish = 8 := by
+                unfold piece4 Fragment.finish frag4a frag4aHdr udp16Payload; decide +kernel
+              change ¬ (cap < (piece4 frag4a).finish); omega) trivial)
+        | icmp4 _ p link _ _ _ =>
+          simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
+            StackBoundary.IpInput.ipv4.injEq] at heB
+          obtain ⟨rfl, rfl⟩ := heB
+          exact absurd hstep.1 (by unfold v4Protocol frag4a frag4aHdr udp16Payload; decide +kernel)
+        | discardOverlap4 _ p link =>
+          simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
+            StackBoundary.IpInput.ipv4.injEq] at heB
+          obtain ⟨rfl, rfl⟩ := heB
+          obtain ⟨_, _, _, _, _, _, there, _⟩ := hstep; simp [hRe] at there
+        | frag4 now p link =>
+          simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
+            StackBoundary.IpInput.ipv4.injEq] at heB
+          obtain ⟨rfl, rfl⟩ := heB
+          change Step ((hosts n).now a) testCh a (.frag4 now frag4a .unicast) b at hstep
+          rw [hosts_now hSix] at hstep
+          rw [opens_only frag4a_first (by simp [hRe]) hstep, hp0]
+          exact ⟨hOwed, hSlots, hSix, hCap, .inr ⟨rfl, now, by simp [after, State.keep, hRe], hHe⟩⟩
+        | _ => simp [whole, Machines.Rfc.ofSteps] at heB
+  obtain ⟨_, _, _, _, hPh⟩ := hInv run hA hU hD hT (.inr hB)
+  rcases hPh with ⟨h0, _⟩ | ⟨_, _, hre, _⟩
+  · rw [hB] at h0; cases h0
+  · rw [hfin.2.1] at hre; cases hre
+
+/-- A planted IPv6 host that drops an arriving fragment while a place is free (finishing silently
+with an empty reassembly table before timeout) is refused by `whole`. -/
+theorem v6_planted_drop_run_refused {n : Nat} (_places : 1 ≤ n) :
+    ¬ ∃ log, (whole (hosts n) testCh).Finished log ∧
+      log.flatMap (whole (hosts n) testCh).below = [.input (.ipv6 frag6a false)] ∧
+      log.flatMap (whole (hosts n) testCh).above = [] ∧
+      log.flatMap (whole (hosts n) testCh).up = [] ∧
+      log.flatMap (whole (hosts n) testCh).down = [] ∧
+      (∀ e ∈ log, ∀ t, timeOf n e = some t → t < 60000) := by
+  rintro ⟨log, ⟨⟨q, run, hfin⟩, _⟩, hB, hA, hU, hD, hT⟩
+  have hwalkA : walkFrom testCfg frag6a (limit6 frag6a) (byteAt frag6a 6) 40 6 true = .fragment 40 6 := by
+    unfold testCfg frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
+  have hInv : ∀ {l st}, RunsOf n l st →
+      l.flatMap (whole (hosts n) testCh).above = [] →
+      l.flatMap (whole (hosts n) testCh).up = [] →
+      l.flatMap (whole (hosts n) testCh).down = [] →
+      (∀ e ∈ l, ∀ t, timeOf n e = some t → t < 60000) →
+      (l.flatMap (whole (hosts n) testCh).below = [] ∨
+       l.flatMap (whole (hosts n) testCh).below = [.input (.ipv6 frag6a false)]) →
+      st.owed = [] ∧ st.slots = n ∧ st.six.configured = [] ∧
+      ((l.flatMap (whole (hosts n) testCh).below = [] ∧ st.reasm = [] ∧ st.held = none) ∨
+       (l.flatMap (whole (hosts n) testCh).below = [.input (.ipv6 frag6a false)] ∧
+          ∃ t₁, st.reasm = [(key6a, opened6 t₁)] ∧ st.held = none)) := by
+    intro l st hr hAl hUl hDl hTl hBl
+    induction hr with
+    | nil init =>
+      refine ⟨init.1.2.1, init.2.2.2.2.2, by rw [init.2.1]; rfl,
+        .inl ⟨rfl, init.1.2.2.2.2.2.2.1, init.1.2.2.2.2.2.2.2.1⟩⟩
+    | @snoc pre a b e _ hstep ih =>
+      simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil] at hAl hUl hDl hBl ⊢
+      obtain ⟨hApre, hAe⟩ := List.append_eq_nil_iff.mp hAl
+      obtain ⟨hUpre, hUe⟩ := List.append_eq_nil_iff.mp hUl
+      obtain ⟨hDpre, hDe⟩ := List.append_eq_nil_iff.mp hDl
+      have hTe := hTl e (List.mem_append_right _ (List.mem_singleton_self _))
+      have hBlPre := flatMap_prefix_one hBl
+      obtain ⟨hOwed, hSlots, hSix, hPh⟩ := ih hApre hUpre hDpre (fun x hx => hTl x (List.mem_append_left _ hx)) hBlPre
+      cases heB : (whole (hosts n) testCh).below e with
+      | nil =>
+        obtain ⟨ho', hs', hsix', hr', hh'⟩ :=
+          silent_preserves_open6 heB hAe hUe hDe hTe hOwed hstep (hPh.imp And.right And.right)
+        refine ⟨ho', hs'.trans hSlots, by rw [hsix']; exact hSix, ?_⟩
+        rw [List.append_nil, hr', hh']; exact hPh
+      | cons b0 bs =>
+        obtain rfl := below_len_le_one heB
+        rw [heB] at hBl
+        have ⟨hp0, hb0⟩ : pre.flatMap (whole (hosts n) testCh).below = [] ∧ b0 = .input (.ipv6 frag6a false) := by
+          rcases hBlPre with hp | hp <;> rw [hp] at hBl
+          · rcases hBl with h | h
+            · cases h
+            · injection h with hx _; exact ⟨hp, hx⟩
+          · rcases hBl with h | h <;> simp at h
+        subst hb0
+        have ⟨hRe, hHe⟩ : a.reasm = [] ∧ a.held = none := by
+          rcases hPh with ⟨_, h⟩ | ⟨h1, _⟩
+          · exact h
+          · rw [hp0] at h1; cases h1
+        cases e with
+        | recv6 p group out =>
+          simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
+            StackBoundary.IpInput.ipv6.injEq] at heB
+          obtain ⟨rfl, rfl⟩ := heB
+          change Step ((hosts n).now a) testCh a (.recv6 frag6a false out) b at hstep
+          rw [hosts_now hSix] at hstep
+          exact absurd hstep (frag6_not_recv6 frag6a_input frag6a_data.1 (by have := frag6a_data.2; omega)
+            (by unfold limit6 frag6a peerIp6 hostIp6 udp16Payload; decide +kernel))
+        | reject6 now p group err owe =>
+          simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
+            StackBoundary.IpInput.ipv6.injEq] at heB
+          obtain ⟨rfl, rfl⟩ := heB
+          change Step ((hosts n).now a) testCh a (.reject6 now frag6a false err owe) b at hstep
+          rw [hosts_now hSix] at hstep
+          exact absurd hstep (frag6_not_reject6 frag6a_no_error)
+        | icmp6 now p group out act owe =>
+          simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
+            StackBoundary.IpInput.ipv6.injEq] at heB
+          obtain ⟨rfl, rfl⟩ := heB
+          change Step ((hosts n).now a) testCh a (.icmp6 now frag6a false out act owe) b at hstep
+          rw [hosts_now hSix] at hstep
+          exact absurd hstep (frag6_not_icmp6 hwalkA)
+        | frag6 now p group pos field =>
+          simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
+            StackBoundary.IpInput.ipv6.injEq] at heB
+          obtain ⟨rfl, rfl⟩ := heB
+          change Step ((hosts n).now a) testCh a (.frag6 now frag6a false pos field) b at hstep
+          rw [hosts_now hSix] at hstep
+          obtain ⟨_, _, _, walk', _, r', ⟨_, _, made⟩ | ⟨_, there, _⟩, ends⟩ := hstep
+          · rw [hwalkA] at walk'; injection walk' with hpos hfield; subst hpos; subst hfield
+            have hmore : (piece6 frag6a (limit6 frag6a) 40).more = true := by
+              unfold piece6 frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
+            have hr' : r' = opened6 now := by simp [made, opened6, r6a, hmore, timeout]
+            subst hr'
+            rcases ends with ⟨_, rfl⟩ | ⟨fin, _⟩
+            · rw [hp0]
+              exact ⟨hOwed, hSlots, hSix, .inr ⟨rfl, now, by simp [State.keep, hRe, key6a], hHe⟩⟩
+            · exact absurd fin (not_finished_of_last_none _ rfl)
+          · simp [hRe] at there
+        | _ => simp [whole, Machines.Rfc.ofSteps] at heB
+  obtain ⟨_, _, _, hPh⟩ := hInv run hA hU hD hT (.inr hB)
+  rcases hPh with ⟨h0, _⟩ | ⟨_, _, hre, _⟩
+  · rw [hB] at h0; cases h0
+  · rw [hfin.2.1] at hre; cases hre
 
 end FictionetSpec.Ip.Host.Whole.SlotCountWitnesses
