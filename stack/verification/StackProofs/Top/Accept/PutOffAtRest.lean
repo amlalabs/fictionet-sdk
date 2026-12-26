@@ -61,7 +61,9 @@ private theorem Stood.away4 (stood : Stood codeOffsets s n state m g r) {destina
     | V4 a b =>
       rw [ends] at source
       obtain rfl : a = destination := UScalar.eq_equiv_bv_eq.mpr (AddressesRoutes.Address.v4.inj source)
-      refine ⟨?_, tcp_source stood.with_.reached.crossed (List.mem_filterMap.mpr ⟨_, came_, rfl⟩) ends⟩
+      have far := tcp_source stood.with_.reached.crossed (List.mem_filterMap.mpr ⟨_, came_, rfl⟩)
+      rw [ends] at far
+      refine ⟨?_, far⟩
       simpa [unspecifiedSource, AddressesRoutes.thisNetwork4] using specified
     | V6 => rw [ends] at source; cases source
 
@@ -98,7 +100,7 @@ theorem Stood.connection_held4 (stood : Stood codeOffsets s n state m g r) (rest
     obtain rfl := tcpNameId_inj same
     rw [octet, ← stood.services ⟨own, row.generation⟩ fun over => open_ (over row slot rfl), recordOf,
       stood.with_.records.tcpLog]
-  have held := path_held4 stood rest (waits _ _ rfl fun _ => away)
+  have held := path_held4 stood rest (waits fun _ => away)
   rw [service] at held
   unfold connectionPath
   rw [from_, to_]

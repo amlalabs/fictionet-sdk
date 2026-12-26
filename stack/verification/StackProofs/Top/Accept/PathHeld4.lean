@@ -37,7 +37,7 @@ theorem path_held4 (stood : Stood o s n state m g r) (rest : AtRest state t.val)
   | true =>
     have hop := hops held t destination tos
     cases next : view.nextHop4 t source destination tos with
-    | none => exact .noHop (stood.no_hop4 rfl (now_ (by simp [hop, next])))
+    | none => exact .noHop (stood.no_hop (now_ (by simp [hop, next])))
     | some address =>
       refine .waits ⟨natBytes 4 address.val, now_ ((hop _).mpr ⟨address, next, rfl⟩), ?_⟩
       rw [four_octets]

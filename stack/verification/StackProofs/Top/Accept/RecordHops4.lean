@@ -8,11 +8,11 @@ import StackProofs.Top.Accept.ReadsStored
 import StackProofs.Top.Control.AnsweredLog
 import StackProofs.Top.Control.PublicRecord
 
-/-! # Every run of IP's record gives an IPv4 path the same next hops
+/-! # Every run of IP's record gives a path the same next hops
 
 No packet that IP sent leaves a route on its record (`PublicReached.leaves_no_route`), and Link hands IP no failed
-transmission (`no_failure_told`). So two runs of the record keep the same IPv4 Redirect (`IpLayerTop.same_hops4`), and a
-path with no next hop in one run has none in any (`Stood.no_hop4`). -/
+transmission (`no_failure_told`). So two runs of the record keep the same IPv4 Redirect (`IpLayerTop.same_hops`), and a
+path with no next hop in one run has none in any (`Stood.no_hop`). -/
 
 open Aeneas.Std fictionet_layer_ip
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerTop
@@ -47,18 +47,18 @@ theorem no_failure_told (lower : LowerKept s r) (logged : e ∈ r.ipLog) (f : St
   cases reads
   exact link_hands_no_failure lower.lower.allowed inside _ tells
 
-/-- **An IPv4 path with no next hop in one run of IP's record has none.** -/
-theorem Stood.no_hop4 (stood : Stood o s n state m g r) {now : Nat} {path : PathKey} (v4 : path.ipv6 = false)
+/-- **A path with no next hop in one run of IP's record has none.** -/
+theorem Stood.no_hop (stood : Stood o s n state m g r) {now : Nat} {path : PathKey}
     (none_ : IpNow s r fun st => ¬ ∃ hop,
       OrderedFirstHopWithStatic (st.hostConfig s.ip) st.routes4 st.routes6 st.q.paths now path hop) :
     ¬ ∃ hop, GoesTo s r now path hop := by
   obtain ⟨_, run, none_⟩ := none_
   rintro ⟨hop, _, run', first⟩
   have ⟨reached, records⟩ := And.intro stood.with_.reached stood.with_.records
-  exact none_ ⟨hop, same_hops4 (controlRun_runs run') (controlRun_runs run)
+  exact none_ ⟨hop, same_hops (controlRun_runs run') (controlRun_runs run)
     (fun _ logged => reached.leaves_no_route (records.ipLog ▸ logged))
-    (fun _ => no_failure_told (.of_left_out reached stood.with_.holds stood.starts records)) v4 first⟩
+    (fun _ => no_failure_told (.of_left_out reached stood.with_.holds stood.starts records)) first⟩
 
-#print axioms Stood.no_hop4
+#print axioms Stood.no_hop
 
 end StackAccept

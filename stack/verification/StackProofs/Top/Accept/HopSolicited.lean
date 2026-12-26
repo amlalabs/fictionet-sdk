@@ -91,8 +91,8 @@ def Solicited (n : NdState) (a : Ip6) : Prop := n.sent a ≠ 0 ∨ n.nsTimes a �
 /-- The entry is that of a neighbor that is looked up. -/
 def LooksUp (e : Option Entry) : Prop := ∃ en, e = some en ∧ en.reach = .incomplete
 
-/-- While the neighbor is looked up, a solicitation for it is owed or one went. -/
-def AsksFirst (n : NdState) (a : Ip6) : Prop := LooksUp (n.cache a) → (a, .multicastNs) ∈ n.owedNs ∨ n.nsTimes a ≠ []
+/-- While the neighbor is looked up, a solicitation for it is owed or one went in this lookup. -/
+def AsksFirst (n : NdState) (a : Ip6) : Prop := LooksUp (n.cache a) → (a, .multicastNs) ∈ n.owedNs ∨ n.sent a ≠ 0
 
 /-- From `n` to `n'` no neighbor gets a count of solicitations, none a lookup that failed, and none a lookup that asks for
 nothing. -/
@@ -142,9 +142,11 @@ theorem NoNewLookup.of_entry {t b e confirmed} (none_ : LooksUp e → LooksUp (n
   · subst is
     replace looks : LooksUp e := by simpa [NdState.setEntry] using looks
     obtain ⟨en, found, waits⟩ := looks
-    exact (asks (none_ ⟨en, found, waits⟩)).imp_left fun owed => List.mem_filter.mpr ⟨owed, by simp [found, waits]⟩
-  · exact (asks (by simpa [NdState.setEntry, is] using looks)).imp_left fun owed =>
-      List.mem_filter.mpr ⟨owed, by simp [is]⟩
+    obtain ⟨_, was, waited⟩ := none_ ⟨en, found, waits⟩
+    exact (asks ⟨_, was, waited⟩).imp (List.mem_filter.mpr ⟨·, by simp [found, waits]⟩)
+      (by simp [NdState.setEntry, was, waited, found, waits])
+  · exact (asks (by simpa [NdState.setEntry, is] using looks)).imp (List.mem_filter.mpr ⟨·, by simp [is]⟩)
+      (by simp [NdState.setEntry, is])
 
 private theorem quiet_seen {t b e confirmed} (none_ : LooksUp e → LooksUp (n.cache b)) :
     NoNewLookup n (n.setObservedEntry t b e confirmed) :=
@@ -260,8 +262,9 @@ theorem NoNewLookup.of_step {q q' : State} {e : Ev} (step : _root_.Link.Calls.St
     refine ⟨entry_count (t := t) (confirmed := false), id, fun {b} asks looks => ?_⟩
     by_cases is : b = a
     · exact .inl (List.mem_append_right _ (by simp [is, nudStep]))
-    · exact (asks (by simpa [NdState.act, NdState.setEntry, is] using looks)).imp_left fun owed =>
-        List.mem_append_left _ (List.mem_filter.mpr ⟨owed, by simp [is]⟩)
+    · exact (asks (by simpa [NdState.act, NdState.setEntry, is] using looks)).imp
+        (fun owed => List.mem_append_left _ (List.mem_filter.mpr ⟨owed, by simp [is]⟩))
+        (by simp [NdState.act, NdState.setEntry, is])
   | send6 t f hop =>
     obtain ⟨-, -, -, -, -, -, -, -, _, -, step⟩ := step
     dsimp only at step
@@ -343,7 +346,7 @@ theorem step_asks {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q
 
 end Count
 
-/-- **A neighbor that Link looks up** is owed a solicitation, or one went. -/
+/-- **A neighbor that Link looks up** is owed a solicitation, or one went in this lookup. -/
 theorem asks_first {c : Config} {log : List LinkEvent} {x : LinkHost}
     (runs : Machines.Rfc.Runs (· = LinkHost.first c) (LinkStep c) log x)
     (told : ∀ why dropped, .rule (.deviceRefusedOwn why dropped) ∉ log) {a : Ip6} : AsksFirst x.state.nd a := by

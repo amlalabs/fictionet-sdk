@@ -3,23 +3,25 @@ import IpLayer.Top.Runs.HandedUpSource
 import StackProofs.Lemmas.LinkedRecords
 import StackProofs.Top.Glue.PollNetTraceReached
 
-/-! # No IPv4 datagram that TCP takes came from 127.0.0.0/8
+/-! # No datagram that TCP takes came from a loopback address
 
-Such an address "MUST NOT appear outside a host" (RFC 1122 3.2.1.3 (g)). IP hands none up
-(`ipNativeRoutedRuns_source4`), and TCP takes what IP handed up (`PublicCrossed`). -/
+Such an address "MUST NOT appear outside a host" (RFC 1122 3.2.1.3 (g)). IP hands none up, and none from an IPv6 group
+(`ipNativeRoutedRuns_source`), and TCP takes what IP handed up (`PublicCrossed`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
 open StackGlue.Poll
+open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
 
 namespace StackAccept
 
 theorem tcp_source {p : PublicProfile} {m : PublicModel p} (reached : PublicCrossed p m) {number : U8}
-    {dg : fictionet_interface_datagrams.Datagram (Slice U8)} {source destination : U32}
-    (came : .Upward (.Transport number dg) ∈ arrivals m.tcpEvents) (ends : dg.endpoints = .V4 source destination) :
-    source.val / 2 ^ 24 ≠ 127 := by
+    {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (came : .Upward (.Transport number dg) ∈ arrivals m.tcpEvents) :
+    match dg.endpoints with
+    | .V4 source _ => source.val / 2 ^ 24 ≠ 127
+    | .V6 source _ => source.val ≠ 1 ∧ source.val / 2 ^ 120 ≠ 255 := by
   obtain ⟨_, H, -, -, linked, merged⟩ := reached.upper
   obtain ⟨_, runs⟩ := reached.ip.allowed
   rw [merged.arrivals_first] at came
@@ -27,20 +29,34 @@ theorem tcp_source {p : PublicProfile} {m : PublicModel p} (reached : PublicCros
   have up := (List.mem_filter.mp (StackJoinParts.handed_up_of_came linked (StackJoinParts.came_of_arrivals offered))).1
   obtain ⟨o, made, reads⟩ := IpLayerTop.forall₂_left_mem reached.ip.up (List.mem_filterMap.mpr ⟨_, up, rfl⟩)
   rcases o with (_ | ⟨_, d⟩ | _) | _ <;> try exact reads.elim
-  obtain ⟨⟨_, address, _⟩, _⟩ : _ ∧ _ := by
-    simpa only [RfcFormIpReading.ipDatagramWire, ends] using RfcFormIpReading.ipReading_transport_wire dg number _ reads
-  obtain ⟨rfl, v4 | v6⟩ := reads
-  · obtain rfl : number = 6#u8 := by
-      simpa [fictionet_interface_datagrams.Up.Insts.Fictionet_coreLayerRouted.protocol,
-        fictionet_interface_datagrams.upward_protocol, fictionet_layer_tcp.PROTOCOL] using tcp
-    have far := IpLayerTop.ipNativeRoutedRuns_source4 runs made (by decide)
-      (by rw [v4.1, ← address]; simp [FictionetSpec.Ip.natBytes])
-    rw [v4.1, ← address] at far
+  have wire := (RfcFormIpReading.ipReading_transport_wire dg number _ reads).1
+  obtain ⟨rfl, families⟩ := reads
+  obtain rfl : number = 6#u8 := by
+    simpa [fictionet_interface_datagrams.Up.Insts.Fictionet_coreLayerRouted.protocol,
+      fictionet_interface_datagrams.upward_protocol, fictionet_layer_tcp.PROTOCOL] using tcp
+  have far := IpLayerTop.ipNativeRoutedRuns_source runs made (by decide)
+  have source : d.source = match dg.endpoints with
+      | .V4 source _ => natBytes 4 source.val
+      | .V6 source _ => natBytes 16 source.val := by
+    rcases families with is | is <;> obtain ⟨is, -, -, -, -, -, -, -, -, -, -, -, ⟨_, _, ends⟩, -⟩ := is <;>
+      rw [ends] at wire ⊢ <;> exact is.trans wire.2.1.symm
+  unfold IpLayerTop.FromOutside at far
+  cases ends : dg.endpoints with
+  | V4 =>
+    rw [ends] at source
+    have far := far.1 (by simp [source, natBytes])
+    simp only [source, loopback4, byteAt, natBytes] at far
+    simp at far
     intro loop
-    simp [FictionetSpec.Ip.Host.loopback4, FictionetSpec.Ip.byteAt, FictionetSpec.Ip.natBytes] at far
     omega
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, ipv6⟩, _, _, _⟩ := v6
-    rw [ends] at ipv6
-    cases ipv6
+  | V6 =>
+    rw [ends] at source
+    obtain ⟨loop, group⟩ := far.2 (by simp [source, natBytes])
+    refine ⟨fun is => ?_, fun is => ?_⟩
+    · rw [source, is] at loop; exact absurd loop (by decide)
+    · simp [source, multicast6, byteAt, natBytes] at group
+      omega
+
+#print axioms tcp_source
 
 end StackAccept

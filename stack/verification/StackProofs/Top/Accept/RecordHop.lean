@@ -1,7 +1,8 @@
 import IpLayer.Top.RecordHop4
+import IpLayer.Top.RecordHop6
 import StackProofs.Top.Control.PublicRecord
 
-/-! # IP sends an IPv4 path where its record sends it, after any public calls
+/-! # IP sends a path where its record sends it, after any public calls
 
 One run of the record gives every path from an address the host holds the next hop that IP's reading gives it. So IP
 forgets no Redirect that this run still follows. -/
@@ -32,6 +33,24 @@ theorem _root_.StackGlue.Poll.PublicReached.record_hop4 {p : PublicProfile} {sta
   exact ⟨at_.inv.routed.record_holds4 reads source, fun held _ _ _ _ =>
     at_.inv.routed.record_hop4 at_.noStale4 reads held⟩
 
+/-- So for IPv6. The type of service does not count. -/
+theorem _root_.StackGlue.Poll.PublicReached.record_hop6 {p : PublicProfile} {state : p.State} {m : PublicModel p}
+    (reached : PublicReached p state m) {view : IpHostView}
+    (reads : IpReads (ipMem p.R p.MB) state.ifaceState.stack.ip view) :
+    ∃ st, ControlRun m.base.ipCfg (ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart) m.ipLog st ∧
+      ∀ source : U128, (st.hostConfig m.base.ipCfg).own6 (natBytes 16 source.val) = view.holds6 source ∧
+        ∀ (clock : U64) (destination : U128) (tos : Nat), match view.nextHop6 clock destination with
+          | some hop => OrderedFirstHopWithStatic (st.hostConfig m.base.ipCfg) st.routes4 st.routes6 st.q.paths clock.val
+              ⟨true, natBytes 16 source.val, natBytes 16 destination.val, tos⟩ (natBytes 16 hop.val)
+          | none => ¬ ∃ hop, OrderedFirstHopWithStatic (st.hostConfig m.base.ipCfg) st.routes4 st.routes6 st.q.paths clock.val
+              ⟨true, natBytes 16 source.val, natBytes 16 destination.val, tos⟩ hop := by
+  obtain ⟨_, _, _, _, _, st, at_⟩ := reached.ipRel.1
+  refine ⟨st, (at_.control reached.covered).control, fun source => ?_⟩
+  rw [at_.hostConfig_eq, at_.routes4Eq, at_.routes6Eq]
+  exact ⟨at_.inv.routed.record_holds6 reads source, fun clock destination =>
+    at_.inv.routed.record_hop6 at_.clean6 reads clock _ destination⟩
+
 #print axioms StackGlue.Poll.PublicReached.record_hop4
+#print axioms StackGlue.Poll.PublicReached.record_hop6
 
 end StackAccept
