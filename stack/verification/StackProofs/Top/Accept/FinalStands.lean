@@ -62,7 +62,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   tcp : TcpStand o s g r
   texts : TextSincePolls state m g
   link : LinkStand state m
-  paths : WaitsStand (PathsRest p) state.ifaceState.stack state.sockets
+  paths : WaitsStand (PathsWait p) state.ifaceState.stack state.sockets
   messages : MessagesStand state m g
   cause : CauseStand g r
   stale : StaleHeld state m g.stale

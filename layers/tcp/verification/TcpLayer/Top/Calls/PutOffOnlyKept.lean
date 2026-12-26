@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.NoHangs.Fixed.HeldTextWaits
 import TcpLayer.Lemmas.NoHangs.Fixed.Resolution
 import TcpLayer.Lemmas.NoHangs.Fixed.RunTimers
 import TcpLayer.Lemmas.NoHangs.KeepsSettle
+import TcpLayer.Top.Calls.Pull
 import TcpLayer.Top.Calls.PutOffOnly
 import TcpLayer.Top.Calls.Relation
 import TcpLayer.Top.Join.Learned
@@ -48,6 +49,12 @@ theorem arrive {below answer} (run : (tcpTakes mem).arrive s now below = ok (ans
 
 theorem pull {report} (run : (tcpTakes mem).pull s now = ok (report, s')) : PutOffOnly mem t Q s' :=
   put.kept (pull_kept laws put.counted.choose_spec (.refl _) run)
+
+/-- A pull leaves nothing put off at a time before it. -/
+theorem pulled {report} (run : (tcpTakes mem).pull s now = ok (report, s')) {t' : Nat}
+    {Q' : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} (before : t' < Machines.callTime now) :
+    PutOffOnly mem t' Q' s' :=
+  (put.pull laws run).other fun now_ => (before.trans_le (pull_clock mem run now_.1)).not_ge now_.2.2
 
 theorem settle {at_ : Usize} {settled : Bool} (run : Tcp.settle mem s at_ = ok (settled, s')) : PutOffOnly mem t Q s' :=
   put.kept (TcpLayerSettle.settle_kept laws run (.refl _))
@@ -115,7 +122,7 @@ omit laws in
 theorem of_rows_agree {rows : Rw} (same : RowsAgree mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst rows s.rows) :
     PutOffOnly mem t Q { s with rows } where
   counted := put.counted.imp fun _ => same.count.trans
-  rows on now_ _ _ read := put.rows on now_ ((same.row _).symm.trans read)
+  rows now_ _ _ read := put.rows now_ ((same.row _).symm.trans read)
   reset := put.reset
   plain := ⟨fun _ _ read => put.plain.rows _ _ ((same.row _).symm.trans read), put.plain.owed⟩
 
@@ -133,10 +140,11 @@ theorem past_clock {config key cookieKey deviceMtu l h} (rel : TcpRel mem laws c
     (put : PutOffOnly mem t Q s) {t' : Nat} {Q' : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
     (past : s.clock.val < t') : PutOffOnly mem t' Q' s := by
   obtain ⟨_, _, base, _⟩ := rel
-  exact put.other fun on => ((base.clock_inv.deferred_clock on).trans_lt past).ne
+  exact put.other fun now_ => ((base.clock_inv.deferred_clock now_.1).trans_lt past).ne now_.2.1
 
 #print axioms arrive
 #print axioms pull
+#print axioms pulled
 #print axioms settle
 #print axioms prepare
 #print axioms emit

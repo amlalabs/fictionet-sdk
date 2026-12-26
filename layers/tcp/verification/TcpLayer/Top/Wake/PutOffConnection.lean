@@ -71,7 +71,7 @@ theorem PutOffOnly.connection (all : PutOffOnly mem s.clock.val Q s)
   obtain ⟨at_, i, row, slot, rfl, open_, marked⟩ := put
   obtain ⟨_, base, -⟩ := rel.2
   obtain ⟨_, own, rows, -⟩ := base.witness
-  obtain ⟨connects, holds⟩ := all.row base.toRel (congrArg _ at_.symm) slot.choose_spec.2.2 marked
+  obtain ⟨connects, holds⟩ := all.row base.toRel at_ slot.choose_spec.2.2 marked
   obtain ⟨_, active, -⟩ := active_of_open rows.rows slot open_
   have named := active.in_names
   have paired : HasFourTuple row.state := by cases state : row.state <;> trivial

@@ -17,11 +17,6 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {Before Waits : Stack p.R p.MB → p.Sockets → Prop}
 
-/-- A poll that sends starts with less. -/
-theorem WaitsEntered.weaker {Less : Stack p.R p.MB → p.Sockets → Prop} {a : Stack p.R p.MB} {ss : p.Sockets}
-    (entered : WaitsEntered Before a ss) (weaker : ∀ {a ss}, Before a ss → Less a ss) : WaitsEntered Less a ss :=
-  ⟨entered.marked, entered.held.imp fun _ => weaker, entered.now_.imp_left weaker⟩
-
 structure WaitsStand (Waits : Stack p.R p.MB → p.Sockets → Prop) (a : Stack p.R p.MB) (ss : p.Sockets) : Prop where
   marked : StackConfigGenMarked a.config_gen
   waits : Waits a ss
@@ -36,10 +31,10 @@ include stands
 
 theorem same : WaitsEntered Waits a ss := ⟨stands.marked, ⟨a, stands.waits⟩, .inl stands.waits⟩
 
-/-- The stack does something untold that moves no timer, and counts no new configuration. -/
-theorem unmoved (kept : WaitsCarried p Waits) (unmoved : Unmoved a b) (count : b.config_gen = a.config_gen) :
+/-- The stack does something untold, and counts no new configuration. -/
+theorem untold (kept : WaitsCarried p Waits) (untold : Untold a b) (count : b.config_gen = a.config_gen) :
     WaitsStand Waits b ss :=
-  ⟨count ▸ stands.marked, kept.unmoved stands.waits unmoved, count ▸ stands.inStep⟩
+  ⟨count ▸ stands.marked, kept.untold stands.waits untold, count ▸ stands.inStep⟩
 
 /-- A call on the sockets keeps their count. -/
 theorem sockets (waits : Waits a after)
@@ -83,7 +78,7 @@ theorem WaitsIntake.entered (kept : WaitsIntake p Before Waits) {s timed cfg : p
   have waits : Before timed.stack (clockedSockets ss timed.stack.last_now) := by
     refine kept.first.table ?_ rfl
     rcases (advance_time_keeps_ready advance ready).2.1.eq_or_lt with same | less
-    · exact kept.first.unmoved (kept.before stands.waits) (.copy (congrArg (·.link) frame) (congrArg (·.ip) frame)
+    · exact kept.first.untold (kept.before stands.waits) (.copy (congrArg (·.link) frame) (congrArg (·.ip) frame)
         (UScalar.eq_of_val_eq same.symm) (congrArg (·.lookups) frame))
     · exact frame ▸ later _ less
   have still : WaitsEntered Before timed.stack (clockedSockets ss timed.stack.last_now) :=

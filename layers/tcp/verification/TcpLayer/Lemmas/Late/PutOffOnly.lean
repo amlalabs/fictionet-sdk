@@ -53,7 +53,7 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
       (marked : Marked row) :
       row.incarnation.state ≠ .Listen ∧ Q false row.incarnation.ends.network (rowTos row) :=
     have on := offers.known read marked
-    put.rows on (time on ▸ now_) read marked
+    put.rows ⟨on, time on ▸ now_, now_ ▸ TcpLayerStepClock.clock_le_effNow s now⟩ read marked
   have holds (now_ : (TcpLayerStepClock.effNow s now).val = t) :=
     holds (by rw [TcpLayerStepClock.effNow_val] at now_; omega)
   rw [TcpEffect.Tcp.deferred_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok, TcpLayerStepClock.stepped_eq] at run
@@ -67,7 +67,7 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
       obtain rfl := Library.ok_inj or_
       obtain rfl := Library.ok_inj run
       obtain ⟨owed, first, rfl, rfl⟩ := asks
-      exact ⟨put.counted, fun _ now_ _ _ => still now_, fun _ now_ => ⟨owed, first, holds now_ _ fun _ => prepared⟩,
+      exact ⟨put.counted, fun now_ _ _ => still now_.2.1, fun _ now_ => ⟨owed, first, holds now_.2.1 _ fun _ => prepared⟩,
         ⟨put.plain.rows, put.plain.owed⟩⟩
     · obtain ⟨⟨_, taken⟩, take, run⟩ := Library.bind_ok_inv run
       obtain rfl := Library.ok_inj run
@@ -114,9 +114,9 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
     have reset (now_ : (TcpLayerStepClock.effNow s now).val = t) : ((s.deferred_mask ||| DEFERRED_ROWS) &&& DEFERRED_OWED) ≠ 0#u8 →
         ∃ owed, FirstOwed mem s owed ∧ Q true owed.ends.network owed.tos := fun on => by
       rw [owed_after_row] at on
-      exact put.reset on (time (mask_of_owed on) ▸ now_)
+      exact put.reset on ⟨mask_of_owed on, time (mask_of_owed on) ▸ now_, now_ ▸ TcpLayerStepClock.clock_le_effNow s now⟩
     split at run <;> (obtain rfl := Library.ok_inj run
-                      exact ⟨put.counted.imp fun _ => (tables ▸ count_some laws edit _).trans, fun _ => rows, fun on now_ => reset now_ on,
+                      exact ⟨put.counted.imp fun _ => (tables ▸ count_some laws edit _).trans, fun now_ => rows now_.2.1, fun on now_ => reset now_.2.1 on,
                         ⟨plain, put.plain.owed⟩⟩)
 
 /-- A row that is read is in its place. -/

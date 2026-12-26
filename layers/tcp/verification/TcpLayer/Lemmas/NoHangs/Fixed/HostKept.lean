@@ -6,7 +6,7 @@ import TcpLayer.Effect.Tcp.StepClock
 /-! # What a call keeps of the host
 
 `HostKept mem s₁ s`: the host `s` has the arena counts of `s₁` (`Fixed`), and what the layer below put
-off in `s` was put off in `s₁`, at the same time: a row between the same ends (`RowKept.mark`), and the
+off in `s` was put off in `s₁`, at the same time (`PutOffAt`): a row between the same ends (`RowKept.mark`), and the
 first reset TCP owes. And it is plain (`PlainHost`) if `s₁` was. Every call keeps it but `deferred`, which puts off,
 and the setting that offers ECN.
 
@@ -56,22 +56,27 @@ structure PlainHost (s : Tcp M Bf Rn Rw Ow) : Prop where
   rows : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) → PlainRow row
   owed : ∀ reset, OwesReset mem s reset → PlainSend reset.tos reset.hop_limit
 
+/-- The layer below put something off at `t`, and TCP's clock has not moved on since. -/
+def PutOffAt (t : Nat) (s : Tcp M Bf Rn Rw Ow) : Prop :=
+  s.deferred_mask ≠ 0#u8 ∧ s.deferred_at.val = t ∧ s.clock.val ≤ t
+
 /-- What a call keeps of the host `s₁`. -/
 structure HostKept (s₁ s : Tcp M Bf Rn Rw Ow) : Prop where
   table : TableKept mem s₁.rows s.rows
   owed : owedPlaces mem s = owedPlaces mem s₁
-  time : s.deferred_mask ≠ 0#u8 → s₁.deferred_mask ≠ 0#u8 ∧ s.deferred_at = s₁.deferred_at
+  time : ∀ {t}, PutOffAt t s → PutOffAt t s₁
   reset : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 → (s₁.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧
     ∀ owed, FirstOwed mem s₁ owed → FirstOwed mem s owed
   plain : PlainHost mem s₁ → PlainHost mem s
 
-/-- The resets owed and what is put off are those of `s`. -/
+/-- The resets owed and what is put off are those of `s`, and the clock has not gone back. -/
 structure SameOwed (s s' : Tcp M Bf Rn Rw Ow) : Prop where
   owed : s'.owed = s.owed
   start : s'.owed_start = s.owed_start
   len : s'.owed_len = s.owed_len
   mask : s'.deferred_mask = s.deferred_mask
   at_ : s'.deferred_at = s.deferred_at
+  clock : s.clock.val ≤ s'.clock.val
 
 variable {mem} {t₁ t t' : Rw} {s₁ s s' : Tcp M Bf Rn Rw Ow}
 
@@ -118,7 +123,7 @@ theorem TableKept.back (laws : TcpStorageLaws mem) {i : Usize} {o o' : Option (c
   | some kept => exact .some laws hmut kept
 
 theorem HostKept.refl (s : Tcp M Bf Rn Rw Ow) : HostKept mem s s :=
-  ⟨.refl _, rfl, fun on => ⟨on, rfl⟩, fun on => ⟨on, fun _ => id⟩, id⟩
+  ⟨.refl _, rfl, id, fun on => ⟨on, fun _ => id⟩, id⟩
 
 /-- A host is plain whose table is kept, with the same resets. -/
 theorem PlainHost.kept (plain : PlainHost mem s) (table : TableKept mem s.rows s'.rows) (owed : s'.owed = s.owed)
@@ -138,18 +143,20 @@ theorem PlainHost.slot (plain : PlainHost mem s) (laws : TcpStorageLaws mem) {i 
 /-- **The frame of `HostKept`**: the table kept, the resets owed and what is put off as they were. -/
 theorem HostKept.of_frame (p : HostKept mem s₁ s) (table : TableKept mem s.rows s'.rows)
     (same : SameOwed s s' := by first
-      | exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-      | (rw [TcpLayerStepClock.stepped_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩)) : HostKept mem s₁ s' where
+      | exact ⟨rfl, rfl, rfl, rfl, rfl, le_rfl⟩
+      | exact ⟨rfl, rfl, rfl, rfl, rfl, TcpLayerStepClock.clock_le_effNow _ _⟩
+      | (rw [TcpLayerStepClock.stepped_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, TcpLayerStepClock.clock_le_effNow _ _⟩)) :
+    HostKept mem s₁ s' where
   table := p.table.trans table
   owed := (owedPlaces_congr same.owed).trans p.owed
-  time := by rw [same.mask, same.at_]; exact p.time
+  time on := p.time ⟨same.mask ▸ on.1, same.at_ ▸ on.2.1, same.clock.trans on.2.2⟩
   reset := by unfold FirstOwed; rw [same.mask, same.owed, same.start, same.len]; exact p.reset
   plain was := (p.plain was).kept table same.owed same.start same.len
 
 /-- Nothing is put off now. -/
 theorem HostKept.cleared (table : TableKept mem s₁.rows s.rows) (owed : owedPlaces mem s = owedPlaces mem s₁)
     (mask : s.deferred_mask = 0#u8) (plain : PlainHost mem s₁ → PlainHost mem s) : HostKept mem s₁ s :=
-  ⟨table, owed, fun on => (on mask).elim, fun on => (on (by rw [mask, DEFERRED_OWED_eq]; decide)).elim, plain⟩
+  ⟨table, owed, fun on => (on.1 mask).elim, fun on => (on (by rw [mask, DEFERRED_OWED_eq]; decide)).elim, plain⟩
 
 /-- A host that is kept has the arena counts. -/
 theorem Fixed.kept (p : Fixed mem s₁ s) (kept : HostKept mem s s') : Fixed mem s₁ s' :=

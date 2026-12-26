@@ -86,6 +86,10 @@ theorem effNow_val_of_lt (s : Tcp M Bf Rn Rw Ow) (now : U64) (h : now.val < U64.
   have hmax : U64.max = 18446744073709551615 := U64.max_eq
   unfold callTime; rw [hmax] at h ⊢; omega
 
+/-- The clock does not go back. -/
+theorem clock_le_effNow (s : Tcp M Bf Rn Rw Ow) (now : U64) : s.clock.val ≤ (effNow s now).val := by
+  rw [effNow_val]; exact Nat.le_max_right _ _
+
 theorem stepped_clock (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     (stepped s now).clock = effNow s now := by
   unfold stepped effNow; split <;> rfl

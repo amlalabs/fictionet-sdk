@@ -107,7 +107,8 @@ theorem flush_row_reset_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw 
 
 theorem step_clock_kept {s s' : Tcp M Bf Rn Rw Ow} {now t : U64}
     (h : Tcp.step_clock mem s now = ok (t, s')) (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by
-  rw [TcpLayerStepClock.step_clock_ite] at h
-  split at h <;> (obtain ⟨-, rfl⟩ := Library.ok_pair_inj h; exact hq.of_frame (.refl _))
+  rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq] at h
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
+  exact hq.of_frame (.refl _)
 
 end TcpLayerNoHangs

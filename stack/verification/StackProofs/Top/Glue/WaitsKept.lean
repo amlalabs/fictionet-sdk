@@ -10,8 +10,7 @@ import StackProofs.Top.Glue.SocketsInStep
 
 `Waits a ss` says of the datagrams a transport put off why they wait, in the stack `a`. It outlasts what the stack does
 untold (`Untold`), and holds in every stack once the transports are told to go on, since nothing is put off then. So a
-poll keeps it where the sockets are in step with the stack (`WaitsKept.polls`). A poll that sends nothing keeps more: it
-moves no timer below (`Unmoved`, `WaitsIntake.intake`). Until the first pull a transport may say less (`Before`): what it
+poll keeps it where the sockets are in step with the stack (`WaitsKept.polls`). Until the first pull a transport may say less (`Before`): what it
 put off at an earlier time goes there. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -25,7 +24,7 @@ def LowerRest {R MB : Usize} (a : Stack R MB) : Prop := LinkLayerForm.NoneDue a.
 
 /-- What the calls of a poll up to its first pull do to a fact. -/
 structure WaitsCarried (p : PublicProfile) (Waits : Stack p.R p.MB → p.Sockets → Prop) : Prop where
-  unmoved : ∀ {a b ss}, Waits a ss → Unmoved a b → Waits b ss
+  untold : ∀ {a b ss}, Waits a ss → Untold a b → Waits b ss
   told : ∀ {a ss after}, Waits a ss → (socketUpper p.tcp p.udp).unblocked ss = ok after → ∀ b, Waits b after
   failed : ∀ {a ss mid after now hop}, Waits a ss → (socketUpper p.tcp p.udp).failed_v6 ss now hop = ok mid →
     (socketUpper p.tcp p.udp).unblocked mid = ok after → ∀ b, Waits b after
@@ -52,7 +51,6 @@ structure WaitsIntake (p : PublicProfile) (Before Waits : Stack p.R p.MB → p.S
 /-- What each call of a poll does to it. -/
 structure WaitsKept (p : PublicProfile) (Before Waits : Stack p.R p.MB → p.Sockets → Prop) : Prop
     extends WaitsIntake p Before Waits where
-  untold : ∀ {a b ss}, Waits a ss → Untold a b → Waits b ss
   pulled : ∀ {s : p.State} {set}, Waits s.ifaceState.stack s.sockets → udpPulled p.udp s = ok set →
     Waits s.ifaceState.stack set
   textWaits : ∀ {a ss host}, Waits a ss →
@@ -102,7 +100,7 @@ private theorem WaitsCarried.drained {now : U64} {link ip u out} {s : Stack p.R 
     (run : StackEffect.DrainRun (socketUpper p.tcp p.udp) now link ip u out) (waits : Waits { s with link, ip } u) :
     Waits { s with link := out.1, ip := out.2.1 } out.2.2 ∧ out.2.2.config_gen = u.config_gen := by
   induction run with
-  | stop pull => exact ⟨kept.unmoved waits (.of_link ⟨.pull pull, .refl _, rfl, id⟩ (LinkLayerTop.pull_timer pull) rfl), rfl⟩
+  | stop pull => exact ⟨kept.untold waits ⟨.pull pull, .refl _, rfl, id⟩, rfl⟩
   | taken _ told _ ih =>
     have ⟨last, count⟩ := ih (kept.told waits told _)
     exact ⟨last, count.trans (unblocked_keeps_config_gen told)⟩
@@ -124,7 +122,7 @@ private theorem WaitsCarried.notices (held : WaitsInStep Waits a ss) (run : Pull
     have ⟨waits, count⟩ := kept.drained (s := a) loop held.waits
     rw [StackEffect.sync_link_due_eq] at deadline
     split at deadline <;> cases Library.ok_inj deadline <;>
-      exact ⟨held.same rfl count, kept.unmoved waits (.copy rfl rfl rfl rfl)⟩
+      exact ⟨held.same rfl count, kept.untold waits (.copy rfl rfl rfl rfl)⟩
 
 private theorem WaitsCarried.refresh {active : Bool} (held : WaitsInStep Waits a ss)
     (run : sockets.upper.SocketSet.refresh_ipv4_bootstrap p.tcp p.udp ss = ok (active, after)) : WaitsInStep Waits a after := by
@@ -153,15 +151,15 @@ private theorem calls (waits : Waits a ss) (run : ReceiveUpperRun (socketUpper p
 
 private theorem frame {octets} (waits : Waits a ss)
     (ran : Stack.deliver_frame (socketUpper p.tcp p.udp) a ss octets = ok (b, after)) : Waits b after := by
-  obtain ⟨_, ⟨rfl, unmoved⟩ | ⟨_, before, told⟩, last⟩ := Unmoved.deliver_frame ran
-  · exact kept.unmoved (kept.calls waits last) unmoved
+  obtain ⟨_, ⟨rfl, untold⟩ | ⟨_, before, told⟩, last⟩ := Untold.deliver_frame ran
+  · exact kept.untold (kept.calls waits last) untold
   · exact kept.calls (kept.told (kept.calls waits before) told _) last
 
 private theorem pull_phase {s s' : p.Iface} {quiet : Bool} (held : WaitsInStep Before s.stack ss)
     (run : iface.InterfaceOf.pull_phase p.tcp p.udp s ss = ok (quiet, s', after)) : WaitsInStep Waits s'.stack after := by
   obtain ⟨_, _, _, _, _, calls⟩ := pull_phase_calls run
   have heard := kept.first.notices held calls.notices
-  have waits := kept.unmoved (kept.pull heard.waits calls.reports) (.sync6 calls.copy)
+  have waits := kept.untold (kept.pull heard.waits calls.reports) (.sync6 calls.copy)
   have ⟨marked, still⟩ := sync6_counts calls.copy heard.marked
   rw [calls.returned]
   cases calls.sync with
@@ -185,7 +183,7 @@ theorem intake : IntakeKept p (WaitsEntered Before) (WaitsInStep Before) (WaitsI
     refresh := kept.refresh }
   synced held := { held with waits := kept.before held.waits }
   pull := kept.pull_phase
-  acquiring held run := ⟨held.same (set_acquiring4_keeps_config_gen run) rfl, kept.unmoved held.waits (.set_acquiring4 run)⟩
+  acquiring held run := ⟨held.same (set_acquiring4_keeps_config_gen run) rfl, kept.untold held.waits (.set_acquiring4 run)⟩
   frame held run := ⟨held.same (deliver_frame_keeps_config_gen _ run).1 (deliver_frame_upper_run run).keeps_config_gen,
     kept.frame held.waits run⟩
   finish held run := ⟨held.same rfl (finish_egress_poll_keeps_config_gen run), kept.finish held.waits run⟩

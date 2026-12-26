@@ -74,7 +74,7 @@ theorem take_owed_kept {s₁ s s' : Tcp M Bf Rn Rw Ow} {o : Owed} (p : HostKept 
   · next none_ => obtain ⟨-, rfl⟩ := Library.ok_pair_inj h; exact .cleared p.table p.owed none_ fun was => ⟨(p.plain was).rows, owed was⟩
   · next more =>
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
-    exact ⟨p.table, p.owed, fun _ => p.time fun none_ => more (by simp [none_]), fun on => (on off).elim,
+    exact ⟨p.table, p.owed, fun on => p.time ⟨fun none_ => more (by simp [none_]), on.2⟩, fun on => (on off).elim,
       fun was => ⟨(p.plain was).rows, owed was⟩⟩
 
 theorem write_reset_kept {s₁ s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8} (p : HostKept mem s₁ s)

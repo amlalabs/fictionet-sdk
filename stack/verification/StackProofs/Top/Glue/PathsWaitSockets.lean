@@ -68,16 +68,28 @@ theorem arrive {now : U64} {record answer} (run : (socketUpper p.tcp p.udp).arri
   · unfold SegmentsPutOff; rwa [same]
   · exact TcpTop.PutOffOnly.arrive p.storage.tcpLayer put took
 
-/-- The transports hand up their reports. -/
-theorem pull {now : U64} (run : sockets.upper.SocketSet.pull_transports p.tcp p.udp ss now = ok after) :
-    SegmentsPutOff p t Q after := by
-  obtain ⟨reads, _, -, -, steps, -⟩ := socket_pull_transports_calls run
-  unfold SegmentsPutOff at put ⊢
-  generalize ss.tcp.host = host, reads.map (fun r => layer.Pulled.Up r.1) ++ [.Nothing] = pulled,
-    after.tcp.host = last at steps put
+omit put in
+private theorem pulls {now : U64} {reports} {host last : p.TcpHost} (put : TcpTop.PutOffOnly tcpMem t Q host)
+    (steps : TcpPullSteps tcpMem now host reports last) : TcpTop.PutOffOnly tcpMem t Q last := by
   induction steps with
   | nil => exact put
   | cons step _ ih => exact ih (TcpTop.PutOffOnly.pull p.storage.tcpLayer put step)
+
+/-- The transports hand up their reports. -/
+theorem pull {now : U64} (run : sockets.upper.SocketSet.pull_transports p.tcp p.udp ss now = ok after) :
+    SegmentsPutOff p t Q after := by
+  obtain ⟨_, _, -, -, steps, -⟩ := socket_pull_transports_calls run
+  exact pulls put steps
+
+/-- After that nothing is put off at a time before the pull. -/
+theorem pulled {now : U64} (run : sockets.upper.SocketSet.pull_transports p.tcp p.udp ss now = ok after) {t' : Nat}
+    {Q' : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} (before : t' < Machines.callTime now) :
+    SegmentsPutOff p t' Q' after := by
+  obtain ⟨reads, _, -, -, steps, -⟩ := socket_pull_transports_calls run
+  generalize pulled : reads.map (fun r => layer.Pulled.Up r.1) ++ [.Nothing] = reports at steps
+  cases steps with
+  | nil => exact absurd pulled (List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil _ _))
+  | cons step steps => exact pulls (TcpTop.PutOffOnly.pulled p.storage.tcpLayer put step before) steps
 
 /-- The sweep at the end of a poll. -/
 theorem finish {swept : Bool} (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, after)) :

@@ -33,7 +33,7 @@ theorem PutOffOnly.first_reset (all : PutOffOnly mem s.clock.val Q s)
     (state : owedState (project l) = some st) {q : QueuedReply} {rest : List QueuedReply}
     (first : st.replies ++ st.aborts.map Prod.snd = q :: rest) :
     ∃ network tos, GoesOver network tos q ∧ Q true network tos := by
-  obtain ⟨owed, owes, holds⟩ := all.reset put.2 (congrArg _ put.1.symm)
+  obtain ⟨owed, owes, holds⟩ := all.reset put.2 ⟨mask_of_owed put.2, congrArg _ put.1.symm, le_rfl⟩
   have unmarked := (all.plain.owed _ owes.owes).1
   obtain ⟨some_, _, view, at_⟩ := owes
   refine ⟨_, _, ?_, holds⟩

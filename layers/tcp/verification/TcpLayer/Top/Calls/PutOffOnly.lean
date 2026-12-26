@@ -14,7 +14,7 @@ import TcpLayer.Effect.Tcp.ResolutionFailure
 /-! # What the calls put off
 
 `deferred` puts off the segment `prepare` offered (`prepare_offers`, `PutOffOnly.deferred`), `unblocked` lets all
-go, and at `t` it is read off any row put off then (`PutOffOnly.row`). -/
+go, and it is read off any row put off at the clock (`PutOffOnly.row`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -143,12 +143,12 @@ theorem PutOffOnly.unblocked (laws : TcpStorageLaws mem) (put : PutOffOnly mem t
   have kept := put.kept (unblocked_kept laws put.counted run)
   .none_ kept.counted kept.plain (TcpEffect.Tcp.layer_unblocked_free run)
 
-/-- **The reading.** A row that was put off at `t` does not listen, and `Q` holds of it. -/
+/-- **The reading.** A row that is put off at the host's clock does not listen, and `Q` holds of it. -/
 theorem PutOffOnly.row {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h} (put : PutOffOnly mem t Q s)
-    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (now_ : s.deferred_at.val = t) {i row}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h} (put : PutOffOnly mem s.clock.val Q s)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (now_ : s.clock = s.deferred_at) {i row}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
     (marked : Marked row) : row.incarnation.state ≠ .Listen ∧ Q false row.incarnation.ends.network (rowTos row) :=
-  put.rows (TcpLayerLetGo.marked_flagged rel read marked) now_ read marked
+  put.rows ⟨TcpLayerLetGo.marked_flagged rel read marked, congrArg _ now_.symm, le_rfl⟩ read marked
 
 end TcpTop

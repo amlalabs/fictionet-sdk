@@ -64,7 +64,7 @@ theorem PutOffOnly.far_end {Q : Bool → fictionet_proto_tcp.segment.Network →
   obtain ⟨at_, i, row, slot, rfl, open_, marked⟩ := put
   obtain ⟨_, base, -⟩ := rel.2
   obtain ⟨_, own, rows, -⟩ := base.witness
-  have connects := (all.row base.toRel (congrArg _ at_.symm) slot.choose_spec.2.2 marked).1
+  have connects := (all.row base.toRel at_ slot.choose_spec.2.2 marked).1
   have paired : HasFourTuple row.state := by cases state : row.state <;> trivial
   obtain ⟨inc, active, -⟩ := active_of_open rows.rows slot open_
   have named := active.in_names
