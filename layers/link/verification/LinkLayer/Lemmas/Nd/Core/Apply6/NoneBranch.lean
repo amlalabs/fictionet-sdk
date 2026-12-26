@@ -101,7 +101,7 @@ abbrev apply6QBase (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128
 /-- Eviction and retargeting leave the allocated
 serial unchanged after the base cache step. -/
 theorem apply6_runs_keep_serial {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q base final : _root_.Link.Calls.State} {address : U128}
+    {base final : _root_.Link.Calls.State} {address : U128}
     {solicit : nd.Solicit} {es : List _root_.Link.Calls.Ev}
     (runs : Machines.Rfc.Runs (fun state => state = base) (_root_.Link.Calls.Step c) es final)
     (silent : ∀ e ∈ es, Apply6SilentEvent c s address solicit e) :
