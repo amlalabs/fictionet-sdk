@@ -1,8 +1,9 @@
 import TcpLayer.Lemmas.Late.Rest.Plan
+import TcpLayer.Lemmas.Queue.PrepareLesson
 import TcpLayer.Lemmas.Late.Rest.Tick
-import TcpLayer.Lemmas.Timers.OfferRow.HeldTextKept
+import TcpLayer.Lemmas.Late.Rest.Waits
 import TcpLayer.Top.Join.ResolutionPrepare
-import TcpLayer.Top.Wake.TextWaited
+import TcpLayer.Top.Wake.TextTimed
 
 /-! # `prepare` keeps the time from which text waits
 
@@ -43,37 +44,43 @@ private theorem textCounts (rel : TcpRel mem laws config key cookieKey deviceMtu
     TextCounts (runsLaw laws) row since := by
   obtain ⟨-, _, inv, -⟩ := rel
   obtain ⟨own, reads, rows, -, due⟩ := inv.witness
-  have open_ : HasFourTuple row.state ∧ row.state ≠ .SynSent ∧ row.state ≠ .SynReceived ∧ row.state ≠ .TimeWait := by
-    rcases rests.opened with is | is | is | is | is | is <;> simp [conn.Conn.state, is, HasFourTuple]
-  obtain ⟨four, notSyn, notReceived, live⟩ := open_
+  obtain ⟨inc, active, four, live, waits, -⟩ := rests_waits rows.rows slot rests
+  obtain ⟨-, -, last, matched⟩ := id active
   have whole := rows.rows.slot_wf i row slot
   have wf := whole.connected four
-  obtain ⟨inc, last, matched, -⟩ := wf.matched
-  have stands := TcpLayerTopTimersOfferRow.established_of_open four matched rests.acked
-    (congrArg UScalar.val rests.una).le notSyn notReceived live
-  obtain ⟨-, una, next, -⟩ := matched.snd_sync four (rests.una ▸ rests.acked)
   exact {
     from_ with
-    counted := (due.window_waits i row inc ⟨slot, fun closed => by rw [closed] at four; exact four, last, matched⟩).counted live
-      ⟨stands, una.trans ((congrArg (UInt32.ofNat ·.val) rests.una).trans next.symm)⟩
+    counted := (due.window_waits i row inc active).counted live ⟨waits.1, waits.2.1⟩
     sack := whole.sack_board
     mss := wf.congestion_wf.1
     retry_end := whole.flight.bounds.retry_end_le
-    not_fast := TcpLayerTopTimersOfferRow.notFast_of_idle reads last matched four wf rests.una stands
+    not_fast := TcpLayerTopTimersOfferRow.notFast_of_idle reads last matched four wf rests.una waits.1
     mss_pos := ((rows.reads slot last).mss_pos four).trans_le (matched.smss_le_send_mss four)
     initial := whole.initial_none }
 
 /-- `prepare`, whatever it answers. -/
+private theorem prepare_rows (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    {answer : Option (fictionet_core.layer.Header Rd)}
+    (run : (tcpTakes mem).LayerInst.prepare s now = ok (answer, s')) : RowsRel mem (fun _ => Resting) s s' := by
+  have rows := (PrepareSteps.rests laws).prepare (laws := laws) (.of_rows (fun _ => .refl) rfl) run
+  have one {i : Usize} {old row : conn.Conn Bf Rn} (slot : SlotSome mem s i old) (kept : RestKept (runsLaw laws) old row) :
+      Resting old row := fun rests =>
+    have ⟨before, keeps⟩ := kept rests
+    ⟨before, fun since waits => (keeps since (textCounts rel slot before waits)).toTextFrom⟩
+  exact ⟨fun i row slot => (rows.back i row slot).imp fun _ prior => ⟨prior.1, one prior.1 prior.2⟩,
+    fun i old slot => (rows.forth i old slot).imp fun _ next => ⟨next.1, one slot next.2⟩, rows.count⟩
+
 theorem TextSince.of_prepare (from_ : TextSince mem s nm since)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {answer : Option (fictionet_core.layer.Header Rd)}
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (answer, s'))
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
-    (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since := by
-  refine from_.of_rows rel' waited fun i old row slot slot' _ _ rests waits => ?_
-  obtain ⟨_, prior, kept⟩ := ((PrepareSteps.rests laws).prepare (laws := laws)
-    (.of_rows (fun _ => .refl) rfl) run).back i row slot'
-  obtain rfl := SlotSome.unique slot prior
-  obtain ⟨before, keeps⟩ := kept rests
-  exact (keeps since (textCounts rel slot before waits)).toTextFrom
+    (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since :=
+  from_.of_resting rel' waited (prepare_rows rel run)
+
+theorem TextTimed.of_prepare (timed : TextTimed mem s) (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    {answer : Option (fictionet_core.layer.Header Rd)}
+    (run : (tcpTakes mem).LayerInst.prepare s now = ok (answer, s'))
+    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') : TextTimed mem s' :=
+  timed.of_resting rel rel' (congrArg Prod.snd (TcpEffect.PathLesson.prepare_keeps_aside mem run)) (prepare_rows rel run)
 
 end TcpTop

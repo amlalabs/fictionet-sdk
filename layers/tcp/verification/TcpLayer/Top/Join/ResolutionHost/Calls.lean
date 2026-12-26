@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Output.TextUntimed
 import TcpLayer.Top.Join.ResolutionHost.CallRows
 import TcpLayer.Top.Join.ResolutionHost.Consumed
 import TcpLayer.Top.Join.ResolutionHost.SettingWaiter
@@ -91,7 +92,7 @@ theorem RowsRel.of_host_send (laws : TcpStorageLaws mem) (all : ∀ row, R row r
       user.Conn.send_written_urgent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { old with now := at_ } count urgent =
-        ok answer → R old answer.2)
+        ok answer → (answer.1 = .Ok () → TcpEffect.textUntimed answer.2 = true → s'.text_untimed = true) → R old answer.2)
     (run : Tcp.host_send mem s now nm count urgent = ok (x, s')) :
     RowsRel mem (fun _ => R) s s' := by
   rw [TcpEffect.Tcp.host_send_eq] at run
@@ -106,12 +107,14 @@ theorem RowsRel.of_host_send (laws : TcpStorageLaws mem) (all : ∀ row, R row r
     split at run
     · obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run
       obtain ⟨⟨_, c⟩, sent, run⟩ := Library.bind_ok_inv run
-      have kept := one (later_clock clock) sent
       simp only [uncurry_apply_pair] at run
-      split at run <;>
+      split at run
+      · rw [TcpEffect.text_untimed_eq, bind_ok] at run
+        obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+        exact .of_write laws slot rfl (fun _ => all) (one (later_clock clock) sent fun _ untimed => by simp [untimed])
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        exact .of_write laws slot rfl (fun _ => all) kept
+        exact .of_write laws slot rfl (fun _ => all) (one (later_clock clock) sent nofun)
     · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
       exact .of_write laws slot rfl (fun _ => all) (all _)
 
@@ -269,7 +272,7 @@ theorem rowsKept_send_room (laws : TcpStorageLaws mem) {room : Option (Slice U8 
 
 theorem rowsKept_host_send (laws : TcpStorageLaws mem) {count : Usize} {urgent : Bool}
     (run : Tcp.host_send mem s now nm count urgent = ok (x, s')) : RowsKept mem s s' :=
-  .of_host_send laws .refl (fun _ sent =>
+  .of_host_send laws .refl (fun _ sent _ =>
     have kept := TcpEffect.send_written_urgent_keeps_waiter sent
     .of_waiter kept) run
 

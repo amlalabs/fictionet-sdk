@@ -1,10 +1,12 @@
+import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.User.OpenActiveRefusal
 import TcpLayer.Lemmas.Walk
 import TcpLayer.Top.Join.SettleOthers
 
-/-! # An OPEN leaves every row but a CLOSED one as it was
+/-! # An OPEN leaves every row as it was, or it is in no open state
 
-It writes only the place it was asked for, and only when the row there is CLOSED. -/
+It writes only the place it was asked for, and only when the row there is CLOSED. The row is then CLOSED still, in
+LISTEN or in SYN-SENT. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopJoin
@@ -16,27 +18,50 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {before after : Tcp M Bf Rn Rw Ow} {at_ : Usize}
   {answer : fictionet_interface_streams.tcp.TcpHostAnswer}
 
-/-- Every row is the row it was, unless that was CLOSED. -/
+/-- Every row is the row it was, or it is in no open state. -/
 abbrev OpenSame (mem : memory.Memory M Bf Rn Rw Ow) : Tcp M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → Prop :=
-  RowsRel mem fun _ old row => old.incarnation.state = .Closed ∨ row = old
+  RowsRel mem fun _ old row => ¬ TcpEffect.Opened row.incarnation.state ∨ row = old
 
-private theorem open_same (others : OthersSame mem at_ before after) {found : conn.Conn Bf Rn}
+/-- The OPEN of a CLOSED row: the reset it owes goes to the host, and then a row in no open state takes the place. -/
+private theorem open_same (laws : TcpStorageLaws mem) {mid : Tcp M Bf Rn Rw Ow} {found : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows at_ = ok (some found))
-    (closed : found.incarnation.state = .Closed) : OpenSame mem before after := by
-  have held {i : Usize} {old row : conn.Conn Bf Rn} (slot : SlotSome mem before i old) (same : i ≠ at_ → row = old) :
-      old.incarnation.state = .Closed ∨ row = old := by
+    (closed : found.incarnation.state = .Closed) (flush : Tcp.flush_row_reset mem before at_ = ok mid)
+    {first : Option (conn.Conn Bf Rn)} {back : Option (conn.Conn Bf Rn) → Rw} {last : conn.Conn Bf Rn}
+    (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut mid.rows at_ = ok (first, back))
+    (written : after.rows = back (first.map fun _ => last))
+    (wrote : ∀ row, first = some row → last = row ∨ ¬ TcpEffect.Opened last.incarnation.state) :
+    OpenSame mem before after := by
+  have others := (flush_others laws flush).comp (S := fun i old row => i ≠ at_ → row = old)
+    (T := fun i old row => i ≠ at_ → row = old) (written_back laws select written) fun _ _ _ _ first second other =>
+      (second other).trans (first other)
+  have flushed (row : conn.Conn Bf Rn) (slot : SlotSome mem mid at_ row) : ¬ TcpEffect.Opened row.incarnation.state := by
+    obtain ⟨_, ⟨_, _, _, prior⟩, same⟩ := (rowsKept_flush_row_reset laws flush).1.back at_ row slot
+    obtain rfl := Option.some.inj (Library.ok_inj (prior.symm.trans read))
+    simp [TcpEffect.Opened, same.closed closed]
+  have shut (row : conn.Conn Bf Rn) (slot : SlotSome mem after at_ row) : ¬ TcpEffect.Opened row.incarnation.state := by
+    cases first with
+    | none =>
+      have same : after.rows = mid.rows := written.trans (laws.rows.2.2.2 _ _ _ select)
+      exact flushed row (by simpa only [SlotSome, same] using slot)
+    | some prior =>
+      obtain ⟨rfl, there⟩ := (slot_write laws select written).2.1 row slot
+      exact (wrote prior rfl).elim (fun same => same ▸ flushed prior there) id
+  have held {i : Usize} {old row : conn.Conn Bf Rn} (slot : SlotSome mem after i row) (same : i ≠ at_ → row = old) :
+      ¬ TcpEffect.Opened row.incarnation.state ∨ row = old := by
     by_cases here : i = at_
-    · obtain ⟨_, _, _, there⟩ := slot
-      subst here
-      obtain rfl := Option.some.inj (Library.ok_inj (there.symm.trans read))
-      exact .inl closed
+    · subst here; exact .inl (shut row slot)
     · exact .inr (same here)
-  exact ⟨fun i row slot => (others.back i row slot).imp fun _ prior => ⟨prior.1, held prior.1 prior.2⟩,
-    fun i old slot => (others.forth i old slot).imp fun _ next => ⟨next.1, held slot next.2⟩, others.count⟩
+  exact ⟨fun i row slot => (others.back i row slot).imp fun _ prior => ⟨prior.1, held slot prior.2⟩,
+    fun i old slot => (others.forth i old slot).imp fun _ next => ⟨next.1, held next.1 next.2⟩, others.count⟩
 
-private theorem OthersSame.trans {mid : Tcp M Bf Rn Rw Ow} (first : OthersSame mem at_ before mid)
-    (second : OthersSame mem at_ mid after) : OthersSame mem at_ before after :=
-  first.comp second fun _ _ _ _ first second other => (second other).trans (first other)
+private theorem listening_state {iR iM eR eM} {row next : conn.Conn Bf Rn} {port bound generation}
+    (run : user.Conn.open_passive iR iM eR eM row port bound generation = ok (.Ok (), next)) :
+    ¬ TcpEffect.Opened next.incarnation.state := by
+  cases (TcpEffect.open_passive_effect iR iM eR eM row port bound generation _).mp run with
+  | listening _ _ _ listen =>
+    rw [TcpEffect.listen_again_eq] at listen
+    obtain rfl := Library.ok_inj listen
+    simp [TcpEffect.Opened]
 
 theorem open_passive_same (laws : TcpStorageLaws mem) {port : U16} {bound : fictionet_interface_streams.tcp.TcpBound}
     (run : Tcp.host_open_passive mem before at_ port bound = ok (answer, after)) : OpenSame mem before after := by
@@ -49,15 +74,29 @@ theorem open_passive_same (laws : TcpStorageLaws mem) {port : U16} {bound : fict
   cases (TcpLayerHostOpenPassive.host_open_passive_effect mem before at_ port bound answer after).mp run with
   | vacant | refused | busy => exact .of_rows (fun _ _ => .inr rfl) rfl
   | @gone row _ _ _ slot none_ _ flush _ select =>
-    exact open_same ((flush_others laws flush).trans (written_back laws select (row := row) rfl)) slot (closed none_)
-  | opened slot none_ _ flush _ select | failed slot none_ _ flush _ select =>
-    exact open_same ((flush_others laws flush).trans (written_back laws select rfl)) slot (closed none_)
+    exact open_same laws slot (closed none_) flush select (last := row) rfl fun _ none_ => by cases none_
+  | opened slot none_ _ flush _ select _ ran =>
+    exact open_same laws slot (closed none_) flush select rfl fun _ _ => .inr (listening_state ran)
+  | failed slot none_ _ flush _ select _ ran =>
+    refine open_same laws slot (closed none_) flush select rfl fun _ same => .inl ?_
+    cases same
+    exact (TcpEffect.open_passive_waiter ran).1 _ rfl
+
+private theorem opening_state {iR iM eR eM} {row next : conn.Conn Bf Rn} {ends now generation mtu}
+    (run : user.Conn.open_active_with_mtu iR iM eR eM row ends now generation mtu = ok (.Ok (), next)) :
+    ¬ TcpEffect.Opened next.incarnation.state := by
+  cases (TcpEffect.open_active_with_mtu_effect iR iM eR eM row ends now generation mtu _).mp run with
+  | opened _ _ _ _ _ _ _ _ refresh =>
+    obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
+    obtain rfl := Library.ok_inj (refresh.symm.trans shaped)
+    simp [TcpEffect.Opened]
 
 theorem open_active_same (laws : TcpStorageLaws mem) {now : U64} {la ra : fictionet_core.addresses.Address}
     {lp rp : U16} {mtu : U32}
     (run : Tcp.host_open_active mem before now at_ (la, lp) (ra, rp) mtu = ok (answer, after)) :
     OpenSame mem before after := by
   rw [TcpEffect.Tcp.host_open_active_eq] at run
+  simp only [TcpEffect.open_active_on_device_eq] at run
   obtain ⟨network, _, run⟩ := Library.bind_ok_inv run
   cases network with
   | none => obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact .of_rows (fun _ _ => .inr rfl) rfl
@@ -67,18 +106,23 @@ theorem open_active_same (laws : TcpStorageLaws mem) {now : U64} {la ra : fictio
     | none => obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact .of_rows (fun _ _ => .inr rfl) rfl
     | some row =>
       by_cases closed : row.incarnation.state = .Closed
-      · refine open_same (at_ := at_) ?_ slot closed
-        repeat' (first
-          | (obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact same_rows rfl)
+      · repeat' (first
+          | (obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact .of_rows (fun _ _ => .inr rfl) rfl)
           | (have hb := Library.bind_ok_inv run; obtain ⟨_, _, run⟩ := hb); split_pairs
           | (simp only [Aeneas.Std.uncurry_apply_pair] at run)
           | (split at run))
         all_goals
           obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-          refine (flush_others laws (by assumption)).trans ?_
+          have flush := ‹Tcp.flush_row_reset _ _ _ = ok _›
+          have select := ‹mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut _ _ = ok _›
           first
-          | exact written_back laws (by assumption) rfl
-          | exact written_back laws (by assumption) (row := row) rfl
+          | exact open_same laws slot closed flush select (last := row) rfl fun _ none_ => by cases none_
+          | (have opened := ‹user.Conn.open_active_with_mtu _ _ _ _ _ _ _ _ _ = ok _›
+             refine open_same laws slot closed flush select rfl fun _ same => ?_
+             cases same
+             first
+             | exact .inr (opening_state opened)
+             | exact .inl ((TcpEffect.open_active_with_mtu_waiter opened).1 _ rfl))
       · have same : after = before := by
           cases state : row.incarnation.state <;> simp only [state, bind_ok, uncurry_apply_pair] at run
           · exact absurd state closed

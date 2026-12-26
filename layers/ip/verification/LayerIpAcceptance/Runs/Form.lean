@@ -60,7 +60,7 @@ inductive Event where
 /-- What `Whole.Ev` shows at each side: the same for every host. -/
 def seen : Rfc Whole.Ev Whole.Below Whole.Up Whole.FromTransport Whole.Down :=
   Whole.whole ⟨fun _ _ _ _ _ => RfcFormIpReading.ipHostAt 0#u8 0#usize [] [] [] [] none none false 0,
-    ⟨[], [], none, none⟩, none, false, 0⟩ ipChoices
+    ⟨[], [], none, none⟩, none, false, 0, 0⟩ ipChoices
 
 def Event.below : Event → List Whole.Below
   | .host ev | .reported ev => seen.below ev
