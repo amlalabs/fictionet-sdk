@@ -295,7 +295,7 @@ partial def TcpRowKept.closeMark (fuel : Nat) (used : List Expr) : TacticM Unit 
       let rest ← Tactic.run bit <| withoutRecover <|
         evalTactic (← `(tactic| first
           | (refine TcpRowKept.MarkKept.cleared ?_; mark_show; mark_bits; done)
-          | (refine TcpRowKept.MarkKept.bits ?_ rfl rfl; mark_show; mark_bits)))
+          | (refine TcpRowKept.MarkKept.bits ?_ rfl rfl ?_ <;> [(mark_show; mark_bits); first | exact id | exact nofun])))
       unless rest.isEmpty do throwError "mark_close: the mark was written otherwise"
       setGoals more
       if t.isSome then TcpRowKept.closeMark (fuel - 1) ((t.map (·.1)).toList ++ used)

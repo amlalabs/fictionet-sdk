@@ -21,16 +21,18 @@ private theorem lower_send_mss_kept {B E : Type}
   obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
   change (if _ then _ else _) = ok _ at run
   split at run
-  · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  · obtain ⟨⟨state, _⟩, read, run⟩ := Library.bind_ok_inv run
+    have listens : state = .Listen → before.incarnation.state = .Listen := fun is => by
+      subst is; split at read <;> first | assumption | cases Library.ok_inj read
     change (if _ then _ else _) = ok _ at run
     split at run
     · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      exact Library.ok_inj run ▸ .same rfl rfl rfl
+      exact Library.ok_inj run ▸ .same rfl rfl rfl (listens := listens)
     · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        exact Library.ok_inj run ▸ .same rfl rfl rfl
-      · exact Library.ok_inj run ▸ .same rfl rfl rfl
+        exact Library.ok_inj run ▸ .same rfl rfl rfl (listens := listens)
+      · exact Library.ok_inj run ▸ .same rfl rfl rfl (listens := listens)
   · exact Library.ok_inj run ▸ .same rfl rfl rfl
 
 /-- Applying either kind of segment limit keeps the row,
