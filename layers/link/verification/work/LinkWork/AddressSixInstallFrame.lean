@@ -113,7 +113,8 @@ theorem discovery.Link.request_install_ring_keeps (self : ArrayLink) (now : U64)
         iterate 2 obtain ⟨_, _, native⟩ := Library.bind_ok_inv native
         have installed : ringFields next = ringFields ready := by
           split at native
-          · obtain ⟨⟨accepted, out⟩, queued, native⟩ := Library.bind_ok_inv native
+          · obtain ⟨_, _, native⟩ := Library.bind_ok_inv native
+            obtain ⟨⟨accepted, out⟩, queued, native⟩ := Library.bind_ok_inv native
             have same := oweRing _ _ accepted out queued
             have e := Library.ok_inj native
             subst next
