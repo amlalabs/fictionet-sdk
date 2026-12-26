@@ -30,13 +30,15 @@ theorem tcp_source {p : PublicProfile} {m : PublicModel p} (reached : PublicCros
   obtain ⟨⟨_, address, _⟩, _⟩ : _ ∧ _ := by
     simpa only [RfcFormIpReading.ipDatagramWire, ends] using RfcFormIpReading.ipReading_transport_wire dg number _ reads
   obtain ⟨rfl, v4 | v6⟩ := reads
-  · obtain rfl : number = 6#u8 := by simpa [ipUpRouted, fictionet_layer_tcp.PROTOCOL] using tcp
+  · obtain rfl : number = 6#u8 := by
+      simpa [fictionet_interface_datagrams.Up.Insts.Fictionet_coreLayerRouted.protocol,
+        fictionet_interface_datagrams.upward_protocol, fictionet_layer_tcp.PROTOCOL] using tcp
     have far := IpLayerTop.ipNativeRoutedRuns_source4 runs made (by decide)
-      (by rw [v4.1, ← address]; simp [FictionetSpec.Ip.Host.natBytes])
+      (by rw [v4.1, ← address]; simp [FictionetSpec.Ip.natBytes])
     rw [v4.1, ← address] at far
     intro loop
-    simp [FictionetSpec.Ip.Host.loopback4, FictionetSpec.Ip.Host.byteAt, FictionetSpec.Ip.Host.natBytes,
-      List.range_succ, loop] at far
+    simp [FictionetSpec.Ip.Host.loopback4, FictionetSpec.Ip.byteAt, FictionetSpec.Ip.natBytes] at far
+    omega
   · sorry
 
 end StackAccept
