@@ -82,11 +82,11 @@ theorem call_run (deps : TopDeps c) (advanced : now1 = if callNow now > s.now th
     have step : _root_.Link.Calls.Step c q1 (.queryReport (bytes16 address) (report.map readAddressReport)) q1 :=
       ⟨same, rfl⟩
     cases report <;>
-      exact ⟨_, _, _, q1, callRun_of_step (by rw [fictionet_layer_link.Link.call, moved, Std.bind_ok]; simp only [ran, Std.bind_ok]) step
+      exact ⟨_, _, _, q1, callRun_of_step (by rw [fictionet_layer_link.Link.call, moved, Std.bind_ok]; simp only [ran, Std.bind_ok]; rfl) step
         rfl rfl rfl rfl rfl inv solicit1 id⟩
   | Parameters =>
     obtain ⟨parameters, ran, same⟩ := LinkLayerNdCore.parameters_spec inv
-    exact ⟨_, _, _, q1, callRun_of_step (by rw [fictionet_layer_link.Link.call, moved, Std.bind_ok]; simp only [ran, Std.bind_ok])
+    exact ⟨_, _, _, q1, callRun_of_step (by rw [fictionet_layer_link.Link.call, moved, Std.bind_ok]; simp only [ran, Std.bind_ok]; rfl)
       (e := .queryParameters (readParameters parameters))
       ⟨⟨_, LinkLayerNdCore.selectedRouter_default inv, same⟩, rfl⟩ rfl rfl rfl rfl rfl inv solicit1 id⟩
 
@@ -99,7 +99,7 @@ theorem want_v4 {rq : fictionet_interface_packets.Frame U32} {hop : Std.Array U8
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now rq = _
   rw [fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want, medium]
   simp only [Std.bind_ok, LinkLayerState.advance_spec, v4, lift, ← advanced, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  exact run
+  rwa [show { s with medium := .Ethernet, now := now1 } = { s with now := now1 } by rw [← medium]]
 
 /-- The same for an IPv6 next hop. -/
 theorem want_v6 {rq : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize} {s' : ArrayLink}
@@ -110,6 +110,6 @@ theorem want_v6 {rq : fictionet_interface_packets.Frame U32} {hop : Std.Array U8
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now rq = _
   rw [fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want, medium]
   simp only [Std.bind_ok, LinkLayerState.advance_spec, v6, lift, ← advanced, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  exact run
+  rwa [show { s with medium := .Ethernet, now := now1 } = { s with now := now1 } by rw [← medium]]
 
 end LinkLayerTop

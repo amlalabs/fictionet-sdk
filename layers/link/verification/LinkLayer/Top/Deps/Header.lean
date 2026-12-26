@@ -237,7 +237,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) := by
   obtain ⟨q, rel⟩ := hrel
-  obtain ⟨hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate, hqn⟩ := rel
+  have ⟨hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate, hqn⟩ := rel
   have h14 : HEADER.val = 14 := by simp [LinkEffect.header_eq]
   have h60 : MIN_FRAME.val = 60 := by simp [LinkEffect.min_frame_eq]
   have hnow_devref : ∀ (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)

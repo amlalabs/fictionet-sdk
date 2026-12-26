@@ -16,7 +16,7 @@ variable {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q q1 q' : _root_.Lin
   {a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_frames.Device}
   {es1 es : List _root_.Link.Calls.Ev}
 
-theorem arrived (inv : StateInv c s q) (start : CallStart c s q now1 q1 es1)
+theorem arrived (start : CallStart c s q now1 q1 es1)
     (clock : now1.val = max s.now.val (min now.val (U64.max - 1)))
     (run : linkTakes.arrive s now below = ok (a, s')) (cases : a = .Done ∨ ∃ x, a = .Up x)
     (runs : Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) es q')
@@ -70,7 +70,7 @@ theorem arrived_by_station {e : _root_.Link.Calls.Ev} (inv : StateInv c s q) (st
         f.payload = .typed kind data) ∨ ∀ e' ∈ [e], LinkLayerArp.TypedFrame e' := by
       exact .inr (by simp [LinkLayerArp.TypedFrame])) :
     ArriveDispatchTopSpecPost c s q now below a { s with now := now1 } (es1 ++ [e]) q1 :=
-  arrived inv start clock run cases (runs_single step) (by simp [above]) (by simp [down]) (by simp [untimed]) start.inv
+  arrived start clock run cases (runs_single step) (by simp [above]) (by simp [down]) (by simp [untimed]) start.inv
     (.of_rows inv start.inv rfl (by rw [start.arp]) (by rw [start.arp]))
     (fun unmissed onTime => ⟨unmissed, onTime⟩) (.inl ⟨by simp [took], by simpa using up⟩) typed
 

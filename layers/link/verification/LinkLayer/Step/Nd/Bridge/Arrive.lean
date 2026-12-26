@@ -397,7 +397,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                 have done : ok (.Done, s_out) = E :=
                   (hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
                     fun h => by rw [h, bind_tc_ok]) hdisp').symm
-                exact ⟨.Done, s_out, _, q_out, arrived inv start hnow1_val (hE0.trans done.symm) (.inl rfl) hrun_all
+                exact ⟨.Done, s_out, _, q_out, arrived start hnow1_val (hE0.trans done.symm) (.inl rfl) hrun_all
                   (by simp [flatMap_silent_above hsil_t, hab_d]) (by simp [flatMap_silent_down hsil_t, hdn_d]) htm_all inv_out
                   (ndRecord inv_out hrun_all done (by simp [flatMap_silent_below hsil_t, hbel_d])) timely
                   (.inl ⟨by simp [flatMap_silent_below hsil_t, hbel_d], by simp [flatMap_silent_up hsil_t, hup_d]⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
@@ -427,7 +427,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                 · have done : ok (.Done, s_out) = E :=
                     (hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
                       fun h => by rw [h, bind_tc_ok]) hdisp').symm
-                  exact ⟨.Done, s_out, _, q_out, arrived inv start hnow1_val (hE0.trans done.symm) (.inl rfl) hrun_all
+                  exact ⟨.Done, s_out, _, q_out, arrived start hnow1_val (hE0.trans done.symm) (.inl rfl) hrun_all
                     (by simp [flatMap_silent_above hsil_t, hab_d]) (by simp [flatMap_silent_down hsil_t, hdn_d]) htm_all inv_out
                     (ndRecord inv_out hrun_all done (by simp [flatMap_silent_below hsil_t, hbel_d])) timely
                     (.inl ⟨by simp [flatMap_silent_below hsil_t, hbel_d], by simp [flatMap_silent_up hsil_t, hup_d]⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
@@ -449,7 +449,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   have done : ok (.Done, s_out) = E :=
                     (hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
                       fun h => by rw [h, bind_tc_ok]) hdisp').symm
-                  exact ⟨.Done, s_out, _, q_out, arrived inv start hnow1_val (hE0.trans done.symm) (.inl rfl) hrun_all
+                  exact ⟨.Done, s_out, _, q_out, arrived start hnow1_val (hE0.trans done.symm) (.inl rfl) hrun_all
                     (by simp [flatMap_silent_above hsil_t, hab_d]) (by simp [flatMap_silent_down hsil_t, hdn_d]) htm_all inv_out
                     (ndRecord inv_out hrun_all done (by simp [flatMap_silent_below hsil_t, hbel_nil])) timely
                     (.inr ⟨rfl, howes_ns, by omega, hctrl_nd, by simp [flatMap_silent_below hsil_t, hbel_nil],
@@ -555,7 +555,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                         inv_p.owed_start_lt)
                   have hctrl_arp : (_root_.Link.Calls.rfc c).controlOnly [] (.frame b) :=
                     Or.inl ⟨f, hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hftag, hf_arp]⟩
-                  exact ⟨.Done, s_p, _, q_p, arrived inv start hnow1_val (hE0.trans hE.symm) (.inl rfl) hrun_pre hab_pre
+                  exact ⟨.Done, s_p, _, q_p, arrived start hnow1_val (hE0.trans hE.symm) (.inl rfl) hrun_pre hab_pre
                     hdn_pre htm_pre inv_p priorArp timely
                     (.inr ⟨rfl, howes_arp, by rw [hsp_full]; decide, hctrl_arp, hbel_pre, hup_pre⟩)
                     (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
@@ -577,7 +577,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   rw [hs_p_now] at harp_ok
                   rw [harp_ok, Std.bind_ok] at hE
                   have hno_nd_a := hno_nd_of_arp f _ hrec_f hf_arp q_p q' es_a hrun_a hbel_a
-                  exact ⟨.Done, s', _, q', arrived inv start hnow1_val (hE0.trans hE.symm) (.inl rfl)
+                  exact ⟨.Done, s', _, q', arrived start hnow1_val (hE0.trans hE.symm) (.inl rfl)
                     (LinkLayerState.runs_append hrun_pre hrun_a) (by simp [hab_pre, hab_a]) (by simp [hdn_pre, hdn_a])
                     (fun e he => (List.mem_append.mp he).elim (htm_pre e) (hs_p_now ▸ htm_a e)) inv'
                     ⟨fun _ _ entry member _ => table entry member,
@@ -589,7 +589,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     (.inl ⟨by simp [hbel_pre, hbel_a, b], by simp [hup_pre, hup_a]⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
               · rw [harpf_ok, Std.bind_ok] at hE
                 have hno_nd_2 := hno_nd_of_arp f _ hrec_f hf_arp q1 q' es2 hrun2 hbel2
-                exact ⟨.Done, s', _, q', arrived inv start hnow1_val (hE0.trans hE.symm) (.inl rfl) hrun2 hab2 hdn2 htm2 inv'
+                exact ⟨.Done, s', _, q', arrived start hnow1_val (hE0.trans hE.symm) (.inl rfl) hrun2 hab2 hdn2 htm2 inv'
                   ⟨fun _ _ entry member _ => table2 entry member, fun requests => requests2 fun row member at_ stamp => by
                     rw [start.arp]; exact requests row member at_ stamp⟩
                   (fun unmissed onTime => runs_no_nd_preserves_not_overdue hrun2 hab2 hup2 hdn2 htm2 hno_nd_2 unmissed
