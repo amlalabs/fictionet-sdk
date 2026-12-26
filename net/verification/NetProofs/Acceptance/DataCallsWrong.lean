@@ -128,7 +128,7 @@ theorem hidesSender_refuted : ¬ DataCallsMeet hidesSender := by
 theorem queuesNothing_refuted : ¬ DataCallsMeet queuesNothing := by
   intro meets
   obtain ⟨iface0, ss, ⟨start⟩, e, _⟩ := some_exchange
-  let to_ : sockets.udp.UdpTo := ⟨⟨.V4 bareIpLoopbackOctets, 2#u16⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩
+  let to_ : sockets.udp.UdpTo := ⟨⟨.V4 bareIpLoopbackOctets, 2#u16⟩, none⟩
   have run := meets.2.sendTo Lo plainUdp named (netOf e.iface1 e.bound₂) ⟨e.handleA⟩ e.handleA
     TcpLoopback.hello to_ (udp_socket_handle _)
   simp only [queuesNothing, named, Std.bind_ok, e.send, to_, Std.uncurry_apply_pair] at run
@@ -238,7 +238,7 @@ theorem data_calls_real_use :
     (∃ (iface0 : Lo.Iface) (ss : Lo.Sockets), Nonempty (PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)) ∧
       ∃ e : OwnedLoopbackExchange 1#u16 2#u16 TcpLoopback.hello blank iface0 ss,
         sockets.udp_calls.UdpSockets.send_slice Lo.udp e.bound₂.udp e.iface1.stack e.handleA TcpLoopback.hello
-          ⟨⟨.V4 bareIpLoopbackOctets, 2#u16⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), e.queued) ∧ e.count.val = 6) ∧
+          ⟨⟨.V4 bareIpLoopbackOctets, 2#u16⟩, none⟩ = ok (.Ok (), e.queued) ∧ e.count.val = 6) ∧
     ∃ (iface0 : Lo.Iface) (ss : Lo.Sockets), Nonempty (PublicNetStart Lo (TcpLoopback.rest iface0 ss)) ∧
       ∃ (server client : sockets.TcpHandle) (iface1 : Lo.Iface) (s₁ : Lo.Sockets)
         (e : TcpLoopback.UnreadEnd server client TcpLoopback.hello blank iface1 s₁),

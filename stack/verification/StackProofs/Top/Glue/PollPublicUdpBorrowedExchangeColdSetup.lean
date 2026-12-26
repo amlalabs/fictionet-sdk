@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.UdpSendChosen
 import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeColdStart
 import StackProofs.Top.Glue.PollBuilderPrePollUdpPlaceholder
@@ -8,8 +9,8 @@ From cold `StandardBorrowedSocketStartBeforeSync` (with zero prior
 `InterfaceOf.poll`), executes actual `add_udp` twice (`hA ≠ hB`), wildcard
 `bind` twice storing `checked4 = SourceCheck.Unchecked` and
 `checked6 = SourceCheck.Unchecked`, and nonempty `send_slice`
-(`0 < data.length ≤ 1452`) queuing an IPv4 family-zero placeholder
-(`mPre.local = V4 [0; 4]`, `mPre.entry = Outbound portA Unchecked ...`) while
+(`0 < data.length ≤ 1452`) queuing a datagram from the source the stack
+answers (`mPre.local = V4 src`, `mPre.entry = Outbound portA Unchecked ...`) while
 keeping socket-layer enqueue distinct from lower-layer `Udp.call .Send`
 (which returns `DoesNotFit` on the cold host) and proving `WouldBlock` on both
 handles when `InterfaceOf.poll` is omitted. -/
@@ -36,7 +37,6 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
     (do let x ← run; f x) = target := by
   rw [first, Std.bind_ok, rest]
 
-private abbrev coldBorrowWildcard : addresses.Address := .V4 (Array.repeat 4#usize 0#u8)
 
 private theorem cold_empty_queue_view :
     UdpQueue.View bMetaRead bPayRead concreteEmptyQueue []
@@ -60,7 +60,8 @@ private theorem cold_setup_rows_len : concreteUdpArenas.rows.len = 2#usize := by
 /-- From cold `StandardBorrowedSocketStartBeforeSync` (with NO prior
 `InterfaceOf.poll`), executes actual `add_udp` × 2, wildcard `bind` × 2 storing
 `checked4 = .Unchecked` and `checked6 = .Unchecked`, and nonempty `send_slice`
-queuing `mPre` with `mPre.local = V4 [0; 4]` and `mPre.entry = .Outbound portA .Unchecked ...`,
+queuing `mPre` with `mPre.local = V4 src` (the source the stack answers, since the
+send names none) and `mPre.entry = .Outbound portA .Unchecked ...`,
 while proving lower-layer `Udp.call .Send` returns `DoesNotFit` on cold `s₄.udp.udp`
 and `recv_slice` returns `WouldBlock` on both handles without polling. -/
 theorem standard_borrowed_cold_udp_pair_send_without_poll
@@ -69,7 +70,7 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
     (start : StandardBorrowedSocketStartBeforeSync id tcpKey udpKey tcpHost udpState ss)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
     (distinctPorts : portA ≠ portB)
-    (ip : Array U8 4#usize) (remoteValid : core.num.U32.from_be_bytes ip ≠ 0#u32)
+    (ip src : Array U8 4#usize) (remoteValid : core.num.U32.from_be_bytes ip ≠ 0#u32)
     (data out : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452) :
     ∃ (hA hB : sockets.UdpHandle) (s₁ s₂ s₃ s₄ s₅ : AppBorrowSockets)
       (qTx : Queue (Slice Meta) (Slice U8)) (mPre : Meta) (met : Slice Meta) (pay : Slice U8),
@@ -77,8 +78,9 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
       sockets.SocketSet.add_udp borrowTcpSocketsMemory borrowUdpSockMem s₁ = ok (.Ok hB, s₂) ∧
       borrowedUdpBind s₂ hA portA = ok (.Ok (), s₃) ∧
       borrowedUdpBind s₃ hB portB = ok (.Ok (), s₄) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 → data.length ≤ (udpLimits st).1.val →
-        borrowedUdpSend s₄ st hA data ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), s₅)) ∧
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
+        UdpSourceFor st (.V4 ip) (some (.V4 src)) → data.length ≤ (udpLimits st).1.val →
+        borrowedUdpSend s₄ st hA data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅)) ∧
       (∀ (now : U64) (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8))
           (sendOut : Slice U8), req.options.val = [] →
         Udp.call (borrowUdpMemory .Off) s₄.udp.udp now (.Send req) sendOut =
@@ -95,7 +97,7 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
            { concreteEmptySocket with port := portB, checked4 := .Unchecked, checked6 := .Unchecked }]
           (by simp) } ∧
       UdpQueue.View bMetaRead bPayRead qTx [mPre] met pay ∧
-      mPre.local = coldBorrowWildcard ∧ mPre.remote = .V4 ip ∧ mPre.port = portB ∧
+      mPre.local = (.V4 src) ∧ mPre.remote = .V4 ip ∧ mPre.port = portB ∧
       mPre.entry = .Outbound portA .Unchecked 0#u8 none .Want ∧
       UdpQueue.octetsOf pay.val mPre = data.val ∧
       sockets.udp.UdpSockets.row_of borrowUdpSockMem s₅.udp hA = ok (.Ok 0#usize) ∧
@@ -269,7 +271,7 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
   obtain ⟨okPush, qTx, hPushRunRan, hPushRun⟩ := UdpLayerTop.push_joins bMetaRead bMetaWrite bPayRead bPayWrite
     (UdpLayerRfc.Lawful.of_chain (borrowUdpStorageLaws .Off).metas)
     (UdpLayerRfc.Lawful.of_chain (borrowUdpStorageLaws .Off).payload)
-    cold_empty_queue_view coldBorrowWildcard (.V4 ip) portB outbound data
+    cold_empty_queue_view (.V4 src) (.V4 ip) portB outbound data
   have hPushTrue : okPush = true := by
     cases okPush
     · rcases (hPushRun.refused rfl).2 with hImp | hTooLarge
@@ -279,38 +281,28 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
   obtain ⟨_, _, met, pay, hQueued⟩ := hPushRun.joined hPushTrue
   obtain rfl := List.map_eq_nil_iff.mp hQueued.older
   have hPushEq : Queue.push bMetaRead bMetaWrite bPayRead bPayWrite concreteEmptyQueue
-      coldBorrowWildcard (.V4 ip) portB outbound data = ok (true, qTx) := hPushTrue ▸ hPushRunRan
+      (.V4 src) (.V4 ip) portB outbound data = ok (true, qTx) := hPushTrue ▸ hPushRunRan
   let rowA1 : BorrowRow := { rowA0 with tx := qTx }
   let s₅ : AppBorrowSockets :=
     { s₂ with udp := { s₂.udp with udp := { ss.udp.udp with rows := mkSlice [rowA1, rowB0] (by simp) } } }
-  have hSend : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 → data.length ≤ (udpLimits st).1.val →
-      borrowedUdpSend s₄ st hA data ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), s₅) := by
-    intro RS MS st hSrc short
+  have hNotDo : e1.df_mode ≠ .Do := by simp [e1, sockets.UdpEntry.EMPTY]
+  have hSend : ∀ {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {asked : Option addresses.Address},
+      UdpEndsNow borrowUdpSockMem s₄.udp st 0#usize e1.df_mode ⟨⟨.V4 ip, portB⟩, asked⟩ data.len
+        (.Ok (.V4 src, .V4 ip, .Unchecked)) →
+      borrowedUdpSend s₄ st hA data ⟨⟨.V4 ip, portB⟩, asked⟩ = ok (.Ok (), s₅) := by
+    intro RS MS st asked ends
     have hRun : sockets.udp_calls.UdpSockets.send_slice borrowUdpSockMem s₄.udp st hA data
-        ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), s₅.udp) := by
+        ⟨⟨.V4 ip, portB⟩, asked⟩ = ok (.Ok (), s₅.udp) := by
       have hM0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s₄.udp.udp.rows 0#usize =
           ok (some rowA0, fun o => s₄.udp.udp.rows.set_opt 0#usize o) := by
         apply borrow_mutable_row s₄.udp 0#usize rowA0; simp [s₄, mkSlice_val]
-      have hEnds : sockets.udp_calls.ends_of bMetaRead bMetaWrite bPayRead bPayWrite rowA0
-          ⟨⟨.V4 ip, portB⟩, none⟩ data.len (udpLimits st) =
-          ok (.Ok (coldBorrowWildcard, .V4 ip, .Unchecked)) := by
-        have hSizeOk : ¬ data.len > (udpLimits st).1 := by
-          change ¬ (udpLimits st).1.val < data.length
-          omega
-        unfold sockets.udp_calls.ends_of
-        simp only [rowA0, concreteEmptySocket, nonzeroA, nonzeroB, decide_false, Bool.or_self,
-          Bool.false_eq_true, ↓reduceIte, lift, Std.bind_ok, remoteValid]
-        change (if data.len > (udpLimits st).1 then _ else _) = _
-        simp only [hSizeOk, ↓reduceIte]
-      have hPush' : Queue.push bMetaRead bMetaWrite bPayRead bPayWrite rowA0.tx coldBorrowWildcard
+      have hPush' : Queue.push bMetaRead bMetaWrite bPayRead bPayWrite rowA0.tx (.V4 src)
           (.V4 ip) portB (.Outbound rowA0.port .Unchecked 0#u8 e1.hop_limit e1.df_mode) data =
           ok (true, qTx) := by
         simpa [rowA0, concreteEmptySocket, e1, sockets.UdpEntry.EMPTY, outbound] using hPushEq
       have run := udpSockets_send_slice_of_push (udp := borrowUdpSockMem) (before := s₄.udp) (st := st) (es := es2) (entriesBack := _root_.id)
         (entry := e1) (hRowOfA _) rfl (by simp [es2, mkSlice_val])
-        (.of_not_do (by simp [e1, sockets.UdpEntry.EMPTY]) (borrow_rows_get0 rowA0 rowB0)
-          ((udpEndsFrom_every (asked := ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩) rfl ⟨rfl, rfl⟩).trans hEnds)
-          (by simp) (udpStackHolds_v4_zero hSrc)) hM0 hPush'
+        ends hM0 hPush'
       have hNoPend : udpEntryGivenUp e1 = e1 := by
         simp [udpEntryReserved, e1, sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE]
       rw [hNoPend] at run
@@ -349,8 +341,10 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
         rw [← hE]; simp [e1, sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE]
       | succ k => simp at hE
   refine ⟨hA, hB, s₁, s₂, s₃, s₄, s₅, qTx, _, met, pay,
-    hAdd1, hAdd2, hBindA, hBindB, hSend, hColdCallSend,
-    rfl, rfl, hNz1, hNz1, hNe,
+    hAdd1, hAdd2, hBindA, hBindB,
+    fun _ _ _ addresses picked short => hSend (.of_chosen4 hNotDo (borrow_rows_get0 rowA0 rowB0) rfl nonzeroA nonzeroB
+      remoteValid short addresses picked),
+    hColdCallSend, rfl, rfl, hNz1, hNz1, hNe,
     rfl, start.configGen, start.arrivedChanged, start.udpQuiet, rfl, start.udpSet,
     hEntriesLen, hNoPending,
     rfl, hQueued.view, rfl, rfl, rfl, rfl, hQueued.newest, hLookupA, hLookupB,

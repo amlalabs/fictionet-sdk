@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpRetainedBundlePull
 import UdpLayer.Step.Prepare
+import UdpLayer.Top.NamedSource
 
 /-! Native UDP `prepare` and prepared-datagram `SendableOut` bridge on
 `RetainedUdpBundleState` over `retainedUdpForm`. -/
@@ -66,30 +67,6 @@ theorem RetainedUdpNormalBody.with_turn_chosen {mem : memory.Memory UM U P Rows 
     RetainedUdpNormalBody mem c { s with turn := turn', chosen := chosen' } q ups n tagged := by
   cases b; constructor <;> assumption
 
-private theorem resolved_of_nonzero (addr : addresses.Address) (s4 : U32) (s6 : U128)
-    (nonzero : (toAddress addr).zero = false) : resolved addr s4 s6 = ok addr := by
-  cases addr with
-  | V4 bytes =>
-    have h : core.num.U32.from_be_bytes bytes ≠ 0#u32 := by
-      intro hz
-      have hval : (core.num.U32.from_be_bytes bytes).val = 0 := by rw [hz]; rfl
-      rw [CodecMeaning.u32_from_be_bytes, beNat_zero_iff] at hval
-      have : (toAddress (.V4 bytes)).zero = true := by
-        simpa [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets] using hval
-      rw [this] at nonzero
-      cases nonzero
-    simp [resolved, lift, h]
-  | V6 bytes =>
-    have h : core.num.U128.from_be_bytes bytes ≠ 0#u128 := by
-      intro hz
-      have hval : (core.num.U128.from_be_bytes bytes).val = 0 := by rw [hz]; rfl
-      rw [CodecMeaning.u128_from_be_bytes, beNat_zero_iff] at hval
-      have : (toAddress (.V6 bytes)).zero = true := by
-        simpa [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets] using hval
-      rw [this] at nonzero
-      cases nonzero
-    simp [resolved, lift, h]
-
 /-- `Layer.prepare` on `RetainedUdpBundleState`: holds back on pending errors,
 deferred queues, or unsendable heads (which `pull` refuses rather than returning
 `Nothing`), and otherwise selects a `RetainedReady` datagram. -/
@@ -143,9 +120,9 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
         have hunsp : unspecified_source mem m s0.bootstrap = ok (unspecOf m.entry && acquiringOf c.boot) := by
           rw [← UdpLayerMemory.with_boot mem hB]
           exact unspecified_source_spec mem c.boot m s0.bootstrap hss.body.bootstrapMode
-        have refutePullUnsendable : ∀ (hNotLocal : Bool) (hVer : Verdict mem { s0 with chosen := core.num.Usize.MAX } at' m false false hNotLocal)
+        have refutePullUnsendable : ∀ (hNotLocal : Bool) (hVer : Verdict mem { s0 with chosen := core.num.Usize.MAX } at' m false hNotLocal)
             (hStep : (UdpTakes mem).pull { s0 with chosen := core.num.Usize.MAX } now =
-              Udp.unsendable mem { s0 with chosen := core.num.Usize.MAX } at' now),
+              Udp.unsendable mem { s0 with chosen := core.num.Usize.MAX } at'),
             ∀ s'', (UdpTakes mem).pull { s0 with chosen := core.num.Usize.MAX } now = ok (.Nothing, s'') → False := by
           intro hNotLocal hVer hStep s'' hpull
           obtain ⟨o1, back1, acc1⟩ := rows.law.agree s0.rows at'
@@ -168,7 +145,7 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
           obtain ⟨o2, back2, acc2⟩ := rows.law.agree uRef.rows at'
           obtain rfl := Library.ok_inj (acc2.row.symm.trans hRowRef)
           obtain ⟨sock', hck2, _⟩ := bodyRef.socket_check_source_row hM rows hatn hRowRef acc2.row_mut
-          have hUn := unsendable_of_run mem (now := now) (.checked hVer (.dropped href) (.some acc2.row_mut hck2))
+          have hUn := unsendable_of_run mem (.checked hVer (.dropped href) (.some acc2.row_mut hck2))
           rw [hStep, hUn] at hpull
           cases hNotLocal <;> simp [answerOf] at hpull
         by_cases hU : (unspecOf m.entry && acquiringOf c.boot) = true
@@ -181,7 +158,7 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
           cases b with
           | false =>
             obtain ⟨fit, hfit, _⟩ := fits_family_ok m.remote m.len s0.size4_max s0.size6_max
-            have hVer : Verdict mem { s0 with chosen := core.num.Usize.MAX } at' m false false fit :=
+            have hVer : Verdict mem { s0 with chosen := core.num.Usize.MAX } at' m false fit :=
               .unspecified ((first_copy_ok mem _ _ _).mpr hfirst) hus hfit
             refine ⟨none, { s0 with chosen := core.num.Usize.MAX },
               ⟨by simp only [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare, hse]; rw [hss.sel]; simp [hfirst, hus, Udp.prepare_unspecified, hb],
@@ -239,14 +216,6 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
               | cons ps0 _ => rw [hP] at hTx; cases hTx.sends with | cons hs0 _ => exact ⟨ps0, hs0⟩
             obtain ⟨ps0, hSend0⟩ := hSend0
             obtain ⟨o0, hEnt0, _, _, _, _, hKind0⟩ := hSend0.outbound
-            have hNz0 : (toAddress m.local).zero = false := by
-              rcases hKind0 with hbs | hrv | ⟨_, _, hNz, _⟩ | ⟨_, hNz, _, _⟩
-              · exact absurd (by simp [hEnt0, hbs.unspecified, hbs.acquiring, unspecOf, acquiringOf]) hU
-              · exact absurd (by simp [hEnt0, hrv.revoked, hrv.boot.acquiring, unspecOf, acquiringOf]) hU
-              · exact hNz
-              · exact hNz
-            have hAwaits : Udp.awaits_source mem { s0 with chosen := core.num.Usize.MAX } m = ok false :=
-              accepted_ordinary_never_awaits_source mem _ m hNz0
             obtain ⟨fit, hfit, _⟩ := fits_family_ok m.remote m.len s0.size4_max s0.size6_max
             have hHeldF : Udp.held_source mem { s0 with chosen := core.num.Usize.MAX } m = ok false := by
               cases fit with
@@ -260,13 +229,13 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
                   rw [hSend0.sameFamily, bind_ok, hss.body.config.source4, hss.body.config.source6,
                     UdpEffect.check_eq hss.body.config.addresses, hChkU, bind_ok,
                     bind_ok, hfit, bind_ok]; rfl
-            have hVer : Verdict mem { s0 with chosen := core.num.Usize.MAX } at' m false false (fit && namedOf m) :=
-              .specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hHeldF hAwaits hfit
+            have hVer : Verdict mem { s0 with chosen := core.num.Usize.MAX } at' m false fit :=
+              udpVerdict_named ((first_copy_ok mem _ _ _).mpr hfirst) hus hSend0.sameFamily hHeldF hfit
             refine ⟨none, { s0 with chosen := core.num.Usize.MAX },
               ⟨by simp only [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare, hse]; rw [hss.sel]; simp [hfirst, hus, hb],
                ⟨st.run, st.kept, hss.body.with_chosen, st.slotSound⟩,
                fun _ h1 h2 => hss.cleared h1 h2,
-               fun _ s'' hpull => (refutePullUnsendable (fit && namedOf m) hVer (by
+               fun _ s'' hpull => (refutePullUnsendable fit hVer (by
                  simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull, hse0]
                  have selected := hss.idem { s0 with chosen := core.num.Usize.MAX } rfl rfl rfl
                  simp only [hse0] at selected
@@ -293,7 +262,7 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
                 · simp [hEnt0, hW, checkedOf] at hHO
                 · rw [hss.body.config.source4, hss.body.config.source6] at hSO
                   obtain ⟨_, source⟩ := src_facts (Or.inl hSO)
-                    (resolved_of_nonzero m.local c.s4 c.s6 hNz)
+                    (named_source_kept hNz c.s4 c.s6)
                   exact hAbs source.host
             have hsmall : m.len.val + 8 ≤ Udp.maxLength := by
               obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok m.remote m.len s0.size4_max s0.size6_max
@@ -376,7 +345,7 @@ theorem prepared_sendable_ipSend {mem : memory.Memory UM U P Rows Addr}
         · simp [hEnt2, hW, checkedOf] at hHO
         · rw [b.config.source4, b.config.source6] at hSOk hRes
           obtain ⟨_, source⟩ := src_facts (Or.inl hSOk)
-            (resolved_of_nonzero m.local c.s4 c.s6 hNz)
+            (named_source_kept hNz c.s4 c.s6)
           exact hAbs source.host
     · rw [hEnt] at hBootT; cases hC : o.check <;> simp [hC, bootOf] at hBootT ⊢
   obtain ⟨hEndF, hSendComm⟩ := hSend.toSendOf_committed hLive

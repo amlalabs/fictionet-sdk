@@ -81,10 +81,7 @@ private theorem refused_of_source (stands : StandsWith o s n before m g r) (vali
   have away : (toAddress source).zero = true ∨ ¬ IpHas before.ifaceState.stack.ip source := by
     by_cases check_ : check = .Unspecified
     · exact .inl (unspecified_iff.mp (unspecified_check (udpSendEnds_of_run (state.checks slot row read) found) check_).2)
-    rcases source_unheld_of_unheld ((udpSourceRefused_named check_).symm.trans refused) with
-      ⟨-, no⟩ | ⟨zero, -⟩ | ⟨zero, -⟩
-    · exact .inr (holdsSource_reads no)
-    all_goals exact .inl zero
+    exact (unheld_iff.mp ((udpSourceRefused_named check_).symm.trans refused)).imp_right holdsSource_reads
   have named (at_ : to_.local = some source ∨ g.bound handle = some source) :
       DatagramRefused s r' g before.ifaceState.cx.addressing handle len.val to_ .Unaddressable := by
     refine .source source at_ (.inr (away.imp unspecified_iff.mpr fun missing => ?_))
@@ -92,13 +89,13 @@ private theorem refused_of_source (stands : StandsWith o s n before m g r) (vali
     exact (Classical.em _).elim (fun held => .inr (missing held)) .inl
   obtain ⟨-, -, -, -, -, given, sourced, from_⟩ := udpSplitEnds_source found
   cases sourced with
-  | named some_ =>
+  | named own =>
     cases from_ with
-    | inCall asked => exact named (.inl asked)
+    | inCall asked => exact named (.inl (udpNamed_some asked))
     | bound _ at_ => exact named (.inr (address.symm.trans at_))
-    | wildcard asked at_ => exact (some_.elim (· asked) (· at_)).elim
-  | nothing unnamed free picked => exact .noSource (noSource_of_none stands.reached valid stands.holds.ip log picked)
-  | chosen _ _ picked =>
+    | wildcard asked at_ => simp [udpSourceLeft, show udpNamed to_ = none from asked, at_] at own
+  | nothing _ picked => exact .noSource (noSource_of_none stands.reached valid stands.holds.ip log picked)
+  | chosen _ picked =>
     cases from_ with
     | bound asked | wildcard asked => cases asked
     | inCall asked =>
@@ -146,9 +143,8 @@ theorem datagramRefused_of_ends_now (stands : StandsWith o s n before m g r)
       rw [remote, sameFamily_iff] at other
       refine .source a ?_ (.inl other)
       cases sourced with
-      | named => exact named.imp_right fun ⟨_, at_⟩ => address.symm.trans at_
-      | nothing _ free => exact named.elim .inl fun ⟨_, at_⟩ => nomatch free.symm.trans at_
-      | chosen _ _ picked =>
+      | named | nothing => exact named.imp udpNamed_some fun ⟨_, at_⟩ => address.symm.trans at_
+      | chosen _ picked =>
         obtain is_ | ⟨no, _⟩ := named
         · obtain rfl := Option.some.inj is_
           exact (other (family_of_picked picked)).elim

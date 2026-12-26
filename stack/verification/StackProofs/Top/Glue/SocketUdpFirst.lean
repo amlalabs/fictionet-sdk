@@ -40,6 +40,4 @@ theorem udp_first_reads (mem : memory.Memory X U P D A)
     simp only [Udp.queued_is_sendable, source, Std.bind_ok, ready]
     split <;> exact ⟨_, rfl⟩
 
-#print axioms udp_first_reads
-
 end StackGlue

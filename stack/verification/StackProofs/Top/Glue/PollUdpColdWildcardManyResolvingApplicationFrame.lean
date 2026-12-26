@@ -56,32 +56,6 @@ theorem UdpRowWritten.waits {mem : memory.Memory UM U P Rows Addr} {before after
   · obtain rfl := Option.some.inj (Library.ok_inj ((w.other i here).symm.trans read' |>.symm.trans read))
     rfl
 
-/-- The same write on the table with the lookups taken off. -/
-theorem UdpLookupsCleared.row_written {mem : memory.Memory UM U P Rows Addr} (laws : RowsOk (uRowsAf mem))
-    {lookups : ColdWildcardLookups} {s s' p : UdpState} {slot : Usize} {row row' : Socket U P}
-    (cleared : UdpLookupsCleared mem lookups s p) (w : UdpRowWritten mem s s' slot row row')
-    (wait : row'.wait_v6 = row.wait_v6) :
-    ∃ p', UdpLookupsCleared mem lookups s' p' ∧
-      UdpRowWritten mem p p' slot ((lookups slot).clear row) ((lookups slot).clear row') := by
-  have readP := cleared.fwd w.read
-  obtain ⟨_, back, access⟩ := laws.law.agree p.rows slot
-  obtain rfl := Library.ok_inj (access.row.symm.trans readP)
-  have write := laws.law.write p.rows slot _ back access.row_mut ((lookups slot).clear row')
-  refine ⟨{ p with rows := back (some ((lookups slot).clear row')) },
-    ⟨?_, (write.count.trans cleared.count).trans w.count.symm, fun i => ?_, fun i sock some_ read => ?_⟩,
-    ⟨rfl, write.count, readP, by rw [write.rows]; simp, fun j other => by rw [write.rows]; simp [other]⟩⟩
-  · rw [cleared.frame, w.fields]
-  · change (uRowsAf mem).row (back _) i = _
-    rw [write.rows]
-    by_cases here : i = slot
-    · subst here; rw [w.written]; simp
-    · rw [w.other i here, ite_eq_right here]; exact cleared.row i
-  · by_cases here : i = slot
-    · subst here
-      obtain rfl := Option.some.inj (Library.ok_inj (w.written.symm.trans read))
-      exact wait.trans (cleared.waits _ _ some_ w.read)
-    · exact cleared.waits i sock some_ ((w.other i here).symm.trans read)
-
 /-- Every row reads the same, so the table is the same. -/
 theorem ColdWildcardManyResolvingBody.same_rows {mem : memory.Memory UM U P Rows Addr}
     (laws : RowsOk (uRowsAf mem)) {c : Cfg} {s s' : UdpState} {q : Udp.Host.RunWithResolution}
@@ -145,20 +119,11 @@ theorem ColdWildcardResolvingHistory.At.same_rows {udp : sockets.UdpMemory UM UE
   obtain ⟨named, logged, q, tagged, st⟩ := initial
   exact ⟨count.trans named, logged, q, tagged, st.same_rows (udpRowsOkOfLawful storage.rows) same_⟩
 
-/-- The history reads the UDP state and the number of sockets, and no entry. -/
-theorem ColdWildcardResolvingHistory.At.same_udp {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {history : ColdWildcardResolvingHistory} {set : Sockets}
-    {us' : UdpSocks} (initial : history.At udp c₀ facts₀ n set) (count : us'.count = set.udp.count)
-    (same_ : us'.udp = set.udp.udp) : history.At udp c₀ facts₀ n { set with udp := us' } := by
-  obtain ⟨named, logged, q, tagged, st⟩ := initial
-  exact ⟨count.trans named, logged, q, tagged, by rw [same_]; exact st⟩
-
 theorem ColdWildcardResolvingHistory.At.reaches_self {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {history : ColdWildcardResolvingHistory} {set : Sockets}
     (at_ : history.At udp c₀ facts₀ n set) : history.Reaches udp c₀ facts₀ n set :=
   ⟨history, .empty, [], at_, (ColdWildcardEgressEvents.append_empty _).symm, (List.append_nil _).symm⟩
 
-#print axioms UdpLookupsCleared.row_written
 #print axioms ColdWildcardResolvingHistory.At.same_rows
 
 end StackGlue.Poll

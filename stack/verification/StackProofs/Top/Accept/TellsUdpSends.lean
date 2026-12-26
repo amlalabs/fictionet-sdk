@@ -123,7 +123,7 @@ theorem tellsCall_udpSendSlice (addresses : AddressesHeld before.ifaceState.cx) 
         cases here.symm.trans here'
         cases Library.ok_inj (input.rowAt.symm.trans rows.read)
         cases Library.ok_inj (input.source.symm.trans (udpSendEnds_taken found))
-        exact ⟨_, ⟨rfl, rfl, _, rfl, queuedAs_of_ends stands minted log selected rows.read found goes rfl⟩, trivial⟩
+        exact ⟨_, ⟨rfl, rfl, _, rfl, queuedAs_of_ends stands addresses minted log selected rows.read found goes rfl⟩, trivial⟩
   | Err why =>
     refine tellsCall_send rfl rfl (fun _ => False) (fun made => (made : False).elim) (fun {_ _ g _} stands _ => ?_)
       fun _ none_ => none_.elim
@@ -218,7 +218,7 @@ theorem tellsCall_udpSendWritten (addresses : AddressesHeld before.ifaceState.cx
         cases Library.ok_inj (view.hpay.symm.trans octets)
         refine ⟨_, ⟨rfl, rfl, _, _, _, draft, rfl, ?_⟩, trivial⟩
         rw [show UdpQueue.octetsOf pay.val (udpSplitMeta _ _ _ _) = written.val from bytes]
-        exact queuedAs_of_ends stands minted log selected read found goes live.stands.length
+        exact queuedAs_of_ends stands addresses minted log selected read found goes live.stands.length
   | Err why =>
     refine tellsCall_send rfl rfl (fun _ => False) (fun made => (made : False).elim) (fun stands _ => ?_)
       fun _ none_ => none_.elim

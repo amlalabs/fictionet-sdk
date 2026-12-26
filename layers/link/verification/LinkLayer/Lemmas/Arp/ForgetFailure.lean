@@ -126,9 +126,13 @@ theorem FailureForgotten.hint {s s₁ : ArrayLink} {address : U32} (forgotten : 
   obtain ⟨inside, n, at_, facts⟩ := valid set_
   exact ⟨inside, unfailed address n, by rw [forgotten.read, at_]; rfl, facts⟩
 
-/-- The rules' state without the failure of `address` that is in force at `now`. -/
+/-- The rules' state without the failure of `address` that is in force at `now`, nor the requests before it. -/
 def withoutHold (q : _root_.Link.Calls.State) (address : U32) (now : U64) : _root_.Link.Calls.State :=
-  { q with failed4 := q.failed4.filter fun e => decide (¬ (e.1 = bytes4 address ∧ now.val < e.2)) }
+  { q with
+    arp := { q.arp with
+      unanswered := q.arp.unanswered.filter fun e =>
+        decide (¬ (e.1 = bytes4 address ∧ ∃ failure ∈ q.failed4, failure.1 = bytes4 address ∧ now.val < failure.2)) }
+    failed4 := q.failed4.filter fun e => decide (¬ (e.1 = bytes4 address ∧ now.val < e.2)) }
 
 /-- With the hold on `address` over, a lookup of it goes on as before: none was in force for it. -/
 theorem FailureForgotten.inv {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink} {q : _root_.Link.Calls.State}
@@ -144,7 +148,14 @@ theorem FailureForgotten.inv {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink}
     exact Option.map_eq_some_iff.mp at_
   have now : s₁.now = s.now := by rw [rest]
   have keep : s₁.keep_ms = s.keep_ms := by rw [rest]
-  refine LinkStateFrame.inv_frame inv [.neighbours, .arpDue] [.failed4] (by frame_same [rest]) (by frame_same) ?_
+  have asks {host : U32} (free : ¬ (host = address ∧ ∃ failure ∈ q.failed4, failure.1 = bytes4 address ∧ s.now.val < failure.2)) :
+      ofHop (withoutHold q address s.now).arp.unanswered (bytes4 host) = ofHop q.arp.unanswered (bytes4 host) :=
+    ofHop_filter _ fun e _ named => decide_eq_true fun held => free ⟨bytes4_inj (named.symm.trans held.1), held.2⟩
+  have fails {host : U32} (free : ¬ (host = address ∧ ∃ failure ∈ q.failed4, failure.1 = bytes4 address ∧ s.now.val < failure.2)) :
+      ofHop (withoutHold q address s.now).failed4 (bytes4 host) = ofHop q.failed4 (bytes4 host) :=
+    ofHop_filter _ fun e found named => decide_eq_true fun held =>
+      free ⟨bytes4_inj (named.symm.trans held.1), e, found, held⟩
+  refine LinkStateFrame.inv_frame inv [.neighbours, .arpDue] [.arpUnanswered, .failed4] (by frame_same [rest]) (by frame_same) ?_
   state_frame_rest
   case nbNodup =>
     intro i j hi hj apart _ _ hn hm
@@ -190,9 +201,29 @@ theorem FailureForgotten.inv {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink}
     intro _ member pending
     obtain ⟨n, there, rfl⟩ := row member
     obtain ⟨few, history⟩ := inv.nb_arp_attempts n there pending
-    refine ⟨few, fun counted => ⟨(history counted).1, (history counted).2.filter _ fun e found named => ?_⟩⟩
-    have over := inv.nb_unfailed n there (isPending_ne_empty pending) e.2 (by rw [← named]; exact found)
-    exact decide_eq_true fun held => absurd held.2 (Nat.not_lt.mpr over)
+    have free : ¬ (n.address = address ∧ ∃ failure ∈ q.failed4, failure.1 = bytes4 address ∧ s.now.val < failure.2) := by
+      rintro ⟨rfl, failure, found, named, live⟩
+      exact absurd (inv.nb_unfailed n there (isPending_ne_empty pending) failure.2 (named ▸ found)) (Nat.not_le.mpr live)
+    exact ⟨few, fun counted => (history counted).imp_right fun history => history.congr (asks free) (fails free)⟩
+  case nbArpCounted =>
+    refine inv.nb_arp_counted.kept fun host => ?_
+    by_cases held : host = address ∧ ∃ failure ∈ q.failed4, failure.1 = bytes4 address ∧ s.now.val < failure.2
+    · refine .inl (arpAttempts_nil fun e member named => ?_)
+      exact of_decide_eq_true (List.mem_filter.mp member).2 ⟨held.1 ▸ named, held.2⟩
+    · refine .inr ⟨arpAttempts_congr (asks held) (fails held), fun n member _ _ => ⟨unfailed address n, ?_, rfl, rfl, rfl, rfl⟩⟩
+      rw [forgotten.rows]
+      exact List.mem_map_of_mem member
+  case nbHoldEnds =>
+    intro _ member
+    obtain ⟨n, there, rfl⟩ := row member
+    rw [now, show s₁.unreachable_ms = s.unreachable_ms by rw [rest]]
+    have less : (unfailed address n).failed.until.val ≤ n.failed.until.val := by
+      dsimp only [unfailed]
+      split
+      · simp [no_neighbour_eq]
+      · exact le_refl _
+    exact (inv.nb_hold_ends n there).imp less.trans fun spaced pending counted last asked =>
+      (Nat.add_le_add_right less _).trans (spaced pending counted last asked)
   case nbArpWaiting =>
     intro _ member
     obtain ⟨n, there, rfl⟩ := row member
@@ -243,6 +274,14 @@ theorem FailureForgotten.requests_recorded {s s₁ : ArrayLink} {address : U32} 
 theorem withoutHold_filter (q : _root_.Link.Calls.State) (address : U32) (now : U64) :
     (withoutHold q address now).failed4.filter (fun row => row.1 != bytes4 address) =
       q.failed4.filter (fun row => row.1 != bytes4 address) := by
+  rw [withoutHold, List.filter_filter]
+  refine List.filter_congr fun row _ => ?_
+  by_cases named : row.1 = bytes4 address <;> simp [named]
+
+/-- And all requests for it, those before that failure. -/
+theorem withoutHold_asks (q : _root_.Link.Calls.State) (address : U32) (now : U64) :
+    (withoutHold q address now).arp.unanswered.filter (fun row => row.1 != bytes4 address) =
+      q.arp.unanswered.filter (fun row => row.1 != bytes4 address) := by
   rw [withoutHold, List.filter_filter]
   refine List.filter_congr fun row _ => ?_
   by_cases named : row.1 = bytes4 address <;> simp [named]

@@ -363,15 +363,4 @@ theorem stagedUdpSyncBatchStepSocket_of_retained_refresh
 
 end WholeSyncAndMixedLifecycleProjection
 
-#print axioms RetainedRefreshPreservation.entry_preserved
-#print axioms retained_refresh_of_checkSourcesReceipt
-#print axioms retained_refresh_of_configured_check_sources
-#print axioms RetainedRefreshPreservation.toConfiguredRel_of_noDriftOrLost
-#print axioms RetainedRefreshPreservation.toConfiguredRel_of_same_sources
-#print axioms RetainedCheckSourcesReceipt.after_unblocked
-#print axioms retained_refresh_of_sync_sockets_slow
-#print axioms RetainedSyncSlowRefresh.toConfiguredStable_of_noDriftOrLost
-#print axioms RetainedSyncSlowRefresh.toConfiguredStable_of_same_sources
-#print axioms stagedUdpSyncBatchStepSocket_of_retained_refresh
-
 end StackGlue.Poll

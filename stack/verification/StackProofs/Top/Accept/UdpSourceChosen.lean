@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.UdpSourced
 
 /-! # The source IP answers for a datagram that names none
 
-It is an address IP has (`ipHas_of_picked`), and IP answers none only where it has none of the destination's family
+It is an address IP has (`ipHas_of_picked`), one the host may choose (`sourceFor_of_picked`), and IP answers none only where it has none of the destination's family
 (`noSource_of_none`): the interface shows no IPv4 address, or the IPv6 ones it shows are all under test. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -73,6 +73,51 @@ theorem ipHas_of_picked (reached : PublicReached p state m)
     obtain rfl := Library.ok_inj (run.symm.trans again)
     exact own a rfl
 
+/-- An address a host may have is a unicast one. -/
+private theorem unicast_of_host {held : List fictionet_layer_ip.Cidr4} {c : fictionet_layer_ip.Cidr4}
+    (may : ¬ IpLayerTop.NotForHosts4 held c) : FictionetSpec.Ip.validUnicast4 c.address.bv := by
+  unfold IpLayerTop.NotForHosts4 at may
+  change c.address.val / _ ≠ 0 ∧ c.address.val / _ ≠ 127 ∧ c.address.val / _ < 14
+  omega
+
+/-- **It is one the host may choose for the destination.** -/
+theorem sourceFor_of_picked (reached : PublicReached p state m) (valid : AddressesHeld state.ifaceState.cx)
+    (ip : s.ip = m.base.ipCfg) (log : r.ipLog = m.ipLog)
+    (picked : UdpSourceFor state.ifaceState.stack remote (some source)) :
+    SourceFor s r state.ifaceState.cx.addressing remote (some source) := by
+  refine ⟨family_of_picked picked, ((ipHas_iff reached ip log source).mp (ipHas_of_picked reached picked)).1, ?_⟩
+  cases remote with
+  | V6 => exact nofun
+  | V4 octets =>
+    rintro - ⟨_, there, shares⟩
+    obtain ⟨c, among, rfl⟩ := List.mem_map.mp (show _ ∈ (requested4 _).map _ from there)
+    obtain ⟨answer, run, is_⟩ := picked
+    obtain ⟨a, rfl, rfl⟩ := Option.map_eq_some_iff.mp is_.symm
+    obtain ⟨_, again, -, exact_, near⟩ := IpLayerRoutes.select_source4_rfc
+      (Array.to_slice state.ifaceState.stack.ip.host.v4) state.ifaceState.stack.ip.host.v4_len
+      (core.num.U32.from_be_bytes octets)
+    obtain rfl := Library.ok_inj (run.symm.trans again)
+    rw [Array.val_to_slice, table_four reached] at exact_ near
+    have value : valueOf (.V4 (core.num.U32.to_be_bytes a)) = a.val := congrArg UScalar.val (UdpLayerRfc.from_to_u32 a)
+    -- The candidate chosen is `d`, on the network of `remote`.
+    suffices ∃ d ∈ requested4 state.ifaceState.cx.addressing, d.address.bv = a.bv ∧
+        Shares false (d.address.val, d.prefix.val) (core.num.U32.from_be_bytes octets).val by
+      obtain ⟨d, held, same, on⟩ := this
+      exact ⟨_, List.mem_map_of_mem held, (congrArg BitVec.toNat same).trans value.symm, on⟩
+    by_cases own : ∃ x ∈ (requested4 state.ifaceState.cx.addressing).map
+        fun c => (⟨c.address.bv, c.prefix.val⟩ : FictionetSpec.Ip.Ip4Candidate),
+        FictionetSpec.Ip.validUnicast4 x.address ∧ x.address = (core.num.U32.from_be_bytes octets).bv
+    · have chosen := exact_ own
+      obtain ⟨_, member, -, same⟩ := own
+      obtain ⟨d, held, rfl⟩ := List.mem_map.mp member
+      exact ⟨d, held, same.trans chosen.symm, congrArg (BitVec.toNat · / _) same.symm⟩
+    · have may := valid.valid c among
+      have fits : c.prefix.val ≤ 32 := Nat.not_lt.mp fun over => may (.inl over)
+      obtain ⟨_, member, ⟨-, fits', on⟩, same, -⟩ := near own ⟨_, List.mem_map_of_mem among, unicast_of_host may, fits,
+        (IpLayerTop.same_network4_iff _ _ _ fits).mpr shares.symm⟩
+      obtain ⟨d, held, rfl⟩ := List.mem_map.mp member
+      exact ⟨d, held, same, ((IpLayerTop.same_network4_iff _ _ _ fits').mp on).symm⟩
+
 theorem noSource_of_none (reached : PublicReached p state m) (valid : AddressesHeld state.ifaceState.cx)
     (ip : s.ip = m.base.ipCfg) (log : r.ipLog = m.ipLog) (none_ : UdpSourceFor state.ifaceState.stack remote none) :
     ∀ c ∈ heldBy state.ifaceState.cx.addressing (isV6 remote),
@@ -88,10 +133,8 @@ theorem noSource_of_none (reached : PublicReached p state m) (valid : AddressesH
     intro c shown
     obtain ⟨c, among, rfl⟩ := List.mem_map.mp (show c ∈ (requested4 _).map _ from shown)
     have may := valid.valid c among
-    refine (no _ (List.mem_map_of_mem (by rw [Array.val_to_slice, table_four reached]; exact among)) ?_).elim
-    unfold IpLayerTop.NotForHosts4 at may
-    change c.address.val / _ ≠ 0 ∧ c.address.val / _ ≠ 127 ∧ c.address.val / _ < 14
-    omega
+    exact (no _ (List.mem_map_of_mem (by rw [Array.val_to_slice, table_four reached]; exact among))
+      (unicast_of_host may)).elim
   | V6 octets =>
     obtain ⟨answer, run, is_⟩ := none_
     obtain rfl := Option.map_eq_none_iff.mp is_.symm

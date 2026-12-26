@@ -100,18 +100,21 @@ theorem udpSplitEnds_made {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     UdpRoomMade row ⟨to_, place, len⟩ := by
   obtain ⟨srcPort, dstPort, rfl, family, _, given, sourced, source⟩ := udpSplitEnds_source found
   refine ⟨srcPort, dstPort, fun a named => ?_, ?_⟩
-  · have is_ : a = loc := by
-      have named_ : to_.local ≠ none ∨ row.address ≠ none := by
-        rcases named with h | ⟨_, h⟩ <;> [exact .inl fun none_ => nomatch h.symm.trans none_; exact .inr fun none_ => nomatch h.symm.trans none_]
-      obtain rfl := sourced.kept named_
+  · rcases named with names | ⟨unnamed, own⟩
+    · rcases sourced.named_family names with same_ | ⟨_, same_⟩
+      · exact same_
+      · cases source with
+        | inCall asked =>
+          obtain rfl := Option.some.inj (same_.symm.trans asked)
+          exact family
+        | bound asked | wildcard asked => cases same_.symm.trans asked
+    · have asked : given.local = none := sourced.bound_unnamed unnamed (by simp [own])
       cases source with
-      | inCall asked =>
-        rcases named with h | ⟨h, _⟩ <;> rw [asked] at h <;> [exact (Option.some.inj h).symm; cases h]
-      | bound asked own =>
-        rcases named with h | ⟨_, h⟩ <;> [(rw [asked] at h; cases h); exact Option.some.inj (h.symm.trans own)]
-      | wildcard asked own =>
-        rcases named with h | ⟨_, h⟩ <;> [(rw [asked] at h; cases h); (rw [own] at h; cases h)]
-    rw [is_]; exact family
+      | inCall named => cases asked.symm.trans named
+      | bound _ at_ =>
+        obtain rfl := Option.some.inj (own.symm.trans at_)
+        exact family
+      | wildcard _ at_ => cases own.symm.trans at_
   · obtain ⟨given, sourced, found⟩ := udpEndsFrom_inv found
     change udpNonzero to_.remote.address
     rw [← sourced.remote]

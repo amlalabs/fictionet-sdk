@@ -100,8 +100,13 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
   have attempts : q.ArpRetriesExhausted target := by
     refine ⟨?_, last.val, latest, ?_⟩
     · have three : row.sent.val = 3 := by rw [run.due.2.1, LinkEffect.arp_attempts_eq]; rfl
-      simpa only [target, three] using count
+      rw [three] at count
+      exact count
     · rwa [clockEq]
+  have later : last.val < cooldown := by
+    have := now.hBounds
+    simp only [cooldown, clockEq]
+    scalar_tac
   have noCooldown : ¬ q.ArpCoolingDown target := by
     rintro ⟨expiry, found, live⟩
     have prior := previous expiry found
@@ -118,40 +123,10 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
   have cooldownValue : cooled.failed.until.val = cooldown := by
     change (core.num.U64.saturating_add now before.unreachable_ms).val = cooldown
     simp only [Library.u64_saturating_add_val, u64_max_nat, cooldown, clockEq, inv.unreachable_eq]
-  have currentHistory (n : Neighbour) (different : bytes4 n.address ≠ target)
-      (prior : ArpFailureAttemptHistory q n) : ArpFailureAttemptHistory q' n := by
-    let sought := bytes4 n.address
-    have retained : ∀ rows : List (_root_.Link.Bytes × Nat),
-        (rows.filter (fun entry => entry.1 != target)).find? (fun entry => entry.1 == sought) =
-          rows.find? (fun entry => entry.1 == sought) := by
-      intro rows
-      induction rows with
-      | nil => rfl
-      | cons entry rest ih =>
-        by_cases keep : entry.1 = target
-        · have miss : target ≠ sought := Ne.symm different
-          simp [keep, miss, ih]
-        · simp [List.find?_cons, keep, ih]
-    have sameStart : q'.failed4.find? (fun entry => entry.1 == sought) =
-        q.failed4.find? (fun entry => entry.1 == sought) := by
-      change ((target, cooldown) :: q.failed4.filter _).find? (fun entry => entry.1 == sought) = _
-      simpa [Ne.symm different, sought] using retained q.failed4
-    change ArpFailureAttemptHistory q n at prior
-    obtain ⟨t, askedAt, endAt, enough, previousAt⟩ := prior
-    refine ⟨t, askedAt, ?_, ?_, ?_⟩
-    · change ((q.arp.unanswered.filter fun entry => decide (entry.1 = sought ∧
-        ((q'.failed4.find? fun prior => prior.1 == sought).map Prod.snd).getD 0 ≤ entry.2)).map Prod.snd).getLast? = _
-      rw [sameStart]
-      exact endAt
-    · change n.sent.val ≤ ((q.arp.unanswered.filter fun entry => decide (entry.1 = sought ∧
-        ((q'.failed4.find? fun prior => prior.1 == sought).map Prod.snd).getD 0 ≤ entry.2)).map Prod.snd).length
-      rw [sameStart]
-      exact enough
-    · intro expiry member
-      change (sought, expiry) ∈ (target, cooldown) :: q.failed4.filter _ at member
-      rcases List.mem_cons.mp member with head | tail
-      · exact False.elim (different (congrArg Prod.fst head))
-      · exact previousAt expiry (List.mem_of_mem_filter tail)
+  have retained {hop : _root_.Link.Bytes} (different : hop ≠ target) : ofHop q'.failed4 hop = ofHop q.failed4 hop := by
+    change ofHop ((target, cooldown) :: q.failed4.filter _) hop = _
+    rw [ofHop, List.filter_cons_of_neg (by simpa using different.symm)]
+    exact ofHop_filter _ fun e _ named => bne_iff_ne.mpr fun same => different (named.symm.trans same)
   have others (n : Neighbour) (member : n ∈ after.neighbours.val) (kept : n.kept ≠ .Empty) :
       n ∈ before.neighbours.val ∧ bytes4 n.address ≠ target := by
     obtain ⟨index', within, found⟩ := List.getElem_of_mem member
@@ -185,6 +160,34 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     case nbArpUnresolvedWanted =>
       exact fun row member unresolved =>
         inv.nb_arp_unresolved_wanted row (oldMember row member (LinkEffect.isPending_ne_empty unresolved)) unresolved
+    case nbArpCounted =>
+      refine inv.nb_arp_counted.kept fun address => ?_
+      by_cases same : address = row.address
+      · -- the failure on record is later than each request for the address
+        refine .inl (List.filter_eq_nil_iff.mpr fun x member counted => ?_)
+        obtain ⟨named, since⟩ := of_decide_eq_true counted
+        have late : cooldown ≤ x.2 := by
+          rw [same, List.find?_cons_of_pos (by exact beq_self_eq_true target)] at since
+          exact since
+        have attempted : x ∈ arpAttempts q.arp.unanswered q.failed4 (bytes4 row.address) := by
+          have started := lastFailure_le previous
+          exact List.mem_filter.mpr ⟨member, decide_eq_true ⟨same ▸ named, by omega⟩⟩
+        rcases inv.row_counts (List.mem_of_getElem? run.entry) (LinkEffect.isPending_ne_empty run.due.1) with none_ | counts
+        · rw [none_] at attempted
+          cases attempted
+        · obtain ⟨time, askedAt, past⟩ := counts.latest x attempted
+          obtain rfl := When.At.inj (asked.symm.trans askedAt)
+          omega
+      · refine .inr ⟨arpAttempts_congr rfl (retained fun is => same (bytes4_inj is)), fun n member _ named =>
+          ⟨n, newMember n member fun is => same (is ▸ named.symm), rfl, rfl, rfl, rfl⟩⟩
+    case nbHoldEnds =>
+      intro n member
+      rcases List.mem_or_eq_of_mem_set (by rwa [run.neighbours] at member) with old | rfl
+      · exact inv.nb_hold_ends n old
+      · refine ⟨?_, nofun⟩
+        change (core.num.U64.saturating_add now before.unreachable_ms).val ≤ before.now.val + before.unreachable_ms.val
+        rw [Library.u64_saturating_add_val, clock]
+        exact Nat.min_le_right _ _
     case nbArpWaiting =>
       exact fun n member unresolved =>
         inv.nb_arp_waiting n (oldMember n member (LinkEffect.isPending_ne_empty unresolved)) unresolved
@@ -247,9 +250,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     · intro n member unresolved
       obtain ⟨prior, different⟩ := others n member (LinkEffect.isPending_ne_empty unresolved)
       obtain ⟨bound, history⟩ := inv.nb_arp_attempts n prior unresolved
-      refine ⟨bound, fun positive => ?_⟩
-      obtain ⟨want, traces⟩ := history positive
-      exact ⟨want, currentHistory n different traces⟩
+      exact ⟨bound, fun positive => (history positive).imp_right fun traces => traces.congr rfl (retained different)⟩
     · intro address expiry active
       have cooledMember : cooled ∈ after.neighbours.val := List.mem_of_getElem? slot
       constructor

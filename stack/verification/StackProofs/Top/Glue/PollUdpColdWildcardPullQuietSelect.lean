@@ -105,42 +105,6 @@ theorem udp_select_run {mem : memory.Memory UM U P Rows Addr} (laws : RowsOk (uR
         fun i hi => let a := clear.after i (Nat.zero_le _) hi; ⟨a.1, fun sock h => ⟨false, a.2 sock h⟩⟩,
         found⟩
 
-/-- Native `deferred_chosen` on a populated row `i`. -/
-theorem udp_deferred_chosen_run {mem : memory.Memory UM U P Rows Addr} (laws : RowsOk (uRowsPs mem))
-    {s : UdpState} {n i : Usize} {sock : Socket U P} (count : (uRowsPs mem).count s.rows = ok n)
-    (inside : i.val < n.val) (row : (uRowsPs mem).row s.rows i = ok (some sock)) (now : U64) :
-    ∃ s', Udp.deferred_chosen mem { s with chosen := i } now = ok s' ∧ UdpPullFrame s s' ∧
-      (uRowsPs mem).count s'.rows = ok n ∧ (∀ j, j.val < n.val → UdpRowKept mem s.rows s'.rows j) ∧
-      s'.chosen = core.num.Usize.MAX ∧
-      (now < core.num.U64.MAX → s'.deferred_at = now ∧
-        ∃ sock', (uRowsPs mem).row s'.rows i = ok (some sock') ∧ sock'.deferred = true) := by
-  by_cases h : now < core.num.U64.MAX
-  · obtain ⟨o, back, acc⟩ := laws.law.agree s.rows i
-    obtain rfl := Library.ok_inj (acc.row.symm.trans row)
-    have write := laws.law.write s.rows i sock back acc.row_mut { sock with deferred := true }
-    obtain ⟨i1, hi1, _⟩ := usize_succ i n inside
-    have hlt : i < n := by scalar_tac
-    let s' : UdpState := { s with
-      rows := back (some { sock with deferred := true })
-      turn := if i1 < n then i1 else 0#usize, chosen := core.num.Usize.MAX, deferred_at := now }
-    refine ⟨s', ?_, rfl, write.count.trans count, fun j _ => ?_, rfl, fun _ => ⟨rfl, { sock with deferred := true }, ?_, rfl⟩⟩
-    · unfold Udp.deferred_chosen
-      simp only [count, bind_ok, hlt, h, decide_true, Bool.and_self, ↓reduceIte, acc.row_mut, hi1]
-      by_cases hn : i1 < n <;> simp [hn, s']
-    · by_cases e : j = i
-      · subst e
-        refine ⟨fun h0 => (by rw [row] at h0; cases Library.ok_inj h0), fun sk h0 => ⟨true, ?_⟩⟩
-        obtain rfl := Option.some.inj (Library.ok_inj (row.symm.trans h0))
-        simpa using write.rows j
-      · have keep := write.rows j
-        rw [ite_eq_right e] at keep
-        exact ⟨fun h0 => keep.trans h0, fun sk h0 => ⟨sk.deferred, keep.trans h0⟩⟩
-    · simpa using write.rows i
-  · refine ⟨{ s with chosen := core.num.Usize.MAX }, ?_, rfl, count, fun j _ => .refl mem _ j, rfl,
-      fun h' => (h h').elim⟩
-    unfold Udp.deferred_chosen
-    simp [count, h]
-
 /-- Whether `Udp.pull` leaves the datagram queued with `m` for `prepare`. -/
 def udpHeadSendable (mem : memory.Memory UM U P Rows Addr) (s : UdpState) (m : Meta) : Result Bool := do
   let unspecified ← unspecified_source mem m s.bootstrap
@@ -158,7 +122,7 @@ theorem udp_pull_of_head {mem : memory.Memory UM U P Rows Addr} {n i : Usize} {s
     {now : U64} {m : Meta} {b : Bool} (noError : s.send_error = none)
     (sel : UdpSelectRun mem n s now s1 (some i)) (first : Udp.first mem s1 i = ok (some m))
     (check : udpHeadSendable mem s1 m = ok b) :
-    (UdpTakes mem).pull s now = if b then ok (.Nothing, s1) else Udp.unsendable mem s1 i now := by
+    (UdpTakes mem).pull s now = if b then ok (.Nothing, s1) else Udp.unsendable mem s1 i := by
   unfold udpHeadSendable at check
   obtain ⟨un, hUn, check⟩ := Library.bind_ok_inv check
   simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull, noError]
@@ -168,7 +132,6 @@ theorem udp_pull_of_head {mem : memory.Memory UM U P Rows Addr} {n i : Usize} {s
 end UdpPullNativeRuns
 
 #print axioms udp_select_run
-#print axioms udp_deferred_chosen_run
 #print axioms udp_pull_of_no_sender
 #print axioms udp_pull_of_head
 

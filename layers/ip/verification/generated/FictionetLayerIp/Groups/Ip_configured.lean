@@ -5,6 +5,7 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.payload_limits
 public import FictionetLayerIp.Groups.Host_mtu6
 public import FictionetLayerIp.Groups.reasm_Reassembly
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,11 +45,14 @@ def Ip.configured
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
-  let (i, _) ← payload_limits self.host.config.mtu
+  let self1 ←
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+      memoryMemoryInst self
+  let (i, _) ← payload_limits self1.host.config.mtu
   let i1 ←
     Host.mtu6 memoryMemoryInst
       {
-        self.host
+        self1.host
           with
           last4 := (0#u32, none),
           last6 := (0#u128, 0#u128, none),
@@ -60,11 +64,11 @@ def Ip.configured
   let (_, i2) ← payload_limits i1
   ok
     {
-      self
+      self1
         with
         host :=
           {
-            self.host
+            self1.host
               with
               last4 := (0#u32, none),
               last6 := (0#u128, 0#u128, none),

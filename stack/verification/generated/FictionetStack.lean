@@ -527,6 +527,9 @@ public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_set_options
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_take_error
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_outbound
 public import FictionetStack.Groups.sockets_udp_calls_ends_of
+public import FictionetStack.Groups.sockets_udp_calls_chosen
+public import FictionetStack.Groups.sockets_udp_calls_left_to_host
+public import FictionetStack.Groups.sockets_udp_calls_named
 public import FictionetStack.Groups.sockets_udp_calls_path_limits
 public import FictionetStack.Groups.sockets_udp_calls_limits_to
 public import FictionetStack.Groups.sockets_udp_calls_sourced

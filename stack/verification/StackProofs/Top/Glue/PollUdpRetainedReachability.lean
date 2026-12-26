@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpRetainedSourceContinuations
+import StackProofs.Top.Glue.PollUdpRetainedSourceHead
 import StackProofs.Top.Glue.PollUdpRetainedSourceModel
 
 /-! Symbolic defensive invariant audit for retained queued UDP sends across all

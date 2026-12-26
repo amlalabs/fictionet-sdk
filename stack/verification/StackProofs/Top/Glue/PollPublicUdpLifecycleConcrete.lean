@@ -462,7 +462,7 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
       rw [hE1Hop, hE1Df]
       exact hPushA
     refine (udpSockets_send_slice_of_push (es := us0.entries) (entriesBack := id) hRowA rfl hEntGet0
-      (.of_not_do hMode hRow0 ((udpEndsFrom_named (.inl (by simp))).trans (hEnds _ fits)) (by simp) hHeld) hRowMut0 push).trans ?_
+      (.of_not_do hMode hRow0 ((udpEndsFrom_specified rfl (by unfold concreteAddrV4; rfl)).trans (hEnds _ fits)) (by simp) hHeld) hRowMut0 push).trans ?_
     change ok ((core.result.Result.Ok () : core.result.Result Unit sockets.udp.UdpSendError),
       { us0 with
           udp := { us0.udp with rows := us0.udp.rows.set_opt 0#usize (some { sockA0 with tx := qSent }) }
@@ -477,9 +477,8 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
     exact ⟨_, udpSockets_send_slice_of_refused (es := us0.entries) (entriesBack := id) hRowA rfl hEntGet0
       (.source hRow0 (by
           rw [udpSendEnds, limits_to_of_not_do st hMode, Std.bind_ok]
-          exact (udpEndsFrom_named (.inl (by simp))).trans (hEnds _ fits))
-        ((udpSourceRefused_named (by simp)).trans
-          (unheld_of_holds_source_false (by unfold concreteAddrV4; rfl) hNot)))⟩
+          exact (udpEndsFrom_specified rfl (by unfold concreteAddrV4; rfl)).trans (hEnds _ fits))
+        ((udpSourceRefused_named (by simp)).trans (unheld_iff.mpr (.inr hNot))))⟩
   have hSlice02 : ∀ (t : List U8), (0x48#u8 :: 0x69#u8 :: t).slice 0 2 = [0x48#u8, 0x69#u8] :=
     fun _ => rfl
   have hIdxData : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8)

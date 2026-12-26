@@ -95,7 +95,4 @@ theorem nativeReadyTake_step {facts : Udp.Host.Facts} {c : Cfg}
     rfl, Udp.Host.runStep_take_iff.mpr ⟨allowed, rfl, by rw [exactTaken], rfl, rfl⟩,
     by change q.res.pending ++ [packet] = _; rw [← exactPacket]⟩
 
-#print axioms RetainedUdpNormalBody.send_slice_ready_queued
-#print axioms nativeReadyTake_step
-
 end StackGlue.Poll

@@ -308,16 +308,6 @@ theorem udpSockets_take_error_preserves_tableInv
       exact ⟨rfl, rfl, inv.of_named_slot_update (eNew := eUpd) hRef hGetSlot hNamedSlot ⟨rfl, rfl, rfl⟩
         hRefNew rfl (fun _ _ => rfl)⟩
 
-
 end FacadeTablePreservation
-
-#print axioms udpSockets_bind_preserves_tableInv
-#print axioms udpSockets_send_slice_preserves_tableInv
-#print axioms udpSockets_send_room_preserves_tableInv
-#print axioms udpSockets_send_written_preserves_tableInv
-#print axioms udpSockets_recv_preserves_tableInv
-#print axioms udpSockets_recv_slice_preserves_tableInv
-#print axioms udpSockets_set_options_preserves_tableInv
-#print axioms udpSockets_take_error_preserves_tableInv
 
 end StackGlue.Poll

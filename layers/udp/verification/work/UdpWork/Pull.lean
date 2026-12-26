@@ -1,4 +1,3 @@
-import FictionetLayerUdpCounted.Udp_awaits_source
 import
     FictionetLayerUdpCounted.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_54d542bc0ea547ed
 import UdpWork.Values
@@ -55,13 +54,13 @@ theorem Udp.queue_failed_v6.work {M : Type _} {Meta : Type _} {Payload : Type _}
 theorem Udp.unsendable.work {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _}
     {Clause0_Rows : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
     Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) (self : Udp M Clause0_Meta
-    Clause0_Payload Clause0_Rows Clause0_Addresses) («at» : Std.Usize) (now : Std.U64) {A E : Nat}
+    Clause0_Payload Clause0_Rows Clause0_Addresses) («at» : Std.Usize) {A E : Nat}
     (hRows : UdpLayerSim.RowsOk memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (hA4 : ∀ s, memoryMemoryInst.AddressListInst.ipv4 self.addresses = ok s → (Slice.len s).val ≤ A)
     (hA6 : ∀ s, memoryMemoryInst.AddressListInst.ipv6 self.addresses = ok s → (Slice.len s).val ≤ A)
     (hE : ∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows j = ok
         (some s) → s.tx.len.val ≤ E) :
-    Bounded (Udp.unsendable memoryMemoryInst self «at» now) (3 * A + 100 + E * (A + 12)) := by
+    Bounded (Udp.unsendable memoryMemoryInst self «at») (3 * A + 100 + E * (A + 12)) := by
   have hR := fun s2 c h => Udp.refuse_rows memoryMemoryInst self «at» hRows (s2 := s2) (c := c) h
   have hA4r : ∀ s2 c, (Udp.refuse memoryMemoryInst self «at»).run = ok (s2, c) →
       ∀ s, memoryMemoryInst.AddressListInst.ipv4 s2.addresses = ok s → (Slice.len s).val ≤ A := by

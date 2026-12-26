@@ -104,6 +104,7 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     drafts := stands.drafts.step stands.reached stands.program reached (stands.reached.udpUnowed stands.unowed call)
       records ran.shown tells placed
     permits := stands.permits.step stands.reached stands.program stands.names valid saw reached ran.shown tells
+    permitted := stands.permitted.step stands.reached stands.program stands.names reached ran.shown tells
     dials := stands.dials.step tells tcpNow
     syns := stands.syns.step stands.dials stands.records stands.holds.medium saw ordered ran tells tcpNow
     heard := stands.heard.step stands.records stands.reached valid.follows reached heard tells tcpNow

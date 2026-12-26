@@ -379,7 +379,7 @@ theorem routes_applied_combined_in_addressed_config_by_rows
     stack_configure_preserves_combinedRoutesRel hcfg hGuard rel
   rw [← hLinkF, ← hIpF] at hComb; rw [← hLinkF] at hLinkRep; rw [← hIpF] at hGw4 hR4 hR6 hV6 hGw6 hIpRep
   exact ⟨final, es₁, es₂, hReach, hRelRows, hUpper, hMed, hTurn, hLastNow, hComb, hLSt, hISt,
-    ⟨hGw4, hR4, hR6, hV6, hGw6⟩, hIpF.symm ▸ hISt.2.2.2.1, hLinkRep, hIpRep⟩
+    ⟨hGw4, hR4, hR6, hV6, hGw6⟩, hIpF.symm ▸ hISt.failed_v6, hLinkRep, hIpRep⟩
 
 /-- Explicit `applied = false` addressed-config rejection receipt under `RelatedByRows`
 with zero extra guard. -/

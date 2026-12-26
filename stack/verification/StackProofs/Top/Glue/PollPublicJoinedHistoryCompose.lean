@@ -28,6 +28,7 @@ local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 variable (R MB) in
+
 /-- One recorded native call with its own start and end states, its inputs,
 its return and the native run that produced it. -/
 inductive NativeCallRecord
@@ -374,15 +375,5 @@ theorem joined_history_compose_at_middle
   rw [firstCalls, secondCalls]
 
 end JoinedHistoryStaging
-
-#print axioms NativeMixedDeferredCalls.append_assoc
-#print axioms NativeMixedDeferredCalls.records_append
-#print axioms NativeMixedDeferredCalls.polls_append
-#print axioms NativeMixedDeferredCalls.Observations.split
-#print axioms NativeMixedDeferredCalls.pollsObserved
-#print axioms poll_sequence_recorded
-#print axioms JoinedHistorySegment.append_projections
-#print axioms joined_history_segment_of_recorded_calls
-#print axioms joined_history_compose_at_middle
 
 end StackGlue.Poll

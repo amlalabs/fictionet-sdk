@@ -115,9 +115,7 @@ theorem NativeStackConfigureStages.returned_redirect_iff {before out : Stack R M
       Host.next_hop4_for_at (ipMem R MB) stages.written src dst tos before.last_now =
         ok (some hop) ∧
       Host.is_direct4 (ipMem R MB) stages.written src dst = ok false := by
-  obtain ⟨_, _, configured⟩ := native_configured_readback
-    (before := { before with ip := { before.ip with host := stages.routed } })
-    (after := { before with ip := stages.configured }) stages.configureIp
+  obtain ⟨_, _, configured⟩ := native_configured_readback stages.configureIp
   have disabled : stages.configured.host.redirect4_set = false := by
     have field := congrArg (fun ip : StackEffect.StackIp R MB => ip.host.redirect4_set) configured
     exact field

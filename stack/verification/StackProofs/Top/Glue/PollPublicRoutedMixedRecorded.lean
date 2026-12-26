@@ -262,7 +262,6 @@ theorem NativeRoutedMixedCall.toRoutedMixed {deviceMtu : U32} {before after : St
   | udp_layer_call now cmd sc sc' ans ran tEq tb tp iEq dEq =>
     exact .udp_layer_call now cmd sc sc' ans ran tEq tb tp iEq dEq
 
-
 /-- Route observations carry the exact operation and response. Socket
 observations leave the routed state stable while retaining the action index. -/
 def NativeRoutedMixedCall.Observation {deviceMtu : U32} {before after : State}
@@ -589,13 +588,5 @@ theorem admitted_recorded_mixed_deferred_calls_then_poll_at_reached_clock
     liveOut, states⟩
 
 end RecordedMixedReplay
-
-#print axioms NativeRoutedMixedCall.toRoutedMixed
-#print axioms NativeRoutedMixedCall.observe
-#print axioms NativeRoutedMixedCall.Observation.toDeferred
-#print axioms NativeMixedDeferredCalls.Observations.toDeferred
-#print axioms NativeMixedDeferredCalls.Observations.append
-#print axioms admitted_recorded_mixed_deferred_calls_at_reached_clock
-#print axioms admitted_recorded_mixed_deferred_calls_then_poll_at_reached_clock
 
 end StackGlue.Poll

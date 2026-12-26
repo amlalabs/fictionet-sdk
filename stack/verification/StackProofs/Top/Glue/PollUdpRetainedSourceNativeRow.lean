@@ -533,14 +533,4 @@ theorem socket_check_source_retained_row {mem : memory.Memory UM U P Rows Addr}
 
 end RetainedSourceRowReadback
 
-#print axioms accepted_named_source_check
-#print axioms RetainedSendEntry.withdrawn
-#print axioms checkOf_held_iff_mem_hostAddressesOf
-#print axioms checkOf_unchecked_iff_not_mem_hostAddressesOf
-#print axioms source_ok_false_of_not_mem_hostAddressesOf
-#print axioms QueuedSendOf.of_sendOf
-#print axioms QueuedRow.of_row
-#print axioms retainedSendEntry_of_strictRechecked
-#print axioms socket_check_source_retained_row
-
 end StackGlue.Poll

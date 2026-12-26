@@ -878,7 +878,7 @@ theorem live_dataUser_step_invs
             (.inl (by rw [hr_timers])) (by rw [hr_retrans]) (by rw [hr_retrans]) hr_ts_bytes_at (hr_state.trans ·)
         · by_cases four : HasFourTuple row.state
           · rw [added]
-            exact kept.owing (.inl owes)
+            exact kept.owing owes
               (by rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> simp [NoSegment])
               (fun e' new => (((hrows.slot_wf nm.row row hslot).connected four).una_since.trans
                 (hclock.row_now_le nm.row row hslot)).trans (dated e' new))

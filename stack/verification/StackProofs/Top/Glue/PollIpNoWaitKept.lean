@@ -44,10 +44,8 @@ theorem configure_no_wait : ConfigureKeepsIp R MB NoWait := by
   | true =>
     obtain ⟨stages⟩ := Stack_configure_native_stages ran
     rw [stages.returned_layers.2.1]
-    exact fun waits =>
-      configure6_no_wait stages.configure6
-        (set_gateway4_no_wait stages.setGateway
-          (configured_no_wait stages.configureIp waits))
+    exact fun _ => configure6_no_wait stages.configure6
+      (set_gateway4_no_wait stages.setGateway (configured_no_wait stages.configureIp))
 
 #print axioms noWaitKeeper
 #print axioms bare_deferral_keeps

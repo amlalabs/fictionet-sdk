@@ -49,6 +49,13 @@ theorem borrowedBareIpLoopbackOctets_from_be_bytes :
   rw [CodecMeaning.u32_from_be_bytes]
   decide
 
+/-- The octets of `192.0.2.1`. -/
+theorem borrowedBareIpLoopbackOctets_to_be_bytes :
+    core.num.U32.to_be_bytes bareIpLoopbackCidr.address = borrowedBareIpLoopbackOctets := by
+  apply Std.Array.ext
+  rw [CodecMeaning.u32_to_be_bytes]
+  rfl
+
 /-- `192.0.2.1` is a valid non-zero unicast IPv4 source. -/
 theorem bareIpLoopbackAddr_ne_zero : bareIpLoopbackCidr.address ≠ 0#u32 := by decide
 
@@ -328,11 +335,5 @@ theorem borrow_sync_sockets_slow
         keeps := cfg.configGenNoAux
         unblocked := by rw [cfg.deviceMtu, ← hTcpMtu]; exact hUnblkCold }⟩
   exact ⟨qTx', met', sSync, hSyncRun, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hView', hOct'⟩
-
-
-#print axioms borrowedBareIpLoopbackOctets_from_be_bytes
-#print axioms borrow_check_wildcard4_loopback
-#print axioms borrow_fits_family_v4_1480
-#print axioms borrow_sync_sockets_slow
 
 end StackGlue.Poll

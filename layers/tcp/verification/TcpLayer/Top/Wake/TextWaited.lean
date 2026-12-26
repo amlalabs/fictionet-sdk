@@ -2,6 +2,7 @@ import RfcFormTcpHeldEveryReading
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitEmpty
 import TcpLayer.Lemmas.Late.Rest.Kept
 import TcpLayer.Lemmas.Late.RowBefore
+import TcpLayer.Lemmas.Late.WaitedBefore
 import TcpLayer.Lemmas.Late.Window.Open
 import TcpLayer.Lemmas.Timers.Tick.Frame.Log
 import TcpLayer.Top.Join.RowsKept
@@ -38,6 +39,38 @@ def WaitedOn (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey :
       (∃ option : List Nat → Nat, (∀ v vs, option (v :: vs) = v) ∧
         TookScale option c.agreed (proj (entries after))) ∧
       StoodFrom (TextWaits c.agreed) (entries after) (entries before).length
+
+/-- What waited through two calls waited through each of them. -/
+theorem WaitedOn.split {e₁ e₂ : List TcpSettleEv} (waited : WaitedOn config key cookieKey deviceMtu l (e₁ ++ e₂) nm)
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s (l ++ e₁) h)
+    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ (e₁ ++ e₂)) h') :
+    WaitedOn config key cookieKey deviceMtu l e₁ nm ∧ WaitedOn config key cookieKey deviceMtu (l ++ e₁) e₂ nm := by
+  obtain ⟨-, _, inv, -⟩ := rel
+  obtain ⟨-, _, inv', -⟩ := rel'
+  obtain ⟨cs, reads, named, c, start, _, began, now_, live, ⟨option, first, took⟩, stood⟩ := waited
+  obtain ⟨member, rfl⟩ := open_now reads named now_
+  have last := TcpLayerTopTimersFinished.getLast?_of_not_ended (reads.1 _ named).2.1 member live
+  have inside : (subLog nm (toHostLog (project l))).length ≤ (subLog nm (toHostLog (project (l ++ e₁)))).length := by
+    rw [project_append, toHostLog_append, TcpLayerTopRecoverable.subLog_append, List.length_append]
+    exact Nat.le_add_right _ _
+  obtain ⟨middle, mid_, more, grew⟩ := TcpLayerLate.current_grows (reads.1 _ named).2.1 last live began inside
+  obtain ⟨-, rest, whole⟩ := Uniq.current_mem _ _ _ _ mid_
+  have early : (entries start).length ≤ (entries middle).length := by
+    rw [← grew, Uniq.entries_append, List.length_append]; exact Nat.le_add_right _ _
+  have late : (entries middle).length ≤ (entries c.log).length := by
+    rw [← whole, Uniq.entries_append, List.length_append]; exact Nat.le_add_right _ _
+  have stood₁ : StoodFrom (TextWaits c.agreed) (entries middle) (entries start).length :=
+    StoodFrom.of_append (es := entries rest) (by rwa [← Uniq.entries_append, whole]) early
+  rw [← List.append_assoc] at reads named now_
+  refine ⟨?_, cs, reads, named, c, middle, c.log, mid_, now_, live, ⟨option, first, took⟩,
+    late, fun j low => stood.2 j (early.trans low)⟩
+  rw [← List.append_assoc, project_append] at inv'
+  rw [project_append] at reads named
+  obtain ⟨own, reads₀, rows, -⟩ := inv.witness
+  obtain ⟨own', reads', rows', -⟩ := inv'.witness
+  obtain ⟨c₀, start₀, named₀, began₀, now₀, live₀, took₀, stood₀⟩ := TcpLayerLate.waited_before inv.toRel reads₀
+    rows.rows inv'.toRel reads' rows'.rows reads named member live stood.now.1.1 first took mid_ inside began stood₁
+  exact ⟨own, reads₀, named₀, c₀, start₀, c₀.log, began₀, now₀, live₀, ⟨option, first, took₀⟩, stood₀⟩
 
 /-- A connection that rests before an open window has nothing in flight in its row, and text there rests. -/
 private theorem row_rests {l : List (CallsEv Msg)} {own : Nat → List (Inc Msg)}

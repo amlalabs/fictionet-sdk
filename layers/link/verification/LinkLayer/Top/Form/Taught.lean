@@ -53,16 +53,6 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : ArrayL
     LinkLearn.learned_of_table ⟨LinkCoherent.of_stateInv inv, inv.nb_nodup⟩ s.now address mac
   cases Library.ok_inj (returned.symm.trans ran)
   refine ⟨learned, ?_⟩
-  suffices taught : out = s ∨
-      StateInv c out { q with
-        arp := { q.arp with table := taughtTable q.arp.table address mac s.now }
-        failed4 := q.failed4.filter fun row => decide (row.1 ≠ bytes4 address) } from
-    taught.imp_right fun taught => by
-      simpa [_root_.Link.Station.State.unansweredAfter, _root_.Link.Station.State.learns,
-        _root_.Link.Eth.etherTypeIPv4, taughtTable, taughtState, bne,
-        beq_eq_decide] using
-        record_arp_learning taught { q.arp with table := [] } (bytes4 address) s.now.val
-          (inv.clock_eq.symm.trans taught.clock_eq) rfl
   obtain ⟨isGroup, read, _⟩ := LinkStationSend.ok_of_spec
     (LinkStationSend.arp_group4_spec Mem s s.ipv4_broadcasts.to_slice rfl address)
   cases isGroup with
@@ -80,7 +70,7 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : ArrayL
     obtain ⟨next, learned, _, kept, _⟩ := insert_keeps_stateInv dropped address mac (insert := .Yes) nofun .No read held
       fun entry member => of_decide_eq_true (List.mem_filter.mp member).2
     cases (Library.ok_pair_inj (learned.symm.trans ran)).2
-    exact .inr (by simpa [taughtTable, bne, beq_eq_decide] using kept)
+    exact .inr (by simpa [taughtState, taughtTable, bne, beq_eq_decide] using kept)
   · obtain ⟨row, member, named, resolved, lives⟩ : ∃ n ∈ s.neighbours.val, n.address = address ∧
         n.kept = .Resolved ∧ s.now.val < n.until.val := by
       by_contra none_
@@ -131,19 +121,17 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : ArrayL
       rw [clock] at taught
       have nativeClock : out.now = s.now := by rw [post.frame]
       have used : row ∈ s.neighbours.val ∧ row.kept ≠ .Empty := ⟨member, by rw [resolved]; nofun⟩
-      simpa [bne, beq_eq_decide] using taught.hold_ended address
+      have counted : StateInv c out { taughtState q address mac s.now with failed4 := q.failed4 } := by
+        simpa [_root_.Link.Station.State.unansweredAfter, _root_.Link.Station.State.learns,
+          _root_.Link.Eth.etherTypeIPv4, taughtTable, taughtState, bne, beq_eq_decide, clock] using
+          record_arp_learning taught { q.arp with table := [] } (bytes4 address) s.now.val
+            (congrArg UScalar.val nativeClock.symm) rfl
+      simpa [taughtState, bne, beq_eq_decide] using counted.hold_ended address
         (fun other found same => by
           obtain ⟨before, there, kept⟩ := post.failures_kept other found
           rw [nativeClock, ← kept]
           exact inv.no_failed_of_used used.1 used.2 there ((congrArg (·.address) kept).trans (same.trans named.symm)))
-        fun other found pending counted same => by
-          have newEntry : (⟨0x0800, bytes4 address, mac.val.map _root_.Link.ofWire⟩, s.now.val) ∈
-              taughtTable q.arp.table address mac s.now :=
-            List.mem_append_right _ (List.mem_singleton_self _)
-          have past := taught.nb_arp_waiting other found pending counted _ newEntry (by rw [same])
-          have keep : 0 < out.keep_ms.val := by rw [taught.keep_ms_eq, LinkEffect.keep_ms_eq]; decide
-          rw [nativeClock] at past
-          omega
+        fun e member => of_decide_eq_true (List.mem_filter.mp member).2
     · unfold taughtTable
       rw [List.map_append, List.nodup_append]
       refine ⟨spa_sublist _ inv.table_nodup, List.nodup_singleton _, fun x hx y hy heq => ?_⟩

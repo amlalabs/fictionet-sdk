@@ -243,40 +243,8 @@ inductive UdpStatusRead (udp : sockets.UdpMemory UM UE U P Rows Addr) (us : UdpS
           payload_recv_capacity := us.queue_bytes, payload_send_capacity := us.queue_bytes
           send_queue := sent, recv_queue := held })
 
-theorem udp_status_of_run {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks}
-    {handle : sockets.UdpHandle} {answer : core.result.Result sockets.udp.UdpStatus sockets.InvalidHandle}
-    (ran : sockets.udp_calls.UdpSockets.status udp us handle = ok answer) :
-    UdpStatusRead udp us handle answer := by
-  unfold sockets.udp_calls.UdpSockets.status at ran
-  obtain ⟨found, rowOf, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Err _ =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
-    unfold core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual at ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain rfl := Library.ok_inj ran
-    exact .stale rowOf
-  | Ok slot =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
-    obtain ⟨status, read, ran⟩ := Library.bind_ok_inv ran
-    obtain rfl := Library.ok_inj ran
-    unfold sockets.udp_calls.UdpSockets.status_at at read
-    obtain ⟨place, rowAt, read⟩ := Library.bind_ok_inv read
-    cases place with
-    | none =>
-      obtain ⟨_, _, read⟩ := Library.bind_ok_inv read
-      obtain rfl := Library.ok_inj read
-      exact .missing slot rowOf rowAt _ ⟨rfl, rfl, rfl, rfl, rfl⟩
-    | some row =>
-      obtain ⟨sent, sendQueue, read⟩ := Library.bind_ok_inv read
-      obtain ⟨held, receiveQueue, read⟩ := Library.bind_ok_inv read
-      obtain rfl := Library.ok_inj read
-      exact .read slot row sent held rowOf rowAt sendQueue receiveQueue
-
 #print axioms udp_send_slice_refused_of_run
 #print axioms udp_set_options_of_run
 #print axioms udp_take_error_of_run
 #print axioms udp_options_of_run
-#print axioms udp_status_of_run
-
 end StackGlue.Poll

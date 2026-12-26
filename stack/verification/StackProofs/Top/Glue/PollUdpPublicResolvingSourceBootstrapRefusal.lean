@@ -21,14 +21,14 @@ variable {UM U P Rows Addr : Type}
 
 theorem bootstrapUdp_refused {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem) {n : Usize}
     {u u' : Udp UM U P Rows Addr} {entries : List BootstrapUdpTracked} (table : BootstrapUdpTable mem n u entries)
-    {t : BootstrapUdpTracked} (here : t ∈ entries) (head : t.pos = 0) {now : U64} {fits : Bool}
+    {t : BootstrapUdpTracked} (here : t ∈ entries) (head : t.pos = 0) {fits : Bool}
     (size : ∀ row es met pay m, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows t.occ.slot = ok (some row) →
       UdpTxView mem row.tx es met pay → es[0]? = some m →
         fits_family m.remote m.len u.size4_max u.size6_max = ok fits)
     {report : fictionet_core.layer.Pulled (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
       fictionet_interface_datagrams.IcmpMessage)}
     {a : AddressLists} (reads : ReadsAs mem.AddressListInst u.addresses a)
-    (ran : Udp.unsendable mem u t.occ.slot now = ok (report, u')) :
+    (ran : Udp.unsendable mem u t.occ.slot = ok (report, u')) :
     report = .Up (.Unsent t.occ.slot (if fits then .SourceNotLocal else .DoesNotFit) (.V4 t.occ.remote)) ∧
       u' = { u with rows := u'.rows } ∧ BootstrapUdpTable mem n u' (bootstrapUdpPopped t.occ.slot entries) := by
   have laws := storage.rows

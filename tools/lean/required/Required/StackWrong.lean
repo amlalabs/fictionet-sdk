@@ -9,6 +9,7 @@ import StackProofs.Acceptance.WrongFirstHop
 import StackProofs.Acceptance.WrongSendRefused
 import StackProofs.Acceptance.WrongEcho
 import StackProofs.Acceptance.WrongKept
+import StackProofs.Acceptance.WrongSource
 import StackProofs.Acceptance.WrongListen
 import StackProofs.Acceptance.WrongJumboFragment
 import StackProofs.Acceptance.WrongOldRoute
@@ -119,3 +120,5 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.large_refusal_refuted
   StackAccept.kept_refuted
   StackAccept.waits_for_hop
+  StackAccept.far_source_refuted
+  StackAccept.zero_source_refuted

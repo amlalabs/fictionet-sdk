@@ -68,7 +68,7 @@ theorem retained_selectedHead_lost_refusal_replay
       RetainedSendAllowed (sendFactsOf cNew q.host.ports q.host.bootstrap ps.request) ps.taken
         (.refused .sourceNotLocal) := by
   obtain ⟨_, sPull, hPull, _⟩ :=
-    retained_unavailable_named_outcomes mem hM hRows h hEnt (Or.inl rfl) hNz hCheck hSource hFits
+    retained_unavailable_named_outcomes mem hM hRows h hEnt (Or.inl rfl) hCheck hSource hFits
   obtain ⟨_, ent⟩ := h.entry
   have absent := (checkOf_unchecked_iff_not_mem_hostAddressesOf h.config.cfg_ok hNz).mp hCheck
   exact ⟨⟨sPull, hPull⟩, fun _ =>
@@ -128,9 +128,9 @@ theorem retained_selectedHead_unfit_refusal_replay
         exact retained_ordinaryHeld_unfit_outcomes mem hM hRows h hEnt hUnfit
     | ordinaryHeldImplicitDrift o hEnt =>
         exact retained_ordinaryHeld_unfit_outcomes mem hM hRows h hEnt hUnfit
-    | ordinaryLost o hEnt hNz _ _ hCheck hSource _ =>
+    | ordinaryLost o hEnt _ _ _ hCheck hSource _ =>
         simpa [answerOf] using
-          retained_unavailable_named_outcomes mem hM hRows h hEnt hCheck.2 hNz hCheck.1 hSource hUnfit
+          retained_unavailable_named_outcomes mem hM hRows h hEnt hCheck.2 hCheck.1 hSource hUnfit
   · have hModelUnfit : ¬ Udp.Host.SendFits
         (sendFactsOf cNew q.host.ports q.host.bootstrap ps.request) ps.request := by
       intro hFit
@@ -290,13 +290,5 @@ theorem retained_selectedHead_revoked_resolution_replay
   obtain ⟨⟨_, sPull, hPull, _⟩, hStep⟩ :=
     retained_selectedHead_revoked_refusal_replay h hM hRows hEnt hRev hFits hSending
   exact ⟨sPull, hPull, hEvent ▸ hStep⟩
-
-#print axioms retained_selectedHead_fits_rfc
-#print axioms retained_selectedHead_lost_refusal_replay
-#print axioms retained_selectedHead_implicit_drift_boundary
-#print axioms retained_selectedHead_unfit_refusal_replay
-#print axioms retained_selectedHead_revoked_refusal_replay
-#print axioms retained_selectedHead_unfit_resolution_replay
-#print axioms retained_selectedHead_revoked_resolution_replay
 
 end StackGlue.Poll

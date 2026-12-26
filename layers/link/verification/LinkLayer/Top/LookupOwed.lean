@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Pull
+import LinkLayer.Lemmas.Arp.Clock
 import LinkLayer.Lemmas.Progress.Weight
 import LinkLayer.Lemmas.ReadySteps
 import LinkLayer.Top.OpenLookup
@@ -22,10 +23,12 @@ variable {a b : ArrayLink} {address : U32} {now : U64}
 def RowOpen (link : ArrayLink) (address : U32) : Prop :=
   ∃ row ∈ link.neighbours.val, isPending row.kept ∧ row.address = address
 
-/-- The row of `address` is open, or Link owes IP a notice; and the queue and the table are in order. -/
+/-- The row of `address` is open, or Link owes IP a notice; the queue and the table are in order, and Link has an address
+to ask from. -/
 structure LookupOwed (link : ArrayLink) (address : U32) : Prop where
   ready : LinkReady link
   table : LinkCoherent link ∧ Distinct link
+  addressed : 0 < link.addresses_len.val
   owed : 0 < link.owed_up_len.val ∨ RowOpen link address
 
 /-- One row written that stays open if it was, for its own address. -/
@@ -88,27 +91,36 @@ private theorem LookupOwed.writeRequest {out out' : Slice U8} (held : LookupOwed
     exact held.owed_of (congrArg (·.val) (other last).keeps.owed_up_len).ge
       (·.written here written fun _ => ⟨rfl, rfl⟩)
 
-/-- Every step of a call keeps the lookup, but an ARP packet and the notice IP takes. -/
-theorem lookupOwedKeeper : Keeper (LookupOwed · address) (fun _ => False) False where
-  unch held same step := ⟨step.ready held.ready, neighbourReadyKeeper.unch held.table same step,
+private theorem addressedKeeper : Keeper (fun s => 0 < s.addresses_len.val) (moved := False) :=
+  addressKeeper fun same old => old.trans_eq (congrArg (·.2.val) same).symm
+
+/-- Every step of a call keeps the lookup, but an ARP packet, the notice IP takes and new addresses. -/
+theorem lookupOwedKeeper : Keeper (LookupOwed · address) (fun _ => False) False False where
+  unch held same step := ⟨step.ready held.ready, neighbourReadyKeeper.unch held.table same (step.mono False.elim),
+    addressedKeeper.unch held.addressed same step,
     held.owed_of step.notices (rowOpen_of_rows same.1)⟩
-  dfs {a b _ _} held ran := ⟨linkReadyKeeper.dfs held.ready ran, neighbourReadyKeeper.dfs held.table ran, by
+  dfs {a b _ _} held ran := ⟨linkReadyKeeper.dfs held.ready ran, neighbourReadyKeeper.dfs held.table ran,
+    addressedKeeper.dfs held.addressed ran, by
     cases (destination_for_send_effect Mem _ _ _).mp ran with
     | kept => exact held.owed
     | remembered _ _ remember => cases (remember_neighbour_effect Mem _ _ _).mp remember; exact held.owed⟩
-  resolve4 held clock ran := ⟨linkReadyKeeper.resolve4 held.ready clock ran, neighbourReadyKeeper.resolve4 held.table clock ran, by
+  resolve4 held clock ran := ⟨linkReadyKeeper.resolve4 held.ready clock ran, neighbourReadyKeeper.resolve4 held.table clock ran,
+    addressedKeeper.resolve4 held.addressed clock ran, by
     refine held.owed_of (congrArg (·.val) (resolve4_notices ran)).ge ?_
     obtain ⟨-, rows | ⟨_, _, _, here, wrote, open_, named, own⟩⟩ := resolve4_rows held.table ran
     · exact rowOpen_of_rows rows
     · exact (·.written here wrote fun was => ⟨open_, named.trans (own was).1.symm⟩)⟩
-  requestHeader {a b o} held ran := ⟨linkReadyKeeper.requestHeader held.ready ran, neighbourReadyKeeper.requestHeader held.table ran, by
+  requestHeader {a b o} held ran := ⟨linkReadyKeeper.requestHeader held.ready ran, neighbourReadyKeeper.requestHeader held.table ran,
+    addressedKeeper.requestHeader held.addressed ran, by
     cases (request_header_effect Mem a o b).mp ran with
     | early _ => exact held.owed
     | scanned _ failed scan =>
       exact (held.failDueArp failed).imp (·.trans_eq (congrArg (·.owed_up_len.val) scan.frame).symm)
         (rowOpen_of_rows (congrArg (·.neighbours) scan.frame))⟩
-  writeRequest held ran := ⟨linkReadyKeeper.writeRequest held.ready ran, neighbourReadyKeeper.writeRequest held.table ran, held.writeRequest ran⟩
+  writeRequest held ran := ⟨linkReadyKeeper.writeRequest held.ready ran, neighbourReadyKeeper.writeRequest held.table ran,
+    addressedKeeper.writeRequest held.addressed ran, held.writeRequest ran⟩
   failDueArp held clock ran := ⟨linkReadyKeeper.failDueArp held.ready clock ran, neighbourReadyKeeper.failDueArp held.table clock ran,
+    addressedKeeper.failDueArp held.addressed clock ran,
     held.failDueArp ran⟩
   arp heard _ _ := heard.elim
   notice took _ _ := took.elim
@@ -143,11 +155,19 @@ theorem RowsDue.rests (due : RowsDue a) (addressed : 0 < a.addresses_len.val) {n
   exact (soon.trans_le (due addressed n row open_)).trans_le (Nat.min_le_left _ _)
 
 /-- Until Link's wake the lookup waits. -/
-theorem LookupOwed.waits (held : LookupOwed a address) (due : RowsDue a) (addressed : 0 < a.addresses_len.val)
-    (free : a.deferred ≠ .At a.now) {wake t : U64}
+theorem LookupOwed.waits (held : LookupOwed a address) (due : RowsDue a) (free : a.deferred ≠ .At a.now) {wake t : U64}
     (wakes : linkLayer.wake a = ok wake) (soon : t.val < wake.val) : Waits4 a address t := by
   obtain ⟨-, none_, timer, -⟩ := link_quiet free wakes soon
   obtain ⟨n, row, open_, named⟩ := held.owed.resolve_left (by omega)
-  exact .inl ⟨n, row, open_, named, due.rests addressed row open_ timer⟩
+  exact .inl ⟨n, row, open_, named, due.rests held.addressed row open_ timer⟩
+
+/-- Link names a time to wake at while IP is to hear of the end of a lookup. -/
+theorem LookupOwed.wakes (held : LookupOwed a address) (due : RowsDue a) (free : a.deferred ≠ .At a.now) {wake : U64}
+    (wakes : linkLayer.wake a = ok wake) : wake.val < U64.max := by
+  by_contra never
+  obtain ⟨-, none_, timer, -⟩ := link_quiet (past := U64.max - 1) free wakes (by scalar_tac)
+  obtain ⟨n, row, open_, -⟩ := held.owed.resolve_left (by omega)
+  have := (due held.addressed n row open_).trans (Nat.min_le_right _ _)
+  omega
 
 end LinkLayerTop

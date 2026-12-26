@@ -65,11 +65,11 @@ theorem bootstrapUdp_refused_retires_ordinal {UM U P Rows Addr : Type}
     {before after : Udp UM U P Rows Addr} {entries : List BootstrapUdpTracked}
     {positions : List (Option BootstrapUdpOrdinal)} {t : BootstrapUdpTracked}
     (table : BootstrapUdpTable mem n before entries) (aligned : BootstrapUdpOrdinalAligned positions entries)
-    (here : t ∈ entries) (head : t.pos = 0) {now : U64}
+    (here : t ∈ entries) (head : t.pos = 0)
     {report : fictionet_core.layer.Pulled (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
       fictionet_interface_datagrams.IcmpMessage)}
     {a : AddressLists} (reads : ReadsAs mem.AddressListInst before.addresses a)
-    (run : Udp.unsendable mem before t.occ.slot now = ok (report, after)) :
+    (run : Udp.unsendable mem before t.occ.slot = ok (report, after)) :
     ∃ (fits : Bool) (row : Socket U P) (es : List Meta) (met : Slice Meta) (pay : Slice U8) (m : Meta) (id : Nat),
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before.rows t.occ.slot = ok (some row) ∧
       UdpTxView mem row.tx es met pay ∧ es[0]? = some m ∧ BootstrapUdpEntry t.occ t.check pay.val m ∧
@@ -101,8 +101,5 @@ theorem bootstrapUdp_refused_retires_ordinal {UM U P Rows Addr : Type}
   refine ⟨fits, row, es, met, pay, m, id, read, view, at_, entry, actual, reported, frame, nextTable, identified,
     fun j occ atJ sameSlot => unique j occ 0 atJ sameSlot head.symm, aligned.popped _, ?_, List.length_map _, fun _ => List.getElem?_map⟩
   simp [List.getElem?_map, identified, BootstrapUdpOrdinal.afterHead]
-
-#print axioms BootstrapUdpOrdinalAligned.queued_id
-#print axioms bootstrapUdp_refused_retires_ordinal
 
 end StackGlue.Poll

@@ -206,8 +206,4 @@ theorem udpSockets_send_written_after_refuse_last_invalidCount
   exact ⟨moved, after, refuse, readMoved, count, keepsOther, placeZero, rejects, rows,
     es', entry', ref', at', by rw [cleared]⟩
 
-#print axioms udpSockets_second_send_room_replaces_pending
-#print axioms udpSockets_send_written_invalidCount_iff_placement_mismatch
-#print axioms udpSockets_send_written_after_refuse_last_invalidCount
-
 end StackGlue.Poll

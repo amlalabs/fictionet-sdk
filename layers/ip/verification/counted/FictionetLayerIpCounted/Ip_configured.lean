@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.Ip_configured
 import all FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIpCounted.Host_mtu6
+public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
 public import FictionetLayerIpCounted.payload_limits
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -33,11 +34,14 @@ def Ip.configured
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
-  let (i, _) ← payload_limits self.host.config.mtu
+  let self1 ←
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+      memoryMemoryInst self
+  let (i, _) ← payload_limits self1.host.config.mtu
   let i1 ←
     Host.mtu6 memoryMemoryInst
       {
-        self.host
+        self1.host
           with
           last4 := (0#u32, none),
           last6 := (0#u128, 0#u128, none),
@@ -49,11 +53,11 @@ def Ip.configured
   let (_, i2) ← payload_limits i1
   _root_.Counted.C.pure
     {
-      self
+      self1
         with
         host :=
           {
-            self.host
+            self1.host
               with
               last4 := (0#u32, none),
               last6 := (0#u128, 0#u128, none),
@@ -78,6 +82,7 @@ theorem Ip.configured.up
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
     Up (fictionet_layer_ip.Ip.configured memoryMemoryInst self) (Ip.configured memoryMemoryInst self) := by
+  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked.up
   have := @fictionet_layer_ip.Counted.payload_limits.up
   have := @fictionet_layer_ip.Counted.Host.mtu6.up
   unfold fictionet_layer_ip.Ip.configured Ip.configured
@@ -96,6 +101,7 @@ theorem Ip.configured.down
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
     Down (fictionet_layer_ip.Ip.configured memoryMemoryInst self) (Ip.configured memoryMemoryInst self) := by
+  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked.down
   have := @fictionet_layer_ip.Counted.payload_limits.down
   have := @fictionet_layer_ip.Counted.Host.mtu6.down
   unfold fictionet_layer_ip.Ip.configured Ip.configured

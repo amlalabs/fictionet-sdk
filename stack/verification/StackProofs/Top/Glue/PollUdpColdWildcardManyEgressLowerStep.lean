@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerPrepare
-import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerFrame
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerHistory
 
 /-! # One native lower step on the reached Link and IP state -/

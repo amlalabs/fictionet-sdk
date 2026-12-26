@@ -5,7 +5,7 @@ use fictionet_core::Address;
 use fictionet_core::layer::Rows;
 use fictionet_interface_datagrams::DfMode;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRefusal, BindRequest};
-use fictionet_layer_udp::{Entry, Meta, SourceCheck, bootstrap_send};
+use fictionet_layer_udp::{Bootstrap, Entry, Meta, SourceCheck, bootstrap_send};
 
 use super::udp::{
     BindError, Pending, UdpError, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError,
@@ -200,7 +200,13 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     /// source the host does not hold now, or one left to a host with no
     /// address of its family now, is refused (`unheld`), and so is 0.0.0.0
     /// to any address but the limited broadcast one (`bootstrap_send`). A
-    /// send that names no source goes from the one chosen here (`sourced`).
+    /// send that leaves its source to the host goes from the one chosen here
+    /// (`sourced`).
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the call fused in the caller's loop"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn ends_now<const R: usize, const MB: usize>(
         &self,
         stack: &Stack<R, MB>,
@@ -213,7 +219,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         let Some(row) = self.udp.rows.row(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        let to = sourced(stack, row.address, to);
+        let to = sourced(stack, row.address, row.bootstrap, to);
         let (local, remote, source) = ends_of(row, &to, len, limits)?;
         let refused = if matches!(source, SourceCheck::Unspecified) {
             !bootstrap_send(row.bootstrap, &local, &remote)
@@ -475,41 +481,65 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     }
 }
 
-/// Whether a datagram from `local` names a source the host does not hold
-/// now, or leaves the source to an interface with no address of its family
-/// now, whatever the socket last checked (RFC 1122 section 3.3.4.2). An IPv6
-/// address is the interface's once the link has assigned it (RFC 4862
-/// section 5.4), at once on a link that tests none. Such a send is refused at
-/// the call, as Linux refuses it.
-#[cold]
-#[inline(never)]
+/// Whether the host has no source for a datagram from `local`, as `sourced`
+/// left it: it is unspecified, so the host holds no address of its family, or
+/// it is an address the host does not hold now, whatever the socket last
+/// checked (RFC 1122 section 3.3.4.2). Such a send is refused at the call, as
+/// Linux refuses it.
 fn unheld<const R: usize, const MB: usize>(stack: &Stack<R, MB>, local: &Address) -> bool {
-    if unspecified(*local) {
-        match *local {
-            Address::V4(_) => stack.sources().0 == 0,
-            Address::V6(_) => stack.link.nd.assigned_source() == 0,
-        }
-    } else {
-        !stack.holds_source(local)
+    unspecified(*local) || !stack.holds_source(local)
+}
+
+/// The source `to` names. A send that names `::` names none (RFC 3542
+/// section 6.2).
+const fn named(to: &UdpTo) -> Option<Address> {
+    match to.remote.address {
+        Address::V4(_) => to.local,
+        Address::V6(_) => match to.local {
+            Some(Address::V6(o)) => {
+                if u128::from_be_bytes(o) == 0 {
+                    None
+                } else {
+                    to.local
+                }
+            }
+            _ => to.local,
+        },
     }
 }
 
-/// `to`, with its source chosen when neither it nor `bound`, the socket's
-/// address, names one: of the addresses the host holds now, the one for that
-/// destination (RFC 1122 sections 3.3.4.3 and 4.1.3.5, RFC 6724 section 5),
-/// if it holds one of the family. It is chosen once, at the call, as Linux
-/// chooses it in `sendmsg`.
-#[inline(never)]
-fn sourced<const R: usize, const MB: usize>(
-    stack: &Stack<R, MB>,
-    bound: Option<Address>,
-    to: &UdpTo,
-) -> UdpTo {
-    if to.local.is_some() || bound.is_some() {
-        return *to;
+/// Whether `to`, sent from a socket bound to `bound`, leaves its source to the
+/// host: it names none and `bound` is none, or it names 0.0.0.0 without the
+/// permission to send from there. An unspecified address of the other family
+/// is not left to the host: `ends_of` refuses it.
+const fn left_to_host(bound: Option<Address>, permission: Bootstrap, to: &UdpTo) -> bool {
+    match to.local {
+        None => bound.is_none(),
+        Some(Address::V6(_)) => false,
+        Some(Address::V4(o)) => match to.remote.address {
+            Address::V6(_) => false,
+            Address::V4(_) => match permission {
+                Bootstrap::Off => u32::from_be_bytes(o) == 0,
+                Bootstrap::Acquiring => false,
+            },
+        },
     }
+}
+
+/// Of the addresses the host holds now, the one to send to `remote` from (RFC
+/// 1122 sections 3.3.4.3 and 4.1.3.5, RFC 6724 section 5), if it holds one of
+/// the family.
+#[allow(
+    clippy::inline_always,
+    reason = "keeps the send fused in the caller's loop"
+)]
+#[cfg_attr(not(feature = "small"), inline(always))]
+fn chosen<const R: usize, const MB: usize>(
+    stack: &Stack<R, MB>,
+    remote: Address,
+) -> Option<Address> {
     let host = &stack.ip.host;
-    let local = match to.remote.address {
+    match remote {
         Address::V4(o) => {
             let remote = u32::from_be_bytes(o);
             match fictionet_layer_ip::select_source4(&host.v4, host.v4_len, remote) {
@@ -521,6 +551,34 @@ fn sourced<const R: usize, const MB: usize>(
             Some(source) => Some(Address::V6(source.to_be_bytes())),
             None => None,
         },
+    }
+}
+
+/// `to`, sent from a socket bound to `bound`, with its source `chosen` when it
+/// leaves it to the host and the host has one. It is chosen once, at the call,
+/// as Linux chooses it in `sendmsg`.
+#[allow(
+    clippy::inline_always,
+    reason = "keeps the send fused in the caller's loop"
+)]
+#[cfg_attr(not(feature = "small"), inline(always))]
+fn sourced<const R: usize, const MB: usize>(
+    stack: &Stack<R, MB>,
+    bound: Option<Address>,
+    permission: Bootstrap,
+    to: &UdpTo,
+) -> UdpTo {
+    let named = UdpTo {
+        remote: to.remote,
+        local: named(to),
+    };
+    let local = if left_to_host(bound, permission, &named) {
+        match chosen(stack, to.remote.address) {
+            Some(source) => Some(source),
+            None => named.local,
+        }
+    } else {
+        named.local
     };
     UdpTo {
         remote: to.remote,

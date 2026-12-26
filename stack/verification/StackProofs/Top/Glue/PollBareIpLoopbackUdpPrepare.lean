@@ -15,17 +15,6 @@ private abbrev payloadRead := mem.coreconvertAsRefSelf_PayloadSliceU8Inst
 private abbrev payloadWrite := mem.coreconvertAsMutSelf_PayloadSliceU8Inst
 private abbrev localIp := addresses.Address.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address)
 
-theorem bare_ip_loopback_resolve_ipv4 (m : Meta) (source4 : U32) (source6 : U128)
-    (localAddr : m.local = .V4 (Array.repeat 4#usize 0#u8))
-    (source : source4 = bareIpLoopbackCidr.address) :
-    resolved m.local source4 source6 = ok localIp := by
-  have wildcard : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by
-    apply UScalar.eq_of_val_eq
-    rw [CodecMeaning.u32_from_be_bytes]
-    decide
-  rw [localAddr, source]
-  simp [resolved, wildcard, addresses.Address.v4, lift]
-
 /-- The header request from a prepared loopback datagram, including the UDP header length. -/
 def bareIpLoopbackUdpHeader (len : Usize) (hop : Option U8) (df : fictionet_interface_datagrams.DfMode) :
     layer.Header (fictionet_interface_datagrams.IpSend U32 Unit) :=
@@ -43,11 +32,10 @@ theorem bare_ip_loopback_udp_prepare (u : AppVecUdpState) (a b : Row)
     (rows : u.rows.slice.val = [a, b]) (emptyB : b.tx.len = 0#usize)
     (view : UdpQueue.View metaRead payloadRead a.tx [m] met pay)
     (noError : u.send_error = none) (idle : u.deferred_at = core.num.U64.MAX)
-    (source : u.source4 = bareIpLoopbackCidr.address)
+    (src : resolved m.local u.source4 u.source6 = ok localIp)
     (sizes : u.size4_max = 1480#usize ∧ u.size6_max = 1460#usize)
     (port : U16) (hop : Option U8) (df : fictionet_interface_datagrams.DfMode)
     (held : m.entry = .Outbound port .Held 0#u8 hop df)
-    (localAddr : m.local = .V4 (Array.repeat 4#usize 0#u8))
     (remote : m.remote = localIp) (lenBound : m.len.val ≤ 1472) :
     ∃ len : Usize,
       len.val = 8 + m.len.val ∧
@@ -64,7 +52,6 @@ theorem bare_ip_loopback_udp_prepare (u : AppVecUdpState) (a b : Row)
   have fits : fits_family localIp m.len u.size4_max u.size6_max = ok true := by
     rw [← remote, sizes.1, sizes.2]
     exact bare_ip_loopback_ipv4_fits m _ remote lenBound
-  have src := bare_ip_loopback_resolve_ipv4 m u.source4 u.source6 localAddr source
   have room : HEADER.val + m.len.val ≤ Usize.max := by
     rw [UdpLayerSend.header_val]
     scalar_tac

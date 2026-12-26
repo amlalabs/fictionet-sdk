@@ -111,7 +111,6 @@ theorem udp_arrive_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {tick r
   | transport rec => exact udp_take_txMonotone law rec
   | error _ _ => exact .of_rows_eq rfl
   | probe_due => exact .refl u
-
 theorem udp_clear_deferred_txMonotone (law : RowsLawful RowsInst) {u next : Udp}
     (hRead : ∃ n, (RowsInst).count u.rows = ok n)
     (run : Udp.clear_deferred mem u = ok next) :
@@ -146,7 +145,6 @@ theorem udp_unblocked_txMonotone (law : RowsLawful RowsInst) {u next : Udp}
   split at run
   · exact udp_clear_deferred_txMonotone law hRead run
   · cases Library.ok_inj run; exact .refl u
-
 theorem udp_refuse_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {slot : Usize}
     (run : Udp.refuse mem u slot = ok next) :
     UdpRowsTxEmptyMonotone mem u next := by
@@ -235,7 +233,6 @@ theorem udp_check_sources_txMonotone (law : RowsLawful RowsInst) {u next : Udp}
   cases Library.ok_inj run
   exact (check_sources_loop_txMonotone law s4 u.source6 u.addresses n u u.rows 0#usize out hLoop).trans
     (.of_rows_eq rfl)
-
 private theorem udp_deferred_chosen_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {tick : U64}
     (run : Udp.deferred_chosen mem u tick = ok next) :
     UdpRowsTxEmptyMonotone mem u next := by
@@ -290,21 +287,19 @@ theorem udp_pull_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {tick : U
     obtain ⟨_, rfl, _⟩ | ⟨slot, m, _, first, _, verdict⟩ := left
     · exact picked
     refine picked.trans ?_
-    obtain ⟨_, _, _, _, wait⟩ | ⟨_, _, mid, rows, _, _, drop, again, rfl⟩ :=
+    obtain ⟨_, _, mid, rows, _, _, drop, again, rfl⟩ :=
       udp_unsendable_head ((UdpLayerSim.first_copy_ok mem _ _ _).mpr first) verdict
-    · exact (UdpRowsTxEmptyMonotone.of_rows_eq (u := sel) (u' := { sel with chosen := slot }) rfl).trans
-        (udp_deferred_chosen_txMonotone law wait)
-    · have hRecMono : ∀ {u0 : Udp} {r0 : Rows}, UdpLayerSim.Rechecked mem u0 slot r0 →
-          UdpRowsTxEmptyMonotone mem u0 { u0 with rows := r0 } := by
-        intro u0 r0 hr
-        cases hr with
-        | none hRow => rw [law.2.2.2 _ _ _ hRow]; exact .refl u0
-        | some hRow hChk =>
-          exact .of_write_tx_mono law hRow
-            (fun h0 => (PrefixUdp.checked_source_keeps_tx (mem := mem) hChk).trans h0)
-      cases drop with
-      | kept => exact hRecMono again
-      | dropped hRef => exact (udp_refuse_txMonotone law hRef).trans (hRecMono again)
+    have hRecMono : ∀ {u0 : Udp} {r0 : Rows}, UdpLayerSim.Rechecked mem u0 slot r0 →
+        UdpRowsTxEmptyMonotone mem u0 { u0 with rows := r0 } := by
+      intro u0 r0 hr
+      cases hr with
+      | none hRow => rw [law.2.2.2 _ _ _ hRow]; exact .refl u0
+      | some hRow hChk =>
+        exact .of_write_tx_mono law hRow
+          (fun h0 => (PrefixUdp.checked_source_keeps_tx (mem := mem) hChk).trans h0)
+    cases drop with
+    | kept => exact hRecMono again
+    | dropped hRef => exact (udp_refuse_txMonotone law hRef).trans (hRecMono again)
 
 theorem udp_pull_run_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {tick : U64}
     (hRead : ∃ n, (RowsInst).count u.rows = ok n) (steps : UdpPullRun mem tick u next) :
@@ -327,7 +322,6 @@ theorem udp_error_drain_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {n
     have h1 := udp_pull_txMonotone law hRead hP
     obtain ⟨n, hn⟩ := hRead
     exact h1.trans (ih ⟨n, h1.1.trans hn⟩)
-
 theorem udp_prepare_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {now : U64}
     {o : Option (layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))}
     (hRead : ∃ n, (RowsInst).count u.rows = ok n)
@@ -539,18 +533,5 @@ theorem UdpSocketsPollFrame.noted {udp : sockets.UdpMemory UM UE U P Rows Addr}
   first.trans (after.frame .refl .trans (udp_note_error_pollFrame entries))
 
 end SocketFrame
-
-#print axioms udp_take_txMonotone
-#print axioms udp_arrive_txMonotone
-#print axioms udp_unblocked_txMonotone
-#print axioms udp_failed_v6_txMonotone
-#print axioms udp_check_sources_txMonotone
-#print axioms udp_pull_txMonotone
-#print axioms udp_prepare_txMonotone
-#print axioms udp_emit_txMonotone
-#print axioms udp_deferred_txMonotone
-#print axioms udp_waiting_for_v6_txMonotone
-#print axioms udp_unsent_txMonotone
-#print axioms UdpSocketsPollFrame.preserves_tableInv
 
 end StackGlue.Poll

@@ -135,37 +135,6 @@ theorem ended_does_not_change_ordinary_refusal (f : Udp.Host.SendFacts)
       exact ⟨a, ha, fun hOk => hNotOk ((ended_does_not_change_ordinary_sourceOk f a req.destination (hNonZero a ha)).mp hOk)⟩
   | doesNotFit | noSourceAddress | familyMismatch | portNotSenders | bufferFull | optionsUnsupported => rfl
 
-/-- Native `Udp.awaits_source` is unconditionally `false` for every accepted
-ordinary send (whose stored source `m.local` is nonzero). -/
-theorem accepted_ordinary_never_awaits_source {UM U P Rows Addr : Type}
-    (mem : memory.Memory UM U P Rows Addr) (s : Udp UM U P Rows Addr)
-    (m : Meta) (hZero : (toAddress m.local).zero = false) :
-    Udp.awaits_source mem s m = ok false := by
-  unfold Udp.awaits_source
-  cases hl : m.local with
-  | V4 a =>
-    have hNe : core.num.U32.from_be_bytes a ≠ 0#u32 := by
-      intro hEq
-      have h0 : (toAddress (.V4 a)).zero = true := by
-        have hv : (core.num.U32.from_be_bytes a).val = 0 := by rw [hEq]; rfl
-        rw [CodecMeaning.u32_from_be_bytes, beNat_zero_iff] at hv
-        simpa [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets] using hv
-      rw [hl] at hZero; rw [h0] at hZero; cases hZero
-    cases hr : m.remote with
-    | V4 r => obtain ⟨fb, hfb, _⟩ := fits_family_ok (.V4 r) m.len s.size4_max s.size6_max; simp [lift, hNe, hfb]
-    | V6 r => obtain ⟨fb, hfb, _⟩ := fits_family_ok (.V6 r) m.len s.size4_max s.size6_max; simp [hfb]
-  | V6 a =>
-    have hNe : core.num.U128.from_be_bytes a ≠ 0#u128 := by
-      intro hEq
-      have h0 : (toAddress (.V6 a)).zero = true := by
-        have hv : (core.num.U128.from_be_bytes a).val = 0 := by rw [hEq]; rfl
-        rw [CodecMeaning.u128_from_be_bytes, beNat_zero_iff] at hv
-        simpa [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets] using hv
-      rw [hl] at hZero; rw [h0] at hZero; cases hZero
-    cases hr : m.remote with
-    | V4 r => obtain ⟨fb, hfb, _⟩ := fits_family_ok (.V4 r) m.len s.size4_max s.size6_max; simp [hfb]
-    | V6 r => obtain ⟨fb, hfb, _⟩ := fits_family_ok (.V6 r) m.len s.size4_max s.size6_max; simp [lift, hNe, hfb]
-
 end HistoricalClassification
 
 section ExistingRfcContinuations
@@ -625,7 +594,6 @@ end ProposedRetainedPermission
 #print axioms RetainedSendRel.of_witness
 #print axioms ended_does_not_change_ordinary_sourceOk
 #print axioms ended_does_not_change_ordinary_refusal
-#print axioms accepted_ordinary_never_awaits_source
 #print axioms sameWireSendFacts_of_sendFactsOf
 #print axioms sendFactReady_of_sendFactsOf
 #print axioms current_rfc_replay_unsent_of_send

@@ -4,6 +4,7 @@ import StackProofs.Top.Accept.DialSyns
 import StackProofs.Top.Accept.DraftsHeld
 import StackProofs.Top.Accept.ListensPassive
 import StackProofs.Top.Accept.PermitsHeld
+import StackProofs.Top.Accept.PermittedRows
 import StackProofs.Top.Accept.RoomsLent
 import StackProofs.Top.Accept.SettingReadsRun
 import StackProofs.Top.Accept.SettingsKept
@@ -54,6 +55,7 @@ structure StandsWith (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m
   answered : DialsAnswered s state g
   drafts : DraftsHeld state g r
   permits : PermitsHeld state g
+  permitted : PermittedRows state g
 
 theorem StandsWith.standsAt {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
     {g : Program} {r : Records} (stands : StandsWith o s n state m g r) : StandsAt o s n state g r :=

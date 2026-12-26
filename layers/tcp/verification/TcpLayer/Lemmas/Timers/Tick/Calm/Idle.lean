@@ -300,7 +300,7 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       unacked_retransmit_armed := fun inc ha hlt =>
         h.unacked_retransmit_armed inc (hback inc ha) hlt
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl hrd, fun _ => Or.inl hrd⟩
-      window_waits := fun inc ha => (h.window_waits inc (hback inc ha)).of_frame fun _ => hrd
+      window_waits := fun inc ha => (h.window_waits inc (hback inc ha)).of_frame (fun _ => hrd) (owes := fun _ => rfl)
       fin_queued_progress := fun _ _ _ => Or.inl hrd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl hrd
       text_kept := fun _ _ => .of_ready hrd

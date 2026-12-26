@@ -47,18 +47,19 @@ def Stack.holds_source
       fictionet_layer_ip.Host.holds6
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) self.ip.host i
-  let a := Array.repeat 4#usize 0#u32
-  let a1 := Array.repeat 4#usize 0#u128
-  let b ←
-    fictionet_layer_ip.Ip.any_ip
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-      R MB) self.ip
-  let b1 ←
+  if held
+  then ok true
+  else
+    let a := Array.repeat 4#usize 0#u32
+    let a1 := Array.repeat 4#usize 0#u128
+    let b ←
+      fictionet_layer_ip.Ip.any_ip
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) self.ip
     fictionet_layer_udp.holds
       (fictionet_layer_udp.memory.Addresses.Insts.Fictionet_layer_udpMemoryAddressList
       (Array.Insts.CoreConvertAsRefSlice Std.U32 4#usize)
       (Array.Insts.CoreConvertAsRefSlice Std.U128 4#usize)) 0#u32 0#u128
       { v4 := a, v6 := a1, any_ip := b } «local»
-  ok (held || b1)
 
 end fictionet_stack

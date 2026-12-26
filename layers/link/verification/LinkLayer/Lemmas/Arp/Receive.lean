@@ -399,7 +399,12 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             q1.failed4.filter (fun row => row.1 != bytes4 sender)
           else q1.failed4
         -- A pair in date ends the hold on its address
-        have settled : StateInv c s2 { q1_tbl1 with failed4 := failedAfter table1 } := by
+        have counted : StateInv c s2 { q1_tbl1 with
+            arp := { q1_tbl1.arp with unanswered := q1.arp.unansweredAfter (bytes4 sender) s.now.val table1 } } :=
+          record_arp_learning hinv_s2 q1.arp (bytes4 sender) s.now.val (hinv_s2.clock_eq : s.now.val = s2.now.val) rfl
+        have settled : StateInv c s2 { q1_tbl1 with
+            arp := { q1_tbl1.arp with unanswered := q1.arp.unansweredAfter (bytes4 sender) s.now.val table1 }
+            failed4 := failedAfter table1 } := by
           unfold failedAfter
           split
           · rename_i learned
@@ -411,15 +416,16 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 simp only [Bool.and_eq_true, beq_iff_eq, and_assoc] at facts
                 exact absurd facts.2.1 (unpaired1 decision entry member)
             obtain ⟨_, used, read⟩ := hmerge_t mergedNow
-            refine hinv_s2.hold_ended sender (fun row member named => ?_)
-              (pending_address_ne_of_learned hinv_s2 (by rwa [hs2_now]))
+            refine counted.hold_ended sender (fun row member named => ?_) fun e member => by
+              rw [_root_.Link.Station.State.unansweredAfter, ite_eq_left learned] at member
+              exact bne_iff_ne.mp (List.mem_filter.mp member).2
             by_contra! live
             have stored := (hinv_s2.nb_arp_cooldown sender _ live).mpr ⟨row, member, named, rfl⟩
             have expired := inv1.nb_unfailed used (List.mem_of_getElem? read.read) (by simp [read.resolved]) _
               (by rw [read.address]; exact stored)
             rw [hs2_now] at live
             omega
-          · exact hinv_s2
+          · exact counted
         -- Now branch on whether `target` is one of our IPv4 addresses
         by_cases ht_ours : target ∈ s.addresses.val.take s.addresses_len.val
         · -- We ARE the target!
@@ -433,7 +439,9 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               (q1.station c).st chk q1.arp.table pkt).1 = table2 := by
             rw [hlock_unfold, ite_eq_left hcont]
           let q2_tbl : _root_.Link.Calls.State := { q1 with
-            arp := { q1.arp with table := table2, clock := s.now.val }
+            arp := { q1.arp with
+              table := table2, clock := s.now.val
+              unanswered := q1.arp.unansweredAfter (bytes4 sender) s.now.val table2 }
             failed4 := failedAfter table2 }
           -- Step 3: `if merged then ok s2 else learn(s2, sender, sender_link, now, Insert.Peer)`
           have hs3_step : ∃ s3,
@@ -452,7 +460,9 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 refine ⟨⟨0x0800, bytes4 sender, n.link.val.map _root_.Link.ofWire⟩, ?_, by simp⟩
                 rw [_root_.Link.Station.State.tbl, List.mem_map]
                 exact ⟨(⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t0), t0_held.mem, by rw [hnaddr]⟩
-              have hq2_eq : q2_tbl = { q1_tbl1 with failed4 := failedAfter table1 } := by
+              have hq2_eq : q2_tbl = { q1_tbl1 with
+                  arp := { q1_tbl1.arp with unanswered := q1.arp.unansweredAfter (bytes4 sender) s.now.val table1 }
+                  failed4 := failedAfter table1 } := by
                 dsimp only [q2_tbl, q1_tbl1]; rw [htable2_eq, hms]; rfl
               obtain ⟨owed2, owedStart2, owedLen2⟩ := hs2_owed
               refine ⟨s2, .merged, owed2, owedStart2, owedLen2, ?_, requests2⟩
@@ -489,14 +499,11 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 simp [pair, _root_.Link.Eth.etherTypeIPv4, fresh]
               rw [← hsha_eq, hs2_now] at added
               dsimp only [q2_tbl]
-              rw [show failedAfter table2 = q1.failed4.filter (fun row => row.1 != bytes4 sender) from ite_eq_left learns, table2_eq]
+              rw [show failedAfter table2 = q1.failed4.filter (fun row => row.1 != bytes4 sender) from ite_eq_left learns,
+                show q1.arp.unansweredAfter (bytes4 sender) s.now.val table2 =
+                  q1.arp.unanswered.filter (fun row => row.1 != bytes4 sender) from ite_eq_left learns, table2_eq]
               exact added
           obtain ⟨s3, hs3_run, hs3_ow, hs3_st, hs3_len, hinv3, requests3⟩ := hs3_step
-          let q2Received : _root_.Link.Calls.State := { q2_tbl with arp := { q2_tbl.arp with
-            unanswered := q1.arp.unansweredAfter (bytes4 sender) s.now.val table2 } }
-          have hinv3Received : StateInv c s3 q2Received :=
-            record_arp_learning hinv3 q1.arp (bytes4 sender) s.now.val
-              (hinv3.clock_eq : s.now.val = s3.now.val) rfl
           by_cases hop1 : core.num.U16.from_be_bytes decoded.header.operation = 1#u16
           · have hpkt_op1 : pkt.op = 1 := by simp [pkt, hop1]
             let arpOut : ArpOut := { operation := 2#u16, target_link := sender_link, target := sender, sender := target }
@@ -512,8 +519,8 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             let owedItem : _root_.Link.Station.Owed := ⟨(q1.station c).st, chk, q1.arp.tbl, tbl2, pkt, rp⟩
             obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q1.nd s.now.val
             let q' : _root_.Link.Calls.State :=
-              { q2Received with
-                arp := { q2Received.arp with owed := q1.arp.owed ++ [owedItem] }
+              { q2_tbl with
+                arp := { q2_tbl.arp with owed := q1.arp.owed ++ [owedItem] }
                 nd := { q1.nd with missedDeadline := m } }
             have hrecv_eq : _root_.Link.Arp.receive (q1.station c).st chk q1.arp.tbl pkt = (tbl2, some rp) := by
               rw [hrecv_unfold]; simp [hcont, hpkt_op1, tbl2, rp, mergeSpec, tbl1]
@@ -526,7 +533,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               simp [owedItem, rp, arpOut, hgood_hrd, hgood_pro, hsha_eq, hinv3.station_hw, _root_.Link.Calls.State.station]
             let qfin : _root_.Link.Calls.State := q'
             have hinv4 : StateInv c s4 qfin :=
-              (LinkStateFrame.inv_frame hinv3Received [.owed, .owedLen] [.arpOwed, .ndMissedDeadline]
+              (LinkStateFrame.inv_frame hinv3 [.owed, .owedLen] [.arpOwed, .ndMissedDeadline]
                 (by frame_same [hs4_f, hs4_st, hs4_len, hs3_len, hs4_ring])
                 (by frame_same)
                 (by
@@ -566,9 +573,9 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             have hrecv_eq : _root_.Link.Arp.receive (q1.station c).st chk q1.arp.tbl pkt = (tbl2, none) := by
               rw [hrecv_unfold]; simp [hcont, hpkt_op_ne, tbl2, mergeSpec, tbl1]
             obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q1.nd s.now.val
-            let q2_tbl' : _root_.Link.Calls.State := { q2Received with nd := { q1.nd with missedDeadline := m } }
+            let q2_tbl' : _root_.Link.Calls.State := { q2_tbl with nd := { q1.nd with missedDeadline := m } }
             have hstep : _root_.Link.Calls.Step c q1 (.station (.arp b f s.now.val chk pkt)) q2_tbl' := by
-              refine LinkStep.station_iff.mpr ⟨q2Received.arp, m, { station := (LinkStationStep.arp_iff.mpr { receives := hrec, recognized := hrecog, hln := rfl, parses := by rw [hof, hok], clock_le := by rw [hq1_clk], adds_or_unasked := Or.inl rfl, sender_ordinary := senderOk q1 (by simp [_root_.Link.Calls.State.station, inv1.station_hw]), next := ?_ }), missed := hm, next := ?_, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv1.bareIp_false }⟩
+              refine LinkStep.station_iff.mpr ⟨q2_tbl.arp, m, { station := (LinkStationStep.arp_iff.mpr { receives := hrec, recognized := hrecog, hln := rfl, parses := by rw [hof, hok], clock_le := by rw [hq1_clk], adds_or_unasked := Or.inl rfl, sender_ordinary := senderOk q1 (by simp [_root_.Link.Calls.State.station, inv1.station_hw]), next := ?_ }), missed := hm, next := ?_, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv1.bareIp_false }⟩
               · rw [hrecv_eq, hlock_ours, hspa_eq]
                 simp only [Option.map_none, Option.toList_none, List.append_nil]
                 rfl
@@ -579,7 +586,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               (ev := .station (.arp b f s.now.val chk pkt)) (now := s.now.val) (b := b)
               hsil1
               hsil2 rfl rfl rfl rfl rfl
-            exact ⟨s3, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.toUs header usable hsp htp ordinary targetOrdinary hlearn1 oursYes hs3_run (.other (hu16_get _) hop1)), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, inv := hinv3Received.with_missedDeadline m (fun h => hm.mpr (Or.inl h)), requests_recorded := requests3 }⟩
+            exact ⟨s3, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := (LinkEffect.arp_effect Mem s s.now p _).mpr (.toUs header usable hsp htp ordinary targetOrdinary hlearn1 oursYes hs3_run (.other (hu16_get _) hop1)), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, inv := hinv3.with_missedDeadline m (fun h => hm.mpr (Or.inl h)), requests_recorded := requests3 }⟩
         · -- We are NOT the target
           have oursNo : fictionet_layer_link.Link.ours Mem s1 target = ok false := hours_eq.trans (by simp [ht_ours])
           have hnot_cont : (0x0800, bytes4 target) ∉ (q1.station c).st.addrs := by
@@ -593,8 +600,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               nd := { q1.nd with missedDeadline := m }
               failed4 := failedAfter table1 }
           have received : StateInv c s2 qa :=
-            (record_arp_learning settled q1.arp (bytes4 sender) s.now.val (hinv_s2.clock_eq : s.now.val = s2.now.val)
-              rfl).with_missedDeadline m fun h => hm.mpr (Or.inl h)
+            settled.with_missedDeadline m fun h => hm.mpr (Or.inl h)
           have hstep : _root_.Link.Calls.Step c q1 (.station (.arp b f s.now.val chk pkt)) qa := by
             refine LinkStep.station_iff.mpr ⟨qa.arp, m, { station := (LinkStationStep.arp_iff.mpr { receives := hrec, recognized := hrecog, hln := rfl, parses := by rw [hof, hok], clock_le := by rw [hq1_clk], adds_or_unasked := Or.inl rfl, sender_ordinary := senderOk q1 (by simp [_root_.Link.Calls.State.station, inv1.station_hw]), next := ?_ }), missed := hm, next := ?_, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv1.bareIp_false }⟩
             · rw [hrecv_unfold, hlock_unfold, hspa_eq]; simp [hnot_cont, qa, q1_tbl1, table1]

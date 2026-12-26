@@ -481,9 +481,4 @@ theorem admitted_mixed_poll_step_from_prefix
 
 end MixedPollReceipts
 
-#print axioms AdmittedClosedMixedOutcome.toEmptySixFitOutcome
-#print axioms egressHistorySpec_with_poll_frame_inv
-#print axioms mixed_staged_outer_pull_phase
-#print axioms admitted_mixed_poll_step_from_prefix
-
 end StackGlue.Poll
