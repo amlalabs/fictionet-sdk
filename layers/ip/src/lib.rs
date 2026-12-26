@@ -2020,8 +2020,6 @@ const fn config_valid(config: &Config) -> bool {
         & (config.path_mtu_expiry_ms.0 >= PATH_MTU_EXPIRY_MS)
         & (config.path_mtu_expiry_ms.1 >= PATH_MTU_EXPIRY_MIN6_MS)
         & (config.mtu >= LINK_MTU_MIN)
-        & given::gateway_valid(Address::v4(config.gateway4), false)
-        & (config.gateway6 == 0 || given::gateway_valid(Address::v6(config.gateway6), false))
         & !config.any_ip
 }
 
@@ -2061,8 +2059,7 @@ impl<M: Memory> Ip<M> {
     /// address; `None` when a setting is one no host may have (a hop limit
     /// or reassembly timeout of zero, a reassembly timeout above
     /// `u64::MAX / 2` milliseconds, a path MTU held for less than RFC 1191
-    /// or RFC 8201 allows, an MTU below [`LINK_MTU_MIN`], an invalid
-    /// gateway, `any_ip` on), when
+    /// or RFC 8201 allows, an MTU below [`LINK_MTU_MIN`], `any_ip` on), when
     /// the limits do not suit the link's MTU ([`limits_valid`]), or when an
     /// arena is smaller than `layout(limits)` says. [`Self::build`] makes
     /// the same checks, and takes no MTU below 576, or below 1280 with an
@@ -2337,8 +2334,7 @@ impl<M: Memory> Ip<M> {
     /// Builds a validated IP layer with `config`, `limits`, `arenas`, initial
     /// IPv4/IPv6 addresses, and initial multicast groups; returns `None` if
     /// any arena does not fit, any configuration parameter breaks RFC host
-    /// validity rules, the IPv6 gateway is one of the initial addresses,
-    /// or there are more IPv6 addresses than
+    /// validity rules, or there are more IPv6 addresses than
     /// [`CONFIGURED6`].
     #[cold]
     #[inline(never)]
@@ -2375,12 +2371,7 @@ impl<M: Memory> Ip<M> {
         }
         let mut a6 = 0;
         while (a6 < addrs6.len()) & ok {
-            let cidr = addrs6[a6];
-            let gateway = config.gateway6;
-            if (gateway != 0
-                && !given::gateway_valid(Address::v6(gateway), cidr.address == gateway))
-                || !ip.host.add6(cidr)
-            {
+            if !ip.host.add6(addrs6[a6]) {
                 ok = false;
             }
             a6 += 1;

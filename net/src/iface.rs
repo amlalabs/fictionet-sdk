@@ -370,8 +370,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     ///
     /// `AddressRefused`, with the addresses as they were, for more than
     /// half of [`IFACE_MAX_ADDR_COUNT`] in one family, an address a host may
-    /// not hold, an IPv6 address on a link whose IP MTU is under 1280, or
-    /// an address that would make an IPv6 default gateway local.
+    /// not hold, or an IPv6 address on a link whose IP MTU is under 1280.
     #[allow(
         clippy::indexing_slicing,
         clippy::arithmetic_side_effects,
@@ -415,8 +414,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// # Errors
     ///
     /// `RouteTableFull`, with the routes as they were, for more than
-    /// [`IFACE_MAX_ROUTE_COUNT`], or a gateway that is invalid for the
-    /// interface's addresses.
+    /// [`IFACE_MAX_ROUTE_COUNT`], or a route with an invalid gateway.
     #[allow(
         clippy::indexing_slicing,
         clippy::arithmetic_side_effects,

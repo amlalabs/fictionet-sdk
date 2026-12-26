@@ -97,17 +97,6 @@ const fn same_address(a: Address, b: Address) -> bool {
     }
 }
 
-/// Whether the address can be used as a configured gateway.
-pub(crate) const fn gateway_valid(address: Address, local: bool) -> bool {
-    match address {
-        Address::V4(a) => {
-            let address = u32::from_be_bytes(a);
-            (address >> 24 != 127) & (address >> 28 != 14)
-        }
-        Address::V6(a) => is_unicast6(u128::from_be_bytes(a)) & !local,
-    }
-}
-
 /// The addresses an interface was given, in the order given.
 #[derive(Clone, Copy, Debug)]
 pub struct GivenAddrs {
@@ -223,7 +212,7 @@ impl GivenRoutes {
     };
 
     /// `routes` as one list; `None` for more than [`IFACE_MAX_ROUTE_COUNT`]
-    /// or for a loopback, multicast or unspecified IPv6 gateway.
+    /// or for a loopback or multicast gateway or the IPv6 unspecified address.
     #[must_use]
     pub const fn of(routes: &[GivenRoute]) -> Option<Self> {
         if routes.len() > IFACE_MAX_ROUTE_COUNT {
@@ -232,10 +221,18 @@ impl GivenRoutes {
         let mut list = Self::NONE;
         let mut i = 0;
         while i < routes.len() {
-            if !gateway_valid(routes[i].via_router, false) {
+            let route = routes[i];
+            let valid = match route.via_router {
+                Address::V4(a) => {
+                    let address = u32::from_be_bytes(a);
+                    (address >> 24 != 127) & (address >> 28 != 14)
+                }
+                Address::V6(a) => is_unicast6(u128::from_be_bytes(a)),
+            };
+            if !valid {
                 return None;
             }
-            list.view[i] = routes[i];
+            list.view[i] = route;
             i += 1;
         }
         list.len = routes.len();
@@ -251,24 +248,6 @@ impl GivenRoutes {
             IFACE_MAX_ROUTE_COUNT
         };
         &self.view[..len]
-    }
-
-    /// Whether the gateways are valid with these interface addresses.
-    /// A more specific route through an address held here can name a
-    /// local prefix for `any_ip`.
-    #[must_use]
-    pub fn gateways_valid(&self, own: &GivenAddrs) -> bool {
-        let routes = self.as_slice();
-        let mut at = 0;
-        while at < routes.len() {
-            let route = routes[at];
-            let local_default = route.cidr.prefix_len == 0 && own.holds(route.via_router);
-            if !gateway_valid(route.via_router, local_default) {
-                return false;
-            }
-            at += 1;
-        }
-        true
     }
 
     /// What IP routes by, for a host holding `own`. A default route that

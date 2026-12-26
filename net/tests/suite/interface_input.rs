@@ -218,28 +218,4 @@ fn an_invalid_gateway_keeps_the_existing_routes() {
             assert_eq!(&net.routes()[..], &[good]);
         }
     }
-    assert_eq!(
-        net.set_routes(&[Route::new_ipv6_gateway(own)]),
-        Err(Error::RouteTableFull)
-    );
-    assert_eq!(&net.routes()[..], &[good]);
-}
-
-#[test]
-fn an_address_that_would_make_an_ipv6_gateway_local_is_refused() {
-    let (mut link, _) = links();
-    let mut net = net_at(&mut link, 1, 1, net_limits(0, 0));
-    let before = net.ip_addrs();
-    let gateway = Ipv6Address::new(0xfd00, 1, 0, 0, 0, 0, 0, 1);
-    let route = Route::new_ipv6_gateway(gateway);
-    net.set_routes(&[route]).unwrap();
-
-    let local = IpCidr::new(gateway.into(), 64).unwrap();
-    assert_eq!(net.set_ip_addrs(&[local]), Err(Error::Address));
-    assert_eq!(&net.ip_addrs()[..], &before[..]);
-    assert_eq!(&net.routes()[..], &[route]);
-
-    net.set_routes(&[]).unwrap();
-    net.set_ip_addrs(&[local]).unwrap();
-    assert_eq!(&net.ip_addrs()[..], &[local]);
 }
