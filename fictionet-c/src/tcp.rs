@@ -291,7 +291,7 @@ pub unsafe extern "C" fn fnet_tcp_peek(
         s.nothing_out()?;
         let (buf, out) = (buf?, out?);
         let (net, st) = s.stream(stream)?;
-        let tcp = net.tcp(st);
+        let mut tcp = net.tcp_mut(st);
         tcp.peek(0)?;
         out.put(tcp.peek_slice(buf.open())?);
         Ok(())
@@ -563,8 +563,9 @@ pub unsafe extern "C" fn fnet_tcp_fill_buf(
 /// Takes the first `n` ready octets: after `fnet_tcp_fill_buf`, which it
 /// ends, or after `fnet_tcp_peek`.
 ///
-/// `FNET_ERR_INVALID_COUNT` when fewer are ready (nothing is taken, and any
-/// data buffer out is given back all the same).
+/// `FNET_ERR_INVALID_COUNT` past the first run, unless `fnet_tcp_peek` gave
+/// as many (nothing is taken, and any data buffer out is given back all the
+/// same).
 ///
 /// # Safety
 ///

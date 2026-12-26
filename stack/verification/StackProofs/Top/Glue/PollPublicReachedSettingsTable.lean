@@ -83,7 +83,9 @@ def TcpOpenWritten (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks → Pro
     tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut a.entries = ok (entries, back) →
     entries[slot]? = some old →
     TcpEntriesSame b { a with entries := back (entries.set_opt slot (some
-      { old with opened := some generation, listen := listen, icmp := none, abandoned := 0#u64, room := 0#usize })) } →
+      { old with
+        opened := some generation, listen := listen, icmp := none, abandoned := 0#u64, room := 0#usize,
+        shown := 0#usize })) } →
     I b
 
 variable {I : sockets.tcp.TcpSockets TM TE B G C O → Prop}

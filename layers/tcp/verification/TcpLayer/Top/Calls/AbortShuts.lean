@@ -114,9 +114,9 @@ theorem NameShut.of_release (rel : TcpRel mem laws config key cookieKey deviceMt
   | kept held _ over =>
     obtain ⟨old, prior, as_, -⟩ := held.back _ row slot
     cases owner : old.orphaned with
-    | true => exact as_.shut (names.released _ old prior owner)
+    | true => exact as_.1.shut (names.released _ old prior owner)
     | false =>
-      refine .inl (as_.closed ?_)
+      refine .inl (as_.1.closed ?_)
       by_contra open_
       rw [TcpEffect.Tcp.host_call_eq] at host
       obtain ⟨⟨_, _⟩, clock, host⟩ := Library.bind_ok_inv host
@@ -124,7 +124,7 @@ theorem NameShut.of_release (rel : TcpRel mem laws config key cookieKey deviceMt
       obtain ⟨_, _, read, lent⟩ := laws.rows.1 before.rows nm.row
       obtain rfl := Library.ok_inj (read.symm.trans prior.choose_spec.2.2)
       rw [← (step_clock_rows clock).1] at lent
-      have taken := (TcpLayerAnswers.release_answer lent host).2 ⟨open_, as_.generation.symm.trans same, owner⟩
+      have taken := (TcpLayerAnswers.release_answer lent host).2 ⟨open_, as_.1.generation.symm.trans same, owner⟩
       exact nomatch (over nm rfl taken).1
 
 end TcpTop

@@ -61,7 +61,9 @@ def tcpFinishOpenCalls (ts : TcpSocks) (at_ : Usize) (nm : fictionet_interface_s
   let marked ← sockets.tcp.TcpSockets.mark_input tcp
     { ts with
       entries := view.2 (got.2 (got.1.map fun e =>
-        { e with opened := some nm.generation, listen := listen, icmp := none, abandoned := 0#u64, room := 0#usize })),
+        { e with
+          opened := some nm.generation, listen := listen, icmp := none, abandoned := 0#u64, room := 0#usize,
+          shown := 0#usize })),
       called := true }
   tcpGiveChangedCalls tcp marked nm sockets.tcp.Settings.OPENED settings
 

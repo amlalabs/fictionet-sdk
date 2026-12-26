@@ -2,6 +2,9 @@ import StackProofs.Effect.Sockets.Answers
 import StackProofs.Effect.Sockets.Close
 import StackProofs.Effect.Sockets.TcpMarkInput
 import StackProofs.Effect.Sockets.ReportsTaken
+import StackProofs.Effect.Sockets.TcpConsume
+import StackProofs.Effect.Sockets.TcpPeekSlice
+import StackProofs.Effect.Sockets.TcpReadInto
 import CoreProofs.Lemmas.Loop.Admissible
 import FictionetStack.Groups.sockets_tcp_TcpSockets_add_loop
 import FictionetStack.Groups.sockets_tcp_TcpSockets_finish_open
@@ -26,8 +29,6 @@ import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_refused
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_retry_ephemeral_loop
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_abandoned
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_icmp_error
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_consume
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_none
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_room
@@ -42,8 +43,8 @@ TCP layer work marks the table, so that TCP is asked at the next poll (`TableKep
 what its calls leave of an idle host is read from its Top (`TcpTop.IdleUntil`).
 
 `<function>_leaves`: from a table that keeps `N`, every table an answer of the function holds keeps `N`. A
-function that marks the table asks only for the clock and the marks. `mark_input`, `pull_reports` and `close`
-are read from their effect statements (`StackEffect`); the other bodies are the stack's own translated
+function that marks the table asks only for the clock and the marks. `mark_input`, `pull_reports`, `close`,
+`read_into`, `peek_slice` and `consume` are read from their effect statements (`StackEffect`); the other bodies are the stack's own translated
 functions, walked by `table_run`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -326,9 +327,17 @@ macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine send_wr
 /-- `read_into`. -/
 theorem read_into_leaves {x1 x2} (kept : TableKept tcp N s) :
     Answers (sockets.tcp_data.TcpSockets.read_into tcp s x1 x2) (fun r => TableKept tcp N r.2.1) := by
-  unfold sockets.tcp_data.TcpSockets.read_into
-  table_run tcp N
-  all_goals exact TableKept.host ‹_› fun laws _ idle => idle.read_recv_at laws ‹_› (by simp_all)
+  rintro ⟨_, _, _⟩ ran
+  cases tcpSockets_read_into_effect.mp ran with
+  | refused read => exact kept.host fun laws _ idle => idle.read_recv_at laws read nofun
+  | @given _ _ owes _ _ mid read _ lowered =>
+    obtain ⟨_, rfl⟩ : ∃ entries, mid = { s with entries } := by
+      split at lowered
+      · exact ⟨_, lowered.frame⟩
+      · exact ⟨_, lowered⟩
+    cases owes with
+    | false => exact kept.host fun laws _ idle => idle.read_recv_at laws read nofun
+    | true => exact .due (.of_touched kept.marks rfl) rfl
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine read_into_leaves ?_); table_same)
 
@@ -348,11 +357,23 @@ theorem recv_slice_leaves {x1 x2} (kept : TableKept tcp N s) :
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine recv_slice_leaves ?_); table_same)
 
+/-- `peek_slice` writes at most one entry. -/
+theorem peek_slice_leaves {x1 x2} (kept : TableKept tcp N s) :
+    Answers (sockets.tcp_data.TcpSockets.peek_slice tcp s x1 x2) (fun r => TableKept tcp N r.2.1) := by
+  rintro ⟨_, _, _⟩ ran
+  obtain rfl | ⟨_, _, rfl | ⟨_, _, _, _, _, _, _, rfl⟩⟩ := (tcpSockets_peek_slice_effect.mp ran).moved <;> exact kept
+
+macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine peek_slice_leaves ?_); table_same)
+
 /-- `consume`. -/
 theorem consume_leaves {x1 x2} (kept : TableKept tcp N s) :
     Answers (sockets.tcp_data.TcpSockets.consume tcp s x1 x2) (fun r => TableKept tcp N r.2) := by
-  unfold sockets.tcp_data.TcpSockets.consume
-  table_run tcp N
+  rintro ⟨_, _⟩ ran
+  cases tcpSockets_consume_effect.mp ran with
+  | taken _ _ _ _ _ _ _ written =>
+    obtain ⟨_, _, _, rfl⟩ := written
+    exact .due (.of_touched kept.marks rfl) rfl
+  | _ => exact kept
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine consume_leaves ?_); table_same)
 

@@ -75,6 +75,7 @@ theorem programOf_start {start : PublicNetStart p state} {s : Settings} (run : M
         simp [sockets.TcpEntry.EMPTY]
       over := fun _ _ h => nomatch h
       shown := fun _ h => absurd rfl h
+      ahead := fun h e _ named => (noTcpNamed h e named).elim
       runs := fun _ _ h => nomatch h
       udps := fun h => ⟨fun mem => (nomatch mem), fun ⟨e, named⟩ => (noUdpNamed h e named).elim⟩
       udpOnce := List.nodup_nil

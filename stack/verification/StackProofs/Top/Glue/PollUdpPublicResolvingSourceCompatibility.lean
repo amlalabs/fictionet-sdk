@@ -110,10 +110,10 @@ variable {TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 
-/-- What the old relation leaves out of the table: the rows' own checks and permissions, and
-that no datagram from 0.0.0.0 is queued. -/
+/-- What the old relation leaves out of the table: the rows' own checks and permissions, that
+no datagram from 0.0.0.0 is queued, and that behind a wrap of a send queue no octets are free. -/
 def UdpWildcardTableNative {UM U P Rows Addr : Type} (mem : memory.Memory UM U P Rows Addr)
-    (u : Udp UM U P Rows Addr) : Prop := UdpTableChecksNative mem u ∧ UdpNoBootstrapQueued mem u
+    (u : Udp UM U P Rows Addr) : Prop := UdpTableChecksNative mem u ∧ UdpSendQueuesSound mem u
 
 /-- The stage with lookups. -/
 theorem PublicSourceHistory.Embeds.at_native_iff {history : PublicSourceHistory} {set : Sockets}
@@ -124,12 +124,12 @@ theorem PublicSourceHistory.Embeds.at_native_iff {history : PublicSourceHistory}
         allTaken old.base.events.pulls = true := by
   rw [same_.at_iff]
   constructor
-  · rintro ⟨count, logged, q, tagged, st, checks, plain, taken⟩
+  · rintro ⟨count, logged, q, tagged, st, checks, sound, taken⟩
     exact ⟨⟨count, logged, q, tagged, st⟩,
-      ⟨(udpTableChecks_native_iff st.body.config st.body.bootstrapMode).mp checks, plain⟩, taken⟩
-  · rintro ⟨⟨count, logged, q, tagged, st⟩, ⟨checks, plain⟩, taken⟩
+      ⟨(udpTableChecks_native_iff st.body.config st.body.bootstrapMode).mp checks, sound⟩, taken⟩
+  · rintro ⟨⟨count, logged, q, tagged, st⟩, ⟨checks, sound⟩, taken⟩
     exact ⟨count, logged, q, tagged, st, (udpTableChecks_native_iff st.body.config st.body.bootstrapMode).mpr checks,
-      plain, taken⟩
+      sound, taken⟩
 
 /-- The same on `n` physical rows, however many are in use. -/
 theorem PublicSourceHistory.Embeds.on_rows_native_iff {history : PublicSourceHistory} {set : Sockets}

@@ -4,6 +4,9 @@ import StackProofs.Top.Glue.PollTcpRecvNone
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_icmp_error
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_abandoned
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_room
+import StackProofs.Effect.Sockets.TcpConsume
+import StackProofs.Effect.Sockets.TcpPeekSlice
+import StackProofs.Effect.Sockets.TcpReadInto
 import FictionetStack
 import StackProofs.Effect.Sockets.Close
 
@@ -473,44 +476,33 @@ theorem send_slice (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle data a
       simp only [uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at run
       split at run <;> (cases (Library.ok_pair_inj run).2; exact frame.same first ⟨rfl, rfl, rfl⟩)
 
+/-- The count of shown octets is no setting. -/
+private theorem shown_moved (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {slot : Usize}
+    (moved : StackEffect.TcpShownMoved tcp slot a b) (start : I a) : I b := by
+  obtain rfl | ⟨count, entries, back, lent, rfl⟩ := moved
+  · exact start
+  · cases here : entries[slot]? with
+    | none => exact frame.none_written start lent ⟨rfl, rfl, rfl⟩
+    | some e => exact frame.kept_written start lent here ⟨rfl, rfl, rfl⟩ rfl
+
 theorem consume (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle n answer}
     (run : sockets.tcp_data.TcpSockets.consume tcp a handle n = ok (answer, b)) (start : I a) : I b := by
-  unfold sockets.tcp_data.TcpSockets.consume at run
-  obtain ⟨found, _, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | Err _ => cases (Library.ok_pair_inj run).2; exact start
-  | Ok slot =>
-    obtain ⟨named, _, run⟩ := Library.bind_ok_inv run
-    cases named with
-    | Err _ =>
-      simp [core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from] at run
-      obtain ⟨_, rfl⟩ := run; exact start
-    | Ok _ =>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, sockets.tcp.TcpSockets.mark_input] at run
-      split at run
-      · cases (Library.ok_pair_inj run).2; exact start
-      · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-        simp only [uncurry_apply_pair] at run
-        split at run
-        · cases (Library.ok_pair_inj run).2; exact start
-        · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-          cases (Library.ok_pair_inj run).2; exact frame.same start ⟨rfl, rfl, rfl⟩
+  cases StackEffect.tcpSockets_consume_effect.mp run with
+  | taken _ _ _ _ _ _ _ written _ => exact frame.same (frame.shown_moved (.inr ⟨_, written⟩) start) ⟨rfl, rfl, rfl⟩
+  | _ => exact start
+
+theorem peek_slice (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle out written answer}
+    (run : sockets.tcp_data.TcpSockets.peek_slice tcp a handle out = ok (answer, b, written)) (start : I a) : I b := by
+  obtain rfl | ⟨_, _, less⟩ := (StackEffect.tcpSockets_peek_slice_effect.mp run).moved
+  · exact start
+  · exact frame.shown_moved less.moved start
 
 theorem recv_slice (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle out out' answer}
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp a handle out = ok (answer, b, out')) (start : I a) : I b := by
   have into {slot : Usize} {answer}
       (run : sockets.tcp_data.TcpSockets.read_into tcp a slot out = ok (answer, b, out')) : I b := by
-    unfold sockets.tcp_data.TcpSockets.read_into at run
-    obtain ⟨⟨read, _, _⟩, _, run⟩ := Library.bind_ok_inv run
-    cases read with
-    | Ok p =>
-      obtain ⟨_, owes⟩ := p
-      simp only [uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at run
-      split at run <;> (cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact frame.same start ⟨rfl, rfl, rfl⟩)
-    | Err =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact frame.same start ⟨rfl, rfl, rfl⟩
+    obtain ⟨_, _, _, owes, _, moved, rfl⟩ := (StackEffect.tcpSockets_read_into_effect.mp run).moved
+    exact frame.same (frame.shown_moved moved start) (by cases owes <;> exact ⟨rfl, rfl, rfl⟩)
   unfold sockets.tcp_data.TcpSockets.recv_slice at run
   obtain ⟨found, _, run⟩ := Library.bind_ok_inv run
   cases found with

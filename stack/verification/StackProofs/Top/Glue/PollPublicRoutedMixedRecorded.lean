@@ -135,6 +135,12 @@ inductive NativeRoutedMixedCall
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
       NativeRoutedMixedCall driver tcp udp deviceMtu before after
+  | peek_slice {before after : State} (h : sockets.TcpHandle) (scratch returned : Slice U8)
+      (res : core.result.Result Usize sockets.tcp.RecvError) (ts' : TcpSocks)
+      (ran : sockets.tcp_data.TcpSockets.peek_slice tcp before.sockets.tcp h scratch = ok (res, ts', returned))
+      (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
+      (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
+      NativeRoutedMixedCall driver tcp udp deviceMtu before after
   | send_slice {before after : State} (h : sockets.TcpHandle) (data : Slice U8)
       (res : core.result.Result Usize sockets.tcp.SendError) (ts' : TcpSocks)
       (hRowPos : ∀ at_ row,
@@ -240,6 +246,7 @@ theorem NativeRoutedMixedCall.toRoutedMixed {deviceMtu : U32} {before after : St
   | send_inplace h f p b r ts' hn hf hr hw hs iEq dEq sEq =>
     exact .send_inplace h f p b r ts' hn hf hr hw hs iEq dEq sEq
   | consume h n res ts' ran iEq dEq sEq => exact .consume h n res ts' ran iEq dEq sEq
+  | peek_slice h o o' res ts' ran iEq dEq sEq => exact .peek_slice h o o' res ts' ran iEq dEq sEq
   | send_slice h d res ts' hp ran iEq dEq sEq => exact .send_slice h d res ts' hp ran iEq dEq sEq
   | recv_slice h o o' res ts' hp ran iEq dEq sEq => exact .recv_slice h o o' res ts' hp ran iEq dEq sEq
   | close h res ts' ran iEq dEq sEq => exact .close h res ts' ran iEq dEq sEq
@@ -296,15 +303,11 @@ theorem NativeRoutedMixedCall.Observation.toDeferred {deviceMtu : U32} {before a
   case poll timestamp answer _ => exact .route (.poll timestamp answer) obs
 
 /-- Native queries retain the handle and return value without changing the
-TCP socket set. Peeking also retains the input and returned destination slice. -/
+TCP socket set. -/
 inductive NativeTcpReadCall (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) : Type where
   | status (handle : sockets.TcpHandle)
       (answer : core.result.Result sockets.tcp.TcpStatus sockets.InvalidHandle)
       (ran : sockets.tcp.TcpSockets.status tcp ts handle = ok answer) :
-      NativeTcpReadCall tcp ts
-  | peekSlice (handle : sockets.TcpHandle) (scratch : Slice U8)
-      (answer : core.result.Result Usize sockets.tcp.RecvError) (returned : Slice U8)
-      (ran : sockets.tcp_data.TcpSockets.peek_slice tcp ts handle scratch = ok (answer, returned)) :
       NativeTcpReadCall tcp ts
 
 /-- A real sequence of routed mixed and deferred calls with concrete call

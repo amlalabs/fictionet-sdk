@@ -51,12 +51,14 @@ theorem NativeUdpRoomCall.over (storage : UdpStorageLaws (memOf udp)) (entriesLa
   exact (call.effect storage entriesLaw minted table).over entriesLaw over fun h => h.elim none_
 
 /-- The accepted `send_room` itself, on a table whose queues read back: its room stands
-when it returns, whatever room or none it had before. -/
+when it returns, whatever room or none it had before, and is where the queue puts such a datagram now. -/
 theorem NativeUdpRoomCall.given (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : State} (call : NativeUdpRoomCall driver tcp udp before after)
     (queues : UdpSendQueuesRead udp before.sockets.udp) {handle : sockets.UdpHandle} {written : Slice U8}
-    (gives : call.Gives handle written) (short : written.length ≠ Usize.max) :
-    ∃ slot row pending, UdpRoomLive udp after.sockets.udp handle slot row pending written := by
+    (gives : call.Gives handle written) :
+    ∃ slot row pending, UdpRoomLive udp after.sockets.udp handle slot row pending written ∧
+      udpTxPlace (memOf udp) row.tx pending.len = ok (some pending.place) := by
+  have some_ : 0 < Usize.max := by scalar_tac
   cases call with
   | table | read | permit | endPermit | poll | pollEgress | pollIngress | sync | maintenance | beside =>
     exact gives.elim
@@ -70,8 +72,6 @@ theorem NativeUdpRoomCall.given (storage : UdpStorageLaws (memOf udp)) (entriesL
       have size : octets.length = len.val := by
         cases seen with
         | room _ _ _ _ shown => exact (length _ rfl).trans shown.2
-      have count : len ≠ core.num.Usize.MAX := fun h => short (by
-        rw [size, h]; simp [core.num.Usize.MAX])
       cases seen with
       | @room _ slot entry row tx loc check place _ old selected found placed readOld shown filled rows entries =>
         obtain ⟨es, met, pay, view⟩ := queues slot row rows.read
@@ -79,9 +79,14 @@ theorem NativeUdpRoomCall.given (storage : UdpStorageLaws (memOf udp)) (entriesL
         have now : udpTxPlace (memOf udp) tx len = ok (some place) := (filled.place len).trans placed
         obtain ⟨fits, inside⟩ := filled.inside view'.hpay
         rw [size] at fits inside
+        have count : len ≠ core.num.Usize.MAX := by
+          have most := view'.fitsP
+          rintro rfl
+          rw [show (core.num.Usize.MAX).val = Usize.max from rfl] at fits
+          omega
         exact ⟨slot, { row with tx := tx }, ⟨to_, place, len⟩,
-          ⟨⟨_, entries.selects selected rfl, rfl⟩, count, size, rows.wrote, ⟨pay', view'.hpay, fits, inside⟩⟩,
-          (udpSplitEnds_source (udpSendEnds_taken found)).1, tx, es, met, pay', view', now, .refl _⟩
+          ⟨⟨⟨_, entries.selects selected rfl, rfl⟩, count, size, rows.wrote, ⟨pay', view'.hpay, fits, inside⟩⟩,
+          (udpSplitEnds_source (udpSendEnds_taken found)).1, tx, es, met, pay', view', now, .refl _⟩, now⟩
 
 /-- The table of entries stays well formed through every public call. -/
 theorem NativeUdpRoomCall.occupied (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
@@ -127,7 +132,7 @@ inductive UdpRoomLedger (handle : sockets.UdpHandle) {start : State} :
 
 /-- The send queues read back wherever the history gives a room. -/
 def NativeUdpRoomCalls.GivesFrom {start : State} {last : State} (calls : NativeUdpRoomCalls driver tcp udp start last) : Prop :=
-  calls.All fun {b _} call => ∀ h w, call.Gives h w → UdpSendQueuesRead udp b.sockets.udp ∧ w.length ≠ Usize.max
+  calls.All fun {b _} call => ∀ h w, call.Gives h w → UdpSendQueuesRead udp b.sockets.udp
 
 /-- What a ledger says of the table: the room in it stands, or there is none. -/
 def UdpRoomLedgerHolds (udp : sockets.UdpMemory UM UE U P Rows Addr) (handle : sockets.UdpHandle) (last : State) :
@@ -152,8 +157,7 @@ theorem udp_room_ledger (storage : UdpStorageLaws (memOf udp)) (entriesLaw : Ent
     refine ⟨call.occupied storage entriesLaw minted.2 before_, run.step (call.step storage entriesLaw minted.2 before_), ?_⟩
     by_cases gives : ∃ w, call.Gives handle w
     · obtain ⟨w, gives⟩ := gives
-      obtain ⟨read, short⟩ := queues.2 handle w gives
-      obtain ⟨slot, row, pending, live⟩ := call.given storage entriesLaw read gives short
+      obtain ⟨slot, row, pending, live, -⟩ := call.given storage entriesLaw (queues.2 handle w gives) gives
       exact ⟨some (slot, pending, w), .gave ledger gives live, row, live⟩
     · have none_ : ∀ w, ¬ call.Gives handle w := fun w h => gives ⟨w, h⟩
       cases room with

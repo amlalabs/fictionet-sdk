@@ -12,7 +12,7 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_finish_open
-public import FictionetStack.Groups.sockets_InvalidHandle
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_State
 public import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault_default
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_state_at

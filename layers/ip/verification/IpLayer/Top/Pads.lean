@@ -123,7 +123,7 @@ theorem header_shape (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   | anyIp _ _ _ _ _ _ _ header =>
     cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp header with
     | routed _ _ _ _ _ header => exact header4_shape mem header
-  | v6 _ _ header => exact header_to_shape (by rw [IpEffect.v6_HEADER_eq]; scalar_tac) header
+  | v6 _ _ header => exact header_to_shape (by rw [IpLayerTop.v6_header_eq]; scalar_tac) header
   | v6Refused _ found =>
     cases (IpEffect.hop6_for_effect mem _ _ _ _).mp found with
     | refused route =>

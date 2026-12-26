@@ -20,11 +20,11 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g : Program} {r : Records}
 
-/-- One entry written with its tag, state and generation kept leaves every row with them. -/
+/-- One entry written with its tag, state and generation kept, and no less shown, leaves every row so. -/
 theorem sameTcpRows_of_written {next : p.TcpTable} {slot : Usize} {entry entry' : sockets.TcpEntry}
     (written : TcpEntryWritten p.tcp before.sockets.tcp next slot entry entry')
     (tag : entry'.tag = entry.tag) (state_ : entry'.state = entry.state)
-    (generation : entry'.generation = entry.generation) :
+    (generation : entry'.generation = entry.generation) (shown : entry.shown.val ≤ entry'.shown.val) :
     SameTcpRows before.sockets (before.withTcp next).sockets := by
   obtain ⟨old, new, ro, rn, at_, value⟩ := written.table
   have at' : old.val[slot.val]? = some entry := at_
@@ -37,10 +37,10 @@ theorem sameTcpRows_of_written {next : p.TcpTable} {slot : Usize} {entry entry' 
     · rw [ite_eq_left same] at here
       split at here
       · cases here
-        exact ⟨entry, ⟨old, ro, same ▸ at'⟩, tag, state_, generation⟩
+        exact ⟨entry, ⟨old, ro, same ▸ at'⟩, tag, state_, generation, shown⟩
       · cases here
     · rw [ite_eq_right same] at here
-      exact ⟨e', ⟨old, ro, here⟩, rfl, rfl, rfl⟩
+      exact ⟨e', ⟨old, ro, here⟩, rfl, rfl, rfl, le_rfl⟩
   · rintro row e ⟨es, read, here⟩
     obtain rfl := Library.ok_inj (ro.symm.trans read)
     by_cases same : slot.val = row.val
@@ -73,8 +73,8 @@ theorem ProgramOf.tcp_reports {g'' : Program} (program : ProgramOf o s before g 
     ProgramOf o s (before.withTcp next) g'' r := by
   have epoch : next.epoch = before.sockets.tcp.epoch := congrArg (fun t => t.epoch) written.frame
   have clock : next.now = before.sockets.tcp.now := congrArg (fun t => t.now) written.frame
-  refine program.frame_tcp rfl (sameTcpRows_of_written written rfl rfl rfl)
-    (TcpLayerTopJoin.HoldersKept.of_rows (congrArg (·.host.rows) written.frame)).heldBut
+  refine program.frame_tcp rfl (sameTcpRows_of_written written rfl rfl rfl le_rfl)
+    (.of_rows (congrArg (·.host.rows) written.frame))
     (program.tcpPlaces.written written)
     ⟨same.tcps, same.nm, same.shown, same.udps, same.port, same.bound, same.draft, same.drafted, same.next,
       same.udpOptions, same.leaving, same.tcpRows, same.udpRows, same.over, same.udpError, same.permitted, same.options⟩

@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicUdpLifecycleRemove
-import FictionetStack.Groups.sockets_udp_UdpSockets_row_of
+import FictionetStack.Groups.sockets_UdpHandle
 import FictionetStack.Groups.sockets_SocketSet_remove_udp
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_close
 

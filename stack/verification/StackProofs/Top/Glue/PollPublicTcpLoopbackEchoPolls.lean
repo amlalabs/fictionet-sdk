@@ -207,39 +207,50 @@ theorem bare_ip_loopback_tcp_echo_from_established
       ok (.Ok { row := 0#usize, generation := a.serverRow0.generation }) :=
     recv_name_of_same_entries hEnt2 a.recvNameAccepted
   obtain ⟨emptySrv, hEmptySrvLen, hSrvReadable⟩ := w.serverRxReadable
-  obtain ⟨peekOut, hSrvPeek, hPeekBytes, _⟩ := tcpSockets_peek_slice_single_run
+  have hFresh2 : LoopbackNoneShown ss2.tcp := a.noneShown.of_same hEnt2
+  let ssShown : AppVecSockets := { ss2 with tcp := loopbackShown ss2.tcp 6#usize }
+  have hLookShown : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ssShown.tcp a.hAccepted = ok (.Ok 0#usize) :=
+    (loopbackShown_row_of hNmAcc2 6#usize a.hAccepted).trans hLookAcc2
+  have hNmShown := loopbackShown_recv_name hNmAcc2 6#usize
+  have hShown := loopbackShown_shown_at hNmAcc2 6#usize
+  have hSmall : loopbackEchoPayload.length + emptySrv.length ≤ Usize.max := by
+    rw [loopbackEchoPayload_len, hEmptySrvLen]; scalar_tac
+  obtain ⟨peekOut, hSrvPeek, hPeekBytes, _⟩ := tcpSockets_peek_slice_single_run (after := ssShown.tcp)
     (tcp := vecTcpSocketsMemory) (scratch := scratch) hLookAcc2 hNmAcc2 hSrvReadable
     (by rw [loopbackEchoPayload_len]; decide) hEmptySrvLen (by rw [loopbackEchoPayload_len]; exact hScratchFits)
+    (hFresh2.shown_at _) (by rw [loopbackEchoPayload_len_usize]; decide)
+    (by rw [loopbackEchoPayload_len_usize]; exact loopbackShown_written ss2.tcp 6#usize)
   rw [loopbackEchoPayload_len_usize] at hSrvPeek
   rw [loopbackEchoPayload_len] at hPeekBytes
-  have hConsumePast : sockets.tcp_data.TcpSockets.consume vecTcpSocketsMemory ss2.tcp a.hAccepted 7#usize =
-      ok (.Err .InvalidCount, ss2.tcp) :=
-    tcpSockets_consume_past_first_run (tcp := vecTcpSocketsMemory) hLookAcc2 hNmAcc2 hSrvReadable
-      (by decide) (by rw [loopbackEchoPayload_len_usize]; decide)
+  have hConsumePast : sockets.tcp_data.TcpSockets.consume vecTcpSocketsMemory ssShown.tcp a.hAccepted 7#usize =
+      ok (.Err .InvalidCount, ssShown.tcp) :=
+    StackEffect.tcpSockets_consume_effect.mpr (.tooMany hLookShown hNmShown hSrvReadable hSmall hShown (by
+      rw [StackEffect.TcpGiven, loopbackEchoPayload_len, hEmptySrvLen]
+      decide))
   obtain ⟨tsSrvSend, srvRowSend, hSrvSend0, hSrvSendRow0, _, _, _, _, _,
       _, _, _, _, hSrvSendRoom⟩ :=
     tcpSockets_send_slice_ready (tcp := vecTcpSocketsMemory) vecTcpStorageLaws
-      hLookAcc2 (by show tcpRows.row w.host2After.rows 0#usize = _; rw [w.host2Rows]; exact loopbackTcpRowsOf_row0 _ _ _)
+      hLookShown (by show tcpRows.row w.host2After.rows 0#usize = _; rw [w.host2Rows]; exact loopbackTcpRowsOf_row0 _ _ _)
       (by show tsCliSend.room_given = false; rw [hTsCliSendEq])
       (Or.inl w.serverRxEst) w.serverRxNoFin w.serverRxNotOrph w.serverRxSendRing
       (by rw [loopbackEchoPayload_len]; decide)
       (by rw [loopbackEchoPayload_len]; exact w.serverRxSendRoom) w.serverRxSendLimit
   rw [loopbackEchoPayload_len_usize] at hSrvSend0
-  have ⟨hSrvSendEq, hSrvSendRep⟩ : (tsSrvSend.entries = ss2.tcp.entries ∧ tsSrvSend.set = ss2.tcp.set ∧
+  have ⟨hSrvSendEq, hSrvSendRep⟩ : (tsSrvSend.entries = ssShown.tcp.entries ∧ tsSrvSend.set = ss2.tcp.set ∧
       tsSrvSend.count = ss2.tcp.count ∧ tsSrvSend.pending = ss2.tcp.pending ∧
       tsSrvSend.host.device_mtu = 1500#u32 ∧
       srvRowSend = { w.serverRowRx with owes := true, send_buffer := srvRowSend.send_buffer }) ∧
       tsSrvSend.host.reports_owed = false := by
     have hEq := hSrvSend0
     unfold sockets.tcp_data.TcpSockets.send_slice at hEq
-    rw [hLookAcc2, Std.bind_ok] at hEq; dsimp only at hEq
-    have hR2 : ss2.tcp.room_given = false := by show tsCliSend.room_given = false; rw [hTsCliSendEq]
+    rw [hLookShown, Std.bind_ok] at hEq; dsimp only at hEq
+    have hR2 : ssShown.tcp.room_given = false := by show tsCliSend.room_given = false; rw [hTsCliSendEq]
     simp only [hR2, Bool.false_eq_true, ↓reduceIte, Std.bind_ok] at hEq
     unfold stream.Tcp.write_send_at at hEq
     obtain ⟨put0, hMut0, hPut0⟩ := loopbackTcpRowsOf_row_mut0 w.serverRowRx w.clientRowSent tail.extraRow
     have hMut0' : vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
         (loopbackTcpRowsOf w.serverRowRx w.clientRowSent tail.extraRow) 0#usize = ok (some w.serverRowRx, put0) := hMut0
-    rw [show ss2.tcp.host = w.host2After from rfl, w.host2Rows, hMut0', Std.bind_ok, Std.uncurry_apply_pair] at hEq
+    rw [show ssShown.tcp.host = w.host2After from rfl, w.host2Rows, hMut0', Std.bind_ok, Std.uncurry_apply_pair] at hEq
     have hNotRef : user.Conn.send_refusal w.serverRowRx = ok none := by
       unfold user.Conn.send_refusal; simp [w.serverRxEst, w.serverRxNoFin]
     obtain ⟨past, hLimR, hLimI⟩ := TcpLayerTopDataUser.user_send_past_limit_spec eRef eMut
@@ -269,7 +280,7 @@ theorem bare_ip_loopback_tcp_echo_from_established
     rw [ite_eq_left (by decide : (6#usize : Usize) > 0#usize)] at hEq
     simp only [sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at hEq
     have hTsEq := (Prod.mk.inj (Library.ok_inj hEq)).2.symm
-    refine ⟨⟨by rw [hTsEq], by rw [hTsEq], by rw [hTsEq], by rw [hTsEq],
+    refine ⟨⟨by rw [hTsEq], by rw [hTsEq]; rfl, by rw [hTsEq]; rfl, by rw [hTsEq]; rfl,
       by rw [hTsEq]; exact w.host2Mtu, ?_⟩, by rw [hTsEq]; exact w.host2Rep⟩
     rw [hTsEq] at hSrvSendRow0
     change tcpRows.row (put0 (some { w.serverRowRx with owes := true, send_buffer := ring' })) 0#usize =
@@ -278,10 +289,10 @@ theorem bare_ip_loopback_tcp_echo_from_established
     have hR := Option.some.inj (Library.ok_inj hSrvSendRow0)
     rw [← hR]
   have hLookAccSrv : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory tsSrvSend a.hAccepted = ok (.Ok 0#usize) :=
-    row_of_of_same_entries hSrvSendEq.1 hLookAcc2
+    row_of_of_same_entries hSrvSendEq.1 hLookShown
   have hNmAccSrv : sockets.tcp_data.TcpSockets.recv_name vecTcpSocketsMemory tsSrvSend 0#usize =
       ok (.Ok { row := 0#usize, generation := a.serverRow0.generation }) :=
-    recv_name_of_same_entries hSrvSendEq.1 hNmAcc2
+    recv_name_of_same_entries hSrvSendEq.1 hNmShown
   have hSrvSendReadable : stream.Tcp.readable vecTcpMemory tsSrvSend.host
       { row := 0#usize, generation := a.serverRow0.generation } = ok (loopbackEchoPayload, emptySrv) := by
     unfold stream.Tcp.readable stream.Tcp.named at hSrvReadable ⊢
@@ -293,10 +304,12 @@ theorem bare_ip_loopback_tcp_echo_from_established
   have hSrvSendOwner : TcpEffect.ownsName srvRowSend a.serverRow0.generation := by
     rw [hSrvSendEq.2.2.2.2.2]
     exact ⟨w.serverRxGen, w.serverRxNotOrph⟩
-  obtain ⟨tsSrvConsumed, hHostCons, hSrvCons⟩ := tcpSockets_consume_ready_prefix
+  obtain ⟨hostCons, hHostCons, hSrvCons⟩ := tcpSockets_consume_ready_prefix
     (tcp := vecTcpSocketsMemory) (count := 6#usize) vecTcpStorageLaws hLookAccSrv hNmAccSrv hSrvSendReadable hSrvSendRow0
-    hSrvSendOwner
-    (by decide : 0 < (6#usize : Usize).val) (by rw [loopbackEchoPayload_len_usize])
+    hSrvSendOwner hSmall
+    ((StackEffect.tcpSockets_shown_at_entries (one := ssShown.tcp) hSrvSendEq.1).trans hShown)
+    (loopbackShown_taken hNmAcc2 6#usize hFresh2 hSrvSendEq.1)
+    (by decide : 0 < (6#usize : Usize).val) (by rw [loopbackEchoPayload_len]; decide)
     (by rw [hSrvSendEq.2.2.2.2.2, w.serverRxRecvLen])
     (by rw [hSrvSendEq.2.2.2.2.2]; exact w.serverRxRecvRing)
     (by rw [hSrvSendEq.2.2.2.2.2]; exact w.serverRxWinBound)
@@ -310,33 +323,26 @@ theorem bare_ip_loopback_tcp_echo_from_established
       host := w.host2After, now := 0#u64, due_at := 0#u64,
       input := false, touched := false, called := false, reported := false } = _
     rw [hTsCliSendEq]
+  let tsSrvConsumed := { tsSrvSend with
+    entries := ss2.tcp.entries, host := hostCons, due_at := 0#u64, input := true, touched := true }
   have hConsFields : tsSrvConsumed.entries = ss2.tcp.entries ∧ tsSrvConsumed.set = ss2.tcp.set ∧
       tsSrvConsumed.count = ss2.tcp.count ∧ tsSrvConsumed.pending = ss2.tcp.pending ∧
       tsSrvConsumed.room_given = false ∧ tsSrvConsumed.due_at = 0#u64 ∧
       tsSrvConsumed.host = w.hostSrvConsumed := by
-    have hConsUnf := hSrvCons
-    unfold sockets.tcp_data.TcpSockets.consume at hConsUnf
-    rw [hLookAccSrv, Std.bind_ok] at hConsUnf; dsimp only at hConsUnf
-    rw [hNmAccSrv, Std.bind_ok] at hConsUnf
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hConsUnf
-    have readNative : stream.Tcp.readable vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst
-        tsSrvSend.host { row := 0#usize, generation := a.serverRow0.generation } =
-        ok (loopbackEchoPayload, emptySrv) := hSrvSendReadable
-    rw [ite_eq_right (by decide : (6#usize : Usize) ≠ 0#usize), readNative, Std.bind_ok,
-      Std.uncurry_apply_pair, ite_eq_right (by rw [loopbackEchoPayload_len_usize]; decide)] at hConsUnf
-    simp only [sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at hConsUnf
-    rw [hHostCons, Std.bind_ok] at hConsUnf
-    have hEqC := (Prod.mk.inj (Library.ok_inj hConsUnf)).2.symm
     obtain ⟨wSend, wCons, hWSend, hWCons, hWHost⟩ := w.serverSendConsumeRun
     rw [← hSs2TcpEq] at hWSend
-    have hSameSend : tsSrvSend = wSend :=
-      (Prod.mk.inj (Library.ok_inj (hSrvSend0.symm.trans hWSend))).2
-    rw [← hSameSend] at hWCons
-    have hSameCons : tsSrvConsumed = wCons :=
-      (Prod.mk.inj (Library.ok_inj (hSrvCons.symm.trans hWCons))).2
-    refine ⟨by rw [hEqC]; exact hSrvSendEq.1, by rw [hEqC]; exact hSrvSendEq.2.1,
-      by rw [hEqC]; exact hSrvSendEq.2.2.1, by rw [hEqC]; exact hSrvSendEq.2.2.2.1,
-      by rw [hEqC]; exact hSrvSendRoom, by rw [hEqC], by rw [hSameCons]; exact hWHost⟩
+    obtain ⟨sendShown, sendEntries⟩ := tcpSockets_send_slice_entries hLookAcc2 (entries := ssShown.tcp.entries) hLookShown
+      (by show tsCliSend.room_given = false; rw [hTsCliSendEq]) hWSend
+    have hSameSend : tsSrvSend = { wSend with entries := ssShown.tcp.entries } :=
+      (Library.ok_pair_inj (hSrvSend0.symm.trans sendShown)).2
+    refine ⟨rfl, hSrvSendEq.2.1, hSrvSendEq.2.2.1, hSrvSendEq.2.2.2.1, hSrvSendRoom, rfl, ?_⟩
+    rw [hSameSend] at hHostCons
+    cases StackEffect.tcpSockets_consume_effect.mp hWCons with
+    | zero _ _ none_ => exact absurd none_ (by decide)
+    | taken row named _ _ _ _ _ _ called =>
+      cases Library.ok_inj ((row_of_of_same_entries sendEntries hLookAcc2).symm.trans row)
+      cases Library.ok_inj ((recv_name_of_same_entries sendEntries hNmAcc2).symm.trans named)
+      exact (Library.ok_pair_inj (hHostCons.symm.trans called)).2.trans hWHost
   let ssSrvSend : AppVecSockets := { ss2 with tcp := tsSrvSend }
   let ssSrvConsumed : AppVecSockets := { ss2 with tcp := tsSrvConsumed }
   -- 5. Third echo poll: delivers serverAckFrame to client row 1, emits 46-byte echoed PSH|ACK
@@ -449,7 +455,7 @@ theorem bare_ip_loopback_tcp_echo_from_established
   obtain ⟨emptyCli, hEmptyCliLen, hCliReady⟩ := w.clientRxReady
   obtain ⟨tsCliRead, clientOut', cliClearedRow, hCliRecv, hCliRecvBytes, hCliRecvLen, hCliClearedEq,
       hCliClearedRow1, _, _, hCliReadEnt, hCliReadSet, hCliReadCnt, _, hCliReadPend, hCliReadRoom, hCliReadHost⟩ :=
-    tcpSockets_recv_slice_single_run_clear (tcp := vecTcpSocketsMemory) (out := clientOut) vecTcpStorageLaws
+    tcpSockets_recv_slice_single_run_clear (tcp := vecTcpSocketsMemory) (out := clientOut) vecTcpStorageLaws vecTcpEntriesLawful
       hLookCli4 (by show tcpRows.row w.host4After.rows 1#usize = _; rw [w.host4Rows]; exact loopbackTcpRowsOf_row1 _ _ _)
       w.clientRxEst w.clientRxNotOrph hCliReady hEmptyCliLen
       (by rw [loopbackEchoPayload_len_usize, w.clientRxRecvLen]) w.clientRxEarlyEmpty w.clientRxColdRx
@@ -507,7 +513,7 @@ theorem bare_ip_loopback_tcp_echo_from_established
   have hPoll5 := bare_ip_loopback_poll_synced iface4 iface4 iface4 iface4
     ⟨[f4], none⟩ ⟨[], none⟩ ⟨[], none⟩ ssCliRead _ ss5Rx ss5Pull ss5 true true .SocketStateChanged
     hQ4 a.iface0Now a.iface0Changed a.ss0ConfigGen hPrePull5 hRecv5 hPull5 hFin5
-  have hEnt5 : ss5.tcp.entries = a.ss0.tcp.entries := hCliReadEnt.trans hEnt4
+  have hEnt5 : ss5.tcp.entries = a.ss0.tcp.entries := (hCliReadEnt ((a.noneShown.of_same hEnt4).shown_at _)).trans hEnt4
   have hSet5 : ss5.tcp.set = a.ss0.tcp.set := hCliReadSet.trans hSet4
   have hCnt5 : ss5.tcp.count = a.ss0.tcp.count := by
     show tsCliRead.count = _; rw [hCliReadCnt]; show tsSrvConsumed.count = _
@@ -527,6 +533,7 @@ theorem bare_ip_loopback_tcp_echo_from_established
     tcpNow := rfl, tcpDueAt := rfl, tcpPending := hCliReadPendRoom.1,
     tcpRoomGiven := hCliReadPendRoom.2,
     tcpEntries := by rw [hEnt5]; exact a.tcpEntries,
+    noneShown := a.noneShown.of_same hEnt5,
     tcpCount := by rw [hCnt5]; cases tail <;> exact a.tcpCount,
     udpCount := a.udpCount, udpSendErr := a.udpSendErr,
     serverEntryNamed := a.serverEntryNamed,
@@ -543,7 +550,7 @@ theorem bare_ip_loopback_tcp_echo_from_established
     lookupClient := row_of_of_same_entries hEnt5 a.lookupClient,
     recvNameAccepted := by rw [w.serverFinalGen]; exact recv_name_of_same_entries hEnt5 a.recvNameAccepted }
   exact ⟨{
-    ssCliSend, iface1, iface2, iface3, iface4, iface5 := iface4,
+    ssCliSend, ssShown, iface1, iface2, iface3, iface4, iface5 := iface4,
     ss1, ss2, ssSrvSend, ssSrvConsumed, ss3, ss4, ssCliRead, ss5,
     clientDataFrame := f1, serverAckFrame := f2, serverEchoFrame := f3, clientAckFrame := f4,
     d1, d2, d3, d4, peekOut, clientOut', echoAnchor,
@@ -580,7 +587,7 @@ theorem bare_ip_loopback_tcp_server_recv_slice_counterpart
       tcpRows.row after.host.rows 0#usize = ok (some nextRow) := by
   obtain ⟨emptySrv, hEmptyLen, hSrvReady⟩ := w.serverRxReady
   obtain ⟨after, srvOut', nextRow, hRecv, hBytes, hLen, hNext, hRow0, _⟩ :=
-    tcpSockets_recv_slice_single_run_clear (tcp := vecTcpSocketsMemory) (out := srvOut) vecTcpStorageLaws
+    tcpSockets_recv_slice_single_run_clear (tcp := vecTcpSocketsMemory) (out := srvOut) vecTcpStorageLaws vecTcpEntriesLawful
       hSs2Look (by rw [hSs2Host, w.host2Rows]; exact loopbackTcpRowsOf_row0 _ _ _)
       w.serverRxEst w.serverRxNotOrph hSrvReady hEmptyLen
       (by rw [loopbackEchoPayload_len_usize, w.serverRxRecvLen]) w.serverRxEarlyEmpty w.serverRxColdRx

@@ -27,8 +27,8 @@ import StackProofs.Top.Glue.PollReturnsTcpAccept
 /-! # Every public call that moves no frame returns
 
 From every reached state, for any arguments. `PublicAsk.Needs` names what a call asks of its
-caller: a drawn port asks for four octets left in the port stream, and `sync_sockets` and
-`poll_maintenance`, which runs it, for a memory that takes a list of addresses, which the crate's own memories do.
+caller: a drawn port asks for four octets left in the port stream, and `sync_sockets`, `poll_maintenance`, which runs it, and
+a bind of a UDP socket ask for a memory that takes a list of addresses, which the crate's own memories do.
 
 `PublicTablesKept` holds at the start and is kept by every call, so it asks nothing of a caller. -/
 
@@ -49,7 +49,7 @@ def PublicAsk.movesFrames : PublicAsk p → Bool
 def PublicAsk.Needs (before : p.State) : PublicAsk p → Prop
   | .drawPort => PortsLeft before.ifaceState.cx
   | .connect _ _ _ endpoint => endpoint.port = 0#u16 → PortsLeft before.ifaceState.cx
-  | .syncSockets | .pollMaintenance _ => AddressesSet p
+  | .syncSockets | .pollMaintenance _ | .bindUdp .. => AddressesSet p
   | _ => True
 
 /-- What the tables hold after every call, beside what `PublicReached` says. -/
@@ -124,7 +124,7 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | addUdp => exact reached.addUdp_returns
   | removeUdp _ minted => exact reached.removeUdp_returns _ minted
   | closeUdp _ minted => exact reached.closeUdp_returns _ minted
-  | bindUdp _ minted => exact reached.bindUdp_returns _ minted _
+  | bindUdp _ minted => exact reached.bindUdp_returns needs _ minted _
   | setUdpOptions _ minted => exact PublicAsk.setUdpOptions_returns _ minted _
   | takeUdpError _ minted => exact PublicAsk.takeUdpError_returns _ minted
   | permitBootstrap _ minted => exact reached.permitBootstrap_returns _ minted

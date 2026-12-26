@@ -1,8 +1,6 @@
 import StackProofs.Top.Glue.PollReportMarks
-import StackProofs.Top.Glue.PollPublicPollJoinSocketsSync
+import StackProofs.Top.Glue.PollPublicPollJoinSocketsCopy
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsBootstrapRead
-import StackProofs.Top.Glue.PollPublicPollJoinSocketsUdpRan
-import StackProofs.Top.Glue.PollPublicPollJoinSocketsRooms
 import StackProofs.Top.Glue.PollNetTraceSettings
 
 /-! # The law of `sync_sockets_slow`
@@ -64,19 +62,17 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
       (List.not_mem_nil no).elim) (.of_entries kept.tcpEntries)
   refine tcp.then (fun m₁ at₁ ⟨base₁, same₁, alone₁⟩ => ?_) (nothing (b := before.withTcp next.tcp) rfl rfl)
   obtain ⟨_, _, _, on⟩ := at₁.udpSince
-  obtain ⟨_, _, _, _, _, _, _, _, done, logged, shown, ⟨_, rfl, silent⟩, sizes⟩ :=
-    on.synced (ss := before.sockets) at₁.lower.sourcesValid at₁.lower.sizesCopied run
+  have took := on.synced (ss := before.sockets) at₁.lower.sourcesValid at₁.lower.sizesCopied run
+  have ⟨_, _, _, _, _, _, _, _, _, _, _, _, sizes⟩ := took
   have synced₁ : PublicSynced p ((before.withTcp next.tcp).withUdp next.udp) m₁ :=
     ⟨by rw [base₁]; exact mtu, by change PayloadsAt _ (udpSizes next.udp.udp); rw [sizes]; exact at₁.lower.sizesCopied⟩
-  refine (at₁.udpStep (next := next.udp) synced₁ (items := []) (fun _ no => nomatch no) done logged ?_ ?_
-      (told := SocketsMarked ((before.withTcp next.tcp).withUdp next.udp).sockets)
-      (fun marks => marks.elim id fun ⟨_, no⟩ => (List.not_mem_nil no).elim)
-      (.of_entries kept.udpEntries fun _ => rfl)).then
-      (fun m₂ at₂ ⟨synced₂, same₂, alone₂⟩ => ?_)
+  have aged := udpSyncSlow_aged p.storage.udpLayer run
+  refine ((at₁.udpTook (next := next.udp) (.inl synced₁) aged kept.udpEntries took).weaken (e' := fun last => last.base = m₁.base ∧ _) (fun _ h => h) fun _ base _ h => ⟨base, h⟩).then
+      (fun m₂ at₂ ⟨base₂, same₂, _, _, shown, alone₂, silent⟩ => ?_)
     (nothing (b := (before.withTcp next.tcp).withUdp next.udp) rfl rfl)
-  · exact (udpSyncSlow_aged p.storage.udpLayer run).steady.occupied at₁.udp.carrier.table p.storage.udpLayer.rows
-  · exact (udpSyncSlow_aged p.storage.udpLayer run).rooms p.storage.udpEntries at₁.udp.rooms
-  · have quiet : PublicPollKept ((before.withTcp next.tcp).withUdp next.udp) (before.withSockets next) [] m₂ :=
+  · have synced₂ : PublicSynced p ((before.withTcp next.tcp).withUdp next.udp) m₂ := by
+      unfold PublicSynced; rw [base₂]; exact synced₁
+    have quiet : PublicPollKept ((before.withTcp next.tcp).withUdp next.udp) (before.withSockets next) [] m₂ :=
       .of_none rfl rfl ⟨⟨kept.arrived, id, id⟩, rfl, rfl⟩
     refine ⟨m₂, [], .refl m₂, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here),
       (fun _ here => nomatch here), rfl, quiet, .same rfl rfl rfl rfl,

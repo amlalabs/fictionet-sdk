@@ -1,9 +1,9 @@
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Effect.AddUdp
-import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 import StackProofs.Top.Glue.PollPublicNetAcceptCases
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsLedger
+import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 import StackProofs.Top.Glue.PollPublicUdpLifecycleRemoveClose
 import StackProofs.Effect.Sockets.Unblocked
@@ -80,9 +80,7 @@ theorem TcpRoomStands.kept_or_over (stands : TcpRoomStands p.tcp p.storage.tcpLa
   | poll _ _ _ ran => exact .inr (stands.over_by_poll entries ran)
   | pollEgress _ _ _ ran => exact .inr (stands.over_by_poll_egress entries ran)
   | pollIngressSingle _ _ _ ran => exact .inr (stands.over_by_poll_ingress_single entries ran)
-  | pollMaintenance _ _ _ ran =>
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
-    exact keep (.clocked loan.slot before.sockets _)
+  | pollMaintenance _ _ _ ran => exact keep (poll_maintenance_frame laws entries loan.slot ran)
   | syncSockets _ ran =>
     obtain ⟨needs, _, synced⟩ := public_sync_sockets_of_run ran
     cases needs with
@@ -137,10 +135,12 @@ theorem TcpRoomStands.kept_or_over (stands : TcpRoomStands p.tcp p.storage.tcpLa
     by_cases own : handle = loan.handle
     · subst own; exact .inr run.over
     · exact keep (run.other laws (stands.other own))
-  | tcpRecvSlice _ _ _ _ _ _ ran => exact keep (tcpSockets_recv_slice_frame laws loan.slot ran)
-  | tcpConsume _ _ _ _ _ ran => exact keep (tcpSockets_consume_frame laws loan.slot ran)
+  | tcpRecvSlice _ _ _ _ _ _ ran => exact keep (tcpSockets_recv_slice_frame laws entries loan.slot ran)
+  | tcpConsume _ _ _ _ _ ran => exact keep (tcpSockets_consume_frame laws entries loan.slot ran)
+  | tcpPeekSlice _ _ _ _ _ _ ran => exact keep (tcpSockets_peek_slice_frame entries loan.slot ran)
   | addUdp _ _ ran => exact still (StackEffect.add_udp_tcp ran)
   | removeUdp _ _ _ _ ran => exact still (by rw [(socketSet_remove_udp_closes ran).2])
+  | bindUdp _ _ _ _ _ ran => exact still (public_bind_tcp ran)
   | permitBootstrap _ _ _ _ ran => exact still (permit_ipv4_bootstrap_tcp ran)
   | endBootstrap _ _ _ _ ran => exact still (end_ipv4_bootstrap_tcp ran)
   | _ => exact .inl stands

@@ -52,29 +52,33 @@ def net.view.Tcp.recv_with
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
+    let run := Slice.len val
     let (n, r1) ←
       coreopsfunctionFnOnceT3TupleShared0SliceU8PairUsizeRInst.call_once read
         val
-    let (ts1, deref_mut_back) ←
-      coreopsderefDerefMutTTcpSocketsInst.deref_mut self.table
-    let (r2, ts2) ←
-      fictionet_stack.sockets.tcp_data.TcpSockets.consume
-        fictionet_stacksocketsTcpMemoryInst ts1 self.h n
-    let r3 ←
-      core.result.Result.map_err
-        P.Insts.CoreOpsFunctionFnOnceTupleRecvErrorError r2
-        (net.error.Error.Insts.CoreConvertFromRecvError.from)
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let t := deref_mut_back ts2
-      ok (core.result.Result.Ok r1, { self with table := t })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r4 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          R (core.convert.FromSame net.error.Error) residual
-      let t := deref_mut_back ts2
-      ok (r4, { self with table := t })
+    if n > run
+    then ok (core.result.Result.Err net.error.Error.InvalidCount, self)
+    else
+      let (ts1, deref_mut_back) ←
+        coreopsderefDerefMutTTcpSocketsInst.deref_mut self.table
+      let (r2, ts2) ←
+        fictionet_stack.sockets.tcp_data.TcpSockets.consume
+          fictionet_stacksocketsTcpMemoryInst ts1 self.h n
+      let r3 ←
+        core.result.Result.map_err
+          P.Insts.CoreOpsFunctionFnOnceTupleRecvErrorError r2
+          (net.error.Error.Insts.CoreConvertFromRecvError.from)
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let t := deref_mut_back ts2
+        ok (core.result.Result.Ok r1, { self with table := t })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r4 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            R (core.convert.FromSame net.error.Error) residual
+        let t := deref_mut_back ts2
+        ok (r4, { self with table := t })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

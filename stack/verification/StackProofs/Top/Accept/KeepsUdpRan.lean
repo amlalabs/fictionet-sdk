@@ -18,46 +18,30 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-/-- A SEND of UDP's user side, whole or in its two halves. -/
-def onUdpSend : ProgramCall → Bool
-  | .udpSend .. | .udpRoom .. | .udpWritten .. => true
-  | _ => false
-
 variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Settings} {call : PublicCall p before after}
   {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)} {items : List UdpItem} {g told : Program}
   {r : Records} {step : Step} {tcpNow : Nat}
 
-/-- **What a call on the UDP table showed**: steps of UDP with what passed at its upper side, which a SEND has none of,
-or one datagram that was queued. -/
-theorem _root_.StackGlue.Poll.PublicCall.Saw.udp_seen (saw : call.Saw m next seen)
+/-- **A call on the UDP table shows nothing of TCP.** -/
+theorem _root_.StackGlue.Poll.PublicCall.Saw.udp_noTcp (saw : call.Saw m next seen)
     (on : onUdpSocket (shownBy call) = true) :
-    (∃ run items, seen = udpRanSeen run items ∧ (onUdpSend (shownBy call) = true → items = [])) ∨
-      ∃ run added sent, UdpSendEvents sent added ∧ seen = udpSendSeen run added := by
+    PublicObservation.tcpSteps seen = [] ∧ PublicObservation.tcps seen = [] := by
   have noPoll : call.isPoll = false := by cases call <;> first | rfl | exact nomatch on
+  have ran (run items) : PublicObservation.tcpSteps (udpRanSeen (p := p) run items) = [] ∧
+      PublicObservation.tcps (udpRanSeen (p := p) run items) = [] := by
+    obtain ⟨-, -, -, -, log, events, -⟩ := udpRan_seen_others (p := p) run items
+    exact ⟨log, events⟩
   rcases saw.cases noPoll with ⟨_, rfl, _⟩ | ⟨_, _, named, _⟩ | ⟨record, named, _, rfl⟩ | set | made
-  · exact .inl ⟨[], [], rfl, fun _ => rfl⟩
+  · exact ⟨rfl, rfl⟩
   · cases call <;> first | exact (named : False).elim | exact nomatch on
-  · have none_ : onUdpSend (shownBy call) = true → record = .ran [] [] := fun send => by
-      cases call <;> first
-        | exact named
-        | (rename_i answer _ _; cases answer <;> first | exact named | exact (named : False).elim)
-        | exact nomatch send
-    cases record with
-    | ran => exact .inl ⟨_, _, rfl, fun send => (UdpRecord.ran.inj (none_ send)).2⟩
-    | rewritten => exact .inl ⟨_, _, rfl, fun send => nomatch none_ send⟩
+  · cases record <;> exact ran _ _
   · cases call <;> first | exact (set : False).elim | exact nomatch on
-  · cases call with
-    | bindUdp =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := made
-      exact .inl ⟨_, _, rfl, fun send => nomatch send⟩
-    | udpSendSlice _ _ _ _ answer | udpSendWritten _ _ answer =>
-      cases answer with
-      | Err _ => exact (made : False).elim
-      | Ok result =>
-        cases result
-        obtain ⟨_, _, _, _, _, _, events, _, _, rfl⟩ := made
-        exact .inr ⟨_, _, _, events, rfl⟩
-    | _ => exact (made : False).elim
+  · rcases made.step with ⟨_, _, _, _, _, _, _, ⟨-, -, -, steps, tcps, -⟩, step, rfl⟩ | ⟨_, run, added, _, _, _, _, _, rfl⟩
+    · obtain ⟨-, run, items, rfl⟩ := step.udpRan
+      rw [PublicObservation.tcpSteps_append, PublicObservation.tcps_append, steps, tcps]
+      exact ran run items
+    · obtain ⟨-, -, -, -, log, events, -⟩ := udpSendSeen_others (p := p) run added
+      exact ⟨log, events⟩
 
 /-- The calls on the UDP table whose record is one of UDP's own: `add_udp`, whose record is empty, and those it has with
 their answers, `bind`, `close`, a RECEIVE, and the two of the permission. -/
@@ -65,7 +49,7 @@ def onUdpRecord : ProgramCall → Bool
   | .udpAdd .. | .udpBind .. | .udpClose .. | .udpTaken .. | .udpPermission .. => true
   | _ => false
 
-/-- Such a call added the record its native reads name, or it is a bind the layer heard. -/
+/-- Such a call added the record its native reads name, or it is a bind. -/
 theorem _root_.StackGlue.Poll.PublicCall.Saw.udp_record (saw : call.Saw m next seen)
     (noPoll : call.isPoll = false) (on : onUdpRecord (shownBy call) = true) :
     (∃ record, call.UdpCallsOf m record ∧ seen = record.seen) ∨ call.UdpMadeOf m next seen := by
@@ -90,12 +74,7 @@ theorem StandsWith.keeps_udp (stands : StandsWith o s n before m g r) (saw : cal
   have held : SettingsHeld after
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow) :=
     .step stands.reached stands.settings shown tells
-  have noTcp : (recordsSeen seen items).tcpLog = [] ∧ (recordsSeen seen items).tcpEvents = [] := by
-    rcases saw.udp_seen on with ⟨run, passed, rfl, -⟩ | ⟨run, added, _, -, rfl⟩
-    · obtain ⟨-, -, -, -, log, events, -⟩ := udpRan_seen_others (p := p) run passed
-      exact ⟨log, events⟩
-    · obtain ⟨-, -, -, -, log, events, -⟩ := udpSendSeen_others (p := p) run added
-      exact ⟨log, events⟩
+  have noTcp : (recordsSeen seen items).tcpLog = [] ∧ (recordsSeen seen items).tcpEvents = [] := saw.udp_noTcp on
   obtain ⟨_, ran, at_, onDevice⟩ := shown.device
   have noFrame : step.read = [] := by cases call <;> first | exact onDevice.1 | exact nomatch on
   rw [← shown.said] at on

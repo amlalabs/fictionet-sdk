@@ -80,7 +80,17 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm_with_server_name
   obtain ⟨serverRun, clientRun, clientLookup, serverName⟩ :=
     loopback_echo_set_options_pair_of_rows_with_server_name before.tcp fixture.server fixture.client
       p4.server p3.ackTx.clientQuiet (some listening) serverEntry clientEntry
-      [loopbackRearmedListenerEntry fresh.tag serverPort] entriesAfter rows castServer castClient
+      [loopbackRearmedListenerEntry fresh.tag serverPort] entriesAfter (by
+        intro entry inside
+        rw [show before.tcp.entries.val = _ from entriesAfter] at inside
+        have before_ := handshake.opened.noneShown
+        rw [LoopbackNoneShown, show handshake.opened.ssConnect.tcp.entries.val = _ from openedEntries] at before_
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at inside before_
+        rcases inside with rfl | rfl | rfl
+        · exact before_ _ (.inl eqServer)
+        · exact before_ _ (.inr (.inl eqClient))
+        · rfl)
+      rows castServer castClient
       (by rw [eqServer, serverTag, fixture.serverEq]) (by rw [eqClient, clientTag, fixture.clientEq])
       (by rw [eqServer, serverOpened, p4.serverQuiet.generation])
       (by rw [eqClient, clientOpened, row.generation])

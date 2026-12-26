@@ -33,7 +33,9 @@ structure UdpQueueAppended (refM : core.convert.AsRef M (Slice Meta)) (refP : co
   view : ∀ {es : List Meta} {met : Slice Meta} {pay : Slice U8}, UdpQueue.View refM refP before es met pay →
     ∃ waited met' pay', UdpQueue.View refM refP after (waited ++ [m]) met' pay' ∧ pay'.length = pay.length ∧
       waited.map (UdpLayerTop.waitingOf pay'.val) = es.map (UdpLayerTop.waitingOf pay.val) ∧
-      UdpQueue.octetsOf pay'.val m = UdpQueue.octetsOf pay.val m
+      UdpQueue.octetsOf pay'.val m = UdpQueue.octetsOf pay.val m ∧ met'.length = met.length ∧
+      (UdpRing.Packed pay.length (es.map UdpQueue.run) →
+        UdpRing.Packed pay.length ((waited ++ [m]).map UdpQueue.run))
 
 /-- The run holds what the caller left there. -/
 theorem UdpRoomFilled.inside {refP : core.convert.AsRef P (Slice U8)} {before after : Queue M P} {place : Usize}
@@ -166,11 +168,13 @@ theorem udpQueue_reserve_appended {refM : core.convert.AsRef M (Slice Meta)}
     (ran : Queue.reserve refM mutM refP mutP before loc rem port entry len = ok (some place, after)) :
     UdpQueueAppended refM refP before after (UdpBuild.queueMeta loc rem port place len entry) := by
   refine ⟨fun view => ?_⟩
-  obtain ⟨_, _, call, _, joined⟩ := UdpLayerTop.reserve_joins refM mutM refP mutP (UdpLayerRfc.Lawful.of_chain metas)
+  obtain ⟨_, _, call, _, places, joined⟩ := UdpLayerTop.reserve_joins refM mutM refP mutP (UdpLayerRfc.Lawful.of_chain metas)
     (UdpLayerRfc.Lawful.of_chain payload) view loc rem port entry len
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (call.symm.trans ran))
   obtain ⟨waited, met', pay', queued⟩ := joined place rfl
-  exact ⟨waited, met', pay', queued.view, queued.pay_len, queued.older, queued.newest⟩
+  obtain ⟨_, read, many⟩ := places _ view.hmeta
+  obtain rfl := Library.ok_inj (queued.view.hmeta.symm.trans read)
+  exact ⟨waited, met', pay', queued.view, queued.pay_len, queued.older, queued.newest, many, queued.packed⟩
 
 /-- Appending an entry whose octets are already in its run is the same as `push` of
 those octets. Where storage written back as it was is the same storage, as it is for

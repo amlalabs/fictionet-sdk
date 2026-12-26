@@ -80,7 +80,7 @@ theorem PublicSourceBody.of_settled {mem : memory.Memory UM U P Rows Addr} {c : 
     fifo := fun i sock hi hR => by
       obtain ⟨handle, rx, es, met, pay, tx⟩ := b.fifo i sock hi hR
       refine ⟨handle, rx, es, met, pay, tx.view, tx.cap, fun e he slot => ?_, ?_,
-        by rw [← publicOrdinaryFrom_congr fun j _ _ => at_ i j]; exact tx.plain⟩
+        by rw [← publicOrdinaryFrom_congr fun j _ _ => at_ i j]; exact tx.plain, tx.packed⟩
       · obtain ⟨m, get, entry⟩ := tx.tracked _ (List.mem_map_of_mem he) (by simpa using slot)
         exact ⟨m, by simpa using get, e.settled_match.mp entry⟩
       · rw [← publicOrdinaryFrom_congr fun j _ _ => at_ i j]; exact tx.ordinary

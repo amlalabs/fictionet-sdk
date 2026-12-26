@@ -1,6 +1,9 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpTable
 import StackProofs.Effect.Sockets.Close
 import StackProofs.Top.Glue.PollTcpRecvNone
+import StackProofs.Effect.Sockets.TcpConsume
+import StackProofs.Effect.Sockets.TcpPeekSlice
+import StackProofs.Effect.Sockets.TcpReadInto
 
 /-! # Public TCP calls that keep every socket keep the TCP table ready
 
@@ -266,51 +269,44 @@ theorem tcp_send_slice_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {
       simp only [uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at run
       split at run <;> (cases (Library.ok_pair_inj run).2; exact .same rfl rfl)
 
+private theorem shown_kept {ts after : TcpSocks} {slot : Usize} (moved : StackEffect.TcpShownMoved tcp slot ts after) :
+    TcpTableKept tcp ts after := by
+  obtain rfl | ⟨count, es, back, borrowed, rfl⟩ := moved
+  · exact .refl _
+  · refine ⟨rfl, tcp_entry_written_meta tcpEntries borrowed rfl fun old h new eq => ?_⟩
+    rw [h] at eq; cases eq; exact ⟨rfl, rfl, rfl⟩
+
 omit tcpEntries in
+private theorem named_not_refused {ts after : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize}
+    (row : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok slot))
+    (refused : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Err ())) : after = ts := by
+  rw [row] at refused; cases Library.ok_inj refused
+
 /-- `consume` keeps the table. -/
 theorem tcp_consume_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {n : Usize} {answer}
     (run : sockets.tcp_data.TcpSockets.consume tcp ts handle n = ok (answer, after)) :
     TcpCallKept tcp handle ts after := by
-  unfold sockets.tcp_data.TcpSockets.consume at run
-  obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | Err _ => cases (Library.ok_pair_inj run).2; exact ⟨fun _ => rfl, .refl ts⟩
-  | Ok slot =>
-    refine ⟨fun refused => (by rw [row] at refused; cases Library.ok_inj refused), ?_⟩
-    obtain ⟨named, _, run⟩ := Library.bind_ok_inv run
-    cases named with
-    | Err _ =>
-      simp [core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from] at run
-      obtain ⟨_, rfl⟩ := run; exact .refl _
-    | Ok nm =>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, sockets.tcp.TcpSockets.mark_input] at run
-      split at run
-      · cases (Library.ok_pair_inj run).2; exact .refl _
-      · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-        simp only [uncurry_apply_pair] at run
-        split at run
-        · cases (Library.ok_pair_inj run).2; exact .refl _
-        · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-          cases (Library.ok_pair_inj run).2; exact .same rfl rfl
+  cases StackEffect.tcpSockets_consume_effect.mp run with
+  | taken row _ _ _ _ _ _ written _ =>
+    exact ⟨named_not_refused row, (shown_kept tcpEntries (.inr ⟨_, written⟩)).trans (.same rfl rfl)⟩
+  | _ => exact ⟨fun _ => rfl, .refl ts⟩
 
-omit tcpEntries in
+/-- `peek_slice` keeps the table. -/
+theorem tcp_peek_slice_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {out out' : Slice U8} {answer}
+    (run : sockets.tcp_data.TcpSockets.peek_slice tcp ts handle out = ok (answer, after, out')) :
+    TcpCallKept tcp handle ts after := by
+  obtain rfl | ⟨_, row, less⟩ := (StackEffect.tcpSockets_peek_slice_effect.mp run).moved
+  · exact ⟨fun _ => rfl, .refl _⟩
+  · exact ⟨named_not_refused row, shown_kept tcpEntries less.moved⟩
+
 /-- `recv_slice` keeps the table. -/
 theorem tcp_recv_slice_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {out out' : Slice U8} {answer}
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp ts handle out = ok (answer, after, out')) :
     TcpCallKept tcp handle ts after := by
   have into {slot : Usize} {answer} (run : sockets.tcp_data.TcpSockets.read_into tcp ts slot out = ok (answer, after, out')) :
       TcpTableKept tcp ts after := by
-    unfold sockets.tcp_data.TcpSockets.read_into at run
-    obtain ⟨⟨read, _, _⟩, _, run⟩ := Library.bind_ok_inv run
-    cases read with
-    | Ok p =>
-      obtain ⟨_, owes⟩ := p
-      simp only [uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at run
-      split at run <;> (cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact .same rfl rfl)
-    | Err =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact .same rfl rfl
+    obtain ⟨_, _, _, owes, _, moved, rfl⟩ := (StackEffect.tcpSockets_read_into_effect.mp run).moved
+    exact (shown_kept tcpEntries moved).trans (.same (by cases owes <;> rfl) (by cases owes <;> rfl))
   unfold sockets.tcp_data.TcpSockets.recv_slice at run
   obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
   cases found with
@@ -348,7 +344,8 @@ private theorem finish_open_kept {a b : TcpSocks} {slot : Usize} {nm : fictionet
     | some e =>
       rw [at_] at write; cases (Library.ok_pair_inj write).1
       refine ⟨rfl, tcp_entry_written_meta tcpEntries borrowed
-        (next := some { e with opened := some nm.generation, listen := endpoint, icmp := none, abandoned := 0#u64, room := 0#usize })
+        (next := some { e with opened := some nm.generation, listen := endpoint, icmp := none, abandoned := 0#u64, room := 0#usize,
+                               shown := 0#usize })
         rfl fun old h new eq => ?_⟩
       cases Option.some.inj (at_.symm.trans h); cases eq
       exact ⟨rfl, rfl, rfl⟩

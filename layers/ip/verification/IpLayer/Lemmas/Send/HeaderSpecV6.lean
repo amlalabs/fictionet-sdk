@@ -69,7 +69,7 @@ private theorem header_spec_v6_now
     omega
   have hv6_send : (sendOf rq []).ipv6 = true := by
     simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq]
-  have hhdr6 : v6.HEADER = 40#usize := IpEffect.v6_HEADER_eq
+  have hhdr6 : v6.HEADER = 40#usize := IpLayerTop.v6_header_eq
   obtain ⟨hlu, hluv⟩ := length_u32_ok 40#usize (by scalar_tac)
   have hadd_spec : (UScalar.cast .U32 40#usize : U32) + rq.payload ⦃ x => x.val = 40 + rq.payload.val ⦄ := by
     step as ⟨x, hx⟩; rw [hx, hluv]; rfl

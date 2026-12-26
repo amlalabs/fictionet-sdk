@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSettingsCopied
 import StackProofs.Top.Glue.PollPublicPollJoinCalls
 import StackProofs.Top.Glue.PollPublicPollJoinLaws
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
@@ -26,19 +27,7 @@ theorem PublicCall.syncSockets_steps {p : PublicProfile} {before : p.State} {mod
       (call := .syncSockets next ran) reached (((PublicPollRan.madeNone reached
         ((public_poll_step_laws p |>.slowSync sync model reached).weaken (fun _ h => h)
           fun _ _ _ h => ⟨h.2.2, h.2.1⟩)).weaken (fun _ h => h.1) fun _ _ _ h => h).map fun _ h => h)
-    have link := valid.follows.linkLog
-    have ip := valid.follows.ipLog
-    have udp := valid.follows.udpRun
-    have udpLog := valid.follows.udpLog
-    have tcpLog := valid.follows.tcpLog
-    have tcp := valid.follows.tcpEvents
-    rw [alone.link] at link; rw [alone.ip] at ip; rw [alone.udp] at udp; rw [alone.tcp] at tcp
-    rw [alone.tcpLog] at tcpLog; rw [alone.udpLog] at udpLog
-    obtain rfl := List.append_cancel_left udp
-    obtain rfl := List.append_cancel_left udpLog
-    exact .setting valid there (Or.inr ⟨test, alone.tcpLog.trans (List.append_nil _), List.self_eq_append_right.mp link,
-      List.self_eq_append_right.mp ip, (List.append_cancel_left tcpLog).symm, (List.append_cancel_left tcp).symm, shown,
-      silent⟩)
+    exact .setting valid there (Or.inr ⟨test, .of_logged valid.follows alone shown silent⟩)
 
 #print axioms PublicCall.syncSockets_steps
 

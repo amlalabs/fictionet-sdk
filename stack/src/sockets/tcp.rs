@@ -1014,6 +1014,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
             e.abandoned = 0;
             e.listen = listen;
             e.room = 0;
+            e.shown = 0;
         }
         self.called = true;
         self.mark_input();

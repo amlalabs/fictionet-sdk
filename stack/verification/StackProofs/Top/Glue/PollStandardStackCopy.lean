@@ -10,7 +10,19 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private theorem read_empty_addresses {R MB : Usize} (s : Stack R MB)
+/-- The interface has no address. -/
+structure Unaddressed {R MB : Usize} (s : Stack R MB) : Prop where
+  no4 : s.ip.host.v4_len = 0#usize
+  no6 : s.ip.host.v6_len = 0#usize
+  off : s.ip.host.config.any_ip = false
+
+/-- With no address the first of each family is 0. -/
+theorem first_addresses_empty {R MB : Usize} {s : Stack R MB} (empty4 : s.ip.host.v4_len = 0#usize)
+    (empty6 : s.ip.host.v6_len = 0#usize) : Stack.first_addresses s = ok (0#u32, 0#u128) := by
+  simp [Stack.first_addresses, empty4, empty6]
+
+/-- With no address the list has none. -/
+theorem all_addresses_empty {R MB : Usize} (s : Stack R MB)
     (empty4 : s.ip.host.v4_len = 0#usize) (empty6 : s.ip.host.v6_len = 0#usize) :
     Stack.all_addresses s = ok { (fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE) with
       any_ip := s.ip.host.config.any_ip } := by
@@ -81,9 +93,8 @@ theorem standard_empty_stack_copied
     {R MB : Usize} (s : Stack R MB)
     (empty4 : s.ip.host.v4_len = 0#usize) (empty6 : s.ip.host.v6_len = 0#usize) :
     ∃ s', Stack.copied s = ok s' := by
-  have first : Stack.first_addresses { s with generation := s.ip.host.six.changes } = ok (0#u32, 0#u128) := by
-    simp [Stack.first_addresses, empty4, empty6]
-  have addresses := read_empty_addresses
+  have first := first_addresses_empty (s := { s with generation := s.ip.host.six.changes }) empty4 empty6
+  have addresses := all_addresses_empty
     { s with generation := s.ip.host.six.changes, sources := (0#u32, 0#u128) } empty4 empty6
   obtain ⟨s', run, _⟩ := stack_copied_of_address_reads s _ _ first addresses
   exact ⟨s', run⟩

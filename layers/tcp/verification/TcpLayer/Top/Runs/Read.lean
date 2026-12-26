@@ -29,14 +29,14 @@ private theorem receive_ring (rel : TcpRel mem laws config key cookieKey deviceM
 
 /-- The start of a receive ring lies in the ring. -/
 theorem TcpRel.run_holds (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) (i : Usize) :
-    RunHolds mem config s i 0 := fun row slot => by
+    RunHolds mem config s i 0 := fun row slot _ => by
   obtain ⟨⟨-, -, inside, empty⟩, size⟩ := receive_ring rel slot
   omega
 
 /-- No octet is ready, or a row holds what is ready and the first run goes to the end of its ring. -/
 private theorem ready_cases (rel : TcpRel mem laws config key cookieKey deviceMtu s log h)
     (runs : stream.Tcp.readable mem s nm = ok (first, second)) :
-    first.length + second.length = 0 ∨ ∃ row, SlotSome mem s nm.row row ∧
+    first.length + second.length = 0 ∨ ∃ row, SlotSome mem s nm.row row ∧ row.orphaned = false ∧
       first.length + second.length = row.recv_buffer.len.val ∧
       first.length = min row.recv_buffer.len.val (config.receive_bytes.val - row.recv_buffer.start.val) := by
   cases (TcpEffect.readable_effect mem s nm _).mp runs with
@@ -48,14 +48,14 @@ private theorem ready_cases (rel : TcpRel mem laws config key cookieKey deviceMt
       obtain ⟨_, _, rows, -⟩ := base.witness
       have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
       obtain ⟨wf, size⟩ := receive_ring rel slot
-      exact .inr ⟨row, slot, by simpa using (owned_runs rel read owned runs).2,
+      exact .inr ⟨row, slot, owned.2, by simpa using (owned_runs rel read owned runs).2,
         size ▸ TcpLayerTopDataRing.ring_front_first (bufLaw laws) row.recv_buffer wf ready⟩
 
 /-- The two runs that are shown fit in the ring. -/
 theorem readable_fits (rel : TcpRel mem laws config key cookieKey deviceMtu s log h)
     (runs : stream.Tcp.readable mem s nm = ok (first, second)) :
     first.length + second.length ≤ config.receive_bytes.val := by
-  rcases ready_cases rel runs with none_ | ⟨row, slot, total, -⟩
+  rcases ready_cases rel runs with none_ | ⟨row, slot, -, total, -⟩
   · omega
   · obtain ⟨wf, size⟩ := receive_ring rel slot
     have := wf.2.1
@@ -64,9 +64,9 @@ theorem readable_fits (rel : TcpRel mem laws config key cookieKey deviceMtu s lo
 /-- The first run that is shown holds. -/
 theorem TcpRel.run_holds_first (rel : TcpRel mem laws config key cookieKey deviceMtu s log h)
     (runs : stream.Tcp.readable mem s nm = ok (first, second)) : RunHolds mem config s nm.row first.length :=
-  fun row slot => by
-  have inside := rel.run_holds nm.row row slot
-  rcases ready_cases rel runs with none_ | ⟨_, found, -, size⟩
+  fun row slot open_ => by
+  have inside := rel.run_holds nm.row row slot open_
+  rcases ready_cases rel runs with none_ | ⟨_, found, -, -, size⟩
   · omega
   · obtain rfl := SlotSome.unique found slot
     omega
@@ -76,10 +76,13 @@ theorem RunHolds.le_first (holds : RunHolds mem config s nm.row k)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s log h)
     (runs : stream.Tcp.readable mem s nm = ok (first, second)) (ready : k ≤ first.length + second.length) :
     k ≤ first.length := by
-  rcases ready_cases rel runs with none_ | ⟨row, slot, total, size⟩
+  rcases ready_cases rel runs with none_ | ⟨row, slot, owned, total, size⟩
   · omega
-  · have := holds row slot
-    omega
+  · by_cases spent : Spent row
+    · have : row.recv_buffer.len.val = 0 := by simpa using congrArg UScalar.val (spent.2 owned)
+      omega
+    · have := holds row slot spent
+      omega
 
 #print axioms TcpRel.run_holds
 #print axioms readable_fits

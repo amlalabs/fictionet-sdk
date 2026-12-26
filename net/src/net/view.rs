@@ -127,17 +127,6 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
         }
     }
 
-    /// Copies ready octets into `out`, leaving them: how many, zero when
-    /// none is ready.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::recv`].
-    #[inline]
-    pub fn peek_slice(&self, out: &mut [u8]) -> Result<usize, Error> {
-        self.table.peek_slice(self.h, out).map_err(Error::from)
-    }
-
     /// The first run of ready octets, for [`Self::consume`]: the zero-copy
     /// receive in two calls.
     ///
@@ -259,7 +248,11 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     #[inline]
     pub fn recv_with<R>(&mut self, read: impl FnOnce(&[u8]) -> (usize, R)) -> Result<R, Error> {
         let ready = self.table.readable(self.h)?;
+        let run = ready.len();
         let (n, r) = read(ready);
+        if n > run {
+            return Err(Error::InvalidCount);
+        }
         self.table.consume(self.h, n).map_err(Error::from)?;
         Ok(r)
     }
@@ -293,12 +286,24 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
         self.table.send_written(self.h, n).map_err(Error::from)
     }
 
-    /// Takes the first `n` ready octets: after [`Self::peek`] or
-    /// [`Self::fill_buf`].
+    /// Copies ready octets into `out`, leaving them: how many, zero when
+    /// none is ready. [`Self::consume`] takes as many.
     ///
     /// # Errors
     ///
-    /// `InvalidCount` when the first run holds fewer than `n`.
+    /// As [`Self::recv`].
+    #[inline]
+    pub fn peek_slice(&mut self, out: &mut [u8]) -> Result<usize, Error> {
+        self.table.peek_slice(self.h, out).map_err(Error::from)
+    }
+
+    /// Takes the first `n` ready octets: after [`Self::peek`],
+    /// [`Self::fill_buf`] or [`Self::peek_slice`].
+    ///
+    /// # Errors
+    ///
+    /// `InvalidCount` when the first run holds fewer than `n` and
+    /// [`Self::peek_slice`] did not show as many.
     #[inline]
     pub fn consume(&mut self, n: usize) -> Result<(), Error> {
         self.table.consume(self.h, n).map_err(Error::from)

@@ -101,7 +101,7 @@ theorem PublicSourceBody.mark_failed {mem : memory.Memory UM U P Rows Addr} {c :
     fifo := fun i sock inside read => by
       obtain ⟨old, here, rfl⟩ := all.back read
       obtain ⟨handle, rx, es, met, pay, tx⟩ := b.fifo i old inside here
-      refine ⟨handle, RxQueue.socket rx rfl rfl rfl rfl, es, met, pay, tx.view, tx.cap, tx.tracked, ?_, tx.plain⟩
+      refine ⟨handle, RxQueue.socket rx rfl rfl rfl rfl, es, met, pay, tx.view, tx.cap, tx.tracked, ?_, tx.plain, tx.packed⟩
       rw [atRow, List.forall₂_map_right_iff]
       exact tx.ordinary.imp fun _ _ sent => sent.with_resolution _
     tailsReady := fun i packet member => by

@@ -12,6 +12,7 @@ import TcpLayer.Effect.Tcp.LayerPrepare
 import UdpLayer.Effect.AnyGroup
 import UdpLayer.Effect.Source4Of
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
+import UdpLayer.Top.CheckSourcesUnsourced
 import UdpLayer.Top.InUse
 import TcpLayer.Top.Calls.Sizes
 import UdpLayer.Top.New
@@ -666,13 +667,13 @@ theorem standard_owned_udp_initial_rows {id : U32} {tcpKey udpKey : Array U8 32#
       row.tx.start = 0#usize ∧ row.tx.tail = 0#usize ∧
       row.tx.meta.slice.length = 2 ∧ row.tx.payload.slice.length = 1452 ∧
       ss.udp.udp.source4 = 0#u32 ∧ ss.udp.udp.source6 = 0#u128 ∧
-      row.rx = row.tx := by
+      row.rx = row.tx ∧ UdpLayerTop.Unsourced row := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rows, source4, source6, _⟩ := start
   have payloadSize : emptyUdpRow.tx.payload.slice.length = 1452 := by
     have length := vecOf_length (List.replicate 1452 0#u8) (by rw [List.length_replicate]; scalar_tac)
     simpa only [emptyUdpRow, queue, List.length_replicate] using length
   exact ⟨emptyUdpRow, by rw [rows]; rfl, rfl, rfl, rfl, rfl, rfl, rfl, payloadSize,
-    source4, source6, rfl⟩
+    source4, source6, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
 
 #print axioms standard_owned_udp_initial_rows
 #print axioms StandardOwnedSocketStart

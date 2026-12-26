@@ -156,7 +156,7 @@ theorem public_tcp_connect_ok_entries
       (∀ e, es[slot]? = some e →
         es'[slot]? = some { e with
           opened := some nm.generation, listen := { address := none, port := 0#u16 },
-          icmp := none, abandoned := 0#u64, room := 0#usize }) ∧
+          icmp := none, abandoned := 0#u64, room := 0#usize, shown := 0#usize }) ∧
       (∀ (j : Usize) (e₀ : sockets.TcpEntry), j ≠ slot → es[j]? = some e₀ →
         es'[j]? = some (tcpEntryAfterCalls j e₀ calls)) ∧
       calls = pre ++ [(.inl (.OpenActive slot source port remote.address remote.port, tcpNoOctets),

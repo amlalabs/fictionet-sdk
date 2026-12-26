@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollInitialSockets
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceStepAccept
@@ -62,7 +63,7 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
   | closeUdp _ minted _ _ ran =>
     rw [(udpSockets_close_native_exact storage.rows entriesLaw table minted ran).1.facade_fields]
     exact ⟨rfl, rfl⟩
-  | bindUdp _ _ _ _ _ ran => exact (udpSockets_bind_steady storage ran).sizes
+  | bindUdp _ _ _ _ _ ran => exact (public_bind_steady ran).sizes
   | setUdpOptions _ minted _ _ _ ran => exact (udpSockets_set_options_steady entriesLaw table minted ran).sizes
   | takeUdpError _ minted _ _ ran => exact (udpSockets_take_error_steady entriesLaw table minted ran).sizes
   | permitBootstrap _ _ _ _ ran =>

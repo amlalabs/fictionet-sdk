@@ -303,7 +303,7 @@ fn hears(run: &mut Run, port: usize, own: [u8; 4], to: [u8; 4]) -> Vec<u8> {
             cable.received.push_back(p);
         }
         net.poll(run.now, &mut cable);
-        if let Ok(len) = net.tcp(&stream).peek_slice(&mut heard)
+        if let Ok(len) = net.tcp_mut(&stream).peek_slice(&mut heard)
             && len > 0
         {
             return heard[..len].to_vec();

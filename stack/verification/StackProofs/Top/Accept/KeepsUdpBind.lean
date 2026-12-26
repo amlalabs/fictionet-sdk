@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.KeepsUdpRan
 import StackProofs.Top.Accept.ProgramOfUdpOne
-import StackProofs.Top.Accept.UdpCallItems
+import StackProofs.Top.Accept.UdpBoundCall
 import StackProofs.Top.Glue.PollPublicUdpBindQueues
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindNative
 
@@ -22,45 +22,34 @@ open StackGlue.Poll
 variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Settings} {n : Nat} {m next : PublicModel p}
   {seen : List (PublicObservation p)}
 
-/-- A bind either showed nothing and left the table, or reached the layer. -/
-theorem _root_.StackGlue.Poll.PublicCall.Saw.udp_bind {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64}
-    {endpoint : sockets.ListenEndpoint} {answer : core.result.Result Unit sockets.udp.BindError} {now : p.UdpTable}
-    {ran : sockets.udp_calls.UdpSockets.bind p.udp before.sockets.udp handle endpoint = ok (answer, now)}
-    (saw : (PublicCall.bindUdp (p := p) (before := before) handle minted endpoint answer now ran).Saw m next seen) :
-    (seen = [] ∧ now = before.sockets.udp ∧ ∃ why, answer = .Err why) ∨
-      (PublicCall.bindUdp (p := p) (before := before) handle minted endpoint answer now ran).UdpMadeOf m next seen := by
-  have unheard (none_ : ∀ slot row, ¬ UdpBindEnters p.udp before.sockets.udp handle slot row) :
-      now = before.sockets.udp ∧ ∃ why, answer = .Err why := by
-    cases udpSockets_checked_bind_of_run ran with
-    | checked _ _ _ _ lookup read free => exact (none_ _ _ ⟨lookup, read, free⟩).elim
-    | _ => exact ⟨rfl, _, rfl⟩
-  exact (saw.udp_record rfl rfl).imp_left fun ⟨_, ⟨rfl, none_⟩, is⟩ => ⟨is, unheard none_⟩
-
 theorem keepsProgram_bindUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
-    (endpoint : sockets.ListenEndpoint) (answer : core.result.Result Unit sockets.udp.BindError) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.bind p.udp before.sockets.udp handle endpoint = ok (answer, now)) :
+    (endpoint : sockets.ListenEndpoint) (answer : core.result.Result Unit sockets.udp.BindError) (now : p.Sockets)
+    (ran : iface.InterfaceOf.bind_udp p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, now)) :
     KeepsProgram o s (PublicCall.bindUdp (p := p) (before := before) handle minted endpoint answer now ran) := by
   intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   have told_ := tells.2.1
   rw [shown.said] at told_
-  rcases saw.udp_bind with ⟨rfl, rfl, _, rfl⟩ | ⟨slot, row, outcome, heard, enters, layer, _, _, _, _, rfl⟩
-  · obtain rfl := no_items read rfl
-    exact stands.keeps_udp_told_nothing saw shown rfl tells clock rfl (fun _ _ => rfl) told_.2.2.1 rfl
-      (.of_same fun _ => rfl) (by simp)
-  have queues := udpBindAt_queues p.storage.udpLayer layer
+  obtain ⟨_, copied, _, table, bind, rfl, passed⟩ := saw.bind_items read
+  have grown : UdpQueuesGrown before.sockets (before.withUdp copied).sockets := table.aged.rows.queues
+  rcases passed with ⟨rfl, none_⟩ | ⟨slot, row, outcome, heard, enters, layer, rfl⟩
+  · cases udpSockets_checked_bind_of_run bind with
+    | checked _ _ _ _ lookup read free => exact (none_ _ _ ⟨lookup, read, free⟩).elim
+    | _ =>
+      exact stands.keeps_udp_told_nothing saw shown rfl tells clock rfl (fun _ _ => rfl) told_.2.2.1 table.entries grown
+        (by simp)
+  have queues : UdpQueuesGrown before.sockets (before.withUdp { copied with udp := heard }).sockets :=
+    grown.trans (udpBindAt_queues p.storage.udpLayer layer)
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj
-    (ran.symm.trans (udpSockets_checked_bind_of_layer_run enters.1 enters.2.1 enters.2.2 layer)))
-  obtain rfl := items_of_ran read
+    (bind.symm.trans (udpSockets_checked_bind_of_layer_run enters.1 enters.2.1 enters.2.2 layer)))
   cases outcome with
   | Refused why =>
     exact stands.keeps_udp_told_nothing saw shown rfl tells clock rfl (fun _ _ => rfl)
       (by cases why <;> exact told_.2.2.1)
-      rfl queues fun _ => ⟨boundAt_append_call .., permittedAt_append_call ..⟩
+      table.entries queues fun _ => ⟨boundAt_append_call .., permittedAt_append_call ..⟩
   | Bound port =>
     obtain ⟨-, held, free, _, _, place, calls, -, address, -, rfl⟩ := told_
     cases (calls : [UdpCall.bound _ port slot] = _)
-    have table := stands.program.udpTable.same_entries
-      (set' := (before.withUdp { before.sockets.udp with udp := heard }).sockets) rfl queues
+    have table := stands.program.udpTable.same_entries table.entries queues
     have old := table.at_ handle
     refine stands.keeps_udp saw shown rfl tells clock rfl (fun _ _ => rfl) { Program.SameTcp.refl g with }
       (table.at_handle held (fun h ne => by constructor <;> simp [put, ne]) rfl table.udpOnce (fun j ne => ?_)

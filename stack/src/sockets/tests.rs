@@ -2,18 +2,23 @@
 //! removed socket's handle names nothing, and a room ends with the poll
 //! after it for good.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, DadSource, NdSource, PortSource};
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
+use fictionet_layer_ip::given::GivenCidr;
 use fictionet_layer_tcp::{Arenas, Config, Conn, NO_RESET, Owed, Run, Tcp};
 use fictionet_layer_udp::{
-    Addresses, Bootstrap, HostConfig, MIN_RECEIVE_BUFFER, Meta, Socket, Udp,
+    Addresses, Bootstrap, HostConfig, MIN_RECEIVE_BUFFER, Meta, Queue, Socket, SourceCheck, Udp,
+    WaitV6,
 };
 
 use super::tcp::SendError;
 use super::{
-    Capacities, Full, InvalidHandle, ListenEndpoint, SocketSet, TcpEntry, TcpHandle, TcpMemory,
-    TcpSockets, UdpEntry, UdpMemory,
+    BindError, Capacities, Full, InvalidHandle, ListenEndpoint, SocketSet, TcpEntry, TcpHandle,
+    TcpMemory, TcpSockets, UdpEntry, UdpMemory,
 };
+use crate::device::{Device, DeviceCapabilities, Medium};
+use crate::iface::InterfaceOf;
+use crate::time::Instant;
 
 struct Rows<const N: usize>;
 
@@ -28,18 +33,18 @@ impl<const N: usize> TcpMemory for Rows<N> {
     type Entries = [TcpEntry; N];
 }
 
-struct NoUdp;
+struct UdpRows<const N: usize>;
 
-impl fictionet_layer_udp::Memory for NoUdp {
+impl<const N: usize> fictionet_layer_udp::Memory for UdpRows<N> {
     type Meta = [Meta; 1];
     type Payload = [u8; MIN_RECEIVE_BUFFER];
-    type Rows = [Socket<[Meta; 1], [u8; MIN_RECEIVE_BUFFER]>; 0];
+    type Rows = [Socket<[Meta; 1], [u8; MIN_RECEIVE_BUFFER]>; N];
     type Addresses = Addresses;
     const BOOTSTRAP: Bootstrap = Bootstrap::Off;
 }
 
-impl UdpMemory for NoUdp {
-    type Entries = [UdpEntry; 0];
+impl<const N: usize> UdpMemory for UdpRows<N> {
+    type Entries = [UdpEntry; N];
 
     fn set_addresses(held: &mut Addresses, addresses: Addresses) {
         *held = addresses;
@@ -77,15 +82,28 @@ fn table() -> TcpSockets<Rows<1>> {
     t
 }
 
-/// A set of two TCP sockets, each with a connection asked for.
-fn two_opening() -> (SocketSet<Rows<2>, NoUdp>, [TcpHandle; 2]) {
+fn set<const T: usize, const U: usize>() -> SocketSet<Rows<T>, UdpRows<U>> {
     let config = fictionet_layer_udp::Config {
-        sockets: 0,
+        sockets: U,
         entries: 1,
         payload_bytes: MIN_RECEIVE_BUFFER,
     };
     let arenas = fictionet_layer_udp::Arenas {
-        rows: [],
+        rows: core::array::from_fn(|_| {
+            let queue = || Queue::new([Meta::EMPTY; 1], [0; MIN_RECEIVE_BUFFER]);
+            Socket {
+                port: 0,
+                deferred: false,
+                wait_v6: WaitV6::None,
+                address: None,
+                checked4: SourceCheck::Unchecked,
+                checked6: SourceCheck::Unchecked,
+                remote: None,
+                bootstrap: Bootstrap::Off,
+                rx: queue(),
+                tx: queue(),
+            }
+        }),
         addresses: Addresses::NONE,
     };
     let udp = Udp::new(&config, &HostConfig::ZERO, arenas).expect("the arenas fit");
@@ -95,8 +113,13 @@ fn two_opening() -> (SocketSet<Rows<2>, NoUdp>, [TcpHandle; 2]) {
         udp_entries: 1,
         udp_payload: MIN_RECEIVE_BUFFER,
     };
-    let tcp = (host(), [TcpEntry::EMPTY; 2]);
-    let mut set = SocketSet::new(7, tcp, (udp, []), capacities).expect("a set");
+    let tcp = (host(), [TcpEntry::EMPTY; T]);
+    SocketSet::new(7, tcp, (udp, [UdpEntry::EMPTY; U]), capacities).expect("a set")
+}
+
+/// A set of two TCP sockets, each with a connection asked for.
+fn two_opening() -> (SocketSet<Rows<2>, UdpRows<0>>, [TcpHandle; 2]) {
+    let mut set = set();
     let sockets = [5001, 5002].map(|local_port| {
         let h = set.tcp.add().expect("a free row");
         let row = set.tcp.row_of(h).expect("a live socket");
@@ -155,4 +178,87 @@ fn an_old_room_stays_over_when_the_count_of_polls_comes_back() {
         Err(SendError::InvalidCount)
     );
     assert_eq!(set.tcp.send_written(other, new), Ok(()));
+}
+
+/// A device on bare IP that brings nothing and takes nothing.
+struct Wire;
+
+impl Device for Wire {
+    fn capabilities(&self) -> DeviceCapabilities {
+        DeviceCapabilities {
+            medium: Medium::Ip,
+            max_transmission_unit: 1500,
+            loopback: false,
+        }
+    }
+    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        None
+    }
+    fn release(&mut self) {}
+    fn transmit(&mut self, _: Instant, _: usize) -> Option<&mut [u8]> {
+        None
+    }
+    fn send(&mut self) {}
+}
+
+const REASSEMBLY: usize = crate::reassembly_arena(1500);
+const MESSAGES: usize = crate::message_arena(1500);
+
+/// An interface on that device, with the address `address`.
+fn interface(address: Address, prefix_len: u8) -> InterfaceOf<REASSEMBLY, MESSAGES> {
+    let sources = fictionet_layer_link::Sources {
+        nd: NdSource::new([1; 32]),
+        dad: DadSource::new([2; 32]),
+    };
+    let mut iface = InterfaceOf::new(
+        None,
+        sources,
+        PortSource::new([3; 32]),
+        &mut Wire,
+        Instant::from_millis(7),
+    )
+    .expect("the MTU fits");
+    let own = GivenCidr {
+        address,
+        prefix_len,
+    };
+    assert!(iface.set_ip_addrs(&[own]));
+    iface
+}
+
+/// The count of the interface's changes comes back to the one the sockets
+/// copied after 2^63 of them. The test writes the count; no run makes so many
+/// changes.
+#[test]
+fn a_bind_reads_the_addresses_when_the_count_of_changes_comes_back() {
+    let mut set = set::<1, 1>();
+    let address = Address::v4(0x0a00_0001);
+    let iface = interface(address, 24);
+    set.config_gen = iface.stack.config_gen();
+    let h = set.add_udp().expect("a free row");
+    let local = ListenEndpoint {
+        address: Some(address),
+        port: 53,
+    };
+    assert_eq!(iface.bind_udp(&mut set, h, local), Ok(()));
+}
+
+/// IP gives up an IPv6 address when the link finds another host at it, which
+/// a frame may tell in the middle of a poll. A bind to it is refused at once,
+/// before the next poll copies IP's addresses.
+#[test]
+fn a_bind_reads_the_addresses_ip_holds() {
+    let mut set = set::<1, 1>();
+    let address = Address::v6(0xfd00 << 112 | 1);
+    let mut iface = interface(address, 64);
+    let h = set.add_udp().expect("a free row");
+    let local = ListenEndpoint {
+        address: Some(address),
+        port: 53,
+    };
+    iface.poll_maintenance(Instant::from_millis(8), &mut set);
+    assert!(iface.stack.holds_source(&address));
+    iface.stack.ip.configure6(8, &[], 0);
+    assert!(!iface.stack.holds_source(&address));
+    assert_eq!(iface.bind_udp(&mut set, h, local), Err(BindError::NotLocal));
 }
