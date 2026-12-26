@@ -69,7 +69,7 @@ private theorem prune_owed_preserves_hasActiveOrTentative {c : _root_.Link.Calls
   rcases hhat1 with h1 | ⟨j, hj8, n, hn_get, hnz, hlive⟩ | ⟨i, hi, o, ho, ht⟩
   · exact Or.inl (by rw [hol2]; exact h1)
   · exact Or.inr (Or.inl ⟨j, hj8, n, by rw [hnd2]; exact hn_get,
-      hnz, by simpa [IsLiveActive, hnow2, hnd2] using hlive⟩)
+      hnz, (IsLiveActive.of_same ⟨hnz, hlive⟩ hnow2 (by rw [hnd2]) (by rw [hnd2]) (by rw [hnd2])).2⟩)
   · exact Or.inr (Or.inr ⟨i, by rw [hnd2]; exact hi, o,
       by rw [hnd2]; exact ho,
       by simpa [IsLiveTentative, hnow2, hnd2, hup2] using ht⟩)

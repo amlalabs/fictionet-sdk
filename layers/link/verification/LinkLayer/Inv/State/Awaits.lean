@@ -23,15 +23,16 @@ theorem sourceIn_eq_zero {owned : List nd.Own} (used : ∀ o ∈ owned, o.addres
     exact iff_of_false (by simpa using used o there)
       fun none_ => by simpa [none_ o there] using List.find?_some found
 
+theorem StateInv.own_used (inv : StateInv c s q) : ∀ o ∈ s.nd.own.val.take s.nd.own_len.val, o.address ≠ 0#u128 := by
+  intro o member
+  obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
+  have inside : i < s.nd.own_len.val := by simp at inside; omega
+  exact (inv.own_nonzero i inside _ (by rw [← List.getElem?_take_of_lt inside]; exact List.getElem?_eq_getElem _)).1
+
 /-- The code finds no address to send from exactly when the record has none assigned. -/
 theorem StateInv.sourceIn_eq_zero_iff (inv : StateInv c s q) :
     sourceIn (s.nd.own.val.take s.nd.own_len.val) = 0#u128 ↔ ¬ ∃ a, q.nd.assigned a = true := by
-  have used : ∀ o ∈ s.nd.own.val.take s.nd.own_len.val, o.address ≠ 0#u128 := by
-    intro o member
-    obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
-    have inside : i < s.nd.own_len.val := by simp at inside; omega
-    exact (inv.own_nonzero i inside _ (by rw [← List.getElem?_take_of_lt inside]; exact List.getElem?_eq_getElem _)).1
-  rw [sourceIn_eq_zero used]
+  rw [sourceIn_eq_zero inv.own_used]
   simp only [_root_.Link.Calls.NdState.assigned, inv.own_eq, List.any_eq_true, List.mem_filterMap, not_exists]
   refine ⟨fun none_ a oa ⟨⟨o, member, read⟩, holds⟩ => ?_, fun none_ o member => ?_⟩
   · have := none_ o member
@@ -55,20 +56,6 @@ theorem StateInv.tests_iff (inv : StateInv c s q) :
 
 theorem StateInv.awaitsTest_iff (inv : StateInv c s q) : awaitsTest s.nd ↔ q.nd.AwaitsTest :=
   and_congr inv.sourceIn_eq_zero_iff inv.tests_iff
-
-/-- An address test that begins puts no solicitation forward. -/
-theorem nsDueAt_le_of_test_begins {n n' : ArrayNd} {o : nd.Own} (tested : o.state = .Tentative)
-    (own : n'.own.val.take n'.own_len.val = n.own.val.take n.own_len.val ++ [o])
-    (retrans : n'.retrans_ms = n.retrans_ms) (spaced : When) : nsDueAt n spaced ≤ nsDueAt n' spaced := by
-  by_cases waits : awaitsTest n
-  · have : awaitsTest n' := by
-      obtain ⟨none_, p, member, tests⟩ := waits
-      unfold awaitsTest
-      rw [own]
-      exact ⟨by simpa [sourceIn, List.find?_append, isAssigned, tested] using none_, p, List.mem_append_left _ member, tests⟩
-    rw [nsDueAt, nsDueAt, ite_eq_left waits, ite_eq_left this]
-  · rw [nsDueAt_sends waits, ← retrans]
-    exact activeAt_le_nsDueAt n' spaced
 
 /-- An address test that begins puts no solicitation forward. -/
 theorem nsDueAt_le_of_test_begins {n n' : ArrayNd} {o : nd.Own} (tested : o.state = .Tentative)
