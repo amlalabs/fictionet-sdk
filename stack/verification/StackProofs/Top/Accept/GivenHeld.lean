@@ -108,25 +108,26 @@ private theorem PublicCall.taken_routers {before after : p.State} (call : Public
     exact (StackEffect.given_routes_of_taken ((set_routes_given ran).2.2 rfl)).2 r inside
       ((refusedGateway_iff _).mpr invalid)
 
+/-- **After every public call** each route the interface keeps has a permitted gateway, when it was so before. -/
+theorem PublicCall.keeps_routers {before after : p.State} (call : PublicCall p before after)
+    (permitted : ∀ r ∈ before.ifaceState.cx.given_routes.list, ¬ NotForRouters r.via_router) :
+    ∀ r ∈ after.ifaceState.cx.given_routes.list, ¬ NotForRouters r.via_router := by
+  rw [(PublicCall.given_after call).2]
+  split
+  · exact PublicCall.taken_routers call ‹_›
+  · exact permitted
+
 /-- **After every public call** the two are the same again. -/
 theorem GivenHeld.step {before after : p.State} {call : PublicCall p before after} {o : Offsets} {s : Settings}
     {r r' more : Records} {g told : Program} {step : Step} {tcpNow : Nat} (held : GivenHeld before.ifaceState.cx g)
     (shown : StepOf call step) (tells : Tells o s r more g told step) :
     GivenHeld after.ifaceState.cx (told.after o s step r' more tcpNow) := by
   obtain ⟨addresses, routes⟩ := PublicCall.given_after call
-  have valid {asked} := PublicCall.taken_routers call (asked := asked)
-  rw [← shown.said, held.addresses] at addresses
-  rw [← shown.said, held.routes] at routes
-  simp only [← shown.said] at valid
-  have asked : told.asked = g.asked := congrArg (·.2.2.2.2.1) tells.settings
-  have paths : told.routes = g.routes := congrArg (·.2.2.2.2.2.1) tells.settings
-  constructor
-  · rw [addresses, ← asked]; rfl
-  · rw [routes, ← paths]; rfl
-  · change ∀ r ∈ (match step.call with | .routes asked true => asked | _ => told.routes), _
-    split
-    · exact valid ‹_›
-    · exact paths ▸ held.routers
+  rw [← shown.said, held.addresses, ← show told.asked = g.asked from congrArg (·.2.2.2.2.1) tells.settings] at addresses
+  rw [← shown.said, held.routes, ← show told.routes = g.routes from congrArg (·.2.2.2.2.2.1) tells.settings] at routes
+  have routers := PublicCall.keeps_routers call (held.routes ▸ held.routers)
+  rw [routes] at routers
+  exact ⟨addresses, routes, routers⟩
 
 #print axioms GivenHeld.start
 #print axioms GivenHeld.step

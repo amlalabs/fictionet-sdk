@@ -1,3 +1,4 @@
+import IpLayer.Top.Runs.LinkRefused
 import StackProofs.Acceptance.HopOctets
 
 /-! # A host asks its link for an IPv4 hop from an address it has
@@ -12,16 +13,6 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 set_option autoImplicit false
 
 namespace StackAccept
-
-/-- What asks the link for a next hop for a transport is one of two events. -/
-private theorem unsent_event {H : Whole.Hosts} {ch : Whole.Choices} {e : Whole.Ev} {req : Whole.SendRequest}
-    {hop : List UInt8} {bytes tos : Nat} (asked : .request req ∈ (Whole.whole H ch).above e)
-    (gave : .request hop bytes tos ∈ (Whole.whole H ch).down e) :
-    (∃ now clock why, e = .send4Unsent now clock req why hop bytes tos) ∨
-      ∃ now why, e = .send6Unsent now req why hop bytes tos := by
-  cases e <;> rcases asked with _ | ⟨_, ⟨⟩⟩ <;> rcases gave with _ | ⟨_, ⟨⟩⟩
-  · exact .inl ⟨_, _, _, rfl⟩
-  · exact .inr ⟨_, _, rfl⟩
 
 private theorem unsent_from {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {now clock : Nat}
     {why : StackBoundary.SendRefusal} {req : Whole.SendRequest} {hop : List UInt8} {bytes tos : Nat}
