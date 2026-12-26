@@ -7,8 +7,7 @@ import StackProofs.Top.Glue.PollUntold
 
 /-! # An IPv4 path that waits for its next hop
 
-`PathWaits4 s source destination tos`: where IP sends this path, Link still asks for the next hop, at the clock of the
-stack, or a lookup is put off until the rest of the output is out. It holds where IP has no hop (`PathWaits4.no_hop`). It
+`PathWaits4 s t source destination tos`: where IP sends this path at `t`, Link still asks for the next hop it had then, or a lookup is put off until the rest of the output is out. It holds where IP has no hop (`PathWaits4.no_hop`). It
 starts where a transport's datagram has to wait for a lookup (`PathWaits4.refused`), and it lasts until the
 transports are told to go on (`PathWaits4.untold`). -/
 
@@ -22,21 +21,20 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- An address the host does not hold has no path here, and the destination is no address of the host's own network. -/
-def PathWaits4 {R MB : Usize} (s : Stack R MB) (source destination : U32) (tos : U8) : Prop :=
+def PathWaits4 {R MB : Usize} (s : Stack R MB) (t : U64) (source destination : U32) (tos : U8) : Prop :=
   ∀ view hop, IpReads (ipMem R MB) s.ip view → view.holds4 source = true →
     destination.val / 2 ^ 24 ≠ 0 ∧ destination.val / 2 ^ 24 ≠ 127 →
-    view.nextHop4 s.last_now source destination tos = some hop →
-      StillAsks s.link hop s.last_now ∨ s.lookups = .PutOff
+    view.nextHop4 t source destination tos = some hop →
+      StillAsks s.link hop t ∨ s.lookups = .PutOff
 
-theorem PathWaits4.untold {R MB : Usize} {a b : Stack R MB} {source destination : U32} {tos : U8}
-    (waits : PathWaits4 a source destination tos) (untold : Untold a b) : PathWaits4 b source destination tos := by
+theorem PathWaits4.untold {R MB : Usize} {a b : Stack R MB} {t : U64} {source destination : U32} {tos : U8}
+    (waits : PathWaits4 a t source destination tos) (untold : Untold a b) : PathWaits4 b t source destination tos := by
   intro view hop reads held away route
   obtain ⟨before, read⟩ := IpReads.exists StackDriven.ipMem_laws a.ip
   obtain ⟨_, after, routed⟩ := untold.ip before read
   cases after.unique reads
   have held : before.holds4 source = true := by
     rwa [show view.toIpAdmissionView = _ from routed] at held
-  rw [untold.clock] at route ⊢
   exact (waits before hop read held away ((routed.next_hop4 held _ _ _).symm.trans route)).imp (·.kept untold.link)
     untold.lookups
 
@@ -69,7 +67,7 @@ private theorem answers (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpR
 theorem PathWaits4.no_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpRoutesNow i.stack)
     (asks : Asks4 source destination tos request) {answer ip}
     (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (answer, ip)) (no : ∀ header, answer ≠ .Now header)
-    (small : ∀ most, answer ≠ .Never (.TooLarge most)) : PathWaits4 i.stack source destination tos := by
+    (small : ∀ most, answer ≠ .Never (.TooLarge most)) : PathWaits4 i.stack i.stack.last_now source destination tos := by
   intro view hop reads held away route
   have answers := answers at_ routes asks ran reads held away
   rw [route] at answers
@@ -90,15 +88,14 @@ theorem PathWaits4.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (
     (hop : linkTakes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
     (want : linkTakes.LayerInst.want headed i.stack.last_now header.requested = ok asked)
     (resolving : linkTakes.LayerInst.resolving_v6 asked header.requested = ok (token, link))
-    (same : synced.link = link ∧ synced.ip = ip ∧ synced.last_now = i.stack.last_now) :
-    PathWaits4 synced source destination tos := by
+    (same : synced.link = link ∧ synced.ip = ip) :
+    PathWaits4 synced i.stack.last_now source destination tos := by
   intro view next reads held away route
   obtain ⟨_, carries⟩ := at_.ip_carries request
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (carries.header.symm.trans ready)
   obtain ⟨_, read, -⟩ := LinkEffect.resolving_v6_read asked header.requested
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (read.symm.trans resolving)
-  rw [same.2.1] at reads
-  rw [same.2.2] at route ⊢
+  rw [same.2] at reads
   have answers := answers at_ routes asks ready reads held away
   rw [route] at answers
   obtain ⟨_, is, goes⟩ := answers

@@ -38,7 +38,8 @@ private theorem given_addrs_entered {s next : p.Iface} {ss : p.Sockets} {cidrs a
 theorem _root_.StackGlue.Poll.WaitsKept.public_call (kept : WaitsKept p Before Waits) {before after : p.State}
     {m : PublicModel p} (call : PublicCall p before after) (reached : PublicReached p before m)
     (stands : WaitsStand Waits before.ifaceState.stack before.sockets)
-    (later : ∀ b : Stack p.R p.MB, before.ifaceState.stack.last_now.val < b.last_now.val → Before b before.sockets)
+    (later : ∀ t : U64, before.ifaceState.stack.last_now.val < t.val →
+      Before { before.ifaceState.stack with last_now := t } before.sockets)
     (sockets : call.setsStack = false → Waits before.ifaceState.stack after.sockets) :
     WaitsStand Waits after.ifaceState.stack after.sockets := by
   cases sets : call.setsStack with

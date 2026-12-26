@@ -38,9 +38,10 @@ private theorem armed_path {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {
     obtain rfl := Library.ok_inj set_ok
     exact ⟨rfl, rfl⟩
 
-/-- What TCP offered is put off, and `Q` holds of it. -/
+/-- What TCP offered is put off, at `now` or later. `Q` holds of it, if that can be at `t`. -/
 theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {network tos}
-    {now : U64} (offers : Offers mem now network tos s) (holds : Q network tos) (run : Tcp.deferred_chosen mem s now = ok s') :
+    {now : U64} (offers : Offers mem now network tos s) (holds : now.val ≤ t → Q network tos)
+    (run : Tcp.deferred_chosen mem s now = ok s') :
     PutOffOnly mem t Q s' := by
   have time (on : s.deferred_mask ≠ 0#u8) : TcpLayerStepClock.effNow s now = s.deferred_at := by
     have ⟨late, at_⟩ := offers.fresh on
@@ -50,6 +51,8 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
       (marked : Marked row) : Q row.incarnation.ends.network (rowTos row) :=
     have on := offers.known read marked
     put.rows on (time on ▸ now_) read marked
+  have holds (now_ : (TcpLayerStepClock.effNow s now).val = t) : Q network tos :=
+    holds (by rw [TcpLayerStepClock.effNow_val] at now_; omega)
   rw [TcpEffect.Tcp.deferred_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok, TcpLayerStepClock.stepped_eq] at run
   simp only [Aeneas.Std.uncurry_apply_pair] at run
   have asks := offers.asks
@@ -61,7 +64,7 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
       obtain rfl := Library.ok_inj or_
       obtain rfl := Library.ok_inj run
       obtain ⟨owed, first, rfl, rfl⟩ := asks
-      exact ⟨put.counted, fun _ now_ _ _ => still now_, fun _ _ => ⟨owed, first, holds⟩,
+      exact ⟨put.counted, fun _ now_ _ _ => still now_, fun _ now_ => ⟨owed, first, holds now_⟩,
         ⟨put.plain.rows, put.plain.owed⟩⟩
     · obtain ⟨⟨_, taken⟩, take, run⟩ := Library.bind_ok_inv run
       obtain rfl := Library.ok_inj run
@@ -91,7 +94,7 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
       · obtain rfl := Option.some.inj (Library.ok_inj read')
         have ⟨ends, tos⟩ := armed_path arm
         unfold rowTos at holds ⊢
-        exact ends ▸ tos ▸ holds
+        exact ends ▸ tos ▸ holds now_
       · exact still now_ read' marked
     have plain (i row') (read' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table i = ok (some row')) :
         PlainRow row' := by

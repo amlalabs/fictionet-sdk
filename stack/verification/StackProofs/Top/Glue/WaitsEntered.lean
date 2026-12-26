@@ -69,7 +69,7 @@ theorem WaitsInStep.stand {a : Stack p.R p.MB} {ss : p.Sockets} (held : WaitsInS
 /-- **The clock and the routes are set.** -/
 theorem WaitsKept.entered (kept : WaitsKept p Before Waits) {s timed cfg : p.Iface} {ss : p.Sockets}
     {timestamp eff : time.Instant} (stands : WaitsStand Waits s.stack ss) (ready : LowerStackReady s.stack)
-    (later : ∀ b : Stack p.R p.MB, s.stack.last_now.val < b.last_now.val → Before b ss)
+    (later : ∀ t : U64, s.stack.last_now.val < t.val → Before { s.stack with last_now := t } ss)
     (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) :
     WaitsEntered Before cfg.stack (clockedSockets ss timed.stack.last_now) := by
@@ -80,7 +80,7 @@ theorem WaitsKept.entered (kept : WaitsKept p Before Waits) {s timed cfg : p.Ifa
     rcases (advance_time_keeps_ready advance ready).2.1.eq_or_lt with same | less
     · exact kept.first.untold (kept.before stands.waits) (.copy (congrArg (·.link) frame) (congrArg (·.ip) frame)
         (UScalar.eq_of_val_eq same.symm) (congrArg (·.lookups) frame))
-    · exact later _ less
+    · exact frame ▸ later _ less
   have still : WaitsEntered Before timed.stack (clockedSockets ss timed.stack.last_now) :=
     ⟨count ▸ stands.marked, ⟨_, waits⟩, .inl waits⟩
   split at routes

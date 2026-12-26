@@ -10,7 +10,7 @@ import StackProofs.Top.Glue.PollTcpStepCalls
 
 /-! # The paths of the segments TCP put off still wait
 
-`PathsWait`: every IPv4 segment TCP put off at the stack's clock is on a path that waits for its next hop, or has none.
+`PathsWait`: every IPv4 segment TCP put off is on a path that waits for the next hop it had then, or had none.
 This file is TCP's step: a segment that the layers below do not take is put off, and its path waits from then on. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -20,19 +20,18 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- A segment between the addresses `network` waits. The IPv6 paths are not judged. -/
-def SegmentWaits {R MB : Usize} (a : Stack R MB) (network : fictionet_proto_tcp.segment.Network) (tos : U8) : Prop :=
-  ∀ source destination, network = .V4 source destination → PathWaits4 a source destination tos
+/-- A segment between the addresses `network` waits for the hop it had at `t`. The IPv6 paths are not judged. -/
+def SegmentWaits {R MB : Usize} (a : Stack R MB) (t : U64) (network : fictionet_proto_tcp.segment.Network) (tos : U8) : Prop :=
+  ∀ source destination, network = .V4 source destination → PathWaits4 a t source destination tos
 
-abbrev PathsWait (p : PublicProfile) (a : Stack p.R p.MB) (ss : p.Sockets) : Prop :=
-  SegmentsPutOff p a.last_now.val (SegmentWaits a) ss
+/-- So waits all that TCP put off up to the clock of the stack. -/
+def PathsWait (p : PublicProfile) (a : Stack p.R p.MB) (ss : p.Sockets) : Prop :=
+  ∀ t : U64, t.val ≤ a.last_now.val → SegmentsPutOff p t.val (SegmentWaits a t) ss
 
 variable {p : PublicProfile} {a b : Stack p.R p.MB} {ss : p.Sockets}
 
-theorem PathsWait.untold (waits : PathsWait p a ss) (untold : Untold a b) : PathsWait p b ss := by
-  unfold PathsWait SegmentsPutOff
-  rw [untold.clock]
-  exact waits.weaker fun _ _ waits _ _ four => (waits _ _ four).untold untold
+theorem PathsWait.untold (waits : PathsWait p a ss) (untold : Untold a b) : PathsWait p b ss :=
+  fun t past => (waits t (untold.clock ▸ past)).weaker fun _ _ waits _ _ four => (waits _ _ four).untold untold
 
 local notation "tcpMem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
@@ -46,14 +45,17 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
     (routes : IpRoutesNow s.ifaceState.stack) (waits : PathsWait p s.ifaceState.stack s.sockets)
     (ran : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple)) : PathsWait p after.ifaceState.stack after.sockets := by
+  intro t past
   obtain ⟨m, there, turn⟩ := here
   have rel := there.tcpLive turn.synced
   have live : TcpLive tcpMem p.storage.tcpLayer _ _ _ _ s.sockets.tcp.host := ⟨_, _, rel.1.1⟩
   have laws := p.storage.tcpLayer
   have untold : Untold s.ifaceState.stack after.ifaceState.stack := .tcp_step there.lower.ready ran
-  have later := waits.untold untold
+  have later := waits.untold untold t past
+  have now_ (at_ : s.ifaceState.stack.last_now.val ≤ t.val) : t = s.ifaceState.stack.last_now :=
+    UScalar.eq_of_val_eq (Nat.le_antisymm (untold.clock ▸ past) at_)
   have prepared {offer host} (prepare : (tcpLayer tcpMem).prepare s.sockets.tcp.host s.ifaceState.stack.last_now =
-      ok (offer, host)) : TcpTop.PutOffOnly tcpMem after.ifaceState.stack.last_now.val (SegmentWaits after.ifaceState.stack) host :=
+      ok (offer, host)) : TcpTop.PutOffOnly tcpMem t.val (SegmentWaits after.ifaceState.stack t) host :=
     TcpTop.PutOffOnly.prepare laws later prepare
   -- What TCP offered, and what it asked IP for.
   have offered {header host} (prepare : (tcpLayer tcpMem).prepare s.sockets.tcp.host s.ifaceState.stack.last_now =
@@ -66,17 +68,18 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
       (prepare : (tcpLayer tcpMem).prepare s.sockets.tcp.host s.ifaceState.stack.last_now = ok (some header, host))
       (never : (ipTakes p.R p.MB).LayerInst.header s.ifaceState.stack.ip header.requested = ok (.Never why, ip))
       (unsent : (tcpLayer tcpMem).unsent host s.ifaceState.stack.last_now why = ok last) :
-      TcpTop.PutOffOnly tcpMem after.ifaceState.stack.last_now.val (SegmentWaits after.ifaceState.stack) last := by
+      TcpTop.PutOffOnly tcpMem t.val (SegmentWaits after.ifaceState.stack t) last := by
     obtain ⟨_, _, offers, asks⟩ := offered prepare
-    refine TcpTop.PutOffOnly.unsent laws (prepared prepare) offers (fun why _ _ four => ?_) unsent
+    refine TcpTop.PutOffOnly.unsent laws (prepared prepare) offers (fun why at_ _ _ four => ?_) unsent
     subst four
+    rw [now_ at_]
     exact (PathWaits4.no_hop turn.ready.lowerAt routes (asks4 asks) never nofun
       (fun _ is => by rcases why with rfl | rfl <;> cases is)).untold untold
   have unsent {header host why last}
       (prepare : (tcpLayer tcpMem).prepare s.sockets.tcp.host s.ifaceState.stack.last_now = ok (some header, host))
       (other : why = .LocalNetwork ∨ ∃ most, why = .TooLarge most)
       (unsent : (tcpLayer tcpMem).unsent host s.ifaceState.stack.last_now why = ok last) :
-      TcpTop.PutOffOnly tcpMem after.ifaceState.stack.last_now.val (SegmentWaits after.ifaceState.stack) last := by
+      TcpTop.PutOffOnly tcpMem t.val (SegmentWaits after.ifaceState.stack t) last := by
     obtain ⟨_, _, offers, -⟩ := offered prepare
     exact TcpTop.PutOffOnly.unsent laws (prepared prepare) offers
       (fun why => by rcases other with rfl | ⟨_, rfl⟩ <;> rcases why with is | is <;> cases is) unsent
@@ -89,25 +92,27 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
       (deferred : (tcpLayer tcpMem).deferred marked s.ifaceState.stack.last_now = ok last)
       (same : after.sockets = { s.sockets with tcp := { s.sockets.tcp with host := last } })
       (waits : ∀ {network tos}, TcpTop.AsksFor network tos header.requested →
-        SegmentWaits after.ifaceState.stack network tos) : PathsWait p after.ifaceState.stack after.sockets := by
+        SegmentWaits after.ifaceState.stack s.ifaceState.stack.last_now network tos) :
+      SegmentsPutOff p t.val (SegmentWaits after.ifaceState.stack t) after.sockets := by
     obtain ⟨_, _, offers, asks⟩ := offered prepare
-    unfold PathsWait SegmentsPutOff
+    have waits (at_ : s.ifaceState.stack.last_now.val ≤ t.val) := now_ at_ ▸ waits asks
+    unfold SegmentsPutOff
     rw [same]
     cases token with
     | none =>
       cases Library.ok_inj told
-      exact TcpTop.PutOffOnly.deferred laws (prepared prepare) offers (waits asks) deferred
+      exact TcpTop.PutOffOnly.deferred laws (prepared prepare) offers waits deferred
     | some => exact TcpTop.PutOffOnly.deferred laws (TcpTop.PutOffOnly.waiting_for_v6 laws (prepared prepare) told)
-        (offers.waiting laws told) (waits asks) deferred
-  unfold PathsWait SegmentsPutOff
+        (offers.waiting laws told) waits deferred
+  unfold SegmentsPutOff
   cases went with
   | Sent =>
     have sent {plan host} (prepare : (tcpLayer tcpMem).prepare s.sockets.tcp.host s.ifaceState.stack.last_now =
         ok (plan, host)) (wrote : after.sockets.tcp.host = host ∨ ∃ now room out,
           (tcpLayer tcpMem).emit host now room = ok (after.sockets.tcp.host, out)) :
-        PathsWait p after.ifaceState.stack after.sockets := by
+        SegmentsPutOff p t.val (SegmentWaits after.ifaceState.stack t) after.sockets := by
       rcases wrote with same | ⟨_, _, _, wrote⟩
-      · unfold PathsWait SegmentsPutOff; rw [same]; exact prepared prepare
+      · unfold SegmentsPutOff; rw [same]; exact prepared prepare
       · exact TcpTop.PutOffOnly.emit laws (prepared prepare) wrote
     cases isIp with
     | true =>
@@ -129,8 +134,9 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
     | ipWait prepare later _ deferred _ _ _ same =>
       obtain ⟨_, _, offers, asks⟩ := offered prepare
       rw [same]
-      refine TcpTop.PutOffOnly.deferred laws (prepared prepare) offers (fun _ _ four => ?_) deferred
+      refine TcpTop.PutOffOnly.deferred laws (prepared prepare) offers (fun at_ _ _ four => ?_) deferred
       subst four
+      rw [now_ at_]
       exact (PathWaits4.no_hop turn.ready.lowerAt routes (asks4 asks) later nofun nofun).untold untold
     | ipRefused prepare never refused _ _ _ same => rw [same]; exact ip_refused prepare never refused
     | familyDisabled prepare _ _ _ _ _ refused _ _ _ same => rw [same]; exact unsent prepare (.inl rfl) refused
@@ -147,7 +153,7 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
       subst four
       rw [stack]
       exact PathWaits4.refused there.lower turn.ready.lowerAt none_ routes (asks4 asks) ready hop want resolving
-        ⟨rfl, rfl, rfl⟩
+        ⟨rfl, rfl⟩
     | ethLookupPutOff prepare told deferred stack _ _ same =>
       exact put_off prepare told deferred same fun _ _ _ _ _ _ _ _ _ _ => .inr (stack ▸ rfl)
 

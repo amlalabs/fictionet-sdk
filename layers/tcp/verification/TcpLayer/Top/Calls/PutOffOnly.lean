@@ -116,9 +116,11 @@ theorem Offers.waiting (laws : TcpStorageLaws mem) {now token : U64} {network to
       rw [prepared]
       exact ⟨_, (reads i).trans (ite_eq_left rfl), named⟩
 
-/-- **The layers below take no segment.** What TCP offered is put off, and `Q` holds of it. -/
+/-- **The layers below take no segment.** What TCP offered is put off, at `now` or later. `Q` holds of it, if that can be
+at `t`. -/
 theorem PutOffOnly.deferred (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {now : U64} {network tos}
-    (offers : Offers mem now network tos s) (holds : Q network tos) (run : (tcpTakes mem).LayerInst.deferred s now = ok s') :
+    (offers : Offers mem now network tos s) (holds : now.val ≤ t → Q network tos)
+    (run : (tcpTakes mem).LayerInst.deferred s now = ok s') :
     PutOffOnly mem t Q s' :=
   TcpLayerLetGo.deferred_chosen_put_off laws put offers holds
     ((TcpEffect.Tcp.layer_deferred_eq mem s now).symm.trans run)

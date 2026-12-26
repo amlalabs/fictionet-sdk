@@ -17,29 +17,30 @@ variable {p : PublicProfile}
 
 private theorem PathsWait.carried (p : PublicProfile) : WaitsCarried p (PathsWait p) where
   untold := PathsWait.untold
-  told waits run _ := SegmentsPutOff.unblocked waits run
-  failed waits failed run _ := (SegmentsPutOff.failed_v6 waits failed).unblocked run
-  sync waits run _ := SegmentsPutOff.sync waits run
+  told waits run _ := fun _ _ => SegmentsPutOff.unblocked (waits 0#u64 (Nat.zero_le _)) run
+  failed waits failed run _ := fun _ _ => (SegmentsPutOff.failed_v6 (waits 0#u64 (Nat.zero_le _)) failed).unblocked run
+  sync waits run _ := fun _ _ => SegmentsPutOff.sync (waits 0#u64 (Nat.zero_le _)) run
   count := id
-  table waits same := by unfold PathsWait SegmentsPutOff; rw [same]; exact waits
+  table waits same := fun t past => by unfold SegmentsPutOff; rw [same]; exact waits t past
 
 /-- What each call on the sockets does to the segments TCP put off. -/
 theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsWait p) (PathsWait p) where
   toWaitsCarried := .carried p
   first := .carried p
   before := id
-  arrive waits run := SegmentsPutOff.arrive waits run
-  learned waits run := SegmentsPutOff.learned waits run
-  pull waits run := SegmentsPutOff.pull waits run
+  arrive waits run := fun t past => SegmentsPutOff.arrive (waits t past) run
+  learned waits run := fun t past => SegmentsPutOff.learned (waits t past) run
+  pull waits run := fun t past => SegmentsPutOff.pull (waits t past) run
   pulled waits run := by obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run; exact waits
-  textWaits waits run := .held_text_waits p.storage.tcpLayer waits run
-  runTimers waits run := .run_timers p.storage.tcpLayer waits run
-  finish waits run := SegmentsPutOff.finish waits run
+  textWaits waits run := fun t past => .held_text_waits p.storage.tcpLayer (waits t past) run
+  runTimers waits run := fun t past => .run_timers p.storage.tcpLayer (waits t past) run
+  finish waits run := fun t past => SegmentsPutOff.finish (waits t past) run
   tcp here rest waits ran := waits.tcp_step here rest.1 rest.2 ran
   udp here _ waits ran := by
-    unfold PathsWait SegmentsPutOff
+    intro t past
+    unfold SegmentsPutOff
     rw [udp_step_keeps_tcp _ _ _ _ ran]
-    exact waits.untold (.udp_step here.choose_spec.1.lower.ready ran)
+    exact waits.untold (.udp_step here.choose_spec.1.lower.ready ran) t past
 
 /-- The calls of the application on TCP's table put nothing off, where none offers ECN. -/
 theorem TcpHostRan.keeps_put_off {t : Nat} {Q : fictionet_proto_tcp.segment.Network → U8 → Prop} {mem laws deviceMtu opens now}
