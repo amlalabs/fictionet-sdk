@@ -109,7 +109,7 @@ theorem allDoneLink (c : CallRan codeOffsets s n call m next seen entries calls 
   obtain ⟨_, _, _, _, _, _, _, here, same, loop⟩ := c.sending_loop sending took
   have rests := egress_loop_link_rests (public_poll_step_laws p) loop rfl here
   rw [same] at rests
-  have none_ := no_anycast_of_reached c.there (c.stood.link.step c.low c.ordered.valid.follows).noAnycast
+  have none_ := no_anycast_of_reached c.there (c.stood.link.step c.stood.with_.reached c.low c.ordered.valid.follows).noAnycast
   have time := last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead
   rw [← c.ran.shown.clock_after] at time
   have deadline := @link_deadline_of_model _ _ _ _ _ c.there c.starts _ c.holds.link _ c.records.linkLog

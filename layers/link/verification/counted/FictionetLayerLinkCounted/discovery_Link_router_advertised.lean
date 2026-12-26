@@ -59,7 +59,7 @@ def discovery.Link.router_advertised
       let reachable ←
         discovery.clamp_ms reachable_time nd.MAX_REACHABLE_TIME_MS
       let (t, i1, t1, t2, i2, i3, i4, i5, i6, i7, i8, i9, s, s1, i10, told,
-        i11, t3, e, i12, i13, w, w1, i14) ←
+        i11, t3, e, i12, i13, w, u, i14) ←
         if (reachable != 0#u64) && (reachable != self1.nd.base_reachable_ms)
         then
           counted_do
@@ -123,7 +123,7 @@ def discovery.Link.router_advertised
                   enabled_at := i12,
                   rs_delay := i13,
                   last_rs := w,
-                  ns_unheld := w1,
+                  ns_unheld := u,
                   dest_next := i14
                 }
           } now envelope.source router_lifetime

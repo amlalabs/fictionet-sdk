@@ -170,19 +170,19 @@ theorem drain_link_up_keeps_link (K : LinkSends Kept)
 
 /-- A pull takes Link's notices to IP, or there is none. -/
 theorem pull_drains {a b : Stack R MB} {u u' : V} {linked} (ran : Stack.pull upper a u = ok (linked, b, u')) :
-    Stack.drain_link_up upper a u = ok (b, u') ∨ b = a := by
+    (∃ told, Stack.drain_link_up upper a u = ok (b, told)) ∨ b = a := by
   unfold Stack.pull at ran
   obtain ⟨⟨_, _⟩, branch, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   pop ran
   cases (Library.ok_pair_inj ran).2
   split at branch
-  · exact .inl branch
+  · exact .inl ⟨_, branch⟩
   · exact .inr (Library.ok_pair_inj branch).1.symm
 
 theorem pull_keeps_link (K : LinkSends Kept) {a b : Stack R MB} {u u' : V} {linked}
     (ran : Stack.pull upper a u = ok (linked, b, u')) (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
-  rcases pull_drains ran with drained | rfl
+  rcases pull_drains ran with ⟨_, drained⟩ | rfl
   · exact drain_link_up_keeps_link K drained ready
   · exact ready
 

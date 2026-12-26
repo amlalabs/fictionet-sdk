@@ -83,7 +83,7 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         case ndCooldown =>
           exact inv.nd_cooldown.later hle
         case nsUnheldLe =>
-          exact fun u hu => Nat.le_trans (inv.ns_unheld_le u hu) hle
+          exact inv.ns_unheld_le.mono hle
         case retransChangedAtLe =>
           exact Nat.le_trans inv.retransChangedAt_le hle
         case routersFields =>

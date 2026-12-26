@@ -7,6 +7,7 @@ public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.unheld_Lost
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.NeighbourHint
@@ -61,10 +62,10 @@ def discovery.Link.timers_loop0
     Std.U8 × Std.U8 × Std.U64 × (fictionet_core.entropy.Stream
     fictionet_core.entropy.ChaCha20) × (fictionet_core.entropy.Stream
     fictionet_core.entropy.ChaCha20) × Std.U64 × Std.U128 × Std.Usize ×
-    Clause0_Destinations6 × nd.Enabled × Std.U64 × Std.U64 × When × When
-    × Std.Usize × Clause0_Owed × Std.Usize × Std.Usize × Clause0_OwedUp ×
-    Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64 ×
-    When × When × When)
+    Clause0_Destinations6 × nd.Enabled × Std.U64 × Std.U64 × When ×
+    unheld.Unheld × Std.Usize × Clause0_Owed × Std.Usize × Std.Usize ×
+    Clause0_OwedUp × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64
+    × Std.U64 × When × When × When)
   := do
   if «at» < self.nd.own_len
   then
@@ -280,11 +281,11 @@ def discovery.Link.timers
   := do
   let (m, i, i1, a, t, i2, t1, i3, i4, t2, i5, nh, i6, i7, i8, t3, i9, t4, t5,
     i10, i11, i12, i13, i14, i15, i16, i17, s, s1, i18, i19, i20, t6, e, i21,
-    i22, w, w1, i23, t7, i24, i25, t8, i26, i27, i28, i29, i30, i31, w2, w3,
-    w4) ←
+    i22, w, u, i23, t7, i24, i25, t8, i26, i27, i28, i29, i30, i31, w1, w2, w3)
+    ←
     discovery.Link.timers_loop0 memoryMemoryInst self now 0#usize
   let (m1, i32, i33, a1, t9, i34, t10, i35, i36, t11, i37, nh1, i38, i39, i40,
-    n, t12, i41, i42, t13, i43, i44, i45, i46, i47, i48, w5, w6, w7) ←
+    n, t12, i41, i42, t13, i43, i44, i45, i46, i47, i48, w4, w5, w6) ←
     discovery.Link.timers_loop1 memoryMemoryInst
       {
         medium := m,
@@ -326,7 +327,7 @@ def discovery.Link.timers
             enabled_at := i21,
             rs_delay := i22,
             last_rs := w,
-            ns_unheld := w1,
+            ns_unheld := u,
             dest_next := i23
           },
         owed := t7,
@@ -339,12 +340,12 @@ def discovery.Link.timers
         now := i29,
         due := i30,
         arp_due := i31,
-        deferred := w2,
-        last_deferral := w3,
-        prior_deferral := w4
+        deferred := w1,
+        last_deferral := w2,
+        prior_deferral := w3
       } now 0#usize
   let (m2, i49, i50, a2, t14, i51, t15, i52, i53, t16, i54, nh2, i55, i56, i57,
-    n1, t17, i58, i59, t18, i60, i61, i62, i63, i64, i65, w8, w9, w10) ←
+    n1, t17, i58, i59, t18, i60, i61, i62, i63, i64, i65, w7, w8, w9) ←
     discovery.Link.timers_loop2 memoryMemoryInst
       {
         medium := m1,
@@ -373,9 +374,9 @@ def discovery.Link.timers
         now := i46,
         due := i47,
         arp_due := i48,
-        deferred := w5,
-        last_deferral := w6,
-        prior_deferral := w7
+        deferred := w4,
+        last_deferral := w5,
+        prior_deferral := w6
       } now 0#usize
   let i66 ←
     discovery.Link.next_due memoryMemoryInst
@@ -406,9 +407,9 @@ def discovery.Link.timers
         now := i63,
         due := i64,
         arp_due := i65,
-        deferred := w8,
-        last_deferral := w9,
-        prior_deferral := w10
+        deferred := w7,
+        last_deferral := w8,
+        prior_deferral := w9
       }
   ok
     {
@@ -438,9 +439,9 @@ def discovery.Link.timers
       now := i63,
       due := i66,
       arp_due := i65,
-      deferred := w8,
-      last_deferral := w9,
-      prior_deferral := w10
+      deferred := w7,
+      last_deferral := w8,
+      prior_deferral := w9
     }
 
 end fictionet_layer_link

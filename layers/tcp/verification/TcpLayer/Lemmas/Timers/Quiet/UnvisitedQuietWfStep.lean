@@ -112,7 +112,6 @@ theorem idle_due_false_gt {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (row self1 : conn.Conn B E)
     (hnow_lt : now.val < seq.FAR.val)
-    (hka_ms : row.incarnation.state ≠ .TimeWait → row.settings.keep_alive_ms = seq.FAR ∨ 1 ≤ row.settings.keep_alive_ms.val)
     (hidle_off : row.incarnation.idle = conn.Idle.Off → row.settings.keep_alive_ms = seq.FAR)
     (_hrto : 1000 ≤ row.incarnation.rtt.rto.val)
     (hiss : HasFourTuple row.incarnation.state →
@@ -226,17 +225,11 @@ theorem idle_due_false_gt {B E : Type}
             conn.Conn.keep_alive_from, conn.Conn.last_heard, conn.Conn.probes_unanswered,
             conn.Conn.last_keep_alive, conn.Conn.rtt]
           rw [hkm, hs, hsn, hko, hrtt]
-          split_ifs with active last probes
-          · exact hnow_lt
-          all_goals
-            have enabled : row.settings.keep_alive_ms ≠ seq.FAR := fun h => active (Or.inl h)
-            have notTw : row.incarnation.state ≠ .TimeWait := by
-              intro timeWait
-              apply active
-              right; left
-              rw [timeWait]
-            have positive := (hka_ms notTw).resolve_left enabled
-            omega
+          have later (limit : Nat) : now.val < min (now.val + TcpEffect.fullMs limit) seq.FAR.val :=
+            lt_min (Nat.lt_add_of_pos_right (Nat.succ_pos _)) hnow_lt
+          split_ifs
+          exacts [hnow_lt, lt_max_of_lt_right (later _), later _,
+            lt_max_of_lt_left (lt_max_of_lt_right (later _)), lt_max_of_lt_left (later _)]
         have hle_kf : row.incarnation.keep_alive_from.val ≤ now.val := by
           rw [TcpLayerTier1.reached_eq_le_lt] at hb4
           have ht := ok_inj hb4
@@ -249,9 +242,16 @@ theorem idle_due_false_gt {B E : Type}
             simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
               conn.Conn.keep_alive_from, conn.Conn.last_heard, conn.Conn.probes_unanswered,
               conn.Conn.last_keep_alive, conn.Conn.rtt] at hke
-            have reached := ht.1
-            have finite := ht.2
-            split_ifs at hke <;> omega
+            have past {limit : Nat}
+                (reached : min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs limit) seq.FAR.val ≤ now.val)
+                (early : min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs limit) seq.FAR.val < seq.FAR.val) :
+                row.incarnation.keep_alive_from.val ≤ now.val :=
+              (Nat.le_add_right _ _).trans (fullMs_reached reached early).1
+            rw [hke] at ht
+            split_ifs at ht
+            exacts [absurd ht.2 (lt_irrefl _), past (max_le_iff.mp ht.1).2 (max_lt_iff.mp ht.2).2, past ht.1 ht.2,
+              past (max_le_iff.mp (max_le_iff.mp ht.1).1).2 (max_lt_iff.mp (max_lt_iff.mp ht.2).1).2,
+              past (max_le_iff.mp ht.1).1 (max_lt_iff.mp ht.2).1]
         exact ⟨hka_gt, hs, hn, ho, hr, hsn, hrtt, hrc, hag,
           by rw [htm], Or.inr (by rw [htm]), by rw [htm], by rw [htm],
           hreo, hkm, hum, hpu, hpa, hlh, rfl, hle_kf⟩
@@ -360,7 +360,7 @@ theorem idle_due_false_gt {B E : Type}
             · split
               · exact le_refl _
               · split
-                · omega
+                · exact max_le_max le_rfl (min_le_min (Nat.add_le_add_right hkf1 _) le_rfl)
                 · exact le_refl _
       cases hi : row.incarnation.idle with
       | Off =>

@@ -2,6 +2,7 @@ import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
+import LinkLayer.Inv.State.Unheld
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Bridge.Base.TimersLoop2
@@ -28,7 +29,6 @@ set_option hygiene false in
 /-- Read the native stamp. It adds the resolution serial and otherwise keeps
 the input to the final cache write. -/
 local macro "read_finish_state" state:ident : tactic => `(tactic| (
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨⟨serial, resolved⟩, allocation, h⟩ := result_bind_eq_ok h
@@ -262,6 +262,10 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
                 (if ev.address ≠ 0#u128 then match ev.entry.reach, ev.failed with | .Incomplete, false => 1 | _, _ => 0 else 0) := by
               rw [noteUpLen, acceptedNotice rfl, ite_eq_left hev_nz]
               rfl
+            obtain ⟨⟨_, _⟩, spaced, h⟩ := result_bind_eq_ok h
+            rw [ite_eq_left hpl8, unheld_asked_eq, Std.bind_ok] at spaced
+            obtain rfl := (Prod.mk.inj (Library.ok_inj spaced)).1
+            simp only [uncurry_apply_pair] at h
             read_finish_state s3
             exact hfin_fresh _ _ h (noteArp.trans evictArp) (noteCache.trans (congrArg nd.Nd.cache evictNd))
               (noteOwedLen.trans evictOwedLen) hs3_un hs3_up rfl (by rw [reachEq]) rfl
@@ -269,6 +273,7 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
           have hev_z : ev.address = 0#u128 := by
             simp only [hpl8, decide_true, Bool.true_and, bne_iff_ne, not_not] at hcond
             exact hcond
+          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
           read_finish_state s1
           exact hfin_fresh _ _ h rfl rfl rfl rfl (by simp [hev_z]) rfl (by rw [reachEq]) rfl
     · rw [ite_eq_right hpl8] at h
@@ -293,6 +298,7 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
       rw [ite_eq_right exhausted] at h
       have hcond_f : ((pl = 8#usize) && (nb0.address != 0#u128)) = false := by simp [hpl8]
       simp only [hcond_f, Bool.false_eq_true, ↓reduceIte] at h
+      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
       read_finish_state s1
       obtain ⟨kept, hs'ow, _, p', hc_val, hp'_a, hp'_e, hp'_f, -⟩ := finish_apply6_cache_update h
       have hs'n := kept.neighbours
