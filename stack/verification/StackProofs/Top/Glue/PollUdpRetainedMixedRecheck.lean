@@ -181,9 +181,8 @@ theorem TableAcceptedViews.after_send_error_drain {mem : memory.Memory UM U P Ro
   | done _ => exact h
   | step owed pull _ ih => exact ih (h.after_owed_pull hRows owed pull)
 
-/-- Lift `RetainedRefreshPreservation` directly through `(udpLayer mem).unblocked`
-onto `uOut` itself so `retained_refresh_select_and_complete` applies directly
-to `ss'.udp.udp`. -/
+/-- Lift `RetainedRefreshPreservation` through `(udpLayer mem).unblocked`
+onto `uOut`. -/
 theorem RetainedRefreshPreservation.after_unblocked
     {mem : memory.Memory UM U P Rows Addr}
     (hRows : RowsOk (uRowsMix mem))

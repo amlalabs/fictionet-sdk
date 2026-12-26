@@ -9,7 +9,7 @@ as `PollSays` gives them for `.wakeAt` and `.wakeIn`: at every call of a trace, 
 model for that call and the records with what that step added, and every step the call shows.
 
 This file has the trace part: from a reached state whose model has TCP's rules of the text as the form
-TCP is proved against, and TCP's log as the records'. The start is in WakesForTcpStart.lean. -/
+TCP is proved against, and TCP's log as the records'. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
