@@ -1,3 +1,4 @@
+import TcpProtoSpec.Handshake.Part1
 import RfcFormTcpReading
 import TcpProtoSpec.SendStream
 import TcpLayer.Effect.Seq.Constants
@@ -198,6 +199,54 @@ theorem not_silent_of_received {inc : Inc Message} {x : Rx} {m : RecvMore}
     (seen : .received x m ∈ entries inc.log) : ¬ SilentDial inc :=
   fun silent => silent.2.1 x m seen
 
+theorem not_silent_of_appended_receive {inc inc' : Inc Message} {x : Rx} {m : RecvMore}
+    {rest : List (Entry Message)}
+    (log : entries inc'.log = entries inc.log ++ .received x m :: rest) : ¬ SilentDial inc' :=
+  not_silent_of_received (log ▸ List.mem_append_right _ List.mem_cons_self)
+
+theorem unheard {log : List (Entry Message)} (shape : ShapeOk log)
+    (quiet : ∀ x m, .received x m ∉ log) : rxs (proj log) = [] := by
+  apply List.eq_nil_iff_forall_not_mem.mpr
+  intro x seen
+  obtain ⟨received, member, isRx⟩ := List.mem_filterMap.mp seen
+  cases received <;> cases isRx
+  obtain ⟨entry, inside, isEntry⟩ := List.mem_filterMap.mp member
+  cases entry with
+  | wire event =>
+      obtain rfl := Option.some.inj isEntry
+      exact shape _ inside
+  | received r more =>
+      cases isEntry
+      exact quiet _ more inside
+  | user _ call => cases call <;> cases isEntry
+  | _ => cases isEntry
+
+theorem peerSyn_none_of_unheard {p : List Event} (quiet : rxs p = []) : peerSyn p = none := by
+  cases found : peerSyn p with
+  | none => rfl
+  | some x => simpa [quiet] using (TcpProtoSpec.Handshake.peerSyn_mem found).1
+
+theorem SilentDial.peerSyn_none {inc : Inc Message} (silent : SilentDial inc)
+    (shape : ShapeOk (entries inc.log)) : peerSyn (proj (entries inc.log)) = none :=
+  peerSyn_none_of_unheard (unheard shape silent.2.1)
+
+/-- A suffix with no OPEN call leaves the active-open marker fixed. -/
+theorem activeOpen_frame {inc inc' : Inc Message} {suffix : List (Entry Message)}
+    (log : entries inc'.log = entries inc.log ++ suffix)
+    (noOpen : lastCall suffix (fun c => match c with
+      | .openActive .. => some true
+      | .openPassive _ => some false
+      | _ => none) = none) : activeOpen inc'.log = activeOpen inc.log := by
+  let opens : UserCall → Option Bool := fun c => match c with
+    | .openActive .. => some true
+    | .openPassive _ => some false
+    | _ => none
+  change lastCall suffix opens = none at noOpen
+  change (lastCall (entries inc'.log) opens == some true) =
+    (lastCall (entries inc.log) opens == some true)
+  rw [log, lastCall_append, noOpen]
+  rfl
+
 /-- A live silent dial has both its expiry history and its deadline. -/
 def Row {B E : Type} (row : conn.Conn B E) (inc : Inc Message) : Prop :=
   SilentDial inc → row.incarnation.state ≠ .Closed → row.incarnation.state ≠ .Listen →
@@ -220,15 +269,16 @@ theorem Row.extend {B E : Type} {row next : conn.Conn B E} {inc inc' : Inc Messa
     (live : row.incarnation.state ≠ .Closed) (connected : row.incarnation.state ≠ .Listen)
     (log : entries inc'.log = entries inc.log ++ suffix)
     (agreed : inc'.agreed = inc.agreed) (opened : activeOpen inc'.log = activeOpen inc.log)
-    (carry : Expiries tcpEndpointConfig.rto inc.agreed (entries inc.log) →
+    (carry : SilentDial inc → Expiries tcpEndpointConfig.rto inc.agreed (entries inc.log) →
       Deadline tcpEndpointConfig.rto inc.agreed (entries inc.log) row.incarnation.timers.retransmit →
       Expiries tcpEndpointConfig.rto inc.agreed (entries inc.log ++ suffix) ∧
         Deadline tcpEndpointConfig.rto inc.agreed (entries inc.log ++ suffix)
           next.incarnation.timers.retransmit) :
     Row next inc' := by
   intro silent _ _
-  obtain ⟨expiries, deadline⟩ := before (silent.of_extension log agreed opened) live connected
-  simpa only [agreed, log] using carry expiries deadline
+  have prior := silent.of_extension log agreed opened
+  obtain ⟨expiries, deadline⟩ := before prior live connected
+  simpa only [agreed, log] using carry prior expiries deadline
 
 theorem Row.frame {B E : Type} {row next : conn.Conn B E} {inc nextInc : Inc Message}
     (before : Row row inc) (log : nextInc.log = inc.log) (agreed : nextInc.agreed = inc.agreed)
