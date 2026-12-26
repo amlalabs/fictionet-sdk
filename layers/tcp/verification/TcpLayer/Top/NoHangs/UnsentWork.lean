@@ -38,7 +38,7 @@ theorem unsent_workLt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)
         obtain ⟨⟨_, row⟩, _⟩ := waits
         rw [reset] at row; cases row
   · exact .inl
-      (TcpLayerTopTimersBurstHost.prepare_unsent_burst_lt now hd f rel.toRel hprep nextRel.toRel waits hunsent)
+      (TcpLayerTopTimersBurstHost.prepare_unsent_burst_lt now hd f rel.toRel hprep nextRel waits hunsent)
 
 #print axioms unsent_workLt
 
