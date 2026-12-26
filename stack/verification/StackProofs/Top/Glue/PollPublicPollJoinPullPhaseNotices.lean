@@ -23,6 +23,7 @@ to the time of its history. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls Machines.Storage
+open LinkReceiveLimit (unboundedReceive unboundedReceive_pull)
 
 set_option autoImplicit false
 

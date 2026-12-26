@@ -28,7 +28,7 @@ theorem RetainedUdpBundleState.failed_v6 {mem : memory.Memory UM U P Rows Addr}
     {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
     {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     (st : RetainedUdpBundleState mem c₀ facts₀ n s l h q tagged)
-    (rows : RowsOk (uRowsPg mem)) (now token : U64) :
+    (rows : RowsOk (uRowsPg mem)) (now : U64) (token : U128) :
     ∃ next after tagged' es,
       (UdpLayer mem).failed_v6 s now token = ok next ∧
       RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es) (h ++ [.failed token.val]) after tagged' ∧
@@ -170,7 +170,7 @@ theorem RetainedUdpBundleState.failed_v6 {mem : memory.Memory UM U P Rows Addr}
 /-- Resolution failure callback on `RetainedUdpBundleRel` (matching `UdpBundlePack.failedV6`). -/
 theorem retainedUdpBundleRel_failed_v6 {mem : memory.Memory UM U P Rows Addr}
     (hRows : RowsLawful (uRowsPg mem)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {s : UdpState} {h : List UdpPullHistoryItem} (now token : U64)
+    {s : UdpState} {h : List UdpPullHistoryItem} (now : U64) (token : U128)
     (related : ∃ l, RetainedUdpBundleRel mem c₀ facts₀ n s l h) :
     ∃ next, (UdpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
       ∃ l, RetainedUdpBundleRel mem c₀ facts₀ n next l (h ++ [.failed token.val]) := by
@@ -224,7 +224,7 @@ private theorem RetainedUdpBundleState.waiting {mem : memory.Memory UM U P Rows 
     (selected : (uRowsPg mem).row s.rows s.chosen = ok (some sock))
     (nonempty : sock.tx.len ≠ 0#usize)
     {packet : Udp.Host.PendingSend} (head : (pendingAtRow s.chosen tagged).head? = some packet)
-    (ipv6 : packet.request.destination.isV4 = false) (token : U64) :
+    (ipv6 : packet.request.destination.isV4 = false) (token : U128) :
     ∃ next after tagged',
       (UdpLayer mem).waiting_for_v6 s token = ok next ∧
       RetainedUdpBundleState mem c₀ facts₀ n next (l ++ [.configured (.pull (.base (.notice (.waiting token.val))))])
@@ -407,7 +407,7 @@ theorem RetainedUdpBundleState.waiting_after_prepare {mem : memory.Memory UM U P
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (rows : RowsOk (uRowsPg mem))
     (run : (UdpLayer mem).prepare s now = ok (some header, next))
-    {address : Std.Array U8 16#usize} (ipv6 : header.requested.destination = .V6 address) (token : U64) :
+    {address : Std.Array U8 16#usize} (ipv6 : header.requested.destination = .V6 address) (token : U128) :
     ∃ marked deferred after tagged',
       (UdpLayer mem).waiting_for_v6 next token = ok marked ∧
       (UdpLayer mem).deferred marked now = ok deferred ∧
@@ -430,7 +430,7 @@ theorem retainedUdpBundleRel_waiting_v6 {mem : memory.Memory UM U P Rows Addr}
     (hM : SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hRows : RowsLawful (uRowsPg mem)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {s₀ s : UdpState} {h₀ h : List UdpPullHistoryItem} {now : U64}
-    {hd : fictionet_core.layer.Header Rd} (token : U64)
+    {hd : fictionet_core.layer.Header Rd} (token : U128)
     (before : ∃ l, RetainedUdpBundleRel mem c₀ facts₀ n s₀ l h₀)
     (prepare : (UdpTakes mem).LayerInst.prepare s₀ now = ok (some hd, s))
     (ipv6 : ∃ a, hd.requested.destination = .V6 a)

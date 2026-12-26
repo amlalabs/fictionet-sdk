@@ -24,7 +24,7 @@ theorem ipNativeEvolvedBoundaryWitness
   · rintro s l h ⟨cfg, addrs4, addrs6, routes4, routes6, state, atIp⟩
     refine ⟨cfg, addrs4, addrs6, routes4, routes6, state,
       { atIp with inv := atIp.inv.with_failed_v6 0#u64, kept := ?_ }⟩
-    by_cases empty : s.failed_v6 = 0#u64
+    by_cases empty : s.failed_v6 = 0#u128
     · simpa [empty] using atIp.kept
     · simpa [empty] using kept_append_failedUp atIp.kept s.failed_v6.val
   · rintro _ _ _ token ⟨cfg, addrs4, addrs6, routes4, routes6, state, atIp⟩

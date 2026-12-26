@@ -13,6 +13,7 @@ of `ConfigureWithdrawals` and `ConfigureInstalls`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
+open LinkReceiveLimit (unboundedReceive unboundedReceive_address4 unboundedReceive_request)
 
 set_option autoImplicit false
 
@@ -25,15 +26,15 @@ namespace StackGlue.Poll
 theorem loop0_row {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
     {link : StackDriven.LinkState} {t : _}
     (run : Stack.configure_loop0 addrs4 len4 link at_ = ok t) :
-    Stack.configure_loop0 addrs4 len4 (unboundedReceive link) at_ = ok (ReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
+    Stack.configure_loop0 addrs4 len4 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
       (unpackLoop0 t).receive_limit = link.receive_limit := by
   revert run
   refine Stack.configure_loop0.fixpoint_induct addrs4 len4
     (motive := fun f => ∀ (link : StackDriven.LinkState) at_ t, f link at_ = ok t →
-      Stack.configure_loop0 addrs4 len4 (unboundedReceive link) at_ = ok (ReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
+      Stack.configure_loop0 addrs4 len4 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
         (unpackLoop0 t).receive_limit = link.receive_limit)
     (Loop.answers_admissible2 fun (link : StackDriven.LinkState) at_ t =>
-      Stack.configure_loop0 addrs4 len4 (unboundedReceive link) at_ = ok (ReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
+      Stack.configure_loop0 addrs4 len4 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
         (unpackLoop0 t).receive_limit = link.receive_limit)
     ?_ link at_ t
   intro rec ih link at_ t h
@@ -67,15 +68,15 @@ theorem loop0_row {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
 /-- `configure_loop2` as the tuple it returns. -/
 theorem loop2_row {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize} {link : StackDriven.LinkState} {t : _}
     (run : Stack.configure_loop2 addrs6 now len6 link at_ = ok t) :
-    Stack.configure_loop2 addrs6 now len6 (unboundedReceive link) at_ = ok (ReceiveLimit.limitRow49 (M := memory.Arrays) core.num.Usize.MAX t) ∧
+    Stack.configure_loop2 addrs6 now len6 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow49 (M := memory.Arrays) core.num.Usize.MAX t) ∧
       (unpackLoop3 t).receive_limit = link.receive_limit := by
   revert run
   refine Stack.configure_loop2.fixpoint_induct addrs6 now len6
     (motive := fun f => ∀ (link : StackDriven.LinkState) (at_ : Usize) t, f link at_ = ok t →
-      Stack.configure_loop2 addrs6 now len6 (unboundedReceive link) at_ = ok (ReceiveLimit.limitRow49 (M := memory.Arrays) core.num.Usize.MAX t) ∧
+      Stack.configure_loop2 addrs6 now len6 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow49 (M := memory.Arrays) core.num.Usize.MAX t) ∧
         (unpackLoop3 t).receive_limit = link.receive_limit)
     (Loop.answers_admissible2 fun (link : StackDriven.LinkState) (at_ : Usize) t =>
-      Stack.configure_loop2 addrs6 now len6 (unboundedReceive link) at_ = ok (ReceiveLimit.limitRow49 (M := memory.Arrays) core.num.Usize.MAX t) ∧
+      Stack.configure_loop2 addrs6 now len6 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow49 (M := memory.Arrays) core.num.Usize.MAX t) ∧
         (unpackLoop3 t).receive_limit = link.receive_limit)
     ?_ link at_ t
   intro rec ih link at_ t h

@@ -132,8 +132,8 @@ theorem deliver_link_up_notice_unreachable
     (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
     (hicmp : ip.host.icmp.len = 0#usize) :
     deliver_link_up_notice ip now (.Unreachable u) = ok (true,
-      afterLowerProgress (IpLayerDropTo.gaveUp ip u.next_hop u.resolution)) := by
-  rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop u.resolution hicmp, Std.bind_ok,
+      afterLowerProgress (IpLayerDropTo.gaveUp ip u.next_hop)) := by
+  rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop hicmp, Std.bind_ok,
     lower_progress_eq, Std.bind_ok]
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
@@ -161,7 +161,7 @@ theorem deliver_link_up_notice_unreachable_filter
       (∀ entry rest, q.owed = entry :: rest → keep entry = true →
         q.owed.filter keep = entry :: rest.filter keep) := by
   dsimp only
-  obtain ⟨ip', hrun, hclock, hinv'⟩ := IpLayerDropTo.unreachable_spec _ c e4 e6 g4 g6 ip q hinv u.next_hop u.resolution
+  obtain ⟨ip', hrun, hclock, hinv'⟩ := IpLayerDropTo.unreachable_spec _ c e4 e6 g4 g6 ip q hinv u.next_hop
   refine ⟨afterLowerProgress ip', ?_, ?_, ?_, ?_⟩
   · simp [deliver_link_up_notice,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, Machines.call_time_eq,

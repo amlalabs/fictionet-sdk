@@ -25,7 +25,7 @@ variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
 variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 
 private theorem native_ip_failure_read
-    {before after : StackDriven.IpState R MB} {now : U64} {failure : Option U64}
+    {before after : StackDriven.IpState R MB} {now : U64} {failure : Option U128}
     {il : List IpNativeRoutedEv} {ih : List IpEv}
     (live : IpNativeUnifiedRel cfg e4 g4 g6 six ctor before il ih)
     (clock : before.host.now.val ≤ callTime now)

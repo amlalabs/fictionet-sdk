@@ -29,7 +29,7 @@ theorem PublicSourceBody.mark_failed {mem : memory.Memory UM U P Rows Addr} {c :
     {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {lookups : ColdWildcardLookups}
-    {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)} {token : U64}
+    {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)} {token : U128}
     {after : Rows} (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal)
     (all : UdpEverySocket mem (markResolutionFailed token) s.rows after) :
     PublicSourceBody mem c { s with rows := after }
@@ -117,7 +117,7 @@ theorem PublicSourceBody.mark_failed {mem : memory.Memory UM U P Rows Addr} {c :
 end Mark
 
 theorem publicSourceLookupFailures_model (entries : List PublicSourceEntry) (lookups : ColdWildcardLookups)
-    (token : U64) : (publicSourceLookupFailures entries lookups token).model = [] := by
+    (token : U128) : (publicSourceLookupFailures entries lookups token).model = [] := by
   unfold publicSourceLookupFailures
   induction entries with
   | nil => rfl

@@ -71,7 +71,7 @@ theorem PublicSourceState.waits_entry {mem : memory.Memory UM U P Rows Addr} (st
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {e : PublicSourceEntry} {sock : Socket U P} {hop : U64}
+    {e : PublicSourceEntry} {sock : Socket U P} {hop : U128}
     (st : PublicSourceState mem c₀ facts₀ n u l h q tagged (entries.map (·.settled)) lookups refusal)
     (queued : e ∈ entries) (head : e.pos = 0) (chosen : u.chosen = e.slot) (v6 : e.occ.isV6)
     (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows u.chosen = ok (some sock))
@@ -101,7 +101,7 @@ theorem PublicSourceState.waits_ordinary {mem : memory.Memory UM U P Rows Addr} 
     {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     {packet : Udp.Host.PendingSend} {src : Udp.Host.Address} {addrs : Udp.IpAddrs} {sent : Udp.Host.IpSend}
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {hop : U64}
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {hop : U128}
     (st : PublicSourceState mem c₀ facts₀ n u l h q tagged (entries.map (·.settled)) lookups refusal)
     (noError : u.send_error = none) (inside : u.chosen.val < n.val)
     (ordinary : publicSourceAt entries u.chosen 0 = false)

@@ -373,7 +373,7 @@ theorem bare_ip_loopback_configured_interface_quiet
         (s.link.medium, s.link.receive_limit, s.link.device_mtu, s.link.address, s.link.addresses,
          s.link.addresses_len, s.link.ipv4_broadcasts, s.link.broadcasts_capacity, s.link.broadcasts_len,
          s.link.neighbours, s.link.neighbours_used, s.link.neighbour_hint, s.link.keep_ms,
-         s.link.unreachable_ms, s.link.resolution_serial, s.link.nd, s.link.owed, s.link.owed_start,
+         s.link.unreachable_ms, s.link.nd, s.link.owed, s.link.owed_start,
          s.link.owed_len, s.link.owed_up, s.link.owed_up_start, s.link.owed_up_len,
          s.link.upward_notices, s.link.now, s.link.due, s.link.arp_due, s.link.deferred,
          s.link.last_deferral, s.link.prior_deferral) := by
@@ -383,7 +383,7 @@ theorem bare_ip_loopback_configured_interface_quiet
         (link1.medium, link1.receive_limit, link1.device_mtu, link1.address, link1.addresses,
          link1.addresses_len, link1.ipv4_broadcasts, link1.broadcasts_capacity, link1.broadcasts_len,
          link1.neighbours, link1.neighbours_used, link1.neighbour_hint, link1.keep_ms,
-         link1.unreachable_ms, link1.resolution_serial, link1.nd.own, link1.nd.own_len,
+         link1.unreachable_ms, link1.nd.own, link1.nd.own_len,
          link1.nd.cache, link1.nd.routers, link1.nd.base_reachable_ms, link1.nd.reachable_ms,
          link1.nd.retrans_ms, link1.nd.cur_hop_limit, link1.nd.link_mtu, link1.nd.dad_transmits,
          link1.nd.solicitations, link1.nd.solicit_at, link1.nd.random, link1.nd.nonces,

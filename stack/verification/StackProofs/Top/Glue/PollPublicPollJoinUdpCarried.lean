@@ -32,7 +32,7 @@ theorem PublicUdpOrdinalEntry.Stays.mapSource (entry : PublicUdpOrdinalEntry) {f
       | source e => obtain rfl := Option.some.inj new; exact holds_of_occ (keeps e) (old _ rfl)
       | ordinary => obtain rfl := Option.some.inj new; exact old _ rfl
 
-theorem PublicUdpOrdinalEntry.Stays.waitOrdinary (entry : PublicUdpOrdinalEntry) (hop : U64) :
+theorem PublicUdpOrdinalEntry.Stays.waitOrdinary (entry : PublicUdpOrdinalEntry) (hop : U128) :
     PublicUdpOrdinalEntry.Stays entry (entry.waitOrdinary hop) := by
   obtain ⟨accepted, pos, queued, owed⟩ := entry
   refine ⟨rfl, ?_, rfl, fun old place new => ?_⟩

@@ -5,9 +5,9 @@ import StackProofs.Top.Glue.PollConfigureDisabledV6Link
 import StackProofs.Top.Glue.PollConfigureLinkClockRel
 import StackProofs.Top.Glue.PollConfigureLinkHeld
 import StackProofs.Top.Glue.PollEntryDisabledV6LinkClock
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureAddress4
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureBroadcasts
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureRequest
+import LinkLayer.Effect.ReceiveLimit.ConfigureAddress4
+import LinkLayer.Effect.ReceiveLimit.ConfigureBroadcasts
+import LinkLayer.Effect.ReceiveLimit.ConfigureRequest
 import LinkLayer.Top.Address4
 import LinkLayer.Top.HasIpv4Broadcasts
 
@@ -20,6 +20,7 @@ next one. Ethernet with IPv6, Ethernet without it, and a bare IP link each have 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip (Cidr4 Cidr6)
 open StackEffect.Tx (linkMem)
+open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 
@@ -198,21 +199,21 @@ theorem LinkRequestsRun.any_receive_limit (runs : LinkRequestsRun now Takes) :
     LinkRequestsRun now fun link => Takes (unboundedReceive link) where
   address4 := fun {link} request takes => by
     obtain ⟨next, run, after⟩ := runs.address4 request takes
-    exact ⟨ReceiveLimit.withLimit link.receive_limit next,
-      (ReceiveLimit.address4_kept request run).1 link.receive_limit, by
-        have same := (ReceiveLimit.address4_kept request run).2
+    exact ⟨LinkReceiveLimit.withLimit link.receive_limit next,
+      (LinkReceiveLimit.address4_kept linkMem request run).1 link.receive_limit, by
+        have same := (LinkReceiveLimit.address4_kept linkMem request run).2
         rw [← same] at after; exact after⟩
   broadcasts := fun {link} addresses takes => by
     obtain ⟨next, run, after⟩ := runs.broadcasts addresses takes
-    exact ⟨ReceiveLimit.withLimit link.receive_limit next,
-      (ReceiveLimit.set_ipv4_broadcasts_kept linkMem addresses run).1 link.receive_limit, by
-        have same := (ReceiveLimit.set_ipv4_broadcasts_kept linkMem addresses run).2
+    exact ⟨LinkReceiveLimit.withLimit link.receive_limit next,
+      (LinkReceiveLimit.set_ipv4_broadcasts_kept linkMem addresses run).1 link.receive_limit, by
+        have same := (LinkReceiveLimit.set_ipv4_broadcasts_kept linkMem addresses run).2
         rw [← same] at after; exact after⟩
   request := fun {link} request takes => by
     obtain ⟨next, run, after⟩ := runs.request request takes
-    exact ⟨ReceiveLimit.withLimit link.receive_limit next,
-      (ReceiveLimit.request_kept linkMem now request run).1 link.receive_limit, by
-        have same := (ReceiveLimit.request_kept linkMem now request run).2
+    exact ⟨LinkReceiveLimit.withLimit link.receive_limit next,
+      (LinkReceiveLimit.request_kept linkMem now request run).1 link.receive_limit, by
+        have same := (LinkReceiveLimit.request_kept linkMem now request run).2
         rw [← same] at after; exact after⟩
   rows4 := fun {link} takes => runs.rows4 (link := unboundedReceive link) takes
   own := fun {link} takes => runs.own (link := unboundedReceive link) takes

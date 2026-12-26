@@ -172,7 +172,7 @@ private theorem udp_queue_failed_v6_txMonotone (law : RowsLawful RowsInst) {u ne
   | unchanged => exact .refl u
   | queued _ _ _ _ hDrop => exact (udp_refuse_txMonotone law hDrop).trans (.of_rows_eq rfl)
 
-theorem udp_failed_v6_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {now hop : U64}
+theorem udp_failed_v6_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {now : U64} {hop : U128}
     (hRead : ∃ n, (RowsInst).count u.rows = ok n)
     (run : (udpLayerTakes mem).LayerInst.failed_v6 u now hop = ok next) :
     UdpRowsTxEmptyMonotone mem u next := by
@@ -389,7 +389,7 @@ theorem udp_deferred_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {now 
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred at run
   exact udp_deferred_chosen_txMonotone law run
 
-theorem udp_waiting_for_v6_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {hop : U64}
+theorem udp_waiting_for_v6_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {hop : U128}
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem u hop = ok next) :
     UdpRowsTxEmptyMonotone mem u next := by
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 at run

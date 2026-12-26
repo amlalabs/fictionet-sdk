@@ -10,6 +10,7 @@ One statement for each native step. What the step leaves is reached again by the
 statement says only that it returns, and of a device that it stands as before. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 
@@ -30,7 +31,7 @@ def ReportsPullReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets} (now :
 
 /-- A failed IPv6 lookup, told to both transports. Its number is not 0: that is the number of a
 connection that waits for nothing. -/
-def FailedLookupReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets} (now hop : U64), hop ≠ 0#u64 →
+def FailedLookupReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets} (now : U64) (hop : U128), hop ≠ 0#u128 →
     PollTables p m ss →
   ∃ next, sockets.upper.SocketSet.report_failed_v6 p.tcp p.udp ss now hop = ok next ∧ PollTables p m next
 

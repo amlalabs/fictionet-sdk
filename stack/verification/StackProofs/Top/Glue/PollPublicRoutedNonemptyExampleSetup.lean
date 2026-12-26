@@ -147,7 +147,7 @@ structure RoutedConfigureInput (s : Stack R0 MB0) (link0 : LinkLayerState.ArrayL
       (link0.medium, link0.receive_limit, link0.device_mtu, link0.address, link0.addresses,
        link0.addresses_len, link0.ipv4_broadcasts, link0.broadcasts_capacity, link0.broadcasts_len,
        link0.neighbours, link0.neighbours_used, link0.neighbour_hint, link0.keep_ms,
-       link0.unreachable_ms, link0.resolution_serial, link0.nd, link0.owed, link0.owed_start,
+       link0.unreachable_ms, link0.nd, link0.owed, link0.owed_start,
        link0.owed_len, link0.owed_up, link0.owed_up_start, link0.owed_up_len,
        link0.upward_notices, link0.now, link0.due, link0.arp_due, link0.deferred,
        link0.last_deferral, link0.prior_deferral)
@@ -320,7 +320,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
       (link.medium, link.receive_limit, link.device_mtu, link.address, link.addresses,
        link.addresses_len, link.ipv4_broadcasts, link.broadcasts_capacity, link.broadcasts_len,
        link.neighbours, link.neighbours_used, link.neighbour_hint, link.keep_ms,
-       link.unreachable_ms, link.resolution_serial, link.nd.own, link.nd.own_len,
+       link.unreachable_ms, link.nd.own, link.nd.own_len,
        link.nd.cache, link.nd.routers, link.nd.base_reachable_ms, link.nd.reachable_ms,
        link.nd.retrans_ms, link.nd.cur_hop_limit, link.nd.link_mtu, link.nd.dad_transmits,
        link.nd.solicitations, link.nd.solicit_at, link.nd.random, link.nd.nonces,
@@ -493,7 +493,7 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
       (s.link.medium, s.link.receive_limit, s.link.device_mtu, s.link.address, s.link.addresses,
        s.link.addresses_len, s.link.ipv4_broadcasts, s.link.broadcasts_capacity, s.link.broadcasts_len,
        s.link.neighbours, s.link.neighbours_used, s.link.neighbour_hint, s.link.keep_ms,
-       s.link.unreachable_ms, s.link.resolution_serial, s.link.nd, s.link.owed, s.link.owed_start,
+       s.link.unreachable_ms, s.link.nd, s.link.owed, s.link.owed_start,
        s.link.owed_len, s.link.owed_up, s.link.owed_up_start, s.link.owed_up_len,
        s.link.upward_notices, s.link.now, s.link.due, s.link.arp_due, s.link.deferred,
        s.link.last_deferral, s.link.prior_deferral) := by

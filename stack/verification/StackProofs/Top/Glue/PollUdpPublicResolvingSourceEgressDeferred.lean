@@ -26,7 +26,7 @@ private abbrev uRowsDf (mem : memory.Memory UM U P Rows Addr) :=
 /-- The chosen row was put off. Its queue stays; it waits for `token` if Link
 named one, and for what it waited for before if not. Every other row is the same. -/
 structure UdpHeadDeferred (mem : memory.Memory UM U P Rows Addr) (ready after : UdpState)
-    (token : Option U64) : Prop where
+    (token : Option U128) : Prop where
   frame : UdpPullFrame ready after
   chosen : after.chosen = core.num.Usize.MAX
   count : (uRowsDf mem).count after.rows = (uRowsDf mem).count ready.rows
@@ -38,7 +38,7 @@ structure UdpHeadDeferred (mem : memory.Memory UM U P Rows Addr) (ready after : 
 
 /-- `waiting_for_v6` writes the lookup on the chosen row, which has a queue. -/
 theorem udp_waiting_written {mem : memory.Memory UM U P Rows Addr} (laws : RowsOk (uRowsDf mem))
-    {s marked : UdpState} {sock : Socket U P} {hop : U64}
+    {s marked : UdpState} {sock : Socket U P} {hop : U128}
     (read : (uRowsDf mem).row s.rows s.chosen = ok (some sock)) (live : sock.tx.len ≠ 0#usize)
     (run : udpWaitingV6 mem s hop = ok marked) :
     UdpSendRowWritten mem s marked s.chosen sock { sock with wait_v6 := .Resolving hop } := by
@@ -84,7 +84,7 @@ theorem udp_deferred_kept {mem : memory.Memory UM U P Rows Addr} (laws : RowsOk 
 
 /-- The same after a lookup was written on the row. -/
 theorem UdpHeadDeferred.after_waiting {mem : memory.Memory UM U P Rows Addr} {s marked s' : UdpState}
-    {sock : Socket U P} {hop : U64}
+    {sock : Socket U P} {hop : U128}
     (written : UdpSendRowWritten mem s marked s.chosen sock { sock with wait_v6 := .Resolving hop })
     (put : UdpHeadDeferred mem marked s' none) : UdpHeadDeferred mem s s' (some hop) := by
   have chosen : marked.chosen = s.chosen := by rw [written.fields]

@@ -235,7 +235,7 @@ refusal. -/
 theorem socket_failed_v6_entries
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {before after : Socks} {now token : U64}
+    {before after : Socks} {now : U64} {token : U128}
     (run : (socketUpper tcp udp).failed_v6 before now token = ok after) :
     ∃ marked, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
         udp.fictionet_layer_udpmemoryMemoryInst before.udp.udp now token = ok marked ∧

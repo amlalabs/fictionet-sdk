@@ -14,14 +14,14 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-theorem ColdWildcardLookup.fail_ne_none {token : U64} {l : ColdWildcardLookup} :
+theorem ColdWildcardLookup.fail_ne_none {token : U128} {l : ColdWildcardLookup} :
     l.fail token ≠ .none ↔ l ≠ .none := by
   cases l with
   | none => exact Iff.rfl
   | failed _ => exact Iff.rfl
   | resolving hop => by_cases eq : hop = token <;> simp [ColdWildcardLookup.fail, eq]
 
-theorem ColdWildcardLookup.fail_hop (token : U64) (l : ColdWildcardLookup) : (l.fail token).hop? = l.hop? := by
+theorem ColdWildcardLookup.fail_hop (token : U128) (l : ColdWildcardLookup) : (l.fail token).hop? = l.hop? := by
   cases l with
   | none | failed _ => rfl
   | resolving hop => by_cases eq : hop = token <;> simp [ColdWildcardLookup.fail, ColdWildcardLookup.hop?, eq]
@@ -35,7 +35,7 @@ private abbrev uRowsFl (mem : memory.Memory UM U P Rows Addr) :=
 
 /-- The native marking loop on the table and on the table without its lookups. -/
 theorem UdpLookupsCleared.failed {mem : memory.Memory UM U P Rows Addr} {lookups : ColdWildcardLookups}
-    {s p : UdpState} {token : U64} {after afterP : Rows} (rows : RowsOk (uRowsFl mem))
+    {s p : UdpState} {token : U128} {after afterP : Rows} (rows : RowsOk (uRowsFl mem))
     (cleared : UdpLookupsCleared mem lookups s p)
     (all : UdpEverySocket mem (markResolutionFailed token) s.rows after)
     (allP : UdpEverySocket mem (markResolutionFailed token) p.rows afterP) :
@@ -77,7 +77,7 @@ theorem ColdWildcardManyResolvingState.failed_v6 {mem : memory.Memory UM U P Row
     {s next : UdpState} {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
     {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)} {tracked : List ColdWildcardTracked}
     {lookups : ColdWildcardLookups}
-    {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)} {tick token : U64}
+    {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)} {tick : U64} {token : U128}
     (st : ColdWildcardManyResolvingState mem c₀ facts₀ n s l h q tagged tracked lookups refusal)
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s tick token = ok next) :
     ColdWildcardResolvingFailed mem c₀ facts₀ n s next token l h q tagged tracked lookups refusal := by

@@ -208,7 +208,7 @@ theorem report_failed_v6_loop_drained {s : UdpSet} {changed : Bool} {now : U64} 
 /-- `failed_v6` on the set. Both transports are told, then UDP's refusals are drained and noted. The set may have
 changed when UDP owed a refusal. -/
 theorem socket_failed_v6_eq {TM TE B Runs TcpRows Owed : Type} {tcp : sockets.TcpMemory TM TE B Runs TcpRows Owed}
-    {s after : sockets.SocketSet TM UM TE B Runs TcpRows Owed UE U P Rows Addr} {now hop : U64}
+    {s after : sockets.SocketSet TM UM TE B Runs TcpRows Owed UE U P Rows Addr} {now : U64} {hop : U128}
     (run : sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 tcp udp s now hop = ok after) :
     ∃ host failed reports,
       fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6

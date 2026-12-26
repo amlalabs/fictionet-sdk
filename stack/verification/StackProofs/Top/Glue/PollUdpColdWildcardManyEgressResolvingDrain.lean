@@ -23,7 +23,7 @@ def ColdWildcardLookup.drained : ColdWildcardLookup → ColdWildcardLookup
 
 /-- The wildcards that stop waiting when `token` fails, in tracker order. -/
 def coldWildcardLookupFailures (tracked : List ColdWildcardTracked) (lookups : ColdWildcardLookups)
-    (token : U64) : List ColdWildcardLookupEvent :=
+    (token : U128) : List ColdWildcardLookupEvent :=
   tracked.filterMap fun t =>
     if t.pos = 0 then
       match lookups t.occ.slot with
@@ -198,7 +198,7 @@ before, left its queue, and its `AddressUnreachable6` was pulled for its row.
 Every other lookup stays. -/
 theorem coldWildcardResolving_socket_failed_v6_of_run
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    {before after : Sockets} {tick token : U64} {history : ColdWildcardResolvingHistory}
+    {before after : Sockets} {tick : U64} {token : U128} {history : ColdWildcardResolvingHistory}
     (run : (socketUpper tcp udp).failed_v6 before tick token = ok after)
     (initial : history.At udp c₀ facts₀ n before) :
     ∃ (failed : UdpState) (reports : List Ab) (added : ColdWildcardEgressEvents)

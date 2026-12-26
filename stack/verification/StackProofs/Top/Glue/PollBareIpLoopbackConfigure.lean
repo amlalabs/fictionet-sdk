@@ -291,7 +291,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
       (s.link.medium, s.link.receive_limit, s.link.device_mtu, s.link.address, s.link.addresses,
        s.link.addresses_len, s.link.ipv4_broadcasts, s.link.broadcasts_capacity, s.link.broadcasts_len,
        s.link.neighbours, s.link.neighbours_used, s.link.neighbour_hint, s.link.keep_ms,
-       s.link.unreachable_ms, s.link.resolution_serial, s.link.nd, s.link.owed, s.link.owed_start,
+       s.link.unreachable_ms, s.link.nd, s.link.owed, s.link.owed_start,
        s.link.owed_len, s.link.owed_up, s.link.owed_up_start, s.link.owed_up_len,
        s.link.upward_notices, s.link.now, s.link.due, s.link.arp_due, s.link.deferred,
        s.link.last_deferral, s.link.prior_deferral) := by
@@ -302,7 +302,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
       (link.medium, link.receive_limit, link.device_mtu, link.address, link.addresses,
        link.addresses_len, link.ipv4_broadcasts, link.broadcasts_capacity, link.broadcasts_len,
        link.neighbours, link.neighbours_used, link.neighbour_hint, link.keep_ms,
-       link.unreachable_ms, link.resolution_serial, link.nd.own, link.nd.own_len,
+       link.unreachable_ms, link.nd.own, link.nd.own_len,
        link.nd.cache, link.nd.routers, link.nd.base_reachable_ms, link.nd.reachable_ms,
        link.nd.retrans_ms, link.nd.cur_hop_limit, link.nd.link_mtu, link.nd.dad_transmits,
        link.nd.solicitations, link.nd.solicit_at, link.nd.random, link.nd.nonces,

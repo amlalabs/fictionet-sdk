@@ -11,6 +11,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 
 open LinkAddress4 (held4)
+open LinkReceiveLimit (unboundedReceive unboundedReceive_set_ipv4_broadcasts)
 
 set_option autoImplicit false
 

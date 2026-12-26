@@ -402,7 +402,7 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
       reasm := r0
       deferred_at := core.num.U64.MAX
       retry := none
-      failed_v6 := 0#u64 }
+      failed_v6 := 0#u128 }
   refine ⟨ip0, (p4, p6), ?_, hp, rfl⟩
   unfold ip_layer
   rw [hmessage, Std.bind_ok, hdata, Std.bind_ok, hlimits, Std.bind_ok]

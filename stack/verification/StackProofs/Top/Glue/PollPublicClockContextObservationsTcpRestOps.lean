@@ -212,7 +212,7 @@ theorem TcpHostIdle.learned {host next : Tcp TM B G C O} {lesson} (idle : TcpHos
   cases (Library.ok_pair_inj run).2
   exact idle.same rfl rfl rfl rfl rfl
 
-theorem TcpHostIdle.failed_v6 (law : RowsLawful rowOps) {host next : Tcp TM B G C O} {now token : U64}
+theorem TcpHostIdle.failed_v6 (law : RowsLawful rowOps) {host next : Tcp TM B G C O} {now : U64} {token : U128}
     (idle : TcpHostIdle mem host)
     (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem host now token = ok next) :
     TcpHostIdle mem next := by

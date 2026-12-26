@@ -336,7 +336,7 @@ theorem stack_new_initial_parts {R MB : Usize}
             (link1.medium, link1.receive_limit, link1.device_mtu, link1.address, link1.addresses,
              link1.addresses_len, link1.ipv4_broadcasts, link1.broadcasts_capacity, link1.broadcasts_len,
              link1.neighbours, link1.neighbours_used, link1.neighbour_hint, link1.keep_ms,
-             link1.unreachable_ms, link1.resolution_serial, link1.nd, link1.owed, link1.owed_start,
+             link1.unreachable_ms, link1.nd, link1.owed, link1.owed_start,
              link1.owed_len, link1.owed_up, link1.owed_up_start, link1.owed_up_len,
              link1.upward_notices, link1.now, link1.due, link1.arp_due, link1.deferred,
              link1.last_deferral, link1.prior_deferral) := by
@@ -377,7 +377,7 @@ theorem stack_new_initial_parts {R MB : Usize}
             (link1.medium, link1.receive_limit, link1.device_mtu, link1.address, link1.addresses,
              link1.addresses_len, link1.ipv4_broadcasts, link1.broadcasts_capacity, link1.broadcasts_len,
              link1.neighbours, link1.neighbours_used, link1.neighbour_hint, link1.keep_ms,
-             link1.unreachable_ms, link1.resolution_serial, link1.nd.own, link1.nd.own_len,
+             link1.unreachable_ms, link1.nd.own, link1.nd.own_len,
              link1.nd.cache, link1.nd.routers, link1.nd.base_reachable_ms, link1.nd.reachable_ms,
              link1.nd.retrans_ms, link1.nd.cur_hop_limit, link1.nd.link_mtu, link1.nd.dad_transmits,
              link1.nd.solicitations, link1.nd.solicit_at, link1.nd.random, link1.nd.nonces,

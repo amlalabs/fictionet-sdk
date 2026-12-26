@@ -1,7 +1,7 @@
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressHeaderCalls
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressResolving
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressWant
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressWrapCalls
+import LinkLayer.Effect.ReceiveLimit.EgressHeaderCalls
+import LinkLayer.Effect.ReceiveLimit.EgressResolving
+import LinkLayer.Effect.ReceiveLimit.EgressWant
+import LinkLayer.Effect.ReceiveLimit.EgressWrapCalls
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareTcpIp
@@ -26,7 +26,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll.TurnLimit
 
-open StackGlue.Poll.ReceiveLimit
+open LinkReceiveLimit
 
 variable {R MB : Usize}
 

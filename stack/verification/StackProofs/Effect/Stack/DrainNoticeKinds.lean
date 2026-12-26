@@ -19,7 +19,7 @@ namespace StackDifftest
 open FictionetSpec.Ip.Host in
 /-- The RFC host after a queued notice that keeps its IPv6 addresses and router. -/
 def afterNotice (mtu : Nat) (q : Whole.State) : fictionet_layer_link.OwedUp → Whole.State
-  | .Unreachable hop _ => IpLayerDropTo.hopLost (.V6 (core.num.U128.to_be_bytes hop)) q
+  | .Unreachable hop => IpLayerDropTo.hopLost (.V6 (core.num.U128.to_be_bytes hop)) q
   | .Unreachable4 hop => IpLayerDropTo.hopLost (.V4 (core.num.U32.to_be_bytes hop)) q
   | .Parameters p => { q with linkMtu6 := linkMtuAfter mtu q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p) }
   | .Address _ => q
@@ -30,7 +30,7 @@ has. An address report can assign or withdraw an address. -/
 def KeepsSix (router : U128) : fictionet_layer_link.OwedUp → Prop
   | .Parameters p => p.router = router
   | .Address _ => False
-  | .Unreachable _ _ => True
+  | .Unreachable _ => True
   | .Unreachable4 _ => True
 
 end StackDifftest

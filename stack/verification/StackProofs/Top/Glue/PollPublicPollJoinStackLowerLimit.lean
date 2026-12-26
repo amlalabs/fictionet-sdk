@@ -1,11 +1,11 @@
 import StackProofs.Effect.Tx.PrepareIp
 import StackProofs.Top.Glue.PollNetTraceReached
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressPrepare
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressEmit
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressHeader
+import LinkLayer.Effect.ReceiveLimit.EgressPrepare
+import LinkLayer.Effect.ReceiveLimit.EgressEmit
+import LinkLayer.Effect.ReceiveLimit.EgressHeader
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressWantRetry
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressWrap
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressWake
+import LinkLayer.Effect.ReceiveLimit.EgressWrap
+import LinkLayer.Effect.ReceiveLimit.EgressWake
 
 /-! # A lower step does not read the receive limit
 
@@ -19,7 +19,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll.LowerLimit
 
-open StackGlue.Poll.ReceiveLimit
+open LinkReceiveLimit
 
 variable {R MB : Usize}
 

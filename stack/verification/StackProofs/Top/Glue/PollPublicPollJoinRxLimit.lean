@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollLinkSettingsStamped
 import StackProofs.Top.Glue.PollPublicPollJoinState
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitStep
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressRefused
+import LinkLayer.Effect.ReceiveLimit.Arrive
+import LinkLayer.Effect.ReceiveLimit.EgressRefused
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedLink
 import StackProofs.Top.Glue.PollNetTraceStepQuietEventCore
 
@@ -16,6 +16,7 @@ open LinkLayerState
 open StackDriven.Prepare (ipTakes ipLayer)
 open LinkLayerForm
 open Machines.Calls (Stamped)
+open LinkReceiveLimit (unboundedReceive unboundedReceive_refused public_link_receive_of_run)
 
 set_option autoImplicit false
 

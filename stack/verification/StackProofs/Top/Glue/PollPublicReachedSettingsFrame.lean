@@ -49,7 +49,7 @@ structure TcpPhaseFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks �
   marked : ∀ {a b : TcpSocks}, I a → TcpEntriesSame b a → b.due_at = 0#u64 → I b
   learned : ∀ {a : TcpSocks} {lesson host}, I a →
     tcpLearned tcp.fictionet_layer_tcpmemoryMemoryInst a.host = ok (lesson, host) → I { a with host }
-  failed : ∀ {a : TcpSocks} {now hop : U64} {host}, I a →
+  failed : ∀ {a : TcpSocks} {now : U64} {hop : U128} {host}, I a →
     tcpFailedV6 tcp.fictionet_layer_tcpmemoryMemoryInst a.host now hop = ok host → I { a with host }
   reports : ∀ {a b : TcpSocks} {now : U64} {more : Bool},
     sockets.tcp.TcpSockets.pull_reports tcp a now = ok (more, b) → I a → I b
@@ -160,7 +160,7 @@ theorem too_big_taken (frame : TcpPhaseFrame tcp I) {ss after : Socks} {lesson}
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
     cases (Library.ok_pair_inj run).2; exact frame.learned start read
 
-theorem failed_v6 (frame : TcpPhaseFrame tcp I) {ss after : Socks} {now hop : U64}
+theorem failed_v6 (frame : TcpPhaseFrame tcp I) {ss after : Socks} {now : U64} {hop : U128}
     (run : (socketUpper tcp udp).failed_v6 ss now hop = ok after) (start : I ss.tcp) : I after.tcp := by
   change sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 tcp udp ss now hop = ok after at run
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 sockets.upper.SocketSet.report_failed_v6 at run

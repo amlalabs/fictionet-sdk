@@ -30,7 +30,7 @@ theorem routed_configure_loop0_one (L : LinkLayerState.ArrayLink)
       (L.medium, L.receive_limit, L.device_mtu, L.address, L.addresses,
        L.addresses_len, L.ipv4_broadcasts, L.broadcasts_capacity, L.broadcasts_len,
        L.neighbours, L.neighbours_used, L.neighbour_hint, L.keep_ms,
-       L.unreachable_ms, L.resolution_serial, L.nd, L.owed, L.owed_start,
+       L.unreachable_ms, L.nd, L.owed, L.owed_start,
        L.owed_len, L.owed_up, L.owed_up_start, L.owed_up_len,
        L.upward_notices, L.now, L.due, L.arp_due, L.deferred,
        L.last_deferral, L.prior_deferral) := by

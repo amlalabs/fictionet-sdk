@@ -163,7 +163,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
       (active.medium, active.receive_limit, active.device_mtu, active.address, active.addresses,
        active.addresses_len, active.ipv4_broadcasts, active.broadcasts_capacity, active.broadcasts_len,
        active.neighbours, active.neighbours_used, active.neighbour_hint, active.keep_ms,
-       active.unreachable_ms, active.resolution_serial, active.nd, active.owed, active.owed_start,
+       active.unreachable_ms, active.nd, active.owed, active.owed_start,
        active.owed_len, active.owed_up, active.owed_up_start, active.owed_up_len,
        active.upward_notices, active.now, active.due, active.arp_due, active.deferred,
        active.last_deferral, active.prior_deferral) := by
@@ -174,7 +174,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
       (active.medium, active.receive_limit, active.device_mtu, active.address, active.addresses,
        active.addresses_len, active.ipv4_broadcasts, active.broadcasts_capacity, active.broadcasts_len,
        active.neighbours, active.neighbours_used, active.neighbour_hint, active.keep_ms,
-       active.unreachable_ms, active.resolution_serial, active.nd.own, active.nd.own_len,
+       active.unreachable_ms, active.nd.own, active.nd.own_len,
        active.nd.cache, active.nd.routers, active.nd.base_reachable_ms, active.nd.reachable_ms,
        active.nd.retrans_ms, active.nd.cur_hop_limit, active.nd.link_mtu, active.nd.dad_transmits,
        active.nd.solicitations, active.nd.solicit_at, active.nd.random, active.nd.nonces,

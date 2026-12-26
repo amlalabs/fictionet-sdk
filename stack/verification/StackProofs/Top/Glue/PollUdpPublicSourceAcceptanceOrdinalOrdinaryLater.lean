@@ -9,13 +9,13 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-def PublicUdpOrdinalEntry.waitOrdinary (entry : PublicUdpOrdinalEntry) (hop : U64) : PublicUdpOrdinalEntry :=
+def PublicUdpOrdinalEntry.waitOrdinary (entry : PublicUdpOrdinalEntry) (hop : U128) : PublicUdpOrdinalEntry :=
   { entry with queued := entry.queued.map fun
       | .ordinary i pos packet => .ordinary i pos (udpPacketWaiting packet hop)
       | other => other }
 
 private theorem waits_ordinary_entry {entry : PublicUdpOrdinalEntry} {i : Usize} {packet : Udp.Host.PendingSend}
-    (read : entry.ordinaryEntry = some (i, packet)) (hop : U64) :
+    (read : entry.ordinaryEntry = some (i, packet)) (hop : U128) :
     (entry.waitOrdinary hop).ordinaryEntry = some (i, udpPacketWaiting packet hop) ∧
     entry.sourceEntry = none ∧ (entry.waitOrdinary hop).sourceEntry = none := by
   cases entry with
@@ -33,7 +33,7 @@ theorem PublicUdpOrdinalAlignment.ordinary_head_waits
     {ledger : List PublicUdpOrdinalEntry} {history after : PublicSourceHistory}
     {tagged earlier later : List (Usize × Udp.Host.PendingSend)}
     (aligned : PublicUdpOrdinalAlignment ledger history tagged)
-    {slot : Usize} {packet : Udp.Host.PendingSend} (hop : U64)
+    {slot : Usize} {packet : Udp.Host.PendingSend} (hop : U128)
     (split : tagged = earlier ++ (slot, packet) :: later) (first : pendingAtRow slot earlier = [])
     (sources : after.entries = history.entries.map (·.settled))
     (owed : after.refusal = history.refusal) (sends : after.log.sends = history.log.sends) :
@@ -90,7 +90,7 @@ theorem publicSource_prepare_wait_ordinary_keeps_ordinal
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {before ready after : UdpState} {history : PublicSourceHistory} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {ledger : List PublicUdpOrdinalEntry}
-    {now : U64} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {hop : U64}
+    {now : U64} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {hop : U128}
     (aligned : PublicUdpOrdinalAlignment ledger history tagged)
     (initial : PublicSourceState mem c₀ facts₀ n before history.ordinary history.log.model q tagged
       history.entries history.lookups history.refusal)

@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceReached
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressPull
+import LinkLayer.Effect.ReceiveLimit.EgressPull
 
 /-! # The copy of IP's addresses does not read the receive limit -/
 

@@ -91,15 +91,15 @@ theorem drain_link_up_loop_step_up_to {U : Type} (UpperInst : Upper U)
 /-- Read and clear the IP slot written by a notice. -/
 theorem read_notice_failure (delivered : StackIp R MB) :
     StackEffect.takeResolutionFailure delivered =
-      ok (if delivered.failed_v6 = 0#u64 then none else some delivered.failed_v6,
-        { delivered with failed_v6 := 0#u64 }) :=
+      ok (if delivered.failed_v6 = 0#u128 then none else some delivered.failed_v6,
+        { delivered with failed_v6 := 0#u128 }) :=
   IpEffect.ip_take_failed_v6_effect (StackEffect.stackMem R MB) delivered
 
 /-- A successful upper layer handles the optional failure before unblocking. -/
 theorem dispatch_notice {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
     (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u')
-    (upper : U) (now : U64) (failure : Option U64) :
+    (upper : U) (now : U64) (failure : Option U128) :
     ∃ informed next,
       (match (generalizing := false) failure with
         | none => ok upper
@@ -476,8 +476,8 @@ theorem drain_link_up_loop_quiet {U : Type} (UpperInst : Upper U)
         obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8, n9⟩ := fields next keep
         obtain ⟨delivered, accept, reasm, emptyDelivered, wake, deliveredSix⟩ :=
           deliver_notice_quiet ip now (scanned.owed_up.val.getD scanned.owed_up_start.val default) empty six
-        let mid := { delivered with failed_v6 := 0#u64 }
-        let failure := if delivered.failed_v6 = 0#u64 then none else some delivered.failed_v6
+        let mid := { delivered with failed_v6 := 0#u128 }
+        let failure := if delivered.failed_v6 = 0#u128 then none else some delivered.failed_v6
         have read : StackEffect.takeResolutionFailure delivered = ok (failure, mid) :=
           read_notice_failure delivered
         obtain ⟨informed, upper1, handed, told⟩ := dispatch_notice UpperInst hupper hfailed upper now failure
