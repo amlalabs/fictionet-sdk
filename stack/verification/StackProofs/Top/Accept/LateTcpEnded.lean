@@ -24,7 +24,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-open StackGlue.Poll
+open StackGlue.Poll StackAcceptJoin
 
 variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
   {r : Records} {t : Nat} {nm : fictionet_interface_streams.tcp.TcpName}
@@ -45,13 +45,13 @@ theorem time_wait_not_over_at_rest (stood : Stood codeOffsets s n state m g r) (
 
 /-- No connection that has not ended was not the first to close, has its FIN acknowledged and has the
 peer's. -/
-theorem not_last_ack_waits (stood : Stood codeOffsets s n state m g r) :
+theorem not_last_ack_waits (reached : PublicReached p state m) (holds : HoldsSettings s m) (records : RecordsOf n m r) :
     ¬ ConnectionNow codeOffsets s r nm fun c log =>
       TcpProtoSpec.ended (proj (entries log)) = false ∧ activeClose c.agreed (proj (entries log)) = false ∧
         ourFinAcked c.agreed (proj (entries log)) = true ∧ (peerFinSeq c.agreed (proj (entries log))).isSome := by
   rintro ⟨cs, c, log, named, reads, now_, -, live, passive, acked, peer⟩
-  obtain ⟨named, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
-  have none := TcpTop.last_ack_ends stood.with_.reached.tcp.1 reads named now_ live passive peer
+  obtain ⟨named, reads, now_⟩ := reads_at_model holds records named reads now_
+  have none := TcpTop.last_ack_ends reached.tcp.1 reads named now_ live passive peer
   rw [none] at acked
   cases acked
 
@@ -73,7 +73,8 @@ theorem not_should_end_at_rest (stood : Stood codeOffsets s n state m g r) (rest
       TcpProtoSpec.ended (proj (entries log)) = false ∧ ShouldEnd c (entries log) t := by
   rintro ⟨cs, c, log, named, reads, now_, took, live, over | closed | over⟩
   · exact time_wait_not_over_at_rest stood rest ⟨cs, c, log, named, reads, now_, took, live, over⟩
-  · exact not_last_ack_waits stood ⟨cs, c, log, named, reads, now_, took, live, closed⟩
+  · exact not_last_ack_waits stood.with_.reached stood.with_.holds stood.with_.records
+      ⟨cs, c, log, named, reads, now_, took, live, closed⟩
   · exact user_timeout_not_over_at_rest stood rest ⟨cs, c, log, named, reads, now_, took, live, over⟩
 
 end StackAccept

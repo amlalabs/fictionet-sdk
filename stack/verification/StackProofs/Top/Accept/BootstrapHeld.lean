@@ -12,7 +12,8 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPhase
 A datagram queued under the permission to send from 0.0.0.0 goes only while its check is the one it
 was queued with and a row holds the permission on its port (`UdpGoes`). A row that holds the
 permission after a call held it before, but for the row a new permission was given to, and that
-call revokes what was queued on the port (`holds_back`; the other way round, `holds_forth`). So a datagram that may not go before a call may not go
+call revokes what was queued on the port (`holds_back`; the other way round, `holds_forth`). So a datagram that may
+not go before a call may not go
 after it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp

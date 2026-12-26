@@ -3,6 +3,7 @@ import IpLayer.Effect.Ip.Deferred
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Lemmas.Expire
 import IpLayer.Lemmas.Reassemble.ReasmUnitMut
+import IpLayer.Lemmas.Reassemble.UsedSlots
 import IpLayer.Top.Rfc.NoticeAddress
 
 /-! # The reassemblies in progress, over the calls of IP
@@ -38,22 +39,27 @@ theorem expire_slots4 (laws : MemLaws mem) (ran : Ip.expire mem ip now = ok ip')
     (here : SlotOf mem ip'.reasm.slots i .V4) : SlotOf mem ip.reasm.slots i .V4 :=
   ((ip_expire_moves laws ran).slots.four here).resolve_right id
 
-theorem prepare_slots4 (laws : MemLaws mem) {out} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok out)
-    {i : Nat} (here : SlotOf mem out.2.reasm.slots i .V4) : SlotOf mem ip.reasm.slots i .V4 := by
-  revert here
+/-- `prepare` uses no slot that was free. -/
+theorem prepare_fewer (laws : MemLaws mem) {out}
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok out) :
+    SlotsFewer mem ip.reasm out.2.reasm := by
   walk ran out
   refine answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun _ _ =>
     answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun expired expire => ?_
-  have expires : SlotOf mem expired.reasm.slots i .V4 → SlotOf mem ip.reasm.slots i .V4 := by
+  have expires : SlotsFewer mem ip.reasm expired.reasm := by
     walk expire expired
     answer_steps
     all_goals first
-      | exact id
-      | exact fun _ ran => expire_slots4 laws ran
+      | exact .refl _
+      | exact fun _ ran => (ip_expire_fewer laws ran :)
   answer_steps
   all_goals first
     | exact expires
     | (rename_i unblocked; rw [IpEffect.ip_unblocked_effect] at unblocked; cases Library.ok_inj unblocked; exact expires)
+
+theorem prepare_slots4 (laws : MemLaws mem) {out} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok out)
+    {i : Nat} (here : SlotOf mem out.2.reasm.slots i .V4) : SlotOf mem ip.reasm.slots i .V4 :=
+  (((prepare_fewer laws ran).kept.move 0#u64 0#u64 0#u64).four here).resolve_right id
 
 theorem refused_reasm {why} (ran : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
       mem ip now why = ok ip') : ip'.reasm = ip.reasm := by
