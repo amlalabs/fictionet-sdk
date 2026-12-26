@@ -38,6 +38,13 @@ private theorem LowerKept.trans {before mid out : Stack R MB} (next : LowerKept 
     (prior : LowerKept before mid) : LowerKept before out :=
   ⟨next.1.trans prior.1, next.2.1.trans prior.2.1, next.2.2.1.trans prior.2.2.1, next.2.2.2 ∘ prior.2.2.2⟩
 
+/-- What becomes of Link and IP themselves is not asked. -/
+private theorem LowerKept.of_layers {before out : Stack R MB} {link link' ip ip'}
+    (kept : LowerKept (R := R) (MB := MB) { before with link := link, ip := ip }
+      { out with link := link', ip := ip' }) :
+    LowerKept before out :=
+  ⟨⟨kept.1.cache, kept.1.lookups⟩, kept.2⟩
+
 private theorem sync_link_due_kept {before out : Stack R MB} (run : Stack.sync_link_due before = ok out) :
     LowerKept before out := by
   refine ⟨sync_link_due_send_kept run, ?_⟩
@@ -55,7 +62,7 @@ private theorem prepare_link_keeps_cache {before out : Stack R MB} {plan : Optio
   unfold tx.Stack.prepare_link at returned
   obtain ⟨⟨next, _⟩, _, rest⟩ := Library.bind_ok_inv returned
   obtain ⟨_, refresh, rest⟩ := Library.bind_ok_inv rest
-  have kept := sync_link_due_kept refresh
+  have kept := (sync_link_due_kept refresh).of_layers
   cases next with
   | none => cases (Library.ok_pair_inj rest).2; exact kept
   | some _ =>
@@ -144,7 +151,7 @@ private theorem prepare_lower_kept {before out : Stack R MB} {plan : Option tx.L
         rw [ite_eq_right Bool.false_ne_true] at rest
         popResult rest
         cases (Library.ok_pair_inj rest).2
-        exact kept
+        exact .of_layers kept
   | false =>
     rw [ite_eq_right Bool.false_ne_true] at rest
     popResult rest
@@ -152,8 +159,7 @@ private theorem prepare_lower_kept {before out : Stack R MB} {plan : Option tx.L
     cases ipDue with
     | true =>
       rw [ite_eq_left rfl] at rest
-      have kept := prepare_lower_ip_keeps_cache rest
-      exact kept
+      exact (prepare_lower_ip_keeps_cache rest).of_layers
     | false =>
       rw [ite_eq_right Bool.false_ne_true] at rest
       popResult rest
@@ -176,8 +182,7 @@ private theorem emit_lower_kept
       popResult returned
       obtain ⟨_, refresh, rest⟩ := Library.bind_ok_inv returned
       cases (Library.ok_pair_inj rest).1
-      have kept := sync_link_due_kept refresh
-      exact kept
+      exact (sync_link_due_kept refresh).of_layers
     · cases (Library.ok_pair_inj returned).1
       exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl, rfl, id⟩
   | Ip _ =>
@@ -188,8 +193,7 @@ private theorem emit_lower_kept
       popResult returned
       obtain ⟨_, refresh, rest⟩ := Library.bind_ok_inv returned
       cases (Library.ok_pair_inj rest).1
-      have kept := sync_link_due_kept refresh
-      exact kept
+      exact (sync_link_due_kept refresh).of_layers
     · cases (Library.ok_pair_inj returned).1
       exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, id⟩, rfl, rfl, id⟩
 

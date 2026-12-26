@@ -21,6 +21,12 @@ theorem handed_up_of_came {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {h₂ : Lis
   cases e <;> simp only [Ev.asUp, Option.some.injEq, reduceCtorEq] at is
   exact is ▸ mem
 
+/-- What arrived was offered. -/
+theorem came_of_arrivals {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {b : Bl} (here : b ∈ arrivals h) :
+    .record b ∈ came h := by
+  obtain ⟨e, inside, is⟩ := List.mem_filterMap.mp here
+  exact List.mem_filterMap.mpr ⟨e, inside, by cases e <;> simp_all [Ev.asArrival]⟩
+
 end StackJoinParts
 
 #print axioms StackJoinParts.handed_up_of_came
