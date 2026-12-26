@@ -10,8 +10,8 @@ These are the arms it does not prove, each an arm as the text has it:
   for records that end such a poll with `deferred`; what later polls then ask of that record is not proved.
 * `time_wait_over`: waits for the proofs of `Tcp::run_timers`. The poll calls it when the device refused a frame
   of Link or IP, so that TIME-WAIT ends then too (`tcp_ends_device_full.rs`).
-* `user_timeout_over`: waits for the same proofs, and is FALSE OF THE CODE: a listener's half-open
-  connection past its user timeout stays open while the device is full.
+* `user_timeout_over`: waits for the same proofs. The code ends a half-open connection past its user timeout when the
+  device is full (`half_open_device_full.rs`).
 
 Nothing else is in this file. -/
 
