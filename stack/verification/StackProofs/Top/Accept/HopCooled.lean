@@ -130,12 +130,12 @@ private theorem fails_after {en : Option Entry} {ev : Event} (fails : (nudStep e
 
 private theorem nud_cools {ev : Event} {router : Option Ip6} (sent : ∀ k, ev = .retransTimeout k → k = n.sent b)
     (cools : (n.afterNud c t b ev router).failedUntil a = some til) :
-    n.failedUntil a = some til ∨ .unreachable a.toList ∈ (n.afterNud c t b ev router).owedUp ∧ n.sent a ≠ 0 := by
+    n.failedUntil a = some til ∨ .unreachable a.toList ∈ (n.afterNud c t b ev router).owedUp ∧ n.sent a ≠ 0 ∧ til ≤ 2 ^ 64 - 2 := by
   have fails (failed : (nudStep (n.cache b) ev).2.contains .addressUnreachable = true) : n.sent b ≠ 0 := by
     obtain ⟨k, is, some_⟩ := fails_after failed
     exact sent k is ▸ some_
   have applied : (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev).failedUntil a = some til → n.failedUntil a = some til ∨
-      .unreachable a.toList ∈ (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev).owedUp ∧ n.sent a ≠ 0 := by
+      .unreachable a.toList ∈ (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev).owedUp ∧ n.sent a ≠ 0 ∧ til ≤ 2 ^ 64 - 2 := by
     unfold NdState.applyNud
     dsimp only
     split
@@ -146,9 +146,12 @@ private theorem nud_cools {ev : Event} {router : Option Ip6} (sent : ∀ k, ev =
         intro cools
         by_cases is : a = b
         · subst is
-          refine .inr ⟨?_, fails failed⟩
+          refine .inr ⟨?_, fails failed, ?_⟩
           simp only [failed, Bool.true_and, Bool.not_eq_true] at room
-          cases ev <;> simp [NdState.act, NdState.setEntry, pushOwedUp, room, List.contains_iff_mem.mp failed]
+          · cases ev <;> simp [NdState.act, NdState.setEntry, pushOwedUp, room, List.contains_iff_mem.mp failed]
+          · have eq : min (2 ^ 64 - 2) (t + c.unreachableMs) = til := by
+              cases ev <;> simpa using cools
+            exact eq ▸ min_le_left _ _
         · left; cases ev <;> simpa [is, NdState.act, NdState.setEntry] using cools
       · intro cools; left; cases ev <;> exact cools
   have passed : (n.passedNud c t b ev).failedUntil = (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev).failedUntil ∧
@@ -166,12 +169,10 @@ private theorem nud_cools {ev : Event} {router : Option Ip6} (sent : ∀ k, ev =
 
 end Cools
 
-/-- An IPv6 hop whose lookup failed: it was so before, or the event ends three solicitations that had no answer, and tells
-IP. -/
-theorem step_cooled6 {c : Config} {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q')
+private theorem step_cooled6_bounded {c : Config} {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q')
     (told : ∀ why dropped, e ≠ .deviceRefusedOwn why dropped) {a : Ip6} {til : Nat}
     (cools : q'.nd.failedUntil a = some til) :
-    q.nd.failedUntil a = some til ∨ .unreachable a.toList ∈ q'.nd.owedUp ∧ q.nd.sent a ≠ 0 := by
+    q.nd.failedUntil a = some til ∨ .unreachable a.toList ∈ q'.nd.owedUp ∧ q.nd.sent a ≠ 0 ∧ til ≤ 2 ^ 64 - 2 := by
   cases e with
   | nud t b ev router =>
     obtain ⟨-, when_, -, _, -, -, rfl⟩ := step
@@ -180,6 +181,14 @@ theorem step_cooled6 {c : Config} {q q' : State} {e : Ev} (step : _root_.Link.Ca
     exact (show k = _ ∧ _ by simpa using when_).1
   | ns => obtain ⟨-, -, -, -, -, -, -, _, -, rfl⟩ := step; exact .inl cools
   | _ => exact .inl ((NoNewLookup.of_step step nofun nofun told).cools cools)
+
+/-- An IPv6 hop whose lookup failed: it was so before, or the event ends three solicitations that had no answer, and tells
+IP. -/
+theorem step_cooled6 {c : Config} {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q')
+    (told : ∀ why dropped, e ≠ .deviceRefusedOwn why dropped) {a : Ip6} {til : Nat}
+    (cools : q'.nd.failedUntil a = some til) :
+    q.nd.failedUntil a = some til ∨ .unreachable a.toList ∈ q'.nd.owedUp ∧ q.nd.sent a ≠ 0 :=
+  (step_cooled6_bounded step told cools).imp_right fun ⟨owed, sent, _⟩ => ⟨owed, sent⟩
 
 /-- A hop whose lookup failed: it was so before, or the event ends three requests that nobody answered, and tells IP. -/
 theorem step_cooled {c : Config} {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q')
@@ -283,6 +292,25 @@ theorem cooled_hop6 {c : Config} {log : List LinkEvent} {x : LinkHost}
       · exact old was
       · obtain ⟨ether, wire, made, asks⟩ := solicited_made ran earlier plainly (.inl counted)
         exact ⟨.inl owed, made_more _ ⟨ether, wire, made, .inr asks⟩⟩
+    | broadcasts | neighbour | station => cases step; exact old cools
+    | dropped => obtain ⟨-, rfl⟩ := id step; exact old cools
+
+/-- A recorded IPv6 lookup cooldown expires before the never-wake sentinel. -/
+theorem cooldown6_bounded {c : Config} {log : List LinkEvent} {x : LinkHost}
+    (runs : Machines.Rfc.Runs (· = LinkHost.first c) (LinkStep c) log x)
+    (none_ : ∀ why dropped, .rule (.deviceRefusedOwn why dropped) ∉ log) {a : Ip6} {til : Nat}
+    (cools : x.state.nd.failedUntil a = some til) : til ≤ 2 ^ 64 - 2 := by
+  induction runs with
+  | nil first => cases first; cases cools
+  | @snoc log q q' e ran step ih =>
+    have old (cools : q.state.nd.failedUntil a = some til) : til ≤ 2 ^ 64 - 2 :=
+      ih (fun why dropped mem => none_ why dropped (List.mem_append_left _ mem)) cools
+    cases e with
+    | rule | address4 | address6 =>
+      obtain ⟨_, stepped, rfl⟩ : ∃ state, _root_.Link.Calls.Step (q.settings c) q.state _ state ∧
+          q' = { q with state } := by first | exact step.2 | exact step
+      exact (step_cooled6_bounded stepped (fun why dropped is => none_ why dropped (by grind)) cools).elim
+        old fun ⟨_, _, bounded⟩ => bounded
     | broadcasts | neighbour | station => cases step; exact old cools
     | dropped => obtain ⟨-, rfl⟩ := id step; exact old cools
 

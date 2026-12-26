@@ -1,15 +1,16 @@
 import StackProofs.Top.Accept.IpRecord
 import StackProofs.Top.Accept.LateRest
 import StackProofs.Top.Accept.WakeSpacedMessage4
+import StackProofs.Top.Accept.WakeSpacedMessage6
 
 /-! # OPEN: a packet that waits because its next hop may not be asked for yet
 
-NOT PROVED. `wakeSpaced` and `wakeSpacedMessage` are the fields `spaced` and `spacedMessage` of `WakesFor` for one call of a
-program: the answer to a question for the next poll is no later than the first millisecond at which a request for the hop may
-go. The first owed IPv4 message is covered by the native wait at rest.
+`wakeSpaced` remains open for a packet that has no place in Link's table.
+`wakeSpacedMessage` reads the native wait of the first owed message and uses
+the recorded IPv6 wait when the hop has sixteen octets.
 
-They wait for the reading of a hop that has no place in Link's table: Link's next work is then no later than the time a place
-is free. -/
+NOT PROVED: `wakeSpacedMessage` still rests on the open lemma
+`put_off_waits6`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -29,13 +30,6 @@ theorem wakeSpaced (c : CallRan codeOffsets s n call m next seen entries calls i
       ∀ hop who, Wants codeOffsets s (r.and (recordsSeen seen items)) g step.addressing (msOf from_) hop who →
         NoRequestYet s (r.and (recordsSeen seen items)) (msOf from_) hop → ¬ LinkWaits s (r.and (recordsSeen seen items)) hop →
         ∀ t, msOf from_ < t → ¬ NoRequestYet s (r.and (recordsSeen seen items)) t hop → Before from_ due (t + 1) := sorry
-
-private theorem wakeSpacedMessage6 (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    WakeArm step fun from_ due =>
-      ∀ st, ControlRun s.ip (ipStart s) r.ipLog st → ∀ f rest, st.q.owed = f :: rest →
-        f.nextHop.length = 16 →
-        NoRequestYet s r (msOf from_) f.nextHop → ¬ LinkWaits s r f.nextHop →
-        ∀ t, msOf from_ < t → ¬ NoRequestYet s r t f.nextHop → Before from_ due (t + 1) := sorry
 
 private theorem before_later {from_ : Int} {due : Option Int} {t u : Nat}
     (early : Before from_ due t) (later : t ≤ u) : Before from_ due u := by
@@ -57,9 +51,8 @@ theorem wakeSpacedMessage (c : CallRan codeOffsets s n call m next seen entries 
         NoRequestYet s (r.and (recordsSeen seen items)) (msOf from_) f.nextHop → ¬ LinkWaits s (r.and (recordsSeen seen items)) f.nextHop →
           ∀ t, msOf from_ < t → ¬ NoRequestYet s (r.and (recordsSeen seen items)) t f.nextHop → Before from_ due (t + 1) := by
   have answered := c.before_or_rest
-  have six := wakeSpacedMessage6 c
-  unfold WakeArm at answered six ⊢
-  split <;> simp only [*] at answered six <;> try trivial
+  unfold WakeArm at answered ⊢
+  split <;> simp only [*] at answered <;> try trivial
   all_goals
     rw [answered.2]
     rcases answered.1 _ le_rfl with early | ⟨clock, atStart⟩
@@ -69,7 +62,7 @@ theorem wakeSpacedMessage (c : CallRan codeOffsets s n call m next seen entries 
       refine ⟨st, ran, fun f more owed spaced notAsked t later released => ?_⟩
       by_cases four : f.nextHop.length = 4
       · obtain ⟨hop, named⟩ := ipv4_octets four
-        obtain ⟨start, at_, waits⟩ := message f more owed hop named
+        obtain ⟨start, at_, waits⟩ := (message f more owed).2 hop named
         have asBytes : f.nextHop = bytes4 (core.num.U32.from_be_bytes hop) :=
           named.trans ((u32_from_be_bytes_wire hop).symm.trans (four_octets _))
         refine (answered.1 t later.le).resolve_right fun ⟨_, rest⟩ => ?_
@@ -77,6 +70,9 @@ theorem wakeSpacedMessage (c : CallRan codeOffsets s n call m next seen entries 
           (fun asks => notAsked (asBytes.symm ▸ asks)) (fun waits => released (asBytes.symm ▸ waits))
       · have ipv6 : f.nextHop.length = 16 := by
           rcases spaced.resolve_left (four ∘ And.left) with ⟨_, _, _, ⟨a, named, _⟩ | ⟨a, named, _⟩⟩ <;> rw [← named, Vector.length_toList]
-        exact six st ran f more owed ipv6 spaced notAsked t later released
+        refine (answered.1 t later.le).resolve_right fun ⟨_, rest⟩ => ?_
+        exact (wakeSpacedMessage6 c.stood rest woke ipv6 (message f more owed).1).elim notAsked released
+
+#print axioms wakeSpacedMessage
 
 end StackAccept.FinalOpen
