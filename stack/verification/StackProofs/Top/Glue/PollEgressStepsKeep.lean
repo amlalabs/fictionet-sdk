@@ -5,9 +5,9 @@ import StackProofs.Top.Glue.PollUdpTurn
 /-! # What every step of the egress loop keeps, the loop keeps
 
 `TurnStepsKeep Q`: a TCP step and a UDP step each keep `Q` of the interface and the device, and so does a turn of the
-transports. `EgressStepsKeep Q`: a lower step keeps it too. The rest of the loop moves only the sockets, but for the end
-of the reassemblies past their deadline when a drain stops at a full device: `EgressLoopKeep Q` has that step too, and so
-the whole loop keeps `Q`. -/
+transports. `EgressStepsKeep Q`: a lower step keeps it too. The rest of a phase moves only the sockets, but for the end
+of the reassemblies past their deadline when a drain stops at a full device: `EgressLoopKeep Q` has that step too.
+Between two phases, a pull phase keeps `Q`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -167,24 +167,32 @@ theorem phase (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : St
   | full lower ended => exact ⟨.inr ⟨_, _, keep.drain lower holds, ended, rfl⟩, nofun⟩
   | ready lower turns => exact have kept := keep.rounds turns (keep.drain lower holds); ⟨.inl kept, fun _ => kept⟩
 
-theorem resume (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : State}
-    (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out)
+section Loop
+
+variable (keep : EgressStepsKeep Q isIp driver now tcp udp)
+  (pull : ∀ {s s' : iface.InterfaceOf R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {quiet : Bool} {dev : D},
+    iface.InterfaceOf.pull_phase tcp udp s set = ok (quiet, s', set') → Q s dev → Q s' dev)
+include keep pull
+
+/-- The phases taken again, when a pull phase keeps `Q` too. -/
+theorem resume {start out : State} (run : ResumeRun driver now tcp udp isIp start out)
     (holds : Q start.ifaceState start.dev) : EgressEndsWith Q out.ifaceState out.dev := by
   induction run with
-  | @stop start _ ready _ _ phase =>
-    exact (keep.phase (egress_phase_to_run (start := { start with sockets := ready }) phase) holds).1
-  | @again start _ _ ready _ _ phase _ ih =>
-    exact ih ((keep.phase (egress_phase_to_run (start := { start with sockets := ready }) phase) holds).2 rfl)
+  | stop pulled ran => exact (keep.phase ran (pull pulled holds)).1
+  | again pulled ran _ ih => exact ih ((keep.phase ran (pull pulled holds)).2 rfl)
 
 /-- The whole loop. -/
-theorem loop (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : State} {before changed : Bool}
+theorem loop {start out : State} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed)
     (holds : Q start.ifaceState start.dev) : EgressEndsWith Q out.ifaceState out.dev := by
   obtain ⟨_, _, resume, -, phase, tail⟩ := run
   have ended := keep.phase phase holds
   cases resume with
   | false => cases tail; exact ended.1
-  | true => exact keep.resume tail (ended.2 rfl)
+  | true => exact keep.resume pull tail (ended.2 rfl)
+
+end Loop
 
 end EgressStepsKeep
 
@@ -211,13 +219,15 @@ theorem phase (keep : EgressLoopKeep Q isIp driver now tcp udp) {start out : Sta
     (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev :=
   keep.ends (keep.toEgressStepsKeep.phase run holds).1
 
-/-- The whole loop. -/
-theorem loop (keep : EgressLoopKeep Q isIp driver now tcp udp) {start out : State} {before changed : Bool}
+/-- The whole loop, when a pull phase keeps `Q` too. -/
+theorem loop (keep : EgressLoopKeep Q isIp driver now tcp udp)
+    (pull : ∀ {s s' : iface.InterfaceOf R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+      {quiet : Bool} {dev : D},
+      iface.InterfaceOf.pull_phase tcp udp s set = ok (quiet, s', set') → Q s dev → Q s' dev)
+    {start out : State} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed)
     (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev :=
-  keep.ends (keep.toEgressStepsKeep.loop run holds)
-
-#print axioms loop
+  keep.ends (keep.toEgressStepsKeep.loop pull run holds)
 
 end EgressLoopKeep
 

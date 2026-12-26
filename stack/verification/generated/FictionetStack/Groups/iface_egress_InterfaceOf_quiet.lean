@@ -48,14 +48,17 @@ def iface.egress.InterfaceOf.quiet
     if b
     then ok true
     else
-      if udp_asked
-      then
-        do
-        let i1 ←
-          fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-            socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst udp
-        ok (i1 = 0#u64)
-      else ok false
+      if self.stack.link.owed_up_len > 0#usize
+      then ok true
+      else
+        if udp_asked
+        then
+          do
+          let i1 ←
+            fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+              socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst udp
+          ok (i1 = 0#u64)
+        else ok false
   ok (changed || resume, resume)
 
 end fictionet_stack

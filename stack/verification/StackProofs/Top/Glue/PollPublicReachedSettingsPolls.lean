@@ -131,7 +131,7 @@ theorem poll (frame : TcpPollFrame tcp I) {start out : State} {timestamp : time.
   obtain ⟨input, mid, changed, swept, prepared, egress, sweep, _, _, _⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 run
   exact frame.finish_egress_poll sweep
-    (frame.same (frame.phase.before_egress prepared held) (egress_loop_tcp_entries egress))
+    (frame.egress_loop egress (frame.phase.before_egress prepared held))
 
 theorem poll_egress (frame : TcpPollFrame tcp I) {start out : State} {timestamp : time.Instant}
     {answer : iface.PollResult}
@@ -141,7 +141,7 @@ theorem poll_egress (frame : TcpPollFrame tcp I) {start out : State} {timestamp 
     (standalone_egress_run_iff driver tcp udp).1 run
   have held := frame.same (b := (clockedSockets start.sockets timed.stack.last_now).tcp) held ⟨rfl, rfl, rfl⟩
   exact frame.finish_egress_poll sweep
-    (frame.same (frame.phase.egress_entry entered held) (egress_loop_tcp_entries loop))
+    (frame.egress_loop loop (frame.phase.egress_entry entered held))
 
 end TcpPollFrame
 

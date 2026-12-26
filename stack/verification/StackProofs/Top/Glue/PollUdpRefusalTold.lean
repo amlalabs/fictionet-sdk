@@ -273,11 +273,7 @@ theorem egress_loop_told {isIp udpEmpty : Bool} {s out : State} {before changed 
   | true =>
     clear phase one
     induction rest with
-    | @stop start _ ready _ pulled phase =>
-      exact (until_blocked_told (egress_phase_to_run (start := { start with sockets := ready }) phase)
-        (pulled_told pulled)).resolve_right fun bad => nomatch bad
+    | stop pulled phase => exact (until_blocked_told phase (pull_phase_told pulled)).resolve_right fun bad => nomatch bad
     | again _ _ _ ih => exact ih
-
-#print axioms egress_loop_told
 
 end StackGlue.Poll

@@ -6,9 +6,9 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
-public import FictionetStack.Groups.sockets_upper_SocketSet_refresh_ipv4_bootstrap
 public import FictionetStack.Groups.Stack_impl_config_gen
 public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets_slow
+public import FictionetStack.Groups.sockets_upper_SocketSet_refresh_ipv4_bootstrap
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

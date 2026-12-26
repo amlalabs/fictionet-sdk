@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Deadlines
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
@@ -514,32 +515,13 @@ theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
       c'.send.max = c'.send.una ∧
       c'.now.val < c'.keep_alive_at.val := by
     intro hka_ne
-    have hv_ne : keepAliveDeadline c' ≠ seq.FAR.val := by
-      rw [← hka_val]; exact fun e => hka_ne (UScalar.eq_of_val_eq e)
-    unfold keepAliveDeadline at hv_ne
-    by_cases hms : c'.keep_alive_ms = seq.FAR
-    · simp [hms] at hv_ne
-    · have hst_ok : c'.state = .Established ∨ c'.state = .CloseWait ∨ c'.state = .FinWait2 := by
-        cases hst : c'.state <;> simp [hst, hkao] at hv_ne ⊢
-      have hmx : c'.send.max = c'.send.una := by
-        by_contra hne_mx
-        rcases hst_ok with h0 | h0 | h0 <;> simp [h0, hkao, hms, hne_mx] at hv_ne
-      have hms_lo : 1 ≤ c'.keep_alive_ms.val := by
-        rcases hkam with h0 | h0
-        · exact absurd h0 hms
-        · exact h0.1
-      have hnow_le : c'.now.val ≤ seq.FAR.val := by
-        have := c'.now.hBounds; simp only [UScalarTy.U64_numBits_eq] at this; omega
-      have hnow_lt : c'.now.val < seq.FAR.val := by
-        by_contra hge
-        have hnow_eq : c'.now.val = seq.FAR.val := by omega
-        rcases hst_ok with h0 | h0 | h0 <;>
-          simp [h0, hkao, hms, hmx, hkaf, hnow_eq, hpr0] at hv_ne
-      refine ⟨hms, hst_ok, hmx, ?_⟩
-      rw [hka_val]
-      unfold keepAliveDeadline
-      rcases hst_ok with h0 | h0 | h0 <;>
-        (simp [h0, hkao, hms, hmx, hkaf, hpr0]; first | omega | (split_ifs <;> omega))
+    have early := lt_of_le_of_ne (TcpLayerTopTimersTickRow.u64_val_le_far c'.keep_alive_at)
+      fun far => hka_ne (UScalar.eq_of_val_eq far)
+    rw [hka_val] at early ⊢
+    obtain ⟨hms, -, hst_ok, hmx, later⟩ :=
+      TcpLayerTopTimersRowEmitResidual.keepAliveDeadline_lt_far c' early
+        (fun on => (hkam.resolve_left on).1) (fun probed => by simp [hpr0] at probed)
+    exact ⟨hms, hst_ok, hmx, hkaf ▸ later⟩
   have hlt_ut : c'.user_timeout_at ≠ seq.FAR →
       c'.user_timeout_ms ≠ seq.FAR ∧
       ¬ (c'.send.window = 0#u64 ∧ c'.probe_answered = conn.Answered.Yes ∧

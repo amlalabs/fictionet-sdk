@@ -72,18 +72,6 @@ theorem until_blocked_answering {start out : State} {before changed resume : Boo
   | full lower ended => exact .full (lower_drain_answering lower) ended
   | ready lower turns => exact .ready (lower_drain_answering lower) (egress_rounds_answering turns)
 
-theorem resume_answering {start out : State} (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
-    ResumeRun (answering driver) now tcp udp isIp udpEmpty tcpIdle start out := by
-  have phased {start finish : State} {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-      {changed resume : Bool}
-      (phase : iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle driver tcp udp
-        start.ifaceState now start.dev ready true = ok ((changed, resume), finish.toTuple)) :=
-    egress_phase_of_run (until_blocked_answering
-      (egress_phase_to_run (start := { start with sockets := ready }) phase))
-  induction run with
-  | stop pulled phase => exact .stop pulled (phased phase)
-  | again pulled phase _ ih => exact .again pulled (phased phase) ih
-
 theorem egress_loop_answering {start out : State} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     EgressLoopRun (answering driver) now tcp udp isIp udpEmpty start out before changed := by
@@ -91,7 +79,7 @@ theorem egress_loop_answering {start out : State} {before changed : Bool}
   refine ⟨tcpIdle, mid, resume, choice, until_blocked_answering blocking, ?_⟩
   cases resume with
   | false => exact tail
-  | true => exact resume_answering tail
+  | true => exact ResumeRun.onDriver until_blocked_answering tail
 
 #print axioms egress_loop_answering
 

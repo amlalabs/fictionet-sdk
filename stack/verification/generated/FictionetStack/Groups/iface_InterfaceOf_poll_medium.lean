@@ -9,8 +9,8 @@ public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.Stack_impl_config_gen
 public import FictionetStack.Groups.sockets_upper_SocketSet_has_ipv4_bootstrap
 public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets_slow
-public import FictionetStack.Groups.iface_PollResult
 public import FictionetStack.Groups.iface_InterfaceOf_pull_phase
+public import FictionetStack.Groups.iface_PollResult
 public import FictionetStack.Groups.iface_InterfaceOf_routes_due
 public import FictionetStack.Groups.iface_InterfaceOf_advance_clocks
 public import FictionetStack.Groups.iface_ingress_InterfaceOf_receive_frames_loop

@@ -1,5 +1,6 @@
 import Batteries.Tactic.OpenPrivate
-import StackProofs.Top.Glue.PollNetTraceWriteProducerRun
+import StackProofs.Top.Glue.PollConfiguredNativeHooks
+import StackProofs.Top.Glue.PollNetTraceWriteProducerReceive
 import StackProofs.Top.Glue.PollNetTraceIpOne
 
 /-! # The walk of the egress loop
@@ -206,41 +207,38 @@ theorem until_blocked_walked {start out : p.State} {before changed resume : Bool
       exact ⟨(lower_drain_walked (i := start.ifaceState) lower made).then rest.1 fun a _ _ again more =>
         .ready (start := start.recorded a) again more, rest.2⟩
 
-theorem resume_walked {start out : p.State}
-    (run : ResumeRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start out) {steps : Steps}
-    (medium : isIp = isIpMediumBool start.ifaceState.stack.link.medium)
-    (made : ResumeSteps p isIp udpEmpty tcpIdle now start steps) :
+theorem resume_walked {start out : p.State} (run : ResumeRun p.driver now p.tcp p.udp isIp start out) {steps : Steps}
+    (medium : isIp = isIpMediumBool start.ifaceState.stack.link.medium) (made : ResumeSteps p isIp now start steps) :
     ProducedRun p now steps start.dev out.dev (fun a b =>
-      ResumeRun (recordingDevice p.driver) now p.tcp p.udp isIp udpEmpty tcpIdle (start.recorded a) (out.recorded b)) ∧
+      ResumeRun (recordingDevice p.driver) now p.tcp p.udp isIp (start.recorded a) (out.recorded b)) ∧
       isIp = isIpMediumBool out.ifaceState.stack.link.medium := by
-  have phased {start finish : p.State} {ready : p.Sockets} {changed resume : Bool} {steps : Steps}
-      (phase : iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle p.driver p.tcp p.udp
-        start.ifaceState now start.dev ready true = ok ((changed, resume), finish.toTuple))
-      (medium : isIp = isIpMediumBool start.ifaceState.stack.link.medium)
-      (made : PhaseSteps p isIp udpEmpty tcpIdle now (start.withSockets ready) true steps) :=
-    until_blocked_walked (egress_phase_to_run (start := { start with sockets := ready }) phase) medium made
+  have kept {s : p.State} {quiet : Bool} {face : p.Iface} {set : p.Sockets}
+      (pulled : iface.InterfaceOf.pull_phase p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set))
+      (medium : isIp = isIpMediumBool s.ifaceState.stack.link.medium) : isIp = isIpMediumBool face.stack.link.medium := by
+    rw [pull_phase_keeps_medium p.tcp p.udp pulled]; exact medium
   induction run generalizing steps with
   | stop pulled phase =>
     cases made with
-    | stop pulled' _ made =>
+    | stop pulled' listed _ made =>
       cases Library.ok_inj (pulled.symm.trans pulled')
-      have one := phased phase medium made
-      exact ⟨one.1.imp fun a _ again => .stop (pulled : udpPulled p.udp _ = _) (egress_phase_of_run again), one.2⟩
-    | again pulled' phase' =>
+      have one := until_blocked_walked phase (kept pulled medium) made
+      exact ⟨(one.1.after listed.no_device).imp fun a _ again => .stop (start := EgressState.recorded _ a) pulled again, one.2⟩
+    | again pulled' _ phase' =>
       cases Library.ok_inj (pulled.symm.trans pulled')
-      exact nomatch (Prod.mk.inj (Prod.mk.inj (Library.ok_inj (phase.symm.trans phase'))).1).2
+      cases (Library.ok_pair_inj ((egress_phase_of_run phase).symm.trans (egress_phase_of_run phase'))).1
   | again pulled phase _ ih =>
     cases made with
-    | stop pulled' phase' =>
+    | stop pulled' _ phase' =>
       cases Library.ok_inj (pulled.symm.trans pulled')
-      exact nomatch (Prod.mk.inj (Prod.mk.inj (Library.ok_inj (phase.symm.trans phase'))).1).2
-    | again pulled' phase' made then_ =>
+      cases (Library.ok_pair_inj ((egress_phase_of_run phase).symm.trans (egress_phase_of_run phase'))).1
+    | again pulled' listed phase' made then_ =>
       cases Library.ok_inj (pulled.symm.trans pulled')
-      obtain rfl := EgressState.toTuple_inj (Prod.mk.inj (Library.ok_inj (phase.symm.trans phase'))).2
-      have one := phased phase medium made
+      obtain rfl := EgressState.toTuple_inj
+        (Library.ok_pair_inj ((egress_phase_of_run phase).symm.trans (egress_phase_of_run phase'))).2
+      have one := until_blocked_walked phase (kept pulled medium) made
       have rest := ih one.2 then_
-      exact ⟨one.1.then rest.1 fun a _ _ again more => .again (pulled : udpPulled p.udp _ = _)
-        (egress_phase_of_run again) more, rest.2⟩
+      exact ⟨(one.1.after listed.no_device).then rest.1 fun a _ _ again more =>
+        .again (start := EgressState.recorded _ a) pulled again more, rest.2⟩
 
 /-- The whole egress loop, with the drain it starts with and the phases it resumes. -/
 theorem egress_loop_walked {start out : p.State} {before changed : Bool} {steps : Steps}

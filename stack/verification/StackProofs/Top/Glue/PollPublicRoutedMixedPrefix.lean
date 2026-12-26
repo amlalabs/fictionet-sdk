@@ -307,6 +307,7 @@ theorem admitted_routedMixed_poll_step_from_prefix
         socketPred input.state.sockets ∧
         AdmittedStagedOuter bundle linkLaws input.state.ifaceState.stack joinedEntry ∧
         input.state.sockets.tcp.host.too_big = none ∧ input.state.sockets.udp.udp.too_big = none)
+    (pullByRows : PullKeepsStaged bundle linkLaws deviceMtu initial socketPred)
     (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     ∃ controlOut final,
@@ -330,16 +331,16 @@ theorem admitted_routedMixed_poll_step_from_prefix
     rw [staged_outer_link_medium_eq_sf stateInv.startLive.2.2.2 linkMediumStable reached,
       exactLink, ← media.1]
     exact media.2.2
-  have hEgress : ∀ {tcpIdle : Bool},
-      EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
+  have hEgress : ∀ udpEmpty tcpIdle,
+      EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle
         (openPollAddressedConfigApi tcp udp deviceMtu false) initial
         (fun pt => RelatedByRows TcpRows pt.concrete.ifaceState pt.concrete.sockets pt.control pt.joined ∧
           (AdmittedNativePollReady udp pt.concrete.ifaceState pt.concrete.sockets ∧
             pt.concrete.ifaceState.stack.last_now = input.state.ifaceState.stack.last_now ∧
             OuterChainInvAtIpCeiling bundle input.state.ifaceState.stack.last_now pt.joined) ∧
           socketPred pt.concrete.sockets) := by
-    intro tcpIdle
-    have hBase : EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
+    intro udpEmpty tcpIdle
+    have hBase : EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle
         (openPollAddressedConfigApi tcp udp deviceMtu false) initial
         (AdmittedStableEgressPoint bundle input.state.ifaceState.stack.last_now) := by
       apply admitted_stable_egress_history_of_turn tcpRows udpRows sizeBound (exactTx input.now)
@@ -375,14 +376,13 @@ theorem admitted_routedMixed_poll_step_from_prefix
       (base := pollUdpCallsApi udp (tcpHostApiWithSettleOn Tcp deviceMtu))
       (start := ⟨input.state, controlEntry, joinedEntry⟩)
       (fun ran => with_addressed_config_api ran false)
-      (fun _ _ => hEgress)
-      (fun answerLow stackLow devLow stepLow => by
-        obtain ⟨ctrl, j, frame, call, rows, ready, history⟩ :=
-          recovering_first_lower_step_of_admitted_staged_outer
-            (point := ⟨input.state, controlEntry, joinedEntry⟩) hEntryStaged hEntryReady hEntryRel
-            sizeBound (deviceTransmitExact_of_exactTxGrant input.state.dev (exactTx input.now)) stepLow
-        exact ⟨ctrl, j, frame, call, rows, ⟨ready,
-          (lower_step_keeps_ready stepLow hEntryReady.lowerReady).2, history⟩, hEntryPred⟩)
+      hEgress (hEntryStaged.recovers rfl hEntryReady hEntryRel hEntryPred sizeBound (exactTx _))
+      (fun live same reached pulled => by
+        obtain ⟨joined, reached, rows, ready, pred, kept, staged⟩ := pullByRows reached live.1 live.2.1.1 live.2.2
+          (by rw [same, (poll_before_egress_settles prepared).1]; exact stateInv.startLive.2.1)
+          (Or.inl live.2.1.2.2.to_outer) pulled
+        exact ⟨⟨_, _, joined⟩, rfl, reached,
+          staged.recovers (kept.trans live.2.1.2.1) ready rows pred sizeBound (exactTx _)⟩)
       hEntryReach egressRun
   have hSweep' : sockets.upper.SocketSet.finish_egress_poll tcp udp midPt.concrete.sockets =
       ok (swept, out.sockets) := by simpa only [hMidConc] using sweep
@@ -441,7 +441,14 @@ theorem admitted_routedMixed_poll_step_at_reached_clock
         (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws socketPred) initial out.ifaceState out.sockets controlOut final ∧
       AdmittedLayerStatesLive bundle final := by
   refine admitted_routedMixed_poll_step_from_prefix hInvPred tcpRows udpRows entries sizeBound
-    ipHeaderBound exactTx linkMediumStable ipPayloadFits bareIpMtus ethCoherent stateInv ?_ returned
+    ipHeaderBound exactTx linkMediumStable ipPayloadFits bareIpMtus ethCoherent stateInv ?_
+    (fun reached related ready pred mtu staged pulled => by
+      obtain ⟨final, reached, rows, ready, pred, _, _, _, kept, _, _, _, _, _, _, _, staged⟩ :=
+        mixed_staged_outer_pull_phase laws.linkLaws hInvPred tcpRows udpRows entries reached related ready pred staged
+          copyValid (fun _ _ _ pr rl rdy hP stS hSync =>
+            routeLifecycle_staged_outer_sync_sockets_slow laws tcpRows pr rl rdy hP (fun _ => mtu) stS hSync)
+          pulled
+      exact ⟨final, reached, rows, ready, pred, kept, staged⟩) returned
   intro _ prepared
   exact routedMixed_poll_before_egress_with_sync laws hInvPred tcpRows udpRows entries stateInv.prior
     stateInv.related stateInv.startLive.1 stateInv.ifaceInvariants stateInv.quiet

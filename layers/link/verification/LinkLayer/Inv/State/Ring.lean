@@ -217,21 +217,13 @@ theorem ResolutionCapacity.frame {s after : ArrayLink} (cap : ResolutionCapacity
   rw [arp, nd]
   omega
 
-private theorem countP_set_slot {α : Type} (predicate : α → Bool) (rows : List α) (index : Nat)
+/-- A row replaced changes a count by what the two rows count. -/
+theorem countP_set_slot {α : Type} (predicate : α → Bool) (rows : List α) (index : Nat)
     (row replace : α) (read : rows[index]? = some row) :
     (rows.set index replace).countP predicate + (if predicate row then 1 else 0) =
       rows.countP predicate + (if predicate replace then 1 else 0) := by
-  obtain ⟨inside, eq⟩ := List.getElem?_eq_some_iff.mp read
-  have parts : rows = rows.take index ++ rows[index] :: rows.drop (index + 1) := by
-    conv_lhs => rw [← List.take_append_drop index rows, List.drop_eq_getElem_cons inside]
-  have take : (rows.take index).length = index := by simp [List.length_take, Nat.min_eq_left (Nat.le_of_lt inside)]
-  have updated : rows.set index replace = rows.take index ++ replace :: rows.drop (index + 1) := by
-    conv_lhs =>
-      rw [parts, List.set_append, take, ite_eq_right (Nat.lt_irrefl _), Nat.sub_self, List.set_cons_zero]
-  conv_lhs => rw [updated]
-  conv_rhs => rw [parts]
-  simp only [List.countP_append, List.countP_cons, eq]
-  omega
+  obtain ⟨inside, rfl⟩ := List.getElem?_eq_some_iff.mp read
+  exact Library.countP_set_eq rows predicate index inside replace
 
 theorem ResolutionCapacity.replace_arp {s after : ArrayLink} (cap : ResolutionCapacity s)
     {index : Nat} {row replace : Neighbour} (read : s.neighbours.val[index]? = some row)

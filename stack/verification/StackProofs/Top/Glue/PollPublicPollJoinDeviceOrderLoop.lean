@@ -139,24 +139,15 @@ theorem until_blocked_recorded {start out : State} {before changed resume : Bool
     exact (lower_drain_recorded lower).then (egress_rounds_recorded turns) fun a _ _ again rest =>
       .ready (start := start.recorded a) again rest
 
-private theorem pulled_recorded {start : State} {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (pulled : udpPulled udp start = ok ready) (l : List (PublicDeviceEntry D)) :
-    udpPulled udp (start.recorded l) = ok ready := pulled
-
-theorem resume_recorded {start out : State} (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
+theorem resume_recorded {start out : State} (run : ResumeRun driver now tcp udp isIp start out) :
     PublicRecordedRun driver now start.dev out.dev fun a b =>
-      ResumeRun (recordingDevice driver) now tcp udp isIp udpEmpty tcpIdle (start.recorded a) (out.recorded b) := by
-  have phased {start finish : State} {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-      {changed resume : Bool}
-      (phase : iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle driver tcp udp
-        start.ifaceState now start.dev ready true = ok ((changed, resume), finish.toTuple)) :=
-    (until_blocked_recorded (egress_phase_to_run (start := { start with sockets := ready }) phase)).imp
-      fun _ _ again => egress_phase_of_run again
+      ResumeRun (recordingDevice driver) now tcp udp isIp (start.recorded a) (out.recorded b) := by
   induction run with
   | stop pulled phase =>
-    exact (phased phase).imp fun a _ again => .stop (pulled_recorded pulled a) again
+    exact (until_blocked_recorded phase).imp fun a _ again => .stop (start := EgressState.recorded _ a) pulled again
   | again pulled phase _ ih =>
-    exact (phased phase).then ih fun a _ _ again rest => .again (pulled_recorded pulled a) again rest
+    exact (until_blocked_recorded phase).then ih fun a _ _ again rest =>
+      .again (start := EgressState.recorded _ a) pulled again rest
 
 /-- The whole egress loop, with the drain it starts with and the phases it resumes. -/
 theorem egress_loop_recorded {start out : State} {before changed : Bool}

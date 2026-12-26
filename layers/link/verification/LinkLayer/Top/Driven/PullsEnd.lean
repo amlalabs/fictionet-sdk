@@ -6,7 +6,7 @@ import LinkLayer.Top.BarePull
 
 For each relation `link_driven_meets_rfc` gives, a measure every `pull` that
 hands a notice up lowers: on Ethernet (`TopRel`) `pullsLeft`, from the
-invariant and the room reserved for every live resolution; with IPv6
+invariant; with IPv6
 disabled (`DisabledV6EthRel`) `pullsLeft` of the link's shadow, whose pull
 is the link's (`pull_shadow_comm`); on the bare IP medium the owed-up
 ring's length, since no timer and no ARP failure is ever due there. -/
@@ -33,8 +33,8 @@ theorem top_pulls_end {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {l : List _root_.Link.Calls.Ev} {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)}
     (rel : TopRel c s l h) (run : linkTakes.pull s now = ok (.Up x, s')) :
     pullsLeft now s' < pullsLeft now s := by
-  obtain ⟨⟨c', q, inv⟩, cap, -⟩ := top_ground rel
-  exact pullsLeft_lowers inv cap run
+  obtain ⟨⟨c', q, inv⟩, -⟩ := top_ground rel
+  exact pullsLeft_lowers inv run
 
 /-- **Ethernet with IPv6 disabled: a pull that hands up lowers `pullsLeft`
 of the shadow.** -/
@@ -42,9 +42,9 @@ theorem disabled_pulls_end {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {l : List _root_.Link.Calls.Ev} {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)}
     (rel : DisabledV6EthRel c s l h) (run : linkTakes.pull s now = ok (.Up x, s')) :
     pullsLeft now (shadowLink s') < pullsLeft now (shadowLink s) := by
-  obtain ⟨⟨c', q', inv'⟩, cap, -⟩ := shadowLinks_ground ⟨c, s, l, h, rel, rfl⟩
+  obtain ⟨⟨c', q', inv'⟩, -⟩ := shadowLinks_ground ⟨c, s, l, h, rel, rfl⟩
   obtain ⟨q, -, -, inv⟩ := id rel
-  exact pullsLeft_lowers inv' cap (pull_shadow_comm inv now _ _ run).1
+  exact pullsLeft_lowers inv' (pull_shadow_comm inv now _ _ run).1
 
 /-- **Bare IP: a pull that hands up pops the owed-up ring**: no timer and no
 ARP failure is due on the bare IP medium. -/

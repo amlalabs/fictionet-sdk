@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Discovery.ResolveOwedNa
+import LinkLayer.Effect.Schedule
 import LinkLayer.Effect.Discovery.ExpireAnycastOwed
 import LinkLayer.Effect.Discovery.DropOwedNaTo
 import LinkLayer.Effect.Discovery.PassRouter
@@ -382,20 +383,6 @@ theorem router_lifetime_preserves_resCapInv {s s' : ArrayLink} {now : U64} {r : 
       exact resCapInv_frame hcap hs.1 (congrArg (·.cache) hs.2.1)
         (by rw [hs.2.2.1]) hs.2.2.2.2
 
-private theorem drop_owed_na_to_fields {s s' : ArrayLink} {dst : U128}
-    (h : discovery.Link.drop_owed_na_to Mem s dst = ok s') :
-    s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_up_len = s.owed_up_len ∧
-    s'.upward_notices = s.upward_notices := by
-  have kept := LinkEffect.drop_owed_na_to_keeps_parts Mem h
-  exact ⟨kept.neighbours, kept.nd, kept.owed_up_len, kept.upward_notices⟩
-
-private theorem resolve_owed_na_fields {s s' : ArrayLink} {now : U64} {dst : U128} {en : nd.Entry}
-    (h : discovery.Link.resolve_owed_na Mem s now dst en = ok s') :
-    s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_up_len = s.owed_up_len ∧
-    s'.owed_len.val ≤ s.owed_len.val ∧ s'.upward_notices = s.upward_notices := by
-  have kept := LinkEffect.resolve_owed_na_keeps_parts Mem h
-  exact ⟨kept.neighbours, kept.nd, kept.owed_up_len, LinkEffect.resolve_owed_na_len Mem h, kept.upward_notices⟩
-
 theorem expire_anycast_owed_fields {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.expire_anycast_owed Mem s now = ok s') :
     s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_up_len = s.owed_up_len ∧
@@ -561,23 +548,22 @@ theorem found_duplicate_preserves_resCapInv {s s' : ArrayLink} {idx : Usize}
 
 /-! ## Section 2: `finish_apply6`, `fail_resolution6`, and `apply6` -/
 
-structure FinishApply6CacheUpdatePost (s s' : ArrayLink) (at' : Usize) (p : nd.Neighbour6) : Prop where
-  neighbours : s'.neighbours = s.neighbours
-  owed_up_len : s'.owed_up_len = s.owed_up_len
+structure FinishApply6CacheUpdatePost (s s' : ArrayLink) (now : U64) (at' : Usize) (p : nd.Neighbour6) : Prop where
+  keeps : LinkRecord.Keeps [.ndCache, .owed, .owedStart, .owedLen, .due] s s'
   owed_len_le : s'.owed_len.val ≤ s.owed_len.val
   at_lt : at'.val < 8
   cache_set : ∃ p', s'.nd.cache.val = s.nd.cache.val.set at'.val p' ∧
-    p'.address = p.address ∧ p'.entry = p.entry ∧ p'.failed = p.failed
-  upward_notices : s'.upward_notices = s.upward_notices
+    p'.address = p.address ∧ p'.entry = p.entry ∧ p'.failed = p.failed ∧
+    (p'.since = p.since ∨ p'.since = now)
 
 theorem finish_apply6_cache_update {s s' : ArrayLink} {now : U64} {at' : Usize} {p : nd.Neighbour6}
     (h : discovery.Link.finish_apply6 Mem s now at' p = ok s') :
-    FinishApply6CacheUpdatePost s s' at' p := by
+    FinishApply6CacheUpdatePost s s' now at' p := by
   unfold discovery.Link.finish_apply6 at h
   obtain ⟨⟨sw, _⟩, hsw, h⟩ := result_bind_eq_ok h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨⟨n, e, i1, i2, i3, s1⟩, hbr, h⟩ := result_bind_eq_ok h
-  have hbr_eq : n = s.nd ∧ e = p.entry := by
+  have hbr_eq : n = s.nd ∧ e = p.entry ∧ (i1 = p.since ∨ i1 = now) := by
     split_ifs at hbr
     · obtain ⟨_, -, hbr⟩ := result_bind_eq_ok hbr
       obtain ⟨⟨r, b1⟩, hrb, hbr⟩ := result_bind_eq_ok hbr
@@ -595,37 +581,40 @@ theorem finish_apply6_cache_update {s s' : ArrayLink} {now : U64} {at' : Usize} 
           simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hn1; exact hn1.1.symm
       simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hbr
       rcases hbr with ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      exact ⟨hn1_eq, by cases pe : p.entry; simp only [pe] at hr_eq; rw [hr_eq]⟩
+      exact ⟨hn1_eq, by cases pe : p.entry; simp only [pe] at hr_eq; rw [hr_eq], .inr rfl⟩
     · simp only [ok.injEq, Prod.mk.injEq] at hbr
       rcases hbr with ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      exact ⟨rfl, rfl⟩
-  rcases hbr_eq with ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl, .inl rfl⟩
+  rcases hbr_eq with ⟨rfl, rfl, restart⟩
   simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
   obtain ⟨sl3, hsl3, h⟩ := result_bind_eq_ok h
   obtain ⟨hat8, hc_val⟩ := slice_update_ok_bounds s.nd.cache at' _ sl3 hsl3
   rw [cache_len_8] at hat8
   obtain ⟨s_sch, hsch, h⟩ := result_bind_eq_ok h
-  have hsch_f := schedule_fields hsch
+  have written := LinkEffect.schedule_keeps_parts Mem hsch
   obtain ⟨b1, -, h⟩ := result_bind_eq_ok h
   obtain ⟨s2, hs2, h⟩ := result_bind_eq_ok h
-  have hs2_f : s2.neighbours = s_sch.neighbours ∧ s2.nd = s_sch.nd ∧
-      s2.owed_up_len = s_sch.owed_up_len ∧ s2.owed_len = s_sch.owed_len ∧
-      s2.upward_notices = s_sch.upward_notices := by
+  have asked : LinkRecord.Keeps [.due] s_sch s2 := by
     cases b1 with
-    | true => simp only [↓reduceIte, ok.injEq] at hs2; subst hs2; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    | true => simp only [↓reduceIte, ok.injEq] at hs2; exact .of_eq hs2.symm
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hs2
       obtain ⟨_, -, hs2⟩ := result_bind_eq_ok hs2
       obtain ⟨_, -, hs2⟩ := result_bind_eq_ok hs2
-      exact schedule_fields hs2
-  have hres := resolve_owed_na_fields h
-  refine ⟨hres.1.trans (hs2_f.1.trans hsch_f.1), hres.2.2.1.trans (hs2_f.2.2.1.trans hsch_f.2.2.1),
-    by have := hres.2.2.2.1; rw [hs2_f.2.2.2.1, hsch_f.2.2.2.1] at this; exact this, hat8,
-    ⟨{ p with since := i1, deadline := i2, sent := i3, want_ns := s1 }, ?_, rfl, rfl, rfl⟩,
-    hres.2.2.2.2.trans (hs2_f.2.2.2.2.trans hsch_f.2.2.2.2)⟩
-  rw [hres.2.1, hs2_f.2.1, hsch_f.2.1]; simpa using hc_val
+      exact LinkEffect.schedule_keeps_parts Mem hs2
+  have row : LinkRecord.Keeps [.ndCache] s { s with nd := { s.nd with cache := arrayMutBack s.nd.cache sl3 } } := by
+    frame_same
+  have rest := (written.trans asked).trans (LinkEffect.resolve_owed_na_keeps_parts Mem h)
+  refine ⟨(row.trans rest).mono, ?_, hat8,
+    { p with since := i1, deadline := i2, sent := i3, want_ns := s1 }, ?_, rfl, rfl, rfl, restart⟩
+  · have shorter := LinkEffect.resolve_owed_na_len Mem h
+    rw [asked.owed_len, written.owed_len] at shorter
+    exact shorter
+  · rw [rest.nd_cache]
+    exact hc_val
 
-private theorem place_eq_of_nodup {s : ArrayLink} {j : Nat} {nb : nd.Neighbour6} {addr : U128}
+/-- The one place of an address in the cache. -/
+theorem place_eq_of_nodup {s : ArrayLink} {j : Nat} {nb : nd.Neighbour6} {addr : U128}
     (hnd : CacheNodup s) (hj : j < 8) (hread : s.nd.cache.val[j]? = some nb)
     (haddr : nb.address = addr) (hnz : addr ≠ 0#u128) :
     nd.Nd.place Mem s.nd addr = ok (UScalar.ofNat j (by scalar_tac)) := by
@@ -644,6 +633,68 @@ private theorem place_eq_of_nodup {s : ArrayLink} {j : Nat} {nb : nd.Neighbour6}
     exact hnd pl.val j hlt hj hne nb' nb hread' hread (haddr' ▸ hnz) (haddr ▸ hnz) (haddr'.trans haddr.symm)
   rw [hpl]; congr 1; apply UScalar.eq_of_val_eq; simpa using hjeq
 
+/-- The row `nb` with its lookup failed until `deadline`. -/
+def failedRow (nb : nd.Neighbour6) (deadline : U64) : nd.Neighbour6 :=
+  { nb with deadline, failed := true }
+
+/-- What `fail_resolution6` does for the address of row `j`: its notice is queued, the Neighbor
+Advertisements owed to it are dropped, the row is marked and a default router at the address passed over;
+nothing when the notice has no room. -/
+theorem fail_resolution6_steps {s s' : ArrayLink} {now : U64} {addr : U128} {j : Nat} {nb : nd.Neighbour6}
+    (hnd : CacheNodup s) (hj : j < 8) (hread : s.nd.cache.val[j]? = some nb) (haddr : nb.address = addr)
+    (hnz : addr ≠ 0#u128) (h : discovery.Link.fail_resolution6 Mem s now addr = ok s') :
+    s' = s ∨ ∃ s1 s2 mid deadline,
+      Link.queue_up Mem s (.Unreachable addr nb.resolution) 32#usize = ok (true, s1) ∧
+      discovery.Link.drop_owed_na_to Mem s1 addr = ok s2 ∧ LinkRecord.Keeps [.ndCache, .due] s2 mid ∧
+      mid.nd.cache.val = s2.nd.cache.val.set j (failedRow nb deadline) ∧
+      discovery.Link.pass_router Mem mid addr = ok s' := by
+  have hpl := place_eq_of_nodup hnd hj hread haddr hnz
+  let at_ : Usize := UScalar.ofNat j (by scalar_tac)
+  have atValue : at_.val = j := by dsimp [at_]; scalar_tac
+  have atBound : at_ < (8#usize) := by change at_.val < 8; omega
+  have cacheBound : at_.val < s.nd.cache.to_slice.val.length := by
+    rw [Array.val_to_slice, s.nd.cache.property, atValue]
+    exact hj
+  obtain ⟨entry, read, entryValue⟩ := LinkStationSend.ok_of_spec
+    (Slice.index_usize_spec s.nd.cache.to_slice at_ cacheBound)
+  have isRow : entry = nb := by
+    have here := (slice_index_ok_bounds s.nd.cache at_ entry read).2
+    rw [atValue, hread, Option.some.injEq] at here
+    exact here.symm
+  change nd.Nd.place Mem s.nd addr = ok at_ at hpl
+  unfold discovery.Link.fail_resolution6 at h
+  rw [hpl, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_left atBound] at h
+  simp only [array_as_ref_eq, read, Std.bind_ok, uncurry_apply_pair] at h
+  rw [up_capacity_spec, Std.bind_ok, isRow] at h
+  obtain ⟨⟨b, s1⟩, hqu, h⟩ := result_bind_eq_ok h
+  cases b with
+  | false =>
+    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
+    cases (LinkEffect.queue_up_effect Mem _ _ _ _ _).mp hqu
+    exact .inl h.symm
+  | true =>
+    simp only [uncurry_apply_pair, ↓reduceIte] at h
+    obtain ⟨s2, hdrop, h⟩ := result_bind_eq_ok h
+    have cache : s2.nd = s.nd := (LinkEffect.drop_owed_na_to_keeps_parts Mem hdrop).nd.trans
+      (LinkEffect.queue_up_keeps_parts Mem hqu).nd
+    rw [cache, cache_len_eq, Std.bind_ok, ite_eq_left atBound] at h
+    obtain ⟨mid, h, hpass⟩ := result_bind_eq_ok h
+    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+    obtain ⟨deadline, -, h⟩ := result_bind_eq_ok h
+    simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
+    obtain ⟨⟨en, back⟩, him, h_sched⟩ := result_bind_eq_ok h
+    simp only [uncurry_apply_pair] at h_sched
+    obtain ⟨_, hread_en, hback⟩ := slice_index_mut_ok_bounds s.nd.cache at_ en back him
+    rw [atValue, hread, Option.some.injEq] at hread_en
+    subst en
+    have scheduled := LinkEffect.schedule_keeps_parts Mem h_sched
+    have marked : LinkRecord.Keeps [.ndCache] s2
+        { s2 with nd := { s.nd with cache := arrayMutBack s.nd.cache (back (failedRow nb deadline)) } } := by
+      frame_same [cache]
+    refine .inr ⟨s1, s2, mid, deadline, hqu, hdrop, (marked.trans scheduled).mono, ?_, hpass⟩
+    rw [scheduled.nd_cache, cache, ← atValue]
+    exact hback _
+
 theorem fail_resolution6_preserves_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
     {j : Nat} {nb : nd.Neighbour6}
     (hr : ResCapInv s) (hj : j < 8) (hread : s.nd.cache.val[j]? = some nb)
@@ -654,53 +705,19 @@ theorem fail_resolution6_preserves_resCapInv {s s' : ArrayLink} {now : U64} {add
     unfold isPendingNd at hpend
     simp only [Bool.and_eq_true, bne_iff_ne] at hpend
     rw [← haddr]; exact hpend.1.1
-  have hpl := place_eq_of_nodup hr.2.1 hj hread haddr hnz
-  let at_ : Usize := UScalar.ofNat j (by scalar_tac)
-  have atValue : at_.val = j := by dsimp [at_]; scalar_tac
-  have atBound : at_ < (8#usize) := by change at_.val < 8; omega
-  have cacheBound : at_.val < s.nd.cache.to_slice.val.length := by
-    rw [Array.val_to_slice, s.nd.cache.property, atValue]
-    exact hj
-  obtain ⟨entry, read, _⟩ := LinkStationSend.ok_of_spec
-    (Slice.index_usize_spec s.nd.cache.to_slice at_ cacheBound)
-  change nd.Nd.place Mem s.nd addr = ok at_ at hpl
-  unfold discovery.Link.fail_resolution6 at h
-  rw [hpl, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_left atBound] at h
-  simp only [array_as_ref_eq, read, Std.bind_ok, uncurry_apply_pair] at h
-  rw [up_capacity_spec, Std.bind_ok] at h
-  obtain ⟨⟨b, s1⟩, hqu, h⟩ := result_bind_eq_ok h
-  cases (LinkEffect.queue_up_effect Mem _ _ _ _ _).mp hqu with
-  | full =>
-    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h
-    exact hr
-  | @queued _ _ len1 _ _ back room _ _ _ _ _ hlen1_v =>
-    simp only [uncurry_apply_pair, ↓reduceIte] at h
-    obtain ⟨s2, hdrop, h⟩ := result_bind_eq_ok h
-    have hd := drop_owed_na_to_fields hdrop
-    rw [hd.2.1, cache_len_eq, Std.bind_ok, ite_eq_left atBound] at h
-    obtain ⟨mid, h, hpass⟩ := result_bind_eq_ok h
-    refine pass_router_preserves_resCapInv hpass ?_
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨dl, -, h⟩ := result_bind_eq_ok h
-    simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
-    obtain ⟨⟨en, back⟩, him, h_sched⟩ := result_bind_eq_ok h
-    simp only [uncurry_apply_pair] at h_sched
-    obtain ⟨_, hread_en, hback⟩ := slice_index_mut_ok_bounds s.nd.cache (UScalar.ofNat j (by scalar_tac)) en back him
-    have hidx_v : (UScalar.ofNat j (by scalar_tac) : Usize).val = j := by scalar_tac
-    rw [hidx_v] at hread_en
-    have hen_eq : en = nb := by rw [hread, Option.some.injEq] at hread_en; exact hread_en.symm
-    subst en
-    have hsch := schedule_fields h_sched
-    have hc_val : mid.nd.cache.val = s.nd.cache.val.set j { nb with deadline := dl, failed := true } := by
-      rw [hsch.2.1]; change (arrayMutBack s.nd.cache (back _)).val = _
-      rw [hback, hidx_v]
-    have hup_s' : mid.owed_up_len.val = s.owed_up_len.val + 1 := by
-      rw [hsch.2.2.1, hd.2.2.1]; exact hlen1_v
-    refine ⟨?_, cacheNodup_set_same_addr hr.2.1 hread hc_val rfl,
-      by rw [hsch.2.2.2.2, hd.2.2.2]; exact hr.2.2⟩
-    apply hr.1.replace_nd hread (hsch.1.trans hd.1) hc_val
-    have hf : isPendingNd { nb with deadline := dl, failed := true } = false := by
-      simp [isPendingNd]
-    rw [hup_s', hpend, hf]; simp
+  rcases fail_resolution6_steps hr.2.1 hj hread haddr hnz h with rfl | ⟨s1, s2, mid, _, hqu, hdrop, marked, row, hpass⟩
+  · exact hr
+  · have queued := LinkEffect.queue_up_keeps_parts Mem hqu
+    have dropped := LinkEffect.drop_owed_na_to_keeps_parts Mem hdrop
+    have cache : s2.nd.cache = s.nd.cache := by rw [dropped.nd, queued.nd]
+    have longer : s1.owed_up_len.val = s.owed_up_len.val + 1 := by
+      cases (LinkEffect.queue_up_effect Mem _ _ _ _ _).mp hqu with
+      | queued _ _ _ _ _ _ count => exact count
+    rw [cache] at row
+    refine pass_router_preserves_resCapInv hpass ⟨?_, cacheNodup_set_same_addr hr.2.1 hread row rfl, by
+      rw [marked.upward_notices, dropped.upward_notices, queued.upward_notices]; exact hr.2.2⟩
+    apply hr.1.replace_nd hread (by rw [marked.neighbours, dropped.neighbours, queued.neighbours]) row
+    rw [marked.owed_up_len, dropped.owed_up_len, longer, hpend]
+    simp [isPendingNd, failedRow]
 
 end LinkLayerResCap

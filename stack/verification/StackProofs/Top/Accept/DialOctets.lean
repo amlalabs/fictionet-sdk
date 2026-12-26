@@ -42,12 +42,11 @@ theorem StandsWith.taken_shown (stands : StandsWith codeOffsets s n before m g r
   obtain ⟨_, whole⟩ := stands.reached.tcp_polled call isPoll
   obtain ⟨_, row, prior, slot, held⟩ := stands.row_since isPoll has whole
   obtain rfl := Option.some.inj (Library.ok_inj (prior.choose_spec.2.2.symm.trans there))
-  have owned : TcpEffect.ownsName row d.nm.generation := ⟨held.generation.trans owned.1, held.orphaned.trans owned.2⟩
+  have owned := And.intro (held.generation.trans owned.1) (held.orphaned.trans owned.2)
   obtain ⟨_, _, follows, -, quiet, ended, _, moved⟩ := ends _ mid synced
   obtain ⟨old, _, prior, slot', held⟩ := stands.row_since isPoll has moved
   obtain rfl := TcpLayerTopJoin.SlotSome.unique slot slot'
-  have was : TcpEffect.ownsName old d.nm.generation :=
-    ⟨held.generation.symm.trans owned.1, held.orphaned.symm.trans owned.2⟩
+  have was := And.intro (held.generation.symm.trans owned.1) (held.orphaned.symm.trans owned.2)
   have rel₂ := ended.tcp.1
   rw [follows.base, follows.tcpLog, follows.tcpEvents] at rel₂
   obtain ⟨front, back, runs⟩ := TcpTop.readable_ok (tcp_synced mid synced) d.nm

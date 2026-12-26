@@ -12,16 +12,16 @@ set_option autoImplicit false
 
 namespace LinkLayerWakeProgress
 
-/-- Progress across a finite wake step: after `prepare Mem s now = ok (none, s')` and
-`pull Mem s' now = ok (.Nothing, s'')` with `wake Mem s' = ok w`, `w.val ≠ U64.max`, and
+/-- Progress across a finite wake step: after `prepare Mem s now = ok (none, s')` with nothing owed up
+and `wake Mem s' = ok w`, `w.val ≠ U64.max`, and
 `max s.now.val (min now.val (U64.max - 1)) < U64.max / 2`, we have `max s.now.val (min now.val (U64.max - 1)) < w.val` and stepping
 `prepare Mem s' w = ok (o'', s3)` either produces a header, queues an up-event, or strictly
 decreases `wakeRank`. -/
 theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (now : U64) (s' s'' : ArrayLink) (w : U64)
+    {q : _root_.Link.Calls.State} (now : U64) (s' : ArrayLink) (w : U64)
     (inv : StateInv c s q) (hsol : SolicitAtInv s)
     (hprep : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now = ok (none, s'))
-    (hpull : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s' now = ok (.Nothing, s''))
+    (hup0' : s'.owed_up_len = 0#usize)
     (hwake : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem s' = ok w)
     (hw_ne : w.val ≠ U64.max)
     (hhalf : max s.now.val (min now.val (U64.max - 1)) < U64.max / 2) :
@@ -67,8 +67,6 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have hs'_now_val : s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by
       rw [hs'_eq]; change s3.now.val = _; rw [hs3_now]; exact hnow1_val
     have hsol' : SolicitAtInv s' := by unfold SolicitAtInv; rw [hs'_eq]; exact hsol3
-    have hnow_le' : min now.val (U64.max - 1) ≤ s'.now.val := by rw [hs'_now_val]; exact le_max_right _ _
-    have hup0' : s'.owed_up_len = 0#usize := owed_up_zero_of_pull_nothing inv' hnow_le' hpull
     have hdef' : LinkEffect.deferredAt s'.deferred s'.now = true := by rw [hs'_eq]; exact hheld
     have hhalf' : s'.now.val < U64.max / 2 := by rw [hs'_now_val]; exact hhalf
     obtain ⟨w0, hw0, wrun⟩ := LinkEffect.wake_effect Mem s'
@@ -188,8 +186,6 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hs'_now : s'.now = s1.now := by rw [hs'_eq3, hs3_now]
   have hs'_now_val : s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by rw [hs'_now]; exact hnow1_val
   have hsol' : SolicitAtInv s' := by unfold SolicitAtInv; rw [hs'_eq3]; exact hsol3
-  have hnow_le' : min now.val (U64.max - 1) ≤ s'.now.val := by rw [hs'_now_val]; exact le_max_right _ _
-  have hup0' : s'.owed_up_len = 0#usize := owed_up_zero_of_pull_nothing inv' hnow_le' hpull
   obtain ⟨hs'_lt_arp, quiet_s3⟩ := hquietArp (by rw [hup0']; rfl)
   have hs'_lt_due : s'.now.val < s'.due.val := by
     by_cases hlt3 : s3.now.val < s3.due.val

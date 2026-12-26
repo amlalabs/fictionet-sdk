@@ -2,6 +2,7 @@ import StackProofs.Top.Accept.EndTcpCalls
 import StackProofs.Top.Accept.KeepsMaintenance
 import StackProofs.Top.Accept.KeepsPeeks
 import StackProofs.Top.Accept.KeepsPollOne
+import StackProofs.Top.Accept.KeepsPollSends
 import StackProofs.Top.Accept.KeepsSetters
 import StackProofs.Top.Accept.KeepsTakes
 import StackProofs.Top.Accept.KeepsTcpAccept
@@ -17,14 +18,10 @@ import StackProofs.Top.Accept.KeepsUdpPermit
 import StackProofs.Top.Accept.KeepsUdpReceives
 import StackProofs.Top.Accept.KeepsUdpSends
 import StackProofs.Top.Accept.KeepsUdpTakes
-import StackProofs.Top.Accept.SettledKept
 
-/-! # The ledger after a call, for the calls that are joined
+/-! # The ledger after a call
 
-`ledgerJoined` names them, by what the program sees of the call. `keepsProgram_joined` is `KeepsProgram` for
-each, whatever it answers.
-
-NOT PROVED, so `false` in `ledgerJoined`: `poll` and `poll_egress`. -/
+`keepsProgram` is `KeepsProgram` for every call, whatever it answers. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -34,16 +31,10 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-/-- The calls whose ledger is proved for every answer. -/
-def ledgerJoined : ProgramCall → Bool
-  | .poll .. | .pollEgress .. => false
-  | _ => true
-
-theorem keepsProgram_joined {p : PublicProfile} {before after : p.State} {s : Settings}
-    (call : PublicCall p before after)
-    (joined : ledgerJoined (shownBy call) = true) : KeepsProgram codeOffsets s call := by
+theorem keepsProgram {p : PublicProfile} {before after : p.State} {s : Settings} (call : PublicCall p before after) :
+    KeepsProgram codeOffsets s call := by
   cases call with
-  | poll | pollEgress => cases joined
+  | poll | pollEgress => exact keepsProgram_poll_sends _ rfl
   | pollIngressSingle => apply keepsProgram_pollIngressSingle
   | pollMaintenance => apply keepsProgram_pollMaintenance
   | syncSockets => apply keepsProgram_syncSockets
@@ -104,6 +95,6 @@ theorem keepsProgram_joined {p : PublicProfile} {before after : p.State} {s : Se
   | udpPeekSlice => apply keepsProgram_udpPeekSlice
   | _ => exact keepsProgram_reads _ rfl
 
-#print axioms keepsProgram_joined
+#print axioms keepsProgram
 
 end StackAccept

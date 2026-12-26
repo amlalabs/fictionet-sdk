@@ -32,9 +32,11 @@ theorem public_poll_history_of_live_receipts
     (entered : ∀ {input : Input} {control' : Control} {joined' : Layers},
       EgressEntryInv tcp udp live control input control' joined' →
       inv input ⟨input.state, control', joined'⟩)
-    (egress : ∀ input tcpIdle, pollBeforeEgress driver tcp udp start timestamp = ok input →
-      EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
-      EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle api initial (inv input))
+    (egress : ∀ input udpEmpty tcpIdle, pollBeforeEgress driver tcp udp start timestamp = ok input →
+      EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle api initial (inv input))
+    (pull : ∀ input, pollBeforeEgress driver tcp udp start timestamp = ok input →
+      PullEnters tcp udp api initial input.state.ifaceState.cx
+        (inv input) (inv input))
     (related : Related start.ifaceState start.sockets control joined)
     (prior : PollReach tcp udp api initial joined)
     (lastNowLeMax : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
@@ -60,7 +62,7 @@ theorem public_poll_history_of_live_receipts
       TxDeviceTrace driver input.now input.state.dev tx out.dev ∧
       PollReach tcp udp api initial final ∧
       RelatedByRows rowOps out.ifaceState out.sockets controlOut final ∧ rfc final := by
-  refine public_poll_history_and_rfc inv headline returned ?_ egress ?_
+  refine public_poll_history_and_rfc inv headline returned ?_ egress pull ?_
   · intro input run
     obtain ⟨_, controlOut, joinedOut, _, _, reached, ready⟩ :=
       poll_before_egress_prefix driver tcp udp live entry prior related lastNowLeMax

@@ -60,17 +60,17 @@ private theorem LinkCalled.ready_and_requests {places : Usize} {defers : Prop} {
     rw [← Library.ok_inj ((refused_eq Mem s now why).symm.trans ran)]
     exact ih
   | pull _ ran ih => exact pull_preserves K ih ran
-  | prepare _ ran ih => exact prepare_preserves K ih ran
-  | emit _ ran ih => exact emit_preserves K ih ran
-  | @unsent s now why s' _ ran ih => exact unsent_preserves (why := why) K ih ran
+  | prepare _ ran ih => exact prepare_preserves K.sending ih ran
+  | emit _ ran ih => exact emit_preserves K.sending ih ran
+  | @unsent s now why s' _ ran ih => exact unsent_preserves (why := why) K.sending ih ran
   | deferred _ _ ran ih => exact deferred_preserves K ih ran
   | unblocked _ ran ih => exact unblocked_preserves K ih ran
-  | want _ ran ih => exact want_preserves K ih ran
-  | want_retry _ ran ih => exact want_preserves K ih (want_of_want_retry Mem ran)
+  | want _ ran ih => exact want_preserves K.sending ih ran
+  | want_retry _ ran ih => exact want_preserves K.sending ih (want_of_want_retry Mem ran)
   | header _ ran ih => exact hintOnly ih ran
-  | wrap _ ran ih => exact wrap_preserves K ih ran
+  | wrap _ ran ih => exact wrap_preserves K.sending ih ran
   | send_to _ ran ih => exact hintOnly ih (header_of_send_to Mem _ _ _ _ ran).choose_spec
-  | wrap_resolved _ ran ih => exact wrap_resolved_preserves K ih ran
+  | wrap_resolved _ ran ih => exact wrap_resolved_preserves K.sending ih ran
   | learn _ ran ih =>
     obtain ⟨⟨ready, table, cleared, clock, held⟩, sent⟩ := ih
     exact ⟨⟨learn_ready ready ran, learn_table table ran, cleared.learn ran,

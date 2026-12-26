@@ -31,8 +31,8 @@ private theorem tellsUdp_taken (stands : StandsWith o s n before m g r) (minted 
   obtain rfl := head.unique ⟨_, _, _, _, _, _, _, found, rfl⟩
   have ⟨port, bound⟩ := udp_head_bound stands stands.names minted found
   rw [items_of_ran read]
-  refine ⟨_, rfl, fits, once, ⟨slot, port, copied, bound, ?_, record.tells.data, record.tells.src, record.tells.port,
-    congrArg some record.tells.dst⟩, rfl⟩
+  obtain ⟨src, from_, dst, data⟩ := UdpLayerTop.receive_tells record.tells
+  refine ⟨_, rfl, fits, once, ⟨slot, port, copied, bound, ?_, data, src, from_, congrArg some dst⟩, rfl⟩
   rw [← received_octets record]
   rfl
 

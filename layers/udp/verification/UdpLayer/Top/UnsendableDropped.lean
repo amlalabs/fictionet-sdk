@@ -78,6 +78,18 @@ theorem udp_unsendable_head {UM U P Rows Addr : Type} {mem : memory.Memory UM U 
     obtain rfl := Option.some.inj (Library.ok_inj ((udpVerdict_first verdict).symm.trans first))
     exact ⟨_, _, _, _, rfl, verdict, drop, recheck, rfl⟩
 
+/-- `queue_failed_v6` changes nothing, or takes the first datagram of one socket whose lookup failed and keeps its
+refusal. -/
+theorem udp_queue_failed_v6 {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
+    {s s' : Udp UM U P Rows Addr} (run : Udp.queue_failed_v6 mem s = ok s') :
+    s' = s ∨ ∃ at_ sock popped, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at_ = ok (some sock) ∧
+      sock.tx.len ≠ 0#usize ∧ Udp.refuse mem s at_ = ok popped ∧
+      s' = { popped with send_error := some .AddressUnreachable6, send_error_at := at_ } := by
+  obtain ⟨_, effect⟩ := queue_failed_v6_run mem run
+  cases effect with
+  | unchanged => exact .inl rfl
+  | queued _ read _ waits drop => exact .inr ⟨_, _, _, read, waits, drop, rfl⟩
+
 /-- What a native run did with a head whose source the host does not hold. -/
 theorem udp_unsendable_dropped {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
     {s s' : Udp UM U P Rows Addr} {i : Usize} {p : layer.Pulled (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)

@@ -129,7 +129,8 @@ theorem bare_ip_loopback_egress_sends_one {R MB : Usize} (s next : iface.Interfa
         ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := turnRun
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
     simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn, StackEffect.quiet_eq,
-      StackEffect.goesOn_later (udp := udpMemory) (udp_step_sent_owes_nothing send lower.icmpEmpty) rests (by decide)]
+      StackEffect.goesOn_later (udp := udpMemory) (udp_step_sent_owes_nothing send lower.icmpEmpty lower.noNotices)
+        rests (by decide)]
   have readTime : Stack.impl.last_now s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
   have drain := lower.drain bareIpLoopbackDevice s stamp ⟨[], none⟩ false
   simp [iface.egress.InterfaceOf.egress_loop, iface.egress.InterfaceOf.egress_with_udp,

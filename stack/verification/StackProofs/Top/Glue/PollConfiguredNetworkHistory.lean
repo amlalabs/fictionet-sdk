@@ -627,6 +627,32 @@ theorem configured_bounded_egress_point_after_prefix
 #print axioms configured_bounded_network_live_of_iface_new
 #print axioms configured_bounded_egress_point_after_prefix
 
+/-- A pull phase keeps the bounded network history of the egress loop. -/
+theorem configured_bounded_pull_enters
+    {deviceMtu : U32} {allowTcp : Bool} {initial bundleInitial : Joined R MB TM UM B G C O U P Rows Addr}
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+    {cx : iface.context.Context}
+    (tcpRows : RowsLawful TcpRows)
+    (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (extract : ∀ {final}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final →
+      LayerStatesLive bundle final)
+    (contextMtu : allowTcp = false → cx.device_ip_mtu = deviceMtu)
+    (admitSync : ConfiguredSyncAdmission tcp udp deviceMtu allowTcp initial) :
+    PullEnters (D := D) tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial cx
+      (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂
+        (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)))
+      (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂
+        (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS))) := by
+  intro point _ _ _ ⟨⟨rows, udpReady⟩, _, ready, max⟩ same reached pulled
+  obtain ⟨final, reached, rows, udpReady, -, -, -, clock, -⟩ :=
+    pull_phase_reaches_in_addressed_config_by_rows tcpRows udpRows reached rows udpReady ready.linkDue pulled
+      (same ▸ contextMtu) admitSync
+  have kept := (pull_phase_keeps_ready tcp udp pulled ready).1
+  exact ⟨⟨_, _, final⟩, rfl, reached, ⟨rows, udpReady⟩, ((extract reached).configuredNetworkLive kept).2, kept,
+    clock.symm ▸ max⟩
+
 /-- Use bounded native network history in the real per-poll receipts, from
 the configured prefix through egress and the closing sweep. -/
 def PollStepReceiptsOf.of_bounded_configured_network
@@ -663,8 +689,9 @@ def PollStepReceiptsOf.of_bounded_configured_network
   PollStepReceiptsOf.of_configured_prefix_with_network tcpRows udpRows entries
     (fun state run reached entry =>
       (configured_bounded_egress_point_after_prefix extract state.startLive.2.2.1 run reached entry).2)
-    (fun _ run _ =>
+    (fun _ run =>
       configured_egress_history_of_bounded_native_steps extract (tcpHooks run) (udpHooks run) (exactLowerQuiet run))
+    (fun _ _ => configured_bounded_pull_enters tcpRows udpRows extract nofun fun {_ _ _ _} _ _ _ => .inl rfl)
 
 /-- Use the scheduled transport outcomes from the public poll prefix
 through egress and the closing sweep. -/
@@ -709,7 +736,7 @@ def PollStepReceiptsOf.of_bounded_configured_scheduled_network
   PollStepReceiptsOf.of_configured_prefix_with_network tcpRows udpRows entries
     (fun state run reached entry =>
       (configured_bounded_egress_point_after_prefix extract (WithPollContext.ready state.startLive).2.2.1 run reached entry).2)
-    (fun {_ _ input _ _ _} state run _ => by
+    (fun {_ _ input _ _ _ _} state run => by
       obtain ⟨tcpHooks, udpHooks⟩ := hooks state run
       refine configured_egress_history_of_scheduled_sends extract tcpHooks udpHooks boundedReady_expires ?_ ?_ ?_
       · intro _ _ _ _ _ ready step
@@ -720,7 +747,9 @@ def PollStepReceiptsOf.of_bounded_configured_scheduled_network
         exact ⟨kept, clock.symm ▸ ready.2⟩
       · intro _ _ _ _ ready step
         obtain ⟨kept, _, clock⟩ := udp_step_keeps_ready input.isIp driver tcp udp step ready.1
-        exact ⟨kept, clock.symm ▸ ready.2⟩) admitSync
+        exact ⟨kept, clock.symm ▸ ready.2⟩)
+    (fun state run => configured_bounded_pull_enters tcpRows udpRows extract
+      ((poll_before_egress_settles run).1 ▸ WithPollContext.context state.startLive) admitSync) admitSync
 
 #print axioms PollStepReceiptsOf.of_bounded_configured_scheduled_network
 #print axioms PollStepReceiptsOf.of_bounded_configured_network

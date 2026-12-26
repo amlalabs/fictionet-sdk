@@ -17,6 +17,19 @@ local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 
+/-- The first lower call from `start` leads to `inv`. -/
+abbrev LowerRecovers (driver : device.Device D) (now : time.Instant)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (inv : Point → Prop) (start : Point) : Prop :=
+  ∀ answer stack dev,
+    iface.egress.InterfaceOf.lower_step driver start.concrete.ifaceState.stack now
+      start.concrete.dev = ok (answer, stack, dev) →
+    ∃ control joined output,
+      let post : Point := ⟨{ start.concrete with
+        ifaceState := { start.concrete.ifaceState with stack }, dev }, control, joined⟩
+      LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
+        udp.fictionet_layer_udpmemoryMemoryInst start answer output post ∧ inv post
+
 private theorem recovering_lower_drain_history
     {phaseReady : Option (State → Prop)}
     {driver : device.Device D} {now : time.Instant}
@@ -31,14 +44,7 @@ private theorem recovering_lower_drain_history
           udp.fictionet_layer_udpmemoryMemoryInst).LayerInst base) p q →
       PollReach tcp udp api p q)
     (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phaseReady)
-    (recover : ∀ answer stack dev,
-      iface.egress.InterfaceOf.lower_step driver start.concrete.ifaceState.stack now
-        start.concrete.dev = ok (answer, stack, dev) →
-      ∃ control joined output,
-        let post : Point := ⟨{ start.concrete with
-          ifaceState := { start.concrete.ifaceState with stack }, dev }, control, joined⟩
-        LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
-          udp.fictionet_layer_udpmemoryMemoryInst start answer output post ∧ inv post)
+    (recover : LowerRecovers driver now tcp udp inv start)
     (reach : PollReach tcp udp api initial start.joined)
     (run : LowerDrain driver now start.concrete.ifaceState.stack start.concrete.dev
       before out outDev continues changed) :
@@ -83,9 +89,45 @@ private theorem recovering_lower_drain_history
       exact ⟨final, ops, rfl, done.append (embed (lower_idle_reaches .start idle)),
         devEq.symm ▸ txDone, liveDone⟩
 
-/-- Recover the stable invariant at the first native lower step. Replay the
-initial drain in order, then use the stable scheduler for transport turns and
-resumes. An idle lower step contributes its single scheduled prepare. -/
+/-- One phase of egress from a point whose first lower call leads to the stable invariant: its first drain in order,
+then the stable scheduler. An idle lower step contributes its single scheduled prepare. -/
+theorem recovering_phase_history
+    {phaseReady : Option (State → Prop)}
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {isIp udpEmpty tcpIdle : Bool} {Q A Q' A' : Type}
+    {base : Api Layers Q A} {api : Api Layers Q' A'} {initial : Layers}
+    {inv : Point → Prop} {start : Point} {out : State} {before changed resume : Bool}
+    (embed : ∀ {p q},
+      PollReach tcp udp (chainScheduleApi (networkTakes R MB)
+        (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+          udp.fictionet_layer_udpmemoryMemoryInst).LayerInst base) p q →
+      PollReach tcp udp api p q)
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phaseReady)
+    (recover : LowerRecovers driver now tcp udp inv start)
+    (reach : PollReach tcp udp api initial start.joined)
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start.concrete before out changed resume)
+    (firstReady : ∀ {stack : Stack R MB} {dev : D} {marked : Bool},
+      LowerDrain driver now start.concrete.ifaceState.stack start.concrete.dev before stack dev true marked →
+      evidenceOk phaseReady
+        { start.concrete with ifaceState := { start.concrete.ifaceState with stack }, dev }) :
+    ∃ final ops, final.concrete = out ∧ PollReach tcp udp api initial final.joined ∧
+      TxDeviceTrace driver now start.concrete.dev ops out.dev ∧ inv final := by
+  obtain ⟨_, _, run, settled, -⟩ := run
+  refine spec.settled settled ?_
+  cases run with
+  | full lower ended =>
+    obtain ⟨_, ops, same, drained, sent, live⟩ := recovering_lower_drain_history embed spec recover reach lower
+    obtain ⟨final, atEnd, reached, kept⟩ := spec.expired same drained live ended
+    exact ⟨final, ops, atEnd, reached, sent, kept⟩
+  | ready lower turns =>
+    obtain ⟨post, ops, same, reached, sent, live⟩ := recovering_lower_drain_history embed spec recover reach lower
+    refine until_run_history spec turns ?_ (firstReady lower)
+    rw [← same]
+    exact .exact reached (by rw [congrArg EgressState.dev same]; exact sent) live
+
+/-- Recover the stable invariant at the first native lower step, and again behind every pull phase of the phases
+taken again. -/
 theorem egress_loop_history_of_recovering_lower
     {phaseReady : Option (State → Prop)}
     {driver : device.Device D} {now : time.Instant}
@@ -98,52 +140,20 @@ theorem egress_loop_history_of_recovering_lower
         (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
           udp.fictionet_layer_udpmemoryMemoryInst).LayerInst base) p q →
       PollReach tcp udp api p q)
-    (stable : ∀ tcpIdle, EgressQueueChoice tcp start.concrete udpEmpty tcpIdle →
+    (stable : ∀ udpEmpty tcpIdle,
       EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phaseReady)
-    (recover : ∀ answer stack dev,
-      iface.egress.InterfaceOf.lower_step driver start.concrete.ifaceState.stack now
-        start.concrete.dev = ok (answer, stack, dev) →
-      ∃ control joined output,
-        let post : Point := ⟨{ start.concrete with
-          ifaceState := { start.concrete.ifaceState with stack }, dev }, control, joined⟩
-        LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
-          udp.fictionet_layer_udpmemoryMemoryInst start answer output post ∧ inv post)
+    (recover : LowerRecovers driver now tcp udp inv start)
+    (pull : PullEnters tcp udp api initial start.concrete.ifaceState.cx inv (LowerRecovers driver now tcp udp inv))
     (reach : PollReach tcp udp api initial start.joined)
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start.concrete out before changed)
-    (firstReady : ∀ {stack : Stack R MB} {dev : D} {marked : Bool},
-      LowerDrain driver now start.concrete.ifaceState.stack start.concrete.dev before stack dev true marked →
-      evidenceOk phaseReady
-        { start.concrete with ifaceState := { start.concrete.ifaceState with stack }, dev } :=
+    (firstReady : ∀ {first : State} {stack : Stack R MB} {dev : D} {before marked : Bool},
+      LowerDrain driver now first.ifaceState.stack first.dev before stack dev true marked →
+      evidenceOk phaseReady { first with ifaceState := { first.ifaceState with stack }, dev } :=
           by intros; trivial) :
     ∃ final ops, final.concrete = out ∧ PollReach tcp udp api initial final.joined ∧
-      TxDeviceTrace driver now start.concrete.dev ops out.dev ∧ inv final := by
-  obtain ⟨tcpIdle, mid, resume, queueChoice, ⟨turned, _, blocking, settled, -⟩, tail⟩ := run
-  let spec := stable tcpIdle queueChoice
-  have phase : ∃ final ops, final.concrete = turned ∧ PollReach tcp udp api initial final.joined ∧
-      TxDeviceTrace driver now start.concrete.dev ops turned.dev ∧ inv final := by
-    cases blocking with
-    | full lower ended =>
-      obtain ⟨point, ops, same, drained, trace, live⟩ :=
-        recovering_lower_drain_history embed spec recover reach lower
-      obtain ⟨final, atEnd, reached, kept⟩ := spec.expired same drained live ended
-      exact ⟨final, ops, atEnd, reached, trace, kept⟩
-    | ready lower turns =>
-      obtain ⟨post, ops, same, postReach, trace, live⟩ :=
-        recovering_lower_drain_history embed spec recover reach lower
-      refine until_run_history spec turns ?_ (firstReady lower)
-      rw [← same]
-      have postTrace : TxDeviceTrace driver now start.concrete.dev ops post.concrete.dev := by
-        rw [congrArg EgressState.dev same]
-        exact trace
-      exact .exact postReach postTrace live
-  obtain ⟨final, ops, same, reached, tx, live⟩ := spec.settled settled phase
-  cases resume with
-  | false =>
-    cases tail
-    exact ⟨final, ops, same, reached, tx, live⟩
-  | true =>
-    exact resume_run_history spec tail same reached tx live
-
-#print axioms egress_loop_history_of_recovering_lower
+      TxDeviceTrace driver now start.concrete.dev ops out.dev ∧ inv final :=
+  egress_loop_history_of_phases pull
+    (fun recover reached ran => recovering_phase_history embed (stable _ _) recover reached ran firstReady)
+    reach recover run
 
 end StackGlue.Poll
