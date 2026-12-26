@@ -1,0 +1,494 @@
+//! A TCP connection whose time is over ends in every poll that sends, whatever frame the device
+//! refused: the user timeout (RFC 9293 3.10.8), TIME-WAIT (3.6.1) and R2 (3.8.3) need no frame.
+//! Through public calls alone.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use super::accept_wire::{ACK, FIN, ISS, SYN, Wire, sum};
+use fictionet_net::phy::Medium;
+use fictionet_net::socket::tcp::State;
+use fictionet_net::time::{Duration, Instant};
+use fictionet_net::wire::{
+    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
+};
+use fictionet_net::{Error, Limits, Net, OwnedNet, TcpStream, UdpMetadata};
+
+const OWN_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
+const PEER_MAC: [u8; 6] = [2, 0, 0, 0, 0, 2];
+const OWN: [u8; 4] = [10, 0, 0, 1];
+const PEER: [u8; 4] = [10, 0, 0, 9];
+/// An address on the link that answers no ARP request.
+const SILENT: [u8; 4] = [10, 0, 0, 99];
+/// Two maximum segment lifetimes (RFC 9293 3.4.2: "the MSL is taken to be 2 minutes").
+const TWO_MSL: i64 = 240_000;
+
+/// The frame the device refuses in the poll at which the connection is over.
+#[derive(Clone, Copy, Debug)]
+enum Refused {
+    /// The link's own: the reply to an ARP request.
+    Link,
+    /// The link's own, asked by a transport in the same poll: an ARP request.
+    LinkAsked,
+    /// IP's own: the reply to an echo request.
+    Ip,
+    /// UDP's.
+    Udp,
+    /// Another connection's segment.
+    Tcp,
+    /// The reset for a segment to a port with no connection.
+    Reset,
+}
+
+/// What ends the connection.
+#[derive(Clone, Copy, Debug)]
+enum Over {
+    UserTimeout,
+    TimeWait,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Sending {
+    Poll,
+    PollEgress,
+}
+
+struct Host {
+    net: OwnedNet,
+    wire: Wire,
+}
+
+fn ipv4(protocol: u8, payload: &[u8]) -> Vec<u8> {
+    let mut p = vec![0x45, 0];
+    p.extend((20 + payload.len() as u16).to_be_bytes());
+    p.extend([0, 0, 0x40, 0, 64, protocol, 0, 0]);
+    p.extend(PEER);
+    p.extend(OWN);
+    let check = sum(&[&p]);
+    p[10..12].copy_from_slice(&check.to_be_bytes());
+    p.extend(payload);
+    p
+}
+
+fn echo_request() -> Vec<u8> {
+    let mut m = vec![8, 0, 0, 0, 0, 7, 0, 1];
+    let check = sum(&[&m]);
+    m[2..4].copy_from_slice(&check.to_be_bytes());
+    ipv4(1, &m)
+}
+
+/// A segment of the peer from its port 80 with no text.
+fn segment(port: u16, seq: u32, ack: u32, flags: u8) -> Vec<u8> {
+    let mut s = Vec::new();
+    s.extend(80u16.to_be_bytes());
+    s.extend(port.to_be_bytes());
+    s.extend(seq.to_be_bytes());
+    s.extend(ack.to_be_bytes());
+    s.extend([0x50, flags, 0x10, 0, 0, 0, 0, 0]);
+    let len = (s.len() as u16).to_be_bytes();
+    let check = sum(&[&PEER, &OWN, &[0, 6], &len, &s]);
+    s[16..18].copy_from_slice(&check.to_be_bytes());
+    ipv4(6, &s)
+}
+
+/// The peer's ARP request (1) for the host's address, or its reply (2).
+fn arp(operation: u8) -> Vec<u8> {
+    let (to, target) = if operation == 1 {
+        ([0xff; 6], [0; 6])
+    } else {
+        (OWN_MAC, OWN_MAC)
+    };
+    let mut f = to.to_vec();
+    f.extend(PEER_MAC);
+    f.extend([8, 6, 0, 1, 8, 0, 6, 4, 0, operation]);
+    f.extend(PEER_MAC);
+    f.extend(PEER);
+    f.extend(target);
+    f.extend(OWN);
+    f.resize(60, 0);
+    f
+}
+
+impl Host {
+    fn new(medium: Medium) -> Self {
+        let mut wire = Wire::new(medium);
+        let hardware = match medium {
+            Medium::Ip => HardwareAddress::Ip,
+            _ => HardwareAddress::Ethernet(EthernetAddress(OWN_MAC)),
+        };
+        let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
+            .limits(Limits::new().tcp(4, 4096, 4096).udp(2, 8, 8192))
+            .build(&mut wire, Instant::ZERO)
+            .unwrap();
+        net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+            .unwrap();
+        if matches!(medium, Medium::Ethernet) {
+            net.learn_neighbour4(Ipv4Address::new(10, 0, 0, 9), EthernetAddress(PEER_MAC));
+        }
+        Self { net, wire }
+    }
+
+    fn poll(&mut self, ms: i64) {
+        self.net.poll(Instant::from_millis(ms), &mut self.wire);
+    }
+
+    fn arrives(&mut self, packet: &[u8]) {
+        let frame = match self.wire.medium {
+            Medium::Ip => packet.to_vec(),
+            _ => {
+                let mut f = OWN_MAC.to_vec();
+                f.extend(PEER_MAC);
+                f.extend([8, 0]);
+                f.extend(packet);
+                f
+            }
+        };
+        self.wire.rx.push(frame);
+    }
+
+    /// Whether an ARP request for the peer's address was written.
+    fn asked_for_peer(&self) -> bool {
+        matches!(self.wire.medium, Medium::Ethernet)
+            && (self.wire.tx.iter())
+                .any(|f| f[12..14] == [8, 6] && f[20..22] == [0, 1] && f[38..42] == PEER)
+    }
+
+    /// The TCP segments written since the last call, as (source port, SEQ, octets of text).
+    fn segments(&mut self) -> Vec<(u16, u32, usize)> {
+        let head = if matches!(self.wire.medium, Medium::Ip) {
+            0
+        } else {
+            14
+        };
+        core::mem::take(&mut self.wire.tx)
+            .iter()
+            .filter(|f| (head == 0 || f[12..14] == [8, 0]) && f[head + 9] == 6)
+            .map(|f| {
+                let s = &f[head + 20..];
+                let total = usize::from(u16::from_be_bytes([f[head + 2], f[head + 3]]));
+                (
+                    u16::from_be_bytes([s[0], s[1]]),
+                    u32::from_be_bytes(s[4..8].try_into().unwrap()),
+                    total - 20 - usize::from(s[12] >> 4) * 4,
+                )
+            })
+            .collect()
+    }
+
+    /// An open connection from `port`, and the next octet it sends.
+    fn open(&mut self, port: u16) -> (TcpStream, u32) {
+        let stream = self
+            .net
+            .connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 80), port)
+            .unwrap();
+        self.poll(1);
+        let (_, iss, _) = self.segments()[0];
+        let next = iss.wrapping_add(1);
+        self.arrives(&segment(port, ISS, next, SYN | ACK));
+        self.poll(2);
+        self.wire.tx.clear();
+        assert_eq!(self.state(&stream), State::Established);
+        (stream, next)
+    }
+
+    fn state(&self, stream: &TcpStream) -> State {
+        self.net.tcp(stream).status().unwrap().state
+    }
+}
+
+/// The state of a connection after the one sending poll at the time it is over, and the
+/// lengths the device refused in it. `room` is false when the device lends none.
+fn life(
+    refused: Refused,
+    over: Over,
+    sending: Sending,
+    first: bool,
+    room: bool,
+) -> (State, Vec<usize>) {
+    let medium = match refused {
+        Refused::Link | Refused::LinkAsked => Medium::Ethernet,
+        _ => Medium::Ip,
+    };
+    let mut host = Host::new(medium);
+    let udp = host.net.bind_udp(5000).unwrap();
+    // The two connections stand in either order.
+    let ((ends, next), (other, _)) = if first {
+        let ends = host.open(40_000);
+        (ends, host.open(40_001))
+    } else {
+        let other = host.open(40_001);
+        (host.open(40_000), other)
+    };
+    let at = match over {
+        Over::UserTimeout => {
+            let mut options = host.net.tcp(&ends).options().unwrap();
+            options.timeout = Some(Duration::from_millis(500));
+            host.net.tcp_mut(&ends).set_options(&options).unwrap();
+            host.net.tcp_mut(&ends).send(b"hello").unwrap();
+            host.poll(10);
+            assert_eq!(host.state(&ends), State::Established);
+            10_000
+        }
+        Over::TimeWait => {
+            host.net.tcp_mut(&ends).shutdown().unwrap();
+            host.poll(10);
+            host.arrives(&segment(
+                40_000,
+                ISS.wrapping_add(1),
+                next.wrapping_add(1),
+                FIN | ACK,
+            ));
+            host.poll(11);
+            assert_eq!(host.state(&ends), State::TimeWait);
+            11 + TWO_MSL + 2
+        }
+    };
+    let now = Instant::from_millis(at);
+    // What the device refuses is owed before the sending poll.
+    match refused {
+        Refused::Link => host.wire.rx.push(arp(1)),
+        Refused::Ip => host.arrives(&echo_request()),
+        Refused::Reset => host.arrives(&segment(9, 1, 1, ACK)),
+        Refused::Udp => {
+            let to = UdpMetadata::from(IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 9000));
+            host.net.udp_mut(&udp).send_to(b"hi", to).unwrap();
+        }
+        Refused::LinkAsked => {
+            let silent = IpAddress::v4(SILENT[0], SILENT[1], SILENT[2], SILENT[3]);
+            let to = UdpMetadata::from(IpEndpoint::new(silent, 9000));
+            host.net.udp_mut(&udp).send_to(b"hi", to).unwrap();
+        }
+        Refused::Tcp => {
+            assert_eq!(host.net.tcp_mut(&other).send(b"more").unwrap(), 4);
+        }
+    }
+    while !host.wire.rx.is_empty() {
+        let _ = host
+            .net
+            .poll_ingress_single(Instant::from_millis(at - 1), &mut host.wire);
+    }
+    assert!(host.wire.refused.is_empty());
+    host.wire.tx.clear();
+    host.wire.room = if room { usize::MAX } else { 0 };
+    match sending {
+        Sending::Poll => host.net.poll(now, &mut host.wire),
+        Sending::PollEgress => host.net.poll_egress(now, &mut host.wire),
+    };
+    (host.state(&ends), core::mem::take(&mut host.wire.refused))
+}
+
+const REFUSED: [Refused; 6] = [
+    Refused::Link,
+    Refused::LinkAsked,
+    Refused::Ip,
+    Refused::Udp,
+    Refused::Tcp,
+    Refused::Reset,
+];
+
+/// The lives in which the connection is still there after the poll.
+fn still_open(room: bool) -> Vec<String> {
+    let mut open = Vec::new();
+    for refused in REFUSED {
+        for over in [Over::UserTimeout, Over::TimeWait] {
+            for sending in [Sending::Poll, Sending::PollEgress] {
+                for first in [true, false] {
+                    let (state, lengths) = life(refused, over, sending, first, room);
+                    assert_eq!(lengths.is_empty(), room, "{refused:?} {over:?} {sending:?}");
+                    if state != State::Closed {
+                        open.push(format!(
+                            "{refused:?} {over:?} {sending:?} {first}: {state:?}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    open
+}
+
+#[test]
+fn a_poll_with_room_ends_each_connection_whose_time_is_over() {
+    assert_eq!(still_open(true), Vec::<String>::new());
+}
+
+#[test]
+fn a_connection_whose_time_is_over_ends_whatever_frame_the_device_refuses() {
+    assert_eq!(still_open(false), Vec::<String>::new());
+}
+
+/// More than any frame in front has.
+const TEXT: [u8; 100] = [7; 100];
+
+/// An open connection whose one segment is lost, and a device that takes nothing from then on.
+struct Lost {
+    host: Host,
+    stream: TcpStream,
+    port: u16,
+    /// The frame that stands before the connection's own in every poll, if any.
+    front: Option<Refused>,
+    medium: Medium,
+}
+
+impl Lost {
+    fn new(medium: Medium, front: Option<Refused>) -> Self {
+        let mut host = Host::new(medium);
+        let port = 40_000;
+        let (stream, _) = host.open(port);
+        host.net.tcp_mut(&stream).send(&TEXT).unwrap();
+        host.poll(10);
+        assert_eq!(host.segments().len(), 1);
+        host.wire.room = 0;
+        Self {
+            host,
+            stream,
+            port,
+            front,
+            medium,
+        }
+    }
+
+    fn poll(&mut self, ms: i64) {
+        match self.front {
+            None => {}
+            Some(Refused::Link) => self.host.wire.rx.push(arp(1)),
+            Some(_) => self.host.arrives(&echo_request()),
+        }
+        self.host.poll(ms);
+        // The first frame refused is the one in front.
+        if self.front.is_some() {
+            // An Ethernet frame has 60 octets at least.
+            let length = if matches!(self.medium, Medium::Ip) {
+                28
+            } else {
+                60
+            };
+            assert_eq!(self.host.wire.refused.first(), Some(&length));
+        }
+        self.host.wire.refused.clear();
+        // The next poll asked for is no earlier one.
+        if self.host.wire.room == 0 {
+            let now = Instant::from_millis(ms);
+            assert!(
+                self.host.net.poll_at(now).is_none_or(|at| at >= now),
+                "{ms}"
+            );
+        }
+    }
+
+    /// When the connection ends, and what RECEIVE then says.
+    fn ends(&mut self) -> Option<(i64, Result<usize, Error>)> {
+        for ms in (100..5_000_000).step_by(100) {
+            self.poll(ms);
+            if self.host.state(&self.stream) == State::Closed {
+                let read = self.host.net.tcp_mut(&self.stream).recv(&mut [0; 8]);
+                return Some((ms, read));
+            }
+        }
+        None
+    }
+
+    /// The device is full for `blocked` milliseconds and then has room: when the segment goes
+    /// in the time after, the peer acknowledging the last one. The program polls every
+    /// millisecond, or only when `poll_at` says.
+    fn goes_again(&mut self, blocked: i64, when_asked: bool) -> Vec<i64> {
+        for ms in (100..blocked).step_by(100) {
+            self.poll(ms);
+        }
+        self.host.wire.room = usize::MAX;
+        let mut times = Vec::new();
+        let mut ms = if when_asked { blocked - 100 } else { blocked };
+        while ms < blocked + 200_000 && times.len() < 3 {
+            if when_asked {
+                let asked = self.host.net.poll_at(Instant::from_millis(ms)).unwrap();
+                ms = asked.total_millis();
+            }
+            self.host.poll(ms);
+            if self.host.asked_for_peer() {
+                self.host.wire.rx.push(arp(2));
+                self.host.poll(ms);
+            }
+            for (_, seq, octets) in self.host.segments() {
+                assert_eq!(octets, TEXT.len());
+                times.push(ms);
+                if times.len() == 3 {
+                    let last = seq.wrapping_add(TEXT.len() as u32);
+                    self.host
+                        .arrives(&segment(self.port, ISS.wrapping_add(1), last, ACK));
+                    self.host.poll(ms);
+                    assert!(self.host.segments().is_empty());
+                }
+            }
+            if !when_asked {
+                ms += 1;
+            }
+        }
+        assert_eq!(self.host.state(&self.stream), State::Established);
+        let status = self.host.net.tcp(&self.stream).status().unwrap();
+        assert_eq!(status.send_queue, 0);
+        times
+    }
+}
+
+/// With no user timeout set, a connection whose segment is lost ends once its retransmissions
+/// are used up (RFC 9293 3.8.3, R2), at the same time whatever frame stands before its own.
+#[test]
+fn a_connection_ends_at_r2_whatever_frame_the_device_refuses_first() {
+    let own = Lost::new(Medium::Ip, None).ends();
+    let (at, read) = own.unwrap();
+    assert_eq!(read, Err(Error::TimedOut));
+    println!("its own frame refused: TimedOut at {at} ms");
+    for (medium, front) in [
+        (Medium::Ethernet, None),
+        (Medium::Ethernet, Some(Refused::Link)),
+        (Medium::Ethernet, Some(Refused::Ip)),
+        (Medium::Ip, Some(Refused::Ip)),
+    ] {
+        assert_eq!(Lost::new(medium, front).ends(), own, "{medium:?} {front:?}");
+    }
+}
+
+/// A connection behind a refused frame of the link or of IP goes on, once the device has room,
+/// as one whose own segment was refused: the segment goes again and is acknowledged.
+#[test]
+fn a_segment_behind_a_refused_frame_goes_again_as_one_refused_itself() {
+    for blocked in [300, 5_000, 60_000] {
+        for when_asked in [false, true] {
+            let own = Lost::new(Medium::Ip, None).goes_again(blocked, when_asked);
+            println!("full for {blocked} ms, {when_asked}: the segment goes at {own:?}");
+            assert_eq!(own.len(), 3);
+            for (medium, front) in [
+                (Medium::Ethernet, None),
+                (Medium::Ethernet, Some(Refused::Link)),
+                (Medium::Ethernet, Some(Refused::Ip)),
+                (Medium::Ip, Some(Refused::Ip)),
+            ] {
+                let again = Lost::new(medium, front).goes_again(blocked, when_asked);
+                assert_eq!(
+                    again, own,
+                    "{blocked} ms, {when_asked}, {medium:?} {front:?}"
+                );
+            }
+        }
+    }
+}
+
+/// A connection whose SYN waits for the address of a neighbor that never answers is one the
+/// layers below put off. With the device full, only the ARP request is refused, in every poll.
+#[test]
+fn a_connection_put_off_behind_a_refused_arp_request_ends_too() {
+    for timeout in [None, Some(Duration::from_millis(500))] {
+        let mut host = Host::new(Medium::Ethernet);
+        host.wire.room = 0;
+        let to = IpAddress::v4(SILENT[0], SILENT[1], SILENT[2], SILENT[3]);
+        let stream = host.net.connect(IpEndpoint::new(to, 80), 40_000).unwrap();
+        let mut options = host.net.tcp(&stream).options().unwrap();
+        options.timeout = timeout;
+        host.net.tcp_mut(&stream).set_options(&options).unwrap();
+        let end = (100..5_000_000).step_by(100).find(|&ms| {
+            host.poll(ms);
+            host.state(&stream) == State::Closed
+        });
+        assert!(host.wire.refused.iter().all(|&length| length == 60));
+        println!("user timeout {timeout:?}: ended at {end:?} ms");
+        assert!(end.is_some());
+    }
+}

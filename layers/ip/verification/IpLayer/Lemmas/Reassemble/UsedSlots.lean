@@ -128,16 +128,20 @@ private theorem expire_loop_fewer (laws : MemLaws mem) {now : U64} :
       exact first.trans (ih _ _ _ ran)
     · cases Library.ok_inj ran; exact .refl _
 
+theorem ip_expire_fewer (laws : MemLaws mem) {now : U64} (ran : Ip.expire mem ip now = ok ip') :
+    SlotsFewer mem ip.reasm ip'.reasm := by
+  unfold Ip.expire at ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, loop, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  exact expire_loop_fewer laws _ _ _ loop
+
 theorem ip_expire_key_fewer (laws : MemLaws mem) {key : reasm.Key} {now : U64}
     (ran : Ip.expire_key mem ip key now = ok ip') : SlotsFewer mem ip.reasm ip'.reasm := by
   unfold Ip.expire_key at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   split at ran
-  · unfold Ip.expire at ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, loop, ran⟩ := Library.bind_ok_inv ran
-    cases Library.ok_inj ran
-    exact expire_loop_fewer laws _ _ _ loop
+  · exact ip_expire_fewer laws ran
   · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     split at ran
     · exact ip_end_slot_fewer laws ran
