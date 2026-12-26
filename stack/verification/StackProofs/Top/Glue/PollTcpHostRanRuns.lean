@@ -57,7 +57,7 @@ theorem TcpHostRan.runs (ran : TcpHostRan mem laws deviceMtu opens now host call
   | room held _ ih =>
     exact ih (live.of_rowsHeld held) fits (holds.of_runs (TcpLayerTopJoin.RowsKept.of_rowsHeld held).fronts)
   | sent place owned ran written _ ih =>
-    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open _ live place owned ran written
+    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open _ _ live place owned ran written
     simpa [takenOf, takenBy] using ih after fits (holds.of_runs (.of_send_written laws place ran rfl))
   | @received _ _ nm count data row _ _ _ place owned some_ held consumed _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open _ live data place owned some_ held consumed

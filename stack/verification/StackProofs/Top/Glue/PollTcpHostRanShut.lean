@@ -51,7 +51,7 @@ theorem TcpHostRan.nameKept (ran : TcpHostRan mem laws deviceMtu opens now host 
   | room held _ ih =>
     exact (TcpTop.NameKept.of_holders (RowsKept.of_rowsHeld held).holders).trans (ih (live.of_rowsHeld held) named)
   | sent place owned ran written _ ih =>
-    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open now live place owned ran written
+    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open now _ live place owned ran written
     exact (TcpTop.NameKept.of_holders
       (RowsKept.of_write laws place rfl (.of_waiter (TcpEffect.send_written_urgent_keeps_waiter ran))).holders).trans
       (ih after (named_append named))
@@ -101,7 +101,7 @@ theorem TcpHostRan.closed_after_refused_set {pre : List (TcpSettleCall × TcpSet
   have quiet : ∀ c ∈ rest, TcpLayerTopJoin.NumbersWithin (fun _ => False) c.1 c.2 := by
     rintro ⟨question, answer⟩ member
     obtain ⟨_, _, _, rfl⟩ := sets _ member
-    exact TcpLayerTopJoin.OpensWithin.numbers (fun _ => nofun) _
+    exact TcpLayerTopJoin.OpensWithin.numbers (question := .inl (.Set _ _, _)) (fun _ => nofun) _
   obtain ⟨old, prior, held⟩ := ((TcpLayerTopJoin.RowsHeldBut.of_call laws (related_counted there) refused trivial).trans
     (more.heldBut after quiet)) _ row slot id
   have closed := held.closed (TcpTop.closed_of_set_refused laws refused prior (held.generation.symm.trans same)
@@ -132,7 +132,7 @@ theorem TcpHostRan.opened_above (ran : TcpHostRan mem laws deviceMtu opens now h
     | cons =>
       obtain ⟨_, rfl⟩ := List.cons.inj split
       obtain ⟨_, after, -⟩ :=
-        TcpLayerTopJoin.send_in_place_open now live place owned ran written
+        TcpLayerTopJoin.send_in_place_open now _ live place owned ran written
       exact (ih rfl after).imp_right fun above was named => above was (named_append named)
   | @received _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     cases pre with
@@ -173,7 +173,7 @@ theorem TcpHostRan.not_reported (ran : TcpHostRan mem laws deviceMtu opens now h
     | cons =>
       obtain ⟨rfl, rfl⟩ := List.cons.inj split
       obtain ⟨_, after, -⟩ :=
-        TcpLayerTopJoin.send_in_place_open now live place owned ran written
+        TcpLayerTopJoin.send_in_place_open now _ live place owned ran written
       exact fun question report member => ih rfl after question report ((List.mem_cons.mp member).resolve_left nofun)
   | @received _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     cases pre with

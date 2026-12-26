@@ -65,8 +65,9 @@ private theorem prepared {there : StackDriven.LinkState} (held : PutOffWaits b.m
     exact held.link (.prepare link)
   | ip link ip now_ _ =>
     exact ((held.ip (.prepare StackDriven.ipMem_laws ip)).link (.prepare link)).link (.header now_)
-  | refused link ip refused dropped again =>
-    exact ((((held.ip (.prepare StackDriven.ipMem_laws ip)).ip (.unsent dropped)).link (.prepare link)).link
+  | @refused _ _ _ _ why _ link ip refused dropped again =>
+    have offered := held.ip (.prepare StackDriven.ipMem_laws ip)
+    exact (((offered.ip (.unsent (now := s.last_now) (why := why) dropped)).link (.prepare link)).link
       (.header refused)).link (.prepare again)
   | deferred link ip later wanted again kept _ chosen =>
     refine start related (same ▸ link) (called.prepare link) ?_ low ip later wanted again kept chosen
