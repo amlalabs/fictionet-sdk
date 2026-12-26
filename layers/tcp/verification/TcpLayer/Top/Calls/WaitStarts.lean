@@ -132,6 +132,14 @@ theorem rtoStall_went (shape : ShapeOk tr) (times : EntryTimesOk tr) (stalled : 
     exact (deferred_went times (Option.filter_eq_some_iff.mp found).1).1
   · exact stalled_went shape times went
 
+/-- R2 stays the one of the profile when no call sets another. -/
+theorem r2_kept (calls : ∀ e ∈ tr, ∀ t r2, e ≠ .user t (.setR2 r2)) :
+    r2Now tcpEndpointConfig tr = tcpEndpointConfig.r2 := by
+  have none_ : lastCall tr (fun | .setR2 r => some r | _ => none) = none := by
+    unfold lastCall
+    grind
+  exact congrArg (Option.getD · tcpEndpointConfig.r2) none_
+
 /-- **R2 is a millisecond over three minutes after a segment that went**, unless the user set another. -/
 theorem wait_of_r2 (shape : ShapeOk tr) (times : EntryTimesOk tr)
     (kept : r2Now tcpEndpointConfig tr = tcpEndpointConfig.r2) {t : Nat} {r2 : Threshold}

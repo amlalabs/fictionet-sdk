@@ -135,13 +135,6 @@ theorem AnswersOnly.closed (answers : AnswersOnly p) (over : ended p = true) : �
         · cases last
       | _ => cases last
 
-/-- R2 stays the one of the profile. -/
-theorem r2_of_alone (alone : ∀ e ∈ tr, Alone e) : r2Now tcpEndpointConfig tr = tcpEndpointConfig.r2 := by
-  have none_ : lastCall tr (fun | .setR2 r => some r | _ => none) = none := by
-    unfold lastCall
-    grind [Alone]
-  exact congrArg (Option.getD · tcpEndpointConfig.r2) none_
-
 /-- **Such a connection ends by a timeout alone**, a millisecond over three minutes after one of its segments, or when the
 time that the program set for it has passed since one. Keep-alives were never on after the answer. An ICMP error can end it
 too: `over_answered` (UnheardOver.lean). -/
@@ -187,7 +180,7 @@ theorem closed_alone {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : 
     · have before := lt_of_inResponse response
       rw [cutAt before] at limit hit
       obtain ⟨e, inside, starts, late⟩ := wait_of_r2 shape (timesAt before)
-        (r2_of_alone fun e member => alone e (List.mem_of_mem_take member)) limit hit
+        (r2_kept fun e member _ _ is => (is ▸ alone e (List.mem_of_mem_take member)).2.2.2 _ rfl) limit hit
       exact ⟨e, List.mem_of_mem_take inside, starts, .inl (late.trans (times _ _ before _ _ expired here))⟩
     · rw [cut] at set stalled
       obtain ⟨e, inside, starts, early⟩ := stalled_went (List.take_length (l := pre) ▸ shape)

@@ -269,7 +269,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           pre0, inc0, lastOld, Or.inr ⟨htw, lastNew⟩⟩)
       (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (row := row) (row' := row1)
       (es := [e0]) (xs := [x0]) (recordsFit := timing)
-      (timer := ⟨rfl, fun _ => hft, fun _ there _ _ is => by cases List.mem_singleton.mp there; cases is⟩)
+      (timer := ⟨rfl, fun _ => hft⟩)
       (stillReopen := fun _ => by rw [hrow1, hr2eq]; exact keptIdleFields.reopen)
       (ordinary := by
         intro n tag u member impossible
