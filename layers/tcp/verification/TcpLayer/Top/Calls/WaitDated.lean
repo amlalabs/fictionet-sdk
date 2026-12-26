@@ -53,7 +53,7 @@ private theorem dated_of_event {c : CallsEv Msg} (resets : OwedResets [c])
     simp only [toHostLog, subLog] at inside ordered
     first
       | cases inside
-      | (split at inside <;> simp_all [Ev.time, Entry.time, CallsEv.time]; grind [StartsWait, Entry.time])
+      | (split at inside <;> simp_all [Ev.time, Entry.time, CallsEv.time] <;> grind [StartsWait, Entry.time])
 
 theorem wait_dated (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {before more : List TcpSettleEv}
     (split : l = before ++ more) (inside : x ∈ subLog nm (toHostLog (project more))) (is : x.ev = .entry e)
@@ -67,11 +67,11 @@ theorem wait_dated (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) 
   obtain ⟨c, ofC, here⟩ := mem_subLog_hostLog inside
   rcases TcpLayerReceiveGives.mem_project ofC with there | ⟨_, _, rfl⟩
   · obtain ⟨past, later, cut⟩ := List.append_of_mem ofC
-    rw [project_append, cut, subLog_hostLog_append, ← List.singleton_append, subLog_hostLog_append, List.map_append,
-      List.map_append] at ordered
+    rw [project_append, cut, ← List.singleton_append, subLog_hostLog_append, subLog_hostLog_append,
+      subLog_hostLog_append, List.map_append, List.map_append, List.map_append] at ordered
     exact ⟨c, there, dated_of_event (fun _ _ _ _ _ _ _ member => resets _ _ _ _ _ _ _ (by
       rw [project_append]; exact List.mem_append_right _ (List.mem_singleton.mp member ▸ ofC)))
-      (List.pairwise_append.mp (List.pairwise_append.mp ordered).2.1).1 here is starts⟩
+      (List.pairwise_append.mp (List.pairwise_append.mp (List.pairwise_append.mp ordered).2.1).2.1).1 here is starts⟩
   · cases here
 
 #print axioms wait_dated

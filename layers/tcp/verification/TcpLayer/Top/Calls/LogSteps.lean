@@ -47,15 +47,19 @@ def callSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) : Host
 theorem callSteps_onlyAborts (q : HostQ) (t : Nat) (x : HostA) : OnlyAborts (callSteps mem s q t x) := by
   obtain ⟨c, data⟩ := q
   cases c with
-  | OpenActive => unfold callSteps openActiveSteps; only_aborts; exact .reset _
-  | OpenPassive => unfold callSteps openPassiveSteps; only_aborts; exact .reset _
+  | OpenActive at_ la lp ra rp =>
+    change OnlyAborts (openActiveSteps mem s at_ la lp ra rp data t x)
+    unfold openActiveSteps; only_aborts; exact .reset _
+  | OpenPassive at_ port bound =>
+    change OnlyAborts (openPassiveSteps mem s at_ port bound data t x)
+    unfold openPassiveSteps; only_aborts; exact .reset _
   | SendWritten => exact .send _ _ _ _ _
   | ReceiveRead => exact .receive _ _ _
   | Close => exact .close _ _ _
   | Release => exact .release _ _ _
   | Abort => exact .abort _ _ _
-  | Status => unfold callSteps statusSteps; only_aborts
-  | Set => unfold callSteps setSteps; only_aborts
+  | Status nm => change OnlyAborts (statusSteps nm data t x); unfold statusSteps; only_aborts
+  | Set nm setting => change OnlyAborts (setSteps nm setting data t x); unfold setSteps; only_aborts
 
 /-- The step of a settlement: whether it cleared the row, and whether the row owed a reset. -/
 def settleSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) : Bool → List TcpSettleEv
@@ -106,9 +110,10 @@ theorem hostSteps_onlyAborts (q : TcpSettleCall) (a : TcpSettleAnswer) :
   · exact .nil
   · exact .nil
   · exact .nil
-  · unfold hostSteps settleSteps
+  · change OnlyAborts (project (settleSteps mem s at_ did))
+    unfold settleSteps
     repeat' split
-    all_goals first | exact .nil | exact .one rfl
+    all_goals first | exact .nil | exact OnlyAborts.one (e := .flushAbort _ _) rfl
   · exact .nil
   · exact .nil
   · exact .nil
@@ -201,7 +206,8 @@ theorem TcpRel.host_steps (rel : TcpRel mem laws config key cookieKey deviceMtu 
     dsimp only [tcpHostApiWithSettleOn] at run
     rw [made, bind_ok] at run
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    simpa only [hostSteps, settleSteps_of event] using after
+    rw [show hostSteps mem s now (.inr (.inl at_)) (.inr (.inl did)) = [e] from settleSteps_of event]
+    exact after
   · obtain ⟨kept, hBase, base⟩ := rel
     obtain ⟨p, next, made, after, timed, onTime⟩ := pull_core_plus now base.1
     have clock : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (project l) now =

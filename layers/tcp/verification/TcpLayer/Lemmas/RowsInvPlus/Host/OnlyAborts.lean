@@ -16,14 +16,15 @@ namespace TcpLayerTopRowsInvPlus
 
 variable {Message : Type}
 
-/-- A segment sent, or one that the layer below put off: the time without an answer counts from such an entry. -/
-def ofSegment : Ev Message → Bool
-  | .entry (.sent ..) | .entry (.lowerDeferred ..) => true
+/-- A segment sent, or one that the layer below put off, or the end of a connection whose time without an answer is
+over. -/
+def ofPoll : Ev Message → Bool
+  | .entry (.sent ..) | .entry (.lowerDeferred ..) | .entry (.wire (.closed _ .timeout)) => true
   | _ => false
 
 /-- The event puts no such entry on a record, or it is an ABORT of the user. -/
 def onlyAborts : CallsEv Message → Bool
-  | .host (.conn _ x) => !ofSegment x.ev
+  | .host (.conn _ x) => !ofPoll x.ev
   | .connRstOwe .. | .unsentSeg .. | .pathLimited .. | .keepAliveAbortOwe .. => false
   | _ => true
 
@@ -35,7 +36,7 @@ theorem OnlyAborts.append {es more : List (CallsEv Message)} (first : OnlyAborts
 
 /-- Where a segment is on the record, so is the ABORT of the user. -/
 theorem OnlyAborts.aborted {es : List (CallsEv Message)} (sends : OnlyAborts es) {nm : Nat} {x : Tagged Message}
-    (there : .conn nm x ∈ toHostLog es) (is : ofSegment x.ev = true) :
+    (there : .conn nm x ∈ toHostLog es) (is : ofPoll x.ev = true) :
     ∃ y t, .conn nm y ∈ toHostLog es ∧ y.ev = .entry (.user t .abort) := by
   obtain ⟨e, among, there⟩ : ∃ e ∈ es, .conn nm x ∈ toHostLog [e] := by
     induction es with

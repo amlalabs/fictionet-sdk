@@ -36,7 +36,7 @@ theorem entry_on_record (rel : TcpRel mem laws config key cookieKey deviceMtu s 
       fun ⟨y, m, same⟩ => is y m same)
   rcases TcpLayerTopTimersTickReads.mem_entries inside with there | again | ⟨t, bytes, o, is⟩
   · exact onRecord there fun y m same => own y m (Ev.entry.inj same)
-  · obtain ⟨x, mem, is⟩ := onRecord again nofun
+  · obtain ⟨x, mem, is⟩ := onRecord again fun _ _ same => by cases same
     exact (not_rebuilt rel opened (Uniq.mem_subLog mem) _ is).elim
   · exact (whole t bytes o is).elim
 

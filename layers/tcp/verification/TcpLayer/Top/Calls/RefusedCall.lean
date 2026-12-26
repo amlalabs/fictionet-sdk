@@ -30,8 +30,8 @@ theorem TcpRel.of_refused (rel : TcpRel mem laws config key cookieKey deviceMtu 
         (h ++ [.above (.call (.inl q)), .up (.answer (.inl (.Refused err, out)))]) ∧
       r.At (r.clock log now) es ∧ OnTime r log es (r.clock log now) (r.clock log now) := by
   have rows : (stepped s now).rows = s.rows := by rw [stepped_eq]
-  obtain ⟨es, after, timed, onTime, -⟩ := OpenResolutionRelWithSettle.of_in_place now rel ((RowsKept.of_rows rows).taken (taken := 0)) fun lasting base names => ?_
-  · exact ⟨es, after, timed, onTime⟩
+  refine (OpenResolutionRelWithSettle.of_in_place now rel ((RowsKept.of_rows rows).taken (taken := 0))
+    fun lasting base names => ?_).imp fun _ ⟨after, timed, onTime, _⟩ => ⟨after, timed, onTime⟩
   obtain ⟨cs, reads, inv, notBefore, due, records⟩ := base.witness_records
   obtain ⟨after, timed, onTime, reads1, inv1, notBefore1, due1⟩ :=
     tcpTopRel_snoc_hostRefused_with (s' := stepped s now) base.toRel reads inv notBefore due now

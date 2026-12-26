@@ -118,6 +118,47 @@ theorem unanswered : ¬ TcpLayerTopInv.PeerAnswered (subLog nm log) := fun answe
 
 include stays
 
+/-- Its entries are those of a connection that is `Alone`. -/
+theorem alone_of_unheard (off : TcpLayerTopInv.HeardFirst (subLog nm log)) {k : Nat} {c : Inc Message}
+    (at_ : (cs nm)[k]? = some c) : ∀ e ∈ entries c.log, Alone e := by
+  have putOff := off.resolve_right (unanswered reads named unheard)
+  obtain ⟨_, -, -, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c (List.mem_of_getElem? at_)
+  intro e inside
+  obtain ⟨x, mem, is⟩ := entry_of_unheard reads named unheard at_ inside
+  have heard := unheard x mem
+  have left := stays x mem
+  have shape := trace.1 e inside
+  rw [is] at heard left
+  cases e with
+  | wire w => cases w <;> trivial
+  | user t call => simpa [UserLeft, Alone, not_or] using left
+  | lowerDeferred t y syn => cases syn <;> first | rfl | exact (putOff x mem t y is).elim
+  | received | icmp | reclaimed => first | exact heard trivial | exact left trivial
+  | optionReset =>
+    have own := (reads.1 nm named).2.2.2.2.2.1 ▸ List.mem_map.mpr ⟨x, mem, is⟩
+    obtain ⟨_, log, own⟩ := List.mem_flatten.mp own
+    obtain ⟨c, inside, rfl⟩ := List.mem_map.mp log
+    obtain ⟨_, -, ok, -⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c inside
+    exact ok _ own
+  | _ => trivial
+
+/-- TCP ended it only by a timeout. -/
+theorem closed_by_timeout (off : TcpLayerTopInv.HeardFirst (subLog nm log)) {x : Tagged Message}
+    (inside : x ∈ subLog nm log) {t : Nat} {cause : CloseCause} (is : x.ev = .entry (.wire (.closed t cause))) :
+    cause = .timeout := by
+  have own := (reads.1 nm named).2.2.2.2.2.1 ▸ List.mem_map.mpr ⟨x, inside, is⟩
+  obtain ⟨_, log_, own⟩ := List.mem_flatten.mp own
+  obtain ⟨c, member, rfl⟩ := List.mem_map.mp log_
+  obtain ⟨k, at_⟩ := List.mem_iff_getElem?.mp member
+  obtain ⟨_, -, -, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c member
+  rw [not_reopened reads named unheard at_] at trace
+  obtain ⟨pre, post, split⟩ := List.append_of_mem (mem_entries (.inl rfl) (List.mem_append_right c.carried own))
+  change entries c.log = _ at split
+  have alone := alone_of_unheard reads named unheard stays off at_
+  rw [split] at trace alone
+  exact (closed_alone trace (fun e there => alone e (List.mem_append_left _ there)) fun passive same =>
+    no_hard_icmp reads unheard x inside t passive (same ▸ is)).1
+
 /-- **A connection that heard nothing and is over has timed out**, a millisecond over three minutes after one of its
 segments, or when the time that the program set for it has passed since one. -/
 theorem over_unheard (off : TcpLayerTopInv.HeardFirst (subLog nm log)) {k : Nat} {c : Inc Message}
@@ -125,30 +166,11 @@ theorem over_unheard (off : TcpLayerTopInv.HeardFirst (subLog nm log)) {k : Nat}
     ∃ pre t post, entries c.log = pre ++ .wire (.closed t .timeout) :: post ∧
       ∃ e ∈ pre, StartsWait e ∧
         (e.time + 180001 ≤ t ∨ ∃ ms, userTimeoutNow pre = some ms ∧ e.time + ms ≤ t) := by
-  have putOff := off.resolve_right (unanswered reads named unheard)
   obtain ⟨_, -, -, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c (List.mem_of_getElem? at_)
   rw [not_reopened reads named unheard at_] at trace
-  have recorded {e : Entry Message} (inside : e ∈ entries c.log) := entry_of_unheard reads named unheard at_ inside
-  refine over_alone trace (fun e inside => ?_) (fun t passive inside => ?_) over
-  · obtain ⟨x, mem, is⟩ := recorded inside
-    have heard := unheard x mem
-    have left := stays x mem
-    have shape := trace.1 e inside
-    rw [is] at heard left
-    cases e with
-    | wire w => cases w <;> trivial
-    | user t call => simpa [UserLeft, Alone, not_or] using left
-    | lowerDeferred t y syn => cases syn <;> first | rfl | exact (putOff x mem t y is).elim
-    | received | icmp | reclaimed => first | exact heard trivial | exact left trivial
-    | optionReset =>
-      have own := (reads.1 nm named).2.2.2.2.2.1 ▸ List.mem_map.mpr ⟨x, mem, is⟩
-      obtain ⟨_, log, own⟩ := List.mem_flatten.mp own
-      obtain ⟨c, inside, rfl⟩ := List.mem_map.mp log
-      obtain ⟨_, -, ok, -⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c inside
-      exact ok _ own
-    | _ => trivial
-  · obtain ⟨x, mem, is⟩ := recorded inside
-    exact no_hard_icmp reads unheard x mem t passive is
+  refine over_alone trace (alone_of_unheard reads named unheard stays off at_) (fun t passive inside => ?_) over
+  obtain ⟨x, mem, is⟩ := entry_of_unheard reads named unheard at_ inside
+  exact no_hard_icmp reads unheard x mem t passive is
 
 #print axioms over_unheard
 #print axioms proto_unheard

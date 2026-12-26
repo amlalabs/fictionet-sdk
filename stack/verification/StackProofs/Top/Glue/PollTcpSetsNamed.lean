@@ -62,18 +62,25 @@ private theorem opened_sets_kept {who : TcpName} {call : TcpHostCall} {data : Sl
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref two.entries = ok es)
     (here : es[who.row]? = some e) (inUse : e.state = .Named) (opened : e.opened = some who.generation) :
     SetsKept tcp (pre ++ [(.inl (call, data), .inl (.Named who, octets))] ++ post) two := by
-  refine ⟨fun c mem nm setting data is => ?_, List.pairwise_of_forall_mem_list fun c mem d there ⟨_, _, _, is⟩ _ _ asked => ?_⟩
-  rcases List.mem_append.mp mem with mem | mem
-  · rcases List.mem_append.mp mem with mem | mem
-    · exact ((before c mem).not_set _ _ _ is).elim
+  have unset : ∀ c ∈ pre ++ [(.inl (call, data), .inl (.Named who, octets))],
+      ¬ ∃ nm setting data, c.1 = .inl (.Set nm setting, data) := by
+    rintro c mem ⟨_, _, _, is⟩
+    rcases List.mem_append.mp mem with mem | mem
+    · exact (before c mem).not_set _ _ _ is
     · cases List.mem_singleton.mp mem
       cases is
       cases opens
-  · obtain ⟨_, _, rfl⟩ := later c mem
+  refine ⟨fun c mem nm setting data is => ?_, List.pairwise_append.mpr
+    ⟨List.pairwise_of_forall_mem_list fun c mem _ _ is => (unset c mem is).elim,
+      List.pairwise_of_forall_mem_list fun _ _ d there _ _ _ asked => ?_, fun c mem _ _ is => (unset c mem is).elim⟩⟩
+  · obtain ⟨_, _, rfl⟩ := later c ((List.mem_append.mp mem).resolve_left fun mem => unset c mem ⟨_, _, _, is⟩)
     cases is
-    exact ⟨fun ms is => tcpGiveChangedCalls_no_limit gave.choose_spec _ mem _ ms _ (by rw [is]),
+    exact ⟨fun ms is => tcpGiveChangedCalls_no_limit gave.choose_spec _
+      ((List.mem_append.mp mem).resolve_left fun mem => unset _ mem ⟨_, _, _, rfl⟩) _ ms _ (by rw [is]),
       es, e, read, here, inUse, opened⟩
-  · sorry
+  · obtain ⟨_, _, rfl⟩ := later d there
+    cases asked
+    rfl
 
 variable (entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)

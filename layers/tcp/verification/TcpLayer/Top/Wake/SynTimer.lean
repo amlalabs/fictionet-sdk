@@ -51,8 +51,8 @@ theorem wake_by_syn (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     · exact (TcpLayerLate.timeout_grows (cap := 60000) rfl (by decide) (by decide) (by decide) trace.2.2.2.2.2.2.2.2.1 young).2 _
   · obtain ⟨_, there⟩ := List.exists_mem_of_ne_nil _ sent
     obtain ⟨among, syn⟩ := List.mem_filter.mp there
-    obtain ⟨x, there, rfl⟩ := List.mem_map.mp among
-    obtain ⟨iss, -, waits⟩ := TcpLayerLate.syn_waits trace.events_ok young there syn
+    obtain ⟨x, went, rfl⟩ := List.mem_map.mp among
+    obtain ⟨iss, -, waits⟩ := TcpLayerLate.syn_waits trace.events_ok young went syn
     exact .inr ((wake_by_expired rel run reads named now_ live answered waits first took later).imp_right
       (.imp_right fun stopped => ⟨_, iss, waits, stopped⟩))
 
