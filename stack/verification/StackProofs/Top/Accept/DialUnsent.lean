@@ -7,7 +7,7 @@ import StackProofs.Top.Accept.FinalOpenSyns
 interface does not show the source or tests it (`source_unsent`); or no route leads to the remote, which is on no network of
 the source then (`no_hop_unsent`); or the next hop was asked for.
 
-NOT PROVED: `PublicReached.assigned6`, which `put_off_held` reads, and `waiting_hop6_asked`. -/
+NOT PROVED: `waiting_hop6_asked`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open FictionetSpec.Ip FictionetSpec.Ip.Host TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

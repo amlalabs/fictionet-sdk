@@ -12,9 +12,7 @@ import TcpLayer.Top.Calls.AnswerNow
 `stream_at_rest`: the field `stream` of `NothingLeft` with no frame refused. The answer is on the record of the dial
 (`Stood.answer_held`). After the answer to its SYN alone, a dial that the program gave octets may send at once
 (`TcpTop.Answers.text_free`), so in a stack at rest it is held (`connections_at_rest`), or it sent text: the first octets
-that the program gave (`Stood.given`), in a frame or lost (`lost_text`).
-
-NOT PROVED: `PublicReached.assigned6`, which `put_off_held` reads. -/
+that the program gave (`Stood.given`), in a frame or lost (`lost_text`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

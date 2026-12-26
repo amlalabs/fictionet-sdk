@@ -16,9 +16,7 @@ import TcpLayer.Top.Wake.PutOffWakes
 polls that may have left data waiting are those the program made, and one more, not before the clock of the stack, with
 the records as they are: a question for the next poll counts as one. From it come `PollDoes.late` for a poll in which the
 device took every frame (`Stood.late`) and `WakesFor.late` (`CallRan.wakeLate`). Each arm of `Late` has a file of its own;
-what TCP has to send and is late was put off, and what was put off is held.
-
-NOT PROVED: `PublicReached.assigned6`, which `put_off_held` reads. -/
+what TCP has to send and is late was put off, and what was put off is held. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

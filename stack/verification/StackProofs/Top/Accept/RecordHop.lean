@@ -38,14 +38,14 @@ theorem _root_.StackGlue.Poll.PublicReached.record_hop6 {p : PublicProfile} {sta
     (reached : PublicReached p state m) {view : IpHostView}
     (reads : IpReads (ipMem p.R p.MB) state.ifaceState.stack.ip view) :
     ∃ st, ControlRun m.base.ipCfg (ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart) m.ipLog st ∧
-      ∀ source : U128, (st.hostConfig m.base.ipCfg).own6 (natBytes 16 source.val) = view.holds6 source ∧
+      IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix m.ipLog st ∧ ∀ source : U128, (st.hostConfig m.base.ipCfg).own6 (natBytes 16 source.val) = view.holds6 source ∧
         ∀ (clock : U64) (destination : U128) (tos : Nat), match view.nextHop6 clock destination with
           | some hop => OrderedFirstHopWithStatic (st.hostConfig m.base.ipCfg) st.routes4 st.routes6 st.q.paths clock.val
               ⟨true, natBytes 16 source.val, natBytes 16 destination.val, tos⟩ (natBytes 16 hop.val)
           | none => ¬ ∃ hop, OrderedFirstHopWithStatic (st.hostConfig m.base.ipCfg) st.routes4 st.routes6 st.q.paths clock.val
               ⟨true, natBytes 16 source.val, natBytes 16 destination.val, tos⟩ hop := by
   obtain ⟨_, _, _, _, _, st, at_⟩ := reached.ipRel.1
-  refine ⟨st, (at_.control reached.covered).control, fun source => ?_⟩
+  refine ⟨st, (at_.control reached.covered).control, at_.runsInit, fun source => ?_⟩
   rw [at_.hostConfig_eq, at_.routes4Eq, at_.routes6Eq]
   exact ⟨at_.inv.routed.record_holds6 reads source, fun clock destination =>
     at_.inv.routed.record_hop6 at_.clean6 reads clock _ destination⟩
