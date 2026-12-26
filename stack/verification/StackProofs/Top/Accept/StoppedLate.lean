@@ -26,7 +26,7 @@ theorem stopped_late (stood : Stood codeOffsets s n state m g r) (dialled : d �
   obtain ⟨cs, c, log, named, reads, now, -, y, stopped⟩ := stopped
   have calls : ∀ e ∈ entries log, ∀ t r2, e ≠ .user t (.setR2 r2) := by
     rintro _ inside t r2 rfl
-    obtain ⟨x, there, is⟩ := stood.dial_entry dialled named reads now inside nofun nofun
+    obtain ⟨x, there, is⟩ := stood.dial_entry dialled named reads now inside (by simp) (by simp)
     exact stood.with_.notLeft d dialled x there (is ▸ .inr (.inr (.inr ⟨r2, rfl⟩)))
   obtain ⟨member, rfl⟩ := TcpTop.open_now reads named now
   obtain ⟨e, inside, starts, late⟩ :=
