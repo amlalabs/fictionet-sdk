@@ -53,7 +53,7 @@ theorem tellsTcp_options_ok (program : ProgramOf o s before g r) {handle : socke
       hopLimit := hHL
       tos := hTos
       algorithm := hAlg
-      userTimeout := by rw [hTo]; cases asked.timeout <;> rfl
+      userTimeout := by rw [hTo]
       keepAlive := by rw [hKa]; cases asked.keep_alive <;> rfl }
   have hCallsAt := hCalls entry hAt
   refine ⟨hHeld, rfl, hHop, ?_, ?_⟩

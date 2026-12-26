@@ -195,8 +195,7 @@ theorem _root_.StackAccept.CallRan.inForce_poll_link {o : Offsets} {s : Settings
     {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
     {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
     {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
-    (c : CallRan o s n call m next seen entries calls items g r step) (poll : polls step.call = true)
-    (ethernet : s.medium = .Ethernet) :
+    (c : CallRan o s n call m next seen entries calls items g r step) (poll : polls step.call = true) :
     LinkNow s (r.and (recordsSeen seen items)) fun q =>
       match step.call with
       | .hardware (some address) true => q.station.hw = address.val.map _root_.Link.ofWire
@@ -222,7 +221,7 @@ theorem _root_.StackAccept.CallRan.inForce_of_poll_control {o : Offsets} {s : Se
     (control : IpNow s (r.and (recordsSeen seen items)) fun _ => True) :
     InForce s (r.and (recordsSeen seen items)) step where
   settings := c.inForce_poll_settings poll control
-  link := c.inForce_poll_link poll
+  link _ := c.inForce_poll_link poll
   link6 := fun ethernet _ => c.given6_at_return ethernet
 
 /-- `InForce` after a call that is no poll, when the records hold. -/

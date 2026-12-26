@@ -279,7 +279,7 @@ theorem tcp_options_written {asked : sockets.tcp.TcpOptions} {next : p.TcpTable}
   cases Option.some.inj (was.symm.trans was')
   exact ⟨old, settings, written _ (here old was) rfl,
     { ackDelay, timestamps, nagle, hopLimit, tos, algorithm
-      userTimeout := by rw [timeout]; cases asked.timeout <;> rfl
+      userTimeout := by rw [timeout]
       keepAlive := by rw [keepAlive]; cases asked.keep_alive <;> rfl }, sets⟩
 
 theorem TcpSocketOf.with_options {asked : sockets.tcp.TcpOptions} {settings : sockets.tcp.Settings}

@@ -19,8 +19,8 @@ open StackAcceptJoin
 theorem NothingLeft.of_refused {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRoom : Prop}
     {addressing : iface.Addressing} {clock : Int} (refused : noRoom) (link : LinkNow s r fun _ => True)
     (ip : IpNow s r fun _ => True) : NothingLeft o s r g noRoom addressing clock where
-  syns _ _ := ⟨.inr (.unsent (.refused refused)), fun _ _ _ _ => .inr (.unsent (.refused refused))⟩
-  stream _ _ _ _ _ _ _ := .inr (.inr (.refused refused))
+  syns _ _ := ⟨.inr (.unsent (.refused refused)), fun _ _ _ _ => .inr (.inr (.unsent (.refused refused)))⟩
+  stream _ _ _ _ _ _ _ := .inr (.inr (.inr (.refused refused)))
   connections _ := fun ⟨_, _, _, _, _, _, _, _, _, _, free⟩ => free (.refused refused)
   resets _ _ _ _ _ := .refused refused
   datagrams _ _ _ _ := .inr (.inl refused)
