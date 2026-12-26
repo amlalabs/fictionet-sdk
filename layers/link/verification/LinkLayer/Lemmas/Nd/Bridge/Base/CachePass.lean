@@ -165,7 +165,7 @@ theorem unsendable6_pass {place : Usize} (inside : place.val < 8) (pure : CacheP
   refine ⟨s', run, ?_⟩
   cases steps with
   | stays goes_on =>
-    refine { CachePass.refl pure le_rfl with others := fun _ _ => rfl, noop := fun _ => rfl, passed := ?_, active := ?_ }
+    refine { CachePass.refl (b := place.val) pure le_rfl with others := fun _ _ => rfl, noop := fun _ => rfl, passed := ?_, active := ?_ }
     · intro j other from_ below there held
       obtain rfl := at_place from_ below
       obtain rfl := Option.some.inj (read.symm.trans there)
@@ -209,7 +209,7 @@ theorem row_timers_pass {place : Usize} (inside : place.val < 8) (pure : CachePu
   have at_place {j : Nat} (from_ : place.val ≤ j) (below : j < place.val + 1) : j = place.val := by omega
   have member := List.mem_of_getElem? read
   by_cases held : row.address = 0#u128
-  · refine ⟨s, ite_eq_left held, { CachePass.refl pure le_rfl with others := fun _ _ => rfl, noop := fun _ => rfl, passed := ?_, active := ?_ }⟩
+  · refine ⟨s, ite_eq_left held, { CachePass.refl (b := place.val) pure le_rfl with others := fun _ _ => rfl, noop := fun _ => rfl, passed := ?_, active := ?_ }⟩
     all_goals
       first
         | intro j other from_ below there live
@@ -267,7 +267,7 @@ theorem row_timers_pass {place : Usize} (inside : place.val < 8) (pure : CachePu
       have can : CanSolicit s₁ := by
         refine CanSolicit.of_same ?_ timed.own_eq timed.own_len_eq
         by_contra cannot
-        refine quiet ⟨fun is => ?_, fun is => ?_, fun is => ?_⟩ <;> simp_all [out.1]
+        refine quiet ⟨?_, ?_, ?_⟩ <;> grind
       have sendable : ¬ LinkEffect.Unsendable s₁ s₁.now new' := fun u => can ⟨u.source, u.untested⟩
       rw [timed.now_eq, timed.retrans_ms_eq] at *
       tauto
