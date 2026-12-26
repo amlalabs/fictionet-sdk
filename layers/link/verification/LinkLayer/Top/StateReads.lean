@@ -45,6 +45,7 @@ structure EthernetReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
   mac : cs.address.mac = macOf s.address
   replies : cs.state.arp.owed = [] ↔ owedArps (owedFrames s) = []
   advertisements : cs.state.nd.owedNa = [] → owedNds (owedFrames s) = []
+  reports : s.owed_up_len.val = 0 → cs.state.nd.owedUp = []
   untimed : ∀ o ∈ cs.state.nd.own, o.validUntil = none
   own6 : ∀ a : U128, ip6Of a ∈ cs.state.nd.own.map (·.address) ↔
     ∃ o ∈ givenOwn s, o.address = a ∧ o.state ≠ .Duplicate
@@ -94,6 +95,7 @@ theorem reads_of_stateInv (inv : StateInv c s cs.state)
     obtain ⟨dropped, live, perm, _, rows⟩ := inv.owed_nd_rel
     rw [none_] at perm
     exact (forall₂_nil_iff rows).mp (List.append_eq_nil_iff.mp perm.symm.eq_nil).2
+  reports empty := by rw [inv.owed_up_eq, empty]; rfl
   untimed entry member := by
     rw [inv.own_eq] at member
     obtain ⟨o, -, read⟩ := List.mem_filterMap.mp member
