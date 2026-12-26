@@ -254,9 +254,11 @@ Kinds:
   segment for which there is no connection and no listener (one with RST too,
   which gets no reply anyway), one that a listener or a connection in
   SYN-SENT or SYN-RECEIVED would answer with a reset, and a SYN that would
-  get a cookie. Other segments are taken as always. A peer that sends again gets its reset then,
-  if the queue has a place; one that does not send again gets none. The rules
-  allow this by name (`controlOnly` in `RfcFormTcpCalls.lean`).
+  get a cookie. Every other segment is taken: one of a connection past
+  SYN-RECEIVED always, unless a timer has just ended that connection. A peer
+  that sends again gets its reset then, if the queue has a place; one that
+  does not send again gets none. The rules allow this by name (`controlOnly`
+  in `RfcFormTcpCalls.lean`).
 - **RFC 9293 3.10.7.1:** "An incoming segment not containing a RST causes a
   RST to be sent in response."
 - **Linux:** differs (v6.12, read, not run). `tcp_v4_rcv` and `tcp_v6_rcv`
