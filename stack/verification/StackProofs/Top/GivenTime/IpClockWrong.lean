@@ -89,7 +89,7 @@ private theorem route_owed {p : PublicProfile} {fresh : p.State} (start : Public
     {next : p.Iface} (ran : iface.InterfaceOf.set_routes fresh.ifaceState oneRoute = ok (answer, next)) :
     next.changed = true := by
   obtain ⟨list, listed, _, holds⟩ := (IpGiven.given_routes_of_spec oneRoute).2
-    (by simp [oneRoute, Slice.length]) (by simp [oneRoute, defaultRoute, IpGiven.RefusedGateway, IpGiven.GroupAddress4]; decide)
+    (by simp [oneRoute, Slice.length]) (by simp [oneRoute, defaultRoute, IpGiven.RefusedGateway]; decide)
   obtain ⟨addressing, addrs, _⟩ := StackEffect.iface_new_addresses start.ifaceNew
   rcases StackEffect.iface_set_routes_made ran with
     ⟨-, refused, -⟩ | ⟨-, _, _, _, _, _, _, changed, made, -, routed, same, rfl⟩

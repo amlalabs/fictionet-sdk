@@ -105,8 +105,8 @@ private theorem PublicCall.taken_routers {before after : p.State} (call : Public
   cases call <;> cases said
   case setRoutes ran =>
     intro r inside invalid
-    have refused := given_routes_of_refused.mpr (.inr ⟨r, inside, invalid⟩)
-    cases Library.ok_inj (refused.symm.trans ((set_routes_given ran).2.2 rfl))
+    exact (StackEffect.given_routes_of_taken ((set_routes_given ran).2.2 rfl)).2 r inside
+      ((refusedGateway_iff _).mpr invalid)
 
 /-- **After every public call** the two are the same again. -/
 theorem GivenHeld.step {before after : p.State} {call : PublicCall p before after} {o : Offsets} {s : Settings}

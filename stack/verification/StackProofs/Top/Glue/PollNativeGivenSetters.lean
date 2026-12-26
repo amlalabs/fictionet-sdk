@@ -225,7 +225,7 @@ theorem set_routes_refused {s next : iface.InterfaceOf R MB} {routes : Slice fic
 theorem refusedGateway_iff (a : fictionet_core.addresses.Address) :
     IpGiven.RefusedGateway a ↔ StackAccept.NotForRouters a := by
   cases a with
-  | V4 _ => simp [IpGiven.RefusedGateway, IpGiven.GroupAddress4, StackAccept.NotForRouters,
+  | V4 _ => simp [IpGiven.RefusedGateway, StackAccept.NotForRouters,
       StackAccept.isV6, StackAccept.valueOf]
   | V6 _ =>
     simp [IpGiven.RefusedGateway, StackAccept.NotForRouters, StackAccept.isV6, StackAccept.valueOf]
