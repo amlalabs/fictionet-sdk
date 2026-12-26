@@ -447,6 +447,7 @@ theorem connRst_step_rel_rstTx_of_tcb
       (fun _ _ _ _ _ _ _ same => by
         obtain ⟨-, -, -, rfl, -⟩ := CallsEv.connRstOwe.inj same
         simp [hact])
+      (fun _ _ _ _ _ _ _ same => nomatch same)
   have noActiveOpen : NoOpenOrTimer (toHostLog [ev]) :=
     NoOpenOrTimer.call (by intro _ _ _ _ _ _ equal; simp [ev] at equal)
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,

@@ -394,7 +394,7 @@ theorem lost_part1
       simp [ups, Machines.Calls.Ev.asUp]
     · change List.Forall₂ _ _ (es1.flatMap CallsEv.down)
       exact downOk
-  have lifecycle := size_reduction_keeps_lifecycle nm t limit.val inc.pair false tx more none
+  have lifecycle := size_reduction_keeps_lifecycle nm t limit.val (by omega) inc.pair false tx more none
   rw [sizeReductionTags_kept] at lifecycle
   have hostLogRead : toHostLog ((l ++ es) ++ es1) = toHostLog (l ++ es) ++
       (sizeReductionHostTags inc.pair t limit.val none).map (HostEv.conn nm) := by

@@ -11,6 +11,8 @@ them is in the log:
   forgets its estimate;
 * a resource manager's request to end a connection (RFC 6429 section 1): the host has no call
   that makes one;
+* a path that carries less than 48 octets for TCP, the least that IP lets a path be (RFC 791 section 3.2: 68 octets
+  with the IPv4 header), or a path MTU that a probe confirmed: the host sends no probe;
 * a SYN that reopens the connection of its own record from TIME-WAIT (RFC 9293 section 3.6.1,
   "MAY accept a new SYN segment from the remote TCP endpoint to reopen the connection"): this host
   gives the SYN to a listener, whose record starts with it, and the old record ends in CLOSED.
@@ -27,7 +29,8 @@ variable {Message : Type}
 
 /-- The entries that this host never logs. -/
 def neverLogged : Entry Message → Bool
-  | .wire (.closeRequested _) | .rttCleared _ | .reclaimed _ => true
+  | .wire (.closeRequested _) | .wire (.pathMtuConfirmed ..) | .rttCleared _ | .reclaimed _ => true
+  | .wire (.pathMtuReduced _ limit) => limit < 48
   | .received x _ => x.d.action == .reopen
   | _ => false
 
@@ -102,7 +105,8 @@ reset answers did not reopen the connection. -/
 theorem call {event : CallsEv Message}
     (own : ∀ nm tag e, event = .host (.conn nm tag) → tag.ev = .entry e → neverLogged e = false)
     (answered : ∀ t nm pair x m tx more, event = .connRstOwe t nm pair x m tx more →
-      x.d.action ≠ .reopen) :
+      x.d.action ≠ .reopen)
+    (carries : ∀ nm pair t limit tx more lost, event = .pathLimited nm pair t limit tx more lost → 48 ≤ limit) :
     OnlyLogged (toHostLog [event]) := by
   cases event with
   | host native =>
@@ -115,6 +119,10 @@ theorem call {event : CallsEv Message}
     rcases member with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases shape
     · exact neverLogged_received stays
     · rfl
+  | pathLimited _ _ _ limit _ _ lost =>
+    have carries := carries _ _ _ _ _ _ _ rfl
+    intro nm tag e member shape
+    cases lost <;> grind [toHostLog, neverLogged]
   | _ =>
     simp only [toHostLog, OnlyLogged]
     intro nm tag e member shape
@@ -135,31 +143,18 @@ theorem nothing_reclaimed (logged : OnlyLogged log) (nm : Nat) (tag : Tagged Mes
     (member : .conn nm tag ∈ log) : tag.ev ≠ .entry (.reclaimed t) :=
   fun shape => nomatch logged nm tag _ member shape
 
+theorem no_path_confirmed (logged : OnlyLogged log) (nm : Nat) (tag : Tagged Message) (t limit : Nat)
+    (member : .conn nm tag ∈ log) : tag.ev ≠ .entry (.wire (.pathMtuConfirmed t limit)) :=
+  fun shape => nomatch logged nm tag _ member shape
+
+theorem path_carries (logged : OnlyLogged log) (nm : Nat) (tag : Tagged Message) (t limit : Nat)
+    (member : .conn nm tag ∈ log) (shape : tag.ev = .entry (.wire (.pathMtuReduced t limit))) : 48 ≤ limit :=
+  Nat.le_of_not_lt (of_decide_eq_false (p := limit < 48) (logged nm tag _ member shape))
+
 theorem no_reopen (logged : OnlyLogged log) (nm : Nat) (tag : Tagged Message) (x : Rx) (m : RecvMore)
     (member : .conn nm tag ∈ log) (shape : tag.ev = .entry (.received x m)) : x.d.action ≠ .reopen :=
   beq_eq_false_iff_ne.mp (logged nm tag _ member shape)
 
 end OnlyLogged
-
-/-- The clause says exactly these four things. -/
-theorem onlyLogged_iff {log : List (HostEv Message)} : OnlyLogged log ↔
-    (∀ nm (tag : Tagged Message) t, .conn nm tag ∈ log → tag.ev ≠ .entry (.wire (.closeRequested t))) ∧
-    (∀ nm (tag : Tagged Message) t, .conn nm tag ∈ log → tag.ev ≠ .entry (.rttCleared t)) ∧
-    (∀ nm (tag : Tagged Message) t, .conn nm tag ∈ log → tag.ev ≠ .entry (.reclaimed t)) ∧
-    ∀ nm (tag : Tagged Message) x m, .conn nm tag ∈ log → tag.ev = .entry (.received x m) →
-      x.d.action ≠ .reopen := by
-  refine ⟨fun logged => ⟨logged.no_wire_close, logged.no_rtt_cleared, logged.nothing_reclaimed,
-      logged.no_reopen⟩,
-    fun ⟨closed, cleared, reclaimed, stays⟩ nm tag e member shape => ?_⟩
-  cases never : neverLogged e with
-  | false => rfl
-  | true =>
-    unfold neverLogged at never
-    split at never
-    · exact (closed nm tag _ member shape).elim
-    · exact (cleared nm tag _ member shape).elim
-    · exact (reclaimed nm tag _ member shape).elim
-    · exact (stays nm tag _ _ member shape (beq_iff_eq.mp never)).elim
-    · cases never
 
 end TcpLayerTopInv

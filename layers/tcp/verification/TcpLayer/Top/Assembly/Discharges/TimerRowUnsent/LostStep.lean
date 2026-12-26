@@ -387,7 +387,7 @@ theorem lost_unsent_step
         (HostEv.conn nm) := by
     rw [toHostLog_append L esB, hostLogB]
   have lifecycle :=
-    TcpLayerSizeRefusal.size_reduction_keeps_lifecycle nm t limit.val inc.pair true tx more none
+    TcpLayerSizeRefusal.size_reduction_keeps_lifecycle nm t limit.val (by omega) inc.pair true tx more none
   have hPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu S2 (L ++ esB)
       (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) :=
     ⟨keptB, clockB, queueB, ⟨cs2, hR_B, ⟨rowsB, P.records⟩, notBeforeB, dueB⟩,

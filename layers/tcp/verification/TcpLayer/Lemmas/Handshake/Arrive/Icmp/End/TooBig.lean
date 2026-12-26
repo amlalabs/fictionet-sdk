@@ -714,12 +714,12 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         exact clockedRel.only_logged.append
           (path_reduction_keeps_lifecycle (tcpErroredOf e) (slotRecordId at_ row) t
             (flooredLimit (reported.val - TcpLayerTopRowPathNative.rowIpHeader row))
-            incPath.pair current).1
+            (Nat.le_trans (by decide) (Nat.le_max_right _ _)) incPath.pair current).1
       · rw [reductionTailCallsLog]
         exact clockedRel.opened.append
           (path_reduction_keeps_lifecycle (tcpErroredOf e) (slotRecordId at_ row) t
             (flooredLimit (reported.val - TcpLayerTopRowPathNative.rowIpHeader row))
-            incPath.pair current).2
+            (Nat.le_trans (by decide) (Nat.le_max_right _ _)) incPath.pair current).2
     have tailRecords (vars : Option CongestionVars)
         (hvars : vars.isSome = true → established incPath.agreed incPath.proto = true)
         (oldRecords : TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) row incPath) :
