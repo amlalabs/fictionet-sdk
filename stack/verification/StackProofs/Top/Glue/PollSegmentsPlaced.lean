@@ -49,7 +49,7 @@ def OverNamed (mtu : Nat) (tx : Tx) (e : CallsEv fictionet_interface_datagrams.I
   ∃ limit, .sizeRefusal limit ∈ e.below ∧ limit < tx.bytes.length ∧ min mtu 552 ≤ limit + 20
 
 /-- `H` hands IP at most one SEND, and a limit that it takes for an IPv4 packet is one that the packet is over. -/
-def OneSend (mtu : Nat) {Bl Ab Ur Rf Q A : Type} (H : List (Calls.Ev Bl Ab (fictionet_interface_datagrams.IpSend U32 Unit) Ur
+def OneSend (mtu : Nat) {Bl Ab Rq Ur Rf Q A : Type} (H : List (Calls.Ev Bl Ab Rq Ur
     (fictionet_interface_datagrams.IpSend U32 Unit) Rf Q A fictionet_interface_datagrams.SendRefusal)) : Prop :=
   (downs H).length ≤ 1 ∧ ∀ most, .unsent (.TooLarge most) ∈ H → ∃ rq, .down (.request rq) ∈ H ∧ Over4 mtu rq most
 
@@ -72,7 +72,7 @@ variable {c : fictionet_layer_ip.Config} {l : _root_.Link.Calls.Config} {tcpLog 
 /-- Steps of the other layers alone. -/
 theorem SegmentsPlaced.of_none : SegmentsPlaced c l [] tcp ipLog linkLog :=
   ⟨fun _ here => (List.not_mem_nil here).elim, fun _ _ _ _ _ _ _ here => (List.not_mem_nil here).elim,
-    fun _ _ here => (List.not_mem_nil here).elim⟩
+    fun _ here => (List.not_mem_nil here).elim⟩
 
 theorem IpRefused.mono {why : StackBoundary.SendRefusal} {pair : Lookup.Pair HostForm.Address} {hop : List UInt8}
     (refused : IpRefused c ipLog why pair hop) (sub : ipLog ⊆ ipLog') : IpRefused c ipLog' why pair hop :=
@@ -139,7 +139,7 @@ private theorem ip_pairs {c : fictionet_layer_ip.Config} {e : IpNativeRoutedEv} 
         | rfl
         | exact congrArg List.length (no_hop _)
     | configuredReconfig6 e =>
-      obtain ⟨⟨-, -, -, ⟨_, rfl, -⟩ | ⟨_, rfl, -⟩⟩, -⟩ := step <;> rfl
+      obtain ⟨⟨-, -, -, -, ⟨_, rfl, -⟩ | ⟨_, rfl, -⟩⟩, -⟩ := step <;> rfl
     | _ => rfl
   | routedRedirect4 _ k => cases k <;> rfl
   | _ => rfl
@@ -253,9 +253,10 @@ private theorem down_of_error {e : CallsEv fictionet_interface_datagrams.IcmpMes
 
 /-- **One native step** places the segments of its own: `xs` crossed each layer, joined as in the stack, IP was asked for
 at most one SEND, and a SEND that TCP asked for without octets got its error. -/
-theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Config} {l : _root_.Link.Calls.Config} {tcpLog : List TcpSettleEv}
-    {ipLog : List IpNativeRoutedEv} {linkLog : List LinkConfigEv} {tcp doneTcp : List LayerEvSettle} {ip doneIp : List (Calls.Ev ..)}
-    {link doneLink : List (Calls.Ev ..)} {udp : List (Calls.Ev _ Ab Rq Ur _ _ Q A _)} {H : List (Calls.Ev ..)} {num : layer.Routed _} {n₁ n₂ : U8}
+theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Config} {l : _root_.Link.Calls.Config}
+    {tcpLog : List TcpSettleEv} {ipLog : List IpNativeRoutedEv} {linkLog : List LinkConfigEv}
+    {tcp doneTcp : List LayerEvSettle} {ip doneIp : List (Calls.Ev ..)} {link doneLink : List (Calls.Ev ..)}
+    {udp : List (Calls.Ev _ Ab Rq Ur _ _ Q A _)} {H : List (Calls.Ev ..)} {num : layer.Routed _} {n₁ n₂ : U8}
     {ci : _ → Bool} {ai : _ → Bool}
     (tcpBelow : (project tcpLog).flatMap CallsEv.below = tookBelow TcpLayerTopJoin.tcpReadingWithSettle doneTcp tcp)
     (tcpDown : List.Forall₂ tcpReading.down (downs tcp) ((project tcpLog).flatMap CallsEv.down))
@@ -271,8 +272,10 @@ theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Con
     (answered : ∀ asked, .down (.request asked) ∈ tcp → ∃ why, .unsent why ∈ tcp)
     (one : NoUnitAbove ip ∨ OneSend c.mtu.val H) : SegmentsPlaced c l tcpLog tcp ipLog linkLog := by
   have handed {x} (crossed : x ∈ downs tcp) : (x.lift layer.PairRefusal.Refused).asked ∈ aboves ip := by
-    have there := List.mem_map_of_mem (f := Item.asked) (merged.downs_first.subset (List.mem_map_of_mem crossed))
-    rw [← upper.down, aboves_unlesson] at there
+    have there : (x.lift layer.PairRefusal.Refused).asked ∈ aboves (unlesson ci ai ip) := by
+      rw [upper.down]
+      exact List.mem_map_of_mem (merged.downs_first.subset (List.mem_map_of_mem crossed))
+    rw [aboves_unlesson] at there
     exact List.mem_of_mem_filter there
   have item {e d} (here : e ∈ project tcpLog) (down : d ∈ e.down) :
       ∃ x ∈ downs tcp, tcpReading.down x d ∧ OneSend c.mtu.val H := by
@@ -284,7 +287,7 @@ theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Con
     | refusal => cases d <;> exact read.elim
   have lone {x y} (crossed : x ∈ downs tcp) (one : (downs H).length ≤ 1) (there : y ∈ downs H) :
       x.lift layer.PairRefusal.Refused = y := by
-    have same := merged.downs_first.subset (List.mem_map_of_mem crossed)
+    have same : x.lift _ ∈ downs H := merged.downs_first.subset (List.mem_map_of_mem crossed)
     obtain ⟨j, is⟩ := List.length_eq_one_iff.mp (Nat.le_antisymm one (List.length_pos_of_mem there))
     rw [is, List.mem_singleton] at same there
     exact same.trans there.symm
@@ -297,7 +300,10 @@ theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Con
     · cases x with
       | never f => exact ⟨f, mem_came_never.mp came_, is⟩
       | record r => rcases error with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rcases r with (_ | _) | _ <;> cases is
-    all_goals subst no; rcases error with ⟨_, no⟩ | ⟨_, no⟩ <;> cases no
+    · cases no
+    · cases no
+    · cases no
+      rcases error with ⟨_, no⟩ | ⟨_, no⟩ <;> cases no
   -- What IP has on record of a segment that TCP has as refused by the link.
   have refusal {e d} {b : HostCalls.CallsBelow _} (here : e ∈ project tcpLog) (down : d ∈ e.down) (told : b ∈ e.below)
       (error : ∃ why, b = .sendError why) :
@@ -329,16 +335,20 @@ theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Con
       obtain ⟨w, there, _, is⟩ := (mem_tookAbove (given above)).resolve_right nofun
       cases w with
       | request rq =>
-        cases is <;> have := asked (by rw [aboves_unlesson]; exact List.mem_filter.mpr ⟨there, rfl⟩) <;>
-          cases x <;> cases this <;> exact ⟨_, rfl, rfl⟩
+        cases is
+        have := asked (by rw [aboves_unlesson]; exact List.mem_filter.mpr ⟨there, rfl⟩)
+        cases x <;> cases this
+        exact ⟨_, rfl, rfl⟩
       | unit rq octets =>
-        cases is <;> have := asked (by rw [aboves_unlesson]; exact List.mem_filter.mpr ⟨there, rfl⟩) <;>
-          cases x <;> cases this <;> exact ⟨_, _, rfl, rfl⟩
+        cases is
+        have := asked (by rw [aboves_unlesson]; exact List.mem_filter.mpr ⟨there, rfl⟩)
+        cases x <;> cases this
+        exact ⟨_, _, rfl, rfl⟩
       | refusal why => rcases why with ((_ | _) | _) | _ <;> cases is
       | call q => cases q <;> (try rename_i a; cases a) <;> cases is
   constructor
   · intro e here d down
-    obtain ⟨x, crossed, read, most⟩ := item here down
+    obtain ⟨x, crossed, read, most, -⟩ := item here down
     cases x with
     | unit asked octets => exact ⟨asked, octets, crossed, read⟩
     | refusal => cases d <;> exact read.elim
@@ -356,7 +366,7 @@ theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Con
       omega
   · intro nm pair tx more lost r why here reads own
     obtain ⟨x, read, f, is, e, ran, up, request, -⟩ :=
-      refusal here (List.mem_singleton_self _) (List.mem_singleton_self _) (.inl ⟨_, reads⟩)
+      refusal here (List.mem_singleton_self _) (List.mem_singleton_self _) ⟨_, reads⟩
     obtain rfl : RfcFormIpReading.ipSendRefusalOf f = why := by rw [reads] at is; cases f <;> cases is <;> rfl
     obtain ⟨_, _, step⟩ := ipSteps e ran
     obtain ⟨req, hop, bytes, tos, above, down, below⟩ := step.link_refused own up

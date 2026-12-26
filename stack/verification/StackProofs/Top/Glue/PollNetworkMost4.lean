@@ -1,6 +1,8 @@
 import IpLayer.Top.HeaderMost4
 import IpLayer.Top.Pads
+import IpLayer.Top.Rfc.PreparedRefusal
 import LinkLayer.Top.HeaderMost4
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
 import StackProofs.Top.Glue.PollNetTraceWrapBehind
 import StackProofs.Top.Glue.PollPublicPollJoinStill
@@ -31,7 +33,8 @@ theorem PublicReached.network_most4 (reached : PublicReached p state m) {lower n
     rcases reached.lower.lower with staged | still
     · exact staged.ip
     · exact still.ip
-  change layer.Chain.Insts.Fictionet_coreLayerLayer.header _ _ _ _ _ lower request = _ at run
+  change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipStill p.R p.MB) (ipStill p.R p.MB).LayerInst
+    StackDriven.Prepare.linkTakes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns p.R p.MB) lower request = _ at run
   unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through at run
   obtain ⟨⟨_, _, _⟩, run, same⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at same
@@ -48,7 +51,7 @@ theorem PublicReached.network_most4 (reached : PublicReached p state m) {lower n
   | Never =>
     cases (Prod.mk.inj (Library.ok_inj run)).1
     rw [← at_.mtu_eq_base]
-    exact at_.inv.header_most4 at_.aged (at_.mtu_eq_base ▸ IpLayerTop.ipNativeRoutedRuns_floor4 at_.runsInit) ready four
+    exact at_.inv.routed.header_most4 at_.aged (at_.mtu_eq_base ▸ IpLayerTop.ipNativeRoutedRuns_floor4 at_.runsInit) ready four
   | Now head =>
     obtain ⟨⟨answer, _⟩, linked, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
@@ -65,7 +68,7 @@ theorem PublicReached.network_most4 (reached : PublicReached p state m) {lower n
         (ipMem p.R p.MB) _ why head.len = _ at forward
       cases why with
       | TooLarge limit =>
-        obtain ⟨_, again, less⟩ := prepared_size_refusal_rfc (ipMem p.R p.MB) lower.upper limit head.len
+        obtain ⟨_, again, less⟩ := IpLayerTop.prepared_size_refusal_rfc (ipMem p.R p.MB) lower.upper limit head.len
         cases Library.ok_inj (again.symm.trans forward)
         obtain ⟨to_, four⟩ := four
         obtain ⟨rfl, over⟩ := LinkLayerTop.header_most4
@@ -75,7 +78,7 @@ theorem PublicReached.network_most4 (reached : PublicReached p state m) {lower n
         have mtu := reached.link_device_mtu
         have least := (nativeConfigOk_mtu4_ge_68 at_.inv.cfgOk).1
         have := m.base.ipMtu
-        have := at_.mtu_eq_base
+        have := congrArg UScalar.val at_.mtu_eq_base
         unfold FictionetSpec.Ip.Host.RefusedPayloadLimit at less
         rw [link, mtu] at less over
         omega

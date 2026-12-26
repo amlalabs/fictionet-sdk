@@ -4,6 +4,7 @@ import IpLayer.Top.HeaderSizes
 import IpLayer.Top.PathFloor
 import StackProofs.Top.Accept.ReadsStored
 import StackProofs.Top.Control.PublicRecord
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 
 /-! # The path MTU that the stack answers
@@ -55,7 +56,7 @@ theorem pathMtu_reads (reached : PublicReached p state m) (ip : s.ip = m.base.ip
   unfold Stack.path_mtu
   cases to_ with
   | V4 a =>
-    obtain ⟨payload, read, takes⟩ := inv.payload_limit4 at_.aged (destination := core.num.U32.from_be_bytes a)
+    obtain ⟨payload, read, takes⟩ := inv.routed.payload_limit4 at_.aged (destination := core.num.U32.from_be_bytes a)
     have small := inv.pmax.payload4
     have less := IpLayerPmtu.payload_max4_le read
     obtain ⟨mtu, added, is_⟩ := Library.ok_of_spec (U32.add_spec (x := payload)

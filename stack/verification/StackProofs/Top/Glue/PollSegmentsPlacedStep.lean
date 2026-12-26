@@ -27,7 +27,8 @@ private theorem flatMap_project {C : Type} (f : CallsEv fictionet_interface_data
 variable {p : PublicProfile} {m : PublicModel p}
 
 /-- **What one step adds** to the records of a reached state places its segments. -/
-theorem PublicCrossed.segments_placed (crossed : PublicCrossed p m) {linkLog link ipLog ip tcpLog tcp H udp}
+theorem PublicCrossed.segments_placed (crossed : PublicCrossed p m) {Q A : Type} {linkLog link ipLog ip tcpLog tcp H}
+    {udp : List (PollUdpEv Q A)}
     (linkKept : Kept m.base.link.r₁ _root_.Link.Calls.linkReading (m.linkLog ++ linkLog) (m.linkEvents ++ link))
     (ipKept : Kept (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) RfcFormIpReading.ipReading
       (m.ipLog ++ ipLog) (m.ipEvents ++ ip))
@@ -45,8 +46,8 @@ theorem PublicCrossed.segments_placed (crossed : PublicCrossed p m) {linkLog lin
   obtain ⟨-, linkAbove, linkUp, -⟩ := linkWas.step linkKept
   obtain ⟨_, ipRuns⟩ := ipKept.allowed
   obtain ⟨_, linkRuns⟩ := linkKept.allowed
-  refine .of_step ((flatMap_project _ (fun _ _ => rfl) _).trans tcpBelow)
-    ((flatMap_project _ (fun _ _ => rfl) tcpLog).symm ▸ tcpDown) (fun e here => ?_) (fun e here => ?_)
+  refine .of_step ((flatMap_project CallsEv.below (fun _ _ => rfl) tcpLog).trans tcpBelow)
+    ((flatMap_project CallsEv.down (fun _ _ => rfl) tcpLog).symm ▸ tcpDown) (fun e here => ?_) (fun e here => ?_)
     ipBelow ipAbove ipUp ipDown linkAbove linkUp lower upper merged answered one
   · obtain ⟨_, _, _, _, step⟩ := LinkMtu.runs_mem ipRuns (List.mem_append_right _ here)
     exact ⟨_, _, step⟩
