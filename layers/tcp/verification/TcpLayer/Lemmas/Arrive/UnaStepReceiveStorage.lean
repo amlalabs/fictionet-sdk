@@ -165,9 +165,10 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
     have pre := (handshake edge).trans (coldAndCong cong)
     have inFlight : AckStorageFrame full (base tracked sendBuf) (TcpEffect.advanceUnaInFlight before) := pre
     match timer with
-    | .set (set_ok := step) .. =>
-      exact finish (inFlight.trans (set_retransmit_storage_frame iR iM eR eM full _ _ _ step))
-        issNext startRun endRun acked buffer flightAck
+    | .set (self3 := set) (set_ok := step) .. =>
+      have timerFrame : AckStorageFrame full (base tracked sendBuf) { set with changed := true } :=
+        inFlight.trans (set_retransmit_storage_frame iR iM eR eM full _ set _ step)
+      exact finish timerFrame issNext startRun endRun acked buffer flightAck
 
 theorem advance_una_inner_waiter (row next : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (eceBlock : Bool)
