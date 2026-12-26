@@ -34,9 +34,11 @@ private theorem asks_for {network len tos hop} {request : fictionet_interface_da
   obtain ⟨⟨_, _⟩, named, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain rfl := Library.ok_inj ran
-  refine ⟨fun four => ?_, rfl, lives⟩
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((TcpEffect.addresses_of_v4 _ _).symm.trans (four ▸ named))
-  exact ⟨rfl, rfl⟩
+  refine ⟨fun four => ?_, fun six => ?_, rfl, rfl, lives⟩
+  · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((TcpEffect.addresses_of_v4 _ _).symm.trans (four ▸ named))
+    exact ⟨rfl, rfl⟩
+  · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((TcpEffect.addresses_of_v6 _ _).symm.trans (six ▸ named))
+    exact ⟨rfl, rfl⟩
 
 /-- **`prepare` offers a segment** from and to the addresses its header names, with the octet it names. -/
 theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

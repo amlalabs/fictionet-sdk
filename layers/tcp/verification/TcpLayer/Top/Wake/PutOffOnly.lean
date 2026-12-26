@@ -49,6 +49,9 @@ structure AsksFor (network : fictionet_proto_tcp.segment.Network) (tos : U8)
     (request : fictionet_interface_datagrams.IpSend U32 Unit) : Prop where
   four : ∀ {source destination}, network = .V4 source destination →
     request.source = .V4 (core.num.U32.to_be_bytes source) ∧ request.destination = .V4 (core.num.U32.to_be_bytes destination)
+  six : ∀ {source destination}, network = .V6 source destination →
+    request.source = .V6 (core.num.U128.to_be_bytes source) ∧ request.destination = .V6 (core.num.U128.to_be_bytes destination)
+  protocol : request.protocol = PROTOCOL
   tos : request.tos = tos
   lives : request.hop_limit ≠ some 0#u8
 
