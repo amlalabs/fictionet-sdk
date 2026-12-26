@@ -147,7 +147,6 @@ theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
       by dsimp only [s']; rw [hn3_eq, hs2_eq, hs1_eq],
       by dsimp only [s']; rw [hn3_eq, hs2_eq, hs1_eq],
       .inl (by dsimp only [s']; rw [hn3_eq, hs2_eq, hs1_eq])⟩⟩,
-    hinv', by dsimp only [s']; rw [hn3_eq, hs2_eq, hs1_eq],
-    by dsimp only [s']; rw [hn3_eq, hs2_eq, hs1_eq]⟩
+    hinv', by dsimp only [s']; rw [hn3_eq, hs2_eq, hs1_eq]⟩
 
 end LinkLayerNdCore
