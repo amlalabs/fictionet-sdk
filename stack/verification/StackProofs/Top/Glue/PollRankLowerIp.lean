@@ -90,10 +90,10 @@ theorem prepare_link_spec {R MB : Usize} {s mid : Stack R MB} {o : Option tx.Lin
   cases next with
   | none =>
     cases Library.ok_inj ran
-    exact ⟨clock, ip, _, link ▸ prepared, nofun⟩
+    exact ⟨clock, ip, _, by rw [link]; exact prepared, nofun⟩
   | some header =>
     dsimp only at ran
-    split at ran <;> cases Library.ok_inj ran <;> refine ⟨clock, ip, _, link ▸ prepared, ?_⟩ <;> rintro _ ⟨⟩
+    split at ran <;> cases Library.ok_inj ran <;> refine ⟨clock, ip, _, by rw [link]; exact prepared, ?_⟩ <;> rintro _ ⟨⟩
     · exact ⟨header, rfl, rfl, le_of_lt ‹_›⟩
     · exact ⟨header, rfl, rfl, le_refl _⟩
 
@@ -198,7 +198,7 @@ theorem prepare_lower_ip_spec {R MB : Usize}
           cases Library.ok_inj h
           obtain ⟨_, rfl, hplen, hpbounds⟩ := hs2Some plan rfl
           have hipLt := ip_unsent_after_prepare_burst_lt hipPrep hunsent
-          refine .link (hs2N.trans hs1N) (fun K ready => hs1L ▸ K.header ready hhdr)
+          refine .link (hs2N.trans hs1N) (fun K ready => by rw [hs1L]; exact K.header ready hhdr)
             (by unfold ipLeft; rw [hs2I, hs1I]; exact le_of_lt hipLt)
             (by simpa only [hs1N] using hlinkPrep)
             hplen hpbounds

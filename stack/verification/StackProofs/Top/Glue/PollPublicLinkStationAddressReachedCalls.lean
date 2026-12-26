@@ -70,7 +70,7 @@ theorem StationLinkCall.later {link after : ArrayLink} {written : List (Slice U8
   | pull ran => exact .pull ran
   | refused ran => exact .refused ran
   | prepare ran => exact .prepare ran
-  | unsent ran => exact .unsent ran
+  | @unsent now why _ ran => exact .unsent (now := now) (why := why) ran
   | deferred ran => exact .deferred ran
   | unblocked ran => exact .unblocked ran
   | want ran => exact .want ran
