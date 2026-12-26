@@ -615,10 +615,10 @@ theorem prepare_lower_idle_of_refused_head_with_ready_successor
       cache linkClock ipClock idle prepared refusal discarded idleAfterRefusal).1,
     not_networkPrepareQuiet_of_ip_ready (s := after) idleAgain nextOffer nextReady size⟩
 
-/-- IP deferral in `prepare_lower` vs `chainPrepare`, covering both
-`needs_link_drain = true` and `needs_link_drain = false`. -/
+/-- An IP deferral has a matching chain step when Link was asked. A lookup put
+off records IP's deferral and keeps the Link state before the second prepare. -/
 theorem prepare_lower_ip_deferred_any (s : Stack R MB)
-    (link waiting linkNext : StackDriven.LinkState) (ip ipNext : StackDriven.IpState R MB)
+    (link linkNext : StackDriven.LinkState) (asked : Stack R MB) (ip ipNext : StackDriven.IpState R MB)
     (unit : layer.Header (fictionet_interface_packets.Frame U32))
     (next : Option (layer.Header fictionet_interface_frames.Device))
     (pending : layer.Pending (fictionet_interface_packets.Frame U32))
@@ -629,20 +629,35 @@ theorem prepare_lower_ip_deferred_any (s : Stack R MB)
     (empty : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, link))
     (prepared : (ipLayer R MB).prepare s.ip s.last_now = ok (some unit, ip))
     (resolved : linkTakes.LayerInst.header link unit.requested = ok (.Later, link))
-    (requested : linkTakes.LayerInst.want_retry link s.last_now unit.requested = ok (some retry, waiting))
+    (wait : StackEffect.Tx.askRetry
+      { s with link, ip, link_due := if link.due < link.arp_due then link.due else link.arp_due }
+      unit.requested = ok (asked, some retry))
     (token : Option U64)
-    (resolving : linkTakes.LayerInst.resolving_v6 waiting unit.requested = ok (token, waiting))
-    (second : linkTakes.LayerInst.prepare waiting s.last_now = ok (next, linkNext))
+    (resolving : linkTakes.LayerInst.resolving_v6 asked.link unit.requested = ok (token, asked.link))
+    (second : linkTakes.LayerInst.prepare asked.link s.last_now = ok (next, linkNext))
     (wakes : linkTakes.LayerInst.wake linkNext = ok wake)
     (deferred : (ipLayer R MB).deferred_for ip s.last_now (lowerRetryAfterPrepare next retry s.last_now wake) = ok ipNext) :
     tx.Stack.prepare_lower s =
       ok (next.map mkLinkOffer,
-          { s with link := linkNext, ip := ipNext, link_due := if linkNext.due < linkNext.arp_due then linkNext.due else linkNext.arp_due }) ∧
-    chainPrepare R MB ⟨s.link, s.ip, pending⟩ s.last_now =
-      ok (next, ⟨linkNext, ipNext, next.elim .Nothing (fun _ => .Lower)⟩) := by
+        { asked with
+          link := linkNext, ip := ipNext
+          link_due := if linkNext.due < linkNext.arp_due then linkNext.due else linkNext.arp_due }) ∧
+    ((linkTakes.LayerInst.want_retry link s.last_now unit.requested = ok (some retry, asked.link) ∧
+      asked = { s with
+        link := asked.link, ip := ip
+        link_due := if link.due < link.arp_due then link.due else link.arp_due } ∧
+      chainPrepare R MB ⟨s.link, s.ip, pending⟩ s.last_now =
+        ok (next, ⟨linkNext, ipNext, next.elim .Nothing (fun _ => .Lower)⟩)) ∨
+    (asked = { s with
+       link := link, ip := ip, lookups := .PutOff
+       link_due := if link.due < link.arp_due then link.due else link.arp_due } ∧
+      retry = .OnLowerProgress)) := by
   let s1 : Stack R MB :=
     { s with link := link, link_due := if link.due < link.arp_due then link.due else link.arp_due }
   have hDue : tx.Stack.needs_ip_drain s1 = ok true := needs_ip_drain_of_offer ipClock prepared
+  have askedRun := StackEffect.Tx.askRetry_ran wait
+  have ⟨clock, offered⟩ : asked.last_now = s.last_now ∧ asked.ip = ip := by
+    rcases askedRun with ⟨_, _, written⟩ | ⟨written, _⟩ <;> rw [written] <;> exact ⟨rfl, rfl⟩
   constructor
   · rw [prepare_lower_after_link_none cache linkClock empty]
     dsimp only [s1] at hDue
@@ -650,16 +665,16 @@ theorem prepare_lower_ip_deferred_any (s : Stack R MB)
     simp only [↓reduceIte]
     unfold tx.Stack.prepare_lower_ip
     change (do let (o, self1) ← tx.Stack.prepare_ip s1; _) = _
-    rw [StackEffect.Tx.prepare_ip_later s1 ip unit waiting (some retry) prepared resolved requested]
+    rw [StackEffect.Tx.prepare_ip_later s1 ip unit asked (some retry) prepared resolved wait]
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-      linkMem waiting s.last_now = _ at second
+      linkMem asked.link s.last_now = _ at second
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
       linkMem linkNext = _ at wakes
     change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
       (ipMem R MB) ip s.last_now (lowerRetryAfterPrepare next retry s.last_now wake) = _ at deferred
-    by_cases hEarlier : waiting.due < waiting.arp_due <;>
-      simp only [s1, Stack.sync_link_due, hEarlier, ↓reduceIte, bind_tc_eq, Std.bind_assoc,
-        Std.bind_ok, uncurry_apply_pair, tx.Stack.prepare_link, second]
+    by_cases hEarlier : asked.link.due < asked.link.arp_due <;>
+      simp only [Stack.sync_link_due, hEarlier, ↓reduceIte, bind_tc_eq, Std.bind_assoc,
+        Std.bind_ok, uncurry_apply_pair, tx.Stack.prepare_link, clock, offered, second]
     all_goals
       by_cases hNext : linkNext.due < linkNext.arp_due <;>
         cases next <;> cases retry <;>
@@ -668,31 +683,37 @@ theorem prepare_lower_ip_deferred_any (s : Stack R MB)
       first
       | simp [deferred]
       | split <;> (try split) <;> simp_all [ipMem]
-  · unfold chainPrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-      linkMem s.link s.last_now = _ at empty
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-      linkMem waiting s.last_now = _ at second
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-      linkMem link unit.requested = _ at resolved
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
-      linkMem link s.last_now unit.requested = _ at requested
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-      linkMem linkNext = _ at wakes
-    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-      (ipMem R MB) s.ip s.last_now = _ at prepared
-    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-      (ipMem R MB) ip s.last_now (lowerRetryAfterPrepare next retry s.last_now wake) = _ at deferred
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
-      linkMem waiting unit.requested = _ at resolving
-    cases token <;> cases next <;> cases retry <;>
-      simp [empty, prepared, resolved, requested, second, layer.prepare_lower,
-        Std.bind_ok, uncurry_apply_pair, lowerRetryAfterPrepare, core.option.Option.is_none, wakes,
-        resolving, layer.Layer.waiting_for_v6.default] at deferred ⊢
-    all_goals
-      first
-      | simp [deferred]
-      | split <;> (try split) <;> simp_all [ipMem]
+  · rcases askedRun with ⟨waiting, requested, wrote⟩ | ⟨wrote, hRetry⟩
+    · have hLink : asked.link = waiting := by rw [wrote]
+      refine .inl ⟨by simpa only [hLink] using requested, ?_, ?_⟩
+      · rw [wrote]
+      rw [hLink] at second resolving
+      unfold chainPrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
+      change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+        linkMem s.link s.last_now = _ at empty
+      change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+        linkMem waiting s.last_now = _ at second
+      change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
+        linkMem link unit.requested = _ at resolved
+      change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
+        linkMem link s.last_now unit.requested = _ at requested
+      change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
+        linkMem linkNext = _ at wakes
+      change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+        (ipMem R MB) s.ip s.last_now = _ at prepared
+      change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
+        (ipMem R MB) ip s.last_now (lowerRetryAfterPrepare next retry s.last_now wake) = _ at deferred
+      change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
+        linkMem waiting unit.requested = _ at resolving
+      cases token <;> cases next <;> cases retry <;>
+        simp [empty, prepared, resolved, requested, second, layer.prepare_lower,
+          Std.bind_ok, uncurry_apply_pair, lowerRetryAfterPrepare, core.option.Option.is_none, wakes,
+          resolving, layer.Layer.waiting_for_v6.default] at deferred ⊢
+      all_goals
+        first
+        | simp [deferred]
+        | split <;> (try split) <;> simp_all [ipMem]
+    · exact .inr ⟨wrote, (Option.some.inj hRetry)⟩
 
 /-- Lift any `chainPrepare` Link offer (including after IP refusal or deferral)
 to `ifacePrepare` and `Poll.Related`. -/
