@@ -2366,7 +2366,6 @@ impl<M: Memory> Tcp<M> {
             Prepared::Row(row) => {
                 let plan = self.built.plan;
                 if let Some(conn) = self.rows.row_mut(row) {
-                    conn.incarnation.wait_v6 = 0;
                     if now > conn.now {
                         conn.now = now;
                     }
@@ -3567,12 +3566,12 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     let plan = match row.plan() {
         Planned::Segment(plan) => plan,
         Planned::Held => {
-            row.owes = false;
+            row.owes_nothing();
             row.hold(now);
             return 0;
         }
         Planned::Nothing => {
-            row.owes = false;
+            row.owes_nothing();
             return 0;
         }
     };
@@ -3597,7 +3596,7 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         }
         // A denied retransmission does not cancel an owed acknowledgment.
         let Some(ack) = row.plan_ack() else {
-            row.owes = false;
+            row.owes_nothing();
             return 0;
         };
         chosen_seq = ack.seq;
@@ -4048,7 +4047,7 @@ impl<M: Memory> Layer for Tcp<M> {
     }
 
     #[cold]
-    fn waiting_for_v6(&mut self, hop: u64) {
+    fn waiting_for_v6(&mut self, hop: u128) {
         if let Prepared::Row(row) = self.prepared
             && let Some(conn) = self.rows.row_mut(row)
         {
@@ -4057,7 +4056,7 @@ impl<M: Memory> Layer for Tcp<M> {
     }
 
     #[cold]
-    fn failed_v6(&mut self, _now: u64, hop: u64) {
+    fn failed_v6(&mut self, _now: u64, hop: u128) {
         // 0 is what a row waiting for no resolution holds: it names none.
         if hop == 0 {
             return;

@@ -78,7 +78,7 @@ def user.Conn.open_active_with_mtu
                   ends,
                   tx_base_sum := i4,
                   tx_max_len := i5,
-                  wait_v6 := 0#u64,
+                  wait_v6 := 0#u128,
                   opened := conn.Opened.Active
               },
             recovery_exit := none,

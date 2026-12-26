@@ -31,7 +31,7 @@ namespace fictionet_layer_udp
 @[discriminant isize]
 inductive WaitV6 where
 | None : WaitV6
-| Resolving : Std.U64 → WaitV6
+| Resolving : Std.U128 → WaitV6
 | Failed : WaitV6
 
 /-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::WaitV6}::clone]:

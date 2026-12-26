@@ -304,7 +304,10 @@ def output.Conn.sent
           self
             with
             incarnation :=
-              { self.incarnation with resend := r, agreed := a, congestion := c
+              {
+                self.incarnation
+                  with
+                  resend := r, agreed := a, congestion := c, wait_v6 := 0#u128
               },
             flight := f
         }
@@ -321,7 +324,10 @@ def output.Conn.sent
                 {
                   self.incarnation
                     with
-                    resend := r, agreed := a, congestion := c
+                    resend := r,
+                    agreed := a,
+                    congestion := c,
+                    wait_v6 := 0#u128
                 },
               flight := f
           } built.plan.seq built.plan.text self.incarnation.send.max
@@ -338,7 +344,10 @@ def output.Conn.sent
                   {
                     self.incarnation
                       with
-                      resend := r, agreed := a, congestion := c
+                      resend := r,
+                      agreed := a,
+                      congestion := c,
+                      wait_v6 := 0#u128
                   },
                 flight := f
             } built.plan
@@ -352,7 +361,10 @@ def output.Conn.sent
                   {
                     self.incarnation
                       with
-                      resend := r, agreed := a, congestion := c
+                      resend := r,
+                      agreed := a,
+                      congestion := c,
+                      wait_v6 := 0#u128
                   },
                 flight := f
             }
@@ -367,7 +379,10 @@ def output.Conn.sent
                   {
                     self.incarnation
                       with
-                      resend := r, agreed := a, congestion := c
+                      resend := r,
+                      agreed := a,
+                      congestion := c,
+                      wait_v6 := 0#u128
                   },
                 flight := f
             } built.plan.seq built.plan.text self.incarnation.send.max

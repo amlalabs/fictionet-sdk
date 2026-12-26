@@ -166,6 +166,79 @@ fn a_connect_whose_neighbour_gives_its_place_up_reads_it_after_the_same_poll() {
     }
 }
 
+/// A Neighbor Advertisement from the on-link host `target`, solicited by the
+/// Neighbor Solicitation `asked`.
+fn answer(asked: &[u8]) -> Vec<u8> {
+    let target = u128::from_be_bytes(asked[62..78].try_into().unwrap());
+    let mac = [2, 0, 0, 0, 1, target as u8];
+    let mut advert = vec![136, 0, 0, 0, 0x60, 0, 0, 0];
+    advert.extend_from_slice(&target.to_be_bytes());
+    advert.extend_from_slice(&[2, 1]);
+    advert.extend_from_slice(&mac);
+    let asker = u128::from_be_bytes(asked[22..38].try_into().unwrap());
+    eth_icmpv6([2, 0, 0, 0, 0, 1], mac, target, asker, advert)
+}
+
+fn octets(address: IpAddress) -> [u8; 16] {
+    let IpAddress::Ipv6(address) = address else {
+        panic!("not IPv6");
+    };
+    address.octets()
+}
+
+/// Every place holds a neighbour that answered. In one poll a silent host's
+/// lookup starts, a router's takes its place, and a second datagram for the
+/// silent host starts its lookup again: only the datagram of the lookup that
+/// lost its place is refused, for the other's still runs.
+#[test]
+fn a_datagram_waits_for_the_lookup_after_the_one_that_gave_its_place_up() {
+    let (mut port, mut wire) = FixedPipe::pair();
+    let mut net = host(&mut port, &mut wire);
+    let now = Instant::from_millis(5000);
+    for host in 1..=8 {
+        let _ = send(&mut net, silent(host));
+        net.poll(now, &mut port);
+        for asked in frames(&mut wire) {
+            put(&mut wire, &answer(&asked));
+        }
+        net.poll(now, &mut port);
+        frames(&mut wire);
+    }
+    let first = send(&mut net, silent(0));
+    let _ = send(&mut net, behind(ROUTERS[0]));
+    let second = send(&mut net, silent(0));
+    net.poll(now, &mut port);
+    let asked: Vec<_> = frames(&mut wire)
+        .iter()
+        .map(|f| u128::from_be_bytes(f[62..78].try_into().unwrap()) as u16)
+        .collect();
+    let status = |net: &mut OwnedNet, socket| {
+        let left = net.udp(socket).status().unwrap().send_queue;
+        (left, net.udp_mut(socket).take_error().unwrap())
+    };
+    let refused = Some(UdpError::Icmp(IcmpMessage::ADDRESS_UNREACHABLE6));
+    let both = [status(&mut net, &first), status(&mut net, &second)];
+    assert_eq!(both, [(0, refused), (6, None)], "asked for {asked:x?}");
+
+    // The lookup it waits for asks, when a second has passed since the last
+    // solicitation (RFC 4861 section 7.2.2), at a time `poll_at` names.
+    let mut at = now;
+    let question = loop {
+        at = net.poll_at(at).expect("a lookup runs");
+        assert!(at <= Instant::from_millis(6000), "silent until {at:?}");
+        net.poll(at, &mut port);
+        let mut sent = frames(&mut wire).into_iter();
+        if let Some(asked) = sent.find(|f| f.len() >= 78 && f[62..78] == octets(silent(0))) {
+            break asked;
+        }
+    };
+    put(&mut wire, &answer(&question));
+    net.poll(at, &mut port);
+    assert_eq!(status(&mut net, &second), (0, None), "it went");
+    let went = frames(&mut wire);
+    assert!(went.iter().any(|f| f.ends_with(b"anyone")), "{went:x?}");
+}
+
 /// ARP looks up as many hosts as its table has places, and the Neighbor Cache
 /// is full of lookups. A listed router's still takes a place at once.
 #[test]

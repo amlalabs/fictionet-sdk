@@ -683,8 +683,8 @@ pub enum BootstrapRefusal {
 pub enum WaitV6 {
     /// The datagram has no outstanding neighbour resolution.
     None,
-    /// The datagram is waiting for this address resolution.
-    Resolving(u64),
+    /// The datagram waits for the address resolution of this next hop.
+    Resolving(u128),
     /// Resolution failed and a SEND result is owed to the socket.
     Failed,
 }
@@ -3049,7 +3049,7 @@ impl<M: Memory> Layer for Udp<M> {
     }
 
     #[cold]
-    fn waiting_for_v6(&mut self, hop: u64) {
+    fn waiting_for_v6(&mut self, hop: u128) {
         if let Some(s) = self.rows.row_mut(self.chosen)
             && s.tx.len != 0
         {
@@ -3058,7 +3058,7 @@ impl<M: Memory> Layer for Udp<M> {
     }
 
     #[cold]
-    fn failed_v6(&mut self, _now: u64, hop: u64) {
+    fn failed_v6(&mut self, _now: u64, hop: u128) {
         let count = self.rows.count();
         let mut at = 0;
         while at < count {

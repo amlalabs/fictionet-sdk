@@ -26,14 +26,14 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_fail
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
-  C ((Option Std.U64) × (Ip M Clause0_Addresses4 Clause0_Addresses6
+  C ((Option Std.U128) × (Ip M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := counted_do
   _root_.Counted.tick.{0}
-  if self.failed_v6 = 0#u64
-  then _root_.Counted.C.pure (none, { self with failed_v6 := 0#u64 })
-  else _root_.Counted.C.pure (some self.failed_v6, { self with failed_v6 := 0#u64 })
+  if self.failed_v6 = 0#u128
+  then _root_.Counted.C.pure (none, { self with failed_v6 := 0#u128 })
+  else _root_.Counted.C.pure (some self.failed_v6, { self with failed_v6 := 0#u128 })
 
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

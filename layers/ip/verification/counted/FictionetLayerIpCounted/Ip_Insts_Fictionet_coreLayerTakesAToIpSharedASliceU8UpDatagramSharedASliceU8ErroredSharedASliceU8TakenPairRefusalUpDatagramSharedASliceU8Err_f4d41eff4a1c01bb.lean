@@ -72,8 +72,7 @@ def Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8
         memoryMemoryInst self1
     _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self2)
   | fictionet_interface_packets.ToIp.Unreachable au =>
-    let self1 ←
-      Ip.unreachable memoryMemoryInst self au.next_hop au.resolution
+    let self1 ← Ip.unreachable memoryMemoryInst self au.next_hop
     let self2 ←
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
         memoryMemoryInst self1

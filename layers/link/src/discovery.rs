@@ -13,6 +13,7 @@ use crate::nd::{
 };
 use crate::ndwire::{self, Envelope, LinkOption, NdOut, Read};
 use crate::{Link, Medium, Memory, Owed, When};
+use fictionet_core::Address;
 use fictionet_interface_packets::{AddressReport, AddressRequest, Confirm, LinkParameters};
 
 /// Whether a step confirms the neighbour's reachability (RFC 4861 section
@@ -499,9 +500,6 @@ impl<M: Memory> Link<M> {
         }
         let before = self.nd.cache.as_ref()[at];
         let moved = fresh | before.failed | !same_reach(before.entry.reach, en.reach);
-        if (self.resolution_serial == u64::MAX) & moved & matches!(en.reach, Reach::Incomplete) {
-            return;
-        }
         if fresh & (before.address != 0) {
             if !self.give_up_place(before) {
                 return;
@@ -522,7 +520,6 @@ impl<M: Memory> Link<M> {
         };
         let mut place = Neighbour6 {
             address,
-            resolution: self.resolution_for(en.reach, moved, before.resolution),
             entry: en,
             since: before.since,
             deadline: before.deadline,
@@ -546,18 +543,6 @@ impl<M: Memory> Link<M> {
             };
         }
         self.finish_apply6(now, at, place);
-    }
-
-    const fn resolution_for(&mut self, reach: Reach, moved: bool, previous: u64) -> u64 {
-        if !matches!(reach, Reach::Incomplete) {
-            return 0;
-        }
-        if !moved {
-            return previous;
-        }
-        let token = self.resolution_serial;
-        self.resolution_serial = token.saturating_add(1);
-        token
     }
 
     /// What a new entry for `address`, made by a step that sends
@@ -598,22 +583,14 @@ impl<M: Memory> Link<M> {
             return true;
         }
         self.queue_up(
-            crate::OwedUp::Unreachable(evicted.address, evicted.resolution),
+            crate::OwedUp::Unreachable(evicted.address),
             self.up_capacity(),
         )
     }
 
     fn fail_resolution6(&mut self, now: u64, address: u128) {
         let at = self.nd.place(address);
-        let resolution = if at < self.nd.cache_len() {
-            self.nd.cache.as_ref()[at].resolution
-        } else {
-            0
-        };
-        if !self.queue_up(
-            crate::OwedUp::Unreachable(address, resolution),
-            self.up_capacity(),
-        ) {
+        if !self.queue_up(crate::OwedUp::Unreachable(address), self.up_capacity()) {
             return;
         }
         self.drop_owed_na_to(address);
@@ -763,14 +740,11 @@ impl<M: Memory> Link<M> {
 
     /// Resolves `address` at `now` assuming due timers have already run.
     fn resolve6_now(&mut self, now: u64, address: u128) {
-        if (self.resolution_serial == u64::MAX)
-            | (address == 0)
-            | (address == 1)
-            | nd::is_multicast(address)
-        {
+        if (address == 0) | (address == 1) | nd::is_multicast(address) {
             return;
         }
         if (self.nd.place(address) < self.nd.cache_len())
+            || self.owes_failure(Address::V6(address.to_be_bytes()))
             || self.nd.assigned_source() == 0
             || !self.has_resolution_credit(true)
         {

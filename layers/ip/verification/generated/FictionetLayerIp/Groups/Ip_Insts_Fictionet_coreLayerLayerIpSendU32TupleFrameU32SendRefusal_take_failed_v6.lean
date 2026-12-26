@@ -39,12 +39,12 @@ def
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
-  Result ((Option Std.U64) × (Ip M Clause0_Addresses4 Clause0_Addresses6
+  Result ((Option Std.U128) × (Ip M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := do
-  if self.failed_v6 = 0#u64
-  then ok (none, { self with failed_v6 := 0#u64 })
-  else ok (some self.failed_v6, { self with failed_v6 := 0#u64 })
+  if self.failed_v6 = 0#u128
+  then ok (none, { self with failed_v6 := 0#u128 })
+  else ok (some self.failed_v6, { self with failed_v6 := 0#u128 })
 
 end fictionet_layer_ip

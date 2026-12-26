@@ -45,7 +45,7 @@ structure Upper (Self : Type _) where
     (fictionet_interface_datagrams.PortUnreachable
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))))) × Self)
   unblocked : Self → Result Self
-  failed_v6 : Self → Std.U64 → Std.U64 → Result Self
+  failed_v6 : Self → Std.U64 → Std.U128 → Result Self
   too_big_taken : Self → Result ((Option
     fictionet_interface_datagrams.TooBig) × Self)
   pull : Self → Std.U64 → Result Self

@@ -30,8 +30,7 @@ def AddressUnreachable.Insts.CoreCloneClone.clone
   := do
   let a ←
     fictionet_core.addresses.Address.Insts.CoreCloneClone.clone self.next_hop
-  let i ← lift (core.clone.impls.CloneU64.clone self.resolution)
   let t ← corecloneCloneInst.clone self.packet
-  ok { next_hop := a, resolution := i, packet := t }
+  ok { next_hop := a, packet := t }
 
 end fictionet_interface_packets

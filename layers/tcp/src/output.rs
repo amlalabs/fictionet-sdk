@@ -1581,6 +1581,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn sent(&mut self, built: &Built, now: u64) {
+        self.incarnation.wait_v6 = 0;
         let plan = &built.plan;
         let prev_max = self.incarnation.send.max;
         let data_end = plan.seq + plan.text;

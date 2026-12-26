@@ -57,7 +57,7 @@ def user.Conn.open_passive
               {
                 self1.incarnation
                   with
-                  idle := conn.Idle.Off, wait_v6 := 0#u64, soft_error := none
+                  idle := conn.Idle.Off, wait_v6 := 0#u128, soft_error := none
               }
         }
     let self3 ←

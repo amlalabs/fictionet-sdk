@@ -3,6 +3,7 @@ module
 public import FictionetLayerLink.Groups.discovery_Link_resolve6_now
 import all FictionetLayerLink.Groups.discovery_Link_resolve6_now
 public import FictionetLayerLinkCounted.Link_has_resolution_credit_loop0
+public import FictionetLayerLinkCounted.Link_owes_failure_loop
 public import FictionetLayerLinkCounted.discovery_Link_apply6
 public import FictionetLayerLinkCounted.discovery_Link_claim_of
 public import FictionetLayerLinkCounted.nd_Event
@@ -40,8 +41,7 @@ def discovery.Link.resolve6_now
   := counted_do
   _root_.Counted.tick.{0}
   let b ← nd.is_multicast address
-  if (((self.resolution_serial = core.num.U64.MAX) || (address = 0#u128)) ||
-    (address = 1#u128)) || b
+  if ((address = 0#u128) || (address = 1#u128)) || b
   then _root_.Counted.C.pure self
   else
     let i ← nd.Nd.place memoryMemoryInst self.nd address
@@ -49,28 +49,36 @@ def discovery.Link.resolve6_now
     if i < i1
     then _root_.Counted.C.pure self
     else
-      let i2 ← nd.Nd.assigned_source memoryMemoryInst self.nd
-      if i2 = 0#u128
+      let a ← _root_.Counted.lift (lift (core.num.U128.to_be_bytes address))
+      let b1 ←
+        Link.owes_failure memoryMemoryInst self
+          (fictionet_core.addresses.Address.V6 a)
+      if b1
       then _root_.Counted.C.pure self
       else
-        let b1 ← Link.has_resolution_credit memoryMemoryInst self true
-        if b1
-        then
-          let claim ←
-            discovery.Link.claim_of memoryMemoryInst self address
-              nd.Solicit.Multicast
-          let i3 ← nd.Nd.victim memoryMemoryInst self.nd claim
-          if i3 = i1
-          then _root_.Counted.C.pure self
-          else
-            let b2 ← nd.Nd.is_router memoryMemoryInst self.nd address
-            let router ← if b2
-                           then _root_.Counted.C.pure nd.IsRouter.Yes
-                           else _root_.Counted.C.pure nd.IsRouter.No
-            let (after1, actions) ← nd.nud_step none (nd.Event.Send router)
-            discovery.Link.apply6 memoryMemoryInst self now address after1
-              actions discovery.Confirmed.No
-        else _root_.Counted.C.pure self
+        let i2 ← nd.Nd.assigned_source memoryMemoryInst self.nd
+        if i2 = 0#u128
+        then _root_.Counted.C.pure self
+        else
+          let b2 ← Link.has_resolution_credit memoryMemoryInst self true
+          if b2
+          then
+            let claim ←
+              discovery.Link.claim_of memoryMemoryInst self address
+                nd.Solicit.Multicast
+            let i3 ← nd.Nd.victim memoryMemoryInst self.nd claim
+            if i3 = i1
+            then _root_.Counted.C.pure self
+            else
+              let b3 ← nd.Nd.is_router memoryMemoryInst self.nd address
+              let router ←
+                if b3
+                then _root_.Counted.C.pure nd.IsRouter.Yes
+                else _root_.Counted.C.pure nd.IsRouter.No
+              let (after1, actions) ← nd.nud_step none (nd.Event.Send router)
+              discovery.Link.apply6 memoryMemoryInst self now address after1
+                actions discovery.Confirmed.No
+          else _root_.Counted.C.pure self
 
 theorem discovery.Link.resolve6_now.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -86,6 +94,7 @@ theorem discovery.Link.resolve6_now.up
   have := @fictionet_layer_link.Counted.nd.is_multicast.up
   have := @fictionet_layer_link.Counted.nd.Nd.place.up
   have := @fictionet_layer_link.Counted.nd.Nd.cache_len.up
+  have := @fictionet_layer_link.Counted.Link.owes_failure.up
   have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.up
   have := @fictionet_layer_link.Counted.Link.has_resolution_credit.up
   have := @fictionet_layer_link.Counted.discovery.Link.claim_of.up
@@ -110,6 +119,7 @@ theorem discovery.Link.resolve6_now.down
   have := @fictionet_layer_link.Counted.nd.is_multicast.down
   have := @fictionet_layer_link.Counted.nd.Nd.place.down
   have := @fictionet_layer_link.Counted.nd.Nd.cache_len.down
+  have := @fictionet_layer_link.Counted.Link.owes_failure.down
   have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.down
   have := @fictionet_layer_link.Counted.Link.has_resolution_credit.down
   have := @fictionet_layer_link.Counted.discovery.Link.claim_of.down

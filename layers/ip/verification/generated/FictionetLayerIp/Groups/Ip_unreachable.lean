@@ -41,7 +41,7 @@ def Ip.unreachable
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (hop : fictionet_core.addresses.Address) (resolution : Std.U64) :
+  (hop : fictionet_core.addresses.Address) :
   Result (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
@@ -65,7 +65,8 @@ def Ip.unreachable
     if self1.host.redirect4_gw = i1
     then ok { self1 with host := { self1.host with redirect4_set := false } }
     else ok self1
-  | fictionet_core.addresses.Address.V6 _ =>
-    ok { self1 with failed_v6 := resolution }
+  | fictionet_core.addresses.Address.V6 hop1 =>
+    let i1 ← lift (core.num.U128.from_be_bytes hop1)
+    ok { self1 with failed_v6 := i1 }
 
 end fictionet_layer_ip
