@@ -127,14 +127,8 @@ private theorem etherHere_reads {address : Array U8 6#usize} {frame : Slice U8} 
   simp (disch := decide) only [index, OctetReads.array_index_eq, lift, bind_ok, ok.injEq] at here
   simp only [Bool.and_eq_true, decide_eq_true_eq] at here
   obtain ⟨⟨⟨kind, unicast⟩, first⟩, last⟩ := here
-  have kindEq : core.num.U16.from_be_bytes (Array.make 2#usize [8#u8, 0#u8] (by decide)) = 2048#u16 := by decide
-  have kindBytes := congrArg Array.val (OctetReads.u16_from_be_bytes_inj (kind.trans kindEq.symm))
-  have firstBytes := congrArg Array.val (AddressOctets.u32_from_be_bytes_inj _ _ first)
-  have lastBytes := congrArg Array.val (OctetReads.u16_from_be_bytes_inj last)
-  simp only [Array.make_val, List.cons.injEq, and_true] at kindBytes firstBytes lastBytes
-  refine ⟨fun i small => ?_, unicast, kindBytes⟩
-  interval_cases i
-  exacts [firstBytes.1, firstBytes.2.1, firstBytes.2.2.1, firstBytes.2.2.2, lastBytes.1, lastBytes.2]
+  obtain ⟨own, ipv4⟩ := OctetReads.own_ipv4_octets kind first last
+  exact ⟨own, unicast, ipv4⟩
 
 theorem etherFrameCalls_eq (s : Stack R MB) (u : U) (frame : Slice U8) (medium : s.link.medium = .Ethernet) :
     etherFrameCalls up s u frame = frameCalls up s u frame := by

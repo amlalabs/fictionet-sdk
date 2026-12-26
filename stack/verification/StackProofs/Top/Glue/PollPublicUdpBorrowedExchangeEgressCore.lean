@@ -164,19 +164,9 @@ theorem borrow_lower_drain_idle {R MB : Usize} (st : Stack R MB) (now : time.Ins
     have hGe : ¬ st.last_now ≥ st.link_due := by
       rw [hLinkDue]; exact not_le_of_gt hLastLtMax
     simp [hOwed, hGe]
-  obtain ⟨t, hCt⟩ : ∃ t, fictionet_core.layer.call_time st.last_now = ok t :=
-    ⟨Machines.callNow st.last_now, Machines.call_time_eq st.last_now⟩
-  let link' := if t > st.link.now then { st.link with now := t } else st.link
-  have hAdv : fictionet_layer_link.Link.advance linkMem st.link st.last_now = ok link' := by
-    unfold fictionet_layer_link.Link.advance
-    rw [hCt, Std.bind_ok]
-    by_cases hGt : t > st.link.now
-    · simp only [hGt, ↓reduceIte, link']
-    · simp only [hGt, ↓reduceIte, link']
-  have hLinkShape : link' = st.link ∨ ∃ u, link' = { st.link with now := u } := by
-    by_cases hGt : t > st.link.now
-    · right; exact ⟨t, by simp [link', hGt]⟩
-    · left; simp [link', hGt]
+  let link' := LinkEffect.advancedLink st.link st.last_now
+  have hAdv : fictionet_layer_link.Link.advance linkMem st.link st.last_now = ok link' := LinkEffect.advance_eq _ _ _
+  have hLinkShape : link' = st.link ∨ ∃ u, link' = { st.link with now := u } := .inr ⟨_, rfl⟩
   have hNoIp : tx.Stack.needs_ip_drain { st with link := link' } = ok false := by
     unfold tx.Stack.needs_ip_drain
       fictionet_layer_ip.reasm.Reassembly.wake

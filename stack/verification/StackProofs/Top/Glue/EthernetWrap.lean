@@ -1,6 +1,7 @@
 import StackProofs.Top.Driven.IfaceChain
 import FictionetStack.Groups.tx_Stack_emit_udp_eth
 import LinkLayer.Inv.State.Memory
+import LinkLayer.Effect.Wrap
 import LinkLayer.Effect.WrapResolved
 import LinkLayer.Lemmas.StationSend.Lookup
 
@@ -15,16 +16,6 @@ namespace StackGlue
 
 open StackDriven.Prepare (ipLayer ipTakes ipLearns linkTakes linkTold networkTakes)
 open StackEffect.Tx (linkMem)
-
-private theorem wrap_resolved_eq (s : LinkLayerState.ArrayLink) (now : U64)
-    (request : fictionet_interface_packets.Frame U32) (mac : Std.Array U8 6#usize) (out : Slice U8)
-    (medium : s.medium = .Ethernet)
-    (chosen : Link.destination_for_send linkMem s request.next_hop = ok (some mac, s)) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap linkMem s now request out =
-      Link.wrap_resolved linkMem s now request mac out := by
-  have same : { s with medium := .Ethernet } = s := by rw [← medium]
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
-  simp only [medium, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, same, chosen]
 
 /-- The joined wrapper writes the same IP slice and uses the prepared MAC
 when Link still resolves the request to that MAC without updating its state. -/
@@ -56,7 +47,7 @@ theorem ethernet_network_wrap_eq {R MB : Usize} (s : Stack R MB)
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
     (StackEffect.Tx.ipMem R MB) s.ip s.last_now request packet = _ at ipWrap
   simp only [linkHeader, bind_ok, uncurry_apply_pair, part, ipWrap]
-  rw [wrap_resolved_eq s.link s.last_now header.requested mac (put wire) medium chosen]
+  rw [LinkEffect.wrap_to_destination linkMem medium chosen]
   rw [Std.bind_assoc]
   congr 1
   funext ⟨link, bytes⟩

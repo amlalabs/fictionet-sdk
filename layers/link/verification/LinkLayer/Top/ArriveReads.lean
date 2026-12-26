@@ -9,7 +9,7 @@ to the link's own unicast address and of type IPv4 goes up without its header. O
 Ethernet its clock moves to the call. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
-open LinkEffect LinkLayerState
+open LinkEffect LinkLayerState LinkLayerNdBridge
 
 set_option autoImplicit false
 
