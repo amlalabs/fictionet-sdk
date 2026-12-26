@@ -167,7 +167,10 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
         apply (recognizes_iff_of_stateInv inv1 frame.destination).mpr
         cases hg : _root_.Link.Eth.isGroup (macOf frame.destination) with
         | true => exact Or.inl rfl
-        | false => right; by_contra hne; apply hdrop_uni; simp [huni_iff.mpr hg, isGroupCast, hne]
+        | false =>
+          refine .inr (by_contra fun hne => hdrop_uni ?_)
+          have away : frame.destination.val ≠ s1.address.val := hne
+          simp [huni_iff.mpr hg, isGroupCast, away]
       cases hpl : frame.payload with
       | Llc sp =>
         have hE : ok (.Done, s1) = E := by
@@ -400,7 +403,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                 exact ⟨.Done, s_out, _, q_out, arrived start hnow1_val (hE0.trans done.symm) (.inl rfl) hrun_all
                   (by simp [flatMap_silent_above hsil_t, hab_d]) (by simp [flatMap_silent_down hsil_t, hdn_d]) htm_all inv_out
                   (ndRecord inv_out hrun_all done (by simp [flatMap_silent_below hsil_t, hbel_d])) timely
-                  (.inl ⟨by simp [flatMap_silent_below hsil_t, hbel_d], by simp [flatMap_silent_up hsil_t, hup_d]⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
+                  (.inl ⟨by simp [flatMap_silent_below hsil_t, hbel_d, b], by simp [flatMap_silent_up hsil_t, hup_d]⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
               · have hst_full : st.owed_len.val = 8 := by have := inv_t.owed_len_le; omega
                 obtain ⟨s_out, es_d, q_out, disp_post⟩ :=
                   discovery_full_dispatch_spec inv_t b f sub env hstart hlt hend hsize hst_full hq_t hcarries hrecog
@@ -430,7 +433,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   exact ⟨.Done, s_out, _, q_out, arrived start hnow1_val (hE0.trans done.symm) (.inl rfl) hrun_all
                     (by simp [flatMap_silent_above hsil_t, hab_d]) (by simp [flatMap_silent_down hsil_t, hdn_d]) htm_all inv_out
                     (ndRecord inv_out hrun_all done (by simp [flatMap_silent_below hsil_t, hbel_d])) timely
-                    (.inl ⟨by simp [flatMap_silent_below hsil_t, hbel_d], by simp [flatMap_silent_up hsil_t, hup_d]⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
+                    (.inl ⟨by simp [flatMap_silent_below hsil_t, hbel_d, b], by simp [flatMap_silent_up hsil_t, hup_d]⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
                 · have hst_pos : st.owed_len > 0#usize := by change 0 < st.owed_len.val; omega
                   have hpr_if : (if st.owed_len > 0#usize then discovery.Link.prune_owed Mem st s1.now else ok st) = ok s_out := by
                     rw [ite_eq_left hst_pos]
@@ -574,19 +577,20 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   have hdn_a := arp_post.down_out
                   have htm_a := arp_post.time_ok
                   have inv' := arp_post.inv
-                  rw [hs_p_now] at harp_ok
+                  rw [hs_p_now] at harp_ok htm_a
                   rw [harp_ok, Std.bind_ok] at hE
                   have hno_nd_a := hno_nd_of_arp f _ hrec_f hf_arp q_p q' es_a hrun_a hbel_a
                   exact ⟨.Done, s', _, q', arrived start hnow1_val (hE0.trans hE.symm) (.inl rfl)
-                    (LinkLayerState.runs_append hrun_pre hrun_a) (by simp [hab_pre, hab_a]) (by simp [hdn_pre, hdn_a])
-                    (fun e he => (List.mem_append.mp he).elim (htm_pre e) (hs_p_now ▸ htm_a e)) inv'
+                    (LinkLayerState.runs_append hrun_pre hrun_a) (by rw [List.flatMap_append, hab_pre, hab_a]; rfl)
+                    (by rw [List.flatMap_append, hdn_pre, hdn_a]; rfl)
+                    (fun e he => (List.mem_append.mp he).elim (htm_pre e) (htm_a e)) inv'
                     ⟨fun _ _ entry member _ => table entry member,
                       fun requests => arp_post.requests_recorded (priorArp.requests requests)⟩
                     (fun unmissed onTime => by
                       obtain ⟨unmissed', onTime'⟩ := timely unmissed onTime
-                      exact runs_no_nd_preserves_not_overdue hrun_a hab_a hup_a hdn_a (hs_p_now ▸ htm_a) hno_nd_a
+                      exact runs_no_nd_preserves_not_overdue hrun_a hab_a hup_a hdn_a htm_a hno_nd_a
                         unmissed' onTime' (owedNsMatched_of_stateInv inv_p))
-                    (.inl ⟨by simp [hbel_pre, hbel_a, b], by simp [hup_pre, hup_a]⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
+                    (.inl ⟨by rw [List.flatMap_append, hbel_pre, hbel_a]; rfl, by rw [List.flatMap_append, hup_pre, hup_a]; rfl⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
               · rw [harpf_ok, Std.bind_ok] at hE
                 have hno_nd_2 := hno_nd_of_arp f _ hrec_f hf_arp q1 q' es2 hrun2 hbel2
                 exact ⟨.Done, s', _, q', arrived start hnow1_val (hE0.trans hE.symm) (.inl rfl) hrun2 hab2 hdn2 htm2 inv'

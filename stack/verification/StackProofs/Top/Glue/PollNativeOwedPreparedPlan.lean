@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.Memory
+import StackProofs.Effect.Tx.PrepareIp
 import FictionetStack.Groups.tx_Stack_needs_link_drain
 import FictionetStack.Groups.tx_Stack_prepare_lower
 
@@ -40,7 +41,7 @@ private theorem nativeOwedSyncFrame {before after : Stack R MB}
 private theorem nativePrepareIp_plan {entry staged : Stack R MB} {plan : tx.IpOnlyPlan}
     (run : tx.Stack.prepare_ip entry = ok (some (.Emit plan), staged)) :
     NativeOwedPreparedPlan entry staged plan := by
-  unfold tx.Stack.prepare_ip at run
+  rw [StackEffect.Tx.prepare_ip_eq] at run
   obtain ⟨⟨unit, writtenIp⟩, ipPrepare, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
   cases unit with
@@ -48,7 +49,7 @@ private theorem nativePrepareIp_plan {entry staged : Stack R MB} {plan : tx.IpOn
   | some ipHeader =>
     obtain ⟨⟨sending, writtenLink⟩, linkHeader, run⟩ := Library.bind_ok_inv run
     simp only [Std.uncurry_apply_pair] at run
-    obtain ⟨⟨nextLink, nextIp, step⟩, branch, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨left, step⟩, branch, run⟩ := Library.bind_ok_inv run
     simp only [Std.uncurry_apply_pair] at run
     obtain ⟨after, sync, run⟩ := Library.bind_ok_inv run
     obtain ⟨stepEq, stateEq⟩ := Library.ok_pair_inj run
@@ -59,17 +60,16 @@ private theorem nativePrepareIp_plan {entry staged : Stack R MB} {plan : tx.IpOn
       obtain ⟨⟨_, _⟩, _, branch⟩ := Library.bind_ok_inv branch
       simp only [Std.uncurry_apply_pair] at branch
       rw [stepEq] at branch
-      cases (Prod.mk.inj (Library.ok_pair_inj branch).2).2
+      cases (Library.ok_pair_inj branch).2
     | Never why =>
       obtain ⟨_, _, branch⟩ := Library.bind_ok_inv branch
       rw [stepEq] at branch
-      cases (Prod.mk.inj (Library.ok_pair_inj branch).2).2
+      cases (Library.ok_pair_inj branch).2
     | Now linkHdr =>
       obtain ⟨total, add, branch⟩ := Library.bind_ok_inv branch
       obtain ⟨frameLen, length, branch⟩ := Library.bind_ok_inv branch
       rw [stepEq] at branch
-      obtain ⟨rfl, tailEq⟩ := Library.ok_pair_inj branch
-      obtain ⟨rfl, stepEq⟩ := Prod.mk.inj tailEq
+      obtain ⟨rfl, stepEq⟩ := Library.ok_pair_inj branch
       cases stepEq
       obtain ⟨writtenLinkEq, writtenIpEq, clock⟩ := nativeOwedSyncFrame sync
       have sum : total.val = linkHdr.len.val + ipHeader.len.val := by
@@ -190,8 +190,5 @@ theorem native_prepare_lower_owed_plan {before staged : Stack R MB} {plan : tx.I
     ∃ entry, NativeOwedPreparedPlan entry staged plan := by
   obtain ⟨entry, prepared, _⟩ := native_prepare_lower_owed_plan_with_entry run
   exact ⟨entry, prepared⟩
-
-#print axioms native_prepare_lower_owed_plan
-#print axioms native_prepare_lower_owed_plan_with_entry
 
 end StackGlue.Poll

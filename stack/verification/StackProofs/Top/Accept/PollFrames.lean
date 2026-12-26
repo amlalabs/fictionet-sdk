@@ -1,3 +1,4 @@
+import IpLayer.Top.Rfc.IpRelClose
 import StackProofs.Top.Accept.PolledRoom
 import StackProofs.Top.Accept.RunFrames
 import StackProofs.Top.Accept.StationStill
@@ -8,12 +9,13 @@ import StackProofs.Top.Glue.PollPublicIngressSingleRun
 import StackProofs.Top.Glue.PollPublicPollJoinSingle
 import StackProofs.Top.Glue.PollPublicPollJoinLaws
 import StackProofs.Top.Glue.PollReturnsTcpTablePolls
+import TcpLayer.Top.Wake.ByClock
 
 /-! # The frames of a poll, one after the other
 
 `InPoll`: what stands in a poll that took `n` frames so far. The interface shows the addresses that IP holds, and the
-model went on from the one before the poll. `PollFrames`: the poll delivers these frames from here on, and then ends
-without another. `frames_read`: a poll that read frames is such a run. -/
+model went on from the one before the poll, without a call of TCP's user. `PollFrames`: the poll delivers these frames
+from here on, and then ends without another. `frames_read`: a poll that read frames is such a run. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Calls (arrivals)
@@ -29,18 +31,23 @@ variable {p : PublicProfile} {start s s' after : p.State} {m m₁ : PublicModel 
 
 structure InPoll (start : p.State) (m : PublicModel p) (n : Nat) (s : p.State) (next : PublicModel p) : Prop where
   reached : PublicReached p s next
-  follows : ∃ seen, m.Follows seen next ∧ (arrivals (PublicObservation.links seen)).length ≤ n
+  follows : ∃ seen, m.Follows seen next ∧ (arrivals (PublicObservation.links seen)).length ≤ n ∧
+    ∀ e ∈ PublicObservation.tcps seen, ¬ TcpUserEvent e
   limit : s.ifaceState.stack.link.receive_limit = start.ifaceState.stack.link.receive_limit
   station : m.base.medium = .Ethernet → s.ifaceState.stack.link.address = start.ifaceState.stack.link.address
   context : s.ifaceState.cx = start.ifaceState.cx
   applied : s.ifaceState.changed = false
   rows : RunsKept p.tcp.fictionet_layer_tcpmemoryMemoryInst start.sockets.tcp.host s.sockets.tcp.host
+  /-- TCP's clock is not past the stack's, if it was not before the poll. -/
+  clock : start.sockets.tcp.host.clock.val ≤ start.ifaceState.stack.last_now.val →
+    s.sockets.tcp.host.clock.val ≤ s.ifaceState.stack.last_now.val
 
-/-- The poll ends from here without another frame, and calls TCP for no user. -/
+/-- The poll ends from here without another frame, at the clock it has, and calls TCP for no user. -/
 def PollEnds (s after : p.State) : Prop :=
   ∀ next, PublicReached p s next → PublicSynced p s next → ∃ last seen, next.Follows seen last ∧
     arrivals (PublicObservation.links seen) = [] ∧ (∀ e ∈ PublicObservation.tcps seen, ¬ TcpUserEvent e) ∧
-    PublicReached p after last ∧ ∃ reads, TcpTablePolled p.tcp p.udp reads s.sockets.tcp after.sockets
+    PublicReached p after last ∧ after.ifaceState.stack.last_now = s.ifaceState.stack.last_now ∧
+    ∃ reads, TcpTablePolled p.tcp p.udp reads s.sockets.tcp after.sockets
 
 /-- From a state `s` in a poll of `start` that took `n` frames: the poll delivers these frames and ends in `after`. -/
 inductive PollFrames (start : p.State) (m : PublicModel p) (after : p.State) :
@@ -60,7 +67,7 @@ theorem PollFrames.moved {next : PublicModel p} {frames : List (Slice U8)}
     ∃ reads, TcpTablePolled p.tcp p.udp reads s.sockets.tcp after.sockets := by
   induction run with
   | over here synced ends =>
-    obtain ⟨_, _, -, -, -, -, moved⟩ := ends _ here.reached synced
+    obtain ⟨_, _, -, -, -, -, -, moved⟩ := ends _ here.reached synced
     exact moved
   | frame _ _ delivered _ ih =>
     obtain ⟨reads, moved⟩ := ih
@@ -68,6 +75,15 @@ theorem PollFrames.moved {next : PublicModel p} {frames : List (Slice U8)}
     cases moved with
     | polled kept => exact ⟨_, .polled (one.trans kept)⟩
     | swept kept sweep same => exact ⟨_, .swept (one.trans kept) sweep same⟩
+
+/-- The rest of the poll keeps the clock. -/
+theorem PollFrames.now {next : PublicModel p} {frames : List (Slice U8)} (run : PollFrames start m after n s next frames) :
+    after.ifaceState.stack.last_now = s.ifaceState.stack.last_now := by
+  induction run with
+  | over here synced ends =>
+    obtain ⟨_, _, -, -, -, -, now, -⟩ := ends _ here.reached synced
+    exact now
+  | frame _ _ delivered _ ih => exact ih.trans (deliver_frame_keeps_fields _ delivered).1
 
 /-- Whether a device event is a frame that came. -/
 private def brought {D : Type} : PublicDeviceEvent D → Bool
@@ -106,19 +122,39 @@ private theorem still {device : List (PublicDeviceEvent p.D) → Prop} {T : U64}
     s'.ifaceState.stack.link.address = s.ifaceState.stack.link.address :=
   station_still reached ran.there ran.follows (fun address here => (ran.quiet.linkNormal _ here).quiet.1 address rfl) ethernet
 
+/-- TCP's log ends at the clock of the step or before it. -/
+private theorem clock_step {next : PublicModel p} {seen : List (PublicObservation p)} {T : U64}
+    (reached : PublicReached p s m₁) (there : PublicReached p s' next) (follows : m₁.Follows seen next)
+    (timed : PublicOnClock s'.ifaceState.stack m₁ next T) (early : s.sockets.tcp.host.clock.val ≤ T.val) :
+    s'.sockets.tcp.host.clock.val ≤ s'.ifaceState.stack.last_now.val := by
+  obtain ⟨more, grown, at_, -⟩ := timed.tcp
+  have before : m₁.tcpRules.latest m₁.tcpLog = s.sockets.tcp.host.clock.val :=
+    (TcpTop.latest_eq_host_clock reached.tcp.1 :)
+  have after : next.tcpRules.latest next.tcpLog = s'.sockets.tcp.host.clock.val :=
+    (TcpTop.latest_eq_host_clock there.tcp.1 :)
+  have added : m₁.tcpRules.latest more ≤ max _ (m₁.tcpRules.latest m₁.tcpLog) :=
+    IpLayerTop.latest_le_of_at _ _ _ at_
+  rw [show next.tcpRules = m₁.tcpRules by rw [PublicModel.tcpRules, follows.base], grown, IpLayerTop.latest_append] at after
+  have now : Machines.callTime T ≤ T.val := Nat.min_le_left ..
+  rw [timed.time]
+  omega
+
 /-- One step of the poll, in which the device gave `k` frames at most. -/
 private theorem InPoll.step {device : List (PublicDeviceEvent p.D) → Prop} {T : U64} {told : Prop}
     {next : PublicModel p} {seen : List (PublicObservation p)} (here : InPoll start m n s m₁)
     (ran : PublicPollSeen (T := T) (told := told) p s s' m₁ device next seen)
     (frames : ∀ es, device es → es.countP brought ≤ k)
     (rows : RunsKept p.tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host s'.sockets.tcp.host)
-    (context : s'.ifaceState.cx = s.ifaceState.cx) (changed : s'.ifaceState.changed = false) :
-    InPoll start m (n + k) s' next := by
-  obtain ⟨before, follows, few⟩ := here.follows
-  refine ⟨ran.there, ⟨before ++ seen, follows.trans ran.follows, ?_⟩, ran.limit.trans here.limit,
-    fun ethernet => (still here.reached ran (follows.base ▸ ethernet)).trans (here.station ethernet), context.trans here.context, changed, here.rows.trans rows⟩
-  rw [PublicObservation.links_append, Machines.Calls.arrivals_append, List.length_append]
-  exact Nat.add_le_add few ((arrivals_le ran).trans (frames _ ran.device))
+    (context : s'.ifaceState.cx = s.ifaceState.cx) (changed : s'.ifaceState.changed = false)
+    (time : T = s.ifaceState.stack.last_now := by rfl) : InPoll start m (n + k) s' next := by
+  obtain ⟨before, follows, few, uncalled⟩ := here.follows
+  refine ⟨ran.there, ⟨before ++ seen, follows.trans ran.follows, ?_, ?_⟩, ran.limit.trans here.limit,
+    fun ethernet => (still here.reached ran (follows.base ▸ ethernet)).trans (here.station ethernet), context.trans here.context, changed, here.rows.trans rows,
+    fun early => clock_step here.reached ran.there ran.follows ran.timed (time ▸ here.clock early)⟩
+  · rw [PublicObservation.links_append, Machines.Calls.arrivals_append, List.length_append]
+    exact Nat.add_le_add few ((arrivals_le ran).trans (frames _ ran.device))
+  · rw [PublicObservation.tcps_append]
+    exact fun e inside => (List.mem_append.mp inside).elim (uncalled e) (ran.quiet.noUserCall e)
 
 private theorem no_frame {now : time.Instant} {es : List (PublicDeviceEvent p.D)}
     (sent : PublicDeviceSent p now s s' es) :
@@ -148,9 +184,10 @@ private theorem InPoll.begun (reached : PublicReached p start m) {timestamp eff 
     ∃ next, InPoll start m 0 ((start.withIface cfg).withSockets
       (clockedSockets start.sockets timed.stack.last_now)) next := by
   obtain ⟨_, next, seen, _, ran, -⟩ := public_poll_clock_ran (public_poll_step_laws p) advance routes reached
-  refine ⟨next, ran.there, ⟨seen, ran.follows, (arrivals_le ran).trans (no_device _ ran.device)⟩, ran.limit,
+  refine ⟨next, ran.there, ⟨seen, ran.follows, (arrivals_le ran).trans (no_device _ ran.device), ran.quiet.noUserCall⟩, ran.limit,
     still reached ran, ?_,
-    routes_clear routes, .refl _⟩
+    routes_clear routes, .refl _, fun early => clock_step reached ran.there ran.follows ran.timed
+      (early.trans (advance_time_keeps_ready advance reached.lower.ready).2.1)⟩
   refine Eq.trans ?_ (advance_time_keeps_context advance)
   split at routes
   · exact routes_due_keeps_context routes
@@ -194,29 +231,29 @@ private theorem InPoll.sync {cfg : p.Iface} {set synced : p.Sockets} {dev : p.D}
     · cases Library.ok_inj ran; exact .refl _
 
 /-- The last steps of the poll read no frame. -/
-private theorem PollEnds.last {now : time.Instant} {made} {extra : PublicModel p → Prop} {T : U64} {told : Prop}
+private theorem PollEnds.last {now : time.Instant} {made} {extra : PublicModel p → Prop} {told : Prop}
     (ran : ∀ next, PublicReached p s next → PublicSynced p s next →
-      PublicSent (T := T) (told := told) p now s after next made extra)
+      PublicSent (told := told) p now s after next made extra)
     (moved : s.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS →
       ∃ reads, TcpTablePolled p.tcp p.udp reads s.sockets.tcp after.sockets) : PollEnds s after :=
   fun next reached synced => by
   obtain ⟨_, last, seen, -, ran, -⟩ := ran next reached synced
   exact ⟨last, seen, ran.follows,
     List.eq_nil_of_length_eq_zero (Nat.le_zero.mp ((arrivals_le ran).trans (no_frame ran.device))),
-    ran.quiet.noUserCall, ran.there, moved reached.lower.maxTime⟩
+    ran.quiet.noUserCall, ran.there, ran.timed.time, moved reached.lower.maxTime⟩
 
 /-- Steps that read no frame, and then the end of the poll. -/
-private theorem PollEnds.after_step {mid : p.State} {now : time.Instant} {made} {T : U64} {told : Prop}
+private theorem PollEnds.after_step {mid : p.State} {now : time.Instant} {made} {told : Prop}
     (ran : ∀ next, PublicReached p s next → PublicSynced p s next →
-      PublicSent (T := T) (told := told) p now s mid next made (PublicSynced p mid))
+      PublicSent (told := told) p now s mid next made (PublicSynced p mid))
     (moved : ∀ reads, s.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS →
       TcpSocketsPolled p.tcp reads s.sockets.tcp mid.sockets.tcp) (ends : PollEnds mid after) : PollEnds s after :=
   fun next reached synced => by
   obtain ⟨_, _, seen, -, ran, synced', -⟩ := ran next reached synced
-  obtain ⟨last, more, follows, none_, quiet, there, reads, polled⟩ := ends _ ran.there synced'
+  obtain ⟨last, more, follows, none_, quiet, there, clock, reads, polled⟩ := ends _ ran.there synced'
   have still : arrivals (PublicObservation.links seen) = [] :=
     List.eq_nil_of_length_eq_zero (Nat.le_zero.mp ((arrivals_le ran).trans (no_frame ran.device)))
-  refine ⟨last, seen ++ more, ran.follows.trans follows, ?_, ?_, there, reads, ?_⟩
+  refine ⟨last, seen ++ more, ran.follows.trans follows, ?_, ?_, there, clock.trans ran.timed.time, reads, ?_⟩
   · rw [PublicObservation.links_append, Machines.Calls.arrivals_append, still, none_]; rfl
   · rw [PublicObservation.tcps_append]
     exact fun e inside => (List.mem_append.mp inside).elim (ran.quiet.noUserCall e) (quiet e)

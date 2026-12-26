@@ -395,7 +395,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     refine ⟨actual, [ev], run.trans (congrArg ok actualEq), ?_, atTime, onTime, ⟨row, hslot, .inr .unsentSeg⟩,
       fun _ here => by
         obtain rfl := List.mem_singleton.mp here
-        exact ⟨by simp only [reason]; split <;> simp, by simp only [reason]; split <;> simp, plain.short⟩⟩
+        exact ⟨by simp only [reason]; split <;> simp, fun _ is => (by simp only [reason] at is; split at is <;> cases is), plain.plain⟩⟩
     have related : TcpTopInvPlus mem laws config key cookieKey deviceMtu actual ((l ++ es) ++ [ev])
         (h ++ [.down (.request hd.requested), .unsent .AddressUnreachable6]) :=
       ⟨kept, clock', queue', ⟨cs', plain.reads, ⟨rows', records'⟩, notBefore', due'⟩,

@@ -3,8 +3,8 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 /-! # What a lost segment was refused for
 
 IP can get a route or a source address at any time, so TCP puts a segment refused for want of one off. `LossesDue`: no
-segment that the log has as sent and lost was refused for that, and a lost SYN is short, so IP can have refused it for
-its size only on a path below the least MTU. Only a step that takes a refusal from IP has to show it
+segment that the log has as sent and lost was refused for that. One lost for its size fits the limit that the refusal names,
+unless that is one no path of TCP's has: 48 octets of text and the header. A lost SYN is short. Only a step that takes a refusal from IP has to show it
 (`LossesDue.of_crossed`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -17,13 +17,19 @@ namespace TcpLayerTopTimersRowUnsentCond
 /-- A SYN has no text, and at most 20 octets of options. -/
 def ShortSyn (tx : Tx) : Prop := tx.seg.isSyn = true → tx.bytes.length ≤ 40
 
+/-- What each segment is that TCP makes: it probes for no longer path. -/
+structure PlainTx (tx : Tx) : Prop where
+  short : ShortSyn tx
+  probes : tx.pathProbeLimit = none
+
 /-- What holds of a segment that the event logs as sent and lost. -/
 def LossDue : CallsEv Msg → Prop
-  | .unsentSeg _ _ tx _ why true => why ≠ .refused .noRoute ∧ why ≠ .refused .arguments ∧ ShortSyn tx
-  | .pathLimited _ _ _ _ tx _ true => ShortSyn tx
+  | .unsentSeg _ _ tx _ why true => why ∉ [.refused .noRoute, .refused .arguments, .refused .tooLarge] ∧
+      (∀ limit, why = .tooLarge limit → limit < 68 ∨ tx.bytes.length ≤ limit) ∧ PlainTx tx
+  | .pathLimited _ _ _ limit tx _ true => tx.bytes.length ≤ limit ∧ PlainTx tx
   | _ => True
 
-/-- No segment of the log was lost for want of a route or of the source address, and a lost SYN is short. -/
+/-- What holds of every segment that the log has as sent and lost. -/
 def LossesDue (log : List (CallsEv Msg)) : Prop := ∀ e ∈ log, LossDue e
 
 variable {log es : List (CallsEv Msg)}
@@ -60,7 +66,5 @@ theorem LossesDue.of_crossed {r : Machines.Rfc (CallsEv Msg) (CallsBelow Msg) Ho
   | unsentSeg _ _ _ _ why => exact (quiet why (List.mem_singleton_self _)).elim
   | pathLimited _ _ _ limit => exact (quiet (.tooLarge limit) (List.mem_singleton_self _)).elim
   | _ => trivial
-
-#print axioms LossesDue.of_crossed
 
 end TcpLayerTopTimersRowUnsentCond

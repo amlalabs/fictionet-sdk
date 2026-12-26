@@ -139,7 +139,7 @@ theorem AnswerIn.receives (answer : AnswerIn p x) (a : Agreed) :
     exact received_still (by simpa using quiet.2) (ih quiet.1)
 
 /-- Events that brought no segment brought no octet and no FIN. -/
-private theorem reads_still (quiet : rxs q = []) : rcvdData a (p ++ q) = rcvdData a p ∧
+theorem reads_still (quiet : rxs q = []) : rcvdData a (p ++ q) = rcvdData a p ∧
     acceptedBytes a (p ++ q) = acceptedBytes a p ∧ peerFinSeq a (p ++ q) = peerFinSeq a p := by
   have reads := TcpLayerTopDataRecv.reads_append_local a p q fun e inside x is => by
     have := List.filterMap_eq_nil_iff.mp quiet e inside

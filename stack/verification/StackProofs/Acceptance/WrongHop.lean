@@ -186,11 +186,12 @@ theorem wrongHop_refuted (sources : fictionet_layer_link.Sources) (ports : entro
   obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor (peer ethernet silent) dev false station old.linkSources
     old.ports old.ipv4Ids old.now rfl (by decide)
   let start := onNet old dev (some station) made
-  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
-  let calls₁ : PublicTrace (PeerNet ethernet silent) _ _ := .cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _)
-  obtain ⟨routed, set₂, ranRoutes⟩ := public_net_calls_return start calls₁ (.setRoutes (Slice.from [byRouter] (by scalar_tac))) trivial
-  let calls₂ := join calls₁ (.cons (.setRoutes _ routed set₂ ranRoutes) (.nil _))
-  let calls₃ := join calls₂ (.cons (.addUdp (p := PeerNet ethernet silent) (.Ok run.handleA) run.added₁ run.addA) (.nil _))
+  let calls₁ : PublicTrace (PeerNet ethernet silent) (atNet (withReceiveLimit fresh 1514#usize) dev ss) _ :=
+    .cons (.addUdp (p := PeerNet ethernet silent) (.Ok run.handleA) run.added₁ run.addA) (.nil _)
+  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start calls₁ (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
+  let calls₂ := join calls₁ (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _))
+  obtain ⟨routed, set₃, ranRoutes⟩ := public_net_calls_return start calls₂ (.setRoutes (Slice.from [byRouter] (by scalar_tac))) trivial
+  let calls₃ := join calls₂ (.cons (.setRoutes _ routed set₃ ranRoutes) (.nil _))
   obtain ⟨set₄, told₄, ran₄⟩ := public_net_calls_return start calls₃ (.learnNeighbour4 3221225991#u32 (stationOf 7#u8)) trivial
   let calls₄ := join calls₃ (.cons (.learnNeighbour4 _ _ set₄ told₄ ran₄) (.nil _))
   obtain ⟨set₅, told₅, ran₅⟩ := public_net_calls_return start calls₄ (.learnNeighbour4 3221225992#u32 (stationOf 8#u8)) trivial
@@ -236,9 +237,9 @@ theorem wrongHop_refuted (sources : fictionet_layer_link.Sources) (ports : entro
   have cZ := call isZ.said
   have k₀ : ∀ g r, Replay o s [] g r → Knows g [] [] [] := fun g r none_ => by
     obtain ⟨rfl, _⟩ := replay_nil none_; exact ⟨rfl, rfl, rfl, rfl⟩
-  have k₁ := knows_next k₀ (step := wrongHop q₁) (by obtain ⟨_, _, _, device⟩ := is₁.device; exact device.1) (.inl (by rw [c₁]; rfl))
+  have k₁ := knows_next k₀ (step := wrongHop q₁) (by obtain ⟨_, _, _, device⟩ := is₁.device; exact device.1) (.inr (.inl ⟨_, c₁⟩))
   have k₂ := knows_next k₁ (step := wrongHop q₂) (by obtain ⟨_, _, _, device⟩ := is₂.device; exact device.1) (.inl (by rw [c₂]; rfl))
-  have k₃ := knows_next k₂ (step := wrongHop q₃) (by obtain ⟨_, _, _, device⟩ := is₃.device; exact device.1) (.inr (.inl ⟨_, c₃⟩))
+  have k₃ := knows_next k₂ (step := wrongHop q₃) (by obtain ⟨_, _, _, device⟩ := is₃.device; exact device.1) (.inl (by rw [c₃]; rfl))
   have k₄ := knows_next k₃ (step := wrongHop q₄) (by obtain ⟨_, _, _, device⟩ := is₄.device; exact device.1) (.inl (by rw [c₄]; rfl))
   have k₅ := knows_next k₄ (step := wrongHop q₅) (by obtain ⟨_, _, _, device⟩ := is₅.device; exact device.1) (.inl (by rw [c₅]; rfl))
   have k₆ := knows_next k₅ (step := wrongHop q₆) (by obtain ⟨_, _, _, device⟩ := is₆.device; exact device.1) (.inr (.inr (.inl ⟨_, _, c₆⟩)))

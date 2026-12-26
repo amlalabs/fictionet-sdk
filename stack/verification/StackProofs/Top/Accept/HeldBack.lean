@@ -1,0 +1,82 @@
+import StackProofs.Top.Accept.DialNow
+import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Accept.SentInFrame
+import TcpLayer.Top.Calls.SynHeldBack
+import TcpLayer.Top.Calls.SynNoReset
+
+/-! # Over IPv4, only a local network error loses a segment of a dial that fits
+
+`held_back4`. TCP puts a segment off that IP refused for want of a route or of the source address (`TcpRel.lost_for`). A SYN
+has 40 octets at most (`TcpRel.lost_syn`), and no path over IPv4 refuses that for its size (`LostPlaced.large`):
+`held_syn4`. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopJoin (project)
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll
+
+variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program} {r : Records}
+  {d : Dial} {tx : Tx}
+
+/-- TCP has the segment `tx` of `d`, whose connection goes on, as sent, and held it back. -/
+def HeldNow (s : Settings) (r : Records) (d : Dial) (tx : Tx) : Prop :=
+  ConnectionNow codeOffsets s r d.nm fun _ log =>
+    ended (proj (entries log)) = false ∧ tx ∈ txs (proj (entries log)) ∧ Withheld (tcpNameId d.nm) d.toFlow.pair tx r.tcpLog
+
+theorem held_back4 (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials)
+    (plain : tx.seg.header.flags.rst = false)
+    (fits : ∀ e ∈ project r.tcpLog, HeldBack (tcpNameId d.nm) d.toFlow.pair tx e → ¬ TooLarge d.toFlow.pair tx e)
+    (held : HeldNow s r d tx) :
+    ∃ more, .unsentSeg (tcpNameId d.nm) d.toFlow.pair tx more (.refused .localNetwork) true ∈ project r.tcpLog := by
+  obtain ⟨_, _, _, named, reads, now, -, live, sent, e, there, back⟩ := held
+  obtain ⟨named, reads, now⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
+  obtain ⟨last, rfl⟩ := TcpTop.last_now reads named now
+  obtain ⟨_, _, _, _, opened⟩ := stood.with_.syns.opened dialled
+  rw [stood.with_.records.tcpLog] at opened
+  have rel := stood.with_.reached.tcp.1
+  have logged : e ∈ project m.tcpLog := stood.with_.records.tcpLog ▸ there
+  have fits := fits e there back
+  have goes_on {pair : Option (Lookup.Pair HostForm.Address)} {t : Nat}
+      (ends : .conn (tcpNameId d.nm) ⟨pair, none, .entry (.wire (.closed t .abort))⟩ ∈ toHostLog [e]) : False :=
+    absurd (TcpTop.dial_ended rel opened reads last sent (TcpTop.toHostLog_mem logged ends) rfl) (Bool.eq_false_iff.mp live)
+  cases e with
+  | connRstOwe => obtain ⟨rfl, rfl, rfl⟩ := back; exact (TcpTop.no_owed_reset rel plain logged).elim
+  | abortOwe | keepAliveAbortOwe => obtain ⟨rfl, rfl, -⟩ := back; exact (goes_on (.tail _ (.tail _ (.head _)))).elim
+  | unsentSeg _ _ _ more why =>
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := back
+    obtain ⟨route, source⟩ := rel.lost_for logged
+    have reached := stood.lost.reached _ _ _ _ _ _ there
+    cases why with
+    | addressUnreachableReport => exact (reached rfl).elim
+    | tooLarge => exact (fits (.inl ⟨_, _, _, _, rfl⟩)).elim
+    | refused why =>
+      cases why with
+      | localNetwork => exact ⟨more, there⟩
+      | noRoute => exact (route rfl).elim
+      | arguments => exact (source rfl).elim
+      | addressUnreachable6 => exact (reached rfl).elim
+      | tooLarge => exact (fits (.inr (.inl ⟨_, _, _, rfl⟩))).elim
+  | pathLimited => obtain ⟨rfl, rfl, rfl, rfl⟩ := back; exact (fits (.inr (.inr ⟨_, _, _, _, _, rfl⟩))).elim
+  | _ => exact back.elim
+
+theorem held_syn4 (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials) {a : Std.Array U8 4#usize}
+    (four : d.remote.address = .V4 a) (syn : tx.seg.isSyn = true) (held : HeldNow s r d tx) :
+    ∃ more, .unsentSeg (tcpNameId d.nm) d.toFlow.pair tx more (.refused .localNetwork) true ∈ project r.tcpLog := by
+  have plain : tx.seg.header.flags.rst = false := by
+    obtain ⟨_, _, _, named, reads, now, -, -, sent, -⟩ := held
+    obtain ⟨_, there, _, is⟩ := stood.dial_sent dialled named reads now sent
+    exact TcpTop.syn_no_reset reads there is syn
+  refine held_back4 stood dialled plain (fun e there back large => ?_) held
+  have long := stood.lost.large e there d.toFlow.pair tx large ⟨_, congrArg tcpToAddr four⟩
+  have short := stood.with_.reached.tcp.1.lost_syn (nm := tcpNameId d.nm) (pair := d.toFlow.pair) syn
+    (stood.with_.records.tcpLog ▸ there) (by
+      rcases large with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ <;> obtain ⟨rfl, -, -, rfl⟩ := back
+      exacts [.inl ⟨_, _, rfl⟩, .inl ⟨_, _, rfl⟩, .inr ⟨_, _, _, rfl⟩])
+  omega
+
+end StackAccept

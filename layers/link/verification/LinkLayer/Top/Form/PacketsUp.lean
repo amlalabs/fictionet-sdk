@@ -107,6 +107,11 @@ theorem step_no_packet_owed {q q' : State} {e : Ev} (step : Step c q e q') (none
     obtain ⟨-, -, -, -, _, -, step⟩ := step
     cases claim <;> simp only [EvictClaim.Removes] at step <;> casesm* _ ∨ _, _ ∧ _, ∃ _, _ <;> subst_vars <;>
       simpa using here
+  | nsEnds =>
+    obtain ⟨_, _, ended⟩ := LinkStep.nsEnds_iff.mp step
+    rw [ended.next] at here
+    dsimp only at here
+    split_ifs at here <;> simpa using here
   | collectRouter => obtain ⟨-, -, _, -, _, changed, rfl⟩ := step; exact (changed_mem changed x).1 here
   | routerExpires => obtain ⟨-, _, -, -, _, -, _, changed, rfl⟩ := step; exact (changed_mem changed x).1 here
   | age => obtain ⟨-, -, _, -, rfl⟩ := step; exact (push_mem ..).1 here
