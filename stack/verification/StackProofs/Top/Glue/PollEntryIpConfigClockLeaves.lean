@@ -1,4 +1,5 @@
 import StackProofs.Effect.Stack.ConfigureLoops
+import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
 import StackProofs.Top.Glue.PollEntryLinkClockLeaves
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Lemmas.StackMemory
@@ -249,7 +250,7 @@ theorem install_routes_keeps_now {R MB : Usize}
 theorem stack_configure_loops_keep_now {R MB : Usize} :
     (∀ (addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize) (l : ArrayLink) (at_ : Usize) res,
       Stack.configure_loop0 addrs4 len4 l at_ = ok res →
-      res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now) ∧
+      (unpackLoop0 res).now = l.now) ∧
     (∀ (addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize)
         (h : StackIpHost R MB) (l : ArrayLink)
         (kept : Usize) (bc : Std.Array U32 4#usize) (bcN i : Usize) res,
@@ -258,27 +259,13 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
     (∀ (addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize) (now : U64) (len6 : Usize)
         (l : ArrayLink) (at_ : Usize) res,
       Stack.configure_loop2 addrs6 now len6 l at_ = ok res →
-      res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now) ∧
+      (unpackLoop3 res).now = l.now) ∧
     (∀ (addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize) (now : U64) (len6 : Usize)
         (l : ArrayLink) (j : Usize) (l' : ArrayLink),
       Stack.configure_loop3 addrs6 now len6 l j = ok l' → l'.now = l.now) := by
   refine ⟨?_, ?_, ?_, ?_⟩
-  · intro addrs4 len4
-    apply Stack.configure_loop0.fixpoint_induct addrs4 len4
-      (motive := fun f => ∀ l at_ res, f l at_ = ok res →
-        res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now)
-    · exact Loop.answers_admissible2 _
-    · intro f ih l at_ res hl
-      dsimp only at hl
-      split at hl
-      · obtain ⟨_, -, hl⟩ := Library.bind_ok_inv hl
-        obtain ⟨_, -, hl⟩ := Library.bind_ok_inv hl
-        split at hl
-        · obtain ⟨at1, -, hl⟩ := Library.bind_ok_inv hl
-          exact ih l at1 res hl
-        · obtain ⟨l1, haddr, hl⟩ := Library.bind_ok_inv hl
-          exact (ih l1 at_ res hl).trans (link_address4_keeps_now haddr)
-      · cases Library.ok_inj hl; rfl
+  · intro addrs4 len4 link at_ out run
+    exact (configure_loop0_keeps run).1.2.1
   · intro addrs4 len4 h l kept bc bcN i ⟨h', l', bc', bcN'⟩ hl
     replace hl := StackEffect.configure_loop1_rounds.mp hl
     induction hl with
@@ -288,25 +275,8 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
       split at call
       · exact link_address4_keeps_now call
       · cases Library.ok_inj call; rfl
-  · intro addrs6 now len6 l at_ res hl
-    revert l at_ res hl
-    apply Stack.configure_loop2.fixpoint_induct
-      (motive := fun f => ∀ l at_ res, f l at_ = ok res →
-        res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now)
-    · exact Loop.answers_admissible2 _
-    · intro f ih l at_ res hl
-      dsimp only at hl
-      split at hl
-      · obtain ⟨_, -, hl⟩ := Library.bind_ok_inv hl
-        obtain ⟨b, -, hl⟩ := Library.bind_ok_inv hl
-        cases b with
-        | true =>
-          obtain ⟨at1, -, hl⟩ := Library.bind_ok_inv hl
-          exact ih l at1 res hl
-        | false =>
-          obtain ⟨l1, hreq, hl⟩ := Library.bind_ok_inv hl
-          exact (ih l1 at_ res hl).trans (link_request_keeps_now hreq)
-      · cases Library.ok_inj hl; rfl
+  · intro addrs6 now len6 link at_ out run
+    exact (configure_loop2_keeps run).1.2.1
   · intro addrs6 now len6 l j l' hl
     revert l j l' hl
     apply Stack.configure_loop3.fixpoint_induct addrs6 now len6
