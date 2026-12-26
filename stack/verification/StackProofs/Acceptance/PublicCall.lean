@@ -15,8 +15,9 @@ are private, and the sockets give out none with tag zero. `minted` says so. The 
 
 Addresses, routes and the hardware address are kept below `net`: `setIpAddrs` and
 `setRoutes` are the interface's calls (IP keeps the lists and chooses the routing), and
-`setHardwareAddr` the stack's, which is the link's. `learnNeighbour4` is the stack's too:
-the link learns the pair, and IP and the sockets are told that they may send. -/
+`setHardwareAddr` the stack's, which is the link's. `setIpAddrs` tells the sockets: what
+waited may go now. `learnNeighbour4` is the stack's too: the link learns the pair, and IP
+and the sockets are told that they may send. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -62,9 +63,9 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       (answer, next)) :
       PublicCall p before (before.withIface next)
   -- What sets the interface.
-  | setIpAddrs (cidrs : Slice fictionet_layer_ip.given.GivenCidr) (answer : Bool) (next : p.Iface)
-      (ran : iface.InterfaceOf.set_ip_addrs before.ifaceState cidrs = ok (answer, next)) :
-      PublicCall p before (before.withIface next)
+  | setIpAddrs (cidrs : Slice fictionet_layer_ip.given.GivenCidr) (answer : Bool) (next : p.Iface) (told : p.Sockets)
+      (ran : iface.InterfaceOf.set_ip_addrs p.tcp p.udp before.ifaceState cidrs before.sockets = ok (answer, next, told)) :
+      PublicCall p before ((before.withIface next).withSockets told)
   | setRoutes (routes : Slice fictionet_layer_ip.given.GivenRoute) (answer : Bool) (next : p.Iface)
       (ran : iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)) :
       PublicCall p before (before.withIface next)
