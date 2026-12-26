@@ -404,7 +404,7 @@ theorem deferred_r2_abort_branch
           (congrArg (·.max.val) rr.send).ge)
       (hdeferred := by rw [hrowF]; exact fun put => nomatch put) (hempty := by rw [hrowF])
   have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
-    (timer := ⟨by cases fresh <;> rfl, fun _ => hft, TcpLayerTopTimersTickCloseLog.closeEvs_onlySynOff hE⟩)
+    (timer := ⟨by cases fresh <;> rfl, fun _ => hft⟩)
     (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
     (receiveQuiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)
     (stillReopen := fun live => (live hstClosed).elim)

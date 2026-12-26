@@ -44,7 +44,7 @@ theorem closes_of_over {Message Secret : Type} {cfgOf : Secret → LocalConfig} 
     (unheard : ∀ x ∈ subLog id log, ¬ Heard x.ev) {c : Inc Message} (member : c ∈ cs id)
     (over : ended c.proto = true) : ∃ x ∈ subLog id log, Closes x.ev := by
   obtain ⟨k, at_⟩ := List.mem_iff_getElem?.mp member
-  obtain ⟨t, cause, closed⟩ := (proto_unheard reads named unheard at_).closed over
+  obtain ⟨t, cause, closed⟩ := AnswersOnly.closed (.of_unheard (proto_unheard reads named unheard at_)) over
   obtain ⟨e, inside, read⟩ := List.mem_filterMap.mp closed
   obtain ⟨x, there, is⟩ := entry_of_unheard reads named unheard at_ inside
   refine ⟨x, there, ?_⟩
