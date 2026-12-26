@@ -50,6 +50,11 @@ theorem PutOffOnly.connection (all : PutOffOnly mem s.clock.val Q s)
     ∃ network tos, c.pair.localSocket.address = localAddrOf network ∧ c.pair.remoteSocket.address = remoteAddrOf network ∧
       tos.val = 4 * (servicesOf (subLog nm (toHostLog (project l)))).getLast?.getD 0 ∧
       Q network tos := by
+  -- No call of the user is rebuilt from a cookie.
+  have called : ∀ x ∈ subLog nm (toHostLog (project l)), ∀ t call, x.ev ≠ .rebuilt (.user t call) := by
+    intro x there t call is
+    obtain ⟨i, place⟩ := List.mem_iff_getElem?.mp (Uniq.mem_subLog there)
+    rcases reads.2.cookieOpensOk.2 i nm x _ place is with ⟨_, _, ⟨⟩⟩ | ⟨_, _, ⟨⟩, _⟩
   obtain ⟨at_, i, row, slot, rfl, open_, marked⟩ := put
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨_, own, rows, -⟩ := base.witness
@@ -63,16 +68,13 @@ theorem PutOffOnly.connection (all : PutOffOnly mem s.clock.val Q s)
     (.inl (table ▸ List.cons_ne_nil _ _))
   have octet :=
     active.matched.settings_sync.2.2.2.2.2.2.2.1.symm.trans (congrArg Settings.diffserv settings)
-  -- No call of the user is rebuilt from a cookie.
-  have called : ∀ x ∈ subLog nm (toHostLog (project l)), ∀ t call, x.ev ≠ .rebuilt (.user t call) := by
-    intro x there t call is
-    obtain ⟨i, place⟩ := List.mem_iff_getElem?.mp (Uniq.mem_subLog there)
-    rcases reads.2.cookieOpensOk.2 i nm x _ place is with ⟨_, _, ⟨⟩⟩ | ⟨_, _, ⟨⟩, _⟩
   refine ⟨_, _, ?_, ?_, ?_, holds⟩
   · rw [pair]; exact (addresses_of_ends row.ends).1
   · rw [pair]; exact (addresses_of_ends row.ends).2
   · rw [← diffservNow_record called, diffservNow, ← octet, ← TcpLayerTopHandshakeStatusSet.tos_mask_div4]
     exact (Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero
       (TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask_mod4 _))).symm
+
+#print axioms PutOffOnly.connection
 
 end TcpTop
