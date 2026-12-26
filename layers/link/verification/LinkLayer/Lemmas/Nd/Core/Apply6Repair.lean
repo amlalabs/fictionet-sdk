@@ -792,7 +792,8 @@ theorem fail_resolution6_full (s : ArrayLink) (now : U64) (address : U128)
   obtain ⟨_, placed⟩ := place_spec s.nd address
   have refused : Link.queue_up Mem s (OwedUp.Unreachable address) 32#usize = ok (false, s) :=
     (LinkEffect.queue_up_effect Mem _ _ _ _ _).mpr (.full (Nat.le_of_not_lt hfull))
-  rw [discovery.Link.fail_resolution6, placed.run, Std.bind_ok, up_capacity_spec, Std.bind_ok, refused]
+  rw [discovery.Link.fail_resolution6, placed.run, Std.bind_ok, up_capacity_spec, Std.bind_ok, refused,
+    Std.bind_ok]
   rfl
 
 theorem cacheRow_failure_due {c : _root_.Link.Calls.Config} {s : ArrayLink}
