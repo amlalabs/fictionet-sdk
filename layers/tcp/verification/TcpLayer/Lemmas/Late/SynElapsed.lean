@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Late.SynBackoff
 import TcpLayer.Inv.TopInv.SynExpiry
+import TcpLayer.Lemmas.Late.OtherReading
 
 /-! # Elapsed time pays for SYN backoffs
 
@@ -62,6 +63,54 @@ theorem SynExpiryBound.of_expiries {p : RtoProfile}
   refine ⟨k, e, before, (List.getElem?_take_of_lt before).symm.trans found, ?_, due⟩
   intro j lo hi t expires
   exact last j lo _ ((List.getElem?_take_of_lt hi).trans expires) trivial
+
+/-- The timer anchors and expiries lie in the common tail of two readings. -/
+theorem SynExpiryBound.of_shared_tail {p : RtoProfile} {a₁ a₂ : Agreed}
+    {front₁ front₂ tail : List (Entry Message)}
+    (first : Uniq.Front front₁) (second : Uniq.Front front₂)
+    (along : ∀ j, rtoAfter p a₁ (front₁ ++ tail.take j) = rtoAfter p a₂ (front₂ ++ tail.take j))
+    (timed : TcpLayerSynExpiry.Expiries p a₁ (front₁ ++ tail)) :
+    SynExpiryBound p a₂ (front₂ ++ tail) := by
+  intro i t atExpiry
+  have past : front₂.length ≤ i := by
+    by_contra! early
+    rw [List.getElem?_append_left early] at atExpiry
+    have no := second.no_timer _ (List.mem_of_getElem? atExpiry)
+    cases no
+  obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le past
+  rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at atExpiry
+  have expiry₁ : (front₁ ++ tail)[front₁.length + n]? = some (.timerExpired t) := by
+    rwa [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+  obtain ⟨k, e, ⟨atAnchor, arm, latest⟩, due⟩ := timed _ _ expiry₁
+  rw [List.take_length_add_append] at atAnchor arm latest due
+  have anchorPast : front₁.length ≤ k := by
+    by_contra! early
+    rw [List.getElem?_append_left early] at atAnchor
+    have member := List.mem_of_getElem? atAnchor
+    have no := first.no_timer _ member
+    cases e with
+    | sent x more =>
+      have sent : Event.sent x ∈ proj front₁ := List.mem_filterMap.mpr ⟨_, member, rfl⟩
+      rcases first.first with nil | ⟨_, _, one⟩
+      · simp [nil] at sent
+      · simp [one] at sent
+    | lowerDeferred | timerExpired => cases no
+    | _ => cases arm
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le anchorPast
+  rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at atAnchor
+  have less : m < n := ((List.getElem?_eq_some_iff.mp atAnchor).1).trans_le (by simp)
+  refine ⟨front₂.length + m, e, by omega, ?_, ?_, ?_⟩
+  · rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+    exact (List.getElem?_take_of_lt less).symm.trans atAnchor
+  · intro j lo hi expired atLater
+    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le (show front₂.length ≤ j by omega)
+    rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at atLater
+    have inside : d < n := by omega
+    have native : (front₁ ++ tail.take n)[front₁.length + d]? = some (.timerExpired expired) := by
+      rwa [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
+        List.getElem?_take_of_lt inside]
+    exact latest _ (by omega) _ native trivial
+  · rwa [List.take_length_add_append, ← along]
 
 /-- The recommended timer rule also supplies the bound for a silent trace. -/
 theorem SynExpiryBound.of_managed {p : RtoProfile} {cap : Rat} (capped : p.cap = some cap)
