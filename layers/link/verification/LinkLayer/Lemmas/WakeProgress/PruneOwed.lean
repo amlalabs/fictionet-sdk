@@ -27,7 +27,8 @@ import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Lemmas.Progress.OnTime
 import LinkLayer.Lemmas.Progress.Weight
 import LinkLayer.Lemmas.StationSend
-import LinkLayer.Lemmas.WakeProgress.Apply6
+import LinkLayer.Lemmas.Nd.Bridge.Base.Settled
+import LinkLayer.Lemmas.WakeProgress.DadTimer
 import LinkLayer.Lemmas.WakeProgress.Rank
 import LinkLayer.Lemmas.WakeProgress.Timers
 import LinkLayer.Lemmas.Progress.NdBuild
@@ -37,14 +38,14 @@ import LinkLayer.Lemmas.Progress.NdBuild
 This file: `prune_owed_rank_post`, `prune_owed_preserves_resolution_capacity`, `prune_owed_rank_le`, `prepare_preserves_resolution_capacity`, `call_preserves_resolution_capacity`, `pull_preserves_resolution_capacity`, and more. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
-open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerProgress
+open LinkLayerState LinkLayerArp LinkLayerNdBridge LinkLayerNdCore LinkLayerProgress LinkLayerResCap
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
 
 namespace LinkLayerWakeProgress
 
-/-- Full rank, field-preservation, and quiescence postcondition for `discovery.Link.prune_owed`. -/
+/-- The rank after `discovery.Link.prune_owed`, and what else it keeps. -/
 structure PruneOwedRankPost (s s' : ArrayLink) : Prop where
   now : s'.now = s.now
   addresses_len : s'.addresses_len = s.addresses_len
@@ -61,35 +62,9 @@ structure PruneOwedRankPost (s s' : ArrayLink) : Prop where
     s'.nd.retrans_ms = s.nd.retrans_ms ∧ s'.nd.reachable_ms = s.nd.reachable_ms ∧
     s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.solicitations = s.nd.solicitations ∧
     s'.nd.enabled_at = s.nd.enabled_at ∧ s'.nd.rs_delay = s.nd.rs_delay ∧
-    s'.nd.last_rs = s.nd.last_rs ∧
-    (s.now.val < s.due.val → s'.due = s.due)
-  before_due_fields : s.now.val < s.due.val →
-    s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
-    s'.nd.routers = s.nd.routers ∧
-    s'.nd.retrans_ms = s.nd.retrans_ms ∧ s'.nd.reachable_ms = s.nd.reachable_ms ∧
-    s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.solicitations = s.nd.solicitations ∧
-    s'.nd.enabled_at = s.nd.enabled_at ∧ s'.nd.rs_delay = s.nd.rs_delay ∧ s'.nd.last_rs = s.nd.last_rs ∧
-    (∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 →
-      nb ∈ s.nd.cache.val ∨
-      (nb.entry.reach = .Incomplete ∧ nb.since = s.now ∧ nb.want_ns = .Multicast ∧
-        ∃ asrc, nd.Nd.assigned_source Mem s'.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
-    (∀ l, whenReady l s.nd.retrans_ms.val ≤
-      whenReady l s'.nd.retrans_ms.val)
-  at_due_quiescent : s.due.val ≤ s.now.val →
-    (∀ i < s'.nd.own_len.val, ∀ o, s'.nd.own.val[i]? = some o → o.state = .Tentative →
-      o.dad.sent.val = 0 ∨ s'.now.val < o.last.val + s'.nd.retrans_ms.val) ∧
-    (∀ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 →
-      (s'.owed_up_len.val = 0 ∨ ResolutionCapacity s) → n.failed = false →
-      (n.entry.reach = .Reachable → s'.now.val < n.since.val + s'.nd.reachable_ms.val) ∧
-      (n.entry.reach = .Delay → s'.now.val < n.since.val + 5000) ∧
-      ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
-        s'.now.val < n.since.val + s'.nd.retrans_ms.val) ∧
-      (n.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s'.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
-    (∀ r ∈ s'.nd.routers.val, r.address ≠ 0#u128 → s'.now.val < r.since.val + r.lifetime_ms.val)
-  cooldown_future : CooldownFuture s'
-  res_cap : ResolutionCapacity s → ResolutionCapacity s'
+    s'.nd.last_rs = s.nd.last_rs
+  settled : Settled s'
 
-/-- Full rank, field-preservation, and quiescence postcondition for `discovery.Link.prune_owed`. -/
 theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {s' : ArrayLink}
     (inv : StateInv c s q)
@@ -104,7 +79,6 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       s.owed_up_len.val ≤ s1.owed_up_len.val ∧
       wakeRank s1 ≤ wakeRank s ∧
       (SolicitAtInv s → SolicitAtInv s1) ∧
-      (s.now.val < s.due.val → s1 = s) ∧
       (wakeRank s1 = wakeRank s →
         s1.nd.own = s.nd.own ∧ s1.nd.own_len = s.nd.own_len ∧
         s1.nd.cache = s.nd.cache ∧ s1.nd.routers = s.nd.routers ∧
@@ -113,18 +87,7 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         s1.nd.solicit_at = s.nd.solicit_at ∧ s1.nd.solicitations = s.nd.solicitations ∧
         s1.nd.enabled_at = s.nd.enabled_at ∧ s1.nd.rs_delay = s.nd.rs_delay ∧
         s1.nd.last_rs = s.nd.last_rs) ∧
-      (s.due.val ≤ s.now.val →
-        (∀ i < s1.nd.own_len.val, ∀ o, s1.nd.own.val[i]? = some o → o.state = .Tentative →
-          o.dad.sent.val = 0 ∨ s1.now.val < o.last.val + s1.nd.retrans_ms.val) ∧
-        (∀ n ∈ s1.nd.cache.val, n.address ≠ 0#u128 →
-        (s1.owed_up_len.val = 0 ∨ ResolutionCapacity s) → n.failed = false →
-          (n.entry.reach = .Reachable → s1.now.val < n.since.val + s1.nd.reachable_ms.val) ∧
-          (n.entry.reach = .Delay → s1.now.val < n.since.val + 5000) ∧
-          ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
-            s1.now.val < n.since.val + s1.nd.retrans_ms.val) ∧
-          (n.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s1.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
-        (∀ r ∈ s1.nd.routers.val, r.address ≠ 0#u128 → s1.now.val < r.since.val + r.lifetime_ms.val)) ∧
-      StateInv c s1 q1 ∧ CooldownFuture s1 ∧ (ResolutionCapacity s → ResolutionCapacity s1) := by
+      StateInv c s1 q1 ∧ Settled s1 := by
     by_cases hdue : s.due ≤ s.now
     · obtain ⟨s1, _, q1, timers_spec_post⟩ := timers_spec inv
       have htm := timers_spec_post.run
@@ -139,19 +102,13 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hup1 := timers_rank_res.owed_up_len_le
       have hrk1 := timers_rank_res.wake_rank_le
       have hsol1 := timers_rank_res.solicit_at_inv
-      have qo1 := timers_rank_res.own_quiescent
-      have qc1 := timers_rank_res.cache_quiescent
-      have qr1 := timers_rank_res.routers_quiescent
       have heq1 := timers_rank_res.same_rank_fields
-      have hc1 := timers_rank_res.cooldown_future
-      have cap1 := timers_rank_res.res_cap
       exact ⟨s1, q1, by rw [ite_eq_left hdue]; exact htm, hnow1, ha1, hnb1, hkm1, had1, hup1,
-        hrk1, hsol1, fun hlt => by have : s.due.val ≤ s.now.val := hdue; omega, heq1, fun _ => ⟨qo1, qc1, qr1⟩, hinv1, hc1, cap1⟩
+        hrk1, hsol1, heq1, hinv1, timers_settled inv htm⟩
     · exact ⟨s, q, by rw [ite_eq_right hdue], rfl, rfl, rfl, rfl, rfl, le_refl _, le_refl _,
-        id, fun _ => rfl, fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-        fun hle => by exfalso; exact hdue hle, inv,
-        cooldownFuture_of_due_future inv (Nat.lt_of_not_ge hdue), id⟩
-  obtain ⟨s1, q1, hs1_exec, hnow1, ha1, hnb1, hkm1, had1, hup1, hrk1, hsol1, hs1_lt, hs1_eq_wk, hs1_quiet, hinv1, hc1, cap1⟩ := hst0
+        id, fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, inv,
+        .of_early inv (Nat.lt_of_not_ge hdue)⟩
+  obtain ⟨s1, q1, hs1_exec, hnow1, ha1, hnb1, hkm1, had1, hup1, hrk1, hsol1, hs1_eq_wk, hinv1, settled1⟩ := hst0
   -- Stage 1: `expire_anycast_owed`
   obtain ⟨s2, _, q2, expire_anycast_owed_spec_post⟩ := expire_anycast_owed_spec hinv1
   have hexp := expire_anycast_owed_spec_post.run
@@ -160,7 +117,6 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
   obtain ⟨hs2_eq, hcore2_le, hwake2_le⟩ := expire_anycast_owed_rank_post s1 hinv1.owed_start_lt hinv1.owed_len_le hexp
   have hs2_now : s2.now = s1.now := by rw [hs2_eq]
   have hs2_nd : s2.nd = s1.nd := by rw [hs2_eq]
-  have hs2_due : s2.due = s1.due := by rw [hs2_eq]
   have hpr_exec : discovery.Link.prune_owed Mem s s.now = ok s2 := by
     rw [LinkEffect.prune_owed_eq]
     rw [hs1_exec, Std.bind_ok, ← hnow1, hexp]
@@ -183,43 +139,17 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         wake_rank_le := Nat.le_trans hwake2_le hrk1,
         solicit_at_inv := hsol_all,
         same_rank_fields := ?_,
-        before_due_fields := ?_,
-        at_due_quiescent := ?_,
-        cooldown_future := ?_,
-        res_cap := ?_ }
-  · -- Field preservation when `wakeRank s2 = wakeRank s`
-    intro hwk_eq
-    obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12⟩ := hs1_eq_wk (by omega)
-    rw [hs2_nd]
-    exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, fun hlt => by rw [hs2_due, hs1_lt hlt]⟩
-  · -- `s.now < s.due`: `s1 = s`
-    intro hlt
-    have hs1_s : s1 = s := hs1_lt hlt
-    rw [hs2_nd, hs1_s]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      fun nb hnb _ => Or.inl hnb, fun _ => le_refl _⟩
-  · -- `s.due ≤ s.now`: post-timers quiescence survives `expire_anycast_owed`
-    intro hdue
-    obtain ⟨q_own, q_cache, q_rtr⟩ := hs1_quiet hdue
-    rw [hs2_nd, hs2_now]
-    exact ⟨q_own,
-      fun n hn hnz allowed live => q_cache n hn hnz (allowed.imp (fun empty => by rw [← hu4_eq]; exact empty) id) live,
-      q_rtr⟩
-  · intro row mem nonzero failed half
-    rw [hs2_nd] at mem
-    rw [hs2_now] at half ⊢
-    exact hc1 row mem nonzero failed half
-  · intro cap
-    exact (cap1 cap).frame (by change s2.neighbours = s1.neighbours; rw [hs2_eq])
-      (by rw [hs2_nd]) (by rw [hu4_eq])
+        settled := settled1.of_nd hs2_nd hs2_now (by rw [hu4_eq]) }
+  intro hwk_eq
+  rw [hs2_nd]
+  exact hs1_eq_wk (by omega)
 
 /-- Pruning preserves reservations, including those allocated during a cache miss. -/
 theorem prune_owed_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (run : discovery.Link.prune_owed Mem s s.now = ok s') (cap : ResolutionCapacity s) :
     ResolutionCapacity s' := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, preserves⟩ := prune_owed_rank_post inv run
-  exact preserves cap
+  exact (prune_owed_preserves_resCapInv ⟨cap, inv.cache_nodup, inv.upward_notices_le⟩ run).1
 
 /-- `discovery.Link.prune_owed` never increases `wakeRank`. -/
 theorem prune_owed_rank_le {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -254,7 +184,7 @@ theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
       have clock2 := timers_post.now_eq
       have inv2 := timers_post.inv
       exact ⟨s2, q2, .due due timers, clock2, inv2,
-        timers_preserves_resolution_capacity inv1 due timers capacity1⟩
+        timers_preserves_resolution_capacity inv1 timers capacity1⟩
     · exact ⟨s1, q.at now1.val, .early due, rfl, inv1, capacity1⟩
   obtain ⟨s3, q3, pruneRun, inv3, capacity3⟩ :
       ∃ s3 q3, LinkEffect.PreparePrune Mem s2 s1.now s3 ∧
@@ -397,7 +327,7 @@ theorem pull_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
         have timers := timers_post.run
         have inv2 := timers_post.inv
         exact ⟨s2, q2, by rw [ite_eq_left due]; exact timers, inv2,
-          timers_preserves_resolution_capacity inv1 due timers capacity1⟩
+          timers_preserves_resolution_capacity inv1 timers capacity1⟩
       · exact ⟨s1, q.at now1.val, by rw [ite_eq_right due], inv1, capacity1⟩
     obtain rfl := Library.ok_inj (timerRun.symm.trans passes.timers)
     obtain ⟨s3, scanRun, head, capacity3, limit, routerNext⟩ :

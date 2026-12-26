@@ -13,7 +13,7 @@ import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Progress.OnTime
 import LinkLayer.Lemmas.Progress.Weight
 import LinkLayer.Lemmas.StationSend
-import LinkLayer.Lemmas.WakeProgress.Apply6
+import LinkLayer.Lemmas.WakeProgress.DadTimer
 import LinkLayer.Lemmas.WakeProgress.NeighbourTimer
 import LinkLayer.Lemmas.WakeProgress.PruneOwed
 import LinkLayer.Lemmas.WakeProgress.Rank
@@ -488,15 +488,12 @@ theorem timers_parts {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   have hdu1 := dadUnsent_timers_loop0_le s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp) hl0
   have hdr1 := fun f hf => ownSum_timers_loop0_le f hf s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp) hl0
   have hs1_now : s1.now = s.now := by rw [hs1_eq]
-  have hs1_due : s1.due = s.due := by rw [hs1_eq]
-  obtain ⟨s2, _, q2, timers_loop1_rank_post_post⟩ :=
-    timers_loop1_rank_post 8 inv1 0#usize (by decide) rfl (by rw [hs1_due, hs1_now]; exact hdue)
-  have hl1 := timers_loop1_rank_post_post.run
-  have hs2_eq := timers_loop1_rank_post_post.frame
-  have hol2 := timers_loop1_rank_post_post.owed_len_le
-  have hcore2 := timers_loop1_rank_post_post.rank_le
-  have inv2 := timers_loop1_rank_post_post.inv
-  have hrows2 := timers_loop1_rank_post_post.rows_le
+  obtain ⟨s2, _, q2, loop1, -, lighter⟩ := timers_loop1_rank 8 inv1 0#usize rfl
+  have hl1 := loop1.run
+  have hs2_eq := loop1.frame
+  have hol2 := lighter.owed_len_le
+  have hcore2 := lighter.rank_le
+  have inv2 := loop1.inv
   have hs2_now : s2.now = s.now := by rw [hs2_eq, hs1_now]
   obtain ⟨n3, _, q3, timers_loop2_rank_post_post⟩ := timers_loop2_rank_post inv2
   have hl2 := timers_loop2_rank_post_post.run
@@ -540,7 +537,7 @@ theorem timers_parts {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       rw [hn3_eq]
     have e2 : nsSum s1 = nsSum s := by unfold nsSum; rw [hs1_eq]
     have le2 : nsSum s2 ≤ nsSum s1 :=
-      nsSum_le_of_rows fun j hj x y hx hy => hrows2 j (by simp) hj x y hx hy
+      nsSum_le_of_rows fun j _ x y hx hy => lighter.rows_le j x y hx hy
     have e3 : nsSum s_out = nsSum s2 := by unfold nsSum; rw [e1]
     omega
   exact { burst_le := by unfold linkBurst; omega, core_le := by omega, owed_le := hol_all,

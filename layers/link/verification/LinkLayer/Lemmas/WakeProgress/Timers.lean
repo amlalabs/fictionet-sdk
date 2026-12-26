@@ -14,7 +14,8 @@ import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Progress.OnTime
 import LinkLayer.Lemmas.Progress.Weight
 import LinkLayer.Lemmas.StationSend
-import LinkLayer.Lemmas.WakeProgress.Apply6
+import LinkLayer.Lemmas.ResCap.Nd
+import LinkLayer.Lemmas.WakeProgress.DadTimer
 import LinkLayer.Lemmas.WakeProgress.NeighbourTimer
 import LinkLayer.Lemmas.WakeProgress.Rank
 import LinkLayer.Effect.Constants
@@ -44,12 +45,8 @@ structure TimersLoop2RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
       router_told := n'.nd.router_told }
     owed_up := n'.owed_up
     owed_up_len := n'.owed_up_len }
-  notice_len : n'.owed_up_len.val ≤ max s.owed_up_len.val s.upward_notices.val
   notice_len_ge : s.owed_up_len.val ≤ n'.owed_up_len.val
-  routers_live : (∀ r ∈ n'.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
   rank_le : coreWakeRank n' ≤ coreWakeRank s
-  rank_lt : ((∃ r ∈ s.nd.routers.val, r.address ≠ 0#u128 ∧ r.since.val + r.lifetime_ms.val ≤ s.now.val) →
-      coreWakeRank n' < coreWakeRank s)
   routers_eq : (coreWakeRank n' = coreWakeRank s → n'.nd.routers = s.nd.routers)
   inv : StateInv c n' q'
 
@@ -63,13 +60,7 @@ theorem timers_loop2_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
   have hruns := timers_loop2_post.runs
   have hsil := timers_loop2_post.silent
   have hn'_eq := timers_loop2_post.frame
-  have hlive := timers_loop2_post.routers_live
   have inv' := timers_loop2_post.inv
-  have hlive_mem : ∀ r ∈ n'.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val := by
-    intro r hr hnz
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
-    have hj2 : j < 2 := by rw [routers_len_2] at hj; exact hj
-    exact hlive j hj2 (Nat.zero_le _) _ (List.getElem?_eq_getElem hj) hnz
   have hlen2 : s.nd.routers.val.length = 2 := routers_len_2 s.nd
   have hlen2' : n'.nd.routers.val.length = 2 := routers_len_2 n'.nd
   have hpair : ∃ ra rb : nd.Router6, s.nd.routers.val = [ra, rb] := by
@@ -148,11 +139,8 @@ theorem timers_loop2_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
                         runs := hruns,
                         silent := hsil,
                         frame := hn'_eq,
-                        notice_len := timers_loop2_post.notice_len,
                         notice_len_ge := owed_up_len_le_of_silent_runs inv inv' hruns hsil,
-                        routers_live := hlive_mem,
                         rank_le := (by have := hcore_eq _ _ rfl rfl; omega),
-                        rank_lt := hstr_rtr,
                         routers_eq := ?_,
                         inv := inv' }⟩
   intro hceq
@@ -169,7 +157,7 @@ theorem timers_loop2_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
   rw [hna] at ha'; rw [hnb] at hb'; simp only [Bool.false_eq_true, ↓reduceIte] at ha' hb'
   exact (Std.Array.eq_iff n'.nd.routers s.nd.routers).mpr (by rw [hp', hp, ha', hb'])
 
-/-- Full rank, quiescence, `SolicitAtInv`, and strict-decrease postcondition for `discovery.Link.timers`. -/
+/-- The rank after `discovery.Link.timers`, and what else it keeps. -/
 structure TimersRankPost (s s' : ArrayLink) : Prop where
   now : s'.now = s.now
   addresses_len : s'.addresses_len = s.addresses_len
@@ -180,28 +168,7 @@ structure TimersRankPost (s s' : ArrayLink) : Prop where
   due_eq : s'.due.val = pureNextDue s'
   wake_rank_le : wakeRank s' ≤ wakeRank s
   solicit_at_inv : SolicitAtInv s → SolicitAtInv s'
-  own_quiescent : ∀ i < s'.nd.own_len.val, ∀ o, s'.nd.own.val[i]? = some o → o.state = .Tentative →
-    o.dad.sent.val = 0 ∨ s'.now.val < o.last.val + s'.nd.retrans_ms.val
-  cache_quiescent : ∀ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 →
-    (s'.owed_up_len.val = 0 ∨ ResolutionCapacity s) → n.failed = false →
-    (n.entry.reach = .Reachable → s'.now.val < n.since.val + s'.nd.reachable_ms.val) ∧
-    (n.entry.reach = .Delay → s'.now.val < n.since.val + 5000) ∧
-    ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
-      s'.now.val < n.since.val + s'.nd.retrans_ms.val) ∧
-    (n.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s'.nd = ok asrc ∧ asrc ≠ 0#u128)
-  routers_quiescent : ∀ r ∈ s'.nd.routers.val, r.address ≠ 0#u128 → s'.now.val < r.since.val + r.lifetime_ms.val
-  strict_decrease : s'.owed_up_len.val = 0 →
-    (s.due.val < pureNextDue s ∨
-      (∃ i < s.nd.own_len.val, ∃ o, s.nd.own.val[i]? = some o ∧
-         o.state = .Tentative ∧ o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val) ∨
-      (∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.failed = false ∧
-         ((n.want_ns = .Nothing ∧
-           ((n.entry.reach = .Reachable ∧ n.since.val + s.nd.reachable_ms.val ≤ s.now.val) ∨
-            (n.entry.reach = .Delay ∧ n.since.val + 5000 ≤ s.now.val) ∨
-            ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) ∧ n.since.val + s.nd.retrans_ms.val ≤ s.now.val))) ∨
-          (n.want_ns ≠ .Nothing ∧ nd.Nd.assigned_source Mem s.nd = ok 0#u128))) ∨
-      (∃ r ∈ s.nd.routers.val, r.address ≠ 0#u128 ∧ r.since.val + r.lifetime_ms.val ≤ s.now.val)) →
-    wakeRank s' < wakeRank s
+  strict_decrease : s.due.val < pureNextDue s → wakeRank s' < wakeRank s
   same_rank_fields : wakeRank s' = wakeRank s →
     s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
     s'.nd.cache = s.nd.cache ∧ s'.nd.routers = s.nd.routers ∧
@@ -210,10 +177,7 @@ structure TimersRankPost (s s' : ArrayLink) : Prop where
     s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.solicitations = s.nd.solicitations ∧
     s'.nd.enabled_at = s.nd.enabled_at ∧ s'.nd.rs_delay = s.nd.rs_delay ∧
     s'.nd.last_rs = s.nd.last_rs
-  cooldown_future : CooldownFuture s'
-  res_cap : ResolutionCapacity s → ResolutionCapacity s'
 
-/-- Full rank, quiescence, `SolicitAtInv`, and strict-decrease postcondition for `discovery.Link.timers`. -/
 theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {s' : ArrayLink}
     (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
@@ -225,33 +189,21 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hs1_eq := timers_loop0_rank_post_post.frame
   have hup1 := timers_loop0_rank_post_post.owed_up_len_le
   have hcore1 := timers_loop0_rank_post_post.rank_le
-  have hpost0 := timers_loop0_rank_post_post.own_post
-  have hstr0 := timers_loop0_rank_post_post.rank_step
   have hown_eq0 := timers_loop0_rank_post_post.rank_eq
   have inv1 := timers_loop0_rank_post_post.inv
-  have cap1 := timers_loop0_rank_post_post.capacity
   have hs1_now : s1.now = s.now := by rw [hs1_eq]
-  have hs1_due : s1.due = s.due := by rw [hs1_eq]
-  obtain ⟨s2, _, q2, timers_loop1_rank_post_post⟩ :=
-    timers_loop1_rank_post 8 inv1 0#usize (by decide) rfl (by rw [hs1_due, hs1_now]; exact hdue)
-  have hl1 := timers_loop1_rank_post_post.run
-  have hs2_eq := timers_loop1_rank_post_post.frame
-  have hup2 := timers_loop1_rank_post_post.owed_up_len_le
-  have hcore2 := timers_loop1_rank_post_post.rank_le
-  have hpost1 := timers_loop1_rank_post_post.post_slots
-  have hstr1 := timers_loop1_rank_post_post.strict
-  have hrtr_eq1 := timers_loop1_rank_post_post.rank_eq
-  have inv2 := timers_loop1_rank_post_post.inv
-  have hCool2 := timers_loop1_rank_post_post.cooldown
-  have cap2 := timers_loop1_rank_post_post.capacity
+  obtain ⟨s2, _, q2, loop1, pass, lighter⟩ := timers_loop1_rank 8 inv1 0#usize rfl
+  have hl1 := loop1.run
+  have hs2_eq := loop1.frame
+  have hup2 := pass.owed_up_len_le
+  have hcore2 := lighter.rank_le
+  have inv2 := loop1.inv
   have hs2_now : s2.now = s.now := by rw [hs2_eq, hs1_now]
   obtain ⟨n3, _, q3, timers_loop2_rank_post_post⟩ :=
     timers_loop2_rank_post inv2
   have hl2 := timers_loop2_rank_post_post.run
   have hn3_eq := timers_loop2_rank_post_post.frame
-  have hlive3 := timers_loop2_rank_post_post.routers_live
   have hcore3 := timers_loop2_rank_post_post.rank_le
-  have hstr2 := timers_loop2_rank_post_post.rank_lt
   have hrtr_eq2 := timers_loop2_rank_post_post.routers_eq
   have inv3 := timers_loop2_rank_post_post.inv
   have hs3_now : n3.now = s.now := by rw [hn3_eq, hs2_now]
@@ -268,10 +220,6 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hnb' : s_out.neighbours = s.neighbours := by dsimp only [s_out]; rw [hn3_eq, hs2_eq, hs1_eq]
   have hkm' : s_out.keep_ms = s.keep_ms := by dsimp only [s_out]; rw [hn3_eq, hs2_eq, hs1_eq]
   have harp' : s_out.arp_due = s.arp_due := by dsimp only [s_out]; rw [hn3_eq, hs2_eq, hs1_eq]
-  have hup_out : s2.owed_up_len.val ≤ s_out.owed_up_len.val := hup3
-  have empty_before_router_timers (empty : s_out.owed_up_len.val = 0) : s2.owed_up_len.val = 0 := by
-    rw [empty] at hup_out
-    exact Nat.eq_zero_of_le_zero hup_out
   have hcore4_le : coreWakeRank s_out ≤ coreWakeRank n3 := le_refl _
   have hcore_all : coreWakeRank s_out ≤ coreWakeRank s := by omega
   have harp_pure_eq : pureExactArpDue s_out = pureExactArpDue s := by
@@ -299,80 +247,15 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hn3_own : n3.nd.own = s1.nd.own ∧ n3.nd.own_len = s.nd.own_len ∧ n3.nd.retrans_ms = s.nd.retrans_ms ∧
       n3.nd.reachable_ms = s.nd.reachable_ms ∧ n3.nd.cache = s2.nd.cache := by
     rw [hn3_eq, hs2_eq, hs1_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  refine ⟨hnow', haddr4', hnb', hkm', harp', by omega, hd4_pure, by omega, hsol_pres, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro i hi o ho hst
-    change i < n3.nd.own_len.val at hi
-    change n3.nd.own.val[i]? = some o at ho
-    rw [hn3_own.1] at ho; rw [hn3_own.2.1] at hi
-    have h := hpost0 i (Nat.zero_le _) hi o ho hst
-    rw [hnow']; change o.dad.sent.val = 0 ∨ s.now.val < o.last.val + n3.nd.retrans_ms.val
-    rw [hn3_own.2.2.1]; exact h
-  · intro n hn hnz allowed live
-    change n ∈ n3.nd.cache.val at hn; rw [hn3_own.2.2.2.2] at hn
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
-    have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
-    have allowed2 : s2.owed_up_len.val = 0 ∨ ResolutionCapacity s1 := allowed.imp empty_before_router_timers cap1
-    obtain ⟨p1, p2, p3, p4⟩ := hpost1 j (Nat.zero_le _) hj8 _ (List.getElem?_eq_getElem hj) hnz allowed2 live
-    rw [hnow']; change (_ → s.now.val < _ + n3.nd.reachable_ms.val) ∧ (_ → s.now.val < _ + 5000) ∧
-      (_ → _ → s.now.val < _ + n3.nd.retrans_ms.val) ∧ _
-    have hs1_rch : s1.nd.reachable_ms = s.nd.reachable_ms := by rw [hs1_eq]
-    have hs1_ret : s1.nd.retrans_ms = s.nd.retrans_ms := by rw [hs1_eq]
-    rw [hn3_own.2.2.2.1, hn3_own.2.2.1]
-    refine ⟨by rw [hs1_now, hs1_rch] at p1; exact p1, by rw [hs1_now] at p2; exact p2,
-      by rw [hs1_now, hs1_ret] at p3; exact p3, fun hwn' => ?_⟩
-    obtain ⟨asrc, hasrc, hne⟩ := p4 hwn'
-    refine ⟨asrc, ?_, hne⟩
-    have hown_eq : s_out.nd.own = s1.nd.own ∧ s_out.nd.own_len = s1.nd.own_len := by
-      change n3.nd.own = _ ∧ n3.nd.own_len = _; rw [hn3_own.1, hn3_own.2.1, hs1_eq]; exact ⟨rfl, rfl⟩
-    unfold nd.Nd.assigned_source nd.Nd.owned at hasrc ⊢
-    rw [hown_eq.1, hown_eq.2]; exact hasrc
-  · intro r hr hnz
-    rw [hnow', ← hs2_now]; exact hlive3 r hr hnz
-  · -- Strict decrease
-    intro empty htrig
-    have empty2 : s2.owed_up_len.val = 0 := empty_before_router_timers empty
-    rcases htrig with hdue_lt | hdad_t | hcache_t | hrtr_t
-    · rw [hwake_out, hwake_s]
-      have h1 : (if s.due.val < pureNextDue s then 1 else 0) = 1 := ite_eq_left hdue_lt
-      omega
-    · obtain ⟨i, hi, o, ho, hst, hs1v, hle⟩ := hdad_t
-      have := hstr0 ⟨i, Nat.zero_le _, hi, o, ho, hst, hs1v, hle⟩
-      omega
-    · obtain ⟨n, hn, hnz, live, hcond⟩ := hcache_t
-      obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
-      have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
-      have hn1 : s1.nd.cache.val[j]? = some (s.nd.cache.val[j]'hj) := by
-        rw [hs1_eq]; exact List.getElem?_eq_getElem hj
-      by_cases hcore1_lt : coreWakeRank s1 < coreWakeRank s
-      · omega
-      · have heq_own : s1.nd.own = s.nd.own := hown_eq0 (by omega)
-        have hasrc_eq : nd.Nd.assigned_source Mem s1.nd = nd.Nd.assigned_source Mem s.nd :=
-          LinkLayerNdCore.assigned_source_same Mem heq_own (by rw [hs1_eq])
-        have hcond1 : ((s.nd.cache.val[j]'hj).want_ns = .Nothing ∧
-            (((s.nd.cache.val[j]'hj).entry.reach = .Reachable ∧ (s.nd.cache.val[j]'hj).since.val + s1.nd.reachable_ms.val ≤ s1.now.val) ∨
-             ((s.nd.cache.val[j]'hj).entry.reach = .Delay ∧ (s.nd.cache.val[j]'hj).since.val + 5000 ≤ s1.now.val) ∨
-             (((s.nd.cache.val[j]'hj).entry.reach = .Incomplete ∨ (s.nd.cache.val[j]'hj).entry.reach = .Probe) ∧
-               (s.nd.cache.val[j]'hj).since.val + s1.nd.retrans_ms.val ≤ s1.now.val))) ∨
-            ((s.nd.cache.val[j]'hj).want_ns ≠ .Nothing ∧ nd.Nd.assigned_source Mem s1.nd = ok 0#u128) := by
-          have hs1_rch : s1.nd.reachable_ms = s.nd.reachable_ms := by rw [hs1_eq]
-          have hs1_ret : s1.nd.retrans_ms = s.nd.retrans_ms := by rw [hs1_eq]
-          rw [hs1_now, hs1_rch, hs1_ret, hasrc_eq]; exact hcond
-        have := hstr1 empty2 ⟨j, Nat.zero_le _, hj8, _, hn1, hnz, live, hcond1⟩
-        omega
-    · obtain ⟨r, hr, hnz, hle⟩ := hrtr_t
-      by_cases hcore12_lt : coreWakeRank s2 < coreWakeRank s
-      · omega
-      · have hrtr2 : s2.nd.routers = s.nd.routers := by
-          have h1 : s2 = s1 := hrtr_eq1 (by omega)
-          rw [h1, hs1_eq]
-        have := hstr2 ⟨r, by rw [hrtr2]; exact hr, hnz, by rw [hs2_now]; exact hle⟩
-        omega
+  refine ⟨hnow', haddr4', hnb', hkm', harp', by omega, hd4_pure, by omega, hsol_pres, fun early => ?_, ?_⟩
+  · have := (ite_eq_left early : (if s.due.val < pureNextDue s then 1 else 0) = 1)
+    omega
   · -- Field preservation when `wakeRank s_out = wakeRank s`
     intro hwk_eq
     have hcore_eq : coreWakeRank s_out = coreWakeRank s := by
       rw [hwake_out, hwake_s] at hwk_eq; omega
     have hown1 : s1.nd.own = s.nd.own := hown_eq0 (by omega)
-    have hs2_s1 : s2 = s1 := hrtr_eq1 (by omega)
+    have hs2_s1 : s2 = s1 := lighter.same (by omega)
     have hcache_s2 : s2.nd.cache = s.nd.cache ∧ s2.nd.ns_unheld = s.nd.ns_unheld ∧ s2.nd.routers = s.nd.routers := by
       rw [hs2_s1, hs1_eq]; exact ⟨rfl, rfl, rfl⟩
     have hrtr3 : n3.nd.routers = s.nd.routers := (hrtr_eq2 (by omega)).trans hcache_s2.2.2
@@ -385,28 +268,12 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       hn3_rs.1,
       hn3_rs.2.1, hn3_rs.2.2.1, hn3_rs.2.2.2.1, hn3_rs.2.2.2.2⟩
 
-  · intro row member nonzero failed half
-    change row ∈ n3.nd.cache.val at member
-    rw [hn3_own.2.2.2.2] at member
-    obtain ⟨slot, bound, atSlot⟩ := List.getElem_of_mem member
-    have below : slot < 8 := by rw [cache_len_8] at bound; exact bound
-    rw [hnow', ← hs1_now] at half ⊢
-    exact hCool2 slot (by simp) below row (by rw [List.getElem?_eq_getElem bound, atSlot]) nonzero failed half
-
-  · intro cap
-    by_cases unchanged : s_out.owed_up_len.val = s2.owed_up_len.val
-    · exact (cap2 (cap1 cap)).frame (by change n3.neighbours = s2.neighbours; rw [hn3_eq])
-        hn3_own.2.2.2.2 unchanged.le
-    · have bounded := timers_loop2_rank_post_post.notice_len
-      change s_out.owed_up_len.val ≤ max s2.owed_up_len.val s2.upward_notices.val at bounded
-      exact resolution_capacity_of_ordinary_length s_out (by have := inv2.upward_notices_le; omega)
-
 /-- The timer pass leaves a slot reserved for each incomplete resolution. -/
 theorem timers_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (run : discovery.Link.timers Mem s s.now = ok s') (cap : ResolutionCapacity s) :
     ResolutionCapacity s' :=
-  (timers_rank_post inv hdue run).res_cap cap
+  (timers_preserves_resCapInv ⟨cap, inv.cache_nodup, inv.upward_notices_le⟩ run).1
 
 /-- `discovery.Link.timers` never increases `wakeRank`. -/
 theorem timers_rank_le {c : _root_.Link.Calls.Config} {s : ArrayLink}

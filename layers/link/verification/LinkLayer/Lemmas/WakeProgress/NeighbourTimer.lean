@@ -121,13 +121,13 @@ theorem apply6_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Sta
       obtain ⟨_, _, emptied, kept⟩ := forget6_fields forgotten
       exact .of_row read emptied (gone rfl) kept.mono (by rw [kept.owed_len])
         (knownNdCount_congr kept.owed kept.owed_start kept.owed_len).le
-    | @update _ _ _ s₂ _ _ _ _ _ _ _ _ _ place =>
+    | @update _ _ _ s₂ _ _ _ _ _ _ resolved _ _ place =>
       obtain rfl : s = s₂ := by cases place.evict with
         | note fresh => cases fresh
         | keep => rfl
       have serial := resolution_for_state Mem place.allocation
       have post := finish_apply6_cache_update place.finish
-      have kept : LinkRecord.Keeps [.resolutionSerial] s _ := by frame_same [serial]
+      have kept : LinkRecord.Keeps [.resolutionSerial] s resolved := by frame_same [serial]
       refine .of_row read (by rw [post.cache_set, kept.nd_cache]) (changed _ rfl rfl rfl ?_) (kept.trans post.keeps).mono
         (post.owed_len_le.trans_eq (by rw [kept.owed_len]))
         ((finish_apply6_known_le place.finish (by rw [kept.owed_start]; exact inv.owed_start_lt)
