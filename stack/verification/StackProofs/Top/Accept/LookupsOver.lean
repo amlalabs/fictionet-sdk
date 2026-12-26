@@ -133,10 +133,7 @@ private theorem pulled {s s' : p.Iface} {ss ss' : p.Sockets} {quiet : Bool}
 private theorem acquiring {R MB : Usize} {a b : Stack R MB} {marks active : Bool}
     (ran : (if marks then Stack.set_acquiring4 a active else ok a) = ok b) : b.lookups = a.lookups := by
   split at ran
-  · unfold Stack.set_acquiring4 at ran
-    split at ran <;>
-    · obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
-      cases Library.ok_inj ran; rfl
+  · exact set_acquiring4_keeps_lookups ran
   · cases Library.ok_inj ran; rfl
 
 /-- **Every public call** leaves no lookup put off. -/

@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.PublicNetStart
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.CallsLeaveIp
+import StackProofs.Top.Accept.LookupsOver
 import StackProofs.Top.Glue.PollIpIdle
 import StackProofs.Top.Glue.PollNativeHardwareSetterFrame
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
@@ -8,7 +9,8 @@ import StackProofs.Top.Glue.PutOffWaitsPolls
 
 /-! # What IP put off, Link still waits for: every public call
 
-`PutOffWaits` holds of a new interface, and every public call keeps it. -/
+`PutOffWaits` holds of a new interface, and every public call keeps it. In a poll a lookup may be put off
+(`PutOffHeld`); none is when the call ends. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop LinkLayerTop StackGlue.Poll
@@ -31,7 +33,7 @@ theorem put_off_start {initial : p.State} (start : PublicNetStart p initial) (me
 
 /-- **Every public call keeps what IP put off waiting for Link.** -/
 theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (call : PublicCall p before after)
-    (reached : PublicReached p before m)
+    (reached : PublicReached p before m) (over : before.ifaceState.stack.lookups ≠ .PutOff)
     (held : PutOffWaits m.base.medium before.ifaceState.stack.link before.ifaceState.stack.ip) :
     PutOffWaits m.base.medium after.ifaceState.stack.link after.ifaceState.stack.ip := by
   have still {next : Stack p.R p.MB} (same : next = before.ifaceState.stack) : PutOffWaits m.base.medium next.link next.ip :=
@@ -43,11 +45,12 @@ theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (c
     rw [kept]
     exact held.ip (.host _)
   have polls := PutOffWaits.polls p m.base.medium
+  replace over := call.keeps_lookups_over reached over
   cases call
-  case poll ran => exact polls.poll (.entered held) rfl reached ran
-  case pollEgress ran => exact polls.poll_egress (.entered held) rfl reached ran
-  case pollIngressSingle ran => exact polls.poll_ingress_single (.entered held) ran
-  case pollMaintenance ran => exact polls.poll_maintenance (.entered held) ran
+  case poll ran => exact (polls.poll (.inr <| .entered held · ·) rfl reached ran).resolve_left over
+  case pollEgress ran => exact (polls.poll_egress (.inr <| .entered held · ·) rfl reached ran).resolve_left over
+  case pollIngressSingle ran => exact (polls.poll_ingress_single (.inr <| .entered held · ·) ran).resolve_left over
+  case pollMaintenance ran => exact (polls.poll_maintenance (.inr <| .entered held · ·) ran).resolve_left over
   case pollAt ran => exact still (congrArg (·.stack) (PollAtRead.of_run ran).2)
   case pollDelay ran => exact still (congrArg (·.stack) (PollDelayRead.of_run ran).2)
   case setRoutes ran => exact still (set_routes_frame ran).1

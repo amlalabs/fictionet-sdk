@@ -1,3 +1,4 @@
+import LinkLayer.Top.ReceiveLimit
 import StackProofs.Top.Glue.PollPublicPollJoinStackLowerLimit
 import StackProofs.Top.Glue.PollReturnsLowerWrite
 import StackProofs.Top.Glue.PollReturnsSteps
@@ -229,7 +230,7 @@ theorem PublicReached.lower_step_returns {p : PublicProfile} {before : p.State} 
       · rename_i ip; exact bare ip
       · exact bound
   have called : LinkLayerTop.LinkCalled .DEFAULT False (unlimitedStack before.ifaceState.stack).link :=
-    reached.lower.called.set_receive_limit (LinkLayerState.set_receive_limit_eq StackEffect.Tx.linkMem _ _)
+    reached.lower.called.set_receive_limit (LinkLayerTop.set_receive_limit_eq StackEffect.Tx.linkMem _ _)
   have free : ∃ went stack dev, iface.egress.InterfaceOf.lower_step p.driver (unlimitedStack before.ifaceState.stack) now
       before.dev = ok (went, stack, dev) ∧ Holds dev := by
     rcases reached.lower.lower with staged | there

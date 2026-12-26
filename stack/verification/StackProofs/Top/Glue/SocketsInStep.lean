@@ -84,12 +84,22 @@ theorem sync6_counts {a b : Stack R MB} {changed : Bool} (run : Stack.sync6 a = 
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact ⟨stack_copied_config_gen_marked copied, nofun⟩
 
-theorem set_acquiring4_keeps_config_gen {a b : Stack R MB} {active : Bool} (run : Stack.set_acquiring4 a active = ok b) :
-    b.config_gen = a.config_gen := by
+private theorem set_acquiring4_frame {a b : Stack R MB} {active : Bool} (run : Stack.set_acquiring4 a active = ok b) :
+    ∃ ip, b = { a with ip } := by
   unfold Stack.set_acquiring4 at run
   split at run <;>
   · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run; rfl
+    exact ⟨_, (Library.ok_inj run).symm⟩
+
+theorem set_acquiring4_keeps_config_gen {a b : Stack R MB} {active : Bool}
+    (run : Stack.set_acquiring4 a active = ok b) : b.config_gen = a.config_gen := by
+  obtain ⟨_, rfl⟩ := set_acquiring4_frame run
+  rfl
+
+theorem set_acquiring4_keeps_lookups {a b : Stack R MB} {active : Bool}
+    (run : Stack.set_acquiring4 a active = ok b) : b.lookups = a.lookups := by
+  obtain ⟨_, rfl⟩ := set_acquiring4_frame run
+  rfl
 
 end Stack
 

@@ -31,6 +31,7 @@ def ReadDatagram6 (d : fictionet_interface_datagrams.Datagram (Slice U8))
   r.sourceDirectedBroadcast = d.source_directed_broadcast ∧
   r.fromOutside = d.from_outside ∧
   r.sourceAnycast = d.source_anycast ∧
+  (∃ source destination, d.endpoints = .V6 source destination) ∧
   d.directed_broadcast = false ∧
   d.endpoints.delivery d.link d.directed_broadcast = ok d.delivery ∧
   RfcFormIpReading.ipDatagramWire d
@@ -75,6 +76,7 @@ structure ReadDatagram6Fields (d : fictionet_interface_datagrams.Datagram (Slice
   source_directed_broadcast_eq : r.sourceDirectedBroadcast = d.source_directed_broadcast
   from_outside_eq : r.fromOutside = d.from_outside
   source_anycast_eq : r.sourceAnycast = d.source_anycast
+  endpoints_v6 : ∃ source destination, d.endpoints = .V6 source destination
   no_directed_broadcast : d.directed_broadcast = false
   classified : d.endpoints.delivery d.link d.directed_broadcast = ok d.delivery
   wire : RfcFormIpReading.ipDatagramWire d
@@ -84,7 +86,7 @@ theorem ReadDatagram6.fields {d : fictionet_interface_datagrams.Datagram (Slice 
     (h : ReadDatagram6 d r) : ReadDatagram6Fields d r := by
   obtain ⟨x_source_eq, x_destination_eq, x_specific_eq, x_bytes_eq, x_options_eq, x_tos_eq,
       x_reply_allowed_eq, x_directed_broadcast_eq, x_link_eq, x_source_directed_broadcast_eq,
-      x_from_outside_eq, x_source_anycast_eq, x_no_directed_broadcast, x_classified, x_wire⟩ := h
+      x_from_outside_eq, x_source_anycast_eq, x_endpoints_v6, x_no_directed_broadcast, x_classified, x_wire⟩ := h
   exact { source_eq := x_source_eq,
           destination_eq := x_destination_eq,
           specific_eq := x_specific_eq,
@@ -97,6 +99,7 @@ theorem ReadDatagram6.fields {d : fictionet_interface_datagrams.Datagram (Slice 
           source_directed_broadcast_eq := x_source_directed_broadcast_eq,
           from_outside_eq := x_from_outside_eq,
           source_anycast_eq := x_source_anycast_eq
+          endpoints_v6 := x_endpoints_v6
           no_directed_broadcast := x_no_directed_broadcast
           classified := x_classified
           wire := x_wire }
@@ -106,7 +109,7 @@ theorem ReadDatagram6Fields.spec {d : fictionet_interface_datagrams.Datagram (Sl
     (h : ReadDatagram6Fields d r) : ReadDatagram6 d r :=
   ⟨h.source_eq, h.destination_eq, h.specific_eq, h.bytes_eq, h.options_eq, h.tos_eq,
       h.reply_allowed_eq, h.directed_broadcast_eq, h.link_eq, h.source_directed_broadcast_eq,
-      h.from_outside_eq, h.source_anycast_eq, h.no_directed_broadcast, h.classified, h.wire⟩
+      h.from_outside_eq, h.source_anycast_eq, h.endpoints_v6, h.no_directed_broadcast, h.classified, h.wire⟩
 
 /-- `ReadError6 e r`, by name. -/
 structure ReadError6Fields (e : fictionet_interface_datagrams.Errored (Slice U8))

@@ -105,8 +105,8 @@ theorem readUp6_to_reading
           refine ⟨hpr, Or.inr ?_⟩
           unfold RfcFormIpReading.ipReadDg6
           simp only [ipWire_eq_wire, ipSpecOf_eq]
-          rcases hd with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
-          refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, ?_, h10, h11, h12, h13, h14, h15⟩
+          rcases hd with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16⟩
+          refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, ?_, h10, h11, h12, h13, h14, h15, h16⟩
           cases hdl : d.link <;> simp [hdl, bne] at h9 ⊢ <;> exact h9
         | _ => cases h
       | _ => cases h
