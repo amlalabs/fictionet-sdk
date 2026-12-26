@@ -95,10 +95,13 @@ def IpAdmissionView.nextHop4 (view : IpAdmissionView) (clock : U64)
 def IpAdmissionView.hop4 (view : IpAdmissionView) (clock : U64) (bytes : List UInt8) : Option U32 :=
   view.nextHop4 clock (wireSource4 bytes) (wireDestination4 bytes) (wireTos4 bytes)
 
+/-- The IPv6 next hop at `clock`. -/
+def IpAdmissionView.nextHop6 (view : IpAdmissionView) (clock : U64) (destination : U128) : Option U128 :=
+  hop6Of ((selectRoute6 view.routes6 destination clock).getD view.config.gateway6) view.addresses6 destination
+
 /-- The next hop at `clock` of an IPv6 packet with these octets. -/
 def IpAdmissionView.hop6 (view : IpAdmissionView) (clock : U64) (bytes : List UInt8) : Option U128 :=
-  hop6Of ((selectRoute6 view.routes6 (wireDestination6 bytes) clock).getD view.config.gateway6)
-    view.addresses6 (wireDestination6 bytes)
+  view.nextHop6 clock (wireDestination6 bytes)
 
 instance (bytes : List UInt8) : Decidable (WellFormed4 bytes) :=
   inferInstanceAs (Decidable (20 ≤ bytes.length ∧ byteAt bytes 0 / 16 = 4 ∧ 5 ≤ v4Ihl bytes ∧

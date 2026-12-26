@@ -18,11 +18,12 @@ variable {X M P R AD : Type} {mem : memory.Memory X M P R AD} {s s' : Udp X M P 
   {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
 
 open UdpLayerSim in
-/-- A header `prepare` gives down is asked for the first datagram of the socket whose turn it is, from its own
-source or from the one that resolves to. Only the choice of the sender is written. -/
+/-- A header `prepare` gives down is asked for the first datagram of the socket whose turn it is: from the source it
+names while the host acquires its address, else from the one that resolves to. Only the choice of the sender is
+written. -/
 theorem prepare_some (prepared : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (some hd, s')) :
     ∃ at_ s1 m source initializing, s.send_error = none ∧ NextTurn mem s now (some at_) s1 ∧ s' = { s1 with chosen := at_ } ∧
-      Udp.first mem s1 at_ = ok (some m) ∧ (source = m.local ∨ resolved m.local s1.source4 s1.source6 = ok source) ∧
+      Udp.first mem s1 at_ = ok (some m) ∧ (if initializing then source = m.local else resolved m.local s1.source4 s1.source6 = ok source) ∧
       send_of source m.remote m.entry hd.len initializing = ok hd.requested := by
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at prepared
   cases failed : s.send_error <;> simp only [failed] at prepared
@@ -46,12 +47,12 @@ theorem prepare_some (prepared : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU
         obtain ⟨_, asked, prepared⟩ := Library.bind_ok_inv prepared
         obtain ⟨header, rfl⟩ := Library.ok_pair_inj prepared
         cases Option.some.inj header
-        exact ⟨at_, s1, m, source, false, rfl, nextTurn_of_select mem select, rfl, first, .inr resolves, asked⟩
+        exact ⟨at_, s1, m, source, false, rfl, nextTurn_of_select mem select, rfl, first, resolves, asked⟩
       · obtain ⟨_, _, prepared⟩ := Library.bind_ok_inv prepared
         obtain ⟨_, asked, prepared⟩ := Library.bind_ok_inv prepared
         obtain ⟨header, rfl⟩ := Library.ok_pair_inj prepared
         cases Option.some.inj header
-        exact ⟨at_, s1, m, m.local, true, rfl, nextTurn_of_select mem select, rfl, first, .inl rfl, asked⟩
+        exact ⟨at_, s1, m, m.local, true, rfl, nextTurn_of_select mem select, rfl, first, rfl, asked⟩
 
 /-- Every header `Layer.prepare` gives down asks IP for no receiver limit and UDP's protocol 17. -/
 theorem prepare_fixed (mem : memory.Memory X M P R AD) (s s' : Udp X M P R AD) (now : U64)

@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Tcp.HeldTextWaits
+import TcpLayer.Top.Calls.RunTimers
 import StackProofs.Top.Glue.PollEgressPathNoticeSpec
 import StackProofs.Top.Glue.PollEgressFrame
 import StackProofs.Top.Glue.PollClosingRelated
@@ -189,11 +190,7 @@ theorem egress_round_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
     simp only [Std.uncurry_apply_pair] at hRound
     obtain ⟨ht1, hu1⟩ := turn_keeps_too_big hTurn
     cases went with
-    | Sent | Full =>
-      cases Library.ok_inj hRound
-      exact ⟨ht1, hu1⟩
-    | Nothing =>
-      obtain ⟨_, _, hRound⟩ := Library.bind_ok_inv hRound
+    | Sent | Full | Nothing =>
       cases Library.ok_inj hRound
       exact ⟨ht1, hu1⟩
     | Retry =>
@@ -244,8 +241,15 @@ theorem until_blocked_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     out.sockets.tcp.host.too_big = start.sockets.tcp.host.too_big ∧
     out.sockets.udp.udp.too_big = start.sockets.udp.udp.too_big := by
-  refine run.keeps (fun run => ?_) fun called kept =>
-    ⟨((TcpEffect.held_text_waits_effect _).mp called).too_big.trans kept.1, kept.2⟩
+  refine run.keeps {
+    lookups := fun turn kept => ?_
+    textWaits := fun called kept => ⟨((TcpEffect.held_text_waits_effect _).mp called).too_big.trans kept.1, kept.2⟩
+    runTimers := fun called kept => ⟨(TcpTop.run_timers_lesson called).trans kept.1, kept.2⟩ } fun run => ?_
+  · cases turn with
+    | turn => exact kept
+    | told _ _ above =>
+      obtain ⟨_, tcpKept, udpKept⟩ := pair_unblocked_socket_eq tcp udp .First .First above
+      exact ⟨tcpKept.trans kept.1, udpKept.trans kept.2⟩
   cases run with
   | full _ => exact ⟨rfl, rfl⟩
   | ready _ turns => simpa only using until_run_keeps_too_big turns

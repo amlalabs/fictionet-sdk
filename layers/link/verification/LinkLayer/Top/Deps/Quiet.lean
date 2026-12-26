@@ -7,7 +7,7 @@ import LinkLayer.Top.Deps.Macros
 A call whose events record no deferral keeps `Quiet`: at a later time the
 RFC state records no deferral there; at the same time a "later" recorded now
 was recorded before the call, so nothing was overdue then, the RFC state
-owed no dropped advertisement, and the call's `CleanAt` step keeps nothing
+owed no dropped advertisement, and the call's `SettledAt` step keeps nothing
 overdue. A call's events record no deferral when what it took from below
 holds no "later" (`no_deferred_of_below`). -/
 
@@ -24,7 +24,7 @@ theorem Quiet.of_clean {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (inv : StateInv c s q) (quiet : Quiet c s q)
     (hnow : s.now.val ≤ s'.now.val)
     (hnodef : ∀ e ∈ es, ∀ t, e ≠ .deferred t)
-    (hclean : CleanAt c s q s'.now.val → CleanAt c s' q' s'.now.val) :
+    (hclean : SettledAt c s q s'.now.val → SettledAt c s' q' s'.now.val) :
     Quiet c s' q' := by
   intro hsome hm'
   have hm : q.nd.missedDeadline = false := by

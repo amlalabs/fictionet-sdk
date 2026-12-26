@@ -96,11 +96,7 @@ theorem egress_round_keeps_skipped_tcp {udpEmpty : Bool}
       (udp := udp) ready true before] at turn
     have kept := udp_turn_keeps_tcp isIp driver tcp udp turn
     cases went with
-    | Sent | Full =>
-      obtain rfl := Library.ok_inj ran
-      exact kept
-    | Nothing =>
-      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    | Sent | Full | Nothing =>
       obtain rfl := Library.ok_inj ran
       exact kept
     | Retry =>
