@@ -24,7 +24,8 @@ theorem MulticastCall.run_limit (reached : PublicReached p before model) {call :
   have live := reached.lower.lower.ip
   have kept := ipNativeUnified_group_kept (before := before.ifaceState.stack) live ran
   unfold MulticastKept at kept
-  exact congrArg Stack.receive_limit kept
+  have same := congrArg (fun s : Stack p.R p.MB => Stack.receive_limit s) kept
+  exact same
 
 /-- `joinGroup4` keeps the receive limit Link holds. -/
 theorem PublicCall.joinGroup4_limit (reached : PublicReached p before model) {group : U32} {answer : Bool}
