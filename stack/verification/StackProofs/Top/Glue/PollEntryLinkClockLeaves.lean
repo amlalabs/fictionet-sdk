@@ -1,10 +1,10 @@
 import LinkLayer.Top.Address4
 import Library
 import CallTime
-import CoreProofs.Lemmas.Loop.Admissible
 import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Top.Glue.PollEgressLinkClockLeaves
 import LinkLayer.Effect.Arrive
+import LinkLayer.Top.Form.Setters.Keeps
 import LinkLayer.Top.Form.Setters.LearnStep
 import LinkLayer.Effect.ArpFrame
 import LinkLayer.Effect.Discovery.AdmitSolicited
@@ -51,120 +51,10 @@ theorem link_address4_keeps_now
     (h : fictionet_layer_link.Link.address4 mem s req = ok s') : s'.now = s.now := by
   rw [LinkAddress4.address4_frame mem h]
 
-private theorem drop_owed_na_loop_keeps_now {s : ArrayLink} {addr : U128} {size k : Usize} {res}
-    (h : fictionet_layer_link.discovery.Link.drop_owed_na_loop Mem s addr size k = ok res) :
-    res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = s.now := by
-  revert s k res h
-  apply fictionet_layer_link.discovery.Link.drop_owed_na_loop.fixpoint_induct
-    (motive := fun f => ∀ s k res, f s k = ok res →
-      res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = s.now)
-  · exact Loop.answers_admissible2 _
-  · intro f ih s k res h
-    dsimp only at h
-    split at h
-    · iterate 3 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-      obtain ⟨drop, -, h⟩ := Library.bind_ok_inv h
-      cases drop with
-      | true =>
-        obtain ⟨⟨_, s1⟩, hpop, h⟩ := Library.bind_ok_inv h
-        simp only [Std.uncurry_apply_pair] at h
-        have hnow : s1.now = s.now :=
-          same_now_eq (LinkEffect.pop_owed_keeps_parts Mem hpop .now (by decide))
-        exact (ih s1 k res h).trans hnow
-      | false =>
-        obtain ⟨k1, -, h⟩ := Library.bind_ok_inv h
-        exact ih s k1 res h
-    · cases Library.ok_inj h; rfl
-
-private theorem drop_owed_na_keeps_now {s s' : ArrayLink} {addr : U128}
-    (h : fictionet_layer_link.discovery.Link.drop_owed_na Mem s addr = ok s') : s'.now = s.now := by
-  unfold fictionet_layer_link.discovery.Link.drop_owed_na at h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨res, hloop, h⟩ := Library.bind_ok_inv h
-  cases Library.ok_inj h
-  exact drop_owed_na_loop_keeps_now hloop
-
-private theorem withdraw_own_keeps_now {s s' : ArrayLink} {addr : U128}
-    (h : fictionet_layer_link.discovery.Link.withdraw_own Mem s addr = ok s') : s'.now = s.now := by
-  unfold fictionet_layer_link.discovery.Link.withdraw_own at h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  split at h
-  · cases Library.ok_inj h; rfl
-  · iterate 2 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-    obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h
-    iterate 3 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-    cases Library.ok_inj h; rfl
-
-private theorem new_own_keeps_now {s s' : ArrayLink} {now : U64} {addr : U128} {anyc : Bool}
-    {own : fictionet_layer_link.nd.Own}
-    (h : fictionet_layer_link.discovery.Link.new_own Mem s now addr anyc = ok (own, s')) :
-    s'.now = s.now := by
-  unfold fictionet_layer_link.discovery.Link.new_own at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  split at h
-  · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-    obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h
-    obtain ⟨s1, hsch, h⟩ := Library.bind_ok_inv h
-    cases (Library.ok_pair_inj h).2
-    exact same_now_eq (LinkEffect.schedule_keeps_parts Mem hsch .now (by decide))
-  · cases (Library.ok_pair_inj h).2; rfl
-
 theorem link_request_keeps_now {s s' : ArrayLink} {now : U64}
     {req : fictionet_interface_packets.AddressRequest}
-    (h : fictionet_layer_link.discovery.Link.request Mem s now req = ok s') : s'.now = s.now := by
-  unfold fictionet_layer_link.discovery.Link.request at h
-  cases req with
-  | Withdraw _ =>
-    unfold fictionet_layer_link.discovery.Link.withdraw at h
-    obtain ⟨s1, h1, h⟩ := Library.bind_ok_inv h
-    exact (withdraw_own_keeps_now h).trans (drop_owed_na_keeps_now h1)
-  | Install _ _ _ _ =>
-    dsimp only at h
-    split at h
-    · cases Library.ok_inj h; rfl
-    · unfold fictionet_layer_link.discovery.Link.install at h
-      iterate 2 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-      split at h
-      · cases Library.ok_inj h; rfl
-      · iterate 2 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-        obtain ⟨s1, hs1, h⟩ := Library.bind_ok_inv h
-        have h1 : s1.now = s.now := by
-          split at hs1
-          · cases Library.ok_inj hs1; rfl
-          · exact drop_owed_na_keeps_now hs1
-        obtain ⟨s2, hs2, h⟩ := Library.bind_ok_inv h
-        have h2 : s2.now = s.now := (withdraw_own_keeps_now hs2).trans h1
-        obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-        split at h
-        · cases Library.ok_inj h; exact h2
-        · obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
-          simp only [Std.uncurry_apply_pair] at h
-          obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
-          simp only [Std.uncurry_apply_pair] at h
-          obtain ⟨s3, hs3, h⟩ := Library.bind_ok_inv h
-          have h3 : s3.now = s.now := by
-            split at hs3
-            · obtain ⟨_, -, hs3⟩ := Library.bind_ok_inv hs3
-              obtain ⟨⟨_, _⟩, -, hs3⟩ := Library.bind_ok_inv hs3
-              simp only [Std.uncurry_apply_pair] at hs3
-              iterate 3 obtain ⟨_, -, hs3⟩ := Library.bind_ok_inv hs3
-              have hsch := same_now_eq (LinkEffect.schedule_keeps_parts Mem hs3 .now (by decide))
-              exact hsch.trans h2
-            · cases Library.ok_inj hs3; exact h2
-          obtain ⟨⟨_, s4⟩, hs4, h⟩ := Library.bind_ok_inv h
-          simp only [Std.uncurry_apply_pair] at h
-          have h4 : s4.now = s.now := (new_own_keeps_now hs4).trans h3
-          iterate 3 (obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h)
-          iterate 2 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-          split at h
-          · obtain ⟨⟨_, s5⟩, hs5, h⟩ := Library.bind_ok_inv h
-            cases Library.ok_inj h
-            exact (owe_up_work_le 0#u64 hs5).now.trans h4
-          · cases Library.ok_inj h; exact h4
+    (h : fictionet_layer_link.discovery.Link.request Mem s now req = ok s') : s'.now = s.now :=
+  (LinkLayerForm.request6_keeps h).1.2.1
 
 private theorem routers_changed_keeps_now {s s' : ArrayLink} {count : U64}
     (h : fictionet_layer_link.discovery.Link.routers_changed Mem s count = ok s') : s'.now = s.now := by
@@ -240,6 +130,7 @@ private theorem found_duplicate_keeps_now {s s' : ArrayLink} {at_ : Usize}
   iterate 4 (obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h)
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨_, s1⟩, hs1, h⟩ := Library.bind_ok_inv h
+  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   cases Library.ok_inj h
   exact (owe_up_work_le 0#u64 hs1).now
 
