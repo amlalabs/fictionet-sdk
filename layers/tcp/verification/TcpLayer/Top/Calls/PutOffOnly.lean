@@ -26,22 +26,24 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {t : Nat}
   {Q : fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
 
-/-- A header is asked for with the octet `send_of_with` is given. -/
-private theorem requested_tos {network len tos hop} {request : fictionet_interface_datagrams.IpSend U32 Unit}
-    (ran : send_of_with network len tos hop = ok request) : request.tos = tos := by
+/-- What `send_of_with` asks for. -/
+private theorem asks_for {network len tos hop} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+    (ran : send_of_with network len tos hop = ok request) (lives : hop ≠ some 0#u8) : AsksFor network tos request := by
   rw [TcpEffect.send_of_with_eq] at ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  exact Library.ok_inj ran ▸ rfl
+  obtain ⟨⟨_, _⟩, named, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+  obtain rfl := Library.ok_inj ran
+  refine ⟨fun four => ?_, rfl, lives⟩
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((TcpEffect.addresses_of_v4 _ _).symm.trans (four ▸ named))
+  exact ⟨rfl, rfl⟩
 
-/-- **`prepare` offers a segment** from and to the addresses its header names, with the octet it names while no
-connection has agreed on ECN. -/
+/-- **`prepare` offers a segment** from and to the addresses its header names, with the octet it names. -/
 theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h l' h'}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (after : TcpTopRel mem laws config key cookieKey deviceMtu s' l' h') (plain : EcnOff mem s') {now : U64} {header}
+    (after : TcpTopRel mem laws config key cookieKey deviceMtu s' l' h') (plain : Plain mem s') {now : U64} {header}
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (some header, s')) :
-    ∃ network tos hop, Offers mem now network tos s' ∧ send_of_with network header.len tos hop = ok header.requested := by
+    ∃ network tos, Offers mem now network tos s' ∧ AsksFor network tos header.requested := by
   obtain ⟨_, -, rows, -⟩ := rel.witness
   obtain ⟨count, counted, -⟩ := rows.count_ok
   have ran := (TcpEffect.Tcp.prepare_effect mem s now _ _).mp run
@@ -70,20 +72,26 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
       ⟨by rw [clock, TcpLayerStepClock.effNow_val]; omega, at_.trans clock.symm⟩, TcpLayerLetGo.marked_flagged after, asks⟩
   cases ran with
   | @reset _ _ owed reply _ choice prepared view first request =>
-    refine ⟨reply.ends.network, _, _, there ?_, request⟩
-    rw [prepared]
-    refine ⟨reply, ⟨?_, owed, view, ?_⟩, rfl, rfl⟩
-    · exact (TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s s' now _ count counted choice prepared).1
-    · unfold Slice.index_usize at first
+    have first : FirstOwed mem s' reply := by
+      refine ⟨(TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s s' now _ count counted choice prepared).1,
+        owed, view, ?_⟩
+      unfold Slice.index_usize at first
       split at first
       · simp at first
       · next found => exact found.trans (congrArg some (Library.ok_inj first))
-  | @row _ at_ _ row _ _ _ _ prepared read _ request =>
+    exact ⟨reply.ends.network, _, there (by rw [prepared]; exact ⟨reply, first, rfl, rfl⟩), asks_for request (plain.reset first)⟩
+  | @row _ at_ _ row _ _ _ _ prepared read fields request =>
     obtain ⟨_, -, rows', -⟩ := after.witness
     have slot : SlotSome mem s' at_ row := TcpLayerLetGo.slot_of_read rows' read
+    have ⟨off, lives⟩ := plain.rows read
     obtain ⟨_, sent, same⟩ := TcpLayerTopTimersRowEmitResidual.prepare_row_tx_tos now _ at_ row rows' run prepared slot
-    have octet := (requested_tos request).symm.trans (same.trans ((TcpLayerSackEcn.tx_tos_ecn_rfc _ _ _ _ _ _ _ _ _ sent).1 (plain slot)))
-    exact ⟨row.incarnation.ends.network, _, _, there (by rw [prepared]; exact ⟨row, read, rfl, octet.symm⟩), request⟩
+    have asks := asks_for request (by
+      split at fields
+      · obtain ⟨_, -, fields⟩ := Library.bind_ok_inv fields
+        exact (Library.ok_pair_inj fields).2 ▸ lives
+      · exact (Library.ok_pair_inj fields).2 ▸ nofun)
+    have octet := asks.tos.symm.trans (same.trans ((TcpLayerSackEcn.tx_tos_ecn_rfc _ _ _ _ _ _ _ _ _ sent).1 off))
+    exact ⟨row.incarnation.ends.network, _, there (by rw [prepared]; exact ⟨row, read, rfl, octet.symm⟩), asks⟩
 
 /-- The hop of an IPv6 segment is still looked up. TCP offers the same segment. -/
 theorem Offers.waiting (laws : TcpStorageLaws mem) {now token : U64} {network tos} (offers : Offers mem now network tos s)

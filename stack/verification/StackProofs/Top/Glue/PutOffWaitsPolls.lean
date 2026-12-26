@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
-import StackProofs.Top.Glue.PollLayersKept
+import StackProofs.Top.Glue.PollConfiguredNativeHooks
+import StackProofs.Top.Glue.PollKept
 import StackProofs.Top.Glue.PutOffWaitsLower
 
 /-! # What IP put off, Link still waits for: a configuration and the polls
@@ -24,19 +25,40 @@ theorem configure {R MB : Usize} {medium : fictionet_layer_link.Medium} {a b : S
     exact ((idle (configured_no_wait stages.configureIp)).ip (.set_gateway4 stages.setGateway)).ip
       (.configure6 stages.configure6)
 
-theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) : LayersKept p medium (PutOffWaits medium) where
-  configure := configure
-  maintenance := maintenance
+theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) :
+    PollKept p medium (fun _ => True) (fun a _ => PutOffWaits medium a.link a.ip) (fun a _ => PutOffWaits medium a.link a.ip) where
+  rest := ⟨fun _ _ => trivial, fun _ _ => trivial, fun _ _ => trivial⟩
+  tcp _ _ held ran := (tcp_step_keeps_ip_property ipKeeper.toIpQuietKeeper _ _ _ _ ran).1
+    (tcp_step_keeps_link linkKeeps ran held)
+  udp _ held ran := (udp_step_keeps_ip_property ipKeeper.toIpQuietKeeper _ _ _ _ ran).1
+    (udp_step_keeps_link linkKeeps ran held)
+  table held _ := held
+  enters := id
+  current held _ := held
+  sync held _ := held
+  refresh held _ := held
+  pull held ran := have ⟨_, _, maintained⟩ := pull_phase_maintained ran; maintenance held maintained
   acquiring := set_acquiring4
   frame := deliver_frame
-  lower is reached held ran := by
-    rw [← is, reached.medium] at held ⊢
-    exact held.lower_step reached ran
+  lower is reached held ran := by subst is; exact held.lower_step reached ran
   expire held ended := held.ip (.expire StackDriven.ipMem_laws ended)
-  turn := ⟨fun ran held => (tcp_step_keeps_ip_property ipKeeper.toIpQuietKeeper _ _ _ _ ran).1
-      (tcp_step_keeps_link linkKeeps ran held),
-    fun ran held => (udp_step_keeps_ip_property ipKeeper.toIpQuietKeeper _ _ _ _ ran).1
-      (udp_step_keeps_link linkKeeps ran held)⟩
+  udpTable := id
+  textWaits held _ := held
+  finish held _ := held
+
+/-- The clock and the routes are set. -/
+theorem entered {p : PublicProfile} {medium : fictionet_layer_link.Medium} {s timed cfg : p.Iface} {timestamp eff : time.Instant}
+    (held : PutOffWaits medium s.stack.link s.stack.ip)
+    (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed))
+    (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) :
+    PutOffWaits medium cfg.stack.link cfg.stack.ip := by
+  rw [← advance_time_link advance, ← advance_time_keeps_ip advance] at held
+  split at routes
+  · unfold iface.InterfaceOf.routes_due at routes
+    obtain ⟨⟨_, _⟩, configured, routes⟩ := Library.bind_ok_inv routes
+    cases Library.ok_inj routes
+    exact configure held configured
+  · cases Library.ok_inj routes; exact held
 
 #print axioms polls
 

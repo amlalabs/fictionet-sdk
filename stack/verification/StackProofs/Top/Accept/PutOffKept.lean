@@ -41,10 +41,10 @@ theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (c
     exact held.ip (.host _)
   have polls := PutOffWaits.polls p m.base.medium
   cases call
-  case poll ran => exact polls.poll rfl held reached ran
-  case pollEgress ran => exact polls.poll_egress rfl held reached ran
-  case pollIngressSingle ran => exact polls.poll_ingress_single held ran
-  case pollMaintenance ran => exact polls.poll_maintenance held ran
+  case poll ran => exact polls.poll (.entered held) rfl reached ran
+  case pollEgress ran => exact polls.poll_egress (.entered held) rfl reached ran
+  case pollIngressSingle ran => exact polls.poll_ingress_single (.entered held) ran
+  case pollMaintenance ran => exact polls.poll_maintenance (.entered held) ran
   case pollAt ran => exact still (congrArg (·.stack) (PollAtRead.of_run ran).2)
   case pollDelay ran => exact still (congrArg (·.stack) (PollDelayRead.of_run ran).2)
   case setRoutes ran => exact still (set_routes_frame ran).1

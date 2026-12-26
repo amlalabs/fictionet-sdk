@@ -116,28 +116,53 @@ theorem PublicTurnState.pull {start : p.State} {set : p.Sockets} (here : PublicT
   exact ⟨m, at_, synced, ready m at_, medium⟩
 
 omit laws in
+/-- A round reads whether a transport is due, and gives TCP's table the clock. -/
+theorem egress_round_reads_sockets {s : p.State} {set : p.Sockets} {due waits : Bool}
+    (reads : egressRoundReads udpEmpty tcpIdle p.tcp p.udp s = ok (due, waits, set)) :
+    set = clockedSockets s.sockets s.ifaceState.stack.last_now := by
+  unfold egressRoundReads at reads
+  obtain ⟨_, clock, reads⟩ := Library.bind_ok_inv reads
+  cases Library.ok_inj clock
+  obtain ⟨_, -, reads⟩ := Library.bind_ok_inv reads
+  obtain ⟨⟨_, _⟩, waiting, reads⟩ := Library.bind_ok_inv reads
+  cases Library.ok_inj reads
+  split at waiting
+  · cases Library.ok_inj waiting; rfl
+  · obtain ⟨_, -, waiting⟩ := Library.bind_ok_inv waiting
+    cases Library.ok_inj waiting; rfl
+
+omit laws in
+/-- The table around TCP may change. -/
+theorem PublicTurnState.table {s : p.State} (here : PublicTurnState p isIp s) {next : p.TcpTable}
+    (host : next.host = s.sockets.tcp.host) : PublicTurnState p isIp (s.withTcp next) := by
+  obtain ⟨m, at_, turn⟩ := here
+  exact ⟨m, at_.tcpFacade host, turn.synced.withTcp (congrArg (·.device_mtu) host), turn.ready, turn.medium⟩
+
+omit laws in
 /-- What a round reads leaves the state ready for its turn. -/
 theorem PublicTurnState.reads {s : p.State} {set : p.Sockets} {due waits : Bool} (here : PublicTurnState p isIp s)
     (reads : egressRoundReads udpEmpty tcpIdle p.tcp p.udp s = ok (due, waits, set)) :
     PublicTurnState p isIp { s with sockets := set } := by
+  rw [egress_round_reads_sockets reads]
+  exact here.table (next := { s.sockets.tcp with now := s.ifaceState.stack.last_now }) rfl
+
+/-- One step of TCP. -/
+theorem PublicTurnState.tcp_step {s after : p.State} {went : iface.Went} (here : PublicTurnState p isIp s)
+    (run : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+      ok (went, after.toTuple)) : PublicTurnState p isIp after := by
   obtain ⟨m, at_, turn⟩ := here
-  have same : set = { s.sockets with tcp := { s.sockets.tcp with now := s.ifaceState.stack.last_now } } := by
-    unfold egressRoundReads at reads
-    obtain ⟨tick, clock, reads⟩ := Library.bind_ok_inv reads
-    obtain rfl := Library.ok_inj clock
-    obtain ⟨_, _, reads⟩ := Library.bind_ok_inv reads
-    obtain ⟨⟨udpState, _⟩, waiting, reads⟩ := Library.bind_ok_inv reads
-    simp only [Std.uncurry_apply_pair] at reads
-    have udp : udpState = s.sockets.udp := by
-      split at waiting
-      · cases Library.ok_inj waiting; rfl
-      · obtain ⟨_, _, waiting⟩ := Library.bind_ok_inv waiting
-        cases Library.ok_inj waiting; rfl
-    cases Library.ok_inj reads
-    rw [udp]
-  subst same
-  exact ⟨m, at_.tcpFacade (next := { s.sockets.tcp with now := s.ifaceState.stack.last_now }) rfl,
-    turn.synced, turn.ready, turn.medium⟩
+  obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, ⟨synced, ready⟩, _⟩ :=
+    laws.tcpStep (turn.medium.trans (by rw [at_.lower.medium])) run m at_ turn.synced turn.ready
+  exact ⟨next, there, synced, ready, by rw [follows.base]; exact turn.medium⟩
+
+/-- One step of UDP. -/
+theorem PublicTurnState.udp_step {s after : p.State} {went : iface.Went} (here : PublicTurnState p isIp s)
+    (run : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+      ok (went, after.toTuple)) : PublicTurnState p isIp after := by
+  obtain ⟨m, at_, turn⟩ := here
+  obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, ⟨synced, ready⟩, _⟩ :=
+    laws.udpStep (turn.medium.trans (by rw [at_.lower.medium])) run m at_ turn.synced turn.ready
+  exact ⟨next, there, synced, ready, by rw [follows.base]; exact turn.medium⟩
 
 /-- One turn of the transports. -/
 theorem PublicTurnState.turn {start after : p.State} {due may changed marked : Bool} {went : iface.Went}

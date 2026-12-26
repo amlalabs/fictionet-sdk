@@ -99,21 +99,6 @@ variable (laws : PublicPollStepLaws p)
 
 include laws
 
-private theorem tcp_step_state {a b : p.State} {went : iface.Went} (here : PublicTurnState p isIp a)
-    (step : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp a.ifaceState now a.dev a.sockets =
-      ok (went, b.toTuple)) : PublicTurnState p isIp b := by
-  obtain ⟨m, at_, turn⟩ := here
-  obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, ⟨synced, ready⟩, _⟩ :=
-    laws.tcpStep (turn.medium.trans (by rw [at_.lower.medium])) step m at_ turn.synced turn.ready
-  exact ⟨next, there, synced, ready, by rw [follows.base]; exact turn.medium⟩
-
-omit laws in
-/-- The table around TCP may change. -/
-private theorem PublicTurnState.facade {a : p.State} (here : PublicTurnState p isIp a) {next : p.TcpTable}
-    (host : next.host = a.sockets.tcp.host) : PublicTurnState p isIp (a.withTcp next) := by
-  obtain ⟨m, at_, turn⟩ := here
-  exact ⟨m, at_.tcpFacade host, turn.synced.withTcp (congrArg (·.device_mtu) host), turn.ready, turn.medium⟩
-
 omit laws in
 private theorem PublicTurnState.quick_wake {a : p.State} (here : PublicTurnState p isIp a) {wake : U64}
     (run : fictionet_layer_tcp.Tcp.single_row_idle_wake p.tcp.fictionet_layer_tcpmemoryMemoryInst a.sockets.tcp.host =
@@ -135,7 +120,7 @@ private theorem tcp_run_rests {udpMay sent finalSent : Bool} {s s' : p.Iface} {d
   induction run with
   | @stop s s' dev dev' set set' _ went _ step =>
     obtain ⟨⟨_, last⟩, table, dueAt⟩ := tcp_step_schedule_frame isIp p.driver p.tcp p.udp step
-    have there := tcp_step_state laws (a := ⟨s, dev, set⟩) (b := ⟨s', dev', set'⟩) here step
+    have there := here.tcp_step laws (after := ⟨s', dev', set'⟩) step
     refine ⟨there, by rw [table, last]; exact clock, .inl (by rw [dueAt, last]; exact due), fun nothing => ?_⟩
     subst nothing
     obtain ⟨m, at_, turn⟩ := here
@@ -146,30 +131,30 @@ private theorem tcp_run_rests {udpMay sent finalSent : Bool} {s s' : p.Iface} {d
   | @sentIdle s s' dev dev' set set' _ wake step idle nonzero future =>
     obtain ⟨⟨_, last⟩, table, _⟩ := tcp_step_schedule_frame isIp p.driver p.tcp p.udp step
     have time : set'.tcp.now = s'.stack.last_now := by rw [table, last]; exact clock
-    have there := tcp_step_state laws (a := ⟨s, dev, set⟩) (b := ⟨s', dev', set'⟩) here step
+    have there := here.tcp_step laws (after := ⟨s', dev', set'⟩) step
     have idle := there.quick_wake idle nonzero
-    refine ⟨there.facade (next := { set'.tcp with due_at := wake }) rfl, time, .inr idle,
+    refine ⟨there.table (next := { set'.tcp with due_at := wake }) rfl, time, .inr idle,
       fun _ => ⟨_, le_rfl, idle.rests ?_⟩⟩
     rw [← time]; exact future
   | @sentYieldWake s s' dev dev' set set' _ wake step idle nonzero _ _ =>
     obtain ⟨⟨_, last⟩, table, _⟩ := tcp_step_schedule_frame isIp p.driver p.tcp p.udp step
-    have there := tcp_step_state laws (a := ⟨s, dev, set⟩) (b := ⟨s', dev', set'⟩) here step
-    exact ⟨there.facade (next := { set'.tcp with due_at := wake }) rfl,
+    have there := here.tcp_step laws (after := ⟨s', dev', set'⟩) step
+    exact ⟨there.table (next := { set'.tcp with due_at := wake }) rfl,
       by show set'.tcp.now = _; rw [table, last]; exact clock, .inr (there.quick_wake idle nonzero), nofun⟩
   | @sentMoreWake s mid _ dev midDev _ set midSet _ _ _ wake _ step _ _ over _ _ ih =>
     obtain ⟨⟨_, last⟩, table, _⟩ := tcp_step_schedule_frame isIp p.driver p.tcp p.udp step
-    refine ih ((tcp_step_state laws (a := ⟨s, dev, set⟩) (b := ⟨mid, midDev, midSet⟩) here step).facade
+    refine ih ((here.tcp_step laws (after := ⟨mid, midDev, midSet⟩) step).table
       (next := { midSet.tcp with due_at := wake }) rfl) (by show midSet.tcp.now = _; rw [last, ← clock]; exact table) ?_
     show wake.val ≤ _
     rw [last, ← clock, ← table]
     exact Nat.le_of_not_lt over
   | @sentYield s s' dev dev' set set' _ step _ _ =>
     obtain ⟨⟨_, last⟩, table, dueAt⟩ := tcp_step_schedule_frame isIp p.driver p.tcp p.udp step
-    exact ⟨tcp_step_state laws (a := ⟨s, dev, set⟩) (b := ⟨s', dev', set'⟩) here step,
+    exact ⟨here.tcp_step laws (after := ⟨s', dev', set'⟩) step,
       by rw [table, last]; exact clock, .inl (by rw [dueAt, last]; exact due), nofun⟩
   | @sentMore s mid _ dev midDev _ set midSet _ _ _ _ step _ _ _ ih =>
     obtain ⟨⟨_, last⟩, table, dueAt⟩ := tcp_step_schedule_frame isIp p.driver p.tcp p.udp step
-    exact ih (tcp_step_state laws (a := ⟨s, dev, set⟩) (b := ⟨mid, midDev, midSet⟩) here step)
+    exact ih (here.tcp_step laws (after := ⟨mid, midDev, midSet⟩) step)
       (by rw [last, ← clock]; exact table) (by rw [dueAt, last]; exact due)
 
 omit laws in
@@ -234,21 +219,14 @@ private theorem udp_turn_state {due changed changed' : Bool} {s s' : p.State} {w
     (run : iface.egress.InterfaceOf.udp_turn isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets due changed =
       ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) (here : PublicTurnState p isIp s) :
     PublicTurnState p isIp s' := by
-  have one {a b : p.State} {w : iface.Went} (here : PublicTurnState p isIp a)
-      (step : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp a.ifaceState now a.dev a.sockets =
-        ok (w, b.toTuple)) : PublicTurnState p isIp b := by
-    obtain ⟨m, at_, turn⟩ := here
-    obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, ⟨synced, ready⟩, _⟩ :=
-      laws.udpStep (turn.medium.trans (by rw [at_.lower.medium])) step m at_ turn.synced turn.ready
-    exact ⟨next, there, synced, ready, by rw [follows.base]; exact turn.medium⟩
   have runs {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {sent finalSent : Bool} {w : iface.Went}
       (steps : UdpTurnRun isIp p.driver p.tcp p.udp now due s dev set sent s' dev' set' finalSent w)
       (here : PublicTurnState p isIp ⟨s, dev, set⟩) : PublicTurnState p isIp ⟨s', dev', set'⟩ := by
     induction steps with
     | @stop s s' dev dev' set set' _ _ _ step | @sentYield s s' dev dev' set set' _ step _ =>
-      exact one (a := ⟨s, dev, set⟩) (b := ⟨s', dev', set'⟩) here step
+      exact here.udp_step laws (after := ⟨s', dev', set'⟩) step
     | @sentMore s mid _ dev midDev _ set midSet _ _ _ _ step _ _ ih =>
-      exact ih (one (a := ⟨s, dev, set⟩) (b := ⟨mid, midDev, midSet⟩) here step)
+      exact ih (here.udp_step laws (after := ⟨mid, midDev, midSet⟩) step)
   obtain ⟨_, steps, _⟩ := udp_turn_to_run run
   exact runs steps here
 

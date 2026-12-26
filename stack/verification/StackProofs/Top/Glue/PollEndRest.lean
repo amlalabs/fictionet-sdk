@@ -34,14 +34,14 @@ section transports
 
 variable {a b : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {went : iface.Went}
 
-private theorem tcp_step_rests (rests : Rest a.stack) (on : went = .Sent ∨ went = .Nothing)
+theorem RestKept.tcp_step (rests : Rest a.stack) (on : went = .Sent ∨ went = .Nothing)
     (step : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set')) :
     Rest b.stack := by
   rcases on with rfl | rfl
   · exact kept.tcp rests step
   · rwa [tcp_step_nothing_keeps_stack step]
 
-private theorem udp_step_rests (rests : Rest a.stack) (on : went = .Sent ∨ went = .Nothing)
+theorem RestKept.udp_step (rests : Rest a.stack) (on : went = .Sent ∨ went = .Nothing)
     (step : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set')) :
     Rest b.stack := by
   rcases on with rfl | rfl
@@ -55,9 +55,9 @@ private theorem tcp_turn_rests {may x y : Bool} (rests : Rest a.stack) (on : wen
   clear run
   generalize false = sent at steps
   induction steps with
-  | stop _ step => exact tcp_step_rests kept rests on step
-  | sentIdle step | sentYieldWake step | sentYield step => exact tcp_step_rests kept rests (.inl rfl) step
-  | sentMoreWake step _ _ _ _ _ ih | sentMore step _ _ _ ih => exact ih (tcp_step_rests kept rests (.inl rfl) step) on
+  | stop _ step => exact kept.tcp_step rests on step
+  | sentIdle step | sentYieldWake step | sentYield step => exact kept.tcp_step rests (.inl rfl) step
+  | sentMoreWake step _ _ _ _ _ ih | sentMore step _ _ _ ih => exact ih (kept.tcp_step rests (.inl rfl) step) on
 
 private theorem udp_turn_rests {due x y : Bool} (rests : Rest a.stack) (on : went = .Sent ∨ went = .Nothing)
     (run : iface.egress.InterfaceOf.udp_turn isIp p.driver p.tcp p.udp a now dev set due x =
@@ -66,9 +66,9 @@ private theorem udp_turn_rests {due x y : Bool} (rests : Rest a.stack) (on : wen
   clear run
   generalize false = sent at steps
   induction steps with
-  | stop _ step => exact udp_step_rests kept rests on step
-  | sentYield step => exact udp_step_rests kept rests (.inl rfl) step
-  | sentMore step _ _ ih => exact ih (udp_step_rests kept rests (.inl rfl) step) on
+  | stop _ step => exact kept.udp_step rests on step
+  | sentYield step => exact kept.udp_step rests (.inl rfl) step
+  | sentMore step _ _ ih => exact ih (kept.udp_step rests (.inl rfl) step) on
 
 /-- A turn that sent, or had nothing to send. -/
 private theorem turn_rests {due may x y : Bool} (rests : Rest a.stack) (on : went = .Sent ∨ went = .Nothing)

@@ -42,9 +42,19 @@ structure Offers (now : U64) (network : fictionet_proto_tcp.segment.Network) (to
     | .Row i => ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) ∧
         row.incarnation.ends.network = network ∧ rowTos row = tos
 
-/-- No connection has agreed on ECN. -/
-def EcnOff (s : Tcp M Bf Rn Rw Ow) : Prop :=
-  ∀ {i row}, SlotSome mem s i row → row.incarnation.agreed.ecn = .Off
+/-- No connection may use ECN, and no hop limit that TCP names is zero. -/
+structure Plain (s : Tcp M Bf Rn Rw Ow) : Prop where
+  rows : ∀ {i row}, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
+    row.incarnation.agreed.ecn = .Off ∧ row.settings.hop_limit ≠ some 0#u8
+  reset : ∀ {owed}, FirstOwed mem s owed → owed.hop_limit ≠ some 0#u8
+
+/-- `request` asks IP to carry a segment between the addresses `network`, with the octet `tos`. -/
+structure AsksFor (network : fictionet_proto_tcp.segment.Network) (tos : U8)
+    (request : fictionet_interface_datagrams.IpSend U32 Unit) : Prop where
+  four : ∀ {source destination}, network = .V4 source destination →
+    request.source = .V4 (core.num.U32.to_be_bytes source) ∧ request.destination = .V4 (core.num.U32.to_be_bytes destination)
+  tos : request.tos = tos
+  lives : request.hop_limit ≠ some 0#u8
 
 variable {mem} {t : Nat} {Q Q' : fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
 
