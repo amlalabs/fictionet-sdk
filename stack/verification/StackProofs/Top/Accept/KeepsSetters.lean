@@ -80,8 +80,8 @@ private theorem keeps_setting (call : PublicCall p before after) (sets : setsInt
     fun _ last => nomatch (unsettled.symm.trans last)
 
 /-- A sync leaves the entries of the sockets. -/
-private theorem sameEntries_synced {iface : p.Iface} {set synced : p.Sockets}
-    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp iface set = ok synced) : SameEntries set synced := by
+private theorem sameEntries_synced {face : p.Iface} {set synced : p.Sockets}
+    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp face set = ok synced) : SameEntries set synced := by
   obtain ⟨needs, _, slow⟩ := public_sync_sockets_of_run ran
   cases needs with
   | false => cases Library.ok_inj slow; exact .refl _

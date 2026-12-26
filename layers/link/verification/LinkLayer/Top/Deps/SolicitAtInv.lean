@@ -8,7 +8,8 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Nd.Core.DadTimer
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Top.Deps.Macros
-import LinkLayer.Lemmas.Nd.NowRs
+import LinkLayer.Top.Deps.Now
+import LinkLayer.Top.Deps.Takes
 import Library
 import LinkLayer.Lemmas.U64
 import LinkLayer.Effect.Discovery.GiveUpPlace
@@ -197,9 +198,7 @@ private theorem dad_timer_now_rs {s s' : ArrayLink} {now : U64} {at' : Usize}
   obtain ⟨_, -, ran⟩ := LinkEffect.dad_timer_run h
   cases ran with
   | waits => exact ⟨rfl, rfl⟩
-  | ends _ owe =>
-    have kept := owe_up_now_rs owe
-    exact kept
+  | ends _ owe => exact (owe_up_now_rs owe).imp_right (·.trans rfl)
 
 private theorem neighbour_timer_now_rs {s s' : ArrayLink} {now : U64} {n : nd.Neighbour6}
     (h : discovery.Link.neighbour_timer Mem s now n = ok s') :
@@ -233,33 +232,40 @@ private theorem neighbour_timer_now_rs {s s' : ArrayLink} {now : U64} {n : nd.Ne
 private theorem unsendable6_now_rs {s s' : ArrayLink} {now : U64} {place : Usize}
     (h : discovery.Link.unsendable6 Mem s now place = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  obtain ⟨_, -, run⟩ := LinkEffect.unsendable6_run h
-  cases run with
-  | stays | full => exact ⟨rfl, rfl⟩
+  obtain ⟨_, -, ran⟩ := LinkEffect.unsendable6_run h
+  cases ran with
+  | stays _ | full _ _ => exact ⟨rfl, rfl⟩
   | ends _ giveUp forget =>
-    obtain ⟨clock, fields⟩ := give_up_place_now_rs giveUp
-    obtain ⟨_, -, -, kept⟩ := LinkLayerResCap.forget6_fields forget
-    exact ⟨kept.now.trans clock, .trans (by simp only [rsFields, kept.nd_solicitations, kept.nd_solicit_at,
-      kept.nd_enabled_at, kept.nd_rs_delay, kept.nd_last_rs]) fields⟩
+    have told := give_up_place_now_rs giveUp
+    have gone := forget6_now_rs forget
+    exact ⟨gone.1.trans told.1, gone.2.trans told.2⟩
+
+private theorem timerStep_now_rs {s s' : ArrayLink} {now : U64} (step : LinkLayerArp.TimerStep now s s') :
+    s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
+  cases step with
+  | dad _ _ _ run => exact dad_timer_now_rs run
+  | neighbour _ _ timer run =>
+    have ended := unsendable6_now_rs run
+    rcases timer with rfl | timer
+    · exact ended
+    · have timed := neighbour_timer_now_rs timer
+      exact ⟨ended.1.trans timed.1, ended.2.trans timed.2⟩
+  | router _ _ _ _ drop run =>
+    have changed := routers_changed_now_rs run
+    have dropped := drop_router_rs drop
+    exact ⟨changed.1, changed.2.trans dropped⟩
+  | due => exact ⟨rfl, rfl⟩
 
 theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.timers Mem s now = ok s') :
     s'.now = s.now ∧ (SolicitAtInv s → SolicitAtInv s') := by
-  have walk := timers_walk h
+  have walk := LinkLayerArp.timers_walk h
   clear h
   induction walk with
   | refl => exact ⟨rfl, id⟩
-  | @tail b c _ step before =>
-    have kept : c.now = b.now ∧ rsFields c.nd = rsFields b.nd := by
-      cases step with
-      | dad _ _ _ run => exact dad_timer_now_rs run
-      | unsendable run => exact unsendable6_now_rs run
-      | neighbour _ _ run => exact neighbour_timer_now_rs run
-      | router _ _ _ _ drop run =>
-        have dropped := drop_router_rs drop
-        exact (routers_changed_now_rs run).imp_right (·.trans dropped)
-      | due => exact ⟨rfl, rfl⟩
-    exact ⟨kept.1.trans before.1, fun solicits => solicitAtInv_of_rsFields kept.2 (before.2 solicits)⟩
+  | tail _ step before =>
+    have kept := timerStep_now_rs step
+    exact ⟨kept.1.trans before.1, fun solicit => solicitAtInv_of_rsFields kept.2 (before.2 solicit)⟩
 
 private theorem resolve6_now_now_rs {s s' : ArrayLink} {now : U64} {addr : U128}
     (h : discovery.Link.resolve6_now Mem s now addr = ok s') :

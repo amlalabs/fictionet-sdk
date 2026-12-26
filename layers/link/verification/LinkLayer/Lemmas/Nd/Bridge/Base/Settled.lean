@@ -1,0 +1,141 @@
+import LinkLayer.Lemmas.Nd.Bridge.Base.TimersQuiet
+import LinkLayer.Lemmas.Nd.Core.RowsQuiet
+import LinkLayer.Lemmas.Nd.Wire.NextDue
+
+/-! # The timers have run
+
+`Settled s`: at the link's time `timers` has nothing left to do. The timers leave it (`timers_settled`), and it
+holds before the link's timer is due (`Settled.of_early`). When no frame of Neighbor Discovery is ready either,
+no row is due at all (`Settled.rowsQuiet`). -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_link
+open LinkLayerState LinkLayerNdCore LinkLayerNdWire LinkEffect
+
+set_option autoImplicit false
+
+namespace LinkLayerNdBridge
+
+structure Settled (s : ArrayLink) : Prop where
+  quiescent : TimersQuiescentFull s
+  neighbors : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → Passed s n
+
+variable {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root_.Link.Calls.State} {n : nd.Neighbour6}
+
+theorem Settled.of_nd (settled : Settled s) (nd : s'.nd = s.nd) (now : s'.now = s.now)
+    (longer : s.owed_up_len.val ≤ s'.owed_up_len.val) : Settled s' where
+  quiescent := by
+    obtain ⟨tests, neighbors, routers⟩ := settled.quiescent
+    refine ⟨by rw [now, nd]; exact tests, fun n member used live none_ => ?_, by rw [now, nd]; exact routers⟩
+    exact liveRowQuiet_mono (neighbors n (nd ▸ member) used live none_) now (by rw [nd]) (by rw [nd]) longer
+  neighbors n member used := (settled.neighbors n (nd ▸ member) used).of_same now (by rw [nd]) (by rw [nd]) (by rw [nd])
+    (by rw [nd]) longer
+
+theorem timers_settled (inv : StateInv c s q) (run : discovery.Link.timers Mem s s.now = ok s') : Settled s' := by
+  obtain ⟨_, _, _, post⟩ := timers_quiescent_full inv
+  obtain rfl := Library.ok_inj (run.symm.trans post.run)
+  have now := congrArg UScalar.val post.now_eq
+  exact ⟨post.quiescent, fun n member used =>
+    { quiet := post.quiescent.2.1 n member used
+      failed := fun failed early => (post.failed_live (by omega)).1 n member used failed
+      failed_end := fun failed ending => post.failed_end (by omega) n member used failed
+      goes_on := post.goes_on n member used }⟩
+
+/-- A solicitation is spaced from the one before it when it is not ready. -/
+theorem spaced_iff (used : n.address ≠ 0#u128) (wants : n.want_ns ≠ .Nothing) :
+    (match n.ns_spaced_from with
+      | .Never => False
+      | .At t => s.now.val < t.val + s.nd.retrans_ms.val) ↔ ¬ nsReadyPred s s.now n := by
+  unfold nsReadyPred
+  cases n.ns_spaced_from <;> simp [used, wants]
+
+/-- A solicitation that is ready cannot be sent when no address is assigned and none is tested. -/
+theorem unsendable_iff (own : s.nd.own_len.val ≤ 4) (used : n.address ≠ 0#u128) :
+    Unsendable s s.now n ↔
+      nsReadyPred s s.now n ∧ nd.Nd.assigned_source Mem s.nd = ok 0#u128 ∧ ¬ awaitsTest s.nd := by
+  obtain ⟨tested, test, isTested⟩ := has_tentative_spec s.nd own
+  have tests : nd.Nd.has_tentative Mem s.nd = ok false ↔ ¬ ∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Tentative := by
+    rw [test, ← isTested, ok.injEq, Bool.not_eq_true]
+  have ready : nsReadyPred s s.now n ↔
+      n.want_ns ≠ .Nothing ∧ discovery.Link.ns_ready Mem s n.ns_spaced_from s.now = ok true := by
+    rw [ns_ready_spec, nsReadyPred]
+    cases n.ns_spaced_from <;> simp [used]
+  rw [ready, awaitsTest, assigned_source_eq s.nd own, ok.injEq]
+  constructor
+  · rintro ⟨wants, source, untested, spaced⟩
+    exact ⟨⟨wants, spaced⟩, by rwa [assigned_source_eq s.nd own, ok.injEq] at source, fun waits => tests.mp untested waits.2⟩
+  · rintro ⟨⟨wants, spaced⟩, source, sends⟩
+    exact ⟨wants, by rw [assigned_source_eq s.nd own, source], tests.mpr fun waits => sends ⟨source, waits⟩, spaced⟩
+
+/-- Before the link's timer is due there is nothing to do. -/
+theorem Settled.of_early (inv : StateInv c s q) (early : s.now.val < s.due.val) : Settled s := by
+  have rows := RowsQuiet.of_due inv early
+  have quiet (n) (member : n ∈ s.nd.cache.val) (used : n.address ≠ 0#u128) (live : n.failed = false)
+      (none_ : n.want_ns = .Nothing) : LiveRowQuiet s n := by
+    refine ⟨fun reach => ?_, (rows.neighbors n member used live).1,
+      fun waits => (rows.neighbors n member used live).2 (waits.imp_left And.left) none_⟩
+    have deadline := (inv.cache_fields n member used).deadline_eq live
+    simp only [cacheDeadline, reach] at deadline
+    have := (inv.due_bound.2.2.1 n member used).1
+    have := activeAt_le (n.since.val + s.nd.reachable_ms.val)
+    omega
+  refine ⟨⟨fun i inside o read tested once => ?_, quiet, rows.routers⟩, fun n member used => ?_⟩
+  · rcases rows.tests i inside o read tested with ⟨-, waits⟩ | ⟨unsent, -⟩ <;> omega
+  · have deadline := (inv.due_bound.2.2.1 n member used).1
+    refine ⟨quiet n member used, fun _ _ => by omega, fun _ _ => by omega, fun ends => ?_⟩
+    obtain ⟨ready, -, sends⟩ := (unsendable_iff inv.own_len_le used).mp ends.1
+    exact (spaced_iff used ready.2.1).mp (rows.solicitations sends n member used ready.2.1) ready
+
+/-- A neighbor in DELAY, INCOMPLETE or PROBE waits, when IP has room for the end of every lookup. -/
+theorem Settled.waits (settled : Settled s) (inv : StateInv c s q)
+    (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < 32)
+    (member : n ∈ s.nd.cache.val) (used : n.address ≠ 0#u128) (live : n.failed = false) :
+    (n.entry.reach = .Delay → s.now.val < n.since.val + 5000) ∧
+    ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
+      s.now.val < n.since.val + s.nd.retrans_ms.val) := by
+  have quiet := (settled.neighbors n member used).quiet live
+  refine ⟨fun delay => ?_, fun waits none_ => ?_⟩
+  · have none_ : n.want_ns = .Nothing := by
+      by_contra wants
+      have := ((inv.cache_fields n member used).want_ns_sent wants).2
+      simp [delay] at this
+    exact (quiet none_).2.1 delay
+  · exact (quiet none_).2.2 (waits.imp_left fun looked =>
+      ⟨looked, .inr (room n member (by simp [isPendingNd, used, live, looked]))⟩)
+
+/-- A solicitation with no address to send it from is not ready, unless it waits for a test. -/
+theorem Settled.unready (settled : Settled s) (inv : StateInv c s q)
+    (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < 32)
+    (source : nd.Nd.assigned_source Mem s.nd = ok 0#u128) (sends : ¬ awaitsTest s.nd)
+    (member : n ∈ s.nd.cache.val) (used : n.address ≠ 0#u128) : ¬ nsReadyPred s s.now n := fun ready =>
+  (settled.neighbors n member used).goes_on ⟨(unsendable_iff inv.own_len_le used).mpr ⟨ready, source, sends⟩,
+    fun looked live => room n member (by simp [isPendingNd, used, live, looked])⟩
+
+/-- Nothing is due when no frame is ready either. -/
+theorem Settled.rowsQuiet (settled : Settled s) (inv : StateInv c s q)
+    (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < 32)
+    (idle : discovery.Link.nd_ready_len Mem s s.now = ok 0#usize) : RowsQuiet s := by
+  obtain ⟨_, _, _, _, _, ready⟩ := nd_ready_len_spec s s.now inv.own_len_le
+  obtain rfl := Library.ok_inj (idle.symm.trans ready.len_run)
+  obtain ⟨noTest, noSolicitation, -⟩ := ready.len_zero_iff.mp rfl
+  obtain ⟨_, tests⟩ := ready_dad_spec s s.now inv.own_len_le
+  obtain rfl := Library.ok_inj (ready.dad_run.symm.trans tests.run)
+  obtain ⟨_, _, solicits⟩ := ready_ns_spec s s.now inv.own_len_le
+  obtain rfl := Library.ok_inj (ready.ns_run.symm.trans solicits.run)
+  refine ⟨fun i inside o read tested => ?_, fun n member used live => settled.waits inv room member used live,
+    fun sends n member used wants => (spaced_iff used wants).mpr ?_, settled.quiescent.2.2⟩
+  · have most := (inv.own_dad_inv i inside o read tested).sent_le
+    by_cases once : o.dad.sent.val = 1
+    · exact .inl ⟨once, settled.quiescent.1 i inside o read tested once⟩
+    have unsent : o.dad.sent.val = 0 := by omega
+    have one : s.nd.dad_transmits.val = 1 := by rw [inv.dad_one]; rfl
+    refine .inr ⟨unsent, ?_⟩
+    by_contra passed
+    refine tests.before i (by omega) o read ⟨tested, by omega, .inl unsent, fun t refused => ?_⟩
+    simp only [ownRetryAt, refused] at passed
+    omega
+  · rcases solicits.none noSolicitation with rfl | none_
+    · exact settled.unready inv room solicits.assigned sends member used
+    · obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
+      exact none_ j (by simpa using inside) _ (List.getElem?_eq_getElem inside)
+
+end LinkLayerNdBridge

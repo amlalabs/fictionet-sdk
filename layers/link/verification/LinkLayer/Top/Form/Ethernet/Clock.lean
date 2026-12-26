@@ -499,22 +499,17 @@ theorem LinkClockRel.prepare_recovers_stateInv {c₀ : _root_.Link.Calls.Config}
     exact ⟨hnow'.trans hnow_eq, hinv'⟩
   | some hd =>
     have run := (LinkEffect.prepare_effect Mem { s with now := targetClock } pollNow (some hd) s').mp hprep_t
-    have inv1 : StateInv (effectiveConfig c₀ cs) { s with now := Machines.callNow pollNow }
-        (cs.state.at (Machines.callNow pollNow).val) := body.at_target.inv.tick _ hreach
-    obtain ⟨s2, q2, hs2_exec, _, _, _, _, _, inv2, _, s3, q3, hs3_exec, hs3_now, _, _, _, inv3, _⟩ :=
-      LinkLayerWakeProgress.settle_quiet inv1 body.at_target.solicit_at
-    have settle0 : LinkEffect.PrepareSettle Mem { s with now := targetClock } pollNow
-        { s with now := Machines.callNow pollNow } s2 s3 :=
-      { advance := by rw [LinkEffect.advance_eq, ha2], timers := hs2_exec, prune := hs3_exec }
-    have hnow3 : s3.now = Machines.callNow pollNow := hs3_now
+    have read {s1 s2 s3 : ArrayLink} (settle : LinkEffect.PrepareSettle Mem { s with now := targetClock } pollNow s1 s2 s3) :
+        s3.now = Machines.callNow pollNow ∧ ∃ q3, StateInv (effectiveConfig c₀ cs) s3 q3 := by
+      obtain ⟨q3, post⟩ := LinkLayerWakeProgress.settle_post body.at_target.inv settle
+      obtain rfl := Library.ok_inj ((LinkEffect.advance_eq Mem _ pollNow).symm.trans settle.advance)
+      exact ⟨post.now_eq.trans (congrArg Link.now ha2), q3, post.inv⟩
     cases run with
-    | owed settle =>
-      obtain ⟨_, _, rfl⟩ := settle.unique Mem settle0; exact ⟨hnow3, q3, inv3⟩
-    | nd settle =>
-      obtain ⟨_, _, rfl⟩ := settle.unique Mem settle0; exact ⟨hnow3, q3, inv3⟩
+    | owed settle => exact read settle
+    | nd settle => exact read settle
     | due settle _ _ _ _ _ hdue harp =>
-      obtain ⟨_, _, rfl⟩ := settle.unique Mem settle0
-      obtain ⟨d', hd', hdb, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
+      obtain ⟨hnow3, _, inv3⟩ := read settle
+      obtain ⟨d', hd', hdb, -⟩ := LinkLayerNdCore.next_due_spec _ inv3.own_len_le
       cases Library.ok_inj (hdue.symm.trans hd')
       cases harp with
       | request _ hreq =>
@@ -522,7 +517,7 @@ theorem LinkClockRel.prepare_recovers_stateInv {c₀ : _root_.Link.Calls.Config}
         obtain ⟨_, rfl⟩ := Library.ok_pair_inj (hreq.symm.trans post.run)
         exact ⟨by rw [post.frame]; exact hnow3, qr, post.inv⟩
     | idle settle _ _ _ harp =>
-      obtain ⟨_, _, rfl⟩ := settle.unique Mem settle0
+      obtain ⟨hnow3, _, inv3⟩ := read settle
       cases harp with
       | request _ hreq =>
         obtain ⟨o', sr, _, qr, post⟩ := LinkLayerArp.request_header_spec inv3

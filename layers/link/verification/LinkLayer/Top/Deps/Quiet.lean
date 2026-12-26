@@ -13,6 +13,7 @@ holds no "later" (`no_deferred_of_below`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState
+open LinkLayerForm (LinkCrossed)
 
 set_option autoImplicit false
 
@@ -40,15 +41,7 @@ theorem Quiet.of_clean {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
 
 /-- What a call took from below holds no "later" unless it holds a deferral. -/
 theorem later_not_tookBelow :
-    ∀ (done xs : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-      (fictionet_interface_packets.ToIp (Slice U8))
-      (fictionet_interface_packets.Frame U32)
-      fictionet_interface_packets.Taken
-      fictionet_interface_frames.Device
-      fictionet_interface_frames.Device
-      fictionet_interface_packets.LinkCall
-      fictionet_interface_packets.LinkAnswer
-      fictionet_interface_datagrams.SendRefusal)),
+    ∀ (done xs : LinkCrossed),
       (∀ t, Machines.Calls.Ev.deferred t ∉ xs) →
       _root_.Link.Calls.Below.later ∉ Machines.Calls.tookBelow linkReading done xs
   | _, [], _ => by simp [Machines.Calls.tookBelow]
@@ -66,15 +59,7 @@ theorem later_not_tookBelow :
 
 /-- The events of a call that took no "later" from below record no deferral. -/
 theorem no_deferred_of_below {c : _root_.Link.Calls.Config} {es : List _root_.Link.Calls.Ev}
-    {h xs : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-      (fictionet_interface_packets.ToIp (Slice U8))
-      (fictionet_interface_packets.Frame U32)
-      fictionet_interface_packets.Taken
-      fictionet_interface_frames.Device
-      fictionet_interface_frames.Device
-      fictionet_interface_packets.LinkCall
-      fictionet_interface_packets.LinkAnswer
-      fictionet_interface_datagrams.SendRefusal)}
+    {h xs : LinkCrossed}
     (hb : es.flatMap (_root_.Link.Calls.rfc c).below = Machines.Calls.tookBelow linkReading h xs)
     (hxs : ∀ t, Machines.Calls.Ev.deferred t ∉ xs) :
     ∀ e ∈ es, ∀ t, e ≠ .deferred t := by

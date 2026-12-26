@@ -94,27 +94,32 @@ theorem not_overdue_zero (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.N
   rintro ⟨-, ⟨_, _, _, ⟨-, h, -⟩ | ⟨-, h⟩⟩ | ⟨_, _, _, ⟨-, h⟩ | ⟨-, -, -, h⟩⟩ |
     ⟨_, _, _, h, -⟩ | ⟨_, _, -, -, h, -⟩ | ⟨_, _, _, h⟩⟩ <;> omega
 
-/-- `Overdue` at `t` reads the deferrals only at `t - 1`: a state whose
-deferrals and missed flag changed, and whose deferral at `t - 1` did not,
-has the same deadlines overdue at `t`. -/
-theorem overdue_with_deferrals (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
+/-- What is late or overdue at `t` reads the deferrals only at `t - 1`. -/
+theorem with_deferrals (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
     (d : Nat → Option Bool) (m : Bool) (t : Nat) (hd : d (t - 1) = n.deferrals (t - 1)) :
-    Late c ({ n with deferrals := d, missedDeadline := m } : _root_.Link.Calls.NdState) t ↔
-      Late c n t := by
-  unfold Late _root_.Link.Calls.NdState.Moved
+    (Late c { n with deferrals := d, missedDeadline := m } t ↔ Late c n t) ∧
+      (_root_.Link.Calls.NdState.Overdue c { n with deferrals := d, missedDeadline := m } t ↔ n.Overdue c t) := by
+  unfold Late _root_.Link.Calls.NdState.Overdue _root_.Link.Calls.NdState.Moved
     _root_.Link.Calls.NdState.test _root_.Link.Calls.NdState.dadRetryAt
   dsimp only
   rw [hd]
+  exact ⟨.rfl, .rfl⟩
 
-/-- The deferral step at `t` changes no deadline overdue at `t`. -/
-theorem overdue_withDeferral (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
-    (t : Nat) (src m : Bool) :
-    Late c ({ n.withDeferral t src with missedDeadline := m } : _root_.Link.Calls.NdState) t ↔
-      Late c n t := by
+/-- The deferral step at `t` makes nothing late at `t`. -/
+theorem late_withDeferral (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState) (t : Nat) (src m : Bool) :
+    Late c { n.withDeferral t src with missedDeadline := m } t ↔ Late c n t := by
   rcases Nat.eq_zero_or_pos t with rfl | ht
-  · exact ⟨fun h => absurd h (not_overdue_zero c _), fun h => absurd h (not_overdue_zero c _)⟩
-  · exact overdue_with_deferrals c n _ m t
-      (by simp [_root_.Link.Calls.NdState.withDeferral, show t - 1 ≠ t by omega])
+  · exact iff_of_false (not_overdue_zero c _) (not_overdue_zero c _)
+  · exact (with_deferrals c n (n.withDeferral t src).deferrals m t
+      (by simp [_root_.Link.Calls.NdState.withDeferral, show t - 1 ≠ t by omega])).1
+
+/-- The deferral step at `t` makes nothing overdue at `t`. -/
+theorem overdue_withDeferral (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState) (t : Nat) (src m : Bool) :
+    _root_.Link.Calls.NdState.Overdue c { n.withDeferral t src with missedDeadline := m } t ↔ n.Overdue c t := by
+  rcases Nat.eq_zero_or_pos t with rfl | ht
+  · exact iff_of_false (not_overdue_zero c _ ∘ .of_overdue) (not_overdue_zero c _ ∘ .of_overdue)
+  · exact (with_deferrals c n (n.withDeferral t src).deferrals m t
+      (by simp [_root_.Link.Calls.NdState.withDeferral, show t - 1 ≠ t by omega])).2
 
 /-- Complete state invariant relating `s : ArrayLink` and `q : Link.Calls.State`. -/
 structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where

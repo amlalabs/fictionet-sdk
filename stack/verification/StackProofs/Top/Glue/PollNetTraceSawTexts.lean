@@ -67,6 +67,10 @@ private theorem PublicCall.host_kept
     unfold sockets.SocketSet.add_udp at ran
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     rw [← (Library.ok_pair_inj ran).2]
+  | bindUdp _ _ _ _ _ ran =>
+    obtain ⟨_, _, _, -, -, -, rfl⟩ := StackEffect.bind_udp_iff.mp ran
+    rfl
+  | tcpPeekSlice _ _ _ _ _ _ ran => exact (StackEffect.tcpSockets_peek_slice_effect.mp ran).host
   | removeUdp _ _ _ _ ran => exact congrArg (·.host) (remove_udp_tcp ran)
   | permitBootstrap _ _ _ _ ran => exact congrArg (·.host) (permit_ipv4_bootstrap_tcp ran)
   | endBootstrap _ _ _ _ ran => exact congrArg (·.host) (end_ipv4_bootstrap_tcp ran)

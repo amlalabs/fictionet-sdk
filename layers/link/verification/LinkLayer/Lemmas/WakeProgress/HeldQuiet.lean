@@ -9,34 +9,22 @@ Detection solicitation and an anycast advertisement always, a solicitation
 when an address was assigned at the "later". A solicitation recorded with no
 address is due no earlier than the link's time (`NsLate`), so not overdue the
 time after. The timers with no frame (a test's end, the Neighbor Cache, the
-routers) are quiet as after `prepare`'s settle. -/
+routers) have nothing to do (`Settled`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
-open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerProgress
+open LinkLayerState LinkLayerArp LinkLayerNdBridge LinkLayerNdCore LinkLayerProgress
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
 
 namespace LinkLayerWakeProgress
 
-/-- The timers with no frame are quiet at the link's time: a test's end, the
-Neighbor Cache's delay and retransmit timers, the routers. -/
-def SettledQuiet (s : ArrayLink) : Prop :=
-  (∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →
-    o.dad.sent.val = 0 ∨ s.now.val < o.last.val + s.nd.retrans_ms.val) ∧
-  (∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false →
-    (n.entry.reach = .Delay → s.now.val < n.since.val + 5000) ∧
-    ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
-      s.now.val < n.since.val + s.nd.retrans_ms.val)) ∧
-  (∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
-
 theorem not_overdue_next_of_held {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (late : NsLate s q)
     (hdef : (q.nd.deferrals s.now.val).isSome)
-    (hq : SettledQuiet s) :
+    (settled : Settled s) (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < 32) :
     ¬ q.nd.Overdue c (s.now.val + 1) := by
-  obtain ⟨hown, hcache, hrouters⟩ := hq
   have hvars := inv.vars_eq
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [hvars]
   have htr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
@@ -71,12 +59,11 @@ theorem not_overdue_next_of_held {c : _root_.Link.Calls.Config} {s : ArrayLink}
         rcases hcase with ⟨-, hlt2, hmv⟩ | ⟨heq1, hlt2⟩
         · exact hmv ⟨b, hb', by omega, trivial⟩
         · have hs1 : o.dad.sent.val = 1 := by dsimp only at heq1; omega
-          rcases hown i hi_len o ho_get hst with hs0 | hlt_last
-          · omega
-          · obtain ⟨hdt, -, -⟩ := hsent1 hs1
-            rw [← haeq, hdt] at hlt2
-            simp only [List.getLast?_singleton, Option.getD_some] at hlt2
-            rw [hret_eq] at hlt2; omega
+          have hlt_last := settled.quiescent.1 i hi_len o ho_get hst hs1
+          obtain ⟨hdt, -, -⟩ := hsent1 hs1
+          rw [← haeq, hdt] at hlt2
+          simp only [List.getLast?_singleton, Option.getD_some] at hlt2
+          rw [hret_eq] at hlt2; omega
       · cases hox
     | Assigned =>
       simp only [hst, Option.some.injEq] at ho_eq; subst ho_eq
@@ -99,7 +86,7 @@ theorem not_overdue_next_of_held {c : _root_.Link.Calls.Config} {s : ArrayLink}
       obtain ⟨hnz, haeq⟩ := hn_pred
       have n_cf := inv.cache_fields n hn_mem hnz
       have hwn_reach := n_cf.want_ns_sent
-      obtain ⟨hc_del, hc_ip⟩ := hcache n hn_mem hnz hlive
+      obtain ⟨hc_del, hc_ip⟩ := settled.waits inv room hn_mem hnz hlive
       rcases hcase with ⟨hr, hlt⟩ | ⟨hr, hnotM, hnotU, hlt⟩
       · cases hnr : n.entry.reach <;> simp [readEntry, readReach, hnr] at hr
         have hlt_d := hc_del hnr
@@ -149,7 +136,7 @@ theorem not_overdue_next_of_held {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hr_mem := List.mem_of_find?_eq_some hf
       have hp := List.find?_some hf
       simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp
-      have hal := hrouters r hr_mem hp.1
+      have hal := settled.quiescent.2.2 r hr_mem hp.1
       omega
 
 end LinkLayerWakeProgress

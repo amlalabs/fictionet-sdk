@@ -171,8 +171,8 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
   cases entry with
   | regular apart | acquiring apart => exact absurd current apart
   | matched _ pull =>
-    have idle : SyncedIdle (routedCheckedRow x) (clockedSockets told next.stack.last_now) := { quietSockets with }
-    generalize clockedSockets told next.stack.last_now = synced at idle pull
+    generalize clocked : clockedSockets told next.stack.last_now = synced at pull
+    have idle : SyncedIdle (routedCheckedRow x) synced := by rw [← clocked]; exact { quietSockets with }
     have pulled := bare_ip_loopback_pull_after_receive next synced _ _ idle.rows empty empty idle.udpError idle.tcpReports
       noNotices linkLater sixCurrent
     obtain ⟨rfl, same⟩ := Library.ok_pair_inj (pulled.symm.trans pull)

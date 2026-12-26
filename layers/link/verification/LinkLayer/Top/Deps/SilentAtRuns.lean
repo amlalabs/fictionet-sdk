@@ -30,6 +30,7 @@ import LinkLayer.Effect.Constants
 This file: `silentAt_runs_preserves_not_overdue`, `send6_nud_preserves`, `send6_preserves_not_overdue`, `nd_ready_len_zero_of_lt_due`, `FlushExpiredCleanPost`, `flush_expired_clean`, and more. -/
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp
+open LinkLayerForm (LinkCrossed)
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
@@ -315,7 +316,7 @@ theorem send6_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : Nat}
     | true =>
       exfalso; rcases hm.mp hmv with h1 | h2
       · rw [hnm] at h1; cases h1
-      · exact hnod h2
+      · exact hnod (.of_overdue h2)
   cases hmc : _root_.Link.Nd.isMulticast hop with
   | true =>
     simp only [hmc, Bool.true_or, ↓reduceIte] at hrest; subst hrest
@@ -388,7 +389,10 @@ theorem nd_ready_len_zero_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLin
     rw [hns, ok.injEq] at hns'; subst hns'
     by_contra hne
     have hlt_n : ns.val < 8 := by omega
-    obtain ⟨-, n, hn, hnz, hwn, hsp⟩ := hns_found hlt_n
+    obtain ⟨source, n, hn, hnz, hwn, hsp⟩ := hns_found hlt_n
+    have sends : ¬ awaitsTest s.nd := fun waits =>
+      source ((Library.ok_inj (ready_ns_post.assigned.symm.trans
+        (LinkLayerNdCore.assigned_source_eq s.nd inv.own_len_le))).trans waits.1)
     have hn_mem : n ∈ s.nd.cache.val := List.mem_of_getElem? hn
     have hdb := (inv.due_bound.2.2.1 n hn_mem hnz).2 hwn
     have hwr_le : whenReady n.ns_spaced_from s.nd.retrans_ms.val ≤ s.now.val := by
@@ -398,7 +402,8 @@ theorem nd_ready_len_zero_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLin
         rw [hwm] at hsp
         simp only [whenReady]; omega
     have hact : nsDueAt s.nd n.ns_spaced_from ≤
-        whenReady n.ns_spaced_from s.nd.retrans_ms.val := Nat.min_le_left _ _
+        whenReady n.ns_spaced_from s.nd.retrans_ms.val := by
+      rw [nsDueAt_sends sends]; exact Nat.min_le_left _ _
     omega
   · -- `rs = false`
     obtain ⟨rs', hrs', hrs_iff⟩ := LinkLayerNdWire.ready_rs_spec s s.now
@@ -432,23 +437,23 @@ structure FlushExpiredCleanPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   table_sublist : q'.arp.table.Sublist q.arp.table
   inv : StateInv c s q'
   fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
-  clean : (∀ t, q.arp.clock ≤ t → CleanAt c s q t → CleanAt c s q' t)
+  clean : (∀ t, q.arp.clock ≤ t → SettledAt c s q t → SettledAt c s q' t)
   quiet : Quiet c s q'
   flushes : ∀ e ∈ es, ∃ entry after, e = .station (.flush q.arp.clock entry after)
 
-/-- `StateInv.flush_expired` preserves `CleanAt` and does not modify `s`. -/
+/-- `StateInv.flush_expired` preserves `SettledAt` and does not modify `s`. -/
 theorem flush_expired_clean {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (quiet : Quiet c s q) :
     ∃ es q', FlushExpiredCleanPost c s q es q' := by
   obtain ⟨es, q', run, silent, clock, asked, valid, sublist, fresh, sameNd, flushes⟩ := inv.flush_expired_with_nd
-  have keep : ∀ time, q.arp.clock ≤ time → CleanAt c s q time → CleanAt c s q' time := by
+  have keep : ∀ time, q.arp.clock ≤ time → SettledAt c s q time → SettledAt c s q' time := by
     intro time bound clean
-    have notOverdue : ¬ Late c q.nd q.arp.clock :=
+    have notOverdue : ¬ q.nd.Overdue c q.arp.clock :=
       fun overdue => clean.2.1 (LinkLayerProgress.overdue_mono overdue bound
         (no_deferral_of_quiet inv quiet clean.1 (le_of_eq inv.clock_eq.symm) overdue))
     have nd := sameNd clean.1 notOverdue
     have current : s.now.val ≤ time := by rwa [← inv.clock_eq]
-    exact cleanAt_of_not_overdue valid current (by rw [nd]; exact clean.1) (by rw [nd]; exact clean.2.1)
+    exact settledAt_of_not_overdue valid current (by rw [nd]; exact clean.1) (by rw [nd]; exact clean.2.1)
   exact ⟨es, q', { runs := run,
                    silent := silent,
                    clock_eq := clock,
@@ -519,7 +524,7 @@ theorem write_request_preserves_nd {c : _root_.Link.Calls.Config} {s : ArrayLink
                                   clean := ?_,
                                   no_dad_frames := notDad }⟩
   intro clean
-  have frame := sameNd clean.1 clean.2.1
+  have frame := sameNd clean.1 clean.settled.2.1
   exact cleanAt_of_not_overdue valid (by rw [clock]) (by rw [frame]; exact clean.1)
     (by rw [frame]; exact clean.2.1)
 
@@ -747,7 +752,7 @@ theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     | true =>
       exfalso; rcases hm.mp hmb with h1 | h2
       · rw [hmd] at h1; cases h1
-      · exact hnod h2
+      · exact hnod (.of_overdue h2)
   have hs0 : o.dad.sent.val = 0 := by
     have := inv.dad_one; rw [this] at hsent; simp at hsent; omega
   have hrt : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [inv.vars_eq]
@@ -855,23 +860,7 @@ structure UnsentRunOfEmitRunPost (c : _root_.Link.Calls.Config) (q : _root_.Link
   time_ok : (∀ e ∈ es', (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some t)
 
 /-- What `finish_topRel` gives about `es_all`, `q_fin`. -/
-structure FinishTopRelPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (s' : ArrayLink) (l : List _root_.Link.Calls.Ev) (q : _root_.Link.Calls.State) (now : U64) (h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-    (fictionet_interface_packets.ToIp (Slice U8))
-    (fictionet_interface_packets.Frame U32)
-    fictionet_interface_packets.Taken
-    fictionet_interface_frames.Device
-    fictionet_interface_frames.Device
-    fictionet_interface_packets.LinkCall
-    fictionet_interface_packets.LinkAnswer
-    fictionet_interface_datagrams.SendRefusal)) (xs : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-    (fictionet_interface_packets.ToIp (Slice U8))
-    (fictionet_interface_packets.Frame U32)
-    fictionet_interface_packets.Taken
-    fictionet_interface_frames.Device
-    fictionet_interface_frames.Device
-    fictionet_interface_packets.LinkCall
-    fictionet_interface_packets.LinkAnswer
-    fictionet_interface_datagrams.SendRefusal)) (q' : _root_.Link.Calls.State) (es_all : List _root_.Link.Calls.Ev) (q_fin : _root_.Link.Calls.State) : Prop where
+structure FinishTopRelPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (s' : ArrayLink) (l : List _root_.Link.Calls.Ev) (q : _root_.Link.Calls.State) (now : U64) (h : LinkCrossed) (xs : LinkCrossed) (q' : _root_.Link.Calls.State) (es_all : List _root_.Link.Calls.Ev) (q_fin : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_all q_fin
   rel : TopRel c s' (l ++ es_all) (h ++ xs)
   at_time : (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es_all
@@ -881,23 +870,15 @@ structure FinishTopRelPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (s' : 
   late : NsLate s' q_fin
   solicit_at : SolicitAtInv s'
   table_fresh : (∀ ea ∈ q_fin.arp.table, q_fin.arp.clock < ea.2 + c.station.timeout)
-  clean : (CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q_fin (max s.now.val (min now.val (U64.max - 1))))
-  clean_from : ∀ t, q'.arp.clock ≤ t → CleanAt c s' q' t → CleanAt c s' q_fin t
+  clean : (SettledAt c s q (max s.now.val (min now.val (U64.max - 1))) → SettledAt c s' q_fin (max s.now.val (min now.val (U64.max - 1))))
+  clean_from : ∀ t, q'.arp.clock ≤ t → SettledAt c s' q' t → SettledAt c s' q_fin t
 
 /-- Helper: given any timed step `(s, q) → (s', q')` via `es` with `q'.arp.clock = max s.now.val (min now.val (U64.max - 1))`,
 append `flush_expired_clean` to produce `TopRel c s' (l ++ es_all) (h ++ xs)`, `At`, and `OnTime`. -/
 theorem finish_topRel {c : _root_.Link.Calls.Config}
     {s s' : ArrayLink} {l es : List _root_.Link.Calls.Ev}
     {q q' : _root_.Link.Calls.State} {now : U64}
-    {h xs : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-      (fictionet_interface_packets.ToIp (Slice U8))
-      (fictionet_interface_packets.Frame U32)
-      fictionet_interface_packets.Taken
-      fictionet_interface_frames.Device
-      fictionet_interface_frames.Device
-      fictionet_interface_packets.LinkCall
-      fictionet_interface_packets.LinkAnswer
-      fictionet_interface_datagrams.SendRefusal)}
+    {h xs : LinkCrossed}
     (hrun : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
     (hkept : Machines.Calls.Kept (_root_.Link.Calls.rfc c) linkReading l h)
@@ -914,7 +895,8 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
     (inv' : StateInv c s' q') (hsol' : SolicitAtInv s')
     (hcap' : ResolutionCapacity s')
     (hclk_eq : q'.arp.clock = max s.now.val (min now.val (U64.max - 1)))
-    (hclean : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1))))
+    (hclean : SettledAt c s q (max s.now.val (min now.val (U64.max - 1))) → SettledAt c s' q' (max s.now.val (min now.val (U64.max - 1))))
+    {t : Nat} (puts : LinkLayerProgress.PutsOff t q.nd es)
     (quiet : Quiet c s q) (late : NsLate s q) (qnext : QuietNext c s q)
     (hxs : ∀ t, Machines.Calls.Ev.deferred t ∉ xs := by
       intro t hmem
@@ -950,7 +932,7 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
     rcases List.mem_append.mp he with h1 | h2
     · exact htime e h1
     · exact Or.inr (by rw [(hsilf e h2).time_eq, hclk_eq])
-  have hclean_all : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' qf (max s.now.val (min now.val (U64.max - 1))) :=
+  have hclean_all : SettledAt c s q (max s.now.val (min now.val (U64.max - 1))) → SettledAt c s' qf (max s.now.val (min now.val (U64.max - 1))) :=
     fun hcl => hcleanf (max s.now.val (min now.val (U64.max - 1))) (le_of_eq hclk_eq) (hclean hcl)
   have hon_all : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l (es ++ esf)
       ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
@@ -963,9 +945,9 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
     · exact LinkLayerProgress.no_deferred_of_below_nil
         (fun e he => (hsilf e he).below_nil) e h1
   have lateF : NsLate s' qf :=
-    NsLate.of_runs hrun_all inv late (by rw [hN]; exact le_max_left _ _) hnodef_all
+    NsLate.of_runs hrun_all inv late (by rw [hN]; exact le_max_left _ _) hnodef_all (puts.append esf)
   have qnextF : QuietNext c s' qf :=
-    QuietNext.of_runs hrun hrun_all inv invf qnext (by rw [hN]; exact le_max_left _ _) hnodef_all
+    QuietNext.of_runs hrun hrun_all inv invf qnext (by rw [hN]; exact le_max_left _ _) hnodef_all (puts.append esf)
   exact ⟨es ++ esf, qf, { runs := hrun_all,
                           rel := ⟨qf, runs_append hrun hrun_all, hkept_all, invf, hsol', ⟨hcap', hfreshf⟩,
                             flush_expired_clean_post.quiet,
