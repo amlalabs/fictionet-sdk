@@ -413,10 +413,13 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         e_ut (fun _ => by
           show after.send.iss.val ≤ after.send.una.val
           rw [hA_iss, hA_una]; omega)
+      have sent : row.send.una.val < row.send.max.val := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at accepts
+        exact Nat.lt_of_lt_of_le accepts.1 accepts.2
       have hut_far : userTimeoutDeadline after = seq.FAR.val :=
-        userTimeoutDeadline_syn_acked hum
-          (congrArg conn.RetransLimits.first_handoff hf.retrans)
-          (hRows.slot_wf at_ row hslot).deferred_first (by omega) pr'
+        userTimeoutDeadline_syn_acked (before := row) hum
+          (by rw [show after.retrans = _ from hf.retrans])
+          (hRows.slot_wf at_ row hslot).deferred_first sent pr'
       have ut' : after.user_timeout_at = seq.FAR := UScalar.eq_of_val_eq (ut_exact.trans hut_far)
       have e_idle' : after.timers.idle.val = min after.keep_alive_at.val after.user_timeout_at.val :=
         e_idle

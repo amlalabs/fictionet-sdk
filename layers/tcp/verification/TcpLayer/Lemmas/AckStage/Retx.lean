@@ -311,8 +311,7 @@ theorem advance_una_inner_retx (x d : conn.Conn B E) (ack : U64) (stamps : Optio
           resend_kept := kept.resend_kept
           recovery_kept := kept.recovery_kept
         }
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h <;> (rw [← ok_inj h]; exact ⟨k2.rxt_kept, fun hx l => k2.lostP hx l⟩)
+      rw [← ok_inj h]; exact ⟨k2.rxt_kept, fun hx l => k2.lostP hx l⟩
   exact ⟨tail.1.trans (s1rxt.trans ky.rxt_kept), fun hx => tail.2 (s1lost (ky.lostP hx))⟩
 
 /-- `duplicate`, a duplicate ACK: `HighRxt` kept unless the row was not in fast recovery (a new
