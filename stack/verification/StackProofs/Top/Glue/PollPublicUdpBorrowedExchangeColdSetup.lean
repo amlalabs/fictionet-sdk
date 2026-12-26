@@ -283,7 +283,7 @@ theorem borrowed_first_send {s : AppBorrowSockets} {a : sockets.UdpHandle} {othe
   have run := udpSockets_send_slice_of_push (udp := borrowUdpSockMem) (before := s.udp) (st := st) (es := s.udp.entries)
     (entriesBack := _root_.id) (entry := borrowedEntry a.tag) lookup rfl (by rw [entries]; simp [mkSlice_val])
     (.of_chosen4 hNotDo row rfl nonzeroA nonzeroB remoteValid short addresses picked) edit
-    (by simpa [concreteEmptySocket, sockets.UdpEntry.EMPTY, outbound] using hPushEq)
+    (by simp only [udpSlicePush, sockets.UdpEntry.EMPTY]; exact hPushEq)
   have hNoPend : udpEntryGivenUp (borrowedEntry a.tag) = borrowedEntry a.tag := by
     simp [udpEntryReserved, sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE]
   have hEntries : s.udp.entries.set_opt 0#usize (some (borrowedEntry a.tag)) = s.udp.entries := by

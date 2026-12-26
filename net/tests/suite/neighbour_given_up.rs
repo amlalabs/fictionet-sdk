@@ -55,12 +55,13 @@ fn advertisement(router: u16) -> Vec<u8> {
 fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
     let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
-        .limits(Limits::new().tcp(1, 2048, 2048).udp(12, 4, 2048))
+        .limits(Limits::new().tcp(1, 2048, 2048).udp(20, 4, 2048))
         .build(port, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[
         IpCidr::new(link_local(1), 64).unwrap(),
         IpCidr::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1), 64).unwrap(),
+        IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap(),
     ])
     .unwrap();
     net.set_routes(&ROUTERS.map(|router| Route {
@@ -162,5 +163,34 @@ fn a_connect_whose_neighbour_gives_its_place_up_reads_it_after_the_same_poll() {
         second_router_asked(&mut net, &mut port, &mut wire, asks);
         let error = net.tcp_mut(&stream).take_error().unwrap();
         assert_eq!(error, Some(IcmpMessage::ADDRESS_UNREACHABLE6));
+    }
+}
+
+/// ARP looks up as many hosts as its table has places, and the Neighbor Cache
+/// is full of lookups. A listed router's still takes a place at once.
+#[test]
+fn a_routers_lookup_takes_a_place_beside_a_full_arp_table() {
+    for arp in [0, 7, 8] {
+        let (mut port, mut wire) = FixedPipe::pair();
+        let mut net = host(&mut port, &mut wire);
+        for host in 0..arp {
+            let _ = send(&mut net, IpAddress::v4(10, 0, 0, 100 + host));
+        }
+        for host in 0..SILENT {
+            let _ = send(&mut net, silent(host));
+        }
+        let _ = send(&mut net, behind(ROUTERS[0]));
+        let now = Instant::from_millis(5000);
+        net.poll(now, &mut port);
+        let lookups = frames(&mut wire).len();
+        assert_eq!(lookups, usize::from(arp) + 8, "control: one a place");
+        let _ = send(&mut net, behind(ROUTERS[1]));
+        net.poll(now, &mut port);
+        let asked: Vec<_> = frames(&mut wire)
+            .iter()
+            .map(|f| f[62..78].to_vec())
+            .collect();
+        let router = 0xfe80 << 112 | u128::from(ROUTERS[1]);
+        assert_eq!(asked, [router.to_be_bytes()], "beside {arp} ARP lookups");
     }
 }

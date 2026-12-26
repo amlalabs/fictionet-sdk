@@ -92,7 +92,7 @@ theorem bare_ip_loopback_told_send {R MB : Usize} {s : iface.InterfaceOf R MB}
   obtain ⟨_, reads', whole⟩ := UdpQueue.front_run_view _ mem.coreconvertAsMutSelf_MetaSliceMetaInst _
     mem.coreconvertAsMutSelf_PayloadSliceU8Inst view
   obtain rfl := Library.ok_inj (reads.symm.trans reads')
-  have kept : queued.udp.entries = s₄.udp.entries := congrArg (fun s : AppVecSockets => s.udp.entries) frame
+  have kept : queued.udp.entries = s₄.udp.entries := (congrArg (fun s : AppVecSockets => s.udp.entries) frame).trans rfl
   have names (h : sockets.UdpHandle) {t : AppVecSockets} (same_ : s₄.udp.entries = t.udp.entries) :
       sockets.udp.UdpSockets.row_of udpMemory queued.udp h = sockets.udp.UdpSockets.row_of udpMemory t.udp h := by
     unfold sockets.udp.UdpSockets.row_of

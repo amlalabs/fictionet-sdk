@@ -190,7 +190,7 @@ private theorem configured_at (room : 40 ≤ MB.val) (ip : IpHeld R MB) (ready :
     have frame := post.frame
     have framed {α : Type} (field : IpHeld R MB → α) : field next = _ := congrArg field frame
     obtain ⟨looked, run6, left⟩ := six_looks last now holds
-      (post.table.addresses.trans (by rw [post.kept, value6]; rfl)) fits
+      (post.table.addresses.trans (by rw [post.kept, show s6.length = 1 from congrArg List.length value6, value6]; rfl)) fits
       (by change next.host.routes6.val.take next.host.routes6_len.val = _
           rw [framed (·.host.routes6), framed (·.host.routes6_len)]; exact kept.routed)
       (by change next.host.config.any_ip = _; rw [framed (·.host.config.any_ip)]; exact kept.off)

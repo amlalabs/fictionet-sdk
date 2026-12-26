@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollNetTraceStepQuietCalls
 import StackProofs.Top.Glue.PollNetTraceSteps
 import StackProofs.Top.Glue.PollSetIpAddrsShown

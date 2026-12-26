@@ -97,6 +97,16 @@ structure CachePass (s s' : ArrayLink) (a b : Nat) : Prop where
   active : s'.owed_up_len.val < 32 → s'.owed_up_len.val = s.owed_up_len.val →
     ∀ j row, a ≤ j → j < b → s.nd.cache.val[j]? = some row → IsLiveActive s row →
       ∃ row', s'.nd.cache.val[j]? = some row' ∧ IsLiveActive s' row'
+  inactive : ∀ j row, a ≤ j → j < b → s.nd.cache.val[j]? = some row →
+    row.failed = false → (row.entry.reach = .Stale ∨ row.entry.reach = .Reachable) →
+    ∃ row', s'.nd.cache.val[j]? = some row' ∧ row'.address = row.address ∧
+      row'.failed = false ∧ (row'.entry.reach = .Stale ∨ row'.entry.reach = .Reachable)
+  row_after : ∀ j row', a ≤ j → j < b → s'.nd.cache.val[j]? = some row' → row'.address ≠ 0#u128 →
+    ∃ row, s.nd.cache.val[j]? = some row ∧ row'.address = row.address ∧
+      ¬ (row.failed = true ∧ row.deadline.val ≤ s.now.val)
+  failed_no_notice : s'.owed_up_len.val = 0 →
+    ∀ j row', a ≤ j → j < b → s'.nd.cache.val[j]? = some row' →
+      row'.address ≠ 0#u128 → row'.failed = true → s'.now.val < row'.deadline.val
 
 variable {s s₁ s₂ : ArrayLink} {row : nd.Neighbour6} {a b d : Nat}
 
@@ -122,6 +132,9 @@ theorem CachePass.refl (pure : CachePure s) (none : b ≤ a) : CachePass s s a b
   passed _ _ from_ below := by omega
   noop _ := rfl
   active _ _ _ _ from_ below := by omega
+  inactive _ _ from_ below := by omega
+  row_after _ _ from_ below := by omega
+  failed_no_notice _ _ _ from_ below := by omega
 
 theorem CachePass.trans (first : CachePass s s₁ a b) (second : CachePass s₁ s₂ b d) (ab : a ≤ b) (bd : b ≤ d) :
     CachePass s s₂ a d where
@@ -152,25 +165,81 @@ theorem CachePass.trans (first : CachePass s s₁ a b) (second : CachePass s₁ 
         second.own_len_eq second.retrans_ms_eq⟩
     · exact second.active room (by omega) j row (by omega) below ((first.others j (by omega)).trans read)
         (live.of_same first.now_eq first.own_eq first.own_len_eq first.retrans_ms_eq)
+  inactive j row from_ below read alive reach := by
+    by_cases before : j < b
+    · obtain ⟨row', read', addr, alive', reach'⟩ := first.inactive j row from_ before read alive reach
+      exact ⟨row', (second.others j (by omega)).trans read', addr, alive', reach'⟩
+    · exact second.inactive j row (by omega) below ((first.others j (by omega)).trans read) alive reach
+  row_after j row' from_ below read held := by
+    by_cases before : j < b
+    · rw [second.others j (by omega)] at read
+      exact first.row_after j row' from_ before read held
+    · obtain ⟨row, read1, addr, notDue⟩ := second.row_after j row' (by omega) below read held
+      rw [first.others j (by omega)] at read1
+      exact ⟨row, read1, addr, first.now_eq ▸ notDue⟩
+  failed_no_notice zero j row' from_ below read held failed := by
+    have := first.owed_up_len_le
+    have := second.owed_up_len_le
+    by_cases before : j < b
+    · rw [second.others j (by omega)] at read
+      rw [second.now_eq]
+      exact first.failed_no_notice (by omega) j row' from_ before read held failed
+    · exact second.failed_no_notice zero j row' (by omega) below read held failed
+
+private structure Unsendable6Pass (s s' : ArrayLink) (a b : Nat) : Prop where
+  cache_pure : CachePure s'
+  now_eq : s'.now = s.now
+  own_eq : s'.nd.own = s.nd.own
+  own_len_eq : s'.nd.own_len = s.nd.own_len
+  retrans_ms_eq : s'.nd.retrans_ms = s.nd.retrans_ms
+  reachable_ms_eq : s'.nd.reachable_ms = s.nd.reachable_ms
+  notices_eq : s'.upward_notices = s.upward_notices
+  owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
+  others : ∀ j, ¬ (a ≤ j ∧ j < b) → s'.nd.cache.val[j]? = s.nd.cache.val[j]?
+  passed : ∀ j row, a ≤ j → j < b → s'.nd.cache.val[j]? = some row → row.address ≠ 0#u128 → Passed s' row
+  noop : (∀ j row, a ≤ j → j < b → s.nd.cache.val[j]? = some row → row.address ≠ 0#u128 → Calm s row) → s' = s
+  active : s'.owed_up_len.val < 32 → s'.owed_up_len.val = s.owed_up_len.val →
+    ∀ j row, a ≤ j → j < b → s.nd.cache.val[j]? = some row → IsLiveActive s row →
+      ∃ row', s'.nd.cache.val[j]? = some row' ∧ IsLiveActive s' row'
+  inactive : ∀ j row, a ≤ j → j < b → s.nd.cache.val[j]? = some row →
+    row.failed = false → (row.entry.reach = .Stale ∨ row.entry.reach = .Reachable) →
+    ∃ row', s'.nd.cache.val[j]? = some row' ∧ row'.address = row.address ∧
+      row'.failed = false ∧ (row'.entry.reach = .Stale ∨ row'.entry.reach = .Reachable)
+  same_addr : ∀ j row', a ≤ j → j < b → s'.nd.cache.val[j]? = some row' → row'.address ≠ 0#u128 →
+    ∃ row, s.nd.cache.val[j]? = some row ∧ row'.address = row.address
+  failed_no_notice : s'.owed_up_len.val = 0 →
+    ∀ j row', a ≤ j → j < b → s'.nd.cache.val[j]? = some row' →
+      row'.address ≠ 0#u128 → row'.failed = true → s'.now.val < row'.deadline.val
 
 /-- `unsendable6` after the row's own timer. -/
-theorem unsendable6_pass {place : Usize} (pure : CachePure s)
+private theorem unsendable6_pass {place : Usize} (pure : CachePure s)
     (read : s.nd.cache.val[place.val]? = some row) (wanted : row.want_ns ≠ .Nothing → row.address ≠ 0#u128)
     (quiet : row.address ≠ 0#u128 → row.failed = false → row.want_ns = .Nothing → LiveRowQuiet s row)
     (failed : row.address ≠ 0#u128 → row.failed = true → s.now.val + 1 < U64.max → s.now.val < row.deadline.val)
-    (failedEnd : row.address ≠ 0#u128 → row.failed = true → U64.max ≤ s.now.val + 1 → U64.max - 1 ≤ row.deadline.val) :
-    ∃ s', discovery.Link.unsendable6 Mem s s.now place = ok s' ∧ CachePass s s' place.val (place.val + 1) := by
+    (failedEnd : row.address ≠ 0#u128 → row.failed = true → U64.max ≤ s.now.val + 1 → U64.max - 1 ≤ row.deadline.val)
+    (failedNoNotice : s.owed_up_len.val = 0 → row.address ≠ 0#u128 → row.failed = true → s.now.val < row.deadline.val) :
+    ∃ s', discovery.Link.unsendable6 Mem s s.now place = ok s' ∧ Unsendable6Pass s s' place.val (place.val + 1) := by
   have at_place {j : Nat} (from_ : place.val ≤ j) (below : j < place.val + 1) : j = place.val := by omega
   obtain ⟨s', run, steps⟩ := unsendable6_pure pure read
   refine ⟨s', run, ?_⟩
   cases steps with
   | stays goes_on =>
-    refine { CachePass.refl (b := place.val) pure le_rfl with others := fun _ _ => rfl, noop := fun _ => rfl, passed := ?_, active := ?_ }
+    refine {
+      cache_pure := pure, now_eq := rfl, own_eq := rfl, own_len_eq := rfl, retrans_ms_eq := rfl,
+      reachable_ms_eq := rfl, notices_eq := rfl, owed_up_len_le := le_rfl,
+      others := fun _ _ => rfl, noop := fun _ => rfl, passed := ?_, active := ?_,
+      inactive := ?_, same_addr := ?_, failed_no_notice := ?_ }
     · intro j other from_ below there held
       obtain rfl := at_place from_ below
       obtain rfl := Option.some.inj (read.symm.trans there)
       exact ⟨quiet held, failed held, failedEnd held, goes_on⟩
     · exact fun _ _ _ _ _ _ there live => ⟨_, there, live⟩
+    · exact fun _ _ _ _ there alive reach => ⟨_, there, rfl, alive, reach⟩
+    · exact fun _ _ _ _ there _ => ⟨_, there, rfl⟩
+    · intro zero j other from_ below there held isFailed
+      obtain rfl := at_place from_ below
+      obtain rfl := Option.some.inj (read.symm.trans there)
+      exact failedNoNotice zero held isFailed
   | ends ends cache kept told longer =>
     have empty : s'.nd.cache.val[place.val]? = some nd.NO_NEIGHBOUR6 := by
       rw [cache, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1]
@@ -184,7 +253,7 @@ theorem unsendable6_pass {place : Usize} (pure : CachePure s)
       notices_eq := kept.upward_notices
       owed_up_len_le := longer.1
       others := fun j outside => by rw [cache, List.getElem?_set_ne (by omega)]
-      passed := ?_, noop := ?_, active := ?_ }
+      passed := ?_, noop := ?_, active := ?_, inactive := ?_, same_addr := ?_, failed_no_notice := ?_ }
     · intro j other from_ below there held
       obtain rfl := at_place from_ below
       obtain rfl := Option.some.inj (empty.symm.trans there)
@@ -201,6 +270,71 @@ theorem unsendable6_pass {place : Usize} (pure : CachePure s)
         · simp [probed] at looked
         · simp [probed] at delayed
         · exact absurd ends.1 sendable
+    · intro j other from_ below there _ reach
+      obtain rfl := at_place from_ below
+      obtain rfl := Option.some.inj (read.symm.trans there)
+      obtain ⟨_, looks⟩ := pure.want_ns_live row (List.mem_of_getElem? read) (wanted ends.1.wants) ends.1.wants
+      rcases looks with h | h <;> rcases reach with h' | h' <;> rw [h'] at h <;> cases h
+    · intro j other from_ below there held
+      obtain rfl := at_place from_ below
+      obtain rfl := Option.some.inj (empty.symm.trans there)
+      simp [no_neighbour6_eq] at held
+    · intro _ j other from_ below there held _
+      obtain rfl := at_place from_ below
+      obtain rfl := Option.some.inj (empty.symm.trans there)
+      simp [no_neighbour6_eq] at held
+
+private theorem neighbour_timer_no_failed_when_empty {place : Usize} (inside : place.val < 8)
+    (pure : CachePure s) (read : s.nd.cache.val[place.val]? = some row) (held : row.address ≠ 0#u128)
+    (waits : row.want_ns = .Nothing) {s₁ : ArrayLink} (timed : NeighbourTimerQuiescentPurePost s place row s₁)
+    (zero : s₁.owed_up_len.val = 0) {new : nd.Neighbour6} (there : s₁.nd.cache.val[place.val]? = some new)
+    (kept : new.address ≠ 0#u128) (isFailed : new.failed = true) : False := by
+  have grows := timed.owed_up_len_ge
+  cases hfl : row.failed with
+  | true =>
+    obtain rfl := Option.some.inj ((timed.failed_clear hfl).1.symm.trans there)
+    simp [no_neighbour6_eq] at kept
+  | false =>
+    cases hrc : row.entry.reach with
+    | Stale | Reachable =>
+      obtain ⟨nb', post⟩ := neighbour_timer_inactive_slot s pure place inside row read held hfl waits
+        (by simp [hrc]) s₁ timed.run
+      obtain rfl := Option.some.inj (post.slot.symm.trans there)
+      rw [post.failed_eq] at isFailed; cases isFailed
+    | Incomplete | Delay =>
+      obtain ⟨nb', hnb', _, hnf', _, _⟩ := timed.active hfl (by simp [hrc]) (by omega) (by omega)
+      obtain rfl := Option.some.inj (hnb'.symm.trans there)
+      rw [hnf'] at isFailed; cases isFailed
+    | Probe =>
+      by_cases hact : row.sent.val < 3 ∨ s.now.val < row.since.val + s.nd.retrans_ms.val
+      · obtain ⟨nb', hnb', _, hnf', _, _⟩ := timed.active hfl (.inr (.inr ⟨hrc, hact⟩)) (by omega) (by omega)
+        obtain rfl := Option.some.inj (hnb'.symm.trans there)
+        rw [hnf'] at isFailed; cases isFailed
+      · have hrun := timed.run
+        unfold discovery.Link.neighbour_timer at hrun
+        have hel : row.since.val + s.nd.retrans_ms.val ≤ s.now.val := by omega
+        have hlt3 : ¬ row.sent < nd.MAX_UNICAST_SOLICIT := by
+          intro h
+          have : row.sent.val < 3 := by simpa [LinkEffect.max_unicast_solicit_eq] using h
+          exact hact (Or.inl this)
+        have hnud : nd.nud_step (some row.entry) (nd.Event.RetransTimeout row.sent) = ok (none, nd.NO_ACTIONS) :=
+          LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_unreachable hrc hlt3)
+        simp only [hfl, Bool.false_eq_true, ↓reduceIte, hrc, elapsed_spec, Std.bind_ok,
+          decide_eq_true hel, hnud, uncurry_apply_pair] at hrun
+        cases (apply6_effect Mem _ _ _ _ _ _ _).mp hrun with
+        | unreachable _ queued _ => simp [no_actions_eq] at queued
+        | kept settle rest =>
+          obtain ⟨rfl, hpl, _, _⟩ := apply6_held_settle pure.cache_nodup read held (by simp [no_actions_eq]) settle
+          cases rest with
+          | absent =>
+            obtain rfl := Option.some.inj (read.symm.trans there)
+            rw [hfl] at isFailed; cases isFailed
+          | forget _ forgotten =>
+            obtain ⟨_, _, emptied, _⟩ := forget6_fields forgotten
+            have empty : s₁.nd.cache.val[place.val]? = some nd.NO_NEIGHBOUR6 := by
+              rw [emptied, hpl, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1]
+            obtain rfl := Option.some.inj (empty.symm.trans there)
+            simp [no_neighbour6_eq] at kept
 
 /-- One row of the timers. -/
 theorem row_timers_pass {place : Usize} (inside : place.val < 8) (pure : CachePure s)
@@ -209,13 +343,22 @@ theorem row_timers_pass {place : Usize} (inside : place.val < 8) (pure : CachePu
   have at_place {j : Nat} (from_ : place.val ≤ j) (below : j < place.val + 1) : j = place.val := by omega
   have member := List.mem_of_getElem? read
   by_cases held : row.address = 0#u128
-  · refine ⟨s, ite_eq_left held, { CachePass.refl (b := place.val) pure le_rfl with others := fun _ _ => rfl, noop := fun _ => rfl, passed := ?_, active := ?_ }⟩
+  · refine ⟨s, ite_eq_left held, { CachePass.refl (b := place.val) pure le_rfl with
+      others := fun _ _ => rfl, noop := fun _ => rfl, passed := ?_, active := ?_,
+      inactive := ?_, row_after := ?_, failed_no_notice := ?_ }⟩
     · intro j other from_ below there live
       obtain rfl := at_place from_ below
       exact absurd held (Option.some.inj (read.symm.trans there) ▸ live)
     · intro _ _ j other from_ below there live
       obtain rfl := at_place from_ below
       exact absurd held (Option.some.inj (read.symm.trans there) ▸ live.1)
+    · exact fun _ _ _ _ there alive reach => ⟨_, there, rfl, alive, reach⟩
+    · intro j other from_ below there live
+      obtain rfl := at_place from_ below
+      exact absurd held (Option.some.inj (read.symm.trans there) ▸ live)
+    · intro _ j other from_ below there live _
+      obtain rfl := at_place from_ below
+      exact absurd held (Option.some.inj (read.symm.trans there) ▸ live)
   by_cases out : row.want_ns = .Nothing ∧ row.deadline.val ≤ s.now.val
   · obtain ⟨s₁, timed⟩ := neighbour_timer_quiescent_pure s pure place inside row read held out.1
     obtain ⟨new, there, named⟩ := neighbour_timer_row pure.cache_nodup read held timed.run
@@ -225,6 +368,7 @@ theorem row_timers_pass {place : Usize} (inside : place.val < 8) (pure : CachePu
           · simp [no_neighbour6_eq])
       (timed.quiet_row new there) (by rw [timed.now_eq]; exact timed.failed_row new there)
       (by rw [timed.now_eq]; exact timed.failed_row_end new there)
+      (fun zero newHeld newFl => (neighbour_timer_no_failed_when_empty inside pure read held out.1 timed zero there newHeld newFl).elim)
     refine ⟨s₂, by rw [rowTimers, ite_eq_right held, ite_eq_left out, timed.run, Std.bind_ok, ← timed.now_eq]; exact run, {
       cache_pure := pass.cache_pure
       now_eq := pass.now_eq.trans timed.now_eq
@@ -237,7 +381,10 @@ theorem row_timers_pass {place : Usize} (inside : place.val < 8) (pure : CachePu
       others := fun j outside => ?_
       passed := pass.passed
       noop := fun calm => ?_
-      active := ?_ }⟩
+      active := ?_
+      inactive := ?_
+      row_after := ?_
+      failed_no_notice := pass.failed_no_notice }⟩
     · refine (pass.others j outside).trans ?_
       by_cases beyond : j < 8
       · exact timed.others_kept j beyond (by omega)
@@ -269,6 +416,23 @@ theorem row_timers_pass {place : Usize} (inside : place.val < 8) (pure : CachePu
       have sendable : ¬ LinkEffect.Unsendable s₁ s₁.now new' := fun u => can ⟨u.source, u.untested⟩
       rw [timed.now_eq, timed.retrans_ms_eq] at *
       tauto
+    · intro j other from_ below there0 alive reach
+      obtain rfl := at_place from_ below
+      obtain rfl := Option.some.inj (read.symm.trans there0)
+      obtain ⟨nb1, post1⟩ := neighbour_timer_inactive_slot s pure place inside row read held alive out.1 reach s₁ timed.run
+      obtain ⟨nb2, hnb2, hnb2a, hnb2f, hnb2r⟩ := pass.inactive place.val nb1 from_ below post1.slot post1.failed_eq post1.reach
+      exact ⟨nb2, hnb2, hnb2a.trans post1.address_eq, hnb2f, hnb2r⟩
+    · intro j other from_ below there2 live
+      obtain rfl := at_place from_ below
+      obtain ⟨mid, midThere, midAddr⟩ := pass.same_addr place.val other from_ below there2 live
+      obtain rfl := Option.some.inj (there.symm.trans midThere)
+      refine ⟨row, read, ?_, ?_⟩
+      · rcases named with same | rfl
+        · exact midAddr.trans same
+        · rw [midAddr] at live; simp [no_neighbour6_eq] at live
+      · rintro ⟨hfl, _⟩
+        obtain rfl := Option.some.inj ((timed.failed_clear hfl).1.symm.trans there)
+        rw [midAddr] at live; simp [no_neighbour6_eq] at live
   · have later (waits : row.want_ns = .Nothing) : s.now.val < row.deadline.val :=
       Nat.not_le.mp fun due => out ⟨waits, due⟩
     have quiet (alive : row.failed = false) (waits : row.want_ns = .Nothing) : LiveRowQuiet s row := by
@@ -288,7 +452,27 @@ theorem row_timers_pass {place : Usize} (inside : place.val < 8) (pure : CachePu
       simp [(pure.want_ns_live row member held wants).1] at failed
     obtain ⟨s', run, pass⟩ := unsendable6_pass pure read (fun _ => held) (fun _ => quiet)
       (fun _ failed _ => over failed) (fun _ failed _ => by have := over failed; omega)
-    exact ⟨s', by rw [rowTimers, ite_eq_right held, ite_eq_right out, Std.bind_ok]; exact run, pass⟩
+      (fun _ _ failed => over failed)
+    refine ⟨s', by rw [rowTimers, ite_eq_right held, ite_eq_right out, Std.bind_ok]; exact run, {
+      cache_pure := pass.cache_pure
+      now_eq := pass.now_eq
+      own_eq := pass.own_eq
+      own_len_eq := pass.own_len_eq
+      retrans_ms_eq := pass.retrans_ms_eq
+      reachable_ms_eq := pass.reachable_ms_eq
+      notices_eq := pass.notices_eq
+      owed_up_len_le := pass.owed_up_len_le
+      others := pass.others
+      passed := pass.passed
+      noop := pass.noop
+      active := pass.active
+      inactive := pass.inactive
+      row_after := fun j other from_ below there' live => by
+        obtain rfl := at_place from_ below
+        obtain ⟨mid, midThere, midAddr⟩ := pass.same_addr place.val other from_ below there' live
+        obtain rfl := Option.some.inj (read.symm.trans midThere)
+        exact ⟨row, read, midAddr, fun ⟨hfl, hdue⟩ => absurd (over hfl) (Nat.not_lt.mpr hdue)⟩
+      failed_no_notice := pass.failed_no_notice }⟩
 
 /-- The timers of the Neighbor Cache from `place` on. -/
 theorem timers_loop1_pass (m : Nat) (pure : CachePure s) (place : Usize) (left : 8 - place.val = m) :

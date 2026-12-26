@@ -38,7 +38,8 @@ theorem sync_writes (sync : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = o
           ok { told with tcp := { ts with host, due_at := 0#u64, input := true, touched := true } } := by
   obtain ⟨addrs, checked, acquiring, generation, parts⟩ := sync_sockets_slow_iff.1 sync
   obtain ⟨host, _, clears, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran parts.unblocked
-  refine ⟨host, clears, rfl, StackEffect.udp_unblock_keeps unblocks, fun clears => sync_sockets_slow_iff.2
+  obtain ⟨layer, udpKept⟩ := StackEffect.udp_unblock_keeps unblocks
+  refine ⟨host, clears, rfl, ⟨layer, udpKept⟩, fun clears => sync_sockets_slow_iff.2
     ⟨addrs, checked, acquiring, generation, parts.stored, parts.checks, parts.flag, parts.keeps, ?_⟩⟩
   unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input
   simp [clears, unblocks]

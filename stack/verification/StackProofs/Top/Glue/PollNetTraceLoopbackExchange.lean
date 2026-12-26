@@ -177,7 +177,7 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
       by rw [same]; exact start.udpSource6, by rw [same]; exact rows_unsourced rfl rfl rfl rfl each⟩
   have quiet : UdpLayerTop.Unsourced concreteEmptySocket := ⟨rfl, rfl, rfl, rfl⟩
   have cold₂ : UnsourcedTable LoopbackNet.udp s₂.udp :=
-    cold (rows := concreteUdpArenas.rows) (by rw [pair.udp₂, ← start.udpRows])
+    cold (rows := concreteUdpArenas.rows) (by rw [pair.udp₂, ← start.udpRows]; rfl)
       (List.forall_mem_cons.mpr ⟨quiet, List.forall_mem_singleton.mpr quiet⟩)
   have cold₃ : UnsourcedTable LoopbackNet.udp s₃.udp :=
     cold pair.udp₃ (List.forall_mem_cons.mpr ⟨⟨rfl, rfl, rfl, rfl⟩, List.forall_mem_singleton.mpr quiet⟩)
@@ -188,7 +188,7 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
   have unaddressed := bare_ip_loopback_unaddressed cfg.ifaceNew
   obtain ⟨u₃, bindA, rfl⟩ := bind_run pair.bindA
   obtain ⟨u₄, bindB, rfl⟩ := bind_run pair.bindB
-  obtain ⟨u₅, send, rfl⟩ := send_run (send _ _ iface1.stack addresses picked (loopback_send_fits cfg.sizesEq fits))
+  obtain ⟨u₅, sent, rfl⟩ := send_run (send _ _ iface1.stack addresses picked (loopback_send_fits cfg.sizesEq fits))
   obtain ⟨u₈, recvB, rfl⟩ := recv_run got
   refine ⟨iface0, ss,
     { address := none, linkSources := sources, ports, ipv4Ids, device := ⟨[], none⟩, now := stamp, fresh := iface0
@@ -207,7 +207,7 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
         (fun _ _ => rfl) unaddressed (cold₃.sized _) nonzeroB (bind_sized _ nonzeroB bindB)
       setIpAddrs := set_ip_addrs_first cfg.ifaceSetIpAddrs fresh marked
         ((sync_sockets_slow_sized iface1 _ iface0.stack.sizes).trans sync)
-      send, earlyA := recv_same earlyA, earlyB := recv_same earlyB, firstPoll := poll1, secondPoll := poll2
+      send := sent, earlyA := recv_same earlyA, earlyB := recv_same earlyB, firstPoll := poll1, secondPoll := poll2
       lateA := recv_same lateA, recvB, againB := recv_same againB },
     udpOut, d, pair.distinct, total, octets, encodes, src, dst, proto, payload, udpEncodes⟩
 

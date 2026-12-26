@@ -1,4 +1,5 @@
 import StackProofs.Effect.AddTcp
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.Sockets.TcpAdd
 import StackProofs.Effect.Sockets.TcpEntriesMatch
 import StackProofs.Effect.Stack.SocketSetNew

@@ -1,4 +1,5 @@
 import StackProofs.Effect.Iface.Addresses
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.GivenAsked
 import StackProofs.Top.Glue.PollNativeConfigureRefusedAddresses
 import StackProofs.Top.Glue.PollNativeGivenSetters

@@ -2,6 +2,7 @@ import IpLayer.Top.Given.Lists
 import IpLayer.Top.Given.Split
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Effect.Iface.Addresses
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollPublicContextKept
 import StackProofs.Top.Glue.PollPublicAddressesHeld
