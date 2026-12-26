@@ -151,13 +151,13 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
     obtain ⟨host, state, pre, host', settledOr, delivery, result⟩ :=
       deliver sE qE atE.inv atE.aged redirN routesN header cast taken info.1 ours
     -- What the proof reads of the settlement: the native one, or none when the call did not settle.
-    obtain ⟨sOrdinary, sRuns, sShape, sTimed, sSix, sUnchanged, sAdvanced, sInv, sAged, sClockLe⟩ :
+    obtain ⟨sOrdinary, sRuns, sShape, sTimed, _, sUnchanged, sAdvanced, sInv, sAged, sClockLe⟩ :
         (∀ ev ∈ pre, ¬ ev.Reconfig) ∧
         Machines.Rfc.Runs (· = qE) (Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices) pre state ∧
         (pre = [] ∨ ∃ keep4 keep6 drops, drops ≠ [] ∧
           pre = .age (max (callNow now).val sE.host.now.val) keep4 keep6 ::
             drops.map (Whole.Ev.outTooBig (max (callNow now).val sE.host.now.val))) ∧
-        (∀ ev ∈ pre, (Whole.wholeAnyIds4 (hostsOfConfig c c.gateway4 e4 st.groups4 st.groups6 qE.six) ipChoices).time ev =
+        (∀ ev ∈ pre, (Whole.wholeAnyIds4 (hostsOfConfig c c.gateway4 e4 st.groups4 st.groups6 qE.six qE.slots) ipChoices).time ev =
           some (max (callNow now).val sE.host.now.val)) ∧
         state.six = qE.six ∧
         (pre = [] → host = sE.host ∧ state = qE) ∧
@@ -223,10 +223,9 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
         | @snoc _ _ _ e _ step ih =>
           exact (Whole.step_now step (sets e (List.mem_append_right _ (List.mem_singleton_self _)))).trans
             (ih fun ev mem => sets ev (List.mem_append_left _ mem))
-      have same : ({ st with q := state } : IpEvolvedState).hosts c₀ =
-          ({ st with q := qE } : IpEvolvedState).hosts c₀ := by
-        simp only [IpEvolvedState.hosts, sSix]
-      change (({ st with q := state } : IpEvolvedState).hosts c₀).now state = _
+      have same : ({ st with q := state } : IpEvolvedState).hostConfig c₀ =
+          (({ st with q := qE } : IpEvolvedState).hosts c₀).now state := by
+        simp only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now]
       rw [same, keepNow sRuns notSets]
       exact atE.hostConfig_eq
     have silent : ∀ e ∈ preE, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
@@ -348,8 +347,5 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
           (atSt.places.kept (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws ran)).settled.limits)
       exact Or.inl ⟨preN ++ es0, fun _ => related, Machines.Calls.at_append atN' atAll, onTime, (fun impossible => by cases impossible),
         (fun _ impossible => by cases impossible)⟩
-
-#print axioms noStaleRoute4_entered
-#print axioms ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
 
 end StackGlue.Poll

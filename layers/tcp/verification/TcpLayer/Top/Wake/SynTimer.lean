@@ -34,7 +34,7 @@ theorem wake_by_syn (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
         (c.agreed.sndShift = 0 ∧ (ourSyns (proj (entries log))).any (·.wsValues.isEmpty) = true))
     {t : Nat} (later : s.clock.val ≤ t) :
     (∃ before x more after, entries log = before ++ .sent x more :: after ∧ x.seg.isSyn = true ∧
-        (∀ at_, .timerExpired at_ ∉ after) ∧
+        (∀ z m, .sent z m ∈ after → z.seg.isSyn = false) ∧ (∀ at_, .timerExpired at_ ∉ after) ∧
         (w.val : Rat) ≤ x.t + TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto c.agreed (entries log)) ∨
       w.val = 0 ∨ PutOff mem s nm ∨
         ∃ y, (sndState c.agreed (proj (entries log))).iss = some y ∧
@@ -43,10 +43,10 @@ theorem wake_by_syn (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
   obtain ⟨_, _, _, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c member
   rw [← same] at trace
   by_cases answered : RetransmittedOnExpiry c.agreed (entries log)
-  · obtain ⟨before, x, more, after, split, syn, quiet, waits, starts⟩ :=
+  · obtain ⟨before, x, more, after, split, syn, last, quiet, waits, starts⟩ :=
       TcpLayerLate.last_syn_starts trace.1 trace.2.1 trace.events_ok trace.congestion_records answered live young sent
     refine (wake_by_resend rel run reads named now_ live waits first took).imp (fun ⟨k, e, at_, is_, _, by_⟩ => ?_) (.inr ∘ .inl)
-    refine ⟨before, x, more, after, split, syn, quiet, by_.trans (add_le_add ?_ ?_)⟩
+    refine ⟨before, x, more, after, split, syn, last, quiet, by_.trans (add_le_add ?_ ?_)⟩
     · exact_mod_cast starts k e at_ is_
     · exact TcpLayerLate.timeout_grows (cap := 60000) rfl (by decide) (by decide) (by decide) (by decide) trace.2.2.2.2.2.2.2.2.1 young _
   · obtain ⟨_, there⟩ := List.exists_mem_of_ne_nil _ sent
