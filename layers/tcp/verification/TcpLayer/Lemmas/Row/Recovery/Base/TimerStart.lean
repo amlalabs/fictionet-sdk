@@ -120,7 +120,7 @@ theorem TimerStart.put_off {e : Entry Msg}
     (held : row.ecn.timer_hold = true → TimerFrom inc (startsUna row' inc) row'.timers.retransmit.val)
     (free : row.ecn.timer_hold = false → row'.timers.retransmit.val ≤ e.time + row'.rtt.rto.val)
     (since : row'.retrans.retry_since.val ≤ e.time)
-    (quiet : ∀ x m, e ≠ .received x m := by nofun) : TimerStart row' inc' := by
+    (quiet : ∀ x m, e ≠ .received x m) : TimerStart row' inc' := by
   have sets {deadline : Nat} (bound : deadline ≤ e.time + row'.rtt.rto.val) :
       TimerFrom inc' (startsUna row' inc') deadline :=
     TimerFrom.set (row := row') log (by unfold startsUna; rw [agreed]; exact is_) (le_refl _) rfl
