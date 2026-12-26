@@ -74,14 +74,8 @@ private theorem one_report (run : LoopbackTcpReleasedCloseRun (spare := spare) r
   have clock : host.clock = 0#u64 := run.fourth.hostClock
   obtain ⟨first, second⟩ := loopback_native_drain_server_normal_report host run.lastAck.closed
     (loopbackPureAckSentRow run.receiver) (spare.map Prod.fst) rfl run.lastAck.report run.lastAck.clientQuiet.1 quiet
-  have pulls (at_ : AppVecTcpHost) (owed : at_.reports_owed = true) (clock : at_.clock = 0#u64) :
-      handsOver at_ = Tcp.pull_report vecTcpMemory at_ := by
-    change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-      vecTcpMemory at_ 0#u64 = _
-    rw [TcpLayerTopClosePull.takes_pull_spec, ite_eq_left owed,
-      ite_eq_right (by rw [clock]; exact Nat.not_lt_zero _)]
-  exact ⟨_, _, (pulls host rfl clock).trans first, (pulls (loopbackNormalReportHost host run.lastAck.closed
-    (loopbackPureAckSentRow run.receiver) (spare.map Prod.fst)) rfl clock).trans second⟩
+  exact ⟨_, _, (loopback_pull_owed rfl clock).trans first, (loopback_pull_owed (host := loopbackNormalReportHost host
+    run.lastAck.closed (loopbackPureAckSentRow run.receiver) (spare.map Prod.fst)) rfl clock).trans second⟩
 
 /-- The state the last receive starts at has its TCP clock at the stack's zero already. -/
 private theorem fourth_poll_table_clock (run : LoopbackTcpReleasedCloseRun (spare := spare) released) :
