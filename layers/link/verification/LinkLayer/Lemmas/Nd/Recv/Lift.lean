@@ -20,7 +20,7 @@ namespace LinkLayerNdRecv
 
 theorem overdue_dest_irrel (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
     (t : Nat) (d : _root_.Link.Nd.Host.DestinationCache) :
-    Late c ({ n with dest := d } : _root_.Link.Calls.NdState) t ↔ Late c n t := by
+    ({ n with dest := d } : _root_.Link.Calls.NdState).Overdue c t ↔ n.Overdue c t := by
   rfl
 
 /-- Actions that owe no solicitation and report no unreachable neighbour
@@ -54,9 +54,9 @@ theorem overdue_of_act_quiet {c : _root_.Link.Calls.Config} {n : _root_.Link.Cal
 
 theorem overdue_append_fresh_sol (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
     (t : Nat) (sol : _root_.Link.Calls.Solicited) (hrec : sol.received = t) :
-    Late c ({ n with owedNa := n.owedNa ++ [sol] } : _root_.Link.Calls.NdState) t ↔
-      Late c n t := by
-  unfold Late
+    ({ n with owedNa := n.owedNa ++ [sol] } : _root_.Link.Calls.NdState).Overdue c t ↔
+      n.Overdue c t := by
+  unfold _root_.Link.Calls.NdState.Overdue
   constructor
   · rintro ⟨hen, h1 | h2 | h3 | ⟨x, hx, hanyc, hres, hexp⟩ | h5⟩
     · exact ⟨hen, Or.inl h1⟩
@@ -110,8 +110,8 @@ theorem lift_runs_dest {c : _root_.Link.Calls.Config} {t : Nat}
         · exact Or.inl ⟨en, h1, h2, h3, by subst hq'; rfl⟩
         · exact Or.inr (Or.inl ⟨en, h1, h2, by subst hq'; rfl⟩)
         · exact Or.inr (Or.inr ⟨h1, h2, by subst hq'; rfl⟩)
-    · replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨m, hstep⟩ := hstep; have hclk := hstep.clock_le; have hen := hstep.ipv6_on; have hmem := hstep.owed; have hnoa := hstep.unassigned; have hmiss := hstep.missed; have hq' := hstep.next
-      refine LinkStep.nsUnsendable_iff.mpr ⟨m, { clock_le := hclk, ipv6_on := hen, owed := hmem, unassigned := hnoa, missed := ?_, next := ?_ }⟩
+    · replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨m, hstep⟩ := hstep; have hclk := hstep.clock_le; have hen := hstep.ipv6_on; have hmem := hstep.owed; have awaits := hstep.awaits; have hmiss := hstep.missed; have hq' := hstep.next
+      refine LinkStep.nsUnsendable_iff.mpr ⟨m, { clock_le := hclk, ipv6_on := hen, owed := hmem, awaits := awaits, missed := ?_, next := ?_ }⟩
       · simpa [_root_.Link.Calls.missedAt, overdue_dest_irrel] using hmiss
       · subst hq'; rfl
     · replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨pre, post, hstep⟩ := hstep
@@ -157,8 +157,8 @@ theorem lift_runs_append_sol {c : _root_.Link.Calls.Config} {t : Nat}
         · exact Or.inl ⟨en, h1, h2, h3, by subst hq'; rfl⟩
         · exact Or.inr (Or.inl ⟨en, h1, h2, by subst hq'; rfl⟩)
         · exact Or.inr (Or.inr ⟨h1, h2, by subst hq'; rfl⟩)
-    · replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨m, hstep⟩ := hstep; have hclk := hstep.clock_le; have hen := hstep.ipv6_on; have hmem := hstep.owed; have hnoa := hstep.unassigned; have hmiss := hstep.missed; have hq' := hstep.next
-      refine LinkStep.nsUnsendable_iff.mpr ⟨m, { clock_le := hclk, ipv6_on := hen, owed := hmem, unassigned := hnoa, missed := ?_, next := ?_ }⟩
+    · replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨m, hstep⟩ := hstep; have hclk := hstep.clock_le; have hen := hstep.ipv6_on; have hmem := hstep.owed; have awaits := hstep.awaits; have hmiss := hstep.missed; have hq' := hstep.next
+      refine LinkStep.nsUnsendable_iff.mpr ⟨m, { clock_le := hclk, ipv6_on := hen, owed := hmem, awaits := awaits, missed := ?_, next := ?_ }⟩
       · simpa [_root_.Link.Calls.missedAt, overdue_append_fresh_sol c _ t sol hrec] using hmiss
       · subst hq'; rfl
     · replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨pre, post, hstep⟩ := hstep
@@ -205,6 +205,31 @@ theorem overdue_after_collect {c : _root_.Link.Calls.Config} {n : _root_.Link.Ca
       · simpa [_root_.Link.Calls.NdState.setEntry, hxa] using hca
   · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
 
+private theorem late_after_refresh_since {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
+    {t : Nat} {a : Ip6} {owed : List (Ip6 × Action)} {m : Bool}
+    (kept : ∀ x act, x ≠ a → (x, act) ∈ n.owedNs → (x, act) ∈ owed)
+    (old : ∀ u ∈ owed, u ∈ n.owedNs)
+    (h : Late c ({ n with
+        owedNs := owed
+        since := fun x => if x = a then t else n.since x
+        missedDeadline := m } : _root_.Link.Calls.NdState) t) :
+    Late c n t := by
+  rcases h with ⟨enabled, dad | ⟨x, entry, cached, due⟩ | ⟨x, act, member, due⟩ | anycast | router⟩
+  · exact ⟨enabled, .inl dad⟩
+  · by_cases same : x = a
+    · subst x
+      rcases due with ⟨_, late⟩ | ⟨_, _, _, late⟩ <;> simp at late <;> omega
+    · simp only [same, ↓reduceIte] at due
+      refine ⟨enabled, .inr (.inl ⟨x, entry, cached, ?_⟩)⟩
+      exact due.imp id fun ⟨reach, multi, uni, late⟩ =>
+        ⟨reach, fun member => multi (kept _ _ same member), fun member => uni (kept _ _ same member), late⟩
+  · by_cases same : x = a
+    · subst x; simp at due; omega
+    · simp only [same, ↓reduceIte] at due
+      exact ⟨enabled, .inr (.inr (.inl ⟨x, act, old _ member, due⟩))⟩
+  · exact ⟨enabled, .inr (.inr (.inr (.inl anycast)))⟩
+  · exact ⟨enabled, .inr (.inr (.inr (.inr router)))⟩
+
 theorem overdue_after_nsUnsendable {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
     {t : Nat} {a : _root_.Link.Nd.Ip6} {act : _root_.Link.Nd.Host.Action} {m : Bool}
     (h : Late c ({ n with
@@ -212,33 +237,10 @@ theorem overdue_after_nsUnsendable {c : _root_.Link.Calls.Config} {n : _root_.Li
         sent := fun x => if x = a then n.sent x + 1 else n.sent x
         since := fun x => if x = a then t else n.since x
         missedDeadline := m } : _root_.Link.Calls.NdState) t) :
-    Late c n t := by
-  rcases h with ⟨hen, h1 | ⟨x, ex, hcx, hbody⟩ | ⟨x, act', hmem, hto⟩ | ⟨s0, hs0, hanyc, hres, hexp⟩ | h5⟩
-  · exact ⟨hen, Or.inl h1⟩
-  · by_cases hxa : x = a
-    · subst hxa
-      rcases hbody with ⟨_, hto⟩ | ⟨_, _, _, hto⟩ <;> simp at hto <;> omega
-    · simp only [hxa, ↓reduceIte] at hbody
-      refine ⟨hen, Or.inr (Or.inl ⟨x, ex, hcx, ?_⟩)⟩
-      rcases hbody with hdel | ⟨hreach, hnm, hnu, hto⟩
-      · exact Or.inl hdel
-      · right
-        refine ⟨hreach, ?_, ?_, hto⟩
-        · intro hm; apply hnm
-          have hne_pair : (x, _root_.Link.Nd.Host.Action.multicastNs) ≠ (a, act) :=
-            fun e => hxa (congrArg Prod.fst e)
-          exact (List.mem_erase_of_ne hne_pair).mpr hm
-        · intro hu; apply hnu
-          have hne_pair : (x, _root_.Link.Nd.Host.Action.unicastNs) ≠ (a, act) :=
-            fun e => hxa (congrArg Prod.fst e)
-          exact (List.mem_erase_of_ne hne_pair).mpr hu
-  · have hmem' : (x, act') ∈ n.owedNs := List.mem_of_mem_erase hmem
-    by_cases hxa : x = a
-    · subst hxa; simp at hto; omega
-    · simp only [hxa, ↓reduceIte] at hto
-      exact ⟨hen, Or.inr (Or.inr (Or.inl ⟨x, act', hmem', hto⟩))⟩
-  · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inl ⟨s0, hs0, hanyc, hres, hexp⟩)))⟩
-  · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
+    Late c n t :=
+  late_after_refresh_since (m := m)
+    (fun _ _ other member => (List.mem_erase_of_ne fun same => other (congrArg Prod.fst same)).mpr member)
+    (fun _ => List.mem_of_mem_erase) h
 
 /-- The 4th (anycast NA) disjunct of `Overdue`, which is independent of `vars`,
 `routers`, `dest`, `ras`, `retransChangedAt`, and `owedUp`. -/
@@ -633,25 +635,25 @@ theorem lift_runs_ra_fields {c : _root_.Link.Calls.Config} {t : Nat}
     have hk_e := hkind _ (List.mem_append_right _ (List.mem_singleton_self _))
     obtain ⟨m1, hm1, hovm, hrun1⟩ := ih hk_pre
     rcases hk_e with ⟨a, act, rfl⟩ | ⟨sol, mac, rfl⟩
-    · replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨m, hstep⟩ := hstep; have hclk := hstep.clock_le; have hen := hstep.ipv6_on; have hmem := hstep.owed; have hnoa := hstep.unassigned; have hmiss := hstep.missed; have hq' := hstep.next
+    · replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨m, hstep⟩ := hstep; have hclk := hstep.clock_le; have hen := hstep.ipv6_on; have hmem := hstep.owed; have awaits := hstep.awaits; have hmiss := hstep.missed; have hq' := hstep.next
       rename_i qm qn
       let qm_ra : _root_.Link.Calls.State := { qm with nd := { qm.nd with
         vars := vars', routers := routers', routerPlaces := places', dest := dest',
         ras := ras', retransChangedAt := rca', owedUp := owedUp', routerTold := routerTold', missedDeadline := m1 } }
       obtain ⟨m2, hm2⟩ := _root_.Link.Calls.exists_missedAt c qm_ra.nd t
-      refine ⟨m2, ?_, ?_, .snoc hrun1 (LinkStep.nsUnsendable_iff.mpr ⟨m2, { clock_le := hclk, ipv6_on := hen, owed := hmem, unassigned := hnoa, missed := hm2, next := ?_ }⟩)⟩
+      refine ⟨m2, ?_, ?_, .snoc hrun1 (LinkStep.nsUnsendable_iff.mpr ⟨m2, { clock_le := hclk, ipv6_on := hen, owed := hmem, awaits := awaits, missed := hm2, next := ?_ }⟩)⟩
       · intro hqn
         subst hq'
         have hm_t : m = true := hqn
         rcases hmiss.mp hm_t with hmd | hov
         · exact hm2.mpr (Or.inl (hm1 hmd))
-        · rcases hovm hov with hmd | hna
+        · rcases hovm (Late.of_overdue hov) with hmd | hna
           · exact hm2.mpr (Or.inl (hm1 hmd))
-          · exact hm2.mpr (Or.inr (overdue_of_anycastNa hna))
+          · exact hm2.mpr (.inr ⟨hna.1, .inr (.inr (.inr (.inl hna.2)))⟩)
       · intro hovn
         subst hq'
-        left
-        exact hmiss.mpr (Or.inr (overdue_after_nsUnsendable hovn))
+        have prior := late_after_refresh_since (fun _ _ _ member => member) (fun _ member => member) hovn
+        exact (hovm prior).imp (fun hmd => hmiss.mpr (.inl hmd)) id
       · subst hq'; rfl
     · replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨pre, post, hstep⟩ := hstep
       rename_i qm qn
