@@ -65,6 +65,7 @@ private theorem held_quiet {ip : StackEffect.StackIp R MB} {u : U} {now : U64} {
 private theorem packet_quiet {ip : StackEffect.StackIp R MB} {u : U} {now : U64} {packet : _}
     {calls : List (IpCallAt R MB)} (made : packetCalls up ip u now packet = ok calls) : ipCallsWriting calls = [] := by
   unfold packetCalls at made
+  obtain ⟨_, _, made⟩ := StackEffect.RouteTold.of_run made
   obtain ⟨⟨answer, _⟩, _, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
   cases answer with

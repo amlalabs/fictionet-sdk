@@ -22,7 +22,7 @@ inductive UpperRetry (lower : layer.Layer L Rq Rd N) (upper : layer.Layer U Rq' 
       (header : lower.header s.lower unit.requested = ok (.Never why, resolved))
       (unsent : upper.unsent offered tick why = ok written) :
       UpperRetry lower upper s tick ⟨resolved, written, .Nothing⟩
-  | waited {unit : layer.Header Rq} {token : Option U64} {offered waiting written : U} {resolved asked left : L}
+  | waited {unit : layer.Header Rq} {token : Option U128} {offered waiting written : U} {resolved asked left : L}
       (prepared : upper.prepare s.upper tick = ok (some unit, offered))
       (header : lower.header s.lower unit.requested = ok (.Later, resolved))
       (asks : lower.want resolved tick unit.requested = ok asked ∨ asked = resolved)
@@ -54,7 +54,7 @@ theorem UpperRetry.histories
       ((∃ rq why next, lo.LayerInst.header s.lower rq = ok (.Never why, next) ∧
           lowerInv after.lower (below ++ [.above (.request rq), .up (.never why)]) ∧
           upperInv after.upper (offered ++ [.down (.request rq), .unsent why])) ∨
-        ∃ token : Option U64, lowerInv after.lower (below ++ token.toList.map fun t => .resolving t.val) ∧
+        ∃ token : Option U128, lowerInv after.lower (below ++ token.toList.map fun t => .resolving t.val) ∧
           upperInv after.upper
             ((offered ++ token.toList.map fun t => .waiting t.val) ++ [.deferred (callTime tick)])) := by
   obtain ⟨_, _, offered, prepares, grew, keptUpper, outputs⟩ := upperLaws.prepare tick timeOk upperLive

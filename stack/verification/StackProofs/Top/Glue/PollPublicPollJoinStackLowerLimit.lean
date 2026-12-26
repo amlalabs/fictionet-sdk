@@ -6,6 +6,7 @@ import LinkLayer.Effect.ReceiveLimit.EgressHeader
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressWantRetry
 import LinkLayer.Effect.ReceiveLimit.EgressWrap
 import LinkLayer.Effect.ReceiveLimit.EgressWake
+import LinkLayer.Effect.ReceiveLimit.TakesKnown
 
 /-! # A lower step does not read the receive limit
 
@@ -76,7 +77,7 @@ theorem wake_free (s : ArrayLink) (d : Usize) : wake Mem (withLimit d s) = wake 
 
 theorem takes_known_free (s : ArrayLink) (d : Usize) (hop : fictionet_core.addresses.Address) :
     fictionet_layer_link.Link.takes_known Mem (withLimit d s) hop = fictionet_layer_link.Link.takes_known Mem s hop :=
-  rfl
+  takes_known_same Mem s d hop
 
 theorem advance_free (s : ArrayLink) (d : Usize) (now : U64) :
     fictionet_layer_link.Link.advance Mem (withLimit d s) now =
@@ -105,7 +106,7 @@ theorem puts_off_free (a b c e : U64) (f : U32 × U128)
       (tx.Stack.puts_off (Stack.mk a b c e f g h link ip turn lookups) request >>= fun r => ok (putSnd d r)) := by
   rw [StackEffect.Tx.puts_off_eq, StackEffect.Tx.puts_off_eq, takes_known_free]
   split
-  · rfl
+  · simp only [bind_tc_eq, Std.bind_ok]; rfl
   · simp only [bind_tc_eq, Std.bind_assoc, Std.bind_ok]
     refine bind_congr' fun known => ?_
     cases known <;> rfl

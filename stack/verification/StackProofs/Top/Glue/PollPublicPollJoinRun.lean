@@ -197,9 +197,6 @@ theorem publicStepSeen_tcpSteps (dev : ∀ o ∈ shown, o.ofDevice) : tcpSteps S
 theorem publicStepSeen_tcps (dev : ∀ o ∈ shown, o.ofDevice) : tcps Shown = tcp := by
   read_shown
   exact List.filterMap_eq_nil_iff.mp (shown_none dev (fun _ => rfl) (fun _ => rfl) fun _ => rfl)
-theorem publicStepSeen_tcpSteps (dev : ∀ o ∈ shown, o.ofDevice) : tcpSteps Shown = tcpLog := by
-  read_shown
-  exact List.filterMap_eq_nil_iff.mp (shown_none dev (fun _ => rfl) (fun _ => rfl) fun _ => rfl)
 theorem publicStepSeen_udps (dev : ∀ o ∈ shown, o.ofDevice) : udps Shown = log := by
   read_shown
   exact List.filterMap_eq_nil_iff.mp (shown_none dev (fun _ => rfl) (fun _ => rfl) fun _ => rfl)
