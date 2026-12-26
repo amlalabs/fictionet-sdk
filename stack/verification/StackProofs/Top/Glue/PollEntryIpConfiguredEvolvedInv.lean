@@ -201,7 +201,7 @@ theorem IpEvolvedInv.with_failed_v6
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (tok : U64) :
+    (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (tok : U128) :
     IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with failed_v6 := tok } q :=
   { h with pmax := h.pmax.frame rfl rfl rfl
            routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }

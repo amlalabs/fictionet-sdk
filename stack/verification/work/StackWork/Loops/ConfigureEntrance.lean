@@ -194,7 +194,7 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
       · exact broadcastCost link broadcastRows)
     intro link1
     apply Bounded.bind (withdrawCost link1 count6 h6)
-    rintro ⟨m1, i17, i18, a6, a7, i19, a8, i20, i21, a9, i22, nh1, i23, i24, i25,
+    rintro ⟨m1, i17, i18, a6, a7, i19, a8, i20, i21, a9, i22, nh1, i23, i24,
       a10, i26, a11, a12, i27, i28, i29, i30, i31, i32, i33, i34, s3, s4, i35,
       i36, i37, a13, e, i38, i39, w3, w4, i40, a14, i41, i42, a15, i43, i44,
       i45, i46, i47, i48, w5, w6, w7⟩

@@ -332,7 +332,7 @@ theorem IpEvolvedRel.take_failed_v6
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6
     by_cases empty : s.failed_v6 = 0#u128 <;> simp [token, empty]
   refine ⟨token, { s with failed_v6 := 0#u128 }, hTake, c, e4, e6, r4, r6, st,
-    { atSt with inv := atSt.inv.with_failed_v6 0#u64, kept := ?_ }⟩
+    { atSt with inv := atSt.inv.with_failed_v6 0#u128, kept := ?_ }⟩
   by_cases empty : s.failed_v6 = 0#u128
   · simpa only [token, empty, ↓reduceIte, Option.toList_none, List.map_nil, List.append_nil]
       using atSt.kept
