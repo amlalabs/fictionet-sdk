@@ -5,7 +5,7 @@ import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Top.Glue.PollEgressLinkClockLeaves
 import LinkLayer.Effect.Arrive
 import LinkLayer.Top.Form.Setters.Keeps
-import LinkLayer.Top.Form.Setters.LearnStep
+import LinkLayer.Lemmas.Arp.Clock
 import LinkLayer.Effect.ArpFrame
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.RouterAdvertised
@@ -251,7 +251,7 @@ private theorem link_client_keeps_now {s s' : ArrayLink} {from_ : Std.Array U8 6
         exact LinkEffect.arp_frame_preserves (P := fun st => st.now = s.now) rfl
           (fun prev ht => (LinkLayerTop.timers_now_solicit ht).1.trans prev)
           (fun prev hpr => (LinkLayerTop.prune_owed_now_solicit hpr).1.trans prev)
-          (fun prev ha => (LinkLayerForm.arp_keeps_now ha).trans prev) harp
+          (fun prev ha => (LinkLayerArp.clock_of_clockParts (LinkLayerArp.arp_clockParts ha)).trans prev) harp
       · cases (Library.ok_pair_inj h).2; rfl
     | some _ =>
       dsimp only at h
