@@ -8,7 +8,7 @@ import TcpLayer.Top.Calls.SetRefused
 the one the ledger has for it (`Program.timeout`). Until that end it is also the one in the options of its socket, which
 say too whether keep-alives go. The start has it, and every call keeps it (`CallRan.limitsKept`, LimitsKeptStep.lean). -/
 
-open TcpProtoSpec.HostForm
+open TcpLayerTopInv TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
@@ -33,7 +33,7 @@ theorem untilClosed_append_open (opens : ∀ x ∈ a, ¬ TcpTop.Closes x.ev) : u
   List.takeWhile_append_of_pos (by simpa using opens)
 
 theorem untilClosed_open (opens : ∀ x ∈ a, ¬ TcpTop.Closes x.ev) : untilClosed a = a :=
-  List.takeWhile_eq_self_iff.mpr (by simpa using opens)
+  (List.append_nil a).symm ▸ untilClosed_append_open opens
 
 theorem untilClosed_append_closed (closed : ∃ x ∈ a, TcpTop.Closes x.ev) : untilClosed (a ++ b) = untilClosed a := by
   obtain ⟨x, there, closes⟩ := closed

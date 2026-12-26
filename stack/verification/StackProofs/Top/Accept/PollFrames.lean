@@ -14,8 +14,8 @@ import TcpLayer.Top.Wake.ByClock
 /-! # The frames of a poll, one after the other
 
 `InPoll`: what stands in a poll that took `n` frames so far. The interface shows the addresses that IP holds, and the
-model went on from the one before the poll, without a call of TCP's user. `PollFrames`: the poll delivers these frames from here on, and then ends
-without another. `frames_read`: a poll that read frames is such a run. -/
+model went on from the one before the poll, without a call of TCP's user. `PollFrames`: the poll delivers these frames
+from here on, and then ends without another. `frames_read`: a poll that read frames is such a run. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Calls (arrivals)

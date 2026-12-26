@@ -8,6 +8,8 @@ import TcpLayer.Top.Calls.WaitStarts
 answer (`TcpTop.StartsWait`) has the time of the dial or a later one. The start has it, and every call keeps it
 (`CallRan.dialsTimed`, DialsTimedStep.lean). -/
 
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+
 set_option autoImplicit false
 
 namespace StackAccept

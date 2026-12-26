@@ -21,7 +21,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
 
 theorem limit_passed (stood : Stood codeOffsets s n state m g r) {ms : Nat} (early : state.ifaceState.stack.last_now.val ≤ ms)
     (dialled : d ∈ g.dials) (over : Over codeOffsets s r d.nm)
-    (unheard : ∀ x ∈ recordOf r (tcpNameId d.nm), ¬ TcpTop.Heard x.ev) : Passed g d ms := by
+    (unheard : ∀ x ∈ recordOf r (tcpNameId d.nm), ¬ TcpTop.Heard x.ev) : WaitedOut g d ms := by
   intro clock later
   obtain ⟨cs, c, log, named, reads, now, -, over⟩ := over
   obtain ⟨last, rfl⟩ := TcpTop.last_now reads named now

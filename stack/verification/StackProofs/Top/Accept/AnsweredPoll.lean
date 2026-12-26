@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.DialInPoll
+import StackProofs.Top.Accept.LastNow
 import TcpLayer.Top.Calls.AnswerHeld
 import TcpLayer.Top.Calls.AnsweredRun
 import TcpLayer.Top.Calls.DialHeard
@@ -9,7 +10,8 @@ import TcpLayer.Top.Calls.DialHeard
 three minutes old. The connection may end before the frame, by the frame or after it; each time it had waited so long. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open Machines.Calls TcpProtoSpec.HostForm
+open Machines.Calls (arrivals)
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopJoin (project)
 open TcpTop (TcpRel AnsweredOnly DialOn NameAnswered NameClosed)
 
@@ -17,7 +19,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-open StackGlue.Poll
+open StackGlue.Poll StackAcceptJoin
 
 variable {p : PublicProfile} {before after : p.State} {call : PublicCall p before after} {o : Offsets} {s : Settings}
   {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)} {g : Program} {r : Records} {step : Step}
@@ -76,10 +78,10 @@ theorem StandsWith.answer_heard (stands : StandsWith o s n before m g r) (finish
   have waited {host es xs} (rel' : TcpRel Memory p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey
       m.base.mtu host (m.tcpLog ++ es) (m.tcpEvents ++ xs)) (quiet : ∀ call, .above (.call (.inl call)) ∉ xs)
       (still : AnsweredOnly (record (m.tcpLog ++ es))) (early : host.clock.val ≤ after.ifaceState.stack.last_now.val)
-      (closed : NameClosed Memory host d.nm) := by
+      (closed : NameClosed Memory host d.nm) : ∃ x ∈ record m.tcpLog, ∃ e, x.ev = .entry e ∧ TcpTop.StartsWait e ∧
+        e.time + 180001 ≤ after.ifaceState.stack.last_now.val := by
     obtain ⟨x, inside, e, is, starts, late⟩ := still.since rel rel' quiet stays (TcpTop.mem_subLog_of_entry first) sent syn closed
-    exact show ∃ x ∈ record m.tcpLog, ∃ e, x.ev = .entry e ∧ TcpTop.StartsWait e ∧
-      e.time + 180001 ≤ after.ifaceState.stack.last_now.val from ⟨x, inside, e, is, starts, late.trans early⟩
+    exact ⟨x, inside, e, is, starts, late.trans early⟩
   -- Before the frame.
   obtain ⟨_, follows₁, few, quiet₁⟩ := here.follows
   have rel₁ := rel_after here.reached follows₁
