@@ -542,7 +542,7 @@ example : tx.Stack.needs_ip_drain stackWithWantWake = ok true :=
       show ¬ (0#usize > 0#usize) by decide,
       show ¬ (core.num.U64.MAX ≤ 1000#u64) by decide, decide_false, Bool.or_self] at h
     exact Bool.noConfusion h)
-  (pin := 3201977678988771161)
+  (pin := 8447334452634378368)
 
 /-! ### 6. `tcp_mss_fits_ip_payload_max_rfc` (Item 26: `MSS_V6 = 1220` vs `payload_max.2 = mtu - 40`) -/
 

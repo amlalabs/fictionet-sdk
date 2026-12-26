@@ -18,7 +18,7 @@ statement 3724297522
 spec Link.Spec.NdHost Link.Nd.Host.QueueCapacity 8735441651195157591
 
 theorem StackDifftest.needs_ip_drain_complete_rfc
-statement 3908493017
+statement 991687019
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6MinMtu 17587227853999984808
 
 theorem StackDifftest.needs_link_drain_complete_rfc
