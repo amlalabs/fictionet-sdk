@@ -3,18 +3,10 @@ import StackProofs.Top.Glue.PollEntryLinkClockSpec
 import StackProofs.Top.Glue.PollClosingTcpCalls
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 
-/-! # Native poll entry steps for the staged invariant
+/-! # What the pulls of a poll entry leave of the joined layers
 
-Carries `StagedOuter` (aligned `OuterChainInv` or clock-lagged
-`OuterChainInvAtLinkStage`) through these steps:
-1. `stagedOuter_prepare_bootstrap`: bootstrap socket sync + `refresh_ipv4_bootstrap`.
-2. `stagedOuter_receive_frames`: 0 frames keeps `StagedOuter`; any received frame
-   recovers full `OuterChainInv` on frame 1 via `laws.linkLaws.arrive_bridge`.
-3. `stagedOuter_pull_transports`: TCP/UDP report pulls preserve `StagedOuter`
-   via upper-only `call` lifts without touching Link.
-4. `stagedOuter_drain_link_up`: fast-path `linkTakes.pull` leaves Link untouched
-   in `StagedOuter`. Slow-path `linkTakes.pull` recovers `OuterChainInv` via
-   `laws.linkLaws.pull_bridge`. -/
+An arrival at Link that answers the same gives the same joined arrival. The report pulls of the transports keep what
+their calls keep. `Stack.drain_link_up` keeps every layer when Link has nothing to pull. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link fictionet_layer_ip
@@ -66,8 +58,6 @@ local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "UdpRows" =>
   udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-
-/-! ## Section 1: Bootstrap, RX arrival, and transport/link maintenance on `StagedOuter` -/
 
 theorem ifaceArrive_eq_of_linkArrive_eq
     {j : Layers} {link' : StackDriven.LinkState} {now : U64}

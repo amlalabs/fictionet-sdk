@@ -41,9 +41,9 @@ theorem schedule_step_kept {s s' : ArrayLink} {at_ : U64}
   have keep := schedule_keeps_parts Mem h
   refine .kept ?_
   simp only [keptParts, heldParts, settingParts, broadcastParts, timerParts, addressParts, readyParts, keep.device_mtu,
-    keep.addresses, keep.addresses_len, keep.arp_due,
-    keep.broadcasts_capacity, keep.ipv4_broadcasts, keep.broadcasts_len, keep.neighbours,
-    keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd, keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
+    keep.address, keep.addresses, keep.addresses_len, keep.arp_due, keep.broadcasts_capacity, keep.ipv4_broadcasts,
+    keep.broadcasts_len, keep.neighbours, keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd,
+    keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
 
 /-- A pass over the frames owed takes some off. -/
 theorem sweep_step_kept {gone : ArrayLink → Owed → Result Bool} {size : Usize} {s s' : ArrayLink} {k : Usize}

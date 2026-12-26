@@ -1,5 +1,7 @@
-import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedKeeps
 import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedOctets
+import LinkLayer.Effect.Discovery.EmitRs
+import LinkLayer.Effect.Entry
+import LinkLayer.Effect.WrapResolved
 import LinkLayer.Lemmas.Arp.Emit
 import LinkLayer.Lemmas.Receive.Octets
 
@@ -9,7 +11,7 @@ Every writer reads the address at the time of the write. What was owed before a 
 after it with the new address. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
-open LinkEffect LinkLayerState StackGlue.Poll.StationKeeps StackGlue.Poll.StationOctets
+open LinkEffect LinkLayerArp LinkLayerState StackGlue.Poll.StationOctets
 
 set_option autoImplicit false
 
@@ -67,24 +69,9 @@ private theorem emit_dad_head {l l' : ArrayLink} {now : U64} {idx : Usize} {out 
 
 private theorem emit_rs_head {l l' : ArrayLink} {now : U64} {out out' : Slice U8}
     (h : discovery.Link.emit_rs Mem l now out = ok (l', out')) : frameSource out' = l.address.val := by
-  unfold discovery.Link.emit_rs at h
-  iterate 3 obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, hw, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨_, b0⟩, h0, h⟩ := Library.bind_ok_inv h
-  obtain ⟨s1, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨out2, _⟩, hBr, h⟩ := Library.bind_ok_inv h
-  dsimp only at h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  have hEq : out2 = out' := (Library.ok_pair_inj h).2
-  have hOut2 : out2 = b0 s1 := by
-    split at hBr
-    · obtain ⟨_, _, hBr⟩ := Library.bind_ok_inv hBr
-      obtain ⟨_, _, hBr⟩ := Library.bind_ok_inv hBr
-      exact (Library.ok_pair_inj hBr).1.symm
-    · exact (Library.ok_pair_inj hBr).1.symm
-  rw [← hEq, hOut2]
-  exact header_then hw (from_header_keeps h0 s1)
+  obtain ⟨_, _, _, _, _, _, _, _, run⟩ := emit_rs_effect Mem h
+  rw [run.frame]
+  exact header_then run.header (from_header_keeps run.behind _)
 
 private theorem emit_ns_head {l l' : ArrayLink} {now : U64} {place : Usize} {out out' : Slice U8}
     (h : discovery.Link.emit_ns Mem l now place out = ok (l', out')) : frameSource out' = l.address.val := by
@@ -175,7 +162,7 @@ private theorem emit_owed {link after : ArrayLink} {now : U64} {before octets : 
 
 private theorem popped_address {link after : ArrayLink} {now : U64} {owed : Owed}
     (first : Link.pop_owed Mem (advancedLink link now) 0#usize = ok (owed, after)) :
-    after.address = link.address := (pop_owed_station_same first).1
+    after.address = link.address := (pop_owed_step_kept first).station
 
 /-- What the Link owes is written with the address set now, whenever it was queued. -/
 theorem emit_owed_station {link after : ArrayLink} {now : U64} {before octets : Slice U8}
@@ -260,7 +247,7 @@ theorem wrap_resolved_station {link after : ArrayLink} {now : U64}
     unfold Link.wrapping6 at wrapped
     obtain ⟨_, moved, wrapped⟩ := Library.bind_ok_inv wrapped
     obtain ⟨_, -, wrapped⟩ := Library.bind_ok_inv wrapped
-    rw [(sending6_station_same wrapped).1, (advance_later moved).address]
+    rw [(sending6_step_kept wrapped).station, (advance_step_kept moved).station]
 
 /-- On bare IP the packet goes as it is. -/
 theorem wrap_resolved_frame {link after : ArrayLink} {now : U64}
@@ -291,7 +278,7 @@ theorem wrap_station {link after : ArrayLink} {now : U64}
     cases found with
     | none => exact .inl (Library.ok_pair_inj ran).2.symm
     | some neighbour =>
-      have same : mid.address = link.address := (destination_for_send_later asked).address
+      have same : mid.address = link.address := ((LinkLayerTop.stationKeeper _).dfs (.refl _) asked).1
       rw [← same]
       exact wrap_resolved_frame ran
 

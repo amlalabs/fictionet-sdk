@@ -72,21 +72,23 @@ private theorem held_record_join
     obtain ⟨ip, transports⟩ := taught
     simp [Std.bind_assoc]
 
-/-- Both public arrival paths forward a held record, apply any path
+/-- Both public arrival paths forward a held record, once the delivery has told
+the transports of a route that ends (`told`), apply any path
 lesson, then release IP's held packet with the same refusal. They return
 identical layer states and the same cached Link deadline. -/
-theorem deliver_ip_held_eq (s : Stack R MB) (u : upper.Transports T X B G C O U P D A)
+theorem deliver_ip_held_eq (s : Stack R MB) (u told : upper.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit))
     (frame : Slice U8) (packet record link ip answer pair : _)
     (linkUp : linkTakes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link))
     (ipHeld : (ipTakes R MB).arrive s.ip s.last_now packet = ok (.Held, ip))
     (held : (ipTakes R MB).held ip = ok (some record))
+    (first : StackEffect.RouteTold (glueUpper tcp udp) s.ip s.last_now u told)
     (arrived : (transportsTakes tcp udp).arrive
-      ⟨u.tcp, fictionet_layer_tcp.PROTOCOL, u.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩
+      ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩
       s.last_now record = ok (answer, pair)) :
     Stack.deliver_frame (glueUpper tcp udp) s u frame =
-      joinedDelivery tcp udp s u turn holder inner outer frame := by
+      joinedDelivery tcp udp s told turn holder inner outer frame := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     StackEffect.Tx.linkMem s.link s.last_now { bytes := frame } = _ at linkUp
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
@@ -100,12 +102,12 @@ theorem deliver_ip_held_eq (s : Stack R MB) (u : upper.Transports T X B G C O U 
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
   have forwards := held_record_join (R := R) (MB := MB) tcp udp { s with link, ip }
-    u turn holder inner record answer pair held arrived
+    told turn holder inner record answer pair held arrived
   unfold Stack.deliver_frame joinedDelivery ifaceArrive
   rw [linkUp, bind_ok]
   unfold layer.Chain.Insts.Fictionet_coreLayerTakes.arrive layer.arrive_through
   rw [lower, bind_ok]
-  simp only [deliver_ip_packet, ipHeld, forwards, bind_ok, uncurry_apply_pair, Std.bind_assoc]
+  simp only [deliver_ip_packet, first.goes_on, ipHeld, forwards, bind_ok, uncurry_apply_pair, Std.bind_assoc]
   congr 1
   funext result
   obtain ⟨ip, transports⟩ := result

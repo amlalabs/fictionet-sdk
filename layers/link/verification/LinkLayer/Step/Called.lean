@@ -26,7 +26,7 @@ def Places (places : Usize) (s : ArrayLink) : Prop :=
 
 private theorem Places.held {places : Usize} {s s' : ArrayLink} (same : heldParts s' = heldParts s)
     (old : Places places s) : Places places s' :=
-  ⟨(congrArg (·.1.2) same).trans old.1, (congrArg (·.2.2.val) same).trans_le old.2⟩
+  ⟨(congrArg (·.1.2.1) same).trans old.1, (congrArg (·.2.2.val) same).trans_le old.2⟩
 
 private theorem LinkCalled.ready_and_requests {places : Usize} {defers : Prop} {s : ArrayLink}
     (called : LinkCalled places defers s) :
@@ -83,20 +83,21 @@ private theorem LinkCalled.ready_and_requests {places : Usize} {defers : Prop} {
     obtain ⟨⟨ready, table, cleared, clock, held⟩, sent⟩ := ih
     exact ⟨⟨ready.set_ipv4_broadcasts ran, set_ipv4_broadcasts_table table cleared ran,
       cleared.set_ipv4_broadcasts ran, (set_ipv4_broadcasts_settings ran).1 ▸ clock,
-      (congrArg (·.2) (set_ipv4_broadcasts_settings ran).2).trans held.1, by
+      (congrArg (·.2.1) (set_ipv4_broadcasts_settings ran).2).trans held.1, by
         rw [(set_ipv4_broadcasts_list ran).1, held.1]; exact Nat.min_le_right _ _⟩, sent.broadcasts ran⟩
   | set_hardware_addr _ ran ih =>
     rw [LinkHardware.set_hardware_addr_spec, ok.injEq] at ran
     split at ran
     · split at ran <;> cases ran
       · exact ih
-      · exact K.step ih (.kept rfl)
+      · obtain ⟨⟨ready, table, cleared, clock, held⟩, sent⟩ := ih
+        exact ⟨⟨ready.unread, ⟨LinkCoherent.of_unchanged table.1 ⟨rfl, rfl, rfl⟩, table.2⟩, cleared, clock, held⟩, sent⟩
     all_goals cases ran; exact ih
   | set_receive_limit _ ran ih =>
     have keep := set_receive_limit_keeps_parts Mem ran
     refine K.step ih (.kept ?_)
     simp only [keptParts, heldParts, settingParts, broadcastParts, timerParts, addressParts, readyParts, keep.device_mtu,
-      keep.addresses, keep.addresses_len, keep.arp_due,
+      keep.address, keep.addresses, keep.addresses_len, keep.arp_due,
       keep.broadcasts_capacity, keep.ipv4_broadcasts, keep.broadcasts_len, keep.neighbours,
       keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd,
       keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]

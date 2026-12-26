@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.DialUnsent
 import StackProofs.Top.Accept.EcnHeldOfHold
-import StackProofs.Top.Accept.FinalOpenStream
+import StackProofs.Top.Accept.HeldBack
 import StackProofs.Top.Accept.LostHop
 import StackProofs.Top.Accept.StoppedLate
 import StackProofs.Top.Accept.TcpAtRest
@@ -12,7 +12,7 @@ import TcpLayer.Top.Wake.TextTimer
 `lost_text`: the text was lost for a hop that did not answer, and it waits for its timer; or it is put off now; or R2 stopped
 it.
 
-NOT PROVED: `text_fits` of `FinalOpenStream`, and what `put_off_unsent` rests on. -/
+NOT PROVED: what `put_off_unsent` rests on. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -59,7 +59,7 @@ theorem lost_text (stood : Stood codeOffsets s n state m g r) (rest : AtRest sta
         obtain rfl := Option.some.inj (pair.symm.trans (stood.sent_pair dialled entry is))
         exact (lost _ went (next ▸ carries.shows_first unit encodes source destination
           (congrArg isV6 four) ack rst full first)).elim
-    obtain ⟨_, refused⟩ := held_back4 stood dialled rst (FinalOpen.text_fits stood dialled four full held) held
+    obtain ⟨_, refused⟩ := held_back4 stood dialled rst (text_fits stood four) held
     obtain ⟨hop, went, no, lost⟩ := lost_hop stood rest four refused
     have past : (msOf clock : Rat) < w.val := by exact_mod_cast later
     have long : 0 < x.seg.segLen := Nat.lt_of_lt_of_le (List.length_pos_iff.mpr full) (by unfold Segment.segLen; omega)

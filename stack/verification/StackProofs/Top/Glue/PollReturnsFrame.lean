@@ -74,6 +74,12 @@ private theorem UpperBack.deliver_ip_packet (back : UpperBack above hosts f now)
     {v : V} {packet refusal} (run : deliver_ip_packet hosts ip (f u) now packet = ok (refusal, ip', v)) :
     ∃ u', deliver_ip_packet above ip u now packet = ok (refusal, ip', u') ∧ f u' = v := by
   unfold fictionet_stack.deliver_ip_packet at run ⊢
+  obtain ⟨_, ⟨ends, read, told⟩, run⟩ := StackEffect.RouteTold.of_run run
+  obtain ⟨u, first, rfl⟩ : ∃ next, StackEffect.RouteTold above ip now u next ∧ f next = _ := by
+    cases ends with
+    | true => obtain ⟨_, told, same⟩ := back.unblocked told; exact ⟨_, ⟨true, read, told⟩, same⟩
+    | false => exact ⟨u, ⟨false, read, rfl⟩, Library.ok_inj told⟩
+  rw [first.goes_on]
   obtain ⟨⟨answer, ip₁⟩, arrived, run⟩ := Library.bind_ok_inv run
   rw [arrived, Std.bind_ok]
   cases answer with
@@ -258,6 +264,13 @@ theorem PublicReached.deliver_frame_returns (reached : PublicReached p before m)
     obtain ⟨link, from_, _, joined⟩ := PublicPollAt.joined reached synced
       (clock := PublicAtMost p before.ifaceState.stack.last_now) ceiling initControl (heard := True)
     let start : p.Iface := { before.ifaceState with stack := { unlimitedStack before.ifaceState.stack with link } }
+    obtain ⟨_, _, rel⟩ : ∃ log events, m.base.link.Rel₁ link log events := by
+      obtain ⟨_, _, ⟨_, ⟨_, _, ⟨es, rel, _⟩, _⟩, _⟩, _⟩ := joined
+      exact ⟨_, _, rel.1.1.1⟩
+    obtain ⟨a, linkNext, linkRan, _⟩ := m.base.link.m₁.arrive before.ifaceState.stack.last_now { bytes := frame } rel
+    obtain ⟨heard, unblocked, _⟩ := reached.pollTables.unblocked
+    obtain ⟨told, first⟩ := FrameTold.of_returns (above := socketUpper p.tcp p.udp) (s := start.stack) linkRan ⟨heard, unblocked⟩
+    replace joined := first.keeps joined (publicJoined_told (public_udp_lawful_since p) joined)
     have spec := public_ip_law p
     obtain ⟨_, _, native, _⟩ :=
       chain_arrive (publicOuter_lessons spec cap (public_udp_lawful_since p)).toHeldLessons
@@ -266,13 +279,9 @@ theorem PublicReached.deliver_frame_returns (reached : PublicReached p before m)
         (fun _ _ _ inv here => ⟨(publicNet_hands reached.crossed.lower.linked).unlessoned _ _ _ inv here,
           fun _ => trivial⟩)
         before.ifaceState.stack.last_now rfl { bytes := frame } trivial joined
-    obtain ⟨_, _, rel⟩ : ∃ log events, m.base.link.Rel₁ link log events := by
-      obtain ⟨_, _, ⟨_, ⟨_, _, ⟨es, rel, _⟩, _⟩, _⟩, _⟩ := joined
-      exact ⟨_, _, rel.1.1.1⟩
-    obtain ⟨a, linkNext, linkRan, _⟩ := m.base.link.m₁.arrive before.ifaceState.stack.last_now { bytes := frame } rel
     obtain ⟨_, _, hosts⟩ := hosts_deliver_returns p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      p.udp.fictionet_layer_udpmemoryMemoryInst start.stack (socketTransports before.sockets) _ _ _ _ frame
-      ⟨a, linkNext, linkRan⟩ native
+      p.udp.fictionet_layer_udpmemoryMemoryInst start.stack (socketTransports before.sockets) _ _ _ _ _ frame
+      (first.read (socket_hosts_read p.storage.udpEntries start initControl).unblocked) native
     obtain ⟨set, whole⟩ := (sockets_back start initControl).deliver_frame hosts
     have free : ∃ next, Stack.deliver_frame (socketUpper p.tcp p.udp) (unlimitedStack before.ifaceState.stack) before.sockets
         frame = ok (next, set) := by

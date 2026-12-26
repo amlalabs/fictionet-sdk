@@ -49,8 +49,9 @@ theorem ArpCacheUnchanged.trans {s1 s2 s3 : ArrayLink}
     ArpCacheUnchanged s1 s3 :=
   ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
 
-/-- What `Link::new` sets and no call changes: the device's MTU and the room for directed broadcasts. -/
-def settingParts (s : ArrayLink) := (s.device_mtu, s.broadcasts_capacity)
+/-- What `Link::new` sets: the device's MTU, the room for directed broadcasts and the station's address, which
+`Link::set_hardware_addr` alone changes. -/
+def settingParts (s : ArrayLink) := (s.device_mtu, s.broadcasts_capacity, s.address)
 
 /-- The directed broadcasts of the interface, which only `Link::set_ipv4_broadcasts` changes. -/
 def broadcastParts (s : ArrayLink) := (s.ipv4_broadcasts, s.broadcasts_len)
@@ -92,6 +93,9 @@ theorem StepKept.held {a b : ArrayLink} {moved : Prop} (step : StepKept a b move
 
 theorem StepKept.broadcasts {a b : ArrayLink} {moved : Prop} (step : StepKept a b moved) : broadcastParts b = broadcastParts a :=
   congrArg (·.2) step.table.2.2.1
+
+theorem StepKept.station {a b : ArrayLink} {moved : Prop} (step : StepKept a b moved) : b.address = a.address :=
+  congrArg (·.1.2.2) step.held
 
 theorem StepKept.notices {a b : ArrayLink} {moved : Prop} (step : StepKept a b moved) : a.owed_up_len.val ≤ b.owed_up_len.val :=
   step.table.2.2.2.1
@@ -152,7 +156,7 @@ private theorem owed_step_kept {a b : ArrayLink} (keep : LinkRecord.Keeps [.owed
       Mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut a.owed = ok (places, back) ∧
         b.owed_len.val ≤ places.len.val) : StepKept a b := by
   refine ⟨⟨⟨keep.neighbours, keep.neighbours_used, keep.neighbour_hint⟩, by rw [keep.now],
-    by simp only [heldParts, settingParts, broadcastParts, keep.device_mtu, keep.broadcasts_capacity,
+    by simp only [heldParts, settingParts, broadcastParts, keep.device_mtu, keep.broadcasts_capacity, keep.address,
       keep.ipv4_broadcasts, keep.broadcasts_len], (congrArg (·.val) keep.owed_up_len).ge,
     .inr (by simp only [timerParts, addressParts, keep.addresses, keep.addresses_len, keep.arp_due])⟩, fun ready => ?_⟩
   have len : b.owed_len.val ≤ 8 := by
@@ -184,7 +188,7 @@ theorem owe_nd_step_kept {s s' : ArrayLink} {out : ndwire.NdOut} {b : Bool}
 theorem ask_at_step_kept {s s' : ArrayLink} {at_ : U64} (h : Link.ask_at Mem s at_ = ok s') : StepKept s s' True := by
   have keep := ask_at_keeps_parts Mem h
   refine ⟨⟨⟨keep.neighbours, keep.neighbours_used, keep.neighbour_hint⟩, by rw [keep.now],
-    by simp only [heldParts, settingParts, broadcastParts, keep.device_mtu, keep.broadcasts_capacity,
+    by simp only [heldParts, settingParts, broadcastParts, keep.device_mtu, keep.broadcasts_capacity, keep.address,
       keep.ipv4_broadcasts, keep.broadcasts_len], (congrArg (·.val) keep.owed_up_len).ge, .inl trivial⟩, fun ready => ready.unread ?_⟩
   simp only [readyParts, keep.nd, keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
 
@@ -192,7 +196,7 @@ theorem address4_step_kept {s s' : ArrayLink} {req : fictionet_interface_packets
     (h : Link.address4 Mem s req = ok s') : StepKept s s' True := by
   have keep := address4_keeps_parts Mem h
   refine ⟨⟨⟨keep.neighbours, keep.neighbours_used, keep.neighbour_hint⟩, by rw [keep.now],
-    by simp only [heldParts, settingParts, broadcastParts, keep.device_mtu, keep.broadcasts_capacity,
+    by simp only [heldParts, settingParts, broadcastParts, keep.device_mtu, keep.broadcasts_capacity, keep.address,
       keep.ipv4_broadcasts, keep.broadcasts_len], (congrArg (·.val) keep.owed_up_len).ge, .inl trivial⟩, fun ready => ?_⟩
   obtain ⟨start, len⟩ := address4_queue h ready.owed_start ready.owed_len
   have rest : LinkReady { s' with owed_start := s.owed_start, owed_len := s.owed_len } := ready.unread (by
@@ -251,7 +255,7 @@ theorem queue_up_step_kept {s s' : ArrayLink} {item : OwedUp} {limit : Usize} {b
     (h : Link.queue_up Mem s item limit = ok (b, s')) (places : LinkReady s → limit.val ≤ 32) : StepKept s s' := by
   have keep := queue_up_keeps_parts Mem h
   refine ⟨⟨queue_up_arp_unchanged h, by rw [keep.now],
-    by simp only [heldParts, settingParts, broadcastParts, keep.device_mtu, keep.broadcasts_capacity,
+    by simp only [heldParts, settingParts, broadcastParts, keep.device_mtu, keep.broadcasts_capacity, keep.address,
       keep.ipv4_broadcasts, keep.broadcasts_len], ?_,
     .inr (by simp only [timerParts, addressParts, keep.addresses, keep.addresses_len, keep.arp_due])⟩, fun ready => ?_⟩
   · cases (queue_up_effect Mem s item limit b s').mp h with

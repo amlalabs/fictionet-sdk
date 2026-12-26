@@ -82,7 +82,8 @@ private theorem PublicPollAt.tcp_placed (at_ : PublicPollAt p before model) {hos
       model.base.cookieKey model.base.mtu host (model.tcpLog ++ steps) (model.tcpEvents ++ items)) :
     SegmentsPlaced model.base.ipCfg model.base.linkCfg steps items [] [] := by
   have quiet := above_only_below above
-  refine at_.crossed.segments_placed (link := []) (ip := []) (udp := []) (by simpa using at_.crossed.lower.lower)
+  refine at_.crossed.segments_placed (Q := Unit) (A := Unit) (link := []) (ip := []) (udp := [])
+    (by simpa using at_.crossed.lower.lower)
     (by simpa using at_.crossed.ip) live.1.1 ⟨rfl, rfl⟩ ?_
     (.first items .nil (fun b here => by rw [quiet.1] at here; cases here) quiet.2)
     (fun _ here => (above _ here).elim) (.inl ⟨nofun, nofun⟩)

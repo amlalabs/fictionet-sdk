@@ -2,6 +2,7 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Effect.New
 import LinkLayer.Effect.Advance
 import LinkLayer.Top.Form.Setters.WithStationAddress
+import LinkLayer.Top.StationKept
 
 /-! # The station's Ethernet address as a setting that moves
 
@@ -18,7 +19,7 @@ open LinkLayerState
 
 set_option autoImplicit false
 
-open LinkLayerForm
+open LinkLayerForm LinkLayerTop
 
 namespace StackGlue.Poll
 /-- The source address of an Ethernet frame. -/
@@ -42,16 +43,6 @@ structure StationAddressReached (changes : List StationAddressChange) (frames : 
   written : ∀ frame ∈ frames, ∃ change, changes[frame.setting]? = some change ∧
     frameSource frame.octets = change.address.val
 
-/-- A call that keeps the address and does not turn the clock back. -/
-structure StationLater (before after : ArrayLink) : Prop where
-  address : after.address = before.address
-  now : before.now.val ≤ after.now.val
-
-theorem StationLater.refl (link : ArrayLink) : StationLater link link := ⟨rfl, Nat.le_refl _⟩
-
-theorem StationLater.trans {a b c : ArrayLink} (first : StationLater a b) (next : StationLater b c) :
-    StationLater a c := ⟨next.address.trans first.address, first.now.trans next.now⟩
-
 /-- The constructor's setting. -/
 theorem stationAddressReached_start (link : ArrayLink) :
     StationAddressReached [⟨link.now, link.address⟩] [] link where
@@ -74,7 +65,7 @@ theorem step (reached : StationAddressReached changes frames link) (later : Stat
     StationAddressReached changes frames next where
   current :=
     have ⟨earlier, last, same, address, made⟩ := reached.current
-    ⟨earlier, last, same, later.address.trans address, made.trans later.now⟩
+    ⟨earlier, last, same, later.1.trans address, made.trans later.2⟩
   written := reached.written
 
 /-- A frame with the address set now is one more frame of the last setting. -/

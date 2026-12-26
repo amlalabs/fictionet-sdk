@@ -1,3 +1,4 @@
+import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeUpper
 import StackProofs.Top.Glue.PollReceiveLoopRefine
 
@@ -39,6 +40,9 @@ private theorem ip_packet_aged (storage : UdpStorageLaws (memOf udp)) (entriesLa
     | none => cases (Library.ok_pair_inj run).2; exact first
     | some => pop run; cases (Library.ok_pair_inj run).2; exact first
   unfold deliver_ip_packet at run
+  obtain ⟨heard, told, run⟩ := StackEffect.RouteTold.of_run run
+  refine (told.keeps (P := fun next => UdpTableAged udp before.udp next.udp) (.refl _)
+    (udpSocketUnblocked_aged storage)).trans ?_
   obtain ⟨⟨act, _⟩, _, run⟩ := Library.bind_ok_inv run
   cases act with
   | Done =>
@@ -64,7 +68,7 @@ private theorem ip_packet_aged (storage : UdpStorageLaws (memOf udp)) (entriesLa
     obtain ⟨⟨mid, _⟩, handed, held⟩ := Library.bind_ok_inv held
     obtain ⟨⟨_, _⟩, read, held⟩ := Library.bind_ok_inv held
     pop held; cases (Library.ok_pair_inj held).2
-    have first : UdpTableAged udp before.udp mid.udp := by
+    have first : UdpTableAged udp heard.udp mid.udp := by
       cases record with
       | none => cases (Library.ok_pair_inj handed).1; exact .refl _
       | some =>

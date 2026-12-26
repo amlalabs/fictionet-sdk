@@ -1,3 +1,4 @@
+import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Effect.Sockets.RoomsEnded
 import StackProofs.Effect.Stack.DrainLinkUpLoop
 import StackProofs.Top.Glue.PollClosingSweepSettle
@@ -213,6 +214,8 @@ private theorem deliver_ip_packet (frame : TcpPhaseFrame tcp I) {i i' : StackDri
     (run : _root_.fictionet_stack.deliver_ip_packet (socketUpper tcp udp) i b tick p = ok (answer, i', a))
     (start : I b.tcp) : I a.tcp := by
   unfold _root_.fictionet_stack.deliver_ip_packet at run
+  obtain ⟨_, told, run⟩ := StackEffect.RouteTold.of_run run
+  replace start := told.keeps start (frame.unblocked · start)
   obtain ⟨⟨act, _⟩, _, run⟩ := Library.bind_ok_inv run
   cases act with
   | Done =>

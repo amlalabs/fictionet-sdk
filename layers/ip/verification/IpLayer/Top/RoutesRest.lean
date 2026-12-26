@@ -1,5 +1,5 @@
-import IpLayer.Effect.Ip.RouteEnds
 import IpLayer.Top.RecordHop4
+import IpLayer.Top.RouteEnds
 import IpLayer.Top.Wake
 
 /-! # Until when IP's static routes stay
@@ -47,7 +47,7 @@ theorem RoutesRest.back (goes : Ip.route_ends mem ip now = ok false)
   obtain ⟨table6, read6, is6⟩ := reads.routes6
   have stays {ends : U64} (listed : ends.val ∈ IpEffect.routeEnds ip.host table4 table6) (after : view.stored.val < ends.val)
       (rest : next.host.now.val < ends.val → u.val < ends.val) : u.val < ends.val := by
-    have later := IpEffect.route_ends_no read4 read6 goes listed (reads.stored ▸ after)
+    have later := route_ends_no read4 read6 goes listed (reads.stored ▸ after)
     rw [Machines.callNow_val] at later
     rw [reads.stored] at after
     have : ends.val ≤ U64.max := by scalar_tac

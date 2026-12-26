@@ -5,7 +5,9 @@ import StackProofs.Top.Accept.PollFrames
 import StackProofs.Top.Accept.StandsWith
 import StackProofs.Top.Accept.TcpNamesKept
 import StackProofs.Top.Accept.TcpReadable
+import StackProofs.Effect.Sockets.Unblocked
 import TcpLayer.Top.Calls.AnswerArrives
+import TcpLayer.Top.Join.HoldersSteps
 
 /-! # A dial while a poll takes its frames
 
@@ -87,6 +89,29 @@ theorem InPoll.dial_on (here : InPoll before m k at_ next) (reached : PublicReac
   rw [follows.tcpLog]
   exact on.step (.of_holders here.rows.holders) ((heard_le_frames reached here.reached follows _).trans few)
 
+/-- TCP as a segment in a poll finds it in the sockets `told`: that of `set`, or that told that it may try again. Its log is
+the same and it keeps its rows. -/
+structure Found (next : PublicModel p) (set told : p.Sockets) : Prop where
+  rel : TcpTop.TcpRel Memory p.storage.tcpLayer next.base.tcpCfg next.base.tcpKey next.base.cookieKey next.base.mtu
+    told.tcp.host next.tcpLog next.tcpEvents
+  rows : TcpLayerTopJoin.RunsKept Memory set.tcp.host told.tcp.host
+
+/-- So a frame's segment finds it. -/
+theorem InPoll.found (here : InPoll before m k at_ next) (synced : PublicSynced p at_ next) {frame : Slice U8}
+    {told : p.Sockets} (first : FrameTold (socketUpper p.tcp p.udp) at_.ifaceState.stack frame at_.sockets told) :
+    Found next at_.sockets told := by
+  have rel := tcp_synced here.reached synced
+  refine first.keeps ⟨rel, .refl _⟩ fun heard => ?_
+  obtain ⟨_, _, ran, -, rfl⟩ := StackEffect.socket_unblocked_ran heard
+  obtain ⟨_, again, after⟩ := TcpLayerTopJoin.tcp_meets_open_resolution_with_settle.unblocked rel
+  obtain rfl := Library.ok_inj (again.symm.trans ran)
+  exact ⟨after, .of_unblocked p.storage.tcpLayer ran⟩
+
+theorem Found.dial_on {set told : p.Sockets} (found : Found next set told)
+    (on : DialOn Memory set.tcp.host next.tcpLog nm pair n seq window) :
+    DialOn Memory told.tcp.host next.tcpLog nm pair n seq window := by
+  simpa using on.step (es := []) (k := 0) (.of_holders found.rows.holders) (by simp [project, toHostLog])
+
 /-- On bare IP Link hands up a packet in a poll that is no longer than the limits. -/
 theorem StandsWith.hands_bare (stands : StandsWith o s n before m g r) (ip : s.medium = .Ip) {frame : Slice U8}
     (fits : frame.val.length ≤ min g.limit.val s.mtu.val) (first : octet frame.val 0 = 0x45)
@@ -117,13 +142,14 @@ theorem StandsWith.brought (stands : StandsWith o s n before m g r) (finished : 
     (ran : RunStepOf call step) (dialled : d ∈ g.dials) (went : SynOf s.medium g d time seq window)
     (takes : TakesFrom step.addressing d) {frame packet : Slice U8} (up : LinkHands at_.ifaceState.stack frame packet)
     {whole : List U8} (cut : whole <+: packet.val) (intact : Intact d.toFlow whole) (header : octet whole 32 = 0x50)
-    (here : InPoll before m k at_ next) {stack : Stack p.R p.MB} {set : p.Sockets}
+    (here : InPoll before m k at_ next) (synced : PublicSynced p at_ next) {stack : Stack p.R p.MB} {set : p.Sockets}
     (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
-    ∃ x, TcpTop.Brought Memory next.base.mtu at_.sockets.tcp.host set.tcp.host d.toFlow.pair x ∧
-      x.bytes = segmentOf whole := by
+    ∃ told x, Found next at_.sockets told ∧
+      TcpTop.Brought Memory next.base.mtu told.tcp.host set.tcp.host d.toFlow.pair x ∧ x.bytes = segmentOf whole := by
   obtain ⟨_, inside, carries, -⟩ := went
   obtain ⟨away, single⟩ := stands.syns.to_host dialled inside carries intact.2.1
-  refine intact_brought here.reached up cut ?_ intact header away run
+  obtain ⟨told, first⟩ := FrameTold.of_run run
+  refine ⟨told, (intact_brought here.reached up cut ?_ intact header away first run).imp fun _ => ⟨here.found synced first, ·⟩⟩
   rw [here.nets, ← polled_context call finished, ← ran.shown.addressing_eq]
   exact intact_taken intact takes single
 
@@ -132,18 +158,18 @@ theorem StandsWith.answer_brought (stands : StandsWith o s n before m g r) (fini
     (ran : RunStepOf call step) (dialled : d ∈ g.dials)
     (went : SynOf s.medium g d time seq window) (takes : TakesFrom step.addressing d) {frame packet : Slice U8}
     (up : LinkHands at_.ifaceState.stack frame packet) {whole : List U8} (cut : whole <+: packet.val)
-    (answers : AnswersSyn d.toFlow seq theirs whole) (here : InPoll before m k at_ next)
+    (answers : AnswersSyn d.toFlow seq theirs whole) (here : InPoll before m k at_ next) (synced : PublicSynced p at_ next)
     {stack : Stack p.R p.MB} {set : p.Sockets}
     (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
-    ∃ x, TcpTop.Brought Memory next.base.mtu at_.sockets.tcp.host set.tcp.host d.toFlow.pair x ∧
-      x.bytes = segmentOf whole ∧ (TcpProtoSpec.parseHeader x.bytes).flags = .ofNat 18 ∧
-      (TcpProtoSpec.parseHeader x.bytes).ack = UInt32.ofNat seq + 1 := by
+    ∃ told x, Found next at_.sockets told ∧
+      TcpTop.Brought Memory next.base.mtu told.tcp.host set.tcp.host d.toFlow.pair x ∧ x.bytes = segmentOf whole ∧
+      (TcpProtoSpec.parseHeader x.bytes).flags = .ofNat 18 ∧ (TcpProtoSpec.parseHeader x.bytes).ack = UInt32.ofNat seq + 1 := by
   obtain ⟨intact, -, header, flags, -, acks⟩ := answers
-  obtain ⟨x, brought, bytes⟩ := stands.brought finished ran dialled went takes up cut intact header here run
+  obtain ⟨told, x, found, brought, bytes⟩ := stands.brought finished ran dialled went takes up cut intact header here synced run
   obtain ⟨flagsIs, -, ackIs, -⟩ := header_segmentOf whole
   rw [flags] at flagsIs
   rw [acks, ofNat_next] at ackIs
-  exact ⟨x, brought, bytes, bytes ▸ flagsIs, bytes ▸ ackIs⟩
+  exact ⟨told, x, found, brought, bytes, bytes ▸ flagsIs, bytes ▸ ackIs⟩
 
 /-- **The first frame since a dial, the answer to its SYN.** -/
 theorem StandsWith.answer_taken (stands : StandsWith o s n before m g r) (finished : FinishesPoll (shownBy call))
@@ -154,12 +180,13 @@ theorem StandsWith.answer_taken (stands : StandsWith o s n before m g r) (finish
     {stack : Stack p.R p.MB} {set : p.Sockets}
     (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
     NameAnswered Memory set.tcp.host d.nm (2 ^ 32 + theirs) (2 ^ 32 + theirs + 1 + window) (word whole 34) := by
-  obtain ⟨x, brought, bytes, flags, acks⟩ := stands.answer_brought finished ran dialled went takes up cut answers here run
+  obtain ⟨_, x, found, brought, bytes, flags, acks⟩ :=
+    stands.answer_brought finished ran dialled went takes up cut answers here synced run
   obtain ⟨-, length, -, -, rfl, -⟩ := answers
   obtain ⟨-, seqIs, -, windowIs⟩ := header_segmentOf whole
   rw [← bytes] at seqIs windowIs
-  have answered := TcpTop.answer_arrives (tcp_synced here.reached synced)
-    (here.dial_on stands.reached (stands.dial_on dialled went (none_ ▸ Nat.le_refl 0))) brought
+  have answered := TcpTop.answer_arrives found.rel
+    (found.dial_on (here.dial_on stands.reached (stands.dial_on dialled went (none_ ▸ Nat.le_refl 0)))) brought
     (by rw [bytes]; simp [length]) flags acks
   rwa [seqIs, UInt32.toNat_ofNat_of_lt' (long_lt ..), windowIs, UInt16.toNat_ofNat_of_lt' (word_lt ..)] at answered
 
