@@ -93,6 +93,14 @@ theorem aux_gen_set_keeps_count {g g' : U64} {active : Bool}
   unfold facade.needs_config_sync at read
   simpa only [aux_gen_bit_ok, Std.bind_ok, lift, ok.injEq, bne_self_eq_false, bne_eq_false_iff_eq] using read
 
+/-- A socket set in step stays so while its count stays. -/
+theorem needs_config_sync_of_count {before after stackGen : U64} (inStep : facade.needs_config_sync before stackGen = ok false)
+    (count : after &&& ~~~9223372036854775808#u64 = before &&& ~~~9223372036854775808#u64) :
+    facade.needs_config_sync after stackGen = ok false := by
+  unfold facade.needs_config_sync at inStep ⊢
+  simp only [aux_gen_bit_ok, Std.bind_ok, lift] at inStep ⊢
+  rwa [count]
+
 /-- Clearing the flag of a marked count changes nothing. -/
 theorem aux_gen_set_marked {g : U64} (marked : StackConfigGenMarked g) :
     facade.aux_gen_set g false = ok g := by

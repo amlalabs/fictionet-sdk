@@ -170,13 +170,7 @@ theorem SocketsInStep.refresh {a : Stack R MB} {active : Bool} (held : SocketsIn
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, set, run⟩ := Library.bind_ok_inv run
   cases (Library.ok_pair_inj run).2
-  refine ⟨held.marked, ?_⟩
-  have count := aux_gen_set_keeps_count set
-  have has := held.has
-  unfold facade.needs_config_sync at has ⊢
-  simp only [aux_gen_bit_ok, Std.bind_ok, lift] at has ⊢
-  rw [count]
-  exact has
+  exact ⟨held.marked, needs_config_sync_of_count held.has (aux_gen_set_keeps_count set)⟩
 
 end Sockets
 

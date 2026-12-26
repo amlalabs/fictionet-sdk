@@ -125,6 +125,14 @@ theorem call {config key cookieKey deviceMtu l h question answer}
   obtain ⟨_, _, base, _⟩ := rel
   exact put.kept (settle_call_kept base run noEcn)
 
+omit put in
+/-- What TCP put off, it put off no later than its clock. -/
+theorem past_clock {config key cookieKey deviceMtu l h} (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (put : PutOffOnly mem t Q s) {t' : Nat} {Q' : fictionet_proto_tcp.segment.Network → U8 → Prop}
+    (past : s.clock.val < t') : PutOffOnly mem t' Q' s := by
+  obtain ⟨_, _, base, _⟩ := rel
+  exact put.earlier fun on => (base.clock_inv.deferred_clock on).trans_lt past
+
 #print axioms arrive
 #print axioms pull
 #print axioms settle
@@ -137,6 +145,7 @@ theorem call {config key cookieKey deviceMtu l h question answer}
 #print axioms unsent
 #print axioms send_in_place
 #print axioms consume_in_place
+#print axioms past_clock
 #print axioms of_rows_held
 #print axioms of_rows_agree
 #print axioms call

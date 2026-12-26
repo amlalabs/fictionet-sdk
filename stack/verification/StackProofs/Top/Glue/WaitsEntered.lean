@@ -23,11 +23,32 @@ structure WaitsStand (Waits : Stack p.R p.MB → p.Sockets → Prop) (a : Stack 
   inStep : facade.needs_config_sync ss.config_gen a.config_gen = ok false ∨
     ss.config_gen &&& ~~~9223372036854775808#u64 = 0#u64
 
+namespace WaitsStand
+
+variable {a b : Stack p.R p.MB} {ss after : p.Sockets} (stands : WaitsStand Waits a ss)
+
+include stands
+
+theorem same : WaitsEntered Waits a ss := ⟨stands.marked, ⟨a, stands.waits⟩, .inl stands.waits⟩
+
+/-- The stack does something untold, and counts no new configuration. -/
+theorem untold (kept : WaitsCarried p Waits) (untold : Untold a b) (count : b.config_gen = a.config_gen) :
+    WaitsStand Waits b ss :=
+  ⟨count ▸ stands.marked, kept.untold stands.waits untold, count ▸ stands.inStep⟩
+
+/-- A call on the sockets keeps their count. -/
+theorem sockets (waits : Waits a after)
+    (count : after.config_gen &&& ~~~9223372036854775808#u64 = ss.config_gen &&& ~~~9223372036854775808#u64) :
+    WaitsStand Waits a after :=
+  ⟨stands.marked, waits, stands.inStep.imp (needs_config_sync_of_count · count) count.trans⟩
+
 /-- The stack counted a new configuration: the sockets take it next. -/
-theorem WaitsStand.counted {a b : Stack p.R p.MB} {ss : p.Sockets} (stands : WaitsStand Waits a ss)
-    (marked : StackConfigGenMarked b.config_gen) (changed : b.config_gen ≠ a.config_gen) : WaitsEntered Waits b ss :=
+theorem counted (marked : StackConfigGenMarked b.config_gen) (changed : b.config_gen ≠ a.config_gen) :
+    WaitsEntered Waits b ss :=
   ⟨marked, ⟨a, stands.waits⟩, .inr (stands.inStep.elim (needs_config_sync_of_changed · changed)
     (cold_config_gen_needs_sync · marked |>.2.2))⟩
+
+end WaitsStand
 
 /-- `sync_sockets` tells the sockets, or they were in step. -/
 theorem WaitsCarried.told_all (kept : WaitsCarried p Waits) {s : p.Iface} {ss told : p.Sockets}
