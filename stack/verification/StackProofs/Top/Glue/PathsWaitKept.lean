@@ -32,7 +32,7 @@ theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsWait p) where
   udp here _ waits ran := by
     unfold PathsWait SegmentsPutOff
     rw [udp_step_keeps_tcp _ _ _ _ ran]
-    exact waits.untold (.udp_step here.choose_spec.2.ready.lower ran)
+    exact waits.untold (.udp_step here.choose_spec.1.lower.ready ran)
 
 /-- The calls of the application on TCP's table put nothing off. -/
 theorem TcpHostRan.keeps_put_off {t : Nat} {Q : fictionet_proto_tcp.segment.Network → U8 → Prop} {mem laws deviceMtu opens now}
