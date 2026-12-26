@@ -302,10 +302,11 @@ fn host_a(da: &mut Pipe) -> OwnedNet {
 fn icmp_error_poll_at_while_arp_pending() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mut a = host_a(&mut da);
-    let t = Instant::from_millis(5);
+    let t = Instant::from_micros(5_237);
     da.rx.borrow_mut().push_back(udp_to_a(40200));
     let _ = a.poll(t, &mut da);
     assert_eq!(db.rx.borrow().len(), 1, "first poll sends ARP request");
+    assert_eq!(super::ninth_lookup::asked_for(&db.rx.borrow()[0]), Some(2));
     let at0 = a.poll_at(t);
     assert!(
         at0.is_some_and(|w| w > t),
@@ -324,6 +325,16 @@ fn icmp_error_poll_at_while_arp_pending() {
         at1.is_some_and(|w| w > t1),
         "poll_at must stay in the future a millisecond later, got {at1:?} at {t1:?}"
     );
+
+    let retry = Instant::from_millis(1005);
+    assert_eq!(at0, Some(retry));
+    assert_eq!(at1, Some(retry));
+    let before = Instant::from_micros(retry.total_micros() - 1);
+    let _ = a.poll(before, &mut da);
+    assert_eq!(db.rx.borrow().len(), 1, "no request before {retry:?}");
+    let _ = a.poll(retry, &mut da);
+    assert_eq!(db.rx.borrow().len(), 2, "retry at {retry:?}");
+    assert_eq!(super::ninth_lookup::asked_for(&db.rx.borrow()[1]), Some(2));
 }
 
 /// Once ARP resolves, the parked Port Unreachable goes out on the next poll.

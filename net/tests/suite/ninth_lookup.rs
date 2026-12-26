@@ -453,8 +453,25 @@ fn an_echo_reply_to_a_ninth_host_waits_for_a_place() {
     w.send_all();
     w.poll(5000);
     w.port.rx.push_back(echo_request());
-    w.run(5000, 14_000);
-    assert_eq!(times(&w.asked, FIRST + 8).first(), Some(&8000));
+    let peer = FIRST + 8;
+    for ms in [5000, 6000, 7000] {
+        w.poll(ms);
+        assert!(times(&w.asked, peer).is_empty(), "at {ms} ms");
+        let due = t(ms + 1000);
+        for now in [t(ms), Instant::from_micros(ms * 1000 + 237)] {
+            let wake = w.net.poll_at(now);
+            assert!(
+                wake.is_some_and(|at| at < t(ms + 1001)),
+                "{now:?}: {wake:?}"
+            );
+        }
+
+        let before = Instant::from_micros(due.total_micros() - 1);
+        w.net.poll(before, &mut w.port);
+        assert!(!w.port.sent.iter().any(|f| asked_for(f) == Some(peer)));
+    }
+    w.run(8000, 14_000);
+    assert_eq!(times(&w.asked, peer).first(), Some(&8000));
 }
 
 /// The eight hosts answer; the ninth's request still waits for a place whose

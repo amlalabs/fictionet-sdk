@@ -12,14 +12,16 @@ namespace StackEffect
 
 variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
 
-/-- The device took no frame. The text TCP holds back waits from `now`, when TCP has a segment for this poll. -/
+/-- The device took no frame. When TCP has a segment for this poll, the text it holds back waits from `now`,
+its due timers run, and the table is marked touched so the end of the poll settles any closed row. -/
 def heldTextWaits (tcp : sockets.TcpMemory TM TE B G C O) (now : U64)
     (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) :
     Result (sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) := do
   let due ← sockets.tcp.TcpSockets.egress_due tcp set.tcp now
   if due then do
-    let host ← fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host now
-    ok { set with tcp := { set.tcp with host } }
+    let held ← fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host now
+    let host ← fictionet_layer_tcp.Tcp.run_timers tcp.fictionet_layer_tcpmemoryMemoryInst held now
+    ok { set with tcp := { set.tcp with host, touched := true } }
   else ok set
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -34,19 +36,22 @@ theorem full_eq (s : iface.InterfaceOf R MB) (set : sockets.SocketSet TM UM TE B
   refine congrArg (Std.bind _) (funext fun due => ?_)
   cases due <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, Std.bind_assoc]
 
-/-- The sockets stay before TCP's deadline, or the deadline was over and its call ran on its host. -/
+/-- The sockets stay before TCP's deadline, or the deadline was over, TCP's two calls ran on its host,
+and the table is marked touched. -/
 theorem heldTextWaits_cases {now : U64} {set out : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (run : heldTextWaits tcp now set = ok out) :
-    now < set.tcp.due_at ∧ set = out ∨ set.tcp.due_at ≤ now ∧ ∃ host,
-      fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host now = ok host ∧
-      { set with tcp := { set.tcp with host } } = out := by
+    now < set.tcp.due_at ∧ set = out ∨ set.tcp.due_at ≤ now ∧ ∃ held host,
+      fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host now = ok held ∧
+      fictionet_layer_tcp.Tcp.run_timers tcp.fictionet_layer_tcpmemoryMemoryInst held now = ok host ∧
+      { set with tcp := { set.tcp with host, touched := true } } = out := by
   obtain ⟨due, asked, run⟩ := Library.bind_ok_inv run
   unfold sockets.tcp.TcpSockets.egress_due at asked
   obtain rfl := Library.ok_inj asked
   split at run
   · rename_i over
-    obtain ⟨host, waits, run⟩ := Library.bind_ok_inv run
-    exact .inr ⟨of_decide_eq_true over, host, waits, Library.ok_inj run⟩
+    obtain ⟨held, waits, run⟩ := Library.bind_ok_inv run
+    obtain ⟨host, timers, run⟩ := Library.bind_ok_inv run
+    exact .inr ⟨of_decide_eq_true over, held, host, waits, timers, Library.ok_inj run⟩
   · rename_i early
     exact .inl ⟨by simpa using early, Library.ok_inj run⟩
 

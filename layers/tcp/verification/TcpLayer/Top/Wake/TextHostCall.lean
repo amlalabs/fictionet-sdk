@@ -48,8 +48,10 @@ private theorem setting_kept {mark : Bool} {iR iM eR eM} {old row : conn.Conn Bf
       setting ordered
     obtain rfl := Library.ok_inj (shaped.symm.trans applied)
     exact .trans { kept := .of_clock later } (.of_setting kept)
+  have moved : SameSend row { row with incarnation.send_cold.ts_offset := ts_offset } :=
+    { kept := fun _ waits => waits.of_frame id }
   exact ⟨fun ordered => (kept ordered).resting.called ordered, fun ordered =>
-    ((kept ordered).trans { kept := fun _ waits => waits.of_frame id }).resting.called ordered⟩
+    ((kept ordered).trans moved).resting.called ordered⟩
 
 /-- A SEND, at the time of the call. -/
 theorem send_kept {mark : Bool} {iR iM eR eM} {old : conn.Conn Bf Rn} {at_ : U64} {count urgent answer}
@@ -96,12 +98,13 @@ private theorem host_call_kept (laws : TcpStorageLaws mem) {call answer}
     cases o with
     | none =>
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact .of_named_mut (R := Called s'.text_untimed) laws .refl named none fun _ _ found => by cases found
+      exact .of_named_mut (R := Called _) laws .refl named none fun _ _ found => by cases found
     | some =>
-      obtain ⟨_, released, run⟩ := Library.bind_ok_inv run
+      obtain ⟨next, released, run⟩ := Library.bind_ok_inv run
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      have kept := RowsRel.of_named_mut (R := Called s'.text_untimed) laws .refl named (some _) fun _ _ found next _ => by
-        cases found; cases next; exact (Resting.of_release released).called
+      have kept := RowsRel.of_named_mut (R := Called (restore (some next)).text_untimed) laws .refl named (some next)
+        fun _ _ found same => by
+          cases found; cases same; exact (Resting.of_release released).called
       exact ⟨kept.back, kept.forth, kept.count⟩
 
 private theorem settle_kept (laws : TcpStorageLaws mem)
@@ -132,7 +135,7 @@ theorem call_kept (laws : TcpStorageLaws mem)
     obtain ⟨⟨_, _⟩, pull, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
     exact (RowsRel.of_pull laws pull).mono fun _ _ _ ⟨_, same⟩ => by
-      subst same; exact (SameSend.resting { kept := fun _ waits => waits.of_frame id }).called
+      subst same; exact Resting.called (SameSend.resting { kept := fun _ waits => waits.of_frame id })
   | .inl (call, data) =>
     obtain ⟨⟨_, _⟩, inner, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run

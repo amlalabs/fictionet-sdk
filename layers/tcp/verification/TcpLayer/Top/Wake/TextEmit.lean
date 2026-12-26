@@ -91,8 +91,8 @@ private theorem unsent_rows (rel : TcpRel mem laws config key cookieKey deviceMt
     RowsRel mem (fun _ => Resting) s s' := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨_, _, _, again, chose⟩ := tcp_prepare_keeps now base
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans prep)
-  by_cases off : TcpEffect.PutsOff _ why
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (prep.symm.trans again)
+  by_cases off : TcpEffect.PutsOff s why
   · exact (deferred_rows laws chose.toRel.clock_inv.row_now_le
       ((TcpEffect.Tcp.layer_unsent_puts_off off).symm.trans run)).mono fun _ _ _ => SameSend.resting
   have refused := RowsRel.of_unsent_sent off base.toRel prep chose.toRel run
@@ -104,7 +104,8 @@ private theorem unsent_rows (rel : TcpRel mem laws config key cookieKey deviceMt
     · have chosen := ChosenRow.of_prepare now hd i base.toRel prep selected chose.toRel old slot
       have marked : SameSend sent { marks.row sent with incarnation.wait_v6 := 0#u64 } :=
         { kept := fun _ waits => waits.of_frame id }
-      exact ((chosen.resting chose.toRel native).trans marked.resting).trans (.of_refused (chosen.ordered chose.toRel native))
+      have ordered := chosen.ordered chose.toRel native
+      exact ((chosen.resting chose.toRel native).trans marked.resting).trans (Resting.of_refused ordered)
   exact ⟨fun i row slot => (refused.back i row slot).imp fun _ prior => ⟨prior.1, one prior.1 prior.2⟩,
     fun i old slot => (refused.forth i old slot).imp fun _ next => ⟨next.1, one slot next.2⟩, refused.count⟩
 

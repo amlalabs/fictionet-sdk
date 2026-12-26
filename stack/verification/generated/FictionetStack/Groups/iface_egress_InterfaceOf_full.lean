@@ -63,7 +63,11 @@ def iface.egress.InterfaceOf.full
       fictionet_layer_tcp.Tcp.run_timers
         socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst t now
     ok ((changed, false),
-      { socket_set with tcp := { socket_set.tcp with host := t1 } })
+      {
+        socket_set
+          with
+          tcp := { socket_set.tcp with host := t1, touched := true }
+      })
   else ok ((changed, false), socket_set)
 
 end fictionet_stack

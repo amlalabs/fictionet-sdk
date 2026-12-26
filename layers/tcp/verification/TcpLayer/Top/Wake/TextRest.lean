@@ -5,7 +5,8 @@ import TcpLayer.Top.Wake.TextWaited
 
 A host at rest owes no text, so the persist timer runs for the text that waits, a row put off too. -/
 
-open TcpLayerTopJoin
+open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open TcpLayerTopInv TcpLayerTopJoin
 
 set_option autoImplicit false
 
@@ -21,7 +22,7 @@ theorem TextSince.of_rest (rel : TcpRel mem laws config key cookieKey deviceMtu 
   obtain ⟨cs, reads, named, c, _, _, -, now_, live, ⟨option, first, took⟩, stood⟩ := waited
   rw [List.append_nil] at reads named now_
   refine (text_since_or_owed rel reads named now_ live first took stood.now).resolve_right
-    fun ⟨i, row, slot, -, open_, -, -, owes, -⟩ => ?_
+    fun ⟨i, row, slot, _, open_, _, _, owes, _⟩ => ?_
   rcases (rests.rows i row slot).1 with idle | ⟨closed, -⟩
   · exact nomatch owes.symm.trans idle
   · exact open_ closed
