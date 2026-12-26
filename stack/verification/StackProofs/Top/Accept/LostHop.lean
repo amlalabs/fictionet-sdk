@@ -65,6 +65,4 @@ theorem lost_hop (stood : Stood codeOffsets s n state m g r) (rest : AtRest stat
   · exact congrArg RfcFormIpReading.ipAddrOf (tcpToAddr_inj source)
   · exact congrArg RfcFormIpReading.ipAddrOf (tcpToAddr_inj destination)
 
-#print axioms lost_hop
-
 end StackAccept
