@@ -146,19 +146,21 @@ private theorem end_slot_work {before after : StackEffect.StackIp R MB} {at_ : U
       new.phase.isActive = false := by
     unfold reasm.Reassembly.free at freed
     iterate 3 obtain ⟨_, _, freed⟩ := Library.bind_ok_inv freed
-    obtain ⟨⟨_, _⟩, taken, freed⟩ := Library.bind_ok_inv freed
+    obtain ⟨⟨places, back⟩, taken, freed⟩ := Library.bind_ok_inv freed
     simp only [Std.uncurry_apply_pair] at freed
-    obtain ⟨⟨_, _⟩, index, counts⟩ := Library.bind_ok_inv freed
+    obtain ⟨⟨slotVal, idxBack⟩, index, counts⟩ := Library.bind_ok_inv freed
     simp only [Std.uncurry_apply_pair] at counts
     change Array.Insts.CoreConvertAsMutSlice.as_mut before.reasm.slots = _ at taken
-    obtain ⟨⟨places, back⟩, mutable, vals, _, wrote⟩ :=
+    obtain ⟨⟨places', back'⟩, mutable, vals, _, wrote⟩ :=
       Library.ok_of_spec (Array.Insts.CoreConvertAsMutSlice.as_mut.spec before.reasm.slots)
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (taken.symm.trans mutable))
-    have inBounds : at_.val < places.length := by
+    rw [mutable, ok.injEq, Prod.mk.injEq] at taken
+    rcases taken with ⟨rfl, rfl⟩
+    have inBounds : at_.val < places'.length := by
       rw [Slice.length, vals]; exact (List.getElem?_eq_some_iff.mp read).1
-    obtain ⟨⟨_, idxBack⟩, indexed, _, idxWrote⟩ :=
-      Library.ok_of_spec (Slice.index_mut_usize_spec places at_ inBounds)
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (index.symm.trans indexed))
+    obtain ⟨⟨slotVal', idxBack'⟩, indexed, _, idxWrote⟩ :=
+      Library.ok_of_spec (Slice.index_mut_usize_spec places' at_ inBounds)
+    rw [indexed, ok.injEq, Prod.mk.injEq] at index
+    rcases index with ⟨rfl, rfl⟩
     rw [recount_slots counts]
     refine ⟨_, (wrote _ ?_).trans ?_, rfl⟩
     · simpa [Slice.length, idxWrote, Slice.set, Slice.setAtNat, Slice.from_val, vals] using before.reasm.slots.property
