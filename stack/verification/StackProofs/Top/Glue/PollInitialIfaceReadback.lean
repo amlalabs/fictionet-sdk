@@ -345,7 +345,7 @@ theorem stack_new_initial_parts {R MB : Usize}
         obtain ⟨_, hc0Call, hconf⟩ := bindOk hconf
         rw [hc0, ok.injEq] at hc0Call
         rcases hc0Call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         obtain ⟨_, keptCall, hconf⟩ := bindOk hconf
         cases Library.ok_inj (keptCall.symm.trans (StackEffect.kept_addrs4_none (link := link1) hlAlen _ _))
         have hv4Id : ({ ip.host with v4_len := 0#usize } : ArrayIpHost R MB) = ip.host := by
