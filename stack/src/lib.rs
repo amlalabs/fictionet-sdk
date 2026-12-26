@@ -1136,9 +1136,10 @@ fn answer_ip_refusal<const R: usize, const MB: usize>(
 ///
 /// A record IP hands up goes to `upper`, whose refusal IP answers; a
 /// transport learns a path only from an ICMP error, so only after one is
-/// IP told what it learned. When IP takes the packet itself, the
-/// transports may send what waited (`Upper::unblocked`). IP's refusal is
-/// the link's to answer, and is answered.
+/// IP told what it learned. When a route ends by the packet's time, and
+/// when IP takes the packet itself, the transports may send what waited
+/// (`Upper::unblocked`). IP's refusal is the link's to answer, and is
+/// answered.
 #[allow(
     clippy::inline_always,
     reason = "keeps IP and transport arrival fused into one pass per frame"
@@ -1150,6 +1151,9 @@ fn deliver_ip_packet<U: Upper, const R: usize, const MB: usize>(
     now: u64,
     packet: fictionet_interface_packets::ToIp<&[u8]>,
 ) -> Option<fictionet_interface_packets::Taken> {
+    if ip.route_ends(now) {
+        upper.unblocked();
+    }
     match ip.arrive(now, packet) {
         Arrival::Up(handed) => {
             let error = is_error(&handed);

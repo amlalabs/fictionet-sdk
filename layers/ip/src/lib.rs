@@ -2107,6 +2107,17 @@ impl<M: Memory> Ip<M> {
         })
     }
 
+    /// Whether a static route ends after IP's clock and by `now`: a call at
+    /// `now` takes the clock past its end.
+    #[must_use]
+    #[inline]
+    pub fn route_ends(&self, now: u64) -> bool {
+        let now = call_time(now);
+        (self.host.routes4_len | self.host.routes6_len) != 0
+            && now > self.host.now
+            && self.host.route_end() <= now
+    }
+
     /// Whether a message is owed that waits for nothing, so `prepare` at
     /// `now` offers it. After a `prepare` whose offer was dropped as
     /// `unsent`, this is whether another message is behind it.
