@@ -1,5 +1,6 @@
 import IpLayer.Top.Multicast.IgmpPacketRead
 import IpLayer.Top.Multicast.WriteMldPacket
+import IpLayer.Top.Routed.Reasons6
 import IpLayer.Top.Runs.OwedFamily
 
 /-! # Along a run an owed IPv6 message goes to an IPv6 station
@@ -223,7 +224,7 @@ theorem Hops6.step (hops : Hops6 st) (step : IpNativeRoutedStep c₀ st e st')
       · cases member
       · exact carries4Reply_packet carries f member
     | configuredReconfig6 =>
-      obtain ⟨-, -, router, cases_⟩ := step
+      obtain ⟨-, -, -, router, cases_⟩ := step
       rcases cases_ with ⟨_, -, rfl⟩ | ⟨_, -, rfl⟩ <;>
         exact ⟨fun g named => routerOf_length (router ▸ named),
           cached hops.routes fun _ inside _ => (List.mem_filter.mp inside).1, recheck_six hops.owed⟩
