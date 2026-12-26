@@ -70,7 +70,7 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
       Apply6Post s address after1 actions s' ∧
       (Machines.Rfc.Runs (fun x => x = q_base) (_root_.Link.Calls.Step c) es q' ∨
         Apply6Refusal c s q address after1 m s' es q') ∧
-      (∀ e ∈ es, Apply6SilentEvent c s q address actions.solicit e) ∧
+      (∀ e ∈ es, Apply6SilentEvent c s address actions.solicit e) ∧
       ((∀ en, after1 = some en → en.reach = .Incomplete → ∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨
         (∃ cl a, e = .evict s.now.val cl a)) ∧
        (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a)) ∧

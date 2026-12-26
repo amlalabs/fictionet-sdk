@@ -69,8 +69,8 @@ theorem not_overdue_until (si : SimInv c dom rdom q t) (answered : q.nd.owedNa =
   have timer {z} (there : z ∈ simDeadlines dom q.nd) : next ≤ z := first z (List.mem_append_left _ there)
   rintro ⟨-, ⟨a, d, tests, wait⟩ | ⟨a, en, found, wait⟩ | ⟨a, act, owed, sends, late, -⟩ | ⟨s, member, -⟩ |
     ⟨a, d, listed, late⟩⟩
-  · obtain ⟨o, held, rfl, tests⟩ := si.mem_of_test tests
-    have due := timer (test_deadline held tests)
+  · obtain ⟨o, held, rfl, status⟩ := si.mem_of_test tests
+    have due := timer (test_deadline held status)
     rcases wait with ⟨unsent, late, -⟩ | ⟨sent, late⟩
     · rw [dadDue, ite_eq_left (by rw [si.transmits_one] at unsent; omega)] at due
       omega
@@ -101,7 +101,8 @@ theorem sim_fires (hroom : ∀ k, c.resolutionOwedUp = some k → 0 < k) (si : S
     | tentative d =>
       simp only [tests, Option.some.injEq, dadDue] at timer
       split at timer
-      · obtain ⟨e, q', post⟩ := sim_step_dadNs si le_rfl settled held tests ‹_› (by omega)
+      · obtain ⟨e, q', post⟩ := sim_step_dadNs si le_rfl settled held tests ‹_›
+          ((le_max_left _ _).trans (timer.le.trans passed))
         exact ⟨_, q', .of_step post.step post.routers_eq post.own post.from_time post.sim_inv post.rank_lt⟩
       · have few := si.dad_inv o held d tests
         obtain ⟨q', post⟩ := sim_step_dadEnd si le_rfl settled held tests (by omega) (by omega)

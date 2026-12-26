@@ -63,7 +63,7 @@ theorem MakesRoom.keeps {c : _root_.Link.Calls.Config} {s : ArrayLink} {address 
     exact ⟨rfl, rfl, rfl, by simp [_root_.Link.Calls.NdState.setEntry], rfl⟩
 
 /-- Silent events that `apply6` may emit after its base transition. -/
-def Apply6SilentEvent (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
+def Apply6SilentEvent (c : _root_.Link.Calls.Config) (s : ArrayLink)
     (address : U128) (solicit : nd.Solicit) (e : _root_.Link.Calls.Ev) : Prop :=
   SilentAt c s.now.val e ∧
   (MakesRoom s address solicit e ∨
@@ -104,7 +104,7 @@ theorem apply6_runs_keep_serial {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q base final : _root_.Link.Calls.State} {address : U128}
     {solicit : nd.Solicit} {es : List _root_.Link.Calls.Ev}
     (runs : Machines.Rfc.Runs (fun state => state = base) (_root_.Link.Calls.Step c) es final)
-    (silent : ∀ e ∈ es, Apply6SilentEvent c s q address solicit e) :
+    (silent : ∀ e ∈ es, Apply6SilentEvent c s address solicit e) :
     final.nd.resolutionSerial = base.nd.resolutionSerial := by
   apply runs_preserve_field (fun state => state.nd.resolutionSerial) runs
   intro e member _ _ step

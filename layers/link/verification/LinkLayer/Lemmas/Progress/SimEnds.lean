@@ -62,24 +62,9 @@ theorem sim_step_nsEnds (si : SimInv c dom rdom q t) (answered : q.nd.owedNa = [
     simp [q', _root_.Link.Calls.NdState.setEntry, other]
   have owes : ∀ x act', (x, act') ∈ q'.nd.owedNs ↔ (x, act') ∈ q.nd.owedNs ∧ x ≠ a := fun x act' => by
     simp [q', _root_.Link.Calls.NdState.setEntry]
-  have noneOwed : ∀ s, s ∉ q'.nd.owedNa := fun s there => by
-    have there : s ∈ q.nd.owedNa := there
-    rw [answered] at there; cases there
-  have settled : ¬ Late c q'.nd t := by
-    rintro ⟨-, dad | ⟨x, en', there, wait⟩ | ⟨x, act', owed', late⟩ | ⟨s, member, -⟩ | routers⟩
-    · exact si.not_overdue ⟨si.ipv6_enabled, .inl dad⟩
-    · obtain ⟨other, there⟩ := held there
-      rw [since x other, owes, owes] at wait
-      exact si.not_overdue ⟨si.ipv6_enabled, .inr (.inl ⟨x, en', there, wait.imp_right fun ⟨reach, multi, uni, late⟩ =>
-        ⟨reach, fun h => multi ⟨h, other⟩, fun h => uni ⟨h, other⟩, late⟩⟩)⟩
-    · obtain ⟨owed', other⟩ := (owes x act').mp owed'
-      rw [since x other] at late
-      exact si.not_overdue ⟨si.ipv6_enabled, .inr (.inr (.inl ⟨x, act', owed', late⟩))⟩
-    · exact noneOwed s member
-    · exact si.not_overdue ⟨si.ipv6_enabled, .inr (.inr (.inr (.inr routers)))⟩
   have inv : SimInv c dom rdom q' t :=
     { dom_nodup := si.dom_nodup, dom_valid := si.dom_valid, arp_owed_nil := si.arp_owed_nil
-      clock_le := le_refl _, ipv6_enabled := si.ipv6_enabled, missed_false := rfl, not_overdue := settled
+      clock_le := le_refl _, ipv6_enabled := si.ipv6_enabled, missed_false := rfl, not_overdue := fun late => si.not_overdue (overdue_after_collect late)
       transmits_one := si.transmits_one, bareIp_false := si.bareIp_false, mtu_bounds := si.mtu_bounds
       own_nodup := si.own_nodup, own_valid := si.own_valid, dad_inv := si.dad_inv
       cache_dom := fun x en' there => si.cache_dom x en' (held there).2
@@ -91,7 +76,7 @@ theorem sim_step_nsEnds (si : SimInv c dom rdom q t) (answered : q.nd.owedNa = [
         obtain ⟨there, other⟩ := (owes x act').mp there
         rw [sent x other, cached, ite_eq_right other]
         exact si.owedNs_inv x act' there
-      owedNa_inv := fun s member => absurd member (noneOwed s)
+      owedNa_inv := fun s member => absurd (answered ▸ member : s ∈ []) List.not_mem_nil
       routers_dom := si.routers_dom, places_agree := si.places_agree }
   refine ⟨q', .of_step step rfl ⟨rfl, rfl⟩ (fun e member t' time => ?_) inv ?_⟩
   · obtain rfl := List.mem_singleton.mp member

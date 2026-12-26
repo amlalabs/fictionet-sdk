@@ -61,4 +61,70 @@ theorem missedAt_of_not_late {c : _root_.Link.Calls.Config} {n : _root_.Link.Cal
   have settled : ¬ n.Overdue c t := fun over => none_ (.of_overdue over)
   simp [_root_.Link.Calls.missedAt, missed, settled]
 
+/-- An entry that goes makes nothing late. -/
+theorem overdue_after_collect {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
+    {t : Nat} {a : _root_.Link.Nd.Ip6} {m : Bool}
+    (h : Late c ({ n.setEntry t a none false with missedDeadline := m } : _root_.Link.Calls.NdState) t) :
+    Late c n t := by
+  rcases h with ⟨hen, h1 | ⟨x, ex, hcx, hbody⟩ | ⟨x, act, hmem, hto⟩ | ⟨s0, hs0, hanyc, hres, hexp⟩ | h5⟩
+  · exact ⟨hen, Or.inl h1⟩
+  · by_cases hxa : x = a
+    · subst hxa; simp [_root_.Link.Calls.NdState.setEntry] at hcx
+    · simp only [_root_.Link.Calls.NdState.setEntry, hxa, ↓reduceIte, false_and] at hcx hbody
+      refine ⟨hen, Or.inr (Or.inl ⟨x, ex, hcx, ?_⟩)⟩
+      rcases hbody with hdel | ⟨hreach, hnm, hnu, hto⟩
+      · exact Or.inl hdel
+      · right
+        refine ⟨hreach, ?_, ?_, hto⟩
+        · intro hm; apply hnm
+          rw [List.mem_filter]; exact ⟨hm, by simp [hxa]⟩
+        · intro hu; apply hnu
+          rw [List.mem_filter]; exact ⟨hu, by simp [hxa]⟩
+  · simp only [_root_.Link.Calls.NdState.setEntry, List.mem_filter] at hmem hto
+    have hne : x ≠ a := by
+      intro hxa; subst hxa
+      simp at hmem
+    simp only [hne, false_and, ↓reduceIte] at hto
+    exact ⟨hen, Or.inr (Or.inr (Or.inl ⟨x, act, hmem.1, hto⟩))⟩
+  · refine ⟨hen, Or.inr (Or.inr (Or.inr (Or.inl ⟨s0, hs0, hanyc, ?_, hexp⟩)))⟩
+    rcases hres with hunsp | hca
+    · exact Or.inl hunsp
+    · right
+      by_cases hxa : s0.ip.src = a
+      · simp [_root_.Link.Calls.NdState.setEntry, hxa] at hca
+      · simpa [_root_.Link.Calls.NdState.setEntry, hxa] using hca
+  · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
+
+/-- A timer put to the clock makes nothing late. -/
+theorem late_after_refresh_since {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
+    {t : Nat} {a : Ip6} {owed : List (Ip6 × Action)} {m : Bool}
+    (kept : ∀ x act, x ≠ a → (x, act) ∈ n.owedNs → (x, act) ∈ owed)
+    (old : ∀ u ∈ owed, u ∈ n.owedNs)
+    (h : Late c ({ n with
+        owedNs := owed
+        since := fun x => if x = a then t else n.since x
+        missedDeadline := m } : _root_.Link.Calls.NdState) t) :
+    Late c n t := by
+  rcases h with ⟨enabled, dad | ⟨x, entry, cached, due⟩ | ⟨x, act, member, due⟩ | anycast | router⟩
+  · exact ⟨enabled, .inl dad⟩
+  · by_cases same : x = a
+    · subst x
+      rcases due with ⟨_, late⟩ | ⟨_, _, _, late⟩ <;> simp at late <;> omega
+    · simp only [same, ↓reduceIte] at due
+      refine ⟨enabled, .inr (.inl ⟨x, entry, cached, ?_⟩)⟩
+      exact due.imp id fun ⟨reach, multi, uni, late⟩ =>
+        ⟨reach, fun member => multi (kept _ _ same member), fun member => uni (kept _ _ same member), late⟩
+  · by_cases same : x = a
+    · subst x; simp at due; omega
+    · simp only [same, ↓reduceIte] at due
+      exact ⟨enabled, .inr (.inr (.inl ⟨x, act, old _ member, due⟩))⟩
+  · exact ⟨enabled, .inr (.inr (.inr (.inl anycast)))⟩
+  · exact ⟨enabled, .inr (.inr (.inr (.inr router)))⟩
+
+/-- Routers that go make nothing late. -/
+theorem late_after_routers_sub {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat}
+    {routers : Ip6 → Option Nat} {dest : DestinationCache} (sub : ∀ a d, routers a = some d → n.routers a = some d)
+    (late : Late c { n with routers := routers, dest := dest } t) : Late c n t :=
+  ⟨late.1, late.2.imp_right (Or.imp_right (Or.imp_right (Or.imp_right fun ⟨a, d, listed, over⟩ => ⟨a, d, sub a d listed, over⟩)))⟩
+
 end LinkLayerState

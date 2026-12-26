@@ -40,7 +40,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         due := s'.due } ∧
       Apply6Post s address (some en) actions s' ∧
       Machines.Rfc.Runs (fun x => x = q_base) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es, Apply6SilentEvent c s q address actions.solicit e) ∧
+      (∀ e ∈ es, Apply6SilentEvent c s address actions.solicit e) ∧
       ((en.reach = .Incomplete → ∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨
         (∃ cl a, e = .evict s.now.val cl a)) ∧
        (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a)) ∧
@@ -237,7 +237,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     have hs'_keep3 : LinkRecord.Keeps [.resolutionSerial, .owed, .owedStart, .owedLen, .due, .ndCache] s3 s' := by
       rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; frame_same
     have hs'_keep5 : LinkRecord.Keeps [.owed, .owedStart, .owedLen] s5 s' := by frame_same [hs'_eq]
-    have hsil_all : ∀ e ∈ es_col ++ es_ret, Apply6SilentEvent c s q address actions.solicit e := by
+    have hsil_all : ∀ e ∈ es_col ++ es_ret, Apply6SilentEvent c s address actions.solicit e := by
       intro e he
       rcases List.mem_append.mp he with h1 | h3
       · exact ⟨(hsil_col e h1).silentAt, Or.inl (hsil_col e h1)⟩
