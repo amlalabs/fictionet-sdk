@@ -305,6 +305,15 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                 by_cases he : p.1 = ip6Of before.address
                 · exfalso; exact hqb_ns_no_before hbef_wn p.2 (by rw [← he]; exact hp)
                 · simp [he]
+              have hns_b := hns_bound_note s3 rfl
+              have hset_cache : (q_base.nd.setEntry s.now.val (ip6Of before.address) none false).cache = q_base.nd.cache := by
+                funext x; dsimp [_root_.Link.Calls.NdState.setEntry]
+                by_cases hx : x = ip6Of before.address
+                · rw [ite_eq_left hx, hx, hbef_q_none]
+                · rw [ite_eq_right hx]
+              have hset_lost : (q_base.nd.setEntry s.now.val (ip6Of before.address) none false).lost = q_base.nd.lost := by
+                funext x; simp [_root_.Link.Calls.NdState.setEntry, hbef_q_none]
+              rw [hset_cache, hset_lost] at hns_b
               by_cases hlive_cd : s.now.val < before.deadline.val
               · -- Live cooldown: emit `.evict` (cooldown branch)
                 have hcd_some : q_base.nd.failedUntil (ip6Of before.address) = some before.deadline.val := by
@@ -332,7 +341,6 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                   cases hcl : claim with
                   | Peer | Send => exact Or.inr freed
                   | Router => exact Or.inr (Or.inr freed)
-                have hns_b := hns_bound_note s3 rfl
                 refine ⟨s3, [.evict s.now.val (readEvictClaim (ip6Of address) claim) (ip6Of before.address)], q_col,
                   .note rfl hbnz hgive hnote, rfl, h12.hs2_ulen, le_refl _, Or.inl ⟨rfl, rfl⟩,
                   h12.hs2_upeq, runs_single_step hstep_ev,
@@ -355,7 +363,6 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                       simp [ha, hip],
                   hns_b⟩
               · -- Elapsed cooldown: no model step needed
-                have hns_b := hns_bound_note s3 rfl
                 refine ⟨s3, [], q_base, .note rfl hbnz hgive hnote, rfl, h12.hs2_ulen, le_refl _, Or.inl ⟨rfl, rfl⟩,
                   h12.hs2_upeq, .nil rfl, by simp, by simp,
                   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, id, rfl, rfl, rfl⟩,

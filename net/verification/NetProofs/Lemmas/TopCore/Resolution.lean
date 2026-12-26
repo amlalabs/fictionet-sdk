@@ -74,8 +74,8 @@ theorem net_link_resolution {B U W D : Type}
 
 /-- A failure token IP hands up is nonzero: IP's slot reads as no failure
 when it holds zero. -/
-theorem ip_failed_token_nonzero {R MB : Usize} {s s' : ArrayIp R MB} {t : U64}
-    (taken : (netIpTakes R MB).LayerInst.take_failed_v6 s = ok (some t, s')) : t ≠ 0#u64 := by
+theorem ip_failed_token_nonzero {R MB : Usize} {s s' : ArrayIp R MB} {t : U128}
+    (taken : (netIpTakes R MB).LayerInst.take_failed_v6 s = ok (some t, s')) : t ≠ 0#u128 := by
   have read := IpEffect.ip_take_failed_v6_effect (IpMem R MB) s
   change (netIpTakes R MB).LayerInst.take_failed_v6 s = _ at read
   rw [read] at taken
@@ -129,9 +129,9 @@ theorem net_ip_pair_resolution {R MB : Usize} {E B U W D Q A : Type}
       Ab₂ Rq₂ Ur₂ (fictionet_interface_datagrams.IpSend U32 Unit)
       (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8)))
       Q₂ X₂ fictionet_interface_datagrams.SendRefusal) → Prop}
-    (tcpFailed : ∀ {a h} (t : U64), t ≠ 0#u64 → IA a h → ∃ a',
+    (tcpFailed : ∀ {a h} (t : U128), t ≠ 0#u128 → IA a h → ∃ a',
       la.LayerInst.failed_v6 a T t = ok a' ∧ IA a' (h ++ [.failed t.val]))
-    (udpFailed : ∀ {b h} (t : U64), t ≠ 0#u64 → IB b h → ∃ b',
+    (udpFailed : ∀ {b h} (t : U128), t ≠ 0#u128 → IB b h → ∃ b',
       lb.LayerInst.failed_v6 b T t = ok b' ∧ IB b' (h ++ [.failed t.val])) :
     JoinResolution (netIpTakes R MB) (pairT num lb la) (Within Rel r g T) (PairInv num IA IB)
       (fun now => now = T) :=

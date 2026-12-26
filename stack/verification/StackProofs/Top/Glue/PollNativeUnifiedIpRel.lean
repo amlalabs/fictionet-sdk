@@ -378,7 +378,7 @@ theorem ipNativeUnifiedBoundaryWitness
       { atIp with inv := atIp.inv.with_retry deferAt retry }⟩
   · rintro s l h ⟨c, e4, e6, r4, r6, st, atIp⟩
     refine ⟨c, e4, e6, r4, r6, st,
-      { atIp with inv := atIp.inv.with_failed_v6 0#u64, kept := ?_, left := ?_ }⟩ <;>
+      { atIp with inv := atIp.inv.with_failed_v6 0#u128, kept := ?_, left := ?_ }⟩ <;>
       by_cases empty : s.failed_v6 = 0#u128
     · simpa [empty] using atIp.kept
     · simpa [empty] using kept_append_failedUp atIp.kept s.failed_v6.val
