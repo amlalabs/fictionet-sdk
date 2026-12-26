@@ -139,7 +139,7 @@ private theorem expire_loop_keeps {i : Usize} {out} (ran : Ip.expire_loop mem ip
       · cases Library.ok_inj ended; exact .refl _
     · cases Library.ok_inj ran; exact .refl _
 
-private theorem expire_keeps (ran : Ip.expire mem ip now = ok next) : KeepsRouting ip.host next.host := by
+theorem expire_keeps_routing (ran : Ip.expire mem ip now = ok next) : KeepsRouting ip.host next.host := by
   unfold Ip.expire at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, loop, ran⟩ := Library.bind_ok_inv ran
@@ -223,7 +223,7 @@ theorem prepare_keeps_routing {owed : Option (fictionet_core.layer.Header (ficti
     split at expire
     · iterate 2 obtain ⟨_, _, expire⟩ := Library.bind_ok_inv expire
       split at expire
-      · exact expire_keeps expire
+      · exact expire_keeps_routing expire
       · cases Library.ok_inj expire; exact .refl _
     · cases Library.ok_inj expire; exact .refl _
   refine ends.trans ((?_ : ∀ r, _ = ok r → KeepsRouting ended.host r.2.host) _ run)

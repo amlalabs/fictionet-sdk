@@ -57,6 +57,9 @@ theorem RoutedInv.record_hop4 {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {
 def IpHostView.Routed (view after : IpHostView) : Prop :=
   after.toIpAdmissionView = { view.toIpAdmissionView with stored := after.stored }
 
+theorem IpHostView.Routed.trans (a b c : IpHostView) (first : a.Routed b) (second : b.Routed c) : a.Routed c := by
+  rw [Routed, second, first]
+
 /-- The next hop of a path from an address the host holds stays. -/
 theorem IpHostView.Routed.next_hop4 {view after : IpHostView} (routed : view.Routed after) {source : U32}
     (held : view.holds4 source = true) (clock : U64) (destination : U32) (tos : U8) :

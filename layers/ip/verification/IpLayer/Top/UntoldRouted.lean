@@ -149,6 +149,10 @@ theorem lower_progress_routed (laws : MemLaws mem)
     Keeps IpHostView.Routed mem ip next :=
   keeps_routed laws (congrArg routing (lower_progress_host run))
 
+/-- The end of reassemblies keeps every next hop. -/
+theorem expire_routed (laws : MemLaws mem) (run : Ip.expire mem ip now = ok next) : Keeps IpHostView.Routed mem ip next :=
+  keeps_routed laws (expire_keeps_routing run).routing
+
 #print axioms arrive_routed
 #print axioms refused_routed
 #print axioms release_routed
@@ -159,5 +163,6 @@ theorem lower_progress_routed (laws : MemLaws mem)
 #print axioms path_mtu_clock_routed
 #print axioms deferred_for_routed
 #print axioms lower_progress_routed
+#print axioms expire_routed
 
 end IpLayerTop
