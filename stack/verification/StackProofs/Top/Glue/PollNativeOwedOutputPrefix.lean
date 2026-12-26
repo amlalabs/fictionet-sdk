@@ -88,14 +88,14 @@ theorem IpPacketCrossed.no_unit {S : Type} {upper : Upper S}
     IpEvDeltaNoUnit delta := by
   cases native with
   | taken _ | untaken _ | refused _ => simp [IpEvDeltaNoUnit]
-  | @up _ _ refusal _ _ _ _ =>
+  | @up _ _ _ refusal _ _ _ _ _ =>
     exact (by simp [IpEvDeltaNoUnit] : IpEvDeltaNoUnit [_, _]).append (ipRefusalCrossed_no_unit refusal)
-  | @upError _ _ refusal _ lesson _ _ _ _ _ =>
+  | @upError _ _ _ refusal _ lesson _ _ _ _ _ _ =>
     exact (by simp [IpEvDeltaNoUnit] : IpEvDeltaNoUnit [_, _]).append
       ((ipRefusalCrossed_no_unit refusal).append (ipLessonCrossed_no_unit lesson))
-  | @heldEmpty _ lesson _ _ _ _ =>
+  | @heldEmpty _ _ lesson _ _ _ _ _ =>
     exact (by simp [IpEvDeltaNoUnit] : IpEvDeltaNoUnit [_, _]).append (ipLessonCrossed_no_unit lesson)
-  | @held _ _ refusal _ lesson _ _ _ _ _ =>
+  | @held _ _ _ refusal _ lesson _ _ _ _ _ _ =>
     exact (by simp [IpEvDeltaNoUnit] : IpEvDeltaNoUnit [_, _]).append
       ((ipRefusalCrossed_no_unit refusal).append (ipLessonCrossed_no_unit lesson))
 
@@ -106,8 +106,5 @@ theorem LinkFrameCrossed.ip_no_unit {S : Type} {upper : Upper S}
   cases crossed with
   | taken _ | untaken _ | refused _ => simp [IpEvDeltaNoUnit]
   | up _ packet => exact packet.no_unit
-
-#print axioms IpNativeOwedOutputsValid.append_of_no_unit
-#print axioms LinkFrameCrossed.ip_no_unit
 
 end StackGlue.Poll

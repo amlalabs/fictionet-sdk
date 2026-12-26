@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
 import StackProofs.Top.Glue.PollConfiguredBundlePacks
+import StackProofs.Effect.Ingress.RouteTold
 
 /-! # What Link and IP return from one native frame delivery
 
@@ -45,29 +46,33 @@ inductive IpPacketCrossed (ip : StackDriven.IpState R MB) (before : S) (now : U6
       IpPacketCrossed ip before now packet none [.offered packet]
   | refused {reached why} (arrived : (ipTakes R MB).arrive ip now packet = ok (.Refused why, reached)) :
       IpPacketCrossed ip before now packet (some why) [.below packet, .down (.refusal why)]
-  | up {reached record refusal handed}
+  | up {told reached record refusal handed}
+      (told_first : StackEffect.RouteTold upper ip now before told)
       (arrived : (ipTakes R MB).arrive ip now packet = ok (.Up record, reached))
       (kind : is_error record = ok false)
-      (delivered : upper.arrive before now record = ok (refusal, handed)) :
+      (delivered : upper.arrive told now record = ok (refusal, handed)) :
       IpPacketCrossed ip before now packet none
         (.below packet :: .up (.record record) :: ipRefusalCrossed refusal)
-  | upError {reached record refusal handed lesson after}
+  | upError {told reached record refusal handed lesson after}
+      (told_first : StackEffect.RouteTold upper ip now before told)
       (arrived : (ipTakes R MB).arrive ip now packet = ok (.Up record, reached))
       (kind : is_error record = ok true)
-      (delivered : upper.arrive before now record = ok (refusal, handed))
+      (delivered : upper.arrive told now record = ok (refusal, handed))
       (learned : upper.too_big_taken handed = ok (lesson, after)) :
       IpPacketCrossed ip before now packet none
         (.below packet :: .up (.record record) :: (ipRefusalCrossed refusal ++ ipLessonCrossed lesson))
-  | heldEmpty {reached lesson after}
+  | heldEmpty {told reached lesson after}
+      (told_first : StackEffect.RouteTold upper ip now before told)
       (arrived : (ipTakes R MB).arrive ip now packet = ok (.Held, reached))
       (read : (ipTakes R MB).held reached = ok none)
-      (learned : upper.too_big_taken before = ok (lesson, after)) :
+      (learned : upper.too_big_taken told = ok (lesson, after)) :
       IpPacketCrossed ip before now packet none
         (.below packet :: .released :: ipLessonCrossed lesson)
-  | held {reached record refusal handed lesson after}
+  | held {told reached record refusal handed lesson after}
+      (told_first : StackEffect.RouteTold upper ip now before told)
       (arrived : (ipTakes R MB).arrive ip now packet = ok (.Held, reached))
       (read : (ipTakes R MB).held reached = ok (some record))
-      (delivered : upper.arrive before now record = ok (refusal, handed))
+      (delivered : upper.arrive told now record = ok (refusal, handed))
       (learned : upper.too_big_taken handed = ok (lesson, after)) :
       IpPacketCrossed ip before now packet none
         (.below packet :: .up (.record record) :: (ipRefusalCrossed refusal ++ ipLessonCrossed lesson))
