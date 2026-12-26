@@ -20,6 +20,7 @@ private theorem PathsWait.carried (p : PublicProfile) : WaitsCarried p (PathsWai
   failed waits failed run _ := (SegmentsPutOff.failed_v6 waits failed).unblocked run
   sync waits run _ := SegmentsPutOff.sync waits run
   count := id
+  table waits same := by unfold PathsWait SegmentsPutOff; rw [same]; exact waits
 
 /-- What each call on the sockets does to the segments TCP put off. -/
 theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsWait p) (PathsWait p) where
@@ -30,7 +31,6 @@ theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsWait p) (PathsWai
   learned waits run := SegmentsPutOff.learned waits run
   pull waits run := SegmentsPutOff.pull waits run
   pulled waits run := by obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run; exact waits
-  table waits same := by unfold PathsWait SegmentsPutOff; rw [same]; exact waits
   full waits held timers := .run_timers p.storage.tcpLayer (.held_text_waits p.storage.tcpLayer waits held) timers
   finish waits run := SegmentsPutOff.finish waits run
   tcp here rest waits ran := waits.tcp_step here rest.1 rest.2 ran

@@ -32,6 +32,8 @@ structure WaitsCarried (p : PublicProfile) (Waits : Stack p.R p.MB → p.Sockets
     ∀ b, Waits b after
   /-- The count of the configuration may change. -/
   count : ∀ {a ss} {gen : U64}, Waits a ss → Waits a { ss with config_gen := gen }
+  /-- The table around TCP may change. -/
+  table : ∀ {a ss} {next : p.TcpTable}, Waits a ss → next.host = ss.tcp.host → Waits a { ss with tcp := next }
 
 /-- What each call on the sockets does to the fact. -/
 structure WaitsKept (p : PublicProfile) (Before Waits : Stack p.R p.MB → p.Sockets → Prop) : Prop extends WaitsCarried p Waits where
@@ -45,8 +47,6 @@ structure WaitsKept (p : PublicProfile) (Before Waits : Stack p.R p.MB → p.Soc
     sockets.upper.SocketSet.pull_transports p.tcp p.udp ss a.last_now = ok after → Waits a after
   pulled : ∀ {s : p.State} {set}, Waits s.ifaceState.stack s.sockets → udpPulled p.udp s = ok set →
     Waits s.ifaceState.stack set
-  /-- The table around TCP may change. -/
-  table : ∀ {a ss} {next : p.TcpTable}, Waits a ss → next.host = ss.tcp.host → Waits a { ss with tcp := next }
   full : ∀ {a ss held host}, Waits a ss →
     fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok held →
     fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst held a.last_now = ok host →
