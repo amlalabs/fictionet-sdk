@@ -143,7 +143,8 @@ theorem PublicReached.link_log_held {p : PublicProfile} {state : p.State} {m : P
   obtain ⟨target, staged⟩ := reached.lower.lower.staged ⟨linkDue, linkClock, ipClock⟩ reached.lower.maxTime
   have early := staged.targetTime
   rw [(callNow_eq_of_le_max_instant_ms reached.lower.maxTime).2] at early
-  exact ⟨target, ⟨m.base.linkClock.clock_le staged.link, early⟩, m.base.link_log_at staged.link⟩
+  have clock := m.base.linkClock.clock_le staged.link
+  exact ⟨target, ⟨clock, early⟩, m.base.link_log_at staged.link⟩
 
 theorem PublicReached.link_device_mtu {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) : state.ifaceState.stack.link.device_mtu = m.base.mtu :=

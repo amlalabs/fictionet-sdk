@@ -203,7 +203,7 @@ theorem OverLimitDelivery.linkWentWithArpRecord {U : Type} {above : Upper U} {s 
     · rfl
     · exact (m.base.linkClock.atTarget_fields staged).1
   rcases over.link with ⟨ip, same_⟩ | ⟨ethernet, same_⟩
-  · rw [LinkLayerTop.arrive_empty_bare ip, LinkLayerTop.arrive_empty_bare (kind.trans ip)] at bridge
+  · rw [LinkLayerTop.arrive_empty_bare (s := (unlimitedStack s).link) ip, LinkLayerTop.arrive_empty_bare (kind.trans ip)] at bridge
     have whole : (unlimitedStack s').link = link := by
       change unboundedReceive s'.link = _
       rw [same_]; exact (Library.ok_pair_inj bridge).2

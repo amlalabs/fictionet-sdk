@@ -136,11 +136,11 @@ private theorem requestsPutOff_append {c₀ : _root_.Link.Calls.Config} {t : Nat
   · cases k with
     | nil =>
       simp at hfk hk
-      obtain ⟨earlier, start, rfl, hputs⟩ := hb [] at_ rq own rep rest hk.symm
-      exact ⟨a ++ earlier, start, by rw [hfk, List.append_assoc], fun cs hrun hdis =>
+      obtain ⟨earlier, start, shape, hputs⟩ := hb [] at_ rq own rep rest hk.symm
+      exact ⟨a ++ earlier, start, by rw [← hfk, List.append_assoc, ← shape, List.append_nil], fun cs hrun hdis =>
         hputs cs (by rw [List.append_assoc]; exact hrun) hdis⟩
     | cons x xs =>
-      have hx : x = .directRequest6 at_ rq own rep ∧ xs ++ b = rest := by simpa using hk
+      have hx : x = .directRequest6 at_ rq own rep ∧ xs ++ b = rest := by simpa using hk.symm
       obtain ⟨rfl, _⟩ := hx
       exact ha first at_ rq own rep xs hfk
 
@@ -159,7 +159,7 @@ private theorem requestsPutOff_single {cfg : _root_.Link.Calls.Config} {time : N
       | nil => simpa using pre.symm
       | cons event extra =>
         have same : event = .directRequest6 at_ request own reports :=
-          (List.cons.inj (by simpa using suffix)).1
+          (List.cons.inj (by simpa using suffix.symm)).1
         have member : event ∈ start.map LinkConfigEv.normal :=
           pre ▸ List.mem_append_right _ List.mem_cons_self
         obtain ⟨_, _, recorded⟩ := List.mem_map.mp member
@@ -167,6 +167,21 @@ private theorem requestsPutOff_single {cfg : _root_.Link.Calls.Config} {time : N
         cases recorded
   exact ⟨[], start, by simpa using beforeRequest, fun cs run enabled =>
     puts cs (by simpa using run) enabled⟩
+
+private theorem linkStep_of_single {cfg : _root_.Link.Calls.Config} {first last : LinkConfigState}
+    {event : LinkConfigEv}
+    (runs : Machines.Rfc.Runs (fun x => x = first) (LinkConfigStep cfg) [event] last) :
+    LinkConfigStep cfg first event last := by
+  generalize shape : ([event] : List LinkConfigEv) = log at runs
+  cases runs with
+  | nil _ => simp at shape
+  | @snoc prefixLog before _ lastEvent earlier step =>
+    cases prefixLog with
+    | nil =>
+      have same : lastEvent = event := by simpa using shape.symm
+      rw [LinkLayerState.runs_nil_eq earlier, same] at step
+      exact step
+    | cons _ _ => simp at shape
 
 private theorem startEvents_arp_eq {c₀ : _root_.Link.Calls.Config} {t : Nat} {start_ev : List _root_.Link.Calls.Ev}
     {cs₀ cs₁ : LinkConfigState}
@@ -183,22 +198,7 @@ private theorem startEvents_arp_eq {c₀ : _root_.Link.Calls.Config} {t : Nat} {
   | append_singleton pre e ih =>
     rw [List.map_append, List.map_singleton] at runs
     obtain ⟨cs_m, hpre, hlast⟩ := LinkLayerProgress.runs_split_append runs
-    have hst : LinkConfigStep c₀ cs_m (.normal e) cs₁ := by
-      generalize hl : ([LinkConfigEv.normal e] : List LinkConfigEv) = l0 at hlast
-      cases hlast with
-      | nil _ => simp at hl
-      | @snoc log_l q_a _ ev_l run_z took =>
-        have hnil : log_l = [] ∧ ev_l = LinkConfigEv.normal e := by
-          cases log_l with
-          | nil => exact ⟨rfl, by simpa using hl.symm⟩
-          | cons x xs => simp at hl
-        obtain ⟨rfl, rfl⟩ := hnil
-        have hqa : q_a = cs_m := by
-          generalize hz : ([] : List LinkConfigEv) = l1 at run_z
-          cases run_z with
-          | nil h => exact h
-          | snoc _ _ => simp at hz
-        exact hqa ▸ took
+    have hst := linkStep_of_single hlast
     obtain ⟨ht, ha⟩ := ih (fun x hx => mem_ok x (List.mem_append_left _ hx)) hpre
     rcases mem_ok e (by simp) with rfl | ⟨_, _, rfl⟩
     · obtain ⟨⟨_, _, _, state⟩, _⟩ := hst
@@ -243,7 +243,9 @@ private theorem ethernet_logs {Origin Requests : Prop} (call : ConfigureLinkCall
   cases call with
   | address4 request =>
     obtain ⟨next, native, _, after⟩ := rel.address4_step request
-    have rows := congrArg (·.neighbours) (LinkAddress4.address4_frame Mem native)
+    have rows : ({ next with now := now } : StackDriven.LinkState).neighbours =
+        ({ link with now := now } : StackDriven.LinkState).neighbours :=
+      congrArg (·.neighbours) (LinkAddress4.address4_frame Mem native)
     refine ⟨next, _, native, ⟨by simpa [List.append_assoc] using after,
       ConfigureLinkCall.keeps_places (now := now) (call := .address4 request) native,
       requestsPutOff_append putOff (requestsPutOff_of_no_request6 (by simp)),
@@ -258,7 +260,8 @@ private theorem ethernet_logs {Origin Requests : Prop} (call : ConfigureLinkCall
     have noReq : RequestsPutOff c₀ now.val (ll ++ events) (setting :: forgot.map .normal) :=
       requestsPutOff_of_no_request6 fun _ _ _ _ hm => by
         rcases List.mem_cons.mp hm with h | h
-        · cases h
+        · dsimp only [setting] at h
+          cases h
         · obtain ⟨_, _, h'⟩ := List.mem_map.mp h; cases h'
     refine ⟨next, _ :: forgot.map .normal, native, ⟨?_,
       ConfigureLinkCall.keeps_places (now := now) (call := .broadcasts addresses) native,
@@ -294,23 +297,9 @@ private theorem ethernet_logs {Origin Requests : Prop} (call : ConfigureLinkCall
     obtain ⟨ht_st, ha_st⟩ := startEvents_arp_eq hmem hrun_st
     have harp_req : after.choose.state.arp.table = cs_mid.state.arp.table ∧
         after.choose.state.arp.asked = cs_mid.state.arp.asked := by
-      generalize hl : ([LinkConfigEv.directRequest6 now.val (readAddressRequest request) own reports] : List LinkConfigEv) = l0 at hrun_req
-      cases hrun_req with
-      | nil _ => simp at hl
-      | @snoc log_l q_a _ ev_l run_z took =>
-        have hnil : log_l = [] ∧ ev_l = LinkConfigEv.directRequest6 now.val (readAddressRequest request) own reports := by
-          cases log_l with
-          | nil => exact ⟨rfl, by simpa using hl.symm⟩
-          | cons _ _ => simp at hl
-        obtain ⟨rfl, rfl⟩ := hnil
-        have hqa : q_a = cs_mid := by
-          generalize hz : ([] : List LinkConfigEv) = l1 at run_z
-          cases run_z with
-          | nil h => exact h
-          | snoc _ _ => simp at hz
-        subst hqa
-        obtain ⟨_, _, _, branches⟩ := took.1
-        rcases branches with ⟨_, _, _, ret⟩ | ⟨_, _, _, _, _, ret⟩ <;> rw [ret] <;> exact ⟨rfl, rfl⟩
+      obtain ⟨_, _, _, branches⟩ := (linkStep_of_single hrun_req).1
+      rcases branches with ⟨_, _, _, returned⟩ | ⟨_, _, _, _, _, returned⟩ <;>
+        rw [returned] <;> exact ⟨rfl, rfl⟩
     have htable : Origin → LinkArpTableHeld c₀ { next with now := now } (ll ++ (events ++ ev)) := fun origin => by
       refine ⟨after.choose, by simpa [ev, List.append_assoc] using hruns_after, fun entry member => ?_⟩
       have h0 : entry ∈ cs_b.state.arp.table := by rw [← ht_st, ← harp_req.1]; exact member
@@ -339,7 +328,9 @@ private theorem disabledV6_logs {Origin Requests : Prop} (call : ConfigureLinkCa
   cases call with
   | address4 request =>
     obtain ⟨next, native, after, _⟩ := rel.address4_step request
-    have rows := congrArg (·.neighbours) (LinkAddress4.address4_frame Mem native)
+    have rows : ({ next with now := now } : StackDriven.LinkState).neighbours =
+        ({ link with now := now } : StackDriven.LinkState).neighbours :=
+      congrArg (·.neighbours) (LinkAddress4.address4_frame Mem native)
     exact ⟨next, _, native, ⟨by simpa [List.append_assoc] using after,
       ConfigureLinkCall.keeps_places (now := now) (call := .address4 request) native,
       requestsPutOff_append putOff (requestsPutOff_of_no_request6 (by simp)),
@@ -354,7 +345,8 @@ private theorem disabledV6_logs {Origin Requests : Prop} (call : ConfigureLinkCa
     have noReq : RequestsPutOff c₀ now.val (ll ++ events) (setting :: forgot.map .normal) :=
       requestsPutOff_of_no_request6 fun _ _ _ _ hm => by
         rcases List.mem_cons.mp hm with h | h
-        · cases h
+        · dsimp only [setting] at h
+          cases h
         · obtain ⟨_, _, h'⟩ := List.mem_map.mp h; cases h'
     refine ⟨next, _ :: forgot.map .normal, native, ⟨?_,
       ConfigureLinkCall.keeps_places (now := now) (call := .broadcasts addresses) native,
