@@ -86,11 +86,10 @@ theorem not_reopened {k : Nat} {c : Inc Message} (at_ : (cs nm)[k]? = some c) : 
       exact (unheard_log record unheard before _ (List.mem_of_getLast? last) trivial).elim
     · exact carried.elim
 
-/-- Nothing acknowledged its SYN. -/
-theorem unacked_of_unheard {k : Nat} {c : Inc Message} (at_ : (cs nm)[k]? = some c) :
-    (sndState c.agreed c.proto).synAcked = false := by
+/-- Its logs have no segment of the peer. -/
+theorem proto_unheard {k : Nat} {c : Inc Message} (at_ : (cs nm)[k]? = some c) : Unheard c.proto := by
   obtain ⟨_, -, -, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c (List.mem_of_getElem? at_)
-  refine Unheard.synAcked fun r there => ?_
+  intro r there
   obtain ⟨e, inside, read⟩ := List.mem_filterMap.mp there
   obtain ⟨x, mem, is⟩ := entry_of_unheard reads named unheard at_ inside
   have shape := trace.1 e inside
@@ -102,11 +101,12 @@ theorem unacked_of_unheard {k : Nat} {c : Inc Message} (at_ : (cs nm)[k]? = some
 
 include stays
 
-/-- **A connection that heard nothing and is over has timed out**, three minutes after one of its entries, or when the
+/-- **A connection that heard nothing and is over has timed out**, three minutes after one of its segments, or when the
 time that the program set for it has passed since one. -/
 theorem over_unheard {k : Nat} {c : Inc Message} (at_ : (cs nm)[k]? = some c) (over : ended c.proto = true) :
     ∃ pre t post, entries c.log = pre ++ .wire (.closed t .timeout) :: post ∧
-      ∃ e ∈ pre, e.time + 180000 ≤ t ∨ ∃ ms, userTimeoutNow pre = some ms ∧ e.time + ms ≤ t := by
+      ∃ e ∈ pre, StartsWait e ∧
+        (e.time + 180000 ≤ t ∨ ∃ ms, userTimeoutNow pre = some ms ∧ e.time + ms ≤ t) := by
   obtain ⟨_, -, -, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c (List.mem_of_getElem? at_)
   rw [not_reopened reads named unheard at_] at trace
   have recorded {e : Entry Message} (inside : e ∈ entries c.log) := entry_of_unheard reads named unheard at_ inside
@@ -131,6 +131,6 @@ theorem over_unheard {k : Nat} {c : Inc Message} (at_ : (cs nm)[k]? = some c) (o
     exact no_hard_icmp reads unheard x mem t passive is
 
 #print axioms over_unheard
-#print axioms unacked_of_unheard
+#print axioms proto_unheard
 
 end TcpTop

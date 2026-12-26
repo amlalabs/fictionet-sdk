@@ -2,6 +2,7 @@ import StackProofs.Top.Accept.DialNow
 import StackProofs.Top.Accept.DialUnsent
 import StackProofs.Top.Accept.EcnHeldOfHold
 import StackProofs.Top.Accept.LostHop
+import StackProofs.Top.Accept.StoppedLate
 import StackProofs.Top.Accept.TcpAtRest
 import TcpLayer.Top.Calls.SynAcked
 import TcpLayer.Top.Calls.UnheardOver
@@ -12,7 +13,7 @@ import TcpLayer.Top.Wake.SynTimer
 `lost_unsent`: the SYN was lost for a hop that did not answer, and it waits for its timer, or an answer came that
 acknowledges it; or it is put off now; or R2 stopped it.
 
-NOT PROVED: `held_syn` and `stopped_late` of `FinalOpenSyns`, and what `put_off_unsent` rests on. -/
+NOT PROVED: `held_syn` of `FinalOpenSyns`, and what `put_off_unsent` rests on. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -28,8 +29,9 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
 
 theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))
     (dialled : d ∈ g.dials) (lost : ConnectionNow codeOffsets s r d.nm fun c log =>
-      ended (proj (entries log)) = false ∧ c.pair = d.toFlow.pair ∧ ourSyns (proj (entries log)) ≠ [] ∧ ∀ tx ∈ txs (proj (entries log)), tx.seg.isSyn = true →
-        Withheld (tcpNameId d.nm) d.toFlow.pair tx r.tcpLog) :
+      ended (proj (entries log)) = false ∧ c.pair = d.toFlow.pair ∧ ourSyns (proj (entries log)) ≠ [] ∧
+        ∀ tx ∈ txs (proj (entries log)), tx.seg.isSyn = true →
+          Withheld (tcpNameId d.nm) d.toFlow.pair tx r.tcpLog) :
     NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
   obtain ⟨cs, c, log, named, reads, now, took, live, ends, some_, held⟩ := lost
   have current {P : Inc fictionet_interface_datagrams.IcmpMessage →
@@ -48,15 +50,16 @@ theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest s
       (current (TcpTop.established_of_acked reads named member acked))
     have few := stood.with_.heard d dialled
     obtain ⟨k, place⟩ := List.mem_iff_getElem?.mp member
-    exact absurd acked (Bool.eq_false_iff.mp (TcpTop.unacked_of_unheard (tcpHost_code s ▸ reads) named
+    exact absurd acked (Bool.eq_false_iff.mp (TcpTop.proto_unheard (tcpHost_code s ▸ reads) named
       (by simpa using List.countP_eq_zero.mp
         (show (recordOf r (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) = 0 by omega)) place))
   have young := Bool.eq_false_iff.mpr acked
   obtain ⟨w, run, later⟩ := rest.tcp_wake_past stood.with_.reached stood.with_.table.ready
   obtain ⟨named', reads', now'⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
   rcases TcpTop.wake_by_syn stood.with_.reached.tcp.1 run reads' named' now' live young some_
-      (option := codeOffsets.option) (fun _ _ => rfl) (fun syn others came => (took syn others came).2) (stood.tcp_clock.trans rest.clock) with
-    ⟨before, x, more, after, split, syn, quiet, by_⟩ | zero | put | ⟨y, waits, stopped⟩
+      (option := codeOffsets.option) (fun _ _ => rfl) (fun syn others came => (took syn others came).2)
+      (stood.tcp_clock.trans rest.clock) with
+    ⟨before, x, more, after, split, syn, quiet, by_⟩ | zero | put | ⟨y, first, waits, stopped⟩
   · refine (cause (by simp [split, proj, Entry.event?, txs, Event.tx?]) syn).elim (fun ⟨hop, went, no, lost⟩ => ?_) id
     have past : (msOf clock : Rat) < w.val := by exact_mod_cast later
     have full : 0 < x.seg.segLen := by simp [Segment.segLen, syn]
@@ -64,7 +67,7 @@ theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest s
       (current ⟨x, more, ⟨before, after, split, full, quiet, by rw [wholeRto_eq]; linarith⟩, lost⟩))
   · omega
   · exact .unsent (put_off_unsent stood rest ends (current rfl) put)
-  · exact .stopped ⟨FinalOpen.stopped_late stood dialled (current ⟨young, y, waits, stopped⟩),
+  · exact .stopped ⟨stopped_late stood dialled (current ⟨young, y, first, stopped⟩),
       current ⟨y, waits, stopped⟩⟩
 
 #print axioms lost_unsent

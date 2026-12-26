@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.AtRestRefused
 import StackProofs.Top.Accept.CallItems
+import StackProofs.Top.Accept.DialsTimedStep
 import StackProofs.Top.Accept.FinalDone
 import StackProofs.Top.Accept.FinalRecords
 import StackProofs.Top.Accept.FinalShows
@@ -58,7 +59,8 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     ipHeld := c.stood.ipHeld.step c.stood.with_.reached c.stood.settings.addresses c.ordered.valid c.there c.low
     stations := c.stood.stations.step c.stood.with_.reached (clocked_of_stands c.stood.with_.standsAt call c.ran.shown)
       c.stood.with_.settings.limit c.ordered c.there c.low c.ran c.ipTimes tells
-    lost := c.lostPlaced c.stood.lost }
+    lost := c.lostPlaced c.stood.lost
+    timed := c.dialsTimed c.stood.timed tells with_.notLeft (CallRan.tcpNow g step) }
 
 /-- **The law of one call.** NOT proved: see the FinalOpen files. -/
 theorem callReplays (s : Settings) (n : Nat) :

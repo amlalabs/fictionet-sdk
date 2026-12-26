@@ -21,10 +21,10 @@ def ofSegment : Ev Message → Bool
   | .entry (.sent ..) | .entry (.lowerDeferred ..) => true
   | _ => false
 
-/-- The event puts no such entry on a record, or ends the connection by ABORT with it. -/
+/-- The event puts no such entry on a record, or it is an ABORT of the user. -/
 def onlyAborts : CallsEv Message → Bool
   | .host (.conn _ x) => !ofSegment x.ev
-  | .connRstOwe .. | .unsentSeg .. | .pathLimited .. => false
+  | .connRstOwe .. | .unsentSeg .. | .pathLimited .. | .keepAliveAbortOwe .. => false
   | _ => true
 
 /-- None of the events puts a segment on a record but the reset of an ABORT. -/
@@ -33,10 +33,10 @@ def OnlyAborts (es : List (CallsEv Message)) : Prop := ∀ e ∈ es, onlyAborts 
 theorem OnlyAborts.append {es more : List (CallsEv Message)} (first : OnlyAborts es) (rest : OnlyAborts more) :
     OnlyAborts (es ++ more) := fun e there => (List.mem_append.mp there).elim (first e) (rest e)
 
-/-- Where a segment is on the record, so is the end of the connection by ABORT. -/
-theorem OnlyAborts.closed {es : List (CallsEv Message)} (sends : OnlyAborts es) {nm : Nat} {x : Tagged Message}
+/-- Where a segment is on the record, so is the ABORT of the user. -/
+theorem OnlyAborts.aborted {es : List (CallsEv Message)} (sends : OnlyAborts es) {nm : Nat} {x : Tagged Message}
     (there : .conn nm x ∈ toHostLog es) (is : ofSegment x.ev = true) :
-    ∃ y t, .conn nm y ∈ toHostLog es ∧ y.ev = .entry (.wire (.closed t .abort)) := by
+    ∃ y t, .conn nm y ∈ toHostLog es ∧ y.ev = .entry (.user t .abort) := by
   obtain ⟨e, among, there⟩ : ∃ e ∈ es, .conn nm x ∈ toHostLog [e] := by
     induction es with
     | nil => cases there
@@ -55,12 +55,12 @@ theorem OnlyAborts.closed {es : List (CallsEv Message)} (sends : OnlyAborts es) 
   | host e =>
     obtain rfl := List.mem_singleton.mp there
     simp [onlyAborts, is] at quiet
-  | abortOwe t n pair tx more | keepAliveAbortOwe t n pair tx more =>
+  | abortOwe t n pair tx more =>
     obtain rfl : nm = n := by
       simp only [toHostLog, List.mem_cons, List.not_mem_nil, or_false, HostEv.conn.injEq] at there
       rcases there with is | is | is <;> exact is.1
-    exact ⟨_, t, mono (.tail _ (.tail _ (.head _))), rfl⟩
-  | connRstOwe | unsentSeg | pathLimited => cases quiet
+    exact ⟨_, t, mono (.head _), rfl⟩
+  | connRstOwe | unsentSeg | pathLimited | keepAliveAbortOwe => cases quiet
   | release t n starts =>
     cases starts <;> simp only [toHostLog, ↓reduceIte, Bool.false_eq_true, List.nil_append, List.cons_append,
       List.mem_cons, List.not_mem_nil, or_false, HostEv.conn.injEq] at there

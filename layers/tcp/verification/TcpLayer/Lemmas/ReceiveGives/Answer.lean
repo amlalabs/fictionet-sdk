@@ -97,7 +97,7 @@ private theorem one_of_flatMap {A B : Type} {f : A → List B} {b : B} :
       obtain ⟨rfl, nil⟩ := List.append_eq_nil_iff.mp nil
       exact ⟨[], a, l, rfl, here, (fun _ h => nomatch h), nil⟩
 
-private theorem mem_project {es : List TcpSettleEv} {c : CallsEv Msg} (member : c ∈ project es) :
+theorem mem_project {es : List TcpSettleEv} {c : CallsEv Msg} (member : c ∈ project es) :
     .base c ∈ es ∨ ∃ t nm, c = .flushAbort t nm := by
   obtain ⟨e, inside, is⟩ := List.mem_flatMap.mp member
   cases e with

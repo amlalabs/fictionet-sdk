@@ -37,7 +37,8 @@ theorem wake_by_syn (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
         (∀ at_, .timerExpired at_ ∉ after) ∧
         (w.val : Rat) ≤ x.t + TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto c.agreed (entries log)) ∨
       w.val = 0 ∨ PutOff mem s nm ∨
-        ∃ y, earliestRtoPosition c.agreed (entries log) = some y ∧ StoppedByR2 c.agreed (entries log) y t := by
+        ∃ y, (sndState c.agreed (proj (entries log))).iss = some y ∧
+          earliestRtoPosition c.agreed (entries log) = some y ∧ StoppedByR2 c.agreed (entries log) y t := by
   obtain ⟨member, same⟩ := open_now reads named now_
   obtain ⟨_, _, _, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c member
   rw [← same] at trace
@@ -51,9 +52,9 @@ theorem wake_by_syn (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
   · obtain ⟨_, there⟩ := List.exists_mem_of_ne_nil _ sent
     obtain ⟨among, syn⟩ := List.mem_filter.mp there
     obtain ⟨x, there, rfl⟩ := List.mem_map.mp among
-    have waits := (TcpLayerLate.syn_waits trace.events_ok young there syn).2.2
+    obtain ⟨iss, -, waits⟩ := TcpLayerLate.syn_waits trace.events_ok young there syn
     exact .inr ((wake_by_expired rel run reads named now_ live answered waits first took later).imp_right
-      (.imp_right fun stopped => ⟨_, waits, stopped⟩))
+      (.imp_right fun stopped => ⟨_, iss, waits, stopped⟩))
 
 #print axioms wake_by_syn
 

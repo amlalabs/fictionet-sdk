@@ -40,6 +40,23 @@ theorem Stood.dial_now (stood : Stood codeOffsets s n state m g r) (dialled : d 
   · rw [stood.with_.records.tcpLog]
     exact now
 
+/-- What the log of a dial holds is on the record, but the segments that came. -/
+theorem Stood.dial_entry (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials)
+    {cs : Nat → List (Inc fictionet_interface_datagrams.IcmpMessage)} {c : Inc fictionet_interface_datagrams.IcmpMessage}
+    {log : List (Ev fictionet_interface_datagrams.IcmpMessage)}
+    (named : tcpNameId d.nm ∈ names (toHostLog (project r.tcpLog)))
+    (reads : HostReads (tcpHost codeOffsets s) s.tcpKey 0 tcpEndpointConfig (toHostLog (project r.tcpLog)) cs
+      (s.cookieKey.map codeOffsets.cookie))
+    (now : current (cs (tcpNameId d.nm)) (recordOf r (tcpNameId d.nm)).length = some (c, log))
+    {e : Entry fictionet_interface_datagrams.IcmpMessage} (inside : e ∈ entries log) (own : ∀ y m, e ≠ .received y m)
+    (whole : ∀ t bytes o, e ≠ .optionReset t bytes o) : ∃ x ∈ recordOf r (tcpNameId d.nm), x.ev = .entry e := by
+  obtain ⟨_, _, _, _, opened⟩ := stood.with_.records.tcpLog ▸ stood.with_.syns.opened dialled
+  obtain ⟨named, reads, now⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
+  obtain ⟨member, rfl⟩ := TcpTop.open_now reads named now
+  unfold recordOf
+  rw [stood.with_.records.tcpLog]
+  exact TcpTop.entry_on_record stood.with_.reached.tcp.1 opened reads member inside own whole
+
 /-- What the log of a dial sent is on the record. -/
 theorem Stood.dial_sent (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials)
     {cs : Nat → List (Inc fictionet_interface_datagrams.IcmpMessage)} {c : Inc fictionet_interface_datagrams.IcmpMessage}
@@ -49,12 +66,10 @@ theorem Stood.dial_sent (stood : Stood codeOffsets s n state m g r) (dialled : d
       (s.cookieKey.map codeOffsets.cookie))
     (now : current (cs (tcpNameId d.nm)) (recordOf r (tcpNameId d.nm)).length = some (c, log)) {tx : Tx}
     (sent : tx ∈ txs (proj (entries log))) : ∃ x ∈ recordOf r (tcpNameId d.nm), ∃ more, x.ev = .entry (.sent tx more) := by
-  obtain ⟨_, _, _, _, opened⟩ := stood.with_.records.tcpLog ▸ stood.with_.syns.opened dialled
-  obtain ⟨named, reads, now⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
   obtain ⟨member, rfl⟩ := TcpTop.open_now reads named now
-  unfold recordOf
-  rw [stood.with_.records.tcpLog]
-  exact TcpTop.sent_on_record stood.with_.reached.tcp.1 opened reads member sent
+  obtain ⟨more, inside⟩ := TcpTop.sent_in_log reads named member sent
+  obtain ⟨x, there, is⟩ := stood.dial_entry dialled named reads now inside nofun nofun
+  exact ⟨x, there, more, is⟩
 
 /-- A segment on the record of a dial goes between its ends. -/
 theorem Stood.sent_pair (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials)
