@@ -552,3 +552,42 @@ fn a_removed_time_wait_socket_frees_its_place_behind_a_refused_frame() {
         .expect("removed TIME-WAIT socket should have freed its place");
     host.net.close(reopened).unwrap();
 }
+
+#[test]
+fn first_syn_can_go_after_its_timer_backs_off() {
+    use fictionet_net::iface::Route;
+
+    let mut host = Host::new(Medium::Ip);
+    let gateway = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 9));
+    host.net.set_routes(&[gateway]).unwrap();
+    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 1, 9), 80);
+    let stream = host.net.connect(remote, 40_000).unwrap();
+    host.net.set_routes(&[]).unwrap();
+
+    let wake = |host: &mut Host, ms| {
+        host.net
+            .poll_at(Instant::from_millis(ms))
+            .map(|at| at.total_millis())
+    };
+    host.poll(0);
+    assert!(host.segments().is_empty());
+    assert_eq!(wake(&mut host, 0), Some(1000));
+    host.poll(1000);
+    assert!(host.segments().is_empty());
+    assert!(host.wire.refused.is_empty());
+    assert_eq!(wake(&mut host, 1000), Some(3000));
+
+    host.net.set_routes(&[gateway]).unwrap();
+    host.poll(1001);
+    assert_eq!(host.wire.tx.len(), 1);
+    assert_ne!(host.wire.tx[0][33] & SYN, 0);
+    assert_eq!(host.segments().len(), 1);
+    assert_eq!(wake(&mut host, 1001), Some(3001));
+
+    host.poll(2002);
+    assert!(host.segments().is_empty());
+    assert_eq!(host.state(&stream), State::SynSent);
+    assert_eq!(wake(&mut host, 2002), Some(3001));
+    host.poll(3001);
+    assert_eq!(host.segments().len(), 1);
+}

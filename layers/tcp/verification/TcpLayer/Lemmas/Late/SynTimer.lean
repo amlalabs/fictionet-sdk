@@ -163,7 +163,8 @@ theorem last_syn_starts {p : RtoProfile} (shape : ShapeOk tr) (times : EntryTime
     (events : ∀ pe ∈ withPrefix (proj tr), EventOk net cfg a pe) (congestion : CongestionRecordsOk cfg p net a tr)
     (answered : RetransmittedOnExpiry a tr) (live : ended (proj tr) = false)
     (young : (sndState a (proj tr)).synAcked = false) (sent : ourSyns (proj tr) ≠ []) :
-    ∃ before x more after, tr = before ++ .sent x more :: after ∧ x.seg.isSyn = true ∧ (∀ t, .timerExpired t ∉ after) ∧
+    ∃ before x more after, tr = before ++ .sent x more :: after ∧ x.seg.isSyn = true ∧
+      (∀ z m, .sent z m ∈ after → z.seg.isSyn = false) ∧ (∀ t, .timerExpired t ∉ after) ∧
       earliestRtoPosition a tr = some x.seg.header.seq ∧
       ∀ (k : Nat) e, tr[k]? = some e → startsTimer a (tr.take k) x.seg.header.seq e → e.time ≤ x.t := by
   obtain ⟨before, x, more, after, rfl, syn, last⟩ := last_syn shape sent
@@ -202,6 +203,6 @@ theorem last_syn_starts {p : RtoProfile} (shape : ShapeOk tr) (times : EntryTime
       cases window
     · rw [(first k past).2.1] at none_; cases none_
   obtain ⟨none_, starts⟩ := last_send_starts times answered live again (fun m past => (first m past).2.1) quiet
-  exact ⟨before, x, more, after, rfl, syn, none_, waits, starts⟩
+  exact ⟨before, x, more, after, rfl, syn, last, none_, waits, starts⟩
 
 end TcpLayerLate

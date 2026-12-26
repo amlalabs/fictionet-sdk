@@ -1,8 +1,12 @@
+import Batteries.Tactic.OpenPrivate
+import RfcFormTcpUniqPaws
 import TcpLayer.Lemmas.Handshake.SynSent.Folded.ArriveSynSentQuietOfStampsOff
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynSentSteps.RecordsInvSynSentConnRst
 import TcpLayer.Lemmas.Late.SynElapsed
 import TcpLayer.Top.Wake.ByClock
 import TcpLayer.Top.Wake.SynTimer
+import TcpLayer.Top.Calls.WaitStarts
+import TcpProtoSpec.ResetProgress
 
 /-! # The wake of an outstanding SYN, in terms of its record
 
@@ -15,6 +19,8 @@ open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.Hos
 open TcpLayerTopInv TcpLayerTopJoin TcpLayerLetGo TcpLayerRtoWhole
 
 set_option autoImplicit false
+
+open private sent_syn_no_rst from RfcFormTcpUniqPaws
 
 namespace TcpTop
 
@@ -89,11 +95,11 @@ theorem syn_retry_before_wake (rel : TcpRel mem laws config key cookieKey device
       c.agreed.sndShift = effectiveShift (option syn.wsValues) ∨
         (c.agreed.sndShift = 0 ∧ (ourSyns (proj (entries log))).any (·.wsValues.isEmpty) = true)) :
     (∃ before x more after, entries log = before ++ .sent x more :: after ∧ x.seg.isSyn = true ∧
-        (∀ at_, .timerExpired at_ ∉ after) ∧
+        (∀ z m, .sent z m ∈ after → z.seg.isSyn = false) ∧ (∀ at_, .timerExpired at_ ∉ after) ∧
         (t : Rat) < x.t + wholeRto tcpEndpointConfig.rto c.agreed (entries log) ∧
         ((rtoAfter tcpEndpointConfig.rto c.agreed (entries log)).backoffs ≤ (ourSyns (proj (entries log))).length - 1 →
           (t : Rat) < x.t + 1000 * 2 ^ ((ourSyns (proj (entries log))).length - 1)) ∧
-        (∀ dial : Nat, (∀ e ∈ entries log, dial ≤ e.time) →
+        (∀ dial : Nat, (∀ e ∈ entries log, StartsWait e → dial ≤ e.time) →
           (∀ x m, .received x m ∉ entries log) →
           (t : Rat) < x.t + (x.t + 1000 - dial))) ∨
       CallsEv.deferred ((tcpForm config key cookieKey deviceMtu).latest l) nm ∈ project l ∨
@@ -101,14 +107,14 @@ theorem syn_retry_before_wake (rel : TcpRel mem laws config key cookieKey device
         earliestRtoPosition c.agreed (entries log) = some y ∧ StoppedByR2 c.agreed (entries log) y t := by
   rw [latest_eq_host_clock rel] at time ⊢
   rcases wake_by_syn rel run reads named now_ live young sent first took time with
-    ⟨before, x, more, after, split, syn, quiet, bound⟩ | zero | put | stopped
+    ⟨before, x, more, after, split, syn, last, quiet, bound⟩ | zero | put | stopped
   · obtain ⟨member, rfl⟩ := open_now reads named now_
     obtain ⟨_, _, _, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c member
     have samples : ∀ e ∈ entries c.log, e.isRtt = false :=
       fun _ => TcpLayerLate.no_rtt_before_syn_ack trace.2.2.2.2.2.2.2.2.1 young
     have past : (t : Rat) < w.val := by exact_mod_cast beforeWake
     have early := past.trans_le bound
-    refine .inl ⟨before, x, more, after, split, syn, quiet, early, ?_, ?_⟩
+    refine .inl ⟨before, x, more, after, split, syn, last, quiet, early, ?_, ?_⟩
     · intro counted
       exact TcpLayerLate.syn_retry_count_bound samples young early counted
     · intro dial begun silent
@@ -118,7 +124,16 @@ theorem syn_retry_before_wake (rel : TcpRel mem laws config key cookieKey device
         rw [split]
         exact List.mem_append_right _ List.mem_cons_self
       have bounds := synExpiryOfReading rel reads named member live young silent sentHere syn first took
-      exact TcpLayerLate.syn_retry_elapsed_bound trace.2.2.2.2.2.2.2.2.1 young trace.2.1 split quiet early begun bounds
+      refine TcpLayerLate.syn_retry_elapsed_bound trace.2.2.2.2.2.2.2.2.1 young trace.2.1 split quiet early ?_ syn bounds
+      intro e inside start
+      apply begun e inside
+      cases e with
+      | sent z m =>
+        have logged : Event.sent z ∈ c.proto := List.mem_filterMap.mpr ⟨.sent z m, inside, rfl⟩
+        obtain ⟨_, event⟩ := ResetProgress.withPrefixAux_mem [] _ _ logged
+        exact sent_syn_no_rst (trace.events_ok _ event).sent_ok.2.1 start
+      | lowerDeferred => trivial
+      | _ => cases start
   · omega
   · obtain ⟨clock, i, row, slot, matchesName, openRow, deferred⟩ := put
     obtain ⟨-, _, inv, -⟩ := rel
