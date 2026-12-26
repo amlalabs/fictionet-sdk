@@ -159,10 +159,24 @@ theorem quiet_step (rests : TestsRest now owed a) (reached : min now.val (U64.ma
 
 /-- The lookups of ARP report only that a station is unreachable. -/
 theorem fail_due_arp {t : U64} (rests : TestsRest now owed a) (run : Link.fail_due_arp Mem a t = ok b) :
-    TestsRest now owed b :=
-  fail_due_arp_preserves (P := TestsRest now owed)
-    (fun {_ _ _ _ _ places} rests queued => rests.step (.queue_up queued (fun _ => up_capacity_places places) fun _ other => OwedUp.noConfusion other))
-    (fun rests _ _ _ => rests.unread) rests run
+    TestsRest now owed b := by
+  obtain ⟨_, _, read, scan⟩ := fail_due_arp_read a t rests.ready.owed_up_start rests.ready.owed_up_len
+  obtain rfl := Library.ok_inj (read.symm.trans run)
+  clear read run
+  induction scan with
+  | done => exact rests
+  | skip _ _ _ ih => exact ih rests
+  | @expire _ _ queued _ _ _ update _ ih =>
+    refine ih ⟨?_, ?_, fun address told => rests.told address ?_⟩
+    · have room := update.room
+      have length := update.length
+      rw [update.fields]
+      exact { rests.ready with owed_up_len := show queued.owed_up_len.val ≤ 32 by omega }
+    · rw [update.fields]
+      exact rests.tested
+    · unfold AssignedOwed toldUp at told ⊢
+      rw [update.queue, List.mem_append, List.mem_singleton] at told
+      exact told.resolve_right nofun
 
 end TestsRest
 
