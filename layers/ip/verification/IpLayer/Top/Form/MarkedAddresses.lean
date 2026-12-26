@@ -3,7 +3,7 @@ import IpLayer.Top.Form.TableMoves
 /-! # Which IPv6 addresses the link told IP are assigned
 
 `Marked six a`: the table has the address `a` with the link's word that it is assigned. IP holds only such addresses
-(`held_marked`). A step marks an address only by a report of the link that it takes from below (`IpNativeRoutedStep.marked`),
+(`marked_of_assigned`). A step marks an address only by a report of the link that it takes from below (`IpNativeRoutedStep.marked`),
 so an address marked after a run and not before was reported in it (`marked_of_runs`). -/
 
 open Aeneas Aeneas.Std Result
@@ -90,22 +90,15 @@ theorem IpNativeRoutedStep.marked {e : IpNativeRoutedEv} (step : IpNativeRoutedS
     | _ => exact .inl (kept (IpEvolvedMove.keeps_table (by simp) (by simp) (by simp) step).1)
 
 /-- An address marked after the steps `more`, and not before them, was reported in them. -/
-theorem marked_of_runs {start : IpEvolvedState → Prop} {log more : List IpNativeRoutedEv}
-    (runs : Machines.Rfc.Runs start (IpNativeRoutedStep c₀) (log ++ more) st') (marked : Marked st'.q.six a) :
-    ∃ st, Machines.Rfc.Runs start (IpNativeRoutedStep c₀) log st ∧
-      (Marked st.q.six a ∨ .linkAddress (.assigned a) ∈ more.flatMap (ipNativeRoutedBelow c₀)) := by
-  induction more using List.reverseRecOn generalizing st' with
-  | nil => exact ⟨st', by simpa using runs, .inl marked⟩
-  | append_singleton more e ih =>
-    rw [← List.append_assoc] at runs
-    obtain ⟨before, first, step⟩ := Machines.Rfc.runs_last runs
-    rw [List.flatMap_append]
+theorem marked_of_runs {more : List IpNativeRoutedEv} (runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) more st')
+    (marked : Marked st'.q.six a) :
+    Marked st.q.six a ∨ .linkAddress (.assigned a) ∈ more.flatMap (ipNativeRoutedBelow c₀) := by
+  induction runs with
+  | nil same => exact .inl (same ▸ marked)
+  | snoc _ step ih =>
+    rw [List.flatMap_append, List.mem_append]
     rcases step.marked marked with old | new
-    · obtain ⟨st, ran, held⟩ := ih first old
-      exact ⟨st, ran, held.imp_right (List.mem_append_left _)⟩
-    · obtain ⟨st, ran⟩ : ∃ st, Machines.Rfc.Runs start (IpNativeRoutedStep c₀) log st := by
-        clear ih
-        exact Machines.Rfc.runs_prefix first
-      exact ⟨st, ran, .inr (List.mem_append_right _ (by simpa using new))⟩
+    · exact (ih old).imp_right .inl
+    · exact .inr (.inr (by simpa using new))
 
 end IpLayerTop
