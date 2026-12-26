@@ -357,7 +357,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have hslot_s0 : SlotSome mem s0 slot row := by
     obtain ⟨n, hn, hlt, hr⟩ := hslot
     exact ⟨n, hrowsSame0.1.trans hn, hlt, (hrowsSame0.2 slot).trans hr⟩
-  -- The due deferred tick at R2 (as in `arrive_synRecv_unsent_deferred_r2_plus`).
+  -- The due deferred tick at R2.
   have hfour_s : HasFourTuple row.state := by rw [hsr]; trivial
   have wakeE : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake < seq.FAR :=
     ⟨by rw [heff_val]; exact hwake_le, hwake_lt⟩

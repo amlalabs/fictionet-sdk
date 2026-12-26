@@ -25,8 +25,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 `SynRecvRoute`: the shape of a route for a decoded unicast transport segment
 that `find_for` sends to a SYN-RECEIVED row, with a side condition on that
-row (the `unsent`, `due` and `awaited` routes of
-`TcpLayerTopAssemblyDischarges.connected_synRecv_crossing_plus_joined`).
+row (SYN,ACK unsent, a timer due, the crossing SYN,ACK awaited).
 -/
 
 open Aeneas Aeneas.Std Result

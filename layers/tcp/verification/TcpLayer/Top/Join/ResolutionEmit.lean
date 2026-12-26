@@ -68,7 +68,7 @@ theorem RowsRel.of_emit
           prepared.built out bytes written ready.cold_tx_sound ready.tx_ok ready.built_ok
           (by rw [len, ready.len_eq]) native) run
     refine .of_write laws read write (fun _ _ => .inl (.refl _)) (.inr ⟨selected, ?_⟩)
-    exact ⟨(HeldFront.of_sent sent).toHeldAs, TcpLayerSentFrame.sent_ends_wait sent⟩
+    exact ⟨{ (HeldFront.of_sent sent).toHeldAs with }, TcpLayerSentFrame.sent_ends_wait sent⟩
 
 /-- What a refusal that loses the segment chosen in `s` makes of each row: nothing, a lower send MSS, or, of the row of that
 segment, the row that `sent` leaves, with the marks of the refusal, taken back as `unsent` takes it back. -/

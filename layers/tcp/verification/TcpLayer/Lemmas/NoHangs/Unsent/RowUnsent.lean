@@ -43,6 +43,7 @@ theorem row_unsent_lt
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {c a : conn.Conn B E} {built : output.Built} {len : Usize} {now : U64} {marks : Bool}
     (ready : PreparedRowReady iR iM eR eM c built len)
+    (armed : ArmedFirstHandoff c)
     (run : output.Conn.sent iR iM eR eM c built now = ok a)
     (unaNext : c.incarnation.send.una.val ≤ c.incarnation.send.next.val)
     (span : c.incarnation.send.max.val ≤ c.incarnation.send.una.val + rowFlight c)
@@ -62,7 +63,7 @@ theorem row_unsent_lt
   -- What `sent` does.
   obtain ⟨endSeq, cur⟩ := sent_cursor iR iM eR eM now c a built run
   have sil := sent_silent iR iM eR eM now c a built run ready.una_max ready.rto_ge
-    ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok ready.plan_facts
+    ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok armed ready.plan_facts
     (fun hst hfin => ready.syn_received_no_fin hst hfin)
   have posOfCond : sentRepairCond c built.plan = true → 0 < built.plan.text.val := by
     intro hc
@@ -300,7 +301,7 @@ theorem row_unsent_lt
           rw [mEq, rxtA, una_a, hFa]
           omega
     · -- A keep-alive.
-      have hon : c.incarnation.idle = .On := ready.idle_ok.2.2.2 hntw hka_ow
+      have hon : c.incarnation.idle = .On := ready.idle_ok.2.2.2.1 hntw hka_ow
       have cleared := sil.ka_clear hon
         ⟨hsq_lt.trans_le (ready.next_max.trans_eq (congrArg UScalar.val hmu)), htx0, hfin0⟩
       right; right; right; right

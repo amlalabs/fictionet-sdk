@@ -60,9 +60,7 @@ namespace TcpLayerTopHandshakeSynRecvDuePlus
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-/-! # TcpLayerTopHandshakeSynRecvDuePlus: SynRecvProcArmTakenPlus and its discharge from the go step -/
-
-/-! ## Section 7: `SynRecvProcArmTakenPlus`, `SynRecvDuePlusInputs`, `arrive_synRecv_due_sent_plus`, `synRecv_due_arrive_plus`, `synRecv_unsent_route_plus`, and `connected_synRecv_plus` -/
+/-! # The process arm of a SYN-RECEIVED row over the carried relation, `SynRecvProcArmTakenPlus` -/
 
 /-- Carried (`TcpTopInvPlus` / `RowsInvPlus`) counterpart of `SynRecvProcArmTaken`
 for the `Outcome.process` arm on a post-tick quiet `SYN-RECEIVED` row. -/

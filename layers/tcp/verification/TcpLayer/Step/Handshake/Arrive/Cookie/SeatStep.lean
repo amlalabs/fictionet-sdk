@@ -16,7 +16,7 @@ the row takes the segment (RFC 4987 §3.6). With a cookie key it either seats
 the connection the cookie stood for (`OpenCookieListenerRun.seated`) or leaves
 the host as it was. The two cases:
 
-* `ListenFront`: what `arrive_transport_listen_non_syn` reads (the relation,
+* `ListenFront`: what the arrival reads (the relation,
   the segment, the LISTEN row `find_for` names, the take's answer).
 * `ListenRun`: the front of the take, `take_general` on `s0` after the clock
   step, the row ticked into `s2`.
@@ -24,7 +24,7 @@ the host as it was. The two cases:
   (`TcpLayer.Lemmas.Handshake.Cookie.Path2.SeatStep`), stated from after the
   lookup and the tick, so that it serves this step and every step whose first
   row closed in its tick before the second lookup named a listener.
-* `ListenQuietStep`: every other case, the confirm leaving `s2` as it was.
+* Every other case (`ListenQuiet`): the confirm leaves `s2` as it was.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -41,7 +41,7 @@ namespace TcpLayerCookieListenSplit
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- What `arrive_transport_listen_non_syn` reads: the relation at `s`, a
+/-- What an arrival without SYN on a LISTEN row reads: the relation at `s`, a
 non-SYN segment decoded from `dg`, the LISTEN row `row` that `find_for` names
 at `at_`, and the answer of the take. -/
 structure ListenFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)

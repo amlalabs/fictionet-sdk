@@ -43,7 +43,8 @@ theorem sentArm_preserves {B E : Type}
       (arm.timerChanged = false → arm.retransAt = selfMid.incarnation.timers.retransmit ∧ timerMid = false) ∧
       (selfMid.incarnation.retrans.una_since.val ≤ now.val → arm.retrans.una_since.val ≤ now.val) ∧
       (end1 = pl.seq → arm.retransAt = selfMid.incarnation.timers.retransmit) ∧
-      (arm.retrans.first_handoff = .None ∨ arm.retrans.first_handoff = selfMid.incarnation.retrans.first_handoff) := by
+      (arm.retrans.first_handoff = .None ∨ arm.retrans.first_handoff = selfMid.incarnation.retrans.first_handoff) ∧
+      (arm.retrans.retry_since = selfMid.incarnation.retrans.retry_since ∨ arm.retrans.retry_since = now) := by
     dsimp only [arm]; unfold TcpEffect.sentArmFields
     by_cases hcond_q : ((end1 != pl.seq) && (decide (self5.incarnation.timers.retransmit = seq.FAR) ||
         decide (c.incarnation.send.max = self5.incarnation.send.una))) = true
@@ -66,8 +67,10 @@ theorem sentArm_preserves {B E : Type}
             decide (core.num.U64.saturating_add now rto > selfMid.incarnation.timers.retransmit)) = true <;>
           simp only [hc1, hc2, Bool.false_eq_true, ↓reduceIte] <;>
           refine ⟨True.intro, True.intro, True.intro, ?_, huna_bnd, fun he => (hre he).elim,
-            Or.inr True.intro⟩ <;>
+            Or.inr True.intro, ?_⟩ <;>
           first
+          | exact .inl True.intro
+          | exact .inr True.intro
           | exact fun h => ⟨True.intro, h⟩
           | exact fun h => nomatch h
       | Deferred =>
@@ -80,7 +83,7 @@ theorem sentArm_preserves {B E : Type}
             decide ((if selfMid.incarnation.ecn.timer_hold then selfMid.incarnation.timers.retransmit else core.num.U64.saturating_add now rto) > selfMid.incarnation.timers.retransmit)) = true <;>
           simp only [hc2, Bool.false_eq_true, ↓reduceIte] <;>
           refine ⟨True.intro, True.intro, True.intro, ?_, huna_bnd, fun he => (hre he).elim,
-            keptOrCleared⟩ <;>
+            keptOrCleared, .inl True.intro⟩ <;>
           first
           | exact fun h => ⟨True.intro, h⟩
           | exact fun h => nomatch h
@@ -90,19 +93,19 @@ theorem sentArm_preserves {B E : Type}
         have hre : end1 = pl.seq → False := fun he => by simp [he] at hcond_f
         by_cases hc : core.num.U64.saturating_add now rto > selfMid.incarnation.timers.retransmit
         · simp only [hc, ↓reduceIte]
-          exact ⟨True.intro, True.intro, True.intro, (fun h => nomatch h), id, fun he => (hre he).elim, Or.inr True.intro⟩
+          exact ⟨True.intro, True.intro, True.intro, (fun h => nomatch h), id, fun he => (hre he).elim, Or.inr True.intro, .inl True.intro⟩
         · simp only [hc, ↓reduceIte]
-          exact ⟨True.intro, True.intro, True.intro, fun h => ⟨True.intro, h⟩, id, fun he => (hre he).elim, Or.inr True.intro⟩
+          exact ⟨True.intro, True.intro, True.intro, fun h => ⟨True.intro, h⟩, id, fun he => (hre he).elim, Or.inr True.intro, .inl True.intro⟩
       · simp only [hcond_f, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨True.intro, True.intro, True.intro, fun h => ⟨True.intro, h⟩, id, fun _ => True.intro, Or.inr True.intro⟩
-  obtain ⟨hr2s, hps, hpat2, htc_arm, huna_le, hret_emp, rearmHandoff⟩ := hqf
+        exact ⟨True.intro, True.intro, True.intro, fun h => ⟨True.intro, h⟩, id, fun _ => True.intro, Or.inr True.intro, .inl True.intro⟩
+  obtain ⟨hr2s, hps, hpat2, htc_arm, huna_le, hret_emp, rearmHandoff, retryClock⟩ := hqf
   rcases hsMid with ⟨g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11_le, g11_kp, g12, g13, g14, g15, g16,
     g17, g18, g19, g20, g21, g22, g23, g24, g25, g26, g27, g28, g29, g30, g31, g32, g33, g34, g35, midHandoff, midCwr,
     midTs, midPr, midPat⟩
   refine ⟨TcpLayerTopTimersRowUnsent.sent_arm_preserves_cold_mask c self5 selfMid pl end1 now rto timerMid hcmsMid,
     ⟨g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11_le, g11_kp,
       g12, g13, g14, g15, hr2s.trans g16,
-      g17, g18, g19, g20, g21, g22, g23, g24, g25, g26, g27, g28, g29, g30, g31, g32,
+      g17, g18, g19, g20, g21, g22, retryClock.elim (fun kept => g23.imp kept.trans kept.trans) .inr, g24, g25, g26, g27, g28, g29, g30, g31, g32,
       fun hu => huna_le (g33 hu), fun hp => by dsimp only [TcpEffect.sentArmRow]; rw [hps]; exact g34 hp, g35,
       by
         dsimp only [TcpEffect.sentArmRow]
@@ -140,7 +143,7 @@ theorem sentRetrans_preserves {B E : Type}
       rw [h0v]; omega)
     exact ⟨hcms5,
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, .inl rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, id, id, id, Or.inr rfl, by simp [sentCwrAfter, htxt0],
         tsSent_text0 htxt0 rfl rfl, probeSent_text0 htxt0 rfl,
         ⟨Or.inl rfl, fun _ _ _ _ _ htx _ => absurd (htxt0.symm.trans htx) (by decide)⟩⟩,
@@ -152,7 +155,7 @@ theorem sentRetrans_preserves {B E : Type}
       rw [h0v]; omega)
     have hmid : SentMidPres pl c.incarnation.send.max end1 now self5 self5 :=
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, .inl rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, id, id, id, Or.inr rfl, by simp [sentCwrAfter, htxt0],
         tsSent_text0 htxt0 rfl rfl, probeSent_text0 htxt0 rfl,
         ⟨Or.inl rfl, fun _ _ _ _ _ htx _ => absurd (htxt0.symm.trans htx) (by decide)⟩⟩
@@ -191,7 +194,7 @@ theorem sentRetrans_preserves {B E : Type}
       exact (hnc' (TcpLayerTopTimersBurstSent.textColdTail_of_tx _ (hcms5.1 hct)).1).elim
     have hmid : SentMidPres pl c.incarnation.send.max end1 now self5 selfMid :=
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, .inl rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, id, id, id, Or.inr rfl, cwrAfter, hs6_ts, hs6_pr, hs6_pat⟩
     exact sentArm_preserves c self5 selfMid pl end1 now _ tc0 timerMid hcms5 hmid
       (fun hb => ⟨by
@@ -241,7 +244,7 @@ theorem sentRetrans_preserves {B E : Type}
     have hmid : SentMidPres pl c.incarnation.send.max end1 now self5 selfMid :=
       ⟨k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, fun ht => (congrArg Prod.fst k12).symm.trans ht, k12,
         ackKept, timeWaitKept, idleKept, wakeKept,
-        k14, k16, k17, k18, k19, k20, k21, k22, k23, k24, k25, k26, k27, k28, k29, k30, k31,
+        k14, k16, k17, k18, k19, k20, k21, .inl k22, k23, k24, k25, k26, k27, k28, k29, k30, k31,
         fun hu => by rw [k15]; exact hu, k32, k33, Or.inr coldHandoff, cwrAfter, hs6_ts, hs6_pr, hs6_pat⟩
     exact sentArm_preserves c self5 selfMid pl end1 now _ tc0 timerMid k1 hmid
       (fun hb => ⟨by

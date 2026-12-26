@@ -140,18 +140,16 @@ theorem changedNotBefore_after_emit
     dsimp only [conn.Conn.keep_alive_from]
     rw [hcore.now_eq]
     cases hi : row.incarnation.idle
-    · rw [(hpost.idle_off hi).2.2.2.2.2.1]; exact f_kaf
+    · rw [(hpost.idle_off hi).2.2.2.2.2]; exact f_kaf
     · rcases (hpost.idle_on hi).2.2.2.1 with h1 | h2
       · rw [h1]; exact f_kaf
       · rw [h2, hnow]
   have hidle_os' : row'.retrans.retry_since.val ≤ row'.now.val := by
     dsimp only [conn.Conn.retrans]
     rw [hcore.now_eq]
-    cases hi : row.incarnation.idle
-    · rw [(hpost.idle_off hi).2.2.2.2.2.2]; exact f_os
-    · rcases (hpost.idle_on hi).2.2.2.2.1 with h1 | h2
-      · rw [h1]; exact f_os
-      · rw [h2, hnow]
+    rcases hpost.retry_since with kept | restarted
+    · rw [kept]; exact f_os
+    · rw [restarted, hnow]
   have hidle_lh' : row'.last_heard.val ≤ row'.now.val := by
     dsimp only [conn.Conn.last_heard]
     rw [hcore.last_heard_eq, hcore.now_eq]; exact f_lh
@@ -232,13 +230,8 @@ theorem changedNotBefore_after_emit
       conn.Conn.send, conn.Conn.probes_unanswered] at hut ⊢
     cases hi : row.incarnation.idle with
     | Off =>
-      obtain ⟨_, hut_eq, _, _, hpr_eq, _, _⟩ := hpost.idle_off hi
-      rw [hut_eq] at hut
-      obtain ⟨h1, _, h3⟩ := hNB.user_timeout_valid at_ row hslot hut
-      refine ⟨by rw [hcore.settings_eq]; exact h1, hft', ?_⟩
-      rcases h3 with hlt | ⟨hka, hpr⟩
-      · left; dsimp only [conn.Conn.send] at hlt; rw [hcore.send_una_eq, hcur.max_val]; omega
-      · right; rw [hcore.settings_eq, hpr_eq]; exact ⟨hka, hpr⟩
+      obtain ⟨_, _, off, _⟩ := hNB.idle_deadlines_exact at_ row hslot
+      exact absurd ((hpost.idle_off hi).2.1.trans (off hi).2.1) hut
     | On =>
       have hut_val := (hpost.idle_on hi).2.1
       have hlt_far : row'.incarnation.user_timeout_at.val < seq.FAR.val := by
@@ -264,7 +257,7 @@ theorem changedNotBefore_after_emit
       dsimp only [conn.Conn.timers, conn.Conn.keep_alive_at, conn.Conn.user_timeout_at] at h1 hka_f hut_f
       rw [h1, hka_f, hut_f, Nat.min_self]
     | On =>
-      obtain ⟨hka_dl, hut_dl, hid_min, _, _, _⟩ := hpost.idle_on hi
+      obtain ⟨hka_dl, hut_dl, hid_min, _, _⟩ := hpost.idle_on hi
       have hlt_far : row'.incarnation.timers.idle.val < seq.FAR.val := by
         dsimp only [conn.Conn.timers] at hid
         have hle : row'.incarnation.timers.idle.val ≤ seq.FAR.val := by
@@ -385,7 +378,7 @@ theorem changedNotBefore_after_emit
       conn.Conn.keep_alive_ms, conn.Conn.keep_alive_owed, conn.Conn.idle]
     cases hi : row.incarnation.idle with
     | Off =>
-      obtain ⟨h1, h2, h3, h4, _, _, _⟩ := hpost.idle_off hi
+      obtain ⟨h1, h2, h3, h4, _, _⟩ := hpost.idle_off hi
       obtain ⟨d1, d2, d3, _⟩ := hNB.idle_deadlines_exact at_ row hslot
       dsimp only [conn.Conn.timers, conn.Conn.keep_alive_at, conn.Conn.user_timeout_at,
         conn.Conn.keep_alive_ms, conn.Conn.keep_alive_owed, conn.Conn.idle] at d1 d2 d3
@@ -394,7 +387,7 @@ theorem changedNotBefore_after_emit
         (fun _ => by rw [h1, h2, h4]; exact d3 hi),
         (fun hon => by rw [hcore.idle_eq, hi] at hon; cases hon), hdue'⟩
     | On =>
-      obtain ⟨h1, h2, h3, _, _, h4⟩ := hpost.idle_on hi
+      obtain ⟨h1, h2, h3, _, h4⟩ := hpost.idle_on hi
       refine ⟨h3,
         (fun hk => by rw [hcore.settings_eq] at hk; exact h4 hk),
         (fun hoff => by rw [hcore.idle_eq, hi] at hoff; cases hoff),

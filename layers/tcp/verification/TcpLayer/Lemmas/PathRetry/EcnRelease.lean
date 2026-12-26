@@ -12,8 +12,7 @@ releases the hold and refreshes the cold mask; it writes none of the flight
 table, the send sequence, the sent FIN, the MSS and the state. The record
 logs `.timerExpired now`, which is outside the protocol log. So the retry is
 kept by the silent frame (`RowRetry.of_silent_one`):
-`retry_ecn_release_of_rows` from the shape of the release,
-`retry_ecn_release` from the native run (`tick_ecn_shape`). -/
+`retry_ecn_release_of_rows` from the shape of the release. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

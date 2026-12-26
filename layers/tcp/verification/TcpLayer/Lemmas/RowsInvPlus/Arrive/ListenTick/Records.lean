@@ -67,8 +67,7 @@ state the arrival reaches is related and is a records step from `after` and `cs`
   `replace_listener_after_zero_mss_with`).
 
 Each is lifted back to the arrival on `s`. The plain relation (`ArriveObl`) and the carried
-one (`ArriveOblPlus`) both follow (`ArriveOblOver.mono`): the SYN-RECEIVED due path's
-LISTEN case (`finish_synRecv_due_listen_case_of_control`) and `listen_tick_plus`.
+one (`ArriveOblPlus`, `listen_tick_plus`) both follow (`ArriveOblOver.mono`).
 -/
 
 open Aeneas Aeneas.Std Result

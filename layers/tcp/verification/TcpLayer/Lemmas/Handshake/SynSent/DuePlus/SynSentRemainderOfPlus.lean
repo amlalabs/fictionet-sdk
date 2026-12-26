@@ -56,12 +56,11 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.SynSent.DuePlus.SynSentDueTickPlus
 
-/-! # `SynSentRemainder` from `TcpTopInvPlus`
+/-! # A due `SYN-SENT` row's arrival over `TcpTopInvPlus`
 
 `SynSentDuePlusInputs` names the post-tick continuations; `arrive_synSent_due_sent_plus`
 and `synSent_due_arrive_plus` meet `ArriveObl` for a due `SYN-SENT` row over
-`TcpTopInvPlus`, and `synSentRemainder_of_plus` discharges
-`TcpLayerTopHandshakeSynSentProcess.SynSentRemainder`. -/
+`TcpTopInvPlus`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

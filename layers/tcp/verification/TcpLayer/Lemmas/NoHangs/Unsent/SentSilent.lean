@@ -26,18 +26,18 @@ namespace TcpLayerNoHangs
 
 /-- The `owes` a tuple of `sent` carries. -/
 def tupOwes {B E : Type} : SentTup B E → Bool
-  | (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, owes, _, _, _, _, _, _, _, _, _, _, _, _, _, _) => owes
+  | (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, owes, _, _, _, _, _, _, _, _, _, _, _, _, _, _) => owes
 
 /-- `tupOwes` reads the `owes` place. -/
 theorem tupOwes_mk {B E : Type} (t : SentTup B E) :
-    tupOwes t = t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 := by
-  rcases t with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+    tupOwes t = t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 := by
+  rcases t with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
   rfl
 
 /-- The row a tuple answers has the tuple's `owes`. -/
 theorem tupToConn_owes {B E : Type} (t : SentTup B E) :
     (tupToConn t).owes = tupOwes t := by
-  rcases t with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+  rcases t with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
   rfl
 
 /-- The tuple step of `sent` keeps `owes`. -/
@@ -67,7 +67,7 @@ theorem sent_tup_owes {B E : Type}
         rw [← ok_inj htup2]
         exact h6s
       · rw [← ok_inj htup2]; rfl
-    rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+    rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     simp only [uncurry_apply_pair] at htup
     obtain ⟨⟨_, _, _, _, _⟩, _, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
     rw [← ok_inj htup, tupToConn_owes, tupOwes_mk]
@@ -125,6 +125,7 @@ theorem sent_silent {B E : Type}
     (hka_ms : c.incarnation.state ≠ .TimeWait → c.settings.keep_alive_ms = seq.FAR ∨ 1 ≤ c.settings.keep_alive_ms.val)
     (hut_ms : c.incarnation.state ≠ .TimeWait → c.settings.user_timeout_ms = seq.FAR ∨ 1 ≤ c.settings.user_timeout_ms.val)
     (hidle : IdleDeadlineOk c)
+    (armed : ArmedFirstHandoff c)
     (hpf : PlanFacts c built.plan)
     (hno_fin : c.incarnation.state = .SynReceived → c.incarnation.send.fin = .None → (built.plan.flags &&& arrive.FIN) = 0#u8) :
     SentSilent now c c1 built.plan := by
@@ -132,7 +133,7 @@ theorem sent_silent {B E : Type}
   apply sent_walk_prefix iR iM eR eM now c c1 built h
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq _hs1_no hs1_resend _hs1_cur hidle_iff hs2_ka hs2_idle _hs2_lka
-    hs3_st hs3_reopen _hs3_established _hs3_fin _hend1_v hend1_ne _hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder _hs1cold
+    hs3_st hs3_reopen _hs3_established _hs3_fin _hend1_v _hend1_ne _hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder _hs1cold
   let syn_fin := built.plan.flags &&& (arrive.SYN ||| arrive.FIN)
   have htup_cur := sent_tup_cursor iR iM eR eM self5 built.plan end1 c.incarnation.send.max now tc1 tup tupleRun
   have hrto5 : 1000 ≤ self5.incarnation.rtt.rto.val := by
@@ -148,6 +149,19 @@ theorem sent_silent {B E : Type}
   obtain ⟨self7, hs7, h⟩ := bind_ok_inv h
   obtain ⟨⟨self8, b_mt⟩, hs8, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   let c_tup := tupToConn tup
+  have ⟨coldRetry, coldHandoff⟩ :
+      self6_cold.incarnation.retrans.retry_since = c_tup.incarnation.retrans.retry_since ∧
+      self6_cold.incarnation.retrans.first_handoff = c_tup.incarnation.retrans.first_handoff := by
+    split at hs6_cold
+    · split at hs6_cold
+      · split at hs6_cold
+        · exact ⟨(TcpLayerTopTimersEmitSent.sent_cold_history_fields iR iM eR eM c_tup self6_cold
+            built.plan c.incarnation.send.max end1 now hs6_cold).1,
+            (sent_cold_fields iR iM eR eM c_tup self6_cold
+              built.plan c.incarnation.send.max end1 now hs6_cold).2.2.2.2.1⟩
+        · obtain rfl := ok_inj hs6_cold; exact ⟨rfl, rfl⟩
+      · obtain rfl := ok_inj hs6_cold; exact ⟨rfl, rfl⟩
+    · obtain rfl := ok_inj hs6_cold; exact ⟨rfl, rfl⟩
   have hs6_cold_f : self6_cold = { c_tup with
         incarnation.cold_mask := self6_cold.incarnation.cold_mask,
         incarnation.probe_answered := self6_cold.incarnation.probe_answered, incarnation.retrans := self6_cold.incarnation.retrans,
@@ -169,11 +183,11 @@ theorem sent_silent {B E : Type}
   have hs6_op : (if idle = true then alive.Conn.arm_idle iR iM eR eM c_pre6 else ok c_pre6) = ok self6 := hs6
   have hs5_core := sent_selected_fields c self1 self2 self3 self4 self5 next1 max1 _ _
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq
-  obtain ⟨s5_st, s5_res, s5_rxt, s5_kao, s5_kaf, s5_os, s5_pr, s5_iss, s5_una, s5_nxt, s5_max, s5_win,
+  obtain ⟨s5_st, s5_res, s5_rxt, s5_kao, s5_kaf, s5_os, s5_pr, s5_iss, s5_una, _s5_nxt, s5_max, s5_win,
     s5_rtt, s5_isn, s5_pa, s5_rst, s5_kms, s5_ums, s5_lh, s5_reo3, s5_tw, s5_ret, s5_id, s5_cm, s5_lka⟩ := hs5_core
   obtain ⟨cp_st, cp_ao, cp_res, cp_kao, cp_snd, cp_rtt, cp_isn, cp_pr, cp_pa, cp_rst,
     cp_kms, cp_ums, cp_lh, cp_kaf, cp_os, cp_reo, cp_rxt, cp_tw, cp_ack, cp_id, cp_cm, cp_ret, cp_lka⟩ :=
-    sent_pre6_bridge now pers1 c_tup self6_cold self5 htup_all.1 hs6_cold_f
+    sent_pre6_bridge now pers1 end1 c.incarnation.send.max built.plan c_tup self6_cold self5 htup_all.1 coldRetry hs6_cold_f
   -- The idle arm changes only the idle timers.
   have arm : ∃ (t : conn.Timers) (ka ut : U64), self6 = { c_pre6 with
       incarnation.timers := t, incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut } ∧
@@ -320,11 +334,27 @@ theorem sent_silent {B E : Type}
   intro paSame
   have hpa_eq : c_pre6.incarnation.probe_answered = c.incarnation.probe_answered := by
     rw [← e_pa]; exact paSame
+  have marker5 : self5.retrans.first_handoff = c.retrans.first_handoff := by
+    rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
+  have hold5 : self5.ecn.timer_hold = c.ecn.timer_hold := by
+    rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
+  have tupleHandoff := TcpLayerTopRowEmitRecords.tup_handoff iR iM eR eM self5 built.plan
+    end1 c.incarnation.send.max now tc1 tup tupleRun
+  have cp_snd' : c_pre6.incarnation.send = self5.incarnation.send := cp_snd
+  have userClock : SentUserClock c c_pre6 now :=
+    sent_user_clock armed huna_max hpf.seq_le_max
+      (by change c_pre6.incarnation.send.una = c.incarnation.send.una; rw [cp_snd', s5_una])
+      (by change c_pre6.incarnation.send.max.val = max end1.val c.incarnation.send.max.val; rw [cp_snd', s5_max, hmax1_v])
+      s5_una s5_ret hold5 marker5
+      (s5_os.trans (by rw [hs2_eq, hs1_eq]))
+      (fun deferred => marker5.symm.trans (tupleHandoff.1 (coldHandoff.symm.trans deferred)))
+      (fun noGrowth => coldHandoff.trans ((tupleHandoff.2.2 noGrowth).trans marker5)) cp_os
   obtain ⟨_, _, _, _, f_snd, _, _, _, _, _, _, _, _, _, f_id⟩ :=
-    sent_step6_idle iR iM eR eM now next1 max1 end1 idle c self2 self3 self5 c_pre6 self6 built
-      huna_max hrto hka_ms hut_ms hidle hpf hidle_iff hs2_idle hs3_st hend1_ne hmax1_v hpa_eq
-      cp_st cp_ao cp_res cp_kao cp_snd cp_rtt cp_isn cp_pr cp_rst cp_kms cp_ums cp_lh cp_kaf cp_os cp_reo
-      cp_rxt cp_tw cp_ack cp_id cp_cm cp_ret cp_lka s5_st s5_kao s5_kaf s5_os s5_pr s5_iss s5_una s5_nxt s5_max
+    sent_step6_idle iR iM eR eM now idle c self2 self3 self5 c_pre6 self6 built
+      huna_max (by rw [cp_snd', s5_max, hmax1_v]; exact Nat.le_max_right _ _)
+      hrto hka_ms hut_ms hidle hidle_iff hs2_idle hs3_st hpa_eq
+      cp_st cp_ao cp_res cp_kao cp_snd cp_rtt cp_isn cp_pr cp_rst cp_kms cp_ums cp_lh cp_kaf userClock cp_reo
+      cp_rxt cp_tw cp_ack cp_id cp_cm cp_ret cp_lka s5_st s5_kao s5_kaf s5_pr s5_iss s5_una
       s5_win s5_rtt s5_kms s5_ums s5_lh s5_ret s5_id s5_cm s5_lka hs6_op
       (by
         change self6_cold.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms
@@ -362,7 +392,5 @@ theorem sent_silent {B E : Type}
   refine f_id.imp id fun ⟨syn, clear, back, again⟩ => ⟨syn, clear, back, ?_⟩
   rw [e_snd]
   rwa [f_snd, ← cp_snd] at again
-
-#print axioms sent_silent
 
 end TcpLayerNoHangs

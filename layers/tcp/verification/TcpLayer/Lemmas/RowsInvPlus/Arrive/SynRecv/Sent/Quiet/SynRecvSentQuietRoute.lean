@@ -269,7 +269,7 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## The dispatch -/
 
-/-- **The quiet sent dispatch over the carried relation**: `synRecv_dispatch_crossing` on a row
+/-- **The quiet sent dispatch over the carried relation** on a row
 that awaits no crossing SYN,ACK, each arm carried. -/
 theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -442,8 +442,7 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **Route 14** (`synRecv_sent_quiet_carried`): a matched SYN-RECEIVED transport arrival on a
 row whose SYN,ACK was sent, with no timer due and no crossing SYN,ACK awaited, meets
-`ArriveOblPlus` (`connected_synRecv_crossing_plus_joined`'s last branch over the carried
-relation). -/
+`ArriveOblPlus`. -/
 theorem synRecv_sent_quiet_route {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}

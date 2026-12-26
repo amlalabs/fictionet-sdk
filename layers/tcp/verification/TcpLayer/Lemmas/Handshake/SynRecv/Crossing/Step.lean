@@ -55,10 +55,6 @@ halves take is read from the row's reads against its last log (`RowReads`).
   SYNs) with `synrecv_max` (our SYN's span is SND.MAX - ISS),
   `RowMatchesInc.syn_recv_crossing_offer` (our SYNs' TSopt) and the log's
   SYN-RECEIVED phase (the peer's SYN processed).
-* `synRecvCrossing_step`: the conclusion of `SynRecvCrossingStepOk` on one arm
-  run.
-* `synRecvCrossingStepOk`, `synRecvCrossingArm`: the same over every arm run,
-  and the dispatch's `SynRecvCrossingArm`.
 -/
 
 open Aeneas Aeneas.Std Result

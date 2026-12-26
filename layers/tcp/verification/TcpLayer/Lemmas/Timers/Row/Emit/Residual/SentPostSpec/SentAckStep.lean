@@ -587,7 +587,6 @@ theorem sent_ack_step {B E : Type}
     self5.incarnation.keep_alive_owed = self4.incarnation.keep_alive_owed ∧
     self5.incarnation.probes_unanswered = self4.incarnation.probes_unanswered ∧
     self5.incarnation.keep_alive_from = self4.incarnation.keep_alive_from ∧
-    self5.incarnation.retrans.retry_since = self4.incarnation.retrans.retry_since ∧
     self5.incarnation.keep_alive_at = self4.incarnation.keep_alive_at ∧
     self5.incarnation.user_timeout_at = self4.incarnation.user_timeout_at ∧
     self5.incarnation.send_cold = { self4.incarnation.send_cold with
@@ -641,7 +640,7 @@ theorem sent_ack_step {B E : Type}
           (c.incarnation.recv.next.val + b.window.val) := by
         simpa [base5syn, TcpEffect.sentPreOfferedSyn, TcpEffect.sentPreOffered, hrcv] using hedge'
       simp only [TcpEffect.sentHandshakeFields, ite_eq_left (And.intro hack hsyn)]
-      refine ⟨hcms4, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      refine ⟨hcms4, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         fun htc => ⟨by
           have ⟨ha, _⟩ := (TcpEffect.sentAckTimerChanged_eq_false self4 idle).mp htc
@@ -670,7 +669,7 @@ theorem sent_ack_step {B E : Type}
         simpa [base5, TcpEffect.sentPreOffered, hrcv, hag] using hedge'
       have ordinary : ¬ ((b.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (TcpEffect.sentSynFin b.plan &&& arrive.SYN) ≠ 0#u8) := fun flags => flags.2 hsf
       simp only [TcpEffect.sentHandshakeFields, ite_eq_right ordinary]
-      refine ⟨hcms4, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      refine ⟨hcms4, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         fun htc => ⟨by
           have ⟨ha, _⟩ := (TcpEffect.sentAckTimerChanged_eq_false self4 idle).mp htc
