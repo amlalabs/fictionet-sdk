@@ -42,9 +42,10 @@ private theorem linkConfigRel_withdraw {c₀ : _root_.Link.Calls.Config} {h₁ :
     ∃ next more, discovery.Link.request StackEffect.Tx.linkMem link now (.Withdraw address) = ok next ∧
       (LinkConfigRel c₀ next (events ++ more) h₁ ∧ next.now = clock) ∧
         linkRequests6 more = withdrawals6 clock.val [address] := by
-  obtain ⟨next, _, _, run, after⟩ := rel.1.request6_step (.Withdraw address)
+  obtain ⟨next, _, _, _, run, _, after⟩ := rel.1.request6_step (.Withdraw address)
   rw [request6_withdraw_ignores_now link link.now now address] at run
-  exact ⟨next, _, run, ⟨after, (request6_keeps run).1.2.1.trans rel.2⟩, by rw [rel.2]; rfl⟩
+  refine ⟨next, _, run, ⟨by simpa [List.append_assoc] using after, (request6_keeps run).1.2.1.trans rel.2⟩, ?_⟩
+  simp [linkRequests6, withdrawals6, rel.2]
 
 /-! ## Native `Stack.configure` Link-loop replay into `LinkConfigRel` -/
 
@@ -101,10 +102,11 @@ theorem ConfigureInstalls.linkConfigRel {c₀ : _root_.Link.Calls.Config}
   · obtain ⟨es₁, ⟨rel, clock⟩, requests⟩ := calls.replay (time := link.now.val)
       (Rel := fun s l => LinkConfigRel c₀ s l h₁ ∧ s.now = link.now)
       (fun address rel => by
-        obtain ⟨next, _, _, run, after⟩ := rel.1.request6_step (.Install address false none none)
+        obtain ⟨next, _, _, _, run, _, after⟩ := rel.1.request6_step (.Install address false none none)
         have clock := (request6_keeps run).1.2.1.trans rel.2
         rw [rel.2] at run after
-        exact ⟨next, _, run, ⟨after, clock⟩, rfl⟩)
+        refine ⟨next, _, run, ⟨by simpa [List.append_assoc] using after, clock⟩, ?_⟩
+        simp [linkRequests6, installs6])
       ⟨hrel, rfl⟩
     exact ⟨es₁, rel, clock, requests⟩
 
@@ -181,15 +183,5 @@ theorem _root_.LinkLayerForm.LinkConfigRel.rows_fit {c₀ : _root_.Link.Calls.Co
     s.nd.own_len.val ≤ 4 ∧ ((heldOwn s).map nd.Own.address).Nodup := by
   obtain ⟨_, body⟩ := rel
   exact ⟨body.inv.own_len_le, body.inv.own_nodup⟩
-
-#print axioms configure_loop0_preserves_linkConfigRel
-#print axioms configure_loop1_preserves_linkConfigRel
-#print axioms ConfigureWithdrawals.linkConfigRel
-#print axioms ConfigureInstalls.linkConfigRel
-#print axioms configure_loop2_preserves_linkConfigRel
-#print axioms configure_loop3_preserves_linkConfigRel
-#print axioms NativeStackConfigureStages.LinkCalls.linkConfigRel
-#print axioms stack_configure_link_preserves_linkConfigRel
-#print axioms LinkConfigRel.rows_fit
 
 end StackGlue.Poll
