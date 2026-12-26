@@ -1,4 +1,5 @@
 import TcpLayer.Inv.TopInv.RtoFloor
+import TcpLayer.Effect.Output.BackoffMark
 import TcpLayer.Lemmas.Row.Recovery.Waits
 import TcpLayer.Lemmas.Timers.Tick.Row.Unexpired
 import TcpLayer.Lemmas.Timers.Tick.TimerMade
@@ -249,7 +250,7 @@ theorem deferred_backoff_branch
             rr.generation, rr.ends, rr.bound, rr.reset, rr.congestion, rr.cc, rr.agreed,
             rr.recv, rr.recv_cold, rr.send_buffer, rr.recv_buffer, rr.early, rr.sacked,
             rr.karn, rr.resend, hready.ecn_with_reduction, rr.probes_unanswered, rr.last_heard,
-            rr.retrans.retry_since, rr.tw_at_far, rr.ack_delay_ms, rr.challenge, rr.tx_base_sum,
+            congrArg conn.RetransLimits.retry_since rr.retrans, rr.tw_at_far, rr.ack_delay_ms, rr.challenge, rr.tx_base_sum,
             rr.tx_max_len, rr.tos, rr.hop_limit, rr.nagle, rr.has_rx_ack_window,
             rr.last_rx_ack_window, rr.ts_recent, rr.last_ack_sent,
             rr.timers_time_wait, rr.timers_persist, rr.owes,
@@ -327,7 +328,8 @@ theorem deferred_backoff_branch
       rcases hidleCases with ⟨_, rfl⟩ | ⟨hon, ko, _, _, _, _, _, _, hko, _, _, rfl⟩ <;> rw [hafter] <;>
         exact {
           marked_credit_zero := hmz,
-          cold_iw := hmiw,
+          cold_iw := (TcpEffect.backoffColdMask_and marked conn.COLD_IW
+            (by simp [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq])).trans hmiw,
           state := m1, send := m2, rtt := rfl, rtt_config := m3, settings := m4, reopen := m5,
           opened := m6, probe_answered := m7, idle := m8, keep_alive_ms := m9,
           user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14, listener_port := mLp,
@@ -351,11 +353,13 @@ theorem deferred_backoff_branch
           next_rtt_config := mNextRtt, orphaned := mOwner, ended := mEnded, flight := mFlight }
     have hcold1 : ColdMaskSound row1 := by
       refine ⟨fun ht => ?_, fun hr => ?_⟩
-      · rw [hwf.cold_mask]
+      · rw [hwf.cold_mask, TcpEffect.backoffColdMask_and marked conn.COLD_TX
+          (by simp [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq])]
         exact hcmMarked.1.1 (by
           unfold coldTx at ht ⊢
           rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, rfl⟩ <;> rw [hafter] at ht <;> exact ht)
-      · rw [hwf.cold_mask]
+      · rw [hwf.cold_mask, TcpEffect.backoffColdMask_and marked conn.COLD_RX
+          (by simp [conn.COLD_DEFERRED_eq, conn.COLD_RX_eq])]
         exact hcmMarked.1.2 (by
           unfold coldRx at hr ⊢
           rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, rfl⟩ <;> (rw [hafter] at hr; dsimp only [conn.Conn.send_cold] at hr ⊢; simp only [show (0#u8).val = 0 from rfl, Nat.lt_irrefl, decide_false, Bool.or_false] at hr; cases hsd : decide (0 < marked.incarnation.send_cold.sack_dups.val) <;> simp only [hsd, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false] at hr ⊢ ; exact hr))
@@ -951,10 +955,9 @@ theorem deferred_backoff_branch
       hRel hslot hup raiseFlags_ro raiseFlags_ao
       hwf.generation hwf.ends hwf.bound (Or.inl hwf.reset) hlive (Or.inl hwf.state)
       (fun _ hb => ⟨hlive, by
-        have hbit : (row1.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-            (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-          rw [hwf.cold_mask]; exact hcmMarked.2
-        rwa [← hbit]⟩)
+        rw [hwf.cold_mask, ← UScalar.val_and] at hb
+        rw [← hcmMarked.2, ← UScalar.val_and]
+        exact (TcpEffect.backoffColdMask_deferred marked).elim (· ▸ hb) fun gone => absurd (congrArg UScalar.val gone) hb⟩)
       hhost (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged_of_close hE) hxopen
       (by rw [hnow]; exact hxtime) (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept hsilent) (by rw [hnow]; exact htime) (fun _ => howed) hprs hpend'
       hR hRows oldNotBefore oldDue (by

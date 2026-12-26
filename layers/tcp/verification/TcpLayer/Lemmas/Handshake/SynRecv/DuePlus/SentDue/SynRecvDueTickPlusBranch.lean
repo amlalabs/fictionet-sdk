@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
+import TcpLayer.Lemmas.Handshake.Opening.IdleClose
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.CalmTick
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Observers.SynRecvEstablishedFalse
@@ -193,21 +194,11 @@ theorem synRecv_due_tick_plus_branch
   by_cases hidle : (row.user_timeout_at.val ≤ s0.clock.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
       TcpLayerTopTimersTickRow.idleUtAtFar row s0.clock
   · -- Branch 1: idle / user-timeout close (`closed = true`).
-    obtain ⟨hcl_true, out, events, kept, atNow, _, cs', reads', rows', nb', due', off, onTime'⟩ :=
-      TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing
-        hR hRows hNB hDue hRel rfl hslot (Or.inr (Or.inr ⟨⟨hwake.1, hwake.2⟩, hnotTw,
-          noOrphan, ⟨Or.inl hidle, hinputs.2.2.2.2 hft⟩⟩)) htick
-    obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := id out
-    have hstClosed : cur.state = .Closed := closedIff.mp hcl_true
-    subst hcl_true
-    have hrec' : RecordsInv deviceMtu laws after cs' :=
-      recordsInv_out_gone hRec hslot out
-        (fun r hr => by rw [slot_row_eq hr currentSlot, hstClosed]; exact id) off
-    have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h :=
-      ⟨kept.kept, kept.clock_inv, kept.host_queue,
-        ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.opened⟩
+    obtain ⟨after, cur, events, cs', htick, frame, currentSlot, hstClosed, hplus', reads', rows', nb', due',
+      atNow, onTime'⟩ :=
+      TcpLayerTopHandshakeOpening.opening_idle_close_tick hRel hR hRowsPlus hNB hDue hslot (.inr hsr) hwake hidle
     exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
-      ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hstClosed, fun r2 => absurd hidle r2.1⟩
+      rows', nb', due', atNow, onTime', .closed cur hstClosed, fun r2 => absurd hidle r2.1⟩
   · have hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row s0.clock :=
       ⟨fun x => hidle (Or.inl x), fun x => hidle (Or.inr x),
         TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_slot_not_eligible hNB hslot
@@ -528,98 +519,45 @@ theorem synRecv_due_tick_plus_branch
           by_cases hltF : s0.clock.val + row1.rtt.rto.val < seq.FAR.val
           · right; rw [hrt_val, Nat.min_eq_left (Nat.le_of_lt hltF)]; omega
           · left; apply UScalar.eq_of_val_eq; rw [hrt_val, Nat.min_eq_right (Nat.le_of_not_lt hltF)]
-        have hackGt : row1.timers.ack = seq.FAR ∨ s0.clock.val < row1.timers.ack.val := by
-          have h1 : row1.timers.ack = backoffValues.ack_at := by rw [hrow1_tail]
-          rw [h1]
-          split at hack_s
-          · exact Or.inl hack_s.2
-          · rename_i hna
-            rw [hack_s.2]
-            exact far_or_gt_of_not_due hna
-        have htwFar : row1.timers.time_wait = seq.FAR :=
-          (nb'.time_wait_only slot row1 currentSlot (by unfold ClosingTimerInactive; rw [hstSr]; simp)).1
-        have hpersGt : row1.timers.persist = seq.FAR ∨ s0.clock.val < row1.timers.persist.val := by
-          have h1 : row1.timers.persist = backoffValues.persist_at := by rw [hrow1_tail]
-          have hr2st : backoffValues.retransmit_row.state = .SynReceived := by
-            have : row1.state = backoffValues.retransmit_row.state := by rw [hrow1_tail]
-            rw [← this, hstSr]
-          rw [h1]
-          split at hpers_s
-          · exact Or.inl hpers_s
-          · rename_i hnp
-            rw [hpers_s]
-            apply far_or_gt_of_not_due
-            intro hdueP
-            exact hnp ⟨hdueP, Or.inr (Or.inr (Or.inr hr2st))⟩
-        have hidleGt : row1.timers.idle = seq.FAR ∨ s0.clock.val < row1.timers.idle.val := by
-          by_cases hrearm : TcpEffect.halfOpenPassive backoffValues.idle_row = true ∧
-              backoffValues.idle_row.idle = .On
-          · obtain ⟨_, hut_r1_val, hidle_r1⟩ := backoffRun.idle.rearmed hrearm
-            have hho_r1 : TcpEffect.halfOpenPassive row1 = true := backoffRun.idle.halfOpen_same.trans hrearm.1
-            have hleft : TcpEffect.resendLeft row1 = false := by
-              refine TcpEffect.resendLeft_false ?_ (backoffRun.idle.unmarked hrearm)
-              have next : row1.send.next = _ := backoffRun.effects.next_send
-              have una : row1.send.una = row.send.una := keptParts .sendUna (by decide)
-              change row1.send.next.val ≤ row1.send.una.val
-              rw [next, una]
-              simp only [hunaEq, ↓reduceIte, Nat.le_refl]
-            have hreads : TcpEffect.userTimeoutReads row1 = TcpEffect.userTimeoutReads row := by
-              have part := keptParts
-              unfold TcpEffect.userTimeoutReads
-              rw [show row1.incarnation.state = row.incarnation.state from part .state (by decide),
-                show row1.incarnation.opened = row.incarnation.opened from part .opened (by decide),
-                show row1.incarnation.send.fin = row.incarnation.send.fin from part .sendFin (by decide),
-                show row1.incarnation.send.window = row.incarnation.send.window from part .sendWindow (by decide),
-                show row1.incarnation.send.una = row.incarnation.send.una from part .sendUna (by decide),
-                show row1.incarnation.send.iss = row.incarnation.send.iss from part .sendIss (by decide),
-                show row1.incarnation.send.max = row.incarnation.send.max from part .sendMax (by decide),
-                show row1.incarnation.probe_answered = row.incarnation.probe_answered from
-                  part .probeAnswered (by decide),
-                show row1.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since from
-                  part .retrySince (by decide),
-                show row1.settings.user_timeout_ms = row.settings.user_timeout_ms from
-                  part .userTimeoutMs (by decide)]
-            have hon : row.idle = .On := by
-              rcases hk with same | ⟨_, _, _, rearmed⟩
-              · have on := hrearm.2
-                rw [same] at on
-                exact on
-              · exact rearmed.idle_on
-            have hut_row : row.user_timeout_at.val = (TcpEffect.userTimeoutAt row).val := by
-              rw [TcpLayerTopTimersTickRow.userTimeoutAt_val_eq row (fun _ => le_of_eq (congrArg UScalar.val hunaEq.symm))]
-              exact (hinv.idle_deadlines_exact.2.2.2.1 hon).2
-            have hahead : (TcpEffect.userTimeoutAt row).val < seq.FAR.val →
-                s0.clock.val < (TcpEffect.userTimeoutAt row).val := by
-              rw [← hut_row]
-              exact fun finite => Nat.lt_of_not_le fun reached => hnoIdle.1 ⟨reached, finite⟩
-            have hlater := TcpEffect.userTimeoutAt_after_expiry hret hahead hho_r1 hreads houtstanding
-              (by
-                rw [show row1.incarnation.retrans.retransmissions =
-                  TcpLayerTopTimersTickRto.rtoExpiryCount row from fields.counted_expiry]
-                exact TcpLayerTopTimersTickRto.rtoExpiryCount_same_or_next row)
-              hleft (fun finite => hrtoGt.resolve_left fun far => by
-                change row1.timers.retransmit.val < seq.FAR.val at finite
-                rw [far] at finite
-                exact Nat.lt_irrefl _ finite)
-            rw [hidle_r1, hut_r1_val]
-            by_cases far : (TcpEffect.userTimeoutAt row1).val < seq.FAR.val
-            · exact .inr (hlater far)
-            · exact .inl (UScalar.eq_of_val_eq
-                (le_antisymm (TcpLayerTopTimersTickRow.u64_val_le_far _) (Nat.not_lt.mp far)))
-          · have hut_r1 := (backoffRun.idle.unchanged hrearm).2.1
-            have hut_eq : row1.user_timeout_at = row.user_timeout_at := by
-              rw [hut_r1]
-              exact idleKept_user_timeout_at houtstanding
-                (fun hon => (hinv.idle_deadlines_exact.2.2.2.1 hon).2) hk
-            exact synRecv_idle_not_due_after nb' currentSlot hstSr hnoIdle hut_eq
-        have hnotWake : ¬ (row1.timers.wake.val ≤ s0.clock.val ∧ row1.timers.wake < seq.FAR) :=
-          synRecv_stay_not_due_of_timers (nb'.timers_wake_eq slot row1 currentSlot)
-            hrtoGt hackGt htwFar hpersGt hidleGt
-        have hnotFar : ¬ (s0.clock = seq.FAR ∧ row1.incarnation.tw_at_far = true) := by
-          intro hf
-          have htf : row1.incarnation.tw_at_far = false :=
-            (nb'.time_wait_only slot row1 currentSlot (by unfold ClosingTimerInactive; rw [hstSr]; simp)).2
-          rw [htf] at hf; cases hf.2
+        have hidleSame : row1.incarnation.idle = row.incarnation.idle := keptParts .idle (by decide)
+        have hleft (half : TcpEffect.halfOpenPassive row1 = true) (on : row1.incarnation.idle = .On) :
+            TcpEffect.resendLeft row1 = false := by
+          refine TcpEffect.resendLeft_false ?_ (backoffRun.idle.unmarked ⟨backoffRun.idle.halfOpen_same.symm.trans half,
+            (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).idle.trans (hidleSame.symm.trans on)⟩)
+          have next : row1.send.next = _ := backoffRun.effects.next_send
+          have una : row1.send.una = row.send.una := keptParts .sendUna (by decide)
+          change row1.send.next.val ≤ row1.send.una.val
+          rw [next, una]
+          simp only [hunaEq, ↓reduceIte, Nat.le_refl]
+        have hreads : TcpEffect.userTimeoutReads row1 = TcpEffect.userTimeoutReads row := by
+          have part := keptParts
+          unfold TcpEffect.userTimeoutReads
+          rw [show row1.incarnation.state = row.incarnation.state from part .state (by decide),
+            show row1.incarnation.opened = row.incarnation.opened from part .opened (by decide),
+            show row1.incarnation.send.fin = row.incarnation.send.fin from part .sendFin (by decide),
+            show row1.incarnation.send.window = row.incarnation.send.window from part .sendWindow (by decide),
+            show row1.incarnation.send.una = row.incarnation.send.una from part .sendUna (by decide),
+            show row1.incarnation.send.iss = row.incarnation.send.iss from part .sendIss (by decide),
+            show row1.incarnation.send.max = row.incarnation.send.max from part .sendMax (by decide),
+            show row1.incarnation.probe_answered = row.incarnation.probe_answered from
+              part .probeAnswered (by decide),
+            show row1.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since from
+              part .retrySince (by decide),
+            show row1.incarnation.retrans.first_handoff = row.incarnation.retrans.first_handoff from fields.handoff_eq,
+            show row1.settings.user_timeout_ms = row.settings.user_timeout_ms from
+              part .userTimeoutMs (by decide)]
+        have hreadsKept : TcpEffect.TimeoutReadsKept row row1 s0.clock.val :=
+          ⟨hreads, hidleSame, fun half on => .inr ⟨hret,
+            by
+              rw [show row1.incarnation.retrans.retransmissions =
+                TcpLayerTopTimersTickRto.rtoExpiryCount row from fields.counted_expiry]
+              exact TcpLayerTopTimersTickRto.rtoExpiryCount_same_or_next row,
+            hleft half on⟩⟩
+        obtain ⟨hnotWake, notFar⟩ := TcpLayerTopHandshakeOpening.opening_quiet_after hRows hNB hslot ⟨rows', hrec'⟩
+          nb' currentSlot (.inr hsr) hnoIdle.1 hreadsKept
+          (fun reached => hrtoGt.elim (fun far => reached.2.ne (congrArg UScalar.val far)) (Nat.not_lt.mpr reached.1))
+        have hnotFar : ¬ (s0.clock = seq.FAR ∧ row1.incarnation.tw_at_far = true) :=
+          fun hf => Bool.false_ne_true (notFar.symm.trans hf.2)
         have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu installed (l ++ evs) h :=
           ⟨kept.kept, kept.clock_inv, kept.host_queue,
             ⟨records, reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.opened⟩
@@ -709,39 +647,16 @@ theorem synRecv_due_tick_plus_branch
       have hsent1 : row1.send.iss.val < row1.send.max.val := by
         have hsendEq : row1.send = row.send := by rw [hrow1_tail]; exact keptIdleFields.send
         rw [hsendEq]; exact hsent
-      have hrtoGt : row1.timers.retransmit = seq.FAR ∨ s0.clock.val < row1.timers.retransmit.val := by
-        have hrtEq : row1.timers.retransmit = row.timers.retransmit := by rw [hrow1_tail]; exact keptIdleFields.timers_retransmit
-        rw [hrtEq]; exact far_or_gt_of_not_due hret
-      have hackGt : row1.timers.ack = seq.FAR ∨ s0.clock.val < row1.timers.ack.val := by
-        have h1 : row1.timers.ack = at' := by rw [hrow1_tail]
-        rw [h1]
-        split at hack_s
-        · exact Or.inl hack_s.2
-        · rename_i hna; rw [hack_s.2]; exact far_or_gt_of_not_due hna
-      have htwFar : row1.timers.time_wait = seq.FAR :=
-        (nb'.time_wait_only slot row1 currentSlot (by unfold ClosingTimerInactive; rw [hstSr]; simp)).1
-      have hpersGt : row1.timers.persist = seq.FAR ∨ s0.clock.val < row1.timers.persist.val := by
-        have h1 : row1.timers.persist = pt' := by rw [hrow1_tail]
-        have hrIst : rowI.state = .SynReceived := keptIdleFields.state.trans hsr
-        rw [h1]
-        split at hpers_s
-        · exact Or.inl hpers_s
-        · rename_i hnp; rw [hpers_s]
-          exact far_or_gt_of_not_due (fun hdp => hnp ⟨hdp, Or.inr (Or.inr (Or.inr hrIst))⟩)
-      have hut_eq : row1.user_timeout_at = row.user_timeout_at := by
-        rw [hrow1_tail]; change rowI.user_timeout_at = row.user_timeout_at
-        exact idleKept_user_timeout_at houtstanding
-          (fun hon => (hinv.idle_deadlines_exact.2.2.2.1 hon).2) hk
-      have hidleGt : row1.timers.idle = seq.FAR ∨ s0.clock.val < row1.timers.idle.val :=
-        synRecv_idle_not_due_after nb' currentSlot hstSr hnoIdle hut_eq
-      have hnotWake : ¬ (row1.timers.wake.val ≤ s0.clock.val ∧ row1.timers.wake < seq.FAR) :=
-        synRecv_stay_not_due_of_timers (nb'.timers_wake_eq slot row1 currentSlot)
-          hrtoGt hackGt htwFar hpersGt hidleGt
-      have hnotFar : ¬ (s0.clock = seq.FAR ∧ row1.incarnation.tw_at_far = true) := by
-        intro hf
-        have htf : row1.incarnation.tw_at_far = false :=
-          (nb'.time_wait_only slot row1 currentSlot (by unfold ClosingTimerInactive; rw [hstSr]; simp)).2
-        rw [htf] at hf; cases hf.2
+      have hrtEq : row1.timers.retransmit = row.timers.retransmit := by
+        rw [hrow1_tail]; exact keptIdleFields.timers_retransmit
+      have hreadsKept : TcpEffect.TimeoutReadsKept row row1 s0.clock.val := by
+        have reads := TcpLayerTopHandshakeOpening.idleKept_timeoutReads (at_ := s0.clock.val) hk
+        rw [hrow1_tail]
+        exact ⟨reads.reads, reads.idle, reads.resend⟩
+      obtain ⟨hnotWake, notFar⟩ := TcpLayerTopHandshakeOpening.opening_quiet_after hRows hNB hslot ⟨rows', hrec'⟩
+        nb' currentSlot (.inr hsr) hnoIdle.1 hreadsKept (by rw [hrtEq]; exact hret)
+      have hnotFar : ¬ (s0.clock = seq.FAR ∧ row1.incarnation.tw_at_far = true) :=
+        fun hf => Bool.false_ne_true (notFar.symm.trans hf.2)
       have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ []) h := by
         simpa only [List.append_nil] using
           (⟨kept.kept, kept.clock_inv, kept.host_queue,

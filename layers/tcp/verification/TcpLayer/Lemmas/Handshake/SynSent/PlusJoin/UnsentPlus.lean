@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
+import TcpLayer.Lemmas.Handshake.Opening.IdleClose
+import TcpLayer.Lemmas.Handshake.Opening.Tick
 import TcpLayer.Lemmas.Handshake.SynSent.Compose.SynSentUnsentAckControlOnly
 import TcpLayer.Lemmas.Handshake.SynSent.Due.DueClosedCase
 import TcpLayer.Lemmas.Handshake.SynSent.Due.SynSentSentControlOnly
@@ -34,7 +36,6 @@ import TcpLayer.Lemmas.Handshake.SynSent.Folded.ArriveSynSentQuietOfStampsOff
 import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.ArriveSynSentUnsentCrossingTaken
 import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.ArriveSynSentUnsentQuietTakenOfRoom
 import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.SlotInvSeatSynIssUnsentSynSent
-import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.SynSentDeferredRetryWaitingFields
 import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.SynSentUnsentIdleFar
 import TcpLayer.Lemmas.Handshake.SynSent.Process.PathRoomOkOfPlus
 import TcpLayer.Lemmas.Host.SendOfOwedOk
@@ -68,7 +69,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.ZeroMssBareFullReset
 
 /-! # Unsent `SYN-SENT` arrivals over `TcpTopInvPlus`
 
-The quiet and the due-timer arms for a `SYN-SENT` row whose SYN is unsent
+The quiet and the due-timer arms (the user timeout, the retry, neither) for a `SYN-SENT` row whose SYN is unsent
 (`send.max ≤ send.iss`), and their dispatcher `arrive_synSent_unsent_plus`. -/
 
 open Aeneas Aeneas.Std Result
@@ -318,14 +319,33 @@ private theorem arrive_synSent_unsent_due_plus
     s0Rows s0NB s0Due hslot_s0
   have wakeS0 : row.timers.wake.val ≤ s0.clock.val ∧ row.timers.wake.val < seq.FAR.val :=
     ⟨by rw [hs0_clk_eq, heff_clk]; exact hwake_le, hwake_lt⟩
+  by_cases timeout : (row.user_timeout_at.val ≤ s0.clock.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
+      TcpLayerTopTimersTickRow.idleUtAtFar row s0.clock
+  · -- The user timeout ends the connection.
+    obtain ⟨after, current, tickEvents, _, htick, hframe, currentSlot, stateCl, afterPlus, _, _, _, _, atTick,
+      onTimeTick⟩ :=
+      TcpLayerTopHandshakeOpening.opening_idle_close_tick s0Rel steppedReads s0RowsPlus s0NB s0Due hslot_s0
+        (.inl hss) wakeS0 timeout
+    have marker : row.retrans.first_handoff = .Deferred :=
+      (TcpEffect.undelivered_iff.mp (TcpLayerTopHandshakeOpening.opening_timeout_undelivered s0RowsPlus s0NB
+        hslot_s0 (.inl hss) timeout)).resolve_left (by change ¬ row.send.una.val < row.send.max.val; rw [unaMax]; exact Nat.lt_irrefl _)
+    rw [hs0_clk_eq] at htick atTick onTimeTick
+    rw [← clockTimeS] at atClock onTimeClock
+    exact TcpLayerTopRowsInvPlusArriveSynSent.finish_synSent_due_closed_plus (v6ev := v6ev)
+      (events := clockEvents ++ tickEvents) rel prepare
+      haddr hnet hbytes hdec hsg hsy ceRead hign hign_sg hunicast
+      (fun noRst => synSent_unsent_deferred_controlOnly (proto := proto) H hslot hss notSent
+        marker haddr hnet hbytes hdec hsg hfind noRst) four_s
+      (by rw [heff_val]; exact Nat.le_max_left _ _) hs0_clk_eq hs0_owed hs0_owed_len s0Rows
+      hfind_s0 hslot_s0 htick hframe currentSlot stateCl (hframe.clock.trans hs0_clk_eq) heff_clk
+      (by simpa only [List.append_assoc] using afterPlus)
+      (fun e he => (List.mem_append.mp he).elim (atClock e) (atTick e))
+      (fun recoverable => by simpa only [List.append_assoc] using onTimeTick (onTimeClock recoverable)) hpublic
   obtain ⟨_, _, closed, after, _, _, htick_ex, _⟩ :=
     TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s0 s0.clock s0Inv hslot_s0
       (Or.inl wakeS0)
-  have hutFar : row.user_timeout_at = seq.FAR :=
-    (synSent_unsent_idle_far steppedReads s0Rows s0NB hslot_s0 hss unaMax).1
   have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row s0.clock :=
-    ⟨fun hh => by rw [hutFar] at hh; exact (Nat.lt_irrefl _) hh.2,
-      fun ⟨_, _, _, _, _, _, hlt, _⟩ => by rw [unaMax] at hlt; exact (Nat.lt_irrefl _) hlt,
+    ⟨fun reached => timeout (.inl reached), fun far => timeout (.inr far),
       TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_slot_not_eligible s0NB hslot_s0
         (by simp [TcpEffect.KeepAliveEligible, show row.incarnation.state = .SynSent from hss])⟩
   have noTw : ¬ TcpLayerTopTimersTickReturnRun.TwDue row s0.clock :=
@@ -382,12 +402,11 @@ private theorem arrive_synSent_unsent_due_plus
           hAt hOT hpublic
       | listen _ _ _ _ _ _ passive _ =>
         rw [fresh_s.active] at passive; cases passive
-    · obtain ⟨hclF, hafter_clk0, current, hslot_after, hss1, hnowEq0, hsendEq, hendsEq, _,
+    · obtain ⟨hclF, hafter_clk0, current, hslot_after, hss1, hnowEq0, hsendEq, hendsEq,
           hnotWake0, htwFar1⟩ :=
-        synSent_unsent_after_quiet_native_tick (extra := fun _ => True)
-          s0Rel readsAfter s0Rows s0NB s0Due hslot_s0 hss maxIss wakeS0
-          (fun run => synSent_deferred_retry_waiting_fields s0Inv hss unaMax.symm defDue hit run)
-          htick_ex out rowsPlusAfter.1 nbAfter
+        TcpLayerTopHandshakeOpening.opening_after_deferred_retry s0Rel s0Rows s0NB s0Due hslot_s0 (.inl hss)
+          (.inl defDue) hit htick_ex out rowsPlusAfter nbAfter
+      rw [hss] at hss1
       subst hclF
       obtain ⟨_, _, _, _, hframe, _⟩ := out
       have hafter_clk : after.clock = effNow s now := hafter_clk0.trans hs0_clk_eq
@@ -483,14 +502,12 @@ private theorem arrive_synSent_unsent_due_plus
         output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row s0.clock = ok cur →
-        cur.state = .SynSent ∧ cur.now = s0.clock ∧
-        cur.send = row.send ∧ cur.ends = row.ends ∧
+        cur.now = s0.clock ∧ cur.send = row.send ∧ cur.ends = row.ends ∧
         (cur.settings = row.settings ∧ cur.send_cold = row.send_cold ∧
           cur.incarnation.agreed = row.incarnation.agreed) ∧
+        TcpEffect.TimeoutReadsKept row cur s0.clock.val ∧
         ¬ (cur.timers.retransmit.val ≤ s0.clock.val ∧
-          cur.timers.retransmit.val < seq.FAR.val) ∧
-        ¬ (cur.timers.ack.val ≤ s0.clock.val ∧ cur.timers.ack.val < seq.FAR.val) ∧
-        ¬ (cur.timers.persist.val ≤ s0.clock.val ∧ cur.timers.persist.val < seq.FAR.val) := by
+          cur.timers.retransmit.val < seq.FAR.val) := by
       intro cur runCur
       obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩ :=
         TcpLayerTopTimersTickCloseRow.tick_premises s0Inv four_s
@@ -518,7 +535,6 @@ private theorem arrive_synSent_unsent_due_plus
         ({ ({ row with now := s0.clock } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
         rowI s0.clock p1 p10 hI'
       have idleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
-      have f1 := idleFields.state
       have f3 := idleFields.ends
       have f10 := idleFields.send
       have f14 := idleFields.now
@@ -528,37 +544,25 @@ private theorem arrive_synSent_unsent_due_plus
         rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
         · exact ⟨rfl, rfl, rfl⟩
         · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl, rfl⟩
-      obtain ⟨row2, hstep, _, at', pt', _, hack_s, hpers_s, _, htail⟩ := hcf rfl
+      obtain ⟨row2, hstep, _, _, _, _, _, _, _, htail⟩ := hcf rfl
       have hnoRtoI : ¬ (rowI.timers.retransmit.val ≤ s0.clock.val ∧
           rowI.timers.retransmit.val < seq.FAR.val) := by rw [f15]; exact retry
       have hrow2Eq : row2 = rowI := by
         rw [ite_eq_right hnoRtoI] at hstep
         exact hstep
       subst row2
-      have stI : rowI.state = .SynSent := f1.trans hss
-      have nowI : rowI.now = s0.clock := f14
+      have reads := TcpLayerTopHandshakeOpening.idleKept_timeoutReads (at_ := s0.clock.val) hk
       rw [htail]
-      refine ⟨stI, nowI, f10, f3, idleKeep, hnoRtoI, ?_, ?_⟩
-      · show ¬ (at'.val ≤ s0.clock.val ∧ at'.val < seq.FAR.val)
-        split at hack_s
-        · rw [hack_s.2]; exact fun reached => (Nat.lt_irrefl _) reached.2
-        · rename_i notDue; rw [hack_s.2]; exact notDue
-      · show ¬ (pt'.val ≤ s0.clock.val ∧ pt'.val < seq.FAR.val)
-        split at hpers_s
-        · rw [hpers_s]; exact fun impossible => (Nat.lt_irrefl _) impossible.2
-        · rename_i notCond
-          rw [hpers_s]
-          exact fun reached => notCond ⟨reached, Or.inr (Or.inr (Or.inl stI))⟩
+      exact ⟨f14, f10, f3, idleKeep, ⟨reads.reads, reads.idle, reads.resend⟩, hnoRtoI⟩
     obtain ⟨hclF, hafter_clk0, current, hslot_after, hss1, hnowEq0, hsendEq, hendsEq,
         ⟨hsetEq, hscEq, hagreedEq⟩, hnotWake0, htwFar1⟩ :=
-      synSent_unsent_after_quiet_native_tick
+      TcpLayerTopHandshakeOpening.opening_after_tick
         (extra := fun cur => cur.settings = row.settings ∧ cur.send_cold = row.send_cold ∧
           cur.incarnation.agreed = row.incarnation.agreed)
-        (events := []) s0Rel
-        (by simpa only [List.append_nil] using steppedReads)
-        s0Rows s0NB s0Due hslot_s0 hss maxIss wakeS0 calmFields htick_ex out
-        (by simpa only [List.append_nil] using rowsPlusAfter.1)
+        (events := []) s0Rel s0Rows s0NB s0Due hslot_s0 (.inl hss) wakeS0 noIdle.1 calmFields htick_ex out
+        (by simpa only [List.append_nil] using rowsPlusAfter)
         (by simpa only [List.append_nil] using nbAfter)
+    rw [hss] at hss1
     subst hclF
     obtain ⟨_, _, _, _, hframe, _⟩ := out
     have hafter_clk : after.clock = effNow s now := hafter_clk0.trans hs0_clk_eq

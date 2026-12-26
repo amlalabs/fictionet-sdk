@@ -254,6 +254,8 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       SlotSome mem s slot row → row.state = .SynReceived →
       (row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+        ¬ ((row.user_timeout_at.val ≤ (effNow s now).val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
+          TcpLayerTopTimersTickRow.idleUtAtFar row (effNow s now)) ∧
         (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
           row.timers.retransmit.val < seq.FAR.val) ∧
         ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
@@ -264,7 +266,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       TcpEffect.V6Device net deviceMtu →
       ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
-    hsy hign hfind hslot hsr ⟨unsent, ⟨hwake_le, hwake_lt⟩, reached, notPacingOnly, threshold⟩ v6ev
+    hsy hign hfind hslot hsr ⟨unsent, ⟨hwake_le, hwake_lt⟩, noTimeout, reached, notPacingOnly, threshold⟩ v6ev
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
   have prepare : 0 < s.owed_len.val → OwesReply mem s now := fun pos =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now rel pos
@@ -371,10 +373,6 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     omega
   have empty : row.send.una = row.send.max :=
     ((s0Rows.syn_una_iss_sync slot row hslot_s0 hfour_s).1 (.inr hsr)).trans maxIss.symm
-  have noTimeout : ¬ (row.user_timeout_at.val ≤ (effNow s now).val ∧
-      row.user_timeout_at.val < seq.FAR.val) := by
-    rw [synRecv_unsent_user_timeout_far s0Rows s0NB hslot_s0 hsr empty]
-    exact fun timeout => (Nat.lt_irrefl _) timeout.2
   have guard := synRecv_unsent_deferred_retry_guard s0Rows s0NB hslot_s0 hsr maxIss wakeE expiry
     noTimeout
   have hit := (synRecv_r2_hit_iff (eff := effNow s now) s0Rows hslot_s0 hsr).mpr

@@ -108,24 +108,6 @@ theorem slot_row_eq
   rw [readA] at readB
   exact Option.some.inj (Result.ok_injective readB)
 
-theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E} {now : U64}
-    (hout : row.send.una.val < row.send.max.val)
-    (hUtExact : row.idle = conn.Idle.On → row.user_timeout_at.val = userTimeoutDeadline row)
-    (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
-      ({ ({ row with now := now } : conn.Conn B E) with owes := true } : conn.Conn B E) rowI now) :
-    rowI.user_timeout_at = row.user_timeout_at := by
-  rcases hk with rfl | ⟨r1, deadlines, rfl, rearmed⟩
-  · rfl
-  · apply UScalar.eq_of_val_eq
-    change deadlines.user_timeout_at.val = row.user_timeout_at.val
-    rw [rearmed.user_timeout_val, hUtExact rearmed.idle_on]
-    have hout' : row.incarnation.send.una.val < row.incarnation.send.max.val := hout
-    rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;>
-      (simp only [userTimeoutDeadline, TcpEffect.owedAckRow, TcpEffect.halfOpenPassive,
-        TcpEffect.inSynReceived, TcpLayerReturnsToListen.returnsToListen,
-        TcpLayerReturnsToListen.openedPassive, TcpLayerReturnsToListen.noFin,
-        TcpEffect.undelivered_iff, hout', true_or, ↓reduceIte]; rfl)
-
 theorem r1Marked_now {B E : Type} {rowI rowR1 : conn.Conn B E} {now : U64}
     (hm : TcpLayerTopTimersTickReturnRun.R1Marked rowI rowR1 now) :
     rowR1.now = rowI.now := by
@@ -139,38 +121,6 @@ theorem r1Marked_bound {B E : Type} {rowI rowR1 : conn.Conn B E} {now : U64}
   by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit rowI now
   · rw [hm.1 h1]
   · rw [hm.2 h1]
-
-theorem synRecv_idle_not_due_after
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
-    {slot : Usize} {row row1 : conn.Conn Bf Rn} {eff : U64}
-    (nb' : NotBeforeInv deviceMtu mem laws s' cs' l')
-    (slot' : SlotSome mem s' slot row1)
-    (hsr1 : row1.state = .SynReceived)
-    (hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff)
-    (hut_eq : row1.user_timeout_at = row.user_timeout_at) :
-    row1.timers.idle = seq.FAR ∨ eff.val < row1.timers.idle.val := by
-  obtain ⟨e1, _, e3, e4, -⟩ := nb'.idle_deadlines_exact slot row1 slot'
-  have hut : row1.user_timeout_at = seq.FAR ∨ eff.val < row1.user_timeout_at.val := by
-    rw [hut_eq]; exact far_or_gt_of_not_due hnoIdle.1
-  cases hi : row1.idle with
-  | Off =>
-    have hka := (e3 hi).1
-    have hutF := (e3 hi).2.1
-    left
-    apply UScalar.eq_of_val_eq
-    rw [e1, hka, hutF, Nat.min_self]
-  | On =>
-    have hka : row1.keep_alive_at.val = seq.FAR.val := by
-      rw [(e4 hi).1]; unfold keepAliveDeadline; simp [hsr1]
-    rcases hut with hutF | hutGt
-    · left
-      apply UScalar.eq_of_val_eq
-      rw [e1, hka, hutF, Nat.min_self]
-    · right
-      have hfar := TcpLayerTopTimersTickRow.u64_val_le_far row1.user_timeout_at
-      rw [e1, hka, Nat.min_eq_right hfar]
-      exact hutGt
 
 /-- `CrossingOffers` on any `SYN-RECEIVED` row from `RowMatchesInc.crossing_offers`. -/
 theorem synRecv_crossingOffers_of_match {Bf Rn : Type}

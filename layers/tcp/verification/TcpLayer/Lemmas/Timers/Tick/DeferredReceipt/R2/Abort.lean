@@ -66,6 +66,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Alive.UserTimeoutAfterExpiry
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Lemmas.Cookie.Tag
@@ -137,28 +138,26 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- Below R2, both deferred retry paths keep the selected SYN-RECEIVED row
-and consume any due ACK or persist deadline. -/
-theorem synRecv_deferred_retry_waiting_fields
+/-- Below R2, both retries of a put-off first segment leave the row's segments and
+what its user timeout reads as they were, and arm the retransmission timer anew. -/
+theorem deferred_retry_waiting_fields
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     (inv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (clock : now = clk)
-    (state : row.state = .SynReceived)
     (retry : TickDeferredDue row now ∨
       (TickHeldDeferred row now ∧ DeferredDeadlineDue row now))
     (notR2 : ¬ RtoR2Hit row now)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok row1) :
-    row1.state = .SynReceived ∧ row1.now = now ∧ row1.send = row.send ∧ row1.ends = row.ends ∧
-    ¬ (row1.timers.retransmit.val ≤ now.val ∧ row1.timers.retransmit.val < seq.FAR.val) ∧
-    ¬ (row1.timers.ack.val ≤ now.val ∧ row1.timers.ack.val < seq.FAR.val) ∧
-    ¬ (row1.timers.persist.val ≤ now.val ∧ row1.timers.persist.val < seq.FAR.val) := by
+    row1.now = now ∧ row1.send = row.send ∧ row1.ends = row.ends ∧
+    TcpEffect.TimeoutReadsKept row row1 now.val ∧
+    ¬ (row1.timers.retransmit.val ≤ now.val ∧ row1.timers.retransmit.val < seq.FAR.val) := by
   have step :=
     retry.elim (fun unheld => tick_deferred_unheld_shape_exact inv clock unheld run)
       (fun held => tick_deferred_heldExpiry_shape_exact inv clock held run)
-  obtain ⟨four, _, noFlight, _, ready, rowRto, _, ackAt, persist, _, prepared, timeout,
-    ackStep, persistStep, _, settled⟩ := step
+  obtain ⟨four, _, noFlight, _, ready, rowRto, _, _, _, _, prepared, timeout, _, _, _, settled⟩ := step
+  have due := retry.elim (·.retransmit_due) (·.1.1.retransmit_due)
   obtain ⟨p2, p3, p4, p5, p6, p7, p8, p9⟩ := ready_retransmit_premises inv four prepared
   obtain ⟨out, evaluated, _, backoff⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -201,31 +200,33 @@ theorem synRecv_deferred_retry_waiting_fields
         rw [ite_conn_right_any _ _ _ h1'] at waiting
         exact waiting
     obtain ⟨rtt, deadline, _, _, positive, _, _, armed, result⟩ := markedBackoff
-    have markedFields : marked.state = .SynReceived ∧ marked.now = now ∧
-        marked.send = row.send ∧ marked.ends = row.ends := by
+    have markedFields : marked.now = now ∧ marked.send = row.send ∧ marked.ends = row.ends ∧
+        TcpEffect.userTimeoutReads marked = TcpEffect.userTimeoutReads row ∧
+        marked.incarnation.idle = row.incarnation.idle ∧
+        marked.retrans.retransmissions = rtoExpiryCount row := by
+      have reads : TcpEffect.userTimeoutReads ready = TcpEffect.userTimeoutReads row := by
+        unfold TcpEffect.userTimeoutReads
+        rw [show ready.incarnation.state = _ from fields.state, show ready.incarnation.opened = _ from fields.opened,
+          show ready.incarnation.send = _ from fields.send,
+          show ready.incarnation.probe_answered = _ from fields.probe_answered,
+          show ready.incarnation.retrans = _ from fields.retrans, fields.settings]
+      have count : rtoExpiryCount ready = rtoExpiryCount row := by
+        unfold rtoExpiryCount
+        rw [fields.send, fields.retrans, show ready.incarnation.probe_answered = _ from fields.probe_answered]
       by_cases hit : r1Hit <;> simp only [marked, hit, ↓reduceIte] <;>
-        exact ⟨fields.state.trans state, fields.now, fields.send, fields.ends⟩
-    have rowRtoFields : out.state = .SynReceived ∧ out.now = now ∧
-        out.send = row.send ∧ out.ends = row.ends ∧ out.timers.retransmit = deadline := by
-      rcases result with ⟨_, value⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, value⟩ <;> rw [value] <;>
-        exact ⟨markedFields.1, markedFields.2.1, markedFields.2.2.1, markedFields.2.2.2, rfl⟩
-    obtain ⟨state', now', send', ends', rtoAt⟩ := rowRtoFields
+        exact ⟨fields.now, fields.send, fields.ends, reads, fields.idle, count⟩
+    obtain ⟨now', send', ends', reads', idle', count'⟩ := markedFields
+    have back : marked.send.next.val ≤ marked.send.una.val := by
+      have bounds := inv.slot_wf.connected four
+      have flight := bounds.next_le_max
+      rw [send', noFlight]
+      exact flight
+    have counted := count' ▸ TcpLayerTopTimersTickRto.rtoExpiryCount_same_or_next row
+    have later : ¬ (deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val) := by rw [armed]; omega
     rw [settled]
-    dsimp only
-    refine ⟨state', now', send', ends', ?_, ?_, ?_⟩
-    · rw [rtoAt, armed]
-      omega
-    · split at ackStep
-      · rw [ackStep.2]
-        exact fun reached => (Nat.lt_irrefl _) reached.2
-      · rename_i notDue
-        rw [ackStep.2]
-        exact notDue
-    · by_cases reached : out.timers.persist.val ≤ now.val ∧ out.timers.persist.val < seq.FAR.val
-      · rw [persistStep.1 ⟨reached, Or.inr (Or.inr (Or.inr state'))⟩]
-        exact fun impossible => (Nat.lt_irrefl _) impossible.2
-      · rw [persistStep.2 (fun condition => reached condition.1)]
-        exact reached
+    rcases result with ⟨_, value⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, value⟩ <;> rw [value] <;>
+      exact ⟨now', send', ends', ⟨reads', idle', fun half on =>
+        .inr ⟨due, counted, TcpEffect.resendLeft_false back (TcpEffect.backoffColdMask_clear half on)⟩⟩, later⟩
   · exact (notEmpty empty).elim
 
 /-- Branch C (R2 abort close): handles deferred SYN, open-window data, and ZWP when
@@ -577,6 +578,6 @@ theorem deferred_r2_abort_branch
 
 end UnifiedBranches
 
-#print axioms synRecv_deferred_retry_waiting_fields
+#print axioms deferred_retry_waiting_fields
 
 end TcpLayerTopTimersTickDeferredReceipt

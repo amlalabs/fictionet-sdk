@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Close.Arrive.Due.ArriveTimeWaitDueRst
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Handshake.Opening.IdleAhead
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.SynSent.Due.SynSentSentControlOnly
@@ -107,25 +108,6 @@ private theorem idleKept_now {B E : Type} {row rowI : conn.Conn B E} {now : U64}
   · rfl
   · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
 
-private theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E} {now : U64}
-    (hout : row.send.una.val < row.send.max.val)
-    (hUtExact : row.idle = conn.Idle.On → row.user_timeout_at.val = userTimeoutDeadline row)
-    (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
-      ({ ({ row with now := now } : conn.Conn B E) with owes := true } : conn.Conn B E) rowI now) :
-    rowI.user_timeout_at = row.user_timeout_at := by
-  rcases hk with rfl | ⟨r1, deadlines, rfl, rearmed⟩
-  · rfl
-  · apply UScalar.eq_of_val_eq
-    change deadlines.user_timeout_at.val = row.user_timeout_at.val
-    rw [rearmed.user_timeout_val, hUtExact rearmed.idle_on]
-    rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;>
-      (unfold userTimeoutDeadline
-       simp only [TcpEffect.owedAckRow, TcpEffect.halfOpenPassive, TcpEffect.inSynReceived,
-         TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
-         TcpLayerReturnsToListen.noFin, conn.Conn.user_timeout_ms, conn.Conn.state, conn.Conn.send,
-         conn.Conn.probe_answered, conn.Conn.retrans, hout, ↓reduceIte]
-       try rfl)
-
 private theorem runPre_of_slotInv
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -149,38 +131,6 @@ private theorem runPre_of_slotInv
       rto_lo := a19
       rto_hi := a20
       idle_exact := ⟨e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩ }
-
-private theorem synSent_idle_not_due_after
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
-    {slot : Usize} {row row1 : conn.Conn Bf Rn} {eff : U64}
-    (nb' : NotBeforeInv deviceMtu mem laws s' cs' l')
-    (slot' : SlotSome mem s' slot row1)
-    (hss1 : row1.state = .SynSent)
-    (hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff)
-    (hut_eq : row1.user_timeout_at = row.user_timeout_at) :
-    row1.timers.idle = seq.FAR ∨ eff.val < row1.timers.idle.val := by
-  obtain ⟨e1, _, e3, e4, -⟩ := nb'.idle_deadlines_exact slot row1 slot'
-  have hut : row1.user_timeout_at = seq.FAR ∨ eff.val < row1.user_timeout_at.val := by
-    rw [hut_eq]; exact far_or_gt_of_not_due hnoIdle.1
-  cases hi : row1.idle with
-  | Off =>
-    have hka := (e3 hi).1
-    have hutF := (e3 hi).2.1
-    left
-    apply UScalar.eq_of_val_eq
-    rw [e1, hka, hutF, Nat.min_self]
-  | On =>
-    have hka : row1.keep_alive_at.val = seq.FAR.val := by
-      rw [(e4 hi).1]; unfold keepAliveDeadline; simp [hss1]
-    rcases hut with hutF | hutGt
-    · left
-      apply UScalar.eq_of_val_eq
-      rw [e1, hka, hutF, Nat.min_self]
-    · right
-      have hfar := TcpLayerTopTimersTickRow.u64_val_le_far row1.user_timeout_at
-      rw [e1, hka, Nat.min_eq_right hfar]
-      exact hutGt
 
 /-- Dispatch the four reachable branches of `Tcp.tick_row_for_take` on a
 clock-stepped host `s0` holding a sent `SYN-SENT` row with a due timer at
@@ -349,9 +299,10 @@ theorem synSent_arrival_due_tick
             exact hnp ⟨hdueP, Or.inr (Or.inr (Or.inl hr2st))⟩
         have hut_eq : row1.user_timeout_at = row.user_timeout_at := by
           rw [hut_r1]
-          exact idleKept_user_timeout_at houtstanding (fun hon => (hinv.idle_deadlines_exact.2.2.2.1 hon).2) hk
+          exact TcpLayerTopHandshakeOpening.idleKept_user_timeout_at
+            (TcpEffect.undelivered_of_outstanding houtstanding) (fun hon => (hinv.idle_deadlines_exact.2.2.2.1 hon).2) hk
         have hidleGt : row1.timers.idle = seq.FAR ∨ s0.clock.val < row1.timers.idle.val :=
-          synSent_idle_not_due_after nb' currentSlot hstSs hnoIdle hut_eq
+          TcpLayerTopHandshakeOpening.opening_idle_ahead nb' currentSlot (.inl hstSs) hnoIdle hut_eq
         have hnotWake : ¬ (row1.timers.wake.val ≤ s0.clock.val ∧ row1.timers.wake < seq.FAR) :=
           synSent_stay_not_due_of_timers (nb'.timers_wake_eq slot row1 currentSlot)
             hrtoGt hackGt htwFar hpersGt hidleGt
@@ -459,9 +410,10 @@ theorem synSent_arrival_due_tick
           exact far_or_gt_of_not_due (fun hdp => hnp ⟨hdp, Or.inr (Or.inr (Or.inl hrIst))⟩)
       have hut_eq : row1.user_timeout_at = row.user_timeout_at := by
         rw [hrow1_tail]; change rowI.user_timeout_at = row.user_timeout_at
-        exact idleKept_user_timeout_at houtstanding (fun hon => (hinv.idle_deadlines_exact.2.2.2.1 hon).2) hk
+        exact TcpLayerTopHandshakeOpening.idleKept_user_timeout_at
+            (TcpEffect.undelivered_of_outstanding houtstanding) (fun hon => (hinv.idle_deadlines_exact.2.2.2.1 hon).2) hk
       have hidleGt : row1.timers.idle = seq.FAR ∨ s0.clock.val < row1.timers.idle.val :=
-        synSent_idle_not_due_after nb' currentSlot hstSs hnoIdle hut_eq
+        TcpLayerTopHandshakeOpening.opening_idle_ahead nb' currentSlot (.inl hstSs) hnoIdle hut_eq
       have hnotWake : ¬ (row1.timers.wake.val ≤ s0.clock.val ∧ row1.timers.wake < seq.FAR) :=
         synSent_stay_not_due_of_timers (nb'.timers_wake_eq slot row1 currentSlot)
           hrtoGt hackGt htwFar hpersGt hidleGt

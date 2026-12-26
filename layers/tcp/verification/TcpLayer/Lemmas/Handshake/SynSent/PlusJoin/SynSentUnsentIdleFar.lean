@@ -718,42 +718,6 @@ theorem heard_isn {B E : Type}
   obtain rfl := ok_inj hd
   exact hisn
 
-/-! ## Section 6: Due-timer unsent `SYN-SENT` and top-level `connected_synSent_plus` -/
-
-theorem synSent_unsent_idle_far
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {slot : Usize} {row : conn.Conn Bf Rn}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (nb : NotBeforeInv deviceMtu mem laws s cs l)
-    (atRow : SlotSome mem s slot row)
-    (state : row.state = .SynSent) (empty : row.send.una = row.send.max) :
-    row.user_timeout_at = seq.FAR ∧ row.timers.idle = seq.FAR := by
-  have four : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨inc, last, matched, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows atRow four
-  have incMem : inc ∈ cs (slotRecordId slot row) := List.mem_of_getLast? last
-  obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc incMem
-  have noPeer := TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched
-  have noProc := TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none
-    trace.events_ok noPeer
-  have probes : row.probes_unanswered.val ≤ keepAlivesUnanswered inc.agreed (proj (entries inc.log)) :=
-    (matched.alive_sync four).1
-  rw [TcpLayerTopHandshakeSynSentEstFields.keepAlivesUnanswered_noProc_zero inc.agreed noProc] at probes
-  have hut : row.user_timeout_at = seq.FAR := by
-    by_contra timeout
-    rcases (nb.user_timeout_valid slot row atRow timeout).2.2 with sends | unanswered
-    · rw [empty] at sends; exact (Nat.lt_irrefl _) sends
-    · omega
-  obtain ⟨idle, _, off, on, -⟩ := nb.idle_deadlines_exact slot row atRow
-  have hka : row.keep_alive_at.val = seq.FAR.val := by
-    cases status : row.idle
-    · rw [(off status).1]
-    · rw [(on status).1]; simp [keepAliveDeadline, state]
-  refine ⟨hut, UScalar.eq_of_val_eq ?_⟩
-  rw [idle, hka, hut, Nat.min_self]
-
 theorem far_or_gt_of_not_due {t eff : U64}
     (h : ¬ (t.val ≤ eff.val ∧ t.val < seq.FAR.val)) :
     t = seq.FAR ∨ eff.val < t.val := by

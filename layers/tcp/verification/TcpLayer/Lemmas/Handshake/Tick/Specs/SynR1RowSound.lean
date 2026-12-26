@@ -97,16 +97,6 @@ theorem synR1Row_deferred {B E : Type} (c : conn.Conn B E) :
   · rw [or_rx_keep _ _ (by simp only [conn.COLD_RX_eq, conn.COLD_DEFERRED_eq]; decide)]; exact hd
   · exact hd
 
-/-- A backoff leaves the deferral mark as it was, or takes it off. -/
-theorem backoffColdMask_deferred {B E : Type} (row : conn.Conn B E) :
-    (TcpEffect.backoffColdMask row &&& conn.COLD_DEFERRED) =
-        (row.incarnation.cold_mask &&& conn.COLD_DEFERRED) ∨
-      (TcpEffect.backoffColdMask row &&& conn.COLD_DEFERRED) = 0#u8 := by
-  unfold TcpEffect.backoffColdMask
-  split
-  · exact .inr (UScalar.eq_of_val_eq ((UScalar.val_and _ _).trans (TcpEffect.cold_clear _)))
-  · exact .inl rfl
-
 /-- The R1 row, with any estimator and timers, keeps `ColdMaskSound`. -/
 theorem synR1Row_sound {B E : Type} (c : conn.Conn B E)
     (rtt1 : fictionet_core.rtt.Tcp) (t : conn.Timers) (hcms : ColdMaskSound c) :
