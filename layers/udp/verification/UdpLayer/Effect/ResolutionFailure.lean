@@ -11,7 +11,7 @@ namespace UdpLayerSim
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 /-- A failure notice marks only sockets waiting on the reported resolution. -/
-def markResolutionFailed (hop : U64) (sock : Socket M P) : Socket M P :=
+def markResolutionFailed (hop : U128) (sock : Socket M P) : Socket M P :=
   { sock with wait_v6 := match sock.wait_v6 with
     | .Resolving waiting => if waiting = hop then .Failed else .Resolving waiting
     | .None => .None
@@ -19,7 +19,7 @@ def markResolutionFailed (hop : U64) (sock : Socket M P) : Socket M P :=
 
 /-- A failed row after the callback either already owed a report or was
 waiting on this exact resolution identifier. -/
-theorem markResolutionFailed_eq_failed {hop : U64} {sock : Socket M P} :
+theorem markResolutionFailed_eq_failed {hop : U128} {sock : Socket M P} :
     (markResolutionFailed hop sock).wait_v6 = .Failed ↔
       sock.wait_v6 = .Failed ∨ sock.wait_v6 = .Resolving hop := by
   cases wait : sock.wait_v6 with
@@ -31,7 +31,7 @@ private abbrev markLoop :=
   Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop mem
 
 private theorem markRowsLoop (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (hop : U64) (count : Usize) :
+    (hop : U128) (count : Usize) :
     ∀ (remaining : Nat) (at_ : Usize) (before : R),
       count.val - at_.val = remaining →
       ∃ after, markLoop mem before hop count at_ = ok after ∧
@@ -114,7 +114,7 @@ private theorem markRowsLoop (rows : RowsOk mem.fictionet_corelayerRowsSelf_Rows
 /-- The native scan preserves the row count and rewrites just the wait field
 of each socket whose resolution identifier matches the notice. -/
 theorem failed_resolution_rows (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (hop : U64) (count : Usize) (before : R) :
+    (hop : U128) (count : Usize) (before : R) :
     ∃ after, markLoop mem before hop count 0#usize = ok after ∧
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.count after =
         mem.fictionet_corelayerRowsSelf_RowsSocketInst.count before ∧
@@ -129,7 +129,7 @@ theorem failed_resolution_rows (rows : RowsOk mem.fictionet_corelayerRowsSelf_Ro
 /-- The failure callback first marks the matching waiters. It then refills the
 report slot from the resulting rows. -/
 theorem failed_resolution_effect (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (s : Udp X M P R AD) (now hop : U64) (count : Usize)
+    (s : Udp X M P R AD) (now : U64) (hop : U128) (count : Usize)
     (size : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok count) :
     ∃ after,
       (∀ i, i.val < count.val →
@@ -147,7 +147,7 @@ theorem failed_resolution_effect (rows : RowsOk mem.fictionet_corelayerRowsSelf_
   rw [size, Std.bind_ok, run, Std.bind_ok]
 
 /-- Every run of the failure callback refills the report slot, from rows it marked. -/
-theorem failed_v6_run {s s' : Udp X M P R AD} {now hop : U64}
+theorem failed_v6_run {s s' : Udp X M P R AD} {now : U64} {hop : U128}
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now hop = ok s') :
     ∃ rows, Udp.queue_failed_v6 mem { s with rows } = ok s' := by
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 at run

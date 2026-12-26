@@ -1,12 +1,13 @@
 import TcpLayer.Top.Join.ResolutionDeferred
+import TcpLayer.Top.Join.ResolutionHost.Frame
 import TcpLayer.Top.Join.RowsKeptHost
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.Sent
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareEmitBurstLt
 import TcpLayer.Lemmas.Timers.Row.Emit.ChosenRow
 import TcpLayer.Top.Join.SentHolder
 
-/-! A successful emit keeps who holds its row, with its waiter. Refusal of the
-prepared segment clears that row's waiter. -/
+/-! An emit, and a refusal that loses the prepared segment, keep who holds the row of the segment and
+end its wait. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostCalls
@@ -20,47 +21,54 @@ namespace TcpLayerTopJoin
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem}
 
-theorem RowsKept.of_emit
+/-- After the segment chosen in `chosen` went or was refused: the row is held as it was, or it is the row
+of that segment, whoever held it holds it, and it waits for nothing. -/
+def SegmentDone {B E : Type} (chosen : Prepared) (i : Usize) (old row : conn.Conn B E) : Prop :=
+  SameHolder old row ∨ (chosen = .Row i ∧ HeldAs old row ∧ row.incarnation.wait_v6 = 0#u128)
+
+theorem SegmentDone.held {B E : Type} {chosen : Prepared} {i : Usize} {old row : conn.Conn B E}
+    (done : SegmentDone chosen i old row) : HeldAs old row :=
+  done.elim (·.toHeldAs) (·.2.1)
+
+theorem SegmentDone.trans {B E : Type} {chosen : Prepared} {i : Usize} {a b c : conn.Conn B E}
+    (first : SegmentDone chosen i a b) (second : SegmentDone chosen i b c) : SegmentDone chosen i a c := by
+  rcases second with same | ⟨here, held, none_⟩
+  · refine first.imp (·.trans same) fun ⟨here, held, none_⟩ => ⟨here, held.trans same.toHeldAs, ?_⟩
+    exact same.marker.elim (·.2) (·.trans none_)
+  · exact .inr ⟨here, first.held.trans held, none_⟩
+
+theorem WaiterKept.of_done {chosen : Prepared} {before after : Tcp M Bf Rn Rw Ow}
+    (rows : RowsRel mem (SegmentDone chosen) before after) : WaiterKept mem before after := by
+  intro i row present marked
+  obtain ⟨old, slot, same | ⟨_, _, gone⟩⟩ := rows.back i row present
+  · exact ⟨old, slot, same.generation, same.same_wait marked⟩
+  · exact (marked gone).elim
+
+/-- The rows after an emit of the segment that `prepare` chose at the same time. -/
+theorem RowsRel.of_emit
     {config : memory.Config} {key : Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-    {before prepared after : Tcp M Bf Rn Rw Ow} {origin : Tcp M Bf Rn Rw Ow}
+    {before prepared after : Tcp M Bf Rn Rw Ow}
     {events : List (CallsEv Msg)} {history : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {out out' : Slice U8}
-    (held : RowsKept mem origin prepared)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu before events history)
     (prep : (tcpTakes mem).LayerInst.prepare before now = ok (some hd, prepared))
     (len : out.length = hd.len.val)
     (run : (tcpTakes mem).LayerInst.emit prepared now out = ok (after, out')) :
-    RowsKept mem origin after := by
+    RowsRel mem (SegmentDone prepared.prepared) prepared after := by
   change Tcp.write_chosen mem prepared now out = ok (after, out') at run
   obtain ⟨_, _, chosen⟩ := prepare_retry_flight_spec now rel prep
   rcases chosen hd rfl with reset | ⟨i, row, selected, present, ready⟩
-  · exact held.of_same_rows (write_chosen_reset_progress mem prepared after now out out' reset run).rows
+  · exact .of_rows (fun _ _ => .inl (.refl _)) (write_chosen_reset_progress mem prepared after now out out' reset run).rows
   · obtain ⟨_, _, _, observed⟩ := present
     obtain ⟨_, sentRow, read, _, sent, _, write, _⟩ :=
       write_chosen_row_spec mem laws.rows prepared after now out out' i row selected observed
         (fun written bytes native => write_ok_of_built _ _ _ _ row prepared.built.plan
           prepared.built out bytes written ready.cold_tx_sound ready.tx_ok ready.built_ok
           (by rw [len, ready.len_eq]) native) run
-    have token := TcpLayerSentFrame.sent_keeps_waiter sent
-    exact held.of_row_write laws read write { HeldFront.of_sent sent with marker := .inr token }
-
-/-- After a refusal of the segment chosen in `chosen`: the row is held as it was, or it is the row
-of that segment, whoever held it holds it, and it waits for nothing. -/
-def RefusedRow {B E : Type} (chosen : Prepared) (i : Usize) (old row : conn.Conn B E) : Prop :=
-  SameHolder old row ∨ (chosen = .Row i ∧ HeldAs old row ∧ row.incarnation.wait_v6 = 0#u64)
-
-theorem RefusedRow.held {B E : Type} {chosen : Prepared} {i : Usize} {old row : conn.Conn B E}
-    (refused : RefusedRow chosen i old row) : HeldAs old row :=
-  refused.elim (·.toHeldAs) (·.2.1)
-
-theorem RefusedRow.trans {B E : Type} {chosen : Prepared} {i : Usize} {a b c : conn.Conn B E}
-    (first : RefusedRow chosen i a b) (second : RefusedRow chosen i b c) : RefusedRow chosen i a c := by
-  rcases second with same | ⟨here, held, none_⟩
-  · refine first.imp (·.trans same) fun ⟨here, held, none_⟩ => ⟨here, held.trans same.toHeldAs, ?_⟩
-    exact same.marker.elim (·.2) (·.trans none_)
-  · exact .inr ⟨here, first.held.trans held, none_⟩
+    refine .of_write laws read write (fun _ _ => .inl (.refl _)) (.inr ⟨selected, ?_⟩)
+    exact ⟨(HeldFront.of_sent sent).toHeldAs, TcpLayerSentFrame.sent_ends_wait sent⟩
 
 /-- What a refusal that loses the segment chosen in `s` makes of each row: nothing, a lower send MSS, or, of the row of that
 segment, the row that `sent` leaves, with the marks of the refusal, taken back as `unsent` takes it back. -/
@@ -74,7 +82,7 @@ def RefusedSent (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (i :
     output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built s.clock =
       ok sent ∧
-    row = unsentAfterSent (planOccupies s.built.plan) { marks.row sent with incarnation.wait_v6 := 0#u64 }
+    row = unsentAfterSent (planOccupies s.built.plan) (marks.sent.row sent)
 
 /-- `unsent_chosen` on the host with its chosen row marked. -/
 private theorem RowsRel.of_unsent_marked (laws : TcpStorageLaws mem) {before marked after : Tcp M Bf Rn Rw Ow}
@@ -90,11 +98,10 @@ private theorem RowsRel.of_unsent_marked (laws : TcpStorageLaws mem) {before mar
     (run : Tcp.unsent_chosen mem marked now = ok after) : RowsRel mem (RefusedSent mem before) before after := by
   obtain ⟨back, _, edit, sent, _, write, _⟩ :=
     unsent_chosen_row_spec mem laws.rows marked after now i _ selected' ((reads i).trans (ite_eq_left rfl)) run
-  rw [settled, built, rowAtClock_same (row := { marks.row row with incarnation.wait_v6 := 0#u64 }) rowNow] at sent
-  obtain ⟨_, unwaited, rfl⟩ := TcpLayerSentFrame.sent_of_unwaited (c := marks.row row) sent
-  obtain ⟨sentRow, native, rfl⟩ := TcpLayerSentFrame.sent_of_fields marks unwaited
+  rw [settled, built, rowAtClock_same (row := marks.row row) rowNow] at sent
+  obtain ⟨sentRow, native, rfl⟩ := TcpLayerSentFrame.sent_of_fields marks sent
   obtain ⟨count', reads'⟩ := laws.rows.2.1 marked.rows i _ back edit
-    (unsentAfterSent (planOccupies marked.built.plan) { marks.row sentRow with incarnation.wait_v6 := 0#u64 })
+    (unsentAfterSent (planOccupies marked.built.plan) (marks.sent.row sentRow))
   refine .of_reads (fun _ _ => .inl rfl) (by rw [write]; exact count'.trans count) fun j => ?_
   rw [write]
   by_cases here : j = i
@@ -137,7 +144,7 @@ theorem RowsRel.of_unsent_sent (lost : ¬ TcpEffect.PutsOff prepared why)
     · rfl
   | AddressUnreachable6 =>
     let marks : TcpLayerSentFrame.SendFields :=
-      { waitToken := some 0#u64, softError := some .ADDRESS_UNREACHABLE6, markChanged := true
+      { waitToken := some 0#u128, softError := some .ADDRESS_UNREACHABLE6, markChanged := true
         reports := some (TcpEffect.failedResolutionRow row).reports }
     exact .of_unsent_marked laws marks selected
       (marked := { prepared with
@@ -166,7 +173,7 @@ theorem RowsRel.of_unsent_sent (lost : ¬ TcpEffect.PutsOff prepared why)
         (marked { pathMss := some pathMss }).2 action
 
 theorem RefusedSent.refused {s : Tcp M Bf Rn Rw Ow} {i : Usize} {old row : conn.Conn Bf Rn}
-    (sent : RefusedSent mem s i old row) : RefusedRow s.prepared i old row := by
+    (sent : RefusedSent mem s i old row) : SegmentDone s.prepared i old row := by
   rcases sent with rfl | ⟨_, limited⟩ | ⟨selected, _, _, sent, rfl⟩
   · exact .inl (.refl _)
   · obtain ⟨_, _, _, _, rfl, _⟩ := segment_limit_written limited
@@ -179,7 +186,7 @@ theorem RowsRel.of_unsent
     (prep : (tcpTakes mem).LayerInst.prepare before now = ok (some hd, prepared))
     (nextRel : TcpTopRel mem laws config key cookieKey deviceMtu prepared (events ++ suffix) history)
     (run : (tcpTakes mem).LayerInst.unsent prepared now why = ok after) :
-    RowsRel mem (RefusedRow prepared.prepared) prepared after := by
+    RowsRel mem (SegmentDone prepared.prepared) prepared after := by
   by_cases waits : TcpEffect.PutsOff prepared why
   · exact ((RowsKept.refl prepared).of_deferred rel prep
       ((TcpEffect.Tcp.layer_unsent_puts_off waits).symm.trans run)).mono fun _ _ _ => .inl
@@ -187,6 +194,6 @@ theorem RowsRel.of_unsent
 
 end refused
 
-#print axioms RowsKept.of_emit
+#print axioms RowsRel.of_emit
 
 end TcpLayerTopJoin

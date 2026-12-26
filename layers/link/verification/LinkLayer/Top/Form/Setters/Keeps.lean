@@ -62,7 +62,7 @@ private def ofFields
       addresses := a1, addresses_len := i2, ipv4_broadcasts := a2,
       broadcasts_capacity := i3, broadcasts_len := i4, neighbours := a3,
       neighbours_used := i5, neighbour_hint := nh, keep_ms := i6,
-      unreachable_ms := i7, resolution_serial := i8, nd := n, owed := a4,
+      unreachable_ms := i7, nd := n, owed := a4,
       owed_start := i9, owed_len := i10, owed_up := a5, owed_up_start := i11,
       owed_up_len := i12, upward_notices := i13, now := i14, due := i15,
       arp_due := i16, deferred := w, last_deferral := w1, prior_deferral := w2 }

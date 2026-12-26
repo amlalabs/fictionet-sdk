@@ -428,7 +428,6 @@ theorem bareIp_request_at_self_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
             have hs1_re : ({
                 medium := .Ip, receive_limit := s1.receive_limit, device_mtu := s1.device_mtu, address := s1.address, addresses := s1.addresses, addresses_len := s1.addresses_len,
                 ipv4_broadcasts := s1.ipv4_broadcasts, broadcasts_capacity := s1.broadcasts_capacity, broadcasts_len := s1.broadcasts_len, neighbours := s1.neighbours, neighbours_used := s1.neighbours_used, neighbour_hint := s1.neighbour_hint, keep_ms := s1.keep_ms, unreachable_ms := s1.unreachable_ms,
-                resolution_serial := s1.resolution_serial
                 nd := {
                   own := s1.nd.own, own_len := s1.nd.own_len, cache := s1.nd.cache, routers := s1.nd.routers,
                   base_reachable_ms := s1.nd.base_reachable_ms, reachable_ms := s1.nd.reachable_ms,

@@ -108,12 +108,12 @@ theorem slotInv_planned_nothing
     rw [← same] at upper
     exact UScalar.eq_of_val_eq (Nat.le_antisymm upper lower)
   have deferredReady : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      RowReadyOrDeferred ({ row with owes := false } : conn.Conn Bf Rn) := Or.inr
+      RowReadyOrDeferred { row with owes := false } := Or.inr
   have retransmitProgress {inc : Inc Msg} (live : ActiveAt deviceMtu laws cs l i row inc)
       (four : HasFourTuple row.state) (outstanding : row.send.una.val < row.send.max.val) :
-      RowReadyOrDeferred ({ row with owes := false } : conn.Conn Bf Rn) ∨
+      RowReadyOrDeferred { row with owes := false } ∨
         row.timers.retransmit ≠ seq.FAR ∨
-        RtoProgressClock ({ row with owes := false } : conn.Conn Bf Rn) clk := by
+        RtoProgressClock { row with owes := false } clk := by
     cases held : row.ecn.timer_hold
     · exact (rto four held outstanding).imp deferredReady (fun h => h.imp id Or.inl)
     · by_cases far : row.timers.retransmit = seq.FAR
@@ -124,7 +124,7 @@ theorem slotInv_planned_nothing
   have persistProgress (inc : Inc Msg) (live : ActiveAt deviceMtu laws cs l i row inc)
       (four : HasFourTuple row.state) (same : row.send.next = row.send.una)
       (buffered : 0 < row.send_buffer.len.val) :
-      RowReadyOrDeferred ({ row with owes := false } : conn.Conn Bf Rn) ∨
+      RowReadyOrDeferred { row with owes := false } ∨
         row.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val := by
     by_cases tw : row.state = .TimeWait
     · rw [emptyTimeWait inc live tw] at buffered

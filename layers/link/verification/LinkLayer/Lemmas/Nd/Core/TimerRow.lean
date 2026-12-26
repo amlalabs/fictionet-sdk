@@ -47,9 +47,9 @@ theorem apply6_row {after : Option nd.Entry} {actions : nd.Actions} (distinct : 
   | kept settle rest =>
     obtain ⟨rfl, rfl, eight, size⟩ := apply6_held_settle distinct read held keeps settle
     cases rest with
-    | full missing | exhaustedFresh missing | evictRefused missing | fresh missing =>
+    | full missing | evictRefused missing | fresh missing =>
       exact absurd (congrArg UScalar.val missing) (by omega)
-    | absent | exhaustedUpdate => exact ⟨row, read, .inl rfl⟩
+    | absent => exact ⟨row, read, .inl rfl⟩
     | forget _ forgotten =>
       obtain ⟨_, _, emptied, _⟩ := forget6_fields forgotten
       rw [emptied, List.getElem?_set_self inside]

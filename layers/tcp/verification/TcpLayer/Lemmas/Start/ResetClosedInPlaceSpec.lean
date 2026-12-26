@@ -226,7 +226,7 @@ theorem reset_closed_in_place_spec {B E : Type}
         minimum := 1000#u64, maximum := some 60000#u64 } ∧
     row'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT ∧
     row'.retrans = conn.RetransLimits.DEFAULT ∧
-    row'.incarnation.wait_v6 = 0#u64 ∧
+    row'.incarnation.wait_v6 = 0#u128 ∧
     row'.generation = 0#u64 ∧
     (row'.recv.fin = false ∧ row'.incarnation.ended = none) ∧
     (row'.send.fin = conn.Fin.None ∧ row'.send.iss = seq.CYCLE ∧ row'.send_cold.iw_sent = 0#u64) ∧
@@ -394,7 +394,7 @@ structure InitialRowFacts
       minimum := 1000#u64, maximum := some 60000#u64 }
   next_rtt_config : row'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   retrans : row'.retrans = conn.RetransLimits.DEFAULT
-  wait_v6 : row'.incarnation.wait_v6 = 0#u64
+  wait_v6 : row'.incarnation.wait_v6 = 0#u128
   /-- No OPEN has numbered the row, and it keeps nothing of a connection. -/
   unnumbered : row'.generation = 0#u64
   empty : row'.recv_buffer.len = 0#usize ∧ row'.recv.fin = false ∧ row'.incarnation.ended = none

@@ -20,26 +20,25 @@ variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 O
 def linkOfRow (row : Row M A N O N6 R6 D6 Ow OU) : Link M A N O N6 R6 D6 Ow OU :=
   let (medium, receive_limit, device_mtu, address, addresses, addresses_len, ipv4_broadcasts,
     broadcasts_capacity, broadcasts_len, neighbours, neighbours_used, neighbour_hint, keep_ms,
-    unreachable_ms, resolution_serial, nd, owed, owed_start, owed_len, owed_up, owed_up_start,
+    unreachable_ms, nd, owed, owed_start, owed_len, owed_up, owed_up_start,
     owed_up_len, upward_notices, now, due, arp_due, deferred, last_deferral, prior_deferral) := row
   { medium, receive_limit, device_mtu, address, addresses, addresses_len, ipv4_broadcasts,
     broadcasts_capacity, broadcasts_len, neighbours, neighbours_used, neighbour_hint, keep_ms,
-    unreachable_ms, resolution_serial, nd, owed, owed_start, owed_len, owed_up, owed_up_start,
+    unreachable_ms, nd, owed, owed_start, owed_len, owed_up, owed_up_start,
     owed_up_len, upward_notices, now, due, arp_due, deferred, last_deferral, prior_deferral }
 
 /-- The link whose fields are `row`, those of its Neighbor Discovery state among them. -/
 def linkOfRow49 (row : Row49 M A N O N6 R6 D6 Ow OU) : Link M A N O N6 R6 D6 Ow OU :=
   let (medium, receive_limit, device_mtu, address, addresses, addresses_len, ipv4_broadcasts,
     broadcasts_capacity, broadcasts_len, neighbours, neighbours_used, neighbour_hint, keep_ms,
-    unreachable_ms, resolution_serial, own, own_len, cache, routers, base_reachable_ms,
+    unreachable_ms, own, own_len, cache, routers, base_reachable_ms,
     reachable_ms, retrans_ms, cur_hop_limit, link_mtu, dad_transmits, solicitations, solicit_at,
     random, nonces, generation, router_told, router_next, dests, enabled, enabled_at, rs_delay,
     last_rs, ns_unheld, dest_next, owed, owed_start, owed_len, owed_up, owed_up_start,
     owed_up_len, upward_notices, now, due, arp_due, deferred, last_deferral, prior_deferral) := row
   { medium, receive_limit, device_mtu, address, addresses, addresses_len, ipv4_broadcasts,
     broadcasts_capacity, broadcasts_len, neighbours, neighbours_used, neighbour_hint, keep_ms,
-    unreachable_ms, resolution_serial,
-    nd := { own, own_len, cache, routers, base_reachable_ms, reachable_ms, retrans_ms,
+    unreachable_ms, nd := { own, own_len, cache, routers, base_reachable_ms, reachable_ms, retrans_ms,
             cur_hop_limit, link_mtu, dad_transmits, solicitations, solicit_at, random, nonces,
             generation, router_told, router_next, dests, enabled, enabled_at, rs_delay, last_rs,
             ns_unheld, dest_next },
@@ -50,7 +49,7 @@ def linkOfRow49 (row : Row49 M A N O N6 R6 D6 Ow OU) : Link M A N O N6 R6 D6 Ow 
 def row49Of (s : Link M A N O N6 R6 D6 Ow OU) : Row49 M A N O N6 R6 D6 Ow OU :=
   (s.medium, s.receive_limit, s.device_mtu, s.address, s.addresses, s.addresses_len,
     s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.neighbours_used,
-    s.neighbour_hint, s.keep_ms, s.unreachable_ms, s.resolution_serial, s.nd.own, s.nd.own_len,
+    s.neighbour_hint, s.keep_ms, s.unreachable_ms, s.nd.own, s.nd.own_len,
     s.nd.cache, s.nd.routers, s.nd.base_reachable_ms, s.nd.reachable_ms, s.nd.retrans_ms,
     s.nd.cur_hop_limit, s.nd.link_mtu, s.nd.dad_transmits, s.nd.solicitations, s.nd.solicit_at,
     s.nd.random, s.nd.nonces, s.nd.generation, s.nd.router_told, s.nd.router_next, s.nd.dests,

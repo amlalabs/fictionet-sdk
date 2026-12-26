@@ -145,7 +145,6 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
       have := u64_max_nat; omega
   have hno_mut := hpost.routers_kept (by simp [acts, LinkEffect.no_actions_eq]) (by simp [acts, LinkEffect.no_actions_eq])
   have hs'_struct : s' = { s with
-      resolution_serial := s'.resolution_serial
       nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }
       owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due } := by
     conv_lhs => rw [hs'_eq]
@@ -188,7 +187,6 @@ structure Resolve6NowSpecFullPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
        (s'.due = core.num.U64.MAX →
          s' = s ∧
          (s'.owed_up_len = 0#usize →
-           s.resolution_serial ≠ core.num.U64.MAX →
            address ≠ 0#u128 → address ≠ 1#u128 → address.val / 2 ^ 120 ≠ 0xff →
            (∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned) →
            ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = address)) ∧
@@ -208,7 +206,6 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
     ∃ s' es q', Resolve6NowSpecFullPost c s q address s' es q' := by
   have stays (why : LinkEffect.Resolve6NowStays Mem s address)
       (quiet : s.due = core.num.U64.MAX → s.owed_up_len = 0#usize →
-        s.resolution_serial ≠ core.num.U64.MAX →
         address ≠ 0#u128 → address ≠ 1#u128 → address.val / 2 ^ 120 ≠ 0xff →
         (∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned) →
         ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = address) :

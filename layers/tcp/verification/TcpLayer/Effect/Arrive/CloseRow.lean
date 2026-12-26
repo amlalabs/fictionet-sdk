@@ -48,7 +48,7 @@ theorem close_row_eq (self : conn.Conn B E) :
               timers := conn.Timers.NONE,
               send := { self.incarnation.send with fin := conn.Fin.None },
               tw_at_far := false,
-              wait_v6 := 0#u64,
+              wait_v6 := 0#u128,
               keep_alive_at := seq.FAR,
               user_timeout_at := seq.FAR,
               retrans :=

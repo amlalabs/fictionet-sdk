@@ -88,7 +88,7 @@ private def linkOfDropTuple
   { medium := m, receive_limit := i, device_mtu := i1, address := a, addresses := t,
     addresses_len := i2, ipv4_broadcasts := t1, broadcasts_capacity := i3, broadcasts_len := i4,
     neighbours := t2, neighbours_used := i5, neighbour_hint := nh, keep_ms := i6,
-    unreachable_ms := i7, resolution_serial := i8, nd := n, owed := t3, owed_start := i9,
+    unreachable_ms := i7, nd := n, owed := t3, owed_start := i9,
     owed_len := i10, owed_up := t4, owed_up_start := i11, owed_up_len := i12,
     upward_notices := i13, now := i14, due := i15, arp_due := i16, deferred := w,
     last_deferral := w1, prior_deferral := w2 }

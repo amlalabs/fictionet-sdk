@@ -120,7 +120,7 @@ theorem dad_timer_quiescent {c : _root_.Link.Calls.Config} {s : ArrayLink}
 structure TimersLoop0QuiescentPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (at' : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.timers_loop0 Mem s s.now at' = ok
       (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-       s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.resolution_serial, s'.nd.own, s'.nd.own_len,
+       s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
        s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
        s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
        s'.nd.link_mtu, s'.nd.dad_transmits,
@@ -435,7 +435,6 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
         rw [hn_get] at h; simp only [Array.val_to_slice] at hbefv; rw [hbefv]; exact Option.some.inj h.symm
       rw [hbef_eq] at hbef
       let moved : Bool := !decide (n.entry.reach = en.reach)
-      let token := LinkEffect.rowResolution s.resolution_serial en.reach moved n.resolution
       let want_ns1 : nd.Solicit := match actions.solicit with | .Nothing => if moved then .Nothing else n.want_ns | x => x
       let re_solicit : Bool := !moved && (match actions.solicit with | .Nothing => false | _ => true)
       have hdl_comp : ∃ dl_new : U64,
@@ -465,22 +464,16 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       let p0 : nd.Neighbour6 :=
         if moved || re_solicit then
           { address := n.address, entry := en, since := s.now, deadline := dl_new,
-            sent := if moved then 0#u8 else n.sent, failed := false, resolution := token, want_ns := want_ns1, ns_spaced_from := n.ns_spaced_from
+            sent := if moved then 0#u8 else n.sent, failed := false, want_ns := want_ns1, ns_spaced_from := n.ns_spaced_from
             confirmed := LinkEffect.apply6Confirmed s.now en.reach false n (moved || re_solicit) }
         else
           { address := n.address, entry := en, since := n.since, deadline := n.deadline,
-            sent := n.sent, failed := false, resolution := token, want_ns := want_ns1, ns_spaced_from := n.ns_spaced_from
+            sent := n.sent, failed := false, want_ns := want_ns1, ns_spaced_from := n.ns_spaced_from
             confirmed := LinkEffect.apply6Confirmed s.now en.reach false n (moved || re_solicit) }
       obtain ⟨s1, hfin_ok, hs1_kept, hc_val, hs1_ost, hs1_olen⟩ := finish_apply6_pure s place p0 hpl8 hown_le host_lt holen_le
       have hp0_addr : p0.address = n.address := by dsimp only [p0]; split_ifs <;> rfl
       have hp0_entry : p0.entry = en := by dsimp only [p0]; split_ifs <;> rfl
       have hp0_failed : p0.failed = false := by dsimp only [p0]; split_ifs <;> rfl
-      have keptSerial : LinkEffect.resolutionAfter s.resolution_serial en.reach moved =
-          s.resolution_serial := by
-        cases reach : en.reach
-        all_goals try rfl
-        have same := existingIncomplete en rfl reach
-        simp [LinkEffect.resolutionAfter, reach, moved, same]
       have move : LinkEffect.apply6Moved false n (decide (n.entry.reach = en.reach)) = moved := by
         simp [LinkEffect.apply6Moved, hn_live, moved]
       have want : LinkEffect.apply6WantNs actions.solicit moved n.want_ns = want_ns1 := by
@@ -509,27 +502,18 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       have happ_ok : discovery.Link.apply6 Mem s s.now n.address (some en) actions discovery.Confirmed.No = ok s1 := by
         refine LinkEffect.apply6_of_run Mem s s.now n.address (some en) actions .No s1
           (.kept ⟨.keep hrr, hnu, hat0, cache_len_eq s.nd⟩
-            (.update (token := token) (resolved := s) hne8 {
+            (.update hne8 {
               slice := mem_cache_ref s.nd.cache
               row := hbef
               evict := .keep (by simp)
               sameReach := same_reach_spec n.entry.reach en.reach
               spacing := rfl
-              room := ?_
               stamp := by rw [move, restamp]; exact stamp
-              allocation := by
-                rw [move]
-                simpa only [token, keptSerial] using
-                  LinkEffect.resolution_for_eq Mem s en.reach moved n.resolution
               finish := ?_ }))
-        · rw [move]
-          refine (LinkEffect.apply6Exhausted_eq_false _ _ _).2 fun incomplete advance => ?_
-          have same : n.entry.reach = en.reach := (existingIncomplete en rfl incomplete).trans incomplete.symm
-          simp [moved, same] at advance
         · rw [move, want]
           have placed :
               { address := n.address, entry := en, since := p0.since, deadline := p0.deadline,
-                sent := p0.sent, failed := false, resolution := token, want_ns := want_ns1,
+                sent := p0.sent, failed := false, want_ns := want_ns1,
                 ns_spaced_from := n.ns_spaced_from
                 confirmed := LinkEffect.apply6Confirmed s.now en.reach false n (moved || re_solicit) } = p0 := by
             dsimp only [p0]; split_ifs <;> rfl

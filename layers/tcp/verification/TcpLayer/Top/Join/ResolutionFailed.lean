@@ -24,7 +24,7 @@ private abbrev connRows := mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsIn
 /-- The finite list of report recipients is exactly the set of present
 records whose marker matches the delivered token and whose reports are on. -/
 theorem failed_report_names {s : Tcp M Bf Rn Rw Ow} {count : Usize}
-    (countRead : (connRows (mem := mem)).count s.rows = ok count) (token : U64) :
+    (countRead : (connRows (mem := mem)).count s.rows = ok count) (token : U128) :
     ∃ names : List Nat, names.Nodup ∧ ∀ nm, nm ∈ names ↔
       ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧
         row.incarnation.wait_v6 = token ∧ row.settings.reports = .On := by
@@ -65,7 +65,7 @@ theorem failed_report_names {s : Tcp M Bf Rn Rw Ow} {count : Usize}
 /-- The native callback preserves the set of occupied slots and writes
 each matching waiter in place. -/
 theorem failed_slots
-    {s next : Tcp M Bf Rn Rw Ow} {token : U64}
+    {s next : Tcp M Bf Rn Rw Ow} {token : U128}
     (rows : Machines.Storage.RowsLawful (connRows (mem := mem)))
     (sameCount : (connRows (mem := mem)).count next.rows =
       (connRows (mem := mem)).count s.rows)
@@ -90,7 +90,7 @@ theorem failed_slots
     exact ⟨count, sameCount.trans counted, inside, by rw [reads, old, bind_ok, Option.map_some]⟩
 
 private abbrev failureFields (row : conn.Conn Bf Rn) : TcpLayerSentFrame.SendFields :=
-  { waitToken := some 0#u64
+  { waitToken := some 0#u128
     softError := some fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6
     reports := some (TcpEffect.failedResolutionRow row).reports
     markChanged := true }
@@ -107,25 +107,25 @@ theorem resolution_failure_row_matches {l : List (CallsEv Msg)} {id : Nat}
   rw [← failureFields_row row]
   exact TcpLayerSizeRefusal.RowMatchesInc.sendFields before (failureFields row)
 
-private def waitFailureFields (token : U64) (row : conn.Conn Bf Rn) :
+private def waitFailureFields (token : U128) (row : conn.Conn Bf Rn) :
     TcpLayerSentFrame.SendFields :=
   if row.incarnation.wait_v6 = token then failureFields row else {}
 
-private theorem waitFailureFields_row (token : U64) (row : conn.Conn Bf Rn) :
+private theorem waitFailureFields_row (token : U128) (row : conn.Conn Bf Rn) :
     (waitFailureFields token row).row row = TcpEffect.failIfWaiting token row := by
   unfold waitFailureFields TcpEffect.failIfWaiting
   split
   · exact failureFields_row row
   · rfl
 
-private theorem failure_close_report (token : U64) (row : conn.Conn Bf Rn) :
+private theorem failure_close_report (token : U128) (row : conn.Conn Bf Rn) :
     (TcpEffect.failIfWaiting token row).reports.close = row.reports.close := by
   unfold TcpEffect.failIfWaiting
   split
   · cases h : row.settings.reports <;> simp [TcpEffect.failedResolutionRow, h]
   · rfl
 
-private theorem RowClauses.sendFailure {row : conn.Conn Bf Rn} (token : U64)
+private theorem RowClauses.sendFailure {row : conn.Conn Bf Rn} (token : U128)
     (before : RowClauses laws config key row) :
     RowClauses laws config key (TcpEffect.failIfWaiting token row) := by
   have close := failure_close_report token row
@@ -133,7 +133,7 @@ private theorem RowClauses.sendFailure {row : conn.Conn Bf Rn} (token : U64)
   exact { before with live_no_close_report := fun live => close.trans (before.live_no_close_report live) }
 
 private theorem failure_matches_iff {l : List (CallsEv Msg)} {nm : Nat}
-    {row : conn.Conn Bf Rn} {inc : Inc Msg} (token : U64) :
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} (token : U128) :
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm
         (TcpEffect.failIfWaiting token row) inc ↔
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc := by
@@ -142,7 +142,7 @@ private theorem failure_matches_iff {l : List (CallsEv Msg)} {nm : Nat}
     fun before => TcpLayerSizeRefusal.RowMatchesInc.sendFields before _⟩
 
 private theorem RowSlotWf.sendFailure {l : List (CallsEv Msg)} {nm : Nat}
-    {row : conn.Conn Bf Rn} {last : Option (Inc Msg)} (token : U64)
+    {row : conn.Conn Bf Rn} {last : Option (Inc Msg)} (token : U128)
     (before : RowSlotWf deviceMtu laws config last l nm row) :
     RowSlotWf deviceMtu laws config last l nm (TcpEffect.failIfWaiting token row) := by
   let fields := waitFailureFields token row
@@ -162,7 +162,7 @@ private theorem RowSlotWf.sendFailure {l : List (CallsEv Msg)} {nm : Nat}
 /-- The callback does not change loss recovery, SACK, path, or the
 deadlines carried alongside the incarnation. -/
 theorem failed_records
-    {s next : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {token : U64}
+    {s next : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {token : U128}
     (before : RecordsInv deviceMtu laws s cs)
     (slots : ∀ i row, SlotSome mem next i row ↔
       ∃ old, SlotSome mem s i old ∧ row = TcpEffect.failIfWaiting token old) :
@@ -186,7 +186,7 @@ theorem failed_records
 it clears a waiter on a slot that has since closed. -/
 theorem failed_active_back
     {s next : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {log : List (CallsEv Msg)} {token : U64}
+    {log : List (CallsEv Msg)} {token : U128}
     (slots : ∀ i row, SlotSome mem next i row ↔
       ∃ old, SlotSome mem s i old ∧ row = TcpEffect.failIfWaiting token old)
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -202,7 +202,7 @@ theorem failed_active_back
 
 theorem failed_rows
     {s next : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {log : List (CallsEv Msg)} {token : U64}
+    {log : List (CallsEv Msg)} {token : U128}
     (before : RowsInv mem laws config key cookieKey deviceMtu s cs log)
     (sameCount : (connRows (mem := mem)).count next.rows = (connRows (mem := mem)).count s.rows)
     (generation : next.generation = s.generation)
@@ -255,7 +255,7 @@ theorem failed_rows
 
 theorem failed_deadlines
     {s next : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {log : List (CallsEv Msg)} {token : U64}
+    {log : List (CallsEv Msg)} {token : U128}
     (notBefore : NotBeforeInv deviceMtu mem laws s cs log)
     (due : DueInv deviceMtu mem laws s cs log)
     (sameClock : next.clock = s.clock)
@@ -381,7 +381,7 @@ theorem failed_deadlines
 
 theorem failed_clock
     {s : Tcp M Bf Rn Rw Ow} {table : Rw} {reports : Bool}
-    {log : List (CallsEv Msg)} {token : U64}
+    {log : List (CallsEv Msg)} {token : U128}
     (before : ClockInv mem laws config key cookieKey deviceMtu s log)
     (sameCount : (connRows (mem := mem)).count table = (connRows (mem := mem)).count s.rows)
     (slots : ∀ i row, SlotSome mem { s with rows := table, reports_owed := reports } i row ↔
@@ -411,7 +411,7 @@ theorem failed_clock
 /-- Each row's pending flag still describes its report slots after
 a delivered failure, including rows left untouched by the callback. -/
 theorem failed_report_slots
-    {s next : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {token : U64}
+    {s next : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {token : U128}
     (queue : HostQueueInv mem laws s log)
     (slots : ∀ i row, SlotSome mem next i row ↔
       ∃ before, SlotSome mem s i before ∧ row = TcpEffect.failIfWaiting token before) :
@@ -457,7 +457,7 @@ private theorem rowByName_some {s : Tcp M Bf Rn Rw Ow} {nm : Nat} {row : conn.Co
 /-- A failure notice updates the pending report queue for exactly the
 report-enabled connection records that held its token. -/
 theorem failed_report_queue
-    {s next : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {token : U64} {count : Usize}
+    {s next : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {token : U128} {count : Usize}
     (countRead : (connRows (mem := mem)).count s.rows = ok count)
     (queue : HostQueueInv mem laws s log)
     (slots : ∀ i row, SlotSome mem next i row ↔
@@ -529,7 +529,7 @@ theorem failed_report_queue
 /-- Installing the debts from a local failure preserves the other host
 queues and the existing deferral records. -/
 theorem failed_host_queue
-    {s next : Tcp M Bf Rn Rw Ow} {log afterLog : List (CallsEv Msg)} {token : U64}
+    {s next : Tcp M Bf Rn Rw Ow} {log afterLog : List (CallsEv Msg)} {token : U128}
     (before : HostQueueInv mem laws s log)
     (frame : next = { s with rows := next.rows, reports_owed := next.reports_owed })
     (slots : ∀ i row, SlotSome mem next i row ↔
@@ -629,7 +629,7 @@ theorem failed_host_queue
 The name list comes from the retained token on each affected native row. -/
 theorem failed_v6_report_callback
     {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {count : Usize}
-    (now token : U64) (nonzero : token ≠ 0#u64)
+    (now : U64) (token : U128) (nonzero : token ≠ 0#u128)
     (countRead : (connRows (mem := mem)).count s.rows = ok count)
     (queue : HostQueueInv mem laws s log) :
     ∃ next pending names, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧

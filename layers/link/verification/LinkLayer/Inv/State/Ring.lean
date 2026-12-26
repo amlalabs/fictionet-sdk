@@ -501,13 +501,13 @@ def readToIp : fictionet_interface_packets.ToIp (Slice U8) → _root_.Link.Calls
 def readOwedUp : OwedUp → _root_.Link.Calls.Up
   | .Address r => .report (readAddressReport r)
   | .Parameters p => .parameters (readParameters p)
-  | .Unreachable h _ => .unreachable (bytes16 h)
+  | .Unreachable h => .unreachable (bytes16 h)
   | .Unreachable4 h => .unreachable (bytes4 h)
 
 theorem read_queuedNotice (item : OwedUp) : readToIp (queuedNotice item) = readOwedUp item := by
   cases item with
   | Address _ | Parameters _ => rfl
-  | Unreachable hop _ =>
+  | Unreachable hop =>
     simp only [queuedNotice, readToIp, readOwedUp, readAddress, bytes16]
     rw [CodecMeaning.u128_to_be_bytes]
   | Unreachable4 hop =>

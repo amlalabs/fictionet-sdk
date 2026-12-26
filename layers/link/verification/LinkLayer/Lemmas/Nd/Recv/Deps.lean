@@ -120,7 +120,6 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
         ((readActions actions).contains .removeRouter = true → n1.DefaultRouter d) ∧
         discovery.Link.apply6 Mem s s.now addr after actions confirmed = ok s' ∧
         s' = { s with
-          resolution_serial := s'.resolution_serial
           nd := { s.nd with
             cache := s'.nd.cache
             routers := s'.nd.routers

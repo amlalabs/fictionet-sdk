@@ -23,7 +23,7 @@ theorem open_active_with_mtu_waiter {row : conn.Conn B E} {ends : conn.Ends} {no
     {mtu : U32} {answer : core.result.Result Unit user.CallError × conn.Conn B E}
     (run : user.Conn.open_active_with_mtu iR iM eR eM row ends now generation mtu = ok answer) :
     (∀ e, answer.1 = .Err e → answer.2 = row) ∧
-      (∀ u, answer.1 = .Ok u → waiter answer.2 = (generation.val, 0#u64, false)) := by
+      (∀ u, answer.1 = .Ok u → waiter answer.2 = (generation.val, 0#u128, false)) := by
   cases (open_active_with_mtu_effect iR iM eR eM row ends now generation mtu answer).mp run with
   | refused => exact ⟨(fun _ _ => rfl), (fun _ h => by simp at h)⟩
   | opened _ resetSettings _ _ _ _ startSending _ refresh =>
@@ -66,7 +66,7 @@ theorem open_passive_waiter {row : conn.Conn B E} {port : U16} {bound : conn.Bou
     {answer : core.result.Result Unit user.CallError × conn.Conn B E}
     (run : user.Conn.open_passive iR iM eR eM row port bound generation = ok answer) :
     (∀ e, answer.1 = .Err e → answer.2 = row) ∧
-      (answer.1 = .Ok () → waiter answer.2 = (generation.val, 0#u64, false)) := by
+      (answer.1 = .Ok () → waiter answer.2 = (generation.val, 0#u128, false)) := by
   cases (open_passive_effect iR iM eR eM row port bound generation answer).mp run with
   | refused => exact ⟨(fun _ _ => rfl), (fun h => by simp at h)⟩
   | listening _ resetSettings refresh listen =>
@@ -76,6 +76,6 @@ theorem open_passive_waiter {row : conn.Conn B E} {port : U16} {bound : conn.Bou
     obtain rfl := Library.ok_inj listen
     refine ⟨(fun _ h => by simp at h), (fun _ => ?_)⟩
     have kept := refresh_cold_mask_same_waiter refresh
-    exact congrArg (fun w : Nat × U64 × Bool => (generation.val, w.2)) kept
+    exact congrArg (fun w : Nat × U128 × Bool => (generation.val, w.2)) kept
 
 end TcpEffect

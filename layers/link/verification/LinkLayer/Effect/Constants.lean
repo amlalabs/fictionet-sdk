@@ -16,7 +16,7 @@ theorem min_frame_eq : MIN_FRAME = 60#usize := by unfold MIN_FRAME; rfl
 theorem min_link_mtu_eq : nd.MIN_LINK_MTU = 1280#u32 := by unfold nd.MIN_LINK_MTU; rfl
 
 theorem no_neighbour6_eq : nd.NO_NEIGHBOUR6 = {
-      address := 0#u128, resolution := 0#u64
+      address := 0#u128
       entry := { reach := .Incomplete, link := Array.repeat 6#usize 0#u8, router := .No }
       since := 0#u64, deadline := core.num.U64.MAX, sent := 0#u8, failed := false
       want_ns := .Nothing, ns_spaced_from := .Never, confirmed := .Never } := by

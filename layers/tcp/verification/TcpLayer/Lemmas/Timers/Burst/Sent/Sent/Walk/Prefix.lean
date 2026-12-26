@@ -490,7 +490,7 @@ theorem sent_walk_prefix_karn {B E : Type}
       (timerChanged1 := tc1) (timerChanged2 := tc2)
       repairRun hres_run hidle_run hend_run hkarn_run _ hack_run hretrans_run hsf_cold_run htail_run =>
     -- Step 1: resend bookkeeping on the row with the flight repair applied
-    let c0 : conn.Conn B E := { c with flight := f0 }
+    let c0 : conn.Conn B E := { c with flight := f0, incarnation.wait_v6 := 0#u128 }
     obtain ⟨resendFacts, waits⟩ := sent_resent_facts iR iM eR eM hres_run
     have hs1_eq : self1 = { c with
         incarnation.resend := self1.incarnation.resend,

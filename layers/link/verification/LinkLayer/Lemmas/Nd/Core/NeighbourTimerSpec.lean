@@ -83,7 +83,6 @@ structure TimersSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _ro
       RsFieldsUnchangedOrCleared s s')
   inv : StateInv c s' q'
   deferred_eq : s'.deferred = s.deferred
-  serial_eq : s'.resolution_serial = s.resolution_serial
 
 /-- Full spec for `discovery.Link.timers`:
 runs DAD timers, neighbor timers (and `nsEnds`) and router expirations, and recomputes `due := next_due`, preserving `StateInv` and leaving all

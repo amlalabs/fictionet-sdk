@@ -30,7 +30,7 @@ abbrev SentTup (B E : Type) : Type :=
     conn.State × Bool × conn.Idle × conn.Resend × conn.KeepAlive × U32 ×
     U8 × Bool × U16 × U64 × U64 × conn.Ends × U64 × Usize × conn.Agreed ×
     U64 × U64 × U64 × U64 × U64 × U64 × conn.Sending ×
-    conn.Receiving × congestion.Congestion × U64 × fictionet_core.rtt.Tcp × Option U64 × fictionet_core.rtt.TcpConfig ×
+    conn.Receiving × congestion.Congestion × U128 × fictionet_core.rtt.Tcp × Option U64 × fictionet_core.rtt.TcpConfig ×
     conn.Opened × conn.Isn × U8 × conn.Answered × Bool ×
     U64 × U64 × U64 × U64 × U64 × U64 × Option user.CallError × Option fictionet_interface_datagrams.IcmpMessage ×
     conn.RetransLimits × conn.KarnRtt × conn.ChallengeLimit × conn.EcnState ×

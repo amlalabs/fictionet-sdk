@@ -20,8 +20,8 @@ theorem lookup_kept {s s' : ArrayLink} {address : U128} {listed : Bool} (held : 
     CountKept s s' := by
   have ready := (LinkLayerArp.apply6_step_kept run).ready
   cases lookup_steps absent run with
-  | full | exhaustedFresh => exact .refl _
-  | exhaustedUpdate found | update found => exact absurd rfl found
+  | full => exact .refl _
+  | update found => exact absurd rfl found
   | evictRefused _ _ _ _ _ _ _ _ _ giveUp =>
     have told := (give_up_told giveUp).2
     rw [ite_eq_right (by simp)] at told

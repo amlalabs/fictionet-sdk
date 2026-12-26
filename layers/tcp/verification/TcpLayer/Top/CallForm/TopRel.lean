@@ -35,7 +35,7 @@ variable {M Bf Rn Rw Ow : Type}
 given it a generation, and no application released it. -/
 def RowsUntagged (mem : memory.Memory M Bf Rn Rw Ow) (table : Rw) : Prop :=
   ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table i = ok (some row) →
-    row.incarnation.wait_v6 = 0#u64 ∧ row.generation = 0#u64 ∧ row.orphaned = false
+    row.incarnation.wait_v6 = 0#u128 ∧ row.generation = 0#u64 ∧ row.orphaned = false
 
 theorem RowsUntagged.of_reads {mem : memory.Memory M Bf Rn Rw Ow} {before after : Rw}
     (reads : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after j =

@@ -25,7 +25,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 private theorem WaitersAccounted.marked
     {before next : Tcp M Bf Rn Rw Ow} {waits : Nat → Option Nat}
-    {at_ : Usize} {row : conn.Conn Bf Rn} {token : U64}
+    {at_ : Usize} {row : conn.Conn Bf Rn} {token : U128}
     (accounted : WaitersAccounted (mem := mem) before waits)
     (marked : SlotSome mem next at_ row) (stored : row.incarnation.wait_v6 = token)
     (other : ∀ i r, i ≠ at_ → (SlotSome mem next i r ↔ SlotSome mem before i r)) :
@@ -129,7 +129,7 @@ theorem waiting_v6_extends_resolution_trace
         TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ events) crossed)
     {s offered : Tcp M Bf Rn Rw Ow} {prior h : List LayerEv} {log : List (CallsEv Msg)}
     {now : U64} {hd : fictionet_core.layer.Header Rd}
-    (token : U64) (nonzero : token ≠ 0#u64)
+    (token : U128) (nonzero : token ≠ 0#u128)
     (before : ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu s log prior)
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, offered))
     (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled offered log h)
@@ -263,7 +263,7 @@ theorem tcp_resolution_waiting_within
       ∃ out next events, (tcpTakes mem).LayerInst.prepare s now = ok (out, next) ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ events) crossed)
     {s offered : Tcp M Bf Rn Rw Ow} {prior h : List LayerEv} {g : List (CallsEv Msg)} {T : U64}
-    {hd : fictionet_core.layer.Header Rd} (token : U64) (nonzero : token ≠ 0#u64)
+    {hd : fictionet_core.layer.Header Rd} (token : U128) (nonzero : token ≠ 0#u128)
     (before : Within (OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled)
       (openResolutionForm config deviceMtu key cookieKey settled) g T s prior)
     (prepared : (tcpTakes mem).LayerInst.prepare s T = ok (some hd, offered))

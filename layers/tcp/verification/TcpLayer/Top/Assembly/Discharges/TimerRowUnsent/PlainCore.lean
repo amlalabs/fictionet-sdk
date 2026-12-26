@@ -112,7 +112,7 @@ open TcpLayerTopRowsInvPlusPrepare (TimerProgressPlus TimerRowUnsentPlus RowEmit
   TickDeferredReceiptPlus SelectedTickReceiptPlus IdleRestartReceiptPlus DueOfferReceiptPlus
   unblocked_step_plus prepare_owed_reset_step_plus prepare_records_of_offers_at_prior_plus
   offer_row_records_at_prior_plus dueOfferPlus_of_plus_inputs timerResetColdFallback_plus
-  timer_row_emit_plus timerRowDeferred_plus prepare_none_continuations_plus
+  timer_row_emit_told timerRowDeferred_plus prepare_none_continuations_plus
   sent_preserves_path_and_cmss progress_step_of_prepare_step_plus idleRestartReceiptPlus
   heldFuturePlus offerRowPlusInputs_of_residual)
 open TcpLayerTopHandshakeArriveBase (netSwap netOf decodeErrorOf)
@@ -205,14 +205,14 @@ theorem plain_unsent_core
           (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).down) ∧
       PlainOut mem laws config key cookieKey deviceMtu s'
         { s' with
-          rows := back (some (TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared
+          rows := back (some (TcpLayerTopTimersBurst.unsentAfterSent
             (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after)),
           turn := turn', prepared := .Nothing }
         cs (TcpLayerTopTimersTickReads.csAppend cs (slotRecordId at_ row) init inc
           [.entry (.sent tx more)])
         L (CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more reason true)
         s'.clock.val at_ row
-        (TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared (TcpLayerTopTimersBurst.planOccupies s'.built.plan)
+        (TcpLayerTopTimersBurst.unsentAfterSent (TcpLayerTopTimersBurst.planOccupies s'.built.plan)
           after)
         init inc (Inc.appendOwn inc [.entry (.sent tx more)]) tx
         (.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f) true) := by
@@ -242,7 +242,7 @@ theorem plain_unsent_core
   have hs_emit_ro : s_emit.reports_owed = s'.reports_owed := rfl
   have hs_emit_ao : s_emit.advice_owed = s'.advice_owed := rfl
   let row' : conn.Conn Bf Rn :=
-    TcpLayerTopTimersRowUnsentCond.unsentWithWaitCleared (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after
+    TcpLayerTopTimersBurst.unsentAfterSent (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after
   let s'' : Tcp M Bf Rn Rw Ow :=
     { s' with rows := back (some row'), turn := turn', prepared := .Nothing }
   have hcnt_t_back : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back (some row')) =

@@ -1,4 +1,9 @@
-import LinkLayer.Effect.Discovery.ResolutionSerial
+import LinkLayer.Effect.Discovery.Apply6
+import LinkLayer.Effect.Discovery.GiveUpPlace
+import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
+import LinkLayer.Lemmas.U64
+import LinkLayer.Lemmas.Nd.HostRfc
+import LinkLayer.Effect.QueueUp
 import LinkLayer.Effect.Discovery.ClaimOf
 import LinkLayer.Lemmas.Nd.Core.DadTimer
 import LinkLayer.Effect.Constants
@@ -47,7 +52,6 @@ structure RoomKeeps (q q' : _root_.Link.Calls.State) : Prop where
   failed4 : q'.failed4 = q.failed4
   dadNonce : q'.nd.dadNonce = q.nd.dadNonce
   deferrals : q'.nd.deferrals = q.nd.deferrals
-  resolutionSerial : q'.nd.resolutionSerial = q.nd.resolutionSerial
   dadRefused : q'.nd.dadRefused = q.nd.dadRefused
 
 theorem MakesRoom.keeps {c : _root_.Link.Calls.Config} {s : ArrayLink} {address : U128}
@@ -57,10 +61,10 @@ theorem MakesRoom.keeps {c : _root_.Link.Calls.Config} {s : ArrayLink} {address 
   · have refused := step_evict_dadRefused step
     obtain ⟨_, read⟩ := LinkStep.evict_iff.mp step
     obtain ⟨_, failed4, nonce, deferrals⟩ := read.frame
-    exact ⟨failed4, nonce, deferrals, read.keeps_resolution_serial, refused⟩
+    exact ⟨failed4, nonce, deferrals, refused⟩
   · obtain ⟨_, _, read⟩ := LinkStep.collect_iff.mp step
     rw [read.next]
-    exact ⟨rfl, rfl, rfl, by simp [_root_.Link.Calls.NdState.setEntry], rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- Silent events that `apply6` may emit after its base transition. -/
 def Apply6SilentEvent (c : _root_.Link.Calls.Config) (s : ArrayLink)
@@ -97,21 +101,6 @@ abbrev apply6QBase (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128
       since := fun x => if x = ip6Of address ∧ actions.solicit ≠ .Nothing then s.now.val else n1.since x
       missedDeadline := m
       failedUntil := if observed then (fun a => if a = hop then none else n1.failedUntil a) else n1.failedUntil } }
-
-/-- Eviction and retargeting leave the allocated
-serial unchanged after the base cache step. -/
-theorem apply6_runs_keep_serial {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {base final : _root_.Link.Calls.State} {address : U128}
-    {solicit : nd.Solicit} {es : List _root_.Link.Calls.Ev}
-    (runs : Machines.Rfc.Runs (fun state => state = base) (_root_.Link.Calls.Step c) es final)
-    (silent : ∀ e ∈ es, Apply6SilentEvent c s address solicit e) :
-    final.nd.resolutionSerial = base.nd.resolutionSerial := by
-  apply runs_preserve_field (fun state => state.nd.resolutionSerial) runs
-  intro e member _ _ step
-  rcases (silent e member).2 with room | ⟨_, _, rfl⟩
-  · exact (room.keeps step).resolutionSerial
-  · obtain ⟨_, _, facts⟩ := LinkStep.retargetNa_iff.mp step
-    rw [facts.next]
 
 theorem apply6QBase_failedUntil (s : ArrayLink) (q : _root_.Link.Calls.State)
     (address : U128) (after : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed)
@@ -199,16 +188,6 @@ structure Apply6Step12 (c : _root_.Link.Calls.Config) (s : ArrayLink)
   hsettle : LinkEffect.Apply6Settle Mem s address actions s2 at0 8#usize
   hqb_places : (apply6QBase s q address after1 actions confirmed m).nd.routerPlaces =
     s2.nd.routers.val.map (fun r => routerOf r.address)
-
-theorem Apply6Step12.keeps_serial
-    {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    {address : U128} {after : Option nd.Entry} {actions : nd.Actions}
-    {confirmed : discovery.Confirmed} {m : Bool}
-    (steps : Apply6Step12 c s q address after actions confirmed m) :
-    steps.s2.resolution_serial = s.resolution_serial := by
-  have afterQueue := congrArg (fun link : ArrayLink => link.resolution_serial) steps.hs2_eq
-  have afterRouters := congrArg (fun link : ArrayLink => link.resolution_serial) steps.hs1_eq
-  exact afterQueue.trans afterRouters
 
 theorem apply6_step12 {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) (after1 : Option nd.Entry)
@@ -603,9 +582,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
           (LinkStateFrame.inv_frame hinv_m [.medium, .ipv4Broadcasts, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .ndCache, .ndRouters, .ndGeneration, .ndDests, .ndNsUnheld] [.ndCache, .ndLost, .ndFailedUntil, .ndSince, .ndSent, .ndRouters, .ndRouterPlaces, .ndDest, .ndOwedNa, .ndOwedNs, .ndOwedUp]
             (by frame_same using hs2_keep)
             (by
-              have serial : q_base.nd.resolutionSerial = q.nd.resolutionSerial := by
-                simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
-              frame_same [serial, hqb_keep.arp, hqb_keep.addrs4, hqb_keep.own, hqb_keep.dups, hqb_keep.started, hqb_keep.dad_times, hqb_keep.ns_times, hqb_keep.retrans_changed_at, hqb_keep.vars, hqb_keep.enabled, hqb_keep.rs, hqb_keep.ras])
+              frame_same [hqb_keep.arp, hqb_keep.addrs4, hqb_keep.own, hqb_keep.dups, hqb_keep.started, hqb_keep.dad_times, hqb_keep.ns_times, hqb_keep.retrans_changed_at, hqb_keep.vars, hqb_keep.enabled, hqb_keep.rs, hqb_keep.ras])
             (by
               state_frame_rest
               case medium =>
@@ -668,11 +645,6 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                       q.nd.sent (ip6Of (s.nd.cache.val[j]'(by rw [cache_len_8]; exact hj8)).address) := by
                     simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hne_ip]
                   rw [hsince_q, hsent_q, hdl_eq, hs2_keep.now]; exact hcf
-              case cacheTokens =>
-                have cache : s'.nd.cache = c_arr := by rw [hs'_nd]
-                rw [cache, hc_val]
-                exact cacheTokens_set _ _ _ inv.cache_tokens (fun nz _ _ => by
-                  exact (nz (by simp [LinkEffect.no_neighbour6_eq])).elim)
               case cacheFailed =>
                 have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
                 rw [hcs, hc_val]
@@ -847,9 +819,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
         (LinkStateFrame.inv_frame hinv_m [.owed, .owedStart, .owedLen, .owedUp, .owedUpLen, .ndRouters, .ndGeneration, .ndDests] [.ndFailedUntil, .ndRouters, .ndRouterPlaces, .ndDest, .ndOwedNa, .ndOwedUp]
           (by frame_same using hs2_keep)
           (by
-            have serial : q_base.nd.resolutionSerial = q.nd.resolutionSerial := by
-              simp [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
-            frame_same [serial, hqb_keep.arp, hqb_keep.addrs4, hqb_keep.missed_deadline, hqb_arp, hqb_own, hqb_cache, hqb_keep.own, hqb_keep.dups, hqb_keep.started, hqb_keep.dad_times, hqb_since, hqb_sent, hqb_lost, hqb_ns, hqb_keep.ns_times, hqb_keep.retrans_changed_at, hqb_keep.vars, hqb_keep.enabled, hqb_keep.rs, hqb_keep.ras])
+            frame_same [hqb_keep.arp, hqb_keep.addrs4, hqb_keep.missed_deadline, hqb_arp, hqb_own, hqb_cache, hqb_keep.own, hqb_keep.dups, hqb_keep.started, hqb_keep.dad_times, hqb_since, hqb_sent, hqb_lost, hqb_ns, hqb_keep.ns_times, hqb_keep.retrans_changed_at, hqb_keep.vars, hqb_keep.enabled, hqb_keep.rs, hqb_keep.ras])
           (by
             state_frame_rest
             case owedStartLt =>

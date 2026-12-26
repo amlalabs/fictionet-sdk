@@ -57,9 +57,9 @@ theorem placeLeft_empty {n : ArrayNd} {now : U64} {row : nd.Neighbour6}
 recording the solicitation field of the written row. -/
 theorem placed_ns {s s2 resolved s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
     {fresh same : Bool} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
-    {since deadline token : U64} {sent : U8} {spaced : When}
-    (place : Apply6Place Mem s now address en actions .No fresh slot sl before s2 same since deadline sent token
-      spaced resolved s')
+    {since deadline : U64} {sent : U8} {spaced : When}
+    (place : Apply6Place Mem s now address en actions .No fresh slot sl before s2 same since deadline sent
+      spaced s')
     (cache : s2.nd.cache = s.nd.cache)
     (restarts : apply6Restamp (apply6Moved fresh before same) .No en.reach actions.solicit = true) :
     ∃ new, RowWritten s2 s' slot.val before new ∧ new.address = address ∧ new.entry = en ∧ new.failed = false ∧
@@ -79,9 +79,9 @@ theorem placed_ns {s s2 resolved s' : ArrayLink} {now : U64} {address : U128} {e
 /-- What the write of the entry `en` for `address` over `before` leaves, when it restarts the entry's timer. -/
 theorem placed {s s2 resolved s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
     {fresh same : Bool} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
-    {since deadline token : U64} {sent : U8} {spaced : When}
-    (place : Apply6Place Mem s now address en actions .No fresh slot sl before s2 same since deadline sent token
-      spaced resolved s')
+    {since deadline : U64} {sent : U8} {spaced : When}
+    (place : Apply6Place Mem s now address en actions .No fresh slot sl before s2 same since deadline sent
+      spaced s')
     (cache : s2.nd.cache = s.nd.cache)
     (restarts : apply6Restamp (apply6Moved fresh before same) .No en.reach actions.solicit = true) :
     ∃ new, RowWritten s2 s' slot.val before new ∧ new.address = address ∧ new.entry = en ∧ new.failed = false ∧
@@ -92,9 +92,9 @@ theorem placed {s s2 resolved s' : ArrayLink} {now : U64} {address : U128} {en :
 /-- An entry written in its own place evicts none. -/
 theorem update_evicts_none {s s2 resolved s' : ArrayLink} {now : U64} {address : U128} {en : nd.Entry} {actions : nd.Actions}
     {same : Bool} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
-    {since deadline token : U64} {sent : U8} {spaced : When}
-    (place : Apply6Place Mem s now address en actions .No false slot sl before s2 same since deadline sent token
-      spaced resolved s') : s = s2 := by
+    {since deadline : U64} {sent : U8} {spaced : When}
+    (place : Apply6Place Mem s now address en actions .No false slot sl before s2 same since deadline sent
+      spaced s') : s = s2 := by
   cases place.evict with
   | keep => rfl
   | note isFresh => cases isFresh

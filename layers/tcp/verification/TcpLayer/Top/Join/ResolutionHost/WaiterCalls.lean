@@ -24,7 +24,7 @@ theorem WaiterKept.of_token (laws : TcpStorageLaws mem) {before after : Tcp M Bf
       ok (some old, back))
     (written : after.rows = back (some row))
     (marker : row.generation = old.generation ∧ row.incarnation.wait_v6 = old.incarnation.wait_v6 ∨
-      row.incarnation.wait_v6 = 0#u64) :
+      row.incarnation.wait_v6 = 0#u128) :
     WaiterKept mem before after := by
   refine .of_but (.of_write laws select written) fun found present marked => ?_
   obtain ⟨rfl, prior⟩ := (slot_write laws select written).2.1 found present
@@ -39,7 +39,7 @@ theorem WaitersAccounted.of_row_write (laws : TcpStorageLaws mem) {before after 
       ok (some old, back))
     (written : after.rows = back (some row))
     (marker : row.generation = old.generation ∧ row.incarnation.wait_v6 = old.incarnation.wait_v6 ∨
-      row.incarnation.wait_v6 = 0#u64) :
+      row.incarnation.wait_v6 = 0#u128) :
     WaitersAccounted (mem := mem) after waits :=
   accounted.of_waiterKept (.of_token laws select written marker)
 
@@ -48,7 +48,7 @@ theorem waiterKept_named_mut (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
     {restore : Option (conn.Conn Bf Rn) → Tcp M Bf Rn Rw Ow}
     (run : stream.Tcp.named_mut mem s slot = ok (o, restore)) (r : Option (conn.Conn Bf Rn))
     (same : ∀ row r', o = some row → r = some r' →
-      r'.generation = row.generation ∧ (r'.incarnation.wait_v6 ≠ 0#u64 →
+      r'.generation = row.generation ∧ (r'.incarnation.wait_v6 ≠ 0#u128 →
         r'.incarnation.wait_v6 = row.incarnation.wait_v6)) :
     WaiterKept mem s (restore r) := by
   cases (TcpEffect.named_mut_effect mem s slot o restore).mp run with

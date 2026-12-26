@@ -3,7 +3,6 @@ module
 public import FictionetLayerTcp.Groups.PLAN_AGAIN
 import all FictionetLayerTcp.Groups.PLAN_AGAIN
 public import FictionetLayerTcpCounted.arrive_Conn_retransmission_allowed
-public import FictionetLayerTcpCounted.conn_Conn_owes_nothing
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.conn_Timers_settle
 public import FictionetLayerTcpCounted.output_Conn_build
@@ -115,17 +114,13 @@ def plan_row
                     }
                 match o with
                 | none =>
-                  let row4 ←
-                    conn.Conn.owes_nothing coreconvertAsRefBSliceU8Inst
-                      coreconvertAsMutBSliceU8Inst
-                      coreconvertAsRefESliceRunInst
-                      coreconvertAsMutESliceRunInst
-                      {
-                        row3
-                          with
-                          incarnation := { row3.incarnation with timers := t }
-                      }
-                  _root_.Counted.C.pure (0#u8, row4, built)
+                  _root_.Counted.C.pure (0#u8,
+                    {
+                      row3
+                        with
+                        incarnation := { row3.incarnation with timers := t },
+                        owes := false
+                    }, built)
                 | some ack =>
                   let o1 ←
                     output.Conn.build coreconvertAsRefBSliceU8Inst
@@ -207,16 +202,13 @@ def plan_row
                   }
               match o with
               | none =>
-                let row3 ←
-                  conn.Conn.owes_nothing coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                    coreconvertAsMutESliceRunInst
-                    {
-                      row2
-                        with
-                        incarnation := { row2.incarnation with timers := t }
-                    }
-                _root_.Counted.C.pure (0#u8, row3, built)
+                _root_.Counted.C.pure (0#u8,
+                  {
+                    row2
+                      with
+                      incarnation := { row2.incarnation with timers := t },
+                      owes := false
+                  }, built)
               | some ack =>
                 let o1 ←
                   output.Conn.build coreconvertAsRefBSliceU8Inst
@@ -297,16 +289,13 @@ def plan_row
                 }
             match o with
             | none =>
-              let row3 ←
-                conn.Conn.owes_nothing coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst
-                  {
-                    row2
-                      with
-                      incarnation := { row2.incarnation with timers := t }
-                  }
-              _root_.Counted.C.pure (0#u8, row3, built)
+              _root_.Counted.C.pure (0#u8,
+                {
+                  row2
+                    with
+                    incarnation := { row2.incarnation with timers := t },
+                    owes := false
+                }, built)
             | some ack =>
               let o1 ←
                 output.Conn.build coreconvertAsRefBSliceU8Inst
@@ -350,20 +339,11 @@ def plan_row
         | some b1 => _root_.Counted.C.pure (1#u8, row2, b1)
   | output.Planned.Held =>
     let row3 ←
-      conn.Conn.owes_nothing coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst row2
-    let row4 ←
       output.Conn.hold coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst row3 now
-    _root_.Counted.C.pure (0#u8, row4, built)
-  | output.Planned.Nothing =>
-    let row3 ←
-      conn.Conn.owes_nothing coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst row2
+        coreconvertAsMutESliceRunInst { row2 with owes := false } now
     _root_.Counted.C.pure (0#u8, row3, built)
+  | output.Planned.Nothing => _root_.Counted.C.pure (0#u8, { row2 with owes := false }, built)
 
 theorem plan_row.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -385,7 +365,6 @@ theorem plan_row.up
   have := @fictionet_layer_tcp.Counted.seq.reached.up
   have := @fictionet_layer_tcp.Counted.conn.Timers.settle.up
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_ack.up
-  have := @fictionet_layer_tcp.Counted.conn.Conn.owes_nothing.up
   have := @fictionet_layer_tcp.Counted.output.Conn.hold.up
   unfold fictionet_layer_tcp.plan_row plan_row
   count_walk
@@ -410,7 +389,6 @@ theorem plan_row.down
   have := @fictionet_layer_tcp.Counted.seq.reached.down
   have := @fictionet_layer_tcp.Counted.conn.Timers.settle.down
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_ack.down
-  have := @fictionet_layer_tcp.Counted.conn.Conn.owes_nothing.down
   have := @fictionet_layer_tcp.Counted.output.Conn.hold.down
   unfold fictionet_layer_tcp.plan_row plan_row
   count_walk

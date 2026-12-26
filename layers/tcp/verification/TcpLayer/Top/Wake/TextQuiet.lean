@@ -83,7 +83,7 @@ theorem TextTimed.of_unblocked (timed : TextTimed mem s) (rel : TcpRel mem laws 
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') : TextTimed mem s' :=
   timed.of_same rel rel' (congrArg Prod.snd (TcpEffect.PathLesson.unblocked_keeps_aside mem run)) (unblocked_rows laws run)
 
-private theorem failed_rows (laws : TcpStorageLaws mem) {count : Usize} {now token : U64}
+private theorem failed_rows (laws : TcpStorageLaws mem) {count : Usize} {now : U64} {token : U128}
     (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (run : (tcpTakes mem).LayerInst.failed_v6 s now token = ok s') : RowsRel mem (fun _ => SameSend) s s' :=
   .of_failed_rows laws (fun row => by
@@ -91,13 +91,13 @@ private theorem failed_rows (laws : TcpStorageLaws mem) {count : Usize} {now tok
     · exact { kept := fun _ waits => waits.of_frame id }
     · exact .refl row) counted run
 
-theorem TextSince.of_failed (laws : TcpStorageLaws mem) (from_ : TextSince mem s nm since) {now token : U64}
+theorem TextSince.of_failed (laws : TcpStorageLaws mem) (from_ : TextSince mem s nm since) {now : U64} {token : U128}
     (run : (tcpTakes mem).LayerInst.failed_v6 s now token = ok s') : TextSince mem s' nm since :=
   have ⟨_, _, ⟨_, counted, _⟩, _⟩ := from_
   from_.of_same (.of_failed laws run) (failed_rows laws counted run)
 
 theorem TextTimed.of_failed (timed : TextTimed mem s) (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    {now token : U64} (run : (tcpTakes mem).LayerInst.failed_v6 s now token = ok s')
+    {now : U64} {token : U128} (run : (tcpTakes mem).LayerInst.failed_v6 s now token = ok s')
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') : TextTimed mem s' :=
   have ⟨_, counted⟩ := rows_counted rel
   timed.of_same rel rel' (congrArg Tcp.text_untimed
@@ -105,20 +105,20 @@ theorem TextTimed.of_failed (timed : TextTimed mem s) (rel : TcpRel mem laws con
     (failed_rows laws counted run)
 
 /-- The mark of the lookup that the segment waits for. -/
-theorem marked_rows (laws : TcpStorageLaws mem) {token : U64}
+theorem marked_rows (laws : TcpStorageLaws mem) {token : U128}
     (run : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok s') : RowsRel mem (fun _ => SameSend) s s' :=
   .of_marked laws .refl (fun _ => { kept := fun _ waits => waits.of_frame id }) run
 
-theorem marked_keeps_mark {token : U64} (run : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok s') :
+theorem marked_keeps_mark {token : U128} (run : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok s') :
     s'.text_untimed = s.text_untimed := by
   rcases TcpEffect.waiting_v6_effect mem run with rfl | ⟨_, _, _, -, rfl⟩ <;> rfl
 
-theorem TextSince.of_marked (laws : TcpStorageLaws mem) (from_ : TextSince mem s nm since) {token : U64}
+theorem TextSince.of_marked (laws : TcpStorageLaws mem) (from_ : TextSince mem s nm since) {token : U128}
     (run : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok s') : TextSince mem s' nm since :=
   from_.of_same (.of_marked laws run) (marked_rows laws run)
 
 theorem TextTimed.of_marked (timed : TextTimed mem s) (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    {token : U64} (run : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok s')
+    {token : U128} (run : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok s')
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') : TextTimed mem s' :=
   timed.of_same rel rel' (marked_keeps_mark run) (marked_rows laws run)
 

@@ -794,7 +794,7 @@ theorem fail_resolution6_full (s : ArrayLink) (now : U64) (address : U128)
   rw [placed.run, Std.bind_ok, cache_len_eq, Std.bind_ok]
   have blocked : ¬ s.owed_up_len < 32#usize := hfull
   have unchanged (resolution : U64) :
-      Link.queue_up Mem s (OwedUp.Unreachable address resolution) 32#usize = ok (false, s) :=
+      Link.queue_up Mem s (OwedUp.Unreachable address) 32#usize = ok (false, s) :=
     (LinkEffect.queue_up_effect Mem _ _ _ _ _).mpr (.full (Nat.le_of_not_lt blocked))
   by_cases found : idx < 8#usize
   · rw [ite_eq_left found]

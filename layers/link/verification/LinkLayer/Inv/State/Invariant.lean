@@ -288,10 +288,6 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     o.nonce.val < 2 ^ 48 ∧
     q.nd.dadNonce (ip6Of o.address) = (if o.nonce = 0#u64 then none else some o.nonce.val)
   -- 8. ND Neighbor Cache & NsSpacing
-  resolution_serial_eq : q.nd.resolutionSerial = s.resolution_serial.val
-  resolution_serial_nonzero : s.resolution_serial ≠ 0#u64
-  cache_tokens : ∀ row ∈ s.nd.cache.val, row.address ≠ 0#u128 → row.failed = false →
-    row.entry.reach = .Incomplete → row.resolution ≠ 0#u64
   cache_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
     ∀ n1 n2, s.nd.cache.val[i]? = some n1 → s.nd.cache.val[j]? = some n2 →
       n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address

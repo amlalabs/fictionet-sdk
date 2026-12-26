@@ -363,15 +363,7 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (fun _ _ hall => absurd rfl (hall n hn_mem))
       (fun _ _ hall => absurd rfl (hall n hn_mem)) false
       (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive]))
-      (fun en proposal incomplete => by simp [after1] at proposal; subst en; cases incomplete)
   have hruns := hruns.resolve_right (fun refused => refused.fresh n hn_mem rfl)
-  have baseSerial : (apply6QBase s q n.address after1 nd.NO_ACTIONS discovery.Confirmed.No m).nd.resolutionSerial =
-      q.nd.resolutionSerial := by
-    simp [after1, _root_.Link.Calls.NdState.setEntry,
-      _root_.Link.Calls.NdState.act, readEntry, readReach]
-  have serial : s'.resolution_serial = s.resolution_serial := UScalar.eq_of_val_eq
-    (hinv'.resolution_serial_eq.symm.trans ((apply6_runs_keep_serial hruns hsil).trans
-      (baseSerial.trans inv.resolution_serial_eq)))
   have hnt_exec : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
     unfold discovery.Link.neighbour_timer
     rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
@@ -390,7 +382,7 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (fun h => .inr (.inr ((hsil e h).2.imp_left fun room => by
           obtain ⟨cl, a, _, ha⟩ := room.evicts (by simp [LinkEffect.no_actions_eq])
           exact ⟨_, cl, a, ha⟩)))
-      frame := by simpa only [serial] using hs'_eq
+      frame := hs'_eq
       due_le := hpost.due_le
       cache_set := hcache
       address_eq := haddr

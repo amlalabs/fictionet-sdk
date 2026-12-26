@@ -19,7 +19,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Every row with a nonzero waiter after the step was at the same place
 before it, with the same generation and the same marker. -/
 def WaiterKept (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf Rn Rw Ow) : Prop :=
-  ∀ i row, SlotSome mem after i row → row.incarnation.wait_v6 ≠ 0#u64 →
+  ∀ i row, SlotSome mem after i row → row.incarnation.wait_v6 ≠ 0#u128 →
     ∃ old, SlotSome mem before i old ∧ row.generation = old.generation ∧
       row.incarnation.wait_v6 = old.incarnation.wait_v6
 
@@ -57,7 +57,7 @@ theorem WaiterKept.of_vacant (laws : TcpStorageLaws mem) {before after : Tcp M B
 there, or with none. -/
 theorem WaiterKept.of_but {before after : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     (others : RowsKeptBut mem at_ before after)
-    (one : ∀ row, SlotSome mem after at_ row → row.incarnation.wait_v6 ≠ 0#u64 →
+    (one : ∀ row, SlotSome mem after at_ row → row.incarnation.wait_v6 ≠ 0#u128 →
       ∃ old, SlotSome mem before at_ old ∧ row.generation = old.generation ∧
         row.incarnation.wait_v6 = old.incarnation.wait_v6) : WaiterKept mem before after := by
   intro i row present marked
@@ -74,7 +74,7 @@ theorem WaiterKept.of_write (laws : TcpStorageLaws mem) {before after : Tcp M Bf
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ =
       ok (some old, back))
     (written : after.rows = back (some row))
-    (marker : TcpEffect.waiter row = TcpEffect.waiter old ∨ row.incarnation.wait_v6 = 0#u64) :
+    (marker : TcpEffect.waiter row = TcpEffect.waiter old ∨ row.incarnation.wait_v6 = 0#u128) :
     WaiterKept mem before after := by
   refine .of_but (.of_write laws select written) fun found present marked => ?_
   obtain ⟨rfl, prior⟩ := (slot_write laws select written).2.1 found present

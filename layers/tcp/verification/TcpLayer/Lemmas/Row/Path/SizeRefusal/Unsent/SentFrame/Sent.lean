@@ -37,7 +37,7 @@ namespace TcpLayerSentFrame
     (fields : SendFields)
     (p : State × AckOwed × Idle × Resend × KeepAliveOwed × TsRecent × ColdMask × HasRxAckWindow ×
       LastRxAckWindow × LastAckSent × LastSend × Ends × TxBaseSum × TxMaxLen × Agreed ×
-      Retransmit × Persist × TimeWait × Ack × IdleTimer × Wake × Send × Recv × Congestion × U64 ×
+      Retransmit × Persist × TimeWait × Ack × IdleTimer × Wake × Send × Recv × Congestion × U128 ×
       Rtt × MinRtt × RttConfig × Opened × Isn × ProbesUnanswered × ProbeAnswered × TwAtFar ×
       LastHeard × KeepAliveFrom × LastKeepAlive × OutstandingSince × KeepAliveAt × UserTimeoutAt × Ended ×
       Option fictionet_interface_datagrams.IcmpMessage × Retrans × Karn × Challenge × Ecn ×
@@ -65,76 +65,43 @@ macro_rules
         (path_aux (repeat send_sim $fields));
         (path_aux (path_split; dsimp only [mapSendFields]; repeat send_sim $fields))))
 
+/-- A run on the row with these fields set is a run on the row itself, with the fields set in the answer, where the
+row waits for no address. -/
 theorem sent_fields {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (fields : SendFields) (c : conn.Conn B E) (built : output.Built) (now : U64) :
-    output.Conn.sent iR iM eR eM (SendFields.row fields c) built now =
-      SendFields.row fields <$> output.Conn.sent iR iM eR eM c built now := by
+    output.Conn.sent iR iM eR eM (fields.row c) built now =
+      fields.sent.row <$> output.Conn.sent iR iM eR eM c built now := by
   unfold output.Conn.sent
-  repeat send_sim fields
+  repeat send_sim fields.sent
 
-/-- A run on the row with these fields set is a run on the row itself, with the fields set in the answer. -/
-theorem sent_of_fields {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (fields : SendFields) {c r : conn.Conn B E} {built : output.Built} {now : U64}
+section
+
+variable {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+  {c r : conn.Conn B E} {built : output.Built} {now : U64}
+
+/-- `sent_fields`, read backwards from the answer. -/
+theorem sent_of_fields (fields : SendFields)
     (run : output.Conn.sent iR iM eR eM (fields.row c) built now = ok r) :
-    ∃ sent, output.Conn.sent iR iM eR eM c built now = ok sent ∧ r = fields.row sent := by
+    ∃ sent, output.Conn.sent iR iM eR eM c built now = ok sent ∧ r = fields.sent.row sent := by
   rw [sent_fields] at run
   obtain ⟨sent, read, set⟩ := Library.bind_ok_inv run
   exact ⟨sent, read, (Library.ok_inj set).symm⟩
 
-/-- `sent_of_fields` for a row that stopped waiting for its link address. -/
-theorem sent_of_unwaited {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {c r : conn.Conn B E} {built : output.Built} {now : U64}
-    (run : output.Conn.sent iR iM eR eM { c with incarnation.wait_v6 := 0#u64 } built now = ok r) :
-    ∃ sent, output.Conn.sent iR iM eR eM c built now = ok sent ∧ r = { sent with incarnation.wait_v6 := 0#u64 } :=
-  sent_of_fields { waitToken := some 0#u64 } run
-
-theorem sent_path {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (pm : U64) (c : conn.Conn B E) (built : output.Built) (now : U64) :
-    output.Conn.sent iR iM eR eM (setPath pm c) built now =
-      setPath pm <$> output.Conn.sent iR iM eR eM c built now :=
-  sent_fields iR iM eR eM { pathMss := some pm } c built now
+/-- The wait for an address ends with the segment sent. -/
+theorem sent_ends_wait (run : output.Conn.sent iR iM eR eM c built now = ok r) : r.incarnation.wait_v6 = 0#u128 := by
+  obtain ⟨_, _, rfl⟩ := sent_of_fields {} run
+  rfl
 
 /-- A run of `Conn::sent` that answers `r` answers `r` with the path MSS set
 when run on the row with the path MSS set. -/
-theorem sent_ok_path {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
-    {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (pm : U64) {c r : conn.Conn B E} {built : output.Built} {now : U64}
-    (h : output.Conn.sent iR iM eR eM c built now = ok r) :
-    output.Conn.sent iR iM eR eM (setPath pm c) built now = ok (setPath pm r) :=
-  ok_of_sim (sent_path iR iM eR eM pm c built now) h
+theorem sent_ok_path (pm : U64) (run : output.Conn.sent iR iM eR eM c built now = ok r) :
+    output.Conn.sent iR iM eR eM (setPath pm c) built now = ok (setPath pm r) := by
+  refine (ok_of_sim (sent_fields iR iM eR eM { pathMss := some pm } c built now) run).trans (congrArg ok ?_)
+  change { setPath pm r with incarnation.wait_v6 := 0#u128 } = setPath pm r
+  rw [← sent_ends_wait run]
 
-/-- Clearing the IPv6 waiter before a send commits the same row with its
-waiter cleared. The send consumes the prepared segment independently. -/
-theorem sent_ok_clear_wait {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
-    {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {c r : conn.Conn B E} {built : output.Built} {now : U64}
-    (h : output.Conn.sent iR iM eR eM c built now = ok r) :
-    output.Conn.sent iR iM eR eM { c with incarnation.wait_v6 := 0#u64 } built now =
-      ok { r with incarnation.wait_v6 := 0#u64 } :=
-  ok_of_sim (sent_fields iR iM eR eM { waitToken := some 0#u64 } c built now) h
-
-/-- Committing a prepared segment preserves its existing waiter. The caller
-that counts a refused transmission as lost clears the marker separately. -/
-theorem sent_keeps_waiter {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
-    {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {c r : conn.Conn B E} {built : output.Built} {now : U64}
-    (run : output.Conn.sent iR iM eR eM c built now = ok r) :
-    r.incarnation.wait_v6 = c.incarnation.wait_v6 := by
-  have unchanged := ok_of_sim (sent_fields iR iM eR eM { waitToken := some c.incarnation.wait_v6 } c built now) run
-  change output.Conn.sent iR iM eR eM c built now =
-    ok { r with incarnation.wait_v6 := c.incarnation.wait_v6 } at unchanged
-  have same := Result.ok_injective (run.symm.trans unchanged)
-  have token := congrArg (fun row : conn.Conn B E => row.incarnation.wait_v6) same
-  exact token
-
-#print axioms sent_keeps_waiter
-#print axioms sent_ok_clear_wait
+end
 
 end TcpLayerSentFrame

@@ -167,7 +167,7 @@ theorem PreparedRowReady.resolution_fields {c : conn.Conn B E} {built : output.B
   first_syn_ack := ready.first_syn_ack
 
 theorem PreparedRowReady.wait_v6 {c : conn.Conn B E} {built : output.Built} {len : Usize}
-    (ready : PreparedRowReady iR iM eR eM c built len) (token : U64) :
+    (ready : PreparedRowReady iR iM eR eM c built len) (token : U128) :
     PreparedRowReady iR iM eR eM { c with incarnation.wait_v6 := token } built len :=
   ready.resolution_fields token c.incarnation.soft_error c.changed c.reports
 
