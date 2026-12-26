@@ -11,6 +11,7 @@ public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_waiting_for_v6
 public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.Stack_sync_link_due
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,24 +42,31 @@ def tx.Stack.defer_tcp_eth
   Result ((Stack R MB) × (fictionet_layer_tcp.Tcp M Clause0_Buffer
     Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
-  let l ←
-    fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-      self.link now request
-  let (o, l1) ←
+  let (b, self1) ← tx.Stack.puts_off self request
+  let self2 ←
+    if b
+    then ok self1
+    else
+      do
+      let l ←
+        fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          self1.link now request
+      ok { self1 with link := l }
+  let (o, l) ←
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-      l request
+      self2.link request
   let tcp1 ←
     match o with
     | none => ok tcp
     | some hop =>
       fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
         fictionet_layer_tcpmemoryMemoryInst tcp hop
-  let self1 ← Stack.sync_link_due { self with link := l1 }
+  let self3 ← Stack.sync_link_due { self2 with link := l }
   let tcp2 ←
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
       fictionet_layer_tcpmemoryMemoryInst tcp1 now
-  ok ({ self1 with turn := fictionet_core.layer.Turn.Second }, tcp2)
+  ok ({ self3 with turn := fictionet_core.layer.Turn.Second }, tcp2)
 
 end fictionet_stack

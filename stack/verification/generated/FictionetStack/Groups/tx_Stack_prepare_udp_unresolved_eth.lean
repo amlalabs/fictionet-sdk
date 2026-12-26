@@ -11,6 +11,7 @@ public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitI
 public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.Stack_sync_link_due
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,24 +43,31 @@ def tx.Stack.prepare_udp_unresolved_eth
   Result ((Stack R MB) × (fictionet_layer_udp.Udp M Clause0_Meta
     Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
-  let l ←
-    fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-      self.link now request
-  let (o, l1) ←
+  let (b, self1) ← tx.Stack.puts_off self request
+  let self2 ←
+    if b
+    then ok self1
+    else
+      do
+      let l ←
+        fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          self1.link now request
+      ok { self1 with link := l }
+  let (o, l) ←
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-      l request
+      self2.link request
   let udp1 ←
     match o with
     | none => ok udp
     | some hop =>
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
         fictionet_layer_udpmemoryMemoryInst udp hop
-  let self1 ← Stack.sync_link_due { self with link := l1 }
+  let self3 ← Stack.sync_link_due { self2 with link := l }
   let udp2 ←
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
       fictionet_layer_udpmemoryMemoryInst udp1 now
-  ok ({ self1 with turn := fictionet_core.layer.Turn.First }, udp2)
+  ok ({ self3 with turn := fictionet_core.layer.Turn.First }, udp2)
 
 end fictionet_stack

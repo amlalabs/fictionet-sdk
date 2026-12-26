@@ -9,6 +9,7 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_due
 public import FictionetStack.Groups.Stack_impl_last_now
+public import FictionetStack.Groups.tx_Stack_lookups_stop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,12 +46,14 @@ def iface.egress.InterfaceOf.full
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses) (changed : Bool) :
-  Result ((Bool × Bool) × (sockets.SocketSet TM UM Clause0_Entries
-    Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
-    Clause0_Clause0_Owed Clause1_Entries Clause1_Clause0_Meta
-    Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses))
+  Result ((Bool × Bool) × (iface.InterfaceOf R MB) × (sockets.SocketSet TM
+    UM Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+    Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
+    Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
+    Clause1_Clause0_Addresses))
   := do
-  let now ← Stack.impl.last_now self.stack
+  let s ← tx.Stack.lookups_stop self.stack
+  let now ← Stack.impl.last_now s
   let b ←
     sockets.tcp.TcpSockets.egress_due socketsTcpMemoryInst socket_set.tcp now
   if b
@@ -62,12 +65,12 @@ def iface.egress.InterfaceOf.full
     let t1 ←
       fictionet_layer_tcp.Tcp.run_timers
         socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst t now
-    ok ((changed, false),
+    ok ((changed, false), { self with stack := s },
       {
         socket_set
           with
           tcp := { socket_set.tcp with host := t1, touched := true }
       })
-  else ok ((changed, false), socket_set)
+  else ok ((changed, false), { self with stack := s }, socket_set)
 
 end fictionet_stack
