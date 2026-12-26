@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollPublicReachedSettingsTable
-import StackProofs.Top.Glue.PollEgressFrame
+import StackProofs.Top.Glue.PollEgressPhase
+import StackProofs.Top.Glue.PollTcpTurn
+import StackProofs.Top.Glue.PollUdpTurn
 import StackProofs.Top.Glue.PollUdpRetryClock
 import StackProofs.Top.Glue.PollRankTcp
 import StackProofs.Top.Glue.PollRankUdpFrame
@@ -175,10 +177,7 @@ private theorem egress_round_entries {isIp udpEmpty tcpIdle : Bool} {s : State} 
       have kept := turn_entries turn
       exact ⟨kept.entries, kept.receive, kept.send⟩
     cases went with
-    | Sent | Full => cases Library.ok_inj round; exact h1
-    | Nothing =>
-      obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
-      cases Library.ok_inj round; exact h1
+    | Sent | Full | Nothing => cases Library.ok_inj round; exact h1
     | Retry =>
       obtain ⟨⟨lower, st2, dev2⟩, _, round⟩ := Library.bind_ok_inv round
       simp only [uncurry_apply_pair] at round
@@ -206,7 +205,13 @@ private theorem until_blocked_entries {isIp udpEmpty tcpIdle : Bool} {start out 
     induction run with
     | stop ran => exact egress_round_entries ran
     | next ran _ ih => exact ih.trans (egress_round_entries ran)
-  refine run.keeps (fun run => ?_) fun _ kept => ⟨kept.entries, kept.receive, kept.send⟩
+  refine run.keeps ⟨fun turn kept => ?_, fun _ kept => ⟨kept.entries, kept.receive, kept.send⟩,
+    fun _ kept => ⟨kept.entries, kept.receive, kept.send⟩⟩ fun run => ?_
+  · cases turn with
+    | turn _ => exact kept
+    | told _ _ above =>
+      obtain ⟨_, _, _, _, rfl⟩ := StackEffect.socket_unblocked_ran above
+      exact ⟨kept.entries, kept.receive, kept.send⟩
   cases run with
   | full _ => exact ⟨rfl, rfl, rfl⟩
   | ready _ turns => have kept := rounds turns; exact ⟨kept.entries, kept.receive, kept.send⟩
