@@ -1,5 +1,3 @@
-import Batteries.Tactic.OpenPrivate
-import RfcFormTcpUniqPaws
 import TcpLayer.Lemmas.Handshake.SynSent.Folded.ArriveSynSentQuietOfStampsOff
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynSentSteps.RecordsInvSynSentConnRst
 import TcpLayer.Lemmas.Late.SynElapsed
@@ -19,8 +17,6 @@ open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.Hos
 open TcpLayerTopInv TcpLayerTopJoin TcpLayerLetGo TcpLayerRtoWhole
 
 set_option autoImplicit false
-
-open private sent_syn_no_rst from RfcFormTcpUniqPaws
 
 namespace TcpTop
 
@@ -131,7 +127,7 @@ theorem syn_retry_before_wake (rel : TcpRel mem laws config key cookieKey device
       | sent z m =>
         have logged : Event.sent z ∈ c.proto := List.mem_filterMap.mpr ⟨.sent z m, inside, rfl⟩
         obtain ⟨_, event⟩ := ResetProgress.withPrefixAux_mem [] _ _ logged
-        exact sent_syn_no_rst (trace.events_ok _ event).sent_ok.2.1 start
+        exact TcpProtoSpec.SendStream.syn_no_rst (trace.events_ok _ event).sent_ok.2.1 start
       | lowerDeferred => trivial
       | _ => cases start
   · omega

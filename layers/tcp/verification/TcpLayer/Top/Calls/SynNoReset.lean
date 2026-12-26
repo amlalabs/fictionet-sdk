@@ -1,5 +1,6 @@
-import Batteries.Tactic.OpenPrivate
-import RfcFormTcpUniqPaws
+import RfcFormTcpHeldEveryReading
+import RfcFormTcpHeldListen
+import TcpProtoSpec.SendStream.Part1
 import TcpLayer.Top.Calls.Relation
 import TcpLayer.Lemmas.Close.Reopen.EvEndsOfMemOwn
 
@@ -9,8 +10,6 @@ open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.Hos
 open TcpLayerTopInv TcpLayerTopJoin
 
 set_option autoImplicit false
-
-open private sent_syn_no_rst from RfcFormTcpUniqPaws
 
 namespace TcpTop
 
@@ -30,6 +29,6 @@ theorem syn_no_reset (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) 
     ⟨.sent tx more, TcpLayerTopCloseReopen.mem_entries_of_entry (List.mem_append_right _ own : _ ∈ c.log), rfl⟩ : Event.sent tx ∈ c.proto)
   have ok := trace.valid_trace.event_ok (show (before, Event.sent tx) ∈ withPrefix c.proto by
     rw [show c.proto = _ from split]; exact Uniq.mem_withPrefix_split _ _ _)
-  exact sent_syn_no_rst ok.sent_ok.2.1 syn
+  exact TcpProtoSpec.SendStream.syn_no_rst ok.sent_ok.2.1 syn
 
 end TcpTop
