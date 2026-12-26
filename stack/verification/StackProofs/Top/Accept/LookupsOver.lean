@@ -1,5 +1,7 @@
+import StackProofs.Acceptance.PublicNetStart
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.Stack.SetReassemblyTimeout
+import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Top.Glue.PollEgressPhase
 import StackProofs.Top.Glue.PollNetTraceIpPollsRan
 import StackProofs.Top.Glue.PollNativeGivenSetters
@@ -192,6 +194,13 @@ theorem _root_.StackGlue.Poll.PublicCall.keeps_lookups_over {m : PublicModel p} 
     exact over
   all_goals cases sets
 
+/-- A new net has put none off. -/
+theorem lookups_over_start (start : PublicNetStart p before) : before.ifaceState.stack.lookups ≠ .PutOff := by
+  obtain ⟨_, _, _, _, _, _, _, _, ran, -, last, -, same⟩ := iface_new_configured start.ifaceNew
+  rw [← Library.ok_inj ((StackEffect.set_receive_limit_eq _ _).symm.trans start.limited)]
+  exact fun off => nomatch last.symm.trans ((configured ran).symm.trans (same.symm.trans off))
+
+#print axioms lookups_over_start
 #print axioms StackGlue.Poll.EgressLoopRun.lookups_over
 #print axioms StackGlue.Poll.PublicCall.keeps_lookups_over
 

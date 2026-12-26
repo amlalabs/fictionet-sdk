@@ -75,14 +75,15 @@ theorem stack_configure_preserves_config_gen_marked {st st' : Stack R MB} {appli
     obtain ⟨_, run, marked, _⟩ := next_config_gen_spec st.config_gen
     rwa [← Library.ok_inj (run.symm.trans counted)]
 
-/-- Every interface created by `InterfaceOf.new` starts with a marked
-`stack.config_gen`. -/
-theorem iface_new_config_gen_marked {D : Type} {driver : device.Device D}
+/-- The stack of a new interface is a configured one, which began with the count 1 and no lookup put off. -/
+theorem iface_new_configured {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB}
     (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
-    StackConfigGenMarked s.stack.config_gen := by
+    ∃ blank v4 n4 v6 n6 routing applied stack, Stack.configure blank v4 n4 v6 n6 routing = ok (applied, stack) ∧
+      blank.config_gen = 1#u64 ∧ blank.lookups = .Last ∧
+      s.stack.config_gen = stack.config_gen ∧ s.stack.lookups = stack.lookups := by
   unfold iface.InterfaceOf.new at hNew
   obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew; obtain ⟨⟨_, _, _⟩, _, hNew⟩ := Library.bind_ok_inv hNew
   obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew; obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew
@@ -114,13 +115,24 @@ theorem iface_new_config_gen_marked {D : Type} {driver : device.Device D}
           obtain ⟨_, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
           obtain ⟨⟨_, stCfg⟩, hCfg, hStackNew⟩ := Library.bind_ok_inv hStackNew
           cases Option.some.inj (Library.ok_inj hStackNew)
-          have hOne : StackConfigGenMarked (1#u64) := by
-            refine ⟨by decide, ?_⟩
-            unfold facade.has_aux_flag
-            simp only [aux_gen_bit_ok, Std.bind_ok, lift, ok.injEq]
-            decide
-          exact show StackConfigGenMarked st0.config_gen from
-            stack_configure_preserves_config_gen_marked hOne hCfg
+          exact ⟨_, _, _, _, _, _, _, _, hCfg, rfl, rfl, rfl, rfl⟩
+
+/-- Every interface created by `InterfaceOf.new` starts with a marked
+`stack.config_gen`. -/
+theorem iface_new_config_gen_marked {D : Type} {driver : device.Device D}
+    {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
+    {s : iface.InterfaceOf R MB}
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    StackConfigGenMarked s.stack.config_gen := by
+  obtain ⟨_, _, _, _, _, _, _, _, configured, one, -, same, -⟩ := iface_new_configured hNew
+  rw [same]
+  refine stack_configure_preserves_config_gen_marked ?_ configured
+  rw [one]
+  refine ⟨by decide, ?_⟩
+  unfold facade.has_aux_flag
+  simp only [aux_gen_bit_ok, Std.bind_ok, lift, ok.injEq]
+  decide
 
 /-- Public `InterfaceOf.configure` preserves `StackConfigGenMarked` on both
 applied and rejected returns. -/
