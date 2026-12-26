@@ -318,23 +318,20 @@ theorem tcp_defer_eth_operations
     {stack next : Stack R MB} {offered after : fictionet_layer_tcp.Tcp TM B G C O}
     {tick : U64} {frame : Frame U32}
     (returned : tx.Stack.defer_tcp_eth mem stack offered tick frame = ok (next, after)) :
-    ∃ waiting token marked,
-      linkTakes.LayerInst.want stack.link tick frame = ok waiting ∧
-      linkTakes.LayerInst.resolving_v6 waiting frame = ok (token, waiting) ∧
+    ∃ asked token marked,
+      StackEffect.Tx.ask stack tick frame = ok asked ∧
+      linkTakes.LayerInst.resolving_v6 asked.link frame = ok (token, asked.link) ∧
       (match (generalizing := false) token with
         | none => ok offered
         | some resolution => (tcpLayer mem).waiting_for_v6 offered resolution) = ok marked ∧
       (tcpLayer mem).deferred marked tick = ok after ∧
-      next = { stack with
-        link := waiting
-        turn := .Second
-        link_due := if waiting.due < waiting.arp_due then waiting.due else waiting.arp_due } := by
+      next = lookupWaitState asked .Second := by
   cases StackEffect.Tx.DeferTcpEth.of_run returned with
-  | @waits _ _ token marked _ _ want read recorded synced wrote =>
+  | @waits _ _ token marked _ _ asks read recorded synced wrote =>
     obtain ⟨_, resolving, _⟩ := LinkEffect.resolving_v6_read _ frame
     cases Library.ok_inj (read.symm.trans resolving)
     cases Library.ok_inj ((StackEffect.sync_link_due_run _).symm.trans synced)
-    exact ⟨_, token, marked, want, read, recorded, wrote, rfl⟩
+    exact ⟨_, token, marked, asks, read, recorded, wrote, rfl⟩
 
 /-- A next hop that is not ready leaves the link as it was. -/
 theorem link_send_to_later {link after : StackDriven.LinkState} {request : Frame U32}
@@ -375,9 +372,10 @@ private theorem tcp_prepare_eth_retry_network_write
   | never _ _ _ => exact .unchanged rfl rfl
   | unresolved _ _ hop waits =>
     obtain ⟨rfl, _⟩ := link_send_to_later hop
-    obtain ⟨_, _, _, want, _, _, _, stack⟩ := tcp_defer_eth_operations waits.run
-    rw [stack]
-    exact .linkWant _ rfl want
+    obtain ⟨_, _, _, asks, _, _, _, rfl⟩ := tcp_defer_eth_operations waits.run
+    rcases StackEffect.Tx.ask_ran asks with ⟨_, want, rfl⟩ | rfl
+    · exact .linkWant _ rfl want
+    · exact .unchanged rfl rfl
   | refused _ _ hop _ _ =>
     obtain ⟨rfl, _⟩ := link_send_to_never hop
     exact .unchanged rfl rfl
@@ -416,6 +414,21 @@ theorem tcp_step_retry_network_write
 
 #print axioms tcp_step_retry_network_write
 
+/-- A lookup put off is a native transport retry with no Link or IP operation. -/
+structure TcpLookupPutOff (memory : sockets.TcpMemory TM TE B G C O)
+    (before after : State) (went : iface.Went) : Prop where
+  retry : went = .Retry
+  device : after.dev = before.dev
+  stack : after.ifaceState.stack =
+    lookupWaitState { before.ifaceState.stack with lookups := .PutOff } .Second
+  transport : ∃ offer offered token marked,
+    (tcpLayer memory.fictionet_layer_tcpmemoryMemoryInst).prepare before.sockets.tcp.host before.ifaceState.stack.last_now =
+      ok (some offer, offered) ∧
+    (match (generalizing := false) token with
+      | none => ok offered
+      | some resolution => (tcpLayer memory.fictionet_layer_tcpmemoryMemoryInst).waiting_for_v6 offered resolution) = ok marked ∧
+    (tcpLayer memory.fictionet_layer_tcpmemoryMemoryInst).deferred marked before.ifaceState.stack.last_now = ok after.sockets.tcp.host
+
 /-- An Ethernet Link wait takes its retry, resolution token and TCP
 writeback directly from the returned native step. -/
 theorem tcp_ethernet_link_wait_live
@@ -451,10 +464,10 @@ theorem tcp_ethernet_link_wait_live
       nativeStart.ifaceState.stack.last_now = ok (lowerOffer, finalNetwork))
     (returned : iface.egress.InterfaceOf.tcp_step false driver tcp udp nativeStart.ifaceState now
       nativeStart.dev nativeStart.sockets = ok (went, out.toTuple)) :
-    ∃ control joined frames,
+    (∃ control joined frames,
       TurnStepJoined driver tcp udp now start.concrete.ifaceState start.concrete.dev
         start.concrete.sockets start.control start.joined went frames
-        out.ifaceState out.dev out.sockets control joined := by
+        out.ifaceState out.dev out.sockets control joined) ∨ TcpLookupPutOff tcp nativeStart out went := by
   let s := nativeStart.ifaceState.stack
   have actual := returned
   unfold iface.egress.InterfaceOf.tcp_step at actual
@@ -471,20 +484,26 @@ theorem tcp_ethernet_link_wait_live
     ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fastHeader) linkRead
   have exactStack : out.ifaceState.stack = final :=
     congrArg (fun result => result.2.1.stack) (Library.ok_inj actual).symm
-  obtain ⟨waiting, token, marked, want, resolving, recorded, deferred, stackEq⟩ :=
+  obtain ⟨asked, token, marked, asks, resolving, recorded, deferred, stackEq⟩ :=
     tcp_defer_eth_operations waits.run
-  have downstream : (networkTakes R MB).LayerInst.prepare ⟨waiting, s.ip, networkPending⟩ s.last_now =
+  have ipKept : asked.ip = s.ip := congrArg (·.ip) (StackEffect.Tx.ask_frame asks)
+  have downstream : (networkTakes R MB).LayerInst.prepare ⟨asked.link, s.ip, networkPending⟩ s.last_now =
       ok (lowerOffer, finalNetwork) := by
-    rwa [exactStack, stackEq] at lower
-  obtain ⟨native, joinedPrep⟩ := prepare_tcp_eth_link_wait_after_lower Tcp Udp s
+    simpa only [exactStack, stackEq, lookupWaitState, ipKept] using lower
+  obtain ⟨native, joined | putOff⟩ := prepare_tcp_eth_link_wait_after_lower Tcp Udp s
     nativeStart.sockets.tcp.host offered marked next start.concrete.sockets.udp.udp idleUdp
     start.control.holder start.joined.lower networkPending start.control.transportPending
-    offer header link waiting finalNetwork lowerOffer tcpReady udpIdle quiet carried ready unresolved want
+    offer header link finalNetwork asked lowerOffer tcpReady udpIdle quiet carried ready unresolved asks
     token resolving recorded deferred downstream
-  let stackOut : Stack R MB := { s with
-    link := waiting
-    turn := .Second
-    link_due := if waiting.due < waiting.arp_due then waiting.due else waiting.arp_due }
+  swap
+  · have write := Library.ok_inj actual
+    have hw : (.Retry : iface.Went) = went := congrArg Prod.fst write
+    have hd : nativeStart.dev = out.dev := congrArg (fun r => r.2.2.1) write
+    have ht : next = out.sockets.tcp.host := congrArg (fun r => r.2.2.2.tcp.host) write
+    exact .inr ⟨hw.symm, hd.symm, by rw [exactStack, stackEq, putOff.1]; rfl,
+      ⟨offer, offered, token, marked, tcpReady, recorded, ht ▸ deferred⟩⟩
+  obtain ⟨_, _, joinedPrep⟩ := joined
+  let stackOut := lookupWaitState asked .Second
   let ifaceOut : iface.InterfaceOf R MB := { nativeStart.ifaceState with stack := stackOut }
   let socketsOut := { nativeStart.sockets with tcp := { nativeStart.sockets.tcp with host := next } }
   let control : Control := { start.control with networkPending, transportPending := .Nothing }
@@ -496,9 +515,10 @@ theorem tcp_ethernet_link_wait_live
   have stagedPrep : ifacePrepare Tcp Udp R MB start.joined start.concrete.ifaceState.stack.last_now =
       ok (lowerOffer, ⟨finalNetwork, nextJoined.upper, lowerOffer.elim .Nothing (fun _ => .Lower)⟩) := by
     rw [prior, ← clock]
-    simpa only [nextJoined, ifaceOut, socketsOut, stackOut, joinedView, control, tcpSame, udpWrite] using joinedPrep
-  exact tcp_retry_matches (isIp := false) related device rfl native stagedPrep
-    (by simpa only [← clock] using downstream) returned
+    simpa only [nextJoined, ifaceOut, socketsOut, stackOut, lookupWaitState, joinedView, control, tcpSame, udpWrite]
+      using joinedPrep
+  exact .inl (tcp_retry_matches (isIp := false) related device rfl native stagedPrep
+    (by simpa only [stackOut, lookupWaitState, ipKept, control, ← clock] using downstream) returned)
 
 #print axioms tcp_ethernet_link_wait_live
 

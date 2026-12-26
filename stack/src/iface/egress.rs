@@ -520,7 +520,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// What `egress_until_blocked` answers when the device took no frame. TCP
     /// may have connections that this poll did not ask: the text they hold
-    /// back waits from here, and every timer due runs all the same.
+    /// back waits from here, and every timer due runs all the same. What waits
+    /// for a lookup put off is asked for again in the next poll, due now.
     #[cold]
     #[inline(never)]
     fn full<TM: TcpMemory, UM: UdpMemory>(
@@ -528,7 +529,9 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         socket_set: &mut SocketSet<TM, UM>,
         changed: bool,
     ) -> (bool, bool) {
-        self.stack.lookups_stop();
+        if self.stack.lookups_stop() {
+            self.stack.link_took(socket_set);
+        }
         let now = self.stack.last_now();
         if socket_set.tcp.egress_due(now) {
             socket_set.tcp.host.held_text_waits(now);

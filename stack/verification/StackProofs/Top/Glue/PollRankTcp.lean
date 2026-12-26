@@ -264,9 +264,9 @@ theorem tcp_step_egressWork
     | unresolved hTcpPrep _ _ hDefer =>
       obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
       cases hDefer with
-      | @waits _ _ otok _ stackSync _ _ _ hWait hSync hDef =>
-        have hNow : stackSync.last_now = s.stack.last_now := by
-          simpa using sync_link_due_last_now hSync
+      | @waits asked _ otok _ stackSync _ hAsk _ hWait hSync hDef =>
+        have hNow : stackSync.last_now = s.stack.last_now :=
+          (sync_link_due_last_now hSync).trans (congrArg (·.last_now) (StackEffect.Tx.ask_frame hAsk))
         cases otok with
         | none =>
           obtain rfl := Library.ok_inj hWait

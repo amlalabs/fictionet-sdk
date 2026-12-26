@@ -155,8 +155,17 @@ theorem UdpCarried.waiting {u : UdpState} (storage : UdpStorageLaws mem)
       · rw [others j here, readA] at readB
         obtain rfl := Option.some.inj readB
         exact .mapSource a fun e => e.settled_occ
-    have boot : UdpBootstrapsKept accepted next' := by
-      refine .of_one size gone (fun t is_ => ?_) others KeepsBootstraps.settled.mapSource
+    have boot : UdpLedgerKept accepted next' := by
+      refine .of_one size gone (fun t is_ => ?_) others KeepsBootstraps.settled.mapSource fun order =>
+        order.of_same size fun j a b readA readB slot => ?_
+      swap
+      · by_cases here : j = id
+        · subst here
+          obtain rfl := Option.some.inj (readA.symm.trans readId)
+          obtain rfl := Option.some.inj (gone.symm.trans readB)
+          obtain ⟨_, _, _ | _ | _, _⟩ := a <;> rfl
+        · rw [others j here, readA] at readB
+          exact Option.some.inj readB ▸ KeepsBootstraps.settled.mapSource_place a slot
       obtain ⟨_, queued⟩ := PublicUdpOrdinalEntry.queued_packet place
       unfold PublicUdpOrdinalEntry.waitOrdinary PublicUdpOrdinalEntry.sourceEntry at is_
       rw [queued] at is_

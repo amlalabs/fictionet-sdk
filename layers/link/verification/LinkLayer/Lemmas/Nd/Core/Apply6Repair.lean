@@ -717,12 +717,6 @@ theorem step_collect_dadRefused {c : _root_.Link.Calls.Config} {q q'' : _root_.L
     q''.nd.dadRefused = q.nd.dadRefused := by
   replace h := LinkStep.collect_iff.mp h; obtain ⟨en, m, h⟩ := h; obtain rfl := h.next; rfl
 
-theorem step_nsUnsendable_dadRefused {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.Calls.State}
-    {t : Nat} {a : _root_.Link.Nd.Ip6} {act : _root_.Link.Nd.Host.Action}
-    (h : _root_.Link.Calls.Step c q (.nsUnsendable t a act) q'') :
-    q''.nd.dadRefused = q.nd.dadRefused := by
-  replace h := LinkStep.nsUnsendable_iff.mp h; obtain ⟨m, h⟩ := h; obtain rfl := h.next; rfl
-
 theorem step_evict_dadRefused {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.Calls.State}
     {t : Nat} {claim : _root_.Link.Calls.EvictClaim} {a : _root_.Link.Nd.Ip6}
     (h : _root_.Link.Calls.Step c q (.evict t claim a) q'') :
@@ -751,12 +745,6 @@ theorem step_collect_failed4 {c : _root_.Link.Calls.Config} {q q'' : _root_.Link
     {t : Nat} {a : _root_.Link.Nd.Ip6} (h : _root_.Link.Calls.Step c q (.collect t a) q'') :
     q''.failed4 = q.failed4 := by
   replace h := LinkStep.collect_iff.mp h; obtain ⟨en, m, h⟩ := h; obtain rfl := h.next; rfl
-
-theorem step_nsUnsendable_failed4 {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.Calls.State}
-    {t : Nat} {a : _root_.Link.Nd.Ip6} {act : _root_.Link.Nd.Host.Action}
-    (h : _root_.Link.Calls.Step c q (.nsUnsendable t a act) q'') :
-    q''.failed4 = q.failed4 := by
-  replace h := LinkStep.nsUnsendable_iff.mp h; obtain ⟨m, h⟩ := h; obtain rfl := h.next; rfl
 
 theorem step_evict_failed4 {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.Calls.State}
     {t : Nat} {claim : _root_.Link.Calls.EvictClaim} {a : _root_.Link.Nd.Ip6}

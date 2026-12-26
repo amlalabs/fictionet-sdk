@@ -385,12 +385,12 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         next
     }
 
-    /// The device took no frame: the lookups that had their turn end it, and
-    /// those put off wait on.
-    pub(crate) const fn lookups_stop(&mut self) {
-        if matches!(self.lookups, Lookups::Now) {
-            self.lookups = Lookups::Last;
-        }
+    /// The device took no frame, which ends the poll: other output goes first in
+    /// the next one. Whether lookups were put off.
+    pub(crate) const fn lookups_stop(&mut self) -> bool {
+        let put_off = matches!(self.lookups, Lookups::PutOff);
+        self.lookups = Lookups::Last;
+        put_off
     }
 
     /// Emits a prepared IP-layer packet and wraps it with the link header.

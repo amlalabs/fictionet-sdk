@@ -124,7 +124,7 @@ theorem PublicReached.any_ip_set {before : p.State} {m : PublicModel p} (reached
     read := fun _ here => by rw [read] at here; cases here
     overLimit := fun _ here => by rw [over] at here; cases here },
     reached.of_link_log_append rfl rfl rfl lower reached.tcp
-      ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
+      { reached.udp with }
       { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
         upper := reached.crossed.upper }
       reached.synced⟩

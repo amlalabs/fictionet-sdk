@@ -333,7 +333,6 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) es qb →
         (∀ e ∈ es,
           (∃ cl a, a ≠ ip6Of target ∧ e = .evict s.now.val cl a) ∨
-          (∃ act, e = .nsUnsendable s.now.val (ip6Of target) act) ∨
           (∃ sol mac, e = .retargetNa sol mac)) →
         qb.nd.dest = qa.nd.dest := by
       intro qa qb es hr hk
@@ -342,13 +341,12 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       | snoc _ hst ih =>
         have hprev := ih (fun e he => hk e (List.mem_append_left _ he))
         rcases hk _ (List.mem_append_right _ (List.mem_singleton_self _)) with
-          ⟨cl, a, _, rfl⟩ | ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩
+          ⟨cl, a, _, rfl⟩ | ⟨sol, mac, rfl⟩
         · replace hst := LinkStep.evict_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hb := hst.body
           cases cl with
           | peer => rcases hb with ⟨_, _, _, _, _, hq'⟩ | ⟨_, _, hq'⟩ <;> (subst hq'; exact hprev)
           | send => rcases hb with ⟨_, _, _, _, _, hq'⟩ | ⟨_, _, _, _, hq'⟩ | ⟨_, _, hq'⟩ <;> (subst hq'; exact hprev)
           | router => rcases hb with ⟨_, _, _, _, hq'⟩ | ⟨_, _, _, hq'⟩ | ⟨_, _, hq'⟩ <;> (subst hq'; exact hprev)
-        · replace hst := LinkStep.nsUnsendable_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hprev
         · replace hst := LinkStep.retargetNa_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hprev
     cases declined <;> simpa [_root_.Link.Calls.NdState.observe,
       _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry] using haux observationRun hkind2
@@ -386,10 +384,9 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hm_or]
   have hrun2_lift : Machines.Rfc.Runs (fun x => x = q_nd) (_root_.Link.Calls.Step c) es2 q' := by
     exact lift_runs_dest dest_new observationRun (fun e he => by
-      rcases hkind2 e he with ⟨cl, a, _, rfl⟩ | ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩
+      rcases hkind2 e he with ⟨cl, a, _, rfl⟩ | ⟨sol, mac, rfl⟩
       · exact Or.inl ⟨cl, a, rfl⟩
-      · exact Or.inr (Or.inl ⟨ip6Of target, act, rfl⟩)
-      · exact Or.inr (Or.inr ⟨sol, mac, rfl⟩))
+      · exact Or.inr ⟨sol, mac, rfl⟩)
   -- Prove `StateInv c s' q'` from `inv1` + `set_dest_pure` (in-place update, no eviction)
   have hat2_dest : s1.nd.dests.val[at2.val]? = some d0 := by
     have hd0_in_s1 : d0 ∈ s1.nd.dests.val := by rw [hs1_dests]; exact hd0_mem
@@ -492,9 +489,8 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
               rw [hpred s1.nd.dests.val 0 hat2_dest]))
   have hsil2 : ∀ e ∈ es2, SilentAt c s.now.val e := by
     intro e he
-    rcases hkind2 e he with ⟨cl, a, _, rfl⟩ | ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩
+    rcases hkind2 e he with ⟨cl, a, _, rfl⟩ | ⟨sol, mac, rfl⟩
     · exact nd_step_silent_of_evict
-    · exact nd_step_silent_of_nsUnsendable
     · exact nd_step_silent_of_retargetNa
   let ev_nd := _root_.Link.Calls.Ev.nd b f s.now.val ip icmp
     (.accept (.redirect (ip6Of target) (ip6Of destination)) os) false declined
@@ -515,7 +511,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
     · simp only [List.mem_singleton] at h1; subst h1; rfl
-    · rcases hkind2 e h2 with ⟨cl, a, _, rfl⟩ | ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩ <;> first | rfl | trivial
+    · rcases hkind2 e h2 with ⟨cl, a, _, rfl⟩ | ⟨sol, mac, rfl⟩ <;> first | rfl | trivial
 
 theorem foldl_mtu_range (ms : List Nat) (cur : Nat) (hcur : cur = 0 ∨ (1280 ≤ cur ∧ cur ≤ 1500)) :
     let res := ms.foldl (fun m x => if 1280 ≤ x ∧ x ≤ 1500 then x else m) cur

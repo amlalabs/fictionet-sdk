@@ -9,6 +9,8 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_due
 public import FictionetStack.Groups.Stack_impl_last_now
+public import FictionetStack.Groups.Upper
+public import FictionetStack.Groups.Stack_link_took
 public import FictionetStack.Groups.tx_Stack_lookups_stop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -52,25 +54,31 @@ def iface.egress.InterfaceOf.full
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
     Clause1_Clause0_Addresses))
   := do
-  let s ← tx.Stack.lookups_stop self.stack
-  let now ← Stack.impl.last_now s
-  let b ←
-    sockets.tcp.TcpSockets.egress_due socketsTcpMemoryInst socket_set.tcp now
-  if b
+  let (b, s) ← tx.Stack.lookups_stop self.stack
+  let (s1, socket_set1) ←
+    if b
+    then
+      Stack.link_took (sockets.SocketSet.Insts.Fictionet_stackUpper
+        socketsTcpMemoryInst socketsUdpMemoryInst) s socket_set
+    else ok (s, socket_set)
+  let now ← Stack.impl.last_now s1
+  let b1 ←
+    sockets.tcp.TcpSockets.egress_due socketsTcpMemoryInst socket_set1.tcp now
+  if b1
   then
     let t ←
       fictionet_layer_tcp.Tcp.held_text_waits
         socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst
-        socket_set.tcp.host now
+        socket_set1.tcp.host now
     let t1 ←
       fictionet_layer_tcp.Tcp.run_timers
         socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst t now
-    ok ((changed, false), { self with stack := s },
+    ok ((changed, false), { self with stack := s1 },
       {
-        socket_set
+        socket_set1
           with
-          tcp := { socket_set.tcp with host := t1, touched := true }
+          tcp := { socket_set1.tcp with host := t1, touched := true }
       })
-  else ok ((changed, false), { self with stack := s }, socket_set)
+  else ok ((changed, false), { self with stack := s1 }, socket_set1)
 
 end fictionet_stack

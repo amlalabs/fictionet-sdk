@@ -90,6 +90,12 @@ def PublicUdpOrdinalPosition.Holds (send : PublicUdpSend) : PublicUdpOrdinalPosi
   | .ordinary slot _ packet => slot = send.slot ∧ packet.request = send.request ∧
       packet.reportedSource = some (toAddress send.source) ∧ send.check = .Held ∧ (toAddress send.source).zero = false
 
+theorem PublicUdpOrdinalPosition.Holds.slot {send : PublicUdpSend} {place : PublicUdpOrdinalPosition}
+    (holds : place.Holds send) : place.slot = send.slot := by
+  cases place with
+  | source => exact PublicSourceOccurrence.Sends.slot holds
+  | ordinary => exact holds.1
+
 /-- Each number's place holds the datagram accepted with it. -/
 def UdpLedgerHolds (accepted : List PublicUdpOrdinalEntry) : Prop :=
   ∀ entry ∈ accepted, ∀ place, entry.queued = some place → place.Holds entry.accepted

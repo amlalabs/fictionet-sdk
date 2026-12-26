@@ -59,7 +59,8 @@ theorem UdpCarried.unsent {u : UdpState} (storage : UdpStorageLaws mem) (sendFac
         (asked.asks ready) ⟨entry.accepted, by
           rw [same_, ← carried.sends]; exact List.mem_map_of_mem (List.mem_of_getElem? read),
           e.asked_send (source_sends carried.ledger.holds read source) asked ready⟩,
-      .nil, ?_, (UdpBootstrapsKept.sourceHeadLeft accepted e.slot).trans (.set_cleared _ rfl),
+      .nil, ?_, (UdpLedgerKept.of_head_left size' gone (fun j _ => get j) read fun _ =>
+        head ▸ PublicUdpOrdinalEntry.place_source source).trans (.set_cleared _ gone rfl rfl),
       fun _ h => by cases e <;> cases h⟩
     refine ⟨ledger, ⟨by rw [error]; rfl, fun _ no => nomatch no⟩, ?_, q, tagged, ?_, aligned⟩
     · have logged := carried.logged.settled.left e.slot
@@ -70,7 +71,7 @@ theorem UdpCarried.unsent {u : UdpState} (storage : UdpStorageLaws mem) (sendFac
         publicSourceRetried, ColdWildcardLookups.retried, List.filterMap_append] using state
   · obtain ⟨write, state⟩ := at_.state.unsent_ordinary storage sendFacts ordinary ready selected run
     let after := next.ordinaryRetried c₀ q now u.chosen packet src sent unit (.never why)
-    obtain ⟨id, entry, next', read, place, _, aligned, gone, size', others⟩ :=
+    obtain ⟨id, entry, next', read, place, prior, aligned, gone, size', others⟩ :=
       at_.aligned.ordinary_head_left (after := after) selected.split selected.first rfl at_.noRefusal.symm
         (by simp [after, PublicSourceHistory.ordinaryRetried, PublicSourceHistory.next, publicLayerLog,
           udpRetriedItems]; rfl)
@@ -80,7 +81,7 @@ theorem UdpCarried.unsent {u : UdpState} (storage : UdpStorageLaws mem) (sendFac
     have error : u'.send_error = some why := by rw [write.frame]
     have owedRow : u'.send_error_at = u.chosen := by rw [write.frame]
     refine ⟨after, _, _, next', [], some id, rfl, rfl, rfl, publicLayerLog_sends _, fun {old l crossed} _ crossing => ?_,
-      .nil, ?_, .of_head_left size' gone others,
+      .nil, ?_, .of_head_left size' gone others read fun order => order.first_ordinary at_.aligned ordinary read place prior,
       by simp [(publicLayerLog_model _).1, udpRetriedItems, PublicUdpHistoryItem.layerEvent, UdpUserEvent]⟩
     · have whole := crossing.items ([.down (.request unit.requested), .unsent why] : List PublicUdpHistoryItem) (by simp)
       exact whole

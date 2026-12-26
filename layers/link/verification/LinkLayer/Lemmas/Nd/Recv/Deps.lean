@@ -147,7 +147,6 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
           LinkLayerNdCore.Apply6Refusal c s q addr after q.nd.missedDeadline s' es q') ∧
         (∀ e ∈ es,
           (∃ cl a, a ≠ ip6Of addr ∧ e = .evict s.now.val cl a) ∨
-          (∃ act, e = .nsUnsendable s.now.val (ip6Of addr) act) ∨
           (∃ sol mac, e = .retargetNa sol mac)) ∧
         (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a) ∧
         (((after = none ∨ ∃ nb ∈ s.nd.cache.val, nb.address = addr) →

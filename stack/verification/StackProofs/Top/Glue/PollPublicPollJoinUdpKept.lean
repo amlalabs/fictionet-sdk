@@ -50,12 +50,12 @@ theorem permitted_kept {state : p.State} {m : PublicModel p} (at_ : PublicPollAt
     obtain ⟨t, id, entry, here, is_, send, goes⟩ :=
       carried.permission_goes_on p.storage.udpLayer run acquires payload.symm
     obtain ⟨⟨addrs, sameIp, emitted⟩, after, log, accepted, sameRun, sameLog, quiet, crossing, read_, left, gone,
-      bootstraps, emptyModel⟩ :=
+      ledgerKept, emptyModel⟩ :=
       goes size wrote
     obtain ⟨q, tagged, state, aligned⟩ := left.state
     exact ⟨after, log, accepted, [(id, .sent wire.val)], none, q, tagged,
       ⟨⟨[], by rw [sameRun, List.append_nil], .none rfl⟩, sameLog, quiet, crossing, left.ledger, left.owes, read_, left.logged, state,
-        aligned, bootstraps, by rw [emptyModel]; exact fun _ h => nomatch h⟩,
+        aligned, ledgerKept, by rw [emptyModel]; exact fun _ h => nomatch h⟩,
       id, rfl, fun _ => ⟨ready, lent, wire, t, entry, addrs, run, here, is_, send, size, wrote, rfl, sameIp, emitted,
         gone⟩⟩
   · obtain ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
