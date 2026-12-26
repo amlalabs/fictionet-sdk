@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedSchedule
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLoop
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingQuietPullTrace
 
 /-! # `Udp.pull` with no SEND error owed while cold wildcards wait

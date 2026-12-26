@@ -63,7 +63,7 @@ theorem PollSays.of_arms {o : Offsets} {s : Settings} {r more : Records} {g : Pr
         Late o s r (g.polledAt ++ [(msOf from_, r)]) False t → Before from_ due (t + 1))
     (now : WakeArm step fun from_ due => due = some from_ ∨ NothingLeft o s r g False step.addressing from_)
     (spaced : WakeArm step fun from_ due =>
-      ∀ hop, Wants o s r g step.addressing (msOf from_) hop → NoRequestYet s r (msOf from_) hop → ¬ LinkWaits s r hop →
+      ∀ hop who, Wants o s r g step.addressing (msOf from_) hop who → NoRequestYet s r (msOf from_) hop → ¬ LinkWaits s r hop →
         ∀ t, msOf from_ < t → ¬ NoRequestYet s r t hop → Before from_ due (t + 1))
     (spacedMessage : WakeArm step fun from_ due =>
       IpNow s r fun st => ∀ f rest, st.q.owed = f :: rest →

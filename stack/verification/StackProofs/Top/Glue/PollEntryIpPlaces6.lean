@@ -29,9 +29,9 @@ variable {R MB : Usize}
 abbrev IpPlaces (six₀ : StartSix) (ip : StackDriven.IpState R MB) : Prop :=
   tableLimits ip.host = ((4#usize, 4#usize), (8#usize, 8#usize)) ∧ six₀.places = 4
 
-/-- The IPv6 side of the stack's IP as it is made: no address, no router, and places for 4 addresses
-(`Limits::new`, `ADDRESSES`). -/
-abbrev publicInitialSix : StartSix := ⟨RfcFormIpReading.ipSixOf 0#u128 [], 4⟩
+/-- The IPv6 side of the stack's IP as it is made: no address, no router, places for 4 addresses
+(`Limits::new`, `ADDRESSES`) and 4 reassemblies (`SLOTS`). -/
+abbrev publicInitialSix : StartSix := ⟨RfcFormIpReading.ipSixOf 0#u128 [], 4, 4⟩
 
 theorem IpPlaces.kept {six₀ : StartSix} {ip ip' : StackDriven.IpState R MB} (places : IpPlaces six₀ ip)
     (same : tableLimits ip'.host = tableLimits ip.host) : IpPlaces six₀ ip' :=

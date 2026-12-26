@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollStateInvariant
 import StackProofs.Effect.Stack.SyncLinkDue
+import StackProofs.Effect.Tx.PrepareIp
 import LinkLayer.Effect.Advance
 import LinkLayer.Effect.Header
 
@@ -117,23 +118,34 @@ private theorem prepare_link_keeps_due {s mid : Stack R MB} {o : Option tx.LinkP
 private theorem prepare_ip_keeps_due {s mid : Stack R MB} {o : Option tx.IpStep}
     (h : tx.Stack.prepare_ip s = ok (o, mid)) (hd : StackDueOk s) :
     mid.last_now = s.last_now ∧ StackDueOk mid := by
-  unfold tx.Stack.prepare_ip at h
-  obtain ⟨⟨oi, _⟩, _, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
+  rw [StackEffect.Tx.prepare_ip_eq] at h
+  obtain ⟨⟨oi, ip⟩, _, h⟩ := Library.bind_ok_inv h
   cases oi with
   | none =>
-    simp only [ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨-, rfl⟩ := h; exact ⟨rfl, hd⟩
-  | some _ =>
-    obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h
-    obtain ⟨⟨_, _, _⟩, _, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h
-    obtain ⟨s1, hsync, h⟩ := Library.bind_ok_inv h
-    simp only [ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨-, rfl⟩ := h
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
+    exact ⟨rfl, hd⟩
+  | some unit =>
+    obtain ⟨⟨sending, link⟩, _, h⟩ := Library.bind_ok_inv h
+    obtain ⟨⟨left, _⟩, hleft, h⟩ := Library.bind_ok_inv h
+    obtain ⟨next, hsync, h⟩ := Library.bind_ok_inv h
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
     have h1 := sync_link_due_preserves hsync
-    exact ⟨h1.1, h1.2⟩
+    have hnow : left.last_now = s.last_now := by
+      cases sending with
+      | Now header =>
+        obtain ⟨_, _, hleft⟩ := Library.bind_ok_inv hleft
+        obtain ⟨_, _, hleft⟩ := Library.bind_ok_inv hleft
+        obtain ⟨rfl, -⟩ := Library.ok_pair_inj hleft
+        rfl
+      | Later =>
+        obtain ⟨⟨asked, _⟩, hask, hleft⟩ := Library.bind_ok_inv hleft
+        obtain ⟨rfl, -⟩ := Library.ok_pair_inj hleft
+        rcases StackEffect.Tx.askRetry_ran hask with ⟨_, _, rfl⟩ | ⟨rfl, _⟩ <;> rfl
+      | Never why =>
+        obtain ⟨_, _, hleft⟩ := Library.bind_ok_inv hleft
+        obtain ⟨rfl, -⟩ := Library.ok_pair_inj hleft
+        rfl
+    exact ⟨h1.1.trans hnow, h1.2⟩
 
 private theorem prepare_lower_ip_keeps_due {s mid : Stack R MB} {o : Option tx.LowerStep}
     (h : tx.Stack.prepare_lower_ip s = ok (o, mid)) (hd : StackDueOk s) :
@@ -296,10 +308,5 @@ theorem lower_step_keeps_due {driver : device.Device D} {now : time.Instant}
       cases Library.ok_inj step
       obtain ⟨hn2, hd2⟩ := emit_lower_keeps_due hemit hd1
       exact ⟨hn2.trans hn1, hd2⟩
-
-#print axioms sync_link_due_preserves
-#print axioms send_to_keeps_due
-#print axioms wrap_resolved_v4_keeps_due
-#print axioms lower_step_keeps_due
 
 end StackGlue.Poll

@@ -139,8 +139,22 @@ place knows of all these. With a RetransTimer of a second or more it is the thre
 def FailedBefore (n : _root_.Link.Calls.NdState) (b : _root_.Link.Nd.Ip6) (now : Nat) : Prop :=
   ∃ til, n.failedUntil b = some til ∧ now < til ∧ now + 3000 < til + 3 * n.vars.retransTimer ∧ n.retransChangedAt + 3000 ≤ til
 
+/-- Link made the entry of `hop` less than RetransTimer ago and has not asked for it, since more than eight others lost their
+place that it asked for in that time. "Note that all Neighbor Solicitations are rate-limited on a per-neighbor basis. A node
+MUST NOT send Neighbor Solicitations to the same neighbor more frequently than once every RetransTimer milliseconds" (RFC 4861
+7.3.3): a neighbor that Link never asked for need not wait, but Link has room for the times of eight that lost their place
+(`rfc/link/DEVIATIONS.md`, "Bounded Neighbor Cache"), and beyond them it does not know which one `hop` is. -/
+def Forgot6 (n : _root_.Link.Calls.NdState) (now : Nat) (hop : List UInt8) : Prop :=
+  ∃ a : _root_.Link.Nd.Ip6, a.toList = hop ∧ (∃ e, n.cache a = some e ∧ e.reach = .incomplete) ∧ n.sent a = 0 ∧
+    now < n.since a + n.vars.retransTimer ∧
+    ∃ others : List _root_.Link.Nd.Ip6, others.Nodup ∧ a ∉ others ∧ 8 < others.length ∧
+      ∀ b ∈ others, ∃ t ∈ n.lost b, now < t + n.vars.retransTimer
+
 /-- Every place of the Neighbor Cache is kept from a send to `hop` at the time `now`: by a neighbor that Link solicited
-no more than three times, the last time less than RetransTimer ago, or by a router of the Default Router List. A neighbor
+no more than three times, the last time less than RetransTimer ago, or by a router of the Default Router List. That time may
+be before the neighbor lost its place and got one again: its lookup is open, and Link may not solicit it yet ("Retransmissions
+MUST be rate-limited to at most one solicitation per neighbor every RetransTimer milliseconds", RFC 4861 7.2.2). A neighbor whose
+time Link does not know (`Forgot6`) keeps its place too. `LeftBehind` says what a lookup may not take a place from. A neighbor
 whose lookup before failed (`FailedBefore`) keeps a place by its next one only from a neighbor that failed too, for as long
 as Link remembers that (`CoolingDown`): else hosts that are silent, looked up again and again, keep a live one out for ever. Such a
 neighbor also waits for one that answers (REACHABLE, DELAY or PROBE) and has no failure that Link remembers: else it takes
@@ -149,7 +163,9 @@ present to hold the working set of active entries" (RFC 4861 5.3). For a listed 
 def Full6 (n : _root_.Link.Calls.NdState) (now : Nat) (hop : List UInt8) : Prop :=
   ∃ a : _root_.Link.Nd.Ip6, a.toList = hop ∧ n.cache a = none ∧ n.routers a = none ∧
     ∃ others : List _root_.Link.Nd.Ip6, others.Nodup ∧ 8 ≤ others.length ∧ ∀ b ∈ others, ∃ e, n.cache b = some e ∧
-      ((n.routers b).isSome = true ∨ e.reach = .incomplete ∧ 0 < n.sent b ∧ n.sent b ≤ 3 ∧ now < n.since b + n.vars.retransTimer ∧
+      ((n.routers b).isSome = true ∨ e.reach = .incomplete ∧ n.sent b ≤ 3 ∧
+        (0 < n.sent b ∧ now < n.since b + n.vars.retransTimer ∨ (∃ t ∈ (n.nsTimes b).getLast?, now < t + n.vars.retransTimer) ∨
+          Forgot6 n now b.toList) ∧
         (FailedBefore n b now → n.CoolingDown a now) ∨
         (e.reach = .reachable ∨ e.reach = .delay ∨ e.reach = .probe) ∧ n.CoolingDown a now ∧ ¬ n.CoolingDown b now)
 
@@ -168,7 +184,7 @@ def NoRequestYet (now : Nat) (hop : List UInt8) : Prop :=
     let asked := (q.state.arp.asked.filter fun x => now < x.2 + 1000).map Prod.fst
     (∀ entry ∈ q.state.arp.table, entry.1.spa = hop → entry.2 + s.link.station.timeout ≤ now) ∧
       (hop ∈ asked ∨ 8 ≤ (asked.filter fun a => a ≠ hop ∧ tries q.state a ≤ 3 ∧ ¬ q.state.failed4.any fun x => x.1 = a ∧ now < x.2).eraseDups.length)) ∨
-  s.medium = .Ethernet ∧ LinkNow s r fun q => Full6 q.state.nd now hop
+  s.medium = .Ethernet ∧ LinkNow s r fun q => Full6 q.state.nd now hop ∨ Forgot6 q.state.nd now hop
 
 /-- The path's own next hop has no link address yet. -/
 def WaitsForHop (now : Nat) (path : PathKey) : Prop :=
@@ -388,22 +404,67 @@ def HasSource (source : List UInt8) : Prop :=
   ¬ NotHeld s r source ∨ (∀ octet ∈ source, octet = 0) ∧
     (source.length = 16 → IpNow s r fun st => ∃ a : List UInt8, a.length = 16 ∧ (st.hostConfig s.ip).own6 a = true)
 
-/-- A packet that could go now, had it the link address of its next hop, goes first to `hop`. -/
-inductive Wants (addressing : iface.Addressing) (now : Nat) (hop : List UInt8) : Prop where
+/-- Whose packet it is: the SYN of a dial, the next segment of a connection, a reset like `q`, or the datagram with this number. -/
+inductive Sender where
+  | syn (d : Dial)
+  | connection (nm : TcpName)
+  | reset (q : QueuedReply)
+  | datagram (number : Nat)
+
+/-- A packet of `who` that could go now, had it the link address of its next hop, goes first to `hop`. -/
+inductive Wants (addressing : iface.Addressing) (now : Nat) (hop : List UInt8) : Sender → Prop where
   | syn (d : Dial) (dialled : d ∈ g.dials) (from_ : HasSource s r (d.path r).source) (goes : GoesTo s r now (d.path r) hop)
       (none_ : ConnectionNow o s r d.nm fun _ log =>
-        ended (proj (entries log)) = false ∧ ourSyns (proj (entries log)) = [])
+        ended (proj (entries log)) = false ∧ ourSyns (proj (entries log)) = []) : Wants addressing now hop (.syn d)
   | segment (nm : TcpName) (may : ConnectionNow o s r nm fun c log => MayGo c log ∧
       ¬ (0 < queued c.agreed (entries log) ∧ AwaitsTick c.agreed (entries log) now) ∧ ¬ EcnHeld c.agreed (entries log) now ∧
-      HasSource s r (connectionPath r nm c).source ∧ GoesTo s r now (connectionPath r nm c) hop)
+      HasSource s r (connectionPath r nm c).source ∧ GoesTo s r now (connectionPath r nm c) hop) :
+      Wants addressing now hop (.connection nm)
   | reset (st : _) (q : QueuedReply) (rest : List QueuedReply) (owed : owedState (TcpLayerTopJoin.project r.tcpLog) = some st)
       (first : st.replies ++ st.aborts.map Prod.snd = q :: rest) (from_ : HasSource s r (endsOf q).1)
-      (goes : GoesTo s r now (pathOf (endsOf q).1 (endsOf q).2 (serviceOf q)) hop)
+      (goes : GoesTo s r now (pathOf (endsOf q).1 (endsOf q).2 (serviceOf q)) hop) : Wants addressing now hop (.reset q)
   /-- Its source is the one it goes from (`GoesFrom`). Where the host may choose among several, `hop` is the first hop from each. -/
   | datagram (slot : _) (x : _) (rest : _) (first : waiting r slot = x :: rest)
       (from_ : ∃ a, GoesFrom s r addressing x.2 a ∧ HasSource s r (RfcFormIpReading.ipAddrOf a))
       (goes : ∀ a, GoesFrom s r addressing x.2 a → HasSource s r (RfcFormIpReading.ipAddrOf a) → GoesTo s r now
-        (pathOf (RfcFormIpReading.ipAddrOf a) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0) hop)
+        (pathOf (RfcFormIpReading.ipAddrOf a) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0) hop) :
+      Wants addressing now hop (.datagram x.1)
+
+/-- A message that came in that poll was from `x`, or a Redirect that names it. -/
+def HeardOf (more : Records) (x : _root_.Link.Nd.Ip6) : Prop :=
+  ∃ b f t ip icmp body os disable declined router,
+    .rule (.nd b f t ip icmp (.accept body os) disable declined router) ∈ more.linkLog ∧
+      (ip.src = x ∨ ∃ destination, body = .redirect x destination)
+
+/-- In the poll that adds `more` to `r`, Link gave the place of the neighbor `a`, whose link address it had, to a lookup. A place
+that goes to a neighbor for a message that came (`HeardOf`), and that had none, is no such one: it may go before anything can be
+sent. -/
+def GaveUp (more : Records) (a : _root_.Link.Nd.Ip6) : Prop :=
+  ∃ before e after, more.linkLog = before ++ .rule e :: after ∧
+    LinkNow s { r with linkLog := r.linkLog ++ before } fun q =>
+      (∃ entry, q.state.nd.cache a = some entry ∧ entry.reach ≠ .incomplete) ∧
+      ∃ t, e = .collect t a ∨ ∃ claim, e = .evict t claim a ∧
+        ∀ x, claim = .peer x ∨ claim = .router x → HeardOf more x → q.state.nd.cache x ≠ none
+
+/-- A packet went to the neighbor `a` in that poll. -/
+def SentTo (more : Records) (a : _root_.Link.Nd.Ip6) : Prop := ∃ t f asked wire, .rule (.send6 t f a asked wire) ∈ more.linkLog
+
+/-- A packet of `who` went in that poll. The SYN and the datagram that `Wants` names have not gone. Two resets can be equal, so
+for them it is any packet to `a`. -/
+def Went (more : Records) (a : _root_.Link.Nd.Ip6) : Sender → Prop
+  | .syn _ | .datagram _ => False
+  | .reset _ => SentTo more a
+  | .connection nm => ∃ m n, m < n ∧ ConnectionNow o s r nm (fun _ log => (txs (proj (entries log))).length = m) ∧
+      ConnectionNow o s (r.and more) nm fun _ log => (txs (proj (entries log))).length = n
+
+/-- Link gave up the place of `a` in the poll, `who` had a packet for `a` before it and has one after it, and none went. "Once
+address resolution completes, the node transmits any queued packets" (RFC 4861 7.2.2). `Full6` alone would let the packet wait,
+for `a` may not be solicited again yet. -/
+structure LeftBehind (more : Records) (addressing : iface.Addressing) (now : Nat) (a : _root_.Link.Nd.Ip6) (who : Sender) : Prop where
+  gave : GaveUp s r more a
+  before : Wants o s r g addressing now a.toList who
+  still : Wants o s (r.and more) g addressing now a.toList who
+  none_ : ¬ Went o s r more a who
 
 /-- Nothing that may go is left, at the time `clock`; with `noRoom`, the device refused a frame. -/
 structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where

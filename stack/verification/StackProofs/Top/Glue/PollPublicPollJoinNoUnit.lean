@@ -23,7 +23,7 @@ def NoUnitAbove (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : Prop :=
     ∀ asked, (.above (.request asked) : Ev Bl Ab Rq Ur Rd Rf Q A N) ∉ h
 
 theorem NoUnitAbove.nil : NoUnitAbove ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :=
-  ⟨fun _ _ no => nomatch no, fun _ no => nomatch no⟩
+  ⟨(fun _ _ no => nomatch no), fun _ no => nomatch no⟩
 
 theorem NoUnitAbove.append {a b : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (first : NoUnitAbove a) (next : NoUnitAbove b) :
     NoUnitAbove (a ++ b) :=
@@ -89,7 +89,7 @@ theorem lawful_no_unit (laws : Lawful m api bound back backUp (fun s h => Inv s 
     obtain ⟨o, s', h', ran, grew, ⟨inv, c⟩, more⟩ := laws.prepare now time ⟨inv, c⟩
     have still : NoUnitAbove h' := by
       obtain ⟨k, rfl, _⟩ := grew
-      exact none_.append ⟨fun _ _ here => nomatch List.eq_of_mem_replicate here,
+      exact none_.append ⟨(fun _ _ here => nomatch List.eq_of_mem_replicate here),
         fun _ here => nomatch List.eq_of_mem_replicate here⟩
     refine ⟨o, s', h', ran, grew, ⟨inv, c, still⟩, fun hd is => ?_⟩
     obtain ⟨len, size, emit, unsent, s₁, ran₁, inv₁, c₁⟩ := more hd is

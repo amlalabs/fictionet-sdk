@@ -276,7 +276,7 @@ structure WakesFor (o : Offsets) (s : Settings) (r : Records) (g : Program) (ste
   late : ∀ t, msOf from_ ≤ t → Late o s r (g.polledAt ++ [(msOf from_, r)]) False t → Before from_ due (t + 1)
   now : due = some from_ ∨ NothingLeft o s r g False step.addressing from_
   /-- A packet that waits because no request for its hop may go yet is asked for as soon as one may. -/
-  spaced : ∀ hop, Wants o s r g step.addressing (msOf from_) hop → NoRequestYet s r (msOf from_) hop → ¬ LinkWaits s r hop →
+  spaced : ∀ hop who, Wants o s r g step.addressing (msOf from_) hop who → NoRequestYet s r (msOf from_) hop → ¬ LinkWaits s r hop →
     ∀ t, msOf from_ < t → ¬ NoRequestYet s r t hop → Before from_ due (t + 1)
   /-- The same for the first message of IP, in one run of its rules, as in `NothingLeft.messages`: they leave open whether a
   Redirect moves a message that is owed (`RedirectRerouted4`). -/
@@ -328,7 +328,9 @@ def GroupRefused (s : Settings) (joined : List (Bool × Nat)) : MulticastCall �
   | .leave4 group => (false, group.val) ∉ joined
   | .leave6 group => (true, group.val) ∉ joined
 
-/-- The addresses and routes of `change` are those the interface was given. -/
+/-- The addresses and routes of `change` are those the interface was given, and IP has as many places for IPv6 addresses as at
+the start. With fewer it would give up an address that is still valid: "An address (and its association with an interface) becomes
+invalid when its valid lifetime expires" (RFC 4862 5.5.4). -/
 structure CommitAsked (addressing : iface.Addressing) (change : IpCommit) : Prop where
   addrs4 : change.addrs4 = addressing.v4.val.take addressing.n4.val
   configured6 : change.six.configured.map (·.cidr) =
@@ -337,6 +339,7 @@ structure CommitAsked (addressing : iface.Addressing) (change : IpCommit) : Prop
   gateway6 : change.six.gateway = IpLayerSend.routerOf addressing.routing.gateway6
   routes4 : change.routes4 = addressing.routing.routes4.val.take addressing.routing.routes4_len.val
   routes6 : change.routes6 = addressing.routing.routes6.val.take addressing.routing.routes6_len.val
+  places6 : change.room = noSix.places
 
 /-- `a` is the broadcast address of the network of `c` (RFC 1122 3.2.1.3 (d)); a prefix of 31 or 32
 has none (RFC 3021). -/
@@ -544,6 +547,11 @@ refused a frame in it. `g` is what the program knows after it. -/
 structure PollDoes (o : Offsets) (s : Settings) (g : Program) (r more : Records) (step : Step) : Prop where
   late : ¬ Late o s (r.and more) g.polledAt step.noRoom (msOf step.now)
   left : NothingLeft o s (r.and more) g step.noRoom step.addressing step.now
+  /-- What could go to a neighbor went before Link gave its place to a lookup. -/
+  answered : ¬ step.noRoom → ∀ a who, ¬ LeftBehind o s r g more step.addressing (msOf step.now) a who
+  /-- The same for the first message of IP, in one run of its rules, as in `NothingLeft.messages`. -/
+  answeredMessage : ¬ step.noRoom → IpNow s r fun st => IpNow s (r.and more) fun new => ∀ a f rest rest', GaveUp s r more a →
+    st.q.owed = f :: rest → new.q.owed = f :: rest' → f.nextHop = a.toList → SentTo more a
   link : step.refused = [] → AllDone (linkRules s) r.linkLog more.linkLog (msOf step.now) ∧
     AllDone (linkDuties s) r.linkLog more.linkLog (msOf step.now)
   ip : step.refused = [] → AllDone (ipRules s) r.ipLog more.ipLog (msOf step.now) ∧

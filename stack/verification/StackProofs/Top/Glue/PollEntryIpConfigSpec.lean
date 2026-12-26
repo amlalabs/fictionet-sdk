@@ -96,8 +96,8 @@ theorem static_hostStep_excludes_bulk_redirect_clear
   obtain ⟨q₁, hStep, rfl⟩ := hStep
   show q₁.paths.routes = q.paths.routes
   cases ev with
-  | recv4 | recv6 | reject6 | icmp4 | icmp6 | frag4 | discardOverlap4 | dropFull4
-  | dropFull6 | frag6 | linkFailure | linkUnreachable | linkMtu | linkAddress
+  | recv4 | recv6 | reject6 | icmp4 | icmp6 | frag4 | discardOverlap4
+  | frag6 | linkFailure | linkUnreachable | linkMtu | linkAddress
   | send4Unsent | send6Unsent | outUnsent => simp [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps] at hBelow
   | send4 | send6 | send4Refused | send6Refused | handBack4 | handBack6
   | advice | maxSizes | setAcquiring4 | setLoopback | setAnyIp | setGateway4 | setReassemblyTimeout
@@ -141,8 +141,8 @@ theorem static_hostStep_excludes_bulk_pmtu4_clear
   obtain ⟨q₁, hStep, rfl⟩ := hStep
   show q₁.pmtu4.entry i = some p
   cases ev with
-  | recv4 | recv6 | reject6 | icmp4 | icmp6 | frag4 | discardOverlap4 | dropFull4
-  | dropFull6 | frag6 | linkFailure | linkUnreachable | linkMtu | linkAddress
+  | recv4 | recv6 | reject6 | icmp4 | icmp6 | frag4 | discardOverlap4
+  | frag6 | linkFailure | linkUnreachable | linkMtu | linkAddress
   | send4Unsent | send6Unsent | outUnsent => simp [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps] at hBelow
   | send4 | send6 | send4Refused | send6Refused | handBack4 | handBack6
   | advice | maxSizes | setAcquiring4 | setLoopback | setAnyIp | setGateway4 | setReassemblyTimeout

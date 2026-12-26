@@ -99,7 +99,7 @@ theorem ConfigurationLogged.quiet (logged : ConfigurationLogged time before call
 /-- Everything a configuration logs is at its time. -/
 theorem ConfigurationLogged.settingAt (logged : ConfigurationLogged time before calls events) :
     ∀ e ∈ events, SettingAt time e :=
-  logged.each (fun _ => onlyTime_settings) (fun address at_ => .inr (.inr ⟨address, at_, rfl⟩))
+  logged.each (fun _ => onlyTime_settings) (fun address at_ => .inr (.inr (.inl ⟨address, at_, rfl⟩)))
     fun _ => ConfigureLinkCall.Logs.settingAt
 
 end Logged

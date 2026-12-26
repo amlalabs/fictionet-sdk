@@ -539,7 +539,8 @@ theorem end_slot6_evolved
   obtain ⟨r1', hfree_wf⟩ :=
     reasm_free_wf_spec mem s.reasm atIdx hreasm.wf.laws hreasm.wf.dataMaxBound
       hreasm.wf.dataMaxAligned hreasm.wf.holdingBound hat hhold_ne
-      ⟨ss, bs, hss, hbs, hsl0.count_le, hsl0.memory_fit, hsl0.slot_wf, fun i hi _ => hsl0.held_iff i hi, hsl0.keys_distinct⟩
+      ⟨ss, bs, hss, hbs, hsl0.count_le, hsl0.memory_fit, hsl0.slot_wf, fun i hi _ => hsl0.held_iff i hi,
+        hsl0.keys_distinct, hsl0.turns_valid⟩
   have hfree_ok' := hfree_wf.ok_eq; rw [hfree_ok, Result.ok.injEq] at hfree_ok'; subst hfree_ok'
   obtain ⟨ss1, bs1, hsl1⟩ := hfree_wf.wf.memSlices
   obtain ⟨_, _, _, hss1_set, _⟩ := hfree_wf.slices_after ss bs ss1 bs1 hss hbs hsl1.slots_ref hsl1.memory_ref
