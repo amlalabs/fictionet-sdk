@@ -243,17 +243,13 @@ theorem step_moves {c : Config} {q q' : State} {e : Ev} (step : _root_.Link.Call
     have one : AddsTold t q.nd.owedUp (q.nd.owedUp ++ [.unreachable a.toList]) :=
       .append fun u mem => List.mem_singleton.mp mem ▸ AddsTold.six a
     cases claim <;> simp only [EvictClaim.Removes] at gone
-    · obtain ⟨_, -, -, -, -, rfl⟩ | ⟨-, -, rfl⟩ := gone
-      · exact .timed after rfl (.same _)
-      · exact .timed after rfl (.same _)
-    · obtain ⟨_, -, -, -, -, rfl⟩ | ⟨_, -, -, -, rfl⟩ | ⟨-, -, rfl⟩ := gone
-      · exact .timed after rfl (.same _)
-      · exact .timed after rfl one
-      · exact .timed after rfl (.same _)
-    · obtain ⟨_, -, -, -, rfl⟩ | ⟨_, -, -, rfl⟩ | ⟨-, -, rfl⟩ := gone
+    case router =>
+      obtain ⟨_, -, -, -, rfl⟩ | ⟨_, -, -, rfl⟩ | ⟨-, -, rfl⟩ := gone
       · exact .timed after rfl one
       · exact .timed after rfl (.same _)
       · exact .timed after rfl (.same _)
+    all_goals
+      obtain ⟨_, -, -, -, -, rfl⟩ | ⟨-, -, rfl⟩ := gone <;> exact .timed after rfl (.same _)
   case collectRouter t a router =>
     simp only [_root_.Link.Calls.Step] at step
     obtain ⟨after, -, _, -, _, is, rfl⟩ := step
