@@ -64,7 +64,7 @@ theorem takes_pull_report_progress
   unfold rows at countRead
   rw [takes_pull_spec]
   cases owed : s.reports_owed with
-  | false => exact ⟨.Nothing, _, rfl, countRead, Or.inl ⟨rfl, owed⟩⟩
+  | false => exact ⟨.Nothing, _, rfl, countRead, Or.inl ⟨rfl, rfl⟩⟩
   | true =>
     let current := if s.clock.val < (TcpLayerStepClock.clockAt now).val then
       { s with clock := TcpLayerStepClock.clockAt now, reports_owed := true } else s

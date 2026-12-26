@@ -109,7 +109,7 @@ theorem tcp_pull_rows (law : Machines.Storage.RowsLawful rowOps)
   · rw [ite_eq_left put, Std.bind_ok] at run ⊢
     exact after (host := { host with clock := TcpLayerStepClock.effNow host now }) same run
   · rw [ite_eq_right put, Std.bind_ok] at run ⊢
-    exact after same run
+    exact after (host := host) same run
 
 #print axioms tcp_pull_rows
 

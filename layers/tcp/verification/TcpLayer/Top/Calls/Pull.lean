@@ -49,7 +49,6 @@ theorem pull_nothing_again {next : Tcp M Bf Rn Rw Ow} (quiet : next.reports_owed
     by_cases free : s.deferred_mask = 0#u8
     · exact .inl free
     · right
-      dsimp only
       rw [ite_eq_right free, TcpLayerStepClock.effNow_val]
       exact Nat.le_max_left _ _
 
