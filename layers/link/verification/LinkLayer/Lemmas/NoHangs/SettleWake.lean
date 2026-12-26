@@ -54,7 +54,7 @@ theorem settle_wake {c : _root_.Link.Calls.Config} {s a s2 s3 : ArrayLink}
     arpOwedCount_congr (by rw [← hadv]) (by rw [← hadv]) (by rw [← hadv])
   have kn1 : knownNdCount a = knownNdCount s :=
     knownNdCount_congr (by rw [← hadv]) (by rw [← hadv]) (by rw [← hadv])
-  have pn1 : pureNextDue a = pureNextDue s := pureNextDue_congr (by rw [← hadv])
+  have pn1 : pureNextDue a = pureNextDue s := pureNextDue_of_nd (by rw [← hadv])
   have df1 : dueFlag a = dueFlag s := dueFlag_congr due1 (by rw [← hadv])
   obtain ⟨q2, inv2, n2, r2, up2, arp2, arps2, addrs2, same2⟩ : ∃ q2, StateInv c s2 q2 ∧ s2.now = a.now ∧
       nhRank s2 ≤ nhRank a ∧ a.owed_up_len.val ≤ s2.owed_up_len.val ∧ s2.arp_due = a.arp_due ∧

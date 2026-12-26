@@ -27,7 +27,7 @@ theorem due_after_nd {s' t : ArrayLink} {d : U64} (hd : discovery.Link.next_due 
     (own : t.nd.own_len.val ≤ 4) (nd : s'.nd = t.nd) (due : s'.due = d) :
     dueFlag s' = 0 := by
   apply dueFlag_zero
-  rw [due, next_due_eq_pureNextDue t own hd, pureNextDue_congr nd]
+  rw [due, next_due_eq_pureNextDue t own hd, pureNextDue_of_nd nd]
 
 /-- The tentative count reads the own addresses' states only. -/
 theorem tentative_congr {s s' : ArrayLink}

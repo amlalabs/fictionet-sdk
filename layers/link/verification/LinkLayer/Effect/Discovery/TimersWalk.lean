@@ -21,12 +21,11 @@ inductive TimerStep (now : U64) (s : ArrayLink) : ArrayLink → Prop
   | dad {at_ : Usize} {own : nd.Own} {s' : ArrayLink} (inside : at_ < s.nd.own_len)
       (read : s.nd.own.val[at_.val]? = some own) (tentative : own.state = .Tentative)
       (run : discovery.Link.dad_timer Mem s now at_ = ok s') : TimerStep now s s'
-  /-- A solicitation that has no address to go from. -/
-  | unsendable {place : Usize} {s' : ArrayLink} (run : discovery.Link.unsendable6 Mem s now place = ok s') :
-      TimerStep now s s'
-  | neighbour {place : Nat} {row : nd.Neighbour6} {s' : ArrayLink} (read : s.nd.cache.val[place]? = some row)
-      (held : row.address ≠ 0#u128)
-      (run : discovery.Link.neighbour_timer Mem s now { row with want_ns := .Nothing } = ok s') : TimerStep now s s'
+  /-- A neighbor: its timer if that ran out, then the end of its solicitation if that has no address to go from. -/
+  | neighbour {place : Usize} {row : nd.Neighbour6} {timed s' : ArrayLink}
+      (read : s.nd.cache.val[place.val]? = some row) (held : row.address ≠ 0#u128)
+      (timer : timed = s ∨ discovery.Link.neighbour_timer Mem s now row = ok timed)
+      (run : discovery.Link.unsendable6 Mem timed now place = ok s') : TimerStep now s s'
   | router {place : Nat} {router : nd.Router6} {routers : Std.Array nd.Router6 2#usize} {n : ArrayNd} {s' : ArrayLink}
       (read : s.nd.routers.val[place]? = some router) (held : router.address ≠ 0#u128)
       (over : elapsed now router.since router.lifetime_ms = ok true)
@@ -91,17 +90,14 @@ private theorem cache_walk {now : U64} : ∀ (st : ArrayLink) (place : Usize) (r
     split at step
     · rename_i held
       have held : row.address ≠ 0#u128 := by simpa using held
-      obtain ⟨want, idle, wants, step⟩ := bind_pair_ok_elim step
+      obtain ⟨want, _, wants, step⟩ := bind_pair_ok_elim step
       obtain ⟨_, timed, step⟩ := bind_ok_elim step
-      refine .tail ?_ (.unsendable step)
+      obtain rfl : want = row.want_ns := by
+        cases is : row.want_ns <;> rw [is] at wants <;> exact (Prod.mk.inj (Library.ok_inj wants)).1.symm
+      refine .single (.neighbour read held ?_ step)
       split at timed
-      · rename_i ran
-        obtain rfl : want = .Nothing := by
-          cases is : row.want_ns <;> rw [is] at wants <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj wants) <;>
-            first | rfl | simp at ran
-        exact .single (.neighbour read held timed)
-      · obtain rfl := Library.ok_inj timed
-        exact .refl
+      · exact .inr timed
+      · exact .inl (Library.ok_inj timed).symm
     · obtain rfl := Library.ok_inj step
       exact .refl
   · obtain rfl := Library.ok_inj run
