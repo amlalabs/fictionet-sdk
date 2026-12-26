@@ -15,7 +15,7 @@ namespace StackGlue.Poll
 /-- No solicitation deferrals are required when the suffix has no IPv6 address request. -/
 theorem requestsPutOff_of_no_request6 {c₀ : _root_.Link.Calls.Config} {t : Nat} {l es : List LinkConfigEv}
     (none_ : ∀ at_ rq own rep, .directRequest6 at_ rq own rep ∉ es) :
-    RequestsPutOff c₀ t l es := fun first at_ rq own rep _ heq =>
+    RequestsPutOff c₀ t l es := fun _ at_ rq own rep _ heq =>
   (none_ at_ rq own rep (heq ▸ List.mem_append_right _ List.mem_cons_self)).elim
 
 theorem PublicBase.settings_stamped {p : PublicProfile} (base : PublicBase p) {s s' : StackDriven.LinkState}
