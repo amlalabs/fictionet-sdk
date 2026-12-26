@@ -32,11 +32,6 @@ theorem arpOwedCount_congr {s s' : ArrayLink} (owed : s'.owed = s.owed)
     arpOwedCount s' = arpOwedCount s := by
   unfold arpOwedCount; rw [owed, start, len]
 
-theorem knownNdCount_congr {s s' : ArrayLink} (owed : s'.owed = s.owed)
-    (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len) :
-    knownNdCount s' = knownNdCount s := by
-  unfold knownNdCount; rw [owed, start, len]
-
 theorem countP_add_arps (p : Owed → Bool) (ha : ∀ a, p (.Arp a) = false)
     (hn : ∀ m, p (.Nd m) = true) :
     ∀ l : List Owed, l.countP p + (owedArps l).length = l.length

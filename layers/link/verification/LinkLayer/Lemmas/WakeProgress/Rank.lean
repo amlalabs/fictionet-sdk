@@ -40,6 +40,11 @@ def knownNdCount (s : ArrayLink) : Nat :=
     | .Arp _ => false
     | .Nd _ => true
 
+theorem knownNdCount_congr {s s' : ArrayLink} (owed : s'.owed = s.owed)
+    (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len) :
+    knownNdCount s' = knownNdCount s := by
+  unfold knownNdCount; rw [owed, start, len]
+
 /-- True monotonic progress rank for `ArrayLink` (extends `LinkLayerProgress.linkRank`
 with `100 * knownNdCount s` so expiring anycast NAs strictly decreases the rank,
 plus `(if s.now.val < U64.max / 2 then 1 else 0)` so any wake advance crossing
