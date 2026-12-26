@@ -416,17 +416,19 @@ theorem tcp_ethernet_link_wait_after_idle_lower
       ready.concrete.ifaceState.stack.last_now = ok (lowerOffer, finalNetwork))
     (returned : iface.egress.InterfaceOf.tcp_step false driver tcp udp ready.concrete.ifaceState now
       ready.concrete.dev ready.concrete.sockets = ok (went, out.toTuple)) :
-    ∃ control joined frames,
+    (∃ control joined frames,
       TurnStepJoinedByRows driver tcp udp now before.concrete.ifaceState before.concrete.dev
-        before.concrete.sockets before.control before.joined went frames out.ifaceState out.dev out.sockets control joined := by
+        before.concrete.sockets before.control before.joined went frames out.ifaceState out.dev out.sockets control joined) ∨ TcpLookupPutOff tcp ready.concrete out went := by
   obtain ⟨turn, clock, device, prepared⟩ := idle_lower_prepare_receipts beforeRelated readyRelated lower
   have udpSecond (second : ready.concrete.ifaceState.stack.turn = .Second) : False := by rw [tcpFirst] at second; cases second
-  obtain ⟨control, joined, frames, step⟩ := tcp_ethernet_link_wait_live (start := exactPoint before)
+  have wait := tcp_ethernet_link_wait_live (start := exactPoint before)
     (idleUdp := before.concrete.sockets.udp.udp) rfl turn clock device
     (fun second => (udpSecond second).elim) (by rw [tcpFirst, socketsEq]; rfl) (congrArg (fun ss => ss.tcp.host) socketsEq)
     prepared tcpReady carried readyIp unresolved nextLower returned
-  obtain ⟨joined', replayed⟩ := replay_turn_step_from_exact rowsLaw beforeRelated step
-  exact ⟨control, joined', frames, replayed⟩
+  rcases wait with ⟨control, joined, frames, step⟩ | putOff
+  · obtain ⟨joined', replayed⟩ := replay_turn_step_from_exact rowsLaw beforeRelated step
+    exact .inl ⟨control, joined', frames, replayed⟩
+  · exact .inr putOff
 
 #print axioms tcp_step_keeps_last_now
 #print axioms prepare_tcp_link_disabled_after_lower
