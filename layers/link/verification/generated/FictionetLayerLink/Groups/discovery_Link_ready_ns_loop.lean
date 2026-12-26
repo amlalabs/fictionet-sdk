@@ -11,8 +11,8 @@ public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
+public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.discovery_Link_ns_ready
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

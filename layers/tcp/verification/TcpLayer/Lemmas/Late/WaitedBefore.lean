@@ -66,8 +66,9 @@ theorem waited_before
   obtain ⟨_, _, _, trace⟩ := (reads.1 _ named).2.2.2.2.2.2.2.2 inc member
   obtain ⟨-, rest, whole⟩ := Uniq.current_mem _ _ _ _ at_
   have parts₀ : entries inc₀.log = entries front₁ ++ entries tail := by rw [log₀, Uniq.entries_append]
+  have proto₀ : inc₀.proto = proj (entries front₁ ++ entries tail) := congrArg proj parts₀
   rw [Uniq.entries_append] at same stood
-  have along := views_along (parts₀ ▸ shift) (parts₀ ▸ same) (fronts_view (parts₀ ▸ trace₀)
+  have along := views_along (proto₀ ▸ shift) (proto₀.symm.trans same) (fronts_view (parts₀ ▸ trace₀)
     (by rw [← whole, Uniq.entries_append, Uniq.entries_append, List.append_assoc] at trace; exact trace) is₁ is₂)
   have alike (i : Nat) (there : TextWaits inc.agreed (entries front₂ ++ (entries tail).take i)) :
       TextWaits inc₀.agreed (entries front₁ ++ (entries tail).take i) := by

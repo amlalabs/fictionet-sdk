@@ -6,9 +6,8 @@ public import FictionetLayerLinkCounted.discovery_Link_dad_timer
 public import FictionetLayerLinkCounted.discovery_Link_neighbour_timer
 public import FictionetLayerLinkCounted.discovery_Link_next_due_loop0
 public import FictionetLayerLinkCounted.discovery_Link_routers_changed
-public import FictionetLayerLinkCounted.discovery_active_at
+public import FictionetLayerLinkCounted.discovery_Link_unsendable6
 public import FictionetLayerLinkCounted.elapsed
-public import FictionetLayerLinkCounted.nd_Nd_assigned_source_loop
 public import FictionetLayerLinkCounted.nd_Nd_cache_len
 public import FictionetLayerLinkCounted.nd_Nd_drop_router_loop
 public import FictionetLayerLinkCounted.nd_Nd_routers_len
@@ -119,54 +118,13 @@ def discovery.Link.timers_loop1
           | nd.Solicit.Nothing => _root_.Counted.C.pure (nd.Solicit.Nothing, true)
           | nd.Solicit.Multicast => _root_.Counted.C.pure (nd.Solicit.Multicast, false)
           | nd.Solicit.Unicast => _root_.Counted.C.pure (nd.Solicit.Unicast, false)
-        let i1 ← nd.Nd.assigned_source memoryMemoryInst self.nd
-        if (¬ b) && (i1 = 0#u128)
-        then
-          let (s2, as_mut_back) ←
-            _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
-              self.nd.cache)
-          let (entry, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s2 place)
-          let i2 ← _root_.Counted.lift (lift (core.num.U8.saturating_add entry.sent 1#u8))
-          let b1 ←
-            match n.entry.reach with
-            | nd.Reach.Incomplete => _root_.Counted.C.pure true
-            | nd.Reach.Reachable => _root_.Counted.C.pure false
-            | nd.Reach.Stale => _root_.Counted.C.pure false
-            | nd.Reach.Delay => _root_.Counted.C.pure false
-            | nd.Reach.Probe => _root_.Counted.C.pure true
-          let (i3, back) ←
-            if b1
-            then
-              counted_do
-              let i4 ←
-                _root_.Counted.lift (lift (core.num.U64.saturating_add now self.nd.retrans_ms))
-              let i5 ← discovery.active_at i4
-              _root_.Counted.C.pure (i5, fun s3 => s3)
-            else _root_.Counted.C.pure (entry.deadline, fun s3 => s3)
-          let s3 :=
-            index_mut_back
-              {
-                entry
-                  with
-                  since := now,
-                  deadline := i3,
-                  sent := i2,
-                  want_ns := nd.Solicit.Nothing
-              }
-          let s4 := back s3
-          let t := as_mut_back s4
-          _root_.Counted.C.pure { self with nd := { self.nd with cache := t } }
-        else
-          let b1 ←
-            match s1 with
-            | nd.Solicit.Nothing => _root_.Counted.C.pure true
-            | nd.Solicit.Multicast => _root_.Counted.C.pure false
-            | nd.Solicit.Unicast => _root_.Counted.C.pure false
-          if b1 && (n.deadline <= now)
+        let self2 ←
+          if b && (n.deadline <= now)
           then
             discovery.Link.neighbour_timer memoryMemoryInst self now
               { n with want_ns := s1 }
           else _root_.Counted.C.pure self
+        discovery.Link.unsendable6 memoryMemoryInst self2 now place
       else _root_.Counted.C.pure self
     let place1 ← _root_.Counted.lift (place + 1#usize)
     discovery.Link.timers_loop1 memoryMemoryInst self1 now place1
@@ -494,9 +452,8 @@ theorem discovery.Link.timers_loop1.up
   Clause0_OwedUp) (now : Std.U64) (place : Std.Usize)  :
     Up (fictionet_layer_link.discovery.Link.timers_loop1 memoryMemoryInst self now place) (discovery.Link.timers_loop1 memoryMemoryInst self now place) := by
   have := @fictionet_layer_link.Counted.nd.Nd.cache_len.up
-  have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.up
-  have := @fictionet_layer_link.Counted.discovery.active_at.up
   have := @fictionet_layer_link.Counted.discovery.Link.neighbour_timer.up
+  have := @fictionet_layer_link.Counted.discovery.Link.unsendable6.up
   apply (up_iff_okThen _ _).mpr
   revert self place
   apply fictionet_layer_link.discovery.Link.timers_loop1.fixpoint_induct (motive := fun countedF => ∀ self place,
@@ -523,9 +480,8 @@ theorem discovery.Link.timers_loop1.down
   Clause0_OwedUp) (now : Std.U64) (place : Std.Usize)  :
     Down (fictionet_layer_link.discovery.Link.timers_loop1 memoryMemoryInst self now place) (discovery.Link.timers_loop1 memoryMemoryInst self now place) := by
   have := @fictionet_layer_link.Counted.nd.Nd.cache_len.down
-  have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.down
-  have := @fictionet_layer_link.Counted.discovery.active_at.down
   have := @fictionet_layer_link.Counted.discovery.Link.neighbour_timer.down
+  have := @fictionet_layer_link.Counted.discovery.Link.unsendable6.down
   apply (down_iff_okThen _ _).mpr
   revert self place
   apply discovery.Link.timers_loop1.fixpoint_induct (motive := fun countedG => ∀ self place,

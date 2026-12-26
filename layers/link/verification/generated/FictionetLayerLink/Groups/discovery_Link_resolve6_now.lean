@@ -7,8 +7,8 @@ public import FictionetLayerLink.Groups.nd_IsRouter
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
+public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_victim_loop

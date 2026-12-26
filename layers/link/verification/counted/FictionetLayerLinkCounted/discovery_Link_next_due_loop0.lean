@@ -3,8 +3,7 @@ module
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 import all FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLinkCounted.Kept
-public import FictionetLayerLinkCounted.discovery_Link_ns_ready_at
-public import FictionetLayerLinkCounted.discovery_active_at
+public import FictionetLayerLinkCounted.discovery_Link_ns_due
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -76,16 +75,16 @@ def discovery.Link.next_due_loop1
         let due2 ← if n.deadline < due
                      then _root_.Counted.C.pure n.deadline
                      else _root_.Counted.C.pure due
-        let b ←
+        let (s2, b) ←
           match n.want_ns with
-          | nd.Solicit.Nothing => _root_.Counted.C.pure true
-          | nd.Solicit.Multicast => _root_.Counted.C.pure false
-          | nd.Solicit.Unicast => _root_.Counted.C.pure false
+          | nd.Solicit.Nothing => _root_.Counted.C.pure (nd.Solicit.Nothing, true)
+          | nd.Solicit.Multicast => _root_.Counted.C.pure (nd.Solicit.Multicast, false)
+          | nd.Solicit.Unicast => _root_.Counted.C.pure (nd.Solicit.Unicast, false)
         if b
         then _root_.Counted.C.pure due2
         else
-          let i33 ←
-            discovery.Link.ns_ready_at memoryMemoryInst
+          let ready ←
+            discovery.Link.ns_due memoryMemoryInst
               {
                 medium := m,
                 receive_limit := i,
@@ -142,8 +141,7 @@ def discovery.Link.next_due_loop1
                 deferred := w1,
                 last_deferral := w2,
                 prior_deferral := w3
-              } n.ns_spaced_from
-          let ready ← discovery.active_at i33
+              } { n with want_ns := s2 }
           if ready < due2
           then _root_.Counted.C.pure ready
           else _root_.Counted.C.pure due2
@@ -276,8 +274,7 @@ theorem discovery.Link.next_due_loop1.up
   (i31 : Std.U64) (w1 : When) (w2 : When) (w3 : When) (due : Std.U64)
   (cache : Slice nd.Neighbour6) (place : Std.Usize)  :
     Up (fictionet_layer_link.discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 t3 i9 t4 t5 i10 i11 i12 i13 i14 i15 i16 i17 s s1 i18 i19 i20 t6 e i21 i22 w u i23 t7 i24 i25 t8 i26 i27 i28 i29 i30 i31 w1 w2 w3 due cache place) (discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 t3 i9 t4 t5 i10 i11 i12 i13 i14 i15 i16 i17 s s1 i18 i19 i20 t6 e i21 i22 w u i23 t7 i24 i25 t8 i26 i27 i28 i29 i30 i31 w1 w2 w3 due cache place) := by
-  have := @fictionet_layer_link.Counted.discovery.Link.ns_ready_at.up
-  have := @fictionet_layer_link.Counted.discovery.active_at.up
+  have := @fictionet_layer_link.Counted.discovery.Link.ns_due.up
   apply (up_iff_okThen _ _).mpr
   revert due place
   apply fictionet_layer_link.discovery.Link.next_due_loop1.fixpoint_induct (motive := fun countedF => ∀ due place,
@@ -316,8 +313,7 @@ theorem discovery.Link.next_due_loop1.down
   (i31 : Std.U64) (w1 : When) (w2 : When) (w3 : When) (due : Std.U64)
   (cache : Slice nd.Neighbour6) (place : Std.Usize)  :
     Down (fictionet_layer_link.discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 t3 i9 t4 t5 i10 i11 i12 i13 i14 i15 i16 i17 s s1 i18 i19 i20 t6 e i21 i22 w u i23 t7 i24 i25 t8 i26 i27 i28 i29 i30 i31 w1 w2 w3 due cache place) (discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 t3 i9 t4 t5 i10 i11 i12 i13 i14 i15 i16 i17 s s1 i18 i19 i20 t6 e i21 i22 w u i23 t7 i24 i25 t8 i26 i27 i28 i29 i30 i31 w1 w2 w3 due cache place) := by
-  have := @fictionet_layer_link.Counted.discovery.Link.ns_ready_at.down
-  have := @fictionet_layer_link.Counted.discovery.active_at.down
+  have := @fictionet_layer_link.Counted.discovery.Link.ns_due.down
   apply (down_iff_okThen _ _).mpr
   revert due place
   apply discovery.Link.next_due_loop1.fixpoint_induct (motive := fun countedG => ∀ due place,

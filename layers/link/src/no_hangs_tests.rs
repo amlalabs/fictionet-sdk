@@ -66,7 +66,9 @@ fn potential(l: &Link<Arrays>) -> u64 {
             1
         } else {
             match n.entry.reach {
-                Reach::Incomplete | Reach::Probe => 2 + 2 * (3 - sent),
+                Reach::Incomplete | Reach::Probe => {
+                    2 + 2 * (3 - sent) + u64::from(matches!(n.want_ns, crate::nd::Solicit::Nothing))
+                }
                 Reach::Delay => 9,
                 Reach::Reachable => 1,
                 Reach::Stale => 0,
