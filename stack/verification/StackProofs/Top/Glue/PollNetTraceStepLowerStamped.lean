@@ -39,6 +39,8 @@ theorem PublicCall.Saw.lower_settings {before after : p.State} {call : PublicCal
     (reached : PublicReached p before m) :
     (∀ e ∈ PublicObservation.linkSteps seen,
       SettingAt (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now) e) ∧
+    RequestsPutOff m.base.linkCfg (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now)
+      m.linkLog (PublicObservation.linkSteps seen) ∧
     ∀ e ∈ PublicObservation.ipSteps seen, m.ipRules.time e = none := by
   have shown := saw.lowerShown
   cases call with
@@ -47,32 +49,38 @@ theorem PublicCall.Saw.lower_settings {before after : p.State} {call : PublicCal
     obtain ⟨_, _, gave, links, ips⟩ := (saw.of_setting rfl).addresses
     rw [links, ips]
     rcases gave with ⟨_, _, _, rfl⟩ |
-      ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, _, rfl⟩ | ⟨_, link, ip, adds, _, rfl⟩⟩
-    · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no)⟩
-    · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no)⟩
+      ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, _, rfl⟩ | ⟨_, link, ip, adds, starts, _, rfl⟩⟩
+    · exact ⟨(fun _ no => nomatch no), requestsPutOff_of_no_request6 (by simp), (fun _ no => nomatch no)⟩
+    · exact ⟨(fun _ no => nomatch no), requestsPutOff_of_no_request6 (by simp), (fun _ no => nomatch no)⟩
     · obtain ⟨linkRead, ipRead, _⟩ := configurationSeen_reads (p := p) link ip
       rw [linkRead, ipRead]
-      exact ⟨adds.settingAt, adds.ipUntimed⟩
+      exact ⟨adds.settingAt, starts, adds.ipUntimed⟩
   | learnNeighbour4 _ _ _ _ _ =>
     obtain ⟨ip, link⟩ := shown
     rw [ip]
-    exact ⟨link.settingAt reached.lower.ethernet_clock, (fun _ no => nomatch no)⟩
+    refine ⟨link.settingAt reached.lower.ethernet_clock, requestsPutOff_of_no_request6 ?_, (fun _ no => nomatch no)⟩
+    intro _ _ _ _ hm
+    rcases link.event hm with ⟨_, h⟩ | h <;> cases h
   | setHardwareAddr _ _ _ _ =>
     obtain ⟨ip, link⟩ := shown
     rw [ip]
-    refine ⟨fun e here => ?_, (fun _ no => nomatch no)⟩
-    rcases link with none_ | ⟨_, _, _, _, one⟩
-    · rw [none_] at here; exact nomatch here
-    · rw [one] at here; exact List.mem_singleton.mp here ▸ trivial
+    refine ⟨fun e here => ?_, requestsPutOff_of_no_request6 ?_, (fun _ no => nomatch no)⟩
+    · rcases link with none_ | ⟨_, _, _, _, one⟩
+      · rw [none_] at here; exact nomatch here
+      · rw [one] at here; exact List.mem_singleton.mp here ▸ trivial
+    · intro _ _ _ _ hm
+      rcases link with none_ | ⟨_, _, _, _, one⟩
+      · rw [none_] at hm; cases hm
+      · rw [one] at hm; cases List.mem_singleton.mp hm
   | setAnyIp _ _ _ _ | joinGroup4 _ _ _ _ | joinGroup6 _ _ _ _ | leaveGroup4 _ _ _ _ | leaveGroup6 _ _ _ _
   | setReassemblyTimeout _ _ _ _ =>
     obtain ⟨link, ip⟩ := shown
     rw [link, ip]
-    exact ⟨(fun _ no => nomatch no), fun _ here => List.mem_singleton.mp here ▸ rfl⟩
+    exact ⟨(fun _ no => nomatch no), requestsPutOff_of_no_request6 (by simp), fun _ here => List.mem_singleton.mp here ▸ rfl⟩
   | _ =>
     obtain ⟨link, ip⟩ := shown
     rw [link, ip]
-    exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no)⟩
+    exact ⟨(fun _ no => nomatch no), requestsPutOff_of_no_request6 (by simp), (fun _ no => nomatch no)⟩
 
 /-- **The step of a call that is no poll** adds to the logs of Link and IP at the stack's clock, and leaves nothing
 late there. -/
@@ -81,9 +89,7 @@ theorem PublicCall.Saw.lowerStamped {before after : p.State} {call : PublicCall 
     (follows : m.Follows seen next) (reached : PublicReached p before m) (there : PublicReached p after next) :
     Stamped m.linkRules m.linkLog before.ifaceState.stack.last_now next.linkLog ∧
       Stamped m.ipRules m.ipLog before.ifaceState.stack.last_now next.ipLog :=
-  let ⟨link, ip⟩ := saw.lower_settings noPoll reached
-  reached.lower.settings_stamped there.lower follows.base follows.linkLog follows.ipLog link ip
-
-#print axioms PublicCall.Saw.lowerStamped
+  let ⟨link, starts, ip⟩ := saw.lower_settings noPoll reached
+  reached.lower.settings_stamped there.lower follows.base follows.linkLog follows.ipLog link starts ip
 
 end StackGlue.Poll

@@ -32,7 +32,7 @@ private theorem addresses_given {p : PublicProfile} {before : p.State} {model : 
     rw [← reached.lower.held.addressing_of_clear holds.1]
     exact held
   · have run := native_interface_configure_of_run configured
-    obtain ⟨link, ip, calls, adds, there⟩ := reached.configured run
+    obtain ⟨link, ip, calls, adds, starts, there⟩ := reached.configured run
       (after := if answer then { mid with cx := { mid.cx with given_addrs := addrs } } else mid)
       (by cases answer <;> rfl) (by cases answer <;> rfl) (by cases answer <;> rfl) (by
         cases answer with
@@ -46,7 +46,7 @@ private theorem addresses_given {p : PublicProfile} {before : p.State} {model : 
     have follows := model.configured_follows (if answer then { v4, n4, v6, n6, routing } else model.applied)
       (if answer then linkCallClock before.ifaceState.stack else model.linkTarget) link ip (owed := ⟨mid.stack.ip⟩)
     exact ⟨_, _, .inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed,
-        .inr ⟨other, link, ip, by cases answer <;> exact adds, by cases answer <;> rfl, rfl⟩⟩, {
+        .inr ⟨other, link, ip, by cases answer <;> exact adds, by cases answer <;> exact starts, by cases answer <;> rfl, rfl⟩⟩, {
         follows, frames, device := by rw [device]
         ipSteps := ⟨[⟨⟨.own, [_]⟩, model, model⟩],
           .inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed, .inr ⟨other, by cases answer <;> rfl⟩⟩,
@@ -69,7 +69,5 @@ theorem PublicCall.setIpAddrs_steps {p : PublicProfile} {before : p.State} {mode
   · exact .setting valid there ⟨mid, given, [], named, .inl ⟨refused, rfl, rfl⟩, (List.append_nil _).symm⟩
   · obtain ⟨_, _, heard, quiet, last⟩ := there.sockets_told syncs
     exact .setting (valid.then_quiet quiet) last ⟨mid, given, _, named, .inr ⟨accepted, heard⟩, rfl⟩
-
-#print axioms PublicCall.setIpAddrs_steps
 
 end StackGlue.Poll

@@ -23,7 +23,7 @@ theorem ConfigurationLogged.of_call {calls : List ConfigureLinkCall} {event : Li
     (∃ own, event = .normal own) ∨ ∃ call ∈ calls, call.Logs before.link.broadcasts_capacity.val time event :=
   logged.each (P := fun event => (∃ own, event = .normal own) ∨ ∃ call ∈ calls, call.Logs _ time event)
     (fun own _ e here => .inl (linkEvNormal_map_normal own e here))
-    (fun _ _ => .inl ⟨_, rfl⟩) (fun mem logs => .inr ⟨_, mem, logs⟩) event here
+    (fun _ _ => .inl ⟨_, rfl⟩) (fun _ _ => .inl ⟨_, rfl⟩) (fun mem logs => .inr ⟨_, mem, logs⟩) event here
 
 /-- **A broadcast setting** names the broadcasts of the networks asked for, and Link held others. -/
 theorem ConfigurationAdds.broadcasts (adds : ConfigurationAdds time before after requested accepted link ip)
@@ -143,11 +143,5 @@ theorem ConfigurationAdds.normal_given (adds : ConfigurationAdds time before aft
     obtain rfl := made.none_given ready fits given
     cases logs
     simpa only [List.flatten_nil, List.append_nil] using linkEvNormal_map_normal own
-
-#print axioms ConfigurationAdds.broadcasts
-#print axioms ConfigurationAdds.requests6
-#print axioms ConfigurationAdds.installs4
-#print axioms ConfigureLinkCallsOf.none_given
-#print axioms ConfigurationAdds.normal_given
 
 end StackGlue.Poll
