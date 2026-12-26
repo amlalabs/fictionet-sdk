@@ -105,7 +105,7 @@ theorem Offers.waiting (laws : TcpStorageLaws mem) {now token : U64} {network to
       · exact offers.known read' marked
     · dsimp only
       rw [prepared]
-      exact ⟨_, by rw [reads i, ite_eq_left rfl], named⟩
+      exact ⟨_, (reads i).trans (ite_eq_left rfl), named⟩
 
 /-- **The layers below take no segment.** What TCP offered is put off, and `Q` holds of it. -/
 theorem PutOffOnly.deferred (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {now : U64} {network tos}
