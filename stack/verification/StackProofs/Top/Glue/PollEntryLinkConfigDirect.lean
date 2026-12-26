@@ -45,9 +45,10 @@ theorem directLinkConfig_linkRoutesStep (c₀ : _root_.Link.Calls.Config) :
       [.directSetIpv4Broadcasts ((bs.val.take (min link.broadcasts_capacity.val 4)).map bytes4)],
       hrun, hrel'⟩
   | request6 rq =>
-    obtain ⟨link', own', reports, hrun, hrel'⟩ := LinkConfigRel.request6_step hrel rq
-    exact ⟨link', [.directRequest6 link.now.val (readAddressRequest rq) own' reports], hrun, hrel'⟩
-
-#print axioms directLinkConfig_linkRoutesStep
+    obtain ⟨link', own', reports, cs, hrun, _, hrel'⟩ := LinkConfigRel.request6_step hrel rq
+    exact ⟨link',
+      (LinkLayerProgress.startEvents cs.state.nd link.now.val).map LinkConfigEv.normal ++
+        [.directRequest6 link.now.val (readAddressRequest rq) own' reports],
+      hrun, by simpa [List.append_assoc] using hrel'⟩
 
 end StackGlue.Poll

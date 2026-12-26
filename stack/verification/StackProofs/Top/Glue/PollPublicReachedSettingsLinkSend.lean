@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollLinkKeeps
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Top.Glue.PollEgressFrameLower
 import FictionetStack
+import StackProofs.Effect.Tx.PrepareIp
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.PrepareTcpEth
@@ -56,7 +57,7 @@ private theorem prepare_link (K : LinkDrains Kept)
 
 private theorem prepare_ip (K : LinkDrains Kept) {a b : Stack R MB} {step} (ran : tx.Stack.prepare_ip a = ok (step, b))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
-  unfold tx.Stack.prepare_ip at ran
+  rw [StackEffect.Tx.prepare_ip_eq] at ran
   obtain ⟨⟨unit, _⟩, _, ran⟩ := Library.bind_ok_inv ran
   cases unit with
   | none => cases (Library.ok_pair_inj ran).2; exact ready
@@ -65,19 +66,21 @@ private theorem prepare_ip (K : LinkDrains Kept) {a b : Stack R MB} {step} (ran 
     obtain ⟨⟨s, l⟩, headed, ran⟩ := Library.bind_ok_inv ran
     have first := K.header ready headed
     simp only [Std.uncurry_apply_pair] at ran
-    obtain ⟨⟨l1, _, _⟩, decided, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, decided, ran⟩ := Library.bind_ok_inv ran
     simp only [Std.uncurry_apply_pair] at ran
     obtain ⟨_, due, ran⟩ := Library.bind_ok_inv ran
     cases (Library.ok_pair_inj ran).2
     refine sync_link_due_keeps_link due ?_
-    change Kept a.last_now l1
     cases s with
     | Now _ =>
       pop decided; pop decided
       cases (Prod.mk.inj (Library.ok_inj decided)).1; exact first
     | Later =>
-      obtain ⟨⟨_, _⟩, want, decided⟩ := Library.bind_ok_inv decided
-      cases (Prod.mk.inj (Library.ok_inj decided)).1; exact K.want_retry first want
+      obtain ⟨_, asked, decided⟩ := Library.bind_ok_inv decided
+      cases (Library.ok_pair_inj decided).1
+      rcases StackEffect.Tx.askRetry_ran asked with ⟨_, want, rfl⟩ | ⟨rfl, _⟩
+      · exact K.want_retry first want
+      · exact first
     | Never _ =>
       pop decided
       cases (Prod.mk.inj (Library.ok_inj decided)).1; exact first

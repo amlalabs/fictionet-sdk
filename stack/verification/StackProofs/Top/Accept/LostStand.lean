@@ -5,8 +5,9 @@ import StackProofs.Top.Glue.PollSegmentsPlaced
 /-! # A segment lost below was lost for a hop that did not answer
 
 `LostPlaced s r`: each segment that TCP's record has as lost for a local network error is a SEND that IP's record has as
-refused for a next hop, and over IPv4 the lookup of that hop had failed. One refused for its size over IPv4 has more than
-48 octets, and none is refused for a neighbor that did not answer. It stands before the first call, and every call keeps it (`CallRan.lostPlaced`). -/
+refused for a next hop, and over IPv4 the lookup of that hop had failed. One refused for its size over IPv4 is over the limit
+that the refusal names, and none is refused for a neighbor that did not answer. It stands before the first call, and every
+call keeps it (`CallRan.lostPlaced`). -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopJoin (project)
@@ -36,9 +37,9 @@ structure LostPlaced (s : Settings) (r : Records) : Prop where
   away : ∀ nm pair tx more, .unsentSeg nm pair tx more (.refused .localNetwork) true ∈ project r.tcpLog →
     ∃ hop, IpRefused s.ip r.ipLog .localNetwork pair hop ∧
       ((∃ a, pair.remoteSocket.address = .v4 a) → LookupLost s r.linkLog hop)
-  /-- One refused for its size over IPv4 would not have fitted the least MTU, 68 octets with the header. -/
+  /-- One refused for its size over IPv4 is over the limit it was told, no less than the floor of a path. -/
   large : ∀ e ∈ project r.tcpLog, ∀ pair tx, TooLarge pair tx e → (∃ a, pair.remoteSocket.address = .v4 a) →
-    48 < tx.bytes.length
+    OverNamed s.ip.mtu.val tx e
   /-- None was refused for a neighbor that did not answer: Link reports that by itself. -/
   reached : ∀ nm pair tx more why lost, .unsentSeg nm pair tx more why lost ∈ project r.tcpLog →
     IpRefusal.below (Message := fictionet_interface_datagrams.IcmpMessage) why ≠ .sendError .addressUnreachable6

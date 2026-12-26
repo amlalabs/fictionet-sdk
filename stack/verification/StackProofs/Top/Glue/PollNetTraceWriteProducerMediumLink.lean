@@ -5,6 +5,7 @@ import LinkLayer.Effect.Entry
 import LinkLayer.Effect.WrapResolved
 import LinkLayer.Effect.WriteRequest
 import LinkLayer.Effect.Discovery.Resolving
+import LinkLayer.Top.Solicited
 
 /-! # Link's sends keep its medium
 
@@ -58,17 +59,8 @@ private theorem sending6_keeps_medium {s s' : ArrayLink} {now : U64} {address de
 
 private theorem emit_rs_keeps_medium {s s' : ArrayLink} {now : U64} {out out' : Slice U8}
     (h : discovery.Link.emit_rs Mem s now out = ok (s', out')) : s'.medium = s.medium := by
-  unfold discovery.Link.emit_rs at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]
+  obtain ⟨-, _, _, _, left⟩ := LinkSolicited.emit_rs Mem h
+  exact congrArg (·.medium) left.link
 
 private theorem emit_ns_keeps_medium {s s' : ArrayLink} {now : U64} {place : Usize}
     {out out' : Slice U8}

@@ -82,7 +82,7 @@ theorem IpEvolvedAt.snoc_routed
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hNr : ¬ ev.Reconfig)
     (hTime : lookupNow = st.q.aged ∨
-      (Whole.wholeAnyIds4 (hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) ipChoices).time ev = some lookupNow)
+      (Whole.wholeAnyIds4 (hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩ 0) ipChoices).time ev = some lookupNow)
     (hR4 : ∀ gw, sg4 = some gw → ∃ dst4,
       LongestPrefixRoute4 (r4.map toSpecRoute4) dst4 lookupNow (some gw.bv))
     (hR6 : ∀ gw, sg6 = some gw → ∃ dst6,
@@ -175,17 +175,17 @@ theorem runs_normal_of_whole
       (IpEvolvedStep.normal (hNs e (List.mem_append_right _ (List.mem_singleton_self _))) q2 hnr_e ?_
         (hRd e (List.mem_append_right _ (List.mem_singleton_self _))))
     have hhc : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-      have h6 : q1.six = st.q.six ∧ (st.hosts c₀).now q1 = (st.hosts c₀).now st.q := by
+      have h6 : q1.six = st.q.six ∧ q1.slots = st.q.slots ∧ (st.hosts c₀).now q1 = (st.hosts c₀).now st.q := by
         clear hNr hNs hRd ih hstep hnr_e hnr_pre
         induction hpre with
-        | nil h0 => subst h0; exact ⟨rfl, rfl⟩
+        | nil h0 => subst h0; exact ⟨rfl, rfl, rfl⟩
         | @snoc _ _ _ e' _ hst' ih' =>
-          obtain ⟨six, now⟩ := ih' (fun ev hm => hns_pre ev (List.mem_append_left _ hm))
-          exact ⟨(Whole.step_six hst').trans six, (Whole.step_now hst'
+          obtain ⟨six, slots, now⟩ := ih' (fun ev hm => hns_pre ev (List.mem_append_left _ hm))
+          exact ⟨(Whole.step_six hst').trans six, (step_slots hst').trans slots, (Whole.step_now hst'
             (hns_pre e' (List.mem_append_right _ (List.mem_singleton_self _)))).trans now⟩
       have same : ({ st with q := q1 } : IpEvolvedState).hosts c₀ = st.hosts c₀ := by
-        simp only [IpEvolvedState.hosts, h6.1]
-      rw [IpEvolvedState.hostConfig, same, h6.2]; exact hHostCfg
+        simp only [IpEvolvedState.hosts, h6.1, h6.2.1]
+      rw [IpEvolvedState.hostConfig, same, h6.2.2]; exact hHostCfg
     change Whole.Step ({ st with q := q1 }.hostConfig c₀) ipChoices q1 e q2
     rw [hhc]; exact hstep
 
