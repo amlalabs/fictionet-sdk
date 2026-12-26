@@ -8,8 +8,8 @@ import StackProofs.Top.Accept.RefusedSource
 
 /-! # Every call keeps the cause of a segment lost below
 
-Only a poll sends (`refuses_none`). Link refuses an IPv4 hop for a local network error while it holds the hop back, and
-when it has no address; but then IP has none, and asks nothing for TCP (`asked_with_address`). -/
+Only a poll sends (`refuses_none`). Link refuses an IPv4 hop for a local network error while it holds it back after a
+failed lookup, and when it has no address; but then IP has none, and asks nothing for TCP (`asked_with_address`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -34,10 +34,10 @@ private theorem had_address
     ∃ q q', Machines.Rfc.Runs (· = linkConfigInit c) (LinkConfigStep c) past q ∧
       LinkConfigStep c q (.normal own) q' ∧ q'.state.addrs4 ≠ [] := by
   induction later using List.reverseRecOn generalizing cs with
-  | nil => obtain ⟨q, runs, step⟩ := runs_last runs; exact ⟨q, cs, runs, step, some_⟩
+  | nil => obtain ⟨q, runs, step⟩ := _root_.Link.Calls.Logs.runs_last runs; exact ⟨q, cs, runs, step, some_⟩
   | append_singleton later e ih =>
     rw [← List.cons_append, ← List.append_assoc] at runs
-    obtain ⟨q, runs, step⟩ := runs_last runs
+    obtain ⟨q, runs, step⟩ := _root_.Link.Calls.Logs.runs_last runs
     obtain ⟨x, has⟩ := List.exists_mem_of_ne_nil _ some_
     obtain ⟨ev, rfl⟩ := normal e (by simp)
     have plain := setters ev (by simp)
@@ -89,7 +89,8 @@ private theorem asked_with_address (c : CallRan o s n call m next seen entries c
   obtain ⟨_, whole, -⟩ := reached_rules c.there
   obtain ⟨past, later, split⟩ := List.append_of_mem there
   rw [c.ordered.valid.follows.base, c.ordered.valid.follows.ipLog, split, ← List.append_assoc] at whole
-  obtain ⟨at_, _, ran, step⟩ : ∃ at_ st', IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix (m.ipLog ++ past) at_ ∧
+  obtain ⟨at_, _, ran, step⟩ : ∃ at_ st',
+      IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix (m.ipLog ++ past) at_ ∧
       IpNativeRoutedStep m.base.ipCfg at_ e st' := by
     clear split
     induction later using List.reverseRecOn generalizing whole with
@@ -108,14 +109,15 @@ private theorem asked_with_address (c : CallRan o s n call m next seen entries c
   exact ⟨List.ne_nil_of_mem ((ipNativeRoutedRuns_addressesAre runs held
     (fun change here => commits change (split ▸ List.mem_append_left _ here)) ran).fours x has), four⟩
 
-/-- **What Link refused in a poll**, for an IPv4 hop, it held back, when the interface shows an IPv4 address. -/
+/-- **An IPv4 hop that Link refused in a poll** it had looked up in vain, when the interface shows an IPv4 address. -/
 private theorem refused_in_poll (c : CallRan o s n call m next seen entries calls items g r step)
     (normal : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e) {hop : List UInt8} (four : hop.length = 4)
     (some_ : heldBy after.ifaceState.cx.addressing false ≠ [])
     (refused : LinkRefused m.base.linkCfg (PublicObservation.linkSteps seen) hop) :
-    Cooled s (r.and (recordsSeen seen items)).linkLog hop := by
+    LookupLost s (r.and (recordsSeen seen items)).linkLog hop := by
   obtain ⟨e, there, bytes, asked, told⟩ := refused
-  have device := run_not_refused c.stood.with_.reached c.ordered.valid c.there there
+  have reached := c.stood.with_.reached
+  have device := run_not_refused reached c.ordered.valid c.there there
   obtain ⟨own, rfl⟩ := normal e there
   obtain ⟨past, later, split⟩ := List.append_of_mem there
   have setters : BySetters (next.linkLog.drop n) := fun e here => bySetters_of_kept
@@ -124,25 +126,36 @@ private theorem refused_in_poll (c : CallRan o s n call m next seen entries call
   have log : next.linkLog.drop n = m.linkLog.drop n ++ past ++ .normal own :: later := by
     rw [c.ordered.valid.follows.linkLog, split, List.drop_append_of_le_length c.stood.with_.records.started,
       List.append_assoc]
-  obtain ⟨_, -, native⟩ := c.there.link_log_held
-  obtain ⟨cs, runs, -⟩ := link_own6_from_rows native
-  rw [← List.take_append_drop n next.linkLog] at runs
-  obtain ⟨cs, runs, -⟩ := ticks_left_out c.starts.ticks c.starts.late runs
+  have config : next.base.linkCfg = m.base.linkCfg := congrArg _ c.ordered.valid.follows.base
+  have link : s.link = m.base.linkCfg := c.stood.with_.holds.link
   obtain ⟨q, record, shown, -⟩ := addressing_in_record c.there c.holds c.starts c.records
-  rw [c.records.linkLog, linkEventOf_eq setters, c.holds.link] at record
-  obtain ⟨cs, rfl, runs⟩ := runs_back runs record
-  rw [log] at runs setters
-  have has : cs.state.addrs4 ≠ [] := by
-    obtain ⟨x, has⟩ := List.exists_mem_of_ne_nil _ some_
-    obtain ⟨y, there, -⟩ := List.mem_map.mp ((shown _).mpr (List.mem_map_of_mem has))
-    exact List.ne_nil_of_mem there
+  have public_ : (r.and (recordsSeen seen items)).linkLog = (m.linkLog.drop n ++ past).map .of ++
+      (.normal own :: later).map .of := by
+    rw [c.records.linkLog, linkEventOf_eq setters, log, List.map_append]
+  obtain ⟨_, -, native⟩ := c.there.link_log_held
+  obtain ⟨_, runs, -⟩ := link_own6_from_rows native
+  rw [← List.take_append_drop n next.linkLog] at runs
+  obtain ⟨_, runs, -⟩ := ticks_left_out c.starts.ticks c.starts.late runs
+  rw [config, log] at runs
+  rw [public_, link, ← List.map_append] at record
+  obtain ⟨_, rfl, runs⟩ := runs_back runs record
+  rw [log] at setters
+  obtain ⟨x, has⟩ := List.exists_mem_of_ne_nil _ some_
+  obtain ⟨y, has, -⟩ := List.mem_map.mp ((shown _).mpr (List.mem_map_of_mem has))
   obtain ⟨q, q', ran, step, has⟩ := had_address runs (fun ev here => setters ev (by simp [here]))
-    (fun e here => normal e (split ▸ by simp [here])) has
-  refine ⟨(m.linkLog.drop n ++ past).map .of, ?_, .of q, ?_, refused_cools step has four asked told device⟩
-  · rw [c.records.linkLog, linkEventOf_eq (log ▸ setters), log, List.map_append]
-    exact List.prefix_append ..
-  · rw [c.holds.link, c.ordered.valid.follows.base] at *
-    exact runs_of (fun ev here => setters ev (List.mem_append_left _ here)) ran
+    (fun e here => normal e (split ▸ by simp [here])) (List.ne_nil_of_mem has)
+  obtain ⟨til, cools⟩ := refused_cools step has four asked told device
+  rw [public_]
+  refine LookupLost.more (fun x record => ?_) _
+  rw [link] at record ⊢
+  have failed := cooled_hop (runs_of (fun ev here => setters ev (List.mem_append_left _ here)) ran)
+    (fun why frame here => ?_) cools
+  · obtain ⟨_, rfl, again⟩ := runs_back ran record
+    exact { failed with told := failed.told.imp_left (linkConfigRuns_agree ran again).2.owedUp_perm.mem_iff.mp }
+  · have here : .rule (.deviceRefusedOwn why frame) ∈ (r.and (recordsSeen seen items)).linkLog :=
+      public_ ▸ List.mem_append_left _ here
+    exact (List.mem_append.mp here).elim (c.stood.with_.made.refused why frame)
+      (run_refusedOwn reached c.ordered.valid c.there items why frame)
 
 /-- **Only a poll has a segment put off or lost.** -/
 private theorem refuses_none (saw : call.Saw m next seen) (noPoll : call.isPoll = false) (nm : Nat)
@@ -172,7 +185,7 @@ theorem CallRan.lostPlaced (c : CallRan o s n call m next seen entries calls ite
     TcpLayerTopJoin.project_append] at here
   rcases List.mem_append.mp here with old | new
   · obtain ⟨hop, ⟨e, there, asked⟩, cooled⟩ := placed nm pair tx more old
-    exact ⟨hop, ⟨e, List.mem_append_left _ there, asked⟩, fun v4 => (cooled v4).imp_right (·.mono _)⟩
+    exact ⟨hop, ⟨e, List.mem_append_left _ there, asked⟩, fun v4 => (cooled v4).more _⟩
   cases polls : call.isPoll with
   | false => exact (refuses_none c.saw polls _ _ _ _ _ _ new).elim
   | true =>
@@ -182,7 +195,7 @@ theorem CallRan.lostPlaced (c : CallRan o s n call m next seen entries calls ite
     · obtain ⟨e, there, asked⟩ := ip
       exact ⟨e, List.mem_append_right _ there, c.stood.with_.holds.ip ▸ asked⟩
     · obtain ⟨some_, four⟩ := asked_with_address c kept.addressing ip v4
-      exact ⟨four, refused_in_poll c kept.linkNormal four some_ link⟩
+      exact refused_in_poll c kept.linkNormal four some_ link
 
 #print axioms CallRan.lostPlaced
 
