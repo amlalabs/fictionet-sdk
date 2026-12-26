@@ -27,7 +27,7 @@ theorem Unsendable.of_same {s s' : ArrayLink} {now : U64} {row : nd.Neighbour6} 
   obtain ⟨wants, source, untested, spaced⟩ := unsendable
   refine ⟨wants, ?_, ?_, ?_⟩
   · simpa only [nd.Nd.assigned_source, nd.Nd.owned, own, len] using source
-  · simpa only [nd.Nd.has_tentative, own, len] using untested
+  · simpa only [nd.Nd.has_tentative, nd.Nd.owned, own, len] using untested
   · simpa only [discovery.Link.ns_ready, retrans] using spaced
 
 /-- The effect relation of `discovery::Link::unsendable6` on row `row` at `place`. -/
