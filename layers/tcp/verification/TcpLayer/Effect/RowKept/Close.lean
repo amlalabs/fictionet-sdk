@@ -200,7 +200,8 @@ def TcpRowKept.listensLeaf (a b : Expr) : MetaM (Option Expr) := do
     return some (← withLocalDeclD `h (← listens a) fun h => do
       mkLambdaFVars #[h] (← mkExpectedTypeHint h (← listens b)))
   let .const state _ := x | return none
-  if !(← isConstructor state) || state == listen.constName! then return none
+  let some (.ctorInfo _) := (← getEnv).find? state | return none
+  if state == listen.constName! then return none
   return some (← withLocalDeclD `h (← listens a) fun h => do
     mkLambdaFVars #[h] (← mkNoConfusion (← listens b) (← mkExpectedTypeHint h (← mkEq x listen))))
 
