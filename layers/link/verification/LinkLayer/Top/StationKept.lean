@@ -20,7 +20,7 @@ theorem StationLater.trans {a b c : ArrayLink} (first : StationLater a b) (next 
 
 /-- Every step keeps both. -/
 theorem stationKeeper (start : ArrayLink) : Keeper (StationLater start) :=
-  (heldKeeper (R := (·.address = start.address)) fun same old => (congrArg (·.1.2.2) same).trans old).both
+  (heldKeeper (R := (·.address = start.address)) fun same old => (congrArg (·.1.2.2.2) same).trans old).both
     (clockKeeper (R := (start.now.val ≤ ·.val)) fun on old => old.trans on.not_back)
 
 end LinkLayerTop

@@ -61,6 +61,7 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
     (hLinkDue : iface2.stack.link_due = core.num.U64.MAX)
     (hLastLe : iface2.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (hTurnFirst : iface2.stack.turn = .First)
+    (lookups : iface2.stack.lookups = .Last)
     (hIcmp : iface2.stack.ip.host.icmp.len = 0#usize)
     (hR4 : iface2.stack.ip.host.routes4_len = 0#usize)
     (hR6 : iface2.stack.ip.host.routes6_len = 0#usize)
@@ -83,7 +84,7 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
         borrowUdpSockMem iface2 iface2.now ⟨[], none⟩ sPull true true =
         ok (.SocketStateChanged, iface3, ⟨[], none⟩, s₇) ∧
       s₇.udp = sPull.udp := by
-  obtain ⟨link', _, _, hLowerDrain⟩ := borrow_lower_drain_idle iface2.stack iface2.now
+  obtain ⟨link', _, hLinkShape, hLowerDrain⟩ := borrow_lower_drain_idle iface2.stack iface2.now
     ⟨[], none⟩ true hLinkOwed hLinkDue hLastLe hIcmp hR4 hR6 hReasm hWant hPmtu4 hPmtu6
   let iface3 : iface.InterfaceOf R MB := { iface2 with stack := { iface2.stack with link := link' } }
   let sReady : AppBorrowSockets := { sPull with tcp := { sPull.tcp with now := iface2.stack.last_now } }
@@ -157,21 +158,22 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
       rw [ite_eq_right (by decide)])
   have hRound : egressRound true true false bareIpLoopbackDevice iface2.now borrowTcpSocketsMemory
       borrowUdpSockMem ⟨iface3, ⟨[], none⟩, sPull⟩ true =
-      ok (.stop ⟨iface3, ⟨[], none⟩, sAfterTcp⟩ true false) := by
+      ok (.stop ⟨iface3, ⟨[], none⟩, sAfterTcp⟩ true (.quiet false)) := by
     unfold egressRound egressRoundBody
     simp only [StackEffect.last_now_eq]
     apply thenOk (a := iface3.stack.last_now) rfl
     apply thenOk (a := true) (by rw [ite_eq_right (by decide)]; exact hDueReady)
     apply thenOk2 (a := sPull.udp) (b := false) rfl
     rw [ite_eq_left (by decide)]
-    have owes : StackEffect.owesNow iface3.stack = false :=
-      StackEffect.owesNow_empty hIcmp (by rcases hLinkShape with rfl | ⟨_, rfl⟩ <;> exact hLinkUp)
-    exact thenOk hTurn (by simp [StackEffect.goesOn, owes])
+    exact thenOk hTurn rfl
+  have owes : StackEffect.owesNow iface3.stack = false :=
+    StackEffect.owesNow_empty hIcmp (by rcases hLinkShape with rfl | ⟨_, rfl⟩ <;> exact hLinkUp)
   have hEgressUntil := egress_phase_of_run (driver := bareIpLoopbackDevice) (now := iface2.now)
     (tcp := borrowTcpSocketsMemory) (udp := borrowUdpSockMem)
     (isIp := true) (udpEmpty := true) (tcpIdle := false)
     (start := ⟨iface2, ⟨[], none⟩, sPull⟩) (before := true)
-    (.ready hLowerDrain (.stop hRound))
+    ⟨_, _, _, .ready hLowerDrain (.stop hRound),
+      thenOk (StackEffect.quiet_unasked (s := iface3) lookups owes _) rfl⟩
   let s₇ : AppBorrowSockets :=
     { sAfterTcp with
       tcp := { sAfterTcp.tcp with
@@ -386,7 +388,7 @@ theorem borrowed_udp_loopback_poll2_ingress
       p1.generationEq p1.tcpRepOwed rfl p1.udpSendErr hQEmptyLen rfl
   obtain ⟨iface3, s₇, hFinishCycle, hUdpEq7⟩ :=
     borrow_poll2_finish_cycle iface2 sPull p1.linkOwedLen p1.linkOwedUpLen p1.stackLinkDue p1.lastNowLeMax
-      p1.turnFirst p1.ipIcmpLen p1.ipRoutes4Len p1.ipRoutes6Len p1.ipHasPmtu4 p1.ipHasPmtu6
+      p1.turnFirst p1.lookups p1.ipIcmpLen p1.ipRoutes4Len p1.ipRoutes6Len p1.ipHasPmtu4 p1.ipHasPmtu6
       p1.ipWantWake p1.ipReasmEarliest p1.tcpRows p1.tcpOwedLen p1.tcpDefMask
       p1.tcpPrep p1.tcpDueAt p1.tcpInput p1.tcpPending p1.tcpCalled p1.tcpReported p1.tcpRoomGiven
   have hPoll2 : iface.InterfaceOf.poll bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem

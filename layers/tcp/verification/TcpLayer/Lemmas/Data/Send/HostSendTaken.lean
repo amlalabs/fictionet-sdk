@@ -691,6 +691,8 @@ theorem send_written_live_step
         (fun r => r.of_silent_one (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun h => by rw [hrow'_eq] at h; exact h) rfl hlogE
           (TcpLayerTopDataRfc.isDataUserEntry_event?_none hent_du))
+        (expiry := fun expiry => TcpLayerTopRowsInvPlusSteps.expiry_of_dataUser expiry hent_du
+          (by rw [hrow'_eq]) (by rw [hrow'_eq]) hlogE rfl)
     exact key _ (ite_eq_left hid')
   exact ⟨[ev], rfl,
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,

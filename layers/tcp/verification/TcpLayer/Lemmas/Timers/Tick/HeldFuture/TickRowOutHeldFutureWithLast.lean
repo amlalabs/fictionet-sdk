@@ -454,6 +454,15 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           (by rw [← hnow]; exact hRel.clock_inv.host_time_le) matched.in_names inc
           (by rw [oldLast]; exact List.mem_append_right _ List.mem_cons_self)) o origin
     exact lastRec.of_snoc
+      (expiry := fun _ => .of_not_silent (fun silent => by
+        have added := TcpLayerTopTimersTickEcnRfc.entries_extendLast inc release
+        have prior := silent.of_extension added rfl (TcpLayerSynExpiry.activeOpen_frame added rfl)
+        have last : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [oldLast]; simp
+        obtain ⟨other, lastOther, matched, _⟩ := ((hRows.slot_wf at_ row hslot).connected hft).matched
+        obtain rfl : inc = other := Option.some.inj (last.symm.trans lastOther)
+        obtain ⟨_, _, _, trace⟩ := (hR.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? last)
+        have state := TcpLayerTopRowsInvPlus.synSent_of_silent hft trace.1 matched.phase_eq prior
+        exact Bool.noConfusion (((lastRec.snoc_last).2.1.syn_sent state).hold_clear.symm.trans held.1.timer_held)))
       (fun old => rowRecords_of_held_future (hheld := held.1.timer_held) old hnow_le held.1.no_outstanding hk_row hr2eq
         (tick_ack_cases hack_s) hrow1
         held.2 (fun hfar => by

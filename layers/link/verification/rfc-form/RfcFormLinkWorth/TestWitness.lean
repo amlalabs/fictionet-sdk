@@ -218,13 +218,8 @@ theorem step_inv (hc : TestCfg c) {q q' : State} {e : Ev} (hi : Inv c q)
     have hmt := latched hm (pre_of hc hi htime)
     left
     cases claim with
-    | peer _ =>
+    | peer _ | send _ =>
       rcases hrem with ⟨en, -, -, -, -, rfl⟩ | ⟨-, -, rfl⟩ <;> exact hmt
-    | send _ =>
-      rcases hrem with ⟨en, -, -, -, -, rfl⟩ | ⟨en, -, -, -, hq⟩ | ⟨-, -, rfl⟩
-      · exact hmt
-      · simp only at hq; subst hq; exact hmt
-      · exact hmt
     | router _ =>
       rcases hrem with ⟨en, -, -, -, hq⟩ | ⟨en, -, -, rfl⟩ | ⟨-, -, rfl⟩
       · simp only at hq; subst hq; exact hmt

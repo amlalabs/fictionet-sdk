@@ -124,7 +124,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
   have hsl_slot_eq : ss.val[atIdx.val]'hvl_slot = sl := rfl; rw [hsl_slot_eq] at hslot_ok
   have hinv_eff := hinv.with_now heff_ge heff_lt
   obtain ⟨ss0, bs0, hsl0⟩ := hreasm.wf.memSlices
-  obtain ⟨hss0, hbs0, hcnt_le, hblen, hswfs, hheld_m, huniq⟩ := hsl0
+  obtain ⟨hss0, hbs0, hcnt_le, hblen, hswfs, hheld_m, huniq, hturns⟩ := hsl0
   have hss0_eq : ss0 = ss := Result.ok_injective (hss0.symm.trans hss); subst ss0
   have hbs0_eq : bs0 = bs := Result.ok_injective (hbs0.symm.trans hbs); subst bs0
   have hhold_ne : s.reasm.holding.val ≠ atIdx.val := by
@@ -141,7 +141,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
   obtain ⟨r1', hfwf⟩ :=
     reasm_free_wf_spec (ipMem R MB) s.reasm atIdx hreasm.wf.laws hreasm.wf.dataMaxBound
       hreasm.wf.dataMaxAligned hreasm.wf.holdingBound hat hhold_ne
-      ⟨ss, bs, hss, hbs, hcnt_le, hblen, hswfs, fun i hi _ => hheld_m i hi, huniq⟩
+      ⟨ss, bs, hss, hbs, hcnt_le, hblen, hswfs, fun i hi _ => hheld_m i hi, huniq, hturns⟩
   have hr1_eq : r1' = r1 := Result.ok_injective (hfwf.ok_eq.symm.trans hfree_ok); subst r1'
   obtain ⟨ss1, bs1, hsl1⟩ := hfwf.wf.memSlices
   obtain ⟨_, _, _, hss1_set, _⟩ := hfwf.slices_after ss bs ss1 bs1 hss hbs hsl1.slots_ref hsl1.memory_ref
@@ -638,7 +638,5 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
       owe_size := fun _ h => (nomatch h), slots_free := hslices }⟩
 
 end NativePrepareExpire4
-
-#print axioms ipNativeEvolvedInv_end_slot4_of_noBcastTie
 
 end StackGlue.Poll

@@ -166,15 +166,8 @@ theorem step_back {c : _root_.Link.Calls.Config}
     obtain ⟨m, hstep⟩ := hstep
     have hb := hstep.body
     cases cl with
-    | peer =>
+    | peer | send =>
       rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
-      · obtain rfl : t = T := hT'
-        exact (back_setEntry hk a none false).trans (by back_same)
-      · back_same
-    | send =>
-      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
-      · obtain rfl : t = T := hT'
-        exact (back_setEntry hk a none false).trans (by back_same)
       · obtain rfl : t = T := hT'
         exact (back_setEntry hk a none false).trans (by back_same)
       · back_same

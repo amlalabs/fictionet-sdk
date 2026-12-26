@@ -27,10 +27,7 @@ theorem ipEvolvedStep_reasm_entry
     exact entries
   | routed e now sg4 sg6 =>
     obtain ⟨_, nonConfig, _, _, _, q, took, rfl⟩ := step
-    have native : Whole.HostStepAnyIds4 (.fixed (hostConfigWithStatic (s.hostConfig c) sg4 sg6))
-        RfcFormIpReading.ipHostChoices s.q e q :=
-      took.toAny.host (H := .fixed _) nonConfig
-    have entries := hostStep_reasm_entry native
+    have entries := hostStep_reasm_entry (took.toAny.hostFixed nonConfig)
     exact entries
   | taken e lookup address sg4 sg6 =>
     obtain ⟨_, nonConfig, _, _, _, _, q, took, rfl⟩ := step
@@ -40,7 +37,7 @@ theorem ipEvolvedStep_reasm_entry
       have kept := takenStep_error_reasm error one
       exact fun _ held => .inl (kept _ held)
     | false =>
-      have entries := hostStep_reasm_entry ((took.plain error).toAny.host (H := .fixed _) nonConfig)
+      have entries := hostStep_reasm_entry ((took.plain error).toAny.hostFixed nonConfig)
       exact entries
   | setting _ =>
     intro kr held
@@ -108,17 +105,14 @@ theorem ipEvolvedStep_v6_transport_origin
     exact origin made
   | routed e now sg4 sg6 =>
     obtain ⟨_, nonConfig, _, _, _, q, took, rfl⟩ := step
-    have native : Whole.HostStepAnyIds4 (.fixed (hostConfigWithStatic (s.hostConfig c) sg4 sg6))
-        RfcFormIpReading.ipHostChoices s.q e q :=
-      took.toAny.host (H := .fixed _) nonConfig
-    have origin := hostStep_v6_transport_origin native (pr' := pr) source
+    have origin := hostStep_v6_transport_origin (took.toAny.hostFixed nonConfig) (pr' := pr) source
     exact origin made
   | taken e lookup address sg4 sg6 =>
     obtain ⟨_, nonConfig, _, _, _, _, q, took, rfl⟩ := step
     cases error : sendsError6 e with
     | true => cases e <;> first | (cases error; done) | cases made
     | false =>
-      have origin := hostStep_v6_transport_origin ((took.plain error).toAny.host (H := .fixed _) nonConfig)
+      have origin := hostStep_v6_transport_origin ((took.plain error).toAny.hostFixed nonConfig)
         (pr' := pr) source
       exact origin made
   | routedWrap4 _ _ _ _ _ =>
@@ -198,8 +192,5 @@ theorem IpEvolvedRel.v6_transport_from_below
     {a b : U128} (v6 : dg.endpoints = .V6 a b) :
     ∃ bytes mc, (Ev.below (ToIp.Packet (.Ipv6 bytes mc)) : IpEv) ∈ h :=
   ipNativeEvolved_kept_v6_transport_from_below (ipNativeEvolved_kept_of_evolved rel.kept) handed v6
-
-#print axioms IpNativeEvolvedRel.v6_transport_from_below
-#print axioms IpEvolvedRel.v6_transport_from_below
 
 end StackGlue.Poll

@@ -4,7 +4,7 @@ import LinkLayer.Effect.Constants
 
 The length of an Ethernet header, what an unused row of the ARP table holds,
 the places of the router list, the least MTU that carries IPv6 and the default
-room for directed broadcasts. -/
+room for directed broadcasts and for notices to IP. -/
 
 open Aeneas Aeneas.Std
 open fictionet_layer_link
@@ -16,6 +16,10 @@ namespace LinkConstants
 /-- By default a link has room for four directed broadcasts. -/
 theorem default_addresses : memory.Config.DEFAULT.addresses = 4#usize := by
   rw [LinkEffect.default_config_eq, LinkEffect.addresses_eq]
+
+/-- By default a link has room for notices to IP. -/
+theorem default_notices : 0 < memory.Config.DEFAULT.upward_notices.val := by
+  rw [LinkEffect.default_config_eq, LinkEffect.owed_up_eq]; decide
 
 /-- An Ethernet header is 14 octets long. -/
 theorem header_val : HEADER.val = 14 := by rw [LinkEffect.header_eq]; rfl

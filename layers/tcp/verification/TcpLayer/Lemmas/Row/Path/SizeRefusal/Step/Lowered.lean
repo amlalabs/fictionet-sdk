@@ -438,6 +438,7 @@ theorem size_refusal_send_lowered_step
   have hRec'' : RecordsInv deviceMtu laws s'' cs' :=
     recordsInv_after step hRowsP.2 newRecords orphanStep retryStep
       (fun _ => .of_open (by rw [rowShape]; exact selectedLive))
+      (expiry := expiry_after_size step nextPending nextRoom (by rw [rowShape]) (by rw [rowShape]))
   -- the host queue
   have owedLog := sizeCalls_owed nm inc.pair t limit.val tx more current (l ++ es)
   have reportLog := sizeCalls_reports nm inc.pair t limit.val tx more current (l ++ es)

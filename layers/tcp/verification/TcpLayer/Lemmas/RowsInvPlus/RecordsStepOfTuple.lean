@@ -17,12 +17,16 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Inv.TopInv.SynExpiry
 import TcpLayer.Inv.PathRetry.RowRetry
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.Over
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Challenge.Count
+import TcpLayer.Lemmas.Close.Call.Observers
+import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Frame.Host
+import TcpLayer.Lemmas.Handshake.StatusSet.Observers
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Row.Reads.Frame.OfStates
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
@@ -77,6 +81,106 @@ def RowRecords (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type}
   RowRecovery row inc ∧ TcpLayerTopRowReads.RowReads deviceMtu row inc ∧
     TcpLayerTopRowPath.RowPathCong deviceMtu row inc ∧ TcpLayerTopRowSack.RowSackCong lwE row inc
 
+/-- A live silent SYN row reads its timer against the last incarnation. -/
+abbrev LastExpiry {B E : Type} (row : conn.Conn B E) (L : List (Inc Msg)) : Prop :=
+  ∀ inc, L.getLast? = some inc → TcpLayerSynExpiry.Row row inc
+
+theorem LastExpiry.snoc {B E : Type} {row : conn.Conn B E} {L : List (Inc Msg)} {inc : Inc Msg}
+    (expiry : TcpLayerSynExpiry.Row row inc) : LastExpiry row (L ++ [inc]) := by
+  intro other last
+  have same : inc = other := Option.some.inj (by simpa using last)
+  exact same ▸ expiry
+
+theorem LastExpiry.frame {B E : Type} {row next : conn.Conn B E} {L : List (Inc Msg)}
+    (expiry : LastExpiry row L) (state : next.incarnation.state = row.incarnation.state)
+    (timer : next.incarnation.timers.retransmit = row.incarnation.timers.retransmit) :
+    LastExpiry next L :=
+  fun inc last => (expiry inc last).frame rfl rfl state timer
+
+theorem LastExpiry.of_not_four {B E : Type} {row : conn.Conn B E} {L : List (Inc Msg)}
+    (gone : ¬ HasFourTuple row.state) : LastExpiry row L := by
+  intro inc last
+  unfold TcpLayerSynExpiry.Row
+  intro _ closed listening
+  exact (gone (by cases state : row.state <;> simp_all [HasFourTuple])).elim
+
+/-- Without the peer's SYN, a live row is still in SYN-SENT. -/
+theorem synSent_of_peer_missing {B E : Type} {row : conn.Conn B E} {inc : Inc Msg}
+    (four : HasFourTuple row.state) (phaseRead : phase inc.agreed inc.proto = rowPhase row)
+    (peer : peerSyn inc.proto = none) : row.state = .SynSent := by
+  have early : rowPhase row = .start ∨ rowPhase row = .synSent := by
+    rw [← phaseRead]
+    simp only [phase, established, peer, Option.isSome_none, Bool.false_and, Bool.or_self,
+      Bool.false_eq_true, ↓reduceIte]
+    split <;> simp
+  cases st : row.state <;> simp [HasFourTuple, st, rowPhase] at four early ⊢
+
+theorem synSent_of_silent {B E : Type} {row : conn.Conn B E} {inc : Inc Msg}
+    (four : HasFourTuple row.state) (shape : ShapeOk (entries inc.log))
+    (phaseRead : phase inc.agreed inc.proto = rowPhase row)
+    (silent : TcpLayerSynExpiry.SilentDial inc) : row.state = .SynSent :=
+  synSent_of_peer_missing four phaseRead (silent.peerSyn_none shape)
+
+macro "expiry_frame_fact" : tactic =>
+  `(tactic|
+    first
+    | rfl
+    | assumption
+    | solve_by_elim (maxDepth := 2)
+    | exact TcpLayerTopFrame.appendOwn_entries _ _
+    | (solve | simp [TcpLayerSynExpiry.Arm, TcpLayerTopFrame.appendOwn_entries, entries])
+    | (solve | simp_all only [conn.Conn.state, conn.Conn.timers])
+    | (solve | rw [TcpLayerTopCloseCall.rtoAfter_snoc_close])
+    | (solve | rw [List.append_assoc] <;> assumption)
+    | (solve | rw [TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral] <;>
+        simp [Entry.event?])
+    | (apply TcpLayerSynExpiry.activeOpen_frame
+       · first | assumption | exact TcpLayerTopFrame.appendOwn_entries _ _
+       · simp [lastCall, entries])
+    | (rw [TcpLayerTopHandshakeStatusSet.rtoAfter_snoc_user]; first | assumption | decide))
+
+elab "expiry_kept_frame" : tactic =>
+  TcpLayerTopInv.FlightKept.fromHypotheses #[
+    fun h => `(tactic| exact $h),
+    fun h => `(tactic| exact ($h).expiry),
+    fun h => `(tactic| exact LastExpiry.frame $h (by expiry_frame_fact) (by expiry_frame_fact)),
+    fun h => `(tactic| exact LastExpiry.frame ($h).expiry (by expiry_frame_fact) (by expiry_frame_fact)),
+    fun h => `(tactic| exact TcpLayerSynExpiry.Row.frame $h
+      (by expiry_frame_fact) (by expiry_frame_fact) (by expiry_frame_fact) (by expiry_frame_fact)),
+    fun h => `(tactic| exact ($h).expiry _ (by expiry_frame_fact)),
+    fun h => `(tactic| exact TcpLayerSynExpiry.Row.frame (($h).expiry _ (by expiry_frame_fact))
+      (by expiry_frame_fact) (by expiry_frame_fact) (by expiry_frame_fact) (by expiry_frame_fact)),
+    fun h => `(tactic| apply TcpLayerSynExpiry.Row.frame_entries $h <;> expiry_frame_fact),
+    fun h => `(tactic| apply TcpLayerSynExpiry.Row.frame_entries (($h).expiry _ (by simp))
+      <;> expiry_frame_fact)]
+
+macro "expiry_kept_goal" : tactic =>
+  `(tactic|
+    first
+    | assumption
+    | exact LastExpiry.of_not_four (by assumption)
+    | exact TcpLayerSynExpiry.Row.of_not_silent (by assumption)
+    | exact TcpLayerSynExpiry.Row.of_not_silent (TcpLayerSynExpiry.not_silent_of_received (by assumption))
+    | exact TcpLayerSynExpiry.Row.of_not_silent (TcpLayerSynExpiry.not_silent_of_appended_receive (by assumption))
+    | (apply TcpLayerSynExpiry.Row.of_not_silent
+       apply TcpLayerSynExpiry.not_silent_of_received
+       first
+       | assumption
+       | (rw [TcpLayerTopFrame.appendOwn_entries]; exact List.mem_append_right _ (by simp [entries]))
+       | (apply List.mem_append_right; simp [entries]))
+    | expiry_kept_frame)
+
+macro "expiry_kept_direct" : tactic =>
+  `(tactic|
+    first
+    | expiry_kept_goal
+    | (intro old; expiry_kept_goal)
+    | (intro inc last; expiry_kept_goal)
+    | (intro old inc last; expiry_kept_goal))
+
+macro "expiry_kept" : tactic =>
+  `(tactic| first | expiry_kept_direct | (subst_vars; expiry_kept_direct))
+
 /-- The live row records and orphan deadline against the last log of `L`. -/
 structure LastRecords (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -87,6 +191,7 @@ structure LastRecords (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type}
   keeps the table, SND.UNA, SND.MAX, the sent FIN, the MSS and the log leaves
   this clause to its default. -/
   retry : RowRetry lwE row L := by retry_kept
+  expiry : LastExpiry row L := by expiry_kept
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -347,7 +452,7 @@ theorem LastRecords.of_not_four {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
     (h : ¬ HasFourTuple row.state) : LastRecords deviceMtu lwE row L :=
   ⟨fun _ _ => rowRecords_of_not_four h,
     OrphanDeadlineRead.of_noClosingTimer (Or.inl (fun state => h (by rw [state]; trivial))),
-    RowRetry.of_not_four h⟩
+    RowRetry.of_not_four h, LastExpiry.of_not_four h⟩
 
 theorem LastRecords.of_closed {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
     (h : row.state = .Closed) : LastRecords deviceMtu lwE row L :=
@@ -365,20 +470,23 @@ theorem LastRecords.snoc_last {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {i
 theorem LastRecords.snoc {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     (h : RowRecords deviceMtu lwE row inc)
     (arming : row.orphaned = true → row.state = .FinWait2 → OrphanDeadlineMatches row inc)
-    (retry : RowRetry lwE row (init ++ [inc]) := by retry_kept) :
+    (retry : RowRetry lwE row (init ++ [inc]) := by retry_kept)
+    (expiry : TcpLayerSynExpiry.Row row inc := by expiry_kept) :
     LastRecords deviceMtu lwE row (init ++ [inc]) := by
   have same (inc0 : Inc Msg) (last : (init ++ [inc]).getLast? = some inc0) : inc = inc0 :=
     Option.some.inj (by simpa using last)
-  exact ⟨fun inc0 last => same inc0 last ▸ h, fun inc0 last => same inc0 last ▸ arming, retry⟩
+  exact ⟨fun inc0 last => same inc0 last ▸ h, fun inc0 last => same inc0 last ▸ arming, retry, LastExpiry.snoc expiry⟩
 
 /-- Carry the row records and orphan deadline across a replacement of the last log. -/
 theorem LastRecords.of_snoc {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)}
     {inc inc' : Inc Msg} (h : LastRecords deviceMtu lwE row (init ++ [inc]))
     (hnew : RowRecords deviceMtu lwE row inc → RowRecords deviceMtu lwE row' inc')
     (arming : OrphanDeadlineStep row row' inc inc')
-    (retry : RowRetry lwE row (init ++ [inc]) → RowRetry lwE row' (init ++ [inc']) := by retry_kept) :
+    (retry : RowRetry lwE row (init ++ [inc]) → RowRetry lwE row' (init ++ [inc']) := by retry_kept)
+    (expiry : TcpLayerSynExpiry.Row row inc → TcpLayerSynExpiry.Row row' inc' := by expiry_kept) :
     LastRecords deviceMtu lwE row' (init ++ [inc']) :=
   LastRecords.snoc (hnew h.snoc_last) (arming (h.orphan_deadline inc (by simp))) (retry h.retry)
+    (expiry (h.expiry inc (by simp)))
 
 /-- **The kit for a step that keeps the record.** -/
 theorem LastRecords.of_kept {row row' : conn.Conn Bf Rn} {L : List (Inc Msg)}
@@ -387,9 +495,10 @@ theorem LastRecords.of_kept {row row' : conn.Conn Bf Rn} {L : List (Inc Msg)}
     (arming : OrphanDeadlineRead L row → OrphanDeadlineRead L row' := by
       intro read
       exact read.of_frame rfl rfl rfl rfl)
-    (retry : RowRetry lwE row L → RowRetry lwE row' L := by retry_kept) :
+    (retry : RowRetry lwE row L → RowRetry lwE row' L := by retry_kept)
+    (expiry : LastExpiry row L → LastExpiry row' L := by expiry_kept) :
     LastRecords deviceMtu lwE row' L :=
-  ⟨fun inc last => hnew inc last (h.last inc last), arming h.orphan_deadline, retry h.retry⟩
+  ⟨fun inc last => hnew inc last (h.last inc last), arming h.orphan_deadline, retry h.retry, expiry h.expiry⟩
 
 end
 
@@ -404,14 +513,15 @@ theorem recordsInv_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
     (retry : RowRetry (runsLaw laws) row (init ++ [inc]) →
       RowRetry (runsLaw laws) row' (init ++ [inc2]) := by retry_kept)
     (ends : RowEnd (bufLaw laws) row (init ++ [inc]) →
-      RowEnd (bufLaw laws) row' (init ++ [inc2]) := by row_end_kept) :
+      RowEnd (bufLaw laws) row' (init ++ [inc2]) := by row_end_kept)
+    (expiry : TcpLayerSynExpiry.Row row inc → TcpLayerSynExpiry.Row row' inc2 := by expiry_kept) :
     RecordsInv deviceMtu laws s' cs' := by
   refine .of ?_ ?_ <;> intro i r0 slot <;>
     rcases TcpLayerTopFrameHost.slot_after H i r0 slot with ⟨rfl, rfl⟩ | ⟨hi, before⟩
   · have old := hold.records _ row H.slot
     rw [H.cs_nm] at old
     rw [TcpLayerTopFrameHost.recordId_eq H, H.cs'_nm]
-    exact old.of_snoc (fun _ => hnew) arming retry
+    exact old.of_snoc (fun _ => hnew) arming retry expiry
   · rw [H.cs'_other _ (TcpLayerTopFrameHost.other_id_ne i r0 hi)]
     exact hold.records i r0 before
   · have old := hold.ends _ row H.slot

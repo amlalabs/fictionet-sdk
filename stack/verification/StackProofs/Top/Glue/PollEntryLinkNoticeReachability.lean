@@ -69,6 +69,7 @@ private theorem bareIpNotices_step {c : Config}
     exact { h with }
   | ns _ _ _ _ _ _ _ _ => obtain ⟨-, hf, -⟩ := st; rw [hBare] at hf; cases hf
   | nsUnsendable _ _ _ => obtain ⟨-, -, _, -, _, -, rfl⟩ := st; exact { h with }
+  | nsEnds _ target => obtain ⟨-, -, -, -, -, -, _, -, _, hc, -⟩ := st; rw [h.cacheNone target] at hc; cases hc
   | dadNs _ _ _ _ _ _ _ => obtain ⟨-, hf, -⟩ := st; rw [hBare] at hf; cases hf
   | dadEnd _ a =>
     obtain ⟨-, _, htest, -⟩ := st
@@ -111,13 +112,8 @@ private theorem bareIpNotices_step {c : Config}
   | evict _ claim a =>
     obtain ⟨-, -, -, -, _, -, hrem⟩ := st
     cases claim with
-    | peer _ =>
+    | peer _ | send _ =>
       rcases hrem with ⟨_, hc, -⟩ | ⟨-, hf, -⟩
-      · rw [h.cacheNone a] at hc; cases hc
-      · rw [h.failedNone a] at hf; cases hf
-    | send _ =>
-      rcases hrem with ⟨_, hc, -⟩ | ⟨_, hc, -⟩ | ⟨-, hf, -⟩
-      · rw [h.cacheNone a] at hc; cases hc
       · rw [h.cacheNone a] at hc; cases hc
       · rw [h.failedNone a] at hf; cases hf
     | router _ =>

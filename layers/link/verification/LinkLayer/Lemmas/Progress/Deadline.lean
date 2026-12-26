@@ -187,8 +187,7 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
     have hmiss := hstep.missed
     have hb := hstep.body
     cases cl with
-    | peer => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> (exact hmiss.mpr (Or.inl hm))
-    | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmiss.mpr (Or.inl hm)
+    | peer | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmiss.mpr (Or.inl hm)
     | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmiss.mpr (Or.inl hm)
   | retargetNa _ _ =>
     replace hstep := LinkStep.retargetNa_iff.mp hstep
@@ -629,8 +628,7 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
     have hmiss := hstep.missed
     have hb := hstep.body
     cases cl with
-    | peer => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> (exact hmiss.mpr (Or.inr hod))
-    | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmiss.mpr (Or.inr hod)
+    | peer | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmiss.mpr (Or.inr hod)
     | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmiss.mpr (Or.inr hod)
   | retargetNa _ _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at htime

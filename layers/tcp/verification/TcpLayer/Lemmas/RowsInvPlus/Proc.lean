@@ -174,8 +174,10 @@ theorem arrive_process_step_records
   rw [show slotRecordId at_ (TcpEffect.waitedRow row') = slotRecordId at_ row from hid, hcs'_nm]
   rw [hcs_nm] at last
   obtain ⟨records, deadline⟩ := hrecords last.snoc_last
+  obtain ⟨_, appended, _⟩ := burst
   exact TcpLayerTopRowsInvPlusPrepare.lastRecords_waited
-    (LastRecords.of_snoc last (fun _ => records) deadline hretry)
+    (LastRecords.of_snoc last (fun _ => records) deadline hretry
+      (expiry := fun _ => .of_not_silent (TcpLayerSynExpiry.not_silent_of_appended_receive appended)))
     (rows.syn_una_iss_sync at_ (TcpEffect.waitedRow row')
       (hslot.imp fun _ at_ => ⟨hs'_cnt.trans at_.1, at_.2.1, hs'_at⟩) (four_of_live hst'_cl hst'_lis)).1
 

@@ -21,13 +21,13 @@ variable {medium : Medium} {mtu : U32} {c₀ : _root_.Link.Calls.Config}
   {Behind : ArrayLink → U64 → List LinkConfigEv → LinkCrossed → Prop}
 
 /-- With its limit taken away the link is one that calls lead to as well. -/
-private theorem Settled.unlimited {mtu : U32} {room : Usize} {s : ArrayLink} (settled : Settled mtu room s) :
-    LinkCalled room True (unboundedReceive s) :=
+private theorem Settled.unlimited {mtu : U32} {config : memory.Config} {s : ArrayLink} (settled : Settled mtu config s) :
+    LinkCalled config True (unboundedReceive s) :=
   settled.called.set_receive_limit (limit := core.num.Usize.MAX) rfl
 
 /-- `arrive` returns for every frame, longer than the limit or not. -/
-private theorem Kind.arrive_returns (kind : Kind medium mtu c₀ Base Behind) {room limit : Usize} {s : ArrayLink}
-    {l : List LinkConfigEv} {h : LinkCrossed} (rel : related Base mtu room limit s l h) (now : U64)
+private theorem Kind.arrive_returns (kind : Kind medium mtu c₀ Base Behind) {config : memory.Config} {limit : Usize} {s : ArrayLink}
+    {l : List LinkConfigEv} {h : LinkCrossed} (rel : related Base mtu config limit s l h) (now : U64)
     (frame : Received) : ∃ res, linkTakes.arrive s now frame = ok res := by
   by_cases fits : frame.bytes.length ≤ limit.val
   · obtain ⟨answer, s', ran, _⟩ := (kind.meets_limited limit).arrive now frame rel fits
@@ -37,8 +37,8 @@ private theorem Kind.arrive_returns (kind : Kind medium mtu c₀ Base Behind) {r
 
 theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory.Config)
     (four : config.addresses.val ≤ 4) :
-    Settings shipped config medium mtu (related Base mtu config.addresses)
-      (ahead Behind mtu config.addresses) where
+    Settings c₀ shipped config medium mtu (related Base mtu config)
+      (ahead Behind mtu config) where
   here := kind.at_clock
   later := by
     intro limit s t l h now rel le cap
@@ -77,10 +77,10 @@ theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory
       (congrArg (·.1) (set_ipv4_broadcasts_settings own).2).trans rel.2.2.device_mtu⟩
   request := by
     intro limit s t l h request rel
-    obtain ⟨x, time, addresses, reports, ticks, ran, clock, one_time, early, on, after⟩ := kind.request request rel.1
+    obtain ⟨x, time, addresses, reports, events, ran, clock, starts, early, on, after⟩ := kind.request request rel.1
     obtain ⟨s', own, rfl, keeps⟩ := lift_link (call := (discovery.Link.request Mem · t request))
       (request_kept Mem t request) ran
-    exact ⟨s', time, addresses, reports, _, own, clock, justTime_of_only one_time (Nat.le_refl _), early, on, after,
+    exact ⟨s', time, addresses, reports, events, own, clock, starts, early, on, after,
       keeps.trans rel.2.1,
       rel.2.2.after (.request · own) fun K old => K.step old (request_step_kept own)⟩
   set_hardware_addr := by
@@ -106,7 +106,7 @@ theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory
     obtain ⟨merged, s', ran, learned⟩ := rel.2.2.called.learned t address mac
     obtain ⟨open_, keeps⟩ := unbounded_receive_learn_neighbour core.num.Usize.MAX ran
     have after := kind.learn rel.1 (s' := unboundedReceive s') open_
-    have settled : Settled mtu config.addresses s' :=
+    have settled : Settled mtu config s' :=
       ⟨.learn rel.2.2.called ran, (congrArg (·.1.1) (held_of_clockParts (learn_clockParts ran))).trans rel.2.2.device_mtu⟩
     refine ⟨merged, s', ran, learned, ?_⟩
     cases medium with

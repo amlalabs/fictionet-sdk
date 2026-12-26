@@ -67,7 +67,7 @@ private theorem ipNativeEvolvedAt_reconfig6_arrives
     show installedAssigned6 s1 six1 = assignedFrom six1 0 from post.whole] at hinv2
   obtain ⟨s3, hlower, hhost, hinv3⟩ := hinv2.lower_progress
   have hnow3 : s3.host.now = s.host.now := by rw [hhost]; exact hnow2
-  let e6' := ⟨assignedFrom six1 0, configuredCidrs six1⟩
+  let e6' : Addresses6 := ⟨assignedFrom six1 0, configuredCidrs six1⟩
   let gw6' := gatewayOf six1
   let now6 := core.cmp.impls.OrdU64.max (callNow now) s1.host.now
   let six' : Whole.Six := { v with held := v.assigned }
@@ -506,11 +506,5 @@ theorem ipNativeEvolvedRel_notice_address_of_six_len_zero
   ipNativeEvolvedRel_notice_address now r_ (sixFitBounds_of_six_len_zero hZero) rel
 
 end NativeNotices
-
-#print axioms ipNativeEvolvedRel_notice_failure
-#print axioms ipNativeEvolvedRel_notice_unreachable
-#print axioms ipNativeEvolvedRel_notice_parameters
-#print axioms ipNativeEvolvedRel_notice_address
-#print axioms ipNativeEvolvedRel_notice_address_of_six_len_zero
 
 end StackGlue.Poll

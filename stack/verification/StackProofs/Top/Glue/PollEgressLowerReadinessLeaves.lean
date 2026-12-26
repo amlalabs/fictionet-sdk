@@ -71,40 +71,14 @@ theorem prepare_link_keeps_ready {s mid : Stack R MB} {o : Option tx.LinkPlan}
 theorem prepare_ip_keeps_ready {s mid : Stack R MB} {o : Option tx.IpStep}
     (h : tx.Stack.prepare_ip s = ok (o, mid)) (hr : LowerStackReady s) :
     LowerStackReady mid ∧ mid.last_now = s.last_now := by
-  unfold tx.Stack.prepare_ip at h
-  obtain ⟨⟨oi, ip1⟩, hprep, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  have hip1 := ip_prepare_clock_le hprep hr.ipClock le_rfl
-  cases oi with
-  | none =>
-    cases (Library.ok_pair_inj h).2
-    exact ⟨⟨hr.linkDue, hr.linkClock, hip1⟩, rfl⟩
-  | some _ =>
-    obtain ⟨⟨sending, l1⟩, hhdr, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h
-    have hl1 : l1.now.val ≤ s.last_now.val := by rw [link_header_keeps_now hhdr]; exact hr.linkClock
-    obtain ⟨⟨l2, ip2, _⟩, hbranch, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h
-    have hbr : l2.now.val ≤ s.last_now.val ∧ ip2.host.now.val ≤ s.last_now.val := by
-      cases sending with
-      | Now _ =>
-        pop hbranch; pop hbranch
-        simp only [ok.injEq, Prod.mk.injEq] at hbranch
-        obtain ⟨rfl, rfl, -⟩ := hbranch; exact ⟨hl1, hip1⟩
-      | Later =>
-        obtain ⟨⟨_, l3⟩, hwr, hbranch⟩ := Library.bind_ok_inv hbranch
-        simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hbranch
-        obtain ⟨rfl, rfl, -⟩ := hbranch
-        exact ⟨link_want_retry_clock_le hwr hl1 le_rfl, hip1⟩
-      | Never _ =>
-        obtain ⟨ip3, huns, hbranch⟩ := Library.bind_ok_inv hbranch
-        simp only [ok.injEq, Prod.mk.injEq] at hbranch
-        obtain ⟨rfl, rfl, -⟩ := hbranch
-        exact ⟨hl1, by rw [ip_unsent_keeps_now huns]; exact hip1⟩
-    obtain ⟨s1, hsync, h⟩ := Library.bind_ok_inv h
-    cases (Library.ok_pair_inj h).2
-    obtain ⟨hr1, hn1⟩ := sync_link_due_keeps_ready hsync hbr.1 hbr.2
-    exact ⟨hr1, hn1⟩
+  obtain ⟨now, due⟩ := prepare_ip_keeps_due h hr.linkDue
+  obtain ⟨link, -⟩ := StackEffect.Tx.prepare_ip_link (P := (·.now.val ≤ s.last_now.val)) h hr.linkClock
+    (fun header => by rw [link_header_keeps_now header]; exact hr.linkClock)
+    (fun before asked => link_want_retry_clock_le asked before le_rfl)
+  have ip := StackEffect.Tx.prepare_ip_ip (P := (·.host.now.val ≤ s.last_now.val)) h
+    (fun prepared => ip_prepare_clock_le prepared hr.ipClock le_rfl)
+    fun before unsent => by rw [ip_unsent_keeps_now unsent]; exact before
+  exact ⟨⟨due, now ▸ link, now ▸ ip⟩, now⟩
 
 /-- `tx.Stack.prepare_lower_ip` preserves `LowerStackReady` and `last_now`. -/
 theorem prepare_lower_ip_keeps_ready {s mid : Stack R MB} {o : Option tx.LowerStep}
@@ -299,6 +273,21 @@ theorem prepare_tcp_ip_keeps_ready
   | later _ _ asked _ =>
     exact ⟨⟨hr.linkDue, hr.linkClock, by rw [ip_want_keeps_now asked]; exact hr.ipClock⟩, rfl⟩
 
+/-- The stack stays ready when the link is asked for a next hop, or the lookup is put off. -/
+private theorem asked_keeps_ready {st asked synced : Stack R MB} {link : ArrayLink} {hop : Option U64}
+    {now : U64} {request : fictionet_interface_packets.Frame U32}
+    (asks : StackEffect.Tx.ask st now request = ok asked)
+    (resolving : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem
+      asked.link request = ok (hop, link))
+    (sync : Stack.sync_link_due { asked with link } = ok synced)
+    (hr : LowerStackReady st) (hn : now.val ≤ st.last_now.val) :
+    LowerStackReady synced ∧ synced.last_now = st.last_now := by
+  have clock := StackEffect.Tx.ask_link (P := (·.now.val ≤ st.last_now.val)) asks hr.linkClock
+    fun _ want => link_want_clock_le want hr.linkClock hn
+  rw [← link_resolving_v6_keeps_now resolving] at clock
+  rw [StackEffect.Tx.ask_frame asks] at sync
+  exact sync_link_due_keeps_ready (s := { st with link, lookups := asked.lookups }) sync clock hr.ipClock
+
 /-- `tx.Stack.defer_tcp_eth` preserves `LowerStackReady` and `last_now` when
 invoked at `now ≤ st.last_now`. -/
 theorem defer_tcp_eth_keeps_ready
@@ -309,11 +298,9 @@ theorem defer_tcp_eth_keeps_ready
     (hr : LowerStackReady st) (hn : now.val ≤ st.last_now.val) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   cases StackEffect.Tx.DeferTcpEth.of_run h with
-  | @waits _ l2 _ _ _ _ hwant hres _ hsync _ =>
-    have hl2 : l2.now.val ≤ st.last_now.val := by
-      rw [link_resolving_v6_keeps_now hres]; exact link_want_clock_le hwant hr.linkClock hn
-    obtain ⟨hr1, hn1⟩ := sync_link_due_keeps_ready hsync hl2 hr.ipClock
-    exact ⟨⟨hr1.linkDue, hr1.linkClock, hr1.ipClock⟩, hn1⟩
+  | waits asks resolving _ sync _ =>
+    obtain ⟨ready, clock⟩ := asked_keeps_ready asks resolving sync hr hn
+    exact ⟨ready_turn ready, clock⟩
 
 /-- `tx.Stack.prepare_tcp_eth` preserves `LowerStackReady` and `last_now`. -/
 theorem prepare_tcp_eth_keeps_ready
@@ -476,11 +463,9 @@ theorem prepare_udp_unresolved_eth_keeps_ready
     (hr : LowerStackReady st) (hn : now.val ≤ st.last_now.val) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   cases StackEffect.Tx.DeferUdpEth.of_run h with
-  | @waits _ l2 _ _ _ _ hwant hres _ hsync _ =>
-    have hl2 : l2.now.val ≤ st.last_now.val := by
-      rw [link_resolving_v6_keeps_now hres]; exact link_want_clock_le hwant hr.linkClock hn
-    obtain ⟨hr1, hn1⟩ := sync_link_due_keeps_ready hsync hl2 hr.ipClock
-    exact ⟨⟨hr1.linkDue, hr1.linkClock, hr1.ipClock⟩, hn1⟩
+  | waits asks resolving _ sync _ =>
+    obtain ⟨ready, clock⟩ := asked_keeps_ready asks resolving sync hr hn
+    exact ⟨ready_turn ready, clock⟩
 
 /-- `tx.Stack.prepare_udp_eth` preserves `LowerStackReady` and `last_now`. -/
 theorem prepare_udp_eth_keeps_ready

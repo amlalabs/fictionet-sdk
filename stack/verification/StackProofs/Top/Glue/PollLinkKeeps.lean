@@ -37,7 +37,7 @@ structure LinkKeeps (P : U64 → ArrayLink → Prop) : Prop extends LinkSends P 
   arrive {s now frame answer s'} (before : P now s) (ran : linkTakes.arrive s now frame = ok (answer, s')) : P now s'
 
 /-- That calls lead to the link is such a fact. -/
-theorem linkCalled_keeps {places : Usize} {defers : Prop} : LinkKeeps fun _ => LinkCalled places defers :=
+theorem linkCalled_keeps {config : fictionet_layer_link.memory.Config} {defers : Prop} : LinkKeeps fun _ => LinkCalled config defers :=
   ⟨⟨⟨.want, .send_to, .wrap_resolved⟩, .advance, .pull, .prepare, .emit, .want_retry, .header, .wrap⟩, .arrive⟩
 
 end StackGlue.Poll

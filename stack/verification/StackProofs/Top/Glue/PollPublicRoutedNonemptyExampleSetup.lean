@@ -95,6 +95,7 @@ structure RoutedLoopbackReady (r0 r1 : routes.Route4) (s : Stack R0 MB0) : Prop 
   linkDue : Stack.sync_link_due s = ok s
   sixCurrent : s.ip.host.six.changes = s.generation
   turn : s.turn = .First
+  lookups : s.lookups = .Last
   clockBound : s.last_now ≤ facade.MAX_INSTANT_MS
   icmpEmpty : s.ip.host.icmp.len = 0#usize
   reassembly : s.ip.reasm.earliest = core.num.U64.MAX
@@ -164,6 +165,7 @@ structure RoutedConfigureInput (s : Stack R0 MB0) (link0 : LinkLayerState.ArrayL
   neighboursUsed : link0.neighbours_used = 0#usize
   ndEmpty : link0.nd.own_len = 0#usize
   turn : s.turn = .First
+  lookups : s.lookups = .Last
   reassembly : s.ip.reasm.earliest = core.num.U64.MAX
   resolution : s.ip.host.want_wake = core.num.U64.MAX
   noPmtu4 : s.ip.host.has_pmtu4 = false
@@ -452,6 +454,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
       simp [due, arpDue]
     sixCurrent := sixCurrent.symm
     turn := by change out.turn = _; rw [copyTurn]; exact input.turn
+    lookups := (StackEffect.copied_keeps_lookups copied).trans input.lookups
     clockBound := by change out.last_now ≤ _; rw [copyNow]; exact input.clockBound
     icmpEmpty := by change out.ip.host.icmp.len = _; rw [ipOut, hostOut]; exact input.icmpEmpty
     reassembly := by
@@ -511,6 +514,7 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
     neighboursUsed := fresh.neighboursUsed
     ndEmpty := fresh.ndEmpty
     turn := fresh.turn
+    lookups := fresh.lookups
     reassembly := fresh.reassembly
     resolution := fresh.resolution
     noPmtu4 := fresh.noPmtu4

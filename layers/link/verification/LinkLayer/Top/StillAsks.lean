@@ -21,7 +21,7 @@ theorem StillAsks.kept (asks : StillAsks a address t) (kept : LookupsKept a b) :
   asks.imp kept.waits kept.owed
 
 /-- Link had nothing to do, answered `Later` for an IPv4 hop and was asked to look it up. -/
-theorem LinkCalled.still_asks {places : Usize} {defers : Prop} (called : LinkCalled places defers link) (eth : EthernetAt headed)
+theorem LinkCalled.still_asks {config : memory.Config} {defers : Prop} (called : LinkCalled config defers link) (eth : EthernetAt headed)
     (idle : Idle link) (low : link.now.val < U64.max / 2)
     {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 4#usize} (to_ : request.next_hop = .V4 hop)
     (later : linkLayer.header link request = ok (.Later, headed)) (ran : linkLayer.want headed link.now request = ok asked) :

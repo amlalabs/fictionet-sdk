@@ -17,22 +17,22 @@ set_option autoImplicit false
 namespace LinkInUse
 
 /-- With its limit taken away the link is in the relation `Base`. -/
-def related (Base : ArrayLink → List LinkConfigEv → LinkCrossed → Prop) (mtu : U32) (room : Usize) : Relation :=
-  fun limit s l h => (Base (unboundedReceive s) l h ∧ s.receive_limit = limit) ∧ Settled mtu room s
+def related (Base : ArrayLink → List LinkConfigEv → LinkCrossed → Prop) (mtu : U32) (config : memory.Config) : Relation :=
+  fun limit s l h => (Base (unboundedReceive s) l h ∧ s.receive_limit = limit) ∧ Settled mtu config s
 
 /-- The same for a caller ahead of the link's clock. -/
-def ahead (Behind : ArrayLink → U64 → List LinkConfigEv → LinkCrossed → Prop) (mtu : U32) (room : Usize) :
+def ahead (Behind : ArrayLink → U64 → List LinkConfigEv → LinkCrossed → Prop) (mtu : U32) (config : memory.Config) :
     AheadRelation :=
-  fun limit s t l h => Behind (unboundedReceive s) t l h ∧ s.receive_limit = limit ∧ Settled mtu room s
+  fun limit s t l h => Behind (unboundedReceive s) t l h ∧ s.receive_limit = limit ∧ Settled mtu config s
 
-variable {medium : Medium} {mtu : U32} {room : Usize} {c₀ : _root_.Link.Calls.Config}
+variable {medium : Medium} {mtu : U32} {config : memory.Config} {c₀ : _root_.Link.Calls.Config}
   {Base : ArrayLink → List LinkConfigEv → LinkCrossed → Prop}
   {Behind : ArrayLink → U64 → List LinkConfigEv → LinkCrossed → Prop}
 
 theorem Kind.meets_limited (kind : Kind medium mtu c₀ Base Behind) (limit : Usize) :
     Machines.Calls.MeetsRfc linkTakes noCalls (linkConfigRfc c₀) _root_.Link.Calls.linkReading
       (_root_.Link.Calls.linkMaxFrameFor mtu) (fun _ _ => True) (fun _ _ => True)
-      (related Base mtu room limit) _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor mtu)
+      (related Base mtu config limit) _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor mtu)
       (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) := by
   have limited := kind.meets.seen (seen_without_limit limit) (api' := noCalls) fun _ _ no => no
   have free : ∀ s, (unboundedReceive s).receive_limit = core.num.Usize.MAX := fun _ => rfl
@@ -41,10 +41,10 @@ theorem Kind.meets_limited (kind : Kind medium mtu c₀ Base Behind) (limit : Us
 
 /-- The link told the time, from any clock its caller can be at. -/
 theorem Kind.tell (kind : Kind medium mtu c₀ Base Behind) {limit : Usize} {s : ArrayLink} {t now : U64}
-    {l : List LinkConfigEv} {h : LinkCrossed} (rel : ahead Behind mtu room limit s t l h)
+    {l : List LinkConfigEv} {h : LinkCrossed} (rel : ahead Behind mtu config limit s t l h)
     (le : t.val ≤ (Machines.callNow now).val) :
     Link.advance Mem s now = ok (LinkEffect.told s now) ∧
-      ∃ events, JustTime now events ∧ related Base mtu room limit (LinkEffect.told s now) (l ++ events) h := by
+      ∃ events, JustTime now events ∧ related Base mtu config limit (LinkEffect.told s now) (l ++ events) h := by
   have ran := LinkEffect.advance_told Mem (s := s) (now := now) (Nat.le_trans (kind.clock rel.1 :) le)
   obtain ⟨ticks, one_time, after⟩ := kind.advance now rel.1 le
   have early : (Machines.callNow now).val ≤ now.val := by rw [Machines.callNow_val]; omega
@@ -52,14 +52,14 @@ theorem Kind.tell (kind : Kind medium mtu c₀ Base Behind) {limit : Usize} {s :
     rel.2.2.after (.advance · ran) fun K old => K.step old (advance_step_kept ran)⟩
 
 theorem Kind.at_clock (kind : Kind medium mtu c₀ Base Behind) {limit : Usize} {s : ArrayLink}
-    {l : List LinkConfigEv} {h : LinkCrossed} (rel : related Base mtu room limit s l h) :
-    ahead Behind mtu room limit s s.now l h := ⟨kind.here rel.1.1, rel.1.2, rel.2⟩
+    {l : List LinkConfigEv} {h : LinkCrossed} (rel : related Base mtu config limit s l h) :
+    ahead Behind mtu config limit s s.now l h := ⟨kind.here rel.1.1, rel.1.2, rel.2⟩
 
-theorem Kind.limited (kind : Kind medium mtu c₀ Base Behind) : Limited shipped (related Base mtu room) := by
+theorem Kind.limited (kind : Kind medium mtu c₀ Base Behind) : Limited shipped (related Base mtu config) := by
   intro limit s l h now frame rel over
   have over : s.receive_limit.val < frame.bytes.length := rel.1.2 ▸ over
-  have untaken {s' : ArrayLink} {events} (rel : related Base mtu room limit s' (l ++ events) h) :
-      related Base mtu room limit s' (l ++ events) (h ++ [.offered frame]) :=
+  have untaken {s' : ArrayLink} {events} (rel : related Base mtu config limit s' (l ++ events) h) :
+      related Base mtu config limit s' (l ++ events) (h ++ [.offered frame]) :=
     ⟨⟨kind.offered frame rel.1.1, rel.1.2⟩, rel.2⟩
   have is : s.medium = medium := (kind.medium_eq rel.1.1 :)
   cases medium with
@@ -73,7 +73,7 @@ theorem Kind.limited (kind : Kind medium mtu c₀ Base Behind) : Limited shipped
         untaken (by simpa using rel)⟩
 
 theorem Kind.unwraps (kind : Kind medium mtu c₀ Base Behind) :
-    Unwraps shipped medium (related Base mtu room) where
+    Unwraps shipped medium (related Base mtu config) where
   ethernet := by
     intro limit s l h now frame is rel least most fits own ether
     obtain ⟨_, _, _, address, _⟩ := kind.agrees rel.1.1
@@ -89,7 +89,7 @@ private theorem below_least {mtu : U32} : mtu < nd.MIN_LINK_MTU ↔ mtu.val < 12
   simp [nd.MIN_LINK_MTU, UScalar.lt_equiv]
 
 theorem Kind.reads (kind : Kind medium mtu c₀ Base Behind) :
-    Reads shipped medium mtu c₀ (related Base mtu room) where
+    Reads shipped medium mtu c₀ (related Base mtu config) where
   receive_limit rel := congrArg ok rel.1.2
   hardware_addr := by
     intro limit s l h rel
@@ -120,7 +120,7 @@ theorem Kind.reads (kind : Kind medium mtu c₀ Base Behind) :
       rw [← decide_not, decide_eq_decide, below_least, Nat.not_lt]
 
 theorem Kind.sends (kind : Kind medium mtu c₀ Base Behind) :
-    Sends shipped medium c₀ (related Base mtu room) where
+    Sends shipped medium c₀ (related Base mtu config) where
   send_to := by
     intro limit s l h request rel
     obtain ⟨answer, s', ran, after, _⟩ := (kind.meets_limited limit).header request rel

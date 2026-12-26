@@ -64,10 +64,7 @@ private theorem egressRound_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time
     have hFr1 : UdpSocketsPollFrame udp s.sockets.udp sock1.udp :=
       turn_pollFrame udpRows (set := { s.sockets with tcp := { s.sockets.tcp with now := tick } }) hRead hTurn
     cases went with
-    | Sent | Full =>
-      cases Library.ok_inj hRound; exact hFr1
-    | Nothing =>
-      obtain ⟨_, _, hRound⟩ := Library.bind_ok_inv hRound
+    | Sent | Full | Nothing =>
       cases Library.ok_inj hRound; exact hFr1
     | Retry =>
       obtain ⟨⟨low, st1, dev2⟩, _, hRound⟩ := Library.bind_ok_inv hRound
@@ -116,7 +113,13 @@ private theorem untilBlockedRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : 
     (hRead : ∃ n, (udpRowsOf udp).count s.sockets.udp.udp.rows = ok n)
     (hRun : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) :
     UdpSocketsPollFrame udp s.sockets.udp out.sockets.udp := by
-  refine hRun.keeps (fun hRun => ?_) fun _ kept => kept
+  refine hRun.keeps {
+    lookups := fun turn kept => match turn with
+      | .turn .. => kept
+      | .told _ _ above =>
+        kept.trans (socket_unblocked_pollFrame udpRows (hRead.imp fun _ => kept.2.2.2.1.trans) above)
+    textWaits := fun _ kept => kept
+    runTimers := fun _ kept => kept } fun hRun => ?_
   cases hRun with
   | full _ => exact .refl _
   | ready _ turns =>

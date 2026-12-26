@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.RtoFields
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -534,6 +535,13 @@ theorem timer_row_emit_plus
       (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match hrm'
         (TcpLayerTopFrame.appendOwn_entries inc sfx) rfl rfl hcore.closing_state.1.mp
         hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq)
+      (expiry := fun expiry => TcpLayerTopTimersRowEmitResidual.expiry_after_sent expiry
+        ready0.live htr0.1 hrm0.phase_eq
+        (fun state => (hRows.syn_una_iss_sync at_ row hslot ready0.live).1 (.inl state))
+        (fun state => (reads.syn_sent state).hold_clear)
+        (TcpLayerTopTimersRowEmitResidual.prepare_row_plan_facts laws now hd at_ row prep selected hslot).1
+        hsent ready0.rto_ge ((hwf_ft0 ready0.live).una_le_next.trans (hwf_ft0 ready0.live).next_le_max)
+        (hrm0.rto_sync ready0.live).1 hsyn rfl)
       (retry := fun old =>
         have newFour := hcore.hasFourTuple_iff.mpr ready0.live
         have bounds := hC_rows.slot_wf.connected newFour

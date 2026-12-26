@@ -36,7 +36,7 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 
 /-- Calls lead to the interface's link. -/
-abbrev IfaceLinkCalled (s : iface.InterfaceOf R MB) : Prop := LinkCalled 4#usize False s.stack.link
+abbrev IfaceLinkCalled (s : iface.InterfaceOf R MB) : Prop := LinkCalled .DEFAULT False s.stack.link
 
 section Upper
 
@@ -237,7 +237,7 @@ theorem pull_phase_maintained {s s' : iface.InterfaceOf R MB} {ss after : Socks}
 theorem pull_phase_keeps_link (K : LinkSends Kept)
     {s s' : iface.InterfaceOf R MB} {ss after : Socks} {quiet : Bool}
     (ran : iface.InterfaceOf.pull_phase tcp udp s ss = ok (quiet, s', after)) (ready : Kept s.stack.last_now s.stack.link) :
-    Kept s'.stack.link :=
+    Kept s'.stack.last_now s'.stack.link :=
   have ⟨_, _, maintained⟩ := pull_phase_maintained ran
   maintenance_now_keeps_link K maintained ready
 
@@ -371,9 +371,10 @@ theorem udp_step_keeps_link (K : LinkSendKeeps Kept)
 
 /-- What Link's calls keep, the steps of an egress loop keep. -/
 theorem LinkSends.steps (K : LinkSends Kept) {isIp : Bool} :
-    EgressStepsKeep (fun (s : iface.InterfaceOf R MB) _ => Kept s.stack.last_now s.stack.link)
+    EgressPhaseKeep (fun (s : iface.InterfaceOf R MB) _ => Kept s.stack.last_now s.stack.link)
       isIp driver now tcp udp :=
-  ⟨⟨tcp_step_keeps_link K.toLinkSendKeeps, udp_step_keeps_link K.toLinkSendKeeps⟩, lower_step_keeps_link K⟩
+  ⟨⟨⟨tcp_step_keeps_link K.toLinkSendKeeps, udp_step_keeps_link K.toLinkSendKeeps⟩, lower_step_keeps_link K⟩,
+    fun ⟨_, _, same, _⟩ kept => same ▸ kept⟩
 
 private theorem egress_loop_keeps_link (K : LinkSends Kept) {isIp udpEmpty : Bool} {start out : State}
     {before changed : Bool} (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
@@ -443,8 +444,8 @@ theorem poll_ingress_single_linkCalled {start out : State} {timestamp : time.Ins
   | empty _ => exact first
   | @frame _ _ _ entered delivered cleared _ _ _ _ _ _ _ _ _ _ enter deliver leave _ pull _ _ =>
     refine pull_phase_keeps_link linkCalled_keeps.toLinkSends pull ?_
-    change LinkCalled 4#usize False cleared.link
-    have into : LinkCalled 4#usize False entered.link := by
+    change LinkCalled .DEFAULT False cleared.link
+    have into : LinkCalled .DEFAULT False entered.link := by
       split at enter
       · rw [acquiring_link enter]; exact first
       · cases Library.ok_inj enter; exact first

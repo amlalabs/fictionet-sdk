@@ -95,16 +95,30 @@ theorem sending6_steps {s s' : ArrayLink} {now : U64} {address destination : U12
     · obtain rfl := Library.ok_inj run
       exact .passed
 
+/-- `resolve6` changes nothing for an address that is not looked up. For another it runs the timers that are due and
+then looks the address up. -/
+theorem resolve6_run {s s' : ArrayLink} {now : U64} {address : U128}
+    (run : discovery.Link.resolve6 Mem s now address = ok s') :
+    s' = s ∧ (Link.ipv6_disabled Mem s = ok true ∨ address = 0#u128 ∨ address = 1#u128 ∨
+        nd.is_multicast address = ok true) ∨
+      ∃ timed, (if now ≥ s.due then discovery.Link.timers Mem s now else ok s) = ok timed ∧
+        discovery.Link.resolve6_now Mem timed now address = ok s' := by
+  unfold discovery.Link.resolve6 at run
+  obtain ⟨_, disabled, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, group, run⟩ := Library.bind_ok_inv run
+  split at run
+  · rename_i stops
+    simp only [Bool.or_eq_true, decide_eq_true_eq, or_assoc] at stops
+    refine .inl ⟨(Library.ok_inj run).symm, ?_⟩
+    rcases stops with rfl | zero | one | rfl
+    exacts [.inl disabled, .inr (.inl zero), .inr (.inr (.inl one)), .inr (.inr (.inr group))]
+  · exact .inr (Library.bind_ok_inv run)
+
 /-- `resolve6` changes nothing, or runs the timers that are due and then looks the address up. -/
 theorem resolve6_steps {s s' : ArrayLink} {now : U64} {address : U128}
     (run : discovery.Link.resolve6 Mem s now address = ok s') :
     s' = s ∨ ∃ timed, (if now ≥ s.due then discovery.Link.timers Mem s now else ok s) = ok timed ∧
-      discovery.Link.resolve6_now Mem timed now address = ok s' := by
-  unfold discovery.Link.resolve6 at run
-  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  split at run
-  · exact .inl (Library.ok_inj run).symm
-  · exact .inr (Library.bind_ok_inv run)
+      discovery.Link.resolve6_now Mem timed now address = ok s' :=
+  (resolve6_run run).imp_left And.left
 
 end LinkEffect

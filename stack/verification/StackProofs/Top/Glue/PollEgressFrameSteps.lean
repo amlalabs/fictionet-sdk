@@ -37,7 +37,9 @@ private theorem defer_tcp_eth_keeps_due
     (h : tx.Stack.defer_tcp_eth tcpMem st t now req = ok (st', t')) :
     st'.last_now = st.last_now ∧ StackDueOk st' := by
   cases StackEffect.Tx.DeferTcpEth.of_run h with
-  | waits _ _ _ hsync _ => exact (sync_link_due_preserves hsync :)
+  | waits asks _ _ hsync _ =>
+    obtain ⟨clock, due⟩ := sync_link_due_preserves hsync
+    exact ⟨clock.trans (by rw [StackEffect.Tx.ask_frame asks]), due⟩
 
 private theorem prepare_tcp_eth_keeps_due
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
@@ -207,7 +209,9 @@ private theorem prepare_udp_unresolved_eth_keeps_due
     (h : tx.Stack.prepare_udp_unresolved_eth udpMem st u now req = ok (st', u')) :
     st'.last_now = st.last_now ∧ StackDueOk st' := by
   cases StackEffect.Tx.DeferUdpEth.of_run h with
-  | waits _ _ _ hsync _ => exact (sync_link_due_preserves hsync :)
+  | waits asks _ _ hsync _ =>
+    obtain ⟨clock, due⟩ := sync_link_due_preserves hsync
+    exact ⟨clock.trans (by rw [StackEffect.Tx.ask_frame asks]), due⟩
 
 private theorem prepare_udp_eth_keeps_due
     (udpMem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)

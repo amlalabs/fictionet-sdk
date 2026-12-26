@@ -1,5 +1,6 @@
 import LayerLinkAcceptance.InUse.Kind
 import LayerLinkAcceptance.InUse.Resolving
+import LinkLayer.Top.Form.Agree
 import LinkLayer.Top.Form.BareIp.Clock
 import LinkLayer.Top.Form.BareIp.Learn
 import LinkLayer.Top.Form.BareIp.Meets
@@ -53,7 +54,12 @@ theorem bare_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c₀.sta
   request := by
     intro s t l h request rel
     obtain ⟨s', own, reports, ran, after, clock⟩ := rel.2.request6_step t request
-    exact ⟨s', s.now.val, own, reports, [], ran, clock, (fun _ member => nomatch member), rel.1, nofun,
+    have starts : CallStarts c₀ l t [] := ⟨(fun _ member => nomatch member), fun cs hrun _ _ p hp => by
+      obtain ⟨cs', body⟩ := rel.2
+      obtain ⟨_, agree⟩ := linkConfigRuns_agree body.runs hrun
+      rw [← agree.owedNs_perm.mem_iff, body.inv.nd_owedNs_nil] at hp
+      cases hp⟩
+    exact ⟨s', s.now.val, own, reports, [], ran, clock, starts, rel.1, nofun,
       clock ▸ rel.1, by simpa using after⟩
   station := nofun
   learn := by

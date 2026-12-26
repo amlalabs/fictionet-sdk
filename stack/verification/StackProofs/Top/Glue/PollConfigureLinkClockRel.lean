@@ -64,8 +64,11 @@ theorem ConfigureWithdrawals.linkClockRel {c₀ : _root_.Link.Calls.Config}
   obtain ⟨es₁, ⟨rel, clock⟩, requests⟩ := calls.replay
     (Rel := fun s l => LinkClockRel c₀ s targetClock l h₁ ∧ s.now = link.now)
     (fun address rel => by
-      obtain ⟨next, _, _, run, same, after⟩ := rel.1.request6_withdraw_step (reqNow := now) address
-      exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, rfl⟩)
+      obtain ⟨next, _, _, cs, run, same, -, after⟩ := rel.1.request6_withdraw_step (reqNow := now) address
+      refine ⟨next, (LinkLayerProgress.startEvents cs.state.nd targetClock.val).map LinkConfigEv.normal ++ [_],
+        run, ⟨by simpa [List.append_assoc] using after, same.trans rel.2⟩, ?_⟩
+      rw [linkRequests6_append, linkRequests6_normal]
+      rfl)
     ⟨hrel, rfl⟩
   exact ⟨es₁, rel, clock, requests⟩
 
@@ -88,10 +91,10 @@ theorem ConfigureInstalls.linkClockRel {c₀ : _root_.Link.Calls.Config}
     obtain ⟨more, ⟨rel, clock⟩, requests⟩ := calls.replay (time := now.val)
       (Rel := fun s l => LinkClockRel c₀ s now l h₁ ∧ s.now = link.now)
       (fun address rel => by
-        obtain ⟨next, _, _, waits, run, same, -, after⟩ :=
+        obtain ⟨next, _, _, waits, cs, run, same, -, -, after⟩ :=
           rel.1.request6_step (Nat.le_refl _) (.Install address false none none)
-        refine ⟨next, waits.map LinkConfigEv.normal ++ [_], run,
-          ⟨by simpa [List.append_assoc] using after, same.trans rel.2⟩, ?_⟩
+        refine ⟨next, (waits ++ LinkLayerProgress.startEvents cs.state.nd now.val).map LinkConfigEv.normal ++ [_], run,
+          ⟨by simpa [List.map_append, List.append_assoc] using after, same.trans rel.2⟩, ?_⟩
         rw [linkRequests6_append, linkRequests6_normal]
         rfl)
       ⟨late, rfl⟩
@@ -162,8 +165,11 @@ theorem NativeStackConfigureStages.LinkCalls.linkClockRel_from_lag {R MB : Usize
       obtain ⟨next, run, same, after⟩ := rel.set_ipv4_broadcasts_step addresses
       exact ⟨next, _, run, ⟨after, same.trans clock⟩, rfl⟩)
     (fun address ⟨rel, clock⟩ => by
-      obtain ⟨next, _, _, run, same, after⟩ := rel.request6_withdraw_step (reqNow := self.last_now) address
-      exact ⟨next, _, run, ⟨after, same.trans clock⟩, rfl⟩)
+      obtain ⟨next, _, _, cs, run, same, -, after⟩ := rel.request6_withdraw_step (reqNow := self.last_now) address
+      refine ⟨next, (LinkLayerProgress.startEvents cs.state.nd t₀.val).map LinkConfigEv.normal ++ [_],
+        run, ⟨by simpa [List.append_assoc] using after, same.trans clock⟩, ?_⟩
+      rw [linkRequests6_append, linkRequests6_normal]
+      rfl)
     ⟨hrel, rfl⟩
   obtain ⟨two, rel, _, installed, _⟩ := calls.installs.linkClockRel hMono rel
   rw [← stages.returned_layers.1, List.append_assoc] at rel
@@ -262,17 +268,5 @@ theorem _root_.LinkLayerForm.LinkClockRel.rows_fit {c₀ : _root_.Link.Calls.Con
     s.nd.own_len.val ≤ 4 ∧ ((heldOwn s).map nd.Own.address).Nodup := by
   obtain ⟨_, body⟩ := rel
   exact ⟨body.at_target.inv.own_len_le, body.at_target.inv.own_nodup⟩
-
-#print axioms configure_loop0_preserves_linkClockRel
-#print axioms configure_loop1_preserves_linkClockRel
-#print axioms ConfigureWithdrawals.linkClockRel
-#print axioms ConfigureInstalls.linkClockRel
-#print axioms configure_loop2_preserves_linkClockRel
-#print axioms configure_loop3_preserves_linkClockRel
-#print axioms NativeStackConfigureStages.LinkCalls.linkClockRel
-#print axioms stack_configure_link_preserves_linkClockRel
-#print axioms NativeStackConfigureStages.LinkCalls.linkClockRel_from_lag
-#print axioms stack_configure_link_preserves_linkClockRel_from_lag
-#print axioms LinkClockRel.rows_fit
 
 end StackGlue.Poll

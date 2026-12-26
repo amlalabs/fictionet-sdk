@@ -60,6 +60,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     (hLinkDue : iface1.stack.link_due = core.num.U64.MAX)
     (hLastLe : iface1.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (hTurnFirst : iface1.stack.turn = .First)
+    (lookups : iface1.stack.lookups = .Last)
     (hV4Len : iface1.stack.ip.host.v4_len = 1#usize)
     (hV4Head : iface1.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr)
     (hHop : iface1.stack.ip.host.config.hop_limit = 64#u8)
@@ -381,7 +382,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       rw [ite_eq_left rfl]; exact hUdpTurn)
   have hRound1 : egressRound true false false bareIpLoopbackDevice iface1.now borrowTcpSocketsMemory
       borrowUdpSockMem ⟨iface1', ⟨[], none⟩, sPull⟩ false =
-      ok (.stop ⟨iface2, ⟨[pkt], none⟩, sAfterUdp⟩ true (.quiet false)) := by
+      ok (.stop ⟨iface2, ⟨[pkt], none⟩, sAfterUdp⟩ true (.quiet true)) := by
     unfold egressRound egressRoundBody
     simp only [StackEffect.last_now_eq]
     have hSE : core.option.Option.is_none sPull.udp.udp.send_error = true := by
@@ -393,24 +394,25 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       apply thenOk (a := true) (by rw [ite_eq_left hSE]; exact hWaiting)
       rfl)
     rw [ite_eq_left (by decide)]
-    have up : link'.owed_up_len = 0#usize := by
-      rcases hLinkShape with rfl | ⟨_, rfl⟩ <;> exact hLinkUp
-    have owes : StackEffect.owesNow iface2.stack = false := udp_step_sent_owes_nothing hUdpStep1 hIcmp up
-    have noWake : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-        borrowUdpMem sAfterUdp.udp.udp = ok core.num.U64.MAX := by
-      have hNextNone : Udp.next_sender borrowUdpMem uAfter = ok none :=
-        borrow_udp_next_sender_none uAfter rowAEmpty rowB' rfl (by change (1#usize : Usize).val < 2; decide)
-          hQEmptyLen rfl
-      have hDef : uAfter.deferred_at = core.num.U64.MAX := hUdpDef
-      change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake borrowUdpMem uAfter = _
-      unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-      simp [hDef, hNextNone]
-    exact thenOk hTurn (thenOk (StackEffect.goesOn_later owes noWake (by decide)) rfl)
+    exact thenOk hTurn rfl
+  have up : link'.owed_up_len = 0#usize := by
+    rcases hLinkShape with rfl | ⟨_, rfl⟩ <;> exact hLinkUp
+  have owes : StackEffect.owesNow iface2.stack = false := udp_step_sent_owes_nothing hUdpStep1 hIcmp up
+  have noWake : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+      borrowUdpMem sAfterUdp.udp.udp = ok core.num.U64.MAX := by
+    have hNextNone : Udp.next_sender borrowUdpMem uAfter = ok none :=
+      borrow_udp_next_sender_none uAfter rowAEmpty rowB' rfl (by change (1#usize : Usize).val < 2; decide)
+        hQEmptyLen rfl
+    have hDef : uAfter.deferred_at = core.num.U64.MAX := hUdpDef
+    change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake borrowUdpMem uAfter = _
+    unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+    simp [hDef, hNextNone]
   have hEgressUntil := egress_phase_of_run (driver := bareIpLoopbackDevice) (now := iface1.now)
     (tcp := borrowTcpSocketsMemory) (udp := borrowUdpSockMem)
     (isIp := true) (udpEmpty := false) (tcpIdle := false)
     (start := ⟨iface1, ⟨[], none⟩, sPull⟩) (before := false)
-    ⟨_, _, .ready hLowerDrain (.stop hRound1), rfl, rfl⟩
+    ⟨_, _, _, .ready hLowerDrain (.stop hRound1),
+      thenOk (StackEffect.quiet_last (s := iface2) lookups (StackEffect.goesOn_later owes noWake (by decide)) _) rfl⟩
   let s₆ : AppBorrowSockets := { sAfterUdp with
     tcp := { sAfterUdp.tcp with
       touched := false, called := false, reported := false }
@@ -479,6 +481,7 @@ structure Poll1EgressOut (iface1 iface2 : iface.InterfaceOf R0 MB0)
   configGenEq : s₆.config_gen = iface2.stack.config_gen
   generationEq : iface2.stack.generation = iface2.stack.ip.host.six.changes
   turnFirst : iface2.stack.turn = .First
+  lookups : iface2.stack.lookups = .Last
   ipConfig : iface2.stack.ip.host.config = initStackIpConfig 1500#usize true iface2.stack.ip.host.config.ipv4_id_key
   ipV4Len : iface2.stack.ip.host.v4_len = 1#usize
   ipV4Head : iface2.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr

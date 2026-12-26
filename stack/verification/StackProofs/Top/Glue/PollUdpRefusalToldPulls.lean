@@ -55,6 +55,15 @@ theorem sync_sockets_slow_keeps_send_error {s : iface.InterfaceOf R MB} {before 
   have checked := UdpLayerTop.check_sources_keeps_send_error _ steps.checkSources
   exact (UdpLayerTop.unblocked_keeps_send_error _ unblocked).trans checked
 
+theorem udp_unblock_told {us us' : sockets.udp.UdpSockets UM UE U P Rows Addr}
+    (run : sockets.udp.UdpSockets.unblock udp us = ok us') : us'.udp.send_error = us.udp.send_error := by
+  unfold sockets.udp.UdpSockets.unblock sockets.udp.UdpSockets.unblock_cold at run
+  split at run
+  · obtain ⟨_, told, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    exact UdpLayerTop.unblocked_keeps_send_error _ told
+  · cases Library.ok_inj run; rfl
+
 theorem pull_phase_told {s final : iface.InterfaceOf R MB} {before after : Socks} {quiet : Bool}
     (run : iface.InterfaceOf.pull_phase tcp udp s before = ok (quiet, final, after)) : after.udp.udp.send_error = none := by
   obtain ⟨_, _, _, _, _, calls⟩ := pull_phase_calls run

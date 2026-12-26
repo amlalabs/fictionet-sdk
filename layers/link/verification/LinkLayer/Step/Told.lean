@@ -12,9 +12,9 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 theorem LinkTold.called {told : List (Nat × List U8)} {s : ArrayLink} (h : LinkTold told s) :
-    ∃ places, LinkCalled places True s := by
+    ∃ config, LinkCalled config True s := by
   induction h with
-  | new ran => exact ⟨_, .new ran rfl⟩
+  | new ran => exact ⟨_, .new ran⟩
   | learn _ ran ih => exact ⟨_, ih.choose_spec.learn ran⟩
   | arrive _ ran ih => exact ⟨_, ih.choose_spec.arrive ran⟩
   | other _ call ih =>
@@ -52,8 +52,8 @@ private theorem toldKeeper (told : List (Nat × List U8)) :
   arp named h ran := ⟨neighbourReadyKeeper.arp trivial h.1 ran, h.2.arp h.1 named ran⟩
   notice _ fewer h := ⟨neighbourReadyKeeper.notice trivial fewer h.1, h.2.same rfl rfl⟩
 
-theorem other_told {told : List (Nat × List U8)} {places : Usize} {defers : Prop} {s s_ : ArrayLink}
-    (called : LinkCalled places defers s)
+theorem other_told {told : List (Nat × List U8)} {config : memory.Config} {defers : Prop} {s s_ : ArrayLink}
+    (called : LinkCalled config defers s)
     (h : ToldRows told s) (call : OtherCall s s_) : ToldRows told s_ := by
   have K := toldKeeper told
   have both := And.intro called.ready.2.1 h

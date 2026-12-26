@@ -380,29 +380,31 @@ private theorem release_prefix_step
       rw [show next = TcpEffect.releasedRow stamped from TcpLayerTopHandshakeStatusSet.sameStateUserRow_release _]
       exact write.at_row
     have keeps : next.flight = row.flight ∧ next.send = row.send ∧ next.agreed = row.agreed ∧
-        next.state = row.state := by
+        next.state = row.state ∧ next.timers.retransmit = row.timers.retransmit := by
       rw [show next = TcpEffect.releasedRow stamped from
         TcpLayerTopHandshakeStatusSet.sameStateUserRow_release _]
       unfold TcpEffect.releasedRow
       dsimp only
       split
-      · obtain ⟨timers, marker, shape⟩ :=
-          TcpEffect.armedFinWait2_row_shape ({ stamped with orphaned := true } : conn.Conn Bf Rn)
-        rw [shape]
-        exact ⟨rfl, rfl, rfl, rfl⟩
-      · exact ⟨rfl, rfl, rfl, rfl⟩
+      · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     refine TcpLayerTopRowsInvPlus.recordsInv_step old count other unchanged slot finalRead ?_
-      (fun _ => .of_open (by rw [keeps.2.2.2]; exact notClosed))
+      (fun _ => .of_open (by rw [keeps.2.2.2.1]; exact notClosed))
     intro previous
     have sameName : slotRecordId nm.row next = slotRecordId nm.row row := rfl
     rw [oldList] at previous
     rw [sameName, newList]
     change TcpLayerTopRowsInvPlus.LastRecords deviceMtu (runsLaw laws) next (init ++ [extended])
+    have log : entries extended.log = entries inc.log ++ [.user t .release] :=
+      TcpLayerTopFrame.appendOwn_entries inc _
     refine previous.of_snoc
+      (expiry := fun expiry => expiry.frame_entries keeps.2.2.2.1 keeps.2.2.2.2 log rfl
+        (TcpLayerSynExpiry.activeOpen_frame log rfl) (by simp [TcpLayerSynExpiry.Arm])
+        (by rw [TcpLayerTopHandshakeStatusSet.rtoAfter_snoc_user _ _ _ _ _ (by decide)]))
       (retry := fun r => r.of_silent_one (e := .user t .release) keeps.1 (congrArg conn.Sending.una keeps.2.1)
         (congrArg conn.Sending.max keeps.2.1) (congrArg conn.Sending.fin keeps.2.1)
         (congrArg conn.Agreed.send_mss keeps.2.2.1)
-        (fun four => by rw [keeps.2.2.2] at four; exact four) rfl
+        (fun four => by rw [keeps.2.2.2.1] at four; exact four) rfl
         (by rw [TcpLayerTopFrame.appendOwn_entries]; simp [entries]) rfl)
       (fun record => ?_) ?_
     · have stampStep := TcpLayerTopHandshakeStatusSet.rowStepOk_of_clock (t := t) rows nb slot earlier

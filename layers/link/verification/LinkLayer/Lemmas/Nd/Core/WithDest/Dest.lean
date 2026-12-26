@@ -328,9 +328,7 @@ theorem step_dest_eq {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.St
     rfl
   · replace h := LinkStep.evict_iff.mp h; obtain ⟨m, h⟩ := h
     cases cl with
-    | peer => rcases h.body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> (rfl)
-    | send =>
-      rcases h.body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+    | peer | send => rcases h.body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
     | router =>
       rcases h.body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
   · replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next
@@ -351,17 +349,12 @@ theorem step_withDest {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
   · replace h := LinkStep.collect_iff.mp h; obtain ⟨en, m, h⟩ := h; have h1 := h.clock_le; have h2 := h.cache_eq; have h3 := h.collectable; have notRouter := h.not_router; have h4 := h.missed; obtain rfl := h.next
     exact LinkStep.collect_iff.mpr ⟨en, m, { clock_le := h1, not_router := notRouter, cache_eq := h2, collectable := h3, missed := h4, next := rfl }⟩
   · replace h := LinkStep.evict_iff.mp h; obtain ⟨m, h⟩ := h
-    refine LinkStep.evict_iff.mpr ⟨m, { clock_le := h.clock_le, enabled := h.enabled, not_router := h.not_router, claim_allowed := h.claim_allowed, missed := h.missed, body := ?_ }⟩
+    refine LinkStep.evict_iff.mpr ⟨m, { clock_le := h.clock_le, enabled := h.enabled, vacant := h.vacant, claim_allowed := h.claim_allowed, missed := h.missed, body := ?_ }⟩
     cases cl with
-    | peer =>
+    | peer | send =>
       rcases h.body with ⟨en, hc, hr, h1, h2, rfl⟩ | ⟨hc, hfu, rfl⟩
       · exact Or.inl ⟨en, hc, hr, h1, h2, rfl⟩
       · exact Or.inr ⟨hc, hfu, rfl⟩
-    | send =>
-      rcases h.body with ⟨en, hc, hr, h1, h2, rfl⟩ | ⟨en, hc, hr, hcap, rfl⟩ | ⟨hc, hfu, rfl⟩
-      · exact Or.inl ⟨en, hc, hr, h1, h2, rfl⟩
-      · exact Or.inr (Or.inl ⟨en, hc, hr, hcap, rfl⟩)
-      · exact Or.inr (Or.inr ⟨hc, hfu, rfl⟩)
     | router =>
       rcases h.body with ⟨en, hc, hr, hcap, rfl⟩ | ⟨en, hc, hr, rfl⟩ | ⟨hc, hfu, rfl⟩
       · exact Or.inl ⟨en, hc, hr, hcap, rfl⟩

@@ -401,6 +401,7 @@ theorem TwPreserved.trans {r0 r1 r2 : conn.Conn B E} {now1 : U64}
     orphaned := h2.orphaned.trans h1.orphaned
     ended := h2.ended.trans h1.ended
     listener_port := h2.listener_port.trans h1.listener_port
+    timer_retransmit := h2.timer_retransmit.trans h1.timer_retransmit
     flight := h2.flight.trans h1.flight }
 
 /-- The tail of `Conn::tick` on a live TIME-WAIT row (the delayed-ACK check
@@ -409,11 +410,12 @@ deadline. -/
 theorem TwPreserved.tick_tail {row : conn.Conn B E} {now1 : U64} {ackDue : Bool}
     {settled : conn.Timers} (state : row.state = .TimeWait) (now : row.now = now1)
     (timeWait : settled.time_wait = row.timers.time_wait)
+    (retransmit : settled.retransmit = row.timers.retransmit)
     (inactive : (TcpEffect.tickAckOwed row ackDue = false ∧ settled.ack = seq.FAR) ↔
       (row.ack_owed = false ∧ row.timers.ack = seq.FAR)) :
     TwPreserved row (TcpEffect.tickTailRow row ackDue settled) now1 := by
   constructor <;>
-    first | exact state | exact now | exact timeWait | exact inactive | exact Nat.le_refl _ | exact id | rfl
+    first | exact state | exact now | exact timeWait | exact retransmit | exact inactive | exact Nat.le_refl _ | exact id | rfl
 
 theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     (htw : c.incarnation.state = conn.State.TimeWait)
@@ -489,7 +491,7 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
           (by simp [TcpEffect.isFinWait2Due, TcpEffect.finWait2State, htw]) hidle_due (.not_due hNotRto)
           (.mk hack_due hpersist_due hu hw))
     refine ⟨_, htick,
-      htp2.trans (TwPreserved.tick_tail htw htp2.now rfl
+      htp2.trans (TwPreserved.tick_tail htw htp2.now rfl rfl
         (tickAck_inactive s2.incarnation.ack_owed s2.incarnation.timers.ack now1)),
       hka_far, rfl, rfl, ?_, hnot_idle, id, fun due => (noRetry due).elim⟩
     · unfold isTimeWaitDue TcpEffect.tickTailRow at *

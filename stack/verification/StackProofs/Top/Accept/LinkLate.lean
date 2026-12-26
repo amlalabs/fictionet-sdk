@@ -21,7 +21,7 @@ theorem NdLate.not_ahead (late : NdLate s False q t) (allowed : (linkConfigRfc s
   obtain ⟨_, runs'⟩ := allowed
   obtain ⟨cs, rfl, read⟩ := runs_back runs' runs
   simp only [NdLate, ite_false] at late
-  exact late.elim (ahead cs read 1000 fun _ => none) fun fast => ahead cs read 0 (fun _ => none) fast.2
+  exact late.elim (ahead _ cs read 1000) fun fast => ahead _ cs read 0 fast.2
 
 #print axioms NdLate.not_ahead
 

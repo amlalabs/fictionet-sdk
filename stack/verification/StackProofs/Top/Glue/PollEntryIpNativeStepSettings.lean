@@ -39,8 +39,9 @@ theorem _root_.IpLayerTop.IpEvolvedState.SameSettings.settings (same : second.Sa
 theorem _root_.IpLayerTop.IpEvolvedState.SameSettings.hostConfig (same : second.SameSettings first) {c₀ : Config}
     (gateway : second.gateway4 = first.gateway4) (addrs : second.addrs4 = first.addrs4)
     (six : second.q.six = first.q.six) : second.hostConfig c₀ = first.hostConfig c₀ := by
-  simp only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, Whole.Hosts.now, same.settings c₀, same.groups4,
-    same.groups6, gateway, addrs, six, same.qGateway4, same.loopback, same.qTimeout4]
+  let _ := gateway
+  simp only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now, same.groups4,
+    same.groups6, addrs, six, same.qGateway4, same.loopback, same.qTimeout4]
 
 theorem ipNativeEvolvedRuns_same {c₀ : Config} {es : List IpEvolvedEv} {st st' : IpEvolvedState}
     (runs : Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es st')
@@ -62,11 +63,7 @@ theorem ipNativeEvolvedRuns_hostConfig_det
   obtain ⟨g, a4, -, -, -, -, six, lb, t4, qg⟩ := ipNativeEvolvedRuns_det h1 h2
   obtain ⟨pa, p4, p6, pt⟩ := ipNativeEvolvedRuns_settings h1
   obtain ⟨ra, r4, r6, rt⟩ := ipNativeEvolvedRuns_settings h2
-  unfold IpEvolvedState.hostConfig IpEvolvedState.hosts IpEvolvedState.settings Whole.Hosts.now
+  unfold IpEvolvedState.hostConfig IpEvolvedState.hosts hostsOfConfig IpEvolvedState.settings Whole.Hosts.now
   rw [g, a4, six, lb, t4, qg, pa, ra, p4, r4, p6, r6, pt, rt]
-
-#print axioms IpEvolvedState.SameSettings.hostConfig
-#print axioms ipNativeEvolvedRuns_hostConfig_det
-#print axioms ipNativeEvolvedRuns_same
 
 end StackGlue.Poll

@@ -151,7 +151,7 @@ theorem TcpTablePolled.ready {reads : U64} {before : sockets.tcp.TcpSockets TM T
         tcp.fictionet_layer_tcpmemoryMemoryInst one.host = ok core.num.U64.MAX := by
     have none := polled.count.symm.trans none
     have start := ready.resting none (polled.pending quiet)
-    have rested := polled.rest none quiet ⟨(tcp_wake_max_iff _ tcpRows sound).1 start, sound⟩
+    have rested := polled.rest none quiet (.of_rest ((tcp_wake_max_iff _ tcpRows sound).1 start) sound)
     exact (tcp_wake_max_iff _ tcpRows rested.sound).2 rested.rest
   cases moved with
   | polled kept => exact ⟨ready.entries.keep kept.count (.of_meta kept.entries), rests kept⟩
@@ -210,8 +210,5 @@ theorem public_poll_sets_tcp_clock
       ok (answer, out.toTuple)) :
     out.sockets.tcp.now = out.ifaceState.stack.last_now :=
   (public_poll_tcp_table_polled tcpRows tcpEntries bound clock returned).clock tcpRows rfl
-
-#print axioms public_poll_keeps_tcp_table
-#print axioms public_poll_sets_tcp_clock
 
 end StackGlue.Poll

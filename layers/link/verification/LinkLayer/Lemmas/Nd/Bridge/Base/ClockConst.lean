@@ -91,8 +91,7 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
     obtain ⟨_, hstep⟩ := hstep
     have hb := hstep.body
     cases cl with
-    | peer => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> (exact ht')
-    | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ht'
+    | peer | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ht'
     | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ht'
   | retargetNa _ _ => replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact hclk
   | collectDest _ => subst hstep; exact hclk
