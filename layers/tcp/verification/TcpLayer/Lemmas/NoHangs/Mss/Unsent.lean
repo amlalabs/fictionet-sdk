@@ -119,7 +119,7 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
           unsent_chosen_row_spec mem laws.rows s₂ s' now at_ _ selected read₂ taken
         obtain ⟨core, _⟩ := TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_resolution_fields now hd
           rel.toRel hprep nextRel.toRel selected ⟨n, hcnt1, hlt, hrow⟩
-          (rows'.slot_wf at_ c ⟨n, hcnt1, hlt, hrow⟩).planning.bounds pathMss 0#u64
+          (rows'.slot_wf at_ c ⟨n, hcnt1, hlt, hrow⟩).planning.bounds pathMss c.incarnation.wait_v6
           c.incarnation.soft_error c.changed c.reports hsent
         let r := unsentAfterSent (planOccupies s₂.built.plan) c1
         have mss : rowMssBudget r ≤ rowMssBudget c :=
@@ -153,7 +153,7 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
         obtain ⟨core, _⟩ := TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_resolution_fields
           now hd rel.toRel hprep nextRel.toRel selected ⟨n, hcnt1, hlt, hrow⟩
           (rowsPlus.1.slot_wf at_ c ⟨n, hcnt1, hlt, hrow⟩).planning.bounds
-          c.incarnation.send_cold.path_mss 0#u64 failed.incarnation.soft_error
+          c.incarnation.send_cold.path_mss failed.incarnation.wait_v6 failed.incarnation.soft_error
           failed.changed failed.reports hsent
         let r := unsentAfterSent (planOccupies s₁.built.plan) c1
         have mss : rowMssBudget r ≤ rowMssBudget c :=
@@ -185,7 +185,7 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
           (rowsPlus.1.slot_wf at_ c ⟨n, hcnt1, hlt, hrow⟩).planning.bounds
         obtain ⟨core, _⟩ := TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_resolution_fields now hd rel.toRel
           hprep nextRel.toRel selected ⟨n, hcnt1, hlt, hrow⟩ flightWf
-          c.incarnation.send_cold.path_mss 0#u64 c.incarnation.soft_error c.changed c.reports hsent
+          c.incarnation.send_cold.path_mss c.incarnation.wait_v6 c.incarnation.soft_error c.changed c.reports hsent
         let r := unsentAfterSent (planOccupies s₁.built.plan) c1
         have mss : rowMssBudget r ≤ rowMssBudget c :=
           rowMssBudget_le_of_step (after := r) (before := c)
