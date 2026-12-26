@@ -4,16 +4,12 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyMaintenanceFailedOutcome
 /-! # Ordered indexed UDP evidence through native egress
 
 The step laws apply to successful native round and retry-pull equations. The
-iteration consumes the native finite run, including its stopping round and each
-pre-pull before resumption. The initial lower drain and final TCP sweep require
-no UDP step laws.
--/
+final TCP sweep requires no UDP step laws. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines.Storage
 
 set_option autoImplicit false
-set_option warningAsError false -- WORK #1448
 
 namespace StackGlue.Poll
 
@@ -85,14 +81,6 @@ theorem ColdWildcardEgressHistory.reaches_self {history : ColdWildcardEgressHist
     history.Reaches udp c₀ facts₀ n set :=
   ⟨history, .empty, initial, (ColdWildcardEgressEvents.append_empty _).symm⟩
 
-private theorem ColdWildcardEgressHistory.append_eq
-    {before middle finish : ColdWildcardEgressHistory}
-    {first second : ColdWildcardEgressEvents}
-    (firstEq : middle.events = before.events.append first)
-    (secondEq : finish.events = middle.events.append second) :
-    finish.events = before.events.append (first.append second) := by
-  rw [secondEq, firstEq, ColdWildcardEgressEvents.append_assoc]
-
 /-- The only staged assumptions: each actual scheduler round and each resumed
 UDP pre-pull give their own ordered UDP updates at their precise writeback. -/
 structure ColdWildcardEgressStepLaws
@@ -110,64 +98,6 @@ structure ColdWildcardEgressStepLaws
     udpPulled udp start = ok ready →
     history.At udp c₀ facts₀ n start.sockets →
     history.Reaches udp c₀ facts₀ n ready
-
-variable (laws : ColdWildcardEgressStepLaws (R := R) (MB := MB)
-  driver now tcp udp isIp udpEmpty c₀ facts₀ n)
-
-include laws
-
-theorem coldWildcardMany_until_run
-    {start out : State} {before changed : Bool} {ended : EgressEnd}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
-      start before out changed ended)
-    {history : ColdWildcardEgressHistory} (initial : history.At udp c₀ facts₀ n start.sockets) :
-    history.Reaches udp c₀ facts₀ n out.sockets := by
-  induction run generalizing history with
-  | stop done => exact laws.round tcpIdle done initial
-  | next advanced _ ih =>
-    obtain ⟨middle, first, atMiddle, firstEq⟩ := laws.round tcpIdle advanced initial
-    obtain ⟨finish, second, atFinish, secondEq⟩ := ih atMiddle
-    exact ⟨finish, first.append second, atFinish, ColdWildcardEgressHistory.append_eq firstEq secondEq⟩
-
-/-- Native lower egress replaces the IP stack and device, leaving sockets
-intact both at an immediate Full stop and before the first transport round. -/
-theorem coldWildcardMany_until_blocked_run
-    {start out : State} {before changed resume : Bool}
-    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
-    {history : ColdWildcardEgressHistory} (initial : history.At udp c₀ facts₀ n start.sockets) :
-    history.Reaches udp c₀ facts₀ n out.sockets := by
-  refine run.keeps (fun run => ?_) fun _ kept => kept
-  cases run with
-  | full lower => exact ColdWildcardEgressHistory.reaches_self initial
-  | ready lower turns => exact coldWildcardMany_until_run laws turns initial
-
-theorem coldWildcardMany_resume_run
-    {start out : State} (run : ResumeRun driver now tcp udp isIp start out)
-    {history : ColdWildcardEgressHistory} (initial : history.At udp c₀ facts₀ n start.sockets) :
-    history.Reaches udp c₀ facts₀ n out.sockets := by
-  sorry -- WORK #1448
-
-/-- The selected native egress loop, including any number of resumptions,
-reaches the live indexed UDP state with logs in its execution order. -/
-theorem coldWildcardMany_egress_loop_run
-    {start out : State} {before changed : Bool}
-    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed)
-    {history : ColdWildcardEgressHistory} (initial : history.At udp c₀ facts₀ n start.sockets) :
-    history.Reaches udp c₀ facts₀ n out.sockets := by
-  obtain ⟨idle, middle, resume, _, phase, rest⟩ := run
-  obtain ⟨middleHistory, first, atMiddle, firstEq⟩ :=
-    coldWildcardMany_until_blocked_run laws phase initial
-  cases resume with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at rest
-    subst rest
-    exact ⟨middleHistory, first, atMiddle, firstEq⟩
-  | true =>
-    simp only [↓reduceIte] at rest
-    obtain ⟨finish, second, atFinish, secondEq⟩ := coldWildcardMany_resume_run laws rest atMiddle
-    exact ⟨finish, first.append second, atFinish, ColdWildcardEgressHistory.append_eq firstEq secondEq⟩
-
-omit laws
 
 /-- Native closing paths write back TCP only, including a touched TCP set with
 a pending settling pass. -/
@@ -195,36 +125,6 @@ theorem coldWildcard_finish_egress_poll_udp {before after : Sockets} {swept : Bo
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj finish)
       rfl
 
-include laws
-
-/-- The actual frame-cycle result preserves the exact egress history through
-its native final sweep and returns the result classified by the native bits. -/
-theorem coldWildcardMany_finish_frame_cycle
-    {start out : State} {received : Bool} {answer : iface.PollResult}
-    (returned : iface.InterfaceOf.finish_frame_cycle isIp driver tcp udp
-      start.ifaceState now start.dev start.sockets received udpEmpty = ok (answer, out.toTuple))
-    {history : ColdWildcardEgressHistory} (initial : history.At udp c₀ facts₀ n start.sockets) :
-    ∃ mid changed swept,
-      EgressLoopRun driver now tcp udp isIp udpEmpty start mid received changed ∧
-      sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets) ∧
-      iface.poll_result_of (changed || swept) = ok answer ∧
-      mid.ifaceState = out.ifaceState ∧ mid.dev = out.dev ∧
-      out.sockets.udp = mid.sockets.udp ∧ history.Reaches udp c₀ facts₀ n out.sockets := by
-  obtain ⟨mid, changed, swept, run, finish, result, ifaceEq, devEq⟩ :=
-    finish_frame_cycle_iff.mp returned
-  have sameUdp := coldWildcard_finish_egress_poll_udp finish
-  obtain ⟨final, added, atFinal, historyEq⟩ := coldWildcardMany_egress_loop_run laws run initial
-  refine ⟨mid, changed, swept, run, finish, result, ifaceEq, devEq, sameUdp,
-    final, added, ?_, historyEq⟩
-  unfold ColdWildcardEgressHistory.At at *
-  rw [sameUdp]
-  exact atFinal
-
-#print axioms coldWildcardMany_until_run
-#print axioms coldWildcardMany_until_blocked_run
-#print axioms coldWildcardMany_resume_run
-#print axioms coldWildcardMany_egress_loop_run
 #print axioms coldWildcard_finish_egress_poll_udp
-#print axioms coldWildcardMany_finish_frame_cycle
 
 end StackGlue.Poll

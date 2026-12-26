@@ -52,7 +52,7 @@ theorem below_ok (given : LessonRel mem laws c s l h) :
     exact ⟨s, setDeviceMtu given.1.1.1, given⟩
   · obtain ⟨s', es, run, rows, rel, at_, onTime⟩ := held_text_waits_step given.1.1.1 now
     have gives := given.1.1.of_quiet (es := es) (xs := []) (by rwa [List.append_nil]) rows.holders nofun
-    have kept := given.step (given.1.of_gives gives fun _ arenas => arenas.of_held_text_waits laws run)
+    have kept := given.step (given.1.of_gives gives fun _ arenas => arenas.kept (held_text_waits_kept laws run (.refl _)))
       ((TcpEffect.held_text_waits_effect mem).mp run).too_big
     rw [List.append_nil] at kept
     dsimp only [formOf]
@@ -65,12 +65,13 @@ theorem below_ok (given : LessonRel mem laws c s l h) :
     · obtain ⟨⟨⟨-, _, base⟩, -⟩, -⟩ := given.1
       have chosen := (keeps_fixed_settle (laws := laws) (deviceMtu := c.deviceMtu.val) start).prepare
         ⟨_, _, base.1⟩ arenas prepared
-      exact deferred_fixed laws (chosen.of_waiting laws waited) deferred
+      exact deferred_fixed laws (chosen.kept (.of_waiting laws (.refl _) waited)) deferred
     · rw [TcpEffect.PathLesson.deferred_keeps_lesson mem deferred,
         ← TcpEffect.PathLesson.prepare_keeps_lesson mem prepared]
       rcases TcpEffect.waiting_v6_effect mem waited with rfl | ⟨_, _, _, _, rfl⟩ <;> rfl
   · obtain ⟨next, told, run, from_, kept⟩ := given.1.1.failed now nonzero
-    refine ⟨next, told, run, given.step (given.1.of_gives kept fun _ arenas => arenas.of_failed laws run) ?_,
+    refine ⟨next, told, run, given.step
+      (given.1.of_gives kept fun _ arenas => arenas.kept (.of_failed laws (.refl _) run)) ?_,
       fun cs reads => toldOk given.1.1 reads from_⟩
     rw [Library.ok_inj (run.symm.trans (TcpEffect.failed_v6_reads mem (now := now) rfl rfl run))]
 

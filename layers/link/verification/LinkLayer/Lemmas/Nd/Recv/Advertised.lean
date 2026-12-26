@@ -36,7 +36,6 @@ structure AdvertisedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
   time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
       (_root_.Link.Calls.rfc c).time e = some s.now.val)
   clean : (∀ e ∈ es, IsRecvCleanEv s.now.val e)
-  preserved : RsFieldsPreserved s s'
   inv : StateInv c s' q'
 
 /-- An `AdvertisedCacheBranchPost` gives `AdvertisedSpecPost` once `hrun` shows
@@ -50,7 +49,7 @@ private theorem advertisedSpecPost_of_cache {c : _root_.Link.Calls.Config} {s : 
     AdvertisedSpecPost c s q b router solicited overrides target tlla s' es q' :=
   { run := hrun, runs := h.runs, below_eq := h.below_eq, above_nil := h.above_nil,
     up_nil := h.up_nil, down_nil := h.down_nil, time_ok := h.time_ok, clean := h.clean,
-    preserved := h.preserved, inv := h.inv }
+    inv := h.inv }
 
 /-- Refinement of `discovery.Link.advertised` against `Step.nd (.accept (.na ...) os)`. -/
 theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
@@ -117,7 +116,7 @@ theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       refine ⟨s', [.nd b f s.now.val ip icmp (.accept (.na router solicited overrides (ip6Of target)) os) false], q',
         { run := ?_, runs := runs_single hstep_nd, below_eq := rfl, above_nil := rfl, up_nil := rfl,
           down_nil := rfl, time_ok := ?_, clean := ?_,
-          preserved := by rw [hs'_eq]; exact rsFieldsPreserved_refl s, inv := inv' }⟩
+          inv := inv' }⟩
       · unfold discovery.Link.advertised
         rw [hidx_ok, Std.bind_ok]
         simp only [hlt, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
@@ -142,7 +141,7 @@ theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         · simp [q', hqat, _root_.Link.Calls.NdState.tentative, hta.1, hm_or]
       refine ⟨s, [.nd b f s.now.val ip icmp (.accept (.na router solicited overrides (ip6Of target)) os) false], q',
         { run := ?_, runs := runs_single hstep_nd, below_eq := rfl, above_nil := rfl, up_nil := rfl,
-          down_nil := rfl, time_ok := ?_, clean := ?_, preserved := rsFieldsPreserved_refl s,
+          down_nil := rfl, time_ok := ?_, clean := ?_,
           inv := inv.with_missedDeadline m hm_mono }⟩
       · unfold discovery.Link.advertised
         rw [hidx_ok, Std.bind_ok]
@@ -187,7 +186,6 @@ structure RedirectedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
   time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
       (_root_.Link.Calls.rfc c).time e = some s.now.val)
   clean : (∀ e ∈ es, IsRecvCleanEv s.now.val e)
-  preserved : RsFieldsPreserved s s'
   inv : StateInv c s' q'
 
 /-- Refinement of `discovery.Link.redirected` against `Step.nd (.accept (.redirect ...) os)`. -/
@@ -504,7 +502,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       above_nil := by rw [List.flatMap_append, flatMap_silent_above hsil2]; rfl,
       up_nil := by rw [List.flatMap_append, flatMap_silent_up hsil2]; rfl,
       down_nil := by rw [List.flatMap_append, flatMap_silent_down hsil2]; rfl,
-      time_ok := ?_, clean := ?_, preserved := ?_, inv := inv' }⟩
+      time_ok := ?_, clean := ?_, inv := inv' }⟩
   · unfold discovery.Link.redirected
     rw [LinkLayerState.host_does]
     rw [hbefore_ok, Std.bind_ok, hrl_ok, Std.bind_ok, happ_ok, Std.bind_ok, hset_ok, Std.bind_ok]
@@ -516,12 +514,6 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     rcases List.mem_append.mp he with h1 | h2
     · simp only [List.mem_singleton] at h1; subst h1; rfl
     · rcases hkind2 e h2 with ⟨cl, a, _, rfl⟩ | ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩ <;> first | rfl | trivial
-  · exact {
-      solicitations := by dsimp only [s']; rw [hnd'_eq]; dsimp only; rw [hs1_eq]
-      enabled_at := by dsimp only [s']; rw [hnd'_eq]; dsimp only; rw [hs1_eq]
-      rs_delay := by dsimp only [s']; rw [hnd'_eq]; dsimp only; rw [hs1_eq]
-      last_rs := by dsimp only [s']; rw [hnd'_eq]; dsimp only; rw [hs1_eq]
-      solicit_at := Or.inl (by dsimp only [s']; rw [hnd'_eq]; dsimp only; rw [hs1_eq]) }
 
 theorem foldl_mtu_range (ms : List Nat) (cur : Nat) (hcur : cur = 0 ∨ (1280 ≤ cur ∧ cur ≤ 1500)) :
     let res := ms.foldl (fun m x => if 1280 ≤ x ∧ x ≤ 1500 then x else m) cur
@@ -614,7 +606,7 @@ structure RouterRefreshFields (sf s1_rl s2 s4 : ArrayLink)
     (base_new reach_new retrans_new : U64) (hop_new : U8) (mtu_new : U32)
     (random_new : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) : Prop where
   keeps : LinkRecord.Keeps [.ipv4Broadcasts, .owedUp, .owedUpLen, .due, .ndOwn, .ndCache, .ndBaseReachableMs,
-    .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndSolicitAt, .ndRandom, .ndGeneration, .ndRouterTold] s1_rl sf
+    .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndSolicitAt, .ndLastRs, .ndRandom, .ndGeneration, .ndRouterTold] s1_rl sf
   owed_up : sf.owed_up = s2.owed_up
   owed_up_len : sf.owed_up_len = s2.owed_up_len
   router_told : sf.nd.router_told = s2.nd.router_told
@@ -624,6 +616,7 @@ structure RouterRefreshFields (sf s1_rl s2 s4 : ArrayLink)
   nd_cur_hop_limit : sf.nd.cur_hop_limit = hop_new
   nd_link_mtu : sf.nd.link_mtu = mtu_new
   nd_solicit_at : sf.nd.solicit_at = s4.nd.solicit_at
+  nd_last_rs : sf.nd.last_rs = s4.nd.last_rs
   nd_random : sf.nd.random = random_new
 
 end LinkLayerNdRecv

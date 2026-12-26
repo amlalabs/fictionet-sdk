@@ -7,7 +7,6 @@ NOT PROVED. `syn_gone_at_rest` and `syn_again_at_rest` read these lemmas; nothin
 
 * `held_syn`: over IPv4, that only a hop without an answer loses a SYN; over IPv6 that is not settled.
 * `again_due`: what TCP's record says of the timer of the SYN that went last.
-* `on_link6`: false while IP's rules take the network of an IPv6 address under test off the link.
 * `waiting_hop6_asked`: false of the code while Link lets a message wait for an IPv6 hop and asks nothing. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -39,11 +38,6 @@ theorem again_due (stood : Stood codeOffsets s n state m g r) (rest : AtRest sta
     clock < max last 0 + 1000 * (1000 * 2 ^ ((synTimes g s.medium d).length - 1) + 1) ∨
       BackedOff codeOffsets s r clock (max last 0) d ∨
         NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := sorry
-
-theorem on_link6 (stood : Stood codeOffsets s n state m g r) {st : IpLayerTop.IpEvolvedState}
-    (run : ControlRun s.ip (ipStart s) r.ipLog st) (six : isV6 d.remote.address = true)
-    (near : OnNetworkFrom state.ifaceState.cx.addressing d.source d.remote.address) :
-    FictionetSpec.Ip.Host.onLinkTo6 (st.hostConfig s.ip) (RfcFormIpReading.ipAddrOf d.remote.address) = true := sorry
 
 theorem waiting_hop6_asked {t : Nat} (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t) {hop : List UInt8}
     (waits : LinkWaits s r hop) (six : hop.length ≠ 4) : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop := sorry

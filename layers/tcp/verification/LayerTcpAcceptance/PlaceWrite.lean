@@ -145,10 +145,11 @@ theorem SizedRel.write_made (given : SizedRel mem laws c s l h) (now : U64) (unt
   refine given.made_in_place present ⟨rfl, owned⟩ rfl kept.holders (fun start arenas => ?_)
     ⟨es, OpenResolutionRelWithSettle.of_rowsHeld
       (s := { s with text_untimed := untimed, clock := effNow s now, rows := back' (some next) }) rel last, at_, onTime⟩
+  have kept := TcpRowKept.«fictionet_layer_tcp.user.Conn.send_written_urgent» sent
   exact ((arenas.of_frame (s' := { s with rows := back (some copied) }) wrote.count rfl
     (placeTicks_of_rowsHeld laws wrote)).of_frame
       (s' := { s with text_untimed := untimed, clock := effNow s now, rows := back' (some next) })
-      (count_some laws select' _) rfl (ticks_some laws select' (TcpSendStore.«fictionet_layer_tcp.user.Conn.send_written_urgent» sent))).of_frame
+      (count_some laws select' _) rfl (ticks_some laws select' kept.storage)).of_frame
     last.count rfl (placeTicks_of_rowsHeld laws last)
 
 /-- The clause of `PlaceCallsOk` for a write, which leaves the lesson `Tcp::learned` tells. -/

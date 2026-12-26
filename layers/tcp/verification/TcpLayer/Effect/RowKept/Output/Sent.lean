@@ -1,0 +1,58 @@
+import TcpLayer.Effect.RowKept.Walk
+import TcpLayer.Effect.Output.Sent
+import TcpLayer.Effect.RowKept.Output.Resent
+import TcpLayer.Effect.RowKept.Alive.IdleSent
+import TcpLayer.Effect.RowKept.Output.AfterFinSent
+import TcpLayer.Effect.RowKept.Output.SentKarn
+import TcpLayer.Effect.RowKept.Arrive.OfferedSyn
+import TcpLayer.Effect.RowKept.Arrive.Offered
+import TcpLayer.Effect.RowKept.Output.SentCold
+import TcpLayer.Effect.RowKept.Alive.ArmIdle
+
+/-! # `output::Conn::sent` keeps its row (`RowKept`)
+
+Read stage by stage from its run (`TcpEffect.sent_effect`): each stage
+keeps the row it was given. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpRowKept
+
+theorem «fictionet_layer_tcp.output.Conn.sent» {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {self : conn.Conn B E} {built : output.Built} {now : U64} {r : conn.Conn B E}
+    (h : output.Conn.sent iR iM eR eM self built now = ok r) :
+    RowKept r self := by
+  cases (TcpEffect.sent_effect iR iM eR eM self built now r).mp h with
+  | @mk f0 f1 s1 s2 s3 s4 s5 s6 s7 out dataEnd endSeq idle t1 t2 repair resend idleR endR karn
+      frec ack retrans synfin tail =>
+    have e1 : RowKept s1 self := by
+      cases resend <;> (kept_facts; kept_close)
+    have e2 : RowKept s2 s1 := by
+      cases idleR <;> (kept_facts; kept_close)
+    have e3 : RowKept s3 s2 := by
+      cases endR <;> (kept_facts; kept_close)
+    have e4 : RowKept s4 s3 := by
+      cases karn <;> (kept_facts; kept_close)
+    have e5 : RowKept s5 s4 := by
+      cases ack <;> (kept_facts; kept_close)
+    have e6 : RowKept s6 s5 := by
+      cases retrans <;> (kept_facts; kept_close)
+    have e7 : RowKept s7 s6 := by
+      cases synfin <;> (kept_facts; kept_close)
+    have e8 : RowKept r s7 := by
+      cases tail with
+      | @mk unsent persistTimer tc3 moreText s8 s9 _ _ arm settle _ =>
+        have a8 : RowKept s8 s7 := by
+          cases arm <;> (kept_facts; kept_close)
+        have a9 : RowKept s9 s8 := by
+          cases settle <;> kept_close
+        unfold TcpEffect.sentFinalRow
+        split <;> exact (a9.trans a8).written rfl rfl rfl
+    exact e8.trans (e7.trans (e6.trans (e5.trans (e4.trans (e3.trans (e2.trans (e1)))))))
+
+end TcpRowKept

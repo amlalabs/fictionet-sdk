@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Discovery.ClampMs
+import LinkLayer.Effect.Discovery.RouterAdvertised
 import LinkLayer.Lemmas.Nd.Recv.Advertised
 import LinkLayer.Lemmas.Nd.Recv.RouterAdvertisedLifetime
 
@@ -118,14 +119,16 @@ theorem router_advertised_mk_inv
     let q_final : _root_.Link.Calls.State :=
       { q1_rl with nd := { q1_rl.nd with
         vars := vars', ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, routerTold := routerTold, missedDeadline := m1_ra } }
-    let s4 : ArrayLink :=
-      if lifetime != 0#u16 then { s3 with nd := { s3.nd with solicit_at := core.num.U64.MAX } } else s3
+    let s4 : ArrayLink := LinkEffect.raSolicited lifetime s.now s3
     (RouterRefreshFields s4 s1_rl s3 s4 base_new reach_new retrans_new hop_new mtu_new seed_new) →
     (s4.nd.own = s1_rl.nd.own) →
     (s4.nd.cache = s1_rl.nd.cache) →
     (s4.ipv4_broadcasts = s1_rl.ipv4_broadcasts) →
     (s4.broadcasts_len = s1_rl.broadcasts_len) →
-    (s4.nd.solicit_at = if lifetime != 0#u16 then core.num.U64.MAX else s1_rl.nd.solicit_at) →
+    ((s4.nd.solicit_at = s1_rl.nd.solicit_at ∧ (lifetime ≠ 0#u16 → s1_rl.nd.solicitations = 0#u8)) ∨
+      (s4.nd.solicit_at = core.num.U64.MAX ∧ s1_rl.nd.solicitations ≠ 0#u8)) →
+    (s4.nd.last_rs = if lifetime ≠ 0#u16 ∧ s1_rl.nd.solicitations = 0#u8 then .At s.now
+      else s1_rl.nd.last_rs) →
     ∀ (sf : ArrayLink),
             sf = { s4 with nd := { s4.nd with own := sf.nd.own, cache := sf.nd.cache }, due := sf.due } →
             (∀ j < 4, ∀ o, s4.nd.own.val[j]? = some o →
@@ -142,7 +145,7 @@ theorem router_advertised_mk_inv
             dueBound sf →
             NdCooldownInv sf.nd.cache.val sf.now.val q_final.nd →
             StateInv c sf q_final := by
-  intro hop_new base_new reach_new seed_new hreach_pos hbase_le hreach_rok hseed_ok retrans_most retrans_new hretrans_bounds' mtu_new hmtu_bounds' vars' nd_vars s1_rl fullOmit hs1_rl_eq inv1_rl s3 hs3_up_le hs3_eq q1_rl hq1_rd dl_ra routers_ra places_ra dest_ra ras_ra rca_ra routerTold owedUp_ra o_rl r_rl hq1_rl_eq m1_ra hm_rl_mono q_final s4 hs4_f hs4_own hs4_cache hbc4 hbcl4 hs4_sol sf hsf_eq hown_ref hcache_ref hdue_sf hcool
+  intro hop_new base_new reach_new seed_new hreach_pos hbase_le hreach_rok hseed_ok retrans_most retrans_new hretrans_bounds' mtu_new hmtu_bounds' vars' nd_vars s1_rl fullOmit hs1_rl_eq inv1_rl s3 hs3_up_le hs3_eq q1_rl hq1_rd dl_ra routers_ra places_ra dest_ra ras_ra rca_ra routerTold owedUp_ra o_rl r_rl hq1_rl_eq m1_ra hm_rl_mono q_final s4 hs4_f hs4_own hs4_cache hbc4 hbcl4 hs4_sol hs4_last sf hsf_eq hown_ref hcache_ref hdue_sf hcool
   have hsf_f : RouterRefreshFields sf s1_rl s3 s4 base_new reach_new retrans_new hop_new mtu_new seed_new := by
     rw [hsf_eq]
     exact {
@@ -156,7 +159,21 @@ theorem router_advertised_mk_inv
       nd_cur_hop_limit := hs4_f.nd_cur_hop_limit
       nd_link_mtu := hs4_f.nd_link_mtu
       nd_solicit_at := rfl
+      nd_last_rs := rfl
       nd_random := hs4_f.nd_random }
+  have hras_le : ∀ a ∈ q_final.nd.ras, a ≤ s.now.val := by
+    intro a ha
+    simp only [q_final, ras_ra] at ha
+    split at ha
+    · exact inv.rs_len.2.2 a ha
+    · rcases List.mem_append.mp ha with h1 | h2
+      · exact inv.rs_len.2.2 a h1
+      · simp only [List.mem_singleton] at h2; omega
+  have hras_unlisted : lifetime = 0#u16 → q_final.nd.ras = q1_rl.nd.ras := by
+    intro hl
+    have h1 : q1_rl.nd.ras = q1.nd.ras := by rw [hq1_rl_eq]
+    rw [h1, hq1_rd.2.2.2.1]
+    simp only [q_final, ras_ra, hl, show (0#u16).val = 0 from rfl, ↓reduceIte]
   have hown_get : ∀ j < 4, ∀ o', sf.nd.own.val[j]? = some o' →
       ∃ o, s1_rl.nd.own.val[j]? = some o ∧ o' = { o with deadline := o'.deadline } ∧
         (j < s1_rl.nd.own_len.val ∧ o.state = .Tentative →
@@ -591,52 +608,41 @@ theorem router_advertised_mk_inv
           exact inv1_rl.enabled_inv
         case rsLen =>
           rw [hsf_f.keeps.nd_solicitations, hnow_eq]
-          refine ⟨inv1_rl.rs_len.1, inv1_rl.rs_len.2.1, ?_⟩
-          intro a ha
-          simp only [q_final, ras_ra] at ha
-          split at ha
-          · exact inv.rs_len.2.2 a ha
-          · rcases List.mem_append.mp ha with h1 | h2
-            · exact inv.rs_len.2.2 a h1
-            · simp only [List.mem_singleton] at h2; omega
+          exact ⟨inv1_rl.rs_len.1, inv1_rl.rs_len.2.1, hras_le⟩
         case rsLast =>
-          rw [hsf_f.keeps.now,
-            hsf_f.keeps.nd_solicitations,
-            hsf_f.keeps.nd_last_rs]
-          exact inv1_rl.rs_last
+          rw [hsf_f.keeps.now, hsf_f.keeps.nd_solicitations, hsf_f.nd_last_rs, hs4_last,
+            hsf_f.keeps.nd_enabled_at, hsf_f.keeps.nd_rs_delay]
+          refine ⟨fun h0 a ha late => ?_, fun hne => ?_⟩
+          · by_cases hl : lifetime = 0#u16
+            · rw [ite_eq_right (fun h => h.1 hl)]
+              exact inv1_rl.rs_last.1 h0 a (hras_unlisted hl ▸ ha) late
+            · rw [ite_eq_left ⟨hl, h0⟩]
+              have same : s1_rl.now = s.now := hsf_f.keeps.now.symm.trans hnow_eq
+              exact ⟨s.now, rfl, hras_le a ha, by rw [same]⟩
+          · rw [ite_eq_right (fun h => hne h.2)]
+            exact inv1_rl.rs_last.2 hne
         case rsSolicitAt =>
           intro hne
-          rw [hsf_f.nd_solicit_at, hs4_sol] at hne
-          by_cases h0 : lifetime = 0#u16
-          · subst h0
-            simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hne
-            have hras_eq : q_final.nd.ras = q1_rl.nd.ras := by
-              have h1 : q1_rl.nd.ras = q1.nd.ras := by rw [hq1_rl_eq]
-              rw [h1, hq1_rd.2.2.2.1]
-              simp only [q_final, ras_ra, show (0#u16).val = 0 from rfl, ↓reduceIte]
-            rw [hras_eq,
-              hsf_f.keeps.nd_enabled,
-              hsf_f.keeps.nd_enabled_at,
-              hsf_f.keeps.nd_rs_delay]
-            exact inv1_rl.rs_solicit_at hne
-          · exfalso
-            have ht : (lifetime != 0#u16) = true := bne_iff_ne.mpr h0
-            simp [ht] at hne
+          rw [hsf_f.nd_solicit_at] at hne
+          rcases hs4_sol with ⟨same, first⟩ | ⟨ended, -⟩
+          · rw [same] at hne
+            obtain ⟨on, times, after⟩ := inv1_rl.rs_solicit_at hne
+            rw [hsf_f.keeps.nd_enabled, hsf_f.keeps.nd_enabled_at]
+            by_cases hl : lifetime = 0#u16
+            · rw [hras_unlisted hl]; exact ⟨on, times, after⟩
+            · have none_sent : q_final.nd.rs = [] := List.eq_nil_of_length_eq_zero
+                (inv1_rl.rs_len.1.trans (by rw [first hl]; rfl))
+              rw [none_sent]
+              exact ⟨on, ⟨by simp, by simp, .nil, by simp⟩, by simp⟩
+          · exact absurd ended hne
         case rsAsked =>
-          intro hen h0 hmax
-          by_cases hl : lifetime = 0#u16
-          · have hras_eq : q_final.nd.ras = q1_rl.nd.ras := by
-              have h1 : q1_rl.nd.ras = q1.nd.ras := by rw [hq1_rl_eq]
-              rw [h1, hq1_rd.2.2.2.1]
-              simp only [q_final, ras_ra, hl, show (0#u16).val = 0 from rfl, ↓reduceIte]
-            rw [hsf_f.nd_solicit_at, hs4_sol, hl] at hmax
-            simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hmax
-            rw [hras_eq]
-            exact inv1_rl.rs_asked (by rw [← hsf_f.keeps.nd_enabled]; exact hen)
-              (by rw [← hsf_f.keeps.nd_solicitations]; exact h0) hmax
-          · have hv : lifetime.val ≠ 0 := fun e => hl (UScalar.eq_of_val_eq e)
-            simp only [q_final, ras_ra, hv, ↓reduceIte]
-            simp
+          intro hen h0
+          rw [hsf_f.keeps.nd_enabled] at hen
+          rw [hsf_f.keeps.nd_solicitations] at h0
+          rw [hsf_f.nd_solicit_at]
+          rcases hs4_sol with ⟨same, -⟩ | ⟨-, some_sent⟩
+          · rw [same]; exact inv1_rl.rs_asked hen h0
+          · exact absurd h0 some_sent
         case dueBoundFld =>
           exact hdue_sf))
 

@@ -82,7 +82,7 @@ private theorem ring_is {row : conn.Conn Bf Rn} {data : List UInt8} (wf : RingWf
   exact octet.trans (Option.some_inj.mp this).symm
 
 /-- A connection whose row took the answer alone gave its user nothing. -/
-private theorem Answered.none_received (answered : Answered row irs edge)
+private theorem Answered.none_received (answered : Answered row irs edge offered)
     (dialled : DialledRow laws config key cookieKey deviceMtu s l nm row cs c net) {x : Rx}
     (answer : AnswerIn c.proto x) : receivedStream (entries c.log) = [] := by
   obtain ⟨four, begun⟩ := four_of_synchronized answered.past
@@ -91,7 +91,7 @@ private theorem Answered.none_received (answered : Answered row irs edge)
   exact List.eq_nil_of_length_eq_zero (by omega)
 
 /-- **No RECEIVE gave octets** of a connection whose row took the answer to its SYN alone. -/
-theorem NameAnswered.none_received (answered : NameAnswered mem s nm irs edge)
+theorem NameAnswered.none_received (answered : NameAnswered mem s nm irs edge offered)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {pair : Lookup.Pair Address} {seq window : Nat}
     (on : DialOn mem s l nm pair 1 seq window) (slot : SlotSome mem s nm.row row)
     (same : row.generation = nm.generation) : Spent row ∨ receivedOn l nm = [] := by

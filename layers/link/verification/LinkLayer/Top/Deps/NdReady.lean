@@ -232,6 +232,7 @@ theorem write_nd_ready_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
         obtain ⟨_, -, her⟩ := bind_ok_elim her
         obtain ⟨_, _, -, her⟩ := bind_pair_ok_elim her
         obtain ⟨_, -, her⟩ := bind_ok_elim her
+        obtain ⟨_, -, her⟩ := bind_ok_elim her
         obtain ⟨i, hi, her⟩ := bind_ok_elim her
         have hi_val : i.val = s.nd.solicitations.val + 1 := by
           have h1 : (1#u8).val = 1 := rfl
@@ -282,7 +283,8 @@ theorem write_nd_ready_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
               unfold activeAt; omega
           have hlt3_nat : i.val < 3 := by
             have h3 : nd.MAX_RTR_SOLICITATIONS.val = 3 := by simp [LinkEffect.max_rtr_solicitations_eq]
-            have : i.val < nd.MAX_RTR_SOLICITATIONS.val := hlt3
+            have : i.val < nd.MAX_RTR_SOLICITATIONS.val :=
+              of_decide_eq_true (Bool.and_eq_true_iff.mp hlt3).2
             omega
           intro _; right
           exact ⟨by dsimp only; omega, hlt3_nat, now, rfl, by dsimp only; rw [hi1_eq]; exact hi3_val⟩

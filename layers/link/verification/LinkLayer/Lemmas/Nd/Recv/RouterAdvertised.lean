@@ -27,7 +27,6 @@ structure RouterAdvertisedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink
   time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
       (_root_.Link.Calls.rfc c).time e = some s.now.val)
   clean : (∀ e ∈ es, IsRecvCleanEv s.now.val e)
-  preserved : RsFieldsPreserved s s'
   inv : StateInv c s' q'
 
 /-- Refinement of `discovery.Link.router_advertised` against
@@ -120,7 +119,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
     rw [hip_src, ← hra_eq]
     exact (hdeclined hd).1
   obtain ⟨hs1_routers, hs1_dests, hs1_gen, -, -⟩ := hs1_noact rfl
-  obtain ⟨hs1_now, hs1_hop, hs1_base, hs1_reach, hs1_retrans, hs1_mtu, hs1_own, hs1_own_len, hs1_solicit_at, hs1_solicitations, hs1_enabled, hs1_enabled_at, hs1_rs_delay, hs1_last_rs, hs1_dad, hs1_loopback, hs1_dest_next⟩ : s1.now = s.now ∧ s1.nd.cur_hop_limit = s.nd.cur_hop_limit ∧
+  obtain ⟨hs1_now, hs1_hop, hs1_base, hs1_reach, hs1_retrans, hs1_mtu, hs1_own, hs1_own_len, -, -, -, -, -, -, hs1_dad, hs1_loopback, hs1_dest_next⟩ : s1.now = s.now ∧ s1.nd.cur_hop_limit = s.nd.cur_hop_limit ∧
       s1.nd.base_reachable_ms = s.nd.base_reachable_ms ∧ s1.nd.reachable_ms = s.nd.reachable_ms ∧
       s1.nd.retrans_ms = s.nd.retrans_ms ∧ s1.nd.link_mtu = s.nd.link_mtu ∧
       s1.nd.own = s.nd.own ∧ s1.nd.own_len = s.nd.own_len ∧
@@ -633,29 +632,34 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   have hrun_total : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre q_final := by
     simpa [q_final, hq1_rl_eq] using hrun_pre
   -- Step 6: `solicit_at` update + optional `refresh_deadlines` + `next_due`
-  let s4 : ArrayLink :=
-    if lifetime != 0#u16 then { s3 with nd := { s3.nd with solicit_at := core.num.U64.MAX } } else s3
+  let s4 : ArrayLink := LinkEffect.raSolicited lifetime s.now s3
   have hs4_fields : RouterRefreshFields s4 s1_rl s3 s4 base_new reach_new retrans_new hop_new mtu_new seed_new ∧
       s4.due = s1_rl.due ∧ s4.nd.own = s1_rl.nd.own ∧ s4.nd.cache = s1_rl.nd.cache := by
-    by_cases h0 : (lifetime != 0#u16) = true <;>
-      simp only [s4, h0, ↓reduceIte, Bool.false_eq_true] <;>
+    simp only [s4, LinkEffect.raSolicited]
+    split_ifs <;>
       rw [hs3_eq] <;> dsimp only [withAdvertisedValues, nd_vars] <;> exact ⟨by constructor <;> first | rfl | frame_same, rfl, rfl, rfl⟩
   obtain ⟨hs4_f, hs4_due, hs4_own, hs4_cache⟩ := hs4_fields
   have hbc4 : s4.ipv4_broadcasts = s1_rl.ipv4_broadcasts := by
     have h3 : s3.ipv4_broadcasts = s1_rl.ipv4_broadcasts := by
       rw [hs3_eq]
       rfl
-    by_cases h0 : (lifetime != 0#u16) = true <;> simp only [s4, h0, ↓reduceIte, Bool.false_eq_true] <;> exact h3
+    simp only [s4, LinkEffect.raSolicited]; split_ifs <;> exact h3
   have hbcl4 : s4.broadcasts_len = s1_rl.broadcasts_len := by
     have h3 : s3.broadcasts_len = s1_rl.broadcasts_len := by
       rw [hs3_eq]
       rfl
-    by_cases h0 : (lifetime != 0#u16) = true <;> simp only [s4, h0, ↓reduceIte, Bool.false_eq_true] <;> exact h3
-  have hs4_sol : s4.nd.solicit_at = if lifetime != 0#u16 then core.num.U64.MAX else s1_rl.nd.solicit_at := by
-    have hs3_sol : s3.nd.solicit_at = s1_rl.nd.solicit_at := by
-      rw [hs3_eq]
-      rfl
-    by_cases h0 : (lifetime != 0#u16) = true <;> simp [s4, h0, hs3_sol]
+    simp only [s4, LinkEffect.raSolicited]; split_ifs <;> exact h3
+  have hs3_rs : s3.nd.solicit_at = s1_rl.nd.solicit_at ∧ s3.nd.solicitations = s1_rl.nd.solicitations ∧
+      s3.nd.last_rs = s1_rl.nd.last_rs := by
+    rw [hs3_eq]; exact ⟨rfl, rfl, rfl⟩
+  have hs4_sol : ((s4.nd.solicit_at = s1_rl.nd.solicit_at ∧ (lifetime ≠ 0#u16 → s1_rl.nd.solicitations = 0#u8)) ∨
+      (s4.nd.solicit_at = core.num.U64.MAX ∧ s1_rl.nd.solicitations ≠ 0#u8)) := by
+    by_cases h0 : lifetime = 0#u16 <;> by_cases hz : s1_rl.nd.solicitations = 0#u8 <;>
+      simp [s4, LinkEffect.raSolicited, h0, hz, hs3_rs]
+  have hs4_last : (s4.nd.last_rs = if lifetime ≠ 0#u16 ∧ s1_rl.nd.solicitations = 0#u8 then .At s.now
+      else s1_rl.nd.last_rs) := by
+    by_cases h0 : lifetime = 0#u16 <;> by_cases hz : s1_rl.nd.solicitations = 0#u8 <;>
+      simp [s4, LinkEffect.raSolicited, h0, hz, hs3_rs]
   have hcool4 : NdCooldownInv s4.nd.cache.val s4.now.val q_final.nd := by
     rw [hs4_f.keeps.now, hs4_cache]
     exact inv1_rl.nd_cooldown
@@ -663,7 +667,6 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       ∃ s_fin : ArrayLink,
         LinkEffect.RaDeadlines Mem s4
           (LinkEffect.raTimingChanged reachable s1.nd.base_reachable_ms retrans_timer) s_fin ∧
-        RsFieldsPreserved s s_fin ∧
         StateInv c s_fin q_final := by
     -- Helper to assemble `StateInv c sf q_final` once deadlines & due_bound match
     have hmk_inv : ∀ (sf : ArrayLink),
@@ -685,17 +688,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       exact router_advertised_mk_inv c s q inv env rd hop lifetime retrans_timer s1 q1 hs1_eq hs1_now base_new
           reach_new seed_new hreach_pos hbase_le hreach_rok hseed_ok hretrans_bounds' hmtu_bounds' s1_rl
           fullOmit hs1_rl_eq inv1_rl s3 hs3_up_le hs3_eq hq1_rd o_rl r_rl hq1_rl_eq m1_ra hm_rl_mono hs4_f
-          hs4_own hs4_cache hbc4 hbcl4 hs4_sol
-    have hs4_rs : RsFieldsPreserved s s4 := {
-      solicitations := by rw [hs4_f.keeps.nd_solicitations, hs1_rl_eq, hs1_solicitations]
-      enabled_at := by rw [hs4_f.keeps.nd_enabled_at, hs1_rl_eq, hs1_enabled_at]
-      rs_delay := by rw [hs4_f.keeps.nd_rs_delay, hs1_rl_eq, hs1_rs_delay]
-      last_rs := by rw [hs4_f.keeps.nd_last_rs, hs1_rl_eq, hs1_last_rs]
-      solicit_at := by
-        rw [hs4_sol]
-        split
-        · exact Or.inr rfl
-        · exact Or.inl (by rw [hs1_rl_eq, hs1_solicit_at]) }
+          hs4_own hs4_cache hbc4 hbcl4 hs4_sol hs4_last
     by_cases htc : (((reachable != 0#u64) && (reachable != s1.nd.base_reachable_ms)) || (retrans_timer != 0#u32)) = true
     · have hown4 : s4.nd.own_len.val ≤ 4 := by rw [hs4_f.keeps.nd_own_len]; exact inv1_rl.own_len_le
       obtain ⟨s5, refresh_deadlines_post⟩ := deps.refresh_deadlines_spec s4 hown4
@@ -707,12 +700,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       obtain ⟨d_next, hnd_ok, hdue5, -⟩ := deps.next_due_spec s5 hown5_le
       have hcool5 : NdCooldownInv s5.nd.cache.val s5.now.val q_final.nd :=
         LinkLayerNdCore.refresh_deadlines_cooldown hown4 href_ok hcool4 rfl
-      refine ⟨{ s5 with due := d_next }, .refresh htc href_ok hnd_ok, {
-        solicitations := by dsimp only; rw [hs5_eq]; exact hs4_rs.solicitations
-        enabled_at := by dsimp only; rw [hs5_eq]; exact hs4_rs.enabled_at
-        rs_delay := by dsimp only; rw [hs5_eq]; exact hs4_rs.rs_delay
-        last_rs := by dsimp only; rw [hs5_eq]; exact hs4_rs.last_rs
-        solicit_at := by dsimp only; rw [hs5_eq]; exact hs4_rs.solicit_at },
+      refine ⟨{ s5 with due := d_next }, .refresh htc href_ok hnd_ok,
         hmk_inv { s5 with due := d_next } (by rw [hs5_eq]) ?_ ?_ hdue5 hcool5⟩
       · intro j hj o ho
         obtain ⟨o', ho', heq, h1, h2⟩ := hown5 j hj o ho
@@ -745,7 +733,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       have hretrans_eq_old : retrans_new = s1_rl.nd.retrans_ms := by
         simp only [retrans_new, hrt0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
         rw [hs1_rl_eq]
-      refine ⟨s4, .keep (Bool.eq_false_iff.mpr htc), hs4_rs,
+      refine ⟨s4, .keep (Bool.eq_false_iff.mpr htc),
         hmk_inv s4 rfl ?_ ?_ ?_ hcool4⟩
       · intro j hj o ho
         refine ⟨o, ho, rfl, ?_, fun _ => rfl⟩
@@ -763,11 +751,11 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
             hs4_f.nd_retrans_ms, hreach_eq_old, hretrans_eq_old]
         rw [hcd_eq]; exact hcf.deadline_eq hnf
       · refine ⟨?_, ?_, ?_, ?_⟩
-        · rw [hs4_due, hs4_sol]
-          split
-          · rw [u64_max_val]; exact s1_rl.due.hBounds.le |> fun _ => by
+        · rw [hs4_due]
+          rcases hs4_sol with ⟨same, -⟩ | ⟨ended, -⟩
+          · rw [same]; exact inv1_rl.due_bound.1
+          · rw [ended, u64_max_val]; exact s1_rl.due.hBounds.le |> fun _ => by
               have := s1_rl.due.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *; omega
-          · exact inv1_rl.due_bound.1
         · rw [hs4_due, hs4_own,
             hs4_f.keeps.nd_own_len]
           exact inv1_rl.due_bound.2.1
@@ -777,7 +765,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           exact inv1_rl.due_bound.2.2.1
         · rw [hs4_due, hs4_f.keeps.nd_routers]
           exact inv1_rl.due_bound.2.2.2
-  obtain ⟨s_fin, hs_fin_run, hrs_fin, inv_fin⟩ := hs_final_exists
+  obtain ⟨s_fin, hs_fin_run, inv_fin⟩ := hs_final_exists
   refine ⟨s_fin, es_pre, q_final,
     { run := ?_,
       runs := hrun_total,
@@ -787,7 +775,6 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       down_nil := hpre_dn,
       time_ok := hpre_tm,
       clean := hpre_cl,
-      preserved := hrs_fin,
       inv := inv_fin }⟩
   rw [hs1_now] at hrl2_ok
   exact (LinkEffect.router_advertised_effect Mem s s.now env rd s_fin).mpr (.advertised

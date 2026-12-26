@@ -222,9 +222,9 @@ private theorem router_advertised_keeps_now {s s' : ArrayLink} {now : U64}
       cases steps.report with
       | report _ howe => exact (owe_parameters_work_le 0#u64 howe).now
       | quiet _ => rfl
-    have h4 : (LinkEffect.raSolicited seconds s3).now = s3.now := by
-      unfold LinkEffect.raSolicited; split <;> rfl
-    have h5 : s'.now = (LinkEffect.raSolicited seconds s3).now := by
+    have h4 : (LinkEffect.raSolicited seconds now s3).now = s3.now := by
+      unfold LinkEffect.raSolicited; split_ifs <;> rfl
+    have h5 : s'.now = (LinkEffect.raSolicited seconds now s3).now := by
       cases steps.deadlines with
       | refresh _ href _ =>
         unfold fictionet_layer_link.discovery.Link.refresh_deadlines at href

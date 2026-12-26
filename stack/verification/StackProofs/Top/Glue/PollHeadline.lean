@@ -1,8 +1,9 @@
 import StackProofs.Top.HeadlineJoinSettle
 import StackProofs.Effect.Stack.New
-import StackProofs.Top.Glue.PollHistoryComposition
 import StackProofs.Top.Glue.PollClosingTcpCalls
 import StackProofs.Top.Glue.PollEgressUdpCalls
+import StackProofs.Top.Glue.PollEntryPrefix
+import StackProofs.Top.Glue.PollHistoryAssembly
 
 /-! The calls the poll makes beside the two transports, as one api of the joined layers. -/
 

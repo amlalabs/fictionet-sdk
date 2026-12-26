@@ -72,10 +72,7 @@ theorem handedAnswer {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRout
       obtain ⟨step, -, -⟩ := step
       cases ev with
       | commit | setting | configuredOut | configuredOutUnsent | configuredExpire4 => cases known
-      | configuredReconfig6 =>
-        obtain ⟨-, -, -, step⟩ := step
-        injection known with known; subst known
-        rcases step with ⟨_, step, -⟩ | ⟨_, step, -⟩ <;> cases step
+      | configuredReconfig6 => exact absurd above.symm (List.cons_ne_nil _ _)
       | routedWrap4 =>
         obtain ⟨_, _, _, _, _, _, _, rfl, -⟩ := step; cases known
       | routedWrap6 =>

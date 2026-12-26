@@ -6,6 +6,7 @@ import LinkLayer.Top.Address4
 import LinkLayer.Top.Address6
 import LinkLayer.Top.Constants
 import LinkLayer.Top.Hardware
+import LinkLayer.Top.Solicited
 
 /-! # The link layer's proofs
 

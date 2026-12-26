@@ -6,8 +6,7 @@ import LinkLayer.Effect.DeferredNow
 /-! # The first Router Solicitation is not owed while `wake` is still to come
 
 RFC 4861 6.3.7. The link asks to be woken no later than the end of the delay it drew,
-which is at most MAX_RTR_SOLICITATION_DELAY; only a router's advertisement calls the
-solicitation off. -/
+which is at most MAX_RTR_SOLICITATION_DELAY; an advertisement before it changes nothing. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState
@@ -27,7 +26,7 @@ theorem solicitation_not_owed {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {w : U64} (inv : StateInv c s q) (sol : LinkLayerTop.SolicitAtInv s)
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem s = ok w)
     (later : s.now.val < w.val) : ¬ q.SolicitationOwed s.now.val := by
-  rintro ⟨-, ⟨e, enabled, rs, ras, over⟩, notDeferred⟩
+  rintro ⟨-, ⟨e, enabled, rs, -, over⟩, notDeferred⟩
   have on : s.nd.enabled = .Yes ∧ s.nd.enabled_at.val = e := by
     have read := inv.enabled_eq
     rw [enabled] at read
@@ -36,8 +35,7 @@ theorem solicitation_not_owed {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · exact ⟨rfl, (Option.some.inj read).symm⟩
   have none_sent : s.nd.solicitations = 0#u8 :=
     UScalar.eq_of_val_eq (by have := inv.rs_len.1; rw [rs] at this; exact this.symm)
-  have planned : s.nd.solicit_at ≠ core.num.U64.MAX :=
-    fun never => inv.rs_asked on.1 none_sent never ras
+  have planned := inv.rs_asked on.1 none_sent
   have at_delay : s.nd.solicit_at.val = activeAt (s.nd.enabled_at.val + s.nd.rs_delay.val) := by
     rcases sol planned with first | ⟨some_sent, -⟩
     · exact first.2

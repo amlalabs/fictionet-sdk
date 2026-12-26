@@ -66,10 +66,10 @@ theorem router_advertised_mark {now} {envelope} {read} {r}
       cases steps.report with
       | report _ owe => exact owe_parameters_mark mem owe
       | quiet => rfl
-    have settled : (LinkEffect.raSolicited seconds s3).deferred = s3.deferred := by
+    have settled : (LinkEffect.raSolicited seconds now s3).deferred = s3.deferred := by
       unfold LinkEffect.raSolicited
-      split <;> rfl
-    have timed : r.deferred = (LinkEffect.raSolicited seconds s3).deferred := by
+      split_ifs <;> rfl
+    have timed : r.deferred = (LinkEffect.raSolicited seconds now s3).deferred := by
       cases steps.deadlines with
       | refresh _ again => exact (refresh_deadlines_mark mem again :)
       | keep => rfl

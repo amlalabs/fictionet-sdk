@@ -72,7 +72,7 @@ private theorem SameSend.of_walkRow (marked : Bool) (row : conn.Conn Bf Rn) :
   · exact .refl row
 
 private theorem unblocked_rows (laws : TcpStorageLaws mem) (run : (tcpTakes mem).LayerInst.unblocked s = ok s') :
-    RowsRel mem (fun _ => SameSend) s s' := .of_unblocked laws .refl .of_walkRow run
+    RowsRel mem (fun _ => SameSend) s s' := .of_unblocked laws .refl SameSend.of_walkRow run
 
 theorem TextSince.of_unblocked (laws : TcpStorageLaws mem) (from_ : TextSince mem s nm since)
     (run : (tcpTakes mem).LayerInst.unblocked s = ok s') : TextSince mem s' nm since :=
@@ -101,7 +101,8 @@ theorem TextTimed.of_failed (timed : TextTimed mem s) (rel : TcpRel mem laws con
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') : TextTimed mem s' :=
   have ⟨_, counted⟩ := rows_counted rel
   timed.of_same rel rel' (congrArg Tcp.text_untimed
-    (Library.ok_inj (run.symm.trans (TcpEffect.failed_v6_reads mem rfl rfl run)))) (failed_rows laws counted run)
+    (Library.ok_inj (run.symm.trans (TcpEffect.failed_v6_reads mem (now := now) rfl rfl run))) :)
+    (failed_rows laws counted run)
 
 /-- The mark of the lookup that the segment waits for. -/
 theorem marked_rows (laws : TcpStorageLaws mem) {token : U64}

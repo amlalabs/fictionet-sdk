@@ -137,6 +137,7 @@ private def reasmV4Slot0 : reasm.Slot :=
     cast := .Unicast
     next := 0#u8
     field := 0#usize
+    turn := 0#usize
     zero_quote := Array.make 8#usize reasmUdpFrag1Pay (by decide) }
 
 private def reasmV4Slots : Slice reasm.Slot := slOf [reasmV4Slot0] (by decide)
@@ -393,6 +394,7 @@ private def reasmV6Slot0 : reasm.Slot :=
     cast := .Unicast
     next := 17#u8
     field := 6#usize
+    turn := 0#usize
     zero_quote := Array.make 8#usize reasmUdpFrag1Pay (by decide) }
 
 private def reasmV6Slots : Slice reasm.Slot := slOf [reasmV6Slot0] (by decide)

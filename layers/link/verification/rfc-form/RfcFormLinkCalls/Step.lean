@@ -123,13 +123,34 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         missedDeadline := m } }
   | .nsUnsendable t target act, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
       (target, act) ∈ q.nd.owedNs ∧
-      (¬ ∃ a, q.nd.assigned a = true) ∧
+      q.nd.AwaitsTest ∧
       ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with
-        owedNs := q.nd.owedNs.erase (target, act)
-        sent := fun x => if x = target then q.nd.sent x + 1 else q.nd.sent x
         since := fun x => if x = target then t else q.nd.since x
         missedDeadline := m } }
+  /-
+  The early end of a lookup. RFC 4861 section 7.2.2 ends one after
+  MAX_MULTICAST_SOLICIT solicitations. With no address assigned and none tested
+  the next one cannot go, so the entry goes when that one is due. An entry
+  being resolved tells IP; the failure is not remembered, so a later packet
+  starts a new lookup with all its solicitations. An entry in PROBE goes
+  without a word, as it does when its probes had no answer (section 7.3.3).
+  Linux v6.12 does it another way: `neigh_probe` (net/core/neighbour.c) counts a
+  probe also when `ndisc_send_ns` (net/ipv6/ndisc.c) had no address to send it
+  from, and `ipv6_del_addr` (net/ipv6/addrconf.c) leaves the neighbor table
+  alone, so a lookup under way ends after its three tries.
+  -/
+  | .nsEnds t target, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+      (∃ act, (target, act) ∈ q.nd.owedNs) ∧
+      (¬ ∃ a, q.nd.assigned a = true) ∧ (¬ ∃ a, q.nd.tentative a = true) ∧
+      (∀ last ∈ (q.nd.nsTimes target).getLast?, last + q.nd.vars.retransTimer ≤ t) ∧
+      ∃ m, missedAt c q.nd t m ∧ ∃ en, q.nd.cache target = some en ∧
+      let gone := q.nd.setEntry t target none false
+      (en.reach = .incomplete ∧ !(c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length)) ∧
+          q' = { q.at t with nd := { gone with
+            owedUp := gone.owedUp ++ [Up.unreachable target.toList]
+            missedDeadline := m } } ∨
+        en.reach ≠ .incomplete ∧ q' = { q.at t with nd := { gone with missedDeadline := m } })
   | .dadNs t a opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       ∃ d, q.nd.test a = some d ∧
       d.sent < c.transmits ∧
@@ -460,7 +481,7 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
     (fun
       | .station (.arp _ _ t _ _) | .station (.request t _ _ _ _) | .station (.flush t _ _) => some t
       | .tick t | .nd _ _ t .. | .na t .. | .dropUnresolvedNa t _ | .expireUnresolvedAnycastNa t _
-      | .ns t .. | .nsUnsendable t .. | .dadNs t ..
+      | .ns t .. | .nsUnsendable t .. | .nsEnds t _ | .dadNs t ..
       | .dadEnd t _ | .rs t .. | .nud t .. | .resolve t _ | .send6 t ..
       | .collect t _ | .evict t _ _ | .collectRouter t .. | .routerExpires t .. | .age t _ _ | .request t .. | .confirm t _
       | .deferred t =>

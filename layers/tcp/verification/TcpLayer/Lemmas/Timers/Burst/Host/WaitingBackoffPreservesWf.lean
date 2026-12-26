@@ -1,4 +1,4 @@
-import TcpLayer.Effect.SendStore.Icmp.LimitSegment
+import TcpLayer.Effect.RowKept.Icmp.LimitSegment
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanAck
@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Flight.FinHistory
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Timers.Deferred.ClosedRowWf
 import TcpLayer.Lemmas.Timers.BackoffIdle
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
@@ -380,33 +381,8 @@ theorem idle_due_preserves_wf {B E : Type}
   | true =>
     obtain ⟨_, rs, rsNone, hr'_eq⟩ := hcl_t rfl
     have hst : r'.incarnation.state = conn.State.Closed := by rw [hr'_eq]
-    have hka_ms_r : r'.keep_alive_ms = row.keep_alive_ms := by rw [hr'_eq]
-    have hut_ms_r : r'.user_timeout_ms = row.user_timeout_ms := by rw [hr'_eq]
-    have hidle_r : r'.incarnation.idle = row.incarnation.idle := by rw [hr'_eq]
-    have hka_at_r : r'.incarnation.keep_alive_at = seq.FAR := by rw [hr'_eq]
-    have hut_at_r : r'.incarnation.user_timeout_at = seq.FAR := by rw [hr'_eq]
-    have hka_ow_r : r'.incarnation.keep_alive_owed = conn.KeepAlive.No := by rw [hr'_eq]
-    have htim_r : r'.incarnation.timers = conn.Timers.NONE := by rw [hr'_eq]
-    have htw_r : r'.incarnation.tw_at_far = false := by rw [hr'_eq]
-    have hnow_r : r'.now = row.now := by rw [hr'_eq]
-    have hrto_r : r'.rtt = row.rtt := by rw [hr'_eq]
-    refine ⟨⟨fun hc => (by change HasFourTuple r'.incarnation.state at hc; rw [hst] at hc; cases hc),
-      fun hc => (by change HasFourTuple r'.incarnation.state at hc; rw [hst] at hc; cases hc),
-      by rw [show r'.idle = row.idle from hidle_r,
-             show r'.keep_alive_ms = row.keep_alive_ms from hka_ms_r,
-             show r'.user_timeout_ms = row.user_timeout_ms from hut_ms_r]; exact hwf.idle_off_iff,
-      fun _ => by change r'.incarnation.keep_alive_at = _; rw [hka_at_r],
-      fun _ => by change r'.incarnation.timers.wake = _; rw [htim_r, conn.Timers.NONE_eq],
-      fun hc => (by change r'.incarnation.state = _ at hc; rw [hst] at hc; cases hc),
-      ⟨by change r'.incarnation.timers.idle.val = min r'.incarnation.keep_alive_at.val r'.incarnation.user_timeout_at.val
-          rw [htim_r, hka_at_r, hut_at_r, conn.Timers.NONE_eq]; simp,
-       fun _ => ⟨by change r'.incarnation.keep_alive_at = _; exact hka_at_r,
-                 by change r'.incarnation.user_timeout_at = _; exact hut_at_r⟩,
-       fun _ => ⟨by change r'.incarnation.keep_alive_at.val = _; rw [hka_at_r]; unfold keepAliveDeadline; simp [hst],
-                 by change r'.incarnation.user_timeout_at.val = _; rw [hut_at_r]; unfold userTimeoutDeadline; simp [hst]⟩⟩,
-      fun hc => (by change HasFourTuple r'.incarnation.state at hc; rw [hst] at hc; cases hc),
-      by rw [hnow_r]; exact hwf.now_le,
-      fun hc => (by change HasFourTuple r'.incarnation.state at hc; rw [hst] at hc; cases hc)⟩,
+    refine ⟨hwf.of_closed hst (by rw [hr'_eq]) (by rw [hr'_eq]) (by rw [hr'_eq]) (by rw [hr'_eq]) (by rw [hr'_eq])
+      (by rw [hr'_eq]),
       fun hc => (by cases hc), ?_, ?_, ?_⟩
     · simp [rowMssBudget, hst]
     · rw [hr'_eq]
@@ -883,7 +859,7 @@ theorem too_large_chosen_row_readback
   rw [selected] at run
   simp only [read, bind_ok, uncurry_apply_pair] at run
   obtain ⟨checked, mtu, run⟩ := Library.bind_ok_inv run
-  refine ⟨checked, mtu, TcpSendStore.limit_segment_storage mtu, ?_⟩
+  refine ⟨checked, mtu, (TcpRowKept.limit_segment_kept mtu).storage, ?_⟩
   simpa only [selected] using run
 
 /-- The existing canonical established guard forces the matched native

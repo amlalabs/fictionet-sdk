@@ -42,7 +42,7 @@ theorem arrive_ipv4_redirect4 {mem : Mem} (laws : MemLaws mem) {ip next : IpStat
   change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
     mem ip now (.Packet (.Ipv4 p cast)) = ok (answer, next) at ran
   have redirect := (IpLayerMoves.ip_arrive_moves laws ran).2.host.redirect
-  rcases redirect with same | ⟨brings, _⟩
+  rcases redirect with same | ⟨⟨brings, _⟩, _⟩
   · exact .inl same
   · refine .inr fun r is => ?_
     dsimp only [IpLayerMoves.bringsRedirect] at brings

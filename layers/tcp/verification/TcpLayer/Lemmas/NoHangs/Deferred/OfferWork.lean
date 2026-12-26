@@ -1,6 +1,4 @@
-import TcpLayer.Lemmas.Timers.Burst.Host.OfferBurstLe
-import TcpLayer.Lemmas.NoHangs.Deferred.ColdOwesOffer
-import TcpLayer.Lemmas.NoHangs.Deferred.WorkLe
+import TcpLayer.Lemmas.NoHangs.Deferred.RowWork
 import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
 
 /-! # One offer keeps `WorkLe`
@@ -10,7 +8,7 @@ import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
 `coldOwes` only when `retryBurst` falls. Its plan step does not raise
 `coldOwes` (`offerTail_coldOwes_le`); its tick leaves the row it ticks
 unmarked, or answers a probe the row owed, which lowers `retryBurst`
-(`tick_body_unmarked`). -/
+(`tick_row_coldOwes`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -35,7 +33,6 @@ theorem offer_coldOwes (laws : TcpStorageLaws mem)
     (h : Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) = ok (o, s1)) :
     coldOwes mem s1 ≤ coldOwes mem s ∨ retryBurst mem s1 < retryBurst mem s := by
   let hRows := laws.rows
-  let lwE := runsLaw laws
   simp only [TcpEffect.Tcp.offer_eq] at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h
@@ -68,20 +65,10 @@ theorem offer_coldOwes (laws : TcpStorageLaws mem)
             ok (some row) := by
           change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) at_ = _
           rw [hread0 at_]; simp
-        have hoth0 : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j =
-            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := fun j hj => by
-          change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) j = _
-          rw [hread0 j]; simp [hj]
         have hc_s0 : coldOwes mem s0 ≤ coldOwes mem s :=
           coldOwes_back_le mem hRows hcnt hat hmut0 rfl (le_refl _)
-        have hb_s0 : retryBurst mem s0 ≤ retryBurst mem s := by
-          have previous := burst_le_of_row_update mem (s := s) (s' := s0) rfl (le_refl _) (le_refl _)
-            hcnt hcnt0 hat hrow0 hrow_s0 hoth0 (rowBurstLe_refl s.clock row)
-          have mss := mssBudget_update mem (s := s) (s' := s0) hcnt hcnt0 hat hrow0 hrow_s0 hoth0
-          have work := sumRows_update mem s.rows s0.rows
-            (fun row => TcpLayerFlight.flightRetryWork row.flight) n at_ row row hcnt hcnt0 hat hrow0
-            hrow_s0 hoth0
-          exact retryBurst_le mem previous (by omega) (by unfold repairBudget; omega)
+        have hb_s0 : retryBurst mem s0 ≤ retryBurst mem s :=
+          (WorkLe.of_row mem (s' := s0) hRows hcnt hat hmut0 rfl rfl rfl rfl rfl (.refl _ row)).le
         -- The tick.
         obtain ⟨o1, back1, hrow1, hmut1⟩ := hRows.1 s0.rows at_
         rw [hrow_s0] at hrow1
@@ -106,65 +93,20 @@ theorem offer_coldOwes (laws : TcpStorageLaws mem)
           hc1.trans hcnt0
         have htail : coldOwes mem s1 ≤ coldOwes mem self1 :=
           offerTail_coldOwes_le mem hRows hcnt1 hat hmut2 h
-        by_cases hnd : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
-        · by_cases hmarked : coldBit row1 = 0
-          · -- The tick left the row unmarked: it owes no deferred segment.
-            left
-            have hbit : coldOwesBit row1 ≤ coldOwesBit row := by
-              have hz : ¬ ((row1.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
-                  row1.owes = true) := fun hc => hc.1 hmarked
-              unfold coldOwesBit
-              rw [ite_eq_right hz]
-              exact Nat.zero_le _
-            exact htail.trans ((coldOwes_update_le mem hcnt0 hcnt1 hat hrow_s0 hr1 hoth1 hbit).trans hc_s0)
-          · -- The tick marked the row: it answered a probe, and its burst fell.
-            right
-            have hto := (tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ (Or.inl hnd) htk).1
-            have hft : HasFourTuple row.state := by
-              rcases TcpLayerTier1.offerWakeActive_iff.mp hwfar with finite | ⟨state, _⟩
-              · by_contra absent
-                have far : row.timers.wake = seq.FAR := by
-                  cases hs : row.state <;> simp [HasFourTuple, hs] at absent
-                  · exact hwf.closed_wake hs
-                  · exact hwf.listen_wake hs
-                exact (lt_irrefl seq.FAR) (far ▸ finite)
-              · rcases state with timeWait | finWait2
-                · rw [show row.state = .TimeWait from timeWait]; trivial
-                · rw [show row.state = .FinWait2 from finWait2]; trivial
-            obtain ⟨tickWf, _, _, _⟩ :=
-              tick_preserves_ft_wf _ _ _ _ lwE s0.clock eff row row1 hwf hft heff_ge hto
-            have hwf2 : BurstRowWf lwE self1.clock row1 := by rw [hclk1]; exact tickWf
-            obtain ⟨_, hbTail, _⟩ :=
-              offerTail_burst_le mem laws self1 s1 at_ n now o row1 back2 hcnt1 hat hmut2 hwf2 h
-            have hbTick : retryBurst mem self1 < retryBurst mem s0 := by
-              by_cases hgt : s0.clock.val < eff.val
-              · exact retryBurst_lt_of_burst mem (burst_lt_of_clock_gt mem (by rw [hclk1]; exact hgt))
-              · have hs0v : s0.clock.val = s.clock.val := rfl
-                have hce : eff = s0.clock := UScalar.eq_of_val_eq (by omega)
-                have hlt : rowBurstLt s0.clock row row1 := by
-                  obtain ⟨_, _, _, _, _, _, _, hcfg, hbnd, _, hmin, hka_le, hidle, _, _⟩ := hwf.ft hft
-                  rw [hce] at hto
-                  exact Or.inl ((tick_body_unmarked _ _ _ _ s0.clock row row1 hnd hka_le hidle hcfg hbnd
-                    hmin (hwf.rto_cap hft) ((TcpEffect.tick_effect _ _ _ _ _ _ _).mp hto)).resolve_right
-                    fun unmarked => hmarked unmarked.1)
-                exact retryBurst_lt_of_burst mem (burst_lt_of_row_update mem (by rw [hclk1, hce])
-                  (by unfold L5; rw [hdm1, hda1, hclk1, hce]) (by rw [hown1]) hcnt0 hcnt1 hat hrow_s0 hr1
-                  hoth1 hlt)
-            exact lt_of_le_of_lt hbTail (lt_of_lt_of_le hbTick hb_s0)
-        · -- A marked row owes no more: it is not ticked, or its user timeout closed it.
-          left
-          have hbit : coldOwesBit row1 ≤ coldOwesBit row := by
-            by_cases runs : TcpEffect.TickRuns row eff
-            · rcases tick_if_not_deferred_timed_out _ _ _ _ eff row row1 _ hnd runs
-                (fun runs => unanswered_of_timeout hwf.idle_exact.2 runs) htk with
-                rfl | ⟨_, clear, _⟩
-              · exact le_refl _
-              · unfold coldOwesBit
-                rw [ite_eq_right fun hc => hc.1 clear]
-                exact Nat.zero_le _
-            · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred _ _ _ _ eff row row1 _ runs htk
-              exact le_refl _
-          exact htail.trans ((coldOwes_update_le mem hcnt0 hcnt1 hat hrow_s0 hr1 hoth1 hbit).trans hc_s0)
+        rcases tick_row_coldOwes hwf hwfar htk with hbit | hlt
+        · exact Or.inl (htail.trans ((coldOwes_update_le mem hcnt0 hcnt1 hat hrow_s0 hr1 hoth1 hbit).trans hc_s0))
+        · obtain ⟨tickWf, _⟩ := tick_row_burst hwf heff_ge hwfar htk
+          obtain ⟨_, hbTail, _⟩ :=
+            offerTail_burst_le mem laws self1 s1 at_ n now o row1 back2 hcnt1 hat hmut2 (by rw [hclk1]; exact tickWf) h
+          have hbTick : retryBurst mem self1 < retryBurst mem s0 := by
+            by_cases hgt : s0.clock.val < eff.val
+            · exact retryBurst_lt_of_burst mem (burst_lt_of_clock_gt mem (by rw [hclk1]; exact hgt))
+            · have hs0v : s0.clock.val = s.clock.val := rfl
+              have hce : eff = s0.clock := UScalar.eq_of_val_eq (by omega)
+              exact retryBurst_lt_of_burst mem (burst_lt_of_row_update mem (by rw [hclk1, hce])
+                (by unfold L5; rw [hdm1, hda1, hclk1, hce]) (by rw [hown1]) hcnt0 hcnt1 hat hrow_s0 hr1
+                hoth1 (hlt hce))
+          exact Or.inr (lt_of_le_of_lt hbTail (lt_of_lt_of_le hbTick hb_s0))
       · simp only [hle, ↓reduceIte] at h
         exact Or.inl (offerTail_coldOwes_le mem hRows hcnt hat hmut0 h)
     · simp only [hwfar, ↓reduceIte] at h

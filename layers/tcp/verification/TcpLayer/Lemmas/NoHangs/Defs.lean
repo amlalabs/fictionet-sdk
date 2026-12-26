@@ -17,7 +17,7 @@ from the arenas of the host `s`: `rowsTicks mem s + 2 * owedPlaces mem s +
   control segments (SYN, FIN, ACK, keep-alive) and one deferral: 93.
 * Per owed place: its reset refused, and the head deferred.
 
-A row's send buffer keeps its storage through every call (`Effect/SendStore`),
+A row's send buffer keeps its storage through every call (`Effect/RowKept`),
 so the related states have the capacities of `s₁` (`Fixed`).
 `layers/tcp/tests/suite/no_hangs.rs` (`no_hangs_smallest_mss_refused`) refuses
 a whole flight at a send MSS of 48 (a peer's MSS option of 1, a path MTU of

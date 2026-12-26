@@ -7,6 +7,7 @@ import LinkLayer.Effect.AskAt
 import LinkLayer.Effect.Discovery.Resolving
 import LinkLayer.Top.Deps.SolicitAtInv
 import LinkLayer.Top.Deps.NdReady
+import LinkLayer.Top.Solicited
 
 /-! Pure native Link-layer clock preservation leaves (`link.now ≤ bound` and
 `link.now = old`) for egress operations (`advance`, `send_to`, `header`,
@@ -149,9 +150,8 @@ private theorem write_nd_ready_keeps_now {s s' : ArrayLink} {now : U64}
       · obtain ⟨⟨s1, _⟩, her, h⟩ := Library.bind_ok_inv h
         simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
         obtain ⟨-, rfl, -⟩ := h
-        unfold fictionet_layer_link.discovery.Link.emit_rs at her
-        pop her; pop her; pop her; pop her; pop2 her; pop her; pop her; pop2 her; pop her
-        cases (Library.ok_pair_inj her).1; rfl
+        obtain ⟨-, _, _, _, left⟩ := LinkSolicited.emit_rs Mem her
+        exact congrArg (·.now) left.link
       · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; rfl
 
 /-- `Link.emit` preserves `link.now ≤ bound` whenever `now ≤ bound`. -/

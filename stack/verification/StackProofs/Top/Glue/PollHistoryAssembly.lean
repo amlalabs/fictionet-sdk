@@ -480,82 +480,11 @@ theorem egress_loop_history
   egress_loop_history_of_phases pull
     (fun live reached ran => until_blocked_history (egressSpec _ _) reached (.nil _) live ran) hReach hInv run
 
-/-- End-to-end public poll composition: combines an entry/receive prefix receipt
-(`pollBeforeEgress`), `egress_loop_history` (with paired ordered `TxDeviceTrace`),
-and a closing sweep receipt (`finish_egress_poll`) into `PollReach`, `RxDeviceTrace`,
-`TxDeviceTrace`, observational row agreement `RelatedByRows`, and `rfc final`. -/
-theorem public_poll_history_and_rfc
-    {phase : Option (State → Prop)}
-    {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {Q A : Type} {api : Machines.Calls.Api Layers Q A} {rfc : Layers → Prop}
-    {initial : Layers} {start out : State}
-    {timestamp : time.Instant} {answer : iface.PollResult}
-    (inv : Input → Point → Prop)
-    (headline : ∀ final, PollReach tcp udp api initial final → rfc final)
-    (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
-      ok (answer, out.toTuple))
-    (prefixMatch : ∀ input,
-      pollBeforeEgress driver tcp udp start timestamp = ok input →
-      ∃ entryPt : Point,
-        entryPt.concrete = input.state ∧
-        PollReach tcp udp api initial entryPt.joined ∧
-        inv input entryPt)
-    (egressSpec : ∀ input udpEmpty tcpIdle,
-      pollBeforeEgress driver tcp udp start timestamp = ok input →
-      EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle api initial (inv input) phase)
-    (pull : ∀ input, pollBeforeEgress driver tcp udp start timestamp = ok input →
-      PullEnters tcp udp api initial input.state.ifaceState.cx (inv input) (inv input))
-    (closingMatch : ∀ input (midPt : Point) swept,
-      pollBeforeEgress driver tcp udp start timestamp = ok input →
-      inv input midPt →
-      PollReach tcp udp api initial midPt.joined →
-      sockets.upper.SocketSet.finish_egress_poll tcp udp midPt.concrete.sockets = ok (swept, out.sockets) →
-      midPt.concrete.ifaceState = out.ifaceState →
-      midPt.concrete.dev = out.dev →
-      ∃ control final,
-        PollReach tcp udp api midPt.joined final ∧
-        RelatedByRows tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-          out.ifaceState out.sockets control final) :
-    ∃ input rx tx control final,
-      pollBeforeEgress driver tcp udp start timestamp = ok input ∧
-      RxDeviceTrace driver input.now start.dev rx input.state.dev ∧
-      input.received = !rx.isEmpty ∧
-      TxDeviceTrace driver input.now input.state.dev tx out.dev ∧
-      PollReach tcp udp api initial final ∧
-      RelatedByRows tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-        out.ifaceState out.sockets control final ∧
-      rfc final := by
-  obtain ⟨input, mid, changed, swept, prepared, egress, sweep, _, ifaceEq, devEq⟩ :=
-    (public_poll_run_iff driver tcp udp start out timestamp answer).1 returned
-  obtain ⟨rx, hRx, hFlag⟩ := poll_before_egress_observes_rx driver tcp udp prepared
-  obtain ⟨entryPt, hEntryConc, hEntryReach, hEntryInv⟩ := prefixMatch input prepared
-  have hEgress' : EgressLoopRun driver input.now tcp udp input.isIp input.udpEmpty
-      entryPt.concrete mid input.received changed := by
-    simpa only [hEntryConc] using egress
-  obtain ⟨midPt, tx, hMidConc, hMidReach, hTx, hMidInv⟩ :=
-    egress_loop_history (fun _ _ => egressSpec input _ _ prepared) (hEntryConc ▸ pull input prepared)
-      hEntryReach hEntryInv hEgress'
-  have hSweep' : sockets.upper.SocketSet.finish_egress_poll tcp udp midPt.concrete.sockets =
-      ok (swept, out.sockets) := by
-    simpa only [hMidConc] using sweep
-  have hIface' : midPt.concrete.ifaceState = out.ifaceState := by rw [hMidConc, ifaceEq]
-  have hDev' : midPt.concrete.dev = out.dev := by rw [hMidConc, devEq]
-  obtain ⟨control, final, hCloseReach, hRel⟩ :=
-    closingMatch input midPt swept prepared hMidInv hMidReach hSweep' hIface' hDev'
-  have hFinalReach : PollReach tcp udp api initial final := PollReach.append hMidReach hCloseReach
-  have hTx' : TxDeviceTrace driver input.now input.state.dev tx out.dev := by
-    rw [← hEntryConc, ← devEq]
-    exact hTx
-  exact ⟨input, rx, tx, control, final, prepared, hRx, hFlag, hTx', hFinalReach, hRel,
-    headline final hFinalReach⟩
-
 #print axioms egress_round_history
 #print axioms until_run_history
 #print axioms until_blocked_history
 #print axioms pull_after_retry_history
 #print axioms resume_run_history
 #print axioms egress_loop_history
-#print axioms public_poll_history_and_rfc
 
 end StackGlue.Poll

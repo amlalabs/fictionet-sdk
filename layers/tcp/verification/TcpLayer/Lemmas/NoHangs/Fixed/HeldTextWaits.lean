@@ -1,7 +1,7 @@
 import TcpLayer.Effect.Tcp.HeldTextWaits
-import TcpLayer.Lemmas.NoHangs.Fixed.Frame
+import TcpLayer.Lemmas.NoHangs.Fixed.HostKept
 
-/-! # The walk of `Tcp::held_text_waits` keeps the arenas of the host -/
+/-! # The walk of `Tcp::held_text_waits` keeps the host -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -13,24 +13,23 @@ namespace TcpLayerNoHangs
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s₁ s s' : Tcp M Bf Rn Rw Ow} {now : U64}
 
-private theorem Fixed.of_walk (laws : TcpStorageLaws mem) {clock : U64} {count start : Usize} {rows last : Rw}
-    (walk : Loop.LoopFold count (TcpEffect.HeldTextStep mem clock) start rows last)
-    (kept : Fixed mem s₁ { s with rows }) : Fixed mem s₁ { s with rows := last } := by
+private theorem TableKept.of_walk (laws : TcpStorageLaws mem) {clock : U64} {count start : Usize} {rows last : Rw}
+    (walk : Loop.LoopFold count (TcpEffect.HeldTextStep mem clock) start rows last) : TableKept mem rows last := by
   induction walk with
-  | done => exact kept
+  | done => exact .refl _
   | step _ turn _ _ ih =>
     obtain @⟨slot, back, read⟩ := turn
-    refine ih ?_
+    refine .trans ?_ ih
     cases slot with
-    | none => exact kept.of_frame (count_none laws read) rfl (ticks_none laws read)
+    | none => exact .none laws read
     | some row =>
       obtain ⟨_, _, _, -, shape, -⟩ := TcpEffect.heldRow_shape clock row
-      exact kept.of_frame (count_some laws read _) rfl (ticks_some laws read (by rw [shape]))
+      exact .some laws read (by rw [shape]; exact .same rfl rfl rfl)
 
-theorem Fixed.of_held_text_waits (laws : TcpStorageLaws mem) (kept : Fixed mem s₁ s)
-    (run : Tcp.held_text_waits mem s now = ok s') : Fixed mem s₁ s' := by
+theorem held_text_waits_kept (laws : TcpStorageLaws mem) (run : Tcp.held_text_waits mem s now = ok s')
+    (kept : HostKept mem s₁ s) : HostKept mem s₁ s' := by
   cases (TcpEffect.held_text_waits_effect mem).mp run with
   | timed => exact kept
-  | walk _ _ walk => exact (kept.of_walk laws walk).of_frame rfl rfl rfl
+  | walk _ _ walk => exact kept.of_frame (.of_walk laws walk)
 
 end TcpLayerNoHangs

@@ -13,6 +13,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Timers.Tick.TimerMade
+import TcpLayer.Lemmas.Timers.Tick.Close.Idle.TimedOut
 import TcpLayer.Lemmas.Timers.Tick.Close.Records
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -201,114 +202,38 @@ theorem tick_row_idle_rel_with_timing
       rw [exhausted.1.2.2.1] at impossible
       exact (lt_irrefl _) impossible
   rw [reset, report] at hrow
-  obtain ⟨rs0, hrs0, _, _⟩ := TcpLayerTopTimersTickRow.reopenState_none_total
-  have hrs_eq : rs = rs0 := hrs.symm.trans hrs0
-  subst hrs_eq
-  have hclk : row1.now.val ≤ s.clock.val := by
-    rw [hrow]; exact bumped_le hnow (hRel.clock_inv.row_now_le at_ row hslot)
-  have hcause : CloseCause.timeout ≠ .toListenTimeout := fun h0 => by cases h0
-  have hcr : CloseReportOf
-      (if row.send.una.val < row.send.max.val then conn.CloseReport.UserTimeout
-        else conn.CloseReport.Aborted)
-      (if row.send.una.val < row.send.max.val then Report.userTimeout else Report.aborted) := by
-    by_cases hm : row.send.una.val < row.send.max.val <;> simp [hm, CloseReportOf]
-  obtain ⟨hrel, hat, hown, post⟩ := tick_close_rel_of_cs (notHandOff := by decide) (row := row) (row1 := row1)
-    (adv := false) (fresh := false) (expired := false)
-    (cause := .timeout)
-    (r := if row.send.una.val < row.send.max.val then Report.userTimeout else Report.aborted)
-    (crRow := if row.send.una.val < row.send.max.val then conn.CloseReport.UserTimeout
-      else conn.CloseReport.Aborted)
-    hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
-    (by rw [hrow]) hcr (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
-    (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]; simp) hcause (fun _ impossible => by cases impossible)
-    ⟨by rw [hrow], by rw [hrow], by rw [hrow], Or.inl ⟨by rw [hrow], rfl⟩⟩
-    (fun _ hold _ _ => by
-      refine slotInv_after_discard (now := now) (ended := some .ConnectionTimedOut) (reports := { row.reports with
-        close := if row.send.una.val < row.send.max.val then .UserTimeout else .Aborted,
-        pending := true }) row.reset hold hft ?_ hclk
-      rw [hrow, ← hrs0, conn.ReopenState.NONE_eq]
-      cases row.reset <;> rfl)
-    (fun inc net hold hlast hrmi hnet htr0 htimes => by
-      have hsyn_no_pa (live : row.state ≠ .TimeWait) : row.send.una = row.send.iss →
-          probesAnswered inc.agreed inc.proto = false := fun hsyn => by
-        cases hpa : probesAnswered inc.agreed inc.proto
-        · rfl
-        · obtain ⟨_, hpaY⟩ := ((hrmi.alive_sync hft).2.2.1 live).mpr hpa
-          rw [hrmi.syn_probe_unanswered hft hsyn] at hpaY
-          cases hpaY
-      have hrel_ho : relistens inc.agreed inc.proto = true → TcpEffect.halfOpenPassive row = true := by
-        intro hrel
-        have hph : phase inc.agreed inc.proto = .synReceived := by
-          unfold relistens at hrel
-          cases hp : phase inc.agreed inc.proto <;> simp [hp] at hrel ⊢
-        have hsr : row.state = .SynReceived := by
-          rw [hrmi.phase_eq] at hph
-          cases hs : row.state <;> simp [rowPhase, hs] at hph ⊢
-          split_ifs at hph
-        have hret := (TcpLayerTopInv.relistens_of_row hrmi hsr
-          (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR hRel.only_logged hrmi.in_names (List.mem_of_getLast? hlast))).symm.trans hrel
-        exact (TcpEffect.halfOpenPassive_iff row).mpr ⟨hsr, hret⟩
-      have hcnt_pos' : TcpEffect.halfOpenPassive row = true → row.send.una.val < row.send.max.val →
-          row.incarnation.retrans.retransmissions ≠ 0#u8 →
-          0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) :=
-        fun hho hlt hnz => hcnt_pos inc hlast ((TcpEffect.halfOpenPassive_iff row).mp hho).1 hlt hnz
-      have hcond : CloseOk inc.agreed inc.proto now.val .timeout ∧
-          TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val
-            (if row.send.una.val < row.send.max.val then TimerCloseKind.idleUserTimeout
-              else TimerCloseKind.idleKeepAlive) := by
-        rcases hut with ⟨hle, hlt⟩ | hfar
-        · have hne : row.user_timeout_at ≠ seq.FAR := fun he => by
-            rw [he] at hlt; exact absurd hlt (lt_irrefl _)
-          have hidle_on : row.idle = conn.Idle.On := by
-            cases hi : row.idle with
-            | On => rfl
-            | Off => exact absurd ((p10.2.1 hi).2) hne
-          have hut_eq := (p10.2.2 hidle_on).2
-          have hnot_tw : row.state ≠ conn.State.TimeWait := fun htws => by
-            rw [hut_eq] at hlt; unfold userTimeoutDeadline at hlt; simp [htws] at hlt
-          exact TcpLayerTopTimersTickRow.idle_due_true_rfc now hrmi hidle_on hle hlt hut_eq
-            (hS.user_timeout_valid hne).1 hft (p1 hft) p2 p3 hnot_tw
-            (fun hon hmax => (hrmi.retrans_sync hft hmax).2.1 hon) (hsyn_no_pa hnot_tw)
-            hrel_ho hcnt_pos'
-        · have hidle_iff := hold.slot_wf.idle_off_iff
-          have hft4 := hold.slot_wf.connected
-          obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hos, _⟩ :=
-            hft4 hft
-          have hrnow := hold.row_now_le
-          rw [hnow] at hrnow
-          have hm : row.send.una.val < row.send.max.val := hfar.2.2.2.2.2.2.1
-          simp only [hm, ↓reduceIte]
-          exact TcpLayerTopTimersTickBridges.idle_due_true_far_rfc now hrmi hfar hidle_iff (p1 hft) p3
-            (Nat.le_trans hos hrnow) (hsyn_no_pa hfar.2.2.2.1) hrel_ho hcnt_pos'
-      have hkind : closeEntries now.val false false false .timeout
-          (if row.send.una.val < row.send.max.val then Report.userTimeout else Report.aborted) =
-          timerCloseEntries now.val
-            (if row.send.una.val < row.send.max.val then TimerCloseKind.idleUserTimeout
-              else TimerCloseKind.idleKeepAlive) := by
-        by_cases hm : row.send.una.val < row.send.max.val <;> simp only [hm, ↓reduceIte] <;> rfl
-      have hcause' : timerCloseCause
-          (if row.send.una.val < row.send.max.val then TimerCloseKind.idleUserTimeout
-            else TimerCloseKind.idleKeepAlive) = .timeout := by
-        by_cases hm : row.send.una.val < row.send.max.val <;> simp only [hm, ↓reduceIte] <;> rfl
-      have hrfc := endpointTraceUntimed_and_noPending_append_timer_close
-        (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig inc.agreed
-        (entries inc.log) inc.start.isReopened now.val _ htr0 hrmi.no_pending_obl
-        htimes hrmi.no_abort_call ?_ hcond.2
-      · rw [hkind]
-        exact ⟨hrfc.1, hrfc.2.1, hrfc.2.2.2.2.2.1, hrfc.2.2.2.2.2.2⟩
-      · obtain ⟨_, _, hsla, hsofa⟩ := hrmi.state_sync hft
-        rw [proj_timerCloseEntries, hcause']
-        exact validTraceUntimed_snoc_closed _ _ net 0 inc.agreed inc.proto now.val .timeout
-          htr0.2.2.2.2.1 (TcpLayerTopHandshakeReclaim.entry_time_le_of_proj htimes)
-          hrmi.not_ended hrmi.not_awaiting_rst hrmi.not_pending_abort
-          (fun h1 h2 => by
-            rw [hsla] at h1; rw [hsofa] at h2
-            cases hs : row.state <;> simp [hs] at h1 h2)
-          (fun h1 _ => by
-            have h2 : timeWait inc.agreed inc.proto = false := hcond.1
-            rw [h1] at h2; cases h2)
-          hcond.1)
-  exact ⟨_, hrel, hat, hown, by rw [hrow], by rw [hrow], by rw [hrow], rfl, post⟩
+  obtain rfl : rs = TcpLayerTopCloseSpec.reopenStateNoneVal := hrs.symm.trans conn.ReopenState.NONE_eq
+  refine timed_out_rel_with_timing hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft (bumped := now) hrow
+    (by rw [hrow]; exact bumped_le hnow (hRel.clock_inv.row_now_le at_ row hslot))
+    fun inc hlast hrmi hsyn_no_pa hrel_ho => ?_
+  have hcnt_pos' : TcpEffect.halfOpenPassive row = true → row.send.una.val < row.send.max.val →
+      row.incarnation.retrans.retransmissions ≠ 0#u8 →
+      0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) :=
+    fun hho hlt hnz => hcnt_pos inc hlast ((TcpEffect.halfOpenPassive_iff row).mp hho).1 hlt hnz
+  rcases hut with ⟨hle, hlt⟩ | hfar
+  · have hne : row.user_timeout_at ≠ seq.FAR := fun he => by
+      rw [he] at hlt; exact absurd hlt (lt_irrefl _)
+    have hidle_on : row.idle = conn.Idle.On := by
+      cases hi : row.idle with
+      | On => rfl
+      | Off => exact absurd ((p10.2.1 hi).2) hne
+    have hut_eq := (p10.2.2 hidle_on).2
+    have hnot_tw : row.state ≠ conn.State.TimeWait := fun htws => by
+      rw [hut_eq] at hlt; unfold userTimeoutDeadline at hlt; simp [htws] at hlt
+    exact TcpLayerTopTimersTickRow.idle_due_true_rfc now hrmi hidle_on hle hlt hut_eq
+      (hS.user_timeout_valid hne).1 hft (p1 hft) p2 p3 hnot_tw
+      (fun hon hmax => (hrmi.retrans_sync hft hmax).2.1 hon) (hsyn_no_pa hnot_tw)
+      hrel_ho hcnt_pos'
+  · have hidle_iff := hS.slot_wf.idle_off_iff
+    have hft4 := hS.slot_wf.connected
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hos, _⟩ :=
+      hft4 hft
+    have hrnow := hS.row_now_le
+    rw [hnow] at hrnow
+    have hm : row.send.una.val < row.send.max.val := hfar.2.2.2.2.2.2.1
+    simp only [hm, ↓reduceIte]
+    exact TcpLayerTopTimersTickBridges.idle_due_true_far_rfc now hrmi hfar hidle_iff (p1 hft) p3
+      (Nat.le_trans hos hrnow) (hsyn_no_pa hfar.2.2.2.1) hrel_ho hcnt_pos'
 
 #print axioms tick_row_idle_rel_with_timing
 /-- The orphan deadline closes the selected row and preserves its pending reports. -/

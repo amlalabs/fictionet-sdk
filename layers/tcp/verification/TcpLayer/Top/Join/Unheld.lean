@@ -106,7 +106,7 @@ theorem Unheld.of_settle (laws : TcpStorageLaws mem) (free : Unheld mem before l
     (cleared : ∀ e ∈ es, ∀ place, e.cleared = some place → did = true ∧ place = at_.val) :
     Unheld mem after (log ++ es) := by
   intro i row slot settled
-  rcases settle_rows laws counted run with ⟨rfl, rfl, -⟩ | ⟨rfl, ⟨others, fresh, -⟩, -⟩
+  rcases settle_rows laws counted run with ⟨rfl, rfl, -⟩ | ⟨rfl, over, -⟩
   · refine free i row slot (settledBefore_of_uncleared (fun e member => ?_) settled)
     cases place : e.cleared with
     | none => rfl
@@ -114,9 +114,9 @@ theorem Unheld.of_settle (laws : TcpStorageLaws mem) (free : Unheld mem before l
   · by_cases here : i = at_
     · subst here
       have := (below i row.generation settled.named).1
-      rw [(fresh row slot).1] at this
+      rw [(over.fresh row slot).1] at this
       exact absurd this (by decide)
-    · obtain ⟨old, prior, same⟩ := others.back i row here slot
+    · obtain ⟨old, prior, same⟩ := over.others.back i row here slot
       rw [same.id_eq i] at settled
       rcases settledBefore_of_append settled with was | ⟨e, member, place⟩
       · exact free i old prior was

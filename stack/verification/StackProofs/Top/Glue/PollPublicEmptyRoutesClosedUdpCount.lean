@@ -4,14 +4,13 @@ import StackProofs.Effect.Tx.SendTcpIp
 import StackProofs.Effect.Tx.SendTcpEth
 import StackProofs.Effect.Tx.SendUdpEth
 
-/-! # `udp.count` preservation across frame delivery, pull phase, egress, and `InterfaceOf.poll` -/
+/-! # `udp.count` preservation across frame delivery, the pull phase and a turn of the egress -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
-set_option warningAsError false -- WORK #1448
 
 namespace StackGlue.Poll
 
@@ -390,28 +389,6 @@ theorem turn_keeps_udp_count {isIp : Bool}
         obtain ⟨setMid, _, _, hRun, _, rfl, -⟩ := tcp_turn_to_run hTurn
         have h := hTcpRun hRun; exact h.trans h1
 
-theorem egress_loop_keeps_udp_count {isIp udpEmpty : Bool}
-    {driver : device.Device D} {now : time.Instant}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start out : State} {before changed : Bool}
-    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
-    out.sockets.udp.count = start.sockets.udp.count := by
-  sorry -- WORK #1448
-
-theorem finish_frame_cycle_keeps_udp_count {isIp : Bool}
-    {driver : device.Device D} {now : time.Instant}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (tcpRows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    {start out : State} {received udpEmpty : Bool} {answer : iface.PollResult}
-    (h : iface.InterfaceOf.finish_frame_cycle isIp driver tcp udp
-      start.ifaceState now start.dev start.sockets received udpEmpty = ok (answer, out.toTuple)) :
-    out.sockets.udp.count = start.sockets.udp.count := by
-  obtain ⟨mid, _, _, loop, sweep, _, _, _⟩ := finish_frame_cycle_iff.mp h
-  have h1 := egress_loop_keeps_udp_count loop
-  have h2 := (finish_egress_poll_keeps_too_big tcpRows sweep).2
-  exact (congrArg (·.count) h2).trans h1
-
-
 end UdpCountPreservationTail
 
 #print axioms udpConfiguredStable_sending_nil_of_zero_named
@@ -422,7 +399,5 @@ end UdpCountPreservationTail
 #print axioms receive_frames_keeps_udp_count
 #print axioms pull_phase_keeps_udp_count
 #print axioms turn_keeps_udp_count
-#print axioms egress_loop_keeps_udp_count
-#print axioms finish_frame_cycle_keeps_udp_count
 
 end StackGlue.Poll

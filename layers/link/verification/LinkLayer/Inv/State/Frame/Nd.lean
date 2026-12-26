@@ -45,8 +45,8 @@ def NdFld.reads : NdFld → List Part
   | .enabledEq => [.ndEnabled, .ndEnabledAt]
   | .enabledInv => [.ndEnabled, .ndSolicitations, .ndEnabledAt, .ndRsDelay, .now]
   | .rsLen => [.ndSolicitations, .now]
-  | .rsLast => [.ndSolicitations, .ndLastRs, .now]
-  | .rsSolicitAt => [.ndSolicitAt, .ndEnabled, .ndEnabledAt, .ndRsDelay]
+  | .rsLast => [.ndSolicitations, .ndEnabledAt, .ndRsDelay, .ndLastRs, .now]
+  | .rsSolicitAt => [.ndSolicitAt, .ndEnabled, .ndEnabledAt]
   | .rsAsked => [.ndEnabled, .ndSolicitations, .ndSolicitAt]
   | .dueBoundFld => [.due, .ndSolicitAt, .ndOwnLen, .ndOwn, .ndCache, .ndRetransMs, .ndRouters]
   | .random => [.ndRandom]
@@ -71,9 +71,9 @@ def NdFld.specReads : NdFld → List SpecPart
   | .enabledEq => [.ndEnabled]
   | .enabledInv => []
   | .rsLen => [.ndRs, .ndRas]
-  | .rsLast => [.ndRs]
+  | .rsLast => [.ndRs, .ndRas]
   | .rsSolicitAt => [.ndRs, .ndRas]
-  | .rsAsked => [.ndRas]
+  | .rsAsked => []
   | .dueBoundFld => []
   | .random => []
   | .nonces => []
@@ -119,16 +119,17 @@ def NdFld.holds (f : NdFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
         (s.nd.enabled = .Yes → s.nd.enabled_at.val ≤ s.now.val ∧ 1 ≤ s.nd.rs_delay.val ∧ s.nd.rs_delay.val ≤ 1000)
   | .rsLen => q.nd.rs.length = s.nd.solicitations.val ∧ s.nd.solicitations.val ≤ 3 ∧
         (∀ a ∈ q.nd.ras, a ≤ s.now.val)
-  | .rsLast => (s.nd.solicitations = 0#u8 → s.nd.last_rs = .Never) ∧
+  | .rsLast => (s.nd.solicitations = 0#u8 → ∀ a ∈ q.nd.ras,
+          s.nd.enabled_at.val + s.nd.rs_delay.val ≤ a →
+          ∃ m : U64, s.nd.last_rs = .At m ∧ a ≤ m.val ∧ m.val ≤ s.now.val) ∧
         (s.nd.solicitations ≠ 0#u8 → ∃ l : U64, s.nd.last_rs = .At l ∧ l.val ≤ s.now.val ∧
           ∀ t ∈ q.nd.rs, t ≤ l.val)
   | .rsSolicitAt => s.nd.solicit_at ≠ core.num.U64.MAX →
         s.nd.enabled = .Yes ∧
         _root_.Link.Nd.Host.RsTimes s.nd.enabled_at.val q.nd.rs q.nd.ras ∧
-        (∀ a ∈ q.nd.ras, a < s.nd.enabled_at.val + s.nd.rs_delay.val) ∧
         (∀ a ∈ q.nd.ras, ∀ t ∈ q.nd.rs, ¬ t ≤ a)
   | .rsAsked => s.nd.enabled = .Yes → s.nd.solicitations = 0#u8 →
-        s.nd.solicit_at = core.num.U64.MAX → q.nd.ras ≠ []
+        s.nd.solicit_at ≠ core.num.U64.MAX
   | .dueBoundFld => dueBound s
   | .random => LinkEffect.Nd.StreamOk s.nd.random
   | .nonces => LinkEffect.Nd.StreamOk s.nd.nonces
@@ -280,27 +281,28 @@ theorem NdFld.frame (f : NdFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink
     have e0 : s'.nd.solicitations = s.nd.solicitations := ha .ndSolicitations (by decide)
     have e1 : s'.nd.last_rs = s.nd.last_rs := ha .ndLastRs (by decide)
     have e2 : s'.now = s.now := ha .now (by decide)
+    have e3 : s'.nd.enabled_at = s.nd.enabled_at := ha .ndEnabledAt (by decide)
+    have e4 : s'.nd.rs_delay = s.nd.rs_delay := ha .ndRsDelay (by decide)
     have g0 : q'.nd.rs = q.nd.rs := hq .ndRs (by decide)
+    have g1 : q'.nd.ras = q.nd.ras := hq .ndRas (by decide)
     simp only [NdFld.holds] at h ⊢
-    simp only [e0, e1, e2, g0]
+    simp only [e0, e1, e2, e3, e4, g0, g1]
     exact h
   | rsSolicitAt =>
     have e0 : s'.nd.solicit_at = s.nd.solicit_at := ha .ndSolicitAt (by decide)
     have e1 : s'.nd.enabled = s.nd.enabled := ha .ndEnabled (by decide)
     have e2 : s'.nd.enabled_at = s.nd.enabled_at := ha .ndEnabledAt (by decide)
-    have e3 : s'.nd.rs_delay = s.nd.rs_delay := ha .ndRsDelay (by decide)
     have g0 : q'.nd.rs = q.nd.rs := hq .ndRs (by decide)
     have g1 : q'.nd.ras = q.nd.ras := hq .ndRas (by decide)
     simp only [NdFld.holds] at h ⊢
-    simp only [e0, e1, e2, e3, g0, g1]
+    simp only [e0, e1, e2, g0, g1]
     exact h
   | rsAsked =>
     have e0 : s'.nd.enabled = s.nd.enabled := ha .ndEnabled (by decide)
     have e1 : s'.nd.solicitations = s.nd.solicitations := ha .ndSolicitations (by decide)
     have e2 : s'.nd.solicit_at = s.nd.solicit_at := ha .ndSolicitAt (by decide)
-    have g0 : q'.nd.ras = q.nd.ras := hq .ndRas (by decide)
     simp only [NdFld.holds] at h ⊢
-    simp only [e0, e1, e2, g0]
+    simp only [e0, e1, e2]
     exact h
   | dueBoundFld =>
     have e0 : s'.due = s.due := ha .due (by decide)

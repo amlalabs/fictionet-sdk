@@ -20,8 +20,21 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {ip next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
+/-- What the reading of IP has of the IPv4 routes is what the invariant names. -/
+theorem RoutedInv.reads4 {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+    {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {q : Whole.State} {view : IpHostView}
+    (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view) :
+    view.config = c ∧ view.addresses4 = e4 ∧ view.routes4 = r4 := by
+  obtain ⟨_, read4, _, rfl⟩ := inv.addr4
+  obtain ⟨_, readR4, _, rfl⟩ := inv.routes4Take
+  obtain ⟨_, table4, is4⟩ := reads.addresses4
+  obtain ⟨_, tableR4, isR4⟩ := reads.routes4
+  cases Library.ok_inj (read4.symm.trans table4)
+  cases Library.ok_inj (readR4.symm.trans tableR4)
+  exact ⟨reads.config.trans inv.cfgEq, is4, isR4⟩
+
 /-- No address the host holds is one it only takes in. -/
-private theorem not_taken {view : IpHostView} {source : U32} (held : view.holds4 source = true) {destination : U32} :
+theorem IpHostView.not_taken (view : IpHostView) {source : U32} (held : view.holds4 source = true) {destination : U32} :
     takenDirect4 view.addresses4 source destination = false := by
   unfold IpAdmissionView.holds4 at held
   simp [takenDirect4, held]
@@ -35,14 +48,8 @@ theorem RoutedInv.record_hop4 {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {
     OrderedFirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 q.paths now.val
         ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
       ∃ y, view.nextHop4 now source destination tos = some y ∧ hop = natBytes 4 y.val := by
-  obtain ⟨_, read4, _, rfl⟩ := inv.addr4
-  obtain ⟨_, readR4, _, rfl⟩ := inv.routes4Take
-  obtain ⟨_, table4, is4⟩ := reads.addresses4
-  obtain ⟨_, tableR4, isR4⟩ := reads.routes4
-  cases Library.ok_inj (read4.symm.trans table4)
-  cases Library.ok_inj (readR4.symm.trans tableR4)
-  rw [IpAdmissionView.nextHop4, not_taken held, Bool.and_false, ite_eq_right Bool.false_ne_true, reads.config, inv.cfgEq,
-    reads.redirect4, is4, isR4]
+  obtain ⟨rfl, rfl, rfl⟩ := inv.reads4 reads
+  rw [IpAdmissionView.nextHop4, view.not_taken held, Bool.and_false, ite_eq_right Bool.false_ne_true, reads.redirect4]
   exact routed_orderedFirstHopWithStatic_iff_orderedHop4 inv.paths (redirUnicast_of_host inv.redirGateway) fresh
     (selectRoute4_ordered _ _ _)
 
@@ -50,18 +57,24 @@ theorem RoutedInv.record_hop4 {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {
 def IpHostView.Routed (view after : IpHostView) : Prop :=
   after.toIpAdmissionView = { view.toIpAdmissionView with stored := after.stored }
 
+theorem IpHostView.Routed.trans (a b c : IpHostView) (first : a.Routed b) (second : b.Routed c) : a.Routed c := by
+  rw [Routed, second, first]
+
 /-- The next hop of a path from an address the host holds stays. -/
 theorem IpHostView.Routed.next_hop4 {view after : IpHostView} (routed : view.Routed after) {source : U32}
     (held : view.holds4 source = true) (clock : U64) (destination : U32) (tos : U8) :
     after.nextHop4 clock source destination tos = view.nextHop4 clock source destination tos := by
   rw [routed]
-  simp [IpAdmissionView.nextHop4, not_taken held]
+  simp [IpAdmissionView.nextHop4, view.not_taken held]
 
-private theorem keeps_routed (laws : MemLaws mem) (same : KeepsRouting ip.host next.host) :
+/-- A call that leaves the host's routing as it was keeps every next hop. -/
+theorem keeps_routed (laws : MemLaws mem) (same : routing next.host = routing ip.host) :
     Keeps IpHostView.Routed mem ip next := by
   intro view reads
   obtain ⟨after, read⟩ := IpReads.exists laws next
   refine ⟨after, read, ?_⟩
+  simp only [routing, Prod.mk.injEq] at same
+  obtain ⟨config, ⟨v4, v4_len⟩, ⟨v6, v6_len⟩, ⟨routes4, routes4_len⟩, ⟨routes6, routes6_len⟩, six, redirect⟩ := same
   obtain ⟨_, table4, is4⟩ := reads.addresses4
   obtain ⟨_, table6, is6⟩ := reads.addresses6
   obtain ⟨_, tableR4, isR4⟩ := reads.routes4
@@ -70,39 +83,37 @@ private theorem keeps_routed (laws : MemLaws mem) (same : KeepsRouting ip.host n
   obtain ⟨_, table6', is6'⟩ := read.addresses6
   obtain ⟨_, tableR4', isR4'⟩ := read.routes4
   obtain ⟨_, tableR6', isR6'⟩ := read.routes6
-  rw [same.v4] at table4'; rw [same.v6] at table6'; rw [same.routes4] at tableR4'; rw [same.routes6] at tableR6'
+  rw [v4] at table4'; rw [v6] at table6'; rw [routes4] at tableR4'; rw [routes6] at tableR6'
   cases Library.ok_inj (table4.symm.trans table4')
   cases Library.ok_inj (table6.symm.trans table6')
   cases Library.ok_inj (tableR4.symm.trans tableR4')
   cases Library.ok_inj (tableR6.symm.trans tableR6')
   refine (IpAdmissionView.mk.injEq ..).mpr ⟨?_, ?_, ?_, ?_, ?_, ?_, rfl⟩
-  · rw [read.config, reads.config, same.config]
-  · rw [is4', is4, same.v4_len]
-  · rw [is6', is6, same.v6_len, same.networks]
-  · rw [isR4', isR4, same.routes4_len]
-  · rw [isR6', isR6, same.routes6_len]
-  · rw [read.redirect4, reads.redirect4]
-    simp only [redirOf, same.redirect4_set, same.redirect4_src, same.redirect4_dst, same.redirect4_tos,
-      same.redirect4_gw]
+  · rw [read.config, reads.config, config]
+  · rw [is4', is4, v4_len]
+  · rw [is6', is6, v6_len, six]
+  · rw [isR4', isR4, routes4_len]
+  · rw [isR6', isR6, routes6_len]
+  · rw [read.redirect4, reads.redirect4, redirect]
 
 /-- Writing the headers of a transport's packet keeps every next hop. -/
 theorem wrap_routed (laws : MemLaws mem) {send : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now send out =
       ok (next, out')) : Keeps IpHostView.Routed mem ip next :=
-  keeps_routed laws (wrap_keeps_routing run)
+  keeps_routed laws (wrap_keeps_routing run).routing
 
 /-- Writing a packet IP owes keeps every next hop. -/
 theorem emit_routed (laws : MemLaws mem) {out out' : Slice U8}
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out =
       ok (next, out')) : Keeps IpHostView.Routed mem ip next :=
-  keeps_routed laws (emit_keeps_routing run)
+  keeps_routed laws (emit_keeps_routing run).routing
 
 /-- Asking for a packet IP owes keeps every next hop. -/
 theorem prepare_routed (laws : MemLaws mem)
     {owed : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now =
       ok (owed, next)) : Keeps IpHostView.Routed mem ip next :=
-  keeps_routed laws (prepare_keeps_routing run)
+  keeps_routed laws (prepare_keeps_routing run).routing
 
 #print axioms RoutedInv.record_hop4
 #print axioms IpHostView.Routed.next_hop4

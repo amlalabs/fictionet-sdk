@@ -862,7 +862,7 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 theorem v4_icmp_moves {arrived : v4.Arrived} {d : Slice U8} {out}
     (ran : v4.icmp mem h now arrived d = ok out) :
-    HostMoves now h out.2 (IpLayerTop.RedirectFrom (wire d.val) out.2) := by
+    HostMoves now h out.2 (IpLayerTop.RedirectFrom (wire d.val) out.2 ∧ out.1 = .Done) := by
   have clocked : ∀ {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {t : U64},
       (if a.routes4_len != 0#usize then Host.set_now mem a t else ok a) = ok b → HostMoves t a b := by
     intro a b t ran
@@ -874,7 +874,7 @@ theorem v4_icmp_moves {arrived : v4.Arrived} {d : Slice U8} {out}
   answer_steps
   all_goals first
     | refine .trans ?_ ((v4_handle_redirect_moves (by assumption)).imp
-        (IpLayerTop.redirect_from ‹_› ‹_› ‹_› ‹_› ‹_› ‹_›))
+        (⟨IpLayerTop.redirect_from ‹_› ‹_› ‹_› ‹_› ‹_› ‹_› ·, rfl⟩))
     | refine .learning ?_
   all_goals moves_back [.of_owed (v4_echo_owed ..) (by assumption),
     host_tick_then (by assumption) (clocked (by assumption)),
@@ -884,7 +884,7 @@ theorem v4_icmp_moves {arrived : v4.Arrived} {d : Slice U8} {out}
 theorem v4_deliver_moves {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {hd : fictionet_proto_ip.ipv4.Header} {arrived : v4.Arrived} {d : Slice U8} {out}
     (ran : v4.deliver mem h now hd arrived d = ok out) :
-    HostMoves now h out.2 (hd.protocol = v4.ICMP ∧ IpLayerTop.RedirectFrom (wire d.val) out.2) := by
+    HostMoves now h out.2 (hd.protocol = v4.ICMP ∧ IpLayerTop.RedirectFrom (wire d.val) out.2 ∧ out.1 = .Done) := by
   walk ran out
   unfold v4.deliver
   answer_steps

@@ -11,7 +11,7 @@ import LinkLayer.Lemmas.Progress.OwnTest
 
 /-! # Link layer Neighbor Discovery receive path
 
-This file: `NdRecvDeps`, `RsFieldsPreserved`, `rsFieldsPreserved_refl`, `rsFieldsPreserved_trans`, `IsRecvCleanEv`. -/
+This file: `NdRecvDeps`, `RsFieldsPreserved`, `IsRecvCleanEv`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
@@ -209,18 +209,6 @@ theorem apply6_observation_run {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
 
 /-- Preservation of the 5 Router Solicitation fields needed by `SolicitAtInv`. -/
 abbrev RsFieldsPreserved := LinkLayerState.RsFieldsKept
-
-theorem rsFieldsPreserved_refl (s : ArrayLink) : RsFieldsPreserved s s :=
-  { solicitations := rfl, enabled_at := rfl, rs_delay := rfl, last_rs := rfl, solicit_at := Or.inl rfl }
-
-theorem rsFieldsPreserved_trans {s₁ s₂ s₃ : ArrayLink}
-    (h1 : RsFieldsPreserved s₁ s₂) (h2 : RsFieldsPreserved s₂ s₃) :
-    RsFieldsPreserved s₁ s₃ :=
-  { solicitations := h2.solicitations.trans h1.solicitations
-    enabled_at := h2.enabled_at.trans h1.enabled_at
-    rs_delay := h2.rs_delay.trans h1.rs_delay
-    last_rs := h2.last_rs.trans h1.last_rs
-    solicit_at := h2.solicit_at.elim (fun h => h1.solicit_at.elim (fun h' => Or.inl (h.trans h')) (fun h' => Or.inr (h.trans h'))) Or.inr }
 
 /-- Events produced during ND packet receive/dispatch that preserve `missedDeadline = false`,
 `¬ Overdue c t`, and non-expired anycast NAs at `t`. -/

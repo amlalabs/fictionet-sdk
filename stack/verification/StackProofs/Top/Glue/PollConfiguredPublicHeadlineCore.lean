@@ -6,9 +6,8 @@ import StackProofs.Top.Glue.PollRecoveringEgressHistory
 
 Provides exact public single-call and sequence observations preserving the
 actual returned `iface.PollResult` alongside chronological RX-before-TX device
-traces, single-poll and multi-poll induction over staged `PollStepReceiptsOf`
-(including `PollStepReceiptsOf.of_staged_recovering_egress` built on
-`egress_loop_history_of_recovering_lower`), and the open
+traces, single-poll and multi-poll induction over staged `PollStepReceiptsOf`,
+and the open
 `ConfiguredPublicPollAssembly` interface accepting arbitrary-clock constructor
 seeds (`OuterChainInv bundle (joinedView s ss initControl)`). -/
 
@@ -188,101 +187,6 @@ theorem public_poll_sequence_of_staged_receipts
     have hAllObs : PublicPollSequenceObservations driver tcp udp _ _ _ := .cons hObs hTailObs
     exact ⟨controlOut, final, hAllObs, hAllObs.toPollSequenceTraces, hOutInv, hRfc⟩
 
-/-- Build `PollStepReceiptsOf` for `openPollAddressedConfigApi` from a staged
-prefix predicate (`egressPrefixLive`) that recovers into `egressLive` on the
-first native lower step via `egress_loop_history_of_recovering_lower`. -/
-def PollStepReceiptsOf.of_staged_recovering_egress
-    {deviceMtu : U32} {allowTcp : Bool} {initial : Layers}
-    {live : iface.InterfaceOf R MB → Sockets → Control → Layers → Prop}
-    (egressLive egressPrefixLive : State → time.Instant → Input → Point → Prop)
-    (prefixByRows : ∀ {start : State} {timestamp : time.Instant} {control : Control} {joined : Layers}
-      {input : Input},
-      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) live initial
-        start.ifaceState start.sockets control joined →
-      pollBeforeEgress driver tcp udp start timestamp = ok input →
-      ∃ controlEntry joinedEntry,
-        PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joinedEntry ∧
-        RelatedByRows rowOps input.state.ifaceState input.state.sockets controlEntry joinedEntry ∧
-        PollIfaceInvariants input.state.ifaceState ∧
-        egressPrefixLive start timestamp input ⟨input.state, controlEntry, joinedEntry⟩ ∧
-        input.state.sockets.tcp.host.too_big = none ∧ input.state.sockets.udp.udp.too_big = none)
-    (stableEgress : ∀ {start : State} {timestamp : time.Instant} {input : Input}
-      {control : Control} {joined : Layers} (udpEmpty tcpIdle : Bool),
-      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) live initial
-        start.ifaceState start.sockets control joined →
-      pollBeforeEgress driver tcp udp start timestamp = ok input →
-      EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle
-        (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
-        (fun point => RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets
-            point.control point.joined ∧
-          egressLive start timestamp input point))
-    (recoverLower : ∀ {start : State} {timestamp : time.Instant} {input : Input}
-      {control : Control} {joined : Layers} {point : Point},
-      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) live initial
-        start.ifaceState start.sockets control joined →
-      pollBeforeEgress driver tcp udp start timestamp = ok input →
-      RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets point.control point.joined →
-      egressPrefixLive start timestamp input point →
-      LowerRecovers driver input.now tcp udp
-        (fun point => RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets
-            point.control point.joined ∧
-          egressLive start timestamp input point) point)
-    (enterPull : ∀ {start : State} {timestamp : time.Instant} {input : Input}
-      {control : Control} {joined : Layers} {point : Point} {quiet : Bool} {face : iface.InterfaceOf R MB}
-      {set : Sockets},
-      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) live initial
-        start.ifaceState start.sockets control joined →
-      pollBeforeEgress driver tcp udp start timestamp = ok input →
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial point.joined →
-      RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets point.control point.joined →
-      egressLive start timestamp input point →
-      point.concrete.ifaceState.cx = start.ifaceState.cx →
-      iface.InterfaceOf.pull_phase tcp udp point.concrete.ifaceState point.concrete.sockets = ok (quiet, face, set) →
-      ∃ control joined,
-        PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined ∧
-        RelatedByRows rowOps face set control joined ∧
-        egressPrefixLive start timestamp input ⟨⟨face, point.concrete.dev, set⟩, control, joined⟩)
-    (egressTooBigQuiet : ∀ {start : State} {timestamp : time.Instant} {input : Input}
-      {mid : Point} {changed : Bool},
-      EgressLoopRun driver input.now tcp udp input.isIp input.udpEmpty input.state mid.concrete
-        input.received changed →
-      (input.state.sockets.tcp.host.too_big = none ∧ input.state.sockets.udp.udp.too_big = none) →
-      egressLive start timestamp input mid →
-      mid.concrete.sockets.tcp.host.too_big = none ∧ mid.concrete.sockets.udp.udp.too_big = none)
-    (liveAfterClosing : ∀ {start out : State} {timestamp : time.Instant} {input : Input}
-      {mid : Point} {swept : Bool} {control : Control} {joined final : Layers},
-      live start.ifaceState start.sockets control joined →
-      out.ifaceState.cx = start.ifaceState.cx →
-      egressLive start timestamp input mid →
-      RelatedByRows rowOps mid.concrete.ifaceState mid.concrete.sockets mid.control mid.joined →
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final →
-      RelatedByRows rowOps out.ifaceState out.sockets mid.control final →
-      ClosingSweepBookkeeping tcp mid.concrete.sockets swept out.sockets →
-      mid.concrete.ifaceState = out.ifaceState →
-      mid.concrete.dev = out.dev →
-      live out.ifaceState out.sockets mid.control final) :
-    PollStepReceiptsOf driver tcp udp
-      (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial live where
-  egressLive := egressLive
-  egressPrefixLive := egressPrefixLive
-  prefixByRows := prefixByRows
-  egressHistory := by
-    intro start out timestamp input control controlEntry joined joinedEntry changed
-      state prepared reached related prefixReady run
-    exact egress_loop_history_of_recovering_lower
-      (base := pollUdpCallsApi udp (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu))
-      (start := ⟨input.state, controlEntry, joinedEntry⟩)
-      (fun ran => with_addressed_config_api ran allowTcp)
-      (fun _ _ => stableEgress _ _ state prepared)
-      (recoverLower state prepared related prefixReady)
-      (fun live same reached pulled => by
-        obtain ⟨control, joined, reached, related, enters⟩ := enterPull state prepared reached live.1 live.2
-          (same.trans (poll_before_egress_settles prepared).1) pulled
-        exact ⟨⟨_, control, joined⟩, rfl, reached, recoverLower state prepared related enters⟩)
-      reached run
-  egressTooBigQuiet := egressTooBigQuiet
-  liveAfterClosing := liveAfterClosing
-
 end PublicObservations
 
 /-! ## Section 2: Open parameterized public assembly interface -/
@@ -411,7 +315,7 @@ def ConfiguredPublicPollAssembly.of_extract
 #print axioms PublicPollSequenceObservations.toPollSequenceTraces
 #print axioms public_poll_step_of_staged_receipts
 #print axioms public_poll_sequence_of_staged_receipts
-#print axioms PollStepReceiptsOf.of_staged_recovering_egress
+
 #print axioms ConfiguredPublicPollAssembly.of_extract
 
 end StackGlue.Poll

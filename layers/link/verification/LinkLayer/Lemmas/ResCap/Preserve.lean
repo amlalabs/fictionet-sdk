@@ -64,13 +64,11 @@ private theorem raReport_resCapInv {before after out : ArrayLink} {told : U128}
   | report _ owe => exact owe_parameters_preserves_resCapInv owe hr
   | quiet _ => exact hr
 
-/-- Ending the router solicitations keeps the invariant. -/
-private theorem raSolicited_resCapInv {s : ArrayLink} (lifetime : U16) (hr : ResCapInv s) :
-    ResCapInv (LinkEffect.raSolicited lifetime s) := by
+/-- The router solicitations' step keeps the invariant. -/
+private theorem raSolicited_resCapInv {s : ArrayLink} (lifetime : U16) (now : U64)
+    (hr : ResCapInv s) : ResCapInv (LinkEffect.raSolicited lifetime now s) := by
   unfold LinkEffect.raSolicited
-  split
-  · exact resCapInv_frame hr rfl rfl (le_refl _)
-  · exact hr
+  split_ifs <;> exact resCapInv_frame hr rfl rfl (le_refl _)
 
 /-- The deadlines step of a Router Advertisement keeps the invariant. -/
 private theorem raDeadlines_resCapInv {s s' : ArrayLink} {timing : Bool} (hr : ResCapInv s)
@@ -94,7 +92,7 @@ private theorem router_advertised_preserves_resCapInv {s s' : ArrayLink} {now : 
     have hr2 := router_lifetime_preserves_resCapInv steps.lifetime
       (resCapInv_frame hr1 rfl hcache (le_refl _))
     have hr3 := raReport_resCapInv steps.report hr2
-    exact raDeadlines_resCapInv (raSolicited_resCapInv _ hr3) steps.deadlines
+    exact raDeadlines_resCapInv (raSolicited_resCapInv _ _ hr3) steps.deadlines
 
 private theorem redirected_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     {target dst : U128} {tlla : Option (Std.Array U8 6#usize)}
@@ -514,6 +512,7 @@ theorem emit_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {out o
             obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
             obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
             obtain ⟨⟨_, _⟩, -, hers⟩ := result_bind_eq_ok hers; simp only [uncurry_apply_pair] at hers
+            obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
             obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
             obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
             obtain ⟨⟨_, _⟩, -, hers⟩ := result_bind_eq_ok hers; simp only [uncurry_apply_pair] at hers

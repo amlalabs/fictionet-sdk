@@ -443,18 +443,17 @@ theorem settle_waiter_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow
             exact hfirst.trans
               (.of_write laws hmut rfl (Or.inr (reset_closed_in_place_wait_v6 (mem := mem) hres)))
 
-private theorem reset_closed_in_place_send_storage {row row' : conn.Conn Bf Rn}
+private theorem reset_closed_in_place_kept {row row' : conn.Conn Bf Rn}
     (reset : conn.Conn.reset_closed_in_place mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row') :
-    row'.send_buffer.storage = row.send_buffer.storage := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, same, _⟩ := reset_closed_in_place_spec _ _ _ _ row row' reset
-  exact same
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row') : TcpRowKept.RowKept row' row := by
+  obtain ⟨_, _, mask, _, _, _, _, _, _, _, _, _, storage, _⟩ := reset_closed_in_place_spec _ _ _ _ row row' reset
+  exact ⟨storage, fun marked => (marked (by change row'.cold_mask.val &&& _ = 0; rw [mask]; exact Nat.zero_and _)).elim⟩
 
-/-- `Tcp::settle` keeps the counts of the arenas and each place's send buffer. -/
-theorem settle_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow}
+/-- `Tcp::settle` keeps the host: the row it resets is closed, and not put off. -/
+theorem settle_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow}
     {at_ : Usize} {settled : Bool} (run : Tcp.settle mem s at_ = ok (settled, s'))
-    (kept : TcpLayerNoHangs.Fixed mem s₁ s) : TcpLayerNoHangs.Fixed mem s₁ s' := by
+    (kept : TcpLayerNoHangs.HostKept mem s₁ s) : TcpLayerNoHangs.HostKept mem s₁ s' := by
   rw [TcpEffect.Tcp.settle_eq] at run
   obtain ⟨o0, -, run⟩ := bind_ok_inv run
   cases o0 with
@@ -474,13 +473,11 @@ theorem settle_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow}
         cases o1 with
         | none =>
           obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj run)
-          exact kept.of_frame (TcpLayerNoHangs.count_none laws write) rfl
-            (TcpLayerNoHangs.ticks_none laws write)
+          exact kept.of_frame (.none laws write)
         | some row1 =>
           obtain ⟨row2, reset, run⟩ := bind_ok_inv run
           obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj run)
-          exact kept.of_frame (TcpLayerNoHangs.count_some laws write _) rfl
-            (TcpLayerNoHangs.ticks_some laws write (reset_closed_in_place_send_storage reset))
+          exact kept.of_frame (.some laws write (reset_closed_in_place_kept reset))
       · obtain ⟨_, -, run⟩ := bind_ok_inv run
         dsimp only at run
         split at run
@@ -490,17 +487,15 @@ theorem settle_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow}
           obtain ⟨⟨_, _⟩, -, run⟩ := bind_ok_inv run
           obtain ⟨_, -, run⟩ := bind_ok_inv run
           obtain ⟨⟨o1, back⟩, write, run⟩ := bind_ok_inv run
-          have kept := TcpLayerNoHangs.flush_row_reset_fixed laws flush kept
+          have kept := TcpLayerNoHangs.flush_row_reset_kept laws flush kept
           cases o1 with
           | none =>
             obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj run)
-            exact kept.of_frame (TcpLayerNoHangs.count_none laws write) rfl
-              (TcpLayerNoHangs.ticks_none laws write)
+            exact kept.of_frame (.none laws write)
           | some row1 =>
             obtain ⟨row2, reset, run⟩ := bind_ok_inv run
             obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj run)
-            exact kept.of_frame (TcpLayerNoHangs.count_some laws write _) rfl
-              (TcpLayerNoHangs.ticks_some laws write (reset_closed_in_place_send_storage reset))
+            exact kept.of_frame (.some laws write (reset_closed_in_place_kept reset))
 
 /-- `Tcp::settle` preserves `WaitersAccounted`. -/
 theorem settle_waiters_accounted (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}

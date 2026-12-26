@@ -275,6 +275,46 @@ theorem offerTail_burst_le
       fun _ j hj => by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) j = _; rw [hread1 j]; simp [hj],
       fun _ hc => by cases hc⟩
 
+/-- A row whose deadline is due has a connection's four names. -/
+theorem fourTuple_of_wakeActive {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)} {lwE : PoolProofs.Lawful eR eM} {clk : U64}
+    {row : conn.Conn Bf Rn} (wf : BurstRowWf lwE clk row) (active : TcpLayerTier1.offerWakeActive row = true) :
+    HasFourTuple row.state := by
+    rcases TcpLayerTier1.offerWakeActive_iff.mp active with finite | ⟨state, _⟩
+    · by_contra absent
+      have far : row.timers.wake = seq.FAR := by
+        cases hs : row.state <;> simp [HasFourTuple, hs] at absent
+        · exact wf.closed_wake hs
+        · exact wf.listen_wake hs
+      exact (lt_irrefl seq.FAR) (far ▸ finite)
+    · rcases state with timeWait | finWait2
+      · rw [show row.state = .TimeWait from timeWait]; trivial
+      · rw [show row.state = .FinWait2 from finWait2]; trivial
+
+/-- The tick leaves a due row well-formed, and at the host's clock the row's burst is not raised. -/
+theorem tick_row_burst {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM}
+    {clk eff : U64} {row row1 : conn.Conn Bf Rn} {reported advised : Bool}
+    (hwf : BurstRowWf lwE clk row) (heff : clk.val ≤ eff.val)
+    (hwake : TcpLayerTier1.offerWakeActive row = true)
+    (htk : tick_if_not_deferred iR iM eR eM row eff = ok ((reported, advised), row1)) :
+    BurstRowWf lwE eff row1 ∧ (eff = clk → rowBurstLe clk row row1) ∧
+      rowMssBudget row1 ≤ rowMssBudget row ∧
+      TcpLayerFlight.flightRetryWork row1.flight ≤ TcpLayerFlight.flightRetryWork row.flight ∧
+      (PlanningFlightWf lwE row → PlanningFlightWf lwE row1) := by
+  by_cases hnd : TcpEffect.TickRuns row eff
+  · have hto := (tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ hnd htk).1
+    have hft := fourTuple_of_wakeActive hwf hwake
+    obtain ⟨tickWf, mss, work, flight⟩ := tick_preserves_ft_wf _ _ _ _ lwE clk eff row row1 hwf hft heff hto
+    refine ⟨tickWf, (fun hce => ?_), mss, work, flight⟩
+    obtain ⟨_, _, _, _, _, _, _, hcfg, hbnd, _, hmin, hka_le, hidle, _, _⟩ := hwf.ft hft
+    rw [hce] at htk
+    exact tick_if_not_deferred_burst_le _ _ _ _ clk row row1 _ hka_le hidle
+      (fun runs => unanswered_of_timeout hwf.idle_exact.2 runs) hcfg hbnd hmin (hwf.rto_cap hft) htk
+  · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred _ _ _ _ eff row row1 _ hnd htk
+    exact ⟨burstRowWf_mono hwf heff, (fun _ => rowBurstLe_refl _ _), le_refl _, le_refl _, id⟩
+
 /-- `Tcp.offer_after_tick` on a well-formed row that is due never raises `burst`: the tick
 either moves the clock forward or never raises the row's burst, and the plan step after it
 is `offerTail`. -/
@@ -315,45 +355,8 @@ theorem offer_after_tick_burst_le
   rw [TcpLayerTopTimersProgress.offer_after_tick_tail mem s0 at_ _ eff _ row1 back0 reported advised
     hmut0 htk] at h
   set self1 := TcpLayerTopTimersProgress.afterTick s0 back0 row1 reported advised eff
-  have htick : BurstRowWf lwE eff row1 ∧ (eff = s0.clock → rowBurstLe s0.clock row row1) ∧
-      rowMssBudget row1 ≤ rowMssBudget row ∧
-      TcpLayerFlight.flightRetryWork row1.flight ≤ TcpLayerFlight.flightRetryWork row.flight ∧
-      (PlanningFlightWf lwE row → PlanningFlightWf lwE row1) := by
-    by_cases hnd : TcpEffect.TickRuns row eff
-    · have hto := (tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ hnd htk).1
-      have hft : HasFourTuple row.state := by
-        rcases TcpLayerTier1.offerWakeActive_iff.mp hwake with finite | ⟨state, _⟩
-        · by_contra absent
-          have far : row.timers.wake = seq.FAR := by
-            cases hs : row.state <;> simp [HasFourTuple, hs] at absent
-            · exact hwf.closed_wake hs
-            · exact hwf.listen_wake hs
-          exact (lt_irrefl seq.FAR) (far ▸ finite)
-        · rcases state with timeWait | finWait2
-          · rw [show row.state = .TimeWait from timeWait]; trivial
-          · rw [show row.state = .FinWait2 from finWait2]; trivial
-      obtain ⟨tickWf, mss, work, flight⟩ := tick_preserves_ft_wf _ _ _ _ lwE s0.clock eff row row1 hwf hft heff hto
-      refine ⟨tickWf, (fun hce => ?_), mss, work, flight⟩
-      by_cases hft : HasFourTuple row.state
-      · obtain ⟨_, _, _, _, _, _, _, hcfg, hbnd, _, hmin, hka_le, hidle, _, _⟩ := hwf.ft hft
-        rw [hce] at htk
-        exact tick_if_not_deferred_burst_le _ _ _ _ s0.clock row row1 _ hka_le hidle
-          (fun runs => unanswered_of_timeout hwf.idle_exact.2 runs) hcfg hbnd hmin (hwf.rto_cap hft) htk
-      · exfalso
-        rcases TcpLayerTier1.offerWakeActive_iff.mp hwake with finite | ⟨state, _⟩
-        · have far : row.timers.wake = seq.FAR := by
-            cases hs : row.state <;> simp [HasFourTuple, hs] at hft
-            · exact hwf.closed_wake hs
-            · exact hwf.listen_wake hs
-          rw [far] at finite
-          exact lt_irrefl _ finite
-        · apply hft
-          rcases state with timeWait | finWait2
-          · rw [show row.state = .TimeWait from timeWait]; trivial
-          · rw [show row.state = .FinWait2 from finWait2]; trivial
-    · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred _ _ _ _ eff row row1 _ hnd htk
-      exact ⟨burstRowWf_mono hwf heff, (fun _ => rowBurstLe_refl _ _), le_refl _, le_refl _, id⟩
-  obtain ⟨tickWf, tickRank, tickMss, tickWork, tickFlight⟩ := htick
+  obtain ⟨tickWf, tickRank, tickMss, tickWork, tickFlight⟩ :=
+    tick_row_burst hwf heff hwake htk
   obtain ⟨hcnt_t, hread_t⟩ := hRows.2.1 s0.rows at_ row back0 hmut0 row1
   have hat_t : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row1)) at_ = ok (some row1) := by
     rw [hread_t at_]; simp
