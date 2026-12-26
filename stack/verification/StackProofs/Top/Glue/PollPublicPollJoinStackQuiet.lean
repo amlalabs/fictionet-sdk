@@ -138,7 +138,7 @@ theorem PublicPollRan.lower_wrote {before : p.State} {next : p.Iface} {dev : p.D
     exact bypass op (by simpa [lowerSeen] using here)
   · simp [lowerSeen, PublicObservation.framesRead, List.filterMap_map]
   · simp [lowerSeen, PublicObservation.framesOverLimit, List.filterMap_map]
-  · exact ⟨at_.udp.carrier, at_.udp.aligned, at_.udp.ledger, at_.udp.rooms⟩
+  · exact { at_.udp with }
 
 /-- The same with no device call. -/
 theorem PublicPollRan.lower_alone {before : p.State} {next : p.Iface} {m : PublicModel p}

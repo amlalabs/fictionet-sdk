@@ -542,7 +542,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// more to send: egress resumes when IP has a message to send now, when
     /// Link holds a notice for IP, and when UDP, asked for a datagram, gave
     /// none and still wants a poll now. Its next datagram may then not go as
-    /// it stands, and waits for `pull`. Lookups put off have their turn now:
+    /// it stands, and waits for `pull`. Else lookups put off have their turn:
     /// what waits for them is asked for again.
     #[inline]
     fn quiet<TM: TcpMemory, UM: UdpMemory>(
@@ -551,22 +551,25 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         udp_asked: bool,
         changed: bool,
     ) -> (bool, bool) {
+        let resume = self.stack.ip.ready(self.stack.last_now())
+            || self.stack.link.owed_up_len > 0
+            || (udp_asked && socket_set.udp.udp.wake() == 0);
+        if resume {
+            return (true, true);
+        }
         if self.stack.lookups_next() {
             self.stack.link_took(socket_set);
             return (true, true);
         }
-        let resume = self.stack.ip.ready(self.stack.last_now())
-            || self.stack.link.owed_up_len > 0
-            || (udp_asked && socket_set.udp.udp.wake() == 0);
-        (changed | resume, resume)
+        (changed, false)
     }
 
     /// Pulls what Link owes IP and UDP its sockets, and goes on sending until
-    /// nothing is left to resume for. It ends: Link has only so many notices
-    /// to give at one time, whatever is sent, and past a pull UDP gives its
-    /// next datagram or has none to send now, and lookups are put off again only
-    /// after such a notice or a unit, so each other resume follows a unit sent
-    /// or refused.
+    /// nothing is left to resume for. It ends: lookups put off have their turn
+    /// once in a poll, for none is put off from then on; Link has only so many
+    /// notices to give at one time, whatever is sent; and past a pull UDP gives
+    /// its next datagram or has none to send now, so each other resume follows
+    /// a unit sent or refused.
     #[cold]
     #[inline(never)]
     fn resume_egress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(

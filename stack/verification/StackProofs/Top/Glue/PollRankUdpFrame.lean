@@ -44,7 +44,8 @@ private theorem defer_tcp_eth_last_now
     (h : tx.Stack.defer_tcp_eth tcpMem st t now req = ok (st', t')) :
     st'.last_now = st.last_now := by
   cases StackEffect.Tx.DeferTcpEth.of_run h with
-  | waits _ _ _ hsync _ => exact (sync_link_due_last_now_frame hsync :)
+  | waits hask _ _ hsync _ =>
+    exact (sync_link_due_last_now_frame hsync).trans (congrArg (·.last_now) (StackEffect.Tx.ask_frame hask))
 
 private theorem prepare_tcp_eth_last_now
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)

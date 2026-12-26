@@ -65,7 +65,7 @@ structure PublicUdpAt (m : PublicModel p) (u : fictionet_layer_udp.Udp p.UM p.U 
   state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
     m.base.udpRows u next.ordinary next.log.model q tagged next.entries next.lookups next.refusal
   aligned : PublicUdpOrdinalAlignment accepted next tagged
-  bootstraps : UdpBootstrapsKept m.accepted accepted
+  ledgerKept : UdpLedgerKept m.accepted accepted
   noUdpCall : ∀ item ∈ log.model, ¬ UdpUserEvent item
 
 def PublicUdpOn (m : PublicModel p) (u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr)

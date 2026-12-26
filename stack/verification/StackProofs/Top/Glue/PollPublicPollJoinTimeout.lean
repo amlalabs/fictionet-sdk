@@ -86,7 +86,7 @@ theorem PublicReached.timeout_set {before : p.State} {m : PublicModel p} (reache
     read := by simp [lowerSeen, PublicObservation.framesRead, List.filterMap_map]
     overLimit := by simp [lowerSeen, PublicObservation.framesOverLimit, List.filterMap_map] },
     reached.of_link_log_append rfl rfl (by simp [PublicModel.lowerWent]) lower reached.tcp
-      ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
+      { reached.udp with }
       (reached.crossed.lowerWent alone lower)
       reached.synced⟩
 

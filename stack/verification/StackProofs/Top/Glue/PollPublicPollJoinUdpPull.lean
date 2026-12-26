@@ -80,7 +80,7 @@ theorem PublicUdpAt.refuses {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
       (.cons ⟨entry, left.at_, .refused why⟩ .nil)).kept (more := added.sends) (by
         rw [aligned.sends, logged, PublicUdpLog.sends_append, at_.aligned.sends])
     lookups, state, aligned
-    bootstraps := at_.bootstraps.trans left.bootstraps
+    ledgerKept := at_.ledgerKept.trans left.ledgerKept
     noUdpCall := by
       rw [PublicUdpLog.model_append]
       exact List.forall_mem_append.mpr ⟨at_.noUdpCall, noUdpCall⟩ }⟩

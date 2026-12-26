@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.Awaits
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -63,6 +64,7 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
     replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']
   | nsEnds _ _ =>
     replace hstep := LinkStep.nsEnds_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; have hq' := hstep.next; rw [hq']
+    simp only [List.length_append, Nat.le_add_right]
   | dadNs _ _ _ _ _ _ _ =>
     have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | dadEnd _ _ =>
@@ -232,8 +234,8 @@ theorem activeCount_zero_of_due_max {c : _root_.Link.Calls.Config} {s : ArrayLin
     | Reachable | Stale => rw [hrc] at hnb_act; cases hnb_act
   | Multicast | Unicast =>
     have hdb2 := hdb.2 (by simp [hwn])
-    have : nsDueAt s.nd nb.ns_spaced_from ≤ U64.max - 1 :=
-      Nat.min_le_right _ _
+    have : nsDueAt s.nd nb.ns_spaced_from ≤ U64.max - 1 := by
+      rw [nsDueAt_sends (inv.sends_of_no_timer hdue)]; exact Nat.min_le_right _ _
     have := u64_max_nat; omega
 
 end LinkLayerNdCore

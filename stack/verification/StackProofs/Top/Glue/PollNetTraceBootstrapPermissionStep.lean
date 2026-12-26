@@ -34,7 +34,7 @@ theorem UdpCarried.permission_goes_on {UM U P Rows Addr : Type} {mem : memory.Me
           UdpEndsRead accepted' [(id, .sent wire.val)] [.down (.unit unit.requested wire.val)] ∧
           UdpCarried mem c₀ facts₀ n u' after accepted' (ended ++ [(id, .sent wire.val)]) none ∧
           accepted'[id]? = some { entry with queued := none } ∧
-          UdpBootstrapsKept accepted accepted' ∧ log.model = [] := by
+          UdpLedgerKept accepted accepted' ∧ log.model = [] := by
   obtain ⟨t, id, entry, here, is_, send, writes⟩ := carried.permission_sent storage run acquires
   refine ⟨t, id, entry, here, is_, send, fun {later out wire u'} size wrote => ?_⟩
   obtain ⟨⟨addrs, sameIp, emitted⟩, _, left, gone⟩ := writes size wrote
@@ -45,7 +45,8 @@ theorem UdpCarried.permission_goes_on {UM U P Rows Addr : Type} {mem : memory.Me
   have asked := settled.body.entry_asked here is_.head prepared.ready is_.chosen
   refine ⟨⟨addrs, sameIp, emitted⟩, next.entrySent (.bootstrap t) bootstrapUdpZero wire.val, _, _,
     by simp [PublicSourceHistory.entrySent, PublicSourceHistory.next], rfl, rfl, ?_, ?_, left, gone,
-    UdpBootstrapsKept.sourceHeadLeft accepted t.occ.slot, rfl⟩
+    .of_head_left (List.length_map _) gone (fun _ _ => List.getElem?_map ..) send.read fun _ =>
+      is_.head ▸ PublicUdpOrdinalEntry.place_source send.queued, rfl⟩
   · have selected := (PublicUdpCrossing.nil (old := next.log.sends)).inside
       (event := .source ((PublicSourceEntry.bootstrap t).selectEvent bootstrapUdpZero)) ⟨rfl, rfl, rfl⟩
     exact selected.wrote ((PublicSourceEntry.bootstrap t).emit_wrote ready wire.val) (asked.asks prepared.ready)

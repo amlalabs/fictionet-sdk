@@ -108,14 +108,14 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
     List.prefix_rfl ?_ ?_ ?_ ?_, reached.of_same_link rfl rfl rfl ?_ live ?_ ?_ ?_⟩
   · obtain ⟨tcpSteps, tcps⟩ := seen_tcp (p := p) steps calls
     constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil,
-      UdpBootstrapsKept.refl]
+      UdpLedgerKept.refl]
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [tcpRanSeen] at here
   · intro _ here; rw [read] at here; cases here
   · intro _ here; rw [over] at here; cases here
   · exact { lower with }
   · have udp := reached.udp.withTcp next
-    exact ⟨udp.carrier, udp.aligned, udp.ledger, udp.rooms⟩
+    exact { udp with }
   · obtain ⟨lower, ip, _, udp, crossed, H, below, written, linked, merge⟩ := reached.crossed
     refine ⟨lower, ip, live.1.1, udp, crossed, _, below, written, ?_, .first (tcpHostEvents calls) merge ?_ ?_⟩
     · constructor

@@ -57,7 +57,7 @@ theorem PublicUdpAt.reported {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Publ
     ∃ id entry accepted', accepted[id]? = some entry ∧ u.send_error_at = entry.accepted.slot ∧
       PublicUdpOrdinalAlignment accepted' { next with refusal := none } tagged ∧
       UdpLedger accepted' (m.ended ++ (ends ++ [(id, .reported why)])) none ∧
-      UdpBootstrapsKept accepted accepted' := by
+      UdpLedgerKept accepted accepted' := by
   have slot := at_.owing.slot
   rw [owed] at slot
   cases refusal : next.refusal with
@@ -83,7 +83,7 @@ theorem PublicUdpAt.reported {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Publ
     obtain ⟨_, read', row⟩ := at_.owing.row id holds
     obtain rfl := Option.some.inj (read.symm.trans read')
     exact ⟨id, entry, accepted, read, row, at_.aligned.of_same rfl refusal.symm rfl,
-      by rw [← List.append_assoc]; exact moved, UdpBootstrapsKept.refl _⟩
+      by rw [← List.append_assoc]; exact moved, UdpLedgerKept.refl _⟩
 
 theorem PublicUdpOn.pull_owed {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHistoryItem} {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal} {a : layer.Pulled Ab} (on : PublicUdpOn m u h)
@@ -135,7 +135,7 @@ theorem PublicUdpOn.pull_owed {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List 
       change PublicSourceState _ _ _ _ _ (next.ordinary ++ _) _ _ _ _ _ _
       rw [← List.append_assoc]; exact state
     aligned
-    bootstraps := (at_.bootstraps.trans boot₁).trans boot₂
+    ledgerKept := (at_.ledgerKept.trans boot₁).trans boot₂
     noUdpCall := by
       rw [PublicUdpLog.model_append]
       refine List.forall_mem_append.mpr ⟨at_.noUdpCall, fun item hi => ?_⟩

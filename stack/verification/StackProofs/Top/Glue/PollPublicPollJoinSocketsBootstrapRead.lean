@@ -27,8 +27,8 @@ theorem PublicPollAt.sameTables {before : p.State} {m : PublicModel p} {next : p
   lower := { at_.lower with }
   tcp := tcp ▸ at_.tcp
   udp := by
-    obtain ⟨⟨⟨logged, rows⟩, table, eligible, aligned⟩, sends, ledger, rooms⟩ := at_.udp
-    refine ⟨⟨⟨logged, ?_⟩, ?_, ?_, aligned⟩, ?_, ?_, ?_⟩
+    obtain ⟨⟨⟨logged, rows⟩, table, eligible, aligned⟩, sends, ledger, rooms, order⟩ := at_.udp
+    refine ⟨⟨⟨logged, ?_⟩, ?_, ?_, aligned⟩, ?_, ?_, ?_, order⟩
     · rw [udp]; exact rows
     · rw [udp]; exact table
     · rw [udp]; exact eligible

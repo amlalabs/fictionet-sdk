@@ -220,7 +220,7 @@ theorem PublicReached.configured_with_arp_table {p : PublicProfile} {before : p.
   obtain ⟨link, ip, calls, adds, lower, arpTable⟩ := reached.lower.configured ran stack now mtu held
   have joined := lower.joined reached.crossed.lower.linked
   exact ⟨link, ip, calls, adds, reached.of_link_log_append rfl rfl rfl lower reached.tcp
-    ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
+    { reached.udp with }
     { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
       upper := reached.crossed.upper } reached.synced, arpTable⟩
 

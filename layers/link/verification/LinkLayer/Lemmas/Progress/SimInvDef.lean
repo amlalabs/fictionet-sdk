@@ -1,7 +1,7 @@
 import LinkLayer.Lemmas.Progress.SimInvDef.Base
 import LinkLayer.Lemmas.Progress.SimInvDef.Na
 
-/-! # Resolution, unsendable solicitation, and DAD progress steps -/
+/-! # Resolution and DAD progress steps -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp
@@ -182,115 +182,6 @@ theorem sim_step_resolve {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       rw [hcache']
       simp [a, hunspec, hc_none]
     omega
-  omega
-
-/-- What `sim_step_nsUnsendable` gives about `q'`. -/
-structure SimStepNsUnsendablePost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (cur_t : Nat) (a : Ip6) (act : Action) (q' : _root_.Link.Calls.State) : Prop where
-  step : _root_.Link.Calls.Step c q (.nsUnsendable cur_t a act) q'
-  routers_eq : q'.nd.routers = q.nd.routers
-  own : (_root_.Link.Calls.rfc c).Own (.nsUnsendable cur_t a act)
-  from_at : (_root_.Link.Calls.rfc c).From cur_t [.nsUnsendable cur_t a act]
-  inv : SimInv c dom rdom q' cur_t
-  rank_lt : simRank dom q' < simRank dom q
-
-/-- Priority 4: drop an unsendable owed NS when the interface has no assigned address. -/
-theorem sim_step_nsUnsendable {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
-    {q : _root_.Link.Calls.State} {cur_t : Nat}
-    (si : SimInv c dom rdom q cur_t) {a : Ip6} {act : Action}
-    (hmem : (a, act) ∈ q.nd.owedNs)
-    (hno_ass : ¬ ∃ x, q.nd.assigned x = true) :
-    ∃ q', SimStepNsUnsendablePost c dom rdom q cur_t a act q' := by
-  obtain ⟨ha_dom, hsent_lt, hact_cas⟩ := si.owedNs_inv a act hmem
-  let q' : _root_.Link.Calls.State :=
-    { q.at cur_t with nd := { q.nd with
-      owedNs := q.nd.owedNs.erase (a, act)
-      sent := fun x => if x = a then q.nd.sent x + 1 else q.nd.sent x
-      since := fun x => if x = a then cur_t else q.nd.since x
-      missedDeadline := false } }
-  have hstep : _root_.Link.Calls.Step c q (.nsUnsendable cur_t a act) q' :=
-    LinkStep.nsUnsendable_iff.mpr ⟨false, { clock_le := si.clock_le, ipv6_on := si.ipv6_enabled, owed := hmem, unassigned := hno_ass, missed := missedAt_of_not_late si.missed_false si.not_overdue, next := rfl }⟩
-  have hnot_in' : ∀ act', (a, act') ∉ q'.nd.owedNs := by
-    intro act' h
-    have hmem0 := List.mem_of_mem_erase h
-    have heq := si.owedNs_uniq a act' act hmem0 hmem
-    subst heq
-    exact (List.Nodup.not_mem_erase si.owedNs_nodup) h
-  have hnod' : ¬ Late c q'.nd cur_t := by
-    rintro ⟨-, h1 | ⟨x, en, hcx, hcase⟩ | ⟨x, act', hxmem, hlt⟩ | h4⟩
-    · exact si.not_overdue ⟨si.ipv6_enabled, Or.inl h1⟩
-    · by_cases hxa : x = a
-      · subst hxa
-        rcases hcase with ⟨hr, -⟩ | ⟨-, -, -, hlt⟩
-        · rcases hact_cas with ⟨-, en', hc', hr'⟩ | ⟨-, en', hc', hr'⟩ <;>
-            (rw [hc'] at hcx; cases hcx; rw [hr'] at hr; cases hr)
-        · simp [q'] at hlt; omega
-      · simp only [q', hxa, ↓reduceIte] at hcase
-        rcases hcase with ⟨h1, h2⟩ | ⟨h1, hnm, hnu, hlt⟩
-        · exact si.not_overdue ⟨si.ipv6_enabled, Or.inr (Or.inl ⟨x, en, hcx, Or.inl ⟨h1, h2⟩⟩)⟩
-        · have hnm0 : (x, .multicastNs) ∉ q.nd.owedNs := fun h =>
-            hnm ((List.mem_erase_of_ne (fun he => hxa (congrArg Prod.fst he))).mpr h)
-          have hnu0 : (x, .unicastNs) ∉ q.nd.owedNs := fun h =>
-            hnu ((List.mem_erase_of_ne (fun he => hxa (congrArg Prod.fst he))).mpr h)
-          exact si.not_overdue ⟨si.ipv6_enabled, Or.inr (Or.inl ⟨x, en, hcx, Or.inr ⟨h1, hnm0, hnu0, hlt⟩⟩)⟩
-    · have hne : x ≠ a := fun h => hnot_in' act' (h ▸ hxmem)
-      have hm0 := List.mem_of_mem_erase hxmem
-      simp only [q', hne, ↓reduceIte] at hlt
-      exact si.not_overdue ⟨si.ipv6_enabled, Or.inr (Or.inr (Or.inl ⟨x, act', hm0, hlt⟩))⟩
-    · exact si.not_overdue ⟨si.ipv6_enabled, Or.inr (Or.inr (Or.inr h4))⟩
-  have hsi' : SimInv c dom rdom q' cur_t := by
-    refine
-      { dom_nodup := si.dom_nodup, dom_valid := si.dom_valid
-        arp_owed_nil := si.arp_owed_nil, clock_le := le_refl _
-        ipv6_enabled := si.ipv6_enabled, missed_false := rfl, not_overdue := hnod'
-        transmits_one := si.transmits_one, bareIp_false := si.bareIp_false, mtu_bounds := si.mtu_bounds
-        own_nodup := si.own_nodup, own_valid := si.own_valid, dad_inv := si.dad_inv
-        cache_dom := si.cache_dom, cache_link := si.cache_link
-        sent_le := fun x en hcx hr => by
-          dsimp only [q']
-          by_cases hxa : x = a
-          · subst hxa; simp only [↓reduceIte]; omega
-          · simp only [hxa, ↓reduceIte]; exact si.sent_le x en hcx hr
-        owedNs_nodup := si.owedNs_nodup.erase _
-        owedNs_uniq := fun x a₁ a₂ h1 h2 =>
-          si.owedNs_uniq x a₁ a₂ (List.mem_of_mem_erase h1) (List.mem_of_mem_erase h2)
-        owedNs_inv := fun x act' hx => by
-          have hne : x ≠ a := fun h => hnot_in' act' (h ▸ hx)
-          obtain ⟨hd, hs, hcas⟩ := si.owedNs_inv x act' (List.mem_of_mem_erase hx)
-          exact ⟨hd, by simp [q', hne, hs], hcas⟩
-        owedNa_inv := si.owedNa_inv, routers_dom := si.routers_dom, places_agree := si.places_agree }
-  refine ⟨q', hstep, rfl, ⟨rfl, rfl⟩,
-    fun e he t' ht => by
-      simp only [List.mem_singleton] at he; subst he
-      simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; omega,
-    hsi', ?_⟩
-  unfold simRank
-  have hc_sub : (dom.map (simCacheWeight q')).sum + 10 ≤ (dom.map (simCacheWeight q)).sum := by
-    apply list_sum_map_sub dom (simCacheWeight q) (simCacheWeight q') a 10 si.dom_nodup ha_dom
-    · intro x _ hne
-      unfold simCacheWeight
-      simp only [q', hne, ↓reduceIte]
-      have hm_iff : (x, .multicastNs) ∈ q.nd.owedNs.erase (a, act) ↔ (x, .multicastNs) ∈ q.nd.owedNs :=
-        List.mem_erase_of_ne (fun h => hne (congrArg Prod.fst h))
-      have hu_iff : (x, .unicastNs) ∈ q.nd.owedNs.erase (a, act) ↔ (x, .unicastNs) ∈ q.nd.owedNs :=
-        List.mem_erase_of_ne (fun h => hne (congrArg Prod.fst h))
-      simp only [hm_iff, hu_iff]
-      exact le_refl _
-    · unfold simCacheWeight
-      rcases hact_cas with ⟨rfl, en, hc, hr⟩ | ⟨rfl, en, hc, hr⟩
-      · rw [hc]; dsimp only; rw [hr]
-        have h1 : ¬ ((a, .multicastNs) ∈ q'.nd.owedNs ∨ (a, .unicastNs) ∈ q'.nd.owedNs) := by
-          rintro (h | h) <;> exact hnot_in' _ h
-        have h2 : (a, .multicastNs) ∈ q.nd.owedNs ∨ (a, .unicastNs) ∈ q.nd.owedNs := Or.inl hmem
-        simp only [h1, ↓reduceIte, h2, q']
-        omega
-      · rw [hc]; dsimp only; rw [hr]
-        have h1 : ¬ ((a, .multicastNs) ∈ q'.nd.owedNs ∨ (a, .unicastNs) ∈ q'.nd.owedNs) := by
-          rintro (h | h) <;> exact hnot_in' _ h
-        have h2 : (a, .multicastNs) ∈ q.nd.owedNs ∨ (a, .unicastNs) ∈ q.nd.owedNs := Or.inr hmem
-        simp only [h1, ↓reduceIte, h2, q']
-        omega
-  have hna_eq : (q'.nd.owedNa.map (simNaWeight q')).sum = (q.nd.owedNa.map (simNaWeight q)).sum := rfl
-  simp only [q', hna_eq] at hc_sub ⊢
   omega
 
 /-- What `sim_step_dadNs` gives about `e`, `q'`. -/

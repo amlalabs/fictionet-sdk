@@ -110,7 +110,7 @@ theorem PublicCall.Valid.owns_quiet {call : PublicCall p before after} (valid : 
   obtain ⟨entry', listed, queued'⟩ := List.mem_filterMap.mp mem_
   obtain ⟨id, read'⟩ := List.getElem?_of_mem listed
   have inside : id < m.accepted.length := length ▸ (List.getElem?_eq_some_iff.mp read').1
-  obtain ⟨entry, t, read, queued, occ, check⟩ := valid.follows.bootstraps.2 id entry' t' inside read' queued'
+  obtain ⟨entry, t, read, queued, occ, check⟩ := valid.follows.ledgerKept.bootstraps id entry' t' inside read' queued'
   have held := valid.bootstrap_back saw reached there here check' holds
   rw [occ] at held ⊢
   refine owns t (reached.queued_mem read queued) ?_ i held

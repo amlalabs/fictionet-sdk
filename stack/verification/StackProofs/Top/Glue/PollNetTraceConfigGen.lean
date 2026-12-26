@@ -21,7 +21,7 @@ theorem PublicReached.withConfigGen (reached : PublicReached p before model) {ge
   tcp := reached.tcp
   udp := ⟨⟨reached.udp.carrier.rows, reached.udp.carrier.table, reached.udp.carrier.eligible,
     reached.udp.carrier.aligned⟩, reached.udp.aligned, reached.udp.ledger,
-    reached.udp.rooms⟩
+    reached.udp.rooms, reached.udp.order⟩
   crossed := reached.crossed
   synced := reached.synced.imp id count.trans
   linkLeft := reached.linkLeft

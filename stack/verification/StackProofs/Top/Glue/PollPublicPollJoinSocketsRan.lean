@@ -103,7 +103,7 @@ theorem PublicPollAt.tcpStepped {next : p.TcpTable} (at_ : PublicPollAt p before
   · change TcpLeftRel _ _ _ _ _ _ (tcpAtMtu next.host model.base.mtu) _ _
     rw [tcpAtMtu_self mtu]; exact live
   · have udp := at_.udp.withTcp next
-    exact ⟨udp.carrier, udp.aligned, udp.ledger, udp.rooms⟩
+    exact { udp with }
   · obtain ⟨lower, ip, _, udp, crossed, H, log, written, linked, merge⟩ := at_.crossed
     refine ⟨lower, ip, live.1.1, udp, crossed, _, log, written, ?_, .first items merge ?_ ?_⟩
     · constructor

@@ -127,7 +127,9 @@ theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p befor
       call.Valid p model (model.udpQueued s pos run added queue) (udpSendSeen run added) ∧
       PublicReached p (before.withUdp next) (model.udpQueued s pos run added queue) := by
   obtain ⟨⟨⟨logged, _⟩, _, _, _⟩, ⟨q, tagged, st, ordinals⟩, ledger, _⟩ := reached.udp
-  obtain ⟨run, added, queue, events, _, _, holds, q', st'⟩ := accepted q tagged st
+  obtain ⟨run, added, queue, events, row, fifo, last, holds, q', st'⟩ := accepted q tagged st
+  have kept : UdpLedgerKept model.accepted (model.accepted ++ [publicUdpOrdinalBirth s pos queue]) :=
+    .born _ s fifo (by rw [places_length, ordinals.sources, ordinals.ordinary, row, last])
   let history : PublicSourceHistory := { model.udp with
     ordinary := model.udp.ordinary ++ run, log := model.udp.log ++ added
     entries := model.udp.entries ++ queue.sourceEntry.toList }
@@ -153,10 +155,10 @@ theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p befor
       (by rw [List.map_append]; exact List.prefix_append ..) ?_ ?_ ?_ ?_,
     reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp
       ⟨rows.carrier table aligned.source_positions, ⟨q', _, st', aligned⟩,
-        ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept ⟨slot.1, slot.2.1⟩).born _⟩, rooms⟩ ?_
+        ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept ⟨slot.1, slot.2.1⟩).born _⟩, rooms, kept.order reached.udp.order⟩ ?_
       (reached.synced.imp_left (·.withUdp slot.2.2))⟩
   · obtain ⟨udpSteps, udps⟩ := udpSendSeen_udp (p := p) run added
-    constructor <;> try exact .append_right _ _
+    constructor <;> try exact kept
     all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil]
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [udpSendSeen] at here

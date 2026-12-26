@@ -63,13 +63,11 @@ theorem MakesRoom.keeps {c : _root_.Link.Calls.Config} {s : ArrayLink} {address 
     exact ⟨rfl, rfl, rfl, by simp [_root_.Link.Calls.NdState.setEntry], rfl⟩
 
 /-- Silent events that `apply6` may emit after its base transition. -/
-def Apply6SilentEvent (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
+def Apply6SilentEvent (c : _root_.Link.Calls.Config) (s : ArrayLink)
     (address : U128) (solicit : nd.Solicit) (e : _root_.Link.Calls.Ev) : Prop :=
   SilentAt c s.now.val e ∧
   (MakesRoom s address solicit e ∨
-   (∃ sol mac, e = .retargetNa sol mac) ∨
-   ((∃ act, e = .nsUnsendable s.now.val (ip6Of address) act) ∧
-     ¬ ∃ a, q.nd.assigned a = true))
+   ∃ sol mac, e = .retargetNa sol mac)
 
 theorem claim_of_spec (s : ArrayLink) (address : U128) (solicit : nd.Solicit) :
     discovery.Link.claim_of Mem s address solicit = ok (apply6ClaimVal s address solicit) := by
@@ -100,21 +98,19 @@ abbrev apply6QBase (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128
       missedDeadline := m
       failedUntil := if observed then (fun a => if a = hop then none else n1.failedUntil a) else n1.failedUntil } }
 
-/-- Eviction, unsendable solicitation and retargeting leave the allocated
+/-- Eviction and retargeting leave the allocated
 serial unchanged after the base cache step. -/
 theorem apply6_runs_keep_serial {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q base final : _root_.Link.Calls.State} {address : U128}
+    {base final : _root_.Link.Calls.State} {address : U128}
     {solicit : nd.Solicit} {es : List _root_.Link.Calls.Ev}
     (runs : Machines.Rfc.Runs (fun state => state = base) (_root_.Link.Calls.Step c) es final)
-    (silent : ∀ e ∈ es, Apply6SilentEvent c s q address solicit e) :
+    (silent : ∀ e ∈ es, Apply6SilentEvent c s address solicit e) :
     final.nd.resolutionSerial = base.nd.resolutionSerial := by
   apply runs_preserve_field (fun state => state.nd.resolutionSerial) runs
   intro e member _ _ step
-  rcases (silent e member).2 with room | ⟨_, _, rfl⟩ | ⟨⟨_, rfl⟩, _⟩
+  rcases (silent e member).2 with room | ⟨_, _, rfl⟩
   · exact (room.keeps step).resolutionSerial
   · obtain ⟨_, _, facts⟩ := LinkStep.retargetNa_iff.mp step
-    rw [facts.next]
-  · obtain ⟨_, facts⟩ := LinkStep.nsUnsendable_iff.mp step
     rw [facts.next]
 
 theorem apply6QBase_failedUntil (s : ArrayLink) (q : _root_.Link.Calls.State)
@@ -778,7 +774,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                 · rw [List.getElem_set_ne (Ne.symm hja)] at hnz ⊢
                   obtain ⟨ha, hb⟩ := d3 _ (List.getElem_mem (by simpa using hj)) hnz
                   refine ⟨by rw [hs2_keep.due]; exact ha, fun hwn => ?_⟩
-                  rw [hs2_keep.due, hrt]
+                  rw [hs2_keep.due, nsDueAt_congr (by rw [hs'_nd]) (by rw [hs'_nd]) hrt]
                   exact hb hwn))
     · -- `at0 = 8`: `address` not in cache, `after1 = none`, return `s2` unchanged!
       have hat0_8 : at0.val = 8 := by have : ¬ (at0.val < 8) := fun h => hlt h; omega

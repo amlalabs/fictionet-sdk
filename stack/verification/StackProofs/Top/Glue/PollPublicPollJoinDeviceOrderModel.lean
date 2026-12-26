@@ -117,7 +117,7 @@ theorem PublicModel.Follows.plain {start : PublicModel p} {next : PublicModel p.
   udpRun := by rw [plain_udpSteps]; exact follows.udpRun
   udpLog := by rw [plain_udps]; exact follows.udpLog
   ended := by rw [plain_udpEnds]; exact follows.ended
-  bootstraps := follows.bootstraps
+  ledgerKept := follows.ledgerKept
 
 #print axioms PublicReached.recording
 #print axioms PublicReached.plain

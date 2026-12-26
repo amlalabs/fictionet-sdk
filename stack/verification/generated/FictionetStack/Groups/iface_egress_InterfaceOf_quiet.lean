@@ -55,39 +55,42 @@ def iface.egress.InterfaceOf.quiet
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
     Clause1_Clause0_Addresses))
   := do
-  let (b, s) ← tx.Stack.lookups_next self.stack
-  if b
+  let i ← Stack.impl.last_now self.stack
+  let b ←
+    fictionet_layer_ip.Ip.ready
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+      R MB) self.stack.ip i
+  let (l, socket_set1, resume) ←
+    if b
+    then ok (self.stack.link, socket_set, true)
+    else
+      do
+      let (ss, b1) ←
+        if self.stack.link.owed_up_len > 0#usize
+        then ok (socket_set, true)
+        else
+          if udp_asked
+          then
+            do
+            let i1 ←
+              fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+                socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst
+                socket_set.udp.udp
+            ok (socket_set, i1 = 0#u64)
+          else ok (socket_set, false)
+      ok (self.stack.link, ss, b1)
+  if resume
   then
-    let (s1, socket_set1) ←
-      Stack.link_took (sockets.SocketSet.Insts.Fictionet_stackUpper
-        socketsTcpMemoryInst socketsUdpMemoryInst) s socket_set
-    ok ((true, true), { self with stack := s1 }, socket_set1)
+    ok ((true, true), { self with stack := { self.stack with link := l } },
+      socket_set1)
   else
-    let i ← Stack.impl.last_now s
-    let b1 ←
-      fictionet_layer_ip.Ip.ready
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) s.ip i
-    let (l, socket_set1, resume) ←
-      if b1
-      then ok (s.link, socket_set, true)
-      else
-        do
-        let (ss, b2) ←
-          if s.link.owed_up_len > 0#usize
-          then ok (socket_set, true)
-          else
-            if udp_asked
-            then
-              do
-              let i1 ←
-                fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-                  socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst
-                  socket_set.udp.udp
-              ok (socket_set, i1 = 0#u64)
-            else ok (socket_set, false)
-        ok (s.link, ss, b2)
-    ok ((changed || resume, resume),
-      { self with stack := { s with link := l } }, socket_set1)
+    let (b1, s) ← tx.Stack.lookups_next { self.stack with link := l }
+    if b1
+    then
+      let (s1, socket_set2) ←
+        Stack.link_took (sockets.SocketSet.Insts.Fictionet_stackUpper
+          socketsTcpMemoryInst socketsUdpMemoryInst) s socket_set1
+      ok ((true, true), { self with stack := s1 }, socket_set2)
+    else ok ((changed, false), { self with stack := s }, socket_set1)
 
 end fictionet_stack
