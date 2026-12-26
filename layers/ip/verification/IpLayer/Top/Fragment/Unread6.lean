@@ -26,7 +26,7 @@ theorem RoutedAt.small_link (at_ : RoutedAt mem c₀ h s st) (clock : h.routes6 
     {p : List UInt8} {destination : U128} (to_ : destination6 p = natBytes 16 destination.val)
     (small : h.config.mtu.val < 1280) (addressed : Addressed6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) p) :
     multicast6 (destination6 p) = true := by
-  have none_ : h.addresses6 = [] := by
+  have none_ : h.addresses6.held = [] := by
     by_contra some_
     have least := at_.inv.cfgOk.mtu_ge
     rw [ite_eq_right some_] at least
@@ -54,7 +54,7 @@ private theorem RoutedAt.unread_reason (at_ : RoutedAt mem c₀ h s st) (clock :
     (piece : Piece6 p header at_f f start from_ data)
     (why : data.length = 0 ∨ 128 < at_f.val ∨ s.reasm.data_max.val < start.val + data.length)
     {q : Whole.State} (room : q.reassembly_data4 = st.q.reassembly_data4) :
-    Silent6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) q q.aged (wire p.val) ∨
+    Silent6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) q (wire p.val) ∨
       SmallSlot6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) q (wire p.val) := by
   have walk : walked (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) (wire p.val) =
       .fragment at_f.val header.field.val := by rw [walked, walkFrom_taking]; exact props.walk_eq
@@ -63,14 +63,14 @@ private theorem RoutedAt.unread_reason (at_ : RoutedAt mem c₀ h s st) (clock :
     rw [room6, room, at_.inv.reassemblyData4]; rfl
   have silent := fun drop => Or.inl (b := SmallSlot6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) q (wire p.val))
     (.inr (.inr ⟨at_f.val, header.field.val, walk, queueable, drop⟩) :
-      Silent6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) q q.aged (wire p.val))
+      Silent6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) q (wire p.val))
   rcases why with none_ | far | long
   · exact silent (.inl (by rw [piece.bytes]; exact List.eq_nil_of_length_eq_zero ((wire_length _).trans none_)))
   · exact silent (.inr (.inl far))
   rw [← piece.finish, ← holds] at long
   by_cases runs : 1280 ≤ h.config.mtu.val
   · have := at_.inv.dataRoom.2 runs
-    exact silent (.inr (.inr (.inl ⟨long, by omega⟩)))
+    exact silent (.inr (.inr ⟨long, by omega⟩))
   · exact .inr ⟨Nat.lt_of_not_le runs, at_.small_link clock to_ (Nat.lt_of_not_le runs) addressed, _, _, walk, queueable,
       long⟩
 
@@ -95,7 +95,7 @@ theorem RoutedAt.gather_unread (at_ : RoutedAt mem c₀ h s st) (clock : h.route
             (g6 := h.groups6) props.at_ge_40 at_.inv.dataRoom.2 piece.start_eq
             ((congrArg List.length piece.bytes).trans (wire_length data.val)) why)
       fun _ _ room => at_.unread_reason clock to_ addressed props piece why room
-  refine ⟨.Done, s, _, st0, v6_gather_dropped now reads why, .dropped first quiet (.inl rfl) drop left, same, routes, six,
+  refine ⟨.Done, s, _, st0, v6_gather_dropped now reads why, .dropped first quiet rfl drop left, same, routes, six,
     rfl, still.imp (fun none_ => ⟨rfl, fun e inside => ?_⟩) id⟩
   obtain ⟨rfl, -⟩ := none_
   rw [List.mem_singleton.mp inside, (routedEv_shows _ _ _ _).2.2.2.2]

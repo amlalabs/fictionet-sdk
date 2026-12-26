@@ -60,7 +60,7 @@ theorem RoutedAt.recv6 (at_ : RoutedAt mem c₀ h s st) (clock : h.routes6 = [] 
     (step : ∀ q, Whole.Step (hostConfigTaking h.host (st.takenFor6 c₀ now p)) ipChoices q (.recv6 p group out) q)
     (reason : ∀ q : Whole.State, q.loopback = st.q.loopback → q.reassembly_data4 = st.q.reassembly_data4 →
       match out with
-      | .none => Silent6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q q.aged p ∨
+      | .none => Silent6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q p ∨
           SmallSlot6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q p
       | _ => ¬ Dropped6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q.loopback p) :
     ∃ before st0, ReasonedRun c₀ st before st0 ∧ (∀ e ∈ before, Between now.val e) ∧
@@ -107,7 +107,7 @@ theorem RoutedAt.answers_recv6 (at_ : RoutedAt mem c₀ h s' st)
     (step : ∀ q, Whole.Step (hostConfigTaking h.host (st.takenFor6 c₀ now p)) ipChoices q (.recv6 p group out) q)
     (reason : ∀ q : Whole.State, q.loopback = st.q.loopback → q.reassembly_data4 = st.q.reassembly_data4 →
       match out with
-      | .none => Silent6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q q.aged p ∨
+      | .none => Silent6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q p ∨
           SmallSlot6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q p
       | _ => ¬ Dropped6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) q.loopback p) :
     ∃ st0, Answered6 mem c₀ h now s st (.recv6 p group out) (st.takenFor6 c₀ now p) none st0 s' st0 := by
