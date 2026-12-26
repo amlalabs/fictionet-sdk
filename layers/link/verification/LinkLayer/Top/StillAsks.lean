@@ -47,7 +47,8 @@ theorem LinkCalled.still_asks {places : Usize} {defers : Prop} (called : LinkCal
   refine ⟨table, cleared, fun _ => ⟨early, timed, fun n row => (rows early n row).1, fun n row => ?_,
     after.ready (by rw [frame]; exact hold), after.wanted⟩⟩
   by_contra sooner
-  obtain ⟨t, value⟩ : ∃ t : U64, t.val = restsUntil n := ⟨U64.ofNat (restsUntil n) (by scalar_tac), by simp⟩
+  obtain ⟨t, value⟩ : ∃ t : U64, t.val = restsUntil n :=
+    ⟨UScalar.ofNatCore _ ((not_le.mp sooner).trans asked.arp_due.hBounds), UScalar.ofNatCore_val_eq _⟩
   exact absurd (rows (t := t) (by omega) n row).2 (by omega)
 
 #print axioms LinkCalled.still_asks
