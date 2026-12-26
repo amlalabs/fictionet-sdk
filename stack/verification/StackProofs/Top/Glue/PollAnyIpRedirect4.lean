@@ -214,7 +214,7 @@ theorem native_v4_redirect_taking
       (why : (act = .discard ∧ paths = q.paths ∧ (quotedProtocol ((payload4 w).drop 8) = none ∨ 3 < code.val)) ∨
         act = .updateRoute (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))) gw.bv (code.bv.toNat = 1 ∨ code.bv.toNat = 3) ∧
           code.val ≤ 3 ∧ quotedProtocol ((payload4 w).drop 8) ≠ none ∧
-          RedirectReceived4 wide q.paths (source4 w)
+          RedirectKept4 wide ipChoices q.paths (source4 w)
             ⟨false, source4 ((payload4 w).drop 8), natBytes 4 (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))).toNat,
               v4Tos ((payload4 w).drop 8)⟩ (natBytes 4 gw.bv.toNat) paths)
       (clean : ∀ e, ¬ Icmp4HasError d_m.payload e) : Answer4 wide ipChoices t q.paths w link act [] paths := by
@@ -408,7 +408,7 @@ theorem native_v4_redirect_taking
         rw [srcIs, dstIs]; simp only [hqp_some, false_or])
     (by show view.takenFrom4 _ _ = _; rw [gatewayIs]) sent
   rw [← hsrc_nb] at acceptable
-  have update (paths : HostPaths) (received : RedirectReceived4 wide q.paths (source4 w)
+  have update (paths : HostPaths) (received : RedirectKept4 wide ipChoices q.paths (source4 w)
       ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val) paths) :
       Answer4 wide ipChoices t q.paths w link
         (.updateRoute (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))) gw.bv (code.bv.toNat = 1 ∨ code.bv.toNat = 3)) []
@@ -418,7 +418,7 @@ theorem native_v4_redirect_taking
       (no : ¬ RedirectAcceptable4 wide q.paths (source4 w) ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩
         (natBytes 4 gw.val)) :
       RoutedRedirectTaken c e4 e6 r4 r6 g4 g6 s q t w link sender msg arrived asked :=
-    hkept _ run (update q.paths ⟨fun yes => (no yes).elim, fun _ => rfl⟩)
+    hkept _ run (update q.paths (redirect_let_go no))
   obtain ⟨bon, hbon, hbon_spec⟩ := ok_of_spec (on_arrival_net_spec mem c e4 e6 g4 g6 s.host s4 hs4 hs4le hs4eq gw)
   cases bon with
   | false =>
@@ -602,6 +602,9 @@ theorem native_v4_redirect_taking
         · exact Or.inr rfl
         · exact Or.inl hm
       failed_eq := rfl, paths_eq := rfl, positive_kept := Or.inl rfl }
+  have only_ : ∀ e ∈ st'.routes, e.key.ipv6 = false → e = ⟨kq, natBytes 4 gw.val⟩ := fun e there v4 => by
+    simp only [st', routedRedirectPaths, List.mem_cons, List.mem_filter] at there
+    exact there.elim id fun old => by rw [old.2] at v4; cases v4
   have followed : v4.handle_redirect mem s.host hop msg = ok h' := by
     rw [hstep_dir]
     simp only [Bool.false_eq_true, ↓reduceIte, redirTail, hnh_at, hhop, hne, bind_ok]
@@ -669,7 +672,7 @@ theorem native_v4_redirect_taking
             rw [rerouteFrame_of _ _ _ on1, frameKey_of_onPath4_routed on1]
             exact firstAfter _ _ _ _ (oldHop back other is)
           · exact .inl (by rw [rerouteFrame_of_not _ _ _ on1])
-  exact ⟨h', _, st', owed', followed, rfl, rfl, update st' ⟨fun _ => hred_ok, fun no => (no accepted).elim⟩, hinv',
+  exact ⟨h', _, st', owed', followed, rfl, rfl, update st' (redirect_followed accepted hred_ok only_), hinv',
     rerouted, .inr hno_stale', fun e there six => by
       simp only [st', routedRedirectPaths, List.mem_cons, List.mem_filter] at there
       rcases there with rfl | ⟨old, _⟩

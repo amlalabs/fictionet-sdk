@@ -93,12 +93,13 @@ private theorem answer : Answer4 cfg ipChoices 10 host.q.paths redirect .unicast
       decide +kernel
     have from_ : source4 redirect = [192, 0, 2, 1] := by decide +kernel
     have gateway : natBytes 4 (0xc0000209#32 : BitVec 32).toNat = [192, 0, 2, 9] := by decide +kernel
-    show RedirectReceived4 cfg host.q.paths (source4 redirect)
+    show RedirectKept4 cfg ipChoices host.q.paths (source4 redirect)
       ⟨false, source4 quote, natBytes 4 (0xc6336401#32 : BitVec 32).toNat, v4Tos quote⟩
       (natBytes 4 (0xc0000209#32 : BitVec 32).toNat) _
     rw [quoted, from_, gateway]
-    exact ⟨fun _ => ⟨by decide +kernel, fun _ inside => .inr (List.mem_singleton.mp inside), rfl, rfl, .inl rfl⟩,
-      fun no => absurd acceptable no⟩
+    exact redirect_followed acceptable
+      ⟨by decide +kernel, fun _ inside => .inr (List.mem_singleton.mp inside), rfl, rfl, .inl rfl⟩
+      fun _ inside _ => List.mem_singleton.mp inside
 
 private theorem step : IpNativeRoutedStep built host event after := by
   have config : hostConfigTaking (hostConfigWithStatic cfg none none) {} = cfg := by

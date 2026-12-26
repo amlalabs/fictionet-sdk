@@ -97,7 +97,7 @@ private theorem answer4_six {ch : Choices} {now : Nat} {p : List UInt8} {link : 
     · obtain ⟨_, _, -, -, _, _, _, _, _, -, is⟩ := right (not_exists.mp error)
       split at is
       · rw [is.2]; exact routes
-      · obtain ⟨-, taken, refused⟩ := is
+      · obtain ⟨-, ⟨taken, refused⟩, -⟩ := is
         exact (Classical.em _).elim (fun right => routes.after (taken right).2.1 nofun) fun wrong => refused wrong ▸ routes
       · obtain ⟨-, is⟩ := is
         have same : paths'.routes = paths.routes := by unfold TooBigReceived4 PathUpdated at is; grind

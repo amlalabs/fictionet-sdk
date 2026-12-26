@@ -45,6 +45,17 @@ open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ip
   icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationUnique Ipv6Split
   Ipv6Fragmentation Ipv6Parts natBytes)
 
+/-- A Redirect that is not acceptable changes nothing. -/
+theorem redirect_let_go {cfg : HostConfig} {ch : Choices} {st : HostPaths} {sender : List UInt8} {k : PathKey}
+    {g : List UInt8} (no : ¬ RedirectAcceptable4 cfg st sender k g) : RedirectKept4 cfg ch st sender k g st :=
+  ⟨⟨fun yes => (no yes).elim, fun _ => rfl⟩, fun _ yes => (no yes).elim⟩
+
+/-- An acceptable one is followed, and its entry is the one IPv4 entry left. -/
+theorem redirect_followed {cfg : HostConfig} {ch : Choices} {st st' : HostPaths} {sender : List UInt8} {k : PathKey}
+    {g : List UInt8} (good : RedirectAcceptable4 cfg st sender k g) (took : Redirected st sender k g st')
+    (alone : ∀ e ∈ st'.routes, e.key.ipv6 = false → e = ⟨k, g⟩) : RedirectKept4 cfg ch st sender k g st' :=
+  ⟨⟨fun _ => took, fun no => (no good).elim⟩, fun _ _ => alone⟩
+
 /-- How `Answer4` answers an accepted ICMPv4 message `d` without errors (RFC 792,
 RFC 1122 3.2.2), with its witnesses, by name. -/
 structure Answer4ResponseFields (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths)
@@ -95,7 +106,7 @@ structure Answer4ResponseFields (cfg : HostConfig) (ch : Choices) (now : Nat) (s
         st' = st
     | .updateRoute dst g _ => owe = [] ∧
         let k : PathKey := ⟨false, qSrc, natBytes 4 dst.toNat, qTos⟩
-        RedirectReceived4 cfg st (source4 p) k (natBytes 4 g.toNat) st'
+        RedirectKept4 cfg ch st (source4 p) k (natBytes 4 g.toNat) st'
     | .toTransport _ (.destinationUnreachable c nextMtu q) =>
         owe = [] ∧
         if c.toNat = 4 ∧ !ch.transportValidatedPmtu then
@@ -137,7 +148,7 @@ theorem Answer4ResponseFields.spec {cfg : HostConfig} {ch : Choices} {now : Nat}
                 st' = st
             | .updateRoute dst g _ => owe = [] ∧
                 let k : PathKey := ⟨false, qSrc, natBytes 4 dst.toNat, qTos⟩
-                RedirectReceived4 cfg st (source4 p) k (natBytes 4 g.toNat) st'
+                RedirectKept4 cfg ch st (source4 p) k (natBytes 4 g.toNat) st'
             | .toTransport _ (.destinationUnreachable c nextMtu q) =>
                 owe = [] ∧
                 if c.toNat = 4 ∧ !ch.transportValidatedPmtu then
