@@ -229,8 +229,8 @@ theorem NoNewLookup.of_step {q q' : State} {e : Ev} (step : _root_.Link.Calls.St
     obtain ⟨_, _, -, step⟩ := step
     split at step
     · obtain ⟨-, rfl⟩ := step
-      have quiet := (NoNewLookup.of_same (n := q.nd) rfl rfl).tell (cap := c.maxOwedUp)
-      exact ⟨quiet.count, quiet.cools⟩
+      dsimp only
+      split <;> [exact .of_same rfl rfl; exact .tell (.of_same rfl rfl)]
     · obtain ⟨-, rfl⟩ := step; exact .of_same rfl rfl
   | _ =>
     refine .of_same ?_ ?_ <;>

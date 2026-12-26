@@ -118,5 +118,4 @@ theorem RequestFor.asksFor {frame : List U8} {hop : List UInt8} (asks : RequestF
   rw [← target, ← List.map_drop, ← List.map_take]
   rfl
 
-
 end StackAccept
