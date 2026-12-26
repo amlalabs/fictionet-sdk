@@ -206,14 +206,15 @@ theorem sending6 {hop destination : U128} (run : discovery.Link.sending6 Mem a n
   refine first.trans ?_
   cases steps with
   | unheld => exact .refl _
-  | held _ _ timer _ use =>
-    refine TellsNone.trans ?_ (?_ : TellsNone _ b)
-    · cases timer with
+  | @held _ _ _ used _ _ timer _ use =>
+    have timed : TellsNone mid used := by
+      cases timer with
       | reachable _ _ run => exact neighbour_timer run
       | passed => exact .refl _
-    · cases use with
-      | stale _ _ run => exact apply6 run
-      | passed => exact .refl _
+    refine timed.trans ?_
+    cases use with
+    | stale _ _ run => exact apply6 run
+    | passed => exact .refl _
 
 /-- The timers, while no test of an address is over at `now`. -/
 theorem timers (ready : LinkReady a)

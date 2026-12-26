@@ -49,6 +49,30 @@ theorem step (rests : TestsRest now owed a) (step : TellsNone a b) : TestsRest n
   rw [clock, rows, count, retrans]
   exact rests.tested
 
+/-- A step that writes neither the state of Neighbor Discovery nor what is queued. -/
+theorem unread (rests : TestsRest now owed a) (parts : readyParts b = readyParts a := by exact rfl)
+    (clock : b.now = a.now := by exact rfl) (queue : b.owed_up = a.owed_up := by exact rfl) : TestsRest now owed b := by
+  refine ⟨rests.ready.unread parts, ?_, fun address told => rests.told address ?_⟩ <;>
+    simp only [readyParts, Prod.mk.injEq] at parts
+  · unfold Tested callClock
+    simp only [clock, parts]
+    exact rests.tested
+  · unfold AssignedOwed toldUp at told ⊢
+    simpa only [queue, parts] using told
+
+theorem unread_keeps {changed : List LinkRecord.Part} (rests : TestsRest now owed a)
+    (keeps : LinkRecord.Keeps changed a b)
+    (apart : ∀ part ∈ [LinkRecord.Part.now, .ndOwn, .ndOwnLen, .ndRetransMs, .ndDadTransmits, .ndRandom, .ndNonces,
+      .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .upwardNotices], part ∉ changed := by decide) :
+    TestsRest now owed b :=
+  rests.unread (by simp only [readyParts, keeps.nd_own (apart _ (by decide)), keeps.nd_own_len (apart _ (by decide)),
+      keeps.nd_retrans_ms (apart _ (by decide)), keeps.nd_dad_transmits (apart _ (by decide)),
+      keeps.nd_random (apart _ (by decide)), keeps.nd_nonces (apart _ (by decide)),
+      keeps.owed_start (apart _ (by decide)), keeps.owed_len (apart _ (by decide)),
+      keeps.owed_up_start (apart _ (by decide)), keeps.owed_up_len (apart _ (by decide)),
+      keeps.upward_notices (apart _ (by decide))])
+    (keeps.now (apart _ (by decide))) (keeps.owed_up (apart _ (by decide)))
+
 theorem advance (rests : TestsRest now owed a) : TestsRest now owed (advancedLink a now) where
   ready := rests.ready.unread
   tested := by
@@ -138,7 +162,7 @@ theorem fail_due_arp {t : U64} (rests : TestsRest now owed a) (run : Link.fail_d
     TestsRest now owed b :=
   fail_due_arp_preserves (P := TestsRest now owed)
     (fun {_ _ _ _ _ places} rests queued => rests.step (.queue_up queued (fun _ => up_capacity_places places) nofun))
-    (fun rests _ _ _ => ⟨rests.ready.unread, rests.tested, rests.told⟩) rests run
+    (fun rests _ _ _ => rests.unread) rests run
 
 end TestsRest
 
@@ -151,36 +175,54 @@ theorem testsRestKeeper : SendKeeper now (TestsRest now owed) where
     | kept => exact rests
     | remembered _ _ remember =>
       cases (remember_neighbour_effect Mem _ _ _).mp remember
-      exact ⟨rests.ready.unread, rests.tested, rests.told⟩
+      exact rests.unread
   step reached rests step := by
     cases step with
     | quiet step => exact rests.quiet_step reached step
-    | resolve4 run =>
-      have keeps := resolve4_keeps_parts run
-      refine ⟨rests.ready.unread ?_, ?_, fun address told => rests.told address (.of_keeps keeps (by decide) told)⟩
-      · simp only [readyParts, keeps.nd, keeps.owed_start, keeps.owed_len, keeps.owed_up_start, keeps.owed_up_len,
-          keeps.upward_notices]
-      · unfold Tested callClock
-        rw [keeps.nd, keeps.now]
-        exact rests.tested
+    | resolve4 run => exact rests.unread_keeps (resolve4_keeps_parts run)
     | requestHeader run =>
       cases (request_header_effect Mem _ _ _).mp run with
       | early => exact rests
       | scanned _ failed scan =>
         have rests := rests.fail_due_arp failed
         rw [scan.frame]
-        exact ⟨rests.ready.unread, rests.tested, rests.told⟩
+        exact rests.unread
     | writeRequest run =>
       obtain ⟨at_, count, -, -, same, other⟩ := write_request_effect Mem run
       by_cases last : at_ = count
       · exact same last ▸ rests
-      have keeps := (other last).keeps
-      refine ⟨rests.ready.unread ?_, ?_, fun address told => rests.told address (.of_keeps keeps (by decide) told)⟩
-      · simp only [readyParts, keeps.nd, keeps.owed_start, keeps.owed_len, keeps.owed_up_start, keeps.owed_up_len,
-          keeps.upward_notices]
-      · unfold Tested callClock
-        rw [keeps.nd, keeps.now]
-        exact rests.tested
+      exact rests.unread_keeps (other last).keeps
     | failDueArp _ run => exact rests.fail_due_arp run
+
+/-- With no timer due, no test is over. -/
+theorem tested_of_early {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q) {t : Nat}
+    (early : t < a.due.val) : Tested a t := by
+  intro i inside own read tentative sent
+  have due := inv.due_bound.2.1 i inside own read tentative
+  have deadline := (inv.own_dad_inv i inside own read tentative).sent_once sent
+  have := deadline.2.2
+  unfold activeAt at this
+  omega
+
+namespace TestsRest
+
+variable {answer : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
+
+/-- The notice handed up is no longer queued. What may be queued then is the report of a router. -/
+private theorem popped {timed swept : ArrayLink} (rests : TestsRest now owed timed)
+    (passes : Swept Mem a now timed swept) (run : PullOwed Mem a now answer b)
+    (same : ∀ timed' swept', Swept Mem a now timed' swept' → swept' = swept) : TestsRest now owed b := by
+  have rests : TestsRest now owed swept := by
+    have arp := passes.arp
+    split at arp
+    · exact rests.fail_due_arp arp
+    · exact Library.ok_inj arp ▸ rests
+  cases run with
+  | nothing passes => exact same _ _ passes ▸ rests
+  | @up _ _ _ _ _ capacity start used passes _ _ places next count retry =>
+    obtain rfl := same _ _ passes
+    sorry
+
+end TestsRest
 
 end LinkLayerTop
