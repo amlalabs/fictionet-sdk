@@ -203,7 +203,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
       transmits_one := by rw [inv.transmits_eq, inv.dad_one]; rfl
       bareIp_false := inv.bareIp_false
       mtu_bounds := by
-        change _root_.Link.Nd.Host.minLinkMtu ≤ q.nd.vars.linkMtu ∧ q.nd.vars.linkMtu ≤ _
+        change _ ≤ q.nd.vars.linkMtu ∧ q.nd.vars.linkMtu ≤ _
         rw [inv.vars_eq, inv.device_mtu_eq]; exact inv.mtu_bounds
       own_nodup := hown_nodup
       own_valid := fun o (ho : o ∈ q.nd.own) => by
