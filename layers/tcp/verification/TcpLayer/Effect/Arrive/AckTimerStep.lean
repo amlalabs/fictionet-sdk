@@ -55,13 +55,13 @@ theorem advance_una_inner_timer {row next : conn.Conn B E} {ack : U64} {stamps :
     rw [conn.Conn.set_retransmit_eq] at set
     obtain rfl := Library.ok_inj set
     exact absurd flight (Nat.not_lt.mpr reached)
-  | in_flight _ _ _ _ _ _ _ _ _ rto timer idle =>
+  | in_flight _ _ _ _ _ _ _ _ _ rto timer =>
     obtain ⟨set⟩ := timer
     rw [conn.Conn.set_retransmit_eq] at set
     rw [rto_ms_eq] at rto
     obtain rfl := Library.ok_inj set
     obtain rfl := Library.ok_inj rto
-    cases idle <;> exact le_inFlightDue _ _
+    exact le_inFlightDue _ _
 
 theorem duplicate_timer {row next : conn.Conn B E} {window : U16} {eceBlock newSack : Bool}
     (run : arrive.Conn.duplicate iR iM eR eM row window eceBlock newSack = ok next) : TimerKept next row := by
