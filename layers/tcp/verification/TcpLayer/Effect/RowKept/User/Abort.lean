@@ -37,7 +37,7 @@ private theorem prepared_kept {B E : Type} {iR : core.convert.AsRef B (Slice U8)
   · obtain ⟨_, queue, run⟩ := Library.bind_ok_inv run
     have kept := «fictionet_layer_tcp.user.Conn.queue_active_reset» queue
     cases Library.ok_inj run
-    exact ⟨rfl, .same rfl rfl (kept_settings queue), fun plain =>
+    exact ⟨rfl, .same rfl rfl (by exact kept_settings queue), fun plain =>
       have plain' := kept.plain plain
       ⟨plain'.offers, plain.enabled, plain'.agreed, plain'.lives, plain'.reset⟩⟩
   · cases Library.ok_inj run; exact .same rfl rfl rfl
