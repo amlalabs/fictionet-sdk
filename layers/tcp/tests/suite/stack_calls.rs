@@ -511,7 +511,7 @@ fn a_failed_next_hop_is_told_to_all_who_wait() {
                 assert_eq!(w.call(0, set), TcpHostAnswer::Taken);
                 assert!(Layer::prepare(&mut w.hosts[0], w.now).is_some());
                 // The hop 7 or the hop 8.
-                Layer::waiting_for_v6(&mut w.hosts[0], 7 + (hops >> row & 1));
+                Layer::waiting_for_v6(&mut w.hosts[0], u128::from(7 + (hops >> row & 1)));
                 Layer::deferred(&mut w.hosts[0], w.now);
                 name
             })

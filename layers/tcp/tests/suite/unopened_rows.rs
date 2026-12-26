@@ -230,7 +230,7 @@ fn lower_call(w: &mut World, h: usize, which: u64) -> String {
         }
         11 => {
             let hop = w.below(3) + 1;
-            w.hosts[h].waiting_for_v6(hop);
+            w.hosts[h].waiting_for_v6(hop.into());
             if w.below(2) == 0 {
                 w.hosts[h].deferred(now);
             }
@@ -238,7 +238,7 @@ fn lower_call(w: &mut World, h: usize, which: u64) -> String {
         }
         12 => {
             let hop = w.below(4);
-            w.hosts[h].failed_v6(now, hop);
+            w.hosts[h].failed_v6(now, hop.into());
             "failed_v6".into()
         }
         13 => {

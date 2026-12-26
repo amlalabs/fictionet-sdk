@@ -59,7 +59,7 @@ impl<TM: TcpMemory, UM: UdpMemory> Upper for Transports<TM, UM> {
         Layer::unblocked(&mut self.udp);
     }
 
-    fn failed_v6(&mut self, now: u64, hop: u64) {
+    fn failed_v6(&mut self, now: u64, hop: u128) {
         self.tcp.failed_v6(now, hop);
         self.udp.failed_v6(now, hop);
     }

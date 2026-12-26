@@ -277,13 +277,13 @@ pub enum OwedUp {
     /// changed them.
     Parameters(LinkParameters),
     /// An IPv6 next hop whose address resolution failed.
-    Unreachable(u128, u64),
+    Unreachable(u128),
     /// An IPv4 next hop whose address resolution failed.
     Unreachable4(u32),
 }
 
 /// An empty owed-up place.
-pub const NOTHING_UP: OwedUp = OwedUp::Unreachable(0, 0);
+pub const NOTHING_UP: OwedUp = OwedUp::Unreachable(0);
 
 /// An empty byte slice for an unreachable next-hop report that carries no
 /// queued packet (waiting packets stay in IP).
@@ -327,8 +327,6 @@ pub struct Link<M: Memory> {
     /// How long a learned IPv4 address is kept, in milliseconds.
     pub keep_ms: u64,
     unreachable_ms: u64,
-    /// Next unused IPv6 resolution token. MAX means no new episode can start.
-    resolution_serial: u64,
     /// IPv6 Neighbor Discovery.
     pub nd: Nd<M>,
     /// The frames owed, `owed_len` from `owed_start` round.
@@ -393,7 +391,6 @@ where
             neighbour_hint: self.neighbour_hint.clone(),
             keep_ms: self.keep_ms,
             unreachable_ms: self.unreachable_ms,
-            resolution_serial: self.resolution_serial,
             nd: self.nd.clone(),
             owed: self.owed.clone(),
             owed_start: self.owed_start,
@@ -616,7 +613,6 @@ impl<M: Memory> Link<M> {
             neighbour_hint: NeighbourHint::EMPTY,
             keep_ms: KEEP_MS,
             unreachable_ms: config.unreachable_ms,
-            resolution_serial: 1,
             nd: Nd::new(
                 nd,
                 dad,
@@ -1705,8 +1701,7 @@ impl<M: Memory> Link<M> {
     /// The decision for an Ethernet next hop `hop` with no link address yet:
     /// never once its resolution failed (RFC 1122 2.3.2.1, RFC 4861 7.2.2)
     /// or when there is no address to ask from (RFC 826, RFC 4861 7.2.2);
-    /// later otherwise, while it is resolved. At token exhaustion, a hop
-    /// without an open resolution gets the same local-network refusal.
+    /// later otherwise, while it is resolved.
     #[cold]
     #[inline(never)]
     fn unresolved(&self, hop: Address) -> Sending<([u8; 6], usize), SendRefusal> {
@@ -1719,12 +1714,7 @@ impl<M: Memory> Link<M> {
                     return Sending::Never(SendRefusal::LocalNetwork);
                 }
             }
-            Address::V6(a) => {
-                if self.resolution_serial == u64::MAX
-                    && self.resolving6(u128::from_be_bytes(a)).is_none()
-                {
-                    return Sending::Never(SendRefusal::LocalNetwork);
-                }
+            Address::V6(_) => {
                 if (self.nd.assigned_source() == 0) & !self.nd.has_tentative() {
                     return Sending::Never(SendRefusal::LocalNetwork);
                 }
@@ -1733,14 +1723,14 @@ impl<M: Memory> Link<M> {
         Sending::Later
     }
 
-    fn resolving6(&self, address: u128) -> Option<u64> {
+    fn resolving6(&self, address: u128) -> Option<u128> {
         let at = self.nd.place(address);
         if let Some(n) = self.nd.cache.as_ref().get(at)
             && !n.failed
             && matches!(n.entry.reach, nd::Reach::Incomplete)
-            && n.resolution != 0
+            && address != 0
         {
-            return Some(n.resolution);
+            return Some(address);
         }
         None
     }
@@ -1998,14 +1988,12 @@ impl<M: Memory> Link<M> {
         let record = match item {
             OwedUp::Address(report) => ToIp::Address(report),
             OwedUp::Parameters(params) => ToIp::Parameters(params),
-            OwedUp::Unreachable(hop, resolution) => ToIp::Unreachable(AddressUnreachable {
+            OwedUp::Unreachable(hop) => ToIp::Unreachable(AddressUnreachable {
                 next_hop: Address::V6(hop.to_be_bytes()),
-                resolution,
                 packet: &EMPTY_PACKET[..],
             }),
             OwedUp::Unreachable4(hop) => ToIp::Unreachable(AddressUnreachable {
                 next_hop: Address::V4(hop.to_be_bytes()),
-                resolution: 0,
                 packet: &EMPTY_PACKET[..],
             }),
         };
@@ -2550,7 +2538,7 @@ impl<M: Memory> Layer for Link<M> {
         }
     }
 
-    fn resolving_v6(&mut self, request: &Frame<u32>) -> Option<u64> {
+    fn resolving_v6(&mut self, request: &Frame<u32>) -> Option<u128> {
         match request.next_hop {
             Address::V6(a) => self.resolving6(u128::from_be_bytes(a)),
             Address::V4(_) => None,

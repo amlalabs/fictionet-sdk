@@ -513,7 +513,6 @@ fn a_reply_put_off_and_dropped_leaves_its_wait_to_the_next_one_to_that_hop() {
         let next_hop = ip.prepare(10).expect("owed").requested.next_hop;
         ip.deferred_for(10, Retry::At(1000));
         let gone = AddressUnreachable {
-            resolution: 1,
             next_hop,
             packet: &[][..],
         };

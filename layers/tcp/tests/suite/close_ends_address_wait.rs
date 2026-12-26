@@ -12,7 +12,7 @@ use fictionet_proto_tcp::segment::Network;
 #[path = "../wire/mod.rs"]
 mod wire;
 
-const HOP: u64 = 7;
+const HOP: u128 = 7;
 const ENDS: Ends = Ends {
     network: Network::V6 {
         source: 0x2001_0db8_0000_0000_0000_0000_0000_0001,
