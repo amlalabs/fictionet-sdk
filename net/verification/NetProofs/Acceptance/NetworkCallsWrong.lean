@@ -318,11 +318,11 @@ theorem takesNoRoute_refuted : ¬ NetworkCallsMeet takesNoRoute := by
   intro meets
   obtain ⟨iface0, ss, _, _⟩ := some_exchange
   let n : NetOf Lo := { iface := { core := iface0 }, sockets := ss }
-  rcases meets.2.1.routesFit Lo n n (Slice.from [route] (by scalar_tac)) .RouteTableFull rfl with long | ⟨r, mem, router, by_, group⟩
+  rcases meets.2.1.routesFit Lo n n (Slice.from [route] (by scalar_tac)) .RouteTableFull rfl with long | ⟨r, mem, router⟩
   · simp at long
   · obtain rfl : r = route := by simpa using mem
-    cases by_
-    revert group
+    revert router
+    unfold StackAccept.NotForRouters
     decide
 
 theorem forgets_refuted : ¬ NetworkCallsMeet forgets := by
