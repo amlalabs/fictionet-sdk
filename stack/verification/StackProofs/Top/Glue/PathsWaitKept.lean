@@ -22,7 +22,7 @@ private theorem PutOffUpToNow.carried {Q : Stack p.R p.MB → U64 → Bool → f
   told waits run _ := fun _ _ => SegmentsPutOff.unblocked (waits 0#u64 (Nat.zero_le _)) run
   failed waits failed run _ := fun _ _ => (SegmentsPutOff.failed_v6 (waits 0#u64 (Nat.zero_le _)) failed).unblocked run
   sync waits run _ := fun _ _ => SegmentsPutOff.sync (waits 0#u64 (Nat.zero_le _)) run
-  count := id
+  marks := id
   table waits same := fun t past => by unfold SegmentsPutOff; rw [same]; exact waits t past
 
 /-- What the calls on the sockets do to the segments TCP put off, in a poll that sends nothing. -/

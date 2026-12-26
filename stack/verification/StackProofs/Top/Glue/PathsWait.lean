@@ -76,7 +76,7 @@ theorem PathsWait.rests (waits : PathsWait p a ss) (ready : LowerStackReady a)
   · exact (waits t past).before since early
 
 private theorem asks4 {source destination : U32} {tos : U8} {request} (asks : TcpTop.AsksFor (.V4 source destination) tos request) :
-    Asks4 source destination tos request :=
+    AsksPath4 source destination tos request :=
   ⟨(asks.four rfl).1, (asks.four rfl).2, asks.tos, asks.lives⟩
 
 /-- **One step of TCP**, where Link and IP have nothing more to send. -/

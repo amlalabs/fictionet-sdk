@@ -43,6 +43,8 @@ structure IntakeKept (p : PublicProfile) (Entered Synced Held : Stack p.R p.MB �
     sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, after) → Held a after
   /-- The table around TCP may change. -/
   table : ∀ {a ss} {next : p.TcpTable}, Held a ss → next.host = ss.tcp.host → Held a { ss with tcp := next }
+  /-- The mark that something changed may change. -/
+  mark : ∀ {a ss} {arrived : Bool}, Held a ss → Held a { ss with arrived_changed := arrived }
 
 /-- What each part of a poll does to a fact. A step below the transports is made at a state that public calls reach. -/
 structure PollKept (p : PublicProfile) (medium : fictionet_layer_link.Medium) (Rest : Stack p.R p.MB → Prop)
@@ -129,9 +131,10 @@ theorem poll_ingress_single {answer : iface.PollIngressSingleResult}
   have finished {a : Stack p.R p.MB} {ss last : p.Sockets} {swept : Bool} (held : Held a ss)
       (finish : sockets.upper.SocketSet.finish_poll p.tcp p.udp ss a.last_now = ok (swept, last)) : Held a last := by
     unfold sockets.upper.SocketSet.finish_poll at finish
-    exact kept.finish (kept.table held rfl) finish
+    refine kept.finish ?_ finish
+    exact kept.table held rfl
   cases receive with
-  | empty _ _ finish => exact finished first finish
+  | empty _ _ finish => exact kept.mark (finished first finish)
   | @frame _ _ _ opened delivered closed _ _ _ _ _ _ _ _ _ _ enter deliver leave _ pull finish _ =>
     refine finished (kept.pull (s := { asked.ifaceState with stack := closed }) (kept.synced ?_) pull) finish
     have into : Held opened asked.sockets := by
@@ -192,14 +195,15 @@ private theorem looped {isIp udpEmpty before changed swept : Bool} {now : time.I
     ended := fun held run => EgressEnd.settle_keeps {
       lookups := kept.lookups
       textWaits := fun waits held => kept.textWaits held waits
-      runTimers := fun timers held => kept.table (kept.runTimers held timers) rfl } run held
+      runTimers := fun {s host} timers held => kept.table (ss := { s.sockets with tcp := { s.sockets.tcp with host } })
+        (kept.runTimers held timers) rfl } run held
     phase := fun _ _ => {
       lower := lower
       drained := fun {s _ _ _ _} here held drain =>
-        ⟨drain.keeps laws (Between := fun s => Held s.ifaceState.stack s.sockets) lower here held,
+        ⟨LowerDrain.keeps laws (Between := fun s => Held s.ifaceState.stack s.sockets) lower drain here held,
           drained_rests kept.rest laws (s := s.ifaceState) drain rfl here⟩
       pull := kept.pulled
-      pullTurn := fun held run => ⟨kept.pulled held.1 run, held.2⟩
+      pullTurn := fun {s _} held run => ⟨kept.pulled (s := s) held.1 run, held.2⟩
       quiet := fun held reads => egress_round_reads_sockets reads ▸ kept.table held.1 rfl
       turn := fun here held reads turn =>
         have got := kept.turn here held.2 (egress_round_reads_sockets reads ▸ kept.table held.1 rfl) turn
@@ -243,7 +247,7 @@ theorem poll_egress (is : m.base.medium = medium) (reached : PublicReached p bef
   obtain ⟨_, _, _, _, saw, synced, _⟩ := public_standalone_egress_entered (public_poll_step_laws p) reached run
   rw [run.final]
   have kind := (public_is_ip_medium run.medium).trans (congrArg isIpMediumBool saw.there.lower.medium)
-  refine kept.looped ?_ ⟨_, saw.there, synced, kind⟩ (by rw [kind, saw.follows.base, is]) run.loop run.sweep
+  refine (kept.looped ?_ ⟨_, saw.there, synced, kind⟩ (by rw [kind, saw.follows.base, is]) run.loop run.sweep :)
   have clocked := entered run.advance run.routes
   cases run.entered with
   | matched same pull => exact kept.pull (kept.toIntakeKept.entry clocked (.matched same)) pull
