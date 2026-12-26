@@ -51,7 +51,7 @@ def OwedFld.specReads : OwedFld → List SpecPart
   | .lastDeferralLe => []
   | .priorDeferralLt => []
   | .deferralsRel => [.ndDeferrals]
-  | .deferredNowFresh => []
+  | .deferredNowFresh => [.ndDeferrals]
   | .owedArpRel => [.arpOwed]
   | .owedNdRel => [.arpClock, .ndOwn, .ndCache, .ndOwedNa, .ndMissedDeadline, .ndDeferrals]
   | .owedUpStartLt => []
@@ -73,12 +73,8 @@ def OwedFld.holds (f : OwedFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .priorDeferralLt => ∀ u : U64, s.prior_deferral = .At u →
         ∃ v : U64, s.last_deferral = .At v ∧ u.val < v.val
   | .deferralsRel => ∀ t : Nat, s.now.val ≤ t + 1 →
-        ((q.nd.deferrals t).isSome =
-          (LinkEffect.whenAt s.last_deferral t || LinkEffect.whenAt s.prior_deferral t))
-  | .deferredNowFresh => s.last_deferral = .At s.now →
-        ∀ out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8),
-          ∀ t0 : U64, out.anycast_at = .At t0 →
-            s.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true
+        (LinkEffect.whenAt s.last_deferral t || LinkEffect.whenAt s.prior_deferral t) = true → (q.nd.deferrals t).isSome
+  | .deferredNowFresh => DeferredNowFresh q.nd.deferrals s
   | .owedArpRel => List.Forall₂ (ArpOwedRel (s.address.val.map _root_.Link.ofWire))
         (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed
   | .owedNdRel => ∃ dropped live,
@@ -172,9 +168,11 @@ theorem OwedFld.frame (f : OwedFld) {c : _root_.Link.Calls.Config} {s s' : Array
     have e3 : s'.owed = s.owed := ha .owed (by decide)
     have e4 : s'.owed_start = s.owed_start := ha .owedStart (by decide)
     have e5 : s'.owed_len = s.owed_len := ha .owedLen (by decide)
-    simp only [OwedFld.holds, LinkEffect.deferredBefore] at h ⊢
-    simp only [e0, e1, e2, e3, e4, e5]
-    exact h
+    have g0 : q'.nd.deferrals = q.nd.deferrals := hq .ndDeferrals (by decide)
+    simp only [OwedFld.holds] at h ⊢
+    rw [g0]
+    exact ⟨by simpa only [LinkEffect.deferredBefore, e0, e1, e2, e3, e4, e5] using h.1,
+      by simpa only [e0, e1, e2, e3, e4, e5] using h.2⟩
   | owedArpRel =>
     have e0 : s'.address = s.address := ha .address (by decide)
     have e1 : s'.owed = s.owed := ha .owed (by decide)

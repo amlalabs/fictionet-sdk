@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.SynExpiry
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
@@ -172,6 +173,35 @@ theorem sent_retransmit_timer {B E : Type}
             c1.incarnation.timers.retransmit.val) := by
   obtain ⟨endSeq, cursor, timer, _⟩ := (sent_walk iR iM eR eM now c c1 built h).1
   exact ⟨endSeq, cursor, (timer hrto).2⟩
+
+/-- Sending the head SYN sets or extends the timer through one record RTO. -/
+theorem sent_syn_deadline {B E Message : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {now : U64} {row next : conn.Conn B E} {built : output.Built}
+    {p : TcpProtoSpec.RtoProfile} {a : TcpProtoSpec.Agreed}
+    {tr : List (TcpProtoSpec.Entry Message)} {tx : TcpProtoSpec.Tx} {more : TcpProtoSpec.SendMore}
+    (run : output.Conn.sent iR iM eR eM row built now = ok next)
+    (floor : 1000 ≤ row.rtt.rto.val) (head : built.plan.seq = row.send.una)
+    (range : row.send.una.val ≤ row.send.max.val) (unheld : row.ecn.timer_hold = false)
+    (occupies : 0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
+    (syn : tx.seg.isSyn = true) (clock : tx.t = now.val)
+    (rto : (TcpProtoSpec.rtoAfter p a (tr ++ [.sent tx more])).rto ≤ row.rtt.rto.val)
+    (before : TcpLayerSynExpiry.Expiries p a tr) :
+    TcpLayerSynExpiry.Expiries p a (tr ++ [.sent tx more]) ∧
+      TcpLayerSynExpiry.Deadline p a (tr ++ [.sent tx more]) next.timers.retransmit := by
+  have anchor : TcpLayerSynExpiry.Arm a tr (.sent tx more) := syn
+  apply TcpLayerSynExpiry.arm before anchor (by intro _ h; cases h) rto
+  by_cases far : next.timers.retransmit = seq.FAR
+  · exact .inl far
+  obtain ⟨_, cursor, _, _, _, _, bound⟩ := sent_retransmit_timer iR iM eR eM now row next built floor run
+  have lower := bound (cursor.end_ne.mpr occupies) head range (fun held => by simp_all) far
+  rw [← seq.FAR_val_max] at lower
+  refine .inr ?_
+  rw [TcpProtoSpec.Entry.time, clock]
+  change min (now.val + row.incarnation.rtt.rto.val) seq.FAR.val ≤
+    next.incarnation.timers.retransmit.val
+  omega
 
 /-- A send with a retransmission obligation has a finite timer, a newly
 saturated deadline, or a retained saturated pacing hold. -/

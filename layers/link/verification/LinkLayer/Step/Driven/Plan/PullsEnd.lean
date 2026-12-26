@@ -28,6 +28,7 @@ theorem CacheCounted.of_inv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
   next := inv.router_next.2
   distinct := inv.cache_nodup
   failed row member held failed := (inv.cache_failed row member held failed).1
+  ownNonzero i hi o ho := (inv.own_nonzero i hi o ho).1
   retrans := inv.retrans_bounds.1
   reachable := inv.reachable_bounds.1
 
@@ -48,7 +49,8 @@ theorem CacheCounted.pull_lowers {s s' : ArrayLink} {now : U64} {x : fictionet_i
     obtain ⟨frame, consumed⟩ := retryAfterPop_frame rfl count (by rw [value]; exact Nat.mod_lt _ (by decide))
       (before.ready.upward_notices.trans (by decide)) before.next retry
     have told := noticesDue_told (a := swept) (b := s') (by frame_same [frame])
-    refine ⟨before.carry ready (by rw [frame]; exact before.next) (by rw [frame]) (by rw [frame]) (by rw [frame]), ?_⟩
+    refine ⟨before.carry ready (by rw [frame]; exact before.next) (by rw [frame]) (by rw [frame]) (by rw [frame])
+      (by rw [frame]; exact before.ownNonzero), ?_⟩
     have same : s'.now = swept.now := by rw [frame]
     unfold pullsLeft at left ⊢
     rw [LinkEffect.advancedLink_at clock] at left

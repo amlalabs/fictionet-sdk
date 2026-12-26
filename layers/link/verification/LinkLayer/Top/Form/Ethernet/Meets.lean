@@ -80,9 +80,8 @@ theorem linkConfigRel_wake_spec {c₀ : _root_.Link.Calls.Config}
           rw [hd] at hheld
           simp only [LinkEffect.deferredAt, decide_eq_true_eq] at hheld
           rw [hheld]
-      have hdef : (cs.state.nd.deferrals s.now.val).isSome := by
-        rw [body.inv.deferrals_rel s.now.val (by omega), body.inv.deferred_last _ hat]
-        simp [LinkEffect.whenAt]
+      have hdef : (cs.state.nd.deferrals s.now.val).isSome :=
+        body.inv.deferrals_rel _ (Nat.le_succ _) (by simp [body.inv.deferred_last _ hat, LinkEffect.whenAt])
       have ht : t = s.now.val + 1 := by omega
       subst ht
       exact hnrec ((linkConfig_not_overdue_finishes body.inv hnm

@@ -14,21 +14,6 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- The public acquisition call carries the effective IPv4 acquisition bit
-into the evolved model and its boundary history. -/
-theorem ipEvolvedRel_acquireStep
-    (config : Config) (v4 : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : StartSix) (ctor : Whole.State → Prop) :
-    IpAcquireStep
-      (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
-        Ip.set_acquiring4 (ipMem R MB) ip (acquiringEnabled link.medium active))
-      (fun (link : StackDriven.LinkState) active => acquiringEnabled link.medium active)
-      (fun active => IpEvolvedEv.normal (.setAcquiring4 active))
-      RfcFormIpReading.IpCall.acquiring
-      (IpEvolvedRel (R := R) (MB := MB) config v4 g4 g6 six ctor) := by
-  intro link ip log history active related
-  exact related.set_acquiring4_step (acquiringEnabled link.medium active)
-
 /-- The evolved relation's configuration invariant imposes the IPv4
 minimum on the stored native MTU. -/
 theorem IpEvolvedRel.device_mtu_floor
@@ -59,7 +44,6 @@ theorem IpEvolvedRel.egressMtu
   rw [← fixed, ← atIp.inv.pmax.mtu6_eq]
   exact atIp.inv.pmax.mtu6_le
 
-#print axioms ipEvolvedRel_acquireStep
 #print axioms IpEvolvedRel.device_mtu_floor
 #print axioms IpEvolvedRel.egressMtu
 

@@ -19,7 +19,7 @@ theorem owe_nd_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     (out : ndwire.NdOut) (sol : _root_.Link.Calls.Solicited)
     (hlen : s.owed_len.val < 8)
     (hrel : NdNaRel c q s.address out sol)
-    (hfresh : ∀ t0 : U64, out.anycast_at = .At t0 → s.now.val < t0.val + 1001) :
+    (hfresh : ∀ t0 : U64, out.anycast_at = .At t0 → s.now.val ≤ t0.val) :
     ∃ s', discovery.Link.owe_nd Mem s out = ok (true, s') ∧
       s' = { s with owed := s'.owed, owed_len := s'.owed_len } ∧
       StateInv c s' { q with nd := { q.nd with owedNa := q.nd.owedNa ++ [sol] } } := by

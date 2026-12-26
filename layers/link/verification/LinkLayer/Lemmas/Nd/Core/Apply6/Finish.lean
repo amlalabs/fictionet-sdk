@@ -187,7 +187,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       rw [hs5_eq]; show s3.prior_deferral = s2.prior_deferral; rw [hs3_eq']
     have hs5_n : s5.now = s2.now := by
       rw [hs5_eq]; show s3.now = s2.now; rw [hs3_eq']
-    have hs5_dnf : DeferredNowFresh s5 :=
+    have hs5_dnf : DeferredNowFresh q.nd.deferrals s5 :=
       deferredNowFresh_of_sublist hs2_dnf hs5_n hs5_l hs5_p (fun o ho => by
         rwa [owedAfterWrite, owedStartAfterWrite, owedLenAfterWrite] at ho)
     obtain ⟨s', es_ret, q_fin, resolve_owed_na_repair_post⟩ :=
@@ -197,9 +197,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         (by rw [owedStartAfterWrite]; exact hs2_ost) (by rw [owedLenAfterWrite]; exact hs2_olen.1)
         (by rw [hqcol_f.arp, owedAfterWrite, owedStartAfterWrite, owedLenAfterWrite, addressAfterWrite]; exact hs2_arp)
         hnd_full (by rw [hpl_entry]; exact hqcol_cache_addr) haddr_nm
-        hs5_dnf
-        (by rw [hqcol_def, hs5_n, hs5_l, hs5_p, hs2_keep.now, hs2_keep.last_deferral, hs2_keep.prior_deferral]
-            exact inv.deferrals_rel)
+        (hqcol_def ▸ hs5_dnf)
         (by rw [hs5_n, hs5_l, hs2_keep.now, hs2_keep.last_deferral]; exact inv.last_deferral_le)
         (by rw [hs5_l, hs5_p, hs2_keep.last_deferral, hs2_keep.prior_deferral]; exact inv.prior_deferral_lt)
     have hs'_res := resolve_owed_na_repair_post.run

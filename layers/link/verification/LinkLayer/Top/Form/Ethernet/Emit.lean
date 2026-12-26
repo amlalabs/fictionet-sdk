@@ -2,7 +2,7 @@ import LinkLayer.Effect.Entry
 import LinkLayer.Top.Form.PacketsUp
 import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Deps.Deferred
-import LinkLayer.Top.Form.Ethernet.Recover
+import LinkLayer.Top.Form.Ethernet.Deferral
 
 /-! # `emit`, `unsent` and `deferred` on Ethernet with IPv6 -/
 
@@ -31,7 +31,6 @@ theorem linkConfig_deferred_keeps {c₀ : _root_.Link.Calls.Config}
       Machines.Calls.OnTime (linkConfigRfc c₀) l es'
         ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
       ∀ e ∈ es', ¬ e.IsSetting := by
-  classical
   obtain ⟨cs, body⟩ := hrel
   let c := effectiveConfig c₀ cs
   have inv : StateInv c s' cs.state := body.inv
@@ -43,47 +42,12 @@ theorem linkConfig_deferred_keeps {c₀ : _root_.Link.Calls.Config}
   have hclk : (linkConfigRfc c₀).clock l now = s'.now.val := by
     rw [linkConfig_clock_eq_max body.runs inv now]; omega
   let N := s'.now.val
-  let src : Bool := decide (∃ a, cs.state.nd.assigned a = true)
-  obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c cs.state.nd N
-  have hat : cs.state.at N = cs.state := by
-    show ({ cs.state with arp := { cs.state.arp with clock := s'.now.val } } : _root_.Link.Calls.State) = cs.state
-    rw [← inv.clock_eq]
-  let q'' : _root_.Link.Calls.State := { cs.state with nd := { cs.state.nd.withDeferral N src with missedDeadline := m } }
-  have hstep : _root_.Link.Calls.Step c cs.state (.deferred N) q'' :=
-    ⟨le_of_eq inv.clock_eq, m, hm, src, by simp [src], by rw [hat]⟩
-  have inv'' : StateInv c (LinkEffect.markDeferred s') q'' :=
-    inv.markDeferred src m hm.mpr hfresh
-  have hkept'' := linkConfigKept_extend_normal body.runs (runs_single hstep) body.kept
-    (xs := [.deferred (Machines.callTime now)])
-    (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, linkReading])
-    (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-    (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-    (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-  have hnod_iff : q''.nd.Overdue c N ↔ cs.state.nd.Overdue c N := overdue_withDeferral c cs.state.nd N src m
-  have quiet'' : Quiet c (LinkEffect.markDeferred s') q'' := by
-    intro _ hm'' hod
-    have : m = true := hm.mpr (Or.inr (hnod_iff.mp hod))
-    change m = false at hm''; rw [this] at hm''; cases hm''
-  have late'' : NsLate (LinkEffect.markDeferred s') q'' := by
-    intro hd sends p hp
-    change (if s'.now.val = s'.now.val then some src else cs.state.nd.deferrals s'.now.val) = some false at hd
-    simp only [↓reduceIte, Option.some.injEq] at hd
-    have hnoa : ¬ ∃ a, cs.state.nd.assigned a = true := fun h => by simp [src, h] at hd
-    exact nsDue_of_native inv hnoa settled (fun _ => body.cap_fresh.1.room_for_nd) sends p hp
-  have qnext'' : QuietNext c (LinkEffect.markDeferred s') q'' := fun hsome =>
-    LinkLayerWakeProgress.not_overdue_next_of_held inv'' late'' hsome (settled.of_nd rfl rfl le_rfl)
-      fun _ => body.cap_fresh.1.room_for_nd
-  have hrel'' : LinkConfigRel c₀ (LinkEffect.markDeferred s') (l ++ [.normal (.deferred N)])
-      (h ++ [.deferred (Machines.callTime now)]) :=
-    ⟨{ cs with state := q'' },
-      { runs := linkConfigRuns_append_normal body.runs (runs_single hstep)
-        kept := hkept'', typed := body.typed.event, inv := inv'', solicit_at := body.solicit_at,
-        cap_fresh := ⟨body.cap_fresh.1.frame rfl rfl (le_refl _), body.cap_fresh.2⟩,
-        quiet := quiet'', ns_late := late'', quiet_next := qnext'' }⟩
+  obtain ⟨_, body'', onTime, -⟩ := body.deferral settled (s' := LinkEffect.markDeferred s') rfl rfl le_rfl body.solicit_at
+    (body.cap_fresh.1.frame rfl rfl le_rfl) id (fun src m missed => inv.markDeferred src m missed hfresh) now
   refine ⟨LinkEffect.markDeferred s', [.normal (.deferred N)], ?_,
-    ⟨hrel'', Or.inr ⟨.normal (.deferred N), rfl, ⟨N, rfl⟩, by rw [hclk]; rfl, ?_⟩⟩,
+    ⟨⟨_, body''⟩, Or.inr ⟨.normal (.deferred N), rfl, ⟨N, rfl⟩, by rw [hclk]; rfl, ?_⟩⟩,
     linkConfig_at_of_normal_time_eq (cs := cs) (es := [.deferred N]) (fun e he => by
-      simp only [List.mem_singleton] at he; subst he; exact Or.inr (by rw [hclk]; rfl)), ?_, by simp⟩
+      simp only [List.mem_singleton] at he; subst he; exact Or.inr (by rw [hclk]; rfl)), by rwa [hclk], by simp⟩
   · change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred Mem s' now = _
     rw [LinkEffect.deferred_eq, hadv]
   · intro e hw
@@ -96,21 +60,6 @@ theorem linkConfig_deferred_keeps {c₀ : _root_.Link.Calls.Config}
             subst ho; exact asks_frame rq _⟩
     | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _
     | directSetAddress _ | directLearn4 _ _ _ => cases hw
-  · rw [hclk]
-    apply linkConfig_onTime_of_cleanAt (t := s'.now.val) (t' := s'.now.val) body.runs (runs_single hstep)
-      inv inv'' body.quiet (le_refl _) (le_of_eq inv.clock_eq)
-    intro hcl
-    obtain ⟨hnm, hnod, live, hperm, hlive⟩ := hcl
-    have hm_f : m = false := by
-      cases hmb : m
-      · rfl
-      · rcases hm.mp hmb with h1 | h1
-        · rw [hnm] at h1; cases h1
-        · exact absurd h1 hnod
-    refine ⟨hm_f, fun hod => hnod (hnod_iff.mp hod), live, hperm, ?_⟩
-    exact hlive.imp fun _ _ h => by
-      simpa [q'', NdNaRel, _root_.Link.Calls.NdState.assigned, _root_.Link.Calls.NdState.withDeferral,
-        LinkEffect.markDeferred] using h
 
 /-- Emit and unsent branches for a ready DAD solicitation under `LinkConfigRel c₀`. -/
 theorem linkConfig_a1_dad_parts {c₀ : _root_.Link.Calls.Config}
@@ -400,7 +349,7 @@ theorem linkConfig_owed_emit_core {c : _root_.Link.Calls.Config}
             case owedStartLt => exact pop_owed_post.owed_start_lt
             case owedLenLe => exact hs''_len_le
             case deferredNowFresh =>
-              exact deferredNowFresh_of_sublist inv_r.deferredNowFresh rfl rfl rfl
+              exact deferredNowFresh_of_sublist inv_r.deferred_now_fresh rfl rfl rfl
                 (fun out hout => by rw [← hs''_eq, howed_nds''] at hout; exact hout)
             case owedArpRel =>
               change List.Forall₂ (ArpOwedRel (s3.address.val.map _root_.Link.ofWire))

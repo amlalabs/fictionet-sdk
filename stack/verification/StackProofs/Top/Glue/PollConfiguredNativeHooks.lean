@@ -53,12 +53,6 @@ theorem configured_udp_frameBound :
   have h2 := StackHeadlineJoin.iface_bounds_le_usize_max 0#u32 (by decide)
   omega
 
-/-- Ready lower stack under `MAX_INSTANT_MS` satisfies the bare-IP Link clock bound. -/
-theorem configured_bareLinkClock {R MB : Usize} {stack : Stack R MB}
-    (ready : LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) :
-    stack.link.now.val ≤ Machines.callTime stack.last_now :=
-  bareLinkClock_of_lowerStackReadyUnderMax (lowerStackReadyUnderMax_of_maxInstant ready.1 ready.2)
-
 /-- `InterfaceOf.new` initializes `stack.link.device_mtu` and `stack.ip.host.config.mtu`
 to the same byte value. -/
 theorem iface_new_device_mtu_eq_ip_mtu {R MB : Usize} {D : Type}
@@ -365,48 +359,6 @@ variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → Li
 variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
 variable {initial joined : Joined R MB TM UM B G C O U P Rows Addr}
 
-/-- Derive `input.isIp` and the `Rel₁` medium invariant directly from a live
-reachable poll state (`PollLiveStateByRows`), `LayerStatesLive` extraction,
-`LinkRelShape`, and `pollBeforeEgress`. -/
-theorem input_isIp_of_live_prefix
-    {Q A : Type}
-    {api : Api (Joined R MB TM UM B G C O U P Rows Addr) Q A}
-    {live : iface.InterfaceOf R MB →
-      sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → Control →
-      Joined R MB TM UM B G C O U P Rows Addr → Prop}
-    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
-    {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-    {control : Control} {timestamp : time.Instant}
-    {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
-    (state : PollLiveStateByRows tcp udp api live initial start.ifaceState start.sockets control joined)
-    (extract : ∀ {s}, PollReach tcp udp api initial s → LayerStatesLive bundle s)
-    (linkShape : LinkRelShape Rel₁)
-    (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
-    start.ifaceState.stack.link.medium = initial.lower.lower.medium ∧
-    input.isIp = isIpMediumBool initial.lower.lower.medium ∧
-    ∀ {link : StackDriven.LinkState} {log history},
-      Rel₁ link log history → link.medium = if input.isIp then .Ip else .Ethernet := by
-  obtain ⟨g₁, h₁, _, _, _, _, _, _, _, hLinkLive, _⟩ := (extract state.prior).unpacked
-  have hLinkEq : joined.lower.lower = start.ifaceState.stack.link :=
-    congrArg (fun j : Joined R MB TM UM B G C O U P Rows Addr => j.lower.lower) state.related.2
-  have hStartMed : start.ifaceState.stack.link.medium = initial.lower.lower.medium := by
-    have hInitMed : initial.lower.lower.medium =
-        if isIpMediumBool initial.lower.lower.medium then .Ip else .Ethernet :=
-      (medium_of_isIpMediumBool (isIp := isIpMediumBool initial.lower.lower.medium) rfl).2.2
-    have hJoinedMed : joined.lower.lower.medium =
-        if isIpMediumBool initial.lower.lower.medium then .Ip else .Ethernet :=
-      linkMedium_of_linkRelShape linkShape bundle.start₁ hInitMed hLinkLive
-    rw [← hLinkEq, hJoinedMed]
-    exact hInitMed.symm
-  obtain ⟨_, hIsIp, _⟩ := pollBeforeEgress_medium_and_isIp run
-  have hInputIsIp : input.isIp = isIpMediumBool initial.lower.lower.medium := by
-    rw [hIsIp, hStartMed]
-  refine ⟨hStartMed, hInputIsIp, ?_⟩
-  exact linkMedium_of_linkRelShape linkShape bundle.start₁
-    (medium_of_isIpMediumBool hInputIsIp).2.2
-
 end LivePrefixMedium
 
 section ConfiguredActiveHooks
@@ -447,233 +399,17 @@ variable {linkSources : fictionet_layer_link.Sources}
 variable {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
 variable {dev₀ dev₀' : D} {now₀ : time.Instant} {s₀ : iface.InterfaceOf R MB}
 
-/-- Construct `TcpActiveNetworkHooks` for the configured poll bundle directly
-from `InterfaceOf.new`, `LinkRelShape`, `RowsLawful`, `ExactTxGrant`, and the
-initial medium readout (zero hook fields re-listed). -/
-theorem configured_tcp_active_network_hooks
-    {isIp : Bool}
-    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
-      r₁ rd₁ (_root_.Link.Calls.linkMaxFrameFor deviceMtu) bk₁ Rel₁ sz₁ sz₁d
-      r₂ rd₂ RfcFormIpReading.ipMaxPacketLen bk₂
-      (IpLayerTop.IpRelHosts (ipMem R MB) ipHosts ipCfg e4 g4 g6 ct)
-      (fun rq n => n = rq.payload.val) al₂ ev₂
-      r₃ rd₃ TcpProtoSpec.maxIpPayload
-      (TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
-        tcpLaws tcpCfg tcpKey cookieKey deviceMtu)
-      al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀'))
-    (hInitLink : initial.lower.lower = s₀.stack.link) (hInitIp : initial.lower.upper = s₀.stack.ip)
-    (linkShape : LinkRelShape Rel₁)
-    (tcpRows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (exactTx : ExactTxGrant driver now) (hIsIp : isIp = isIpMediumBool s₀.stack.link.medium) :
-    TcpActiveNetworkHooks driver now tcp udp isIp bundle
-      (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) := by
-  have hStart₁ : Rel₁ s₀.stack.link [] [] := hInitLink ▸ bundle.start₁
-  have hStart₂ : IpLayerTop.IpRelHosts (ipMem R MB) ipHosts ipCfg e4 g4 g6 ct s₀.stack.ip [] [] :=
-    hInitIp ▸ bundle.start₂
-  exact
-    { rowsLaw := tcpRows, exactTx
-      tcpRowsRel := fun hAgree hRel => openResolutionRelWithSettle_of_rowsAgree hAgree hRel
-      linkMedium := linkMedium_of_linkRelShape linkShape hStart₁ (medium_of_isIpMediumBool hIsIp).2.2
-      ipPayloadFits := fun _ {_ _ _} live => by
-        obtain ⟨_, _, _, -, hInv, -, -⟩ := ipInv_of_ipRelHosts live
-        exact IpPayloadFitsMtu.of_ipInv hInv
-      coherent := fun eth live => linkCoherent_of_linkRelShape linkShape live eth
-      bareIpFits := fun _ _ _ _ _ _ _ bare live₁ live₂ =>
-        configured_bareIpFits_of_iface_new hNew linkShape hStart₁ hStart₂ live₁ live₂ bare
-      bareLinkClock := fun _ _ ready => configured_bareLinkClock ready
-      toLowerReady := fun ready => ready.1
-      linkBound := configured_linkBound deviceMtu
-      tcpMaxPayload := configured_tcpMaxPayload
-      ipHeaderBound := configured_ipHeaderBound }
-
-/-- Construct `TcpActiveNetworkHooks` at a `pollBeforeEgress` output from start
-medium agreement with `s₀`. -/
-theorem configured_tcp_active_network_hooks_of_start_medium
-    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
-      r₁ rd₁ (_root_.Link.Calls.linkMaxFrameFor deviceMtu) bk₁ Rel₁ sz₁ sz₁d
-      r₂ rd₂ RfcFormIpReading.ipMaxPacketLen bk₂
-      (IpLayerTop.IpRelHosts (ipMem R MB) ipHosts ipCfg e4 g4 g6 ct)
-      (fun rq n => n = rq.payload.val) al₂ ev₂
-      r₃ rd₃ TcpProtoSpec.maxIpPayload
-      (TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
-        tcpLaws tcpCfg tcpKey cookieKey deviceMtu)
-      al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
-    {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-    {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀'))
-    (hInitLink : initial.lower.lower = s₀.stack.link) (hInitIp : initial.lower.upper = s₀.stack.ip)
-    (linkShape : LinkRelShape Rel₁)
-    (tcpRows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (exactTx : ExactTxGrant driver input.now)
-    (hStartMed : start.ifaceState.stack.link.medium = s₀.stack.link.medium)
-    (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
-    TcpActiveNetworkHooks driver input.now tcp udp input.isIp bundle
-      (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) :=
-  configured_tcp_active_network_hooks hNew hInitLink hInitIp linkShape tcpRows exactTx
-    ((pollBeforeEgress_medium_and_isIp run).2.1.trans (congrArg isIpMediumBool hStartMed))
-
-/-- Construct `UdpActiveNetworkHooks` for the configured poll bundle directly
-from `InterfaceOf.new`, `LinkRelShape`, `RowsLawful`, `ExactTxGrant`, and the
-initial medium readout (zero hook fields re-listed). -/
-theorem configured_udp_active_network_hooks
-    {isIp : Bool}
-    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
-      r₁ rd₁ (_root_.Link.Calls.linkMaxFrameFor deviceMtu) bk₁ Rel₁ sz₁ sz₁d
-      r₂ rd₂ RfcFormIpReading.ipMaxPacketLen bk₂
-      (IpLayerTop.IpRelHosts (ipMem R MB) ipHosts ipCfg e4 g4 g6 ct)
-      (fun rq n => n = rq.payload.val) al₂ ev₂
-      r₃ rd₃ TcpProtoSpec.maxIpPayload
-      (TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
-        tcpLaws tcpCfg tcpKey cookieKey deviceMtu)
-      al₃ ev₃ r₄ rd₄ Udp.maxLength Rel₄ al₄ ev₄ initial}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀'))
-    (hInitLink : initial.lower.lower = s₀.stack.link) (hInitIp : initial.lower.upper = s₀.stack.ip)
-    (linkShape : LinkRelShape Rel₁)
-    (tcpRows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (exactTx : ExactTxGrant driver now) (hIsIp : isIp = isIpMediumBool s₀.stack.link.medium) :
-    UdpActiveNetworkHooks driver now bundle isIp
-      (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) := by
-  have hStart₁ : Rel₁ s₀.stack.link [] [] := hInitLink ▸ bundle.start₁
-  have hStart₂ : IpLayerTop.IpRelHosts (ipMem R MB) ipHosts ipCfg e4 g4 g6 ct s₀.stack.ip [] [] :=
-    hInitIp ▸ bundle.start₂
-  exact
-    { tcpRows, udpRows, exactTx
-      linkMedium := linkMedium_of_linkRelShape linkShape hStart₁ (medium_of_isIpMediumBool hIsIp).2.2
-      ipPayloadFits := fun _ {_ _ _} live => by
-        obtain ⟨_, _, _, -, hInv, -, -⟩ := ipInv_of_ipRelHosts live
-        exact IpPayloadFitsMtu.of_ipInv hInv
-      coherent := fun eth live => linkCoherent_of_linkRelShape linkShape live eth
-      bareIpFits := fun _ _ _ _ _ _ _ bare live₁ live₂ =>
-        configured_bareIpFits_of_iface_new hNew linkShape hStart₁ hStart₂ live₁ live₂ bare
-      bareLinkClock := fun _ _ ready => configured_bareLinkClock ready
-      toLowerReady := fun ready => ready.1
-      frameBound := configured_udp_frameBound
-      ipHeaderBound := configured_ipHeaderBound }
-
-/-- Construct `UdpActiveNetworkHooks` at a `pollBeforeEgress` output from start
-medium agreement with `s₀`. -/
-theorem configured_udp_active_network_hooks_of_start_medium
-    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
-      r₁ rd₁ (_root_.Link.Calls.linkMaxFrameFor deviceMtu) bk₁ Rel₁ sz₁ sz₁d
-      r₂ rd₂ RfcFormIpReading.ipMaxPacketLen bk₂
-      (IpLayerTop.IpRelHosts (ipMem R MB) ipHosts ipCfg e4 g4 g6 ct)
-      (fun rq n => n = rq.payload.val) al₂ ev₂
-      r₃ rd₃ TcpProtoSpec.maxIpPayload
-      (TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
-        tcpLaws tcpCfg tcpKey cookieKey deviceMtu)
-      al₃ ev₃ r₄ rd₄ Udp.maxLength Rel₄ al₄ ev₄ initial}
-    {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-    {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀'))
-    (hInitLink : initial.lower.lower = s₀.stack.link) (hInitIp : initial.lower.upper = s₀.stack.ip)
-    (linkShape : LinkRelShape Rel₁)
-    (tcpRows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (exactTx : ExactTxGrant driver input.now)
-    (hStartMed : start.ifaceState.stack.link.medium = s₀.stack.link.medium)
-    (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
-    UdpActiveNetworkHooks driver input.now bundle input.isIp
-      (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) :=
-  configured_udp_active_network_hooks hNew hInitLink hInitIp linkShape tcpRows udpRows exactTx
-    ((pollBeforeEgress_medium_and_isIp run).2.1.trans (congrArg isIpMediumBool hStartMed))
-
-/-- Construct both `TcpActiveNetworkHooks` and `UdpActiveNetworkHooks` directly
-from a live poll start (`PollLiveStateByRows`) and `pollBeforeEgress`, deriving
-the input medium from `extract` and `LinkRelShape` with zero explicit medium
-hypothesis and only external row-store and device-grant parameters. -/
-theorem configured_active_network_hooks_of_live_prefix
-    {Q A : Type} {api : Api (Joined R MB TM UM B G C O U P Rows Addr) Q A}
-    {live : iface.InterfaceOf R MB → sockets.SocketSet TM UM TE B G C O UE U P Rows Addr →
-      Control → Joined R MB TM UM B G C O U P Rows Addr → Prop}
-    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
-      r₁ rd₁ (_root_.Link.Calls.linkMaxFrameFor deviceMtu) bk₁ Rel₁ sz₁ sz₁d
-      r₂ rd₂ RfcFormIpReading.ipMaxPacketLen bk₂
-      (IpLayerTop.IpRelHosts (ipMem R MB) ipHosts ipCfg e4 g4 g6 ct)
-      (fun rq n => n = rq.payload.val) al₂ ev₂
-      r₃ rd₃ TcpProtoSpec.maxIpPayload
-      (TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
-        tcpLaws tcpCfg tcpKey cookieKey deviceMtu)
-      al₃ ev₃ r₄ rd₄ Udp.maxLength Rel₄ al₄ ev₄ initial}
-    {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-    {control : Control} {joined : Joined R MB TM UM B G C O U P Rows Addr}
-    {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
-    (extract : ∀ {final}, PollReach tcp udp api initial final → LayerStatesLive bundle final)
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀'))
-    (hInitLink : initial.lower.lower = s₀.stack.link) (hInitIp : initial.lower.upper = s₀.stack.ip)
-    (linkShape : LinkRelShape Rel₁)
-    (tcpRows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (exactTx : ExactTxGrant driver input.now)
-    (state : PollLiveStateByRows tcp udp api live initial start.ifaceState start.sockets control joined)
-    (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
-    TcpActiveNetworkHooks driver input.now tcp udp input.isIp bundle
-      (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) ∧
-    UdpActiveNetworkHooks driver input.now bundle input.isIp
-      (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) := by
-  obtain ⟨-, hInputIsIp, -⟩ := input_isIp_of_live_prefix state extract linkShape run
-  have hIsIp : input.isIp = isIpMediumBool s₀.stack.link.medium := by rw [hInputIsIp, hInitLink]
-  exact ⟨configured_tcp_active_network_hooks hNew hInitLink hInitIp linkShape tcpRows exactTx hIsIp,
-    configured_udp_active_network_hooks hNew hInitLink hInitIp linkShape tcpRows udpRows exactTx hIsIp⟩
-
-/-- Direct consumer compatibility check: feeds `configured_active_network_hooks_of_live_prefix`
-straight into `PollStepReceiptsOf.of_bounded_configured_scheduled_network` with
-only the external row-store, entry-slice, and device-grant contracts. -/
-def configured_poll_step_receipts_of_native_hooks
-    {rd₄' : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer}
-    {Rel₄' : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
-      List (PollUdpEv UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer) → Prop}
-    {bundle : ParametricJoinedBundle R MB tcp udp
-      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-      (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
-        (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
-      r₁ rd₁ (_root_.Link.Calls.linkMaxFrameFor deviceMtu) bk₁ Rel₁ sz₁ sz₁d
-      r₂ rd₂ RfcFormIpReading.ipMaxPacketLen bk₂
-      (IpLayerTop.IpRelHosts (ipMem R MB) ipHosts ipCfg e4 g4 g6 ct)
-      (fun rq n => n = rq.payload.val) al₂ ev₂
-      r₃ rd₃ TcpProtoSpec.maxIpPayload
-      (TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
-        tcpLaws tcpCfg tcpKey cookieKey deviceMtu)
-      al₃ ev₃ r₄ rd₄' Udp.maxLength Rel₄' al₄ ev₄ initial}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀'))
-    (hInitLink : initial.lower.lower = s₀.stack.link) (hInitIp : initial.lower.upper = s₀.stack.ip)
-    (linkShape : LinkRelShape Rel₁)
-    (tcpRows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (exactTx : ∀ ts, ExactTxGrant driver ts)
-    (extract : ∀ {joined}, PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined →
-      LayerStatesLive bundle joined) :
-    PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
-      (fun s sockets _ joined => PrefixUdp.socketReady udp sockets ∧
-        NetworkReadyHistory Rel₁ (IpLayerTop.IpRelHosts (ipMem R MB) ipHosts ipCfg e4 g4 g6 ct)
-          (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)
-          s.stack joined.lower) :=
-  PollStepReceiptsOf.of_bounded_configured_scheduled_network tcpRows udpRows entries extract
-    (fun state run => configured_active_network_hooks_of_live_prefix extract hNew hInitLink hInitIp
-      linkShape tcpRows udpRows (exactTx _) state run)
-
 end ConfiguredActiveHooks
 
 #print axioms configured_linkBound
 #print axioms configured_tcpMaxPayload
 #print axioms configured_ipHeaderBound
 #print axioms configured_udp_frameBound
-#print axioms configured_bareLinkClock
 #print axioms iface_new_device_mtu_eq_ip_mtu
 #print axioms configured_bareIpFits_of_iface_new
 #print axioms linkCoherent_of_linkConfigRel
 #print axioms ipInv_of_ipConfigRel_stable
 #print axioms medium_of_isIpMediumBool
 #print axioms pollBeforeEgress_medium_and_isIp
-#print axioms input_isIp_of_live_prefix
-#print axioms configured_tcp_active_network_hooks
-#print axioms configured_tcp_active_network_hooks_of_start_medium
-#print axioms configured_udp_active_network_hooks
-#print axioms configured_udp_active_network_hooks_of_start_medium
-#print axioms configured_active_network_hooks_of_live_prefix
-#print axioms configured_poll_step_receipts_of_native_hooks
 
 end StackGlue.Poll

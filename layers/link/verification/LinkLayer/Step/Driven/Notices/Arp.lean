@@ -19,8 +19,9 @@ theorem arp_row_kept {s s' : ArrayLink} {i : Nat} {old new : Neighbour} (read : 
     (kept : LinkRecord.Keeps [.neighbours, .neighboursUsed, .neighbourHint, .arpDue] s s')
     (ready : LinkReady s → LinkReady s') (spent : ArpFailureDue new s.now → ArpFailureDue old s.now) : CountKept s s' := by
   refine ⟨fun _ => kept.now, fun counted => counted.carry (ready counted.ready)
-    (by rw [kept.nd]; exact counted.next) (by rw [kept.nd]) (by rw [kept.nd]) (by rw [kept.nd]), fun _ => ?_⟩
-  have due := noticesDue_beside (kept.mono (cs₂ := beside))
+    (by rw [kept.nd]; exact counted.next) (by rw [kept.nd]) (by rw [kept.nd]) (by rw [kept.nd])
+    (by rw [kept.nd]; exact counted.ownNonzero), fun _ => ?_⟩
+  have due := noticesDue_beside (kept.mono (cs₂ := beside)) (by unfold noSource; rw [kept.nd])
   have left : noticesLeft s' = noticesLeft s := by unfold noticesLeft; rw [kept.nd, kept.owed_up_len]
   have tests : testsRunning s' = testsRunning s := by unfold testsRunning; rw [kept.nd]
   have lookups : lookupsSpent s' ≤ lookupsSpent s := by

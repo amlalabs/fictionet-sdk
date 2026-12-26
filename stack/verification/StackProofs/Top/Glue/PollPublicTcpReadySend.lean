@@ -1,5 +1,5 @@
-import StackProofs.Top.Glue.PollPublicTcpLifecycleSliceOps
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
+import StackProofs.Top.Glue.PollTcpReadInPlaceCall
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopDataRing
