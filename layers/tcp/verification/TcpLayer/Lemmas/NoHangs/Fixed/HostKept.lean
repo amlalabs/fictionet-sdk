@@ -145,7 +145,8 @@ theorem HostKept.of_frame (p : HostKept mem s₁ s) (table : TableKept mem s.row
     (same : SameOwed s s' := by first
       | exact ⟨rfl, rfl, rfl, rfl, rfl, le_rfl⟩
       | exact ⟨rfl, rfl, rfl, rfl, rfl, TcpLayerStepClock.clock_le_effNow _ _⟩
-      | (rw [TcpLayerStepClock.stepped_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, TcpLayerStepClock.clock_le_effNow _ _⟩)) :
+      | (rw [TcpLayerStepClock.stepped_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, TcpLayerStepClock.clock_le_effNow _ _⟩)
+      | exact ⟨rfl, rfl, rfl, rfl, rfl, by dsimp only; omega⟩) :
     HostKept mem s₁ s' where
   table := p.table.trans table
   owed := (owedPlaces_congr same.owed).trans p.owed

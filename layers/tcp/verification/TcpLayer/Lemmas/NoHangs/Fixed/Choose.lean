@@ -75,6 +75,13 @@ theorem plan_again_store {B E : Type}
     obtain ⟨-, rfl, -⟩ := again
     exact h1
 
+/-- The clock a row is planned at is not before the host's. -/
+theorem clock_later {now clock later eff : U64}
+    (h : (if now > clock then ok (now, now) else ok (clock, clock)) = ok (later, eff)) : clock.val ≤ later.val := by
+  split at h <;> cases h
+  · exact Nat.le_of_lt ‹_›
+  · exact le_rfl
+
 theorem offer_reset_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at' : Usize}
     {now : U64} {o : Option Usize}
     (h : Tcp.offer_reset mem s at' now = ok (o, s')) (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by
@@ -146,7 +153,8 @@ theorem offer_after_tick_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw
       obtain rfl := reset_read read
       simp only [uncurry_apply_pair] at h
       split at h
-      · obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
+      · obtain ⟨⟨_, _⟩, clock, h⟩ := Library.bind_ok_inv h
+        have := clock_later clock
         simp only [uncurry_apply_pair] at h
         obtain ⟨⟨planned, row3, b3⟩, plan, h⟩ := Library.bind_ok_inv h
         simp only [uncurry_apply_pair] at h
@@ -217,7 +225,8 @@ theorem offer_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at' :
         obtain rfl := reset_read read
         simp only [uncurry_apply_pair] at h
         split at h
-        · obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
+        · obtain ⟨⟨_, _⟩, clock, h⟩ := Library.bind_ok_inv h
+          have := clock_later clock
           simp only [uncurry_apply_pair] at h
           obtain ⟨⟨planned, row1, b2⟩, plan, h⟩ := Library.bind_ok_inv h
           simp only [uncurry_apply_pair] at h
