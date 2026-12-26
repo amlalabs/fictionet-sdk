@@ -189,8 +189,8 @@ theorem closing_due_unicast_plus
           step tick frame currentSlot currentClosed keptPlus atTime onTime ?_
         intro proto' dg' src' dst' decoded' seg' input' addr' net' data' dec' segOf' full noRst'
         obtain ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩ := closes
-        · rw [dec0] at dec'
-          injection (Result.ok_injective dec') with sameDec
+        · have sameRun := dec0.symm.trans dec'
+          injection (Result.ok_injective sameRun) with sameDec
           subst sameDec
           rcases idle_close_control_guard startRel startSlot idle with outstanding | waiting | keepAlive
           · exact closing_due_controlOnly (h := h) (proto := proto') startRel state (.inl outstanding)
