@@ -67,12 +67,12 @@ theorem prepare_none_cases {c c' : _root_.Link.Calls.Config} {s : ArrayLink}
     obtain ⟨_, post, -⟩ := ring settle
     rw [tail.with_due]
     exact .inl ⟨LinkEffect.deferredAt_true.mp held, post.settled.of_nd rfl rfl le_rfl⟩
-  | due settle free owed _ idle none_ next tail =>
+  | @due _ _ _ _ len _ _ settle free owed _ idle none_ next tail =>
     obtain ⟨_, post, cap3⟩ := ring settle
     obtain ⟨_, next', bound, -⟩ := next_due_spec _ post.inv.own_len_le
     obtain rfl := Library.ok_inj (next.symm.trans next')
     obtain ⟨now3, nd3, owed3, deferred3⟩ := arp (post.inv.with_due bound) rfl tail
-    obtain rfl := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos none_ : _ = (0#usize).val)
+    obtain rfl : len = 0#usize := UScalar.eq_of_val_eq (by simpa using none_)
     refine .inr ⟨by rw [deferred3, now3]; exact free, by rw [owed3, owed]; rfl, ?_⟩
     exact (post.settled.rowsQuiet post.inv (fun _ => cap3.room_for_nd) (post.now_eq ▸ idle)).unread
       (by simp [quietParts, now3, nd3])
