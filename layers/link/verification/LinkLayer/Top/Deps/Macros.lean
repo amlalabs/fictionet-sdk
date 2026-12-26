@@ -2,6 +2,7 @@ import RfcFormLinkCalls.Routers
 import LinkLayer.Effect.New
 import LinkLayer.Lemmas.Nd.NowRs
 import LinkLayer.Inv.State.Invariant
+import LinkLayer.Inv.State.CleanAt
 import LinkLayer.Inv.State.Quiet
 import LinkLayer.Inv.State.NsLate
 import LinkLayer.Inv.State.Memory
@@ -550,28 +551,6 @@ theorem kept_extend {c : _root_.Link.Calls.Config}
       down := by
         simp only [Machines.Calls.downs, Machines.Rfc.madeDown, List.filterMap_append, List.flatMap_append]
         exact forall₂_append hkept.down hd }
-
-private def CleanWith (c : _root_.Link.Calls.Config) (s : ArrayLink)
-    (q : _root_.Link.Calls.State) (late : Prop) : Prop :=
-  q.nd.missedDeadline = false ∧
-  ¬ late ∧
-  ∃ live, q.nd.owedNa.Perm live ∧
-    List.Forall₂ (NdNaRel c q s.address)
-      (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live
-
-/-- The state inside a call, with waiting solicitations included in the lateness check. -/
-def CleanAt (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
-    (t : Nat) : Prop :=
-  CleanWith c s q (Late c q.nd t)
-
-/-- The state at a call boundary, where only work that is overdue is counted. -/
-def SettledAt (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
-    (t : Nat) : Prop :=
-  CleanWith c s q (q.nd.Overdue c t)
-
-theorem CleanAt.settled {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {t : Nat} (clean : CleanAt c s q t) : SettledAt c s q t :=
-  ⟨clean.1, fun overdue => clean.2.1 (.of_overdue overdue), clean.2.2⟩
 
 /-- Body of `TopRel` for a concrete model state `q`. -/
 structure TopRelBody (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link.Calls.Ev)

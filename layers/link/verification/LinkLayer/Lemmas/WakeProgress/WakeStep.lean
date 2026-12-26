@@ -176,7 +176,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
           (run.due_of settle hdef hreq_len hge3 hlen_ok hpos_l hd)
         have hdue_d : s'.due = d := by rw [hs'_eq]
         refine ⟨qPrepared, inv', by rw [← hdue_d] at hs'_eq; exact hs'_eq, hlt_a,
-          fun hlt => by exfalso; rw [hs3_now] at hlt; have : s3.due.val ≤ s1.now.val := hge3; omega,
+          fun hlt => absurd (show s3.now ≥ s3.due by rw [hs3_now]; exact hge3) (Nat.not_le.mpr hlt),
           fun _ => ⟨hlen0 ▸ hlen_ok, by rw [hdue_d]; exact next_due_eq_pureNextDue s3 inv3.own_len_le hd⟩⟩
     · obtain ⟨qPrepared, inv', hs'_eq, hlt_a⟩ := hreq_branch s3 inv3 rfl (run.idle_of settle hdef hreq_len hge3)
       have hdue_3 : s'.due = s3.due := by rw [hs'_eq]
@@ -192,7 +192,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · rw [hs'_due_lt hlt3, hs'_now, ← hs3_now]; exact hlt3
     · obtain ⟨hnd0, hdue_eq⟩ := hs'_due_ge (by omega)
       have ahead := next_due_ahead inv3 hsol3 settled3 (fun _ _ _ => by omega) (hs3_now ▸ hnd0)
-      rw [hs3_now] at ahead
+      have same : s3.now.val = s1.now.val := by rw [hs3_now]
       rw [hdue_eq, hs'_now]
       omega
   -- Evaluate `wake Mem s' = ok w`

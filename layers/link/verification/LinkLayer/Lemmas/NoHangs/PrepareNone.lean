@@ -114,6 +114,7 @@ theorem prepare_none_read {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink}
       have owed₁ : s₁.owed_len = s3.owed_len := by rw [frame]
       refine ⟨hinv', now₁.trans clock3, .inr ⟨owed₁.trans hreq_len, fun empty => ?_⟩⟩
       obtain ⟨harp, up3, later⟩ := arpb empty
+      have up3 : s3.owed_up_len.val = 0 := up3
       have hdv : d.val = pureNextDue s3 := next_due_eq_pureNextDue s3 inv3.own_len_le hd
       have hnd0 : discovery.Link.nd_ready_len Mem s3 s3.now = ok 0#usize := by
         rw [hs3_now, ← hlen0]
