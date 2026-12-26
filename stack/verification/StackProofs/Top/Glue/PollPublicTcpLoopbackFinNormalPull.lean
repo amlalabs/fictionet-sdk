@@ -71,20 +71,21 @@ theorem loopback_native_socket_drain_server_normal_report
   obtain ⟨first, second⟩ :=
     loopback_native_drain_server_normal_report ss.tcp.host server client extra rows report
       quietClient quietExtra
+  have atZero : TcpLayerStepClock.clockAt 0#u64 = 0#u64 := TcpLayerStepClock.clockAt_of_lt _ (by scalar_tac)
   have firstTcp : pullTcp vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host 0#u64 =
       ok (.Up (.Report
         { «name» := { row := 0#usize, generation := server.generation }, report := .ClosedNormally }),
         one) := by
     change pullTcp vecTcpMemory ss.tcp.host 0#u64 = _
     rw [TcpLayerTopClosePull.takes_pull_spec, ite_eq_left owed,
-      ite_eq_right (by rw [clock]; exact Nat.not_lt_zero _)]
+      ite_eq_right (by rw [clock, atZero]; exact Nat.lt_irrefl _)]
     exact first
   have secondTcp : pullTcp vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst one 0#u64 = ok (.Nothing, two) := by
     have stillOwed : one.reports_owed = true := owed
     have sameClock : one.clock = 0#u64 := clock
     change pullTcp vecTcpMemory one 0#u64 = _
     rw [TcpLayerTopClosePull.takes_pull_spec, ite_eq_left stillOwed,
-      ite_eq_right (by rw [sameClock]; exact Nat.not_lt_zero _)]
+      ite_eq_right (by rw [sameClock, atZero]; exact Nat.lt_irrefl _)]
     exact second
   have pass1 : sockets.tcp.TcpSockets.pull_one vecTcpSocketsMemory ss.tcp 0#u64 =
       ok (true, { ss.tcp with host := one }) := by
