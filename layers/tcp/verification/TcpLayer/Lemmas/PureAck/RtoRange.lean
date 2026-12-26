@@ -200,12 +200,11 @@ theorem fit_inner (keep : Keep iR iM eR eM P) {x d : conn.Conn B E} {ack : U64}
     cases timer with
     | set set =>
       exact (fit_set iR iM eR eM (by exact f.of rfl rfl rfl) set).of rfl rfl rfl
-  | in_flight _ _ _ _ _ _ edge cong _ _ timer idle =>
+  | in_flight _ _ _ _ _ _ edge cong _ _ timer =>
     have f := fit_congestion iR iM eR eM keep (edged edge) cong
     cases timer with
     | set set =>
-      have g := fit_set iR iM eR eM (by exact f.of rfl rfl rfl) set
-      cases idle <;> exact g.of rfl rfl rfl
+      exact (fit_set iR iM eR eM (by exact f.of rfl rfl rfl) set).of rfl rfl rfl
 
 /-- `take_window` keeps the RTT state. -/
 theorem take_window_rtt {x y : conn.Conn B E} {p u a w : U64}

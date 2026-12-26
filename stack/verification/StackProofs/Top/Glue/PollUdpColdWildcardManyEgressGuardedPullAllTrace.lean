@@ -34,7 +34,7 @@ lookup `hop` takes the report slot in the same call, and the state it left. -/
 structure ColdWildcardPullRead (UM U P Rows Addr : Type) where
   answer : layer.Pulled Ab
   source : ColdWildcardPullSource
-  refilled : Option (ColdWildcardOccurrence × U64)
+  refilled : Option (ColdWildcardOccurrence × U128)
   after : Udp UM U P Rows Addr
 
 /-- What the wildcard log gains. -/

@@ -359,8 +359,7 @@ theorem advance_una_inner_first (x d : conn.Conn B E) (ack : U64) (stamps : Opti
           }
           una_kept := kept.una_kept
         }
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h <;> (rw [← ok_inj h]; exact fun _ s => s.post (k2.trans { recovery := { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }, una_kept := rfl }))
+      rw [← ok_inj h]; exact fun _ s => s.post (k2.trans { recovery := { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }, una_kept := rfl })
   exact tail x (s1.pre ky)
 
 /-- `duplicate`, a duplicate ACK: a first resend owed after it was owed before, or the row
