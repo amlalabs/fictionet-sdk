@@ -298,14 +298,11 @@ theorem v6_arrive_carried_spec
         dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_t hsok]
         refine v6_step_bind hus_ok ?_; rw [v6_if_t hus]
         refine v6_step_bind hearned ?_; dsimp only; rw [htl]; exact hgc.gather_ok
-      rcases hbody with ⟨rfl, hs_eq, hst⟩ | ⟨rfl, state, hnow', hi, hst⟩ | taken
+      rcases hbody with ⟨rfl, hs_eq, hst⟩ | taken
       · subst hs_eq
         exact ⟨.Done, s', harr_ok, trivial,
           Or.inr ⟨s', q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, .recv6 (wire p.val) (link != .Unicast) .none, q0, hst,
             rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, Or.inl ⟨rfl, hinv1, hinv6_1, hs4x⟩⟩⟩⟩
-      · exact ⟨.Done, s', harr_ok, trivial,
-          Or.inr ⟨s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, _, q0, hst, rfl, rfl, rfl, Or.inr ⟨rfl, by rw [state]; exact hnow'⟩,
-            Or.inl ⟨rfl, Or.inl ⟨rfl, hi, hinv6_1, hs4x⟩⟩⟩⟩
       · obtain ⟨q1, hst1, settled⟩ := taken.next
         exact ⟨a, s', harr_ok, by rcases settled.answers with rfl | rfl <;> trivial,
           Or.inr ⟨s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, _, q1, hst1, rfl, rfl, rfl, Or.inr ⟨rfl, taken.clock⟩,
