@@ -6,9 +6,8 @@ import TcpLayer.Top.Calls.SentPair
 
 /-! # What a dialled connection sent, on record, went out after the dial
 
-`DialsSent medium g r`: every segment on the record of a dial is in a frame that went out after it, or TCP asked IP for it
-and gave no octets, or held it back (`SegmentWent`). The start has it (`DialsSent.start`), and every call keeps it
-(`DialsSent.step`). -/
+`DialsSent medium g r`: every segment on the record of a dial is in a frame that went out after it, or TCP held it back
+(`SegmentWent`). The start has it (`DialsSent.start`), and every call keeps it (`DialsSent.step`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -22,7 +21,7 @@ namespace StackAccept
 /-- What came of every segment on the record of a dial. -/
 def DialsSent (medium : fictionet_layer_link.Medium) (g : Program) (r : Records) : Prop :=
   ∀ d ∈ g.dials, ∀ x ∈ recordOf r (tcpNameId d.nm), ∀ tx more, x.ev = .entry (.sent tx more) →
-    SegmentWent medium d.toFlow.pair tx ((g.sent.drop d.sent).map Prod.snd) r.tcpEvents r.tcpLog
+    SegmentWent medium (tcpNameId d.nm) d.toFlow.pair tx ((g.sent.drop d.sent).map Prod.snd) r.tcpLog
 
 theorem DialsSent.start (s : Settings) : DialsSent s.medium { limit := s.receiveLimit, now := s.started } {} :=
   fun _ dialled => (List.not_mem_nil dialled).elim
@@ -33,7 +32,7 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
 /-- **Every call keeps it.** `syns` is of the ledger after the call: it has the OPEN of the dial. -/
 theorem DialsSent.step {o : Offsets} {s : Settings} {n tcpNow : Nat} {g told : Program} {r : Records} {step : Step}
     {items : List UdpItem} (kept : DialsSent s.medium g r) (dials : DialsKept s g r) (records : RecordsOf n m r)
-    (medium : s.medium = m.base.medium) (reached : PublicReached p before m)
+    (medium : s.medium = m.base.medium) (reached : PublicReached p before m) (saw : call.Saw m next seen)
     (ordered : call.Ordered m next seen entries calls) (there : PublicReached p after next) (ran : RunStepOf call step)
     (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (syns : DialSyns s.medium (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
@@ -53,7 +52,6 @@ theorem DialsSent.step {o : Offsets} {s : Settings} {n tcpNow : Nat} {g told : P
   rcases List.mem_append.mp inside with past | now
   · have here := was.resolve_right fun ⟨_, _, none_⟩ => by rw [none_] at past; cases past
     exact (kept d here x past tx more sent).mono (List.subset_append_left ..) (List.subset_append_left ..)
-      (List.subset_append_left ..)
   · obtain ⟨before_, later, split, quiet, -⟩ := syns d dialled
     obtain ⟨_, _, _, _, opened⟩ := quiet.opened
     have rel := there.tcp.1
@@ -61,9 +59,8 @@ theorem DialsSent.step {o : Offsets} {s : Settings} {n tcpNow : Nat} {g told : P
     have onRecord := List.mem_append_left (toHostLog (project later)) opened
     rw [← toHostLog_append, ← TcpLayerTopJoin.project_append, ← split] at onRecord
     rw [medium]
-    exact (went_of_sent reached there ordered ran (Uniq.mem_subLog now) sent
+    exact (went_of_sent reached there saw ordered ran (Uniq.mem_subLog now) sent
       (TcpTop.sent_pair rel onRecord entry sent)).mono (List.subset_append_right ..) (List.subset_append_right ..)
-      (List.subset_append_right ..)
 
 #print axioms DialsSent.step
 

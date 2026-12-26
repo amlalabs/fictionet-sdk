@@ -34,7 +34,7 @@ theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest s
     (lost : ConnectionNow codeOffsets s r d.nm fun _ log => ended (proj (entries log)) = false ∧
       ourSyns (proj (entries log)) ≠ [] ∧ ∀ syn ∈ ourSyns (proj (entries log)),
         (∀ at_ window, ¬ SynOf s.medium g d at_ syn.header.seq.toNat window) ∧
-        ∃ tx, tx.seg = syn ∧ Withheld d.toFlow.pair tx r.tcpEvents r.tcpLog) :
+        ∃ tx, tx.seg = syn ∧ Withheld (tcpNameId d.nm) d.toFlow.pair tx r.tcpLog) :
     NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := sorry
 
 theorem again_due (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)

@@ -2,6 +2,7 @@ import StackProofs.Acceptance.Tells
 import StackProofs.Top.Accept.ReadsOptions
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.UdpNamedLookup
+import StackProofs.Top.Accept.UdpNoTcp
 import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationNative
 
 /-! # The whole-stack statement, `TellsUdp`: the calls that reach no layer
@@ -67,12 +68,6 @@ theorem tellsUdp_error (program : ProgramOf o s before g r) {handle : sockets.Ud
     cases Library.ok_inj (read.symm.trans readOld)
     obtain rfl : e = entry := Option.some.inj (here.symm.trans hereOld)
     exact ⟨rfl, rfl, (program.udps handle).mpr ⟨e, named⟩, (program.udp handle e named).error.symm, rfl⟩
-
-/-- A call on a UDP socket: one `TellsUdp` has an arm for. -/
-def onUdpSocket : ProgramCall → Bool
-  | .udpAdd .. | .udpBind .. | .udpClose .. | .udpOptions .. | .udpSend .. | .udpRoom .. | .udpWritten ..
-  | .udpShown .. | .udpTaken .. | .udpError .. | .udpPermission .. => true
-  | _ => false
 
 /-- A call on no UDP socket, in which UDP's record gained no datagram and no call. -/
 theorem tellsUdp_elsewhere (s : Settings) (r' : Records) (addressing : iface.Addressing) (g told : Program)

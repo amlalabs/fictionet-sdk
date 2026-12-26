@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.QuietSends
 import StackProofs.Top.Accept.SegmentInFrame
 import StackProofs.Top.Accept.StepsWrote
 import StackProofs.Top.Accept.TcpUnits
@@ -10,8 +11,7 @@ A unit that TCP hands down in a call is one of those that IP had in it (`tcp_uni
 the call that wrote it. So its packet is in a frame that the device was given in that very call (`frame_of_unit`).
 
 TCP puts a segment on record that never went too: one that IP refused, and a reset that it owes (`HeldBack`). So a segment
-that a call puts on the record of a connection is in a frame of that call, or TCP asked IP for it and gave no octets, or it
-was held back (`went_of_sent`). -/
+that a call puts on the record of a connection is in a frame of that call, or it was held back (`went_of_sent`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_datagrams (IpSend)
@@ -23,63 +23,53 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-/-- The event puts `seg` on record, and no unit of it went: IP refused it, or it is a reset that TCP owes. -/
-def HeldBack {Message : Type} (seg : Segment) : CallsEv Message → Prop
-  | .connRstOwe _ _ _ _ _ tx _ | .abortOwe _ _ _ tx _ | .keepAliveAbortOwe _ _ _ tx _ | .unsentSeg _ _ tx _ _ _
-  | .pathLimited _ _ _ _ tx _ _ => tx.seg = seg
+/-- The event puts `tx` on the record of `nm`, and no unit of it went: IP refused it, or it is a reset that TCP owes. -/
+def HeldBack {Message : Type} (nm : Nat) (pair : Lookup.Pair HostForm.Address) (tx : Tx) : CallsEv Message → Prop
+  | .connRstOwe _ nm' pair' _ _ tx' _ | .abortOwe _ nm' pair' tx' _ => nm' = nm ∧ pair' = pair ∧ tx' = tx
+  | .keepAliveAbortOwe t nm' pair' tx' _ => nm' = nm ∧ pair' = pair ∧ { tx' with t } = tx
+  | .unsentSeg nm' pair' tx' _ _ lost | .pathLimited nm' pair' _ _ tx' _ lost =>
+    nm' = nm ∧ pair' = pair ∧ tx' = tx ∧ lost = true
   | _ => False
 
-/-- TCP asked IP for a unit between the sockets of `pair` and gave no octets, or it held the segment `tx` back. -/
-def Withheld (pair : Lookup.Pair HostForm.Address) (tx : Tx) (events : List LayerEvSettle) (log : List TcpSettleEv) :
-    Prop :=
-  (∃ request, tcpToAddr request.source = pair.localSocket.address ∧
-    tcpToAddr request.destination = pair.remoteSocket.address ∧ .request request ∈ downs events) ∨
-  ∃ e ∈ project log, HeldBack tx.seg e
+/-- TCP has the segment `tx` of the connection `nm` as sent, and held it back. -/
+def Withheld (nm : Nat) (pair : Lookup.Pair HostForm.Address) (tx : Tx) (log : List TcpSettleEv) : Prop :=
+  ∃ e ∈ project log, HeldBack nm pair tx e
 
-/-- What came of the segment `tx` between the sockets of `pair`, by the frames that went out, what crossed TCP's sides and
-TCP's log: a frame has its unit, or it was withheld. -/
-inductive SegmentWent (medium : fictionet_layer_link.Medium) (pair : Lookup.Pair HostForm.Address) (tx : Tx)
-    (frames : List (List U8)) (events : List LayerEvSettle) (log : List TcpSettleEv) : Prop
+/-- What came of the segment `tx` of `nm` between the sockets of `pair`, by the frames that went out and TCP's log: a
+frame has its unit, or it was withheld. -/
+inductive SegmentWent (medium : fictionet_layer_link.Medium) (nm : Nat) (pair : Lookup.Pair HostForm.Address) (tx : Tx)
+    (frames : List (List U8)) (log : List TcpSettleEv) : Prop
   | framed {frame : List U8} (wrote : frame ∈ frames) {request : IpSend U32 Unit} {octets : List U8}
       (unit : UnitOf pair request octets tx.bytes) (carries : CarriesUnit medium request octets frame)
-  | withheld (why : Withheld pair tx events log)
+  | withheld (why : Withheld nm pair tx log)
 
-/-- It stays so when more goes out, crosses and is logged. -/
-theorem SegmentWent.mono {medium : fictionet_layer_link.Medium} {pair : Lookup.Pair HostForm.Address} {tx : Tx}
-    {frames frames' : List (List U8)} {events events' : List LayerEvSettle} {log log' : List TcpSettleEv}
-    (went : SegmentWent medium pair tx frames events log) (more : frames ⊆ frames') (crossed : events ⊆ events')
-    (logged : log ⊆ log') : SegmentWent medium pair tx frames' events' log' := by
+/-- It stays so when more goes out and is logged. -/
+theorem SegmentWent.mono {medium : fictionet_layer_link.Medium} {nm : Nat} {pair : Lookup.Pair HostForm.Address}
+    {tx : Tx} {frames frames' : List (List U8)} {log log' : List TcpSettleEv} (went : SegmentWent medium nm pair tx frames log)
+    (more : frames ⊆ frames') (logged : log ⊆ log') : SegmentWent medium nm pair tx frames' log' := by
   cases went with
   | framed wrote unit carries => exact .framed (more wrote) unit carries
   | withheld why =>
-    refine .withheld (why.imp ?_ ?_)
-    · rintro ⟨request, source, destination, asked⟩
-      exact ⟨request, source, destination, List.filterMap_subset _ crossed asked⟩
-    · rintro ⟨e, inside, back⟩
-      obtain ⟨step, among, gives⟩ := List.mem_flatMap.mp inside
-      exact ⟨e, List.mem_flatMap.mpr ⟨step, logged among, gives⟩, back⟩
+    obtain ⟨e, inside, back⟩ := why
+    obtain ⟨step, among, gives⟩ := List.mem_flatMap.mp inside
+    exact .withheld ⟨e, List.mem_flatMap.mpr ⟨step, logged among, gives⟩, back⟩
 
-/-- The step that put a segment on record gave it to IP, or held it back. -/
-private theorem down_of_sent {Message : Type} {log : List (CallsEv Message)} {nm : Nat} {x : Tagged Message} {tx : Tx}
+/-- The step that put a segment on record is the one that sent it, or held it back. -/
+private theorem sent_or_held {Message : Type} {log : List (CallsEv Message)} {nm : Nat} {x : Tagged Message} {tx : Tx}
     {more : SendMore} {pair : Lookup.Pair HostForm.Address} (entry : .conn nm x ∈ toHostLog log)
     (sent : x.ev = .entry (.sent tx more)) (named : x.pair = some pair) :
-    .conn pair.localSocket.address pair.remoteSocket.address (.segment tx.bytes tx.ect tx.dontFragment more) ∈
-      log.flatMap CallsEv.down ∨ ∃ e ∈ log, HeldBack tx.seg e := by
+    .host (.conn nm x) ∈ log ∨ ∃ e ∈ log, HeldBack nm pair tx e := by
   induction log with
   | nil => cases entry
   | cons e rest ih =>
     by_cases later : .conn nm x ∈ toHostLog rest
-    · exact (ih later).imp (fun gave => by rw [List.flatMap_cons]; exact List.mem_append_right _ gave)
-        fun ⟨e, mem, held⟩ => ⟨e, List.mem_cons_of_mem _ mem, held⟩
-    rw [List.flatMap_cons]
+    · exact (ih later).imp (.tail _) fun ⟨e, mem, held⟩ => ⟨e, .tail _ mem, held⟩
     obtain ⟨_, _, ev⟩ := x
     cases sent; cases named
     cases e with
-    | host e =>
-      obtain rfl := (List.mem_cons.mp entry).resolve_right later
-      exact .inl (List.mem_append_left _ (List.mem_singleton_self _))
+    | host e => obtain rfl := (List.mem_cons.mp entry).resolve_right later; exact .inl (.head _)
     | _ =>
-      refine .inr ⟨_, List.mem_cons_self, ?_⟩
+      refine .inr ⟨_, .head _, ?_⟩
       simp only [toHostLog, List.mem_cons, List.mem_append, later, or_false, HostEv.conn.injEq, reduceCtorEq] at entry
       all_goals grind [HeldBack]
 
@@ -112,31 +102,23 @@ theorem frame_of_unit (reached : PublicReached p before m) (there : PublicReache
 
 /-- **What came of a segment that a call put on the record of a connection.** -/
 theorem went_of_sent (reached : PublicReached p before m) (there : PublicReached p after next)
-    (ordered : call.Ordered m next seen entries calls) (ran : RunStepOf call step) {nm : Nat}
+    (saw : call.Saw m next seen) (ordered : call.Ordered m next seen entries calls) (ran : RunStepOf call step) {nm : Nat}
     {x : Tagged fictionet_interface_datagrams.IcmpMessage} {tx : Tx} {more : SendMore}
     {pair : Lookup.Pair HostForm.Address}
     (entry : .conn nm x ∈ toHostLog (project (PublicObservation.tcpSteps seen)))
     (sent : x.ev = .entry (.sent tx more)) (ends : x.pair = some pair) :
-    SegmentWent m.base.medium pair tx step.wrote (PublicObservation.tcps seen) (PublicObservation.tcpSteps seen) := by
-  have kept := there.crossed.tcp
-  rw [ordered.valid.follows.base, ordered.valid.follows.tcpLog, ordered.valid.follows.tcpEvents] at kept
-  rcases down_of_sent entry sent ends with gave | back
-  · have down := List.mem_flatMap.mpr <| show ∃ e ∈ PublicObservation.tcpSteps seen, _ ∈
-        (TcpLayerTopJoin.openResolutionFormWithSettle m.base.tcpCfg m.base.mtu m.base.tcpKey m.base.cookieKey).down e by
-      obtain ⟨c, inside, gives⟩ := List.mem_flatMap.mp gave
-      obtain ⟨e, step, is⟩ := List.mem_flatMap.mp inside
-      refine ⟨e, step, ?_⟩
-      cases e <;> simp only [TcpSettleEv.toBase, List.mem_singleton, List.not_mem_nil] at is
-      · subst is; exact gives
-      · subst is; cases gives
-    obtain ⟨item, crossed, read⟩ := LinkMtu.forall₂_mem_left (reached.crossed.tcp.step kept).2.2.2.flip down
-    rcases item with ⟨request, octets⟩ | _ | request
-    · obtain ⟨source, destination, protocol, -, -, -, -, -, octets⟩ := read
+    SegmentWent m.base.medium nm pair tx step.wrote (PublicObservation.tcpSteps seen) := by
+  rcases sent_or_held entry sent ends with here | back
+  · obtain ⟨_, _, ev⟩ := x
+    cases sent; cases ends
+    cases polls : call.isPoll with
+    | false => exact nomatch saw.onlyAborts polls _ here
+    | true =>
+      obtain ⟨request, octets, crossed, source, destination, protocol, -, -, -, -, -, octets⟩ :=
+        (saw.poll_kept polls).1.placed.gave _ here _ (List.mem_singleton_self _)
       obtain ⟨frame, wrote, carries⟩ := frame_of_unit reached there ordered ran crossed
       exact .framed wrote ⟨protocol, source, destination, octets⟩ carries
-    · exact read.elim
-    · exact .withheld (.inl ⟨request, read.1, read.2.1, crossed⟩)
-  · exact .withheld (.inr back)
+  · exact .withheld back
 
 #print axioms went_of_sent
 

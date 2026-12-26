@@ -1,15 +1,15 @@
 import LinkLayer.Top.Form.Replies
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.InForceCalls
-import StackProofs.Top.Accept.KeepsUdpRan
-import StackProofs.Top.Accept.QuietSettings
+import StackProofs.Top.Accept.QuietSends
 import StackProofs.Top.Accept.RefusedOwn
 import StackProofs.Top.Accept.RefusedSource
 
 /-! # Every call keeps the cause of a segment lost below
 
-Only a poll sends (`refuses_none`). Link refuses an IPv4 hop for a local network error while it holds it back after a
-failed lookup, and when it has no address; but then IP has none, and asks nothing for TCP (`asked_with_address`). -/
+Only a poll sends (`PublicCall.Saw.onlyAborts`). Link refuses an IPv4 hop for a local network error while it holds it
+back after a failed lookup, and when it has no address; but then IP has none, and asks nothing for TCP
+(`asked_with_address`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -157,26 +157,6 @@ private theorem refused_in_poll (c : CallRan o s n call m next seen entries call
     exact (List.mem_append.mp here).elim (c.stood.with_.made.refused why frame)
       (run_refusedOwn reached c.ordered.valid c.there items why frame)
 
-/-- **Only a poll has a segment put off or lost.** -/
-private theorem refuses_none (saw : call.Saw m next seen) (noPoll : call.isPoll = false) (nm : Nat)
-    (pair : Lookup.Pair HostForm.Address) (tx : TcpProtoSpec.Tx) (more : Bool)
-    (why : TcpProtoSpec.LowerRefusal) (lost : Bool) :
-    .unsentSeg nm pair tx more why lost ∉ project (PublicObservation.tcpSteps seen) := by
-  have silent (none_ : PublicObservation.tcpSteps seen = []) :
-      .unsentSeg nm pair tx more why lost ∉ project (PublicObservation.tcpSteps seen) := by
-    rw [none_]; exact List.not_mem_nil
-  have whole := saw
-  cases saw with
-  | nothing | receiveLimit => exact silent rfl
-  | poll _ polls => cases noPoll.symm.trans polls
-  | tcp _ calls _ steps _ _ onRecord =>
-    rw [tcpRanSeen_tcpSteps]
-    exact fun here => nomatch onRecord.sends _ here
-  | udp _ _ _ named | made _ _ _ _ named =>
-    exact silent (whole.udp_noTcp (by cases call <;> first | rfl | exact (named : False).elim)).1
-  | setting _ _ _ _ named =>
-    exact silent (quiet_of_saw (by cases call <;> first | rfl | exact (named : False).elim) whole).tcpSteps
-
 /-- **Every call keeps it.** -/
 theorem CallRan.lostPlaced (c : CallRan o s n call m next seen entries calls items g r step) (placed : LostPlaced s r) :
     LostPlaced s (r.and (recordsSeen seen items)) := by
@@ -187,7 +167,7 @@ theorem CallRan.lostPlaced (c : CallRan o s n call m next seen entries calls ite
   · obtain ⟨hop, ⟨e, there, asked⟩, cooled⟩ := placed nm pair tx more old
     exact ⟨hop, ⟨e, List.mem_append_left _ there, asked⟩, fun v4 => (cooled v4).more _⟩
   cases polls : call.isPoll with
-  | false => exact (refuses_none c.saw polls _ _ _ _ _ _ new).elim
+  | false => exact nomatch c.saw.onlyAborts polls _ new
   | true =>
     obtain ⟨kept, -⟩ := c.saw.poll_kept polls
     obtain ⟨hop, ip, link⟩ := kept.placed.refused nm pair tx more true new

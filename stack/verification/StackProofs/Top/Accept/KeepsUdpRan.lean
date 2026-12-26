@@ -22,27 +22,6 @@ variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Setting
   {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)} {items : List UdpItem} {g told : Program}
   {r : Records} {step : Step} {tcpNow : Nat}
 
-/-- **A call on the UDP table shows nothing of TCP.** -/
-theorem _root_.StackGlue.Poll.PublicCall.Saw.udp_noTcp (saw : call.Saw m next seen)
-    (on : onUdpSocket (shownBy call) = true) :
-    PublicObservation.tcpSteps seen = [] ∧ PublicObservation.tcps seen = [] := by
-  have noPoll : call.isPoll = false := by cases call <;> first | rfl | exact nomatch on
-  have ran (run items) : PublicObservation.tcpSteps (udpRanSeen (p := p) run items) = [] ∧
-      PublicObservation.tcps (udpRanSeen (p := p) run items) = [] := by
-    obtain ⟨-, -, -, -, log, events, -⟩ := udpRan_seen_others (p := p) run items
-    exact ⟨log, events⟩
-  rcases saw.cases noPoll with ⟨_, rfl, _⟩ | ⟨_, _, named, _⟩ | ⟨record, named, _, rfl⟩ | set | made
-  · exact ⟨rfl, rfl⟩
-  · cases call <;> first | exact (named : False).elim | exact nomatch on
-  · cases record <;> exact ran _ _
-  · cases call <;> first | exact (set : False).elim | exact nomatch on
-  · rcases made.step with ⟨_, _, _, _, _, _, _, ⟨-, -, -, steps, tcps, -⟩, step, rfl⟩ | ⟨_, run, added, _, _, _, _, _, rfl⟩
-    · obtain ⟨-, run, items, rfl⟩ := step.udpRan
-      rw [PublicObservation.tcpSteps_append, PublicObservation.tcps_append, steps, tcps]
-      exact ran run items
-    · obtain ⟨-, -, -, -, log, events, -⟩ := udpSendSeen_others (p := p) run added
-      exact ⟨log, events⟩
-
 /-- The calls on the UDP table whose record is one of UDP's own: `add_udp`, whose record is empty, and those it has with
 their answers, `bind`, `close`, a RECEIVE, and the two of the permission. -/
 def onUdpRecord : ProgramCall → Bool

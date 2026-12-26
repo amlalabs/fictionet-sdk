@@ -32,7 +32,7 @@ theorem lost_text (stood : Stood codeOffsets s n state m g r) (rest : AtRest sta
       tx ∈ txs (proj (entries log)))
     (first : tx.seg.data ≠ [] ∧ tx.seg.data <+: tcpOcts (g.gave d.handle))
     (lost : ∀ data ∈ g.sent.drop d.sent, ¬ CarriesFirst s.medium data.2 d.toFlow tx.seg.header.seq.toNat (g.gave d.handle))
-    (withheld : Withheld d.toFlow.pair tx r.tcpEvents r.tcpLog) :
+    (withheld : Withheld (tcpNameId d.nm) d.toFlow.pair tx r.tcpLog) :
     Stopped codeOffsets s r clock d ∨ Unsent codeOffsets s r g False state.ifaceState.cx.addressing clock d := sorry
 
 end StackAccept.FinalOpen
