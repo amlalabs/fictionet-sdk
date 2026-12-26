@@ -2,6 +2,7 @@ import RfcFormLinkCalls.Routers
 import LinkLayer.Effect.New
 import LinkLayer.Lemmas.Nd.NowRs
 import LinkLayer.Inv.State.Invariant
+import LinkLayer.Inv.State.CleanAt
 import LinkLayer.Inv.State.Quiet
 import LinkLayer.Inv.State.NsLate
 import LinkLayer.Inv.State.Memory
@@ -12,6 +13,7 @@ import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Own
 import LinkLayer.Record.Clause.Station
 import LinkLayer.Effect.Constants
+import LinkLayer.Top.Deps.Crossed
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -28,6 +30,7 @@ This file: `linkTakes_macro_eq`, `linkApi_macro_eq`, `linkCfg_macro_eq`, `linkRe
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp
+open LinkLayerForm (LinkCrossed)
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
@@ -524,15 +527,7 @@ theorem forall₂_append {α β : Type} {R : α → β → Prop} {a₁ a₂ : Li
 /-- `Kept` preservation across appending events `es` and crossed items `xs`. -/
 theorem kept_extend {c : _root_.Link.Calls.Config}
     {l es : List _root_.Link.Calls.Ev} {q q' : _root_.Link.Calls.State}
-    {h xs : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-      (fictionet_interface_packets.ToIp (Slice U8))
-      (fictionet_interface_packets.Frame U32)
-      fictionet_interface_packets.Taken
-      fictionet_interface_frames.Device
-      fictionet_interface_frames.Device
-      fictionet_interface_packets.LinkCall
-      fictionet_interface_packets.LinkAnswer
-      fictionet_interface_datagrams.SendRefusal)}
+    {h xs : LinkCrossed}
     (hrun : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
     (hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
@@ -557,39 +552,9 @@ theorem kept_extend {c : _root_.Link.Calls.Config}
         simp only [Machines.Calls.downs, Machines.Rfc.madeDown, List.filterMap_append, List.flatMap_append]
         exact forall₂_append hkept.down hd }
 
-private def CleanWith (c : _root_.Link.Calls.Config) (s : ArrayLink)
-    (q : _root_.Link.Calls.State) (late : Prop) : Prop :=
-  q.nd.missedDeadline = false ∧
-  ¬ late ∧
-  ∃ live, q.nd.owedNa.Perm live ∧
-    List.Forall₂ (NdNaRel c q s.address)
-      (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live
-
-/-- The state inside a call, with waiting solicitations included in the lateness check. -/
-def CleanAt (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
-    (t : Nat) : Prop :=
-  CleanWith c s q (Late c q.nd t)
-
-/-- The state at a call boundary, where only work that is overdue is counted. -/
-def SettledAt (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
-    (t : Nat) : Prop :=
-  CleanWith c s q (q.nd.Overdue c t)
-
-theorem CleanAt.settled {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {t : Nat} (clean : CleanAt c s q t) : SettledAt c s q t :=
-  ⟨clean.1, fun overdue => clean.2.1 (.of_overdue overdue), clean.2.2⟩
-
 /-- Body of `TopRel` for a concrete model state `q`. -/
 structure TopRelBody (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link.Calls.Ev)
-    (h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-      (fictionet_interface_packets.ToIp (Slice U8))
-      (fictionet_interface_packets.Frame U32)
-      fictionet_interface_packets.Taken
-      fictionet_interface_frames.Device
-      fictionet_interface_frames.Device
-      fictionet_interface_packets.LinkCall
-      fictionet_interface_packets.LinkAnswer
-      fictionet_interface_datagrams.SendRefusal))
+    (h : LinkCrossed)
     (q : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
     (_root_.Link.Calls.Step c) l q
@@ -612,15 +577,7 @@ Includes `SolicitAtInv s` and `∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.st
 so that untimed `header` `.Never .LocalNetwork` holds at every `now : U64` without emitting
 timed flushes. -/
 def TopRel (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link.Calls.Ev)
-    (h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-      (fictionet_interface_packets.ToIp (Slice U8))
-      (fictionet_interface_packets.Frame U32)
-      fictionet_interface_packets.Taken
-      fictionet_interface_frames.Device
-      fictionet_interface_frames.Device
-      fictionet_interface_packets.LinkCall
-      fictionet_interface_packets.LinkAnswer
-      fictionet_interface_datagrams.SendRefusal)) : Prop :=
+    (h : LinkCrossed) : Prop :=
   ∃ q : _root_.Link.Calls.State, TopRelBody c s l h q
 
 /-- Lateness is invariant when `missedDeadline` changes. -/
@@ -644,12 +601,12 @@ theorem onTime_of_cleanAt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (fun missed settled live perm related => hclean ⟨missed, settled, live, perm, related⟩)
 
 /-- Any `StateInv` state at `s'.now ≤ t` with `missedDeadline = false` and `¬ Overdue c t`
-automatically has `dropped = []`, hence satisfies `CleanAt c s' q' t`. -/
-theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
+automatically has `dropped = []`, hence satisfies `SettledAt c s' q' t`. -/
+theorem settledAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
     {q' : _root_.Link.Calls.State} {t : Nat}
     (inv' : StateInv c s' q') (hle : s'.now.val ≤ t)
-    (hnm' : q'.nd.missedDeadline = false) (hnod' : ¬ Late c q'.nd t) :
-    CleanAt c s' q' t := by
+    (hnm' : q'.nd.missedDeadline = false) (hnod' : ¬ q'.nd.Overdue c t) :
+    SettledAt c s' q' t := by
   obtain ⟨dropped, live, hperm, hdrop, hlive⟩ := inv'.owed_nd_rel
   have hdnil : dropped = [] := by
     cases hd : dropped with
@@ -669,6 +626,14 @@ theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
           cases hb
   rw [hdnil, List.nil_append] at hperm
   exact ⟨hnm', hnod', live, hperm, hlive⟩
+
+/-- The same inside a call, where nothing is late. -/
+theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
+    {q' : _root_.Link.Calls.State} {t : Nat}
+    (inv' : StateInv c s' q') (hle : s'.now.val ≤ t)
+    (hnm' : q'.nd.missedDeadline = false) (hnod' : ¬ Late c q'.nd t) :
+    CleanAt c s' q' t :=
+  ⟨hnm', hnod', (settledAt_of_not_overdue inv' hle hnm' fun over => hnod' (.of_overdue over)).2.2⟩
 
 /-- `CleanAt` is preserved by advancing the clock from `s.now` to `now'` when `t = now'.val`. -/
 theorem cleanAt_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}

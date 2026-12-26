@@ -165,7 +165,7 @@ theorem rank_wake {s s' : ArrayLink} {now w w' : U64} (g : NhGround s)
         unfold dueFlag at d0
         split at d0 <;> omega
       have dp := due_le_pureNextDue invp
-      have pnp : pureNextDue p = pureNextDue s3 := pureNextDue_congr pnd
+      have pnp : pureNextDue p = pureNextDue s3 := pureNextDue_of_nd pnd
       omega
 
 /-- **`NoHangs.wakes`' strict clause for the Ethernet link.** -/

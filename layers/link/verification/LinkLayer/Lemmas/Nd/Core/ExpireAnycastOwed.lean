@@ -372,7 +372,7 @@ theorem expire_anycast_owed_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   refine ⟨s', es, q', ?_, hruns, hsil, hs'_eq, hs'_len, hkept, hpost_exp,
     fun hnm hno =>
       let ⟨hnm', hno'⟩ := hclean hnm hno
-      ⟨hnm', hno', clean_owedNa_of_not_overdue hinv' hnm' (hs'_now.symm ▸ hno')⟩,
+      ⟨hnm', hno', clean_owedNa_of_not_overdue hinv' hnm' fun over => hno' (.of_overdue (hs'_now ▸ over))⟩,
     hinv'⟩
   exact (LinkEffect.expire_anycast_owed_effect Mem _ _ _).mpr ⟨_, mem_owed_ref _, by rw [hlen8]; exact hloop⟩
 

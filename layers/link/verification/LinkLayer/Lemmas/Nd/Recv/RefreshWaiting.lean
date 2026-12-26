@@ -63,7 +63,7 @@ theorem refresh_waiting (inv : StateInv c s q) :
   | nil =>
     refine ⟨[], q.nd.since, q.nd.missedDeadline, .nil rfl, inv, by simp,
       fun unmarked timely => ⟨unmarked, timely⟩, fun late => .inr ?_⟩
-    apply overdue_of_late_putOff
+    refine overdue_of_late_putOff (t := s.now.val) ?_
     simpa [targets, putOff] using late
   | cons first rest =>
     have held (p : Ip6 × Action) (member : p ∈ first :: rest) : p ∈ q.nd.owedNs ∧ q.nd.AwaitsTest := by

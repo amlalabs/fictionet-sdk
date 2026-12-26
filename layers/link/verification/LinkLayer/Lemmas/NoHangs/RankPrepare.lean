@@ -39,12 +39,11 @@ theorem settle_rank {c : _root_.Link.Calls.Config} {s s1 s2 s3 : ArrayLink}
   have hn1 : s1.now.val = max s.now.val (min now.val (U64.max - 1)) := by rw [← hadv]; exact hval
   obtain ⟨q2, inv2, hn2, r2⟩ : ∃ q2, StateInv c s2 q2 ∧ s2.now = s1.now ∧ nhRank s2 ≤ nhRank s1 := by
     cases settle.timers with
-    | due hge run =>
-      have hdue : s1.due.val ≤ s1.now.val := hge
+    | due _ run =>
       obtain ⟨s2', _, q2, tpost⟩ := timers_spec inv1
       rw [tpost.run, ok.injEq] at run
       subst run
-      exact ⟨q2, tpost.inv, tpost.now_eq, (timers_rank inv1 hdue tpost.run).2.2.2.2⟩
+      exact ⟨q2, tpost.inv, tpost.now_eq, (timers_rank inv1 tpost.run).2.2.2.2⟩
     | early _ => exact ⟨_, inv1, rfl, le_refl _⟩
   obtain ⟨q3, inv3, hn3, r3⟩ : ∃ q3, StateInv c s3 q3 ∧ s3.now = s2.now ∧ nhRank s3 ≤ nhRank s2 := by
     cases settle.prune with

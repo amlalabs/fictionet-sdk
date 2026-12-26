@@ -10,10 +10,7 @@ A lookup the stack puts off gets a turn before a quiet poll ends, or is made rea
 a frame. A full cache can still make a hop wait without a request on the log, as allowed by `NoRequestYet` when its
 conditions hold.
 
-Two known cases remain outside the statement:
-* A frame delivered to a transport can advance IP's clock past a route's end without waking TCP to use the new next hop.
-* A listed IPv6 router with no cache entry can be denied a lookup when all resolution credits are in use. `Full6` excludes
-  listed routers. -/
+A frame delivered to a transport can advance IP's clock past a route's end without waking TCP to use the new next hop. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

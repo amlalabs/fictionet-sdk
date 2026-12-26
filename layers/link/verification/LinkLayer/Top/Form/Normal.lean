@@ -11,18 +11,6 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-/-- Link-to-IP boundary event history type matching `LinkLayerTop.TopRel`. -/
-abbrev LinkCrossed :=
-  List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-    (fictionet_interface_packets.ToIp (Slice U8))
-    (fictionet_interface_packets.Frame U32)
-    fictionet_interface_packets.Taken
-    fictionet_interface_frames.Device
-    fictionet_interface_frames.Device
-    fictionet_interface_packets.LinkCall
-    fictionet_interface_packets.LinkAnswer
-    fictionet_interface_datagrams.SendRefusal)
-
 theorem linkConfigRuns_of_normal {c₀ : _root_.Link.Calls.Config}
     {l : List _root_.Link.Calls.Ev} {q : _root_.Link.Calls.State}
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c₀)

@@ -3,6 +3,7 @@ import NetProofs.Acceptance.WakeTime
 import NetProofs.Acceptance.WakeTimeStart
 import LinkLayer.Top.WakeClock
 import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Top.Glue.PollLowerCrossed
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
 import StackProofs.Top.Glue.PollReturnsConfigure
 import StackProofs.Top.Glue.PollToldIdle
@@ -82,12 +83,13 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
   obtain ⟨u, send, rfl⟩ := ownedUdpSend_run (sent.send _ _ next.stack (by rw [ready.one]; decide)
     (bare_ip_loopback_picks_own ready.one ready.head _) (loopback_send_fits sizes (by decide)))
   exact ⟨_, { iface := { core := next }, sockets := { told with udp := u } }, ⟨[], none⟩, start,
-    .cons (.addUdp (.Ok a) s₁ pair.first) <| .cons (.addUdp (.Ok b) s₂ pair.second) <|
-    .cons (.bindUdp a mintedA ⟨none, 1#u16⟩ (.Ok ()) _ publicA) <|
-    .cons (.bindUdp b mintedB ⟨none, 2#u16⟩ (.Ok ()) _ publicB) <|
-    .cons (.setIpAddrs bareIpLoopbackCidrs true next told (set_ip_addrs_first gives sent.idle.generation ready.generation
-      ((sync_sockets_slow_sized next _ fresh.stack.sizes).trans sent.sync))) <|
-    .cons (.udpSendSlice a mintedA _ _ (.Ok ()) _ send) <| .nil _, rowA, rowB, ready.now, deferred, sent.rows,
+    .cons (.addUdp (.Ok a) s₁ (by exact pair.first)) <| .cons (.addUdp (.Ok b) s₂ (by exact pair.second)) <|
+    .cons (.bindUdp a mintedA ⟨none, 1#u16⟩ (.Ok ()) _ (by exact publicA)) <|
+    .cons (.bindUdp b mintedB ⟨none, 2#u16⟩ (.Ok ()) _ (by exact publicB)) <|
+    .cons (.setIpAddrs bareIpLoopbackCidrs true next told (by
+      exact set_ip_addrs_first gives sent.idle.generation ready.generation
+        ((sync_sockets_slow_sized next _ fresh.stack.sizes).trans sent.sync))) <|
+    .cons (.udpSendSlice a mintedA _ _ (.Ok ()) _ (by exact send)) <| .nil _, rowA, rowB, ready.now, deferred, sent.rows,
     UdpLayerTop.queue_busy sent.view⟩
 
 /-- A network with an address, no socket and nothing to do. -/
@@ -205,16 +207,16 @@ theorem always_refuted : ¬ WakesMeet always := by
         simp only at this
         omega
     have later : n.iface.core.stack.last_now.val < n.iface.core.stack.link_due.val := lower.linkLater
-    obtain ⟨link, linkRun, linkVal⟩ := LinkLayerTop.wake_later StackEffect.Tx.linkMem lower.linkOwed up
-      (by omega) (by omega)
+    have half : n.iface.core.stack.last_now.val < U64.max / 2 := stack_time_half reached.lower.maxTime
+    obtain ⟨link, linkRun, linkVal⟩ := LinkLayerTop.wake_later StackEffect.Tx.linkMem
+      (t := n.iface.core.stack.last_now.val) lower.linkOwed up
+      (by omega) (by omega) (by omega)
     have reasm : n.iface.core.stack.last_now.val < n.iface.core.stack.ip.reasm.earliest.val := lower.reassemblyLater
     have want : n.iface.core.stack.last_now.val < n.iface.core.stack.ip.host.want_wake.val := lower.resolutionLater
     obtain ⟨ip, ipRun, ipVal⟩ := IpLayerTop.wake_later (StackEffect.Tx.ipMem _ _)
       (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) lower.icmpEmpty (by omega) (by omega)
     rw [StackEffect.lower_wake_eq, linkRun, Std.bind_ok, ipRun, Std.bind_ok] at lowerRun
-    split at lowerRun
-    · exact Library.ok_inj lowerRun ▸ (by omega)
-    · exact Library.ok_inj lowerRun ▸ (by omega)
+    split at lowerRun <;> (obtain rfl := Library.ok_inj lowerRun; omega)
   omega
 
 end NetAccept

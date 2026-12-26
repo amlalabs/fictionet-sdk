@@ -7,7 +7,7 @@ import LinkLayer.Effect.ArpKept
 import LinkLayer.Effect.Schedule
 import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.ArpFrame
-import LinkLayer.Top.Deps.Now
+import LinkLayer.Lemmas.Nd.NowRs
 import LinkLayer.Effect.Discovery.GiveUpPlace
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.Apply6
@@ -162,8 +162,11 @@ theorem StepKept.of_cache {a b : ArrayLink} (kept : LinkRecord.Keeps [.ndCache] 
 theorem TimerStep.step_kept {now : U64} {s s' : ArrayLink} (step : TimerStep now s s') : StepKept s s' := by
   cases step with
   | dad _ _ _ run => exact dad_timer_step_kept run
-  | unsendable run => exact unsendable6_step_kept run
-  | neighbour _ _ run => exact neighbour_timer_step_kept run
+  | neighbour _ _ timer run =>
+    refine .trans ?_ (unsendable6_step_kept run)
+    rcases timer with rfl | timer
+    · exact .refl _
+    · exact neighbour_timer_step_kept timer
   | router _ _ _ _ drop run => exact (routers_changed_step_kept run).after (by rw [drop_router_frame Mem drop]; rfl)
   | due => exact .kept rfl
 

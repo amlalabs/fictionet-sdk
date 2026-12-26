@@ -26,11 +26,10 @@ theorem pull_rank {c : _root_.Link.Calls.Config} {y y' : ArrayLink} {q : _root_.
   obtain ⟨qz, invz, rz⟩ : ∃ qz, StateInv c z qz ∧ nhRank z ≤ nhRank y := by
     by_cases hge : y.now ≥ y.due
     · rw [ite_eq_left hge] at hz
-      have hdue : y.due.val ≤ y.now.val := hge
       obtain ⟨z', _, qz, tpost⟩ := timers_spec inv
       rw [tpost.run, ok.injEq] at hz
       subst hz
-      exact ⟨qz, tpost.inv, (timers_rank inv hdue tpost.run).2.2.2.2⟩
+      exact ⟨qz, tpost.inv, (timers_rank inv tpost.run).2.2.2.2⟩
     · rw [ite_eq_right hge, ok.injEq] at hz
       subst hz
       exact ⟨q, inv, le_refl _⟩
