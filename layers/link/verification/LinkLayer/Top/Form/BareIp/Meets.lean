@@ -485,8 +485,8 @@ theorem bareIpConfig_call {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
           { q1.nd with failedUntil := fun x => if x = ip6Of cf.neighbor then none else q1.nd.failedUntil x } := by
         have hm := inv1.nd_not_missed; have hns := inv1.nd_owedNs_nil
         unfold _root_.Link.Calls.NdState.setObservedEntry _root_.Link.Calls.NdState.setEntry
-        simp only [hcache, Option.map_none, ne_eq, not_true_eq_false, decide_false, Bool.or_self,
-          Bool.false_eq_true, and_false, ↓reduceIte, hns, List.filter_nil]
+        simp only [hcache, Option.map_none, Option.isNone_none, ne_eq, not_true_eq_false, decide_false, Bool.or_self,
+          Bool.false_and, Bool.false_eq_true, and_false, ↓reduceIte, hns, List.filter_nil]
         cases hnd : q1.nd; simp only [hnd] at hcache hm hns; subst hm hns
         congr 1; funext x; split_ifs with hx
         · subst hx; exact hcache.symm

@@ -411,6 +411,12 @@ theorem commute_evict_before_setObserved {c : _root_.Link.Calls.Config}
     · simp [hne_s]
     · rw [List.filter_filter, List.filter_filter]
       exact List.filter_congr fun _ _ => Bool.and_comm _ _
+    · funext x
+      by_cases hx1 : x = src
+      · subst hx1; simp [hne_s, hne]
+      · by_cases hx2 : x = v
+        · subst hx2; simp [hne, hne_s]
+        · simp [hx1, hx2]
   have hcomm_fu : ∀ (vars' : _root_.Link.Nd.Host.Variables) (routers' : _root_.Link.Nd.Ip6 → Option Nat) (places' : List (Option _root_.Link.Nd.Ip6))
       (dest' : _root_.Link.Nd.Host.DestinationCache) (ras' : List Nat) (rca' : Nat)
       (owedUp' : List _root_.Link.Calls.Up) (m_nd : Bool),

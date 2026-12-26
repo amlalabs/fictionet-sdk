@@ -31,7 +31,7 @@ private theorem of_kind {config : memory.Config} {arenas : ArrayArenas} {medium 
       Limited shipped Rel ∧ Unwraps shipped medium Rel ∧
       Reads shipped medium mtu (configOf config arenas medium address sources mtu) Rel ∧
       Sends shipped medium (configOf config arenas medium address sources mtu) Rel ∧
-      Settings shipped config medium mtu Rel Ahead := by
+      Settings (configOf config arenas medium address sources mtu) shipped config medium mtu Rel Ahead := by
   cases LinkEffect.link_new_to_run Mem _ _ _ _ _ _ _ made with
   | created laid fit _ _ _ _ _ _ _ _ _ fields =>
     have open_ : unboundedReceive s₀ = s₀ := by
