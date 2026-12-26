@@ -18,7 +18,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private def host : HostConfig := hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [⟨0x0a000001#u32, 24#u8⟩] [] [] []
+private def host : HostConfig := hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [⟨0x0a000001#u32, 24#u8⟩] ⟨[], []⟩ [] []
 private def takes : TakenAddress := { v4 := some 0xc6336407#u32 }
 private def far : U32 := 0xc0000201#u32
 private def row (router : U32) : routes.Route4 := ⟨0xc0000200#u32, 24#u8, router, 1000#u64⟩
