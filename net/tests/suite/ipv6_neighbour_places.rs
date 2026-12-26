@@ -228,6 +228,21 @@ fn an_echo_reply_to_a_ninth_neighbour_waits_for_a_place() {
         assert!(!link.poll(ms).contains(&Sent::Lookup(19)), "at {ms}");
         let next = link.net.poll_at(Instant::from_millis(ms));
         assert_eq!(next, Some(Instant::from_millis(ms + 1000)), "at {ms}");
+
+        let now = Instant::from_micros(ms * 1000 + 237);
+        let wake = link.net.poll_at(now);
+        assert!(
+            wake.is_some_and(|at| at < Instant::from_millis(ms + 1001)),
+            "{now:?}: {wake:?}"
+        );
+
+        let before = Instant::from_micros((ms + 1000) * 1000 - 1);
+        link.net.poll(before, &mut link.port);
+        assert!(
+            !frames(&mut link.wire)
+                .iter()
+                .any(|f| read(f) == Some(Sent::Lookup(19)))
+        );
     }
     assert_eq!(link.poll(8000), [Sent::Lookup(19)]);
 }
