@@ -156,6 +156,20 @@ inductive TcpRetryOps
       (socketsEq : set' = { set with tcp := { set.tcp with host := afterTcp } })
       (netWrite : TransportRetryNetworkWrite s.stack s'.stack) :
       TcpRetryOps driver tcp udp false s s' ts dev dev' set set'
+  | ethLookupPutOff {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+      {set set' : Sockets} {unit : layer.Header (IpSend U32 Unit)}
+      {offered marked afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {token : Option U64}
+      (tcpPrep : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now =
+        ok (some unit, offered))
+      (recorded : (match (generalizing := false) token with
+        | none => ok offered
+        | some hop => (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).waiting_for_v6 offered hop) = ok marked)
+      (tcpDefer : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).deferred marked s.stack.last_now = ok afterTcp)
+      (ifaceEq : s' = { s with stack := lookupWaitState { s.stack with lookups := .PutOff } .Second })
+      (devEq : dev' = dev) (txTrace : TxDeviceTrace driver ts dev [] dev')
+      (socketsEq : set' = { set with tcp := { set.tcp with host := afterTcp } })
+      (netWrite : TransportRetryNetworkWrite s.stack s'.stack) :
+      TcpRetryOps driver tcp udp false s s' ts dev dev' set set'
   | ethLinkRefused {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
       {set set' : Sockets} {unit : layer.Header (IpSend U32 Unit)}
       {offered afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {ipHdr : layer.Header (Frame U32)}
@@ -246,14 +260,20 @@ theorem tcp_eth_step_retry_operations
       obtain ⟨hCarried, hIpReady⟩ := tx_ip_header_inv ((StackEffect.Tx.tx_ip_header_turn _ .First _).trans hTxHdr)
       obtain ⟨rfl, hLinkPrep⟩ := link_send_to_later hSendTo
       have hLinkHdr := (LinkEffect.send_to_header linkMem s.stack.link _ .Later s.stack.link hLinkPrep).2
-      obtain ⟨linkWaiting, token, marked, hLinkWant, hResolving, hRec, hTcpDefer, hStEq⟩ :=
+      obtain ⟨asked, token, marked, asks, hResolving, hRec, hTcpDefer, hStEq⟩ :=
         tcp_defer_eth_operations hDeferEth.run
-      have hIfaceEq : s' = { s with stack := { s.stack with
-          link := linkWaiting, turn := .Second,
-          link_due := if linkWaiting.due < linkWaiting.arp_due then linkWaiting.due else linkWaiting.arp_due } } := by
-        rw [← hIface, hStEq]
-      exact .ethLinkWait hTcpPrep hCarried hIpReady hSendTo hLinkPrep hLinkHdr
-        hLinkWant hResolving hRec hTcpDefer hIfaceEq hDev' hTx hSet.symm hNet
+      rcases ask_lookup_wait .Second hLinkPrep asks with ⟨hLinkWant, written⟩ | ⟨written, _⟩
+      · have hIfaceEq : s' = { s with stack := { s.stack with
+            link := asked.link, turn := .Second,
+            link_due := if asked.link.due < asked.link.arp_due then asked.link.due else asked.link.arp_due } } := by
+          rw [← hIface, hStEq, written]
+          rfl
+        exact .ethLinkWait hTcpPrep hCarried hIpReady hSendTo hLinkPrep hLinkHdr
+          hLinkWant hResolving hRec hTcpDefer hIfaceEq hDev' hTx hSet.symm hNet
+      · have hIfaceEq : s' = { s with stack := lookupWaitState { s.stack with lookups := .PutOff } .Second } := by
+          rw [← hIface, hStEq, written]
+          rfl
+        exact .ethLookupPutOff hTcpPrep hRec hTcpDefer hIfaceEq hDev' hTx hSet.symm hNet
     | refused hTcpPrep hTxHdr hSendTo hMap hUnsent =>
       obtain ⟨hCarried, hIpReady⟩ := tx_ip_header_inv ((StackEffect.Tx.tx_ip_header_turn _ .First _).trans hTxHdr)
       obtain ⟨rfl, hLinkPrep⟩ := link_send_to_never hSendTo
@@ -296,6 +316,17 @@ inductive TcpRetryNetworkOps
         | some hop => (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).waiting_for_v6 offered hop) = ok marked)
       (tcpDefer : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).deferred marked s.stack.last_now = ok afterTcp)
       (turnEq : s'.stack.turn = .Second)
+      (socketsEq : set' = { set with tcp := { set.tcp with host := afterTcp } }) :
+      TcpRetryNetworkOps tcp s s' set set' netPending
+  | lookupPutOff {unit : layer.Header (IpSend U32 Unit)}
+      {offered marked afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {token : Option U64}
+      (tcpPrep : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now =
+        ok (some unit, offered))
+      (recorded : (match (generalizing := false) token with
+        | none => ok offered
+        | some hop => (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).waiting_for_v6 offered hop) = ok marked)
+      (tcpDefer : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).deferred marked s.stack.last_now = ok afterTcp)
+      (stack : s'.stack = lookupWaitState { s.stack with lookups := .PutOff } .Second)
       (socketsEq : set' = { set with tcp := { set.tcp with host := afterTcp } }) :
       TcpRetryNetworkOps tcp s s' set set' netPending
   | refused {unit : layer.Header (IpSend U32 Unit)}
@@ -404,6 +435,8 @@ theorem tcp_retry_network_operations
         ok (token, ⟨linkWaiting, s.stack.ip, netPending⟩)
       rw [hResolving, bind_ok]; rfl
     rw [hIfaceEq]; exact .deferred hTcpPrep hNetHdr hNetWant hNetRes hRec hTcpDefer rfl hSetEq
+  | ethLookupPutOff prep recorded deferred iface _ _ sockets _ =>
+    exact .lookupPutOff prep recorded deferred (congrArg (·.stack) iface) sockets
   | @ethLinkRefused _ _ _ _ _ _ _ unit _ _ ipHdr why sr hTcpPrep _ hIpReady _ _ hLinkHdr
       hMap hTcpUnsent hIfaceEq _ _ hSetEq _ =>
     have hFits : ipHdr.len.val ≤ U32.max := ipHeaderBound rfl unit.requested ipHdr hIpReady
@@ -448,6 +481,8 @@ theorem tcp_step_retry_frame_and_handoff_state
   | familyDisabled hPrep _ _ _ _ _ _ hIface hDev hTx hSet hNet =>
     subst hIface hDev hSet; exact ⟨hNet, rfl, hTx, rfl, rfl, rfl, rfl, rfl, hReady, ⟨_, _, hPrep⟩⟩
   | ethLinkWait hPrep _ _ _ _ _ _ _ _ _ hIface hDev hTx hSet hNet =>
+    subst hIface hDev hSet; exact ⟨hNet, rfl, hTx, rfl, rfl, rfl, rfl, rfl, hReady, ⟨_, _, hPrep⟩⟩
+  | ethLookupPutOff hPrep _ _ hIface hDev hTx hSet hNet =>
     subst hIface hDev hSet; exact ⟨hNet, rfl, hTx, rfl, rfl, rfl, rfl, rfl, hReady, ⟨_, _, hPrep⟩⟩
   | ethLinkRefused hPrep _ _ _ _ _ _ _ hIface hDev hTx hSet hNet =>
     subst hIface hDev hSet; exact ⟨hNet, rfl, hTx, rfl, rfl, rfl, rfl, rfl, hReady, ⟨_, _, hPrep⟩⟩
