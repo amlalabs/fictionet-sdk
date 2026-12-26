@@ -23,6 +23,11 @@ open StackGlue.Poll
 
 variable {p : PublicProfile}
 
+/-- A time of the interface is one of the stack, and it is not never. -/
+theorem time_of_ms (clock : Int) : ∃ t : U64, t.val = msOf clock ∧ t.val < U64.max := by
+  have small : msOf clock < U64.max := by unfold msOf; scalar_tac
+  exact ⟨U64.ofNatCore (msOf clock) (by scalar_tac), by simpa using small⟩
+
 /-- The wake the stack selects is never or past `t` milliseconds, and the stack's clock is not past `t`. -/
 structure AtRest (state : p.State) (t : Nat) : Prop where
   clock : state.ifaceState.stack.last_now.val ≤ t
