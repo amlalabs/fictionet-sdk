@@ -60,7 +60,7 @@ theorem apply6_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
     cases rest with
     | absent _ | full _ _ _ => exact routerStep
     | forget _ forgotten => exact routerStep.trans (forget6_step_kept forgotten)
-    | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact routerStep.trans (give_up_place_step_kept giveUp)
+    | evictRefused _ _ _ _ _ _ _ _ giveUp => exact routerStep.trans (give_up_place_step_kept giveUp)
     | fresh _ _ _ _ place | update _ place =>
       exact (routerStep.trans (evictionKept place.evict)).trans (finish_apply6_step_kept place.finish).after
 

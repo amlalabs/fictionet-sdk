@@ -76,7 +76,6 @@ private theorem sending6_stale_helper {c : _root_.Link.Calls.Config}
         have live := live_of_not_incomplete hinv_qd hrow.1 valid (by rw [hrc]; decide)
         intro row member same
         exact cacheRow_failure_due hinv_qd hnb valid (by simp [live]) row member (same.trans hrow.2.symm))
-      (fun en proposal incomplete => by simp [after1] at proposal; subst en; cases incomplete)
   have hruns_post := hruns_post.resolve_right (fun refused => refused.fresh nb hrow.1 hrow.2)
   have hnud_rfc : _root_.Link.Nd.Host.nudStep (some (readEntry nb.entry)) (.send (readEntry nb.entry).isRouter) =
       (some (readEntry { nb.entry with reach := .Delay }), []) := by
@@ -934,7 +933,7 @@ theorem neighbour_timer_failed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
     apply6_spec inv n.address none nd.NO_ACTIONS discovery.Confirmed.No m hm hnz hn_nm
       (fun _ h => by cases h) ⟨by simp [LinkEffect.no_actions_eq], by simp [LinkEffect.no_actions_eq]⟩
       (fun _ h => by cases h) (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
-      (fun _ h => by cases h) (fun _ h => by cases h) false (fun _ => cacheRow_failure_due inv hn hnz (fun _ => hdue)) (by simp)
+      (fun _ h => by cases h) (fun _ h => by cases h) false (fun _ => cacheRow_failure_due inv hn hnz (fun _ => hdue))
   have hruns := hruns.resolve_right Apply6Refusal.no_proposal
   have hnt : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
     unfold discovery.Link.neighbour_timer

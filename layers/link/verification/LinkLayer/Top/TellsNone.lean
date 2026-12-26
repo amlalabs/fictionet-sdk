@@ -179,7 +179,7 @@ theorem apply6 {address : U128} {entry : Option nd.Entry} {actions : nd.Actions}
     cases rest with
     | absent | full => exact routers
     | forget _ forgotten => exact routers.trans (forget6 forgotten)
-    | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact routers.trans (give_up_place giveUp)
+    | evictRefused _ _ _ _ _ _ _ _ giveUp => exact routers.trans (give_up_place giveUp)
     | fresh _ _ _ _ place | update _ place =>
       have finished := of_keeps (finish_apply6_step_kept place.finish) (finish_apply6_keeps_parts Mem place.finish)
       exact (routers.trans (evicted place.evict)).trans finished.after

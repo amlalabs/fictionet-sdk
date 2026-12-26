@@ -789,27 +789,11 @@ again on the next sweep. -/
 theorem fail_resolution6_full (s : ArrayLink) (now : U64) (address : U128)
     (hfull : ¬ s.owed_up_len.val < 32) :
     discovery.Link.fail_resolution6 Mem s now address = ok s := by
-  obtain ⟨idx, placed⟩ := place_spec s.nd address
-  unfold discovery.Link.fail_resolution6
-  rw [placed.run, Std.bind_ok, cache_len_eq, Std.bind_ok]
-  have blocked : ¬ s.owed_up_len < 32#usize := hfull
-  have unchanged (resolution : U64) :
-      Link.queue_up Mem s (OwedUp.Unreachable address) 32#usize = ok (false, s) :=
-    (LinkEffect.queue_up_effect Mem _ _ _ _ _).mpr (.full (Nat.le_of_not_lt blocked))
-  by_cases found : idx < 8#usize
-  · rw [ite_eq_left found]
-    have fits : idx.val < s.nd.cache.to_slice.val.length := by
-      rw [Array.val_to_slice, cache_len_8]
-      exact found
-    obtain ⟨entry, read, _⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.nd.cache.to_slice idx fits)
-    simp only [array_as_ref_eq, Std.bind_ok, read, uncurry_apply_pair]
-    rw [up_capacity_spec, Std.bind_ok, unchanged, Std.bind_ok, uncurry_apply_pair]
-    rfl
-  · rw [ite_eq_right found]
-    simp only [Std.bind_ok, uncurry_apply_pair]
-    rw [up_capacity_spec, Std.bind_ok, unchanged, Std.bind_ok, uncurry_apply_pair]
-    rfl
+  obtain ⟨_, placed⟩ := place_spec s.nd address
+  have refused : Link.queue_up Mem s (OwedUp.Unreachable address) 32#usize = ok (false, s) :=
+    (LinkEffect.queue_up_effect Mem _ _ _ _ _).mpr (.full (Nat.le_of_not_lt hfull))
+  rw [discovery.Link.fail_resolution6, placed.run, Std.bind_ok, up_capacity_spec, Std.bind_ok, refused]
+  rfl
 
 theorem cacheRow_failure_due {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {index : Nat} {chosen : nd.Neighbour6}

@@ -69,7 +69,7 @@ private theorem MayAsk6.looked_up (ask : MayAsk6 a address) (distinct : CacheNod
     cases lookup_steps absent run with
     | full _ claim full => exact .inr ⟨_, claim, full⟩
     | update found => exact absurd rfl found
-    | evictRefused _ _ _ _ _ _ _ _ _ giveUp =>
+    | evictRefused _ _ _ _ _ _ _ _ giveUp =>
       cases (give_up_place_effect Mem _ _ _ _).mp giveUp with
       | resolving _ _ capacity queue =>
         obtain rfl := Library.ok_inj ((up_capacity_spec _).symm.trans capacity)

@@ -225,7 +225,7 @@ theorem resolve6 {other : U128} (owes : LookupOwed6 a address)
     cases lookup_steps absent run with
     | full => exact owes
     | update found => exact absurd rfl found
-    | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact (give_up_place_fields giveUp).2.2.2.2.1 rfl ▸ owes
+    | evictRefused _ _ _ _ _ _ _ _ giveUp => exact (give_up_place_fields giveUp).2.2.2.2.1 rfl ▸ owes
     | fresh _ _ _ _ new => exact owes.fresh (absent_of_place allowed.wanted.specified absent) new
 
 theorem sending6 {hop destination : U128} (owes : LookupOwed6 a address)

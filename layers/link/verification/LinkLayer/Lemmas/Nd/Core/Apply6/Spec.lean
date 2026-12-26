@@ -155,10 +155,6 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
             have h := LinkEffect.apply6_of_run Mem s s.now address (some en) actions confirmed h12.s2
               (.kept h12.hsettle (.evictRefused hfresh hclaim_run hv hv_ne8 (mem_cache_ref h12.s2.nd.cache)
                 hbef0 (same_reach_spec before.entry.reach en.reach)
-                ((LinkEffect.apply6Exhausted_eq_false _ _ _).2 (fun incomplete _ => by
-                  rcases hreach with stale | reachable
-                  · cases incomplete.symm.trans stale
-                  · cases incomplete.symm.trans reachable))
                 hbef_nz hgive_ref))
             rwa [hs2_eq_s] at h
           have hcapacity : c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length) = true := by
@@ -170,9 +166,6 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
         · -- `v.val < 8` and `give_up_place` succeeds!
           obtain ⟨hpre⟩ := apply6_some_fresh_pre inv address en actions confirmed m observed haddr_nz
             haddr_active hsol_reach hinc_sol h12 hfresh
-            (fun incomplete => (resolution en rfl incomplete).resolve_right (by
-              rintro ⟨row, member, same, _, _⟩
-              exact hnot_mem row member same))
             (fun v' hv' => by rw [hv, ok.injEq] at hv'; subst hv'; exact hv8)
             (fun v' hv' nb hnb hnz hinc hlive => by
               rw [hv, ok.injEq] at hv'; subst hv'
@@ -214,7 +207,7 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
         obtain ⟨hpost, refusal, finalInv⟩ := refusedApply6 hreach (Or.inl hno_v) (Or.inl hnotRouter)
         exact ⟨s, [], _, hrun_s, rfl, hpost, Or.inr refusal, by simp, by simp, finalInv⟩
     · obtain ⟨hpre⟩ := apply6_some_update_pre inv address en actions confirmed m observed haddr_nz
-        haddr_active hsol_reach hinc_sol hresolicit_ok h12 hfresh (resolution en rfl) hquiet
+        haddr_active hsol_reach hinc_sol hresolicit_ok h12 hfresh hquiet
       obtain ⟨s', es, q', hrun, hshape, hpost, hruns, hsil, ⟨hinc_ev, htail⟩, hinv'⟩ :=
         apply6_finish inv address en actions confirmed m observed hm haddr_nz haddr_nm h12 hpre
       exact ⟨s', es, q', hrun, hshape, hpost, Or.inl hruns, hsil,

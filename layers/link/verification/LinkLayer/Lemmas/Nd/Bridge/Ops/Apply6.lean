@@ -46,15 +46,6 @@ private theorem fail_resolution6_not_expired {s s' : ArrayLink} {now : U64} {add
   unfold discovery.Link.fail_resolution6 at h
   obtain ⟨slot, slotRead, h⟩ := result_bind_eq_ok h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨⟨ndBefore, resolution⟩, hread, h⟩ := result_bind_eq_ok h
-  have readNd : ndBefore = s.nd := by
-    split at hread
-    · obtain ⟨_, _, hread⟩ := result_bind_eq_ok hread
-      obtain ⟨_, _, hread⟩ := result_bind_eq_ok hread
-      exact (congrArg Prod.fst (Library.ok_inj hread)).symm
-    · exact (congrArg Prod.fst (Library.ok_inj hread)).symm
-  simp only [uncurry_apply_pair, readNd] at h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨⟨b, s1⟩, howe, h⟩ := result_bind_eq_ok h
   have ho := queue_up_preserves_nd_now howe
   cases b with
@@ -140,8 +131,6 @@ private theorem apply6_existing_not_expired_gen {s s' : ArrayLink} {now : U64} {
     {en : nd.Entry} {actions : nd.Actions} {confirmed : discovery.Confirmed}
     (hnz : address ≠ 0#u128) (hnu : actions.queued ≠ .Unreachable) (hrr : actions.routers = .Keep)
     (hin : ∃ k < 8, ∃ nb, s.nd.cache.val[k]? = some nb ∧ nb.address = address)
-    (unchanged : en.reach = .Incomplete → ∀ i row, nd.Nd.place Mem s.nd address = ok i →
-      s.nd.cache.val[i.val]? = some row → 0 < s.nd.retrans_ms.val → ¬ HasHole s.nd.cache → NotExpiredProbe now s.nd.retrans_ms row)
     (hgood : en.reach ≠ .Probe ∨ actions.solicit = .Unicast)
     (h : discovery.Link.apply6 Mem s now address (some en) actions confirmed = ok s') :
     s'.now = s.now ∧ s'.nd.retrans_ms = s.nd.retrans_ms ∧
@@ -171,7 +160,7 @@ private theorem apply6_existing_not_expired_gen {s s' : ArrayLink} {now : U64} {
       exact (Nat.lt_irrefl 8) within
     cases rest with
     | full missing _ _ => exact (found missing).elim
-    | evictRefused missing _ _ _ _ _ _ _ _ _ => exact (found missing).elim
+    | evictRefused missing _ _ _ _ _ _ _ _ => exact (found missing).elim
     | fresh missing _ _ _ _ => exact (found missing).elim
     | update _ place =>
       have post := LinkLayerResCap.finish_apply6_cache_update place.finish
@@ -252,7 +241,7 @@ theorem timers_loop1_no_expired :
     intro x y now pl hle hm hinv hl
     rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok,
       ite_eq_right (show ¬ (pl < 8#usize) by scalar_tac), ok.injEq] at hl
-    have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hl; rcases hl with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+    have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hl; rcases hl with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
     subst this
     have hpl8 : pl.val = 8 := by omega
     refine ⟨rfl, rfl, fun hret => (hinv hret).imp id (fun h j hj => h j (by omega))⟩
@@ -315,7 +304,7 @@ theorem timers_loop1_no_expired :
                   simp only [uncurry_apply_pair, LinkEffect.no_actions_eq] at hx0
                   obtain ⟨hnow1, hret1, p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_ok⟩ :=
                     apply6_existing_not_expired_gen hnz (by simp) (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩
-                      (by simp) (Or.inl (by simp)) hx0
+                      (Or.inl (by simp)) hx0
                   refine ⟨hnow1, hret1, fun hret => ?_⟩
                   by_cases hole : HasHole x.nd.cache
                   · obtain ⟨j, hj8, nj, hnj, hj0⟩ := hole
@@ -348,7 +337,7 @@ theorem timers_loop1_no_expired :
                   simp only [uncurry_apply_pair, LinkEffect.no_actions_eq] at hx0
                   obtain ⟨hnow1, hret1, p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_ok⟩ :=
                     apply6_existing_not_expired_gen hnz (by simp) (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩
-                        (by simp) (Or.inr rfl) hx0
+                        (Or.inr rfl) hx0
                   refine ⟨hnow1, hret1, fun hret => ?_⟩
                   by_cases hole : HasHole x.nd.cache
                   · obtain ⟨j, hj8, nj, hnj, hj0⟩ := hole
@@ -378,21 +367,6 @@ theorem timers_loop1_no_expired :
                     simp only [hnud, Std.bind_ok, uncurry_apply_pair, LinkEffect.no_actions_eq] at hx0
                     obtain ⟨hnow1, hret1, p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_ok⟩ :=
                       apply6_existing_not_expired_gen hnz (by simp) (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩
-                        (by
-                          intro _ index row read slot positive noHole
-                          obtain ⟨first, spec⟩ := place_spec x.nd n.address
-                          have same := Library.ok_inj (spec.run.symm.trans read)
-                          subst first
-                          have le : index.val ≤ pl.val := by
-                            by_contra later
-                            exact spec.no_dup hnz pl.val (by omega) n hn_get rfl
-                          by_cases same : index.val = pl.val
-                          · rw [same, hn_get, Option.some.injEq] at slot
-                            subst row
-                            intro _ _ probe
-                            rw [hrc] at probe
-                            cases probe
-                          · exact ((hinv positive).resolve_left noHole) index.val (by omega) row slot)
                         (Or.inl (by rw [hrc]; intro h; cases h)) hx0
                     refine ⟨hnow1, hret1, fun hret => ?_⟩
                     by_cases hole : HasHole x.nd.cache
@@ -451,7 +425,7 @@ theorem timers_loop1_no_expired :
                     simp only [hnud, Std.bind_ok, uncurry_apply_pair, LinkEffect.no_actions_eq] at hx0
                     obtain ⟨hnow1, hret1, p, hp8, hoth, ⟨nb0, hnb0_get, hnb0_nz⟩, nb', hnb'_get, hnb'_ok⟩ :=
                       apply6_existing_not_expired_gen hnz (by simp) (by simp) ⟨pl.val, hpl8, n, hn_get, rfl⟩
-                        (fun impossible => by rw [hrc] at impossible; cases impossible) (Or.inr rfl) hx0
+                        (Or.inr rfl) hx0
                     refine ⟨hnow1, hret1, fun hret => ?_⟩
                     by_cases hole : HasHole x.nd.cache
                     · obtain ⟨j, hj8, nj, hnj, hj0⟩ := hole

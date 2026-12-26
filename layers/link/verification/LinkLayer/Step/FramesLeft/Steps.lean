@@ -84,7 +84,7 @@ theorem apply6_frames {address : U128} {after : Option nd.Entry} {actions : nd.A
     obtain rfl := Library.ok_inj ((cache_len_eq s1.nd).symm.trans settle.size)
     cases rest with
     | absent _ | full _ _ _ => exact .refl t _
-    | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact give_up_place_frames giveUp
+    | evictRefused _ _ _ _ _ _ _ _ giveUp => exact give_up_place_frames giveUp
     | forget _ forgotten => exact forget6_frames forgotten
     | @fresh _ _ taken _ before _ _ _ _ _ _ _ missing _ _ _ placed =>
       have rowless : address ≠ 0#u128 → ∀ n ∈ s1.nd.cache.val, n.address ≠ address := fun used n member => by

@@ -347,9 +347,6 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
         haddr_nz haddr_nm hafter_lb
         ⟨(fun h => by rw [hsol_none] at h; cases h), (fun h => by rw [hsol_none] at h; cases h)⟩
         hinc_sol hnu (fun h => absurd hsol_none h) hfresh_keep_routers hfull_or_refused true (by simp)
-        (fun en afterEntry incomplete => by
-          obtain ⟨row, member, same, live, reach⟩ := hact_ex en afterEntry (Or.inl incomplete)
-          exact Or.inr ⟨row, member, same, live, reach.trans incomplete⟩)
     have hruns' : Machines.Rfc.Runs (fun x => x = q_app) (_root_.Link.Calls.Step c) es q' ∨
         LinkLayerNdCore.Apply6Refusal c s q addr after q.nd.missedDeadline s' es q' := by
       rw [← hq_base_eq]; exact hruns

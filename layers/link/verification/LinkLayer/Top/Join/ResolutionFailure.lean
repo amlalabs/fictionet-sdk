@@ -2,7 +2,7 @@ import LinkLayer.Effect.Discovery.Resolving
 import LinkLayer.Lemmas.Nd.Core.DropOwed
 import LinkLayer.Top.Deps.MeetsRfc
 
-/-! # The token carried by a Link resolution-failure notice -/
+/-! # The address a Link resolution-failure notice names -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerNdCore
@@ -14,11 +14,11 @@ set_option autoImplicit false
 namespace LinkEffect
 
 /-- If a resolution reported for the request is failed in the same
-cache, the queued notice carries precisely the reported token. -/
-theorem resolving_failure_carries_token {c : _root_.Link.Calls.Config} {s : ArrayLink}
+cache, the queued notice names precisely the reported address. -/
+theorem resolving_failure_names_reported {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (room : s.owed_up_len.val < 32) (now : U64)
-    {request : fictionet_interface_packets.Frame U32} {token : U64}
+    {request : fictionet_interface_packets.Frame U32} {token : U128}
     (resolving : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem s request =
       ok (some token, s)) :
     ∃ address beforePass,
@@ -27,7 +27,7 @@ theorem resolving_failure_carries_token {c : _root_.Link.Calls.Config} {s : Arra
         discovery.Link.pass_router Mem beforePass (core.num.U128.from_be_bytes address) ∧
       ringElems beforePass.owed_up.val beforePass.owed_up_start.val beforePass.owed_up_len.val 32 =
         ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++
-          [.Unreachable (core.num.U128.from_be_bytes address) token] := by
+          [.Unreachable token] := by
   obtain ⟨answer, run, read⟩ := resolving_v6_read s request
   have reported := (Prod.mk.inj (Result.ok_injective (run.symm.trans resolving))).1
   obtain ⟨address, index, row, hop, selected, within, slot, addressEq, _, _, tokenEq, _⟩ :=
@@ -49,7 +49,7 @@ open Machines.Calls
 
 private theorem kept_resolving {c : _root_.Link.Calls.Config} {l : List _root_.Link.Calls.Ev}
     {h : _} (kept : Kept (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading l h)
-    (token : U64) :
+    (token : U128) :
     Kept (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading l (h ++ [.resolving token.val]) := by
   refine ⟨kept.allowed, ?_, ?_, ?_, ?_⟩
   · simpa [tookBelow_append, tookBelow] using kept.below

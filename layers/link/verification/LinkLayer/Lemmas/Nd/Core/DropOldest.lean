@@ -111,7 +111,7 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
           haddr_nz haddr_nm (fun _ h => by cases h)
           ⟨by simp [LinkEffect.no_actions_eq], by simp [LinkEffect.no_actions_eq]⟩
           (fun _ h => by cases h) (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
-          (fun _ h => by cases h) (fun _ h => by cases h) true (by simp) (by simp)
+          (fun _ h => by cases h) (fun _ h => by cases h) true (by simp)
       have hruns := hruns.resolve_right Apply6Refusal.no_proposal
       have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s' := by
         have hdis_f : Link.ipv6_disabled Mem s = ok false :=
@@ -243,13 +243,6 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
           hinc_sol (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
           (fun _ _ hall => absurd hnb_addr (hall nb hnb_mem))
           (fun _ _ hall => absurd hnb_addr (hall nb hnb_mem)) true (by simp)
-          (fun en' proposal incomplete => by
-            rw [hafter1] at proposal
-            simp only [Option.map_some, Option.some.injEq] at proposal
-            subst en'
-            have beforeIncomplete : en.reach = .Incomplete := by
-              cases reach : en.reach <;> simp [reach] at incomplete ⊢
-            exact Or.inr ⟨nb, hnb_mem, hnb_addr, hnb_live, by rw [hnb_en]; exact beforeIncomplete⟩)
       have hruns := hruns.resolve_right (fun refused => refused.fresh nb hnb_mem hnb_addr)
       have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s' := by
         have hdis_f : Link.ipv6_disabled Mem s = ok false :=
