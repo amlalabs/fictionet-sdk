@@ -49,6 +49,4 @@ theorem LostPlaced.start (s : Settings) : LostPlaced s {} :=
   ⟨fun _ _ _ _ here => (List.not_mem_nil here).elim, fun _ here => (List.not_mem_nil here).elim,
     fun _ _ _ _ _ _ here => (List.not_mem_nil here).elim⟩
 
-#print axioms LookupLost.more
-
 end StackAccept

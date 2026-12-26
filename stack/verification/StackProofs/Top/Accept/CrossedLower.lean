@@ -1,3 +1,4 @@
+import StackProofs.Lemmas.TookMem
 import StackProofs.Top.Accept.LinkLogKept
 import StackProofs.Top.Accept.CrossedRulesRun
 
@@ -22,32 +23,14 @@ private theorem handed_down_no_address {i : Item (fictionet_interface_packets.Fr
     (∀ asked, a ≠ .address4 asked) ∧ ∀ asked, a ≠ .request asked := by
   cases i <;> exact ⟨fun _ => nofun, fun _ => nofun⟩
 
-private theorem tookAbove_mem {done h : List PollLinkEv} {a : _root_.Link.Calls.Above}
-    (member : a ∈ tookAbove _root_.Link.Calls.linkReading done h) :
-    (∃ told, ∃ w ∈ aboves h, a = _root_.Link.Calls.linkReading.above told w) ∨
-      a ∈ _root_.Link.Calls.linkReading.released.toList := by
-  induction h generalizing done with
-  | nil => cases member
-  | cons e es ih =>
-    rcases List.mem_append.mp member with here | later
-    · cases e with
-      | above w => exact .inl ⟨_, w, by simp [aboves, Ev.asAbove], List.mem_singleton.mp here⟩
-      | released => exact .inr here
-      | _ => cases here
-    · refine (ih later).imp_left ?_
-      rintro ⟨told, w, there, rfl⟩
-      obtain ⟨e', member', is⟩ := List.mem_filterMap.mp there
-      exact ⟨told, w, List.mem_filterMap.mpr ⟨e', .tail _ member', is⟩, rfl⟩
-
 /-- Link takes from above only what IP hands down, and that gives and takes no address. -/
 theorem noAddressCall_of_linked {linkEvents : List PollLinkEv} {ipEvents : List PollIpEv}
     (linked : LinkedRecords linkEvents ipEvents) : NoAddressCall linkEvents := by
   intro a member
-  rcases tookAbove_mem member with ⟨told, w, there, rfl⟩ | released
-  · rw [linked.down] at there
-    obtain ⟨i, -, rfl⟩ := List.mem_map.mp there
-    exact handed_down_no_address
-  · cases released
+  obtain ⟨w, there, told, rfl⟩ := (mem_tookAbove member).resolve_right nofun
+  rw [linked.down] at there
+  obtain ⟨i, -, rfl⟩ := List.mem_map.mp there
+  exact handed_down_no_address
 
 /-- The four octets of an address, as IP and as Link write them. -/
 private theorem four_octets (a : U32) : FictionetSpec.Ip.natBytes 4 a.val = LinkLayerState.bytes4 a := by

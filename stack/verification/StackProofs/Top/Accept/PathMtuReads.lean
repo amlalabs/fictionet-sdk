@@ -94,6 +94,4 @@ theorem pathMtu_reads (reached : PublicReached p state m) (ip : s.ip = m.base.ip
       change _ ≤ min 65575 (min _ (HostPaths.estimate _ _ _))
       omega
 
-#print axioms pathMtu_reads
-
 end StackAccept
