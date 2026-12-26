@@ -11,6 +11,7 @@ ServicesKeptStep.lean). -/
 
 open Aeneas.Std
 open fictionet_layer_tcp
+open TcpProtoSpec.HostCalls (tcpNameId)
 
 set_option autoImplicit false
 
