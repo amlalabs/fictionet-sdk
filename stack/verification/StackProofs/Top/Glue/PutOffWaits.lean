@@ -115,7 +115,7 @@ theorem maintenance {changed} (held : PutOffWaits medium a.link a.ip)
         (.take_failed_v6 (mem := ipMem R MB) read))
   obtain ⟨_, _, _, pulled, link, ip, _⟩ := maintenance_now_pulls ran
   rw [link, ip]
-  rcases pull_drains pulled with ⟨_, drained⟩ | rfl
+  rcases pull_drains pulled with ⟨_, drained⟩ | ⟨rfl, -⟩
   · exact drain (drain_link_up_drains drained).2.choose_spec held
   · exact held
 
