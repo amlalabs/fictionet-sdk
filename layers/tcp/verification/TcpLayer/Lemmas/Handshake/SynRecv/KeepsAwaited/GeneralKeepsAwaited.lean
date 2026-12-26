@@ -30,6 +30,8 @@ import TcpLayer.Effect.Conn.InvalidAckPaced
 import TcpLayer.Effect.Arrive.HoldEarly
 
 import TcpLayer.Effect.Arrive.ArriveAckWith
+import TcpLayer.Effect.Arrive.AdvanceUnaInner
+import TcpLayer.Effect.Arrive.LeftHandshakeEdge
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerArrive (bind_ok_inv ok_inj)
@@ -50,50 +52,26 @@ theorem advance_una_inner_kc (x d : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (ece_block : Bool)
     (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece_block = ok d) :
     Kc d = Kc x := by
-  unfold arrive.Conn.advance_una_inner at h
-  obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have hy1 : Kc y = Kc x := by
-    split at hy
-    · unfold arrive.Conn.left_handshake_edge at hy
-      simp only [lift, bind_ok] at hy
-      obtain ⟨_, _, hy⟩ := bind_ok_inv hy
-      obtain ⟨_, _, hy⟩ := bind_ok_inv hy
-      obtain ⟨_, _, hy⟩ := bind_ok_inv hy
-      rw [← ok_inj hy]
-    · rw [← ok_inj hy]
-  obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  have h1 : Kc x1 = Kc x := by
-    split at hx1
-    · exact (advance_una_cold_kc iR iM eR eM _ _ _ _ _ _ _ hx1).trans hy1
-    · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
-      have r1 := sample_from_ack_kc iR iM eR eM _ _ _ _ hx2
-      obtain ⟨⟨_, _⟩, _, hx1⟩ := bind_ok_inv hx1
-      simp only [uncurry_apply_pair] at hx1
-      split at hx1
-      · exact (recovery_ack_kc iR iM eR eM _ _ _ _ hx1).trans (r1.trans hy1)
-      · obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
-        rw [← ok_inj hx1]; exact r1.trans hy1
-  simp only [TcpEffect.allAckedDue_eq, TcpEffect.inFlightDue_eq, bind_ok, uncurry_apply_pair] at h
-  split at h
-  · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-    have r1 := set_retransmit_kc iR iM eR eM _ _ _ hx2
-    rw [← ok_inj h]; exact r1.trans h1
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-    have h2 : Kc x2 = Kc x := by
-      exact (set_retransmit_kc iR iM eR eM _ _ _ hx2).trans h1
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h <;> (rw [← ok_inj h]; exact h2)
+  have edge {row next : conn.Conn B E} {issNext : U64} {buffer : ring.Ring B}
+      (step : TcpEffect.AdvanceUnaHandshake iR iM eR eM row issNext ack buffer next) : Kc next = Kc row := by
+    cases step with
+    | left_edge _ run => cases TcpEffect.left_handshake_edge_to_run iR iM eR eM run <;> rfl
+    | past_edge => rfl
+  have congestion {row next : conn.Conn B E} {acked : U64}
+      (step : TcpEffect.AdvanceUnaCongestion iR iM eR eM x row ack acked stamps ece_block next) :
+      Kc next = Kc row := by
+    cases step with
+    | cold _ run => exact advance_una_cold_kc iR iM eR eM _ _ _ _ _ _ _ run
+    | fast _ _ sample _ run =>
+      exact (recovery_ack_kc iR iM eR eM _ _ _ _ run).trans (sample_from_ack_kc iR iM eR eM _ _ _ _ sample)
+    | open_ack _ _ sample => exact sample_from_ack_kc iR iM eR eM _ _ _ _ sample
+  cases TcpEffect.advance_una_inner_to_run iR iM eR eM h with
+  | all_acked _ _ _ _ _ _ first second _ timer =>
+    obtain ⟨set⟩ := timer
+    exact (set_retransmit_kc iR iM eR eM _ _ _ set).trans ((congestion second).trans (edge first))
+  | in_flight _ _ _ _ _ _ first second _ _ timer =>
+    obtain ⟨set⟩ := timer
+    exact (set_retransmit_kc iR iM eR eM _ _ _ set).trans ((congestion second).trans (edge first))
 
 theorem duplicate_kc (x d : conn.Conn B E) (window : U16) (ece_block new_sack : Bool)
     (h : arrive.Conn.duplicate iR iM eR eM x window ece_block new_sack = ok d) : Kc d = Kc x := by
