@@ -238,6 +238,8 @@ theorem rel_of_slot_update_in_cs_plus
       TcpLayerTopInv.TimersPast da row' := by dtw_step)
     (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (cs (slotRecordId at_ row)) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs (slotRecordId at_ row)) := by retry_kept)
+    (expiry : LastExpiry row (cs (slotRecordId at_ row)) →
+      LastExpiry row' (cs (slotRecordId at_ row)) := by expiry_kept)
     (rowEnd : RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
       RowEnd (bufLaw laws) row' (cs (slotRecordId at_ row')) := by row_end_kept) :
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l h := by
@@ -412,7 +414,7 @@ theorem rel_of_slot_update_in_cs_plus
     refine TcpLayerTopRowsInvPlusSteps.recordsInv_of_slotUpdate hRows.2 hup hslot (fun _ _ => rfl) ?_ rowEnd
     intro old
     rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation hgen]
-    exact old.of_kept (fun inc last => hrec_new inc last) arming retry
+    exact old.of_kept (fun inc last => hrec_new inc last) arming retry expiry
   exact ⟨hRel.kept, hClk', hQ', ⟨cs, hR, ⟨hRows', hRec'⟩, hnb', hdue'⟩,
     hRel.only_logged, hRel.opened⟩
 

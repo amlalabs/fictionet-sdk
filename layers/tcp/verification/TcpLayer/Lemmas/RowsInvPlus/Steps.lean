@@ -130,6 +130,8 @@ theorem lift_update_same_last {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (cs (slotRecordId at_ row)) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs (slotRecordId at_ row)) := by
       retry_kept)
+    (expiry : LastExpiry row (cs (slotRecordId at_ row)) →
+      LastExpiry row' (cs (slotRecordId at_ row)) := by expiry_kept)
     (ends : RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
       RowEnd (bufLaw laws) row' (cs (slotRecordId at_ row)) := by row_end_kept) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsInvPlus mem laws config key cookieKey deviceMtu s' cs l ∧
@@ -138,7 +140,7 @@ theorem lift_update_same_last {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
   refine ⟨rel, ⟨rows, recordsInv_of_slotUpdate hrec hup hslot (fun _ _ => rfl) ?_ ?_⟩, notBefore, due⟩
   · intro old
     rw [recordId_of_generation hgen]
-    exact old.of_kept hnew arming retry
+    exact old.of_kept hnew arming retry expiry
   · rw [recordId_of_generation hgen]
     exact ends
 
@@ -158,11 +160,13 @@ theorem lift_update_same {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (cs (slotRecordId at_ row)) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs (slotRecordId at_ row)) := by
       retry_kept)
+    (expiry : LastExpiry row (cs (slotRecordId at_ row)) →
+      LastExpiry row' (cs (slotRecordId at_ row)) := by expiry_kept)
     (ends : RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
       RowEnd (bufLaw laws) row' (cs (slotRecordId at_ row)) := by row_end_kept) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsInvPlus mem laws config key cookieKey deviceMtu s' cs l ∧
       NotBeforeInv deviceMtu mem laws s' cs l ∧ DueInv deviceMtu mem laws s' cs l :=
-  lift_update_same_last H hrec hslot hup hgen (fun inc _ => hnew inc) arming retry ends
+  lift_update_same_last H hrec hslot hup hgen (fun inc _ => hnew inc) arming retry expiry ends
 
 /-! ## One slot rewritten, its record's logs grown -/
 

@@ -737,7 +737,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         simp [TcpLayerTopTimersTickReads.csAppend, hinc2_ext]
       rw [hcs_nm] at hold_lr
       rw [hcs'_nm]
-      exact hold_lr.of_snoc (fun _ => ⟨hRecov_after, hRd_after, hPath_after, hSack_after⟩)
+      refine hold_lr.of_snoc (fun _ => ⟨hRecov_after, hRd_after, hPath_after, hSack_after⟩)
+        (expiry := ?_)
         (by
           have kept : marked.orphaned = row.orphaned ∧
               marked.timers.time_wait = row.timers.time_wait ∧ marked.tw_at_far = row.tw_at_far := by
@@ -754,6 +755,37 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           (fun e member => by
             obtain rfl := List.mem_singleton.mp member
             rfl))
+      intro expiry
+      refine expiry.extend hlive (fun listening => by simp [listening, HasFourTuple] at four)
+        htr' rfl (TcpLayerSynExpiry.activeOpen_frame htr' rfl) fun silent past _ => ?_
+      have member : inc ∈ cs nm := by rw [hcs_nm]; simp
+      obtain ⟨_, _, _, trace⟩ := (hR.1 nm hm0.in_names).2.2.2.2.2.2.2.2 inc member
+      have unacked := (TcpLayerTopTimersTickDeferredReceipt.synAcked_false_iff_una_eq_iss
+        hm0 four issUna unaMax trace).mp silent.2.2
+      have starts : earliestRtoPosition inc.agreed (entries inc.log) = none := by
+        unfold earliestRtoPosition
+        rw [show earliestOutstanding inc.agreed (proj (entries inc.log)) = none from heo_none, fresh]
+        rfl
+      refine TcpLayerSynExpiry.arm past ⟨by simp [syn, unacked], starts⟩ (fun _ => nofun)
+        (nativeRto := row.rtt.rto.val) ?_ ?_
+      · rw [TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral _ _ _
+          (.lowerDeferred tick.val (UInt32.ofNat row.send.una.val) syn) rfl nofun nofun nofun]
+        exact (hm0.rto_sync four).1
+      · rcases armCases with same | ⟨_, disarmed, dl, _, shape, deadline, _⟩
+        · have impossible : marked.retrans.first_handoff = row.retrans.first_handoff := by
+            dsimp only [marked, deferRow]; rw [same]
+          rw [m_fh, freshHo] at impossible
+          cases impossible
+        · have native := armDeadline dl disarmed deadline
+          have timer : marked.timers.retransmit = dl := by
+            dsimp only [marked, deferRow]; rw [shape]
+          rw [timer]
+          cases hold : row.ecn.timer_hold
+          · exact .inr (by simpa [armRto, hold, Entry.time] using native.ge)
+          · left
+            apply UScalar.eq_of_val_eq
+            rw [native]
+            simp [armRto, hold, Nat.min_eq_right (Nat.le_add_left _ _)]
     have hAt_ev : r.At (r.clock l now) [callback, event] := by
       intro e he t' ht'
       simp only [List.mem_cons, List.mem_nil_iff, or_false] at he

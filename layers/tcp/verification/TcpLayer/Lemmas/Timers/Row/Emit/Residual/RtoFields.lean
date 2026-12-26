@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Deadlines
@@ -81,6 +82,36 @@ theorem rtoAfter_snoc_sent {M : Type} (p : RtoProfile) (a : Agreed)
   rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent,
     TcpLayerTopTimersSendRfc.established_snoc_sent]
   cases established a (proj tr) <;> simp
+
+/-- A silent active dial can emit only its head SYN. -/
+theorem expiry_after_sent {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {row next : conn.Conn B E} {inc : Inc Msg} {tx : Tx} {more : SendMore}
+    {now : U64} {built : output.Built}
+    (before : TcpLayerSynExpiry.Row row inc) (four : HasFourTuple row.state)
+    (shape : ShapeOk (entries inc.log)) (phaseRead : phase inc.agreed inc.proto = rowPhase row)
+    (unaIss : row.state = .SynSent → row.send.una = row.send.iss)
+    (unheld : row.state = .SynSent → row.ecn.timer_hold = false)
+    (flags : PlanFlagFacts row built.plan)
+    (run : output.Conn.sent bR bM eR eM row built now = ok next)
+    (floor : 1000 ≤ row.rtt.rto.val) (range : row.send.una.val ≤ row.send.max.val)
+    (rto : (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤ row.rtt.rto.val)
+    (synBit : tx.seg.header.flags.syn = built.plan.flags.val.testBit 1)
+    (clock : tx.t = now.val) :
+    TcpLayerSynExpiry.Row next (Inc.appendOwn inc [.entry (.sent tx more)]) := by
+  have log : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log =
+      entries inc.log ++ [.sent tx more] := appendOwn_entries _ _
+  refine before.extend (fun closed => by simp [closed, HasFourTuple] at four)
+    (fun listening => by simp [listening, HasFourTuple] at four)
+    log rfl (TcpLayerSynExpiry.activeOpen_frame log rfl) fun silent past _ => ?_
+  have state : row.incarnation.state = .SynSent :=
+    TcpLayerTopRowsInvPlus.synSent_of_silent four shape phaseRead silent
+  have bit := (flags.synSent_only state).2.2
+  have head := (flags.syn_at_iss bit).1.trans (unaIss state).symm
+  apply TcpLayerTopTimersBurstSent.sent_syn_deadline bR bM eR eM run floor head range (unheld state)
+    (.inr (by rw [flags.syn_flags bit, state, arrive.SYN_eq, arrive.FIN_eq]; decide))
+    (synBit.trans bit) clock (by rw [rtoAfter_snoc_sent]; exact rto) past
 
 /-- Exact step equation for `lastSend` across appending `.sent x m`. -/
 theorem lastSend_snoc_sent {M : Type} (p : RtoProfile) (a : Agreed)

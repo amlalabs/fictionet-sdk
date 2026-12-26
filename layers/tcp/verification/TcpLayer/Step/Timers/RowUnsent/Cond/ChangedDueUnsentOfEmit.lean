@@ -641,7 +641,9 @@ theorem recordsInv_after_unsent {occ : Bool}
       after.send.max.val ≤ after.send.una.val)
     (nextMax : after.send.next.val ≤ after.send.max.val)
     (hretry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
-      TcpLayerPathRetry.RowRetry (runsLaw laws) after (init ++ [Inc.appendOwn inc [.entry (.sent tx more)]])) :
+      TcpLayerPathRetry.RowRetry (runsLaw laws) after (init ++ [Inc.appendOwn inc [.entry (.sent tx more)]]))
+    (expiry : TcpLayerSynExpiry.Row row inc →
+      TcpLayerSynExpiry.Row after (Inc.appendOwn inc [.entry (.sent tx more)])) :
     RecordsInv deviceMtu laws s'' cs' := by
   subst hrow'
   have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by
@@ -658,7 +660,7 @@ theorem recordsInv_after_unsent {occ : Bool}
       rfl rfl hcore.closing_state.1.mp
       hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq)
     (fun retry => (hretry retry).of_kept rfl rfl rfl rfl rfl id)
-    (fun _ => .of_four (show HasFourTuple after.state from hcore.hasFourTuple_iff.mpr four))
+    (fun _ => .of_four (show HasFourTuple after.state from hcore.hasFourTuple_iff.mpr four)) expiry
 
 end UnsentEmitEquiv
 

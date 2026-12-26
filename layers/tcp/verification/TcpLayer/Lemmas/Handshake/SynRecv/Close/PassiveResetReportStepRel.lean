@@ -485,7 +485,15 @@ theorem endNextStep_recordsStep {mem : memory.Memory M Bf Rn Rw Ow}
       exact TcpLayerTopRowsInvPlus.LastRecords.snoc (hnew old)
         (fun _ waiting => H.next_state.elim
           (fun state => by rw [state] at waiting; cases waiting)
-          (fun state => by rw [state] at waiting; cases waiting)) (hretry old)⟩
+          (fun state => by rw [state] at waiting; cases waiting)) (hretry old)
+        (expiry := by
+          intro silent _ listening
+          have tw := H.next_state.resolve_left listening
+          have four : HasFourTuple row'.state := by rw [tw]; trivial
+          obtain ⟨c, last, matched, _⟩ := (H.slot_wf.connected four).matched
+          obtain rfl : d = c := Option.some.inj last
+          obtain ⟨_, _, _, trace⟩ := H.d_ok
+          exact (H.not_syn_sent (TcpLayerTopRowsInvPlus.synSent_of_silent four trace.1 matched.phase_eq silent)).elim)⟩
 
 #print axioms endNextStep_recordsStep
 end TcpLayerTopHandshakeSynRecvEndNextCases

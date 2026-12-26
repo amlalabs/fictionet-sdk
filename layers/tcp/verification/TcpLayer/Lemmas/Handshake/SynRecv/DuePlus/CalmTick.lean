@@ -157,6 +157,7 @@ theorem lastRecords_synRecv_calm_tick {Bf Rn : Type}
     (fun _ => OrphanDeadlineRead.of_noClosingTimer (Or.inl (by rw [hst, hsr]; exact conn.State.noConfusion)))
     (fun retry => retry.of_send (by rw [hrow1]; exact fields.flight) (by rw [hrow1]; exact fields.send)
       (by rw [hrow1]; exact fields.agreed) hst)
+    (expiry := fun expiry => expiry.frame hst (by rw [hrow1]; exact fields.timers_retransmit))
 
 #print axioms rowRecords_synRecv_calm_tick
 

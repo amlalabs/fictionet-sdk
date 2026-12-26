@@ -271,9 +271,9 @@ theorem TcpEventMtuOpenRel.step_open_active
       (row := row) (row' := row') (nm := nm) (t := t) (inc := inc)
       hv6 rfl hpos hcl hnext_def href hoa rfl rfl rfl rfl rfl rfl hnames_eq hno_obl_new
   have hlast_new : LastRecords curMtu (runsLaw laws) row' [inc] :=
-    TcpLayerTopRowsInvPlusHost.rowRecords_of_open_active_mtu
+    (TcpLayerTopRowsInvPlusHost.rowRecords_of_open_active_mtu
       (lwB := bufLaw laws) (lwE := runsLaw laws) (ends := ends) (ts_off := row'.send_cold.ts_offset)
-      (inc := inc) (mtu := curMtu) hpos hcl hnext_def href hoa rfl rfl rfl
+      (inc := inc) (mtu := curMtu) hpos hcl hnext_def href hoa rfl rfl rfl).1
   obtain ⟨hp_loc, hp_rem, hp_net, hnet_la⟩ := TcpLayerTopHandshakeOpen.network_of_facts lp rp hnet
   obtain ⟨-, -, hrem_valid⟩ := TcpLayerTopHandshakeTrace.open_active_refusal_none_facts row ends href
   have hinc_ok : inc.Ok (tcpLocalConfigOf config.receive_bytes curMtu) key 0 tcpEndpointConfig :=

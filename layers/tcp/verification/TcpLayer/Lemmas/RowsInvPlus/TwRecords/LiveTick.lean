@@ -124,8 +124,10 @@ theorem lastRecords_tw_preserved
     (hle : row.now.val ≤ now1.val)
     (huna_max : row.send.una = row.send.max) :
     LastRecords deviceMtu lwE r1 L := by
-  refine ⟨fun inc hlast => rowRecords_tw_preserved (old.last inc hlast) htw keeps hle huna_max, ?_,
-    old.retry.of_send keeps.flight keeps.send keeps.agreed (keeps.state.trans htw.symm)⟩
+  refine { last := fun inc hlast => rowRecords_tw_preserved (old.last inc hlast) htw keeps hle huna_max
+           orphan_deadline := ?_
+           retry := old.retry.of_send keeps.flight keeps.send keeps.agreed (keeps.state.trans htw.symm)
+           expiry := old.expiry.frame (keeps.state.trans htw.symm) keeps.timer_retransmit }
   intro _ _ _ state
   rw [keeps.state] at state
   cases state

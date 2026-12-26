@@ -700,6 +700,8 @@ theorem recordsInv_synSent_connRst {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → 
       slotRecordId at_ row := rfl
   rw [hid, hcs'_nm]; rw [hcs_nm] at old
   exact old.of_snoc (row' := { row with now := eff, owes := ow }) (inc' := inc')
+    (expiry := fun _ => .of_not_silent (TcpLayerSynExpiry.not_silent_of_appended_receive
+      (hlog.trans (List.append_assoc _ _ _))))
     (fun hr => rowRecords_synSent_connRst (flag := flag) eff ow hr hss hpeer hle hact hq howed hag hlog)
     (fun _ _ waiting => conn.State.noConfusion (hss.symm.trans waiting))
     (fun r => r.of_inert_snd (es := [.received x m, .sent tx more]) rfl rfl rfl rfl rfl id hag

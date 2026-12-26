@@ -509,10 +509,32 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
   obtain ⟨hrow_ls, hrow_pmss, hrow_cross, hrow_pseen, hrow_fh, hrow_lfs, hrow_pat, hrow_fsa⟩ :=
     tick_rto_extra_preserved hk hrto_run hrow_eq branch.outstanding (span_of_room flight) cwWf.1
       slot.rtt_min_floor.2 cfgValid rttBounded rtoLo rtoHi branch.r2_not_hit
+  have hout_eo : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat r.send.una.val) := by
+    rw [TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four issUna
+      (unaNext.trans nextMax) (span_of_room flight), ite_eq_left branch.outstanding]
   -- Prove `RowRecords (runsLaw laws) row after` and `RecordsInv laws installed records`.
   have hRecInstalled : RecordsInv deviceMtu laws installed records := by
     refine TcpLayerTopRowsInvPlus.recordsInv_after step rows.2 ?_
-      ?_ (ends := fun _ => .of_four (by rw [state]; exact four)) (retry := fun old => TcpLayerPathRetry.RowRetry.cancelled (es := es) old
+      ?_ (ends := fun _ => .of_four (by rw [state]; exact four))
+      (expiry := fun before => TcpLayerTopTimersTickRtoRmiLog.syn_expiry_backoff before live
+        (fun listening => by simp [listening, HasFourTuple] at four)
+        (by rw [TcpLayerTopFrame.appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry]; rfl)
+        rfl (fun far => by
+          have due := branch.retransmit_due.2
+          rw [far] at due
+          exact (lt_irrefl _ due).elim) branch.retransmit_due.1 (by
+          have outstanding : (earliestOutstanding inc.agreed (proj (entries inc.log))).isSome = true := by
+            change (earliestOutstanding inc.agreed inc.proto).isSome = true
+            rw [hout_eo]; rfl
+          simp only [after, TcpLayerTopFrame.appendOwn_agreed, TcpLayerTopFrame.appendOwn_entries,
+            TcpLayerTopTimersTickRtoRmiLog.entries_map_entry, es, TcpLayerTopTimersTickRtoCond.rtoEntries,
+            TcpLayerTopTimersTickRtoRmiLog.rtoAfter_backoff,
+            TcpLayerTopTimersTickRto.rtoAfter_snoc_timerExpired _ _ _ _ outstanding,
+            backoffRun.effects.rto_doubled, Nat.cast_min, Nat.cast_mul, Nat.cast_ofNat]
+          change min (60000 : Rat) (2 * _) ≤ min (60000 : Rat) (2 * _)
+          exact min_le_min (le_refl _) (mul_le_mul_of_nonneg_left (matched.rto_sync four).1 (by decide)))
+        hdeadline)
+      (retry := fun old => TcpLayerPathRetry.RowRetry.cancelled (es := es) old
         backoffRun.effects.flight (kept .sendUna (by decide)) (kept .sendMax (by decide))
         (kept .sendFin (by decide)) (fun four' => state ▸ four') rfl
         (by rw [TcpLayerTopFrame.appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry])
@@ -539,9 +561,6 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     have hisIss : r.send.iss = row.send.iss := (kept .sendIss (by decide)).symm
     have hisUna : row.send.una = r.send.una := kept .sendUna (by decide)
     have hisMax : row.send.max = r.send.max := kept .sendMax (by decide)
-    have hout_eo : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat r.send.una.val) := by
-      rw [TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four issUna
-        (unaNext.trans nextMax) (span_of_room flight), ite_eq_left branch.outstanding]
     have hnxt_eq : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat r.send.max.val :=
       (matched.snd_sync four (Nat.lt_of_le_of_lt issUna branch.outstanding)).2.2.1
     have hpos_max : 0 < r.send.max.val := Nat.lt_of_le_of_lt (Nat.zero_le _) branch.outstanding
