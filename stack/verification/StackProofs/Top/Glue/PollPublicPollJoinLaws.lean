@@ -6,11 +6,12 @@ import StackProofs.Top.Glue.PollPublicPollJoinStackLower
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesLaw
 import StackProofs.Top.Glue.PollPublicPollJoinRxFrame
 import StackProofs.Top.Glue.PollPublicPollJoinPullPhase
+import StackProofs.Top.Glue.PollPublicPollJoinLookups
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsBootstrapRead
+import StackProofs.Top.Glue.PollPublicPollJoinSocketsFull
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsPull
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsSlowSync
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsSweep
-import StackProofs.Top.Glue.PollPublicPollJoinSocketsTextWaits
 import StackProofs.Top.Glue.PollPublicPollJoinTurnPlaced
 import StackProofs.Top.Glue.PollPublicPollJoinUdpLawful
 import StackProofs.Top.Glue.PollPublicPollJoinIpClosed
@@ -38,7 +39,9 @@ theorem public_poll_step_laws (p : PublicProfile) : PublicPollStepLaws p where
   tcpStep := public_tcp_step_law (public_ip_law p) (public_udp_lawful_since p)
   udpStep := public_udp_step_law (public_ip_law p) (public_udp_lawful_since p)
   udpPull := public_udp_pull_law p
+  lookups := public_lookups_law p
   textWaits := public_text_waits_law p
+  runTimers := public_run_timers_law p
   sweep := public_sweep_law p
   finishPoll := public_finish_poll_law p
 

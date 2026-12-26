@@ -196,9 +196,9 @@ theorem RoundsSteps.recorded {s : p.State} {before : Bool} {steps : List (IpStep
     obtain ⟨after, again⟩ := (egress_round_recorded advanced).from l
     exact .next (mid := PublicProfile.withEntries mid after) again (made.recorded l) (ih after)
 
-theorem PhaseSteps.recorded {s : p.State} {before : Bool} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
-    (made : PhaseSteps p isIp udpEmpty tcpIdle now s before steps) (l : Entries) :
-    PhaseSteps p.recording isIp udpEmpty tcpIdle now (PublicProfile.withEntries s l) before steps := by
+theorem UntilBlockedSteps.recorded {s : p.State} {before : Bool} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
+    (made : UntilBlockedSteps p isIp udpEmpty tcpIdle now s before steps) (l : Entries) :
+    UntilBlockedSteps p.recording isIp udpEmpty tcpIdle now (PublicProfile.withEntries s l) before steps := by
   cases made with
   | full drained made ended =>
     obtain ⟨_, again⟩ := (lower_drain_recorded drained).from l
@@ -206,6 +206,13 @@ theorem PhaseSteps.recorded {s : p.State} {before : Bool} {steps : List (IpStepM
   | ready drained made then_ =>
     obtain ⟨after, again⟩ := (lower_drain_recorded drained).from l
     exact .ready again (made.recorded l) (then_.recorded after)
+
+theorem PhaseSteps.recorded {s : p.State} {before : Bool} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
+    (made : PhaseSteps p isIp udpEmpty tcpIdle now s before steps) (l : Entries) :
+    PhaseSteps p.recording isIp udpEmpty tcpIdle now (PublicProfile.withEntries s l) before steps := by
+  obtain ⟨mid, _, _, _, _, run, first, calls, rfl⟩ := made
+  obtain ⟨after, again⟩ := (until_blocked_run_recorded run).from l
+  exact ⟨PublicProfile.withEntries mid after, _, _, _, _, again, first.recorded l, calls, rfl⟩
 
 theorem ResumeSteps.recorded {s : p.State} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
     (made : ResumeSteps p isIp now s steps) (l : Entries) :

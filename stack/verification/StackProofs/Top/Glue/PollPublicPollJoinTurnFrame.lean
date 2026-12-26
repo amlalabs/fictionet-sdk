@@ -107,7 +107,8 @@ theorem udp_step_rows {isIp : Bool} {went : iface.Went} {s s' : iface.InterfaceO
       exact ⟨write, (udp_prepare_txMonotone law readable offered).trans (emit_udp_eth_rows law emitted)⟩
   | Retry =>
     cases udp_retry_network_operations (udp_step_retry_operations isIp driver tcp udp step) .Nothing headerBound with
-    | @deferred _ offered marked _ token prepared _ _ _ recorded deferred _ write =>
+    | @deferred _ _ _ _ token prepared _ _ _ recorded deferred _ write
+    | @putOff _ _ _ _ token prepared _ _ recorded deferred _ _ _ _ write =>
       subst write
       have first := udp_prepare_txMonotone law readable prepared
       refine ⟨rfl, first.trans (.trans ?_ (udp_deferred_txMonotone law deferred))⟩

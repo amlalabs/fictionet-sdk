@@ -172,7 +172,7 @@ theorem routed_loopback_udp_step_sent
 clock, the idle TCP turn finds nothing, one UDP datagram goes out, and the
 loop stops after the next UDP prepare reports an empty send queue. -/
 theorem routed_loopback_egress_sends_one (s next : iface.InterfaceOf R0 MB0) (r0 r1 : fictionet_layer_ip.routes.Route4)
-    (ready : RoutedLoopbackReady r0 r1 s.stack)
+    (ready : RoutedLoopbackReady r0 r1 s.stack) (last : next.stack.lookups = .Last)
     (ss sent : AppVecSockets) (stamp : time.Instant) (frame : Slice U8)
     (tcpIdle : OwnedTcpIdle ss.tcp.host) (due : ss.tcp.due_at = 0#u64)
     (input : ss.tcp.input = true) (noError : ss.udp.udp.send_error = none)
@@ -239,9 +239,10 @@ theorem routed_loopback_egress_sends_one (s next : iface.InterfaceOf R0 MB0) (r0
         polled stamp ⟨[], none⟩ { ss with tcp := clocked.tcp, udp := ss.udp } (true, true) false =
         ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := turnRun
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
-    simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn, StackEffect.quiet_eq,
-      StackEffect.goesOn_later (udp := udpMemory) (udp_step_sent_owes_nothing send ready.icmpEmpty ready.noNotices)
-        rests (by decide)]
+    simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn,
+      StackEffect.quiet_last (set := { sent with tcp := tcpAfter }) last
+      (StackEffect.goesOn_later (udp := udpMemory)
+        (udp_step_sent_owes_nothing send ready.icmpEmpty ready.noNotices) rests (by decide))]
   have readTime : Stack.impl.last_now s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
   have drain := routed_loopback_lower_drain s r0 r1 ready stamp ⟨[], none⟩ false
   simp [iface.egress.InterfaceOf.egress_loop, iface.egress.InterfaceOf.egress_with_udp,

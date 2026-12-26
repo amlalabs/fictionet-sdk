@@ -33,6 +33,7 @@ theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) : Layer
     rw [← is, reached.medium] at held ⊢
     exact held.lower_step reached ran
   expire held ended := held.ip (.expire StackDriven.ipMem_laws ended)
+  unblocked _ heard := .unblocked heard
   turn := ⟨fun ran held => (tcp_step_keeps_ip_property ipKeeper.toIpQuietKeeper _ _ _ _ ran).1
       (tcp_step_keeps_link linkKeeps ran held),
     fun ran held => (udp_step_keeps_ip_property ipKeeper.toIpQuietKeeper _ _ _ _ ran).1

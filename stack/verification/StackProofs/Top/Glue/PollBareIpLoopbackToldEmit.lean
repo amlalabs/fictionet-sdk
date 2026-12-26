@@ -92,7 +92,8 @@ theorem bare_ip_loopback_told_emit {s : iface.InterfaceOf 7172#usize 6000#usize}
       sent.entry sent.remote sized_ (by omega) whole
   have waiting := bare_ip_loopback_udp_waiting set rowA rowB sent.rows count
     (by change 0 < rowA.tx.len.val; simp [sent.view.len])
-  have egress := bare_ip_loopback_egress_sends_one s _ set out stamp frame ready.lower ready.turn tcpIdle
+  have egress := bare_ip_loopback_egress_sends_one s _ set out stamp frame
+    ready.lower ready.turn ready.lower.lookups tcpIdle
     (by change queued.tcp.due_at = _; rw [sent.tcp]) (by change queued.tcp.input = _; rw [sent.tcp]) noError waiting step
     (bare_ip_loopback_empty_udp_step _ out stamp _ sender rowB rows drained sent.idleB (by rw [udp]; exact noDeferred)
       (by rw [udp]))

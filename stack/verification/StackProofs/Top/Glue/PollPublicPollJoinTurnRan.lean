@@ -179,7 +179,7 @@ theorem PublicPollAt.turn_wrote {went : iface.Went} (medium : isIp = isIpMediumB
   | Retry =>
     obtain ⟨sameDev, retried⟩ := scheduled_upper_retry_of_native_step (turn := turn) (before := u) (after := v)
       control ran fun _ request header run => at_.header_bound spec request header run
-    obtain ⟨H, grew, kept⟩ := scheduledUpperRetry.keeps_history_grown net transports
+    obtain ⟨H, grew, kept⟩ := UpperRetry.keeps_history_grown net transports
       ((turnOuter_lookups (T := Tick) spec udpLaws).unlessoned ipLessonCall ipLessonAnswer) rfl start retried
     obtain ⟨frames, took, _⟩ := framesOf_grown grew
     exact ⟨_, H, [], kept, by rw [show after.dev = before.dev from sameDev]; exact .nil _, frames, took, nofun⟩

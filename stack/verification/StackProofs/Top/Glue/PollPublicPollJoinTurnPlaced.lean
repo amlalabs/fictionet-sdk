@@ -55,12 +55,12 @@ private theorem retry_passed
     (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper)
     (res : JoinResolution lo up lowerInv upperInv okT) (timeOk : okT tick)
     (lowerLive : lowerInv s.lower []) (upperLive : upperInv s.upper [])
-    (retry : scheduledUpperRetry lo.LayerInst up.LayerInst s tick = ok (some after)) :
+    (retry : UpperRetry lo.LayerInst up.LayerInst s tick after) :
     ∃ L' U', lowerInv after.lower L' ∧ upperInv after.upper U' ∧ LinkedRecords L' U' ∧ came L' = [] ∧
       downs L' = [] ∧ writtenUnitsDown U' = [] ∧ arrivals U' = [] ∧ ups U' = [] ∧ (downs U').length ≤ 1 ∧
       ∀ why, .unsent why ∈ U' → ∃ rq next, .down (.request rq) ∈ U' ∧
         lo.LayerInst.header s.lower rq = ok (.Never why, next) := by
-  obtain ⟨answer, upper, h, prepared, grew, keptUpper, outputs⟩ := upperLaws.prepare tick timeOk upperLive
+  obtain ⟨h, grew, ended⟩ := retry.histories lowerLaws upperLaws res timeOk lowerLive upperLive
   obtain ⟨units, cameNone, downNone, arrivedNone, upNone⟩ := units_none grew
   have units : writtenUnitsDown h = [] := units
   have cameNone : came h = [] := cameNone
@@ -71,49 +71,19 @@ private theorem retry_passed
     have := mem_came_never.mpr here
     rw [cameNone] at this
     exact List.not_mem_nil this
-  cases answer with
-  | none => simp [scheduledUpperRetry, prepared] at retry
-  | some unit =>
-    obtain ⟨_, _, _, refuseUpper, deferUpper⟩ := outputs unit rfl
-    obtain ⟨resolved, lower, header, keptLower, _, _, refuseLower⟩ := lowerLaws.header unit.requested lowerLive
-    cases resolved with
-    | Now _ => simp [scheduledUpperRetry, prepared, header] at retry
-    | Never why =>
-      obtain ⟨written, unsent, keptUpper⟩ := refuseUpper why
-      have eq := Option.some.inj (Library.ok_inj
-        ((scheduledUpperRetry.of_refusal prepared header unsent).symm.trans retry))
-      subst after
-      refine ⟨_, _, refuseLower why rfl tick timeOk, keptUpper, ⟨?_, ?_⟩, rfl, rfl, ?_, by simp [arrivedNone],
-        by simp [upNone], by simp [downNone], fun f here => ?_⟩
-      · simp [cameNone]
-      · simp [downNone, Item.asked]
-      · unfold writtenUnitsDown; rw [downs_append, downNone]; rfl
-      · obtain rfl : f = why := by simpa using (List.mem_append.mp here).resolve_left quiet
-        exact ⟨_, _, by simp, header⟩
-    | Later =>
-      obtain ⟨wanted, want, keptWanted⟩ := lowerLaws.want tick timeOk unit.requested keptLower
-      obtain ⟨token, lowerWritten, resolving, keptResolved⟩ := res.resolving unit.requested keptWanted
-      obtain ⟨defaultWritten, defaultDeferred, defaultKept⟩ := deferUpper
-      obtain ⟨waiting, written, wait, deferred, keptDeferred⟩ : ∃ waiting written,
-          (match token with
-            | none => ok upper
-            | some t => up.LayerInst.waiting_for_v6 upper t) = ok waiting ∧
-          up.LayerInst.deferred waiting tick = ok written ∧
-          upperInv written ((h ++ token.toList.map fun t => Ev.waiting t.val) ++ [Ev.deferred (callTime tick)]) := by
-        cases token with
-        | none => exact ⟨upper, defaultWritten, rfl, defaultDeferred, by simpa using defaultKept⟩
-        | some t =>
-          obtain ⟨waiting, written, wait, deferred, kept⟩ :=
-            res.waiting t keptWanted resolving timeOk defaultDeferred defaultKept upperLive prepared keptUpper
-          exact ⟨waiting, written, wait, deferred, by simpa using kept⟩
-      have eq := Option.some.inj (Library.ok_inj
-        ((scheduledUpperRetry.of_deferral prepared header want resolving wait deferred).symm.trans retry))
-      subst after
-      refine ⟨_, _, keptResolved, keptDeferred, ?_⟩
-      cases token <;>
-        exact ⟨⟨by simp [cameNone], by simp [downNone]⟩, by simp, by simp, by simp [writtenUnitsDown, downNone],
-          by simp [arrivedNone], by simp [upNone], by simp [downNone],
-          fun _ here => (quiet (by simpa using here)).elim⟩
+  rcases ended with ⟨rq, why, _, header, keptLower, keptUpper⟩ | ⟨token, keptLower, keptUpper⟩
+  · refine ⟨_, _, keptLower, keptUpper, ⟨?_, ?_⟩, rfl, rfl, ?_, by simp [arrivedNone], by simp [upNone],
+      by simp [downNone], fun f here => ?_⟩
+    · simp [cameNone]
+    · simp [downNone, Item.asked]
+    · unfold writtenUnitsDown; rw [downs_append, downNone]; rfl
+    · obtain rfl : f = why := by simpa using (List.mem_append.mp here).resolve_left quiet
+      exact ⟨_, _, by simp, header⟩
+  · refine ⟨_, _, keptLower, keptUpper, ?_⟩
+    cases token <;>
+      exact ⟨⟨by simp [cameNone], by simp [downNone]⟩, by simp, by simp, by simp [writtenUnitsDown, downNone],
+        by simp [arrivedNone], by simp [upNone], by simp [downNone],
+        fun _ here => (quiet (by simpa using here)).elim⟩
 
 /-- An output put off for want of room: no unit passes. -/
 private theorem reserve_passed

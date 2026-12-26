@@ -41,16 +41,13 @@ private theorem prepare_lower_ip_at_call {s next : Stack R MB} (caught : LinkAtC
   cases answer with
   | none =>
     cases Library.ok_inj run
-    unfold tx.Stack.prepare_ip at prep
-    obtain ⟨⟨header, ip⟩, _, prep⟩ := Library.bind_ok_inv prep
-    simp only [uncurry_apply_pair] at prep
+    rw [StackEffect.Tx.prepare_ip_eq] at prep
+    obtain ⟨⟨header, _⟩, _, prep⟩ := Library.bind_ok_inv prep
     cases header with
     | none => cases Library.ok_inj prep; exact caught
     | some _ =>
-      obtain ⟨⟨_, _⟩, _, prep⟩ := Library.bind_ok_inv prep
-      simp only [uncurry_apply_pair] at prep
-      obtain ⟨⟨_, _, _⟩, _, prep⟩ := Library.bind_ok_inv prep
-      simp only [uncurry_apply_pair] at prep
+      obtain ⟨_, _, prep⟩ := Library.bind_ok_inv prep
+      obtain ⟨_, _, prep⟩ := Library.bind_ok_inv prep
       obtain ⟨_, _, prep⟩ := Library.bind_ok_inv prep
       cases (Library.ok_pair_inj prep).1
   | some step =>

@@ -218,6 +218,7 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
   have due : synced.tcp.due_at = 0#u64 := by rw [syncedTcp]
   have input : synced.tcp.input = true := by rw [syncedTcp]
   have egress := routed_loopback_egress_sends_one configured afterSend r0 r1 ready
+    (by rw [polledAfter]; exact ready.lookups)
     { synced with udp_quiet := false } sent stamp frame sizedIdle due input noError waiting sentStep udpQuietStep
     (bare_ip_loopback_empty_udp_wake sentRows drained empty)
   have complete := bare_ip_loopback_finish_sent configured afterSend { synced with udp_quiet := false }

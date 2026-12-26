@@ -118,18 +118,18 @@ theorem egress_loop_udp_later (laws : PublicPollStepLaws p) {start out : p.State
     have := answer.far later
     have := at_.clock_early
     omega
-  obtain ⟨_, s, set, due, waits, _, _, reads, asked, turned⟩ := ended.cases
+  obtain ⟨_, s, mid, set, due, waits, _, _, reads, asked, rfl, turned⟩ := ended.cases
   cases waits with
   | true => exact fun zero => asked rfl (zero ▸ read)
   | false =>
     obtain ⟨same, none_⟩ := reads_no_datagram reads
-    have kept : out.sockets.udp = s.sockets.udp := by
+    have kept : mid.sockets.udp = s.sockets.udp := by
       obtain ⟨_, rfl⟩ | ⟨before, _, turn⟩ := turned
       · exact same
       · rw [turn_udp_skipped_eq { s with sockets := set } due before] at turn
         split at turn
         · exact (tcp_turn_keeps_udp _ _ _ _ turn).1.trans same
-        · cases out; cases Library.ok_inj turn; exact same
+        · cases mid; cases Library.ok_inj turn; exact same
     rw [answer.max_iff.mpr ?_]
     · decide
     obtain empty | quiet := none_ (kept ▸ told)

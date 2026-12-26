@@ -34,6 +34,8 @@ structure LayersKept (p : PublicProfile) (medium : fictionet_layer_link.Medium)
     iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (went, stack, dev') → Held stack.link stack.ip
   expire : ∀ {link : StackDriven.LinkState} {ip ip' : StackDriven.IpState p.R p.MB} {now : U64}, Held link ip →
     fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) ip now = ok ip' → Held link ip'
+  unblocked : ∀ {link : StackDriven.LinkState} {ip ip' : StackDriven.IpState p.R p.MB}, Held link ip →
+    (StackDriven.Prepare.ipTakes p.R p.MB).LayerInst.unblocked ip = ok ip' → Held link ip'
   turn : ∀ {isIp now}, TurnStepsKeep (fun s _ => Held s.stack.link s.stack.ip) isIp p.driver now p.tcp p.udp
 
 namespace LayersKept
@@ -99,12 +101,15 @@ private theorem looped {isIp udpEmpty before changed : Bool} {now : time.Instant
     drained := fun here loop drain => drain.keeps (public_poll_step_laws p) lower here loop
     pull := fun loop _ => loop
     pullTurn := fun loop _ => loop
-    textWaits := fun _ _ _ loop => loop
     quiet := fun loop _ => loop
-    turn := fun _ loop _ turn _ => ⟨turns.turn turn loop, fun _ => turns.turn turn loop⟩
+    turn := fun _ loop _ turn => ⟨turns.turn turn loop, fun _ => turns.turn turn loop⟩
     expire := fun loop ended => ⟨loop.1, kept.expire loop.2 ended⟩ },
+    fun loop settled => by
+      obtain ⟨_, _, same, rfl | heard⟩ := EgressEnd.settle_iface settled
+      · exact same ▸ loop
+      · exact same ▸ ⟨loop.1, kept.unblocked loop.2 heard⟩,
     fun _ loop pulled => ⟨(pull_phase_keeps_medium _ _ pulled).trans loop.1, kept.pull loop.2 pulled⟩⟩
-    fun _ _ => ⟨is, held⟩).2.choose_spec.2
+    fun _ _ => ⟨is, held⟩).2.2
 
 variable {before after : p.State} {m : PublicModel p} {timestamp : time.Instant} (is : m.base.medium = medium)
   (held : Held before.ifaceState.stack.link before.ifaceState.stack.ip)

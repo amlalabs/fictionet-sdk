@@ -77,7 +77,7 @@ private def Silent (driver : device.Device D) (dev₀ : D) (s : iface.InterfaceO
   BareOwes [] s.stack ∧ ∃ calls, Asked driver dev₀ calls dev ∧ NoIcmp4 calls
 
 private theorem silent_kept (dev₀ : D) :
-    EgressStepsKeep (R := R) (MB := MB) (Silent driver dev₀) true driver now tcp udp where
+    EgressPhaseKeep (R := R) (MB := MB) (Silent driver dev₀) true driver now tcp udp where
   lower_step ran := fun ⟨owes, calls, asked, none_⟩ => by
     obtain ⟨_, more, left, order, ⟨sent, all, wrote⟩, owes, -⟩ := owed_lower_step owes ran
     obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp all.symm
@@ -88,6 +88,8 @@ private theorem silent_kept (dev₀ : D) :
   udp_step ran := fun ⟨owes, calls, asked, none_⟩ => by
     obtain ⟨owes, _, more, order, quiet⟩ := owed_udp_step owes ran
     exact ⟨owes, _, asked.append ⟨_, order⟩, none_.append quiet⟩
+  lookups := fun ⟨_, _, rfl, heard⟩ ⟨owes, asked⟩ =>
+    ⟨⟨owes.link, owes.silent, heard.elim (· ▸ owes.ip) owes.ip.unblocked, nofun⟩, asked⟩
 
 private theorem silent_pulled {s s' : iface.InterfaceOf R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr}
     {quiet : Bool} {dev₀ dev : D} (ran : iface.InterfaceOf.pull_phase tcp udp s set = ok (quiet, s', set')) :
@@ -99,11 +101,11 @@ private theorem owed_loop_on {start out : State}
     (run : EgressLoopRun driver now tcp udp true udpEmpty start out before changed)
     (owes : BareOwes rest start.ifaceState.stack) :
     ∃ calls left, Asked driver start.dev calls out.dev ∧ SendsOwed rest calls left ∧ RefusedNext calls left := by
-  obtain ⟨tcpIdle, mid, resume, -, ⟨_, ended, blocking, settled, resumes⟩, tail⟩ := run
-  have device := ended.settle_dev settled
+  obtain ⟨tcpIdle, mid, resume, -, ⟨_, _, _, blocking, settled⟩, tail⟩ := run
+  have device := EgressEnd.settle_dev settled
   cases blocking with
   | full lower _ =>
-    cases resumes
+    obtain rfl := EgressEnd.full_stops settled
     cases tail
     rw [device]
     obtain ⟨calls, left, asked, sends, -, refused, -⟩ := owed_drain lower owes
@@ -112,8 +114,9 @@ private theorem owed_loop_on {start out : State}
     obtain ⟨calls, left, asked, sends, owes, -, done⟩ := owed_drain lower owes
     cases done rfl
     have ⟨more, asked', none_⟩ : ∃ calls, Asked driver dev calls out.dev ∧ NoIcmp4 calls := by
-      have first := (silent_kept dev).rounds turns ⟨owes, [], ⟨_, .done _⟩, rfl⟩
-      rw [← device, ← ended.settle_iface settled] at first
+      have first := (silent_kept dev).lookups (EgressEnd.settle_iface settled)
+        ((silent_kept dev).rounds turns ⟨owes, [], ⟨_, .done _⟩, rfl⟩)
+      rw [← device] at first
       cases resume with
       | false => cases tail; exact first.2
       | true => rcases (silent_kept dev).resume silent_pulled tail first with silent | ⟨_, _, silent, -, -⟩ <;> exact silent.2

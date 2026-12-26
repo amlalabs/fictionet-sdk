@@ -52,6 +52,9 @@ theorem reasm_steps_keep :
     unfold ReasmSettled
     rw [udp_step_keeps_clock ran]
     exact (udp_step_keeps_ip_property (reasmKeeper _) isIp p.driver p.tcp p.udp ran).1 later
+  lookups := fun ⟨_, _, same, heard⟩ later => by
+    subst same
+    exact heard.elim (· ▸ later) fun ran => later.same (by rw [unblocked_shape ran])
   expire ran later := later.expire StackDriven.ipMem_laws ran
 
 /-- After the end of the reassemblies past their deadline. -/
@@ -91,10 +94,15 @@ theorem egress_loop_reasm_later (laws : PublicPollStepLaws p) {start out : p.Sta
     drained := fun here _ => here.drained_reasm laws
     pull := fun later _ => later
     pullTurn := fun later _ => later
-    textWaits := fun _ _ _ later => later
     quiet := fun later _ => later
-    turn := fun _ later _ ran _ => have kept := steps.turn ran later; ⟨kept, fun _ => kept⟩
+    turn := fun _ later _ ran => have kept := steps.turn ran later; ⟨kept, fun _ => kept⟩
     expire := fun later ran => later.expire StackDriven.ipMem_laws ran })
+    { lookups := fun turned later => by
+        cases turned with
+        | turn => exact later
+        | told _ heard => exact later.same (by rw [unblocked_shape heard])
+      textWaits := fun _ later => later
+      runTimers := fun _ later => later }
     (fun here => here.expired) (fun here => here.drained_reasm laws)).2
 
 theorem ipNativeUnifiedRel_none_due {R MB : Usize} {c₀ : fictionet_layer_ip.Config} {e4₀ : List fictionet_layer_ip.Cidr4}
