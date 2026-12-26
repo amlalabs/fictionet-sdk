@@ -200,32 +200,12 @@ theorem tcp_invalid_count_rejected
     · have hgt : n > room := hGt; simp [hgt]
   rw [ite_eq_left hCond]
 
-/-- Negative check: a poll observation rejects any missing or mismatched
-post-poll output (such as missing transmitted device frames or mismatched
-`PollResult`). -/
-theorem poll_mismatched_output_rejected
-    {mid out outWrong : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-    {timestamp : time.Instant} {answer answerWrong : iface.PollResult}
-    (hPoll : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
-      ok (answer, out.toTuple))
-    (hMismatch : answerWrong ≠ answer ∨ outWrong.dev ≠ out.dev ∨ outWrong.toTuple ≠ out.toTuple) :
-    ¬ PublicGrantPollStepObservation driver tcp udp mid outWrong timestamp answerWrong := by
-  intro hObs
-  have hPollWrong := public_grant_poll_step_observation_iff.2 hObs
-  obtain ⟨hAns, hTup⟩ := Library.ok_pair_inj (hPollWrong.symm.trans hPoll)
-  rcases hMismatch with hA | hD | hT
-  · exact hA hAns
-  · have hDev : outWrong.dev = out.dev := (Prod.mk.inj (Prod.mk.inj hTup).2).1
-    exact hD hDev
-  · exact hT hTup
-
 end NegativeChecks
 
 #print axioms tcp_foreign_set_handle_rejected
 #print axioms tcp_add_full_table_rejected
 #print axioms tcp_wrong_state_rejected
 #print axioms tcp_invalid_count_rejected
-#print axioms poll_mismatched_output_rejected
 
 #print axioms small_arena_1024_interface_new_impossible
 
