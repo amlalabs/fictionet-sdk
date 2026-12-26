@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitSolicited
-import StackProofs.Top.Glue.PollNetTraceReceiveLimitRouterAdvertised
+import LinkLayer.Effect.ReceiveLimit.RouterAdvertised
 
 /-! # A received discovery packet: no read of the receive limit
 
@@ -72,8 +72,8 @@ theorem discovery_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A
       f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now from_ p >>=
         fun r => ok (limitSnd d r)) := by
   unfold discoveryN
-  limit_free_lite [discovery.Link.discovery, timers_limit, expireAnycastOwed_limit, routerAdvertised_limit, solicited_limit,
-    advertised_limit, redirected_limit]
+  limit_free_lite [discovery.Link.discovery, timers_limit, expireAnycastOwed_limit, LinkReceiveLimit.routerAdvertised_limit,
+    solicited_limit, advertised_limit, redirected_limit]
 
 #print axioms discovery_limit
 
