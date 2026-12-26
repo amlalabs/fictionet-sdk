@@ -101,7 +101,7 @@ include laws
 
 /-- A poll keeps it. -/
 theorem tcpSeated_frame : TcpRowsFrame tcp (TcpSeated tcp) where
-  phase held entries seated := seated.step held.seats (.of_meta tcpEntries entries)
+  phase held entries seated := seated.step held.holders.seats (.of_meta tcpEntries entries)
   settled := by
     rintro _ _ _ ⟨_, settle, ⟨_, entries⟩ | ⟨_, _, _, lent, wrote⟩⟩ seated
     · exact seated.step (settle_seats laws settle) (.of_entries entries)

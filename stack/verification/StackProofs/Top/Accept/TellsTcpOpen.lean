@@ -77,12 +77,12 @@ theorem StandsWith.next_row {listener : sockets.listener.Listening} {fresh : Opt
   rcases stands.fresh_run usable arm with ⟨rfl, none_, -, -, -, why⟩ | ⟨_, _, _, _, rfl, rfl, left, add, set, listen⟩
   · cases Library.ok_inj (none_.symm.trans named)
     exact ⟨g, .inl ⟨rfl, List.forall_mem_nil _, rfl, why.imp_right (·.and _)⟩⟩
-  · obtain ⟨minted, new, apart, unnamed, -, live, -, table⟩ := fresh_row stands.program stands.reached.tcpLive add set
+  · obtain ⟨minted, new, apart, unnamed, -, live, -, table⟩ := fresh_row stands.program stands.reached.tcpLive stands.holds add set
     have numbered := (stands.reached.tcpLive.ran (public_tcp_add_calls add).ran).numbered_set_options
       (stands.reached.tcpLive.numbered_add_tcp stands.table.toTcpRowsNumbered add) set
     obtain ⟨-, call, nm, once, listens, runs⟩ := stands.opens_listening made table
       live numbered.named minted listen
-      (fresh_row_calls stands.program stands.reached.tcpLive left add set named)
+      (fresh_row_calls stands.program stands.reached.tcpLive stands.holds left add set named)
     refine ⟨_, .inr ⟨_, rfl, new, apart, call, nm, ?_, listens, rfl, ?_⟩⟩
     · simpa [Program.withoutTcp, put, unnamed] using once
     · simpa [Program.opened, put, Records.and] using runs

@@ -300,6 +300,11 @@ theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.S
     exact before.tcpRows row e (by simpa only [TcpEntryAt, entries.tcp] using at_)
   over := by rw [same.over, same.nm]; exact before.over
   shown := before.shown.same same.shown same.nm
+  ahead := by
+    intro h e nm named
+    rw [same.nm, same.shown]
+    exact fun has => (before.ahead h e nm (by simpa only [TcpNamed, TcpEntryAt, entries.tcp] using named) has).of_runs
+      entries.rows le_rfl
   runs := by rw [same.nm, same.options]; exact before.runs
   udps := by
     intro h

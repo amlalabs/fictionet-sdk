@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.UdpItemsOnce
+import StackProofs.Top.Glue.PollPublicSlowSyncLogged
 import StackProofs.Top.Glue.TransportProtocolNumbers
 
 /-! # The items of UDP's log, from the model's account of what crossed
@@ -122,6 +123,15 @@ theorem UdpItemsOf.crossed_eq {old : List PublicUdpSend} {log : PublicUdpLog} {i
     (crossing : PublicUdpCrossing old log crossed) : passedIn items = crossed := by
   obtain ⟨_, here, passed, -⟩ := of_crossing crossing
   rw [reads.unique here]; exact passed
+
+/-- A log in which UDP took no datagram and nothing passed its sides has no items. -/
+theorem _root_.StackGlue.Poll.UdpSilentLog.items {log : PublicUdpLog} (silent : UdpSilentLog log) : UdpItemsOf log [] := by
+  obtain ⟨items, read, passed, -⟩ := UdpItemsOf.of_crossing (silent.crossed [])
+  have accepted := read.accepted_eq
+  rw [silent.sends] at accepted
+  cases items with
+  | nil => exact read
+  | cons item _ => cases item <;> simp [passedIn, acceptedIn] at passed accepted
 
 /-- Each item of a log outside the ordinary run may pass. -/
 theorem UdpItemsOf.apart {old : List PublicUdpSend} {log : PublicUdpLog} {items : List UdpItem}

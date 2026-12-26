@@ -1,6 +1,7 @@
 import StackProofs.Effect.Sockets.TcpTableKept
 import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Effect.Stack.LearnNeighbour4
+import FictionetStack.Groups.iface_InterfaceOf_bind_udp
 import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
 import FictionetStack.Groups.iface_InterfaceOf_sync_sockets_slow
 import FictionetStack.Groups.sockets_SocketSet_add_tcp
@@ -93,6 +94,14 @@ theorem sync_sockets_leaves {R MB : Usize} {x1 : iface.InterfaceOf R MB} (kept :
   table_run tcp N
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine sync_sockets_leaves ?_); table_same)
+
+/-- `bind_udp` writes the UDP table. -/
+theorem bind_udp_leaves {R MB : Usize} {x1 : iface.InterfaceOf R MB} {x2 x3} (kept : TableKept tcp N ss.tcp) :
+    Answers (iface.InterfaceOf.bind_udp tcp udp x1 ss x2 x3) (fun r => TableKept tcp N r.2.tcp) := by
+  unfold iface.InterfaceOf.bind_udp
+  table_run tcp N
+
+macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine bind_udp_leaves ?_); table_same)
 
 /-- `add_udp` writes the UDP table. -/
 theorem add_udp_leaves (kept : TableKept tcp N ss.tcp) :

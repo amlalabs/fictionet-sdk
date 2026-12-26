@@ -183,6 +183,14 @@ theorem TcpTableOf.added (program : ProgramOf o s before g r) {h : sockets.TcpHa
         by_cases eq : k = h
         · simp [ShownWaits, Program.withoutTcp, put, eq]
         · simpa [Program.withoutTcp, put, eq] using program.shown k
+      ahead := by
+        rintro k e nm ⟨minted', at0, tag0⟩ hasName
+        rcases (entryNext _ _).1 at0 with ⟨row, rfl⟩ | ⟨ne, at1⟩
+        · obtain rfl := isNew k row tag0
+          simp [Program.withoutTcp, put] at hasName
+        · have eq : k ≠ h := fun eq => ne (by rw [eq])
+          simpa [host, Program.withoutTcp, put, eq] using
+            program.ahead k e nm ⟨minted', at1, tag0⟩ (by simpa [Program.withoutTcp, put, eq] using hasName)
       runs := by
         intro k nm
         show put g.nm h none k = some nm → RunsWith _ nm (put g.options h newTcpOptions k)

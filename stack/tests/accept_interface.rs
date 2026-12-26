@@ -501,9 +501,9 @@ fn learn_neighbour4_and_sync_sockets_keep_interface_and_sockets() {
         assert!(iface.stack_mut().join_group4(0xE000_00FB));
         let h_tcp = sockets.add_tcp().expect("tcp slot free");
         let h_udp = sockets.add_udp().expect("udp slot free");
-        sockets
-            .udp_mut()
-            .bind(
+        iface
+            .bind_udp(
+                &mut sockets,
                 h_udp,
                 ListenEndpoint {
                     address: None,

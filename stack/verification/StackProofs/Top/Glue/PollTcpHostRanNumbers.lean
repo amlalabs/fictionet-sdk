@@ -45,16 +45,17 @@ theorem related_counted {log : List TcpLayerTopJoin.TcpSettleEv} {events : List 
   obtain ⟨n, count, _⟩ := rows.1.count_ok
   exact ⟨n, count⟩
 
-private theorem related_call {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle}
+/-- The relation after a call the run made. -/
+theorem related_call {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle}
     (live : Related host log events) {now : U64} {question answer} {next : fictionet_layer_tcp.Tcp TM B G C O}
     (admitted : (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu).admits host question)
     (ran : (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu).call host now question = ok (answer, next)) :
-    ∃ log events, Related next log events := by
-  obtain ⟨_, _, _, native, after, _, _⟩ :=
+    ∃ es more, Related next (log ++ es) (events ++ more) := by
+  obtain ⟨_, _, es, native, after, _, _⟩ :=
     (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle (laws := laws) (config := config) (key := key)
       (cookieKey := cookieKey)).call _ _ admitted live
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans native)
-  exact ⟨_, _, after⟩
+  exact ⟨es, _, after⟩
 
 /-- Each call of the list asks for rows of `opens` alone. -/
 theorem TcpHostRan.within (ran : TcpHostRan mem laws deviceMtu opens now host calls last) :

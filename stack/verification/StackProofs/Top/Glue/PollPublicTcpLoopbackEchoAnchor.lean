@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackShown
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
 import StackProofs.Top.Glue.PollPublicNetListenerHeadline
 import StackProofs.Effect.Sockets.TcpSweepLeaving
@@ -411,6 +412,8 @@ structure LoopbackTcpEstablishedPairAnchor (serverPort clientPort : U16)
   tcpPending : ss0.tcp.pending = false
   tcpRoomGiven : ss0.tcp.room_given = false
   tcpEntries : ss0.tcp.entries.val = loopbackEntriesList serverEntry0 clientEntry0 tail.extraEntry
+  /-- No octet was shown to any socket. -/
+  noneShown : LoopbackNoneShown ss0.tcp
   tcpCount : ss0.tcp.count = match tail with | .fullUnarmed => 2#usize | .withRearm .. => 3#usize
   udpCount : ss0.udp.count = 0#usize
   udpSendErr : ss0.udp.udp.send_error = none

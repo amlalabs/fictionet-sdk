@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Sack.Newest
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Deadlines
 import TcpLayer.Lemmas.Timers.Rto.Rfc.SynRetryHistoryAfterBackoff
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Stall
@@ -172,21 +173,11 @@ theorem waiting_backoff_idle_bounds
   rw [hidleVal] at hidleLt
   have hkaPos : after.keep_alive_at ≠ seq.FAR → after.keep_alive_from.val < after.keep_alive_at.val := by
     intro hkaNe
-    obtain ⟨hkaMsNe, _, _⟩ := hkaValid hkaNe
     have hkaLt := (u64_lt_far_iff _).mpr hkaNe
-    have hkaGe1 : 1 ≤ after.keep_alive_ms.val := by
-      rw [hkaMsEq] at hkaMsNe ⊢
-      rcases hkaMs with h | h
-      · exact (hkaMsNe h).elim
-      · exact h.1
-    have hrto_pos : 1 ≤ min after.rtt.rto.val seq.FAR.val :=
-      le_min (by omega) (by rw [seq.FAR_val]; decide)
     rw [hkaVal] at hkaLt ⊢
-    unfold keepAliveDeadline at hkaLt ⊢
-    dsimp only at hkaLt ⊢
-    obtain ⟨h1, hkaLt⟩ := hite_lt hkaLt
-    rw [ite_eq_right h1]
-    split_ifs at hkaLt ⊢ <;> omega
+    exact (TcpLayerTopTimersRowEmitResidual.keepAliveDeadline_lt_far after hkaLt
+      (fun on => by rw [hkaMsEq] at on ⊢; exact (hkaMs.resolve_left on).1)
+      (fun _ => .inr (Nat.le_trans (by decide) hrtoLo))).2.2.2.2
   have hutPos : after.user_timeout_at ≠ seq.FAR → after.last_heard.val < after.user_timeout_at.val := by
     intro hutNe
     obtain ⟨hutMsNe, _, _, _, _⟩ := hutValid hutNe
@@ -204,7 +195,8 @@ theorem waiting_backoff_idle_bounds
     rw [ite_eq_right hnotLt] at hutLt
     obtain ⟨h3, hutLt⟩ := hite_lt_else hutLt
     rw [ite_eq_right h1, ite_eq_right h2, ite_eq_right hnotLt, ite_eq_left h3]
-    omega
+    replace hutLt := (max_lt_iff.mp hutLt).1
+    exact lt_max_of_lt_left (by omega)
   constructor
   · refine ⟨by rw [hidleEq]; exact hon, ?_⟩
     by_cases hkaNe : after.keep_alive_at ≠ seq.FAR

@@ -34,12 +34,13 @@ def loopbackEchoOptionsWriteback
     (server client : LoopbackTcpRow) : LoopbackEchoTcpSockets :=
   loopbackEchoOptionsWritebackOf before slot entry server client none
 
-/-- The server handle and receive name in the reached entry table. -/
+/-- The server handle and receive name in the reached entry table, where no octet is shown and not taken. -/
 structure LoopbackEchoServerName (ts : LoopbackEchoTcpSockets) (handle : sockets.TcpHandle)
     (generation : U64) : Prop where
   row : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ts handle = ok (.Ok 0#usize)
   recvName : sockets.tcp_data.TcpSockets.recv_name vecTcpSocketsMemory ts 0#usize =
     ok (.Ok { row := 0#usize, generation })
+  noneShown : LoopbackNoneShown ts
 
 private theorem recv_name_entry (ts : LoopbackEchoTcpSockets) (entry : sockets.TcpEntry)
     (generation : U64) (found : ts.entries.slice.val[0]? = some entry)
@@ -63,6 +64,7 @@ theorem loopback_echo_set_options_pair_of_rows_with_server_name
     (s c : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (serverEntry clientEntry : sockets.TcpEntry) (otherEntries : List sockets.TcpEntry)
     (table : before.entries.slice.val = [serverEntry, clientEntry] ++ otherEntries)
+    (fresh : LoopbackNoneShown before)
     (rows : before.host.rows = loopbackTcpRowsOf s c extra)
     (castServer : UScalar.cast .Usize serverHandle.row = 0#usize)
     (castClient : UScalar.cast .Usize clientHandle.row = 1#usize)
@@ -138,13 +140,22 @@ theorem loopback_echo_set_options_pair_of_rows_with_server_name
   exact ⟨serverRun, clientRun,
     row_of_named_entry bothSet clientHandle 1#usize clientEntry' castClient finalClient clientTag,
     row_of_named_entry bothSet serverHandle 0#usize serverEntry' castServer finalServer serverTag,
-    recv_name_entry bothSet serverEntry' s.generation finalServer serverOpened⟩
+    recv_name_entry bothSet serverEntry' s.generation finalServer serverOpened, by
+      intro entry inside
+      rw [show bothSet.entries.val = _ from finalTable] at inside
+      rw [LoopbackNoneShown, show before.entries.val = _ from table] at fresh
+      simp only [List.cons_append, List.nil_append, List.mem_cons] at inside fresh
+      rcases inside with rfl | rfl | inside
+      · exact fresh serverEntry (.inl rfl)
+      · exact fresh clientEntry (.inr (.inl rfl))
+      · exact fresh entry (.inr (.inr inside))⟩
 
 theorem loopback_echo_set_options_pair_of_rows
     (before : LoopbackEchoTcpSockets) (serverHandle clientHandle : sockets.TcpHandle)
     (s c : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (serverEntry clientEntry : sockets.TcpEntry) (otherEntries : List sockets.TcpEntry)
     (table : before.entries.slice.val = [serverEntry, clientEntry] ++ otherEntries)
+    (fresh : LoopbackNoneShown before)
     (rows : before.host.rows = loopbackTcpRowsOf s c extra)
     (castServer : UScalar.cast .Usize serverHandle.row = 0#usize)
     (castClient : UScalar.cast .Usize clientHandle.row = 1#usize)
@@ -169,7 +180,7 @@ theorem loopback_echo_set_options_pair_of_rows
     sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory bothSet serverHandle = ok (.Ok 0#usize) := by
   obtain ⟨setServer, setClient, client, server⟩ :=
     loopback_echo_set_options_pair_of_rows_with_server_name before serverHandle clientHandle s c extra
-      serverEntry clientEntry otherEntries table rows castServer castClient serverTag clientTag
+      serverEntry clientEntry otherEntries table fresh rows castServer castClient serverTag clientTag
       serverOpened clientOpened serverSettings clientSettings serverLive clientLive serverOwned
       clientOwned now clock serverNow clientNow
   exact ⟨setServer, setClient, client, server.row⟩
@@ -212,7 +223,8 @@ theorem bare_ip_loopback_tcp_echo_options_pair_with_server_name
     exact p4.hostClock
   exact ⟨serverEntry, clientEntry, table,
     loopback_echo_set_options_pair_of_rows_with_server_name before f.server f.client p4.server p3.ackTx.clientQuiet
-      none serverEntry clientEntry [] (by simpa using table) p4.rows castServer castClient
+      none serverEntry clientEntry [] (by simpa using table)
+      (opened.noneShown.of_same (p4.polled.tcpEntries.trans p3.ss3TcpEntries)) p4.rows castServer castClient
       (by rw [serverTag, f.serverEq]) (by rw [clientTag, f.clientEq])
       (serverOpened.trans (congrArg some p4.serverQuiet.generation.symm))
       (clientOpened.trans (congrArg some p3.ackTx.clientFields.generation.symm))

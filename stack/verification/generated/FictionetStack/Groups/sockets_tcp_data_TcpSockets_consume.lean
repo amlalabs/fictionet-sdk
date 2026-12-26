@@ -8,9 +8,11 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_mark_input
 public import FictionetStack.Groups.sockets_TcpHandle
-public import FictionetStack.Groups.sockets_InvalidHandle
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_RecvError
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
+public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_shown_at
+public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_set_shown
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -54,21 +56,29 @@ def sockets.tcp_data.TcpSockets.consume
       if n = 0#usize
       then ok (core.result.Result.Ok (), self)
       else
-        let (first, _) ←
+        let (first, second) ←
           fictionet_layer_tcp.stream.Tcp.readable
             TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host val
+        let shown ←
+          sockets.tcp_data.TcpSockets.shown_at TcpMemoryInst self «at»
         let i := Slice.len first
-        if n > i
+        let i1 := Slice.len first
+        let i2 := Slice.len second
+        let i3 ← i1 + i2
+        if (n > i) && ((n > shown) || (n > i3))
         then
           ok (core.result.Result.Err sockets.tcp.RecvError.InvalidCount, self)
         else
-          let self1 ← sockets.tcp.TcpSockets.mark_input TcpMemoryInst self
+          let i4 ← lift (core.num.Usize.saturating_sub shown n)
+          let self1 ←
+            sockets.tcp_data.TcpSockets.set_shown TcpMemoryInst self «at» i4
+          let self2 ← sockets.tcp.TcpSockets.mark_input TcpMemoryInst self1
           let (_, t) ←
             fictionet_layer_tcp.Tcp.host_call
-              TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self1.host
-              self1.now
+              TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self2.host
+              self2.now
               (fictionet_interface_streams.tcp.TcpHostCall.ReceiveRead val n)
-          ok (core.result.Result.Ok (), { self1 with host := t })
+          ok (core.result.Result.Ok (), { self2 with host := t })
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r2 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

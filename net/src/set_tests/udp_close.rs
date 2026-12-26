@@ -408,10 +408,13 @@ fn the_old_handle_is_refused<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>)
     let refused = |w: &mut World<TM, UM>| {
         let (iface, set) = w.net.split();
         assert_eq!(set.remove_udp(h), Err(InvalidHandle));
+        assert_eq!(
+            iface.core().bind_udp(set, h, 7.into()),
+            Err(BindError::InvalidHandle)
+        );
         let udp = set.udp_mut();
         assert_eq!(udp.status(h).err(), Some(InvalidHandle));
         assert_eq!(udp.close(h), Err(InvalidHandle));
-        assert_eq!(udp.bind(h, 7.into()), Err(BindError::InvalidHandle));
         assert_eq!(
             udp.send_slice(iface.core().stack(), h, b"late", &to),
             Err(UdpSendError::InvalidHandle)

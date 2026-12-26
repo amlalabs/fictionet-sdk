@@ -20,7 +20,8 @@ the peeks, the two wake reads, `addTcp`, `drawPort`, `setRoutes`, `setUdpOptions
 all. The others read a layer through a function that returns no state (`tcpStatus`, `tcpReadable`,
 `tcpPeek`, `tcpPeekSlice`, `udpStatus`, `udpPeek`, `udpPeekSlice`, `udpMaxSizes`, `readMedium`,
 `readReceiveLimit`, `readHardwareAddr`, `readReassemblyTimeout`, `readAnyIp`, `hasGroup4`, `hasGroup6`),
-or return an interface whose stack is the one before (`pollAt`, `pollDelay`). None of these reads is a
+or return an interface whose stack is the one before (`pollAt`, `pollDelay`). `tcpPeekSlice` also notes in the
+socket's entry how many octets it showed, which no layer holds. None of these reads is a
 call of a layer's host interface, so none is an event of a layer's history.
 
 `setReceiveLimit` is not among them: it writes Link's receive limit. It has a case of its own, which
@@ -40,8 +41,8 @@ Stated so far for: `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom`, `setTcpO
 THE CALLS ON THE UDP TABLE (`udp`): the call added to the model the record `PublicCall.UdpCallsOf`
 names (PollNetTraceUdpCalls.lean), read off the native reads of the call and one for the call and the
 model before. Stated so far for: `addUdp`, `removeUdp`, `closeUdp`, `endBootstrap`, `permitBootstrap`,
-`udpSendRoom`, `udpRecv`, `udpRecvSlice`, and for `bindUdp`, `udpSendSlice` and `udpSendWritten` that the table
-refused by itself. A bind the layer heard and a datagram that was queued are `made`: the step
+`udpSendRoom`, `udpRecv`, `udpRecvSlice`, and for `udpSendSlice` and `udpSendWritten` that the table
+refused by itself. A bind and a datagram that was queued are `made`: the step
 `PublicCall.UdpMadeOf` names (PollNetTraceUdpSends.lean), with UDP's own events under an exists.
 
 THE SETTINGS (`setting`): the call made the step `PublicCall.SettingOf` names (PollNetTraceSettingCalls.lean):
@@ -115,7 +116,7 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
   /-- A call on the UDP table added the record its native reads name, and no other. -/
   | udp {before after : p.State} (call : PublicCall p before after) (model : PublicModel p) (record : UdpRecord)
       (named : call.UdpCallsOf model record) : PublicCall.Saw call model (record.next model) record.seen
-  /-- A bind the layer heard, or a datagram that was queued. -/
+  /-- A bind, or a datagram that was queued. -/
   | made {before after : p.State} (call : PublicCall p before after) (model next : PublicModel p)
       (seen : List (PublicObservation p)) (named : call.UdpMadeOf model next seen) : PublicCall.Saw call model next seen
   /-- A settings call made the step `SettingOf` names, and no other. -/
@@ -171,7 +172,7 @@ theorem PublicCall.StepsSaw.tcpRan {next : p.TcpTable} {call : PublicCall p befo
     call.StepsSaw model :=
   .tcpRanOn (next := next) (iface := before.ifaceState) (call := call) reached.lower device reached named ran ip
 
-/-- A bind the layer heard, or a datagram that was queued. -/
+/-- A bind, or a datagram that was queued. -/
 theorem PublicCall.StepsSaw.made {next : PublicModel p} {seen : List (PublicObservation p)}
     (named : call.UdpMadeOf model next seen) (valid : call.Valid p model next seen)
       (reached : PublicReached p after next) :

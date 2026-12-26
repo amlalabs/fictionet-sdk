@@ -168,9 +168,10 @@ theorem UdpNamesHeld.step {m next : PublicModel p} {seen : List (PublicObservati
     · obtain ⟨-, -, -, free, -, rfl⟩ := udp
       exact held.added free rows
     · obtain ⟨-, has, -, port, _, -, calls, nonzero, -, -, rfl⟩ := udp
-      obtain ⟨slot, port', row, ⟨_, bound⟩, rows⟩ := rows
+      obtain ⟨slot, port', row, ⟨_, _, _, table, bound⟩, rows⟩ := rows
       cases call <;> cases said
-      obtain ⟨slot', _, row', ⟨_, bound'⟩, calls'⟩ := udpBind_calls saw read
+      obtain ⟨_, _, table', slot', _, _, -, row', ⟨_, bound'⟩, calls'⟩ := udpBind_calls saw read
+      obtain rfl := table.unique table'
       obtain rfl : slot' = slot := UScalar.eq_of_val_eq (row'.trans row.symm)
       cases (Prod.mk.inj (Library.ok_inj (bound.symm.trans bound'))).1
       cases calls.symm.trans calls'

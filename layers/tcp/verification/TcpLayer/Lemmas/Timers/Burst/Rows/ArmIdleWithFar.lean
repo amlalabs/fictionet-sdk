@@ -91,7 +91,7 @@ theorem userTimeoutAt_val_eq_utDeadline {B E : Type} (row : conn.Conn B E) :
                 decide (row.incarnation.probes_unanswered ≥ 2#u8)) = true := by
               simp [hka.1, UScalar.le_equiv, hka.2]
             rw [ite_eq_left hka_b, ite_eq_left hka]
-            simp only [sat_add_val, TcpEffect.greater_val, TcpEffect.rtoMs_val, hfu]
+            simp only [sat_add_val, TcpEffect.greater_val, hfu, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
           · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
                 decide (row.incarnation.probes_unanswered ≥ 2#u8)) = false := by
               simp only [Bool.and_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not, UScalar.le_equiv]
@@ -132,7 +132,7 @@ theorem userTimeoutAt_val_eq_utDeadline {B E : Type} (row : conn.Conn B E) :
                   decide (row.incarnation.probes_unanswered ≥ 2#u8)) = true := by
                 simp [hka.1, UScalar.le_equiv, hka.2]
               rw [ite_eq_left hka_b, ite_eq_left hka]
-              simp only [sat_add_val, TcpEffect.greater_val, TcpEffect.rtoMs_val, hfu]
+              simp only [sat_add_val, TcpEffect.greater_val, hfu, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
             · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
                   decide (row.incarnation.probes_unanswered ≥ 2#u8)) = false := by
                 simp only [Bool.and_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not, UScalar.le_equiv]

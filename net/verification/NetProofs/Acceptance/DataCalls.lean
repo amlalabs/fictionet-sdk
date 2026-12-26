@@ -43,7 +43,7 @@ the program left octets in the room. -/
 structure DataCalls where
   fillBuf : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketAnswer (Slice U8))
   tcpPeek : ∀ p : PublicProfile, NetOf p → TcpStream → Usize → Result (SocketAnswer (Slice U8))
-  tcpPeekSlice : ∀ p : PublicProfile, NetOf p → TcpStream → Slice U8 → Result (SocketAnswer Usize × Slice U8)
+  tcpPeekSlice : ∀ p : PublicProfile, NetOf p → TcpStream → Slice U8 → Result (SocketAnswer Usize × NetOf p × Slice U8)
   consume : ∀ p : PublicProfile, NetOf p → TcpStream → Usize → Result (SocketAnswer Unit × NetOf p)
   recv : ∀ p : PublicProfile, NetOf p → TcpStream → Slice U8 → Result (SocketAnswer Usize × NetOf p × Slice U8)
   recvWith : ∀ (p : PublicProfile) {F R : Type}, core.ops.function.FnOnce F (Slice U8) (Usize × R) → NetOf p →
@@ -83,8 +83,9 @@ def nativeData : DataCalls where
     let view ← fictionet_net.net.Net.tcp p.tcp p.udp n stream
     fictionet_net.net.view.Tcp.peek p.tcp (sharedRef _) view max
   tcpPeekSlice p n stream out := do
-    let view ← fictionet_net.net.Net.tcp p.tcp p.udp n stream
-    fictionet_net.net.view.Tcp.peek_slice p.tcp (sharedRef _) view out
+    let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
+    let (answer, view, filled) ← fictionet_net.net.view.Tcp.peek_slice p.tcp (mutRef _) view out
+    ok (answer, back view, filled)
   consume p n stream count := do
     let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
     let (answer, view) ← fictionet_net.net.view.Tcp.consume p.tcp (mutRef _) view count
@@ -186,8 +187,8 @@ structure StreamMeets (calls : DataCalls) : Prop where
     showing (sockets.tcp_data.TcpSockets.peek p.tcp n.sockets.tcp stream.h max) (told recvRefused id)
   peekSlice : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream) (out : Slice U8),
     calls.tcpPeekSlice p n stream out = do
-      let (answer, filled) ← sockets.tcp_data.TcpSockets.peek_slice p.tcp n.sockets.tcp stream.h out
-      ok (told recvRefused id answer, filled)
+      let (answer, tcp, filled) ← sockets.tcp_data.TcpSockets.peek_slice p.tcp n.sockets.tcp stream.h out
+      ok (told recvRefused id answer, withTcp n tcp, filled)
   consume : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream) (count : Usize),
     calls.consume p n stream count = do
       let (answer, tcp) ← sockets.tcp_data.TcpSockets.consume p.tcp n.sockets.tcp stream.h count
@@ -203,8 +204,11 @@ structure StreamMeets (calls : DataCalls) : Prop where
       | .Err e => ok (.Err (recvRefused e), n)
       | .Ok octets => do
         let (count, result) ← call.call_once read octets
-        let (answer, tcp) ← sockets.tcp_data.TcpSockets.consume p.tcp n.sockets.tcp stream.h count
-        ok (told recvRefused (fun _ => result) answer, withTcp n tcp)
+        if count.val > octets.length then
+          ok (.Err .InvalidCount, n)
+        else do
+          let (answer, tcp) ← sockets.tcp_data.TcpSockets.consume p.tcp n.sockets.tcp stream.h count
+          ok (told recvRefused (fun _ => result) answer, withTcp n tcp)
   send : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream) (data : Slice U8), calls.send p n stream data = do
     let (answer, tcp) ← sockets.tcp_data.TcpSockets.send_slice p.tcp n.sockets.tcp stream.h data
     ok (told sendRefused id answer, withTcp n tcp)

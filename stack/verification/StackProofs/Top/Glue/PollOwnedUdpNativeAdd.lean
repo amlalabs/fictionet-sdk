@@ -3,7 +3,7 @@ import StackProofs.Lemmas.StackStorageSliceVec
 import StackProofs.Top.Glue.PollPublicUdpLifecycleAddScan
 import StackProofs.Top.Glue.PollPublicUdpLifecycleFirstAdd
 import FictionetStack.Groups.sockets_udp_UdpSockets_handle_at
-import FictionetStack.Groups.sockets_udp_UdpSockets_row_of
+import FictionetStack.Groups.sockets_UdpHandle
 
 /-! # Two native UDP adds on owned storage
 

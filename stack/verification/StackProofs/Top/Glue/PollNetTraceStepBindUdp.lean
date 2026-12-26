@@ -1,3 +1,6 @@
+import StackProofs.Top.Glue.PollNetTraceSawOne
+import StackProofs.Top.Glue.PollNetTraceSettingsCopied
+import StackProofs.Top.Glue.PollPublicPollJoinSocketsCopy
 import StackProofs.Top.Glue.PollNetTraceUdpSaw
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressFrame
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryHead
@@ -353,7 +356,6 @@ private theorem selectedBindItems_quiet (slot : Usize) (req : BindRequest) (answ
 may update a source check but keeps the same accepted datagram at that index. -/
 private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {next : p.UdpTable}
-    (call : PublicCall p before (before.withUdp next)) (deviceCall : call.DeviceCalls []) (ipCall : call.IpSteps [])
     {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem}
     (host : UdpHostItems items) {history : PublicSourceHistory} {accepted : List PublicUdpOrdinalEntry}
     (runEq : history.ordinary = model.udp.ordinary ++ run)
@@ -363,7 +365,8 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
     (terminal : ∀ {past}, UdpEndsRead model.accepted model.ended past →
       UdpEndsRead accepted model.ended (past ++ items.map PublicUdpHistoryItem.layerEvent))
     (sizes : udpSizes next.udp = udpSizes before.sockets.udp.udp) :
-    call.Valid p model { model with udp := history, accepted } (udpRanSeen run items) ∧
+    model.Follows (udpRanSeen run items) { model with udp := history, accepted } ∧
+      PublicStepsMade p [] model (udpRanSeen run items) { model with udp := history, accepted } ∧
       PublicReached p (before.withUdp next) { model with udp := history, accepted } := by
   have grows : model.accepted.map (·.accepted) <+: accepted.map (·.accepted) := by
     obtain ⟨_, _, _, was⟩ := reached.udp.aligned
@@ -371,19 +374,15 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
     have now : accepted.map (·.accepted) = history.log.sends := is_.sends
     rw [was.sends, now, logEq, PublicUdpLog.sends_append]
     exact List.prefix_append ..
-  obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, noDevice, read, over⟩ :=
-    udpRan_seen_others (p := p) run items
-  refine ⟨.stepless ?_ (noDevice ▸ deviceCall) ipCall rfl rfl rfl grows ?_ ?_ ?_ ?_,
-    reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp udp ?_
-      (reached.synced.imp_left (·.withUdp sizes))⟩
-  · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
+  obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, -⟩ := udpRan_seen_others (p := p) run items
+  have follows : model.Follows (udpRanSeen run items) { model with udp := history, accepted } := by
+    obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> try exact bootstraps
     all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       runEq, logEq]
-  · rw [links, deviceFrames]; rfl
-  · intro _ here; simp [udpRanSeen] at here
-  · intro _ here; rw [read] at here; cases here
-  · intro _ here; rw [over] at here; cases here
+  refine ⟨follows, .none follows rfl rfl rfl grows,
+    reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp udp ?_
+      (reached.synced.imp_left (·.withUdp sizes))⟩
   · obtain ⟨lower, ip, tcp, _, crossed, H, below, written, linked, merge⟩ := reached.crossed
     obtain ⟨_, _, state, _⟩ := udp.aligned
     have through := below.items (items.map PublicUdpHistoryItem.layerEvent)
@@ -413,31 +412,31 @@ private theorem public_bind_rooms {p : PublicProfile} {before after : p.UdpTable
   obtain ⟨row, beforeRow, made⟩ := rooms es i entry readBefore member stands
   exact ⟨row, keep i row beforeRow made.srcPort, made⟩
 
-/-- A public bind moves the exact returned socket table and records an entered
-bind even when the UDP layer refused the request. -/
-theorem PublicCall.bindUdp_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
-    (reached : PublicReached p before model)
-    {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {endpoint : sockets.ListenEndpoint}
-    {answer : core.result.Result Unit sockets.udp.BindError} {next : p.UdpTable}
+/-- A bind on the socket table moves it as returned, and records a bind the layer heard even when the layer refused
+it. -/
+private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
+    (reached : PublicReached p before model) {handle : sockets.UdpHandle} (minted : handle.tag ≠ 0#u64)
+    {endpoint : sockets.ListenEndpoint} {answer : core.result.Result Unit sockets.udp.BindError} {next : p.UdpTable}
     (ran : sockets.udp_calls.UdpSockets.bind p.udp before.sockets.udp handle endpoint = ok (answer, next)) :
-    (PublicCall.bindUdp (p := p) (before := before) handle minted endpoint answer next ran : PublicCall p before
-      (before.withUdp next)).StepsSaw model := by
+    ∃ after seen, UdpBindStep before.sockets.udp handle endpoint model after seen ∧ model.Follows seen after ∧
+      PublicStepsMade p [] model seen after ∧ PublicReached p (before.withUdp next) after := by
+  have stays (unheard : ∀ slot row, ¬ UdpBindEnters p.udp before.sockets.udp handle slot row) :
+      ∃ after seen, UdpBindStep before.sockets.udp handle endpoint model after seen ∧ model.Follows seen after ∧
+        PublicStepsMade p [] model seen after ∧ PublicReached p (before.withUdp before.sockets.udp) after :=
+    ⟨model, [], .inl ⟨rfl, rfl, unheard⟩, .refl _, .none (.refl _) rfl rfl rfl List.prefix_rfl, reached⟩
   cases udpSockets_checked_bind_of_run ran with
-  | invalidHandle _ lookup =>
-    exact .udpStays rfl reached ⟨rfl, fun _ _ enters => nomatch Library.ok_inj (lookup.symm.trans enters.1)⟩
+  | invalidHandle _ lookup => exact stays fun _ _ enters => nomatch Library.ok_inj (lookup.symm.trans enters.1)
   | missingRow _ lookup row =>
-    refine .udpStays rfl reached ⟨rfl, fun _ _ enters => ?_⟩
+    refine stays fun _ _ enters => ?_
     obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (lookup.symm.trans enters.1))
     exact nomatch Library.ok_inj (row.symm.trans enters.2.1)
   | occupiedRow _ _ lookup read occupied =>
-    refine .udpStays rfl reached ⟨rfl, fun _ _ enters => ?_⟩
+    refine stays fun _ _ enters => ?_
     obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (lookup.symm.trans enters.1))
     obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans enters.2.1))
     exact occupied enters.2.2
   | checked slot row result final lookup read free layer =>
     let next : p.UdpTable := { before.sockets.udp with udp := final }
-    let call : PublicCall p before (before.withUdp next) :=
-      .bindUdp handle minted endpoint (publicUdpBindResult result) next ran
     let req : BindRequest := { address := endpoint.address, port := endpoint.port, remote := none }
     let out := Slice.new U8
     let items := selectedBindItems slot req result out
@@ -499,12 +498,12 @@ theorem PublicCall.bindUdp_steps {p : PublicProfile} {before : p.State} {model :
       have rows' : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.base.udpRows
           { before.sockets with udp := next } :=
         ⟨by rw [lookupLog]; exact logged, q', tagged, advanced⟩
-      obtain ⟨valid, there⟩ := public_bind_valid reached call rfl rfl host (history := history)
+      have there := public_bind_valid reached host (history := history)
         (accepted := model.accepted) rfl rfl (.refl _)
         ⟨rows'.carrier table aligned'.source_positions, ⟨q', tagged, advanced, aligned'⟩,
           ⟨owing, ledger, owed.kept slotReport⟩, rooms⟩
         (fun ended => ended.quiet quietItems) sizes
-      exact .made ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res, reply, rfl, rfl⟩ valid there
+      exact ⟨_, _, .inr ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res, reply, rfl, rfl⟩, there⟩
     | Bound port =>
       let recheck : PublicSourceEntry → PublicSourceEntry := .onRow slot (·.rechecked cfg.s4 cfg.s6 cfg.addrs)
       let accepted := model.accepted.map (PublicUdpOrdinalEntry.mapSource recheck)
@@ -516,11 +515,47 @@ theorem PublicCall.bindUdp_steps {p : PublicProfile} {before : p.State} {model :
       have rows' : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.base.udpRows
           { before.sockets with udp := next } :=
         ⟨logged', q', tagged, advanced⟩
-      obtain ⟨valid, there⟩ := public_bind_valid reached call rfl rfl host (history := history) (accepted := accepted)
+      have there := public_bind_valid reached host (history := history) (accepted := accepted)
         rfl rfl (.mapSource _ ((KeepsBootstraps.rechecked _ _ _).onRow slot))
         ⟨rows'.carrier table positions, ⟨q', tagged, advanced, ordinal⟩, ⟨owing, ledger', owed'⟩, rooms⟩
         (fun terminal => (frame terminal).2.2.2.2.2.1) sizes
-      exact .made ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res, reply, rfl, rfl⟩ valid there
+      exact ⟨_, _, .inr ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res, reply, rfl, rfl⟩, there⟩
+
+/-- A public bind is a copy of the interface's settings to UDP, then a bind on its table. -/
+theorem PublicCall.bindUdp_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
+    (reached : PublicReached p before model)
+    {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {endpoint : sockets.ListenEndpoint}
+    {answer : core.result.Result Unit sockets.udp.BindError} {next : p.Sockets}
+    (ran : iface.InterfaceOf.bind_udp p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok
+      (answer, next)) :
+    (PublicCall.bindUdp (p := p) (before := before) handle minted endpoint answer next ran).StepsSaw model := by
+  obtain ⟨read, copied, table, ⟨reread, copy⟩, bind, rfl⟩ := public_bind_of_run ran
+  obtain ⟨rows, mid, first, steps, saw, ⟨_, _, shown, alone, silent⟩, rowsMade⟩ := PublicPollRan.madeNone reached
+    ((PublicPollAt.copyToUdp reached reread copy).weaken (fun _ h => h) fun _ _ _ h => ⟨h.2, h.1⟩)
+  obtain rfl : rows = [] := List.map_eq_nil_iff.mp steps
+  obtain ⟨after, rest, step, follows, made, there⟩ := udp_bind_steps saw.there minted bind
+  obtain ⟨-, run, items, rfl⟩ := step.udpRan
+  obtain ⟨-, links, -, -, -, -, -, deviceFrames, noDevice, noRead, over⟩ := udpRan_seen_others (p := p) run items
+  refine .made ⟨read, copied, mid, first, _, ⟨reread, copy⟩, .of_logged saw.follows alone shown silent, step, rfl⟩
+    { follows := saw.follows.trans follows
+      device := List.filterMap_append.trans (by
+        rw [show List.filterMap _ first = [] from saw.device.1]; exact noDevice)
+      ipSteps := ⟨[], rfl, rowsMade.trans made⟩
+      frames := ?_
+      bypass := fun op here => ?_
+      read := fun frame here => ?_
+      overLimit := fun frame here => ?_ } there
+  · rw [PublicObservation.links_append, linkDeviceFrames_append, saw.frames, links]
+    exact ((congrArg (PublicObservation.deviceLinkFrames first ++ ·) deviceFrames).symm.trans
+      List.filterMap_append.symm)
+  · exact reached.lower.medium.trans
+      (saw.bypass op ((List.mem_append.mp here).resolve_right (by simp [udpRanSeen])))
+  · rw [PublicObservation.framesRead, List.filterMap_append] at here
+    refine saw.read frame ((List.mem_append.mp here).resolve_right fun late => ?_)
+    rw [show List.filterMap _ _ = [] from noRead] at late; cases late
+  · rw [PublicObservation.framesOverLimit, List.filterMap_append] at here
+    refine saw.overLimit frame ((List.mem_append.mp here).resolve_right fun late => ?_)
+    rw [show List.filterMap _ _ = [] from over] at late; cases late
 
 #print axioms PublicCall.bindUdp_steps
 

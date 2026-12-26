@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackShown
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoConsume
 
 /-! # The native server peeks, echoes and consumes one exact contiguous run -/
@@ -21,20 +22,23 @@ structure LoopbackTcpEchoServerApplication
     (ss : AppVecSockets) (hAccepted : sockets.TcpHandle) (server client : LoopbackTcpRow)
     (extra : Option LoopbackTcpRow) (scratch : Slice U8) where
   peeked : Slice U8
+  shown : AppVecSockets
   tx : ring.Ring (alloc.vec.Vec U8)
   sent : AppVecSockets
   consumed : AppVecSockets
-  peek : sockets.tcp_data.TcpSockets.peek_slice vecTcpSocketsMemory ss.tcp hAccepted scratch = ok (.Ok 6#usize, peeked)
+  peek : sockets.tcp_data.TcpSockets.peek_slice vecTcpSocketsMemory ss.tcp hAccepted scratch =
+    ok (.Ok 6#usize, shown.tcp, peeked)
   peekBytes : peeked.val = loopbackEchoPayload.val ++ scratch.val.drop 6
   peekLength : peeked.length = scratch.length
   peekPrefix : core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := 6#usize } peeked = ok loopbackEchoPayload
-  refused : sockets.tcp_data.TcpSockets.consume vecTcpSocketsMemory ss.tcp hAccepted 7#usize =
-    ok (.Err .InvalidCount, ss.tcp)
-  send : sockets.tcp_data.TcpSockets.send_slice vecTcpSocketsMemory ss.tcp hAccepted loopbackEchoPayload =
+  refused : sockets.tcp_data.TcpSockets.consume vecTcpSocketsMemory shown.tcp hAccepted 7#usize =
+    ok (.Err .InvalidCount, shown.tcp)
+  send : sockets.tcp_data.TcpSockets.send_slice vecTcpSocketsMemory shown.tcp hAccepted loopbackEchoPayload =
     ok (.Ok 6#usize, sent.tcp)
   consume : sockets.tcp_data.TcpSockets.consume vecTcpSocketsMemory sent.tcp hAccepted 6#usize =
     ok (.Ok (), consumed.tcp)
-  sentState : sent = { ss with tcp := { ss.tcp with
+  shownState : shown = { ss with tcp := loopbackShown ss.tcp 6#usize }
+  sentState : sent = { shown with tcp := { shown.tcp with
     host := { ss.tcp.host with rows := loopbackTcpRowsOf { server with owes := true, send_buffer := tx } client extra }
     due_at := 0#u64
     input := true
@@ -54,7 +58,7 @@ structure LoopbackTcpEchoServerApplication
   txPayload : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val
 
 /-- Actual application operations on the reached accepted server, including
-exact refusal of a consume beyond the first run and exact following writeback. -/
+exact refusal of a consume beyond what the peek showed and exact following writeback. -/
 theorem bare_ip_loopback_tcp_echo_server_application
     (ss : AppVecSockets) (hAccepted : sockets.TcpHandle) (server client : LoopbackTcpRow)
     (extra : Option LoopbackTcpRow) (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length)
@@ -62,6 +66,7 @@ theorem bare_ip_loopback_tcp_echo_server_application
     (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hAccepted = ok (.Ok 0#usize))
     (named : sockets.tcp_data.TcpSockets.recv_name vecTcpSocketsMemory ss.tcp 0#usize =
       ok (.Ok { row := 0#usize, generation := server.generation }))
+    (fresh : LoopbackNoneShown ss.tcp)
     (room : ss.tcp.room_given = false) (clock : ss.tcp.host.clock = 0#u64) (now : ss.tcp.now = 0#u64)
     (rowNow : server.now = 0#u64) (owned : server.orphaned = false)
     (state : server.incarnation.state = .Established) (fin : server.incarnation.send.fin = .None)
@@ -82,9 +87,18 @@ theorem bare_ip_loopback_tcp_echo_server_application
     exact loopbackTcpRowsOf_row0 server client extra
   obtain ⟨empty, emptyLen, ready⟩ := loopback_echo_ready_of server rxOrigin rxLen rxCap rxWf rxBytes
   have readable := loopback_echo_readable_at ss.tcp.host server slotName loopbackEchoPayload empty read owner ready
-  obtain ⟨peeked, peekRun, peekBytes, peekLen⟩ := tcpSockets_peek_slice_single_run
+  let shown : AppVecSockets := { ss with tcp := loopbackShown ss.tcp 6#usize }
+  have small : loopbackEchoPayload.length + empty.length ≤ Usize.max := by
+    rw [loopbackEchoPayload_len, emptyLen]; scalar_tac
+  have lookupShown : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory shown.tcp hAccepted = ok (.Ok 0#usize) :=
+    (loopbackShown_row_of named 6#usize hAccepted).trans lookup
+  have namedShown := loopbackShown_recv_name named 6#usize
+  have showed := loopbackShown_shown_at named 6#usize
+  obtain ⟨peeked, peekRun, peekBytes, peekLen⟩ := tcpSockets_peek_slice_single_run (after := shown.tcp)
     (tcp := vecTcpSocketsMemory) (scratch := scratch) lookup named readable
     (by rw [loopbackEchoPayload_len]; decide) emptyLen (by rw [loopbackEchoPayload_len]; exact scratchFits)
+    (fresh.shown_at _) (by rw [loopbackEchoPayload_len_usize]; decide)
+    (by rw [loopbackEchoPayload_len_usize]; exact loopbackShown_written ss.tcp 6#usize)
   rw [loopbackEchoPayload_len_usize] at peekRun
   rw [loopbackEchoPayload_len] at peekBytes
   have peekPrefix : core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := 6#usize } peeked = ok loopbackEchoPayload := by
@@ -97,15 +111,19 @@ theorem bare_ip_loopback_tcp_echo_server_application
       change (loopbackEchoPayload.val ++ scratch.val.drop 6).take 6 = loopbackEchoPayload.val
       rw [List.take_left' loopbackEchoPayload_len]
     rwa [same] at run
-  have refused := tcpSockets_consume_past_first_run (tcp := vecTcpSocketsMemory) (count := 7#usize)
-    lookup named readable (by decide) (by rw [loopbackEchoPayload_len_usize]; decide)
+  have refused : sockets.tcp_data.TcpSockets.consume vecTcpSocketsMemory shown.tcp hAccepted 7#usize =
+      ok (.Err .InvalidCount, shown.tcp) :=
+    StackEffect.tcpSockets_consume_effect.mpr (.tooMany lookupShown namedShown readable small showed (by
+      rw [StackEffect.TcpGiven, loopbackEchoPayload_len, emptyLen]
+      decide))
   obtain ⟨tx, sentNative, sentRow, txStart, txLength, txCapacity, txWf, txPayload⟩ :=
-    bare_ip_loopback_tcp_echo_queue_of_row ss hAccepted true client server extra rows lookup room state fin
+    bare_ip_loopback_tcp_echo_queue_of_row shown hAccepted true client server extra rows lookupShown room state fin
       owned txOrigin txEmpty txCap sendBound
-  rw [tcpCallClock, effNow_idle (by rw [now, clock])] at sentNative
+  have idle : ss.tcp.now ≤ ss.tcp.host.clock := by rw [now, clock]
+  rw [tcpCallClock, effNow_idle (show shown.tcp.now ≤ shown.tcp.host.clock from idle)] at sentNative
   let queued := { server with owes := true, send_buffer := tx }
   let sqHost : AppVecTcpHost := { ss.tcp.host with rows := loopbackTcpRowsOf queued client extra }
-  let sent : AppVecSockets := { ss with tcp := { ss.tcp with
+  let sent : AppVecSockets := { shown with tcp := { shown.tcp with
     host := sqHost
     due_at := 0#u64
     input := true
@@ -115,6 +133,7 @@ theorem bare_ip_loopback_tcp_echo_server_application
   let clearedHost : AppVecTcpHost := { sqHost with rows := loopbackTcpRowsOf cleared client extra }
   let consumed : AppVecSockets := { sent with tcp := { sent.tcp with
     host := clearedHost
+    entries := ss.tcp.entries
     due_at := 0#u64
     input := true
     touched := true } }
@@ -142,11 +161,13 @@ theorem bare_ip_loopback_tcp_echo_server_application
     exact run
   have consumeNative : sockets.tcp_data.TcpSockets.consume vecTcpSocketsMemory sent.tcp hAccepted 6#usize =
       ok (.Ok (), consumed.tcp) :=
-    tcpSockets_consume_received_prefix (tcp := vecTcpSocketsMemory)
-      (row_of_of_same_entries rfl lookup) (recv_name_of_same_entries rfl named) readableAgain
-      (by decide) (by rw [loopbackEchoPayload_len_usize]) hostCall
+    StackEffect.tcpSockets_consume_effect.mpr (.taken (mid := { sent.tcp with entries := ss.tcp.entries })
+      (row_of_of_same_entries rfl lookupShown) (recv_name_of_same_entries rfl namedShown) (by decide) readableAgain
+      small ((StackEffect.tcpSockets_shown_at_entries (one := shown.tcp) (two := sent.tcp) rfl).trans showed)
+      (.inl (by rw [loopbackEchoPayload_len]; decide)) (loopbackShown_taken named 6#usize fresh rfl) hostCall)
   exact ⟨{
     peeked := peeked
+    shown := shown
     tx := tx
     sent := sent
     consumed := consumed
@@ -157,6 +178,7 @@ theorem bare_ip_loopback_tcp_echo_server_application
     refused := refused
     send := sentNative
     consume := consumeNative
+    shownState := rfl
     sentState := rfl
     consumedState := rfl
     txOrigin := txStart
@@ -206,6 +228,7 @@ theorem bare_ip_loopback_tcp_echo_server_application_after_ack
     (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hAccepted = ok (.Ok 0#usize))
     (named : sockets.tcp_data.TcpSockets.recv_name vecTcpSocketsMemory ss.tcp 0#usize =
       ok (.Ok { row := 0#usize, generation := server.generation }))
+    (fresh : LoopbackNoneShown ss.tcp)
     (owned : server.orphaned = false)
     (txOrigin : server.send_buffer.start = 0#usize) (txEmpty : server.send_buffer.len = 0#usize)
     (txCap : server.send_buffer.storage.val.length = 8192)
@@ -226,6 +249,7 @@ theorem bare_ip_loopback_tcp_echo_server_application_after_ack
   exact bare_ip_loopback_tcp_echo_server_application prev.socketsAfter hAccepted
     (loopbackPureAckSentRow (loopbackEchoReceivedRow server rx next line)) client extra scratch scratchFits prev.rows
     (row_of_of_same_entries prev.readback.tcpEntries lookup) (recv_name_of_same_entries prev.readback.tcpEntries named)
+    (fresh.of_same prev.readback.tcpEntries)
     prev.readback.room prev.clock prev.readback.tcpNow fields.now owned fields.sent.state fields.sent.sendFin
     txOrigin txEmpty txCap bound rxOrigin rxLen rxCap rxWf rxBytes early cold edge
 

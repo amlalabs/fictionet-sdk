@@ -52,8 +52,16 @@ variable {p : PublicProfile} {state : p.State} {m : PublicModel p} {s : Settings
 private theorem ipAddrOf_six (a : Std.Array U8 16#usize) : RfcFormIpReading.ipAddrOf (.V6 a) =
     FictionetSpec.Ip.natBytes 16 (core.num.U128.from_be_bytes a).val := (u128_from_be_bytes_wire a).symm
 
+/-- IP's IPv4 addresses are the ones the interface shows. -/
+theorem table_four (reached : PublicReached p state m) :
+    state.ifaceState.stack.ip.host.v4.val.take state.ifaceState.stack.ip.host.v4_len.val =
+      requested4 state.ifaceState.cx.addressing := by
+  rw [reached.lower.held.addresses]
+  refine Eq.trans ?_ reached.lower.held.addrs4
+  simp [liveAddrs4]
+
 /-- IP has the IPv4 addresses the interface shows. -/
-private theorem ipHas_four (reached : PublicReached p state m) (a : Std.Array U8 4#usize) :
+theorem ipHas_four (reached : PublicReached p state m) (a : Std.Array U8 4#usize) :
     IpHas state.ifaceState.stack.ip (.V4 a) ↔ HoldsNow state.ifaceState.cx.addressing (.V4 a) := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
   obtain ⟨table, read, fits, -⟩ := at_.inv.addr4
@@ -61,9 +69,7 @@ private theorem ipHas_four (reached : PublicReached p state m) (a : Std.Array U8
     read fits (core.num.U32.from_be_bytes a))
   have shown : table.val.take state.ifaceState.stack.ip.host.v4_len.val = requested4 state.ifaceState.cx.addressing := by
     cases Library.ok_inj read
-    rw [reached.lower.held.addresses]
-    refine Eq.trans ?_ reached.lower.held.addrs4
-    simp [liveAddrs4]
+    exact table_four reached
   simp only [IpHas, run, ok.injEq, is, shown]
   change _ ↔ ∃ c ∈ (requested4 state.ifaceState.cx.addressing).map _, _
   simp [valueOf, UScalar.eq_equiv, -List.map_take]

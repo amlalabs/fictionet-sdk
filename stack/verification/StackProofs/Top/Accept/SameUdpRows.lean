@@ -30,6 +30,12 @@ theorem UdpQueuesGrown.of_same {set set' : p.Sockets}
     UdpQueuesGrown set set' :=
   fun slot row read => ⟨row, (same slot).trans read, .refl _⟩
 
+theorem UdpQueuesGrown.trans {a b c : p.Sockets} (first : UdpQueuesGrown a b) (second : UdpQueuesGrown b c) :
+    UdpQueuesGrown a c := fun slot row read =>
+  let ⟨mid, readMid, grown⟩ := first slot row read
+  let ⟨last, readLast, grown'⟩ := second slot mid readMid
+  ⟨last, readLast, grown.trans grown'⟩
+
 /-- One row was written, with the receive queue it had. -/
 theorem UdpQueuesGrown.of_row {set set' : p.Sockets} {slot : Usize} {row next : Socket p.U p.P}
     (read : (udpRowsOf p.udp).row set.udp.udp.rows slot = ok (some row))

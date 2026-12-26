@@ -747,3 +747,47 @@ fn a_room_reserved_before_the_handshake_is_sent_after_it() {
     });
     assert_eq!(got, b"early");
 }
+
+/// 1,400 octets ready, 948 of them before the end of the receive buffer:
+/// `fnet_tcp_peek` gives them all and `fnet_tcp_consume` takes them, but not
+/// one more than were given.
+#[test]
+fn consume_takes_what_peek_gave_across_the_buffer_end() {
+    let (mut h, _q) = Host::looped(1, &limits());
+    let (_, client, conn, at) = connected(&mut h);
+    let data: Vec<u8> = (0..2500_u32).map(|i| i as u8).collect();
+    let mut buf = [0; 2048];
+    let (mut n, mut run) = (0, ptr::null());
+    unsafe {
+        let r = fnet_tcp_send(h.net, client, data.as_ptr(), 1500, &raw mut n);
+        assert_eq!((r, n), (OK, 1500));
+    }
+    let at = until(&mut h, at, |h| status(h, conn).recv_queue == 1500);
+    unsafe {
+        let r = fnet_tcp_recv(h.net, conn, buf.as_mut_ptr(), 1100, &raw mut n);
+        assert_eq!((r, n), (OK, 1100));
+    }
+    let at = until(&mut h, at, |h| status(h, client).send_queue == 0);
+    unsafe {
+        let r = fnet_tcp_send(h.net, client, data[1500..].as_ptr(), 1000, &raw mut n);
+        assert_eq!((r, n), (OK, 1000));
+    }
+    until(&mut h, at, |h| status(h, conn).recv_queue == 1400);
+    unsafe {
+        assert_eq!(fnet_tcp_fill_buf(h.net, conn, &raw mut run, &raw mut n), OK);
+        assert_eq!(n, 948, "up to the end of the buffer");
+        let r = fnet_tcp_consume(h.net, conn, 949);
+        assert_eq!(r, c(Code::InvalidCount), "one octet not given");
+
+        let r = fnet_tcp_peek(h.net, conn, buf.as_mut_ptr(), 1300, &raw mut n);
+        assert_eq!((r, n), (OK, 1300));
+        assert_eq!(buf[..n], data[1100..2400]);
+        let r = fnet_tcp_consume(h.net, conn, 1301);
+        assert_eq!(r, c(Code::InvalidCount), "one octet not given");
+        assert_eq!(fnet_tcp_consume(h.net, conn, 1300), OK);
+
+        let r = fnet_tcp_recv(h.net, conn, buf.as_mut_ptr(), 2048, &raw mut n);
+        assert_eq!((r, n), (OK, 100));
+        assert_eq!(buf[..n], data[2400..]);
+    }
+}

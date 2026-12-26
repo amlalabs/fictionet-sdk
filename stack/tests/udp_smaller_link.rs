@@ -247,7 +247,7 @@ fn datagrams_too_long_for_the_new_link_tell_their_sockets_and_those_behind_them_
             address: None,
             port,
         };
-        set.udp_mut().bind(h, local).expect("bound");
+        wide.bind_udp(&mut set, h, local).expect("bound");
         h
     });
     let to = |address| UdpTo {
@@ -309,7 +309,7 @@ fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source()
             address: None,
             port,
         };
-        set.udp_mut().bind(h, local).expect("bound");
+        wide.bind_udp(&mut set, h, local).expect("bound");
         h
     });
     let from = |source| UdpTo {
@@ -368,7 +368,7 @@ fn a_set_never_polled_queues_no_datagram_past_the_link() {
         address: None,
         port: 1000,
     };
-    set.udp_mut().bind(h, local).expect("bound");
+    iface.bind_udp(&mut set, h, local).expect("bound");
     for (address, source, most) in [(PEER, Address::V4(LOCAL), 1472), (v6(2), v6(1), 1452)] {
         let to = UdpTo {
             remote: Endpoint {

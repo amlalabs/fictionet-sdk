@@ -11,7 +11,7 @@ The answer "received" of a RECEIVE on a name, in any log and history the rules a
 (`Kept`), against what the name's row has unread:
 
 * `received_is_event`: it is the one RECEIVE event of the name in the log, with the octets of the answer.
-* `received_adds`: so those octets are all that the log says RECEIVE gave on the name.
+* `received_adds`: so those octets are all that the log says RECEIVE gave on the name (`receivedOn`).
 * `received_gives_unread`: its octets are the first ones unread. So with none unread no RECEIVE gives any.
 * `receive_takes_unread`: a RECEIVE for a count that is unread is answered with exactly that many, in every state of
   the row, and the rules allow the answer.
@@ -31,6 +31,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h : List LayerEvSettle} {nm : TcpName}
   {row : conn.Conn Bf Rn} {count n : Usize} {data : Slice U8} {out : List U8}
+
+/-- The octets RECEIVE gave on the name in a log. -/
+def receivedOn (l : List TcpSettleEv) (nm : TcpName) : Bytes :=
+  receivedStream (entries ((subLog (tcpNameId nm) (toHostLog (project l))).map Tagged.ev))
+
+theorem receivedOn_append : receivedOn (l ++ es) nm = receivedOn l nm ++ receivedOn es nm := by
+  unfold receivedOn
+  rw [project_append, toHostLog_append, Uniq.subLog_append, List.map_append, entries_append, Uniq.receivedStream_append]
 
 theorem received_is_event (before : Kept (tcpForm config key cookieKey deviceMtu) tcpReadingWithSettle l h)
     (after : Kept (tcpForm config key cookieKey deviceMtu) tcpReadingWithSettle (l ++ es)
@@ -56,8 +64,8 @@ theorem received_is_event (before : Kept (tcpForm config key cookieKey deviceMtu
 theorem received_adds (before : Kept (tcpForm config key cookieKey deviceMtu) tcpReadingWithSettle l h)
     (after : Kept (tcpForm config key cookieKey deviceMtu) tcpReadingWithSettle (l ++ es)
       (h ++ [.above (.call (.inl (.ReceiveRead nm count, data))), .up (.answer (.inl (.Received n, out)))])) :
-    receivedStream (entries ((subLog (tcpNameId nm) (toHostLog (project es))).map Tagged.ev)) =
-      tcpOcts (out.take n.val) := by
+    receivedOn es nm = tcpOcts (out.take n.val) := by
+  unfold receivedOn
   obtain ⟨between, x, later, t, next, quiet, receive, none_⟩ := received_is_event before after
   obtain ⟨⟨⟨⟨_, reads⟩, -⟩, -⟩, -⟩ := after.allowed
   rw [project_append, toHostLog_append] at reads

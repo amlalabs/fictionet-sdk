@@ -1,7 +1,5 @@
 import TcpLayer.Lemmas.Data.Tick.RowTimers
-import TcpLayer.Top.Join.ResolutionTakeGeneral
-import TcpLayer.Top.Join.ResolutionTakePredicted
-import TcpLayer.Top.Join.SegmentRoute
+import TcpLayer.Top.Join.ResolutionArrival
 
 /-! # What a segment makes of its row
 
@@ -94,7 +92,7 @@ private theorem row_found (laws : TcpStorageLaws mem) {h after : Tcp M Bf Rn Rw 
         (after := TcpLayerTickRowForTake.raiseFlags c { h with rows := back (some c) }) read rfl
       obtain ⟨rfl, there⟩ := written row slot
       exact ⟨c, there, ran, rfl⟩
-  obtain ⟨next, nextSlot, kept⟩ := since.forth i c there
+  obtain ⟨next, nextSlot, kept⟩ := (since _ (RowsKept.refl _)).forth i c there
   refine ⟨next, nextSlot, ?_⟩
   obtain ⟨notListen, notTw⟩ := other now c ran
   have ended : closed = true → RowTaken mem net bytes syns decoded row next := fun e => by

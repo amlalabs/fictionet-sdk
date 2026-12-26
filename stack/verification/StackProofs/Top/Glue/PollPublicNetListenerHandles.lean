@@ -118,7 +118,8 @@ private theorem tcpSockets_finish_open_metaEq {tcp : sockets.TcpMemory TM TE B G
       rw [hAt] at ht; cases (Library.ok_pair_inj ht).1
       have hm := slice_entries_meta_update entriesLaw hMut (slot := slot)
         (f := fun x =>
-          { x with opened := some nm.generation, listen := ep, icmp := none, abandoned := 0#u64, room := 0#usize })
+          { x with opened := some nm.generation, listen := ep, icmp := none, abandoned := 0#u64, room := 0#usize,
+                   shown := 0#usize })
         (fun _ => ⟨rfl, rfl, rfl⟩)
       rw [hAt] at hm; exact hm
   obtain ⟨a1, hMark, hf⟩ := Library.bind_ok_inv hf

@@ -3,8 +3,11 @@ import StackProofs.Top.Accept.DialsHeard
 import StackProofs.Top.Accept.DialsNotLeft
 import StackProofs.Top.Accept.DialsSent
 import StackProofs.Top.Accept.DialSyns
+import StackProofs.Top.Accept.DraftsHeld
 import StackProofs.Top.Accept.LinkSent
 import StackProofs.Top.Accept.ListensPassive
+import StackProofs.Top.Accept.PermitsHeld
+import StackProofs.Top.Accept.PermittedRows
 import StackProofs.Top.Accept.RoomsLent
 import StackProofs.Top.Accept.SettingReadsRun
 import StackProofs.Top.Accept.SettingsKept
@@ -55,6 +58,9 @@ structure StandsWith (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m
   sent : DialsSent s.medium g r
   heard : DialsHeard g r
   answered : DialsAnswered s state g
+  drafts : DraftsHeld state g r
+  permits : PermitsHeld state g
+  permitted : PermittedRows state g
   from_ : SynsFrom s state g
   made : LinkSent g r
   notLeft : DialsNotLeft g r

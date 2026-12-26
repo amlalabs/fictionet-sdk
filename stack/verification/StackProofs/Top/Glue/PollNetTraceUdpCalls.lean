@@ -15,9 +15,9 @@ STATED SO FAR: `addUdp` and `udpSendRoom` (no call of the layer: nothing), `clos
 (the layer's CLOSE of the row, where the place held one), `endBootstrap`, `permitBootstrap`, `udpRecv`
 and `udpRecvSlice`.
 
-`bindUdp`, `udpSendSlice` and `udpSendWritten` are here only where the table answered by itself: then they
-added nothing. A bind the layer heard and a datagram that was queued are in PollNetTraceUdpSends.lean. For
-every call not named above it is `False`.
+`udpSendSlice` and `udpSendWritten` are here only where the table answered by itself: then they added nothing.
+A bind and a datagram that was queued are in PollNetTraceUdpSends.lean. For every call not named above it is
+`False`.
 
 WHAT READS THE MODEL. The model's step of a permission names the port the model has for the place
 (`handlePort` of the history so far), so the record of `endBootstrap` and `permitBootstrap` is a
@@ -220,8 +220,6 @@ def UdpBindEnters {UM UE U P Rows Addr : Type} (udp : sockets.UdpMemory UM UE U 
 def PublicCall.UdpCallsOf {before after : p.State} : PublicCall p before after → PublicModel p → UdpRecord → Prop
   | .addUdp .., _, record => record = .ran [] []
   | .udpSendRoom .., _, record => record = .ran [] []
-  | .bindUdp handle .., _, record =>
-    record = .ran [] [] ∧ ∀ slot row, ¬ UdpBindEnters p.udp before.sockets.udp handle slot row
   | .udpSendSlice _ _ _ _ (.Err _) _ _, _, record => record = .ran [] []
   | .udpSendWritten _ _ (.Err _) _ _, _, record => record = .ran [] []
   | .closeUdp handle _ answer _ _, _, record => UdpCloseRecord p.udp before.sockets.udp handle answer record
@@ -242,7 +240,6 @@ theorem PublicCall.UdpCallsOf.unique {before after : p.State} {call : PublicCall
   cases call <;> first
     | exact (first : False).elim
     | exact Eq.trans first (Eq.symm second)
-    | exact Eq.trans first.1 (Eq.symm second.1)
     | (rename_i answer _ _; cases answer <;> first
         | exact (first : False).elim
         | exact Eq.trans first (Eq.symm second))

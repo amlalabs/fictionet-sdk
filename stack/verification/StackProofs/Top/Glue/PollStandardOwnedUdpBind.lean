@@ -1,12 +1,10 @@
 import StackProofs.Effect.SocketSetMut
 import StackProofs.Top.Glue.PollStandardOwnedUdpPair
-import UdpLayer.Effect.Group4
-import UdpLayer.Effect.Group6
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindOwnedRows
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindRefusal
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
-open StackEffect.StorageSliceVec
+open StackEffect.StorageSliceVec UdpLayerTop
 
 set_option autoImplicit false
 
@@ -27,39 +25,6 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
     (do let x ← run; f x) = target := by
   rw [first, Std.bind_ok, rest]
 
-private theorem wildcard4 (addresses : UdpAddresses) :
-    check mem.AddressListInst 0#u32 0#u128 addresses (.V4 (Array.repeat 4#usize 0#u8)) =
-      ok .Unchecked := by
-  have zero : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by
-    apply UScalar.eq_of_val_eq
-    rw [CodecMeaning.u32_from_be_bytes]
-    decide
-  unfold check
-  simp [zero, lift, UdpEffect.group4_eq]
-
-private theorem wildcard6 (addresses : UdpAddresses) :
-    check mem.AddressListInst 0#u32 0#u128 addresses (.V6 (Array.repeat 16#usize 0#u8)) =
-      ok .Unchecked := by
-  have zero : core.num.U128.from_be_bytes (Array.repeat 16#usize 0#u8) = 0#u128 := by
-    apply UScalar.eq_of_val_eq
-    rw [CodecMeaning.u128_from_be_bytes]
-    decide
-  unfold check
-  simp [zero, lift, UdpEffect.group6_eq]
-
-private theorem empty_check_sources (q : Queue (alloc.vec.Vec Meta) (alloc.vec.Vec U8))
-    (addresses : UdpAddresses) (empty : q.len = 0#usize) :
-    Queue.check_sources metaRead metaWrite payloadRead payloadWrite mem.AddressListInst q
-      0#u32 0#u128 addresses = ok q := by
-  unfold Queue.check_sources
-  have read : metaRead.as_ref q.meta = ok q.meta.slice := rfl
-  apply thenOk read
-  have checked : Queue.check_sources_loop metaRead metaWrite mem.AddressListInst
-      q.meta q.start q.len 0#u32 0#u128 addresses q.meta.slice.len 0#usize = ok q.meta := by
-    rw [Queue.check_sources_loop, empty]
-    simp
-  exact thenOk checked rfl
-
 private def boundRow (row : Row) (port : U16) : Row :=
   { row with
     port
@@ -74,14 +39,6 @@ private theorem wildcard_bind (row : Row) (port : U16) (nonzero : port ≠ 0#u16
       ok (.Bound ⟨none, port, none⟩, boundRow row port) := by
   unfold Socket.bind
   simp only [nonzero, ↓reduceIte, UdpEffect.socket_receive_port_eq, Std.bind_ok, boundRow]
-
-private theorem wildcard_check (row : Row) (port : U16) (addresses : UdpAddresses)
-    (empty : row.tx.len = 0#usize) :
-    Socket.check_source metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
-      (boundRow row port) 0#u32 0#u128 addresses = ok (boundRow row port) := by
-  unfold Socket.check_source
-  simp only [boundRow, wildcard4, wildcard6, empty_check_sources _ _ empty, Std.bind_ok]
-  rfl
 
 private def setRow (s : OwnedUdp) (n : Usize) (row : Row) : OwnedUdp :=
   { s with udp := { s.udp with rows := alloc.vec.Vec.mk (s.udp.rows.slice.set_opt n (some row)) } }
@@ -128,7 +85,8 @@ private theorem bind_at (s : OwnedUdp) (h : sockets.UdpHandle) (n : Usize)
     have checked : Socket.check_source metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
         (boundRow row port) s.udp.source4 s.udp.source6 s.udp.addresses = ok (boundRow row port) := by
       rw [source4, source6]
-      exact wildcard_check row port s.udp.addresses empty
+      exact (show Unsourced (boundRow row port) from ⟨rfl, rfl, rfl, empty⟩).check_source (mem := mem)
+        (vecUdpLayerRfcLawfulMeta .Off) s.udp.addresses
     exact thenOk checked rfl
   exact udpSockets_checked_bind_of_layer_run (endpoint := ⟨none, port⟩) rowOf (owned_udp_read_row s n row read) free fixed
 
@@ -195,8 +153,10 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
         s₂.udp.udp.rows.slice.val = [initialRow, initialRow] ∧ initialRow.port = 0#u16 ∧
         s₃.udp.udp.rows.slice.val = [rowA, initialRow] ∧
         sockets.udp.UdpSockets.row_of udpMemory s₂.udp a = ok (.Ok 0#usize) ∧
-        sockets.udp.UdpSockets.row_of udpMemory s₃.udp b = ok (.Ok 1#usize) := by
-  obtain ⟨row, initial, free, rx, tx, txStart, txTail, metaSize, payloadSize, src4, src6, rxIsTx⟩ := standard_owned_udp_initial_rows start
+        sockets.udp.UdpSockets.row_of udpMemory s₃.udp b = ok (.Ok 1#usize) ∧
+        Unsourced rowA ∧ Unsourced initialRow ∧
+        s₃.udp.udp = { s₂.udp.udp with rows := s₃.udp.udp.rows } := by
+  obtain ⟨row, initial, free, rx, tx, txStart, txTail, metaSize, payloadSize, src4, src6, rxIsTx, quiet⟩ := standard_owned_udp_initial_rows start
   obtain ⟨_, _, lookupA, lookupB⟩ := standard_owned_udp_pair_lookup pair
   let first := setRow s₂.udp 0#usize (boundRow row portA)
   let second := setRow first 1#usize (boundRow row portB)
@@ -229,7 +189,8 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
       pair.idle.generation, pair.idle.tcpIdle, pair.idle.tcpFacade⟩,
     pair.count, rfl, ⟨rxIsTx.symm ▸ txStart, rx, rxIsTx.symm ▸ txTail,
       rxIsTx.symm ▸ metaSize, rxIsTx.symm ▸ payloadSize, rfl⟩, rfl,
-    row, initial₂, free, firstValues, lookupA, lookupB'⟩
+    row, initial₂, free, firstValues, lookupA, lookupB',
+    ⟨rfl, rfl, rfl, tx⟩, quiet, rfl⟩
 
 /-- A second named socket cannot bind the first socket's wildcard port.
 The same native two-row state remains, with the second row still unbound. -/

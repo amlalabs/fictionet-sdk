@@ -6,6 +6,7 @@ import StackProofs.Top.Accept.FinalRecords
 import StackProofs.Top.Accept.FinalShows
 import StackProofs.Top.Accept.Replays
 import StackProofs.Top.Accept.RunStepsShown
+import StackProofs.Top.Accept.TellsJoined
 import StackProofs.Top.Accept.TextSincePollsStep
 import StackProofs.Top.Glue.PollNetTraceCallSaw
 import StackProofs.Top.Glue.PollNetTraceStepLowerShown
@@ -59,7 +60,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     tcpDue := c.stood.tcpDue.step c.stood.with_.reached c.there call
     texts := c.stood.texts.step c.stood.tcpDue c.stood.with_.reached c.there c.saw c.ordered.valid.follows c.ran.shown tells
       with_.records (tcp.inTime.host_clock with_.program c.there with_.holds with_.records)
-    link := c.stood.link.step c.low c.ordered.valid.follows
+    link := c.stood.link.step c.stood.with_.reached c.low c.ordered.valid.follows
     messages := c.stood.messages.step c.stood.with_.reached c.ordered c.there c.ran tells
     cause := c.stood.cause.step c.stood.with_ c.saw c.ordered.valid c.there c.ran.shown shows.frames tells
       with_.program
@@ -79,7 +80,8 @@ theorem callReplays (s : Settings) (n : Nat) :
   obtain ⟨items, read⟩ := call_items saw
   have c : CallRan codeOffsets s n call (modelOn m driver) next seen entries calls items g r step :=
     ⟨stood', saw, ordered, saw.lowerShown, there, ran, read⟩
-  obtain ⟨told, tells, placed⟩ := FinalOpen.tells c
+  obtain ⟨told, tells, placed⟩ := tellsCall_joined call stood'.settings.addresses stood'.sizes stood'.with_ saw
+    ordered.valid there ran.shown read
   have hold := c.recordsHold
   have stoodAfter := c.stoodAfter (c.callShows hold) tells placed
   exact ⟨step, recordsSeen seen items, told, CallRan.tcpNow g step, ran, hold, c.callShows hold, tells,

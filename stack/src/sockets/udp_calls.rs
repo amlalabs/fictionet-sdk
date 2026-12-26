@@ -123,17 +123,9 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         Ok(())
     }
 
-    /// Binds the socket to `local`: it takes the datagrams for that port
-    /// and address, or every address of the interface. Port zero takes an
-    /// ephemeral port (RFC 6056). The addresses are those of the last poll
-    /// or [`sync_sockets`](crate::iface::InterfaceOf::sync_sockets).
-    ///
-    /// # Errors
-    ///
-    /// `InvalidState` when bound, `InUse` when another socket holds the port
-    /// for the address, `NotLocal` for an address the interface does not
-    /// hold, `Unaddressable` when no ephemeral port is free.
-    pub fn bind(&mut self, h: UdpHandle, local: ListenEndpoint) -> Result<(), BindError> {
+    /// The bind of [`bind_udp`](crate::iface::InterfaceOf::bind_udp), over
+    /// the addresses this table holds.
+    pub(crate) fn bind(&mut self, h: UdpHandle, local: ListenEndpoint) -> Result<(), BindError> {
         let Ok(at) = self.row_of(h) else {
             return Err(BindError::InvalidHandle);
         };
