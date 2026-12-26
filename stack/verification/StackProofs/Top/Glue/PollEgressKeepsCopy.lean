@@ -29,7 +29,7 @@ private theorem six_kept (six : fictionet_layer_ip.Configured6) :
   wrap ran held := (IpLayerTop.wrap_keeps_routing ran).six.trans held
 
 theorem egress_steps_keep_copy :
-    EgressPhaseKeep (fun (s : iface.InterfaceOf R MB) _ => CopyCurrent s.stack) isIp driver now tcp udp := by
+    EgressLoopKeep (fun (s : iface.InterfaceOf R MB) _ => CopyCurrent s.stack) isIp driver now tcp udp := by
   have current {a b : Stack R MB} (six : b.ip.host.six = a.ip.host.six) (cache : UdpSourceCacheEq a b)
       (held : CopyCurrent a) : CopyCurrent b := by
     unfold CopyCurrent at held ⊢
@@ -43,6 +43,8 @@ theorem egress_steps_keep_copy :
       (tcp_step_send_kept ran).1
     udp_step := fun ran => current ((udp_step_keeps_ip_property (six_kept _) isIp driver tcp udp ran).1 rfl)
       (udp_step_send_kept ran).1
-    lookups := fun told => current (congrArg (·.six) told.host) (by obtain ⟨_, _, rfl, _⟩ := told; exact ⟨rfl, rfl, rfl, rfl⟩) }
+    lookups := fun told => current (congrArg (·.six) told.host)
+      (by obtain ⟨_, _, rfl, _⟩ := told; exact ⟨rfl, rfl, rfl, rfl⟩)
+    expire := fun ran => current (IpLayerTop.expire_keeps_routing ran).six ⟨rfl, rfl, rfl, rfl⟩ }
 
 end StackGlue.Poll

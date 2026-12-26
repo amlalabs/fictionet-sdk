@@ -88,8 +88,9 @@ private theorem silent_kept (dev₀ : D) :
   udp_step ran := fun ⟨owes, calls, asked, none_⟩ => by
     obtain ⟨owes, _, more, order, quiet⟩ := owed_udp_step owes ran
     exact ⟨owes, _, asked.append ⟨_, order⟩, none_.append quiet⟩
-  lookups := fun ⟨_, _, rfl, heard⟩ ⟨owes, asked⟩ =>
-    ⟨⟨owes.link, owes.silent, heard.elim (· ▸ owes.ip) owes.ip.unblocked, nofun⟩, asked⟩
+  lookups := by
+    rintro _ _ _ ⟨_, _, rfl, heard⟩ ⟨owes, asked⟩
+    exact ⟨⟨owes.link, owes.silent, heard.elim (· ▸ owes.ip) owes.ip.unblocked, nofun⟩, asked⟩
 
 private theorem silent_pulled {s s' : iface.InterfaceOf R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr}
     {quiet : Bool} {dev₀ dev : D} (ran : iface.InterfaceOf.pull_phase tcp udp s set = ok (quiet, s', set')) :
@@ -114,12 +115,12 @@ private theorem owed_loop_on {start out : State}
     obtain ⟨calls, left, asked, sends, owes, -, done⟩ := owed_drain lower owes
     cases done rfl
     have ⟨more, asked', none_⟩ : ∃ calls, Asked driver dev calls out.dev ∧ NoIcmp4 calls := by
-      have first := (silent_kept dev).lookups (EgressEnd.settle_iface settled)
-        ((silent_kept dev).rounds turns ⟨owes, [], ⟨_, .done _⟩, rfl⟩)
+      have kept := silent_kept (R := R) (MB := MB) (driver := driver) (now := now) (tcp := tcp) (udp := udp) dev
+      have first := kept.lookups (EgressEnd.settle_iface settled) (kept.rounds turns ⟨owes, [], ⟨_, .done _⟩, rfl⟩)
       rw [← device] at first
       cases resume with
       | false => cases tail; exact first.2
-      | true => rcases (silent_kept dev).resume silent_pulled tail first with silent | ⟨_, _, silent, -, -⟩ <;> exact silent.2
+      | true => rcases kept.resume silent_pulled tail first with silent | ⟨_, _, silent, -, -⟩ <;> exact silent.2
     exact ⟨_, [], asked.append asked', sends.append ⟨[], rfl, by rw [none_]; rfl⟩, .inl rfl⟩
 
 /-- **The egress loop on bare IP**, for the entries that the recording device leaves. -/

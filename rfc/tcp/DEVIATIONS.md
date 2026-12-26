@@ -16,14 +16,18 @@ Kinds:
 
 ## User timeout restarts on progress
 
-- **Does:** the user timeout counts from the last time an ACK moved SND.UNA
-  forward, not from when the data was submitted (`stalledSince`). A connection that keeps making partial progress is not aborted.
+- **Does:** the user timeout counts from when TCP first handed the segment to the
+  layer below, or from the last time an ACK moved SND.UNA forward, not from when
+  the data was submitted (`ordinaryRtoStallSince`). A connection that keeps making partial progress is not aborted.
 - **RFC 9293 3.9.1.1 (OPEN):** "If data is not successfully delivered to the
   destination within the timeout period, the TCP endpoint will abort the
   connection."
 - **Kind:** Departs (weaker than the text).
 - **Why:** Linux behaves this way; kept so long transfers on slow paths do not
-  abort.
+  abort. The start differs from Linux for data: Linux counts it from its first
+  retransmission (`retrans_stamp`, set in `tcp_retransmit_skb`), and here the time
+  in the layer below counts too, as the RFC's words ask. For a SYN both count
+  from when it is handed down (`tcp_connect`).
 - **Goes away:** yes. Not yet reverted. The
   R1/R2 counting beside it is a faithful reading and stays.
 

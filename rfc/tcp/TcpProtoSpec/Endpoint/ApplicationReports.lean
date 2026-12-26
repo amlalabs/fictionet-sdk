@@ -70,24 +70,25 @@ def CloseReportOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
       CLOSED state, and return.
 -/
 
-/-- Whether the configured user timeout has elapsed at time `t` on an
-outstanding segment whose zero-window probes are not being answered
-(RFC 9293 §3.10.8, §3.8.6.1 MUST-37), measured from `stalledSince` (so
-partial-ACK progress resets the user-timeout stall clock). A listener's
+/-- Whether the configured user timeout has elapsed at time `t` on a segment that
+is outstanding, or that the layer below put off, and whose zero-window probes are
+not being answered (RFC 9293 §3.10.8, §3.8.6.1 MUST-37). It is measured from
+`ordinaryRtoStallSince`: from when the segment was first handed to the layer below,
+and anew from an ACK that makes progress. A listener's
 half-open connection (`relistens`) waits until its <SYN,ACK> has timed out
 once (`0 < retransmissionTimeouts`; see `DEVIATIONS.md`). -/
 def userTimeoutExpiredAt (a : Agreed) (pre : List (Entry Message)) (t : Nat) : Bool :=
   !probesAnswered a (proj pre) &&
-  match userTimeoutNow pre, earliestOutstanding a (proj pre) with
+  match userTimeoutNow pre, earliestRtoPosition a pre with
   | some ms, some y =>
     (!relistens a (proj pre) || decide (0 < retransmissionTimeouts a pre y)) &&
-    match stalledSince a pre y with
+    match ordinaryRtoStallSince a pre y with
     | some f => decide (f + ms ≤ t)
     | none => false
   | _, _ => false
 
 /-- RFC 9293 §3.10.8 (USER TIMEOUT): once `f + ms ≤ t` at a timer expiry with
-an outstanding segment and probes unanswered, the connection MUST abort
+a segment outstanding or put off and probes unanswered, the connection MUST abort
 immediately in that response (`.wire (.closed _ .timeout)` with no
 intervening retransmission) and signal `Report.userTimeout`. Likewise, a
 user-timeout deletion `.wire (.closed t .timeout)` signals `Report.userTimeout`

@@ -83,13 +83,14 @@ theorem iface_new_config_gen_marked {D : Type} {driver : device.Device D}
     (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     StackConfigGenMarked s.stack.config_gen := by
   obtain ⟨_, _, _, _, _, configured, one, -, stack⟩ := iface_new_configured hNew
+  have first : StackConfigGenMarked 1#u64 := by
+    refine ⟨by decide, ?_⟩
+    unfold facade.has_aux_flag
+    simp only [aux_gen_bit_ok, Std.bind_ok, lift, ok.injEq]
+    decide
+  have kept := stack_configure_preserves_config_gen_marked (one ▸ first) configured
   rw [stack]
-  refine stack_configure_preserves_config_gen_marked ?_ configured
-  rw [one]
-  refine ⟨by decide, ?_⟩
-  unfold facade.has_aux_flag
-  simp only [aux_gen_bit_ok, Std.bind_ok, lift, ok.injEq]
-  decide
+  exact kept
 
 /-- Public `InterfaceOf.configure` preserves `StackConfigGenMarked` on both
 applied and rejected returns. -/

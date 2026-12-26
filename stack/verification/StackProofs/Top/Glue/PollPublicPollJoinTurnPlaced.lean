@@ -608,9 +608,8 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
       control ran fun _ request header run => at_.header_bound spec request header run
     obtain ⟨L, U, below, above, linked, cameNone, downNone, units, arrivedNone, upNone, one, named⟩ :=
       retry_passed (s := chosen) net transports
-      ((turnOuter_lookups (T := tick) spec udpLaws).unlessoned ipLessonCall ipLessonAnswer) rfl lowerLive ⟨upperLive,
-        fromBelow_nil⟩
-      retried
+      ((turnOuter_lookups (T := tick) spec udpLaws).unlessoned ipLessonCall ipLessonAnswer) rfl lowerLive
+      ⟨upperLive, fromBelow_nil⟩ retried.still
     exact finish (control := { control with transportPending := .Nothing }) []
       (none_passed ⟨rfl, rfl⟩ below above.1 linked cameNone downNone units ⟨arrivedNone, upNone, one, fun _ here =>
         let ⟨rq, _, there, header⟩ := named _ here
