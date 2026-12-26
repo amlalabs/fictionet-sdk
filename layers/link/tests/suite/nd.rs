@@ -1063,6 +1063,82 @@ fn saturated_parameter_notices_do_not_postpone_resolution_completion() {
     assert_eq!((completed4, completed6), (true, true));
 }
 
+/// Sixteen lookups are open, eight of each family, and IP has as many notices
+/// to read as leave room for one more. A listed router's lookup takes the
+/// place of an open one, and IP reads every notice and the end of every lookup.
+/// With one notice more there is no room, until IP reads one.
+#[test]
+fn a_routers_lookup_takes_the_last_room_for_a_notice() {
+    for notices in [15, 16] {
+        let mut l = assigned();
+        pull_all(&mut l, 2000);
+        l.call(
+            2000,
+            LinkCall::Address4(Address4Request::Install(0xc000_0201)),
+        );
+        let mut ends = Vec::new();
+        for n in 0..8 {
+            let hop4 = Frame {
+                next_hop: Address::v4(0xc000_0202 + n),
+                bytes: 40,
+                tos: 0,
+            };
+            for request in [hop4, hop(YOU + u128::from(n))] {
+                l.want(3000, &request);
+                ends.push(format!("unreach:{:?}", request.next_hop));
+            }
+        }
+        assert_eq!(drain(&mut l, 3000).len(), 16, "control: one for each");
+
+        let mut expected = Vec::new();
+        for hops in 80..80 + notices {
+            let advertisement = icmp6(
+                group_mac(ALL_NODES),
+                PEER,
+                ROUTER,
+                ALL_NODES,
+                255,
+                &ra(hops, 1800, 0, 0, None, None),
+            );
+            l.arrive(
+                3001,
+                Wire {
+                    bytes: &advertisement,
+                },
+            );
+            expected.push(format!("params:{hops}:1500"));
+        }
+        l.want(3001, &hop(ROUTER));
+        let mut read = Vec::new();
+        if notices == 16 {
+            assert_eq!(l.nd.entry(ROUTER), None, "no room for the notice");
+            assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Incomplete));
+            assert!(matches!(l.pull(3001), Pulled::Up(ToIp::Parameters(_))));
+            read.push(expected.remove(0));
+            l.want(3001, &hop(ROUTER));
+        }
+        assert_eq!(l.nd.entry(ROUTER).map(|e| e.reach), Some(Reach::Incomplete));
+        let evicted = format!("unreach:{:?}", hop(YOU).next_hop);
+        expected.push(evicted.clone());
+        assert_eq!(pull_all(&mut l, 3001), expected, "after {read:?}");
+
+        for now in [3001, 4000, 4001, 5000, 5001] {
+            drain(&mut l, now);
+        }
+        assert_eq!(pull_all(&mut l, 5001), Vec::<String>::new());
+        ends.retain(|end| *end != evicted);
+        ends.push(format!("unreach:{:?}", hop(ROUTER).next_hop));
+        let mut told = Vec::new();
+        for now in [6000, 6001] {
+            drain(&mut l, now);
+            told.extend(pull_all(&mut l, now));
+        }
+        ends.sort();
+        told.sort();
+        assert_eq!(told, ends, "each lookup's end, once");
+    }
+}
+
 #[test]
 fn a_router_advertisement_does_not_change_a_failed_neighbors_cooldown() {
     // 100 ms is the least Retrans Timer an advertisement sets.
