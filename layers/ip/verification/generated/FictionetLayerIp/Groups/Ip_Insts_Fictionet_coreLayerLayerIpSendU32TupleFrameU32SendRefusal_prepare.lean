@@ -8,7 +8,6 @@ public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp_front
 public import FictionetLayerIp.Groups.icmp_same_hop
-public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.Host_settle_owed
 public import FictionetLayerIp.Groups.Host_path_mtu_clock
 public import FictionetLayerIp.Groups.Host_set_now
@@ -81,101 +80,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
     if i1 != 0#usize
     then Host.set_now memoryMemoryInst { self.host with want_wake := i } now1
     else ok { self.host with want_wake := i }
-  let (c, t, i2, t1, i3, p, t2, l, l1, i4, p1, i5, i6, i7, i8, i9, t3, t4, i10,
-    i11, i12, i13, b, i14, i15, i16, a, a1, t5, p2, b1, b2, i17, i18, i19, c1,
-    a2, t6, p3, p4) ←
-    if h.ident4_wake != 0#u64
-    then
-      if h.ident4_wake <= now1
-      then
-        do
-        let (_, h1) ← Host.tick memoryMemoryInst h now1
-        ok (h1.config, h1.v4, h1.v4_len, h1.v6, h1.v6_len, h1.last4, 
-          h1.last6, h1.limit, h1.limit4, h1.icmp, h1.payload_max,
-          h1.routes4_len, h1.routes6_len, h1.now, h1.last4_until,
-          h1.last6_until, h1.routes4, h1.routes6, h1.want_wake,
-          h1.redirect4_src, h1.redirect4_dst, h1.redirect4_tos,
-          h1.redirect4_set, h1.redirect4_gw, h1.groups4_len, h1.groups6_len,
-          h1.groups4, h1.groups6, h1.pmtu6, h1.path_mtu_entries, h1.has_pmtu4,
-          h1.has_pmtu6, h1.ident4, 0#u64, h1.link_mtu6, h1.six, h1.acquiring4,
-          h1.pmtu4, h1.address_limits, h1.route_limits)
-      else
-        if h.ident4_wake <= h.now
-        then
-          do
-          let (_, h1) ← Host.tick memoryMemoryInst h now1
-          ok (h1.config, h1.v4, h1.v4_len, h1.v6, h1.v6_len, h1.last4,
-            h1.last6, h1.limit, h1.limit4, h1.icmp, h1.payload_max,
-            h1.routes4_len, h1.routes6_len, h1.now, h1.last4_until,
-            h1.last6_until, h1.routes4, h1.routes6, h1.want_wake,
-            h1.redirect4_src, h1.redirect4_dst, h1.redirect4_tos,
-            h1.redirect4_set, h1.redirect4_gw, h1.groups4_len, h1.groups6_len,
-            h1.groups4, h1.groups6, h1.pmtu6, h1.path_mtu_entries,
-            h1.has_pmtu4, h1.has_pmtu6, h1.ident4, 0#u64, h1.link_mtu6, 
-            h1.six, h1.acquiring4, h1.pmtu4, h1.address_limits,
-            h1.route_limits)
-        else
-          ok (h.config, h.v4, h.v4_len, h.v6, h.v6_len, h.last4, h.last6,
-            h.limit, h.limit4, h.icmp, h.payload_max, h.routes4_len,
-            h.routes6_len, h.now, h.last4_until, h.last6_until, h.routes4,
-            h.routes6, h.want_wake, h.redirect4_src, h.redirect4_dst,
-            h.redirect4_tos, h.redirect4_set, h.redirect4_gw, h.groups4_len,
-            h.groups6_len, h.groups4, h.groups6, h.pmtu6, h.path_mtu_entries,
-            h.has_pmtu4, h.has_pmtu6, h.ident4, h.ident4_wake, h.link_mtu6,
-            h.six, h.acquiring4, h.pmtu4, h.address_limits, h.route_limits)
-    else
-      ok (h.config, h.v4, h.v4_len, h.v6, h.v6_len, h.last4, h.last6, 
-        h.limit, h.limit4, h.icmp, h.payload_max, h.routes4_len, h.routes6_len,
-        h.now, h.last4_until, h.last6_until, h.routes4, h.routes6, h.want_wake,
-        h.redirect4_src, h.redirect4_dst, h.redirect4_tos, h.redirect4_set,
-        h.redirect4_gw, h.groups4_len, h.groups6_len, h.groups4, h.groups6,
-        h.pmtu6, h.path_mtu_entries, h.has_pmtu4, h.has_pmtu6, h.ident4,
-        h.ident4_wake, h.link_mtu6, h.six, h.acquiring4, h.pmtu4,
-        h.address_limits, h.route_limits)
-  let h1 ←
-    Host.path_mtu_clock memoryMemoryInst
-      {
-        config := c,
-        v4 := t,
-        v4_len := i2,
-        v6 := t1,
-        v6_len := i3,
-        last4 := p,
-        last6 := t2,
-        limit := l,
-        limit4 := l1,
-        icmp := i4,
-        payload_max := p1,
-        routes4_len := i5,
-        routes6_len := i6,
-        now := i7,
-        last4_until := i8,
-        last6_until := i9,
-        routes4 := t3,
-        routes6 := t4,
-        want_wake := i10,
-        redirect4_src := i11,
-        redirect4_dst := i12,
-        redirect4_tos := i13,
-        redirect4_set := b,
-        redirect4_gw := i14,
-        groups4_len := i15,
-        groups6_len := i16,
-        groups4 := a,
-        groups6 := a1,
-        pmtu6 := t5,
-        path_mtu_entries := p2,
-        has_pmtu4 := b1,
-        has_pmtu6 := b2,
-        ident4 := i17,
-        ident4_wake := i18,
-        link_mtu6 := i19,
-        six := c1,
-        acquiring4 := a2,
-        pmtu4 := t6,
-        address_limits := p3,
-        route_limits := p4
-      } now1
+  let h1 ← Host.path_mtu_clock memoryMemoryInst h now1
   let h2 ←
     if h1.icmp.len != 0#usize
     then Host.settle_owed memoryMemoryInst h1 now1
@@ -187,8 +92,8 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
       let eff ← if now1 > h2.now
                   then ok now1
                   else ok h2.now
-      let i20 ← reasm.Reassembly.wake memoryMemoryInst self.reasm
-      if i20 <= eff
+      let i2 ← reasm.Reassembly.wake memoryMemoryInst self.reasm
+      if i2 <= eff
       then Ip.expire memoryMemoryInst { self with host := h2 } eff
       else ok { self with host := h2 }
     else ok { self with host := h2 }
@@ -202,10 +107,10 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
       if self1.deferred_at = eff
       then ok (none, self1)
       else ok (o, self1)
-    | some p5 =>
-      let (hop, retry) := p5
-      let b3 ← icmp.same_hop hop unit.requested.next_hop
-      if b3
+    | some p =>
+      let (hop, retry) := p
+      let b ← icmp.same_hop hop unit.requested.next_hop
+      if b
       then
         match retry with
         | fictionet_core.layer.Retry.At «at» =>
