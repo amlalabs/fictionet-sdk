@@ -1,4 +1,5 @@
 import IpLayer.Top.OnLink
+import StackProofs.Top.Accept.DialOnLink6
 import StackProofs.Top.Accept.FinalOpenPutOff
 import StackProofs.Top.Accept.FinalOpenSyns
 import StackProofs.Top.Accept.IpHeld
@@ -12,7 +13,7 @@ import TcpLayer.Top.Calls.OpenNow
 interface does not show the source or tests it (`source_unsent`); or no route leads to the remote, which is on no network of
 the source then (`no_hop_unsent`); or the next hop was asked for.
 
-NOT PROVED: `put_off_held`, `on_link6` and `waiting_hop6_asked`. -/
+NOT PROVED: `put_off_held` and `waiting_hop6_asked`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open FictionetSpec.Ip FictionetSpec.Ip.Host TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
