@@ -44,7 +44,7 @@ theorem RoutedInv.arrive_unreachable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms
       RoutedInv mem c e4 e6 r4 r6 g4 g6 s' (hopLost notice.next_hop q) := by
   obtain ⟨left, dropped⟩ :=
     drop_to_spec mem h.memLaws s.host.icmp q.owed notice.next_hop h.owed h.icmpCountHalf
-  obtain ⟨s₁, run⟩ : ∃ s₁, Ip.unreachable mem s notice.next_hop notice.resolution = ok s₁ :=
+  obtain ⟨s₁, run⟩ : ∃ s₁, Ip.unreachable mem s notice.next_hop = ok s₁ :=
     ⟨_, unreachable_run dropped.run⟩
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
   rw [call_time_eq, bind_ok]
