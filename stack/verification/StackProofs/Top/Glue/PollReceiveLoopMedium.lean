@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Discovery.ArpKeptCore
+import LinkLayer.Effect.Discovery.DadTimer
 import LinkLayer.Effect.Discovery.FinishApply6
 import LinkLayer.Effect.Discovery.RouterAdvertised
 import LinkLayer.Effect.Arp
@@ -235,23 +236,10 @@ private theorem neighbour_timer_keeps_medium {s s' : ArrayLink} {now : U64} {n :
 
 private theorem dad_timer_keeps_medium {s s' : ArrayLink} {now : U64} {at_ : Usize}
     (h : discovery.Link.dad_timer Mem s now at_ = ok s') : s'.medium = s.medium := by
-  unfold discovery.Link.dad_timer at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, s1, howe, h⟩ := bind_pair_ok_elim h
-    rw [ok.injEq] at h; rw [← h]
-    have kept := owe_up_keeps_medium howe
-    exact kept
-  · rw [ok.injEq] at h; rw [← h]
+  obtain ⟨_, _, run⟩ := LinkEffect.dad_timer_run h
+  cases run with
+  | waits _ _ => rfl
+  | ends _ owe => exact owe_up_keeps_medium owe
 
 theorem timers_keeps_medium {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.timers Mem s now = ok s') : s'.medium = s.medium := by
@@ -482,6 +470,7 @@ private theorem found_duplicate_keeps_medium {s s' : ArrayLink} {at_ : Usize}
   obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, s1, hs1, h⟩ := bind_pair_ok_elim h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
   rw [ok.injEq] at h; rw [← h]
   have kept := owe_up_keeps_medium hs1
   exact kept
