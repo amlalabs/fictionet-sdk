@@ -45,6 +45,7 @@ theorem arrive_ipv4_redirect4 {mem : Mem} (laws : MemLaws mem) {ip next : IpStat
   rcases redirect with same | ⟨brings, _⟩
   · exact .inl same
   · refine .inr fun r is => ?_
+    dsimp only [IpLayerMoves.bringsRedirect] at brings
     have wireEq : wire p.val = RfcFormIpReading.ipWire p.val := rfl
     rw [wireEq] at brings
     have ⟨icmp, type⟩ := BringsRedirect4.isRedirect brings whole

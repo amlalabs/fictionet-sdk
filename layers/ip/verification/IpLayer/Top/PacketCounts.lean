@@ -121,7 +121,7 @@ theorem release_held_ipv6_reads {mem : Mem} (laws : MemLaws mem) {ip next : IpSt
           cases (IpLayerMoves.slot_read taken index).unique there
           rw [four] at isSix
           cases isSix
-        · exact v6_refused_keeps_limit4 answered
+        · exact (v6_refused_keeps_limit4 answered :)
     · cases Library.ok_inj answered; rfl
   intro view reads
   obtain ⟨after, read⟩ := IpReads.exists laws next
