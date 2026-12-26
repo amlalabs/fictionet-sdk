@@ -1,3 +1,4 @@
+import IpLayer.Top.Runs.OneRoute4
 import IpLayer.Top.Form.RunsBeside
 import IpLayer.Top.Routed.Reasons6
 import IpLayer.Top.Runs.HandedUp4
@@ -81,11 +82,12 @@ theorem Returned4.none {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {
     Returned4 c₀ log e :=
   fun _ p link why _ is_ => (none_ p link why (hand_back_shown step is_)).elim
 
-/-- What `Explained`, `RoutedOwn`, `Arrived`, `Answered4` and `Returned4` ask of a step to `st'` behind `log`. -/
+/-- What `Explained`, `RoutedOwn`, `Arrived`, `Answered4` and `Returned4` ask of a step to `st'` behind `log`, and that no
+packet sent leaves a route there. -/
 def Accounted (c₀ : Config) (log : List IpNativeRoutedEv) (st : IpEvolvedState) (e : IpNativeRoutedEv)
     (st' : IpEvolvedState) : Prop :=
   StackAccept.Explained c₀ (errors4 log) st e ∧ StackAccept.RoutedOwn c₀ st st' e ∧ StackAccept.Arrived c₀ st e ∧
-    Answered4 c₀ st e st' ∧ Returned4 c₀ log e
+    Answered4 c₀ st e st' ∧ Returned4 c₀ log e ∧ e.leavesRoute = false
 
 /-- What the text asks of the step. -/
 theorem Accounted.text {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
@@ -107,7 +109,7 @@ theorem AccountedLog.control {start : IpEvolvedState → Prop} {log : List IpNat
   | nil made => exact .nil made
   | next _ step accounted before => exact .next before step accounted.1 accounted.2.1 accounted.2.2.1
 
-/-- A step of the rules with all five, whatever came before. -/
+/-- A step of the rules with all six, whatever came before. -/
 def AccountedStep (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
   IpNativeRoutedStep c₀ st e st' ∧ ∀ log, Accounted c₀ log st e st'
 
@@ -134,6 +136,18 @@ theorem rule_of_wholeEvent {e : IpNativeRoutedEv} {ev : Whole.Ev} (is_ : wholeEv
   cases e with
   | evolved e => cases e <;> cases is_ <;> rfl
   | _ => cases is_
+
+/-- Whether a packet that is sent leaves a route is said by the rule's event. -/
+theorem leavesRoute_of_whole {e : IpNativeRoutedEv} {ev : Whole.Ev} (is_ : wholeEvent e = some ev)
+    (quiet : IpLayerTop.leavesRoute ev = false) : e.leavesRoute = false := by
+  cases e with
+  | evolved e => cases e <;> cases is_ <;> first | exact quiet | rfl
+  | _ => cases is_
+
+theorem leavesRoute_of_none {e : IpNativeRoutedEv} (none_ : wholeEvent e = none) : e.leavesRoute = false := by
+  cases e with
+  | evolved e => cases e <;> first | rfl | cases none_
+  | _ => rfl
 
 /-- A run whose further steps are accounted for is a run in which every step is. -/
 theorem controlRun_append {start : IpEvolvedState → Prop} {log es : List IpNativeRoutedEv}
@@ -162,6 +176,6 @@ theorem routedOwn_of_none {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
 theorem controlled_age {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {now : Nat} {k4 k6}
     (step : IpNativeRoutedStep c₀ st (.evolved (.normal (.age now k4 k6))) st') :
     Accounted c₀ log st (.evolved (.normal (.age now k4 k6))) st' :=
-  ⟨trivial, routedOwn_of_none step rfl, trivial, .other fun _ is_ => by cases is_; exact id, fun _ _ _ _ _ is_ => nomatch is_⟩
+  ⟨trivial, routedOwn_of_none step rfl, trivial, .other fun _ is_ => by cases is_; exact id, fun _ _ _ _ _ is_ => nomatch is_, rfl⟩
 
 end StackGlue.Poll

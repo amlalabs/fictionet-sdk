@@ -16,7 +16,7 @@ import StackProofs.Top.Glue.PollPublicUdpUnowed
 the model, the records are the model's, the ledger is what the native state holds, the TCP table
 is kept with the deadline TCP saved (`TcpDueKept`), IP holds what the program set (`SettingsHeld`), the model holds the settings of the run
 (`HoldsSettings`), UDP owes no refusal, TCP's log names every connection with a SET on record
-(`SetsNamed`), the connection of a socket that listens was opened passively (`ListensPassive`), a room
+(`SetsNamed`), each active OPEN is to a host outside (`OpensAway`), the connection of a socket that listens was opened passively (`ListensPassive`), a room
 with octets in the ledger is lent in the code (`RoomsLent`), a row that its socket left and that is
 over waits for a sweep (`TcpLeavingKept`), each name TCP gave is that of an OPEN on record (`NamesCounted`), each
 row of UDP is bound to what the ledger has for it (`UdpNamesHeld`), and a datagram the program placed lies in
@@ -31,8 +31,8 @@ call, at the ledger and the records `Replay.next` goes on with.
 Of the parts the step proves all but one for every call: the state after is reached with the model
 after (given), the records (`RecordsOf.step`), the table (`PublicReached.tcpTableKept`, Glue) and its
 deadline (`TcpDueKept.step`), the settings (`SettingsHeld.step`, `HoldsSettings.follows`), that nothing is owed
-(`PublicReached.udpUnowed`, Glue), the SETs (`SetsNamed.step`), the listeners (`ListensPassive.step`),
-the rows left (`PublicReached.leaving_kept`), the names of TCP (`NamesCounted.step`), the names of UDP's rows
+(`PublicReached.udpUnowed`, Glue), the SETs (`SetsNamed.step`), the active OPENs (`OpensAway.step`),
+the listeners (`ListensPassive.step`), the rows left (`PublicReached.leaving_kept`), the names of TCP (`NamesCounted.step`), the names of UDP's rows
 (`UdpNamesHeld.step`), the rows of UDP that are bound to nothing (`udpUnboundIdle_step`), the dials
 (`DialsKept.step`, `DialSyns.step`, `DialsSent.step`, `DialsHeard.step`, `StandsWith.answered_step`,
 `SynsFrom.kept`, `StandsWith.not_left_step`), the datagrams placed (`DraftsHeld.step`), the permissions
@@ -98,6 +98,7 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     holds := stands.holds.follows valid.follows
     unowed := stands.reached.udpUnowed stands.unowed call
     sets := stands.sets.step stands.reached stands.table saw reached records ran.shown tells
+    opens := stands.opens.step stands.reached stands.records saw valid.follows.base reached records ran.shown tells
     listens := stands.listens.step stands.reached stands.records stands.program stands.table saw
       valid.follows.base reached records ran.shown tells
     lent := stands.lent.step stands.reached stands.program ran.shown tells program

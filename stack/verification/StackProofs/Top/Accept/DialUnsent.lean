@@ -97,9 +97,7 @@ theorem no_hop_unsent (stood : Stood codeOffsets s n state m g r) (family : isV6
 /-- The ends of a connection on record are of one family. -/
 private theorem dial_family {c : Inc fictionet_interface_datagrams.IcmpMessage} (ends : c.pair = d.toFlow.pair)
     (current : ConnectionNow codeOffsets s r d.nm fun c' _ => c' = c) : isV6 d.source = isV6 d.remote.address := by
-  obtain ⟨cs, _, _, named, reads, now_, -, rfl⟩ := current
-  obtain ⟨_, _, _, _, _, _, _, _, each⟩ := reads.1 _ named
-  obtain ⟨net, is, -⟩ := each _ (TcpTop.open_now reads named now_).1
+  obtain ⟨_, is⟩ := ends_of_one_family current
   rw [ends] at is
   unfold Flow.pair TcpProtoSpec.HostForm.network at is
   cases source : d.source <;> cases remote : d.remote.address <;> rw [source, remote] at is <;>

@@ -116,7 +116,8 @@ theorem RoutedV4Returned.control
     have run2 := run1.next step ⟨by rw [past]; exact accounted.1, accounted.2.1, accounted.2.2.1, accounted.2.2.2,
       fun _ _ _ _ _ is_ => by
         cases wholeEvent_arrivalEv4.symm.trans is_
-        exact ⟨p₀, ⟨link₀, by rw [List.flatMap_append]; exact List.mem_append_left _ input⟩, same₀⟩⟩
+        exact ⟨p₀, ⟨link₀, by rw [List.flatMap_append]; exact List.mem_append_left _ input⟩, same₀⟩,
+      leavesRoute_of_whole wholeEvent_arrivalEv4 rfl⟩
     have run3 := rest.control quietTail run2
     rw [List.append_assoc, List.append_assoc] at run3
     exact run3

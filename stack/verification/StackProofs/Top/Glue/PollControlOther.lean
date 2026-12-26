@@ -32,16 +32,16 @@ def plainEvent : Whole.Ev → Bool
 /-- An event that is about no packet to be judged is accounted for. -/
 theorem controlled_plain {c₀ : Config} {log : List IpNativeRoutedEv} {st st' : IpEvolvedState}
     {e : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ st e st')
-    (plain : ∀ ev, wholeEvent e = some ev → plainEvent ev = true) : Accounted c₀ log st e st' := by
+    (plain : ∀ ev, wholeEvent e = some ev → plainEvent ev = true) (quiet : e.leavesRoute = false) : Accounted c₀ log st e st' := by
   cases known : wholeEvent e with
   | none =>
     refine ⟨?_, fun some => absurd known some, ?_, .other (fun _ is_ => nomatch known.symm.trans is_),
-      fun _ _ _ _ _ is_ => nomatch known.symm.trans is_⟩
+      fun _ _ _ _ _ is_ => nomatch known.symm.trans is_, quiet⟩
     · unfold Explained; rw [known]; trivial
     · unfold Arrived; rw [known]; trivial
   | some ev =>
     have kind := plain ev known
-    refine ⟨?_, routedOwn_of_none step ?_, ?_, .other fun ev' is_ => ?_, fun _ _ _ _ _ is_ => ?_⟩
+    refine ⟨?_, routedOwn_of_none step ?_, ?_, .other fun ev' is_ => ?_, fun _ _ _ _ _ is_ => ?_, quiet⟩
     · unfold Explained; rw [known]
       cases ev <;> trivial
     · have made : owedMadeBy ev = [] := by cases ev <;> first | rfl | cases kind
@@ -58,7 +58,8 @@ theorem controlled_plain {c₀ : Config} {log : List IpNativeRoutedEv} {st st' :
 /-- A run of events about no packet to be judged is accounted for at each step. -/
 theorem AccountedRun.of_plain {c₀ : Config} {st st' : IpEvolvedState} {es : List IpNativeRoutedEv}
     (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')
-    (plain : ∀ e ∈ es, ∀ ev, wholeEvent e = some ev → plainEvent ev = true) : AccountedRun c₀ st es st' :=
-  runs_step_mem run fun e inside _ _ step => ⟨step, fun _ => controlled_plain step (plain e inside)⟩
+    (plain : ∀ e ∈ es, ∀ ev, wholeEvent e = some ev → plainEvent ev = true) (quiet : ∀ e ∈ es, e.leavesRoute = false) :
+    AccountedRun c₀ st es st' :=
+  runs_step_mem run fun e inside _ _ step => ⟨step, fun _ => controlled_plain step (plain e inside) (quiet e inside)⟩
 
 end StackGlue.Poll

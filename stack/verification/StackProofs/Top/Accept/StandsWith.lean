@@ -6,6 +6,7 @@ import StackProofs.Top.Accept.DialSyns
 import StackProofs.Top.Accept.DraftsHeld
 import StackProofs.Top.Accept.LinkSent
 import StackProofs.Top.Accept.ListensPassive
+import StackProofs.Top.Accept.OpensAway
 import StackProofs.Top.Accept.PermitsHeld
 import StackProofs.Top.Accept.PermittedRows
 import StackProofs.Top.Accept.RoomsLent
@@ -49,6 +50,7 @@ structure StandsWith (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m
   holds : HoldsSettings s m
   unowed : state.sockets.udp.udp.send_error = none
   sets : SetsNamed r
+  opens : OpensAway r
   listens : ListensPassive g r
   lent : RoomsLent state g
   leaving : TcpLeavingKept p.tcp state.sockets.tcp

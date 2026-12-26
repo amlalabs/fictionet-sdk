@@ -31,6 +31,7 @@ theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : 
   holds := .of_start run initial
   unowed := start.udpUnowed
   sets := nofun
+  opens := .start
   listens := nofun
   lent := fun _ some_ => (some_ rfl).elim
   leaving := start.leaving_kept

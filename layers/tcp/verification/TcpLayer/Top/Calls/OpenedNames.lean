@@ -103,13 +103,13 @@ theorem crossed_of_took {ask : Above} : ∀ (xs done : List LayerEvSettle),
     · obtain ⟨w, inside, reads⟩ := crossed_of_took xs _ later
       exact ⟨w, List.mem_cons_of_mem _ inside, reads⟩
 
-/-- A step in which the program made no call answers with no name. -/
-theorem TcpRel.unnamed_of_no_call (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+/-- A step in which the program made no call has no OPEN on its log. -/
+theorem TcpRel.unopened_of_no_call (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs))
-    (none_ : ∀ q, .above (.call (.inl q)) ∉ xs) (out : List U8) : .up (.answer (.inl (.Named nm, out))) ∉ xs := by
-  intro named
+    (none_ : ∀ q, .above (.call (.inl q)) ∉ xs) (id : Nat) : ¬ NameGiven (project es) id := by
+  intro given
   obtain ⟨⟨a, asked, opens⟩, -⟩ := opened_of_nameGiven (config := config) (key := key) (cookieKey := cookieKey)
-    (deviceMtu := deviceMtu) (rel.given_of_named rel' named)
+    (deviceMtu := deviceMtu) given
   rw [(crossed rel rel').1] at asked
   obtain ⟨w, crossed, reads⟩ := crossed_of_took _ _ asked
   cases w with
@@ -120,6 +120,12 @@ theorem TcpRel.unnamed_of_no_call (rel : TcpRel mem laws config key cookieKey de
     · exact none_ q crossed
     · cases reads
     · cases reads
+
+/-- A step in which the program made no call answers with no name. -/
+theorem TcpRel.unnamed_of_no_call (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs))
+    (none_ : ∀ q, .above (.call (.inl q)) ∉ xs) (out : List U8) : .up (.answer (.inl (.Named nm, out))) ∉ xs :=
+  fun named => rel.unopened_of_no_call rel' none_ _ (rel.given_of_named rel' named)
 
 /-- The record of the name begins with an active OPEN. -/
 def OpenedActively (l : List TcpSettleEv) (nm : TcpName) : Prop :=
@@ -148,6 +154,39 @@ private theorem active_of_read {c : TcpHostCall} {data : Slice U8} {id : Nat} {l
     · cases is
   | _ => rcases is with is | ⟨_, is⟩ <;> cases is
 
+/-- An active OPEN on the log of a step is a call to that remote that crossed in it and was answered with the name. -/
+theorem TcpRel.active_entry_crossed (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs)) (answered : CallsAnswered xs)
+    {id : Nat} {pair opens t la b r}
+    (inside : ⟨pair, opens, .entry (.user t (.openActive la b r))⟩ ∈ subLog id (toHostLog (project es))) :
+    ∃ before after row la lp ra rp, ∃ data : Slice U8, ∃ nm out,
+      xs = before ++ .above (.call (.inl (.OpenActive row la lp ra rp, data))) ::
+        .up (.answer (.inl (.Named nm, out))) :: after ∧ id = tcpNameId nm ∧
+      ∀ port remote, opens = some (.active port remote) → remote.address = tcpToAddr ra := by
+  have inside := host_of_open inside rfl
+  obtain ⟨above, up⟩ := crossed rel rel'
+  obtain ⟨ask, asks, isActive⟩ : ∃ ask, CallsEv.above (.host (.conn id ⟨pair, opens, .entry (.user t
+      (.openActive la b r))⟩) : CallsEv Msg) = [ask] ∧
+      (opens = none ∧ ask = .call id (.openActive la b r) ∨ ∃ o, opens = some o ∧ ask = .opens o (.openActive la b r)) := by
+    cases opens with
+    | none => exact ⟨_, rfl, .inl ⟨rfl, rfl⟩⟩
+    | some o => exact ⟨_, rfl, .inr ⟨o, rfl, rfl⟩⟩
+  obtain ⟨before, ⟨c, data⟩, ⟨x, out⟩, after, rfl, reads, told⟩ :=
+    answer_of_call answered above up (base_of_project inside asks) asks rfl
+  have asked : ask = .call id (.openActive la b r) ∨ ∃ o, ask = .opens o (.openActive la b r) :=
+    isActive.imp And.right (Exists.imp fun _ => And.right)
+  obtain ⟨row, la', lp, ra, rp, rfl⟩ := active_of_read (reads ▸ asked)
+  obtain ⟨nm, rfl, same⟩ : ∃ nm, x = .Named nm ∧ id = tcpNameId nm := by
+    cases x with
+    | Named nm => injection told with same; exact ⟨nm, rfl, same⟩
+    | Refused _ => rcases told with ⟨_, _, same⟩ | ⟨_, _, _, same⟩ <;> cases same
+    | _ => obtain ⟨_, same⟩ := told; cases same
+  refine ⟨before, after, row, la', lp, ra, rp, data, nm, out, rfl, same, fun port remote is => ?_⟩
+  subst is
+  rcases isActive with ⟨is, -⟩ | ⟨_, is, rfl⟩
+  · cases is
+  · cases is; cases reads; rfl
+
 theorem TcpRel.active_open_crossed (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs)) (answered : CallsAnswered xs)
     {out : List U8} (named : .up (.answer (.inl (.Named nm, out))) ∈ xs) (opened : OpenedActively (l ++ es) nm) :
@@ -160,23 +199,10 @@ theorem TcpRel.active_open_crossed (rel : TcpRel mem laws config key cookieKey d
   · obtain ⟨_, first, isOpen⟩ := rel.given_of_named rel' named
     rw [rel'.record_starts first isOpen] at before
     cases before
-  have inside := host_of_open added rfl
-  obtain ⟨above, up⟩ := crossed rel rel'
-  obtain ⟨ask, asks, isActive⟩ : ∃ ask, CallsEv.above (.host (.conn (tcpNameId nm) ⟨pair, opens, .entry (.user t
-      (.openActive la b r))⟩) : CallsEv Msg) = [ask] ∧
-      (ask = .call (tcpNameId nm) (.openActive la b r) ∨ ∃ o, ask = .opens o (.openActive la b r)) := by
-    cases opens with
-    | none => exact ⟨_, rfl, .inl rfl⟩
-    | some o => exact ⟨_, rfl, .inr ⟨o, rfl⟩⟩
-  obtain ⟨before, ⟨c, data⟩, ⟨x, out'⟩, after, rfl, reads, told⟩ :=
-    answer_of_call answered above up (base_of_project inside asks) asks rfl
-  obtain ⟨row, la', lp, ra, rp, rfl⟩ := active_of_read (reads ▸ isActive)
-  obtain rfl : x = .Named nm := by
-    cases x with
-    | Named _ => injection told with same; rw [tcpNameId_inj same]
-    | Refused _ => rcases told with ⟨_, _, same⟩ | ⟨_, _, _, same⟩ <;> cases same
-    | _ => obtain ⟨_, same⟩ := told; cases same
-  exact ⟨before, after, row, la', lp, ra, rp, data, out', rfl⟩
+  obtain ⟨before, after, row, la, lp, ra, rp, data, _, out, is, same, -⟩ :=
+    rel.active_entry_crossed rel' answered added
+  cases tcpNameId_inj same
+  exact ⟨before, after, row, la, lp, ra, rp, data, out, is⟩
 
 theorem TcpRel.openedActively_of_synSent (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {row : conn.Conn Bf Rn}
@@ -210,5 +236,6 @@ end TcpTop
 #print axioms TcpTop.TcpRel.given_of_named
 #print axioms TcpTop.TcpRel.unnamed_of_no_call
 #print axioms TcpTop.TcpRel.opened_before
+#print axioms TcpTop.TcpRel.active_entry_crossed
 #print axioms TcpTop.TcpRel.active_open_crossed
 #print axioms TcpTop.TcpRel.openedActively_of_synSent

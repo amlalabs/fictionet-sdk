@@ -2,13 +2,14 @@ import LinkLayer.Top.OpenLookup
 import StackProofs.Top.Accept.AtRestLower
 import StackProofs.Top.Accept.PathHeld4
 import StackProofs.Top.Accept.TcpAtRest
-import TcpLayer.Top.Wake.PutOffConnection
+import StackProofs.Top.Accept.TcpSource
+import TcpLayer.Top.Wake.FarEnd
 
 /-! # What TCP put off, in a stack at rest
 
 Every IPv4 segment that TCP put off, at whatever time it did, waits for the next hop it has at the time of the rest
 (`Stood.segments_wait`): no timer of the layers below went since. So a connection over IPv4 that is put off is held, by
-the records (`Stood.connection_held4`). -/
+the records (`Stood.connection_held4`): its remote address is of a host outside (`Stood.away4`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open FictionetSpec.Ip.Host IpLayerTop LinkLayerTop
@@ -38,26 +39,56 @@ theorem Stood.segments_wait (stood : Stood codeOffsets s n state m g r) (rest : 
   (stood.paths.waits _ stood.tcp_clock).weaker fun _ _ _ waits =>
     waits t (stood.tcp_clock.trans rest.clock) (.inr (lower_rests stood rest small))
 
-/-- **A connection over IPv4 that is put off**, by the records: the host does not hold its source, or it has no next hop,
-or it waits for its hop. -/
+/-- An address that an active OPEN names, or that a datagram came from, is of a host outside. -/
+private theorem Stood.away4 (stood : Stood codeOffsets s n state m g r) {destination : U32}
+    {remote : AddressesRoutes.Address} (to_ : remote = .v4 destination.bv)
+    (far : (∃ id, ∃ x ∈ subLog id (toHostLog (TcpLayerTopJoin.project m.tcpLog)), ∃ port w t here b route,
+        w.address = remote ∧ x.opens = some (.active port w) ∧ x.ev = .entry (.user t (.openActive here b route))) ∨
+      ∃ number datagram, .below (.Upward (.Transport number datagram)) ∈ m.tcpEvents ∧
+        tcpDgSource datagram.endpoints = remote ∧ unspecifiedSource remote = false) : Away4 destination := by
+  subst to_
+  rcases far with ⟨id, x, inside, port, w, t, here, b, route, same, opens, is⟩ | ⟨_, datagram, came_, source, specified⟩
+  · obtain ⟨a, address, good⟩ :=
+      stood.with_.opens id x (stood.with_.records.tcpLog ▸ inside) port w t here b route opens is
+    rw [same] at address
+    cases a with
+    | V4 octets =>
+      obtain rfl : destination = core.num.U32.from_be_bytes octets :=
+        UScalar.eq_equiv_bv_eq.mpr (AddressesRoutes.Address.v4.inj address)
+      exact away4_of_good good
+    | V6 => cases address
+  · cases ends : datagram.endpoints with
+    | V4 a b =>
+      rw [ends] at source
+      obtain rfl : a = destination := UScalar.eq_equiv_bv_eq.mpr (AddressesRoutes.Address.v4.inj source)
+      refine ⟨?_, tcp_source stood.with_.reached.crossed (List.mem_filterMap.mpr ⟨_, came_, rfl⟩) ends⟩
+      simpa [unspecifiedSource, AddressesRoutes.thisNetwork4] using specified
+    | V6 => rw [ends] at source; cases source
+
+/-- The ends of a connection on record are of one family. -/
+theorem ends_of_one_family {nm : fictionet_interface_streams.tcp.TcpName}
+    {c : Inc fictionet_interface_datagrams.IcmpMessage} (current : ConnectionNow codeOffsets s r nm fun c' _ => c' = c) :
+    ∃ net, TcpProtoSpec.HostForm.network c.pair = some net := by
+  obtain ⟨cs, _, _, named, reads, now_, -, rfl⟩ := current
+  obtain ⟨_, _, _, _, _, _, _, _, each⟩ := reads.1 _ named
+  obtain ⟨net, is, -⟩ := each _ (TcpTop.open_now reads named now_).1
+  exact ⟨net, is⟩
+
+/-- **A connection over IPv4 that is put off** is held, by the records. -/
 theorem Stood.connection_held4 (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
     (small : t.val < U64.max) {nm : fictionet_interface_streams.tcp.TcpName}
     {c : Inc fictionet_interface_datagrams.IcmpMessage} (current : ConnectionNow codeOffsets s r nm fun c' _ => c' = c)
     (put : TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst
       (tcpAtMtu state.sockets.tcp.host m.base.mtu) (tcpNameId nm))
     {source destination : U32} (from_ : c.pair.localSocket.address = .v4 source.bv)
-    (to_ : c.pair.remoteSocket.address = .v4 destination.bv)
-    (away : Away4 destination) :
-    let path := connectionPath r nm c
-    NotHeld s r path.source ∨
-      IpNow s r (fun st => ¬ ∃ hop, OrderedFirstHopWithStatic (st.hostConfig s.ip) st.routes4 st.routes6 st.q.paths
-        t.val path hop) ∨
-      WaitsForHop s r t.val path := by
+    (to_ : c.pair.remoteSocket.address = .v4 destination.bv) : Held s r False t.val (connectionPath r nm c) := by
   obtain ⟨_, _, _, named, reads, now_, -, rfl⟩ := current
   obtain ⟨named, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
   have rel := stood.with_.reached.tcp.1
-  obtain ⟨network, tos, local_, remote, octet, waits⟩ :=
-    ((TcpTop.PutOffOnly.at_mtu (mtu := m.base.mtu)).mpr (stood.segments_wait rest small)).connection rel put reads now_
+  have all := (TcpTop.PutOffOnly.at_mtu (mtu := m.base.mtu)).mpr (stood.segments_wait rest small)
+  obtain ⟨network, tos, local_, remote, octet, waits⟩ := all.connection rel put reads now_
+  have away := stood.away4 to_ ((all.far_end rel put reads now_).imp_left
+    fun ⟨x, inside, port, t, here, b, route, opens, is⟩ => ⟨_, x, inside, port, _, t, here, b, route, rfl, opens, is⟩)
   obtain ⟨rfl⟩ : network = .V4 source destination := by
     rw [from_] at local_
     rw [to_] at remote

@@ -5,7 +5,7 @@ import IpLayer.Top.Runs.TakenStep
 /-! # Which event caches a route
 
 Only a message sent and an ICMPv4 Redirect cache one. Every other event leaves the route cache with
-no entry it did not have. -/
+no entry it did not have, and few change it at all (`movesRoute`). -/
 
 open Aeneas.Std
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -37,79 +37,141 @@ private theorem redirect_type {m : List UInt8} {code : BitVec 8} {gateway : BitV
     · cases other
   cases meaning
 
+/-- The cached routes, and the routers that count as failed, are the same. -/
+structure SameRouting (st st' : HostPaths) : Prop where
+  routes : st'.routes = st.routes
+  failed : st'.failed = st.failed
+
+theorem SameRouting.refl (st : HostPaths) : SameRouting st st := ⟨rfl, rfl⟩
+
+/-- An answer that follows a Redirect does as `RedirectKept4` says of the path that the Redirect quotes. -/
+theorem answer4_redirect {p : List UInt8} {link : StackBoundary.LinkCast} {destination gateway : BitVec 32} {network : Bool}
+    {owe : List StackBoundary.Frame} (answer : Answer4 cfg ch now st p link (.updateRoute destination gateway network) owe st') :
+    ∃ d code named quoted, ipv4Meaning p false ch.timestampOption = some d ∧
+      icmp4Meaning d.payload = some (.redirect code named quoted) ∧
+      RedirectKept4 cfg ch st (source4 p) ⟨false, source4 quoted, natBytes 4 destination.toNat, v4Tos quoted⟩
+        (natBytes 4 gateway.toNat) st' := by
+  by_cases takes : IcmpAccepted4 cfg p link ch.timestampOption
+  · obtain ⟨d, datagram, right, wrong⟩ := answer.1 takes
+    by_cases error : ∃ e, Icmp4HasError d.payload e
+    · cases (wrong error).1
+    · obtain ⟨x, _, meaning, -, _, _, _, _, _, allowed, -, kept⟩ := right (not_exists.mp error)
+      have action := allowed.2.2.2
+      cases x with
+      | redirect => exact ⟨d, _, _, _, datagram, meaning, kept⟩
+      | _ => grind
+  · cases (answer.2 takes).1
+
+/-- Every other answer leaves the routes. -/
+theorem answer4_routing {p : List UInt8} {link : StackBoundary.LinkCast} {act : Icmp4Action} {owe : List StackBoundary.Frame}
+    (answer : Answer4 cfg ch now st p link act owe st') (stays : ∀ d g n, act ≠ .updateRoute d g n) : SameRouting st st' := by
+  by_cases takes : IcmpAccepted4 cfg p link ch.timestampOption
+  · obtain ⟨d, -, right, wrong⟩ := answer.1 takes
+    by_cases error : ∃ e, Icmp4HasError d.payload e
+    · exact (wrong error).2.2 ▸ .refl st
+    · obtain ⟨_, _, -, -, _, _, _, _, _, -, is⟩ := right (not_exists.mp error)
+      split at is
+      · exact is.2 ▸ .refl st
+      · exact absurd rfl (stays _ _ _)
+      · obtain ⟨-, is⟩ := is
+        unfold TooBigReceived4 PathUpdated at is
+        constructor <;> grind
+      · exact is.2 ▸ .refl st
+  · exact (answer.2 takes).2.2 ▸ .refl st
+
 /-- An answer that changes the cached routes answers a Redirect. -/
 theorem answer4_routes {p : List UInt8} {link : StackBoundary.LinkCast} {act : Icmp4Action}
     {owe : List StackBoundary.Frame} (control : v4Protocol p = 1)
     (answer : Answer4 cfg ch now st p link act owe st') : IsRedirect4 p ∨ st'.routes = st.routes := by
-  by_cases takes : IcmpAccepted4 cfg p link ch.timestampOption
-  · obtain ⟨d, datagram, right, wrong⟩ := answer.1 takes
-    by_cases error : ∃ e, Icmp4HasError d.payload e
-    · exact .inr (by rw [(wrong error).2.2])
-    · obtain ⟨x, _, meaning, -, _, _, _, _, _, allowed, is⟩ := right (not_exists.mp error)
-      split at is
-      · exact .inr (by rw [is.2])
-      · refine .inl ⟨control, ?_⟩
-        have type : icmpType d.payload = 5 := by
-          have action := allowed.2.2.2
-          cases x with
-          | redirect => exact redirect_type meaning
-          | _ => grind
-        unfold ipv4Meaning at datagram
-        have data : d.payload = slice p (v4HeaderLen p) (v4TotalLength p - v4HeaderLen p) := by grind
-        rw [data] at type
-        simp only [icmpType, slice, byteAt, List.getElem?_take, List.getElem?_drop] at type ⊢
-        grind
-      · obtain ⟨-, is⟩ := is
-        unfold TooBigReceived4 PathUpdated at is
-        grind
-      · exact .inr (by rw [is.2])
-  · exact .inr (by rw [(answer.2 takes).2.2])
+  by_cases follows : ∃ d g n, act = .updateRoute d g n
+  · obtain ⟨_, _, _, rfl⟩ := follows
+    obtain ⟨d, _, _, _, datagram, meaning, -⟩ := answer4_redirect answer
+    refine .inl ⟨control, ?_⟩
+    have type := redirect_type meaning
+    unfold ipv4Meaning at datagram
+    have data : d.payload = slice p (v4HeaderLen p) (v4TotalLength p - v4HeaderLen p) := by grind
+    rw [data] at type
+    simp only [icmpType, slice, byteAt, List.getElem?_take, List.getElem?_drop] at type ⊢
+    grind
+  · exact .inr (answer4_routing answer fun d g n is => follows ⟨d, g, n, is⟩).routes
+
+private theorem cachedTooBig6_routing {slots : Nat} {k : PathKey} {reported : Nat} {sent : Bool}
+    (is : cachedTooBig6 slots cfg st now k reported sent st') : SameRouting st st' := by
+  unfold cachedTooBig6 TooBigReceived6 PathUpdated at is
+  constructor <;> grind
 
 theorem cachedTooBig6_routes {slots : Nat} {k : PathKey} {reported : Nat} {sent : Bool}
-    (is : cachedTooBig6 slots cfg st now k reported sent st') : st'.routes = st.routes := by
-  unfold cachedTooBig6 TooBigReceived6 PathUpdated at is
-  grind
+    (is : cachedTooBig6 slots cfg st now k reported sent st') : st'.routes = st.routes := (cachedTooBig6_routing is).routes
+
+private theorem answer6_routing {sent6 : List (List UInt8 × List UInt8)}
+    {frag frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes)}
+    {p : List UInt8} {position : Nat} {act : Icmp6Action} {owe : List StackBoundary.Frame} {had : Bool}
+    {slots : Nat} (is : Answer6 cfg ch now st sent6 frag p position act owe frag' st' had slots) : SameRouting st st' := by
+  by_cases wrong : ∃ e, Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p))
+      (slice p position (limit6 p - position)) e
+  · exact (is.2 wrong).2.2.2 ▸ .refl st
+  · obtain ⟨x, _, -, -, -, is⟩ := is.1 (not_exists.mp wrong)
+    unfold discardPaths6 at is
+    grind [cachedTooBig6_routing, SameRouting.refl]
 
 theorem answer6_routes {sent6 : List (List UInt8 × List UInt8)}
     {frag frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes)}
     {p : List UInt8} {position : Nat} {act : Icmp6Action} {owe : List StackBoundary.Frame} {had : Bool}
     {slots : Nat} (is : Answer6 cfg ch now st sent6 frag p position act owe frag' st' had slots) :
-    st'.routes = st.routes := by
-  by_cases wrong : ∃ e, Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p))
-      (slice p position (limit6 p - position)) e
-  · rw [(is.2 wrong).2.2.2]
-  · obtain ⟨x, _, -, -, -, is⟩ := is.1 (not_exists.mp wrong)
-    unfold discardPaths6 at is
-    grind [cachedTooBig6_routes]
+    st'.routes = st.routes := (answer6_routing is).routes
+
+/-- The host event may change the cached routes, or the routers that count as failed. -/
+def movesRoute : Whole.Ev → Bool
+  | .send4 .. | .send6 .. | .out .. | .icmp4 .. | .completeReasmIcmp4 .. | .advice .. | .linkFailure ..
+  | .linkUnreachable .. => true
+  | _ => false
+
+theorem wholeStep_routing {q q' : Whole.State} {ev : Whole.Ev} (stays : movesRoute ev = false)
+    (step : Whole.Step cfg ch q ev q') : SameRouting q.paths q'.paths := by
+  cases ev with
+  | send4 | send6 | out | icmp4 | completeReasmIcmp4 | advice | linkFailure | linkUnreachable => cases stays
+  | icmp6 =>
+    obtain ⟨-, _, _, _, -, answer, rfl⟩ := step
+    exact answer6_routing answer
+  | completeReasmIcmp6 =>
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, _, _, _, -, answer, rfl⟩ := step
+    exact answer6_routing answer
+  | _ =>
+    simp only [Whole.Step, Queued6, Whole.State.owe, Whole.Aged, HeldReleased, PathUpdated, PathReported, PmtuRaised,
+      PathForgotten] at step
+    constructor <;> grind [→ cachedTooBig6_routing, cases SameRouting]
 
 theorem wholeStep_routes {q q' : Whole.State} {ev : Whole.Ev} (step : Whole.Step cfg ch q ev q') :
     cachesRoute ev ∨ q'.paths.routes ⊆ q.paths.routes := by
+  cases moves : movesRoute ev with
+  | false => exact .inr ((wholeStep_routing moves step).routes ▸ List.Subset.refl _)
+  | true =>
+    cases ev with
+    | send4 | send6 | out => exact .inl trivial
+    | icmp4 =>
+      obtain ⟨control, -, -, _, _, answer, -, rfl⟩ := step
+      exact (answer4_routes control answer).imp_right fun same _ held => by exact same ▸ held
+    | completeReasmIcmp4 =>
+      obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, control, -, -, _, _, answer, -, rfl⟩ := step
+      exact (answer4_routes control answer).imp_right fun same _ held => by exact same ▸ held
+    | advice | linkFailure | linkUnreachable =>
+      refine .inr ?_
+      simp only [Whole.Step, AdviceReceived, GatewayAdvice, LinkFailureReceived, NextHopUnresolved] at step
+      grind
+    | _ => cases moves
+
+theorem takenStep_error_routing {wide : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} (error : sendsError6 ev = true)
+    (step : TakenStep wide cfg ch q ev q') : SameRouting q.paths q'.paths := by
   cases ev with
-  | send4 | send6 | out => exact .inl trivial
-  | icmp4 =>
-    obtain ⟨control, -, -, _, _, answer, -, rfl⟩ := step
-    exact (answer4_routes control answer).imp_right fun same _ held => by exact same ▸ held
-  | completeReasmIcmp4 =>
-    obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, control, -, -, _, _, answer, -, rfl⟩ := step
-    exact (answer4_routes control answer).imp_right fun same _ held => by exact same ▸ held
-  | icmp6 =>
-    obtain ⟨-, _, _, _, -, answer, rfl⟩ := step
-    exact .inr (answer6_routes answer ▸ List.Subset.refl _)
-  | completeReasmIcmp6 =>
-    obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, _, _, _, -, answer, rfl⟩ := step
-    exact .inr (answer6_routes answer ▸ List.Subset.refl _)
-  | _ =>
-    refine .inr ?_
-    simp only [Whole.Step, Queued6, Whole.State.owe, Whole.Aged, HeldReleased, AdviceReceived, GatewayAdvice,
-      PathUpdated, PathReported, LinkFailureReceived, NextHopUnresolved, PmtuRaised, PathForgotten] at step
-    grind [cachedTooBig6_routes]
+  | reject6 | handBack6 => obtain ⟨-, rfl⟩ := step; exact .refl _
+  | completeReasmReject6 =>
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, rfl⟩ := step; exact .refl _
+  | _ => cases error
 
 theorem takenStep_routes {wide : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
     (step : TakenStep wide cfg ch q ev q') : cachesRoute ev ∨ q'.paths.routes ⊆ q.paths.routes := by
-  cases ev with
-  | reject6 | handBack6 => obtain ⟨-, rfl⟩ := step; exact .inr (List.Subset.refl _)
-  | completeReasmReject6 =>
-    obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, rfl⟩ := step; exact .inr (List.Subset.refl _)
-  | _ => exact wholeStep_routes (takenStep_plain rfl step)
+  cases error : sendsError6 ev with
+  | false => exact wholeStep_routes (takenStep_plain error step)
+  | true => exact .inr ((takenStep_error_routing error step).routes ▸ List.Subset.refl _)
 
 end IpLayerTop
