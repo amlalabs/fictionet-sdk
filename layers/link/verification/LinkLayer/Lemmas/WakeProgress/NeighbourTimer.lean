@@ -121,7 +121,7 @@ theorem apply6_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Sta
       obtain ⟨_, _, emptied, kept⟩ := forget6_fields forgotten
       exact .of_row read emptied (gone rfl) kept.mono (by rw [kept.owed_len])
         (knownNdCount_congr kept.owed kept.owed_start kept.owed_len).le
-    | @update _ _ _ s₂ _ _ _ _ _ _ resolved _ _ place =>
+    | @update en _ _ s₂ _ _ _ _ _ _ resolved _ _ place =>
       obtain rfl : s = s₂ := by cases place.evict with
         | note fresh => cases fresh
         | keep => rfl
@@ -140,8 +140,8 @@ theorem apply6_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Sta
       have found := (slice_index_ok_bounds s.nd.cache _ _ place.row).2
       obtain rfl := Option.some.inj (read.symm.trans found)
       obtain rfl := Library.ok_inj ((same_reach_spec _ _).symm.trans place.sameReach)
-      have still : apply6Moved false row (decide (row.entry.reach = _)) = false := by
-        simp [apply6Moved, live, reach]
+      have still : apply6Moved false row (decide (row.entry.reach = en.reach)) = false := by
+        simp [apply6Moved, live, show en.reach = row.entry.reach from reach]
       have solicits : apply6Solicits actions.solicit = true := by
         cases solicit : actions.solicit <;> simp_all [apply6Solicits]
       refine ⟨?_, by simp [apply6WantNs, solicits]⟩
