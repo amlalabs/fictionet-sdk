@@ -3,9 +3,8 @@ import LinkLayer.Inv.State.Builders
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.MeetsRfc
 import LinkLayer.Top.Deps.TopDeps
-import LinkLayer.Top.Nd.PrepareQuiet
+import LinkLayer.Lemmas.WakeProgress.SettlePost
 import LinkLayer.Lemmas.WakeProgress.HeldQuiet
-import LinkLayer.Lemmas.WakeProgress.Apply6
 import LinkLayer.Lemmas.WakeProgress.PruneOwed
 import LinkLayer.Lemmas.WakeProgress.Rank
 import LinkLayer.Lemmas.WakeProgress.Timers
@@ -46,179 +45,43 @@ theorem prepare_none_cases {c c' : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {now : U64} {s' : ArrayLink} {q' : _root_.Link.Calls.State}
     (inv : StateInv c s q) (cap : ResolutionCapacity s) (inv' : StateInv c' s' q')
     (hprep : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now = ok (none, s')) :
-    (s'.deferred = .At s'.now ∧ SettledQuiet s') ∨
+    (s'.deferred = .At s'.now ∧ LinkLayerNdBridge.Settled s') ∨
       (LinkEffect.deferredAt s'.deferred s'.now = false ∧ s'.owed_len.val = 0 ∧
         RowsQuiet s') := by
-  let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  let s1 : ArrayLink := { s with now := now1 }
-  have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
-  have hle1 : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
-  have inv1 : StateInv c s1 (q.at now1.val) := inv.tick now1 hle1
-  have capacity1 : ResolutionCapacity s1 := cap.frame rfl rfl (le_refl _)
-  have run := (LinkEffect.prepare_effect Mem s now none s').mp hprep
-  -- Step 1: `timers` on `s1`
-  obtain ⟨s2, q2, hs2_exec, hs2_now, hs2_up, hs2_lt, hs2_quiet, inv2, capacity2, s3, q3, hs3_exec, hs3_now, hs3_up, hs3_quiet, inv3⟩ :=
-    prepare_prefix_quiet inv cap now
-  replace hs3_now : s3.now = s1.now := hs3_now
-  replace hs2_now : s2.now = s1.now := hs2_now
-  -- Step 3: `s3.owed_len = 0`
-  have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
-    { advance := advance_spec s now, timers := hs2_exec, prune := hs3_exec }
-  by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
-  · -- The layer below deferred a frame at the link's time, so `prepare`
-    -- answered none with frames still owed: each is moved to the next time.
-    obtain ⟨-, held⟩ := run.held_of settle hheld
-    have hfields : s'.nd = s3.nd ∧ s'.now = s3.now ∧ s'.deferred = s3.deferred := by
-      rcases held.eq_or_due with rfl | ⟨_, _, -, -, -, -, -, rfl⟩
-      · exact ⟨rfl, rfl, rfl⟩
-      · exact ⟨rfl, rfl, rfl⟩
-    obtain ⟨hnd', hnow', hdf'⟩ := hfields
-    have hat : s'.deferred = .At s'.now := by
-      rw [hdf', hnow']
-      cases hd3 : s3.deferred with
-      | Never => rw [hd3] at hheld; cases hheld
-      | At u =>
-        rw [hd3] at hheld
-        simp only [LinkEffect.deferredAt, decide_eq_true_eq] at hheld
-        rw [hheld]
-    obtain ⟨qo, qc, qr⟩ := hs3_quiet
-    refine .inl ⟨hat, ?_, ?_, ?_⟩
-    · intro i hi o ho hst
-      rw [hnd'] at hi ho ⊢; rw [hnow']
-      exact qo i hi o ho hst
-    · intro n hn hnz live
-      rw [hnd'] at hn ⊢; rw [hnow']
-      obtain ⟨c2, c3, -⟩ := qc n hn hnz live
-      exact ⟨c2, c3⟩
-    · intro r hr hnz
-      rw [hnd'] at hr; rw [hnow']
-      exact qr r hr hnz
-  have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
-  by_cases hreq_len : s3.owed_len = 0#usize
-  · -- The ARP scan keeps the ND state and the already classified replies.
-    have hfin : s' = { s3 with
-        neighbours := s'.neighbours, owed_up := s'.owed_up, owed_up_len := s'.owed_up_len,
-        due := s'.due, arp_due := s'.arp_due } ∧
-        (s3.now.val < s3.due.val → s'.due = s3.due) ∧
-        (s3.due.val ≤ s3.now.val → discovery.Link.nd_ready_len Mem s3 s1.now = ok 0#usize) := by
-      have hreq_branch : ∀ (t : ArrayLink) (invt : StateInv c t q3),
-          t = { s3 with due := t.due } →
-          LinkEffect.PrepareArp Mem s1.now t none s' →
-          s' = { s3 with
-            neighbours := s'.neighbours, owed_up := s'.owed_up, owed_up_len := s'.owed_up_len,
-            due := t.due, arp_due := s'.arp_due } := by
-        intro t invt ht tail
-        cases tail with
-        | quiet _ => rw [ht]
-        | request _ hrequest =>
-          have h1 := (request_header_none_exact invt hrequest).fields
-          rw [h1, ht]
-      by_cases hge3 : s1.now >= s3.due
-      · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
-        have hlen_ok := nd_ready_len_post.len_run
-        by_cases hpos_l : len > 0#usize
-        · cases (run.nd_of settle hdef hreq_len hge3 hlen_ok hpos_l).1
-        · have hlen0 : len = 0#usize := UScalar.eq_of_val_eq (by have : ¬ (len.val > 0) := hpos_l; change len.val = 0; omega)
-          obtain ⟨d, hd, hdb_d, -⟩ := next_due_spec s3 inv3.own_len_le
-          have inv3d : StateInv c { s3 with due := d } q3 := inv3.with_due hdb_d
-          have hs'_d := hreq_branch { s3 with due := d } inv3d rfl
-            (run.due_of settle hdef hreq_len hge3 hlen_ok hpos_l hd)
-          have hdue_eq : s'.due = d := by rw [hs'_d]
-          exact ⟨by rw [← hdue_eq] at hs'_d; exact hs'_d,
-            fun hlt => by exfalso; rw [hs3_now] at hlt; have : s3.due.val ≤ s1.now.val := hge3; omega,
-            fun _ => hlen0 ▸ hlen_ok⟩
-      · have hs'_d := hreq_branch s3 inv3 rfl (run.idle_of settle hdef hreq_len hge3)
-        have hdue_eq : s'.due = s3.due := by rw [hs'_d]
-        exact ⟨by rw [← hdue_eq] at hs'_d; exact hs'_d, fun _ => hdue_eq,
-          fun hle => by exfalso; apply hge3; rw [← hs3_now]; exact hle⟩
-    obtain ⟨hs'_eq3, hs'_due_lt, hndl0⟩ := hfin
-    have hs'_now : s'.now = s1.now := by rw [hs'_eq3, hs3_now]
-    have hs'_nd : s'.nd = s3.nd := by rw [hs'_eq3]
-    have hs'_ow : s'.owed = s3.owed ∧ s'.owed_start = s3.owed_start ∧ s'.owed_len = s3.owed_len := by
-      rw [hs'_eq3]; exact ⟨rfl, rfl, rfl⟩
-    have howed' : s'.owed_len.val = 0 := by rw [hs'_ow.2.2, hreq_len]; rfl
-    refine .inr ⟨by rw [hs'_now, ← hs3_now, show s'.deferred = s3.deferred by rw [hs'_eq3]]; exact hdef, howed', ?_⟩
-    by_cases hlt_d : s3.now.val < s3.due.val
-    · have hlt_d' : s'.now.val < s'.due.val := by rw [hs'_due_lt hlt_d, hs'_now, ← hs3_now]; exact hlt_d
-      exact RowsQuiet.of_due inv' hlt_d'
-    · have hge_d : s3.due.val ≤ s3.now.val := by omega
-      have hnd0 := hndl0 hge_d
-      obtain ⟨len, dad, ns, src, rs, nd_ready_len_post⟩ :=
-        LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
-      have hdad := nd_ready_len_post.dad_run
-      have hns := nd_ready_len_post.ns_run
-      have hsrc := nd_ready_len_post.assigned
-      have hrs := nd_ready_len_post.rs_run
-      have hlen_ok := nd_ready_len_post.len_run
-      have hiff0 := nd_ready_len_post.len_zero_iff
-      rw [hnd0, ok.injEq] at hlen_ok; subst hlen_ok
-      obtain ⟨hdad_eq, hns_eq, -⟩ := hiff0.mp rfl
-      obtain ⟨dad', ready_dad_post⟩ := LinkLayerNdWire.ready_dad_spec s3 s1.now inv3.own_len_le
-      have hdad' := ready_dad_post.run
-      have hdad_prev := ready_dad_post.before
-      rw [hdad, ok.injEq] at hdad'; subst hdad'
-      obtain ⟨ns', src', ready_ns_post⟩ := LinkLayerNdWire.ready_ns_spec s3 s1.now inv3.own_len_le
-      have hsrc' := ready_ns_post.assigned
-      have hns' := ready_ns_post.run
-      have hns_none := ready_ns_post.none
-      rw [hns, ok.injEq] at hns'; subst hns'
-      rw [hsrc, ok.injEq] at hsrc'; subst hsrc'
-      obtain ⟨qo, qc, qr⟩ := hs3_quiet
-      refine ⟨?_, ?_, ?_, ?_⟩
-      · intro i hi o ho hst
-        rw [hs'_nd] at hi ho ⊢; rw [hs'_now]
-        have hdad_not := hdad_prev i (by omega) o ho
-        have htr1 : s3.nd.dad_transmits.val = 1 := by rw [inv3.dad_one]; rfl
-        have hsent_le : o.dad.sent.val ≤ 1 := (inv3.own_dad_inv i hi o ho hst).sent_le
-        by_cases h0 : o.dad.sent.val = 0
-        · right
-          refine ⟨h0, ?_⟩
-          have hnp : ¬ LinkLayerNdWire.dadRefusedPassed s3.nd.retrans_ms s1.now o :=
-            fun hp => hdad_not ⟨hst, by omega, Or.inl h0, hp⟩
-          unfold LinkLayerNdWire.dadRefusedPassed at hnp
-          push Not at hnp
-          obtain ⟨t, ht, hlt⟩ := hnp
-          have hn : s3.now.val = s1.now.val := by rw [hs3_now]
-          simp only [ownRetryAt, ht]; omega
-        · left
-          have hs1 : o.dad.sent.val = 1 := by omega
-          rcases qo i hi o ho hst with h0' | hlt
-          · exact absurd h0' h0
-          · exact ⟨hs1, by rw [← hs3_now]; exact hlt⟩
-      · intro n hn hnz live
-        rw [hs'_nd] at hn ⊢; rw [hs'_now, ← hs3_now]
-        obtain ⟨c2, c3, -⟩ := qc n hn hnz live
-        exact ⟨c2, c3⟩
-      · intro n hn hnz hwn
-        rw [hs'_nd] at hn ⊢; rw [hs'_now]
-        obtain ⟨-, -, c4⟩ := qc n hn hnz (live_of_want inv3 hn hnz hwn)
-        rcases c4 hwn with ⟨asrc, hasrc, hasrc_ne⟩ | hlt_ns
-        · rw [hsrc, ok.injEq] at hasrc; subst hasrc
-          rcases hns_none hns_eq with h0 | hnone_ns
-          · exact absurd h0 hasrc_ne
-          · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
-            have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
-            have hnotp := hnone_ns j hj8 _ (List.getElem?_eq_getElem hj)
-            unfold LinkLayerNdWire.nsReadyPred at hnotp
-            cases hwm : (s3.nd.cache.val[j]'hj).ns_spaced_from with
-            | Never => exact hnotp ⟨hnz, hwn, by rw [hwm]; trivial⟩
-            | At t =>
-              by_contra hle_t
-              exact hnotp ⟨hnz, hwn, by rw [hwm]; omega⟩
-        · rw [← hs3_now]
-          cases hwm : n.ns_spaced_from with
-          | Never => rw [hwm] at hlt_ns; simp [whenReady] at hlt_ns
-          | At t => rw [hwm] at hlt_ns; simp only [whenReady] at hlt_ns; omega
-      · intro r hr hnz
-        rw [hs'_nd] at hr; rw [hs'_now, ← hs3_now]
-        exact qr r hr hnz
-  · -- `s3.owed_len ≠ 0`: `prepare` returns `some _`, contradicting `none`!
-    exfalso
-    obtain ⟨o, ho, -⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
-        (by simp [Slice.length, Array.val_to_slice]; exact inv3.owed_start_lt))
-    obtain ⟨olen, holen, -⟩ := LinkLayerNdWire.owed_len_of_spec o
-    cases (run.owed_of settle hdef hreq_len (mem_owed_ref s3.owed) ho holen).1
+  have ring {s1 s2 s3 : ArrayLink} (settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3) :
+      ∃ q3, SettlePost c s1 s3 q3 ∧ ResolutionCapacity s3 := by
+    obtain ⟨q3, post⟩ := settle_post inv settle
+    refine ⟨q3, post, post.capacity ?_⟩
+    obtain rfl := Library.ok_inj ((advance_spec s now).symm.trans settle.advance)
+    exact cap.frame rfl rfl le_rfl
+  have arp {s3 t : ArrayLink} {q3 : _root_.Link.Calls.State} (inv3 : StateInv c t q3) {clock : U64}
+      (due : t = { s3 with due := t.due }) (tail : LinkEffect.PrepareArp Mem clock t none s') :
+      s'.now = s3.now ∧ s'.nd = s3.nd ∧ s'.owed_len = s3.owed_len ∧ s'.deferred = s3.deferred := by
+    cases tail with
+    | quiet _ => rw [due]; exact ⟨rfl, rfl, rfl, rfl⟩
+    | request _ request =>
+      rw [(request_header_none_exact inv3 request).fields, due]
+      exact ⟨rfl, rfl, rfl, rfl⟩
+  cases (LinkEffect.prepare_effect Mem s now none s').mp hprep with
+  | held settle held tail =>
+    obtain ⟨_, post, -⟩ := ring settle
+    rw [tail.with_due]
+    exact .inl ⟨LinkEffect.deferredAt_true.mp held, post.settled.of_nd rfl rfl le_rfl⟩
+  | due settle free owed _ idle none_ next tail =>
+    obtain ⟨_, post, cap3⟩ := ring settle
+    obtain ⟨_, next', bound, -⟩ := next_due_spec _ post.inv.own_len_le
+    obtain rfl := Library.ok_inj (next.symm.trans next')
+    obtain ⟨now3, nd3, owed3, deferred3⟩ := arp (post.inv.with_due bound) rfl tail
+    obtain rfl := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos none_)
+    refine .inr ⟨by rw [deferred3, now3]; exact free, by rw [owed3, owed]; rfl, ?_⟩
+    exact (post.settled.rowsQuiet post.inv (fun _ => cap3.room_for_nd) (post.now_eq ▸ idle)).unread
+      (by simp [quietParts, now3, nd3])
+  | idle settle free owed early tail =>
+    obtain ⟨_, post, -⟩ := ring settle
+    obtain ⟨now3, nd3, owed3, deferred3⟩ := arp post.inv rfl tail
+    refine .inr ⟨by rw [deferred3, now3]; exact free, by rw [owed3, owed]; rfl, ?_⟩
+    exact (RowsQuiet.of_due post.inv (by rw [post.now_eq]; exact Nat.lt_of_not_ge early)).unread
+      (by simp [quietParts, now3, nd3])
 
 /-- When `prepare Mem s now = ok (none, s')`, `q'.nd` is not overdue at `s'.now.val + 1`. -/
 theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -227,13 +90,14 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hprep : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now = ok (none, s'))
     (late : NsLate s' q')
     (hnm : q'.nd.missedDeadline = false)
-    (hno : ¬ Late c q'.nd s'.now.val) :
-    ¬ Late c q'.nd (s'.now.val + 1) := by
+    (hno : ¬ q'.nd.Overdue c s'.now.val) :
+    ¬ q'.nd.Overdue c (s'.now.val + 1) := by
   rcases prepare_none_cases inv cap inv' hprep with ⟨held, quiet⟩ | ⟨-, empty, rows⟩
   · have deferred : (q'.nd.deferrals s'.now.val).isSome := by
       rw [inv'.deferrals_rel s'.now.val (by omega), inv'.deferred_last _ held]
       simp [LinkEffect.whenAt]
     exact not_overdue_next_of_held inv' late deferred quiet
+      fun _ => (prepare_preserves_resolution_capacity inv cap hprep).room_for_nd
   · obtain ⟨live, hperm, hlive⟩ := clean_owedNa_of_not_overdue inv' hnm hno
     exact fun overdue => (passed_of_overdue overdue).elim (timers_ahead_of_raw_quiet inv' rows) (no_answer_of_empty hperm hlive empty _)
 
@@ -289,8 +153,7 @@ def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps c where
     ⟨hclean.1,
       LinkLayerWakeProgress.prepare_none_not_overdue inv cap inv' hprep late hclean.1 hclean.2.1,
       hclean.2.2⟩
-  prepare_ns_ready := fun inv cap settle => LinkLayerWakeProgress.prepare_ns_ready inv cap settle
-  prepare_settled := fun inv cap settle => LinkLayerWakeProgress.prepare_settled inv cap settle
+  prepare_settled := fun inv settle => let ⟨_, post⟩ := LinkLayerWakeProgress.settle_post inv settle; post.settled
   wake_step_progress := fun now s' _ w inv hsol hprep hpull hwake hw_ne hhalf => by
     obtain ⟨⟨_, inv'⟩, clock, -⟩ := LinkNoHangs.prepare_none_read inv hsol hprep
     have up := LinkLayerNdCore.owed_up_zero_of_pull_nothing inv' (by rw [clock, LinkEffect.advancedNow_val]; omega) hpull
@@ -316,7 +179,7 @@ def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps c where
     have h14 := timers_top_post.arp_due_eq
     have h15 := timers_top_post.owed_up_len_le
     exact ⟨s', es, q', htm, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h13, h14, h15,
-      LinkLayerWakeProgress.timers_rank_le inv hdue htm⟩
+      LinkLayerWakeProgress.timers_rank_le inv htm⟩
   prune_owed_spec := fun {s q} inv => by
     obtain ⟨s', es, q', prune_owed_top_post⟩ := prune_owed_top_spec inv
     have hpr := prune_owed_top_post.run

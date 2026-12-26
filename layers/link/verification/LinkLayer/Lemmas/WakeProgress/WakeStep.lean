@@ -1,4 +1,4 @@
-import LinkLayer.Lemmas.WakeProgress.SettleQuiet
+import LinkLayer.Lemmas.WakeProgress.SettlePost
 
 /-! # Wake-step progress for `Link<Arrays>`
 
@@ -45,11 +45,11 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hhalf1 : s1.now.val < U64.max / 2 := by change now1.val < _; rw [hnow1_val]; exact hhalf
   have run := (LinkEffect.prepare_effect Mem s now none s').mp hprep
   -- Step A1: `timers` on `s1`
-  obtain ⟨s2, q2, hs2_exec, hs2_now, hs2_up, hsol2, hs2_lt, hs2_quiet, inv2, hc2,
-    s3, q3, hs3_exec, hs3_now, hs3_up, hsol3, hs3_quiet, inv3, hc3⟩ := settle_quiet inv1 hsol1
+  obtain ⟨_, s2, s3, settle⟩ := run.settles
+  obtain rfl := Library.ok_inj ((advance_spec s now).symm.trans settle.advance)
+  obtain ⟨q3, hs3_now, inv3, settled3, asks, -⟩ := settle_post inv settle
+  have hsol3 := asks hsol1
   -- Step A3: `s3.owed_len = 0`
-  have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
-    { advance := advance_spec s now, timers := hs2_exec, prune := hs3_exec }
   by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
   · -- `prepare` answered none because the layer below deferred a frame at the
     -- link's time: `s'` is `s3`, with the next deadline stored when the timers
@@ -176,7 +176,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
           (run.due_of settle hdef hreq_len hge3 hlen_ok hpos_l hd)
         have hdue_d : s'.due = d := by rw [hs'_eq]
         refine ⟨qPrepared, inv', by rw [← hdue_d] at hs'_eq; exact hs'_eq, hlt_a,
-          fun hlt => by exfalso; rw [hs3_now] at hlt; have : s3.due.val ≤ s1.now.val := hge3; omega,
+          fun hlt => absurd (show s3.now ≥ s3.due by rw [hs3_now]; exact hge3) (Nat.not_le.mpr hlt),
           fun _ => ⟨hlen0 ▸ hlen_ok, by rw [hdue_d]; exact next_due_eq_pureNextDue s3 inv3.own_len_le hd⟩⟩
     · obtain ⟨qPrepared, inv', hs'_eq, hlt_a⟩ := hreq_branch s3 inv3 rfl (run.idle_of settle hdef hreq_len hge3)
       have hdue_3 : s'.due = s3.due := by rw [hs'_eq]
@@ -191,10 +191,10 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
     by_cases hlt3 : s3.now.val < s3.due.val
     · rw [hs'_due_lt hlt3, hs'_now, ← hs3_now]; exact hlt3
     · obtain ⟨hnd0, hdue_eq⟩ := hs'_due_ge (by omega)
-      obtain ⟨qo, qc, qr⟩ := hs3_quiet
-      rw [hdue_eq, hs'_now, ← hs3_now]
-      exact lt_pureNextDue_of_quiet_and_zero_ready inv3 hsol3 (by rw [hs3_now]; exact hhalf1)
-        (by rw [hs3_now]; exact hnd0) qo (fun n hn hnz live => qc n hn hnz quiet_s3 live) hc3 qr
+      have ahead := next_due_ahead inv3 hsol3 settled3 (fun _ _ _ => by omega) (hs3_now ▸ hnd0)
+      have same : s3.now.val = s1.now.val := by rw [hs3_now]
+      rw [hdue_eq, hs'_now]
+      omega
   -- Evaluate `wake Mem s' = ok w`
   have hwake' := wake_eval s' (by rw [hs'_eq3]; exact hdef)
   change linkLayer.wake s' = ok w at hwake

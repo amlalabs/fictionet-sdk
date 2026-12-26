@@ -1,15 +1,13 @@
 import LinkLayer.Inv.State.NsLate
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Wire.Write
-import LinkLayer.Effect.WhenReadyAt
+import LinkLayer.Lemmas.Nd.Bridge.Base.Settled
 
 /-! # `NsLate` from the link: an owed solicitation not ready yet
 
-A solicitation the link wants and that is not ready at the link's time
-(`whenReady` past it) is due, in the RFC state, after the link's time: its
-entry's `since` plus RetransTimer is past it (`StateInv.cache_spaced_le_since`,
-`cache_fields`). With no address assigned, every wanted solicitation is not
-ready, or the link would have one to send from. -/
+Once the timers have run, a solicitation the link wants while it has no address and tests none is not ready
+(`Settled.unready`). In the RFC state it is then due after the link's time: its entry's `since` plus
+RetransTimer is past it (`StateInv.cache_spaced_le_since`, `cache_fields`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState
@@ -18,14 +16,12 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-/-- No address assigned, and every wanted solicitation has a source or is not
-ready: every owed solicitation is due after the link's time. -/
+/-- With no address assigned and none tested, every owed solicitation is due after the link's time. -/
 theorem nsDue_of_native {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (hnoa : ¬ ∃ a, q.nd.assigned a = true)
-    (hns : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
-      (∃ asrc, nd.Nd.assigned_source Mem s.nd = ok asrc ∧ asrc ≠ 0#u128) ∨
-      s.now.val < whenReady n.ns_spaced_from s.nd.retrans_ms.val) :
+    (settled : LinkLayerNdBridge.Settled s)
+    (room : ∀ n ∈ s.nd.cache.val, isPendingNd n = true → s.owed_up_len.val < 32) (sends : ¬ q.nd.AwaitsTest) :
     ∀ p ∈ q.nd.owedNs, s.now.val ≤ LinkLayerProgress.nsDue q.nd p.1 := by
   rintro ⟨a, act⟩ hmem
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [inv.vars_eq]
@@ -41,19 +37,21 @@ theorem nsDue_of_native {c : _root_.Link.Calls.Config} {s : ArrayLink}
       cases h : n.want_ns <;> rw [h] at hn_eq <;> simp [readSolicit] at hn_eq
       · exact hn_eq.1
       · exact hn_eq.1
-    have hlate : s.now.val < whenReady n.ns_spaced_from s.nd.retrans_ms.val := by
-      rcases hns n hn_mem hnz hwn with ⟨asrc, hasrc, hne⟩ | h
-      · exact absurd ⟨_, (LinkLayerNdWire.assigned_source_iff_assigned inv hasrc).1 hne⟩ hnoa
-      · exact h
+    have source := LinkLayerNdCore.assigned_source_eq s.nd inv.own_len_le
+    have none_ : sourceIn (s.nd.own.val.take s.nd.own_len.val) = 0#u128 := by
+      by_contra assigned
+      exact hnoa ⟨_, (LinkLayerNdWire.assigned_source_iff_assigned inv source).1 assigned⟩
+    have hlate := (LinkLayerNdBridge.spaced_iff hnz hwn).mpr
+      (settled.unready inv room (none_ ▸ source) (inv.awaitsTest_iff.not.mpr sends) hn_mem hnz)
     have hsn : n.since.val ≤ q.nd.since a :=
       haeq ▸ ((inv.cache_fields n hn_mem hnz).since_owed
         (LinkLayerNdCore.live_of_want inv hn_mem hnz hwn)).1
     have hwr_le : s.now.val < q.nd.since a + s.nd.retrans_ms.val := by
       cases hl : n.ns_spaced_from with
-      | Never => rw [hl] at hlate; simp [whenReady] at hlate
+      | Never => simp [hl] at hlate
       | At l =>
         have hll := inv.cache_spaced_le_since n hn_mem hnz l hl
-        rw [hl] at hlate; simp only [whenReady] at hlate; omega
+        simp only [hl] at hlate; omega
     show s.now.val ≤ max (max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) +
       q.nd.vars.retransTimer) q.nd.retransChangedAt
     rw [hret_eq]

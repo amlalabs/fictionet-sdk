@@ -74,7 +74,7 @@ private theorem wrap_resolved_eth4 {s : Link M A N O N6 R6 D6 Ow OU} (eth : s.me
     rfl
 
 /-- The body for an IPv6 hop on Ethernet. -/
-private theorem wrap_resolved_eth6 {s : Link M A N O N6 R6 D6 Ow OU} (eth : s.medium = .Ethernet) (now : U64)
+theorem wrap_resolved_eth6 {s : Link M A N O N6 R6 D6 Ow OU} (eth : s.medium = .Ethernet) (now : U64)
     {rq : fictionet_interface_packets.Frame U32} {a : Std.Array U8 16#usize} (hop : rq.next_hop = .V6 a)
     (dst : Std.Array U8 6#usize) (out : Slice U8) :
     Link.wrap_resolved mem s now rq dst out = (do

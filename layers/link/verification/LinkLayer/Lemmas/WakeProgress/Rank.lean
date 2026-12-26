@@ -40,6 +40,11 @@ def knownNdCount (s : ArrayLink) : Nat :=
     | .Arp _ => false
     | .Nd _ => true
 
+theorem knownNdCount_congr {s s' : ArrayLink} (owed : s'.owed = s.owed)
+    (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len) :
+    knownNdCount s' = knownNdCount s := by
+  unfold knownNdCount; rw [owed, start, len]
+
 /-- True monotonic progress rank for `ArrayLink` (extends `LinkLayerProgress.linkRank`
 with `100 * knownNdCount s` so expiring anycast NAs strictly decreases the rank,
 plus `(if s.now.val < U64.max / 2 then 1 else 0)` so any wake advance crossing
@@ -71,6 +76,14 @@ theorem wakeRank_eq_core (s : ArrayLink) :
   unfold wakeRank coreWakeRank LinkLayerProgress.linkRank
   rw [htent _ (fun o => by cases h : o.state <;> simp [isTentative, h])]
   omega
+
+/-- The next deadline reads only these fields. -/
+theorem pureNextDue_congr {s1 s2 : ArrayLink} (own : s1.nd.own = s2.nd.own) (len : s1.nd.own_len = s2.nd.own_len)
+    (cache : s1.nd.cache = s2.nd.cache) (routers : s1.nd.routers = s2.nd.routers)
+    (retrans : s1.nd.retrans_ms = s2.nd.retrans_ms) (asks : s1.nd.solicit_at = s2.nd.solicit_at) :
+    pureNextDue s1 = pureNextDue s2 := by
+  unfold pureNextDue
+  simp only [nsDueAt_congr own len retrans, own, len, cache, routers, asks]
 
 /-- Exact value invariant for `s.nd.solicit_at` (tracked in `TopExtra`). -/
 def SolicitAtInv (s : ArrayLink) : Prop :=

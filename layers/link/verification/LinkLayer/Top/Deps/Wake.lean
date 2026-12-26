@@ -248,8 +248,8 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     by_cases hge : s1.now >= s1.due
     · obtain ⟨s2, -, q2, htm, -, -, -, -, -, -, inv2, -, hs2n, -⟩ := deps.timers_spec inv1 hge
       exact ⟨s2, q2, .due hge htm, inv2, (timers_now_solicit htm).2 hsol1, hs2n,
-        (LinkLayerWakeProgress.linkBurst_timers_le inv1 hge htm).1,
-        ((LinkLayerWakeProgress.linkBurst_timers_le inv1 hge htm).2.2.2 _
+        (LinkLayerWakeProgress.linkBurst_timers_le inv1 htm).1,
+        ((LinkLayerWakeProgress.linkBurst_timers_le inv1 htm).2.2.2 _
           LinkLayerWakeProgress.dadRetryWeight_tentOnly :
           LinkLayerWakeProgress.dadRetryRank _ ≤ LinkLayerWakeProgress.dadRetryRank _)⟩
     · exact ⟨s1, q.at now1.val, .early hge, inv1, hsol1, rfl, le_refl _, le_refl _⟩
