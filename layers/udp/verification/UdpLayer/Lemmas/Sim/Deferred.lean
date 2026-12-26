@@ -712,19 +712,48 @@ theorem clear_deferred_writes {s s' : Udp X M P R AD} (run : Udp.clear_deferred 
   obtain ⟨rows, _, run⟩ := Library.bind_ok_inv run
   exact ⟨rows, (Library.ok_inj run).symm⟩
 
-/-- The choice of a sender writes no more than that. -/
-theorem next_sender_maybe_deferred_writes {s s' : Udp X M P R AD} {now : U64} {o : Option Usize}
+/-- The choice of a sender at the time of the deferral passes over the rows put off. At another time it first lets
+them all go. -/
+theorem next_sender_maybe_deferred_run {s s' : Udp X M P R AD} {now : U64} {o : Option Usize}
     (run : Udp.next_sender_maybe_deferred mem s now = ok (o, s')) :
-    ∃ rows deferred_at, s' = { s with rows, deferred_at } := by
+    (s' = s ∧ now = s.deferred_at ∧ Udp.next_sender_deferred mem s = ok o) ∨ Udp.clear_deferred mem s = ok s' := by
   unfold Udp.next_sender_maybe_deferred at run
   split at run
   · obtain ⟨_, cleared, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     cases (Library.ok_pair_inj run).2
-    obtain ⟨rows, rfl⟩ := clear_deferred_writes mem cleared
+    exact .inr cleared
+  · next at_ =>
+    obtain ⟨_, next, run⟩ := Library.bind_ok_inv run
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact .inl ⟨rfl, UScalar.eq_of_val_eq (by simpa using at_), next⟩
+
+/-- The choice of a sender writes no more than that. -/
+theorem next_sender_maybe_deferred_writes {s s' : Udp X M P R AD} {now : U64} {o : Option Usize}
+    (run : Udp.next_sender_maybe_deferred mem s now = ok (o, s')) :
+    ∃ rows deferred_at, s' = { s with rows, deferred_at } := by
+  rcases next_sender_maybe_deferred_run mem run with ⟨rfl, _⟩ | cleared
+  · exact ⟨_, _, rfl⟩
+  · obtain ⟨rows, rfl⟩ := clear_deferred_writes mem cleared
     exact ⟨rows, _, rfl⟩
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    cases (Library.ok_pair_inj run).2
-    exact ⟨_, _, rfl⟩
+
+/-- `clear_deferred` lets every row go. -/
+theorem clear_deferred_free (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {s s' : Udp X M P R AD}
+    (run : Udp.clear_deferred mem s = ok s') {i : Usize} {sock : Socket M P}
+    (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i = ok (some sock)) : sock.deferred = false := by
+  unfold Udp.clear_deferred at run
+  obtain ⟨n, count, run⟩ := Library.bind_ok_inv run
+  obtain ⟨after, loop, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  obtain ⟨_, cleared⟩ := clear_deferred_loop_spec mem rows n n.val 0#usize s.rows (by simp) (by simp) count
+  obtain rfl := Library.ok_inj (cleared.loop.symm.trans loop)
+  by_cases inside : i.val < n.val
+  · obtain ⟨slot, _, before⟩ := rows.law.agree s.rows i
+    cases slot with
+    | none => cases Library.ok_inj (((cleared.after i (by simp) inside).1 before.row).symm.trans read)
+    | some _ =>
+      obtain rfl := Option.some.inj (Library.ok_inj (((cleared.after i (by simp) inside).2 _ before.row).symm.trans read))
+      rfl
+  · cases Library.ok_inj ((rows.past _ n i cleared.row_count (by omega)).symm.trans read)
 
 end UdpLayerSim
