@@ -52,6 +52,14 @@ theorem puts_off_ran {s left : Stack R MB} {request : fictionet_interface_packet
     · exact .inl ⟨rfl, rfl⟩
     · exact .inr ⟨rfl, rfl⟩
 
+/-- The call returns where the link says whether the lookup takes a known neighbour's place. -/
+theorem puts_off_returns {s : Stack R MB} {request : fictionet_interface_packets.Frame U32}
+    (known : ∃ known, takesKnown s.link request.next_hop = ok known) :
+    ∃ off left, tx.Stack.puts_off s request = ok (off, left) := by
+  obtain ⟨known, known_⟩ := known
+  rw [puts_off_eq, known_, bind_ok]
+  split <;> exact ⟨_, _, rfl⟩
+
 /-- The egress goes on for the lookups put off, whose turn it then is; else other output is first again. -/
 theorem lookups_next_eq (s : Stack R MB) :
     tx.Stack.lookups_next s = ok (decide (s.lookups = .PutOff),
@@ -87,6 +95,17 @@ theorem ask_ran (ran : ask s now request = ok asked) :
   · obtain ⟨link, want, rest⟩ := Library.bind_ok_inv rest
     exact .inl ⟨link, want, (Library.ok_inj rest).symm⟩
   · exact .inr (Library.ok_inj rest).symm
+
+/-- The link is asked, or need not be. -/
+theorem ask_returns (known : ∃ known, takesKnown s.link request.next_hop = ok known)
+    (want : ∃ link, linkWant s.link now request = ok link) : ∃ asked, ask s now request = ok asked := by
+  obtain ⟨_, want⟩ := want
+  obtain ⟨_, _, put⟩ := puts_off_returns known
+  unfold ask
+  rw [put, bind_ok]
+  rcases puts_off_ran put with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, want, bind_ok]; exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
 
 /-- A turn that the lookups have stays theirs. -/
 theorem ask_keeps_now (ran : ask s now request = ok asked) (turn : s.lookups = .Now) : asked.lookups = .Now := by

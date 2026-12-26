@@ -205,8 +205,10 @@ theorem ColdWildcardLowerPrepared.arp_went (spec : PublicIpSpec p) {m : PublicMo
     have kept := base.header_arp_record (es := []) (tail := []) prepared
       (by simpa only [List.append_nil] using after) header (by simp) (by simp) arp
     have headerBound := base.arp_clock_lt_of_stamped eth prior after bounded stamp
-    obtain ⟨lookup, reached, lookupStamp, lookupNormal, arrived⟩ := base.want_retry_arp_record eth after headerBound want
-      (by simpa only [List.append_nil] using kept)
+    obtain ⟨lookup, reached, lookupStamp, lookupNormal, arrived⟩ := want.elim
+      (base.want_retry_arp_record eth after headerBound · (by simpa only [List.append_nil] using kept))
+      fun ⟨same, _⟩ => ⟨[], by rw [same, List.append_nil]; exact after, by rw [List.append_nil]; exact .refl _ _, nofun,
+        by rw [same]; exact kept⟩
     have early := base.arp_clock_lt_of_stamped eth prior reached bounded (append_link_stamps stamp lookupStamp)
     obtain ⟨tail, out, tailStamp, tailNormal, outArp, writes⟩ := base.prepare_with_arp_record reached again early
     refine ⟨first ++ lookup ++ tail, by simpa only [List.append_assoc, List.append_nil] using out,

@@ -299,7 +299,8 @@ theorem lower_step {p : PublicProfile} {i : p.Iface} {m : PublicModel p} {stack 
     | ip link _ resolved => exact (LookupsKept.prepare link).trans (.header resolved)
     | refused link _ never _ again => exact ((LookupsKept.prepare link).trans (.header never)).trans (.prepare again)
     | deferred link _ later wanted again =>
-      exact (((LookupsKept.prepare link).trans (.header later)).trans (.want (want_of_want_retry _ wanted))).trans
+      have headed := (LookupsKept.prepare link).trans (.header later)
+      exact (wanted.elim (fun wanted => headed.trans (.want (want_of_want_retry _ wanted))) (·.1 ▸ headed)).trans
         (.prepare again)
   refine LookupsKept.trans (b := (unlimitedStack stack).link) ?_ (.step (.kept rfl))
   cases crossed with

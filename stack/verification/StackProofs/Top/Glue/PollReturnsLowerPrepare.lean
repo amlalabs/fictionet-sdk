@@ -1,3 +1,4 @@
+import LinkLayer.Top.Called.TakesKnown
 import StackProofs.Top.Glue.PollConfiguredBoundaryLessons
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerPrepare
@@ -11,6 +12,7 @@ the calls returns from the state the one before it leaves. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls IpLayerTop
+open LinkLayerTop (LinkCalled)
 open StackDriven.Prepare (linkTakes ipTakes)
 
 set_option autoImplicit false
@@ -90,13 +92,13 @@ private theorem deferred_for_returns {ip : StackDriven.IpState R MB} {l h} {now 
 /-- IP's packet, with the header Link puts before it, or what Link has instead. -/
 theorem prepare_lower_ip_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB} {ll lh il ih}
     (linkLive : pack.Rel₁ s.link ll lh) (ipLive : IpNativeUnifiedRel cfg e4 g4 g6 six ctor s.ip il ih)
-    (clock : s.ip.host.now.val ≤ callTime s.last_now) : ∃ plan mid, tx.Stack.prepare_lower_ip s = ok (plan, mid) := by
+    (clock : s.ip.host.now.val ≤ callTime s.last_now) (called : LinkCalled .DEFAULT False s.link) :
+    ∃ plan mid, tx.Stack.prepare_lower_ip s = ok (plan, mid) := by
   have spec := ipNativeUnifiedRel_admittedClockSpec (R := R) (MB := MB) cfg e4 g4 g6 six ctor mtu ipMtu
   obtain ⟨unit, ip, es, ipRun, ipNext, _, some_, _⟩ := spec.prepareAt s.last_now ipLive clock
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-    (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
-    s.ip s.last_now = _ at ipRun
-  unfold tx.Stack.prepare_lower_ip tx.Stack.prepare_ip
+  change StackEffect.Tx.ipPrepare R MB s.ip s.last_now = _ at ipRun
+  unfold tx.Stack.prepare_lower_ip
+  rw [StackEffect.Tx.prepare_ip_eq]
   simp only [ipRun, Std.bind_ok, uncurry_apply_pair]
   cases unit with
   | none => exact ⟨none, { s with ip }, by simp only [Std.bind_ok, uncurry_apply_pair]⟩
@@ -104,9 +106,7 @@ theorem prepare_lower_ip_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB
     obtain ⟨short, _, _, _, drops, _⟩ := some_ unit rfl
     obtain ⟨sending, headed, header, headedLive, _⟩ := pack.m₁.header unit.requested linkLive
     have headerRun := header
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-      s.link unit.requested = _ at headerRun
+    change StackEffect.Tx.linkHeader s.link unit.requested = _ at headerRun
     simp only [headerRun, Std.bind_ok, uncurry_apply_pair]
     cases sending with
     | Now hd =>
@@ -118,9 +118,7 @@ theorem prepare_lower_ip_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB
       split <;> simp only [Std.bind_ok, uncurry_apply_pair, due] <;> exact ⟨_, _, rfl⟩
     | Never why =>
       obtain ⟨dropped, _, unsent, _⟩ := drops why
-      change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
-        ip s.last_now why = _ at unsent
+      change StackEffect.Tx.ipUnsent R MB ip s.last_now why = _ at unsent
       obtain ⟨mid, due, shape⟩ := due_returns { s with link := headed, ip := dropped }
       obtain ⟨plan, last, _, again, _⟩ := prepare_link_returns (s := mid) (by rw [shape]; exact headedLive)
       simp only [unsent, Std.bind_ok, uncurry_apply_pair, due, again]
@@ -129,12 +127,19 @@ theorem prepare_lower_ip_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB
       obtain ⟨waiting, _, want, waitingLive, _⟩ := pack.m₁.want s.last_now unit.requested headedLive
       obtain ⟨wake, wakes, _⟩ := pack.m₁.wake waitingLive
       obtain ⟨retry, retries⟩ := want_retry_returns want wakes
-      change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        headed s.last_now unit.requested = _ at retries
-      obtain ⟨mid, due, shape⟩ := due_returns { s with link := waiting, ip }
-      obtain ⟨plan, last, _, again, lastLive, lastShape⟩ := prepare_link_returns (s := mid) (by rw [shape]; exact waitingLive)
-      have lastIp : last.ip = ip := by rw [lastShape, shape]
+      obtain ⟨asked, first, _, asks, askedLive, askedIp⟩ : ∃ asked first lw,
+          StackEffect.Tx.askRetry { s with link := headed, ip } unit.requested = ok (asked, some first) ∧
+          pack.Rel₁ asked.link lw lh ∧ asked.ip = ip := by
+        obtain ⟨_, _, asks⟩ := StackEffect.Tx.askRetry_returns (s := { s with link := headed, ip })
+          ((called.header header).takes_known_returns unit.requested.next_hop) ⟨_, retries⟩
+        rcases StackEffect.Tx.askRetry_ran asks with ⟨_, again, rfl⟩ | ⟨rfl, rfl⟩
+        · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (retries.symm.trans again)
+          exact ⟨_, _, _, asks, waitingLive, rfl⟩
+        · exact ⟨_, _, _, asks, headedLive, rfl⟩
+      obtain ⟨mid, due, shape⟩ := due_returns asked
+      obtain ⟨plan, last, _, again, lastLive, lastShape⟩ :=
+        prepare_link_returns (s := mid) (by rw [shape]; exact askedLive)
+      have lastIp : last.ip = ip := by rw [lastShape, shape]; exact askedIp
       have held : ∀ r, ∃ kept, fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
           (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
           last.ip last.last_now r = ok kept := fun r => deferred_for_returns r (lastIp ▸ ipNext)
@@ -142,8 +147,8 @@ theorem prepare_lower_ip_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB
       change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         last.link = _ at linkWakes
-      simp only [retries, Std.bind_ok, uncurry_apply_pair, due, again]
-      cases plan <;> cases retry <;> simp only [core.option.Option.is_none, Option.isNone_none, Option.isNone_some,
+      simp only [asks, Std.bind_ok, uncurry_apply_pair, due, again]
+      cases plan <;> cases first <;> simp only [core.option.Option.is_none, Option.isNone_none, Option.isNone_some,
         Bool.false_eq_true, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, linkWakes]
       all_goals repeat' first | split | simp only [Std.bind_ok, uncurry_apply_pair]
       all_goals
@@ -159,14 +164,15 @@ private theorem needs_ip_returns (s : Stack R MB) : ∃ b, tx.Stack.needs_ip_dra
 /-- IP is asked, or its clock alone moves. -/
 private theorem prepare_after_link_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB} {ll lh il ih}
     (linkLive : pack.Rel₁ s.link ll lh) (ipLive : IpNativeUnifiedRel cfg e4 g4 g6 six ctor s.ip il ih)
-    (clock : s.ip.host.now.val ≤ callTime s.last_now) {b : Bool} (needs : tx.Stack.needs_ip_drain s = ok b) :
+    (clock : s.ip.host.now.val ≤ callTime s.last_now) (called : LinkCalled .DEFAULT False s.link) {b : Bool}
+    (needs : tx.Stack.needs_ip_drain s = ok b) :
     ∃ plan mid, (if b then tx.Stack.prepare_lower_ip s else do
       let h ← fictionet_layer_ip.Host.path_mtu_clock
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         s.ip.host s.last_now
       ok (none, { s with ip := { s.ip with host := h } })) = ok (plan, mid) := by
   cases b with
-  | true => exact prepare_lower_ip_returns ipMtu linkLive ipLive clock
+  | true => exact prepare_lower_ip_returns ipMtu linkLive ipLive clock called
   | false =>
     have spec := ipNativeUnifiedRel_admittedClockSpec (R := R) (MB := MB) cfg e4 g4 g6 six ctor mtu ipMtu
     obtain ⟨_, _, _, ran, _⟩ := spec.prepareAt s.last_now ipLive clock
@@ -181,7 +187,9 @@ private theorem prepare_after_link_returns (ipMtu : cfg.mtu.val = mtu.val) {s : 
 /-- **The next lower frame, or none, is chosen** from a Link and an IP at their histories. -/
 theorem prepare_lower_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB} {ll lh il ih} (ready : LowerStackReady s)
     (linkLive : pack.Rel₁ s.link ll lh) (ipLive : IpNativeUnifiedRel cfg e4 g4 g6 six ctor s.ip il ih)
-    (clock : s.ip.host.now.val ≤ callTime s.last_now) : ∃ plan mid, tx.Stack.prepare_lower s = ok (plan, mid) := by
+    (clock : s.ip.host.now.val ≤ callTime s.last_now)
+    (called : ∀ {header link}, linkTakes.LayerInst.prepare s.link s.last_now = ok (header, link) →
+      LinkCalled .DEFAULT False link) : ∃ plan mid, tx.Stack.prepare_lower s = ok (plan, mid) := by
   obtain ⟨b, first⟩ : ∃ b, tx.Stack.needs_link_drain s = ok b := ⟨_, rfl⟩
   unfold tx.Stack.prepare_lower
   rw [first, Std.bind_ok]
@@ -198,7 +206,9 @@ theorem prepare_lower_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB} {
       simp only [asks, Std.bind_ok]
       have ipIs : mid.ip = s.ip := by rw [shape]
       have nowIs : mid.last_now = s.last_now := by rw [shape]
-      exact prepare_after_link_returns ipMtu midLive (ipIs ▸ ipLive) (by rw [ipIs, nowIs]; exact clock) asks
+      obtain ⟨_, ran, -⟩ := prepare_link_native prepared
+      exact prepare_after_link_returns ipMtu midLive (ipIs ▸ ipLive) (by rw [ipIs, nowIs]; exact clock)
+        (called ran) asks
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, LinkEffect.advance_eq, Std.bind_ok]
     obtain ⟨_, _, _, ran, idleLive, _⟩ := pack.m₁.prepare s.last_now linkLive
@@ -207,7 +217,7 @@ theorem prepare_lower_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB} {
     obtain ⟨needs, asks⟩ := needs_ip_returns { s with link := LinkEffect.advancedLink s.link s.last_now }
     simp only [asks, Std.bind_ok]
     exact prepare_after_link_returns (s := { s with link := LinkEffect.advancedLink s.link s.last_now }) ipMtu idleLive
-      ipLive clock asks
+      ipLive clock (called skips) asks
 
 #print axioms prepare_lower_returns
 #print axioms prepare_link_returns

@@ -59,15 +59,17 @@ inductive ColdWildcardLowerPrepared (s mid : Stack R MB) :
         [.above (.request unit.requested), .up (.never why)]
         [.down (.request unit.requested), .unsent why]
   /-- Link has to resolve the next hop first. IP keeps the frame and Link is
-  asked again, now for its neighbour request. A retry at a time is after the clock. It is the one Link gave, or
-  Link's next wake where Link gave no time. -/
+  asked again, now for its neighbour request. Or the lookup is put off: Link is not told of the hop, and IP waits for
+  what the lower layers do next. A retry at a time is after the clock. It is the first one, or Link's next wake where
+  the first names no time. -/
   | deferred {link headed waiting : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
       {unit : layer.Header (fictionet_interface_packets.Frame U32)} {first retry : layer.Retry}
       {next : Option (layer.Header fictionet_interface_frames.Device)}
       (linkIdle : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, link))
       (ipReady : (ipTakes R MB).LayerInst.prepare s.ip s.last_now = ok (some unit, ip))
       (later : linkTakes.LayerInst.header link unit.requested = ok (.Later, headed))
-      (wanted : linkTakes.LayerInst.want_retry headed s.last_now unit.requested = ok (some first, waiting))
+      (wanted : linkTakes.LayerInst.want_retry headed s.last_now unit.requested = ok (some first, waiting) ∨
+        waiting = headed ∧ first = .OnLowerProgress ∧ mid.lookups = .PutOff)
       (again : linkTakes.LayerInst.prepare waiting s.last_now = ok (next, mid.link))
       (kept : (ipTakes R MB).LayerInst.deferred_for ip s.last_now retry = ok mid.ip)
       (after : ∀ target, retry = .At target → s.last_now.val < target.val)
@@ -103,7 +105,8 @@ inductive ColdWildcardLowerCrossed (driver : device.Device D) (now : time.Instan
       (wireLength : wire.length = len.val)
       (progress : (ipTakes R MB).LayerInst.lower_progress mid.ip = ok out.ip)
       (written : bytes.val = wire.val ++ buf.val.drop len.val)
-      (send : driver.send (back (some bytes)) = ok dev') :
+      (send : driver.send (back (some bytes)) = ok dev')
+      (lookups : out.lookups = mid.lookups) :
       ColdWildcardLowerCrossed driver now s out dev dev' .Sent
         (linkCrossed ++ [.down (.unit () wire.val)]) ipCrossed [wire.val]
   /-- IP's frame is sent: IP writes the packet, Link puts its header in front,
@@ -121,7 +124,8 @@ inductive ColdWildcardLowerCrossed (driver : device.Device D) (now : time.Instan
       (carries : wire.val.drop plan.link_len.val = packet.val)
       (written : bytes.val = wire.val ++ List.replicate (plan.frame_len.val - plan.total.val) 0#u8 ++
         buf.val.drop plan.frame_len.val)
-      (send : driver.send (back (some bytes)) = ok dev') :
+      (send : driver.send (back (some bytes)) = ok dev')
+      (lookups : out.lookups = mid.lookups) :
       ColdWildcardLowerCrossed driver now s out dev dev' .Sent
         [.above (.unit plan.request packet.val),
           .down (.unit () (wire.val ++ List.replicate (plan.frame_len.val - plan.total.val) 0#u8))]
@@ -133,7 +137,7 @@ variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 /-- The lower state a native lower call returns: the reached Link and IP
 relations over the logs and histories they had, with the new events and what
 crossed appended in order. Every event is timed at the poll's clock. Only
-Link, IP and the cached Link deadline of the stack can change. -/
+Link, IP, the cached Link deadline and the turn of the lookups can change. -/
 structure ColdWildcardLowerReturn (pack : LinkBundlePack linkBase mtu E)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
     (g4 : List U32) (g6 : List U128) (six : StartSix)
@@ -151,7 +155,8 @@ structure ColdWildcardLowerReturn (pack : LinkBundlePack linkBase mtu E)
   ipAt : (ipNativeRoutedRfc ipCfg e4 g4 g6 six).At (callTime start.last_now) ipEvents
   ipOnTime : OnTime (ipNativeRoutedRfc ipCfg e4 g4 g6 six) ipLog ipEvents
     (callTime start.last_now) (callTime start.last_now)
-  stack : final = { start with link := final.link, ip := final.ip, link_due := final.link_due }
+  stack : final = { start with
+    link := final.link, ip := final.ip, link_due := final.link_due, lookups := final.lookups }
   ready : LowerStackReady final
 
 end StackGlue.Poll

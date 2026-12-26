@@ -46,11 +46,11 @@ theorem ColdWildcardLowerCrossed.of_link_prepare_eq {s out : Stack R MB} {link :
   | nothing prepared => exact .nothing (prepared.of_link_prepare_eq same)
   | full prepared length transmit unavailable =>
     exact .full (prepared.of_link_prepare_eq same) length transmit unavailable
-  | link prepared transmit enough part emitted wireLength progress written send =>
-    exact .link (prepared.of_link_prepare_eq same) transmit enough part emitted wireLength progress written send
-  | ip prepared transmit enough part emitted framedIs wrapped wireLength carries written send =>
+  | link prepared transmit enough part emitted wireLength progress written send lookups =>
+    exact .link (prepared.of_link_prepare_eq same) transmit enough part emitted wireLength progress written send lookups
+  | ip prepared transmit enough part emitted framedIs wrapped wireLength carries written send lookups =>
     exact .ip (prepared.of_link_prepare_eq same) transmit enough part emitted framedIs wrapped wireLength
-      carries written send
+      carries written send lookups
 
 theorem lower_step_of_prepare_lower_eq {before : Stack R MB} {link : StackDriven.LinkState} {dev : D}
     (same : tx.Stack.prepare_lower before = tx.Stack.prepare_lower { before with link }) :

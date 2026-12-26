@@ -198,16 +198,20 @@ theorem ColdWildcardLowerPrepared.histories {s mid : Stack R MB} {plan : Option 
     obtain ⟨_, _, actual, ipLive, ipAt', ipTime'⟩ := ipUnsent why
     cases Library.ok_inj (actual.symm.trans dropped)
     exact ⟨link, Within.grow ipGrown ipLive ipAt' ipTime', linkPlan writes⟩
-  | @deferred _ _ _ _ unit _ _ next linkIdle ipReady later wanted again kept _ _ =>
+  | @deferred _ _ waiting _ unit _ _ next linkIdle ipReady later wanted again kept _ _ =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ipRun.symm.trans ipReady)
     obtain ⟨⟨l, linkRel, stamped⟩, _⟩ := link_prepare_within startLink linkIdle
     obtain ⟨_, _, ipTime, _, _, _, _, plain, ⟨held, _⟩, ipAt', ipTime'⟩ := ipSome unit rfl
     have ipGrown := (Stamped.refl (r := ipNativeRoutedRfc cfg e4 g4 g6 six) il s.last_now).grow ipAt ipTime
     obtain ⟨_, _, headerRun, headed, _, _, _, _⟩ := pack.m₁.header unit.requested linkRel
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (headerRun.symm.trans later)
-    obtain ⟨_, _, actual, live, at', onTime⟩ := pack.m₁.want s.last_now unit.requested headed
-    cases Library.ok_inj (actual.symm.trans (LinkLayerTop.want_of_want_retry _ wanted))
-    obtain ⟨link, writes⟩ := link_prepare_within (Within.grow stamped live at' onTime) again
+    have asked : Within pack.Rel₁ pack.r₁ ll s.last_now waiting lh := by
+      rcases wanted with wanted | ⟨rfl, -⟩
+      · obtain ⟨_, _, actual, live, at', onTime⟩ := pack.m₁.want s.last_now unit.requested headed
+        cases Library.ok_inj (actual.symm.trans (LinkLayerTop.want_of_want_retry _ wanted))
+        exact Within.grow stamped live at' onTime
+      · exact ⟨_, headed, stamped⟩
+    obtain ⟨link, writes⟩ := link_prepare_within asked again
     rw [List.append_nil]
     exact ⟨link, Within.grow ipGrown (ip_deferred_for_rel plain held kept) ipAt' ipTime', linkPlan writes⟩
 
