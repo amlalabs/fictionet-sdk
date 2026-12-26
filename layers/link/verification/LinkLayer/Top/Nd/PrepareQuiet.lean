@@ -81,7 +81,7 @@ theorem prepare_prefix_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (∀ r ∈ s2.nd.routers.val, r.address ≠ 0#u128 → s2.now.val < r.since.val + r.lifetime_ms.val)) ∧
       StateInv c s2 q2 ∧ ResolutionCapacity s2 := by
     by_cases hge : s1.due ≤ s1.now
-    · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1 hge
+    · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1
       have htm := timers_post.run
       have hinv2 := timers_post.inv
       obtain ⟨hnow2, -, -, -, -, hup2, -, -, -, qo2, qc2, qr2, -, -, -, capacity2⟩ := timers_rank_post inv1 hge htm

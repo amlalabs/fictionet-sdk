@@ -466,7 +466,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                 by_cases hdue1 : now1 ≥ s1.due
                 · have hdue_v : s1.due.val ≤ s1.now.val := by scalar_tac
                   obtain ⟨st, es_t, qt, tim_post⟩ :=
-                    timers_quiescent_full inv1 hdue_v
+                    timers_quiescent_full inv1
                   have htim := tim_post.run
                   have hrun_t := tim_post.runs
                   have hsil_t := tim_post.silent
@@ -638,7 +638,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     StateInv c s_t q_t := by
                   by_cases hdue : s1.due ≤ s1.now
                   · obtain ⟨s_t, es_t, q_t, tim_post⟩ :=
-                      LinkLayerNdCore.timers_spec inv1 hdue
+                      LinkLayerNdCore.timers_spec inv1
                     have htim := tim_post.run
                     have hrun_t := tim_post.runs
                     have hsil_t := tim_post.silent
@@ -691,7 +691,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     have hle_t : ∃ s_a q_a, (if s_t.now ≥ s_t.due then discovery.Link.timers Mem s_t s_t.now else ok s_t) = ok s_a ∧
                         s_a.owed_len.val ≤ s_t.owed_len.val ∧ StateInv c s_a q_a := by
                       by_cases hd : s_t.due ≤ s_t.now
-                      · obtain ⟨s_a, _, q_a, tp⟩ := LinkLayerNdCore.timers_spec inv_t hd
+                      · obtain ⟨s_a, _, q_a, tp⟩ := LinkLayerNdCore.timers_spec inv_t
                         exact ⟨s_a, q_a, by rw [ite_eq_left hd]; exact tp.run,
                           (LinkLayerWakeProgress.linkBurst_timers_le inv_t hd tp.run).2.2.1, tp.inv⟩
                       · exact ⟨s_t, q_t, by rw [ite_eq_right hd], le_refl _, inv_t⟩
@@ -701,7 +701,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     have hsa_now : s_a.now = s_t.now := by
                       by_cases hd : s_t.due ≤ s_t.now
                       · rw [ite_eq_left hd] at hsa
-                        obtain ⟨s_a', _, _, tp⟩ := LinkLayerNdCore.timers_spec inv_t hd
+                        obtain ⟨s_a', _, _, tp⟩ := LinkLayerNdCore.timers_spec inv_t
                         rw [tp.run, ok.injEq] at hsa; subst hsa; exact tp.now_eq
                       · rw [ite_eq_right hd, ok.injEq] at hsa; subst hsa; rfl
                     rw [← hsa_now, ep.run, ok.injEq] at hpr_raw

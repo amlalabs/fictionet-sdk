@@ -132,7 +132,7 @@ theorem settle_almost {c : _root_.Link.Calls.Config} {x s1 s2 s3 : ArrayLink}
       rw [hdb, vnow]; exact ex.anycast_fresh out hout t0 h
   cases tim with
   | due hdue run =>
-    obtain ⟨t, es, qt, post⟩ := timers_quiescent_full inv1 hdue
+    obtain ⟨t, es, qt, post⟩ := timers_quiescent_full inv1
     have et : t = s2 := by have := post.run; rw [run, ok.injEq] at this; exact this.symm
     subst et
     have tnow : t.now = s1.now := post.now_eq
@@ -144,7 +144,7 @@ theorem settle_almost {c : _root_.Link.Calls.Config} {x s1 s2 s3 : ArrayLink}
       by_cases d : s1.now ≥ t.due
       · rw [ite_eq_left d] at run3
         obtain ⟨u, ut, run3⟩ := Library.bind_ok_inv run3
-        obtain ⟨u', es', qu, post2⟩ := timers_quiescent_full post.inv (by rw [tnow]; exact d)
+        obtain ⟨u', es', qu, post2⟩ := timers_quiescent_full post.inv
         have eu : u' = u := by have := post2.run; rw [tnow, ut, ok.injEq] at this; exact this.symm
         subst eu
         have unow : u'.now = s1.now := post2.now_eq.trans tnow

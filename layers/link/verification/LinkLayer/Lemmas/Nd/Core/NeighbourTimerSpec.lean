@@ -85,12 +85,11 @@ structure TimersSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _ro
   deferred_eq : s'.deferred = s.deferred
   serial_eq : s'.resolution_serial = s.resolution_serial
 
-/-- Full spec for `discovery.Link.timers` (when `s.due ≤ s.now`):
+/-- Full spec for `discovery.Link.timers`:
 runs DAD timers, neighbor timers (and `nsEnds`) and router expirations, and recomputes `due := next_due`, preserving `StateInv` and leaving all
 remaining routers strictly live. -/
 theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (hdue_le : s.due.val ≤ s.now.val) :
-    ∃ s' es q', TimersSpecPost c s q s' es q' := by
+    (inv : StateInv c s q) : ∃ s' es q', TimersSpecPost c s q s' es q' := by
   obtain ⟨s1, es0, q1, timers_loop0_post⟩ :=
     timers_loop0_spec s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp)
   have hl0 := timers_loop0_post.run

@@ -442,7 +442,7 @@ with no unsendable `want_ns`, only clears due failed rows (updating `cache`, `ns
 theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hdue_le : s.due.val ≤ s.now.val) :
     ∃ s' es q', TimersQuiescentFullPost c s q s' es q' := by
-  obtain ⟨s', es, q', timers_post⟩ := LinkLayerNdCore.timers_spec inv hdue_le
+  obtain ⟨s', es, q', timers_post⟩ := LinkLayerNdCore.timers_spec inv
   have htim := timers_post.run
   have hruns := timers_post.runs
   have hsil := timers_post.silent

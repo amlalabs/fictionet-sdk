@@ -89,7 +89,7 @@ theorem plan_timers {c : _root_.Link.Calls.Config} {y z : ArrayLink} {q : _root_
     ∃ qz, StateInv c z qz ∧ ResolutionCapacity z ∧ PlanAt AtRest z hd ∧ z.now = y.now := by
   by_cases d : y.now ≥ y.due
   · rw [ite_eq_left d] at run
-    obtain ⟨z', es, qz, post⟩ := timers_quiescent_full inv d
+    obtain ⟨z', es, qz, post⟩ := timers_quiescent_full inv
     have ez : z' = z := by have := post.run; rw [run, ok.injEq] at this; exact this.symm
     subst ez
     have almost := plan.rest.calm d

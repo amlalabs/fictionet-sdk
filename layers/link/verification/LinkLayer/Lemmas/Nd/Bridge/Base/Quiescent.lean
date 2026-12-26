@@ -16,6 +16,7 @@ import LinkLayer.Lemmas.Nd.Core.NextDue
 import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.HostRfc
+import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.StationSend
 import Library
@@ -268,9 +269,9 @@ theorem finish_apply6_pure (s : ArrayLink) (place : Usize) (row : nd.Neighbour6)
       obtain ⟨_, due, -⟩ := ns_due_spec { s with
         nd := { s.nd with cache := arrayMutBack s.nd.cache written }
         due := if row.deadline < s.due then row.deadline else s.due } _ own
-      rw [due, Std.bind_ok, schedule_spec, Std.bind_ok]
+      simp only [due, Std.bind_ok]
       exact (settles _).imp fun _ post => ⟨post.run, post.owed_start_lt⟩
-  have post := finish_apply6_cache_update run
+  have post := LinkLayerResCap.finish_apply6_cache_update run
   exact ⟨s', run, post.keeps.mono, post.cache_set, started, post.owed_len_le⟩
 
 /-- What `apply6_existing_slot_pure` gives about `s1`. -/
@@ -316,7 +317,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       en.reach ≠ n.entry.reach → actions.solicit ≠ .Nothing)
     (existingIncomplete : ∀ en, after = some en → en.reach = .Incomplete → n.entry.reach = .Incomplete) :
     ∃ s1 : ArrayLink, Apply6ExistingSlotPurePost s place n after actions s1 := by
-  obtain ⟨hret_pos, hreach_pos, hunreach_pos, hown_le, host_lt, holen_le, houst_lt, houlen_le, hnodup, hdl_inv, hwn_inv, hnotices, hrnext⟩ := hcp
+  have ⟨hret_pos, hreach_pos, hunreach_pos, hown_le, host_lt, holen_le, houst_lt, houlen_le, hnodup, hdl_inv, hwn_inv, hnotices, hrnext⟩ := hcp
   cases hqq : actions.queued with
   | Unreachable =>
     have hfirst : ∀ j < place.val, ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ n.address := by
