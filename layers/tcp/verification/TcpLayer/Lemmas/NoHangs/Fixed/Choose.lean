@@ -94,7 +94,7 @@ theorem offer_reset_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} 
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
         obtain ⟨s1, h1, h⟩ := Library.bind_ok_inv h
         have q1 := owe_with_ts_kept laws h1
-          (fun was => by simpa only [owedReset] using ((hq.plain was).slot laws hmut).reset)
+          (fun was => by simpa only [owedReset, TcpRowKept.resetHop] using ((hq.plain was).slot laws hmut).reset)
           (hq.of_frame (.some laws hmut
             ⟨rfl, .same rfl rfl, fun plain => { plain with reset := TcpRowKept.reset_none_lives }⟩))
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h

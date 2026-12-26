@@ -88,7 +88,7 @@ theorem flush_row_reset_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw 
   | vacant slot => exact hq.of_frame (.none laws slot)
   | quiet slot _ => exact hq.of_frame (.some laws slot (.same rfl rfl rfl))
   | owed slot owedReset owe =>
-    exact owe_with_ts_kept laws owe (fun was => by simpa only [owedReset] using ((hq.plain was).slot laws slot).reset)
+    exact owe_with_ts_kept laws owe (fun was => by simpa only [owedReset, resetHop] using ((hq.plain was).slot laws slot).reset)
       (hq.of_frame (.some laws slot ⟨rfl, .same rfl rfl, fun plain => { plain with reset := reset_none_lives }⟩))
 
 theorem step_clock_kept {s s' : Tcp M Bf Rn Rw Ow} {now t : U64}

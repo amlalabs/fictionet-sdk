@@ -20,6 +20,14 @@ set_option autoImplicit false
 
 namespace TcpRowKept
 
+/-- The marks of ECN alone are written. -/
+theorem «TcpEffect.duplicatePreRefresh» {B E : Type} {self row : conn.Conn B E} :
+    PlainKept (TcpEffect.duplicatePreRefresh self row) row := fun plain =>
+  ⟨plain.offers, by
+    unfold TcpEffect.duplicatePreRefresh TcpEffect.duplicateEcnState
+    dsimp only
+    split <;> exact plain.enabled, plain.agreed, plain.lives, plain.reset⟩
+
 theorem «fictionet_layer_tcp.arrive.Conn.duplicate»
     {B : Type}
     {E : Type}

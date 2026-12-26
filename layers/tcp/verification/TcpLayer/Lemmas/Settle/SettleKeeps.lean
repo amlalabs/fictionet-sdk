@@ -453,7 +453,10 @@ private theorem reset_closed_in_place_kept {row row' : conn.Conn Bf Rn}
     obtain ⟨_, empty, reset⟩ := bind_ok_inv reset
     iterate 5 obtain ⟨_, -, reset⟩ := bind_ok_inv reset
     obtain rfl := ok_inj reset
-    sorry⟩
+    rw [conn.Incarnation.EMPTY_eq] at empty
+    iterate 2 obtain ⟨_, -, empty⟩ := bind_ok_inv empty
+    obtain rfl := ok_inj empty
+    exact ⟨rfl, rfl, rfl, nofun, nofun⟩⟩
 
 /-- `Tcp::settle` keeps the host: the row it resets is closed, and not put off. -/
 theorem settle_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow}

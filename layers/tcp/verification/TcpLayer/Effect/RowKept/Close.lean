@@ -343,6 +343,13 @@ partial def TcpRowKept.closePlain (fuel : Nat) (used : List Expr) : TacticM Unit
       TcpRowKept.closePlain (fuel - 1) (fact :: used)
       return
     else saved.restore
+  -- a row that ECN is written in has its own lemma, named after its definition
+  if let .const d _ := a.getAppFn then
+    let known := Name.str `TcpRowKept d.toString
+    if (← getEnv).contains known then
+      evalTactic (← `(tactic| refine TcpRowKept.PlainKept.trans $(mkIdent known) ?_))
+      TcpRowKept.closePlain (fuel - 1) used
+      return
   TcpRowKept.openRow a [``TcpRowKept.PlainKept, ``fictionet_layer_tcp.conn.Conn.settings,
     ``fictionet_layer_tcp.conn.Conn.reset, ``fictionet_layer_tcp.conn.Incarnation.agreed,
     ``fictionet_layer_tcp.conn.Incarnation.ecn]

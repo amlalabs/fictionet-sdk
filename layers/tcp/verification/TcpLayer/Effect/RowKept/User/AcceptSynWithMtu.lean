@@ -17,6 +17,13 @@ set_option autoImplicit false
 
 namespace TcpRowKept
 
+/-- ECN is agreed only where the row uses it. -/
+theorem «TcpEffect.synReceivedRow» {B E : Type} {row : conn.Conn B E} {ece cwr : Bool} {window : U64} :
+    PlainKept (TcpEffect.synReceivedRow row (TcpEffect.synAgreed row ece cwr) window) row := fun plain =>
+  ⟨plain.offers, plain.enabled, by
+    simp [TcpEffect.synReceivedRow, TcpEffect.synAgreed, TcpEffect.synEcnEnabled, plain.enabled, plain.agreed],
+    plain.lives, plain.reset⟩
+
 theorem «fictionet_layer_tcp.user.Conn.accept_syn_with_mtu»
     {B : Type}
     {E : Type}
