@@ -30,7 +30,7 @@ private theorem timersAt_kept (laws : TcpStorageLaws mem) {at_ : Usize} (run : T
     refine (TcpRowKept.«fictionet_layer_tcp.alive.Conn.end_half_open» finish).trans ?_
     split at tick
     · exact TcpRowKept.«fictionet_layer_tcp.tick_if_not_deferred» tick
-    · cases Library.ok_inj tick; exact .refl _
+    · cases Library.ok_inj tick; exact .same rfl rfl rfl
 
 theorem run_timers_kept (laws : TcpStorageLaws mem)
     (count : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)

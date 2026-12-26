@@ -40,7 +40,7 @@ theorem keeps_fixed_settle (s₁ : Tcp M Bf Rn Rw Ow) :
     (deviceMtu := deviceMtu) s₁
   { arrive := base.arrive
     refused := base.refused
-    call := fun {_ _ q _ _} ⟨l, h, rel⟩ p run => by
+    call := fun {_ _ _ q _} ⟨_, _, rel⟩ p run => by
       cases q with
       | inl q =>
         dsimp only [tcpHostApiWithSettleOn] at run
