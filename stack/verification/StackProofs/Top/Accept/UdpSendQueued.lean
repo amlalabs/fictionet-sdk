@@ -56,7 +56,10 @@ theorem queuedAs_of_ends (stands : StandsWith o s n before m g r) (valid : Addre
   have options := (stands.program.udp handle entry named).options
   have mine := (stands.program.udps handle).mpr ⟨_, named⟩
   have permitted : g.permitted handle = true ↔ row.bootstrap = .Acquiring :=
-    ⟨fun has => stands.permitted handle mine has slot selected.row row read,
+    ⟨fun has => by
+      obtain ⟨_, _, again, -, boot⟩ := stands.permitted handle mine has slot selected.row
+      cases Library.ok_inj (read.symm.trans again)
+      exact boot,
       fun boot => stands.permits handle mine slot selected.row row.port ⟨row, read, rfl, boot⟩⟩
   obtain ⟨-, -, -, family, fits, _, sourced, from_⟩ := udpSplitEnds_source found
   have asked (a) (names : to_.local = some a) : isV6 a = isV6 to_.remote.address := by

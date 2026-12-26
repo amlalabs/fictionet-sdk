@@ -7,6 +7,7 @@ public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_UNKNOWN
+public import FictionetLayerIp.Groups.reasm_Reassembly_put_last
 public import FictionetLayerIp.Groups.reasm_Reassembly_first_free_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -57,57 +58,62 @@ def reasm.Reassembly.open
     if «at» = self.count
     then ok (self.count, self)
     else
+      let self1 ← reasm.Reassembly.put_last memoryMemoryInst self «at»
       let (s, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
-          self.slots
-      let (_, index_mut_back) ← Slice.index_mut_usize s «at»
+          self1.slots
+      let (slot, index_mut_back) ← Slice.index_mut_usize s «at»
       let a := Array.repeat 8#usize 0#u8
       let wake ←
         if deadline = core.num.U64.MAX
         then core.num.U64.MAX - 1#u64
         else ok deadline
-      if wake < self.earliest
+      if wake < self1.earliest
       then
         let s1 :=
           index_mut_back
             {
-              phase := reasm.Phase.Gathering,
-              key,
-              deadline,
-              first := now,
-              timeout_ms,
-              head := 0#usize,
-              zero := 0#usize,
-              total := reasm.UNKNOWN,
-              reach := 0#usize,
-              ecn := 0#u8,
-              cast := fictionet_interface_packets.LinkCast.Unicast,
-              next := 0#u8,
-              field := 0#usize,
-              zero_quote := a
+              slot
+                with
+                phase := reasm.Phase.Gathering,
+                key,
+                deadline,
+                first := now,
+                timeout_ms,
+                head := 0#usize,
+                zero := 0#usize,
+                total := reasm.UNKNOWN,
+                reach := 0#usize,
+                ecn := 0#u8,
+                cast := fictionet_interface_packets.LinkCast.Unicast,
+                next := 0#u8,
+                field := 0#usize,
+                zero_quote := a
             }
         let t := as_mut_back s1
-        ok («at», { self with slots := t, earliest := wake })
+        ok («at», { self1 with slots := t, earliest := wake })
       else
         let s1 :=
           index_mut_back
             {
-              phase := reasm.Phase.Gathering,
-              key,
-              deadline,
-              first := now,
-              timeout_ms,
-              head := 0#usize,
-              zero := 0#usize,
-              total := reasm.UNKNOWN,
-              reach := 0#usize,
-              ecn := 0#u8,
-              cast := fictionet_interface_packets.LinkCast.Unicast,
-              next := 0#u8,
-              field := 0#usize,
-              zero_quote := a
+              slot
+                with
+                phase := reasm.Phase.Gathering,
+                key,
+                deadline,
+                first := now,
+                timeout_ms,
+                head := 0#usize,
+                zero := 0#usize,
+                total := reasm.UNKNOWN,
+                reach := 0#usize,
+                ecn := 0#u8,
+                cast := fictionet_interface_packets.LinkCast.Unicast,
+                next := 0#u8,
+                field := 0#usize,
+                zero_quote := a
             }
         let t := as_mut_back s1
-        ok («at», { self with slots := t })
+        ok («at», { self1 with slots := t })
 
 end fictionet_layer_ip

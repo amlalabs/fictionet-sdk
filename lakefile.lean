@@ -412,7 +412,7 @@ input_file layerIpAcceptanceReassemblyPins where
   srcDir := "layers/ip/verification/rfc-form"
   roots := #[`RfcFormIp, `RfcFormIpHost, `RfcFormIpHost.StateRfcQuotes, `RfcFormIpReading, `IpHostAuditR3Witnesses,
     `IpHostClassWitnesses, `IpHostUnreachableWitnesses, `IpHostHeldTooBigWitnesses,
-    `IpHostPmtuAgingWitnesses, `IpHostFullTableWitnesses, `IpHostFullTable6Witnesses, `IpHostExpireWitnesses,
+    `IpHostPmtuAgingWitnesses, `IpHostFullTableWitnesses, `IpHostSlotCountWitnesses, `IpHostFullTable6Witnesses, `IpHostExpireWitnesses,
     `IpHostQuoteCutWitnesses, `RfcFormRouter,
     `RfcFormIpAcquisitionCompletion,
     `RfcFormIpHostAnyIds4, `RfcFormIpHostDraws4, `RfcFormIpHostDraws4Whole, `RfcFormIpHostDraws4Refuses,

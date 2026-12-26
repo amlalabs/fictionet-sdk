@@ -22,11 +22,11 @@ def toSpecRoute6 (r : routes.Route6) : StaticRoute6 :=
 
 /-- Host family for an IP host whose base parameters come from `c₀` with starting
 IPv4 default gateway `gw4`, IPv4 addresses `e4`, multicast groups `g4`/`g6`, and
-starting IPv6 state `six₀`. The IPv4 default gateway, the loopback setting and the IPv4
+starting IPv6 state `six₀`, with places for `slots` datagrams in reassembly. The IPv4 default gateway, the loopback setting and the IPv4
 reassembly timeout are the state's (`Whole.Hosts.now`); at the start the gateway is `gw4`
 and the others are `c₀`'s. -/
 def hostsOfConfig (c₀ : Config) (gw4 : U32) (e4 : List Cidr4)
-    (g4 : List U32) (g6 : List U128) (six₀ : Whole.Six) : Whole.Hosts where
+    (g4 : List U32) (g6 : List U128) (six₀ : Whole.Six) (slots : Nat) : Whole.Hosts where
   hostAt held router gateway4 loopback timeout :=
     RfcFormIpReading.ipHostAt c₀.hop_limit c₀.mtu
       (e4.map fun e => (e.address, e.«prefix»)) g4 g6 held router gateway4 loopback timeout
@@ -34,6 +34,7 @@ def hostsOfConfig (c₀ : Config) (gw4 : U32) (e4 : List Cidr4)
   gateway4₀ := RfcFormIpReading.ipGateway4 gw4
   loopback₀ := c₀.loopback
   timeout4₀ := c₀.reassembly_timeout_ms.val
+  slots₀ := slots
 
 /-- Live evolving RFC state for a post-commit IP host: current IPv4 default router,
 IPv4 addresses, installed IPv4 and IPv6 static route tables, whether it answers for any
@@ -60,7 +61,7 @@ abbrev IpEvolvedState.settings (c₀ : Config) (st : IpEvolvedState) : Config :=
   { c₀ with any_ip := st.anyIp, reassembly_timeout_ms := st.timeout4 }
 
 def IpEvolvedState.hosts (c₀ : Config) (st : IpEvolvedState) : Whole.Hosts :=
-  hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 st.q.six
+  hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 st.q.six st.q.slots
 
 def IpEvolvedState.hostConfig (c₀ : Config) (st : IpEvolvedState) : HostConfig :=
   (st.hosts c₀).now st.q

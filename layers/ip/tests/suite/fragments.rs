@@ -361,75 +361,110 @@ fn ipv4_fragments_that_break_the_rules_are_not_reassembled() {
     assert!(done(l.arrive(0, v4in(&frag4(17, 4, 1, false, 0, &[1; 8])))));
 }
 
-/// `rfc/ip/DEVIATIONS.md`, "Reassembly uses fixed storage": "A fragment that needs a new slot
-/// is dropped when every slot is in use. An incoming fragment cannot evict another datagram
-/// from a live slot." Linux `inet_frag_find` drops the new one too.
-#[test]
-fn a_full_table_keeps_its_reassemblies_and_drops_a_new_datagram() {
-    let part = |six: bool, id: u8, last: bool| {
-        if six {
-            frag6(u32::from(id), u16::from(last), !last, 17, &[id; 8])
-        } else {
-            frag4(17, u16::from(id), u16::from(last), !last, 0, &[id; 8])
-        }
-    };
-    fn packet(six: bool, p: &[u8]) -> ToIp<&[u8]> {
-        if six { v6in(p) } else { v4in(p) }
+/// The first or the last fragment of a datagram of two, 8 octets of `id` in each.
+fn half(six: bool, id: u8, last: bool) -> Vec<u8> {
+    if six {
+        frag6(u32::from(id), u16::from(last), !last, 17, &[id; 8])
+    } else {
+        frag4(17, u16::from(id), u16::from(last), !last, 0, &[id; 8])
     }
-    for (there, new) in [(false, false), (false, true), (true, false), (true, true)] {
+}
+
+/// The packet `p` as it comes from the link.
+fn from_link(six: bool, p: &[u8]) -> ToIp<&[u8]> {
+    if six { v6in(p) } else { v4in(p) }
+}
+
+/// Whether datagrams there and a new one are IPv6: each family beside each.
+const FAMILIES: [(bool, bool); 4] = [(false, false), (false, true), (true, false), (true, true)];
+
+/// Stray fragments never keep a datagram out that comes whole, however many of them there are.
+#[test]
+fn stray_fragments_do_not_keep_a_datagram_out() {
+    for (stray, new) in FAMILIES {
+        let mut l = ip();
+        for id in 1..=20 {
+            let now = u64::from(id);
+            assert!(done(
+                l.arrive(now, from_link(stray, &half(stray, id, false)))
+            ));
+            assert!(done(
+                l.arrive(now, from_link(new, &half(new, 100 + id, false)))
+            ));
+            held(l.arrive(now, from_link(new, &half(new, 100 + id, true))));
+            l.release(now, None);
+        }
+        assert!(drain(&mut l, 20).is_empty(), "no message about any of them");
+    }
+}
+
+/// With every slot in use, a new datagram takes the slot of the incomplete one whose first
+/// fragment came earliest. The others are kept and can still complete.
+#[test]
+fn a_full_table_gives_up_the_oldest_incomplete_datagram() {
+    for (there, new) in FAMILIES {
         let mut l = ip();
         for id in 1..=4 {
-            let first = part(there, id, false);
-            assert!(done(l.arrive(u64::from(id), packet(there, &first))));
+            assert!(done(l.arrive(
+                u64::from(id),
+                from_link(there, &half(there, id, false))
+            )));
         }
-        let fifth = part(new, 5, false);
-        assert!(done(l.arrive(5, packet(new, &fifth))));
-        for id in 1..=4 {
-            let last = part(there, id, true);
-            assert!(
-                matches!(l.arrive(6, packet(there, &last)), Arrival::Held),
-                "datagram {id} was given up for a new one (IPv6: {there}, {new})"
-            );
+        assert!(done(l.arrive(5, from_link(new, &half(new, 5, false)))));
+        for (six, id) in [(there, 2), (there, 3), (there, 4), (new, 5)] {
+            held(l.arrive(6, from_link(six, &half(six, id, true))));
             l.release(6, None);
         }
-        let last = part(new, 5, true);
         assert!(
-            done(l.arrive(6, packet(new, &last))),
-            "its start was dropped"
+            done(l.arrive(6, from_link(there, &half(there, 1, true)))),
+            "its start is gone"
         );
         assert!(drain(&mut l, 6).is_empty(), "no message about any of them");
     }
 }
 
-/// The IPv4 fragment a full table drops has come at its time all the same: the clock moves to
-/// it, so a reassembly that a later call at an older time starts lasts its whole time from there.
+/// Of datagrams begun in one millisecond, the one that came first is given up, whichever slot
+/// it is in.
 #[test]
-fn an_ipv4_fragment_a_full_table_drops_moves_the_clock() {
-    let part = |id: u8, last: bool| frag4(17, u16::from(id), u16::from(last), !last, 0, &[id; 8]);
-    let mut l = ip();
-    for id in 1..=4 {
-        assert!(done(l.arrive(u64::from(id), v4in(&part(id, false)))));
+fn of_one_millisecond_the_first_datagram_is_given_up() {
+    for (there, new) in FAMILIES {
+        let mut l = ip();
+        for id in 1..=4 {
+            assert!(done(l.arrive(1, from_link(there, &half(there, id, false)))));
+        }
+        held(l.arrive(1, from_link(there, &half(there, 1, true))));
+        l.release(1, None);
+        // 5 comes into the slot of 1. Then 6 takes the place of 2, and 7 that of 3.
+        for id in 5..=7 {
+            assert!(done(l.arrive(1, from_link(new, &half(new, id, false)))));
+        }
+        for (six, id) in [(there, 4), (new, 5), (new, 6), (new, 7)] {
+            held(l.arrive(1, from_link(six, &half(six, id, true))));
+            l.release(1, None);
+        }
+        for id in [2, 3] {
+            assert!(done(l.arrive(1, from_link(there, &half(there, id, true)))));
+        }
     }
-    assert!(done(l.arrive(1_000, v4in(&part(5, false)))));
-    held(l.arrive(10, v4in(&part(1, true))));
-    l.release(10, None);
-    assert!(done(l.arrive(10, v4in(&part(6, false)))));
-    held(l.arrive(60_999, v4in(&part(6, true))));
 }
 
-/// The same for IPv6.
+/// The fragment a full table makes room for moves the clock to its time, so a reassembly that a
+/// later call at an older time starts lasts its whole time from there.
 #[test]
-fn an_ipv6_fragment_a_full_table_drops_moves_the_clock() {
-    let part = |id: u8, last: bool| frag6(u32::from(id), u16::from(last), !last, 17, &[id; 8]);
-    let mut l = ip();
-    for id in 1..=4 {
-        assert!(done(l.arrive(u64::from(id), v6in(&part(id, false)))));
+fn a_fragment_that_comes_to_a_full_table_moves_the_clock() {
+    for six in [false, true] {
+        let mut l = ip();
+        for id in 1..=4 {
+            assert!(done(
+                l.arrive(u64::from(id), from_link(six, &half(six, id, false)))
+            ));
+        }
+        assert!(done(l.arrive(1_000, from_link(six, &half(six, 5, false)))));
+        held(l.arrive(10, from_link(six, &half(six, 2, true))));
+        l.release(10, None);
+        assert!(done(l.arrive(10, from_link(six, &half(six, 6, false)))));
+        held(l.arrive(60_999, from_link(six, &half(six, 6, true))));
     }
-    assert!(done(l.arrive(1_000, v6in(&part(5, false)))));
-    held(l.arrive(10, v6in(&part(1, true))));
-    l.release(10, None);
-    assert!(done(l.arrive(10, v6in(&part(6, false)))));
-    held(l.arrive(60_999, v6in(&part(6, true))));
 }
 
 #[test]
@@ -1103,8 +1138,7 @@ fn a_fragment_made_from_fragments_times_out_with_its_message() {
 }
 
 /// The reassembly that makes the fragment is over when the fragment is kept,
-/// so its place in a full table is free for it. The other datagrams stay, and
-/// a new one finds the table full.
+/// so its place in a full table is free for it, and no other datagram is given up.
 #[test]
 fn a_fragment_made_from_fragments_has_a_place_in_a_full_table() {
     let part = |id: u8, last: bool| frag6(u32::from(id), u16::from(last), !last, 17, &[id; 8]);
@@ -1117,8 +1151,6 @@ fn a_fragment_made_from_fragments_has_a_place_in_a_full_table() {
             assert!(done(l.arrive(0, v6in(&part(id, false)))));
         }
         assert!(!send_nested(&mut l, 0, 1, one));
-        assert!(done(l.arrive(0, v6in(&part(4, false)))));
-        assert!(done(l.arrive(0, v6in(&part(4, true)))), "the table is full");
         assert!(send_nested(&mut l, 0, 0, other));
         assert_eq!(l.reasm.held(), v6(17, YOU6, ME6, &udp));
         l.release(0, None);

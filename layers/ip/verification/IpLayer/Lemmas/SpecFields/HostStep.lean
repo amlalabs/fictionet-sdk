@@ -19,7 +19,7 @@ host holds, starting from none. What `whole` reads of an event (`below`,
 `above`, `up`, `down`, `time`) is the same for every `Hosts`, so the lemmas
 about one call's events read it through these; what reads the runs (`Allowed`,
 `Recoverable`, `Finished`) reads them under the host's own `Hosts`. -/
-def Hosts.fixed (cfg : HostConfig) : Hosts := ⟨fun _ _ _ _ _ => cfg, ⟨[], [], none, none⟩, none, false, 0⟩
+def Hosts.fixed (cfg : HostConfig) : Hosts := ⟨fun _ _ _ _ _ => cfg, ⟨[], [], none, none⟩, none, false, 0, 1⟩
 
 /-- A reconfiguring event keeps the reassembly table, the held key, the
 records of what was sent, and the counts and clocks of the state. -/

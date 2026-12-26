@@ -170,15 +170,17 @@ def ipSixOf (gateway6 : U128) (e6 : List (U128 × U8)) : Whole.Six where
   router := none
 
 /-- The host of the IP layer's configuration: `ipHostAt` for each list of
-IPv6 addresses and default router, starting from `ipSixOf`. -/
+IPv6 addresses and default router, starting from `ipSixOf`, with places for
+`slots` datagrams in reassembly (`Limits::slots`). -/
 def ipHostsOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (reasmMs : U64)
     (loopback : Bool) (e4 : List (U32 × U8)) (e6 : List (U128 × U8))
-    (g4 : List U32) (g6 : List U128) : Whole.Hosts where
+    (g4 : List U32) (g6 : List U128) (slots : Nat) : Whole.Hosts where
   hostAt := ipHostAt hopLimit mtu e4 g4 g6
   six₀ := ipSixOf gateway6 e6
   gateway4₀ := ipGateway4 gateway4
   loopback₀ := loopback
   timeout4₀ := reasmMs.val
+  slots₀ := slots
 
 /-- The `rfc/ip` `HostConfig` read from the IP layer's configuration,
 initial CIDR addresses, and multicast groups. The formal state records

@@ -1,12 +1,12 @@
 import IpHostClassWitnesses
 
 /-!
-# Witnesses for `dropFull6` and `FragDrop6`
+# Witnesses for a full reassembly table, IPv6, and for `FragDrop6`
 
-When every reassembly resource is in use, an IPv6 fragment that would start a
-new packet is dropped, and every reassembly is kept (`full_table_drops`). It
-cannot be dropped so once a deadline has come, with a free slot, or when its own
-packet has a slot. `recv6` drops a fragment in silence for the reasons of
+When every reassembly resource is in use, the first fragment of a new packet
+takes the place of the oldest one, abandoned for an overlap or not
+(`oldest_given_up`). It cannot be taken so once that one's deadline has come
+(`ends_before`). `recv6` drops a fragment in silence for the reasons of
 `FragDrop6` alone: no data (`empty_dropped`), a packet over 1500 octets
 (`long_dropped`), a link below 1280 (`narrow_link_dropped`) or a Fragment header
 past the host's own limit (`far_header_dropped`). A fragment with none of them is
@@ -38,8 +38,11 @@ def empty : List UInt8 := packet 8 0 0 []
 /-- Eight octets at 1496, the last fragment: 1544 octets in the whole packet. -/
 def long : List UInt8 := packet 0xd8 0 5 (udp16Payload.take 8)
 
-/-- One slot, held by the unfinished ICMPv6 packet of `qIcmp6a`. -/
-def qFull : State := { qIcmp6a with slots := 1 }
+/-- One slot, held by the unfinished ICMPv6 packet of `qIcmp6a`, abandoned or not. -/
+def qFull (abandoned : Bool) : State := { initState with slots := 1, reasm := [(kIcmp6Echo, { rIcmp6a with abandoned })] }
+
+/-- The reassembly `frag6a` opens at 5. -/
+def rNew : Reassembly := { r6a with first := 5, deadline := 60005 }
 
 /-! ## Facts about the fixtures -/
 
@@ -81,31 +84,29 @@ theorem Frag6Input.here {cfg : HostConfig} {p : List UInt8} {position other : Na
 theorem frag6a_key_ne : kIcmp6Echo ≠ Key.v6 (source6 frag6a) (destination6 frag6a) (fragId frag6a 40) := by
   unfold kIcmp6Echo frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
 
-/-! ## A full table drops the new packet, and only then -/
+/-! ## A full table gives up its oldest packet -/
 
-theorem full_table_drops : Step testCfg testCh qFull (.dropFull6 5 frag6a false) qFull := by
-  refine ⟨rfl, ⟨40, frag6a_input, by simp [qFull, qIcmp6a], fun e he => ?_⟩, rfl⟩
-  obtain rfl : e = (kIcmp6Echo, rIcmp6a) := by simpa [qFull, qIcmp6a] using he
-  exact ⟨frag6a_key_ne, by rw [timeout_rIcmp6a]; decide⟩
+theorem oldest_given_up (abandoned : Bool) :
+    Step testCfg testCh (qFull abandoned) (.frag6 5 frag6a false 40 6)
+      { qFull abandoned with reasm := [(Key.v6 (source6 frag6a) (destination6 frag6a) (fragId frag6a 40), rNew)] } := by
+  obtain ⟨well, addressed, _, queueable⟩ := frag6a_input
+  have walk : walkFrom testCfg frag6a (limit6 frag6a) (byteAt frag6a 6) 40 6 true = .fragment 40 6 := by
+    unfold testCfg frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
+  have more : (piece6 frag6a (limit6 frag6a) 40).more = true := by
+    unfold piece6 frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
+  refine ⟨rfl, well, addressed, walk, queueable, rNew, .inl ⟨fun r there => ?_, fun _ e there => ?_, ?_⟩,
+    .inl ⟨not_finished_of_last_none rNew rfl, ?_⟩⟩
+  · simp [qFull, frag6a_key_ne.symm] at there
+  · obtain rfl : e = (kIcmp6Echo, { rIcmp6a with abandoned }) := by simpa [qFull] using there
+    exact (by decide +kernel : 5 < rIcmp6a.deadline)
+  · simp [rNew, r6a, more, timeout]
+  · simp [State.keep, qFull, frag6a_key_ne]
 
-theorem expired_slot_not_full (now : Nat) (due : 60000 ≤ now) :
-    ¬ ∃ q', Step testCfg testCh qFull (.dropFull6 now frag6a false) q' := by
-  rintro ⟨q', _, ⟨_, _, _, in_use⟩, _⟩
-  have := (in_use (kIcmp6Echo, rIcmp6a) (by simp [qFull, qIcmp6a])).2
-  rw [timeout_rIcmp6a] at this
-  exact Nat.not_lt.mpr due this
-
-theorem free_slot_not_full (now : Nat) :
-    ¬ ∃ q', Step testCfg testCh { qFull with slots := 2 } (.dropFull6 now frag6a false) q' := by
-  rintro ⟨q', _, ⟨_, _, full, _⟩, _⟩
-  simp [qFull, qIcmp6a] at full
-
-theorem under_way_not_dropped (now : Nat) :
-    ¬ ∃ q', Step testCfg testCh qFull (.dropFull6 now icmp6Frag1 false) q' := by
-  rintro ⟨q', _, ⟨position, input, _, in_use⟩, _⟩
-  obtain rfl := Frag6Input.here ⟨icmp6Frag1_input.1, icmp6Frag1_input.2.1, ⟨_, icmp6Frag1_input.2.2.1⟩,
-    icmp6Frag1_input.2.2.2⟩ input
-  exact (in_use (kIcmp6Echo, rIcmp6a) (by simp [qFull, qIcmp6a])).1 icmp6Frag1_key.symm
+theorem ends_before (abandoned : Bool) (now : Nat) (due : 60000 ≤ now) :
+    ¬ ∃ q', Step testCfg testCh (qFull abandoned) (.frag6 now frag6a false 40 6) q' := by
+  rintro ⟨q', _, _, _, _, _, r', ⟨_, in_time, _⟩ | ⟨r, there, _⟩, _⟩
+  · exact Nat.not_lt.mpr due (in_time (by simp [qFull]) (kIcmp6Echo, { rIcmp6a with abandoned }) (by simp [qFull]))
+  · simp [qFull, frag6a_key_ne.symm] at there
 
 /-! ## A fragment dropped in silence has a reason of the rule -/
 

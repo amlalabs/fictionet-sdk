@@ -67,7 +67,7 @@ theorem reasm_free_kept {i : Usize} (wf : ReasmWf mem r) (inside : i.val < r.cou
   obtain ⟨ss, bs, slices⟩ := wf.memSlices
   obtain ⟨r2, post⟩ := reasm_free_wf_spec mem r i wf.laws wf.dataMaxBound wf.dataMaxAligned wf.holdingBound inside
     free_ ⟨ss, bs, slices.slots_ref, slices.memory_ref, slices.count_le, slices.memory_fit, slices.slot_wf,
-      fun j lt _ => slices.held_iff j lt, slices.keys_distinct⟩
+      fun j lt _ => slices.held_iff j lt, slices.keys_distinct, slices.turns_valid⟩
   cases Library.ok_inj (ran.symm.trans post.ok_eq)
   exact ⟨post.wf, post.dataKept ⟨ss, slices.slots_ref⟩⟩
 
