@@ -45,6 +45,15 @@ private theorem Tells.of_own (own : n'.own = n.own) (owed : ∀ u ∈ n'.owedUp,
 private theorem Tells.still (own : n'.own = n.own := by rfl) (owed : n'.owedUp = n.owedUp := by rfl) : Tells n n' :=
   .of_own own fun _ here => .inl (owed ▸ here)
 
+/-- A change to neither. -/
+private theorem Tells.unread {m : NdState} (tells : Tells n m) (own : n'.own = m.own := by rfl)
+    (owed : n'.owedUp = m.owedUp := by rfl) : Tells n n' := by
+  have still : ∀ a, n'.assigned a = m.assigned a := fun a => by rw [NdState.assigned, own]; rfl
+  refine ⟨fun once untimed a assigned => still a ▸ tells.kept once untimed a assigned, fun u here =>
+    (tells.owed u (owed ▸ here)).imp_right fun notice => ?_⟩
+  unfold Notice at notice ⊢
+  simpa only [still] using notice
+
 private theorem mem_push {cap : Option Nat} {owed more : List Up} (here : u ∈ pushOwedUp cap owed more) :
     u ∈ owed ∨ u ∈ more := by
   unfold pushOwedUp at here
@@ -135,8 +144,8 @@ private theorem setTest_tells (n : NdState) (a : Ip6) (d : Dad) : Tells n (n.set
 private theorem Tells.after_test {d : Dad} (next : Tells (n.setTest a d) n') : Tells n n' where
   kept once untimed b assigned := by
     refine next.kept (ownNodup_setTest once _ _) (fun o here => ?_) b ((setTest_tells n a d).kept once untimed b assigned)
-    obtain ⟨o, here, rfl⟩ := List.mem_map.mp here
-    have := untimed o here
+    obtain ⟨old, there, rfl⟩ := List.mem_map.mp here
+    have := untimed old there
     split
     · split <;> exact this
     · exact this
@@ -230,21 +239,30 @@ theorem tells_of_step {q q' : State} {e : Ev} (step : Step c q e q')
     cases out with
     | accept body os =>
       obtain ⟨_, accepts, -, rfl⟩ := step
-      have := accepts_tells accepts
-      exact ⟨this.kept, this.owed⟩
-    | discard => obtain rfl := step; exact .still
+      exact (accepts_tells accepts).unread
+    | discard =>
+      dsimp only at step
+      split at step
+      · exact step.elim
+      · obtain ⟨-, rfl⟩ := step; exact .still
     | routerRedirect => cases step
   | arpResolutionFailed =>
     obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := step
     exact .of_own rfl fun _ here => (List.mem_append.mp here).imp_right fun new => .inl ⟨_, List.mem_singleton.mp new⟩
-  | dadNs => obtain ⟨_, _, sent⟩ := LinkStep.dadNs_iff.mp step; rw [sent.next]; exact ⟨(setTest_tells ..).kept, (setTest_tells ..).owed⟩
+  | dadNs t _ _ _ _ _ _ =>
+    obtain ⟨d, _, sent⟩ := LinkStep.dadNs_iff.mp step
+    rw [sent.next]
+    exact (setTest_tells q.nd _ ⟨d.sent + 1, d.received⟩).unread
   | dadEnd =>
     obtain ⟨d, _, _, ended⟩ := LinkStep.dadEnd_iff.mp step
-    have := ends_tells ended.ends ⟨d, ended.test_eq⟩
     rw [ended.next]
-    exact ⟨this.kept, this.owed⟩
-  | nud => obtain ⟨-, -, -, _, -, -, rfl⟩ := step; exact ⟨(afterNud_tells ..).kept, (afterNud_tells ..).owed⟩
-  | resolve => obtain ⟨-, -, -, -, -, -, -, -, -, _, -, rfl⟩ := step; exact .still
+    exact (ends_tells ended.ends ⟨d, ended.test_eq⟩).unread
+  | nud t a ev router =>
+    obtain ⟨-, -, -, _, -, -, rfl⟩ := step
+    exact (afterNud_tells q.nd t a ev router).unread
+  | resolve t a =>
+    obtain ⟨-, -, -, -, -, -, -, -, -, _, -, rfl⟩ := step
+    exact .of_own rfl fun _ here => act_owed (n := q.nd.setEntry ..) here
   | send6 =>
     obtain ⟨-, -, -, -, -, -, -, -, _, -, step⟩ := step
     dsimp only at step
@@ -262,10 +280,10 @@ theorem tells_of_step {q q' : State} {e : Ev} (step : Step c q e q')
     split at new
     · exact .inl ⟨_, List.mem_singleton.mp new⟩
     · cases new
-  | collectRouter => obtain ⟨-, -, _, -, _, changed, rfl⟩ := step; exact ⟨(changed_tells changed).kept, (changed_tells changed).owed⟩
+  | collectRouter => obtain ⟨-, -, _, -, _, changed, rfl⟩ := step; exact (changed_tells changed).unread
   | routerExpires =>
     obtain ⟨-, _, -, -, _, -, _, changed, rfl⟩ := step
-    exact ⟨(changed_tells changed).kept, (changed_tells changed).owed⟩
+    exact (changed_tells changed).unread
   | age => obtain ⟨-, ages, _, -, rfl⟩ := step; exact ages_tells ages rfl
   | request => exact absurd rfl (other _ _ _ _)
   | confirm => obtain ⟨-, _, -, ⟨_, -, rfl⟩ | ⟨-, rfl⟩⟩ := step <;> exact .still
