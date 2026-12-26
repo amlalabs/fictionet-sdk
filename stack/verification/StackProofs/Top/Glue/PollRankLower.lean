@@ -19,7 +19,7 @@ theorem lower_step_sent_rank_lt
     {R MB : Usize} {D : Type}
     (driver : device.Device D) (now : time.Instant)
     {s next : Stack R MB} {dev nextDev : D}
-    (called : LinkCalled 4#usize False s.link)
+    (called : LinkCalled .DEFAULT False s.link)
     (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (.Sent, next, nextDev)) :
     lowerDrainRank next < lowerDrainRank s ∧
       ipLeft next ≤ ipLeft s := by
@@ -140,7 +140,7 @@ theorem lower_drain_of_step_progress
     {R MB : Usize} {D : Type}
     (driver : device.Device D) (now : time.Instant)
     {live : Stack R MB → D → Prop}
-    (called : ∀ s dev, live s dev → LinkCalled 4#usize False s.link)
+    (called : ∀ s dev, live s dev → LinkCalled .DEFAULT False s.link)
     (stepOk : ∀ s dev, live s dev →
       ∃ answer next nextDev,
         iface.egress.InterfaceOf.lower_step driver s now dev = ok (answer, next, nextDev) ∧

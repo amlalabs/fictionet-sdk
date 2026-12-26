@@ -138,7 +138,7 @@ private theorem prepare_lower_quiet {s mid : Stack R MB} (run : tx.Stack.prepare
 
 /-- **A drain that ends with a message IP can send now has dropped another.** -/
 theorem lower_drain_owes_burst_lt {driver : device.Device D} {now : time.Instant} {s out : Stack R MB} {dev outDev : D}
-    {before changed : Bool} (called : LinkCalled 4#usize False s.link)
+    {before changed : Bool} (called : LinkCalled .DEFAULT False s.link)
     (drain : LowerDrain driver now s dev before out outDev true changed) (owes : IpEffect.ipReady out.ip out.last_now = true) :
     ipLeft out < ipLeft s := by
   generalize ends : true = continues at drain

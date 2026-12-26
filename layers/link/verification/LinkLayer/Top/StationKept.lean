@@ -31,9 +31,9 @@ theorem refl (link : ArrayLink) : StationLater link link := ⟨rfl, Nat.le_refl 
 theorem trans (first : StationLater a b) (next : StationLater b c) : StationLater a c :=
   ⟨next.1.trans first.1, first.2.trans next.2⟩
 
-theorem address (later : StationLater a b) : b.address = a.address := congrArg (·.2.2.1) later.1
+theorem address (later : StationLater a b) : b.address = a.address := congrArg (·.2.2.2.1) later.1
 
-theorem medium (later : StationLater a b) : b.medium = a.medium := congrArg (·.2.2.2) later.1
+theorem medium (later : StationLater a b) : b.medium = a.medium := congrArg (·.2.2.2.2) later.1
 
 /-- Every step keeps both. -/
 private theorem keeper (start : ArrayLink) : Keeper (StationLater start) :=

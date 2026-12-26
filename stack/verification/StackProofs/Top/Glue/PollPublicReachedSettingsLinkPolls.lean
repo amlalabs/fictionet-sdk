@@ -32,7 +32,7 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 
 /-- Calls lead to the interface's link. -/
-abbrev IfaceLinkCalled (s : iface.InterfaceOf R MB) : Prop := LinkCalled 4#usize False s.stack.link
+abbrev IfaceLinkCalled (s : iface.InterfaceOf R MB) : Prop := LinkCalled .DEFAULT False s.stack.link
 
 section Upper
 
@@ -337,8 +337,8 @@ theorem poll_ingress_single_linkCalled {start out : State} {timestamp : time.Ins
   | empty _ => exact first
   | @frame _ _ _ entered delivered cleared _ _ _ _ _ _ _ _ _ _ enter deliver leave _ pull _ _ =>
     refine pull_phase_keeps_link linkCalled_keeps.toLinkSends pull ?_
-    change LinkCalled 4#usize False cleared.link
-    have into : LinkCalled 4#usize False entered.link := by
+    change LinkCalled .DEFAULT False cleared.link
+    have into : LinkCalled .DEFAULT False entered.link := by
       split at enter
       · rw [acquiring_link enter]; exact first
       · cases Library.ok_inj enter; exact first

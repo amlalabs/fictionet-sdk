@@ -36,7 +36,7 @@ theorem AtTurn.between {s : p.State} (at_ : AtTurn b Holds tick s) : InEgress b 
   let ⟨m, stands, _⟩ := at_; ⟨m, stands⟩
 
 theorem InEgress.called {s : p.State} (live : InEgress b Holds tick s) :
-    LinkLayerTop.LinkCalled 4#usize False s.ifaceState.stack.link :=
+    LinkLayerTop.LinkCalled .DEFAULT False s.ifaceState.stack.link :=
   let ⟨_, stands⟩ := live; stands.reached.lower.called
 
 /-- One step of Link and IP. -/

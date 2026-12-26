@@ -164,6 +164,14 @@ theorem want_v4_eq {s : ArrayLink} {now : U64} {request : fictionet_interface_pa
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
   simp [ethernet, to_, LinkEffect.advance_eq, LinkEffect.advancedLink, lift]
 
+theorem want_v6_eq {s : ArrayLink} {now : U64} {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 16#usize}
+    (ethernet : s.medium = .Ethernet) (to_ : request.next_hop = .V6 hop) :
+    linkLayer.want s now request = discovery.Link.resolve6 Mem { s with now := LinkEffect.advancedNow s.now now }
+      (LinkEffect.advancedNow s.now now) (core.num.U128.from_be_bytes hop) := by
+  show Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem s now request = _
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
+  simp [ethernet, to_, LinkEffect.advance_eq, LinkEffect.advancedLink, lift]
+
 theorem prepare_preserves (K : SendKeeper now P) {s s' : ArrayLink}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (old : P s)

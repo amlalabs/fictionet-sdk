@@ -30,7 +30,7 @@ noncomputable abbrev ipLeft {R MB : Usize} (s : Stack R MB) : Nat := IpLayerExpi
 noncomputable def lowerDrainRank {R MB : Usize} (s : Stack R MB) : Nat := ipLeft s + framesLeft s.last_now s.link
 
 /-- No call of a lower step gives Link more frames to send. -/
-theorem link_frames (n : Nat) : LinkDrains fun now link => LinkCalled 4#usize False link ∧ framesLeft now link ≤ n where
+theorem link_frames (n : Nat) : LinkDrains fun now link => LinkCalled .DEFAULT False link ∧ framesLeft now link ≤ n where
   advance before ran := ⟨before.1.advance ran, (advance_no_more before.1 ran).trans before.2⟩
   prepare before ran := ⟨before.1.prepare ran, (prepare_no_more before.1 ran).trans before.2⟩
   emit before ran := ⟨before.1.emit ran, (emit_no_more before.1 ran).trans before.2⟩

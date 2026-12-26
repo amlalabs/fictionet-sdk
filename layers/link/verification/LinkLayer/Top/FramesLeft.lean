@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {places : Usize} {defers : Prop} {now : U64} {s ready s' : ArrayLink} {n : Nat}
+variable {config : fictionet_layer_link.memory.Config} {defers : Prop} {now : U64} {s ready s' : ArrayLink} {n : Nat}
 
 /-- How many frames Link can still send of its own at `now`. -/
 noncomputable def framesLeft (now : U64) (s : ArrayLink) : Nat := framesAt (advancedNow s.now now) s
@@ -50,36 +50,36 @@ private theorem boundedKeeper (now : U64) (n : Nat) : SendKeeper now (Bounded no
     rw [at_] at left
     exact frames.left.trans left
 
-private theorem no_more (called : LinkCalled places defers s) : Bounded now (framesLeft now s) s :=
+private theorem no_more (called : LinkCalled config defers s) : Bounded now (framesLeft now s) s :=
   ⟨called.ready.1, Nat.le_refl _⟩
 
-theorem advance_no_more (called : LinkCalled places defers s) (ran : Link.advance Mem s now = ok s') :
+theorem advance_no_more (called : LinkCalled config defers s) (ran : Link.advance Mem s now = ok s') :
     framesLeft now s' ≤ framesLeft now s :=
   ((boundedKeeper now _).start (no_more called) ran).holds.2
 
-theorem emit_no_more {out out' : Slice U8} (called : LinkCalled places defers s)
+theorem emit_no_more {out out' : Slice U8} (called : LinkCalled config defers s)
     (ran : linkLayer.emit s now out = ok (s', out')) : framesLeft now s' ≤ framesLeft now s :=
   (emit_preserves (boundedKeeper now _) (no_more called) ran).2
 
-theorem prepare_no_more {header} (called : LinkCalled places defers s)
+theorem prepare_no_more {header} (called : LinkCalled config defers s)
     (ran : linkLayer.prepare s now = ok (header, s')) : framesLeft now s' ≤ framesLeft now s :=
   (prepare_preserves (boundedKeeper now _) (no_more called) ran).2
 
-theorem want_retry_no_more {request answer} (called : LinkCalled places defers s)
+theorem want_retry_no_more {request answer} (called : LinkCalled config defers s)
     (ran : linkLayer.want_retry s now request = ok (answer, s')) : framesLeft now s' ≤ framesLeft now s :=
   (want_preserves (boundedKeeper now _) (no_more called) (want_of_want_retry Mem ran)).2
 
-theorem wrap_no_more {request} {out out' : Slice U8} (called : LinkCalled places defers s)
+theorem wrap_no_more {request} {out out' : Slice U8} (called : LinkCalled config defers s)
     (ran : linkLayer.wrap s now request out = ok (s', out')) : framesLeft now s' ≤ framesLeft now s :=
   (wrap_preserves (boundedKeeper now _) (no_more called) ran).2
 
-theorem header_no_more {request answer} (called : LinkCalled places defers s)
+theorem header_no_more {request answer} (called : LinkCalled config defers s)
     (ran : linkLayer.header s request = ok (answer, s')) : framesLeft now s' ≤ framesLeft now s := by
   rw [(header_preserves_coherent called.ready.2.1.1 ran).1]
   exact Nat.le_refl _
 
 /-- **A frame that `prepare` offers and `emit` writes leaves fewer to send.** -/
-theorem emit_uses_up {header} {out out' : Slice U8} (called : LinkCalled places defers s)
+theorem emit_uses_up {header} {out out' : Slice U8} (called : LinkCalled config defers s)
     (prepared : linkLayer.prepare s now = ok (some header, ready)) (ran : linkLayer.emit ready now out = ok (s', out')) :
     framesLeft now s' < framesLeft now s := by
   obtain ⟨isReady, before⟩ := prepare_preserves (boundedKeeper now _) (no_more called) prepared
