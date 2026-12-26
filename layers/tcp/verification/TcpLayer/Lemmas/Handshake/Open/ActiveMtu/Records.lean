@@ -113,7 +113,7 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
     (hown : inc.own = [.entry (.user t (.openActive la b rem))])
     (hmtu : mtu = deviceMtu := by rfl) :
     let row_ts : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-    LastRecords deviceMtu lwE row_ts [inc] := by
+    LastRecords deviceMtu lwE row_ts [inc] ∧ TcpLayerSynExpiry.Row row_ts inc := by
   intro row_ts
   obtain ⟨r0, rowFacts, emptyEst⟩ :=
     TcpLayerTopHandshakeOpenMtu.open_active_mtu_full_spec bR bM eR eM lwB c ends eff generation mtu hpos href
@@ -360,9 +360,12 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
             change conn.SendCold.EMPTY.sack_dups = 0#u8
             rw [conn.SendCold.EMPTY_eq]
         exact hsd)
+  have expiry : TcpLayerSynExpiry.Row row_ts inc :=
+    TcpLayerSynExpiry.Row.start (by rw [hent]; simp) hret'
+  refine ⟨?_, expiry⟩
   exact LastRecords.snoc (init := []) ⟨hrec, hreads, hpath, hsack⟩
     (fun _ waiting => by rw [hrts_st] at waiting; cases waiting)
-    (TcpLayerPathRetry.RowRetry.snoc fun _ =>
+    (expiry := expiry) (TcpLayerPathRetry.RowRetry.snoc fun _ =>
       TcpLayerPathRetry.RowPathRetry.of_cleared
         (by change row'.send.una = row'.send.max; rw [hr'_una, hr'_max]) hr'_flight)
 

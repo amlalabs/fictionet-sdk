@@ -70,10 +70,11 @@ variable
 theorem LastRecords.of_eq_snoc {row : conn.Conn Bf Rn} {L init : List (Inc Msg)} {inc : Inc Msg}
     (hL : L = init ++ [inc]) (h : RowRecords deviceMtu lwE row inc)
     (arming : row.orphaned = true → row.state = .FinWait2 → OrphanDeadlineMatches row inc)
-    (retry : TcpLayerPathRetry.RowRetry lwE row (init ++ [inc]) := by retry_kept) :
+    (retry : TcpLayerPathRetry.RowRetry lwE row (init ++ [inc]) := by retry_kept)
+    (expiry : TcpLayerSynExpiry.Row row inc := by expiry_kept) :
     LastRecords deviceMtu lwE row L := by
   subst hL
-  exact LastRecords.snoc h arming retry
+  exact LastRecords.snoc h arming retry expiry
 
 end
 
@@ -136,10 +137,11 @@ theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
     (ends : RowEnd (bufLaw laws) row (init ++ [inc]) →
       RowEnd (bufLaw laws) row' (init ++ [inc2]) := by row_end_kept)
     (way : HostOneWay inc.proto (toHostLog evs) := by
-      first | exact Or.inl rfl | assumption) :
+      first | exact Or.inl rfl | assumption)
+    (expiry : TcpLayerSynExpiry.Row row inc → TcpLayerSynExpiry.Row row' inc2 := by expiry_kept) :
     RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) :=
   ⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P live stillReopen ordinary way,
-    recordsInv_after H hRows.2 hnew arming retry ends⟩
+    recordsInv_after H hRows.2 hnew arming retry ends expiry⟩
 
 /-- **One slot changed.** The rows of the other slots and the logs of their
 records are kept, and slot `at_` (same generation) now holds `row'` whose
@@ -158,7 +160,8 @@ theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     (hnew : RowRecords deviceMtu (runsLaw laws) row' inc2)
     (arming : OrphanDeadlineRead (cs' (slotRecordId at_ row)) row')
     (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs' (slotRecordId at_ row)))
-    (ends : RowEnd (bufLaw laws) row' (cs' (slotRecordId at_ row))) :
+    (ends : RowEnd (bufLaw laws) row' (cs' (slotRecordId at_ row)))
+    (expiry : TcpLayerSynExpiry.Row row' inc2 := by expiry_kept) :
     RecordsInv deviceMtu laws s' cs' := by
   intro i r0 slot
   obtain ⟨n, hn, hlt, hr⟩ := slot
@@ -169,10 +172,10 @@ theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     have hid : slotRecordId i row' = slotRecordId i row := by
       unfold slotRecordId; rw [generation]
     rw [hid]
-    refine ⟨⟨fun inc0 last => ?_, arming, retry⟩, ends⟩
-    rw [cs'_at] at last
-    cases last
-    exact hnew
+    have same (inc : Inc Msg) (last : (cs' (slotRecordId i row)).getLast? = some inc) : inc2 = inc :=
+      Option.some.inj (cs'_at.symm.trans last)
+    exact ⟨⟨fun inc last => same inc last ▸ hnew, arming, retry,
+      fun inc last => same inc last ▸ expiry⟩, ends⟩
   · rw [other i hi] at hr
     rw [cs'_other _ (TcpLayerTopFrameHost.other_id_ne i r0 hi)]
     exact hold i r0 ⟨n, by rw [← count]; exact hn, hlt, hr⟩
@@ -214,7 +217,10 @@ theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → L
             rcases member with rfl | rfl <;> cases same))
       (.of_open (by
         change row.state ≠ .Closed
-        rcases H.syn with hs | hs <;> rw [hs] <;> exact conn.State.noConfusion))⟩
+        rcases H.syn with hs | hs <;> rw [hs] <;> exact conn.State.noConfusion))
+      (expiry := by
+        obtain ⟨_, _, _, _, _, log⟩ := H.log_ext
+        exact TcpLayerSynExpiry.Row.of_not_silent (TcpLayerSynExpiry.not_silent_of_appended_receive log))⟩
 
 end
 

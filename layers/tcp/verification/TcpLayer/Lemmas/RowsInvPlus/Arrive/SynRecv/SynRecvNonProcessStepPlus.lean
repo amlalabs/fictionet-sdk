@@ -209,7 +209,8 @@ theorem synRecv_nonProcess_step_plus
             (established_false_of_synReceived inc.agreed inc.proto (by
               rw [hmatch0.phase_eq]; unfold rowPhase; rw [hsr])))
           (OrphanDeadlineStep.of_state (by change row.state ≠ .FinWait2; rw [hsr]; exact conn.State.noConfusion))
-          (fun r => r.of_received rfl rfl rfl rfl rfl id rfl hent_inc' hsnd_eq))
+          (fun r => r.of_received rfl rfl rfl rfl rfl id rfl hent_inc' hsnd_eq)
+          (expiry := fun _ => .of_not_silent (TcpLayerSynExpiry.not_silent_of_appended_receive hent_inc')))
       (fun _ => .of_four (by change HasFourTuple row.state; rw [hsr]; trivial))
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
     ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.only_logged, hRel'.opened⟩, hAt, hOT⟩

@@ -79,7 +79,7 @@ theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
       (c.cold.val &&& conn.COLD_LIMITED.val) ≠ 0)
     (iw : (c.cold.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
     LastRecords deviceMtu lwE { TcpEffect.withMark row c with owes := o, reports := rep } L :=
-  ⟨fun inc hlast =>
+  { last := fun inc hlast =>
     let ⟨h1, h2, h3, h4⟩ := h.last inc hlast
     ⟨{ h1 with
           deferred_origin := fun f => { h1.deferred_origin f with },
@@ -101,7 +101,8 @@ theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
         TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
         TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) (by reads_rest),
       { h3 with }, { h4 with }⟩,
-   h.orphan_deadline.of_frame rfl rfl rfl rfl, by retry_kept⟩
+    orphan_deadline := h.orphan_deadline.of_frame rfl rfl rfl rfl
+    retry := by retry_kept }
 
 private theorem lastRecords_walkRow {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}

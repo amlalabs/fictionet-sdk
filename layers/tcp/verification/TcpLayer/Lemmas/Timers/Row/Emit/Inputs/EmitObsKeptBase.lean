@@ -433,7 +433,9 @@ theorem recordsInv_after_emit
       tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false)
     (hretry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [Inc.appendOwn inc [.entry (.sent tx more)]]))
-    (live : HasFourTuple row.state) :
+    (live : HasFourTuple row.state)
+    (expiry : TcpLayerSynExpiry.Row row inc →
+      TcpLayerSynExpiry.Row row' (Inc.appendOwn inc [.entry (.sent tx more)])) :
     RecordsInv deviceMtu laws s'' cs' := by
   have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by
     rw [H.cs_nm]; simp
@@ -445,7 +447,7 @@ theorem recordsInv_after_emit
     (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match matched (TcpLayerTopFrame.appendOwn_entries inc _)
       rfl rfl hcore.closing_state.1.mp
       hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq) hretry
-    (fun _ => .of_four (hcore.hasFourTuple_iff.mpr live))
+    (fun _ => .of_four (hcore.hasFourTuple_iff.mpr live)) expiry
 
 end ResidualAndAssembly
 

@@ -212,6 +212,13 @@ theorem step_status_or_setting_conn_plus
     have hid_eq : slotRecordId i row' = nm := by simp [slotRecordId, nm, hpres.generation]
     rw [hid_eq]; rw [hcs_nm] at old; simp only [cs', ↓reduceIte]
     refine old.of_snoc
+      (expiry := fun expiry => expiry.frame_entries hpres.state hpres.timer_retx hinc'_entries rfl
+        (by
+          change activeOpen (inc.carried ++ (inc.own ++ [.entry (.user t uc)])) = activeOpen inc.log
+          rw [← List.append_assoc]
+          exact TcpLayerTopHandshakeStatusSet.activeOpen_snoc_status_or_setting inc.log t uc huc)
+        (by simp [TcpLayerSynExpiry.Arm])
+        (by rw [TcpLayerTopHandshakeStatusSet.rtoAfter_snoc_user _ _ _ _ _ hnc_uc]))
       (retry := fun r => r.of_silent_one hpres.flight (congrArg conn.Sending.una hpres.send)
         (congrArg conn.Sending.max hpres.send) (congrArg conn.Sending.fin hpres.send)
         (congrArg conn.Agreed.send_mss hpres.agreed)

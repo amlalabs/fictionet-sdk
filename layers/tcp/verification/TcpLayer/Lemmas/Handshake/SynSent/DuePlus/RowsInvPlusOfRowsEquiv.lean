@@ -220,12 +220,15 @@ theorem lastRecords_synSent_calm_tick {Bf Rn : Type}
       incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } })
     (hpt : pt' = seq.FAR ∨ pt' = rowI.timers.persist) :
     LastRecords deviceMtu lwE row1 L :=
-  ⟨fun inc hlast => rowRecords_synSent_calm_tick (old.last inc hlast) hss hle_now hk hack_s hrow1 hpt,
-    .of_noClosingTimer (Or.inl (by rw [hst1]; exact conn.State.noConfusion)),
-    by
+  { last := fun inc hlast =>
+      rowRecords_synSent_calm_tick (old.last inc hlast) hss hle_now hk hack_s hrow1 hpt
+    orphan_deadline := .of_noClosingTimer (Or.inl (by rw [hst1]; exact conn.State.noConfusion))
+    retry := by
       have fields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
       exact old.retry.of_send (by rw [hrow1]; exact fields.flight) (by rw [hrow1]; exact fields.send)
-        (by rw [hrow1]; exact fields.agreed) (by rw [hst1, hss])⟩
+        (by rw [hrow1]; exact fields.agreed) (by rw [hst1, hss])
+    expiry := old.expiry.frame (hst1.trans hss.symm)
+      (by rw [hrow1]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).timers_retransmit) }
 
 /-- On a `SYN-SENT` row (`row.state = .SynSent`, `row.send.iss < row.send.max`),
 `established inc.agreed inc.proto = false` and `ectEver inc.proto = false`, so

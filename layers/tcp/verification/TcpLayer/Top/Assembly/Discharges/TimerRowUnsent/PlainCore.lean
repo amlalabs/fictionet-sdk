@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.RtoFields
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -777,6 +778,12 @@ theorem plain_unsent_core
           (TcpLayerTopEmitSendWireLen.emit_len_eq _ _ _ _ (bufLaw laws) row s'.built hd.len out0 out'
             ready0 (hRows.slot_wf at_ row hslot).send_ring hspan0 hwr)
           old)
+      (fun expiry => TcpLayerTopTimersRowEmitResidual.expiry_after_sent expiry
+        ready0.live htr0.1 hrm0.phase_eq
+        (fun state => (hRows.syn_una_iss_sync at_ row hslot ready0.live).1 (.inl state))
+        (fun state => ((hRowsP.2.records at_ row hslot).last inc hlast_inc).2.1.syn_sent state |>.hold_clear)
+        C.plan.flags hsent ready0.rto_ge (hwf_ft.una_le_next.trans hwf_ft.next_le_max)
+        (hrm0.rto_sync ready0.live).1 hsyn rfl)
   obtain ⟨ost, host0, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match
   have host' : owedState (L ++ [queueEv]) = some ost := by
     unfold owedState at host0 ⊢

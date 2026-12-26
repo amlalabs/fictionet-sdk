@@ -342,6 +342,11 @@ theorem rtoAfter_backoff (p : RtoProfile) (a : Agreed) (tr : List (Entry M)) (t 
     simp only [hest, Bool.and_assoc, Bool.and_not_self, Bool.and_false, Bool.false_eq_true,
       ↓reduceIte]
 
+theorem activeOpen_backoff {inc inc' : Inc M} {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool}
+    (log : entries inc'.log = entries inc.log ++ rtoBackoffEntries t cong cr na rep) :
+    activeOpen inc'.log = activeOpen inc.log :=
+  TcpLayerSynExpiry.activeOpen_frame log (by cases cong <;> cases cr <;> cases na <;> cases rep <;> rfl)
+
 open fictionet_layer_tcp TcpProtoSpec.HostCalls in
 /-- After the expiry, the other backoff entries preserve its new deadline. -/
 theorem syn_expiry_backoff {B E : Type} {row next : conn.Conn B E} {inc inc' : Inc M}
@@ -354,9 +359,7 @@ theorem syn_expiry_backoff {B E : Type} {row next : conn.Conn B E} {inc inc' : I
     (rto : (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).rto ≤ next.rtt.rto.val)
     (deadline : next.timers.retransmit.val = min (t + next.rtt.rto.val) seq.FAR.val) :
     TcpLayerSynExpiry.Row next inc' := by
-  have opened := TcpLayerSynExpiry.activeOpen_frame log (by
-    cases cong <;> cases cr <;> cases na <;> cases rep <;> rfl)
-  refine before.extend live connected log agreed opened fun _ past timer => ?_
+  refine before.extend live connected log agreed (activeOpen_backoff log) fun _ past timer => ?_
   rw [agreed, log, rtoAfter_backoff] at rto
   obtain ⟨elapsed, rearmed⟩ := TcpLayerSynExpiry.expire past timer finite due rto (.inr deadline.ge)
   rw [append_backoff_eq]

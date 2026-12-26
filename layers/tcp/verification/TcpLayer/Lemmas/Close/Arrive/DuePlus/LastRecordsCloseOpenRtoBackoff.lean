@@ -559,6 +559,13 @@ theorem lastRecords_close_open_rto_backoff
         record hinv.slot_wf hinv.toRowClauses matched (hst1 ▸ waiting)
       exact (Nat.ne_of_lt hbr.outstanding (congrArg UScalar.val flight.1)).elim)
     (TcpLayerPathRetry.retry_rto_backoff hinv hbr hrun oldRetry)
+    (expiry := .of_not_silent (fun silent => by
+      have log : entries (Inc.appendOwn inc ((rtoEntries inc row row1.congestion clk).map Ev.entry)).log =
+          entries inc.log ++ rtoEntries inc row row1.congestion clk := by
+        rw [appendOwn_entries, entries_map_entry]
+      have opened := activeOpen_backoff log
+      exact hco.ne_synSent (TcpLayerTopRowsInvPlus.synSent_of_silent hco.four shape matched.phase_eq
+        (silent.of_extension log rfl opened))))
 
 section UnifiedDueTick
 

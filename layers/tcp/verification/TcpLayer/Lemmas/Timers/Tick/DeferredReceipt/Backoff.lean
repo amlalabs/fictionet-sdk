@@ -893,6 +893,10 @@ theorem deferred_backoff_branch
       rw [TcpLayerTopFrame.appendOwn_entries, entries_map_entry, hentriesB]
     have hkeep : RecordsInv deviceMtu laws s cs → RecordsInv deviceMtu laws installed cs' := fun hold =>
       TcpLayerTopRowsInvPlus.recordsInv_after hstep hold
+        (expiry := fun before => syn_expiry_backoff before hlive
+          (fun listening => by simp [listening, HasFourTuple] at hft)
+          logEq rfl harmed hret (hrm1.rto_sync (by rw [hwf.state]; exact hft)).1
+          (by rw [hwf.timers_retransmit, hdeadVal, hwf.rtt]))
         (ends := fun _ => .of_four (by rw [hwf.state]; exact hft))
         (retry := fun old => TcpLayerPathRetry.RowRetry.cancelled old hwf.flight
           (congrArg (·.una) hwf.send) (congrArg (·.max) hwf.send) (congrArg (·.fin) hwf.send)
