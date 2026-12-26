@@ -22,8 +22,9 @@ theorem tcp_pull_bounded (mem : memory.Memory M Bf Rn Rw Ow)
   have kept : ∀ e (s1 : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) c,
       (fictionet_layer_tcp.Counted.Tcp.step_clock mem self now).run = ok ((e, s1), c) →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n := fun e s1 c ran =>
-    (Tcp.step_clock_rows mem self now e s1 c ran).symm ▸ hn
+    (fictionet_layer_tcp.Counted.Tcp.step_clock_rows mem self now e s1 c ran).symm ▸ hn
   unfold fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull pullBound
+  simp only [c_bind_ite, c_bind_assoc]
   bound_done
 
 end StackWork.Tcp
