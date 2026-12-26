@@ -33,6 +33,7 @@ structure RouterAdvertisedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink
 `Step.nd (.accept (.ra ...) os)`. -/
 theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    (late_accounted : Late c q.nd s.now.val → q.nd.missedDeadline = true ∨ q.nd.Overdue c s.now.val)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)
     (env : ndwire.Envelope) (rd : ndwire.Read)
@@ -107,7 +108,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         · exact Or.inr (Or.inr ⟨en0, by rw [← hbefore_eq, hb], (hreach_inj en.reach en0.reach (congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hra_eq))).symm⟩)
         · exact Or.inl (hreach_inj en.reach .Stale (by simpa [readEntry, readReach] using congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hra_eq)))
   obtain ⟨_, s1, es1, q1, _, happ_ok, hs1_eq, hs1_noact, hrun1, hkind1, htail1, _, inv1⟩ :=
-    deps.apply6_spec inv_m0 (fun h => hm0.mpr (Or.inr h)) env.source after nd.NO_ACTIONS .No
+    deps.apply6_spec inv_m0 (fun h => hm0.mpr (late_accounted h)) env.source after nd.NO_ACTIONS .No
       (fun _ => ⟨hsrc_nz, hsrc_nm⟩) (fun _ _ _ => hsrc_nlb)
       (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq]) hafter_existing (fun _ _ _ => rfl)
       (by simp [LinkEffect.no_actions_eq])
@@ -534,7 +535,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   have hov_app0 : Late c q_app0.nd s.now.val → m0 = true := by
     intro hov
     by_cases hd : declined = true
-    · apply hm0.mpr ∘ Or.inr
+    · apply hm0.mpr ∘ late_accounted
       simpa [q_app0, _root_.Link.Calls.NdState.observe, hd, Late,
         _root_.Link.Calls.NdState.test] using hov
     by_cases hm0t : m0 = true
@@ -546,7 +547,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         | false => rfl
         | true => rw [hm0_mono h] at hm0f; cases hm0f
       have hq_nod : ¬ Late c q.nd s.now.val := fun h => by
-        have ht : m0 = true := hm0.mpr (Or.inr h); rw [ht] at hm0f; cases hm0f
+        have ht : m0 = true := hm0.mpr (late_accounted h); rw [ht] at hm0f; cases hm0f
       have hov_q : Late c (q.nd.setObservedEntry s.now.val (ip6Of env.source)
           (_root_.Link.Nd.Host.raLearn (_root_.Link.Calls.slla os) (q.nd.cache (ip6Of env.source))) false) s.now.val := by
         simpa [q_app0, hra_eq, _root_.Link.Calls.NdState.observe, hd, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, Late,
@@ -759,10 +760,9 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         · rw [hs4_due, hs4_own,
             hs4_f.keeps.nd_own_len]
           exact inv1_rl.due_bound.2.1
-        · rw [hs4_due, hs4_cache,
-            hs4_f.nd_retrans_ms,
-            hretrans_eq_old]
-          exact inv1_rl.due_bound.2.2.1
+        · rw [hs4_due, hs4_cache]
+          simpa only [nsDueAt_congr hs4_own hs4_f.keeps.nd_own_len
+            (hs4_f.nd_retrans_ms.trans hretrans_eq_old)] using inv1_rl.due_bound.2.2.1
         · rw [hs4_due, hs4_f.keeps.nd_routers]
           exact inv1_rl.due_bound.2.2.2
   obtain ⟨s_fin, hs_fin_run, inv_fin⟩ := hs_final_exists
