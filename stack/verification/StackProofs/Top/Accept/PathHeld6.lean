@@ -1,4 +1,3 @@
-import StackProofs.Top.Accept.FinalOpenAssigned6
 import StackProofs.Top.Accept.LinkOctets
 import StackProofs.Top.Accept.RecordHop
 import StackProofs.Top.Accept.RecordHops4
@@ -27,8 +26,9 @@ theorem path_held6 (stood : Stood o s n state m g r) (rest : AtRest state t.val)
     Held s r False t.val ⟨true, natBytes 16 source.val, natBytes 16 destination.val, tos⟩ := by
   have ⟨reached, holds, records⟩ := And.intro stood.with_.reached (And.intro stood.with_.holds stood.with_.records)
   obtain ⟨view, reads⟩ := IpReads.exists StackDriven.ipMem_laws state.ifaceState.stack.ip
-  obtain ⟨st, run, recorded⟩ := reached.record_hop6 reads
+  obtain ⟨st, run, routed, recorded⟩ := reached.record_hop6 reads
   obtain ⟨own, hops⟩ := recorded source
+  have given := own.trans
   have now_ {P : IpEvolvedState → Prop} (here : P st) : IpNow s r P := by
     unfold IpNow ipStart
     rw [holds.ip, records.ipLog]
@@ -45,7 +45,8 @@ theorem path_held6 (stood : Stood o s n state m g r) (rest : AtRest state t.val)
       refine .waits ⟨natBytes 16 address.val, now_ hop, ?_⟩
       obtain ⟨ethernet, asks⟩ := (waits view address reads held next).resolve_right stood.link.over
       rw [sixteen_octets]
-      exact (still_asked6 stood rest small ethernet asks).resolve_left (reached.assigned6 reads held)
+      obtain ⟨_, own, _, is⟩ := (stood.assigned (reached.lower.medium.symm.trans ethernet)).of_own6 reached routed (given held)
+      exact (still_asked6 stood rest small ethernet asks).resolve_left fun none_ => none_ _ own is
 
 #print axioms path_held6
 

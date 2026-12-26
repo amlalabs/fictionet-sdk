@@ -7,9 +7,8 @@ import TcpLayer.Top.Wake.PutOff
 
 NOT PROVED. Each lemma is one field of `NothingLeft` with no frame refused, or what a field rests on, for a stack that
 stands and is at rest at the time `clock` (`AtRest`). `nothing_left_at_rest` reads them, and from it come `PollDoes.left`
-and `WakesFor.now`. The field `answers` is proved (`answers_at_rest`). `syns` rests on the lemmas of `FinalOpenSyns` and on
-`PublicReached.assigned6`, `stream` and `connections` on that one, and `messages` on the lemmas of `FinalOpenMessages`.
-Nothing else is in this file. What each waits for:
+and `WakesFor.now`. The field `answers` is proved (`answers_at_rest`). `stream` and `connections` are proved. `syns` rests on the lemmas
+of `FinalOpenSyns`, and `messages` on the lemmas of `FinalOpenMessages`. Nothing else is in this file. What each waits for:
 
 * `reset_put_off_held6`: the paths over IPv6, as `put_off_held6` does. Over IPv4 the first reset put off is held
   (`Stood.reset_held4`). `resets_at_rest` reads `reset_put_off_held`, which joins the two.

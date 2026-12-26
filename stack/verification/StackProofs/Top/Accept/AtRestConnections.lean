@@ -12,9 +12,7 @@ import TcpLayer.Top.Calls.OpenWindowSizes
 
 `connections_at_rest`: the field `connections` of `NothingLeft` with no frame refused, in a stack that stood between two calls.
 A SYN,ACK, text or a FIN that may go before TCP's wake was put off by the layer below, or it waits for the timestamp clock or
-for the hold after an ECN-Echo.
-
-NOT PROVED: `PublicReached.assigned6`, which `put_off_held` reads. -/
+for the hold after an ECN-Echo. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

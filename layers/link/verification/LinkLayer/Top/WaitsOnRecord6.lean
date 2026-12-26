@@ -1,6 +1,7 @@
 import LinkLayer.Top.Form.DisabledV6.Clock
 import LinkLayer.Top.LookupKeepsPlace
 import LinkLayer.Top.NotCooling
+import LinkLayer.Top.StateReads
 import LinkLayer.Top.StillAsks6
 
 /-! # What the rules' record shows of an IPv6 hop that Link still asks for
@@ -19,7 +20,7 @@ namespace LinkLayerTop
 
 /-- No IPv6 address of the host is assigned. -/
 def NoneAssigned6 (link : ArrayLink) : Prop :=
-  ∀ i < link.nd.own_len.val, ∀ own, link.nd.own.val[i]? = some own → own.state ≠ .Assigned
+  ∀ own ∈ givenOwn link, own.state ≠ .Assigned
 
 /-- The rules' state at a hop `a` that Link still asks for at `now`. -/
 def WaitRecorded6 (n : _root_.Link.Calls.NdState) (a : _root_.Link.Nd.Ip6) (now : Nat) : Prop :=
@@ -43,9 +44,8 @@ private theorem recorded (inv : StateInv c s q) (early : t.val < s.due.val) (kno
     NoneAssigned6 s ∨ WaitRecorded6 q.nd (ip6Of address) t.val := by
   cases source : noSource s.nd with
   | true =>
-    refine .inl fun i inside own read is => ?_
-    have := (sourceIn_eq_zero inv.own_used).mp (of_decide_eq_true source) own
-      (List.mem_of_getElem? ((List.getElem?_take_of_lt inside).trans read))
+    refine .inl fun own given is => ?_
+    have := (sourceIn_eq_zero inv.own_used).mp (of_decide_eq_true source) own given
     simp [isAssigned, is] at this
   | false =>
   refine .inr ?_
@@ -92,7 +92,7 @@ theorem _root_.LinkLayerForm.DisabledV6EthClockRel.none_assigned6 {target : U64}
     (rel : DisabledV6EthClockRel c₀ s target l h) : NoneAssigned6 s := by
   obtain ⟨_, there⟩ := rel.at_target
   have none_ : s.nd.own_len = 0#usize := there.inv.nd_empty.own_len_zero
-  exact fun _ inside => by simp [none_] at inside
+  exact fun _ given => by simp [givenOwn, none_] at given
 
 #print axioms LinkLayerForm.LinkClockRel.wait_recorded6
 #print axioms LinkLayerForm.DisabledV6EthClockRel.none_assigned6
