@@ -201,22 +201,8 @@ theorem resolve4_again_in_time {c : _root_.Link.Calls.Config} {q : _root_.Link.C
     | fresh lacks _ _ => exact absurd lacks has
     | own _ _ =>
       cases tail with
-      | noCredit asRef read settled denied =>
-        rw [mem_nb_ref, ok.injEq] at asRef
-        subst asRef
-        obtain ⟨got, gotRun, gotVal⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec a.neighbours.to_slice idx
-          (by simp only [Slice.length, Array.val_to_slice, nb_len_8]; exact inside))
-        obtain rfl := Library.ok_inj (gotRun.symm.trans read)
-        simp only [Array.val_to_slice] at gotVal
-        rw [List.getElem?_eq_getElem (by rw [nb_len_8]; exact inside)] at here
-        obtain rfl := gotVal.trans (Option.some.inj here)
-        have idle : isPendingArp got = false := by
-          unfold pendingAt at settled
-          rw [ite_eq_right has] at settled
-          unfold isPendingArp
-          cases kept : got.kept <;> simp_all
-        exact .inl (denied_resolution_has_upward_work (ipv6 := false) inv.owed_up_len_le
-          (pending_arp_count_lt_of_available_slot row idle) denied)
+      | noCredit _ _ _ denied =>
+        exact .inl (denied_resolution_has_upward_work (ipv6 := false) inv.owed_up_len_le denied)
       | @write rows rowsMut before n' back put used1 ready s1 _ asRef read _ _ forget asMut write readyAt ask =>
         right
         refine ⟨n, row, alike, last, own, le, ?_⟩

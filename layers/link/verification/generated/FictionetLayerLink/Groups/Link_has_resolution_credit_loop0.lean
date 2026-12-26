@@ -100,16 +100,9 @@ def Link.has_resolution_credit
     if (¬ ipv6) && (ipv6_pending = 0#usize)
     then ok 1#usize
     else ok 0#usize
-  let i := Slice.len neighbours
-  let i1 := Slice.len cache
-  let credits ← i + i1
-  let i2 ← pending1 + reserve
-  if i2 < credits
-  then
-    let i3 ← self.owed_up_len + pending1
-    let i4 ← i3 + reserve
-    let i5 ← Link.up_capacity memoryMemoryInst self
-    ok (i4 < i5)
-  else ok false
+  let i ← self.owed_up_len + pending1
+  let i1 ← i + reserve
+  let i2 ← Link.up_capacity memoryMemoryInst self
+  ok (i1 < i2)
 
 end fictionet_layer_link

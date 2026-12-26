@@ -274,11 +274,11 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
     rw [credit, ok.injEq, decide_eq_false_iff_not] at credit_run
     refine (credit_run ?_).elim
     rw [pending, quiet]
-    exact ⟨by simp; omega, by simp; omega⟩
+    simp
+    omega
   | true =>
     have hcredit : s.owed_up_len.val < 32 := by
       rw [credit, ok.injEq, decide_eq_true_eq] at credit_run
-      have := credit_run.2
       omega
     have allowed : LinkEffect.Resolve6Allowed Mem s address 8#usize :=
       ⟨wanted, ⟨asrc, hasrc, has0⟩, credit_run⟩

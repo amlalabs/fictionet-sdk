@@ -527,7 +527,6 @@ theorem resolve6_now_stays_or_active {c : _root_.Link.Calls.Config}
     have hup : s.owed_up_len.val < 32 := by
       have credit := allowed.credit
       rw [has_resolution_credit_spec s true inv.owed_up_len_le, ok.injEq, decide_eq_true_eq] at credit
-      have := credit.2
       omega
     rw [claim_of_spec s addr .Multicast, ok.injEq] at claimOf; subst claimOf
     obtain ⟨_, victim_post⟩ := victim_spec s.nd (apply6ClaimVal s addr .Multicast)
