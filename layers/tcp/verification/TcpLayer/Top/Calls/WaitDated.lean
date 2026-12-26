@@ -53,7 +53,8 @@ private theorem dated_of_event {c : CallsEv Msg} (resets : OwedResets [c])
     simp only [toHostLog, subLog] at inside ordered
     first
       | cases inside
-      | (split at inside <;> simp_all [Ev.time, Entry.time, CallsEv.time] <;> grind [StartsWait, Entry.time])
+      | (split at inside <;> simp_all [Ev.time, Entry.time, CallsEv.time]
+         grind [StartsWait, Entry.time])
 
 theorem wait_dated (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {before more : List TcpSettleEv}
     (split : l = before ++ more) (inside : x ∈ subLog nm (toHostLog (project more))) (is : x.ev = .entry e)

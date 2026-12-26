@@ -59,6 +59,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.SentColdCore
 import TcpLayer.Lemmas.Timers.Row.TwLive.PrepareRowTwLive
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.RowUnsent.Cond.SentCorePreservedUnsentAfterSent
+import TcpLayer.Lemmas.Timers.RowUnsent.LossesDue
 import TcpLayer.Lemmas.Timers.Send.Endpoint.EndpointTraceUntimedAndNoPendingSnocSent
 import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
@@ -169,6 +170,7 @@ structure PlainOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws me
   live' : row'.state ≠ .Closed
   pathMss : row'.send_cold.path_mss = row.send_cold.path_mss
   congMss : row'.congestion.mss = row.congestion.mss
+  short : TcpLayerTopTimersRowUnsentCond.ShortSyn tx
 
 /-- The plain step of `Layer.unsent` on a chosen row, but the calls kept. -/
 theorem plain_unsent_core
@@ -879,6 +881,9 @@ theorem plain_unsent_core
     { reads := hR', rows := hRows'', records := hRec'', notBefore := hNB'', due := hDue''
       clock := hClk'', queue := hQ'', step := hStep, matched := hrm', owns := howned
       proto := hproto_ext, core := hcore, live := hlive0, live' := hlive'
-      pathMss := hpm_eq, congMss := hcm_eq }⟩
+      pathMss := hpm_eq, congMss := hcm_eq
+      short := fun syn => by
+        have := chosen_syn_short C (hsyn.symm.trans syn)
+        simpa [tx, tcpOcts] using hout'_len.trans_le this }⟩
 
 end TcpLayerTopAssemblyDischarges

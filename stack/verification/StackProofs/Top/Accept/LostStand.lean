@@ -5,8 +5,8 @@ import StackProofs.Top.Glue.PollSegmentsPlaced
 /-! # A segment lost below was lost for a hop that did not answer
 
 `LostPlaced s r`: each segment that TCP's record has as lost for a local network error is a SEND that IP's record has as
-refused for a next hop, and over IPv4 the lookup of that hop had failed. It stands before the first call, and every call
-keeps it (`CallRan.lostPlaced`). -/
+refused for a next hop, and over IPv4 the lookup of that hop had failed. One refused for its size over IPv4 has more than
+48 octets, and none is refused for a neighbor that did not answer. It stands before the first call, and every call keeps it (`CallRan.lostPlaced`). -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopJoin (project)
@@ -30,12 +30,22 @@ theorem LookupLost.more {s : Settings} {log : List LinkEvent} {hop : List UInt8}
     obtain ⟨_, runs, step⟩ := _root_.Link.Calls.Logs.runs_last runs
     exact (ih _ runs).step step
 
-/-- Each segment that TCP has as lost is a SEND that IP has as refused, over IPv4 for a hop whose lookup failed. -/
-def LostPlaced (s : Settings) (r : Records) : Prop :=
-  ∀ nm pair tx more, .unsentSeg nm pair tx more (.refused .localNetwork) true ∈ project r.tcpLog →
-    ∃ hop, IpRefused s.ip r.ipLog pair hop ∧ ((∃ a, pair.remoteSocket.address = .v4 a) → LookupLost s r.linkLog hop)
+/-- What the records say of a segment that TCP has as refused below. -/
+structure LostPlaced (s : Settings) (r : Records) : Prop where
+  /-- One lost for a local network error is a SEND that IP has as refused, over IPv4 for a hop whose lookup failed. -/
+  away : ∀ nm pair tx more, .unsentSeg nm pair tx more (.refused .localNetwork) true ∈ project r.tcpLog →
+    ∃ hop, IpRefused s.ip r.ipLog .localNetwork pair hop ∧
+      ((∃ a, pair.remoteSocket.address = .v4 a) → LookupLost s r.linkLog hop)
+  /-- One refused for its size over IPv4 would not have fitted the least MTU, 68 octets with the header. -/
+  large : ∀ e ∈ project r.tcpLog, ∀ pair tx, TooLarge pair tx e → (∃ a, pair.remoteSocket.address = .v4 a) →
+    48 < tx.bytes.length
+  /-- None was refused for a neighbor that did not answer: Link reports that by itself. -/
+  reached : ∀ nm pair tx more why lost, .unsentSeg nm pair tx more why lost ∈ project r.tcpLog →
+    IpRefusal.below (Message := fictionet_interface_datagrams.IcmpMessage) why ≠ .sendError .addressUnreachable6
 
-theorem LostPlaced.start (s : Settings) : LostPlaced s {} := fun _ _ _ _ here => (List.not_mem_nil here).elim
+theorem LostPlaced.start (s : Settings) : LostPlaced s {} :=
+  ⟨fun _ _ _ _ here => (List.not_mem_nil here).elim, fun _ here => (List.not_mem_nil here).elim,
+    fun _ _ _ _ _ _ here => (List.not_mem_nil here).elim⟩
 
 #print axioms LookupLost.more
 

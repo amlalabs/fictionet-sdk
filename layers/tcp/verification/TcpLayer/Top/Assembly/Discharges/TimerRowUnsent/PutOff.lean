@@ -19,7 +19,7 @@ open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 open TcpLayerTopRowsInvPlusPrepare (deferred_slot refused_kept timerRowDeferred_plus timerRuns_put_off)
 open TcpLayerTopTimersRowEmit (ChosenRow emitIsnChosenAt)
 open TcpLayerTopTimersRowEmitInputs (emitSendLocal)
-open TcpLayerTopTimersRowUnsentCond (LossesDue RefusalTold)
+open TcpLayerTopTimersRowUnsentCond (LossDue LossesDue RefusalTold)
 
 set_option autoImplicit false
 
@@ -73,6 +73,6 @@ theorem put_off_step {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h :
   exact ⟨s'', _ ++ [_], (TcpEffect.Tcp.layer_unsent_puts_off waits).trans run,
     List.append_assoc _ _ _ ▸ kept, fun e member => (List.mem_append.mp member).elim (atTime e) (atRefusal e),
     fun recoverable => List.append_assoc _ _ _ ▸ onRefusal (onTime recoverable), ⟨row, slot, .inl ⟨_, slot', wait⟩⟩,
-    due.append (by simp [LossesDue])⟩
+    due.append (by simp [LossesDue, LossDue])⟩
 
 end TcpLayerTopAssemblyDischarges

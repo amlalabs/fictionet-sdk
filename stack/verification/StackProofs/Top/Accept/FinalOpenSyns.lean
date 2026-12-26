@@ -5,7 +5,7 @@ import StackProofs.Top.Accept.FinalStands
 
 NOT PROVED. `syn_gone_at_rest` and `syn_again_at_rest` read these lemmas; nothing else is in this file.
 
-* `held_syn`: over IPv4, that only a hop without an answer loses a SYN; over IPv6 that is not settled.
+* `held_syn6`: why a SYN was held back over IPv6. `held_syn4` is the same over IPv4, and proved.
 * `again_due`: what TCP's record says of the timer of the SYN that went last.
 * `waiting_hop6_asked`: false of the code while Link lets a message wait for an IPv6 hop and asks nothing. -/
 
@@ -21,16 +21,13 @@ open StackGlue.Poll StackAccept
 variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program} {r : Records}
   {clock : Int} {d : Dial}
 
-/-- A SYN of a dial that TCP has as sent and held back was lost for a local network error over IPv4 (then `lost_hop`
-says why), or there is another cause. -/
-theorem held_syn (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
-    {tx : Tx} (syn : tx.seg.isSyn = true) (held : ConnectionNow codeOffsets s r d.nm fun _ log =>
+/-- Over IPv6, a dial of which TCP has a SYN as sent, and every SYN as held back, has a cause for it. -/
+theorem held_syn6 (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
+    {a : Std.Array U8 16#usize} (six : d.remote.address = .V6 a) {tx : Tx} (syn : tx.seg.isSyn = true)
+    (held : ConnectionNow codeOffsets s r d.nm fun _ log =>
       ended (proj (entries log)) = false ∧ tx ∈ txs (proj (entries log)) ∧
         ∀ tx ∈ txs (proj (entries log)), tx.seg.isSyn = true → Withheld (tcpNameId d.nm) d.toFlow.pair tx r.tcpLog) :
-    (∃ a more, d.remote.address = .V4 a ∧
-      .unsentSeg (tcpNameId d.nm) d.toFlow.pair tx more (.refused .localNetwork) true ∈
-        TcpLayerTopJoin.project r.tcpLog) ∨
-      NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := sorry
+    NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := sorry
 
 theorem again_due (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
     (bare : s.medium = .Ip) (quiet : g.got.length = d.got) (runs : ¬ Over codeOffsets s r d.nm) {last : Int}

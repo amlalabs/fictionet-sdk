@@ -24,7 +24,7 @@ theorem OpenResolutionRel.start {s : Tcp M Bf Rn Rw Ow}
     OpenResolutionRel mem laws config key cookieKey deviceMtu s [] [] :=
   ⟨initial, .start fun i row ⟨_, _, _, read⟩ => (untagged i row read).2,
     _, ResolutionTrace.empty, rfl, WaitersAccounted.empty fun i row ⟨_, _, _, read⟩ =>
-      (untagged i row read).1, .nil, .nil⟩
+      (untagged i row read).1, .nil, nofun⟩
 
 variable {settled : Nat → Nat → Prop}
 

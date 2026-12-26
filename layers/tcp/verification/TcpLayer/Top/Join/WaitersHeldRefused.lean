@@ -75,7 +75,7 @@ theorem refused_told (lasting : Lasting settled) {s prepared : Tcp M Bf Rn Rw Ow
     · obtain ⟨-, -, unsent, -⟩ :=
         TcpLayerTopRowsInvPlusPrepare.resetAfterPrepare_plus now hd before read chosen kept.1
       obtain ⟨next, es', run, after, atTime, onTime, due⟩ := unsent why
-      exact ⟨next, es', ⟨run, after, atTime, onTime⟩, fun _ row => nomatch chosen.symm.trans row, due⟩
+      exact ⟨next, es', ⟨run, after, atTime, onTime⟩, fun _ row => (nomatch chosen.symm.trans row), due⟩
     · obtain ⟨next, es', run, after, atTime, onTime, told, due⟩ :=
         TcpLayerTopAssemblyDischarges.timer_row_unsent_told now hd at_ before read chosen kept.1 why
       exact ⟨next, es', ⟨run, after, atTime, onTime⟩,

@@ -48,7 +48,7 @@ theorem lost_hop (stood : Stood codeOffsets s n state m g r) (rest : AtRest stat
     (lost : .unsentSeg (tcpNameId d.nm) d.toFlow.pair tx more (.refused .localNetwork) true ∈ project r.tcpLog) :
     ∃ hop, (∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop) ∧ Unanswered s r 0 hop ∧ RefusedFor s r d hop tx := by
   obtain ⟨hop, ⟨e, there, asked, bytes, tos, above, -, source, destination, down, up⟩, failed⟩ :=
-    stood.lost _ _ _ _ lost
+    stood.lost.away _ _ _ _ lost
   have failed := failed ⟨_, congrArg tcpToAddr four⟩
   have holds := stood.with_.holds
   have reached := stood.with_.reached

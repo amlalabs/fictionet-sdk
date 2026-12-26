@@ -57,7 +57,7 @@ theorem OpenResolutionRelWithSettle.of_rows_step
   obtain ⟨es, after, timed, onTime, names⟩ := step (lasting_settledBefore log) base.1 base.2.1
   exact ⟨_, step_on_clock kept base
     (base.of_ordinary ⟨after, names⟩ quiet (·.of_waiterKept (.of_taken rows)) (·.of_taken · rows)
-      (.of_crossed rfl base.1.kept after.kept fun why here => (whole why here).elim)) timed onTime⟩
+      (.of_crossed rfl base.1.kept after.kept whole)) timed onTime⟩
 
 /-- A step of the rows that the base history reads as one call of the application at the time `now`, which sends nothing. -/
 theorem OpenResolutionRelWithSettle.of_in_place

@@ -56,7 +56,7 @@ open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
-open TcpLayerTopTimersRowUnsentCond (LossesDue)
+open TcpLayerTopTimersRowUnsentCond (LossDue LossesDue)
 
 set_option autoImplicit false
 
@@ -346,7 +346,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       exact TcpLayerTopRecoverable.onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows_cs hsame
         hclk_le (by change s_tk.clock.val ≤ (effNow s now).val; rw [f2]) hKept'.allowed.2.2.2.2.1
     exact ⟨{ s_tk with prepared := .Nothing }, [ev], hunsent,
-      TcpTopInvPlus.of_step hRel' hStep hRec, hAt, hOn, by simp [LossesDue, ev]⟩
+      TcpTopInvPlus.of_step hRel' hStep hRec, hAt, hOn, by simp [LossesDue, LossDue, ev]⟩
   | conn src' dst' tx more =>
     have hsrc' := hmatch.source
     have hdst' := hmatch.destination
@@ -418,7 +418,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       exact TcpLayerTopRecoverable.onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows_cs hsame
         hclk_le (by change s_tk.clock.val ≤ (effNow s now).val; rw [f2]) hKept'.allowed.2.2.2.2.1
     exact ⟨{ s_tk with prepared := .Nothing }, [ev], hunsent,
-      TcpTopInvPlus.of_step hRel' hStep hRec, hAt, hOn, by simp [LossesDue, ev]⟩
+      TcpTopInvPlus.of_step hRel' hStep hRec, hAt, hOn, by simp [LossesDue, LossDue, ev]⟩
 
 end ResetLifecycle
 

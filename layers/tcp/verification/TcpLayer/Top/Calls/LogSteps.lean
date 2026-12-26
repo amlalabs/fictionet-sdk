@@ -222,7 +222,7 @@ theorem TcpRel.host_steps (rel : TcpRel mem laws config key cookieKey deviceMtu 
     have names := base.2.1.of_quiet (lasting_settledBefore l) base.1.toRel.kept after.toRel.kept
       after.toRel.only_logged quiet rows.holders
       (base.2.1.opened.of_quiet base.1.toRel.kept after.toRel quiet timed)
-    have both := base.of_rowsKept ⟨after, names⟩ (by cases p <;> rfl) rows
+    have both := base.of_rowsKept ⟨after, names⟩ (by cases p <;> rfl) rows (by cases p <;> simp [pulled])
     dsimp only [tcpTakes] at made
     dsimp only [tcpHostApiWithSettleOn] at run
     rw [made, bind_ok] at run

@@ -15,7 +15,7 @@ open TcpProtoSpec.HostCalls TcpLayerTopInv TcpLayerTopRowsInvPlus
 open Machines Machines.Calls
 open TcpLayerStepClock (effNow)
 
-open TcpLayerTopTimersRowUnsentCond (LossesDue)
+open TcpLayerTopTimersRowUnsentCond (LossDue LossesDue)
 
 set_option autoImplicit false
 
@@ -173,7 +173,7 @@ theorem waiting_v6_extends_resolution_trace
         rw [← List.append_assoc]
         exact (named.opened.of_quiet ready.kept kept.toRel (by simp [tookAbove]) atTime).of_hostless rfl)
     refine ⟨extended, namedAfter, _, ?_, ResolutionHistoryAgrees.of_kept extended, stillAccounted, stillHeld,
-      (lost.append (.of_crossed rfl ready.kept kept.kept (by simp))).append (by simp [LossesDue])⟩
+      (lost.append (.of_crossed rfl ready.kept kept.kept (by simp))).append (by simp [LossesDue, LossDue])⟩
     rw [resolutions_append, resolutions_append, noResolution, List.append_nil]
     exact trace.snoc (fun zero => nonzero (UScalar.eq_of_val_eq zero))
   have timed (record : Option Nat)

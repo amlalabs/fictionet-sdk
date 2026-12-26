@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.RowUnsent.LossesDue
 import RfcFormTcpCalls.PathAndReceive
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Frame.Host.Ordinary
@@ -78,7 +79,8 @@ theorem size_refusal_send_lowered_step
         (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
-      ∃ next, SlotSome mem s'' at_ next ∧ next.incarnation.wait_v6 = row.incarnation.wait_v6 := by
+      (∃ next, SlotSome mem s'' at_ next ∧ next.incarnation.wait_v6 = row.incarnation.wait_v6) ∧
+      TcpLayerTopTimersRowUnsentCond.LossesDue es' := by
   intro m r
   have ⟨cnt, hcnt, hat_lt, hr_at⟩ := hslot
   obtain ⟨o_mut, back, hread_mut, hmut⟩ := laws.rows.1 s'.rows at_
@@ -525,6 +527,9 @@ theorem size_refusal_send_lowered_step
       (fun n present => (TcpLayerTopFrameHost.names_after step n).mp present)
       hPlus''.toRel hR'' hRows''
   exact ⟨s'', es', hunsent, by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime,
-    w, hslot'', by rw [rowShape]⟩
+    ⟨w, hslot'', by rw [rowShape]⟩, fun e here => by
+      obtain rfl | here := List.mem_cons.mp here
+      · trivial
+      · obtain ⟨_, -, rfl⟩ := List.mem_map.mp here; trivial⟩
 
 end TcpLayerSizeRefusal

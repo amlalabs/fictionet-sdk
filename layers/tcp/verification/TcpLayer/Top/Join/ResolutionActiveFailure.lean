@@ -14,7 +14,7 @@ import LayerOnTime
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpProtoSpec.HostCalls TcpLayerTopInv TcpLayerTopRowsInvPlus
 open Machines Machines.Calls
-open TcpLayerTopTimersRowUnsentCond (LossesDue)
+open TcpLayerTopTimersRowUnsentCond (LossDue LossesDue)
 
 set_option autoImplicit false
 
@@ -265,7 +265,7 @@ theorem failed_v6_keeps_open
 /-- The open TCP relation over names settled as `settled` says: the host's invariant, the names
 it gave (`NamesOk`), each native resolution marker beside a local RFC trace that authorizes
 reports for those markers, the marker of every connection that waits by the log
-(`WaitersHeld`), and no segment lost for want of a route (`LossesDue`). -/
+(`WaitersHeld`), and what each lost segment was refused for (`LossesDue`). -/
 def OpenResolutionRelOf (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (settled : Nat → Nat → Prop)
@@ -330,7 +330,7 @@ theorem OpenResolutionRelOf.of_rowsKept
     (whole : ∀ why, .unsent why ∉ crossed := by simp) :
     OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next (log ++ es) (h ++ crossed) :=
   before.of_ordinary after quiet (·.of_rowsKept rows) (·.of_rowsKept · rows)
-    (.of_crossed rfl before.1.kept after.1.kept fun why here => (whole why here).elim)
+    (.of_crossed rfl before.1.kept after.1.kept whole)
 
 theorem OpenResolutionRelOf.onTime {t t' : Nat}
     (after : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s (log ++ es) h)
@@ -361,7 +361,7 @@ theorem OpenResolutionRelOf.failed
   have rows := RowsRel.of_failed laws counted run
   refine ⟨next, names, run, told, kept, named.of_quiet lasting base.kept kept.kept kept.only_logged (by simp [tookAbove])
     (rows.mono fun _ _ _ same => same.1.toHeldAs) (named.opened.of_hostless rfl), _, afterTrace, crossing, written, ?_,
-    lost.append (by simp [LossesDue])⟩
+    lost.append (by simp [LossesDue, LossDue])⟩
   -- The marks that are gone are those of the lookup that failed.
   refine held.of_rel (by simp) rows fun _ old _ _ _ ⟨same, mark⟩ _ => ⟨same.toHeldAs, ?_⟩
   by_cases ended : old.incarnation.wait_v6 = token

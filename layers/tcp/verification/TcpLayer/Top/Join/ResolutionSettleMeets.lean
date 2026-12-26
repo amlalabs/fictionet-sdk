@@ -158,7 +158,7 @@ theorem tcp_settle_keeps_open_resolution
     rw [project_append, project_settleFlush]
     exact ⟨topInv', namesAfter (ev := .settleFlush at_.val t₀ nm) rfl rfl, waits, trace',
       ResolutionHistoryAgrees.of_kept topInv', hwaits', heldAfter (by simp),
-      lost.append (by simp [TcpLayerTopTimersRowUnsentCond.LossesDue])⟩
+      lost.append (by simp [TcpLayerTopTimersRowUnsentCond.LossesDue, TcpLayerTopTimersRowUnsentCond.LossDue])⟩
 
 /-- Ordinary host calls, settlements and report pulls keep the open TCP
 resolution relation. -/
