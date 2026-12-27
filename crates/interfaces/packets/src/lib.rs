@@ -239,15 +239,18 @@ pub struct LinkParameters {
 }
 
 /// A packet the link could not send because address resolution for its next
-/// hop failed, `StackBoundary.AddressUnreachable`.
+/// hop ended without an address, `StackBoundary.AddressUnreachable`.
 ///
 /// "The sender MUST return ICMP destination unreachable indications with code
 /// 3 (Address Unreachable) for each packet queued awaiting address
 /// resolution" (RFC 4861 7.2.2).
 #[derive(Clone, Copy, Debug)]
 pub struct AddressUnreachable<B> {
-    /// `nextHop`: the hop whose resolution failed.
+    /// `nextHop`: the hop whose resolution ended.
     pub next_hop: Address,
+    /// Whether the hop did not answer. False when the link ended the
+    /// resolution for a reason of its own, as when it needed the place.
+    pub silent: bool,
     /// `packet`: the packet.
     pub packet: B,
 }

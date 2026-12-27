@@ -549,6 +549,7 @@ fn a_reply_put_off_waits_on_when_another_hop_does_not_resolve() {
 const fn unreachable(next_hop: Address) -> ToIp<&'static [u8]> {
     ToIp::Unreachable(AddressUnreachable {
         next_hop,
+        silent: true,
         packet: &[],
     })
 }

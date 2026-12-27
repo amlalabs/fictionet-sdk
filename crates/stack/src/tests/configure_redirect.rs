@@ -146,7 +146,14 @@ fn on_arrival_net<M: Memory>(h: &Host<M>, gateway: u32) -> bool {
 fn any_ip_ours4<M: Memory>(h: &Host<M>, address: u32) -> bool {
     h.config.any_ip
         && is_unicast4(address)
-        && lookup4(h.routes4.as_ref(), h.routes4_len, address, h.now).is_some_and(|g| h.holds4(g))
+        && lookup4(
+            h.routes4.as_ref(),
+            h.routes4_len,
+            h.default4,
+            address,
+            h.now,
+        )
+        .is_some_and(|g| h.holds4(g))
 }
 
 /// IP's `Host::sends_from4`.

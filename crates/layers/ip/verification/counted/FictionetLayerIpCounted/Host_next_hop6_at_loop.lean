@@ -27,8 +27,8 @@ def Host.next_hop6_at_loop
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
   Clause0_PathMtu6) (c : Config) (i : Std.Usize) (i1 : Std.Usize)
-  (t : Clause0_Routes6) (destination : Std.U128) (now : Std.U64)
-  (addresses : Slice Cidr6) («at» : Std.Usize) :
+  (i2 : Std.Usize) (t : Clause0_Routes6) (destination : Std.U128)
+  (now : Std.U64) (addresses : Slice Cidr6) («at» : Std.Usize) :
   C (Option fictionet_core.addresses.Address)
   := counted_do
   if «at» < i
@@ -36,21 +36,21 @@ def Host.next_hop6_at_loop
     _root_.Counted.tick.{0}
     let cidr ← _root_.Counted.lift (Slice.index_usize addresses «at»)
     let mask ← mask6 cidr.prefix
-    let i2 ← _root_.Counted.lift (lift (cidr.address &&& mask))
-    let i3 ← _root_.Counted.lift (lift (destination &&& mask))
-    if i2 = i3
+    let i3 ← _root_.Counted.lift (lift (cidr.address &&& mask))
+    let i4 ← _root_.Counted.lift (lift (destination &&& mask))
+    if i3 = i4
     then let a ← fictionet_core.Counted.addresses.Address.v6 destination
          _root_.Counted.C.pure (some a)
     else
       let at1 ← _root_.Counted.lift («at» + 1#usize)
-      Host.next_hop6_at_loop memoryMemoryInst c i i1 t destination now
+      Host.next_hop6_at_loop memoryMemoryInst c i i1 i2 t destination now
         addresses at1
   else
     if i1 > 0#usize
     then
       let s ←
         _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref t)
-      let o ← routes.lookup6 s i1 destination now
+      let o ← routes.lookup6 s i1 i2 destination now
       match o with
       | none =>
         if c.gateway6 = 0#u128
@@ -103,7 +103,8 @@ def Host.next_hop6_at
           _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
             self.v6)
         Host.next_hop6_at_loop memoryMemoryInst self.config self.v6_len
-          self.routes6_len self.routes6 destination now addresses 0#usize
+          self.routes6_len self.default6 self.routes6 destination now addresses
+          0#usize
 
 theorem Host.next_hop6_at_loop.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -114,16 +115,16 @@ theorem Host.next_hop6_at_loop.up
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
   Clause0_PathMtu6) (c : Config) (i : Std.Usize) (i1 : Std.Usize)
-  (t : Clause0_Routes6) (destination : Std.U128) (now : Std.U64)
-  (addresses : Slice Cidr6) («at» : Std.Usize)  :
-    Up (fictionet_layer_ip.Host.next_hop6_at_loop memoryMemoryInst c i i1 t destination now addresses «at») (Host.next_hop6_at_loop memoryMemoryInst c i i1 t destination now addresses «at») := by
+  (i2 : Std.Usize) (t : Clause0_Routes6) (destination : Std.U128)
+  (now : Std.U64) (addresses : Slice Cidr6) («at» : Std.Usize)  :
+    Up (fictionet_layer_ip.Host.next_hop6_at_loop memoryMemoryInst c i i1 i2 t destination now addresses «at») (Host.next_hop6_at_loop memoryMemoryInst c i i1 i2 t destination now addresses «at») := by
   have := @fictionet_layer_ip.Counted.mask6.up
   have := @fictionet_core.Counted.addresses.Address.v6.up
   have := @fictionet_layer_ip.Counted.routes.lookup6.up
   apply (up_iff_okThen _ _).mpr
   revert «at»
   apply fictionet_layer_ip.Host.next_hop6_at_loop.fixpoint_induct (motive := fun countedF => ∀ «at»,
-    OkThen (countedF «at») (fun countedR => ∃ countedC, (Host.next_hop6_at_loop memoryMemoryInst c i i1 t destination now addresses «at»).run = ok (countedR, countedC)))
+    OkThen (countedF «at») (fun countedR => ∃ countedC, (Host.next_hop6_at_loop memoryMemoryInst c i i1 i2 t destination now addresses «at»).run = ok (countedR, countedC)))
   · repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -143,16 +144,16 @@ theorem Host.next_hop6_at_loop.down
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
   Clause0_PathMtu6) (c : Config) (i : Std.Usize) (i1 : Std.Usize)
-  (t : Clause0_Routes6) (destination : Std.U128) (now : Std.U64)
-  (addresses : Slice Cidr6) («at» : Std.Usize)  :
-    Down (fictionet_layer_ip.Host.next_hop6_at_loop memoryMemoryInst c i i1 t destination now addresses «at») (Host.next_hop6_at_loop memoryMemoryInst c i i1 t destination now addresses «at») := by
+  (i2 : Std.Usize) (t : Clause0_Routes6) (destination : Std.U128)
+  (now : Std.U64) (addresses : Slice Cidr6) («at» : Std.Usize)  :
+    Down (fictionet_layer_ip.Host.next_hop6_at_loop memoryMemoryInst c i i1 i2 t destination now addresses «at») (Host.next_hop6_at_loop memoryMemoryInst c i i1 i2 t destination now addresses «at») := by
   have := @fictionet_layer_ip.Counted.mask6.down
   have := @fictionet_core.Counted.addresses.Address.v6.down
   have := @fictionet_layer_ip.Counted.routes.lookup6.down
   apply (down_iff_okThen _ _).mpr
   revert «at»
   apply Host.next_hop6_at_loop.fixpoint_induct (motive := fun countedG => ∀ «at»,
-    OkThen (countedG «at»).run (fun countedP => fictionet_layer_ip.Host.next_hop6_at_loop memoryMemoryInst c i i1 t destination now addresses «at» = ok countedP.1))
+    OkThen (countedG «at»).run (fun countedP => fictionet_layer_ip.Host.next_hop6_at_loop memoryMemoryInst c i i1 i2 t destination now addresses «at» = ok countedP.1))
   · repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -172,10 +173,10 @@ theorem Host.next_hop6_at_loop.erase
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
   Clause0_PathMtu6) (c : Config) (i : Std.Usize) (i1 : Std.Usize)
-  (t : Clause0_Routes6) (destination : Std.U128) (now : Std.U64)
-  (addresses : Slice Cidr6) («at» : Std.Usize)  :
-    Erases (fictionet_layer_ip.Host.next_hop6_at_loop memoryMemoryInst c i i1 t destination now addresses «at») (Host.next_hop6_at_loop memoryMemoryInst c i i1 t destination now addresses «at») :=
-  Erases.of (Host.next_hop6_at_loop.up memoryMemoryInst c i i1 t destination now addresses «at») (Host.next_hop6_at_loop.down memoryMemoryInst c i i1 t destination now addresses «at»)
+  (i2 : Std.Usize) (t : Clause0_Routes6) (destination : Std.U128)
+  (now : Std.U64) (addresses : Slice Cidr6) («at» : Std.Usize)  :
+    Erases (fictionet_layer_ip.Host.next_hop6_at_loop memoryMemoryInst c i i1 i2 t destination now addresses «at») (Host.next_hop6_at_loop memoryMemoryInst c i i1 i2 t destination now addresses «at») :=
+  Erases.of (Host.next_hop6_at_loop.up memoryMemoryInst c i i1 i2 t destination now addresses «at») (Host.next_hop6_at_loop.down memoryMemoryInst c i i1 i2 t destination now addresses «at»)
 
 theorem Host.next_hop6_at.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

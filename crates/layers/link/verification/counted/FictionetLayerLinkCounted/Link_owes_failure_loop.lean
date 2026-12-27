@@ -27,23 +27,30 @@ def Link.owes_failure_loop
     let «at» ← ring_at i k i2
     let ou ← _root_.Counted.lift (Slice.index_usize owed «at»)
     let same ←
-      match ou with
-      | OwedUp.Address _ => _root_.Counted.C.pure false
-      | OwedUp.Parameters _ => _root_.Counted.C.pure false
-      | OwedUp.Unreachable failed =>
-        match hop with
-        | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure false
-        | fictionet_core.addresses.Address.V6 a =>
-          counted_do
-          let i3 ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
-          _root_.Counted.C.pure (decide (failed = i3))
-      | OwedUp.Unreachable4 failed =>
-        match hop with
-        | fictionet_core.addresses.Address.V4 a =>
+      match hop with
+      | fictionet_core.addresses.Address.V4 a =>
+        match ou with
+        | OwedUp.Address _ => _root_.Counted.C.pure false
+        | OwedUp.Parameters _ => _root_.Counted.C.pure false
+        | OwedUp.Unreachable _ => _root_.Counted.C.pure false
+        | OwedUp.GivenUp _ => _root_.Counted.C.pure false
+        | OwedUp.Unreachable4 failed =>
           counted_do
           let i3 ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes a))
           _root_.Counted.C.pure (decide (failed = i3))
-        | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure false
+      | fictionet_core.addresses.Address.V6 a =>
+        match ou with
+        | OwedUp.Address _ => _root_.Counted.C.pure false
+        | OwedUp.Parameters _ => _root_.Counted.C.pure false
+        | OwedUp.Unreachable failed =>
+          counted_do
+          let i3 ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
+          _root_.Counted.C.pure (decide (failed = i3))
+        | OwedUp.GivenUp failed =>
+          counted_do
+          let i3 ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
+          _root_.Counted.C.pure (decide (failed = i3))
+        | OwedUp.Unreachable4 _ => _root_.Counted.C.pure false
     if same
     then _root_.Counted.C.pure true
     else let k1 ← _root_.Counted.lift (k + 1#usize)

@@ -48,7 +48,8 @@ def v6.Host.any_ip_ours6
       let s ←
         memoryMemoryInst.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref
           self.routes6
-      let o ← routes.lookup6 s self.routes6_len destination self.now
+      let o ←
+        routes.lookup6 s self.routes6_len self.default6 destination self.now
       match o with
       | none => ok false
       | some gw => v6.Host.own6 memoryMemoryInst self gw

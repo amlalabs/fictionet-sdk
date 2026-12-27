@@ -40,29 +40,29 @@ def Host.next_hop6_at_loop
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
   Clause0_PathMtu6) (c : Config) (i : Std.Usize) (i1 : Std.Usize)
-  (t : Clause0_Routes6) (destination : Std.U128) (now : Std.U64)
-  (addresses : Slice Cidr6) («at» : Std.Usize) :
+  (i2 : Std.Usize) (t : Clause0_Routes6) (destination : Std.U128)
+  (now : Std.U64) (addresses : Slice Cidr6) («at» : Std.Usize) :
   Result (Option fictionet_core.addresses.Address)
   := do
   if «at» < i
   then
     let cidr ← Slice.index_usize addresses «at»
     let mask ← mask6 cidr.prefix
-    let i2 ← lift (cidr.address &&& mask)
-    let i3 ← lift (destination &&& mask)
-    if i2 = i3
+    let i3 ← lift (cidr.address &&& mask)
+    let i4 ← lift (destination &&& mask)
+    if i3 = i4
     then let a ← fictionet_core.addresses.Address.v6 destination
          ok (some a)
     else
       let at1 ← «at» + 1#usize
-      Host.next_hop6_at_loop memoryMemoryInst c i i1 t destination now
+      Host.next_hop6_at_loop memoryMemoryInst c i i1 i2 t destination now
         addresses at1
   else
     if i1 > 0#usize
     then
       let s ←
         memoryMemoryInst.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref t
-      let o ← routes.lookup6 s i1 destination now
+      let o ← routes.lookup6 s i1 i2 destination now
       match o with
       | none =>
         if c.gateway6 = 0#u128
@@ -117,6 +117,7 @@ def Host.next_hop6_at
           memoryMemoryInst.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
             self.v6
         Host.next_hop6_at_loop memoryMemoryInst self.config self.v6_len
-          self.routes6_len self.routes6 destination now addresses 0#usize
+          self.routes6_len self.default6 self.routes6 destination now addresses
+          0#usize
 
 end fictionet_layer_ip

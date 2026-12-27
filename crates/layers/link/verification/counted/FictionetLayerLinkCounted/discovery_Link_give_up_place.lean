@@ -41,7 +41,7 @@ def discovery.Link.give_up_place
   if b && (¬ evicted.failed)
   then
     let i ← Link.up_capacity memoryMemoryInst self
-    Link.queue_up memoryMemoryInst self (OwedUp.Unreachable evicted.address) i
+    Link.queue_up memoryMemoryInst self (OwedUp.GivenUp evicted.address) i
   else _root_.Counted.C.pure (true, self)
 
 theorem discovery.Link.give_up_place.up

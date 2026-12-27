@@ -125,6 +125,8 @@ def Host.new
       payload_max := p,
       routes4_len := 0#usize,
       routes6_len := 0#usize,
+      default4 := 0#usize,
+      default6 := 0#usize,
       now := 0#u64,
       last4_until := core.num.U64.MAX,
       last6_until := core.num.U64.MAX,

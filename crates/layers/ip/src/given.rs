@@ -235,15 +235,38 @@ impl GivenRoutes {
         &self.view[..len]
     }
 
+    /// How many default routes of the IP version of `like` go through a router
+    /// other than one of `own`'s addresses.
+    fn default_routers(&self, own: &GivenAddrs, like: Address) -> usize {
+        let list = self.as_slice();
+        let mut count = 0;
+        let mut i = 0;
+        while i < list.len() {
+            let route = list[i];
+            let same = matches!(
+                (route.cidr.address(), route.via_router, like),
+                (Address::V4(_), Address::V4(_), Address::V4(_))
+                    | (Address::V6(_), Address::V6(_), Address::V6(_))
+            );
+            if same & (route.cidr.length() == 0) & !own.holds(route.via_router) {
+                count += 1;
+            }
+            i += 1;
+        }
+        count
+    }
+
     /// What IP routes by, for a host holding `own`. A default route that
     /// never expires and goes through a router other than one of `own`'s
-    /// addresses is IP's default gateway (the first of each family); every
-    /// other route goes in IP's table of static routes, which IP searches
-    /// by longest prefix, and which `any_ip` reads for routes that point at
-    /// the host's own addresses. A route of one family through a router of
-    /// the other is left out. Expiry is IP's, in whole milliseconds: a
-    /// route kept through the microsecond `expires_at` is kept through its
-    /// millisecond.
+    /// addresses is IP's default gateway, if it is the only default route
+    /// of its family through such a router; every other route goes in IP's
+    /// table of static routes, which IP searches by longest prefix, and
+    /// which `any_ip` reads for routes that point at the host's own
+    /// addresses. So of several default routes IP uses the first, and the
+    /// next when that one's router fails. A route of one family through a
+    /// router of the other is left out. Expiry is IP's, in whole
+    /// milliseconds: a route kept through the microsecond `expires_at` is
+    /// kept through its millisecond.
     #[must_use]
     pub fn routing(&self, own: &GivenAddrs) -> Routing {
         let mut routing = Routing::NONE;
@@ -256,10 +279,13 @@ impl GivenRoutes {
                 Some(t) => micros_to_ms(t).saturating_add(1),
                 None => u64::MAX,
             };
-            let gateway = !held & route.expires_at.is_none();
+            let gateway = !held
+                & route.expires_at.is_none()
+                & (route.cidr.length() == 0)
+                & (self.default_routers(own, route.via_router) == 1);
             match (route.cidr.address(), route.via_router) {
                 (Address::V4(prefix), Address::V4(via)) => {
-                    if gateway & (route.cidr.length() == 0) & (routing.gateway4 == 0) {
+                    if gateway {
                         routing.gateway4 = u32::from_be_bytes(via);
                     } else if routing.routes4_len < IFACE_MAX_ROUTE_COUNT {
                         routing.routes4[routing.routes4_len] = Route4 {
@@ -272,7 +298,7 @@ impl GivenRoutes {
                     }
                 }
                 (Address::V6(prefix), Address::V6(via)) => {
-                    if gateway & (route.cidr.length() == 0) & (routing.gateway6 == 0) {
+                    if gateway {
                         routing.gateway6 = u128::from_be_bytes(via);
                     } else if routing.routes6_len < IFACE_MAX_ROUTE_COUNT {
                         routing.routes6[routing.routes6_len] = Route6 {

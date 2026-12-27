@@ -22,6 +22,7 @@ public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.Ip_address6_loop0
 public import FictionetLayerIp.Groups.Ip_router6
 public import FictionetLayerIp.Groups.Ip_unreachable
+public import FictionetLayerIp.Groups.Ip_pass_default
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerHoldsOptionRefused_release
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_lower_progress
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
@@ -102,9 +103,16 @@ def
   | fictionet_interface_packets.ToIp.Unreachable au =>
     let self1 ← Ip.unreachable memoryMemoryInst self au.next_hop
     let self2 ←
+      if au.silent
+      then
+        do
+        let h ← Host.set_now memoryMemoryInst self1.host now1
+        Ip.pass_default memoryMemoryInst { self1 with host := h } au.next_hop
+      else ok self1
+    let self3 ←
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
-        memoryMemoryInst self1
-    ok (fictionet_core.layer.Arrival.Done, self2)
+        memoryMemoryInst self2
+    ok (fictionet_core.layer.Arrival.Done, self3)
   | fictionet_interface_packets.ToIp.Parameters l =>
     let h ← Host.link_parameters memoryMemoryInst self.host l
     let self1 ←

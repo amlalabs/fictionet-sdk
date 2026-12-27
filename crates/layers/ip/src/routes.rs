@@ -77,9 +77,16 @@ pub const fn is_unicast6(address: u128) -> bool {
 ///
 /// Scans the first `len` entries of `table`, ignoring expired entries
 /// (`expires_at <= now`), invalid prefix lengths (`> 32`), and zero gateways
-/// (RFC 1812 section 5.2.4.3, RFC 4632 section 5.1).
+/// (RFC 1812 section 5.2.4.3, RFC 4632 section 5.1). Of several default
+/// routes it takes the one in use ([`default4`]).
 #[must_use]
-pub const fn lookup4(table: &[Route4], len: usize, destination: u32, now: u64) -> Option<u32> {
+pub const fn lookup4(
+    table: &[Route4],
+    len: usize,
+    from: usize,
+    destination: u32,
+    now: u64,
+) -> Option<u32> {
     let limit = if len < table.len() { len } else { table.len() };
     let mut found = false;
     let mut best_len: u8 = 0;
@@ -97,6 +104,9 @@ pub const fn lookup4(table: &[Route4], len: usize, destination: u32, now: u64) -
         }
         at += 1;
     }
+    if found & (best_len == 0) {
+        return Some(table[default4(table, len, from, now)].gateway);
+    }
     if found { Some(best_gw) } else { None }
 }
 
@@ -104,9 +114,16 @@ pub const fn lookup4(table: &[Route4], len: usize, destination: u32, now: u64) -
 ///
 /// Scans the first `len` entries of `table`, ignoring expired entries
 /// (`expires_at <= now`), invalid prefix lengths (`> 128`), and zero gateways
-/// (RFC 4632 section 5.1).
+/// (RFC 4632 section 5.1). Of several default routes it takes the one in use
+/// ([`default6`]).
 #[must_use]
-pub const fn lookup6(table: &[Route6], len: usize, destination: u128, now: u64) -> Option<u128> {
+pub const fn lookup6(
+    table: &[Route6],
+    len: usize,
+    from: usize,
+    destination: u128,
+    now: u64,
+) -> Option<u128> {
     let limit = if len < table.len() { len } else { table.len() };
     let mut found = false;
     let mut best_len: u8 = 0;
@@ -124,7 +141,90 @@ pub const fn lookup6(table: &[Route6], len: usize, destination: u128, now: u64) 
         }
         at += 1;
     }
+    if found & (best_len == 0) {
+        return Some(table[default6(table, len, from, now)].gateway);
+    }
     if found { Some(best_gw) } else { None }
+}
+
+/// The place of the default route in use at `now` among the first `len`
+/// entries of `table`: that of the first unexpired one from the place `from`
+/// on, else of the first unexpired one; `len` if there is none.
+#[must_use]
+pub const fn default4(table: &[Route4], len: usize, from: usize, now: u64) -> usize {
+    let limit = if len < table.len() { len } else { table.len() };
+    let mut used = limit;
+    let mut at = 0;
+    while at < limit {
+        let r = table[at];
+        if (r.expires_at > now)
+            & (r.prefix_len == 0)
+            & (r.gateway != 0)
+            & ((used == limit) | ((used < from) & (at >= from)))
+        {
+            used = at;
+        }
+        at += 1;
+    }
+    used
+}
+
+/// Where the choice of a default route begins once `router` did not answer:
+/// behind the default route in use if it goes through `router`, else at
+/// `from` as before.
+#[must_use]
+pub const fn pass_default4(
+    table: &[Route4],
+    len: usize,
+    from: usize,
+    router: u32,
+    now: u64,
+) -> usize {
+    let used = default4(table, len, from, now);
+    if used < len && used < table.len() && table[used].gateway == router {
+        return used + 1;
+    }
+    from
+}
+
+/// The place of the default route in use at `now` among the first `len`
+/// entries of `table`: that of the first unexpired one from the place `from`
+/// on, else of the first unexpired one; `len` if there is none.
+#[must_use]
+pub const fn default6(table: &[Route6], len: usize, from: usize, now: u64) -> usize {
+    let limit = if len < table.len() { len } else { table.len() };
+    let mut used = limit;
+    let mut at = 0;
+    while at < limit {
+        let r = table[at];
+        if (r.expires_at > now)
+            & (r.prefix_len == 0)
+            & (r.gateway != 0)
+            & ((used == limit) | ((used < from) & (at >= from)))
+        {
+            used = at;
+        }
+        at += 1;
+    }
+    used
+}
+
+/// Where the choice of a default route begins once `router` did not answer:
+/// behind the default route in use if it goes through `router`, else at
+/// `from` as before.
+#[must_use]
+pub const fn pass_default6(
+    table: &[Route6],
+    len: usize,
+    from: usize,
+    router: u128,
+    now: u64,
+) -> usize {
+    let used = default6(table, len, from, now);
+    if used < len && used < table.len() && table[used].gateway == router {
+        return used + 1;
+    }
+    from
 }
 
 /// Earliest expiry timestamp strictly after `now` among the first `len` IPv4

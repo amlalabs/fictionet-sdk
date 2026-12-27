@@ -125,6 +125,7 @@ impl<M: Memory> Host<M> {
         let Some(gw) = lookup4(
             self.routes4.as_ref(),
             self.routes4_len,
+            self.default4,
             destination,
             self.now,
         ) else {

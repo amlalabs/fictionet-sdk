@@ -23,6 +23,7 @@ fn ip_chooses_the_gateway_and_the_expiry_of_the_routes() {
     let mut p = Port::default();
     let mut n = net(&mut p, 1, [1; 32], 1, 0);
     let expiring = Route {
+        cidr: Cidr::new(Address::V4([172, 16, 0, 0]), 12).unwrap(),
         expires_at: Some(Instant::from_micros(2_500)),
         ..Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 8))
     };

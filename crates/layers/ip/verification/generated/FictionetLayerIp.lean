@@ -32,6 +32,7 @@ public import FictionetLayerIp.Groups.given_GivenRoutes_NONE
 public import FictionetLayerIp.Groups.routes_is_unicast6
 public import FictionetLayerIp.Groups.given_GivenRoutes_of_loop
 public import FictionetLayerIp.Groups.given_GivenRoutes_as_slice
+public import FictionetLayerIp.Groups.given_GivenRoutes_default_routers_loop
 public import FictionetLayerIp.Groups.given_GivenRoutes_routing_loop
 public import FictionetLayerIp.Groups.icmp_MESSAGE_MAX
 public import FictionetLayerIp.Groups.reasm_SLOTS
@@ -169,6 +170,7 @@ public import FictionetLayerIp.Groups.Host_too_big6
 public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.Host_settle_owed
 public import FictionetLayerIp.Groups.mld_ALL_MLDV2_ROUTERS
+public import FictionetLayerIp.Groups.routes_default6_loop
 public import FictionetLayerIp.Groups.routes_lookup6_loop
 public import FictionetLayerIp.Groups.Host_next_hop6_at_loop
 public import FictionetLayerIp.Groups.v6_Host_own6_loop
@@ -177,6 +179,7 @@ public import FictionetLayerIp.Groups.Host_holds6_loop
 public import FictionetLayerIp.Groups.Host_sends_from6
 public import FictionetLayerIp.Groups.Host_owed_hop6
 public import FictionetLayerIp.Groups.v4_taken
+public import FictionetLayerIp.Groups.routes_default4_loop
 public import FictionetLayerIp.Groups.routes_lookup4_loop
 public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.v4_broadcast4_loop
@@ -340,6 +343,9 @@ public import FictionetLayerIp.Groups.reasm_Reassembly_free
 public import FictionetLayerIp.Groups.Ip_end_slot
 public import FictionetLayerIp.Groups.Ip_expire_loop
 public import FictionetLayerIp.Groups.Ip_unreachable
+public import FictionetLayerIp.Groups.routes_pass_default6
+public import FictionetLayerIp.Groups.routes_pass_default4
+public import FictionetLayerIp.Groups.Ip_pass_default
 public import FictionetLayerIp.Groups.reasm_same_key
 public import FictionetLayerIp.Groups.reasm_Reassembly_find_loop
 public import FictionetLayerIp.Groups.Ip_expire_key

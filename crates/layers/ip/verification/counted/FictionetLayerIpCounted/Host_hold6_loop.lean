@@ -34,13 +34,13 @@ def Host.hold6_loop
     Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
     Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
     Clause0_PathMtu4 Clause0_PathMtu6) × (Std.U32 × Std.U32) × Std.Usize ×
-    Std.Usize × Std.U64 × Std.U64 × Std.U64 × Clause0_Routes4 ×
-    Clause0_Routes6 × Std.U64 × Std.U32 × Std.U32 × Std.U8 × Bool ×
-    Std.U32 × Std.Usize × Std.Usize × (Array Std.U32 8#usize) × (Array
-    Std.U128 8#usize) × Clause0_PathMtu6 × (Std.Usize × Std.Usize) × Bool
-    × Bool × id4.Identifications × Std.U32 × (Array Cidr6 8#usize) ×
-    Std.Usize × (Array Bool 8#usize) × (Array Bool 8#usize) × (Array Bool
-    8#usize) × Std.U128 × Std.U128 × Std.U64 × Acquiring ×
+    Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64 ×
+    Clause0_Routes4 × Clause0_Routes6 × Std.U64 × Std.U32 × Std.U32 ×
+    Std.U8 × Bool × Std.U32 × Std.Usize × Std.Usize × (Array Std.U32
+    8#usize) × (Array Std.U128 8#usize) × Clause0_PathMtu6 × (Std.Usize ×
+    Std.Usize) × Bool × Bool × id4.Identifications × Std.U32 × (Array
+    Cidr6 8#usize) × Std.Usize × (Array Bool 8#usize) × (Array Bool 8#usize)
+    × (Array Bool 8#usize) × Std.U128 × Std.U128 × Std.U64 × Acquiring ×
     Clause0_PathMtu4 × (Std.Usize × Std.Usize) × (Std.Usize × Std.Usize))
   := counted_do
   if «at» < self.six.len
@@ -61,16 +61,16 @@ def Host.hold6_loop
   else
     _root_.Counted.C.pure (self.config, self.v4, self.v4_len, self.v6, self.v6_len, self.last4,
       self.last6, self.limit, self.limit4, self.icmp, self.payload_max,
-      self.routes4_len, self.routes6_len, self.now, self.last4_until,
-      self.last6_until, self.routes4, self.routes6, self.want_wake,
-      self.redirect4_src, self.redirect4_dst, self.redirect4_tos,
-      self.redirect4_set, self.redirect4_gw, self.groups4_len,
-      self.groups6_len, self.groups4, self.groups6, self.pmtu6,
-      self.path_mtu_entries, self.has_pmtu4, self.has_pmtu6, self.ident4,
-      self.link_mtu6, self.six.addresses, self.six.len, self.six.assigned,
-      self.six.deprecated, self.six.refused, self.six.gateway, self.six.router,
-      self.six.changes, self.acquiring4, self.pmtu4, self.address_limits,
-      self.route_limits)
+      self.routes4_len, self.routes6_len, self.default4, self.default6,
+      self.now, self.last4_until, self.last6_until, self.routes4, self.routes6,
+      self.want_wake, self.redirect4_src, self.redirect4_dst,
+      self.redirect4_tos, self.redirect4_set, self.redirect4_gw,
+      self.groups4_len, self.groups6_len, self.groups4, self.groups6,
+      self.pmtu6, self.path_mtu_entries, self.has_pmtu4, self.has_pmtu6,
+      self.ident4, self.link_mtu6, self.six.addresses, self.six.len,
+      self.six.assigned, self.six.deprecated, self.six.refused,
+      self.six.gateway, self.six.router, self.six.changes, self.acquiring4,
+      self.pmtu4, self.address_limits, self.route_limits)
 partial_fixpoint
 
 def Host.hold6
@@ -90,9 +90,9 @@ def Host.hold6
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
-  let (c, t, i, t1, i1, p, t2, l, l1, i2, p1, i3, i4, i5, i6, i7, t3, t4, i8,
-    i9, i10, i11, b, i12, i13, i14, a, a1, t5, p2, b1, b2, i15, i16, a2, i17,
-    a3, a4, a5, i18, i19, i20, a6, t6, p3, p4) ←
+  let (c, t, i, t1, i1, p, t2, l, l1, i2, p1, i3, i4, i5, i6, i7, i8, i9, t3,
+    t4, i10, i11, i12, i13, b, i14, i15, i16, a, a1, t5, p2, b1, b2, i17, i18,
+    a2, i19, a3, a4, a5, i20, i21, i22, a6, t6, p3, p4) ←
     Host.hold6_loop memoryMemoryInst self deprecated 0#usize
   _root_.Counted.C.pure
     {
@@ -109,37 +109,39 @@ def Host.hold6
       payload_max := p1,
       routes4_len := i3,
       routes6_len := i4,
-      now := i5,
-      last4_until := i6,
-      last6_until := i7,
+      default4 := i5,
+      default6 := i6,
+      now := i7,
+      last4_until := i8,
+      last6_until := i9,
       routes4 := t3,
       routes6 := t4,
-      want_wake := i8,
-      redirect4_src := i9,
-      redirect4_dst := i10,
-      redirect4_tos := i11,
+      want_wake := i10,
+      redirect4_src := i11,
+      redirect4_dst := i12,
+      redirect4_tos := i13,
       redirect4_set := b,
-      redirect4_gw := i12,
-      groups4_len := i13,
-      groups6_len := i14,
+      redirect4_gw := i14,
+      groups4_len := i15,
+      groups6_len := i16,
       groups4 := a,
       groups6 := a1,
       pmtu6 := t5,
       path_mtu_entries := p2,
       has_pmtu4 := b1,
       has_pmtu6 := b2,
-      ident4 := i15,
-      link_mtu6 := i16,
+      ident4 := i17,
+      link_mtu6 := i18,
       six :=
         {
           addresses := a2,
-          len := i17,
+          len := i19,
           assigned := a3,
           deprecated := a4,
           refused := a5,
-          gateway := i18,
-          router := i19,
-          changes := i20
+          gateway := i20,
+          router := i21,
+          changes := i22
         },
       acquiring4 := a6,
       pmtu4 := t6,

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.mask4
+public import FictionetLayerIp.Groups.routes_default4_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,7 +29,7 @@ def routes.lookup4_loop
   (table : Slice routes.Route4) (destination : Std.U32) (now : Std.U64)
   (limit : Std.Usize) (found : Bool) (best_len : Std.U8) (best_gw : Std.U32)
   («at» : Std.Usize) :
-  Result (Bool × Std.U32)
+  Result (Bool × Std.U8 × Std.U32)
   := do
   if «at» < limit
   then
@@ -51,25 +52,30 @@ def routes.lookup4_loop
     let at1 ← «at» + 1#usize
     routes.lookup4_loop table destination now limit found1 best_len1 best_gw1
       at1
-  else ok (found, best_gw)
+  else ok (found, best_len, best_gw)
 partial_fixpoint
 
 /-- [fictionet_layer_ip::routes::lookup4]:
     Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 def routes.lookup4
-  (table : Slice routes.Route4) (len : Std.Usize) (destination : Std.U32)
-  (now : Std.U64) :
+  (table : Slice routes.Route4) (len : Std.Usize) («from» : Std.Usize)
+  (destination : Std.U32) (now : Std.U64) :
   Result (Option Std.U32)
   := do
   let i := Slice.len table
   let limit ← if len < i
                 then ok len
                 else ok (Slice.len table)
-  let (found, best_gw) ←
+  let (found, best_len, best_gw) ←
     routes.lookup4_loop table destination now limit false 0#u8 0#u32 0#usize
-  if found
-  then ok (some best_gw)
-  else ok none
+  if found && (best_len = 0#u8)
+  then
+    let i1 ← routes.default4 table len «from» now
+    let r ← Slice.index_usize table i1
+    ok (some r.gateway)
+  else if found
+       then ok (some best_gw)
+       else ok none
 
 end fictionet_layer_ip

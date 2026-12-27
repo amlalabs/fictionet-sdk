@@ -41,7 +41,8 @@ def v4.Host.any_ip_ours4
       let s ←
         _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref
           self.routes4)
-      let o ← routes.lookup4 s self.routes4_len destination self.now
+      let o ←
+        routes.lookup4 s self.routes4_len self.default4 destination self.now
       match o with
       | none => _root_.Counted.C.pure false
       | some gw => Host.holds4 memoryMemoryInst self gw

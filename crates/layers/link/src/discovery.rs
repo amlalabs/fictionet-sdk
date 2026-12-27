@@ -587,10 +587,7 @@ impl<M: Memory> Link<M> {
         if !resolving {
             return true;
         }
-        self.queue_up(
-            crate::OwedUp::Unreachable(evicted.address),
-            self.up_capacity(),
-        )
+        self.queue_up(crate::OwedUp::GivenUp(evicted.address), self.up_capacity())
     }
 
     fn fail_resolution6(&mut self, now: u64, address: u128) {

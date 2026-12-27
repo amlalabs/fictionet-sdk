@@ -37,23 +37,30 @@ def Link.owes_failure_loop
     let «at» ← ring_at i k i2
     let ou ← Slice.index_usize owed «at»
     let same ←
-      match ou with
-      | OwedUp.Address _ => ok false
-      | OwedUp.Parameters _ => ok false
-      | OwedUp.Unreachable failed =>
-        match hop with
-        | fictionet_core.addresses.Address.V4 _ => ok false
-        | fictionet_core.addresses.Address.V6 a =>
-          do
-          let i3 ← lift (core.num.U128.from_be_bytes a)
-          ok (failed = i3)
-      | OwedUp.Unreachable4 failed =>
-        match hop with
-        | fictionet_core.addresses.Address.V4 a =>
+      match hop with
+      | fictionet_core.addresses.Address.V4 a =>
+        match ou with
+        | OwedUp.Address _ => ok false
+        | OwedUp.Parameters _ => ok false
+        | OwedUp.Unreachable _ => ok false
+        | OwedUp.GivenUp _ => ok false
+        | OwedUp.Unreachable4 failed =>
           do
           let i3 ← lift (core.num.U32.from_be_bytes a)
           ok (failed = i3)
-        | fictionet_core.addresses.Address.V6 _ => ok false
+      | fictionet_core.addresses.Address.V6 a =>
+        match ou with
+        | OwedUp.Address _ => ok false
+        | OwedUp.Parameters _ => ok false
+        | OwedUp.Unreachable failed =>
+          do
+          let i3 ← lift (core.num.U128.from_be_bytes a)
+          ok (failed = i3)
+        | OwedUp.GivenUp failed =>
+          do
+          let i3 ← lift (core.num.U128.from_be_bytes a)
+          ok (failed = i3)
+        | OwedUp.Unreachable4 _ => ok false
     if same
     then ok true
     else let k1 ← k + 1#usize

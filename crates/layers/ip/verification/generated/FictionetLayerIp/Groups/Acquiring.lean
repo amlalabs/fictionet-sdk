@@ -55,6 +55,8 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   payload_max : (Std.U32 × Std.U32)
   routes4_len : Std.Usize
   routes6_len : Std.Usize
+  default4 : Std.Usize
+  default6 : Std.Usize
   now : Std.U64
   last4_until : Std.U64
   last6_until : Std.U64

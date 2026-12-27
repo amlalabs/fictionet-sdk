@@ -602,6 +602,11 @@ pub struct Host<M: Memory> {
     pub routes4_len: usize,
     /// How many static IPv6 routes are active in the table.
     pub routes6_len: usize,
+    /// Where in `routes4` the choice of a default route begins: behind the
+    /// one whose router did not answer last.
+    pub default4: usize,
+    /// Where in `routes6` the choice of a default route begins.
+    pub default6: usize,
     /// Current time in milliseconds used for route expiry checks.
     pub now: u64,
     /// Expiry bound for `last4` when static IPv4 routes are installed.
@@ -683,6 +688,8 @@ where
             payload_max: self.payload_max,
             routes4_len: self.routes4_len,
             routes6_len: self.routes6_len,
+            default4: self.default4,
+            default6: self.default6,
             now: self.now,
             last4_until: self.last4_until,
             last6_until: self.last6_until,
@@ -777,6 +784,8 @@ impl<M: Memory> Host<M> {
             payload_max: payload_limits(config.mtu),
             routes4_len: 0,
             routes6_len: 0,
+            default4: 0,
+            default6: 0,
             now: 0,
             last4_until: u64::MAX,
             last6_until: u64::MAX,
@@ -1428,6 +1437,7 @@ impl<M: Memory> Host<M> {
     /// Removes all static IPv4 routes.
     pub const fn clear_routes4(&mut self) {
         self.routes4_len = 0;
+        self.default4 = 0;
         self.last4 = (0, None);
         self.last4_until = u64::MAX;
     }
@@ -1448,6 +1458,7 @@ impl<M: Memory> Host<M> {
     /// Removes all static IPv6 routes.
     pub const fn clear_routes6(&mut self) {
         self.routes6_len = 0;
+        self.default6 = 0;
         self.last6 = (0, 0, None);
         self.last6_until = u64::MAX;
     }
@@ -1554,7 +1565,13 @@ impl<M: Memory> Host<M> {
             return self.gateway4_hop(self.redirect4_gw);
         }
         if self.routes4_len > 0
-            && let Some(gw) = lookup4(self.routes4.as_ref(), self.routes4_len, destination, now)
+            && let Some(gw) = lookup4(
+                self.routes4.as_ref(),
+                self.routes4_len,
+                self.default4,
+                destination,
+                now,
+            )
         {
             return self.gateway4_hop(gw);
         }
@@ -1616,7 +1633,13 @@ impl<M: Memory> Host<M> {
             at += 1;
         }
         if self.routes4_len > 0
-            && let Some(gw) = lookup4(self.routes4.as_ref(), self.routes4_len, destination, now)
+            && let Some(gw) = lookup4(
+                self.routes4.as_ref(),
+                self.routes4_len,
+                self.default4,
+                destination,
+                now,
+            )
         {
             return self.gateway4_hop(gw);
         }
@@ -1698,7 +1721,13 @@ impl<M: Memory> Host<M> {
             at += 1;
         }
         if self.routes6_len > 0
-            && let Some(gw) = lookup6(self.routes6.as_ref(), self.routes6_len, destination, now)
+            && let Some(gw) = lookup6(
+                self.routes6.as_ref(),
+                self.routes6_len,
+                self.default6,
+                destination,
+                now,
+            )
         {
             return Some(Address::v6(gw));
         }
@@ -2691,6 +2720,37 @@ impl<M: Memory> Ip<M> {
         }
     }
 
+    /// The router `silent` did not answer: if it is that of the default route
+    /// in use, the host takes another default route, if it has one (RFC 1122
+    /// section 3.3.1.5). The routes stay as they were set.
+    #[cold]
+    #[inline(never)]
+    fn pass_default(&mut self, silent: Address) {
+        let host = &mut self.host;
+        match silent {
+            Address::V4(router) => {
+                host.default4 = routes::pass_default4(
+                    host.routes4.as_ref(),
+                    host.routes4_len,
+                    host.default4,
+                    u32::from_be_bytes(router),
+                    host.now,
+                );
+            }
+            Address::V6(router) => {
+                host.default6 = routes::pass_default6(
+                    host.routes6.as_ref(),
+                    host.routes6_len,
+                    host.default6,
+                    u128::from_be_bytes(router),
+                    host.now,
+                );
+                host.last6 = (0, 0, None);
+                host.last6_until = u64::MAX;
+            }
+        }
+    }
+
     /// Ends the reassembly in slot `at`, whose deadline has come by `now`:
     /// Time Exceeded owed when its first fragment came (the message goes
     /// only if the reply ring has room), and the slot freed.
@@ -2755,6 +2815,10 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
             }
             ToIp::Unreachable(u) => {
                 self.unreachable(u.next_hop);
+                if u.silent {
+                    self.host.set_now(now);
+                    self.pass_default(u.next_hop);
+                }
                 self.lower_progress();
                 Arrival::Done
             }

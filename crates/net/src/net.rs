@@ -198,6 +198,9 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// Replaces the routes with `routes`; the change takes effect at the
     /// next poll.
     ///
+    /// Of several default routes the first is used, and the next when its
+    /// router does not answer.
+    ///
     /// # Errors
     ///
     /// `RouteTableFull`, with the routes as they were, for more than

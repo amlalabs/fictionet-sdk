@@ -1586,7 +1586,7 @@ mod tests {
         let r = &ip.reasm;
         std::format!(
             "config={:?} v4={:?}/{} v6={:?}/{} last4={:?} last6={:?} limit={:?} limit4={:?} \
-             icmp={}/{}/{}/{} payload_max={:?} routes4={:?}/{} routes6={:?}/{} now={} \
+             icmp={}/{}/{}/{} payload_max={:?} routes4={:?}/{} routes6={:?}/{} default={}/{} now={} \
              last4_until={} last6_until={} want_wake={} redirect4=({},{},{},{},{}) \
              groups4={:?}/{} groups6={:?}/{} link_mtu6={} mtu6={} \
              reasm=({:?},{},{},{},{}) slots={:?} pmtu4={:?} pmtu6={:?}",
@@ -1608,6 +1608,8 @@ mod tests {
             h.routes4_len,
             h.routes6,
             h.routes6_len,
+            h.default4,
+            h.default6,
             h.now,
             h.last4_until,
             h.last6_until,

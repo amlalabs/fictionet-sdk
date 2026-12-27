@@ -93,6 +93,7 @@ public import FictionetLayerIpCounted.Ip_max_sizes4
 public import FictionetLayerIpCounted.Ip_max_sizes6
 public import FictionetLayerIpCounted.Ip_mtu
 public import FictionetLayerIpCounted.Ip_new
+public import FictionetLayerIpCounted.Ip_pass_default
 public import FictionetLayerIpCounted.Ip_path_too_big
 public import FictionetLayerIpCounted.Ip_router6
 public import FictionetLayerIpCounted.Ip_set_acquiring4
@@ -192,6 +193,8 @@ public import FictionetLayerIpCounted.reasm_shift_loop
 public import FictionetLayerIpCounted.reassembly_timeout_valid
 public import FictionetLayerIpCounted.refusal_of
 public import FictionetLayerIpCounted.routes_common_prefix_len6_loop
+public import FictionetLayerIpCounted.routes_default4_loop
+public import FictionetLayerIpCounted.routes_default6_loop
 public import FictionetLayerIpCounted.routes_earliest_expiry4_loop
 public import FictionetLayerIpCounted.routes_earliest_expiry6_loop
 public import FictionetLayerIpCounted.routes_is_unicast4
@@ -200,6 +203,8 @@ public import FictionetLayerIpCounted.routes_label6
 public import FictionetLayerIpCounted.routes_listed6_loop
 public import FictionetLayerIpCounted.routes_lookup4_loop
 public import FictionetLayerIpCounted.routes_lookup6_loop
+public import FictionetLayerIpCounted.routes_pass_default4
+public import FictionetLayerIpCounted.routes_pass_default6
 public import FictionetLayerIpCounted.routes_prefer6_avoiding
 public import FictionetLayerIpCounted.routes_scope6
 public import FictionetLayerIpCounted.routes_select_source6_avoiding_loop

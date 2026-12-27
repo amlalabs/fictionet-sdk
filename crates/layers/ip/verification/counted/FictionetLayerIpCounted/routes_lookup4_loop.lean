@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.routes_lookup4_loop
 import all FictionetLayerIp.Groups.routes_lookup4_loop
 public import FictionetLayerIpCounted.mask4
+public import FictionetLayerIpCounted.routes_default4_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -19,7 +20,7 @@ def routes.lookup4_loop
   (table : Slice routes.Route4) (destination : Std.U32) (now : Std.U64)
   (limit : Std.Usize) (found : Bool) (best_len : Std.U8) (best_gw : Std.U32)
   («at» : Std.Usize) :
-  C (Bool × Std.U32)
+  C (Bool × Std.U8 × Std.U32)
   := counted_do
   if «at» < limit
   then
@@ -43,12 +44,12 @@ def routes.lookup4_loop
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     routes.lookup4_loop table destination now limit found1 best_len1 best_gw1
       at1
-  else _root_.Counted.C.pure (found, best_gw)
+  else _root_.Counted.C.pure (found, best_len, best_gw)
 partial_fixpoint
 
 def routes.lookup4
-  (table : Slice routes.Route4) (len : Std.Usize) (destination : Std.U32)
-  (now : Std.U64) :
+  (table : Slice routes.Route4) (len : Std.Usize) («from» : Std.Usize)
+  (destination : Std.U32) (now : Std.U64) :
   C (Option Std.U32)
   := counted_do
   _root_.Counted.tick.{0}
@@ -56,11 +57,16 @@ def routes.lookup4
   let limit ← if len < i
                 then _root_.Counted.C.pure len
                 else _root_.Counted.C.pure (Slice.len table)
-  let (found, best_gw) ←
+  let (found, best_len, best_gw) ←
     routes.lookup4_loop table destination now limit false 0#u8 0#u32 0#usize
-  if found
-  then _root_.Counted.C.pure (some best_gw)
-  else _root_.Counted.C.pure none
+  if found && (best_len = 0#u8)
+  then
+    let i1 ← routes.default4 table len «from» now
+    let r ← _root_.Counted.lift (Slice.index_usize table i1)
+    _root_.Counted.C.pure (some r.gateway)
+  else if found
+       then _root_.Counted.C.pure (some best_gw)
+       else _root_.Counted.C.pure none
 
 theorem routes.lookup4_loop.up
   (table : Slice routes.Route4) (destination : Std.U32) (now : Std.U64)
@@ -110,25 +116,27 @@ theorem routes.lookup4_loop.erase
   Erases.of (routes.lookup4_loop.up table destination now limit found best_len best_gw «at») (routes.lookup4_loop.down table destination now limit found best_len best_gw «at»)
 
 theorem routes.lookup4.up
-  (table : Slice routes.Route4) (len : Std.Usize) (destination : Std.U32)
-  (now : Std.U64)  :
-    Up (fictionet_layer_ip.routes.lookup4 table len destination now) (routes.lookup4 table len destination now) := by
+  (table : Slice routes.Route4) (len : Std.Usize) («from» : Std.Usize)
+  (destination : Std.U32) (now : Std.U64)  :
+    Up (fictionet_layer_ip.routes.lookup4 table len «from» destination now) (routes.lookup4 table len «from» destination now) := by
   have := @fictionet_layer_ip.Counted.routes.lookup4_loop.up
+  have := @fictionet_layer_ip.Counted.routes.default4.up
   unfold fictionet_layer_ip.routes.lookup4 routes.lookup4
   count_walk
 
 theorem routes.lookup4.down
-  (table : Slice routes.Route4) (len : Std.Usize) (destination : Std.U32)
-  (now : Std.U64)  :
-    Down (fictionet_layer_ip.routes.lookup4 table len destination now) (routes.lookup4 table len destination now) := by
+  (table : Slice routes.Route4) (len : Std.Usize) («from» : Std.Usize)
+  (destination : Std.U32) (now : Std.U64)  :
+    Down (fictionet_layer_ip.routes.lookup4 table len «from» destination now) (routes.lookup4 table len «from» destination now) := by
   have := @fictionet_layer_ip.Counted.routes.lookup4_loop.down
+  have := @fictionet_layer_ip.Counted.routes.default4.down
   unfold fictionet_layer_ip.routes.lookup4 routes.lookup4
   count_walk
 
 theorem routes.lookup4.erase
-  (table : Slice routes.Route4) (len : Std.Usize) (destination : Std.U32)
-  (now : Std.U64)  :
-    Erases (fictionet_layer_ip.routes.lookup4 table len destination now) (routes.lookup4 table len destination now) :=
-  Erases.of (routes.lookup4.up table len destination now) (routes.lookup4.down table len destination now)
+  (table : Slice routes.Route4) (len : Std.Usize) («from» : Std.Usize)
+  (destination : Std.U32) (now : Std.U64)  :
+    Erases (fictionet_layer_ip.routes.lookup4 table len «from» destination now) (routes.lookup4 table len «from» destination now) :=
+  Erases.of (routes.lookup4.up table len «from» destination now) (routes.lookup4.down table len «from» destination now)
 
 end fictionet_layer_ip.Counted

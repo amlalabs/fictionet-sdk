@@ -46,7 +46,8 @@ def Host.next_hop4_for_at
         let s ←
           _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref
             self.routes4)
-        let o ← routes.lookup4 s self.routes4_len destination now
+        let o ←
+          routes.lookup4 s self.routes4_len self.default4 destination now
         match o with
         | none =>
           if self.config.gateway4 = 0#u32

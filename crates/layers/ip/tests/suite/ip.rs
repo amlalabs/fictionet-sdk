@@ -8,7 +8,7 @@ use fictionet_core::Address;
 use fictionet_core::endpoints::{ipv4_id_bucket, ipv4_id_start};
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Sending, Takes};
 use fictionet_interface_datagrams::{DfMode, IpSend, PortUnreachable, SendRefusal, Up, Upward};
-use fictionet_interface_packets::{Frame, IpInput, LinkCast, ToIp};
+use fictionet_interface_packets::{AddressUnreachable, Frame, IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
     Above, Arenas, Cidr4, Cidr6, Config, FREE, ID4_BUCKETS, Ip, Limits, Memory, Message, NO_CIDR4,
     NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, common_prefix_len6, layout,
@@ -2134,13 +2134,96 @@ fn static_routes4_lpm_and_expiry() {
     l.host.set_now(1000);
     assert_eq!(l.host.next_hop4(0xc0a8_0509), Some(Address::v4(gw_16)));
     assert_eq!(
-        lookup4(l.host.routes4(), l.host.routes4_len, 0xc0a8_0509, 999),
+        lookup4(l.host.routes4(), l.host.routes4_len, 0, 0xc0a8_0509, 999),
         Some(gw_24)
     );
     assert_eq!(
-        lookup4(l.host.routes4(), l.host.routes4_len, 0xc0a8_0509, 1000),
+        lookup4(l.host.routes4(), l.host.routes4_len, 0, 0xc0a8_0509, 1000),
         Some(gw_16)
     );
+}
+
+/// The link's report on `hop`: it did not answer if `silent`, else the link
+/// gave the lookup up.
+fn unresolved(l: &mut Ip<Heap>, hop: u32, silent: bool) {
+    unresolved_at(l, l.host.now, hop, silent);
+}
+
+fn unresolved_at(l: &mut Ip<Heap>, now: u64, hop: u32, silent: bool) {
+    let notice = AddressUnreachable {
+        next_hop: Address::v4(hop),
+        silent,
+        packet: &[][..],
+    };
+    assert!(matches!(
+        l.arrive(now, ToIp::Unreachable(notice)),
+        Arrival::Done
+    ));
+}
+
+/// RFC 1122 section 3.3.1.5: another default gateway is chosen when the one
+/// in use fails. The routes themselves stay in the order set.
+#[test]
+fn a_default_route_is_passed_over_only_when_its_router_is_silent() {
+    let far = 0x0101_0101;
+    let [a, b, c, net] = [0x0a00_0002, 0x0a00_0003, 0x0a00_0004, 0x0a00_0010];
+    let route = |prefix, prefix_len, gateway, expires_at| Route4 {
+        prefix,
+        prefix_len,
+        gateway,
+        expires_at,
+    };
+    let table = [
+        route(0, 0, a, u64::MAX),
+        route(0xc0a8_0000, 16, net, u64::MAX),
+        route(0, 0, b, 1000),
+        route(0, 0, c, u64::MAX),
+    ];
+    let mut l = ip();
+    for route in table {
+        assert!(l.host.add_route4(route));
+    }
+    l.host.set_now(500);
+    let hop = |l: &Ip<Heap>, to| l.host.next_hop4_v4_at(to, l.host.now);
+    assert_eq!(hop(&l, far), Some(a));
+    unresolved(&mut l, a, false);
+    unresolved(&mut l, b, true);
+    unresolved(&mut l, net, true);
+    assert_eq!(hop(&l, far), Some(a), "it has not failed");
+    for (silent, next) in [(a, b), (b, c), (c, a), (a, b)] {
+        unresolved(&mut l, silent, true);
+        assert_eq!(hop(&l, far), Some(next));
+        assert_eq!(hop(&l, 0xc0a8_0001), Some(net), "a longer prefix");
+        assert_eq!(l.host.routes4(), table);
+    }
+    l.host.set_now(1000);
+    assert_eq!(hop(&l, far), Some(c), "b expired");
+    unresolved(&mut l, c, true);
+    assert_eq!(hop(&l, far), Some(a));
+    l.host.clear_routes4();
+    for route in table {
+        assert!(l.host.add_route4(route));
+    }
+    assert_eq!(hop(&l, far), Some(a), "set anew");
+}
+
+/// The default route in use is the one at the time of the notice: a route
+/// that expired since IP's last call is no longer in use.
+#[test]
+fn a_silent_router_is_judged_by_the_time_of_the_notice() {
+    let [a, b, c] = [0x0a00_0002, 0x0a00_0003, 0x0a00_0004];
+    let mut l = ip();
+    for (gateway, expires_at) in [(a, 1000), (b, u64::MAX), (c, u64::MAX)] {
+        assert!(l.host.add_route4(Route4 {
+            prefix: 0,
+            prefix_len: 0,
+            gateway,
+            expires_at,
+        }));
+    }
+    l.host.set_now(999);
+    unresolved_at(&mut l, 1000, b, true);
+    assert_eq!(l.host.next_hop4_v4_at(0x0101_0101, 1000), Some(c));
 }
 
 #[test]
@@ -2164,11 +2247,11 @@ fn static_routes6_lpm_and_expiry() {
     assert_eq!(l.host.next_hop6_at(dst, 1999), Some(Address::v6(gw_48)));
     assert_eq!(l.host.next_hop6_at(dst, 2000), Some(Address::v6(gw_32)));
     assert_eq!(
-        lookup6(l.host.routes6(), l.host.routes6_len, dst, 1999),
+        lookup6(l.host.routes6(), l.host.routes6_len, 0, dst, 1999),
         Some(gw_48)
     );
     assert_eq!(
-        lookup6(l.host.routes6(), l.host.routes6_len, dst, 2000),
+        lookup6(l.host.routes6(), l.host.routes6_len, 0, dst, 2000),
         Some(gw_32)
     );
 }
