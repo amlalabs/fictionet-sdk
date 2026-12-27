@@ -545,13 +545,14 @@ fn a_runt_goes_nowhere_and_a_whole_short_frame_is_taken() {
     assert!(l.prepare(1).is_some(), "and answered");
 }
 
-/// `frame` with a C-tag of VID `vid` (IEEE 802.1Q), padded to 64.
-fn tagged(to: [u8; 6], from: [u8; 6], vid: u16, kind: u16, payload: &[u8]) -> Vec<u8> {
+/// `frame` with a C-tag of control information `tci` (IEEE 802.1Q: priority,
+/// drop bit and VLAN number), padded to 64.
+fn tagged(to: [u8; 6], from: [u8; 6], tci: u16, kind: u16, payload: &[u8]) -> Vec<u8> {
     let mut f = Vec::new();
     f.extend_from_slice(&to);
     f.extend_from_slice(&from);
     f.extend_from_slice(&0x8100u16.to_be_bytes());
-    f.extend_from_slice(&vid.to_be_bytes());
+    f.extend_from_slice(&tci.to_be_bytes());
     f.extend_from_slice(&kind.to_be_bytes());
     f.extend_from_slice(payload);
     if f.len() < 64 {
@@ -561,28 +562,90 @@ fn tagged(to: [u8; 6], from: [u8; 6], vid: u16, kind: u16, payload: &[u8]) -> Ve
 }
 
 #[test]
-fn a_tagged_frame_goes_nowhere() {
+fn a_frame_of_a_vlan_goes_nowhere() {
     let mut l = link();
-    for vid in [0, 5, 0x0fff] {
+    for vid in [5, 0xa005, 0x0fff] {
         let ours = tagged(OURS, PEER, vid, 0x0800, &[0x45; 30]);
         assert!(
             matches!(l.arrive(1, Wire { bytes: &ours }), Arrival::Done),
-            "RFC 894: an IP frame's type field is 0800, a tagged frame's is 8100"
+            "this interface is on no VLAN"
         );
         let v6 = tagged(OURS, PEER, vid, 0x86dd, &[0x60; 40]);
-        assert!(
-            matches!(l.arrive(1, Wire { bytes: &v6 }), Arrival::Done),
-            "RFC 2464 section 3: an IPv6 frame's type code is 86DD"
-        );
+        assert!(matches!(l.arrive(1, Wire { bytes: &v6 }), Arrival::Done));
         let req = tagged(BROADCAST, PEER, vid, 0x0806, &arp(1, PEER, YOU, [0; 6], ME));
-        assert!(matches!(l.arrive(2, Wire { bytes: &req }), Arrival::Done));
-        assert_eq!(
-            l.lookup(YOU, 2),
-            None,
-            "RFC 826: an ARP frame's type is 0806, so a tagged one is not read"
-        );
-        assert!(drain(&mut l, 2).is_empty(), "and not answered");
+        for bytes in [&req[..], &req[..HEADER + 4 + 28]] {
+            assert!(matches!(l.arrive(2, Wire { bytes }), Arrival::Done));
+            assert_eq!(l.lookup(YOU, 2), None, "it is not learned from");
+            assert!(drain(&mut l, 2).is_empty(), "and not answered");
+        }
     }
+}
+
+/// A tag of VLAN number 0 says only how urgent the frame is (IEEE 802.1Q
+/// table 9-2), so the frame is taken as one with no tag, as in Linux
+/// (__netif_receive_skb_core): whatever its priority, padded or short.
+#[test]
+fn a_frame_tagged_with_vlan_0_is_taken_as_an_untagged_one() {
+    for tag in [0, 0xa000, 0x1000, 0xf000] {
+        let mut l = link();
+        let mut v4 = vec![0u8; 28];
+        v4[0] = 0x45;
+        v4[3] = 28;
+        let ours = tagged(OURS, PEER, tag, 0x0800, &v4);
+        for bytes in [&ours[..], &ours[..HEADER + 4 + 28]] {
+            let Arrival::Up(ToIp::Packet(IpInput::Ipv4 { bytes: up, link })) =
+                l.arrive(1, Wire { bytes })
+            else {
+                panic!("an IPv4 frame tagged {tag:#06x} goes to IP");
+            };
+            assert_eq!(up, &bytes[HEADER + 4..]);
+            assert!(matches!(link, LinkCast::Unicast));
+        }
+        let mut v6 = vec![0u8; 40];
+        v6[0] = 0x60;
+        v6[6] = 59;
+        let ours = tagged(OURS, PEER, tag, 0x86dd, &v6);
+        for bytes in [&ours[..], &ours[..HEADER + 4 + 40]] {
+            let Arrival::Up(ToIp::Packet(IpInput::Ipv6 {
+                bytes: up,
+                multicast,
+            })) = l.arrive(1, Wire { bytes })
+            else {
+                panic!("an IPv6 frame tagged {tag:#06x} goes to IP");
+            };
+            assert_eq!(up, &bytes[HEADER + 4..]);
+            assert!(!multicast);
+        }
+        let req = tagged(BROADCAST, PEER, tag, 0x0806, &arp(1, PEER, YOU, [0; 6], ME));
+        for bytes in [&req[..], &req[..HEADER + 4 + 28]] {
+            let mut l = link();
+            assert!(matches!(l.arrive(2, Wire { bytes }), Arrival::Done));
+            assert_eq!(l.lookup(YOU, 2), Some(PEER), "the sender is learned");
+            let answers = drain(&mut l, 2);
+            assert_eq!(answers.len(), 1, "and answered");
+            assert_eq!(answers[0][12..14], [8, 6], "with no tag");
+        }
+        let other = tagged([2, 0, 0, 0, 0, 0x77], PEER, tag, 0x0800, &v4);
+        assert!(matches!(l.arrive(3, Wire { bytes: &other }), Arrival::Done));
+    }
+}
+
+/// One tag of type 8100 is read (rfc/link DEVIATIONS.md, Priority-tagged
+/// frames): a second one behind it, or one of type 88A8, is dropped.
+#[test]
+fn a_second_tag_and_a_service_tag_go_nowhere() {
+    let mut l = link();
+    let mut inner = vec![0u8, 0, 8, 0, 0x45];
+    inner.resize(46, 0);
+    for kind in [0x8100, 0x88a8] {
+        let twice = tagged(OURS, PEER, 0, kind, &inner);
+        assert!(matches!(l.arrive(1, Wire { bytes: &twice }), Arrival::Done));
+    }
+    let service = padded(OURS, PEER, 0x88a8, &inner);
+    assert!(matches!(
+        l.arrive(1, Wire { bytes: &service }),
+        Arrival::Done
+    ));
 }
 
 #[test]
