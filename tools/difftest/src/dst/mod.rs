@@ -24,6 +24,7 @@
 
 pub mod blame;
 pub mod changes;
+mod echo;
 pub mod edge;
 pub mod frames;
 pub mod gaps;
@@ -410,6 +411,7 @@ pub fn run_linux(
         let mut out = world::run(scenario, &mut stack, &mut peer);
         out.unknown = std::mem::take(&mut peer.unknown);
         out.syn_cookies = vm.setup.syn_cookies();
+        out.peer_locked_mtu = vm.setup.number("route_mtu_lock", &out.unknown);
         out.peer_frag_memory = frag_memory(vm.run("frags", Duration::from_secs(5)).as_deref());
         let judged = judge(scenario, &out);
         (out, judged)

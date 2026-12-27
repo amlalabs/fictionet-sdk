@@ -349,7 +349,17 @@ fn never_sent_again(seen: &[Seen], end: i64, wait: i64) -> Option<String> {
             && lt(una, t.seq.wrapping_add(t.payload.len() as u32))
     });
     let only = sendings.next()?;
-    if sendings.next().is_some() || end - only.at < wait {
+    // The text of a SYN waits for the handshake: a client that got no SYN,ACK
+    // sends the SYN again without it (RFC 7413 4.1.3; 896272, smol>linux).
+    let since = if only.tcp.has(flag::SYN) {
+        seen.iter()
+            .find(|x| x.way == Direction::Out && !x.sent && x.tcp.has(flag::SYN))?
+            .at
+            .max(only.at)
+    } else {
+        only.at
+    };
+    if sendings.next().is_some() || end - since < wait {
         return None;
     }
     // Reset since: nothing is owed.
@@ -500,15 +510,16 @@ pub fn window_never_probed(asked: &[i64], seen: &[Seen], end: i64) -> Option<Str
 /// acknowledged to it with a window open, and for longer than any
 /// retransmission timeout it sent nothing more, not its FIN either, nor did
 /// it ask the link for our address. Its application closes when it reads the
-/// end, which it may begin `wait` late. 740781 (ours>smol): smoltcp asked for another address, a duplicate,
-/// once a second, and its limit of one request a second is for all of them.
+/// end, which it may begin `wait` late. 740781 (ours>smol): smoltcp asked for
+/// another address, a duplicate, once a second, and its limit of one request a
+/// second is for all of them.
 pub fn never_closed(wait: i64, asked: &[i64], seen: &[Seen], end: i64) -> Option<String> {
     let of = |way, sent| seen.iter().filter(move |x| (x.way, x.sent) == (way, sent));
     if of(Direction::In, true).any(|x| x.tcp.flags & (flag::FIN | flag::RST) != 0) {
         return None;
     }
     let fin = fin_end(Direction::Out, seen)?;
-    let last = of(Direction::In, true).last()?;
+    let last = of(Direction::In, true).next_back()?;
     let heard = highest_ack_heard(seen)?;
     let unacknowledged =
         of(Direction::In, true).any(|x| lt(heard.tcp.ack, x.tcp.seq.wrapping_add(x.tcp.len())));
@@ -1468,10 +1479,11 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
         // acknowledged: the echo reads all it can at once (`app::Mode::Echo`)
         // and writes it back (DST 1439500000047: FreeRTOS-Plus-TCP took
         // 30009 octets and sent back 162 into a window of 252).
-        Mode::Echo => out.peer[i]
-            .as_ref()
-            .map(|r| r.tx)
-            .or_else(|| Some(taken(&seen).min(out.subject[i].tx))),
+        Mode::Echo => out.peer[i].as_ref().map(|r| r.tx).or_else(|| {
+            let taken = taken(&seen).min(out.subject[i].tx);
+            let echo = super::echo::without_urgent(s, out, i);
+            Some(echo.map_or(taken, |echo| echo.owed(taken)))
+        }),
         _ => None,
     };
     let held = (class == Class::Stuck)
@@ -2442,6 +2454,27 @@ mod tests {
         };
         assert!(misplaced_fin(&run(101)).is_some());
         assert!(misplaced_fin(&run(1101)).is_none());
+    }
+
+    #[test]
+    fn the_text_of_a_syn_waits_for_the_handshake() {
+        // 896272 (smol>linux, Fast Open): Linux's SYN carries 496 octets and
+        // the ones after it none. All it hears is a FIN, so it is still in
+        // SYN-SENT and may not send the text again.
+        let run = |answer: u8| {
+            let mut run = vec![
+                seen(1, In, true, (100, 0, flag::SYN, 496)),
+                seen(500, Out, false, (500, 101, answer | flag::ACK, 0)),
+            ];
+            run.extend([1_030, 2_060, 3_080].map(|at| seen(at, In, true, (100, 0, flag::SYN, 0))));
+            run
+        };
+        let silent = |answer, end| never_sent_again(&run(answer), end, 10_000_000).is_some();
+        assert!(!silent(flag::FIN, 60_000_000));
+        // Control: a SYN,ACK of the SYN alone opens it, and the text is due.
+        assert!(silent(flag::SYN, 60_000_000));
+        // From then on, not from the SYN.
+        assert!(!silent(flag::SYN, 10_400_000));
     }
 
     #[test]

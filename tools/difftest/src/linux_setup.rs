@@ -160,6 +160,17 @@ impl LinuxSetup {
         self.get("cookies") == Some("2")
     }
 
+    /// The number the word `name` sets, if the kernel took it: `unknown` are
+    /// the words it did not.
+    #[must_use]
+    pub fn number(&self, name: &str, unknown: &[String]) -> Option<u64> {
+        let refused = |w: &String| w.split('=').next() == Some(name);
+        if unknown.iter().any(refused) {
+            return None;
+        }
+        self.get(name)?.parse().ok()
+    }
+
     /// The setup of `seed`: one in six is the kernel as it starts; the
     /// rest change one to eight things.
     #[must_use]

@@ -981,9 +981,14 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
         // shifts the peer's text, as in Linux.
         let forged_irs = spoil.iter().any(|(r, _)| *r == "forged-syn")
             && super::peer_faults::irs_not_the_peers(s, out, i);
+        // So does an echo without the urgent octets, from the first on.
+        let echoed = |bad| {
+            super::echo::without_urgent(s, out, i).is_some_and(|echo| echo.differs == Some(bad))
+        };
         if let Some(bad) = side.bad
             && !sender_wrong(Direction::In)
             && !forged_irs
+            && !echoed(bad)
         {
             j.findings.push(finding(
                 "octets-read",
@@ -2630,7 +2635,13 @@ fn ptb_rule(scenario: &Scenario, out: &Outcome, j: &mut Judged) {
             continue;
         }
         let sender = e.direction;
-        let late = |k: &&Told| e.time_us > k.at + 1_000_000 && ip.total_len > k.mtu;
+        // A guest told to keep its path MTU sends up to that one (324828).
+        let locked = out.peer_locked_mtu.filter(|_| sender == Direction::In);
+        let late = |k: &&Told| {
+            e.time_us > k.at + 1_000_000
+                && ip.total_len > k.mtu
+                && locked.is_none_or(|mtu| ip.total_len as u64 > mtu)
+        };
         let own = (t.sport, t.dport);
         // A Packet Too Big that quoted this connection comes first: ignoring
         // it breaks the MUST, whatever one quoting another connection says,
@@ -3208,7 +3219,7 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                 // 1435800001183, ours>linux: a Fast Open SYN at 2.5 ms, not
                 // answered, and the same SYN without data at 1.017 s).
                 // So may a SYN that came while the listener's one place
-                // held a connection in SYN-RECEIVED: ours, with no cookie
+                // held a connection: ours, with no cookie
                 // key (the dst campaign never gives it one; only the
                 // cookies lab does), drops a SYN its full listener has no
                 // room for (rfc/tcp/DEVIATIONS.md "A full listener drops a
@@ -3222,33 +3233,34 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                 // Open SYN with 1 octet at 1.9 ms, on another 4-tuple, was
                 // not answered, and its SYN without data at 1.060 s drew
                 // <SEQ=0><ACK=SEG.SEQ+1><CTL=RST,ACK>.
-                // The place is another pair's: in that stay in SYN-RECEIVED
-                // the listener's SYN,ACKs went to another pair, none to
-                // this one.
+                // The place is another pair's: until the listener is free again
+                // its segments go to another pair, none to this one. That may
+                // be a connection the program closed before its SYN,ACK could
+                // go (38291, smol>linux: the neighbour's address was unknown).
                 let busy = |at2: i64| {
                     let Some(side) = out.subject.get(i) else {
                         return false;
                     };
-                    let states = &side.states;
-                    let Some(k) = states.iter().rposition(|(from, _)| *from <= at2) else {
+                    let free = |(_, state): &&(i64, TcpState)| {
+                        matches!(state, TcpState::Listen | TcpState::Closed)
+                    };
+                    let known = side.states.partition_point(|(from, _)| *from <= at2);
+                    let (past, next) = side.states.split_at(known);
+                    let Some(taken) = past.iter().rev().take_while(|x| !free(x)).last() else {
                         return false;
                     };
-                    let (from, state) = states[k];
-                    let until = states.get(k + 1).map_or(i64::MAX, |x| x.0);
-                    let mut answers = segs
+                    let until = next.iter().find(free).map_or(i64::MAX, |x| x.0);
+                    let mut held = segs
                         .iter()
                         .filter(|(at3, d, sent, _, v)| {
                             *sent
                                 && *d == Direction::Out
-                                && (from..until).contains(at3)
+                                && (taken.0..until).contains(at3)
                                 && v.sport == c.subject_port
-                                && v.has(flag::SYN)
-                                && v.has(flag::ACK)
+                                && !v.has(flag::RST)
                         })
                         .peekable();
-                    state == TcpState::SynReceived
-                        && answers.peek().is_some()
-                        && answers.all(|x| !tuple(&x.4))
+                    held.peek().is_some() && held.all(|x| !tuple(&x.4))
                 };
                 // So may a segment that came while ours held every reset it
                 // has a place for (`RESETS`: it takes no segment
@@ -4174,6 +4186,47 @@ mod tests {
             peer_segment(c.peer_port, c.subject_port, flag::SYN, 0),
         ));
         assert!(!peer_never_sent(&out));
+    }
+
+    #[test]
+    fn a_guest_told_to_keep_its_path_mtu_sends_up_to_that() {
+        // 324828 (ours>linux): the test set the route's MTU to `lock 1280`;
+        // the guest sends 821 octets after a Packet Too Big of 552.
+        let s = plain();
+        let c = &s.conns[0];
+        let found = |lock: Option<u64>, len: usize| {
+            let data = |at, len| {
+                peer_sent(
+                    at,
+                    peer_segment(c.peer_port, c.subject_port, flag::ACK, len),
+                )
+            };
+            let first = data(10, 1_400);
+            let needed = super::super::frames::icmp_error(
+                super::super::world::router_ip(false),
+                crate::scenarios::peer_ip(false),
+                (3, 4),
+                552,
+                super::super::frames::ip_of(&first.frame),
+            );
+            let told = crate::monitor::Event {
+                time_us: 100,
+                direction: Direction::Out,
+                sent: false,
+                frame: super::super::frames::ethernet([2; 6], [1; 6], &needed),
+                dropped: false,
+            };
+            let mut out = outcome(
+                &s,
+                vec![first, told, data(2_000_000, len)],
+                EdgeLog::default(),
+            );
+            out.peer_locked_mtu = lock;
+            rules(&s, &out).contains(&"packet-too-big-ignored")
+        };
+        assert!(!found(Some(1_280), 781));
+        assert!(found(None, 781), "control: no lock");
+        assert!(found(Some(1_280), 1_241), "control: over the lock");
     }
 
     #[test]
@@ -5201,6 +5254,108 @@ mod tests {
             found(5464, 60_001).contains(&"syn-reset-form"),
             "control: the place was this pair's own"
         );
+    }
+
+    #[test]
+    fn a_syn_to_a_listener_closing_another_connection_may_go_unanswered() {
+        // 38291 (smol>linux): a flood's SYN took the listener at 9.6 ms and
+        // its program closed at 9.7 ms, both before the neighbour's address
+        // was known; Linux's SYN with 312 octets at 10.8 ms got no answer,
+        // and the one without them at 1.021 s drew SEG.SEQ+1.
+        let mut s = plain();
+        s.conns[0].open = Open::SubjectListens;
+        s.conns[0].extra.syn_flood = Some(super::super::plan::SynFlood {
+            count: 2,
+            lead_us: 100,
+        });
+        let c = s.conns[0].clone();
+        let ev = |at, d, port, (seq, ack), flags, len| {
+            let out = d == Direction::Out;
+            ev_port(&s, at, d, out, Some(port), seq, ack, flags, len, &[])
+        };
+        let found = |free_at: i64, held: u16| {
+            let syn = |at, len| ev(at, Direction::In, c.peer_port, (77, 0), flag::SYN, len);
+            let (rst, fin) = (flag::RST | flag::ACK, flag::FIN | flag::ACK);
+            let mut events = vec![
+                syn(10_799, 312),
+                ev(27_205, Direction::Out, held, (500, 9), fin, 0),
+                syn(1_021_194, 0),
+                ev(1_025_252, Direction::Out, c.peer_port, (0, 78), rst, 0),
+            ];
+            if held == c.peer_port {
+                // The pair's own SYN again, after what it was sent.
+                events.insert(2, syn(30_000, 312));
+            }
+            let mut out = outcome(&s, events, EdgeLog::default());
+            out.subject[0].states = vec![
+                (6, TcpState::Listen),
+                (9_609, TcpState::SynReceived),
+                (9_636, TcpState::FinWait1),
+                (free_at, TcpState::Closed),
+            ];
+            rules(&s, &out).contains(&"syn-reset-form")
+        };
+        assert!(!found(53_000, 60_008));
+        assert!(found(10_000, 60_008), "control: the listener was free");
+        assert!(found(53_000, c.peer_port), "control: the place was its own");
+    }
+
+    #[test]
+    fn an_echo_without_the_urgent_octets_linux_took_out_is_right() {
+        // 300010150752 and 300009004455 (ours>linux): Linux gives an urgent
+        // octet apart from the stream, so its Echo program never reads it.
+        use super::super::edge::{patch, tcp_at};
+        let mut s = plain();
+        s.conns[0].peer.mode = Mode::Echo;
+        let mut stream = [0; 40];
+        fictionet_difftest_guest::fill(s.conns[0].seed, 0, &mut stream);
+        let run = |real_time: bool, back: &[u8]| {
+            let (toward, from, ack) = (Direction::Out, Direction::In, flag::ACK);
+            let mut data = ev(&s, 20, toward, false, 101, 501, ack | flag::URG, 40, &[]);
+            let (t, _) = tcp_at(&data.frame).unwrap();
+            // The pointer is one past the octet at place 9.
+            patch(&mut data.frame, t, t + 16, t + 18, &[0, 10]);
+            let mut echo = ev(&s, 30, from, true, 501, 141, ack, back.len(), &[]);
+            let (t, _) = tcp_at(&echo.frame).unwrap();
+            patch(&mut echo.frame, t, t + 16, t + 20, back);
+            let events = vec![
+                ev(&s, 0, toward, false, 100, 0, flag::SYN, 0, &[]),
+                ev(&s, 5, from, true, 500, 101, flag::SYN | ack, 0, &[]),
+                ev(&s, 10, toward, true, 101, 501, ack, 0, &[]),
+                data,
+                echo,
+            ];
+            let mut out = outcome(&s, events, EdgeLog::default());
+            out.real_time = real_time;
+            out.subject[0].bad = (0..)
+                .zip(back)
+                .find(|(at, b)| stream[*at] != **b)
+                .map(|x| x.0 as u64);
+            out
+        };
+        let wrong = |out: &Outcome| {
+            let found = rules(&s, out);
+            ["stream-octets", "octets-read"].map(|rule| found.contains(&rule))
+        };
+        let without = |at: usize| [&stream[..at], &stream[at + 1..]].concat();
+        let right = run(true, &without(9));
+        assert_eq!(wrong(&right), [false, false]);
+        // Controls: another octet left out, one changed after it, a stack
+        // that is not Linux, and a wrong octet read of a right echo.
+        assert_eq!(wrong(&run(true, &without(20))), [true, false]);
+        let mut changed = without(9);
+        changed[30] ^= 1;
+        assert_eq!(wrong(&run(true, &changed)), [true, false]);
+        assert_eq!(wrong(&run(false, &without(9))), [true, false]);
+        let mut misread = right;
+        misread.subject[0].bad = Some(3);
+        assert_eq!(wrong(&misread), [false, true]);
+        // What it still has to send back leaves that octet out too.
+        let owed = |back: usize| {
+            let echo = super::super::echo::without_urgent(&s, &run(true, &without(9)[..back]), 0);
+            echo.unwrap().owed(40)
+        };
+        assert_eq!([owed(5), owed(20), owed(39)], [39; 3]);
     }
 
     #[test]
@@ -6493,6 +6648,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines, reason = "each case with its control")]
     fn text_the_receiver_may_leave_out_is_no_wrap_stall() {
         let mut s = plain();
         s.conns[0].extra.wrap[0] = Some(super::super::plan::Wrap {
@@ -6520,9 +6676,15 @@ mod tests {
                 ev_ts(&s, 1, i, true, 5, isn.wrapping_add(1), syn.1, 0, (1, 9)),
             ];
             events.extend(rest);
-            for e in events.iter_mut().filter(|e| e.direction == i) {
-                let t = super::super::frames::ETH + 20;
-                super::super::edge::patch(&mut e.frame, t, t + 16, t + 14, &window.to_be_bytes());
+            for event in events.iter_mut().filter(|e| e.direction == i) {
+                let tcp = super::super::frames::ETH + 20;
+                super::super::edge::patch(
+                    &mut event.frame,
+                    tcp,
+                    tcp + 16,
+                    tcp + 14,
+                    &window.to_be_bytes(),
+                );
             }
             rules(&s, &outcome(&s, events, log.clone())).contains(&"seq-wrap-stall")
         };
@@ -7620,6 +7782,39 @@ mod tests {
         assert!(!ended(600_000, true, 101), "control: too early");
         assert!(!ended(725_500, false, 101), "control: it never came");
         assert!(!ended(725_500, true, 550), "control: all acknowledged");
+    }
+
+    #[test]
+    fn a_window_shut_for_the_user_timeout_ends_a_connection_as_asked() {
+        // 300011008313 (ours>linux): the peer's window is shut from 1.210 s
+        // on, the program set 567 ms, and Linux refuses our probe's octet.
+        let blamed = |timeout_ms: Option<u64>, closed: i64| {
+            let mut s = plain();
+            s.conns[0].tcp.timeout_ms = timeout_ms;
+            let (toward, back, ack) = (Direction::Out, Direction::In, flag::ACK);
+            let mut shut = ev(&s, 1_210_170, back, false, 6, 101, ack, 0, &[]);
+            let (t, _) = super::super::edge::tcp_at(&shut.frame).unwrap();
+            super::super::edge::patch(&mut shut.frame, t, t + 16, t + 14, &[0, 0]);
+            let events = vec![
+                ev(&s, 1_000, back, false, 5, 101, flag::SYN | ack, 0, &[]),
+                shut.clone(),
+                ev(&s, 2_211_465, toward, true, 101, 6, ack, 1, &[]),
+                ev(&s, 2_212_000, toward, false, 101, 6, ack, 1, &[]),
+                crate::monitor::Event {
+                    time_us: 2_213_000,
+                    ..shut
+                },
+            ];
+            let mut out = outcome(&s, events, EdgeLog::default());
+            out.subject[0].states =
+                vec![(1_000, TcpState::Established), (closed, TcpState::Closed)];
+            out.subject[0].done_at = Some(closed);
+            out.subject[0].tx = 1;
+            rules(&s, &out).contains(&"incomplete")
+        };
+        assert!(!blamed(Some(567), 3_211_025));
+        assert!(blamed(Some(567), 2_400_000), "control: too early");
+        assert!(blamed(None, 3_211_025), "control: no user timeout");
     }
 
     #[test]
