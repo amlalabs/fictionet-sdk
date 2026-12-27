@@ -29,6 +29,7 @@ theorem close_if_idle_inv {cfg : Config P X} {d : List (U16 × U16)}
   | .outside .. => exact h
   | .early .. => exact h
   | .active .. => exact h
+  | .awaited .. => exact h
   | .busy (outstanding := outstanding) .. => exact outstanding_inv s _ h (true, _) outstanding
   | .full (outstanding := outstanding) .. => exact outstanding_inv s _ h (false, _) outstanding
   | .closed (s1 := s1) (count := count) (conns := conns) (outstanding := outstanding)

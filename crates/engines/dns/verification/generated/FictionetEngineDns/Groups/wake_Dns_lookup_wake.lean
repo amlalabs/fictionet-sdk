@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.slots_Slots
+public import FictionetEngineDns.Groups.lookup_all_in_round_loop
+public import FictionetEngineDns.Groups.table_ClientTo_Insts_Fictionet_engine_dnsTableTestConnection
 public import FictionetEngineDns.Groups.wake_opens_wake_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -21,24 +23,32 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::lookup_wake]:
-    Source: 'crates/engines/dns/src/wake.rs' -/
+    Source: 'engines/dns/src/wake.rs' -/
 def wake.Dns.lookup_wake
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   (slot : Std.Usize) :
   Result Std.U64
   := do
-  let p ← Array.index_usize self.lookups.rows slot
+  let pending ← Array.index_usize self.lookups.rows slot
   let waiting ←
-    if p.tcp
+    if pending.tcp
     then
-      wake.opens_wake p self.config.retry_limit self.opening self.opening_count
+      do
+      let b ← lookup.all_in_round pending self.config.retry_limit
+      let b1 ← tick.Dns.tcp_server self slot b
+      if b1
+      then ok none
+      else
+        wake.opens_wake pending self.config.retry_limit self.opening
+          self.opening_count
     else ok none
-  let due ← match waiting with
-              | none => ok p.next
-              | some time => ok time
-  if due < p.request.deadline
+  let due ←
+    match waiting with
+    | none => ok pending.next
+    | some time => ok time
+  if due < pending.request.deadline
   then ok due
-  else ok p.request.deadline
+  else ok pending.request.deadline
 
 end fictionet_engine_dns

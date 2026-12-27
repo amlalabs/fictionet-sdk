@@ -11,6 +11,7 @@ public import FictionetEngineDns.Groups.Pending
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.wake_Dns_outstanding
+public import FictionetEngineDns.Groups.wake_Dns_awaited
 public import FictionetEngineDns.Groups.wake_Dns_idle_ms
 public import FictionetEngineDns.Groups.wake_earlier
 public section
@@ -31,7 +32,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::connections_wake]: loop 0:
-    Source: 'crates/engines/dns/src/wake.rs' -/
+    Source: 'engines/dns/src/wake.rs' -/
 @[rust_loop]
 def wake.Dns.connections_wake_loop
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
@@ -49,20 +50,24 @@ def wake.Dns.connections_wake_loop
       then
         do
         let connection ← Array.index_usize self.connections «at»
-        let (b, self2) ← wake.Dns.outstanding self connection.key
-        let o ←
-          if b
-          then ok best
-          else
-            do
-            let idle ← wake.Dns.idle_ms self2 connection.client
-            let i ← core.num.U64.MAX - connection.activity
-            let close ←
-              if idle > i
-              then ok core.num.U64.MAX
-              else connection.activity + idle
-            wake.earlier best close
-        ok (self2, o)
+        let b ← wake.Dns.awaited self connection
+        if b
+        then ok (self, best)
+        else
+          let (b1, self2) ← wake.Dns.outstanding self connection.key
+          let o ←
+            if b1
+            then ok best
+            else
+              do
+              let idle ← wake.Dns.idle_ms self2 connection.client
+              let i ← core.num.U64.MAX - connection.activity
+              let close ←
+                if idle > i
+                then ok core.num.U64.MAX
+                else connection.activity + idle
+              wake.earlier best close
+          ok (self2, o)
       else ok (self, best)
     let at1 ← «at» + 1#usize
     wake.Dns.connections_wake_loop self1 best1 at1
@@ -74,7 +79,7 @@ def wake.Dns.connections_wake_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::connections_wake]:
-    Source: 'crates/engines/dns/src/wake.rs' -/
+    Source: 'engines/dns/src/wake.rs' -/
 def wake.Dns.connections_wake
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)

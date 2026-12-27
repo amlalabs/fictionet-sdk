@@ -10,11 +10,11 @@ public import FictionetEngineDns.Groups.table_any_loop
 public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Pending
+public import FictionetEngineDns.Groups.lookup_is_next
+public import FictionetEngineDns.Groups.lookup_server_count
 public import FictionetEngineDns.Groups.tick_OpenChoice
 public import FictionetEngineDns.Groups.tick_Config_source_to_loop
 public import FictionetEngineDns.Groups.table_OpeningTo
-public import FictionetEngineDns.Groups.lookup_is_next
-public import FictionetEngineDns.Groups.lookup_server_count
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,7 +33,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::tick::open_choice]: loop 0:
-    Source: 'crates/engines/dns/src/tick.rs' -/
+    Source: 'engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.open_choice_loop
   {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {P : Std.Usize} {X :
@@ -136,7 +136,7 @@ def tick.open_choice_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::tick::open_choice]:
-    Source: 'crates/engines/dns/src/tick.rs' -/
+    Source: 'engines/dns/src/tick.rs' -/
 def tick.open_choice
   {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {P : Std.Usize} {X :
   Std.Usize} (pending : Pending S A) (config : Config P X)

@@ -709,6 +709,7 @@ theorem close_if_idle_K {m : Nat} {tr : List (LEv S)}
   | .outside .. => exact ⟨h, rfl⟩
   | .early .. => exact ⟨h, rfl⟩
   | .active .. => exact ⟨h, rfl⟩
+  | .awaited .. => exact ⟨h, rfl⟩
   | .busy (outstanding := outstanding) .. =>
     have o := outstanding_K s _ h (true, s') outstanding
     exact ⟨o.k, o.now⟩

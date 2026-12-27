@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Config
-public import FictionetEngineDns.Groups.tick_Config_source_to_loop
 public import FictionetEngineDns.Groups.lookup_server_count
+public import FictionetEngineDns.Groups.tick_Config_source_to_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Config<P, X>}::unreachable]: loop 0:
-    Source: 'crates/engines/dns/src/tick.rs' -/
+    Source: 'engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.Config.unreachable_loop
   {P : Std.Usize} {X : Std.Usize} {S : Std.Usize} (self : Config P X)
@@ -54,7 +54,7 @@ def tick.Config.unreachable_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Config<P, X>}::unreachable]:
-    Source: 'crates/engines/dns/src/tick.rs' -/
+    Source: 'engines/dns/src/tick.rs' -/
 def tick.Config.unreachable
   {P : Std.Usize} {X : Std.Usize} {S : Std.Usize} (self : Config P X)
   (request : Lookup S) :

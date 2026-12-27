@@ -45,6 +45,7 @@ import DnsEngine.Effect.Tick.Fits
 import DnsEngine.Effect.Tick.Fresh
 import DnsEngine.Effect.Tick.UdpRoute
 import DnsEngine.Effect.Tick.UdpSource
+import DnsEngine.Effect.Wake.Awaited
 import DnsEngine.Effect.Wake.IdleMs
 import DnsEngine.Effect.Wake.Outstanding
 import DnsEngine.Effect.Queue.Push
@@ -381,7 +382,7 @@ theorem sampleEng_close_idle_ok :
     (.closed (by decide) (array_make1_idx0 sampleConn (by decide))
       (DnsEffect.Wake.idle_ms_eq _ _) (by decide)
       (u64_sub_eq 5000#u64 1000#u64 4000#u64 (by scalar_tac) (by scalar_tac)) (by decide)
-      hout hroom hremove henq)⟩
+      (DnsEffect.Wake.awaited_served _ _ rfl) hout hroom hremove henq)⟩
 
 theorem exLowerNm_take :
     (exLowerNm.wire.val.take exLowerNm.len.val).map (fun b : Std.U8 => UInt8.ofBitVec b.bv) =
