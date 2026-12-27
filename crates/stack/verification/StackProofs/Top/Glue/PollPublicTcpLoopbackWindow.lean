@@ -120,9 +120,13 @@ theorem loopback_receive_window_field (row : LoopbackTcpRow) (flags : U8) (windo
     · rfl
     · rename_i large
       exact UScalar.eq_of_val_eq (Nat.le_antisymm (Nat.le_of_not_lt large) this)
+  have noRound : TcpEffect.tryRoundedWindow bRef bMut eRef eMut row (UScalar.cast .U64 window) = ok none := by
+    simp only [TcpEffect.tryRoundedWindow, shift, ↓reduceIte]
   have run := (TcpEffect.window_field_effect bRef bMut eRef eMut row flags _).2
     (.scaled notSyn (loopback_receive_window_kept row window unread recvCap recvLen recvEdge sendMss fits small)
-      (by rw [shift]; exact scale) clamp)
+      (by rw [shift]; exact scale) clamp noRound)
+  change output.Conn.window_field bRef bMut eRef eMut row flags =
+    ok (UScalar.cast .U16 (UScalar.cast .U64 window : U64)) at run
   rwa [back] at run
 
 #print axioms loopback_window_shift_left

@@ -298,7 +298,8 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
     refine (TcpEffect.window_field_effect bRef bMut eRef eMut _ _ _).mpr
       (.scaled (by dsimp only [ackPlan]; unfold arrive.ACK arrive.SYN; decide)
         hWinOff (by rw [hE.receiveShift]; exact hShr0)
-        (by rw [TcpEffect.min64_eq]; unfold TcpEffect.lesser; rfl))
+        (by rw [TcpEffect.min64_eq]; unfold TcpEffect.lesser; rfl)
+        (rounded := none) (by simp only [TcpEffect.tryRoundedWindow, hE.receiveShift, ↓reduceIte]))
   have hNotFull : output.Conn.needs_full_header bRef bMut eRef eMut clientEstab ackPlan = ok false := by
     rw [TcpEffect.needs_full_header_val, hE.coldTxClear]
     dsimp only [ackPlan]; unfold arrive.ACK arrive.SYN; rfl

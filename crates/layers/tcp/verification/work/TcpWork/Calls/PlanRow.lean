@@ -13,7 +13,7 @@ import TcpWork.Keeps.PlanRow
 A first SYN's ISS seated (`seat_syn_iss`), a wait for the window resumed, one `output.Conn.plan`, and at
 most one of each of the steps after it: the restart after idle, the resend
 check, the persist timer, an ACK's plan and one `output.Conn.build`. The
-plan's work is `planWorkOf R F S` and the build's at most `80 + 8 * E` for a
+plan's work is `planWorkOf R F S` and the build's at most `81 + 8 * E` for a
 row with `RowWork R E F S` (`output.Conn.plan.work`, `output.Conn.build.work`);
 every step before them only shrinks what they read (`Shrinks`). -/
 
@@ -28,9 +28,9 @@ namespace fictionet_layer_tcp.Counted
 def planWorkOf (R F S : Nat) : Nat := 110 + 3 * R + (S + 3) * (13 + 15 * F + 2 * R)
 
 /-- `plan_row` for a row with `RowWork R E F S`: its fixed steps (the ISS seated
-with its SipHash, a wait for the window resumed, the steps after the plan, the persist timer) at most `450`,
-one plan and one build of at most `80 + 8 * E` (in the `450`). -/
-def planRowWorkOf (R E F S : Nat) : Nat := 450 + planWorkOf R F S + 8 * E
+with its SipHash, a wait for the window resumed, the steps after the plan, the persist timer) at most `452`,
+one plan and one build of at most `81 + 8 * E` (in the `452`). -/
+def planRowWorkOf (R E F S : Nat) : Nat := 452 + planWorkOf R F S + 8 * E
 
 variable {B E : Type}
 

@@ -42,7 +42,7 @@ import TcpLayer.Effect.Output.WindowField
 ACK allowance (RFC 5681 section 4.2, `AckCountOk`). A quiet plan is the owed acknowledgment at
 `empty_seq` or the keep-alive (`HeldBelow`). The keep-alive is `keepAliveForm`, so not a bare ACK.
 The owed acknowledgment has the allowance by `ack_allowance_sync`, or the row's offer opens
-the window (`OfferOpens`): the window field announces `wndScaled (window_offered)`, beyond every
+the window (`OfferOpens`): the window field announces at least `wndScaled (window_offered)`, beyond every
 remaining window of an earlier ACK (`rcv_sync`), so the ACK is a window update. -/
 
 open Aeneas Aeneas.Std Result
@@ -82,8 +82,8 @@ theorem syn_fin_zero_of_bits' (flags : U8) (b0 : flags.val.testBit 0 = false)
     have h21 : (2 ||| 1 : Nat) = 3 := by decide
     simp [h21, h3]
 
-/-- output.rs `window_field` without SYN: `window_offered` scaled down by Rcv.Wind.Shift and
-capped at 65535; scaled back up it is `wndScaled` of the offer (RFC 7323 section 2.3). -/
+/-- A non-SYN advertises the scaled offer or rounds up the window last announced
+on the wire when the larger field fits. -/
 theorem window_field_nonSyn_scaled {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -93,20 +93,25 @@ theorem window_field_nonSyn_scaled {B E : Type}
     (hsh : c.incarnation.agreed.receive_shift.val ≤ 14)
     (hnxt : c.incarnation.recv.next.val ≤ seq.LIMIT.val - 2)
     (h : output.Conn.window_field bR bM eR eM c flags = ok w) :
-    w.val * 2 ^ c.incarnation.agreed.receive_shift.val =
-      wndScaled (wndOf ((lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
-        (c.incarnation.recv.edge.val - c.incarnation.recv.next.val) c.incarnation.recv.next.val
-        c.incarnation.agreed.receive_shift.val
-        (min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val))
-        c.incarnation.agreed.receive_shift.val := by
+    let shift := c.incarnation.agreed.receive_shift.val
+    let room := (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val
+    let base := wndScaled (wndOf room (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)
+      c.incarnation.recv.next.val shift
+      (min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val)) shift
+    w.val * 2 ^ shift = base ∨
+      (0 < shift ∧
+        w.val = TcpEffect.roundedWindowVal c.incarnation.recv.edge.val c.incarnation.last_ack_sent.val
+          c.incarnation.recv.next.val shift ∧
+        base < w.val * 2 ^ shift ∧ w.val ≤ 65535 ∧ w.val * 2 ^ shift ≤ room ∧
+        c.incarnation.recv.next.val + w.val * 2 ^ shift < seq.LIMIT.val - 1) := by
   have hz : (flags &&& arrive.SYN) = 0#u8 := by
     apply UScalar.eq_of_val_eq
     rw [UScalar.val_and, show arrive.SYN.val = 2 ^ 1 by rewrite [arrive.SYN_eq]; decide, Nat.and_two_pow, hbit]
     rfl
   match (TcpEffect.window_field_effect bR bM eR eM c flags w).mp h with
   | .syn (is_syn := hne) .. => exact absurd hz hne
-  | .scaled (offered := wo') (shifted := i2') (clamped := m)
-      (offered_ok := hwo') (shift_ok := hi2') (clamp_ok := hm) .. =>
+  | .scaled (offered := wo') (shifted := i2') (field := m) (rounded := choice)
+      (offered_ok := hwo') (shift_ok := hi2') (clamp_ok := hm) (rounded_ok := choiceRead) .. =>
     obtain ⟨wo, hwo, hwov⟩ := TcpLayerTopDataUser.window_offered_val eR eM lw c hwf hkept hsh hnxt
     rw [hwo] at hwo'
     obtain rfl := ok_inj hwo'
@@ -119,9 +124,36 @@ theorem window_field_nonSyn_scaled {B E : Type}
     have h65535 : (65535#u64 : U64).val = 65535 := rfl
     rw [h65535, hi2v] at hmv
     have hle : m.val ≤ 65535 := by rw [hmv]; exact Nat.min_le_right _ _
-    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by show m.val < 2 ^ 16; omega), hmv, ← hwov]
-    unfold wndScaled
-    rw [Nat.shiftLeft_eq]
+    have baseCast : (UScalar.cast .U16 m).val = m.val := by
+      rw [UScalar.cast_val_eq]
+      exact Nat.mod_eq_of_lt (by change m.val < 2 ^ 16; omega)
+    change (UScalar.cast .U16 (choice.getD m)).val * 2 ^ c.incarnation.agreed.receive_shift.val =
+      _ ∨ _
+    have baseVal : m.val * 2 ^ c.incarnation.agreed.receive_shift.val =
+        wndScaled (wndOf ((lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+          (c.incarnation.recv.edge.val - c.incarnation.recv.next.val) c.incarnation.recv.next.val
+          c.incarnation.agreed.receive_shift.val
+          (min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val))
+          c.incarnation.agreed.receive_shift.val := by
+      rw [hmv, ← hwov]
+      unfold wndScaled
+      rw [Nat.shiftLeft_eq]
+    cases choice with
+    | none => exact Or.inl (by simpa only [Option.getD_none, baseCast] using baseVal)
+    | some rounded =>
+      obtain ⟨shifted, grew, fitsHeader, roundedVal, room, space, fitsRoom, fitsLimit⟩ :=
+        TcpEffect.tryRoundedWindow_some_values bR bM eR eM hsh choiceRead
+      obtain ⟨actualRoom, actualRead, roomVal⟩ :=
+        TcpLayerTopDataUser.conn_room_spec eR eM lw c hwf
+      have same := ok_inj (space.symm.trans actualRead)
+      subst actualRoom
+      have castVal : (UScalar.cast .U16 rounded).val = rounded.val := by
+        rw [UScalar.cast_val_eq]
+        exact Nat.mod_eq_of_lt (by change rounded.val < 2 ^ 16; omega)
+      rw [roomVal] at fitsRoom
+      simp only [Option.getD_some, castVal]
+      exact Or.inr ⟨shifted, roundedVal, baseVal ▸ Nat.mul_lt_mul_of_pos_right grew Nat.one_le_two_pow,
+        fitsHeader, fitsRoom, fitsLimit⟩
 
 /-- Rcv.Wind.Shift in force is the row's receive shift once both SYNs are in the log
 (RFC 7323 section 2.2): the agreement fixes it (`AgreedOk`, `agreed_sync`), and where Window
@@ -286,7 +318,9 @@ theorem hack_allow_of_emit {Bf Rn : Type}
       unfold OfferOpens at hopen
       have hgt : row.recv.edge.val - row.recv.next.val < announcedWindow inc.agreed inc.proto seg := by
         rw [hann]; change _ < b.window.val * 2 ^ row.incarnation.agreed.receive_shift.val
-        rw [hscaled]; exact hopen
+        rcases hscaled with same | ⟨_, _, larger, _⟩
+        · rw [same]; exact hopen
+        · exact Nat.lt_trans hopen larger
       obtain ⟨rs, -, -, -, -, -, -, hsa2, -⟩ := hrm.rcv_sync hft hnss
       have hack := hackv hA
       have hwu : windowUpdate inc.agreed inc.proto seg = true := by

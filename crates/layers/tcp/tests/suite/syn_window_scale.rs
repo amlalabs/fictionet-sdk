@@ -137,3 +137,67 @@ fn a_syn_ack_to_a_crossed_syn_repeats_the_peers_offer() {
         }
     }
 }
+
+/// A scaled connection and the peer's next segment.
+fn scaled_receiver(bytes: usize) -> (Host, u8, u16, Outgoing) {
+    let mut host = made(bytes, 3);
+    connect(&mut host, A_TO_B);
+    let syn = drain(&mut host, 1).pop().expect("the SYN");
+    let syn = decode(&A_TO_B, &syn).unwrap();
+    let shift = syn.options.window_scale.expect("window scaling");
+    assert!(shift > 0);
+    let peer = from_peer(
+        &B_TO_A,
+        F_SYN | F_ACK,
+        PEER_ISS,
+        syn.fields.sequence.wrapping_add(1),
+        true,
+    );
+    let _ = host.take(&B_TO_A, &peer, Syns::Taken, 2);
+    let ack = drain(&mut host, 2).pop().expect("the handshake ACK");
+    let ack = decode(&A_TO_B, &ack).unwrap();
+    let incoming = Outgoing {
+        source_port: 80,
+        destination_port: 10000,
+        sequence: PEER_ISS + 1,
+        acknowledgment: syn.fields.sequence.wrapping_add(1),
+        flags: F_ACK,
+        window: 4000,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    (host, shift, ack.fields.window, incoming)
+}
+
+fn data_ack(host: &mut Host, incoming: &Outgoing, now: u64, read: usize) -> u16 {
+    use fictionet_core::layer::Layer;
+
+    let data = bytes_of(&B_TO_A, incoming, &[7]);
+    let _ = host.take(&B_TO_A, &data, Syns::Taken, now);
+    if read > 0 {
+        crate::common::row_receive(host, 0, read).unwrap();
+    }
+    let due = host.wake().max(now);
+    let ack = drain(host, due).pop().expect("the data ACK");
+    let ack = decode(&A_TO_B, &ack).unwrap();
+    assert_eq!(ack.fields.acknowledgment, incoming.sequence.wrapping_add(1));
+    ack.fields.window
+}
+
+#[test]
+fn a_scaled_ack_keeps_the_right_edge_when_there_is_room() {
+    let (mut host, _, initial, incoming) = scaled_receiver((1 << 20) + 1);
+    assert_eq!(data_ack(&mut host, &incoming, 3, 0), initial);
+}
+
+#[test]
+fn a_scaled_ack_rounds_down_without_room_and_keeps_that_edge_next() {
+    let (mut host, shift, initial, mut incoming) = scaled_receiver(1 << 20);
+    let first = data_ack(&mut host, &incoming, 3, 0);
+    assert_eq!(first, initial - 1, "the next encodable window cannot fit");
+    incoming.sequence += 1;
+    let second = data_ack(&mut host, &incoming, 4, 2);
+    let kept = (u32::from(first) << shift) - 1;
+    let unit = 1u32 << shift;
+    assert_eq!(u32::from(second), kept.div_ceil(unit));
+}

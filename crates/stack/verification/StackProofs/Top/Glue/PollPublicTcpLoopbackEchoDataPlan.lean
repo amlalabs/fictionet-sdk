@@ -178,7 +178,8 @@ theorem loopback_echo_six_bytes_build_fast
     rw [← cast]
     refine (TcpEffect.window_field_effect bRef bMut eRef eMut _ _ _).2
       (.scaled (by dsimp only [plan]; unfold arrive.ACK arrive.PSH arrive.SYN; decide)
-        offered (by rw [scale]; exact shift) (by rw [TcpEffect.min64_eq]; rfl))
+        offered (by rw [scale]; exact shift) (by rw [TcpEffect.min64_eq]; rfl)
+        (rounded := none) (by simp only [TcpEffect.tryRoundedWindow, scale, ↓reduceIte]))
   exact loopback_echo_six_bytes_build_window 8192#u16 sendSeq noStamps txWarm tx windowField
 
 /-- Build the exact header and full advertised window for the planned data.
