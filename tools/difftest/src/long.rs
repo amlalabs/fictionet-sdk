@@ -167,7 +167,7 @@ struct Flow {
     ahead: Ahead,
     sent: u64,
     read: u64,
-    /// When it last moved, and the longest it did not.
+    /// When it last moved, or first had to, and when it asks next.
     last_us: i64,
     next_us: i64,
     told: bool,
@@ -569,6 +569,8 @@ pub fn run(plan: &Plan, seed: u64) -> Outcome {
                 listens.unwrap_or_else(|e| panic!("flow {i} does not listen: {e}"));
                 at
             };
+            // IPv6 addresses are tested first (RFC 4862 5.4).
+            let asks_at = start + 3_000_000;
             Flow {
                 kind,
                 at,
@@ -576,9 +578,11 @@ pub fn run(plan: &Plan, seed: u64) -> Outcome {
                 ahead: Ahead::default(),
                 sent: 0,
                 read: 0,
-                last_us: start,
-                // IPv6 addresses are tested first (RFC 4862 5.4).
-                next_us: start + 3_000_000,
+                last_us: match kind {
+                    Kind::Bulk { .. } => start,
+                    Kind::Echo | Kind::Datagrams { .. } => asks_at,
+                },
+                next_us: asks_at,
                 told: false,
                 refusal: None,
                 size: match kind {
@@ -731,6 +735,23 @@ mod tests {
         let out = run(&plan, seed);
         assert_eq!(out.broken, Vec::<String>::new());
         assert!(out.moved.iter().all(|n| *n > 0), "{:?}", out.moved);
+    }
+
+    #[test]
+    fn an_echo_is_silent_from_its_first_octet_on() {
+        // It asks 3 s after the start, once IPv6 addresses are tested.
+        // Nothing is carried on a path of 40 octets, so it stays silent.
+        let mut plan = Plan::draw(300_000_000_000);
+        (plan.v6, plan.path, plan.minutes) = (false, 40, 1);
+        plan.flows.truncate(1);
+        let out = run(&plan, 1);
+        let [silence] = &out.broken[..] else {
+            panic!("{:?}", out.broken);
+        };
+        assert!(
+            silence.contains("moved nothing from 3.000 s on"),
+            "{silence}"
+        );
     }
 
     #[test]
