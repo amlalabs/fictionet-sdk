@@ -63,7 +63,7 @@ theorem segments_withPrefix (used : Bool) : withPrefix (segments used) =
      ((segments used).take 3, .received (old used)), ((segments used).take 4, .sent answer)] := rfl
 
 theorem syn_isn :
-    UInt32.ofNat (exWireConfig.isnClock syn.t +
+    UInt32.ofNat (exWireConfig.isnClock (1000 * syn.t) +
       exWireConfig.isnOffset exNet syn.seg.header.srcPort syn.seg.header.dstPort) = 1000 :=
   exWireIsn
 

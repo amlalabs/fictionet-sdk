@@ -33,7 +33,7 @@ def plan_row
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
-  (built : output.Built) (now : Std.U64) :
+  (micros : Std.U64) (built : output.Built) (now : Std.U64) :
   C (Std.U8 × (conn.Conn B E) × output.Built)
   := counted_do
   _root_.Counted.tick.{0}
@@ -49,7 +49,7 @@ def plan_row
     then
       seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
-        { row with now := i } key now
+        { row with now := i } key micros now
     else _root_.Counted.C.pure { row with now := i }
   let row2 ←
     output.Conn.resume_wait coreconvertAsRefBSliceU8Inst
@@ -351,8 +351,8 @@ theorem plan_row.up
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
-  (built : output.Built) (now : Std.U64)  :
-    Up (fictionet_layer_tcp.plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key built now) (plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key built now) := by
+  (micros : Std.U64) (built : output.Built) (now : Std.U64)  :
+    Up (fictionet_layer_tcp.plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros built now) (plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros built now) := by
   have := @fictionet_layer_tcp.Counted.user.Conn.syn_unsent.up
   have := @fictionet_layer_tcp.Counted.seat_syn_iss.up
   have := @fictionet_layer_tcp.Counted.output.Conn.resume_wait.up
@@ -375,8 +375,8 @@ theorem plan_row.down
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
-  (built : output.Built) (now : Std.U64)  :
-    Down (fictionet_layer_tcp.plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key built now) (plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key built now) := by
+  (micros : Std.U64) (built : output.Built) (now : Std.U64)  :
+    Down (fictionet_layer_tcp.plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros built now) (plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros built now) := by
   have := @fictionet_layer_tcp.Counted.user.Conn.syn_unsent.down
   have := @fictionet_layer_tcp.Counted.seat_syn_iss.down
   have := @fictionet_layer_tcp.Counted.output.Conn.resume_wait.down
@@ -399,8 +399,8 @@ theorem plan_row.erase
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
-  (built : output.Built) (now : Std.U64)  :
-    Erases (fictionet_layer_tcp.plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key built now) (plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key built now) :=
-  Erases.of (plan_row.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key built now) (plan_row.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key built now)
+  (micros : Std.U64) (built : output.Built) (now : Std.U64)  :
+    Erases (fictionet_layer_tcp.plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros built now) (plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros built now) :=
+  Erases.of (plan_row.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros built now) (plan_row.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros built now)
 
 end fictionet_layer_tcp.Counted

@@ -382,7 +382,8 @@ theorem peerFinKeptPlus_of_goPlus
   have hrow_arr := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    cT0 cT0 after1.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
+    cT0 cT0 after1.key (micros := after1.micros) decoded sg bytes net decoded.fields.source_port
+        decoded.fields.destination_port
     (dgCeBit dg) (TcpEffect.rowSynOffer cT0 sg) now1 hrowTick1 (open_data_open_with_state hopen1)
   have hroute := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -395,7 +396,7 @@ theorem peerFinKeptPlus_of_goPlus
   dsimp only at hroute
   have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst cT0 after1.key decoded sg bytes net
+      mem.coreconvertAsMutSelf_RunsSliceRunInst cT0 after1.key after1.micros decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
       (TcpEffect.rowSynOffer cT0 sg) now1 =
         ok (arrive.Reply.None, TcpEffect.waitedRow final) := by

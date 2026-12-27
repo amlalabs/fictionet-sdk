@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.arrive_Conn_hold_fin_loop
 import all FictionetLayerTcp.Groups.arrive_Conn_hold_fin_loop
-public import FictionetLayerTcpCounted.ISS_PER_MS
+public import FictionetLayerTcpCounted.ISN_TICK_MICROS
 public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

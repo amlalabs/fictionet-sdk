@@ -31,7 +31,7 @@ theorem Tcp.earliest_eq
           Tcp.earliest_loop memoryMemoryInst self.rows self.owed self.owed_start
             self.owed_len self.key self.cookies self.cookie_sent_at
             self.cookie_ack_mtu self.generation self.turn self.prepared self.built
-            self.reports_owed self.advice_owed self.too_big self.device_mtu self.deferred_mask
+            self.reports_owed self.advice_owed self.too_big self.device_mtu self.micros self.deferred_mask
             self.deferred_at self.text_untimed self.clock self.flows self.sizes count seq.FAR 0#usize
       ) : Result Std.U64) := rfl
 

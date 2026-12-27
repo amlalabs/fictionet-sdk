@@ -75,7 +75,7 @@ theorem Tcp.offer_eq
                     memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                     memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                     memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                    { row with reset := r } self.key self.built eff1
+                    { row with reset := r } self.key self.micros self.built eff1
                 let (b3, row2, planned1) ←
                   if planned = PLAN_AGAIN
                   then
@@ -86,7 +86,7 @@ theorem Tcp.offer_eq
                         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
-                        self.key b2 eff1
+                        self.key self.micros b2 eff1
                     ok (b4, row3, planned2)
                   else ok (b2, row1, planned)
                 if planned1 != 1#u8
@@ -128,7 +128,7 @@ theorem Tcp.offer_eq
                   memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                   memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                   memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                  { row with reset := r } self.key self.built eff
+                  { row with reset := r } self.key self.micros self.built eff
               let (b3, row2, planned1) ←
                 if planned = PLAN_AGAIN
                 then
@@ -139,7 +139,7 @@ theorem Tcp.offer_eq
                       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                       memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
-                      self.key b2 eff
+                      self.key self.micros b2 eff
                   ok (b4, row3, planned2)
                 else ok (b2, row1, planned)
               if planned1 != 1#u8

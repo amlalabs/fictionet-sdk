@@ -256,13 +256,14 @@ def CwrRetransmitOk (a : Agreed) (p : List Event) (x : Tx) : Prop :=
 -/
 
 /-- SHLD-1 (RFC 9293 §3.4.1): the first SYN selects its ISS using
-`ISN = M + F(localip, localport, remoteip, remoteport, secretkey)`. Kept in
+`ISN = M + F(localip, localport, remoteip, remoteport, secretkey)`, M at the
+microsecond of the selection, which is in the millisecond of the send or before it. Kept in
 `RecommendedTrace` (SHLD-1) so MAY-2 TIME-WAIT reopen on fast connections
 (`ReopenIsnOk`) is allowed in `ValidTrace`. -/
 def IsnFormulaOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : Prop :=
   x.seg.header.flags.syn = true → (sndState a p).iss = none →
-    let chosen := x.isnChosenAt.getD x.t
-    chosen ≤ x.t ∧ x.seg.header.seq =
+    let chosen := x.isnChosenAt.getD (1000 * x.t)
+    chosen / 1000 ≤ x.t ∧ x.seg.header.seq =
       UInt32.ofNat (cfg.isnClock chosen + cfg.isnOffset net x.seg.header.srcPort x.seg.header.dstPort)
 
 /- RFC 9293 §3.8.6, verbatim:

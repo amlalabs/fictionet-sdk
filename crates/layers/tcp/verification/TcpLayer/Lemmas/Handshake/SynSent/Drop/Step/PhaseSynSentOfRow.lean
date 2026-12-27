@@ -252,7 +252,7 @@ private theorem take_general_synSent_quiet_none_of_arrival
       TcpEffect.synResetWithoutDevice mem ticked i sg decoded.options.mss = ok false)
     (arrival : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } s.key decoded sg bytes
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } s.key s.micros decoded sg bytes
       net decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) clock = ok (.None, after)) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
@@ -319,7 +319,7 @@ theorem take_general_synSent_quiet_none
       TcpEffect.synResetWithoutDevice mem ticked i sg decoded.options.mss = ok false)
     (arrival : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } s.key decoded sg bytes
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } s.key s.micros decoded sg bytes
       net decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) clock = ok (.None, after)) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
@@ -338,7 +338,7 @@ theorem take_general_synSent_quiet_none
 private theorem arrive_row_with_synSent_no_opening {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (key : Std.Array U8 32#usize)
+    (row : conn.Conn B E) (key : Std.Array U8 32#usize) {micros : Std.U64}
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce : Bool) (now : U64)
     (hnow : row.now = now)
@@ -346,7 +346,7 @@ private theorem arrive_row_with_synSent_no_opening {B E : Type}
     (hst : row.state = .SynSent)
     (noOpening : ((seg.flags &&& arrive.SYN) != 0#u8) = false ∨
       ((seg.flags &&& arrive.RST) != 0#u8) = true) :
-    arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce (TcpEffect.rowSynOffer row seg) now =
+    arrive_row_with bR bM eR eM row key micros decoded seg bytes net sp dp ce (TcpEffect.rowSynOffer row seg) now =
       TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent bR bM eR eM row decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted seg bytes
         row.agreed.receive_shift) := by
@@ -428,7 +428,8 @@ theorem take_general_synSent_drop_quiet
   have harr := arrive_row_with_synSent_no_opening
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
+    stepped s.key (micros := s.micros) decoded sg bytes net decoded.fields.source_port
+    decoded.fields.destination_port
     ce clock rfl hreach hst drop.1
   have hleaf : arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -585,7 +586,8 @@ theorem take_general_synSent_ack_reply_reset
   have arrived := TcpLayerTopHandshakeSynSentTake.arrive_row_with_synSent_without_seating
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
+    stepped s.key (micros := s.micros) decoded sg bytes net decoded.fields.source_port
+    decoded.fields.destination_port
     ce (TcpEffect.rowSynOffer stepped sg) clock rfl wakeNotReached hst (Or.inr ackSet)
   have bad : arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

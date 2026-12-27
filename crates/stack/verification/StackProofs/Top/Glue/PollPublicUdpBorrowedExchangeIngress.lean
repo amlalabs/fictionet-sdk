@@ -361,9 +361,9 @@ theorem borrowed_udp_loopback_poll2_ingress
       UdpQueue.octetsOf payRx.val mRx = data.val := by
   obtain ⟨qTxEmpty, hQEmptyLen, hRows6⟩ := p1.udpRows
   let rowA : BorrowRow := { concreteEmptySocket with port := portA, checked4 := .Held, tx := qTxEmpty }
-  let s₆Pre : AppBorrowSockets := { clockedSockets s₆ iface2.stack.last_now with udp_quiet := true }
+  let s₆Pre : AppBorrowSockets := { clockedSockets s₆ iface2.stack.last_now iface2.clockMicros with udp_quiet := true }
   have hPrePull : iface.InterfaceOf.pull_phase borrowTcpSocketsMemory borrowUdpSockMem iface2
-      (clockedSockets s₆ iface2.stack.last_now) =
+      (clockedSockets s₆ iface2.stack.last_now iface2.clockMicros) =
       ok (true, iface2, s₆Pre) :=
     borrow_pull_phase_empty p1.linkOwedUpLen p1.stackLinkDue p1.lastNowLeMax
       p1.generationEq p1.tcpRepOwed p1.tcpDefMask hRows6 p1.udpSendErr hQEmptyLen rfl

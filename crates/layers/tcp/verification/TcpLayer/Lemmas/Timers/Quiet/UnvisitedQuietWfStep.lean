@@ -370,12 +370,12 @@ section QuietHost
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
-    (key : Array U8 32#usize) (built built' : output.Built) (res : U8)
+    (key : Array U8 32#usize) {micros : Std.U64} (built built' : output.Built) (res : U8)
     (heff2_ge : eff.val < seq.FAR.val → eff.val ≤ eff2.val) (hq : TickedQuiet mem eff row1)
     (howes : row1.owes = true) (unreset : row1.reset = .None) (hbit0 : res = 0#u8)
     (hplan : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row1 key built eff2 = ok (res, row3, built')) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row1 key micros built eff2 = ok (res, row3, built')) :
     row3.owes = false ∧
       (eff.val < seq.FAR.val → eff.val < row3.incarnation.timers.wake.val) ∧
       (eff.val < seq.FAR.val → row3.incarnation.timers.ack ≠ seq.FAR → eff.val < row3.incarnation.timers.ack.val) := by

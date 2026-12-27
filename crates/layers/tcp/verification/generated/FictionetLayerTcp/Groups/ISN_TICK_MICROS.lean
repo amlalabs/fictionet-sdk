@@ -21,22 +21,22 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::ISS_PER_MS]
+/-- [fictionet_layer_tcp::ISN_TICK_MICROS]
     Source: 'crates/layers/tcp/src/lib.rs' -/
-@[global_simps, irreducible] def ISS_PER_MS : Std.U32 := 250#u32
+@[global_simps, irreducible] def ISN_TICK_MICROS : Std.U64 := 4#u64
 
 /-- [fictionet_layer_tcp::isn]:
     Source: 'crates/layers/tcp/src/lib.rs' -/
 def isn
-  (key : Array Std.U8 32#usize) (ends : conn.Ends) (now : Std.U64) :
+  (key : Array Std.U8 32#usize) (ends : conn.Ends) (micros : Std.U64) :
   Result Std.U32
   := do
   let («local», remote) ← addresses_of ends.network
   let offset ←
     fictionet_core.endpoints.isn_hash key «local» ends.local_port remote
       ends.remote_port
-  let i ← lift (UScalar.cast .U32 now)
-  let i1 ← lift (core.num.U32.wrapping_mul i ISS_PER_MS)
+  let i ← micros / ISN_TICK_MICROS
+  let i1 ← lift (UScalar.cast .U32 i)
   ok (core.num.U32.wrapping_add offset i1)
 
 end fictionet_layer_tcp

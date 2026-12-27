@@ -150,47 +150,6 @@ theorem PrefixLive.maintenance {layers : Layers → Prop} {s : iface.InterfaceOf
   have result := PrefixSockets.maintenance tcpRows udpRows (s := s) before run clock
   exact ⟨rfl, reached, result.cache, result.ready.readable, result.ready.empty⟩
 
-omit tcpRows udpRows in
-private theorem PrefixLive.replayed {layers : Layers → Prop}
-    {s out : iface.InterfaceOf R MB} {control joined}
-    (live : PrefixLive tcp udp layers s ss control joined)
-    (reached : layers (joinedView out ss control))
-    (clock : out.stack.last_now = s.stack.last_now) :
-    PrefixLive tcp udp layers out ss control (joinedView out ss control) := by
-  refine ⟨rfl, reached, ?_, live.udpCount, live.udpNoNamed⟩
-  intro tick later
-  exact live.cache tick (by rwa [clock] at later)
-
-include entries in
-/-- The common entry invariant supplies all scheduling and bookkeeping
-fields for both ordinary polls and polls acquiring an IPv4 address. -/
-theorem PrefixLive.of_operations {Q X : Type} {api : Api Layers Q X} {initial : Layers}
-    (replay : PrefixReplay tcp udp api initial)
-    (operations : PrefixOperations tcp udp api initial
-      (PrefixLive tcp udp (PollReach tcp udp api initial))) :
-    PrefixConfigBridge tcp udp api initial (PrefixLive tcp udp (PollReach tcp udp api initial)) :=
-  PrefixLive.bridge {
-    toPrefixReplay := replay
-    routesApplied := fun s out set ctrl joined prior rel live run => by
-      obtain ⟨reach, medium⟩ := operations.routesApplied s out set ctrl joined prior rel live run
-      obtain ⟨_, _, applied, _⟩ := routes_due_related s set run rel
-      exact ⟨reach, medium, live.replayed reach (applied rfl).2.1⟩
-    syncSocketsSlow := fun s set out ctrl joined prior rel live run => by
-      have reach := operations.syncSocketsSlow s set out ctrl joined prior rel live run
-      exact ⟨reach, PrefixLive.sync udpRows live run reach⟩
-    setAcquiring4 := fun s out set active ctrl joined prior rel live run => by
-      have reach := operations.setAcquiring4 s out set active ctrl joined prior rel live run
-      obtain ⟨write, _⟩ := set_acquiring4_related s set active rel
-      cases Library.ok_inj (run.symm.trans write)
-      exact ⟨reach, live.replayed reach rfl⟩
-    udpEntriesLaw := entries
-    liveArrive := fun _ _ _ _ _ _ _ _ _ _ live run step related =>
-      PrefixLive.arrive udpRows entries live run step related
-    liveMaint := fun _ _ _ _ _ _ _ _ live run reached clock =>
-      PrefixLive.maintenance tcpRows udpRows live run reached clock
-  }
-
-#print axioms PrefixLive.of_operations
 #print axioms PrefixSockets.pull
 #print axioms PrefixSockets.maintenance
 #print axioms PrefixUdp.maintenance_ready

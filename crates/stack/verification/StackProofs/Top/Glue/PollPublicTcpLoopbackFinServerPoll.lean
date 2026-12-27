@@ -37,6 +37,7 @@ structure LoopbackTcpServerFinPoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppVec
   turn : socketsAfter.tcp.host.turn = 1#usize
   clock : socketsAfter.tcp.host.clock = 0#u64
   cookie : socketsAfter.tcp.host.cookie_sent_at = ss.tcp.host.cookie_sent_at
+  hostMicros : socketsAfter.tcp.host.micros = 0#u64
   mtu : socketsAfter.tcp.host.device_mtu = ss.tcp.host.device_mtu
   owed : socketsAfter.tcp.host.owed_len = 0#usize
   deferred : socketsAfter.tcp.host.deferred_mask = 0#u8
@@ -74,7 +75,7 @@ theorem bare_ip_loopback_tcp_server_fin_poll (ifc : iface.InterfaceOf R0 MB0) (s
     (fits : unread.val ≤ 8192) (small : 8192 - unread.val < window.val + 1460)
     (rows : ss.tcp.host.rows = loopbackTcpRowsOf (loopbackServerCloseRow server) client extra)
     (due : ss.tcp.due_at = 0#u64) (quietStack : BareIpLoopbackStackQuiet ifc.stack)
-    (clock : ss.tcp.host.clock = 0#u64) (turn : ss.tcp.host.turn = 1#usize)
+    (clock : ss.tcp.host.clock = 0#u64) (fine : ss.tcp.host.micros = 0#u64) (turn : ss.tcp.host.turn = 1#usize)
     (owed : ss.tcp.host.owed_len = 0#usize) (deferred : ss.tcp.host.deferred_mask = 0#u8)
     (reports : ss.tcp.host.reports_owed = false)
     (clientWake : 0#u64 < client.incarnation.timers.wake) (clientQuiet : client.owes = false)
@@ -115,7 +116,7 @@ theorem bare_ip_loopback_tcp_server_fin_poll (ifc : iface.InterfaceOf R0 MB0) (s
         (spareQuiet spare rfl).1 (spareQuiet spare rfl).2
   have quietAfter := loopback_echo_prepare_after_ack hostAfter sent client extra false
     rfl owed deferred rfl rfl quiet0 quiet2 quiet1
-  let pulled : AppVecSockets := { clockedSockets ss 0#u64 with udp_quiet := true }
+  let pulled : AppVecSockets := { tableClocked ss 0#u64 with udp_quiet := true }
   let beforeFinish : AppVecSockets := { pulled with tcp := { pulled.tcp with
     host := hostAfter, now := 0#u64, input := false, touched := true } }
   let socketsAfter : AppVecSockets :=
@@ -123,7 +124,7 @@ theorem bare_ip_loopback_tcp_server_fin_poll (ifc : iface.InterfaceOf R0 MB0) (s
       tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
-  have pull := bare_ip_loopback_pull_phase_quiet ifc (clockedSockets ss 0#u64) quietStack reports udpErr udpCount
+  have pull := bare_ip_loopback_pull_phase_quiet ifc (tableClocked ss 0#u64) quietStack reports udpErr udpCount
   have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled quietStack reports udpErr udpCount
   let bytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf server.incarnation.ends.network)
     (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow queued sequence acknowledgment window) [] [])
@@ -136,12 +137,12 @@ theorem bare_ip_loopback_tcp_server_fin_poll (ifc : iface.InterfaceOf R0 MB0) (s
       prepare emit rfl owed deferred quietAfter finish
   let after : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc after ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
-    ss pulled pulled pulled socketsAfter false true .SocketStateChanged quietStack now unchanged synced
+    ss pulled pulled pulled socketsAfter false true .SocketStateChanged quietStack now unchanged synced fine
     pull (bare_ip_loopback_receive_empty ifc pulled) pull2 egress
   exact ⟨{
     ifcAfter := after, socketsAfter, sent, frame, datagram := d, sequence, acknowledgment
     poll, quiet, rows := rfl, entries := rfl, tcpSet := rfl, count := rfl, turn := rfl
-    clock, cookie := rfl, mtu := rfl, owed, deferred, reports, pending, room
+    clock, cookie := rfl, hostMicros := fine, mtu := rfl, owed, deferred, reports, pending, room
     now, changed := unchanged, config := synced, udp := rfl, udpQuiet := rfl
     readback, sentOwes, sentWake := wake, seqWire, ackWire
     frameLength := length, ipv4 := encoded, ihl, total, tos, mf, offset := off, protocol := proto

@@ -621,7 +621,7 @@ public import FictionetLayerTcp.Groups.DEFERRED_ROWS
 public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.Tcp_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.same_ends
-public import FictionetLayerTcp.Groups.ISS_PER_MS
+public import FictionetLayerTcp.Groups.ISN_TICK_MICROS
 public import FictionetLayerTcp.Groups.ts_offset
 public import FictionetLayerTcp.Groups.destination_group
 public import FictionetLayerTcp.Groups.transport_network
@@ -642,6 +642,7 @@ public import FictionetLayerTcp.Groups.memory_Config
 public import FictionetLayerTcp.Groups.memory_MAX_HALF
 public import FictionetLayerTcp.Groups.Tcp_new
 public import FictionetLayerTcp.Groups.Tcp_set_device_mtu
+public import FictionetLayerTcp.Groups.Tcp_set_micros
 public import FictionetLayerTcp.Groups.Tcp_set_cookie_key
 public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.Tcp_step_clock

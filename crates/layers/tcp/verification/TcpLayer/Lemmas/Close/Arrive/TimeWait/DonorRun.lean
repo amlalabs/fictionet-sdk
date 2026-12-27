@@ -265,7 +265,8 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
     ((arrive_row_with_mtu_time_wait_reduce
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      ticked liveRow clocked.key decoded seg bytes net ce offers clock deviceMtu hostStep.pres.now
+      ticked liveRow clocked.key (micros := clocked.micros) decoded seg bytes net ce offers clock deviceMtu
+          hostStep.pres.now
       rowStep.pres.state future rowTick).trans (by rw [arrived, TcpEffect.thenWaits_ok]))
   obtain ⟨count2, read2⟩ := laws.rows.2.1 rows1 i ticked back changeRow (TcpEffect.waitedRow after)
   have final :

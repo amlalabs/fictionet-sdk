@@ -40,16 +40,16 @@ structure ArriveRowWork (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn
   parts : ∀ row row' : conn.Conn Bf Rn, row'.recv_buffer = row.recv_buffer →
     row'.send_buffer = row.send_buffer → row'.early = row.early → row'.sacked = row.sacked →
     row'.flight = row.flight → P row → P row'
-  row : ∀ row key decoded seg bytes network source_port destination_port ce tw_offers now,
+  row : ∀ row key micros decoded seg bytes network source_port destination_port ce tw_offers now,
     P row → bytes.length ≤ L → Bounded (arrive_row_with
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row key decoded seg bytes network source_port destination_port ce tw_offers now) K
-  row_mtu : ∀ row key decoded seg bytes network source_port destination_port ce tw_offers now mtu,
+        row key micros decoded seg bytes network source_port destination_port ce tw_offers now) K
+  row_mtu : ∀ row key micros decoded seg bytes network source_port destination_port ce tw_offers now mtu,
     P row → bytes.length ≤ L → Bounded (arrive_row_with_mtu
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row key decoded seg bytes network source_port destination_port ce tw_offers now mtu) K
+        row key micros decoded seg bytes network source_port destination_port ce tw_offers now mtu) K
   una : ∀ row ack stamps, P row → Bounded (arrive.Conn.advance_una
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

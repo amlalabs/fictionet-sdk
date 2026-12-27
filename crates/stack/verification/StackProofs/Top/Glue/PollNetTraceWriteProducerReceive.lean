@@ -236,7 +236,7 @@ theorem poll_before_egress_walked {start : p.State} {timestamp : time.Instant} {
     (returned : pollBeforeEgress p.driver p.tcp p.udp start timestamp = ok input)
     (advance : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed))
     (owed : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg)
-    (entry : EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first)
+    (entry : EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) acquiring first)
     (routes_ : RoutesSteps p timed cfg routes)
     (receive_ : ReceiveSteps p cfg eff start.dev first acquiring input receive) : input.now = eff ∧
     ProducedRun p eff (routes ++ receive) start.dev input.state.dev fun a b =>

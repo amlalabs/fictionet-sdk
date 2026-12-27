@@ -15,10 +15,11 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-theorem plan_row_resumed {row waited : conn.Conn B E} {key : Array U8 32#usize} {built : output.Built} {now : U64}
+theorem plan_row_resumed {row waited : conn.Conn B E} {key : Array U8 32#usize} {micros : Std.U64}
+    {built : output.Built} {now : U64}
     (atTime : row.now = now) (wait : output.Conn.resume_wait iR iM eR eM row = ok waited)
     (seats : TcpEffect.synUnsent row = true → waited = row) :
-    plan_row iR iM eR eM row key built now = plan_row iR iM eR eM waited key built now := by
+    plan_row iR iM eR eM row key micros built now = plan_row iR iM eR eM waited key micros built now := by
   cases unsent : TcpEffect.synUnsent row with
   | true => rw [seats unsent]
   | false =>

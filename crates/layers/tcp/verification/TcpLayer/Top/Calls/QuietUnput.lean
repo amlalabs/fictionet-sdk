@@ -166,11 +166,11 @@ private theorem choose_other_slot (laws : TcpStorageLaws mem) {at_ : Usize} {now
             let (i, eff1) ← if now > s.clock then ok (now, now) else ok (s.clock, s.clock)
             let (planned, row1, b2) ← plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
               mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-              mem.coreconvertAsMutSelf_RunsSliceRunInst { row with reset := r } s.key s.built eff1
+              mem.coreconvertAsMutSelf_RunsSliceRunInst { row with reset := r } s.key s.micros s.built eff1
             let (b3, row2, planned1) ← if planned = PLAN_AGAIN then do
                 let (planned2, row3, b4) ← plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
                   mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-                  mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s.key b2 eff1
+                  mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s.key s.micros b2 eff1
                 ok (b4, row3, planned2)
               else ok (b2, row1, planned)
             if planned1 != 1#u8 then

@@ -161,7 +161,7 @@ theorem loopback_send_mss_1460 (row : LoopbackTcpRow)
 
 /-- Row-level bare-IP loopback SYN-ACK reception (`SynSent -> Established`),
 reusable across both 2-row and 3-row socket tables. -/
-theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey : Array U8 32#usize)
+theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey : Array U8 32#usize) (micros : U64)
     (serverPort clientPort : U16) (cliIss32 cliAck32 srvIss32 : U32)
     (cliIss64 cliNext64 srvIss64 srvNext64 : U64)
     (hC : LoopbackClientSynSentAfterTxFields clientRow serverPort clientPort cliIss64 cliNext64)
@@ -183,7 +183,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
     (twFlag : Bool) :
     ∃ (clientEstab : LoopbackTcpRow) (srvEdge64 : U64),
       srvEdge64.val = srvNext64.val + 8192 ∧
-      arrive_row_with_mtu bRef bMut eRef eMut clientRow tcpKey decoded seg synAckBytes
+      arrive_row_with_mtu bRef bMut eRef eMut clientRow tcpKey micros decoded seg synAckBytes
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) serverPort clientPort
         false twFlag 0#u64 1500#u32 = ok (.None, clientEstab) ∧
       LoopbackClientEstabFields clientEstab serverPort clientPort
@@ -430,7 +430,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
       (by rw [hSegFlags]; unfold arrive.SYN arrive.ACK arrive.URG; decide)
       hSegText
       (by rw [hSegFlags]; unfold arrive.SYN arrive.ACK arrive.FIN; decide)
-  have hArriveRow : arrive_row_with_mtu bRef bMut eRef eMut clientRow tcpKey decoded seg synAckBytes
+  have hArriveRow : arrive_row_with_mtu bRef bMut eRef eMut clientRow tcpKey micros decoded seg synAckBytes
       (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) serverPort clientPort
       false twFlag 0#u64 1500#u32 = ok (.None, clientEstab) := by
     rw [TcpEffect.arrive_row_with_mtu_eq]
@@ -631,7 +631,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
     reset := hC.reset, reportsPending := hC.reportsPending, initialWindow := initialWindow, coldTxClear := hColdZero,
     rttConfig := hC.rttConfig, rttBounded := hRtt2Bnd, settings := hC.settings, changed := rfl,
     txBaseSum := hC.txBaseSum, txMaxLen := hC.txMaxLen }, receivedMask⟩
-theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8 32#usize)
+theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8 32#usize) (micros : U64)
     (serverPort clientPort : U16) (cliIss32 cliAck32 srvIss32 : U32)
     (cliIss64 cliNext64 srvIss64 srvNext64 : U64)
     (hC : LoopbackClientSynSentAfterTxFields clientRow serverPort clientPort cliIss64 cliNext64)
@@ -653,13 +653,13 @@ theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8
     (twFlag : Bool) :
     ∃ (clientEstab : LoopbackTcpRow) (srvEdge64 : U64),
       srvEdge64.val = srvNext64.val + 8192 ∧
-      arrive_row_with_mtu bRef bMut eRef eMut clientRow tcpKey decoded seg synAckBytes
+      arrive_row_with_mtu bRef bMut eRef eMut clientRow tcpKey micros decoded seg synAckBytes
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) serverPort clientPort
         false twFlag 0#u64 1500#u32 = ok (.None, clientEstab) ∧
       LoopbackClientEstabFields clientEstab serverPort clientPort
         cliIss64 cliNext64 srvIss64 srvNext64 srvEdge64 := by
   obtain ⟨client, edge, edgeValue, arrived, fields, _⟩ :=
-    loopback_conn_syn_ack_rx_and_mask clientRow tcpKey serverPort clientPort
+    loopback_conn_syn_ack_rx_and_mask clientRow tcpKey micros serverPort clientPort
       cliIss32 cliAck32 srvIss32 cliIss64 cliNext64 srvIss64 srvNext64 hC
       hCliIssVal hCliNextVal hCliAckVal hSrvIssVal hSrvNextVal decoded seg synAckBytes
       hMss hWs hSack hSegSeq hSegAck hSegFlags hSegWin hSegText hSegStamps twFlag

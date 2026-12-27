@@ -754,7 +754,7 @@ theorem arrive_synSent_unsent_crossing_taken
     (inc' := TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m)
     matchedSeat sb.state_eq stateAfter hrow ⟨rfl, rfl⟩ hkept hrest
   have freshSeat : rowSeat.reopen.from_tw = false →
-      FreshIssSelected key rowSeat ∧ rowSeat.incarnation.isn_chosen_at.val ≤ nativeClock.val := by
+      FreshIssSelected key rowSeat ∧ rowSeat.incarnation.isn_chosen_at.val / 1000 ≤ nativeClock.val := by
     intro _
     have rowFresh : row.reopen.from_tw = false := by
       cases hf : row.reopen.from_tw

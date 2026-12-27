@@ -3,7 +3,7 @@ module
 public import FictionetLayerTcp.Groups.conn_Incarnation_EMPTY
 import all FictionetLayerTcp.Groups.conn_Incarnation_EMPTY
 public import FictionetCoreCounted.rtt_Tcp_new
-public import FictionetLayerTcpCounted.ISS_PER_MS
+public import FictionetLayerTcpCounted.ISN_TICK_MICROS
 public import FictionetLayerTcpCounted.congestion_Congestion_new
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

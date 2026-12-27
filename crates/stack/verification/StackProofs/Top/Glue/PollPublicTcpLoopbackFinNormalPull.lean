@@ -162,7 +162,7 @@ theorem bare_ip_loopback_tcp_last_ack_pull
         reports_owed := true
         flows }
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
-        udpSockMem fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ (clockedSockets fourth.socketsAfter 0#u64) =
+        udpSockMem fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ (tableClocked fourth.socketsAfter 0#u64) =
         ok (true, fourth.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets fourth.socketsAfter host)) :
     let client := loopbackPureAckSentRow receiver
     let host : AppVecTcpHost := { fourth.socketsAfter.tcp.host with
@@ -172,7 +172,7 @@ theorem bare_ip_loopback_tcp_last_ack_pull
     let received := loopbackPeerFinReceivedSockets fourth.socketsAfter host
     let pulled := loopbackNormalReportPulledSockets received closed client extra
     iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
-      udpSockMem fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ (clockedSockets fourth.socketsAfter 0#u64) =
+      udpSockMem fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ (tableClocked fourth.socketsAfter 0#u64) =
         ok (true, fourth.ifcAfter, ⟨[], none⟩, received) ∧
     iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem fourth.ifcAfter received =
         ok (true, fourth.ifcAfter, pulled) ∧

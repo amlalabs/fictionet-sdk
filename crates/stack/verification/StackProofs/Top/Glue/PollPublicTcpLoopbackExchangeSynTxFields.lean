@@ -103,7 +103,8 @@ theorem loopback_native_syn_tx_row_after_fields_and_mask
         local_port := clientPort, remote_port := serverPort }
       0#u64 2#u64 1500#u32 = ok (.Ok (), rowC0) ∧
       source = { rowC0 with settings := { rowC0.settings with ack_delay_ms := 10#u64 } })
-    (native : LoopbackClientSynTxRun source synTx.rowSeated synTx.rowAfter tcpKey synTx.iss64 synTx.synBuilt) :
+    (native : LoopbackClientSynTxRun source synTx.rowSeated synTx.rowAfter tcpKey host.micros synTx.iss64
+        synTx.synBuilt) :
     LoopbackClientSynSentAfterTxFields synTx.rowAfter serverPort clientPort
       synTx.iss64 synTx.next64 ∧
       synTx.rowAfter.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val =
@@ -310,7 +311,7 @@ theorem loopback_native_syn_tx_row_after_fields_and_mask
   have hOpenPathMss : source.incarnation.send_cold.path_mss = seq.FAR := by
     rw [hOpenSendCold]; unfold conn.SendCold.EMPTY; rfl
   obtain ⟨iss32', iss64', rowSeated', hSeat, _, _, _, -, -, hSeatedEq'⟩ :=
-    TcpLayerTopTimersEmitRow.seat_syn_iss_spec bRef bMut eRef eMut source tcpKey 0#u64
+    TcpLayerTopTimersEmitRow.seat_syn_iss_spec bRef bMut eRef eMut source tcpKey host.micros 0#u64
   let synPlan' : output.Plan := { seq := iss64', text := 0#u64, flags := arrive.SYN }
   let synBuilt' : output.Built := { plan := synPlan', header := 32#usize, window := 8192#u16 }
   have hSeatedSC : rowSeated'.incarnation.send_cold = source.incarnation.send_cold := by
@@ -542,7 +543,8 @@ theorem loopback_native_syn_tx_row_after_fields
         local_port := clientPort, remote_port := serverPort }
       0#u64 2#u64 1500#u32 = ok (.Ok (), rowC0) ∧
       source = { rowC0 with settings := { rowC0.settings with ack_delay_ms := 10#u64 } })
-    (native : LoopbackClientSynTxRun source synTx.rowSeated synTx.rowAfter tcpKey synTx.iss64 synTx.synBuilt) :
+    (native : LoopbackClientSynTxRun source synTx.rowSeated synTx.rowAfter tcpKey host.micros synTx.iss64
+        synTx.synBuilt) :
     LoopbackClientSynSentAfterTxFields synTx.rowAfter serverPort clientPort
       synTx.iss64 synTx.next64 :=
   (loopback_native_syn_tx_row_after_fields_and_mask synTx hS closedNextRtt closedSendStorage

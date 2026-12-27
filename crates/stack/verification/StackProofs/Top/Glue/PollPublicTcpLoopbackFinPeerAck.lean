@@ -115,7 +115,8 @@ private theorem plan_peer_fin_ack (host : AppVecTcpHost) (row : LoopbackTcpRow) 
     (plan : output.Conn.plan bRef bMut eRef eMut row = ok (.Segment (ackPlan row)))
     (allAcked : row.incarnation.send.max = row.incarnation.send.una) (now : row.now = 0#u64)
     (build : output.Conn.build bRef bMut eRef eMut row (ackPlan row) = ok (some (peerFinAckBuilt row window))) :
-    plan_row bRef bMut eRef eMut row host.key host.built 0#u64 = ok (1#u8, row, peerFinAckBuilt row window) := by
+    plan_row bRef bMut eRef eMut row host.key host.micros host.built 0#u64 =
+        ok (1#u8, row, peerFinAckBuilt row window) := by
   have zero : ¬ (ackPlan row).text > 0#u64 := by change ¬ (0#u64 : U64) < 0#u64; decide
   have fresh : ¬ (ackPlan row).seq < row.incarnation.send.max := by
     have place : (ackPlan row).seq = row.incarnation.send.max := TcpEffect.emptySeqOf_idle allAcked
@@ -129,7 +130,7 @@ private theorem plan_peer_fin_ack (host : AppVecTcpHost) (row : LoopbackTcpRow) 
 private theorem select_peer_fin_ack (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize)
     {window : U16} {unread : Usize} (fields : LoopbackFinAckNativeFields row window unread) (clock : host.clock = 0#u64)
     (lookup : host.rows.slice.val[slot.val]? = some row)
-    (planned : plan_row bRef bMut eRef eMut row host.key host.built 0#u64 = ok (1#u8, row, peerFinAckBuilt row window)) :
+    (planned : plan_row bRef bMut eRef eMut row host.key host.micros host.built 0#u64 = ok (1#u8, row, peerFinAckBuilt row window)) :
     Tcp.offer vecTcpMemory host slot 0#u64 = ok (some 20#usize, loopbackPeerFinAckPrepared host row slot window) := by
   let put := fun next => alloc.vec.Vec.mk (host.rows.slice.set_opt slot next)
   have mutableRow : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut host.rows slot =

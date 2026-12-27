@@ -128,9 +128,9 @@ theorem maybe_clear_deferred_fields_local
 private theorem plan_row_result_live {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row after : conn.Conn B E) (key : Array U8 32#usize)
+    (row after : conn.Conn B E) (key : Array U8 32#usize) {micros : Std.U64}
     (built built' : output.Built) (now : U64) (flags : U8)
-    (run : plan_row bR bM eR eM row key built now = ok (flags, after, built')) :
+    (run : plan_row bR bM eR eM row key micros built now = ok (flags, after, built')) :
     flags = 0#u8 ∨
       (flags = 1#u8 ∧ now.val ≤ after.now.val ∧ after.state ≠ .Closed ∧ SynSeated after) ∨
       flags = PLAN_AGAIN := by
@@ -153,7 +153,7 @@ private theorem plan_row_result_live {B E : Type}
     | true =>
       simp only [↓reduceIte] at hsel
       obtain ⟨_, _, seated, hSeatRun, _, _, _, _, _, hSeatEq⟩ :=
-        TcpLayerTopTimersEmitRow.seat_syn_iss_spec bR bM eR eM { row with now := clock } key now
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec bR bM eR eM { row with now := clock } key micros now
       obtain rfl := ok_inj (hSeatRun.symm.trans hsel)
       rw [hSeatEq]
       exact moved
@@ -167,7 +167,7 @@ private theorem plan_row_result_live {B E : Type}
     | true =>
       simp only [↓reduceIte] at hsel
       obtain ⟨_, _, seated, hSeatRun, _, _, _, _, _, hSeatEq⟩ :=
-        TcpLayerTopTimersEmitRow.seat_syn_iss_spec bR bM eR eM { row with now := clock } key now
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec bR bM eR eM { row with now := clock } key micros now
       rw [hSeatRun] at hsel
       obtain rfl := ok_inj hsel
       intro hd

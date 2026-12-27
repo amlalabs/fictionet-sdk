@@ -768,6 +768,7 @@ def testHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Con
   cookie_sent_at := none
   cookie_ack_mtu := 0#u32
   device_mtu := 0#u32
+  micros := 0#u64
   generation := 0#u64
   turn := 0#usize
   prepared := .Nothing
@@ -891,7 +892,7 @@ def testLocalCfg : TcpProtoSpec.LocalConfig where
   rcvBuff := 65535
   rcvShiftWanted := 0
   clock := { ticks := id, offset := 0 }
-  isnClock := fun t => 250 * t
+  isnClock := fun t => t / 4
   isnOffset := fun _ _ _ => 0
   rfc5961Rst := false
   rfc5961Syn := false

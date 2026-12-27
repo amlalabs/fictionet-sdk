@@ -540,8 +540,9 @@ theorem bare_ip_loopback_poll_synced
     (hNow : ifc.now = loopbackZeroInstant)
     (hChg : ifc.changed = false)
     (hCfg : ss.config_gen = ifc.stack.config_gen)
+    (fine : ss.tcp.host.micros = 0#u64)
     (hPrePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc
-        (clockedSockets ss 0#u64) = ok (true, ifc, ssPre))
+        (tableClocked ss 0#u64) = ok (true, ifc, ssPre))
     (hRecv : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
         vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant dev ssPre =
       ok (received, ifcRx, devRx, ssRx))
@@ -559,7 +560,7 @@ theorem bare_ip_loopback_poll_synced
   dsimp only
   rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
     ifc ifc ifc loopbackZeroInstant loopbackZeroInstant dev ss hAdv (by simp [hChg])]
-  rw [hQuiet.lastNow, hCfg, ite_eq_right (by simp)]
+  rw [hQuiet.lastNow, clock_micros_zero hNow, clockedSockets_fine _ fine, hCfg, ite_eq_right (by simp)]
   apply thenOk3 hPrePull
   apply thenOk4 hRecv
   apply thenOk3 hPull

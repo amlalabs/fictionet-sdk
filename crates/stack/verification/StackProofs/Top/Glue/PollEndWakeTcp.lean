@@ -33,6 +33,8 @@ def TcpDueCovers (p : PublicProfile) (table : p.TcpTable) (clock : U64) : Prop :
 host no work. -/
 theorem tcp_due_covers_frame (clock : U64) : TcpPhaseFrame p.tcp fun table => TcpDueCovers p table clock where
   same covers _ host due := by unfold TcpDueCovers at *; rw [host, due]; exact covers
+  clocked _ _ covers :=
+    covers.imp_right fun idle => idle.frame (rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩)
   marked _ _ due := .inl (by rw [due]; exact Nat.zero_le _)
   learned covers run := by
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run

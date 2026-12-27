@@ -41,7 +41,8 @@ moved the stack to, and adds nothing to TCP's log. -/
 def PublicClockLaw : Prop := ∀ {before : p.State} {timestamp eff : time.Instant} {timed : p.Iface},
   iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) →
     PublicQuietStep p PublicBookStill before
-      ((before.withIface timed).withSockets (clockedSockets before.sockets timed.stack.last_now)) timed.stack.last_now
+      ((before.withIface timed).withSockets (clockedSockets before.sockets timed.stack.last_now timed.clockMicros))
+          timed.stack.last_now
 
 /-- The configure an interface owes, at the state the clock step left. -/
 def PublicRoutesLaw : Prop := ∀ {before : p.State} {next : p.Iface},

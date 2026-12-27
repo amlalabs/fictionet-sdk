@@ -64,9 +64,9 @@ section PlanNoRst
 theorem plan_row_flag_facts {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row after : conn.Conn B E) (key : Array U8 32#usize)
+    (row after : conn.Conn B E) (key : Array U8 32#usize) {micros : Std.U64}
     (built built' : output.Built) (now : U64) (flags : U8)
-    (hrun : plan_row bR bM eR eM row key built now = ok (flags, after, built'))
+    (hrun : plan_row bR bM eR eM row key micros built now = ok (flags, after, built'))
     (h1 : flags = 1#u8) :
     PlanFlagFacts after built'.plan ∧ HeldBelow eR eM after built'.plan := by
   have hne : flags ≠ 0#u8 := by rw [h1]; decide
@@ -186,9 +186,9 @@ theorem plan_row_flag_facts {B E : Type}
 theorem plan_row_no_rst_bit {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row after : conn.Conn B E) (key : Array U8 32#usize)
+    (row after : conn.Conn B E) (key : Array U8 32#usize) {micros : Std.U64}
     (built built' : output.Built) (now : U64) (flags : U8)
-    (hrun : plan_row bR bM eR eM row key built now = ok (flags, after, built'))
+    (hrun : plan_row bR bM eR eM row key micros built now = ok (flags, after, built'))
     (h1 : flags = 1#u8) :
     built'.plan.flags.val.testBit 2 = false :=
   (plan_row_flag_facts bR bM eR eM row after key built built' now flags hrun h1).1.no_rst
@@ -215,13 +215,13 @@ private theorem offer_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst
-            { r_in with reset := r } base.key base.built eff1
+            { r_in with reset := r } base.key base.micros base.built eff1
           let (b2, c2, planned1) ←
             if planned = PLAN_AGAIN then do
               let (planned2, c3, b3) ← plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
                 mem.coreconvertAsMutSelf_BufferSliceU8Inst
                 mem.coreconvertAsRefSelf_RunsSliceRunInst
-                mem.coreconvertAsMutSelf_RunsSliceRunInst c base.key b1 eff1
+                mem.coreconvertAsMutSelf_RunsSliceRunInst c base.key base.micros b1 eff1
               ok (b3, c3, planned2)
             else ok (b1, c, planned)
           if planned1 != 1#u8 then
@@ -251,7 +251,7 @@ private theorem offer_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
         have hpr : ∃ r0 b0, plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst r0 base.key b0 eff1 = ok (planned1, c2, b2) := by
+            mem.coreconvertAsMutSelf_RunsSliceRunInst r0 base.key base.micros b0 eff1 = ok (planned1, c2, b2) := by
           split at hstep
           · obtain ⟨⟨p2, c3, b3⟩, hpr2, hstep⟩ := bind_ok_inv hstep; simp only [uncurry_apply_pair] at hstep
             obtain ⟨rfl, hp⟩ := Prod.mk.inj (ok_inj hstep); obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp

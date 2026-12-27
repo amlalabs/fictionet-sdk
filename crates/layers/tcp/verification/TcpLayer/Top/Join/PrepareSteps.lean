@@ -23,9 +23,9 @@ structure PrepareSteps (mem : memory.Memory M Bf Rn Rw Ow) (R : conn.Conn Bf Rn 
   ticked : ∀ {row out now}, output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok out → R row out
-  planned : ∀ {row out key built next now result}, plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  planned : ∀ {row out key micros built next now result}, plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-    mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (result, out, next) → R row out
+    mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros built now = ok (result, out, next) → R row out
   /-- The reset a row owes is taken from it. A CLOSED row then owes nothing. -/
   reset : ∀ row owes reset, (row.incarnation.state ≠ .Closed → owes = row.owes) → R row { row with owes, reset }
 

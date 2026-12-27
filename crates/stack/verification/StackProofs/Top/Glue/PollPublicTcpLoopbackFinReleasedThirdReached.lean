@@ -42,6 +42,10 @@ theorem LoopbackReleasedFirstAck.thirdPoll
     change closed.tcp.host.clock = _
     rw [released.release.host]
     exact two.second.clock
+  have micros : receivedHost.micros = 0#u64 := by
+    change closed.tcp.host.micros = _
+    rw [released.release.host]
+    exact two.second.hostMicros
   have turn : receivedHost.turn = 1#usize := by
     change closed.tcp.host.turn = _
     rw [released.release.host]
@@ -71,7 +75,7 @@ theorem LoopbackReleasedFirstAck.thirdPoll
   exact bare_ip_loopback_tcp_third_released_poll_with_readback two.second released.release
     fixture.plan.entries fixture.plan.spareShape (by rw [fixture.plan.clientNamed]; intro impossible; cases impossible)
     fixture.plan.spareLive fixture.plan.ready receivedHost clientRow ack.ingress
-    planningHost normalize rfl clock turn owed deferred reports reports rfl rfl
+    planningHost normalize rfl clock turn owed deferred reports reports rfl micros rfl
     ack.readback.quiet.wake rfl echo.spareQuiet fixture.plan.retransmit fixture.plan.timeWait
     fixture.plan.idle fixture.plan.rto
     ((congrArg (fun u => u.udp.send_error) udp).trans echo.finalUdpErr)

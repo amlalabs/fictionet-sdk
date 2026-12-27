@@ -41,7 +41,7 @@ theorem arrive_of_marks_with_mtu (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M 
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut h.rows at_ = ok (some row, back))
     (harr : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row h.key decoded sg bytes net
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row h.key h.micros decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce twOffers eff mtu = ok (r1, row'))
     (hm : ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -89,7 +89,7 @@ def TakeOut (mem : memory.Memory M Bf Rn Rw Ow)
     ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8),
       arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key s2.micros decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce
         (TcpEffect.rowSynOffer row2 sg) now1 mtu = ok (r1, row') →
       ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst

@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.output_Conn_sent
 import all FictionetLayerTcp.Groups.output_Conn_sent
-public import FictionetLayerTcpCounted.ISS_PER_MS
+public import FictionetLayerTcpCounted.ISN_TICK_MICROS
 public import FictionetLayerTcpCounted.alive_Conn_arm_idle
 public import FictionetLayerTcpCounted.arrive_Conn_first_syn_ack_owed
 public import FictionetLayerTcpCounted.arrive_Conn_offered

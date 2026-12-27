@@ -173,11 +173,13 @@ theorem answer_opens (lawful : PoolProofs.Lawful iR iM) {row next : conn.Conn B 
 
 /-- The same for the whole row, whose timers run first. -/
 theorem row_answer_opens (lwE : PoolProofs.Lawful eR eM) {lawful : PoolProofs.Lawful iR iM} {row next : conn.Conn B E}
-    {key : Std.Array U8 32#usize} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {bytes : Slice U8}
+    {key : Std.Array U8 32#usize} {micros : Std.U64} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    {bytes : Slice U8}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {ce offers : Bool} {now : U64} {mtu : U32}
     {reply : arrive.Reply} (timed : Timed lawful row) (answer : NextAnswer row seg)
     (unscaled : decoded.options.window_scale = none)
-    (run : arrive_row_with_mtu iR iM eR eM row key decoded seg bytes net sp dp ce offers now mtu = ok (reply, next)) :
+    (run : arrive_row_with_mtu iR iM eR eM row key micros decoded seg bytes net sp dp ce offers now mtu =
+        ok (reply, next)) :
     next.incarnation.state = .Closed ∧ TcpEffect.StaysEmpty row next ∨
       Offered next (2 ^ 32 + seg.seq.val) (min (lawful.view row.recv_buffer.storage).length 65535) := by
   obtain ⟨ticked, handled, tick, rfl, ended, waits⟩ := ticks_first run

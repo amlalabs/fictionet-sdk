@@ -55,11 +55,11 @@ buffer storage of the row planned. -/
 theorem plan_again_store {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {row row1 row2 : conn.Conn B E} {key : Std.Array U8 32#usize} {built b1 b2 : output.Built}
+    {row row1 row2 : conn.Conn B E} {key : Std.Array U8 32#usize} {micros : Std.U64} {built b1 b2 : output.Built}
     {eff : U64} {planned planned1 : U8}
-    (plan : plan_row bR bM eR eM row key built eff = ok (planned, row1, b1))
+    (plan : plan_row bR bM eR eM row key micros built eff = ok (planned, row1, b1))
     (again : (if planned = PLAN_AGAIN then do
-        let (planned2, row3, b3) ← plan_row bR bM eR eM row1 key b1 eff
+        let (planned2, row3, b3) ← plan_row bR bM eR eM row1 key micros b1 eff
         ok (b3, row3, planned2)
       else ok (b1, row1, planned)) = ok (b2, row2, planned1)) :
     TcpRowKept.RowKept row2 row := by
@@ -198,13 +198,13 @@ theorem offer_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at' :
               mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst
               mem.coreconvertAsMutSelf_RunsSliceRunInst
-              { row with reset := r } s.key s.built eff1
+              { row with reset := r } s.key s.micros s.built eff1
             let (b3, row2, planned1) ←
               if planned = PLAN_AGAIN then do
                 let (planned2, row3, b4) ← plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
                   mem.coreconvertAsMutSelf_BufferSliceU8Inst
                   mem.coreconvertAsRefSelf_RunsSliceRunInst
-                  mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s.key b2 eff1
+                  mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s.key s.micros b2 eff1
                 ok (b4, row3, planned2)
               else ok (b2, row1, planned)
             if planned1 != 1#u8 then

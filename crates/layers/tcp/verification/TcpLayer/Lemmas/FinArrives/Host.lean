@@ -71,7 +71,7 @@ theorem host_takes_fin (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {i : 
     (hrw : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { b with now := TcpLayerPureAck.rowTime b (TcpLayerStepClock.effNow h now) } h.key d sg bytes net sp dp
+      { b with now := TcpLayerPureAck.rowTime b (TcpLayerStepClock.effNow h now) } h.key h.micros d sg bytes net sp dp
       false (TcpEffect.rowSynOffer
         { b with now := TcpLayerPureAck.rowTime b (TcpLayerStepClock.effNow h now) } sg)
       (TcpLayerStepClock.effNow h now) = ok (.None, a)) :

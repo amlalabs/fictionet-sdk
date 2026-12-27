@@ -102,7 +102,7 @@ theorem listenTick_with {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     hgen0, hck0, hcsa0⟩ := equiv
   dsimp only at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq hgen0 hck0
   have ham0 := hcsa0.2.1
-  have hdev0 := hcsa0.2.2
+  have hdev0 := hcsa0.2.2.1
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
   have hrow_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := by

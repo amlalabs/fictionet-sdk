@@ -49,7 +49,8 @@ theorem bare_ip_loopback_tcp_echo_fourth_poll_from_take
     (third.readback.socketConfig.trans (synced.trans third.readback.stackConfig.symm))
     (by rw [third.readback.udp]; exact udpErr) (by rw [third.readback.udp]; exact udpCount)
     (by rwa [third.readback.tcpCount]) (third.readback.pending.trans pending) third.readback.room
-    rfl third.owed third.deferred third.reports third.reports third.clock third.turn third.mtu
+    rfl third.owed third.deferred third.reports third.reports third.clock
+    third.readback.hostMicros third.readback.hostMicros third.turn third.mtu
     third.sentQuiet.1 third.sentQuiet.2 spareQuiet
 
 #print axioms bare_ip_loopback_tcp_echo_fourth_poll_from_take

@@ -181,11 +181,12 @@ private theorem open_takes_text (takes : Takes lawful c) (text : NextText c sg)
       (fun _ d => d.no_text text.some_) run)
 
 /-- **A row that takes a segment at RCV.NXT takes the segment's text, unless its timers close it.** -/
-theorem row_takes_text (lwE : PoolProofs.Lawful eR eM) {key : Std.Array U8 32#usize}
+theorem row_takes_text (lwE : PoolProofs.Lawful eR eM) {key : Std.Array U8 32#usize} {micros : Std.U64}
     {decoded : fictionet_proto_tcp.segment.Decoded} {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
     {offers : Bool} {now : U64} {mtu : U32} (takes : Takes lawful c) (timed : Timed lawful c) (text : NextText c sg)
     (sackless : decoded.options.sack_len = 0#u8)
-    (run : arrive_row_with_mtu iR iM eR eM c key decoded sg bytes net sp dp ce offers now mtu = ok (reply, next)) :
+    (run : arrive_row_with_mtu iR iM eR eM c key micros decoded sg bytes net sp dp ce offers now mtu =
+        ok (reply, next)) :
     next.incarnation.state = .Closed ∧ TcpEffect.StaysEmpty c next ∨ TookText c next sg.text.val := by
   obtain ⟨ticked, handled, tick, rfl, ended, _⟩ := ticks_first run
   rcases row_ticked lwE timed tick with closed | ⟨_, kept⟩

@@ -860,7 +860,7 @@ theorem rfc9293_3_4_1_isn_zero_rejected :
 clock alone cannot justify its sequence number, and selection cannot follow
 transmission. -/
 theorem deferred_syn_uses_recorded_selection_clock :
-    let deferred := { exWireSend with t := 5000, isnChosenAt := some exWireSend.t }
+    let deferred := { exWireSend with t := 5000, isnChosenAt := some (1000 * exWireSend.t) }
     IsnFormulaOk exNet exWireConfig exWireAgreed [] deferred ∧
     ¬ IsnFormulaOk exNet exWireConfig exWireAgreed [] { deferred with isnChosenAt := none } ∧
     ¬ IsnFormulaOk exNet exWireConfig exWireAgreed [] { deferred with t := 0 } := by

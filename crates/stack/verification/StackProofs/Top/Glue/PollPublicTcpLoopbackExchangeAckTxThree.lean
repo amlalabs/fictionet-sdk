@@ -146,7 +146,7 @@ theorem bare_ip_loopback_three_tcp_ack_tx
     rw [p2.synAckTx.hostAfterEq]
     change p1.ss1.tcp.host.key = tcpKey
     rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]; exact opened.hostKey
-  have hPlanRow : plan_row bRef bMut eRef eMut clientEstab tcpKey host0.built 0#u64 =
+  have hPlanRow : plan_row bRef bMut eRef eMut clientEstab tcpKey host0.micros host0.built 0#u64 =
       ok (1#u8, clientEstab, ackBuilt) := by
     rw [TcpEffect.plan_row_eq, loopback_clock_kept hE.now, Std.bind_ok]
     have hUnsentF : user.Conn.syn_unsent bRef bMut eRef eMut clientEstab = ok false := by

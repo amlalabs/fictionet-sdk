@@ -64,7 +64,7 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
           ok hd.requested ∧
         tos.val / 4 = row.settings.tos.val / 4 ∧
         ∃ (initialRow : conn.Conn Bf Rn) (initialBuilt : output.Built),
-          PreparedPlanRuns mem initialRow row key initialBuilt s'.built s'.clock 1#u8 := by
+          PreparedPlanRuns mem initialRow row key s'.micros initialBuilt s'.built s'.clock 1#u8 := by
   obtain ⟨_, hreset | ⟨at0, row, hp0, hslot, ready⟩⟩ := prepare_some_spec now hd rel prep
   · cases hreset.symm.trans selected
   have hat_eq : at0 = at_ := Prepared.Row.inj (hp0.symm.trans selected)
@@ -85,7 +85,7 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
           flags = 1#u8 ∧
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row_p) ∧
           s'.clock.val ≤ row_p.now.val ∧
-          PreparedPlanRuns mem r0 row_p s'.key built0 s'.built s'.clock flags := by
+          PreparedPlanRuns mem r0 row_p s'.key s'.micros built0 s'.built s'.clock flags := by
       simp only [TcpEffect.Tcp.choose_len_eq] at hcl
       rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
       split at hcl

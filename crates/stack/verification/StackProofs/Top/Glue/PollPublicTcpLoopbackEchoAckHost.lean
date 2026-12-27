@@ -60,7 +60,8 @@ def loopbackEchoAckPrepared (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot 
 private theorem plan_ack_row {window : U16} (host : AppVecTcpHost) (row : LoopbackTcpRow)
     (fields : LoopbackTcpEchoAckFields row window)
     (build : output.Conn.build bRef bMut eRef eMut row (ackPlan row) = ok (some (echoAckBuilt row window))) :
-    plan_row bRef bMut eRef eMut row host.key host.built 0#u64 = ok (1#u8, row, echoAckBuilt row window) := by
+    plan_row bRef bMut eRef eMut row host.key host.micros host.built 0#u64 =
+        ok (1#u8, row, echoAckBuilt row window) := by
   have syn : user.Conn.syn_unsent bRef bMut eRef eMut row = ok false := by
     unfold user.Conn.syn_unsent
     rw [fields.state]
@@ -80,7 +81,8 @@ private theorem plan_ack_row {window : U16} (host : AppVecTcpHost) (row : Loopba
 private theorem select_ack_row {window : U16} (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize)
     (fields : LoopbackTcpEchoAckFields row window) (clock : host.clock = 0#u64)
     (lookup : host.rows.slice.val[slot.val]? = some row)
-    (planned : plan_row bRef bMut eRef eMut row host.key host.built 0#u64 = ok (1#u8, row, echoAckBuilt row window)) :
+    (planned : plan_row bRef bMut eRef eMut row host.key host.micros host.built 0#u64 =
+        ok (1#u8, row, echoAckBuilt row window)) :
     Tcp.offer vecTcpMemory host slot 0#u64 = ok (some 20#usize, loopbackEchoAckPrepared host row slot window) := by
   let put := fun next => alloc.vec.Vec.mk (host.rows.slice.set_opt slot next)
   have mutableRow : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut host.rows slot =

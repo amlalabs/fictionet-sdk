@@ -100,7 +100,7 @@ pub struct Segment {
 }
 
 /// The TCP segment in a packet of the host, whose port is the first of the pair.
-fn read(packet: &[u8]) -> Option<(u16, Segment)> {
+pub fn read(packet: &[u8]) -> Option<(u16, Segment)> {
     if packet[0] != 0x45 || packet[9] != 6 {
         return None;
     }

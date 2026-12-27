@@ -75,7 +75,8 @@ private theorem Rested.answering (rest : Rested g most start m) {timestamp eff :
 theorem Rested.begun (rest : Rested g most start m) {timestamp eff : time.Instant} {timed cfg : p.Iface} {synced : p.Sockets}
     (advance : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg)
-    (sync : FirstSocketSync p.tcp p.udp cfg (clockedSockets start.sockets timed.stack.last_now) synced) :
+    (sync : FirstSocketSync p.tcp p.udp cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros)
+        synced) :
     ∃ next, AnsweringAt g eff.micros.val (heldBy start.ifaceState.cx.addressing false) most (g.got.map (·.2)) []
       ⟨cfg, start.dev, synced⟩ next := by
   have laws := public_poll_step_laws p
@@ -84,8 +85,8 @@ theorem Rested.begun (rest : Rested g most start m) {timestamp eff : time.Instan
   cases Library.ok_inj routes
   have there := seen.there
   obtain ⟨silent, answering⟩ := rest.answering advance there.lower
-  have first {set : p.Sockets} {n} (ran : PublicQuiet p ((start.withIface timed).withSockets (clockedSockets start.sockets timed.stack.last_now)) ⟨timed, start.dev, set⟩ mid n (PublicSynced p ⟨timed, start.dev, set⟩))
-      (rows : UdpTableAged p.udp (clockedSockets start.sockets timed.stack.last_now).udp set.udp) :
+  have first {set : p.Sockets} {n} (ran : PublicQuiet p ((start.withIface timed).withSockets (clockedSockets start.sockets timed.stack.last_now timed.clockMicros)) ⟨timed, start.dev, set⟩ mid n (PublicSynced p ⟨timed, start.dev, set⟩))
+      (rows : UdpTableAged p.udp (clockedSockets start.sockets timed.stack.last_now timed.clockMicros).udp set.udp) :
       ∃ next, AnsweringAt g eff.micros.val (heldBy start.ifaceState.cx.addressing false) most (g.got.map (·.2)) []
         ⟨timed, start.dev, set⟩ next := by
     obtain ⟨_, next, _, _, saw, synced, _⟩ := ran

@@ -22,8 +22,8 @@ variable {B E : Type}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
 theorem seat_syn_iss_waiter {row out : conn.Conn B E}
-    {key : Array U8 32#usize} {now : U64}
-    (run : seat_syn_iss iR iM eR eM row key now = ok out) : Keeps out row := by
+    {key : Array U8 32#usize} {micros : Std.U64} {now : U64}
+    (run : seat_syn_iss iR iM eR eM row key micros now = ok out) : Keeps out row := by
   rw [seat_syn_iss_eq] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨iss, _, run⟩ := Library.bind_ok_inv run
@@ -32,8 +32,8 @@ theorem seat_syn_iss_waiter {row out : conn.Conn B E}
   cases (seat_iss_effect iR iM eR eM row iss seated).mp seat <;> keeps_row
 
 theorem seat_syn_iss_state {row out : conn.Conn B E}
-    {key : Array U8 32#usize} {now : U64}
-    (run : seat_syn_iss iR iM eR eM row key now = ok out) :
+    {key : Array U8 32#usize} {micros : Std.U64} {now : U64}
+    (run : seat_syn_iss iR iM eR eM row key micros now = ok out) :
     out.incarnation.state = row.incarnation.state := by
   rw [seat_syn_iss_eq] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -92,9 +92,9 @@ elab "plan_waiter_step " h:ident : tactic => withMainContext do
   setGoals (← (← getGoals).mapM fun goal => goal.withContext do
     if (← getLCtx).contains decl.fvarId then goal.tryClear decl.fvarId else pure goal)
 
-theorem plan_row_waiter {row out : conn.Conn B E} {key : Array U8 32#usize}
+theorem plan_row_waiter {row out : conn.Conn B E} {key : Array U8 32#usize} {micros : Std.U64}
     {built next : output.Built} {now : U64} {result : U8}
-    (run : plan_row iR iM eR eM row key built now = ok (result, out, next)) :
+    (run : plan_row iR iM eR eM row key micros built now = ok (result, out, next)) :
     Keeps out row := by
   rw [plan_row_eq] at run
   obtain ⟨clock, readClock, run⟩ := Library.bind_ok_inv run

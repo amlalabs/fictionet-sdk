@@ -119,7 +119,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       (slotRecordId at_ row) after
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m))
     (hfreshSeat : row.reopen.from_tw = false →
-      FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val ≤ s'.clock.val)
+      FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val / 1000 ≤ s'.clock.val)
     (hopen_a : row.incarnation.opened = .Active) :
     TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey deviceMtu s'
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])

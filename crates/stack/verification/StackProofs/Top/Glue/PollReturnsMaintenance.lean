@@ -25,14 +25,15 @@ theorem PublicReached.poll_enters (reached : PublicReached p before m) (routes :
     (timestamp : time.Instant) : ∃ eff timed ready next,
       iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok ready ∧
-      PublicReached p ((before.withIface ready).withSockets (clockedSockets before.sockets timed.stack.last_now)) next ∧ next.base = m.base := by
+      PublicReached p ((before.withIface ready).withSockets (clockedSockets before.sockets timed.stack.last_now timed.clockMicros)) next ∧ next.base = m.base := by
   obtain ⟨eff, timed, clock, _⟩ := advance_time_related before.ifaceState timestamp
     before.sockets (control := ⟨.First, .Nothing, .Nothing⟩) rfl
   obtain ⟨_, _, follows, _, _, _, _, _, _, _, _, there, _⟩ := public_clock_law p clock _ reached
   by_cases changed : timed.changed = true
   · obtain ⟨ready, run⟩ := routes there
     obtain ⟨_, _, after, _, _, _, _, _, _, _, _, last, _⟩ := public_routes_law p
-      (before := (before.withIface timed).withSockets (clockedSockets before.sockets timed.stack.last_now))
+      (before := (before.withIface timed).withSockets
+          (clockedSockets before.sockets timed.stack.last_now timed.clockMicros))
       changed run _ there
     exact ⟨eff, timed, ready, _, clock, by rw [ite_eq_left changed]; exact run, last, after.base.trans follows.base⟩
   · exact ⟨eff, timed, timed, _, clock, by rw [ite_eq_right changed], there, follows.base⟩

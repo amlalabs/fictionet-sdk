@@ -163,7 +163,7 @@ macro "event_rules" "[" xs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tact
       | exact Wire.tolerated_of_parse _ _ (by decide +kernel)))
 
 theorem openSyn_isn :
-    UInt32.ofNat (exWireConfig.isnClock openSyn.t +
+    UInt32.ofNat (exWireConfig.isnClock (1000 * openSyn.t) +
       exWireConfig.isnOffset exNet openSyn.seg.header.srcPort openSyn.seg.header.dstPort) = 1000 :=
   exWireIsn
 

@@ -3,11 +3,11 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
 /-!
 # The ISN rules of `tcpLocalConfigOf`
 
-RFC 9293 §3.4.1: the ISN generator is a clock M that counts 250 per
-millisecond (MUST-8) plus F(), a keyed function of the connection's
+RFC 9293 §3.4.1: the ISN generator is a clock M that counts once every 4
+microseconds (MUST-8) plus F(), a keyed function of the connection's
 identifying parameters (MUST-9). For `tcpLocalConfigOf`:
 
-* `isnClockOk_tcp`: its clock `fun t => 250 * t` meets `IsnClockOk`;
+* `isnClockOk_tcp`: its clock `fun t => t / 4` meets `IsnClockOk`;
 * `isnKeyedOk_tcp`: its F() (`tcpIsnOffset`, SipHash-2-4 of the 4-tuple
   under the secret key) meets `IsnKeyedOk`: the clock does not read the key,
   and F() changes with the key and with the 4-tuple.
@@ -113,7 +113,7 @@ private theorem isn_hash_v4_zero_eval (key : Std.Array U8 32#usize) (k0 k1 : U64
   rfl
 
 /-- **100% unconditional `IsnKeyedOk` for `tcpLocalConfigOf`** (RFC 9293 §3.4.1 / RFC 6528):
-the ISN clock `fun t => 250 * t` is key-independent, and SipHash-2-4 ISN offsets depend
+the ISN clock `fun t => t / 4` is key-independent, and SipHash-2-4 ISN offsets depend
 nontrivially on both the 32-byte secret key and the connection 4-tuple. -/
 theorem isnKeyedOk_tcp (receiveBytes : Usize) :
     IsnKeyedOk (tcpLocalConfigOf receiveBytes deviceMtu) := by
@@ -159,18 +159,10 @@ end TcpLayerTopTimersRowEmitActive
 
 namespace TcpLayerTopTimersRowEmitResidual
 
-/-- **100% unconditional `IsnClockOk`** for `tcpLocalConfigOf`'s 250 counts/ms ISN clock. -/
+/-- **100% unconditional `IsnClockOk`** for `tcpLocalConfigOf`'s ISN clock, one count every 4 microseconds. -/
 theorem isnClockOk_tcp (rb : Usize) (key : Std.Array U8 32#usize) :
-    IsnClockOk (tcpLocalConfigOf rb deviceMtu key).isnClock 0 := by
-  refine ⟨by decide, fun t₁ t₂ h => ?_, fun t₁ t₂ h => ?_⟩
-  · change 250 * t₁ < 250 * t₂; omega
-  · change let counts := 250 * t₂ - 250 * t₁
-      let ideal := isnCountsPerMs * (t₂ - t₁)
-      counts * 1000000 ≤ ideal * 1000000 + 1000000 + 0 * ideal ∧
-      ideal * 1000000 ≤ counts * 1000000 + 1000000 + 0 * ideal
-    have hrate : isnCountsPerMs = 250 := rfl
-    have heq : 250 * t₂ - 250 * t₁ = 250 * (t₂ - t₁) := by omega
-    rw [hrate]; dsimp only; rw [heq]; omega
+    IsnClockOk (tcpLocalConfigOf rb deviceMtu key).isnClock 0 :=
+  isnClockOk_exact 0
 
 #print axioms isnClockOk_tcp
 

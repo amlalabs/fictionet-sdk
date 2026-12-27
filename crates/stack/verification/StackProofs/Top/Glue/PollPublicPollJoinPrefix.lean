@@ -42,11 +42,11 @@ theorem public_poll_clock_ran {before : p.State} {timestamp eff : time.Instant} 
     (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) {m : PublicModel p}
     (at_ : PublicPollAt p before m) :
     PublicQuiet (T := timed.stack.last_now) p before
-      ((before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now)) m
+      ((before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now timed.clockMicros)) m
         (RoutesSteps p timed cfg)
       fun _ => True := by
   have timedRan : PublicQuiet (T := timed.stack.last_now) p before
-      ((before.withIface timed).withSockets (clockedSockets before.sockets timed.stack.last_now)) m
+      ((before.withIface timed).withSockets (clockedSockets before.sockets timed.stack.last_now timed.clockMicros)) m
       (PublicNoSteps p) fun _ => True :=
     PublicPollRan.madeNone at_ ((laws.clock advance m at_).weaken (fun _ h => h) fun _ _ _ h => ⟨trivial, h⟩)
   refine timedRan.noneThen fun m' _ at_ _ => ?_
@@ -62,7 +62,7 @@ theorem public_poll_clock_ran {before : p.State} {timestamp eff : time.Instant} 
   | true =>
     have plain := made.idle
     rw [marked] at routes
-    exact PublicPollRan.still_ at_ ((laws.routes (before := (before.withIface timed).withSockets (clockedSockets before.sockets timed.stack.last_now))
+    exact PublicPollRan.still_ at_ ((laws.routes (before := (before.withIface timed).withSockets (clockedSockets before.sockets timed.stack.last_now timed.clockMicros))
       marked routes m' at_).weaken (fun _ h => h)
       fun _ _ _ h => ⟨trivial, h⟩) chain plain made (fun _ _ h => h) made.others
 
@@ -175,7 +175,7 @@ theorem public_poll_before_egress_ran {start : p.State} {timestamp : time.Instan
       (fun steps => ∃ eff timed cfg acquiring first routes receive,
         iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed) ∧
         (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
-        EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first ∧ RoutesSteps p timed cfg routes ∧
+        EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) acquiring first ∧ RoutesSteps p timed cfg routes ∧
         ReceiveSteps p cfg eff start.dev first acquiring input receive ∧ steps = routes ++ receive)
       (PublicPulled p input.state) := by
   obtain ⟨eff, timed, cfg, acquiring, first, _, advance, owed, entry, receive, _⟩ := poll_before_egress_steps run
@@ -188,10 +188,10 @@ theorem public_poll_before_egress_ran {start : p.State} {timestamp : time.Instan
       exact clockRan.thenNone fun _ _ at_ _ => .still at_ (at_.synced_of_settled (.inr same))
     | regular _ _ sync =>
       exact clockRan.thenNone fun _ _ at_ _ =>
-        public_slow_sync_ran laws (state := (start.withIface cfg).withSockets (clockedSockets start.sockets timed.stack.last_now)) sync at_
+        public_slow_sync_ran laws (state := (start.withIface cfg).withSockets (clockedSockets start.sockets timed.stack.last_now timed.clockMicros)) sync at_
     | acquiring _ _ prepare =>
       exact clockRan.thenNone fun _ _ at_ _ =>
-        public_prepare_ran laws (state := (start.withIface cfg).withSockets (clockedSockets start.sockets timed.stack.last_now)) prepare at_
+        public_prepare_ran laws (state := (start.withIface cfg).withSockets (clockedSockets start.sockets timed.stack.last_now timed.clockMicros)) prepare at_
   have whole {d : List (PublicDeviceEvent p.D) → Prop} (then_ : ∀ m', PublicPollAt p ⟨cfg, start.dev, first⟩ m' →
       PublicSynced p ⟨cfg, start.dev, first⟩ m' → PublicPollMade p ⟨cfg, start.dev, first⟩ input.state m' d
         (ReceiveSteps p cfg eff start.dev first acquiring input) (PublicPulled p input.state)) :
@@ -199,7 +199,7 @@ theorem public_poll_before_egress_ran {start : p.State} {timestamp : time.Instan
         (fun steps => ∃ eff timed cfg acquiring first routes receive,
           iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed) ∧
           (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
-          EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first ∧ RoutesSteps p timed cfg routes ∧
+          EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) acquiring first ∧ RoutesSteps p timed cfg routes ∧
           ReceiveSteps p cfg eff start.dev first acquiring input receive ∧ steps = routes ++ receive)
         (PublicPulled p input.state) :=
     PublicPollMade.then entered (fun _ _ at_ synced => then_ _ at_ synced) (fun _ _ ⟨x, _⟩ y => by rw [x]; exact y)

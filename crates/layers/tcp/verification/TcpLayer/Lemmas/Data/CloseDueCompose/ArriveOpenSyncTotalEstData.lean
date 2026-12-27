@@ -162,7 +162,7 @@ theorem take_general_open_fixed_row
       mem.coreconvertAsMutSelf_RunsSliceRunInst row effective row)
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row base.key decoded sg bytes net
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row base.key base.micros decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) effective =
         ok (arrive.Reply.None, final))
     (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen) :
@@ -237,7 +237,7 @@ theorem take_general_open_fixed_closed
       mem.coreconvertAsMutSelf_RunsSliceRunInst row effective row)
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row base.key decoded sg bytes net
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row base.key base.micros decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) effective =
         ok (arrive.Reply.None, final))
     (hfinal : final.state = .Closed) :

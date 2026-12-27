@@ -17,8 +17,8 @@ namespace TcpEffect
 
 /-- `plan_row` as the translation writes it. -/
 theorem plan_row_eq
-    {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize) (built : output.Built) (now : Std.U64) :
-    fictionet_layer_tcp.plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key built now =
+    {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize) {micros : Std.U64} (built : output.Built) (now : Std.U64) :
+    fictionet_layer_tcp.plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros built now =
       ((do
       let i ← if now > row.now
                 then ok now
@@ -32,7 +32,7 @@ theorem plan_row_eq
         then
           seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
             coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
-            { row with now := i } key now
+            { row with now := i } key micros now
         else ok { row with now := i }
       let row2 ←
         output.Conn.resume_wait coreconvertAsRefBSliceU8Inst
@@ -338,10 +338,10 @@ theorem plan_row_clock {row now : Std.U64} (same : row = now) :
 theorem plan_row_moved {B E : Type _}
     {bR : core.convert.AsRef B (Slice Std.U8)} {bM : core.convert.AsMut B (Slice Std.U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {row : conn.Conn B E} {key : Array Std.U8 32#usize} {built : output.Built} {now : Std.U64}
+    {row : conn.Conn B E} {key : Array Std.U8 32#usize} {micros : Std.U64} {built : output.Built} {now : Std.U64}
     (before : row.now.val ≤ now.val) :
-    fictionet_layer_tcp.plan_row bR bM eR eM row key built now =
-      fictionet_layer_tcp.plan_row bR bM eR eM { row with now := now } key built now := by
+    fictionet_layer_tcp.plan_row bR bM eR eM row key micros built now =
+      fictionet_layer_tcp.plan_row bR bM eR eM { row with now := now } key micros built now := by
   have moved : (if now > row.now then ok now else ok row.now) = ok now := by
     split
     · rfl

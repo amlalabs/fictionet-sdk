@@ -23,17 +23,17 @@ include hRows in
 theorem Tcp.offer.work (self : Tcp M Bf Rn Rw Ow) («at» : Std.Usize) (now : Std.U64)
     {R E' F S : Nat} (hW : RowsWork mem R E' F S self) :
     Bounded (Tcp.offer mem self «at» now) (offerWorkOf R E' F S) := by
-  have hpr : ∀ (row : conn.Conn Bf Rn) key built now, RowWork R E' F S row →
+  have hpr : ∀ (row : conn.Conn Bf Rn) key micros built now, RowWork R E' F S row →
       Bounded (plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now) (planRowWorkOf R E' F S) :=
-    fun row key built now h => plan_row.work _ _ _ _ row key built now h
-  have hk : ∀ (row : conn.Conn Bf Rn) key built now p c, RowWork R E' F S row →
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros built now) (planRowWorkOf R E' F S) :=
+    fun row key _ built now h => plan_row.work _ _ _ _ row key built now h
+  have hk : ∀ (row : conn.Conn Bf Rn) key micros built now p c, RowWork R E' F S row →
       (plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now).run = ok (p, c) →
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros built now).run = ok (p, c) →
       RowWork R E' F S p.2.1 :=
-    fun row key built now p c h hr => h.shrink (plan_row.keeps hr)
+    fun _ _ _ _ _ _ _ h hr => h.shrink (plan_row.keeps hr)
   have hoat : ∀ (s : Tcp M Bf Rn Rw Ow) «at» now eff, RowsWork mem R E' F S s →
       Bounded (Tcp.offer_after_tick mem s «at» now eff) (offerAfterTickWorkOf R E' F S) :=
     fun s «at» now eff h => Tcp.offer_after_tick.work mem hRows s «at» now eff h

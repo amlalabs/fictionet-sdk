@@ -233,7 +233,7 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     rw [Slice.len_val] at lengths
     exact (Nat.ne_of_lt room) lengths
   let ready : conn.Conn Bf Rn := { row with now := clock }
-  have answered : arrive_row_with bR bM eR eM row after.key decoded seg bytes net
+  have answered : arrive_row_with bR bM eR eM row after.key after.micros decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock = ok (.Reset seg.ack, ready) := by
     exact TcpLayerListenMtu.listener_row_reads bR bM eR eM row after.key decoded seg bytes net ce clock ends readEnds
       listens wakeFar localTime (TcpLayerListenMtu.listener_still (row := row) rows0 slot listens)
@@ -257,7 +257,7 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     segment admitted (.moved find tick next) quiet stamps mutate
     (by rw [show row.incarnation.state = .Listen from listens]; exact conn.State.noConfusion) readEnds
     (fun full => (roomNe full).elim) (fun full => (roomNe full).elim)
-  have answeredMtu : arrive_row_with_mtu bR bM eR eM row after.key decoded seg bytes net
+  have answeredMtu : arrive_row_with_mtu bR bM eR eM row after.key after.micros decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock
       deviceMtu = ok (.Reset seg.ack, ready) := by
     rw [TcpLayerCookieListenMtu.arrive_row_with_mtu_free _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ deviceMtu 0#u32

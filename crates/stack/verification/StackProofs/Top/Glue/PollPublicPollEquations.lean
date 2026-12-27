@@ -25,7 +25,8 @@ theorem poll_maintenance_eq (tcp : sockets.TcpMemory TM TE B G C O) (udp : socke
     iface.InterfaceOf.poll_maintenance tcp udp self timestamp ss = (do
       let (_, self1) ← iface.InterfaceOf.advance_time self timestamp
       let self2 ← if self1.changed then iface.InterfaceOf.routes_due self1 else ok self1
-      let synced ← iface.InterfaceOf.sync_sockets tcp udp self2 (clockedSockets ss self1.stack.last_now)
+      let synced ← iface.InterfaceOf.sync_sockets tcp udp self2
+          (clockedSockets ss self1.stack.last_now self1.clockMicros)
       let (_, self3, pulled) ← iface.InterfaceOf.pull_phase tcp udp self2 synced
       ok (self3, pulled)) := by
   unfold iface.InterfaceOf.poll_maintenance
@@ -42,7 +43,8 @@ theorem poll_maintenance_ran {tcp : sockets.TcpMemory TM TE B G C O} {udp : sock
     (run : iface.InterfaceOf.poll_maintenance tcp udp self timestamp ss = ok (after, ss')) :
     ∃ eff timed ready synced quiet, iface.InterfaceOf.advance_time self timestamp = ok (eff, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok ready ∧
-      iface.InterfaceOf.sync_sockets tcp udp ready (clockedSockets ss timed.stack.last_now) = ok synced ∧
+      iface.InterfaceOf.sync_sockets tcp udp ready (clockedSockets ss timed.stack.last_now timed.clockMicros) =
+          ok synced ∧
       iface.InterfaceOf.pull_phase tcp udp ready synced = ok (quiet, after, ss') := by
   rw [poll_maintenance_eq] at run
   obtain ⟨⟨eff, timed⟩, clock, run⟩ := Library.bind_ok_inv run
@@ -59,7 +61,7 @@ theorem poll_egress_eq (driver : device.Device D) (tcp : sockets.TcpMemory TM TE
     iface.egress.InterfaceOf.poll_egress driver tcp udp self timestamp dev ss = (do
       let (eff, self1) ← iface.InterfaceOf.advance_time self timestamp
       let self2 ← if self1.changed then iface.InterfaceOf.routes_due self1 else ok self1
-      let clocked := clockedSockets ss self1.stack.last_now
+      let clocked := clockedSockets ss self1.stack.last_now self1.clockMicros
       if ss.config_gen != self2.stack.config_gen then do
         let bootstrap ← sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp clocked
         if bootstrap then iface.egress.InterfaceOf.acquisition_egress driver tcp udp self2 eff dev clocked
@@ -84,7 +86,7 @@ theorem poll_ingress_single_eq (driver : device.Device D) (tcp : sockets.TcpMemo
     iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp self timestamp dev ss = (do
       let (eff, self1) ← iface.InterfaceOf.advance_time self timestamp
       let self2 ← if self1.changed then iface.InterfaceOf.routes_due self1 else ok self1
-      let clocked := clockedSockets ss self1.stack.last_now
+      let clocked := clockedSockets ss self1.stack.last_now self1.clockMicros
       if ss.config_gen != self2.stack.config_gen then do
         let bootstrap ← sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp clocked
         if bootstrap then iface.ingress.InterfaceOf.acquisition_ingress driver tcp udp self2 eff dev clocked

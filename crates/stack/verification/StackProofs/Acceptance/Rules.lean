@@ -156,8 +156,8 @@ abbrev ipStart (s : Settings) : IpEvolvedState → Prop :=
   ipEvolvedStart s.ip [] [] [] noSix fun _ => True
 
 /-- What `rfc/tcp` asks to know of a host: its sizes, its clocks, and the choices RFC 9293 and
-the later RFCs leave open. Every clock counts milliseconds; the one of initial sequence numbers
-goes up every four microseconds (RFC 9293 3.4.1). -/
+the later RFCs leave open. Every clock counts milliseconds, but for the one of initial sequence
+numbers: it reads microseconds, and goes up every four (RFC 9293 3.4.1). -/
 def tcpHost (o : Offsets) (s : Settings) (secret : Secret) : LocalConfig where
   initialPathLimit := tcpDeviceMms .v4 s.mtu.val
   initialIpv6PathLimit := some (tcpDeviceMms .v6 s.mtu.val)
@@ -166,7 +166,7 @@ def tcpHost (o : Offsets) (s : Settings) (secret : Secret) : LocalConfig where
   rcvShiftWanted := tcpShiftFor s.tcp.receive_bytes.val
   clock := { ticks := id, offset := 0 }
   tsOffset := o.timestamp secret
-  isnClock := fun t => 250 * t
+  isnClock := fun t => t / 4
   isnOffset := o.isn secret
   rfc5961Rst := true
   rfc5961Syn := true

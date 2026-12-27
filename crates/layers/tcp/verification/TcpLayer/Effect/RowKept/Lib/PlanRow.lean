@@ -25,13 +25,13 @@ theorem «fictionet_layer_tcp.plan_row»
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
     {self : conn.Conn B E}
-    {key : Array Std.U8 32#usize}
+    {key : Array Std.U8 32#usize} {micros : Std.U64}
     {built : output.Built}
     {now : Std.U64}
     {x0 : Std.U8}
     {r : conn.Conn B E}
     {x2 : output.Built}
-    (h : _root_.fictionet_layer_tcp.plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self key built now = ok (x0, r, x2)) :
+    (h : _root_.fictionet_layer_tcp.plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self key micros built now = ok (x0, r, x2)) :
     RowKept r self := by
   kept_read _root_.TcpEffect.plan_row_eq
 

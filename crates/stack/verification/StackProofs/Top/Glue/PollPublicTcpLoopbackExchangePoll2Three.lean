@@ -134,13 +134,13 @@ theorem bare_ip_loopback_three_tcp_poll2
     rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
     exact opened.hostReportsOwed
   have hPrePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem p1.iface1
-      (clockedSockets p1.ss1 0#u64) =
-      ok (true, p1.iface1, clockedSockets p1.ss1 0#u64) := by
-    have hEq : { clockedSockets p1.ss1 0#u64 with udp_quiet := true } =
-        clockedSockets p1.ss1 0#u64 :=
+      (tableClocked p1.ss1 0#u64) =
+      ok (true, p1.iface1, tableClocked p1.ss1 0#u64) := by
+    have hEq : { tableClocked p1.ss1 0#u64 with udp_quiet := true } =
+        tableClocked p1.ss1 0#u64 :=
       (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
-        fun s h => by cases s; dsimp only at h; subst h; rfl) (clockedSockets p1.ss1 0#u64) p1.ss1UdpQuiet
-    have h := bare_ip_loopback_pull_phase_quiet p1.iface1 (clockedSockets p1.ss1 0#u64) p1.quiet1
+        fun s h => by cases s; dsimp only at h; subst h; rfl) (tableClocked p1.ss1 0#u64) p1.ss1UdpQuiet
+    have h := bare_ip_loopback_pull_phase_quiet p1.iface1 (tableClocked p1.ss1 0#u64) p1.quiet1
       hostReports p1.ss1UdpSendErr p1.ss1UdpCount
     rwa [hEq] at h
   have hPull := bare_ip_loopback_pull_phase_quiet p1.iface1 ssRx p1.quiet1
@@ -193,7 +193,7 @@ theorem bare_ip_loopback_three_tcp_poll2
     bare_ip_loopback_poll_synced p1.iface1 p1.iface1 p1.iface1 iface2
       ⟨[p1.synFrame], none⟩ ⟨[], none⟩ ⟨[synAckFrame], none⟩ p1.ss1 _ ssRx ssEgress ss2
       true true .SocketStateChanged p1.quiet1 p1.iface1Now p1.iface1Changed p1.ss1ConfigGen
-      hPrePull hRecv hPull hFin
+      (by rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]; exact opened.hostMicros) hPrePull hRecv hPull hFin
   exact ⟨{
     serverSynRcvd, serverReports := hReports.trans f.closed_reports, serverInputHot := hHot,
     serverColdTx := hReady.nativeColdTx, serverColdRx := hReady.nativeColdRx,

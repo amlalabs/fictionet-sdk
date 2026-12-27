@@ -46,9 +46,9 @@ theorem SameColdOwes.trans {B E : Type} {a b c : conn.Conn B E}
 theorem plan_row_cold_owes {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (now : U64) (key : Std.Array U8 32#usize)
+    (now : U64) (key : Std.Array U8 32#usize) {micros : Std.U64}
     (row row' : conn.Conn B E) (built built' : output.Built) (res : U8)
-    (h : plan_row iR iM eR eM row key built now = ok (res, row', built')) :
+    (h : plan_row iR iM eR eM row key micros built now = ok (res, row', built')) :
     coldBit row' = coldBit row ∧ (row'.owes = row.owes ∨ (row'.owes = false ∧ res = 0#u8)) := by
   simp only [TcpEffect.plan_row_eq] at h
   obtain ⟨clock, readClock, h⟩ := bind_ok_inv h

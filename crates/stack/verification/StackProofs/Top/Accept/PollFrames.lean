@@ -182,11 +182,11 @@ private theorem InPoll.begun (reached : PublicReached p start m) {timestamp eff 
     (advance : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) :
     ∃ next, InPoll start m 0 ((start.withIface cfg).withSockets
-      (clockedSockets start.sockets timed.stack.last_now)) next := by
+      (clockedSockets start.sockets timed.stack.last_now timed.clockMicros)) next := by
   obtain ⟨_, next, seen, _, ran, -⟩ := public_poll_clock_ran (public_poll_step_laws p) advance routes reached
   refine ⟨next, ran.there, ⟨seen, ran.follows, (arrivals_le ran).trans (no_device _ ran.device), ran.quiet.noUserCall⟩, ran.limit,
     still reached ran, ?_,
-    routes_clear routes, .refl _, fun early => clock_step reached ran.there ran.follows ran.timed
+    routes_clear routes, .of_rows rfl, fun early => clock_step reached ran.there ran.follows ran.timed
       (early.trans (advance_time_keeps_ready advance reached.lower.ready).2.1)⟩
   refine Eq.trans ?_ (advance_time_keeps_context advance)
   split at routes

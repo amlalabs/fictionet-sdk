@@ -40,7 +40,7 @@ public import FictionetLayerTcp.Groups.flight_Flight_record_packet
 public import FictionetLayerTcp.Groups.flight_Flight_record
 public import FictionetLayerTcp.Groups.flight_Flight_repaired
 public import FictionetLayerTcp.Groups.flight_Flight_retransmitted
-public import FictionetLayerTcp.Groups.ISS_PER_MS
+public import FictionetLayerTcp.Groups.ISN_TICK_MICROS
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 public import FictionetLayerTcp.Groups.output_Conn_sent_karn
 public import FictionetLayerTcp.Groups.output_Conn_sent_cold

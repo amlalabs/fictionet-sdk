@@ -62,7 +62,7 @@ theorem borrowed_udp_told_poll1_egress
   let queued := loopbackTold iface1 s₄
     (mkSlice [{ borrowedBoundRow portA .Held with tx := qTx }, borrowedBoundRow portB .Held] (by simp))
     iface1.stack.config_gen
-  let set := clockedSockets queued iface1.stack.last_now
+  let set := clockedSockets queued iface1.stack.last_now iface1.clockMicros
   have tcp : s₄.tcp = ss.tcp := (congrArg sockets.SocketSet.tcp pair.rest).trans rfl
   have len : m.len.val = data.length := congrArg UScalar.val hLen
   have own : resolved m.local set.udp.udp.source4 set.udp.udp.source6 = ok (.V4 borrowedBareIpLoopbackOctets) := by

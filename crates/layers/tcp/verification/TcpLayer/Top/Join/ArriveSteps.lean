@@ -33,10 +33,11 @@ structure ArriveSteps (mem : memory.Memory M Bf Rn Rw Ow) (Ready Taken : conn.Co
     next.incarnation.state = .SynReceived → Ready row next
   /-- TIME-WAIT hands its place over. -/
   ended : ∀ {row next}, SameHolder row next → next.incarnation.state = .Closed → Ready row next
-  segment : ∀ {row next last key decoded text bytes network src dst ce tw now mtu reply floor}, SameHolder row last →
+  segment : ∀ {row next last key micros decoded text bytes network src dst ce tw now mtu reply floor},
+    SameHolder row last →
     arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row key decoded text bytes network src dst ce tw now mtu = ok (reply, next) →
+      row key micros decoded text bytes network src dst ce tw now mtu = ok (reply, next) →
     TcpLayerTakeGeneral.FinishHandoff mem floor next last → Taken row last
   /-- The segment that `take_predicted` answers. -/
   predicted : ∀ {before after : Tcp M Bf Rn Rw Ow} {i bytes seq ack w3 w4 offset header flags window now answer},

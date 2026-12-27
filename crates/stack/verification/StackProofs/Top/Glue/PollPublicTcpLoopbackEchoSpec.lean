@@ -97,6 +97,7 @@ structure LoopbackTcpEchoWireSteps {serverPort clientPort : U16}
   host1Def : host1After.deferred_mask = 0#u8
   host1Rep : host1After.reports_owed = false
   host1Mtu : host1After.device_mtu = 1500#u32
+  host1Micros : host1After.micros = 0#u64
   poll1Quiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host1After 0#u64 =
     ok (none, host1After)
   -- Second echo poll: server receives clientDataSegBytes and emits 20-byte ACK
@@ -157,6 +158,7 @@ structure LoopbackTcpEchoWireSteps {serverPort clientPort : U16}
     ∃ prod, 2#u64 * win = ok prod ∧ ¬ (prod ≤ cap) ∧ cap.val < 2 ^ UScalarTy.Usize.numBits
   -- Third echo poll: client receives serverAckSegBytes, server emits 26-byte echoed PSH|ACK
   hostSrvConsumed : AppVecTcpHost
+  hostSrvConsumedMicros : hostSrvConsumed.micros = 0#u64
   host3Rx : AppVecTcpHost
   host3Prep : AppVecTcpHost
   host3After : AppVecTcpHost
@@ -188,6 +190,7 @@ structure LoopbackTcpEchoWireSteps {serverPort clientPort : U16}
   host3Def : host3After.deferred_mask = 0#u8
   host3Rep : host3After.reports_owed = false
   host3Mtu : host3After.device_mtu = 1500#u32
+  host3Micros : host3After.micros = 0#u64
   poll3Quiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host3After 0#u64 =
     ok (none, host3After)
   -- Fourth echo poll: client receives serverEchoSegBytes, emits 20-byte ACK
@@ -213,6 +216,7 @@ structure LoopbackTcpEchoWireSteps {serverPort clientPort : U16}
   host4Def : host4After.deferred_mask = 0#u8
   host4Rep : host4After.reports_owed = false
   host4Mtu : host4After.device_mtu = 1500#u32
+  host4Micros : host4After.micros = 0#u64
   poll4Quiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host4After 0#u64 =
     ok (none, host4After)
   -- Client row after fourth echo poll: exact readable b"hello\n" run for client recv_slice
@@ -250,6 +254,7 @@ structure LoopbackTcpEchoWireSteps {serverPort clientPort : U16}
   host5Rows : host5After.rows = loopbackTcpRowsOf serverRowFinal clientRowFinal tail.extraRow
   host5Clock : host5After.clock = 0#u64
   host5Mtu : host5After.device_mtu = 1500#u32
+  host5Micros : host5After.micros = 0#u64
   host5Owed : host5After.owed_len = 0#usize
   host5Def : host5After.deferred_mask = 0#u8
   host5Prep : host5After.prepared = .Nothing

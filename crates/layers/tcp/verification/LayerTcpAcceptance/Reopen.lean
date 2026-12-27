@@ -93,7 +93,7 @@ theorem syn_unsent_reopen_wit :
 
 theorem plan_row_reopen_wit :
     ∃ okFlag row' built',
-      plan_row asRef asMut asRefRuns asMutRuns reopenRow (Array.repeat 32#usize 0#u8) emptyBuilt 0#u64 =
+      plan_row asRef asMut asRefRuns asMutRuns reopenRow (Array.repeat 32#usize 0#u8) 0#u64 emptyBuilt 0#u64 =
         ok (okFlag, row', built') := by
   simp only [TcpEffect.plan_row_eq]
   rw [TcpEffect.plan_row_clock (show reopenRow.now = 0#u64 from rfl), bind_ok]

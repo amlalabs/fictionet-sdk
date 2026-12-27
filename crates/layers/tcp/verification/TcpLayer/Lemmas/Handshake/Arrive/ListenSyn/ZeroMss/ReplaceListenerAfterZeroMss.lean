@@ -239,7 +239,7 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     rw [restoredShape]
     exact ⟨rfl, rfl⟩
   have step :
-      arrive_row_with_mtu bR bM eR eM row clocked.key decoded sg bytes net
+      arrive_row_with_mtu bR bM eR eM row clocked.key clocked.micros decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) eff
         deviceMtu = ok (.ResetAck ack, listener) :=
     TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM row clocked.key decoded sg bytes net ce eff deviceMtu

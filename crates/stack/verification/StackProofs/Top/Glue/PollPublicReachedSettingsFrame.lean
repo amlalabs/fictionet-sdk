@@ -47,6 +47,7 @@ local notation "tcpFailedV6" =>
 also mark the table due. -/
 structure TcpPhaseFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks → Prop) : Prop where
   same : ∀ {a b : TcpSocks}, I a → TcpEntriesSame b a → b.host = a.host → b.due_at = a.due_at → I b
+  clocked : ∀ {a : TcpSocks} (now micros : U64), I a → I { a with now, host := { a.host with micros } }
   marked : ∀ {a b : TcpSocks}, I a → TcpEntriesSame b a → b.due_at = 0#u64 → I b
   learned : ∀ {a : TcpSocks} {lesson host}, I a →
     tcpLearned tcp.fictionet_layer_tcpmemoryMemoryInst a.host = ok (lesson, host) → I { a with host }

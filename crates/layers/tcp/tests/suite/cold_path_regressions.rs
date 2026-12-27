@@ -779,7 +779,7 @@ fn reg_pre_syn_syn_sent_takes_a_syn_into_syn_received() {
     );
     let selected = &h.rows[0].incarnation;
     let iss = selected.send.iss;
-    assert_eq!(selected.isn_chosen_at, 15);
+    assert_eq!(selected.isn_chosen_at, 15_000);
 
     let mut buf = [0u8; 256];
     let (len, net) = crate::common::pull(&mut h, &mut buf, 40).expect("must emit SYN,ACK");
@@ -787,7 +787,7 @@ fn reg_pre_syn_syn_sent_takes_a_syn_into_syn_received() {
     assert_eq!(dec.fields.flags & (SYN | ACK), SYN | ACK);
     assert_eq!(dec.fields.sequence, iss as u32);
     assert_eq!(dec.fields.acknowledgment, 5001);
-    assert_eq!(h.rows[0].incarnation.isn_chosen_at, 15);
+    assert_eq!(h.rows[0].incarnation.isn_chosen_at, 15_000);
     let _ = (FIN, Timestamps { value: 0, echo: 0 });
 }
 
@@ -8198,9 +8198,13 @@ fn a_deferred_first_syn_retains_its_selection_clock() {
     let sequence = u32::from_be_bytes(out[4..8].try_into().unwrap());
     let mut key = [0u8; 32];
     key[..4].copy_from_slice(&41u32.to_le_bytes());
-    assert_eq!(sequence, fictionet_layer_tcp::isn(&key, &ends, selected_at));
-    assert_ne!(sequence, fictionet_layer_tcp::isn(&key, &ends, sent_at));
-    assert_eq!(host.rows[0].incarnation.isn_chosen_at, selected_at);
+    let chosen = 1000 * selected_at;
+    assert_eq!(sequence, fictionet_layer_tcp::isn(&key, &ends, chosen));
+    assert_ne!(
+        sequence,
+        fictionet_layer_tcp::isn(&key, &ends, 1000 * sent_at)
+    );
+    assert_eq!(host.rows[0].incarnation.isn_chosen_at, chosen);
 }
 
 /// A passive row RELEASEd in SYN-RECEIVED (CLOSE queues its FIN) that then

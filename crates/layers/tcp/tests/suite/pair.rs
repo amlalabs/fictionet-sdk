@@ -506,7 +506,7 @@ fn isn_is_clock_plus_keyed_function() {
     let (len, _) = crate::common::pull(&mut a, &mut out, 7).unwrap();
     assert_eq!(
         seq_of(&out[..len]),
-        fictionet_layer_tcp::isn(&a.key, &ends, 7)
+        fictionet_layer_tcp::isn(&a.key, &ends, 7_000)
     );
     let net = Network::V4 {
         source: A,
@@ -524,11 +524,11 @@ fn isn_is_clock_plus_keyed_function() {
     };
     assert_eq!(
         seq_of(&out[..len]),
-        fictionet_layer_tcp::isn(&b.key, &back, 9)
+        fictionet_layer_tcp::isn(&b.key, &back, 9_000)
     );
     assert_ne!(
-        fictionet_layer_tcp::isn(&a.key, &ends, 7),
-        fictionet_layer_tcp::isn(&b.key, &ends, 7)
+        fictionet_layer_tcp::isn(&a.key, &ends, 7_000),
+        fictionet_layer_tcp::isn(&b.key, &ends, 7_000)
     );
 }
 
@@ -2991,11 +2991,11 @@ fn siphash_isn_ts_offset_v4_v6_and_time_wait_reincarnation() {
         assert_eq!(b_ts_off, ts_offset(&key_b, &peer_ends));
         assert_eq!(
             (a.rows[0].incarnation.send.iss & 0xffff_ffff) as u32,
-            isn(&key_a, &ends, 10)
+            isn(&key_a, &ends, 10_000)
         );
         assert_eq!(
             (b.rows[0].incarnation.send.iss & 0xffff_ffff) as u32,
-            isn(&key_b, &peer_ends, 10)
+            isn(&key_b, &peer_ends, 10_000)
         );
         // ISN offset (at t=0) and TS offset must be domain-separated.
         assert_ne!(isn(&key_a, &ends, 0), a_ts_off);

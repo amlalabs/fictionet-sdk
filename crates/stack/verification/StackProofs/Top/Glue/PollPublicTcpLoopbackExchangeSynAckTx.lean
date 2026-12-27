@@ -212,7 +212,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
   obtain ⟨cliAck32, hCliAckWire, hCliAckVal⟩ := hCliAckWire0
   let fl := arrive.SYN ||| arrive.ACK
   obtain ⟨srvIss32, srvIss64, serverSeated, hSeat, hIssVal, hIssLo, hIssHi, -, -, hSeatedEq⟩ :=
-    TcpLayerTopTimersEmitRow.seat_syn_iss_spec bRef bMut eRef eMut serverSynRcvd tcpKey 0#u64
+    TcpLayerTopTimersEmitRow.seat_syn_iss_spec bRef bMut eRef eMut serverSynRcvd tcpKey host.micros 0#u64
   have hWireSrvIss : seq.wire srvIss64 = ok srvIss32 :=
     loopback_seq_wire_of_cycle_add srvIss32 srvIss64 hIssVal
   let synAckPlan : output.Plan := { seq := srvIss64, text := 0#u64, flags := fl }
@@ -259,7 +259,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
         refine (TcpEffect.full_header_len_effect bRef bMut eRef eMut serverSeated synAckPlan 8192#u16
           0#usize (some 32#usize)).mpr ?_
         exact .mk hSeatedOut (by rw [hSeatedNet]; exact loopback_syn_ack_header_len serverPort clientPort srvIss32 cliAck32))
-  have hPlanRow : plan_row bRef bMut eRef eMut serverSynRcvd tcpKey host0.built 0#u64 =
+  have hPlanRow : plan_row bRef bMut eRef eMut serverSynRcvd tcpKey host.micros host0.built 0#u64 =
       ok (1#u8, serverSeated, synAckBuilt) := by
     rw [TcpEffect.plan_row_eq, loopback_clock_kept hR.now, Std.bind_ok]
     have hUnsent : user.Conn.syn_unsent bRef bMut eRef eMut serverSynRcvd = ok true := by

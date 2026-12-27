@@ -461,7 +461,8 @@ theorem closing_due_kept_plus
   have hrow_arr := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    cT0 cT0 after1.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
+    cT0 cT0 after1.key (micros := after1.micros) decoded sg bytes net decoded.fields.source_port
+        decoded.fields.destination_port
     (dgCeBit dg) (TcpEffect.rowSynOffer cT0 sg) now1 hrowTick1
     (state1.elim (fun hcl => .inr (.inr (.inr (.inr (.inr (.inl hcl))))))
       (fun hla => .inr (.inr (.inr (.inr (.inr (.inr hla)))))))
@@ -476,7 +477,7 @@ theorem closing_due_kept_plus
   dsimp only at hroute
   have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst cT0 after1.key decoded sg bytes net
+      mem.coreconvertAsMutSelf_RunsSliceRunInst cT0 after1.key after1.micros decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
       (TcpEffect.rowSynOffer cT0 sg) now1 =
         ok (arrive.Reply.None, TcpEffect.waitedRow final) := by

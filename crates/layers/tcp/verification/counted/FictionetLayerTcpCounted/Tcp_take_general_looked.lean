@@ -193,8 +193,9 @@ def Tcp.take_general_looked
                               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                              row self2.key decoded { seg with stamps := o }
-                              bytes network decoded.fields.source_port
+                              row self2.key self2.micros decoded
+                              { seg with stamps := o } bytes network
+                              decoded.fields.source_port
                               decoded.fields.destination_port ce tw_offers now
                           _root_.Counted.C.pure (row2, r1)
                         else
@@ -205,8 +206,9 @@ def Tcp.take_general_looked
                               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                              row self2.key decoded { seg with stamps := o }
-                              bytes network decoded.fields.source_port
+                              row self2.key self2.micros decoded
+                              { seg with stamps := o } bytes network
+                              decoded.fields.source_port
                               decoded.fields.destination_port ce tw_offers now
                               mtu
                           _root_.Counted.C.pure (row2, r1)
@@ -371,8 +373,9 @@ def Tcp.take_general_looked
                           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                           memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                           memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                          row self2.key decoded { seg with stamps := o } bytes
-                          network decoded.fields.source_port
+                          row self2.key self2.micros decoded
+                          { seg with stamps := o } bytes network
+                          decoded.fields.source_port
                           decoded.fields.destination_port ce tw_offers now
                       _root_.Counted.C.pure (row2, r1)
                     else
@@ -383,8 +386,9 @@ def Tcp.take_general_looked
                           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                           memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                           memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                          row self2.key decoded { seg with stamps := o } bytes
-                          network decoded.fields.source_port
+                          row self2.key self2.micros decoded
+                          { seg with stamps := o } bytes network
+                          decoded.fields.source_port
                           decoded.fields.destination_port ce tw_offers now mtu
                       _root_.Counted.C.pure (row2, r1)
                   let row2 ←
@@ -571,8 +575,9 @@ def Tcp.take_general_looked
                             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                            row self2.key decoded { seg with stamps := o }
-                            bytes network decoded.fields.source_port
+                            row self2.key self2.micros decoded
+                            { seg with stamps := o } bytes network
+                            decoded.fields.source_port
                             decoded.fields.destination_port ce tw_offers now
                         _root_.Counted.C.pure (row2, r1)
                       else
@@ -583,8 +588,9 @@ def Tcp.take_general_looked
                             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                            row self2.key decoded { seg with stamps := o }
-                            bytes network decoded.fields.source_port
+                            row self2.key self2.micros decoded
+                            { seg with stamps := o } bytes network
+                            decoded.fields.source_port
                             decoded.fields.destination_port ce tw_offers now
                             mtu
                         _root_.Counted.C.pure (row2, r1)
@@ -746,8 +752,9 @@ def Tcp.take_general_looked
                         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                        row self2.key decoded { seg with stamps := o } bytes
-                        network decoded.fields.source_port
+                        row self2.key self2.micros decoded
+                        { seg with stamps := o } bytes network
+                        decoded.fields.source_port
                         decoded.fields.destination_port ce tw_offers now
                     _root_.Counted.C.pure (row2, r1)
                   else
@@ -758,8 +765,9 @@ def Tcp.take_general_looked
                         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                        row self2.key decoded { seg with stamps := o } bytes
-                        network decoded.fields.source_port
+                        row self2.key self2.micros decoded
+                        { seg with stamps := o } bytes network
+                        decoded.fields.source_port
                         decoded.fields.destination_port ce tw_offers now mtu
                     _root_.Counted.C.pure (row2, r1)
                 let row2 ←
