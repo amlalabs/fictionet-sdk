@@ -62,6 +62,6 @@ theorem rowRecords_heard {eR : core.convert.AsRef Rn (Slice assemble.Run)}
     rowReads_heard old.2.1 received,
     old.2.2.1.of_same (RowPathCong.same_state rfl) rfl rfl rfl rfl (fun _ => rfl),
     old.2.2.2.of_same_hist id rfl (fun _ => rfl) rfl (Nat.le_refl _) rfl old.2.2.2.first_owed
-      old.2.2.2.sack_dups_le (Nat.le_refl _)⟩
+      old.2.2.2.sack_dups (Nat.le_refl _)⟩
 
 end TcpLayerTopRowsInvPlusArriveSynRecv
