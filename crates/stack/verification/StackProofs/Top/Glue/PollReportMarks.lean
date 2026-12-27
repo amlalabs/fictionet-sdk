@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollReceivePrepPull
 import StackProofs.Top.Glue.SocketMarks
 import StackProofs.Effect.Stack.DrainLinkUpLoop
@@ -49,42 +50,19 @@ theorem pull_reports_keeps_marks {ts out : sockets.tcp.TcpSockets TM TE B G C O}
 theorem pull_transports_marks {before after : Socks} {tick : U64}
     (run : sockets.upper.SocketSet.pull_transports tcp udp before tick = ok after) :
     SocketMarksKept before after ∧ (TransportHandsUp tcp udp before tick → SocketsMarked after) := by
-  unfold sockets.upper.SocketSet.pull_transports at run
-  obtain ⟨⟨found, middle⟩, pull, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
+  obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp run
+  obtain ⟨found, middle, pull, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp first
   obtain ⟨touched, reported⟩ := pull_reports_keeps_marks pull
-  obtain ⟨marked, mark, run⟩ := Library.bind_ok_inv run
-  obtain rfl : marked = { middle with
-      touched := middle.touched || found, reported := middle.reported || found } := by
-    cases found with
-    | true => cases Library.ok_inj mark; simp
-    | false => cases Library.ok_inj mark; simp
-  obtain ⟨quiet, asked, run⟩ := Library.bind_ok_inv run
   have ofTcp : ∀ {t}, sockets.tcp.TcpSockets.pull_reports tcp before.tcp tick = ok (true, t) → found = true := by
     intro t handed
     rw [pull] at handed
     exact (Library.ok_pair_inj handed).1
-  have some_ : (before.udp.udp.send_error ≠ none ∨ sockets.udp.UdpSockets.waiting udp before.udp = ok true) →
-      quiet = false := by
-    intro due
-    cases free : before.udp.udp.send_error with
-    | some _ =>
-      simp only [free, core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at asked
-      exact (Library.ok_inj asked).symm
-    | none =>
-      have waits := due.resolve_left fun bad => bad free
-      simp only [free, core.option.Option.is_none, Option.isNone_none, ↓reduceIte, waits, Std.bind_ok] at asked
-      exact (Library.ok_inj asked).symm
-  cases quiet with
-  | true =>
-    cases Library.ok_inj run
-    refine ⟨⟨id, by simp +contextual [touched], by simp +contextual [reported]⟩, fun hands => ?_⟩
+  rcases rest with ⟨free, empty, rfl⟩ | ⟨_, handed, _, drain, rfl⟩
+  · refine ⟨⟨id, by simp +contextual [touched], by simp +contextual [reported]⟩, fun hands => ?_⟩
     cases hands with
     | tcp handed => exact .inr (by simp [ofTcp handed])
-    | udp due _ => cases some_ due
-  | false =>
-    obtain ⟨handed, _, drain, rfl⟩ := StackEffect.pull_transports_udp run
-    refine ⟨⟨by simp +contextual, by simp +contextual [touched], by simp +contextual [reported]⟩, fun hands => ?_⟩
+    | udp due _ => exact due.elim (absurd free) fun waits => nomatch Library.ok_inj (empty.symm.trans waits)
+  · refine ⟨⟨by simp +contextual, by simp +contextual [touched], by simp +contextual [reported]⟩, fun hands => ?_⟩
     cases hands with
     | tcp handed => exact .inr (by simp [ofTcp handed])
     | udp _ pulled =>

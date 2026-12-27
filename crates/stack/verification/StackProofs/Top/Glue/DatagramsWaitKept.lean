@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.DatagramsWait
 import StackProofs.Top.Glue.PollRankUdpFrame
 import StackProofs.Top.Glue.WaitsKept
@@ -35,6 +36,7 @@ theorem DatagramsWait.kept (p : PublicProfile) : WaitsKept p (DatagramsMayWait p
   learned waits run := fun t => (waits t).learned run
   pull waits run := fun t => (DatagramsPutOff.pull waits run t).weaker fun _ _ _ ⟨now_, waits⟩ => ⟨now_.symm, waits.2 now_.symm⟩
   finish waits run := fun t => (waits t).finish run
+  reported waits run := by obtain ⟨_, _, _, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp run; exact waits
   pulled waits run := by
     obtain ⟨_, _, _, -, pulled, rfl⟩ := udpPulled_ran run
     exact fun t => ((waits t).pull_all pulled).weaker fun _ _ _ => And.right

@@ -184,6 +184,7 @@ theorem bare_ip_loopback_three_tcp_poll2
     (by rw [synAckTx.hostAfterEq]; rfl)
     (by rw [synAckTx.hostAfterEq]; exact hostOwed)
     (by rw [synAckTx.hostAfterEq]; exact hostDef)
+    (by rw [synAckTx.hostAfterEq]; exact hostReports)
     synAckTx.prepareQuiet finish
   obtain ⟨ip2, synAckFrame, d2, hFin, hQuiet2, hFLen, hEnc2, hIhl2, hTot2, hTos2, hId2, hDf2,
       hMf2, hOff2, hTtl2, hPr2, hSrc2, hDst2, hOpts2, hPay2⟩ := hEgress

@@ -93,7 +93,7 @@ theorem bare_ip_loopback_tcp_third_close_poll_with_prepare
       loopbackTcpRowsOf (loopbackServerCloseRow (loopbackPureAckSentRow receiver)) clientAfter extra)
     (planningClock : planningHost.clock = 0#u64) (turn : planningHost.turn = 1#usize)
     (owed : planningHost.owed_len = 0#usize) (deferred : planningHost.deferred_mask = 0#u8)
-    (reports : receivedHost.reports_owed = false)
+    (reports : receivedHost.reports_owed = false) (planningReports : planningHost.reports_owed = false)
     (clientWake : 0#u64 < clientAfter.incarnation.timers.wake) (clientQuiet : clientAfter.owes = false)
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
     (retrans : (loopbackPureAckSentRow receiver).incarnation.timers.retransmit = seq.FAR)
@@ -156,7 +156,7 @@ theorem bare_ip_loopback_tcp_third_close_poll_with_prepare
       sent clientAfter extra loopbackHdr20IpSend 20#usize 40#usize bytes true _
       second.quiet rfl rfl rfl rfl rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
-      (prepareEq.trans prepare) emit rfl owed deferred quietAfter finish
+      (prepareEq.trans prepare) emit rfl owed deferred planningReports quietAfter finish
   let after : iface.InterfaceOf R0 MB0 :=
     { second.ifcAfter with stack := { second.ifcAfter.stack with ip, turn := .Second } }
   have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem second.ifcAfter
@@ -214,8 +214,8 @@ theorem bare_ip_loopback_tcp_third_close_poll
       handle (loopbackPureAckSentRow receiver) clientAfter extra) := by
   exact bare_ip_loopback_tcp_third_close_poll_with_prepare second handle entry entryAt lookup state owned
     noFin noReports ready clock tcpNow receivedHost clientAfter receive receivedHost rfl rows receiveClock turn owed
-    deferred reports clientWake clientQuiet spareQuiet retrans timeWait idleTimer rto pending room now unchanged synced
-    udpErr udpCount
+    deferred reports reports clientWake clientQuiet spareQuiet retrans timeWait idleTimer rto pending room now unchanged
+    synced udpErr udpCount
 
 #print axioms bare_ip_loopback_tcp_third_close_poll_with_prepare
 #print axioms bare_ip_loopback_tcp_third_close_poll

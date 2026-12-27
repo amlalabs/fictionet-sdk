@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.TcpPullQuiet
 import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
 import StackProofs.Effect.Iface.PollResultOf
@@ -68,6 +69,7 @@ theorem bare_ip_loopback_egress_quiet_after
     (hInput : ss.tcp.input = true)
     (hPrepQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         vecTcpMemory ss.tcp.host 0#u64 = ok (none, hostAfter))
+    (hAfterRep : hostAfter.reports_owed = false)
     (hFinPoll : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem
         { ss with tcp := { ss.tcp with host := hostAfter, now := 0#u64, input := false, touched := true } } =
       ok (finChg, ssOut)) :
@@ -148,6 +150,8 @@ theorem bare_ip_loopback_egress_quiet_after
     unfold iface.egress.InterfaceOf.egress_loop; rw [ite_eq_left rfl]; exact hForQueues
   unfold iface.InterfaceOf.finish_frame_cycle
   apply thenOk4 hEgressLoop
+  refine thenOk ((StackEffect.last_now_eq _).trans (congrArg ok hQuiet.lastNow)) ?_
+  rw [end_egress_poll_quiet (ss := ssDone) hAfterRep (.inr (Nat.zero_le _))]
   apply thenOk2 hFinPoll
   rw [Bool.true_or]; rw [StackEffect.poll_result_of_eq, ite_eq_left rfl, Std.bind_ok]
 

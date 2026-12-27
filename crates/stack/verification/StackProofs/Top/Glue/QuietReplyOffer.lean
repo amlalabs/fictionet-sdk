@@ -161,12 +161,12 @@ theorem Settles.tcp_step_keeps_waiting_reply
   · obtain ⟨_, _, _, _, _, _, bound⟩ := TcpTop.prepare_reset_offer p.storage.tcpLayer counted offer reset
     exact (max_le bound (Nat.le_max_right _ _)).trans_lt early
 
-/-- The poll's final sweep may add a reply at the tail and keeps the first reply. -/
-theorem sweep_keeps_reply_head {head : Owed} {before after : p.Sockets} {swept : Bool}
-    (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp before = ok (swept, after))
+/-- The end of a poll that sends may add a reply at the tail and keeps the first reply. -/
+theorem sweep_keeps_reply_head {head : Owed} {before after : p.Sockets} {swept : Bool} {now : U64}
+    (run : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp before now = ok (swept, after))
     (first : FirstOwed Mem before.tcp.host head) : FirstOwed Mem after.tcp.host head :=
-  (finish_egress_poll_keeps (I := fun host => FirstOwed Mem host head)
-    (fun first pull => TcpTop.pull_keeps_reply_head p.storage.tcpLayer pull first)
+  (end_egress_poll_keeps (I := fun host => FirstOwed Mem host head)
+    (fun _ first pull => TcpTop.pull_keeps_reply_head p.storage.tcpLayer pull first)
     (fun first settle => TcpTop.settle_keeps_reply_head p.storage.tcpLayer settle first) run first).1
 
 end StackGlue.Poll

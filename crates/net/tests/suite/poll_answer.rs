@@ -146,18 +146,20 @@ fn given_up(rows: usize) -> (Vec<PollResult>, PollResult, PollResult) {
     (answers, after_learn, after_another)
 }
 
-/// TCP gives a connection up at its timeout (no segment arrives)
-/// and owes its user the report; the stack pulls it in a later poll. That
-/// poll does not answer `None`, with one TCP row as with two, and a later
-/// poll after an unrelated `learn_neighbour4` does.
+/// TCP gives a connection up at its timeout (no segment arrives). The poll
+/// in which it does hands the report up and does not answer `None`, with one
+/// TCP row as with two; the polls after it do, and so does a later poll
+/// after an unrelated `learn_neighbour4`: the end is told once.
 #[test]
-fn the_poll_that_hands_up_tcps_report_of_a_connection_given_up_says_a_socket_changed() {
-    let (two, after_learn, _) = given_up(2);
-    assert_eq!(
-        two[1],
+fn the_poll_that_gives_a_connection_up_says_a_socket_changed_and_no_later_poll_does() {
+    const TOLD_ONCE: [PollResult; 4] = [
         PollResult::SocketStateChanged,
-        "control: two rows say it in the next poll"
-    );
+        PollResult::None,
+        PollResult::None,
+        PollResult::None,
+    ];
+    let (two, after_learn, _) = given_up(2);
+    assert_eq!(two, TOLD_ONCE, "two rows");
     assert_eq!(
         after_learn,
         PollResult::None,
@@ -169,9 +171,9 @@ fn the_poll_that_hands_up_tcps_report_of_a_connection_given_up_says_a_socket_cha
         PollResult::None,
         "control: a learn_neighbour4 alone changes no socket"
     );
-    assert!(
-        one.contains(&PollResult::SocketStateChanged),
-        "every poll from the one that gave the connection up answered None; a poll after an unrelated learn_neighbour4 answered {after_learn:?}"
+    assert_eq!(
+        one, TOLD_ONCE,
+        "one row; a poll after an unrelated learn_neighbour4 answered {after_learn:?}"
     );
 }
 
@@ -668,14 +670,16 @@ fn a_change_in_polls_of_one_frame_that_find_none_is_told_by_the_next_poll_that_c
     }
 }
 
-/// The same of TCP's report of a connection given up, which
-/// `poll_ingress_single` pulls here.
+/// TCP's report of a connection given up is told by the poll that gave it
+/// up. A poll of one frame that finds none has no report left to pull, and
+/// the poll after it tells nothing a second time.
 #[test]
-fn tcps_report_in_a_poll_of_one_frame_that_finds_none_is_told_by_the_next_poll() {
-    let (mut net, mut port, _socket, now, _) = at_the_give_up(2);
+fn tcps_report_told_by_the_poll_that_gave_up_is_not_told_again_after_a_poll_of_one_frame() {
+    let (mut net, mut port, _socket, now, gave_up) = at_the_give_up(2);
+    assert_eq!(gave_up, PollResult::SocketStateChanged);
     assert_eq!(
         net.poll_ingress_single(now, &mut port),
         PollIngressSingleResult::None
     );
-    assert_eq!(net.poll(now, &mut port), PollResult::SocketStateChanged);
+    assert_eq!(net.poll(now, &mut port), PollResult::None);
 }

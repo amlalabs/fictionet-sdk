@@ -6,8 +6,9 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
+public import FictionetStack.Groups.Stack_impl_last_now
 public import FictionetStack.Groups.iface_egress_InterfaceOf_egress_loop
-public import FictionetStack.Groups.sockets_upper_SocketSet_finish_egress_poll
+public import FictionetStack.Groups.sockets_upper_SocketSet_end_egress_poll
 public import FictionetStack.Groups.iface_PollResult
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -57,9 +58,10 @@ def iface.InterfaceOf.finish_frame_cycle
     iface.egress.InterfaceOf.egress_loop IS_IP deviceDeviceInst
       socketsTcpMemoryInst socketsUdpMemoryInst self timestamp device
       socket_set received udp_tx_empty
+  let i ← Stack.impl.last_now self1.stack
   let (b1, socket_set2) ←
-    sockets.upper.SocketSet.finish_egress_poll socketsTcpMemoryInst
-      socketsUdpMemoryInst socket_set1
+    sockets.upper.SocketSet.end_egress_poll socketsTcpMemoryInst
+      socketsUdpMemoryInst socket_set1 i
   let pr ← iface.poll_result_of (b || b1)
   ok (pr, self1, device1, socket_set2)
 

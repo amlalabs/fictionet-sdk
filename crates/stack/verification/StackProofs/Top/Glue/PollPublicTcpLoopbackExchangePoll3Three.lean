@@ -111,12 +111,15 @@ theorem bare_ip_loopback_three_tcp_poll3_with_fields
     { p2.ss2 with
       tcp := { p2.ss2.tcp with host := hostRx, now := 0#u64, due_at := 0#u64, input := true, touched := true },
       arrived_changed := true }
-  have hHostRxRep : ssRx.tcp.host.reports_owed = false := by
-    change p2.ss2.tcp.host.reports_owed = false
-    rw [p2.ss2TcpHost, p2.synAckTx.hostAfterEq]
+  have hostReports : p2.synAckTx.hostAfter.reports_owed = false := by
+    rw [p2.synAckTx.hostAfterEq]
     change p1.ss1.tcp.host.reports_owed = false
     rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
     exact opened.hostReportsOwed
+  have hHostRxRep : ssRx.tcp.host.reports_owed = false := by
+    change p2.ss2.tcp.host.reports_owed = false
+    rw [p2.ss2TcpHost]
+    exact hostReports
   have hostOwed : p2.synAckTx.hostAfter.owed_len = 0#usize := by
     rw [p2.synAckTx.hostAfterEq]
     change p1.ss1.tcp.host.owed_len = 0#usize
@@ -176,7 +179,8 @@ theorem bare_ip_loopback_three_tcp_poll3_with_fields
     (by rw [egressHost]; exact ackTx.prepareAck) ackTx.emitAck
     (by rw [ackTx.hostAfterEq]; rfl)
     (by rw [ackTx.hostAfterEq]; exact hostOwed)
-    (by rw [ackTx.hostAfterEq]; exact hostDef) ackTx.prepareQuiet finish
+    (by rw [ackTx.hostAfterEq]; exact hostDef)
+    (by rw [ackTx.hostAfterEq]; exact hostReports) ackTx.prepareQuiet finish
   obtain ⟨ip3, ackFrame, d3, hFin, hQuiet3, hFLen, hEnc3, hIhl3, hTot3, hTos3, hId3, hDf3,
       hMf3, hOff3, hTtl3, hPr3, hSrc3, hDst3, hOpts3, hPay3⟩ := hEgress
   let iface3 : iface.InterfaceOf R0 MB0 :=

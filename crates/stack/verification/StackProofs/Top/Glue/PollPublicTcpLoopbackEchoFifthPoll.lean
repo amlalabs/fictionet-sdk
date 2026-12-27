@@ -89,7 +89,7 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
     udpErr udpCount
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
   have egress := bare_ip_loopback_egress_quiet_multi ack.ifcAfter pulled socketsAfter
-    (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported)) ack.quiet rfl rfl postQuiet finish
+    (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported)) ack.quiet rfl rfl reports postQuiet finish
   have poll := bare_ip_loopback_poll_synced ack.ifcAfter ack.ifcAfter ack.ifcAfter ack.ifcAfter
     ⟨[ack.frame], none⟩ ⟨[], none⟩ ⟨[], none⟩ ss { tableClocked ss 0#u64 with udp_quiet := true }
     { received with udp_quiet := true } pulled socketsAfter true true

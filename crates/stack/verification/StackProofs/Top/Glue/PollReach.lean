@@ -314,28 +314,6 @@ theorem retry_then_lower_idle_reaches
 
 #print axioms retry_then_lower_idle_reaches
 
-/-- Post-poll wake at the no-wake sentinel, read from the returned joined
-state after the closing socket sweep. -/
-theorem public_poll_no_wake
-    {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    {control : Control} {joined : Layers}
-    (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
-      ok (answer, out.toTuple))
-    (related : RelatedByRows rowOps out.ifaceState out.sockets control joined)
-    (tcpIdle : out.sockets.tcp.count = 0#usize → out.sockets.tcp.pending = false →
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-        Tcp out.sockets.tcp.host = ok core.num.U64.MAX)
-    (udpIdle : out.sockets.udp.count = 0#usize →
-      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-        Udp out.sockets.udp.udp = ok core.num.U64.MAX)
-    (wake : ifaceWake Tcp Udp R MB joined = ok core.num.U64.MAX) :
-    iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
-      ok (answer, out.toTuple) ∧
-    iface.InterfaceOf.poll_at tcp udp out.ifaceState timestamp out.sockets = ok (none, out.ifaceState) ∧
-    iface.InterfaceOf.poll_delay tcp udp out.ifaceState timestamp out.sockets = ok (none, out.ifaceState) :=
-  ⟨returned, poll_at_none_of_joined_max tcp udp _ _ _ _ _ related tcpIdle udpIdle wake,
-    poll_delay_none_of_joined_max tcp udp _ _ _ _ _ related tcpIdle udpIdle wake⟩
-
 /-- Append the joined calls of one poll to an earlier open-API run. -/
 theorem PollReach.append {Q A : Type} {api : Api Layers Q A}
     {initial start out : Layers}
@@ -373,7 +351,7 @@ theorem public_poll_rfc_of_joined_calls
     (matched : ∀ input mid changed swept,
       pollBeforeEgress driver tcp udp start timestamp = ok input →
       EgressLoopRun driver input.now tcp udp input.isIp input.udpEmpty input.state mid input.received changed →
-      sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets) →
+      sockets.upper.SocketSet.end_egress_poll tcp udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, out.sockets) →
       mid.ifaceState = out.ifaceState → mid.dev = out.dev →
       ∃ control final, PollReach tcp udp api joined final ∧
         RelatedByRows rowOps out.ifaceState out.sockets control final) :
@@ -390,6 +368,5 @@ theorem public_poll_rfc_of_joined_calls
 #print axioms public_poll_rfc_of_joined_calls
 
 #print axioms lower_transmit_reaches
-#print axioms public_poll_no_wake
 
 end StackGlue.Poll

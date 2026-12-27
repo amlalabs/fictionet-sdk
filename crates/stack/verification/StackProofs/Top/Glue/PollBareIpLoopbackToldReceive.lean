@@ -72,7 +72,7 @@ theorem bare_ip_loopback_told_receive {s next : iface.InterfaceOf 7172#usize 600
     { emitted with udp := { emitted.udp with udp := after }, udp_quiet := true } stamp ready.lower ready.turn host
     (by change emitted.tcp.due_at = _; rw [went.tcp, sent.tcp]) (by change emitted.tcp.input = _; rw [went.tcp])
     (by change emitted.tcp.pending = _; rw [went.tcp, sent.tcp]; exact sent.idle.tcpFacade.1)
-    (by change emitted.tcp.room_given = _; rw [went.tcp, sent.tcp]; exact sent.idle.tcpFacade.2)
+    (by change emitted.tcp.room_given = _; rw [went.tcp, sent.tcp]; exact sent.idle.tcpFacade.2) reports
   simp only [pulled, Std.bind_ok, Std.uncurry_apply_pair] at poll
   exact ⟨_, receiver, m', met', pay', poll.trans finish,
     { entries := went.entries, rows, silent := by rw [went.row]; exact sent.emptyA, view, loc, remote, fromPort

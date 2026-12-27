@@ -36,7 +36,7 @@ theorem PollLive.frame_cycle (steps : TransportSteps p) (premises : PollPremises
   obtain ⟨swept, set, sweep, _⟩ := PollLive.sweep ⟨_, stands.base, stands.reached, stands.synced⟩
   unfold iface.InterfaceOf.finish_frame_cycle
   dsimp only [EgressState.toTuple] at loop
-  simp only [loop, sweep, StackEffect.poll_result_of_eq, Std.bind_ok, Std.uncurry_apply_pair]
+  simp only [loop, sweep, StackEffect.last_now_eq, StackEffect.poll_result_of_eq, Std.bind_ok, Std.uncurry_apply_pair]
   exact ⟨_, ⟨mid.ifaceState, mid.dev, set⟩, rfl⟩
 
 private theorem PollLive.ready_egress (steps : TransportSteps p) (premises : PollPremises p)

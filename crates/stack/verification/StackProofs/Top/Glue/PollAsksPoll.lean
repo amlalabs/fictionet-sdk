@@ -32,7 +32,7 @@ theorem poll_answered {start out : State} {timestamp : time.Instant} {answer : i
       EgressLoopRun driver input.now tcp udp input.isIp input.udpEmpty input.state mid input.received changed ∧
       EgressLoopAnswered driver input.now tcp udp input.isIp input.udpEmpty input.state mid input.received changed
         noFull ∧
-      sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets) ∧
+      sockets.upper.SocketSet.end_egress_poll tcp udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, out.sockets) ∧
       iface.poll_result_of (changed || swept) = ok answer ∧ mid.withSockets out.sockets = out ∧
       (PublicDeviceCall.NoneRefused loopCalls ↔ noFull = true) ∧
       RxDeviceTrace driver input.now start.dev frames input.state.dev ∧

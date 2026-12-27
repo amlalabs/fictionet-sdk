@@ -50,26 +50,37 @@ theorem TcpDueKept.start (start : PublicNetStart p after) (reached : PublicReach
       exact ⟨owes, by rw [far, TcpLayerTop.far_eq, made.tcpDueAt]⟩
   exact idle.frame (rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩)
 
+/-- An end of a poll that keeps the deadline of the table, and a host idle until it, keeps the cover. -/
+private theorem covers_kept {ss next : p.Sockets} {clock : U64}
+    (kept : ∀ {I : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O → Prop},
+      (∀ {a next up time}, I a → TcpTop.pull p.tcp.fictionet_layer_tcpmemoryMemoryInst a time = ok (up, next) → I next) →
+      (∀ {a next at_ did}, I a →
+        fictionet_layer_tcp.Tcp.settle p.tcp.fictionet_layer_tcpmemoryMemoryInst a at_ = ok (did, next) → I next) →
+      I ss.tcp.host → I next.tcp.host ∧ next.tcp.due_at = ss.tcp.due_at)
+    (covers : TcpDueCovers p ss.tcp clock) : TcpDueCovers p next.tcp clock := by
+  unfold TcpDueCovers at *
+  rw [(kept (I := fun _ => True) (fun _ _ => trivial) (fun _ _ => trivial) trivial).2]
+  exact covers.imp_right fun idle => (kept (I := (TcpTop.IdleUntil _ · ss.tcp.due_at))
+    (fun idle pull => idle.pull p.storage.tcpLayer pull) (fun idle settle => idle.settle p.storage.tcpLayer settle) idle).1
+
 private theorem sweep_covers {ss next : p.Sockets} {swept : Bool} {clock : U64}
     (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, next))
-    (covers : TcpDueCovers p ss.tcp clock) : TcpDueCovers p next.tcp clock := by
-  have due := (finish_egress_poll_keeps (I := fun _ => True) (fun _ _ => trivial) (fun _ _ => trivial) run trivial).2.1
-  unfold TcpDueCovers at *
-  rw [due]
-  exact covers.imp_right fun idle => (finish_egress_poll_keeps (I := (TcpTop.IdleUntil _ · ss.tcp.due_at))
-    (fun idle pull => idle.pull p.storage.tcpLayer pull) (fun idle settle => idle.settle p.storage.tcpLayer settle)
-    run idle).1
+    (covers : TcpDueCovers p ss.tcp clock) : TcpDueCovers p next.tcp clock :=
+  covers_kept (fun pull settle held => let ⟨held, due, _⟩ := finish_egress_poll_keeps pull settle run held; ⟨held, due⟩)
+    covers
 
 /-- The loop of a sending poll and its sweep. -/
 private theorem loop_covers {start mid : p.State} {next : p.Sockets} {now : time.Instant}
     {isIp udpEmpty received changed swept : Bool}
     (loop : EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start mid received changed)
-    (sweep : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp mid.sockets = ok (swept, next))
+    (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, next))
     (here : PublicLoopState p isIp start)
     (covers : TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now) :
     TcpDueCovers p next.tcp mid.ifaceState.stack.last_now :=
   let ⟨_, answered, _⟩ := egress_loop_answered loop
-  sweep_covers sweep (egress_loop_tcp_covers (public_poll_step_laws p) answered here covers)
+  covers_kept (fun pull settle held =>
+      let ⟨held, due, _⟩ := end_egress_poll_keeps (fun _ => pull) settle sweep held; ⟨held, due⟩)
+    (egress_loop_tcp_covers (public_poll_step_laws p) answered here covers)
 
 /-- No call takes the clock of the stack back: it goes with that of the interface. -/
 theorem last_now_later (reached : PublicReached p before m) (there : PublicReached p after n)

@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.ClockedSocketsSelf
+import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollPull
+import StackProofs.Effect.Sockets.EndEgressPoll
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpTable
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Top.Glue.PollPublicRun
@@ -118,6 +120,21 @@ inductive TcpTablePolled (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.
       (sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp mid = ok (swept, last))
       (same : after.tcp = last.tcp := by rfl)
 
+/-- The end of a poll that sends: TCP's reports are a phase, and then the sweep. -/
+theorem TcpTablePolled.ended
+    (tcpRows : RowsLawful
+      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    {reads now : U64} {before : sockets.tcp.TcpSockets TM TE B G C O} {mid last : Socks} {swept : Bool}
+    (bound : now ≤ facade.MAX_INSTANT_MS) (kept : TcpSocketsPolled tcp reads before mid.tcp)
+    (run : sockets.upper.SocketSet.end_egress_poll tcp udp mid now = ok (swept, last)) :
+    TcpTablePolled tcp udp reads before last :=
+  let ⟨_, kept, sweep⟩ := StackEffect.socketSet_end_egress_poll_keeps run
+    (I := fun told => TcpSocketsPolled tcp reads before told.tcp) kept
+    fun tell => kept.trans (pull_tcp_tcp_polled tcpRows tcpEntries bound tell)
+  .swept kept sweep
+
 /-- The clock step that begins a poll is one of its phases. -/
 theorem TcpTablePolled.from_start {reads : U64} {ss after : Socks}
     (moved : TcpTablePolled tcp udp reads (tableClocked ss reads).tcp after) :
@@ -181,7 +198,7 @@ theorem public_poll_tcp_table_polled
   obtain ⟨before, inputBound⟩ := poll_before_egress_tcp_polled tcpRows tcpEntries bound clock prepared
   have loop := egress_loop_tcp_polled tcpRows tcpEntries egress
   rw [← same, loop.clock]
-  exact .swept (before.trans (loop.tcp inputBound)) sweep
+  exact .ended tcpRows tcpEntries (loop.clock ▸ inputBound) (before.trans (loop.tcp inputBound)) sweep
 
 /-- A public poll on a reached state keeps the TCP table ready. -/
 theorem public_poll_keeps_tcp_table

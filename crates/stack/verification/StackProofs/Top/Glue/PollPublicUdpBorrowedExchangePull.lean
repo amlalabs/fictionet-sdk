@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeSync
 import StackProofs.Top.Glue.TcpPullQuiet
 import UdpLayer.Top.NamedSource
@@ -195,14 +196,10 @@ theorem borrow_pull_phase_queued
     unfold Stack.sync6 fictionet_layer_ip.Host.configured6
     simp [hGenEq]
   have hPT : sockets.SocketSet.Insts.Fictionet_stackUpper.pull borrowTcpSocketsMemory borrowUdpSockMem
-      sSync iface1.stack.last_now = ok { sSync with udp_quiet := false } := by
-    change sockets.upper.SocketSet.pull_transports borrowTcpSocketsMemory borrowUdpSockMem
-      sSync iface1.stack.last_now = _
-    unfold sockets.upper.SocketSet.pull_transports
-    have hIsNone : core.option.Option.is_none sSync.udp.udp.send_error = true := by simp [hSendErr]
-    simp only [hTcpPull, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-      hIsNone, hWaiting, hPullAll]
-    simp
+      sSync iface1.stack.last_now = ok { sSync with udp_quiet := false } :=
+    StackEffect.socketSet_pull_transports_iff.mpr
+      ⟨_, StackEffect.socketSet_pull_tcp_iff.mpr ⟨_, _, hTcpPull, rfl⟩,
+        .inr ⟨.inr hWaiting, _, _, hPullAll, by simp⟩⟩
   have hMaint : Stack.poll_maintenance_now
       (sockets.SocketSet.Insts.Fictionet_stackUpper borrowTcpSocketsMemory borrowUdpSockMem)
       iface1.stack sSync = ok (false, iface1.stack, { sSync with udp_quiet := false }) := by
@@ -274,14 +271,9 @@ theorem borrow_pull_phase_empty
   have hSync6 : Stack.sync6 ifaceN.stack = ok (false, ifaceN.stack) := by
     unfold Stack.sync6 fictionet_layer_ip.Host.configured6; simp [hGenEq]
   have hPT : sockets.SocketSet.Insts.Fictionet_stackUpper.pull borrowTcpSocketsMemory borrowUdpSockMem
-      ss ifaceN.stack.last_now = ok { ss with udp_quiet := true } := by
-    change sockets.upper.SocketSet.pull_transports borrowTcpSocketsMemory borrowUdpSockMem
-      ss ifaceN.stack.last_now = _
-    unfold sockets.upper.SocketSet.pull_transports
-    have hIsNone : core.option.Option.is_none ss.udp.udp.send_error = true := by simp [hSendErr]
-    simp only [hTcpPull, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-      hIsNone, hNotWaiting]
-    simp
+      ss ifaceN.stack.last_now = ok { ss with udp_quiet := true } :=
+    StackEffect.socketSet_pull_transports_iff.mpr
+      ⟨_, StackEffect.socketSet_pull_tcp_iff.mpr ⟨_, _, hTcpPull, rfl⟩, .inl ⟨hSendErr, hNotWaiting, by simp⟩⟩
   have hMaint : Stack.poll_maintenance_now
       (sockets.SocketSet.Insts.Fictionet_stackUpper borrowTcpSocketsMemory borrowUdpSockMem)
       ifaceN.stack ss = ok (false, ifaceN.stack, { ss with udp_quiet := true }) := by

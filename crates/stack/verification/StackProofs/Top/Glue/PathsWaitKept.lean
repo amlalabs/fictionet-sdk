@@ -36,6 +36,7 @@ theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsMayWait p) (Paths
   pull waits run := fun t past => (lt_or_ge t.val _).elim (SegmentsPutOff.pulled (waits t past) run)
     fun now_ => (SegmentsPutOff.pull (waits t past) run).weaker fun _ _ _ => .intro now_
   finish waits run := fun t past => SegmentsPutOff.finish (waits t past) run
+  reported waits run := fun t past => SegmentsPutOff.reported (waits t past) run
   pulled waits run := by obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run; exact waits
   textWaits waits run := fun t past => .held_text_waits p.storage.tcpLayer (waits t past) run
   runTimers waits run := fun t past => .run_timers p.storage.tcpLayer (waits t past) run

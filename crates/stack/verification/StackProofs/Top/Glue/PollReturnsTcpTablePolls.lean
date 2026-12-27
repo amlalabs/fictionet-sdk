@@ -80,7 +80,8 @@ theorem PublicReached.poll_egress_polled (reached : PublicReached p before m) {a
   have loop := egress_loop_tcp_polled p.storage.tcpLayer.rows p.storage.tcpEntries run.loop
   have last : after.ifaceState.stack.last_now = entry.ifaceState.stack.last_now := by rw [run.final]; exact loop.clock
   rw [last]
-  exact .swept ((clock.symm ▸ polled).trans (loop.tcp (by rw [clock]; exact bound))) run.sweep
+  exact .ended p.storage.tcpLayer.rows p.storage.tcpEntries (by rw [loop.clock, clock]; exact bound)
+    ((clock.symm ▸ polled).trans (loop.tcp (by rw [clock]; exact bound))) run.sweep
 
 theorem PublicReached.poll_ingress_single_polled (reached : PublicReached p before m)
     {answer : iface.PollIngressSingleResult}

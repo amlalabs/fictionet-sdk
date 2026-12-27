@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Effect.TcpQuietWake
 import StackProofs.Top.Glue.PollCachedGuardsCore
@@ -323,33 +324,12 @@ theorem udp_quiet_cache_ok_of_pull_transports
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {now : U64}
     (pulled : sockets.upper.SocketSet.pull_transports tcp udp ss now = ok ss') :
     UdpQuietCacheOk udp ss' := by
-  unfold sockets.upper.SocketSet.pull_transports at pulled
-  obtain ⟨⟨b, ts⟩, _, pulled⟩ := Library.bind_ok_inv pulled
-  simp only [uncurry_apply_pair] at pulled
-  obtain ⟨ts1, _, pulled⟩ := Library.bind_ok_inv pulled
-  by_cases hNone : core.option.Option.is_none ss.udp.udp.send_error = true
-  · simp only [hNone, ↓reduceIte] at pulled
-    obtain ⟨quiet, hQuiet, pulled⟩ := Library.bind_ok_inv pulled
-    obtain ⟨b2, hWait, hQEq⟩ := Library.bind_ok_inv hQuiet
-    have hQVal := Library.ok_inj hQEq
-    subst quiet
-    cases b2 with
-    | false =>
-      simp only [Bool.false_eq_true, not_false_eq_true, decide_true, ↓reduceIte, ok.injEq] at pulled
-      subst ss'
-      intro _
-      cases hErr : ss.udp.udp.send_error with
-      | none => exact ⟨rfl, hWait⟩
-      | some _ => simp [core.option.Option.is_none, hErr] at hNone
-    | true =>
-      simp only [not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte] at pulled
-      obtain ⟨_, us, _, rfl⟩ := StackEffect.pull_transports_udp pulled
-      intro hTrue
-      cases hTrue
-  · simp only [hNone, Bool.false_eq_true, ↓reduceIte, Std.bind_ok] at pulled
-    obtain ⟨_, us, _, rfl⟩ := StackEffect.pull_transports_udp pulled
-    intro hTrue
-    cases hTrue
+  obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp pulled
+  obtain ⟨_, _, _, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp first
+  rcases rest with ⟨free, waits, rfl⟩ | ⟨_, _, _, _, rfl⟩
+  · exact fun _ => ⟨free, waits⟩
+  · intro quiet
+    cases quiet
 
 /-- Discharge `Udp.prepare = ok (none, { u with chosen := Usize.MAX })` from
 either a cached `udp_quiet` bit, a pending `send_error`, or `waiting = false`. -/

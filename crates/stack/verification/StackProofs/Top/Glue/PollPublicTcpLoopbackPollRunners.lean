@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.TcpPullQuiet
 import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollPublicTcpApplicationOps
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynIngress
@@ -288,6 +289,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame_multi
     (hAfterRows : hostAfter.rows = loopbackTcpRowsOf r0' r1' extra)
     (hAfterOwed : hostAfter.owed_len = 0#usize)
     (hAfterDef : hostAfter.deferred_mask = 0#u8)
+    (hAfterRep : hostAfter.reports_owed = false)
     (hPrepQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter))
     (hFinPoll : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem
@@ -436,6 +438,8 @@ theorem bare_ip_loopback_egress_one_tcp_frame_multi
     hTtl, hPr, hSrcD, hDstD, hOpts, hPayEq⟩
   unfold iface.InterfaceOf.finish_frame_cycle
   apply thenOk4 hEgressLoop
+  refine thenOk ((StackEffect.last_now_eq _).trans (congrArg ok hQuiet'.lastNow)) ?_
+  rw [end_egress_poll_quiet (ss := ssDone) hAfterRep (.inl hAfterDef)]
   apply thenOk2 hFinPoll
   rw [Bool.true_or]; rw [StackEffect.poll_result_of_eq, ite_eq_left rfl, Std.bind_ok]
 
@@ -447,6 +451,7 @@ theorem bare_ip_loopback_egress_quiet_multi
     (hQuiet : BareIpLoopbackStackQuiet ifc.stack)
     (hDue : ss.tcp.due_at = 0#u64)
     (hInput : ss.tcp.input = true)
+    (hRep : ss.tcp.host.reports_owed = false)
     (hPrepQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         vecTcpMemory ss.tcp.host 0#u64 = ok (none, ss.tcp.host))
     (hFinPoll : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem
@@ -527,6 +532,8 @@ theorem bare_ip_loopback_egress_quiet_multi
     unfold iface.egress.InterfaceOf.egress_loop; rw [ite_eq_left rfl]; exact hForQueues
   unfold iface.InterfaceOf.finish_frame_cycle
   apply thenOk4 hEgressLoop
+  refine thenOk ((StackEffect.last_now_eq _).trans (congrArg ok hQuiet.lastNow)) ?_
+  rw [end_egress_poll_quiet (ss := ssDone) hRep (.inr (Nat.zero_le _))]
   apply thenOk2 hFinPoll
   rw [Bool.true_or]; rw [StackEffect.poll_result_of_eq, ite_eq_left rfl, Std.bind_ok]
 

@@ -236,7 +236,7 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
       sentServer sent extra loopbackHdr20IpSend 20#usize 40#usize bytes true _
       quietBefore rfl rfl rfl rfl rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
-      prepare emit rfl owed deferred quiet finish
+      prepare emit rfl owed deferred reports quiet finish
   let ifcAfter : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip, turn := .Second } }
   have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc
       (tableClocked ss 0#u64) =

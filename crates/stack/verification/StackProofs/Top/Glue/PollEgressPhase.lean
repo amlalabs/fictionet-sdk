@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.LastNow
 import FictionetStack.Groups.iface_InterfaceOf_finish_frame_cycle
 import Library
 import StackProofs.Top.Glue.PollEgressResume
@@ -145,13 +146,16 @@ theorem finish_frame_cycle_iff
       start.ifaceState now start.dev start.sockets received udpEmpty = ok (answer, out.toTuple) ↔
     ∃ mid changed swept,
       EgressLoopRun driver now tcp udp isIp udpEmpty start mid received changed ∧
-      sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets) ∧
+      sockets.upper.SocketSet.end_egress_poll tcp udp mid.sockets mid.ifaceState.stack.last_now =
+        ok (swept, out.sockets) ∧
       iface.poll_result_of (changed || swept) = ok answer ∧
       mid.ifaceState = out.ifaceState ∧ mid.dev = out.dev := by
   unfold iface.InterfaceOf.finish_frame_cycle
   constructor
   · intro returned
     obtain ⟨⟨changed, state, dev, sockets⟩, loop, rest⟩ := Library.bind_ok_inv returned
+    obtain ⟨_, clock, rest⟩ := Library.bind_ok_inv rest
+    obtain rfl := Library.ok_inj ((StackEffect.last_now_eq _).symm.trans clock)
     obtain ⟨⟨swept, sockets'⟩, sweep, rest⟩ := Library.bind_ok_inv rest
     obtain ⟨result, read, rest⟩ := Library.bind_ok_inv rest
     have same := Library.ok_inj rest
@@ -159,8 +163,9 @@ theorem finish_frame_cycle_iff
     obtain ⟨rfl, rfl, rfl, rfl⟩ := same
     exact ⟨⟨_, _, sockets⟩, changed, swept, egress_loop_iff.mp loop, sweep, read, rfl, rfl⟩
   · rintro ⟨mid, changed, swept, loop, sweep, read, state, dev⟩
+    rw [state] at sweep
     simp only [egress_loop_iff.mpr loop, EgressState.toTuple, Std.bind_ok, uncurry_apply_pair,
-      sweep, read, state, dev]
+      StackEffect.last_now_eq, sweep, read, state, dev]
 
 #print axioms egress_loop_iff
 #print axioms finish_frame_cycle_iff

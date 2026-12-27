@@ -69,7 +69,7 @@ structure StandaloneEgressRun (driver : device.Device D) (tcp : sockets.TcpMemor
   medium : Stack.is_ip_medium entry.ifaceState.stack = ok isIp
   /-- UDP is always asked, whatever the pull found. -/
   loop : EgressLoopRun driver eff tcp udp isIp false entry mid false changed
-  sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets)
+  sweep : sockets.upper.SocketSet.end_egress_poll tcp udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, out.sockets)
   answer : iface.poll_result_of (changed || swept) = ok answer
   final : out = { mid with sockets := out.sockets }
 
@@ -108,7 +108,7 @@ private theorem ready_run_iff {s : iface.InterfaceOf R MB} {now : time.Instant} 
     iface.egress.InterfaceOf.ready_egress false driver tcp udp s now dev ss = ok (answer, out.toTuple) ↔
     ∃ isIp mid changed swept, Stack.is_ip_medium s.stack = ok isIp ∧
       EgressLoopRun driver now tcp udp isIp false ⟨s, dev, ss⟩ mid false changed ∧
-      sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets) ∧
+      sockets.upper.SocketSet.end_egress_poll tcp udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, out.sockets) ∧
       iface.poll_result_of (changed || swept) = ok answer ∧ out = { mid with sockets := out.sockets } := by
   have whole : ∀ mid : State, (mid.ifaceState = out.ifaceState ∧ mid.dev = out.dev) ↔
       out = { mid with sockets := out.sockets } := fun mid => by

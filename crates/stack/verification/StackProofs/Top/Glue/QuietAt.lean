@@ -45,7 +45,7 @@ structure QuietAt {p : PublicProfile} (m next : PublicModel p) (seen : List (Pub
   learns : LinkLayerTop.NoneLearned mid.ifaceState.stack.link after.ifaceState.stack.link
   /-- From `mid` to `after` the loop went on to its end, and the sockets were swept. -/
   after_ran : ∃ isIp now out swept set, PublicLoopState p isIp mid ∧ LoopAfter p isIp now mid out ∧
-    sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp out.sockets = ok (swept, set) ∧
+    sockets.upper.SocketSet.end_egress_poll p.tcp p.udp out.sockets out.ifaceState.stack.last_now = ok (swept, set) ∧
       after.ifaceState = out.ifaceState ∧ after.sockets = set
   turn : mid.ifaceState.stack.lookups ≠ .Now
   /-- IP has no message to send now, and Link has no notice for it. -/

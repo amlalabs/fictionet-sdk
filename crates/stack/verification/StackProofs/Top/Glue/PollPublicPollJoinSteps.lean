@@ -152,10 +152,11 @@ def PublicRunTimersLaw : Prop := ∀ {before : p.State} {host : fictionet_layer_
 def PublicLookupsLaw : Prop := ∀ {before after : p.State}, LookupsTurn p.tcp p.udp before after →
   PublicSyncedStep p PublicNoneSent before after
 
-/-- The sweep at the end of a poll pulls TCP's reports at the clock of the TCP table, which a poll has set
-to the stack's. Its answer tells of the marks it clears and of a report. Link is not called. -/
+/-- The end of a poll that sends hands up TCP's reports at the stack's clock, and its sweep pulls them at the clock
+of the TCP table, which a poll has set to the stack's. Its answer tells of the marks it clears and of a report. Link
+is not called. -/
 def PublicSweepLaw : Prop := ∀ {before : p.State} {swept : Bool} {next : p.Sockets},
-  sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp before.sockets = ok (swept, next) →
+  sockets.upper.SocketSet.end_egress_poll p.tcp p.udp before.sockets before.ifaceState.stack.last_now = ok (swept, next) →
   before.sockets.tcp.now = before.ifaceState.stack.last_now →
     PublicSyncedStep p (fun m last => PublicBookStill m last ∧ last.linkLog = m.linkLog) before (before.withSockets next)
       (swept = true)

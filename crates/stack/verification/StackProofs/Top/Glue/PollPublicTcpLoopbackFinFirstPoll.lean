@@ -182,7 +182,7 @@ theorem bare_ip_loopback_tcp_client_close_poll
     bare_ip_loopback_egress_one_tcp_frame_multi ifc pulled socketsAfter chosen hostAfter server sent extra
       loopbackHdr20IpSend 20#usize 40#usize bytes false _ stackQuiet rfl rfl rfl rfl rfl rfl
       (by decide) (by decide) (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl)
-      (by decide) prepare emit rfl owed deferred quietAfter finish
+      (by decide) prepare emit rfl owed deferred reports quietAfter finish
   let after : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc after ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
     closed pulled pulled pulled socketsAfter false true .SocketStateChanged stackQuiet now unchanged synced fine

@@ -609,7 +609,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             socket_set,
             received,
             udp_tx_empty,
-        ) | socket_set.finish_egress_poll();
+        ) | socket_set.end_egress_poll(self.stack.last_now());
         poll_result_of(changed)
     }
 

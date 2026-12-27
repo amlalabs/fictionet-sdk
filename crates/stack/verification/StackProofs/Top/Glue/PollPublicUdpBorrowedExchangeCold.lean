@@ -104,6 +104,7 @@ theorem borrowed_udp_told_poll1_egress
       (by change s₄.tcp.pending = _; rw [tcp]; exact start.tcpPending)
       (by change s₄.tcp.called = _; rw [tcp]; exact start.tcpCalled)
       (by change s₄.tcp.reported = _; rw [tcp]; exact start.tcpReported)
+      (by change s₄.tcp.host.reports_owed = _; rw [tcp]; exact start.tcpReportsOwed)
       (by change s₄.tcp.room_given = _; rw [tcp]; exact start.tcpRoomGiven)
       pair.count rfl turn own sendable noError noDeferred bootOff view hRem hPort hEnt hOct len hFit
   let st2 : Stack R0 MB0 :=

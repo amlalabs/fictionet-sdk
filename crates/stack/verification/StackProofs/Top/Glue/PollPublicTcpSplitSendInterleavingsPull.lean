@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsTable
 import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
 import StackProofs.Effect.Stack.ConfigGen
@@ -46,25 +47,21 @@ theorem socketSet_failed_v6_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) 
   obtain rfl := Library.ok_inj run
   exact .of_host (tcpFailedV6_kept laws slot failed) rfl rfl id id
 
+theorem socketSet_pull_tcp_frame (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
+    (slot : Usize) {before after : Socks} {now : U64}
+    (run : sockets.upper.SocketSet.pull_tcp tcp udp before now = ok after) :
+    TcpSlotFrame tcp slot before.tcp after.tcp := by
+  obtain ⟨found, pulled, pull, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp run
+  exact (tcpSockets_pull_reports_frame laws law slot pull).trans
+    (.of_host (.of_rows rfl) rfl rfl id fun on => by simp [on])
+
 theorem socketSet_pull_transports_frame (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
     (slot : Usize) {before after : Socks} {now : U64}
     (run : sockets.upper.SocketSet.pull_transports tcp udp before now = ok after) :
     TcpSlotFrame tcp slot before.tcp after.tcp := by
-  unfold sockets.upper.SocketSet.pull_transports at run
-  obtain ⟨⟨found, pulled⟩, pull, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨marked, mark, run⟩ := Library.bind_ok_inv run
-  have kept : TcpSlotFrame tcp slot before.tcp marked := by
-    refine (tcpSockets_pull_reports_frame laws law slot pull).trans ?_
-    cases found with
-    | true => obtain rfl := Library.ok_inj mark; exact .of_host (.of_rows rfl) rfl rfl id (fun _ => rfl)
-    | false => obtain rfl := Library.ok_inj mark; exact .refl slot _
-  obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
-  cases quiet with
-  | true => obtain rfl := Library.ok_inj run; exact kept
-  | false =>
-    obtain ⟨_, _, _, rfl⟩ := StackEffect.pull_transports_udp run
-    exact kept
+  obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp run
+  have kept := socketSet_pull_tcp_frame laws law slot first
+  rcases rest with ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact kept
 
 theorem sync_sockets_slow_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {s : iface.InterfaceOf R MB}
     {before after : Socks} (run : iface.InterfaceOf.sync_sockets_slow tcp udp s before = ok after) :

@@ -42,6 +42,7 @@ theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) :
   udp _ _ held ran := ((udp_step_keeps_ip_property ipKeeper.toIpSendKeeper _ _ _ _ ran).1
     (udp_step_keeps_link linkKeeps ran held)).mono ((udp_step_lookups_left ran).put_off)
   table held _ := held
+  reported held _ := held
   mark := id
   first := prepare p medium
   again := prepare p medium

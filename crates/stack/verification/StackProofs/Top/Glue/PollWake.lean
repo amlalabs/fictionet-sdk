@@ -336,74 +336,8 @@ theorem poll_delay_joined_eq
     obtain ⟨d, hD, _⟩ := poll_delay_micros_spec base w
     simp only [bind_tc_eq, Std.bind_ok, hD]
 
-/-- When the joined stack has no wake (`U64.MAX`), `poll_at` returns `none`. -/
-theorem poll_at_none_of_joined_max
-    (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
-    (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (s : iface.InterfaceOf R MB)
-    (socketSet : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    (control : Control)
-    (joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
-    (timestamp : time.Instant)
-    (related : RelatedByRows
-      tcpMem.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-      s socketSet control joined)
-    (tcpIdle : socketSet.tcp.count = 0#usize → socketSet.tcp.pending = false →
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-        tcpMem.fictionet_layer_tcpmemoryMemoryInst socketSet.tcp.host = ok core.num.U64.MAX)
-    (udpIdle : socketSet.udp.count = 0#usize →
-      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-        udpMem.fictionet_layer_udpmemoryMemoryInst socketSet.udp.udp = ok core.num.U64.MAX)
-    (joinedWake : ifaceWake tcpMem.fictionet_layer_tcpmemoryMemoryInst
-      udpMem.fictionet_layer_udpmemoryMemoryInst R MB joined = ok core.num.U64.MAX) :
-    iface.InterfaceOf.poll_at tcpMem udpMem s timestamp socketSet = ok (none, s) := by
-  rw [poll_at_joined_eq tcpMem udpMem s socketSet control joined timestamp core.num.U64.MAX
-    related tcpIdle udpIdle joinedWake]
-  obtain ⟨base, hBase, _⟩ := effective_micros_spec s.stack.last_now timestamp.micros
-  obtain ⟨rawMs, hRaw, _⟩ := micros_to_ms_spec timestamp.micros
-  have hInst : iface.instant_to_ms timestamp = ok rawMs := by
-    unfold iface.instant_to_ms
-    simp only [StackTime.total_micros_eq]
-    simp [hRaw]
-  have hClamp : ∃ now, Stack.clamped_now s.stack rawMs = ok now := by
-    simp only [StackEffect.clamped_now_eq, StackEffect.clampedNow]
-    split_ifs <;> exact ⟨_, rfl⟩
-  obtain ⟨now, hNow⟩ := hClamp
-  simp [hBase, hInst, hNow, poll_at_micros_none]
-
-/-- When the joined stack has no wake (`U64.MAX`), `poll_delay` returns `none`. -/
-theorem poll_delay_none_of_joined_max
-    (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
-    (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (s : iface.InterfaceOf R MB)
-    (socketSet : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    (control : Control)
-    (joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
-    (timestamp : time.Instant)
-    (related : RelatedByRows
-      tcpMem.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-      s socketSet control joined)
-    (tcpIdle : socketSet.tcp.count = 0#usize → socketSet.tcp.pending = false →
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-        tcpMem.fictionet_layer_tcpmemoryMemoryInst socketSet.tcp.host = ok core.num.U64.MAX)
-    (udpIdle : socketSet.udp.count = 0#usize →
-      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-        udpMem.fictionet_layer_udpmemoryMemoryInst socketSet.udp.udp = ok core.num.U64.MAX)
-    (joinedWake : ifaceWake tcpMem.fictionet_layer_tcpmemoryMemoryInst
-      udpMem.fictionet_layer_udpmemoryMemoryInst R MB joined = ok core.num.U64.MAX) :
-    iface.InterfaceOf.poll_delay tcpMem udpMem s timestamp socketSet = ok (none, s) := by
-  unfold iface.InterfaceOf.poll_delay
-  simp only [StackEffect.last_now_eq, StackTime.total_micros_eq]
-  obtain ⟨base, hBase, _⟩ := effective_micros_spec s.stack.last_now timestamp.micros
-  rw [Std.bind_ok, Std.bind_ok, hBase, Std.bind_ok,
-    poll_at_none_of_joined_max tcpMem udpMem s socketSet control joined timestamp
-      related tcpIdle udpIdle joinedWake]
-  simp only [Std.bind_ok, uncurry_apply_pair]
-
 #print axioms socket_set_wake_eq
 #print axioms poll_at_joined_eq
 #print axioms poll_delay_joined_eq
-#print axioms poll_at_none_of_joined_max
-#print axioms poll_delay_none_of_joined_max
 
 end StackGlue.Poll

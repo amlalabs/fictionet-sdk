@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.TcpPullQuiet
 import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollRoutedLoopbackPolled
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePollOps
@@ -79,7 +80,8 @@ theorem routed_finish (s : iface.InterfaceOf R0 MB0) (r0 r1 : routes.Route4)
     (ss : AppVecSockets) (stamp : time.Instant) (ready : RoutedLoopbackReady r0 r1 s.stack)
     (idle : OwnedTcpIdle ss.tcp.host) (due : ss.tcp.due_at = 0#u64) (input : ss.tcp.input = true)
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
-    (called : ss.tcp.called = false) (reported : ss.tcp.reported = false) :
+    (called : ss.tcp.called = false) (reported : ss.tcp.reported = false)
+    (noReports : ss.tcp.host.reports_owed = false) :
     iface.InterfaceOf.finish_frame_cycle true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       s stamp ⟨[], none⟩ ss false true =
         ok (if ss.arrived_changed then .SocketStateChanged else .None, routedPolled s, ⟨[], none⟩,
@@ -130,7 +132,7 @@ theorem routed_finish (s : iface.InterfaceOf R0 MB0) (r0 r1 : routes.Route4)
   have drain := routed_loopback_lower_drain s r0 r1 ready stamp ⟨[], none⟩ false
   simp [iface.InterfaceOf.finish_frame_cycle, iface.egress.InterfaceOf.egress_loop,
     iface.egress.InterfaceOf.egress_for_queues, iface.egress.InterfaceOf.egress_until_blocked,
-    drain, scheduled, tcpAfter, clocked, sockets.upper.SocketSet.finish_egress_poll,
-    pending, room, called, reported, StackEffect.poll_result_of_eq, polled]
+    drain, scheduled, tcpAfter, clocked, StackEffect.last_now_eq, end_egress_poll_quiet, noReports, idle.deferred,
+    sockets.upper.SocketSet.finish_egress_poll, pending, room, called, reported, StackEffect.poll_result_of_eq, polled]
 
 end StackGlue.Poll

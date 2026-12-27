@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.EndEgressPoll
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsPhases
 import StackProofs.Top.Glue.PollPublicTcpSplitSendExpiry
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
@@ -182,6 +183,17 @@ private theorem first_sync_marks (laws : TcpStorageLaws TcpMem) (slot : Usize) {
     | true => exact sync_sockets_slow_frame laws slot sync
     | false => obtain rfl := Library.ok_inj sync; exact .refl slot _
 
+/-- The end of a poll that sends: TCP's reports keep the marks of the place, and the sweep ends the poll. -/
+private theorem TcpSlotPolled.ended (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
+    {slot : Usize} {before : TcpSocks} {mid after : Socks} {now : U64} {swept : Bool}
+    (marks : TcpSlotMarks tcp slot before mid.tcp)
+    (run : sockets.upper.SocketSet.end_egress_poll tcp udp mid now = ok (swept, after)) :
+    TcpSlotPolled tcp udp slot before after.tcp :=
+  let ⟨told, kept, sweep⟩ := StackEffect.socketSet_end_egress_poll_keeps run
+    (I := fun told => TcpSlotMarks tcp slot before told.tcp) marks
+    fun tell => marks.trans (socketSet_pull_tcp_frame laws law slot tell).toTcpSlotMarks
+  ⟨told, told.tcp.now, _, _, kept, sweep, rfl⟩
+
 theorem tcpSlotPolled_poll (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
     (slot : Usize) {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
     (ran : iface.InterfaceOf.poll driver tcp udp before.ifaceState timestamp before.dev before.sockets =
@@ -202,7 +214,7 @@ theorem tcpSlotPolled_poll (laws : TcpStorageLaws TcpMem) (law : SliceLawful Ent
       rw [refreshed] at pulled
       exact (((pulled.trans (prepare_sockets_bootstrap_frame laws slot prepare).toTcpSlotMarks).trans
         (receive_frames_marks rx).marks).trans (pull_phase_frame laws law slot lastPull).toTcpSlotMarks)
-  exact ⟨_, mid.sockets.tcp.now, _, _, (one.trans two).trans (egress_loop_marks laws law slot loop), sweep, rfl⟩
+  exact .ended laws law ((one.trans two).trans (egress_loop_marks laws law slot loop)) sweep
 
 /-- A whole poll ends the room. -/
 theorem TcpRoomStands.over_by_poll {laws : TcpStorageLaws TcpMem} (law : SliceLawful EntriesRef EntriesMut)
@@ -239,7 +251,7 @@ theorem tcpSlotPolled_poll_egress (laws : TcpStorageLaws TcpMem) (law : SliceLaw
       have pulled := pull_phase_frame laws law slot pull
       rw [refresh_ipv4_bootstrap_tcp refresh] at pulled
       exact ((one.trans pulled).trans (prepare_sockets_bootstrap_frame laws slot prepare)).toTcpSlotMarks
-  exact ⟨_, mid.sockets.tcp.now, _, _, entered.trans (egress_loop_marks laws law slot run.loop), run.sweep, rfl⟩
+  exact .ended laws law (entered.trans (egress_loop_marks laws law slot run.loop)) run.sweep
 
 /-- `poll_egress` ends the room. -/
 theorem TcpRoomStands.over_by_poll_egress {laws : TcpStorageLaws TcpMem}

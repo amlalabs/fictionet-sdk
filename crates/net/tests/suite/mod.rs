@@ -52,6 +52,7 @@ mod owned_build_past_memory;
 mod pair;
 mod place_free_without_a_send;
 mod poll_answer;
+mod poll_tells_a_timer_end;
 mod polling_and_wakers;
 mod put_off_segments;
 mod reassembly_deadline_device_full;

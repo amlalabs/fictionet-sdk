@@ -80,7 +80,8 @@ theorem egress_and_sweep {start mid : p.State} {after : p.Sockets} {now : time.I
     (loop : EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start mid marked changed)
     (answered : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start mid marked changed noFull)
     (full : noFull = false → refused)
-    (sweep : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp mid.sockets = ok (swept, after))
+    (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now =
+      ok (swept, after))
     (clocked : start.sockets.tcp.now = start.ifaceState.stack.last_now)
     {m : PublicModel p} (at_ : PublicPollAt p start m) (synced : PublicSynced p start m) :
     PublicSent (told := (changed || swept) = true) p now start (mid.withSockets after) m

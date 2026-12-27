@@ -82,7 +82,7 @@ theorem bare_ip_loopback_tcp_last_ack_poll
   let beforeFinish : AppVecSockets := { pulled with tcp := { pulled.tcp with
     now := 0#u64, input := false, touched := true } }
   have finish := finish_egress_poll_no_pending beforeFinish rfl fourth.room pending
-  have quiet := bare_ip_loopback_egress_quiet_multi fourth.ifcAfter pulled _ _ fourth.quiet rfl rfl prepare finish
+  have quiet := bare_ip_loopback_egress_quiet_multi fourth.ifcAfter pulled _ _ fourth.quiet rfl rfl rfl prepare finish
   have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem fourth.ifcAfter
       (tableClocked fourth.socketsAfter 0#u64) =
       ok (true, fourth.ifcAfter, tableClocked fourth.socketsAfter 0#u64) := by

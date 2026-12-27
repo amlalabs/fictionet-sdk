@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpSizes
 import StackProofs.Top.Glue.TcpPullQuiet
 import UdpLayer.Top.Pull
@@ -121,9 +122,9 @@ theorem bare_ip_loopback_pull_phase {R MB : Usize} (s : iface.InterfaceOf R MB) 
   have tcpPull : sockets.tcp.TcpSockets.pull_reports vecTcpSocketsMemory ss.tcp s.stack.last_now =
       ok (false, ss.tcp) := tcp_pull_reports_quiet noReports (.inl noneDeferred)
   have transports : sockets.upper.SocketSet.pull_transports vecTcpSocketsMemory udpMemory ss s.stack.last_now =
-      ok { ss with udp_quiet := false } := by
-    unfold sockets.upper.SocketSet.pull_transports
-    simp [tcpPull, noError, core.option.Option.is_none, waiting, udpPull]
+      ok { ss with udp_quiet := false } :=
+    StackEffect.socketSet_pull_transports_iff.mpr
+      ⟨_, StackEffect.socketSet_pull_tcp_iff.mpr ⟨_, _, tcpPull, rfl⟩, .inr ⟨.inr waiting, _, _, udpPull, by simp⟩⟩
   have sync6 : Stack.sync6 s.stack = ok (false, s.stack) := by
     unfold Stack.sync6 fictionet_layer_ip.Host.configured6
     simp [sixCurrent]

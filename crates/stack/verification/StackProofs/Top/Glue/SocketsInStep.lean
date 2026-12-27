@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Sockets.Answers
 import StackProofs.Effect.Sockets.UdpPullAll
 import StackProofs.Top.Glue.PollConfigGenCount
@@ -139,9 +140,9 @@ theorem ReceiveUpperRun.keeps_config_gen (run : ReceiveUpperRun (socketUpper tcp
 
 theorem pull_transports_keeps_config_gen {now : U64}
     (run : sockets.upper.SocketSet.pull_transports tcp udp ss now = ok after) : after.config_gen = ss.config_gen := by
-  refine Answers.of_run (Q := fun r => r.config_gen = _) ?_ run
-  unfold sockets.upper.SocketSet.pull_transports
-  each_answer ss.config_gen
+  obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp run
+  obtain ⟨_, _, _, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp first
+  rcases rest with ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> rfl
 
 theorem finish_egress_poll_keeps_config_gen {swept : Bool}
     (run : sockets.upper.SocketSet.finish_egress_poll tcp udp ss = ok (swept, after)) :

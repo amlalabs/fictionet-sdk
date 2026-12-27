@@ -101,7 +101,8 @@ theorem bare_ip_loopback_told_emit {s : iface.InterfaceOf 7172#usize 6000#usize}
     (bare_ip_loopback_empty_udp_wake rows drained sent.idleB)
   have finish := bare_ip_loopback_finish_sent s _ set out stamp frame
     (by change queued.tcp.pending = _; rw [sent.tcp]; exact sent.idle.tcpFacade.1)
-    (by change queued.tcp.room_given = _; rw [sent.tcp]; exact sent.idle.tcpFacade.2) egress
+    (by change queued.tcp.room_given = _; rw [sent.tcp]; exact sent.idle.tcpFacade.2)
+    (by change queued.tcp.host.reports_owed = false; rw [sent.tcp]; exact sent.idle.tcpReports) tcpIdle.deferred egress
   refine ⟨_, _, sender, frame, packet, Eq.trans ?_ finish, ?_, rfl, rfl, ?_,
     { tcp := rfl, noError := by change out.udp.udp.send_error = none; rw [udp]; exact noError
       entries, generation := generation.trans sent.generation, rows, row, drained }⟩
