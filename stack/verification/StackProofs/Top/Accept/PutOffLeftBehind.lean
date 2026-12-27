@@ -1,6 +1,5 @@
-import StackProofs.Top.Accept.HopLacks
+import StackProofs.Top.Accept.PathLacks
 import StackProofs.Top.Accept.PutOffAtRest
-import StackProofs.Top.Accept.RecordGoes
 import StackProofs.Top.Accept.TcpAtRest
 import StackProofs.Top.Glue.QuietTcpPutOff
 import TcpLayer.Top.Wake.TextTimed
@@ -12,8 +11,7 @@ A connection that is put off after a poll was put off where the poll had nothing
 IP gives the path the same hop after the poll (`HopsKept`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open FictionetSpec.Ip (natBytes)
-open IpLayerTop LinkLayerState
+open IpLayerTop
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open fictionet_interface_streams.tcp (TcpName)
 
@@ -37,10 +35,9 @@ theorem _root_.StackGlue.Poll.QuietAt.put_off_lacks (at_ : QuietAt m next seen b
     (goes : GoesTo s r after.ifaceState.stack.last_now.val (connectionPath r nm c) a.toList)
     (unique : ∀ hop, GoesTo s r after.ifaceState.stack.last_now.val (connectionPath r nm c) hop → hop = a.toList) :
     HopLacks mid.ifaceState.stack a := by
-  have ⟨reached, records, holds⟩ := And.intro stood.with_.reached (And.intro stood.with_.records stood.with_.holds)
   have ⟨_, _, _, named, reads, now_, _, same⟩ := current
-  obtain ⟨-, reads, now_⟩ := reads_at_model holds records named reads now_
-  have rel := reached.tcp.1
+  obtain ⟨-, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
+  have rel := stood.with_.reached.tcp.1
   have before := at_.reached.tcp.1
   rw [← at_.rest.base] at before
   have time : after.ifaceState.stack.last_now = mid.ifaceState.stack.last_now := at_.clock.2.trans at_.clock.1.symm
@@ -61,30 +58,6 @@ theorem _root_.StackGlue.Poll.QuietAt.put_off_lacks (at_ : QuietAt m next seen b
     now_ ▸ (waits (now_.symm.trans time)).1
   unfold connectionPath at held goes unique
   rw [local_, remote, ← service] at held goes unique
-  obtain ⟨view, read⟩ := IpReads.exists StackDriven.ipMem_laws mid.ifaceState.stack.ip
-  obtain ⟨_, read', routed⟩ := hops view read
-  cases network with
-  | V4 source destination =>
-    have holds4 := holds4_of_records reached records holds read' held
-    obtain ⟨_, run, recorded⟩ := reached.record_hop4 read'
-    have first := goes.in_run stood (holds.ip ▸ records.ipLog ▸ run.any_start)
-    rw [holds.ip] at first
-    obtain ⟨_, -, is⟩ := ((recorded source).2 holds4 _ destination tos _).mp first
-    have := congrArg List.length is
-    simp [natBytes] at this
-  | V6 source destination =>
-    have holds6 := holds6_of_records reached records holds read' held
-    rw [show IpHostView.toIpAdmissionView _ = _ from routed] at holds6
-    cases next_ : view.nextHop6 after.ifaceState.stack.last_now destination with
-    | none =>
-      obtain ⟨_, run, -, recorded⟩ := reached.record_hop6 read'
-      have first := goes.in_run stood (holds.ip ▸ records.ipLog ▸ run.any_start)
-      have none_ := (recorded source).2 after.ifaceState.stack.last_now destination tos.val
-      rw [routed.next_hop6, next_, ← holds.ip] at none_
-      exact (none_ ⟨_, first⟩).elim
-    | some hop =>
-      have goes := goes6_of_records reached records holds read' source tos.val ((routed.next_hop6 _ _).trans next_)
-      exact ⟨view, source, hop, read, holds6, (sixteen_octets hop).symm.trans (unique _ goes),
-        (waits (fun _ => away) view hop read holds6 next_).1⟩
+  exact path_lacks hops stood waits (fun _ => by cases network <;> exact away) held goes unique
 
 end StackAccept
