@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.routes_prefer6_avoiding
 import all FictionetLayerIp.Groups.routes_prefer6_avoiding
 public import FictionetLayerIpCounted.routes_common_prefix_len6_loop
+public import FictionetLayerIpCounted.routes_label6
 public import FictionetLayerIpCounted.routes_scope6
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -40,17 +41,24 @@ def routes.prefer6_avoiding
           if deprecated_a != deprecated_b
           then _root_.Counted.C.pure deprecated_b
           else
-            let cpl_a ←
-              routes.common_prefix_len6 sa.address sa.prefix destination
-            let cpl_b ←
-              routes.common_prefix_len6 sb.address sb.prefix destination
-            _root_.Counted.C.pure (decide (cpl_a > cpl_b))
+            let label_d ← routes.label6 destination
+            let i ← routes.label6 sa.address
+            let i1 ← routes.label6 sb.address
+            if (i = label_d) != (i1 = label_d)
+            then _root_.Counted.C.pure (decide (i = label_d))
+            else
+              let cpl_a ←
+                routes.common_prefix_len6 sa.address sa.prefix destination
+              let cpl_b ←
+                routes.common_prefix_len6 sb.address sb.prefix destination
+              _root_.Counted.C.pure (decide (cpl_a > cpl_b))
 
 theorem routes.prefer6_avoiding.up
   (sa : Cidr6) (deprecated_a : Bool) (sb : Cidr6) (deprecated_b : Bool)
   (destination : Std.U128)  :
     Up (fictionet_layer_ip.routes.prefer6_avoiding sa deprecated_a sb deprecated_b destination) (routes.prefer6_avoiding sa deprecated_a sb deprecated_b destination) := by
   have := @fictionet_layer_ip.Counted.routes.scope6.up
+  have := @fictionet_layer_ip.Counted.routes.label6.up
   have := @fictionet_layer_ip.Counted.routes.common_prefix_len6.up
   unfold fictionet_layer_ip.routes.prefer6_avoiding routes.prefer6_avoiding
   count_walk
@@ -60,6 +68,7 @@ theorem routes.prefer6_avoiding.down
   (destination : Std.U128)  :
     Down (fictionet_layer_ip.routes.prefer6_avoiding sa deprecated_a sb deprecated_b destination) (routes.prefer6_avoiding sa deprecated_a sb deprecated_b destination) := by
   have := @fictionet_layer_ip.Counted.routes.scope6.down
+  have := @fictionet_layer_ip.Counted.routes.label6.down
   have := @fictionet_layer_ip.Counted.routes.common_prefix_len6.down
   unfold fictionet_layer_ip.routes.prefer6_avoiding routes.prefer6_avoiding
   count_walk

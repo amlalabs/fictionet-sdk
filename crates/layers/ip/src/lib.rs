@@ -1460,7 +1460,7 @@ impl<M: Memory> Host<M> {
     }
 
     /// Selects the best IPv6 source address for `destination` under RFC 6724
-    /// section 5 (Rules 1, 2, 3, and 8): Rule 3 avoids the addresses the
+    /// section 5 (Rules 1, 2, 3, 6, and 8): Rule 3 avoids the addresses the
     /// link reported deprecated (RFC 4862 section 5.5.4).
     #[must_use]
     pub fn source_for6(&self, destination: u128) -> Option<u128> {

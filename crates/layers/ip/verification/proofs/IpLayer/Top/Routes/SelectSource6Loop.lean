@@ -1,7 +1,7 @@
 import IpLayer.Top.Routes.Lookup4Loop
 import IpLayer.Lemmas.SpecFields.Routing
 
-/-! # RFC 6724 IPv6 source selection (Rules 1, 2, 3, 8)
+/-! # RFC 6724 IPv6 source selection (Rules 1, 2, 3, 6, 8)
 
 `select_source6_avoiding_rfc`: `routes::select_source6_avoiding` chooses, over the first `len`
 held addresses, one no valid candidate is strictly preferred over, each candidate deprecated
@@ -216,7 +216,7 @@ private theorem select_source6_loop_spec (s : Slice Cidr6) (dl : Slice U128) (ds
         exact Rfc6724SourceSelect6Best.spec (s := ⟨ba.bv, bp.val, bd⟩)
           { mem := hmem, valid := hval, address_eq := rfl, most_preferred := hmax }
 
-/-- RFC 6724 §5 (Rules 1, 2, 3, 8): `routes.select_source6_avoiding` selects a maximal valid
+/-- RFC 6724 §5 (Rules 1, 2, 3, 6, 8): `routes.select_source6_avoiding` selects a maximal valid
 IPv6 source address for `destination` among the first `len` held addresses, each deprecated
 exactly when it is in `dl`, or `none` when no valid candidate exists. -/
 theorem select_source6_avoiding_rfc (s : Slice Cidr6) (len : Usize) (dl : Slice U128) (dst : U128) :
@@ -252,7 +252,7 @@ theorem select_source6_avoiding_rfc (s : Slice Cidr6) (len : Usize) (dl : Slice 
     | true => simpa [WP.spec_ok] using hp
   exact ok_of_spec hspec
 
-/-- RFC 6724 §5 (Rules 1, 2, 8): `routes.select_source6` selects a maximal valid
+/-- RFC 6724 §5 (Rules 1, 2, 6, 8): `routes.select_source6` selects a maximal valid
 IPv6 source address for `destination`, or `none` when no valid candidate exists; none of the
 addresses is deprecated. -/
 theorem select_source6_rfc (s : Slice Cidr6) (len : Usize) (dst : U128) :

@@ -71,7 +71,7 @@ theorem routes.listed6_work (list : Slice U128) (address : U128) :
 
 theorem routes.prefer6_avoiding_work (sa : Cidr6) (deprecated_a : Bool)
     (sb : Cidr6) (deprecated_b : Bool) (destination : U128) :
-    Bounded (routes.prefer6_avoiding sa deprecated_a sb deprecated_b destination) 262 := by
+    Bounded (routes.prefer6_avoiding sa deprecated_a sb deprecated_b destination) 265 := by
   unfold routes.prefer6_avoiding
   have h1 := routes.common_prefix_len6_work sa.address sa.«prefix» destination
   have h2 := routes.common_prefix_len6_work sb.address sb.«prefix» destination
@@ -83,7 +83,7 @@ theorem routes.select_source6_avoiding_loop_rounds_le (addresses : Slice Cidr6)
     (at_ : Usize) :
     Bounded (routes.select_source6_avoiding_loop addresses deprecated destination limit
         found best_addr best_prefix best_deprecated at_)
-      ((limit.val - at_.val) * (264 + (Slice.len deprecated).val)) := by
+      ((limit.val - at_.val) * (267 + (Slice.len deprecated).val)) := by
   generalize hk : limit.val - at_.val = k
   induction k using Nat.strong_induction_on
       generalizing found best_addr best_prefix best_deprecated at_ with
@@ -93,14 +93,14 @@ theorem routes.select_source6_avoiding_loop_rounds_le (addresses : Slice Cidr6)
     bound_ite
     · rename_i hlt
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ limit (by scalar_tac)
-      have hstep := Counted.mul_step (264 + (Slice.len deprecated).val) hnxtv
+      have hstep := Counted.mul_step (267 + (Slice.len deprecated).val) hnxtv
         (by scalar_tac : at_.val < limit.val)
       have hlisted := routes.listed6_work deprecated
       have hpref := routes.prefer6_avoiding_work
       have IH : ∀ f ba bp bd,
           Bounded (routes.select_source6_avoiding_loop addresses deprecated destination limit
               f ba bp bd nxt)
-            ((limit.val - nxt.val) * (264 + (Slice.len deprecated).val)) :=
+            ((limit.val - nxt.val) * (267 + (Slice.len deprecated).val)) :=
         fun f ba bp bd => ih _ (by scalar_tac) f ba bp bd nxt rfl
       clear ih
       bound_done
@@ -109,29 +109,29 @@ theorem routes.select_source6_avoiding_loop_rounds_le (addresses : Slice Cidr6)
 theorem routes.select_source6_avoiding_work (addresses : Slice Cidr6) (len : Usize)
     (deprecated : Slice U128) (destination : U128) :
     Bounded (routes.select_source6_avoiding addresses len deprecated destination)
-      (1 + Nat.min len.val (Slice.len addresses).val * (264 + (Slice.len deprecated).val)) := by
+      (1 + Nat.min len.val (Slice.len addresses).val * (267 + (Slice.len deprecated).val)) := by
   unfold routes.select_source6_avoiding
   apply Bounded.bind_tick
   dsimp only
   by_cases h : len < Slice.len addresses
   · rw [ite_eq_left h, Counted.c_pure_bind_value]
-    apply Bounded.bind_le (K₁ := Nat.min len.val (Slice.len addresses).val * (264 + (Slice.len deprecated).val))
+    apply Bounded.bind_le (K₁ := Nat.min len.val (Slice.len addresses).val * (267 + (Slice.len deprecated).val))
       (K₂ := 0) ?_ (fun cv => by split <;> exact Bounded.pure _) (by omega)
     exact (routes.select_source6_avoiding_loop_rounds_le addresses deprecated destination
         len false 0#u128 0#u8 false 0#usize).mono
-      (show (len.val - (0#usize).val) * (264 + (Slice.len deprecated).val) ≤
-          Nat.min len.val (Slice.len addresses).val * (264 + (Slice.len deprecated).val) by
+      (show (len.val - (0#usize).val) * (267 + (Slice.len deprecated).val) ≤
+          Nat.min len.val (Slice.len addresses).val * (267 + (Slice.len deprecated).val) by
         have hlt : len.val < (Slice.len addresses).val := by scalar_tac
         exact Nat.mul_le_mul_right _ (by
           change len.val - 0 ≤ Nat.min len.val (Slice.len addresses).val
           simp only [Nat.min_def]; split <;> omega))
   · rw [ite_eq_right h, Counted.c_pure_bind_value]
-    apply Bounded.bind_le (K₁ := Nat.min len.val (Slice.len addresses).val * (264 + (Slice.len deprecated).val))
+    apply Bounded.bind_le (K₁ := Nat.min len.val (Slice.len addresses).val * (267 + (Slice.len deprecated).val))
       (K₂ := 0) ?_ (fun cv => by split <;> exact Bounded.pure _) (by omega)
     exact (routes.select_source6_avoiding_loop_rounds_le addresses deprecated destination
         (Slice.len addresses) false 0#u128 0#u8 false 0#usize).mono
-      (show ((Slice.len addresses).val - (0#usize).val) * (264 + (Slice.len deprecated).val) ≤
-          Nat.min len.val (Slice.len addresses).val * (264 + (Slice.len deprecated).val) by
+      (show ((Slice.len addresses).val - (0#usize).val) * (267 + (Slice.len deprecated).val) ≤
+          Nat.min len.val (Slice.len addresses).val * (267 + (Slice.len deprecated).val) by
         have hle : (Slice.len addresses).val ≤ len.val := by scalar_tac
         exact Nat.mul_le_mul_right _ (by
           change (Slice.len addresses).val - 0 ≤ Nat.min len.val (Slice.len addresses).val
@@ -171,9 +171,9 @@ theorem Host.source_for6_work
     (hcap : ∀ s, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref self.v6 = ok s →
       (Slice.len s).val ≤ cap) :
     Bounded (Host.source_for6 mem self destination)
-      (11 + Nat.min self.v6_len.val cap * 272) := by
+      (11 + Nat.min self.v6_len.val cap * 275) := by
   unfold Host.source_for6
-  apply Bounded.mono (K := 1 + (10 + Nat.min self.v6_len.val cap * 272)) _ (by omega)
+  apply Bounded.mono (K := 1 + (10 + Nat.min self.v6_len.val cap * 275)) _ (by omega)
   apply Bounded.bind_tick
   dsimp only
   have hloop : Bounded (Host.source_for6_loop self.six (Array.repeat 8#usize 0#u128) 0#usize) 8 := by
@@ -181,10 +181,10 @@ theorem Host.source_for6_work
     have cost : 8 - (0#usize).val = 8 := by scalar_tac
     rw [cost] at h
     exact h
-  apply Bounded.bind_le hloop (K₂ := 2 + Nat.min self.v6_len.val cap * 272) _ (by omega)
+  apply Bounded.bind_le hloop (K₂ := 2 + Nat.min self.v6_len.val cap * 275) _ (by omega)
   intro deprecated1
-  apply Bounded.mono (K := 1 + (1 + Nat.min self.v6_len.val cap * 272)) _ (by omega)
-  apply Bounded.bind_dep (Bounded.storage _) (K₂ := 1 + Nat.min self.v6_len.val cap * 272)
+  apply Bounded.mono (K := 1 + (1 + Nat.min self.v6_len.val cap * 275)) _ (by omega)
+  apply Bounded.bind_dep (Bounded.storage _) (K₂ := 1 + Nat.min self.v6_len.val cap * 275)
   intro s c hrun
   have hs : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref self.v6 = ok s := by
     simp only [Counted.C.run, Counted.storage, Counted.costed] at hrun
@@ -198,7 +198,7 @@ theorem Host.source_for6_work
   rw [hlen8]
   have hmin : Nat.min self.v6_len.val (Slice.len s).val ≤ Nat.min self.v6_len.val cap := by
     simp only [Nat.min_def]; split <;> split <;> omega
-  have hmul : Nat.min self.v6_len.val (Slice.len s).val * 272 ≤ Nat.min self.v6_len.val cap * 272 :=
+  have hmul : Nat.min self.v6_len.val (Slice.len s).val * 275 ≤ Nat.min self.v6_len.val cap * 275 :=
     Nat.mul_le_mul_right _ hmin
   omega
 

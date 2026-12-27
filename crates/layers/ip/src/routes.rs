@@ -181,6 +181,38 @@ pub const fn scope6(address: u128) -> u8 {
     0x0e
 }
 
+/// The label of an IPv6 address in the default policy table of RFC 6724
+/// section 2.1. The entry with the longest prefix counts, so they stand here
+/// longest first.
+#[must_use]
+pub const fn label6(address: u128) -> u8 {
+    if address == 1 {
+        return 0;
+    }
+    if address >> 32 == 0xffff {
+        return 4;
+    }
+    if address >> 32 == 0 {
+        return 3;
+    }
+    if address >> 96 == 0x2001_0000 {
+        return 5;
+    }
+    if address >> 112 == 0x2002 {
+        return 2;
+    }
+    if address >> 112 == 0x3ffe {
+        return 12;
+    }
+    if address >> 118 == 0x3fb {
+        return 11;
+    }
+    if address >> 121 == 0x7e {
+        return 13;
+    }
+    1
+}
+
 /// The length of the longest leftmost prefix that `source` and `destination`
 /// share, capped at `prefix_len` (RFC 6724 section 2.2).
 #[must_use]
@@ -198,7 +230,7 @@ pub const fn common_prefix_len6(source: u128, prefix_len: u8, destination: u128)
 }
 
 /// Whether candidate IPv6 source `sa` is strictly preferred over candidate
-/// `sb` for `destination` under RFC 6724 section 5 (Rules 1, 2, and 8),
+/// `sb` for `destination` under RFC 6724 section 5 (Rules 1, 2, 6, and 8),
 /// neither of them deprecated.
 #[must_use]
 pub const fn prefer6(sa: Cidr6, sb: Cidr6, destination: u128) -> bool {
@@ -206,7 +238,7 @@ pub const fn prefer6(sa: Cidr6, sb: Cidr6, destination: u128) -> bool {
 }
 
 /// Whether candidate IPv6 source `sa` is strictly preferred over candidate
-/// `sb` for `destination` under RFC 6724 section 5 (Rules 1, 2, 3, and 8).
+/// `sb` for `destination` under RFC 6724 section 5 (Rules 1, 2, 3, 6, and 8).
 ///
 /// `deprecated_a` and `deprecated_b`: whether the link reported `sa` and
 /// `sb` deprecated (RFC 4862 section 5.5.4).
@@ -239,6 +271,12 @@ pub const fn prefer6_avoiding(
     if deprecated_a != deprecated_b {
         return deprecated_b;
     }
+    // Rule 6: Prefer matching label.
+    let label_d = label6(destination);
+    let matches_a = label6(sa.address) == label_d;
+    if matches_a != (label6(sb.address) == label_d) {
+        return matches_a;
+    }
     // Rule 8: Use longest matching prefix.
     let cpl_a = common_prefix_len6(sa.address, sa.prefix, destination);
     let cpl_b = common_prefix_len6(sb.address, sb.prefix, destination);
@@ -246,14 +284,14 @@ pub const fn prefer6_avoiding(
 }
 
 /// Selects the best IPv6 source address for `destination` under RFC 6724
-/// section 5 (Rules 1, 2, and 8), none of `addresses` deprecated.
+/// section 5 (Rules 1, 2, 6, and 8), none of `addresses` deprecated.
 #[must_use]
 pub const fn select_source6(addresses: &[Cidr6], len: usize, destination: u128) -> Option<u128> {
     select_source6_avoiding(addresses, len, &[], destination)
 }
 
 /// Selects the best IPv6 source address for `destination` under RFC 6724
-/// section 5 (Rules 1, 2, 3, and 8).
+/// section 5 (Rules 1, 2, 3, 6, and 8).
 ///
 /// The addresses in `deprecated` are deprecated (RFC 4862 section 5.5.4);
 /// zero fills its unused places, as `::` is never a candidate. Scans the first `len` entries of `addresses`, filtering out unspecified

@@ -248,6 +248,7 @@ public import FictionetLayerIp.Groups.Host_clear_routes6
 public import FictionetLayerIp.Groups.Host_hold6_loop
 public import FictionetLayerIp.Groups.routes_listed6_loop
 public import FictionetLayerIp.Groups.routes_common_prefix_len6_loop
+public import FictionetLayerIp.Groups.routes_label6
 public import FictionetLayerIp.Groups.routes_scope6
 public import FictionetLayerIp.Groups.routes_prefer6_avoiding
 public import FictionetLayerIp.Groups.routes_select_source6_avoiding_loop
