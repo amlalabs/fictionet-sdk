@@ -64,13 +64,13 @@ theorem StationsStand.came_inside (stand : StationsStand before m g) (clock : Cl
   rintro _ ⟨link, came⟩
   rw [kept] at came
   obtain ⟨_, _, packet, rfl⟩ := mem_tookBelow_ipv4 [] _ came
-  obtain ⟨frame, taken, typed, is⟩ := there.ipv4_came (follows.base ▸ ethernet) packet
-  rw [is, ran.shown.ms.2]
+  obtain ⟨frame, taken, carries⟩ := there.ipv4_came (follows.base ▸ ethernet) packet
+  rw [ran.shown.ms.2]
   rcases List.mem_append.mp (stand.named.came_inside ordered ran limit first follows taken) with old | new
   · obtain ⟨x, had, same⟩ := List.mem_map.mp old
     have := (stand.past x had).trans clock.after
-    exact ⟨x, List.mem_append_left _ had, same ▸ typed, by rw [same], by omega⟩
-  · exact ⟨(made.now, _), List.mem_append_right _ (List.mem_map_of_mem new), typed, rfl, le_rfl⟩
+    exact ⟨x, List.mem_append_left _ had, same ▸ carries, by omega⟩
+  · exact ⟨(made.now, _), List.mem_append_right _ (List.mem_map_of_mem new), carries, le_rfl⟩
 
 theorem StationsStand.step {o : Offsets} {s : Settings} {r r' more : Records} {tcpNow : Nat}
     (stand : StationsStand before m g) (reached : PublicReached p before m) (clock : Clocked g made)

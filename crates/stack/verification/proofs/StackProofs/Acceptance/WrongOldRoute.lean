@@ -39,8 +39,14 @@ def byOldRoute (step : Step) : Step :=
       | .poll .. => [repliesFar]
       | _ => step.wrote }
 
+/-- The request carries its IPv4 packet behind a header with no tag. -/
+private theorem asks_carried : _root_.Link.Eth.carried (asksFromFar.map _root_.Link.ofWire) =
+    some (_root_.Link.Eth.etherTypeIPv4, (asksFromFar.drop 14).map _root_.Link.ofWire) := by
+  decide +kernel
+
 /-- The frame is the reply to the request: it is refused for its route alone. -/
-theorem replies_far : RepliesTo asksFromFar repliesFar := by unfold RepliesTo; decide
+theorem replies_far : RepliesTo asksFromFar repliesFar :=
+  ⟨_, asks_carried, by decide +kernel⟩
 
 /-- From 2 ms on no route leads anywhere. -/
 theorem none_leads {clock : Int} (late : 2000 ≤ clock) {dst hop : Nat}
@@ -129,7 +135,10 @@ theorem byOldRoute_refuted (sources : fictionet_layer_link.Sources) (ports : ent
   refine old_route_wrong k.got k.routes held late
     (shown.stations ethernet_ ?_ _ (by rw [wrote]; exact List.mem_singleton.mpr rfl) (by decide) ?_)
   · rw [k.got, show (byOldRoute z).read = [asksFromFar] from read]
-    exact List.forall_mem_singleton.mpr (by unfold Redirects; decide)
+    refine List.forall_mem_singleton.mpr ?_
+    rintro ⟨_, carries, redirect⟩
+    cases asks_carried.symm.trans carries
+    exact absurd redirect (by decide +kernel)
   · rw [held]; decide
 
 end

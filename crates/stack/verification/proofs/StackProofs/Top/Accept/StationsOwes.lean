@@ -115,14 +115,14 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
     split at least <;> omega
   have held := stand.came_inside clock limit c.ordered c.ran c.ipTimes first follows reached ethernet (model ▸ more)
     (model ▸ atEnd.kept.below)
-  obtain ⟨_, ⟨came, there, typed, rfl, since⟩, answers⟩ := (model ▸ held).chosen run mtu chosen four.version group
+  obtain ⟨_, ⟨came, there, carries, since⟩, answers⟩ := (model ▸ held).chosen run mtu chosen four.version group
   have past : came.1 ≤ step.now := by
     rcases List.mem_append.mp there with old | new
     · exact (stand.past came old).trans clock.after
     · obtain ⟨_, -, rfl⟩ := List.mem_map.mp new
       exact le_rfl
   exact ⟨min step.now (max came.1 (t.val * 1000)), answers.1.2.1, ⟨hop, is, right _ (by omega)⟩,
-    .inr ⟨((atEnd.inv.owedWire f owed).2.2 four.version answers.1.1).2, came, there, typed, answers, by omega, by omega⟩⟩
+    .inr ⟨((atEnd.inv.owedWire f owed).2.2 four.version answers.1.1).2, came, there, _, carries, answers, by omega, by omega⟩⟩
 
 /-- **`CallShows.stations`** -/
 theorem CallRan.stationsRight (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :

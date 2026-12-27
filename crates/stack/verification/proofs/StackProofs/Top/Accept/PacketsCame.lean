@@ -86,8 +86,8 @@ theorem CameBy.chosen {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six
         cases e with
         | evolved e => cases e <;> first | (cases time; done) | cases clock
         | _ => cases clock
-    obtain ⟨frame, there, typed, is, since⟩ := held before e after te is_ time p came
-    exact ⟨frame, there, typed, is, since.trans (before_ e (List.mem_append_right _ known) te time)⟩
+    obtain ⟨frame, there, carries, since⟩ := held before e after te is_ time p came
+    exact ⟨frame, there, carries, since.trans (before_ e (List.mem_append_right _ known) te time)⟩
 
 /-- A hop is chosen at the time of an event, or at the clock of a change of the settings. -/
 theorem _root_.IpLayerTop.ChosenAt.le {T : Nat} (chosen : ChosenAt c₀ log f t)

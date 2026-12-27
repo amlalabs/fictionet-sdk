@@ -125,9 +125,9 @@ theorem LowerProduced.station {D : Type} {s' : Stack R MB} {now at_ : time.Insta
     rw [← source, ← destination] at goes
     refine rightStation_of_hop (link := entry.link) settings.held settings.valid ?_ (fun row member live => ?_)
       (by rwa [is, List.take_append_of_le_length (by omega)]) (destination ▸ right.somewhere) goes
-      (right.timely.imp_right fun ⟨uncut, came, there, typed, replies, since, before⟩ =>
+      (right.timely.imp_right fun ⟨uncut, came, there, _, came_, replies, since, before⟩ =>
         ⟨(octet_carried (i := 9) carried (by omega)).trans replies.1.1, came, there,
-          repliesTo_of_answers typed carried header uncut replies, since, before⟩) single
+          repliesTo_of_answers came_ carried header uncut replies, since, before⟩) single
     · rw [BroadcastsOf, same, count]; exact settings.broadcasts
     · obtain ⟨old, member, live, address, link⟩ := rows row member live
       rw [← address, ← link]; exact heard old member live

@@ -1,5 +1,6 @@
 import IpLayer.Top.Runs.Answers4
 import StackProofs.Acceptance.NextHop
+import StackProofs.Top.Accept.LinkReads
 import StackProofs.Top.Accept.MessagesWire
 
 /-! # An ICMP message of IP answers the frame that came
@@ -50,30 +51,29 @@ private theorem be32_slice (b : List UInt8) (i : Nat) : be32 b i = beNat (slice 
 
 /-- **The frame of an ICMP message answers the frame of the packet that the message answers.** `uncut`: no
 fragment, which may be too short for what the text reads. -/
-theorem repliesTo_of_answers {came frame : List U8} {f pad : List UInt8} (typed : word came 12 = 0x0800)
+theorem repliesTo_of_answers {came frame : List U8} {p f pad : List UInt8}
+    (came_ : _root_.Link.Eth.carried (came.map _root_.Link.ofWire) = some (_root_.Link.Eth.etherTypeIPv4, p))
     (carries : ipWire (frame.drop 14) = f ++ pad) (header : 20 ≤ f.length)
     (uncut : v4DF f = true)
-    (answers : IpLayerTop.Answers4 (ipWire (came.drop 14)) f) : RepliesTo came frame := by
+    (answers : IpLayerTop.Answers4 p f) : RepliesTo came frame := by
   have octets {i : Nat} (inside : i < f.length) := octet_carried carries inside
   have words {i : Nat} (inside : i + 2 ≤ f.length) : word frame (14 + i) = be16 f i :=
     (word_drop14 frame i).symm.trans (number_carried carries inside)
   have longs {i : Nat} (inside : i + 4 ≤ f.length) := long_carried carries inside
   obtain ⟨⟨-, -, whole⟩, sender, first⟩ := answers
   have length : octet frame 14 % 16 * 4 = v4HeaderLen f := by rw [octets (i := 0) (by omega)]; rfl
-  have cameLength : octet came 14 % 16 * 4 = v4HeaderLen (ipWire (came.drop 14)) := by
-    rw [v4HeaderLen, v4Ihl, octet_drop14]
-  refine ⟨typed, ?_, fun zero => ?_⟩
-  · rw [← long_drop14 came 12, longs (i := 16) (by omega), be32_slice, be32_slice]
+  refine ⟨p, came_, ?_, fun zero => ?_⟩
+  · rw [link_be32At, longs (i := 16) (by omega), be32_slice, be32_slice]
     exact congrArg (beNat · 0 4) sender.symm
   · rw [words (i := 6) (by omega)] at zero
     have fits := whole uncut
     have said := first zero
     have inside : (payload4 f).length ≤ f.length - v4HeaderLen f := by simp [payload4, slice, v4HeaderLen]
-    rw [length, cameLength, octets (by split_ifs at fits <;> omega)]
+    rw [length, octets (by split_ifs at fits <;> omega)]
     split_ifs at fits said ⊢ with reply
-    · rw [Nat.add_assoc 14, Nat.add_assoc 14, ← long_drop14, longs (by omega)]
+    · rw [link_be32At, link_byteAt, Nat.add_assoc 14, longs (by omega)]
       exact said.symm
-    · rw [← word_drop14 came 4, Nat.add_assoc 14, words (by omega)]
+    · rw [link_be16At, Nat.add_assoc 14, words (by omega)]
       exact (said fits).symm
 
 #print axioms repliesTo_of_answers
