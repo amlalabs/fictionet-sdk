@@ -47,38 +47,8 @@ private theorem Settles.selected_reply_waits (settled : Settles mid s)
     settled.family settled.later short source waits
   exact ⟨same, same.symm ▸ waiting⟩
 
-/-- If TCP prepares the first reply from the quiet point, it hands down the same request and leaves the reply first. -/
-theorem Settles.prepare_waiting_reply (settled : Settles mid s)
-    (before : LowerAt m (unlimitedStack mid)) (here : LowerAt n (unlimitedStack s))
-    (oldTime : IpRoutesNow mid) (time : IpRoutesNow s)
-    {head : Owed} (first : FirstOwed Mem host head) {len : Usize}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit}
-    (wire : head.wire_len = ok len) (asks : send_of_owed head len = ok request)
-    (short : request.payload.val ≤ 32)
-    (source : match request.destination with
-      | .V4 _ => ∃ src, request.source = .V4 src ∧ core.num.U32.from_be_bytes src ≠ 0#u32
-      | .V6 _ => ∃ src, request.source = .V6 src ∧ core.num.U128.from_be_bytes src ≠ 0#u128)
-    (waits : ReplyWaitsBelow mid request) {count : Usize}
-    (counted : (Mem).fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok count)
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (offer : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-      Mem host s.last_now = ok (some unit, prepared))
-    (reset : prepared.prepared = .Reset) (early : max prepared.clock.val s.last_now.val < U64.max - 1) {out step}
-    (run : StackEffect.Tx.PrepareTcpEth Mem s host step out after) :
-    unit.requested = request ∧ FirstOwed Mem after head := by
-  obtain ⟨same, waiting⟩ := settled.selected_reply_waits before here oldTime time first wire asks short source
-    waits counted offer reset
-  obtain ⟨told, named, deferred⟩ := waiting.prepare_eth offer run
-  have noChange : told = prepared := by
-    rcases named with unchanged | ⟨hop, waited⟩
-    · exact unchanged
-    · exact Library.ok_inj (waited.symm.trans (TcpEffect.waiting_v6_reset Mem reset hop))
-  subst told
-  exact ⟨same, TcpTop.deferred_keeps_reply_head (fun _ => early) deferred
-    (TcpTop.prepare_keeps_reply_head p.storage.tcpLayer offer first)⟩
-
 /-- Ethernet preparation keeps the head and can plan a device write only for another segment. -/
-theorem prepare_eth_keeps_reply_head {head : Owed} (first : FirstOwed Mem host head)
+private theorem prepare_eth_keeps_reply_head {head : Owed} (first : FirstOwed Mem host head)
     {out step} (run : StackEffect.Tx.PrepareTcpEth Mem s host step out after)
     (wait : ∀ {unit prepared}, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       Mem host s.last_now = ok (some unit, prepared) → prepared.prepared = .Reset →
@@ -135,7 +105,7 @@ theorem prepare_eth_keeps_reply_head {head : Owed} (first : FirstOwed Mem host h
         (TcpTop.prepare_keeps_reply_head laws offered first)
 
 /-- A native Ethernet TCP step cannot take the first reply when its prepared request still waits. -/
-theorem tcp_step_keeps_reply_head_eth {before after : p.State} {now : time.Instant} {went : iface.Went}
+private theorem tcp_step_keeps_reply_head_eth {before after : p.State} {now : time.Instant} {went : iface.Went}
     {head : Owed} (first : FirstOwed Mem before.sockets.tcp.host head)
     (wait : ∀ {unit prepared}, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       Mem before.sockets.tcp.host before.ifaceState.stack.last_now = ok (some unit, prepared) →
@@ -198,20 +168,5 @@ theorem sweep_keeps_reply_head {head : Owed} {before after : p.Sockets} {swept :
   (finish_egress_poll_keeps (I := fun host => FirstOwed Mem host head)
     (fun first pull => TcpTop.pull_keeps_reply_head p.storage.tcpLayer pull first)
     (fun first settle => TcpTop.settle_keeps_reply_head p.storage.tcpLayer settle first) run first).1
-
-/-- If the quiet turn ends the loop, it leaves the reply first through the final sweep. -/
-theorem quiet_end_keeps_reply_head {head : Owed} {mid out : p.State} {after : p.Sockets}
-    {asked changed marked swept : Bool}
-    (run : (EgressEnd.quiet asked).settle p.tcp p.udp mid marked = ok ((changed, false), out))
-    (sweep : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp out.sockets = ok (swept, after))
-    (first : FirstOwed Mem mid.sockets.tcp.host head) : FirstOwed Mem after.tcp.host head := by
-  apply sweep_keeps_reply_head sweep
-  rcases EgressEnd.settle_ran run with ⟨turn, _⟩ | ⟨impossible, _⟩
-  · cases turn with
-    | turn => exact first
-    | told _ _ ran =>
-      obtain ⟨_, _, clears, _, rfl⟩ := StackEffect.socket_unblocked_ran ran
-      exact TcpTop.unblocked_keeps_reply_head p.storage.tcpLayer clears first
-  · cases impossible
 
 end StackGlue.Poll

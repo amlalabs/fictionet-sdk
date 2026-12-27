@@ -39,19 +39,7 @@ theorem ResetWaits.now {n : PublicModel p} (waits : ResetWaits a owed) (told : a
   obtain owes | ⟨start, ⟨⟨_, before⟩, old, request, asks, waits⟩, held⟩ := waits
   · exact absurd told owes.ne'
   refine ⟨request, asks, before.reoffer_waiting_reply lower old routes held.clock held.hops held.six held.family held.later
-    asks.short ?_ waits⟩
-  have ends := asks.ends
-  cases network : owed.ends.network with
-  | V4 =>
-    rw [network] at source ends
-    have ⟨from_, to_⟩ := Library.ok_pair_inj ((TcpEffect.addresses_of_v4 _ _).symm.trans ends)
-    rw [← to_]
-    exact ⟨_, from_.symm, by rwa [AddressOctets.u32_from_to]⟩
-  | V6 =>
-    rw [network] at source ends
-    have ⟨from_, to_⟩ := Library.ok_pair_inj ((TcpEffect.addresses_of_v6 _ _).symm.trans ends)
-    rw [← to_]
-    exact ⟨_, from_.symm, by rwa [AddressOctets.u128_from_to]⟩
+    asks.short (asks.source source) waits⟩
 
 #print axioms ResetWaits.untold
 #print axioms ResetWaits.now

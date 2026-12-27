@@ -1,3 +1,4 @@
+import AddressOctets
 import DatagramsInterface.Effect.Length
 import TcpLayer.Effect.Tcp.AddressesOf
 import TcpLayer.Effect.Tcp.OwedWireLen
@@ -46,6 +47,32 @@ theorem OwedRequest.short (asks : OwedRequest owed request) : request.payload.va
   obtain rfl := Library.ok_inj (ran.symm.trans length)
   rw [value, TcpEffect.wireLen_val]
   split_ifs <;> decide
+
+/-- The wire length used by TCP when it offers the owed reply. -/
+theorem OwedRequest.send (asks : OwedRequest owed request) :
+    ∃ len, owed.wire_len = ok len ∧ send_of_owed owed len = ok request :=
+  ⟨_, TcpEffect.owed_wire_len_eq owed, asks⟩
+
+/-- The IP request names the reply's specified local address, in the destination's family. -/
+theorem OwedRequest.source (asks : OwedRequest owed request)
+    (specified : match owed.ends.network with
+      | .V4 source _ => source ≠ 0#u32
+      | .V6 source _ => source ≠ 0#u128) :
+    match request.destination with
+    | .V4 _ => ∃ src, request.source = .V4 src ∧ core.num.U32.from_be_bytes src ≠ 0#u32
+    | .V6 _ => ∃ src, request.source = .V6 src ∧ core.num.U128.from_be_bytes src ≠ 0#u128 := by
+  have ends := asks.ends
+  cases network : owed.ends.network with
+  | V4 =>
+    rw [network] at specified ends
+    have ⟨from_, to_⟩ := Library.ok_pair_inj ((TcpEffect.addresses_of_v4 _ _).symm.trans ends)
+    rw [← to_]
+    exact ⟨_, from_.symm, by rwa [AddressOctets.u32_from_to]⟩
+  | V6 =>
+    rw [network] at specified ends
+    have ⟨from_, to_⟩ := Library.ok_pair_inj ((TcpEffect.addresses_of_v6 _ _).symm.trans ends)
+    rw [← to_]
+    exact ⟨_, from_.symm, by rwa [AddressOctets.u128_from_to]⟩
 
 #print axioms OwedRequest.ends
 #print axioms OwedRequest.short

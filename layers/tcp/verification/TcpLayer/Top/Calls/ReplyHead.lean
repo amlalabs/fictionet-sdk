@@ -117,12 +117,6 @@ theorem prepare_reset_offer {now : U64} (laws : TcpStorageLaws mem) {count : Usi
           omega⟩
   | row _ picked _ _ _ => cases picked.symm.trans reset
 
-/-- Naming a lookup leaves the first reply in place. -/
-theorem waiting_for_v6_keeps_reply_head {hop : U128}
-    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s hop = ok after)
-    (first : FirstOwed mem s head) : FirstOwed mem after head := by
-  rcases TcpEffect.waiting_v6_effect mem run with rfl | ⟨_, _, _, _, rfl⟩ <;> exact first
-
 /-- Deferring at a time below the clock ceiling leaves the first reply in place. -/
 theorem deferred_keeps_reply_head {now : U64}
     (early : s.prepared = .Reset → max s.clock.val now.val < U64.max - 1)
