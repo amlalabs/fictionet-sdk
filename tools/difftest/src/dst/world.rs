@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use fictionet_difftest_guest::{GUEST_MAC, fill, mismatch};
 
+use super::echo;
 use super::edge::{Edge, EdgeLog};
 use super::frames::{self, Piece, Seg};
 use super::judge::TENTATIVE_US;
@@ -239,6 +240,9 @@ pub struct Outcome {
     /// The peer's listeners answer every SYN with a SYN cookie (Linux's
     /// `tcp_syncookies` at 2).
     pub syn_cookies: bool,
+    /// The path MTU a Linux peer keeps whatever the network says
+    /// (`ip route ... mtu lock`).
+    pub peer_locked_mtu: Option<u64>,
     /// Per connection: what the round 11 middlebox did.
     pub edge: Vec<EdgeLog>,
     /// Round 14: the Neighbor Advertisements that answered the stack under
@@ -457,6 +461,11 @@ pub trait Peer {
     fn wait(&mut self, wait: Duration);
     /// Whether it runs in real time.
     fn real_time(&self) -> bool;
+    /// The floor the test set for the size of its segments
+    /// ([`Monitor::peer_min_snd_mss`]).
+    fn min_snd_mss(&self) -> Option<u64> {
+        None
+    }
 }
 
 /// An in-process stack as the peer.
@@ -797,6 +806,10 @@ impl Peer for LinuxPeer<'_> {
 
     fn real_time(&self) -> bool {
         true
+    }
+
+    fn min_snd_mss(&self) -> Option<u64> {
+        self.vm.setup.number("min_snd_mss", &self.unknown)
     }
 }
 
@@ -2055,6 +2068,7 @@ fn run_within(
     out.outages = link.outages.iter().map(|(s, e, _)| (*s, *e)).collect();
     out.port_unreachables(scenario);
     let mut monitor = Monitor::default();
+    monitor.peer_min_snd_mss = peer.min_snd_mss();
     for (c, log) in scenario.conns.iter().zip(&out.edge) {
         for (at, seq, _) in log.overlap4.iter().chain(&log.overlap6) {
             monitor
@@ -2509,6 +2523,9 @@ fn flood_syn(
 /// a forged SYN on the 4-tuple (RFC 4987 3.6: a new cookie for each SYN),
 /// does not move the stream (DST fan-out 2026-11-30, 13847687).
 ///
+/// An Echo program sends back what it read: a stream without the urgent
+/// octets it was not given is right ([`echo::without_urgent`]).
+///
 /// Gives the first of each side of each connection, with the connection.
 #[must_use]
 #[allow(
@@ -2605,6 +2622,9 @@ pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<(usize, Violation)
                 ))));
         }
     }
+    found.retain(|(i, v)| {
+        v.sender == Direction::Out || echo::without_urgent(scenario, out, *i).is_none()
+    });
     found
 }
 
