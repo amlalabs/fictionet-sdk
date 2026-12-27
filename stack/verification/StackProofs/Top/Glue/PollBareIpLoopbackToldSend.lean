@@ -58,7 +58,7 @@ structure LoopbackSent {R MB : Usize} (s : iface.InterfaceOf R MB) (bound told q
   loc : m.local = .V4 bareIpLoopbackOctets
   remote : m.remote = .V4 bareIpLoopbackOctets
   toPort : m.port = portB
-  entry : m.entry = .Outbound portA .Unchecked 0#u8 none .Want
+  entry : m.entry = .Outbound portA .Held 0#u8 none .Want
   len : m.len = data.len
   octets : UdpQueue.octetsOf pay.val m = data.val
 
@@ -88,6 +88,7 @@ theorem bare_ip_loopback_told_send {R MB : Usize} {s : iface.InterfaceOf R MB}
     owned_udp_first_send (ss := loopbackTold s s₄ checked generation) (a := a) checkedRows
       (by change s₄.udp.entries.slice.val[0]? = _; rw [entries, pair.entries]; rfl) lookupA rfl (atA ▸ nonzeroA) idleA txStart
       txTail metaSize paySize bareIpLoopbackOctets bareIpLoopbackOctets destination portB nonzeroB data fits
+      (ite_eq_left (UdpLayerRfc.from_to_u32 _)) (by simp)
   obtain ⟨_, _, -, lookupB⟩ := standard_owned_udp_pair_lookup pair
   obtain ⟨_, reads', whole⟩ := UdpQueue.front_run_view _ mem.coreconvertAsMutSelf_MetaSliceMetaInst _
     mem.coreconvertAsMutSelf_PayloadSliceU8Inst view

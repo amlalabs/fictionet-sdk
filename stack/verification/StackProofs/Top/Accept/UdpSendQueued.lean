@@ -45,15 +45,15 @@ theorem queuedAs_of_ends (stands : StandsWith o s n before m g r)
     (valid : AddressesHeld before.ifaceState.cx) (minted : handle.tag ≠ 0#u64)
     (log : r'.ipLog = m.ipLog) (selected : UdpSplitEntryAt p.udp before.sockets.udp handle slot entry)
     (read : (udpRowsOf p.udp).row before.sockets.udp.udp.rows slot = ok (some row))
-    (found : udpSendEnds p.udp before.ifaceState.stack entry.df_mode row to_ len =
-      ok (.Ok (loc, to_.remote.address, check)))
-    (goes : udpSourceRefused before.ifaceState.stack row.bootstrap (loc, to_.remote.address, check) = ok false)
+    (found : udpSendEnds p.udp before.sockets.udp before.ifaceState.stack entry.df_mode row to_ len =
+      ok (.Ok (loc, check)))
+    (goes : udpSourceRefused before.ifaceState.stack row.bootstrap to_.remote.address (loc, check) = ok false)
     {octets : List U8} (length : octets.length = len.val) :
     QueuedAs s r' (datagramOf ⟨slot, to_, row.port, octets, entry.hop_limit, entry.df_mode, loc, check⟩) g
       before.ifaceState.cx.addressing handle octets to_ := by
   obtain ⟨_, _, _, state⟩ := stands.reached.udp.carrier.rows
   have found := udpSendEnds_taken found
-  have ends := udpSendEnds_of_run (state.checks slot row read) found
+  have ends := udpSendEnds_of_run (state.checks slot row read) state.sources found
   have address := (udp_row_names stands minted selected.selected read).1
   have named := udpNamed_of_selected minted selected
   have options := (stands.program.udp handle entry named).options
@@ -64,7 +64,7 @@ theorem queuedAs_of_ends (stands : StandsWith o s n before m g r)
       cases Library.ok_inj (read.symm.trans again)
       exact boot,
       fun boot => stands.permits handle mine slot selected.row row.port ⟨row, read, rfl, boot⟩⟩
-  obtain ⟨-, -, -, family, fits, _, sourced, from_⟩ := udpSplitEnds_source found
+  obtain ⟨-, -, family, fits, _, sourced, from_⟩ := udpSplitEnds_source found
   have asked (a) (names : to_.local = some a) : isV6 a = isV6 to_.remote.address := by
     rcases sourced.named_family names with same | ⟨-, same⟩
     · exact sameFamily_iff.mp same

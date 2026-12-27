@@ -22,15 +22,19 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::unspecified]:
+/-- [fictionet_layer_udp::interface_source]:
     Source: 'layers/udp/src/lib.rs' -/
-def unspecified (a : fictionet_core.addresses.Address) : Result Bool := do
+def interface_source
+  (a : fictionet_core.addresses.Address) (source4 : Std.U32)
+  (source6 : Std.U128) :
+  Result Bool
+  := do
   match a with
   | fictionet_core.addresses.Address.V4 o =>
     let i ← lift (core.num.U32.from_be_bytes o)
-    ok (i = 0#u32)
+    ok (i = source4)
   | fictionet_core.addresses.Address.V6 o =>
     let i ← lift (core.num.U128.from_be_bytes o)
-    ok (i = 0#u128)
+    ok (i = source6)
 
 end fictionet_layer_udp

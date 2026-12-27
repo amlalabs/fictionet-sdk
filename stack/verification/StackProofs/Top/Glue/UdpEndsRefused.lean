@@ -47,10 +47,11 @@ inductive UdpEndsRefused (row : Socket M P) (to_ : sockets.udp.UdpTo) (size : Us
       (other : ¬ udpSameFamily a to_.remote.address) : UdpEndsRefused row to_ size limits .Unaddressable
 
 theorem ends_of_refused {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usize} {limits : Usize × Usize}
-    {why : sockets.udp.UdpSendError}
-    (run : sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits = ok (.Err why)) :
+    {sources : U32 × U128} {why : sockets.udp.UdpSendError}
+    (run : sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits sources = ok (.Err why)) :
     UdpEndsRefused row to_ size limits why := by
   obtain ⟨limit4, limit6⟩ := limits
+  obtain ⟨_, _⟩ := sources
   unfold sockets.udp_calls.ends_of at run
   split at run
   · rename_i ports

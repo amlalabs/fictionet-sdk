@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerUdp.Groups.Bootstrap
-public import FictionetStack.Groups.sockets_Endpoint
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,15 +24,17 @@ namespace fictionet_stack
     Source: 'stack/src/sockets/udp_calls.rs' -/
 def sockets.udp_calls.left_to_host
   (bound : Option fictionet_core.addresses.Address)
-  (permission : fictionet_layer_udp.Bootstrap) («to» : sockets.udp.UdpTo) :
+  (permission : fictionet_layer_udp.Bootstrap)
+  (named : Option fictionet_core.addresses.Address)
+  (remote : fictionet_core.addresses.Address) :
   Result Bool
   := do
-  match «to».local with
+  match named with
   | none => ok (core.option.Option.is_none bound)
   | some a =>
     match a with
     | fictionet_core.addresses.Address.V4 o =>
-      match «to».remote.address with
+      match remote with
       | fictionet_core.addresses.Address.V4 _ =>
         match permission with
         | fictionet_layer_udp.Bootstrap.Off =>

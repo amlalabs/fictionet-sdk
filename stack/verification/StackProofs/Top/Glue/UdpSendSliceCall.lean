@@ -27,11 +27,11 @@ abbrev udpEntryGivenUp (entry : sockets.UdpEntry) : sockets.UdpEntry :=
 
 /-- `Queue.push` of `data` on the row's send queue, for a datagram to `to_` from `loc`. -/
 abbrev udpSlicePush (udp : sockets.UdpMemory UM UE U P Rows Addr) (row : Socket U P) (entry : sockets.UdpEntry)
-    (to_ : sockets.udp.UdpTo) (loc rem : addresses.Address) (check : SourceCheck) (data : Slice U8) :
+    (to_ : sockets.udp.UdpTo) (loc : addresses.Address) (check : SourceCheck) (data : Slice U8) :
     Result (Bool × Queue U P) :=
   Queue.push (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
     (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-    row.tx loc rem to_.remote.port (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data
+    row.tx loc to_.remote.address to_.remote.port (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data
 
 /-- What one `send_slice` answered, and the table it left. -/
 inductive UdpSendSliceCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before : UdpSocks)
@@ -53,10 +53,10 @@ inductive UdpSendSliceCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before
       {loc : addresses.Address} {check : SourceCheck} {rowBack : Option (Socket U P) → Rows}
       (selected : UdpSplitEntryAt udp before handle slot entry)
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
-      (found : udpSendEnds udp st entry.df_mode row to_ (Slice.len data) =
-        ok (.Ok (loc, to_.remote.address, check)))
-      (goes : udpSourceRefused st row.bootstrap (loc, to_.remote.address, check) = ok false)
-      (push : udpSlicePush udp row entry to_ loc to_.remote.address check data = ok (false, row.tx))
+      (found : udpSendEnds udp before st entry.df_mode row to_ (Slice.len data) =
+        ok (.Ok (loc, check)))
+      (goes : udpSourceRefused st row.bootstrap to_.remote.address (loc, check) = ok false)
+      (push : udpSlicePush udp row entry to_ loc check data = ok (false, row.tx))
       (mutRow : (rowsOf udp).row_mut before.udp.rows slot = ok (some row, rowBack))
       (entries : UdpSplitEntryWritten udp before.entries after.entries slot entry (udpEntryGivenUp entry))
       (frame : after = { before with
@@ -67,10 +67,10 @@ inductive UdpSendSliceCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before
   | queued {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P} {tx : Queue U P}
       {loc : addresses.Address} {check : SourceCheck}
       (selected : UdpSplitEntryAt udp before handle slot entry)
-      (found : udpSendEnds udp st entry.df_mode row to_ (Slice.len data) =
-        ok (.Ok (loc, to_.remote.address, check)))
-      (goes : udpSourceRefused st row.bootstrap (loc, to_.remote.address, check) = ok false)
-      (push : udpSlicePush udp row entry to_ loc to_.remote.address check data = ok (true, tx))
+      (found : udpSendEnds udp before st entry.df_mode row to_ (Slice.len data) =
+        ok (.Ok (loc, check)))
+      (goes : udpSourceRefused st row.bootstrap to_.remote.address (loc, check) = ok false)
+      (push : udpSlicePush udp row entry to_ loc check data = ok (true, tx))
       (rows : UdpSplitRowWritten udp before.udp.rows after.udp.rows slot row { row with tx := tx })
       (entries : UdpSplitEntryWritten udp before.entries after.entries slot entry (udpEntryGivenUp entry))
       (frame : after = { before with udp := { before.udp with rows := after.udp.rows }, entries := after.entries }) :
@@ -109,13 +109,13 @@ theorem udpSockets_send_slice_of_refused {why : sockets.udp.UdpSendError}
 
 /-- A datagram that may go is pushed, and the push decides the answer. -/
 theorem udpSockets_send_slice_of_push {row : Socket U P} {rowBack : Option (Socket U P) → Rows}
-    {loc rem : addresses.Address} {check : SourceCheck} {taken : Bool} {tx : Queue U P}
+    {loc : addresses.Address} {check : SourceCheck} {taken : Bool} {tx : Queue U P}
     (named : sockets.udp.UdpSockets.row_of udp before handle = ok (.Ok slot))
     (mutEs : udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst.as_mut before.entries = ok (es, entriesBack))
     (here : es[slot]? = some entry)
-    (now : UdpEndsNow udp before st slot entry.df_mode to_ (Slice.len data) (.Ok (loc, rem, check)))
+    (now : UdpEndsNow udp before st slot entry.df_mode to_ (Slice.len data) (.Ok (loc, check)))
     (mutRow : (rowsOf udp).row_mut before.udp.rows slot = ok (some row, rowBack))
-    (push : udpSlicePush udp row entry to_ loc rem check data = ok (taken, tx)) :
+    (push : udpSlicePush udp row entry to_ loc check data = ok (taken, tx)) :
     sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ =
       ok (if taken then .Ok () else .Err .WouldBlock, { before with
         udp := { before.udp with rows := rowBack (some { row with tx := tx }) },
@@ -158,10 +158,9 @@ theorem udpSockets_send_slice_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
         (ran'.symm.trans (udpSockets_send_slice_of_refused named mutEs here now)))
       exact .refused selected now entries rfl
     | Ok ends =>
-      obtain ⟨loc, rem, check⟩ := ends
+      obtain ⟨loc, check⟩ := ends
       cases now with
       | @taken row _ read found goes =>
-        obtain rfl := (udpSplitEnds_source (udpSendEnds_taken found)).2.2.1
         obtain ⟨o, rowBack, readRow, mutRow⟩ := rows.1 before.udp.rows slot
         obtain rfl := Library.ok_inj (read.symm.trans readRow)
         simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, mutRow, uncurry_apply_pair] at ran

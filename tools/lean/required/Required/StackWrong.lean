@@ -30,7 +30,8 @@ import StackProofs.Acceptance.WrongUnsent
 import StackProofs.Acceptance.WrongUntold
 
 /-! The wrong stacks that `StackAccept.MeetsRfc`, the statement on the whole stack, refuses, and the right runs that its
-clauses let pass. That the stack itself meets the statement (`StackAccept.ProgramMeetsRfc`) is not proved. Each theorem here
+clauses let pass. That the stack itself meets the statement (`StackAccept.ProgramMeetsRfc`) is proved in
+`StackProofs.Top.Accept.Final` (`StackAccept.programMeetsRfc`). Each theorem here
 rests on Lean's foundations alone (`RestsOnFoundations`). -/
 
 #rests_on_foundations

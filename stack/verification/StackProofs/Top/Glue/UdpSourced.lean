@@ -7,9 +7,9 @@ import UdpLayer.Top.Address
 
 /-! # The source of a send that leaves it to the host
 
-`sourced` fills in the source of a send that leaves it to the host (`udpSourceLeft`): the address IP
-answers for that destination, of those the host holds at the call. `UdpSourced` says which send it
-gives back.
+`sourced` answers the source of a send: of one that leaves it to the host (`udpSourceLeft`), the
+address IP answers for that destination, of those the host holds at the call. `UdpSourced` says
+which send that makes.
 
 Only this file unfolds `sockets.udp_calls.sourced` and the three functions it calls. -/
 
@@ -81,7 +81,7 @@ def udpSourceLeft (bound : Option addresses.Address) (permission : Bootstrap) (a
   | some _, _, _ => false
   | none, _, _ => bound.isNone
 
-/-- The send `sourced` gives back for the send `asked`. -/
+/-- The send `asked`, with the source `sourced` answers for it. -/
 inductive UdpSourced (st : Stack R MB) (bound : Option addresses.Address) (permission : Bootstrap)
     (asked : sockets.udp.UdpTo) : sockets.udp.UdpTo → Prop
   /-- The call or the socket names a source. -/
@@ -104,7 +104,7 @@ private theorem named_eq (asked : sockets.udp.UdpTo) : sockets.udp_calls.named a
     simp only [sockets.udp_calls.named, udpNamed, lift, Std.bind_ok]
   split <;> rfl
 
-private theorem left_eq : sockets.udp_calls.left_to_host bound permission { asked with «local» := udpNamed asked } =
+private theorem left_eq : sockets.udp_calls.left_to_host bound permission (udpNamed asked) asked.remote.address =
     ok (udpSourceLeft bound permission asked) := by
   unfold sockets.udp_calls.left_to_host udpSourceLeft
   rcases udpNamed asked with _ | a | a <;> rcases asked.remote.address with r | r <;> cases permission <;>
@@ -124,17 +124,18 @@ private theorem chosen_iff {remote : addresses.Address} {source : Option address
       cases answer <;> rfl
 
 /-- `sourced`, exactly. -/
-theorem sourced_iff : sockets.udp_calls.sourced st bound permission asked = ok to_ ↔
-    UdpSourced st bound permission asked to_ := by
+theorem sourced_iff {source : Option addresses.Address} :
+    sockets.udp_calls.sourced st bound permission asked = ok source ↔
+      UdpSourced st bound permission asked { asked with «local» := source } := by
   unfold sockets.udp_calls.sourced
   simp only [named_eq, left_eq, Std.bind_ok]
   constructor
   · intro run
     split at run
     next left =>
-      obtain ⟨source, picked, run⟩ := Library.bind_ok_inv run
+      obtain ⟨answer, picked, run⟩ := Library.bind_ok_inv run
       have picked := chosen_iff.mp picked
-      cases source <;> obtain rfl := Library.ok_inj run
+      cases answer <;> obtain rfl := Library.ok_inj run
       · exact .nothing left picked
       · exact .chosen left picked
     next own =>
@@ -148,7 +149,7 @@ theorem sourced_iff : sockets.udp_calls.sourced st bound permission asked = ok t
 /-- `sourced` returns while IP's configured addresses fit their places. -/
 theorem sourced_returns (small : st.ip.host.six.len.val ≤ 8) (bound : Option addresses.Address)
     (permission : Bootstrap) (asked : sockets.udp.UdpTo) :
-    ∃ to_, sockets.udp_calls.sourced st bound permission asked = ok to_ := by
+    ∃ source, sockets.udp_calls.sourced st bound permission asked = ok source := by
   have picks : ∃ source, UdpSourceFor st asked.remote.address source := by
     unfold UdpSourceFor
     split
@@ -163,20 +164,6 @@ theorem sourced_returns (small : st.ip.host.six.len.val ≤ 8) (bound : Option a
     cases source with
     | none => exact ⟨_, sourced_iff.mpr (.nothing left picked)⟩
     | some => exact ⟨_, sourced_iff.mpr (.chosen left picked)⟩
-
-/-- A source that is an address of its own is named, and stays. -/
-theorem sourced_specified {source : addresses.Address} (names : asked.local = some source)
-    (specified : (toAddress source).zero = false) :
-    sockets.udp_calls.sourced st bound permission asked = ok asked := by
-  have named := udpNamed_specified names specified
-  have own : udpSourceLeft bound permission asked = false := by
-    unfold udpSourceLeft
-    rw [named]
-    cases source with
-    | V4 a => split <;> simp_all [UdpLayerTop.toAddress_v4_zero]
-    | V6 => rfl
-  have run := sourced_iff.mpr (UdpSourced.named (st := st) own)
-  rwa [named, ← names] at run
 
 theorem UdpSourced.remote (sourced : UdpSourced st bound permission asked to_) : to_.remote = asked.remote := by
   cases sourced <;> rfl
@@ -240,10 +227,6 @@ theorem UdpSourced.permitted (sourced : UdpSourced st bound .Acquiring asked to_
   | named => cases remote <;> rfl
   | chosen left | nothing left => cases remote <;> simp [udpSourceLeft, udpNamed] at left
 
-section Named
-
-variable {U P : Type}
-
 /-- An address with a nonzero octet reads as a nonzero number. -/
 theorem explicit_address_nonzero : ∀ {source : addresses.Address},
     (toAddress source).zero = false →
@@ -263,56 +246,6 @@ theorem explicit_address_nonzero : ∀ {source : addresses.Address},
       subst hBytes
       simp [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, hZero] at h
 
-/-- `Socket::source_of` a nonzero address on a row bound to every address is
-`SourceCheck::Unchecked`. -/
-theorem source_of_explicit_unchecked
-    {refM : core.convert.AsRef U (Slice Meta)} {mutM : core.convert.AsMut U (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)} {mutP : core.convert.AsMut P (Slice U8)}
-    {row : Socket U P} {source : addresses.Address}
-    (anyAddress : row.address = none) (nonzero : (toAddress source).zero = false) :
-    Socket.source_of refM mutM refP mutP row source = ok .Unchecked := by
-  have hNum := explicit_address_nonzero nonzero
-  unfold Socket.source_of
-  cases hBoot : row.bootstrap <;> cases source <;>
-    simp_all [unspecified, lift]
-
-/-- `ends_of` a nonzero named source on a row bound to every address gives that
-source, unchecked, to a remote of its family. -/
-theorem ends_of_explicit_unchecked
-    {refM : core.convert.AsRef U (Slice Meta)} {mutM : core.convert.AsMut U (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)} {mutP : core.convert.AsMut P (Slice U8)}
-    {row : Socket U P} {to_ : sockets.udp.UdpTo} {size : Usize} {limits : Usize × Usize}
-    {source loc rem : addresses.Address} {sc : SourceCheck}
-    (anyAddress : row.address = none) (named : to_.local = some source)
-    (nonzero : (toAddress source).zero = false)
-    (hEnds : sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits =
-      ok (.Ok (loc, rem, sc))) :
-    loc = source ∧ rem = to_.remote.address ∧ sc = .Unchecked ∧
-      same_family source to_.remote.address = ok true ∧
-      row.port ≠ 0#u16 ∧ to_.remote.port ≠ 0#u16 := by
-  have hSrc := source_of_explicit_unchecked (refM := refM) (mutM := mutM) (refP := refP)
-    (mutP := mutP) anyAddress nonzero
-  rcases limits with ⟨lim4, lim6⟩
-  unfold sockets.udp_calls.ends_of at hEnds
-  by_cases hP : (row.port = 0#u16) || (to_.remote.port = 0#u16)
-  · simp only [hP, ↓reduceIte] at hEnds; cases Library.ok_inj hEnds
-  · simp only [hP, Bool.false_eq_true, ↓reduceIte] at hEnds
-    have hPorts : row.port ≠ 0#u16 ∧ to_.remote.port ≠ 0#u16 := by simpa using hP
-    cases hRem : to_.remote.address <;> cases source <;>
-      simp only [hRem, named, lift, Std.bind_ok, hSrc, uncurry_apply_pair] at hEnds <;>
-      (split at hEnds; · cases Library.ok_inj hEnds) <;>
-      (first
-        | change (if size > lim4 then _ else _) = _ at hEnds
-        | change (if size > lim6 then _ else _) = _ at hEnds) <;>
-      (split at hEnds; · cases Library.ok_inj hEnds) <;>
-      first
-        | (obtain ⟨rfl, hTail⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hEnds))
-           obtain ⟨rfl, rfl⟩ := Prod.mk.inj hTail
-           exact ⟨rfl, rfl, rfl, rfl, hPorts⟩)
-        | cases Library.ok_inj hEnds
-
-end Named
-
 section Ends
 
 variable {M P : Type} {refM : core.convert.AsRef M (Slice Meta)} {mutM : core.convert.AsMut M (Slice Meta)}
@@ -320,36 +253,30 @@ variable {M P : Type} {refM : core.convert.AsRef M (Slice Meta)} {mutM : core.co
 
 variable (refM mutM refP mutP) in
 
-/-- The addresses and the source check native code finds under `limits` for a datagram of `size`
-octets to `to_` from `row`, its source chosen when it is left to the host. -/
+/-- The source and its check that native code finds under `limits` for a datagram of `size` octets to
+`to_` from `row`, its source chosen when it is left to the host. `sources` are the interface's own
+sources that UDP has read. -/
 def udpEndsFrom (st : Stack R MB) (row : Socket M P) (to_ : sockets.udp.UdpTo) (size : Usize)
-    (limits : Usize × Usize) :
-    Result (core.result.Result (addresses.Address × addresses.Address × SourceCheck) sockets.udp.UdpSendError) := do
-  let to_ ← sockets.udp_calls.sourced st row.address row.bootstrap to_
-  sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits
+    (limits : Usize × Usize) (sources : U32 × U128) :
+    Result (core.result.Result (addresses.Address × SourceCheck) sockets.udp.UdpSendError) := do
+  let source ← sockets.udp_calls.sourced st row.address row.bootstrap to_
+  sockets.udp_calls.ends_of refM mutM refP mutP row { to_ with «local» := source } size limits sources
 
-variable {row : Socket M P} {size : Usize} {limits : Usize × Usize}
-  {answer : core.result.Result (addresses.Address × addresses.Address × SourceCheck) sockets.udp.UdpSendError}
+variable {row : Socket M P} {size : Usize} {limits : Usize × Usize} {sources : U32 × U128}
+  {answer : core.result.Result (addresses.Address × SourceCheck) sockets.udp.UdpSendError}
 
-theorem udpEndsFrom_inv (run : udpEndsFrom refM mutM refP mutP st row asked size limits = ok answer) :
+theorem udpEndsFrom_inv (run : udpEndsFrom refM mutM refP mutP st row asked size limits sources = ok answer) :
     ∃ to_, UdpSourced st row.address row.bootstrap asked to_ ∧
-      sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits = ok answer := by
-  obtain ⟨to_, sourced, ends⟩ := Library.bind_ok_inv run
-  exact ⟨to_, sourced_iff.mp sourced, ends⟩
-
-/-- For a send that names an address of its own. -/
-theorem udpEndsFrom_specified {source : addresses.Address} (names : asked.local = some source)
-    (specified : (toAddress source).zero = false) :
-    udpEndsFrom refM mutM refP mutP st row asked size limits =
-      sockets.udp_calls.ends_of refM mutM refP mutP row asked size limits := by
-  unfold udpEndsFrom
-  rw [sourced_specified names specified, Std.bind_ok]
+      sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits sources = ok answer := by
+  obtain ⟨_, sourced, ends⟩ := Library.bind_ok_inv run
+  exact ⟨_, sourced_iff.mp sourced, ends⟩
 
 /-- For a send left to the host: the source the host answers is judged as if the call had named it. -/
 theorem udpEndsFrom_chosen {source : addresses.Address} (left : udpSourceLeft row.address row.bootstrap asked = true)
     (picked : UdpSourceFor st asked.remote.address (some source)) :
-    udpEndsFrom refM mutM refP mutP st row asked size limits =
-      sockets.udp_calls.ends_of refM mutM refP mutP row { asked with «local» := some source } size limits := by
+    udpEndsFrom refM mutM refP mutP st row asked size limits sources =
+      sockets.udp_calls.ends_of refM mutM refP mutP row { asked with «local» := some source } size limits
+        sources := by
   unfold udpEndsFrom
   rw [sourced_iff.mpr (.chosen left picked), Std.bind_ok]
 

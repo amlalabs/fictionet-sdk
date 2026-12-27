@@ -22,7 +22,7 @@ local notation "rowsOf" udp => memory.Memory.fictionet_corelayerRowsSelf_RowsSoc
 inductive UdpEndsNow (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSocks) {R MB : Usize}
     (st : Stack R MB) (slot : Usize) (mode : fictionet_interface_datagrams.DfMode) (to_ : sockets.udp.UdpTo)
     (len : Usize) :
-    core.result.Result (addresses.Address × addresses.Address × SourceCheck) sockets.udp.UdpSendError → Prop
+    core.result.Result (addresses.Address × SourceCheck) sockets.udp.UdpSendError → Prop
   /-- The layer has no row there. -/
   | noRow {limits : Usize × Usize}
       (found : sockets.udp_calls.limits_to st mode to_.remote.address = ok limits)
@@ -31,35 +31,36 @@ inductive UdpEndsNow (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpS
   /-- The addresses, the ports or the size are refused. -/
   | ends {row : Socket U P} {why : sockets.udp.UdpSendError}
       (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
-      (refused : udpSendEnds udp st mode row to_ len = ok (.Err why)) :
+      (refused : udpSendEnds udp table st mode row to_ len = ok (.Err why)) :
       UdpEndsNow udp table st slot mode to_ len (.Err why)
   /-- The source may not go. -/
-  | source {row : Socket U P} {ends : addresses.Address × addresses.Address × SourceCheck}
+  | source {row : Socket U P} {ends : addresses.Address × SourceCheck}
       (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
-      (found : udpSendEnds udp st mode row to_ len = ok (.Ok ends))
-      (refused : udpSourceRefused st row.bootstrap ends = ok true) :
+      (found : udpSendEnds udp table st mode row to_ len = ok (.Ok ends))
+      (refused : udpSourceRefused st row.bootstrap to_.remote.address ends = ok true) :
       UdpEndsNow udp table st slot mode to_ len (.Err .Unaddressable)
   /-- The datagram may go. -/
-  | taken {row : Socket U P} {ends : addresses.Address × addresses.Address × SourceCheck}
+  | taken {row : Socket U P} {ends : addresses.Address × SourceCheck}
       (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
-      (found : udpSendEnds udp st mode row to_ len = ok (.Ok ends))
-      (goes : udpSourceRefused st row.bootstrap ends = ok false) :
+      (found : udpSendEnds udp table st mode row to_ len = ok (.Ok ends))
+      (goes : udpSourceRefused st row.bootstrap to_.remote.address ends = ok false) :
       UdpEndsNow udp table st slot mode to_ len (.Ok ends)
 
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : sockets.udp.UdpSockets UM UE U P Rows Addr}
   {R MB : Usize} {st : Stack R MB} {slot : Usize} {mode : fictionet_interface_datagrams.DfMode} {to_ : sockets.udp.UdpTo} {len : Usize}
-  {answer : core.result.Result (addresses.Address × addresses.Address × SourceCheck) sockets.udp.UdpSendError}
+  {answer : core.result.Result (addresses.Address × SourceCheck) sockets.udp.UdpSendError}
 
 /-- A socket that does not ask for `Do` is judged under the interface's own sizes. -/
-theorem UdpEndsNow.of_not_do {row : Socket U P} {ends : addresses.Address × addresses.Address × SourceCheck}
+theorem UdpEndsNow.of_not_do {row : Socket U P} {ends : addresses.Address × SourceCheck}
     (other : mode ≠ .Do) (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
     (found : udpEndsFrom
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst st row to_ len (udpLimits st) =
+      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst st row to_ len (udpLimits st)
+        (table.udp.source4, table.udp.source6) =
         ok (.Ok ends))
-    (named : ends.2.2 ≠ .Unspecified) (holds : udpStackHolds st ends.1 = true) :
+    (named : ends.2 ≠ .Unspecified) (holds : udpStackHolds st ends.1 = true) :
     UdpEndsNow udp table st slot mode to_ len (.Ok ends) :=
   .taken read (by rw [udpSendEnds, limits_to_of_not_do st other, Std.bind_ok]; exact found)
     (udpSource_goes named holds)
@@ -98,7 +99,7 @@ private theorem judged_eq {α : Type} (bootstrap : Bootstrap) (loc rem : address
           let boots ← bootstrap_send bootstrap loc rem
           ok (¬ boots)
         else sockets.udp_calls.unheld st loc
-      next refused) = Std.bind (udpSourceRefused st bootstrap (loc, rem, check)) next := by
+      next refused) = Std.bind (udpSourceRefused st bootstrap rem (loc, check)) next := by
   cases check <;> simp [udpSourceRefused]
 
 /-- `ends_now`, exactly. -/
@@ -115,9 +116,9 @@ theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp table st slot m
       exact .noRow limitsAt read
     | some row =>
       dsimp only at ran
-      obtain ⟨to', sourced, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨_, sourced, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨r, run, ran⟩ := Library.bind_ok_inv ran
-      have found : udpSendEnds udp st mode row to_ len = ok r := by
+      have found : udpSendEnds udp table st mode row to_ len = ok r := by
         unfold udpSendEnds udpEndsFrom
         rw [limitsAt, Std.bind_ok, sourced, Std.bind_ok]
         exact run
@@ -130,7 +131,7 @@ theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp table st slot m
         obtain rfl := Library.ok_inj ran
         exact .ends read found
       | Ok ends =>
-        obtain ⟨loc, rem, check⟩ := ends
+        obtain ⟨loc, check⟩ := ends
         simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, uncurry_apply_pair] at ran
         obtain ⟨refused, judged, ran⟩ := Library.bind_ok_inv ((judged_eq ..).symm.trans ran)
         cases refused <;> obtain rfl := Library.ok_inj ran
@@ -142,14 +143,14 @@ theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp table st slot m
     | noRow found missing => simp only [found, missing, Std.bind_ok]
     | ends read refused =>
       obtain ⟨limits, limitsAt, ends⟩ := Library.bind_ok_inv refused
-      obtain ⟨to', sourced, ends⟩ := Library.bind_ok_inv ends
+      obtain ⟨_, sourced, ends⟩ := Library.bind_ok_inv ends
       simp only [limitsAt, read, sourced, ends, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
         Std.bind_tc_ok]
     | @source row ends read found judged | @taken row ends read found judged =>
-      obtain ⟨loc, rem, check⟩ := ends
+      obtain ⟨loc, check⟩ := ends
       obtain ⟨limits, limitsAt, ends⟩ := Library.bind_ok_inv found
-      obtain ⟨to', sourced, ends⟩ := Library.bind_ok_inv ends
+      obtain ⟨_, sourced, ends⟩ := Library.bind_ok_inv ends
       simp only [limitsAt, read, sourced, ends, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
         uncurry_apply_pair]
       refine (judged_eq ..).trans ?_

@@ -798,21 +798,21 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
     }
 
     /// Whether a datagram this socket queues from `local` goes from its
-    /// checked source (`checked4`, `checked6`): its bound address, or
-    /// unspecified when it is bound to every one.
+    /// checked source (`checked4`, `checked6`): its bound address, or the
+    /// interface's, `source4` or `source6`, when it is bound to every one.
     #[must_use]
     #[inline]
-    pub const fn source_of(&self, local: &Address) -> SourceCheck {
+    pub const fn source_of(&self, local: &Address, source4: u32, source6: u128) -> SourceCheck {
         if matches!(self.bootstrap, Bootstrap::Acquiring)
             && matches!(*local, Address::V4(a) if u32::from_be_bytes(a) == 0)
         {
             return SourceCheck::Unspecified;
         }
-        let bound = match self.address {
+        let checked = match self.address {
             Some(_) => bound_to(self.address, local),
-            None => unspecified(local),
+            None => interface_source(local, source4, source6),
         };
-        if !bound {
+        if !checked {
             return SourceCheck::Unchecked;
         }
         match *local {
@@ -1262,12 +1262,11 @@ pub fn holds(source4: u32, source6: u128, addresses: &impl AddressList, a: &Addr
     }
 }
 
-/// Whether `a` is all zeros: no source named, the interface's chosen when
-/// the datagram goes.
-const fn unspecified(a: &Address) -> bool {
+/// Whether `a` is the interface's source of its family, `source4` or `source6`.
+const fn interface_source(a: &Address, source4: u32, source6: u128) -> bool {
     match *a {
-        Address::V4(o) => u32::from_be_bytes(o) == 0,
-        Address::V6(o) => u128::from_be_bytes(o) == 0,
+        Address::V4(o) => u32::from_be_bytes(o) == source4,
+        Address::V6(o) => u128::from_be_bytes(o) == source6,
     }
 }
 

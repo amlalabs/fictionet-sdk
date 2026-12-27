@@ -35,7 +35,7 @@ theorem bare_ip_loopback_udp_emit (u : AppVecUdpState) (a b : Row)
     (view : UdpQueue.View metaRead payloadRead a.tx [m] met pay)
     (src : resolved m.local u.source4 u.source6 = ok localIp)
     (sourcePort : U16) (hop : Option U8) (df : fictionet_interface_datagrams.DfMode)
-    (entry : m.entry = .Outbound sourcePort .Unchecked 0#u8 hop df)
+    (entry : m.entry = .Outbound sourcePort .Held 0#u8 hop df)
     (remote : m.remote = localIp)
     (length : len.val = 8 + m.len.val) (room : out.length = len.val) (fits : len.val ≤ 1480) :
     ∃ (u' : AppVecUdpState) (a' : Row) (wire : Slice U8),

@@ -32,7 +32,7 @@ theorem DatagramSources.head {r : Records} (sources : DatagramSources r.udpLog) 
   exact sources _ (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp indexed))
 
 private theorem limited_of_unspecified {loc dst : addresses.Address} {check : SourceCheck} {bootstrap : Bootstrap}
-    (goes : udpSourceRefused before.ifaceState.stack bootstrap (loc, dst, check) = ok false)
+    (goes : udpSourceRefused before.ifaceState.stack bootstrap dst (loc, check) = ok false)
     (zero : Unspecified loc) : dst = .V4 (core.num.U32.to_be_bytes core.num.U32.MAX) := by
   rcases udpSource_held goes with plain | held
   · have boots := udpSource_boots goes plain
@@ -48,7 +48,7 @@ private theorem receipt_sources {table : p.UdpTable} {receipt : UdpPushReceipt b
   cases sends with
   | @slice handle data to_ _ slot row entry loc check ran input =>
     have found := input.source
-    have family := (sameFamily_iff.mp (udpSplitEnds_source found).2.2.2.1)
+    have family := (sameFamily_iff.mp (udpSplitEnds_source found).2.2.1)
     cases udpSockets_send_slice_call p.storage.udpLayer.rows p.storage.udpEntries ran with
     | queued selected found' goes _ rows =>
       obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (input.rowOf.symm.trans selected.selected))
@@ -56,7 +56,7 @@ private theorem receipt_sources {table : p.UdpTable} {receipt : UdpPushReceipt b
       cases Library.ok_inj (found.symm.trans (udpSendEnds_taken found'))
       exact ⟨family, limited_of_unspecified goes⟩
   | written _ _ _ _ found goes =>
-    have family := sameFamily_iff.mp (udpSplitEnds_source (udpSendEnds_taken found)).2.2.2.1
+    have family := sameFamily_iff.mp (udpSplitEnds_source (udpSendEnds_taken found)).2.2.1
     exact ⟨family, limited_of_unspecified goes⟩
 
 private theorem ran_no_send (run : List RetainedUdpEvent) (items : List UdpPullHistoryItem) :

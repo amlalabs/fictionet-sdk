@@ -53,7 +53,7 @@ theorem borrowed_udp_told_poll1_egress
     {qTx : Queue (Slice Meta) (Slice U8)} {m : Meta} {met : Slice Meta} {pay data : Slice U8}
     (view : UdpQueue.View bMetaRead bPayRead qTx [m] met pay)
     (hLoc : m.local = .V4 borrowedBareIpLoopbackOctets) (hRem : m.remote = .V4 borrowedBareIpLoopbackOctets)
-    (hPort : m.port = portB) (hLen : m.len = data.len) (hEnt : m.entry = .Outbound portA .Unchecked 0#u8 none .Want)
+    (hPort : m.port = portB) (hLen : m.len = data.len) (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
     (hOct : UdpQueue.octetsOf pay.val m = data.val) (hFit : data.length ≤ 1452) :
     ∃ iface2 s₆ pkt udpOut d, s₆.tcp.host.device_mtu = iface1.cx.device_ip_mtu ∧
       Poll1EgressOut iface1 iface2 (loopbackTold iface1 s₄
@@ -217,9 +217,10 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
     ((congrArg sockets.SocketSet.config_gen pair.rest).trans start.configGen)
     (by rw [pair.udp₄]; exact start.udpDeferredAt) (by rw [tcp]; exact start.tcpDeferredMask)
   obtain ⟨qTx, m, met, pay, send, view, loc, remote, port, len, entry, octets⟩ :=
-    borrowed_first_send (s := loopbackTold iface1 s₄ _ iface1.stack.config_gen) (a := hA) (portA := portA)
+    borrowed_first_send (s := loopbackTold iface1 s₄ _ iface1.stack.config_gen) (a := hA) (portA := portA) (check4 := .Held)
       pair.entries pair.lookupA rfl nonzeroA borrowedBareIpLoopbackOctets borrowedBareIpLoopbackOctets
       (by rw [borrowedBareIpLoopbackOctets_from_be_bytes]; decide) portB nonzeroB data nonempty fits
+      (ite_eq_left borrowedBareIpLoopbackOctets_from_be_bytes) (by simp)
   obtain ⟨iface2, s₆, pkt, udpOut, d, mtu, p1⟩ :=
     borrowed_udp_told_poll1_egress cfg start pair view loc remote port len entry octets fits
   have hUdpDrop8 : udpOut.val.drop 8 = data.val := by

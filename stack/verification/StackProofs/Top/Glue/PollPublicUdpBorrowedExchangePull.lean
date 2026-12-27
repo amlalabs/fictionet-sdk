@@ -141,7 +141,7 @@ theorem borrow_pull_phase_queued
     (hBoot : sSync.udp.udp.bootstrap = { mode := .Off, memory := () })
     (hTxPos : 0 < rowA.tx.len.val)
     (hFrontA : Queue.front bMetaRead bMetaWrite bPayRead bPayWrite rowA.tx = ok (some m))
-    (hEnt : m.entry = .Outbound portA .Unchecked 0#u8 none .Want)
+    (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
     (hSendable : Udp.sendable borrowUdpMem sSync.udp.udp m = ok true) :
     iface.InterfaceOf.pull_phase borrowTcpSocketsMemory borrowUdpSockMem iface1 sSync =
       ok (false, iface1, { sSync with udp_quiet := false }) := by

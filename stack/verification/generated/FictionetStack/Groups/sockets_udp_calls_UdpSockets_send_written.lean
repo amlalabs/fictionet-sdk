@@ -108,7 +108,7 @@ def sockets.udp_calls.UdpSockets.send_written
             let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
             match cf with
             | core.ops.control_flow.ControlFlow.Continue val =>
-              let («local», remote, source) := val
+              let («local», source) := val
               let entry ←
                 sockets.udp_calls.UdpSockets.outbound UdpMemoryInst
                   { self with entries := t } «at» source
@@ -129,8 +129,8 @@ def sockets.udp_calls.UdpSockets.send_written
                     UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
                     UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
                     UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
-                    row1.tx «local» remote pending.to.remote.port entry
-                    pending.len
+                    row1.tx «local» pending.to.remote.address
+                    pending.to.remote.port entry pending.len
                 match o4 with
                 | none =>
                   let t1 := row_mut_back (some { row1 with tx := q })

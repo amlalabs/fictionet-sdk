@@ -35,7 +35,7 @@ theorem bare_ip_loopback_udp_prepare (u : AppVecUdpState) (a b : Row)
     (src : resolved m.local u.source4 u.source6 = ok localIp)
     (sendable : Udp.sendable mem u m = ok true)
     (port : U16) (hop : Option U8) (df : fictionet_interface_datagrams.DfMode)
-    (entry : m.entry = .Outbound port .Unchecked 0#u8 hop df)
+    (entry : m.entry = .Outbound port .Held 0#u8 hop df)
     (remote : m.remote = localIp) (lenBound : m.len.val ≤ 1472) :
     ∃ len : Usize,
       len.val = 8 + m.len.val ∧

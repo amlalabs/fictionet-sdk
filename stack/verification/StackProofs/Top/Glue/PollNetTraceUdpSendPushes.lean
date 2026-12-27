@@ -103,10 +103,10 @@ inductive UdpPushReceipt.Sends {p : PublicProfile} (before : p.State) :
       (view : View (udpMemOf p.udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf p.udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay)
       (placed : udpSplitPlace p.udp row entry.pending.len = ok (some entry.pending.place))
-      (found : udpSendEnds p.udp before.ifaceState.stack entry.df_mode row
-        entry.pending.to entry.pending.len = ok (.Ok (loc, entry.pending.to.remote.address, check)))
+      (found : udpSendEnds p.udp before.sockets.udp before.ifaceState.stack entry.df_mode row
+        entry.pending.to entry.pending.len = ok (.Ok (loc, check)))
       (goes : udpSourceRefused before.ifaceState.stack row.bootstrap
-        (loc, entry.pending.to.remote.address, check) = ok false) :
+        entry.pending.to.remote.address (loc, check) = ok false) :
       Sends before (.written handle ran) (udpWrittenSend slot row entry loc check (octetsOf pay.val (udpSplitMeta row entry loc check)))
 
 /-- The datagram `s` is last on its row in `next`, and nothing else of the rows changed. -/
@@ -124,8 +124,8 @@ structure UdpPublicPush {p : PublicProfile} (before : p.State) (model : PublicMo
     UdpSendCheck (cfgWithLive model.base.udpCfg q.live) s
 
 /-- What native code found of a datagram, as the check it is queued with. -/
-private theorem check_of_ends {U P : Type} {c : Cfg} {row : Socket U P} {rem : addresses.Address} {s : PublicUdpSend}
-    (ends : UdpSendEnds c row s.to_ s.source rem s.check) (permits : row.bootstrap = .Acquiring → c.boot = .Acquiring) :
+private theorem check_of_ends {U P : Type} {c : Cfg} {row : Socket U P} {s : PublicUdpSend}
+    (ends : UdpSendEnds c row s.to_ s.source s.check) (permits : row.bootstrap = .Acquiring → c.boot = .Acquiring) :
     UdpSendCheck c s := by
   rcases ends.check with ⟨boot, permitted, _, zero⟩ | unchecked | held
   · refine .inr (.inr ⟨boot, ⟨_, zero, ?_⟩, permits permitted⟩)
@@ -153,11 +153,12 @@ theorem PublicReached.pushExact {p : PublicProfile} {before : p.State} {model : 
     have inside := within input.rowAt
     obtain ⟨es, met, pay, queue⟩ := (st₀.body.fifo slot row inside input.rowAt).tx
     obtain ⟨at', waited, met', pay', pushed, reads⟩ := udpQueue_push_pushed storage queue.view push
-    have ends := udpSendEnds_of_run (st₀.checks slot row input.rowAt) input.source
+    have ends := udpSendEnds_of_run (st₀.checks slot row input.rowAt) st₀.sources input.source
     exact ⟨publicUdpSendOf slot row entry to_ data loc sc, .slice (ran := ran) input, inside,
       ⟨row, tx, es, waited, met, met', pay, pay', _, wrote, pushed, rfl, rfl, rfl, rfl, reads, by simp [publicUdpSendOf]⟩,
       ⟨ends.srcPort, ends.dstPort, ends.family, ends.nonzero⟩, fun q tagged st =>
-        check_of_ends (udpSendEnds_of_run (st.checks slot row input.rowAt) input.source) (st.checks slot row input.rowAt).1⟩
+        check_of_ends (udpSendEnds_of_run (st.checks slot row input.rowAt) st.sources input.source)
+          (st.checks slot row input.rowAt).1⟩
   | written _ ran =>
     cases udpSockets_send_written_call storage p.storage.udpEntries ran with
     | @queued _ slot entry row tx loc check selected _ placed _ appended rows _ frame found goes =>
@@ -165,14 +166,14 @@ theorem PublicReached.pushExact {p : PublicProfile} {before : p.State} {model : 
     obtain ⟨es, met, pay, queue⟩ := (st₀.body.fifo slot row inside rows.read).tx
     obtain ⟨waited, met', pay', view, length, keeps, bytes_, _, packed⟩ := appended.view queue.view
     have fits := (udpPlace_placement queue.view placed).fits
-    have ends := udpSendEnds_of_run (st₀.checks slot row rows.read) (udpSendEnds_taken found)
+    have ends := udpSendEnds_of_run (st₀.checks slot row rows.read) st₀.sources (udpSendEnds_taken found)
     refine ⟨udpWrittenSend slot row entry loc check (octetsOf pay.val (udpSplitMeta row entry loc check)),
       .written (ran := ran) selected rows.read queue.view placed found goes, inside,
       ⟨row, tx, es, waited, met, met', pay, pay', _,
         ⟨by rw [frame], rows.count, rows.read, rows.wrote, rows.other, rfl, rfl, rfl, rfl, rfl⟩,
         ⟨queue.view, view, length, keeps, packed⟩, rfl, rfl, rfl, rfl, bytes_, ?_⟩,
       ⟨ends.srcPort, ends.dstPort, ends.family, ends.nonzero⟩, fun q tagged st =>
-        check_of_ends (udpSendEnds_of_run (st.checks slot row rows.read) (udpSendEnds_taken found))
+        check_of_ends (udpSendEnds_of_run (st.checks slot row rows.read) st.sources (udpSendEnds_taken found))
           (st.checks slot row rows.read).1⟩
     show entry.pending.len.val = (octetsOf pay.val (udpSplitMeta row entry loc check)).length
     have : pay.val.length = pay.length := rfl

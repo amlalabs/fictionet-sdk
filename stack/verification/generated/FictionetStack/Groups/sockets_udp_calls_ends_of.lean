@@ -33,10 +33,10 @@ def sockets.udp_calls.ends_of
   fictionet_layer_udp.Meta)) (coreconvertAsRefPSliceU8Inst : core.convert.AsRef
   P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst : core.convert.AsMut P (Slice
   Std.U8)) (row : fictionet_layer_udp.Socket M P) («to» : sockets.udp.UdpTo)
-  (size : Std.Usize) (limits : (Std.Usize × Std.Usize)) :
+  (size : Std.Usize) (limits : (Std.Usize × Std.Usize))
+  (sources : (Std.U32 × Std.U128)) :
   Result (core.result.Result (fictionet_core.addresses.Address ×
-    fictionet_core.addresses.Address × fictionet_layer_udp.SourceCheck)
-    sockets.udp.UdpSendError)
+    fictionet_layer_udp.SourceCheck) sockets.udp.UdpSendError)
   := do
   if (row.port = 0#u16) || («to».remote.port = 0#u16)
   then ok (core.result.Result.Err sockets.udp.UdpSendError.Unaddressable)
@@ -57,24 +57,24 @@ def sockets.udp_calls.ends_of
             | none =>
               let a := Array.repeat 4#usize 0#u8
               ok (core.result.Result.Ok (fictionet_core.addresses.Address.V4 a,
-                «to».remote.address, row.checked4))
+                row.checked4))
             | some a =>
               match a with
               | fictionet_core.addresses.Address.V4 _ =>
-                ok (core.result.Result.Ok (a, «to».remote.address,
-                  row.checked4))
+                ok (core.result.Result.Ok (a, row.checked4))
               | fictionet_core.addresses.Address.V6 _ =>
                 ok (core.result.Result.Err
                   sockets.udp.UdpSendError.Unaddressable)
           | some a =>
             match a with
             | fictionet_core.addresses.Address.V4 _ =>
+              let (i2, i3) := sources
               let sc ←
                 fictionet_layer_udp.Socket.source_of
                   coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
                   coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst row
-                  a
-              ok (core.result.Result.Ok (a, «to».remote.address, sc))
+                  a i2 i3
+              ok (core.result.Result.Ok (a, sc))
             | fictionet_core.addresses.Address.V6 _ =>
               ok (core.result.Result.Err
                 sockets.udp.UdpSendError.Unaddressable)
@@ -93,26 +93,26 @@ def sockets.udp_calls.ends_of
             | none =>
               let a := Array.repeat 16#usize 0#u8
               ok (core.result.Result.Ok (fictionet_core.addresses.Address.V6 a,
-                «to».remote.address, row.checked6))
+                row.checked6))
             | some a =>
               match a with
               | fictionet_core.addresses.Address.V4 _ =>
                 ok (core.result.Result.Err
                   sockets.udp.UdpSendError.Unaddressable)
               | fictionet_core.addresses.Address.V6 _ =>
-                ok (core.result.Result.Ok (a, «to».remote.address,
-                  row.checked6))
+                ok (core.result.Result.Ok (a, row.checked6))
           | some a =>
             match a with
             | fictionet_core.addresses.Address.V4 _ =>
               ok (core.result.Result.Err
                 sockets.udp.UdpSendError.Unaddressable)
             | fictionet_core.addresses.Address.V6 _ =>
+              let (i2, i3) := sources
               let sc ←
                 fictionet_layer_udp.Socket.source_of
                   coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
                   coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst row
-                  a
-              ok (core.result.Result.Ok (a, «to».remote.address, sc))
+                  a i2 i3
+              ok (core.result.Result.Ok (a, sc))
 
 end fictionet_stack

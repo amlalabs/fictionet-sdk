@@ -77,8 +77,8 @@ structure UdpReservedBy (udp : sockets.UdpMemory UM UE U P Rows Addr) (start tab
     sockets.udp_calls.UdpSockets.send_room udp before st handle pending.len pending.to = ok (.Ok first, back) ∧
     after = back (.Ok written) ∧ UdpSplitRun udp after table ∧ handle.tag = tag ∧ handle.row.val = slot.val ∧
     (rowsOf udp).row before.udp.rows slot = ok (some row) ∧
-    udpSplitEnds udp st row pending.to pending.len =
-      ok (.Ok (loc, pending.to.remote.address, check)) ∧
+    udpSplitEnds udp before st row pending.to pending.len =
+      ok (.Ok (loc, check)) ∧
     udpSplitPlace udp row pending.len = ok (some pending.place)
   length : written.length = pending.len.val
   holds : UdpRunHolds udp table slot pending written.val
@@ -238,9 +238,9 @@ theorem UdpSplitRun.queued {udp : sockets.UdpMemory UM UE U P Rows Addr}
         (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx tx (udpSplitMeta row entry loc check) ∧
       (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref row.tx.payload = ok octets ∧
       UdpQueue.octetsOf octets.val (udpSplitMeta row entry loc check) = written.val ∧
-      udpSendEnds udp st entry.df_mode row entry.pending.to entry.pending.len =
-        ok (.Ok (loc, entry.pending.to.remote.address, check)) ∧
-      udpSourceRefused st row.bootstrap (loc, entry.pending.to.remote.address, check) = ok false := by
+      udpSendEnds udp table st entry.df_mode row entry.pending.to entry.pending.len =
+        ok (.Ok (loc, check)) ∧
+      udpSourceRefused st row.bootstrap entry.pending.to.remote.address (loc, check) = ok false := by
   cases udpSockets_send_written_call storage entriesLaw ran with
   | @queued _ slot entry row tx loc check selected active _ _ appended rows _ _ found goes =>
     obtain ⟨es, read, at_⟩ := selected.read

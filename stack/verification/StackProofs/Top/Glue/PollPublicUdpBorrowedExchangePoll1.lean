@@ -96,7 +96,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     (hUdpBoot : sPull.udp.udp.bootstrap = { mode := .Off, memory := () })
     (hView' : UdpQueue.View bMetaRead bPayRead qTx' [m] met' pay)
     (hRem : m.remote = .V4 borrowedBareIpLoopbackOctets) (hPort : m.port = portB)
-    (hEnt : m.entry = .Outbound portA .Unchecked 0#u8 none .Want)
+    (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
     (hOct : UdpQueue.octetsOf pay.val m = data.val)
     (hMLen : m.len.val = data.length) (hFit : data.length ≤ 1452) :
     ∃ (link' : _) (hostNow : U64) (s₆ : AppBorrowSockets)

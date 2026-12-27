@@ -5,7 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.WaitV6
-public import FictionetLayerUdp.Groups.unspecified
+public import FictionetLayerUdp.Groups.interface_source
 public import FictionetLayerUdp.Groups.bound_to
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,7 +36,8 @@ def Socket.source_of
   core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
   core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
   core.convert.AsMut P (Slice Std.U8)) (self : Socket M P)
-  («local» : fictionet_core.addresses.Address) :
+  («local» : fictionet_core.addresses.Address) (source4 : Std.U32)
+  (source6 : Std.U128) :
   Result SourceCheck
   := do
   let b ←
@@ -57,22 +58,22 @@ def Socket.source_of
     if b1
     then ok SourceCheck.Unspecified
     else
-      let bound ←
+      let checked ←
         match self.address with
-        | none => unspecified «local»
+        | none => interface_source «local» source4 source6
         | some _ => bound_to self.address «local»
-      if bound
+      if checked
       then
         match «local» with
         | fictionet_core.addresses.Address.V4 _ => ok self.checked4
         | fictionet_core.addresses.Address.V6 _ => ok self.checked6
       else ok SourceCheck.Unchecked
   else
-    let bound ←
+    let checked ←
       match self.address with
-      | none => unspecified «local»
+      | none => interface_source «local» source4 source6
       | some _ => bound_to self.address «local»
-    if bound
+    if checked
     then
       match «local» with
       | fictionet_core.addresses.Address.V4 _ => ok self.checked4
