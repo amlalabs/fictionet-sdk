@@ -112,7 +112,8 @@ pub enum Error {
     SettingWindow,
     /// The flow-control increment was zero or too large.
     Window,
-    /// An opaque payload used a known frame type.
+    /// The frame type was not allowed: a known type with an opaque payload,
+    /// or one the endpoint's role must not send.
     Kind,
     /// The frame contained a field with an invalid wire shape or span.
     Shape(Flaw),
@@ -144,7 +145,7 @@ impl core::fmt::Display for Error {
             Self::Setting => "invalid HTTP/2 setting",
             Self::SettingWindow => "HTTP/2 initial window size above 2^31-1",
             Self::Window => "invalid HTTP/2 window increment",
-            Self::Kind => "known HTTP/2 type with unknown payload",
+            Self::Kind => "HTTP/2 frame type not allowed",
             Self::Shape(_) => "invalid HTTP/2 field shape",
         })
     }
@@ -1323,6 +1324,7 @@ impl Frame {
                 )?;
                 (4, Some(entries.span))
             }
+            Payload::PushPromise { .. } if role == Role::Client => return Err(Error::Kind),
             Payload::PushPromise {
                 promised, fragment, ..
             } => {
@@ -1485,7 +1487,13 @@ mod tests {
                 let frame = read(&bytes, cut)?;
                 assert_eq!(frame.stream, stream);
                 let mut encoded = [0; 64];
-                let (n, done) = frame.emitter(Role::Client, &bytes)?.emit(&mut encoded);
+                // Only a server sends PUSH_PROMISE.
+                let role = if kind == 5 {
+                    Role::Server
+                } else {
+                    Role::Client
+                };
+                let (n, done) = frame.emitter(role, &bytes)?.emit(&mut encoded);
                 assert!(done && n == bytes.len());
                 let rebuilt = read(encoded.get(..n).ok_or(Error::Length)?, 0)?;
                 assert_eq!(rebuilt, frame);
@@ -1683,5 +1691,24 @@ mod tests {
             assert_eq!(frame.emitter(Role::Client, &storage).is_ok(), client);
             assert_eq!(frame.emitter(Role::Server, &storage).is_ok(), server);
         }
+    }
+
+    /// A client cannot push (RFC 9113 section 8.4).
+    #[test]
+    fn a_client_never_writes_push_promise() {
+        let frame = Frame {
+            stream: 1,
+            flags: 4,
+            payload: Payload::PushPromise {
+                promised: 2,
+                fragment: Span { start: 0, end: 1 },
+                padding: None,
+            },
+        };
+        assert_eq!(
+            frame.emitter(Role::Client, &[0x82]).err(),
+            Some(Error::Kind)
+        );
+        assert!(frame.emitter(Role::Server, &[0x82]).is_ok());
     }
 }
